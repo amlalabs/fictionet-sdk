@@ -140,7 +140,7 @@ theorem RoutedArrivalSettlePost.toNative_of_empty_r4 {c : Config} {e4 : List Cid
     NativeArrivalSettlePost c e4 e6 [] r6 g4 g6 s q now host state events :=
   { run := post.run, runs := post.runs, timed := post.timed, ordinary := post.ordinary
     keepsRoutes := post.keepsRoutes, keepsSix := post.keepsSix, keepsRedirect := post.keepsRedirect
-    keepsLimit := post.keepsLimit, inv := post.inv.toNative_of_empty_r4, aged := post.aged
+    keepsLimit := post.keepsLimit, inv := post.inv, aged := post.aged
     clock_ge := post.clock_ge, clock_le := post.clock_le, unchanged := post.unchanged
     advanced := post.advanced, dropped := post.dropped, eventsShape := post.eventsShape, left := post.left }
 

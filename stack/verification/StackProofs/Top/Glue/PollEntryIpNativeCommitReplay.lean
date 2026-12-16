@@ -40,7 +40,7 @@ theorem IpNativeEvolvedAt.commit_step
           q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q } := by
   intro change
   have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
-  obtain ⟨post, fits, inv⟩ := IpNativeEvolvedInv.commit (base := st.settings c₀) hcfg atSt.inv atSt.aged
+  obtain ⟨post, fits, _, inv⟩ := IpNativeEvolvedInv.commit (base := st.settings c₀) hcfg atSt.inv atSt.aged
     (by rw [gateway]; exact atSt.cfgBase)
   rw [gateway] at fits
   rw [gateway, ← atSt.addrs4Eq, ← atSt.routes4Eq] at inv

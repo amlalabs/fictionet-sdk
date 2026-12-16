@@ -123,10 +123,10 @@ theorem native_v6_refused_routed_readbacks
       groups4Len := checked.groups4Len, groups4Take := checked.groups4Take
       groups6Len := checked.groups6Len, groups6Take := checked.groups6Take
       last4 := inv.last4, last4Redir := inv.last4Redir
-      redirRouter := fun hset => by
+      redirGateway := fun hset => by
         change s.host.redirect4_set = true at hset
-        change (r4 = [] → bcastHop4 e4 c.gateway4 = false) ∧ bcastHop4 e4 native.redirect4_gw = false
-        rw [core.redirect4_gw]; exact inv.redirRouter hset
+        change bcastHop4 e4 native.redirect4_gw = false
+        rw [core.redirect4_gw]; exact inv.redirGateway hset
       routeCache := {
         last4_empty := inv.routeCache.last4_empty
         last6_valid := checked.routeCache.last6_valid }

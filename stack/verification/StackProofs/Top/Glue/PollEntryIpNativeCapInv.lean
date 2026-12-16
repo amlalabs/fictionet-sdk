@@ -44,14 +44,16 @@ section CapSixRelation
 list and status flags, binds the held list `e6` to the exact preferred-then-
 deprecated prefix `v.assigned.take cap`, and matches the effective IPv6
 default router (`gatewayOf six`). -/
-structure SixCapRel (cap : Nat) (six : Configured6) (e6 : List Cidr6)
-    (defaultRouter6 : U128) (v : Whole.Six) : Prop where
-  configured : v.configured = configuredOf six
-  held : v.held = e6.map cidr6Of
-  held_assigned : v.held = v.assigned.take cap
-  gateway : v.gateway = routerOf six.gateway
-  router : v.router = routerOf six.router
-  default : defaultRouter6 = if six.gateway = 0#u128 then six.router else six.gateway
+abbrev SixCapRel (cap : Nat) (six : Configured6) (e6 : List Cidr6)
+    (defaultRouter6 : U128) (v : Whole.Six) : Prop :=
+  ConfiguredSix six e6 defaultRouter6 cap v
+
+/-- IP holds no more addresses than it has places for. -/
+theorem ConfiguredSix.held_length {six : Configured6} {e6 : List Cidr6} {gateway6 : U128}
+    {room : Nat} {v : Whole.Six} (h : ConfiguredSix six e6 gateway6 room v) : e6.length ≤ room := by
+  have held := congrArg List.length (h.held.symm.trans h.held_assigned)
+  rw [List.length_map, List.length_take] at held
+  omega
 
 /-- Every existing `SixRel` whose assigned list fits `cap` satisfies `SixCapRel cap`. -/
 theorem sixRel_toCap {cap : Nat} {six : Configured6} {e6 : List Cidr6}
@@ -213,82 +215,33 @@ theorem IpNativeEvolvedInv.e6_length_le_four
   rw [← htake, List.length_take]
   omega
 
-/-- Embed any `IpNativeEvolvedInv` whose assigned list fits `stackV6Cap s` into
-`IpNativeCapInv` (holds automatically when `e6 = []` or `4 ≤ s.host.address_limits.2`). -/
+/-- The same invariant, read with the compact table of the addresses IP holds. -/
 theorem IpNativeEvolvedInv.toCap
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
-    (hFit : q.six.assigned.length ≤ stackV6Cap s) :
+    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeCapInv c e4 e6 r4 r6 g4 g6 s q := by
-  have hLe4 : e6.length ≤ 4 := h.e6_length_le_four
-  have hLe8 : e6.length ≤ 8 := by omega
-  refine
-    { shadowInv :=
-        { memLaws := h.memLaws, cfgEq := h.cfgEq, cfgOk := h.cfgOk
-          pmax := h.pmax.frame rfl rfl rfl
-          addr4 := h.addr4, addr6 := h.addr6
-          groups4Len := h.groups4Len, groups4Take := h.groups4Take
-          groups6Len := h.groups6Len, groups6Take := h.groups6Take
-          last4 := h.last4, last4Redir := h.last4Redir, redirGateway := h.redirGateway
-          routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩
-          reasm := h.reasm, owed := h.owed
-          icmpCountHalf := h.icmpCountHalf, icmpSizeMtu := h.icmpSizeMtu, icmpSizeMax := h.icmpSizeMax
-          owedWire := h.owedWire, limit := h.limit, limit4 := h.limit4
-          limitLeNow := h.limitLeNow, nowBelowMax := h.nowBelowMax, paths := h.paths
-          ident4Valid := h.ident4Valid, ident4Clock := h.ident4Clock
-          ident4Deadline := h.ident4Deadline, sent4Ids := h.sent4Ids, heldNone := h.heldNone
-          anyIpOff := h.anyIpOff, routes4Len := h.routes4Len, routes4Take := h.routes4Take
-          routes6Len := h.routes6Len, routes6Take := h.routes6Take
-          expiry6Min := h.expiry6Min, expiry4Min := h.expiry4Min, agedLe := h.agedLe
-          slotsFrozen := h.slotsFrozen, ringFrozen := h.ringFrozen, dataRoom := h.dataRoom
-          reassemblyData4 := h.reassemblyData4, sound := h.sound, v4Live := h.v4Live
-          pmtu := h.pmtu, pmtu4 := h.pmtu4, acquiring4 := h.acquiring4
-          sixLen := by show (shadowSixOf e6 _ _ _).len.val ≤ 8; rw [shadowSixOf_len hLe8]; exact hLe8
-          six := shadowSixOf_sixRel hLe8 h.six.default
-          sixValid := by
-            intro e he
-            have hmem : e ∈ e6 := by
-              change e ∈ (shadowSixOf e6 s.host.six.gateway s.host.six.router s.host.six.changes).addresses.val.take
-                (shadowSixOf e6 s.host.six.gateway s.host.six.router s.host.six.changes).len.val at he
-              rw [shadowSixOf_addresses_take hLe8] at he; exact he
-            exact h.cfgOk.addrs6_ok e hmem
-          holdNone := h.holdNone }
-      sixLen := h.sixLen
-      sixValid := h.sixValid
-      six := sixRel_toCap h.six hFit }
+  have small : e6.length ≤ 8 := h.e6_length_le_four.trans (by omega)
+  exact {
+    shadowInv := { h with
+      pmax := h.pmax.frame rfl rfl rfl
+      routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩
+      sixLen := by show (shadowSixOf e6 _ _ _).len.val ≤ 8; rw [shadowSixOf_len small]; exact small
+      six := .of_sixRel_held (shadowSixOf_sixRel small h.six.default) h.six.held_length
+      sixValid := fun e he => by
+        change e ∈ (shadowSixOf e6 s.host.six.gateway s.host.six.router s.host.six.changes).addresses.val.take
+          (shadowSixOf e6 s.host.six.gateway s.host.six.router s.host.six.changes).len.val at he
+        rw [shadowSixOf_addresses_take small] at he
+        exact h.cfgOk.addrs6_ok e he }
+    sixLen := h.sixLen, sixValid := h.sixValid, six := h.six }
 
-/-- Fitting-state recovery: whenever `q.six.assigned.length ≤ stackV6Cap s`,
-`IpNativeCapInv` recovers `IpNativeEvolvedInv` verbatim. -/
 theorem IpNativeCapInv.toNativeInv
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeCapInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
-    (hFit : q.six.assigned.length ≤ stackV6Cap s) :
+    (h : IpNativeCapInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q :=
-  { memLaws := h.shadowInv.memLaws, cfgEq := h.shadowInv.cfgEq, cfgOk := h.shadowInv.cfgOk
-    pmax := h.shadowInv.pmax.frame rfl rfl rfl, addr4 := h.shadowInv.addr4, addr6 := h.shadowInv.addr6
-    groups4Len := h.shadowInv.groups4Len, groups4Take := h.shadowInv.groups4Take
-    groups6Len := h.shadowInv.groups6Len, groups6Take := h.shadowInv.groups6Take
-    last4 := h.shadowInv.last4, last4Redir := h.shadowInv.last4Redir
-    redirGateway := h.shadowInv.redirGateway
+  { h.shadowInv with
+    pmax := h.shadowInv.pmax.frame rfl rfl rfl
     routeCache := ⟨h.shadowInv.routeCache.last4_empty, h.shadowInv.routeCache.last6_valid⟩
-    reasm := h.shadowInv.reasm, owed := h.shadowInv.owed
-    icmpCountHalf := h.shadowInv.icmpCountHalf, icmpSizeMtu := h.shadowInv.icmpSizeMtu
-    icmpSizeMax := h.shadowInv.icmpSizeMax, owedWire := h.shadowInv.owedWire
-    limit := h.shadowInv.limit, limit4 := h.shadowInv.limit4
-    limitLeNow := h.shadowInv.limitLeNow, nowBelowMax := h.shadowInv.nowBelowMax
-    paths := h.shadowInv.paths, ident4Valid := h.shadowInv.ident4Valid
-    ident4Clock := h.shadowInv.ident4Clock, ident4Deadline := h.shadowInv.ident4Deadline
-    sent4Ids := h.shadowInv.sent4Ids, heldNone := h.shadowInv.heldNone
-    anyIpOff := h.shadowInv.anyIpOff, routes4Len := h.shadowInv.routes4Len
-    routes4Take := h.shadowInv.routes4Take, routes6Len := h.shadowInv.routes6Len
-    routes6Take := h.shadowInv.routes6Take, expiry6Min := h.shadowInv.expiry6Min
-    expiry4Min := h.shadowInv.expiry4Min, agedLe := h.shadowInv.agedLe
-    slotsFrozen := h.shadowInv.slotsFrozen, ringFrozen := h.shadowInv.ringFrozen
-    dataRoom := h.shadowInv.dataRoom, reassemblyData4 := h.shadowInv.reassemblyData4
-    sound := h.shadowInv.sound, v4Live := h.shadowInv.v4Live
-    pmtu := h.shadowInv.pmtu, pmtu4 := h.shadowInv.pmtu4, acquiring4 := h.shadowInv.acquiring4
-    sixLen := h.sixLen, six := h.six.toSixRel hFit, sixValid := h.sixValid
-    holdNone := h.shadowInv.holdNone }
+    sixLen := h.sixLen, six := h.six, sixValid := h.sixValid }
 
 theorem IpNativeCapInv.with_retry
     {c e4 e6 r4 r6 g4 g6 s q}
@@ -588,44 +541,28 @@ theorem IpNativeCapEvolvedAt.hostConfig_eq
 
 theorem IpNativeEvolvedAt.toCap
     {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st}
-    (atSt : IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hFit : st.q.six.assigned.length ≤ stackV6Cap s) :
+    (atSt : IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st :=
   { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
     routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-    runs := atSt.runs, inv := atSt.inv.toCap hFit, v6_entries := atSt.v6_entries
+    runs := atSt.runs, inv := atSt.inv.toCap, v6_entries := atSt.v6_entries
     kept := atSt.kept, now_eq := atSt.now_eq, aged := atSt.aged }
 
 theorem IpNativeCapEvolvedAt.toNativeAt
     {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st}
-    (atSt : IpNativeCapEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hFit : st.q.six.assigned.length ≤ stackV6Cap s) :
+    (atSt : IpNativeCapEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st :=
   { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
     routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
-    runs := atSt.runs, inv := atSt.inv.toNativeInv hFit, v6_entries := atSt.v6_entries
+    runs := atSt.runs, inv := atSt.inv.toNativeInv, v6_entries := atSt.v6_entries
     kept := atSt.kept, now_eq := atSt.now_eq, aged := atSt.aged }
 
-/-- Fitting-state recovery on the public relation: whenever
-`(assignedFrom s.host.six 0).length ≤ stackV6Cap s`, `IpNativeEmptyRoutesCapRel`
-recovers the original `IpNativeEmptyRoutesRel` verbatim. -/
 theorem IpNativeEmptyRoutesCapRel.toEmptyRoutesRel
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (hFit : (assignedFrom s.host.six 0).length ≤ stackV6Cap s) :
+    (rel : IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h := by
   obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty, _⟩ := rel
-  have hAssLen : st.q.six.assigned.length ≤ stackV6Cap s := by
-    rw [assigned_configuredOf s.host.six st.q.six atSt.inv.six.configured, List.length_map]
-    exact hFit
-  exact ⟨⟨c, e4, e6, r4, r6, st, atSt.toNativeAt hAssLen⟩, hEmpty⟩
-
-theorem IpNativeEmptyRoutesCapRel.toEmptyRoutesRel_of_lt_1280
-    {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (hLt : c₀.mtu.val < 1280) :
-    IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h :=
-  rel.toEmptyRoutesRel (by rw [rel.2.2 hLt]; exact Nat.zero_le _)
+  exact ⟨⟨c, e4, e6, r4, r6, st, atSt.toNativeAt⟩, hEmpty⟩
 
 end CapInvariant
 

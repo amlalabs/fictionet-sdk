@@ -6,7 +6,6 @@ import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
 
 /-! Lifted non-header / non-arrival operations on `IpNativeRoutedInv` &
 `IpNativeRoutedRel`:
-* `Stack.configure` post-commit rebuild (`ipNativeRoutedInv_post_commit_rebuild`),
 * `Ip.set_acquiring4`, `Ip.max_sizes4`, `Ip.wake`,
 * IPv4 & IPv6 `Ip.path_too_big` preserving active Redirect, static routes,
   `q.paths.routes`, and `IpNativeStaticRoutes6Clean`,
@@ -38,81 +37,15 @@ theorem IpNativeRoutedInv.toEvolvedCleared {c : Config} {e4 : List Cidr4} {e6 : 
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
       { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
-      { q with paths := { q.paths with routes := [] } } where
-  memLaws := hinv.memLaws; cfgEq := hinv.cfgEq; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
-  addr4 := hinv.addr4; addr6 := hinv.addr6; groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take
-  groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
-  last4 := fun _ _ h => by simp at h
-  last4Redir := fun _ => rfl; redirGateway := fun h => by simp at h
-  routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩; reasm := hinv.reasm; owed := hinv.owed
-  icmpCountHalf := hinv.icmpCountHalf; icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax
-  owedWire := hinv.owedWire; limit := hinv.limit; limit4 := hinv.limit4; limitLeNow := hinv.limitLeNow
-  nowBelowMax := hinv.nowBelowMax
-  paths := ⟨hinv.paths.1, hinv.paths.2.1, (fun _ h => nomatch h), (fun _ _ _ _ h => by simp [redirOf] at h)⟩
-  ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock; ident4Deadline := hinv.ident4Deadline
-  sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone; anyIpOff := hinv.anyIpOff
-  routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take; routes6Len := hinv.routes6Len
-  routes6Take := hinv.routes6Take; expiry6Min := hinv.expiry6Min; expiry4Min := hinv.expiry4Min
-  agedLe := hinv.agedLe; slotsFrozen := hinv.slotsFrozen; ringFrozen := hinv.ringFrozen
-  dataRoom := hinv.dataRoom; reassemblyData4 := hinv.reassemblyData4; sound := hinv.sound
-  v4Live := hinv.v4Live; pmtu := hinv.pmtu; pmtu4 := hinv.pmtu4; acquiring4 := hinv.acquiring4
-  sixLen := hinv.sixLen; six := hinv.six; sixValid := hinv.sixValid; holdNone := hinv.holdNone
-
-/-- Post-commit `IpNativeRoutedInv` rebuild across `Stack.configure`, resetting
-`redirect4_set = false` and `q'.paths.routes = []` and preserving `IpNativeStaticRoutes6Clean`. -/
-theorem ipNativeRoutedInv_post_commit_rebuild
-    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize}
-    {routing : Routing} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {q : Whole.State}
-    (hPrev : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 before.ip q)
-    (post : IpNativePostCommit before addrs6 addrs6_len routing out)
-    (hOwedOut : Owes (ipMem R MB) out.ip.host.icmp
-      (q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) []))) :
-    let c' : Config := { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway, routerOf out.ip.host.six.router⟩ }
-    IpNativeRoutedInv c' (liveAddrs4 out.ip) [] (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip q' ∧
-      IpNativeStaticRoutes6Clean (liveRoutes6 out.ip) q'.paths := by
-  intro c' q'
-  let beforeCleared : Stack R MB :=
-    { before with ip := { before.ip with host := { before.ip.host with redirect4_set := false, last4 := (0#u32, none) } } }
-  let qCleared : Whole.State := { q with paths := { q.paths with routes := [] } }
-  have postCleared : IpNativePostCommit beforeCleared addrs6 addrs6_len routing out :=
-    { aux := { stable := post.aux.stable, mtuEq := post.aux.mtuEq, hopLimitEq := post.aux.hopLimitEq
-               reasmTimeoutEq := post.aux.reasmTimeoutEq, pmtuExpiryEq := post.aux.pmtuExpiryEq
-               loopbackEq := post.aux.loopbackEq, anyIpEq := post.aux.anyIpEq
-               groups4Eq := post.aux.groups4Eq, groups4LenEq := post.aux.groups4LenEq
-               groups6Eq := post.aux.groups6Eq, groups6LenEq := post.aux.groups6LenEq
-               limitEq := post.aux.limitEq, limit4Eq := post.aux.limit4Eq
-               ident4Eq := post.aux.ident4Eq, ident4WakeEq := post.aux.ident4WakeEq
-               pmtu6Eq := post.aux.pmtu6Eq, pathMtuEntriesEq := post.aux.pathMtuEntriesEq
-               hasPmtu6Eq := post.aux.hasPmtu6Eq, linkMtu6Eq := post.aux.linkMtu6Eq
-               addressLimitsEq := post.aux.addressLimitsEq, routeLimitsEq := post.aux.routeLimitsEq
-               icmpCountEq := post.aux.icmpCountEq, icmpSizeEq := post.aux.icmpSizeEq
-               icmpStartEq := post.aux.icmpStartEq, sixRouterEq := post.aux.sixRouterEq }
-      bounds := post.bounds, configEq := post.configEq, v4Ok := post.v4Ok, v6Empty := post.v6Empty
-      liveAddrs6Empty := post.liveAddrs6Empty, gateway4Eq := post.gateway4Eq, gateway6Eq := post.gateway6Eq
-      sixLenEq := post.sixLenEq, sixGatewayEq := post.sixGatewayEq, sixChangesEq := post.sixChangesEq
-      sixAddrsEq := post.sixAddrsEq, sixAssignedFalse := post.sixAssignedFalse
-      sixDeprecatedFalse := post.sixDeprecatedFalse, sixValid := post.sixValid
-      routes4LenEq := post.routes4LenEq, routes6LenEq := post.routes6LenEq
-      routes4Eq := post.routes4Eq, routes6Eq := post.routes6Eq
-      redirect4Cleared := post.redirect4Cleared, last4Cleared := post.last4Cleared
-      last6Cleared := post.last6Cleared, pmtu4Cleared := post.pmtu4Cleared
-      payloadMax4 := post.payloadMax4, payloadMax6 := post.payloadMax6 }
-  have hEv := ipNativeEvolvedInv_post_commit_rebuild (before := beforeCleared) hPrev.toEvolvedCleared postCleared hOwedOut
-  have hq' : ({ qCleared with
-      paths := { qCleared.paths with routes := [] }
-      owed := qCleared.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-      pmtu4 := ⟨qCleared.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-      six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway, routerOf out.ip.host.six.router⟩ } : Whole.State) = q' := rfl
-  rw [hq'] at hEv
-  exact ⟨hEv.toRouted, IpNativeStaticRoutes6Clean.of_routes_nil _ _ rfl⟩
+      { q with paths := { q.paths with routes := [] } } :=
+  { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl
+    last4 := fun _ _ h => by simp at h
+    last4Redir := fun _ => rfl
+    redirGateway := fun h => by simp at h
+    routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩
+    paths := ⟨hinv.paths.failed, hinv.paths.learned, (fun _ h => nomatch h), (fun _ h => nomatch h),
+      (fun _ _ _ _ h => by simp [redirOf] at h)⟩ }
 
 /-- `Ip.set_acquiring4` preserves `IpNativeRoutedInv` verbatim (leaving routes,
 Redirect state, and `q.paths` unchanged). -/
@@ -578,7 +511,6 @@ end RoutedLiftOps
 #print axioms ipNativeRoutedInv_header_later_clause
 
 #print axioms IpNativeRoutedInv.toEvolvedCleared
-#print axioms ipNativeRoutedInv_post_commit_rebuild
 #print axioms ipNativeRoutedInv_set_acquiring4
 #print axioms ipNativeRoutedInv_max_sizes4
 #print axioms ipNativeRoutedInv_wake_native

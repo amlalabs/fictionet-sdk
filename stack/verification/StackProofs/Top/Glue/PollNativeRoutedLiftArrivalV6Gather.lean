@@ -379,16 +379,16 @@ theorem IpNativeRoutedInv.restore_v6
       some (s'.host.redirect4_src, s'.host.redirect4_dst, s'.host.redirect4_tos, s'.host.redirect4_gw) else none) = _
     rw [source, destination, tos, gateway]
     rfl
-  exact { checked.toRouted with
+  exact { checked with
     pmax := checked.pmax.frame rfl rfl rfl
     last4 := inv.last4, last4Redir := inv.last4Redir
-    redirRouter := fun active => by
-      change (r4 = [] → bcastHop4 e4 c.gateway4 = false) ∧ bcastHop4 e4 s'.host.redirect4_gw = false
-      rw [gateway]; exact inv.redirRouter active
+    redirGateway := fun active => by
+      change bcastHop4 e4 s'.host.redirect4_gw = false
+      rw [gateway]; exact inv.redirGateway active
     routeCache := ⟨inv.routeCache.last4_empty, checked.routeCache.last6_valid⟩
     paths := by
       rw [redirect]
-      exact ⟨checked.paths.1, checked.paths.2.1, inv.paths.2.2.1, inv.paths.2.2.2⟩ }
+      exact { inv.paths with failed := checked.paths.failed, learned := checked.paths.learned } }
 
 /-- Everything the held IPv6 reassembly carries on the routed invariant:
 the native slot, the RFC reassembly data, what goes up, and the invariant

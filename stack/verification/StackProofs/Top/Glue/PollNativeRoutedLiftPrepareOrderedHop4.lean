@@ -12,14 +12,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- Exact `↔` between `OrderedFirstHopWithStatic` and native `hop4WithStatic`
-on `RoutedPathsInv` + `RoutedRedirUsable` (ZERO `Routes4NoBcastTie`, ZERO
+on `ConfiguredPaths` + `RedirectUsable` (ZERO `Routes4NoBcastTie`, ZERO
 `redirGw4`, ZERO `noRedir4`, admitting broadcast-winning ties and `c.gateway4 = 0#u32`). -/
 theorem routed_orderedFirstHopWithStatic_iff_orderedHop4
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
     {now : U64} {sel : Option U32} {src dst : U32} {tos : U8} {hop : List UInt8}
-    (valid : RoutedPathsInv c r4 redir paths) (usable : RoutedRedirUsable e4 c r4 redir)
+    (valid : ConfiguredPaths c redir paths) (usable : RedirectUsable e4 redir)
     (hns : r4 = [] ∨ NoStaleRoute4 redir paths)
     (hord : OrderedRoute4Match r4 dst.bv now.val sel) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩

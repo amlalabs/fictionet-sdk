@@ -235,7 +235,7 @@ theorem ipNativeEmptyRoutesCapRel_start_of_iface_new {D : Type}
     rw [hAssNil] at hMap
     exact List.map_eq_nil_iff.mp hMap.symm
   exact ⟨mtu, loopback, hMtu, h68, hMax, hRoom, hPay, hEgress,
-    ⟨⟨c, e4, e6, r4, r6, st, atSt.toCap (by rw [hAssNil]; exact Nat.zero_le _)⟩,
+    ⟨⟨c, e4, e6, r4, r6, st, atSt.toCap⟩,
       hEmpty, fun _ => hAssFromNil⟩, hCtx⟩
 
 /-- Native IP boundary witness for `IpNativeEmptyRoutesCapRel`. -/
@@ -332,9 +332,8 @@ theorem ipNativeEmptyRoutesCapRel_acquireStep
   exact ⟨s', hSet, hRel', rel.2.1.of_sameRouteLens (ip_set_acquiring4_keeps_route_lens hSet),
     fun hLt => by rw [hSix]; exact rel.2.2 hLt⟩
 
-/-- Completed `Stack.configure = ok (true, out)` preserves `IpNativeCapEvolvedRel`
-with zero `SixFitAddressing` restriction (every configured IPv6 address begins
-unassigned, so `assignedFrom out.ip.host.six 0 = []`). -/
+/-- A configuration the native host accepts keeps the relation, whatever the IPv6 table.
+Where no IPv6 address was reported unique before, none is after. -/
 theorem ipNativeCapEvolvedRel_configure_commit
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
@@ -345,75 +344,11 @@ theorem ipNativeCapEvolvedRel_configure_commit
     (returned : Stack.configure before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out)) :
     ∃ es₂,
       IpNativeCapEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ es₂) h ∧
-      assignedFrom out.ip.host.six 0 = [] := by
+      (assignedFrom before.ip.host.six 0 = [] → assignedFrom out.ip.host.six 0 = []) := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨post, owed⟩ := stack_configure_native_readback atSt.inv.nativeBounds atSt.inv.shadowInv.owed returned
-  let c' : Config :=
-    { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-  let six' : Whole.Six :=
-    ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-      routerOf out.ip.host.six.router⟩
-  let ev : IpEvolvedEv := .commit routing.gateway4 (liveGateway6 out.ip)
-    (liveAddrs4 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip) six'
-  have hDefR : six'.defaultRouter = routerOf (liveGateway6 out.ip) := by
-    rw [post.gateway6Eq]
-    unfold Whole.Six.defaultRouter IpLayerSix.gatewayOf
-    by_cases hg : out.ip.host.six.gateway = 0#u128 <;> simp [six', hg, routerOf]
-  let st' : IpEvolvedState :=
-    { gateway4 := routing.gateway4, addrs4 := liveAddrs4 out.ip
-      routes4 := liveRoutes4 out.ip, routes6 := liveRoutes6 out.ip
-      q := { st.q with
-        paths := { st.q.paths with routes := [] }
-        owed := st.q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨st.q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := six' } }
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
-      (l ++ [ev]) st' := .snoc atSt.runs ⟨rfl, hDefR, rfl⟩
-  have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=
-    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
-      hRuns'
-  have hCfgBase' : c' = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c'.gateway6 } := by
-    show { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six } = _
-    rw [atSt.cfgBase]
-  have postSh : IpNativePostCommit { before with ip := withShadowSix before.ip e6 }
-      addrs6 addrs6Len routing out :=
-    ⟨⟨post.aux.stable, post.aux.mtuEq, post.aux.hopLimitEq, post.aux.reasmTimeoutEq,
-      post.aux.pmtuExpiryEq, post.aux.loopbackEq, post.aux.anyIpEq, post.aux.groups4Eq,
-      post.aux.groups4LenEq, post.aux.groups6Eq, post.aux.groups6LenEq, post.aux.limitEq,
-      post.aux.limit4Eq, post.aux.ident4Eq, post.aux.ident4WakeEq, post.aux.pmtu6Eq,
-      post.aux.pathMtuEntriesEq, post.aux.hasPmtu6Eq, post.aux.linkMtu6Eq,
-      post.aux.addressLimitsEq, post.aux.routeLimitsEq, post.aux.icmpCountEq,
-      post.aux.icmpSizeEq, post.aux.icmpStartEq, post.aux.sixRouterEq⟩,
-      post.bounds, post.configEq, post.v4Ok, post.v6Empty, post.liveAddrs6Empty,
-      post.gateway4Eq, post.gateway6Eq, post.sixLenEq, post.sixGatewayEq, post.sixChangesEq,
-      post.sixAddrsEq, post.sixAssignedFalse, post.sixDeprecatedFalse, post.sixValid,
-      post.routes4LenEq, post.routes6LenEq, post.routes4Eq, post.routes6Eq,
-      post.redirect4Cleared, post.last4Cleared, post.last6Cleared, post.pmtu4Cleared,
-      post.payloadMax4, post.payloadMax6⟩
-  have hInvNat := ipNativeEvolvedInv_post_commit_rebuild atSt.inv.shadowInv postSh owed
-  have hAssEmpty : st'.q.six.assigned = [] := by
-    have hEq := hInvNat.six.held_assigned
-    exact hEq.symm
-  have hAssFromEmpty : assignedFrom out.ip.host.six 0 = [] := by
-    have hMap := assigned_configuredOf out.ip.host.six st'.q.six hInvNat.six.configured
-    rw [hAssEmpty] at hMap
-    exact List.map_eq_nil_iff.mp hMap.symm
-  have hInvCap : IpNativeCapInv c' (liveAddrs4 out.ip) [] (liveRoutes4 out.ip) (liveRoutes6 out.ip)
-      st.groups4 st.groups6 out.ip st'.q :=
-    hInvNat.toCap (by rw [hAssEmpty]; exact Nat.zero_le _)
-  refine ⟨[ev], ⟨c', liveAddrs4 out.ip, [], liveRoutes4 out.ip, liveRoutes6 out.ip, st', {
-    cfgBase := hCfgBase', addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
-    runs := hRuns', inv := hInvCap, v6_entries := atSt.v6_entries
-    kept := ⟨⟨st', hRunsInit'⟩,
-      by simpa [ipNativeEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedBelow, ev, List.flatMap_append] using atSt.kept.below,
-      by simpa [ipNativeEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedAbove, ev, List.flatMap_append] using atSt.kept.above,
-      by simpa [Machines.Rfc.madeUp, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedUp, ev, List.flatMap_append] using atSt.kept.up,
-      by simpa [Machines.Rfc.madeDown, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, ipEvolvedDown, ev, List.flatMap_append] using atSt.kept.down⟩
-    now_eq := by
-      rw [post.aux.stable.2.2.2.2.1, atSt.now_eq, IpLayerTop.latest_append,
-        latest_singleton_none _ _ rfl, Nat.max_zero]
-    aged := by show st.q.aged = out.ip.host.now.val; rw [post.aux.stable.2.2.2.2.1]; exact atSt.aged }⟩,
-    hAssFromEmpty⟩
+  obtain ⟨_, after⟩ := atSt.toNativeAt.commit_step returned
+  obtain ⟨_, fits, _⟩ := IpNativeEvolvedInv.commit (base := c) returned atSt.inv.toNativeInv atSt.aged rfl
+  exact ⟨_, ⟨_, _, _, _, _, _, after.toCap⟩, commitOf_assignedFrom_nil fits atSt.inv.six.configured⟩
 
 /-- Completed empty-route `Stack.configure = ok (true, out)` preserves
 `IpNativeEmptyRoutesCapRel` (zero `SixFitAddressing` restriction). -/
@@ -427,7 +362,7 @@ theorem ipNativeEmptyRoutesCapRel_configure_empty
   obtain ⟨_, _, _, _, _, _, atIp⟩ := rel.1
   exact ⟨es₂, hCap',
     stack_configure_true_empty_routes atIp.inv.nativeBounds atIp.inv.shadowInv.owed hEmpty hCfg,
-    fun _ => hAssEmpty⟩
+    fun hLt => hAssEmpty (rel.2.2 hLt)⟩
 
 /-! ### `call` (`maxSizes`, `pathTooBig`), `unblocked`, `wake`, `want` -/
 

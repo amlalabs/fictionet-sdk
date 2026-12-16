@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalV4Icmp
 import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRedirectEvict
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 
 /-! Routed native IPv4 Redirect invariant, first-hop bridge, and static-route
 rerouting relation over arbitrary installed IPv4 routes, including zero or
@@ -48,213 +49,26 @@ theorem bcastHop4_zero_false (e4 : List Cidr4) : bcastHop4 e4 0#u32 = false := b
     BitVec.eq_of_toNat_eq (by simpa using hdir)
   rw [hzero] at hbit; simp at hbit
 
-/-- Routed path-cache invariant admitting an active IPv4 Redirect installed via
-a static route even when `c.gateway4 = 0#u32`, while retaining the exact shape
-of every live route entry, the active Redirect lookup, and exact equivalence to
-`PathsInv` when `r4 = []`. -/
-def RoutedPathsInv (c : Config) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) : Prop :=
-  st.failed = [] ∧ IpLayerPmtu.PmtuShape c.mtu.val st.paths ∧
-  (∀ e ∈ st.routes,
-    (e.key.ipv6 = true → c.gateway6 ≠ 0#u128 ∧ e.gateway = natBytes 16 c.gateway6.val) ∧
-    (e.key.ipv6 = false →
-      (∃ rs rd rt rg, redir = some (rs, rd, rt, rg) ∧
-        e.key = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ ∧
-        e.gateway = natBytes 4 rg.val) ∨
-      (c.gateway4 ≠ 0#u32 ∧ e.gateway = natBytes 4 c.gateway4.val))) ∧
-  (∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
-    (r4 = [] → c.gateway4 ≠ 0#u32) ∧
-    st.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
-      some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩)
+/-- The invariant of a host with static IPv4 routes. It is the native one, which asks for no
+default router beside a Redirect. -/
+abbrev IpNativeRoutedInv
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (g4 : List U32) (g6 : List U128)
+    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop :=
+  IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
 
-theorem routedPathsInv_nil_iff (c : Config)
-    (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) :
-    RoutedPathsInv c [] redir st ↔ PathsInv c redir st := by
-  unfold RoutedPathsInv PathsInv
-  exact ⟨fun ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, fun rs rd rt rg hr => ⟨(h4 rs rd rt rg hr).1 rfl, (h4 rs rd rt rg hr).2⟩⟩,
-    fun ⟨h1, h2, h3, h4⟩ => ⟨h1, h2, h3, fun rs rd rt rg hr => ⟨fun _ => (h4 rs rd rt rg hr).1, (h4 rs rd rt rg hr).2⟩⟩⟩
-
-theorem PathsInv.toRouted {c : Config} {r4 : List routes.Route4}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
-    (h : PathsInv c redir st) : RoutedPathsInv c r4 redir st :=
-  ⟨h.1, h.2.1, h.2.2.1, fun rs rd rt rg hr => ⟨fun _ => (h.2.2.2 rs rd rt rg hr).1, (h.2.2.2 rs rd rt rg hr).2⟩⟩
-
-theorem RoutedPathsInv.toPathsInv_of_default {c : Config} {r4 : List routes.Route4}
-    {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
-    (h : RoutedPathsInv c r4 redir st) (hdef : redir = none ∨ c.gateway4 ≠ 0#u32) :
-    PathsInv c redir st :=
-  ⟨h.1, h.2.1, h.2.2.1, fun rs rd rt rg hr =>
-    ⟨hdef.resolve_left (fun h0 => by rw [h0] at hr; cases hr), (h.2.2.2 rs rd rt rg hr).2⟩⟩
-
-/-- When `c.gateway4 = 0#u32` and a Redirect is active, legacy `PathsInv` is unsatisfiable. -/
+/-- `PathsInv` asks for a default router beside a Redirect. -/
 theorem not_pathsInv_of_zero_default_redirect {c : Config} {st : HostPaths}
     {rs rd : U32} {rt : U8} {rg : U32} (hzero : c.gateway4 = 0#u32) :
     ¬ PathsInv c (some (rs, rd, rt, rg)) st := fun hp => (hp.2.2.2 rs rd rt rg rfl).1 hzero
 
-/-- An active Redirect never names a broadcast address of `e4`, and on empty
-IPv4 static routes also keeps the configured default router non-broadcast. -/
-def RoutedRedirUsable (e4 : List Cidr4) (c : Config) (r4 : List routes.Route4)
-    (redir : Option (U32 × U32 × U8 × U32)) : Prop :=
-  ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
-    (r4 = [] → bcastHop4 e4 c.gateway4 = false) ∧ bcastHop4 e4 rg = false
-
-theorem routedRedirUsable_nil_iff (e4 : List Cidr4) (c : Config)
-    (redir : Option (U32 × U32 × U8 × U32)) :
-    RoutedRedirUsable e4 c [] redir ↔ RedirUsable e4 c redir :=
-  ⟨fun h rs rd rt rg hr => ⟨(h rs rd rt rg hr).1 rfl, (h rs rd rt rg hr).2⟩,
-   fun h rs rd rt rg hr => ⟨fun _ => (h rs rd rt rg hr).1, (h rs rd rt rg hr).2⟩⟩
-
-theorem RedirUsable.toRouted {e4 : List Cidr4} {c : Config} {r4 : List routes.Route4}
-    {redir : Option (U32 × U32 × U8 × U32)}
-    (h : RedirUsable e4 c redir) : RoutedRedirUsable e4 c r4 redir :=
-  fun rs rd rt rg hr => ⟨fun _ => (h rs rd rt rg hr).1, (h rs rd rt rg hr).2⟩
-
-/-- Routed native IP invariant retaining every native PMTU, IPv6, reassembly,
-owed-frame, and installed-route fact of `IpNativeEvolvedInv` while admitting
-static-route IPv4 Redirects with a zero or unusable default router. -/
-structure IpNativeRoutedInv
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (r4 : List routes.Route4) (r6 : List routes.Route6)
-    (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
-  memLaws : MemLaws (ipMem R MB)
-  cfgEq : s.host.config = c
-  cfgOk : NativeConfigOk c e4 e6 g4 g6
-  pmax : PayloadMax c e4 e6 g4 g6 s q
-  addr4 : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
-    s.host.v4_len.val ≤ s4.length ∧ s4.val.take s.host.v4_len.val = e4
-  addr6 : ∃ s6, (ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6 ∧
-    s.host.v6_len.val ≤ s6.length ∧ s6.val.take s.host.v6_len.val = e6
-  groups4Len : s.host.groups4_len.val ≤ 8
-  groups4Take : s.host.groups4.val.take s.host.groups4_len.val = g4
-  groups6Len : s.host.groups6_len.val ≤ 8
-  groups6Take : s.host.groups6.val.take s.host.groups6_len.val = g6
-  last4 : ∀ d nh, s.host.last4 = (d, some nh) →
-    s.host.redirect4_set = false ∧
-    ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
-      hop4For c e4 none src d tos = some nh
-  last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  redirRouter : s.host.redirect4_set = true →
-    (r4 = [] → bcastHop4 e4 c.gateway4 = false) ∧ bcastHop4 e4 s.host.redirect4_gw = false
-  routeCache : IpConfiguredRouteCache c e6 r4 r6 s
-  reasm : ∃ reasmCfg : HostConfig,
-    (∀ k, FictionetSpec.Ip.Host.timeout reasmCfg k =
-      FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
-    ReasmInv (ipMem R MB) reasmCfg s.reasm q.reasm
-  owed : Owes (ipMem R MB) s.host.icmp q.owed
-  icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
-  icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
-  icmpSizeMax : s.host.icmp.size.val ≤ 65535
-  owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0
-  limit : LimitInv s.host.limit q.errors6
-  limit4 : s.host.limit4.tokens.val ≤ 10
-  limitLeNow : s.host.limit.last.val ≤ s.host.now.val
-  nowBelowMax : s.host.now.val < U64.max
-  paths : RoutedPathsInv c r4 (redirOf s.host) q.paths
-  ident4Valid : IpLayerId4.Valid s.host.ident4
-  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
-  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
-  sent4Ids : Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
-    (IpLayerId4.windows s.host.ident4) q.sent4
-  heldNone : q.held = none
-  anyIpOff : c.any_ip = false
-  routes4Len : s.host.routes4_len.val ≤ 8
-  routes4Take : liveRoutes4 s = r4
-  routes6Len : s.host.routes6_len.val ≤ 8
-  routes6Take : liveRoutes6 s = r6
-  expiry6Min : 300000 ≤ c.path_mtu_expiry_ms.2.val
-  expiry4Min : 600000 ≤ c.path_mtu_expiry_ms.1.val
-  agedLe : q.aged ≤ s.host.now.val
-  slotsFrozen : q.slots = s.reasm.count.val
-  ringFrozen : q.ring = s.host.icmp.count.val
-  dataRoom : FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ s.reasm.data_max.val + 20
-  reassemblyData4 : q.reassembly_data4 = some s.reasm.data_max.val
-  sound : ∀ k r, (k, r) ∈ q.reasm → IpLayerRuns.Sound r
-  v4Live : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ q.reasm → r.abandoned = false
-  pmtu : Pmtu6Related (ipMem R MB) s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
-  pmtu4 : Pmtu4Related (ipMem R MB) s.host q.aged q.pmtu4
-  acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
-  sixLen : s.host.six.len.val ≤ 8
-  six : SixRel s.host.six e6 c.gateway6 q.six
-  sixValid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
-    e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
-  holdNone : s.reasm.holding = s.reasm.count
-
-theorem IpNativeEvolvedInv.toRouted {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
-    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
-  addr4 := h.addr4; addr6 := h.addr6; groups4Len := h.groups4Len; groups4Take := h.groups4Take
-  groups6Len := h.groups6Len; groups6Take := h.groups6Take; last4 := h.last4; last4Redir := h.last4Redir
-  redirRouter := fun hs => ⟨fun _ => (h.redirGateway hs).1, (h.redirGateway hs).2⟩
-  routeCache := h.routeCache; reasm := h.reasm; owed := h.owed; icmpCountHalf := h.icmpCountHalf
-  icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax; owedWire := h.owedWire
-  limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
-  paths := PathsInv.toRouted h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
-  ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
-  anyIpOff := h.anyIpOff; routes4Len := h.routes4Len; routes4Take := h.routes4Take
-  routes6Len := h.routes6Len; routes6Take := h.routes6Take; expiry6Min := h.expiry6Min
-  expiry4Min := h.expiry4Min; agedLe := h.agedLe; slotsFrozen := h.slotsFrozen
-  ringFrozen := h.ringFrozen; dataRoom := h.dataRoom; reassemblyData4 := h.reassemblyData4
-  sound := h.sound; v4Live := h.v4Live; pmtu := h.pmtu; pmtu4 := h.pmtu4
-  acquiring4 := h.acquiring4; sixLen := h.sixLen; six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
-
-/-- Exact empty-route projection recovering `IpNativeEvolvedInv` verbatim when `r4 = []`. -/
-theorem IpNativeRoutedInv.toNative_of_empty_r4 {c e4 e6 r6 g4 g6 s q}
-    (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 [] r6 g4 g6 s q) :
-    IpNativeEvolvedInv c e4 e6 [] r6 g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
-  addr4 := h.addr4; addr6 := h.addr6; groups4Len := h.groups4Len; groups4Take := h.groups4Take
-  groups6Len := h.groups6Len; groups6Take := h.groups6Take; last4 := h.last4; last4Redir := h.last4Redir
-  redirGateway := fun hs => ⟨(h.redirRouter hs).1 rfl, (h.redirRouter hs).2⟩
-  routeCache := h.routeCache; reasm := h.reasm; owed := h.owed; icmpCountHalf := h.icmpCountHalf
-  icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax; owedWire := h.owedWire
-  limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
-  paths := (routedPathsInv_nil_iff c (redirOf s.host) q.paths).mp h.paths
-  ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock; ident4Deadline := h.ident4Deadline
-  sent4Ids := h.sent4Ids; heldNone := h.heldNone; anyIpOff := h.anyIpOff
-  routes4Len := h.routes4Len; routes4Take := h.routes4Take; routes6Len := h.routes6Len
-  routes6Take := h.routes6Take; expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min
-  agedLe := h.agedLe; slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen
-  dataRoom := h.dataRoom; reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
-  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4; sixLen := h.sixLen
-  six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
-
-/-- Exact projection recovering `IpNativeEvolvedInv` whenever no Redirect is set
-or a nonzero non-broadcast default IPv4 router is configured. -/
-theorem IpNativeRoutedInv.toNative_of_default_router {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
-    (hdef : s.host.redirect4_set = false ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false)) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
-  addr4 := h.addr4; addr6 := h.addr6; groups4Len := h.groups4Len; groups4Take := h.groups4Take
-  groups6Len := h.groups6Len; groups6Take := h.groups6Take; last4 := h.last4; last4Redir := h.last4Redir
-  redirGateway := fun hs => by
-    rcases hdef with hf | ⟨_, hnb⟩
-    · rw [hf] at hs; cases hs
-    · exact ⟨hnb, (h.redirRouter hs).2⟩
-  routeCache := h.routeCache; reasm := h.reasm; owed := h.owed; icmpCountHalf := h.icmpCountHalf
-  icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax; owedWire := h.owedWire
-  limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
-  paths := h.paths.toPathsInv_of_default (by
-    rcases hdef with hf | ⟨hne, _⟩
-    · exact Or.inl (by simp [redirOf, hf])
-    · exact Or.inr hne)
-  ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock; ident4Deadline := h.ident4Deadline
-  sent4Ids := h.sent4Ids; heldNone := h.heldNone; anyIpOff := h.anyIpOff
-  routes4Len := h.routes4Len; routes4Take := h.routes4Take; routes6Len := h.routes6Len
-  routes6Take := h.routes6Take; expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min
-  agedLe := h.agedLe; slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen
-  dataRoom := h.dataRoom; reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
-  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4; sixLen := h.sixLen
-  six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
-
 theorem IpNativeRoutedInv.redirUsable {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
-    RoutedRedirUsable e4 c r4 (redirOf s.host) := by
+    RedirectUsable e4 (redirOf s.host) := by
   intro rs rd rt rg hr; unfold redirOf at hr; split_ifs at hr with hs
   have hrg : s.host.redirect4_gw = rg := congrArg (fun x => x.2.2.2) (Option.some.inj hr)
-  rw [← hrg]; exact h.redirRouter hs
+  rw [← hrg]; exact h.redirGateway hs
 
 theorem IpNativeRoutedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
@@ -289,8 +103,7 @@ theorem IpNativeRoutedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
   refine ⟨keep4, keep6, qa, hAged, { h with
     pmax := h.pmax.frame rfl rfl rfl
     paths := by
-      obtain ⟨failed, shape, routes, redirect⟩ := h.paths
-      exact ⟨failed, fun e he => shape e (List.mem_of_mem_filter he), routes, redirect⟩
+      exact { h.paths with learned := fun e he => h.paths.learned e (List.mem_of_mem_filter he) }
     agedLe := by_now
     pmtu := ⟨entries6, view6, count6, by
       change q.paths.paths.filter keep6 = _; rw [paths6]; exact (IpLayerPmtu.pmtuPaths_held6_age after _).symm, table6⟩
@@ -340,7 +153,7 @@ theorem IpNativeRoutedInv.with_set_now {c e4 e6 r4 r6 g4 g6 s q}
       · simp [h4, hinv.last4Redir hr]
     routeCache := hrc' }⟩
 
-/-! ## First-hop and static-route rerouting bridges on `RoutedPathsInv` -/
+/-! ## First-hop and static-route rerouting bridges on `ConfiguredPaths` -/
 
 private def fallbackHop4Routed (c : Config) (e4 : List Cidr4) (sg : Option U32) : Option U32 :=
   match sg with
@@ -358,7 +171,7 @@ private theorem hop4WithStatic_eq_fallback_routed (c : Config) (e4 : List Cidr4)
 
 private theorem hop4WithStatic_split_some_routed
     {c : Config} {e4 : List Cidr4} {r4 : List routes.Route4}
-    {redir : Option (U32 × U32 × U8 × U32)} (usable : RoutedRedirUsable e4 c r4 redir)
+    {redir : Option (U32 × U32 × U8 × U32)} (usable : RedirectUsable e4 redir)
     {sg : Option U32} {src dst y : U32} {tos : U8}
     (hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (hhop : hop4WithStatic c e4 redir sg src dst tos = some y) :
@@ -371,7 +184,7 @@ private theorem hop4WithStatic_split_some_routed
   | some qr =>
     rcases qr with ⟨rs, rd, rt, rg⟩; rw [hred] at hhop
     by_cases hm : rs = src ∧ rd = dst ∧ rt = tos
-    · obtain ⟨rfl, rfl, rfl⟩ := hm; have hnb := (usable rs rd rt rg hred).2
+    · obtain ⟨rfl, rfl, rfl⟩ := hm; have hnb := usable rs rd rt rg hred
       simp only [and_self, ↓reduceIte, gatewayHop4, hnb, Bool.false_eq_true, Option.some.injEq] at hhop
       exact Or.inl ⟨rg, rfl, hhop.symm⟩
     · simp only [hm, ↓reduceIte] at hhop
@@ -383,12 +196,12 @@ private theorem hop4WithStatic_split_some_routed
       exact hm
 
 /-- Exact equivalence between RFC `FirstHop` under `hostConfigWithStatic ... sg none`
-and native `hop4WithStatic`, directly on `RoutedPathsInv` + `RoutedRedirUsable`. -/
+and native `hop4WithStatic`, directly on `ConfiguredPaths` + `RedirectUsable`. -/
 theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (consistent : RoutedPathsInv c r4 redir paths) (usable : RoutedRedirUsable e4 c r4 redir)
+    (consistent : ConfiguredPaths c redir paths) (usable : RedirectUsable e4 redir)
     (hns : r4 = [] ∨ NoStaleRoute4 redir paths) (sg : Option U32) (hsg_nil : r4 = [] → sg = none)
     (src dst : U32) (tos : U8) (hop : List UInt8) :
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) paths
@@ -396,8 +209,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
     ∃ y, hop4WithStatic c e4 redir sg src dst tos = some y ∧ hop = natBytes 4 y.val := by
   rcases hns with rfl | hns_ok
   · have hsg := hsg_nil rfl; subst hsg
-    exact firstHop4_iff_hop4For c e4 e6 g4 g6 redir paths
-      ((routedPathsInv_nil_iff c redir paths).mp consistent) src dst tos hop
+    exact consistent.firstHop4_iff c e4 e6 g4 g6 redir paths src dst tos hop
   · let cfg' := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     have hdir_cfg' : direct cfg' false (natBytes 4 src.val) (natBytes 4 dst.val) =
@@ -405,7 +217,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
       unfold direct cfg' hostConfigWithStatic; simp only [Bool.false_eq_true, ↓reduceIte]
       exact direct4_indep c e4 e6 g4 g6 _ _
     have hnot_rep : ∀ g, ¬ Replaceable cfg' paths false g := fun g hr => by
-      unfold Replaceable at hr; rw [consistent.1] at hr; simp at hr
+      unfold Replaceable at hr; rw [consistent.failed] at hr; simp at hr
     constructor
     · intro hfh
       cases hfh with
@@ -420,7 +232,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
         have hrs : rs = src := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (by injection hk)).symm
         have hrd : rd = dst := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) (by injection hk)).symm
         have hrt : rt = tos := UScalar.eq_of_val_eq (by injection hk : tos.val = rt.val).symm
-        subst hrs hrd hrt; have hnb := (usable rs rd rt rg hred).2
+        subst hrs hrd hrt; have hnb := usable rs rd rt rg hred
         exact ⟨rg, by rw [hop4WithStatic_eq_fallback_routed, remote, hred]; simp [gatewayHop4, hnb], hgw⟩
       | byDefault _ remote noEntry listed _ legal =>
         rw [hdir_cfg'] at remote
@@ -428,7 +240,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
           unfold direct; simp only [Bool.false_eq_true, ↓reduceIte]; rw [direct4_indep]; exact remote
         have hmiss : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos) := by
           intro rs rd rt rg hred ⟨rfl, rfl, rfl⟩
-          exact hnot_rep _ (noEntry _ (consistent.2.2.2 rs rd rt rg hred).2)
+          exact hnot_rep _ (noEntry _ (consistent.inForce rs rd rt rg hred))
         have hred_fall : ∀ y, fallbackHop4Routed c e4 sg = some y →
             hop4WithStatic c e4 redir sg src dst tos = some y := by
           intro y hy; rw [hop4WithStatic_eq_fallback_routed, remote]; simp only [Bool.false_eq_true, ↓reduceIte]
@@ -459,8 +271,8 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
         have hrem : direct cfg' false (natBytes 4 src.val) (natBytes 4 dst.val) = false := by rw [hdir_cfg', hdir]
         rcases hop4WithStatic_split_some_routed usable hdir hhop with ⟨rg, hred, hrg_eq⟩ | ⟨hmiss, hfb⟩
         · subst y
-          exact .cached ⟨k, natBytes 4 rg.val⟩ hrem (consistent.2.2.2 src dst tos rg hred).2 (hnot_rep _)
-            (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg (usable src dst tos rg hred).2)
+          exact .cached ⟨k, natBytes 4 rg.val⟩ hrem (consistent.inForce src dst tos rg hred) (hnot_rep _)
+            (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg (usable src dst tos rg hred))
         · have hno_ent : ∀ e, paths.route k = some e → Replaceable cfg' paths false e.gateway := by
             intro e he; rw [route_none_of_noStaleRoute4 hns_ok src dst tos hmiss] at he; cases he
           cases sg with
@@ -486,12 +298,12 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
                   (hnot_rep _) (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl c.gateway4 hnb)
 
 /-- Any next hop selected by native `hop4WithStatic` with longest-prefix witness
-`hlpm` satisfies RFC `FirstHopWithStatic` on `RoutedPathsInv`. -/
+`hlpm` satisfies RFC `FirstHopWithStatic` on `ConfiguredPaths`. -/
 theorem firstHopWithStatic_of_hop4WithStatic_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (consistent : RoutedPathsInv c r4 redir paths) (usable : RoutedRedirUsable e4 c r4 redir)
+    (consistent : ConfiguredPaths c redir paths) (usable : RedirectUsable e4 redir)
     (hns : r4 = [] ∨ NoStaleRoute4 redir paths) {now : Nat} {sg : Option U32} {src dst nh : U32} {tos : U8}
     (hlpm : LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now (sg.map UScalar.bv))
     (hhop : hop4WithStatic c e4 redir sg src dst tos = some nh) :
@@ -515,7 +327,7 @@ theorem firstHopWithStatic_of_hop4WithStatic_routed
         direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       unfold direct; simp only [Bool.false_eq_true, ↓reduceIte]; exact direct4_indep c e4 e6 g4 g6 _ _
     have hnot_rep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) paths false g := fun g hr => by
-      unfold Replaceable at hr; rw [consistent.1] at hr; simp at hr
+      unfold Replaceable at hr; rw [consistent.failed] at hr; simp at hr
     cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
     | true =>
       rw [hop4WithStatic_eq_fallback_routed, hdir] at hhop
@@ -526,8 +338,8 @@ theorem firstHopWithStatic_of_hop4WithStatic_routed
         rw [hdir_eq, hdir]
       rcases hop4WithStatic_split_some_routed usable hdir hhop with ⟨rg, hred, hrg_eq⟩ | ⟨hmiss, hfb⟩
       · subst nh
-        exact .cached ⟨k, natBytes 4 rg.val⟩ hrem (consistent.2.2.2 src dst tos rg hred).2 (hnot_rep _)
-          (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg (usable src dst tos rg hred).2)
+        exact .cached ⟨k, natBytes 4 rg.val⟩ hrem (consistent.inForce src dst tos rg hred) (hnot_rep _)
+          (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg (usable src dst tos rg hred))
       · have hno_ent : ∀ e, paths.route k = some e → Replaceable (hostOf c e4 e6 g4 g6) paths false e.gateway := by
           intro e he; rw [route_none_of_noStaleRoute4 hns_ok src dst tos hmiss] at he; cases he
         cases sg with
@@ -554,12 +366,12 @@ theorem firstHopWithStatic_of_hop4WithStatic_routed
                 (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl c.gateway4 hnb)
 
 /-- When native `hop4WithStatic` returns `none`, no RFC `FirstHopWithStatic`
-exists under `RoutedPathsInv`, `RoutedRedirUsable`, `NoStaleRoute4`, and `Routes4NoBcastTie`. -/
+exists under `ConfiguredPaths`, `RedirectUsable`, `NoStaleRoute4`, and `Routes4NoBcastTie`. -/
 theorem no_firstHopWithStatic_of_hop4WithStatic_none_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (consistent : RoutedPathsInv c r4 redir paths) (usable : RoutedRedirUsable e4 c r4 redir)
+    (consistent : ConfiguredPaths c redir paths) (usable : RedirectUsable e4 redir)
     (hns : r4 = [] ∨ NoStaleRoute4 redir paths) (htie : Routes4NoBcastTie e4 r4)
     {now : Nat} {sg : Option U32} {src dst : U32} {tos : U8}
     (hlpm : LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now (sg.map UScalar.bv))
@@ -597,7 +409,7 @@ theorem no_firstHopWithStatic_of_hop4WithStatic_none_routed
     have hmiss : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos) := by
       intro rs rd rt rg hred ⟨rfl, rfl, rfl⟩
       rw [hop4WithStatic_eq_fallback_routed, hdir_f, hred] at hnone
-      simp [gatewayHop4, (usable rs rd rt rg hred).2] at hnone
+      simp [gatewayHop4, (usable rs rd rt rg hred)] at hnone
     have hfb_none : fallbackHop4Routed c e4 sg = none := by
       rw [hop4WithStatic_eq_fallback_routed, hdir_f] at hnone; simp only [Bool.false_eq_true, ↓reduceIte] at hnone
       cases hred : redir with
@@ -675,15 +487,7 @@ theorem reroutedWithStatic_nil_iff (cfg : HostConfig) (st : HostPaths) (now : Na
 end RoutedRedirectInv
 
 #print axioms bcastHop4_zero_false
-#print axioms routedPathsInv_nil_iff
-#print axioms PathsInv.toRouted
-#print axioms RoutedPathsInv.toPathsInv_of_default
 #print axioms not_pathsInv_of_zero_default_redirect
-#print axioms routedRedirUsable_nil_iff
-#print axioms RedirUsable.toRouted
-#print axioms IpNativeEvolvedInv.toRouted
-#print axioms IpNativeRoutedInv.toNative_of_empty_r4
-#print axioms IpNativeRoutedInv.toNative_of_default_router
 #print axioms IpNativeRoutedInv.redirUsable
 #print axioms IpNativeRoutedInv.with_now
 #print axioms IpNativeRoutedInv.age_step

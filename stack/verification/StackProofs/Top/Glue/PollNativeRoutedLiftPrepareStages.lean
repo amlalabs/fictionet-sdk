@@ -6,7 +6,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepareStages
 `ident4_wake`, `path_mtu_clock`, `settle_owed`, `Ip.expire`, and front/retry
 dispatch) over `IpNativeRoutedAt` across the full `68..65535` device MTU range
 under ONLY `r4 = [] ∨ NoStaleRoute4` (ZERO `Routes4NoBcastTie`, ZERO `redirGw4`,
-ZERO `noRedir4`, preserving `RoutedPathsInv` and `IpNativeStaticRoutes6Clean`). -/
+ZERO `noRedir4`, preserving `ConfiguredPaths` and `IpNativeStaticRoutes6Clean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip

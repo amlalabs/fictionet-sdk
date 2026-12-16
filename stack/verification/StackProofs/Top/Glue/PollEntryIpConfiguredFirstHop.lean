@@ -11,6 +11,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+/-- The router a Redirect names is no broadcast address. -/
+def RedirectUsable (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × U32)) : Prop :=
+  ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → bcastHop4 e4 rg = false
+
 variable {c : Config} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
 
 /-- With a default router, or with no Redirect, the clause is `PathsInv`. -/

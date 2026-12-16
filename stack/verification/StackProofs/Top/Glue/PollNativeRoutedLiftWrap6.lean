@@ -8,7 +8,7 @@ wrap replay helpers on `IpNativeRoutedInv`:
    preserving active IPv4 Redirect, `Last6Fresh r6`, `IpNativeRoutedInv`, and
    `IpNativeStaticRoutes6Clean`;
 2. `staticRouteSendReplay_send6_routed`: IPv6 provisional static-route send
-   replay on `RoutedPathsInv`;
+   replay on `ConfiguredPaths`;
 3. `ipNativeRoutedInv_wrap4_static_replay_rebuild`: end-to-end IPv4 `wrap4`
    provisional static-route replay + `IpNativeRoutedInv` rebuild. -/
 
@@ -261,11 +261,11 @@ theorem ipNativeRoutedInv_wrap6_exact
     ipNativeRoutedInv_wrap6_exact_with_redirect hinv hMono6 hsrc_eq hdst_eq hw
   exact ⟨host_new, hwrap, hnow, hicmp, hfresh, hinv'⟩
 
-/-- Replay a single IPv6 frame using the provisional cache on `RoutedPathsInv`. -/
+/-- Replay a single IPv6 frame using the provisional cache on `ConfiguredPaths`. -/
 theorem staticRouteSendReplay_send6_routed {c : Config} {r4 : List routes.Route4}
     {cfg : HostConfig} {q : Whole.State}
     {redir : Option (U32 × U32 × U8 × U32)} {now : Nat} {req : Send} {frame : StackBoundary.Frame}
-    (valid : RoutedPathsInv c r4 redir q.paths) (family : req.ipv6 = true)
+    (valid : ConfiguredPaths c redir q.paths) (family : req.ipv6 = true)
     (sent : Whole.Sends6 cfg req frame)
     (df : Ipv6DontFragmentHonored req [frame] .sent)
     (nd : Ipv6NdNoFragment req [frame])
@@ -276,7 +276,7 @@ theorem staticRouteSendReplay_send6_routed {c : Config} {r4 : List routes.Route4
     (tos : frame.tos = trafficClass6 frame.bytes) :
     let after := { q with sent6 := q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
     StaticRouteSendReplay cfg q redir true (.send6 now req [frame] .sent) after ∧
-      RoutedPathsInv c r4 redir after.paths := by
+      ConfiguredPaths c redir after.paths := by
   let view := staticRoutePathView q.paths redir true
   let key := Whole.key6 frame.bytes
   let transientPaths : HostPaths := { view with routes := ⟨key, frame.nextHop⟩ :: view.routes }

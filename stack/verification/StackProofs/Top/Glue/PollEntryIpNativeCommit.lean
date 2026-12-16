@@ -21,6 +21,36 @@ abbrev IpNativePostCommit (before : Stack R MB) (addrs6 : Array Cidr6 8#usize) (
     (routing : Routing) (out : Stack R MB) : Prop :=
   IpConfiguredPostCommit before addrs6 addrs6_len routing out 68
 
+/-- A configuration installs an address as unique only where the state before held one
+reported unique. -/
+theorem IpCommit.Fits.assigned_before {change : IpCommit} {gateway4 : U32} {q : Whole.State}
+    (fits : change.Fits gateway4 q) (none : q.six.assigned = []) : change.six.assigned = [] := by
+  by_contra some'
+  obtain ⟨address, inside⟩ := List.exists_mem_of_ne_nil _ some'
+  obtain ⟨entry, configured, on, _⟩ := six_assigned_mem.mp inside
+  have same := fits.flags entry configured
+  unfold sixFlags at same
+  cases found : q.six.configured.find? fun old => decide (old.cidr.1 = entry.cidr.1) with
+  | none => rw [found] at same; simp [on] at same
+  | some old =>
+    rw [found] at same
+    have on' : old.assigned = true := by simpa [on] using (congrArg Prod.fst same).symm
+    have member : old.cidr ∈ q.six.assigned :=
+      six_assigned_mem.mpr ⟨old, List.mem_of_find?_eq_some found, on', rfl⟩
+    rw [none] at member; cases member
+
+/-- With no IPv6 address reported unique before a configuration, none is after it. -/
+theorem commitOf_assignedFrom_nil {before out : Stack R MB} {gateway4 : U32} {q : Whole.State}
+    (fits : (commitOf before out).Fits gateway4 q)
+    (six : q.six.configured = configuredOf before.ip.host.six)
+    (none : IpLayerSix.assignedFrom before.ip.host.six 0 = []) :
+    IpLayerSix.assignedFrom out.ip.host.six 0 = [] := by
+  have old := IpLayerReconfig.assigned_configuredOf before.ip.host.six q.six six
+  rw [none, List.map_nil] at old
+  have new := IpLayerReconfig.assigned_configuredOf out.ip.host.six (commitOf before out).six rfl
+  rw [fits.assigned_before old] at new
+  exact List.map_eq_nil_iff.mp new.symm
+
 /-- A configuration the native host accepts fits the state before it and keeps the
 invariant at the state the rule gives. `base` is `c` but for its two gateways. Nothing is
 asked of the Redirect, of the owed messages, or of the addresses before or after. -/
@@ -38,6 +68,7 @@ theorem IpNativeEvolvedInv.commit
     let q' := change.state base ⟨c.gateway4, e4, r4⟩ q
     IpNativePostCommit before addrs6 len6 routing out ∧
     change.Fits c.gateway4 q ∧
+    redirOf out.ip.host = change.redirect base ⟨c.gateway4, e4, r4⟩ ∧
     IpNativeEvolvedInv { c with gateway4 := change.gateway4, gateway6 := change.gateway6 }
       change.addrs4 change.addrs6 change.routes4 change.routes6 g4 g6 out.ip q' := by
   intro change q'
@@ -80,7 +111,7 @@ theorem IpNativeEvolvedInv.commit
       rw [inv.six.held] at held
       have some6 : e6 ≠ [] := by simpa using held
       simpa only [some6, ↓reduceIte] using old
-  refine ⟨post, fits, { inv with
+  refine ⟨post, fits, redirect, { inv with
     cfgEq := cfg
     cfgOk := { inv.cfgOk with
       mtu_ge := mtu
@@ -162,6 +193,8 @@ theorem IpNativeEvolvedInv.commit
     sixValid := post.sixValid
     holdNone := by rw [aux.stable.1]; exact inv.holdNone }⟩
 
+#print axioms IpCommit.Fits.assigned_before
+#print axioms commitOf_assignedFrom_nil
 #print axioms IpNativeEvolvedInv.commit
 
 end StackGlue.Poll

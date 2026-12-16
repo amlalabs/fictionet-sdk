@@ -341,7 +341,7 @@ theorem ipNativeRoutedInv_wrap4_exact
 
 /-- Core IPv4 `Ip.wrap` step on `IpNativeRoutedInv` across `68..65535`, returning
 the wrapped host, datagram, identification uniqueness, redirect status, and
-parametric `IpNativeRoutedInv` rebuild for any `RoutedPathsInv` post-state. -/
+parametric `IpNativeRoutedInv` rebuild for any `ConfiguredPaths` post-state. -/
 theorem ipNativeRoutedInv_wrap4_core
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -380,7 +380,7 @@ theorem ipNativeRoutedInv_wrap4_core
         (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
           redirOf host_new = none ∧ q.owed = [] ∧
           ¬ (rs = src32 ∧ rd = dst32 ∧ rt = rq.tos))) ∧
-      (∀ paths_fin, RoutedPathsInv c r4 (redirOf host_new) paths_fin → paths_fin.paths = q.paths.paths →
+      (∀ paths_fin, ConfiguredPaths c (redirOf host_new) paths_fin → paths_fin.paths = q.paths.paths →
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
           { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] }) := by
   dsimp only
@@ -434,7 +434,7 @@ theorem ipNativeRoutedInv_wrap4_core
     groups6Len := by show host_new.groups6_len.val ≤ 8; rw [hg6l_n]; exact hinv.groups6Len
     groups6Take := by show host_new.groups6.val.take host_new.groups6_len.val = g6; rw [hg6_n, hg6l_n]; exact hinv.groups6Take
     last4 := hl4_n, last4Redir := hl4r_n
-    redirRouter := fun hset => by
+    redirGateway := fun hset => by
       have hset' : host_new.redirect4_set = true := hset
       have hR : redirOf host_new = some (host_new.redirect4_src, host_new.redirect4_dst,
           host_new.redirect4_tos, host_new.redirect4_gw) := by simp [redirOf, hset']
@@ -443,7 +443,7 @@ theorem ipNativeRoutedInv_wrap4_core
         have hset0 : s.host.redirect4_set = true := by cases h1 : s.host.redirect4_set <;> simp [redirOf, h1] at hR ⊢
         have hgw_eq : host_new.redirect4_gw = s.host.redirect4_gw := by
           simp only [redirOf, hset0, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hR; exact hR.2.2.2.symm
-        rw [hgw_eq]; exact hinv.redirRouter hset0
+        rw [hgw_eq]; exact hinv.redirGateway hset0
       · rw [hnone] at hR; cases hR
     routeCache := hcache_n, reasm := hinv.reasm
     owed := by show Owes (ipMem R MB) host_new.icmp q.owed; rw [hicmp_n]; exact hinv.owed
@@ -500,14 +500,14 @@ theorem persistentPathsAfterWrap4_clean6 {r6 : List routes.Route6} {st : HostPat
   · exact hClean.of_subset_routes fun e hm => Or.inl (List.mem_filter.mp hm).1
   · exact hClean
 
-/-- Unified provisional IPv4 send replay on `RoutedPathsInv` across both the
+/-- Unified provisional IPv4 send replay on `ConfiguredPaths` across both the
 unchanged-Redirect and cleared-Redirect branches. -/
 theorem staticRouteSendReplay_send4_of_redirect_branch_routed
     {c : Config} {r4 : List routes.Route4} {cfg : HostConfig}
     {q : Whole.State} {redirBefore redirAfter : Option (U32 × U32 × U8 × U32)}
     {now clock : Nat} {req : Send} {hop : List UInt8} {datagram : Ipv4Datagram}
     {wire : List Ipv4Datagram} {frames : List StackBoundary.Frame} {keep : Nat → Bool}
-    (valid : RoutedPathsInv c r4 redirBefore q.paths)
+    (valid : ConfiguredPaths c redirBefore q.paths)
     (branch : redirAfter = redirBefore ∨
       ∃ rs rd rt rg, redirBefore = some (rs, rd, rt, rg) ∧ redirAfter = none)
     (mayForget : ∀ i, keep i = false → (q.pmtu4.entry i).isSome = true →
@@ -528,7 +528,7 @@ theorem staticRouteSendReplay_send4_of_redirect_branch_routed
     let after := { q with
       paths := persistentPathsAfterWrap4 q.paths redirBefore redirAfter
       sent4 := q.sent4 ++ wire.head?.toList.map (now, ·) }
-    RoutedPathsInv c r4 redirAfter after.paths ∧
+    ConfiguredPaths c redirAfter after.paths ∧
       ((redirAfter = redirBefore ∧ after.paths = q.paths ∧
           StaticRouteSendReplay cfg q redirBefore false ev after) ∨
         (∃ rs rd rt rg, redirBefore = some (rs, rd, rt, rg) ∧ redirAfter = none ∧
@@ -562,16 +562,16 @@ theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {host_new : StackHost R MB}
     {dg : Ipv4Datagram} {src32 dst32 : U32} {tos : U8}
-    (hPaths : RoutedPathsInv c r4 (redirOf s.host) q.paths)
+    (hPaths : ConfiguredPaths c (redirOf s.host) q.paths)
     (hredir : redirOf host_new = redirOf s.host ∨
       ∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
         redirOf host_new = none ∧ q.owed = [] ∧ ¬ (rs = src32 ∧ rd = dst32 ∧ rt = tos))
-    (hmkInv : ∀ paths_fin, RoutedPathsInv c r4 (redirOf host_new) paths_fin →
+    (hmkInv : ∀ paths_fin, ConfiguredPaths c (redirOf host_new) paths_fin →
       paths_fin.paths = q.paths.paths →
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
         { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] }) :
     let paths_fin := persistentPathsAfterWrap4 q.paths (redirOf s.host) (redirOf host_new)
-    RoutedPathsInv c r4 (redirOf host_new) paths_fin ∧
+    ConfiguredPaths c (redirOf host_new) paths_fin ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
         { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] } ∧
       ((redirOf host_new = redirOf s.host ∧ paths_fin = q.paths) ∨
@@ -586,11 +586,11 @@ theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch
   have hpmtu : paths_fin.paths = q.paths.paths := persistentPathsAfterWrap4_paths _ _ _
   rcases hredir with hsame | ⟨rs, rd, rt, rg, hwas, hnow, howed, hne⟩
   · have hpf : paths_fin = q.paths := by simp only [paths_fin, hsame, persistentPathsAfterWrap4_same]
-    have hinvP : RoutedPathsInv c r4 (redirOf host_new) paths_fin := by rw [hsame, hpf]; exact hPaths
+    have hinvP : ConfiguredPaths c (redirOf host_new) paths_fin := by rw [hsame, hpf]; exact hPaths
     exact ⟨hinvP, hmkInv paths_fin hinvP hpmtu, Or.inl ⟨hsame, hpf⟩⟩
   · have hpf : paths_fin = redirectEvictedPaths q.paths rs rd rt := by
       simp only [paths_fin, hwas, hnow, persistentPathsAfterWrap4_cleared]
-    have hinvP : RoutedPathsInv c r4 (redirOf host_new) paths_fin := by
+    have hinvP : ConfiguredPaths c (redirOf host_new) paths_fin := by
       rw [hnow, hpf]; exact redirectEvictedPaths_routedPathsInv (hwas ▸ hPaths)
     exact ⟨hinvP, hmkInv paths_fin hinvP hpmtu,
       Or.inr ⟨rs, rd, rt, rg, hwas, hnow, howed, hne, hpf,

@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepare
 /-! Full native `Ip.prepare`, `emit`, `unsent`, and `deferred` refinement over
 `IpNativeRoutedRel` across the full `68..65535` device MTU range under ONLY
 `r4 = [] ∨ NoStaleRoute4` (ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, ZERO
-`noRedir4`, preserving `RoutedPathsInv` and `IpNativeStaticRoutes6Clean`). -/
+`noRedir4`, preserving `ConfiguredPaths` and `IpNativeStaticRoutes6Clean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -200,7 +200,7 @@ private theorem routedOnTimeLog_of_recoverable
 /-- Full native `Ip.prepare` specification over `IpNativeRoutedAt` across the
 entire `68..65535` device MTU range under ONLY `r4 = [] ∨ NoStaleRoute4`
 (ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, ZERO `noRedir4`), preserving
-`r4 = [] ∨ NoStaleRoute4`, `RoutedPathsInv`, and `IpNativeStaticRoutes6Clean`. -/
+`r4 = [] ∨ NoStaleRoute4`, `ConfiguredPaths`, and `IpNativeStaticRoutes6Clean`. -/
 theorem ipNativeRoutedAt_prepare_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}

@@ -328,7 +328,7 @@ theorem ipNativeRoutedRel_header_of_empty_routes
     obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
     have hr4 : r4 = [] := atSt.inv.routes4Take.symm.trans hEmpty4; subst hr4
     have hr6 : r6 = [] := atSt.inv.routes6Take.symm.trans hEmpty6; subst hr6
-    obtain ⟨o, hr⟩ := ipNativeEvolvedInv_header_v6_rfc atSt.inv.toNative_of_empty_r4 atSt.aged hdst
+    obtain ⟨o, hr⟩ := ipNativeEvolvedInv_header_v6_rfc atSt.inv atSt.aged hdst
     exact ipNativeRoutedRel_header_of_rfcPost atSt {
       header_eq := hr.header_eq
       now := fun hd ho => by
@@ -337,7 +337,7 @@ theorem ipNativeRoutedRel_header_of_empty_routes
         obtain ⟨s', out', e, q', hw, hl, hd', hst, hnr, hb, ha, hu, hdw, ht, hnow', hre, hag, hinv'⟩ :=
           hwrap now t out hclk hout
         exact ⟨s', out', e, q', hw, hl, hd', hst, hnr, hb, ha, hu, hdw, ht, hnow', hre, hag,
-          fun _ => IpNativeStaticRoutes6Clean.of_empty _, hinv'.toRouted⟩
+          fun _ => IpNativeStaticRoutes6Clean.of_empty _, hinv'⟩
       later := hr.later
       never := hr.never }
 

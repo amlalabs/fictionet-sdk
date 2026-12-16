@@ -7,7 +7,7 @@ the entire `68..65535` device MTU range, emitting exact silent timed
 `IpNativeRoutedStep` traces (`.orderedExpire4`, `.evolved (.normal (.expireReasm4 ...))`,
 `.evolved (.normal (.expireReasm6 ...))`) under ONLY `r4 = [] ∨ NoStaleRoute4`
 (ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, ZERO `noRedir4`, preserving
-`RoutedPathsInv` and `IpNativeStaticRoutes6Clean`). -/
+`ConfiguredPaths` and `IpNativeStaticRoutes6Clean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip

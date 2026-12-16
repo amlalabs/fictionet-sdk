@@ -27,54 +27,28 @@ section RouteCacheCleanLifts
 
 variable {R MB : Usize}
 
-private theorem runs_snoc_inv {S E : Type} {init : S → Prop} {step : S → E → S → Prop}
-    {l : List E} {e : E} {st : S}
-    (h : Machines.Rfc.Runs init step (l ++ [e]) st) :
-    ∃ mid, Machines.Rfc.Runs init step l mid ∧ step mid e st := by
-  generalize hEq : l ++ [e] = all at h
-  cases h with
-  | nil _ => exact False.elim (List.append_ne_nil_of_right_ne_nil l (List.cons_ne_nil e []) hEq)
-  | @snoc log mid _ e' prev hstep =>
-    have hLen : [e].length = [e'].length := rfl
-    have hl : l = log := List.append_inj_left' hEq hLen
-    have he : [e] = [e'] := List.append_inj_right' hEq hLen
-    subst hl
-    injection he with he'
-    subst he'
-    exact ⟨mid, prev, hstep⟩
-
-/-- Configuration commit preserves the exact reached IPv6 routes and resets the
-persistent path-cache routes, maintaining `IpNativeRoutes6CleanLog` explicitly. -/
-theorem IpNativeCleanAt.commit_of_native_readback
+/-- A configuration keeps the clean log: its event sends nothing. -/
+theorem IpNativeCleanAt.commit_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
-    {before out : Stack R MB}
+    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st)
-    (post : IpNativePostCommit before addrs6 addrs6_len routing out)
-    (owed : Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
-      (st.q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) []))) :
-    let c' : Config :=
-      { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let six' : Whole.Six :=
-      ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-        routerOf out.ip.host.six.router⟩
-    let ev : IpEvolvedEv := .commit routing.gateway4 (liveGateway6 out.ip)
-      (liveAddrs4 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip) six'
-    ∃ st', IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c' (liveAddrs4 out.ip) []
-        (liveRoutes4 out.ip) (liveRoutes6 out.ip) out.ip (l ++ [ev]) h st' ∧
-      st'.routes6 = liveRoutes6 out.ip ∧ st'.q.paths.routes = [] := by
-  intro c' six' ev
-  obtain ⟨st', atSt'⟩ := atC.atSt.commit_of_native_readback post owed
-  have hClean' : IpNativeRoutes6CleanLog (l ++ [ev]) false :=
-    ipNativeRoutes6CleanLog_append.mpr ⟨atC.cleanLog, ⟨trivial, trivial⟩⟩
-  have hRoutesNil : st'.q.paths.routes = [] := by
-    obtain ⟨_, _, _, _, hEq⟩ := runs_snoc_inv atSt'.runs
-    rw [hEq]
-  exact ⟨st', ⟨atSt', hClean'⟩, atSt'.routes6Eq, hRoutesNil⟩
+    (returned : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out)) :
+    let change := commitOf before out
+    IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor
+      { c with gateway4 := change.gateway4, gateway6 := change.gateway6 }
+      change.addrs4 change.addrs6 change.routes4 change.routes6 out.ip
+      (l ++ [.commit change]) h
+      { st with
+        gateway4 := change.gateway4, addrs4 := change.addrs4
+        routes4 := change.routes4, routes6 := change.routes6
+        q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q } :=
+  ⟨(atC.atSt.commit_step returned).2,
+    ipNativeRoutes6CleanLog_append.mpr ⟨atC.cleanLog, ⟨trivial, trivial⟩⟩⟩
 
 theorem ipConfigureCommitStep_native_clean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -82,9 +56,7 @@ theorem ipConfigureCommitStep_native_clean
     IpConfigureCommitStep (R := R) (MB := MB) (IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor) := by
   intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
   obtain ⟨c, e4, e6, r4, r6, st, atC⟩ := related
-  obtain ⟨post, owed⟩ := stack_configure_native_readback atC.atSt.inv.nativeBounds atC.atSt.inv.owed returned
-  obtain ⟨final, kept, _, _⟩ := atC.commit_of_native_readback post owed
-  exact ⟨[_], _, _, [], _, _, final, kept⟩
+  exact ⟨[_], _, _, _, _, _, _, atC.commit_step returned⟩
 
 theorem IpNativeCleanRel.set_acquiring4_step
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -396,7 +368,7 @@ theorem ipNativeCleanRel_wake_spec
 
 end RouteCacheCleanLifts
 
-#print axioms IpNativeCleanAt.commit_of_native_readback
+#print axioms IpNativeCleanAt.commit_step
 #print axioms ipConfigureCommitStep_native_clean
 #print axioms IpNativeCleanRel.set_acquiring4_step
 #print axioms ipNativeCleanRel_acquireStep

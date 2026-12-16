@@ -94,45 +94,21 @@ theorem IpNativeUnifiedAt.snoc_normal
   show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
   rw [atSt.hostConfig_eq]; exact hstep
 
-/-- On fitting IPv6 states, `IpNativeUnifiedAt` projects back to `IpNativeRoutedAt`. -/
-theorem IpNativeUnifiedAt.toRoutedAt_of_fit
+theorem IpNativeUnifiedAt.toRoutedAt
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hFit : st.q.six.assigned.length ≤ stackV6Cap s) :
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st where
   cfgBase := atSt.cfgBase
   addrs4Eq := atSt.addrs4Eq
   routes4Eq := atSt.routes4Eq
   routes6Eq := atSt.routes6Eq
   runs := atSt.runs
-  inv := atSt.inv.toRoutedInv hFit
+  inv := atSt.inv.toRoutedInv
   clean6 := atSt.clean6
   v6_entries := atSt.v6_entries
   kept := atSt.kept
   now_eq := atSt.now_eq
   aged := atSt.aged
-
-/-- Below the `1280`-byte IPv6 minimum MTU, `IpNativeUnifiedAt` projects
-unconditionally to `IpNativeRoutedAt` (distinct from admitted IPv6 overflow at
-`≥ 1280`). -/
-theorem IpNativeUnifiedAt.toRoutedAt_of_lt_1280
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hLt : c₀.mtu.val < 1280) :
-    IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st := by
-  have hAss : st.q.six.assigned.length ≤ stackV6Cap s := by
-    rw [assigned_configuredOf s.host.six st.q.six atSt.inv.six.configured, List.length_map,
-      atSt.lt1280NoV6 hLt]
-    exact Nat.zero_le _
-  exact atSt.toRoutedAt_of_fit hAss
-
-theorem IpNativeUnifiedRel.toRoutedRel_of_lt_1280
-    {c₀ e4₀ g4 g6 six₀ ctor s l h}
-    (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (hLt : c₀.mtu.val < 1280) :
-    IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s l h := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  exact ⟨c, e4, e6, r4, r6, st, atSt.toRoutedAt_of_lt_1280 hLt⟩
 
 theorem IpNativeUnifiedRel.kept
     {c₀ e4₀ g4 g6 six₀ ctor s l h}
@@ -249,7 +225,7 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq
       routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
       runs := atSt.runs
-      inv := atSt.inv.toUnified (by rw [hAssNil]; exact Nat.zero_le _)
+      inv := atSt.inv.toUnified
       noStale4 := Or.inl hr4
       clean6 := atSt.clean6
       lt1280NoV6 := fun _ => hAssFromNil

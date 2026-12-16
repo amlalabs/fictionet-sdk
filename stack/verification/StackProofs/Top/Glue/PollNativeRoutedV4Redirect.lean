@@ -483,18 +483,6 @@ theorem native_v4_handle_redirect_routed
             (by rw [hstep_dir]; simp only [Bool.false_eq_true, ↓reduceIte, redirTail, hnh_at, hhop, hne, bind_ok])
         · have hhop_eq : hop = sender := by by_contra h; exact hne (bne_iff_ne.mpr h)
           subst hhop_eq
-          have hgw_r4_nil : r4 = [] → c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false := by
-            intro hr4; have hsg_n := lpm4_nil_none hr4 hsg4; subst hsg_n
-            have hhop4 : hop4For c e4 (redirOf s.host) qsrc qdst qtos = some hop := hhop
-            unfold hop4For at hhop4; rw [hndir0] at hhop4
-            cases hro : redirOf s.host with
-            | none =>
-              rw [hro] at hhop4; simp only [Bool.false_eq_true, ↓reduceIte] at hhop4
-              unfold gatewayHop4 at hhop4; split_ifs at hhop4 with h1 h2; exact ⟨h1, by simpa using h2⟩
-            | some q0 =>
-              rcases q0 with ⟨rs, rd, rt, rg⟩
-              have hset : s.host.redirect4_set = true := by unfold redirOf at hro; split_ifs at hro with hs; exact hs
-              exact ⟨(hinv.paths.2.2.2 rs rd rt rg hro).1 hr4, (hinv.redirRouter hset).1 hr4⟩
           let kold : PathKey := redirectPathKey s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos
           let hNoRedir : StackHost R MB := { s.host with redirect4_set := false }
           let repCond : Bool := s.host.redirect4_set &&
@@ -532,16 +520,20 @@ theorem native_v4_handle_redirect_routed
             redirect4_src := qsrc, redirect4_dst := qdst, redirect4_tos := qtos, redirect4_set := true, redirect4_gw := gw }
           let st' : HostPaths := routedRedirectPaths q.paths kq gw
           let owed' : List StackBoundary.Frame := owed1.map (rerouteFrame kq (natBytes 4 gw.val))
-          have hp' : RoutedPathsInv c r4 (redirOf h') st' := by
-            refine ⟨hinv.paths.1, hinv.paths.2.1, ?_, ?_⟩
-            · intro e he; simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at he
-              rcases he with rfl | ⟨horig, hv6⟩
-              · exact ⟨(fun hc => nomatch hc), (fun _ => Or.inl ⟨qsrc, qdst, qtos, gw, by simp [redirOf, h'], rfl, rfl⟩)⟩
-              · exact ⟨(hinv.paths.2.2.1 e horig).1, fun hv4 => by rw [hv6] at hv4; cases hv4⟩
+          have hp' : ConfiguredPaths c (redirOf h') st' := by
+            refine ⟨hinv.paths.failed, hinv.paths.learned, ?_, ?_, ?_⟩
+            · intro e he v6; simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at he
+              rcases he with rfl | ⟨horig, _⟩
+              · cases v6
+              · exact hinv.paths.entries6 e horig v6
+            · intro e he v4; simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at he
+              rcases he with rfl | ⟨_, hv6⟩
+              · exact Or.inl ⟨qsrc, qdst, qtos, gw, by simp [redirOf, h'], rfl, rfl⟩
+              · rw [hv6] at v4; cases v4
             · intro rs rd rt rg hro; simp only [redirOf, h', ↓reduceIte, Option.some.injEq] at hro
               obtain ⟨rfl, rfl, rfl, rfl⟩ : qsrc = rs ∧ qdst = rd ∧ qtos = rt ∧ gw = rg :=
                 ⟨congrArg Prod.fst hro, congrArg (fun x => x.2.1) hro, congrArg (fun x => x.2.2.1) hro, congrArg (fun x => x.2.2.2) hro⟩
-              exact ⟨fun hr4 => (hgw_r4_nil hr4).1, routedRedirectPaths_route_hit q.paths kq gw⟩
+              exact routedRedirectPaths_route_hit q.paths kq gw
           have hno_stale' : NoStaleRoute4 (redirOf h') st' := fun e he hv4 => by
             simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at he
             rcases he with rfl | ⟨_, hv6⟩
@@ -550,7 +542,7 @@ theorem native_v4_handle_redirect_routed
           have hinv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
             { hinv with
               pmax := hinv.pmax.frame rfl rfl rfl, last4 := fun _ _ hl => by simp [h'] at hl
-              last4Redir := fun _ => rfl, redirRouter := fun _ => ⟨fun hr4 => (hgw_r4_nil hr4).2, hgw_nb⟩
+              last4Redir := fun _ => rfl, redirGateway := fun _ => hgw_nb
               routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩, owed := hr2.owes, paths := hp'
               icmpCountHalf := by show i22.count.val + i22.count.val ≤ _; rw [hr2.count_eq, hc21]; exact hinv.icmpCountHalf
               icmpSizeMtu := by show c.mtu.val ≤ i22.size.val; rw [hr2.size_eq, hsz21]; exact hinv.icmpSizeMtu
@@ -686,7 +678,7 @@ theorem RoutedRedirect4Post.toNative_of_empty_r4 {c : Config} {e4 : List Cidr4} 
   obtain ⟨hsg, hrer⟩ := post.rerouted_empty_r4 rfl; subst hsg
   exact ⟨rfl, {
     run := post.run, route_ok := post.route_ok, answer := post.answer, rerouted := hrer,
-    inv := post.inv.toNative_of_empty_r4, no_stale := post.no_stale, limit_last := post.limit_last, now_kept := post.now_kept }⟩
+    inv := post.inv, no_stale := post.no_stale, limit_last := post.limit_last, now_kept := post.now_kept }⟩
 
 end RoutedV4Redirect
 

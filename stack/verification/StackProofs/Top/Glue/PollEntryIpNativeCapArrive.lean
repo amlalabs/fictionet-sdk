@@ -43,7 +43,7 @@ theorem ipNativeEmptyRoutesCapRel_eq_emptyRoutesRel_of_lt_1280
   funext s l h
   apply propext
   constructor
-  · intro rel; exact rel.toEmptyRoutesRel_of_lt_1280 hLt
+  · intro rel; exact rel.toEmptyRoutesRel
   · intro ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩
     have hMtuLt : c.mtu.val < 1280 := by rw [atSt.cfgBase]; exact hLt
     have hE6Nil : e6 = [] := by
@@ -60,7 +60,7 @@ theorem ipNativeEmptyRoutesCapRel_eq_emptyRoutesRel_of_lt_1280
       have h2 := congrArg List.length h1
       rw [List.length_map, hAssLen] at h2
       exact List.eq_nil_of_length_eq_zero h2
-    exact ⟨⟨c, e4, e6, r4, r6, st, atSt.toCap (by rw [hAssLen]; exact Nat.zero_le _)⟩, hEmpty, fun _ => hAssNil⟩
+    exact ⟨⟨c, e4, e6, r4, r6, st, atSt.toCap⟩, hEmpty, fun _ => hAssNil⟩
 
 private theorem cap_empty_of_ge_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

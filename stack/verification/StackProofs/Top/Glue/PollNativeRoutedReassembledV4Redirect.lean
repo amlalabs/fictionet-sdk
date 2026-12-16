@@ -364,13 +364,13 @@ theorem RoutedReassembledRedirectPost.toNative_of_empty_r4 {c : Config} {e4 : Li
     · exact ⟨.completeReasm4 k w link .none, none, { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) },
         { not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := (fun _ h => by cases h), step := hstep
           below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inl ⟨rfl, rfl⟩
-          inv := hinv.toNative_of_empty_r4, no_stale := hns, sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl }⟩
+          inv := hinv, no_stale := hns, sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl }⟩
     · obtain ⟨hsg, hstep⟩ := hr4 rfl; subst hsg
       exact ⟨.completeReasmIcmp4 t k w link .none act [], none,
         { q with paths := st', owed := owed', reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) },
         { not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := (fun _ h => by cases h), step := hstep
           below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inr rfl
-          inv := by have hi := hred.inv.toNative_of_empty_r4; simpa only [← post.state_fields] using hi, no_stale := hred.no_stale, sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl }⟩⟩
+          inv := by have hi := hred.inv; simpa only [← post.state_fields] using hi, no_stale := hred.no_stale, sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl }⟩⟩
 
 end RoutedReassembledV4Redirect
 

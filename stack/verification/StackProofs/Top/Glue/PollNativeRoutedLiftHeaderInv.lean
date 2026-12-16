@@ -486,7 +486,7 @@ theorem ipNativeRoutedInv_header_v4_rfc
     (hinv : IpNativeRoutedInv c e4 e6 [] r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :
     ∃ o, IpNativeRoutedHeaderRfcPost c e4 e6 [] r6 g4 g6 s q rq o := by
-  obtain ⟨o, hr⟩ := ipNativeEvolvedInv_header_v4_rfc hinv.toNative_of_empty_r4 aged hdst_eq
+  obtain ⟨o, hr⟩ := ipNativeEvolvedInv_header_v4_rfc hinv aged hdst_eq
   refine ⟨o, {
     header_eq := hr.header_eq
     now := fun hd ho => by
@@ -529,7 +529,7 @@ theorem ipNativeRoutedInv_header_v4_rfc
           have h16 := hsf6.ipv6
           simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire] at h16
         | _ => simp [Whole.whole, Machines.Rfc.ofSteps] at ha
-      exact ⟨s', out', e, q', hw, hl, hd', hst, hnr, hb, ha, hu, hdw, ht, hnow', hre, hag, hclean6, hinv'.toRouted⟩
+      exact ⟨s', out', e, q', hw, hl, hd', hst, hnr, hb, ha, hu, hdw, ht, hnow', hre, hag, hclean6, hinv'⟩
     later := hr.later
     never := hr.never }⟩
 

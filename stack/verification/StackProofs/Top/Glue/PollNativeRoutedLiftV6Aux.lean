@@ -19,7 +19,7 @@ section RoutedLiftV6Aux
 variable {R MB : Usize}
 
 /-- Exact `Ip.end_slot` on an expired IPv6 slot over `IpNativeRoutedInv`,
-preserving active IPv4 Redirect, `RoutedPathsInv`, and `IpNativeStaticRoutes6Clean`. -/
+preserving active IPv4 Redirect, `ConfiguredPaths`, and `IpNativeStaticRoutes6Clean`. -/
 theorem ipNativeRoutedInv_end_slot6
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -129,10 +129,10 @@ theorem ipNativeRoutedInv_end_slot6
     groups4Len := hinv1.groups4Len, groups4Take := hinv1.groups4Take
     groups6Len := hinv1.groups6Len, groups6Take := hinv1.groups6Take
     last4 := hinv.last4, last4Redir := hinv.last4Redir
-    redirRouter := fun hset => by
+    redirGateway := fun hset => by
       change s.host.redirect4_set = true at hset
-      change (r4 = [] → bcastHop4 e4 c.gateway4 = false) ∧ bcastHop4 e4 h1V6.redirect4_gw = false
-      rw [hcore.redirect4_gw]; exact hinv.redirRouter hset
+      change bcastHop4 e4 h1V6.redirect4_gw = false
+      rw [hcore.redirect4_gw]; exact hinv.redirGateway hset
     routeCache := {
       last4_empty := hinv.routeCache.last4_empty
       last6_valid := hinv1.routeCache.last6_valid }

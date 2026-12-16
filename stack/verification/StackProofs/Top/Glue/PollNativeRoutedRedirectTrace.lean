@@ -267,11 +267,11 @@ theorem trace_initial_routed_inv
       pmax := { payload4 := hinv0.pmax.payload4, payload6 := hinv0.pmax.payload6, mtu6_eq := hinv0.pmax.mtu6_eq, mtu6_floor := hinv0.pmax.mtu6_floor, mtu6_le := hinv0.pmax.mtu6_le }
       addr4 := ⟨v4Arr.to_slice, rfl, by simp [s0, v4Arr, Array.to_slice], rfl⟩, addr6 := hinv0.addr6
       groups4Len := hinv0.groups4Len, groups4Take := hinv0.groups4Take, groups6Len := hinv0.groups6Len, groups6Take := hinv0.groups6Take
-      last4 := (fun _ _ h => by simp [s0] at h), last4Redir := (fun _ => rfl), redirRouter := (fun h => by simp [s0] at h)
+      last4 := (fun _ _ h => by simp [s0] at h), last4Redir := (fun _ => rfl), redirGateway := (fun h => by simp [s0] at h)
       routeCache := ⟨fun _ => rfl, hinv0.routeCache.last6_valid⟩, reasm := (by obtain ⟨rc, hto, hri⟩ := hinv0.reasm; exact ⟨rc, hto, hri⟩)
       owed := hinv0.owed, icmpCountHalf := hinv0.icmpCountHalf, icmpSizeMtu := hinv0.icmpSizeMtu, icmpSizeMax := hinv0.icmpSizeMax, owedWire := hinv0.owedWire
       limit := hinv0.limit, limit4 := hinv0.limit4, limitLeNow := hinv0.limitLeNow, nowBelowMax := hinv0.nowBelowMax
-      paths := ⟨hinv0.paths.1, hinv0.paths.2.1, (fun _ h => nomatch h), (fun _ _ _ _ h => by simp [s0, redirOf] at h)⟩
+      paths := { hinv0.paths with inForce := fun _ _ _ _ h => by simp [s0, redirOf] at h }
       ident4Valid := hinv0.ident4Valid, ident4Clock := hinv0.ident4Clock, ident4Deadline := hinv0.ident4Deadline, sent4Ids := hinv0.sent4Ids, heldNone := hinv0.heldNone
       anyIpOff := hinv0.anyIpOff, routes4Len := by simp [s0], routes4Take := rfl, routes6Len := hinv0.routes6Len, routes6Take := hinv0.routes6Take
       expiry6Min := hinv0.expiry6Min, expiry4Min := hinv0.expiry4Min, agedLe := hinv0.agedLe, slotsFrozen := hinv0.slotsFrozen, ringFrozen := hinv0.ringFrozen

@@ -440,7 +440,7 @@ theorem public_full_range_empty_routes_cap_sequence
   exact ⟨linkCfg, freshLink, linkPack, ipCfg, ipCtor, udpPack,
     linkMtu, hCfgMtuVal, linkForm, linkRel, bundle, batch.linkLaws, controlOut, final,
     hDevEq, hFinal.startLive.1.2.2.1, hFinal.startLive.2, hFinal, hFinal.related, hFinal.prior,
-    g₂, h₂, hIpFinal, fun hFit => hIpFinal.toEmptyRoutesRel hFit⟩
+    g₂, h₂, hIpFinal, fun _ => hIpFinal.toEmptyRoutesRel⟩
 
 /-- **Full-range (`68..65535`) public poll after an original
 `EmptyRoutePublicSequence` (native TX)** with zero IPv6 address-count bound,
@@ -511,7 +511,7 @@ theorem public_full_range_empty_routes_cap_interleaved_then_poll_native_tx
     linkMtu, hCfgMtuVal, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, hDevEq,
     ⟨hObs, hObs.toGrantPollStepTrace⟩, hOutInv.startLive.1.2.2.1, hOutInv.startLive.2, hI.2.1,
     hOutInv.related, hOutInv.prior, hFinalLayers,
-    g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hL, hI, fun hFit => hI.toEmptyRoutesRel hFit, hT, hU, hJ, hPair⟩
+    g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hL, hI, fun _ => hI.toEmptyRoutesRel, hT, hU, hJ, hPair⟩
 
 /-- **Full-range (`68..65535`) public poll after an original
 `EmptyRoutePublicSequence` (exact TX)** with zero IPv6 address-count bound,
@@ -579,7 +579,7 @@ theorem public_full_range_empty_routes_cap_interleaved_then_poll_exact_tx
     linkMtu, hCfgMtuVal, linkForm, linkRel, udpForm, udpRel, bundle, controlOut, final, hDevEq,
     ⟨hObs, hTr⟩, hOutInv.startLive.1.2.2.1, hOutInv.startLive.2, hI.2.1,
     hOutInv.related, hOutInv.prior, hFinalLayers,
-    g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hL, hI, fun hFit => hI.toEmptyRoutesRel hFit, hT, hU, hJ, hPair⟩
+    g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, hL, hI, fun _ => hI.toEmptyRoutesRel, hT, hU, hJ, hPair⟩
 
 /-- First public poll after construction (native TX) across `68..65535`. -/
 theorem public_full_range_empty_routes_cap_poll_first_native_tx

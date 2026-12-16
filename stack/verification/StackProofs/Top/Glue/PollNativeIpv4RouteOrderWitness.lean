@@ -170,22 +170,26 @@ private theorem orderWitness_holds_src
   obtain ⟨b, hb, hbeq⟩ := ok_of_spec (holds4_spec (ipMem R MB) s.host s4 hs4 hs4le orderWitnessSrc4)
   rw [hb, hbeq, hs4eq]; simp [orderWitnessCidr4]
 
-private theorem orderWitness_commit_routes_nil
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
-    {gw4 : U32} {gw6 : U128} {a4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {six : Whole.Six} {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (hruns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
-      (l ++ [.commit gw4 gw6 a4 r4 r6 six]) st) :
-    st.q.paths.routes = [] := by
-  generalize hl : l ++ [.commit gw4 gw6 a4 r4 r6 six] = l' at hruns
-  cases hruns with
-  | nil => simp at hl
-  | snoc _ hstep =>
-    have hev := List.singleton_inj.mp (List.append_inj_right' hl rfl)
-    cases hev
-    unfold IpNativeEvolvedStep IpEvolvedStep at hstep
-    obtain ⟨_, _, rfl⟩ := hstep; rfl
+/-- With no IPv6 address asked for, none is installed. -/
+private theorem orderWitness_no_addrs6 {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
+    {routing : Routing} (post : IpNativePostCommit before addrs6 0#usize routing out) :
+    liveAddrs6 out.ip = [] := by
+  rw [List.eq_nil_iff_forall_not_mem]
+  intro e inside
+  rw [post.addrs6Eq] at inside
+  have member := IpLayerReconfig.mem_assignedFrom (List.mem_filter.mp (List.mem_of_mem_take inside)).1
+  rw [post.sixLenEq] at member
+  simp at member
+
+/-- Without a Redirect before a configuration there is none after it. -/
+private theorem orderWitness_redirect {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
+    {len6 : Usize} {routing : Routing} (post : IpNativePostCommit before addrs6 len6 routing out)
+    (off : before.ip.host.redirect4_set = false) : out.ip.host.redirect4_set = false := by
+  rcases post.redirect with same | same
+  · exact same
+  · cases on : out.ip.host.redirect4_set with
+    | false => rfl
+    | true => simp [redirOf, on, off] at same
 
 /-- Native `Ip.addrs_valid` returns `ok true` on `[10.0.0.1/24]` and `[]`. -/
 theorem orderWitness_addrs_valid_true (s4 : Slice Cidr4) (s6 : Slice Cidr6)
@@ -334,8 +338,8 @@ private theorem orderWitness_liveAddrs4_eq
 starting from any `IpNativeEvolvedAt` stack with capacity for at least 1 IPv4
 address and 2 IPv4 static routes and `before.ip.host.now.val < exp.val`,
 `Stack.configure` accepts BOTH `[rowBcast, rowUnicast]` and
-`[rowUnicast, rowBcast]`, preserves the exact route order, clock, and cleared
-Redirect, advances `IpNativeEvolvedAt` with empty cached routes (`NoStaleRoute4`),
+`[rowUnicast, rowBcast]`, preserves the exact route order and the clock, and
+advances `IpNativeEvolvedAt`; with no Redirect before there is none after, and no cached route,
 and refutes `Routes4NoBcastTie` on BOTH accepted tables. -/
 theorem orderWitness_configure_both_orders_accepted
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
@@ -359,18 +363,18 @@ theorem orderWitness_configure_both_orders_accepted
     liveRoutes4 outB.ip = [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] ∧
     outA.ip.host.now = before.ip.host.now ∧
     outB.ip.host.now = before.ip.host.now ∧
-    outA.ip.host.redirect4_set = false ∧
-    outB.ip.host.redirect4_set = false ∧
+    (before.ip.host.redirect4_set = false → outA.ip.host.redirect4_set = false) ∧
+    (before.ip.host.redirect4_set = false → outB.ip.host.redirect4_set = false) ∧
     ¬ Routes4NoBcastTie (liveAddrs4 outA.ip) (liveRoutes4 outA.ip) ∧
     ¬ Routes4NoBcastTie (liveAddrs4 outB.ip) (liveRoutes4 outB.ip) ∧
     (∃ stA evA,
-      stA.q.paths.routes = [] ∧
+      (before.ip.host.redirect4_set = false → stA.q.paths.routes = []) ∧
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := 0#u32, gateway6 := IpLayerSix.gatewayOf outA.ip.host.six }
         [orderWitnessCidr4] [] [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
         (liveRoutes6 outA.ip) outA.ip (l ++ [evA]) h stA) ∧
     (∃ stB evB,
-      stB.q.paths.routes = [] ∧
+      (before.ip.host.redirect4_set = false → stB.q.paths.routes = []) ∧
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := 0#u32, gateway6 := IpLayerSix.gatewayOf outB.ip.host.six }
         [orderWitnessCidr4] [] [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
@@ -379,8 +383,8 @@ theorem orderWitness_configure_both_orders_accepted
   have hb : appliedB = true := orderWitness_stack_configure_accepts hcfgB
   subst ha; subst hb
   have bounds := atSt.inv.nativeBounds
-  obtain ⟨postA, owedA⟩ := stack_configure_native_readback bounds atSt.inv.owed hcfgA
-  obtain ⟨postB, owedB⟩ := stack_configure_native_readback bounds atSt.inv.owed hcfgB
+  obtain ⟨postA, atA⟩ := atSt.commit_step hcfgA
+  obtain ⟨postB, atB⟩ := atSt.commit_step hcfgB
   have hA4A : liveAddrs4 outA.ip = [orderWitnessCidr4] := orderWitness_liveAddrs4_eq bounds hlimA4 hcfgA
   have hA4B : liveAddrs4 outB.ip = [orderWitnessCidr4] := orderWitness_liveAddrs4_eq bounds hlimA4 hcfgB
   have hLenA : outA.ip.host.routes4_len.val = 2 := by
@@ -394,16 +398,16 @@ theorem orderWitness_configure_both_orders_accepted
   have hR4B : liveRoutes4 outB.ip = [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] := by
     rw [postB.routes4Eq, hLenB]; simp [orderWitnessRoutingUnicastFirst, orderWitnessRouting, Array.make]
   obtain ⟨hNotTieA, hNotTieB⟩ := orderWitness_not_noBcastTie_both_orders exp before.ip.host.now.val hnow
-  obtain ⟨stA, atA⟩ := atSt.commit_of_native_readback postA owedA
-  obtain ⟨stB, atB⟩ := atSt.commit_of_native_readback postB owedB
-  have hRoutesA : stA.q.paths.routes = [] := orderWitness_commit_routes_nil atA.runs
-  have hRoutesB : stB.q.paths.routes = [] := orderWitness_commit_routes_nil atB.runs
+  have gatewayA : liveGateway4 outA.ip = 0#u32 := postA.gateway4Eq
+  have gatewayB : liveGateway4 outB.ip = 0#u32 := postB.gateway4Eq
+  simp only [commitOf, gatewayA, postA.gateway6Eq, hA4A, hR4A, orderWitness_no_addrs6 postA] at atA
+  simp only [commitOf, gatewayB, postB.gateway6Eq, hA4B, hR4B, orderWitness_no_addrs6 postB] at atB
   refine ⟨rfl, rfl, hA4A, hA4B, hR4A, hR4B,
     postA.aux.stable.2.2.2.2.1, postB.aux.stable.2.2.2.2.1,
-    postA.redirect4Cleared.1, postB.redirect4Cleared.1,
+    orderWitness_redirect postA, orderWitness_redirect postB,
     by rw [hA4A, hR4A]; exact hNotTieA, by rw [hA4B, hR4B]; exact hNotTieB,
-    ⟨stA, _, hRoutesA, by simpa only [orderWitnessRoutingBcastFirst, orderWitnessRouting, hA4A, hR4A] using atA⟩,
-    ⟨stB, _, hRoutesB, by simpa only [orderWitnessRoutingUnicastFirst, orderWitnessRouting, hA4B, hR4B] using atB⟩⟩
+    ⟨_, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atA⟩,
+    ⟨_, _, fun off => by simp [IpCommit.state, IpCommit.redirect, redirOf, off, redirectRoutes], atB⟩⟩
 
 /-- **Order A (`[rowBcast, rowUnicast]`) native effects:**
 proves earliest-index lookup selects `10.0.0.255` at index `0`, native
