@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollBuilderPrePollUdpPlaceholder
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHeadline
+import StackProofs.Top.Glue.PollPublicFullRangeEmptyRoutes
 import StackProofs.Top.Glue.PollBareIpLoopbackOwnedSend
 import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.ClearDeferred
@@ -368,6 +369,91 @@ theorem builder_cold_first_poll_reduces_to_device_mtu
   rw [← builder_first_poll_eq_with_device_mtu s timestamp dev ss s.cx.device_ip_mtu hColdGen hMarked]
   exact returned
 
+private theorem socketSet_new_with_tcp_mtu
+    {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
+    {tcpEntries : TE} {udpState : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {udpEntries : UE} {caps : sockets.Capacities} {ss : Socks} (mtu : U32)
+    (hNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
+      ok (.Ok ss)) :
+    sockets.SocketSet.new tcp udp id ({ tcpHost with device_mtu := mtu }, tcpEntries)
+      (udpState, udpEntries) caps = ok (.Ok (withTcpMtu ss mtu)) := by
+  let tcpSized : fictionet_layer_tcp.Tcp TM B G C O := { tcpHost with device_mtu := mtu }
+  unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at hNew ⊢
+  simp only [Std.bind_ok] at hNew ⊢
+  obtain ⟨⟨b, tcp2⟩, hTcpMatch, hNew⟩ := Library.bind_ok_inv hNew
+  have hTcpMatchS : sockets.tcp.TcpSockets.entries_match tcp
+      { set := id, host := tcpSized, entries := tcpEntries, count := 0#usize,
+        receive_bytes := caps.tcp_receive, send_bytes := caps.tcp_send,
+        now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false,
+        called := false, reported := false, pending := false, epoch := 0#u64, room_given := false } =
+      ok (b, withTcpSocksMtu tcp2 mtu) := by
+    unfold sockets.tcp.TcpSockets.entries_match sockets.tcp.TcpSockets.rows
+      fictionet_layer_tcp.Tcp.memory at hTcpMatch ⊢
+    simp only [Std.bind_ok] at hTcpMatch ⊢
+    obtain ⟨nT, hnT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
+    rw [hnT, Std.bind_ok]
+    obtain ⟨⟨esT, backT⟩, hMutT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
+    rw [hMutT, Std.bind_ok, Std.uncurry_apply_pair]
+    simp only [Std.uncurry_apply_pair] at hTcpMatch
+    by_cases hNe : (Slice.len esT != nT) = true
+    · simp only [hNe, ↓reduceIte] at hTcpMatch ⊢
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hTcpMatch; rfl
+    · simp only [hNe] at hTcpMatch ⊢
+      obtain ⟨esT1, hLoopT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
+      rw [hLoopT, Std.bind_ok]
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hTcpMatch; rfl
+  change (do
+    let (b, tcp2) ← sockets.tcp.TcpSockets.entries_match tcp
+      { set := id, host := tcpSized, entries := tcpEntries, count := 0#usize,
+        receive_bytes := caps.tcp_receive, send_bytes := caps.tcp_send,
+        now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false,
+        called := false, reported := false, pending := false, epoch := 0#u64, room_given := false }
+    if b = true then do
+      let (b1, udp2) ← sockets.udp.UdpSockets.entries_match udp
+        { set := id, udp := udpState, entries := udpEntries, count := 0#usize,
+          queue_entries := caps.udp_entries, queue_bytes := caps.udp_payload,
+          payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
+      if b1 = true then do
+        let i ← sockets.tcp.TcpSockets.rows tcp tcp2
+        let o ← sockets.row_u32 i
+        let i1 ← sockets.udp.UdpSockets.rows udp udp2
+        let o1 ← sockets.row_u32 i1
+        if (core.option.Option.is_none o || core.option.Option.is_none o1) = true then
+          ok (core.result.Result.Err sockets.NewError.TooManyRows)
+        else
+          ok (core.result.Result.Ok
+            { tcp := tcp2, udp := udp2, config_gen := 0#u64, arrived_changed := false, udp_quiet := false })
+      else ok (core.result.Result.Err sockets.NewError.UdpEntries)
+    else ok (core.result.Result.Err sockets.NewError.TcpEntries)) =
+    ok (core.result.Result.Ok (withTcpMtu ss mtu))
+  rw [hTcpMatchS, Std.bind_ok, Std.uncurry_apply_pair]
+  simp only [Std.uncurry_apply_pair] at hNew
+  cases b with
+  | false => cases Library.ok_inj hNew
+  | true =>
+    simp only [↓reduceIte] at hNew ⊢
+    obtain ⟨⟨b1, udp2⟩, hUdpMatch, hNew⟩ := Library.bind_ok_inv hNew
+    rw [hUdpMatch, Std.bind_ok, Std.uncurry_apply_pair]
+    cases b1 with
+    | false => cases Library.ok_inj hNew
+    | true =>
+      simp only [↓reduceIte] at hNew ⊢
+      obtain ⟨nT, hnT, hNew⟩ := Library.bind_ok_inv hNew
+      have hnTS : sockets.tcp.TcpSockets.rows tcp (withTcpSocksMtu tcp2 mtu) = ok nT := hnT
+      rw [hnTS, Std.bind_ok]
+      obtain ⟨oT, hoT, hNew⟩ := Library.bind_ok_inv hNew
+      rw [hoT, Std.bind_ok]
+      obtain ⟨nU, hnU, hNew⟩ := Library.bind_ok_inv hNew
+      rw [hnU, Std.bind_ok]
+      obtain ⟨oU, hoU, hNew⟩ := Library.bind_ok_inv hNew
+      rw [hoU, Std.bind_ok]
+      split at hNew
+      · cases Library.ok_inj hNew
+      · rename_i hNone
+        obtain rfl := core.result.Result.Ok.inj (Library.ok_inj hNew)
+        simp only [hNone]
+        rfl
+
 /-- Constructor-selected cold builder-order first-poll headline (generic over
 both borrowed `&mut [T]` and owned `Vec<T>` storage, optional TCP cookie key
 `cookieKey : Option TcpCookieKey`, all three link media, and full `68..65535`
@@ -419,84 +505,7 @@ theorem builder_cold_first_poll_admitted_of_new
     (by rw [hColdGen]; decide) hMarked returned
   let tcpSized : fictionet_layer_tcp.Tcp TM B G C O := { tcp₁ with device_mtu := s.cx.device_ip_mtu }
   have hOnDev : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu = ok tcpSized := rfl
-  have hSockSized : sockets.SocketSet.new tcp udp id (tcpSized, tcpEntries) (udpState, udpEntries) caps =
-      ok (.Ok (withTcpMtu ss s.cx.device_ip_mtu)) := by
-    have hNew := cold.sockNew
-    unfold sockets.SocketSet.new sockets.tcp.TcpSockets.new sockets.udp.UdpSockets.new at hNew ⊢
-    simp only [Std.bind_ok] at hNew ⊢
-    obtain ⟨⟨b, tcp2⟩, hTcpMatch, hNew⟩ := Library.bind_ok_inv hNew
-    have hTcpMatchS : sockets.tcp.TcpSockets.entries_match tcp
-        { set := id, host := tcpSized, entries := tcpEntries, count := 0#usize,
-          receive_bytes := caps.tcp_receive, send_bytes := caps.tcp_send,
-          now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false,
-          called := false, reported := false, pending := false, epoch := 0#u64, room_given := false } =
-        ok (b, withTcpSocksMtu tcp2 s.cx.device_ip_mtu) := by
-      unfold sockets.tcp.TcpSockets.entries_match sockets.tcp.TcpSockets.rows
-        fictionet_layer_tcp.Tcp.memory at hTcpMatch ⊢
-      simp only [Std.bind_ok] at hTcpMatch ⊢
-      obtain ⟨nT, hnT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-      rw [hnT, Std.bind_ok]
-      obtain ⟨⟨esT, backT⟩, hMutT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-      rw [hMutT, Std.bind_ok, Std.uncurry_apply_pair]
-      simp only [Std.uncurry_apply_pair] at hTcpMatch
-      by_cases hNe : (Slice.len esT != nT) = true
-      · simp only [hNe, ↓reduceIte] at hTcpMatch ⊢
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hTcpMatch; rfl
-      · simp only [hNe] at hTcpMatch ⊢
-        obtain ⟨esT1, hLoopT, hTcpMatch⟩ := Library.bind_ok_inv hTcpMatch
-        rw [hLoopT, Std.bind_ok]
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hTcpMatch; rfl
-    change (do
-      let (b, tcp2) ← sockets.tcp.TcpSockets.entries_match tcp
-        { set := id, host := tcpSized, entries := tcpEntries, count := 0#usize,
-          receive_bytes := caps.tcp_receive, send_bytes := caps.tcp_send,
-          now := 0#u64, due_at := core.num.U64.MAX, input := false, touched := false,
-          called := false, reported := false, pending := false, epoch := 0#u64, room_given := false }
-      if b = true then do
-        let (b1, udp2) ← sockets.udp.UdpSockets.entries_match udp
-          { set := id, udp := udpState, entries := udpEntries, count := 0#usize,
-            queue_entries := caps.udp_entries, queue_bytes := caps.udp_payload,
-            payload4_max := core.num.Usize.MAX, payload6_max := core.num.Usize.MAX }
-        if b1 = true then do
-          let i ← sockets.tcp.TcpSockets.rows tcp tcp2
-          let o ← sockets.row_u32 i
-          let i1 ← sockets.udp.UdpSockets.rows udp udp2
-          let o1 ← sockets.row_u32 i1
-          if (core.option.Option.is_none o || core.option.Option.is_none o1) = true then
-            ok (core.result.Result.Err sockets.NewError.TooManyRows)
-          else
-            ok (core.result.Result.Ok
-              { tcp := tcp2, udp := udp2, config_gen := 0#u64, arrived_changed := false, udp_quiet := false })
-        else ok (core.result.Result.Err sockets.NewError.UdpEntries)
-      else ok (core.result.Result.Err sockets.NewError.TcpEntries)) =
-      ok (core.result.Result.Ok (withTcpMtu ss s.cx.device_ip_mtu))
-    rw [hTcpMatchS, Std.bind_ok, Std.uncurry_apply_pair]
-    simp only [Std.uncurry_apply_pair] at hNew
-    cases b with
-    | false => cases Library.ok_inj hNew
-    | true =>
-      simp only [↓reduceIte] at hNew ⊢
-      obtain ⟨⟨b1, udp2⟩, hUdpMatch, hNew⟩ := Library.bind_ok_inv hNew
-      rw [hUdpMatch, Std.bind_ok, Std.uncurry_apply_pair]
-      cases b1 with
-      | false => cases Library.ok_inj hNew
-      | true =>
-        simp only [↓reduceIte] at hNew ⊢
-        obtain ⟨nT, hnT, hNew⟩ := Library.bind_ok_inv hNew
-        have hnTS : sockets.tcp.TcpSockets.rows tcp (withTcpSocksMtu tcp2 s.cx.device_ip_mtu) = ok nT := hnT
-        rw [hnTS, Std.bind_ok]
-        obtain ⟨oT, hoT, hNew⟩ := Library.bind_ok_inv hNew
-        rw [hoT, Std.bind_ok]
-        obtain ⟨nU, hnU, hNew⟩ := Library.bind_ok_inv hNew
-        rw [hnU, Std.bind_ok]
-        obtain ⟨oU, hoU, hNew⟩ := Library.bind_ok_inv hNew
-        rw [hoU, Std.bind_ok]
-        split at hNew
-        · cases Library.ok_inj hNew
-        · rename_i hNone
-          obtain rfl := core.result.Result.Ok.inj (Library.ok_inj hNew)
-          simp only [hNone]
-          rfl
+  have hSockSized := socketSet_new_with_tcp_mtu s.cx.device_ip_mtu cold.sockNew
   have hOutcome := inductive_empty_routes_public_udp_lifecycle_then_poll
     tcpLaws udpLaws entries udpAddresses cold.ifaceNew cold.startTcp cold.installed hOnDev
     cold.startUdp hSockSized arriveOfStart retainedExclusion
@@ -509,6 +518,95 @@ theorem builder_cold_first_poll_admitted_of_new
       congrArg (fun j : Joined R MB TM UM B G C O U P Rows Addr => j.upper.first.device_mtu) hRows.2
     exact hFirstMtu.symm.trans top.clock_inv.device_mtu_eq
   exact ⟨hColdMtu, hColdGen, hOutMtu, hOutcome⟩
+
+/-- Replay successful polling after an actual cold builder setup across the
+full device MTU range. Native observations start with the cold sockets.
+The first poll's proven MTU adjustment supplies the proof-side starting state
+for the same reached four-layer execution. -/
+theorem public_full_range_cold_builder_poll_sequence_native_tx
+    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
+    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
+    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
+    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
+    {udpHost : fictionet_layer_udp.memory.HostConfig}
+    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
+    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
+    {caps : sockets.Capacities} {ss : Socks} {first out : State} {answer : iface.PollResult}
+    {calls : List (time.Instant × iface.PollResult)}
+    (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
+    (udpLaws : UdpStorageLaws Udp)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (udpAddresses : UdpAddressesLawful udp)
+    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+      id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
+      udpCfg udpHost udpArenas udpState udpEntries caps s ss)
+    (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev' ss = ok (answer, first.toTuple))
+    (tail : PollSequence driver tcp udp first calls out) :
+    AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s
+      (withTcpMtu ss s.cx.device_ip_mtu) out
+      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
+      (PublicGrantPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ ((timestamp, answer) :: calls) out ∧
+        GrantPollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ ((timestamp, answer) :: calls) out) := by
+  have hInit := initial_sockets_of_builder_cold tcpLaws.rows udpLaws.rows entries cold
+  have hMarked := hInit.2.2.2.2.2.1
+  have hColdGen := hInit.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have adjusted := builder_cold_first_poll_reduces_to_device_mtu
+    (by rw [hColdGen]; decide) hMarked returned
+  have hOnDev : fictionet_layer_tcp.Tcp.set_device_mtu Tcp tcp₁ s.cx.device_ip_mtu =
+      ok { tcp₁ with device_mtu := s.cx.device_ip_mtu } := rfl
+  have hSockSized := socketSet_new_with_tcp_mtu s.cx.device_ip_mtu cold.sockNew
+  have warm := public_full_range_empty_routes_poll_sequence_native_tx
+    tcpLaws udpLaws entries udpAddresses cold.ifaceNew cold.startTcp cold.installed hOnDev
+    cold.startUdp hSockSized (.cons adjusted tail)
+  have actual : PollSequence driver tcp udp ⟨s, dev', ss⟩ ((timestamp, answer) :: calls) out :=
+    .cons returned tail
+  have obs := public_grant_poll_sequence_observations_iff.1 actual
+  obtain ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
+    mtu, linkForm, linkRel, udpForm, udpRel, bundle, ctrl, final, sameDev, _, rest⟩ := warm
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
+    mtu, linkForm, linkRel, udpForm, udpRel, bundle, ctrl, final, sameDev,
+    ⟨obs, obs.toGrantPollSequenceTraces⟩, rest⟩
+
+/-- The same native cold execution with exact transmit bytes on devices that
+offer exactly the requested transmit extent. -/
+theorem public_full_range_cold_builder_poll_sequence_exact_tx
+    {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
+    {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
+    {s : iface.InterfaceOf R MB} {id : U32} {tcpCfg : fictionet_layer_tcp.memory.Config}
+    {tcpArenas : fictionet_layer_tcp.memory.Arenas TM B G C O} {tcpKey : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {tcp₀ tcp₁ : fictionet_layer_tcp.Tcp TM B G C O}
+    {tcpEntries : TE} {udpCfg : fictionet_layer_udp.memory.Config}
+    {udpHost : fictionet_layer_udp.memory.HostConfig}
+    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
+    {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
+    {caps : sockets.Capacities} {ss : Socks} {first out : State} {answer : iface.PollResult}
+    {calls : List (time.Instant × iface.PollResult)}
+    (tcpLaws : TcpLayerTopInv.TcpStorageLaws Tcp)
+    (udpLaws : UdpStorageLaws Udp)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (udpAddresses : UdpAddressesLawful udp)
+    (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
+      id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
+      udpCfg udpHost udpArenas udpState udpEntries caps s ss)
+    (exactTx : ∀ t, ExactTxGrant driver t)
+    (returned : iface.InterfaceOf.poll driver tcp udp s timestamp dev' ss = ok (answer, first.toTuple))
+    (tail : PollSequence driver tcp udp first calls out) :
+    AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s
+      (withTcpMtu ss s.cx.device_ip_mtu) out
+      (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
+      (PublicPollSequenceObservations driver tcp udp ⟨s, dev', ss⟩ ((timestamp, answer) :: calls) out ∧
+        PollSequenceTraces driver tcp udp ⟨s, dev', ss⟩ ((timestamp, answer) :: calls) out) := by
+  have native := public_full_range_cold_builder_poll_sequence_native_tx
+    tcpLaws udpLaws entries udpAddresses cold returned tail
+  obtain ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
+    mtu, linkForm, linkRel, udpForm, udpRel, bundle, ctrl, final, sameDev, ⟨obs, trace⟩, rest⟩ := native
+  exact ⟨linkCfg, freshLink, linkPack, ipCfg, ctor, udpCfgLive, udpFacts, udpCount, udpPack,
+    mtu, linkForm, linkRel, udpForm, udpRel, bundle, ctrl, final, sameDev,
+    ⟨obs.toPublicPollSequenceObservations exactTx, trace.toPollSequenceTraces exactTx⟩, rest⟩
 
 end ColdBuilderFirstPollAdmitted
 
@@ -609,6 +707,8 @@ end LiveQueuedUdpSendBuilderResult
 #print axioms builder_first_poll_forces_sync_slow
 #print axioms builder_cold_first_poll_reduces_to_device_mtu
 #print axioms builder_cold_first_poll_admitted_of_new
+#print axioms public_full_range_cold_builder_poll_sequence_native_tx
+#print axioms public_full_range_cold_builder_poll_sequence_exact_tx
 #print axioms builder_owned_cold_live_udp_exchange_correspondence
 
 end StackGlue.Poll
