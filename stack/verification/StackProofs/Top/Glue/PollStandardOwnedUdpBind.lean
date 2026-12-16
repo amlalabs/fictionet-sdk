@@ -208,6 +208,40 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
       rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩,
     row, initial₂, free, firstValues, lookupA, lookupB'⟩
 
+/-- Native public bind accepts the same wildcard endpoint on two
+distinct named sockets from the standard owned constructor. -/
+theorem standard_owned_udp_pair_same_port {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {mtu : U32} {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}
+    (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss)
+    (pair : StandardOwnedUdpPair ss s₁ s₂ a b)
+    (port : U16) (nonzero : port ≠ 0#u16) :
+    ∃ (s₃ s₄ : AppVecSockets) (row : Row),
+      ownedUdpBind s₂ a port = ok (.Ok (), s₃) ∧
+      ownedUdpBind s₃ b port = ok (.Ok (), s₄) ∧
+      s₄.udp.udp.rows.slice.val = [row, row] ∧ row.port = port ∧ row.address = none := by
+  obtain ⟨row, initial, free, _, tx, _, _, _, _, src4, src6, _, _⟩ := standard_owned_udp_initial_rows start
+  obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
+  let first := setRow s₂.udp 0#usize (boundRow row port)
+  let second := setRow first 1#usize (boundRow row port)
+  have initial₂ : s₂.udp.udp.rows.slice.val = [row, row] := by rw [pair.native, initial]
+  have readA : s₂.udp.udp.rows.slice.val[(0#usize : Usize).val]? = some row := by rw [initial₂]; rfl
+  have src4₂ : s₂.udp.udp.source4 = 0#u32 := by rw [pair.native, src4]
+  have src6₂ : s₂.udp.udp.source6 = 0#u128 := by rw [pair.native, src6]
+  have firstValues : first.udp.rows.slice.val = [boundRow row port, row] := by
+    rw [show first = setRow s₂.udp 0#usize (boundRow row port) from rfl, set_row_values, initial₂]
+    rfl
+  have readB : first.udp.rows.slice.val[(1#usize : Usize).val]? = some row := by rw [firstValues]; rfl
+  have lookupB' : sockets.udp.UdpSockets.row_of udpMemory first b = ok (.Ok 1#usize) := lookupB
+  have secondValues : second.udp.rows.slice.val = [boundRow row port, boundRow row port] := by
+    rw [show second = setRow first 1#usize (boundRow row port) from rfl, set_row_values, firstValues]
+    rfl
+  exact ⟨{ s₂ with udp := first }, { s₂ with udp := second }, boundRow row port,
+    bind_owned s₂ a port first (bind_at _ _ _ _ _ lookupA readA free tx src4₂ src6₂ nonzero),
+    bind_owned { s₂ with udp := first } b port second
+      (bind_at _ _ _ _ _ lookupB' readB free tx src4₂ src6₂ nonzero),
+    secondValues, rfl, rfl⟩
+
+#print axioms standard_owned_udp_pair_same_port
 #print axioms ownedUdpBind
 #print axioms standard_owned_udp_pair_bind
 
