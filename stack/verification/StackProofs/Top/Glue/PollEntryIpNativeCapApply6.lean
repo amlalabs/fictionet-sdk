@@ -1,11 +1,12 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
+import StackProofs.Top.Glue.PollEntryIpConfigureSix
 
 /-! # Unconditional native `Host.hold6` and `Ip.apply6` capacity outcomes
 
 Removes `SixFitBounds` from native IPv6 address installation (`Host.hold6` and
 `Ip.apply6`) across every native-admitted configuration (`six.len ≤ 8`, `sixValid`):
-1. `add6_full_noop`: `Host.add6` returns `(false, h)` without mutation once the
-   4-slot `Host.v6` arena or `address_limits.2` ceiling is reached.
+1. `add6_full_noop` (PollEntryIpConfigureSix): `Host.add6` returns `(false, h)` once
+   the 4-slot `Host.v6` arena or `address_limits.2` ceiling is reached.
 2. `hold6_trunc_spec` and `apply6_static_trunc_spec`: for arbitrary `six.len ≤ 8`
    and `sixValid`, `Ip.apply6` unconditionally returns `ok s'`, installs the exact
    preferred-then-deprecated configured prefix
@@ -36,38 +37,6 @@ namespace StackGlue.Poll
 section TruncatedHold6
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-
-/-- Exact IPv6 unicast address table capacity for a host slice `s6`. -/
-def v6CapOf (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s6 : Slice Cidr6) : Nat :=
-  min s6.length host.address_limits.2.val
-
-/-- Once `host.v6_len` reaches either the arena length `s6.length` or
-`host.address_limits.2`, `Host.add6` on a valid CIDR returns `false` leaving
-`v6_len` and the `v6` slice view unchanged. -/
-theorem add6_full_noop (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (hlaws : MemLaws mem) (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Cidr6)
-    (hc : c.«prefix».val ≤ 128 ∧ c.address.val / 2 ^ 120 ≠ 255 ∧ c.address.val ≠ 0 ∧
-      c.address.val ≠ 1)
-    (s6 : Slice Cidr6) (hs6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h.v6 = ok s6)
-    (hFull : v6CapOf h s6 ≤ h.v6_len.val) :
-    ∃ v6' : A6,
-      Host.add6 mem h c = ok (false, { h with v6 := v6' }) ∧
-      mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref v6' = ok s6 := by
-  obtain ⟨back, hmut, hback⟩ := hlaws.mut6 h.v6 s6 hs6
-  have hDisj : s6.length ≤ h.v6_len.val ∨ h.address_limits.2.val ≤ h.v6_len.val := by
-    unfold v6CapOf at hFull; omega
-  have hCond : (decide (h.v6_len >= Slice.len s6) || decide (h.v6_len >= h.address_limits.snd)) = true := by
-    simp only [Bool.or_eq_true, decide_eq_true_eq]
-    rcases hDisj with h1 | h2
-    · left; change s6.length ≤ h.v6_len.val; exact h1
-    · right; change h.address_limits.2.val ≤ h.v6_len.val; exact h2
-  refine ⟨back s6, ?_, hback s6 rfl⟩
-  rw [IpEffect.add6_eq, addrs_valid_one mem c hc, bind_ok]
-  simp only [↓reduceIte]
-  rw [hmut, bind_ok]
-  change (if (decide (h.v6_len >= Slice.len s6) ||
-      decide (h.v6_len >= h.address_limits.snd)) = true then ok (false, { h with v6 := back s6 }) else _) = _
-  simp only [hCond, ↓reduceIte]
 
 /-- Truncated loop specification for `Host.hold6_loop`: for ANY `host.six.len ≤ 8`
 and valid entries (no `SixFitBounds`), installs the prefix of
@@ -296,7 +265,7 @@ theorem apply6_static_trunc_spec
     (hsmall : s.host.six.len.val ≤ 8)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : liveRoutes6 s = r6) (anyOff : s.host.config.any_ip = false) (fs : List StackBoundary.Frame)
     (howed : Owes (ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticTruncPost s now r6 fs s' := by
@@ -353,7 +322,7 @@ theorem apply6_static_trunc_spec
     simp only [bind_ok, hgw, hz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, lift]; rfl
   · have htab : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref hA.routes6 = ok hA.routes6.to_slice := rfl
     obtain ⟨updated, hR⟩ := revalidate_owed6_static_spec mem hlaws hA now s6' hA.routes6.to_slice
-      r1 r3 htab fs howed hcnt
+      r1 r3 htab anyOff fs howed hcnt
     have hr6A : hA.routes6.to_slice.val.take hA.routes6_len.val = r6 := by
       simpa only [Array.val_to_slice, hA, liveRoutes6] using hr6
     refine ⟨{ s with host := { updated with six := { updated.six with
@@ -402,11 +371,11 @@ theorem apply6_static_of_assigned_le
     (hFit : (assignedFrom s.host.six 0).length ≤ stackV6Cap s)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : liveRoutes6 s = r6) (anyOff : s.host.config.any_ip = false) (fs : List StackBoundary.Frame)
     (howed : Owes (ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticPost s now r6 fs s' := by
-  obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 fs howed hcnt
+  obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 anyOff fs howed hcnt
   exact ⟨s', post.toApply6StaticPost hFit⟩
 
 end TruncatedApply6
@@ -428,14 +397,14 @@ theorem standalone_apply6_six_len_five_four_assigned_fits
     (hAtMost4 : (assignedFrom s.host.six 0).length ≤ 4)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take 5,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : liveRoutes6 s = r6) (anyOff : s.host.config.any_ip = false) (fs : List StackBoundary.Frame)
     (howed : Owes (ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticPost s now r6 fs s' := by
   have hsmall : s.host.six.len.val ≤ 8 := by rw [hLen5]; decide
   have hCap : stackV6Cap s = 4 := by unfold stackV6Cap; omega
   exact apply6_static_of_assigned_le s now r6 hlaws hsmall (by rw [hCap]; exact hAtMost4)
-    (by rw [hLen5]; exact hvalid) hr6 fs howed hcnt
+    (by rw [hLen5]; exact hvalid) hr6 anyOff fs howed hcnt
 
 /-- Standalone native component witness (distinct from a link-reached execution):
 when 5 configured IPv6 entries are all marked assigned (e.g., 5 configured slots
@@ -451,7 +420,7 @@ theorem standalone_apply6_five_assigned_truncates_and_refutes_sixRel
     (hFive : 5 ≤ (assignedFrom s.host.six 0).length)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : liveRoutes6 s = r6) (anyOff : s.host.config.any_ip = false) (fs : List StackBoundary.Frame)
     (howed : Owes (ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticTruncPost s now r6 fs s' ∧
@@ -459,7 +428,7 @@ theorem standalone_apply6_five_assigned_truncates_and_refutes_sixRel
       s'.host.v6.val.take 4 = (assignedFrom s.host.six 0).take 4 ∧
       s'.host.v6.val.take 4 ≠ assignedFrom s.host.six 0 ∧
       ¬ ∃ (v : Whole.Six), SixRel s'.host.six (s'.host.v6.val.take 4) s'.host.config.gateway6 v := by
-  obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 fs howed hcnt
+  obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 anyOff fs howed hcnt
   have hCap : stackV6Cap s = 4 := by unfold stackV6Cap; omega
   obtain ⟨s6', hRef, _, hLenEq, hTake⟩ := post.addresses
   have hs6Eq : s6' = s'.host.v6.to_slice := Result.ok_injective hRef.symm
@@ -507,13 +476,13 @@ theorem standalone_apply6_low_mtu_synthetic_assigned_refutes_nativeConfigOk
     (hNonEmpty : assignedFrom s.host.six 0 ≠ [])
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : liveRoutes6 s = r6) (anyOff : s.host.config.any_ip = false) (fs : List StackBoundary.Frame)
     (howed : Owes (ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticTruncPost s now r6 fs s' ∧
       1 ≤ s'.host.v6_len.val ∧
       ∀ e4 g4 g6, ¬ NativeConfigOk s'.host.config e4 (installedAssigned6 s s.host.six) g4 g6 := by
-  obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 fs howed hcnt
+  obtain ⟨s', post⟩ := apply6_static_trunc_spec s now r6 hlaws hsmall hvalid hr6 anyOff fs howed hcnt
   obtain ⟨_, _, _, hLenEq, _⟩ := post.addresses
   have hCapPos : 1 ≤ stackV6Cap s := by unfold stackV6Cap; omega
   have hAssPos : 1 ≤ (assignedFrom s.host.six 0).length := by

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollIpPayloadLimits
 import StackProofs.Top.Glue.PollEntryRoutesSpec
+import StackProofs.Top.Glue.PollEntryIpApplySix
 import StackProofs.Effect.Stack.InstallRoutes
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.Host.HostJoinGroup6
@@ -17,7 +18,7 @@ state (`IpLayerSend.pull_spec`); actual pending IP-to-transport failure reports
 live in `ip.failed_v6` (replayed by `take_failed_v6`), pending outbound ICMP
 replies live in `ip.host.icmp` (`Owes`, replayed by `prepare`/`emit`), and
 in-flight reassemblies live in `ip.reasm`. All three are explicitly preserved
-(or revalidated via `revalidate_frame6` on `configure6`), never discarded. -/
+(or rechecked by `configure6`), never discarded. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -266,17 +267,16 @@ theorem apply_installRoutes_exact {floor : Nat} {ip : StackDriven.IpState R MB} 
     by simp [ip', liveRoutes6, StackEffect.withRoutes6, hp6],
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- 5. `.configured` clears `last4`, `last6`, `redirect4_set`, `redirect4_gw`,
-`has_pmtu4`, fills every `pmtu4` slot with `NO_PMTU4`, and recomputes `payload_max`,
-while preserving `IpConfigStable`, `host.icmp`, addresses, gateways, routes, and `six`. -/
+/-- 5. `.configured` clears `last4`, `last6`, `redirect4_set` and `redirect4_gw`, and
+recomputes `payload_max`, while preserving the learned path MTUs, `IpConfigStable`, `host.icmp`, addresses, gateways, routes, and `six`. -/
 theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor) :
     ∃ ip',
       applyIpRoutesCall ip .configured = ok ip' ∧
       IpConfigStable ip ip' ∧ IpLiveBounds ip' floor ∧
       ip'.host.redirect4_set = false ∧ ip'.host.redirect4_gw = 0#u32 ∧
-      ip'.host.has_pmtu4 = false ∧
+      ip'.host.has_pmtu4 = ip.host.has_pmtu4 ∧
       ip'.host.last4 = (0#u32, none) ∧ ip'.host.last6 = (0#u128, 0#u128, none) ∧
-      (∀ row ∈ ip'.host.pmtu4.val, row = NO_PMTU4) ∧
+      ip'.host.pmtu4 = ip.host.pmtu4 ∧
       ip'.host.payload_max.1.val = ip.host.config.mtu.val - 20 ∧
       ip'.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 ip.host - 40) 65535 ∧
       ip'.host.icmp = ip.host.icmp ∧ ip'.host.config = ip.host.config ∧
@@ -285,129 +285,30 @@ theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
       ip'.host.routes4 = ip.host.routes4 ∧ ip'.host.routes4_len = ip.host.routes4_len ∧
       ip'.host.routes6 = ip.host.routes6 ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
       ip'.host.six = ip.host.six := by
-  obtain ⟨slots, back, _, hMut0, hBackRef0⟩ := hb.memLaws.lawP4 ip.host.pmtu4
-  obtain ⟨cleared, hFill, hClrLen, hEmpty⟩ := Library.ok_of_spec
-    (core.slice.Slice.fill.spec PathMtu4.Insts.CoreCloneClone slots NO_PMTU4
-      (by change (ok NO_PMTU4 : Result PathMtu4) ⦃ e => e = NO_PMTU4 ⦄; simp))
   obtain ⟨p4, hp4, hp4v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 ip.host.config.mtu hb.mtuLe)
   obtain ⟨m6, hm6Call, hm6Val⟩ := IpLayerPmtu.host_mtu6_spec (StackEffect.Tx.ipMem R MB)
-    (IpEffect.clearedHost ip.host (back cleared))
+    (IpEffect.clearedHost ip.host)
   have hm6Hi : m6.val ≤ 65535 := by rw [hm6Val]; exact hb.mtu6Le
   obtain ⟨p6, hp6, hp6v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 m6 hm6Hi)
   let ip' : StackDriven.IpState R MB :=
-    { ip with host := { IpEffect.clearedHost ip.host (back cleared) with payload_max := (p4.1, p6.2) } }
+    { ip with host := { IpEffect.clearedHost ip.host with payload_max := (p4.1, p6.2) } }
   have hrun : Ip.configured (StackEffect.Tx.ipMem R MB) ip = ok ip' :=
     IpEffect.configured_of_run (StackEffect.Tx.ipMem R MB) ip ip'
-      (w := ⟨slots, cleared, back, p4.1, p4.2, m6, p6.1, p6.2⟩) ⟨hMut0, hFill, hp4, hm6Call, hp6, rfl⟩
-  have hBackSlice : (back cleared).to_slice = cleared := Result.ok_injective (hBackRef0 cleared hClrLen)
-  have hBackVal : (back cleared).val = cleared.val := by simpa only [Array.val_to_slice] using congrArg Slice.val hBackSlice
-  have hAllNo : ∀ row ∈ (back cleared).val, row = NO_PMTU4 := fun row hmem => by
-    rw [hBackVal, hEmpty, List.mem_replicate] at hmem; exact hmem.2
-  have hMtu6Same : IpLayerPmtu.hostMtu6 (IpEffect.clearedHost ip.host (back cleared)) = IpLayerPmtu.hostMtu6 ip.host := rfl
+      (w := ⟨p4.1, p4.2, m6, p6.1, p6.2⟩) ⟨hp4, hm6Call, hp6, rfl⟩
+  have hMtu6Same : IpLayerPmtu.hostMtu6 (IpEffect.clearedHost ip.host) = IpLayerPmtu.hostMtu6 ip.host := rfl
   refine ⟨ip', hrun, .refl ip,
     ⟨hb.memLaws, hb.v4Len, hb.v6Len, hb.routes4Len, hb.routes6Len, hb.sixLen,
       hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
-    rfl, rfl, rfl, rfl, rfl, hAllNo, hp4v.1, by have := hb.mtu6Le; rw [hp6v.2, hm6Val, hMtu6Same]; omega,
+    rfl, rfl, rfl, rfl, rfl, rfl, hp4v.1, by have := hb.mtu6Le; rw [hp6v.2, hm6Val, hMtu6Same]; omega,
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-! ### Exact `Ip.configure6` helper lemmas -/
-
-private theorem configure6_const_eight : CONFIGURED6 = ok 8#usize := by
-  unfold CONFIGURED6 fictionet_layer_ip.ADDRESSES
-  obtain ⟨v, hv, hval⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
-  rw [hv, ok.injEq]; exact UScalar.eq_of_val_eq (by simpa using hval)
-
-private theorem configure6_loop_spec (addrs6 : Slice Cidr6) :
-    ∀ (k : Nat) (six : Configured6) (idx : Usize),
-      min addrs6.length 8 - idx.val = k → idx.val ≤ min addrs6.length 8 →
-      six.addresses.val.take idx.val = addrs6.val.take idx.val →
-      six.assigned.val.take idx.val = List.replicate idx.val false →
-      six.deprecated.val.take idx.val = List.replicate idx.val false →
-      ∃ six' at_,
-        Ip.configure6_loop addrs6 six idx = ok (six', at_) ∧ at_.val = min addrs6.length 8 ∧
-        six'.router = six.router ∧ six'.changes = six.changes ∧
-        six'.addresses.val.take at_.val = addrs6.val.take at_.val ∧
-        six'.assigned.val.take at_.val = List.replicate at_.val false ∧
-        six'.deprecated.val.take at_.val = List.replicate at_.val false := by
-  intro k; induction k with
-  | zero =>
-    intro six idx hk hle hA hAs hDp
-    have hge : ¬ ((idx < Slice.len addrs6) && (idx < 8#usize)) = true := fun h => by
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      have h1 : idx.val < addrs6.length := h.1; have h2 : idx.val < 8 := h.2; omega
-    refine ⟨six, idx, ?_, by omega, rfl, rfl, hA, hAs, hDp⟩
-    rw [Ip.configure6_loop, configure6_const_eight, bind_ok]; simp only [hge, Bool.false_eq_true, ↓reduceIte]
-  | succ k ih =>
-    intro six idx hk hle hA hAs hDp
-    have hltA : idx.val < addrs6.length := by omega
-    have hlt8 : idx.val < 8 := by omega
-    obtain ⟨c, hc, hcv⟩ := Library.ok_of_spec (Slice.index_usize_spec addrs6 idx hltA)
-    obtain ⟨a', ha', ha'v⟩ := Library.ok_of_spec (Array.update_spec six.addresses idx c (by scalar_tac))
-    obtain ⟨as', has', has'v⟩ := Library.ok_of_spec (Array.update_spec six.assigned idx false (by scalar_tac))
-    obtain ⟨dp', hdp', hdp'v⟩ := Library.ok_of_spec (Array.update_spec six.deprecated idx false (by scalar_tac))
-    obtain ⟨idx1, hidx1, hidx1v⟩ := Library.ok_of_spec (Usize.add_spec (x := idx) (y := 1#usize) (by scalar_tac))
-    have h1 : idx1.val = idx.val + 1 := by simpa using hidx1v
-    let six1 : Configured6 := { six with addresses := a', assigned := as', deprecated := dp' }
-    have hlenA : six.addresses.val.length = 8 := six.addresses.property
-    have hlenAs : six.assigned.val.length = 8 := six.assigned.property
-    have hlenDp : six.deprecated.val.length = 8 := six.deprecated.property
-    have hA1 : six1.addresses.val.take idx1.val = addrs6.val.take idx1.val := by
-      show a'.val.take idx1.val = addrs6.val.take idx1.val
-      rw [h1, ha'v, Array.set_val_eq, IpLayerSix.take_set_succ _ _ _ (by omega), hA, List.take_succ_eq_append_getElem hltA, hcv]
-    have hAs1 : six1.assigned.val.take idx1.val = List.replicate idx1.val false := by
-      show as'.val.take idx1.val = List.replicate idx1.val false
-      rw [h1, has'v, Array.set_val_eq, IpLayerSix.take_set_succ _ _ _ (by omega), hAs, List.replicate_succ']
-    have hDp1 : six1.deprecated.val.take idx1.val = List.replicate idx1.val false := by
-      show dp'.val.take idx1.val = List.replicate idx1.val false
-      rw [h1, hdp'v, Array.set_val_eq, IpLayerSix.take_set_succ _ _ _ (by omega), hDp, List.replicate_succ']
-    obtain ⟨six', at_, hloop, hat, hrt, hch, htake, hasF, hdpF⟩ := ih six1 idx1 (by omega) (by omega) hA1 hAs1 hDp1
-    refine ⟨six', at_, ?_, hat, hrt, hch, htake, hasF, hdpF⟩
-    rw [Ip.configure6_loop, configure6_const_eight, bind_ok]
-    have hcond : ((idx < Slice.len addrs6) && (idx < 8#usize)) = true := by
-      simp only [Bool.and_eq_true, decide_eq_true_eq]; exact ⟨by show idx.val < addrs6.length; omega, by show idx.val < 8; omega⟩
-    simp only [hcond, ↓reduceIte, hc, ha', has', hdp', hidx1, bind_ok]; exact hloop
-
-private theorem hold6_loop_unassigned (dep : Bool) (host : StackHost R MB) (hLen : host.six.len.val ≤ 8)
-    (hUnas : host.six.assigned.val.take host.six.len.val = List.replicate host.six.len.val false) :
-    ∀ (k : Nat) (idx : Usize), host.six.len.val - idx.val = k → idx.val ≤ host.six.len.val →
-      Host.hold6_loop (StackEffect.Tx.ipMem R MB) host dep idx =
-        Host.hold6_loop (StackEffect.Tx.ipMem R MB) host dep host.six.len := by
-  intro k; induction k with
-  | zero => intro idx hk hle; rw [show idx = host.six.len from UScalar.eq_of_val_eq (by omega)]
-  | succ k ih =>
-    intro idx hk hle; have hlt : idx.val < host.six.len.val := by omega
-    obtain ⟨b, hb, hbv⟩ := Library.ok_of_spec (Array.index_usize_spec host.six.assigned idx (by scalar_tac))
-    obtain ⟨d, hd, _⟩ := Library.ok_of_spec (Array.index_usize_spec host.six.deprecated idx (by scalar_tac))
-    obtain ⟨idx1, hidx1, hidx1v⟩ := Library.ok_of_spec (Usize.add_spec (x := idx) (y := 1#usize) (by scalar_tac))
-    have h1 : idx1.val = idx.val + 1 := by simpa using hidx1v
-    have hbf : b = false := by
-      have hget := congrArg (fun l => l[idx.val]?) hUnas
-      have hlenAs : host.six.assigned.val.length = 8 := host.six.assigned.property
-      simp only [List.getElem?_take_of_lt hlt, List.getElem?_eq_getElem (by omega : idx.val < host.six.assigned.val.length),
-        List.getElem?_replicate, hlt, ↓reduceIte, Option.some.injEq] at hget
-      exact hbv.trans hget
-    rw [Host.hold6_loop]
-    have hcond : idx < host.six.len := hlt
-    simp only [hcond, ↓reduceIte, hb, hd, hbf, Bool.false_and, Bool.false_eq_true, bind_ok, hidx1]
-    exact ih idx1 (by omega) (by omega)
-
-private theorem hold6_unassigned (dep : Bool) (host : StackHost R MB) (hLen : host.six.len.val ≤ 8)
-    (hUnas : host.six.assigned.val.take host.six.len.val = List.replicate host.six.len.val false) :
-    Host.hold6 (StackEffect.Tx.ipMem R MB) host dep = ok host := by
-  unfold Host.hold6
-  rw [hold6_loop_unassigned dep host hLen hUnas host.six.len.val 0#usize (by simp) (Nat.zero_le _), Host.hold6_loop]
-  simp only [(by scalar_tac : ¬ (host.six.len < host.six.len)), ↓reduceIte, bind_ok]
-  cases host with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ six _ _ _ _ => cases six; rfl
-
-/-- 6. `.configure6 now addrs6 router6` writes up to 8 unassigned IPv6 addresses
-and `router6`, clears `v6_len := 0` (`liveAddrs6 = []`), sets
-`liveGateway6 = gatewayOf six'`, clears `last6`, and revalidates `host.icmp`
-whenever `routes6_len = 0#usize ∨ icmp.len = 0#usize` (exact scope boundary:
-when `routes6_len > 0 ∧ icmp.len > 0`, `Host.revalidate_owed6` consults static
-IPv6 routes outside `revalidate_frame6`). -/
+/-- 6. `.configure6 now addrs6 router6` configures the first eight addresses asked for and
+`router6`. An address configured before keeps what the link reported of it, a new one starts
+as not yet unique. IP then holds the addresses `installedSix` names, its router is
+`gatewayOf`, `last6` is cleared, and of the owed messages those stay that the IPv6 recheck
+keeps on the host as it is after, with static routes installed and `any_ip` on or off. -/
 theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip floor)
     {fs : List StackBoundary.Frame} (howed : Owes (StackEffect.Tx.ipMem R MB) ip.host.icmp fs)
-    (hScope : ip.host.routes6_len = 0#usize ∨ ip.host.icmp.len = 0#usize)
     (now : U64) (addrs6 : Slice Cidr6) (router6 : U128) :
     ∃ ip',
       applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' ∧
@@ -415,87 +316,41 @@ theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState R MB} (hb
       ip'.host.six.len.val = min addrs6.length 8 ∧
       ip'.host.six.gateway = router6 ∧ ip'.host.six.router = ip.host.six.router ∧
       ip'.host.six.addresses.val.take ip'.host.six.len.val = addrs6.val.take ip'.host.six.len.val ∧
-      ip'.host.six.assigned.val.take ip'.host.six.len.val = List.replicate ip'.host.six.len.val false ∧
-      ip'.host.six.deprecated.val.take ip'.host.six.len.val = List.replicate ip'.host.six.len.val false ∧
-      liveAddrs6 ip' = [] ∧ liveGateway6 ip' = IpLayerSix.gatewayOf ip'.host.six ∧
+      ip'.host.six.assigned.val.take ip'.host.six.len.val =
+        (addrs6.val.take ip'.host.six.len.val).map (fun c => (reportedSix ip.host.six c.address).1) ∧
+      ip'.host.six.deprecated.val.take ip'.host.six.len.val =
+        (addrs6.val.take ip'.host.six.len.val).map (fun c => (reportedSix ip.host.six c.address).2) ∧
+      liveAddrs6 ip' = installedSix ip'.host.six (min 4 ip.host.address_limits.2.val) ∧
+      liveGateway6 ip' = IpLayerSix.gatewayOf ip'.host.six ∧
       ip'.host.last6 = (0#u128, 0#u128, none) ∧
       liveAddrs4 ip' = liveAddrs4 ip ∧ liveGateway4 ip' = liveGateway4 ip ∧
       liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
       Owes (StackEffect.Tx.ipMem R MB) ip'.host.icmp
-        (fs.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 ip') [])) := by
-  obtain ⟨six1, at_, hloop, hat, hrt, _, htake, hasF, hdpF⟩ :=
-    configure6_loop_spec addrs6 (min addrs6.length 8) ip.host.six 0#usize (by simp) (Nat.zero_le _)
-      rfl rfl rfl
-  let six2 : Configured6 := { six1 with len := at_, gateway := router6 }
-  have hLen2 : six2.len.val ≤ 8 := by show at_.val ≤ 8; omega
-  let h0 : StackHost R MB := { ip.host with v6_len := 0#usize, six := six2 }
-  have hh0 : Host.hold6 (StackEffect.Tx.ipMem R MB) h0 false = ok h0 := hold6_unassigned false h0 hLen2 hasF
-  have hh1 : Host.hold6 (StackEffect.Tx.ipMem R MB) h0 true = ok h0 := hold6_unassigned true h0 hLen2 hasF
-  let gw := IpLayerSix.gatewayOf six2
-  have hgw : (if h0.six.gateway != 0#u128 then ok h0.six.gateway else ok h0.six.router : Result U128) = ok gw := by
-    unfold gw IpLayerSix.gatewayOf; split <;> rfl
-  let hA : StackHost R MB :=
-    { h0 with config := { h0.config with gateway6 := gw }, last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX }
-  by_cases hz : ip.host.icmp.len = 0#usize
-  · have hfs : fs = [] := List.eq_nil_of_length_eq_zero (by rw [howed.frames_len, hz]; rfl)
-    subst hfs
-    let ip' : StackDriven.IpState R MB :=
-      { ip with host := { hA with six := { hA.six with changes := core.num.U64.wrapping_add six2.changes 1#u64 } } }
-    have hrun : applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' := by
-      unfold applyIpRoutesCall Ip.configure6; dsimp only; rw [hloop, bind_ok]; unfold Ip.apply6
-      change (do let host ← Host.hold6 (StackEffect.Tx.ipMem R MB) h0 false; _) = ok ip'
-      rw [hh0, bind_ok, hh1, bind_ok, hgw, bind_ok]
-      have hz0 : (h0.icmp.len != 0#usize) = false := by change (ip.host.icmp.len != 0#usize) = false; simp [hz]
-      simp only [hz0, Bool.false_eq_true, ↓reduceIte, bind_ok, lift]; rfl
-    refine ⟨ip', hrun, .refl ip,
-      ⟨hb.memLaws, hb.v4Len, Nat.zero_le 4, hb.routes4Len, hb.routes6Len, hLen2,
-        hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, hb.icmpCountHalf⟩,
-      hat, rfl, hrt, htake, hasF, hdpF, rfl, rfl, rfl, rfl, rfl, rfl, rfl, howed⟩
-  · have hr6 : ip.host.routes6_len = 0#usize := hScope.resolve_right hz
-    obtain ⟨updated, hRev⟩ := IpLayerDropTo.revalidate_owed6_spec (StackEffect.Tx.ipMem R MB) hb.memLaws
-      hA now ip.host.v6.to_slice rfl (Nat.zero_le _) hr6 fs howed hb.icmpCountHalf
-    let ip' : StackDriven.IpState R MB :=
-      { ip with host := { updated with six := { updated.six with changes := core.num.U64.wrapping_add six2.changes 1#u64 } } }
-    have h6 : updated.six = six2 := by rw [hRev.icmp_only]
-    have hrun : applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' := by
-      unfold applyIpRoutesCall Ip.configure6; dsimp only; rw [hloop, bind_ok]; unfold Ip.apply6
-      change (do let host ← Host.hold6 (StackEffect.Tx.ipMem R MB) h0 false; _) = ok ip'
-      rw [hh0, bind_ok, hh1, bind_ok, hgw, bind_ok]
-      have hz' : (h0.icmp.len != 0#usize) = true := by change (ip.host.icmp.len != 0#usize) = true; simpa using hz
-      simp only [hz', ↓reduceIte, lift]; rw [hRev.revalidate_eq, bind_ok, h6, bind_ok]; simp only [ip', h6]
-    have hu := hRev.icmp_only
-    refine ⟨ip', hrun,
-      ⟨rfl, rfl, rfl, rfl, by change updated.now = ip.host.now; rw [hu],
-        by change updated.acquiring4 = ip.host.acquiring4; rw [hu]⟩,
-      ⟨hb.memLaws, by show updated.v4_len.val ≤ 4; rw [hu]; exact hb.v4Len,
-        by show updated.v6_len.val ≤ 4; rw [hu]; exact Nat.zero_le 4,
-        by show updated.routes4_len.val ≤ 8; rw [hu]; exact hb.routes4Len,
-        by show updated.routes6_len.val ≤ 8; rw [hu]; exact hb.routes6Len,
-        by show updated.six.len.val ≤ 8; rw [h6]; exact hLen2,
-        by show floor ≤ updated.config.mtu.val; rw [hu]; exact hb.mtuGe,
-        by show updated.config.mtu.val ≤ 65535; rw [hu]; exact hb.mtuLe,
-        by show floor ≤ IpLayerPmtu.hostMtu6 updated; rw [hu]; exact hb.mtu6Ge,
-        by show IpLayerPmtu.hostMtu6 updated ≤ 65535; rw [hu]; exact hb.mtu6Le,
-        by rw [hRev.count_eq]; exact hb.icmpCountHalf⟩,
-      by show updated.six.len.val = _; rw [h6]; exact hat,
-      by show updated.six.gateway = _; rw [h6],
-      by show updated.six.router = _; rw [h6]; exact hrt,
-      by show updated.six.addresses.val.take updated.six.len.val = addrs6.val.take updated.six.len.val; rw [h6]; exact htake,
-      by show updated.six.assigned.val.take updated.six.len.val = List.replicate updated.six.len.val false; rw [h6]; exact hasF,
-      by show updated.six.deprecated.val.take updated.six.len.val = List.replicate updated.six.len.val false; rw [h6]; exact hdpF,
-      by change updated.v6.val.take updated.v6_len.val = []; rw [hu]; rfl,
-      by change updated.config.gateway6 = IpLayerSix.gatewayOf { updated.six with changes := _ }; rw [hu]; rfl,
-      by show updated.last6 = _; rw [hu],
-      by change updated.v4.val.take updated.v4_len.val = ip.host.v4.val.take ip.host.v4_len.val; rw [hu],
-      by change updated.config.gateway4 = ip.host.config.gateway4; rw [hu],
-      by change updated.routes4.val.take updated.routes4_len.val = ip.host.routes4.val.take ip.host.routes4_len.val; rw [hu],
-      by change updated.routes6.val.take updated.routes6_len.val = ip.host.routes6.val.take ip.host.routes6_len.val; rw [hu],
-      by
-        have hEqOw : IpLayerDropTo.revalidate_frame6 (liveGateway6 ip') [] =
-            IpLayerDropTo.revalidate_frame6 hA.config.gateway6 (ip.host.v6.to_slice.val.take hA.v6_len.val) := by
-          have : liveGateway6 ip' = hA.config.gateway6 := by change updated.config.gateway6 = _; rw [hu]
-          rw [this]; rfl
-        rw [hEqOw]; exact hRev.owes⟩
+        (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB)
+          { ip'.host with icmp := ip.host.icmp } .V6 (core.cmp.impls.OrdU64.max now ip.host.now) fs) := by
+  obtain ⟨six, count, loop, countEq, router, _, table⟩ := configure6_loop_table addrs6 ip.host.six hb.sixLen
+  let asked : StackDriven.IpState R MB :=
+    { ip with host := { ip.host with six := { six with len := count, gateway := router6 } } }
+  have small : asked.host.six.len.val ≤ 8 := by show count.val ≤ 8; omega
+  obtain ⟨ip', post⟩ := ip_apply6_answers asked now hb.memLaws small fs howed hb.icmpCountHalf
+  have run : applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' := by
+    show Ip.configure6 (StackEffect.Tx.ipMem R MB) ip now addrs6 router6 = ok ip'
+    unfold Ip.configure6
+    rw [loop, bind_ok]
+    exact post.run
+  have same := post.frame
+  have owes := post.owes
+  have installed := post.addresses
+  have room := post.room
+  have halves := post.count
+  refine ⟨ip', run, ?_⟩
+  generalize ip'.host.v6 = v6, ip'.host.v6_len = v6Len, ip'.host.icmp = ring at same
+  subst same
+  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨hb.memLaws, hb.v4Len, room, hb.routes4Len, hb.routes6Len, small,
+      hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le, by rw [halves]; exact hb.icmpCountHalf⟩,
+    countEq, rfl, router, table.addresses, table.assigned, table.deprecated, installed, rfl, rfl,
+    rfl, rfl, rfl, rfl, owes⟩
 
 end NativeFrames
 
