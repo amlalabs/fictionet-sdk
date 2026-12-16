@@ -88,7 +88,13 @@ theorem bare_ip_loopback_udp_step_sent
       packet.payload = octs (frame.val.drop 20) ∧
       (frame.val.drop 20).drop 8 = UdpQueue.octetsOf pay.val m ∧
       Udp.Encodes { addrs := bareIpLoopbackUdpAddresses }
-        ⟨srcPort.val, m.port.val, octs (UdpQueue.octetsOf pay.val m)⟩ packet.payload := by
+        ⟨srcPort.val, m.port.val, octs (UdpQueue.octetsOf pay.val m)⟩ packet.payload ∧
+      ∃ scratch udpWire : Slice U8,
+        scratch.length = 8 + m.len.val ∧
+        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+          { ss.udp.udp with chosen := 0#usize } s.stack.last_now scratch =
+          ok (out.udp.udp, udpWire) ∧
+        udpWire.val = frame.val.drop 20 := by
   obtain ⟨buf, put, grant, grantLen, send⟩ := bare_ip_loopback_transmit stamp total
   have lent := lent_exact_grant (driver := bareIpLoopbackDevice) ⟨[], none⟩ stamp total buf put grant grantLen
   have enough : total.val ≤ buf.length := le_of_eq (congrArg UScalar.val grantLen.symm)
@@ -146,7 +152,8 @@ theorem bare_ip_loopback_udp_step_sent
     exact thenOk serialized (thenOk (send frame) rfl)
   have delivered : packet.payload = octs (frame.val.drop 20) := by rw [packetData, wireData]
   refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, emptyRx, socketFrame, rfl, rfl, udpFrame, ?_,
-    ipBytes, encoded, ihl, ipLength.trans midLength, df, mf, off, proto, src, dst, delivered, ?_, ?_⟩
+    ipBytes, encoded, ihl, ipLength.trans midLength, df, mf, off, proto, src, dst, delivered, ?_, ?_,
+    payload, udpWire, room.trans length, emit, frameBody.symm⟩
   · unfold iface.egress.InterfaceOf.udp_step
     exact thenOk plan (thenOk sent rfl)
   · simp only [stack' , ipFrame]

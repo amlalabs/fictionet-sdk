@@ -810,7 +810,7 @@ theorem builder_owned_cold_live_udp_exchange_correspondence
     _, hSrc4, _, _, _, _, _, _, _, _, _, _, _, _, hMLocal, _, _, _,
     ⟨len, total, hEntry, _, _, _, _⟩, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     ⟨next, out, final, sender, frame, packet, _, _, _, _, _, _, _, hFinalMtu, _, hPoll, _,
-      hIpEnc, _, _, _, _, _, _, hSrcIp, hDstIp, hPayEq, hDropEq, hUdpEnc, _⟩⟩ :=
+      hIpEnc, _, _, _, _, _, _, hSrcIp, hDstIp, hPayEq, hDropEq, hUdpEnc, _, _⟩⟩ :=
     bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB
       nonzeroA nonzeroB differentPorts data nonempty fits 0#u32
   have hBefore := hStart.before_sync

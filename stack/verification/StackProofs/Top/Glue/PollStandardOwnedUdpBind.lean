@@ -173,7 +173,12 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
       s₄.udp.entries = s₂.udp.entries ∧ s₄.udp.payload4_max = core.num.Usize.MAX ∧
       sockets.udp.UdpSockets.row_of udpMemory s₄.udp a = ok (.Ok 0#usize) ∧
       rowB.address = none ∧ OwnedSocketIdle s₄ ∧ s₄.udp.count = 2#usize ∧
-      rowA.remote = none ∧ OwnedUdpReceiveSpace rowB := by
+      rowA.remote = none ∧ OwnedUdpReceiveSpace rowB ∧
+      ∃ initialRow : Row,
+        s₂.udp.udp.rows.slice.val = [initialRow, initialRow] ∧ initialRow.port = 0#u16 ∧
+        s₃.udp.udp.rows.slice.val = [rowA, initialRow] ∧
+        sockets.udp.UdpSockets.row_of udpMemory s₂.udp a = ok (.Ok 0#usize) ∧
+        sockets.udp.UdpSockets.row_of udpMemory s₃.udp b = ok (.Ok 1#usize) := by
   obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, payload4Max, rxIsTx⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
   let first := setRow s₂.udp 0#usize (boundRow row portA)
@@ -200,7 +205,8 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
     ⟨pair.idle.tcpDeferred, pair.idle.tcpReports, pair.idle.udpDeferred, pair.idle.udpError,
       pair.idle.generation, pair.idle.tcpIdle, pair.idle.tcpFacade⟩,
     pair.count, rfl, ⟨rxIsTx.symm ▸ txStart, rx, rxIsTx.symm ▸ txTail,
-      rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩⟩
+      rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩,
+    row, initial₂, free, firstValues, lookupA, lookupB'⟩
 
 #print axioms ownedUdpBind
 #print axioms standard_owned_udp_pair_bind

@@ -141,7 +141,14 @@ theorem bare_ip_loopback_owned_send_and_sync
             ∀ dstBuffer : Slice U8, data.length ≤ dstBuffer.length →
               OwnedUdpReceiveObserved readied b dstBuffer
                 ⟨⟨.V4 bareIpLoopbackOctets, portA⟩, some (.V4 bareIpLoopbackOctets)⟩ data.val ∧
-              ownedUdpRecv readied a dstBuffer = ok (.Err .WouldBlock, readied, dstBuffer))) := by
+              ownedUdpRecv readied a dstBuffer = ok (.Err .WouldBlock, readied, dstBuffer)) ∧
+        synced.udp.udp.deferred_at = core.num.U64.MAX ∧
+        ∃ scratch udpWire : Slice U8,
+          scratch.length = 8 + data.length ∧
+          Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+            { synced.udp.udp with chosen := 0#usize } s.stack.last_now scratch =
+            ok (final.udp.udp, udpWire) ∧
+          udpWire.val = frame.val.drop 20) := by
   obtain ⟨fresh, s, makeIface, configure, addressing, mtu, source, medium, _, _, _, limits,
     now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady, turn, lower, receiveLimit, linkDueCurrent⟩ :=
     bare_ip_loopback_interface_configure sources ports stamp
@@ -219,7 +226,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     bare_ip_loopback_udp_plan s.stack synced.udp.udp ipReady packetLen lengthFits prepare
   have frameLength : total.val = 28 + data.length := by rw [totalLength, packetLength]; omega
   obtain ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentRow, sentEntries, sentGen, sentUdp, nextFrame,
-    frameSize, framing, ihl, ipLength, df, mf, offset, proto, src, dst, packetBytes, frameBytes, udpWire⟩ :=
+    frameSize, framing, ihl, ipLength, df, mf, offset, proto, src, dst, packetBytes, frameBytes, udpWire, hNativeEmit⟩ :=
     bare_ip_loopback_udp_step_sent s { synced with udp_quiet := false } stamp rowA rowB held met' pay
       packetLen total ipReady plan syncedRows syncedView source4 portA rfl loc remote packetSize
       lengthFits totalLength
@@ -405,7 +412,8 @@ theorem bare_ip_loopback_owned_send_and_sync
       rfl, genPreserved, finalMtu, nextFrame, pollRun.trans complete,
       entireFrame, framing, ihl, ipLength.trans (congrArg UScalar.val frameSize).symm, df, mf, offset,
       proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp, ⟨d, ipTake, ipPacket, startBound, endBound, endpoints, isUnicast, unicastSrc,
-        specificDst, linkCast, reply, readied, secondComplete, observe⟩⟩⟩
+        specificDst, linkCast, reply, readied, secondComplete, observe⟩,
+      noDeferred, ?_⟩⟩
   · exact congrArg Udp.source6 native
   · exact congrArg Udp.addresses native
   · exact congrArg Udp.size4_max native
@@ -415,6 +423,8 @@ theorem bare_ip_loopback_owned_send_and_sync
   · rw [rxA, emptyA]
   · rw [rxB, emptyB]
   · rw [txB, emptySendB]
+  · obtain ⟨scratch, udpOut, hLength, hEmit, hBytes⟩ := hNativeEmit
+    exact ⟨scratch, udpOut, hLength.trans (congrArg (fun t => 8 + t.val) len), hEmit, hBytes⟩
 
 /-- The complete owned loopback exchange through the public socket and
 interface calls at the standard 1500-byte device MTU. An unset TCP host MTU
@@ -459,7 +469,7 @@ theorem bare_ip_loopback_owned_udp_exchange
       differentPorts data nonempty fits initialTcpMtu
   obtain ⟨polled, _, sent, _, frame, _,
     _, _, _, _, _, _, _, sentMtu, _, pollSend,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, receiveRun⟩ := wireRun
+    _, _, _, _, _, _, _, _, _, _, _, _, _, receiveRun, _⟩ := wireRun
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, received, pollReceive, read⟩ := receiveRun
   exact ⟨fresh, configured, polled, ss, one, two, firstBound, bothBound, queued, sent, received, a, b, frame,
     make, configure, start, fun mtu => (mtu ▸ start).before_sync, pair.first, pair.second, pair.distinct,
