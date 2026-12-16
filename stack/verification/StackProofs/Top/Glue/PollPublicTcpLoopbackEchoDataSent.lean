@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataPlan
 import TcpLayer.Effect.Output.Sent
+import TcpLayer.Effect.Output.SentCold
 import TcpLayer.Effect.Output.SentKarn
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Conn.TimersSettle
@@ -20,12 +21,35 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
+/-- The established row fields consumed by the native send bookkeeping. -/
+structure LoopbackTcpEchoSentFields (row : LoopbackTcpRow) (sendSeq recvNext : U64) : Prop where
+  seqBound : sendSeq.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val
+  sendNext : row.incarnation.send.next = sendSeq
+  sendMax : row.incarnation.send.max = sendSeq
+  sendUna : row.incarnation.send.una = sendSeq
+  recvNextEq : row.incarnation.recv.next = recvNext
+  recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192
+  receiveShift : row.incarnation.agreed.receive_shift = 0#u8
+  resend : row.incarnation.resend = .No
+  idle : row.incarnation.idle = .Off
+  persistFar : row.incarnation.timers.persist = seq.FAR
+  retransFar : row.incarnation.timers.retransmit = seq.FAR
+  state : row.incarnation.state = .Established
+  keepAliveOwed : row.incarnation.keep_alive_owed = .No
+  reset : row.reset = .None
+  sendFin : row.incarnation.send.fin = .None
+  noPathRetry : row.flight.retry_end = 0#u64
+
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
-theorem loopback_echo_six_bytes_sent_with_timers
-    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
-    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+theorem loopback_echo_six_bytes_sent_exact
+    {row : LoopbackTcpRow} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEchoSentFields row sendSeq recvNext)
+    (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
+      (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
+      (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
+      row.incarnation.congestion.cwnd ≥ 1460#u64)
     (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
     let queued := { row with owes := true, send_buffer := tx }
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
@@ -119,21 +143,66 @@ theorem loopback_echo_six_bytes_sent_with_timers
     rwa [eq] at native
   let largest := greater pre.incarnation.send_cold.largest_flight_segment 6#u64
   let rto := rtoMs pre
-  let mid := sentTextRow (sentWithLargest pre largest) 0#u64
-  let midChanged := sentTextTimerChanged (sentWithLargest pre largest) (sentAckTimerChanged karn false)
+  let largestRow := sentWithLargest pre largest
+  let iwSent := if (pre.incarnation.cold_mask &&& sentColdPayloadMask) = 0#u8 then
+      pre.incarnation.send_cold.iw_sent
+    else core.num.U64.saturating_add pre.incarnation.send_cold.iw_sent 1#u64
+  let payloadRow := sentColdBaseRow largestRow largestRow.incarnation.send_cold.limited_sent
+    largestRow.incarnation.send_cold.limited_credit iwSent
+  let mid := sentTextRow payloadRow 0#u64
+  let midChanged := sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)
   let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
   let changed := (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).timerChanged
-  have noCold : pre.incarnation.cold_mask &&& sentColdPayloadMask = 0#u8 := by
-    change karn.incarnation.cold_mask &&& sentColdPayloadMask = 0#u8
+  have mask : pre.incarnation.cold_mask = row.incarnation.cold_mask := by
+    change karn.incarnation.cold_mask = row.incarnation.cold_mask
     rw [karnInc]
-    have cold : queued.incarnation.cold_mask = 0#u8 := est.coldMask
-    rw [cold]
-    unfold sentColdPayloadMask
-    rw [conn.COLD_TX_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]
-    decide
+  have positive : (6#u64 : U64) > 0#u64 := by decide
   have nativeRtx : SentRetransRun bRef bMut eRef eMut queued pre plan endSeq 0#u64
-      (sentAckTimerChanged karn false) sent6 changed :=
-    .text_hot (by change (6#u64 : U64) > 0#u64; decide) (rto_ms_eq bRef bMut eRef eMut pre) (max64_eq _ _) noCold
+      (sentAckTimerChanged karn false) sent6 changed := by
+    by_cases warm : pre.incarnation.cold_mask &&& sentColdPayloadMask = 0#u8
+    · have same : payloadRow = largestRow := by
+        unfold payloadRow iwSent
+        rw [ite_eq_left warm]
+      change SentRetransRun bRef bMut eRef eMut queued pre plan endSeq 0#u64
+        (sentAckTimerChanged karn false)
+        (sentArmRow queued pre (sentTextRow payloadRow 0#u64) plan endSeq 0#u64 rto
+          (sentTextTimerChanged payloadRow (sentAckTimerChanged karn false)))
+        (sentArmFields queued pre (sentTextRow payloadRow 0#u64) plan endSeq 0#u64 rto
+          (sentTextTimerChanged payloadRow (sentAckTimerChanged karn false))).timerChanged
+      rw [same]
+      exact .text_hot positive (rto_ms_eq bRef bMut eRef eMut pre) (max64_eq _ _) warm
+    · obtain ⟨iw, txClear, ready⟩ := initial (by rwa [mask] at warm)
+      have cwnd : largestRow.incarnation.congestion.cwnd = row.incarnation.congestion.cwnd := by
+        change karn.incarnation.congestion.cwnd = row.incarnation.congestion.cwnd
+        rw [karnInc]
+      have credit : seq.sub0 queued.incarnation.send.max largestRow.incarnation.send.una = ok 0#u64 := by
+        change seq.sub0 queued.incarnation.send.max pre.incarnation.send.una = ok 0#u64
+        rw [openMax, preUna, TcpEffect.sub0_eq]
+        apply congrArg Result.ok
+        apply UScalar.eq_of_val_eq
+        rw [Library.u64_saturating_sub_val, Nat.sub_self]
+        rfl
+      have notBeyond : ¬ (0#u64 : U64) ≥ largestRow.incarnation.congestion.cwnd := by
+        rw [cwnd]
+        change 1460 ≤ row.incarnation.congestion.cwnd.val at ready
+        change ¬ row.incarnation.congestion.cwnd.val ≤ 0
+        omega
+      have limited : SentColdLimitedRun largestRow plan queued.incarnation.send.max
+          (largestRow.incarnation.send_cold.limited_sent, largestRow.incarnation.send_cold.limited_credit) :=
+        .kept credit (by simp [sentColdLimitedGuard, notBeyond])
+      have iwValue : sentColdIwSent largestRow plan queued.incarnation.send.max endSeq = iwSent := by
+        unfold sentColdIwSent iwSent
+        rw [openMax, ite_eq_right warm]
+        simp [plan, positive, endGt]
+        rfl
+      have largestMask : largestRow.incarnation.cold_mask = row.incarnation.cold_mask := mask
+      have updateRun : SentColdRun bRef bMut eRef eMut largestRow plan queued.incarnation.send.max endSeq 0#u64
+          payloadRow := by
+        unfold payloadRow
+        rw [← iwValue]
+        exact .iw_only limited (by rwa [largestMask]) (by rwa [largestMask])
+      exact .text_cold positive (rto_ms_eq bRef bMut eRef eMut pre) (max64_eq _ _) warm
+        ((sent_cold_effect bRef bMut eRef eMut _ _ _ _ _ _).2 updateRun)
   have unsentOf (reached : LoopbackTcpRow) (n : reached.incarnation.send.next = endSeq)
       (u : reached.incarnation.send.una = sendSeq) (b : reached.send_buffer.len = 6#usize) :
       conn.Conn.unsent bRef bMut eRef eMut reached = ok 0#u64 := by
@@ -206,7 +275,7 @@ theorem loopback_echo_six_bytes_sent_with_timers
     have old : (sentWithLargest pre largest).incarnation.timers.persist = seq.FAR := by
       change karn.incarnation.timers.persist = _
       rw [karnInc]
-      exact est.timersIdle.2.1
+      exact est.persistFar
     unfold sentTextPersist
     rw [old]
     simp
@@ -235,7 +304,7 @@ theorem loopback_echo_six_bytes_sent_with_timers
   have beforeRetransmit : pre.incarnation.timers.retransmit = seq.FAR := by
     change karn.incarnation.timers.retransmit = _
     rw [karnInc]
-    exact est.timersIdle.1
+    exact est.retransFar
   have preHold : mid.incarnation.ecn.timer_hold = row.incarnation.ecn.timer_hold := by
     change karn.incarnation.ecn.timer_hold = _
     rw [karnInc]
@@ -330,6 +399,39 @@ theorem loopback_echo_six_bytes_sent_with_timers
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
+theorem loopback_echo_six_bytes_sent_with_timers
+    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+    (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    ∃ endSeq sent,
+      output.Conn.sent bRef bMut eRef eMut queued built 0#u64 = ok sent ∧
+      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
+      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
+      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
+      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
+      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
+      conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 ∧
+      sent.incarnation.timers.retransmit =
+        (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
+      sent.owes = decide (endSeq = row.incarnation.send.iss) := by
+  apply loopback_echo_six_bytes_sent_exact
+    ⟨est.seqBound, est.sendNext, est.sendMax, est.sendUna, est.recvNextEq, est.recvEdge,
+      est.receiveShift, est.resend, est.idle, est.timersIdle.2.1, est.timersIdle.1,
+      est.state, est.keepAliveOwed, est.reset, est.sendFin, est.noPathRetry⟩ ?_ tx len
+  intro cold
+  rw [est.coldMask] at cold
+  apply False.elim
+  apply cold
+  unfold sentColdPayloadMask
+  rw [conn.COLD_TX_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]
+  decide
+
+/-- A fresh short send advances SND.NXT and SND.MAX by six. The native
+small-text branch retains the flight table, and the payload stays queued until
+acknowledgment. The reached row settles its post-send timers. -/
 theorem loopback_echo_six_bytes_sent
     {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
     (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
@@ -349,6 +451,7 @@ theorem loopback_echo_six_bytes_sent
     owed, last, ack, persist, unsent, _, _⟩ := loopback_echo_six_bytes_sent_with_timers est tx len
   exact ⟨endSeq, sent, native, endVal, next, max, una, state, flight, buffer, owed, last, ack, persist, unsent⟩
 
+#print axioms loopback_echo_six_bytes_sent_exact
 #print axioms loopback_echo_six_bytes_sent_with_timers
 #print axioms loopback_echo_six_bytes_sent
 
