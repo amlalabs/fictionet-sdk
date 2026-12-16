@@ -14,10 +14,11 @@ inductive ColdWildcardDisposition where
   | owesSize (limit : U32)
   | sent (source : addresses.Address) (wire : List U8)
   | refused (reason : fictionet_interface_datagrams.SendRefusal) (report : Ab)
+  | doesNotFit
 
 def ColdWildcardDisposition.terminal : ColdWildcardDisposition → Bool
   | .queued .. | .owes _ | .owesSize _ => false
-  | .sent .. | .refused .. => true
+  | .sent .. | .refused .. | .doesNotFit => true
 
 structure ColdWildcardLedgerEntry where
   occurrence : ColdWildcardOccurrence
@@ -29,6 +30,11 @@ inductive ColdWildcardOccurrenceMove (occ : ColdWildcardOccurrence) :
     ColdWildcardDisposition → Option ColdWildcardEvent → ColdWildcardDisposition → Prop where
   | reindex (old new : Nat) (phase : ColdWildcardPhase) :
       ColdWildcardOccurrenceMove occ (.queued old phase) none (.queued new phase)
+  | quietRecheck (pos : Nat) (phase : ColdWildcardPhase) (cfg : Cfg) :
+      ColdWildcardOccurrenceMove occ (.queued pos phase) none
+        (.queued (pos - 1) (if coldWildcardFallbackOk occ.family cfg.s4 cfg.s6 then .syncedHeld else .unchecked))
+  | quietSizeReport (phase : ColdWildcardPhase) :
+      ColdWildcardOccurrenceMove occ (.queued 0 phase) none .doesNotFit
   | stayUnchecked (old new : Nat) (live : UdpLiveCfg)
       (noSource : coldWildcardFallbackOk occ.family live.s4 live.s6 = false) :
       ColdWildcardOccurrenceMove occ (.queued old .unchecked)

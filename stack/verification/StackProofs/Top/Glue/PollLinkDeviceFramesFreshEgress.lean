@@ -1,0 +1,233 @@
+import StackProofs.Top.Glue.PollLinkDeviceFramesEgressSchedule
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+local notation "UdpSockets" => sockets.udp.UdpSockets UM UE U P Rows Addr
+
+private abbrev withFresh (live : State → List PollLinkEv → Prop) (state : State) (history : List PollLinkEv) : Prop :=
+  live state history ∧ IpLast6FreshAtPollClock state.ifaceState.stack
+
+/-- The transport header reads a fresh IPv6 route only after the native lower
+drain permits another turn. A full device does not require route freshness. -/
+structure FreshEgressNativeLinkDeviceLaws
+    (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (isIp : Bool) (live : State → List PollLinkEv → Prop) : Prop where
+  clock : ∀ {start : State} {tick : U64} {history : List PollLinkEv},
+    Stack.impl.last_now start.ifaceState.stack = ok tick → live start history →
+    live {start with sockets := {start.sockets with tcp := {start.sockets.tcp with now := tick}}} history
+  lower : EgressLowerLinkDeviceStep driver now live
+  drain : ∀ {start : State} {stack : Stack R MB} {dev : D} {prior continues changed : Bool}
+      {history : List PollLinkEv},
+    LowerDrain driver now start.ifaceState.stack start.dev prior stack dev continues changed →
+    live start history →
+    EgressLinkDeviceReached driver now
+      (fun state history => live state history ∧ (continues = true → IpLast6FreshAtPollClock state.ifaceState.stack))
+      start {start with ifaceState := {start.ifaceState with stack}, dev} history
+  turn : ∀ {start : State} {ifaceOut : iface.InterfaceOf R MB} {devOut : D}
+      {setOut : Sockets} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
+      {history : List PollLinkEv},
+    iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
+      start.sockets (tcpDue, udpMay) changed = ok (went, ifaceOut, devOut, setOut, marked) →
+    withFresh live start history →
+    EgressLinkDeviceReached driver now
+      (fun state history => live state history ∧ (went = .Sent → IpLast6FreshAtPollClock state.ifaceState.stack))
+      start ⟨ifaceOut, devOut, setOut⟩ history
+  pull : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : List PollLinkEv},
+    Stack.impl.last_now start.ifaceState.stack = ok tick →
+    sockets.udp.UdpSockets.pull_all udp start.sockets.udp tick = ok after →
+    live start history → live {start with sockets := {start.sockets with udp := after}} history
+  sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {history : List PollLinkEv},
+    sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
+    live start history → live {start with sockets := set} history
+
+variable {driver : device.Device D} {now : time.Instant}
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+variable {isIp udpEmpty tcpIdle : Bool}
+variable {live : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → List PollLinkEv → Prop}
+
+private theorem reached_mono {first next : State → List PollLinkEv → Prop}
+    {start out : State} {history : List PollLinkEv}
+    (reached : EgressLinkDeviceReached driver now first start out history)
+    (project : ∀ {state h}, first state h → next state h) :
+    EgressLinkDeviceReached driver now next start out history := by
+  obtain ⟨added, ops, atOut, device⟩ := reached
+  exact ⟨added, ops, project atOut, device⟩
+
+private theorem reached_then {first next : State → List PollLinkEv → Prop}
+    {start middle out : State} {history : List PollLinkEv}
+    (before : EgressLinkDeviceReached driver now first start middle history)
+    (after : ∀ h, first middle h → EgressLinkDeviceReached driver now next middle out h) :
+    EgressLinkDeviceReached driver now next start out history := by
+  obtain ⟨earlier, firstFrames, atMiddle, firstTrace⟩ := before
+  obtain ⟨later, lastFrames, atOut, lastTrace⟩ := after _ atMiddle
+  exact ⟨earlier ++ later, firstFrames ++ lastFrames,
+    by simpa only [List.append_assoc] using atOut, firstTrace.append lastTrace⟩
+
+variable (laws : FreshEgressNativeLinkDeviceLaws driver now tcp udp isIp live)
+
+include laws
+
+private theorem fresh_egress_round
+    {start : State} {prior : Bool} {result : EgressAdvance State} {history : List PollLinkEv}
+    (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp start prior = ok result)
+    (initial : withFresh live start history) :
+    match result with
+    | .next next _ => EgressLinkDeviceReached driver now (withFresh live) start next history
+    | .stop out _ _ => EgressLinkDeviceReached driver now live start out history := by
+  unfold egressRound egressRoundBody at run
+  obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
+  obtain ⟨due, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨udpState, waits⟩, waiting, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  have udpEq : udpState = start.sockets.udp := by
+    cases udpEmpty with
+    | true =>
+      simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at waiting
+      exact waiting.1.symm
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at waiting
+      obtain ⟨_, _, waiting⟩ := Library.bind_ok_inv waiting
+      simp only [ok.injEq, Prod.mk.injEq] at waiting
+      exact waiting.1.symm
+  subst udpState
+  have clockReady := laws.clock readClock initial.1
+  by_cases active : (due || waits) = true
+  · rw [ite_eq_left active] at run
+    obtain ⟨⟨went, iface1, dev1, sockets1, _⟩, turned, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
+    have reached := laws.turn turned ⟨clockReady, initial.2⟩
+    cases went with
+    | Sent =>
+      cases Library.ok_inj run
+      obtain ⟨added, frames, next, device⟩ := reached
+      exact ⟨added, frames, ⟨next.1, next.2 rfl⟩, device⟩
+    | Nothing | Full =>
+      cases Library.ok_inj run
+      obtain ⟨added, frames, next, device⟩ := reached
+      exact ⟨added, frames, next.1, device⟩
+    | Retry =>
+      obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
+      simp only [Std.uncurry_apply_pair] at run
+      have afterLower := reached_then reached fun _ turnLive =>
+        laws.lower (base := iface1) lowerRun turnLive.1
+      cases lower with
+      | Retry | Nothing | Full =>
+        cases Library.ok_inj run
+        exact afterLower
+      | Sent =>
+        obtain ⟨⟨continues, iface3, dev3, _⟩, drained, run⟩ := Library.bind_ok_inv run
+        simp only [Std.uncurry_apply_pair] at run
+        have nativeDrain := lower_drain_to_run drained
+        have frame : {iface1 with stack := iface3.stack} = iface3 := by
+          have same := Library.ok_inj ((lower_drain_of_run nativeDrain).symm.trans drained)
+          exact congrArg (fun r => r.2.1) same
+        have afterDrain : EgressLinkDeviceReached driver now
+            (fun s lh => live s lh ∧ (continues = true → IpLast6FreshAtPollClock s.ifaceState.stack))
+            start ⟨iface3, dev3, sockets1⟩ history := by
+          rw [← frame]
+          exact reached_then afterLower fun _ lowerLive => laws.drain nativeDrain lowerLive
+        cases continues with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at run
+          cases Library.ok_inj run
+          exact reached_mono afterDrain And.left
+        | true =>
+          simp only [↓reduceIte] at run
+          obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
+          cases tcpFirst with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at run
+            cases Library.ok_inj run
+            exact reached_mono afterDrain (fun yes => ⟨yes.1, yes.2 rfl⟩)
+          | true =>
+            simp only [↓reduceIte] at run
+            obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
+            obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
+            cases Library.ok_inj run
+            exact reached_then afterDrain fun _ drainLive =>
+              EgressLinkDeviceReached.withoutFrames rfl ⟨laws.pull readClock pulled drainLive.1, drainLive.2 rfl⟩
+  · rw [ite_eq_right active] at run
+    cases Library.ok_inj run
+    exact EgressLinkDeviceReached.withoutFrames rfl clockReady
+
+private theorem fresh_until_turns
+    {start out : State} {before changed resume : Bool} {history : List PollLinkEv}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
+    (initial : withFresh live start history) :
+    EgressLinkDeviceReached driver now live start out history := by
+  induction run generalizing history with
+  | stop done => exact fresh_egress_round laws done initial
+  | next native _ ih => exact reached_then (fresh_egress_round laws native initial) fun _ ready => ih ready
+
+private theorem fresh_until_blocked
+    {start out : State} {before changed resume : Bool} {history : List PollLinkEv}
+    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
+    (initial : live start history) :
+    EgressLinkDeviceReached driver now live start out history := by
+  cases run with
+  | full drain => exact reached_mono (laws.drain drain initial) And.left
+  | ready drain turns =>
+    exact reached_then (laws.drain drain initial) fun _ reached => fresh_until_turns laws turns ⟨reached.1, reached.2 rfl⟩
+
+private theorem fresh_retry_pull
+    {start : State} {set : Sockets} {history : List PollLinkEv}
+    (run : pullAfterRetry udp start = ok set) (initial : live start history) :
+    live {start with sockets := set} history := by
+  unfold pullAfterRetry at run
+  obtain ⟨tcpFirst, _, run⟩ := Library.bind_ok_inv run
+  cases tcpFirst with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    cases Library.ok_inj run
+    exact initial
+  | true =>
+    simp only [↓reduceIte] at run
+    obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
+    obtain ⟨after, pulled, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    exact laws.pull readClock pulled initial
+
+private theorem fresh_resume
+    {start out : State} {history : List PollLinkEv}
+    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out)
+    (initial : live start history) :
+    EgressLinkDeviceReached driver now live start out history := by
+  induction run generalizing history with
+  | @stop start finish set changed pulled phase =>
+    exact fresh_until_blocked laws (start := {start with sockets := set}) (egress_phase_to_run phase)
+      (fresh_retry_pull laws pulled initial)
+  | @again start middle finish set changed pulled phase rest ih =>
+    have first := fresh_until_blocked laws (start := {start with sockets := set})
+      (egress_phase_to_run phase) (fresh_retry_pull laws pulled initial)
+    exact first.then fun _ middleLive => ih middleLive
+
+/-- The same actual egress loop carries the reached device/Link history.
+Freshness is introduced only at a native transition that enables turns. -/
+theorem egress_loop_device_reached_at_fresh_turns
+    {start out : State} {prior changed : Bool} {history : List PollLinkEv}
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out prior changed)
+    (initial : live start history) :
+    EgressLinkDeviceReached driver now live start out history := by
+  obtain ⟨idle, middle, resume, _, phase, rest⟩ := run
+  have first := fresh_until_blocked laws phase initial
+  cases resume with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at rest
+    subst rest
+    exact first
+  | true =>
+    simp only [↓reduceIte] at rest
+    exact first.then fun _ middleLive => fresh_resume laws rest middleLive
+
+#print axioms egress_loop_device_reached_at_fresh_turns
+
+end StackGlue.Poll
