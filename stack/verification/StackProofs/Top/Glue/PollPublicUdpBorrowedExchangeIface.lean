@@ -285,7 +285,8 @@ theorem bare_ip_loopback_configured (sources : fictionet_layer_link.Sources)
     change configuredIp.host.v6_len = _; rw [applyConfig.outEq]; exact has6
   have head : beforeCopy.ip.host.v4.val[0]? = some bareIpLoopbackCidr := by
     change configuredIp.host.v4.val[0]? = _; rw [applyConfig.outEq]; exact hostHead
-  obtain ⟨outStack, copied, source4, copiedV4, copiedV6, copiedAny, copyIp, copyLink, copyTurn, copyNow⟩ :=
+  obtain ⟨outStack, copied, source4, copiedV4, copiedV6, copiedAny, copyIp, copyLink, copyTurn,
+    copyNow, _, _, _⟩ :=
     bare_ip_loopback_copy_address beforeCopy one sixEmpty head
   have hCfgIp : beforeCopy.ip.host.config = initStackIpConfig 1500#usize true := by
     change configuredIp.host.config = _; rw [applyConfig.outEq]; exact cfgEq
