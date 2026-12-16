@@ -27,7 +27,8 @@ section EvolvedRelation
 
 variable {R MB : Usize}
 
-/-- Detailed state-level relation between a native `IpState` and an `IpEvolvedState`
+/-- Detailed state-level relation between a native `IpState` and an `IpEvolvedState`. `g4` and
+`g6` are the groups joined at the start; the invariant is at those joined now. The state is
 running under `ipEvolvedRfc` and `RfcFormIpReading.ipReading`. -/
 structure IpEvolvedAt
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -37,14 +38,12 @@ structure IpEvolvedAt
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
   cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
-  groups4Eq : st.groups4 = g4
-  groups6Eq : st.groups6 = g6
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st
-  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q
-  v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm
+  inv : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+  v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
   now_eq : s.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
@@ -64,9 +63,9 @@ theorem IpEvolvedAt.hostConfig_eq
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    st.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-  rw [atSt.addrs4Eq, atSt.groups4Eq, atSt.groups6Eq]
+  rw [atSt.addrs4Eq]
   exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
 
 theorem IpEvolvedAt.runsInit
@@ -102,7 +101,7 @@ theorem IpEvolvedRel.of_ipRelHosts
     IpEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h := by
   obtain ⟨c, e6, hgw, q, hAt⟩ := rel
   refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
-    cfgBase := hgw, groups4Eq := rfl, groups6Eq := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
+    cfgBase := hgw, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
     runs := ipEvolved_runs_of_normal hH hAt.runs
     inv := IpEvolvedInv.of_ipInv hAt.inv
     v6_entries := hAt.v6_entries
@@ -154,7 +153,7 @@ theorem IpEvolvedAt.snoc_normal
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q ev q')
+    (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
@@ -172,7 +171,7 @@ theorem IpEvolvedAt.snoc_age
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {s' : StackDriven.IpState R MB} (hInv' : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' st.q)
+    {s' : StackDriven.IpState R MB} (hInv' : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' st.q)
     (hMono : s.host.now.val ≤ s'.host.now.val) :
     ∃ keep4 keep6 qa,
       let ev : IpEvolvedEv := .normal (.age s'.host.now.val keep4 keep6)
@@ -202,8 +201,7 @@ theorem IpEvolvedAt.snoc_age
     change some s'.host.now.val = some tx at htx; injection htx with htx; exact htx.symm
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   refine ⟨k4, k6, qa, {
-    cfgBase := atSt.cfgBase, groups4Eq := atSt.groups4Eq, groups6Eq := atSt.groups6Eq
-    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
+    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
     routes6Eq := atSt.routes6Eq, runs := hRun', inv := hInvQa
     v6_entries := by rw [hShape]; exact atSt.v6_entries
     kept := hKept'
@@ -257,7 +255,6 @@ theorem IpEvolvedAt.commit_step
     cfgBase := by
       show { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } = _
       rw [atSt.cfgBase]
-    groups4Eq := atSt.groups4Eq, groups6Eq := atSt.groups6Eq
     addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
     runs := runs, inv := inv
     v6_entries := atSt.v6_entries
@@ -305,7 +302,7 @@ theorem IpEvolvedRel.set_acquiring4_step
       { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRuns'
-  have hInv' : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q' := { atSt.inv with
+  have hInv' : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := { atSt.inv with
     pmax := atSt.inv.pmax.frame rfl rfl rfl
     routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
     acquiring4 := by cases enabled <;> rfl }
@@ -326,8 +323,7 @@ theorem IpEvolvedRel.set_acquiring4_step
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, ipEvolvedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using atSt.kept.down
   exact ⟨s', hSet, c, e4, e6, r4, r6, { st with q := q' }, {
-    cfgBase := atSt.cfgBase, groups4Eq := atSt.groups4Eq, groups6Eq := atSt.groups6Eq
-    addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
+    cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq
     routes6Eq := atSt.routes6Eq, runs := hRuns', inv := hInv', v6_entries := atSt.v6_entries
     kept := hKept'
     now_eq := by
