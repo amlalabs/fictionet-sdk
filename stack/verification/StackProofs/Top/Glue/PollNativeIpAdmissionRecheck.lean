@@ -32,6 +32,19 @@ structure IpAdmissionReads (mem : Mem) (host : HostState) (view : IpAdmissionVie
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
     view.routes6 = slice.val.take host.routes6_len.val
 
+/-- The part of the reading an IPv6 check uses. -/
+structure IpAdmissionReads6 (mem : Mem) (host : HostState) (view : IpAdmissionView) : Prop where
+  config : view.config = host.config
+  stored : view.stored = host.now
+  addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
+    host.v6_len.val ≤ slice.length ∧ view.addresses6 = slice.val.take host.v6_len.val
+  routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
+    view.routes6 = slice.val.take host.routes6_len.val
+
+theorem IpAdmissionReads.six {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) : IpAdmissionReads6 mem host view :=
+  ⟨reads.config, reads.stored, reads.addresses6, reads.routes6⟩
+
 /-- A change of the ring alone leaves the reading as it was. -/
 theorem IpAdmissionReads.ring {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
@@ -102,8 +115,8 @@ theorem IpAdmissionReads.sends4_run {mem : Mem} {host : HostState} {view : IpAdm
         | some gateway => simp [holds]
 
 /-- `Host::sends_from6` answers what the reading says. -/
-theorem IpAdmissionReads.sends6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
-    (reads : IpAdmissionReads mem host view) (source : U128) :
+theorem IpAdmissionReads6.sends6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads6 mem host view) (source : U128) :
     Host.sends_from6 mem host source = ok (view.sends6 source) := by
   obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses6
   obtain ⟨table, readTable, sameTable⟩ := reads.routes6
@@ -135,6 +148,10 @@ theorem IpAdmissionReads.sends6_run {mem : Mem} {host : HostState} {view : IpAdm
         | none => rfl
         | some gateway => simp [owns]
 
+theorem IpAdmissionReads.sends6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (source : U128) :
+    Host.sends_from6 mem host source = ok (view.sends6 source) := reads.six.sends6_run source
+
 /-- `Host::next_hop4_for_at` is the function of the reading. -/
 theorem IpAdmissionReads.next_hop4_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (source destination : U32) (tos : U8) (clock : U64) :
@@ -152,8 +169,8 @@ theorem IpAdmissionReads.next_hop4_run {mem : Mem} {host : HostState} {view : Ip
   rw [run, meaning, chosen, sameAddresses, reads.config, reads.redirect4]
 
 /-- `Host::next_hop6_at` is the function of the reading. -/
-theorem IpAdmissionReads.next_hop6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
-    (reads : IpAdmissionReads mem host view) (destination : U128) (clock : U64) :
+theorem IpAdmissionReads6.next_hop6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads6 mem host view) (destination : U128) (clock : U64) :
     Host.next_hop6_at mem host destination clock =
       ok ((hop6Of ((selectRoute6 view.routes6 destination clock).getD view.config.gateway6)
         view.addresses6 destination).map fun hop => .V6 (core.num.U128.to_be_bytes hop)) := by
@@ -161,5 +178,12 @@ theorem IpAdmissionReads.next_hop6_run {mem : Mem} {host : HostState} {view : Ip
   obtain ⟨table, readTable, sameTable⟩ := reads.routes6
   rw [next_hop6_at_static_exact mem host addresses table readAddresses fits readTable, sameAddresses,
     sameTable, reads.config]
+
+theorem IpAdmissionReads.next_hop6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (destination : U128) (clock : U64) :
+    Host.next_hop6_at mem host destination clock =
+      ok ((hop6Of ((selectRoute6 view.routes6 destination clock).getD view.config.gateway6)
+        view.addresses6 destination).map fun hop => .V6 (core.num.U128.to_be_bytes hop)) :=
+  reads.six.next_hop6_run destination clock
 
 end StackGlue.Poll
