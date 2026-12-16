@@ -630,6 +630,92 @@ theorem retainedTableAccepted_of_checkSourcesReceipt
     exact Or.inr ⟨oOld, .Withdrawn, ⟨hM'Withdrawn, hNamed, Or.inr rfl,
       ⟨fun h => (by cases h), fun hM => (hAbs hM).elim⟩⟩, hNz, hGrp, hNE⟩
 
+/-- Refusing the selected head preserves the original accepted provenance of
+each survivor in the same FIFO position after the removal. -/
+theorem RetainedTableAccepted.after_refuse
+    {mem : memory.Memory UM U P Rows Addr} (rows : RowsOk (uRowsProv mem))
+    {cNow : Cfg} {q q' : Udp.Host.RunWithResolution} {n at_ : Usize}
+    {u u' : UdpState} {tagged earlier later : List (Usize × Udp.Host.PendingSend)}
+    {packet : Udp.Host.PendingSend}
+    (accepted : RetainedTableAccepted mem cNow q n u tagged)
+    (split : tagged = earlier ++ (at_, packet) :: later)
+    (first : pendingAtRow at_ earlier = [])
+    (ports : q'.udp.host.ports = q.udp.host.ports)
+    (boots : q'.udp.host.bootstrap = q.udp.host.bootstrap)
+    (returned : Udp.refuse mem u at_ = ok u') :
+    RetainedTableAccepted mem cNow q' n u' (earlier ++ later) := by
+  unfold RetainedTableAccepted
+  simp only [ports, boots]
+  have remaining (j : Usize) := pendingAtRow_drop_head (j := j) split first
+  have unchanged {j sock} (ne : j ≠ at_) (lt : j.val < n.val)
+      (read : (uRowsProv mem).row u.rows j = ok (some sock)) :
+      ∃ es met pay,
+        View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          sock.tx es met pay ∧
+        es.length = (pendingAtRow j (earlier ++ later)).length ∧
+        ∀ k (hk1 : k < es.length) (hk2 : k < (pendingAtRow j (earlier ++ later)).length),
+          RetainedAcceptedEntry cNow q.udp.host.ports q.udp.host.bootstrap
+            (es[k]'hk1) ((pendingAtRow j (earlier ++ later))[k]'hk2) := by
+    rw [remaining j, ite_eq_right ne]
+    exact accepted j sock lt read
+  unfold Udp.refuse at returned
+  obtain ⟨⟨entry, back⟩, write, returned⟩ := Library.bind_ok_inv returned
+  obtain ⟨_, _, read, agree⟩ := rows.law.agree u.rows at_
+  cases (Library.ok_pair_inj (agree.symm.trans write)).1
+  cases entry with
+  | none =>
+    cases Library.ok_inj returned
+    intro j sock lt readOut
+    rw [rows.none_back u.rows at_ back write] at readOut
+    by_cases hEq : j = at_
+    · subst j
+      rw [read] at readOut
+      cases Library.ok_inj readOut
+    · exact unchanged hEq lt readOut
+  | some sock =>
+    obtain ⟨queue, pop, returned⟩ := Library.bind_ok_inv returned
+    cases Library.ok_inj returned
+    have fields := rows.law.write u.rows at_ sock back write { sock with tx := queue, wait_v6 := .None }
+    intro j sock' lt readOut
+    rw [fields.rows j] at readOut
+    by_cases hEq : j = at_
+    · subst j
+      simp only [↓reduceIte, ok.injEq, Option.some.injEq] at readOut
+      subst sock'
+      obtain ⟨es, met, pay, view, len, each⟩ := accepted at_ sock lt read
+      rw [remaining at_, ite_eq_left rfl]
+      cases es with
+      | nil =>
+        have empty : sock.tx.len = 0#usize := UScalar.eq_of_val_eq (by simpa using view.len)
+        unfold Queue.pop at pop
+        simp [empty] at pop
+        subst queue
+        refine ⟨[], met, pay, view, ?_, fun k hk => by simp at hk⟩
+        rw [List.length_drop, ← len]
+        rfl
+      | cons head tail =>
+        obtain ⟨queue', popped, tailView⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+          mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+          mem.coreconvertAsMutSelf_PayloadSliceU8Inst view
+        obtain rfl := Library.ok_inj (popped.symm.trans pop)
+        refine ⟨tail, met, pay, tailView, ?_, ?_⟩
+        · rw [List.length_drop, ← len]
+          simp
+        · intro k hkTail hkRemaining
+          have hBefore : k + 1 < (pendingAtRow at_ tagged).length := by
+            rw [List.length_drop] at hkRemaining
+            omega
+          have hBefore' : 1 + k < (pendingAtRow at_ tagged).length := by omega
+          have indexEq : (pendingAtRow at_ tagged)[1 + k]'hBefore' =
+              (pendingAtRow at_ tagged)[k + 1]'hBefore :=
+            getElem_congr rfl (Nat.add_comm 1 k) hBefore'
+          have survivor := each (k + 1) (by simpa using hkTail) hBefore
+          rw [List.getElem_cons_succ] at survivor
+          rw [List.getElem_drop, indexEq]
+          exact survivor
+    · rw [ite_eq_right hEq] at readOut
+      exact unchanged hEq lt readOut
+
 /-- `(udpLayer mem).unblocked` preserves `RetainedTableAccepted` verbatim. -/
 theorem retainedTableAccepted_after_unblocked
     {mem : memory.Memory UM U P Rows Addr}
@@ -673,6 +759,7 @@ end RetainedAcceptedProvenance
 #print axioms retainedAcceptedEntry_recheck
 #print axioms retainedAcceptedEntry_returns_after_withdrawal
 #print axioms retainedTableAccepted_of_checkSourcesReceipt
+#print axioms RetainedTableAccepted.after_refuse
 #print axioms retainedTableAccepted_after_unblocked
 
 end StackGlue.Poll
