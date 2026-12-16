@@ -132,7 +132,7 @@ def loopbackPeerFinHost (host : AppVecTcpHost) (server serverAfter client : Loop
 /-- Decode and deliver the exact emitted FIN to the selected established
 server. Its FIN flag selects the native general path, which writes row zero
 and leaves the original client and optional listener untouched. -/
-theorem loopback_native_take_peer_fin
+theorem loopback_native_take_peer_fin_with_readback
     (host : AppVecTcpHost) (server client sentFrom : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (ready : LoopbackFinReceiveReady server) (localFin : server.incarnation.send.fin = .None)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
@@ -148,15 +148,15 @@ theorem loopback_native_take_peer_fin
     (encoded : TcpSegmentRfc.tb bytes.val =
       TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
         (TcpSegmentRfc.segOf (loopbackFinOutgoing sentFrom sequence acknowledgment) [] [])) :
-    ∃ after, LoopbackFinReceived server after ∧
+    ∃ after, LoopbackFinReceived server after ∧ LoopbackFinOpenReadback server after ∧
       Tcp.take_with_mtu vecTcpMemory host loopbackFinalAckNet bytes .Taken false 0#u64 host.device_mtu =
         ok (.Row 0#usize, loopbackPeerFinHost host server after client extra) := by
   obtain ⟨wire⟩ := loopback_native_fin_receive_wire sentFrom sequence acknowledgment bytes size encoded
-  obtain ⟨after, nativeRow, actual⟩ := loopback_native_receive_open_fin server ready bytes wire.seg
+  obtain ⟨after, nativeRow, actual, readback⟩ := loopback_native_receive_open_fin_with_readback server ready bytes wire.seg
     (Array.repeat 4#usize { left := 0#u32, right := 0#u32 })
     (sequenceAt.trans (congrArg Result.ok wire.segSequence.symm))
     (acknowledgmentAt.trans (congrArg Result.ok wire.segAck.symm)) wire.segFlags wire.segEmpty wire.segWindow
-  refine ⟨after, actual, ?_⟩
+  refine ⟨after, actual, readback, ?_⟩
   have select : Tcp.find_for vecTcpMemory host loopbackFinalAckNet
       wire.decoded.fields.source_port wire.decoded.fields.destination_port = ok (some 0#usize) := by
     rw [wire.decodedSource, wire.decodedDestination]
@@ -220,6 +220,85 @@ theorem loopback_native_take_peer_fin
 
 /-- The actual IP/bare device receives the one exact queued FIN with the
 native writeback established above. -/
+theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
+    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
+    {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
+    (ready : LoopbackFinReceiveReady server) (localFin : server.incarnation.send.fin = .None)
+    (clock : first.socketsAfter.tcp.host.clock = 0#u64) (now : server.now = 0#u64)
+    (wake : 0#u64 < server.incarnation.timers.wake)
+    (cookie : first.socketsAfter.tcp.host.cookie_sent_at = none)
+    (net : client.incarnation.ends.network = loopbackFinalAckNet)
+    (ends : server.incarnation.ends =
+      { network := loopbackFinalAckNet
+        local_port := client.incarnation.ends.remote_port
+        remote_port := client.incarnation.ends.local_port })
+    (sequenceAt : seq.wire server.incarnation.recv.next = ok first.sequence)
+    (acknowledgmentAt : seq.wire server.incarnation.send.una = ok first.acknowledgment)
+    (count : first.socketsAfter.tcp.count ≠ 0#usize) :
+    ∃ after : LoopbackTcpRow, LoopbackFinReceived server after ∧ LoopbackFinOpenReadback server after ∧
+      let nativeHost := loopbackPeerFinHost first.socketsAfter.tcp.host server after first.sent extra
+      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+        first.ifcAfter loopbackZeroInstant ⟨[first.frame], none⟩ first.socketsAfter =
+          ok (true, first.ifcAfter, ⟨[], none⟩, { first.socketsAfter with
+            tcp := { first.socketsAfter.tcp with host := nativeHost, due_at := 0#u64, input := true, touched := true }
+            arrived_changed := true }) := by
+  have bound : (first.frame.val.drop 20).length ≤ Usize.max :=
+    Nat.le_trans (by rw [List.length_drop]; omega) first.frame.length_ineq
+  let bytes : Slice U8 := Slice.from (first.frame.val.drop 20) bound
+  have bytesVal : bytes.val = first.frame.val.drop 20 := Slice.from_val _ _
+  have size : bytes.length = 20 := by
+    change bytes.val.length = 20
+    rw [bytesVal, List.length_drop, show first.frame.val.length = 40 from first.frameLength]
+  have encoded : TcpSegmentRfc.tb bytes.val =
+      TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
+        (TcpSegmentRfc.segOf (loopbackFinOutgoing client first.sequence first.acknowledgment) [] []) := by
+    rw [bytesVal, ipv4_encodes_drop20_eq_payload first.frame first.datagram first.ipv4 first.ihl]
+    rw [← net]
+    exact first.payload
+  obtain ⟨after, result, readback, take⟩ := loopback_native_take_peer_fin_with_readback first.socketsAfter.tcp.host
+    server first.sent client extra ready localFin first.rows clock now wake cookie ends
+    bytes first.sequence first.acknowledgment size sequenceAt acknowledgmentAt encoded
+  refine ⟨after, result, readback, ?_⟩
+  apply bare_ip_loopback_receive_one_tcp_frame first.ifcAfter first.socketsAfter first.frame first.datagram
+    (.Row 0#usize) _ first.quiet count (by rw [first.frameLength]; decide) (by rw [first.frameLength]; decide)
+    first.ipv4 first.ihl (first.total.trans first.frameLength.symm) first.tos first.mf first.offset first.protocol
+    first.source first.destination
+  intro seg val
+  have same : seg = bytes := by
+    apply Slice.ext
+    exact val.trans bytesVal.symm
+  rwa [same]
+
+/-- Decode and deliver the exact emitted FIN to the selected established
+server. Its FIN flag selects the native general path, which writes row zero
+and leaves the original client and optional listener untouched. -/
+theorem loopback_native_take_peer_fin
+    (host : AppVecTcpHost) (server client sentFrom : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (ready : LoopbackFinReceiveReady server) (localFin : server.incarnation.send.fin = .None)
+    (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (clock : host.clock = 0#u64) (now : server.now = 0#u64)
+    (wake : 0#u64 < server.incarnation.timers.wake) (cookie : host.cookie_sent_at = none)
+    (ends : server.incarnation.ends =
+      { network := loopbackFinalAckNet
+        local_port := sentFrom.incarnation.ends.remote_port
+        remote_port := sentFrom.incarnation.ends.local_port })
+    (bytes : Slice U8) (sequence acknowledgment : U32) (size : bytes.length = 20)
+    (sequenceAt : seq.wire server.incarnation.recv.next = ok sequence)
+    (acknowledgmentAt : seq.wire server.incarnation.send.una = ok acknowledgment)
+    (encoded : TcpSegmentRfc.tb bytes.val =
+      TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
+        (TcpSegmentRfc.segOf (loopbackFinOutgoing sentFrom sequence acknowledgment) [] [])) :
+    ∃ after, LoopbackFinReceived server after ∧
+      Tcp.take_with_mtu vecTcpMemory host loopbackFinalAckNet bytes .Taken false 0#u64 host.device_mtu =
+        ok (.Row 0#usize, loopbackPeerFinHost host server after client extra) := by
+  obtain ⟨after, fields, _, run⟩ := loopback_native_take_peer_fin_with_readback host server client
+    sentFrom extra ready localFin rows clock now wake cookie ends bytes sequence acknowledgment size
+    sequenceAt acknowledgmentAt encoded
+  exact ⟨after, fields, run⟩
+
+/-- The actual IP/bare device receives the one exact queued FIN with the
+native writeback established above. -/
 theorem bare_ip_loopback_tcp_peer_fin_ingress
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
@@ -243,33 +322,12 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress
           ok (true, first.ifcAfter, ⟨[], none⟩, { first.socketsAfter with
             tcp := { first.socketsAfter.tcp with host := nativeHost, due_at := 0#u64, input := true, touched := true }
             arrived_changed := true }) := by
-  have bound : (first.frame.val.drop 20).length ≤ Usize.max :=
-    Nat.le_trans (by rw [List.length_drop]; omega) first.frame.length_ineq
-  let bytes : Slice U8 := Slice.from (first.frame.val.drop 20) bound
-  have bytesVal : bytes.val = first.frame.val.drop 20 := Slice.from_val _ _
-  have size : bytes.length = 20 := by
-    change bytes.val.length = 20
-    rw [bytesVal, List.length_drop, show first.frame.val.length = 40 from first.frameLength]
-  have encoded : TcpSegmentRfc.tb bytes.val =
-      TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
-        (TcpSegmentRfc.segOf (loopbackFinOutgoing client first.sequence first.acknowledgment) [] []) := by
-    rw [bytesVal, ipv4_encodes_drop20_eq_payload first.frame first.datagram first.ipv4 first.ihl]
-    rw [← net]
-    exact first.payload
-  obtain ⟨after, result, take⟩ := loopback_native_take_peer_fin first.socketsAfter.tcp.host
-    server first.sent client extra ready localFin first.rows clock now wake cookie ends
-    bytes first.sequence first.acknowledgment size sequenceAt acknowledgmentAt encoded
-  refine ⟨after, result, ?_⟩
-  apply bare_ip_loopback_receive_one_tcp_frame first.ifcAfter first.socketsAfter first.frame first.datagram
-    (.Row 0#usize) _ first.quiet count (by rw [first.frameLength]; decide) (by rw [first.frameLength]; decide)
-    first.ipv4 first.ihl (first.total.trans first.frameLength.symm) first.tos first.mf first.offset first.protocol
-    first.source first.destination
-  intro seg val
-  have same : seg = bytes := by
-    apply Slice.ext
-    exact val.trans bytesVal.symm
-  rwa [same]
+  obtain ⟨after, fields, _, run⟩ := bare_ip_loopback_tcp_peer_fin_ingress_with_readback first
+    ready localFin clock now wake cookie net ends sequenceAt acknowledgmentAt count
+  exact ⟨after, fields, run⟩
 
+#print axioms loopback_native_take_peer_fin_with_readback
+#print axioms bare_ip_loopback_tcp_peer_fin_ingress_with_readback
 #print axioms loopback_native_take_peer_fin
 #print axioms bare_ip_loopback_tcp_peer_fin_ingress
 

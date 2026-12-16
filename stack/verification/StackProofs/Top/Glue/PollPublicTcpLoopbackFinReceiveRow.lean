@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackFinWire
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinArrivalReadback
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Native.ArriveFinCloseWait
 import TcpLayer.Lemmas.Data.General.Predicted.LiftAt
 
@@ -18,7 +18,7 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- Run native arrive_text on the exact empty in-window FIN. The FIN occupies
 one receive sequence number, without copying text into either socket ring. -/
-theorem loopback_native_receive_empty_fin_at_next
+theorem loopback_native_receive_empty_fin_at_next_with_readback
     (row : LoopbackTcpRow) (segment : arrive.Seg) (bytes : Slice U8)
     (established : row.incarnation.state = .Established)
     (fresh : row.incarnation.recv.fin = false)
@@ -38,7 +38,8 @@ theorem loopback_native_receive_empty_fin_at_next
       after.incarnation.send = row.incarnation.send ∧
       after.incarnation.agreed = row.incarnation.agreed ∧
       after.generation = row.generation ∧ after.orphaned = row.orphaned ∧
-      after.reports = row.reports ∧ after.reset = row.reset := by
+      after.reports = row.reports ∧ after.reset = row.reset ∧
+      (row.incarnation.idle = .Off → LoopbackFinArrivalReadback row after) := by
   have hLimit := seq.LIMIT_val
   obtain ⟨lifted, liftRun, liftValue⟩ :=
     TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.incarnation.recv.next segment.seq
@@ -74,9 +75,41 @@ theorem loopback_native_receive_empty_fin_at_next
     (TcpEffect.arrive_text_effect bRef bMut eRef eMut row segment bytes after).2
       (.run liftRun syn samePosition (.kept urg (Or.inl rfl)) (.atNext (by rw [established]; rfl) empty rfl)
         (.arrived fin rfl (Or.inr inside) finRun) (.below (by change after.incarnation.recv.next.val < _; omega)))
-  refine ⟨after, receive, ?_, next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have readback (idle : row.incarnation.idle = .Off) : LoopbackFinArrivalReadback row after :=
+    loopback_fin_arrival_readback row after established fresh idle nextBound finRun
+  refine ⟨after, receive, ?_, next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, readback⟩
   all_goals rw [shape]
 
+/-- Run native arrive_text on the exact empty in-window FIN. The FIN occupies
+one receive sequence number, without copying text into either socket ring. -/
+theorem loopback_native_receive_empty_fin_at_next
+    (row : LoopbackTcpRow) (segment : arrive.Seg) (bytes : Slice U8)
+    (established : row.incarnation.state = .Established)
+    (fresh : row.incarnation.recv.fin = false)
+    (inside : row.incarnation.recv.next < row.incarnation.recv.edge)
+    (space : 2 ^ 32 ≤ row.incarnation.recv.next.val)
+    (nextBound : row.incarnation.recv.next.val + 1 < seq.LIMIT.val)
+    (wireSequence : seq.wire row.incarnation.recv.next = ok segment.seq)
+    (flags : segment.flags = arrive.ACK ||| arrive.FIN)
+    (empty : segment.text = 0#usize) :
+    ∃ after,
+      arrive.Conn.arrive_text bRef bMut eRef eMut row segment bytes = ok after ∧
+      after.incarnation.state = .CloseWait ∧
+      after.incarnation.recv.next.val = row.incarnation.recv.next.val + 1 ∧
+      after.incarnation.recv.fin = true ∧ after.incarnation.ack_owed = true ∧
+      after.incarnation.recv.edge = row.incarnation.recv.edge ∧
+      after.recv_buffer = row.recv_buffer ∧ after.send_buffer = row.send_buffer ∧
+      after.incarnation.send = row.incarnation.send ∧
+      after.incarnation.agreed = row.incarnation.agreed ∧
+      after.generation = row.generation ∧ after.orphaned = row.orphaned ∧
+      after.reports = row.reports ∧ after.reset = row.reset := by
+  obtain ⟨after, run, state, next, fin, ack, edge, recv, send, sending, agreed, gen, orph, reports,
+    reset, _⟩ :=
+    loopback_native_receive_empty_fin_at_next_with_readback row segment bytes established fresh
+      inside space nextBound wireSequence flags empty
+  exact ⟨after, run, state, next, fin, ack, edge, recv, send, sending, agreed, gen, orph, reports, reset⟩
+
+#print axioms loopback_native_receive_empty_fin_at_next_with_readback
 #print axioms loopback_native_receive_empty_fin_at_next
 
 end StackGlue.Poll
