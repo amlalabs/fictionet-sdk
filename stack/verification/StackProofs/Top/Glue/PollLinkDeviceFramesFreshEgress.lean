@@ -12,15 +12,17 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "UdpSockets" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
-private abbrev withFresh (live : State → List PollLinkEv → Prop) (state : State) (history : List PollLinkEv) : Prop :=
-  live state history ∧ IpLast6FreshAtPollClock state.ifaceState.stack
+private abbrev atTransport (live : State → List PollLinkEv → Prop)
+    (ready : Stack R MB → List PollLinkEv → Prop) (state : State) (history : List PollLinkEv) : Prop :=
+  live state history ∧ ready state.ifaceState.stack history
 
-/-- The transport header reads a fresh IPv6 route only after the native lower
-drain permits another turn. A full device does not require route freshness. -/
-structure FreshEgressNativeLinkDeviceLaws
+/-- The native lower drain establishes the next transport turn's readiness.
+The property reads the actual network stack and its reached Link history. -/
+structure EgressNativeLinkDeviceTurnLaws
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp : Bool) (live : State → List PollLinkEv → Prop) : Prop where
+    (isIp : Bool) (live : State → List PollLinkEv → Prop)
+    (ready : Stack R MB → List PollLinkEv → Prop) : Prop where
   clock : ∀ {start : State} {tick : U64} {history : List PollLinkEv},
     Stack.impl.last_now start.ifaceState.stack = ok tick → live start history →
     live {start with sockets := {start.sockets with tcp := {start.sockets.tcp with now := tick}}} history
@@ -30,16 +32,16 @@ structure FreshEgressNativeLinkDeviceLaws
     LowerDrain driver now start.ifaceState.stack start.dev prior stack dev continues changed →
     live start history →
     EgressLinkDeviceReached driver now
-      (fun state history => live state history ∧ (continues = true → IpLast6FreshAtPollClock state.ifaceState.stack))
+      (fun state history => live state history ∧ (continues = true → ready state.ifaceState.stack history))
       start {start with ifaceState := {start.ifaceState with stack}, dev} history
   turn : ∀ {start : State} {ifaceOut : iface.InterfaceOf R MB} {devOut : D}
       {setOut : Sockets} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
       {history : List PollLinkEv},
     iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
       start.sockets (tcpDue, udpMay) changed = ok (went, ifaceOut, devOut, setOut, marked) →
-    withFresh live start history →
+    atTransport live ready start history →
     EgressLinkDeviceReached driver now
-      (fun state history => live state history ∧ (went = .Sent → IpLast6FreshAtPollClock state.ifaceState.stack))
+      (fun state history => live state history ∧ (went = .Sent → ready state.ifaceState.stack history))
       start ⟨ifaceOut, devOut, setOut⟩ history
   pull : ∀ {start : State} {after : UdpSockets} {tick : U64} {history : List PollLinkEv},
     Stack.impl.last_now start.ifaceState.stack = ok tick →
@@ -48,6 +50,13 @@ structure FreshEgressNativeLinkDeviceLaws
   sweep : ∀ {start : State} {set : Sockets} {swept : Bool} {history : List PollLinkEv},
     sockets.upper.SocketSet.finish_egress_poll tcp udp start.sockets = ok (swept, set) →
     live start history → live {start with sockets := set} history
+
+/-- The fresh IPv6 route cache is the original transport-turn condition. -/
+abbrev FreshEgressNativeLinkDeviceLaws
+    (driver : device.Device D) (now : time.Instant)
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (isIp : Bool) (live : State → List PollLinkEv → Prop) : Prop :=
+  EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp live (fun stack _ => IpLast6FreshAtPollClock stack)
 
 variable {driver : device.Device D} {now : time.Instant}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -72,16 +81,17 @@ private theorem reached_then {first next : State → List PollLinkEv → Prop}
   exact ⟨earlier ++ later, firstFrames ++ lastFrames,
     by simpa only [List.append_assoc] using atOut, firstTrace.append lastTrace⟩
 
-variable (laws : FreshEgressNativeLinkDeviceLaws driver now tcp udp isIp live)
+variable {ready : Stack R MB → List PollLinkEv → Prop}
+variable (laws : EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp live ready)
 
 include laws
 
 private theorem fresh_egress_round
     {start : State} {prior : Bool} {result : EgressAdvance State} {history : List PollLinkEv}
     (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp start prior = ok result)
-    (initial : withFresh live start history) :
+    (initial : atTransport live ready start history) :
     match result with
-    | .next next _ => EgressLinkDeviceReached driver now (withFresh live) start next history
+    | .next next _ => EgressLinkDeviceReached driver now (atTransport live ready) start next history
     | .stop out _ _ => EgressLinkDeviceReached driver now live start out history := by
   unfold egressRound egressRoundBody at run
   obtain ⟨tick, readClock, run⟩ := Library.bind_ok_inv run
@@ -131,7 +141,7 @@ private theorem fresh_egress_round
           have same := Library.ok_inj ((lower_drain_of_run nativeDrain).symm.trans drained)
           exact congrArg (fun r => r.2.1) same
         have afterDrain : EgressLinkDeviceReached driver now
-            (fun s lh => live s lh ∧ (continues = true → IpLast6FreshAtPollClock s.ifaceState.stack))
+            (fun s lh => live s lh ∧ (continues = true → ready s.ifaceState.stack lh))
             start ⟨iface3, dev3, sockets1⟩ history := by
           rw [← frame]
           exact reached_then afterLower fun _ lowerLive => laws.drain nativeDrain lowerLive
@@ -162,7 +172,7 @@ private theorem fresh_egress_round
 private theorem fresh_until_turns
     {start out : State} {before changed resume : Bool} {history : List PollLinkEv}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume)
-    (initial : withFresh live start history) :
+    (initial : atTransport live ready start history) :
     EgressLinkDeviceReached driver now live start out history := by
   induction run generalizing history with
   | stop done => exact fresh_egress_round laws done initial
@@ -210,9 +220,8 @@ private theorem fresh_resume
       (egress_phase_to_run phase) (fresh_retry_pull laws pulled initial)
     exact first.then fun _ middleLive => ih middleLive
 
-/-- The same actual egress loop carries the reached device/Link history.
-Freshness is introduced only at a native transition that enables turns. -/
-theorem egress_loop_device_reached_at_fresh_turns
+/-- Fold the exact native loop with readiness at each actual transport turn. -/
+theorem egress_loop_device_reached_at_turns
     {start out : State} {prior changed : Bool} {history : List PollLinkEv}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out prior changed)
     (initial : live start history) :
@@ -228,6 +237,18 @@ theorem egress_loop_device_reached_at_fresh_turns
     simp only [↓reduceIte] at rest
     exact first.then fun _ middleLive => fresh_resume laws rest middleLive
 
+omit laws in
+/-- The same actual egress loop carries the reached device/Link history.
+Freshness is introduced only at a native transition that enables turns. -/
+theorem egress_loop_device_reached_at_fresh_turns
+    (laws : FreshEgressNativeLinkDeviceLaws driver now tcp udp isIp live)
+    {start out : State} {prior changed : Bool} {history : List PollLinkEv}
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out prior changed)
+    (initial : live start history) :
+    EgressLinkDeviceReached driver now live start out history :=
+  egress_loop_device_reached_at_turns laws run initial
+
+#print axioms egress_loop_device_reached_at_turns
 #print axioms egress_loop_device_reached_at_fresh_turns
 
 end StackGlue.Poll
