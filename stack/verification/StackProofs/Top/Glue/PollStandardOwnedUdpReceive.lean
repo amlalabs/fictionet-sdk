@@ -1,5 +1,5 @@
+import StackProofs.Top.Glue.PollOwnedUdpNativeRecv
 import StackProofs.Top.Glue.PollStandardOwnedUdpSend
-import UdpLayer.Step.Receive
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
@@ -14,29 +14,12 @@ private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 private abbrev OwnedUdp := sockets.udp.UdpSockets Unit (alloc.vec.Vec sockets.UdpEntry)
   (alloc.vec.Vec Meta) (alloc.vec.Vec U8) (alloc.vec.Vec Row) UdpAddresses
 private abbrev metaRead := mem.coreconvertAsRefSelf_MetaSliceMetaInst
-private abbrev metaWrite := mem.coreconvertAsMutSelf_MetaSliceMetaInst
 private abbrev payloadRead := mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
 private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Result β} {target : Result β}
     (first : run = ok a) (rest : f a = target) :
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
-
-private theorem mutable_row (s : OwnedUdp) (idx : Usize) (row : Row)
-    (read : s.udp.rows.slice.val[idx.val]? = some row) :
-    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.udp.rows idx =
-      ok (some row, fun next => alloc.vec.Vec.mk (s.udp.rows.slice.set_opt idx next)) := by
-  change layer.Rows.Blanket.row_mut (alloc.vec.Vec.Insts.CoreConvertAsRefSlice Row)
-    (alloc.vec.Vec.Insts.CoreConvertAsMutSlice Row) s.udp.rows idx = _
-  unfold layer.Rows.Blanket.row_mut
-  apply thenOk (a := (s.udp.rows.slice, alloc.vec.Vec.mk)) rfl
-  have get : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice Row)
-      s.udp.rows.slice idx = ok (some row, fun next => s.udp.rows.slice.set_opt idx next) := by
-    unfold core.slice.Slice.get_mut
-    rw [← read]
-    rfl
-  exact thenOk get rfl
 
 /-- Read using the owned socket set's public UDP accessor and `recv_slice`. -/
 def ownedUdpRecv (ss : AppVecSockets) (h : sockets.UdpHandle) (out : Slice U8) :
@@ -54,91 +37,33 @@ private theorem receive_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (out 
   unfold ownedUdpRecv
   exact thenOk (a := (ss.udp, fun udp => { ss with udp })) rfl (thenOk run rfl)
 
-private theorem restore_row (s : OwnedUdp) (idx : Usize) (row : Row)
-    (read : s.udp.rows.slice.val[idx.val]? = some row) :
-    (alloc.vec.Vec.mk (s.udp.rows.slice.set_opt idx (some row))) = s.udp.rows := by
-  have inside : idx.val < s.udp.rows.slice.val.length := by
-    by_contra beyond
-    rw [List.getElem?_eq_none (by omega)] at read
-    contradiction
-  have exactRow : s.udp.rows.slice.val[idx.val]'inside = row := by
-    rw [List.getElem?_eq_getElem inside] at read
-    exact Option.some.inj read
-  apply congrArg alloc.vec.Vec.mk
-  apply Slice.ext
-  rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, ← exactRow, List.set_getElem_self]
-
 /-- A valid handle on an empty receive queue returns `WouldBlock` and the
 same socket set and output buffer. -/
 theorem owned_udp_recv_empty (ss : AppVecSockets) (h : sockets.UdpHandle) (idx : Usize)
     (row : Row) (out : Slice U8)
     (handle : sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) ss.udp h = ok (.Ok idx))
     (read : ss.udp.udp.rows.slice.val[idx.val]? = some row) (empty : row.rx.len = 0#usize) :
-    ownedUdpRecv ss h out = ok (.Err .WouldBlock, ss, out) := by
-  have front : Queue.front metaRead metaWrite payloadRead payloadWrite row.rx = ok none := by
-    unfold Queue.front
-    simp only [empty, ↓reduceIte]
-  have run : sockets.udp_calls.UdpSockets.recv_slice udpMemory ss.udp h out =
-      ok (.Err .WouldBlock, ss.udp, out) := by
-    unfold sockets.udp_calls.UdpSockets.recv_slice
-    apply thenOk handle
-    apply thenOk (mutable_row ss.udp idx row read)
-    apply thenOk front
-    have restored := restore_row ss.udp idx row read
-    change ok ((core.result.Result.Err .WouldBlock :
-      core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError), { ss.udp with
-      udp := { ss.udp.udp with rows := alloc.vec.Vec.mk (ss.udp.udp.rows.slice.set_opt idx (some row)) } },
-      out) = _
-    rw [restored]
-  exact receive_owned ss h out _ _ _ run
+    ownedUdpRecv ss h out = ok (.Err .WouldBlock, ss, out) :=
+  receive_owned ss h out _ _ _ (owned_udp_recv_slice_empty ss.udp h idx row out handle read empty)
 
-private theorem copied_prefix (out payload : Slice U8) (fits : payload.length ≤ out.length) :
-    ∃ bytes, sockets.udp_calls.copy_into out payload = ok bytes ∧
-      bytes.val.take payload.length = payload.val := by
-  have payloadLen : payload.len.val = payload.length := by simp [Slice.len, Slice.length]
-  obtain ⟨window, put, write, spec⟩ := UdpLayerSim.range_to_mut_spec payload.len out (by
-    rwa [payloadLen])
-  have sameLength : window.length = payload.length := spec.length.trans payloadLen
-  obtain ⟨next, copy, read⟩ := Library.ok_of_spec
-    (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 window payload sameLength)
-  refine ⟨put next, ?_, ?_⟩
-  · unfold sockets.udp_calls.copy_into
-    have index : core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeToUsizeSlice U8) out ⟨payload.len⟩ = ok (window, put) := write
-    exact thenOk index (thenOk copy rfl)
-  · rw [spec.write, read]
-    simpa [Slice.length] using UdpQueue.setSlice_reads out.val payload.val 0 (by
-      simpa [Slice.length] using fits)
-
-private theorem receive_payload
-    (q : Queue (alloc.vec.Vec Meta) (alloc.vec.Vec U8))
-    (m : Meta) (rest : List Meta) (met : Slice Meta) (pay : Slice U8)
-    (view : UdpQueue.View metaRead payloadRead q (m :: rest) met pay)
-    (noOptions : Meta.options m = ok 0#usize) :
-    ∃ d, Queue.data metaRead metaWrite payloadRead payloadWrite q m = ok d ∧
-      d.val = UdpQueue.octetsOf pay.val m := by
-  have layout := UdpRing.layout_bounds view.layout (UdpQueue.run m)
-    (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
-  change m.offset.val + m.len.val ≤ pay.length at layout
-  have start : (m.offset + 0#usize : Result Usize) = ok m.offset :=
-    StackDifftest.usize_add_eq m.offset 0#usize m.offset (by simp)
-  obtain ⟨limit, add, value⟩ := Library.ok_of_spec (Usize.add_spec (x := m.offset) (y := m.len) (by
-    have size := pay.property
-    simp only [Slice.length] at layout
-    scalar_tac))
-  obtain ⟨data, read, reads, _⟩ := Library.ok_of_spec
-    (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-      ({ start := m.offset, «end» := limit } : core.ops.range.Range Usize) pay
-      (by change m.offset.val ≤ limit.val; omega)
-      (by change limit.val ≤ pay.length; omega))
-  refine ⟨data, ?_, ?_⟩
-  · unfold Queue.data
-    apply thenOk noOptions
-    have fits : ¬ (0#usize : Usize) > m.len := by scalar_tac
-    simp only [fits, ↓reduceIte]
-    apply thenOk view.hpay
-    exact thenOk start (thenOk add read)
-  · rw [reads, UdpQueue.octetsOf, List.slice, value, Nat.add_sub_cancel_left]
+/-- A read that fits copies the head and consumes it: the returned set differs
+from the old one in that row's receive queue only, which holds the rest. -/
+theorem owned_udp_recv_consumes (ss : AppVecSockets) (h : sockets.UdpHandle) (idx : Usize)
+    (row : Row) (m : Meta) (rest : List Meta) (met : Slice Meta) (pay out : Slice U8)
+    (handle : sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) ss.udp h = ok (.Ok idx))
+    (rowRead : ss.udp.udp.rows.slice.val[idx.val]? = some row)
+    (view : UdpQueue.View metaRead payloadRead row.rx (m :: rest) met pay)
+    (optionless : ∃ src check, m.entry = .Datagram src check 0#usize)
+    (fits : (UdpQueue.octetsOf pay.val m).length ≤ out.length) :
+    ∃ (count : Usize) (q : Queue (alloc.vec.Vec Meta) (alloc.vec.Vec U8)) (buf : Slice U8),
+      ownedUdpRecv ss h out = ok (.Ok (count, ⟨⟨m.remote, m.port⟩, some m.local⟩),
+        { ss with udp := ownedUdpSetRow ss.udp idx { row with rx := q } }, buf) ∧
+      count.val = (UdpQueue.octetsOf pay.val m).length ∧
+      buf.val = UdpQueue.octetsOf pay.val m ++ out.val.drop count.val ∧
+      UdpQueue.View metaRead payloadRead q rest met pay := by
+  obtain ⟨count, q, buf, run, length, bytes, _, kept⟩ :=
+    owned_udp_recv_slice_fits ss.udp h idx row m rest met pay out handle rowRead view optionless fits
+  exact ⟨count, q, buf, receive_owned ss h out _ _ _ run, length, bytes, kept⟩
 
 /-- A receive observation records success on the selected handle, the actual
 local and remote endpoints, and the exact nonempty prefix returned to the caller. -/
@@ -160,39 +85,27 @@ theorem owned_udp_recv_observed (ss : AppVecSockets) (h : sockets.UdpHandle) (id
     (nonempty : UdpQueue.octetsOf pay.val m ≠ [])
     (fits : (UdpQueue.octetsOf pay.val m).length ≤ out.length) :
     OwnedUdpReceiveObserved ss h out ⟨⟨m.remote, m.port⟩, some m.local⟩ (UdpQueue.octetsOf pay.val m) := by
-  obtain ⟨src, check, entry⟩ := optionless
-  have noOptions : Meta.options m = ok 0#usize := by unfold Meta.options; rw [entry]
-  have front := UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view
-  obtain ⟨payload, data, exactData⟩ := receive_payload row.rx m rest met pay view noOptions
-  have fitsPayload : payload.length ≤ out.length := by simpa only [Slice.length, exactData] using fits
-  obtain ⟨copied, copy, exactCopy⟩ := copied_prefix out payload fitsPayload
-  obtain ⟨q', pop, _⟩ := UdpQueue.pop_view metaRead metaWrite payloadRead payloadWrite view
-  let dest : sockets.udp.UdpTo := ⟨⟨m.remote, m.port⟩, some m.local⟩
-  let row' := { row with rx := q' }
-  let rows' := alloc.vec.Vec.mk (ss.udp.udp.rows.slice.set_opt idx (some row'))
-  let next : OwnedUdp := { ss.udp with udp := { ss.udp.udp with rows := rows' } }
-  have sizeOk : payload.len ≤ out.len := by
-    change payload.len.val ≤ out.len.val
-    simpa [Slice.len, Slice.length] using fitsPayload
-  have run : sockets.udp_calls.UdpSockets.recv_slice udpMemory ss.udp h out =
-      ok (.Ok (payload.len, dest), next, copied) := by
-    unfold sockets.udp_calls.UdpSockets.recv_slice
-    apply thenOk handle
-    apply thenOk (mutable_row ss.udp idx row rowRead)
-    apply thenOk front
-    apply thenOk data
-    simp only [sizeOk, ↓reduceIte]
-    apply thenOk copy
-    apply thenOk pop
-    exact thenOk (a := dest) rfl rfl
-  have exactLength : payload.len.val = (UdpQueue.octetsOf pay.val m).length := by
-    rw [← exactData]
-    simp [Slice.len]
-  have bytes : copied.val.take payload.len.val = UdpQueue.octetsOf pay.val m := by
-    rw [exactLength]
-    simpa only [Slice.length, exactData] using exactCopy
-  exact ⟨nonempty, payload.len, { ss with udp := next }, copied,
-    receive_owned ss h out _ _ _ run, exactLength, bytes⟩
+  obtain ⟨count, q, buf, run, length, bytes, _⟩ :=
+    owned_udp_recv_consumes ss h idx row m rest met pay out handle rowRead view optionless fits
+  exact ⟨nonempty, count, _, buf, run, length, by rw [bytes, length, List.take_left' rfl]⟩
+
+/-- A buffer shorter than the head gets `Truncated`, with the set and the
+buffer as they were. The same datagram is still first, and a later buffer that
+holds it reads it whole. -/
+theorem owned_udp_recv_truncated_then_observed (ss : AppVecSockets) (h : sockets.UdpHandle) (idx : Usize)
+    (row : Row) (m : Meta) (rest : List Meta) (met : Slice Meta) (pay out later : Slice U8)
+    (handle : sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) ss.udp h = ok (.Ok idx))
+    (rowRead : ss.udp.udp.rows.slice.val[idx.val]? = some row)
+    (view : UdpQueue.View metaRead payloadRead row.rx (m :: rest) met pay)
+    (optionless : ∃ src check, m.entry = .Datagram src check 0#usize)
+    (short : out.length < (UdpQueue.octetsOf pay.val m).length)
+    (fits : (UdpQueue.octetsOf pay.val m).length ≤ later.length) :
+    ownedUdpRecv ss h out = ok (.Err .Truncated, ss, out) ∧
+    OwnedUdpReceiveObserved ss h later ⟨⟨m.remote, m.port⟩, some m.local⟩ (UdpQueue.octetsOf pay.val m) :=
+  ⟨receive_owned ss h out _ _ _
+      (owned_udp_recv_slice_truncated ss.udp h idx row m rest met pay out handle rowRead view optionless short),
+    owned_udp_recv_observed ss h idx row m rest met pay later handle rowRead view optionless
+      (List.ne_nil_of_length_pos (Nat.zero_lt_of_lt short)) fits⟩
 
 /-- Empty receive queues admit no successful nonempty receive observation,
 even when the handle resolves to a valid row. -/
@@ -260,7 +173,9 @@ theorem standard_owned_udp_send_without_poll {id : U32} {tcpKey udpKey : Array U
 #print axioms ownedUdpRecv
 #print axioms OwnedUdpReceiveObserved
 #print axioms owned_udp_recv_empty
+#print axioms owned_udp_recv_consumes
 #print axioms owned_udp_recv_observed
+#print axioms owned_udp_recv_truncated_then_observed
 #print axioms owned_udp_empty_no_observation
 #print axioms owned_udp_recv_pair_observed
 #print axioms standard_owned_udp_send_without_poll
