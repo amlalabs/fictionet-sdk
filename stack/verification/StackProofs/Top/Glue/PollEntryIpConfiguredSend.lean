@@ -261,32 +261,26 @@ or empty-route precondition. -/
 theorem ipConfiguredSend_egress_cycle_after_commit_at_poll_now
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {before out : Stack R MB} {addrs6 : Std.Array Cidr6 8#usize} {addrs6_len : Usize}
-    {routing : Routing} {q : Whole.State} {now : U64}
+    {before out : Stack R MB} {addrs4 : Std.Array Cidr4 8#usize} {addrs4_len : Usize}
+    {addrs6 : Std.Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing} {q : Whole.State} {now : U64}
     (ready : LowerStackReady out) (publicTime : out.last_now ≤ facade.MAX_INSTANT_MS)
     (hnow : out.last_now.val ≤ now.val)
     (hPrev : IpConfiguredInv c e4 e6 r4 r6 g4 g6 before.ip q)
+    (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out)
-    (hOwedOut : Owes (ipMem R MB) out.ip.host.icmp
-      (q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])))
+    (hOwedOut : Owes (ipMem R MB) out.ip.host.icmp (stages.rechecked q.owed))
     (hinv6 : ReasmV6Inv (hostOf { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-      (liveAddrs4 out.ip) [] g4 g6) q.reasm) :
+      (liveAddrs4 out.ip) (liveAddrs6 out.ip) g4 g6) q.reasm) :
     let c' : Config :=
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let q0 : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-          routerOf out.ip.host.six.router⟩ }
+    let q0 : Whole.State := configuredState q out.ip (stages.rechecked q.owed)
     ∃ o s' q' ds expiredCount,
-      ConfiguredIpPrepareAction c' (liveAddrs4 out.ip) [] (liveRoutes4 out.ip) (liveRoutes6 out.ip)
+      ConfiguredIpPrepareAction c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip)
         g4 g6 out.ip q0 now o s' q' ds expiredCount ∧
       (∀ rq : IpSend U32 Unit,
         ∃ keep4 keep6 qa oh,
-          Whole.Step (hostOf c' (liveAddrs4 out.ip) [] g4 g6) ipChoices q' (.age s'.host.now.val keep4 keep6) qa ∧
-          ConfiguredHeaderPost c' (liveAddrs4 out.ip) [] (liveRoutes4 out.ip) (liveRoutes6 out.ip)
+          Whole.Step (hostOf c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) g4 g6) ipChoices q' (.age s'.host.now.val keep4 keep6) qa ∧
+          ConfiguredHeaderPost c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip)
             g4 g6 s' qa rq oh ∧
           (∀ hd, oh = .Now hd → ∀ (buf : Slice U8), buf.length = hd.len.val + rq.payload.val →
             ∃ s'' out' q'',
@@ -294,10 +288,10 @@ theorem ipConfiguredSend_egress_cycle_after_commit_at_poll_now
               out'.length = buf.length ∧
               out'.val.drop hd.len.val = buf.val.drop hd.len.val ∧
               s''.host.now.val = max (Machines.callTime now) s'.host.now.val ∧
-              IpConfiguredSendInv c' (liveAddrs4 out.ip) [] (liveRoutes4 out.ip) (liveRoutes6 out.ip)
+              IpConfiguredSendInv c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip)
                 g4 g6 s'' q'')) :=
   ipConfiguredSend_egress_cycle_at_poll_now ready publicTime hnow
-    (IpConfiguredSendInv.of_post_commit hPrev post hOwedOut) hinv6
+    (IpConfiguredSendInv.of_post_commit hPrev stages post hOwedOut) hinv6
 
 /-- Scheduled-egress IP-side contract bundle for configured media (bare IP and
 Ethernet) with arbitrary live static routes `r4`/`r6`. -/
