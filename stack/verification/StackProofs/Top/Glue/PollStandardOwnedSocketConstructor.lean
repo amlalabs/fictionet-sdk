@@ -2,7 +2,12 @@ import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
 import StackProofs.Top.Glue.PollStandardInterfaceConstructor
 import TcpLayer.Step.Start.TcpStartsNetDefault
 import TcpLayer.Lemmas.Seat.SettleKeeps
+import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Output.ShiftFor
+import TcpLayer.Effect.Seq.ClockAt
+import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Effect.Tcp.LayerPrepare
 import UdpLayer.Effect.AnyGroup
 import UdpLayer.Effect.Source4Of
 
@@ -150,9 +155,25 @@ private theorem row_replace (row next : Row) :
   rfl
 
 private theorem tcp_reset (row : Row) :
-    ∃ next, memory.reset_rows bRef bMut eRef eMut tcpRows (oneRow row) = ok (oneRow next) := by
+    ∃ next, memory.reset_rows bRef bMut eRef eMut tcpRows (oneRow row) = ok (oneRow next) ∧
+      next.incarnation.state = .Closed ∧ next.owes = false ∧
+      next.incarnation.timers.wake = seq.FAR := by
   obtain ⟨next, reset⟩ := TcpLayerSeat.reset_closed_in_place_total (mem := vecTcpMemory) row
-  refine ⟨next, ?_⟩
+  refine ⟨next, ?_, ?_⟩
+  swap
+  · rw [conn.Conn.reset_closed_in_place_eq] at reset
+    obtain ⟨inc, init, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+    obtain ⟨_, -, reset⟩ := TcpLayerScoreboard.bind_ok_inv reset
+    obtain rfl := TcpLayerScoreboard.ok_inj reset
+    rw [conn.Incarnation.EMPTY_eq] at init
+    obtain ⟨_, -, init⟩ := TcpLayerScoreboard.bind_ok_inv init
+    obtain ⟨_, -, init⟩ := TcpLayerScoreboard.bind_ok_inv init
+    obtain rfl := TcpLayerScoreboard.ok_inj init
+    exact ⟨rfl, rfl, by simp [conn.Timers.NONE_eq]⟩
   unfold memory.reset_rows
   rw [row_count_one, Std.bind_ok, memory.reset_rows_loop]
   simp only [show (0#usize : Usize) < 1#usize by decide, ↓reduceIte]
@@ -188,11 +209,49 @@ private theorem tcp_layout_fits (row : Row)
   rw [memory.buffers_fit_loop]
   simp
 
+/-- The unused TCP allocation contains one reset row and has no queued work. -/
+structure OwnedTcpIdle (tcp : AppVecTcpHost) : Prop where
+  row : ∃ next : Row, tcp.rows = oneRow next ∧ next.incarnation.state = .Closed ∧
+    next.owes = false ∧ next.incarnation.timers.wake = seq.FAR ∧ tcpRows.row tcp.rows 0#usize = ok (some next)
+  count : tcpRows.count tcp.rows = ok 1#usize
+  owed : tcp.owed_len = 0#usize
+  deferred : tcp.deferred_mask = 0#u8
+  prepared : tcp.prepared = .Nothing
+
+/-- Preparing the unused native TCP host leaves the reset row and host unchanged. -/
+theorem OwnedTcpIdle.prepare {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) (now : U64) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory tcp now =
+      ok (none, tcp) := by
+  obtain ⟨row, rows, closed, noOwed, far, _⟩ := idle.row
+  have scan (time : U64) :
+      Tcp.offer vecTcpMemory tcp 0#usize time = ok (none, tcp) := by
+    rw [TcpEffect.Tcp.offer_eq]
+    have read := rows ▸ row_mut_zero row
+    apply thenOk read
+    simp [TcpLayerTier1.offerWakeActive, far, closed, noOwed]
+    cases tcp
+    cases rows
+    rfl
+  have start : (if tcp.turn < 1#usize then ok tcp.turn else ok (0#usize : Usize)) = ok 0#usize := by
+    split
+    · congr
+      apply UScalar.eq_of_val_eq
+      scalar_tac
+    · rfl
+  rw [TcpEffect.Tcp.layer_prepare_eq, TcpEffect.Tcp.choose_len_eq, TcpLayerStepClock.clock_at_eq]
+  simp only [Std.bind_ok, idle.owed, idle.deferred, lt_irrefl, decide_false, bne_self_eq_false,
+    Bool.or_self, Bool.false_eq_true, ↓reduceIte, idle.count, show (0#usize : Usize) < 1#usize by decide, start]
+  rw [TcpEffect.Tcp.choose_len_loop1_eq _ _ _ _ _ _ (by decide) (by decide), scan, Std.bind_ok]
+  simp [StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl]
+  cases tcp
+  cases idle.prepared
+  rfl
+
 private theorem owned_tcp_constructor (key : Array U8 32#usize) :
     ∃ row tcp, Tcp.new vecTcpMemory tcpCfg { rows := oneRow row, owed := owed } key = ok (some tcp) ∧
-      tcpRows.count tcp.rows = ok 1#usize ∧ tcp.deferred_mask = 0#u8 ∧ tcp.reports_owed = false := by
+      tcpRows.count tcp.rows = ok 1#usize ∧ OwnedTcpIdle tcp ∧ tcp.reports_owed = false := by
   obtain ⟨row, _, rx, tx, early, sacked⟩ := initial_tcp_row
-  obtain ⟨next, reset⟩ := tcp_reset row
+  obtain ⟨next, reset, closed, noOwed, far⟩ := tcp_reset row
   have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
     change 8192 ≤ TcpEffect.maxHalf.val
     rw [TcpEffect.maxHalf_val]
@@ -214,7 +273,7 @@ private theorem owned_tcp_constructor (key : Array U8 32#usize) :
   simp only [needRows, lt_irrefl, ↓reduceIte, owedRead, Std.bind_ok, owedSize, needOwed,
     show (4#usize : Usize) ≠ 0#usize by decide, not_lt_of_ge owedHalf,
     decide_false, Bool.or_self, Bool.false_eq_true, tcp_layout_fits row rx tx early sacked, reset]
-  exact ⟨_, rfl, row_count_one next, rfl, rfl⟩
+  exact ⟨_, rfl, row_count_one next, ⟨⟨next, rfl, closed, noOwed, far, row_at_zero next⟩, row_count_one next, rfl, rfl, rfl⟩, rfl⟩
 
 end Tcp
 
@@ -454,7 +513,7 @@ private abbrev OwnedUdpSockets :=
     (alloc.vec.Vec fictionet_layer_udp.Meta) (alloc.vec.Vec U8)
     (alloc.vec.Vec UdpRow) UdpAddresses
 
-private theorem owned_tcp_rows (tcp : OwnedTcpSockets)
+theorem owned_tcp_rows (tcp : OwnedTcpSockets)
     (count : tcpRows.count tcp.host.rows = ok 1#usize) :
     sockets.tcp.TcpSockets.rows vecTcpSocketsMemory tcp = ok 1#usize :=
   thenOk (a := tcp.host.rows) rfl count
@@ -551,6 +610,7 @@ structure OwnedSocketIdle (ss : AppVecSockets) : Prop where
   udpDeferred : ss.udp.udp.deferred_at = core.num.U64.MAX
   udpError : ss.udp.udp.send_error = none
   generation : ss.config_gen = 0#u64
+  tcpIdle : OwnedTcpIdle ss.tcp.host
 
 /-- Construction of the owned socket set from the standard TCP and UDP
 allocations, including the TCP device MTU and the initial row counts. -/
@@ -575,7 +635,7 @@ def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
 /-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
 theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     ∃ ss, StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss := by
-  obtain ⟨row, tcp, makeTcp, tcpCount, tcpDeferred, tcpReports⟩ := owned_tcp_constructor tcpKey
+  obtain ⟨row, tcp, makeTcp, tcpCount, tcpIdle, tcpReports⟩ := owned_tcp_constructor tcpKey
   obtain ⟨udp, makeUdp, udpCount, nativeRows, source4, source6, udpError, udpDeferred⟩ :=
     owned_udp_constructor udpKey
   let sized : AppVecTcpHost := { tcp with device_mtu := 1500#u32 }
@@ -587,9 +647,10 @@ theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 3
   exact ⟨ss, row, tcp, sized, udp, makeTcp, rfl, sizeCall, makeUdp, made,
     noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries,
     nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6, payload4Max,
-    ⟨nativeTcp ▸ (show sized.deferred_mask = 0#u8 from tcpDeferred),
+    ⟨nativeTcp ▸ (show sized.deferred_mask = 0#u8 from tcpIdle.deferred),
       nativeTcp ▸ (show sized.reports_owed = false from tcpReports),
-      nativeUdp ▸ udpDeferred, nativeUdp ▸ udpError, generation⟩⟩
+      nativeUdp ▸ udpDeferred, nativeUdp ▸ udpError, generation,
+      nativeTcp ▸ (show OwnedTcpIdle sized from ⟨tcpIdle.row, tcpIdle.count, tcpIdle.owed, tcpIdle.deferred, tcpIdle.prepared⟩)⟩⟩
 
 /-- The standard interface and owned socket set both construct successfully under
 the same device MTU, with the interface's capability and address checks explicit. -/

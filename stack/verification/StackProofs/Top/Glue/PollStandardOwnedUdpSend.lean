@@ -239,7 +239,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     reads, exactBytes, exactBytes ▸ bytes, emptyRxA, emptyRxB, emptyTxB, keptEntries,
     (sameLookup a).trans firstLookup, (sameLookup b).trans secondLookup, addrA, addrB,
     (by change outbound = _; unfold outbound e sockets.UdpEntry.EMPTY; rw [atA]), rfl,
-    ⟨idle.tcpDeferred, idle.tcpReports, idle.udpDeferred, idle.udpError, idle.generation⟩, count⟩
+    ⟨idle.tcpDeferred, idle.tcpReports, idle.udpDeferred, idle.udpError, idle.generation, idle.tcpIdle⟩, count⟩
 
 #print axioms ownedUdpSend
 #print axioms standard_owned_udp_pair_send

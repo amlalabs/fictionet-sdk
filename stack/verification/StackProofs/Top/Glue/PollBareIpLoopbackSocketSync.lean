@@ -82,7 +82,12 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
         size6_max := 1460#usize } ∧
       facade.has_aux_flag out.config_gen = ok false ∧
       facade.aux_gen_set s.stack.config_gen false = ok out.config_gen ∧
-      out.tcp.host.reports_owed = ss.tcp.host.reports_owed ∧ out.udp.count = ss.udp.count := by
+      out.tcp.host.reports_owed = ss.tcp.host.reports_owed ∧ out.udp.count = ss.udp.count ∧
+      out.tcp = { ss.tcp with
+        host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu }
+        due_at := 0#u64
+        input := true
+        touched := true } := by
   let seed := seededSockets s ss
   let sized := sizedSockets seed
   have sizeCall : sockets.udp.UdpSockets.set_sizes udpMemory seed.udp
@@ -111,7 +116,7 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
       size6_max := 1460#usize } := by
     simpa only [out, ready, base, sized, sizedSockets, seed, seededSockets, sources] using udpFrame
   refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, rfl, rfl, flagA, flagB,
-    rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag, genCall, rfl, rfl⟩
+    rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag, genCall, rfl, rfl, rfl⟩
   unfold iface.InterfaceOf.sync_sockets_slow
   have readSource : Stack.impl.sources s.stack = ok (bareIpLoopbackCidr.address, 0#u128) :=
     congrArg ok sources
