@@ -457,7 +457,9 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
         lastKeepAlive := keepAlive.trans cf.keepAliveFar
         twAtFar := advFar.trans before.twAtFar
         sendWindow := rfl
-        sendShift := by change adv.incarnation.agreed.send_shift = _; rw [advAgreed]; exact cf.sendShift } }
+        sendShift := by change adv.incarnation.agreed.send_shift = _; rw [advAgreed]; exact cf.sendShift
+        recvFin := by change adv.incarnation.recv.fin = false; rw [advRecv]; exact before.recvFin
+        agreedEcn := by change adv.incarnation.agreed.ecn = .Off; rw [advAgreed]; exact before.agreedEcn } }
     · apply UScalar.eq_of_val_eq
       change (adv.incarnation.cold_mask &&& conn.COLD_TX).val = _
       rw [UScalar.val_and]

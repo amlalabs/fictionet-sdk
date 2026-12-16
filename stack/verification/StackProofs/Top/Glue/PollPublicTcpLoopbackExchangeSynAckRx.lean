@@ -45,6 +45,7 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   recvIrs : row.incarnation.recv.irs = srvIss64
   recvNext : row.incarnation.recv.next = srvNext64
   recvEdge : row.incarnation.recv.edge = srvEdge64
+  recvFin : row.incarnation.recv.fin = false
   ackOwed : row.incarnation.ack_owed = true
   owes : row.owes = true
   generation : row.generation = 2#u64
@@ -103,7 +104,6 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
       (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) = ok pc ∧
     row.incarnation.tx_base_sum.val = pc.val + clientPort.val + serverPort.val
   txMaxLen : row.incarnation.tx_max_len = 65515#usize
-
 private theorem loopback_refresh_cold_mask_estab_cold_tx_zero (c c' : LoopbackTcpRow)
     (hRefr : conn.Conn.refresh_cold_mask bRef bMut eRef eMut c = ok c')
     (hRec : c.incarnation.congestion.recovery = .None)
@@ -584,7 +584,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
   refine ⟨clientEstab, srvEdge64, hSrvEdgeVal, hArriveRow, {
     state := rfl, ends := hC.ends, sendIss := hC.sendIss, sendUna := rfl,
     sendNext := hSendNextEq, sendMax := hC.sendMax, sendFin := hC.sendFin,
-    sendWindow := hWinVal8192, recvIrs := rfl, recvNext := rfl, recvEdge := rfl,
+    sendWindow := hWinVal8192, recvIrs := rfl, recvNext := rfl, recvEdge := rfl, recvFin := hC.recvFin,
     ackOwed := rfl, owes := rfl, generation := hC.generation, owned := hC.owned, now := hC.now, timers := rfl, twAtFar := hC.twAtFar,
     idle := hC.idle, karnActive := rfl,
     stamps := by change TcpEffect.agreeStamps false seg.stamps = .Off; rfl

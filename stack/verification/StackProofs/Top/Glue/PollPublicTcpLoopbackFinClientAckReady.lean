@@ -64,6 +64,9 @@ structure LoopbackFirstFinClientAckFields (sent : LoopbackTcpRow) : Prop where
   empty : sent.send_buffer.len = 0#usize
   owned : sent.orphaned = false
   reportsPending : sent.reports.pending = false
+  recvFin : sent.incarnation.recv.fin = false
+  recvEdge : sent.incarnation.recv.edge.val = sent.incarnation.recv.next.val + 8186
+  agreedEcn : sent.incarnation.agreed.ecn = .Off
   reset : sent.reset = .None
   resend : sent.incarnation.resend = .No
   keepAliveOwed : sent.incarnation.keep_alive_owed = .No
@@ -215,6 +218,9 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
     empty := by rw [frame.row]; exact fields.empty
     owned := by rw [frame.row]; exact echo.receiverOwned
     reportsPending := by rw [frame.row]; exact echo.receiverNoReports
+    recvFin := by rw [frame.row]; exact native.recvFin
+    recvEdge := by rw [frame.row]; exact fields.edge
+    agreedEcn := by rw [frame.row]; exact native.agreedEcn
     reset := by rw [frame.row]; exact fields.reset
     resend := by rw [frame.row]; exact fields.resend
     keepAliveOwed := by rw [frame.row]; exact fields.keepAlive

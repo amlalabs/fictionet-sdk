@@ -211,6 +211,8 @@ theorem loopback_echo_first_sent_client_reply_before_ack
     rttConfig := by rw [kept.rttConfig]; exact opened.rttConfigDefault
     rtoFloor := by rw [kept.rtt]; exact opened.rtoFloor
     rtoCap := by rw [kept.rtt]; exact opened.rtoCap
+    recvFin := kept.receiveFin.trans opened.recvFin
+    agreedEcn := by rw [kept.agreed]; exact opened.agreedEcn
     twAtFar := kept.twAtFar.trans opened.twAtFar
     emptyFlight := by rw [first.sentFlight]; exact opened.emptyFlight }
   · rw [first.sentRetransmit]

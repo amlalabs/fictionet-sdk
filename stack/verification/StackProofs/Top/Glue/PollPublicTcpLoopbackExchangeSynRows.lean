@@ -184,6 +184,7 @@ structure LoopbackSynSentReadyFields (row : LoopbackTcpRow) (serverPort clientPo
   recvBufLen : row.recv_buffer.len = 0#usize
   recvNext : row.incarnation.recv.next = seq.CYCLE
   recvEdge : row.incarnation.recv.edge = seq.CYCLE
+  recvFin : row.incarnation.recv.fin = false
   rttRto : row.incarnation.rtt.rto = 1000#u128
   coldTxClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
   reportsPending : row.reports.pending = false
@@ -484,6 +485,11 @@ theorem loopback_syn_sent_row_ready_fields_from_open
         recvBufLen := by rw [hRefrEq]; change started.recv_buffer.len = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
         recvNext := by rw [hRefrEq]
         recvEdge := by rw [hRefrEq]
+        recvFin := by
+          rw [hRefrEq]
+          change started.incarnation.recv.fin = false
+          rw [hStartEq, hIdleEq, hSettleEq]
+          rfl
         rttRto := by rw [hRefrEq]; change started.incarnation.rtt.rto = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hRttRto
         coldTxClear := hColdZero
         reportsPending := by rw [hRefrEq] }, ?_⟩

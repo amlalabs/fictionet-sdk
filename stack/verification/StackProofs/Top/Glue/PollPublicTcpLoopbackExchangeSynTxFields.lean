@@ -38,6 +38,7 @@ structure LoopbackClientSynSentAfterTxFields (row : LoopbackTcpRow)
   sendNext : row.incarnation.send.next = cliNext64
   sendMax : row.incarnation.send.max = cliNext64
   sendFin : row.incarnation.send.fin = .None
+  recvFin : row.incarnation.recv.fin = false
   generation : row.generation = 2#u64
   owned : row.orphaned = false
   now : row.now = 0#u64
@@ -454,6 +455,10 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
     sendNext := synTx.afterNext
     sendMax := synTx.afterMax
     sendFin := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.send.fin = _; rw [hSeatedEq']; exact hS.sendFin)
+    recvFin := by
+      rw [hRowAfterEq]
+      unfold rowAfter' TcpEffect.sentFinalRow
+      split <;> (change rowSeated'.incarnation.recv.fin = _; rw [hSeatedEq']; exact hS.recvFin)
     generation := by
       rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
       split <;> (change rowSeated'.generation = _; rw [hSeatedEq']; exact clientGen)

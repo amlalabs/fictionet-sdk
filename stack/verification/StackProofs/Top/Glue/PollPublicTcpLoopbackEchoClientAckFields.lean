@@ -86,6 +86,8 @@ structure LoopbackEchoClientReplyBeforeAck (row : LoopbackTcpRow) : Prop where
   rttConfig : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
   rtoCap : row.incarnation.rtt.rto.val ≤ 60000
+  recvFin : row.incarnation.recv.fin = false
+  agreedEcn : row.incarnation.agreed.ecn = .Off
   twAtFar : row.incarnation.tw_at_far = false
   emptyFlight : ∀ iss una top text,
     FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
@@ -107,6 +109,8 @@ structure LoopbackEchoClientFinFields (row : LoopbackTcpRow) : Prop where
   twAtFar : row.incarnation.tw_at_far = false
   sendWindow : row.incarnation.send.window = 8186#u64
   sendShift : row.incarnation.agreed.send_shift = 0#u8
+  recvFin : row.incarnation.recv.fin = false
+  agreedEcn : row.incarnation.agreed.ecn = .Off
 
 /-- Exact native bookkeeping after the server ACK drains the sent request. -/
 structure LoopbackEchoClientReplyAfterAck (row : LoopbackTcpRow) : Prop where

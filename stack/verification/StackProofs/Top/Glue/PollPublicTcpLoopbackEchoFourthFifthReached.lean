@@ -243,7 +243,9 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     lastKeepAlive := nativeFin.lastKeepAlive
     twAtFar := nativeFin.twAtFar
     sendWindow := nativeFin.sendWindow
-    sendShift := nativeFin.sendShift }
+    sendShift := nativeFin.sendShift
+    recvFin := nativeFin.recvFin
+    agreedEcn := nativeFin.agreedEcn }
   exact ⟨{
     receiver, receiverFields, receiverFinFields, receiverOwned := clientReady.owned, receiverNoReports := clientReady.noReports
     receiverMax := clientReady.drainedMax, receiverSeqBound := clientReady.seqBound

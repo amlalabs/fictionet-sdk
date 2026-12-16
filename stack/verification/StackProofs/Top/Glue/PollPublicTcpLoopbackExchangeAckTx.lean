@@ -85,6 +85,8 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   recvIrs : row.incarnation.recv.irs = srvIss64
   recvNext : row.incarnation.recv.next = srvNext64
   recvEdge : row.incarnation.recv.edge = srvEdge64
+  recvFin : row.incarnation.recv.fin = false
+  agreedEcn : row.incarnation.agreed.ecn = .Off
   ackOwed : row.incarnation.ack_owed = false
   owes : row.owes = false
   generation : row.generation = 2#u64
@@ -513,7 +515,8 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
   exact {
     state := hE.state, ends := hE.ends, sendIss := hE.sendIss, sendUna := hE.sendUna,
     sendNext := hNextEq8, sendMax := hMaxEq8, sendFin := hE.sendFin, sendWindow := hE.sendWindow,
-    recvIrs := hE.recvIrs, recvNext := hE.recvNext, recvEdge := rfl, ackOwed := rfl, owes := rfl,
+    recvIrs := hE.recvIrs, recvNext := hE.recvNext, recvEdge := rfl, recvFin := hE.recvFin,
+    agreedEcn := hE.agreedEcn, ackOwed := rfl, owes := rfl,
     generation := hE.generation, owned := hE.owned, now := hE.now, timers := hTimers8, twAtFar := hE.twAtFar, reset := hE.reset,
     reportsPending := hE.reportsPending, recvBufLen := hE.recvBufLen, sendBufLen := hE.sendBufLen,
     sendBufOrigin := hE.sendBufOrigin, sendBufStorage := hE.sendBufStorage,
