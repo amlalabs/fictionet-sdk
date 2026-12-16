@@ -447,7 +447,7 @@ theorem ipNativeCapInv_reconfig_static
           owedWire := hOwedWire'
           limit := hinv.shadowInv.limit, limit4 := hinv.shadowInv.limit4
           limitLeNow := hinv.shadowInv.limitLeNow, nowBelowMax := hinv.shadowInv.nowBelowMax
-          paths := pathsInv_strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 })
+          paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 })
             rfl rfl hinv.shadowInv.paths
           ident4Valid := hinv.shadowInv.ident4Valid, ident4Clock := hinv.shadowInv.ident4Clock
           ident4Deadline := hinv.shadowInv.ident4Deadline, sent4Ids := hinv.shadowInv.sent4Ids
@@ -464,7 +464,7 @@ theorem ipNativeCapInv_reconfig_static
             exact ⟨e6s, v6, hcnt, hpth, hok⟩
           pmtu4 := hinv.shadowInv.pmtu4, acquiring4 := hinv.shadowInv.acquiring4
           sixLen := by show (shadowSixOf e6' _ _ _).len.val ≤ 8; rw [shadowSixOf_len hLe8]; exact hLe8
-          six := shadowSixOf_sixRel hLe8 (gatewayOf_eq six1)
+          six := .of_sixRel_held (shadowSixOf_sixRel hLe8 (gatewayOf_eq six1)) hSixCap'.held_length
           sixValid := fun e he => by
             change e ∈ (shadowSixOf e6' six1.gateway six1.router C).addresses.val.take
               (shadowSixOf e6' six1.gateway six1.router C).len.val at he
@@ -527,8 +527,7 @@ theorem IpNativeCapEvolvedAt.hostConfig_eq
     {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st}
     (atSt : IpNativeCapEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-  have hSh := @hostsOfConfig_now c₀ c st.gateway4 e4 e6 st.groups4 st.groups6 six₀
-    (withShadowSix s e6).host.six (withShadowQSix st.q s.host.six e6).six
+  have hSh := hostsOfConfig_now (e4 := e4) (g4 := st.groups4) (g6 := st.groups6) (six₀ := st.q.six)
     atSt.cfgBase atSt.inv.shadowInv.six
   have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := atSt.inv.six.held
   have hDef : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by

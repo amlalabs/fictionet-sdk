@@ -279,13 +279,13 @@ theorem ipNativeEvolvedAt_wrap4_operative
       fun heq => hCached (fun _ => heq)
     rcases branch with ⟨hSameRedir, hSamePaths, hReplay⟩ |
         ⟨rs, rd, rt, rg, hRedWas, hRedGone, hQuiet, hPathsEv, hGoneKey, hReplayEv⟩
-    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay (c₀ := c₀) (g4 := st.groups4) (g6 := st.groups6)
+    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay (c₀ := c₀)
         hLongestSt hRedirBound (by rw [hHostCfg]; exact hReplay)
       exact ⟨selected, s', out', dg, .routedWrap4 send st.q.aged selected (redirOf s.host) false,
         wrap, outLen, bytes, payload, clock, longest, inv', cleanAfter clean, keyKept, hStep,
         rfl, rfl, rfl, rfl, rfl,
         Or.inr ⟨hRemote, hNoMatch, Or.inl ⟨hSameRedir, hSamePaths, rfl⟩⟩⟩
-    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) (g4 := st.groups4) (g6 := st.groups6)
+    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀)
         hLongestSt (hRedirBound rs rd rt rg hRedWas) hQuiet (by rw [hHostCfg]; exact hReplayEv)
         hGoneKey keyKept
       exact ⟨selected, s', out', dg,

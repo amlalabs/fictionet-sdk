@@ -181,7 +181,7 @@ theorem ipNativeCapPreparedFrameFits_of_mtu_le_1280
   have bound := (related.inv.shadowInv.owedWire frame (by change frame ∈ state.q.owed; rw [queue]; exact List.mem_cons_self)).1
   have hCfg : s.host.config = c := related.inv.shadowInv.cfgEq
   have mtu : c.mtu.val ≤ 1280 := by rwa [hCfg] at small
-  have fits := fitsCurrentLink6 (q := state.q) (k := Whole.key6 frame.bytes) rfl related.inv.shadowInv.paths
+  have fits := related.inv.shadowInv.paths.fitsCurrentLink6 (q := state.q) (k := Whole.key6 frame.bytes) rfl
     (le_min bound (bound.trans mtu)) related.inv.shadowInv.pmax.mtu6_floor related.inv.shadowInv.pmax.mtu6_le
   rw [related.hostConfig_eq]
   exact Nat.le_min.mp fits
@@ -247,14 +247,14 @@ theorem ipNativeCapPreparedFrameFits_of_head_check
       rw [IpLayerV6.destination6_eq frame.bytes forty, ← destination]
     rw [key] at limitValue
     have hLimVal : limit.val + 40 = min 65575
-        (min (state.q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-          (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 frame.bytes))) :=
+        (min (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)).mtu6
+          (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)) (Whole.key6 frame.bytes))) :=
       limitValue
     rw [related.hostConfig_eq]
     have totalSize : total.val = limit.val + 40 := by
       simpa only [U32.cast_Usize_val_eq, show (40#usize : Usize).val = 40 from rfl] using totalValue.2.1
-    exact Nat.le_min.mp (show frame.bytes.length ≤ min (state.q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-      (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 frame.bytes)) by omega)
+    exact Nat.le_min.mp (show frame.bytes.length ≤ min (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)).mtu6
+      (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)) (Whole.key6 frame.bytes)) by omega)
 
 /-- Consume the exact prepared head and record its emitted wire bytes on
 `IpNativeCapEvolvedRel`, preserving `s'.host.six = s.host.six`. -/
@@ -311,7 +311,7 @@ theorem ipNativeCapEvolvedRel_prepared_emit
     have step : IpNativeEvolvedStep c₀ state ev { state with q := q } :=
       ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, fits related frame rest queue, rfl⟩
     have timed := related.inv.shadowInv.with_now effGe effLt
-    have invSh : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 (withShadowSix s' e6) qSh :=
+    have invSh : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 (withShadowSix s' e6) qSh :=
       { timed with
         pmax := timed.pmax.frame rfl rfl rfl
         routeCache := ⟨timed.routeCache.last4_empty, timed.routeCache.last6_valid⟩
@@ -326,7 +326,7 @@ theorem ipNativeCapEvolvedRel_prepared_emit
     let aged : Whole.State := { agedSh with six := state.q.six }
     let ageEvent : IpEvolvedEv := .normal (.age eff.val keep4 keep6)
     let after : IpEvolvedState := { state with q := aged }
-    have sameConfig : ({ state with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    have sameConfig : ({ state with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 := by
       have h0 := related.hostConfig_eq
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts at h0 ⊢; exact h0
     have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after :=
@@ -363,13 +363,13 @@ theorem ipNativeCapEvolvedRel_prepared_emit
       · simpa only [timeOut, Option.some.injEq, effClock] using timedEvent.symm
       · obtain rfl := List.mem_singleton.mp member
         simpa only [timeAge, Option.some.injEq, effClock] using timedEvent.symm
-    have invCap : IpNativeCapInv c e4 e6 r4 r6 g4 g6 s' aged :=
+    have invCap : IpNativeCapInv c e4 e6 r4 r6 state.groups4 state.groups6 s' aged :=
       related.inv.of_shadowStep (s' := s') (qSh' := agedSh) rfl rfl hAgedSix agedInvSh
     refine ⟨s', out', [ev, ageEvent], ran, rfl, ⟨c, e4, e6, r4, r6, after, ?_⟩, atTime, ?_⟩
     · exact { related with
         runs := runs, inv := invCap, kept := history
         v6_entries := by
-          change IpLayerV6.ReasmV6Inv (hostOf c e4 e6 g4 g6) agedSh.reasm
+          change IpLayerV6.ReasmV6Inv (hostOf c e4 e6 state.groups4 state.groups6) agedSh.reasm
           have unchanged := congrArg Whole.State.reasm ageEq
           change agedSh.reasm = state.q.reasm at unchanged
           rw [unchanged]; exact related.v6_entries
@@ -425,7 +425,7 @@ theorem ipNativeCapEvolvedRel_prepared_unsent
     have runs := related.runs.snoc step
     have fromStart : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
-    have invSh : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 (withShadowSix s' e6) (withShadowQSix next.q s'.host.six e6) :=
+    have invSh : IpNativeEvolvedInv c e4 e6 r4 r6 state.groups4 state.groups6 (withShadowSix s' e6) (withShadowQSix next.q s'.host.six e6) :=
       { related.inv.shadowInv with
         pmax := related.inv.shadowInv.pmax.frame rfl rfl rfl
         routeCache := ⟨related.inv.shadowInv.routeCache.last4_empty, related.inv.shadowInv.routeCache.last6_valid⟩
@@ -435,7 +435,7 @@ theorem ipNativeCapEvolvedRel_prepared_unsent
         icmpSizeMax := by simpa only [s', withShadowSix, pop.size_eq] using related.inv.shadowInv.icmpSizeMax
         owedWire := fun f member => related.inv.shadowInv.owedWire f (by change f ∈ state.q.owed; rw [queue]; exact List.mem_cons_of_mem _ member)
         ringFrozen := by simpa only [next, s', withShadowQSix, withShadowSix, pop.count_eq] using related.inv.shadowInv.ringFrozen }
-    have invCap : IpNativeCapInv c e4 e6 r4 r6 g4 g6 s' next.q :=
+    have invCap : IpNativeCapInv c e4 e6 r4 r6 state.groups4 state.groups6 s' next.q :=
       related.inv.of_shadowStep (s' := s') (qSh' := withShadowQSix next.q s'.host.six e6) rfl rfl rfl invSh
     have hNote : RfcFormIpReading.ipReading.down (.request hd.requested)
         (.request frame.nextHop frame.bytes.length frame.tos) := by
@@ -485,7 +485,7 @@ theorem ipNativeCapEvolvedRel_prepared_deferred
   obtain ⟨d, write, _⟩ := IpEffect.ip_deferred_effect (ipMem R MB) s now
   obtain ⟨c, e4, e6, r4, r6, state, post⟩ := rel
   let s' : StackDriven.IpState R MB := { s with deferred_at := d, retry := none }
-  have hInv' : IpNativeCapInv c e4 e6 r4 r6 g4 g6 s' state.q :=
+  have hInv' : IpNativeCapInv c e4 e6 r4 r6 state.groups4 state.groups6 s' state.q :=
     post.inv.of_shadowStep (s' := s') (qSh' := withShadowQSix state.q s.host.six e6) rfl rfl rfl
       (post.inv.shadowInv.with_retry d none)
   refine ⟨s', [], write, rfl, ⟨?_, Or.inl (fun _ member => by cases member)⟩,

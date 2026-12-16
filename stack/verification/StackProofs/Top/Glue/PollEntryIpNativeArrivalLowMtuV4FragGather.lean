@@ -86,7 +86,7 @@ theorem v4_fragment_native
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
     (htie : Routes4NoBcastTie e4 r4)
@@ -223,7 +223,7 @@ theorem v4_fragment_native
     have hto_pos : 0 < c.reassembly_timeout_ms.val := hinv.cfgOk.toConfigOkWithMtu1280.reassembly_timeout_pos
     dsimp only; omega
   rename' s => s_o, q => q_o, hinv => hinv_o, hinv6 => hinv6_o
-  obtain ⟨s, q, pre, hexp⟩ := expire_key4_native hinv_o hinv6_o hunf hmtu0 htimeout0 hns htie key hcanon rfl eff heff_ge heff_lt
+  obtain ⟨s, q, pre, hexp⟩ := expire_key4_native hinv_o hinv6_o hunf hmtu0 hns htie key hcanon rfl eff heff_ge heff_lt
   have hinv := hexp.inv
   have hinv6 := hexp.v6_entries
   have hns_s : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths := by

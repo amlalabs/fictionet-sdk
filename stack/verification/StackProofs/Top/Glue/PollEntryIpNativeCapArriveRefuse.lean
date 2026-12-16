@@ -70,8 +70,8 @@ theorem ipNativeCap_close_le
     (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
     (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st')
-    (hinv' : IpNativeCapInv c e4 e6 r4 r6 g4 g6 s' st'.q)
-    (hinv6' : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm)
+    (hinv' : IpNativeCapInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' st'.q)
+    (hinv6' : ReasmV6Inv (hostOf c e4 e6 st'.groups4 st'.groups6) st'.q.reasm)
     (hkept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
     (hnow_le : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s'.host.now.val)
     (hAt : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
@@ -80,7 +80,8 @@ theorem ipNativeCap_close_le
     ∃ es' st'',
       IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es') (h ++ xs) st'' ∧
       (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es' ∧
-      Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t := by
+      Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t ∧
+      st''.groups4 = st'.groups4 ∧ st''.groups6 = st'.groups6 := by
   have hMtu : c.mtu = c₀.mtu := by rw [hcfgBase]
   have hrunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hruns'
@@ -90,14 +91,13 @@ theorem ipNativeCap_close_le
       runs := hruns', inv := hinv', v6_entries := hinv6', kept := hkept'
       now_eq := hnow_eq, aged := haged }, hAt,
       ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.shadowInv.heldNone
-        (fun f hf => by rw [← hMtu]; exact hinv'.shadowInv.owedWire f hf) hAt⟩
+        (fun f hf => by rw [← hMtu]; exact hinv'.shadowInv.owedWire f hf) hAt, rfl, rfl⟩
   · obtain ⟨k4, k6, qaSh, hStepSh, hInvQaSh, hShape⟩ :=
       hinv'.shadowInv.age_step s'.host.now.val hinv'.shadowInv.agedLe le_rfl
     obtain ⟨hQaSix, hStep⟩ := wholeStep_lift_six hStepSh st'.q.six
     let qa : Whole.State := { qaSh with six := st'.q.six }
-    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-      have hSh := @hostsOfConfig_now c₀ c st'.gateway4 e4 e6 g4 g6 six₀
-        (withShadowSix s' e6).host.six (withShadowQSix st'.q s'.host.six e6).six
+    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
+      have hSh := hostsOfConfig_now (e4 := e4) (g4 := st'.groups4) (g6 := st'.groups6) (six₀ := st'.q.six)
         hcfgBase hinv'.shadowInv.six
       have hHeld : st'.q.six.held = (shadowQSixOf e6 s'.host.six).held := hinv'.six.held
       have hDef : st'.q.six.defaultRouter = (shadowQSixOf e6 s'.host.six).defaultRouter := by
@@ -129,7 +129,7 @@ theorem ipNativeCap_close_le
     have hnowA : s'.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ (es ++ [evA])) := by
       rw [← List.append_assoc, IpLayerTop.latest_append,
         latest_singleton_some (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) evA s'.host.now.val rfl]; omega
-    have hInvQaCap : IpNativeCapInv c e4 e6 r4 r6 g4 g6 s' qa :=
+    have hInvQaCap : IpNativeCapInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' qa :=
       hinv'.of_shadowStep rfl rfl hQaSix hInvQaSh
     exact ⟨es ++ [evA], { st' with q := qa }, {
       cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6
@@ -137,7 +137,7 @@ theorem ipNativeCap_close_le
       v6_entries := by change ReasmV6Inv _ qaSh.reasm; rw [hShape]; exact hinv6'
       kept := hkeptA, now_eq := hnowA, aged := by change qaSh.aged = _; rw [hShape] },
       hAtA, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInitA hInvQaSh.heldNone
-        (fun f hf => by rw [← hMtu]; exact hInvQaSh.owedWire f hf) hAtA⟩
+        (fun f hf => by rw [← hMtu]; exact hInvQaSh.owedWire f hf) hAtA, rfl, rfl⟩
 
 /-- Transport refusal for IPv4 upward records on `IpNativeCapEvolvedAt` for
 `576 ≤ c₀.mtu.val`, preserving `s''.host.six = s.host.six`. -/
@@ -224,7 +224,7 @@ theorem ipNativeCapEvolvedRel_refused_v4
       rw [IpLayerTop.latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← atSt.now_eq, hs''Now, hclk]; omega
     have hInvCap' : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s'' q' :=
       atSt.inv.of_shadowStep hSix'' hLim'' rfl (hShEq''.symm ▸ href.inv.toNative)
-    obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (st' := { st with q := q' }) atSt.runsInit
+    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (st' := { st with q := q' }) atSt.runsInit
       (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun' hInvCap' atSt.v6_entries hkept'
       hnow_le hAt (Or.inr hs''Now)
@@ -245,7 +245,7 @@ theorem ipNativeCapEvolvedRel_refused_v4
         intro x hx tx htx; simp at hx; subst hx; cases htx
       have hnow' : s.host.now.val = r.latest (l ++ [.normal ev']) := by
         rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le atSt.runsInit
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le atSt.runsInit
         (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun' atSt.inv atSt.v6_entries hkept'
         (le_of_eq hnow'.symm) hAt (Or.inl ⟨atSt.aged, hnow'⟩)
@@ -360,7 +360,7 @@ theorem ipNativeCapEvolvedRel_refused_v6
       rw [IpLayerTop.latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← atSt.now_eq, hs''Now, hclk]; omega
     have hInvCap' : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s'' q' :=
       atSt.inv.of_shadowStep hSix'' hLim'' hq'Six (hShEq''.symm ▸ href.inv.toNative)
-    obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (st' := { st with q := q' }) atSt.runsInit
+    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (st' := { st with q := q' }) atSt.runsInit
       (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun' hInvCap'
       (by change ReasmV6Inv _ qSh'.reasm; rw [href.reasm_eq]; exact atSt.v6_entries)
@@ -382,7 +382,7 @@ theorem ipNativeCapEvolvedRel_refused_v6
         intro x hx tx htx; simp at hx; subst hx; cases htx
       have hnow' : s.host.now.val = r.latest (l ++ [.normal ev']) := by
         rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le atSt.runsInit
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le atSt.runsInit
         (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun' atSt.inv atSt.v6_entries hkept'
         (le_of_eq hnow'.symm) hAt (Or.inl ⟨atSt.aged, hnow'⟩)

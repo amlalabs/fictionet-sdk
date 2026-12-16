@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathsHop
+import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 
 /-! The IPv4 first hop of a host that may hold a Redirect with no default router: the
 equivalences with the native lookup `hop4For`, over `ConfiguredPaths`. -/

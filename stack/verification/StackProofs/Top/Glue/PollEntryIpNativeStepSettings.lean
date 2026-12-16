@@ -50,7 +50,20 @@ theorem ipNativeEvolvedRuns_same {c₀ : Config} {es : List IpEvolvedEv} {st st'
     obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_settings step
     exact IpEvolvedState.SameSettings.trans ⟨a, b, c, d, e, f⟩ ih
 
+/-- Two runs of one log read the same host. -/
+theorem ipNativeEvolvedRuns_hostConfig_det
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
+    (h1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
+    s1.hostConfig c₀ = s2.hostConfig c₀ := by
+  have same := ipNativeEvolvedRuns_det h1 h2
+  obtain ⟨pa, p4, p6, pt, pk, pl⟩ := ipNativeEvolvedRuns_settings h1
+  obtain ⟨ra, r4, r6, rt, rk, rl⟩ := ipNativeEvolvedRuns_settings h2
+  exact IpEvolvedState.SameSettings.hostConfig ⟨pa.trans ra.symm, p4.trans r4.symm, p6.trans r6.symm,
+    pt.trans rt.symm, pk.trans rk.symm, pl.trans rl.symm⟩ same.1 same.2.1 same.2.2.2.2.2.2
+
 #print axioms IpEvolvedState.SameSettings.hostConfig
+#print axioms ipNativeEvolvedRuns_hostConfig_det
 #print axioms ipNativeEvolvedRuns_same
 
 end StackGlue.Poll

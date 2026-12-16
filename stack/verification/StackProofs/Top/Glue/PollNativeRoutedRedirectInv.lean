@@ -170,7 +170,7 @@ private theorem hop4WithStatic_eq_fallback_routed (c : Config) (e4 : List Cidr4)
         | none => fallbackHop4Routed c e4 sg := rfl
 
 private theorem hop4WithStatic_split_some_routed
-    {c : Config} {e4 : List Cidr4} {r4 : List routes.Route4}
+    {c : Config} {e4 : List Cidr4}
     {redir : Option (U32 × U32 × U8 × U32)} (usable : RedirUnicast e4 redir)
     {sg : Option U32} {src dst y : U32} {tos : U8}
     (hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)

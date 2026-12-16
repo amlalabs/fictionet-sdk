@@ -358,7 +358,7 @@ theorem ipNativeRoutedInv_header_v4
                     never := fun _ h => nomatch h }⟩
               · have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
                     (IpEffect.header4_now (ipMem R MB) cap hheader ready))
-                have hWrapCore := ipNativeRoutedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq
+                have hWrapCore := ipNativeEvolvedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq
                   httl_nz hsrc_ok hdst0 hdst_nlb hle_pay ready
                 refine ⟨.Now hd, {
                   header_eq := hhf, layer_header_eq := layer_header_of_host hhf
@@ -591,7 +591,7 @@ theorem ipNativeRoutedInv_header_v6
         have hbt : b = true := (Prod.mk.inj (Library.ok_inj (hwr.symm.trans hwr3))).1.trans hb3
         rw [hbt] at hwr; exact hwr
       obtain ⟨host_new, hwrap, hnow_new, hicmp_n, hfresh_new, hinv_new⟩ :=
-        ipNativeRoutedInv_wrap6_exact hinv (by simpa only [hdst_eq] using hMono) hsrc_eq hdst_eq hw
+        ipNativeEvolvedInv_wrap6_exact hinv (by simpa only [hdst_eq] using hMono) hsrc_eq hdst_eq hw
       let q' : Whole.State := { q with sent6 := q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))] }
       have hinv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
         { hinv_new with pmax := hinv_new.pmax.frame rfl rfl rfl }

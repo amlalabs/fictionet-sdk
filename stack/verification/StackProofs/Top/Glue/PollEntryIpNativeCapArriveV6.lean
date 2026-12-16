@@ -160,7 +160,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
     have hkeptOff : Kept r RfcFormIpReading.ipReading (l ++ []) (h ++ [.offered (.Packet (.Ipv6 p mc))]) := by
       simpa using cap_kept_pending_below (.Packet (.Ipv6 p mc)) atSt.kept
     have hnow_le : r.latest (l ++ []) ≤ s.host.now.val := by rw [List.append_nil, ← atSt.now_eq]
-    obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s) (st' := st)
+    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s) (st' := st)
       atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) atSt.inv atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx)
@@ -323,7 +323,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
       rcases hdone with ⟨hinv'Sh, hinv6'⟩ | ⟨ag, qaSh, ev2, sg6_2, q2Sh, hnow_tSh, hag, hsil⟩
       · have hInvCap' : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s' q' :=
           hInvFromSh q'Sh (hq'6.trans hq0_6) hinv'Sh
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q' })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q' })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hInvCap' hinv6'
           (by simpa [List.append_assoc] using hkept1a) hlat1_le.1 hAt1 hlat1_le.2
@@ -395,7 +395,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
           rw [hnow_t]; exact cap_v6_latest_le_of_at h576 (by rw [← atSt.now_eq, hclk]; exact Nat.le_max_right _ _) hAt2
         have hInvCap2 : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s' q2 :=
           hInvFromSh q2Sh ((hq2_6.trans hqa_6).trans (hq'6.trans hq0_6)) hsil.inv
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q2 })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q2 })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun2 hInvCap2 hsil.table hkept2 hlat2_le hAt2 (Or.inr hnow_t)
         exact ⟨es', (fun _ => ⟨c, e4, e6, [], [], st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩
@@ -412,7 +412,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
           (by rw [hdwnE]; exact .nil)
       have hInvCap' : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s' q' :=
         hInvFromSh q'Sh (hq'6.trans hq0_6) hinv'Sh
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q' })
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q' })
         atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hInvCap' hinv6' hkept1 hlat1_le.1 hAt1 hlat1_le.2
       have hupward : ∃ up, u = .Upward up := by cases hu : u with | Upward up => exact ⟨up, rfl⟩ | ProbeDue _ _ => rw [hu] at hru; exact False.elim hru

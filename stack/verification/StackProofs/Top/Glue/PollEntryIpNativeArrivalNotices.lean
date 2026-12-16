@@ -298,7 +298,8 @@ theorem ipNativeEvolvedRel_notice_parameters
         mtu := by show host.six.len.val ≠ 0 → 1280 ≤ host.config.mtu.val; rw [hsix1, hcfg1]; exact hfit0.mtu }
     obtain ⟨s2, post⟩ := apply6_static_spec
       { s with host := { host with six := { host.six with router := p_.router } } } (callNow now) r6
-      hinv1.memLaws hinv1.sixLen hfit1 hinv1.sixValid hinv1.routes6Take q'.owed hinv1.owed hinv1.icmpCountHalf
+      hinv1.memLaws hinv1.sixLen hfit1 hinv1.sixValid hinv1.routes6Take hinv1.anyOff
+      q'.owed hinv1.owed hinv1.icmpCountHalf
     have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 := by
       unfold Ip.router6; have hb : (host.six.router != p_.router) = true := by simpa using hsame
       simp only [hb, ↓reduceIte]; exact post.run
@@ -386,7 +387,7 @@ private theorem ipNativeEvolvedAt_address_changed
   obtain ⟨s2, post⟩ := apply6_static_spec { s with host := { s.host with six := six1 } } (callNow now) r6
     atSt.inv.memLaws (by rw [hlen]; exact atSt.inv.sixLen) hfit1
     (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact atSt.inv.sixValid)
-    atSt.inv.routes6Take st.q.owed atSt.inv.owed atSt.inv.icmpCountHalf
+    atSt.inv.routes6Take atSt.inv.anyOff st.q.owed atSt.inv.owed atSt.inv.icmpCountHalf
   have h6 := hRun s2 post.run
   let rep := RfcFormIpReading.ipAddressReportOf r_
   refine ipNativeEvolvedAt_reconfig6_arrives atSt s st.q atSt.inv rfl rfl rfl six1 haddr hlen hfit1

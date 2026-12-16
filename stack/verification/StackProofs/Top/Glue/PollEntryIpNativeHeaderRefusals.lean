@@ -514,9 +514,9 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4_provisional
       simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
         RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire]
     obtain ⟨sg4, hLpm, hfh⟩ := ipNative_firstHop4_of_configuredHop4_some_provisional
-      (e6 := e6) (g4 := g4) (g6 := g6) atSt.inv.paths hConf
+      (e6 := e6) (g4 := st.groups4) (g6 := st.groups6) atSt.inv.paths hConf
     let view := staticRoutePathView st.q.paths (redirOf s.host) false
-    have hnofit := ipNative_send4_no_fit_of_tooLarge (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
+    have hnofit := ipNative_send4_no_fit_of_tooLarge (e4 := e4) (e6 := e6) (g4 := st.groups4) (g6 := st.groups6)
       (sg4 := sg4) (st := view) hdst_eq hgt hcap
     have hbuilt := ipNative_header_tooLarge_v4_built atSt.inv hdst_eq hsrc_eq hHeader
       (view.floorHeld (sendKey (sendOf rq [])))

@@ -61,11 +61,11 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
     (hcfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st.addrs4 = e4) (hroutes4 : st.routes4 = r4) (hroutes6 : st.routes6 = r6)
     (hruns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm)
     (hkept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (hnow_eq : s.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l)
     (hnow_ge : min now.val (U64.max - 1) ≤ s.host.now.val)
-    (hd : V4HeldNative c e4 e6 r4 r6 g4 g6 s st.q) :
+    (hd : V4HeldNative c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) :
     Machines.Calls.HeldThen (ipTakes R MB) (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀)
       RfcFormIpReading.ipBackUp (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now := by
   set r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -80,10 +80,10 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
     congr 1
   obtain ⟨sRel, owe0, hrel_none, hinv_rel0, _, hsame0, _⟩ := v4_held_native_release_of_lt_576 hd hlt_c now none
   obtain ⟨hsRel_host, howe0_nil⟩ := hsame0 (Or.inl rfl)
-  have hinv_rel : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 sRel qRel := by simpa [howe0_nil, hflt] using hinv_rel0
-  have hhc : st.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+  have hinv_rel : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel qRel := by simpa [howe0_nil, hflt] using hinv_rel0
+  have hhc : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv_rel.six
-  have hinv6_rel : ReasmV6Inv (hostOf c e4 e6 g4 g6) qRel.reasm :=
+  have hinv6_rel : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) qRel.reasm :=
     fun k0 r0 hm hk0 => hinv6 k0 r0 (List.mem_filter.mp hm).1 hk0
   have hsound0 : ∀ k0 r0, (k0, r0) ∈ st.q.reasm → (¬ ∃ n z, Finished r0 n z) → IpLayerRuns.Sound r0 := by
     intro k0 r0 hm hunf
@@ -95,7 +95,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
     · exact hinv_rel.sound k0 r0 (List.mem_filter.mpr ⟨hm, decide_eq_true hkeq⟩)
   obtain ⟨ev_comp, u', hstep_comp, hcomp_bel, hcomp_abv, hcomp_up, hcomp_dwn, hcomp_tm, hru_comp⟩ :
       ∃ ev_comp u',
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q ev_comp qRel ∧
+        Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev_comp qRel ∧
         ipEvolvedBelow c₀ (.normal ev_comp) = [] ∧ ipEvolvedAbove c₀ (.normal ev_comp) = [] ∧
         ipEvolvedUp c₀ (.normal ev_comp) = [u'] ∧ ipEvolvedDown c₀ (.normal ev_comp) = [] ∧
         (ipEvolvedTime c₀ (.normal ev_comp) = none ∨ ipEvolvedTime c₀ (.normal ev_comp) = some s.host.now.val) ∧
@@ -112,7 +112,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
           hd.fullEq, hd.linkEq, hp1, hia.1, hri, st.q.paths, st.q.owed, ha, IpLayerRedirect.rerouted_refl _ _ _,
           by simp [qRel, hd.heldEq, RfcFormIpReading.ipHostChoices]⟩,
         rfl, rfl, rfl, rfl, Or.inr rfl, hru⟩
-  have hstep_drop : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+  have hstep_drop : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
       (.releaseHeld s.host.now.val hd.k (some (wire hd.unit.val, castOf hd.cast))) qRel :=
     ⟨hd.heldEq, hd.r, hd.n, hd.z, st.q.paths, st.q.pmtu4, hd.memQ, hd.finished,
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
@@ -142,7 +142,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
       intro x hx tx htx; simp at hx; subst hx; change some s.host.now.val = some tx at htx; injection htx with htx; omega
     have hnowD : r.latest (l ++ [evD]) ≤ sRel.host.now.val := by
       rw [hsRel_host, IpLayerTop.latest_append, latest_singleton_some r evD s.host.now.val rfl, ← hnow_eq, Nat.max_self]
-    obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := sRel) (st' := { st with q := qRel })
+    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := sRel) (st' := { st with q := qRel })
       hrun0 hsound0 hcfgBase haddrs4 hroutes4 hroutes6
       hrunD hinv_rel hinv6_rel hkeptD hnowD hAtD (Or.inr (by rw [hsRel_host, hclk_eq]))
     exact ⟨sRel, es', hrel_none, ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
@@ -163,7 +163,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
       · rw [hts] at hty; injection hty with hty; omega
     constructor
     · -- Accepted (`release s now none`)
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := sRel) (st' := { st with q := qRel })
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := sRel) (st' := { st with q := qRel })
         hrun0 hsound0 hcfgBase haddrs4 hroutes4 hroutes6
         hrun_comp hinv_rel hinv6_rel hkept_up (le_of_eq hnow_comp.symm) hAt_comp (Or.inr (by rw [hsRel_host, hclk_eq]))
       exact ⟨sRel, es', hrel_none, ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
@@ -178,7 +178,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
           | Error pr e =>
             obtain ⟨sRel2, owe2, hrel_sn, hinv_rel20, _, hsame2, _⟩ := v4_held_native_release_of_lt_576 hd hlt_c now (some none)
             obtain ⟨hsRel2_host, howe2_nil⟩ := hsame2 (Or.inr rfl)
-            have hinv_rel2 : IpNativeEvolvedInv c e4 e6 r4 r6 st''.groups4 st''.groups6 sRel2 qRel := by simpa [howe2_nil, hflt] using hinv_rel20
+            have hinv_rel2 : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel2 qRel := by simpa [howe2_nil, hflt] using hinv_rel20
             let evE : IpEvolvedEv := .normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf e))
             have hrun2a : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
                 ((l ++ [.normal ev_comp]) ++ [evE]) { st with q := qRel } :=
@@ -205,7 +205,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
             have hnow2 : r.latest (l ++ [.normal ev_comp, evE]) ≤ sRel2.host.now.val := by
               rw [show l ++ [.normal ev_comp, evE] = (l ++ [.normal ev_comp]) ++ [evE] by simp,
                   IpLayerTop.latest_append, latest_singleton_none r evE rfl, Nat.max_zero, ← hnow_comp, hsRel_host, hsRel2_host]
-            obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := sRel2) (st' := { st with q := qRel })
+            obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := sRel2) (st' := { st with q := qRel })
               hrun0 hsound0 hcfgBase haddrs4 hroutes4 hroutes6
               hrun2 hinv_rel2 hinv6_rel hkept2 hnow2 hAt2 (Or.inr (by rw [hsRel2_host, hclk_eq]))
             exact ⟨none, ip_held_refused_error_v4_low s pr e, sRel2, es', hrel_sn,
@@ -213,7 +213,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
           | Transport pr dg =>
             obtain ⟨hw_dg, hcast_dg⟩ := hd.transportEq pr dg hu
             obtain ⟨sRel2, owe2, hrel_p, hinv_rel20, _, _, hrf_step⟩ := v4_held_native_release_of_lt_576 hd hlt_c now (some (some .Protocol))
-            have hinv_rel2 : IpNativeEvolvedInv c e4 e6 r4 r6 st''.groups4 st''.groups6 sRel2 { qRel with owed := qRel.owed ++ owe2 } := by
+            have hinv_rel2 : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel2 { qRel with owed := qRel.owed ++ owe2 } := by
               simpa [qRel, hflt] using hinv_rel20
             obtain ⟨hnow_rel2, hstep2⟩ := hrf_step .Protocol rfl
             have hnow_eq_clk : sRel2.host.now.val = r.clock l now := by rw [hnow_rel2, hclk_eq]; omega
@@ -248,7 +248,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
               rw [show l ++ [.normal ev_comp, evH] = (l ++ [.normal ev_comp]) ++ [evH] by simp,
                   IpLayerTop.latest_append, latest_singleton_some r evH (r.clock l now) rfl,
                   ← hnow_comp, hsRel_host, ← hclk_eq, hnow_eq_clk, Nat.max_self]
-            obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := sRel2)
+            obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := sRel2)
               (st' := { st with q := { qRel with owed := qRel.owed ++ owe2 } })
               hrun0 hsound0 hcfgBase haddrs4 hroutes4 hroutes6
               hrun2 hinv_rel2 hinv6_rel hkept2 hnow2 hAt2 (Or.inr hnow_eq_clk)
@@ -256,7 +256,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
               by rw [hu] at atSt'; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
       · obtain ⟨hw_dg, hcast_dg⟩ := hd.transportEq pr dg hu_eq
         obtain ⟨sRel2, owe2, hrel_p, hinv_rel20, _, _, hrf_step⟩ := v4_held_native_release_of_lt_576 hd hlt_c now (some (some .Port))
-        have hinv_rel2 : IpNativeEvolvedInv c e4 e6 r4 r6 st''.groups4 st''.groups6 sRel2 { qRel with owed := qRel.owed ++ owe2 } := by
+        have hinv_rel2 : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel2 { qRel with owed := qRel.owed ++ owe2 } := by
           simpa [qRel, hflt] using hinv_rel20
         obtain ⟨hnow_rel2, hstep2⟩ := hrf_step .Port rfl
         have hnow_eq_clk : sRel2.host.now.val = r.clock l now := by rw [hnow_rel2, hclk_eq]; omega
@@ -291,7 +291,7 @@ theorem ipNativeEvolvedRel_heldThen_v4_of_lt_576
           rw [show l ++ [.normal ev_comp, evH] = (l ++ [.normal ev_comp]) ++ [evH] by simp,
               IpLayerTop.latest_append, latest_singleton_some r evH (r.clock l now) rfl,
               ← hnow_comp, hsRel_host, ← hclk_eq, hnow_eq_clk, Nat.max_self]
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := sRel2)
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := sRel2)
           (st' := { st with q := { qRel with owed := qRel.owed ++ owe2 } })
           hrun0 hsound0 hcfgBase haddrs4 hroutes4 hroutes6
           hrun2 hinv_rel2 hinv6_rel hkept2 hnow2 hAt2 (Or.inr hnow_eq_clk)

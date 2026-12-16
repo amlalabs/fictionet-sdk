@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
 
 /-! Core low-MTU (`68..575`) IPv6 arrival primitives directly on
@@ -441,8 +442,8 @@ theorem ipNativeEvolved_close_le
     (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
     (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st')
-    (hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q)
-    (hinv6' : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm)
+    (hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' st'.q)
+    (hinv6' : ReasmV6Inv (hostOf c e4 e6 st'.groups4 st'.groups6) st'.q.reasm)
     (hkept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
     (hnow_le : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s'.host.now.val)
     (hAt : (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
@@ -451,7 +452,8 @@ theorem ipNativeEvolved_close_le
     ∃ es' st'',
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es') (h ++ xs) st'' ∧
       (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es' ∧
-      Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t := by
+      Machines.Calls.OnTime (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t ∧
+      st''.groups4 = st'.groups4 ∧ st''.groups6 = st'.groups6 := by
   have hMtu : c.mtu = c₀.mtu := by rw [hcfgBase]
   have hrunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hruns'
@@ -461,9 +463,9 @@ theorem ipNativeEvolved_close_le
       runs := hruns', inv := hinv', v6_entries := hinv6', kept := hkept'
       now_eq := hnow_eq, aged := haged },
       hAt, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.heldNone
-        (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt⟩
+        (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt, rfl, rfl⟩
   · obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ := hinv'.age_step s'.host.now.val hinv'.agedLe (le_refl _)
-    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
@@ -493,7 +495,7 @@ theorem ipNativeEvolved_close_le
       runs := hrunsA, inv := hInvQa, v6_entries := by rw [hShape]; exact hinv6'
       kept := hkeptA, now_eq := hnowA, aged := by rw [hShape] },
       hAtA, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInitA hInvQa.heldNone
-        (fun f hf => by rw [← hMtu]; exact hInvQa.owedWire f hf) hAtA⟩
+        (fun f hf => by rw [← hMtu]; exact hInvQa.owedWire f hf) hAtA, rfl, rfl⟩
 
 /-- Control-only witness on `ipNativeEvolvedRfc`: since `IpNativeEvolvedRuns`
 is deterministic, `Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b` at the
@@ -508,11 +510,7 @@ theorem controlOnly_of_nativeEvolvedAt
     {b : Whole.Below} (hCtrl : Whole.controlOnly (hostOf c e4 e6 st.groups4 st.groups6) [] b) :
     (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).controlOnly l b := by
   intro st' hRun'
-  have hEq := ipNativeEvolvedRuns_det atSt.runsInit hRun'
-  have hhc : st'.hostConfig c₀ = st.hostConfig c₀ := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [← hEq.1, ← hEq.2.1, ← hEq.2.2.2.2.2.2]
-  rw [hhc, atSt.hostConfig_eq]; exact hCtrl
+  rw [ipNativeEvolvedRuns_hostConfig_det hRun' atSt.runsInit, atSt.hostConfig_eq]; exact hCtrl
 
 /-- Preserve `LeftOwed` backward across a monotone `Host.set_now`. -/
 theorem native_leftOwed_of_set_now

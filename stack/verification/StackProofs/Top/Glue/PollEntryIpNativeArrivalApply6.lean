@@ -150,7 +150,7 @@ theorem ipNativeEvolvedInv_reconfig_static
     icmpSizeMax := by rw [hsize]; exact hinv.icmpSizeMax
     owedWire := hOwedWire'
     limit := hinv.limit, limit4 := hinv.limit4, limitLeNow := hinv.limitLeNow, nowBelowMax := hinv.nowBelowMax
-    paths := pathsInv_strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
+    paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
     ident4Valid := hinv.ident4Valid, ident4Clock := hinv.ident4Clock
     ident4Deadline := hinv.ident4Deadline, sent4Ids := hinv.sent4Ids, heldNone := hinv.heldNone
     anyIpOff := hinv.anyIpOff
@@ -164,9 +164,24 @@ theorem ipNativeEvolvedInv_reconfig_static
       obtain ⟨e6s, v6, hcnt, hpth, hok⟩ := hinv.pmtu
       exact ⟨e6s, v6, hcnt, by simpa [strip6] using hpth, hok⟩
     pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4
-    sixLen := by rw [hlen]; exact hinv.sixLen, six := hSix'
+    sixLen := by rw [hlen]; exact hinv.sixLen, six := .of_sixRel_held hSix' (by
+      have held := assignedFrom_length_le six1 (by rw [hlen]; exact hinv.sixLen)
+      have room : six1.len.val ≤ s.host.address_limits.2.val := hfit.limit
+      have arena : six1.len.val ≤ 4 := hfit.arena
+      rw [assignedFrom, List.length_append]
+      refine Nat.le_min.mpr ⟨by omega, ?_⟩
+      change _ ≤ s.host.address_limits.2.val
+      omega)
     sixValid := by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid
     holdNone := hinv.holdNone }
+
+/-- `any_ip` is off on the host of the invariant. -/
+theorem IpNativeEvolvedInv.anyOff
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : s.host.config.any_ip = false :=
+  (congrArg Config.any_ip hinv.cfgEq).trans hinv.anyIpOff
 
 /-- Native `Host.link_parameters` on `IpNativeEvolvedInv` across the full
 `68..65535` device MTU range. -/

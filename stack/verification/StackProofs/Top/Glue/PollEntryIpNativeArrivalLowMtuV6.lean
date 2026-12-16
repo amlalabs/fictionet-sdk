@@ -153,7 +153,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
       · left; exact ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged],
           by change h0.now.val = _; rw [List.append_nil, hnw, atSt.now_eq]⟩
       · exact Or.inr hnw
-    obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := s0) (st' := st)
+    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s0) (st' := st)
       hrun0 hsound0 atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
     exact ⟨rfl,
@@ -308,7 +308,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
               rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_none r ev1 ht0', Nat.max_zero, hnw]; exact hl0
             · right; rw [hnw, hs1t]
           · exact Or.inr hnw
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := s') (st' := st1)
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s') (st' := st1)
           hrun0 hsound0 atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
           hrun1 hinv' hinv6' hkept1 hlat1_le hAt1 hsync1
         exact ⟨es', fun _ => ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩
@@ -376,7 +376,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
         have hlat2_le : r.latest (l ++ (pre ++ [ev1] ++ ag.map .normal ++ [ev2'])) ≤ s'.host.now.val := by
           rw [hs'_t, IpLayerTop.latest_append]
           exact max_le (by rw [← atSt.now_eq, hclk]; exact Nat.le_max_right _ _) (latest_le_of_at hAt2)
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := s') (st' := st2)
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s') (st' := st2)
           hrun0 hsound0 atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
           hrun2 hsilent.inv hsilent.table hkept2 hlat2_le hAt2 (Or.inr hs'_t)
         exact ⟨es', fun _ => ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩
@@ -401,7 +401,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
             rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_none r ev1 ht0', Nat.max_zero, hnw]; exact hl0
           · right; rw [hnw, hs1t]
         · exact Or.inr hnw
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := s') (st' := st1)
+      obtain ⟨es', st'', atSt', hAt', hOn', hG4, hG6⟩ := ipNativeEvolved_close_le (s' := s') (st' := st1)
         hrun0 hsound0 atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
         hrun1 hinv' hinv6' hkept1 hlat1_le hAt1 hsync1
       refine ⟨es', fun _ => ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn', (fun h0 => by cases h0), fun u0 hu0 why hbu => ?_⟩
@@ -410,7 +410,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
           40 ≤ dg.packet.length ∧ byteAt (wire dg.packet.val) 0 / 16 = 6 ∧
           ∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire dg.packet.val) pr0 pos0 := fun pr dg hu_eq => by
         obtain ⟨h40d, hv6d, ⟨pos0, hacc0⟩, _⟩ := htr_props pr dg hu_eq
-        exact ⟨h40d, hv6d, pr.val, pos0, hacc0⟩
+        exact ⟨h40d, hv6d, pr.val, pos0, by rw [hG4, hG6]; exact hacc0⟩
       have hupw : ∃ up, u = .Upward up := by
         cases hu_c : u with
         | Upward up => exact ⟨up, rfl⟩

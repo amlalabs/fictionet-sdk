@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeConfigureInstalls4
 import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrder
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
@@ -269,71 +270,18 @@ theorem orderWitness_stack_configure_accepts
     have hvt : valid = true := Result.ok_injective (hValid.symm.trans (orderWitness_addrs_valid_true s4 s6 hs4_eq hs6_eq))
     subst hvt
     simp only [↓reduceIte] at hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg; obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg; obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg; obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg; obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg; obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg; obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg; obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg; obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    exact Bool.noConfusion (Prod.mk.inj (Result.ok_injective hcfg)).1
+    iterate 15 obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
+    exact absurd (Library.ok_pair_inj hcfg).1 (by decide)
 
 private theorem orderWitness_liveAddrs4_eq
     {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {routing : Routing}
     (bounds : IpNativeLiveBounds before.ip) (hlim4 : 1 ≤ before.ip.host.address_limits.1.val)
     (hcfg : Stack.configure before orderWitnessAddrs4 1#usize addrs6 0#usize routing = ok (true, out)) :
     liveAddrs4 out.ip = [orderWitnessCidr4] := by
-  obtain ⟨⟨steps⟩, -, -, -, -⟩ := stack_configure_factor hcfg
-  rcases steps with ⟨len4, _, _, _, _, host1, _, _, _, _, _, _, _,
-    host2, ip1, ip2, _, hLen4, _, _, _, _, _, hLoop1, _, _, _, _, hRoutes, hConfigured, hConfigure6, _, _, _, hIpEq⟩
-  have hl4 : len4 = 1#usize := UScalar.eq_of_val_eq (by simpa using StackEffect.address_count_val hLen4)
-  subst hl4
-  rw [Stack.configure_loop1] at hLoop1
-  simp only [show (0#usize < 1#usize) by decide, ↓reduceIte] at hLoop1
-  have hidx0 : Array.index_usize orderWitnessAddrs4 0#usize = ok orderWitnessCidr4 := by
-    obtain ⟨x, hx, hxv⟩ := ok_of_spec (Array.index_usize_spec orderWitnessAddrs4 0#usize (by scalar_tac))
-    rw [hx, show x = orderWitnessCidr4 by simpa [orderWitnessAddrs4, Array.make] using hxv]
-  rw [hidx0, bind_ok] at hLoop1
-  obtain ⟨⟨added, host01⟩, hadd, hLoop1a⟩ := Library.bind_ok_inv hLoop1
-  have hb0 := (apply_clearAddrs4_exact bounds.toLiveBounds).2.2.2.2.2.2.2.2.2
-  obtain ⟨added', ip01, hadd', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hAddT, _, hAddMust⟩ :=
-    apply_add4_exact hb0 orderWitnessCidr4
-  have hEqAdd := Prod.mk.inj (Result.ok_injective (hadd.symm.trans hadd'))
-  have hHost01Eq : host01 = ip01.host := hEqAdd.2
-  have hMustTrue : added' = true := hAddMust (by show (0#usize).val < 4; decide)
-    (by change 0 < before.ip.host.address_limits.1.val; omega)
-    (fun sl hsl => orderWitness_addrs_valid_true sl (Array.to_slice (Std.Array.empty Cidr6))
-      (by simpa [liveAddrs4] using hsl) (by simp [Array.val_to_slice, Std.Array.empty]))
-  have hAddedTrue : added = true := hEqAdd.1.trans hMustTrue
-  subst hAddedTrue
-  have hLive01 : host01.v4.val.take host01.v4_len.val = [orderWitnessCidr4] := by
-    rw [hHost01Eq]; simpa [liveAddrs4] using (hAddT hMustTrue).1
-  obtain ⟨⟨host02, _, _, _⟩, hif, hLoop1b⟩ := Library.bind_ok_inv hLoop1a
-  have hhost02 : host02 = host01 := by
-    simp only [↓reduceIte] at hif
-    obtain ⟨⟨h_, _, _⟩, hif2, hret⟩ := Library.bind_ok_inv hif
-    have hh0 : host02 = h_ := (Prod.mk.inj (Result.ok_injective hret)).1.symm
-    simp only [orderWitnessCidr4, show (24#u8 < 31#u8) by decide, ↓reduceIte] at hif2
-    obtain ⟨_, _, hif2⟩ := Library.bind_ok_inv hif2
-    obtain ⟨⟨_, _⟩, _, hif2⟩ := Library.bind_ok_inv hif2
-    have hh1 : h_ = host01 := (Prod.mk.inj (Result.ok_injective hif2)).1.symm
-    exact hh0.trans hh1
-  subst hhost02
-  obtain ⟨_, _, hLoop1c⟩ := Library.bind_ok_inv hLoop1b
-  obtain ⟨i1, hi1, hLoop1d⟩ := Library.bind_ok_inv hLoop1c
-  have hi1_eq : i1 = 1#usize := Result.ok_injective (hi1.symm.trans orderWitness_add01)
-  subst hi1_eq
-  rw [Stack.configure_loop1] at hLoop1d
-  simp only [show ¬ (1#usize < 1#usize) by decide, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hLoop1d
-  obtain ⟨rfl, -, -, -⟩ := hLoop1d
-  have hrk := install_routes_keeps hRoutes
-  have hcfk : ip1.host.v4 = host2.v4 ∧ ip1.host.v4_len = host2.v4_len := by
-    unfold Ip.configured at hConfigured
-    obtain ⟨⟨_, _⟩, _, hConfigured⟩ := Library.bind_ok_inv hConfigured; obtain ⟨_, _, hConfigured⟩ := Library.bind_ok_inv hConfigured
-    obtain ⟨⟨_, _⟩, _, hConfigured⟩ := Library.bind_ok_inv hConfigured; obtain ⟨_, _, hConfigured⟩ := Library.bind_ok_inv hConfigured
-    obtain ⟨⟨_, _⟩, _, hConfigured⟩ := Library.bind_ok_inv hConfigured
-    have := Result.ok_injective hConfigured; subst this; exact ⟨rfl, rfl⟩
-  have hc6k := ip_configure6_keeps hConfigure6
-  unfold liveAddrs4
-  rw [hIpEq, hc6k.2.1, hc6k.2.2.1, hcfk.1, hcfk.2, hrk.2.2.1, hrk.2.2.2.1]
-  exact hLive01
+  rw [native_configure_installs4 bounds.toLiveBounds hcfg]
+  have room : 1 ≤ room4 before.ip := by unfold room4; omega
+  rw [List.take_of_length_le (by simpa [orderWitnessAddrs4, Array.make] using room)]
+  simp [orderWitnessAddrs4, Array.make]
 
 /-- **Real accepted-configuration witness in both route orders:**
 starting from any `IpNativeEvolvedAt` stack with capacity for at least 1 IPv4

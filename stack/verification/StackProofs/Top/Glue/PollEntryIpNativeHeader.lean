@@ -443,7 +443,7 @@ theorem ipNativeEvolvedRel_header_exact_inv
     (hFresh : Last6Fresh (liveRoutes6 s) s) :
     ∃ c e4 e6 r4 r6 st o,
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st ∧
-      IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s st.q rq o := by
+      IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   cases hdst : rq.destination with
   | V4 da =>
@@ -474,13 +474,13 @@ structure IpNativeStaticHeaderRouteObligation
   routedV4 : ∀ da, rq.destination = .V4 da → liveRoutes4 s ≠ [] →
     (∀ c e4 e6 r4 r6 st o,
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s st.q rq o →
+      IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
   routedV6 : ∀ da, rq.destination = .V6 da → liveRoutes6 s ≠ [] →
     Last6Fresh (liveRoutes6 s) s ∧
     (∀ c e4 e6 r4 r6 st o,
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s st.q rq o →
+      IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
 
 /-- Full `68..65535` header clause on `IpNativeEvolvedRel` discharging empty-route

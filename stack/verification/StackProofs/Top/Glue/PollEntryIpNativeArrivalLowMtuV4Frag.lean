@@ -96,7 +96,6 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
     have ht : t = max (callNow now).val s.host.now.val := by rw [hclk, callNow_val]
     have ht_lt : t < U64.max := by rw [hclk]; have := atSt.inv.nowBelowMax; omega
     have hmtu0 : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-    have htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by rw [atSt.cfgBase]
     have hok1280 : ConfigOk { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 := atSt.inv.cfgOk.toConfigOkWithMtu1280
     obtain ⟨s4, hs4, hs4le, hs4eq⟩ := atSt.inv.addr4
     obtain ⟨hwf, hclean, _, _, hhl, htl, htos, hid, _, hmf, hfo, _, hpr, hsrc, hdst⟩ := htaken.1
@@ -122,7 +121,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) atSt.runs
       have := (ipNativeEvolvedRuns_specInv hrunInit).2 e.1 e.2 n z he hf
       rw [atSt.inv.heldNone] at this; simp at this
-    obtain ⟨a, s', hfp⟩ := v4_fragment_native atSt.inv atSt.v6_entries hunf hmtu0 htimeout0
+    obtain ⟨a, s', hfp⟩ := v4_fragment_native atSt.inv atSt.v6_entries hunf hmtu0
       ready.noStale4 ready.noRedir4 ready.noBcastTie4 (callNow now) t ht ht_lt link p hdr
       hot hwf hclean addressed fragmented hhl htl htos hid hfo hmf hpr hsrc hdst
     have harr : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
@@ -198,7 +197,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
         rcases hsyncPre with ⟨hag, _⟩ | hst_t
         · exact Or.inl ⟨hag, hnow1⟩
         · exact Or.inr hst_t
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := s1) (st' := st0)
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s1) (st' := st0)
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv1 hinv6_1 hkept1 (le_of_eq hnow1.symm) hAt1 hsync1
       exact ⟨es', (fun _ => by rw [hs1_eq]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩
@@ -236,7 +235,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       · have hrun1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
             (l ++ (pre ++ [.normal ev1])) { st0 with q := q1 } := by
           simpa [List.append_assoc] using hrun1a
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := s') (st' := { st0 with q := q1 })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s') (st' := { st0 with q := q1 })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv' hinv6'
           (by simpa [List.append_assoc] using hkept1a) (by simpa [List.append_assoc] using le_of_eq hnow1a.symm) hAt1a (Or.inr hnow_t)
@@ -294,7 +293,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
           rcases htm2_opt with htn | hts
           · rw [latest_singleton_none r ev2E htn, Nat.max_zero]
           · rw [latest_singleton_some r ev2E t hts, hnow_t, Nat.max_self]
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := s') (st' := { st0 with q := q2 })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s') (st' := { st0 with q := q2 })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
           (by simpa [List.append_assoc] using hrun2a) hsil.inv hsil.v6_entries hkept2 hnow2 hAt2 (Or.inr hnow_t)
@@ -400,7 +399,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
         have : s1.host.now.val ≤ t := by
           rw [hnowPre]; exact native_latest_le_of_at (by rw [← atSt.now_eq, hclk]; exact Nat.le_max_right _ _) hAtPre
         omega
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeEvolved_close_le (s' := s') (st' := { st0 with q := q' })
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s') (st' := { st0 with q := q' })
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv' hinv6' hkept1 hnow1 hAt1 (Or.inr hnow_t)
       exact ⟨es', (fun _ => ⟨c, e4, e6, r4, r6, st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩

@@ -86,13 +86,14 @@ structure CapEmptyPrepareStagesPost
     ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = some (callNow now).val
   meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
     st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six
+  same : st2.SameSettings st
   aged_nil : E = [] → st2.q.aged = st.q.aged
-  hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 g4 g6
-  inv3 : IpNativeCapInv c e4 e6 [] [] g4 g6 s3 st2.q
-  inv6_2 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st2.q.reasm
+  hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st2.groups4 st2.groups6
+  inv3 : IpNativeCapInv c e4 e6 [] [] st2.groups4 st2.groups6 s3 st2.q
+  inv6_2 : ReasmV6Inv (hostOf c e4 e6 st2.groups4 st2.groups6) st2.q.reasm
   now_or : s3.host.now = s.host.now ∨ s3.host.now = callNow now
   moves_now : E ≠ [] → s3.host.now = callNow now
-  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
+  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 st2.groups4 st2.groups6) kr.1
   o_nil_if_owed_nil : st2.q.owed = [] → o = none
   owed_of_left : LeftOwed (ipMem R MB) s.host (callNow now) → st1.q.owed ≠ []
   some_of_owed : s.deferred_at = core.num.U64.MAX → s.retry = none → st2.q.owed ≠ [] → o.isSome
@@ -225,9 +226,9 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
         idPost, hinv0p, .nil rfl, (fun _ h => nomatch h),
         ⟨rfl, rfl, rfl, rfl, rfl⟩, (fun h6 => absurd (by simp [h6]) learned),
         (fun h6 => absurd (by simp [h6]) learned), h0p_or, le_rfl, fun h => absurd rfl h⟩
+  have same_a := ipNativeEvolvedRuns_same hrun_a
   have hHost_a : st_a.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [hqa_shape.1, hqa_shape.2.1, show st_a.q.six = stSh.q.six by rw [hqa_shape.2.2.2.2]]; exact hHost
+    exact (same_a.hostConfig hqa_shape.1 hqa_shape.2.1 (by rw [hqa_shape.2.2.2.2])).trans hHost
   have hc_le : h0c.now.val ≤ (callNow now).val := hc_or.elim (fun h1 => by rw [h1]; omega) (fun h1 => by rw [h1])
   -- Stage 5: conditional `Host.settle_owed`.
   obtain ⟨h1, st1Sh, es_drop, hset_ok, hinv1, hrun_d, hsil_d, hst1_meta, h1_pm6, h1_hp6, h1_pme,
@@ -316,10 +317,10 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
           exact UScalar.eq_of_val_eq (by rw [P.now_eq hd, hmin]; exact Nat.max_eq_left hc_le)),
         fun _ => ⟨P.entries, P.active, P.entries_read, P.active_read, hpf⟩, owedOfLeft⟩
   have h1_le : h1.now.val ≤ (callNow now).val := h1_or.elim (fun h1' => by rw [h1']; omega) (fun h1' => by rw [h1'])
-  have hHost1 : st1Sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [hst1_meta.1, hst1_meta.2.1, show st1Sh.q.six = st_a.q.six by rw [hst1_meta.2.2.2.2],
-        show st_a.q.six = stSh.q.six by rw [hqa_shape.2.2.2.2]]; exact hHost
+  have same1 := (ipNativeEvolvedRuns_same hrun_d).trans same_a
+  have hHost1 : st1Sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
+    (same1.hostConfig hst1_meta.1 hst1_meta.2.1
+      (by rw [hst1_meta.2.2.2.2, hqa_shape.2.2.2.2])).trans hHost
   have hq1_reasm : st1Sh.q.reasm = st.q.reasm := by rw [hst1_meta.2.2.2.2, hqa_shape.2.2.2.2]; rfl
   have hinv6_1 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st1Sh.q.reasm := by rw [hq1_reasm]; exact hinv6
   have hclean1 : IpNativeStaticRoutes4Clean e4 [] { sSh with host := h1 } st1Sh.q.paths :=
@@ -373,7 +374,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
         · congr 1; exact UScalar.eq_of_val_eq (by have : ¬ h1.now.val < (callNow now).val := hgt; omega)
       by_cases hdue : sSh.reasm.earliest ≤ callNow now
       · obtain ⟨s2Sh, st2Sh, es2, hp⟩ := ipNativeEvolvedInv_expire (callNow now)
-          (by rw [hst1_meta.1]; exact atSt.cfgBase) hHost1
+          (by rw [same1.settings c₀, hst1_meta.1]; exact atSt.cfgBase) hHost1
           (hst1_meta.2.1.trans atSt.addrs4Eq) (hst1_meta.2.2.1.trans atSt.routes4Eq) (hst1_meta.2.2.2.1.trans atSt.routes6Eq)
           hinv1 hinv6_1 hclean1 hunf1 h1_le hcall_lt
         have h2_or' : s2Sh.host.now = sSh.host.now ∨ s2Sh.host.now = callNow now := by
@@ -538,10 +539,12 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
     cap_runs_append atSt.runs hrun_E_real
   have hInvCap3 : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s3 st2.q :=
     atSt.inv.of_shadowStep hSix3 hLim3 hSt2ShSix (hShEq3.symm ▸ hinv3Sh)
+  have same2Sh := (ipNativeEvolvedRuns_same hrun_e).trans same1
+  have same2 : st2.SameSettings st :=
+    ⟨same2Sh.anyIp, same2Sh.groups4, same2Sh.groups6, same2Sh.timeout4, same2Sh.kept4, same2Sh.leastTimeout4⟩
   have hHost2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    have h2sh : st2Sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-      rw [hst2_meta.1, hst2_meta.2.1, hst2_meta.2.2.2.2.1]; exact hHost
+    have h2sh : st2Sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
+      (same2Sh.hostConfig hst2_meta.1 hst2_meta.2.1 hst2_meta.2.2.2.2.1).trans hHost
     rw [← h2sh]
     exact IpEvolvedState.hostConfig_withSix c₀ st2Sh st.q.six
       (hHeldEq.trans (congrArg Whole.Six.held hSt2ShSix.symm))
@@ -577,16 +580,19 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
   refine ⟨o, s3, st1, st2, E, {
     prep_ok := hprepReal, six_eq := hSix3, runs_E := hrun_E, sil_E := hsil_E
     meta_eq := ⟨hst2_meta.1, hst2_meta.2.1, hst2_meta.2.2.1, hst2_meta.2.2.2.1, rfl⟩
+    same := same2
     aged_nil := fun hEnil => by
       have ha_nil : es_age = [] := by
         have : es_age ++ es_drop ++ es_exp = [] := hEnil; simp at this; exact this.1
       have hst_a_eq : st_a = stSh := cap_runs_nil_eq (init := (· = stSh)) (ha_nil ▸ hrun_a)
       show st2Sh.q.aged = st.q.aged
       rw [hst2_meta.2.2.2.2.2.1, hst_a_eq]; rfl
-    hostConfig2 := hHost2, inv3 := hInvCap3, inv6_2 := hinv6_2
+    hostConfig2 := by rw [same2.groups4, same2.groups6]; exact hHost2
+    inv3 := by rw [same2.groups4, same2.groups6]; exact hInvCap3
+    inv6_2 := by rw [same2.groups4, same2.groups6]; exact hinv6_2
     now_or := by rw [hs3_host_fields.1]; exact h2_or
     moves_now := fun hne => by rw [hs3_host_fields.1]; exact hE_moves_now hne
-    not_due := h2_ndue
+    not_due := by rw [same2.groups4, same2.groups6]; exact h2_ndue
     o_nil_if_owed_nil := fun hq0 => ho_empty (hnil_o hq0)
     owed_of_left := h1_owed_of_left
     some_of_owed := by

@@ -166,7 +166,7 @@ theorem ipNativeEvolvedInv_wrap4_core
   obtain ⟨host_new, hwrap, hnow_new, hcfg_n, hv4_n, hv4l_n, hv6_n, hv6l_n,
       hr4_n, hr4l_n, hr6_n, hr6l_n, hg4_n, hg4l_n, hg6_n, hg6l_n, _, _,
       hicmp_n, hpmax_n, hlim_n, hlim4_n, hpm6_n, hpme_n, hhp4_n, hhp6_n, hlm6_n, hpm4_n,
-      hidw_n, hsix_n, hacq_n, hid_sel, hl4_n, hcache_n, hl4r_n, hredir_n⟩ :=
+      hidw_n, hsix_n, hacq_n, hlims_n, hid_sel, hl4_n, hcache_n, hl4r_n, hredir_n⟩ :=
     ipNativeEvolvedInv_wrap4_exact hinv entries pmtuView floorHeld rfl hsrc_eq hdst_eq
       hsrc_ok identification after allocation hwb.write_eq
   have hnow_eff : host_new.now.val = eff.val := by rw [hnow_new, heff_val]
@@ -247,7 +247,9 @@ theorem ipNativeEvolvedInv_wrap4_core
       simpa only [Pmtu4Related, IpLayerPmtu.Pmtu4View, hpm4_n, hpme_n, hhp4_n, hcfg_n] using hinv.pmtu4
     acquiring4 := by show q.acquiring4 = _; rw [hacq_n]; exact hinv.acquiring4
     sixLen := by show host_new.six.len.val ≤ 8; rw [hsix_n]; exact hinv.sixLen
-    six := by show SixRel host_new.six e6 c.gateway6 q.six; rw [hsix_n]; exact hinv.six
+    six := by
+      show ConfiguredSix host_new.six e6 c.gateway6 (min 4 host_new.address_limits.2.val) q.six
+      rw [hsix_n, hlims_n]; exact hinv.six
     sixValid := by rw [hsix_n]; exact hinv.sixValid, holdNone := hinv.holdNone }
 
 end NativeHeaderV4Aux

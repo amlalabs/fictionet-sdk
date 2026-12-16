@@ -72,7 +72,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
       host_new.has_pmtu4 = s.host.has_pmtu4 ∧ host_new.has_pmtu6 = s.host.has_pmtu6 ∧
       host_new.link_mtu6 = s.host.link_mtu6 ∧ host_new.pmtu4 = s.host.pmtu4 ∧
       host_new.ident4_wake = s.host.ident4_wake ∧ host_new.six = s.host.six ∧
-      host_new.acquiring4 = s.host.acquiring4 ∧
+      host_new.acquiring4 = s.host.acquiring4 ∧ host_new.address_limits = s.host.address_limits ∧
       ((sendOf rq []).df4 floorHeld = true ∧ host_new.ident4 = s.host.ident4 ∨
         ∃ (lifetime : U64) (issued : Nat),
           lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
@@ -286,7 +286,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
       have hsrc_held : e4.any (fun e => e.address == src32) = true :=
         hsrc_ok.elim (fun h => absurd h.1 hsrc_nz) (·.2)
       refine ⟨sentHost host_new, ?_, heff_val,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         identification _ rfl, ?_, ⟨fun hne => absurd hr4_empty hne, hlast6_keep _ rfl rfl rfl⟩,
@@ -324,7 +324,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
           simpa [cond, hBase, Bool.not_eq_true'] using this
         rw [hcond_f]; simp only [Bool.false_eq_true, ↓reduceIte]
       refine ⟨sentHost host_new, ?_, heff_val,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         identification _ rfl, (fun _ _ h => by cases h),
@@ -336,7 +336,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
         · exact Or.inr ⟨s.host.redirect4_src, s.host.redirect4_dst, s.host.redirect4_tos, s.host.redirect4_gw,
             by simp [redirOf, hset], by simp [redirOf, sentHost, host_new, hbf], hqz, hnm⟩
   · refine ⟨sentHost hBase, ?_, heff_val,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       identification _ rfl, hinv.last4,

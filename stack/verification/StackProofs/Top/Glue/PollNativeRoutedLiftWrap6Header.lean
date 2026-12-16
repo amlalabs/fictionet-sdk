@@ -89,7 +89,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
   obtain ⟨out', hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh out hSrcEq destination
     (by omega) (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
   obtain ⟨host', hWrap, hNow', _, hRedir, hFresh', hInv'⟩ :=
-    ipNativeRoutedInv_wrap6_exact_with_redirect inv (fun _ => hMono) hSrcEq destination hwb.write_eq
+    ipNativeEvolvedInv_wrap6_exact_with_redirect inv (fun _ => hMono) hSrcEq destination hwb.write_eq
   let s' : StackDriven.IpState R MB := { s with host := host' }
   let frame : StackBoundary.Frame :=
     ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩

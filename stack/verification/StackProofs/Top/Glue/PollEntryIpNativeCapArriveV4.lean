@@ -177,7 +177,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         hrunInit1 atSt.kept
         (by simp [ipEvolvedBelow, Whole.whole, Machines.Rfc.ofSteps, ev1, tookBelow, answer, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
         (by simp [ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps, ev1, tookAbove, answer]) .nil .nil
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s) (st' := st)
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s) (st' := st)
         atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 atSt.inv atSt.v6_entries hkept1
         (le_of_eq hnow1.symm) hAt1 (Or.inl ⟨atSt.aged, hnow1⟩)
@@ -188,7 +188,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         (by simp [ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps, ev1, tookAbove, answer])
         (by change List.Forall₂ _ [Told.record u] _; rw [show ipEvolvedUp c₀ ev1 = [.upward out] from hup_eq]; exact .cons (readUp4_to_reading u (.upward out) hru) .nil)
         .nil
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s) (st' := st)
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s) (st' := st)
         atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 atSt.inv atSt.v6_entries hkept1
         (le_of_eq hnow1.symm) hAt1 (Or.inl ⟨atSt.aged, hnow1⟩)
@@ -277,7 +277,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         rcases hagedPre with hag | hnt
         · left; exact ⟨by rw [hs'NowEq, hs1_eqSh]; exact hag, hnow1⟩
         · right; rw [hs'NowEq, hs1_eqSh]; exact hnt
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := st0)
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := st0)
         atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hInvCap1 hinv6_1 hkept1
         (le_of_eq hnow1.symm) hAt1 hsync1
@@ -317,7 +317,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
           simpa [List.append_assoc] using hrun1a
         have hInvCap1 : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s' q1 :=
           hInvFromSh q1Sh (hq1_6.trans hq0_6) hinv'Sh
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q1 })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q1 })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hInvCap1 hinv6'
           (by simpa [List.append_assoc] using hkept1a) (le_of_eq (by simpa [List.append_assoc] using hnow1a.symm)) hAt1a (Or.inr hnow_t)
@@ -369,7 +369,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
           · rw [latest_singleton_some r ev2E t (by simpa [r, ipNativeEvolvedRfc, Machines.Rfc.ofSteps] using hts), hnow_t, Nat.max_self]
         have hInvCap2 : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s' q2 :=
           hInvFromSh q2Sh ((hq2_6.trans hq1_6).trans hq0_6) hsil.inv
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q2 })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q2 })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
           (by simpa [List.append_assoc] using hrun2a) hInvCap2 hsil.v6_entries hkept2
@@ -487,7 +487,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         omega
       have hInvCap' : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s' q' :=
         hInvFromSh q'Sh (hq'_6.trans hq0_6) hinv'Sh
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q' })
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st0 with q := q' })
         atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hInvCap' hinv6' hkept1
         (le_of_eq hnow1.symm) hAt1 (Or.inr hnow_t)
@@ -570,7 +570,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
           exact ipNativeCap_kept_snoc hrunInit1 hkeptPre
             (by rw [hbelE]; simp [tookBelow, answer, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
             (by rw [habvE]; simp [tookAbove, answer]) (by rw [hupE]; exact .nil) (by rw [hdwnE]; exact .nil)
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st with q := q1 })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st with q := q1 })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hInvCap1 hinv6' hkept1
           (le_of_eq hnow1.1.symm) hAt1 hsync1
@@ -585,7 +585,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
             (by rw [hbelE]; simp [tookBelow, answer, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
             (by rw [habvE]; simp [tookAbove, answer])
             (by rw [hupE]; exact .cons (readUp4_to_reading u u' hru) .nil) (by rw [hdwnE]; exact .nil)
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st with q := q1 })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st with q := q1 })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hInvCap1 hinv6' hkept1
           (le_of_eq hnow1.1.symm) hAt1 hsync1
@@ -643,7 +643,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
           exact ⟨by rw [hlatCons hdn, hnw_t, hclk]; omega, Or.inr hnw_t⟩
       have hsync0 : (q0.aged = s'.host.now.val ∧ s'.host.now.val = r.latest (l ++ pre)) ∨ s'.host.now.val = t :=
         hnow_aged.2.elim (fun h1 => Or.inl ⟨h1, hnow_aged.1⟩) Or.inr
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipNativeCap_close_le (s' := s') (st' := { st with q := q0 })
+      obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s') (st' := { st with q := q0 })
         atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrunPre hInvCap0 hinv6_0 hkeptOff
         (le_of_eq hnow_aged.1.symm) hAtPre hsync0

@@ -469,13 +469,13 @@ structure IpNativeLowMtuPacketObligation (R MB : Usize)
     IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     c₀.mtu.val < 576 →
     IpEvolvedArriveReady c e4 r4 r6 s st now →
-    (Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∨ s.host.acquiring4 ≠ .No) →
+    (Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) ∨ s.host.acquiring4 ≠ .No) →
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link))
   v6MulticastAccepted : ∀ {c e4 e6 r4 r6 s l h st} (now : U64) (p : Slice U8) (mc : Bool),
     IpNativeEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     c₀.mtu.val < 576 →
     IpEvolvedArriveReady c e4 r4 r6 s st now →
-    Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) →
+    Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) →
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc))
 
 /-- Unified full-range (`68..65535`) native IP arrival theorem over every
