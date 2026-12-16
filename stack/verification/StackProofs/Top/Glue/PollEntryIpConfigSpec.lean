@@ -6,8 +6,7 @@ direct-configuration RFC / two-mode staging relation (`IpConfigEv`, `ipConfigRfc
 `IpConfigMode`, `IpConfigRelBody`, `IpConfigRel`) for `Stack.configure`.
 
 All 6 `applyIpRoutesCall` operations advance `g₂` silently with unchanged `h₂`
-(zero synthesized reports or control answers), with explicit admissibility
-`routes6_len = 0#usize ∨ icmp.len = 0#usize` for `configure6_step`. Live lookups
+(zero synthesized reports or control answers). Live lookups
 use the live staged snapshot, preceding history is preserved under its effective
 config, `configured_restores_ipInv` re-establishes full `IpInv` at the new IPv4
 config when routes/`owed`/`reasm` are empty, and `take_failed_v6_step` /
@@ -109,26 +108,17 @@ theorem static_hostStep_excludes_bulk_redirect_clear
   | forget => obtain ⟨_, hF, hq'⟩ := hStep; rw [hq']; exact hF.2.2.2.1
   | age => obtain ⟨_, _, hq'⟩ := hStep; rw [hq']
 
-/-- 4a. Bulk-clearing `pmtu4` to `NO_PMTU4` in `Ip.configured` breaks `Pmtu4Related`
-at unchanged `q` whenever `q.pmtu4` holds any learned IPv4 bucket. -/
-theorem configured_breaks_pmtu4Related_when_learned
+/-- 4a. `Ip.configured` keeps the learned IPv4 path MTUs: the relation to the RFC state's
+learned path MTUs holds after it as before. -/
+theorem configured_keeps_pmtu4Related
     {ip ip' : StackDriven.IpState R MB} {q : Whole.State}
-    (hb : IpLiveBounds ip) (hCfg : applyIpRoutesCall ip .configured = ok ip')
-    {i : Nat} {p : BitVec 32 × Nat} (hLearned : q.pmtu4.entry i = some p) :
-    ¬ Pmtu4Related (StackEffect.Tx.ipMem R MB) ip'.host q.aged q.pmtu4 := by
-  obtain ⟨ip1, h1, -, -, -, -, -, -, -, hAllNo, -⟩ := apply_configured_exact hb
-  have hEq : ip' = ip1 := Result.ok_injective (hCfg.symm.trans h1)
-  subst hEq; rintro ⟨entries, view, hest, _, _⟩
-  have hEqEnt : entries = ip'.host.pmtu4.to_slice := Result.ok_injective view.read.symm
-  subst hEqEnt
-  have hAt := congrArg (fun c => c.entry i) hest
-  dsimp only [IpLayerPmtu.estimates4, IpLayerPmtu.ipv4CacheAtN] at hAt
-  rw [hLearned, Array.val_to_slice] at hAt
-  cases hg : (ip'.host.pmtu4.val.take ip'.host.path_mtu_entries.1.val)[i]? with
-  | none => simp [hg] at hAt
-  | some row =>
-    have hno : row = NO_PMTU4 := hAllNo row (List.mem_of_mem_take (List.mem_of_getElem? hg))
-    simp [hg, hno, NO_PMTU4] at hAt
+    (hCfg : applyIpRoutesCall ip .configured = ok ip')
+    (learned : Pmtu4Related (StackEffect.Tx.ipMem R MB) ip.host q.aged q.pmtu4) :
+    Pmtu4Related (StackEffect.Tx.ipMem R MB) ip'.host q.aged q.pmtu4 := by
+  have call : Ip.configured (StackEffect.Tx.ipMem R MB) ip = ok ip' := hCfg
+  obtain ⟨_, run⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) ip ip' call
+  rw [run.outEq]
+  exact learned
 
 /-- 4b. No silent `Whole.HostStep` (`q.held = none`, `q.reasm = []`) can clear
 an unexpired IPv4 PMTU bucket in `q.pmtu4`. -/
@@ -435,7 +425,7 @@ theorem installRoutes_step (rel : IpConfigRel hosts ctor ip g₂ h₂) (routing 
 
 theorem configured_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
     ∃ ip', applyIpRoutesCall ip .configured = ok ip' ∧
-      ip'.host.redirect4_set = false ∧ ip'.host.has_pmtu4 = false ∧
+      ip'.host.redirect4_set = false ∧ ip'.host.has_pmtu4 = ip.host.has_pmtu4 ∧
       liveAddrs4 ip' = liveAddrs4 ip ∧ liveGateway4 ip' = liveGateway4 ip ∧
       liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
       ip'.host.icmp = ip.host.icmp ∧ IpConfigStable ip ip' ∧
@@ -447,23 +437,22 @@ theorem configured_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
     by simp [liveRoutes4, hr4, hr4l], by simp [liveRoutes6, hr6, hr6l], hicmp, hst,
     ⟨q, liveOwed, body.step_staged (fun _ h => IpConfigEv.noConfusion h) hst hb' (by rw [hicmp]; exact body.live_owed)⟩⟩
 
-/-- Stage 6: `.configure6` advances `IpConfigRel` silently (`h₂` unchanged) under
-the exact documented scope `routes6_len = 0#usize ∨ icmp.len = 0#usize`. -/
+/-- Stage 6: `.configure6` advances `IpConfigRel` silently (`h₂` unchanged), with static
+routes installed and messages owed or not. -/
 theorem configure6_step (rel : IpConfigRel hosts ctor ip g₂ h₂)
-    (hScope : ip.host.routes6_len = 0#usize ∨ ip.host.icmp.len = 0#usize)
     (now : U64) (addrs6 : Slice Cidr6) (router6 : U128) :
     ∃ ip', applyIpRoutesCall ip (.configure6 now addrs6 router6) = ok ip' ∧
       ip'.host.six.len.val = min addrs6.length 8 ∧ ip'.host.six.gateway = router6 ∧
-      liveAddrs6 ip' = [] ∧ liveGateway6 ip' = IpLayerSix.gatewayOf ip'.host.six ∧
+      liveAddrs6 ip' = installedSix ip'.host.six (min 4 ip.host.address_limits.2.val) ∧ liveGateway6 ip' = IpLayerSix.gatewayOf ip'.host.six ∧
       liveAddrs4 ip' = liveAddrs4 ip ∧ liveGateway4 ip' = liveGateway4 ip ∧
       liveRoutes4 ip' = liveRoutes4 ip ∧ liveRoutes6 ip' = liveRoutes6 ip ∧
       IpConfigStable ip ip' ∧
       IpConfigRel hosts ctor ip' (g₂ ++ [.configure6 now (addrs6.val.take (min addrs6.length 8)) router6]) h₂ := by
   obtain ⟨q, liveOwed, body⟩ := rel
   obtain ⟨ip', hrun, hst, hb', hlen, hgw6, _, _, _, _, hv6, hgw6', _, hv4, hgw4, hr4, hr6, howed'⟩ :=
-    apply_configure6_exact body.bounds body.live_owed hScope now addrs6 router6
+    apply_configure6_exact body.bounds body.live_owed now addrs6 router6
   exact ⟨ip', hrun, hlen, hgw6, hv6, hgw6', hv4, hgw4, hr4, hr6, hst,
-    ⟨q, liveOwed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 ip') []),
+    ⟨q, _,
       body.step_staged (fun _ h => IpConfigEv.noConfusion h) hst hb' howed'⟩⟩
 
 theorem next_hop4_lookup (rel : IpConfigRel hosts ctor ip g₂ h₂) (src dst : U32) (tos : U8) (now : U64) :
@@ -552,7 +541,7 @@ theorem configured_restores_ipInv
     (hR4 : ip'.host.routes4_len = 0#usize) (hR6 : ip'.host.routes6_len = 0#usize)
     (hRed : ip'.host.redirect4_set = false)
     (hLast4 : ip'.host.last4 = (0#u32, none)) (hLast6 : ip'.host.last6 = (0#u128, 0#u128, none))
-    (hHasP4 : ip'.host.has_pmtu4 = false) (hAllNo : ∀ row ∈ ip'.host.pmtu4.val, row = NO_PMTU4)
+    (hHasP4 : ip'.host.has_pmtu4 = baseIp.host.has_pmtu4) (hPmtu4 : ip'.host.pmtu4 = baseIp.host.pmtu4)
     (hPay4 : ip'.host.payload_max.1.val = baseC.mtu.val - 20)
     (hPay6 : ip'.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 baseIp.host - 40) 65535)
     (hV6 : ip'.host.v6 = baseIp.host.v6) (hV6l : ip'.host.v6_len = baseIp.host.v6_len)
@@ -566,9 +555,7 @@ theorem configured_restores_ipInv
     (hSix : ip'.host.six = baseIp.host.six) (hAddrLim : ip'.host.address_limits = baseIp.host.address_limits)
     (hOwedNil : q.owed = []) (hReasmNil : q.reasm = []) :
     let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩ }
+      { q with paths := { q.paths with routes := [] } }
     IpInv (StackEffect.Tx.ipMem R MB) ip'.host.config (liveAddrs4 ip') baseE6 g4 g6 ip' q' := by
   intro q'; obtain ⟨hReasm, _, _, _, hNow, hAcq⟩ := hStable
   have hMtu : ip'.host.config.mtu = baseC.mtu := by rw [hCfg]
@@ -579,17 +566,6 @@ theorem configured_restores_ipInv
   have hCfg6Eq : (q'.cfg6 (hostOf ip'.host.config (liveAddrs4 ip') baseE6 g4 g6)).mtu6 =
       (q.cfg6 (hostOf baseC baseE4 baseE6 g4 g6)).mtu6 := by
     dsimp only [q', Whole.State.cfg6, HostConfig.withLinkMtu6]; cases q.linkMtu6 <;> simp [hostOf, RfcFormIpReading.ipHostOf, hMtu]
-  have hP4View : IpLayerPmtu.Pmtu4View (StackEffect.Tx.ipMem R MB) ip'.host ip'.host.pmtu4.to_slice := by
-    obtain ⟨entries0, view0, _, _, _⟩ := hBase.pmtu4
-    have hLenEq : ip'.host.pmtu4.to_slice.length = entries0.length := by
-      have : entries0 = baseIp.host.pmtu4.to_slice := Result.ok_injective view0.read.symm
-      subst this; simp [Array.to_slice, Slice.length]
-    refine ⟨rfl, by rw [hPmtuE, hLenEq]; exact view0.fits, by simp [hHasP4], fun _ row hmem => by
-      have hno := hAllNo row (by simpa only [Array.val_to_slice] using List.mem_of_mem_take hmem)
-      simp [hno, NO_PMTU4]⟩
-  have hP4Count : q.pmtu4.count = ip'.host.path_mtu_entries.1.val := by
-    obtain ⟨_, _, hest, _, _⟩ := hBase.pmtu4
-    simpa [IpLayerPmtu.estimates4, IpLayerPmtu.ipv4CacheAtN, hPmtuE] using congrArg Whole.Pmtu4Cache.count hest
   refine {
     memLaws := hBase.memLaws, cfgEq := rfl
     cfgOk := {
@@ -644,16 +620,12 @@ theorem configured_restores_ipInv
         by rw [hHasP6, hPmtuE]; exact v6.empty⟩, by rw [hPmtuE]; exact hcnt,
         by rw [hPmtuExp, ← hBase.cfgEq]; exact hpth, by rw [hMtu]; exact hok⟩
     pmtu4 := by
-      refine ⟨ip'.host.pmtu4.to_slice, hP4View, ?_, fun row hmem => by
-        have hno := hAllNo row (by simpa only [Array.val_to_slice] using hmem); simp [hno, NO_PMTU4],
-        IpLayerPmtu.times4_of_unlearned (fun row hmem => by
-          have hno := hAllNo row (by simpa only [Array.val_to_slice] using hmem); simp [hno, NO_PMTU4])⟩
-      dsimp only [q', IpLayerPmtu.estimates4, IpLayerPmtu.ipv4CacheAtN]; rw [hP4Count]
-      congr 1 <;> (funext idx; cases hg : (ip'.host.pmtu4.to_slice.val.take ip'.host.path_mtu_entries.1.val)[idx]? with
-        | none => rfl
-        | some row =>
-          have hno := hAllNo row (by simpa only [Array.val_to_slice] using List.mem_of_mem_take (List.mem_of_getElem? hg))
-          simp [hno, NO_PMTU4])
+      obtain ⟨rows, view, estimates, locked, times⟩ := hBase.pmtu4
+      exact ⟨rows, ⟨by rw [hPmtu4]; exact view.read, by rw [hPmtuE]; exact view.fits,
+        by rw [hHasP4, hPmtuE]; exact view.enabled, by rw [hHasP4, hPmtuE]; exact view.empty⟩,
+        by rw [hPmtuE, hPmtuExp, ← hBase.cfgEq]; exact estimates,
+        by rw [hMtu, ← hBase.cfgEq]; exact locked,
+        by rw [hPmtuE, hPmtuExp, ← hBase.cfgEq]; exact times⟩
     acquiring4 := by rw [hAcq]; exact hBase.acquiring4, sixLen := by rw [hSix]; exact hBase.sixLen
     six := by rw [hSix, hCfg]; exact hBase.six
     sixFit := ⟨by rw [hSix]; exact hBase.sixFit.valid, by rw [hSix, hAddrLim]; exact hBase.sixFit.limit,
@@ -669,7 +641,7 @@ end EvolvingConfig
 #print axioms routes6Empty_conflicts_installed_route6
 #print axioms configured_breaks_pathsInv_with_redirect
 #print axioms static_hostStep_excludes_bulk_redirect_clear
-#print axioms configured_breaks_pmtu4Related_when_learned
+#print axioms configured_keeps_pmtu4Related
 #print axioms static_hostStep_excludes_bulk_pmtu4_clear
 #print axioms static_hostStep_excludes_configure6_change
 #print axioms static_runs_excludes_configure6_change
