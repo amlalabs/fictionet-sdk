@@ -62,7 +62,7 @@ def initStackIpConfig (mtu : Usize) (loopback : Bool) : fictionet_layer_ip.Confi
     any_ip := false
     loopback }
 
-private theorem link_new_initial_fields
+theorem link_new_initial_fields
     (arenas : LinkLayerState.ArrayArenas) (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize) (sources : fictionet_layer_link.Sources)
     (deviceMtu : U32) (link : LinkLayerState.ArrayLink)
@@ -103,7 +103,7 @@ private theorem link_new_initial_fields
       f.addressesLenEq, f.broadcastsLenEq, hnbRep, f.neighboursUsedEq,
       by rw [f.ndEq]; exact ndRun.ownLenEq, f.nowEq, f.dueEq, f.arpDueEq⟩
 
-private theorem set_ipv4_broadcasts_noop_on_fresh (link : LinkLayerState.ArrayLink)
+theorem set_ipv4_broadcasts_noop_on_fresh (link : LinkLayerState.ArrayLink)
     (hblen : link.broadcasts_len = 0#usize)
     (hnb : link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR)
     (hnbu : link.neighbours_used = 0#usize)
@@ -203,7 +203,7 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : LinkLayerState.ArrayLi
   rw [htrim _ rfl, Std.bind_ok, hlenNb, Std.bind_ok, hloopArp 8 0#usize rfl]
   cases link; simp_all
 
-private theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB)
+theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB)
     (hr4 : h.routes4_len = 0#usize) (hr6 : h.routes6_len = 0#usize)
     (hl4 : h.last4 = (0#u32, none)) (hl4u : h.last4_until = core.num.U64.MAX)
     (hl6 : h.last6 = (0#u128, 0#u128, none)) (hl6u : h.last6_until = core.num.U64.MAX) :
@@ -215,7 +215,7 @@ private theorem install_routes_none_id {R MB : Usize} (h : ArrayIpHost R MB)
   rw [install_routes_loop1]
   simp; cases h; simp_all
 
-private theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
+theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
     (mtu : Usize) (ip : ArrayIp R MB)
     (hnew : fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu false) limits
       (StackEffect.stackIpArenas R MB) = ok (some ip)) :
@@ -226,7 +226,7 @@ private theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_i
     ip.host.last4 = (0#u32, none) ∧ ip.host.last4_until = core.num.U64.MAX ∧
     ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX ∧
     ip.host.six.len = 0#usize ∧ ip.host.six.gateway = 0#u128 ∧
-    ip.host.six.router = 0#u128 ∧ ip.host.six.changes = 0#u64 := by
+    ip.host.six.router = 0#u128 ∧ ip.host.six.changes = 0#u64 ∧ ip.host.link_mtu6 = 0#u32 := by
   cases (IpEffect.ip_new_effect (ipMem R MB) _ _ _ _).mp hnew with
   | created _ _ _ icmpNew hostNew _ hostEq _ =>
     obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem R MB) _ _ _ _ _ _ _ _).mp hostNew
@@ -234,7 +234,7 @@ private theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_i
     rw [hostEq, host.outEq]
     simp [IpEffect.hostNewState, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6, initStackIpConfig]
 
-private theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
+theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
     (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
     (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
     (hl6 : ip.host.last6 = (0#u128, 0#u128, none)) (hl6u : ip.host.last6_until = core.num.U64.MAX)
@@ -361,7 +361,7 @@ theorem stack_new_initial_parts {R MB : Usize}
             ok (initStackIpConfig mtu false) from rfl))
         subst config
         obtain ⟨hipV4, hipV6, hipCfg, hipNow, hipIcmp, hipR4, hipR6, hipL4, hipL4u,
-            hipL6, hipL6u, hipSlen, hipSgw, hipSrt, hipSch⟩ :=
+            hipL6, hipL6u, hipSlen, hipSgw, hipSrt, hipSch, _⟩ :=
           ip_new_initial_fields mtu ip hipNew
         rw [LinkEffect.advance_eq, Std.bind_ok] at start
         set link1 := LinkEffect.advancedLink link0 initMs
