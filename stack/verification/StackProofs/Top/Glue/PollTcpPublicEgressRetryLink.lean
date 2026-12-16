@@ -31,11 +31,11 @@ private theorem LinkStagedWant.cast {Rel Rel' : StackDriven.LinkState → List E
   subst same
   exact wants
 
-theorem linkStagedWant_of_ethernetClock (c₀ : _root_.Link.Calls.Config) :
-    LinkStagedWant (linkStagedClockLaws_of_ethernetClock R MB c₀) := by
-  rintro link target now l h hop ⟨_, body⟩ reached
-  have behind := body.clock_le
-  have medium := body.at_target.inv.medium
+/-- On Ethernet `want` moves the clock first, so a clock behind its history does not show. -/
+private theorem ethernet_want_at_target {link : StackDriven.LinkState} {target now : U64}
+    (hop : fictionet_interface_packets.Frame U32) (medium : link.medium = .Ethernet)
+    (behind : link.now.val ≤ target.val) (reached : target.val ≤ (Machines.callNow now).val) :
+    linkTakes.LayerInst.want link now hop = linkTakes.LayerInst.want { link with now := target } now hop := by
   have moved : ∀ t : U64, t.val ≤ target.val →
       LinkEffect.advancedNow t now = Machines.callNow now := by
     intro t le
@@ -48,10 +48,19 @@ theorem linkStagedWant_of_ethernetClock (c₀ : _root_.Link.Calls.Config) :
       StackEffect.Tx.linkMem link now hop =
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
       StackEffect.Tx.linkMem { link with now := target } now hop
-  change link.medium = .Ethernet at medium
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
   simp only [medium, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
     LinkEffect.advance_eq, LinkEffect.advancedLink, first, second]
+
+theorem linkStagedWant_of_ethernetClock (c₀ : _root_.Link.Calls.Config) :
+    LinkStagedWant (linkStagedClockLaws_of_ethernetClock R MB c₀) := by
+  rintro link target now l h hop ⟨_, body⟩ reached
+  exact ethernet_want_at_target hop body.at_target.inv.medium body.clock_le reached
+
+/-- The same without IPv6. -/
+theorem linkStagedWant_of_disabledV6Clock (c₀ : _root_.Link.Calls.Config) :
+    LinkStagedWant (linkStagedClockLaws_of_disabledV6Clock R MB c₀) := fun hop stage reached =>
+  ethernet_want_at_target hop (disabledV6EthConfigRel_readback stage.at_target).1 stage.clock_le reached
 
 /-- Every Link relation the constructor selects. -/
 theorem configuredLinkStagedWant (cfg : _root_.Link.Calls.Config) (deviceMtu : U32)
@@ -63,11 +72,11 @@ theorem configuredLinkStagedWant (cfg : _root_.Link.Calls.Config) (deviceMtu : U
     unfold configuredLinkStagedClockLaws
     by_cases ipv6 : 1280 ≤ deviceMtu.val
     · simp only [ipv6, ↓reduceDIte]
-      exact (linkStagedWant_of_ethernetClock cfg).cast (ite_eq_left ipv6).symm
+      exact LinkStagedWant.cast (linkStagedWant_of_ethernetClock cfg) (ite_eq_left ipv6).symm
     · simp only [ipv6, ↓reduceDIte]
-      refine LinkStagedWant.cast ?_ (ite_eq_right ipv6).symm
-      exact fun _ _ _ => rfl
+      exact LinkStagedWant.cast (linkStagedWant_of_disabledV6Clock cfg) (ite_eq_right ipv6).symm
 
+#print axioms linkStagedWant_of_disabledV6Clock
 #print axioms linkStagedWant_of_ethernetClock
 #print axioms configuredLinkStagedWant
 
