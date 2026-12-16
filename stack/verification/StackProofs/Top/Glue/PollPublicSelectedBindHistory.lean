@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
+import StackProofs.Top.Glue.PollPublicTcpReportReadsLive
 import StackProofs.Top.Glue.PollPublicUdpSelectedBindSegments
 import StackProofs.Top.Glue.PollUdpConfiguredCalls
 
@@ -147,6 +148,18 @@ theorem public_routedMixed_selected_bind_preserves_live
 
 variable {driver : device.Device D}
 
+private theorem selected_live_reads_udp {s : iface.InterfaceOf R MB} {before after : Socks}
+    {ctrl : Control} {joined : Layers} (_ : after.tcp.host = before.tcp.host)
+    (udpEq : after.udp = before.udp)
+    (live : PollLive s before ctrl joined) : PollLive s after ctrl joined := by
+  refine ⟨{ live.1 with socketsReady := ?_ }, live.2.1, ?_, live.2.2.2⟩
+  · unfold PrefixUdp.socketReady
+    rw [udpEq]
+    exact live.1.socketsReady
+  · change UdpSocketTableInv udp after.udp
+    rw [udpEq]
+    exact live.2.2.1
+
 /-- A sequence of the recorded native operations with typed selected binds
 at their actual native endpoints. A bind records the facade return itself. -/
 inductive NativeSelectedMixedCalls
@@ -155,6 +168,12 @@ inductive NativeSelectedMixedCalls
   | nil (state : State) : NativeSelectedMixedCalls driver tcp udp deviceMtu state state
   | segment {before middle after : State}
       (head : NativeMixedDeferredCalls driver tcp udp deviceMtu before middle)
+      (rest : NativeSelectedMixedCalls driver tcp udp deviceMtu middle after) :
+      NativeSelectedMixedCalls driver tcp udp deviceMtu before after
+  | readTcpReport {before middle after : State}
+      (entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+        tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+      (call : NativeTcpReportRead tcp before middle)
       (rest : NativeSelectedMixedCalls driver tcp udp deviceMtu middle after) :
       NativeSelectedMixedCalls driver tcp udp deviceMtu before after
   | bind {before middle after : State}
@@ -175,6 +194,13 @@ inductive NativeSelectedMixedCalls.Observations :
       {rest : NativeSelectedMixedCalls driver tcp udp deviceMtu middle after}
       (observed : head.Observations) (tail : Observations rest) :
       Observations (.segment head rest)
+  | readTcpReport {before middle after : State}
+      {entries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+        tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst}
+      {call : NativeTcpReportRead tcp before middle}
+      {rest : NativeSelectedMixedCalls driver tcp udp deviceMtu middle after}
+      (observed : call.Observation) (tail : Observations rest) :
+      Observations (.readTcpReport entries call rest)
   | bind {before middle after : State} {handle : sockets.UdpHandle}
       {endpoint : sockets.ListenEndpoint} {answer : core.result.Result Unit sockets.udp.BindError}
       {tag : handle.tag ≠ 0#u64}
@@ -215,6 +241,17 @@ theorem native_selected_mixed_calls_at_reached_state
     obtain ⟨ctrlOut, reached, appliedOut, tail, routeTail, installedOut, endLive⟩ :=
       ih (PollLiveStateByRows.append_after_selected_bind live.prior stepped) (routes.keeps_routes_from installed)
     exact ⟨ctrlOut, reached, appliedOut, .segment observed tail, routes.append routeTail, installedOut, endLive⟩
+  | readTcpReport entries call _ ih =>
+    have keeps := call.keeps entries
+    have stepped := keeps.live (live := PollLive) (fun _ _ _ _ _ hostEq udpEq atState =>
+      selected_live_reads_udp hostEq udpEq atState) live
+    have step : AppliedRoutesStep (driver := driver) (tcp := tcp) (udp := udp) _ applied _ applied :=
+      .socket (congrArg (·.stack) keeps.ifaceState) (congrArg (·.cx.addressing) keeps.ifaceState)
+        (congrArg (·.changed) keeps.ifaceState)
+    obtain ⟨ctrlOut, reached, appliedOut, tail, routes, installedOut, endLive⟩ :=
+      ih stepped (step.keeps_routes_from installed)
+    exact ⟨ctrlOut, reached, appliedOut, .readTcpReport (call.observe entries) tail, .cons step routes,
+      installedOut, endLive⟩
   | bind _ _ _ tag ran tcpEq ifaceEq _ _ ih =>
     have stepped := public_routedMixed_selected_bind_preserves_live storage facts live tag ran tcpEq ifaceEq
     have step : AppliedRoutesStep (driver := driver) (tcp := tcp) (udp := udp) _ applied _ applied :=
