@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinClientReverseReady
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseIngress
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinFourthPoll
 
 /-! The server's reverse FIN reaches the original client on the released table. -/
 
@@ -95,6 +96,52 @@ theorem LoopbackReleasedFirstAck.takeReverseFin
     cookie (congrArg conn.Ends.network serverEnds) clientEnds sentPort
     (by rw [serverEnds]; exact portsNe) sequenceAt acknowledgmentAt count
 
+/-- The released server stays LastAck while the actual fourth poll emits
+the original client's final ACK. The same Leaving entry survives finish. -/
+theorem LoopbackReleasedFirstAck.fourthPoll
+    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
+    {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
+    {two : LoopbackTcpEchoFirstTwoClose echo} {server : sockets.TcpHandle}
+    {released : LoopbackTcpEchoAcceptedRelease two server} {spareEntry : Option sockets.TcpEntry}
+    (ack : LoopbackReleasedFirstAck released) (fixture : LoopbackTcpReleasedFixturePlan released spareEntry)
+    (third : LoopbackTcpThirdReleasedPoll two.second.ifcAfter released.release.released two.second.frame
+      (loopbackServerReleasedRow (loopbackPureAckSentRow two.receiver)) { ack.after with owes := false } extra)
+    (receiver : LoopbackTcpRow)
+    (readback : LoopbackReverseFinReceived { ack.after with owes := false } receiver)
+    (fields : LoopbackFinAckNativeFields receiver)
+    (receive :
+      let row : LoopbackTcpRow := { ack.after with owes := false }
+      let host := loopbackReverseFinHost third.socketsAfter.tcp.host third.sent row receiver extra
+      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory
+        (vecUdpSocketsMemory .Off) third.ifcAfter loopbackZeroInstant ⟨[third.frame], none⟩ third.socketsAfter =
+        ok (true, third.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets third.socketsAfter host)) :
+    Nonempty (LoopbackTcpFourthClosePoll third.ifcAfter third.socketsAfter third.frame third.sent receiver extra) := by
+  let row : LoopbackTcpRow := { ack.after with owes := false }
+  have clock : row.now = 0#u64 := by
+    have preserved := congrArg (fun r : LoopbackTcpRow => r.now) two.first.sentReadback.row
+    exact ack.readback.now.trans (preserved.trans echo.receiverFields.now)
+  have leaving : LoopbackFinStillLeaving third.socketsAfter extra := {
+    serverEntry := loopbackServerLeavingEntry released.entry
+    clientEntry := fixture.plan.clientEntry
+    spareEntry
+    shape := fixture.plan.spareShape.symm
+    entries := (congrArg (·.val) third.entries).trans fixture.plan.entries
+    serverLeaving := rfl
+    clientNamed := by rw [fixture.plan.clientNamed]; intro impossible; cases impossible
+    spareNamed := fixture.plan.spareLive }
+  have udp : third.socketsAfter.udp = echo.fifth.socketsAfter.udp :=
+    third.udp.trans (released.release.udp.trans (two.second.udp.trans two.first.udp))
+  exact bare_ip_loopback_tcp_fourth_close_poll_of_sockets third.ifcAfter third.socketsAfter third.frame
+    third.sent row extra third.quiet third.turn third.sentState third.sentWake third.sentOwes
+    receiver readback.state readback.ack fields receive clock third.owed third.deferred third.reports
+    ack.readback.noReports ((congrArg conn.Reports.pending readback.reports).trans ack.readback.noReports) third.room (.inr ⟨leaving⟩)
+    third.now third.changed third.config
+    ((congrArg (fun u => u.udp.send_error) udp).trans echo.finalUdpErr)
+    ((congrArg (fun u => u.count) udp).trans echo.finalUdpCount) echo.spareQuiet
+
 #print axioms LoopbackReleasedFirstAck.takeReverseFin
+#print axioms LoopbackReleasedFirstAck.fourthPoll
 
 end StackGlue.Poll
