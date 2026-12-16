@@ -93,6 +93,19 @@ private theorem three_open_client_entry_tag
   rw [ite_eq_right noTag] at found
   cases Result.ok_injective found
 
+private theorem rearmed_accept_added_handle
+    {handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort}
+    {after : AppVecState 7172#usize 6000#usize BareIpLoopbackState} {fresh : sockets.TcpHandle}
+    (accepted : NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      handshake.listener handshake.state { handshake.listener with row := some fresh }
+      after (.ok (some handshake.fixture.server))) :
+    ∃ added, sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem handshake.state.sockets =
+      ok (.Ok fresh, added) := by
+  cases accepted with
+  | handoffWithRearm _ _ _ rearmed =>
+    cases rearmed with
+    | rearmed add _ _ _ _ _ => exact ⟨_, add⟩
+
 /-- Readback relative to the actual completed four-poll fixture, including the
 two complete socket entries retained from the native open and a quiet fresh
 listener. -/
@@ -106,6 +119,14 @@ structure LoopbackReachedListenerContinuity
   listeningOwesNothing : listening.owes = false
   hostCookieSentAt : after.sockets.tcp.host.cookie_sent_at = none
   tcpCount : after.sockets.tcp.count = 3#usize
+  entries : ∀ (fresh : sockets.TcpHandle),
+    NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+      handshake.listener handshake.state { handshake.listener with row := some fresh }
+      after (.ok (some handshake.fixture.server)) →
+    ∃ first second : sockets.TcpEntry,
+      handshake.state.sockets.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY] ∧
+      after.sockets.tcp.entries.slice.val =
+        [first, second, loopbackRearmedListenerEntry fresh.tag serverPort]
 
 /-- Accept on the actual fourth-poll state and install a fresh listener in
 the original spare slot. The result retains the original live server and
@@ -172,7 +193,7 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     delay, nativeStatus, state, ?_⟩
   have originalEntries : handshake.state.sockets.tcp.entries = handshake.opened.ssConnect.tcp.entries :=
     established.polled.tcpEntries.trans handshake.third.ss3TcpEntries
-  refine ⟨native, ?_, ?_, ?_, native.listeningOwes.trans fixture.closedOwes, ?_, count⟩
+  refine ⟨native, ?_, ?_, ?_, native.listeningOwes.trans fixture.closedOwes, ?_, count, ?_⟩
   · exact native.firstEntry.trans (congrArg (fun table => table.slice.val[0]?) originalEntries)
   · exact native.secondEntry.trans (congrArg (fun table => table.slice.val[1]?) originalEntries)
   · rw [native.listeningWake]
@@ -182,6 +203,12 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     change established.polled.ss4.tcp.host.cookie_sent_at = none
     rw [established.polled.tcpHost]
     exact established.hostCookieSentAt
+  · intro reportedFresh reportedAccept
+    obtain ⟨_, add⟩ := rearmed_accept_added_handle accepted
+    obtain ⟨_, reportedAdd⟩ := rearmed_accept_added_handle reportedAccept
+    have same : fresh = reportedFresh :=
+      core.result.Result.Ok.inj (Prod.mk.inj (Result.ok_injective (add.symm.trans reportedAdd))).1
+    exact ⟨first, second, actualEntries, same ▸ entriesAfter⟩
 
 /-- Accept on the actual fourth-poll state and install a fresh listener in
 the original spare slot. The result retains the original live server and
