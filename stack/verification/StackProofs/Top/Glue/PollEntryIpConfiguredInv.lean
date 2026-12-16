@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredFields
+import StackProofs.Top.Glue.PollEntryIpConfiguredOwedKept
 import IpLayer.Lemmas.Reconfig.Inv
 
 /-! Evolved post-commit IP state invariant (`IpConfiguredInv`), control relation
@@ -29,15 +29,46 @@ structure SixFitBounds (ip : StackDriven.IpState R MB) : Prop where
   arena : ip.host.six.len.val ≤ 4
   mtu : ip.host.six.len.val ≠ 0 → 1280 ≤ ip.host.config.mtu.val
 
-/-- Smallest evolved state invariant for post-commit IP states. Keeps all 41
-compatible fields of `IpInv` verbatim and relaxes only the four exact field
-groups incompatible with native `Stack.configure`:
+private theorem assigned_count_le (six : Configured6) (small : six.len.val ≤ 8) :
+    (IpLayerSix.assignedFrom six 0).length ≤ six.len.val := by
+  rw [IpLayerSix.assignedFrom, List.length_append]
+  exact IpLayerSix.assignedFrom_length_le six small
+
+/-- The table and the addresses held of `SixRel` are those of `ConfiguredSix` when there
+is a place for every configured address. -/
+theorem ConfiguredSix.of_sixRel {six : Configured6} {e6 : List Cidr6} {gateway6 : U128} {room : Nat}
+    {v : Whole.Six} (h : SixRel six e6 gateway6 v) (small : six.len.val ≤ 8) (fits : six.len.val ≤ room) :
+    ConfiguredSix six e6 gateway6 room v where
+  configured := h.configured; held := h.held; gateway := h.gateway; router := h.router
+  default := h.default
+  held_assigned := by
+    rw [List.take_of_length_le, h.held_assigned]
+    rw [IpLayerReconfig.assigned_configuredOf six v h.configured, List.length_map]
+    exact (assigned_count_le six small).trans fits
+
+theorem ConfiguredSix.to_sixRel {six : Configured6} {e6 : List Cidr6} {gateway6 : U128} {room : Nat}
+    {v : Whole.Six} (h : ConfiguredSix six e6 gateway6 room v) (small : six.len.val ≤ 8)
+    (fits : six.len.val ≤ room) : SixRel six e6 gateway6 v where
+  configured := h.configured; held := h.held; gateway := h.gateway; router := h.router
+  default := h.default
+  held_assigned := by
+    rw [h.held_assigned, List.take_of_length_le]
+    rw [IpLayerReconfig.assigned_configuredOf six v h.configured, List.length_map]
+    exact (assigned_count_le six small).trans fits
+
+/-- Smallest evolved state invariant for post-commit IP states. Keeps the
+compatible fields of `IpInv` verbatim and relaxes only the field groups
+incompatible with native `Stack.configure`:
 1. `routes4Len`/`routes4Take` and `routes6Len`/`routes6Take` replace `routes4Empty`/`routes6Empty`;
 2. `sixValid` holds unconditionally while `SixFitBounds` is factored out;
 3. `owedWire` and `owedOk6` retain live IPv4 and IPv6 owed ICMP frames in `Owes`
    while certifying `OwedFrameOk` for all surviving IPv6 frames;
 4. `reasm` retains live IPv4 and IPv6 reassembly storage and timeout alignment
-   without requiring old IPv4 reassembly destinations to match replaced IPv4 addresses. -/
+   without requiring old IPv4 reassembly destinations to match replaced IPv4 addresses;
+5. `paths` and `redirGateway` do not ask for a default router while a Redirect is in force:
+   its path may go by a static route instead;
+6. `six` says IP holds the addresses reported unique, as many as it has places for;
+7. `owedOk6` asks for a first hop only while no static IPv6 route is installed. -/
 structure IpConfiguredInv
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
@@ -60,8 +91,7 @@ structure IpConfiguredInv
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
       hop4For c e4 none src d tos = some nh
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  redirGateway : s.host.redirect4_set = true →
-    bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
+  redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
   last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
     e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   reasm : ∃ reasmCfg : HostConfig,
@@ -73,13 +103,13 @@ structure IpConfiguredInv
   icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
   icmpSizeMax : s.host.icmp.size.val ≤ 65535
   owedWire : ∀ f ∈ q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0
-  owedOk6 : ∀ f ∈ q.owed, f.nextHop.length ≠ 4 →
+  owedOk6 : r6 = [] → ∀ f ∈ q.owed, f.nextHop.length ≠ 4 →
     OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f
   limit : LimitInv s.host.limit q.errors6
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : PathsInv c (redirOf s.host) q.paths
+  paths : ConfiguredPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
   ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
   ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
@@ -104,7 +134,7 @@ structure IpConfiguredInv
   pmtu4 : Pmtu4Related (StackEffect.Tx.ipMem R MB) s.host q.aged q.pmtu4
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   sixLen : s.host.six.len.val ≤ 8
-  six : SixRel s.host.six e6 c.gateway6 q.six
+  six : ConfiguredSix s.host.six e6 c.gateway6 (min 4 s.host.address_limits.2.val) q.six
   sixValid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
     e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   holdNone : s.reasm.holding = s.reasm.count
@@ -119,14 +149,14 @@ theorem IpConfiguredInv.of_ipInv
   addr4 := h.addr4; addr6 := h.addr6
   groups4Len := h.groups4Len; groups4Take := h.groups4Take
   groups6Len := h.groups6Len; groups6Take := h.groups6Take
-  last4 := h.last4; last4Redir := h.last4Redir; redirGateway := h.redirGateway; last6 := h.last6
+  last4 := h.last4; last4Redir := h.last4Redir; redirGateway := fun hs => (h.redirGateway hs).2; last6 := h.last6
   reasm := ⟨hostOf c e4 e6 g4 g6, fun _ => rfl, h.reasm⟩
   owed := h.owed; icmpCountHalf := h.icmpCountHalf
   icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
   owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1⟩
-  owedOk6 := fun f hf _ => h.owedOk f hf
+  owedOk6 := fun _ f hf _ => h.owedOk f hf
   limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
-  paths := h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
+  paths := .of_pathsInv h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
   ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
   anyIpOff := h.anyIpOff
   routes4Len := by rw [h.routes4Empty]; decide
@@ -137,7 +167,9 @@ theorem IpConfiguredInv.of_ipInv
   slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
   reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
   pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
-  sixLen := h.sixLen; six := h.six; sixValid := h.sixFit.valid; holdNone := h.holdNone
+  sixLen := h.sixLen; sixValid := h.sixFit.valid; holdNone := h.holdNone
+  six := .of_sixRel h.six h.sixLen (Nat.le_min.mpr
+    ⟨by simpa [Array.to_slice, Slice.length] using h.sixFit.arena s.host.v6.to_slice rfl, h.sixFit.limit⟩)
 
 /-- Extract `IpLiveBounds` from `IpConfiguredInv`. -/
 theorem IpConfiguredInv.bounds
@@ -224,102 +256,76 @@ section BuildersAndFrozenBridge
 
 variable {R MB : Usize}
 
-private theorem six_assigned_nil_of_all_false {six : Configured6}
-    (hFalse : six.assigned.val.take six.len.val = List.replicate six.len.val false) :
-    (Whole.Six.mk (configuredOf six) [] (routerOf six.gateway) (routerOf six.router)).assigned = [] := by
-  have hAllF : ∀ e ∈ configuredOf six, e.assigned = false := by
-    intro e he
-    obtain ⟨p, hp, rfl⟩ := List.mem_map.mp he
-    have hp2 := List.of_mem_zip hp |>.2
-    have hmem := List.of_mem_zip hp2 |>.1
-    rw [hFalse, List.mem_replicate] at hmem
-    exact hmem.2
-  have hf1 : (configuredOf six).filter (fun e => e.assigned && !e.deprecated) = [] :=
-    List.filter_eq_nil_iff.mpr fun e he => by simp [hAllF e he]
-  have hf2 : (configuredOf six).filter (fun e => e.assigned && e.deprecated) = [] :=
-    List.filter_eq_nil_iff.mpr fun e he => by simp [hAllF e he]
-  simp [Whole.Six.assigned, hf1, hf2]
+/-- The link reported some address of the table unique. -/
+def SomeUnique (six : Configured6) : Prop := ∃ place ∈ placesOf six, place.2.1 = true
 
-private theorem revalidate_frame6_wire_and_owedOk6
-    {c' : Config} {e4' : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {gw6 : U128} (hgw : c'.gateway6 = gw6)
-    {packet updated : StackBoundary.Frame}
-    (hWire : packet.bytes.length ≤ c'.mtu.val ∧ packet.tos = 0)
-    (hSurv : IpLayerDropTo.revalidate_frame6 gw6 [] packet = some updated) :
-    (updated.bytes.length ≤ c'.mtu.val ∧ updated.tos = 0) ∧
-    (updated.nextHop.length ≠ 4 → OwedFrameOk c' e4' [] g4 g6 none updated) := by
-  by_cases hFam : packet.nextHop.length = 4
-  · simp only [IpLayerDropTo.revalidate_frame6, hFam, ↓reduceIte, Option.some.injEq] at hSurv
-    subst hSurv; exact ⟨hWire, fun hne => absurd hFam hne⟩
-  · by_cases hV6 : 40 ≤ packet.bytes.length ∧ v6Version packet.bytes = 6
-    · set src : U128 := ⟨BitVec.ofNat 128 (v6Src packet.bytes)⟩
-      set dst : U128 := ⟨BitVec.ofNat 128 (v6Dst packet.bytes)⟩
-      simp only [IpLayerDropTo.revalidate_frame6, hFam, hV6, ↓reduceIte] at hSurv
-      change (if (src = 0#u128 ∧ dst = mld.ALL_MLDV2_ROUTERS) ∨
-          ([] : List Cidr6).any (fun a => decide (a.address = src)) = true then
-        (hop6Of gw6 [] dst).map (fun hop => { packet with nextHop := natBytes 16 hop.val })
-        else none) = some updated at hSurv
-      split at hSurv
-      · cases hSel : hop6Of gw6 [] dst with
-        | none => simp only [hSel, Option.map_none, reduceCtorEq] at hSurv
-        | some hop =>
-          simp only [hSel, Option.map_some, Option.some.injEq] at hSurv; subst hSurv
-          have hVer : decide (packet.bytes.length ≥ 40 ∧ byteAt packet.bytes 0 / 16 = 6) = true :=
-            decide_eq_true (show 40 ≤ packet.bytes.length ∧ byteAt packet.bytes 0 / 16 = 6 from hV6)
-          have hDst : dst.val = v6Dst packet.bytes := by
-            change (BitVec.ofNat 128 (v6Dst packet.bytes)).toNat = _
-            rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (beNat_lt _ 24 16)
-          have hKey : Whole.key6 packet.bytes =
-              ⟨true, source6 packet.bytes, natBytes 16 dst.val, trafficClass6 packet.bytes⟩ := by
-            unfold Whole.key6; rw [IpLayerV6.destination6_eq _ hV6.1, hDst]
-          refine ⟨hWire, fun _ => ⟨hWire.1, hWire.2, (fun hInv => by rw [hVer] at hInv; cases hInv),
-            fun st hPaths => ?_⟩⟩
-          have hRoute := firstHop6_of_hop6 c' e4' [] g4 g6 none st hPaths
-            (source6 packet.bytes) dst (trafficClass6 packet.bytes)
-          rw [hgw] at hRoute
-          change (match hop6Of gw6 [] dst with | some chosen => _ | none => _) at hRoute
-          rw [hSel] at hRoute; simpa only [hVer, ↓reduceIte, hKey] using hRoute
-      · cases hSurv
-    · simp only [IpLayerDropTo.revalidate_frame6, hFam, hV6, ↓reduceIte, reduceCtorEq] at hSurv
+theorem someUnique_iff {six : Configured6} : SomeUnique six ↔ IpLayerSix.assignedFrom six 0 ≠ [] := by
+  constructor
+  · rintro ⟨⟨cidr, unique, deprecated⟩, inside, rfl⟩ none_
+    have member : cidr ∈ IpLayerSix.assignedFrom six 0 := by
+      unfold IpLayerSix.assignedFrom IpLayerSix.holdFrom
+      cases deprecated
+      · exact List.mem_append_left _ (List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨inside, rfl⟩, rfl⟩)
+      · exact List.mem_append_right _ (List.mem_map.mpr ⟨_, List.mem_filter.mpr ⟨inside, rfl⟩, rfl⟩)
+    rw [none_] at member; cases member
+  · intro some_
+    obtain ⟨cidr, member⟩ := List.exists_mem_of_ne_nil _ some_
+    unfold IpLayerSix.assignedFrom IpLayerSix.holdFrom at member
+    rcases List.mem_append.mp member with h | h <;>
+    · obtain ⟨place, kept, _⟩ := List.mem_map.mp h
+      obtain ⟨inside, unique⟩ := List.mem_filter.mp kept
+      exact ⟨place, inside, (Bool.and_eq_true _ _ ▸ unique).1⟩
 
-/-- General post-commit `IpConfiguredInv` builder from any prior `IpConfiguredInv`
-and `IpConfigAuxPreserved`, supporting both direct and staged-then-committed recovery. -/
+/-- An address IP holds after a configuration was reported unique before it. -/
+theorem IpConfiguredPostCommit.unique_before {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize}
+    {addrs6_len : Usize} {routing : Routing} {floor : Nat}
+    (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out floor)
+    (held : liveAddrs6 out.ip ≠ []) : SomeUnique before.ip.host.six := by
+  have unique : SomeUnique out.ip.host.six := someUnique_iff.mpr fun none_ => held (by
+    rw [post.addrs6Eq, installedSix, none_]; simp)
+  obtain ⟨place, inside, reported⟩ := unique
+  have flag := (List.of_mem_zip (List.of_mem_zip inside).2).1
+  rw [post.sixAssigned, reported] at flag
+  obtain ⟨cidr, _, was⟩ := List.mem_map.mp flag
+  unfold reportedSix at was
+  cases found : (placesOf before.ip.host.six).find? fun place => decide (place.1.address = cidr.address) with
+  | none => rw [found] at was; cases was
+  | some old => rw [found] at was; exact ⟨old, List.mem_of_find?_eq_some found, was⟩
+
+/-- `IpConfiguredInv` after a configuration, from `IpConfiguredInv` of any state before it:
+the fields `IpConfigAuxPreserved` keeps come from before, the others from the premises. -/
 theorem build_post_commit_inv
     {baseIp outIp : StackDriven.IpState R MB}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {q : Whole.State} {owed0 : List StackBoundary.Frame}
+    {q : Whole.State} {owed : List StackBoundary.Frame}
     (hPrev : IpConfiguredInv c e4 e6 r4 r6 g4 g6 baseIp q)
     (hAux : IpConfigAuxPreserved baseIp outIp)
     (hBounds : IpLiveBounds outIp)
     (hGw4 : outIp.host.config.gateway4 = liveGateway4 outIp)
     (hGw6 : liveGateway6 outIp = IpLayerSix.gatewayOf outIp.host.six)
     (hV4Ok : ∀ e ∈ liveAddrs4 outIp, Addr4Ok (liveAddrs4 outIp) e)
-    (hV6Zero : outIp.host.v6_len = 0#usize)
-    (hSixAs : outIp.host.six.assigned.val.take outIp.host.six.len.val =
-      List.replicate outIp.host.six.len.val false)
+    (hAddrs6 : liveAddrs6 outIp = installedSix outIp.host.six (min 4 outIp.host.address_limits.2.val))
+    (hMtu6 : liveAddrs6 outIp ≠ [] → 1280 ≤ c.mtu.val)
     (hSixValid : ∀ e ∈ outIp.host.six.addresses.val.take outIp.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hRed : outIp.host.redirect4_set = false)
+    (hRedGw : outIp.host.redirect4_set = true →
+      bcastHop4 (liveAddrs4 outIp) outIp.host.redirect4_gw = false)
     (hLast4 : outIp.host.last4 = (0#u32, none))
     (hLast6 : outIp.host.last6 = (0#u128, 0#u128, none))
-    (hPmtu4 : outIp.host.has_pmtu4 = false ∧ ∀ row ∈ outIp.host.pmtu4.val, row = NO_PMTU4)
+    (hPmtu4 : outIp.host.has_pmtu4 = baseIp.host.has_pmtu4 ∧ outIp.host.pmtu4 = baseIp.host.pmtu4)
     (hPay4 : outIp.host.payload_max.1.val = baseIp.host.config.mtu.val - 20)
     (hPay6 : outIp.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 baseIp.host - 40) 65535)
-    (hOwedWire : ∀ f ∈ owed0, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0)
-    (hOwedOut : Owes (StackEffect.Tx.ipMem R MB) outIp.host.icmp
-      (owed0.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 outIp) []))) :
+    (hOwedOut : Owes (StackEffect.Tx.ipMem R MB) outIp.host.icmp owed)
+    (hOwedWire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0)
+    (hOwedOk6 : liveRoutes6 outIp = [] → ∀ f ∈ owed, f.nextHop.length ≠ 4 →
+      OwedFrameOk { c with gateway4 := liveGateway4 outIp, gateway6 := IpLayerSix.gatewayOf outIp.host.six }
+        (liveAddrs4 outIp) (liveAddrs6 outIp) g4 g6 (redirOf outIp.host) f) :
     let c' : Config :=
       { c with gateway4 := liveGateway4 outIp, gateway6 := IpLayerSix.gatewayOf outIp.host.six }
-    let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := owed0.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 outIp) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf outIp.host.six, [], routerOf outIp.host.six.gateway,
-          routerOf outIp.host.six.router⟩ }
-    IpConfiguredInv c' (liveAddrs4 outIp) [] (liveRoutes4 outIp) (liveRoutes6 outIp) g4 g6 outIp q' := by
-  intro c' q'
+    IpConfiguredInv c' (liveAddrs4 outIp) (liveAddrs6 outIp) (liveRoutes4 outIp) (liveRoutes6 outIp)
+      g4 g6 outIp (configuredState q outIp owed) := by
+  intro c'
   have hCfgEq : outIp.host.config = c' := by
     rw [hAux.configEq_of_gateways, hPrev.cfgEq, hGw4]
     change { c with gateway4 := liveGateway4 outIp, gateway6 := liveGateway6 outIp } = c'
@@ -329,36 +335,37 @@ theorem build_post_commit_inv
   have hPmtuExp : c'.path_mtu_expiry_ms = c.path_mtu_expiry_ms := rfl
   have hMtu6Eq : IpLayerPmtu.hostMtu6 outIp.host = IpLayerPmtu.hostMtu6 baseIp.host :=
     hAux.hostMtu6Eq
-  have hCfg6Eq : (q'.cfg6 (hostOf c' (liveAddrs4 outIp) [] g4 g6)).mtu6 =
+  have hCfg6Eq : ((configuredState q outIp owed).cfg6
+        (hostOf c' (liveAddrs4 outIp) (liveAddrs6 outIp) g4 g6)).mtu6 =
       (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 := by
-    dsimp only [q', Whole.State.cfg6, HostConfig.withLinkMtu6]
+    dsimp only [configuredState, Whole.State.cfg6, HostConfig.withLinkMtu6]
     cases q.linkMtu6 <;> simp [hostOf, RfcFormIpReading.ipHostOf, c']
-  have hP4View : IpLayerPmtu.Pmtu4View (StackEffect.Tx.ipMem R MB) outIp.host outIp.host.pmtu4.to_slice := by
-    obtain ⟨entries0, view0, _, _, _⟩ := hPrev.pmtu4
-    have hLenEq : outIp.host.pmtu4.to_slice.length = entries0.length := by
-      have : entries0 = baseIp.host.pmtu4.to_slice := Result.ok_injective view0.read.symm
-      subst this; simp [Array.to_slice, Slice.length]
-    refine ⟨rfl, by rw [hAux.pathMtuEntriesEq, hLenEq]; exact view0.fits,
-      by simp [hPmtu4.1], fun _ row hmem => by
-        have hno := hPmtu4.2 row (by simpa only [Array.val_to_slice] using List.mem_of_mem_take hmem)
-        simp [hno, NO_PMTU4]⟩
-  have hP4Count : q.pmtu4.count = outIp.host.path_mtu_entries.1.val := by
-    obtain ⟨_, _, hest, _, _⟩ := hPrev.pmtu4
-    simpa [IpLayerPmtu.estimates4, IpLayerPmtu.ipv4CacheAtN, hAux.pathMtuEntriesEq] using
-      congrArg Whole.Pmtu4Cache.count hest
   have hReasmEq : outIp.reasm = baseIp.reasm := hAux.stable.1
   have hNowEq : outIp.host.now = baseIp.host.now := hAux.stable.2.2.2.2.1
   have hAcqEq : outIp.host.acquiring4 = baseIp.host.acquiring4 := hAux.stable.2.2.2.2.2
   have hMtuLo : 576 ≤ c'.mtu.val := by
     rw [hMtu]; have := hPrev.cfgOk.mtu_ge; split at this <;> omega
+  have hInstalled : ∀ e ∈ IpLayerSix.assignedFrom outIp.host.six 0, addsSix e = true := fun e he => by
+    obtain ⟨short, unicast, specified, remote⟩ := hSixValid e (IpLayerReconfig.mem_assignedFrom he)
+    simp only [addsSix, Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne]
+    exact ⟨⟨⟨short, unicast⟩, specified⟩, remote⟩
+  have hHeld : liveAddrs6 outIp =
+      (IpLayerSix.assignedFrom outIp.host.six 0).take (min 4 outIp.host.address_limits.2.val) := by
+    rw [hAddrs6, installedSix, List.filter_eq_self.mpr hInstalled]
   refine {
     memLaws := hPrev.memLaws, cfgEq := hCfgEq
     cfgOk := {
-      mtu_ge := by simpa using hMtuLo, mtu_le := hPrev.cfgOk.mtu_le
+      mtu_ge := by
+        split
+        · exact hMtuLo
+        · exact hMtu6 ‹_›
+      mtu_le := hPrev.cfgOk.mtu_le
       hop_limit_pos := hPrev.cfgOk.hop_limit_pos
       reassembly_timeout_pos := hPrev.cfgOk.reassembly_timeout_pos
       any_ip_off := hPrev.cfgOk.any_ip_off, addrs4_ok := hV4Ok
-      addrs6_ok := fun _ hm => by cases hm
+      addrs6_ok := fun e he => by
+        rw [hHeld] at he
+        exact hSixValid e (IpLayerReconfig.mem_assignedFrom (List.mem_of_mem_take he))
       groups4_ok := hPrev.cfgOk.groups4_ok, groups6_ok := hPrev.cfgOk.groups6_ok }
     pmax := {
       payload4 := by rw [hPay4, hPrev.cfgEq]
@@ -369,14 +376,14 @@ theorem build_post_commit_inv
     addr4 := ⟨outIp.host.v4.to_slice, rfl, by simpa [Array.to_slice, Slice.length] using hBounds.v4Len,
       by simp only [Array.val_to_slice, liveAddrs4]⟩
     addr6 := ⟨outIp.host.v6.to_slice, rfl, by simpa [Array.to_slice, Slice.length] using hBounds.v6Len,
-      by simp only [Array.val_to_slice, hV6Zero]; rfl⟩
+      by simp only [Array.val_to_slice, liveAddrs6]⟩
     groups4Len := by rw [hAux.groups4LenEq]; exact hPrev.groups4Len
     groups4Take := by rw [hAux.groups4Eq, hAux.groups4LenEq]; exact hPrev.groups4Take
     groups6Len := by rw [hAux.groups6LenEq]; exact hPrev.groups6Len
     groups6Take := by rw [hAux.groups6Eq, hAux.groups6LenEq]; exact hPrev.groups6Take
     last4 := fun _ _ h => by simp [hLast4] at h
-    last4Redir := fun h => by simp [hRed] at h
-    redirGateway := fun h => by simp [hRed] at h
+    last4Redir := fun _ => hLast4
+    redirGateway := hRedGw
     last6 := fun _ _ _ h => by simp [hLast6] at h
     reasm := by
       obtain ⟨rCfg, hTo, hR⟩ := hPrev.reasm
@@ -384,22 +391,13 @@ theorem build_post_commit_inv
     owed := hOwedOut, icmpCountHalf := hBounds.icmpCountHalf
     icmpSizeMtu := by rw [hAux.icmpSizeEq]; exact hPrev.icmpSizeMtu
     icmpSizeMax := by rw [hAux.icmpSizeEq]; exact hPrev.icmpSizeMax
-    owedWire := fun f hf => by
-      obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
-      exact (revalidate_frame6_wire_and_owedOk6 (c' := c') (e4' := liveAddrs4 outIp)
-        (g4 := g4) (g6 := g6) hGw6.symm (hOwedWire a ha) hSurv).1
-    owedOk6 := fun f hf hne => by
-      obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
-      have hRedNone : redirOf outIp.host = none := by simp [redirOf, hRed]
-      rw [hRedNone]
-      exact (revalidate_frame6_wire_and_owedOk6 (c' := c') (e4' := liveAddrs4 outIp)
-        (g4 := g4) (g6 := g6) hGw6.symm (hOwedWire a ha) hSurv).2 hne
+    owedWire := hOwedWire
+    owedOk6 := hOwedOk6
     limit := by rw [hAux.limitEq]; exact hPrev.limit
     limit4 := by rw [hAux.limit4Eq]; exact hPrev.limit4
     limitLeNow := by rw [hAux.limitEq, hNowEq]; exact hPrev.limitLeNow
     nowBelowMax := by rw [hNowEq]; exact hPrev.nowBelowMax
-    paths := ⟨hPrev.paths.1, hPrev.paths.2.1, fun _ hm => by simp [q'] at hm,
-      fun _ _ _ _ hr => by simp [redirOf, hRed] at hr⟩
+    paths := hPrev.paths.configured rfl
     ident4Valid := by rw [hAux.ident4Eq]; exact hPrev.ident4Valid
     ident4Clock := by
       rw [hAux.ident4Eq, hNowEq]
@@ -409,7 +407,7 @@ theorem build_post_commit_inv
       simpa [hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hPrev.ident4Deadline
     sent4Ids := by
       rw [hAux.ident4Eq, hNowEq]
-      simpa [hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hPrev.sent4Ids
+      simpa [configuredState, hostOf, RfcFormIpReading.ipHostOf, hTimeout] using hPrev.sent4Ids
     heldNone := hPrev.heldNone, anyIpOff := hPrev.anyIpOff
     routes4Len := hBounds.routes4Len, routes4Take := rfl
     routes6Len := hBounds.routes6Len, routes6Take := rfl
@@ -430,53 +428,58 @@ theorem build_post_commit_inv
         by rw [hAux.pathMtuEntriesEq]; exact hcnt,
         by rw [hCfgEq, hPmtuExp, ← hPrev.cfgEq]; exact hpth, hok⟩
     pmtu4 := by
-      refine ⟨outIp.host.pmtu4.to_slice, hP4View, ?_, fun row hmem => by
-          have hno := hPmtu4.2 row (by simpa only [Array.val_to_slice] using hmem)
-          simp [hno, NO_PMTU4],
-        IpLayerPmtu.times4_of_unlearned (fun row hmem => by
-          have hno := hPmtu4.2 row (by simpa only [Array.val_to_slice] using hmem)
-          simp [hno, NO_PMTU4])⟩
-      dsimp only [q', IpLayerPmtu.estimates4, IpLayerPmtu.ipv4CacheAtN]; rw [hP4Count]
-      congr 1 <;> (funext idx; cases hg : (outIp.host.pmtu4.to_slice.val.take outIp.host.path_mtu_entries.1.val)[idx]? with
-        | none => rfl
-        | some row =>
-          have hno := hPmtu4.2 row (by simpa only [Array.val_to_slice] using List.mem_of_mem_take (List.mem_of_getElem? hg))
-          simp [hno, NO_PMTU4])
+      obtain ⟨e4s, v4, hest, hrow, htimes⟩ := hPrev.pmtu4
+      refine ⟨e4s, ?_, ?_, ?_, ?_⟩
+      · unfold IpLayerPmtu.Pmtu4View
+        rw [hPmtu4.1, hPmtu4.2, hAux.pathMtuEntriesEq]; exact v4
+      · rw [hCfgEq, hAux.pathMtuEntriesEq]; rw [hPrev.cfgEq] at hest; exact hest
+      · rw [hCfgEq]; rw [hPrev.cfgEq] at hrow; exact hrow
+      · rw [hCfgEq, hAux.pathMtuEntriesEq]; rw [hPrev.cfgEq] at htimes; exact htimes
     acquiring4 := by rw [hAcqEq]; exact hPrev.acquiring4
     sixLen := hBounds.sixLen
     six := {
       configured := rfl, held := rfl
-      held_assigned := (six_assigned_nil_of_all_false hSixAs).symm
+      held_assigned := by
+        rw [IpLayerReconfig.assigned_configuredOf outIp.host.six _ rfl, ← List.map_take, ← hHeld]; rfl
       gateway := rfl, router := rfl
       default := IpLayerReconfig.gatewayOf_eq outIp.host.six }
     sixValid := hSixValid
     holdNone := by rw [hReasmEq]; exact hPrev.holdNone }
 
-/-- Post-commit `IpConfiguredInv` builder from `IpConfiguredInv` + `IpConfiguredPostCommit`. -/
+/-- `IpConfiguredInv` after a successful native configuration, from `IpConfiguredInv`
+before it, with the messages the two rechecks of this run keep. -/
 theorem ipConfiguredInv_of_post_commit
-    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize}
-    {routing : Routing}
+    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
     (hPrev : IpConfiguredInv c e4 e6 r4 r6 g4 g6 before.ip q)
+    (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out)
-    (hOwedOut : Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
-      (q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) []))) :
+    (hOwedOut : Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp (stages.rechecked q.owed)) :
     let c' : Config :=
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-          routerOf out.ip.host.six.router⟩ }
-    IpConfiguredInv c' (liveAddrs4 out.ip) [] (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip q' := by
+    IpConfiguredInv c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip)
+      g4 g6 out.ip (configuredState q out.ip (stages.rechecked q.owed)) := by
+  have hMtu6 : liveAddrs6 out.ip ≠ [] → 1280 ≤ c.mtu.val := fun held => by
+    have room : min 4 before.ip.host.address_limits.2.val ≠ 0 := fun zero => held (by
+      rw [post.addrs6Eq, post.aux.addressLimitsEq, zero]; rfl)
+    have had : e6 ≠ [] := fun none_ => by
+      have six := hPrev.six.held_assigned
+      rw [hPrev.six.held, none_, IpLayerReconfig.assigned_configuredOf _ _ hPrev.six.configured] at six
+      have empty := List.take_eq_nil_iff.mp six.symm
+      exact someUnique_iff.mp (post.unique_before held)
+        (List.map_eq_nil_iff.mp (empty.resolve_left room))
+    have := hPrev.cfgOk.mtu_ge
+    rwa [ite_eq_right had] at this
+  have hWire : ∀ f ∈ stages.rechecked q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := fun f hf => by
+    obtain ⟨old, inside, bytes, tos⟩ := stages.rechecked_octets hf
+    rw [bytes, tos]; exact hPrev.owedWire old inside
   have hBuilt := build_post_commit_inv hPrev post.aux post.bounds rfl post.gateway6Eq
-    post.v4Ok post.v6Empty post.sixAssignedFalse post.sixValid
-    post.redirect4Cleared.1 post.last4Cleared post.last6Cleared.1 post.pmtu4Cleared
-    post.payloadMax4 post.payloadMax6 hPrev.owedWire hOwedOut
+    post.v4Ok post.addrs6Eq hMtu6 post.sixValid post.redirectGateway post.last4Cleared
+    post.last6Cleared.1 post.pmtu4Kept post.payloadMax4 post.payloadMax6 hOwedOut hWire
+    (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq hPrev.owedWire)
   simpa only [post.gateway4Eq] using hBuilt
 
 private theorem slotMatches_v6_transfer {cfg₁ cfg₂ : HostConfig}
@@ -524,7 +527,8 @@ private theorem reasmInv_v6_transfer {cfg₁ cfg₂ : HostConfig}
     exact ⟨i, { hi with slot_matches := slotMatches_v6_transfer (hTo _) (hNoV4 _ _ hk) hi.slot_matches }⟩
 
 /-- Exact minimal representability bridge from `IpConfiguredInv` to frozen `IpInv`:
-requires empty installed routes (`r4 = [] ∧ r6 = []`), `SixFitBounds`, no legacy
+requires empty installed routes (`r4 = [] ∧ r6 = []`), `SixFitBounds`, a default
+router that is no broadcast address while a Redirect is in force, no legacy
 IPv4 owed frames, and no legacy IPv4 reassemblies — while retaining live IPv6
 MLDv2 owed frames and live IPv6 reassemblies. -/
 theorem IpConfiguredInv.to_ipInv
@@ -534,6 +538,7 @@ theorem IpConfiguredInv.to_ipInv
     (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     (hR4Empty : r4 = []) (hR6Empty : r6 = [])
     (hSixFit : SixFitBounds s)
+    (hRouter : s.host.redirect4_set = true → c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false)
     (hNoOwed4 : ∀ f ∈ q.owed, f.nextHop.length ≠ 4)
     (hNoReasm4 : ∀ k r, (k, r) ∈ q.reasm → ¬ ∃ src dst proto id, k = .v4 src dst proto id) :
     IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q := by
@@ -557,21 +562,26 @@ theorem IpConfiguredInv.to_ipInv
     addr4 := h.addr4, addr6 := h.addr6
     groups4Len := h.groups4Len, groups4Take := h.groups4Take
     groups6Len := h.groups6Len, groups6Take := h.groups6Take
-    last4 := h.last4, last4Redir := h.last4Redir, redirGateway := h.redirGateway, last6 := h.last6
+    last4 := h.last4, last4Redir := h.last4Redir, redirGateway := fun hs => ⟨(hRouter hs).2, h.redirGateway hs⟩, last6 := h.last6
     reasm := reasmInv_v6_transfer hTo hNoReasm4 hReasm
     reasmV4Ok := fun k r hm hv4 => absurd hv4 (hNoReasm4 k r hm)
     owed := h.owed, icmpCountHalf := h.icmpCountHalf
     icmpSizeMtu := h.icmpSizeMtu, icmpSizeMax := h.icmpSizeMax
-    owedOk := fun f hf => h.owedOk6 f hf (hNoOwed4 f hf)
+    owedOk := fun f hf => h.owedOk6 hR6Empty f hf (hNoOwed4 f hf)
     limit := h.limit, limit4 := h.limit4, limitLeNow := h.limitLeNow, nowBelowMax := h.nowBelowMax
-    paths := h.paths, ident4Valid := h.ident4Valid, ident4Clock := h.ident4Clock
+    paths := ⟨h.paths.failed, h.paths.learned, fun e he => ⟨h.paths.entries6 e he, h.paths.entries4 e he⟩,
+      fun rs rd rt rg hr => ⟨(hRouter (by
+        cases hs : s.host.redirect4_set
+        · simp [redirOf, hs] at hr
+        · rfl)).1, h.paths.inForce rs rd rt rg hr⟩⟩
+    ident4Valid := h.ident4Valid, ident4Clock := h.ident4Clock
     ident4Deadline := h.ident4Deadline, sent4Ids := h.sent4Ids, heldNone := h.heldNone
     anyIpOff := h.anyIpOff, routes4Empty := hr4Zero, routes6Empty := hr6Zero
     expiry6Min := h.expiry6Min, expiry4Min := h.expiry4Min, agedLe := h.agedLe
     slotsFrozen := h.slotsFrozen, ringFrozen := h.ringFrozen, dataRoom := h.dataRoom
     reassemblyData4 := h.reassemblyData4, sound := h.sound, v4Live := h.v4Live
     pmtu := h.pmtu, pmtu4 := h.pmtu4, acquiring4 := h.acquiring4
-    sixLen := h.sixLen, six := h.six
+    sixLen := h.sixLen, six := h.six.to_sixRel h.sixLen (Nat.le_min.mpr ⟨hSixFit.arena, hSixFit.limit⟩)
     sixFit := {
       valid := h.sixValid, limit := hSixFit.limit
       arena := fun s6 hs6 => by
@@ -588,10 +598,11 @@ theorem IpConfiguredControlAt.to_ipInv
     {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
     (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q)
     (hR4Empty : r4 = []) (hR6Empty : r6 = []) (hSixFit : SixFitBounds ip)
+    (hRouter : ip.host.redirect4_set = true → c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false)
     (hNoOwed4 : ∀ f ∈ q.owed, f.nextHop.length ≠ 4)
     (hNoReasm4 : ∀ k r, (k, r) ∈ q.reasm → ¬ ∃ src dst proto id, k = .v4 src dst proto id) :
     IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip q :=
-  live.inv.to_ipInv hR4Empty hR6Empty hSixFit hNoOwed4 hNoReasm4
+  live.inv.to_ipInv hR4Empty hR6Empty hSixFit hRouter hNoOwed4 hNoReasm4
 
 end BuildersAndFrozenBridge
 
@@ -601,6 +612,7 @@ end BuildersAndFrozenBridge
 #print axioms IpConfiguredControlAt.of_ipControlAt
 #print axioms IpConfiguredControlAt.of_ipConfigRel_stable
 #print axioms build_post_commit_inv
+#print axioms IpConfiguredPostCommit.unique_before
 #print axioms ipConfiguredInv_of_post_commit
 #print axioms IpConfiguredInv.to_ipInv
 #print axioms IpConfiguredControlAt.to_ipInv
