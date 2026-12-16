@@ -66,8 +66,8 @@ theorem ipEvolved_close_le
     (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
     (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
-    (hinv' : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q)
-    (hinv6' : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm)
+    (hinv' : IpEvolvedInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' st'.q)
+    (hinv6' : ReasmV6Inv (hostOf c e4 e6 st'.groups4 st'.groups6) st'.q.reasm)
     (hkept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
     (hnow_le : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s'.host.now.val)
     (hAt : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
@@ -76,13 +76,17 @@ theorem ipEvolved_close_le
     ∃ es' st'',
       IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es') (h ++ xs) st'' ∧
       (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es' ∧
-      Machines.Calls.OnTime (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t := by
+      Machines.Calls.OnTime (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) l es' t t ∧
+      st''.groups4 = st'.groups4 ∧ st''.groups6 = st'.groups6 := by
   have hMtu : c.mtu = c₀.mtu := by rw [hcfgBase]
   rcases hsync with ⟨haged, hnow_eq⟩ | hnow_t
-  · exact ipEvolved_close (s' := s') (st' := st') hrun0 hsound0 hcfgBase haddrs4 hroutes4 hroutes6
-      hruns' hinv' hinv6' hkept' hnow_eq hAt (Or.inl haged)
+  · exact ⟨es, st', {
+      cfgBase := hcfgBase, addrs4Eq := haddrs4, routes4Eq := hroutes4, routes6Eq := hroutes6
+      runs := hruns', inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow_eq, aged := haged },
+      hAt, ipEvolved_onTime_of_runs hrun0 hsound0 (runs_init_of_ctor6 hruns') hinv'.heldNone
+        (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt, rfl, rfl⟩
   · obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ := hinv'.age_step s'.host.now.val hinv'.agedLe (le_refl _)
-    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
@@ -110,7 +114,7 @@ theorem ipEvolved_close_le
       runs := hrunsA, inv := hInvQa, v6_entries := by rw [hShape]; exact hinv6'
       kept := hkeptA, now_eq := hnowA, aged := by rw [hShape] },
       hAtA, ipEvolved_onTime_of_runs hrun0 hsound0 hrunInitA hInvQa.heldNone
-        (fun f hf => by rw [← hMtu]; exact hInvQa.owedWire f hf) hAtA⟩
+        (fun f hf => by rw [← hMtu]; exact hInvQa.owedWire f hf) hAtA, rfl, rfl⟩
 
 private theorem leftOwed_of_set_now
     {h0 h1 : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
@@ -215,7 +219,7 @@ theorem ipEvolvedAt_arrive_v6
       rcases hs0_sync with ⟨_, hnw⟩ | hnw
       · left; exact ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged], by change h0.now.val = _; rw [List.append_nil, hnw, atSt.now_eq]⟩
       · exact Or.inr hnw
-    obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipEvolved_close_le (s' := s0) (st' := st)
+    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipEvolved_close_le (s' := s0) (st' := st)
       atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
@@ -374,7 +378,7 @@ theorem ipEvolvedAt_arrive_v6
           (by rw [hbelE]; simp [tookBelow, answer, RfcFormIpReading.ipReading, ipWire_eq_ev])
           (by rw [habvE]; simp [tookAbove, answer]) (by rw [hupE]; exact .nil) (by rw [hdwnE]; exact .nil)
       rcases hdone with ⟨hinv', hinv6'⟩ | ⟨ag, qa, ev2, sg6_2, q2, hnow_t, hag, hsil⟩
-      · obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipEvolved_close_le (s' := s') (st' := { st0 with q := q' })
+      · obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipEvolved_close_le (s' := s') (st' := { st0 with q := q' })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv' hinv6'
           (by simpa [List.append_assoc] using hkept1a) hlat1_le.1 hAt1 hlat1_le.2
@@ -448,7 +452,7 @@ theorem ipEvolvedAt_arrive_v6
             · rw [hts] at htx; injection htx with htx; exact htx.symm
         have hlat2_le : r.latest (l ++ suf) ≤ s'.host.now.val := by
           rw [hnow_t]; exact ipEvolved_latest_le_of_at (by rw [← atSt.now_eq, hclk]; exact Nat.le_max_right _ _) hAt2
-        obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipEvolved_close_le (s' := s') (st' := { st0 with q := q2 })
+        obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipEvolved_close_le (s' := s') (st' := { st0 with q := q2 })
           atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
           atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun2 hsil.inv hsil.table hkept2 hlat2_le hAt2 (Or.inr hnow_t)
         exact ⟨es', (fun _ => ⟨c, e4, e6, r4, r6, st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩
@@ -463,7 +467,7 @@ theorem ipEvolvedAt_arrive_v6
           (by rw [habvE]; simp [tookAbove, answer])
           (by rw [hupE]; exact .cons (readUp6_to_reading u u' hru) .nil)
           (by rw [hdwnE]; exact .nil)
-      obtain ⟨es', st'', atSt', hAt', hOn'⟩ := ipEvolved_close_le (s' := s') (st' := { st0 with q := q' })
+      obtain ⟨es', st'', atSt', hAt', hOn', hG4, hG6⟩ := ipEvolved_close_le (s' := s') (st' := { st0 with q := q' })
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv' hinv6' hkept1 hlat1_le.1 hAt1 hlat1_le.2
       have hupward : ∃ up, u = .Upward up := by cases hu : u with | Upward up => exact ⟨up, rfl⟩ | ProbeDue _ _ => rw [hu] at hru; exact False.elim hru
@@ -492,7 +496,7 @@ theorem ipEvolvedAt_arrive_v6
       refine ⟨es', (fun _ => ⟨c, e4, e6, r4, r6, st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), fun x hx why hbu => ?_⟩
       injection hx with hx; subst hx
       exact ipEvolvedRel_refused_v6 now u atSt'
-        (fun pr dg hu => by obtain ⟨_, _, hacc, hlim⟩ := htr pr dg hu; exact ⟨⟨pr.val, hacc.choose, hacc.choose_spec⟩, hlim⟩)
+        (fun pr dg hu => by obtain ⟨_, _, hacc, hlim⟩ := htr pr dg hu; exact ⟨⟨pr.val, hacc.choose, by rw [hG4, hG6]; exact hacc.choose_spec⟩, hlim⟩)
         herr_now hupward why hbu
     · -- Outcome 3: `a = .Held`
       have hupE : ipEvolvedUp c₀ evE = [] := by

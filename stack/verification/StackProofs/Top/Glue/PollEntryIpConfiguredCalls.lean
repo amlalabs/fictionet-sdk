@@ -226,8 +226,8 @@ theorem ipEvolvedInv_want_of_header
 theorem ipEvolvedRel_want_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
-    (headerTotal : ∀ {c e4 e6 r4 r6 s q} (rq : fictionet_interface_datagrams.IpSend U32 Unit),
-      IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q →
+    (headerTotal : ∀ {c e4 e6 r4 r6 now4 now6 s q} (rq : fictionet_interface_datagrams.IpSend U32 Unit),
+      IpEvolvedInv c e4 e6 r4 r6 now4 now6 s q →
       ∃ o, Host.header_for (StackEffect.Tx.ipMem R MB) s.host rq = ok o)
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit)
@@ -504,8 +504,8 @@ theorem ipEvolvedRel_meets_rfc
         (∀ f, o = .Never f → ∀ now : U64, ∃ es,
           Rel s' (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
           r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now)))
-    (headerTotal : ∀ {c e4 e6 r4 r6 s q} (rq : fictionet_interface_datagrams.IpSend U32 Unit),
-      IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q →
+    (headerTotal : ∀ {c e4 e6 r4 r6 now4 now6 s q} (rq : fictionet_interface_datagrams.IpSend U32 Unit),
+      IpEvolvedInv c e4 e6 r4 r6 now4 now6 s q →
       ∃ o, Host.header_for (StackEffect.Tx.ipMem R MB) s.host rq = ok o)
     (prepareHook : ∀ {s l h} (now : U64),
       IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →

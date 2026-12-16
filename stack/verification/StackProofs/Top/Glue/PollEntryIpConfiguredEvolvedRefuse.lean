@@ -43,8 +43,8 @@ theorem ipEvolved_close
     (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
     (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
-    (hinv' : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q)
-    (hinv6' : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm)
+    (hinv' : IpEvolvedInv c e4 e6 r4 r6 st'.groups4 st'.groups6 s' st'.q)
+    (hinv6' : ReasmV6Inv (hostOf c e4 e6 st'.groups4 st'.groups6) st'.q.reasm)
     (hkept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
     (hnow' : s'.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es))
     (hAt : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
@@ -63,7 +63,7 @@ theorem ipEvolved_close
       hAt, ipEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.heldNone
         (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt⟩
   · obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ := hinv'.age_step s'.host.now.val hinv'.agedLe (le_refl _)
-    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 st'.groups4 st'.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
     have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)

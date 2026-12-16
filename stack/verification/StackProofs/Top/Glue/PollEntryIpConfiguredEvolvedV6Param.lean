@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import IpLayer.Lemmas.V6.Send.V6Parameter
 
@@ -346,8 +347,8 @@ theorem v6_parameter_evolved
                 unfold Whole.key6; rw [source6_eq out_w (by omega), destination6_eq out_w (by omega), hsrc_w, hdst_w, htc_w]
               change ¬ ∃ hop, FirstHop _ _ (Whole.key6 out_w) hop
               rw [hkey_w]
-              have hpaths' : PathsInv c' (redirOf s.host) q.paths := hc'_eq ▸ hinv.paths
-              have hfh := firstHop6_of_hop6 c' e4 e6 g4 g6 (redirOf s.host) q.paths hpaths' (natBytes 16 from_.val) src_ 0
+              have hpaths' : ConfiguredPaths c' (redirOf s.host) q.paths := hc'_eq ▸ hinv.paths
+              have hfh := hpaths'.firstHop6 e4 e6 g4 g6 (natBytes 16 from_.val) src_ 0
               change hop6Of c'.gateway6 e6 src_ = none at hnh_n
               rw [hnh_n] at hfh; exact hfh
             exact hnone_step h' sg6 (fun gw hgw => ⟨srcU.bv, (hroute gw hgw).2⟩) hrep_ok hcore' hr4' hr6' hl6u' hlast

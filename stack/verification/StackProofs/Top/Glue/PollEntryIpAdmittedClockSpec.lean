@@ -339,8 +339,8 @@ theorem ipEvolvedRel_admittedClockSpec
         (∀ f, o = .Never f → ∀ now : U64, ∃ es,
           Rel s' (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
-    (headerTotal : ∀ {c e4 e6 r4 r6 s q} (rq : IpSend U32 Unit),
-      IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q →
+    (headerTotal : ∀ {c e4 e6 r4 r6 now4 now6 s q} (rq : IpSend U32 Unit),
+      IpEvolvedInv c e4 e6 r4 r6 now4 now6 s q →
       ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o)
     (prepareHook : ∀ {s l h} (now : U64),
       IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →

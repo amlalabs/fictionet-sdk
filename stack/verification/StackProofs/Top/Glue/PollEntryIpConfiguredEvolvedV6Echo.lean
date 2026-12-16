@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
+import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import IpLayer.Lemmas.V6.Icmp.V6Echo
 
@@ -201,8 +203,8 @@ theorem v6_echo_evolved
       simp only [room]; rw [CodecMeaning.usize_sat_sub_val, hr6_usz]; rfl
     have hr6_lo : 536 ≤ r6_pm.val := by
       have hlo := (hostOf_mtu4_ge_576 hinv.cfgOk).1
-      have hb := fitsCurrentLink6 (q := q) (k := ⟨true, natBytes 16 h.destination.val,
-        natBytes 16 h.source.val, 0⟩) rfl hinv.paths (n := 576) (by omega)
+      have hb := hinv.paths.fitsCurrentLink6 (k := ⟨true, natBytes 16 h.destination.val,
+        natBytes 16 h.source.val, 0⟩) rfl (n := 576) (by omega)
         hinv.pmax.mtu6_floor hinv.pmax.mtu6_le
       omega
     have hroom_le : room.val + 48 ≤ c.mtu.val := by have cap := hinv.pmax.mtu6_le; omega
@@ -336,8 +338,8 @@ theorem v6_echo_evolved
             unfold Whole.key6; rw [source6_eq out_w (by omega), destination6_eq out_w (by omega),
               hbuilt.source, hbuilt.destination, hbuilt.traffic_class]
           rw [hkey_w]
-          have hpaths' : PathsInv c' (redirOf s.host) q.paths := hc'_eq ▸ hinv.paths
-          have hfh := firstHop6_of_hop6 c' e4 e6 g4 g6 (redirOf s.host) q.paths hpaths' (natBytes 16 h.destination.val) h.source 0
+          have hpaths' : ConfiguredPaths c' (redirOf s.host) q.paths := hc'_eq ▸ hinv.paths
+          have hfh := hpaths'.firstHop6 e4 e6 g4 g6 (natBytes 16 h.destination.val) h.source 0
           change hop6Of c'.gateway6 e6 h.source = none at hnh_n
           rw [hnh_n] at hfh; exact hfh
         have hans : Answer6 (q.cfg6 (hostOf c' e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag

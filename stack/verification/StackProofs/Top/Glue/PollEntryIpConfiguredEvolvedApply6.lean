@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Effect.Apply6Loop
 import IpLayer.Lemmas.Reconfig.Inv
@@ -52,7 +53,7 @@ theorem apply6_static_spec
     (hsmall : s.host.six.len.val ≤ 8) (hfit : SixFitBounds s)
     (hvalid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
-    (hr6 : liveRoutes6 s = r6) (fs : List StackBoundary.Frame)
+    (hr6 : liveRoutes6 s = r6) (anyOff : s.host.config.any_ip = false) (fs : List StackBoundary.Frame)
     (howed : Owes (StackEffect.Tx.ipMem R MB) s.host.icmp fs)
     (hcnt : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6StaticPost s now r6 fs s' := by
@@ -91,7 +92,8 @@ theorem apply6_static_spec
     unfold Ip.apply6; rw [loopA, bind_ok, loopB, bind_ok]
     simp only [bind_ok, hgw, hz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, lift]; rfl
   · have htab : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref hA.routes6 = ok hA.routes6.to_slice := rfl
-    obtain ⟨updated, hR⟩ := revalidate_owed6_static_spec mem hlaws hA now s6' hA.routes6.to_slice r1 r3 htab fs howed hcnt
+    obtain ⟨updated, hR⟩ := revalidate_owed6_static_spec mem hlaws hA now s6' hA.routes6.to_slice r1 r3 htab
+      anyOff fs howed hcnt
     have hr6A : hA.routes6.to_slice.val.take hA.routes6_len.val = r6 := by
       simpa only [Array.val_to_slice, hA, liveRoutes6] using hr6
     refine ⟨{ s with host := { updated with six := { updated.six with
@@ -192,7 +194,7 @@ theorem ipEvolvedInv_reconfig_static
     icmpSizeMax := by rw [hsize]; exact hinv.icmpSizeMax
     owedWire := hOwedWire'
     limit := hinv.limit, limit4 := hinv.limit4, limitLeNow := hinv.limitLeNow, nowBelowMax := hinv.nowBelowMax
-    paths := pathsInv_strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
+    paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
     ident4Valid := hinv.ident4Valid, ident4Clock := hinv.ident4Clock
     ident4Deadline := hinv.ident4Deadline, sent4Ids := hinv.sent4Ids, heldNone := hinv.heldNone
     anyIpOff := hinv.anyIpOff
@@ -206,9 +208,24 @@ theorem ipEvolvedInv_reconfig_static
       obtain ⟨e6s, v6, hcnt, hpth, hok⟩ := hinv.pmtu
       exact ⟨e6s, v6, hcnt, by simpa [strip6] using hpth, hok⟩
     pmtu4 := hinv.pmtu4, acquiring4 := hinv.acquiring4
-    sixLen := by rw [hlen]; exact hinv.sixLen, six := hSix'
+    sixLen := by rw [hlen]; exact hinv.sixLen, six := .of_sixRel_held hSix' (by
+      have held := assignedFrom_length_le six1 (by rw [hlen]; exact hinv.sixLen)
+      have room : six1.len.val ≤ s.host.address_limits.2.val := hfit.limit
+      have arena : six1.len.val ≤ 4 := hfit.arena
+      rw [assignedFrom, List.length_append]
+      refine Nat.le_min.mpr ⟨by omega, ?_⟩
+      change _ ≤ s.host.address_limits.2.val
+      omega)
     sixValid := by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid
     holdNone := hinv.holdNone }
+
+/-- `any_ip` is off on the host of the invariant. -/
+theorem IpEvolvedInv.anyOff
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : s.host.config.any_ip = false :=
+  (congrArg Config.any_ip hinv.cfgEq).trans hinv.anyIpOff
 
 /-- Native `Host.link_parameters` on `IpEvolvedInv`. -/
 theorem ipEvolvedInv_link_parameters
