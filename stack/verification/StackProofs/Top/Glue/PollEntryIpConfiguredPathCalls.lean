@@ -263,7 +263,7 @@ theorem ipEvolvedInv_path_report_v6
         { hinv with
           pmax := hinv.pmax.frame rfl rfl rfl
           routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-          paths := ⟨hinv.paths.1, IpLayerPmtu.shape_of_table hok', hinv.paths.2.2.1, hinv.paths.2.2.2⟩
+          paths := { hinv.paths with learned := IpLayerPmtu.shape_of_table hok' }
           pmtu := ⟨updated, view', sameCount, by
             show IpLayerPmtu.pmtuPaths (tH.set (IpLayerPmtu.slotOf q.pmtu6Slots k.destination) x) =
               IpLayerPmtu.pmtuPaths (IpLayerPmtu.held6 q.aged expiry (updated.val.take q.pmtu6Slots))

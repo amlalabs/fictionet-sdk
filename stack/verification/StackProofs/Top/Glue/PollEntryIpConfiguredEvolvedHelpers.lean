@@ -136,8 +136,8 @@ theorem close_evolved_at_clock
     (hCfgBase' : c' = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c'.gateway6 })
     (hE4' : st'.addrs4 = e4') (hR4' : st'.routes4 = r4') (hR6' : st'.routes6 = r6')
     (hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
-    (hInv' : IpEvolvedInv c' e4' e6' r4' r6' st.groups4 st.groups6 s' st'.q)
-    (hV6' : ReasmV6Inv (hostOf c' e4' e6' st.groups4 st.groups6) st'.q.reasm)
+    (hInv' : IpEvolvedInv c' e4' e6' r4' r6' st'.groups4 st'.groups6 s' st'.q)
+    (hV6' : ReasmV6Inv (hostOf c' e4' e6' st'.groups4 st'.groups6) st'.q.reasm)
     (hKept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) h')
     (hNow' : s'.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es))
     (hAt : (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).At t es)
@@ -158,7 +158,7 @@ theorem close_evolved_at_clock
   · have hNt : s'.host.now.val = t := hMove.resolve_left hAged
     obtain ⟨k4, k6, qa, hAgeStep, hInvQa, hShape⟩ := hInv'.age_step s'.host.now.val hInv'.agedLe (le_refl _)
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
-    have hHostCfg' : st'.hostConfig c₀ = hostOf c' e4' e6' st.groups4 st.groups6 := by
+    have hHostCfg' : st'.hostConfig c₀ = hostOf c' e4' e6' st'.groups4 st'.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hE4']; exact hostsOfConfig_now hCfgBase' hInv'.six
     have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
@@ -195,6 +195,18 @@ theorem close_evolved_at_clock
       hAtA, ipEvolved_onTime_of_runs at0.runsInit (fun k r hm _ => at0.inv.sound k r hm)
         hRunInitA hInvQa.heldNone (fun f hf => by rw [← hMtu']; exact hInvQa.owedWire f hf) hAtA⟩
 
+/-- Two runs of one log read the same host. -/
+theorem ipEvolvedRuns_hostConfig_det
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
+    (h1 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
+    s1.hostConfig c₀ = s2.hostConfig c₀ := by
+  have same := ipEvolvedRuns_det h1 h2
+  obtain ⟨_, p4, p6, pt, _⟩ := ipEvolvedRuns_settings h1
+  obtain ⟨_, r4, r6, rt, _⟩ := ipEvolvedRuns_settings h2
+  simp [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now,
+    pt.trans rt.symm, p4.trans r4.symm, p6.trans r6.symm, same.1, same.2.1, same.2.2.2.2.2.2]
+
 /-- Control-only witness on `ipEvolvedRfc`: since `IpEvolvedRuns` is deterministic,
 proving `Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b` at the current state proves
 `(ipEvolvedRfc ...).controlOnly l b`. -/
@@ -209,11 +221,7 @@ theorem controlOnly_of_evolvedAt
     {b : Whole.Below} (hCtrl : Whole.controlOnly (hostOf c e4 e6 st.groups4 st.groups6) [] b) :
     (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).controlOnly l b := by
   intro st' hRun'
-  have hEq := ipEvolvedRuns_det atSt.runsInit hRun'
-  have hhc : st'.hostConfig c₀ = st.hostConfig c₀ := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    rw [← hEq.1, ← hEq.2.1, ← hEq.2.2.2.2.2.2]
-  rw [hhc, atSt.hostConfig_eq]; exact hCtrl
+  rw [ipEvolvedRuns_hostConfig_det hRun' atSt.runsInit, atSt.hostConfig_eq]; exact hCtrl
 
 /-- Lift a `Whole.Step` run over non-reconfiguring events into `IpEvolvedStep` via `.normal`. -/
 theorem runs_normal_of_whole
@@ -389,7 +397,7 @@ theorem ipEvolvedInv_of_hostSameCore
         by rw [hqPmtu4, hqAged, hpe, hcfg]; exact htm⟩
     acquiring4 := by rw [hqAcq4, hacq]; exact h.acquiring4
     sixLen := by rw [hsix]; exact h.sixLen
-    six := by rw [hqSix, hsix]; exact h.six
+    six := by rw [hqSix]; change ConfiguredSix h'.six e6 c.gateway6 (min 4 h'.address_limits.2.val) q.six; rw [hsix, hcore.address_limits]; exact h.six
     sixValid := by rw [hsix]; exact h.sixValid
     holdNone := h.holdNone }
 
