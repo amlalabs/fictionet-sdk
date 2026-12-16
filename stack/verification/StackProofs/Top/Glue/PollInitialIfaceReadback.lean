@@ -12,6 +12,7 @@ import LinkLayer.Inv.State.Invariant
 import StackProofs.Effect.SetLoopback
 import StackProofs.Effect.Stack.Configure
 import StackProofs.Effect.Stack.ConfigureLoops
+import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
@@ -232,26 +233,6 @@ theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory
     obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (ipMem R MB) _ _ _ _).mp icmpNew
     rw [hostEq, host.outEq]
     simp [IpEffect.hostNewState, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6, initStackIpConfig]
-
-private theorem ip_new_redirect_unset {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
-    {mtu : Usize} {ip : ArrayIp R MB}
-    (hnew : fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu false) limits
-      (StackEffect.stackIpArenas R MB) = ok (some ip)) : ip.host.redirect4_set = false := by
-  cases (IpEffect.ip_new_effect (ipMem R MB) _ _ _ _).mp hnew with
-  | created _ _ _ _ hostNew _ hostEq _ =>
-    obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem R MB) _ _ _ _ _ _ _ _).mp hostNew
-    rw [hostEq, host.outEq]
-    rfl
-
-private theorem revalidate_empty_owed {R MB : Usize} (host : ArrayIpHost R MB)
-    (now : U64) (family : fictionet_layer_ip.reasm.Version) (empty : host.icmp.len = 0#usize) :
-    fictionet_layer_ip.Host.revalidate_owed (ipMem R MB) host now family = ok host := by
-  unfold fictionet_layer_ip.Host.revalidate_owed
-  simp only [lift, Std.bind_ok]
-  rw [fictionet_layer_ip.Host.revalidate_owed_loop.eq_def]
-  simp only [empty, lt_irrefl, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
-  change ok { host with icmp := { host.icmp with len := 0#usize } } = ok host
-  rw [← empty]
 
 theorem ip_configure6_empty_on_empty {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
     (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)

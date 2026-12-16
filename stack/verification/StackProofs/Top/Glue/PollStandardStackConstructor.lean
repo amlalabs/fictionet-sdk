@@ -1,3 +1,4 @@
+import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollStandardLinkConstructor
 import StackProofs.Top.Glue.PollStandardStackCopy
@@ -60,23 +61,18 @@ private theorem empty_addresses_valid :
     simp [initEmptySlice, Slice.len]
   rw [valid4, Std.bind_ok, valid6]
 
-/-- At the standard 1500-byte MTU, configuring the IP layer clears the
-IPv4 path-MTU cache and computes both payload limits. -/
+/-- At the standard 1500-byte MTU, configuring the IP layer succeeds and
+computes both payload limits. -/
 theorem standard_ip_configured (ip : StackEffect.StackIp R0 MB0)
     (mtu : ip.host.config.mtu = 1500#usize) (mtu6 : ip.host.link_mtu6 = 0#u32) :
     ∃ w out, IpEffect.ConfiguredRun (ipMem R0 MB0) ip out w := by
-  let cache := ip.host.pmtu4
-  obtain ⟨filled, fill, _, _⟩ := ok_of_spec
-    (core.slice.Slice.fill.spec fictionet_layer_ip.PathMtu4.Insts.CoreCloneClone cache.to_slice
-      fictionet_layer_ip.NO_PMTU4 (by change (ok _ : Result fictionet_layer_ip.PathMtu4) ⦃ _ => _ ⦄; simp))
   obtain ⟨payload, bounds, _⟩ := ok_of_spec
     (IpLayerHost.payload_limits_spec 1500#usize (by decide) (by decide))
-  let back := LinkLayerState.arrayMutBack cache
-  let cleared := IpEffect.clearedHost ip.host (back filled)
-  let witness : IpEffect.ConfiguredWitness (Array fictionet_layer_ip.PathMtu4 61#usize) :=
-    ⟨cache.to_slice, filled, back, payload.1, payload.2, 1500#usize, payload.1, payload.2⟩
+  let cleared := IpEffect.clearedHost ip.host
+  let witness : IpEffect.ConfiguredWitness :=
+    ⟨payload.1, payload.2, 1500#usize, payload.1, payload.2⟩
   refine ⟨witness, { ip with host := { cleared with payload_max := payload } }, ?_⟩
-  refine ⟨rfl, fill, by rw [mtu]; exact bounds, ?_, bounds, ?_⟩
+  refine ⟨by rw [mtu]; exact bounds, ?_, bounds, ?_⟩
   · simp [fictionet_layer_ip.Host.mtu6, IpEffect.clearedHost, witness, mtu, mtu6]
   · cases payload
     rfl
@@ -151,7 +147,7 @@ theorem standard_stack_constructor
        active.upward_notices, active.now, active.due, active.arp_due, active.deferred,
        active.last_deferral, active.prior_deferral) := by
     rw [StackEffect.configure_loop0_eq]; simp [active, LinkEffect.advancedLink, noAddrs]
-  have hc3 : Stack.configure_loop3 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
+  have hc2 : Stack.configure_loop2 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
       now 0#usize active 0#usize = ok
       (active.medium, active.receive_limit, active.device_mtu, active.address, active.addresses,
        active.addresses_len, active.ipv4_broadcasts, active.broadcasts_capacity, active.broadcasts_len,
@@ -165,15 +161,15 @@ theorem standard_stack_constructor
        active.nd.ns_unheld, active.nd.dest_next, active.owed, active.owed_start, active.owed_len,
        active.owed_up, active.owed_up_start, active.owed_up_len, active.upward_notices, active.now,
        active.due, active.arp_due, active.deferred, active.last_deferral, active.prior_deferral) := by
-    rw [StackEffect.configure_loop3_eq]; simp [active, LinkEffect.advancedLink, noOwn]
+    rw [StackEffect.configure_loop2_eq]; simp [active, LinkEffect.advancedLink, noOwn]
   have hc1 : Stack.configure_loop1 (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4)
       0#usize ip.host active (Array.repeat 4#usize 0#u32) 0#usize 0#usize =
       ok (ip.host, active, Array.repeat 4#usize 0#u32, 0#usize) := by
     rw [StackEffect.configure_loop1_eq]
     simp
-  have hc2 : Stack.configure_loop2 (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
+  have hc3 : Stack.configure_loop3 (Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
       now 0#usize active 0#usize = ok active := by
-    rw [StackEffect.configure_loop2_eq]
+    rw [StackEffect.configure_loop3_eq]
     simp
   let out := if copied.link.due < copied.link.arp_due then
       { copied with link_due := copied.link.due }
@@ -189,13 +185,16 @@ theorem standard_stack_constructor
     refine runThen initial_address_count (runThen initial_address_count
       (runThen (empty_prefix _) (runThen (empty_prefix _) (runThen empty_addresses_valid ?_))))
     simp only [↓reduceIte]
+    refine runThen (take_redirect4_unset ip now (ip_new_redirect_unset ipNew)) ?_
     refine runThen hc0 ?_
     rw [host]
     refine runThen hc1 ?_
     refine runThen (empty_prefix _) (runThen noBroadcastChange (runThen hc2 (runThen hc3 ?_)))
     rw [gateway]
     refine runThen (install_routes_none_id ip.host noR4 noR6 last4 until4 last6 until6)
-      (runThen ipCfgRun (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl)))))
+      (runThen ipCfgRun (runThen rfl (runThen (revalidate_empty_owed configuredIp now .V4
+        (by rw [cfg.outEq]; exact noOwed))
+        (runThen (empty_prefix _) (runThen ip6Step (runThen copiedRun (runThen sync rfl)))))))
   obtain ⟨stack, setupRun⟩ := setup
   refine ⟨stack, ?_⟩
   have cast : (UScalar.cast .U32 1500#usize : U32) = 1500#u32 := by
