@@ -137,6 +137,106 @@ theorem IpAdmittedClockSpec.headerAtFresh
     obtain ⟨_, nextRel, _, _⟩ := onNever f neverAnswer now
     exact ⟨⟨_, nextRel⟩, ready⟩
 
+private theorem heldThen_on_at_fresh_clock
+    {s : StackDriven.IpState R MB} {l : List E} {h : List PollIpEv} {tick : U64}
+    (bounded : tick.val < U64.max) (ready : IpEgressClockReadyAt tick s)
+    (held : HeldThen (ipTakes R MB) r backUp Rel s l h tick) :
+    HeldOn (ipTakes R MB) backUp (IpRelAtFreshClock Rel tick) s h tick := by
+  refine ⟨?_, ?_⟩
+  · obtain ⟨next, _, ran, reached, _⟩ := held.drop
+    exact ⟨next, ran, ⟨_, reached⟩, ready.of_release bounded ran⟩
+  · obtain ⟨offer, ran, onRelease⟩ := held.held
+    refine ⟨offer, ran, fun received matched => ?_⟩
+    obtain ⟨⟨next, _, released, reached, _⟩, refused⟩ := onRelease received matched
+    refine ⟨⟨next, released, ⟨_, reached⟩, ready.of_release bounded released⟩, fun why response => ?_⟩
+    obtain ⟨reply, took, next, _, ran, kept, _⟩ := refused why response
+    exact ⟨reply, took, next, ran, ⟨_, kept⟩, ready.of_release bounded ran⟩
+
+/-- The native IP state and RFC history are preserved by the fixed-tick layer
+laws. Arrival readiness is supplied by the corresponding native arrival
+transition, independently of the header replay. -/
+theorem IpAdmittedClockSpec.lawfulAtFresh
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
+      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (tick : U64) (bounded : tick.val < U64.max)
+    (arriveKeeps : ∀ {s next b answer},
+      (ipTakes R MB).arrive s tick b = ok (answer, next) →
+      IpEgressClockReadyAt tick s → IpEgressClockReadyAt tick next) :
+    Lawful (ipTakes R MB) (StackIpLessons.ipApi (ipMem R MB)) bound back backUp
+      (IpRelAtFreshClock Rel tick) sized sizedDown (fun now => now = tick) (fun _ _ => False) (evidenceOk ev) := by
+  refine ⟨?_, ?_, ?_, spec.headerAtFresh bounded, ?_, ?_, ?_, ?_⟩
+  · rintro s h now same b evidence ⟨⟨log, rel⟩, ready⟩
+    subst now
+    obtain ⟨a, next, ran, matchBack, result⟩ :=
+      withArrivalEvidence_apply evidence (spec.arriveAt tick b rel ready.ceiling)
+    have nextReady := arriveKeeps ran ready
+    refine ⟨a, next, ran, matchBack, ?_⟩
+    rcases result with ⟨events, reached, _, _, held, _⟩ | ⟨done, _, _, events, reached, _⟩
+    · refine Or.inl ⟨[], fun nonHeld => ⟨⟨_, by simpa using reached nonHeld⟩, nextReady⟩, fun actualHeld => ?_⟩
+      have lifted := heldThen_on_at_fresh_clock bounded nextReady (held actualHeld)
+      subst a
+      simpa [answer] using lifted
+    · exact Or.inr ⟨done, ⟨_, reached⟩, nextReady⟩
+  · rintro s h now same ⟨⟨log, rel⟩, ready⟩
+    subst now
+    obtain ⟨p, next, _, ran, reached, _⟩ := spec.pull tick rel
+    exact ⟨p, next, ran, ⟨_, reached⟩, ready.of_pull ran⟩
+  · rintro s h now same q admitted ⟨⟨log, rel⟩, ready⟩
+    subst now
+    obtain ⟨answer, next, _, ran, reached, _⟩ := spec.call tick q admitted rel
+    exact ⟨answer, next, ran, ⟨_, reached⟩, ready.of_transport_call bounded ran⟩
+  · rintro s h now same rq ⟨⟨log, rel⟩, ready⟩
+    subst now
+    obtain ⟨next, _, ran, reached, _⟩ := spec.want tick rq rel
+    exact ⟨next, ran, ⟨_, reached⟩, ready.of_want ran⟩
+  · rintro s h now same ⟨⟨log, rel⟩, ready⟩
+    subst now
+    obtain ⟨offer, next, _, ran, reached, _, ops, _⟩ := spec.prepareAt tick rel ready.ceiling
+    have nextReady := ready.of_prepare bounded ran
+    refine ⟨offer, next, h, ran, .refl h, ⟨⟨_, reached⟩, nextReady⟩, ?_⟩
+    intro header offered
+    obtain ⟨len, size, _, emit, unsent, deferred⟩ := ops header offered
+    refine ⟨len, size, ?_, ?_, ?_⟩
+    · intro out outLen
+      obtain ⟨s', out', _, ranEmit, len', reached', _⟩ := emit out outLen
+      exact ⟨s', out', ranEmit, len', ⟨_, reached'⟩, nextReady.of_emit bounded ranEmit⟩
+    · intro why
+      obtain ⟨s', _, ranUnsent, reached', _⟩ := unsent why
+      exact ⟨s', ranUnsent, ⟨_, reached'⟩, nextReady.of_unsent ranUnsent⟩
+    · obtain ⟨s', _, ranDeferred, ⟨reached', _⟩, _⟩ := deferred
+      exact ⟨s', ranDeferred, ⟨_, reached'⟩, nextReady.of_deferred ranDeferred⟩
+  · rintro s h ⟨⟨log, rel⟩, ready⟩
+    obtain ⟨next, ran, reached⟩ := spec.unblocked rel
+    exact ⟨next, ran, ⟨log, reached⟩, ready.of_unblocked ran⟩
+  · rintro s h ⟨⟨log, rel⟩, _⟩
+    obtain ⟨wake, ran, _⟩ := spec.wake rel
+    exact ⟨wake, ran⟩
+
+/-- An upper-layer refusal after a fixed-tick IP arrival returns to the
+same reached clock and preserves its recorded history. -/
+theorem IpAdmittedClockSpec.answersAtFresh
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev
+      (some (fun s => Last6Fresh (liveRoutes6 s) s)))
+    (tick : U64) (bounded : tick.val < U64.max)
+    (arriveKeeps : ∀ {s next b answer},
+      (ipTakes R MB).arrive s tick b = ok (answer, next) →
+      IpEgressClockReadyAt tick s → IpEgressClockReadyAt tick next) :
+    Answers (ipTakes R MB) backUp (IpRelAtFreshClock Rel tick) (fun now => now = tick) (evidenceOk ev) := by
+  refine ⟨?_, ?_⟩
+  · rintro s h next now same below up why evidence ⟨⟨log, rel⟩, ready⟩ arrival backProof
+    subst now
+    obtain ⟨answer, reached, run, _, result⟩ :=
+      withArrivalEvidence_apply evidence (spec.arriveAt tick below rel ready.ceiling)
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (arrival.symm.trans run)
+    rcases result with ⟨events, _, _, _, _, refused⟩ | ⟨done, _⟩
+    · obtain ⟨after, _, ran, continued, _⟩ := refused up rfl why backProof
+      refine ⟨after, ran, ⟨_, by simpa [answer] using continued⟩, ?_⟩
+      exact (arriveKeeps run ready).of_refused bounded ran
+    · cases done
+  · intro s h next now same up why reached ran backProof
+    have expected := IpLayerSend.pull_spec (ipMem R MB) s now
+    cases (Library.ok_pair_inj (expected.symm.trans ran)).1
+
 end HeaderAtCursor
 
 #print axioms IpRelAtFreshClock.to_ceiling
@@ -144,5 +244,7 @@ end HeaderAtCursor
 #print axioms ipNativeCursorFreshClockSpec_full_range
 #print axioms IpAdmittedClockSpec.at_ipv6_header_guard
 #print axioms IpAdmittedClockSpec.headerAtFresh
+#print axioms IpAdmittedClockSpec.lawfulAtFresh
+#print axioms IpAdmittedClockSpec.answersAtFresh
 
 end StackGlue.Poll
