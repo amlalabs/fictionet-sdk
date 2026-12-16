@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 
-/-! Native readback of an IPv4 offer and of the IPv4 wrap that follows it, on
+/-! Native readback of an IPv4 header answer and of the IPv4 wrap that follows it, on
 the routed IP invariant with any installed static routes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -18,8 +18,8 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- The route row and next hop behind a native IPv4 offer: the earliest
-longest-prefix row at the header clock, and the hop the offer names. -/
+/-- The route row and next hop behind a native IPv4 header answer: the earliest
+longest-prefix row at the header clock, and the hop the answer names. -/
 def NativeWrap4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
     (redir : Option (U32 × U32 × U8 × U32)) (rq : IpSend U32 Unit)
     (hd : layer.Header (Frame U32)) (clock : U64) (selected : Option U32) : Prop :=
@@ -40,10 +40,10 @@ private theorem header4_now_readback
   refine ⟨IpEffect.header4_ready (ipMem R MB) header, ?_⟩
   unfold fictionet_layer_ip.Host.header4 at header
   obtain ⟨most, limit, tail⟩ := CodecMeaning.bind_eq_ok header
-  obtain ⟨answer, offered, tail⟩ := CodecMeaning.bind_eq_ok tail
+  obtain ⟨answer, answered, tail⟩ := CodecMeaning.bind_eq_ok tail
   cases answer with
-  | Now offer =>
-    have same : offer = hd := by
+  | Now sent =>
+    have same : sent = hd := by
       simp only [bind_ok, ↓reduceIte] at tail
       obtain ⟨df, _, tail⟩ := CodecMeaning.bind_eq_ok tail
       cases df with
@@ -56,14 +56,14 @@ private theorem header4_now_readback
         cases wake <;> simp at tail
         exact tail
     subst same
-    cases (IpEffect.header_to_effect rq v4.HEADER most address (.Now offer)).mp offered with
+    cases (IpEffect.header_to_effect rq v4.HEADER most address (.Now sent)).mp answered with
     | now within _ _ => exact ⟨⟨most, limit, by scalar_tac⟩, rfl⟩
   | Later => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq, reduceCtorEq] at tail
   | Never _ => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ok.injEq, reduceCtorEq] at tail
 
-/-- Everything `Ip.wrap` needs from the actual IPv4 offer: legal arguments, a
+/-- Everything `Ip.wrap` needs from the actual IPv4 header answer: legal arguments, a
 payload within the path limit, an identification ready to take, and the
-selected route row with the offered next hop. -/
+selected route row with the answered next hop. -/
 theorem ipNativeRouted_header4_now
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -103,9 +103,9 @@ theorem ipNativeRouted_header4_now
       (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
       ∃ selected, NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected := by
     cases run with
-    | routed first notZero notLoopback found made offer =>
+    | routed first notZero notLoopback found made headerRun =>
       cases Library.ok_inj (first.symm.trans hd24)
-      obtain ⟨ready, most, address⟩ := header4_now_readback offer
+      obtain ⟨ready, most, address⟩ := header4_now_readback headerRun
       rw [address] at made
       cases made with
       | @some hop _ address =>

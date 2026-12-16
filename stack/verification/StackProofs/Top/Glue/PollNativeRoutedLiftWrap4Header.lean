@@ -63,10 +63,10 @@ theorem ipNativeRoutedInv_wrap4_of_header
           after.paths.route (redirectPathKey rs rd rt) = none)) ∧
       IpNativeRoutedStep c₀ g4 g6 st ev { st with q := after } := by
   obtain ⟨_, post⟩ := ipNativeRoutedInv_header_v4 inv aged destination
-  obtain ⟨_, _, _, bytes, traffic, offered, _, _⟩ :=
+  obtain ⟨_, _, _, bytes, traffic, answered, _, _⟩ :=
     post.now hd (Library.ok_inj (post.header_eq.symm.trans header))
-  simp only [destination] at offered
-  obtain ⟨sa, _, source, len, _, _⟩ := offered
+  simp only [destination] at answered
+  obtain ⟨sa, _, source, len, _, _⟩ := answered
   obtain ⟨ttl, sourceOk, dstDefined, dstNotLoopback, ready, ⟨most, limit, fits⟩, selected, choice⟩ :=
     ipNativeRouted_header4_now inv source destination header
   have choice' := choice
