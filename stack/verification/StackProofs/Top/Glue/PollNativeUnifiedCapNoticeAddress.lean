@@ -71,7 +71,9 @@ private theorem IpNativeUnifiedAt.address_changed
   obtain ⟨s2, post⟩ := apply6_static_trunc_spec { s with host := { s.host with six := six1 } } (callNow now) r6
     atSt.inv.shadowRouted.memLaws (by rw [hlen]; exact atSt.inv.sixLen)
     (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact atSt.inv.sixValid)
-    atSt.inv.shadowRouted.routes6Take st.q.owed atSt.inv.shadowRouted.owed atSt.inv.shadowRouted.icmpCountHalf
+    atSt.inv.shadowRouted.routes6Take
+    ((congrArg Config.any_ip atSt.inv.shadowRouted.cfgEq).trans atSt.inv.shadowRouted.anyIpOff)
+    st.q.owed atSt.inv.shadowRouted.owed atSt.inv.shadowRouted.icmpCountHalf
   let rep := RfcFormIpReading.ipAddressReportOf r_
   exact atSt.reconfig6_arrives s st.q atSt.inv rfl rfl rfl rfl rfl six1 haddr hlen
     (fun _ => by rw [atSt.mtu_eq_base]; exact h1280) (fun low => by omega)
