@@ -129,6 +129,26 @@ private theorem actual_prepared_head {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨_, _, table⟩ := queued
   exact (table.body.queuedPhase _ belongs).1
 
+theorem ColdWildcardOccurrenceRun.settle_at_native_heads
+    {history : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
+    {tracked : List ColdWildcardTracked} {owed : Option (ColdWildcardOccurrence × SendRefusal)}
+    (past : ColdWildcardOccurrenceRun history ledger)
+    (aligned : ColdWildcardLedgerAlignment ledger tracked owed)
+    (selected : ∀ t ∈ tracked, ∀ source, t.phase = .prepared source → t.pos = 0) :
+    ∃ moves next, moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
+      moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
+      ColdWildcardOccurrenceRun (history ++ moves) next ∧
+      ColdWildcardLedgerAlignment next (tracked.map (·.settled)) owed := by
+  have headed : preparedAtHead ledger := by
+    intro entry present pos source phase
+    let t : ColdWildcardTracked := ⟨entry.occurrence, pos, .prepared source⟩
+    have member : t ∈ tracked := by
+      rw [← aligned.queue]
+      exact List.mem_filterMap.mpr ⟨entry, present, by simp [t, ColdWildcardLedgerEntry.tracked, phase]⟩
+    exact selected t member source rfl
+  obtain ⟨moves, quiet, nonterminal, settled⟩ := settle_suffix (earlier := []) ledger headed (by simpa using past)
+  exact ⟨moves, ledger.map settleEntry, quiet, nonterminal, by simpa using settled, settle_alignment aligned⟩
+
 theorem ColdWildcardOccurrenceRun.settle_aligned
     {mem : memory.Memory UM U P Rows Addr}
     {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {before : UdpState}

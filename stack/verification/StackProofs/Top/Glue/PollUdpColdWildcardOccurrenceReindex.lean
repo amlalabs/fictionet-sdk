@@ -20,12 +20,14 @@ private theorem ColdWildcardOccurrenceRun.reindex_suffix (gone : Usize → Nat)
     (tail : List ColdWildcardLedgerEntry)
     (run : ColdWildcardOccurrenceRun history (earlier ++ tail)) :
     ∃ moves, moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
+      moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
       ColdWildcardOccurrenceRun (history ++ moves) (earlier ++ tail.map (·.reindex gone)) := by
   induction tail generalizing history earlier with
-  | nil => exact ⟨[], rfl, by simpa using run⟩
+  | nil => exact ⟨[], rfl, rfl, by simpa using run⟩
   | cons first tail ih =>
       let shifted := first.reindex gone
       have payload : ∃ moves, moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
+          moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
           ColdWildcardOccurrenceRun (history ++ moves) ((earlier ++ [shifted]) ++ tail) := by
         have consecutive : (earlier ++ first :: tail)[earlier.length]? = some first := by
           rw [List.getElem?_append_right (by simp)]
@@ -46,14 +48,22 @@ private theorem ColdWildcardOccurrenceRun.reindex_suffix (gone : Usize → Nat)
               exact .step run (.move consecutive (by
                 rw [phase]
                 exact .reindex position (position - gone first.occurrence.slot) check))
-            exact ⟨[action], rfl, replace ▸ after⟩
+            exact ⟨[action], rfl, rfl, replace ▸ after⟩
         | owes _ | owesSize _ | sent _ _ | refused _ _ | doesNotFit =>
             have unchanged : shifted = first := by simp [shifted, ColdWildcardLedgerEntry.reindex, phase]
-            exact ⟨[], rfl, by simpa [unchanged, List.append_assoc] using run⟩
-      obtain ⟨stepMoves, silent, firstMoved⟩ := payload
-      obtain ⟨tailMoves, restSilent, allMoved⟩ := ih firstMoved
-      exact ⟨stepMoves ++ tailMoves, by simp [silent, restSilent],
+            exact ⟨[], rfl, rfl, by simpa [unchanged, List.append_assoc] using run⟩
+      obtain ⟨stepMoves, silent, openOnly, firstMoved⟩ := payload
+      obtain ⟨tailMoves, restSilent, restOpen, allMoved⟩ := ih firstMoved
+      exact ⟨stepMoves ++ tailMoves, by simp [silent, restSilent], by simp [openOnly, restOpen],
         by simpa [shifted, List.append_assoc] using allMoved⟩
+
+theorem ColdWildcardOccurrenceRun.reindex_nonterminal (gone : Usize → Nat)
+    {history : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
+    (run : ColdWildcardOccurrenceRun history ledger) :
+    ∃ moves, moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
+      moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
+      ColdWildcardOccurrenceRun (history ++ moves) (ledger.map (·.reindex gone)) := by
+  simpa using reindex_suffix gone (earlier := []) ledger (by simpa using run)
 
 /-- Fold the silent position updates without changing the old wildcard log,
 and without reopening any terminal disposition. -/
@@ -62,8 +72,8 @@ theorem ColdWildcardOccurrenceRun.reindex (gone : Usize → Nat)
     (run : ColdWildcardOccurrenceRun history ledger) :
     ∃ moves, moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
       ColdWildcardOccurrenceRun (history ++ moves) (ledger.map (·.reindex gone)) := by
-  simpa using
-    (reindex_suffix gone (earlier := []) ledger (by simpa using run))
+  obtain ⟨moves, quiet, _, reached⟩ := run.reindex_nonterminal gone
+  exact ⟨moves, quiet, reached⟩
 
 private def reindexTracked (gone : Usize → Nat) (t : ColdWildcardTracked) : ColdWildcardTracked :=
   { t with pos := t.pos - gone t.occ.slot }
