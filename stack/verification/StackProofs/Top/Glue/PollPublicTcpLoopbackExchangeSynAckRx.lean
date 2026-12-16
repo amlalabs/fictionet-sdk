@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTxFields
 import TcpLayer.Effect.Arrive.ArriveSynSent
@@ -75,6 +76,11 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
   recvBufLen : row.recv_buffer.len = 0#usize
   sendBufLen : row.send_buffer.len = 0#usize
+  sendBufOrigin : row.send_buffer.start = 0#usize
+  sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
+  initialWndSent : row.incarnation.send_cold.iw_sent = 0#u64
+  cwnd : row.incarnation.congestion.cwnd = 4380#u64
+  rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
   earlyLen : row.early.len = 0#usize
   retryEnd : row.flight.retry_end = 0#u64
   resend : row.incarnation.resend = .No
@@ -237,6 +243,22 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
   obtain ⟨cgAgree, hCgAgree, hCgAgreeRec⟩ :=
     loopback_congestion_opened_ok 1460#u64 cliIss64
       (TcpEffect.agreeRepair decoded.options.sack_permitted) (by decide)
+  have initialCwnd : cgAgree.cwnd = 4380#u64 := by
+    have win : congestion.initial_window 1460#u64 = ok 4380#u64 := by
+      unfold congestion.initial_window
+      rw [ite_eq_right (by decide : ¬ (1460#u64 : U64) > 2190#u64),
+        ite_eq_left (by decide : (1460#u64 : U64) > 1095#u64)]
+      obtain ⟨value, run, number⟩ := Library.ok_of_spec
+        (U64.mul_spec (x := 3#u64) (y := 1460#u64) (by scalar_tac))
+      rwa [show value = 4380#u64 from UScalar.eq_of_val_eq (by simpa using number)] at run
+    unfold congestion.Congestion.opened at hCgAgree
+    obtain ⟨base, baseRun, result⟩ := Library.bind_ok_inv hCgAgree
+    unfold congestion.Congestion.new at baseRun
+    rw [win, Std.bind_ok] at baseRun
+    obtain ⟨_, _, baseResult⟩ := Library.bind_ok_inv baseRun
+    have baseWindow : base.cwnd = 4380#u64 :=
+      congrArg congestion.Congestion.cwnd (Result.ok_injective baseResult).symm
+    exact (congrArg congestion.Congestion.cwnd (Result.ok_injective result).symm).trans baseWindow
   let preAgree : LoopbackTcpRow :=
     TcpEffect.agreePreRefresh agreeIn 1460#u64 decoded.options.window_scale seg.stamps
       decoded.options.sack_permitted 0#u8 false 1460#u64 cgAgree
@@ -440,6 +462,37 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     change (if match clientRow.incarnation.state, clientRow.incarnation.congestion.recovery with
         | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).recovery = .None
     rw [hC.state, hC.congRecovery]; exact hCgAgreeRec
+  have reachedCwnd : clientEstab.incarnation.congestion.cwnd = 4380#u64 := by
+    dsimp only [clientEstab, preOffer, self5, afterRefr5, preRefr5, TcpEffect.synAckedPreRefresh,
+      sampledRow, TcpEffect.observed, unkarnRow, TcpEffect.unkarned, roundedRow,
+      TcpEffect.rounded, postBegin, synAckedIn, TcpEffect.synSentSynAckedInput,
+      self4, self2, preAgree, TcpEffect.agreePreRefresh]
+    rw [TcpEffect.Congestion.hySampled_frame, TcpEffect.Congestion.hyRound_cwnd]
+    unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
+    change (if match clientRow.incarnation.state, clientRow.incarnation.congestion.recovery with
+      | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).cwnd = _
+    rw [hC.state, hC.congRecovery]
+    exact initialCwnd
+  have rtoFloor : 1000 ≤ rtt2.rto.val := by
+    have config : unkarnRow.incarnation.rtt_config =
+        { granularity := 1#u64, initial_rto := 1000#u64,
+          minimum := 1000#u64, maximum := some 60000#u64 } := by
+      change clientRow.incarnation.rtt_config = _
+      rw [hC.rttConfig]
+      unfold fictionet_core.rtt.TcpConfig.DEFAULT
+      rfl
+    have preRto : 1000 ≤ rtt1.rto.val ∧ rtt1.rto.val ≤ 60000 := by
+      have value := congrArg (fun est : RttSpec.FiniteTcp.State => est.rto) hBeginEq
+      change rtt1.rto.val = _ at value
+      rw [value]
+      change 1000 ≤ (if (RttProofs.tcp synAckedIn.incarnation.rtt).shortSynTimeout
+        then 3000 else clientRow.incarnation.rtt.rto.val) ∧
+        (if (RttProofs.tcp synAckedIn.incarnation.rtt).shortSynTimeout
+          then 3000 else clientRow.incarnation.rtt.rto.val) ≤ 60000
+      rw [hC.rttRto]
+      split <;> decide
+    exact (TcpLayerTopHandshakeSynSentEstProcRow.observed_rto_range _ _ _ hObsCfgValid _
+      config preRto.1 preRto.2 hObsRttEq).1
   have initialWindow : (clientEstab.incarnation.cold_mask.val &&& conn.COLD_IW.val) =
       conn.COLD_IW.val := by
     change (m5.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
@@ -465,7 +518,14 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     sendShift := by change TcpEffect.agreeSendShift decoded.options.window_scale = 0#u8; rw [hWs]; unfold TcpEffect.agreeSendShift; decide
     receiveShift := hShiftZero, sendMss := rfl, receiveMss := rfl,
     ecn := hC.ecn, urgentActive := hC.urgentActive, recvBufStorage := hC.recvBufStorage,
-    recvBufLen := hC.recvBufLen, sendBufLen := hC.sendBufLen, earlyLen := hC.earlyLen,
+    recvBufLen := hC.recvBufLen, sendBufLen := hC.sendBufLen,
+    sendBufOrigin := hC.sendBufOrigin, sendBufStorage := hC.sendBufStorage,
+    initialWndSent := by
+      change clientRow.incarnation.send_cold.iw_sent = _
+      rw [hC.sendCold]
+      unfold conn.SendCold.EMPTY
+      rfl
+    cwnd := reachedCwnd, rtoFloor := rtoFloor, earlyLen := hC.earlyLen,
     retryEnd := hC.retryEnd, resend := hC.resend, keepAliveOwed := hC.keepAliveOwed,
     reset := hC.reset, reportsPending := hC.reportsPending, initialWindow := initialWindow, coldTxClear := hColdZero,
     rttConfig := hC.rttConfig, rttBounded := hRtt2Bnd, settings := hC.settings, changed := rfl,

@@ -96,6 +96,20 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   reportsPending : row.reports.pending = false
   recvBufLen : row.recv_buffer.len = 0#usize
   sendBufLen : row.send_buffer.len = 0#usize
+  sendBufOrigin : row.send_buffer.start = 0#usize
+  sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
+  recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  receiveShift : row.incarnation.agreed.receive_shift = 0#u8
+  sendMss : row.incarnation.agreed.send_mss = 1460#u64
+  stamps : row.incarnation.agreed.stamps = .Off
+  initialWndSent : row.incarnation.send_cold.iw_sent = 0#u64
+  cwnd : row.incarnation.congestion.cwnd = 4380#u64
+  rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
+  txBaseSum : ∃ pc : U64,
+    fictionet_proto_tcp.segment.pseudo_const
+      (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) = ok pc ∧
+    row.incarnation.tx_base_sum.val = pc.val + clientPort.val + serverPort.val
+  txMaxLen : row.incarnation.tx_max_len = 65515#usize
   earlyLen : row.early.len = 0#usize
   initialWindow : (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
   coldTxClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
@@ -482,6 +496,11 @@ theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
     recvIrs := hE.recvIrs, recvNext := hE.recvNext, recvEdge := rfl, ackOwed := rfl, owes := rfl,
     generation := hE.generation, owned := hE.owned, now := hE.now, timers := hTimers8, twAtFar := hE.twAtFar, reset := hE.reset,
     reportsPending := hE.reportsPending, recvBufLen := hE.recvBufLen, sendBufLen := hE.sendBufLen,
+    sendBufOrigin := hE.sendBufOrigin, sendBufStorage := hE.sendBufStorage,
+    recvBufStorage := hE.recvBufStorage, receiveShift := hE.receiveShift,
+    sendMss := hE.sendMss, stamps := hE.stamps, initialWndSent := hE.initialWndSent,
+    cwnd := hE.cwnd, rtoFloor := hE.rtoFloor, txBaseSum := hE.txBaseSum,
+    txMaxLen := hE.txMaxLen,
     earlyLen := hE.earlyLen, initialWindow := hE.initialWindow, coldTxClear := hE.coldTxClear,
     idle := hE.idle, resend := hE.resend, retryEnd := hE.retryEnd,
     keepAliveOwed := hE.keepAliveOwed, settings := hE.settings }
