@@ -104,9 +104,15 @@ theorem loopback_echo_six_bytes_plan
 
 /-- Build the exact header and full advertised window for the planned data.
 The reached receive ring is still empty and has space for 8192 bytes. -/
-theorem loopback_echo_six_bytes_build
-    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
-    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+theorem loopback_echo_six_bytes_build_fast
+    {row : LoopbackTcpRow} {sendSeq recvNext : U64}
+    (recvCap : row.recv_buffer.storage.val.length = 8192)
+    (recvLen : row.recv_buffer.len = 0#usize)
+    (recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192)
+    (recvNextEq : row.incarnation.recv.next = recvNext)
+    (receiveShift : row.incarnation.agreed.receive_shift = 0#u8)
+    (noStamps : row.incarnation.agreed.stamps = .Off)
+    (txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
     (tx : ring.Ring (alloc.vec.Vec U8)) :
     let queued := { row with owes := true, send_buffer := tx }
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
@@ -119,10 +125,10 @@ theorem loopback_echo_six_bytes_build
     have buf : queued.recv_buffer = row.recv_buffer := rfl
     have read : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
     have cap : row.recv_buffer.storage.slice.len = 8192#usize :=
-      UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact est.recvBufCap)
+      UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact recvCap)
     have room : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := by
       unfold ring.Ring.room
-      rw [read, Std.bind_ok, cap, est.recvBufLen]
+      rw [read, Std.bind_ok, cap, recvLen]
       obtain ⟨v, run, val⟩ := Library.ok_of_spec
         (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by scalar_tac))
       rwa [show v = 8192#usize from UScalar.eq_of_val_eq (by simpa using val)] at run
@@ -130,7 +136,7 @@ theorem loopback_echo_six_bytes_build
         8192#u64 := UScalar.eq_of_val_eq (by
       rw [Library.u64_saturating_sub_val]
       change row.incarnation.recv.edge.val - row.incarnation.recv.next.val = (8192#u64).val
-      rw [est.recvEdge, est.recvNextEq]
+      rw [recvEdge, recvNextEq]
       have val : (8192#u64).val = 8192 := rfl
       omega)
     have cast : UScalar.cast .U64 8192#usize = 8192#u64 := UScalar.eq_of_val_eq (by scalar_tac)
@@ -142,19 +148,18 @@ theorem loopback_echo_six_bytes_build
   have windowField : output.Conn.window_field bRef bMut eRef eMut queued plan.flags = ok 8192#u16 := by
     have cast : UScalar.cast .U16 8192#u64 = 8192#u16 :=
       UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-    have scale : queued.incarnation.agreed.receive_shift = 0#u8 := est.receiveShift
+    have scale : queued.incarnation.agreed.receive_shift = 0#u8 := receiveShift
     rw [← cast]
     refine (TcpEffect.window_field_effect bRef bMut eRef eMut _ _ _).2
       (.scaled (by dsimp only [plan]; unfold arrive.ACK arrive.PSH arrive.SYN; decide)
         offered (by rw [scale]; exact shift) (by rw [TcpEffect.min64_eq]; rfl))
   have fastHeader : output.Conn.needs_full_header bRef bMut eRef eMut queued plan = ok false := by
-    have cold : queued.incarnation.cold_mask = 0#u8 := est.coldMask
-    rw [TcpEffect.needs_full_header_val, cold]
+    have masked : queued.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := txWarm
+    rw [TcpEffect.needs_full_header_val, masked]
     dsimp only [plan]
     unfold arrive.ACK arrive.PSH arrive.SYN
-    rw [conn.COLD_TX_eq]
     rfl
-  have stamps : queued.incarnation.agreed.stamps = .Off := est.stampsOff
+  have stamps : queued.incarnation.agreed.stamps = .Off := noStamps
   have fastBuilt : output.Built.mk plan
       (TcpEffect.buildFastHeader queued.incarnation.agreed.stamps) 8192#u16 = built := by
     rw [stamps]
@@ -175,7 +180,21 @@ theorem loopback_echo_six_bytes_build
   unfold TcpEffect.buildFastCap
   decide
 
+/-- Build the exact header and full advertised window for the planned data.
+The reached receive ring is still empty and has space for 8192 bytes. -/
+theorem loopback_echo_six_bytes_build
+    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+    (tx : ring.Ring (alloc.vec.Vec U8)) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    output.Conn.build bRef bMut eRef eMut queued plan = ok (some built) :=
+  loopback_echo_six_bytes_build_fast est.recvBufCap est.recvBufLen est.recvEdge est.recvNextEq
+    est.receiveShift est.stampsOff (by rw [est.coldMask, conn.COLD_TX_eq]; decide) tx
+
 #print axioms loopback_echo_six_bytes_plan
+#print axioms loopback_echo_six_bytes_build_fast
 #print axioms loopback_echo_six_bytes_build
 
 end StackGlue.Poll
