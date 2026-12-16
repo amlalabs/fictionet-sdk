@@ -690,6 +690,7 @@ structure LoopbackListenerRearmContinuity {D : Type}
   hostOwedLen : after.sockets.tcp.host.owed_len = before.sockets.tcp.host.owed_len
   hostDeferredMask : after.sockets.tcp.host.deferred_mask = before.sockets.tcp.host.deferred_mask
   hostReportsOwed : after.sockets.tcp.host.reports_owed = before.sockets.tcp.host.reports_owed
+  hostCookieSentAt : after.sockets.tcp.host.cookie_sent_at = before.sockets.tcp.host.cookie_sent_at
   firstEntry : after.sockets.tcp.entries.slice.val[0]? = before.sockets.tcp.entries.slice.val[0]?
   secondEntry : after.sockets.tcp.entries.slice.val[1]? = before.sockets.tcp.entries.slice.val[1]?
   listeningWake : listening.incarnation.timers.wake = seq.FAR
@@ -792,8 +793,9 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     have hostOwed := congrArg (fun h : AppVecTcpHost => h.owed_len) frame
     have hostDef := congrArg (fun h : AppVecTcpHost => h.deferred_mask) frame
     have hostReports := congrArg (fun h : AppVecTcpHost => h.reports_owed) frame
+    have hostCookie := congrArg (fun h : AppVecTcpHost => h.cookie_sent_at) frame
     refine ⟨rfl, rfl, rfl, rfl, tcpNow.trans time, tcpPending, tcpRoom,
-      hostClock, hostTurn, hostMtu, hostOwed, hostDef, hostReports, ?_, ?_, wake, owes⟩
+      hostClock, hostTurn, hostMtu, hostOwed, hostDef, hostReports, hostCookie, ?_, ?_, wake, owes⟩
     · change ts.entries.slice.val[0]? = before.sockets.tcp.entries.slice.val[0]?
       rw [afterEntries, entries]
       rfl

@@ -19,6 +19,18 @@ variable {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
 variable {p1 : BareIpLoopbackThreePoll1Outcome opened}
 variable {p2 : BareIpLoopbackThreePoll2Outcome p1}
 
+/-- The native SYN, SYN-ACK and pure ACK output keep the initial absent
+sent-cookie record on the host returned by the third public poll. -/
+theorem bare_ip_loopback_three_tcp_poll3_cookie_sent_at_none
+    (p3 : BareIpLoopbackThreePoll3Outcome p2) :
+    p3.ss3.tcp.host.cookie_sent_at = none := by
+  rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq]
+  change p2.synAckTx.hostAfter.cookie_sent_at = none
+  rw [p2.synAckTx.hostAfterEq]
+  change p1.ss1.tcp.host.cookie_sent_at = none
+  rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
+  exact opened.hostCookieSentAt
+
 /-- Both established rows and the original closed spare are quiet at time zero.
 The native scan begins at turn 2 and visits all three rows. -/
 theorem bare_ip_loopback_three_tcp_prepare_quiet
@@ -135,6 +147,7 @@ structure BareIpLoopbackThreeTcpEstablishedOutcome (p3 : BareIpLoopbackThreePoll
   hostDeferredMask : host.deferred_mask = 0#u8
   hostPrepared : host.prepared = .Nothing
   hostReportsOwed : host.reports_owed = false
+  hostCookieSentAt : host.cookie_sent_at = none
 
 /-- The fourth public poll executes the actual emitted final ACK on the
 reached host, completes native egress, and returns both established rows. -/
@@ -214,10 +227,14 @@ theorem bare_ip_loopback_three_tcp_poll4_with_timers
         change p1.ss1.tcp.host.reports_owed = false
         rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
         exact opened.hostReportsOwed
+  have cookie : host.cookie_sent_at = none := by
+    calc
+      host.cookie_sent_at = p3.ss3.tcp.host.cookie_sent_at := by nth_rw 1 [shape]
+      _ = none := bare_ip_loopback_three_tcp_poll3_cookie_sent_at_none p3
   have prepare := bare_ip_loopback_three_tcp_prepare_quiet p3 server host rows clock owed deferred turn
     prepared quiet closedWake
   obtain ⟨polled⟩ := bare_ip_loopback_three_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
-  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, generation, owed, deferred, prepared, noReports⟩, timers⟩
+  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, generation, owed, deferred, prepared, noReports, cookie⟩, timers⟩
 
 theorem bare_ip_loopback_three_tcp_poll4
     (p3 : BareIpLoopbackThreePoll3Outcome p2)
@@ -232,6 +249,7 @@ theorem bare_ip_loopback_three_tcp_poll4
   obtain ⟨result, _⟩ := bare_ip_loopback_three_tcp_poll4_with_timers p3 portsDistinct closedWake fields storage early keepAlive
   exact ⟨result⟩
 
+#print axioms bare_ip_loopback_three_tcp_poll3_cookie_sent_at_none
 #print axioms bare_ip_loopback_three_tcp_poll4
 #print axioms bare_ip_loopback_three_tcp_poll4_with_timers
 
