@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollRoutedLoopbackReaddressReadback
 import StackProofs.Top.Glue.PollRoutedLoopbackRestack
 import StackProofs.Top.Glue.PollRoutedLoopbackGeneration
+import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 
 /-! # Routed bare-IP loopback: reversing the equal-prefix rows
 

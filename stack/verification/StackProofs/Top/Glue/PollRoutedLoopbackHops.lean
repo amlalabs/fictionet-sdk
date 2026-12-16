@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollPublicRoutedNonemptyExampleSetup
+import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
+import StackProofs.Top.Glue.PollConfiguredPublicApplications
 
 /-! # Routed bare-IP loopback: the example rows under the next-hop rule
 

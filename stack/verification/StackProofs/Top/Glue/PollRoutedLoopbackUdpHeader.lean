@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackUdpSizes
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Lemmas.Host.IsDirect4
 import AddressOctets
+import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 
 /-! # Routed bare-IP loopback: UDP prepare, IPv4 header and transmit plan
 
