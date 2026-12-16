@@ -102,7 +102,7 @@ structure BareIpLoopbackTcpOpenedState
   tcpEntrySettings : ∀ first second : sockets.TcpEntry,
     ssConnect.tcp.entries.slice.val = [first, second] →
     first.opened = some 1#u64 ∧ second.opened = some 2#u64 ∧
-    first.settings = sockets.tcp.Settings.NEW ∧ second.settings = sockets.tcp.Settings.NEW
+    first.settings = sockets.tcp.Settings.NEW ∧ second.settings = sockets.tcp.Settings.NEW ∧ second.tag = f.tag
   openPassiveRow : ∃ rowL0,
     fictionet_layer_tcp.user.Conn.open_passive
         vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -663,7 +663,7 @@ theorem bare_ip_loopback_tcp_open_pair
       have firstEq := (List.cons.inj same).1
       have secondEq := (List.cons.inj (List.cons.inj same).2).1
       rw [firstEq, secondEq]
-      refine ⟨rfl, rfl, ?_, ?_⟩
+      refine ⟨rfl, rfl, ?_, ?_, rfl⟩
       · unfold eL0 loopbackNamedTcpEntry sockets.TcpEntry.EMPTY
         rfl
       · unfold eC1 loopbackNamedTcpEntry sockets.TcpEntry.EMPTY

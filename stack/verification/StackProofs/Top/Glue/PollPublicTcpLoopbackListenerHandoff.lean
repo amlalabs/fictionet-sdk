@@ -139,7 +139,7 @@ theorem loopback_tcp_status_of_reached_row
           listen, Bool.false_eq_true, ↓reduceIte] <;>
         exact ⟨_, rfl, rfl⟩
 
-private theorem row_of_named_entry (ts : LoopbackTcpSockets) (handle : sockets.TcpHandle)
+theorem row_of_named_entry (ts : LoopbackTcpSockets) (handle : sockets.TcpHandle)
     (i : Usize) (entry : sockets.TcpEntry)
     (hCast : UScalar.cast .Usize handle.row = i)
     (hEntry : ts.entries.slice.val[i.val]? = some entry) (tag : entry.tag = handle.tag) :
