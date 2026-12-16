@@ -135,6 +135,19 @@ structure LoopbackFinalAckReplyFields (row : LoopbackTcpRow) : Prop where
   cwnd : 1460 ≤ row.incarnation.congestion.cwnd.val
   iwSent : row.incarnation.send_cold.iw_sent = 0#u64
   issBound : row.incarnation.send.iss.val < U64.max
+  issFloor : seq.CYCLE.val ≤ row.incarnation.send.iss.val
+  issBelow : row.incarnation.send.iss.val < row.incarnation.send.una.val
+  timeWait : row.incarnation.timers.time_wait = seq.FAR
+  idleTimer : row.incarnation.timers.idle = seq.FAR
+  noTimerHold : row.incarnation.ecn.timer_hold = false
+  coldSound : ColdMaskSound row
+  recovery : row.incarnation.congestion.recovery = .None
+  congestionWf : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
+  rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
+  rttBounded : (RttProofs.tcp row.incarnation.rtt).Bounded
+  sackedLen : row.sacked.len = 0#usize
+  emptyFlight : ∀ iss una maxBound textBound,
+    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una maxBound textBound
 
 /-- A reached final ACK leaves no wake deadline or outstanding keep-alive
 history for the established server. -/

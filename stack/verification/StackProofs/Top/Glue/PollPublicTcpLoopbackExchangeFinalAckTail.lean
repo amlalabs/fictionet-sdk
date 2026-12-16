@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckSendCount
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_tcp
-open StackEffect.StorageSliceVec
+open StackEffect.StorageSliceVec TcpLayerTopInv
 open TcpLayerTopDataGeneralPredictedSpec TcpLayerTopDataGeneralPredictedAckState
 
 set_option autoImplicit false
@@ -50,7 +50,8 @@ private theorem final_ack_open_data_frame (before opened : LoopbackTcpRow)
     (shift : before.incarnation.agreed.send_shift = 0#u8)
     (fin : before.incarnation.send.fin = .None) :
     LoopbackFinalAckNativeDataFrame before opened window ∧
-      opened.incarnation.send_cold.iw_sent = before.incarnation.send_cold.iw_sent := by
+      opened.incarnation.send_cold.iw_sent = before.incarnation.send_cold.iw_sent ∧
+      opened.incarnation.timers = before.incarnation.timers := by
   let wnd := core.convert.num.FromU64U16.from window
   have nativeShift : (wnd <<< before.incarnation.agreed.send_shift) = ok wnd := by
     rw [shift]
@@ -60,7 +61,7 @@ private theorem final_ack_open_data_frame (before opened : LoopbackTcpRow)
   | established _ _ readShift _ refresh | finWait1 _ _ readShift _ refresh | other _ readShift _ refresh =>
     obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
     exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      Result.ok_injective (readShift.symm.trans nativeShift), fin⟩, rfl⟩
+      Result.ok_injective (readShift.symm.trans nativeShift), fin⟩, rfl, rfl⟩
 
 private theorem loopback_ack_window_kept (row : LoopbackTcpRow)
     (position priorUna ack window : U64) (h1 : row.incarnation.send.wl1 = position)
@@ -110,7 +111,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       finalRow.incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive ∧
       LoopbackFinalAckEstablishedDataFrame pre.serverAfter finalRow seg.window := by
   obtain ⟨lifted, _⟩ := bare_ip_loopback_tcp_server_ack_opened_from_fields pre fields seg seqEq ackEq
-  obtain ⟨opening, openCall, state, una, top, recv, wl1, wl2, sendWindow, _, _, openBuffer, _, cold,
+  obtain ⟨opening, openCall, state, una, top, recv, wl1, wl2, sendWindow, _, _, openBuffer, openFlight, cold,
     iss, _, fin, openReports, openStorage⟩ :=
     bare_ip_loopback_tcp_server_ack_of_syn_with_storage_from_fields pre fields seg.window
   have due : TcpEffect.AckOfSynDue pre.serverAfter pre.srvNext64 :=
@@ -152,7 +153,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
   have noOutput :=
     loopback_final_ack_server_quiet_with_timer_frame pre fields opening advanced seg.window unsent exactOpenCall
       advance readback empty advFin top (advIss.trans iss) una unsentRun
-  obtain ⟨openedData, openedCount⟩ := final_ack_open_data_frame _ _ pre.cliAck32 seg.window pre.srvNext64 exactOpenCall
+  obtain ⟨openedData, openedCount, openedTimers⟩ := final_ack_open_data_frame _ _ pre.cliAck32 seg.window pre.srvNext64 exactOpenCall
     fields.sendShift fields.sendFin
   let input : LoopbackTcpRow := { loopbackServerAckAdvanceInput opening seg.window with recovery_exit := none }
   have advanceInner : arrive.Conn.advance_una_inner bRef bMut eRef eMut input pre.srvNext64 seg.stamps false =
@@ -197,6 +198,16 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     have cwnd := grows bound
     rw [cwndEq] at cwnd
     have count := loopback_advance_una_inner_keeps_iw_sent advanceInner hot noFast
+    have rxLimited : (input.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) = 0#u8 := by
+      apply UScalar.eq_of_val_eq
+      rw [UScalar.val_and, UScalar.val_or, conn.COLD_RX_val, conn.COLD_LIMITED_val]
+      exact loopback_hot_mask_projection hot 18 (by decide)
+    have finalRecovery := TcpEffect.advance_una_inner_hot_recovery_none bRef bMut eRef eMut
+      advanceInner rxLimited noFast
+    have timers := openedTimers.trans fields.timers
+    have openedRetry : opening.flight.retry_end = 0#u64 := by rw [openFlight, fields.flightRetryEnd]
+    have flight := readback.emptyFlight (openStorage storage).flight top
+      (by rw [iss, pre.srvNextVal]) openedRetry
     exact ⟨kept, {
       sendStart := by rw [advancedSendBuffer]
       sendStorage := by rw [advancedSendBuffer]; exact fields.sendBufStorage
@@ -208,7 +219,19 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
         have wire := pre.srvIss32.hBounds
         change pre.srvIss32.val < 4294967296 at wire
         have max : U64.max = 18446744073709551615 := by scalar_tac
-        omega }⟩
+        omega
+      issFloor := readback.issFloor
+      issBelow := by rw [advIss, iss, advUna, pre.srvNextVal]; omega
+      timeWait := by rw [readback.timeWaitTimer, timers]; unfold conn.Timers.NONE; rfl
+      idleTimer := by rw [readback.idleTimer, timers]; unfold conn.Timers.NONE; rfl
+      noTimerHold := (congrArg conn.EcnState.timer_hold readback.ecn).trans openedHold
+      coldSound := readback.coldSound
+      recovery := finalRecovery
+      congestionWf := readback.congestionWf
+      rttConfig := readback.rttConfig
+      rttBounded := readback.rttBounded
+      sackedLen := readback.sackedLen
+      emptyFlight := flight }⟩
   have nativeData : LoopbackFinalAckNativeDataFrame pre.serverAfter advanced seg.window := by
     exact ⟨advRecv.trans openedData.recv, stores.1.trans openedData.recvBuffer,
       stores.2.trans openedData.early, readback.idle.trans openedData.idle,
@@ -228,8 +251,10 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
           nativeData.ends, nativeData.agreed, nativeData.txBase, nativeData.txMax,
           nativeData.sendWindow, nativeData.sendFin⟩,
           fun w => (advancedReply w).1, fun w => by
-            obtain ⟨start, storage, timer, cwnd, count, iss⟩ := (advancedReply w).2
-            exact ⟨start, storage, timer, cwnd, count, iss⟩⟩
+            obtain ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
+              hold, cold, recovery, cong, rconfig, rtt, sack, flight⟩ := (advancedReply w).2
+            exact ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
+              hold, cold, recovery, cong, rconfig, rtt, sack, flight⟩⟩
       · exact ⟨nativeData, fun w => (advancedReply w).1, fun w => (advancedReply w).2⟩⟩
   all_goals unfold owedAfter; split
   all_goals first
