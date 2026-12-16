@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollEntryIpConfiguredExpire
 import IpLayer.Lemmas.Prepare
 import IpLayer.Step.Prepare
@@ -650,7 +651,7 @@ theorem ipConfiguredSendInv_prepare_native
       | nil =>
         rw [hq1o, List.nil_append] at hx
         have h1280 := hxs f (by rw [← hx, hq2]; exact List.mem_cons_self)
-        exact fitsCurrentLink6 (q := q2) (k := Whole.key6 f.bytes) rfl hinv2.paths
+        exact hinv2.paths.fitsCurrentLink6 (q := q2) (k := Whole.key6 f.bytes) rfl
           (by omega) hinv2.pmax.mtu6_floor hinv2.pmax.mtu6_le
       | cons f1 r1 =>
         rw [hq1o, List.cons_append, hq2] at hx; injection hx with hf1 _; subst hf1

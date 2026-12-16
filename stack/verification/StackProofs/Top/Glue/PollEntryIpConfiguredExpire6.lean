@@ -127,38 +127,38 @@ theorem ipConfiguredSendInv_end_slot6
         { q.owe q.paths owe with
           reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
     intro h1 owe hcore hroutes howes' hsz' hlim' hlast' hfok
-    let q' := { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList }
-    have hnow1 : h1.now = eff := hcore.now
-    have hcfg6_eq : q'.cfg6 (hostOf c e4 e6 g4 g6) = q.cfg6 (hostOf c e4 e6 g4 g6) := rfl
-    exact {
-      memLaws := hinv_eff.memLaws, cfgEq := hcore.config.trans hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk
-      pmax := {
-        payload4 := by show h1.payload_max.1.val = _; rw [hcore.payload_max]; exact hinv_eff.pmax.payload4
-        payload6 := by show h1.payload_max.2.val = _; rw [hcore.payload_max]; exact hinv_eff.pmax.payload6
-        mtu6_eq := by
-          show (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 = IpLayerPmtu.hostMtu6 h1
-          rw [hcfg6_eq]; simp only [IpLayerPmtu.hostMtu6, hcore.link_mtu6_acquiring4.1, hcore.config]
-          exact hinv_eff.pmax.mtu6_eq
-        mtu6_floor := by rw [hcfg6_eq]; exact hinv_eff.pmax.mtu6_floor
-        mtu6_le := by rw [hcfg6_eq]; exact hinv_eff.pmax.mtu6_le }
-      addr4 := by rw [hcore.v4, hcore.v4_len]; exact hinv_eff.addr4
-      addr6 := by rw [hcore.v6, hcore.v6_len]; exact hinv_eff.addr6
-      groups4Len := by show h1.groups4_len.val ≤ 8; rw [hcore.groups4_len]; exact hinv_eff.groups4Len
-      groups4Take := by show h1.groups4.val.take h1.groups4_len.val = g4; rw [hcore.groups4, hcore.groups4_len]; exact hinv_eff.groups4Take
-      groups6Len := by show h1.groups6_len.val ≤ 8; rw [hcore.groups6_len]; exact hinv_eff.groups6Len
-      groups6Take := by show h1.groups6.val.take h1.groups6_len.val = g6; rw [hcore.groups6, hcore.groups6_len]; exact hinv_eff.groups6Take
-      cache := {
-        last4Cache := fun d nh heq => by
-          rw [hcore.last4] at heq; rw [hcore.redirect4_set]; exact hinv_eff.cache.last4Cache d nh heq
-        last6Cache := fun src dst nh heq => by
-          rw [hcore.last6] at heq; rw [hnow1, hroutes.2.2]; exact hinv_eff.cache.last6Cache src dst nh heq }
-      last4Redir := by rw [hcore.redirect4_set, hcore.last4]; exact hinv_eff.last4Redir
-      redirGateway := by rw [hcore.redirect4_set, hcore.redirect4_gw]; exact hinv_eff.redirGateway
+    have shape : h1 = { s.host with
+        now := eff, icmp := h1.icmp, limit := h1.limit, last4_until := h1.last4_until,
+        route_limits := h1.route_limits } := by
+      obtain ⟨routes4, routes6, until6⟩ := hroutes
+      have link := hcore.link_mtu6_acquiring4
+      cases h1
+      simp only [Host.mk.injEq]
+      repeat' apply And.intro
+      all_goals first
+        | exact trivial | exact routes4 | exact routes6 | exact until6 | exact link.1 | exact link.2
+        | exact hcore.config | exact hcore.v4 | exact hcore.v4_len | exact hcore.v6 | exact hcore.v6_len
+        | exact hcore.groups4 | exact hcore.groups4_len | exact hcore.groups6 | exact hcore.groups6_len
+        | exact hcore.last4 | exact hcore.last6 | exact hcore.redirect4_set | exact hcore.redirect4_src
+        | exact hcore.redirect4_dst | exact hcore.redirect4_tos | exact hcore.redirect4_gw | exact hcore.ident4
+        | exact hcore.pmtu4 | exact hcore.path_mtu_entries | exact hcore.has_pmtu4 | exact hcore.has_pmtu6
+        | exact hcore.routes4_len | exact hcore.routes6_len | exact hcore.payload_max | exact hcore.now
+        | exact hcore.limit4 | exact hcore.want_wake | exact hcore.ident4_wake | exact hcore.six
+        | exact hcore.address_limits | exact hcore.pmtu6
+    have hcount := hcore.icmp_count
+    generalize h1.icmp = ring at *
+    generalize h1.limit = limit at *
+    generalize h1.last4_until = until4 at *
+    generalize h1.route_limits = routeRoom at *
+    subst shape
+    exact { hinv_eff with
+      pmax := hinv_eff.pmax.frame rfl rfl rfl
+      cache := { last4Cache := hinv_eff.cache.last4Cache, last6Cache := hinv_eff.cache.last6Cache }
       reasm := ⟨rcfg, hrcfg_to, hrinv1⟩
-      owed := by simpa [q', Whole.State.owe] using howes'
-      icmpCountHalf := by show h1.icmp.count.val + h1.icmp.count.val ≤ Usize.max; rw [hcore.icmp_count]; exact hinv_eff.icmpCountHalf
-      icmpSizeMtu := by show c.mtu.val ≤ h1.icmp.size.val; rw [hsz']; exact hinv_eff.icmpSizeMtu
-      icmpSizeMax := by show h1.icmp.size.val ≤ 65535; rw [hsz']; exact hinv_eff.icmpSizeMax
+      owed := howes'
+      icmpCountHalf := by show ring.count.val + ring.count.val ≤ Usize.max; rw [hcount]; exact hinv_eff.icmpCountHalf
+      icmpSizeMtu := by show c.mtu.val ≤ ring.size.val; rw [hsz']; exact hinv_eff.icmpSizeMtu
+      icmpSizeMax := by show ring.size.val ≤ 65535; rw [hsz']; exact hinv_eff.icmpSizeMax
       owedWire := fun g hg => by
         simp only [Whole.State.owe, List.mem_append] at hg
         rcases hg with hg | hg
@@ -167,47 +167,19 @@ theorem ipConfiguredSendInv_end_slot6
           | none => simp at hg
           | some f => simp only [Option.toList, List.mem_singleton] at hg; subst g; exact ⟨(hfok f rfl).1, (hfok f rfl).2.1⟩
       owedOk6 := fun hr6 g hg hne => by
-        rw [hostSameCore_redirOf hcore]
         simp only [Whole.State.owe, List.mem_append] at hg
         rcases hg with hg | hg
         · exact hinv_eff.owedOk6 hr6 g hg hne
         · cases owe with
           | none => simp at hg
           | some f => simp only [Option.toList, List.mem_singleton] at hg; subst g; exact (hfok f rfl).2.2 hr6
-      limit := hlim', limit4 := by show h1.limit4.tokens.val ≤ 10; rw [hcore.limit4]; exact hinv_eff.limit4
-      limitLeNow := by rw [hnow1]; exact hlast'
-      nowBelowMax := by rw [hnow1]; exact heff_lt
-      paths := by rw [hostSameCore_redirOf hcore]; simpa [q', Whole.State.owe] using hinv_eff.paths
-      ident4Valid := by rw [hcore.ident4]; exact hinv_eff.ident4Valid
-      ident4Clock := by rw [hcore.ident4, hnow1]; exact hinv_eff.ident4Clock
-      ident4Deadline := by show h1.ident4_wake.val ≤ _; rw [hcore.ident4_wake, hnow1]; exact hinv_eff.ident4Deadline
-      sent4Ids := by rw [hcore.ident4, hnow1]; simpa [q', Whole.State.owe] using hinv_eff.sent4Ids
-      heldNone := by simpa [q', Whole.State.owe] using hinv_eff.heldNone
-      anyIpOff := hinv_eff.anyIpOff
-      routes4Len := by show h1.routes4_len.val ≤ 8; rw [hcore.routes4_len]; exact hinv_eff.routes4Len
-      routes4Take := by show liveRoutes4 { s with host := h1, reasm := r1 } = r4; simp only [liveRoutes4, hroutes.1, hcore.routes4_len]; exact hinv_eff.routes4Take
-      routes6Len := by show h1.routes6_len.val ≤ 8; rw [hcore.routes6_len]; exact hinv_eff.routes6Len
-      routes6Take := by show liveRoutes6 { s with host := h1, reasm := r1 } = r6; simp only [liveRoutes6, hroutes.2.1, hcore.routes6_len]; exact hinv_eff.routes6Take
-      expiry6Min := hinv_eff.expiry6Min, expiry4Min := hinv_eff.expiry4Min
-      agedLe := by show q'.aged ≤ h1.now.val; rw [hnow1]; simpa [q', Whole.State.owe] using hinv_eff.agedLe
-      slotsFrozen := by show q'.slots = r1.count.val; rw [hfree_post.count_eq]; simpa [q', Whole.State.owe] using hinv_eff.slotsFrozen
-      ringFrozen := by show q'.ring = h1.icmp.count.val; rw [hcore.icmp_count]; simpa [q', Whole.State.owe] using hinv_eff.ringFrozen
+      limit := hlim', limitLeNow := hlast'
+      slotsFrozen := by show q.slots = r1.count.val; rw [hfree_post.count_eq]; exact hinv_eff.slotsFrozen
+      ringFrozen := by show q.ring = ring.count.val; rw [hcount]; exact hinv_eff.ringFrozen
       dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hinv_eff.dataRoom
-      reassemblyData4 := by show q'.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; simpa [q', Whole.State.owe] using hinv_eff.reassemblyData4
+      reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; exact hinv_eff.reassemblyData4
       sound := fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1
       v4Live := fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1
-      pmtu := by
-        show Pmtu6Related (ipMem R MB) h1 q'.pmtu6Slots c.mtu.val q'.aged q'.paths.paths
-        simpa only [Pmtu6Related, IpLayerPmtu.Pmtu6View, q', Whole.State.owe,
-          hcore.pmtu6, hcore.path_mtu_entries, hcore.has_pmtu6, hcore.config] using hinv_eff.pmtu
-      pmtu4 := by
-        show Pmtu4Related (ipMem R MB) h1 q'.aged q'.pmtu4
-        simpa only [Pmtu4Related, IpLayerPmtu.Pmtu4View, q', Whole.State.owe,
-          hcore.pmtu4, hcore.path_mtu_entries, hcore.has_pmtu4, hcore.config] using hinv_eff.pmtu4
-      acquiring4 := by show q'.acquiring4 = _; rw [hcore.link_mtu6_acquiring4.2]; simpa [q', Whole.State.owe] using hinv_eff.acquiring4
-      sixLen := by show h1.six.len.val ≤ 8; rw [hcore.six]; exact hinv_eff.sixLen
-      six := by show SixRel h1.six e6 c.gateway6 q'.six; rw [hcore.six]; simpa [q', Whole.State.owe] using hinv_eff.six
-      sixValid := by rw [hcore.six]; exact hinv_eff.sixValid
       holdNone := by show r1.holding = r1.count; rw [hfree_post.holding_eq, hfree_post.count_eq]; exact hinv_eff.holdNone }
   let b1 : Bool := match sl.phase with | .Free => false | .Gathering => true | .Abandoned => false | .Held => false
   have hb1_ok : (match sl.phase with
