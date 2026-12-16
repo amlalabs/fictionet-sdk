@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressState
 import FictionetStack.Groups.Upper_unblocked_default
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Top.Glue.PollLinkPullBranch
@@ -255,6 +256,45 @@ theorem public_maintenance_iff {before after : iface.InterfaceOf R MB} {timestam
     have routes := maintenanceRoutes_iff.mpr run.routes
     simp only [clock, Std.bind_ok, Std.uncurry_apply_pair, routes, Stack.poll_maintenance_now, pull, run.sync]
     exact congrArg ok run.returned.symm
+
+section RecordedCall
+
+variable {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+
+/-- The caller's state after the call: the returned interface, with the device
+and the socket set it had. -/
+def EgressState.maintained (start : State) (final : iface.InterfaceOf R MB) : State :=
+  { start with ifaceState := final }
+
+/-- A recorded maintenance call carries its native return and the caller state
+that the interface method did not borrow. -/
+inductive NativePublicMaintenance : State → State → Type where
+  | poll {before : State} {final : iface.InterfaceOf R MB} (timestamp : time.Instant)
+      (run : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok final) :
+      NativePublicMaintenance before (before.maintained final)
+
+/-- The stages of the very call recorded, including the ordered discarded
+notices and the actual returned interface. -/
+inductive NativePublicMaintenance.Observation :
+    {before after : State} → NativePublicMaintenance before after → Prop where
+  | poll {before : State} {final timed configured : iface.InterfaceOf R MB}
+      {timestamp : time.Instant} {records : List MaintenanceRecord} {lower : Stack R MB} {changed : Bool}
+      {ran : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok final}
+      (stages : PublicMaintenanceRun before.ifaceState timestamp timed configured records lower changed final) :
+      Observation (.poll timestamp ran)
+
+theorem NativePublicMaintenance.observe {before after : State}
+    (call : NativePublicMaintenance before after) :
+    call.Observation ∧ after.dev = before.dev ∧ after.sockets = before.sockets := by
+  cases call with
+  | poll _ run =>
+    obtain ⟨_, _, _, _, _, stages⟩ := public_maintenance_iff.mp run
+    exact ⟨.poll stages, rfl, rfl⟩
+
+end RecordedCall
+
+#print axioms NativePublicMaintenance.observe
 
 #print axioms public_maintenance_iff
 

@@ -24,11 +24,6 @@ variable {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
-/-- The caller's state after the call: the returned interface, with the device
-and the socket set it had. -/
-def EgressState.maintained (start : State) (final : iface.InterfaceOf R MB) : State :=
-  { start with ifaceState := final }
-
 /-- Every history at the one state the call returns. The socket history, with
 its waits and its logs, is the one from before the call, and the joined layers
 differ in Link and IP alone. -/
