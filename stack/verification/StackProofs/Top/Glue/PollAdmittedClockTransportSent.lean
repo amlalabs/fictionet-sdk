@@ -57,6 +57,126 @@ local notation "Bundle" =>
     r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
 
+/-- Replay the actual prepared native transport and its device transmit
+before interpreting the resulting bytes in the joined protocol history. -/
+theorem native_transport_sent_at_point
+    {isIp : Bool} {now : time.Instant} {point : Point} {after : State} {turn : layer.Turn}
+    {linkLog : List E₁} {linkHist : List PollLinkEv} {ipLog : List E₂} {ipHist : List PollIpEv}
+    (tcpRows : RowsLawful rowOps)
+    (related : RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined)
+    (ready : AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets)
+    (linkLive : Rel₁ point.concrete.ifaceState.stack.link linkLog linkHist)
+    (ipLive : Rel₂ point.concrete.ifaceState.stack.ip ipLog ipHist)
+    (linkMedium : ∀ {link log history}, Rel₁ link log history → link.medium = if isIp then .Ip else .Ethernet)
+    (ipPayloadFits : isIp = true → ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : isIp = true → ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
+    (exactGrant : ExactTxGrant driver now)
+    (step : (match turn with
+      | .First => iface.egress.InterfaceOf.tcp_step isIp driver tcp udp point.concrete.ifaceState now
+          point.concrete.dev point.concrete.sockets
+      | .Second => iface.egress.InterfaceOf.udp_step isIp driver tcp udp point.concrete.ifaceState now
+          point.concrete.dev point.concrete.sockets) = ok (.Sent, after.toTuple)) :
+    let selected := point.chooseTransport turn
+    ∃ joined op frame,
+      NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined joined
+        point.concrete.ifaceState.stack.last_now frame ∧
+      RelatedByRows rowOps after.ifaceState after.sockets { selected.control with transportPending := .Nothing } joined ∧
+      TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
+  dsimp only
+  let selected := point.chooseTransport turn
+  have selectedRows := related.chooseTransport turn
+  have actualCap := Nat.lt_of_le_of_lt ready.lastNowLeMax max_instant_lt_u64_max
+  have medium : point.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet :=
+    linkMedium (link := point.concrete.ifaceState.stack.link) linkLive
+  have bareOwn (bare : isIp = true) : StackDriven.Own
+      (⟨selected.concrete.ifaceState.stack,
+        ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
+          StackDriven.State R MB TM B G C O UM U P Rows Addr) := by
+    refine ⟨ready.lowerReady.linkDue, ?_, fun media => bareIpMtus bare media linkLive ipLive,
+      ready.lowerReady.ipClock⟩
+    change point.concrete.ifaceState.stack.link.now.val ≤ callTime point.concrete.ifaceState.stack.last_now
+    rw [callTime_eq_val_of_lt_max actualCap]
+    exact ready.lowerReady.linkClock
+  have coherent (eth : isIp = false) : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link :=
+    ethCoherent (by simpa only [eth, Bool.false_eq_true, ↓reduceIte] using medium) linkLive
+  have exactDev : DeviceTransmitExact driver point.concrete.dev now :=
+    deviceTransmitExact_of_exactTxGrant point.concrete.dev exactGrant
+  cases turn with
+  | First =>
+    have offered : ∃ unit written, (tcpLayer Tcp).prepare point.concrete.sockets.tcp.host
+        point.concrete.ifaceState.stack.last_now = ok (some unit, written) := by
+      cases isIp with
+      | true =>
+        obtain ⟨unit, _, _, written, _, _, _, prepared, _⟩ := tcp_ip_step_sent_operations driver tcp udp step
+        exact ⟨unit, written, prepared⟩
+      | false =>
+        obtain ⟨unit, _, _, _, _, _, written, _, _, _, prepared, _⟩ :=
+          tcp_eth_step_sent_operations driver tcp udp step
+        exact ⟨unit, written, prepared⟩
+    obtain ⟨_, _, offered⟩ := offered
+    have sent := (tcp_step_with_preferred_turn (udp := udp) isIp driver point.concrete.ifaceState now
+      point.concrete.dev point.concrete.sockets offered).trans step
+    cases isIp with
+    | true =>
+      exact bare_tcp_sent_emission (point := selected) tcpRows selectedRows rfl medium (bareOwn rfl)
+        (ipPayloadFits rfl ipLive) exactDev sent
+    | false =>
+      exact ethernet_tcp_sent_emission (point := selected) tcpRows selectedRows rfl medium (coherent rfl)
+        exactDev sent
+  | Second =>
+    have offered : ∃ unit written, (udpLayer Udp).prepare point.concrete.sockets.udp.udp
+        point.concrete.ifaceState.stack.last_now = ok (some unit, written) := by
+      cases isIp with
+      | true =>
+        obtain ⟨unit, _, _, written, _, _, _, prepared, _⟩ := udp_ip_step_sent_operations driver tcp udp step
+        exact ⟨unit, written, prepared⟩
+      | false =>
+        obtain ⟨unit, _, _, _, _, _, written, _, _, _, prepared, _⟩ :=
+          udp_eth_step_sent_operations driver tcp udp step
+        exact ⟨unit, written, prepared⟩
+    obtain ⟨_, _, offered⟩ := offered
+    have sent : iface.egress.InterfaceOf.udp_step isIp driver tcp udp selected.concrete.ifaceState now
+        selected.concrete.dev selected.concrete.sockets = ok (.Sent, after.toTuple) :=
+      (udp_step_with_preferred_turn (ready := point.concrete) isIp offered).trans step
+    let replacement : sockets.tcp.TcpSockets TM TE B G C O := { selected.concrete.sockets.tcp with
+      host := { selected.concrete.sockets.tcp.host with rows := selected.joined.upper.first.rows } }
+    let view : Point := { selected with concrete := { selected.concrete with
+      sockets := { selected.concrete.sockets with tcp := replacement } } }
+    let out : State := { after with sockets := { after.sockets with tcp := replacement } }
+    have framed : iface.egress.InterfaceOf.udp_step isIp driver tcp udp view.concrete.ifaceState now
+        view.concrete.dev view.concrete.sockets = ok (.Sent, out.toTuple) :=
+      udp_step_with_tcp isIp sent replacement
+    have replay : ∃ joined op frame,
+        NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined joined
+          point.concrete.ifaceState.stack.last_now frame ∧
+        Related out.ifaceState out.sockets { selected.control with transportPending := .Nothing } joined ∧
+        TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
+      cases isIp with
+      | true =>
+        have own := bareOwn rfl
+        exact bare_udp_sent_emission (point := view) selectedRows.2 rfl medium
+          ⟨own.link_due, own.link_clock, own.ip_fits_link, own.ip_clock⟩
+          (ipPayloadFits rfl ipLive) exactDev framed
+      | false =>
+        exact ethernet_udp_sent_emission (point := view) selectedRows.2 rfl medium (coherent rfl)
+          exactDev framed
+    obtain ⟨joined, op, frame, emission, written, trace⟩ := replay
+    have writtenView : joined = joinedView out.ifaceState out.sockets
+        { selected.control with transportPending := .Nothing } := written
+    have postRows : joined.upper.first.rows = selected.joined.upper.first.rows := by
+      rw [writtenView]; rfl
+    refine ⟨joined, op, frame, emission, ⟨?_, ?_⟩, trace⟩
+    · rw [postRows, udp_step_tcp_eq isIp sent]
+      exact selectedRows.1
+    · rw [postRows, writtenView]
+      simp only [joinedView, withTcpRows]
+      rw [udp_step_tcp_eq isIp sent]
+
 /-- Recover the actual successful native member writeback, its wire trace and
 all admitted histories. Native UDP replay frames the caller's TCP row table. -/
 theorem admitted_transport_sent_at_cursor
@@ -92,7 +212,6 @@ theorem admitted_transport_sent_at_cursor
   have selectedReach : PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
       point.joined selected.joined :=
     (choose_transport_reaches .start point.concrete.ifaceState.stack.last_now turn).withTransportIdleCalls
-  have selectedRows := live.1.chooseTransport turn
   have actualCap := Nat.lt_of_le_of_lt live.2.1.lastNowLeMax max_instant_lt_u64_max
   have selectedHistory : OuterChainInvAtIpCeiling bundle selected.concrete.ifaceState.stack.last_now
       selected.joined := by
@@ -103,96 +222,8 @@ theorem admitted_transport_sent_at_cursor
   obtain ⟨_, _, _, ⟨_, ⟨_, _, ⟨_, linkLive⟩, ⟨⟨_, ipLive⟩, _⟩, _⟩, _⟩, _, _⟩ := inputHistory
   rw [congrArg (fun j : Layers => j.lower.lower) live.1.2] at linkLive
   rw [congrArg (fun j : Layers => j.lower.upper) live.1.2] at ipLive
-  have medium : point.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet :=
-    linkMedium (link := point.concrete.ifaceState.stack.link) linkLive
-  have bareOwn (bare : isIp = true) : StackDriven.Own
-      (⟨selected.concrete.ifaceState.stack,
-        ⟨selected.concrete.sockets.tcp.host, selected.concrete.sockets.udp.udp⟩⟩ :
-          StackDriven.State R MB TM B G C O UM U P Rows Addr) := by
-    refine ⟨live.2.1.lowerReady.linkDue, ?_, fun media => bareIpMtus bare media linkLive ipLive,
-      live.2.1.lowerReady.ipClock⟩
-    change point.concrete.ifaceState.stack.link.now.val ≤ callTime point.concrete.ifaceState.stack.last_now
-    rw [callTime_eq_val_of_lt_max actualCap]
-    exact live.2.1.lowerReady.linkClock
-  have coherent (eth : isIp = false) : LinkLayerArp.LinkCoherent point.concrete.ifaceState.stack.link :=
-    ethCoherent (by simpa only [eth, Bool.false_eq_true, ↓reduceIte] using medium) linkLive
-  have exactDev : DeviceTransmitExact driver point.concrete.dev now :=
-    deviceTransmitExact_of_exactTxGrant point.concrete.dev exactGrant
-  have emitted : ∃ joined op frame,
-      NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined joined
-        point.concrete.ifaceState.stack.last_now frame ∧
-      RelatedByRows rowOps after.ifaceState after.sockets { selected.control with transportPending := .Nothing } joined ∧
-      TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
-    cases turn with
-    | First =>
-      have offered : ∃ unit written, (tcpLayer Tcp).prepare point.concrete.sockets.tcp.host
-          point.concrete.ifaceState.stack.last_now = ok (some unit, written) := by
-        cases isIp with
-        | true =>
-          obtain ⟨unit, _, _, written, _, _, _, prepared, _⟩ := tcp_ip_step_sent_operations driver tcp udp step
-          exact ⟨unit, written, prepared⟩
-        | false =>
-          obtain ⟨unit, _, _, _, _, _, written, _, _, _, prepared, _⟩ :=
-            tcp_eth_step_sent_operations driver tcp udp step
-          exact ⟨unit, written, prepared⟩
-      obtain ⟨_, _, offered⟩ := offered
-      have sent := (tcp_step_with_preferred_turn (udp := udp) isIp driver point.concrete.ifaceState now
-        point.concrete.dev point.concrete.sockets offered).trans step
-      cases isIp with
-      | true =>
-        exact bare_tcp_sent_emission (point := selected) tcpRows selectedRows rfl medium (bareOwn rfl)
-          (ipPayloadFits rfl ipLive) exactDev sent
-      | false =>
-        exact ethernet_tcp_sent_emission (point := selected) tcpRows selectedRows rfl medium (coherent rfl)
-          exactDev sent
-    | Second =>
-      have offered : ∃ unit written, (udpLayer Udp).prepare point.concrete.sockets.udp.udp
-          point.concrete.ifaceState.stack.last_now = ok (some unit, written) := by
-        cases isIp with
-        | true =>
-          obtain ⟨unit, _, _, written, _, _, _, prepared, _⟩ := udp_ip_step_sent_operations driver tcp udp step
-          exact ⟨unit, written, prepared⟩
-        | false =>
-          obtain ⟨unit, _, _, _, _, _, written, _, _, _, prepared, _⟩ :=
-            udp_eth_step_sent_operations driver tcp udp step
-          exact ⟨unit, written, prepared⟩
-      obtain ⟨_, _, offered⟩ := offered
-      have sent : iface.egress.InterfaceOf.udp_step isIp driver tcp udp selected.concrete.ifaceState now
-          selected.concrete.dev selected.concrete.sockets = ok (.Sent, after.toTuple) :=
-        (udp_step_with_preferred_turn (ready := point.concrete) isIp offered).trans step
-      let replacement : sockets.tcp.TcpSockets TM TE B G C O := { selected.concrete.sockets.tcp with
-        host := { selected.concrete.sockets.tcp.host with rows := selected.joined.upper.first.rows } }
-      let view : Point := { selected with concrete := { selected.concrete with
-        sockets := { selected.concrete.sockets with tcp := replacement } } }
-      let out : State := { after with sockets := { after.sockets with tcp := replacement } }
-      have framed : iface.egress.InterfaceOf.udp_step isIp driver tcp udp view.concrete.ifaceState now
-          view.concrete.dev view.concrete.sockets = ok (.Sent, out.toTuple) :=
-        udp_step_with_tcp isIp sent replacement
-      have replay : ∃ joined op frame,
-          NativeTransportEmission (tcp := tcp) (udp := udp) selected.joined joined
-            point.concrete.ifaceState.stack.last_now frame ∧
-          Related out.ifaceState out.sockets { selected.control with transportPending := .Nothing } joined ∧
-          TxDeviceTrace driver now point.concrete.dev [op] after.dev := by
-        cases isIp with
-        | true =>
-          have own := bareOwn rfl
-          exact bare_udp_sent_emission (point := view) selectedRows.2 rfl medium
-            ⟨own.link_due, own.link_clock, own.ip_fits_link, own.ip_clock⟩
-            (ipPayloadFits rfl ipLive) exactDev framed
-        | false =>
-          exact ethernet_udp_sent_emission (point := view) selectedRows.2 rfl medium (coherent rfl)
-            exactDev framed
-      obtain ⟨joined, op, frame, emission, written, trace⟩ := replay
-      have writtenView : joined = joinedView out.ifaceState out.sockets
-          { selected.control with transportPending := .Nothing } := written
-      have postRows : joined.upper.first.rows = selected.joined.upper.first.rows := by
-        rw [writtenView]; rfl
-      refine ⟨joined, op, frame, emission, ⟨?_, ?_⟩, trace⟩
-      · rw [postRows, udp_step_tcp_eq isIp sent]
-        exact selectedRows.1
-      · rw [postRows, writtenView]
-        simp only [joinedView, withTcpRows]
-        rw [udp_step_tcp_eq isIp sent]
+  have emitted := native_transport_sent_at_point (turn := turn) tcpRows live.1 live.2.1
+    linkLive ipLive linkMedium ipPayloadFits bareIpMtus ethCoherent exactGrant step
   obtain ⟨joined, _, _, ⟨_, _, _, _, _, _, prepared, header, total, input, written, settled⟩, rows, tx⟩ := emitted
   obtain ⟨_, _, scheduled⟩ := scheduled_upper_send_of_admitted_ceiling actualCap selectedHistory
     prepared header total input written settled
@@ -204,6 +235,7 @@ theorem admitted_transport_sent_at_cursor
   exact .settled (pt := next) (by intro h; cases h) (reach.append (selectedReach.append (embed sentReach)))
     (trace.append tx) ⟨rows, native, clock.trans live.2.2.1, live.2.2.1 ▸ stable⟩
 
+#print axioms native_transport_sent_at_point
 #print axioms admitted_transport_sent_at_cursor
 
 end StackGlue.Poll

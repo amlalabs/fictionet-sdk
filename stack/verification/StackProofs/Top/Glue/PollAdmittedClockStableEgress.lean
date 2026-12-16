@@ -56,7 +56,11 @@ local notation "Bundle" =>
 
 /-- Stable egress carries the exact poll tick alongside rows, readiness, and
 the admitted outer history. -/
-abbrev AdmittedStableEgressPoint (bundle : Bundle) (tick : U64) (point : Point) : Prop :=
+abbrev AdmittedStableEgressPoint
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    (bundle : AdmittedClockJoinedBundle R MB tcp udp a₃ a₄
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial headerGuard) (tick : U64) (point : Point) : Prop :=
   RelatedByRows rowOps point.concrete.ifaceState point.concrete.sockets point.control point.joined ∧
   AdmittedNativePollReady udp point.concrete.ifaceState point.concrete.sockets ∧
   point.concrete.ifaceState.stack.last_now = tick ∧
