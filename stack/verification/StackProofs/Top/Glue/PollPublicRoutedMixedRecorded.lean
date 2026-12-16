@@ -35,7 +35,8 @@ inductive NativeUdpFacadeCall (udp : sockets.UdpMemory UM UE U P Rows Addr) :
   | bindRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
       (localEndpoint : sockets.ListenEndpoint) (error : sockets.udp.BindError)
       (ran : sockets.udp_calls.UdpSockets.bind udp before handle localEndpoint =
-        ok (.Err error, after)) :
+        ok (.Err error, after))
+      (unchanged : after.udp = before.udp) :
       NativeUdpFacadeCall udp before after
   | sendSliceRefused {before after : UdpSocks} (handle : sockets.UdpHandle)
       (data : Slice U8) (destination : sockets.udp.UdpTo) (error : sockets.udp.UdpSendError)
