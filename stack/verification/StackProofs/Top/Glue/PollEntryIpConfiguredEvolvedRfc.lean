@@ -36,7 +36,7 @@ structure IpEvolvedAt
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
-  cfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6, any_ip := st.anyIp }
+  cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   groups4Eq : st.groups4 = g4
   groups6Eq : st.groups6 = g6
   addrs4Eq : st.addrs4 = e4
@@ -101,7 +101,7 @@ theorem IpEvolvedRel.of_ipRelHosts
     (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h) :
     IpEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h := by
   obtain ⟨c, e6, hgw, q, hAt⟩ := rel
-  refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.gateway4, e4₀, [], [], q⟩, {
+  refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
     cfgBase := hgw, groups4Eq := rfl, groups6Eq := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
     runs := ipEvolved_runs_of_normal hH hAt.runs
     inv := IpEvolvedInv.of_ipInv hAt.inv

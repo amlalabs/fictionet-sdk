@@ -54,7 +54,7 @@ def hostsOfConfig (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
       (e4.map fun e => (e.address, e.«prefix»)) g4 g6 held router
   six₀ := six₀
 
-/-- Constant reassembly timeout determined solely by `c₀.reassembly_timeout_ms`. -/
+/-- The reassembly timeout by `c₀.reassembly_timeout_ms`. -/
 def evolvedTimeout (c₀ : Config) : Key → Nat
   | .v4 .. => max 1 c₀.reassembly_timeout_ms.val
   | .v6 .. => 60000
@@ -67,8 +67,7 @@ theorem hostsOfConfig_timeout (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
 
 theorem hostsOfConfig_now {c₀ c : Config} {gw4 : U32} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {six : Configured6} {v : Whole.Six}
-    {room : Nat} {anyIp : Bool}
-    (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6, any_ip := anyIp })
+    {room : Nat} (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6 })
     (hSix : ConfiguredSix six e6 c.gateway6 room v) :
     (hostsOfConfig c₀ gw4 e4 g4 g6 six₀).now v = hostOf c e4 e6 g4 g6 := by
   have hH : HostsOf (hostsOfConfig c₀ gw4 e4 g4 g6 six₀) { c₀ with gateway4 := gw4 } e4 g4 g6 :=
@@ -162,30 +161,40 @@ section EvolvedSpec
 
 /-- Live evolving RFC state for a post-commit IP host: current IPv4 default router,
 IPv4 addresses, installed IPv4 and IPv6 static route tables, whether it answers for any
-address, the multicast groups it has joined, and the `Whole.State`. -/
+address, the multicast groups it has joined, the IPv4 reassembly timeout, and the
+`Whole.State`.
+
+A timeout set is for the reassemblies opened after it: one open already ends by the
+timeout it was opened under. `kept4` names those, by key and first clock, with their
+timeouts. An IPv4 identification is held by the timeout at the time it was used, so
+`leastTimeout4`, the smallest set so far, bounds every hold. -/
 structure IpEvolvedState where
   anyIp : Bool
   groups4 : List U32
   groups6 : List U128
+  timeout4 : U64
+  kept4 : List (Key × Nat × U64)
+  leastTimeout4 : U64
   gateway4 : U32
   addrs4 : List Cidr4
   routes4 : List routes.Route4
   routes6 : List routes.Route6
   q : Whole.State
 
-/-- The settings `c₀` the host was built with, with `any_ip` as it is now. -/
-def IpEvolvedState.settings (c₀ : Config) (st : IpEvolvedState) : Config :=
-  { c₀ with any_ip := st.anyIp }
+/-- The settings `c₀` the host was built with, with `any_ip` and the reassembly timeout as
+they are now. -/
+abbrev IpEvolvedState.settings (c₀ : Config) (st : IpEvolvedState) : Config :=
+  { c₀ with any_ip := st.anyIp, reassembly_timeout_ms := st.timeout4 }
 
 def IpEvolvedState.hosts (c₀ : Config) (st : IpEvolvedState) : Whole.Hosts :=
-  hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six
+  hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six
 
 def IpEvolvedState.hostConfig (c₀ : Config) (st : IpEvolvedState) : HostConfig :=
   (st.hosts c₀).now st.q.six
 
 theorem IpEvolvedState.timeout_eq (c₀ : Config) (st : IpEvolvedState) (k : Key) :
-    FictionetSpec.Ip.Host.timeout (st.hostConfig c₀) k = evolvedTimeout c₀ k :=
-  hostsOfConfig_timeout c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six st.q.six k
+    FictionetSpec.Ip.Host.timeout (st.hostConfig c₀) k = evolvedTimeout (st.settings c₀) k :=
+  hostsOfConfig_timeout (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six st.q.six k
 
 /-- Provisional IPv4 route view keeping IPv6 entries and only the active Redirect entry. -/
 def routedWrap4PathView (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32)) : HostPaths :=
@@ -258,7 +267,9 @@ def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
 start. -/
 def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
-  (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6) ∧
+  (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
+    st.timeout4 = c₀.reassembly_timeout_ms ∧ st.kept4 = [] ∧
+    st.leastTimeout4 = c₀.reassembly_timeout_ms) ∧
   st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.routes6 = [] ∧
   Whole.State.Initial st.q ∧ st.q.six = six₀ ∧ ctor st.q
 
@@ -348,7 +359,7 @@ def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
   | .configuredExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout c₀ k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               ¬ ∃ fs, Expire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))) ∨
