@@ -19,6 +19,30 @@ local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
 
+/-- Configuration, sockets and TCP host metadata preserved by a loopback echo poll. -/
+structure LoopbackTcpEchoPollReadback
+    (ifc ifcAfter : iface.InterfaceOf R0 MB0) (ss socketsAfter : AppVecSockets)
+    (hostAtSend : AppVecTcpHost) : Prop where
+  now : ifcAfter.now = ifc.now
+  changed : ifcAfter.changed = ifc.changed
+  stackConfig : ifcAfter.stack.config_gen = ifc.stack.config_gen
+  socketConfig : socketsAfter.config_gen = ss.config_gen
+  tcpEntries : socketsAfter.tcp.entries = ss.tcp.entries
+  tcpCount : socketsAfter.tcp.count = ss.tcp.count
+  tcpNow : socketsAfter.tcp.now = 0#u64
+  tcpDue : socketsAfter.tcp.due_at = 0#u64
+  pending : socketsAfter.tcp.pending = ss.tcp.pending
+  room : socketsAfter.tcp.room_given = false
+  input : socketsAfter.tcp.input = false
+  touched : socketsAfter.tcp.touched = false
+  called : socketsAfter.tcp.called = false
+  reported : socketsAfter.tcp.reported = false
+  udp : socketsAfter.udp = ss.udp
+  udpQuiet : socketsAfter.udp_quiet = true
+  hostFlows : socketsAfter.tcp.host.flows = hostAtSend.flows
+  hostCookie : socketsAfter.tcp.host.cookie_sent_at = hostAtSend.cookie_sent_at
+  hostPrepared : socketsAfter.tcp.host.prepared = .Nothing
+
 /-- Complete result of queueing the six octets and running the first real public poll. -/
 structure LoopbackTcpEchoFirstPoll
     (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
@@ -44,6 +68,7 @@ structure LoopbackTcpEchoFirstPoll
     ifc loopbackZeroInstant ⟨[], none⟩ queued =
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
+  readback : LoopbackTcpEchoPollReadback ifc ifcAfter ss socketsAfter ss.tcp.host
   rows : socketsAfter.tcp.host.rows = loopbackTcpRowsOf server sent extra
   hostOwed : socketsAfter.tcp.host.owed_len = 0#usize
   hostDeferred : socketsAfter.tcp.host.deferred_mask = 0#u8
@@ -59,6 +84,7 @@ structure LoopbackTcpEchoFirstPoll
   sentUna : sent.incarnation.send.una = clientSeq
   sentState : sent.incarnation.state = .Established
   sentRing : sent.send_buffer = tx
+  sentPreserved : LoopbackTcpEchoSentPreserved client sent
   sentAckOwed : sent.incarnation.ack_owed = false
   sentAckTimer : sent.incarnation.timers.ack = seq.FAR
   sentPersist : sent.incarnation.timers.persist = seq.FAR
@@ -152,8 +178,8 @@ theorem bare_ip_loopback_tcp_echo_first_poll
   have build := loopback_echo_six_bytes_build_fast (sendSeq := clientSeq) fields.recvCap fields.recvLen
     fields.sent.recvEdge fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm tx
   obtain ⟨endSeq, sent, pos, ack, prep, posWire, ackWire, endVal, sentNext, sentMax, sentUna, sentState,
-      _, sentRing, sentAckOwed, _, sentAck, sentPersist, sentRetrans, sentOwes, sentWake, nativeEmit⟩ :=
-    loopback_echo_initial_data_host_window_and_wake hostQ client 1#usize 2#usize clientPort serverPort
+      _, sentRing, sentAckOwed, _, sentAck, sentPersist, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
+    loopback_echo_initial_data_host_readback hostQ client 1#usize 2#usize clientPort serverPort
       clientSeq serverSeq 8192#u16 fields tx txOrigin txLen txCap txWf txBytes build clock
       (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) lookupQ choose
   have awake : 0#u64 < sent.incarnation.timers.wake := sentWake timeWait idle (by
@@ -236,6 +262,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     sent := sent
     poll := poll
     quiet := afterQuiet
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rows := rfl
     hostOwed := owed
     hostDeferred := deferred
@@ -251,6 +278,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     sentUna := sentUna
     sentState := sentState
     sentRing := sentRing
+    sentPreserved := preserved
     sentAckOwed := sentAckOwed
     sentAckTimer := sentAck
     sentPersist := sentPersist

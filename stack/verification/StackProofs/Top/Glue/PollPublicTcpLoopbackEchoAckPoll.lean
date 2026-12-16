@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoAckHost
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSchedule
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynIngress
 
@@ -31,6 +32,16 @@ structure LoopbackTcpEchoDataFrame (pkt : Slice U8) (datagram : FictionetSpec.Ip
   source : datagram.header.src.toNat = bareIpLoopbackCidr.address.val
   destination : datagram.header.dst.toNat = bareIpLoopbackCidr.address.val
 
+/-- The first poll's emitted frame supplies every exact IPv4 data input field. -/
+theorem LoopbackTcpEchoFirstPoll.dataFrame
+    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    {clientPort serverPort : U16} {clientSeq serverSeq : U64}
+    (first : LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq) :
+    LoopbackTcpEchoDataFrame first.frame first.datagram :=
+  ⟨first.frameLength, first.ipv4, first.ihl, first.total, first.tos, first.mf,
+    first.offset, first.protocol, first.source, first.destination⟩
+
 /-- Receive-side row order shared by the server and client ACK polls. -/
 def loopbackEchoAckRows (clientAck : Bool) (receiver peer : LoopbackTcpRow) (extra : Option LoopbackTcpRow) :=
   if clientAck then loopbackTcpRowsOf peer receiver extra else loopbackTcpRowsOf receiver peer extra
@@ -50,6 +61,11 @@ structure LoopbackTcpEchoAckPoll
     ifc loopbackZeroInstant ⟨[pkt], none⟩ ss =
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
+  receivedHost : AppVecTcpHost
+  received : ∀ seg : Slice U8, seg.val = pkt.val.drop 20 →
+    Tcp.take_with_mtu vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+      seg .Taken false 0#u64 ss.tcp.host.device_mtu = ok (.Row (loopbackEchoAckSlot clientAck), receivedHost)
+  readback : LoopbackTcpEchoPollReadback ifc ifcAfter ss socketsAfter receivedHost
   rows : socketsAfter.tcp.host.rows = loopbackEchoAckRows clientAck (loopbackPureAckSentRow receiver) peer extra
   owed : socketsAfter.tcp.host.owed_len = 0#usize
   deferred : socketsAfter.tcp.host.deferred_mask = 0#u8
@@ -214,6 +230,9 @@ theorem bare_ip_loopback_tcp_echo_ack_poll
     acknowledgment := acknowledgment
     poll := poll
     quiet := afterQuiet
+    receivedHost := hostRx
+    received := take
+    readback := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rows := afterLayout
     owed := owed
     deferred := deferred
@@ -239,6 +258,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll
     options := options
     payload := payload }⟩
 
+#print axioms LoopbackTcpEchoFirstPoll.dataFrame
 #print axioms bare_ip_loopback_tcp_echo_ack_poll
 
 end StackGlue.Poll

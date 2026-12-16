@@ -41,10 +41,37 @@ structure LoopbackTcpEchoSentFields (row : LoopbackTcpRow) (sendSeq recvNext : U
   sendFin : row.incarnation.send.fin = .None
   noPathRetry : row.flight.retry_end = 0#u64
 
+/-- Native row fields carried unchanged by a six-byte data send. -/
+structure LoopbackTcpEchoSentPreserved (before after : LoopbackTcpRow) : Prop where
+  ends : after.incarnation.ends = before.incarnation.ends
+  agreed : after.incarnation.agreed = before.incarnation.agreed
+  txBase : after.incarnation.tx_base_sum = before.incarnation.tx_base_sum
+  txMax : after.incarnation.tx_max_len = before.incarnation.tx_max_len
+  settings : after.settings = before.settings
+  now : after.now = before.now
+  rowGeneration : after.generation = before.generation
+  orphaned : after.orphaned = before.orphaned
+  receiveNext : after.incarnation.recv.next = before.incarnation.recv.next
+  receiveEdge : after.incarnation.recv.edge = before.incarnation.recv.edge
+  receiveFin : after.incarnation.recv.fin = before.incarnation.recv.fin
+  receiveRing : after.recv_buffer = before.recv_buffer
+  early : after.early = before.early
+  sacked : after.sacked = before.sacked
+  sendIss : after.incarnation.send.iss = before.incarnation.send.iss
+  sendWindow : after.incarnation.send.window = before.incarnation.send.window
+  lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
+  idle : after.incarnation.idle = before.incarnation.idle
+  resend : after.incarnation.resend = before.incarnation.resend
+  reset : after.reset = before.reset
+  keepAliveOwed : after.incarnation.keep_alive_owed = before.incarnation.keep_alive_owed
+  sendFin : after.incarnation.send.fin = before.incarnation.send.fin
+  rtt : after.incarnation.rtt = before.incarnation.rtt
+  congestion : after.incarnation.congestion = before.incarnation.congestion
+
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
-theorem loopback_echo_six_bytes_sent_window_and_wake
+theorem loopback_echo_six_bytes_sent_window_readback
     {row : LoopbackTcpRow} {sendSeq recvNext : U64}
     (window : U16) (est : LoopbackTcpEchoSentFields row sendSeq recvNext window)
     (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
@@ -67,7 +94,8 @@ theorem loopback_echo_six_bytes_sent_window_and_wake
         (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
       sent.owes = decide (endSeq = row.incarnation.send.iss) ∧
       (0#u64 < row.incarnation.timers.time_wait → 0#u64 < row.incarnation.timers.idle →
-        0#u64 < row.incarnation.timers.wake → 0#u64 < rtoMs row → 0#u64 < sent.incarnation.timers.wake) := by
+        0#u64 < row.incarnation.timers.wake → 0#u64 < rtoMs row → 0#u64 < sent.incarnation.timers.wake) ∧
+      LoopbackTcpEchoSentPreserved row sent := by
   let queued := { row with owes := true, send_buffer := tx }
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   let built : output.Built := { plan := plan, header := 20#usize, window := window }
@@ -440,7 +468,52 @@ theorem loopback_echo_six_bytes_sent_window_and_wake
       · rwa [wake8]
     unfold sentFinalRow
     split <;> exact wake9
-  exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed, reachedWake⟩
+  have karnPreserved : LoopbackTcpEchoSentPreserved row karn := by
+    rcases karnFields with eq | eq <;> rw [eq] <;>
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have preserved : LoopbackTcpEchoSentPreserved row (sentFinalRow sent9 false) := by
+    unfold sentFinalRow
+    split <;> (dsimp only [sent9]; split) <;>
+      exact ⟨karnPreserved.ends, karnPreserved.agreed, karnPreserved.txBase, karnPreserved.txMax,
+        karnPreserved.settings, karnPreserved.now, karnPreserved.rowGeneration, karnPreserved.orphaned,
+        karnPreserved.receiveNext, karnPreserved.receiveEdge, karnPreserved.receiveFin, karnPreserved.receiveRing,
+        karnPreserved.early, karnPreserved.sacked, karnPreserved.sendIss, karnPreserved.sendWindow,
+        karnPreserved.lastKeepAlive, karnPreserved.idle, karnPreserved.resend, karnPreserved.reset,
+        karnPreserved.keepAliveOwed, karnPreserved.sendFin, karnPreserved.rtt, karnPreserved.congestion⟩
+  exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed,
+    reachedWake, preserved⟩
+
+/-- Native sequence, timer and positive wake readbacks for the advertised window. -/
+theorem loopback_echo_six_bytes_sent_window_and_wake
+    {row : LoopbackTcpRow} {sendSeq recvNext : U64}
+    (window : U16) (est : LoopbackTcpEchoSentFields row sendSeq recvNext window)
+    (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
+      (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
+      (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
+      row.incarnation.congestion.cwnd ≥ 1460#u64)
+    (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := window }
+    ∃ endSeq sent,
+      output.Conn.sent bRef bMut eRef eMut queued built 0#u64 = ok sent ∧
+      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
+      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
+      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
+      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
+      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
+      conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 ∧
+      sent.incarnation.timers.retransmit =
+        (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
+      sent.owes = decide (endSeq = row.incarnation.send.iss) ∧
+      (0#u64 < row.incarnation.timers.time_wait → 0#u64 < row.incarnation.timers.idle →
+        0#u64 < row.incarnation.timers.wake → 0#u64 < rtoMs row → 0#u64 < sent.incarnation.timers.wake) := by
+  obtain ⟨endSeq, sent, run, endVal, next, max, una, state, table, ring, ackOwed, last,
+    ack, persist, unsent, retrans, owes, wake, _⟩ :=
+    loopback_echo_six_bytes_sent_window_readback window est initial tx len
+  exact ⟨endSeq, sent, run, endVal, next, max, una, state, table, ring, ackOwed, last,
+    ack, persist, unsent, retrans, owes, wake⟩
 
 /-- Native sequence and timer readback for the advertised window. -/
 theorem loopback_echo_six_bytes_sent_window
@@ -551,6 +624,7 @@ theorem loopback_echo_six_bytes_sent
     owed, last, ack, persist, unsent, _, _⟩ := loopback_echo_six_bytes_sent_with_timers est tx len
   exact ⟨endSeq, sent, native, endVal, next, max, una, state, flight, buffer, owed, last, ack, persist, unsent⟩
 
+#print axioms loopback_echo_six_bytes_sent_window_readback
 #print axioms loopback_echo_six_bytes_sent_window_and_wake
 #print axioms loopback_echo_six_bytes_sent_window
 #print axioms loopback_echo_six_bytes_sent_exact
