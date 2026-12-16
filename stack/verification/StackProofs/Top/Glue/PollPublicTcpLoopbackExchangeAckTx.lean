@@ -95,6 +95,13 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   recvBufLen : row.recv_buffer.len = 0#usize
   sendBufLen : row.send_buffer.len = 0#usize
   earlyLen : row.early.len = 0#usize
+  initialWindow : (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
+  coldTxClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
+  idle : row.incarnation.idle = .Off
+  resend : row.incarnation.resend = .No
+  retryEnd : row.flight.retry_end = 0#u64
+  keepAliveOwed : row.incarnation.keep_alive_owed = .No
+  settings : row.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 }
 
 /-- Loopback IPv4 `send_of_with` witness for a 20-byte bare TCP ACK segment. -/
 theorem loopback_send_of_with_ack :
@@ -473,7 +480,9 @@ theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
     recvIrs := hE.recvIrs, recvNext := hE.recvNext, recvEdge := rfl, ackOwed := rfl, owes := rfl,
     now := hE.now, timers := hTimers8, twAtFar := hE.twAtFar, reset := hE.reset,
     reportsPending := hE.reportsPending, recvBufLen := hE.recvBufLen, sendBufLen := hE.sendBufLen,
-    earlyLen := hE.earlyLen }
+    earlyLen := hE.earlyLen, initialWindow := hE.initialWindow, coldTxClear := hE.coldTxClear,
+    idle := hE.idle, resend := hE.resend, retryEnd := hE.retryEnd,
+    keepAliveOwed := hE.keepAliveOwed, settings := hE.settings }
 
 #print axioms loopbackAckOutgoing
 #print axioms loopbackAckSpec

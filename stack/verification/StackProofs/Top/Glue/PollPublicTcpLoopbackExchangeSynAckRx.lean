@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTxFields
 import TcpLayer.Effect.Arrive.ArriveSynSent
 import TcpLayer.Effect.Arrive.SynAcked
@@ -78,6 +79,7 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   keepAliveOwed : row.incarnation.keep_alive_owed = .No
   reset : row.reset = .None
   reportsPending : row.reports.pending = false
+  initialWindow : (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
   coldTxClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
   rttConfig : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   rttBounded : (RttProofs.tcp row.incarnation.rtt).Bounded
@@ -436,6 +438,16 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     change (if match clientRow.incarnation.state, clientRow.incarnation.congestion.recovery with
         | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).recovery = .None
     rw [hC.state, hC.congRecovery]; exact hCgAgreeRec
+  have initialWindow : (clientEstab.incarnation.cold_mask.val &&& conn.COLD_IW.val) =
+      conn.COLD_IW.val := by
+    change (m5.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
+    rw [TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bRef bMut eRef eMut preRefr5 m5 hRefr5]
+    change (sampledRow.incarnation.cold_mask ||| conn.COLD_IW).val &&& conn.COLD_IW.val = conn.COLD_IW.val
+    rw [UScalar.val_or]
+    apply Nat.eq_of_testBit_eq
+    intro bit
+    rw [Nat.testBit_and, Nat.testBit_or]
+    cases conn.COLD_IW.val.testBit bit <;> simp
   have hSendNextEq : (if clientRow.incarnation.send.next < cliNext64 then cliNext64 else clientRow.incarnation.send.next) = cliNext64 := by
     rw [hC.sendNext, ite_eq_right (lt_irrefl _)]
   refine ⟨clientEstab, srvEdge64, hSrvEdgeVal, hArriveRow, {
@@ -453,7 +465,7 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     ecn := hC.ecn, urgentActive := hC.urgentActive, recvBufStorage := hC.recvBufStorage,
     recvBufLen := hC.recvBufLen, sendBufLen := hC.sendBufLen, earlyLen := hC.earlyLen,
     retryEnd := hC.retryEnd, resend := hC.resend, keepAliveOwed := hC.keepAliveOwed,
-    reset := hC.reset, reportsPending := hC.reportsPending, coldTxClear := hColdZero,
+    reset := hC.reset, reportsPending := hC.reportsPending, initialWindow := initialWindow, coldTxClear := hColdZero,
     rttConfig := hC.rttConfig, rttBounded := hRtt2Bnd, settings := hC.settings, changed := rfl,
     txBaseSum := hC.txBaseSum, txMaxLen := hC.txMaxLen }⟩
 

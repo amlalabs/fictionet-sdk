@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckAdvance
 import TcpLayer.Lemmas.AckStage.Retx
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Flight
@@ -101,6 +102,7 @@ structure LoopbackFinalAckServerQuiet (row : LoopbackTcpRow) : Prop where
   wake : row.incarnation.timers.wake > 0#u64
   twAtFar : row.incarnation.tw_at_far = false
   owes : row.owes = false
+  initialWindow : (row.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
 
 private theorem final_ack_open_keeps_output_fields
@@ -145,6 +147,7 @@ theorem loopback_final_ack_server_quiet
     (fin : advanced.incarnation.send.fin = .None)
     (max : opening.incarnation.send.max = p2.synAckTx.srvNext64)
     (iss : advanced.incarnation.send.iss = p2.synAckTx.srvIss64)
+    (oldUna : opening.incarnation.send.una = p2.synAckTx.srvIss64)
     (unsentCall : conn.Conn.unsent bRef bMut eRef eMut advanced = ok unsent) :
     LoopbackFinalAckServerQuiet (owedAfter advanced unsent) := by
   obtain ⟨openResend, openRecovery, openEcn, openAck, openKeep, openTw, openTimers, openFlight,
@@ -183,6 +186,16 @@ theorem loopback_final_ack_server_quiet
       p2.synAckTx.srvNext64 none false = ok advanced := by
     rw [TcpEffect.advance_una_eq] at advanceCall
     exact advanceCall
+  have liveIw : (advanced.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val := by
+    obtain ⟨_, _, _, _, sets⟩ :=
+      TcpLayerTopAckStageGate.advance_una_inner_gate bRef bMut eRef eMut before advanced
+        p2.synAckTx.srvNext64 none false advanceInner
+    apply sets
+    · change opening.incarnation.send.una.val < p2.synAckTx.srvNext64.val
+      rw [oldUna, p2.synAckTx.srvNextVal]
+      omega
+    · change p2.synAckTx.srvNext64.val = opening.incarnation.send.iss.val + 1
+      rw [← readback.flight.iss, iss, p2.synAckTx.srvNextVal]
   have beforeResend : before.incarnation.resend = .No := openResend.trans fields.resend
   have openedRecovery : opening.incarnation.congestion.recovery = .None :=
     (congrArg congestion.Congestion.recovery openRecovery).trans fields.recovery
@@ -224,7 +237,7 @@ theorem loopback_final_ack_server_quiet
       fields.keepAliveOwed, zeroUnsent, fin, noResend]
     simp [distinct]
   rw [owedAfter, ite_eq_right (by rw [more]; decide)]
-  exact ⟨wakePositive, readback.twAtFar.trans (openTw.trans p2.synAckTx.afterTwAtFar), noOwes, readback.sendRing⟩
+  exact ⟨wakePositive, readback.twAtFar.trans (openTw.trans p2.synAckTx.afterTwAtFar), noOwes, liveIw, readback.sendRing⟩
 
 #print axioms loopback_final_ack_server_quiet
 

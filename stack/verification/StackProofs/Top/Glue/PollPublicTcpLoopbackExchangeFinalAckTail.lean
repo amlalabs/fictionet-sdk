@@ -109,7 +109,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet
     rfl
   have noOutput : LoopbackFinalAckServerQuiet (owedAfter advanced unsent) :=
     loopback_final_ack_server_quiet p2 fields opening advanced seg.window unsent exactOpenCall
-      advance readback empty advFin top (advIss.trans iss) unsentRun
+      advance readback empty advFin top (advIss.trans iss) una unsentRun
   rw [← noStamps] at advance
   rw [← noTimestamp] at unsentRun
   refine ⟨opening, advanced, owedAfter (tsAfter advanced seg.stamps) unsent, unsent, lifted,
