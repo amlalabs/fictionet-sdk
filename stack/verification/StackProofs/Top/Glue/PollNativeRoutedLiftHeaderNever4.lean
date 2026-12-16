@@ -1,0 +1,127 @@
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeader4Selected
+import StackProofs.Top.Glue.PollEntryIpNativeCapPrepared
+
+/-! The actual IPv4 header the host refuses before any frame, as one untimed
+refused native event on the same state. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open fictionet_interface_datagrams fictionet_interface_packets
+open IpLayerWire IpLayerQueue IpLayerHost IpLayerSend IpLayerTop IpLayerV6 IpLayerReassemble
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+open Machines Machines.Calls
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipLayer)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- An IPv4 header refused for its route or its size is one routed refusal under
+the row the host selected, at any event clock. -/
+theorem ipNativeRoutedInv_header_never4_selected
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (aged : st.q.aged = s.host.now.val)
+    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (rows : st.routes4 = r4)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
+    (destination : rq.destination = .V4 da)
+    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
+    (legal : why ≠ .Arguments) (t : Nat) :
+    ∃ selected, NativeNever4Selected c e4 r4 (redirOf s.host) rq s.host.now why selected ∧
+      IpNativeEvolvedStep c₀ g4 g6 st (.routed
+        (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why))
+        st.q.aged selected none) st := by
+  obtain ⟨_, post⟩ := ipNativeRoutedInv_header_v4 inv aged destination
+  have refused := post.never why (Library.ok_inj (post.header_eq.symm.trans header))
+  simp only [ConfiguredHeaderRefusal, destination] at refused
+  have source : ∃ sa, rq.source = .V4 sa := by
+    rcases refused with ⟨bad, _⟩ | ⟨_, sa, source, _⟩ | ⟨_, _, _, _, sa, _, source, _⟩
+    · exact absurd bad legal
+    · exact ⟨sa, source⟩
+    · exact ⟨sa, source⟩
+  obtain ⟨sa, source⟩ := source
+  obtain ⟨ttl, sourceOk, defined, notLoopback, selected, choice⟩ :=
+    ipNativeRouted_header4_never_selected inv source destination header legal
+  refine ⟨selected, choice, ?_⟩
+  obtain ⟨sa', da', hop, source', destination', ordered, native, reason⟩ := choice
+  cases addresses.Address.V4.inj (source'.symm.trans source)
+  cases addresses.Address.V4.inj (destination'.symm.trans destination)
+  have first := fun pay hop =>
+    ipNativeRouted_firstHop4_selected inv noStale source destination ordered pay hop
+  refine ipNativeEvolvedStep_routed4_of_selected host (by simp [Whole.Ev.Reconfig])
+    (by rw [rows, aged]; exact ordered) (Whole.StepSend4RefusedFacts.step
+      ⟨fun pay length => ?_, inv.sent4Ids.unique, rfl⟩)
+  rcases reason with ⟨rfl, rfl⟩ | ⟨most, nextHop, rfl, rfl⟩
+  · have noHop : ¬ ∃ nh, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+        st.q.paths (sendKey (sendOf rq pay)) nh := by
+      rintro ⟨nh, found⟩
+      obtain ⟨_, some, _⟩ := (first pay nh).mp found
+      rw [native] at some
+      cases some
+    exact ⟨⟨rfl, fun ⟨nh, _, _, sendable, _⟩ => noHop ⟨nh, sendable.2.1⟩⟩, Or.inr (Or.inl ⟨rfl, noHop⟩)⟩
+  · rcases refused with ⟨bad, _⟩ | ⟨bad, _⟩ | ⟨_, same, over, limit, _⟩
+    · cases bad
+    · cases bad
+    · cases same
+      have datagram := ipNativeRouted_datagram4 inv source destination ttl sourceOk defined notLoopback
+        (st.q.paths.floorHeld (sendKey (sendOf rq [])))
+      refine ⟨⟨rfl, ipNative_send4_no_fit_of_tooLarge destination over limit pay length⟩,
+        Or.inr (Or.inr ⟨rfl, ?_, natBytes 4 nextHop.val, (first pay _).mpr ⟨nextHop, native, rfl⟩⟩)⟩
+      by_cases fits : 20 + pay.length ≤ 65535
+      · obtain ⟨dg, built, _⟩ := datagram pay fits
+        exact Or.inl ⟨dg, built⟩
+      · obtain ⟨dg, built, _⟩ := datagram [] (by simp)
+        exact Or.inr ⟨by change 20 + pay.length > 65535; omega, dg, built⟩
+
+/-- Every IPv4 header the host refuses before a frame is one untimed refused
+event on the same state: the request from above and the native refusal up. Only
+`Arguments`, `NoRoute` and `TooLarge` occur. -/
+theorem ipNativeRoutedInv_header_never4_event
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (aged : st.q.aged = s.host.now.val)
+    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (rows : st.routes4 = r4)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
+    (destination : rq.destination = .V4 da)
+    (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
+    ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ g4 g6 st e st ∧ e.PreservesSix ∧
+      ipEvolvedBelow c₀ e = [] ∧
+      ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
+      ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)] ∧
+      ipEvolvedDown c₀ e = [] ∧ ipEvolvedTime c₀ e = none := by
+  by_cases legal : why = .Arguments
+  · subst legal
+    obtain ⟨_, post⟩ := ipNativeRoutedInv_header_v4 inv aged destination
+    have refused := post.never _ (Library.ok_inj (post.header_eq.symm.trans header))
+    simp only [ConfiguredHeaderRefusal, destination] at refused
+    rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
+    · have step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+          (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments) st.q :=
+        Whole.StepSend4RefusedFacts.step ⟨fun pay length =>
+          ⟨⟨rfl, fun ⟨_, dg, _, sendable, _⟩ => invalid pay length ⟨dg, sendable.1⟩⟩,
+            Or.inl ⟨rfl, invalid pay length⟩⟩, inv.sent4Ids.unique, rfl⟩
+      exact ⟨.normal (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
+        ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+          rw [host]; exact step), rfl⟩,
+        by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
+    · cases bad
+    · cases bad
+  · obtain ⟨_, _, step⟩ := ipNativeRoutedInv_header_never4_selected (c₀ := c₀) inv aged host rows
+      noStale destination header legal s.host.now.val
+    exact ⟨_, step, trivial, rfl, rfl, rfl, rfl, rfl⟩
+
+#print axioms ipNativeRoutedInv_header_never4_selected
+#print axioms ipNativeRoutedInv_header_never4_event
+
+end StackGlue.Poll
