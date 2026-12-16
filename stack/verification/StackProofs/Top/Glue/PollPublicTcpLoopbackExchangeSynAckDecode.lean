@@ -308,9 +308,9 @@ theorem loopback_lift_seq_succ (base succ64 : U64) (base32 ack32 : U32)
 /-- On the two-row loopback table after the second poll (`row 0` in `SynReceived` on
 `serverPort`, `row 1` in `SynSent` on `clientPort`), `Tcp.find_for` skips
 `row 0` and hits `row 1` for an incoming segment from `serverPort` to `clientPort`. -/
-theorem loopback_find_for_syn_ack (host : AppVecTcpHost) (r0 r1 : LoopbackTcpRow)
-    (serverPort clientPort : U16)
-    (hRows : host.rows = loopbackTwoTcpRows r0 r1)
+theorem loopback_find_for_syn_ack_in_table (host : AppVecTcpHost) (r0 r1 : LoopbackTcpRow)
+    (extra : Option LoopbackTcpRow) (serverPort clientPort : U16)
+    (hRows : host.rows = loopbackSynTable r0 r1 extra)
     (hPortsNe : serverPort ≠ clientPort)
     (hR0State : r0.incarnation.state = .SynReceived)
     (hR0Ends : r0.incarnation.ends =
@@ -327,9 +327,18 @@ theorem loopback_find_for_syn_ack (host : AppVecTcpHost) (r0 r1 : LoopbackTcpRow
     bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   refine (TcpLayerFindFor.find_for_effect (mem := vecTcpMemory) host net
     serverPort clientPort (some 1#usize)).mpr ?_
-  refine ⟨2#usize, by rw [hRows]; exact loopback_row_count _ _, ?_⟩
-  refine TcpLayerFindFor.Picks.connection (i := 1#usize) (by decide) ?_ ?_
-  · refine Or.inr ⟨r1, by rw [hRows, loopback_row_at]; rfl, ?_⟩
+  let count := if extra.isSome then (3#usize : Usize) else 2#usize
+  have nativeCount : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows =
+      ok count := by
+    rw [hRows]
+    exact loopback_syn_table_count r0 r1 extra
+  refine ⟨count, nativeCount, ?_⟩
+  have within : (1#usize : Usize).val < count.val := by
+    cases extra with
+    | none => change (1#usize : Usize).val < (2#usize : Usize).val; decide
+    | some _ => change (1#usize : Usize).val < (3#usize : Usize).val; decide
+  refine TcpLayerFindFor.Picks.connection (i := 1#usize) within ?_ ?_
+  · refine Or.inr ⟨r1, by rw [hRows, loopback_vec_row]; cases extra <;> rfl, ?_⟩
     rw [TcpEffect.matches_peer_eq, hR1State, Std.bind_ok, Std.uncurry_apply_pair,
       ite_eq_left rfl, TcpEffect.matches_peer_early_eq, Std.bind_ok,
       ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
@@ -340,11 +349,29 @@ theorem loopback_find_for_syn_ack (host : AppVecTcpHost) (r0 r1 : LoopbackTcpRow
     have h1 : (1#usize : Usize).val = 1 := rfl
     have hj0 : j = 0#usize := UScalar.eq_of_val_eq (by omega)
     subst hj0
-    refine Or.inr (Or.inr ⟨r0, by rw [hRows, loopback_row_at]; rfl, ?_⟩)
+    refine Or.inr (Or.inr ⟨r0, by rw [hRows, loopback_vec_row]; cases extra <;> rfl, ?_⟩)
     rw [TcpEffect.matches_peer_eq, hR0State, Std.bind_ok, Std.uncurry_apply_pair,
       ite_eq_right (by decide : ¬ false = true), hR0Ends]
     have hNe : (serverPort != clientPort) = true := by simp [bne_iff_ne, hPortsNe]
     simp [hNe]
+
+theorem loopback_find_for_syn_ack (host : AppVecTcpHost) (r0 r1 : LoopbackTcpRow)
+    (serverPort clientPort : U16)
+    (hRows : host.rows = loopbackTwoTcpRows r0 r1)
+    (hPortsNe : serverPort ≠ clientPort)
+    (hR0State : r0.incarnation.state = .SynReceived)
+    (hR0Ends : r0.incarnation.ends =
+      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+        local_port := serverPort, remote_port := clientPort })
+    (hR1State : r1.incarnation.state = .SynSent)
+    (hR1Ends : r1.incarnation.ends =
+      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+        local_port := clientPort, remote_port := serverPort }) :
+    Tcp.find_for vecTcpMemory host
+      (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) serverPort clientPort =
+      ok (some 1#usize) :=
+  loopback_find_for_syn_ack_in_table host r0 r1 none serverPort clientPort
+    hRows hPortsNe hR0State hR0Ends hR1State hR1Ends
 
 /-- `fictionet_core.rtt.TcpConfig.DEFAULT` satisfies `RttSpec.Tcp.Config.Valid`. -/
 theorem loopback_rtt_default_valid :
@@ -359,6 +386,7 @@ theorem loopback_rtt_default_valid :
 #print axioms loopback_syn_ack_decode_and_seg
 #print axioms loopback_lift_seq_succ
 #print axioms loopback_find_for_syn_ack
+#print axioms loopback_find_for_syn_ack_in_table
 #print axioms loopback_rtt_default_valid
 
 end StackGlue.Poll

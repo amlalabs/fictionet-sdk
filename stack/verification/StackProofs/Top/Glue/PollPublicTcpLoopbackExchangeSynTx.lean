@@ -166,7 +166,7 @@ def loopbackSynNextTurn (extra : Option LoopbackTcpRow) : Usize :=
 
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-private theorem syn_table_count (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) :
+theorem loopback_syn_table_count (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) :
     tcpRows.count (loopbackSynTable server client extra) =
       ok (if extra.isSome then 3#usize else 2#usize) := by
   change (do
@@ -682,7 +682,7 @@ theorem bare_ip_loopback_native_syn_tx
         exact congrArg (fun rows => ok (rows, sealed)) (syn_table_write1 _ _ _ _)
       apply thenOk2 hStep1
       apply thenOk (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
-      apply thenOk (syn_table_count listenRow rowAfter extra)
+      apply thenOk (loopback_syn_table_count listenRow rowAfter extra)
       cases extra with
       | none =>
         change (if (2#usize : Usize) < 2#usize then _ else _) = _
