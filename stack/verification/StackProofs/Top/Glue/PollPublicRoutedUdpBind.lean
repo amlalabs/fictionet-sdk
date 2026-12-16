@@ -79,8 +79,10 @@ theorem native_udp_bound_recorded
             have final := (Prod.mk.inj (Library.ok_inj native)).2
             rw [← final]
             exact quiet
+  let domain : PublicUdpBindDomain udp before localEndpoint handle count slot :=
+    ⟨tag, counts, named, inside, first, own, apart⟩
   let call : NativeRoutedMixedCall driver tcp udp deviceMtu before after :=
-    .udp_layer_call now _ scratch scratch _ run tcpEq tooBig tableFor ifaceEq devEq
+    .udp_bind handle localEndpoint count slot now scratch answer domain native run tcpEq tooBig tableFor ifaceEq devEq
   exact ⟨answer, call, ⟨native, named, run⟩, by
     change after.ifaceState.stack = before.ifaceState.stack ∧
       after.ifaceState.cx.addressing = before.ifaceState.cx.addressing ∧
@@ -88,6 +90,24 @@ theorem native_udp_bound_recorded
     rw [ifaceEq]
     exact ⟨rfl, rfl, rfl, devEq⟩⟩
 
+theorem native_udp_bound_recorded_of_domain
+    {deviceMtu : U32} {before after : State} {handle : sockets.UdpHandle}
+    {endpoint : sockets.ListenEndpoint} {count slot : Usize} (now : U64) (scratch : Slice U8)
+    (rows : RowsLawful (udpRowsOf udp))
+    (domain : PublicUdpBindDomain udp before endpoint handle count slot)
+    (quiet : before.sockets.udp.udp.too_big = none)
+    (native : sockets.udp_calls.UdpSockets.bind udp before.sockets.udp handle endpoint =
+      ok (.Ok (), after.sockets.udp))
+    (tcpEq : after.sockets.tcp = before.sockets.tcp)
+    (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
+    ∃ (answer : fictionet_interface_datagrams_with_ports.BindOutcome)
+      (call : NativeRoutedMixedCall driver tcp udp deviceMtu before after),
+      NativeUdpBoundCall udp before after handle endpoint slot now scratch answer ∧
+      call.Observation :=
+  native_udp_bound_recorded now scratch rows domain.tag quiet domain.countRead domain.row domain.inside
+    domain.first domain.own domain.nonoverlap native tcpEq ifaceEq devEq
+
 #print axioms native_udp_bound_recorded
+#print axioms native_udp_bound_recorded_of_domain
 
 end StackGlue.Poll

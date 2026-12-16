@@ -47,6 +47,32 @@ inductive NativeUdpFacadeCall (udp : sockets.UdpMemory UM UE U P Rows Addr) :
       (ran : sockets.udp_calls.UdpSockets.send_written udp before handle = ok (.Err error, after)) :
       NativeUdpFacadeCall udp before after
 
+/-- The model's exclusive receive-port boundary for a successful native bind. -/
+def PublicUdpBindNonoverlap (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (before : State) (endpoint : sockets.ListenEndpoint) (count : Usize) : Prop :=
+  ∀ j row port, j.val < count.val →
+    (udpRowsOf udp).row before.sockets.udp.udp.rows j = ok (some row) → row.port ≠ 0#u16 →
+    Socket.receive_port (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
+      (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+      (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row = ok port →
+    overlaps port { address := endpoint.address, port := endpoint.port, remote := none } = ok false
+
+/-- The reached binding domain includes the native socket identity and the row
+selection rule of the layer bind used by the mixed replay. -/
+structure PublicUdpBindDomain (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (before : State) (endpoint : sockets.ListenEndpoint) (handle : sockets.UdpHandle)
+    (count slot : Usize) : Prop where
+  tag : handle.tag ≠ 0#u64
+  countRead : (udpRowsOf udp).count before.sockets.udp.udp.rows = ok count
+  row : sockets.udp.UdpSockets.row_of udp before.sockets.udp handle = ok (.Ok slot)
+  inside : slot.val < count.val
+  first : ∀ j row, j.val < slot.val →
+    (udpRowsOf udp).row before.sockets.udp.udp.rows j = ok (some row) → row.port ≠ 0#u16
+  own : ∀ address, endpoint.address = some address →
+    Udp.own (udpMemOf udp) before.sockets.udp.udp address = ok true
+  nonoverlap : PublicUdpBindNonoverlap udp before endpoint count
+
 /-- A specific native call, retaining its inputs, return, and states as data
 so observations can identify that call even when other calls share its endpoints. -/
 inductive NativeRoutedMixedCall
@@ -171,6 +197,20 @@ inductive NativeRoutedMixedCall
       (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp before.sockets h = ok (res, after.sockets))
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
       NativeRoutedMixedCall driver tcp udp deviceMtu before after
+  | udp_bind {before after : State} (handle : sockets.UdpHandle)
+      (endpoint : sockets.ListenEndpoint) (count slot : Usize) (now : U64) (scratch : Slice U8)
+      (answer : fictionet_interface_datagrams_with_ports.BindOutcome)
+      (domain : PublicUdpBindDomain udp before endpoint handle count slot)
+      (native : sockets.udp_calls.UdpSockets.bind udp before.sockets.udp handle endpoint =
+        ok (.Ok (), after.sockets.udp))
+      (layerRun : Udp.call (udpMemOf udp) before.sockets.udp.udp now
+        (.Bind { address := endpoint.address, port := endpoint.port, remote := none }) scratch =
+          ok (some (.Bound answer (some slot)), after.sockets.udp.udp, scratch))
+      (tcpEq : after.sockets.tcp = before.sockets.tcp)
+      (tooBigAfter : after.sockets.udp.udp.too_big = none)
+      (tablePres : UdpSocketTableInv udp before.sockets.udp → UdpSocketTableInv udp after.sockets.udp)
+      (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
+      NativeRoutedMixedCall driver tcp udp deviceMtu before after
   | udp_layer_call {before after : State} (now : U64)
       (cmd : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8))
       (scratch scratch' : Slice U8)
@@ -207,6 +247,8 @@ theorem NativeRoutedMixedCall.toRoutedMixed {deviceMtu : U32} {before after : St
   | udp_facade_stutter _ tEq uEq tp iEq dEq => exact .udp_facade_stutter tEq uEq tp iEq dEq
   | permit_ipv4_bootstrap h res ran iEq dEq => exact .permit_ipv4_bootstrap h res ran iEq dEq
   | end_ipv4_bootstrap h res hNz ran iEq dEq => exact .end_ipv4_bootstrap h res hNz ran iEq dEq
+  | udp_bind _ _ _ _ now scratch _ _ _ ran tEq tb tp iEq dEq =>
+    exact .udp_layer_call now _ scratch scratch _ ran tEq tb tp iEq dEq
   | udp_layer_call now cmd sc sc' ans ran tEq tb tp iEq dEq =>
     exact .udp_layer_call now cmd sc sc' ans ran tEq tb tp iEq dEq
 
