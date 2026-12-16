@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicPollTcpTurn
 import StackProofs.Top.Glue.PollUdpPublicEgressRetry
+import StackProofs.Top.Glue.PollUdpPublicEgressSent
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllRun
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingOrdinaryStep
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingNotice
@@ -213,6 +214,25 @@ theorem public_resolving_native_link_device_calls_of_sent
   pull _ run := public_resolving_egress_pull storage factsRead run
   sweep := public_resolving_egress_sweep
 
+/-- Use the actual sent step, its physical frame and its indexed UDP return
+in the native scheduler law. The Link reader applies at each reached turn. -/
+theorem public_resolving_native_link_device_calls
+    (storage : UdpStorageLaws (udpMemOf udp)) (factsRead : LayerFactsOf c₀ facts)
+    (linkFacts : ∀ {state : State} {lh : List PollLinkEv}, AtTurn state lh →
+      (isIp = false → state.ifaceState.stack.link.medium = .Ethernet) ∧
+        LinkLayerArp.LinkCoherent state.ifaceState.stack.link) :
+    EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp Live Ready := by
+  apply public_resolving_native_link_device_calls_of_sent storage factsRead linkFacts
+  intro start s' dev' set' lh run reached
+  obtain ⟨medium, coherent⟩ := linkFacts reached
+  have lower : PublicSendLowerAt isIp pack ipCfg e4 g4 g6 six ctor ll il ih start lh :=
+    ⟨reached.2.2, reached.1.ready, reached.2.1, reached.1.sources, fun ethernet => ⟨medium ethernet, coherent⟩⟩
+  obtain ⟨added, ops, final, device⟩ :=
+    PublicSendLowerAt.udp_step_sent_indexed storage factsRead.send_facts run ⟨lower, reached.1.udpHistory⟩
+  exact ⟨added, ops, udp_turn_to_ready ⟨final.1.lower, final.1.ready, final.1.cache,
+    final.1.sources, final.2⟩, device⟩
+
+#print axioms public_resolving_native_link_device_calls
 #print axioms public_resolving_native_link_device_calls_of_sent
 #print axioms public_resolving_turn_udp_retry
 #print axioms public_resolving_turn_udp_nothing
