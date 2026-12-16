@@ -360,7 +360,11 @@ theorem ipNativeCapInv_reconfig_static
         owed := q.owed.filterMap (revalidate_frame6_static (gatewayOf six1) e6'
           r6 (core.cmp.impls.OrdU64.max now s.host.now)) } := by
   intro e6'
-  obtain ⟨-, shape, addrs, hcount, hsize, howes⟩ := post
+  have howes := apply6_owes_static post hinv.shadowInv.memLaws (by rw [hlen]; exact hinv.sixLen)
+    (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid)
+    ((congrArg Config.any_ip hinv.shadowInv.cfgEq).trans hinv.shadowInv.anyIpOff)
+    hinv.shadowInv.owed hinv.shadowInv.icmpCountHalf
+  obtain ⟨-, shape, addrs, hcount, hsize, -, -⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
   generalize hI : s'.host.icmp = I at shape hcount hsize howes
