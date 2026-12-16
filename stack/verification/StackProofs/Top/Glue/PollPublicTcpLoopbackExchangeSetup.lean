@@ -248,6 +248,7 @@ structure BareIpLoopbackTcpPairFixture
   tcpDeviceMtu : tcp1.device_mtu = 1500#u32
   tcpEntriesVal : ss2.tcp.entries.slice.val = [loopbackNamedTcpEntry tag, loopbackNamedTcpEntry tag]
   closedState : closedRow.incarnation.state = .Closed
+  closedMask : closedRow.incarnation.cold_mask = 0#u8
   closedPending : closedRow.reports.pending = false
   closedReset : closedRow.reset = .None
   closedOrphaned : closedRow.orphaned = false
@@ -275,8 +276,8 @@ theorem bare_ip_loopback_tcp_pair_fixture
     bare_ip_loopback_interface_configure sources ports stamp
   obtain ⟨row, closedRow, tcp0, hTcpNew, hTcpCnt, hTcpRows, hGen, hClk, hOwed, hPrep,
     hTurn, hKey, hCook, hDefMask, hRepOwed,
-    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend⟩ :=
-    owned_tcp_two_row_constructor tcpKey
+    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, hMask⟩ :=
+    owned_tcp_two_row_constructor_and_mask tcpKey
   obtain ⟨udp0, hUdpNew, hUdpCnt, hUdpRows, hUdpErr, hUdpDef, _, _⟩ := owned_udp_two_row_constructor udpKey
   let tcp1 : AppVecTcpHost := { tcp0 with device_mtu := 1500#u32 }
   have hTcpMtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp0 1500#u32 = ok tcp1 := rfl
@@ -408,7 +409,7 @@ theorem bare_ip_loopback_tcp_pair_fixture
     tcpPrepared := hPrep, tcpTurn := hTurn, tcpKeyEq := hKey, tcpCookies := hCook,
     tcpDeferredMask := hDefMask, tcpReportsOwed := hRepOwed,
     tcpDeviceMtu := rfl, tcpEntriesVal := hE2Val,
-    closedState := hSt, closedPending := hPend, closedReset := hRst, closedOrphaned := hOrph,
+    closedState := hSt, closedMask := hMask, closedPending := hPend, closedReset := hRst, closedOrphaned := hOrph,
     closedOwes := hOwes, closedChanged := hChg, closedGen := hRowGen,
     closedNow := hRowNow, closedRxLen := hRowRxLen, closedRecvBuf := hRxBuf, closedSendBuf := hTxBuf,
     closedNextRtt := hNextRtt, closedResend := hResend,
@@ -518,6 +519,7 @@ structure BareIpLoopbackTcpThreeFixture
   tcpDeviceMtu : tcp1.device_mtu = 1500#u32
   tcpEntriesVal : ss2.tcp.entries.slice.val = [loopbackNamedTcpEntry tag, loopbackNamedTcpEntry tag, sockets.TcpEntry.EMPTY]
   closedState : closedRow.incarnation.state = .Closed
+  closedMask : closedRow.incarnation.cold_mask = 0#u8
   closedPending : closedRow.reports.pending = false
   closedReset : closedRow.reset = .None
   closedOrphaned : closedRow.orphaned = false
@@ -549,8 +551,8 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
     bare_ip_loopback_interface_configure sources ports stamp
   obtain ⟨row, closedRow, tcp0, hTcpNew, hTcpCnt, hTcpRows, hGen, hClk, hOwed, hPrep,
     hTurn, hKey, hCook, hDefMask, hRepOwed,
-    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, hSendStart, hSendLen, hWake⟩ :=
-    owned_tcp_three_row_constructor_with_wake tcpKey
+    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, hSendStart, hSendLen, hWake, hMask⟩ :=
+    owned_tcp_three_row_constructor_with_wake_and_mask tcpKey
   obtain ⟨udp0, hUdpNew, hUdpCnt, hUdpRows, hUdpErr, hUdpDef, _, _⟩ := owned_udp_two_row_constructor udpKey
   let tcp1 : AppVecTcpHost := { tcp0 with device_mtu := 1500#u32 }
   have hTcpMtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp0 1500#u32 = ok tcp1 := rfl
@@ -682,7 +684,7 @@ theorem bare_ip_loopback_tcp_three_fixture_with_wake
     tcpPrepared := hPrep, tcpTurn := hTurn, tcpKeyEq := hKey, tcpCookies := hCook,
     tcpDeferredMask := hDefMask, tcpReportsOwed := hRepOwed,
     tcpDeviceMtu := rfl, tcpEntriesVal := hE2Val,
-    closedState := hSt, closedPending := hPend, closedReset := hRst, closedOrphaned := hOrph,
+    closedState := hSt, closedMask := hMask, closedPending := hPend, closedReset := hRst, closedOrphaned := hOrph,
     closedOwes := hOwes, closedChanged := hChg, closedGen := hRowGen,
     closedNow := hRowNow, closedRxLen := hRowRxLen, closedRecvBuf := hRxBuf, closedSendBuf := hTxBuf,
     closedSendStart := hSendStart, closedSendLen := hSendLen,

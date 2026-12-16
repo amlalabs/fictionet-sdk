@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAcceptRearmed
-import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFirstReached
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerReceive
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec
@@ -25,6 +25,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm
         handshake.listener handshake.state { handshake.listener with row := some fresh }
         after (.ok (some handshake.fixture.server)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
+      listening.incarnation.state = .Listen ∧
       let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
       let client := { handshake.third.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
       let serverSet := loopbackEchoOptionsWritebackOf after.sockets.tcp 0#usize serverEntry server
@@ -38,7 +39,7 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm
         handshake.fixture.client server client (some listening) clientPort serverPort
         handshake.second.cliNext64 handshake.second.synAckTx.srvNext64) := by
   obtain ⟨after, fresh, listening, _, serverEntry, clientEntry, accepted, _, _, _, _, rows,
-      entriesAfter, _, _, _, _, _, _, _, _, _, _, continuity⟩ :=
+      entriesAfter, _, _, _, _, listenState, _, _, _, _, _, continuity⟩ :=
     bare_ip_loopback_three_tcp_rearm_with_continuity handshake serverNonzero
   let p3 := handshake.third
   let p4 := handshake.established
@@ -157,8 +158,50 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm
       have eq := Option.some.inj same
       subst spare
       exact ⟨continuity.listeningWakePositive, continuity.listeningOwesNothing⟩)
-  exact ⟨after, fresh, listening, serverEntry, clientEntry, accepted, continuity, serverRun, clientRun, next⟩
+  exact ⟨after, fresh, listening, serverEntry, clientEntry, accepted, continuity, listenState, serverRun, clientRun, next⟩
 
 #print axioms bare_ip_loopback_tcp_first_echo_after_rearm
+
+/-- Native receipt of the first six bytes on the rearmed server. -/
+theorem bare_ip_loopback_tcp_first_echo_receive_after_rearm
+    (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
+    (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
+    ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+      (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
+      NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
+        handshake.listener handshake.state { handshake.listener with row := some fresh }
+        after (.ok (some handshake.fixture.server)) ∧
+      LoopbackReachedListenerContinuity handshake after listening ∧
+      listening.incarnation.state = .Listen ∧
+      let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
+      let client := { handshake.third.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
+      let serverSet := loopbackEchoOptionsWritebackOf after.sockets.tcp 0#usize serverEntry server
+        handshake.third.ackTx.clientQuiet (some listening)
+      let bothSet := loopbackEchoOptionsWritebackOf serverSet 1#usize clientEntry server client (some listening)
+      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory after.sockets.tcp handshake.fixture.server
+        loopbackEchoTcpOptions = ok (.Ok (), serverSet) ∧
+      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet handshake.fixture.client
+        loopbackEchoTcpOptions = ok (.Ok (), bothSet) ∧
+      ∃ first : LoopbackTcpEchoFirstPoll handshake.third.iface3 { after.sockets with tcp := bothSet }
+        handshake.fixture.client server client (some listening) clientPort serverPort
+        handshake.second.cliNext64 handshake.second.synAckTx.srvNext64,
+        Nonempty (LoopbackTcpEchoServerReceive first) := by
+  obtain ⟨after, fresh, listening, serverEntry, clientEntry, accepted, continuity, listenState,
+    serverRun, clientRun, ⟨first⟩⟩ := bare_ip_loopback_tcp_first_echo_after_rearm handshake serverNonzero
+  let p4 := handshake.established
+  have receiveFields := loopback_echo_server_receive_fields p4.serverState
+    p4.serverSendUna p4.serverSendMax p4.serverRecvNext p4.serverQuiet handshake.serverTimers
+    (loopback_final_ack_client_next_below_shift handshake.second.finalAckPredecessor)
+  exact ⟨after, fresh, listening, serverEntry, clientEntry, accepted, continuity, listenState,
+    serverRun, clientRun, first,
+    LoopbackTcpEchoServerReceive.of_first first receiveFields handshake.third.ackTx.clientFields.ends distinct
+      (by
+        intro listener equal
+        have same := Option.some.inj equal
+        subst listener
+        exact listenState)
+      continuity.hostCookieSentAt⟩
+
+#print axioms bare_ip_loopback_tcp_first_echo_receive_after_rearm
 
 end StackGlue.Poll
