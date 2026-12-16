@@ -26,16 +26,16 @@ private theorem fragmentBind {α β : Type} {x : Result α} {a : α} {f : α →
 state, with its exact relative history and reached invariant. -/
 theorem routed_v4_fragment_arrival
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
     (fragment : v4.is_fragment parsed = ok true)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st (max (callTime now) s.host.now.val) now p link a s' := by
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   let t := max (callTime now) s.host.now.val
   have inv := ready.inv
   obtain ⟨parsed', taken', info⟩ := ok_of_spec (taken_ingress_spec p)
@@ -59,14 +59,14 @@ theorem routed_v4_fragment_arrival
     obtain ⟨addresses, read, bound, same⟩ := inv.addr4
     have cfg1280 := inv.cfgOk.toConfigOkWithMtu1280
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 s.host
+      (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280 s.host
         addresses read bound same inv.groups4Len inv.groups4Take
         (by rw [inv.cfgEq]; exact inv.anyIpOff) (by rw [inv.cfgEq]) parsed.source parsed.destination link)
-    have castSpec := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280
+    have castSpec := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280
       (wire p.val) wf.1 parsed.source parsed.destination src dst link
     rw [← castEq] at castSpec
     have accepted : cast ≠ .Not := castSpec.1.mpr
-      ((hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire p.val) (castOf link)).mpr addressed)
+      ((hostOf_with_mtu_addressed4 c 1280#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)).mpr addressed)
     dsimp only [ipTakes]
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
@@ -94,11 +94,11 @@ theorem routed_v4_fragment_arrival
       | _ => trivial
   obtain ⟨suffix0, obs0, sync0⟩ := preSuffix
   have input {ev1 : Whole.Ev} {q1 : Whole.State} (kind : Whole.Frag4Ev t (wire p.val) (castOf link) ev1)
-      (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev1 q1) :
+      (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q0 ev1 q1) :
       RoutedV4Suffix c₀ st s.host.now.val t (pre ++ [.evolved (.normal ev1)]) t q1 ∧
       RoutedV4Obs c₀ (pre ++ [.evolved (.normal ev1)]) [.input (.ipv4 (wire p.val) (castOf link))] [] [] := by
     obtain ⟨below, above, up, down, time⟩ :=
-      Whole.Frag4Ev.io (H := .fixed (hostOf c e4 e6 g4 g6)) (ch := ipChoices) kind
+      Whole.Frag4Ev.io (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) kind
     have ordinary : ¬ ev1.Reconfig := by rcases kind with rfl | ⟨_, rfl⟩ <;> intro no <;> cases no
     have form : (IpEvolvedEv.normal ev1) = .normal ev1 ∨ ∃ t' a b, (IpEvolvedEv.normal ev1) = .routed ev1 t' a b := Or.inl rfl
     refine ⟨suffix0.append (.at_clock (st := { st with q := q0 }) (base.normal inv1.six ordinary step) ordinary
@@ -109,10 +109,10 @@ theorem routed_v4_fragment_arrival
   have finish {es : List IpNativeRoutedEv} {q : Whole.State}
       (suffix : RoutedV4Suffix c₀ st s.host.now.val t es s'.host.now.val q)
       (obs : RoutedV4Obs c₀ es [.input (.ipv4 (wire p.val) (castOf link))] [] [])
-      (inv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q) (v6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+      (inv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q) (v6 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q.reasm)
       (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q.paths) (clean6 : IpNativeStaticRoutes6Clean r6 q.paths)
       (sync : q.aged = s'.host.now.val ∨ s'.host.now.val = t) :
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link .Done s' := by
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link .Done s' := by
     obtain ⟨tail, q', closed, quiet, done⟩ := suffix.close base inv' v6 fresh clean6 sync
     exact .done closed (obs.quiet quiet) done
   rcases body with ⟨rfl, rfl, step⟩ | ⟨rfl, clock, ev1, q1, kind, step, rest⟩ |
@@ -126,7 +126,7 @@ theorem routed_v4_fragment_arrival
     rcases rest with ⟨inv', v6, _, _, paths1, redirect'⟩ | ⟨ev2, q2, silent, v6, _, _, paths1⟩
     · exact finish (by rw [clock]; exact suffix1) obs1 inv' v6 (by rw [redirect', paths1]; exact noStale1)
         (by rw [paths1]; exact clean1) (Or.inr clock)
-    · have six1 : IpLayerSend.SixRel s1.host.six e6 c.gateway6 q1.six := by rw [Whole.step_six step]; exact inv1.six
+    · have six1 : ConfiguredSix s1.host.six e6 c.gateway6 _ q1.six := by rw [Whole.step_six step]; exact inv1.six
       have step2 := silent.step { st with q := q1 } (base.config six1) base.routes4Eq base.routes6Eq rfl
       refine finish (by rw [clock]; exact suffix1.append (.one (st := { st with q := q1 }) step2 silent.keepsSix silent.time_ok))
         (obs1.quiet (.one silent.below_nil silent.above_nil silent.up_nil silent.down_nil))

@@ -47,12 +47,12 @@ structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
 
 /-- The upper layer hands a delivered IPv4 datagram back. -/
 theorem routed_v4_refused_datagram
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (which : Refused) (why : V4Why)
     (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 4)
     (reads : refusal_of why = ok (some (dg, which))) :
     ∃ s' es q', (ipTakes R MB).refused s now why = ok s' ∧
-      RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.now.val (max (callTime now) s.host.now.val) q
+      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.now.val (max (callTime now) s.host.now.val) q
         [.handBack (wire dg.packet.val) (castOf dg.link)
           (match which with | .Protocol => .noTransport | .Port => .noPort)] [] s' es q' := by
   obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
@@ -68,7 +68,7 @@ theorem routed_v4_refused_datagram
   have clock : host'.now.val = eff.val := congrArg (fun n : U64 => n.val) refused.now_kept
   let s' := { s with host := host' }
   let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
-  have step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+  have step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q
       (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) { q with owed := q.owed ++ owe } := by
     cases which <;> exact refused.step
   have ordinary : ¬ (Whole.Ev.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe).Reconfig := by
@@ -86,10 +86,10 @@ theorem routed_v4_refused_datagram
 
 /-- The upper layer hands a delivered ICMP error back. -/
 theorem routed_v4_refused_error
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (now : U64) (t : Nat)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) (now : U64) (t : Nat)
     (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8)) :
     (ipTakes R MB).refused s now (.Neither (.Upward (.Error pr err))) = ok s ∧
-      RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.now.val t q
+      RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s.host.now.val t q
         [.errorBack pr.val (RfcFormIpReading.ipErrorOf err)] [] s
         [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by
   have ordinary : ¬ (Whole.Ev.errorBack pr.val (RfcFormIpReading.ipErrorOf err)).Reconfig := by

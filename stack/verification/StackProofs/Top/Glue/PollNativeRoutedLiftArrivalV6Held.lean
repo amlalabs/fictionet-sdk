@@ -31,8 +31,8 @@ theorem ipNativeRouted_close
     (cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (addrs4 : st.addrs4 = e4) (routes4 : st.routes4 = r4) (routes6 : st.routes6 = r6)
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) st)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
-    (entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm)
     (clean : IpNativeStaticRoutes6Clean r6 st.q.paths)
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
     (reached : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ es) ≤ s.host.now.val)
@@ -53,7 +53,7 @@ theorem ipNativeRouted_close
       atTime, ipNativeRouted_onTime_of_runs before sound (anyStart runs) inv.heldNone
         (fun f mem => by rw [← mtu]; exact inv.owedWire f mem) atTime⟩
   · obtain ⟨k4, k6, qa, step, invA, shape⟩ := inv.age_step s.host.now.val inv.agedLe le_rfl
-    have host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    have host : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [addrs4]; exact hostsOfConfig_now cfgBase inv.six
     let age : IpNativeRoutedEv := .evolved (.normal (.age s.host.now.val k4 k6))
     have runsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
@@ -159,12 +159,12 @@ theorem ipNativeRouted_held_onTime
     (before : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st0)
     (sound : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st)
-    (mtu : c.mtu = c₀.mtu) (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (held : RoutedV6Held c e4 e6 r4 r6 g4 g6 s st.q)
+    (mtu : c.mtu = c₀.mtu) (host : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6)
+    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let H : Whole.Hosts := .fixed (hostOf c e4 e6 g4 g6)
+  let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
   obtain ⟨ev, _, step, showsBelow, showsAbove, _, _, time, _, _⟩ := held.completes H t
   let done : IpNativeRoutedEv := .evolved (.normal ev)
   obtain ⟨free, released⟩ := reasm_release_spec (ipMem R MB) held.rCfg s.reasm
@@ -216,7 +216,7 @@ theorem ipNativeRouted_heldThen_v6
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l)
     (reached : callTime now ≤ s.host.now.val)
-    (held : RoutedV6Held c e4 e6 r4 r6 g4 g6 s st.q) :
+    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) :
     HeldThen (ipTakes R MB) (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀)
       RfcFormIpReading.ipBackUp (IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now := by
   let mem := ipMem R MB
@@ -233,10 +233,10 @@ theorem ipNativeRouted_heldThen_v6
     (st.q.reasm.filter (fun e => decide (e.1 ≠ held.k))) held.idx held.k held.heldInv
   let q1 : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
   let s1 : StackDriven.IpState R MB := { s with reasm := free }
-  have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 :=
+  have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
     held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
   have config {x : Whole.State} (six : x.six = st.q.six) :
-      ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+      ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [addrs4, six]; exact hostsOfConfig_now cfgBase inv1.six
   have sound : ∀ k0 r0, (k0, r0) ∈ st.q.reasm → (¬ ∃ n z, Finished r0 n z) → IpLayerRuns.Sound r0 := by
@@ -268,7 +268,7 @@ theorem ipNativeRouted_heldThen_v6
     rw [held.holdingEq]; simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, released.ok_eq]; rfl
   have close {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv} {xs : List IpEv}
       (runs' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) { st with q := qF })
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 sF qF) (nowF : sF.host.now.val = t)
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF) (nowF : sF.host.now.val = t)
       (reasm : qF.reasm = q1.reasm) (paths : qF.paths.routes = st.q.paths.routes)
       (kept' : Kept r RfcFormIpReading.ipReading (l ++ es) (h ++ xs)) (timed : r.At t es) :
       ∃ es', IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor sF (l ++ es') (h ++ xs) ∧
@@ -278,7 +278,7 @@ theorem ipNativeRouted_heldThen_v6
       (by rw [reasm]; exact held.reasm6Inv) (clean.of_same_routes paths) kept' ?_ timed (Or.inr nowF)
     rw [nowF, IpLayerTop.latest_append, ← now_eq]
     exact Nat.max_le.mpr ⟨le_rfl, latest_le_of_at r t es timed⟩
-  let H : Whole.Hosts := .fixed (hostOf c e4 e6 g4 g6)
+  let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
   obtain ⟨ev, up, step, showsBelow, showsAbove, showsUp, showsDown, timed, read, transport⟩ := held.completes H t
   let done : IpNativeRoutedEv := .evolved (.normal ev)
   have runs1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)

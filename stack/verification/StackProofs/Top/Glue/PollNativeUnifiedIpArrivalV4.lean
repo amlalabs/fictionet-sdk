@@ -24,20 +24,20 @@ variable {R MB : Usize}
 class, fragmentation and ICMP handler the native call takes. -/
 theorem routed_v4_arrival
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st (max (callTime now) s.host.now.val) now p link a s' := by
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   classical
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
   cases parsed with
   | none => exact ⟨_, _, routed_v4_malformed_arrival base ready now p link _ taken⟩
   | some header =>
     have info := info.1
-    by_cases addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
+    by_cases addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)
     swap
     · exact routed_v4_unaddressed_arrival base ready now p link _ header taken info addressed
     by_cases whole : Whole4 (wire p.val)

@@ -50,10 +50,10 @@ theorem RoutedV4Base.mtu
 /-- The host configuration at any reached state with the same IPv6 relation. -/
 theorem RoutedV4Base.config
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six6 : Configured6} {st : IpEvolvedState} {q : Whole.State}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : SixRel six6 e6 c.gateway6 q.six) :
-    ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q : Whole.State}
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six) :
+    ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [base.addrs4Eq]
   exact hostsOfConfig_now base.cfgBase six
@@ -61,10 +61,10 @@ theorem RoutedV4Base.config
 /-- An ordinary specification step is one routed event. -/
 theorem RoutedV4Base.normal
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {six6 : Configured6} {st : IpEvolvedState} {q q' : Whole.State} {ev : Whole.Ev}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : SixRel six6 e6 c.gateway6 q.six)
-    (ordinary : ¬ ev.Reconfig) (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q') :
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q q' : Whole.State} {ev : Whole.Ev}
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
+    (ordinary : ¬ ev.Reconfig) (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q') :
     IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal ev)) { st with q := q' } := by
   refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
   change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
@@ -207,17 +207,17 @@ end Suffix
 /-- Bring the model age to the host clock, with no boundary observation. -/
 theorem RoutedV4Suffix.close
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s' : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State} {n0 t : Nat} {es : List IpNativeRoutedEv}
     (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (suffix : RoutedV4Suffix c₀ st n0 t es s'.host.now.val q)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q)
-    (v6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q)
+    (v6 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q.reasm)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q.paths)
     (clean6 : IpNativeStaticRoutes6Clean r6 q.paths)
     (sync : q.aged = s'.host.now.val ∨ s'.host.now.val = t) :
     ∃ tail q', RoutedV4Suffix c₀ st n0 t (es ++ tail) s'.host.now.val q' ∧
-      RoutedV4Obs c₀ tail [] [] [] ∧ RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q' := by
+      RoutedV4Obs c₀ tail [] [] [] ∧ RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := by
   rcases sync with aged | atClock
   · exact ⟨[], q, by simpa using suffix, .nil, ⟨inv, v6, noStale, clean6, aged⟩⟩
   · obtain ⟨k4, k6, qa, step, agedInv, shape⟩ := inv.age_step s'.host.now.val inv.agedLe (le_refl _)

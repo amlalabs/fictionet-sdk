@@ -97,19 +97,19 @@ theorem routed_v4_whole_call {now : U64} {p : Slice U8} {link : fictionet_interf
   rfl
 
 /-- One untimed receive that leaves the native state in place. -/
-private theorem v4_receive_done (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+private theorem v4_receive_done (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
-    (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q) :
-    RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link .Done s := by
+    (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q) :
+    RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link .Done s := by
   have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) .none).Reconfig := by simp [Whole.Ev.Reconfig]
   exact .done (.untimed (base.normal (q := st.q) ready.inv.six ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready
 
 theorem routed_v4_malformed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (taken : v4.taken_ingress p = ok none) :
     (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s) ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link .Done s := by
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link .Done s := by
   obtain ⟨parsed, runTaken, decoded⟩ := ok_of_spec (taken_ingress_spec p)
   obtain rfl : parsed = none := Result.ok_injective (runTaken.symm.trans taken)
   refine ⟨v4_call (by unfold v4.arrive; rw [taken, bind_ok]), v4_receive_done base ready now p link t ?_⟩
@@ -123,18 +123,18 @@ theorem routed_v4_malformed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 
 /-- An unaddressed packet is dropped, or delivered to an acquiring host. -/
 theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
-    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link a s' := by
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link a s' := by
   have inv := ready.inv
   obtain ⟨addresses, read, bound, same⟩ := inv.addr4
   obtain ⟨cast, classRun, _, accepted, _⟩ := routed_v4_class inv info link
   obtain rfl : cast = .Not := by by_contra other; exact unaddressed (accepted.mp other)
-  obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 g4 g6
+  obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 st.groups4 st.groups6
     addresses read bound same (by rw [inv.cfgEq]) inv.acquiring4 (callNow now) link p taken classRun unaddressed
   refine ⟨a, s, v4_call arrival.run, ?_⟩
   rcases arrival.outcome with ⟨rfl, rfl⟩ | ⟨u, rfl, readUp, packet⟩
@@ -161,29 +161,29 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 
 /-- A whole addressed transport datagram goes up with the state in place. -/
 theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st t now p link a s' := by
-  let cfg := hostOf c e4 e6 g4 g6
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link a s' := by
+  let cfg := hostOf c e4 e6 st.groups4 st.groups6
   have inv := ready.inv
   have cfg1280 := inv.cfgOk.toConfigOkWithMtu1280
   have infoAll := info
   obtain ⟨addresses, read, bound, same⟩ := inv.addr4
   obtain ⟨wellFormed, clean, _, _, head, total, tos, _, _, more, offset, _, protocol, src, dst⟩ := info
   obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-    (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 s.host
+    (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280 s.host
       addresses read bound same inv.groups4Len inv.groups4Take
       (by rw [inv.cfgEq]; exact inv.anyIpOff) (by rw [inv.cfgEq]) header.source header.destination link)
-  have castSpec := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280
+  have castSpec := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280
     (wire p.val) wellFormed.1 header.source header.destination src dst link
   rw [← castEq] at castSpec
   have addressed1280 :=
-    (hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire p.val) (castOf link)).mpr addressed
+    (hostOf_with_mtu_addressed4 c 1280#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)).mpr addressed
   have nonAcquiring : cast ≠ .Acquiring := by rw [castEq]; split_ifs <;> cases link <;> nofun
   have nonNot := castSpec.1.mpr addressed1280
   have nonIcmp : header.protocol ≠ v4.ICMP := by
@@ -202,11 +202,11 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     step as ⟨sl, slVal, slLen⟩; exact ⟨slVal, slLen⟩)
   have packetWire : wire packet.val = datagram4 (wire p.val) := by
     rw [packetVal, total]; unfold datagram4; simp [List.slice, wire_take]
-  obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6
+  obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6
     cfg1280 s.host addresses read bound same header cast link packet (wire p.val) wellFormed whole
     transport packetWire head total src dst tos nonNot nonAcquiring addressed1280 castSpec.2.1 castSpec.2.2.1
   obtain ⟨specific, interfaces, readback576⟩ := delivery.received
-  have readback : Received4Read c e4 e6 g4 g6 (wire p.val) link dg specific interfaces := by
+  have readback : Received4Read c e4 e6 st.groups4 st.groups6 (wire p.val) link dg specific interfaces := by
     obtain ⟨specificDest, interfaceAddresses, reads⟩ := readback576
     exact ⟨specificDest, interfaceAddresses, reads⟩
   let up : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))

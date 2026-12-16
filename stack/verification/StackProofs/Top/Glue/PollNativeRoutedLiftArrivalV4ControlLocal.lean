@@ -21,8 +21,8 @@ variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
 
 /-- Silent timed specification events as one routed suffix. -/
 private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q) {n0 t : Nat} {q' : Whole.State} :
-    ∀ {es : List Whole.Ev}, Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q' →
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) {n0 t : Nat} {q' : Whole.State} :
+    ∀ {es : List Whole.Ev}, Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) es q' →
     (∀ e ∈ es, ¬ e.Reconfig ∧ ipNativeRoutedBelow c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedAbove c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedUp c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedDown c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedTime c₀ (.evolved (.normal e)) = some t) →
@@ -42,18 +42,18 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (base.normal (by rw [six]; exact inv.six) ordinary step) ordinary time), obs.after (.one below above up down)⟩
 
 /-- The native settlement of owed control messages before an ICMP delivery. -/
-private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     {now : U64} {host : StackHost R MB} {state : Whole.State} {pre : List Whole.Ev} {t : Nat}
     (atCall : max now.val s.host.now.val = t)
-    (settled : RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s st.q now host state pre) :
+    (settled : RoutedArrivalSettlePost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q now host state pre) :
     ∃ es, RoutedV4Suffix c₀ st s.host.now.val t es host.now.val state ∧ RoutedV4Obs c₀ es [] [] [] ∧
-      RoutedV4Ready c e4 e6 r4 r6 g4 g6 { s with host := host } state := by
+      RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host } state := by
   subst atCall
   have silent : ∀ e ∈ pre, ¬ e.Reconfig ∧ ipNativeRoutedBelow c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedAbove c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedUp c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedDown c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedTime c₀ (.evolved (.normal e)) = some (max now.val s.host.now.val) ∧
-      ∀ {q0 q1 : Whole.State}, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 e q1 → q1.reasm = q0.reasm := by
+      ∀ {q0 q1 : Whole.State}, Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q0 e q1 → q1.reasm = q0.reasm := by
     intro e member
     rcases settled.eventsShape with none | ⟨_, _, drops, _, shape⟩
     · rw [none] at member; cases member
@@ -64,7 +64,7 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
         exact ⟨by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl, fun step => by
           obtain ⟨rest, _, _, _, eq⟩ := step; rw [eq]⟩
   have reasm : state.reasm = st.q.reasm := by
-    have all : ∀ {es q'}, Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q' →
+    have all : ∀ {es q'}, Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) es q' →
         (∀ e ∈ es, e ∈ pre) → q'.reasm = st.q.reasm := by
       intro es q' runs
       induction runs with
@@ -90,17 +90,17 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
 /-- A validated local Echo Request queues its reply on the live route, or waits
 behind an owed control message. -/
 theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (localDest : IsLocal4 e4 header.destination) (unicast : link ≠ .Broadcast)
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
     (kind : byteAt (payload4 (wire p.val)) 0 = 8) (code : byteAt (payload4 (wire p.val)) 1 = 0) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st (max (callTime now) s.host.now.val) now p link a s' := by
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   have atCall : max (callNow now).val s.host.now.val = max (callTime now) s.host.now.val := by rw [callNow_val, callTime]
   obtain ⟨cast, classRun, _, accepted, ours, _⟩ := routed_v4_class ready.inv info link
   obtain rfl : cast = .Ours := ours.mpr ⟨addressed, localDest, unicast⟩
@@ -131,16 +131,16 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 /-- A whole addressed Redirect is applied on the live routes, or waits behind
 an owed control message. -/
 theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
     (kind : byteAt (payload4 (wire p.val)) 0 = 5) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st (max (callTime now) s.host.now.val) now p link a s' := by
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   have atCall : max (callNow now).val s.host.now.val = max (callTime now) s.host.now.val := by rw [callNow_val, callTime]
   obtain ⟨cast, classRun, _, accepted, _⟩ := routed_v4_class ready.inv info link
   obtain ⟨host, state, pre, host', settled, delivered, result⟩ :=
@@ -167,18 +167,18 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 /-- Every other whole ICMP message is observed and discarded, or hands its
 quoted error up. -/
 theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s st.q)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (other : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
       byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
       ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧
         IsLocal4 e4 header.destination ∧ link ≠ .Broadcast)) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st (max (callTime now) s.host.now.val) now p link a s' := by
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   obtain ⟨cast, classRun, nonAcquiring, accepted, ours, broadcast, multicast⟩ := routed_v4_class ready.inv info link
   have callClock : callTime (callNow now) = callTime now := by
     simpa only [callNow_val, callTime] using congrArg (fun clock : U64 => clock.val) (callNow_callNow now)
