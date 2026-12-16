@@ -237,6 +237,8 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       congestionWf := readback.congestionWf
       rttConfig := readback.rttConfig
       rttBounded := readback.rttBounded
+      defaultRttConfig := readback.sameRttConfig.trans (openedConfig.trans fields.rttConfigDefault)
+      initialRtoRange := rtoRange
       rtoPositive := by
         change 0 < (TcpEffect.rtoMs advanced).val
         rw [TcpEffect.rtoMs_val_of_bounded advanced rtoRange.2]
@@ -263,9 +265,9 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
           nativeData.sendWindow, nativeData.sendFin⟩,
           fun w => (advancedReply w).1, fun w => by
             obtain ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
-              hold, cold, recovery, cong, rconfig, rtt, rto, sack, flight⟩ := (advancedReply w).2
+              hold, cold, recovery, cong, rconfig, rtt, sameConfig, range, rto, sack, flight⟩ := (advancedReply w).2
             exact ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
-              hold, cold, recovery, cong, rconfig, rtt, rto, sack, flight⟩⟩
+              hold, cold, recovery, cong, rconfig, rtt, sameConfig, range, rto, sack, flight⟩⟩
       · exact ⟨nativeData, fun w => (advancedReply w).1, fun w => (advancedReply w).2⟩⟩
   all_goals unfold owedAfter; split
   all_goals first

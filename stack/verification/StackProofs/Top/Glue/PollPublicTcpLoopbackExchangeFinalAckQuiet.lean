@@ -145,6 +145,8 @@ structure LoopbackFinalAckReplyFields (row : LoopbackTcpRow) : Prop where
   congestionWf : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
   rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
   rttBounded : (RttProofs.tcp row.incarnation.rtt).Bounded
+  defaultRttConfig : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
+  initialRtoRange : 1000 ≤ row.incarnation.rtt.rto.val ∧ row.incarnation.rtt.rto.val ≤ 60000
   rtoPositive : 0#u64 < TcpEffect.rtoMs row
   sackedLen : row.sacked.len = 0#usize
   emptyFlight : ∀ iss una maxBound textBound,

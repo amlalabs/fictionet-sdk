@@ -73,6 +73,7 @@ structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64)
   ecn : after.incarnation.ecn = before.incarnation.ecn
   sackedLen : after.sacked.len = 0#usize
   issFloor : seq.CYCLE.val ≤ after.incarnation.send.iss.val
+  sameRttConfig : after.incarnation.rtt_config = before.incarnation.rtt_config
   rtoRange : ∀ seg : arrive.Seg, seg.stamps = none →
     before.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
     1000 ≤ before.incarnation.rtt.rto.val → before.incarnation.rtt.rto.val ≤ 60000 →
@@ -241,7 +242,7 @@ theorem loopback_server_advance_final_ack_with_readback
       UScalar.eq_of_val_eq (congrArg Prod.fst waiter)
     refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
       sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_, sameReset, maskSound, congestionWf,
-      ?_, rttBounded, ecn, sackEmpty, by rw [hIss]; exact cycle, rtoRange⟩
+      ?_, rttBounded, ecn, sackEmpty, by rw [hIss]; exact cycle, rttConfig, rtoRange⟩
     swap
     · rw [rttConfig]
       exact storage.rttConfig

@@ -25,6 +25,8 @@ structure LoopbackEchoServerFinBeforeAck (row : LoopbackTcpRow) : Prop where
   recvBound : row.incarnation.recv.next.val + 1 < seq.LIMIT.val
   sendSpace : 2 ^ 32 ≤ row.incarnation.send.max.val
   sendBound : row.incarnation.send.max.val < 2 ^ 62
+  defaultRttConfig : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
+  initialRtoRange : 1000 ≤ row.incarnation.rtt.rto.val ∧ row.incarnation.rtt.rto.val ≤ 60000
 
 /-- Carry the ordinary server fields through the exact receive, consume and
 third native send, and bound the resulting positions using the handshake. -/
@@ -82,7 +84,9 @@ theorem loopback_echo_third_sent_server_fin_fields
     recvSpace := ?_
     recvBound := ?_
     sendSpace := ?_
-    sendBound := ?_ }
+    sendBound := ?_
+    defaultRttConfig := fields.rttConfig.trans timers.reply.defaultRttConfig
+    initialRtoRange := by rw [fields.rtt]; exact timers.reply.initialRtoRange }
   · rw [fields.receiveNext]
     change 2 ^ 32 ≤ received.next.val
     rw [received.advance]
