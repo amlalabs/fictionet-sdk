@@ -321,7 +321,8 @@ local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
 local notation "emptyMac" => (Array.repeat 6#usize 0#u8)
 
-private structure NativeContrastFreshStack (before : Stack R0 MB0) (mtu : Usize) : Prop where
+/-- Readback needed to configure a freshly constructed IPv6 contrast fixture. -/
+structure NativeContrastFreshStack (before : Stack R0 MB0) (mtu : Usize) : Prop where
   noLink4 : before.link.addresses_len = 0#usize
   noLink6 : before.link.nd.own_len = 0#usize
   broadcasts : Link.set_ipv4_broadcasts linkMem before.link (initEmptySlice U32) = ok before.link
@@ -334,7 +335,8 @@ private structure NativeContrastFreshStack (before : Stack R0 MB0) (mtu : Usize)
   ipMtu : before.ip.host.config.mtu = mtu
   owed : Owes (ipMem R0 MB0) before.ip.host.icmp []
 
-private theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (now : U64)
+/-- Read the native Link and IP facts at a successful fresh bare-IP constructor. -/
+theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (now : U64)
     (mtu : Usize) (minMtu : 576 ≤ mtu.val) {before : Stack R0 MB0}
     (start : Stack.new R0 MB0 .Ip emptyMac mtu sources now = ok (some before)) :
     NativeContrastFreshStack before mtu := by
