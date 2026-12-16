@@ -22,26 +22,27 @@ private theorem fin_cast_text (row : LoopbackTcpRow) :
     UScalar.cast .Usize (loopbackFinPlan row).text = 0#usize :=
   UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; change 0 % _ = 0; simp)
 
-def loopbackFinOutgoing (row : LoopbackTcpRow) (sequence acknowledgment : U32) :
+def loopbackFinOutgoingWindow (row : LoopbackTcpRow) (sequence acknowledgment : U32) (window : U16) :
     fictionet_proto_tcp.segment.Outgoing :=
   { source_port := row.incarnation.ends.local_port
     destination_port := row.incarnation.ends.remote_port
     sequence, acknowledgment
     flags := arrive.ACK ||| arrive.FIN
-    window := 8186#u16
+    window
     urgent := 0#u16
     options := TcpLayerSegmentOut.estSummary none }
+
+def loopbackFinOutgoing (row : LoopbackTcpRow) (sequence acknowledgment : U32) :
+    fictionet_proto_tcp.segment.Outgoing :=
+  loopbackFinOutgoingWindow row sequence acknowledgment 8186#u16
 
 /-- The native writer emits a checksummed twenty-byte FIN|ACK at SND.NXT,
 with the current receive acknowledgment, retained receive window, and no
 payload. -/
-theorem loopback_native_fin_write
+theorem loopback_native_fin_write_window
     (row : LoopbackTcpRow) (out : Slice U8)
-    (recvCap : row.recv_buffer.storage.val.length = 8192)
-    (recvEmpty : row.recv_buffer.len = 0#usize)
-    (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
-    (sendMss : row.incarnation.agreed.send_mss = 1460#u64)
-    (receiveShift : row.incarnation.agreed.receive_shift = 0#u8)
+    (window : U16)
+    (windowField : output.Conn.window_field bRef bMut eRef eMut row (arrive.ACK ||| arrive.FIN) = ok window)
     (coldClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
     (stamps : row.incarnation.agreed.stamps = .Off)
     (network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
@@ -62,9 +63,8 @@ theorem loopback_native_fin_write
         seq.wire row.incarnation.send.next = ok sequence ∧ seq.wire row.incarnation.recv.next = ok acknowledgment ∧
         TcpSegmentRfc.tb written.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf row.incarnation.ends.network)
-          (TcpSegmentRfc.segOf (loopbackFinOutgoing row sequence acknowledgment) [] []) := by
+          (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow row sequence acknowledgment window) [] []) := by
   let plan := loopbackFinPlan row
-  let window : U16 := 8186#u16
   let built : output.Built := { plan, header := 20#usize, window }
   have ordinary : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
     rw [TcpEffect.needs_full_header_val, coldClear]
@@ -73,7 +73,7 @@ theorem loopback_native_fin_write
     rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
     decide
   have build : output.Conn.build bRef bMut eRef eMut row plan = ok (some built) :=
-    loopback_native_fin_build row recvCap recvEmpty recvEdge sendMss receiveShift stamps coldClear
+    loopback_native_fin_build_window row window windowField stamps coldClear
   obtain ⟨⟨pc, pseudo, sumEq⟩, maxEq⟩ := checksum
   have maxLen : row.incarnation.tx_max_len = 65515#usize := by
     rw [network] at maxEq
@@ -177,7 +177,7 @@ theorem loopback_native_fin_write
   · have empty : recorded.data = [] := List.length_eq_zero_iff.mp (by simpa [built, plan, loopbackFinPlan] using dataLen)
     simpa [TcpProtoSpec.WireRoundTrip.sent] using empty
   · refine ⟨seqWire, ackWire, wireSeq, wireAck, ?_⟩
-    let outgoing := loopbackFinOutgoing row seqWire ackWire
+    let outgoing := loopbackFinOutgoingWindow row seqWire ackWire window
     let net := row.incarnation.ends.network
     have headerEq : headerOut.val = TcpSegmentRfc.hdrR outgoing [] 20 := by
       rw [beganBytes, hdrSize]
@@ -189,11 +189,50 @@ theorem loopback_native_fin_write
       simp [sealedLen, headerOutLen, List.take_of_length_le, List.drop_of_length_le]
     rw [writtenEq, sealedBytes, headerEq, crcValue]
     have encoded := TcpSegmentRfc.encode_eq net outgoing [] [] [] rfl
-      (by simp [outgoing, loopbackFinOutgoing, TcpLayerSegmentOut.estSummary])
-      (by simp [outgoing, loopbackFinOutgoing, TcpLayerSegmentOut.estSummary_optBytesR_none]) 20
-      (by simp [outgoing, loopbackFinOutgoing, TcpLayerSegmentOut.estSummary_optBytesR_none])
+      (by simp [outgoing, loopbackFinOutgoingWindow, TcpLayerSegmentOut.estSummary])
+      (by simp [outgoing, loopbackFinOutgoingWindow, TcpLayerSegmentOut.estSummary_optBytesR_none]) 20
+      (by simp [outgoing, loopbackFinOutgoingWindow, TcpLayerSegmentOut.estSummary_optBytesR_none])
     simpa [net, TcpSegmentRfc.hdrR, headerEq, hdrSize] using encoded
 
+/-- The native writer emits a checksummed twenty-byte FIN|ACK at SND.NXT,
+with the current receive acknowledgment, retained receive window, and no
+payload. -/
+theorem loopback_native_fin_write
+    (row : LoopbackTcpRow) (out : Slice U8)
+    (recvCap : row.recv_buffer.storage.val.length = 8192)
+    (recvEmpty : row.recv_buffer.len = 0#usize)
+    (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
+    (sendMss : row.incarnation.agreed.send_mss = 1460#u64)
+    (receiveShift : row.incarnation.agreed.receive_shift = 0#u8)
+    (coldClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
+    (stamps : row.incarnation.agreed.stamps = .Off)
+    (network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+    (checksum : TcpLayerTopInv.TxChecksumAndMtuOk row)
+    (outLength : out.length = 20) :
+    ∃ (built : output.Built) (written : Slice U8) (seg : TcpProtoSpec.Segment),
+      built.plan = loopbackFinPlan row ∧ built.header = 20#usize ∧
+      output.Conn.build bRef bMut eRef eMut row (loopbackFinPlan row) = ok (some built) ∧
+      output.Conn.write bRef bMut eRef eMut row built out = ok (true, written) ∧
+      written.length = 20 ∧
+      TcpProtoSpec.decode (TcpSegmentRfc.netOf row.incarnation.ends.network)
+        (TcpSegmentRfc.tb written.val) = .ok seg ∧
+      seg.header.seq = UInt32.ofNat row.incarnation.send.next.val ∧
+      seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val ∧
+      seg.header.flags.ack = true ∧ seg.header.flags.syn = false ∧
+      seg.header.flags.fin = true ∧ seg.data = [] ∧
+      ∃ sequence acknowledgment,
+        seq.wire row.incarnation.send.next = ok sequence ∧ seq.wire row.incarnation.recv.next = ok acknowledgment ∧
+        TcpSegmentRfc.tb written.val = TcpProtoSpec.WireRoundTrip.encode
+          (TcpSegmentRfc.netOf row.incarnation.ends.network)
+          (TcpSegmentRfc.segOf (loopbackFinOutgoing row sequence acknowledgment) [] []) := by
+  have notSyn : (arrive.ACK ||| arrive.FIN) &&& arrive.SYN = 0#u8 := by
+    rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
+    decide
+  exact loopback_native_fin_write_window row out 8186#u16
+    (loopback_echo_receive_window_field_8186 row _ recvCap (Or.inl recvEmpty) recvEdge sendMss receiveShift notSyn)
+    coldClear stamps network checksum outLength
+
+#print axioms loopback_native_fin_write_window
 #print axioms loopback_native_fin_write
 
 end StackGlue.Poll

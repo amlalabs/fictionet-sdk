@@ -66,35 +66,26 @@ theorem loopback_native_fin_plan (row : LoopbackTcpRow)
     · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
   exact (TcpEffect.plan_effect bRef bMut eRef eMut _ _).2 (.opened opened openPlan)
 
-/-- Build the same native empty FIN|ACK with its exact retained post-echo
-window. The closed send direction does not alter the receive edge. -/
-theorem loopback_native_fin_build
-    (row : LoopbackTcpRow)
-    (recvCap : row.recv_buffer.storage.val.length = 8192)
-    (recvEmpty : row.recv_buffer.len = 0#usize)
-    (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
-    (sendMss : row.incarnation.agreed.send_mss = 1460#u64)
-    (receiveShift : row.incarnation.agreed.receive_shift = 0#u8)
+/-- Build the ordinary empty FIN with the native window field. -/
+theorem loopback_native_fin_build_window
+    (row : LoopbackTcpRow) (window : U16)
+    (windowField : output.Conn.window_field bRef bMut eRef eMut row (arrive.ACK ||| arrive.FIN) = ok window)
     (noStamps : row.incarnation.agreed.stamps = .Off)
     (txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8) :
     let plan : output.Plan :=
       { seq := row.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }
-    output.Conn.build bRef bMut eRef eMut row plan =
-      ok (some { plan, header := 20#usize, window := 8186#u16 }) := by
+    output.Conn.build bRef bMut eRef eMut row plan = ok (some { plan, header := 20#usize, window }) := by
   let plan : output.Plan :=
     { seq := row.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }
   have notSyn : (plan.flags &&& arrive.SYN) = 0#u8 := by
     rw [show plan.flags = arrive.ACK ||| arrive.FIN from rfl,
       arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
     decide
-  have windowField : output.Conn.window_field bRef bMut eRef eMut row plan.flags = ok 8186#u16 :=
-    loopback_echo_receive_window_field_8186 row plan.flags recvCap (Or.inl recvEmpty) recvEdge
-      sendMss receiveShift notSyn
   have fastHeader : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
     rw [TcpEffect.needs_full_header_val, txWarm, notSyn]
     rfl
-  have fastBuilt : output.Built.mk plan (TcpEffect.buildFastHeader row.incarnation.agreed.stamps) 8186#u16 =
-      { plan, header := 20#usize, window := 8186#u16 } := by
+  have fastBuilt : output.Built.mk plan (TcpEffect.buildFastHeader row.incarnation.agreed.stamps) window =
+      { plan, header := 20#usize, window } := by
     rw [noStamps]
     rfl
   change output.Conn.build bRef bMut eRef eMut row plan = _
@@ -110,7 +101,30 @@ theorem loopback_native_fin_build
   unfold TcpEffect.buildFastCap
   decide
 
+/-- Build the same native empty FIN|ACK with its exact retained post-echo
+window. The closed send direction does not alter the receive edge. -/
+theorem loopback_native_fin_build
+    (row : LoopbackTcpRow)
+    (recvCap : row.recv_buffer.storage.val.length = 8192)
+    (recvEmpty : row.recv_buffer.len = 0#usize)
+    (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
+    (sendMss : row.incarnation.agreed.send_mss = 1460#u64)
+    (receiveShift : row.incarnation.agreed.receive_shift = 0#u8)
+    (noStamps : row.incarnation.agreed.stamps = .Off)
+    (txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8) :
+    let plan : output.Plan :=
+      { seq := row.incarnation.send.next, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }
+    output.Conn.build bRef bMut eRef eMut row plan =
+      ok (some { plan, header := 20#usize, window := 8186#u16 }) := by
+  have notSyn : (arrive.ACK ||| arrive.FIN) &&& arrive.SYN = 0#u8 := by
+    rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
+    decide
+  exact loopback_native_fin_build_window row 8186#u16
+    (loopback_echo_receive_window_field_8186 row _ recvCap (Or.inl recvEmpty) recvEdge sendMss receiveShift notSyn)
+    noStamps txWarm
+
 #print axioms loopback_native_fin_plan
+#print axioms loopback_native_fin_build_window
 #print axioms loopback_native_fin_build
 
 end StackGlue.Poll
