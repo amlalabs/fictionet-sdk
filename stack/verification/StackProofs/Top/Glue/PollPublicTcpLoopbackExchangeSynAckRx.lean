@@ -14,25 +14,14 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 
-/-! # Bare-IP loopback TCP SYN-ACK reception (third poll ingress)
-
-Proves:
-1. `LoopbackClientEstabFields` and row-level `loopback_conn_syn_ack_rx`:
-   `arrive_row_with_mtu` delivers the 32-byte loopback SYN-ACK to a `SynSent`
-   client row (`SynSent -> Established`, `SND.UNA = cliNext64`,
-   `RCV.IRS = srvIss64`, `RCV.NXT = srvNext64`, `RCV.EDGE = srvNext64 + 8192`,
-   `ack_owed = true`, `owes = true`, retransmission timer disarmed at `FAR`).
-2. Two-row `bare_ip_loopback_tcp_syn_ack_rx`: `Tcp.take_with_mtu` routes the
-   SYN-ACK to client `row 1`, preserving server `row 0` unchanged. -/
+/-! Native loopback SYN-ACK ingress establishes client row 1 while preserving the other rows. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
-
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
 private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
 private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
@@ -95,6 +84,7 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   initialWndSent : row.incarnation.send_cold.iw_sent = 0#u64
   cwnd : row.incarnation.congestion.cwnd = 4380#u64
   rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
+  rtoCap : row.incarnation.rtt.rto.val ≤ 60000
   keepAliveFar : row.incarnation.last_keep_alive = seq.FAR
   earlyLen : row.early.len = 0#usize
   retryEnd : row.flight.retry_end = 0#u64
@@ -513,7 +503,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).cwnd = _
     rw [hC.state, hC.congRecovery]
     exact initialCwnd
-  have rtoFloor : 1000 ≤ rtt2.rto.val := by
+  have rtoRange : 1000 ≤ rtt2.rto.val ∧ rtt2.rto.val ≤ 60000 := by
     have config : unkarnRow.incarnation.rtt_config =
         { granularity := 1#u64, initial_rto := 1000#u64,
           minimum := 1000#u64, maximum := some 60000#u64 } := by
@@ -531,8 +521,8 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
           then 3000 else clientRow.incarnation.rtt.rto.val) ≤ 60000
       rw [hC.rttRto]
       split <;> decide
-    exact (TcpLayerTopHandshakeSynSentEstProcRow.observed_rto_range _ _ _ hObsCfgValid _
-      config preRto.1 preRto.2 hObsRttEq).1
+    exact TcpLayerTopHandshakeSynSentEstProcRow.observed_rto_range _ _ _ hObsCfgValid _
+      config preRto.1 preRto.2 hObsRttEq
   have initialWindow : (clientEstab.incarnation.cold_mask.val &&& conn.COLD_IW.val) =
       conn.COLD_IW.val := by
     change (m5.val &&& conn.COLD_IW.val) = conn.COLD_IW.val
@@ -635,13 +625,11 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       rw [hC.sendCold]
       unfold conn.SendCold.EMPTY
       rfl
-    cwnd := reachedCwnd, rtoFloor := rtoFloor, keepAliveFar := rfl, earlyLen := hC.earlyLen,
+    cwnd := reachedCwnd, rtoFloor := rtoRange.1, rtoCap := rtoRange.2, keepAliveFar := rfl, earlyLen := hC.earlyLen,
     retryEnd := hC.retryEnd, resend := hC.resend, keepAliveOwed := hC.keepAliveOwed,
     reset := hC.reset, reportsPending := hC.reportsPending, initialWindow := initialWindow, coldTxClear := hColdZero,
     rttConfig := hC.rttConfig, rttBounded := hRtt2Bnd, settings := hC.settings, changed := rfl,
     txBaseSum := hC.txBaseSum, txMaxLen := hC.txMaxLen }, receivedMask⟩
-
-/-- Project the original handshake result. -/
 theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (cliIss32 cliAck32 srvIss32 : U32)
     (cliIss64 cliNext64 srvIss64 srvNext64 : U64)
@@ -897,8 +885,6 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
     rw [ite_eq_right hB13Syn]
     exact hTakeGen
   exact ⟨clientEstab, srvEdge64, hostTicked.advice_owed, hSrvEdgeVal, hTakeMtu, hEstabFields, receivedMask⟩
-
-/-- Project the original handshake result. -/
 theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
     (host : AppVecTcpHost) (serverRow clientRow : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (tcpKey : Array U8 32#usize) (serverPort clientPort : U16) (hPortsNe : serverPort ≠ clientPort)
@@ -976,8 +962,6 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_and_mask
     (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostKey)
     p2.synAckTx.afterState p2.synAckTx.afterEnds (loopback_syn_tx_row_after_fields opened p1.synTx)
     synAckBytes hLen32 hEnc
-
-/-- Project the original handshake result. -/
 theorem bare_ip_loopback_tcp_syn_ack_rx
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
@@ -1006,7 +990,6 @@ theorem bare_ip_loopback_tcp_syn_ack_rx
   obtain ⟨client, edge, advice, edgeValue, take, fields, _⟩ :=
     bare_ip_loopback_tcp_syn_ack_rx_and_mask hPortsNe p2 synAckBytes hLen32 hEnc
   exact ⟨client, edge, advice, edgeValue, take, fields⟩
-
 #print axioms loopback_conn_syn_ack_rx_and_mask
 #print axioms bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
 #print axioms bare_ip_loopback_tcp_syn_ack_rx_and_mask
@@ -1014,5 +997,4 @@ theorem bare_ip_loopback_tcp_syn_ack_rx
 #print axioms loopback_conn_syn_ack_rx
 #print axioms bare_ip_loopback_tcp_syn_ack_rx
 #print axioms bare_ip_loopback_tcp_syn_ack_rx_in_table
-
 end StackGlue.Poll

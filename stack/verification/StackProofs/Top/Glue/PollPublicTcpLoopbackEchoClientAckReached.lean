@@ -187,6 +187,43 @@ theorem bare_ip_loopback_three_first_echo_client_ack_fields
   loopback_echo_first_sent_client_ack_fields p3.ackTx.clientFields
     (by rw [p3.ackTx.clientMask]; exact p3.clientAckMask) first
 
+/-- The first data send's actual retransmit deadline is finite. The other
+reply prerequisites come from the same native handshake row and sent frame. -/
+theorem loopback_echo_first_sent_client_reply_before_ack
+    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
+    {server quiet : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    {clientPort serverPort : U16} {cliIss cliNext srvIss srvNext srvEdge sentSeq : U64}
+    (opened : LoopbackClientQuietEstabFields quiet serverPort clientPort
+      cliIss cliNext srvIss srvNext srvEdge)
+    (first : LoopbackTcpEchoFirstPoll ifc ss hClient server
+      { quiet with settings.ack_delay_ms := 0#u64 } extra
+      clientPort serverPort sentSeq srvNext) :
+    LoopbackEchoClientReplyBeforeAck first.sent := by
+  have kept := first.sentPreserved
+  refine {
+    retransmitActive := ?_
+    coldTxClear := kept.coldMask ▸ opened.coldTxClear
+    receiveShift := ?_
+    sendMss := ?_
+    reset := kept.reset.trans opened.reset
+    owned := kept.orphaned.trans opened.owned }
+  · rw [first.sentRetransmit]
+    change (if quiet.incarnation.ecn.timer_hold then seq.FAR else TcpEffect.rtoMs quiet) ≠ seq.FAR
+    rw [opened.noTimerHold]
+    intro equal
+    have value := congrArg UScalar.val equal
+    change (TcpEffect.rtoMs quiet).val = seq.FAR.val at value
+    rw [TcpEffect.rtoMs_val, seq.FAR_val] at value
+    have cap := opened.rtoCap
+    have minCap := Nat.min_le_left quiet.incarnation.rtt.rto.val seq.FAR.val
+    rw [seq.FAR_val] at minCap
+    omega
+  · rw [kept.agreed]
+    exact opened.receiveShift
+  · rw [kept.agreed]
+    exact opened.sendMss
+
+#print axioms loopback_echo_first_sent_client_reply_before_ack
 #print axioms loopback_echo_first_sent_client_ack_fields
 #print axioms bare_ip_loopback_first_echo_client_ack_fields
 #print axioms bare_ip_loopback_three_first_echo_client_ack_fields

@@ -121,6 +121,7 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   initialWndSent : row.incarnation.send_cold.iw_sent = 0#u64
   cwnd : row.incarnation.congestion.cwnd = 4380#u64
   rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
+  rtoCap : row.incarnation.rtt.rto.val ≤ 60000
   keepAliveFar : row.incarnation.last_keep_alive = seq.FAR
   txBaseSum : ∃ pc : U64,
     fictionet_proto_tcp.segment.pseudo_const
@@ -517,7 +518,7 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     sendBufOrigin := hE.sendBufOrigin, sendBufStorage := hE.sendBufStorage,
     recvBufStorage := hE.recvBufStorage, receiveShift := hE.receiveShift,
     sendMss := hE.sendMss, stamps := hE.stamps, initialWndSent := hE.initialWndSent,
-    cwnd := hE.cwnd, rtoFloor := hE.rtoFloor, keepAliveFar := hE.keepAliveFar, txBaseSum := hE.txBaseSum,
+    cwnd := hE.cwnd, rtoFloor := hE.rtoFloor, rtoCap := hE.rtoCap, keepAliveFar := hE.keepAliveFar, txBaseSum := hE.txBaseSum,
     txMaxLen := hE.txMaxLen,
     recvBufOrigin := hE.recvBufOrigin, emptyFlight := hE.emptyFlight, sackedLen := hE.sackedLen,
     coldSound := hE.coldSound, congestionWf := hE.congestionWf, congestionRecovery := hE.congestionRecovery,
