@@ -173,6 +173,40 @@ private theorem borrow_receive_payload
     exact thenOk start (thenOk add read)
   · rw [reads, UdpQueue.octetsOf, List.slice, value, Nat.add_sub_cancel_left]
 
+/-- The short-buffer result retains the complete borrowed socket set and buffer.
+The original head is still available to a later fitting receive. -/
+theorem borrowed_udp_recv_truncated (ss : AppBorrowSockets) (h : sockets.UdpHandle)
+    (idx : Usize) (row : BorrowRow) (m : Meta) (rest : List Meta) (met : Slice Meta)
+    (pay out : Slice U8)
+    (handle : sockets.udp.UdpSockets.row_of borrowUdpSockMem ss.udp h = ok (.Ok idx))
+    (read : ss.udp.udp.rows.val[idx.val]? = some row)
+    (view : UdpQueue.View bMetaRead bPayRead row.rx (m :: rest) met pay)
+    (optionless : ∃ src check, m.entry = .Datagram src check 0#usize)
+    (short : out.length < (UdpQueue.octetsOf pay.val m).length) :
+    borrowedUdpRecv ss h out = ok (.Err .Truncated, ss, out) := by
+  obtain ⟨src, check, entry⟩ := optionless
+  have noOptions : Meta.options m = ok 0#usize := by unfold Meta.options; rw [entry]
+  have front := UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite view
+  obtain ⟨payload, data, exactData⟩ := borrow_receive_payload row.rx m rest met pay view noOptions
+  have tooShort : out.len < payload.len := by
+    change out.len.val < payload.len.val
+    simpa [Slice.len, Slice.length, exactData] using short
+  have run : sockets.udp_calls.UdpSockets.recv_slice borrowUdpSockMem ss.udp h out =
+      ok (.Err .Truncated, ss.udp, out) := by
+    unfold sockets.udp_calls.UdpSockets.recv_slice
+    apply thenOk handle
+    apply thenOk (borrow_mutable_row ss.udp idx row read)
+    apply thenOk front
+    apply thenOk data
+    simp only [tooShort, ↓reduceIte]
+    change ok ((core.result.Result.Err .Truncated :
+      core.result.Result (Usize × sockets.udp.UdpTo) sockets.udp.UdpRecvError),
+      { ss.udp with udp := { ss.udp.udp with rows := ss.udp.udp.rows.set_opt idx (some row) } },
+      out) = _
+    rw [borrow_restore_row ss.udp idx row read]
+  unfold borrowedUdpRecv
+  exact thenOk (a := (ss.udp, fun udp => { ss with udp })) rfl (thenOk run rfl)
+
 /-- An optionless datagram at a resolved borrowed socket's receive head is read
 by `borrowedUdpRecv` with exact byte count, copied prefix, and endpoints; when
 the datagram was the sole queued entry, a second `borrowedUdpRecv` returns
@@ -203,8 +237,9 @@ theorem borrowed_udp_recv_observed_and_drained (ss : AppBorrowSockets) (h : sock
   let rows' := ss.udp.udp.rows.set_opt idx (some row')
   let nextUdp : BorrowUdpSocks := { ss.udp with udp := { ss.udp.udp with rows := rows' } }
   let next : AppBorrowSockets := { ss with udp := nextUdp }
-  have sizeOk : payload.len ≤ out.len := by
-    change payload.len.val ≤ out.len.val; simpa [Slice.len, Slice.length] using fitsPayload
+  have sizeOk : ¬ out.len < payload.len := by
+    change ¬ out.len.val < payload.len.val
+    simpa [Slice.len, Slice.length] using Nat.not_lt.mpr fitsPayload
   have run : sockets.udp_calls.UdpSockets.recv_slice borrowUdpSockMem ss.udp h out =
       ok (.Ok (payload.len, dest), nextUdp, copied) := by
     unfold sockets.udp_calls.UdpSockets.recv_slice
@@ -308,6 +343,7 @@ theorem borrow_check_sources_empty (q : Queue (Slice Meta) (Slice U8)) (s4 : U32
 #print axioms borrowedUdpRecv
 #print axioms BorrowedUdpReceiveObserved
 #print axioms borrowed_udp_recv_empty
+#print axioms borrowed_udp_recv_truncated
 #print axioms borrowed_udp_empty_no_observation
 #print axioms borrowed_udp_recv_observed_and_drained
 #print axioms borrow_source4_of_zeros
