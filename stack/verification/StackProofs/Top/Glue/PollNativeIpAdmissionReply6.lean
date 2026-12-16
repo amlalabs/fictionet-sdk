@@ -75,10 +75,11 @@ private theorem made_quoted (laws : MemLaws mem) (reads : IpAdmissionReads mem h
   · rw [← Library.ok_inj run]
     exact IpAdmissionMade.of_limits (.none (reads.limits _ host.limit4))
 
-/-- The Echo Reply to a packet that reassembly completed, for a destination the host takes. -/
-theorem made_v6_echo_whole (laws : MemLaws mem) (reads : IpAdmissionReads mem host view)
+/-- The Echo Reply to a packet that reassembly completed, for a unicast destination the host
+sends from. -/
+theorem made_v6_echo_whole_own (laws : MemLaws mem) (reads : IpAdmissionReads mem host view)
     {header : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} {packet : Slice U8}
-    (taken : v6.Host.for_us6 mem host header.destination = ok true)
+    (own : v6.multicast header.destination = ok false → view.sends6 header.destination = true)
     (run : v6.echo_whole mem host header at_ packet = ok after) :
     IpAdmissionMade mem view (Control6Of header.destination header.source) host after := by
   have nothing (run : ok host = ok after) :
@@ -94,16 +95,24 @@ theorem made_v6_echo_whole (laws : MemLaws mem) (reads : IpAdmissionReads mem ho
       obtain ⟨group, unicast, run⟩ := Library.bind_ok_inv run
       cases group with
       | true => exact nothing run
-      | false => exact made_v6_echo laws reads (reads.sends6_of_for_us6 taken unicast) run
+      | false => exact made_v6_echo laws reads (own unicast) run
     | _ => exact nothing run
 
-/-- The ICMPv6 messages of a packet the host takes: only an Echo Request is answered, from
-the address it went to. -/
-theorem made_v6_icmp (laws : MemLaws mem) (reads : IpAdmissionReads mem host view)
+/-- The Echo Reply to a packet that reassembly completed, for a destination the host takes. -/
+theorem made_v6_echo_whole (laws : MemLaws mem) (reads : IpAdmissionReads mem host view)
+    {header : fictionet_proto_ip.ipv6.Packet} {at_ : Usize} {packet : Slice U8}
+    (taken : v6.Host.for_us6 mem host header.destination = ok true)
+    (run : v6.echo_whole mem host header at_ packet = ok after) :
+    IpAdmissionMade mem view (Control6Of header.destination header.source) host after :=
+  made_v6_echo_whole_own laws reads (reads.sends6_of_for_us6 taken) run
+
+/-- The ICMPv6 messages of a packet: only an Echo Request is answered, from the address it
+went to, when the host sends from it. -/
+theorem made_v6_icmp_own (laws : MemLaws mem) (reads : IpAdmissionReads mem host view)
     {now : U64} {fragments : Bool} {packet : Slice U8} {arrival : _}
-    (taken : ∀ header, fictionet_proto_ip.ipv6.decode
+    (own : ∀ header, fictionet_proto_ip.ipv6.decode
         fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes packet = ok (.Ok header) →
-      v6.Host.for_us6 mem host header.destination = ok true)
+      v6.multicast header.destination = ok false → view.sends6 header.destination = true)
     (run : v6.icmp mem host now fragments packet = ok (arrival, after)) :
     IpAdmissionMade mem view (fun frame => ∃ header, fictionet_proto_ip.ipv6.decode
         fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes packet = ok (.Ok header) ∧
@@ -136,7 +145,7 @@ theorem made_v6_icmp (laws : MemLaws mem) (reads : IpAdmissionReads mem host vie
         | false =>
           obtain ⟨_, echoed, run⟩ := Library.bind_ok_inv run
           rw [← (Library.ok_pair_inj run).2]
-          exact (made_v6_echo laws reads (reads.sends6_of_for_us6 (taken header parse) unicast)
+          exact (made_v6_echo laws reads (own header parse unicast)
             echoed).mono fun _ is => ⟨header, parse, is⟩
       | _ =>
         dsimp only at run
@@ -144,6 +153,19 @@ theorem made_v6_icmp (laws : MemLaws mem) (reads : IpAdmissionReads mem host vie
           | exact nothing run
           | split at run
           | obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+
+/-- The ICMPv6 messages of a packet the host takes: only an Echo Request is answered, from
+the address it went to. -/
+theorem made_v6_icmp (laws : MemLaws mem) (reads : IpAdmissionReads mem host view)
+    {now : U64} {fragments : Bool} {packet : Slice U8} {arrival : _}
+    (taken : ∀ header, fictionet_proto_ip.ipv6.decode
+        fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes packet = ok (.Ok header) →
+      v6.Host.for_us6 mem host header.destination = ok true)
+    (run : v6.icmp mem host now fragments packet = ok (arrival, after)) :
+    IpAdmissionMade mem view (fun frame => ∃ header, fictionet_proto_ip.ipv6.decode
+        fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes packet = ok (.Ok header) ∧
+      Control6Of header.destination header.source frame) host after :=
+  made_v6_icmp_own laws reads (fun header parse => reads.sends6_of_for_us6 (taken header parse)) run
 
 /-- What an ICMPv6 error is: it goes to the source of the packet it is about, from that
 packet's destination when the node holds it, and always from an address it holds. -/

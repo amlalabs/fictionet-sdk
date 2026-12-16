@@ -1,4 +1,4 @@
-import StackProofs.Effect.Tx.LinkIpChain
+import StackProofs.Top.Glue.PollNativeLowerIpFrame
 import StackProofs.Top.Driven.Rel
 
 /-! # A property every IP call keeps
@@ -16,15 +16,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-
-/-- If `P` held before, it holds after. -/
-def IpKept (P : StackEffect.StackIp R MB → Prop) (before after : StackEffect.StackIp R MB) : Prop :=
-  P before → P after
-
-theorem IpKept.refl {P : StackEffect.StackIp R MB → Prop} (ip : StackEffect.StackIp R MB) : IpKept P ip ip := id
-
-theorem IpKept.trans {P : StackEffect.StackIp R MB → Prop} {a b c : StackEffect.StackIp R MB}
-    (first : IpKept P a b) (next : IpKept P b c) : IpKept P a c := next ∘ first
 
 /-- Every IP call the stack makes outside a configuration keeps `P`. -/
 structure IpKeeper (P : StackEffect.StackIp R MB → Prop) : Prop where
@@ -80,5 +71,13 @@ structure IpKeeper (P : StackEffect.StackIp R MB → Prop) : Prop where
   path_mtu_clock : ∀ {ip : StackEffect.StackIp R MB} {host} {now : U64}
     (_ : Host.path_mtu_clock (ipMem R MB) ip.host now = ok host),
     IpKept P ip { ip with host }
+
+theorem lower_step_keeps_ip_property {P : StackEffect.StackIp R MB → Prop} {D : Type}
+    (keep : IpKeeper P) {driver : device.Device D} {now : time.Instant}
+    {s next : Stack R MB} {dev nextDev : D} {ans : iface.Went}
+    (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (ans, next, nextDev)) :
+    IpKept P s.ip next.ip :=
+  native_lower_step_keeps_ip_property
+    ⟨keep.lower_progress, keep.deferred_for, keep.emit, keep.unsent, keep.prepare, keep.path_mtu_clock⟩ step
 
 end StackGlue.Poll

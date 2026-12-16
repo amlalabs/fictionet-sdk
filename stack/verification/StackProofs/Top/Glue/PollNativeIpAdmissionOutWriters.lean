@@ -1,0 +1,174 @@
+import StackProofs.Top.Glue.PollNativeIpAdmissionOut
+import StackProofs.Top.Glue.PollNativeIpAdmissionArrive4
+import StackProofs.Top.Glue.PollNativeIpAdmissionReply6
+import StackProofs.Top.Glue.PollNativeIpAdmissionGroup
+
+/-! The book over the calls outside an arrival that can make a message: a datagram the layer
+above refused, at once or on release, and a group joined or left. And over the two settings no
+message is checked against. -/
+
+open Aeneas Aeneas.Std Result fictionet_core
+open fictionet_layer_ip fictionet_stack
+open StackEffect.Tx (ipMem)
+open StackDriven (ipMem_laws)
+open StackDriven.Prepare (ipTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {clocks : U64 → Prop} {host done : StackDifftest.StackHost R MB}
+  {ip after : StackDriven.IpState R MB}
+
+theorem IpOwedKept.refused4 {now : U64} {cast : fictionet_interface_packets.LinkCast} {packet : Slice U8}
+    {why : Refused} (run : v4.refused (ipMem R MB) host now cast packet why = ok done) : IpOwedKept clocks host done :=
+  IpAdmissionMade.kept (.refused4 run) fun reads => made_v4_refused ipMem_laws reads run
+
+theorem IpOwedKept.refused6 {now : U64} {cast : fictionet_interface_packets.LinkCast} {packet : Slice U8}
+    {why : Refused} (run : v6.refused (ipMem R MB) host now cast packet why = ok done) : IpOwedKept clocks host done :=
+  IpAdmissionMade.kept (.refused6 run) fun reads => made_v6_refused ipMem_laws reads run
+
+theorem IpOwedKept.refused {now : U64} {why : _} (cut : IpClocksCut clocks) (time : clocks now)
+    (run : (ipTakes R MB).refused ip now why = ok after) : IpOwedKept clocks ip.host after.host := by
+  dsimp only [ipTakes] at run
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at run
+  obtain ⟨refusal, _, run⟩ := Library.bind_ok_inv run
+  cases refusal with
+  | none => cases Library.ok_inj run; exact .refl _ _
+  | some pair =>
+    obtain ⟨datagram, which⟩ := pair
+    obtain ⟨⟨_, _⟩, ticked, run⟩ := Library.bind_ok_inv run
+    simp only [Std.uncurry_apply_pair] at run
+    refine (IpOwedQuiet.tick cut time ticked).kept.trans ?_
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    split at run
+    · obtain ⟨_, refused, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run; exact .refused6 refused
+    · obtain ⟨_, refused, run⟩ := Library.bind_ok_inv run
+      cases Library.ok_inj run; exact .refused4 refused
+
+/-- `release`: the held datagram is let go, and refused if the layer above says so. -/
+theorem IpOwedKept.release {now : U64} {why : Option (Option Refused)} (cut : IpClocksCut clocks) (time : clocks now)
+    (run : (ipTakes R MB).HoldsInst.release ip now why = ok after) : IpOwedKept clocks ip.host after.host := by
+  dsimp only [ipTakes] at run
+  unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release at run
+  obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj run
+  split at told
+  · obtain ⟨slot, _, told⟩ := Library.bind_ok_inv told
+    obtain ⟨_, _, told⟩ := Library.bind_ok_inv told
+    rcases why with _ | _ | which
+    · cases Library.ok_inj told; exact .refl _ _
+    · cases Library.ok_inj told; exact .refl _ _
+    · obtain ⟨⟨_, _⟩, ticked, told⟩ := Library.bind_ok_inv told
+      simp only [Std.uncurry_apply_pair] at told
+      refine (IpOwedQuiet.tick cut time ticked).kept.trans ?_
+      cases family : slot.key.version <;> simp only [family] at told
+      · exact .refused4 told
+      · exact .refused6 told
+  · cases Library.ok_inj told; exact .refl _ _
+
+section Stack
+
+variable {before next : Stack R MB}
+
+/-- Group lists are no settings an owed message is checked against. -/
+private theorem IpOwedQuiet.groups4 {group : U32} {changed : Bool}
+    (run : Host.join_group4 (ipMem R MB) host group = ok (changed, done) ∨
+      Host.leave_group4 (ipMem R MB) host group = ok (changed, done)) : IpOwedQuiet clocks host done := by
+  rcases run with run | run <;>
+  · first | unfold Host.join_group4 at run | unfold Host.leave_group4 at run
+    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+    rw [← (Library.ok_pair_inj run).2]
+    exact .of_fields (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+private theorem IpOwedQuiet.groups6 {group : U128} {changed : Bool}
+    (run : Host.join_group6 (ipMem R MB) host group = ok (changed, done) ∨
+      Host.leave_group6 (ipMem R MB) host group = ok (changed, done)) : IpOwedQuiet clocks host done := by
+  rcases run with run | run <;>
+  · first | unfold Host.join_group6 at run | unfold Host.leave_group6 at run
+    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨_, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+    rw [← (Library.ok_pair_inj run).2]
+    exact .of_fields (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+theorem IpOwedKept.join4 {group : U32} {joined : Bool} (run : Stack.join_group4 before group = ok (joined, next)) :
+    IpOwedKept clocks before.ip.host next.ip.host := by
+  unfold Stack.join_group4 at run
+  obtain ⟨⟨_, _⟩, listed, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  refine (IpOwedQuiet.groups4 (.inl listed)).kept.trans ?_
+  split at run
+  · obtain ⟨⟨_, _⟩, reported, run⟩ := Library.bind_ok_inv run
+    rw [← (Library.ok_pair_inj run).2]
+    exact IpAdmissionMade.kept (.igmpReport reported) fun reads => made_igmp_report ipMem_laws reads reported
+  · rw [← (Library.ok_pair_inj run).2]; exact .refl _ _
+
+theorem IpOwedKept.leave4 {group : U32} {left : Bool} (run : Stack.leave_group4 before group = ok (left, next)) :
+    IpOwedKept clocks before.ip.host next.ip.host := by
+  unfold Stack.leave_group4 at run
+  obtain ⟨⟨_, _⟩, listed, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  refine (IpOwedQuiet.groups4 (.inr listed)).kept.trans ?_
+  split at run
+  · obtain ⟨⟨_, _⟩, reported, run⟩ := Library.bind_ok_inv run
+    rw [← (Library.ok_pair_inj run).2]
+    exact IpAdmissionMade.kept (.igmpLeave reported) fun reads => made_igmp_leave ipMem_laws reads reported
+  · rw [← (Library.ok_pair_inj run).2]; exact .refl _ _
+
+theorem IpOwedKept.join6 {group : U128} {joined : Bool} (run : Stack.join_group6 before group = ok (joined, next)) :
+    IpOwedKept clocks before.ip.host next.ip.host := by
+  unfold Stack.join_group6 at run
+  obtain ⟨⟨_, _⟩, listed, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  refine (IpOwedQuiet.groups6 (.inl listed)).kept.trans ?_
+  split at run
+  · obtain ⟨⟨_, _⟩, reported, run⟩ := Library.bind_ok_inv run
+    rw [← (Library.ok_pair_inj run).2]
+    exact IpAdmissionMade.kept (.mldReport reported) fun reads => made_mld_report ipMem_laws reads reported
+  · rw [← (Library.ok_pair_inj run).2]; exact .refl _ _
+
+theorem IpOwedKept.leave6 {group : U128} {left : Bool} (run : Stack.leave_group6 before group = ok (left, next)) :
+    IpOwedKept clocks before.ip.host next.ip.host := by
+  unfold Stack.leave_group6 at run
+  obtain ⟨⟨_, _⟩, listed, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  refine (IpOwedQuiet.groups6 (.inr listed)).kept.trans ?_
+  split at run
+  · obtain ⟨⟨_, _⟩, reported, run⟩ := Library.bind_ok_inv run
+    rw [← (Library.ok_pair_inj run).2]
+    exact IpAdmissionMade.kept (.mldReport reported) fun reads => made_mld_report ipMem_laws reads reported
+  · rw [← (Library.ok_pair_inj run).2]; exact .refl _ _
+
+/-- A change of the settings that leaves `any_ip` and both default routers. -/
+private theorem IpOwedKept.config (host : StackDifftest.StackHost R MB) {config : Config}
+    (any : config.any_ip = host.config.any_ip) (gateway4 : config.gateway4 = host.config.gateway4)
+    (gateway6 : config.gateway6 = host.config.gateway6) : IpOwedKept clocks host { host with config } :=
+  IpOwedQuiet.kept ⟨rfl, rfl, rfl, fun family => by
+    cases family
+    · exact ⟨any.symm, rfl, rfl, gateway4.symm⟩
+    · exact ⟨any.symm, rfl, rfl, gateway6.symm⟩, .inl rfl, .inl rfl⟩
+
+theorem IpOwedKept.loopback {on : Bool} (run : Stack.set_loopback before on = ok next) :
+    IpOwedKept clocks before.ip.host next.ip.host := by
+  cases Library.ok_inj run; exact .config _ rfl rfl rfl
+
+theorem IpOwedKept.reassembly_timeout {time : U64} (run : Stack.set_reassembly_timeout_ms before time = ok next) :
+    IpOwedKept clocks before.ip.host next.ip.host := by
+  cases Library.ok_inj run; exact .config _ rfl rfl rfl
+
+end Stack
+
+#print axioms IpOwedKept.refused
+#print axioms IpOwedKept.release
+#print axioms IpOwedKept.join4
+#print axioms IpOwedKept.leave4
+#print axioms IpOwedKept.join6
+#print axioms IpOwedKept.leave6
+#print axioms IpOwedKept.loopback
+#print axioms IpOwedKept.reassembly_timeout
+
+end StackGlue.Poll

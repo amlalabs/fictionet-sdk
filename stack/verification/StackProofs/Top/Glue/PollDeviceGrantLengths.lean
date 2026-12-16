@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeLowerFrame
 import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTcpEthernetMatch
 import StackProofs.Top.Glue.PollUdpEthernetMatch
@@ -278,36 +279,6 @@ theorem link_emit_length {M A N O N6 R6 D6 OW OWU : Type}
       obtain ⟨s1, _, h⟩ := Library.bind_ok_inv h
       cases (Library.ok_pair_inj h).2
       exact ((Counted.len_index_mut_range_from h0).2 s1).trans (link_write_header_length hw)
-
-/-- `Ip.emit` preserves slice length unconditionally. -/
-theorem ip_emit_length {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {ip ip' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {now : U64} {out out' : Slice U8}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-      mem ip now out = ok (ip', out')) :
-    out'.length = out.length := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at h
-  obtain ⟨⟨_, host⟩, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨_, _⟩, hPop, h⟩ := Library.bind_ok_inv h
-  cases (Library.ok_pair_inj h).2
-  unfold fictionet_layer_ip.icmp.Icmp.pop_into at hPop
-  by_cases hZero : host.icmp.len = 0#usize
-  · simp only [hZero, ↓reduceIte] at hPop
-    exact congrArg Slice.length (Library.ok_pair_inj hPop).2.symm
-  · simp only [hZero, ↓reduceIte] at hPop
-    obtain ⟨_, _, hPop⟩ := Library.bind_ok_inv hPop
-    obtain ⟨m, _, hPop⟩ := Library.bind_ok_inv hPop
-    obtain ⟨_, _, hPop⟩ := Library.bind_ok_inv hPop
-    obtain ⟨_, hCopy, hPop⟩ := Library.bind_ok_inv hPop
-    obtain ⟨_, _, hPop⟩ := Library.bind_ok_inv hPop
-    cases (Library.ok_pair_inj hPop).2
-    by_cases hEq : out.len = m.len
-    · simp only [hEq, ↓reduceIte] at hCopy
-      iterate 3 obtain ⟨_, _, hCopy⟩ := Library.bind_ok_inv hCopy
-      exact (Counted.len_copy_from_slice hCopy).1
-    · simp only [hEq, ↓reduceIte] at hCopy
-      exact congrArg Slice.length (Library.ok_inj hCopy).symm
 
 private theorem ipv4_put64_length {out out' : Slice U8} {idx : Usize} {v : U64}
     (h : fictionet_proto_ip.ipv4.put64 out idx v = ok out') :

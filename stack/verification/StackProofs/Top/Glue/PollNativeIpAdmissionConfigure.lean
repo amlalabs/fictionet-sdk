@@ -34,7 +34,8 @@ structure NativeConfigure6Recheck (before after : StackEffect.StackIp R MB) (now
       Host.revalidate_owed (ipMem R MB) routed now .V6 = ok rechecked ∧
         after.host.icmp = rechecked.icmp)
 
-private theorem revalidate_ring_only {host after : StackDifftest.StackHost R MB} {now : U64}
+/-- The recheck writes the ring only. -/
+theorem revalidate_ring_only {host after : StackDifftest.StackHost R MB} {now : U64}
     {family : reasm.Version} (run : Host.revalidate_owed (ipMem R MB) host now family = ok after) :
     after = { host with icmp := after.icmp } := by
   unfold Host.revalidate_owed at run
