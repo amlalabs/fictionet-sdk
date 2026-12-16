@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollBareIpLoopbackIngress
 import StackProofs.Top.Glue.PollBareIpLoopbackEgress
 import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
@@ -110,7 +111,14 @@ theorem bare_ip_loopback_owned_send_and_sync
         packet.payload = octs (frame.val.drop 20) ∧
         (frame.val.drop 20).drop 8 = data.val ∧
         Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
-          packet.payload) := by
+          packet.payload ∧
+        (∃ d : fictionet_interface_datagrams.Datagram (Slice U8),
+          fictionet_layer_ip.v4.arrive (StackEffect.Tx.ipMem 7172#usize 6000#usize) next.stack.ip
+            (Machines.callNow next.stack.last_now) .Unicast frame = ok (.Up (.Upward (.Transport 17#u8 d)), next.stack.ip) ∧
+          d.packet = frame ∧ d.start = 20#u32 ∧ d.end = UScalar.cast .U32 frame.len ∧
+          d.endpoints = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address ∧
+          d.delivery = .Unicast ∧ d.source_class = .Unicast ∧ d.specific = .Destination ∧
+          d.link = .Unicast ∧ d.reply_allowed = true)) := by
   obtain ⟨fresh, s, makeIface, configure, addressing, mtu, source, medium, _, _, _, limits,
     now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady, turn, lower⟩ :=
     bare_ip_loopback_interface_configure sources ports stamp
@@ -228,6 +236,23 @@ theorem bare_ip_loopback_owned_send_and_sync
     touched := false
     called := false
     reported := false } }
+  have nextCount : afterSend.stack.ip.host.v4_len = 1#usize := by
+    rw [nextFrame]
+    exact ipReady.addressCount
+  have nextHead : afterSend.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr := by
+    rw [nextFrame]
+    exact ipReady.address
+  have nextLoopback : afterSend.stack.ip.host.config.loopback = true := by
+    rw [nextFrame]
+    change s.stack.ip.host.config.loopback = true
+    rw [ipReady.config]
+    rfl
+  have isUdp : packet.header.protocol.toNat = 17 := by
+    rw [proto]
+    unfold PROTOCOL
+    rfl
+  have receivedByIp := bare_ip_loopback_ipv4_arrive afterSend.stack.ip (Machines.callNow afterSend.stack.last_now)
+    frame packet nextCount nextHead nextLoopback framing ihl mf offset isUdp src dst
   have genPreserved : final.config_gen = afterSend.stack.config_gen := by
     change sent.config_gen = afterSend.stack.config_gen
     rw [nextFrame]
@@ -246,7 +271,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     tcpStep, ⟨afterSend, sent, final, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
       rfl, genPreserved, nextFrame, pollRun.trans complete,
       entireFrame, framing, ihl, ipLength.trans (congrArg UScalar.val frameSize).symm, df, mf, offset,
-      proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp⟩⟩
+      proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp, receivedByIp⟩⟩
   · exact congrArg Udp.source6 native
   · exact congrArg Udp.addresses native
   · exact congrArg Udp.size4_max native
