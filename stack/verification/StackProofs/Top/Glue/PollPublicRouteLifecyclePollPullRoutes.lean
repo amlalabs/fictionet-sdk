@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicRouteLifecycleIpArrive
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedUdpCount
@@ -247,6 +248,48 @@ theorem drain_link_up_keeps_installed_routes {U : Type} (upperInst : Upper U)
       exact hi1.trans ih
   exact hLoop hRun
 
+/-- The lower maintenance stages preserve the installed route table for any
+actual upper callback. -/
+theorem stack_poll_maintenance_now_keeps_installed_routes {U : Type} (upper : Upper U)
+    {before after : Stack R MB} {u u' : U} {changed : Bool}
+    (hMaint : Stack.poll_maintenance_now upper before u = ok (changed, after, u')) :
+    SameInstalledRoutes before.ip.host after.ip.host := by
+  unfold Stack.poll_maintenance_now at hMaint
+  obtain ⟨⟨_, lower, _⟩, pull, hMaint⟩ := Library.bind_ok_inv hMaint
+  obtain ⟨⟨_, _⟩, hsync6, hMaint⟩ := Library.bind_ok_inv hMaint
+  obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hMaint)
+  unfold Stack.pull at pull
+  obtain ⟨⟨drained, _⟩, hdrain, pull⟩ := Library.bind_ok_inv pull
+  pop pull
+  have lowerEq : drained = lower := congrArg (fun result => result.2.1) (Library.ok_inj pull)
+  have hLow : SameInstalledRoutes before.ip.host lower.ip.host := by
+    rw [← lowerEq]
+    split at hdrain
+    · exact drain_link_up_keeps_installed_routes upper hdrain
+    · obtain ⟨rfl, -⟩ := Library.ok_pair_inj hdrain; exact SameInstalledRoutes.refl _
+  unfold Stack.sync6 at hsync6
+  pop hsync6
+  split at hsync6
+  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hsync6; exact hLow
+  · obtain ⟨_, hcop, hsync6⟩ := Library.bind_ok_inv hsync6
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj hsync6
+    rw [(copied_preserves_layers hcop).2.1]
+    exact hLow
+
+/-- Standalone maintenance preserves the installed routes of the interface it
+reached after the pending configure decision. -/
+theorem PublicMaintenanceRun.keeps_configured_routes
+    {before timed configured after : iface.InterfaceOf R MB} {timestamp : time.Instant}
+    {records : List MaintenanceRecord} {lower : Stack R MB} {changed : Bool}
+    (stages : PublicMaintenanceRun before timestamp timed configured records lower changed after) :
+    SameInstalledRoutes configured.stack.ip.host after.stack.ip.host := by
+  obtain ⟨_, pull⟩ := maintenancePull_iff.mpr ⟨records, stages.pull⟩
+  have native : Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper configured.stack () =
+      ok (changed, after.stack, ()) := by
+    unfold Stack.poll_maintenance_now
+    simp only [pull, stages.sync, Std.bind_ok, Std.uncurry_apply_pair]
+  exact stack_poll_maintenance_now_keeps_installed_routes _ native
+
 theorem pull_phase_keeps_installed_routes
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {s s' : iface.InterfaceOf R MB} {ss ss' : Socks} {udpEmpty : Bool}
@@ -255,24 +298,7 @@ theorem pull_phase_keeps_installed_routes
   unfold iface.InterfaceOf.pull_phase at hPull
   obtain ⟨⟨chg, st1, ss1⟩, hMaint, hPull⟩ := Library.bind_ok_inv hPull
   simp only [Std.uncurry_apply_pair] at hPull
-  have hM : SameInstalledRoutes s.stack.ip.host st1.ip.host := by
-    rw [poll_maintenance_now_eq] at hMaint
-    obtain ⟨⟨lower, _⟩, hdrain, hMaint⟩ := Library.bind_ok_inv hMaint
-    pop hMaint
-    obtain ⟨⟨_, synced⟩, hsync6, hMaint⟩ := Library.bind_ok_inv hMaint
-    obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hMaint)
-    have hLow : SameInstalledRoutes s.stack.ip.host lower.ip.host := by
-      split at hdrain
-      · exact drain_link_up_keeps_installed_routes (socketUpper tcp udp) hdrain
-      · obtain ⟨rfl, -⟩ := Library.ok_pair_inj hdrain; exact SameInstalledRoutes.refl _
-    unfold Stack.sync6 at hsync6
-    pop hsync6
-    split at hsync6
-    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hsync6; exact hLow
-    · obtain ⟨_, hcop, hsync6⟩ := Library.bind_ok_inv hsync6
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj hsync6
-      rw [(copied_preserves_layers hcop).2.1]
-      exact hLow
+  have hM := stack_poll_maintenance_now_keeps_installed_routes (socketUpper tcp udp) hMaint
   cases chg with
   | false =>
     obtain ⟨-, rfl, -⟩ := Prod.mk.inj (Library.ok_inj hPull)
