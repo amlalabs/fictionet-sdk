@@ -16,9 +16,9 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem configure_add4_keeps_owed {before after : StackDifftest.StackHost R MB}
+private theorem configure_add4_address_frame {before after : StackDifftest.StackHost R MB}
     {cidr : Cidr4} {added : Bool} (run : Host.add4 (ipMem R MB) before cidr = ok (added, after)) :
-    after.icmp = before.icmp := by
+    after = { before with v4 := after.v4, v4_len := after.v4_len } := by
   unfold Host.add4 at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   cases limits : before.address_limits
@@ -34,12 +34,12 @@ private theorem configure_add4_keeps_owed {before after : StackDifftest.StackHos
       cases (Library.ok_pair_inj run).2
       rfl
 
-private theorem configure_loop1_keeps_owed (addrs : Array Cidr4 8#usize) (len : Usize) :
+private theorem configure_loop1_address_frame (addrs : Array Cidr4 8#usize) (len : Usize) :
     ∀ (fuel : Nat) (host : StackDifftest.StackHost R MB)
       (link : _) (broadcasts : Array U32 4#usize) (broadcastCount cursor : Usize) {out : _},
       len.val - cursor.val ≤ fuel →
       Stack.configure_loop1 addrs len host link broadcasts broadcastCount cursor = ok out →
-      out.1.icmp = host.icmp := by
+      out.1 = { host with v4 := out.1.v4, v4_len := out.1.v4_len } := by
   intro fuel
   induction fuel using Nat.strong_induction_on with
   | h fuel ih =>
@@ -74,9 +74,9 @@ private theorem configure_loop1_keeps_owed (addrs : Array Cidr4 8#usize) (len : 
         have activeVal : cursor.val < len.val := active
         rw [nextVal]
         omega
-      exact (ih _ less after linkNext broadcastNext countNext next (Nat.le_refl _) run).trans
-        ((congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) same).trans
-          (configure_add4_keeps_owed addedRun))
+      have nextFrame := ih _ less after linkNext broadcastNext countNext next (Nat.le_refl _) run
+      have addedFrame := configure_add4_address_frame addedRun
+      exact nextFrame.trans (by rw [same, addedFrame])
     · cases Library.ok_inj run
       rfl
 
@@ -93,9 +93,10 @@ theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack
       exact queueEq
     · have queueEq := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) hostEq
       exact queueEq
-  have addrsFrame : stages.hostV4.icmp = stages.hostTaken.icmp :=
-    configure_loop1_keeps_owed v4 stages.len4 stages.len4.val _ _ _ _ 0#usize
-      (by simp) stages.address4
+  have addresses := configure_loop1_address_frame v4 stages.len4 stages.len4.val _ _ _ _ 0#usize
+    (by simp) stages.address4
+  have addressesQueue := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) addresses
+  have addrsFrame : stages.hostV4.icmp = stages.hostTaken.icmp := addressesQueue
   obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback
     { stages.hostV4 with config := { stages.hostV4.config with gateway4 := routing.gateway4 } } routing
   have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
@@ -116,6 +117,67 @@ theorem NativeStackConfigureStages.keeps_owed_before_recheck {before out : Stack
     · have queueEq := congrArg (fun host : StackDifftest.StackHost R MB => host.icmp) updated
       exact queueEq
   exact keptFrame.trans (configuredFrame.trans (routeFrame.trans (addrsFrame.trans tookFrame)))
+
+private def configurePathMtu (host : StackDifftest.StackHost R MB) :=
+  (host.pmtu4, host.has_pmtu4, host.pmtu6, host.has_pmtu6, host.path_mtu_entries, host.now)
+
+/-- Installing new addresses and routes does not clear learned path MTUs.
+The actual returned stack preserves both tables, occupancy flags, geometry
+and the host clock at which those entries are interpreted. -/
+theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
+    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    out.ip.host.pmtu4 = before.ip.host.pmtu4 ∧ out.ip.host.has_pmtu4 = before.ip.host.has_pmtu4 ∧
+    out.ip.host.pmtu6 = before.ip.host.pmtu6 ∧ out.ip.host.has_pmtu6 = before.ip.host.has_pmtu6 ∧
+    out.ip.host.path_mtu_entries = before.ip.host.path_mtu_entries ∧ out.ip.host.now = before.ip.host.now := by
+  have took := native_configure_take_redirect4_readback
+    (before := before) (after := { before with ip := { before.ip with host := stages.hostTaken } })
+    stages.takeRedirect
+  have tookFrame : configurePathMtu stages.hostTaken = configurePathMtu before.ip.host := by
+    rcases took with ⟨_, _, hostEq⟩ | ⟨_, hostEq, _⟩
+    · have projected := congrArg configurePathMtu hostEq
+      exact projected
+    · have projected := congrArg configurePathMtu hostEq
+      exact projected
+  have addresses := configure_loop1_address_frame v4 stages.len4 stages.len4.val _ _ _ _ 0#usize
+    (by simp) stages.address4
+  have addressMtu := congrArg configurePathMtu addresses
+  have addressFrame : configurePathMtu stages.hostV4 = configurePathMtu stages.hostTaken :=
+    addressMtu
+  obtain ⟨_, _, _, _, routeRun, _⟩ := StackEffect.install_routes_readback
+    { stages.hostV4 with config := { stages.hostV4.config with gateway4 := routing.gateway4 } } routing
+  have routeEq := Library.ok_inj (stages.routes.symm.trans routeRun)
+  have routeFrame : configurePathMtu stages.routed = configurePathMtu stages.hostV4 := by
+    rw [routeEq]
+    rfl
+  obtain ⟨_, _, configured⟩ := native_configured_readback
+    (before := { before with ip := { before.ip with host := stages.routed } })
+    (after := { before with ip := stages.configured }) stages.configureIp
+  have configuredFrame : configurePathMtu stages.configured.host = configurePathMtu stages.routed :=
+    congrArg (fun ip : StackEffect.StackIp R MB => configurePathMtu ip.host) configured
+  have kept := native_configure_keep_redirect4_readback
+    (before := { before with ip := stages.configured })
+    (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
+  have keptFrame : configurePathMtu stages.keptRedirect = configurePathMtu stages.configured.host := by
+    rcases kept with unchanged | ⟨_, _, _, _, _, _, updated⟩
+    · have projected := congrArg configurePathMtu unchanged
+      exact projected
+    · have projected := congrArg configurePathMtu updated
+      exact projected
+  have rechecked := native_revalidate_owed_host_frame
+    (before := { before with ip := { before.ip with host := stages.keptRedirect } })
+    (after := { before with ip := { before.ip with host := stages.recheckedV4 } }) stages.recheckV4
+  have recheckMtu := congrArg configurePathMtu rechecked
+  have recheckFrame : configurePathMtu stages.recheckedV4 = configurePathMtu stages.keptRedirect :=
+    recheckMtu
+  have configuredV6 := native_configure6_field_frame (ipMem R MB) before.last_now
+    stages.valid6 routing.gateway6 stages.configure6
+  have v6Frame : configurePathMtu stages.configuredV6.host = configurePathMtu stages.recheckedV4 :=
+    congrArg (fun ip : StackEffect.StackIp R MB => configurePathMtu ip.host) configuredV6
+  rw [stages.returned_layers.2.1]
+  simpa only [configurePathMtu, Prod.mk.injEq] using
+    v6Frame.trans (recheckFrame.trans (keptFrame.trans
+      (configuredFrame.trans (routeFrame.trans (addressFrame.trans tookFrame)))))
 
 /-- A successful Stack.configure rechecks the original owed messages through
 IPv4 and then IPv6 on the same actual return. The ring retains the original IDs
