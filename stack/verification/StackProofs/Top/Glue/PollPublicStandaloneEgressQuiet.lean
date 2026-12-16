@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicStandaloneEgressAnswer
-import StackProofs.Top.Glue.PollDeviceGrantTrace
+import StackProofs.Top.Glue.PollDeviceTxTrace
 
 /-! # A `poll_egress` loop that left the bit clear gave the device no frame
 
