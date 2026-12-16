@@ -2061,8 +2061,9 @@ impl<M: Memory> Udp<M> {
     /// interface address (`awaits_source`), the socket is deferred at `now`
     /// and the datagram goes once the address is assigned; otherwise it is
     /// dropped and refused. A fitting datagram reports `SourceNotLocal`
-    /// when its named source was lost or its bootstrap permission ended.
-    /// The socket's sources are checked again (`Socket::check_source`),
+    /// when the host does not hold the source it names (RFC 1122 section
+    /// 3.3.4.2) or its bootstrap permission ended; one that does not fit
+    /// reports `DoesNotFit`. The socket's sources are checked again (`Socket::check_source`),
     /// the first datagram's among them, so
     /// the next send from a checked one never looks it up.
     #[cold]
@@ -2074,18 +2075,8 @@ impl<M: Memory> Udp<M> {
                 if unspecified_source(&m, &self.bootstrap) {
                     (false, false, fits)
                 } else {
-                    let withdrawn = matches!(
-                        m.entry,
-                        Entry::Outbound {
-                            source: SourceCheck::Withdrawn,
-                            ..
-                        }
-                    );
-                    (
-                        self.held_source(&m),
-                        self.awaits_source(&m),
-                        fits & withdrawn,
-                    )
+                    let named = same_family(&m.local, &m.remote) & !unspecified(&m.local);
+                    (self.held_source(&m), self.awaits_source(&m), fits & named)
                 }
             }
             None => (false, false, false),
@@ -2785,7 +2776,8 @@ impl<M: Memory> Layer for Udp<M> {
     /// while a SEND error awaits `pull`, when no non-deferred socket has a
     /// queued datagram, or when UDP may not send the next queued datagram
     /// as it stands (`sendable`) and it awaits `pull`, which lets it go
-    /// once its source is looked up or reports `SendRefusal::DoesNotFit`.
+    /// once its source is looked up or reports why it is refused
+    /// (`unsendable`).
     #[allow(
         clippy::inline_always,
         reason = "straight-line check keeps prepare inlined in the fused pass"

@@ -495,13 +495,15 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     );
     assert!(u.rows[0].tx.push(none, you, 4000, out(53), &[0; 29]));
     assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[7; 28]));
-    for _ in 0..3 {
+    for expected in [
+        UdpSendRefusal::SourceNotLocal,
+        UdpSendRefusal::DoesNotFit,
+        UdpSendRefusal::DoesNotFit,
+    ] {
         assert!(u.prepare(0).is_none());
         assert!(matches!(
             u.pull(0),
-            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                UdpSendRefusal::DoesNotFit
-            )))
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(reason))) if reason == expected
         ));
     }
     let h = u.prepare(0).expect("the last one fits");
@@ -539,7 +541,7 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
     assert!(matches!(
         u.pull(0),
         Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-            UdpSendRefusal::DoesNotFit
+            UdpSendRefusal::SourceNotLocal
         )))
     ));
     let h = u.prepare(0).expect("the second address is the host's");
@@ -815,7 +817,7 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
     assert!(u.rows[h].tx.push(other, you, 4000, entry, b"after"));
     for (data, expected, remaining) in [
         (b"before".as_slice(), UdpSendRefusal::SourceNotLocal, 1),
-        (b"after".as_slice(), UdpSendRefusal::DoesNotFit, 0),
+        (b"after".as_slice(), UdpSendRefusal::SourceNotLocal, 0),
     ] {
         let queue = &u.rows[h].tx;
         let queued = queue.front().expect("the next datagram remains queued");
@@ -2422,7 +2424,7 @@ fn a_datagram_goes_from_any_of_six_host_addresses() {
     assert!(matches!(
         u.pull(0),
         Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-            UdpSendRefusal::DoesNotFit
+            UdpSendRefusal::SourceNotLocal
         )))
     ));
     let h = u.prepare(0).expect("the sixth address is the host's");
