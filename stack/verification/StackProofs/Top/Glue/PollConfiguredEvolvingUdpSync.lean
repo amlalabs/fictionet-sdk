@@ -248,12 +248,12 @@ theorem StackUdpSourcesValid.configure
 
 /-- A generation check either retains a valid cache or refreshes it by copying
 the current IP address fields. -/
-theorem StackUdpSourcesValid.sync6
+theorem sync6_preserves_cache
     {R MB : Usize} {before out : Stack R MB} {changed : Bool}
-    (valid : StackUdpSourcesValid before)
+    {cache : Stack R MB → Prop} (valid : cache before)
     (returned : Stack.sync6 before = ok (changed, out))
-    (copied : ∀ {cached}, Stack.copied before = ok cached → StackUdpSourcesValid cached) :
-    StackUdpSourcesValid out := by
+    (copied : ∀ {cached}, Stack.copied before = ok cached → cache cached) :
+    cache out := by
   rw [StackGlue.sync6_readback_eq] at returned
   obtain ⟨config, _, branch⟩ := Library.bind_ok_inv returned
   by_cases same : config.changes = before.generation
@@ -265,6 +265,14 @@ theorem StackUdpSourcesValid.sync6
     rw [ok.injEq, Prod.mk.injEq] at tail
     rw [← tail.2]
     exact copied refreshed
+
+theorem StackUdpSourcesValid.sync6
+    {R MB : Usize} {before out : Stack R MB} {changed : Bool}
+    (valid : StackUdpSourcesValid before)
+    (returned : Stack.sync6 before = ok (changed, out))
+    (copied : ∀ {cached}, Stack.copied before = ok cached → StackUdpSourcesValid cached) :
+    StackUdpSourcesValid out :=
+  sync6_preserves_cache valid returned copied
 
 /-- Source validity after a configuration batch follows from the native IP
 relation on the actual returned IP state. -/
