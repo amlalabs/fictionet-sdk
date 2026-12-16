@@ -133,13 +133,17 @@ fn the_redirect_stays_across_a_change() {
 }
 
 fn redirect_goes_with_its_route<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
-    const R3: u8 = 0xfc;
+    const OTHER_ROUTER: u8 = 0xfc;
     start(&mut h);
     let u = redirected(&mut h, near(V4, R2));
-    h.routes(&[default_route(V4, R1), default_route(V6, R1), route(V4, R3)]);
+    h.routes(&[
+        default_route(V4, R1),
+        default_route(V6, R1),
+        route(V4, OTHER_ROUTER),
+    ]);
     h.run(2);
-    // R3 is the first hop now; back on R1's route nothing is left of the
-    // Redirect.
+    // The other router is the first hop now; back on R1's route nothing is
+    // left of the Redirect.
     h.routes(&[default_route(V4, R1), default_route(V6, R1)]);
     assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R1);
 }
