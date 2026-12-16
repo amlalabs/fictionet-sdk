@@ -71,6 +71,8 @@ structure BareIpLoopbackThreePoll4Outcome
   tcpNow : ss4.tcp.now = 0#u64
   tcpDueAt : ss4.tcp.due_at = 0#u64
   tcpCount : ss4.tcp.count = p3.ss3.tcp.count
+  tcpPending : ss4.tcp.pending = false
+  tcpRoomGiven : ss4.tcp.room_given = false
 
 /-- Compose the fourth public poll from the exact native ACK receive and the
 quiet native successor. The facade executes its actual pull, egress and sweep. -/
@@ -126,7 +128,7 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
       ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 receivedSockets pulledSockets finalSockets
       true true .SocketStateChanged p3.quiet3 p3.iface3Now p3.iface3Changed p3.ss3ConfigGen
       received pulled finished
-  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl, p3.ss3TcpPending, p3.ss3TcpRoomGiven⟩
 
 /-- The two actual established rows and final public poll are tied to
 the exact predecessor which emitted the final ACK. -/
@@ -142,6 +144,7 @@ structure BareIpLoopbackThreeTcpEstablishedOutcome (p3 : BareIpLoopbackThreePoll
   serverQuiet : LoopbackFinalAckServerQuiet server
   hostClock : host.clock = 0#u64
   hostNativeTurn : host.turn = 2#usize
+  hostMtu : host.device_mtu = 1500#u32
   hostGeneration : host.generation = 2#u64
   hostOwedLen : host.owed_len = 0#usize
   hostDeferredMask : host.deferred_mask = 0#u8
@@ -231,10 +234,20 @@ theorem bare_ip_loopback_three_tcp_poll4_with_timers
     calc
       host.cookie_sent_at = p3.ss3.tcp.host.cookie_sent_at := by nth_rw 1 [shape]
       _ = none := bare_ip_loopback_three_tcp_poll3_cookie_sent_at_none p3
+  have mtu : host.device_mtu = 1500#u32 := by
+    calc
+      host.device_mtu = p3.ss3.tcp.host.device_mtu := by nth_rw 1 [shape]
+      _ = 1500#u32 := by
+        rw [p3.ss3TcpHost, p3.ackTx.hostAfterEq]
+        change p2.synAckTx.hostAfter.device_mtu = 1500#u32
+        rw [p2.synAckTx.hostAfterEq]
+        change p1.ss1.tcp.host.device_mtu = 1500#u32
+        rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
+        exact opened.hostDeviceMtu
   have prepare := bare_ip_loopback_three_tcp_prepare_quiet p3 server host rows clock owed deferred turn
     prepared quiet closedWake
   obtain ⟨polled⟩ := bare_ip_loopback_three_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
-  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, generation, owed, deferred, prepared, noReports, cookie⟩, timers⟩
+  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, mtu, generation, owed, deferred, prepared, noReports, cookie⟩, timers⟩
 
 theorem bare_ip_loopback_three_tcp_poll4
     (p3 : BareIpLoopbackThreePoll3Outcome p2)

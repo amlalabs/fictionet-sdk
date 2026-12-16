@@ -16,6 +16,87 @@ variable {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
 variable {p1 : BareIpLoopbackPoll1SynOutcome opened}
 variable {p2 : BareIpLoopbackPoll2SynAckOutcome distinct p1}
 
+/-- The native pure ACK leaves the exact client row fields needed for the
+first data send. Updating ACK delay preserves each of these fields. -/
+theorem loopback_echo_initial_client_fields
+    {c : LoopbackTcpRow} {serverPort clientPort : U16}
+    {cliIss cliNext srvIss srvNext srvEdge : U64}
+    (row : LoopbackClientQuietEstabFields c serverPort clientPort cliIss cliNext srvIss srvNext srvEdge)
+    (sendSeqBound : cliNext.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val)
+    (prior : cliIss.val < cliNext.val) (edge : srvEdge.val = srvNext.val + 8192) :
+    let client := { c with settings.ack_delay_ms := 0#u64 }
+    LoopbackTcpEchoInitialFields client clientPort serverPort cliNext srvNext ∧
+      0#u64 < rtoMs client := by
+  let client := { c with settings.ack_delay_ms := 0#u64 }
+  have earlier : client.incarnation.send.iss.val < cliNext.val := by
+    change c.incarnation.send.iss.val < cliNext.val
+    rwa [row.sendIss]
+  have initial : (client.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 := by
+    intro bit
+    have readback := congrArg UScalar.val bit
+    rw [UScalar.val_and] at readback
+    change (c.incarnation.cold_mask.val &&& conn.COLD_IW.val) = 0 at readback
+    rw [row.initialWindow] at readback
+    exact (by unfold conn.COLD_IW; decide : conn.COLD_IW.val ≠ 0) readback
+  have timerFar : 0#u64 < seq.FAR := by
+    change 0 < seq.FAR.val
+    rw [seq.FAR_val]
+    decide
+  have rto : 0#u64 < rtoMs client := by
+    change 0 < (rtoMs client).val
+    rw [rtoMs_val]
+    have floor : 1000 ≤ client.incarnation.rtt.rto.val := row.rtoFloor
+    exact Nat.lt_min.mpr ⟨by omega, timerFar⟩
+  have fields : LoopbackTcpEchoInitialFields client clientPort serverPort
+      cliNext srvNext := by
+    refine {
+      sent := ⟨sendSeqBound, row.sendNext, row.sendMax, row.sendUna, row.recvNext, ?_,
+        row.receiveShift, row.resend, row.idle, ?_, ?_, row.state, row.keepAliveOwed,
+        row.reset, row.sendFin, row.retryEnd⟩
+      now := row.now
+      wake := ?_
+      ends := row.ends
+      txBaseSum := ?_
+      txMaxLen := ?_
+      recvCap := ?_
+      recvLen := row.recvBufLen
+      stampsOff := row.stamps
+      sendWindow := row.sendWindow
+      sendMss := row.sendMss
+      cwnd := ?_
+      issBound := ?_
+      nextNeIss := ?_
+      txWarm := row.coldTxClear
+      initial := initial
+      countZero := row.initialWndSent }
+    · change c.incarnation.recv.edge.val = _
+      rw [row.recvEdge, edge]
+      rfl
+    · change c.incarnation.timers.persist = _
+      rw [row.timers]; unfold conn.Timers.NONE; rfl
+    · change c.incarnation.timers.retransmit = _
+      rw [row.timers]; unfold conn.Timers.NONE; rfl
+    · change c.incarnation.timers.wake = _
+      rw [row.timers]; unfold conn.Timers.NONE; rfl
+    · rw [row.ends]
+      exact row.txBaseSum
+    · rw [row.ends, row.txMaxLen]
+      unfold fictionet_proto_tcp.segment.max_segment_len
+      rfl
+    · change c.recv_buffer.storage.val.length = _
+      rw [row.recvBufStorage]
+      exact loopback_tcp_buf_len
+    · change 1460 ≤ c.incarnation.congestion.cwnd.val
+      rw [row.cwnd]
+      decide
+    · have seqLimit : seq.LIMIT.val ≤ U64.max := by rw [seq.LIMIT_val, U64.max_eq]; decide
+      omega
+    · have clientNext : client.incarnation.send.next = cliNext := row.sendNext
+      intro eq
+      have same := congrArg UScalar.val (eq.symm.trans clientNext)
+      omega
+  exact ⟨fields, rto⟩
+
 /-- The first public echo poll uses the actual established pair and both
 native zero-delay options calls. No native queue or poll answer is assumed. -/
 theorem bare_ip_loopback_tcp_echo_first_after_established
@@ -52,71 +133,15 @@ theorem bare_ip_loopback_tcp_echo_first_after_established
     change p3.ackTx.clientQuiet.incarnation.send.iss.val < p2.cliNext64.val
     rw [row.sendIss, ← sameSeq, p1.synTx.nextVal]
     omega
-  have initial : (client.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 := by
-    intro bit
-    have readback := congrArg UScalar.val bit
-    rw [UScalar.val_and] at readback
-    change (p3.ackTx.clientQuiet.incarnation.cold_mask.val &&& conn.COLD_IW.val) = 0 at readback
-    rw [row.initialWindow] at readback
-    exact (by unfold conn.COLD_IW; decide : conn.COLD_IW.val ≠ 0) readback
+  have nativeBound : p1.synTx.next64.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val := by
+    rwa [sameSeq]
+  have prior : p1.synTx.iss64.val < p1.synTx.next64.val := by rw [p1.synTx.nextVal]; omega
+  obtain ⟨fields, rto⟩ := loopback_echo_initial_client_fields row nativeBound prior p3.srvEdgeVal
+  rw [sameSeq] at fields
   have timerFar : 0#u64 < seq.FAR := by
     change 0 < seq.FAR.val
     rw [seq.FAR_val]
     decide
-  have rto : 0#u64 < rtoMs client := by
-    change 0 < (rtoMs client).val
-    rw [rtoMs_val]
-    have floor : 1000 ≤ client.incarnation.rtt.rto.val := row.rtoFloor
-    exact Nat.lt_min.mpr ⟨by omega, timerFar⟩
-  have rcvEdge : client.incarnation.recv.edge.val = p2.synAckTx.srvNext64.val + 8192 := by
-    change p3.ackTx.clientQuiet.incarnation.recv.edge.val = _
-    rw [row.recvEdge, p3.srvEdgeVal]
-  have fields : LoopbackTcpEchoInitialFields client clientPort serverPort
-      p2.cliNext64 p2.synAckTx.srvNext64 := by
-    refine {
-      sent := ⟨sendSeqBound, row.sendNext.trans sameSeq, row.sendMax.trans sameSeq,
-        row.sendUna.trans sameSeq, row.recvNext, rcvEdge,
-        row.receiveShift, row.resend, row.idle, ?_, ?_, row.state, row.keepAliveOwed,
-        row.reset, row.sendFin, row.retryEnd⟩
-      now := row.now
-      wake := ?_
-      ends := row.ends
-      txBaseSum := ?_
-      txMaxLen := ?_
-      recvCap := ?_
-      recvLen := row.recvBufLen
-      stampsOff := row.stamps
-      sendWindow := row.sendWindow
-      sendMss := row.sendMss
-      cwnd := ?_
-      issBound := ?_
-      nextNeIss := ?_
-      txWarm := row.coldTxClear
-      initial := initial
-      countZero := row.initialWndSent }
-    · change p3.ackTx.clientQuiet.incarnation.timers.persist = _
-      rw [row.timers]; unfold conn.Timers.NONE; rfl
-    · change p3.ackTx.clientQuiet.incarnation.timers.retransmit = _
-      rw [row.timers]; unfold conn.Timers.NONE; rfl
-    · change p3.ackTx.clientQuiet.incarnation.timers.wake = _
-      rw [row.timers]; unfold conn.Timers.NONE; rfl
-    · rw [row.ends]
-      exact row.txBaseSum
-    · rw [row.ends, row.txMaxLen]
-      unfold fictionet_proto_tcp.segment.max_segment_len
-      rfl
-    · change p3.ackTx.clientQuiet.recv_buffer.storage.val.length = _
-      rw [row.recvBufStorage]
-      exact loopback_tcp_buf_len
-    · change 1460 ≤ p3.ackTx.clientQuiet.incarnation.congestion.cwnd.val
-      rw [row.cwnd]
-      decide
-    · have seqLimit : seq.LIMIT.val ≤ U64.max := by rw [seq.LIMIT_val, U64.max_eq]; decide
-      omega
-    · have clientNext : client.incarnation.send.next = p2.cliNext64 := row.sendNext.trans sameSeq
-      intro eq
-      have same := congrArg UScalar.val (eq.symm.trans clientNext)
-      omega
   have establishedClock : before.tcp.host = p4.host := p4.polled.tcpHost
   have synced : before.config_gen = p3.iface3.stack.config_gen :=
     p4.polled.configGen.trans p3.ss3ConfigGen
@@ -154,6 +179,7 @@ theorem bare_ip_loopback_tcp_echo_first_after_established
     (by intro spare impossible; cases impossible)
   exact ⟨serverEntry, clientEntry, serverRun, clientRun, next⟩
 
+#print axioms loopback_echo_initial_client_fields
 #print axioms bare_ip_loopback_tcp_echo_first_after_established
 
 end StackGlue.Poll
