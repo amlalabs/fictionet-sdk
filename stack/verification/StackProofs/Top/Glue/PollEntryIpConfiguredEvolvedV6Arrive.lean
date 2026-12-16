@@ -128,16 +128,22 @@ private theorem for_us6_loop_ev
         rw [hb, hdrop, List.any_cons, ← hmatch, hf, Bool.false_or, hk1']
     · exact hbase k (by scalar_tac)
 
-/-- `v6.Host.for_us6` directly on `IpEvolvedInv`. -/
-theorem for_us6_evolved
+/-- Exact native IPv6 classification from the address and group contents it
+reads, including the fixed all-nodes destinations. -/
+theorem for_us6_native_addr_groups
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (d : U128) :
+    {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
+    (addresses : ∃ addrs,
+      (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok addrs ∧
+      s.host.v6_len.val ≤ addrs.length ∧ addrs.val.take s.host.v6_len.val = e6)
+    (off : s.host.config.any_ip = false)
+    (groupsLen : s.host.groups6_len.val ≤ 8)
+    (groupsTake : s.host.groups6.val.take s.host.groups6_len.val = g6)
+    (multicast : ∀ g ∈ g6, g.val / 2 ^ 120 = 255) (d : U128) :
     v6.Host.for_us6 (StackEffect.Tx.ipMem R MB) s.host d ⦃ b =>
       b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ := by
   let mem := StackEffect.Tx.ipMem R MB
-  obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
+  obtain ⟨s6, hs6, hs6le, hs6eq⟩ := addresses
   unfold v6.Host.for_us6
   have hall1 : (d = v6.ALL_NODES_1) ↔ natBytes 16 d.val = allNodes1 := by
     rw [← natBytes_allNodes1_ev]
@@ -169,10 +175,10 @@ theorem for_us6_evolved
     rw [hs6, bind_ok]
     have hna : natBytes 16 d.val ≠ allNodes1 ∧ natBytes 16 d.val ≠ allNodes2 := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, hall1, hall2, not_or] at ha; exact ha
-    refine WP.spec_mono (for_us6_loop_ev mem s.host (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-      hinv.groups6Len d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
+    refine WP.spec_mono (for_us6_loop_ev mem s.host off
+      groupsLen d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
     intro b hb
-    rw [hb, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs6eq, hinv.groups6Take,
+    rw [hb, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs6eq, groupsTake,
       hostOf_own6, hostOf_groups6, Bool.eq_iff_iff]
     simp only [Bool.or_eq_true, Bool.and_eq_true, List.any_eq_true, beq_iff_eq, decide_eq_true_eq, hna.1, hna.2, false_or]
     constructor
@@ -184,7 +190,18 @@ theorem for_us6_evolved
       · exact Or.inl ⟨x, hx, Or.inl h1⟩
       · exact Or.inl ⟨x, hx, Or.inr h2⟩
       · have hgd' : g = d := UScalar.eq_of_val_eq (natBytes16_inj _ _ (u128_lt _) (u128_lt _) hgd).symm
-        subst hgd'; exact Or.inr ⟨(hinv.cfgOk.groups6_ok g hg).1, g, hg, rfl⟩
+        subst hgd'; exact Or.inr ⟨multicast g hg, g, hg, rfl⟩
+
+/-- `v6.Host.for_us6` directly on `IpEvolvedInv`. -/
+theorem for_us6_evolved
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (d : U128) :
+    v6.Host.for_us6 (StackEffect.Tx.ipMem R MB) s.host d ⦃ b =>
+      b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ :=
+  for_us6_native_addr_groups hinv.addr6 (by rw [hinv.cfgEq]; exact hinv.anyIpOff) hinv.groups6Len
+    hinv.groups6Take (fun g member => (hinv.cfgOk.groups6_ok g member).1) d
 
 /-- Combined evolved postcondition of `v6.arrive` on `IpEvolvedInv`. -/
 def ArriveBody6Evolved
