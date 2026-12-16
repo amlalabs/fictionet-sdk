@@ -3,8 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.v4_HEADER
-public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
-public import FictionetLayerIp.Groups.NO_PMTU4
 public import FictionetLayerIp.Groups.Host_mtu6
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
@@ -46,12 +44,7 @@ def Ip.configured
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let (s, as_mut_back) ←
-    memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
-      self.host.pmtu4
-  let s1 ← core.slice.Slice.fill PathMtu4.Insts.CoreCloneClone s NO_PMTU4
   let (i, _) ← payload_limits self.host.config.mtu
-  let t := as_mut_back s1
   let i1 ←
     Host.mtu6 memoryMemoryInst
       {
@@ -62,9 +55,7 @@ def Ip.configured
           last4_until := core.num.U64.MAX,
           last6_until := core.num.U64.MAX,
           redirect4_set := false,
-          redirect4_gw := 0#u32,
-          has_pmtu4 := false,
-          pmtu4 := t
+          redirect4_gw := 0#u32
       }
   let (_, i2) ← payload_limits i1
   ok
@@ -81,9 +72,7 @@ def Ip.configured
               last4_until := core.num.U64.MAX,
               last6_until := core.num.U64.MAX,
               redirect4_set := false,
-              redirect4_gw := 0#u32,
-              has_pmtu4 := false,
-              pmtu4 := t
+              redirect4_gw := 0#u32
           }
     }
 

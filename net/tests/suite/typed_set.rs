@@ -207,7 +207,7 @@ fn a_placed_datagram_goes_only_once_written() {
 }
 
 #[test]
-fn a_refused_place_gives_up_the_one_before() {
+fn a_refused_place_keeps_the_one_before() {
     let (mut a, mut b) = links();
     let (mut ia, mut ib) = (interface(&mut a, 1), interface(&mut b, 2));
     let (ca, cb) = (limits(1, 0, 1), limits(2, 0, 1));
@@ -223,18 +223,14 @@ fn a_refused_place_gives_up_the_one_before() {
     assert!(sa.udp_mut().send_room(ua, 1 << 20, &to).is_err());
     assert_eq!(
         sa.udp_mut().send_written(ua),
-        Err(UdpSendError::InvalidCount),
-        "the refused send gave the earlier place up"
+        Ok(()),
+        "the refused call left the earlier place"
     );
     for ms in 0..50 {
         ia.poll(Instant::from_millis(ms), &mut a, &mut sa);
         ib.poll(Instant::from_millis(ms), &mut b, &mut sb);
     }
-    assert_eq!(a.sent, 0);
-    assert_eq!(
-        sb.udp_mut().recv(ub).map(|_| ()),
-        Err(UdpRecvError::WouldBlock)
-    );
+    assert_eq!(sb.udp_mut().recv(ub).unwrap().0, b"old!");
 }
 
 #[test]

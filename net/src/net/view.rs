@@ -386,7 +386,10 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     /// # Errors
     ///
     /// `WouldBlock` when none waits; `Truncated` when it is longer than
-    /// `out`: nothing is copied and the datagram is taken.
+    /// `out`: nothing is copied and the datagram stays the oldest, so the
+    /// same call gives `Truncated` again. [`Self::peek`] gives its length,
+    /// for a buffer that holds it; `recv_from_with(|_, _| ())` drops it.
+    /// Linux's `recv` cuts it short instead and loses the rest.
     #[inline]
     pub fn recv_from(&mut self, out: &mut [u8]) -> Result<(usize, UdpMetadata), Error> {
         match self.table.recv_slice(self.h, out) {
@@ -440,11 +443,13 @@ impl<'a, UM: UdpMemory> Udp<'a, UM> {
     }
 
     /// The `len` octets of the next datagram to `to`, for [`Self::commit`]:
-    /// the zero-copy send in two calls. Another send gives the place up.
+    /// the zero-copy send in two calls. Another send, or a place given anew,
+    /// gives the place up.
     ///
     /// # Errors
     ///
-    /// As [`Self::send_to`].
+    /// As [`Self::send_to`]. An earlier place not yet committed stays, with
+    /// what was written there.
     #[inline]
     pub fn reserve(&mut self, len: usize, to: impl Into<UdpMetadata>) -> Result<&mut [u8], Error> {
         let to = to.into();

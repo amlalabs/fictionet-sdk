@@ -4,8 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_holds6_loop
-public import FictionetLayerIp.Groups.Host_next_hop6
+public import FictionetLayerIp.Groups.Host_is_direct4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,10 +25,10 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::hop6]:
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::next_hop4_for]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
-def Host.hop6
+def Host.next_hop4_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -40,29 +39,15 @@ def Host.hop6
   Clause0_PathMtu6)
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (source : fictionet_core.addresses.Address) (destination : Std.U128) :
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (source : Std.U32)
+  (destination : Std.U32) (tos : Std.U8) :
   Result (Option fictionet_core.addresses.Address)
   := do
-  match source with
-  | fictionet_core.addresses.Address.V4 _ => ok none
-  | fictionet_core.addresses.Address.V6 s =>
-    let src ← lift (core.num.U128.from_be_bytes s)
-    let (i, i1, o) := self.last6
-    match o with
-    | none =>
-      let b ← Host.holds6 memoryMemoryInst self src
-      if b
-      then Host.next_hop6 memoryMemoryInst self destination
-      else ok none
-    | some hop =>
-      if (i = src) && (i1 = destination)
-      then let a ← fictionet_core.addresses.Address.v6 hop
-           ok (some a)
-      else
-        let b ← Host.holds6 memoryMemoryInst self src
-        if b
-        then Host.next_hop6 memoryMemoryInst self destination
-        else ok none
+  let o ←
+    Host.next_hop4_for_at memoryMemoryInst self source destination tos self.now
+  match o with
+  | none => ok none
+  | some hop => let a ← fictionet_core.addresses.Address.v4 hop
+                ok (some a)
 
 end fictionet_layer_ip

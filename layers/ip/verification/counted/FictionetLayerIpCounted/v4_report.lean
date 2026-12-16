@@ -6,6 +6,7 @@ public import FictionetLayerIpCounted.v4_Cast4
 public import FictionetLayerIpCounted.v4_ICMP
 public import FictionetLayerIpCounted.v4_is_icmp_error
 public import FictionetLayerIpCounted.v4_source_allowed_by_prefix4
+public import FictionetLayerIpCounted.v4_taken
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -89,6 +90,44 @@ def v4.report
         else _root_.Counted.C.pure { host with limit4 := l }
   else _root_.Counted.C.pure host
 
+def v4.refused
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
+  (why : Refused) :
+  C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  := counted_do
+  _root_.Counted.tick.{0}
+  let o ← v4.taken p
+  match o with
+  | none => _root_.Counted.C.pure host
+  | some h =>
+    if h.protocol = v4.ICMP
+    then _root_.Counted.C.pure host
+    else
+      let code ←
+        match why with
+        | Refused.Protocol => _root_.Counted.C.pure 2#u8
+        | Refused.Port => _root_.Counted.C.pure 3#u8
+      let s ←
+        _root_.Counted.lift (core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+          { «end» := h.total_len })
+      v4.report memoryMemoryInst host now cast h s
+        (fictionet_proto_ip.icmp.Message.V4DestinationUnreachable code
+        fictionet_proto_ip.icmp.NextHopMtu.Unused)
+
 theorem v4.report.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -154,5 +193,62 @@ theorem v4.report.erase
   (error : fictionet_proto_ip.icmp.Message)  :
     Erases (fictionet_layer_ip.v4.report memoryMemoryInst host now cast h d error) (v4.report memoryMemoryInst host now cast h d error) :=
   Erases.of (v4.report.up memoryMemoryInst host now cast h d error) (v4.report.down memoryMemoryInst host now cast h d error)
+
+theorem v4.refused.up
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
+  (why : Refused)  :
+    Up (fictionet_layer_ip.v4.refused memoryMemoryInst host now cast p why) (v4.refused memoryMemoryInst host now cast p why) := by
+  have := @fictionet_layer_ip.Counted.v4.taken.up
+  have := @fictionet_layer_ip.Counted.v4.report.up
+  unfold fictionet_layer_ip.v4.refused v4.refused
+  count_walk
+
+theorem v4.refused.down
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
+  (why : Refused)  :
+    Down (fictionet_layer_ip.v4.refused memoryMemoryInst host now cast p why) (v4.refused memoryMemoryInst host now cast p why) := by
+  have := @fictionet_layer_ip.Counted.v4.taken.down
+  have := @fictionet_layer_ip.Counted.v4.report.down
+  unfold fictionet_layer_ip.v4.refused v4.refused
+  count_walk
+
+theorem v4.refused.erase
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
+  (why : Refused)  :
+    Erases (fictionet_layer_ip.v4.refused memoryMemoryInst host now cast p why) (v4.refused memoryMemoryInst host now cast p why) :=
+  Erases.of (v4.refused.up memoryMemoryInst host now cast p why) (v4.refused.down memoryMemoryInst host now cast p why)
 
 end fictionet_layer_ip.Counted

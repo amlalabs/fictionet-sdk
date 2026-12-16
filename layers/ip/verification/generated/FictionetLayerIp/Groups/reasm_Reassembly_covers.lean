@@ -21,7 +21,7 @@ public import FictionetLayerIp.Groups.reasm_all_marked_tail_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly_keep_headers
 public import FictionetLayerIp.Groups.reasm_Overlaps
 public import FictionetLayerIp.Groups.reasm_Placed
-public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
+public import FictionetLayerIp.Groups.v4_handle_redirect
 public import FictionetLayerIp.Groups.v4_source_routed_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

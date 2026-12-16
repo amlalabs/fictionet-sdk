@@ -38,7 +38,7 @@ pub enum Error {
     Finished,
     /// A count past the room reserved or the octets available.
     InvalidCount,
-    /// The datagram is longer than the buffer given; it was taken.
+    /// The datagram is longer than the buffer given; it stays in the queue.
     Truncated,
     /// The datagram is longer than the interface sends whole.
     TooLarge,

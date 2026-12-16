@@ -32,9 +32,11 @@
 //! does not close its socket; the compiler warns on a handle left unused.
 //! [`Net::close`] takes the handle: a stream closes gracefully, its FIN
 //! sent after the queued data at a later poll, and its row is free once
-//! the connection has closed, which takes further polls; a listener or a
-//! UDP socket is removed at once. [`Net::abort`] resets a stream. A
-//! refused close gives the handle back in [`SocketError`].
+//! the connection has closed, which takes further polls; a listener is
+//! removed at once. A UDP socket's port is free at once; the datagrams it
+//! queued go at the following polls, and its row is free once each has gone
+//! or been refused, at once when there are none. [`Net::abort`] resets a
+//! stream. A refused close gives the handle back in [`SocketError`].
 //!
 //! Dropping the `Net` drops every socket with it and sends nothing: no FIN
 //! and no reset leave, so a peer learns of it only by its own timeouts.
@@ -607,10 +609,11 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// # Errors
     ///
-    /// `Full` when no row is free, `InUse` when another socket holds the
-    /// port for the address, `NotLocal` for an address the interface does
-    /// not hold, `Unaddressable` when no ephemeral port is free; the row is
-    /// free again then.
+    /// `Full` when no row is free (a closed socket keeps its row while its
+    /// datagrams wait to go: see [`Self::close`]), `InUse` when another
+    /// socket holds the port for the address, `NotLocal` for an address the
+    /// interface does not hold, `Unaddressable` when no ephemeral port is
+    /// free; the row is free again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn bind_udp(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
         self.bind_udp_with(local, |_| {})
@@ -724,7 +727,19 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// Closes the socket and gives its handle up. A stream closes
     /// gracefully: the FIN goes after the queued data at a later poll, and
     /// its row is free once the connection has closed, which takes further
-    /// polls. A listener or UDP socket is removed at once.
+    /// polls. A listener is removed at once.
+    ///
+    /// A UDP socket's port is free at once, and what it received and had not
+    /// been read is gone. The datagrams it queued are not sent here and not
+    /// dropped: the following polls send them in order, after the neighbor's
+    /// address is known as for an open socket. Its row is free once each has
+    /// gone or been refused (at once when there are none), so until then
+    /// [`Self::bind_udp`] may answer `Full`: give [`Limits::udp`] a row more
+    /// when a program closes a socket and opens the next before it polls. No
+    /// one is told of a datagram refused after the close, or of an ICMP
+    /// error about one. A datagram [`Self::send_broadcast`] queued from
+    /// 0.0.0.0 is refused once its [`BootstrapSocket`] is closed: poll
+    /// before closing it.
     ///
     /// # Errors
     ///

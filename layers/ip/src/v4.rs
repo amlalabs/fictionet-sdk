@@ -26,7 +26,7 @@ const ICMP: u8 = 1;
 /// and 3.2.1.2: "MUST silently discard"; RFC 791 3.1, its options; RFC
 /// 1122 3.2.1.8 (c), no source route that is not complete).
 #[cfg_attr(not(feature = "small"), inline(always))]
-fn taken(p: &[u8]) -> Option<V4> {
+pub fn taken(p: &[u8]) -> Option<V4> {
     match ipv4::decode(p, Direction::Deliver) {
         Ok(h) => Some(h),
         Err(_) => None,
@@ -474,7 +474,7 @@ pub fn broadcast_hop4<M: Memory>(host: &Host<M>, address: u32) -> bool {
 
 /// Whether `gateway` lies on a connected subnet of one of `host`'s IPv4
 /// addresses (RFC 1122 section 3.2.2.2).
-fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
+pub fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
     let addresses = host.v4.as_ref();
     let mut at = 0;
     let mut hit = false;

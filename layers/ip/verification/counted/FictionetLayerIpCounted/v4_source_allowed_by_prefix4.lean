@@ -2,10 +2,10 @@
 module
 public import FictionetLayerIp.Groups.v4_source_allowed_by_prefix4
 public import FictionetLayerIpCounted.Host_has_group4
+public import FictionetLayerIpCounted.Host_holds4_loop
 public import FictionetLayerIpCounted.reasm_Reassembly_base
 public import FictionetLayerIpCounted.reasm_Reassembly_slot
 public import FictionetLayerIpCounted.v4_Cast4
-public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
 public import FictionetLayerIpCounted.v4_ICMP
 public import FictionetLayerIpCounted.v4_broadcast_of
 public import FictionetLayerIpCounted.v4_is_icmp_error

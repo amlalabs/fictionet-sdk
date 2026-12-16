@@ -307,7 +307,8 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     ///
     /// # Errors
     ///
-    /// `Full` when no row is free.
+    /// `Full` when no row is free: each has a socket, or a closed one's
+    /// datagrams still to send.
     pub fn add_udp(&mut self) -> Result<UdpHandle, Full> {
         self.udp.add()
     }
@@ -341,16 +342,20 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         Ok(())
     }
 
-    /// Removes the UDP socket `h`: its binding, its queues, its error and
-    /// its permission to acquire IPv4 go with it.
+    /// Closes the UDP socket `h`: its handle names nothing from now on, and
+    /// its binding, the datagrams it received, its error and its permission
+    /// to acquire IPv4 go with it. The datagrams it queued to send go at the
+    /// following polls (one from 0.0.0.0, which only the permission let go,
+    /// is refused there), and the row is free again once each has gone or
+    /// been refused: at once when there are none. Until then
+    /// [`Self::add_udp`] may answer `Full`. A refusal of one of them or an
+    /// ICMP error about one is dropped, since no handle can read it.
     ///
     /// # Errors
     ///
     /// `InvalidHandle` when `h` names no live socket.
     pub fn remove_udp(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
-        let at = self.udp.row_of(h)?;
-        self.udp.remove(at);
-        Ok(())
+        self.udp.close(h)
     }
 
     /// The TCP table, to read.

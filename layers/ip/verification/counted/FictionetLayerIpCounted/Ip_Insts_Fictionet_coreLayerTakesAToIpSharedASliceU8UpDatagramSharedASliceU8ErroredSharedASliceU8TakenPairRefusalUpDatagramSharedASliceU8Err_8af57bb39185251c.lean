@@ -3,7 +3,7 @@ module
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_8af57bb39185251c
 public import FictionetLayerIpCounted.Host_tick
 public import FictionetLayerIpCounted.Refused
-public import FictionetLayerIpCounted.v4_taken
+public import FictionetLayerIpCounted.v4_report
 public import FictionetLayerIpCounted.v6_refused
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

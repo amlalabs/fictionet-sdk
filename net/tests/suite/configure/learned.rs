@@ -1,0 +1,174 @@
+//! What the host learned of a path stays across a change that does not
+//! concern it: the path MTU (RFC 1191 section 3: no larger datagram "less
+//! than 5 minutes after a Datagram Too Big message"), and a Redirect (RFC
+//! 1122 section 3.2.2.2) while its path still goes through the router that
+//! sent it and its gateway is on a connected network.
+
+use fictionet_net::UdpSocket;
+use fictionet_net::wire::{IpCidr, IpEndpoint};
+use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+
+use super::held::{CHANGES, Change, apply, start};
+use super::{
+    Family, Host, ICMP, ICMP6, OWN, R1, R2, UDP, V4, V6, both, cidr, default_route, far, frame,
+    near, octets, route,
+};
+
+/// Sends a datagram of `len` octets past the routers; the station the one
+/// that left went to, and the packet.
+fn send<TM: TcpMemory, UM: UdpMemory>(
+    h: &mut Host<TM, UM>,
+    u: &UdpSocket,
+    family: Family,
+    len: usize,
+) -> Option<(u8, Vec<u8>)> {
+    h.sent.clear();
+    let _ = h
+        .net
+        .udp(u)
+        .send_to(&vec![9; len], IpEndpoint::new(far(family), 5000));
+    h.run(20);
+    let _ = h.net.udp(u).take_error();
+    let sent = h.sent.iter().find(|s| s.protocol == UDP)?;
+    assert_eq!(sent.dst, far(family));
+    Some((sent.station, sent.packet.clone()))
+}
+
+fn limit<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>, family: Family, own: u8) -> usize {
+    h.net
+        .iface()
+        .udp_max_sizes(near(family, own), far(family), 0)
+        .1
+}
+
+/// The router `R1` reports that `packet` does not fit a link of `mtu`.
+fn too_big(family: Family, packet: &[u8], mtu: u16) -> Vec<u8> {
+    let [a, b] = mtu.to_be_bytes();
+    let (protocol, mut m, quote) = match family {
+        V4 => (ICMP, vec![3, 4, 0, 0, 0, 0, a, b], 28),
+        V6 => (ICMP6, vec![2, 0, 0, 0, 0, 0, a, b], 1200),
+    };
+    m.extend(&packet[..quote]);
+    frame(R1, (near(family, R1), near(family, OWN)), protocol, 64, m)
+}
+
+/// The router `R1` sends the datagram `packet` quotes to `gateway`.
+fn redirect(gateway: fictionet_net::wire::IpAddress, packet: &[u8]) -> Vec<u8> {
+    let mut m = vec![5, 1, 0, 0];
+    m.extend(octets(gateway));
+    m.extend(&packet[..28]);
+    frame(R1, (near(V4, R1), near(V4, OWN)), ICMP, 64, m)
+}
+
+fn path_mtu_stays<TM: TcpMemory, UM: UdpMemory>(
+    mut h: Host<TM, UM>,
+    family: Family,
+    change: Change,
+) {
+    start(&mut h);
+    let u = h.net.bind_udp(4000).unwrap();
+    let whole = send(&mut h, &u, family, 1400).expect("fits the link").1;
+    let mtu = if family == V4 { 700 } else { 1300 };
+    h.arrives(too_big(family, &whole, mtu));
+    h.run(2);
+    let learned = limit(&h, family, OWN);
+    assert!(learned < 1400, "learned {learned}");
+    apply(&mut h, change);
+    h.run(2);
+    let own = if (change == Change::Ipv4AddressReplaced) & (family == V4) {
+        3
+    } else {
+        OWN
+    };
+    assert_eq!(limit(&h, family, own), learned, "{family:?} {change:?}");
+    assert_eq!(
+        send(&mut h, &u, family, 1400),
+        None,
+        "{family:?} {change:?}"
+    );
+}
+
+/// The host follows a Redirect from `R1` to `gateway`.
+fn redirected<TM: TcpMemory, UM: UdpMemory>(
+    h: &mut Host<TM, UM>,
+    gateway: fictionet_net::wire::IpAddress,
+) -> UdpSocket {
+    let u = h.net.bind_udp(4000).unwrap();
+    let (first, packet) = send(h, &u, V4, 100).expect("sent");
+    assert_eq!(first, R1);
+    h.arrives(redirect(gateway, &packet));
+    h.run(2);
+    u
+}
+
+fn redirect_stays<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, change: Change) {
+    start(&mut h);
+    let u = redirected(&mut h, near(V4, R2));
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");
+    apply(&mut h, change);
+    // A datagram from the address that replaced the Redirect's is on a
+    // path of its own.
+    let expected = if change == Change::Ipv4AddressReplaced {
+        R1
+    } else {
+        R2
+    };
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, expected, "{change:?}");
+}
+
+#[test]
+fn the_path_mtu_stays_across_a_change() {
+    for change in CHANGES {
+        for family in [V4, V6] {
+            both!(path_mtu_stays(family, change));
+        }
+    }
+}
+
+#[test]
+fn the_redirect_stays_across_a_change() {
+    for change in CHANGES {
+        both!(redirect_stays(change));
+    }
+}
+
+fn redirect_goes_with_its_route<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    const R3: u8 = 0xfc;
+    start(&mut h);
+    let u = redirected(&mut h, near(V4, R2));
+    h.routes(&[default_route(V4, R1), default_route(V6, R1), route(V4, R3)]);
+    h.run(2);
+    // R3 is the first hop now; back on R1's route nothing is left of the
+    // Redirect.
+    h.routes(&[default_route(V4, R1), default_route(V6, R1)]);
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R1);
+}
+
+fn redirect_goes_with_its_route_out<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    start(&mut h);
+    let u = redirected(&mut h, near(V4, R2));
+    h.routes(&[default_route(V6, R1)]);
+    assert_eq!(send(&mut h, &u, V4, 100), None, "no route is left");
+}
+
+fn redirect_goes_with_its_network<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
+    let other = |last| fictionet_net::wire::IpAddress::v4(10, 1, 0, last);
+    start(&mut h);
+    let second = IpCidr::new(other(OWN), 24).unwrap();
+    h.addresses(&[cidr(V6, OWN), cidr(V4, OWN), second]);
+    let u = redirected(&mut h, other(R2));
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R2, "followed");
+    h.addresses(&[cidr(V6, OWN), cidr(V4, OWN)]);
+    assert_eq!(send(&mut h, &u, V4, 100).unwrap().0, R1);
+}
+
+#[test]
+fn a_redirect_goes_when_its_path_has_another_first_hop() {
+    both!(redirect_goes_with_its_route());
+    both!(redirect_goes_with_its_route_out());
+}
+
+#[test]
+fn a_redirect_goes_when_its_gateway_is_on_no_connected_network() {
+    both!(redirect_goes_with_its_network());
+}

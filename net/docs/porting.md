@@ -31,7 +31,16 @@ what prints with `{}`, and what dropping the network does.
   FIN goes after the data, at a later poll) and gives the handle up, as
   lwIP's `tcp_close`; `net.abort(stream)` resets, as `tcp_abort`. The
   view's `shutdown()` is smoltcp's `close`: FIN, keep reading, keep the
-  handle.
+  handle. Closing a UDP socket frees its port and drops what it received,
+  but not what it queued: the following polls send it, where smoltcp's
+  `close` empties both buffers. Its row is free once the last datagram has
+  gone or been refused; until then `net.bind_udp` may give `Full`.
+- **A call that fails keeps the datagram.** `recv_from` into a buffer that
+  is too small answers `Truncated` and leaves the datagram queued, where
+  smoltcp's `recv_slice` drops it and Linux's `recv` cuts it short and loses
+  the rest. A loop that skips errors would meet it again: take its length
+  from `peek()` and read it, or drop it with `recv_from_with(|_, _| ())`. A
+  `reserve` that fails keeps the place reserved before it.
 - **Memory is sized once.** [`Limits`](crate::Limits) sets how many TCP and
   UDP rows a network has and their buffer sizes; every socket of a protocol
   has the same buffers. `Net::new` allocates once;

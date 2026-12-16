@@ -40,7 +40,7 @@ use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, Tcp
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
     Limits as IpLimits, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6,
-    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
+    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS, Version,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -363,6 +363,7 @@ impl Layers {
         ) {
             return false;
         }
+        let redirect = self.ip.host.take_redirect4(now);
         self.ip.host.v4_len = 0;
         while self.link.addresses_len > 0 {
             let held = self.link.addresses[0];
@@ -377,17 +378,6 @@ impl Layers {
             self.link.address4(Address4Request::Install(cidr.address));
         }
         self.link.set_ipv4_broadcasts(&broadcasts);
-        for cidr in &addrs6[..len6] {
-            self.link.request(
-                now,
-                AddressRequest::Install {
-                    address: cidr.address,
-                    anycast: false,
-                    preferred_lifetime: None,
-                    valid_lifetime: None,
-                },
-            );
-        }
         let mut at = 0;
         while at < self.link.nd.own_len {
             let held = self.link.nd.own[at].address;
@@ -395,6 +385,19 @@ impl Layers {
                 at += 1;
             } else {
                 self.link.request(now, AddressRequest::Withdraw(held));
+            }
+        }
+        for cidr in &addrs6[..len6] {
+            if self.link.nd.own_place(cidr.address) == self.link.nd.own_len {
+                self.link.request(
+                    now,
+                    AddressRequest::Install {
+                        address: cidr.address,
+                        anycast: false,
+                        preferred_lifetime: None,
+                        valid_lifetime: None,
+                    },
+                );
             }
         }
         self.ip.host.config.gateway4 = routing.gateway4;
@@ -407,6 +410,8 @@ impl Layers {
             let _ = self.ip.host.add_route6(*r);
         }
         self.ip.configured();
+        self.ip.host.keep_redirect4(now, redirect);
+        self.ip.host.revalidate_owed(now, Version::V4);
         self.ip.configure6(now, &addrs6[..len6], routing.gateway6);
         self.copied();
         true

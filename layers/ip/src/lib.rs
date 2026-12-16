@@ -191,6 +191,21 @@ pub struct Configured6 {
     pub changes: u64,
 }
 
+impl Configured6 {
+    /// Whether the link reported `address` unique, and whether deprecated:
+    /// neither when it is not configured.
+    const fn reported(&self, address: u128) -> (bool, bool) {
+        let mut at = 0;
+        while at < self.len {
+            if self.addresses[at].address == address {
+                return (self.assigned[at], self.deprecated[at]);
+            }
+            at += 1;
+        }
+        (false, false)
+    }
+}
+
 /// No IPv6 address configured and no router.
 pub const NO_CONFIGURED6: Configured6 = Configured6 {
     addresses: [NO_CIDR6; CONFIGURED6],
@@ -481,6 +496,17 @@ pub const fn mask6(prefix: u8) -> u128 {
     } else {
         u128::MAX << (128 - prefix)
     }
+}
+
+/// A learned IPv4 Redirect (RFC 1122 section 3.2.2.2) while the addresses
+/// and routes change ([`Host::take_redirect4`], [`Host::keep_redirect4`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Redirect4 {
+    source: u32,
+    destination: u32,
+    tos: u8,
+    gateway: u32,
+    router: Option<u32>,
 }
 
 /// The host's IP state apart from reassembly.
@@ -892,18 +918,22 @@ impl<M: Memory> Host<M> {
         }
     }
 
-    /// Rechecks owed IPv6 packets after changing the assigned addresses or
-    /// router. Retained packets keep their octets and queue order.
+    /// Rechecks the owed messages of `family` after its addresses or routes
+    /// changed. One whose source the host may no longer send from is dropped
+    /// (RFC 1122 section 3.2.1.3: "When a host sends any datagram, the IP
+    /// source address MUST be one of its own IP addresses"; RFC 4862 section
+    /// 5.5.4), as is one left without a next hop. The others keep their
+    /// octets and their order and go by the next hop of the new routes.
     #[cold]
     #[inline(never)]
-    pub fn revalidate_owed6(&mut self, now: u64) {
+    pub fn revalidate_owed(&mut self, now: u64, family: Version) {
         let now = now.max(self.now);
         let mut kept = 0;
         let mut index = 0;
         while index < self.icmp.len {
             let from = self.icmp.place(index);
             let message = self.icmp.queue.as_ref()[from];
-            let hop = self.revalidated_owed_hop(from, message.hop, now);
+            let hop = self.revalidated_owed_hop(family, from, message.hop, now);
             if let Some(hop) = hop {
                 let to = self.icmp.place(kept);
                 if kept != index {
@@ -917,18 +947,121 @@ impl<M: Memory> Host<M> {
         self.icmp.len = kept;
     }
 
-    fn revalidated_owed_hop(&self, at: usize, old: Address, now: u64) -> Option<Address> {
-        if matches!(old, Address::V4(_)) {
-            return Some(old);
+    /// The next hop at `now` of the message owed in place `at` by `old`: the
+    /// same when it is not of `family`, none when the message goes no more.
+    fn revalidated_owed_hop(
+        &self,
+        family: Version,
+        at: usize,
+        old: Address,
+        now: u64,
+    ) -> Option<Address> {
+        match (family, old) {
+            (Version::V4, Address::V4(_)) => self.owed_hop4(at, now),
+            (Version::V6, Address::V6(_)) => self.owed_hop6(at, now),
+            _ => Some(old),
         }
+    }
+
+    /// The next hop at `now` of the IPv4 message owed in place `at`; none
+    /// when the host may not send from its source. An `IGMPv2` message goes
+    /// from the unspecified address when the host had none.
+    fn owed_hop4(&self, at: usize, now: u64) -> Option<Address> {
+        let Some(h) = v4::taken(self.icmp.message_bytes(at)) else {
+            return None;
+        };
+        let unspecified_igmp = h.source == 0 && h.protocol == igmp::PROTOCOL;
+        if !unspecified_igmp && !self.sends_from4(h.source) {
+            return None;
+        }
+        match self.next_hop4_for_at(h.source, h.destination, h.tos, now) {
+            Some(hop) => Some(Address::v4(hop)),
+            None => None,
+        }
+    }
+
+    /// The next hop at `now` of the IPv6 message owed in place `at`; none
+    /// when the host may not send from its source. An `MLDv2` Report goes
+    /// from the unspecified address before the host has a link-local one
+    /// (RFC 3810 section 5.2.13).
+    fn owed_hop6(&self, at: usize, now: u64) -> Option<Address> {
         let Some(header) = ipv6::fixed(self.icmp.message_bytes(at)) else {
             return None;
         };
         let unspecified_mld = header.source == 0 && header.destination == mld::ALL_MLDV2_ROUTERS;
-        if !unspecified_mld && !self.holds6(header.source) {
+        if !unspecified_mld && !self.sends_from6(header.source) {
             return None;
         }
         self.next_hop6_at(header.destination, now)
+    }
+
+    /// Whether the host answers from `address`: one it holds, or one it
+    /// takes datagrams for under `any_ip`.
+    fn sends_from4(&self, address: u32) -> bool {
+        self.holds4(address) || self.any_ip_ours4(address)
+    }
+
+    /// Whether the host answers from `address`: one it holds, or one it
+    /// takes datagrams for under `any_ip`.
+    fn sends_from6(&self, address: u128) -> bool {
+        self.holds6(address) || self.any_ip_ours6(address)
+    }
+
+    /// Takes the learned Redirect out before the addresses or routes change,
+    /// with the first hop its path has at `now` without it.
+    /// [`Host::keep_redirect4`] puts it back after the change.
+    #[cold]
+    #[inline(never)]
+    pub fn take_redirect4(&mut self, now: u64) -> Option<Redirect4> {
+        if !self.redirect4_set {
+            return None;
+        }
+        self.redirect4_set = false;
+        let (source, destination, tos) =
+            (self.redirect4_src, self.redirect4_dst, self.redirect4_tos);
+        Some(Redirect4 {
+            source,
+            destination,
+            tos,
+            gateway: self.redirect4_gw,
+            router: self.next_hop4_for_at(source, destination, tos, now),
+        })
+    }
+
+    /// Puts the Redirect `learned` back after the addresses or routes
+    /// changed, if it still stands: the host may send from its source, its
+    /// path has the same first hop without it (RFC 1122 section 3.2.2.2: a
+    /// Redirect counts only from "the current first-hop gateway for the
+    /// specified destination"; Linux drops it with the route's next hop,
+    /// `free_nh_exceptions`), and its gateway is a host on a connected
+    /// network. Otherwise the path goes by its route again.
+    #[cold]
+    #[inline(never)]
+    pub fn keep_redirect4(&mut self, now: u64, learned: Option<Redirect4>) {
+        let Some(r) = learned else {
+            return;
+        };
+        if !self.sends_from4(r.source)
+            || !v4::on_arrival_net(self, r.gateway)
+            || v4::broadcast_hop4(self, r.gateway)
+        {
+            return;
+        }
+        let same = match (
+            r.router,
+            self.next_hop4_for_at(r.source, r.destination, r.tos, now),
+        ) {
+            (Some(before), Some(after)) => before == after,
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            self.redirect4_src = r.source;
+            self.redirect4_dst = r.destination;
+            self.redirect4_tos = r.tos;
+            self.redirect4_gw = r.gateway;
+            self.redirect4_set = true;
+        }
     }
 
     /// Advances the clock to `now` while a learned path MTU may expire by
@@ -2056,16 +2189,18 @@ impl<M: Memory> Ip<M> {
         (receive, self.host.payload_max6(destination))
     }
 
-    /// Forgets the routes looked up, after a change to the configuration.
-    pub fn configured(&mut self) {
+    /// Forgets the routes looked up and the Redirect learned, after a change
+    /// to the configuration. A learned path MTU stays (RFC 1191 section 3: no
+    /// larger datagram is tried less than five minutes after a Datagram Too
+    /// Big), still bounded by the link's MTU; so does the Redirect when it is
+    /// taken before the change and kept after ([`Host::keep_redirect4`]).
+    pub const fn configured(&mut self) {
         self.host.last4 = (0, None);
         self.host.last4_until = u64::MAX;
         self.host.last6 = (0, 0, None);
         self.host.last6_until = u64::MAX;
         self.host.redirect4_set = false;
         self.host.redirect4_gw = 0;
-        self.host.pmtu4.as_mut().fill(NO_PMTU4);
-        self.host.has_pmtu4 = false;
         self.host.payload_max = (
             payload_limits(self.host.config.mtu).0,
             payload_limits(self.host.mtu6()).1,
@@ -2074,18 +2209,21 @@ impl<M: Memory> Ip<M> {
 
     /// The interface's IPv6 addresses are `addresses` (the first
     /// [`CONFIGURED6`]) and its configured IPv6 default router `gateway`
-    /// (zero: the one the link names). Installing an address starts its
-    /// test again (RFC 4862 section 5.4), so IP holds none of them until the
-    /// link reports it unique.
+    /// (zero: the one the link names). An address configured already keeps
+    /// what the link reported of it; IP holds a new one once the link
+    /// reports it unique (RFC 4862 section 5.4).
     #[cold]
     #[inline(never)]
     pub fn configure6(&mut self, now: u64, addresses: &[Cidr6], gateway: u128) {
+        let old = self.host.six;
         let six = &mut self.host.six;
         let mut at = 0;
         while (at < addresses.len()) & (at < CONFIGURED6) {
-            six.addresses[at] = addresses[at];
-            six.assigned[at] = false;
-            six.deprecated[at] = false;
+            let cidr = addresses[at];
+            let (assigned, deprecated) = old.reported(cidr.address);
+            six.addresses[at] = cidr;
+            six.assigned[at] = assigned;
+            six.deprecated[at] = deprecated;
             at += 1;
         }
         six.len = at;
@@ -2181,7 +2319,7 @@ impl<M: Memory> Ip<M> {
         host.last6 = (0, 0, None);
         host.last6_until = u64::MAX;
         if host.icmp.len != 0 {
-            host.revalidate_owed6(now);
+            host.revalidate_owed(now, Version::V6);
         }
         host.six.changes = host.six.changes.wrapping_add(1);
     }

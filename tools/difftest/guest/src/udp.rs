@@ -9,6 +9,13 @@
 //!   checks each is one of the streams `seed + k` of `size` octets.
 //! - `udp unreach addr= port=`: sends one datagram on a connected socket
 //!   and reads: `err=refused` when an ICMP Port Unreachable came back.
+//! - `udp reopen addr= port= sport=`: sends `old` from `sport`, closes the
+//!   socket, binds another to `sport` at once and sends `new` from it; then
+//!   reads for `timeout_ms`, counting the datagrams `new`. `err` is the first
+//!   error the new socket was told (`IP_RECVERR`).
+//! - `udp short port= size= [v6]`: reads a datagram into a buffer of `size`
+//!   octets and the next into a long one: `tx` is what the first read gave,
+//!   `rx` the second.
 //! - `udp ping addr= size= count=`: ICMP echo through a ping socket; checks
 //!   each reply carries what was sent.
 //!
@@ -19,7 +26,9 @@ use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
 use fictionet_difftest_guest::{fill, mismatch};
-use nix::sys::socket::{AddressFamily, SockFlag, SockProtocol, SockType, socket};
+use nix::sys::socket::{
+    AddressFamily, SockFlag, SockProtocol, SockType, setsockopt, socket, sockopt,
+};
 
 use crate::tcp::kind;
 use crate::{Options, Reply};
@@ -139,6 +148,49 @@ fn unreachable(options: &Options) -> io::Result<String> {
     Ok(format!("tx=1 rx=0 bad=0 err={end}"))
 }
 
+fn reopen(options: &Options) -> io::Result<String> {
+    let to = target(options).ok_or_else(|| io::Error::other("usage"))?;
+    let port = options.number("sport", 0) as u16;
+    let old = bind(options, to.is_ipv6(), port)?;
+    old.send_to(b"old", to)?;
+    drop(old);
+    let new = bind(options, to.is_ipv6(), port)?;
+    if to.is_ipv6() {
+        setsockopt(&new, sockopt::Ipv6RecvErr, &true)?;
+    } else {
+        setsockopt(&new, sockopt::Ipv4RecvErr, &true)?;
+    }
+    new.send_to(b"new", to)?;
+    let (mut received, mut bad) = (0, 0);
+    let mut told = None;
+    let mut buffer = [0u8; 64];
+    loop {
+        match new.recv_from(&mut buffer) {
+            Ok((n, _)) => {
+                received += 1;
+                bad += u64::from(&buffer[..n] != b"new");
+            }
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+            Err(e) => {
+                let _ = told.get_or_insert_with(|| kind(&e));
+            }
+        }
+    }
+    let told = told.unwrap_or_else(|| "none".to_owned());
+    Ok(format!("tx=2 rx={received} bad={bad} err={told}"))
+}
+
+fn short(options: &Options, reply: &Reply) -> io::Result<String> {
+    let port = options.number("port", 7000) as u16;
+    let socket = bind(options, options.flag("v6"), port)?;
+    reply.send("ready");
+    let mut buffer = [0u8; 64];
+    let size = options.number("size", 1) as usize;
+    let first = socket.recv(&mut buffer[..size])?;
+    let second = socket.recv(&mut buffer)?;
+    Ok(format!("tx={first} rx={second} bad=0 err=none"))
+}
+
 fn ping(options: &Options) -> io::Result<String> {
     let to = target(options).ok_or_else(|| io::Error::other("usage"))?;
     let (family, protocol, request) = if to.is_ipv6() {
@@ -189,6 +241,8 @@ pub fn run(reply: &Reply, kind_: &str, options: &Options) {
         "send" => send(options),
         "recv" => receive(options, reply),
         "unreach" => unreachable(options),
+        "reopen" => reopen(options),
+        "short" => short(options, reply),
         "ping" => ping(options),
         _ => Err(io::Error::other("usage")),
     };

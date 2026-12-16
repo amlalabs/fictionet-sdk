@@ -9,7 +9,7 @@ public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.Host_next_hop4_for
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

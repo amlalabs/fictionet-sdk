@@ -119,11 +119,11 @@ fn initialization_callbacks_follow_slot_count() {
 }
 
 #[test]
-fn configuration_refresh_takes_one_storage_callback() {
+fn configuration_refresh_takes_no_storage_callback() {
     for n in SIZES {
         let mut ip = layer(n);
         let ((), calls) = counted(|| ip.configured());
-        assert_eq!(calls, 1, "configuration refresh at size {n}");
+        assert_eq!(calls, 0, "configuration refresh at size {n}");
     }
 }
 

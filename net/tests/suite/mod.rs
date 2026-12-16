@@ -1,5 +1,6 @@
 mod any_ip;
 mod arp_wait_deferred;
+mod configure;
 mod entropy;
 mod ethernet_jumbo;
 mod facade;
@@ -20,7 +21,9 @@ mod support;
 mod tcp_close;
 mod tcp_endpoint_boundaries;
 mod typed_set;
+mod udp_close;
 mod udp_path_mtu;
+mod udp_refused;
 mod udp_services;
 mod udp_smoltcp;
 mod v6;

@@ -69,7 +69,8 @@ impl Limits {
         self
     }
 
-    /// `sockets` UDP sockets, each queue holding `entries` datagrams in
+    /// `sockets` UDP sockets (a closed one counts until the datagrams it
+    /// queued have gone), each queue holding `entries` datagrams in
     /// `payload_bytes` octets.
     #[must_use]
     pub const fn udp(mut self, sockets: usize, entries: usize, payload_bytes: usize) -> Self {

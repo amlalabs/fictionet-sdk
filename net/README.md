@@ -67,9 +67,10 @@ smoltcp and lwIP. The network owns the sockets; you hold handles.
   handshake is done and keeps the listener listening.
 - `net.tcp(&stream)` and `net.udp(&socket)` give smoltcp's socket calls,
   zero-copy ones included.
-- `net.close(handle)` closes and gives the handle up (a stream's FIN goes
-  at a later poll); `net.abort(stream)` resets. A socket stays open until
-  then; a handle of a closed socket or of another network is refused.
+- `net.close(handle)` closes and gives the handle up (a stream's FIN, and
+  the datagrams a UDP socket queued, go at the following polls);
+  `net.abort(stream)` resets. A socket stays open until then; a handle of a
+  closed socket or of another network is refused.
 - `net.start_bootstrap(socket)` gives a `BootstrapSocket`, the one
   kind that sends from 0.0.0.0, for a DHCP client; `end_bootstrap`
   turns it back.
@@ -112,7 +113,11 @@ Sockets are named by typed handles:
   `Full` when no row is free. `remove_tcp(h)` aborts an open connection,
   so the peer gets a reset; `release_tcp(h)` closes it as `close` does and
   keeps the row until the connection has closed. Either way the handle
-  names nothing after. `remove_udp(h)` frees a UDP row.
+  names nothing after. `remove_udp(h)` closes a UDP socket: its port is
+  free and the handle names nothing after, the datagrams it queued go at
+  the following polls, and its row is free once each has gone or been
+  refused, at once when there are none. Until then the closed socket counts
+  against the set's UDP rows, and `add_udp()` may give `Full`.
   `tcp_at(row)` and `udp_at(row)` give the handle in a row, to walk the
   set.
 - The TCP calls are on `sockets.tcp_mut()` (or `sockets.tcp()` to read):
@@ -123,18 +128,24 @@ Sockets are named by typed handles:
   `send_slice`, `recv_slice`, `peek` and `peek_slice`, `take_icmp_error`
   and `take_abandoned`.
 - The UDP calls are on `sockets.udp_mut()` (or `sockets.udp()`):
-  `bind(h, 53.into())`, `close`, `status`, `options` and `set_options`,
-  `send_slice(h, data, &to)`, `recv` (the datagram in place and its
-  addresses), `recv_slice`, `peek`, `peek_slice` and `take_icmp_error`. A
-  `UdpTo` names a datagram's remote end and, when given, its local
-  address: `UdpTo::from(endpoint)`, or `socket::udp_to(remote, Some(local))`.
+  `bind(h, 53.into())`, `close` (the same as `remove_udp`), `status`,
+  `options` and `set_options`, `send_slice(h, data, &to)`, `recv` (the
+  datagram in place and its addresses), `recv_slice`, `peek`, `peek_slice`
+  and `take_icmp_error`. A `UdpTo` names a datagram's remote end and, when
+  given, its local address: `UdpTo::from(endpoint)`, or
+  `socket::udp_to(remote, Some(local))`.
 - Both have in-place calls that copy nothing. TCP: `send_room(h)` lends
   the free part of the send buffer and `send_written(h, n)` queues the
   first `n` octets written there; `readable(h)` lends the octets ready to
   read and `consume(h, n)` takes `n` of them. UDP: `send_room(h, len, &to)`
   lends the place of one datagram, and `send_written(h)` queues it; until
   then nothing is queued. A poll, or another call that changes the socket,
-  gives a lent room up.
+  gives a lent room up; a UDP `send_room` that is refused keeps the one
+  before.
+- A datagram longer than the buffer given to `recv_slice` stays queued: the
+  call answers `Truncated` until it is read into a buffer that holds it
+  (`peek` gives its length) or taken by `recv`. Linux cuts it short and
+  loses the rest.
 
 Each call answers with its own error: `InvalidHandle` for a handle that
 names no live socket of the set, `InvalidState` for a call the state does

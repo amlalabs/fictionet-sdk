@@ -80,26 +80,23 @@ def sockets.udp_calls.UdpSockets.recv_slice
             row.rx m
         let n := Slice.len payload
         let i := Slice.len out
-        let out1 ←
-          if n <= i
-          then sockets.udp_calls.copy_into out payload
-          else ok out
-        let q ←
-          fictionet_layer_udp.Queue.pop
-            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-            UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
-            row.rx
-        if n <= i
+        if i < n
         then
+          let t := row_mut_back o
+          ok (core.result.Result.Err sockets.udp.UdpRecvError.Truncated,
+            { self with udp := { self.udp with rows := t } }, out)
+        else
+          let out1 ← sockets.udp_calls.copy_into out payload
+          let q ←
+            fictionet_layer_udp.Queue.pop
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+              UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+              row.rx
           let ut ← sockets.udp_calls.to_of m
           let t := row_mut_back (some { row with rx := q })
           ok (core.result.Result.Ok (n, ut),
-            { self with udp := { self.udp with rows := t } }, out1)
-        else
-          let t := row_mut_back (some { row with rx := q })
-          ok (core.result.Result.Err sockets.udp.UdpRecvError.Truncated,
             { self with udp := { self.udp with rows := t } }, out1)
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err sockets.udp.UdpRecvError.InvalidHandle, self,

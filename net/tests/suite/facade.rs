@@ -289,6 +289,7 @@ fn a_udp_exchange_through_every_call() {
     assert_eq!(d, b"two", "the datagram `None` gave up never went");
     assert_eq!(u.recv_from_with(|d, _| d.to_vec()).unwrap(), b"three");
     assert_eq!(u.recv_from(&mut [0; 2]), Err(Error::Truncated));
+    assert_eq!(u.recv_from_with(|d, _| d.len()), Ok(4), "it stayed");
     assert_eq!(u.recv_from_with(|d, _| d.len()), Err(Error::WouldBlock));
     assert_eq!(u.take_error().unwrap(), None);
     b.close(ub).unwrap();

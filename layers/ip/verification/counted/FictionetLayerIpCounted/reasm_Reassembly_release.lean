@@ -5,7 +5,7 @@ public import FictionetLayerIpCounted.Host_tick
 public import FictionetLayerIpCounted.reasm_Reassembly_base
 public import FictionetLayerIpCounted.reasm_Reassembly_recount_loop
 public import FictionetLayerIpCounted.reasm_Reassembly_slot
-public import FictionetLayerIpCounted.v4_taken
+public import FictionetLayerIpCounted.v4_report
 public import FictionetLayerIpCounted.v6_refused
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

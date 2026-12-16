@@ -4,7 +4,7 @@
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_interface_datagrams::{DfMode, IcmpMessage};
-use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, SourceCheck, Udp, WaitV6};
+use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, SourceCheck, Udp};
 
 use super::{
     Endpoint, Full, InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, Use, row_u32,
@@ -104,7 +104,8 @@ pub enum UdpRecvError {
     InvalidHandle,
     /// No datagram waits.
     WouldBlock,
-    /// The datagram is larger than the buffer given: nothing is copied.
+    /// The datagram is larger than the buffer given: nothing is copied, and
+    /// it stays in the queue.
     Truncated,
 }
 
@@ -179,7 +180,7 @@ pub struct UdpSockets<UM: UdpMemory> {
     /// The UDP layer.
     pub(crate) udp: Udp<UM>,
     pub(crate) entries: UM::Entries,
-    /// Rows a handle names.
+    /// Rows in use: a handle names them, or they are leaving.
     pub(crate) count: usize,
     pub(crate) queue_entries: usize,
     pub(crate) queue_bytes: usize,
@@ -229,12 +230,14 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         true
     }
 
-    /// Names a free row.
+    /// Names a free row. A leaving row whose last datagram went since is
+    /// freed here, so that no poll looks for one.
     pub(crate) fn add(&mut self) -> Result<UdpHandle, Full> {
         let set = self.set;
         let rows = self.rows();
         let mut at = 0;
         while at < rows {
+            self.free_if_settled(at);
             if let Some(e) = self.entries.as_mut().get_mut(at) {
                 let state = e.state;
                 if matches!(state, Use::Free) && (e.generation < u32::MAX) {
@@ -283,31 +286,50 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// Clears the row at `at`: unbound, both queues empty, no permission.
-    fn clear_row(&mut self, at: usize) {
+    /// Closes the socket at `at`: no handle names it, its port is free and
+    /// what it received is gone. The row leaves once the datagrams queued to
+    /// send have gone or been refused: now, when there are none.
+    pub(crate) fn remove(&mut self, at: usize) {
         if let Some(row) = self.udp.rows.row_mut(at) {
             row.close();
-            row.tx.clear();
-            row.wait_v6 = WaitV6::None;
-            row.deferred = false;
         }
         if let Some(e) = self.entries.as_mut().get_mut(at) {
+            e.state = Use::Leaving;
+            e.tag = 0;
             e.icmp = None;
             e.pending = Pending::NONE;
         }
+        self.free_if_settled(at);
     }
 
-    /// Removes the socket at `at`.
-    pub(crate) fn remove(&mut self, at: usize) {
-        self.clear_row(at);
+    /// Whether entry `at` is leaving.
+    fn leaving(&self, at: usize) -> bool {
+        match self.entries.as_ref().get(at) {
+            Some(e) => {
+                let state = e.state;
+                matches!(state, Use::Leaving)
+            }
+            None => false,
+        }
+    }
+
+    /// Frees the leaving entry at `at` when its row has no datagram queued
+    /// to send.
+    fn free_if_settled(&mut self, at: usize) {
+        if !self.leaving(at) || (self.tx_len(at) > 0) {
+            return;
+        }
+        if let Some(row) = self.udp.rows.row_mut(at) {
+            row.deferred = false;
+        }
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.state = Use::Free;
-            e.tag = 0;
         }
         self.count = self.count.saturating_sub(1);
     }
 
-    /// An ICMP error for row `at`.
+    /// An ICMP error for row `at`, kept when a handle names the row: no
+    /// one can read a leaving one's.
     #[cold]
     #[inline(never)]
     pub(crate) fn note_icmp(&mut self, at: usize, message: IcmpMessage) {

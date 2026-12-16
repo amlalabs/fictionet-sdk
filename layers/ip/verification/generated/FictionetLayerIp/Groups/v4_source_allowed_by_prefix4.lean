@@ -12,9 +12,9 @@ public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_has_group4
 public import FictionetLayerIp.Groups.v4_broadcast_of
-public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
+public import FictionetLayerIp.Groups.Host_holds4_loop
+public import FictionetLayerIp.Groups.Host_has_group4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot

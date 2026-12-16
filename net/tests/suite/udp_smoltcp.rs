@@ -19,6 +19,9 @@
 //!   each; a set's queues hold the same `n` datagrams (one at least) and
 //!   at least `MIN_RECEIVE_BUFFER` octets, the least a UDP queue may hold.
 //!   `test_send_large_packet` fills that many octets, not 64.
+//! - `close` gives the handle up and leaves the datagrams queued to send to
+//!   the following polls (`test_closing`, `test_close_keeps_queued_datagrams`);
+//!   smoltcp's empties both buffers and the handle stays.
 //! - A socket lives in a set from its start, so the tests smoltcp runs on
 //!   a bare socket run on a socket of a host's set.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
@@ -428,9 +431,10 @@ fn test_peek_truncated_slice() {
         host.set.udp_mut().recv_slice(h, &mut slice[..]),
         Err(RecvError::Truncated)
     );
+    // smoltcp's `recv_slice` drops the datagram here; ours leaves it.
     assert!(matches!(
         host.set.udp().peek_slice(h, &mut slice[..]),
-        Err(RecvError::WouldBlock)
+        Err(RecvError::Truncated)
     ));
 }
 
@@ -507,7 +511,11 @@ fn test_closing() {
     assert_eq!(host.bind(socket, LOCAL_PORT), Ok(()));
     assert!(host.status(socket).is_open);
     host.set.udp_mut().close(socket).unwrap();
-    assert!(!host.status(socket).is_open);
+    assert_eq!(
+        host.set.udp().status(socket).err(),
+        Some(InvalidHandle),
+        "the handle is gone with the socket"
+    );
 }
 
 /// The set's own calls smoltcp's users make: add, find each socket by its
@@ -611,18 +619,20 @@ fn test_empty_datagram_behind_read_data() {
     );
 }
 
-/// `close` empties both buffers, as smoltcp's does: a datagram queued and
-/// not yet sent never goes after it.
+/// smoltcp's `close` empties both buffers; here, as on Linux, a datagram
+/// queued and not yet sent goes at the next poll.
 #[test]
-fn test_close_drops_queued_datagrams() {
+fn test_close_keeps_queued_datagrams() {
     let mut host = Host::new(&[LOCAL_ADDR], 1);
     let h = host.socket();
     assert_eq!(host.bind(h, LOCAL_PORT), Ok(()));
     assert_eq!(host.send_slice(h, PAYLOAD, REMOTE_END), Ok(()));
     host.set.udp_mut().close(h).unwrap();
-    assert_eq!(host.status(h).send_queue, 0);
+    assert!(host.sent().is_empty(), "close sends nothing");
     host.poll();
-    assert!(host.sent().is_empty());
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(&sent[0][28..], PAYLOAD);
 }
 
 /// A socket bound to the interface's second address answers from it, as

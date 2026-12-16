@@ -157,7 +157,12 @@ DNS clients are not built.
   set, each with different Linux settings. Only failing rows are printed.
 - `net`: UDP both ways (with fragments that reassemble to 1500 octets), UDP to
   a closed port (ICMP port unreachable), ICMP echo (with fragments), ARP and
-  ND toward a host that never answers (no flooding), the DHCP client against
+  ND toward a host that never answers (no flooding), a UDP socket closed
+  with a datagram waiting for its neighbor and its port bound again
+  (`udp-close`, Fictionet and Linux each on their own), a datagram read into
+  too short a buffer (`udp-short-buffer`: Linux cuts it short and loses the
+  rest, Fictionet refuses the read and keeps it, a difference on purpose,
+  since a call that fails changes nothing), the DHCP client against
   QEMU's user-mode DHCP server, and the DNS client through QEMU's DNS
   forwarder, judged by the response on the wire (needs network access).
 

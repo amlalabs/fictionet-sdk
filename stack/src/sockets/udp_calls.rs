@@ -5,7 +5,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
-use fictionet_layer_udp::{Entry, Meta, SourceCheck, WaitV6};
+use fictionet_layer_udp::{Entry, Meta, SourceCheck};
 
 use super::udp::{
     BindError, Pending, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError, UdpStatus, UdpTo,
@@ -154,22 +154,19 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// Closes the socket: unbound, with both queues empty.
+    /// Closes the socket: its handle names nothing from now on, its port is
+    /// free, and the datagrams it received are gone. Nothing is sent here:
+    /// the datagrams queued to send go at the following polls, and the row
+    /// is free again once each has gone or been refused, at once when there
+    /// are none. An error about one of them after the close is dropped.
+    /// [`SocketSet::remove_udp`](super::SocketSet::remove_udp) is this call.
     ///
     /// # Errors
     ///
     /// `InvalidHandle` when `h` names no live socket.
     pub fn close(&mut self, h: UdpHandle) -> Result<(), InvalidHandle> {
         let at = self.row_of(h)?;
-        if let Some(row) = self.udp.rows.row_mut(at) {
-            row.close();
-            row.tx.clear();
-            row.wait_v6 = WaitV6::None;
-        }
-        if let Some(e) = self.entries.as_mut().get_mut(at) {
-            e.icmp = None;
-            e.pending = Pending::NONE;
-        }
+        self.remove(at);
         Ok(())
     }
 
@@ -252,12 +249,13 @@ impl<UM: UdpMemory> UdpSockets<UM> {
 
     /// The `len` octets of the send queue the next datagram to `to` is to
     /// fill. Nothing is queued until [`Self::send_written`] says the
-    /// datagram is written; another send or close of the socket before then
-    /// gives the place up, a refused `send_room` too.
+    /// datagram is written; another send, a place given anew or a close of
+    /// the socket before then gives the place up.
     ///
     /// # Errors
     ///
-    /// As [`Self::send_slice`].
+    /// As [`Self::send_slice`]. An earlier place not yet said written stays,
+    /// with what was written there.
     pub fn send_room(
         &mut self,
         h: UdpHandle,
@@ -267,10 +265,6 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        if let Some(e) = self.entries.as_mut().get_mut(at) {
-            // The place an earlier `send_room` gave, if any, is given up.
-            e.pending.len = usize::MAX;
-        }
         let limits = (self.payload4_max, self.payload6_max);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
@@ -368,7 +362,10 @@ impl<UM: UdpMemory> UdpSockets<UM> {
     /// # Errors
     ///
     /// `WouldBlock` when none waits; `Truncated` when it is longer than
-    /// `out`: nothing is copied and the datagram is taken.
+    /// `out`: nothing is copied and the datagram stays the oldest, until it
+    /// is read into a buffer that holds it ([`Self::peek`] gives its length)
+    /// or taken by [`Self::recv`]. Linux's `recv` cuts it short instead and
+    /// loses the rest.
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
@@ -391,14 +388,11 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let m = *m;
         let payload = row.rx.data(&m);
         let n = payload.len();
-        let fits = n <= out.len();
-        if fits {
-            copy_into(out, payload);
-        }
-        row.rx.pop();
-        if !fits {
+        if out.len() < n {
             return Err(UdpRecvError::Truncated);
         }
+        copy_into(out, payload);
+        row.rx.pop();
         Ok((n, to_of(&m)))
     }
 

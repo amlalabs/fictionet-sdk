@@ -46,6 +46,8 @@ pub mod scenarios;
 pub mod sendcases;
 pub mod stack;
 pub mod suite;
+pub mod udp_close;
+pub mod udp_short;
 pub mod vm;
 pub mod wire;
 

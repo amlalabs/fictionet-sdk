@@ -467,3 +467,52 @@ fn the_path_mtu_clock_moves_only_ips_clock() {
     assert_eq!(stack.ip.host.now, call_time(learned + expiry));
     assert_eq!(stack.path_mtu(&far), MTU as u32, "aged out by IP's clock");
 }
+
+/// After any run of configurations, IP holds exactly the IPv6 addresses the
+/// link found unique: one kept keeps its report, one taken out and
+/// configured again waits for a new one (RFC 4862 section 5.4).
+#[test]
+fn ip_holds_what_the_link_assigned_across_configurations() {
+    for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
+        let (mut stack, mut up) = node(medium);
+        let mut draw = 1u64;
+        let mut next = |below: u64| {
+            draw = draw
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (draw >> 33) % below
+        };
+        let mut held = [0; 2];
+        for _ in 0..20_000 {
+            for _ in 0..next(4) {
+                let mut addrs6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
+                let mut len = 0;
+                let first = next(7) as u8;
+                for k in 0..next(5) as u8 {
+                    addrs6[len] = Cidr6 {
+                        address: v6(1 + (first + k) % 7),
+                        prefix: 64,
+                    };
+                    len += 1;
+                }
+                let addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
+                assert!(stack.configure(&addrs4, 0, &addrs6, len, &Routing::NONE));
+            }
+            stack.advance_clock(stack.last_now + next(1500));
+            let _ = stack.poll_maintenance_now(&mut up);
+            lower_frames(&mut stack);
+            let _ = stack.poll_maintenance_now(&mut up);
+            for last in 1..8 {
+                let at = stack.link.nd.own_place(v6(last));
+                let unique = at < stack.link.nd.own_len
+                    && matches!(
+                        stack.link.report(v6(last)),
+                        Some(fictionet_interface_packets::AddressReport::Assigned(_))
+                    );
+                assert_eq!(stack.ip.host.holds6(v6(last)), unique, "{medium:?} {last}");
+                held[usize::from(unique)] += 1;
+            }
+        }
+        assert!(held[0] > 1000 && held[1] > 1000, "{medium:?} {held:?}");
+    }
+}

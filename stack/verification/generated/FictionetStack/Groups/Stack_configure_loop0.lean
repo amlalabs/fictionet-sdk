@@ -9,6 +9,8 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Host_holds4_loop
+public import FictionetLayerIp.Groups.Host_take_redirect4
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configure6_loop
 public import FictionetLayerIp.Groups.Ip_configured
@@ -16,8 +18,10 @@ public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
+public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
@@ -30,6 +34,7 @@ public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerLink.Groups.nd_Dad
 public import FictionetLayerLink.Groups.nd_Dest6
 public import FictionetLayerLink.Groups.nd_Enabled
+public import FictionetLayerLink.Groups.nd_Nd_own_place
 public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.nd_Router6
 public import FictionetLayerLink.Groups.nd_needs_dad
@@ -199,41 +204,6 @@ def Stack.configure_loop2
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (j : Std.Usize) :
-  Result (fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-    Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-    fictionet_layer_link.nd.Own 4#usize) (Array
-    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-    fictionet_layer_link.nd.Router6 2#usize) (Array
-    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
-    8#usize) (Array fictionet_layer_link.OwedUp 32#usize))
-  := do
-  if j < len6
-  then
-    let c ← Array.index_usize addrs6 j
-    let link1 ←
-      fictionet_layer_link.discovery.Link.request
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        link now (fictionet_interface_packets.AddressRequest.Install 
-        c.address false none none)
-    let j1 ← j + 1#usize
-    Stack.configure_loop2 addrs6 now len6 link1 j1
-  else ok link
-partial_fixpoint
-
-/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 3:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
-@[rust_loop]
-def Stack.configure_loop3
-  (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (now : Std.U64)
-  (len6 : Std.Usize)
-  (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
-  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
-  fictionet_layer_link.nd.Own 4#usize) (Array
-  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
-  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
-  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize) :
   Result (fictionet_layer_link.Medium × Std.Usize × Std.U32 × (Array Std.U8
     6#usize) × (Array Std.U32 4#usize) × Std.Usize × (Array Std.U32 4#usize)
@@ -260,14 +230,14 @@ def Stack.configure_loop3
     if b
     then
       let at1 ← «at» + 1#usize
-      Stack.configure_loop3 addrs6 now len6 link at1
+      Stack.configure_loop2 addrs6 now len6 link at1
     else
       let link1 ←
         fictionet_layer_link.discovery.Link.request
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           link now (fictionet_interface_packets.AddressRequest.Withdraw
           o.address)
-      Stack.configure_loop3 addrs6 now len6 link1 «at»
+      Stack.configure_loop2 addrs6 now len6 link1 «at»
   else
     ok (link.medium, link.receive_limit, link.device_mtu, link.address,
       link.addresses, link.addresses_len, link.ipv4_broadcasts,
@@ -285,6 +255,48 @@ def Stack.configure_loop3
       link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
       link.due, link.arp_due, link.deferred, link.last_deferral,
       link.prior_deferral)
+partial_fixpoint
+
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 3:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+@[rust_loop]
+def Stack.configure_loop3
+  (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (now : Std.U64)
+  (len6 : Std.Usize)
+  (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
+  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
+  fictionet_layer_link.nd.Own 4#usize) (Array
+  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
+  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
+  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
+  fictionet_layer_link.OwedUp 32#usize)) (j : Std.Usize) :
+  Result (fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
+    Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
+    fictionet_layer_link.nd.Own 4#usize) (Array
+    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
+    fictionet_layer_link.nd.Router6 2#usize) (Array
+    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
+    8#usize) (Array fictionet_layer_link.OwedUp 32#usize))
+  := do
+  if j < len6
+  then
+    let c ← Array.index_usize addrs6 j
+    let i ←
+      fictionet_layer_link.nd.Nd.own_place
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        link.nd c.address
+    let link1 ←
+      if i = link.nd.own_len
+      then
+        fictionet_layer_link.discovery.Link.request
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          link now (fictionet_interface_packets.AddressRequest.Install
+          c.address false none none)
+      else ok link
+    let j1 ← j + 1#usize
+    Stack.configure_loop3 addrs6 now len6 link1 j1
+  else ok link
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]:
@@ -313,12 +325,16 @@ def Stack.configure
       R MB) s s1
   if b
   then
+    let (redirect, host) ←
+      fictionet_layer_ip.Host.take_redirect4
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip.host self.last_now
     let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9,
       i10, a5, i11, i12, i13, i14, i15, i16, w, w1, w2) ←
       Stack.configure_loop0 self.link
     let broadcasts := Array.repeat 4#usize 0#u32
-    let (host, link, broadcasts1, broadcast_count) ←
-      Stack.configure_loop1 addrs4 len4 { self.ip.host with v4_len := 0#usize }
+    let (host1, link, broadcasts1, broadcast_count) ←
+      Stack.configure_loop1 addrs4 len4 { host with v4_len := 0#usize }
         {
           medium := m,
           receive_limit := i,
@@ -358,20 +374,89 @@ def Stack.configure
       fictionet_layer_link.Link.set_ipv4_broadcasts
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         link s2
-    let link2 ← Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
     let (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24, i25,
       a10, i26, a11, a12, i27, i28, i29, i30, i31, i32, i33, i34, s3, s4, i35,
       i36, i37, a13, e, i38, i39, w3, w4, i40, a14, i41, i42, a15, i43, i44,
       i45, i46, i47, i48, w5, w6, w7) ←
-      Stack.configure_loop3 addrs6 self.last_now len6 link2 0#usize
-    let host1 ←
+      Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
+    let link2 ←
+      Stack.configure_loop3 addrs6 self.last_now len6
+        {
+          medium := m1,
+          receive_limit := i17,
+          device_mtu := i18,
+          address := a6,
+          addresses := a7,
+          addresses_len := i19,
+          ipv4_broadcasts := a8,
+          broadcasts_capacity := i20,
+          broadcasts_len := i21,
+          neighbours := a9,
+          neighbours_used := i22,
+          neighbour_hint := nh1,
+          keep_ms := i23,
+          unreachable_ms := i24,
+          resolution_serial := i25,
+          nd :=
+            {
+              own := a10,
+              own_len := i26,
+              cache := a11,
+              routers := a12,
+              base_reachable_ms := i27,
+              reachable_ms := i28,
+              retrans_ms := i29,
+              cur_hop_limit := i30,
+              link_mtu := i31,
+              dad_transmits := i32,
+              solicitations := i33,
+              solicit_at := i34,
+              random := s3,
+              nonces := s4,
+              generation := i35,
+              router_told := i36,
+              router_next := i37,
+              dests := a13,
+              enabled := e,
+              enabled_at := i38,
+              rs_delay := i39,
+              last_rs := w3,
+              ns_unheld := w4,
+              dest_next := i40
+            },
+          owed := a14,
+          owed_start := i41,
+          owed_len := i42,
+          owed_up := a15,
+          owed_up_start := i43,
+          owed_up_len := i44,
+          upward_notices := i45,
+          now := i46,
+          due := i47,
+          arp_due := i48,
+          deferred := w5,
+          last_deferral := w6,
+          prior_deferral := w7
+        } 0#usize
+    let host2 ←
       install_routes
-        { host with config := { host.config with gateway4 := routing.gateway4 }
+        {
+          host1
+            with
+            config := { host1.config with gateway4 := routing.gateway4 }
         } routing
     let i49 ←
       fictionet_layer_ip.Ip.configured
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) { self.ip with host := host1 }
+        R MB) { self.ip with host := host2 }
+    let h ←
+      fictionet_layer_ip.Host.keep_redirect4
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) i49.host self.last_now redirect
+    let h1 ←
+      fictionet_layer_ip.Host.revalidate_owed
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) h self.last_now fictionet_layer_ip.reasm.Version.V4
     let s5 ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice
@@ -379,72 +464,8 @@ def Stack.configure
     let i50 ←
       fictionet_layer_ip.Ip.configure6
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) i49 self.last_now s5 routing.gateway6
-    let self1 ←
-      Stack.copied
-        {
-          self
-            with
-            link :=
-              {
-                medium := m1,
-                receive_limit := i17,
-                device_mtu := i18,
-                address := a6,
-                addresses := a7,
-                addresses_len := i19,
-                ipv4_broadcasts := a8,
-                broadcasts_capacity := i20,
-                broadcasts_len := i21,
-                neighbours := a9,
-                neighbours_used := i22,
-                neighbour_hint := nh1,
-                keep_ms := i23,
-                unreachable_ms := i24,
-                resolution_serial := i25,
-                nd :=
-                  {
-                    own := a10,
-                    own_len := i26,
-                    cache := a11,
-                    routers := a12,
-                    base_reachable_ms := i27,
-                    reachable_ms := i28,
-                    retrans_ms := i29,
-                    cur_hop_limit := i30,
-                    link_mtu := i31,
-                    dad_transmits := i32,
-                    solicitations := i33,
-                    solicit_at := i34,
-                    random := s3,
-                    nonces := s4,
-                    generation := i35,
-                    router_told := i36,
-                    router_next := i37,
-                    dests := a13,
-                    enabled := e,
-                    enabled_at := i38,
-                    rs_delay := i39,
-                    last_rs := w3,
-                    ns_unheld := w4,
-                    dest_next := i40
-                  },
-                owed := a14,
-                owed_start := i41,
-                owed_len := i42,
-                owed_up := a15,
-                owed_up_start := i43,
-                owed_up_len := i44,
-                upward_notices := i45,
-                now := i46,
-                due := i47,
-                arp_due := i48,
-                deferred := w5,
-                last_deferral := w6,
-                prior_deferral := w7
-              },
-            ip := i50
-        }
+        R MB) { i49 with host := h1 } self.last_now s5 routing.gateway6
+    let self1 ← Stack.copied { self with link := link2, ip := i50 }
     let self2 ← Stack.sync_link_due self1
     ok (true, self2)
   else ok (false, self)

@@ -592,7 +592,7 @@ fn revalidating_owed_ipv6_keeps_an_unspecified_source_mld_report() {
     );
     let before = l.host.icmp.first_bytes().to_vec();
 
-    l.host.revalidate_owed6(0);
+    l.host.revalidate_owed(0, fictionet_layer_ip::Version::V6);
 
     let ready = l.prepare(0).expect("the report is still owed");
     assert_eq!(

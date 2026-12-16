@@ -18,7 +18,7 @@ public import FictionetLayerIp.Groups.v4_Cast4
 public import FictionetLayerIp.Groups.v4_Arrived
 public import FictionetLayerIp.Groups.v4_datagram
 public import FictionetLayerIp.Groups.v4_reply_target_forbidden_loop
-public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
+public import FictionetLayerIp.Groups.v4_handle_redirect
 public import FictionetLayerIp.Groups.v4_source_routed_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
