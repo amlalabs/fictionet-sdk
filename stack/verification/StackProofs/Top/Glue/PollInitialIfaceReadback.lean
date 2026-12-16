@@ -1,7 +1,6 @@
 import Library
 import Table
 import IpLayer.Effect.Build
-import IpLayer.Effect.Configured
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.IcmpNew
 import IpLayer.Effect.New
@@ -234,6 +233,26 @@ theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory
     rw [hostEq, host.outEq]
     simp [IpEffect.hostNewState, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6, initStackIpConfig]
 
+private theorem ip_new_redirect_unset {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
+    {mtu : Usize} {ip : ArrayIp R MB}
+    (hnew : fictionet_layer_ip.Ip.new (ipMem R MB) (initStackIpConfig mtu false) limits
+      (StackEffect.stackIpArenas R MB) = ok (some ip)) : ip.host.redirect4_set = false := by
+  cases (IpEffect.ip_new_effect (ipMem R MB) _ _ _ _).mp hnew with
+  | created _ _ _ _ hostNew _ hostEq _ =>
+    obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem R MB) _ _ _ _ _ _ _ _).mp hostNew
+    rw [hostEq, host.outEq]
+    rfl
+
+private theorem revalidate_empty_owed {R MB : Usize} (host : ArrayIpHost R MB)
+    (now : U64) (family : fictionet_layer_ip.reasm.Version) (empty : host.icmp.len = 0#usize) :
+    fictionet_layer_ip.Host.revalidate_owed (ipMem R MB) host now family = ok host := by
+  unfold fictionet_layer_ip.Host.revalidate_owed
+  simp only [lift, Std.bind_ok]
+  rw [fictionet_layer_ip.Host.revalidate_owed_loop.eq_def]
+  simp only [empty, lt_irrefl, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair]
+  change ok { host with icmp := { host.icmp with len := 0#usize } } = ok host
+  rw [← empty]
+
 theorem ip_configure6_empty_on_empty {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
     (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
     (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
@@ -249,7 +268,7 @@ theorem ip_configure6_empty_on_empty {R MB : Usize} (ip : ArrayIp R MB) (now : U
     obtain ⟨v, hv, hvv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
     rw [hv, ok.injEq]; exact UScalar.eq_of_val_eq (by simpa using hvv)
   have hloop : fictionet_layer_ip.Ip.configure6_loop (initEmptySlice fictionet_layer_ip.Cidr6)
-      ip.host.six 0#usize = ok (ip.host.six, 0#usize) := by
+      ip.host.six ip.host.six 0#usize = ok (ip.host.six, 0#usize) := by
     rw [fictionet_layer_ip.Ip.configure6_loop]
     have hlen0 : Slice.len (initEmptySlice fictionet_layer_ip.Cidr6) = 0#usize :=
       UScalar.eq_of_val_eq (by simp [initEmptySlice, Slice.len])
@@ -410,6 +429,9 @@ theorem stack_new_initial_parts {R MB : Usize}
         rw [hcount0, Std.bind_ok, Std.bind_ok, hidxEmpty, Std.bind_ok, hidxEmpty, Std.bind_ok,
           hvalidEmpty, Std.bind_ok] at hconf
         simp only [↓reduceIte] at hconf
+        have noRedirect := ip_new_redirect_unset hipNew
+        simp only [fictionet_layer_ip.Host.take_redirect4, noRedirect, Bool.false_eq_true, ↓reduceIte,
+          Std.bind_ok, Std.uncurry_apply_pair] at hconf
         have hc0 : Stack.configure_loop0 link1 = ok
             (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
              link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
@@ -431,7 +453,7 @@ theorem stack_new_initial_parts {R MB : Usize}
             ok (ip.host, link1, Std.Array.repeat 4#usize 0#u32, 0#usize) := by
           rw [StackEffect.configure_loop1_eq]; simp
         obtain ⟨⟨host0, linkB, bcast1, bcastCount⟩, hc1Call, hconf⟩ := bindOk hconf
-        rw [hv4Id, hc1, ok.injEq] at hc1Call
+        rw [← noRedirect, hv4Id, hc1, ok.injEq] at hc1Call
         rcases hc1Call with ⟨rfl, rfl, rfl, rfl⟩
         obtain ⟨bcastSlice, hbcastSlice, hconf⟩ := bindOk hconf
         have hbcastEmpty : bcastSlice.val = [] := by
@@ -446,11 +468,6 @@ theorem stack_new_initial_parts {R MB : Usize}
           ok.injEq] at hbcastCall
         subst link2
         have hc2 : Stack.configure_loop2 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
-            initMs 0#usize link1 0#usize = ok link1 := by
-          rw [StackEffect.configure_loop2_eq]; simp
-        obtain ⟨link3, hc2Call, hconf⟩ := bindOk hconf
-        rw [hc2, ok.injEq] at hc2Call; subst link3
-        have hc3 : Stack.configure_loop3 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
             initMs 0#usize link1 0#usize = ok
             (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
              link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
@@ -464,12 +481,17 @@ theorem stack_new_initial_parts {R MB : Usize}
              link1.nd.ns_unheld, link1.nd.dest_next, link1.owed, link1.owed_start, link1.owed_len,
              link1.owed_up, link1.owed_up_start, link1.owed_up_len, link1.upward_notices, link1.now,
              link1.due, link1.arp_due, link1.deferred, link1.last_deferral, link1.prior_deferral) := by
-          rw [StackEffect.configure_loop3_eq]; simp [link1, LinkEffect.advancedLink, hlOwn]
-        obtain ⟨_, hc3Call, hconf⟩ := bindOk hconf
-        rw [hc3, ok.injEq] at hc3Call
-        rcases hc3Call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rw [StackEffect.configure_loop2_eq]; simp [link1, LinkEffect.advancedLink, hlOwn]
+        obtain ⟨_, hc2Call, hconf⟩ := bindOk hconf
+        rw [hc2, ok.injEq] at hc2Call
+        rcases hc2Call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        have hc3 : Stack.configure_loop3 (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6)
+            initMs 0#usize link1 0#usize = ok link1 := by
+          rw [StackEffect.configure_loop3_eq]; simp
+        obtain ⟨linkInstalled, hc3Call, hconf⟩ := bindOk hconf
+        rw [hc3, ok.injEq] at hc3Call; subst linkInstalled
         have hgw4Id : ({ ip.host with config := { ip.host.config with gateway4 := Routing.NONE.gateway4 } } :
             ArrayIpHost R MB) = ip.host := by
           have h0 : Routing.NONE.gateway4 = 0#u32 := by unfold Routing.NONE; rfl
@@ -479,22 +501,29 @@ theorem stack_new_initial_parts {R MB : Usize}
         subst host1
         obtain ⟨ipCfg, hipConf, hconf⟩ := bindOk hconf
         change fictionet_layer_ip.Ip.configured (ipMem R MB) ip = ok ipCfg at hipConf
-        obtain ⟨_, configured⟩ := IpEffect.configured_to_run _ _ _ hipConf
+        have ipCfgRead := hipConf
+        unfold fictionet_layer_ip.Ip.configured at ipCfgRead
+        iterate 3 obtain ⟨_, _, ipCfgRead⟩ := bindOk ipCfgRead
+        have configuredEq := (Library.ok_inj ipCfgRead).symm
+        have hicmpEmpty : ipCfg.host.icmp.len = 0#usize := by rw [configuredEq]; exact hipIcmp
+        have keepNone : fictionet_layer_ip.Host.keep_redirect4 (ipMem R MB) ipCfg.host initMs none =
+            ok ipCfg.host := rfl
+        rw [keepNone, Std.bind_ok, revalidate_empty_owed ipCfg.host initMs .V4 hicmpEmpty,
+          Std.bind_ok] at hconf
         have hcfgGw6 : ipCfg.host.config.gateway6 = 0#u128 := by
-          rw [configured.outEq]; change ip.host.config.gateway6 = 0#u128; rw [hipCfg]; rfl
-        have hcfgNow : ipCfg.host.now = 0#u64 := by rw [configured.outEq]; exact hipNow
-        have hcfgC : ipCfg.host.config = initStackIpConfig mtu false := by rw [configured.outEq]; exact hipCfg
-        simp only [Std.bind_ok] at hconf
+          rw [configuredEq]; change ip.host.config.gateway6 = 0#u128; rw [hipCfg]; rfl
+        have hcfgNow : ipCfg.host.now = 0#u64 := by rw [configuredEq]; exact hipNow
+        have hcfgC : ipCfg.host.config = initStackIpConfig mtu false := by rw [configuredEq]; exact hipCfg
         obtain ⟨ipC6, hipC6, hconf⟩ := bindOk hconf
         have hnone6 : Routing.NONE.gateway6 = 0#u128 := by unfold Routing.NONE; rfl
         rw [hnone6] at hipC6
         have hipC6Eq : ipC6 =
             { ipCfg with host := { ipCfg.host with six := { ipCfg.host.six with changes := 1#u64 } } } :=
           Library.ok_inj (hipC6.symm.trans (ip_configure6_empty_on_fresh ipCfg initMs
-            (by rw [configured.outEq]; exact hipV6) (by rw [configured.outEq]; exact hipIcmp)
-            hcfgGw6 (by rw [configured.outEq]; rfl) (by rw [configured.outEq]; rfl)
-            (by rw [configured.outEq]; exact hipSlen) (by rw [configured.outEq]; exact hipSgw)
-            (by rw [configured.outEq]; exact hipSrt) (by rw [configured.outEq]; exact hipSch)))
+            (by rw [configuredEq]; exact hipV6) (by rw [configuredEq]; exact hipIcmp)
+            hcfgGw6 (by rw [configuredEq]) (by rw [configuredEq])
+            (by rw [configuredEq]; exact hipSlen) (by rw [configuredEq]; exact hipSgw)
+            (by rw [configuredEq]; exact hipSrt) (by rw [configuredEq]; exact hipSch)))
         obtain ⟨self1, hcopied, hconf⟩ := bindOk hconf
         obtain ⟨hs1Link, hs1Ip, hs1Now, hs1Turn⟩ := stack_copied_preserves _ self1 hcopied
         rw [StackEffect.sync_link_due_eq] at hconf
