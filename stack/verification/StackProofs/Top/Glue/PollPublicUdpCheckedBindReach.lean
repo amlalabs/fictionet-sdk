@@ -166,9 +166,9 @@ theorem public_udp_checked_bind_reaches_with_history
       simp [pollApiWithSelectedUdpBind, related, native]
     obtain ⟨answerEq, reachedEq⟩ := Library.ok_pair_inj (sameCall.symm.trans actual)
     cases answerEq
-    have sameUdp := congrArg (fun value : Layers => value.upper.second) reachedEq
-    exact ⟨slot, nativeAnswer, q', events, readback, answerRead, admitted, actual,
-      sameUdp ▸ udpHistory, sound⟩
+    have sameUdp : nativeUdp = after.udp := congrArg (fun value : Layers => value.upper.second) reachedEq
+    exact ⟨slot, _, q', events, readback, answerRead, admitted, actual,
+      by rw [← sameUdp]; exact udpHistory, sound⟩
 
 #print axioms public_udp_checked_bind_reaches_with_history
 #print axioms pollReach_with_selected_udp_bind
