@@ -62,14 +62,12 @@ theorem expire_key4_routed
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (hunf : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv4 : key.version = .V4)
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
     ∃ s1 q0 pre, ExpireKey4RoutedPost c₀ c e4 e6 r4 r6 g4 g6 s st key eff s1 q0 pre := by
   let mem := ipMem R MB
-  have hToC0 : ∀ k, timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k := fun k => by
-    cases k <;> simp [evolvedTimeout, timeout, hostOf, RfcFormIpReading.ipHostOf, htimeout0]
   obtain ⟨rCfg, hto, hreasm⟩ := hinv.reasm
   obtain ⟨ss, bs, idx, hfind⟩ := reasm_find_spec mem rCfg s.reasm st.q.reasm key hreasm hcanon
   by_cases hlt : idx.val < s.reasm.count.val
@@ -105,7 +103,7 @@ theorem expire_key4_routed
           (keyOf (ss.val[idx.val]'hvl').key) r_ent := by simpa [hkey] using hmatch
       have hexp_r : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[idx.val]'hvl').key) ≤ eff.val := by
         have h1 := hmatch'.firstEq; have h2 := hmatch'.timeoutEq; rw [hto] at h2; omega
-      obtain ⟨h1, r1, owe, ev, hend⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hmtu0 hToC0 hR4Eq hR6Eq hinv hns idx eff heff_ge heff_lt
+      obtain ⟨h1, r1, owe, ev, hend⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hmtu0 hR4Eq hR6Eq hinv hns idx eff heff_ge heff_lt
         hlt ss bs hfind.slots_ref hfind.memory_ref hvl' hsl_act hv4' r_ent
         (by rw [hkey]; exact hmemq) (hunf _ hmemq) hexp_r hto hreasm hmatch'
       let qr' := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf key))

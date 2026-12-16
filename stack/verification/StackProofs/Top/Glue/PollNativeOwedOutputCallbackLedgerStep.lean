@@ -57,9 +57,11 @@ theorem hostStep_owed {H : Whole.Hosts} {ch : Choices} {q q' : Whole.State} {ev 
     | _ => simp [Whole.Ev.Reconfig] at settings
   · exact wholeStep_owed ((Whole.hostStep_iff settings).1 step)
 
-theorem revalidate_frame6_owedWire {gateway : U128} {addresses : List Cidr6} {f f' : StackBoundary.Frame}
-    (kept : IpLayerDropTo.revalidate_frame6 gateway addresses f = some f') : owedWire f' = owedWire f := by
-  grind [IpLayerDropTo.revalidate_frame6, owedWire, Option.map_eq_some_iff]
+/-- The check of a configuration keeps the octets and the service type of an owed message. -/
+theorem recheckBoth_owedWire {view : IpAdmissionView} {clock : U64} {f f' : StackBoundary.Frame}
+    (kept : view.recheckBoth clock f = some f') : owedWire f' = owedWire f := by
+  grind [IpAdmissionView.recheckBoth, IpAdmissionView.recheck4, IpAdmissionView.recheck6, owedWire,
+    Option.map_eq_some_iff]
 
 theorem revalidate_frame6_static_owedWire {gateway : U128} {addresses : List Cidr6}
     {rows : List routes.Route6} {now : U64} {f f' : StackBoundary.Frame}
@@ -88,7 +90,8 @@ theorem ipEvolvedStep_owed {c₀ : Config}
     have kept := wholeStep_owed whole; exact kept
   | commit =>
     obtain ⟨_, _, rfl⟩ := step
-    simpa [owedSent, owedMade] using filterMap_owedWire (fun _ _ => revalidate_frame6_owedWire) st.q.owed
+    simpa [owedSent, owedMade, IpCommit.state] using
+      filterMap_owedWire (fun _ _ => recheckBoth_owedWire) st.q.owed
   | configuredOut =>
     obtain ⟨rest, queue, _, _, _, rfl⟩ := step
     simp [owedSent, owedMade, queue]

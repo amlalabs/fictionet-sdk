@@ -285,7 +285,7 @@ theorem ipNativeStaticHeaderRouteObligation_of_v4_clean
       Last6Fresh (liveRoutes6 s) s ∧
       (∀ c e4 e6 r4 r6 st o,
         IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-        IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s st.q rq o →
+        IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
         IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)) :
     IpNativeStaticHeaderRouteObligation c₀ e4₀ g4 g6 six₀ ctor s l h rq where
   routedV4 := fun da hdst hne c e4 e6 r4 r6 st _ atSt _ =>
@@ -321,7 +321,7 @@ theorem ipNativeHighMtuLiveRouteObligations_of_v4_operative_wrap
         Last6Fresh (liveRoutes6 s) s ∧
         (∀ c e4 e6 r4 r6 st o,
           IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-          IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s st.q rq o →
+          IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
           IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)) :
     IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor where
   arriveReady := arriveReady

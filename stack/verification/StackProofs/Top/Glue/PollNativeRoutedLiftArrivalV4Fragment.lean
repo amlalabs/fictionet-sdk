@@ -53,7 +53,7 @@ theorem routed_v4_fragment_arrival
   have le : s.host.now.val ≤ t := Nat.le_max_right _ _
   have called : callTime now ≤ t := Nat.le_max_left _ _
   obtain ⟨a, s', post⟩ := v4_fragment_routed (c₀ := c₀) (base.config (q := st.q) inv.six) base.routes4Eq base.routes6Eq
-    inv ready.v6_entries unfinished base.mtu (by rw [base.cfgBase]) ready.noStale (callNow now) t atCall bounded
+    inv ready.v6_entries unfinished base.mtu ready.noStale (callNow now) t atCall bounded
     link p parsed taken wf clean addressed notWhole head total tos ident offset more protocol src dst
   have arrived : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
     obtain ⟨addresses, read, bound, same⟩ := inv.addr4
@@ -126,7 +126,8 @@ theorem routed_v4_fragment_arrival
     rcases rest with ⟨inv', v6, _, _, paths1, redirect'⟩ | ⟨ev2, q2, silent, v6, _, _, paths1⟩
     · exact finish (by rw [clock]; exact suffix1) obs1 inv' v6 (by rw [redirect', paths1]; exact noStale1)
         (by rw [paths1]; exact clean1) (Or.inr clock)
-    · have six1 : ConfiguredSix s1.host.six e6 c.gateway6 _ q1.six := by rw [Whole.step_six step]; exact inv1.six
+    · have six1 : ConfiguredSix s1.host.six e6 c.gateway6 (min 4 s1.host.address_limits.2.val) q1.six := by
+        rw [Whole.step_six step]; exact inv1.six
       have step2 := silent.step { st with q := q1 } (base.config six1) base.routes4Eq base.routes6Eq rfl
       refine finish (by rw [clock]; exact suffix1.append (.one (st := { st with q := q1 }) step2 silent.keepsSix silent.time_ok))
         (obs1.quiet (.one silent.below_nil silent.above_nil silent.up_nil silent.down_nil))

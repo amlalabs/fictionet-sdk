@@ -82,7 +82,7 @@ theorem v4_fragment_routed
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (hunf : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -218,7 +218,7 @@ theorem v4_fragment_routed
     have hto_pos : 0 < c.reassembly_timeout_ms.val := hinv.cfgOk.toConfigOkWithMtu1280.reassembly_timeout_pos
     dsimp only; omega
   rename' s => s_o, q => q_o, hinv => hinv_o, hinv6 => hinv6_o
-  obtain ⟨s, q, pre, hexp⟩ := expire_key4_routed hHost hR4Eq hR6Eq hinv_o hinv6_o hunf hmtu0 htimeout0 hns key hcanon rfl eff heff_ge heff_lt
+  obtain ⟨s, q, pre, hexp⟩ := expire_key4_routed hHost hR4Eq hR6Eq hinv_o hinv6_o hunf hmtu0 hns key hcanon rfl eff heff_ge heff_lt
   have hinv := hexp.inv
   have hinv6 := hexp.v6_entries
   have hns_s : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths := by

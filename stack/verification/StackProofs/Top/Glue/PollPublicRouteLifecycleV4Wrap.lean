@@ -63,7 +63,7 @@ structure IpNativeV4WrapRouteResidue (R MB : Usize)
       Last6Fresh (liveRoutes6 s) s ∧
       (∀ c e4 e6 r4 r6 st o,
         IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-        IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s st.q rq o →
+        IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
         IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
 
 theorem IpNativeV4WrapRouteResidue.toHighMtuObligations
