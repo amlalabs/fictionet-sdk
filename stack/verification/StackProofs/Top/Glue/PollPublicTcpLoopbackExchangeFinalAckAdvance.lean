@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.Host.Rto.AdvancingAckSentBefore
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Flight
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckOpen
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
@@ -60,6 +61,10 @@ structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64)
   ecn : after.incarnation.ecn = before.incarnation.ecn
   sackedLen : after.sacked.len = 0#usize
   issFloor : seq.CYCLE.val ≤ after.incarnation.send.iss.val
+  rtoRange : ∀ seg : arrive.Seg, seg.stamps = none →
+    before.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
+    1000 ≤ before.incarnation.rtt.rto.val → before.incarnation.rtt.rto.val ≤ 60000 →
+    1000 ≤ after.incarnation.rtt.rto.val ∧ after.incarnation.rtt.rto.val ≤ 60000
 
 /-- The SYN consumed sequence space but left no packet-group flight.
 The native advancing ACK retains that same empty native table. It is valid
@@ -171,6 +176,30 @@ theorem loopback_server_advance_final_ack_with_readback
       obtain ⟨left, width, right⟩ := bounds.bounds 0 index
       omega
     exact UScalar.eq_of_val_eq empty
+  have rtoRange (seg : arrive.Seg) (stamps : seg.stamps = none)
+      (config : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+      (floor : 1000 ≤ row.incarnation.rtt.rto.val) (cap : row.incarnation.rtt.rto.val ≤ 60000) :
+      1000 ≤ advanced.incarnation.rtt.rto.val ∧ advanced.incarnation.rtt.rto.val ≤ 60000 := by
+    obtain ⟨observedRow, observedRun, observe⟩ :=
+      TcpLayerTopCloseArriveUnaSpec.advance_una_inner_syn_observation bRef bMut eRef eMut
+        (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) before ack none false
+        cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
+        storage.congestion storage.rttConfig storage.rtt hRoom
+    have sameRow : observedRow = advanced := Result.ok_injective (observedRun.symm.trans run)
+    subst observedRow
+    obtain ⟨sampled, valid, sampledCfg, began, sampledObserve, _⟩ := observe una
+    obtain ⟨beginFloor, beginCap⟩ := TcpLayerTopCloseArriveUnaSpec.begin_data_rto_range began floor cap
+    rw [← stamps] at sampledObserve
+    have defaultConfig : sampled.incarnation.rtt_config =
+        { granularity := 1#u64, initial_rto := 1000#u64,
+          minimum := 1000#u64, maximum := some 60000#u64 } := by
+      rw [sampledCfg]
+      change row.incarnation.rtt_config = _
+      rw [config]
+      unfold fictionet_core.rtt.TcpConfig.DEFAULT
+      rfl
+    exact TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := seg)
+      (row := advanced) sampledObserve defaultConfig beginFloor beginCap
   have hLength : advanced.send_buffer.len.val = row.send_buffer.len.val := by
     exact (congrArg (fun n : Nat => advanced.send_buffer.len.val = before.send_buffer.len.val - n)
       room).mp hLen
@@ -200,7 +229,7 @@ theorem loopback_server_advance_final_ack_with_readback
       UScalar.eq_of_val_eq (congrArg Prod.fst waiter)
     refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
       sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_, sameReset, maskSound, congestionWf,
-      ?_, rttBounded, ecn, sackEmpty, by rw [hIss]; exact cycle⟩
+      ?_, rttBounded, ecn, sackEmpty, by rw [hIss]; exact cycle, rtoRange⟩
     swap
     · rw [rttConfig]
       exact storage.rttConfig
