@@ -540,9 +540,9 @@ for arbitrary native runs. -/
 
 /-- Under the UDP RFC, a fitting send with an explicit source address can never be
 refused with `.doesNotFit`, even if its explicit source is no longer held by
-the host. In the current native `Udp.unsendable` (`Verdict.specified`), the
-`!unspecified_source` branch hardcodes `notLocal = false` and emits
-`DoesNotFit` (`answerOf false false`). -/
+the host. The `answerOf false false` branch encodes the native
+`DoesNotFit` reply. The specified-source verdict uses the size and named-source
+checks to distinguish it from `SourceNotLocal`. -/
 theorem removed_explicit_source_doesNotFit_forbidden_spec
     {fNew : Udp.Host.SendFacts} {req : Udp.Host.SendRequest}
     (hFits : Udp.Host.SendFits fNew req) :

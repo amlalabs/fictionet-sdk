@@ -61,11 +61,11 @@ inductive ExplicitUdpRefusal (c : Cfg) (occ : ExplicitUdpOccurrence) (sc : Sourc
   /-- It is larger than IP now sends. -/
   | unfit (size : fits_family m.remote m.len c.z4 c.z6 = ok false) :
       ExplicitUdpRefusal c occ sc m .DoesNotFit
-  /-- No check ever held its source, and the host does not have it. The native
-  answer is `DoesNotFit`, though the datagram fits. -/
+  /-- No check ever held the fitting datagram's named source, and the host
+  does not hold it at the time of the native pull. -/
   | neverHeld (size : fits_family m.remote m.len c.z4 c.z6 = ok true)
       (absent : toAddress occ.source ∉ hostAddressesOf c) (tag : sc = .Unchecked) :
-      ExplicitUdpRefusal c occ sc m .DoesNotFit
+      ExplicitUdpRefusal c occ sc m .SourceNotLocal
   /-- A check held its source, and the host lost it since. -/
   | withdrawn (size : fits_family m.remote m.len c.z4 c.z6 = ok true)
       (absent : toAddress occ.source ∉ hostAddressesOf c) (tag : sc = .Withdrawn) :
@@ -309,12 +309,19 @@ theorem udp_explicit_recheck_of_run {mem : memory.Memory UM U P Rows Addr}
                 exact .refused rfl ⟨now, rfl⟩ (.unfit hFitsC) row.rowAt row.view hBehind
               | true =>
                 have hAbsent : toAddress occ.source ∉ hostAddressesOf c := by simpa using hLookup
+                have sameFamily : same_family m.local m.remote = ok true := by
+                  rw [queued.entry.localEq, queued.entry.remoteEq]
+                  exact occ.sameFamily
+                have nonzero : (toAddress m.local).zero = false := by
+                  rw [queued.entry.localEq]
+                  exact occ.nonzero
+                have namedHead := udp_namedOf_of_nonzero sameFamily nonzero
                 rcases named with rfl | rfl | rfl
-                · exact .refused rfl ⟨now, by simp [withdrawnOf, queued.entry.entryEq, answerOf]⟩
+                · exact .refused rfl ⟨now, by simp [namedHead, answerOf]⟩
                     (.neverHeld hFitsC hAbsent rfl) row.rowAt row.view hBehind
                 · have := hSendableIff.mpr ⟨Or.inl (by simp [checkedOf, queued.entry.entryEq]), hFits⟩
                   cases this
-                · exact .refused rfl ⟨now, by simp [withdrawnOf, queued.entry.entryEq, answerOf]⟩
+                · exact .refused rfl ⟨now, by simp [namedHead, answerOf]⟩
                     (.withdrawn hFitsC hAbsent rfl) row.rowAt row.view hBehind
 
 /-- The next native source check or pull after a send from a named nonzero
@@ -333,8 +340,7 @@ theorem udp_explicit_unchecked_recheck_of_run {mem : memory.Memory UM U P Rows A
 
 /-- What the model allows where the native pull refuses the entry. A datagram
 too large may be refused with `doesNotFit`, and a source the host does not have
-with `sourceNotLocal`. The native `DoesNotFit` for a fitting datagram whose
-source no check held is not a refusal the model allows. -/
+with `sourceNotLocal`, whether or not a prior native source check held it. -/
 theorem explicitUdpRefusal_model {c : Cfg} {occ : ExplicitUdpOccurrence} {sc : SourceCheck}
     {pay : List U8} {m : Meta} {why : fictionet_interface_datagrams_with_ports.SendRefusal}
     {ps : Udp.Host.PendingSend} (ports boots : List Udp.Host.ReceivePort)
@@ -345,7 +351,7 @@ theorem explicitUdpRefusal_model {c : Cfg} {occ : ExplicitUdpOccurrence} {sc : S
       RetainedSendAllowed f ps.taken (.refused .doesNotFit)) ∨
     (sc = .Withdrawn ∧ why = .SourceNotLocal ∧
       RetainedSendAllowed f ps.taken (.refused .sourceNotLocal)) ∨
-    (sc = .Unchecked ∧ why = .DoesNotFit ∧
+    (sc = .Unchecked ∧ why = .SourceNotLocal ∧
       RetainedSendAllowed f ps.taken (.refused .sourceNotLocal) ∧
       ¬ RetainedSendAllowed f ps.taken (.refused .doesNotFit)) := by
   intro f
