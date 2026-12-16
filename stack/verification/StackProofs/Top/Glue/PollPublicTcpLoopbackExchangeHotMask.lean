@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSetup
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Effect.Output.Sent.Helpers
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open StackEffect.StorageSliceVec TcpLayerTopInv
@@ -39,6 +40,19 @@ theorem loopback_refresh_hot_mask
     conn.COLD_LIMITED.val by rw [conn.COLD_DEFERRED_val, conn.COLD_IW_val, conn.COLD_LIMITED_val]; decide]
   exact limited
 
+/-- SYN-ACK timer arming retains a clear R1 advice flag. -/
+theorem loopback_syn_ack_arm_r1_clear
+    (seated mid : LoopbackTcpRow) (plan : output.Plan) (next : U64)
+    (sameUna : seated.incarnation.send.max = mid.incarnation.send.una)
+    (past : (next != plan.seq) = true)
+    (far : mid.incarnation.timers.retransmit = seq.FAR)
+    (clear : mid.incarnation.retrans.r1_advised = false) :
+    (TcpEffect.sentArmFields seated mid mid plan next 0#u64 1000#u64 false).retrans.r1_advised =
+      false := by
+  cases handoff : mid.incarnation.retrans.first_handoff <;>
+    simp [TcpEffect.sentArmFields, past, far, sameUna, handoff, clear]
+
 #print axioms loopback_refresh_hot_mask
+#print axioms loopback_syn_ack_arm_r1_clear
 
 end StackGlue.Poll

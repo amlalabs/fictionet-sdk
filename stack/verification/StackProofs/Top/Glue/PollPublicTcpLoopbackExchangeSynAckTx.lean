@@ -172,7 +172,6 @@ structure BareIpLoopbackNativeSynAckTxOutcome
   prepareQuiet :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
-
 /-- Readback of the server row committed by native SYN-ACK emission. -/
 structure BareIpLoopbackServerSynAckFields
     (before after : LoopbackTcpRow) (serverNext : U64) : Prop where
@@ -215,7 +214,6 @@ structure BareIpLoopbackServerSynAckFields
   resend : after.incarnation.resend = .No
   keepAliveOwed : after.incarnation.keep_alive_owed = .No
   noTimerHold : after.incarnation.ecn.timer_hold = false
-
 /-- The send ring, flight, SACK scoreboard and RTT state read by the native
 sequence advancement on the server. -/
 structure BareIpLoopbackServerAckStorage (row : LoopbackTcpRow) : Prop where
@@ -795,16 +793,10 @@ theorem bare_ip_loopback_native_syn_ack_tx
   have seatedR1 : serverSeated.incarnation.retrans.r1_advised = false := by
     rw [hSeatedEq]
     exact hR.r1Clear
-  have sentR1 : self9.incarnation.retrans.r1_advised = false := by
-    change (TcpEffect.sentArmFields serverSeated self5Pre self5Pre synAckPlan srvNext64
-      0#u64 1000#u64 false).retrans.r1_advised = false
-    have sameUna : serverSeated.incarnation.send.max = self5Pre.incarnation.send.una := by
-      change serverSeated.incarnation.send.max = serverSeated.incarnation.send.una
-      rw [hSeatedEq]
-    have past : (srvNext64 != synAckPlan.seq) = true := bne_iff_ne.mpr hNextNe
-    have clear : self5Pre.incarnation.retrans.r1_advised = false := seatedR1
-    cases handoff : self5Pre.incarnation.retrans.first_handoff <;>
-      simp [TcpEffect.sentArmFields, past, hRetFar, sameUna, handoff, clear]
+  have sentR1 : self9.incarnation.retrans.r1_advised = false :=
+    loopback_syn_ack_arm_r1_clear serverSeated self5Pre synAckPlan srvNext64
+      (by change serverSeated.incarnation.send.max = serverSeated.incarnation.send.una; rw [hSeatedEq])
+      (bne_iff_ne.mpr hNextNe) hRetFar seatedR1
   have hFinal : serverAfter = { self9 with owes := false } := by
     simp [serverAfter, TcpEffect.sentFinalRow, hClr]
   change BareIpLoopbackServerSynAckFields serverSynRcvd serverAfter srvNext64 ∧
