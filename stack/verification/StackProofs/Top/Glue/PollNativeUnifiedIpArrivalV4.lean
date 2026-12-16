@@ -80,7 +80,7 @@ def ReadsShadowSix (s : StackDriven.IpState R MB) (e6 : List Cidr6) (a b : Stack
 /-- The capacity-bearing relation reads its state through the IPv6 shadow. -/
 theorem IpNativeUnifiedAt.routedV4View
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 st.groups4 st.groups6 six₀ ctor st st.q.six (shadowQSixOf e6 s.host.six)
+    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st st.q.six (shadowQSixOf e6 s.host.six)
       (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) (ReadsShadowSix s e6) where
   sixHeld := atSt.inv.six.held
   sixDefault := by

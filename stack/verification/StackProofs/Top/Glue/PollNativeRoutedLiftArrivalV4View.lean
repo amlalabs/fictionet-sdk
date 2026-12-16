@@ -89,7 +89,7 @@ structure RoutedV4View (c₀ c : Config) (e4₀ e4 : List Cidr4) (e6 : List Cidr
     (ipTakes R MB).held_refused a why = ok o
   release : ∀ {a b now o b'}, Reads a b → (ipTakes R MB).HoldsInst.release b now o = ok b' →
     ∃ s', (ipTakes R MB).HoldsInst.release a now o = ok s' ∧ Reads s' b'
-  close : ∀ {a b q l h}, Reads a b → RoutedV4Ready c e4 e6 r4 r6 g4 g6 b q → q.six = local6 →
+  close : ∀ {a b q l h}, Reads a b → RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 b q → q.six = local6 →
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l
       { st with q := { q with six := real } } →
     Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h →
@@ -187,8 +187,8 @@ theorem routed_onTime_of_own {evD : IpNativeRoutedEv}
 
 /-- A returned call only reads the base of its state. -/
 theorem RoutedV4Returned.rebase {b : StackDriven.IpState R MB} {q0 : Whole.State}
-    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 { st with q := q0 } n t q above up b es q') :
-    RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st n t q above up b es q' :=
+    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 { st with q := q0 } n t q above up b es q') :
+    RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st n t q above up b es q' :=
   ⟨returned.suffix, returned.obs, returned.ready⟩
 
 /-- Read one returned call back on the relation, on time. -/
@@ -196,7 +196,7 @@ theorem RoutedV4Returned.reached {a b : StackDriven.IpState R MB}
     (view : RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st real local6 Rel Reads)
     (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (log : RoutedV4Log c₀ e4₀ g4 g6 six₀ ctor st real local6 l h n q) (le : n ≤ t)
-    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st n t q above up b es q') (reads : Reads a b)
+    (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st n t q above up b es q') (reads : Reads a b)
     (belowEq : [] = tookBelow RfcFormIpReading.ipReading h xs)
     (aboveEq : above = tookAbove RfcFormIpReading.ipReading h xs)
     (upEq : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs) up) (downEq : downs xs = []) :
@@ -219,7 +219,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
     (waits : LeftOwed (ipMem R MB) local_.host (callNow now) →
       OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
     (run : (ipTakes R MB).arrive local_ now (.Packet (.Ipv4 p link)) = ok (a, s'))
-    (arrival : RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 local_ { st with q := q }
+    (arrival : RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 local_ { st with q := q }
       (max (callTime now) local_.host.now.val) now p link a s') :
     V4ArrivesOn c₀ e4₀ g4 g6 six₀ Rel s l h now (.Packet (.Ipv4 p link)) := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -227,7 +227,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
   have clock : r.clock l now = t := by simp only [r, t, Machines.Rfc.clock, log.latest]
   have le : local_.host.now.val ≤ t := Nat.le_max_right _ _
   obtain ⟨real', ran, reads'⟩ := view.arrive reads run
-  have owedWire {b : StackDriven.IpState R MB} {q' : Whole.State} (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 b q') :
+  have owedWire {b : StackDriven.IpState R MB} {q' : Whole.State} (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 b q') :
       ∀ f ∈ q'.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := fun f member => by
     rw [← base.mtu]; exact ready.inv.owedWire f member
   have clockAfter {es : List IpNativeRoutedEv} {n' : Nat} (latest : n' = r.latest (l ++ es)) (bound : n' ≤ t)
@@ -271,7 +271,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
       clockAfter next.latest (suffix.after_le le) (Nat.le_max_left _ _) (suffix.clock.imp (·.1) (·.1))
     have finish {b' es' q'' above} (call : (ipTakes R MB).refused s' now why = ok b')
         (readWhy : V4RefusalRead why above)
-        (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s'.host.now.val t q1 above [] b' es' q'') :
+        (returned : RoutedV4Returned c₀ c e4 e6 r4 r6 st.groups4 st.groups6 st s'.host.now.val t q1 above [] b' es' q'') :
         ∃ s'' es', (ipTakes R MB).refused real' now why = ok s'' ∧
           Rel s'' (l ++ es ++ es') (h ++ .below (.Packet (.Ipv4 p link)) :: answer (.Up u) ++ [.above (.refusal why)]) ∧
           r.At t es' ∧ OnTime r (l ++ es) es' t t := by
