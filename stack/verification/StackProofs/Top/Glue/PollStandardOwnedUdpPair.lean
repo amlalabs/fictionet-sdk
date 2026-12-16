@@ -183,7 +183,7 @@ theorem standard_owned_add_udp_pair {id : U32} {tcpKey udpKey : Array U8 32#usiz
   exact ⟨⟨tag, 0#u32⟩, ⟨tag, 1#u32⟩, s₁, s₂, ⟨add_udp_of_loop ss _ _ _ rows firstRun,
     add_udp_of_loop s₁ _ _ _ rows secondRun, rfl, rfl,
     fun equal => (by decide : (0#u32 : U32) ≠ 1#u32) (congrArg sockets.UdpHandle.row equal), rfl, rfl, rfl,
-    hSecond, ⟨idle.tcpDeferred, idle.udpDeferred, idle.udpError, idle.generation⟩⟩⟩
+    hSecond, ⟨idle.tcpDeferred, idle.tcpReports, idle.udpDeferred, idle.udpError, idle.generation⟩⟩⟩
 
 /-- The standard owned interface and socket constructors, followed by two
 successful public UDP additions from the returned socket set. -/

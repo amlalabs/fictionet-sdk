@@ -190,7 +190,7 @@ private theorem tcp_layout_fits (row : Row)
 
 private theorem owned_tcp_constructor (key : Array U8 32#usize) :
     ∃ row tcp, Tcp.new vecTcpMemory tcpCfg { rows := oneRow row, owed := owed } key = ok (some tcp) ∧
-      tcpRows.count tcp.rows = ok 1#usize ∧ tcp.deferred_mask = 0#u8 := by
+      tcpRows.count tcp.rows = ok 1#usize ∧ tcp.deferred_mask = 0#u8 ∧ tcp.reports_owed = false := by
   obtain ⟨row, _, rx, tx, early, sacked⟩ := initial_tcp_row
   obtain ⟨next, reset⟩ := tcp_reset row
   have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
@@ -214,7 +214,7 @@ private theorem owned_tcp_constructor (key : Array U8 32#usize) :
   simp only [needRows, lt_irrefl, ↓reduceIte, owedRead, Std.bind_ok, owedSize, needOwed,
     show (4#usize : Usize) ≠ 0#usize by decide, not_lt_of_ge owedHalf,
     decide_false, Bool.or_self, Bool.false_eq_true, tcp_layout_fits row rx tx early sacked, reset]
-  exact ⟨_, rfl, row_count_one next, rfl⟩
+  exact ⟨_, rfl, row_count_one next, rfl, rfl⟩
 
 end Tcp
 
@@ -547,6 +547,7 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
 configuration generation installed by a poll. -/
 structure OwnedSocketIdle (ss : AppVecSockets) : Prop where
   tcpDeferred : ss.tcp.host.deferred_mask = 0#u8
+  tcpReports : ss.tcp.host.reports_owed = false
   udpDeferred : ss.udp.udp.deferred_at = core.num.U64.MAX
   udpError : ss.udp.udp.send_error = none
   generation : ss.config_gen = 0#u64
@@ -574,7 +575,7 @@ def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
 /-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
 theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     ∃ ss, StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss := by
-  obtain ⟨row, tcp, makeTcp, tcpCount, tcpDeferred⟩ := owned_tcp_constructor tcpKey
+  obtain ⟨row, tcp, makeTcp, tcpCount, tcpDeferred, tcpReports⟩ := owned_tcp_constructor tcpKey
   obtain ⟨udp, makeUdp, udpCount, nativeRows, source4, source6, udpError, udpDeferred⟩ :=
     owned_udp_constructor udpKey
   let sized : AppVecTcpHost := { tcp with device_mtu := 1500#u32 }
@@ -587,6 +588,7 @@ theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 3
     noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries,
     nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6, payload4Max,
     ⟨nativeTcp ▸ (show sized.deferred_mask = 0#u8 from tcpDeferred),
+      nativeTcp ▸ (show sized.reports_owed = false from tcpReports),
       nativeUdp ▸ udpDeferred, nativeUdp ▸ udpError, generation⟩⟩
 
 /-- The standard interface and owned socket set both construct successfully under

@@ -22,7 +22,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
     (do let x ← run; f x) = target := by
   rw [first, Std.bind_ok, rest]
 
-private theorem row_at (u : AppVecUdpState) (at_ : Usize) (row : Row)
+theorem owned_udp_layer_row_at (u : AppVecUdpState) (at_ : Usize) (row : Row)
     (read : u.rows.slice.val[at_.val]? = some row) :
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u.rows at_ = ok (some row) := by
   change layer.Rows.Blanket.row (alloc.vec.Vec.Insts.CoreConvertAsRefSlice Row)
@@ -33,7 +33,7 @@ private theorem row_at (u : AppVecUdpState) (at_ : Usize) (row : Row)
   rw [← read]
   rfl
 
-private theorem fits_loopback_ipv4 (m : Meta) (ip : Array U8 4#usize)
+theorem bare_ip_loopback_ipv4_fits (m : Meta) (ip : Array U8 4#usize)
     (remote : m.remote = .V4 ip) (length : m.len.val ≤ 1472) :
     fits_family m.remote m.len 1480#usize 1460#usize = ok true := by
   obtain ⟨b, run, fits⟩ := UdpLayerSend.fits_spec m.len LENGTH4_MAX 1480#usize
@@ -42,20 +42,24 @@ private theorem fits_loopback_ipv4 (m : Meta) (ip : Array U8 4#usize)
   rw [remote]
   exact run.trans (congrArg ok okFit)
 
+theorem owned_udp_layer_two_rows (u : AppVecUdpState) (a b : Row)
+    (rows : u.rows.slice.val = [a, b]) :
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok 2#usize := by
+  have len : u.rows.slice.len = 2#usize := by
+    apply UScalar.eq_of_val_eq
+    simp [Slice.len, rows]
+  change (do let slice ← ok u.rows.slice; ok slice.len) = _
+  exact thenOk (a := u.rows.slice) rfl (congrArg Result.ok len)
+
 private theorem drop_unfit_keeps_both_rows (u : AppVecUdpState) (rowA rowB : Row) (m : Meta)
     (rows : u.rows.slice.val = [rowA, rowB])
     (frontA : Queue.front metaRead metaWrite payloadRead payloadWrite rowA.tx = ok (some m))
     (emptyB : rowB.tx.len = 0#usize)
     (fits : fits_family m.remote m.len u.size4_max u.size6_max = ok true) :
     Udp.drop_unfit mem u = ok u := by
-  have count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok 2#usize := by
-    have len : u.rows.slice.len = 2#usize := by
-      apply UScalar.eq_of_val_eq
-      simp [Slice.len, rows]
-    change (do let slice ← ok u.rows.slice; ok slice.len) = _
-    exact thenOk (a := u.rows.slice) rfl (congrArg Result.ok len)
-  have first := row_at u 0#usize rowA (by rw [rows]; rfl)
-  have second := row_at u 1#usize rowB (by rw [rows]; rfl)
+  have count := owned_udp_layer_two_rows u rowA rowB rows
+  have first := owned_udp_layer_row_at u 0#usize rowA (by rw [rows]; rfl)
+  have second := owned_udp_layer_row_at u 1#usize rowB (by rw [rows]; rfl)
   have frontB : Queue.front metaRead metaWrite payloadRead payloadWrite rowB.tx = ok none := by
     unfold Queue.front
     simp [emptyB]
@@ -113,7 +117,7 @@ theorem bare_ip_loopback_udp_set_sizes (ss : AppVecSockets)
         payload6_max := 1452#usize } := by
   let sized : AppVecUdpState := { ss.udp.udp with size4_max := 1480#usize, size6_max := 1460#usize }
   have drop : Udp.drop_unfit mem sized = ok sized :=
-    drop_unfit_keeps_both_rows sized rowA rowB m rows frontA emptyB (fits_loopback_ipv4 m ip remote length)
+    drop_unfit_keeps_both_rows sized rowA rowB m rows frontA emptyB (bare_ip_loopback_ipv4_fits m ip remote length)
   have udpSizes : Udp.set_sizes mem ss.udp.udp 1480#usize 1460#usize = ok sized := by
     unfold Udp.set_sizes
     have noErrorTest : core.option.Option.is_none ss.udp.udp.send_error = true := by

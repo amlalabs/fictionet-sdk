@@ -302,6 +302,7 @@ theorem bare_ip_loopback_copy_address {R MB : Usize} (s : Stack R MB)
         (core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v4.HEADER,
          if s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU then 0#usize
          else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) ∧
+      next.generation = next.ip.host.six.changes ∧
       (∃ raw : U64, next.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) := by
   have indexed := first_cidr s.ip.host.v4 (by decide) head
   let zeros4 := Array.repeat 4#usize 0#u32
@@ -334,9 +335,9 @@ theorem bare_ip_loopback_copy_address {R MB : Usize} (s : Stack R MB)
       ok ⟨v4, zeros6, s.ip.host.config.any_ip⟩ := by
     unfold Stack.all_addresses
     exact thenOk collected rfl
-  obtain ⟨next, run, sources, addresses, ip, link, turn, now, sizes, generation⟩ :=
+  obtain ⟨next, run, sources, addresses, ip, link, turn, now, sizes, six, generation⟩ :=
     stack_copied_of_address_reads s _ _ first all
-  refine ⟨next, run, sources, ?_, ?_, ?_, ip, link, turn, now, sizes, generation⟩
+  refine ⟨next, run, sources, ?_, ?_, ?_, ip, link, turn, now, sizes, six, generation⟩
   · rw [addresses]; exact v4Values
   · rw [addresses]; rfl
   · rw [addresses]

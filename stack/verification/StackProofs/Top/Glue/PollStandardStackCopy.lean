@@ -105,6 +105,7 @@ theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
         (core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v4.HEADER,
          if s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU then 0#usize
          else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) ∧
+      s'.generation = s'.ip.host.six.changes ∧
       (∃ raw : U64, s'.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) := by
   rcases sources with ⟨v4, v6⟩
   obtain ⟨s', run, post⟩ := StackDifftest.ok_of_spec (show Stack.copied s ⦃ s' =>
@@ -114,6 +115,7 @@ theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
         (core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v4.HEADER,
          if s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU then 0#usize
          else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) ∧
+      s'.generation = s'.ip.host.six.changes ∧
       (∃ raw : U64, s'.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ⦄ by
     unfold Stack.copied
     rw [fictionet_layer_ip.Host.configured6, Std.bind_ok, first, Std.bind_ok, all, Std.bind_ok]
