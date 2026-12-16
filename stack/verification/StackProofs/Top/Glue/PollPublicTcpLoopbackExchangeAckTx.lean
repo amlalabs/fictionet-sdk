@@ -109,6 +109,7 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   recvBound : srvNext64.val < 2 ^ 61
   sendShift : row.incarnation.agreed.send_shift = 0#u8
   noTimerHold : row.incarnation.ecn.timer_hold = false
+  rttConfigDefault : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
   rttBounded : (RttProofs.tcp row.incarnation.rtt).Bounded
   sendBufLen : row.send_buffer.len = 0#usize
@@ -529,6 +530,7 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
       rw [hE.ecn]
       unfold conn.EcnState.OFF
       rfl
+    rttConfigDefault := hE.rttConfig
     rttConfig := by
       change (RttProofs.config clientEstab.incarnation.rtt_config).Valid
       rw [hE.rttConfig]

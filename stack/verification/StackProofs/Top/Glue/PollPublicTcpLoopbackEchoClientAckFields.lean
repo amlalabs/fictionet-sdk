@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.RtoMs
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceiveFields
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
 
@@ -81,6 +82,10 @@ structure LoopbackEchoClientReplyBeforeAck (row : LoopbackTcpRow) : Prop where
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
   reset : row.reset = .None
   owned : row.orphaned = false
+  noReports : row.reports.pending = false
+  rttConfig : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
+  rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
+  rtoCap : row.incarnation.rtt.rto.val ≤ 60000
 
 /-- Exact native bookkeeping after the server ACK drains the sent request. -/
 structure LoopbackEchoClientReplyAfterAck (row : LoopbackTcpRow) : Prop where
@@ -99,5 +104,14 @@ structure LoopbackEchoClientReplyAfterAck (row : LoopbackTcpRow) : Prop where
   coldTxClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
   coldRxClear : row.incarnation.cold_mask &&& conn.COLD_RX = 0#u8
   owned : row.orphaned = false
+  noReports : row.reports.pending = false
+  drainedMax : row.incarnation.send.max = row.incarnation.send.next
+  seqBound : row.incarnation.send.next.val + 1 ≤ U64.max
+  pastIss : row.incarnation.send.iss < row.incarnation.send.next
+  planHot : row.incarnation.cold_mask.val &&& 17 = 0
+  retransmit : row.incarnation.timers.retransmit = seq.FAR
+  timeWait : row.incarnation.timers.time_wait = seq.FAR
+  idleTimer : row.incarnation.timers.idle = seq.FAR
+  rtoPositive : 0#u64 < TcpEffect.rtoMs row
 
 end StackGlue.Poll

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.Host.Rto.AdvancingAckSentBefore
 import TcpLayer.Lemmas.Arrive.AdvanceUnaHotFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
@@ -244,7 +245,7 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
   obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, _, _, _,
       advNow, _, _, _, advEnds, advTxBase, advTxMax, advAgreed, advAckT, advTwT, advPersistT, advIdleT,
       advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, _, _, advLen, _, advRecv,
-      _, _, _, _, _, _, _, _, advReset, _, _, _, _, _, _, _, _, advSettings, _⟩ :=
+      _, _, _, _, _, _, _, _, advReset, _, _, _, _, _, _, _, _, advSettings, _, _, _, _, _, _, advReports, _⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
       cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
@@ -377,7 +378,26 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
       sendMss := by change adv.incarnation.agreed.send_mss = _; rw [advAgreed]; exact before.sendMss
       coldTxClear := ?_
       coldRxClear := ?_
-      owned := by change adv.orphaned = false; rw [ownerEq, owner]; exact before.owned }
+      owned := by change adv.orphaned = false; rw [ownerEq, owner]; exact before.owned
+      noReports := by change adv.reports.pending = false; rw [advReports]; exact before.noReports
+      drainedMax := advMax.trans cf.sendMax
+      seqBound := by
+        change endSeq.val + 1 ≤ U64.max
+        have bound := cf.endLimit
+        rw [seq.LIMIT_val] at bound
+        rw [U64.max_eq]
+        omega
+      pastIss := by
+        change adv.incarnation.send.iss.val < endSeq.val
+        rw [advIss]
+        have below := cf.issBelow
+        have length := cf.endVal
+        omega
+      planHot := ?_
+      retransmit := far
+      timeWait := advTwT.trans cf.timeWaitTimer
+      idleTimer := advIdleT.trans cf.idleTimer
+      rtoPositive := ?_ }
     · apply UScalar.eq_of_val_eq
       change (adv.incarnation.cold_mask &&& conn.COLD_TX).val = _
       rw [UScalar.val_and]
@@ -397,6 +417,46 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
           rw [Nat.and_assoc, show (18 : Nat) &&& 2 = 2 by decide]
         rw [← slice, clear, Nat.zero_and]
       exact (kept conn.COLD_RX.val (by rw [conn.COLD_RX_val, conn.COLD_IW_val]; decide)).trans rx
+    · change adv.incarnation.cold_mask.val &&& 17 = 0
+      rw [kept 17 (by rw [conn.COLD_IW_val]; decide)]
+      change pre.incarnation.cold_mask.val &&& (1 ||| 16) = 0
+      rw [Nat.and_or_distrib_left]
+      have tx := congrArg UScalar.val before.coldTxClear
+      rw [UScalar.val_and, conn.COLD_TX_val] at tx
+      have both := congrArg UScalar.val cf.coldHot
+      rw [UScalar.val_and, UScalar.val_or, conn.COLD_RX_val, conn.COLD_LIMITED_val] at both
+      have mask : pre.incarnation.cold_mask.val &&& 16 = 0 := by
+        have slice : pre.incarnation.cold_mask.val &&& (2 ||| 16) &&& 16 =
+            pre.incarnation.cold_mask.val &&& 16 := by
+          rw [Nat.and_assoc, show ((2 : Nat) ||| 16) &&& 16 = 16 by decide]
+        rw [← slice, both]
+        rfl
+      rw [tx, mask]
+      rfl
+    · change 0 < (TcpEffect.rtoMs adv).val
+      obtain ⟨observed, observedRun, _, _, _, _, sample, _⟩ :=
+        TcpLayerTopCloseArriveUnaSpec.advance_una_inner_retransmit_karn bRef bMut eRef eMut
+          (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
+          cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
+          cf.congestion cf.rttConfig cf.rtt usizeRoom
+      have same := Result.ok_injective (advInner.symm.trans observedRun)
+      have pastSyn : c.incarnation.send.iss.val < c.incarnation.send.una.val := by
+        change pre.incarnation.send.iss.val < pre.incarnation.send.una.val
+        rw [cf.sendUna]
+        exact cf.issBelow
+      have actual := sample pastSyn
+      rw [← wire.segStamps] at actual
+      have config : c.incarnation.rtt_config =
+          { granularity := 1#u64, initial_rto := 1000#u64,
+            minimum := 1000#u64, maximum := some 60000#u64 } := by
+        change pre.incarnation.rtt_config = _
+        rw [before.rttConfig]
+        unfold fictionet_core.rtt.TcpConfig.DEFAULT
+        rfl
+      have range := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := wire.seg)
+        (row := observed) actual config before.rtoFloor before.rtoCap
+      rw [same, TcpEffect.rtoMs_val]
+      exact Nat.lt_min.mpr ⟨Nat.lt_of_lt_of_le (by decide) range.1, by rw [seq.FAR_val]; decide⟩
   refine ⟨_, rfl, ?_, rfl, advLenZero, rfl, rfl, control.1, advWakeLater, reply⟩
   exact {
     state := advState.trans cf.state
