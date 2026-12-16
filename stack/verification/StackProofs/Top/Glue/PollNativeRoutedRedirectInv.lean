@@ -65,7 +65,7 @@ theorem not_pathsInv_of_zero_default_redirect {c : Config} {st : HostPaths}
 
 theorem IpNativeRoutedInv.redirUsable {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
-    RedirectUsable e4 (redirOf s.host) := by
+    RedirUnicast e4 (redirOf s.host) := by
   intro rs rd rt rg hr; unfold redirOf at hr; split_ifs at hr with hs
   have hrg : s.host.redirect4_gw = rg := congrArg (fun x => x.2.2.2) (Option.some.inj hr)
   rw [← hrg]; exact h.redirGateway hs
@@ -171,7 +171,7 @@ private theorem hop4WithStatic_eq_fallback_routed (c : Config) (e4 : List Cidr4)
 
 private theorem hop4WithStatic_split_some_routed
     {c : Config} {e4 : List Cidr4} {r4 : List routes.Route4}
-    {redir : Option (U32 × U32 × U8 × U32)} (usable : RedirectUsable e4 redir)
+    {redir : Option (U32 × U32 × U8 × U32)} (usable : RedirUnicast e4 redir)
     {sg : Option U32} {src dst y : U32} {tos : U8}
     (hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (hhop : hop4WithStatic c e4 redir sg src dst tos = some y) :
@@ -196,12 +196,12 @@ private theorem hop4WithStatic_split_some_routed
       exact hm
 
 /-- Exact equivalence between RFC `FirstHop` under `hostConfigWithStatic ... sg none`
-and native `hop4WithStatic`, directly on `ConfiguredPaths` + `RedirectUsable`. -/
+and native `hop4WithStatic`, directly on `ConfiguredPaths` + `RedirUnicast`. -/
 theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4}
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (consistent : ConfiguredPaths c redir paths) (usable : RedirectUsable e4 redir)
+    (consistent : ConfiguredPaths c redir paths) (usable : RedirUnicast e4 redir)
     (hns : r4 = [] ∨ NoStaleRoute4 redir paths) (sg : Option U32) (hsg_nil : r4 = [] → sg = none)
     (src dst : U32) (tos : U8) (hop : List UInt8) :
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) paths
@@ -303,7 +303,7 @@ theorem firstHopWithStatic_of_hop4WithStatic_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (consistent : ConfiguredPaths c redir paths) (usable : RedirectUsable e4 redir)
+    (consistent : ConfiguredPaths c redir paths) (usable : RedirUnicast e4 redir)
     (hns : r4 = [] ∨ NoStaleRoute4 redir paths) {now : Nat} {sg : Option U32} {src dst nh : U32} {tos : U8}
     (hlpm : LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now (sg.map UScalar.bv))
     (hhop : hop4WithStatic c e4 redir sg src dst tos = some nh) :
@@ -366,12 +366,12 @@ theorem firstHopWithStatic_of_hop4WithStatic_routed
                 (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl c.gateway4 hnb)
 
 /-- When native `hop4WithStatic` returns `none`, no RFC `FirstHopWithStatic`
-exists under `ConfiguredPaths`, `RedirectUsable`, `NoStaleRoute4`, and `Routes4NoBcastTie`. -/
+exists under `ConfiguredPaths`, `RedirUnicast`, `NoStaleRoute4`, and `Routes4NoBcastTie`. -/
 theorem no_firstHopWithStatic_of_hop4WithStatic_none_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (consistent : ConfiguredPaths c redir paths) (usable : RedirectUsable e4 redir)
+    (consistent : ConfiguredPaths c redir paths) (usable : RedirUnicast e4 redir)
     (hns : r4 = [] ∨ NoStaleRoute4 redir paths) (htie : Routes4NoBcastTie e4 r4)
     {now : Nat} {sg : Option U32} {src dst : U32} {tos : U8}
     (hlpm : LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now (sg.map UScalar.bv))

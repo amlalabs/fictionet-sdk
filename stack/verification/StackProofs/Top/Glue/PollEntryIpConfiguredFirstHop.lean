@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredState
+import StackProofs.Top.Glue.PollEntryIpConfiguredPathsHop
 
 /-! The IPv4 first hop of a host that may hold a Redirect with no default router: the
 equivalences with the native lookup `hop4For`, over `ConfiguredPaths`. -/
@@ -10,10 +10,6 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-/-- The router a Redirect names is no broadcast address. -/
-def RedirectUsable (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × U32)) : Prop :=
-  ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → bcastHop4 e4 rg = false
 
 variable {c : Config} {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
 

@@ -157,7 +157,7 @@ theorem routed_firstHop4_of_configuredHop4_some_operative
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst gw : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st) (usable : RedirectUsable e4 redir)
+    (valid : ConfiguredPaths c redir st) (usable : RedirUnicast e4 redir)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos (some gw))
     (hNoStale : r4 = [] ∨ NoStaleRoute4 redir st) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
@@ -180,7 +180,7 @@ theorem routed_firstHop4_of_configuredHop4_some_provisional
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst gw : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st) (usable : RedirectUsable e4 redir)
+    (valid : ConfiguredPaths c redir st) (usable : RedirUnicast e4 redir)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos (some gw)) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     ∃ sg : Option U32,
@@ -210,7 +210,7 @@ theorem routed_no_firstHop4_of_configuredHop4_none_operative
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st) (usable : RedirectUsable e4 redir)
+    (valid : ConfiguredPaths c redir st) (usable : RedirUnicast e4 redir)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none)
     (hNoStale : r4 = [] ∨ NoStaleRoute4 redir st) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
@@ -235,7 +235,7 @@ theorem routed_no_firstHop4_of_configuredHop4_none_provisional
     {g4 : List U32} {g6 : List U128}
     {redir : Option (U32 × U32 × U8 × U32)} {st : HostPaths}
     {now : U64} {src dst : U32} {tos : U8}
-    (valid : ConfiguredPaths c redir st) (usable : RedirectUsable e4 redir)
+    (valid : ConfiguredPaths c redir st) (usable : RedirUnicast e4 redir)
     (hConf : ConfiguredHop4 c e4 r4 redir now src dst tos none) :
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     ∃ sg : Option U32,
