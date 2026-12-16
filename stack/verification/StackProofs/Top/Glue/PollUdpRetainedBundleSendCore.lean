@@ -51,6 +51,150 @@ private theorem pendingAtRow_append_single (j i : Usize)
   · subst hE; simp
   · have hNe : j ≠ i := Ne.symm hE; simp [hE, hNe]
 
+/-- A single ready append to an actual socket row preserves the retained
+normal table and adds exactly that packet at the row's FIFO tail. -/
+theorem RetainedUdpNormalBody.append_ready_queue {mem : memory.Memory UM U P Rows Addr}
+    {c : Cfg} {s : UdpState} {q : Udp.Host.RunWithResolution} {up : List Up'}
+    {n j : Usize} {s0 : Socket U P} {q1 : Queue U P} {t' : Rows}
+    {tagged : List (Usize × Udp.Host.PendingSend)} {psNew : Udp.Host.PendingSend}
+    (body : RetainedUdpNormalBody mem c s q up n tagged)
+    (psReady : psNew.resolution = .ready)
+    (hjn : j.val < n.val) (hjs0 : (uRowsSnd mem).row s.rows j = ok (some s0))
+    (hcnt' : (uRowsSnd mem).count t' = ok n)
+    (hrow' : ∀ i, (uRowsSnd mem).row t' i =
+      if i = j then ok (some { s0 with tx := q1 }) else (uRowsSnd mem).row s.rows i)
+    (hTxNew : ∃ es met pay, RetainedTxQueue mem c q.udp.host.ports q.udp.host.bootstrap q1
+      (pendingAtRow j tagged ++ [psNew]) es met pay) :
+    RetainedUdpNormalBody mem c { s with rows := t' }
+      { udp := { q.udp with sending := q.udp.sending ++ [psNew.taken] }, pending := q.pending ++ [psNew] }
+      up n (tagged ++ [(j, psNew)]) := by
+  let tagged' := tagged ++ [(j, psNew)]
+  let qRes' : Udp.Host.RunWithResolution :=
+    { udp := { q.udp with sending := q.udp.sending ++ [psNew.taken] }, pending := q.pending ++ [psNew] }
+  have hAgrees' : qRes'.agrees := by
+    change (q.pending ++ [psNew]).map Udp.Host.PendingSend.taken = q.udp.sending ++ _
+    rw [List.map_append, body.agrees]
+    rfl
+  have hSlots' : Udp.Host.udpSlotCount (uRowsSnd mem) t' = c.slotCount := by
+    rw [udpSlotCount_replace (uRowsSnd mem) body.count hcnt' (fun i _ => by
+      rw [hrow']; by_cases e : i = j
+      · subst e; simp only [↓reduceIte]; exact ⟨fun _ => ⟨s0, hjs0⟩, fun _ => ⟨_, rfl⟩⟩
+      · simp [e]), body.slots]
+  have hTagPres' : ∀ e ∈ tagged', e.1.val < n.val ∧ ∃ sk, (uRowsSnd mem).row t' e.1 = ok (some sk) := by
+    intro e he
+    simp only [tagged', List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
+    rcases he with hOld | rfl
+    · obtain ⟨hi, sk, hR⟩ := body.tagPresent e hOld
+      refine ⟨hi, ?_⟩; rw [hrow']
+      by_cases hE : e.1 = j
+      · exact ⟨{ s0 with tx := q1 }, by rw [ite_eq_left hE]⟩
+      · exact ⟨sk, by rw [ite_eq_right hE]; exact hR⟩
+    · exact ⟨hjn, { s0 with tx := q1 }, by rw [hrow', ite_eq_left rfl]⟩
+  have hQMap' : tagged'.map Prod.snd = qRes'.pending := by
+    simp [tagged', qRes', List.map_append, body.queueMap]
+  exact
+    { config := body.config, bootstrapMode := body.bootstrapMode, ephemeral := body.ephemeral,
+      count := hcnt', slots := hSlots',
+      ports := fun p => by
+        rw [body.ports p]; constructor
+        · rintro ⟨i, si, hb, rfl⟩
+          by_cases e : i = j
+          · subst e
+            have eq : si = s0 := Option.some.inj (Library.ok_inj (hb.row.symm.trans hjs0))
+            subst si
+            exact ⟨i, { s0 with tx := q1 }, ⟨hjn, by rw [hrow', ite_eq_left rfl], hb.bound⟩, rfl⟩
+          · exact ⟨i, si, ⟨hb.lt, by rw [hrow', ite_eq_right e]; exact hb.row, hb.bound⟩, rfl⟩
+        · rintro ⟨i, si, hb, rfl⟩
+          have hRi := hb.row; rw [hrow'] at hRi
+          by_cases e : i = j
+          · subst e; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hRi; subst si
+            exact ⟨i, s0, ⟨hjn, hjs0, hb.bound⟩, rfl⟩
+          · rw [ite_eq_right e] at hRi; exact ⟨i, si, ⟨hb.lt, hRi, hb.bound⟩, rfl⟩
+      nodup := body.nodup,
+      apart := fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne => by
+        rw [hrow'] at hs1 hs2
+        by_cases e1 : i1 = j
+        · subst e1; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hs1; subst s1
+          rw [ite_eq_right (Ne.symm hne)] at hs2
+          exact body.apart i1 i2 s0 s2 hi1 hi2 hjs0 hs2 hp1 hp2 hne
+        · rw [ite_eq_right e1] at hs1
+          by_cases e2 : i2 = j
+          · subst e2; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hs2; subst s2
+            exact body.apart i1 i2 s1 s0 hi1 hi2 hs1 hjs0 hp1 hp2 hne
+          · rw [ite_eq_right e2] at hs2; exact body.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
+      heldPorts := body.heldPorts, errs := body.errs, sentBound := body.sentBound,
+      perm := by
+        have hP := flatMap_filterMap_perm_map (n := n) (tagged := tagged') (fun e he => (hTagPres' e he).1)
+        rw [hQMap', hAgrees'] at hP; exact hP
+      far := body.far,
+      boot := boot_replace body.boot rfl j s0 { s0 with tx := q1 } hjs0 hrow' rfl rfl rfl rfl,
+      agrees := hAgrees', queueMap := hQMap',
+      heads := fun i sk hi hR hNe => by
+        rw [hrow'] at hR
+        by_cases hE : i = j
+        · subst hE; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hR; subst sk
+          change ∃ p, (pendingAtRow i tagged').head? = some p ∧ HeadResolution s0.wait_v6 p.resolution
+          rw [pendingAtRow_append_single, ite_eq_left rfl]
+          by_cases hEmpty : s0.tx.len = 0#usize
+          · obtain ⟨es0, met0, pay0, hTx0⟩ := (body.fifo i s0 hjn hjs0).tx
+            have hLen0 : es0.length = 0 := by have := hTx0.view.len; rw [hEmpty] at this; exact this.symm
+            have hNilP : pendingAtRow i tagged = [] := List.eq_nil_of_length_eq_zero
+              ((List.Forall₂.length_eq hTx0.sends).symm.trans hLen0)
+            rw [hNilP, List.nil_append, List.head?_cons]
+            exact ⟨psNew, rfl, by rw [body.emptyReady i s0 hjn hjs0 hEmpty, psReady]; exact .ready⟩
+          · obtain ⟨p0, hp0, hRes0⟩ := body.heads i s0 hjn hjs0 hEmpty
+            change (pendingAtRow i tagged).head? = some p0 at hp0
+            cases hPA : pendingAtRow i tagged with
+            | nil => simp [hPA] at hp0
+            | cons hd tl => exact ⟨p0, by simpa [hPA] using hp0, hRes0⟩
+        · rw [ite_eq_right hE] at hR
+          change ∃ p, (pendingAtRow i tagged').head? = some p ∧ HeadResolution sk.wait_v6 p.resolution
+          rw [pendingAtRow_append_single, ite_eq_right hE]
+          exact body.heads i sk hi hR hNe
+      emptyRow := fun i hi hN => by
+        rw [hrow'] at hN
+        by_cases hE : i = j
+        · rw [ite_eq_left hE] at hN; cases Library.ok_inj hN
+        · rw [ite_eq_right hE] at hN
+          rw [pendingAtRow_append_single, ite_eq_right hE]; exact body.emptyRow i hi hN
+      fifo := fun i sk hi hR => by
+        rw [hrow'] at hR
+        by_cases hE : i = j
+        · subst hE; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hR; subst sk
+          have r0 := body.fifo i s0 hjn hjs0
+          rw [pendingAtRow_append_single, ite_eq_left rfl]
+          exact ⟨r0.handle, RxQueue.socket r0.rx rfl rfl rfl rfl, hTxNew⟩
+        · rw [ite_eq_right hE] at hR
+          rw [pendingAtRow_append_single, ite_eq_right hE]
+          have old := body.fifo i sk hi hR
+          exact ⟨old.handle, old.rx, old.tx⟩
+      tailsReady := fun i p hp => by
+        rw [pendingAtRow_append_single] at hp
+        by_cases hE : i = j
+        · rw [ite_eq_left hE] at hp
+          cases hPA : pendingAtRow i tagged with
+          | nil => rw [hPA] at hp; simp at hp
+          | cons hd tl =>
+            rw [hPA] at hp
+            simp only [List.cons_append, List.drop_succ_cons, List.drop_zero, List.mem_append,
+              List.mem_cons, List.not_mem_nil, or_false] at hp
+            rcases hp with hIn | rfl
+            · exact body.tailsReady i p (by rw [hPA]; exact hIn)
+            · exact psReady
+        · rw [ite_eq_right hE] at hp; exact body.tailsReady i p hp
+      tagPresent := hTagPres',
+      emptyReady := fun i sk hi hR h0 => by
+        rw [hrow'] at hR
+        by_cases hE : i = j
+        · subst hE; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hR; subst sk
+          obtain ⟨es', _, _, hTx'⟩ := hTxNew
+          have hLen' : es'.length = (pendingAtRow i tagged ++ [psNew]).length := List.Forall₂.length_eq hTx'.sends
+          have hVLen := hTx'.view.len; rw [h0] at hVLen
+          rw [show (0#usize).val = 0 from rfl] at hVLen
+          simp at hLen'
+          omega
+        · rw [ite_eq_right hE] at hR; exact body.emptyReady i sk hi hR h0 }
+
 /-- `ToUdp.Send` on `RetainedUdpBundleState` under live configuration `c`:
 covers IP-options refusal, oversize refusal, acquiring bootstrap send
 (`BufferFull` + `.take`), and ordinary source-selected send (`choose_source`
@@ -206,11 +350,6 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
           change _ = [udpPullReading.above (ups h) (.call (.inl (.Send req, out)))]
           rw [udpPullReading_above_call_inl]
           rfl) (.cons ((udpReading_up_iff (.answer (ans, out)) _).2 hAns) .nil) .nil
-    have hSlots' : Udp.Host.udpSlotCount (uRowsSnd mem) t' = c.slotCount := by
-      rw [udpSlotCount_replace (uRowsSnd mem) st.body.count hcnt' (fun i _ => by
-        rw [hrow']; by_cases e : i = j
-        · subst e; simp only [↓reduceIte]; exact ⟨fun _ => ⟨s0, hjs0⟩, fun _ => ⟨_, rfl⟩⟩
-        · simp [e]), st.body.slots]
     have hUpEq : ∀ i, handlePort (ups (projectUdpHistory
         (h ++ [.above (.call (.inl (.Send req, out))), .up (.answer (.inl (ans, out)))]))) i =
         handlePort (ups (projectUdpHistory h)) i := fun i => by
@@ -221,123 +360,7 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
       rcases hp with hpOld | rfl
       · exact st.slotSound hNoE p hpOld
       · rfl
-    have hTagPres' : ∀ e ∈ tagged', e.1.val < n.val ∧ ∃ sk, (uRowsSnd mem).row t' e.1 = ok (some sk) := by
-      intro e he
-      simp only [tagged', List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with hOld | rfl
-      · obtain ⟨hi, sk, hR⟩ := st.body.tagPresent e hOld
-        refine ⟨hi, ?_⟩; rw [hrow']
-        by_cases hE : e.1 = j
-        · exact ⟨{ s0 with tx := q1 }, by rw [ite_eq_left hE]⟩
-        · exact ⟨sk, by rw [ite_eq_right hE]; exact hR⟩
-      · exact ⟨hjn, { s0 with tx := q1 }, by rw [hrow', ite_eq_left rfl]⟩
-    have hQMap' : tagged'.map Prod.snd = qRes'.pending := by
-      simp [tagged', qRes', List.map_append, st.body.queueMap]
-    have body' : RetainedUdpNormalBody mem c { s with rows := t' } qRes'
-        (ups (projectUdpHistory (h ++ [.above (.call (.inl (.Send req, out))), .up (.answer (.inl (ans, out)))])))
-        n tagged' :=
-      ({ config := st.body.config, bootstrapMode := st.body.bootstrapMode, ephemeral := st.body.ephemeral,
-         count := hcnt', slots := hSlots',
-         ports := fun p => by
-           rw [st.body.ports p]; constructor
-           · rintro ⟨i, si, hb, rfl⟩
-             by_cases e : i = j
-             · subst e
-               have eq : si = s0 := Option.some.inj (Library.ok_inj (hb.row.symm.trans hjs0))
-               subst si
-               exact ⟨i, { s0 with tx := q1 }, ⟨hjn, by rw [hrow', ite_eq_left rfl], hb.bound⟩, rfl⟩
-             · exact ⟨i, si, ⟨hb.lt, by rw [hrow', ite_eq_right e]; exact hb.row, hb.bound⟩, rfl⟩
-           · rintro ⟨i, si, hb, rfl⟩
-             have hRi := hb.row; rw [hrow'] at hRi
-             by_cases e : i = j
-             · subst e; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hRi; subst si
-               exact ⟨i, s0, ⟨hjn, hjs0, hb.bound⟩, rfl⟩
-             · rw [ite_eq_right e] at hRi; exact ⟨i, si, ⟨hb.lt, hRi, hb.bound⟩, rfl⟩
-         nodup := st.body.nodup,
-         apart := fun i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne => by
-           rw [hrow'] at hs1 hs2
-           by_cases e1 : i1 = j
-           · subst e1; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hs1; subst s1
-             rw [ite_eq_right (Ne.symm hne)] at hs2
-             exact st.body.apart i1 i2 s0 s2 hi1 hi2 hjs0 hs2 hp1 hp2 hne
-           · rw [ite_eq_right e1] at hs1
-             by_cases e2 : i2 = j
-             · subst e2; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hs2; subst s2
-               exact st.body.apart i1 i2 s1 s0 hi1 hi2 hs1 hjs0 hp1 hp2 hne
-             · rw [ite_eq_right e2] at hs2; exact st.body.apart i1 i2 s1 s2 hi1 hi2 hs1 hs2 hp1 hp2 hne
-         heldPorts := st.body.heldPorts, errs := st.body.errs, sentBound := st.body.sentBound,
-         perm := by
-           have hP := flatMap_filterMap_perm_map (n := n) (tagged := tagged') (fun e he => (hTagPres' e he).1)
-           rw [hQMap', hAgrees'] at hP; exact hP
-         far := st.body.far,
-         boot := boot_replace st.body.boot rfl j s0 { s0 with tx := q1 } hjs0 hrow' rfl rfl rfl rfl,
-         agrees := hAgrees', queueMap := hQMap',
-         heads := fun i sk hi hR hNe => by
-           rw [hrow'] at hR
-           by_cases hE : i = j
-           · subst hE; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hR; subst sk
-             change ∃ p, (pendingAtRow i tagged').head? = some p ∧ HeadResolution s0.wait_v6 p.resolution
-             rw [pendingAtRow_append_single, ite_eq_left rfl]
-             by_cases hEmpty : s0.tx.len = 0#usize
-             · obtain ⟨es0, met0, pay0, hTx0⟩ := (st.body.fifo i s0 hjn hjs0).tx
-               have hLen0 : es0.length = 0 := by have := hTx0.view.len; rw [hEmpty] at this; exact this.symm
-               have hNilP : pendingAtRow i tagged = [] := List.eq_nil_of_length_eq_zero
-                 ((List.Forall₂.length_eq hTx0.sends).symm.trans hLen0)
-               rw [hNilP, List.nil_append, List.head?_cons]
-               exact ⟨psNew, rfl, by rw [st.body.emptyReady i s0 hjn hjs0 hEmpty]; exact .ready⟩
-             · obtain ⟨p0, hp0, hRes0⟩ := st.body.heads i s0 hjn hjs0 hEmpty
-               change (pendingAtRow i tagged).head? = some p0 at hp0
-               cases hPA : pendingAtRow i tagged with
-               | nil => simp [hPA] at hp0
-               | cons hd tl => exact ⟨p0, by simpa [hPA] using hp0, hRes0⟩
-           · rw [ite_eq_right hE] at hR
-             change ∃ p, (pendingAtRow i tagged').head? = some p ∧ HeadResolution sk.wait_v6 p.resolution
-             rw [pendingAtRow_append_single, ite_eq_right hE]
-             exact st.body.heads i sk hi hR hNe
-         emptyRow := fun i hi hN => by
-           rw [hrow'] at hN
-           by_cases hE : i = j
-           · rw [ite_eq_left hE] at hN; cases Library.ok_inj hN
-           · rw [ite_eq_right hE] at hN
-             rw [pendingAtRow_append_single, ite_eq_right hE]; exact st.body.emptyRow i hi hN
-         fifo := fun i sk hi hR => by
-           rw [hrow'] at hR
-           by_cases hE : i = j
-           · subst hE; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hR; subst sk
-             have r0 := st.body.fifo i s0 hjn hjs0
-             rw [pendingAtRow_append_single, ite_eq_left rfl]
-             exact ⟨r0.handle, RxQueue.socket r0.rx rfl rfl rfl rfl, hTxNew⟩
-           · rw [ite_eq_right hE] at hR
-             rw [pendingAtRow_append_single, ite_eq_right hE]
-             have old := st.body.fifo i sk hi hR
-             exact ⟨old.handle, old.rx, old.tx⟩
-         tailsReady := fun i p hp => by
-           rw [pendingAtRow_append_single] at hp
-           by_cases hE : i = j
-           · rw [ite_eq_left hE] at hp
-             cases hPA : pendingAtRow i tagged with
-             | nil => rw [hPA] at hp; simp at hp
-             | cons hd tl =>
-               rw [hPA] at hp
-               simp only [List.cons_append, List.drop_succ_cons, List.drop_zero, List.mem_append,
-                 List.mem_cons, List.not_mem_nil, or_false] at hp
-               rcases hp with hIn | rfl
-               · exact st.body.tailsReady i p (by rw [hPA]; exact hIn)
-               · rfl
-           · rw [ite_eq_right hE] at hp; exact st.body.tailsReady i p hp
-         tagPresent := hTagPres',
-         emptyReady := fun i sk hi hR h0 => by
-           rw [hrow'] at hR
-           by_cases hE : i = j
-           · subst hE; rw [ite_eq_left rfl, ok.injEq, Option.some.injEq] at hR; subst sk
-             obtain ⟨es', _, _, hTx'⟩ := hTxNew
-             have hLen' : es'.length = (pendingAtRow i tagged ++ [psNew]).length := List.Forall₂.length_eq hTx'.sends
-             have hVLen := hTx'.view.len; rw [h0] at hVLen
-             rw [show (0#usize).val = 0 from rfl] at hVLen
-             simp at hLen'
-             omega
-           · rw [ite_eq_right hE] at hR; exact st.body.emptyReady i sk hi hR h0 } :
-        RetainedUdpNormalBody mem c { s with rows := t' } qRes' (ups (projectUdpHistory h)) n tagged').with_ups hUpEq
+    have body' := (st.body.append_ready_queue rfl hjn hjs0 hcnt' hrow' hTxNew).with_ups hUpEq
     exact ⟨ans, { s with rows := t' }, q', tagged', [.configured (.pull (.base (.ordinary ev)))],
       by simp only [Udp.call, hSend, bind_ok, uncurry_apply_pair]; rfl, ⟨hRun', hKept', st.notUnfit, body', hSlot'⟩, rfl⟩
   -- Helper: non-empty row TX queue implies `q.res.udp.sending ≠ []`
