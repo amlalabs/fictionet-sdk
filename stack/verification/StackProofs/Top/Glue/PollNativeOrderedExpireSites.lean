@@ -148,8 +148,11 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
         step := fun st hhc hr4 hr6 hq => by
           subst hq hr4 hr6
           show ∃ r0, (k, r0) ∈ st.q.reasm ∧ (∃ sv dv pv iv, k = .v4 sv dv pv iv) ∧
-            r0.first + evolvedTimeout c₀ k ≤ eff.val ∧ (¬ ∃ n z, Finished r0 n z) ∧ _ ∧ _
-          refine ⟨r_ent, hmem, hk_v4, hexp_ev, hunf, ?_, by dsimp only [qr']; rw [hheld_eq]⟩
+            r0.first + evolvedTimeout (st.settings c₀) k ≤ eff.val ∧
+              (¬ ∃ n z, Finished r0 n z) ∧ _ ∧ _
+          have expired : r_ent.first + evolvedTimeout (st.settings c₀) k ≤ eff.val := by
+            rwa [← st.timeout_eq, hhc, ← hev_to]
+          refine ⟨r_ent, hmem, hk_v4, expired, hunf, ?_, by dsimp only [qr']; rw [hheld_eq]⟩
           rw [hhc]
           rcases hto_post.reply with ⟨rfl, hsil⟩ | hrep
           · left; refine ⟨rfl, ?_⟩
@@ -195,9 +198,12 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
         exact ord_site_bind hfree_post.ok_eq rfl
       ev_kind := Or.inl rfl
       silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
-      step := fun st _ hr4 hr6 hq => by
+      step := fun st hhc hr4 hr6 hq => by
         subst hq hr4 hr6
-        exact ⟨r_ent, hmem, hk_v4, hexp_ev, hunf, Or.inl ⟨rfl, hno_reply.imp id Or.inl⟩, by dsimp only [qr']; rw [hheld_eq]⟩
+        have expired : r_ent.first + evolvedTimeout (st.settings c₀) k ≤ eff.val := by
+          rwa [← st.timeout_eq, hhc, ← hev_to]
+        exact ⟨r_ent, hmem, hk_v4, expired, hunf, Or.inl ⟨rfl, hno_reply.imp id Or.inl⟩,
+          by dsimp only [qr']; rw [hheld_eq]⟩
       inv := hinv1, count := hfree_post.count_eq, data_max := hfree_post.data_max_eq
       holding := hfree_post.holding_eq, now_eq := rfl, want_wake := rfl, ident4_wake := rfl
       limit_last := rfl, last6_eq := rfl, last6_until_eq := rfl, pmtu6_eq := rfl
