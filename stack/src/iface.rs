@@ -289,6 +289,15 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         udp_tx_empty
     }
 
+    /// Copies the interface's configuration to the sockets when they have
+    /// not taken its latest, so that a UDP bind outside a poll checks the
+    /// addresses the interface holds now. A poll does this itself.
+    pub fn sync_sockets<TM: TcpMemory, UM: UdpMemory>(&self, socket_set: &mut SocketSet<TM, UM>) {
+        if needs_config_sync(socket_set.config_gen, self.stack.config_gen()) {
+            self.sync_sockets_slow(socket_set);
+        }
+    }
+
     /// Copies the interface's sources, addresses, sizes and device MTU to
     /// the sockets.
     #[cold]

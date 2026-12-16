@@ -70,8 +70,14 @@ pub enum BindError {
     InvalidHandle,
     /// The socket is bound.
     InvalidState,
-    /// The port is zero.
+    /// Port zero, and no ephemeral port is free.
     Unaddressable,
+    /// Another socket holds the port for the address (Linux's
+    /// `EADDRINUSE`).
+    InUse,
+    /// The interface does not hold the address (Linux's
+    /// `EADDRNOTAVAIL`).
+    NotLocal,
 }
 
 /// Why a send was refused.

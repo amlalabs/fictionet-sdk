@@ -2239,107 +2239,94 @@ impl<M: Memory> Udp<M> {
         None
     }
 
-    /// Binds an ephemeral receive port (`req.port == 0`) via RFC 6056 section
-    /// 3.3.1 (Algorithm 1) over the whole range `1024..=65535`.
-    fn bind_ephemeral(&mut self, req: &BindRequest) -> ToUserCopied {
+    /// Why `req` can be no receive port of this host, whatever is bound:
+    /// remote port zero (RFC 8085 5.1), a non-local address (RFC 1122
+    /// 4.1.5), or local and remote addresses of two families.
+    fn bind_invalid(&self, req: &BindRequest) -> Option<BindRefusal> {
+        if let Some((_, 0)) = req.remote {
+            return Some(BindRefusal::PortZero);
+        }
+        if let Some(a) = req.address {
+            if !self.own(&a) {
+                return Some(BindRefusal::NotLocal);
+            }
+            if let Some((ra, _)) = req.remote
+                && !same_family(&a, &ra)
+            {
+                return Some(BindRefusal::FamilyMismatch);
+            }
+        }
+        None
+    }
+
+    /// Makes the socket at `at` the receive port `req` and checks its
+    /// source (`Socket::bind`, `Socket::check_source`).
+    fn bind_row(&mut self, at: usize, req: &BindRequest) -> BindOutcome {
+        let Some(s) = self.rows.row_mut(at) else {
+            return BindOutcome::Refused(BindRefusal::TableFull);
+        };
+        let outcome = s.bind(req);
+        s.check_source(self.source4, self.source6, &self.addresses);
+        outcome
+    }
+
+    /// Creates the receive port `req` asks for on the unbound socket at
+    /// `at` (RFC 768 User Interface: "the creation of new receive ports").
+    /// When `req.port == 0`, selects an ephemeral port via RFC 6056 section
+    /// 3.3.1 (Algorithm 1) over the whole range `1024..=65535` (RFC 6056
+    /// section 3.2, 3.5), refusing with `BindRefusal::NoEphemeralPort` if none
+    /// is suitable. Refused for remote port zero (RFC 8085 5.1), for a
+    /// non-local address (RFC 1122 4.1.5), for mixed local/remote IP families
+    /// (`bind_invalid`), when there is no unbound socket at `at`
+    /// (`BindRefusal::TableFull`), and when an existing receive port overlaps
+    /// (`BindRefusal::InUse`).
+    pub fn bind_at(&mut self, at: usize, req: &BindRequest) -> BindOutcome {
+        if let Some(why) = self.bind_invalid(req) {
+            return BindOutcome::Refused(why);
+        }
+        let Some(s) = self.rows.row(at) else {
+            return BindOutcome::Refused(BindRefusal::TableFull);
+        };
+        if s.port != 0 {
+            return BindOutcome::Refused(BindRefusal::TableFull);
+        }
+        if req.port == 0 {
+            let rand = ephemeral_draw(&self.ephemeral_key, self.ephemeral_binds);
+            self.ephemeral_binds = self.ephemeral_binds.wrapping_add(1);
+            return match self.select_ephemeral(req.address, req.remote, rand) {
+                Some(port) => self.bind_row(
+                    at,
+                    &BindRequest {
+                        address: req.address,
+                        port,
+                        remote: req.remote,
+                    },
+                ),
+                None => BindOutcome::Refused(BindRefusal::NoEphemeralPort),
+            };
+        }
+        if self.port_overlaps(req) {
+            return BindOutcome::Refused(BindRefusal::InUse);
+        }
+        self.bind_row(at, req)
+    }
+
+    /// Creates the receive port `req` asks for on the first socket that is
+    /// none, as [`Self::bind_at`] does; refused with
+    /// `BindRefusal::TableFull` when every socket row is already bound.
+    fn bind(&mut self, req: &BindRequest) -> ToUserCopied {
         let Some(free) = self.find_free_row() else {
             return FromUdp::Bound {
                 outcome: BindOutcome::Refused(BindRefusal::TableFull),
                 handle: None,
             };
         };
-        let rand = ephemeral_draw(&self.ephemeral_key, self.ephemeral_binds);
-        self.ephemeral_binds = self.ephemeral_binds.wrapping_add(1);
-        let Some(port) = self.select_ephemeral(req.address, req.remote, rand) else {
-            return FromUdp::Bound {
-                outcome: BindOutcome::Refused(BindRefusal::NoEphemeralPort),
-                handle: None,
-            };
+        let outcome = self.bind_at(free, req);
+        let handle = match outcome {
+            BindOutcome::Bound(_) => Some(free),
+            BindOutcome::Refused(_) => None,
         };
-        let chosen_req = BindRequest {
-            address: req.address,
-            port,
-            remote: req.remote,
-        };
-        let Some(s) = self.rows.row_mut(free) else {
-            return FromUdp::Bound {
-                outcome: BindOutcome::Refused(BindRefusal::TableFull),
-                handle: None,
-            };
-        };
-        let outcome = s.bind(&chosen_req);
-        s.check_source(self.source4, self.source6, &self.addresses);
-        FromUdp::Bound {
-            outcome,
-            handle: Some(free),
-        }
-    }
-
-    /// Creates the receive port `req` asks for on the first socket that is
-    /// none (RFC 768 User Interface: "the creation of new receive ports").
-    /// When `req.port == 0`, selects an ephemeral port via RFC 6056 section
-    /// 3.3.1 (Algorithm 1) over the whole range `1024..=65535` (RFC 6056
-    /// section 3.2, 3.5), refusing with `BindRefusal::NoEphemeralPort` if none
-    /// is suitable. Refused for remote port zero (RFC 8085 5.1), for a
-    /// non-local address (RFC 1122 4.1.5), for mixed local/remote IP families,
-    /// when an existing receive port overlaps (`BindRefusal::InUse`), and when
-    /// every socket row is already bound (`BindRefusal::TableFull`).
-    fn bind(&mut self, req: &BindRequest) -> ToUserCopied {
-        if let Some((_, 0)) = req.remote {
-            return FromUdp::Bound {
-                outcome: BindOutcome::Refused(BindRefusal::PortZero),
-                handle: None,
-            };
-        }
-        if let Some(a) = req.address {
-            if !self.own(&a) {
-                return FromUdp::Bound {
-                    outcome: BindOutcome::Refused(BindRefusal::NotLocal),
-                    handle: None,
-                };
-            }
-            if let Some((ra, _)) = req.remote
-                && !same_family(&a, &ra)
-            {
-                return FromUdp::Bound {
-                    outcome: BindOutcome::Refused(BindRefusal::FamilyMismatch),
-                    handle: None,
-                };
-            }
-        }
-        if req.port == 0 {
-            return self.bind_ephemeral(req);
-        }
-        let count = self.rows.count();
-        let mut free = usize::MAX;
-        let mut at = 0;
-        while at < count {
-            if let Some(s) = self.rows.row(at) {
-                if s.port == 0 {
-                    if free == usize::MAX {
-                        free = at;
-                    }
-                } else if overlaps(&s.receive_port(), req) {
-                    return FromUdp::Bound {
-                        outcome: BindOutcome::Refused(BindRefusal::InUse),
-                        handle: None,
-                    };
-                }
-            }
-            at += 1;
-        }
-        let Some(s) = self.rows.row_mut(free) else {
-            return FromUdp::Bound {
-                outcome: BindOutcome::Refused(BindRefusal::TableFull),
-                handle: None,
-            };
-        };
-        let outcome = s.bind(req);
-        s.check_source(self.source4, self.source6, &self.addresses);
-        FromUdp::Bound {
-            outcome,
-            handle: Some(free),
-        }
+        FromUdp::Bound { outcome, handle }
     }
 
     /// Resolves and validates the source address for a send request
