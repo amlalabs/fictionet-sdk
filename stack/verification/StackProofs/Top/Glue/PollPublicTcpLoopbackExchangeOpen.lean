@@ -127,7 +127,7 @@ structure BareIpLoopbackTcpOpenedState
     sockets.tcp_data.TcpSockets.recv_slice vecTcpSocketsMemory ssConnect.tcp hBad buf =
       ok (.Err .InvalidHandle, ssConnect.tcp, buf)
 
-private theorem closed_row_open_passive_exact (row : LoopbackTcpRow) (port : U16)
+theorem loopback_closed_row_open_passive_exact (row : LoopbackTcpRow) (port : U16)
     (hClosed : row.incarnation.state = .Closed) (hNow : row.now = 0#u64) :
     ∃ rowL : LoopbackTcpRow,
       fictionet_layer_tcp.user.Conn.open_passive bRef bMut eRef eMut row port .Any 1#u64 =
@@ -150,7 +150,7 @@ private theorem closed_row_open_passive_exact (row : LoopbackTcpRow) (port : U16
   refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hNow, ?_, rfl⟩
   simp
 
-private theorem start_sending_orphaned_eq {row started : LoopbackTcpRow}
+theorem loopback_start_sending_orphaned_eq {row started : LoopbackTcpRow}
     (hStart : fictionet_layer_tcp.user.Conn.start_sending bRef bMut eRef eMut row = ok started) :
     started.orphaned = row.orphaned := by
   match TcpEffect.start_sending_to_run bRef bMut eRef eMut hStart with
@@ -192,7 +192,7 @@ theorem bare_ip_loopback_tcp_open_pair
   -- Step 1: `listen` on `f.server` (`row = 0`, `generation = 1`).
   obtain ⟨rowL0, hOpenPass, hRowL0State, hRowL0Gen, hRowL0Port, hRowL0Bound,
     hRowL0Orph, hRowL0Now, hRowL0RxLen, hRowL0Fin⟩ :=
-    closed_row_open_passive_exact f.closedRow serverPort f.closedState f.closedNow
+    loopback_closed_row_open_passive_exact f.closedRow serverPort f.closedState f.closedNow
   have hHostPass : fictionet_layer_tcp.Tcp.host_call vecTcpMemory f.ss2.tcp.host 0#u64
       (.OpenPassive 0#usize serverPort .Any) =
       ok (.Named ⟨0#usize, 1#u64⟩,
@@ -365,7 +365,7 @@ theorem bare_ip_loopback_tcp_open_pair
       obtain ⟨_, hM⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut _
       rw [hM] at hRefr
       obtain rfl := Result.ok_injective hRefr
-      exact start_sending_orphaned_eq hStart
+      exact loopback_start_sending_orphaned_eq hStart
   have hHostLClk : hostL.clock = 0#u64 := by
     change f.ss2.tcp.host.clock = 0#u64; rw [f.tcpHostEq, f.tcpClock]
   have hHostLOwed : hostL.owed_len = 0#usize := by

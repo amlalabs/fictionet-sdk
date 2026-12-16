@@ -67,29 +67,40 @@ theorem loopback_ipv4_u32 :
   unfold loopbackIpv4Octets bareIpLoopbackCidr
   decide
 
-theorem loopback_row_at (r0 r1 : LoopbackTcpRow) (idx : Usize) :
-    tcpRows.row (loopbackTwoTcpRows r0 r1) idx =
-      ok (loopbackTwoTcpRows r0 r1).slice.val[idx.val]? := by
+theorem loopback_vec_row (rows : alloc.vec.Vec LoopbackTcpRow) (idx : Usize) :
+    tcpRows.row rows idx =
+      ok rows.slice.val[idx.val]? := by
   change layer.Rows.Blanket.row (alloc.vec.Vec.Insts.CoreConvertAsRefSlice LoopbackTcpRow)
     (alloc.vec.Vec.Insts.CoreConvertAsMutSlice LoopbackTcpRow)
-    (loopbackTwoTcpRows r0 r1) idx = _
+    rows idx = _
   unfold layer.Rows.Blanket.row
   exact thenOk (vec_read _) rfl
 
-theorem loopback_row_mut (r0 r1 : LoopbackTcpRow) (idx : Usize) :
-    tcpRows.row_mut (loopbackTwoTcpRows r0 r1) idx =
-      ok ((loopbackTwoTcpRows r0 r1).slice.val[idx.val]?,
-          fun next => alloc.vec.Vec.mk ((loopbackTwoTcpRows r0 r1).slice.set_opt idx next)) := by
+theorem loopback_vec_row_mut (rows : alloc.vec.Vec LoopbackTcpRow) (idx : Usize) :
+    tcpRows.row_mut rows idx =
+      ok (rows.slice.val[idx.val]?,
+          fun next => alloc.vec.Vec.mk (rows.slice.set_opt idx next)) := by
   change layer.Rows.Blanket.row_mut (alloc.vec.Vec.Insts.CoreConvertAsRefSlice LoopbackTcpRow)
     (alloc.vec.Vec.Insts.CoreConvertAsMutSlice LoopbackTcpRow)
-    (loopbackTwoTcpRows r0 r1) idx = _
+    rows idx = _
   unfold layer.Rows.Blanket.row_mut
   refine thenOk (vec_write _) ?_
   change (do
     let (old, back) ← core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice LoopbackTcpRow)
-      (loopbackTwoTcpRows r0 r1).slice idx
+      rows.slice idx
     ok (old, fun next => alloc.vec.Vec.mk (back next))) = _
   exact thenOk rfl rfl
+
+theorem loopback_row_at (r0 r1 : LoopbackTcpRow) (idx : Usize) :
+    tcpRows.row (loopbackTwoTcpRows r0 r1) idx =
+      ok (loopbackTwoTcpRows r0 r1).slice.val[idx.val]? :=
+  loopback_vec_row _ _
+
+theorem loopback_row_mut (r0 r1 : LoopbackTcpRow) (idx : Usize) :
+    tcpRows.row_mut (loopbackTwoTcpRows r0 r1) idx =
+      ok ((loopbackTwoTcpRows r0 r1).slice.val[idx.val]?,
+          fun next => alloc.vec.Vec.mk ((loopbackTwoTcpRows r0 r1).slice.set_opt idx next)) :=
+  loopback_vec_row_mut _ _
 
 theorem loopback_row_count (r0 r1 : LoopbackTcpRow) :
     tcpRows.count (loopbackTwoTcpRows r0 r1) = ok 2#usize := by
@@ -105,24 +116,22 @@ theorem loopback_step_clock_zero (host : AppVecTcpHost) (hClk : host.clock = 0#u
     fictionet_layer_tcp.seq.FAR
   rw [ite_eq_left (by decide), Std.bind_ok, hClk, ite_eq_right (by decide)]
 
-theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry)
+theorem loopback_give_ack_delay_10_at (ts : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry)
     (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
     (alloc.vec.Vec LoopbackTcpRow) (alloc.vec.Vec fictionet_layer_tcp.Owed))
-    (r0 r1 : LoopbackTcpRow) (at_ : Usize) (gen : U64)
+    (row : LoopbackTcpRow) (at_ : Usize) (gen : U64)
     (hNow : ts.now = 0#u64) (hClk : ts.host.clock = 0#u64)
-    (hRows : ts.host.rows = loopbackTwoTcpRows r0 r1)
-    (hSlot : at_ = 0#usize ∨ at_ = 1#usize)
-    (hNonClosed : (if at_ = 0#usize then r0 else r1).incarnation.state ≠ .Closed)
-    (hGen : (if at_ = 0#usize then r0 else r1).generation = gen)
-    (hOrph : (if at_ = 0#usize then r0 else r1).orphaned = false)
-    (hRowNow : (if at_ = 0#usize then r0 else r1).now = 0#u64) :
+    (hRow : ts.host.rows.slice.val[at_.val]? = some row)
+    (hNonClosed : row.incarnation.state ≠ .Closed)
+    (hGen : row.generation = gen)
+    (hOrph : row.orphaned = false)
+    (hRowNow : row.now = 0#u64) :
     sockets.tcp.TcpSockets.give_changed vecTcpSocketsMemory ts ⟨at_, gen⟩
       sockets.tcp.Settings.OPENED sockets.tcp.Settings.NEW =
       ok { ts with
         host := { ts.host with
-          rows := if at_ = 0#usize
-            then loopbackTwoTcpRows { r0 with settings.ack_delay_ms := 10#u64 } r1
-            else loopbackTwoTcpRows r0 { r1 with settings.ack_delay_ms := 10#u64 } }
+          rows := alloc.vec.Vec.mk (ts.host.rows.slice.set_opt at_
+            (some { row with settings.ack_delay_ms := 10#u64 })) }
         due_at := 0#u64, input := true, touched := true } := by
   have hSame : sockets.tcp.same_settings sockets.tcp.Settings.OPENED sockets.tcp.Settings.NEW =
       ok false := by
@@ -158,29 +167,17 @@ theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.
   have hGive : sockets.tcp.TcpSockets.give vecTcpSocketsMemory ts ⟨at_, gen⟩ (.AckDelayMs 10#u64) =
       ok { ts with
         host := { ts.host with
-          rows := if at_ = 0#usize
-            then loopbackTwoTcpRows { r0 with settings.ack_delay_ms := 10#u64 } r1
-            else loopbackTwoTcpRows r0 { r1 with settings.ack_delay_ms := 10#u64 } }
+          rows := alloc.vec.Vec.mk (ts.host.rows.slice.set_opt at_
+            (some { row with settings.ack_delay_ms := 10#u64 })) }
         due_at := 0#u64, input := true, touched := true } := by
-    let row := if at_ = 0#usize then r0 else r1
-    have hMut : tcpRows.row_mut (loopbackTwoTcpRows r0 r1) at_ =
-        ok (some row, fun next => alloc.vec.Vec.mk ((loopbackTwoTcpRows r0 r1).slice.set_opt at_ next)) := by
-      rw [loopback_row_mut]; rcases hSlot with rfl | rfl <;> rfl
-    have hBack : alloc.vec.Vec.mk ((loopbackTwoTcpRows r0 r1).slice.set_opt at_
-        (some { row with settings.ack_delay_ms := 10#u64 })) =
-        (if at_ = 0#usize
-          then loopbackTwoTcpRows { r0 with settings.ack_delay_ms := 10#u64 } r1
-          else loopbackTwoTcpRows r0 { r1 with settings.ack_delay_ms := 10#u64 }) := by
-      rcases hSlot with rfl | rfl <;> rfl
-    have hNonClosedRow : row.incarnation.state ≠ .Closed := hNonClosed
-    have hGenRow : row.generation = gen := hGen
-    have hOrphRow : row.orphaned = false := hOrph
-    have hNowRow : row.now = 0#u64 := hRowNow
+    have hMut : tcpRows.row_mut ts.host.rows at_ =
+        ok (some row, fun next => alloc.vec.Vec.mk (ts.host.rows.slice.set_opt at_ next)) := by
+      rw [loopback_vec_row_mut, hRow]
     have hNm : fictionet_layer_tcp.conn.Conn.matches_name bRef bMut eRef eMut row gen = ok true := by
       rw [fictionet_layer_tcp.conn.Conn.matches_name_eq]
-      congr 1; exact (TcpEffect.matchesName_iff row gen).mpr ⟨hGenRow, hOrphRow⟩
+      congr 1; exact (TcpEffect.matchesName_iff row gen).mpr ⟨hGen, hOrph⟩
     have hNowEq : ({ row with now := 0#u64 } : LoopbackTcpRow) = row := by
-      rw [← hNowRow]
+      rw [← hRowNow]
     have hApp := (fictionet_layer_tcp.conn.Conn.apply_setting_effect bRef bMut eRef eMut row
       (.AckDelayMs 10#u64) _).mpr (.ackDelay 10#u64)
     simp only [show ¬ ((10#u64 : U64) > 200#u64) by decide, ↓reduceIte] at hApp
@@ -188,22 +185,21 @@ theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.
     have hHostSet : fictionet_layer_tcp.Tcp.host_set vecTcpMemory ts.host 0#u64 ⟨at_, gen⟩
         (.AckDelayMs 10#u64) =
         ok (.Taken, { ts.host with
-          rows := if at_ = 0#usize
-            then loopbackTwoTcpRows { r0 with settings.ack_delay_ms := 10#u64 } r1
-            else loopbackTwoTcpRows r0 { r1 with settings.ack_delay_ms := 10#u64 } }) := by
-      rw [TcpEffect.Tcp.host_set_eq, hRows, hMut, Std.bind_ok, Std.uncurry_apply_pair]
+          rows := alloc.vec.Vec.mk (ts.host.rows.slice.set_opt at_
+            (some { row with settings.ack_delay_ms := 10#u64 })) }) := by
+      rw [TcpEffect.Tcp.host_set_eq, hMut, Std.bind_ok, Std.uncurry_apply_pair]
       dsimp only
       have hTsOff : fictionet_layer_tcp.conn.Conn.takes_ts_offset bRef bMut eRef eMut
           { row with settings.ack_delay_ms := 10#u64 } (.AckDelayMs 10#u64) = ok false := by
         rw [TcpLayerHostSet.takes_ts_offset_eq]; rfl
       cases hst : row.incarnation.state with
-      | Closed => exact (hNonClosedRow hst).elim
+      | Closed => exact (hNonClosed hst).elim
       | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2
       | CloseWait | Closing | LastAck | TimeWait =>
         dsimp only
-        rw [Std.bind_ok, hNm, Std.bind_ok, ite_eq_right (by decide), hNowRow,
+        rw [Std.bind_ok, hNm, Std.bind_ok, ite_eq_right (by decide), hRowNow,
           ite_eq_right (by decide), Std.bind_ok, hNowEq, hApp, Std.bind_ok, hTsOff,
-          Std.bind_ok, ite_eq_right (by decide), hBack]
+          Std.bind_ok, ite_eq_right (by decide), hRowNow]
     unfold sockets.tcp.TcpSockets.give sockets.tcp.TcpSockets.mark_input
     rw [Std.bind_ok, hNow, hMem, TcpEffect.Tcp.host_call_eq, loopback_step_clock_zero ts.host hClk,
       Std.bind_ok, Std.uncurry_apply_pair]
@@ -213,6 +209,31 @@ theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.
     hNagEq, ite_eq_right (by decide), Std.bind_ok, hHop, Std.bind_ok, ite_eq_left rfl, Std.bind_ok,
     hTosEq, ite_eq_right (by decide), Std.bind_ok, hAlg, Std.bind_ok, ite_eq_left rfl, Std.bind_ok,
     hUtEq, ite_eq_right (by decide), Std.bind_ok, hKaEq, ite_eq_right (by decide)]
+
+theorem loopback_give_ack_delay_10 (ts : sockets.tcp.TcpSockets Unit (alloc.vec.Vec sockets.TcpEntry)
+    (alloc.vec.Vec U8) (alloc.vec.Vec fictionet_layer_tcp.assemble.Run)
+    (alloc.vec.Vec LoopbackTcpRow) (alloc.vec.Vec fictionet_layer_tcp.Owed))
+    (r0 r1 : LoopbackTcpRow) (at_ : Usize) (gen : U64)
+    (hNow : ts.now = 0#u64) (hClk : ts.host.clock = 0#u64)
+    (hRows : ts.host.rows = loopbackTwoTcpRows r0 r1)
+    (hSlot : at_ = 0#usize ∨ at_ = 1#usize)
+    (hNonClosed : (if at_ = 0#usize then r0 else r1).incarnation.state ≠ .Closed)
+    (hGen : (if at_ = 0#usize then r0 else r1).generation = gen)
+    (hOrph : (if at_ = 0#usize then r0 else r1).orphaned = false)
+    (hRowNow : (if at_ = 0#usize then r0 else r1).now = 0#u64) :
+    sockets.tcp.TcpSockets.give_changed vecTcpSocketsMemory ts ⟨at_, gen⟩
+      sockets.tcp.Settings.OPENED sockets.tcp.Settings.NEW =
+      ok { ts with
+        host := { ts.host with
+          rows := if at_ = 0#usize
+            then loopbackTwoTcpRows { r0 with settings.ack_delay_ms := 10#u64 } r1
+            else loopbackTwoTcpRows r0 { r1 with settings.ack_delay_ms := 10#u64 } }
+        due_at := 0#u64, input := true, touched := true } := by
+  have read : ts.host.rows.slice.val[at_.val]? = some (if at_ = 0#usize then r0 else r1) := by
+    rw [hRows]
+    rcases hSlot with rfl | rfl <;> rfl
+  rw [loopback_give_ack_delay_10_at ts _ at_ gen hNow hClk read hNonClosed hGen hOrph hRowNow, hRows]
+  rcases hSlot with rfl | rfl <;> rfl
 
 theorem loopback_active_ends (cx : iface.context.Context)
     (hAddr : cx.addressing = bareIpLoopbackAddressing)
