@@ -63,7 +63,8 @@ private theorem runs_normal_to_routed
       change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q0 e q1
       rw [hHost0]; exact hs), rfl⟩
 
-private theorem runs_outTooBig_restore_routes_ps {cfg : HostConfig} {ch : Choices}
+/-- Restore the original route table across consecutive native owed drops. -/
+theorem runs_outTooBig_restore_routes_ps {cfg : HostConfig} {ch : Choices}
     {q0 q1 : Whole.State} {evs : List Whole.Ev} {rs : List RouteEntry}
     (hrun : Machines.Rfc.Runs (· = q0) (Whole.Step cfg ch) evs q1)
     (hevs : ∀ ev ∈ evs, ∃ t f, ev = .outTooBig t f) :
