@@ -1,0 +1,238 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataPlan
+import TcpLayer.Effect.Output.Sent
+import TcpLayer.Effect.Output.SentKarn
+import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Arrive.Offered
+import TcpLayer.Effect.Seq.Constants
+
+/-! # Native sent bookkeeping for the six-byte loopback data segment -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open StackEffect.StorageSliceVec TcpEffect
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
+private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
+private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
+private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
+
+/-- A fresh short send advances SND.NXT and SND.MAX by six. The native
+small-text branch retains the flight table, and the payload stays queued until
+acknowledgment. The reached row settles its post-send timers. -/
+theorem loopback_echo_six_bytes_sent
+    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+    (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    ∃ endSeq sent,
+      output.Conn.sent bRef bMut eRef eMut queued built 0#u64 = ok sent ∧
+      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
+      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
+      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
+      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
+      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
+      conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 := by
+  let queued := { row with owes := true, send_buffer := tx }
+  let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+  let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+  have val6 : (6#u64).val = 6 := rfl
+  have sendBound := est.seqBound
+  obtain ⟨endSeq, endRun, endVal⟩ := Library.ok_of_spec
+    (U64.add_spec (x := sendSeq) (y := 6#u64) (by rw [U64.max_eq, val6]; rw [seq.LIMIT_val] at sendBound; omega))
+  have endVal : endSeq.val = sendSeq.val + 6 := endVal.trans (by rw [val6])
+  have endGt : sendSeq < endSeq := by change sendSeq.val < endSeq.val; omega
+  have endNe : endSeq ≠ sendSeq := ne_of_gt endGt
+  have openNext : queued.incarnation.send.next = sendSeq := est.sendNext
+  have openMax : queued.incarnation.send.max = sendSeq := est.sendMax
+  have openUna : queued.incarnation.send.una = sendSeq := est.sendUna
+  let karn := sentKarnValue queued sendSeq endSeq queued.incarnation.send.max 0#u64
+  have karnFields : karn = queued ∨ karn =
+      { queued with incarnation := { queued.incarnation with
+        karn := { seq := endSeq, sent_at := 0#u64, active := true } } } := by
+    unfold karn sentKarnValue
+    rw [openMax, ite_eq_right (lt_irrefl _)]
+    split <;> simp
+  have karnInc : karn.incarnation = { queued.incarnation with karn := karn.incarnation.karn } := by
+    rcases karnFields with eq | eq <;> rw [eq]
+  have karnFlight : karn.flight = row.flight := by rcases karnFields with eq | eq <;> rw [eq]
+  have karnBuffer : karn.send_buffer = tx := by rcases karnFields with eq | eq <;> rw [eq]
+  have karnMax : karn.incarnation.send.max = sendSeq := by rw [karnInc]; exact openMax
+  have karnNext : karn.incarnation.send.next = sendSeq := by rw [karnInc]; exact openNext
+  have karnUna : karn.incarnation.send.una = sendSeq := by rw [karnInc]; exact openUna
+  have karnRecvNext : karn.incarnation.recv.next = recvNext := by rw [karnInc]; exact est.recvNextEq
+  have karnRecvEdge : karn.incarnation.recv.edge = row.incarnation.recv.edge := by rw [karnInc]
+  have nextSent : sentNextSeq karn plan endSeq = endSeq := by
+    unfold sentNextSeq
+    rw [karnNext]
+    simp [plan, endGt, endNe]
+  have maxSent : sentMaxSeq karn endSeq = endSeq := by
+    unfold sentMaxSeq
+    rw [karnMax, ite_eq_left endGt]
+  let pre := sentPreOffered karn plan endSeq queued.flight
+  have preNext : pre.incarnation.send.next = endSeq := nextSent
+  have preMax : pre.incarnation.send.max = endSeq := maxSent
+  have preUna : pre.incarnation.send.una = sendSeq := karnUna
+  have shift : core.convert.num.FromU64U16.from 8192#u16 <<< pre.incarnation.agreed.receive_shift =
+      ok 8192#u64 := by
+    have scale : pre.incarnation.agreed.receive_shift = 0#u8 := by
+      change karn.incarnation.agreed.receive_shift = 0#u8
+      rw [karnInc]
+      exact est.receiveShift
+    have cast : core.convert.num.FromU64U16.from 8192#u16 = 8192#u64 :=
+      UScalar.eq_of_val_eq (by change (UScalar.cast .U64 8192#u16).val = 8192; rw [UScalar.cast_val_eq]; decide)
+    rw [cast, scale]
+    obtain ⟨v, run, val, _⟩ := Library.ok_of_spec
+      (UScalar.ShiftLeft_spec 8192#u64 0#u8 (UScalar.size .U64) (by decide) rfl)
+    rwa [show v = 8192#u64 from UScalar.eq_of_val_eq (by
+      have size : UScalar.size .U64 = 2 ^ 64 := by simp only [UScalar.size, UScalarTy.numBits]
+      rw [val, size]; decide)] at run
+  have receiveEdge : pre.incarnation.recv.next + 8192#u64 = ok pre.incarnation.recv.edge := by
+    change karn.incarnation.recv.next + 8192#u64 = ok karn.incarnation.recv.edge
+    rw [karnRecvNext, karnRecvEdge]
+    have edge := est.recvEdge
+    have valRoom : (8192#u64).val = 8192 := rfl
+    have edgeMax := row.incarnation.recv.edge.hBounds
+    obtain ⟨result, run, val⟩ := Library.ok_of_spec
+      (U64.add_spec (x := recvNext) (y := 8192#u64) (by
+        change row.incarnation.recv.edge.val < 2 ^ UScalarTy.U64.numBits at edgeMax
+        rw [U64.max_eq]; simp only [UScalarTy.numBits] at edgeMax; omega))
+    rwa [show result = row.incarnation.recv.edge from UScalar.eq_of_val_eq (by rw [val, edge, valRoom])] at run
+  have offered : arrive.Conn.offered bRef bMut eRef eMut pre 8192#u16 = ok pre := by
+    have maxEdge : seq.max64 pre.incarnation.recv.edge pre.incarnation.recv.edge =
+        ok pre.incarnation.recv.edge := by rw [max64_eq]; simp [greater]
+    have eq : { pre with incarnation := { pre.incarnation with
+        recv := { pre.incarnation.recv with edge := pre.incarnation.recv.edge } } } = pre := by
+      have recvEq : { pre.incarnation.recv with edge := pre.incarnation.recv.edge } =
+          pre.incarnation.recv := by cases pre.incarnation.recv; rfl
+      rw [recvEq]
+    have native := (offered_effect bRef bMut eRef eMut pre 8192#u16 _).2
+      (.offered shift receiveEdge maxEdge)
+    rwa [eq] at native
+  let largest := greater pre.incarnation.send_cold.largest_flight_segment 6#u64
+  let rto := rtoMs pre
+  let mid := sentTextRow (sentWithLargest pre largest) 0#u64
+  let midChanged := sentTextTimerChanged (sentWithLargest pre largest) (sentAckTimerChanged karn false)
+  let sent6 := sentArmRow queued pre mid plan endSeq 0#u64 rto midChanged
+  let changed := (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).timerChanged
+  have noCold : pre.incarnation.cold_mask &&& sentColdPayloadMask = 0#u8 := by
+    change karn.incarnation.cold_mask &&& sentColdPayloadMask = 0#u8
+    rw [karnInc]
+    have cold : queued.incarnation.cold_mask = 0#u8 := est.coldMask
+    rw [cold]
+    unfold sentColdPayloadMask
+    rw [conn.COLD_TX_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]
+    decide
+  have nativeRtx : SentRetransRun bRef bMut eRef eMut queued pre plan endSeq 0#u64
+      (sentAckTimerChanged karn false) sent6 changed :=
+    .text_hot (by change (6#u64 : U64) > 0#u64; decide) (rto_ms_eq bRef bMut eRef eMut pre) (max64_eq _ _) noCold
+  have unsentOf (reached : LoopbackTcpRow) (n : reached.incarnation.send.next = endSeq)
+      (u : reached.incarnation.send.una = sendSeq) (b : reached.send_buffer.len = 6#usize) :
+      conn.Conn.unsent bRef bMut eRef eMut reached = ok 0#u64 := by
+    unfold conn.Conn.unsent
+    have delta : core.num.U64.saturating_sub endSeq sendSeq = 6#u64 :=
+      UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val, endVal, val6]; omega)
+    have cast : UScalar.cast .U64 (6#usize : Usize) = 6#u64 :=
+      UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
+    have zero : core.num.U64.saturating_sub 6#u64 6#u64 = 0#u64 :=
+      UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val, Nat.sub_self]; rfl)
+    rw [n, u, b, TcpEffect.sub0_eq, Std.bind_ok, cast, lift, Std.bind_ok, TcpEffect.sub0_eq, delta, zero]
+  have noUnsent : conn.Conn.unsent bRef bMut eRef eMut sent6 = ok 0#u64 :=
+    unsentOf sent6 preNext preUna (by change karn.send_buffer.len = _; rw [karnBuffer, len])
+  have noPersist : sentNeedsPersistArm sent6 0#u64 = false := by simp [sentNeedsPersistArm]
+  let sent8 := { sent6 with incarnation := { sent6.incarnation with
+    timers := { sent6.incarnation.timers with persist := sentPersistNoArm sent6 0#u64 } } }
+  let changed3 := sentPersistNoArmChanged sent6 0#u64 changed
+  let settled := { sent8 with incarnation := { sent8.incarnation with
+    timers := { sent8.incarnation.timers with wake := wakeOf sent8.incarnation.timers } } }
+  let sent9 := if changed3 then settled else sent8
+  have settleRun : SentSettleRun sent8 changed3 sent9 := by
+    by_cases same : changed3 = true
+    · have outcome : sent9 = settled := by change (if changed3 = true then settled else sent8) = _; rw [ite_eq_left same]
+      rw [outcome]
+      exact .settle same (settle_eq _)
+    · have falseChanged : changed3 = false := Bool.eq_false_of_not_eq_true same
+      have outcome : sent9 = sent8 := by change (if changed3 = true then settled else sent8) = _; rw [ite_eq_right same]
+      rw [outcome]
+      exact .unchanged falseChanged
+  have nativeTail : SentTailRun bRef bMut eRef eMut sent6 0#u64 false changed (sentFinalRow sent9 false) :=
+    .mk noUnsent (.no_arm noPersist) (.off rfl) settleRun (.no_unsent (by decide))
+  have noSynFin : sentSynFin plan = 0#u8 := by unfold sentSynFin; dsimp only [plan]; unfold arrive.SYN arrive.FIN arrive.ACK arrive.PSH; decide
+  have ackRun : SentAckRun bRef bMut eRef eMut karn plan 8192#u16 endSeq
+      queued.incarnation.send.max queued.flight false pre (sentAckTimerChanged karn false) := by
+    refine .ack ?_ ?_ offered
+    · dsimp only [plan]
+      unfold arrive.ACK arrive.PSH
+      decide
+    · rw [noSynFin]
+      unfold arrive.SYN
+      decide
+  have repairRun : SentRepairRun eRef eMut queued plan queued.flight := by
+    apply SentRepairRun.skip
+    intro h
+    have older : plan.seq < queued.incarnation.send.max := h.1
+    rw [openMax] at older
+    exact lt_irrefl sendSeq older
+  have flightRun : SentFlightRecordRun eRef eMut queued karn plan endSeq endSeq queued.flight := by
+    have same : karn.flight = queued.flight := karnFlight
+    rw [← same]
+    exact .small_text (by rw [karnMax]; exact endGt) (by change ¬ (6#u64 : U64) > 16#u64; decide)
+  have sentRun : output.Conn.sent bRef bMut eRef eMut queued built 0#u64 =
+      ok (sentFinalRow sent9 false) := by
+    apply (sent_effect bRef bMut eRef eMut queued built 0#u64 _).2
+    refine .mk (f0 := queued.flight) (f1 := queued.flight) (self1 := queued) (self2 := queued)
+      (self3 := queued) (self4 := karn) (self5 := pre) (self6 := sent6) (self7 := sent6)
+      (dataEnd := endSeq) (endSeq := endSeq) (idle := false) (timerChanged1 := sentAckTimerChanged karn false)
+      (timerChanged2 := changed)
+      repairRun (.no_resend est.resend) ?_ (.plain noSynFin endRun)
+      (.karn endNe (sent_karn_eq bRef bMut eRef eMut queued sendSeq endSeq queued.incarnation.send.max 0#u64))
+      flightRun ackRun nativeRtx (.skip (.inl noSynFin)) nativeTail
+    refine .off ?_
+    unfold alive.Conn.idle_on
+    have h : queued.incarnation.idle = .Off := est.idle
+    rw [h]
+  refine ⟨endSeq, sentFinalRow sent9 false, sentRun, endVal, ?_⟩
+  have ackFar : sent6.incarnation.timers.ack = seq.FAR := rfl
+  have sent6Persist : sent6.incarnation.timers.persist = seq.FAR := by
+    change sentTextPersist (sentWithLargest pre largest) = _
+    have old : (sentWithLargest pre largest).incarnation.timers.persist = seq.FAR := by
+      change karn.incarnation.timers.persist = _
+      rw [karnInc]
+      exact est.timersIdle.2.1
+    unfold sentTextPersist
+    rw [old]
+    simp
+  have persistFar : sentPersistNoArm sent6 0#u64 = seq.FAR := by
+    simp [sentPersistNoArm, sent6Persist]
+  have fields : ∀ s : LoopbackTcpRow,
+      s.incarnation.send = pre.incarnation.send →
+      s.incarnation.state = pre.incarnation.state →
+      s.incarnation.ack_owed = false → s.incarnation.last_send = 0#u64 →
+      s.incarnation.timers.ack = seq.FAR → s.incarnation.timers.persist = seq.FAR →
+      s.flight = row.flight → s.send_buffer = tx →
+      s.incarnation.send.next = endSeq ∧ s.incarnation.send.max = endSeq ∧
+      s.incarnation.send.una = sendSeq ∧ s.incarnation.state = .Established ∧
+      s.flight = row.flight ∧ s.send_buffer = tx ∧ s.incarnation.ack_owed = false ∧
+      s.incarnation.last_send = 0#u64 ∧ s.incarnation.timers.ack = seq.FAR ∧
+      s.incarnation.timers.persist = seq.FAR ∧ conn.Conn.unsent bRef bMut eRef eMut s = ok 0#u64 := by
+    intro s send state owes last ack persist flight buffer
+    have eqState : pre.incarnation.state = .Established := by
+      change karn.incarnation.state = _
+      rw [karnInc]
+      exact est.state
+    refine ⟨by rw [send]; exact preNext, by rw [send]; exact preMax,
+      by rw [send]; exact preUna, state.trans eqState, flight, buffer, owes, last, ack, persist, ?_⟩
+    exact unsentOf s (by rw [send]; exact preNext) (by rw [send]; exact preUna)
+      (by rw [buffer, len])
+  unfold sentFinalRow
+  split <;> dsimp only [sent9] <;> split <;>
+    exact fields _ rfl rfl rfl rfl ackFar persistFar rfl karnBuffer
+
+#print axioms loopback_echo_six_bytes_sent
+
+end StackGlue.Poll
