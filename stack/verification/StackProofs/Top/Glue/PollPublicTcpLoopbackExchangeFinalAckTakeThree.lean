@@ -28,7 +28,8 @@ def BareIpLoopbackThreePoll2Outcome.finalAckPredecessor
     p2.synAckTx.srvIssVal, p2.synAckTx.srvNextVal, p2.synAckTx.afterState, p2.synAckTx.afterEnds,
     p2.synAckTx.afterIss, p2.synAckTx.afterUna, p2.synAckTx.afterMax, p2.synAckTx.afterNext,
     p2.synAckTx.afterRecvNext, p2.synAckTx.afterOwes, p2.synAckTx.afterTwAtFar,
-    p2.synAckTx.afterReportsPending, p2.synAckTx.afterWake⟩
+    p2.synAckTx.afterReportsPending, p2.synAckTx.afterWake,
+    p2.serverInputHot, p2.serverColdTx, p2.serverColdRx⟩
 
 /-- Native pure ACK receive opens the server and preserves the client and
 original closed spare while retaining native flow filing and cookie scratch. -/
