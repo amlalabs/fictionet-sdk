@@ -59,4 +59,63 @@ theorem native_configured_readback {R MB : Usize} {before after : Stack R MB}
   obtain ⟨⟨_, payload6⟩, _, run⟩ := Library.bind_ok_inv run
   exact ⟨payload4, payload6, (Result.ok_injective run).symm⟩
 
+private theorem redirect4_same_first_hop {old new : Option U32}
+    (same : (match old with
+      | none => match new with
+                | none => ok true
+                | some _ => ok false
+      | some before => match new with
+                       | none => ok false
+                       | some after => ok (before = after)) = (ok true : Result Bool)) :
+    old = new := by
+  cases old <;> cases new <;> simp_all
+
+/-- A changed host reinstalls exactly the original redirect key and gateway
+after reading source admission, connected unicast, and the unredirected hop. -/
+theorem native_configure_keep_redirect4_readback {R MB : Usize} {before after : Stack R MB}
+    {now : U64} {learned : Option Redirect4}
+    (run : Host.keep_redirect4 (IpMem R MB) before.ip.host now learned = ok after.ip.host) :
+    after.ip.host = before.ip.host ∨
+      ∃ r, learned = some r ∧
+        Host.sends_from4 (IpMem R MB) before.ip.host r.source = ok true ∧
+        v4.on_arrival_net (IpMem R MB) before.ip.host r.gateway = ok true ∧
+        v4.broadcast_hop4 (IpMem R MB) before.ip.host r.gateway = ok false ∧
+        Host.next_hop4_for_at (IpMem R MB) before.ip.host r.source r.destination r.tos now =
+          ok r.router ∧
+        after.ip.host = {
+          before.ip.host with
+          redirect4_src := r.source
+          redirect4_dst := r.destination
+          redirect4_tos := r.tos
+          redirect4_set := true
+          redirect4_gw := r.gateway } := by
+  cases learned with
+  | none =>
+    exact .inl (Result.ok_injective run).symm
+  | some r =>
+    unfold Host.keep_redirect4 at run
+    obtain ⟨_, sourceRead, run⟩ := Library.bind_ok_inv run
+    split at run
+    · rename_i sourceOk
+      obtain ⟨_, connectedRead, run⟩ := Library.bind_ok_inv run
+      split at run
+      · rename_i connectedOk
+        obtain ⟨_, broadcastRead, run⟩ := Library.bind_ok_inv run
+        split at run
+        · exact .inl (Result.ok_injective run).symm
+        · rename_i unicast
+          obtain ⟨next, routed, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, compared, run⟩ := Library.bind_ok_inv run
+          split at run
+          · rename_i same
+            rw [same] at compared
+            have hopEq : r.router = next := redirect4_same_first_hop compared
+            exact .inr ⟨r, rfl, by simpa [sourceOk] using sourceRead,
+              by simpa [connectedOk] using connectedRead,
+              by simpa [Bool.eq_false_of_not_eq_true unicast] using broadcastRead,
+              hopEq ▸ routed, (Result.ok_injective run).symm⟩
+          · exact .inl (Result.ok_injective run).symm
+      · exact .inl (Result.ok_injective run).symm
+    · exact .inl (Result.ok_injective run).symm
+
 end StackGlue.Poll
