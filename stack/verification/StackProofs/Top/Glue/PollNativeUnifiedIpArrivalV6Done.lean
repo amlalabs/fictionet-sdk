@@ -30,19 +30,33 @@ def IpNativeUnifiedV6Done
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ [.below (.Packet packet)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
-theorem IpNativeUnifiedAt.arrive_v6_done
+/-- Record an exact receive whose body returns Done or Aeneas Up without
+further native or model mutation beyond the actual conditional route clock. -/
+theorem IpNativeUnifiedAt.arrive_v6_observed
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (now : U64) (p : Slice U8) (mc : Bool)
     (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
-    (done : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
+    (readback : Option (fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))) → Upward → Prop)
+    (receive : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 →
       let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
-      v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (.Done, s1) ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1) :
-    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
-      (ctor := ctor) s l h now p mc := by
-  unfold IpNativeUnifiedV6Done
+      ∃ u out, readback u out ∧
+        v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (u.elim .Done .Up, s1) ∧
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.recv6 (wire p.val) mc out) q1 ∧
+        List.Forall₂ RfcFormIpReading.ipReading.up
+          (ups ((.below (.Packet (.Ipv6 p mc)) :: answer (u.elim .Done .Up)) : List IpEv))
+          (ipNativeRoutedUp c₀ (.evolved (.normal (.recv6 (wire p.val) mc out))))) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let packet := fictionet_interface_packets.IpInput.Ipv6 p mc
+    ∃ u out s' es q', readback u out ∧
+      (ipTakes R MB).arrive s now (.Packet packet) = ok (u.elim .Done .Up, s') ∧
+      s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
+      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es)
+        (h ++ .below (.Packet packet) :: answer (u.elim .Done .Up)) { st with q := q' } ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r packet
   let mem := ipMem R MB
   let s0 := withShadowSix s e6
@@ -52,8 +66,10 @@ theorem IpNativeUnifiedAt.arrive_v6_done
     native_v6_arrival_clock_prelude_routed now atSt.inv.shadowRouted atSt.aged monotone
   let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
   have cast : cast6 mc = ok link := by unfold cast6; dsimp only [link]; cases mc <;> rfl
-  obtain ⟨receive, step⟩ := done inv
-  have packetRun : (ipTakes R MB).arrive s0 now (.Packet packet) = ok (.Done, s1) := by
+  obtain ⟨u, out, read, received, step, readUp⟩ := receive inv
+  let a : layer.Arrival _ fictionet_interface_packets.Taken := u.elim .Done .Up
+  let xs : List IpEv := .below (.Packet packet) :: answer a
+  have packetRun : (ipTakes R MB).arrive s0 now (.Packet packet) = ok (a, s1) := by
     dsimp only [ipTakes]
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
@@ -61,8 +77,8 @@ theorem IpNativeUnifiedAt.arrive_v6_done
                let c0 ← cast6 mc
                v6.arrive mem { s0 with host := h0 } (callNow now) c0 p) = _
     rw [setNow, bind_tc_ok, cast, bind_tc_ok, ← host]
-    exact receive
-  let ev : IpNativeRoutedEv := .evolved (.normal (.recv6 (wire p.val) mc .none))
+    exact received
+  let ev : IpNativeRoutedEv := .evolved (.normal (.recv6 (wire p.val) mc out))
   have normal {q q' : Whole.State} {e : Whole.Ev}
       (six : q.six = q0.six) (ordinary : ¬ e.Reconfig)
       (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') :
@@ -74,7 +90,7 @@ theorem IpNativeUnifiedAt.arrive_v6_done
       exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
     change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q e q'
     rwa [config]
-  have recv := normal modelSix (by simp [Whole.Ev.Reconfig] : ¬ (Whole.Ev.recv6 (wire p.val) mc .none).Reconfig) step
+  have recv := normal modelSix (by simp [Whole.Ev.Reconfig] : ¬ (Whole.Ev.recv6 (wire p.val) mc out).Reconfig) step
   have facts :
       Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀ g4 g6) (pre ++ [ev]) { st with q := q1 } ∧
       (∀ e ∈ pre ++ [ev], IpNativeRoutedEv.PreservesSix e) ∧
@@ -119,28 +135,51 @@ theorem IpNativeUnifiedAt.arrive_v6_done
         omega
   obtain ⟨run, preserves, timed, clock, aged⟩ := facts
   have below : (pre ++ [ev]).flatMap (ipNativeRoutedBelow c₀) =
-      tookBelow RfcFormIpReading.ipReading h [.below (.Packet packet)] := by
-    rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;>
-      simp [ipNativeRoutedBelow, ipEvolvedBelow, ev, packet, tookBelow, RfcFormIpReading.ipReading,
+      tookBelow RfcFormIpReading.ipReading h xs := by
+    rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;> cases u <;>
+      simp [xs, a, answer, ipNativeRoutedBelow, ipEvolvedBelow, ev, packet, tookBelow, RfcFormIpReading.ipReading,
         Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev]
   have above : (pre ++ [ev]).flatMap (ipNativeRoutedAbove c₀) =
-      tookAbove RfcFormIpReading.ipReading h [.below (.Packet packet)] := by
-    rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;>
-      simp [ipNativeRoutedAbove, ipEvolvedAbove, ev, tookAbove, Whole.whole, Machines.Rfc.ofSteps]
-  have up : List.Forall₂ RfcFormIpReading.ipReading.up (ups ([.below (.Packet packet)] : List IpEv))
+      tookAbove RfcFormIpReading.ipReading h xs := by
+    rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;> cases u <;>
+      simp [xs, a, answer, ipNativeRoutedAbove, ipEvolvedAbove, ev, tookAbove, Whole.whole, Machines.Rfc.ofSteps]
+  have up : List.Forall₂ RfcFormIpReading.ipReading.up (ups xs)
       ((pre ++ [ev]).flatMap (ipNativeRoutedUp c₀)) := by
-    rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;>
-      simp [ipNativeRoutedUp, ipEvolvedUp, ev, ups, Whole.whole, Machines.Rfc.ofSteps]
-  have down : List.Forall₂ RfcFormIpReading.ipReading.down (downs ([.below (.Packet packet)] : List IpEv))
+    have silent : pre.flatMap (ipNativeRoutedUp c₀) = [] := by
+      rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;> rfl
+    rw [List.flatMap_append, silent, List.nil_append, List.flatMap_singleton]
+    exact readUp
+  have down : List.Forall₂ RfcFormIpReading.ipReading.down (downs xs)
       ((pre ++ [ev]).flatMap (ipNativeRoutedDown c₀)) := by
-    rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;>
-      simp [ipNativeRoutedDown, ipEvolvedDown, ev, downs, Whole.whole, Machines.Rfc.ofSteps]
+    rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;> cases u <;>
+      simp [xs, a, answer, ipNativeRoutedDown, ipEvolvedDown, ev, downs, Whole.whole, Machines.Rfc.ofSteps]
   obtain ⟨s', actual, six, limits, reached⟩ := atSt.arrive_packet_of_routed_shadow_suffix now packet packetRun
     run preserves inv redirect routes (by rw [reasm]; exact atSt.v6_entries) clock aged below above up down
   have mtu : c.mtu = c₀.mtu := atSt.mtu_eq_base
-  exact ⟨s', pre ++ [ev], actual, six, limits, ⟨c, e4, e6, r4, r6, _, reached⟩, timed,
+  exact ⟨u, out, s', pre ++ [ev], _, read, actual, six, limits, reached, timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k re hm _ => atSt.inv.shadowRouted.sound k re hm)
       reached.runsInit inv.heldNone (fun f hf => by rw [← mtu]; exact inv.owedWire f hf) timed⟩
+
+theorem IpNativeUnifiedAt.arrive_v6_done
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
+    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (now : U64) (p : Slice U8) (mc : Bool)
+    (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
+    (done : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 →
+      let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
+      v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (.Done, s1) ∧
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1) :
+    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+      (ctor := ctor) s l h now p mc := by
+  unfold IpNativeUnifiedV6Done
+  obtain ⟨u, out, s', es, q', ⟨eq, _⟩, actual, six, limits, reached, timed, onTime⟩ :=
+    atSt.arrive_v6_observed now p mc monotone (fun u out => u = none ∧ out = .none) (by
+      intro s1 q1 inv
+      obtain ⟨received, step⟩ := done inv
+      exact ⟨none, .none, ⟨rfl, rfl⟩, received, step, .nil⟩)
+  subst u
+  exact ⟨s', es, actual, six, limits, ⟨c, e4, e6, r4, r6, { st with q := q' }, reached⟩, timed, onTime⟩
 
 /-- The actual unaddressed whole packet returns Done at native capacity. -/
 theorem IpNativeUnifiedAt.arrive_v6_unaddressed
