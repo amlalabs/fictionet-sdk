@@ -15,10 +15,8 @@ section PrePollUdpSendObstructionsAndPlaceholder
 
 variable {UM UE U P Rows Addr : Type}
 
-/-- Verified mismatch #1 for pre-poll `UdpSockets.send_slice = Ok ()`:
-at cold `HostConfig.ZERO` (`size4_max = 0`, `size6_max = 0`), `Udp.call .Send`
-refuses every payload (regardless of length or bootstrap state) with
-`UdpSendRefusal.DoesNotFit`, because `8 + data.len ≤ 0` is always false. -/
+/-- The cold host has zero capacity in both families. A lower-layer send
+without options returns `DoesNotFit` because the UDP header alone exceeds that capacity. -/
 theorem builder_pre_poll_udp_call_send_always_does_not_fit
     {mem : memory.Memory UM U P Rows Addr} {u : Udp UM U P Rows Addr}
     (now : U64) (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
@@ -61,11 +59,8 @@ theorem builder_pre_poll_udp_call_send_always_does_not_fit
   rw [hSize4, hSize6]
   cases req.destination <;> simp [hNoFit4, hNoFit6]
 
-/-- Verified mismatch #2 for an already-enqueued family-zero placeholder:
-even after `sync_sockets_slow` installs a nonzero `source4` (resp. `source6`)
-and `check_sources` marks the entry `.Held`, `resolved m.local s4 s6` resolves
-the placeholder to the host address (`≠ m.local`), directly contradicting
-`UdpLayerSim.CheckedSource.resolved`. -/
+/-- When the host has a nonzero source in the packet family, a queued zero
+placeholder resolves to that address and fails the checked-source equality. -/
 theorem builder_wildcard_placeholder_refutes_checkedSource
     {c : Cfg} {m : Meta} {chk : SourceCheck}
     (hZero : (m.local = .V4 (Array.repeat 4#usize 0#u8) ∧ c.s4 ≠ 0#u32) ∨
