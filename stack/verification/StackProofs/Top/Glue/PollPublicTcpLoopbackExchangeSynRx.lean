@@ -160,7 +160,7 @@ private theorem loopback_armed_listen_timers (row : LoopbackTcpRow)
   unfold TcpEffect.wakeOf conn.Timers.NONE TcpEffect.lesser
   simp
 
-/-- Concrete TCP SYN arrival on the post-Poll-#1 loopback host: `Tcp.take_with_mtu`
+/-- Concrete TCP SYN arrival on the loopback host after the first poll: `Tcp.take_with_mtu`
 delivers the 32-byte client SYN to server `row 0`, transitioning it from `Listen`
 to `SynReceived` and leaving client `row 1` untouched. -/
 theorem bare_ip_loopback_tcp_syn_rx

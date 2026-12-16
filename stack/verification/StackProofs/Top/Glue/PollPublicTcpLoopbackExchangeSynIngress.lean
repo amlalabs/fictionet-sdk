@@ -1,20 +1,20 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckTx
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeIpIngress
 
-/-! # Bare-IP loopback TCP Poll #2: SYN ingress, SYN-ACK egress, and crossing witness
+/-! # Bare-IP loopback TCP second poll: SYN ingress, SYN-ACK egress, and crossing witness
 
 Proves:
 1. Reusable bare-IP loopback single-frame IPv4+TCP receive-loop and payload
    extraction lemmas (`ipv4_encodes_drop20_eq_payload`,
    `bare_ip_loopback_receive_one_tcp_frame`).
-2. Actual Poll #2 (`InterfaceOf.poll` at `loopbackZeroInstant` on
+2. The actual second poll (`InterfaceOf.poll` at `loopbackZeroInstant` on
    `bareIpLoopbackDevice` carrying `p1.synFrame`): skips `sync_sockets_slow`,
    receives and delivers `p1.synFrame` to server `row 0` (`Listen -> SynReceived`),
    releases the loopback queue, and emits the exact 52-byte IPv4+TCP SYN-ACK
    frame into `dev.queue = [synAckFrame]`.
 3. End-to-end constructive SYN crossing witness from `InterfaceOf.new` and
    `SocketSet.new` through `add_tcp` x 2, `listen`, `connect`, omitted-poll and
-   wrong-handle negative checks, Poll #1 (SYN egress), and Poll #2 (SYN ingress
+   wrong-handle negative checks, the first poll (SYN egress), and the second poll (SYN ingress
    + SYN-ACK egress) with zero caller setup or poll premises. -/
 
 open Aeneas Aeneas.Std Result
@@ -153,7 +153,7 @@ theorem bare_ip_loopback_receive_one_tcp_frame
     (b := ({ queue := [], pending := none } : BareIpLoopbackState)) rfl
   rfl
 
-/-- Result bundle for Poll #2: bare-IP loopback SYN delivery into server `row 0`
+/-- Result bundle for the second poll: bare-IP loopback SYN delivery into server `row 0`
 (`Listen -> SynReceived`) followed by exact 52-byte IPv4+TCP SYN-ACK egress into
 `bareIpLoopbackDevice`. -/
 structure BareIpLoopbackPoll2SynAckOutcome
@@ -219,8 +219,8 @@ structure BareIpLoopbackPoll2SynAckOutcome
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
         (loopbackSynAckSpec serverPort clientPort synAckTx.srvIss32 synAckTx.cliAck32)
 
-/-- Actual Poll #2 on the bare-IP loopback server/client pair carrying the SYN
-frame emitted by Poll #1: delivers the SYN to server `row 0` (`Listen -> SynReceived`),
+/-- The actual second poll on the bare-IP loopback server/client pair carrying the SYN
+frame emitted by the first poll: delivers the SYN to server `row 0` (`Listen -> SynReceived`),
 empties the receive queue, and emits the exact 52-byte IPv4+TCP SYN-ACK frame. -/
 theorem bare_ip_loopback_tcp_poll2_syn_ack
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
@@ -347,7 +347,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack
 /-- End-to-end constructive bare-IP loopback TCP SYN crossing witness:
 `InterfaceOf.new` + `configure` (`192.0.2.1/32`, MTU `1500`) + `SocketSet.new` +
 `add_tcp` x 2 + `listen` + `connect` + omitted-poll / wrong-handle negative checks +
-Poll #1 (exact 52-byte IPv4+TCP SYN egress) + Poll #2 (SYN delivery to server
+The first poll (exact 52-byte IPv4+TCP SYN egress) and the second poll (SYN delivery to server
 `row 0`, `Listen -> SynReceived`, and exact 52-byte IPv4+TCP SYN-ACK egress). -/
 structure BareIpLoopbackTcpSynCrossingWitness
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
@@ -359,8 +359,8 @@ structure BareIpLoopbackTcpSynCrossingWitness
   poll2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe poll1
 
 /-- Constructive bare-IP loopback TCP SYN crossing theorem: builds the full
-interface, two-row socket set, listen/connect pair, negative checks, Poll #1
-SYN egress, and Poll #2 SYN ingress + SYN-ACK egress with zero caller setup or
+interface, two-row socket set, listen/connect pair, negative checks, the first poll
+SYN egress, and the second poll SYN ingress + SYN-ACK egress with zero caller setup or
 poll premises (requiring only nonzero distinct ports). -/
 theorem bare_ip_loopback_tcp_syn_crossing
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)

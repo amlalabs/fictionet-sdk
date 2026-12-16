@@ -9,14 +9,14 @@ import FictionetStack.Groups.iface_egress_lent
 import FictionetStack.Groups.Stack_clamped_now
 import FictionetStack.Groups.is_error
 
-/-! # Bare-IP loopback TCP Poll #1: SYN egress
+/-! # Bare-IP loopback TCP first poll: SYN egress
 
 Proves:
 1. A reusable bare-IP loopback single-TCP-frame egress lemma covering
    `send_tcp_ip`, `tcp_step`, `tcp_turn_loop`, `tcp_turn`, `turn`,
    `egress_until_blocked`, `egress_for_queues`, `egress_loop`, and
    `finish_frame_cycle` over `bareIpLoopbackDevice`.
-2. Actual Poll #1 (`InterfaceOf.poll` at `loopbackZeroInstant` on an empty
+2. The actual first poll (`InterfaceOf.poll` at `loopbackZeroInstant` on an empty
    `bareIpLoopbackDevice`): syncs `config_gen`, observes no incoming frames,
    emits the exact 52-byte IPv4+TCP SYN frame (`Ipv4Encodes` + RFC
    `TcpProtoSpec.WireRoundTrip.encode`) into `dev.queue = [synFrame]`,
@@ -416,7 +416,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
   unfold iface.poll_result_of
   rw [ite_eq_left rfl, Std.bind_ok]
 
-/-- Result bundle for Poll #1: bare-IP loopback SYN egress from the opened
+/-- Result bundle for the first poll: bare-IP loopback SYN egress from the opened
 server/client pair on an empty `bareIpLoopbackDevice`. -/
 structure BareIpLoopbackPoll1SynOutcome
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
@@ -471,7 +471,7 @@ structure BareIpLoopbackPoll1SynOutcome
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
         (loopbackSynSpec serverPort clientPort synTx.iss32)
 
-/-- Actual Poll #1 on the opened bare-IP loopback server/client pair: emits the
+/-- The actual first poll on the opened bare-IP loopback server/client pair: emits the
 exact 52-byte IPv4+TCP SYN frame into `bareIpLoopbackDevice` with zero caller
 poll or setup premises. -/
 theorem bare_ip_loopback_tcp_poll1_syn_egress

@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckHelpers
 /-! # Bare-IP loopback TCP SYN-ACK prepare, emit, and post-SYN-ACK quiet step
 
 Proves the concrete TCP layer transitions for the server SYN-ACK reply during
-bare-IP loopback Poll #2:
+the second bare-IP loopback poll:
 1. `Tcp.prepare` selects server `row 0` (in `SynReceived`), seats its
    deterministic ISN, and builds a 32-byte SYN-ACK segment (`MSS = 1460`,
    `WS = 0`, `SACK-Permitted`, window `8192`, `ack = cliIss32 + 1 mod 2^32`).

@@ -8,7 +8,7 @@ Provides:
    `TcpProtoSpec.WireRoundTrip.encode` through `segment.decode_received`.
 2. `loopback_syn_decode_and_seg`: concrete decode, option extraction,
    `arrive.seg_of`, and byte-13 SYN-flag witness for the 32-byte loopback SYN
-   emitted by Poll #1. -/
+   emitted by the first poll. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
@@ -136,7 +136,7 @@ private theorem loopback_syn_spec_options (serverPort clientPort : U16) (cliIss3
   simp
 
 /-- Decoded SYN segment, `arrive.Seg`, and byte-13 SYN-flag witness for the
-32-byte loopback SYN emitted by Poll #1. -/
+32-byte loopback SYN emitted by the first poll. -/
 theorem loopback_syn_decode_and_seg (serverPort clientPort : U16) (cliIss32 : U32)
     (synBytes : Slice U8) (hLen32 : synBytes.length = 32)
     (hEnc : TcpSegmentRfc.tb synBytes.val =
