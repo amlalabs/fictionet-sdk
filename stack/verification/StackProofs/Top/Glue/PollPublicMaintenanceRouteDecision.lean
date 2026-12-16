@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollNativeInstalledRouteAdvance
-import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
+import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 
 /-! The installed route decision at the actual standalone maintenance return. -/
 
@@ -58,7 +58,25 @@ theorem PublicMaintenanceRun.installed_routes_after_decision
   · exact .inl ⟨unchanged, same, same ▸ timedInstalled⟩
   · exact .inr ⟨pending, accepted, native, native.advance_installed_routes timedInstalled⟩
 
+/-- The actual returned interface carries the last accepted static addressing.
+The pull and IPv6 synchronization preserve the routes chosen at the decision. -/
+theorem PublicMaintenanceRun.installed_routes_returned
+    {before timed configured after : iface.InterfaceOf R MB} {timestamp : time.Instant}
+    {records : List MaintenanceRecord} {lower : Stack R MB} {changed : Bool}
+    {applied : iface.Addressing}
+    (stages : PublicMaintenanceRun before timestamp timed configured records lower changed after)
+    (installed : InstalledRoutesFrom before applied) :
+    (timed.changed = false ∧ configured = timed ∧ InstalledRoutesFrom after applied) ∨
+    (timed.changed = true ∧ ∃ accepted,
+      NativeInterfaceConfigureRun timed configured before.cx.addressing true accepted ∧
+      InstalledRoutesFrom after (if accepted then before.cx.addressing else applied)) := by
+  rcases stages.installed_routes_after_decision installed with
+    ⟨unchanged, same, ready⟩ | ⟨pending, accepted, native, ready⟩
+  · exact .inl ⟨unchanged, same, ready.of_same stages.keeps_configured_routes⟩
+  · exact .inr ⟨pending, accepted, native, ready.of_same stages.keeps_configured_routes⟩
+
 #print axioms PublicMaintenanceRun.route_application
 #print axioms PublicMaintenanceRun.installed_routes_after_decision
+#print axioms PublicMaintenanceRun.installed_routes_returned
 
 end StackGlue.Poll

@@ -16,19 +16,6 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
-theorem InstalledRoutesFrom.of_same {before after : iface.InterfaceOf R MB}
-    {applied : iface.Addressing}
-    (h : InstalledRoutesFrom before applied)
-    (keep : SameInstalledRoutes before.stack.ip.host after.stack.ip.host) :
-    InstalledRoutesFrom after applied := by
-  unfold InstalledRoutesFrom InstalledContextRoutes at *
-  simp only at h ⊢
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [keep.2.1, keep.2.2.2.2]; exact h.1
-  · rw [keep.2.2.2.1, keep.2.2.2.2]; exact h.2.1
-  · rw [keep.1, keep.2.1]; exact h.2.2.1
-  · rw [keep.2.2.1, keep.2.2.2.1]; exact h.2.2.2
-
 /-- A route observation advances the last applied addressing only when the
 recorded native configure or deferred commit succeeds. Socket calls can be
 interleaved through their stack, context addressing, and pending bit frames. -/

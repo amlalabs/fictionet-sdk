@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveLayerOps
+import StackProofs.Top.Glue.PollInstalledRoutes
 
 /-! # Installed static-route preservation for non-arrival IP operations
 
@@ -108,6 +109,20 @@ private def unpackHostRoutesFlat {R MB : Usize}
       has_pmtu4 := b1, has_pmtu6 := b2, ident4 := i15, ident4_wake := i16, link_mtu6 := i17,
       six := Configured6.mk a2 i18 a3 a4 i19 i20 i21,
       acquiring4 := a5, pmtu4 := t6, address_limits := p3, route_limits := p4 }
+
+variable {R MB : Usize} in
+theorem InstalledRoutesFrom.of_same {before after : iface.InterfaceOf R MB}
+    {applied : iface.Addressing}
+    (h : InstalledRoutesFrom before applied)
+    (keep : SameInstalledRoutes before.stack.ip.host after.stack.ip.host) :
+    InstalledRoutesFrom after applied := by
+  unfold InstalledRoutesFrom InstalledContextRoutes at *
+  simp only at h ⊢
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [keep.2.1, keep.2.2.2.2]; exact h.1
+  · rw [keep.2.2.2.1, keep.2.2.2.2]; exact h.2.1
+  · rw [keep.1, keep.2.1]; exact h.2.2.1
+  · rw [keep.2.2.1, keep.2.2.2.1]; exact h.2.2.2
 
 end InstalledRoutesPredicate
 
