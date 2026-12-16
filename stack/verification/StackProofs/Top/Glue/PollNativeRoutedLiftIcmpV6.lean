@@ -47,8 +47,8 @@ structure RoutedIcmpV6Post
   clock : host.now = s.host.now
 
 /-- The actual whole ICMPv6 operation preserves the routed state across all
-supported native MTUs. The native caller's ring and clock gates come first. -/
-theorem native_v6_icmp_routed
+supported native MTUs. The result carries the unchanged IPv4 Redirect. -/
+theorem native_v6_icmp_routed_redirect
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
@@ -60,7 +60,8 @@ theorem native_v6_icmp_routed
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
     (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
-    Nonempty (RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p) := by
+    Nonempty { post : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p //
+      redirOf post.host = redirOf s.host } := by
   let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
   let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
   have orig : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 sV6 qV6 := inv.toEvolvedV6Only
@@ -127,22 +128,41 @@ theorem native_v6_icmp_routed
       sound := checked.sound, v4Live := checked.v4Live
       pmtu := checked.pmtu, pmtu4 := checked.pmtu4, acquiring4 := checked.acquiring4
       sixLen := checked.sixLen, six := checked.six, sixValid := checked.sixValid, holdNone := checked.holdNone }
-    exact ⟨{
+    refine ⟨⟨{
       arrived := post.a, host := host', out := post.out, action := post.act, owe := post.owe
       sg6 := post.sg6, fragments := fragments'
       run := v6_icmp_clearV4 s.host post.h' now p header offset post.a decode tail post.icmp_ok
-      selected := post.route_ok, step := step, readout := post.arrival_out, inv := kept, clock := core.now }⟩
+      selected := post.route_ok, step := step, readout := post.arrival_out, inv := kept, clock := core.now }, redir⟩⟩
   · obtain ⟨post⟩ := v6_icmp_native_of_lt_1280 sV6 qV6 now link p header offset orig
       (by omega) decode tail addressed accepted h40 wf.2.1 bounds.1 fits endLe bound limit source destination
     obtain ⟨fragments', shape, step⟩ := whole_icmp6_restore_ipv4_routes post.step
     have fragmentsSame : fragments' = q.sent6Frag := (congrArg Whole.State.sent6Frag shape).symm
     subst fragments'
     have noChange : { q with owed := q.owed ++ [], sent6Frag := q.sent6Frag } = q := by cases q; simp
-    exact ⟨{
+    refine ⟨⟨{
       arrived := post.a, host := s.host, out := post.out, action := post.act, owe := []
       sg6 := none, fragments := q.sent6Frag
       run := v6_icmp_clearV4 s.host sV6.host now p header offset post.a decode tail post.icmp_ok
       selected := fun _ impossible => by cases impossible
-      step := step, readout := post.arrival_out, inv := noChange.symm ▸ inv, clock := rfl }⟩
+      step := step, readout := post.arrival_out, inv := noChange.symm ▸ inv, clock := rfl }, rfl⟩⟩
+
+/-- The actual whole ICMPv6 operation preserves the routed state across all
+supported native MTUs. The native caller's ring and clock gates come first. -/
+theorem native_v6_icmp_routed
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (aged : q.aged = s.host.now.val) (room : s.host.icmp.len.val < s.host.icmp.count.val)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header))
+    (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
+    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    Nonempty (RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p) := by
+  obtain ⟨post, _⟩ := native_v6_icmp_routed_redirect inv now aged room link p header offset
+    decode tail bound addressed
+  exact ⟨post⟩
 
 end StackGlue.Poll

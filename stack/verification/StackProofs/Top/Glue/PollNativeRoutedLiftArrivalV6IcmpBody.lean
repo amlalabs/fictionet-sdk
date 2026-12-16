@@ -47,7 +47,7 @@ structure RoutedIcmpV6Delivery
 
 /-- Successful whole ICMPv6 takes the native tick and actual control call when
 space is available, and returns the same full ring when nothing can settle. -/
-theorem native_v6_deliver_icmp_routed
+theorem native_v6_deliver_icmp_routed_redirect
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
@@ -61,7 +61,8 @@ theorem native_v6_deliver_icmp_routed
     (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
     ∃ a next, v6.deliver (ipMem R MB) s.host now header link false p = ok (a, next) ∧
       ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
-      Nonempty (RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next)) := by
+      Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next //
+        redirOf delivery.checked.host = redirOf s.host }) := by
   let mem := ipMem R MB
   have largeFalse : ¬ header.end > UScalar.cast .Usize core.num.U32.MAX := by
     have maxVal : (UScalar.cast .Usize core.num.U32.MAX : Usize).val = U32.max := by
@@ -73,6 +74,7 @@ theorem native_v6_deliver_icmp_routed
   have isIcmp : (58#u8 : U8) = v6.ICMP6 := by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl
   have ready {host : StackHost R MB} {qs : Whole.State}
       (stable : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host } qs)
+      (redir : redirOf host = redirOf s.host)
       (clock : host.now.val ≤ callTime now) (room : ¬ host.icmp.len ≥ host.icmp.count)
       (drops : List StackBoundary.Frame) (shape : qs = { q with owed := qs.owed })
       (models : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -80,7 +82,8 @@ theorem native_v6_deliver_icmp_routed
       ∃ a next,
         (do let (time, ticked) ← Host.tick mem host now
             v6.icmp mem ticked time false p) = ok (a, next) ∧
-        Nonempty (RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next) := by
+        Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next //
+        redirOf delivery.checked.host = redirOf s.host } := by
     obtain ⟨eff, _, tick⟩ := host_tick_val mem host now
     have effTime : eff.val = callTime now := by
       rw [tick.eff_val]
@@ -95,14 +98,14 @@ theorem native_v6_deliver_icmp_routed
     have oldClock : qs.aged ≤ eff.val := stable.agedLe.trans clockLe
     obtain ⟨k4, k6, qa, step, invA, ageShape⟩ := ticked.age_step eff.val oldClock (le_refl _)
     have aged : qa.aged = eff.val := by rw [ageShape]
-    obtain ⟨checked⟩ := native_v6_icmp_routed invA eff aged (Nat.lt_of_not_ge room) link p header offset
+    obtain ⟨checked, checkedRedir⟩ := native_v6_icmp_routed_redirect invA eff aged (Nat.lt_of_not_ge room) link p header offset
       decode tail bound addressed
-    refine ⟨checked.arrived, checked.host, ?_, ⟨{
+    refine ⟨checked.arrived, checked.host, ?_, ⟨⟨{
       drops := drops, qDrop := qs, dropShape := shape, dropRuns := models
       k4 := k4, k6 := k6, qAge := qa, ageStep := by rw [← effTime]; exact step
       ageShape := ?_, clock := eff, clockTime := effTime
       ticked := { s with host := { host with now := eff } }, tickClock := rfl, tickHost := rfl
-      checked := checked, result := ⟨rfl, rfl⟩ }⟩⟩
+      checked := checked, result := ⟨rfl, rfl⟩ }, checkedRedir.trans redir⟩⟩⟩
     · rw [tick.run, bind_ok, tick.host_eq]
       exact checked.run
     · rw [← effTime]
@@ -137,18 +140,40 @@ theorem native_v6_deliver_icmp_routed
         by_cases empty : drops = []
         · rw [(same empty).1]; exact admitted
         · exact (clockExact empty).le
-      obtain ⟨a, next, run, checked⟩ := ready staged clockLe stillFull drops shape models
+      obtain ⟨a, next, run, checked⟩ := ready staged rfl clockLe stillFull drops shape models
       refine ⟨a, next, ?_, Or.inr checked⟩
       unfold v6.deliver
       rw [tail]
       simp only [lift, bind_ok, largeFalse, isIcmp, full, ↓reduceIte, settle, stillFull]
       exact run
-  · obtain ⟨a, next, run, checked⟩ := ready inv admitted full [] rfl (.nil rfl)
+  · obtain ⟨a, next, run, checked⟩ := ready inv rfl admitted full [] rfl (.nil rfl)
     refine ⟨a, next, ?_, Or.inr checked⟩
     unfold v6.deliver
     rw [tail]
     simp only [lift, bind_ok, largeFalse, isIcmp, full, ↓reduceIte]
     exact run
+
+/-- Successful whole ICMPv6 takes the native tick and actual control call when
+space is available, and returns the same full ring when nothing can settle. -/
+theorem native_v6_deliver_icmp_routed
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (admitted : s.host.now.val ≤ callTime now)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header))
+    (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
+    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    ∃ a next, v6.deliver (ipMem R MB) s.host now header link false p = ok (a, next) ∧
+      ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      Nonempty (RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next)) := by
+  obtain ⟨a, next, actual, blocked | ⟨delivery, _⟩⟩ :=
+    native_v6_deliver_icmp_routed_redirect inv now admitted link p header offset decode tail bound addressed
+  · exact ⟨a, next, actual, Or.inl blocked⟩
+  · exact ⟨a, next, actual, Or.inr ⟨delivery⟩⟩
 
 /-- The actual native IPv6 demultiplexer reaches the verified whole ICMP
 delivery after exact fixed-endpoint classification. -/
