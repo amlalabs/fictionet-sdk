@@ -37,13 +37,13 @@ theorem IpNativeUnifiedAt.arrive_v6_of_fragment
     (fragment : ∀ (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize),
       fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
         ok (.Ok header) → header.tail = .Fragment offset →
-      Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) →
+      Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) →
       IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc))) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   classical
   have monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val :=
     Or.inr (by simpa only [callNow_val, callTime] using admitted)
-  by_cases addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)
+  by_cases addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)
   · obtain ⟨parsed, decode, _⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
     cases parsed with
     | Err refusal => exact atSt.arrive_v6_decode_error now p mc admitted refusal decode
@@ -76,7 +76,7 @@ theorem IpNativeUnifiedAt.arrive_v6_whole
     (whole : ∀ (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize),
       fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
         ok (.Ok header) → header.tail = .Fragment offset →
-      ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+      ¬ Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
   atSt.arrive_v6_of_fragment now p mc admitted
     (fun header offset decode tail addressed => False.elim (whole header offset decode tail addressed))

@@ -33,7 +33,7 @@ structure ExpireKey4RoutedPost
   pre_cases :
     (pre = [] ∧ s1 = s ∧ q0 = st.q) ∨
     (∃ ev, pre = [ev] ∧
-      IpNativeRoutedStep c₀ g4 g6 st ev { st with q := q0 } ∧
+      IpNativeRoutedStep c₀ st ev { st with q := q0 } ∧
       (ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
         ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some eff.val) ∧
       s1.host.now = eff)
@@ -57,7 +57,7 @@ theorem expire_key4_routed
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)

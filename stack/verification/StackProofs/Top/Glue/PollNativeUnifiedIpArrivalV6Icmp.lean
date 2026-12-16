@@ -31,7 +31,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   let sSh := withShadowSix s e6
   let stSh : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
@@ -51,8 +51,8 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
   obtain ⟨s1, q1, pre, prelude⟩ := atSt.v6_arrival_prelude now admitted
   let st1 := { st with q := q1 }
   have configAt {q' : Whole.State} {s' : StackDriven.IpState R MB}
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q') :
-      ({ st with q := q' } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
+      ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase inv.six
@@ -66,20 +66,20 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
     prelude.arrive p mc (native_v6_arrive_icmp_dispatch prelude.inv (callNow now) p mc header offset decode tail addressed native)
   rcases outcome with ⟨finished, unchanged, left⟩ | nativeDelivery
   · have leftOriginal := prelude.leftOwed left
-    have accepted : Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 offset.val := by
+    have accepted : Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 offset.val := by
       obtain ⟨wf, _, _, _, _, jumbo, walked⟩ := native_v6_decode_ok_readback p header decode
       rw [tail] at walked
-      exact ⟨wf, addressed, (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo).upper _ _ walked⟩
+      exact ⟨wf, addressed, (walkChain_to_walkFrom c e4 e6 st.groups4 st.groups6 (wire p.val) wf.2.2 jumbo).upper _ _ walked⟩
     have control : r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) := by
       intro endState runs
       have eq := ipNativeRoutedRuns_det atSt.runsInit runs
-      have cfg : endState.hostConfig c₀ g4 g6 = st.hostConfig c₀ g4 g6 := by
+      have cfg : endState.hostConfig c₀ = st.hostConfig c₀ := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [← eq.1, ← eq.2.1, ← eq.2.2.2.2.2.2]
       rw [cfg, atSt.hostConfig_eq]
       simpa [b, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
-        (show (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
-            (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e) from
+        (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
+            (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
           Or.inl ⟨offset.val, accepted⟩)
     have done : (ipTakes R MB).arrive sSh now b = ok (.Done, s1) := by
       rw [finished, unchanged] at actual
@@ -111,7 +111,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       have pair : (a, { s1 with host := next }) = (post.arrived, s') :=
         Prod.ext delivery.result.1 (congrArg (fun value : StackHost R MB => { s1 with host := value }) delivery.result.2)
       exact actual.trans (congrArg ok pair)
-    have finalInv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q4 := by
+    have finalInv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q4 := by
       have same : { delivery.ticked with host := post.host } = s' :=
         congrArg (fun ip : StackDriven.IpState R MB => { ip with host := post.host }) delivery.tickHost
       exact same ▸ post.inv
@@ -120,7 +120,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       change post.host.now.val = t
       rw [post.clock, delivery.tickClock]
       exact timeEq
-    have dropped : Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀ g4 g6) dropEvents st2 :=
+    have dropped : Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀) dropEvents st2 :=
       runs_native_normal_to_routed (configAt prelude.inv)
         (by simpa only [callClock] using delivery.dropRuns)
         (by intro e member; obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; simp [Whole.Ev.Reconfig])
@@ -128,25 +128,25 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
     have dropSix : q2.six = q1.six := by
       have same := congrArg Whole.State.six delivery.dropShape
       exact same
-    have cfg2 : st2.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have cfg2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold st2 IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq, dropSix]
       exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
-    have agedRuns : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6)
+    have agedRuns : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
         ((pre ++ dropEvents) ++ [age]) st3 := by
       refine .snoc appendDrops ⟨q3, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (st2.hostConfig c₀ g4 g6) ipChoices q2 (.age t delivery.k4 delivery.k6) q3
+      change Whole.Step (st2.hostConfig c₀) ipChoices q2 (.age t delivery.k4 delivery.k6) q3
       rw [cfg2]
       simpa only [callClock] using delivery.ageStep
     have ageSix : q3.six = q2.six := by
       have same := congrArg Whole.State.six delivery.ageShape
       exact same
-    have cfg3 : st3.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have cfg3 : st3.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold st3 IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq, ageSix, dropSix]
       exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
-    have checkedStep : IpNativeRoutedStep c₀ g4 g6 st3 ev { st with q := q4 } := by
-      change IpNativeEvolvedStep c₀ g4 g6 st3 (.routed controlEvent t none post.sg6) { st with q := q4 }
+    have checkedStep : IpNativeRoutedStep c₀ st3 ev { st with q := q4 } := by
+      change IpNativeEvolvedStep c₀ st3 (.routed controlEvent t none post.sg6) { st with q := q4 }
       refine ⟨by simp [controlEvent, Whole.Ev.Reconfig], Or.inr rfl, (fun _ impossible => by cases impossible),
         ?_, q4, ?_, rfl⟩
       · intro gw selection
@@ -155,7 +155,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
         exact post.selected gw selection
       · rw [cfg3]
         simpa only [controlEvent, ← castRead, ← timeEq] using post.step
-    have runs : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6) es { st with q := q4 } := by
+    have runs : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) es { st with q := q4 } := by
       rw [show es = ((pre ++ dropEvents) ++ [age]) ++ [ev] by simp [es, List.append_assoc]]
       exact agedRuns.snoc checkedStep
     have quietArrival : post.arrived ≠ .Held ∧ ∀ datum, post.arrived ≠ .Refused datum := by

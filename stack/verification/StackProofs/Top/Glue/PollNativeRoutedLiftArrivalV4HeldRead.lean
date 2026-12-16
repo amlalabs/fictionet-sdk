@@ -46,7 +46,7 @@ structure RoutedV4HeldRead (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   held : (ipTakes R MB).held s = ok (some u)
   reads : ReadUp4 u up
   /-- A silent completion of the reassembly keeps the log on time. -/
-  completes : ∃ evC qC, IpNativeRoutedStep c₀ g4 g6 { st with q := q } evC { st with q := qC } ∧
+  completes : ∃ evC qC, IpNativeRoutedStep c₀ { st with q := q } evC { st with q := qC } ∧
     ipNativeRoutedBelow c₀ evC = [] ∧ ipNativeRoutedAbove c₀ evC = [] ∧
     (ipNativeRoutedTime c₀ evC = none ∨ ipNativeRoutedTime c₀ evC = some t) ∧ evC.PreservesSix ∧
     qC.held = none ∧ ∀ f ∈ qC.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0
@@ -101,10 +101,10 @@ theorem routed_v4_held_read
           IpLayerRedirect.rerouted_refl _ _ _, by simp [qRel, held.heldEq, RfcFormIpReading.ipHostChoices]⟩,
         by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, Or.inr rfl, reads⟩
   have routedC := base.normal (g4 := g4) (g6 := g6) six ordinaryC stepC
-  have suffixC : RoutedV4Suffix c₀ g4 g6 { st with q := q } s.host.now.val t [.evolved (.normal evC)] t qRel := by
+  have suffixC : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [.evolved (.normal evC)] t qRel := by
     rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC
   have obsC : RoutedV4Obs c₀ [.evolved (.normal evC)] [] [] [up] := .one belowC aboveC upC downC
-  have readyRel : RoutedV4Suffix c₀ g4 g6 { st with q := q } s.host.now.val t [.evolved (.normal evC)] sRel.host.now.val qRel := by
+  have readyRel : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [.evolved (.normal evC)] sRel.host.now.val qRel := by
     rw [clockRel]; exact suffixC
   -- drop
   let evD : Whole.Ev := .releaseHeld t held.k (some (wire held.unit.val, castOf held.cast))
@@ -112,12 +112,12 @@ theorem routed_v4_held_read
     ⟨held.heldEq, held.r, held.n, held.z, q.paths, q.pmtu4, held.memQ, held.finished,
       by simp [RfcFormIpReading.ipHostChoices], by simp [RfcFormIpReading.ipHostChoices], by simp [qRel]⟩
   have ordinaryD : ¬ evD.Reconfig := by simp [evD, Whole.Ev.Reconfig]
-  have suffixD : RoutedV4Suffix c₀ g4 g6 { st with q := q } s.host.now.val t [.evolved (.normal evD)] sRel.host.now.val qRel := by
+  have suffixD : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [.evolved (.normal evD)] sRel.host.now.val qRel := by
     rw [clockRel]
     exact .at_clock (st := { st with q := q }) (base.normal six ordinaryD stepD) ordinaryD rfl
   have obsD : RoutedV4Obs c₀ [.evolved (.normal evD)] [] [.releaseHeld] [] := .one rfl rfl rfl rfl
   have closeRel {es : List IpNativeRoutedEv} {s' : StackDriven.IpState R MB} {owed : List StackBoundary.Frame}
-      (suffix : RoutedV4Suffix c₀ g4 g6 { st with q := q } s.host.now.val t es s'.host.now.val { qRel with owed := owed })
+      (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val { qRel with owed := owed })
       (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { qRel with owed := owed })
       (redirect : redirOf s'.host = redirOf s.host) (clock : s'.host.now.val = t) :=
     RoutedV4Suffix.close (base.at_state q) suffix inv v6Rel (by rw [redirect]; exact noStale) clean6 (Or.inr clock)

@@ -69,14 +69,14 @@ theorem ipv6_firstHop_eq_configured_gateway_of_cached
       cases replaceable.1
 
 private theorem routed_send6_handsLink
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {before after : IpEvolvedState} {now lookupNow : Nat}
     {request : Send} {frame : StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128}
     (hUnfragmented : request.dontFragment = true)
-    (hStep : IpEvolvedStep c₀ g4 g6 before
+    (hStep : IpEvolvedStep c₀ before
       (.routed (.send6 now request [frame] result) lookupNow sg4 sg6) after) :
-    HandsLink6 (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀ g4 g6) sg4 sg6))
+    HandsLink6 (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6))
       before.q.paths now frame after.q.paths := by
   obtain ⟨_, _, _, _, afterState, step, rfl⟩ := hStep
   obtain ⟨paths, _, facts⟩ := Whole.step_send6_facts step
@@ -92,14 +92,14 @@ private theorem routed_send6_handsLink
 off-link hop to become a cache entry. Any valid resulting native path
 relation therefore requires that hop to be the configured nonzero default. -/
 theorem routed_send6_paths_require_configured_gateway
-    {c₀ c : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config}
     {before after : IpEvolvedState} {now lookupNow : Nat}
     {request : Send} {frame : StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)}
     (hUnfragmented : request.dontFragment = true)
-    (hRemote : direct (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀ g4 g6) sg4 sg6))
+    (hRemote : direct (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6))
       true (source6 frame.bytes) (destination6 frame.bytes) = false)
-    (hStep : IpEvolvedStep c₀ g4 g6 before
+    (hStep : IpEvolvedStep c₀ before
       (.routed (.send6 now request [frame] result) lookupNow sg4 sg6) after)
     (hPaths : PathsInv c redir after.q.paths) :
     c.gateway6 ≠ 0#u128 ∧ frame.nextHop = natBytes 16 c.gateway6.val := by
@@ -110,18 +110,18 @@ theorem routed_send6_paths_require_configured_gateway
 /-- An existing IPv6 path-cache entry forces the configured default gateway
 in a routed IPv6 send, even under a temporary static-router override. -/
 theorem routed_send6_cached_requires_configured_gateway
-    {c₀ c : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config}
     {before after : IpEvolvedState} {now lookupNow : Nat}
     {request : Send} {frame : StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)}
     {entry : RouteEntry}
     (hPaths : PathsInv c redir before.q.paths)
     (hUnfragmented : request.dontFragment = true)
-    (hRemote : direct (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀ g4 g6) sg4 sg6))
+    (hRemote : direct (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6))
       true (source6 frame.bytes) (destination6 frame.bytes) = false)
     (hFound : before.q.paths.route ⟨true, source6 frame.bytes, destination6 frame.bytes,
       trafficClass6 frame.bytes⟩ = some entry)
-    (hStep : IpEvolvedStep c₀ g4 g6 before
+    (hStep : IpEvolvedStep c₀ before
       (.routed (.send6 now request [frame] result) lookupNow sg4 sg6) after) :
     frame.nextHop = natBytes 16 c.gateway6.val :=
   ipv6_firstHop_eq_configured_gateway_of_cached hPaths rfl hRemote hFound

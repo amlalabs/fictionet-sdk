@@ -28,7 +28,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
@@ -61,7 +61,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
           redirOf s'.host = none ∧ st.q.owed = [] ∧
           after.paths = redirectEvictedPaths st.q.paths rs rd rt ∧
           after.paths.route (redirectPathKey rs rd rt) = none)) ∧
-      IpNativeRoutedStep c₀ g4 g6 st ev { st with q := after } := by
+      IpNativeRoutedStep c₀ st ev { st with q := after } := by
   obtain ⟨_, post⟩ := ipNativeRoutedInv_header_v4 inv aged destination
   obtain ⟨_, _, _, bytes, traffic, answered, _, _⟩ :=
     post.now hd (Library.ok_inj (post.header_eq.symm.trans header))
@@ -102,7 +102,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
   have keyEq : sendKey req = ⟨false, natBytes 4 src.val, natBytes 4 dst.val, rq.tos.val⟩ := by
     simp [req, sendKey, RfcFormIpReading.ipSendOf, source, destination,
       RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, src, dst, ← u32_from_be_bytes_wire]
-  have cfgEq : hostConfigWithStatic (st.hostConfig c₀ g4 g6) selected none =
+  have cfgEq : hostConfigWithStatic (st.hostConfig c₀) selected none =
       hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none := by rw [host]
   have bound := fun rs rd rt rg redirect => (inv.paths.2.2.2 rs rd rt rg redirect).2
   have encodes : Ipv4Encodes dg (wire out'.val) := by

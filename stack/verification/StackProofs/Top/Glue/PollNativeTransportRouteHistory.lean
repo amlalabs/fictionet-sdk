@@ -51,18 +51,18 @@ def NativeTransportRouteAt (st : IpEvolvedState) : IpNativeRoutedEv → Prop
   | _ => True
 
 theorem IpNativeRoutedStep.transport_route
-    {c₀ : Config} {g4 : List U32} {g6 : List U128} {st next : IpEvolvedState}
-    {event : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ g4 g6 st event next) :
+    {c₀ : Config} {st next : IpEvolvedState}
+    {event : IpNativeRoutedEv} (step : IpNativeRoutedStep c₀ st event next) :
     NativeTransportRouteAt st event := by
   cases event with
   | evolved event =>
     cases event with
     | routedWrap4 inner lookup selected redirect evicted =>
-      change IpEvolvedStep c₀ g4 g6 st (.routedWrap4 inner lookup selected redirect evicted) next at step
+      change IpEvolvedStep c₀ st (.routedWrap4 inner lookup selected redirect evicted) next at step
       obtain ⟨_, _, req, _, _, _, _, rfl, clock, longest, _⟩ := step
       exact ⟨clock, longest⟩
     | routedWrap6 inner lookup selected =>
-      change IpEvolvedStep c₀ g4 g6 st (.routedWrap6 inner lookup selected) next at step
+      change IpEvolvedStep c₀ st (.routedWrap6 inner lookup selected) next at step
       obtain ⟨_, req, _, _, rfl, clock, longest, _⟩ := step
       exact ⟨clock, longest⟩
     | _ => trivial
@@ -75,8 +75,8 @@ def NativeTransportRouteHistory
     (six₀ : Whole.Six) (ctor : Whole.State → Prop) (log : List IpNativeRoutedEv) : Prop :=
   ∀ prefixLog event suffixLog, log = prefixLog ++ event :: suffixLog →
     ∃ before after,
-      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) prefixLog before ∧
-      IpNativeRoutedStep c₀ g4 g6 before event after ∧
+      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) prefixLog before ∧
+      IpNativeRoutedStep c₀ before event after ∧
       NativeTransportRouteAt before event
 
 private theorem native_runs_occurrence {Q E : Type} {init : Q → Prop} {step : Q → E → Q → Prop}

@@ -34,7 +34,7 @@ structure RoutedExpirePost
     (s : StackDriven.IpState R MB) (st : IpEvolvedState) (eff : U64)
     (s' : StackDriven.IpState R MB) (st' : IpEvolvedState) (es : List IpNativeRoutedEv) : Prop where
   run : Ip.expire (ipMem R MB) s eff = ok s'
-  runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) es st'
+  runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st'
   silent : ∀ e ∈ es, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
     ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some eff.val
   sameMeta : st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧
@@ -63,7 +63,7 @@ private theorem ipNativeRoutedInv_expire_loop
     (eff : U64) :
     ∀ (fuel : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState) (atIdx : Usize),
       atIdx.val ≤ s.reasm.count.val → s.reasm.count.val - atIdx.val ≤ fuel →
-      st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 →
+      st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
       st.gateway4 = c.gateway4 → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 →
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q →
       ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm →
@@ -77,7 +77,7 @@ private theorem ipNativeRoutedInv_expire_loop
         Ip.expire_loop (ipMem R MB) s eff atIdx =
           ok (s'.host, s'.reasm.memory, s'.reasm.slots, s'.reasm.count, s'.reasm.data_max,
               s'.reasm.holding, s'.reasm.earliest, s'.deferred_at, s'.retry, s'.failed_v6) ∧
-        Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) es st' ∧
+        Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st' ∧
         (∀ e ∈ es, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
           ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some eff.val) ∧
         (st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧ st'.routes4 = st.routes4 ∧
@@ -134,7 +134,7 @@ private theorem ipNativeRoutedInv_expire_loop
           ∃ s1 st1 es1,
             (do let b0 ← reasm.Reassembly.expired (ipMem R MB) s.reasm atIdx eff
                 if b0 then Ip.end_slot (ipMem R MB) s atIdx eff else ok s) = ok s1 ∧
-            Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) es1 st1 ∧
+            Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es1 st1 ∧
             (∀ e ∈ es1, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
               ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some eff.val) ∧
             (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.routes4 = st.routes4 ∧
@@ -218,7 +218,7 @@ private theorem ipNativeRoutedInv_expire_loop
       obtain ⟨nextIdx, hadd, hnext_val⟩ := ok_of_spec
         (Usize.add_spec (x := atIdx) (y := 1#usize) (by clear * - hat_lt; scalar_tac))
       have hnext_v : nextIdx.val = atIdx.val + 1 := by simpa using hnext_val
-      have hHost1 : st1.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+      have hHost1 : st1.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [hmeta1.1, hmeta1.2.1, hmeta1.2.2.2.2.1]; exact hHost
       have hns1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) st1.q.paths := by
@@ -228,9 +228,9 @@ private theorem ipNativeRoutedInv_expire_loop
         ih s1 st1 nextIdx (by rw [hcnt1, hnext_v]; omega) (by rw [hcnt1, hnext_v]; omega)
           hHost1 (hmeta1.1.trans hGw) (hmeta1.2.1.trans hA4) (hmeta1.2.2.1.trans hR4) (hmeta1.2.2.2.1.trans hR6)
           hinv1 hinv6_1 hns1 hunf1 hnow1_le heff_lt (by rw [hnext_v]; exact hscan1)
-      have hruns12 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) (es1 ++ es2) st2 := by
-        have hlift : ∀ l2 st2', Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀ g4 g6) l2 st2' →
-            Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) (es1 ++ l2) st2' := by
+      have hruns12 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es1 ++ es2) st2 := by
+        have hlift : ∀ l2 st2', Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀) l2 st2' →
+            Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es1 ++ l2) st2' := by
           intro l2 st2' hr
           induction hr with
           | nil hi => subst hi; simpa using hruns1
@@ -277,8 +277,8 @@ theorem ipNativeRoutedInv_expire
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} (eff : U64)
-    (hBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hA4 : st.addrs4 = e4) (hR4 : st.routes4 = r4) (hR6 : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)

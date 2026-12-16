@@ -277,7 +277,7 @@ theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
     {c₀ c : Config} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {eff : Nat} {k : Key} {r : Reassembly} {z : Zero} {exp : U64}
     (h96 : 96 ≤ c₀.mtu.val)
-    (hhc : st.hostConfig c₀ g4 g6 = hostOf c [orderWitnessCidr4] [] g4 g6)
+    (hhc : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] g4 g6)
     (hr4 : st.routes4 = [orderWitnessRowBcast exp, orderWitnessRowUnicast exp])
     (hpaths : st.q.paths.routes = [])
     (hmem : (k, r) ∈ st.q.reasm)
@@ -300,20 +300,20 @@ theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
     (¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] st.routes6 st.q.paths eff z fs) ∧
-    IpNativeOrderedEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff k []) st' ∧
-    IpOrderedEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff k []) st' ∧
-    ¬ IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff k []) st' ∧
-    ¬ IpEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff k []) st' := by
+    IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
+    IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
+    ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
+    ¬ IpEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
   intro st'
   have hNoOrd := orderWitness_bcast_first_no_orderedExpire4ReplyOk
     (c₀ := c₀) (c := c) (r6 := st.routes6) (g4 := g4) (g6 := g6) hnow hpaths hsrc_bv
-  have hOrdStep : IpOrderedEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff k []) st' := by
+  have hOrdStep : IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
     refine ⟨r, hmem, hk4, htime, hunf, Or.inl ⟨rfl, ?_⟩, by simp [st', hheld]⟩
     rw [hhc, hr4]
     exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr hNoOrd⟩))
-  have hNatOrdStep : IpNativeOrderedEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff k []) st' :=
+  have hNatOrdStep : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' :=
     ipOrderedEvolvedStep_imp_native hOrdStep
-  have hNotLegacy : ¬ IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff k []) st' := by
+  have hNotLegacy : ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
     intro hleg
     obtain ⟨r', hmem', _, _, _, hbody, _⟩ := hleg
     have hr_eq : r' = r := huniq r' hmem'
@@ -348,7 +348,7 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
     (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
     (hpaths : st.q.paths.routes = [])
     {rCfg : HostConfig}
-    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c [orderWitnessCidr4] [] g4 g6) k0)
+    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm st.q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (heff_exp : eff.val < exp.val)
@@ -363,7 +363,7 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (huniq : ∀ r', (keyOf (ss.val[atIdx.val]'hvl).key, r') ∈ st.q.reasm → r' = r_ent)
     (hunf : ¬ ∃ n z', Finished r_ent n z')
-    (hexp : r_ent.first + timeout (hostOf c [orderWitnessCidr4] [] g4 g6)
+    (hexp : r_ent.first + timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6)
       (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl)
       (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
@@ -376,9 +376,9 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
     ∃ h1 r1 ev,
       NativeOrderedEndSlot4Post c₀ c [orderWitnessCidr4] []
-        [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 g4 g6 s st.q
+        [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 st.groups4 st.groups6 s st.q
         atIdx eff ss hvl h1 r1 [] ev ∧
-      IpNativeOrderedEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff.val k []) st' := by
+      IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff.val k []) st' := by
   intro k st'
   have hClean : IpNativeStaticRoutes4CacheClean
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] s st.q.paths :=
@@ -386,12 +386,12 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
   obtain ⟨h1, r1, owe, ev, post⟩ :=
     ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean atSt.inv hmtu0 htimeout0 hClean hto hreasm
       atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
-  have hHost : st.hostConfig c₀ g4 g6 = hostOf c [orderWitnessCidr4] [] g4 g6 := by
+  have hHost : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
   have hstStep := post.step st hHost atSt.routes4Eq atSt.routes6Eq rfl
   have hNoOrd := orderWitness_bcast_first_no_orderedExpire4ReplyOk
-    (c₀ := c₀) (c := c) (r6 := r6) (g4 := g4) (g6 := g6) heff_exp hpaths hsrc_bv
+    (c₀ := c₀) (c := c) (r6 := r6) (g4 := st.groups4) (g6 := st.groups6) heff_exp hpaths hsrc_bv
   have howe_nil : owe = [] := by
     rcases post.ev_kind with rfl | ⟨rfl, rfl⟩
     · obtain ⟨r', hmem', _, _, _, hbody, _⟩ := hstStep
@@ -405,10 +405,10 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
     · rfl
   subst howe_nil
   have hhk4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by unfold k keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
-  have hev_to : evolvedTimeout c₀ k = timeout (hostOf c [orderWitnessCidr4] [] g4 g6) k := by
+  have hev_to : evolvedTimeout c₀ k = timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) k := by
     obtain ⟨sv, dv, pv, iv, hk⟩ := hhk4
     rw [hk]; simp [evolvedTimeout, timeout, hostOf, RfcFormIpReading.ipHostOf, htimeout0]
-  have hordStep : IpNativeOrderedEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff.val k []) st' := by
+  have hordStep : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff.val k []) st' := by
     refine ⟨r_ent, hmem, hhk4, by rw [hev_to]; exact hexp, hunf, Or.inl ⟨rfl, ?_⟩, by
       simp [st', atSt.inv.heldNone]⟩
     rw [hHost, atSt.routes4Eq, atSt.routes6Eq]
@@ -433,7 +433,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
     (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
     (hpaths : st.q.paths.routes = [])
     {rCfg : HostConfig}
-    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c [orderWitnessCidr4] [] g4 g6) k0)
+    (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm st.q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (heff_exp : eff.val < exp.val)
@@ -448,7 +448,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (huniq : ∀ r', (keyOf (ss.val[atIdx.val]'hvl).key, r') ∈ st.q.reasm → r' = r_ent)
     (hunf : ¬ ∃ n z', Finished r_ent n z')
-    (hexp : r_ent.first + timeout (hostOf c [orderWitnessCidr4] [] g4 g6)
+    (hexp : r_ent.first + timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6)
       (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl)
       (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
@@ -461,15 +461,15 @@ theorem orderWitness_unicast_first_end_slot4_ordered
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
     ∃ h1 r1 owe ev,
       NativeOrderedEndSlot4Post c₀ c [orderWitnessCidr4] []
-        [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 g4 g6 s st.q
+        [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 st.groups4 st.groups6 s st.q
         atIdx eff ss hvl h1 r1 owe ev ∧
       (owe ≠ [] →
         ev = .configuredExpire4 eff.val k owe ∧
-        OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
+        OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6)
           [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 st.q.paths eff.val z owe ∧
-        Expire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
+        Expire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6)
           [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 st.q.paths eff.val z owe ∧
-        IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff.val k owe) (st' owe) ∧
+        IpNativeEvolvedStep c₀ st (.configuredExpire4 eff.val k owe) (st' owe) ∧
         ∀ f ∈ owe, f.nextHop = natBytes 4 orderWitnessUnicastRouter.val) := by
   intro k st'
   have hClean : IpNativeStaticRoutes4CacheClean
@@ -480,7 +480,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
       atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
   refine ⟨h1, r1, owe, ev, post, fun hne => ?_⟩
   rcases post.ev_kind with rfl | ⟨rfl, _⟩
-  · have hHost : st.hostConfig c₀ g4 g6 = hostOf c [orderWitnessCidr4] [] g4 g6 := by
+  · have hHost : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
     have hstStep := post.step st hHost atSt.routes4Eq atSt.routes6Eq rfl
@@ -492,19 +492,19 @@ theorem orderWitness_unicast_first_end_slot4_ordered
     · exact False.elim (hne rfl)
     · rw [hzero, Option.some.injEq] at hz'; subst hz'
       have hSwap := orderWitness_expire4ReplyOk_swap_orders hrep
-      have hLegacy : IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff.val k owe) (st' owe) := by
+      have hLegacy : IpNativeEvolvedStep c₀ st (.configuredExpire4 eff.val k owe) (st' owe) := by
         refine ⟨r_ent, hmem', hk4', htime', hunf', ?_, hq'⟩
         rw [hHost, atSt.routes4Eq, atSt.routes6Eq]
         exact Or.inr ⟨z, hzero, hab', hring', hloc', hrep.toExpire4ReplyOk⟩
       have hHops : ∀ f ∈ owe, f.nextHop = natBytes 4 orderWitnessUnicastRouter.val := by
         intro f hf
         obtain ⟨_, out, _, herr, hcar, hfw⟩ := hrep
-        have hown : (hostOf c [orderWitnessCidr4] [] g4 g6).local4 (natBytes 4 out.header.src.toNat) = true :=
+        have hown : (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6).local4 (natBytes 4 out.header.src.toNat) = true :=
           herr.fields.src_own
         let hsrc_u : U32 := UScalar.ofNat out.header.src.toNat
           (by have := out.header.src.isLt; change out.header.src.toNat ≤ 4294967295; omega)
         obtain ⟨e_src, he_mem, he_addr⟩ :=
-          (local4_hostOf_iff c [orderWitnessCidr4] [] g4 g6 hsrc_u).mp (by simpa [hsrc_u] using hown)
+          (local4_hostOf_iff c [orderWitnessCidr4] [] st.groups4 st.groups6 hsrc_u).mp (by simpa [hsrc_u] using hown)
         have he_eq : e_src = orderWitnessCidr4 := by simpa using he_mem
         subst he_eq
         have hdst_o : out.header.dst = BitVec.ofNat 32 (v4Src z.invoking) := herr.fields.dst_eq
@@ -538,10 +538,10 @@ theorem orderWitness_unicast_first_end_slot4_ordered
         generalize hhop : f.nextHop = hop at hofh
         cases hofh with
         | onLink here =>
-          have hdir : direct4 (hostOf c [orderWitnessCidr4] [] g4 g6)
+          have hdir : direct4 (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6)
               (natBytes 4 orderWitnessSrc4.val) (natBytes 4 orderWitnessDst4.val) = true := by
             simpa [direct] using here
-          rw [orderWitness_not_direct' c g4 g6] at hdir; cases hdir
+          rw [orderWitness_not_direct' c st.groups4 st.groups6] at hdir; cases hdir
         | cached e _ found _ _ =>
           unfold HostPaths.route at found; rw [hpaths] at found; simp at found
         | static6 _ hv6 => cases hv6

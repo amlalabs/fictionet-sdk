@@ -33,7 +33,7 @@ theorem ipNativeRoutedAt_arrive_v4_malformed_dispatch
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (taken : v4.taken_ingress p = ok none) :
     (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s) ∧
-    IpNativeRoutedStep c₀ g4 g6 st
+    IpNativeRoutedStep c₀ st
       (.evolved (.normal (.recv4 (wire p.val) (castOf link) .none))) st := by
   obtain ⟨parsed, runTaken, decoded⟩ := ok_of_spec (taken_ingress_spec p)
   have noneEq : parsed = none := Result.ok_injective (runTaken.symm.trans taken)
@@ -45,7 +45,7 @@ theorem ipNativeRoutedAt_arrive_v4_malformed_dispatch
     dsimp only
     unfold v4.arrive
     rw [taken, bind_ok]
-  have malformed : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+  have malformed : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
       (.recv4 (wire p.val) (castOf link) .none) st.q := by
     by_cases allowed : SourceRouteAllowed4 ipChoices (wire p.val)
     · exact ⟨Or.inl ⟨allowed,
@@ -55,7 +55,7 @@ theorem ipNativeRoutedAt_arrive_v4_malformed_dispatch
         fun hf => absurd ⟨hf.left, hf.right.left, allowed⟩ decoded⟩, rfl⟩
     · exact ⟨Or.inr ⟨allowed, rfl⟩, rfl⟩
   refine ⟨run, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-  change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+  change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
   rw [atSt.hostConfig_eq]
   exact malformed
 
@@ -70,32 +70,32 @@ theorem ipNativeRoutedAt_arrive_v4_redirect_dispatch
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
     (redirect : byteAt (payload4 (wire p.val)) 0 = 5) :
     let t := max (callNow now).val s.host.now.val
     ∃ s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s') ∧
       ((v4.taken_ingress p = ok none ∧ s' = s ∧
-        IpNativeRoutedStep c₀ g4 g6 st
+        IpNativeRoutedStep c₀ st
           (.evolved (.normal (.recv4 (wire p.val) (castOf link) .none))) st) ∨
       ∃ header cast host state pre host',
         v4.taken_ingress p = ok (some header) ∧ TakenPost p header ∧ cast ≠ .Not ∧
         s' = { s with host := host' } ∧
-        RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s st.q (callNow now) host state pre ∧
+        RoutedArrivalSettlePost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q (callNow now) host state pre ∧
         v4.deliver (ipMem R MB) s.host (callNow now) header { cast := cast, link := link } p =
           ok (.Done, host') ∧
         ((host' = host ∧ LeftOwed (ipMem R MB) s.host (callNow now)) ∨
         ∃ host1 msg sg action paths owed,
           host1.now.val = t ∧ redirOf host1 = redirOf s.host ∧ state.owed = [] ∧
           wire msg.val = payload4 (wire p.val) ∧
-          RoutedRedirect4Post c e4 e6 r4 r6 g4 g6 { s with host := host1 } state t
+          RoutedRedirect4Post c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host1 } state t
             (wire p.val) (castOf link) header.source msg host' action paths owed sg ∧
-          IpNativeRoutedStep c₀ g4 g6 { st with q := state }
+          IpNativeRoutedStep c₀ { st with q := state }
             (.routedRedirect4 t none (wire p.val) (castOf link) action sg)
             { st with q := { state with paths := paths, owed := owed } } ∧
           host'.now.val = t ∧
-          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with paths := paths, owed := owed } ∧
+          IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host' } { state with paths := paths, owed := owed } ∧
           (r4 = [] ∨ NoStaleRoute4 (redirOf host') paths) ∧ host'.limit.last = s.host.limit.last)) := by
   dsimp only
   obtain ⟨parsed, taken, decoded⟩ := ok_of_spec (taken_ingress_spec p)
@@ -106,17 +106,17 @@ theorem ipNativeRoutedAt_arrive_v4_redirect_dispatch
   | some header =>
     have info := decoded.1
     let c1280 : Config := { c with mtu := 1280#usize }
-    have cfg1280 : ConfigOk c1280 e4 e6 g4 g6 := atSt.inv.cfgOk.toConfigOkWithMtu1280
+    have cfg1280 : ConfigOk c1280 e4 e6 st.groups4 st.groups6 := atSt.inv.cfgOk.toConfigOkWithMtu1280
     obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) c1280 e4 e6 g4 g6 cfg1280 s.host
+      (addressed4_spec (ipMem R MB) c1280 e4 e6 st.groups4 st.groups6 cfg1280 s.host
         addresses read bound same atSt.inv.groups4Len atSt.inv.groups4Take
         (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff) (by rw [atSt.inv.cfgEq])
         header.source header.destination link)
-    have castSpec := addressed4_iff_spec c1280 e4 e6 g4 g6 cfg1280
+    have castSpec := addressed4_iff_spec c1280 e4 e6 st.groups4 st.groups6 cfg1280
       (wire p.val) info.well_formed.1 header.source header.destination info.source_eq info.destination_eq link
     rw [← castEq] at castSpec
-    have addressMtu := hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire p.val) (castOf link)
+    have addressMtu := hostOf_with_mtu_addressed4 c 1280#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)
     have classAccepted : cast ≠ .Not := castSpec.1.mpr (addressMtu.mpr addressed)
     have noFrag : (header.more_fragments || (header.fragment_offset != 0#u16)) = false := by
       have noneMore := info.more_fragments_eq.trans whole.1

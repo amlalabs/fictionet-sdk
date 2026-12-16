@@ -57,7 +57,7 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
     (atSt : IpNativeCapEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hrfc : IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 (withShadowSix s e6)
+    (hrfc : IpNativeHeaderRfcPost c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6)
       (withShadowQSix st.q s.host.six e6) rq o) :
     let m := ipTakes R MB
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -120,16 +120,16 @@ private theorem ipNativeCapEvolvedRel_header_of_rfcPost
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [.normal e, eva]
       have hRuns1 := atSt.snoc_normal hStep1 hNr1
-      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
         exact .snoc hRuns1 ⟨q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices q1 _ q2
+          change Whole.Step (st.hostConfig c₀) ipChoices q1 _ q2
           rw [atSt.hostConfig_eq]; exact hStep2), rfl⟩
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
           hRuns2
-      have hInvCap2 : IpNativeCapInv c e4 e6 r4 r6 g4 g6 s' q2 :=
+      have hInvCap2 : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q2 :=
         atSt.inv.of_shadowStep (s' := s') (qSh' := q2Sh) hSix' hLim' (hq2Six.trans hq1Six) (hShEq'.symm ▸ hInv2Sh)
       have hB1 : ipEvolvedBelow c₀ (.normal e) = [] := hBel1
       have hA1 : ipEvolvedAbove c₀ (.normal e) = [.send (sendOf rq (wire (out.val.drop hd.len.val)))] := hAbv1

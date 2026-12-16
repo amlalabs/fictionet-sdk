@@ -28,7 +28,7 @@ theorem ipNativeUnifiedRel_notice_failure
       destination := RfcFormIpReading.ipAddrOf f.destination
       tos := f.tos.val, nextHop := RfcFormIpReading.ipAddrOf f.next_hop }
   let ev : IpNativeRoutedEv := .evolved (.normal (.linkFailure f'))
-  have step : IpNativeRoutedStep c₀ g4 g6 st ev st :=
+  have step : IpNativeRoutedStep c₀ st ev st :=
     ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ⟨st.q.paths, Or.inl rfl, rfl⟩, rfl⟩
   have runs := atSt.runs.snoc step
   have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
@@ -64,7 +64,7 @@ theorem ipNativeUnifiedRel_notice_unreachable
     rw [drop.run, bind_ok]
     cases hop : u.next_hop <;> simp [s₁, failed, hop, bind_ok]
   let q₁ : Whole.State := { st.q with owed := st.q.owed.filter (Keep u.next_hop) }
-  have shadow : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 (withShadowSix s₁ e6)
+  have shadow : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s₁ e6)
       (withShadowQSix q₁ s.host.six e6) := {
     old with
     pmax := old.pmax.frame rfl rfl rfl
@@ -87,7 +87,7 @@ theorem ipNativeUnifiedRel_notice_unreachable
       show st.q.ring = icmp.count.val
       rw [drop.count_eq]
       exact old.ringFrozen }
-  have inv : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s₁ q₁ :=
+  have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s₁ q₁ :=
     atSt.inv.of_shadowStep (s' := s₁) (qSh' := withShadowQSix q₁ s.host.six e6) rfl rfl rfl shadow
   obtain ⟨s', lower, host, inv'⟩ := inv.lower_progress
   let ev : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop)))
@@ -95,7 +95,7 @@ theorem ipNativeUnifiedRel_notice_unreachable
       st.q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u.next_hop)) := by
     rw [ipAddrOf_eq]
     rfl
-  have step : IpNativeRoutedStep c₀ g4 g6 st ev { st with q := q₁ } := by
+  have step : IpNativeRoutedStep c₀ st ev { st with q := q₁ } := by
     refine ⟨q₁, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
     exact congrArg (fun owed => ({ st.q with owed } : Whole.State)) filtered
   have runs := atSt.runs.snoc step

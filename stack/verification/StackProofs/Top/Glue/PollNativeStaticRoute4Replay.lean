@@ -183,14 +183,14 @@ theorem IpNativeEvolvedAt.static_route4_firstHop
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s events history st)
     (table : routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst s.host.now = ok (some gateway))
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host src dst tos s.host.now = ok (some hop))
-    (remote : direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (remote : direct4 (hostOf c e4 e6 st.groups4 st.groups6) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (miss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos)) :
-    let cfg := hostConfigWithStatic (st.hostConfig c₀ g4 g6) (some gateway) none
+    let cfg := hostConfigWithStatic (st.hostConfig c₀) (some gateway) none
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 k.destination) st.q.aged (some gateway.bv) ∧
       hop = gateway ∧ FirstHop cfg (staticRoutePathView st.q.paths (redirOf s.host) false) k
         (natBytes 4 hop.val) := by
-  have cfgEq : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have cfgEq : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.six

@@ -213,7 +213,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st now b}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
-    (inv1 : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s1 q1)
+    (inv1 : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1)
     (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = st.q.aged) (hreasm1 : q1.reasm = st.q.reasm)
     (hredir1 : redirOf s1.host = redirOf s.host) (hpaths1 : q1.paths = st.q.paths)
     (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
@@ -223,7 +223,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (evW : Whole.Ev)
     (hCase : (∃ lp, evW = .linkMtu lp ∧
-        q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀ g4 g6).mtu6 st.q.linkMtu6 lp }) ∨
+        q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
     (hB : ipNativeRoutedBelow c₀ (.evolved (.normal evW)) =
       tookBelow RfcFormIpReading.ipReading h (.below b :: Machines.Calls.answer .Done : List IpEv))
@@ -255,7 +255,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     unfold Whole.Six.defaultRouter gatewayOf
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
-  have hStep : IpNativeRoutedStep c₀ g4 g6 st ev st' := by
+  have hStep : IpNativeRoutedStep c₀ st ev st' := by
     refine ⟨hHeld, hDef, ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
@@ -264,7 +264,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
   refine atSt.notice_arrives (ev := ev) rfl (run s3 hlower)
     (st' := st') (c' := { c with gateway6 := gatewayOf six1 }) { atSt with
       cfgBase := by
-        show { c with gateway6 := gatewayOf six1 } = { c₀ with gateway4 := st.gateway4, gateway6 := gatewayOf six1 }
+        show { c with gateway6 := gatewayOf six1 } = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := gatewayOf six1 }
         rw [atSt.cfgBase]
       runs := hRuns
       inv := inv3

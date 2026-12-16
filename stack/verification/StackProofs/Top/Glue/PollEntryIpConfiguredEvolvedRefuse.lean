@@ -40,9 +40,9 @@ theorem ipEvolved_close
     {st0 st' : IpEvolvedState} {t : Nat}
     (hrun0 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st0)
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (hcfgBase : c = { c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
+    (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
-    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6) (l ++ es) st')
+    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ es) st')
     (hinv' : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q)
     (hinv6' : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm)
     (hkept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
@@ -63,14 +63,14 @@ theorem ipEvolved_close
       hAt, ipEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.heldNone
         (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt⟩
   · obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ := hinv'.age_step s'.host.now.val hinv'.agedLe (le_refl _)
-    have hhc : st'.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
-    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6)
+    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
       exact .snoc hruns' ⟨qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
-        change Whole.Step (st'.hostConfig c₀ g4 g6) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
+        change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
         rw [hhc]; exact hStep), rfl⟩
     have hrunInitA : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunsA
@@ -240,7 +240,7 @@ theorem ipEvolvedRel_refused_v4
       have hrf_full := ip_refused_step_ev s now eff _ h' (.Neither (.Upward (.Transport pr d))) d .Protocol b0 ver rfl htp.run hempty hb0 hver
         (by simp only [hver_ne6, ↓reduceIte, href.run])
       let ev' : Whole.Ev := .handBack4 (r.clock l now) (wire d.packet.val) (castOf d.link) .noTransport owe
-      have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q ev' { st.q with owed := st.q.owed ++ owe } := by
+      have hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev' { st.q with owed := st.q.owed ++ owe } := by
         simpa [ev', heff_val] using href.step
       have hrun' := atSt.snoc_normal hstep (by intro hr; cases hr)
       have hrunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev']) { st with q := { st.q with owed := st.q.owed ++ owe } } :=
@@ -270,7 +270,7 @@ theorem ipEvolvedRel_refused_v4
     have hrf_full := ip_refused_step_ev s now eff _ h' (.Refused ⟨d⟩) d .Port b0 ver rfl htp.run hempty hb0 hver
       (by simp only [hver_ne6, ↓reduceIte, href.run])
     let ev' : Whole.Ev := .handBack4 (r.clock l now) (wire d.packet.val) (castOf d.link) .noPort owe
-    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q ev' { st.q with owed := st.q.owed ++ owe } := by
+    have hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev' { st.q with owed := st.q.owed ++ owe } := by
       simpa [ev', heff_val] using href.step
     have hrun' := atSt.snoc_normal hstep (by intro hr; cases hr)
     have hrunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal ev']) { st with q := { st.q with owed := st.q.owed ++ owe } } :=
@@ -303,7 +303,7 @@ theorem ipEvolvedRel_refused_v6
       (fictionet_interface_datagrams.Errored (Slice U8)))
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (htr : ∀ pr d, u = .Upward (.Transport pr d) →
-      (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr0 pos0) ∧ limit6 (wire d.packet.val) ≤ U32.max)
+      (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire d.packet.val) pr0 pos0) ∧ limit6 (wire d.packet.val) ≤ U32.max)
     (herr_now : ∀ pr e, u = .Upward (.Error pr e) → min now.val (U64.max - 1) ≤ s.host.now.val)
     (hupward : ∃ up, u = .Upward up)
     (why : fictionet_core.layer.PairRefusal
@@ -328,7 +328,7 @@ theorem ipEvolvedRel_refused_v6
       refusal_of why' = ok (some (d, which)) →
       tookAbove RfcFormIpReading.ipReading h [.above (.refusal why')] =
         [.handBack (wire d.packet.val) (castOf d.link) (match which with | .Protocol => .noTransport | .Port => .noPort)] →
-      (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr0 pos0) →
+      (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire d.packet.val) pr0 pos0) →
       limit6 (wire d.packet.val) ≤ U32.max →
       ∃ s'' es', (IpTakesEvolved R MB).refused s now why' = ok s'' ∧
         IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why')]) ∧
@@ -352,11 +352,11 @@ theorem ipEvolvedRel_refused_v6
     let wEv : Whole.Ev := .handBack6 (r.clock l now) (wire d.packet.val) (castOf d.link)
       (match (generalizing := false) which with | .Protocol => .noTransport | .Port => .noPort) owe
     let evE : IpEvolvedEv := .routed wEv (r.clock l now) none sg6
-    have hstep_ev : IpEvolvedStep c₀ g4 g6 st evE { st with q := q' } := by
+    have hstep_ev : IpEvolvedStep c₀ st evE { st with q := q' } := by
       refine ⟨by simp [wEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ h => by cases h), ?_, q', ?_, rfl⟩
       · intro gw hgw; rw [← heff_val]; rw [atSt.routes6Eq]; exact href.route_ok gw hgw
       · rw [atSt.hostConfig_eq]; cases which <;> simpa [wEv, heff_val] using href.step
-    have hrun' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6) (l ++ [evE]) { st with q := q' } :=
+    have hrun' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ [evE]) { st with q := q' } :=
       .snoc atSt.runs hstep_ev
     have hrunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evE]) { st with q := q' } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun'

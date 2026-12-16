@@ -32,12 +32,12 @@ private theorem ord_exp_bind {α β : Type} {x : Result α} {a : α} {f : α →
 on every non-expiry event, and using `OrderedExpire4ReplyOk` in both the reply
 and silence branches of `.configuredExpire4` (for `≥ 576` evolved states where
 atomic ICMPv4 Time Exceeded frames always fit in `c₀.mtu`). -/
-def IpOrderedEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
+def IpOrderedEvolvedStep (c₀ : Config)
     (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .configuredExpire4 now k owe, st' =>
-      let cfg := st.hostConfig c₀ g4 g6
+      let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout c₀ k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               ¬ ∃ fs, OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths now z fs))) ∨
@@ -48,18 +48,18 @@ def IpOrderedEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
-  | ev, st' => IpEvolvedStep c₀ g4 g6 st ev st'
+  | ev, st' => IpEvolvedStep c₀ st ev st'
 
 /-- Additive full-range (`68..65535`) native ordered transition relation paired
 with `IpNativeEvolvedStep`: identical on every non-expiry event, and using
 `OrderedExpire4ReplyOk` together with `Expire4NativeSilence c₀ z` inside
 `.configuredExpire4`. -/
-def IpNativeOrderedEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
+def IpNativeOrderedEvolvedStep (c₀ : Config)
     (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .configuredExpire4 now k owe, st' =>
-      let cfg := st.hostConfig c₀ g4 g6
+      let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout c₀ k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               Expire4NativeSilence c₀ z ∨
@@ -71,21 +71,21 @@ def IpNativeOrderedEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
-  | ev, st' => IpNativeEvolvedStep c₀ g4 g6 st ev st'
+  | ev, st' => IpNativeEvolvedStep c₀ st ev st'
 
 abbrev IpOrderedEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
-  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ (fun _ => True)) (IpOrderedEvolvedStep c₀ g4 g6) l st
+  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpOrderedEvolvedStep c₀) l st
 
 abbrev IpNativeOrderedEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
-  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ (fun _ => True)) (IpNativeOrderedEvolvedStep c₀ g4 g6) l st
+  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeOrderedEvolvedStep c₀) l st
 
 /-- Every `IpOrderedEvolvedStep` embeds unconditionally into `IpNativeOrderedEvolvedStep`. -/
-theorem ipOrderedEvolvedStep_imp_native {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipOrderedEvolvedStep_imp_native {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (h : IpOrderedEvolvedStep c₀ g4 g6 st ev st') :
-    IpNativeOrderedEvolvedStep c₀ g4 g6 st ev st' := by
+    (h : IpOrderedEvolvedStep c₀ st ev st') :
+    IpNativeOrderedEvolvedStep c₀ st ev st' := by
   cases ev with
   | configuredExpire4 now k owe =>
     obtain ⟨r, hmem, hk4, htime, hunf, hbody, hst'⟩ := h
@@ -100,7 +100,7 @@ theorem ipOrderedEvolvedStep_imp_native {c₀ : Config} {g4 : List U32} {g6 : Li
       · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hloc⟩))
       · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno)⟩))
     · exact Or.inr hrep
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _
+  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     unfold IpOrderedEvolvedStep at h
     exact ipEvolvedStep_imp_native h
@@ -108,9 +108,9 @@ theorem ipOrderedEvolvedStep_imp_native {c₀ : Config} {g4 : List U32} {g6 : Li
 /-- Threshold equivalence (`96 ≤ c₀.mtu.val`): above 95 bytes,
 `Expire4NativeSilence` is unconditionally false, so `IpNativeOrderedEvolvedStep`
 and `IpOrderedEvolvedStep` coincide identically. -/
-theorem ipNativeOrderedEvolvedStep_iff_ordered_of_ge_96 {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipNativeOrderedEvolvedStep_iff_ordered_of_ge_96 {c₀ : Config}
     (h96 : 96 ≤ c₀.mtu.val) (st : IpEvolvedState) (ev : IpEvolvedEv) (st' : IpEvolvedState) :
-    IpNativeOrderedEvolvedStep c₀ g4 g6 st ev st' ↔ IpOrderedEvolvedStep c₀ g4 g6 st ev st' := by
+    IpNativeOrderedEvolvedStep c₀ st ev st' ↔ IpOrderedEvolvedStep c₀ st ev st' := by
   constructor
   · intro h
     cases ev with
@@ -128,23 +128,23 @@ theorem ipNativeOrderedEvolvedStep_iff_ordered_of_ge_96 {c₀ : Config} {g4 : Li
         · exact absurd hnat (expire4NativeSilence_false_of_ge_96 h96 z)
         · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr hno⟩))
       · exact Or.inr hrep
-    | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _
+    | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
     | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
       unfold IpNativeOrderedEvolvedStep at h
       exact (ipNativeEvolvedStep_iff_evolved_of_ge_96 h96 st _ st').mp h
   · exact ipOrderedEvolvedStep_imp_native
 
-theorem ipNativeOrderedEvolvedStep_eq_ordered_of_ge_96 {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipNativeOrderedEvolvedStep_eq_ordered_of_ge_96 {c₀ : Config}
     (h96 : 96 ≤ c₀.mtu.val) :
-    IpNativeOrderedEvolvedStep c₀ g4 g6 = IpOrderedEvolvedStep c₀ g4 g6 := by
+    IpNativeOrderedEvolvedStep c₀ = IpOrderedEvolvedStep c₀ := by
   funext st ev st'
   exact propext (ipNativeOrderedEvolvedStep_iff_ordered_of_ge_96 h96 st ev st')
 
 /-- Exact frame-level empty-route (`st.routes4 = []`) equivalence between
 `IpOrderedEvolvedStep` and legacy `IpEvolvedStep`. -/
-theorem ipOrderedEvolvedStep_nil_iff {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipOrderedEvolvedStep_nil_iff {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv} (hnil : st.routes4 = []) :
-    IpOrderedEvolvedStep c₀ g4 g6 st ev st' ↔ IpEvolvedStep c₀ g4 g6 st ev st' := by
+    IpOrderedEvolvedStep c₀ st ev st' ↔ IpEvolvedStep c₀ st ev st' := by
   cases ev with
   | configuredExpire4 now k owe =>
     unfold IpOrderedEvolvedStep IpEvolvedStep
@@ -168,15 +168,15 @@ theorem ipOrderedEvolvedStep_nil_iff {c₀ : Config} {g4 : List U32} {g6 : List 
         first
         | exact (orderedExpire4ReplyOk_nil_iff c₀ _ st.routes6 st.q.paths now z owe).mp hrep
         | exact (orderedExpire4ReplyOk_nil_iff c₀ _ st.routes6 st.q.paths now z owe).mpr hrep
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _
+  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact Iff.rfl
 
 /-- Exact frame-level empty-route (`st.routes4 = []`) equivalence between
 `IpNativeOrderedEvolvedStep` and legacy `IpNativeEvolvedStep`. -/
-theorem ipNativeOrderedEvolvedStep_nil_iff {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipNativeOrderedEvolvedStep_nil_iff {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv} (hnil : st.routes4 = []) :
-    IpNativeOrderedEvolvedStep c₀ g4 g6 st ev st' ↔ IpNativeEvolvedStep c₀ g4 g6 st ev st' := by
+    IpNativeOrderedEvolvedStep c₀ st ev st' ↔ IpNativeEvolvedStep c₀ st ev st' := by
   cases ev with
   | configuredExpire4 now k owe =>
     unfold IpNativeOrderedEvolvedStep IpNativeEvolvedStep
@@ -201,7 +201,7 @@ theorem ipNativeOrderedEvolvedStep_nil_iff {c₀ : Config} {g4 : List U32} {g6 :
         first
         | exact (orderedExpire4ReplyOk_nil_iff c₀ _ st.routes6 st.q.paths now z owe).mp hrep
         | exact (orderedExpire4ReplyOk_nil_iff c₀ _ st.routes6 st.q.paths now z owe).mpr hrep
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _
+  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact Iff.rfl
 
@@ -211,10 +211,10 @@ hop-refusal silence projects via `exists_orderedExpire4ReplyOk_iff_of_noBcastTie
 theorem ipOrderedEvolvedStep_to_evolved_of_noBcastTie {c₀ c : Config}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (hcfg : st.hostConfig c₀ g4 g6 = hostOf c st.addrs4 e6 g4 g6)
+    (hcfg : st.hostConfig c₀ = hostOf c st.addrs4 e6 g4 g6)
     (htie : Routes4NoBcastTie st.addrs4 st.routes4)
-    (h : IpOrderedEvolvedStep c₀ g4 g6 st ev st') :
-    IpEvolvedStep c₀ g4 g6 st ev st' := by
+    (h : IpOrderedEvolvedStep c₀ st ev st') :
+    IpEvolvedStep c₀ st ev st' := by
   cases ev with
   | configuredExpire4 now k owe =>
     obtain ⟨r, hmem, hk4, htime, hunf, hbody, hst'⟩ := h
@@ -232,7 +232,7 @@ theorem ipOrderedEvolvedStep_to_evolved_of_noBcastTie {c₀ c : Config}
         exact hno ((exists_orderedExpire4ReplyOk_iff_of_noBcastTie (c := c) (e4 := st.addrs4)
           (e6 := e6) (r4 := st.routes4) (r6 := st.routes6) (g4 := g4) (g6 := g6) htie).mpr hex)
     · exact Or.inr ⟨z, hz, hab, hring, hloc, hrep.toExpire4ReplyOk⟩
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _
+  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact h
 
@@ -241,10 +241,10 @@ legacy `IpNativeEvolvedStep`. -/
 theorem ipNativeOrderedEvolvedStep_to_native_of_noBcastTie {c₀ c : Config}
     {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (hcfg : st.hostConfig c₀ g4 g6 = hostOf c st.addrs4 e6 g4 g6)
+    (hcfg : st.hostConfig c₀ = hostOf c st.addrs4 e6 g4 g6)
     (htie : Routes4NoBcastTie st.addrs4 st.routes4)
-    (h : IpNativeOrderedEvolvedStep c₀ g4 g6 st ev st') :
-    IpNativeEvolvedStep c₀ g4 g6 st ev st' := by
+    (h : IpNativeOrderedEvolvedStep c₀ st ev st') :
+    IpNativeEvolvedStep c₀ st ev st' := by
   cases ev with
   | configuredExpire4 now k owe =>
     obtain ⟨r, hmem, hk4, htime, hunf, hbody, hst'⟩ := h
@@ -263,7 +263,7 @@ theorem ipNativeOrderedEvolvedStep_to_native_of_noBcastTie {c₀ c : Config}
         exact hno ((exists_orderedExpire4ReplyOk_iff_of_noBcastTie (c := c) (e4 := st.addrs4)
           (e6 := e6) (r4 := st.routes4) (r6 := st.routes6) (g4 := g4) (g6 := g6) htie).mpr hex)
     · exact Or.inr ⟨z, hz, hab, hring, hloc, hrep.toExpire4ReplyOk⟩
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _
+  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact h
 
@@ -311,10 +311,10 @@ theorem IpNativeStaticRoutes4CacheClean.noStaleRoute4
 /-- Every accepted `Stack.configure` commit yields `IpNativeStaticRoutes4CacheClean`
 unconditionally (zero non-broadcast route restriction). -/
 theorem IpNativeStaticRoutes4CacheClean.of_commit
-    {c₀ : Config} {g4 : List U32} {g6 : List U128} {before after : IpEvolvedState}
+    {c₀ : Config} {before after : IpEvolvedState}
     {gw4 : U32} {gw6 : U128} {e4 : List Cidr4} {r4 : List routes.Route4}
     {r6 : List routes.Route6} {six : Whole.Six} (s : StackDriven.IpState R MB)
-    (committed : IpNativeEvolvedStep c₀ g4 g6 before (.commit gw4 gw6 e4 r4 r6 six) after) :
+    (committed : IpNativeEvolvedStep c₀ before (.commit gw4 gw6 e4 r4 r6 six) after) :
     IpNativeStaticRoutes4CacheClean after.routes4 s after.q.paths := by
   obtain ⟨_, _, rfl⟩ := committed
   exact ⟨fun _ _ member => (List.not_mem_nil member).elim⟩
@@ -575,9 +575,9 @@ structure NativeOrderedEndSlot4Post
   silent : ipEvolvedBelow c₀ ev = [] ∧ ipEvolvedAbove c₀ ev = [] ∧
     ipEvolvedUp c₀ ev = [] ∧ ipEvolvedDown c₀ ev = [] ∧ ipEvolvedTime c₀ ev = some eff.val
   step : ∀ (st : IpEvolvedState),
-    st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 →
+    st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
     st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-    IpNativeOrderedEvolvedStep c₀ g4 g6 st ev
+    IpNativeOrderedEvolvedStep c₀ st ev
       { st with q := { q with
           owed := q.owed ++ owe,
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } }

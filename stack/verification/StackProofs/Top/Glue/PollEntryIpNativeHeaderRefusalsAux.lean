@@ -62,8 +62,8 @@ theorem IpNativeEvolvedAt.step_routed
       LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some gw.bv))
     (hLpm6 : ∀ gw, sg6 = some gw → ∃ dst6,
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv))
-    (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 sg6) ipChoices st.q ev q') :
-    IpNativeEvolvedStep c₀ g4 g6 st (.routed ev st.q.aged sg4 sg6) { st with q := q' } := by
+    (hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 sg6) ipChoices st.q ev q') :
+    IpNativeEvolvedStep c₀ st (.routed ev st.q.aged sg4 sg6) { st with q := q' } := by
   refine ⟨hNr, Or.inl rfl, ?_, ?_, q', ?_, rfl⟩
   · intro gw hgw
     rw [atSt.routes4Eq, atSt.aged]
@@ -87,7 +87,7 @@ theorem ipNativeEvolvedRel_never_clause_of_step
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hHeader : Host.header_for (ipMem R MB) s.host rq = ok (.Never f))
     (hStep : Nat → ∃ e : IpEvolvedEv,
-      IpNativeEvolvedStep c₀ g4 g6 st e st ∧
+      IpNativeEvolvedStep c₀ st e st ∧
       ipEvolvedBelow c₀ e = [] ∧
       ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
       ipEvolvedUp c₀ e = [.refused (sendRefusalOf f)] ∧
@@ -102,7 +102,7 @@ theorem ipNativeEvolvedRel_never_clause_of_step
   injection same with same
   subst same
   obtain ⟨e, hSt, hB, hA, hU, hD, hT⟩ := hStep (r.clock l now)
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [e]) st := .snoc atSt.runs hSt
   have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [e]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)

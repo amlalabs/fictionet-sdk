@@ -17,18 +17,18 @@ def IpNativeRoutedEv.PreservesSix : IpNativeRoutedEv → Prop
 /-- Lift a single `q.six`-preserving `IpNativeRoutedStep` across any `realSix`
 sharing `held` and `defaultRouter`. -/
 theorem ipNativeRoutedStep_lift_six
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpNativeRoutedEv} {realSix : Whole.Six}
     (hPres : ev.PreservesSix)
     (hHeld : realSix.held = st.q.six.held)
     (hDef : realSix.defaultRouter = st.q.six.defaultRouter)
-    (hStep : IpNativeRoutedStep c₀ g4 g6 st ev st') :
+    (hStep : IpNativeRoutedStep c₀ st ev st') :
     st'.q.six = st.q.six ∧
-      IpNativeRoutedStep c₀ g4 g6
+      IpNativeRoutedStep c₀
         { st with q := { st.q with six := realSix } }
         ev
         { st' with q := { st'.q with six := realSix } } := by
-  have hHc := IpEvolvedState.hostConfig_withSix c₀ g4 g6 st realSix hHeld hDef
+  have hHc := IpEvolvedState.hostConfig_withSix c₀ st realSix hHeld hDef
   cases ev with
   | evolved e => exact ipNativeEvolvedStep_lift_six hPres hHeld hDef hStep
   | orderedExpire4 now k owe =>
@@ -51,15 +51,15 @@ theorem ipNativeRoutedStep_lift_six
 /-- Lift a finite run of `q.six`-preserving `IpNativeRoutedStep` events across
 any `realSix` sharing `held` and `defaultRouter`. -/
 theorem ipNativeRoutedRuns_lift_six
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {st st' : IpEvolvedState} {es : List IpNativeRoutedEv} {realSix : Whole.Six}
     (hPres : ∀ e ∈ es, e.PreservesSix)
     (hHeld : realSix.held = st.q.six.held)
     (hDef : realSix.defaultRouter = st.q.six.defaultRouter)
-    (hRuns : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) es st') :
+    (hRuns : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st') :
     st'.q.six = st.q.six ∧
       Machines.Rfc.Runs (· = { st with q := { st.q with six := realSix } })
-        (IpNativeRoutedStep c₀ g4 g6) es { st' with q := { st'.q with six := realSix } } := by
+        (IpNativeRoutedStep c₀) es { st' with q := { st'.q with six := realSix } } := by
   induction hRuns with
   | nil hi => subst hi; exact ⟨rfl, .nil rfl⟩
   | @snoc pre s1 s2 e hpre hs ih =>

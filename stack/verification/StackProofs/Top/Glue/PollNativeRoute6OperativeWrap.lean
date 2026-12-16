@@ -44,14 +44,14 @@ variable {R MB : Usize}
 /-- Construct `IpNativeEvolvedStep` on `.routedWrap6` directly from
 `StaticRouteSendReplay` and the longest-prefix IPv6 static-route witness. -/
 theorem ipNativeEvolvedStep_routedWrap6_of_replay
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {st : IpEvolvedState} {now : Nat} {req : Send} {fr : StackBoundary.Frame}
     {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)} {q' : Whole.State}
     (longest : LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 req.destination)
       st.q.aged (sg6.map UScalar.bv))
-    (replay : StaticRouteSendReplay (hostConfigWithStatic (st.hostConfig c₀ g4 g6) none sg6)
+    (replay : StaticRouteSendReplay (hostConfigWithStatic (st.hostConfig c₀) none sg6)
       st.q redir true (.send6 now req [fr] .sent) q') :
-    IpNativeEvolvedStep c₀ g4 g6 st
+    IpNativeEvolvedStep c₀ st
       (.routedWrap6 (.send6 now req [fr] .sent) st.q.aged sg6)
       { st with q := q' } := by
   refine ⟨now, req, fr, q', rfl, rfl, longest, ?_, rfl⟩
@@ -60,9 +60,9 @@ theorem ipNativeEvolvedStep_routedWrap6_of_replay
 
 /-- Every `.routedWrap6` step restores the persistent route list verbatim. -/
 theorem ipNativeEvolvedStep_routedWrap6_preserves_routes
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {sg6 : Option U128}
-    (step : IpNativeEvolvedStep c₀ g4 g6 st (.routedWrap6 ev lookupNow sg6) st') :
+    (step : IpNativeEvolvedStep c₀ st (.routedWrap6 ev lookupNow sg6) st') :
     st'.q.paths.routes = st.q.paths.routes := by
   obtain ⟨_, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
   rfl
@@ -70,9 +70,9 @@ theorem ipNativeEvolvedStep_routedWrap6_preserves_routes
 /-- Every `.routedWrap6` step preserves persistent route lookup at every key:
 if no persistent entry existed before `wrap`, none exists afterward. -/
 theorem ipNativeEvolvedStep_routedWrap6_preserves_route_lookup
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {sg6 : Option U128}
-    (step : IpNativeEvolvedStep c₀ g4 g6 st (.routedWrap6 ev lookupNow sg6) st')
+    (step : IpNativeEvolvedStep c₀ st (.routedWrap6 ev lookupNow sg6) st')
     (k : PathKey) :
     st'.q.paths.route k = st.q.paths.route k := by
   unfold HostPaths.route
@@ -285,7 +285,7 @@ theorem ipNativeEvolvedAt_wrap6_operative
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       Last6Fresh r6 s' ∧
       redirOf s'.host = redirOf s.host ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
+      IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after ∧
       (IpNativeStaticRoutes4Clean e4 r4 s st.q.paths →
         IpNativeStaticRoutes4Clean e4 r4 s' after.paths) ∧
       (IpNativeStaticRoutes6Clean r6 st.q.paths →
@@ -293,17 +293,17 @@ theorem ipNativeEvolvedAt_wrap6_operative
       LongestPrefixRoute6 (r6.map toSpecRoute6) (addr6 (destination6 frame.bytes))
         st.q.aged (selected.map UScalar.bv) ∧
       destination6 frame.bytes = wire da.val ∧
-      IpNativeEvolvedStep c₀ g4 g6 st ev { st with q := after } ∧
+      IpNativeEvolvedStep c₀ st ev { st with q := after } ∧
       IpNativeRoutes6CacheCleanStep st ev { st with q := after } ∧
       ipEvolvedBelow c₀ ev = [] ∧
       ipEvolvedAbove c₀ ev = [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
       ipEvolvedUp c₀ ev = [] ∧
       ipEvolvedDown c₀ ev = [.frame frame] ∧
       ipEvolvedTime c₀ ev = some s'.host.now.val ∧
-      ((direct6 (hostOf c e4 e6 g4 g6) (wire da.val) = true ∧
+      ((direct6 (hostOf c e4 e6 st.groups4 st.groups6) (wire da.val) = true ∧
           ev = .routed (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop 40))) [frame] .sent)
             st.q.aged none selected) ∨
-       (direct6 (hostOf c e4 e6 g4 g6) (wire da.val) = false ∧
+       (direct6 (hostOf c e4 e6 st.groups4 st.groups6) (wire da.val) = false ∧
           ev = .routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop 40))) [frame] .sent)
             st.q.aged selected)) := by
   set dst := core.num.U128.from_be_bytes da
@@ -312,7 +312,7 @@ theorem ipNativeEvolvedAt_wrap6_operative
     ipNative_header6_now_arguments_of_fresh atSt.inv hFresh atSt.aged destination header
   obtain ⟨selected, hLongest, hHopEq⟩ := hConf
   have houtLen40 : out.length = 40 + rq.payload.val := outSize.trans hBytes40
-  obtain ⟨out', hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh out hSrcEq destination
+  obtain ⟨out', hwb⟩ := ipv6_built_of_write c e4 e6 st.groups4 st.groups6 rq sa da nh out hSrcEq destination
     (by omega) (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
   obtain ⟨host', hWrap, hNow', _, hRedir, hFresh', hInv'⟩ :=
     ipNativeEvolvedInv_wrap6_exact_with_redirect atSt.inv (fun _ => hMono) hSrcEq destination hwb.write_eq
@@ -321,7 +321,7 @@ theorem ipNativeEvolvedAt_wrap6_operative
     ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let after : Whole.State :=
     { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
-  have hInvAfter : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after :=
+  have hInvAfter : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after :=
     { hInv' with pmax := hInv'.pmax.frame rfl rfl rfl }
   have hFrameEq : frame = ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩ := by
     simp only [frame, hNextHop, hTos, (addrOf_v6 nh).2]
@@ -355,26 +355,26 @@ theorem ipNativeEvolvedAt_wrap6_operative
         IpLayerSend.ipWire_eq_wire, dst, u128_from_be_bytes_wire]
     rw [atSt.routes6Eq, hReqDst, addr6_natBytes, atSt.aged]
     exact hLongest
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected
+  let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none selected
   have hSent6 : Whole.Sends6 cfg req frame := by rw [hFrameEq]; exact hwb.built
   have hWithin : frame.bytes.length ≤ min (st.q.cfg6 cfg).mtu6
       (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 frame.bytes)) := by
     rw [hKeyEq, hFrameLen]; exact hFit
   have hTosFrame : frame.tos = trafficClass6 frame.bytes := by
     simp only [frame, hTos, hwb.traffic_class_eq]
-  have hHostCfg : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := atSt.hostConfig_eq
+  have hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := atSt.hostConfig_eq
   have hLenVal : hd.len.val = 40 := by rw [hLenEq]; rfl
-  by_cases hDir : direct6 (hostOf c e4 e6 g4 g6) (wire da.val) = true
+  by_cases hDir : direct6 (hostOf c e4 e6 st.groups4 st.groups6) (wire da.val) = true
   · let ev : IpEvolvedEv :=
       .routed (.send6 s'.host.now.val req [frame] .sent) st.q.aged none selected
     have hDirKey : direct (st.q.cfg6 cfg) true (source6 frame.bytes) (destination6 frame.bytes) = true := by
-      change direct6 (hostOf c e4 e6 g4 g6) (destination6 frame.bytes) = true
+      change direct6 (hostOf c e4 e6 st.groups4 st.groups6) (destination6 frame.bytes) = true
       rw [hDstBytes]; exact hDir
     have hHopOnLink : frame.nextHop = destination6 frame.bytes := by
       have hNatDir : dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
           e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
             (dst.bv &&& mask6Of cidr.«prefix».val)) = true :=
-        (direct6_iff c e4 e6 g4 g6 dst).mp (by rw [← hDstNat, hDstBytes]; exact hDir)
+        (direct6_iff c e4 e6 st.groups4 st.groups6 dst).mp (by rw [← hDstNat, hDstBytes]; exact hDir)
       have hHopEq' : hop6Of (selected.getD c.gateway6) e6 dst = some nh := hHopEq.symm
       unfold hop6Of at hHopEq'
       simp only [hNatDir, ↓reduceIte, Option.some.injEq] at hHopEq'
@@ -391,7 +391,7 @@ theorem ipNativeEvolvedAt_wrap6_operative
         ⟨hFamily, by decide, Or.inl ⟨by simp, rfl⟩, hDf, hNd, ?_, rfl⟩
       exact Or.inr (Or.inl ⟨frame, rfl, hSent6,
         ⟨hFirstOnLink, hCacheSame, Or.inl (Nat.le_min.mp hWithin).2, (Nat.le_min.mp hWithin).1, hTosFrame⟩, rfl⟩)
-    have hStep : IpNativeEvolvedStep c₀ g4 g6 st ev { st with q := after } := by
+    have hStep : IpNativeEvolvedStep c₀ st ev { st with q := after } := by
       refine atSt.step_routed (by simp [Whole.Ev.Reconfig]) (fun _ h => by cases h)
         (fun gw hgw => ?_) hWholeStep
       rw [hgw] at hLongestAged
@@ -400,7 +400,7 @@ theorem ipNativeEvolvedAt_wrap6_operative
       hInvAfter, fun clean4 => clean4.of_same_redir_routes hRedir rfl, fun clean6 => clean6,
       hLongestAged, hDstBytes, hStep, Or.inr rfl, rfl, by rw [hLenVal]; rfl,
       rfl, rfl, rfl, Or.inl ⟨hDir, rfl⟩⟩
-  · have hRemote : direct6 (hostOf c e4 e6 g4 g6) (wire da.val) = false := Bool.eq_false_iff.mpr hDir
+  · have hRemote : direct6 (hostOf c e4 e6 st.groups4 st.groups6) (wire da.val) = false := Bool.eq_false_iff.mpr hDir
     let ev : IpEvolvedEv :=
       .routedWrap6 (.send6 s'.host.now.val req [frame] .sent) st.q.aged selected
     have hFirstProv : FirstHop (st.q.cfg6 cfg)
@@ -410,7 +410,7 @@ theorem ipNativeEvolvedAt_wrap6_operative
     have hReplay := (staticRouteSendReplay_send6 (now := s'.host.now.val) atSt.inv.paths hFamily
       hSent6 hDf hNd hFirstProv (Or.inl (Nat.le_min.mp hWithin).2) (Nat.le_min.mp hWithin).1
       hTosFrame).1
-    have hStep : IpNativeEvolvedStep c₀ g4 g6 st ev { st with q := after } := by
+    have hStep : IpNativeEvolvedStep c₀ st ev { st with q := after } := by
       apply ipNativeEvolvedStep_routedWrap6_of_replay (redir := redirOf s.host) hLongestReq
       simpa only [hHostCfg] using hReplay
     exact ⟨selected, s', out', ev, hWrap, hwb.length_eq, hwb.drop_eq, hNow', hFresh', hRedir,
@@ -421,13 +421,13 @@ theorem ipNativeEvolvedAt_wrap6_operative
 /-! ### Off-link static IPv6 witness separating `.routedWrap6` from `.routed` -/
 
 private theorem routed_send6_singleton_handsLink
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {before after : IpEvolvedState} {now lookupNow : Nat}
     {request : Send} {frame : StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128}
-    (hStep : IpNativeEvolvedStep c₀ g4 g6 before
+    (hStep : IpNativeEvolvedStep c₀ before
       (.routed (.send6 now request [frame] result) lookupNow sg4 sg6) after) :
-    HandsLink6 (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀ g4 g6) sg4 sg6))
+    HandsLink6 (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6))
       before.q.paths now frame after.q.paths := by
   obtain ⟨_, _, _, _, afterState, step, rfl⟩ := hStep
   obtain ⟨paths, _, facts⟩ := Whole.step_send6_facts step
@@ -467,7 +467,7 @@ theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
     (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
-    (hRemote : direct6 (hostOf c e4 e6 g4 g6) (wire da.val) = false)
+    (hRemote : direct6 (hostOf c e4 e6 st.groups4 st.groups6) (wire da.val) = false)
     (hRouterHop : hd.requested.next_hop = .V6 (core.num.U128.to_be_bytes router))
     (hDiffDefault : router ≠ c.gateway6)
     (now : U64) (hMono : s.host.now.val ≤ callTime now) (out : Slice U8)
@@ -482,11 +482,11 @@ theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       natBytes 16 router.val ≠ natBytes 16 c.gateway6.val ∧
       frame.nextHop = natBytes 16 router.val ∧
-      (¬ ∃ q', IpNativeEvolvedStep c₀ g4 g6 st
+      (¬ ∃ q', IpNativeEvolvedStep c₀ st
           (.routed (.send6 s'.host.now.val req [frame] .sent) st.q.aged none selected)
           { st with q := q' } ∧
         PathsInv c (redirOf s'.host) q'.paths) ∧
-      IpNativeEvolvedStep c₀ g4 g6 st
+      IpNativeEvolvedStep c₀ st
         (.routedWrap6 (.send6 s'.host.now.val req [frame] .sent) st.q.aged selected)
         { st with q := after } ∧
       after.paths.route (sendKey req) = none ∧
@@ -509,9 +509,9 @@ theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
   refine ⟨selected, s', out', hWrap, hBytesDiff, hFrameHop, ?_, hStep, hNoEntry, hClean6⟩
   rintro ⟨q', hRouted, hPaths'⟩
   have hHand := routed_send6_singleton_handsLink hRouted
-  have hRemCfg : direct (st.q.cfg6 (hostConfigWithStatic (st.hostConfig c₀ g4 g6) none selected))
+  have hRemCfg : direct (st.q.cfg6 (hostConfigWithStatic (st.hostConfig c₀) none selected))
       true (source6 (wire out'.val)) (destination6 (wire out'.val)) = false := by
-    change direct6 (st.hostConfig c₀ g4 g6) (destination6 (wire out'.val)) = false
+    change direct6 (st.hostConfig c₀) (destination6 (wire out'.val)) = false
     rw [atSt.hostConfig_eq, hDstBytes]
     exact hRemote
   have hFound := hHand.2.1.2.2.2.2 hRemCfg
@@ -552,13 +552,13 @@ theorem ipNativeEvolvedAt_headerRefusal_v6
   obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, hRef, hSameReason, fun now => ?_⟩
   let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected
+  let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none selected
   let reqSpec := RfcFormIpReading.ipRequestOf rq
   let evWhole := Whole.Ev.send6Unsent (r.clock l now) reqSpec (sendRefusalOf f)
     (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val
   let ev : IpEvolvedEv := .routed evWhole st.q.aged none selected
   have hFirst : FirstHop cfg st.q.paths (sendKey (sendOf rq [])) (addrOf hd.requested.next_hop) := by
-    have hProv := ipv6_provisionalFirstHop_of_hop6Of (e4 := e4) (g4 := g4) (g6 := g6)
+    have hProv := ipv6_provisionalFirstHop_of_hop6Of (e4 := e4) (g4 := st.groups4) (g6 := st.groups6)
       (src := wire sa.val) (tos := rq.tos.val) atSt.inv.paths hHopEq.symm
     rw [clean6.staticRoutePathView_eq (redirOf s.host) nonempty] at hProv
     rw [hNextHop, (addrOf_v6 nh).2]
@@ -573,7 +573,7 @@ theorem ipNativeEvolvedAt_headerRefusal_v6
       change 65575 ≤ Usize.max at h65u
       omega
     let buf := mkBuf 40 pay hBound
-    obtain ⟨out', hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hSrcEq destination
+    obtain ⟨out', hwb⟩ := ipv6_built_of_write c e4 e6 st.groups4 st.groups6 rq sa da nh buf hSrcEq destination
       (by rw [mkBuf_length, hPayLen]; omega) (by rw [mkBuf_length, hPayLen]; omega)
       hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
     have hBuilt := hwb.built
@@ -591,7 +591,7 @@ theorem ipNativeEvolvedAt_headerRefusal_v6
     exact ⟨hBuilt.1, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
       (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))),
       by rw [hKeyPay]; exact hFirst, ⟨fr, hBuilt, hSize, hTraffic⟩⟩
-  have hStep : IpNativeEvolvedStep c₀ g4 g6 st ev st := by
+  have hStep : IpNativeEvolvedStep c₀ st ev st := by
     refine atSt.step_routed (by simp [evWhole, Whole.Ev.Reconfig]) (fun _ h => by cases h)
       (fun gw hgw => ?_) hWholeStep
     rw [hgw] at hLongest

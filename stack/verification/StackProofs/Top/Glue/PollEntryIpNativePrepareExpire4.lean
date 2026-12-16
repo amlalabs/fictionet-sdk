@@ -45,7 +45,7 @@ structure NativeEndSlot4Post
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
     (owe : List StackBoundary.Frame) (ev : IpEvolvedEv) : Prop where
   run : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 }
-  step : IpNativeEvolvedStep c₀ g4 g6 st ev
+  step : IpNativeEvolvedStep c₀ st ev
         { st with q := { st.q with
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } }
@@ -81,7 +81,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu)
     (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
@@ -178,10 +178,10 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, hfree_ok, bind_ok]
   have mkNormalStep : ∀ (hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 eff.val k [])
         { q with owed := q.owed ++ [], reasm := qr' }),
-      IpNativeEvolvedStep c₀ g4 g6 st (.normal (.expireReasm4 eff.val k []))
+      IpNativeEvolvedStep c₀ st (.normal (.expireReasm4 eff.val k []))
         { st with q := { q with owed := q.owed ++ [], reasm := qr' } } := fun hStep =>
     ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices q _ _
+      change Whole.Step (st.hostConfig c₀) ipChoices q _ _
       rw [hHost]; exact hStep), rfl⟩
   by_cases hsend : (b1 && (sl.head > 0#usize)) = true
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
@@ -208,7 +208,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
       rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
     have mkSilent : ∀ (ev : IpEvolvedEv),
         v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok { s.host with now := eff } →
-        IpNativeEvolvedStep c₀ g4 g6 st ev { st with q := { q with owed := q.owed ++ [], reasm := qr' } } →
+        IpNativeEvolvedStep c₀ st ev { st with q := { q with owed := q.owed ++ [], reasm := qr' } } →
         (ipEvolvedBelow c₀ ev = [] ∧ ipEvolvedAbove c₀ ev = [] ∧
           ipEvolvedUp c₀ ev = [] ∧ ipEvolvedDown c₀ ev = [] ∧ ipEvolvedTime c₀ ev = some eff.val) →
         ∃ h1 r1 owe ev', NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev' :=
@@ -509,7 +509,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
             v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1 →
             ∃ h1' r1' owe' ev', NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev' := by
           intro hno_icmp_err hto
-          have hstep_ev : IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 eff.val k owe)
+          have hstep_ev : IpNativeEvolvedStep c₀ st (.configuredExpire4 eff.val k owe)
               { st with q := { q with owed := q.owed ++ owe, reasm := qr' } } := by
             refine ⟨r_ent, hmem, hk_v4, hexp_c0, hunf, ?_, by simp [q, qr', hheld_eq]⟩
             rcases hsp.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |
@@ -645,7 +645,7 @@ theorem ipNativeEvolvedInv_end_slot4
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu)
     (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)

@@ -82,7 +82,7 @@ theorem routed_v4_fragment_arrival
   obtain ⟨s1, q0, pre, before, inv1, v61, _, paths0, redirect1, body⟩ := post.after_pre
   have noStale1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) q0.paths := by rw [redirect1, paths0]; exact ready.noStale
   have clean1 : IpNativeStaticRoutes6Clean r6 q0.paths := by rw [paths0]; exact ready.clean6
-  have preSuffix : RoutedV4Suffix c₀ g4 g6 st s.host.now.val t pre s1.host.now.val q0 ∧
+  have preSuffix : RoutedV4Suffix c₀ st s.host.now.val t pre s1.host.now.val q0 ∧
       RoutedV4Obs c₀ pre [] [] [] ∧ (q0.aged = s1.host.now.val ∨ s1.host.now.val = t) := by
     rcases before with ⟨rfl, rfl, rfl⟩ | ⟨ev, rfl, step, ⟨below, above, up, down, time⟩, clock⟩
     · exact ⟨.nil, .nil, Or.inl ready.aged⟩
@@ -95,7 +95,7 @@ theorem routed_v4_fragment_arrival
   obtain ⟨suffix0, obs0, sync0⟩ := preSuffix
   have input {ev1 : Whole.Ev} {q1 : Whole.State} (kind : Whole.Frag4Ev t (wire p.val) (castOf link) ev1)
       (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev1 q1) :
-      RoutedV4Suffix c₀ g4 g6 st s.host.now.val t (pre ++ [.evolved (.normal ev1)]) t q1 ∧
+      RoutedV4Suffix c₀ st s.host.now.val t (pre ++ [.evolved (.normal ev1)]) t q1 ∧
       RoutedV4Obs c₀ (pre ++ [.evolved (.normal ev1)]) [.input (.ipv4 (wire p.val) (castOf link))] [] [] := by
     obtain ⟨below, above, up, down, time⟩ :=
       Whole.Frag4Ev.io (H := .fixed (hostOf c e4 e6 g4 g6)) (ch := ipChoices) kind
@@ -107,7 +107,7 @@ theorem routed_v4_fragment_arrival
       ((ipEvolvedAbove_eq_whole c₀ _ ev1 _ form).trans above) ((ipEvolvedUp_eq_whole c₀ _ ev1 _ form).trans up)
       ((ipEvolvedDown_eq_whole c₀ _ ev1 _ form).trans down))
   have finish {es : List IpNativeRoutedEv} {q : Whole.State}
-      (suffix : RoutedV4Suffix c₀ g4 g6 st s.host.now.val t es s'.host.now.val q)
+      (suffix : RoutedV4Suffix c₀ st s.host.now.val t es s'.host.now.val q)
       (obs : RoutedV4Obs c₀ es [.input (.ipv4 (wire p.val) (castOf link))] [] [])
       (inv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q) (v6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
       (fresh : r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) q.paths) (clean6 : IpNativeStaticRoutes6Clean r6 q.paths)
@@ -141,7 +141,7 @@ theorem routed_v4_fragment_arrival
     have specific : IpLayerRuns.SpecInv st.q :=
       ⟨reasmInv.pairwise, fun k r n z member finished => absurd ⟨n, z, finished⟩ (unfinished _ member)⟩
     have specific1 : IpLayerRuns.SpecInv q1 := by
-      have all : ∀ {es st'}, Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) es st' → IpLayerRuns.SpecInv st'.q := by
+      have all : ∀ {es st'}, Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st' → IpLayerRuns.SpecInv st'.q := by
         intro es st' runs
         induction runs with
         | nil same => rw [same]; exact specific
@@ -205,9 +205,9 @@ theorem ipNativeRoutedAt_v4_fragment_receipt
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
     (fragment : v4.is_fragment parsed = ok true)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 s st
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st
         ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) now p link a s' := by
   have clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by
     simp only [Machines.Rfc.clock, atSt.now_eq]
@@ -225,7 +225,7 @@ theorem ipNativeRoutedAt_arrive_v4_fragment
     (clock : s.host.now.val ≤ callTime now)
     (parsed : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some parsed))
     (fragment : v4.is_fragment parsed = ok true)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   have base : RoutedV4Base c₀ c e4 r4 r6 st := ⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩
   obtain ⟨a, s', run, arrival⟩ := routed_v4_fragment_arrival base

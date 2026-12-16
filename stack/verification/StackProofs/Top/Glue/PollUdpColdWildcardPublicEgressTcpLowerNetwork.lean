@@ -45,8 +45,8 @@ structure TransportIpReturn (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32)
   the history reached before the send. No selection means that no live static
   route matches. -/
   route : ∃ before after,
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) l before ∧
-    IpNativeRoutedStep c₀ g4 g6 before event after ∧ NativeTransportRouteAt before event
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l before ∧
+    IpNativeRoutedStep c₀ before event after ∧ NativeTransportRouteAt before event
   clock : next.host.now.val = callTime now
   routes : liveRoutes6 next = liveRoutes6 s
   fresh : Last6Fresh (liveRoutes6 next) next

@@ -26,7 +26,7 @@ theorem ipNativeRoutedAt_arrive_v4_whole_addressed
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (clock : s.host.now.val ≤ callTime now)
-    (whole : Whole4 (wire p.val)) (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (whole : Whole4 (wire p.val)) (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   classical
   by_cases icmp : v4Protocol (wire p.val) = 1
@@ -58,10 +58,10 @@ theorem ipNativeRoutedAt_arrive_v4_whole
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (clock : s.host.now.val ≤ callTime now)
     (whole : Whole4 (wire p.val))
-    (ready : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∨ s.host.acquiring4 = .No) :
+    (ready : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) ∨ s.host.acquiring4 = .No) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   classical
-  by_cases addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
+  by_cases addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)
   · exact ipNativeRoutedAt_arrive_v4_whole_addressed now p link atSt noStale clock whole addressed
   · exact ipNativeRoutedAt_arrive_v4_unaddressed now p link atSt (ready.resolve_left addressed) addressed
 

@@ -25,7 +25,7 @@ theorem ipNativeEvolvedAt_arrive_v4_whole_of_lt_576
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (low : c₀.mtu.val < 576)
     (ready : IpEvolvedArriveReady c e4 r4 r6 s st now)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   by_cases icmp : v4Protocol (wire p.val) = 1

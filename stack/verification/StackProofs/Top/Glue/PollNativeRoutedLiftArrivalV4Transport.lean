@@ -30,7 +30,7 @@ theorem ipNativeRoutedAt_arrive_v4_transport_up
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (header : fictionet_proto_ip.ipv4.Header)
     (taken : v4.taken_ingress p = ok (some header)) (info : TakenPost p header)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1) :
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ dg specific interfaces,
@@ -38,10 +38,10 @@ theorem ipNativeRoutedAt_arrive_v4_transport_up
           (fictionet_interface_datagrams.Errored (Slice U8)) := .Upward (.Transport header.protocol dg)
       let a : layer.Arrival _ fictionet_interface_packets.Taken := .Up up
       let out : FictionetSpec.Ip.Host.Upward := .transport (v4Protocol (wire p.val))
-        (received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) specific interfaces)
+        (received4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) specific interfaces)
       let ev := IpNativeRoutedEv.evolved (.normal (.recv4 (wire p.val) (castOf link) out))
       (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s) ∧
-      Received4Read c e4 e6 g4 g6 (wire p.val) link dg specific interfaces ∧
+      Received4Read c e4 e6 st.groups4 st.groups6 (wire p.val) link dg specific interfaces ∧
       ReadUp4 up (.upward out) ∧
       wire dg.packet.val = datagram4 (wire p.val) ∧ 0 < dg.packet.length ∧
       byteAt (wire dg.packet.val) 0 / 16 = 4 ∧
@@ -50,22 +50,22 @@ theorem ipNativeRoutedAt_arrive_v4_transport_up
       r.At (r.clock l now) [ev] ∧ OnTime r l [ev] (r.clock l now) (r.clock l now) := by
   dsimp only
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let cfg := hostOf c e4 e6 g4 g6
+  let cfg := hostOf c e4 e6 st.groups4 st.groups6
   have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have cfg1280 := atSt.inv.cfgOk.toConfigOkWithMtu1280
   obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
   obtain ⟨wellFormed, clean, _, _, head, total, tos, _, _, more, offset, _, protocol, src, dst⟩ :=
     info
   obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-    (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 s.host
+    (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280 s.host
       addresses read bound same atSt.inv.groups4Len atSt.inv.groups4Take
       (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff) (by rw [atSt.inv.cfgEq])
       header.source header.destination link)
-  have castSpec := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280
+  have castSpec := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280
     (wire p.val) wellFormed.1 header.source header.destination src dst link
   rw [← castEq] at castSpec
   have addressed1280 :=
-    (hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire p.val) (castOf link)).mpr addressed
+    (hostOf_with_mtu_addressed4 c 1280#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)).mpr addressed
   have nonAcquiring : cast ≠ .Acquiring := by rw [castEq]; split_ifs <;> cases link <;> nofun
   have nonNot := castSpec.1.mpr addressed1280
   have noFrag : (header.more_fragments || (header.fragment_offset != 0#u16)) = false := by
@@ -88,11 +88,11 @@ theorem ipNativeRoutedAt_arrive_v4_transport_up
     step as ⟨sl, slVal, slLen⟩; exact ⟨slVal, slLen⟩)
   have packetWire : wire packet.val = datagram4 (wire p.val) := by
     rw [packetVal, total]; unfold datagram4; simp [List.slice, wire_take]
-  obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6
+  obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6
     cfg1280 s.host addresses read bound same header cast link packet (wire p.val) wellFormed whole
     transport packetWire head total src dst tos nonNot nonAcquiring addressed1280 castSpec.2.1 castSpec.2.2.1
   obtain ⟨specific, interfaces, readback576⟩ := delivery.received
-  have readback : Received4Read c e4 e6 g4 g6 (wire p.val) link dg specific interfaces := by
+  have readback : Received4Read c e4 e6 st.groups4 st.groups6 (wire p.val) link dg specific interfaces := by
     obtain ⟨specificDest, interfaceAddresses, reads⟩ := readback576
     exact ⟨specificDest, interfaceAddresses, reads⟩
   let up : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -122,9 +122,9 @@ theorem ipNativeRoutedAt_arrive_v4_transport_up
       dest_spec := specific, interfaces := interfaces, spec_dest := readback.spec_dest
       interface_addresses := readback.interface_addresses, received := rfl }),
       fun icmp => transport icmp.1, fun frag => absurd whole frag.2.2.2⟩, rfl⟩
-  have nativeStep : IpNativeRoutedStep c₀ g4 g6 st ev st := by
+  have nativeStep : IpNativeRoutedStep c₀ st ev st := by
     refine ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
     rw [atSt.hostConfig_eq]
     exact step
   have runs := atSt.runs.snoc nativeStep

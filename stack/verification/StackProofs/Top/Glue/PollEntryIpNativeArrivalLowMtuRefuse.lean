@@ -231,7 +231,7 @@ private theorem ipNativeEvolvedAt_refused_v6_datagram_of_lt_1280
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hlt : c₀.mtu.val < 1280)
     (h40 : 40 ≤ dg.packet.length) (hv6b : byteAt (wire dg.packet.val) 0 / 16 = 6)
-    (hacc0 : ∃ pr0 pos0, Accepted6 (hostOf c e4 e6 g4 g6) (wire dg.packet.val) pr0 pos0)
+    (hacc0 : ∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire dg.packet.val) pr0 pos0)
     (hrefOf : refusal_of why = ok (some (dg, which)))
     (hAbv : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
       [.handBack (wire dg.packet.val) (IpLayerV4.castOf dg.link)
@@ -305,7 +305,7 @@ private theorem ipNativeEvolvedAt_refused_v6_datagram_of_lt_1280
     intro t ht; simp only [List.mem_map] at ht; obtain ⟨x, hx, rfl⟩ := ht
     exact le_trans (hInvA.limit.past_le_last x hx) hmono
   let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
-  have hhb : HandBack6 (hostOf c e4 e6 g4 g6) ipChoices eff.val qa.errors6 (wire dg.packet.val)
+  have hhb : HandBack6 (hostOf c e4 e6 st.groups4 st.groups6) ipChoices eff.val qa.errors6 (wire dg.packet.val)
       (IpLayerV4.castOf dg.link != .unicast) hb none := by
     refine ⟨pr0, pos0, hacc, ?_⟩
     cases which with
@@ -317,19 +317,19 @@ private theorem ipNativeEvolvedAt_refused_v6_datagram_of_lt_1280
       dsimp only [hb]
       exact ⟨.portUnreachable, none, (fun _ => rfl), (fun h => by cases h),
         ⟨by decide, by decide, hpast_le, hInvA.limit.rate_limited, Or.inl (fun h => h)⟩, trivial⟩
-  have hStepR : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa
+  have hStepR : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qa
       (.handBack6 eff.val (wire dg.packet.val) (IpLayerV4.castOf dg.link) hb none) qa :=
     ⟨Or.inl hhb, by cases qa; simp [Whole.State.owe]⟩
   let eva : IpEvolvedEv := .normal (.age eff.val k4 k6)
   let evr : IpEvolvedEv := .normal (.handBack6 eff.val (wire dg.packet.val) (IpLayerV4.castOf dg.link) hb none)
   have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
-  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInvA.six
-  have hRunsR : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+  have hRunsR : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [eva, evr]) { st with q := qa } := by
     rw [show l ++ [eva, evr] = (l ++ [eva]) ++ [evr] by simp]
     exact .snoc hRunsA ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices qa _ qa
+      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ qa
       rw [hHostA]; exact hStepR), rfl⟩
   have hRunInitR : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evr]) { st with q := qa } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsR
@@ -371,7 +371,7 @@ theorem ipNativeEvolvedRel_refused_v6_of_lt_1280
     (hlt : c₀.mtu.val < 1280)
     (htr6 : ∀ pr d, u = .Upward (.Transport pr d) →
       40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
-      (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr0 pos0))
+      (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire d.packet.val) pr0 pos0))
     (hupward : ∃ up, u = .Upward up)
     (why : fictionet_core.layer.PairRefusal
       (fictionet_interface_datagrams.Up

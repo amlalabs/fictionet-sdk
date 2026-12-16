@@ -41,9 +41,9 @@ theorem IpNativeUnifiedAt.wrap_v4
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  have shadowConfig : shadow.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig c₀ st.gateway4 st.addrs4 g4 g6 shadow.q.six).now shadow.q.six = _
+    change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
@@ -65,7 +65,7 @@ theorem IpNativeUnifiedAt.wrap_v4
     (.routedWrap4
       (.send4 sSh'.host.now.val 0 (sendOf rq (wire (out.val.drop hd.len.val))) (.sent frame.nextHop [dg]) [frame] .sent)
       shadow.q.aged selected (redirOf s.host) evicted)
-  have wrapStep' : IpNativeRoutedStep c₀ g4 g6 shadow ev afterWrap := wrapStep
+  have wrapStep' : IpNativeRoutedStep c₀ shadow ev afterWrap := wrapStep
   have forward : q₁.aged ≤ sSh'.host.now.val := by
     change st.q.aged ≤ sSh'.host.now.val
     rw [atSt.aged, clock]
@@ -73,12 +73,12 @@ theorem IpNativeUnifiedAt.wrap_v4
   obtain ⟨k4, k6, q₂, age, after, shape⟩ := inv.age_step sSh'.host.now.val forward le_rfl
   let ageEv : IpNativeRoutedEv := .evolved (.normal (.age sSh'.host.now.val k4 k6))
   let es : List IpNativeRoutedEv := [ev, ageEv]
-  have ageStep : IpNativeRoutedStep c₀ g4 g6 afterWrap ageEv { st with q := q₂ } := by
+  have ageStep : IpNativeRoutedStep c₀ afterWrap ageEv { st with q := q₂ } := by
     refine ⟨q₂, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-    change Whole.Step (shadow.hostConfig c₀ g4 g6) ipChoices q₁ _ q₂
+    change Whole.Step (shadow.hostConfig c₀) ipChoices q₁ _ q₂
     rwa [shadowConfig]
-  have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀ g4 g6) es { st with q := q₂ } := by
-    have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀ g4 g6) [] shadow :=
+  have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) es { st with q := q₂ } := by
+    have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow :=
       .nil rfl
     exact .snoc (.snoc initial wrapStep') ageStep
   have eff : sSh'.host.now.val = r.clock l now := by

@@ -46,7 +46,7 @@ theorem ipNativeUnifiedRel_call_maxSizes
   have hans : Ip.max_sizes4 (ipMem R MB) s now query = ok ans :=
     sixLim_transport_read (f := fun s0 => Ip.max_sizes4 (ipMem R MB) s0 now query)
       (fun s0 x lim => ip_max_sizes4_sixLim (ipMem R MB) s0 now query x lim) hansSh
-  have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+  have hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
       (.maxSizes ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩
         ans.1.val ans.2.val) st.q := (wholeStep_lift_six hstepSh st.q.six).2
   let ev : IpNativeRoutedEv :=
@@ -134,9 +134,9 @@ theorem ipNativeUnifiedRel_call_pathTooBig
   have hfam : ∃ sSh' qSh',
       Ip.path_too_big (ipMem R MB) { sSh with host := { sSh.host with now := eff } } now t = ok sSh' ∧
       sSh'.host.now = eff ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qaSh
+      Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qaSh
         (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) qSh' ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 sSh' qSh' ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sSh' qSh' ∧
       qSh'.paths.routes = qaSh.paths.routes ∧ qSh'.reasm = qaSh.reasm ∧ qSh'.aged = qaSh.aged ∧
       redirOf sSh'.host = redirOf sSh.host := by
     cases hdest : t.destination with
@@ -160,18 +160,18 @@ theorem ipNativeUnifiedRel_call_pathTooBig
   let eva : IpNativeRoutedEv := .evolved (.normal (.age eff.val k4 k6))
   let evp : IpNativeRoutedEv := .evolved (.normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)))
   have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
-  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 :=
+  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     atSt.hostConfig_eq
-  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
     exact .snoc hRunsA ⟨q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices qa _ q'
+      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
       rw [hHostA]; exact hStepP), rfl⟩
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s' q' :=
+  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
     atSt.inv.of_shadowStep hSix' hLim' (hQpSix.trans hQaSix) (hShEq'.symm ▸ hInvSh')
   have hRoutesEq : q'.paths.routes = st.q.paths.routes := by
     show qSh'.paths.routes = st.q.paths.routes

@@ -32,7 +32,7 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (low : c₀.mtu.val < 576)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
@@ -40,22 +40,22 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
   | none => exact ipNativeEvolvedAt_arrive_v4_malformed now p link atSt taken
   | some header =>
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
-    let cfg := hostOf c e4 e6 g4 g6
+    let cfg := hostOf c e4 e6 st.groups4 st.groups6
     have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
     have cfg576 := atSt.inv.cfgOk.liftConfigOk_576 (show c.mtu.val < 576 by rwa [mtu])
     obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
     obtain ⟨wellFormed, clean, _, _, head, total, tos, _, _, more, offset, _, protocol, src, dst⟩ :=
       info.1
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 g4 g6 cfg576 s.host
+      (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576 s.host
         addresses read bound same atSt.inv.groups4Len atSt.inv.groups4Take
         (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff) (by rw [atSt.inv.cfgEq])
         header.source header.destination link)
-    have castSpec := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 g4 g6 cfg576
+    have castSpec := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576
       (wire p.val) wellFormed.1 header.source header.destination src dst link
     rw [← castEq] at castSpec
     have addressed576 :=
-      (hostOf_with_mtu_addressed4 c 576#usize e4 e6 g4 g6 (wire p.val) (castOf link)).mpr addressed
+      (hostOf_with_mtu_addressed4 c 576#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)).mpr addressed
     have nonAcquiring : cast ≠ .Acquiring := by rw [castEq]; split_ifs <;> cases link <;> nofun
     have nonNot := castSpec.1.mpr addressed576
     have noFrag : (header.more_fragments || (header.fragment_offset != 0#u16)) = false := by
@@ -78,11 +78,11 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
       step as ⟨sl, slVal, slLen⟩; exact ⟨slVal, slLen⟩)
     have packetWire : wire packet.val = datagram4 (wire p.val) := by
       rw [packetVal, total]; unfold datagram4; simp [List.slice, wire_take]
-    obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 g4 g6
+    obtain ⟨dg, delivery⟩ := datagram_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6
       cfg576 s.host addresses read bound same header cast link packet (wire p.val) wellFormed whole
       transport packetWire head total src dst tos nonNot nonAcquiring addressed576 castSpec.2.1 castSpec.2.2.1
     obtain ⟨specific, interfaces, readback576⟩ := delivery.received
-    have readback : Received4Read c e4 e6 g4 g6 (wire p.val) link dg specific interfaces := by
+    have readback : Received4Read c e4 e6 st.groups4 st.groups6 (wire p.val) link dg specific interfaces := by
       obtain ⟨specificDest, interfaceAddresses, reads⟩ := readback576
       exact ⟨specificDest, interfaceAddresses, reads⟩
     let up : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))

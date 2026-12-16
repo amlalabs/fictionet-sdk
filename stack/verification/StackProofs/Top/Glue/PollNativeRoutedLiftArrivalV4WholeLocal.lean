@@ -140,7 +140,7 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   rcases arrival.outcome with ⟨rfl, rfl⟩ | ⟨u, rfl, readUp, packet⟩
   · exact v4_receive_done base ready now p link t arrival.step
   · have ordinary : ¬ (Whole.Ev.recv4 (wire p.val) (castOf link) out).Reconfig := by simp [Whole.Ev.Reconfig]
-    have suffix : RoutedV4Suffix c₀ g4 g6 st s.host.now.val t [.evolved (.normal (.recv4 (wire p.val) (castOf link) out))]
+    have suffix : RoutedV4Suffix c₀ st s.host.now.val t [.evolved (.normal (.recv4 (wire p.val) (castOf link) out))]
         s.host.now.val st.q := .untimed (base.normal (q := st.q) inv.six ordinary arrival.step) ordinary rfl
     cases out with
     | none => cases u with | Upward value => cases value <;> exact False.elim readUp | _ => exact False.elim readUp

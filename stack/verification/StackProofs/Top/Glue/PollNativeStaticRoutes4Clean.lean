@@ -15,10 +15,10 @@ variable {R MB : Usize}
 /-- A configuration commit starts with an empty persistent route cache.
 Non-broadcast installed gateways give the remaining prepare condition. -/
 theorem IpNativeStaticRoutes4Clean.of_commit
-    {c₀ : Config} {g4 : List U32} {g6 : List U128} {before after : IpEvolvedState}
+    {c₀ : Config} {before after : IpEvolvedState}
     {gw4 : U32} {gw6 : U128} {e4 : List Cidr4} {r4 : List routes.Route4}
     {r6 : List routes.Route6} {six : Whole.Six} (s : StackDriven.IpState R MB)
-    (committed : IpNativeEvolvedStep c₀ g4 g6 before (.commit gw4 gw6 e4 r4 r6 six) after)
+    (committed : IpNativeEvolvedStep c₀ before (.commit gw4 gw6 e4 r4 r6 six) after)
     (legal : ∀ row ∈ r4, bcastHop4 e4 row.gateway = false) :
     IpNativeStaticRoutes4Clean after.addrs4 after.routes4 s after.q.paths := by
   obtain ⟨_, _, rfl⟩ := committed

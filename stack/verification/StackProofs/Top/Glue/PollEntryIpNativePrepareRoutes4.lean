@@ -422,7 +422,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
@@ -430,7 +430,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
     {eff : U64} {srcU : U32} {z : Host.Zero}
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hall_none : ∀ e ∈ e4, ConfiguredHop4 c e4 r4 (redirOf s.host) eff e.address srcU 0#u8 none) :
-    ¬ ∃ fs, Expire4ReplyOk c₀ (st.hostConfig c₀ g4 g6) st.routes4 st.routes6 st.q.paths eff.val z fs := by
+    ¬ ∃ fs, Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z fs := by
   rintro ⟨fs, hne, out, x, herr, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
   have hf0_fh := (hfw f0 hf0_mem).2.2
@@ -477,14 +477,14 @@ theorem no_expire4ReplyOk_of_all_none
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
     {eff : U64} {srcU : U32} {z : Host.Zero}
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hall_none : ∀ e ∈ e4, ConfiguredHop4 c e4 r4 (redirOf s.host) eff e.address srcU 0#u8 none) :
-    ¬ ∃ fs, Expire4ReplyOk c₀ (st.hostConfig c₀ g4 g6) st.routes4 st.routes6 st.q.paths eff.val z fs :=
+    ¬ ∃ fs, Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z fs :=
   no_expire4ReplyOk_of_all_none_of_noBcastTie hHost hR4Eq hR6Eq hinv
     hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie hsrc_bv hall_none
 
@@ -494,7 +494,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
@@ -520,7 +520,7 @@ theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     (htos_o : out.header.tos.toNat = 0) (httl_o : out.header.ttl.toNat = c.hop_limit.val)
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv)
     (hdst_o : out.header.dst = srcU.bv) (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
-    Expire4ReplyOk c₀ (st.hostConfig c₀ g4 g6) st.routes4 st.routes6 st.q.paths eff.val z [f] := by
+    Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z [f] := by
   let c576 : Config := { c with mtu := 1280#usize }
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
   obtain ⟨hnb_f, hlt14_f, hne0_f, hne127_f⟩ := local4_facts c576 e4 e6 g4 g6 hok576 from_ hloc_f
@@ -614,7 +614,7 @@ theorem expire4ReplyOk_of_queued_te
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
@@ -640,7 +640,7 @@ theorem expire4ReplyOk_of_queued_te
     (htos_o : out.header.tos.toNat = 0) (httl_o : out.header.ttl.toNat = c.hop_limit.val)
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv)
     (hdst_o : out.header.dst = srcU.bv) (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
-    Expire4ReplyOk c₀ (st.hostConfig c₀ g4 g6) st.routes4 st.routes6 st.q.paths eff.val z [f] :=
+    Expire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths eff.val z [f] :=
   expire4ReplyOk_of_queued_te_of_noStaleRoute4 hHost hMtu hR4Eq hR6Eq hinv hClean.noStaleRoute4
     hloc_f hloc_d haddr_z htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
     hno_icmp_err hquote_w_8 hConf hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o hsrc_o hdst_o hx_o

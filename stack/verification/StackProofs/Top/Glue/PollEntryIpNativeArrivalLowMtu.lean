@@ -55,7 +55,7 @@ theorem ipNativeEvolvedAt_arrive_v4_malformed
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_ingress_spec p)
   have hotEq : ot = none := Result.ok_injective (hot.symm.trans hNone)
   subst hotEq
-  have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q := by
+  have hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q := by
     by_cases allowed : SourceRouteAllowed4 ipChoices (wire p.val)
     · exact ⟨Or.inl ⟨allowed,
         ⟨fun hc => htaken ⟨hc.left.left, hc.left.right.right.right, allowed⟩,
@@ -101,7 +101,7 @@ theorem ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hlt : c₀.mtu.val < 576)
     (hNoAcq : s.host.acquiring4 = .No)
-    (hUnaddr : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (hUnaddr : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_ingress_spec p)
   cases ot with
@@ -113,17 +113,17 @@ theorem ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
     obtain ⟨s4, hs4, hs4le, hs4eq⟩ := atSt.inv.addr4
     obtain ⟨hwf, _, _, _, _, _, _, _, _, _, _, _, _, hsrc, hdst⟩ := htaken.left
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 g4 g6 hCfg576 s.host s4 hs4 hs4le hs4eq
+      (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 hCfg576 s.host s4 hs4 hs4le hs4eq
         atSt.inv.groups4Len atSt.inv.groups4Take (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff)
         (by rw [atSt.inv.cfgEq]) hdr.source hdr.destination link)
-    have haddr_iff := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 g4 g6 hCfg576
+    have haddr_iff := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 hCfg576
       (wire p.val) hwf.1 hdr.source hdr.destination hsrc hdst link
     rw [← hac_eq] at haddr_iff
     have hac_not : ac = .Not := by
       by_contra hne
-      exact hUnaddr ((hostOf_with_mtu_addressed4 c 576#usize e4 e6 g4 g6 (wire p.val) (castOf link)).mp
+      exact hUnaddr ((hostOf_with_mtu_addressed4 c 576#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)).mp
         (haddr_iff.1.mp hne))
-    obtain ⟨a, out, hun⟩ := unaddressed4_arrive_spec (ipMem R MB) s hdr st.q c e4 e6 g4 g6
+    obtain ⟨a, out, hun⟩ := unaddressed4_arrive_spec (ipMem R MB) s hdr st.q c e4 e6 st.groups4 st.groups6
       s4 hs4 hs4le hs4eq (by rw [atSt.inv.cfgEq]) atSt.inv.acquiring4 (callNow now) link p hot (hac_not ▸ hac) hUnaddr
     have hacqF : st.q.acquiring4 = false := by rw [atSt.inv.acquiring4, hNoAcq]
     have hDoneOut : a = .Done ∧ out = .none := by
@@ -148,7 +148,7 @@ theorem ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
           · cases hne
     have haDone : a = .Done := hDoneOut.1
     have houtNone : out = .none := hDoneOut.2
-    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q :=
+    have hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q :=
       houtNone ▸ hun.step
     have harr : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s) := by
       dsimp only [ipTakes]
@@ -277,7 +277,7 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hlt : c₀.mtu.val < 576)
     (hMono : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
-    (hUnaddr : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (hUnaddr : ¬ Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   let mem := ipMem R MB
   let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -287,13 +287,13 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
   have hpre : ∃ (s1 : StackDriven.IpState R MB) (q1 : Whole.State) (pre : List IpEvolvedEv),
       (if s.host.routes6_len != 0#usize then Host.set_now mem s.host (callNow now) else ok s.host) = ok s1.host ∧
       s1 = { s with host := s1.host } ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q1 ∧
+      IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 ∧
       q1.reasm = st.q.reasm ∧ q1.six = st.q.six ∧
       (pre = [] ∧ s1 = s ∧ q1 = st.q ∨
        ∃ k4 k6, pre = [.normal (.age (callNow now).val k4 k6)] ∧
          s1.host.now = callNow now ∧ q1.aged = (callNow now).val ∧
          s.host.now.val ≤ (callNow now).val ∧
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.age (callNow now).val k4 k6) q1) := by
+         Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.age (callNow now).val k4 k6) q1) := by
     by_cases hr6z : s.host.routes6_len = 0#usize
     · refine ⟨s, st.q, [], by simp [hr6z], rfl, atSt.inv, rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
     · have hr6ne : r6 ≠ [] := by
@@ -342,14 +342,14 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
             have hft : fus = true := by cases fus <;> simp at ht ⊢
             rw [hft] at hfus_val
             have h40 : 40 ≤ (wire p.val).length := hfix_spec.1
-            have ha576 : Addressed6 (hostOf { c with mtu := 576#usize } e4 e6 g4 g6) (wire p.val) := by
-              rw [addressed6_iff { c with mtu := 576#usize } e4 e6 g4 g6 hCfg576 (wire p.val)]
+            have ha576 : Addressed6 (hostOf { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6) (wire p.val) := by
+              rw [addressed6_iff { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 hCfg576 (wire p.val)]
               have hsw : source6 (wire p.val) = natBytes 16 f.source.val := by
                 rw [source6_eq _ h40]; exact congrArg (natBytes 16) hfix_spec.2.2.2.2.2.1.symm
               have hdw : destination6 (wire p.val) = natBytes 16 f.destination.val := by
                 rw [destination6_eq _ h40]; exact congrArg (natBytes 16) hfix_spec.2.2.2.2.2.2.symm
               rw [hsw, hdw]; exact ⟨hsok_iff.mp hst, hfus_val.symm⟩
-            exact hUnaddr ((hostOf_with_mtu_addressed6 c 576#usize e4 e6 g4 g6 (wire p.val)).mp ha576)
+            exact hUnaddr ((hostOf_with_mtu_addressed6 c 576#usize e4 e6 st.groups4 st.groups6 (wire p.val)).mp ha576)
           simp only [hfusF, Bool.false_eq_true, ↓reduceIte]
         · simp only [hst]; rfl
     | Ok hdr =>
@@ -373,14 +373,14 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
                   40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) ∧
                 v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 6) := fun h => hc h.1
             rw [ite_eq_right hneg] at hmean; cases hmean
-          have ha576 : Addressed6 (hostOf { c with mtu := 576#usize } e4 e6 g4 g6) (wire p.val) := by
-            rw [addressed6_iff { c with mtu := 576#usize } e4 e6 g4 g6 hCfg576 (wire p.val)]
+          have ha576 : Addressed6 (hostOf { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6) (wire p.val) := by
+            rw [addressed6_iff { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 hCfg576 (wire p.val)]
             have hsw : source6 (wire p.val) = natBytes 16 hdr.source.val := by
               rw [source6_eq _ h40]; exact congrArg (natBytes 16) hsrc_eq.symm
             have hdw : destination6 (wire p.val) = natBytes 16 hdr.destination.val := by
               rw [destination6_eq _ h40]; exact congrArg (natBytes 16) hdst_eq.symm
             rw [hsw, hdw]; exact ⟨hsok_iff.mp hst, hfus_val.symm⟩
-          exact hUnaddr ((hostOf_with_mtu_addressed6 c 576#usize e4 e6 g4 g6 (wire p.val)).mp ha576)
+          exact hUnaddr ((hostOf_with_mtu_addressed6 c 576#usize e4 e6 st.groups4 st.groups6 (wire p.val)).mp ha576)
         simp only [hfusF, Bool.false_eq_true, ↓reduceIte]
       · simp only [hst]; rfl
   have harr : (ipTakes R MB).arrive s now (.Packet (.Ipv6 p mc)) = ok (.Done, s1) := by
@@ -391,12 +391,12 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
                let c0 ← cast6 mc
                v6.arrive mem { s with host := h0 } (callNow now) c0 p) = _
     rw [hsetOk, bind_tc_ok, hcast6, bind_tc_ok, ← hs1Eq]; exact hv6Done
-  have hstep6 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1 :=
+  have hstep6 : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1 :=
     ⟨Or.inl ⟨fun ⟨_, _, ha, _⟩ => hUnaddr ha.2.1, fun ⟨_, ha⟩ => hUnaddr ha.2.1⟩, rfl⟩
   let ev6 : IpEvolvedEv := .normal (.recv6 (wire p.val) mc .none)
-  have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six
-  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ (pre ++ [ev6])) { st with q := q1 } := by
     rcases hpreCase with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, _, hStepA⟩
     · simpa [ev6] using atSt.snoc_normal hstep6 (by intro hr; cases hr)
@@ -404,7 +404,7 @@ theorem ipNativeEvolvedAt_arrive_v6_unaddressed_of_lt_576
           (l ++ [.normal (.age (callNow now).val k4 k6)]) ++ [ev6] by simp]
       exact .snoc (atSt.snoc_normal hStepA (by intro hr; cases hr))
         ⟨q1, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
-          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q1 _ q1
+          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q1
           rw [hHost1]; exact hstep6), rfl⟩
   have hRunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev6])) { st with q := q1 } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns1
@@ -506,13 +506,13 @@ theorem ipNativeEvolvedRel_arrive_full_range
       cases pkt with
       | Failure f => exact ipNativeEvolvedRel_notice_failure now f ⟨c, e4, e6, r4, r6, st, atSt⟩
       | Ipv4 p link =>
-        by_cases hcase : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∨ s.host.acquiring4 ≠ .No
+        by_cases hcase : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) ∨ s.host.acquiring4 ≠ .No
         · exact (lowOb hlt).v4Addressed now p link atSt hlt ready hcase
-        · have h1 : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := fun ha => hcase (Or.inl ha)
+        · have h1 : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) := fun ha => hcase (Or.inl ha)
           have h2 : s.host.acquiring4 = .No := Classical.byContradiction fun hne => hcase (Or.inr hne)
           exact ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576 now p link atSt hlt h2 h1
       | Ipv6 p mc =>
-        by_cases haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)
+        by_cases haddr : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)
         · exact (lowOb hlt).v6MulticastAccepted now p mc atSt hlt ready haddr
         · have hMono6 : r6 = [] ∨ s.host.now.val ≤ (callNow now).val := by
             rcases ready.monoRoutes with ⟨_, h6⟩ | hle

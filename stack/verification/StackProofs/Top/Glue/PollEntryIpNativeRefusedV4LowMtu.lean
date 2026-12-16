@@ -343,7 +343,7 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
   have clock : s'.host.now.val = eff.val := by
     change host'.now.val = eff.val
     rw [refused.now_kept]
-  have inv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q0 := refused.inv
+  have inv' : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q0 := refused.inv
   obtain ⟨k4, k6, qa, hStepA, hInvA, hShapeA⟩ :=
     inv'.age_step eff.val (by change st.q.aged ≤ eff.val; rw [atSt.aged]; exact heff_ge)
       (by rw [clock])
@@ -358,20 +358,20 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
   let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
   let eva : IpEvolvedEv := .normal (.age eff.val k4 k6)
   let evr : IpEvolvedEv := .normal (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe)
-  have handBack : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+  have handBack : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
       (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) q0 := by
     cases which <;> exact refused.step
-  have hRunsR : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+  have hRunsR : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [evr]) st0 := atSt.snoc_normal handBack (by simp [Whole.Ev.Reconfig])
-  have hHost0 : st0.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHost0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase inv'.six
-  have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+  have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [evr, eva]) { st with q := qa } := by
     rw [show l ++ [evr, eva] = (l ++ [evr]) ++ [eva] by simp]
     exact .snoc hRunsR ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (st0.hostConfig c₀ g4 g6) ipChoices q0 _ qa
+      change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
       rw [hHost0]; exact hStepA), rfl⟩
   have hRunInitR : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evr, eva]) { st with q := qa } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsA

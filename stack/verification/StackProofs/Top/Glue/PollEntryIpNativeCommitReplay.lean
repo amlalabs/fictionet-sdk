@@ -50,15 +50,15 @@ theorem IpNativeEvolvedAt.commit_of_native_readback
         owed := st.q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
         pmtu4 := ⟨st.q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
         six := six' } }
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [ev]) st' := by
     refine .snoc atSt.runs ?_
-    change IpEvolvedStep c₀ g4 g6 st ev st'
+    change IpEvolvedStep c₀ st ev st'
     exact ⟨rfl, hDefR, rfl⟩
   have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRuns'
-  have hCfgBase' : c' = { c₀ with gateway4 := st'.gateway4, gateway6 := c'.gateway6 } := by
+  have hCfgBase' : c' = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c'.gateway6 } := by
     show { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six } = _
     rw [atSt.cfgBase]
   refine ⟨st', {

@@ -27,12 +27,12 @@ section RoutedLiftPrepareStages
 variable {R MB : Usize}
 
 theorem ipNativeRouted_runs_append
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {initial : IpEvolvedState → Prop}
     {l es : List IpNativeRoutedEv} {st st' : IpEvolvedState}
-    (h1 : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀ g4 g6) l st)
-    (h2 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) es st') :
-    Machines.Rfc.Runs initial (IpNativeRoutedStep c₀ g4 g6) (l ++ es) st' := by
+    (h1 : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀) l st)
+    (h2 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st') :
+    Machines.Rfc.Runs initial (IpNativeRoutedStep c₀) (l ++ es) st' := by
   induction h2 with
   | nil hi => subst hi; simpa using h1
   | snoc _ hs ih => rw [← List.append_assoc]; exact ih.snoc hs
@@ -42,10 +42,10 @@ theorem runs_native_normal_to_routed
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {st : IpEvolvedState} {es : List Whole.Ev} {q' : Whole.State}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q')
     (hNr : ∀ e ∈ es, ¬ e.Reconfig) :
-    Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) (es.map (fun e => .evolved (.normal e))) { st with q := q' } := by
+    Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es.map (fun e => .evolved (.normal e))) { st with q := q' } := by
   induction hRuns with
   | nil hi => subst hi; exact .nil rfl
   | @snoc pre q0 q1 e hpre hs ih =>
@@ -57,11 +57,11 @@ theorem runs_native_normal_to_routed
       | nil hi => subst hi; rfl
       | snoc _ hs0 ih0 =>
         rw [Whole.step_six hs0]; exact ih0 (fun x hx => hnr_pre x (List.mem_append_left _ hx))
-    have hHost0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have hHost0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hsix]; exact hHost
     rw [List.map_append, List.map_singleton]
     exact (ih hnr_pre).snoc ⟨q1, (Whole.hostStep_iff hnr_e).2 (by
-      change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q0 e q1
+      change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀) ipChoices q0 e q1
       rw [hHost0]; exact hs), rfl⟩
 
 /-- Restore the original route table across consecutive native owed drops. -/
@@ -102,13 +102,13 @@ structure RoutedPrepareStagesPostFor
     (o : Option (layer.Header (Frame U32))) (s3 : StackDriven.IpState R MB)
     (st1 st2 : IpEvolvedState) (E : List IpNativeRoutedEv) : Prop where
   prep_ok : (ipTakes R MB).LayerInst.prepare s now = ok (o, s3)
-  runs_E : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀ g4 g6) (l ++ E) st2
+  runs_E : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀) (l ++ E) st2
   sil_E : ∀ e ∈ E, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
     ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some (callNow now).val
   meta_eq : st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
     st2.routes6 = st.routes6 ∧ st2.q.six = st.q.six ∧ st2.q.paths.routes = st.q.paths.routes
   aged_nil : E = [] → st2.q.aged = st.q.aged
-  hostConfig2 : st2.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6
+  hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 g4 g6
   inv3 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s3 st2.q
   inv6_2 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st2.q.reasm
   redir_eq : redirOf s3.host = redirOf s.host
@@ -140,7 +140,7 @@ abbrev RoutedPrepareStagesPost
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (st : IpEvolvedState) (now : U64)
     (o : Option (layer.Header (Frame U32))) (s3 : StackDriven.IpState R MB)
     (st1 st2 : IpEvolvedState) (E : List IpNativeRoutedEv) : Prop :=
-  RoutedPrepareStagesPostFor c₀ g4 g6 (ipEvolvedStart c₀ e4₀ six₀ ctor)
+  RoutedPrepareStagesPostFor c₀ g4 g6 (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
     c e4 e6 r4 r6 s l st now o s3 st1 st2 E
 
 /-- Stages 1–7 of `Ip.prepare` over `IpNativeRoutedAt` under ONLY
@@ -154,11 +154,11 @@ theorem ipNativeRouted_prepare_stages_from
     (now : U64)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
-    (hCfg : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (hCfg : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (hAddr : st.addrs4 = e4) (hR4 : st.routes4 = r4) (hR6 : st.routes6 = r6)
     (hSpec : IpLayerRuns.SpecInv st.q)
-    (runs : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀ g4 g6) l st)
+    (runs : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀) l st)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (hClk : s.host.now.val ≤ callTime now) :
     ∃ o s3 st1 st2 E,
@@ -235,7 +235,7 @@ theorem ipNativeRouted_prepare_stages_from
         Host.path_mtu_clock (ipMem R MB) h0p (callNow now) = ok h0c ∧
         h0c = { h0r with now := h0c.now, ident4_wake := idWake } ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h0c } st_a.q ∧
-        Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) es_age st_a ∧
+        Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es_age st_a ∧
         (∀ e ∈ es_age, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
           ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some (callNow now).val) ∧
         (st_a.gateway4 = st.gateway4 ∧ st_a.addrs4 = st.addrs4 ∧ st_a.routes4 = st.routes4 ∧
@@ -256,9 +256,9 @@ theorem ipNativeRouted_prepare_stages_from
       have hinv_c := hinv0p.with_now h0p_le hcall_lt
       obtain ⟨k4, k6, qa, hStepA, hInvA, hqaEq⟩ :=
         hinv_c.age_step (callNow now).val (Nat.le_trans hinv.agedLe (by omega)) le_rfl
-      have hStepNat : IpNativeRoutedStep c₀ g4 g6 st (.evolved (.normal (.age (callNow now).val k4 k6))) { st with q := qa } :=
+      have hStepNat : IpNativeRoutedStep c₀ st (.evolved (.normal (.age (callNow now).val k4 k6))) { st with q := qa } :=
         ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ qa; rw [hHost]; exact hStepA), rfl⟩
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qa; rw [hHost]; exact hStepA), rfl⟩
       have hqa_aged_val : qa.aged = (callNow now).val := by rw [hqaEq]
       refine ⟨{ h0p with now := callNow now }, { st with q := qa }, [.evolved (.normal (.age (callNow now).val k4 k6))],
         by rw [IpLayerPmtu.path_mtu_clock_eq, ite_eq_left learned, htickPost.run, bind_ok]; rfl,
@@ -271,7 +271,7 @@ theorem ipNativeRouted_prepare_stages_from
         idPost, hinv0p, .nil rfl, (fun _ h => nomatch h),
         ⟨rfl, rfl, rfl, rfl, rfl⟩, (fun h6 => absurd (by simp [h6]) learned),
         (fun h6 => absurd (by simp [h6]) learned), h0p_or, le_rfl, fun h => absurd rfl h⟩
-  have hHost_a : st_a.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHost_a : st_a.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [hqa_shape.1, hqa_shape.2.1, show st_a.q.six = st.q.six by rw [hqa_shape.2.2.2.2]]; exact hHost
   have hc_le : h0c.now.val ≤ (callNow now).val := hc_or.elim (fun h1 => by rw [h1]; omega) (fun h1 => by rw [h1])
@@ -282,7 +282,7 @@ theorem ipNativeRouted_prepare_stages_from
       ∃ h1 st1 es_drop,
         (if h0c.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) h0c (callNow now) else ok h0c) = ok h1 ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h1 } st1.q ∧
-        Machines.Rfc.Runs (· = st_a) (IpNativeRoutedStep c₀ g4 g6) es_drop st1 ∧
+        Machines.Rfc.Runs (· = st_a) (IpNativeRoutedStep c₀) es_drop st1 ∧
         (∀ e ∈ es_drop, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
           ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some (callNow now).val) ∧
         (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.routes4 = st.routes4 ∧
@@ -405,7 +405,7 @@ theorem ipNativeRouted_prepare_stages_from
           exact UScalar.eq_of_val_eq (by rw [P.now_eq hd, hmin]; exact Nat.max_eq_left hc_le)),
         fun _ => ⟨P.entries, P.active, P.entries_read, P.active_read, hpf⟩, owedOfLeft⟩
   have h1_le : h1.now.val ≤ (callNow now).val := h1_or.elim (fun h1' => by rw [h1']; omega) (fun h1' => by rw [h1'])
-  have hHost1 : st1.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHost1 : st1.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [hst1_meta.1, hst1_meta.2.1, show st1.q.six = st_a.q.six by rw [hst1_meta.2.2.2.2],
         show st_a.q.six = st.q.six by rw [hqa_shape.2.2.2.2]]; exact hHost
@@ -432,7 +432,7 @@ theorem ipNativeRouted_prepare_stages_from
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s2 st2.q ∧
         ReasmV6Inv (hostOf c e4 e6 g4 g6) st2.q.reasm ∧
         redirOf s2.host = redirOf s.host ∧
-        Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀ g4 g6) es_exp st2 ∧
+        Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀) es_exp st2 ∧
         (∀ e ∈ es_exp, ipNativeRoutedBelow c₀ e = [] ∧ ipNativeRoutedAbove c₀ e = [] ∧
           ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some (callNow now).val) ∧
         (st2.gateway4 = st.gateway4 ∧ st2.addrs4 = st.addrs4 ∧ st2.routes4 = st.routes4 ∧
@@ -597,7 +597,7 @@ theorem ipNativeRouted_prepare_stages_from
         pmax := hinv2.pmax.frame rfl rfl rfl
         routeCache := ⟨hinv2.routeCache.last4_empty, hinv2.routeCache.last6_valid⟩ }
   let E := es_age ++ es_drop ++ es_exp
-  have hrun_E : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀ g4 g6) (l ++ E) st2 := by
+  have hrun_E : Machines.Rfc.Runs initial (IpNativeRoutedStep c₀) (l ++ E) st2 := by
     have h1 := ipNativeRouted_runs_append runs hrun_a
     have h2 := ipNativeRouted_runs_append h1 hrun_d
     have h3 := ipNativeRouted_runs_append h2 hrun_e
@@ -609,7 +609,7 @@ theorem ipNativeRouted_prepare_stages_from
     · exact hsil_a e h1
     · exact hsil_d e h2
     · exact hsil_e e h3
-  have hHost2 : st2.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHost2 : st2.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hst2_meta.1, hst2_meta.2.1, hst2_meta.2.2.2.2.1]; exact hHost
   have hnow_le_call : s.host.now.val ≤ (callNow now).val := by rw [hcall_eq]; exact hClk
   have hE_moves_now : E ≠ [] → s2.host.now = callNow now := by

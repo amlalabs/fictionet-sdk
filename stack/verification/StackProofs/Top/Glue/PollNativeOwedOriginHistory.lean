@@ -21,11 +21,11 @@ inductive OwedOriginHistory
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) : List IpNativeRoutedEv → IpEvolvedState →
       List OwedWireOrigin → List OwedWireOrigin → Prop where
-  | start {state} (initial : ipEvolvedStart c₀ e4₀ six₀ (fun _ => True) state) :
+  | start {state} (initial : ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True) state) :
       OwedOriginHistory c₀ e4₀ g4 g6 six₀ [] state [] []
   | snoc {log before after event sent pending emitted remaining}
       (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log before sent pending)
-      (step : IpNativeRoutedStep c₀ g4 g6 before event after)
+      (step : IpNativeRoutedStep c₀ before event after)
       (selection : (emitted ++ remaining).Sublist
         (pending ++ ((owedMade event).map owedWire).zipIdx (originatedWires log).length))
       (emission : emitted.map Prod.fst = (owedSent event).map owedWire)
@@ -150,8 +150,8 @@ theorem OwedOriginHistory.step_of_split
     (split : log = prior ++ event :: later) :
     ∃ pre post priorSent priorPending,
       OwedOriginHistory c₀ e4₀ g4 g6 six₀ prior pre priorSent priorPending ∧
-      IpNativeRoutedStep c₀ g4 g6 pre event post ∧
-      Machines.Rfc.Runs (· = post) (IpNativeRoutedStep c₀ g4 g6) later state := by
+      IpNativeRoutedStep c₀ pre event post ∧
+      Machines.Rfc.Runs (· = post) (IpNativeRoutedStep c₀) later state := by
   induction history generalizing prior later with
   | start _ =>
     have length := congrArg List.length split
@@ -186,8 +186,8 @@ theorem OwedOriginHistory.creation_step
       entry.2 = (prior.flatMap owedMade).length + localIndex ∧
       (owedMade event)[localIndex]? = some frame ∧ owedWire frame = entry.1 ∧
       OwedOriginHistory c₀ e4₀ g4 g6 six₀ prior pre priorSent priorPending ∧
-      IpNativeRoutedStep c₀ g4 g6 pre event post ∧
-      Machines.Rfc.Runs (· = post) (IpNativeRoutedStep c₀ g4 g6) later state := by
+      IpNativeRoutedStep c₀ pre event post ∧
+      Machines.Rfc.Runs (· = post) (IpNativeRoutedStep c₀) later state := by
   obtain ⟨prior, event, later, localIndex, frame, split, ordinal, created, wire⟩ :=
     history.origin_of_mem member
   obtain ⟨pre, post, priorSent, priorPending, earlier, creates, finishes⟩ :=

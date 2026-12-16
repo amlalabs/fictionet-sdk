@@ -67,7 +67,7 @@ theorem ipNativeRoutedAt_arrive_v6_fragment
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))
     (fragment : header.tail = .Fragment offset)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   let mem := ipMem R MB
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -88,17 +88,17 @@ theorem ipNativeRoutedAt_arrive_v6_fragment
     ipNativeRoutedAt_arrive_v6_clock_prelude now atSt (Or.inr admittedNow)
   let st1 : IpEvolvedState := { st with q := q1 }
   have anyStart {es : List IpNativeRoutedEv} {last : IpEvolvedState}
-      (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) es last) :
+      (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) es last) :
       IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ es last :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
-  have host1 : st1.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have host1 : st1.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold st1 IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase inv1.six
-  have runs1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) (l ++ pre) st1 := by
+  have runs1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ pre) st1 := by
     rcases prelude with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, _, step⟩
     · simpa [st1] using atSt.runs
     · refine atSt.runs.snoc ⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ q1
+      change Whole.Step (st.hostConfig c₀) ipChoices st.q _ q1
       rw [atSt.hostConfig_eq]; exact step
   have preTimed : ∀ e ∈ pre, r.time e = some t := by
     intro e mem
@@ -132,7 +132,7 @@ theorem ipNativeRoutedAt_arrive_v6_fragment
       native_v6_arrive_fragment_dispatch inv1 (callNow now) link p header offset decode fragment addressed]
     exact gathered
   have run := gather.run
-  have runs2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+  have runs2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ (pre ++ es)) { st with q := q' } := by
     rw [← List.append_assoc]; exact runs_append_list runs1 run.runs
   have timed : r.At t (pre ++ es) := by
@@ -174,7 +174,7 @@ theorem ipNativeRoutedAt_arrive_v6_fragment
     exact ⟨more, fun _ => related, by rw [clock]; exact atTime, by rw [clock]; exact onTime,
       (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩
   · have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-    have host2 : ({ st with q := q' } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have host2 : ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       rw [← host1]; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [run.six]
     have now2 : s'.host.now.val = r.latest (l ++ (pre ++ es)) := by
       refine Nat.le_antisymm ?_ (by rw [time2, callNowT]; exact latest_le)

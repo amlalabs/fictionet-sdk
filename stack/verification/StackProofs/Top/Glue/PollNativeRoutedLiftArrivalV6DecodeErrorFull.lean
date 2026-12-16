@@ -52,21 +52,21 @@ theorem ipNativeRoutedAt_arrive_v6_decode_error
   obtain ⟨s1, q1, pre, setRun, s1Eq, inv1, reasm1, routes1, prelude⟩ :=
     ipNativeRoutedAt_arrive_v6_clock_prelude now atSt (Or.inr admittedNow)
   let st1 := { st with q := q1 }
-  have initRuns {es state} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeRoutedStep c₀ g4 g6) (l ++ es) state) : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) state :=
+  have initRuns {es state} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeRoutedStep c₀) (l ++ es) state) : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) state :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
   have configAt {q' : Whole.State} {s' : StackDriven.IpState R MB}
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q') :
-      ({ st with q := q' } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
+      ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase inv.six
-  have preRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeRoutedStep c₀ g4 g6) (l ++ pre) st1 := by
+  have preRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeRoutedStep c₀) (l ++ pre) st1 := by
     rcases prelude with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, _, step⟩
     · simpa [st1] using atSt.runs
     · refine .snoc atSt.runs ⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ q1
+      change Whole.Step (st.hostConfig c₀) ipChoices st.q _ q1
       rw [atSt.hostConfig_eq]
       exact step
   have preAt : r.At t pre := by
@@ -96,9 +96,9 @@ theorem ipNativeRoutedAt_arrive_v6_decode_error
     rw [setRun, bind_tc_ok, castRun, bind_tc_ok, ← s1Eq]
     exact native
   have finish {es : List IpNativeRoutedEv} {q' : Whole.State} {s' : StackDriven.IpState R MB} {xs : List IpEv}
-      (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+      (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ es) { st with q := q' })
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q')
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
       (routes : q'.paths.routes = st.q.paths.routes) (reasm : q'.reasm = st.q.reasm)
       (kept : Kept r RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
       (nowEq : s'.host.now.val = r.latest (l ++ es)) (aged : q'.aged = s'.host.now.val)
@@ -117,11 +117,11 @@ theorem ipNativeRoutedAt_arrive_v6_decode_error
   rcases native_v6_arrive_decode_error_dispatch inv1 (callNow now) p mc refusal decode with ⟨quiet, step⟩ |
     ⟨problem, h40, version, addressed, decoded, code, pointer, group, dispatch⟩
   · let ev : IpNativeRoutedEv := .evolved (.normal (.recv6 (wire p.val) mc .none))
-    have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+    have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ (pre ++ [ev])) st1 := by
       rw [← List.append_assoc]
       refine preRuns.snoc ⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (st1.hostConfig c₀ g4 g6) ipChoices q1 _ q1
+      change Whole.Step (st1.hostConfig c₀) ipChoices q1 _ q1
       rw [configAt inv1]
       exact step
     have kept : Kept r RfcFormIpReading.ipReading (l ++ (pre ++ [ev])) (h ++ [.below b]) := by
@@ -157,13 +157,13 @@ theorem ipNativeRoutedAt_arrive_v6_decode_error
     have control : r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) := by
       intro endState runs
       have eq := ipNativeRoutedRuns_det atSt.runsInit runs
-      have cfg : endState.hostConfig c₀ g4 g6 = st.hostConfig c₀ g4 g6 := by
+      have cfg : endState.hostConfig c₀ = st.hostConfig c₀ := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [← eq.1, ← eq.2.1, ← eq.2.2.2.2.2.2]
       rw [cfg, atSt.hostConfig_eq]
       simpa [b, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
-        (show (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨
-            (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) e) from
+        (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
+            (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
           Or.inr ⟨_, decoded⟩)
     have kept : Kept r RfcFormIpReading.ipReading (l ++ pre) (h ++ [.offered b]) := by
       rcases prelude with ⟨rfl, _, _⟩ | ⟨k4, k6, rfl, _, _, _, _⟩ <;>
@@ -186,31 +186,31 @@ theorem ipNativeRoutedAt_arrive_v6_decode_error
       (by rw [qAged, preClock.2.1]; exact preClock.2.2) (by rw [ended])
     let age : IpNativeRoutedEv := .evolved (.normal (.age t k4 k6))
     let es := pre ++ (dropEvents ++ [ev, age])
-    have dropped : Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀ g4 g6) dropEvents st2 :=
+    have dropped : Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀) dropEvents st2 :=
       runs_native_normal_to_routed (configAt inv1) dropsRun (by
         intro event member
         obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
         simp [Whole.Ev.Reconfig])
     have appendDrops := runs_append_list preRuns dropped
-    have rejected : IpNativeRoutedStep c₀ g4 g6 st2 ev st3 := by
-      change IpNativeEvolvedStep c₀ g4 g6 st2 (.routed rejectEvent t none sg6) st3
+    have rejected : IpNativeRoutedStep c₀ st2 ev st3 := by
+      change IpNativeEvolvedStep c₀ st2 (.routed rejectEvent t none sg6) st3
       refine ⟨by simp [rejectEvent, Whole.Ev.Reconfig], Or.inr rfl, (fun _ impossible => by cases impossible),
         ?_, q3, ?_, rfl⟩
       · intro gw selection
         change ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t (some gw.bv)
         rw [atSt.routes6Eq]
         exact selected gw selection
-      · have hcfg : st2.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+      · have hcfg : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
           unfold st2 IpEvolvedState.hostConfig IpEvolvedState.hosts
           rw [atSt.addrs4Eq, show q2.six = q1.six by rw [q2Eq]]
           exact hostsOfConfig_now atSt.cfgBase inv1.six
         rw [hcfg]
         simpa only [rejectEvent, ← castRead] using reject
-    have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-        (IpNativeRoutedStep c₀ g4 g6) (l ++ es) { st with q := qa } := by
+    have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+        (IpNativeRoutedStep c₀) (l ++ es) { st with q := qa } := by
       rw [show l ++ es = (((l ++ pre) ++ dropEvents) ++ [ev]) ++ [age] by simp [es, List.append_assoc]]
       refine .snoc (.snoc appendDrops rejected) ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (st3.hostConfig c₀ g4 g6) ipChoices q3 _ qa
+      change Whole.Step (st3.hostConfig c₀) ipChoices q3 _ qa
       rw [configAt inv']
       exact ageStep
     have dropsBelow : dropEvents.flatMap (ipNativeRoutedBelow c₀) = [] := by

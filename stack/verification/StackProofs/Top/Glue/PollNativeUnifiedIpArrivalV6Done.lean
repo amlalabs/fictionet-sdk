@@ -41,11 +41,11 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))) → Upward → Prop)
     (receive : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 →
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
       let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
       ∃ u out, readback u out ∧
         v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (u.elim .Done .Up, s1) ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.recv6 (wire p.val) mc out) q1 ∧
+        Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q1 (.recv6 (wire p.val) mc out) q1 ∧
         List.Forall₂ RfcFormIpReading.ipReading.up
           (ups ((.below (.Packet (.Ipv6 p mc)) :: answer (u.elim .Done .Up)) : List IpEv))
           (ipNativeRoutedUp c₀ (.evolved (.normal (.recv6 (wire p.val) mc out))))) :
@@ -81,18 +81,18 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
   let ev : IpNativeRoutedEv := .evolved (.normal (.recv6 (wire p.val) mc out))
   have normal {q q' : Whole.State} {e : Whole.Ev}
       (six : q.six = q0.six) (ordinary : ¬ e.Reconfig)
-      (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') :
-      IpNativeRoutedStep c₀ g4 g6 { st with q := q } (.evolved (.normal e)) { st with q := q' } := by
+      (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q e q') :
+      IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal e)) { st with q := q' } := by
     refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
-    have config : ({ st with q := q } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have config : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq, six]
       exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
-    change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q e q'
+    change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q e q'
     rwa [config]
   have recv := normal modelSix (by simp [Whole.Ev.Reconfig] : ¬ (Whole.Ev.recv6 (wire p.val) mc out).Reconfig) step
   have facts :
-      Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀ g4 g6) (pre ++ [ev]) { st with q := q1 } ∧
+      Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀) (pre ++ [ev]) { st with q := q1 } ∧
       (∀ e ∈ pre ++ [ev], IpNativeRoutedEv.PreservesSix e) ∧
       r.At (r.clock l now) (pre ++ [ev]) ∧
       s1.host.now.val = r.latest (l ++ (pre ++ [ev])) ∧ q1.aged = s1.host.now.val := by
@@ -110,8 +110,8 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
         exact atSt.aged
     · let ageEv : IpNativeRoutedEv := .evolved (.normal (.age (callNow now).val k4 k6))
       have ageRun := normal rfl (by simp [Whole.Ev.Reconfig] : ¬ (Whole.Ev.age (callNow now).val k4 k6).Reconfig) ageStep
-      have initial : Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀ g4 g6) [] st0 := .nil rfl
-      have agedRun : Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀ g4 g6) [ageEv] { st with q := q1 } := by
+      have initial : Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀) [] st0 := .nil rfl
+      have agedRun : Machines.Rfc.Runs (· = st0) (IpNativeRoutedStep c₀) [ageEv] { st with q := q1 } := by
         simpa only [List.nil_append] using initial.snoc ageRun
       refine ⟨.snoc agedRun recv,
         by simp [ev, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig], ?_, ?_,
@@ -166,11 +166,11 @@ theorem IpNativeUnifiedAt.arrive_v6_done
     (now : U64) (p : Slice U8) (mc : Bool)
     (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
     (done : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 →
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
       let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
       v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (.Done, s1) ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1) :
-    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+      Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1) :
+    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
       (ctor := ctor) s l h now p mc := by
   unfold IpNativeUnifiedV6Done
   obtain ⟨u, out, s', es, q', ⟨eq, _⟩, actual, six, limits, reached, timed, onTime⟩ :=
@@ -187,8 +187,8 @@ theorem IpNativeUnifiedAt.arrive_v6_unaddressed
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (now : U64) (p : Slice U8) (mc : Bool)
     (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
-    (unaddressed : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
-    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+    (unaddressed : ¬ Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
+    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
       (ctor := ctor) s l h now p mc :=
   atSt.arrive_v6_done now p mc monotone
     (fun inv => native_v6_arrive_unaddressed_routed inv (callNow now) p mc unaddressed)
@@ -203,11 +203,11 @@ theorem IpNativeUnifiedAt.arrive_v6_terminal
     (header : fictionet_proto_ip.ipv6.Packet)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val))
     (terminal : (∃ at_, header.tail = .NoNext at_) ∨
       (∃ pr at_, header.tail = .Ipsec pr at_) ∨
       (∃ pr at_, header.tail = .Upper pr at_ ∧ U32.max < header.end.val)) :
-    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
+    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
       (ctor := ctor) s l h now p mc :=
   atSt.arrive_v6_done now p mc monotone
     (fun inv => native_v6_arrive_terminal_routed inv (callNow now) p mc header decode addressed terminal)

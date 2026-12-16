@@ -49,7 +49,7 @@ theorem IpNativeEvolvedAt.hostConfig_eq
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [atSt.addrs4Eq]
   exact hostsOfConfig_now atSt.cfgBase atSt.inv.six
@@ -73,12 +73,12 @@ theorem IpNativeEvolvedAt.snoc_normal
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     {st : IpEvolvedState} {q' : Whole.State} {ev : Whole.Ev}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q ev q')
+    (hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q')
     (hNr : ¬ ev.Reconfig) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [.normal ev]) { st with q := q' } :=
   .snoc atSt.runs ⟨q', (Whole.hostStep_iff hNr).2 (by
-    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q ev q'
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [atSt.hostConfig_eq]; exact hStep), rfl⟩
 
 private theorem native_forall₂_snoc {α β : Type} {R : α → β → Prop}
@@ -140,7 +140,7 @@ theorem IpNativeEvolvedRel.set_acquiring4_step
       { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRuns'
-  have hInv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q' := { atSt.inv with
+  have hInv' : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := { atSt.inv with
     pmax := atSt.inv.pmax.frame rfl rfl rfl
     routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
     acquiring4 := by cases enabled <;> rfl }
@@ -270,9 +270,9 @@ theorem ipNativeEvolvedRel_call_pathTooBig
   have hfam : ∃ s' q',
       Ip.path_too_big (ipMem R MB) { s with host := { s.host with now := eff } } now t = ok s' ∧
       s'.host.now = eff ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa
+      Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qa
         (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) q' ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ q'.reasm = qa.reasm ∧ q'.aged = qa.aged := by
+      IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' ∧ q'.reasm = qa.reasm ∧ q'.aged = qa.aged := by
     cases hdest : t.destination with
     | V4 d => exact ipNativeEvolvedInv_path_report_v4 now t d hdest hInvA (by rw [hShapeA]) hnowT
     | V6 d => exact ipNativeEvolvedInv_path_report_v6 now t d hdest hInvA (by rw [hShapeA]) hnowT
@@ -280,14 +280,14 @@ theorem ipNativeEvolvedRel_call_pathTooBig
   let eva : IpEvolvedEv := .normal (.age eff.val k4 k6)
   let evp : IpEvolvedEv := .normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t))
   have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
-  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInvA.six
-  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
     exact .snoc hRunsA ⟨q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices qa _ q'
+      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
       rw [hHostA]; exact hStepP), rfl⟩
   have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
@@ -445,7 +445,7 @@ theorem ipNativeEvolvedRel_wake_spec
   obtain ⟨hlog, _⟩ := ipNativeEvolved_not_overdue_of_recoverable atSt.runsInit
     (fun k r0 hm _ => atSt.inv.sound k r0 hm) (r.latest l) hrec
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have hov : st.q.Overdue (st.hostConfig c₀ g4 g6) t := by
+  have hov : st.q.Overdue (st.hostConfig c₀) t := by
     by_contra hno
     exact hnot (ipNativeEvolved_recoverable_of_not_overdue atSt.runsInit hlog atSt.inv.heldNone
       (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) t hno)

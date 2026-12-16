@@ -69,7 +69,7 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
     (now : U64) (out : Slice U8) (size : out.length = hd.requested.bytes.val) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     ∃ selected : Option U32, ∃ s' out' dg,
-      let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none
+      let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none
       let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
       let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
       let after := { st.q with
@@ -79,14 +79,14 @@ theorem ipNativeEvolvedAt_wrap4_iff_cached_firstHop
       (wire out'.val).length = hd.requested.bytes.val ∧
       out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧ IpNativeStaticRoutes4Clean e4 r4 s' after.paths ∧
-      (IpNativeEvolvedStep c₀ g4 g6 st (.routed send st.q.aged selected none) { st with q := after } ↔
+      IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after ∧ IpNativeStaticRoutes4Clean e4 r4 s' after.paths ∧
+      (IpNativeEvolvedStep c₀ st (.routed send st.q.aged selected none) { st with q := after } ↔
         (direct cfg req.ipv6 req.source req.destination = false →
           st.q.paths.route (sendKey req) = some ⟨sendKey req, frame.nextHop⟩)) := by
   obtain ⟨selected, s', out', dg, wrap, _, bytes, payload, clock, longest, inv, cleanAfter, keyKept, branch⟩ :=
     ipNative_route4_wrap_of_offered_header atSt.inv atSt.aged destination header now out size
   let req := sendOf rq (wire (out.val.drop hd.len.val))
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none
+  let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
   let after := { st.q with

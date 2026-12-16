@@ -24,7 +24,7 @@ theorem ipNativeRoutedInv_end_slot6
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
@@ -46,7 +46,7 @@ theorem ipNativeRoutedInv_end_slot6
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
     ∃ h1 r1 owe,
       Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 } ∧
-      IpNativeRoutedStep c₀ g4 g6 st
+      IpNativeRoutedStep c₀ st
         (.evolved (.normal (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe)))
         { st with q := { st.q.owe st.q.paths owe with
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
@@ -65,7 +65,7 @@ theorem ipNativeRoutedInv_end_slot6
   let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
   let qV6 : Whole.State := { st.q with paths := { st.q.paths with routes := st.q.paths.routes.filter (fun e => e.key.ipv6) } }
   let stV6 : IpEvolvedState := { st with q := qV6 }
-  have hHostV6 : stV6.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := hHost
+  have hHostV6 : stV6.hostConfig c₀ = hostOf c e4 e6 g4 g6 := hHost
   obtain ⟨h1V6, r1, owe, post⟩ := ipNativeEvolvedInv_end_slot6 hHostV6 hinv.toEvolvedV6Only hinv6 atIdx eff
     heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv6 r_ent hmem hunf hexp_rfc hrcfg_to hreasm hmatch
   let h1 : StackHost R MB := restoreV4Host s.host h1V6
@@ -97,7 +97,7 @@ theorem ipNativeRoutedInv_end_slot6
       rw [hrf, bind_ok]
       simp only [h1, ← hh]
       rfl
-  have hstep_r : IpNativeRoutedStep c₀ g4 g6 st
+  have hstep_r : IpNativeRoutedStep c₀ st
       (.evolved (.normal (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe)))
       { st with q := { st.q.owe st.q.paths owe with
         reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
@@ -110,7 +110,7 @@ theorem ipNativeRoutedInv_end_slot6
       exact (congrArg IpEvolvedState.q hstEq).symm
     subst hq1_eq
     refine ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ _
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
     obtain ⟨r0, hm0, hk60, hto0, hunf0, hrep0, hqeq0⟩ := hhs
     exact ⟨r0, hm0, hk60, hto0, hunf0, hrep0, by
       have hh0 : (if st.q.held = some (keyOf (ss.val[atIdx.val]'hvl).key) then none else st.q.held) = st.q.held := by

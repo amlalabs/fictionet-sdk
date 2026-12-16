@@ -59,7 +59,7 @@ structure V4FragmentRoutedPost
   limit_last : s'.host.limit.last = s.host.limit.last
   after_pre : ∃ s1 q0 pre,
     ((pre = [] ∧ s1 = s ∧ q0 = st.q) ∨
-     (∃ ev, pre = [ev] ∧ IpNativeRoutedStep c₀ g4 g6 st ev { st with q := q0 } ∧
+     (∃ ev, pre = [ev] ∧ IpNativeRoutedStep c₀ st ev { st with q := q0 } ∧
        (ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
          ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some t) ∧
        s1.host.now.val = t)) ∧
@@ -77,7 +77,7 @@ theorem v4_fragment_routed
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
@@ -225,7 +225,7 @@ theorem v4_fragment_routed
     rw [hexp.redir_eq, hexp.paths_eq]; exact hns
   have hpre_ok :
       ((pre = [] ∧ s = s_o ∧ q = st.q) ∨
-     (∃ ev, pre = [ev] ∧ IpNativeRoutedStep c₀ g4 g6 st ev { st with q := q } ∧
+     (∃ ev, pre = [ev] ∧ IpNativeRoutedStep c₀ st ev { st with q := q } ∧
        (ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
          ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some t) ∧
        s.host.now.val = t)) := by
@@ -468,7 +468,7 @@ theorem v4_fragment_routed
               Or.inr ⟨.evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, {
                 step := fun st host _ _ start => by
                   refine ⟨_, (Whole.hostStep_iff (by intro hr; cases hr)).2 ?_, rfl⟩
-                  change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ _
+                  change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
                   rw [host, start]; exact hdrop_lift _ hdrop_ev
                 below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl
                 time_ok := Or.inl rfl, keepsSix := by intro hr; cases hr

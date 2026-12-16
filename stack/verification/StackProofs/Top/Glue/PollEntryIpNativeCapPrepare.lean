@@ -155,7 +155,7 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
       have hnow_same : s3.host.now = s.host.now := hstill.1
       have haged_same : st2.q.aged = s3.host.now.val := by
         rw [sp.aged_nil hE_nil, hnow_same]; exact atSt.aged
-      have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) (l ++ []) st2 := by
+      have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ []) st2 := by
         simpa [hE_nil] using sp.runs_E
       have hrunInit_nil : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_nil
@@ -183,10 +183,10 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
       let ageEv : IpEvolvedEv := .normal (.age (callNow now).val k4 k6)
       let es := E ++ [ageEv]
       let st_fin : IpEvolvedState := { st2 with q := q_fin }
-      have hStepNat : IpNativeEvolvedStep c₀ g4 g6 st2 ageEv st_fin :=
+      have hStepNat : IpNativeEvolvedStep c₀ st2 ageEv st_fin :=
         ⟨q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st2.hostConfig c₀ g4 g6) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
-      have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) (l ++ es) st_fin := by
+          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
+      have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st_fin := by
         rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
         exact sp.runs_E.snoc hStepNat
       have hrunInit_fin : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st_fin :=
@@ -204,7 +204,7 @@ theorem ipNativeEmptyRoutesCapRel_prepare_spec
         rw [IpLayerTop.latest_append, ← atSt.now_eq,
           cap_latest_all_some es (callNow now).val (fun e he => (hsil_es e he).2.2.2.2) (by simp [es]),
           hs3_call]; omega
-      have hInvFinCap : IpNativeCapInv c e4 e6 [] [] g4 g6 s3 q_fin :=
+      have hInvFinCap : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s3 q_fin :=
         sp.inv3.of_shadowStep rfl rfl hFinSix hInvFinSh
       exact ⟨es, st_fin, {
         cfgBase := by rw [show st_fin.gateway4 = st2.gateway4 from rfl, sp.meta_eq.1]; exact atSt.cfgBase

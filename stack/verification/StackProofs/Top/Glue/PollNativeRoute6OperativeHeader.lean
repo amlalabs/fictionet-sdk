@@ -66,7 +66,7 @@ theorem ipNativeEvolvedAt_header_never_v6
     rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
     · apply ipNativeEvolvedRel_never_clause_of_step atSt header
       intro _
-      have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+      have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
           (.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments) st.q := by
         apply Whole.StepSend6RefusedFacts.step
         refine ⟨fun pay hpay => ?_, rfl⟩
@@ -75,7 +75,7 @@ theorem ipNativeEvolvedAt_header_never_v6
           (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ bad => by cases bad)⟩
       exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments),
         ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,
         rfl, rfl, rfl, rfl, rfl⟩
@@ -91,11 +91,11 @@ theorem ipNativeEvolvedAt_header_never_v6
           ⟨true, RfcFormIpReading.ipAddrOf rq.source, natBytes 16 dst128.val, rq.tos.val⟩ := by
         simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, destination,
           RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, dst128, ← u128_from_be_bytes_wire]
-      have hno := ipNative_no_firstHop6_of_configuredHop6_none (e4 := e4) (g4 := g4) (g6 := g6)
+      have hno := ipNative_no_firstHop6_of_configuredHop6_none (e4 := e4) (g4 := st.groups4) (g6 := st.groups6)
         (src := RfcFormIpReading.ipAddrOf rq.source) (tos := rq.tos.val) atSt.inv.paths hConf
       apply ipNativeEvolvedRel_never_clause_of_step atSt header
       intro _
-      have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+      have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
           (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute) st.q := by
         apply Whole.StepSend6RefusedFacts.step
         refine ⟨fun pay _ => ?_, rfl⟩
@@ -107,7 +107,7 @@ theorem ipNativeEvolvedAt_header_never_v6
           (fun _ _ _ bad => by cases bad)⟩
       exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute),
         ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,
         rfl, rfl, rfl, rfl, rfl⟩
@@ -128,10 +128,10 @@ theorem ipNativeEvolvedAt_header_never_v6
           RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, dst128, ← u128_from_be_bytes_wire]
       apply ipNativeEvolvedRel_never_clause_of_step atSt header
       intro _
-      rcases ipNative_firstHop6_of_configuredHop6_some (e4 := e4) (g4 := g4) (g6 := g6)
+      rcases ipNative_firstHop6_of_configuredHop6_some (e4 := e4) (g4 := st.groups4) (g6 := st.groups6)
           (src := wire sa.val) (tos := rq.tos.val) atSt.inv.paths hConf with
           ⟨hop, hfh⟩ | ⟨gw, hlpm, hfh⟩
-      · have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+      · have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
             (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge) st.q := by
           apply Whole.StepSend6RefusedFacts.step
           refine ⟨fun pay hpay => ?_, rfl⟩
@@ -142,11 +142,11 @@ theorem ipNativeEvolvedAt_header_never_v6
             (fun _ _ _ bad => by cases bad)⟩
         exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge),
           ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-            change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+            change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
             rw [atSt.hostConfig_eq]
             exact hStep), rfl⟩,
           rfl, rfl, rfl, rfl, rfl⟩
-      · have hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gw))
+      · have hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none (some gw))
             ipChoices st.q (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge) st.q := by
           apply Whole.StepSend6RefusedFacts.step
           refine ⟨fun pay hpay => ?_, rfl⟩
@@ -218,18 +218,18 @@ theorem ipNativeEvolvedAt_header_v6_now
         hInv1.age_step (r.clock l now) hle_t (by rw [hs'Clock])
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [ev, eva]
-      have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-          (IpNativeEvolvedStep c₀ g4 g6) (l ++ [ev]) { st with q := q1 } :=
+      have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+          (IpNativeEvolvedStep c₀) (l ++ [ev]) { st with q := q1 } :=
         .snoc atSt.runs hStep1
-      have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6 =
-          hostOf c e4 e6 g4 g6 := by
+      have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ =
+          hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six
-      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-          (IpNativeEvolvedStep c₀ g4 g6) (l ++ es) { st with q := q2 } := by
+      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+          (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
         exact .snoc hRuns1 ⟨q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6)
+          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)
             ipChoices q1 _ q2
           rw [hHost1]; exact hStep2), rfl⟩
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
@@ -274,7 +274,7 @@ theorem ipNativeEvolvedAt_header_v6_now
             IpLayerTop.latest_singleton_some r eva (r.clock l now) hTA,
             Nat.max_self]
         rw [hEsLat, ← atSt.now_eq, ht_eq]; omega
-      have hV6_2 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm := by
+      have hV6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q2.reasm := by
         rw [hq2Eq]; exact atSt.v6_entries
       refine ⟨s', out', es, hwrap, by rw [hLenVal]; exact hdrop40,
         ⟨c, e4, e6, r4, r6, { st with q := q2 }, {

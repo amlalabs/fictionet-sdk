@@ -341,10 +341,10 @@ route commit (`.commit`), IPv6 link reconfiguration (`.configuredReconfig6`),
 both operative wraps (`.routedWrap4` and `.routedWrap6`), configured outputs,
 expiries, arrivals, and refusals. -/
 theorem ipNativeEvolvedStep_preserves_routes6Clean
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (clean : IpNativeStaticRoutes6Clean st.routes6 st.q.paths)
-    (step : IpNativeEvolvedStep c₀ g4 g6 st e st')
+    (step : IpNativeEvolvedStep c₀ st e st')
     (stepClean : IpNativeRoutes6CacheCleanStep st e st') :
     IpNativeStaticRoutes6Clean st'.routes6 st'.q.paths := by
   cases e with
@@ -363,7 +363,7 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
         · intro _ entry member
           simpa using (List.mem_filter.mp member).2
       | _ => simp [Whole.Ev.Reconfig] at hrc
-    · have hstep : Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q ev q' :=
+    · have hstep : Whole.Step (st.hostConfig c₀) ipChoices st.q ev q' :=
         (Whole.hostStep_iff hrc).1 hst
       by_cases empty : st.routes6 = []
       · rw [empty]; exact IpNativeStaticRoutes6Clean.of_empty _
@@ -385,8 +385,8 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
   | routedWrap6 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
     exact clean.of_same_routes rfl
-  | commit _ _ _ _ _ _ =>
-    obtain ⟨_, _, rfl⟩ := step
+  | commit _ =>
+    obtain ⟨_, rfl⟩ := step
     exact IpNativeStaticRoutes6Clean.of_routes_nil _ _ rfl
   | configuredOut _ _ =>
     obtain ⟨_, _, _, _, _, rfl⟩ := step
@@ -409,11 +409,11 @@ theorem ipNativeEvolvedRuns_routes6Clean
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeEvolvedStep c₀ g4 g6) l st)
+    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeEvolvedStep c₀) l st)
     (cleanSteps : ∀ pre e mid mid',
-      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) pre mid →
-      IpNativeEvolvedStep c₀ g4 g6 mid e mid' →
+      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) pre mid →
+      IpNativeEvolvedStep c₀ mid e mid' →
       (∃ post, l = pre ++ e :: post) →
       IpNativeRoutes6CacheCleanStep mid e mid') :
     IpNativeStaticRoutes6Clean st.routes6 st.q.paths := by

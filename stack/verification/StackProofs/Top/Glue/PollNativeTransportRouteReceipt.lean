@@ -20,8 +20,8 @@ variable {R MB : Usize}
 private theorem transport_route_shadow_config
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    ({ st with q := withShadowQSix st.q s.host.six e6 } : IpEvolvedState).hostConfig c₀ g4 g6 =
-      hostOf c e4 e6 g4 g6 := by
+    ({ st with q := withShadowQSix st.q s.host.six e6 } : IpEvolvedState).hostConfig c₀ =
+      hostOf c e4 e6 st.groups4 st.groups6 := by
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
   rw [atSt.addrs4Eq]
   exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
@@ -38,9 +38,9 @@ private theorem transport_route_restore_six
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {event : IpNativeRoutedEv} {q' : Whole.State}
     (preserves : event.PreservesSix)
-    (step : IpNativeRoutedStep c₀ g4 g6 { st with q := withShadowQSix st.q s.host.six e6 }
+    (step : IpNativeRoutedStep c₀ { st with q := withShadowQSix st.q s.host.six e6 }
       event { st with q := q' }) :
-    IpNativeRoutedStep c₀ g4 g6 st event { st with q := { q' with six := st.q.six } } := by
+    IpNativeRoutedStep c₀ st event { st with q := { q' with six := st.q.six } } := by
   have defaultEq : st.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter := by
     unfold Whole.Six.defaultRouter
     rw [atSt.inv.six.gateway, atSt.inv.six.router]
@@ -66,7 +66,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st ∧
       NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
       NativeTransportRoute4 st s.host.now.val req selected ∧
-      IpNativeRoutedStep c₀ g4 g6 st
+      IpNativeRoutedStep c₀ st
         (.evolved (.routedWrap4
           (.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent)
           s.host.now.val selected (redirOf s.host) evicted)) after := by
@@ -82,7 +82,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (run.symm.trans actual))
   have finalClock : shadow'.host.now = reached.host.now := (congrArg (·.host.now) sameShadow).symm
   have restored := transport_route_restore_six atSt (step := step) (by trivial)
-  have stepAt : IpNativeRoutedStep c₀ g4 g6 st
+  have stepAt : IpNativeRoutedStep c₀ st
       (.evolved (.routedWrap4 (.send4 shadow'.host.now.val 0 req
         (.sent (addrOf hd.requested.next_hop) [dg])
         [⟨addrOf hd.requested.next_hop, wire bytes.val, hd.requested.tos.val⟩] .sent)
@@ -112,7 +112,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
       hd.requested.next_hop = .V6 (core.num.U128.to_be_bytes hop) ∧
       ConfiguredHop6 c e6 r6 s.host.now (core.num.U128.from_be_bytes da) (some hop) ∧
       NativeTransportRoute6 st s.host.now.val req selected ∧
-      IpNativeRoutedStep c₀ g4 g6 st
+      IpNativeRoutedStep c₀ st
         (.evolved (.routedWrap6 (.send6 s'.host.now.val req [frame] .sent)
           s.host.now.val selected)) after := by
   intro req frame
@@ -135,7 +135,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (run.symm.trans actual))
   have finalClock : shadow'.host.now = reached.host.now := (congrArg (·.host.now) sameShadow).symm
   have restored := transport_route_restore_six atSt (step := step) (by trivial)
-  have stepAt : IpNativeRoutedStep c₀ g4 g6 st
+  have stepAt : IpNativeRoutedStep c₀ st
       (.evolved (.routedWrap6 (.send6 shadow'.host.now.val req
         [⟨addrOf hd.requested.next_hop, wire bytes.val, hd.requested.tos.val⟩] .sent)
         st.q.aged selected)) _ := restored
@@ -257,8 +257,8 @@ theorem IpNativeUnifiedRel.transport_wrap_route
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
     ∃ before after event,
-      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) l before ∧
-      IpNativeRoutedStep c₀ g4 g6 before event after ∧
+      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l before ∧
+      IpNativeRoutedStep c₀ before event after ∧
       NativeTransportFrameEvent s'.host.now.val s.host.now.val req frame event ∧
       NativeTransportRouteAt before event := by
   intro req frame

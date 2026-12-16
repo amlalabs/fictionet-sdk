@@ -38,7 +38,7 @@ variable {R MB : Usize}
 starting from initial emptiness indicator `hasR6`. -/
 def ipEvolvedLogHasRoutes6 : List IpEvolvedEv → Bool → Bool
   | [], hasR6 => hasR6
-  | .commit _ _ _ _ r6' _ :: rest, _ => ipEvolvedLogHasRoutes6 rest (!r6'.isEmpty)
+  | .commit change :: rest, _ => ipEvolvedLogHasRoutes6 rest (!change.routes6.isEmpty)
   | _ :: rest, hasR6 => ipEvolvedLogHasRoutes6 rest hasR6
 
 @[simp] theorem ipEvolvedLogHasRoutes6_nil (hasR6 : Bool) :
@@ -86,7 +86,7 @@ def IpNativeRoutes6CleanLog : List IpEvolvedEv → Bool → Prop
   | e :: rest, hasR6 =>
       ipEvolvedEvClean6 hasR6 e ∧
         IpNativeRoutes6CleanLog rest (match e with
-          | .commit _ _ _ _ r6' _ => !r6'.isEmpty
+          | .commit change => !change.routes6.isEmpty
           | _ => hasR6)
 
 @[simp] theorem ipNativeRoutes6CleanLog_nil (hasR6 : Bool) :
@@ -111,11 +111,11 @@ theorem ipNativeRoutes6CleanLog_of_forall_noLegacy {es : List IpEvolvedEv} {hasR
     refine ⟨ipEvolvedEvClean6_of_noLegacyCacheWrite (h e (List.mem_cons_self ..)),
       ih (fun x hx => h x (List.mem_cons_of_mem _ hx))⟩
 
-theorem ipNativeEvolvedStep_routes6_eq {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipNativeEvolvedStep_routes6_eq {c₀ : Config}
     {st st' : IpEvolvedState} {e : IpEvolvedEv}
-    (step : IpNativeEvolvedStep c₀ g4 g6 st e st') :
+    (step : IpNativeEvolvedStep c₀ st e st') :
     st'.routes6 = match e with
-      | .commit _ _ _ _ r6' _ => r6'
+      | .commit change => change.routes6
       | _ => st.routes6 := by
   cases e with
   | normal ev => obtain ⟨_, _, rfl⟩ := step; rfl
@@ -124,7 +124,7 @@ theorem ipNativeEvolvedStep_routes6_eq {c₀ : Config} {g4 : List U32} {g6 : Lis
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
     rcases hbr with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ <;> rfl
   | routedWrap6 _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := step; rfl
-  | commit _ _ _ _ _ _ => obtain ⟨_, _, rfl⟩ := step; rfl
+  | commit _ => obtain ⟨_, rfl⟩ := step; rfl
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := step; rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := step; rfl
   | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
@@ -136,8 +136,8 @@ theorem ipEvolvedLogHasRoutes6_eq_of_runs
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeEvolvedStep c₀ g4 g6) l st) :
+    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeEvolvedStep c₀) l st) :
     ipEvolvedLogHasRoutes6 l false = !st.routes6.isEmpty := by
   induction runs with
   | nil init =>
@@ -172,9 +172,9 @@ theorem ipNativeRoutes6CacheCleanStep_of_cleanEv
 
 /-- Step relation combining `IpNativeEvolvedStep` with the route-cache clean
 step invariant `IpNativeRoutes6CacheCleanStep`. -/
-def IpNativeCleanStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
+def IpNativeCleanStep (c₀ : Config)
     (st : IpEvolvedState) (e : IpEvolvedEv) (st' : IpEvolvedState) : Prop :=
-  IpNativeEvolvedStep c₀ g4 g6 st e st' ∧ IpNativeRoutes6CacheCleanStep st e st'
+  IpNativeEvolvedStep c₀ st e st' ∧ IpNativeRoutes6CacheCleanStep st e st'
 
 /-- Any `IpNativeEvolvedStep` run whose log satisfies `IpNativeRoutes6CleanLog`
 witnesses a run of `IpNativeCleanStep` whose individual transitions each satisfy
@@ -183,11 +183,11 @@ theorem ipNativeEvolvedRuns_toCleanRuns
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeEvolvedStep c₀ g4 g6) l st)
+    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeEvolvedStep c₀) l st)
     (cleanLog : IpNativeRoutes6CleanLog l false) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeCleanStep c₀ g4 g6) l st := by
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeCleanStep c₀) l st := by
   induction runs with
   | nil init => exact .nil init
   | @snoc log mid after ev hprev hstep ih =>
@@ -206,8 +206,8 @@ theorem ipNativeEvolvedRuns_routes6Clean_of_cleanLog
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeEvolvedStep c₀ g4 g6) l st)
+    (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeEvolvedStep c₀) l st)
     (cleanLog : IpNativeRoutes6CleanLog l false) :
     IpNativeStaticRoutes6Clean st.routes6 st.q.paths := by
   have hCleanRuns := ipNativeEvolvedRuns_toCleanRuns runs cleanLog
@@ -456,8 +456,8 @@ theorem IpNativeCleanAt.toCleanRuns
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeCleanStep c₀ g4 g6) l st :=
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeCleanStep c₀) l st :=
   ipNativeEvolvedRuns_toCleanRuns atC.atSt.runs atC.cleanLog
 
 /-- Unconditional derivation of `IpNativeStaticRoutes6Clean` from `IpNativeCleanAt`,

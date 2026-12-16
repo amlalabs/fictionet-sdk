@@ -254,12 +254,12 @@ theorem ipNativeRouted_firstHop4_selected
 /-- One routed event from a step under the selected IPv4 row of the reached
 state. -/
 theorem ipNativeEvolvedStep_routed4_of_selected
-    {c₀ : Config} {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {cfg : HostConfig}
+    {c₀ : Config} {st : IpEvolvedState} {cfg : HostConfig}
     {ev : Whole.Ev} {dst : BitVec 32} {selected : Option U32}
-    (host : st.hostConfig c₀ g4 g6 = cfg) (steady : ¬ ev.Reconfig)
+    (host : st.hostConfig c₀ = cfg) (steady : ¬ ev.Reconfig)
     (ordered : OrderedRoute4Match st.routes4 dst st.q.aged selected)
     (step : Whole.Step (hostConfigWithStatic cfg selected none) ipChoices st.q ev st.q) :
-    IpNativeEvolvedStep c₀ g4 g6 st (.routed ev st.q.aged selected none) st := by
+    IpNativeEvolvedStep c₀ st (.routed ev st.q.aged selected none) st := by
   refine ⟨steady, Or.inl rfl, ?_, (fun _ h => nomatch h), st.q, by rw [host]; exact step, rfl⟩
   rintro gateway rfl
   exact ⟨dst, ordered.toLongestPrefixRoute4⟩

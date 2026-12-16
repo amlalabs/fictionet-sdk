@@ -22,14 +22,14 @@ structure IpNativeRoutedReassemblyAt
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv) (st : IpEvolvedState) : Prop where
-  cfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
+  cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) l st
-  gathering : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s { st.q with held := none }
+  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
+  gathering : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s { st.q with held := none }
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
-  v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm
+  v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
   now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
@@ -43,7 +43,7 @@ theorem ipNativeRoutedAt_reassembled_redirect_history
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeRoutedReassemblyAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    {rCfg : HostConfig} (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
+    {rCfg : HostConfig} (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 st.groups4 st.groups6) k0)
     (hreasm : ReasmInv (ipMem R MB) rCfg s.reasm st.q.reasm)
     (now : U64) (atIdx : Usize) (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
@@ -62,12 +62,12 @@ theorem ipNativeRoutedAt_reassembled_redirect_history
     let t := s.host.now.val
     let rfc := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     let reasmRest := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
-    ∃ s', RoutedReassembledRedirectPost c e4 e6 r4 r6 g4 g6 s { st.q with held := none } now t atIdx k s' ∧
+    ∃ s', RoutedReassembledRedirectPost c e4 e6 r4 r6 st.groups4 st.groups6 s { st.q with held := none } now t atIdx k s' ∧
       ((∃ w link, s'.host = s.host ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+        Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
           (.completeReasm4 k w link .none) { st.q with reasm := reasmRest, held := none }) ∨
       ∃ w link sender msg act paths owed sg,
-        RoutedRedirect4Post c e4 e6 r4 r6 g4 g6 { s with reasm := s'.reasm }
+        RoutedRedirect4Post c e4 e6 r4 r6 st.groups4 st.groups6 { s with reasm := s'.reasm }
           { st.q with reasm := reasmRest, held := none } t w link sender msg s'.host act paths owed sg ∧
         let ev := IpNativeRoutedEv.routedRedirect4 t (some k) w link act sg
         let next := { st with q := { st.q with paths := paths, owed := owed, reasm := reasmRest, held := none } }
@@ -75,8 +75,8 @@ theorem ipNativeRoutedAt_reassembled_redirect_history
         rfc.At t [ev] ∧ OnTime rfc l [ev] t t) := by
   dsimp only
   let ready := { st with q := { st.q with held := none } }
-  have reachedConfig : ready.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
-    change st.hostConfig c₀ g4 g6 = _
+  have reachedConfig : ready.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
+    change st.hostConfig c₀ = _
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.gathering.six
@@ -92,7 +92,7 @@ theorem ipNativeRoutedAt_reassembled_redirect_history
   · obtain ⟨w, link, unchanged, silentStep⟩ := silent
     have before : { st.q with held := some k } = st.q := by
       rw [← heldKey]
-    change Whole.Step (hostOf c e4 e6 g4 g6) ipChoices { st.q with held := some k }
+    change Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices { st.q with held := some k }
       (.completeReasm4 k w link .none)
       { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none } at silentStep
     exact Or.inl ⟨w, link, unchanged, before ▸ silentStep⟩
@@ -105,13 +105,13 @@ theorem ipNativeRoutedAt_reassembled_redirect_history
     owed := owed
     reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
     held := none } }
-  have stepNext : IpNativeRoutedStep c₀ g4 g6 st ev next := by
+  have stepNext : IpNativeRoutedStep c₀ st ev next := by
     obtain ⟨entry, total, zero, payload, ecn, paths', owed', member, version, finished, fits, reassembles,
       ecnExact, wireEq, linkEq, protocol, accepted, recv, route, answer, rerouted, keepV6, stateEq⟩ := step
     refine ⟨entry, total, zero, payload, ecn, paths', owed', member, version, finished, fits, reassembles,
       ecnExact, wireEq, linkEq, protocol, accepted, recv, route, answer, rerouted, keepV6, ?_⟩
     simpa only [next, ready, heldKey, reduceCtorEq, ↓reduceIte] using stateEq
-  have actualInv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next.q := by
+  have actualInv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' next.q := by
     rw [post.state_fields]
     exact routed.inv
   have runs := atSt.runs.snoc stepNext
@@ -167,10 +167,10 @@ theorem ipNativeRoutedAt_reassembled_silent_history
     {s s' : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {now : U64} {atIdx : Usize} {k : Key} {w : List UInt8} {link : StackBoundary.LinkCast}
     (atSt : IpNativeRoutedReassemblyAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (post : RoutedReassembledRedirectPost c e4 e6 r4 r6 g4 g6 s { st.q with held := none }
+    (post : RoutedReassembledRedirectPost c e4 e6 r4 r6 st.groups4 st.groups6 s { st.q with held := none }
       now s.host.now.val atIdx k s')
     (sameHost : s'.host = s.host)
-    (completed : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.completeReasm4 k w link .none)
+    (completed : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.completeReasm4 k w link .none)
       { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }) :
     let ev := IpNativeRoutedEv.evolved (.normal (.completeReasm4 k w link .none))
     let next := { st with q := { st.q with
@@ -186,7 +186,7 @@ theorem ipNativeRoutedAt_reassembled_silent_history
   let next := { st with q := { st.q with reasm := rest, held := none } }
   let rfc := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := s.host.now.val
-  have actualInv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next.q := by
+  have actualInv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' next.q := by
     rcases post.outcome with ⟨_, _, _, _, inv, _⟩ | ⟨_, _, _, _, _, _, _, _, redirect, _, _⟩
     · exact inv
     · have final := redirect.inv
@@ -202,18 +202,18 @@ theorem ipNativeRoutedAt_reassembled_silent_history
         (fun key entry member => atSt.gathering.sound key entry (List.mem_filter.mp member).1)
         (fun src dst protocol id entry member =>
           atSt.gathering.v4Live src dst protocol id entry (List.mem_filter.mp member).1)
-  have step : IpNativeRoutedStep c₀ g4 g6 st ev next := by
+  have step : IpNativeRoutedStep c₀ st ev next := by
     refine ⟨next.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ next.q
-    have cfg : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q _ next.q
+    have cfg : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [atSt.addrs4Eq]
       exact hostsOfConfig_now atSt.cfgBase atSt.gathering.six
     rw [cfg]
     exact completed
   have runs := atSt.runs.snoc step
-  have startToInit (state : IpEvolvedState) (start : ipEvolvedStart c₀ e4₀ six₀ ctor state) :
-      ipEvolvedStart c₀ e4₀ six₀ (fun _ => True) state :=
+  have startToInit (state : IpEvolvedState) (start : ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor state) :
+      ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True) state :=
     ⟨start.1, start.2.1, start.2.2.1, start.2.2.2.1, start.2.2.2.2.1, start.2.2.2.2.2.1, trivial⟩
   have prefixInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st := runs_start_imp startToInit atSt.runs
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next := runs_start_imp startToInit runs

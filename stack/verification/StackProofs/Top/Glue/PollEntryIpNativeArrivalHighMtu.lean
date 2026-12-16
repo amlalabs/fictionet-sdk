@@ -217,7 +217,7 @@ theorem ipNativeEvolvedRel_refused_of_ge_576
     (hver :
       (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∨
       (∀ pr d, u = .Upward (.Transport pr d) →
-        (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr0 pos0) ∧
+        (∃ pr0 pos0, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire d.packet.val) pr0 pos0) ∧
         limit6 (wire d.packet.val) ≤ U32.max))
     (herr_now : ∀ pr er, u = .Upward (.Error pr er) → min now.val (U64.max - 1) ≤ s.host.now.val)
     (hupward : ∃ up, u = .Upward up)

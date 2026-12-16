@@ -252,10 +252,10 @@ private theorem echoNormalRuns
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {st : IpEvolvedState} {es : List Whole.Ev} {q' : Whole.State}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q')
     (hNr : ∀ e ∈ es, ¬ e.Reconfig) :
-    Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) (es.map (fun e => .evolved (.normal e))) { st with q := q' } := by
+    Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es.map (fun e => .evolved (.normal e))) { st with q := q' } := by
   induction hRuns with
   | nil hi => subst hi; exact .nil rfl
   | @snoc pre q0 q1 e hpre hs ih =>
@@ -267,11 +267,11 @@ private theorem echoNormalRuns
       | nil hi => subst hi; rfl
       | snoc _ hs0 ih0 =>
         rw [Whole.step_six hs0]; exact ih0 (fun x hx => hnr_pre x (List.mem_append_left _ hx))
-    have hHost0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have hHost0 : ({ st with q := q0 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [hsix]; exact hHost
     rw [List.map_append, List.map_singleton]
     exact (ih hnr_pre).snoc ⟨q1, (Whole.hostStep_iff hnr_e).2 (by
-      change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q0 e q1
+      change Whole.Step (({ st with q := q0 } : IpEvolvedState).hostConfig c₀) ipChoices q0 e q1
       rw [hHost0]; exact hs), rfl⟩
 
 /-- Whole addressed local IPv4 Echo Request through the actual native arrival and routed RFC relation. -/
@@ -285,7 +285,7 @@ theorem ipNativeRoutedAt_arrive_v4_echo
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (admittedClock : s.host.now.val ≤ callTime now)
-    (addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (localDest : ∃ e ∈ e4, e.address.val = v4Dst (wire p.val))
     (unicast : link ≠ .Broadcast)
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
@@ -295,19 +295,19 @@ theorem ipNativeRoutedAt_arrive_v4_echo
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := r.clock l now
   let b := fictionet_interface_packets.ToIp.Packet (.Ipv4 p link)
-  let cfg := hostOf c e4 e6 g4 g6
+  let cfg := hostOf c e4 e6 st.groups4 st.groups6
   have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have time : t = max (callNow now).val s.host.now.val := by
     simp only [t, r, Machines.Rfc.clock, atSt.now_eq, callNow_val, callTime]
   have clockLe : s.host.now.val ≤ t := by rw [time]; exact Nat.le_max_right _ _
-  have initRuns {es endState} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-      (IpNativeRoutedStep c₀ g4 g6) (l ++ es) endState) :
+  have initRuns {es endState} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+      (IpNativeRoutedStep c₀) (l ++ es) endState) :
       IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) endState :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
   have finalize {hostF qF es xs}
-      (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+      (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ es) { st with q := qF })
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := hostF } qF)
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := hostF } qF)
       (reasmEq : qF.reasm = st.q.reasm) (clean : IpNativeStaticRoutes6Clean r6 qF.paths)
       (kept : Kept r RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
       (nowEq : hostF.now.val = r.latest (l ++ es)) (ageEq : qF.aged = hostF.now.val)
@@ -325,17 +325,17 @@ theorem ipNativeRoutedAt_arrive_v4_echo
   | some header =>
     have info := decoded.1
     let c1280 : Config := { c with mtu := 1280#usize }
-    have cfg1280 : ConfigOk c1280 e4 e6 g4 g6 := atSt.inv.cfgOk.toConfigOkWithMtu1280
+    have cfg1280 : ConfigOk c1280 e4 e6 st.groups4 st.groups6 := atSt.inv.cfgOk.toConfigOkWithMtu1280
     obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) c1280 e4 e6 g4 g6 cfg1280 s.host
+      (addressed4_spec (ipMem R MB) c1280 e4 e6 st.groups4 st.groups6 cfg1280 s.host
         addresses read bound same atSt.inv.groups4Len atSt.inv.groups4Take
         (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff) (by rw [atSt.inv.cfgEq])
         header.source header.destination link)
-    have castSpec := addressed4_iff_spec c1280 e4 e6 g4 g6 cfg1280
+    have castSpec := addressed4_iff_spec c1280 e4 e6 st.groups4 st.groups6 cfg1280
       (wire p.val) info.well_formed.1 header.source header.destination info.source_eq info.destination_eq link
     rw [← castEq] at castSpec
-    have addressMtu := hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire p.val) (castOf link)
+    have addressMtu := hostOf_with_mtu_addressed4 c 1280#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)
     have localHeader : IsLocal4 e4 header.destination := by unfold IsLocal4; rw [info.destination_eq]; exact localDest
     have castOurs : cast = .Ours := castSpec.2.1.mpr ⟨addressMtu.mpr addressed, localHeader, unicast⟩
     have noFrag : (header.more_fragments || (header.fragment_offset != 0#u16)) = false := by
@@ -380,7 +380,7 @@ theorem ipNativeRoutedAt_arrive_v4_echo
       rw [time]
       exact settled.timed base inBase
     have atPre : r.At t preE := fun ev mem te ht => Option.some.inj (ht.symm.trans (timePre ev mem))
-    have cfgEq : ({ st with q := state } : IpEvolvedState).hostConfig c₀ g4 g6 = cfg := by
+    have cfgEq : ({ st with q := state } : IpEvolvedState).hostConfig c₀ = cfg := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [settled.keepsSix]
       exact atSt.hostConfig_eq
@@ -425,14 +425,14 @@ theorem ipNativeRoutedAt_arrive_v4_echo
     · let q1 := { state with owed := state.owed ++ owe }
       let recv := Whole.Ev.icmp4 t (wire p.val) (castOf link) .none action owe
       let ev := IpNativeRoutedEv.evolved (.routed recv t sg none)
-      have ranIcmp : IpNativeRoutedStep c₀ g4 g6 { st with q := state } ev { st with q := q1 } := by
+      have ranIcmp : IpNativeRoutedStep c₀ { st with q := state } ev { st with q := q1 } := by
         refine ⟨by simp [recv, Whole.Ev.Reconfig], Or.inr rfl, ?_, ?_, q1, ?_, rfl⟩
         · intro gw isGateway
           rw [atSt.routes4Eq, time]
           exact selected gw isGateway
         · intro gw impossible
           cases impossible
-        · change Whole.Step (hostConfigWithStatic ({ st with q := state }.hostConfig c₀ g4 g6) sg none)
+        · change Whole.Step (hostConfigWithStatic ({ st with q := state }.hostConfig c₀) sg none)
             ipChoices state recv q1
           rw [cfgEq]
           change Whole.Step (hostConfigWithStatic cfg sg none) ipChoices state (.icmp4 t (wire p.val) (castOf link) .none action owe) q1
@@ -443,12 +443,12 @@ theorem ipNativeRoutedAt_arrive_v4_echo
         inv.age_step t (by rw [settled.aged]; exact settled.clock_le.trans (Nat.le_of_eq time.symm)) (by rw [clockT])
       let age := IpNativeRoutedEv.evolved (.normal (.age t k4 k6))
       let es := preE ++ [ev, age]
-      have ageCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6 = cfg := cfgEq
-      have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+      have ageCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = cfg := cfgEq
+      have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
           (l ++ es) { st with q := qa } := by
         rw [show l ++ es = ((l ++ preE) ++ [ev]) ++ [age] by simp [es, List.append_assoc]]
         refine .snoc (.snoc runsPre ranIcmp) ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-        change Whole.Step ({ st with q := q1 }.hostConfig c₀ g4 g6) ipChoices q1 (.age t k4 k6) qa
+        change Whole.Step ({ st with q := q1 }.hostConfig c₀) ipChoices q1 (.age t k4 k6) qa
         rw [ageCfg]
         exact ageStep
       have timeAll : ∀ x ∈ es, r.time x = some t := by

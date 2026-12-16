@@ -159,7 +159,7 @@ theorem v4_timed_out_eq_host_of_expire4NativeSilence {M A4 A6 R4 R6 Sl Re Ms Mb 
 `Expire4NativeSilence c₀ z` directly to the `.configuredExpire4 now k []` step
 of `IpNativeEvolvedStep`. -/
 theorem ipNativeEvolvedStep_configuredExpire4_of_native_v4_timed_out {R MB : Usize}
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {s : StackDriven.IpState R MB} {h' : StackHost R MB}
     {atIdx : Usize} {nowU : U64} {slot : reasm.Slot}
     {st : IpEvolvedState} {k : Key} {r : Reassembly} {z : Zero}
@@ -174,7 +174,7 @@ theorem ipNativeEvolvedStep_configuredExpire4_of_native_v4_timed_out {R MB : Usi
     (hDue : r.first + evolvedTimeout c₀ k ≤ nowU.val) (hUnf : ¬ ∃ n z', Finished r n z')
     (hRz : r.zero = some z) :
     h' = s.host ∧
-    IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 nowU.val k [])
+    IpNativeEvolvedStep c₀ st (.configuredExpire4 nowU.val k [])
       { st with q := { st.q with
         owed := st.q.owed ++ []
         reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))

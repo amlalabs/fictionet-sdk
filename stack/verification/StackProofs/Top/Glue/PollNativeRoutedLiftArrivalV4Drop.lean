@@ -41,7 +41,7 @@ theorem ipNativeRoutedAt_arrive_v4_unaddressed
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hNoAcq : s.host.acquiring4 = .No)
-    (hUnaddr : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (hUnaddr : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_ingress_spec p)
   cases ot with
@@ -51,17 +51,17 @@ theorem ipNativeRoutedAt_arrive_v4_unaddressed
     obtain ⟨s4, hs4, hs4le, hs4eq⟩ := atSt.inv.addr4
     obtain ⟨hwf, _, _, _, _, _, _, _, _, _, _, _, _, hsrc, hdst⟩ := htaken.left
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 s.host s4 hs4 hs4le hs4eq
+      (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280 s.host s4 hs4 hs4le hs4eq
         atSt.inv.groups4Len atSt.inv.groups4Take (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff)
         (by rw [atSt.inv.cfgEq]) hdr.source hdr.destination link)
-    have haddr_iff := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280
+    have haddr_iff := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280
       (wire p.val) hwf.1 hdr.source hdr.destination hsrc hdst link
     rw [← hac_eq] at haddr_iff
     have hac_not : ac = .Not := by
       by_contra hne
-      exact hUnaddr ((hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire p.val) (castOf link)).mp
+      exact hUnaddr ((hostOf_with_mtu_addressed4 c 1280#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)).mp
         (haddr_iff.1.mp hne))
-    obtain ⟨a, out, hun⟩ := unaddressed4_arrive_spec (ipMem R MB) s hdr st.q c e4 e6 g4 g6
+    obtain ⟨a, out, hun⟩ := unaddressed4_arrive_spec (ipMem R MB) s hdr st.q c e4 e6 st.groups4 st.groups6
       s4 hs4 hs4le hs4eq (by rw [atSt.inv.cfgEq]) atSt.inv.acquiring4 (callNow now) link p hot (hac_not ▸ hac) hUnaddr
     have hacqF : st.q.acquiring4 = false := by rw [atSt.inv.acquiring4, hNoAcq]
     have hDoneOut : a = .Done ∧ out = .none := by
@@ -86,7 +86,7 @@ theorem ipNativeRoutedAt_arrive_v4_unaddressed
           · cases hne
     have haDone : a = .Done := hDoneOut.1
     have houtNone : out = .none := hDoneOut.2
-    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q :=
+    have hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q :=
       houtNone ▸ hun.step
     have harr : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s) := by
       dsimp only [ipTakes]
@@ -94,7 +94,7 @@ theorem ipNativeRoutedAt_arrive_v4_unaddressed
       rw [call_time_eq, bind_ok]; dsimp only; rw [← haDone]; exact hun.run
     refine ipNativeRoutedAt_arrive_v4_no_output now p link atSt harr ?_
     refine ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
     rw [atSt.hostConfig_eq]
     exact hstep
 

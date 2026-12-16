@@ -500,9 +500,9 @@ def routedEv6 (ev : Whole.Ev) (t : Nat) (sg6 : Option U128) : IpNativeRoutedEv :
 
 /-- A relative routed run from `st` at time `t`: what it shows below, that it
 shows nothing else, and what it keeps. -/
-structure RoutedRun6 (c₀ : Config) (g4 : List U32) (g6 : List U128) (t : Nat)
+structure RoutedRun6 (c₀ : Config) (t : Nat)
     (st : IpEvolvedState) (es : List IpNativeRoutedEv) (q : Whole.State) (below : List Whole.Below) : Prop where
-  runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀ g4 g6) es { st with q := q }
+  runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := q }
   below : es.flatMap (ipNativeRoutedBelow c₀) = below
   above : es.flatMap (ipNativeRoutedAbove c₀) = []
   up : es.flatMap (ipNativeRoutedUp c₀) = []
@@ -512,16 +512,16 @@ structure RoutedRun6 (c₀ : Config) (g4 : List U32) (g6 : List U128) (t : Nat)
   routes : q.paths.routes = st.q.paths.routes
   six : q.six = st.q.six
 
-theorem RoutedRun6.nil {c₀ : Config} {g4 : List U32} {g6 : List U128} {t : Nat} {st : IpEvolvedState} :
-    RoutedRun6 c₀ g4 g6 t st [] st.q [] :=
+theorem RoutedRun6.nil {c₀ : Config} {t : Nat} {st : IpEvolvedState} :
+    RoutedRun6 c₀ t st [] st.q [] :=
   { runs := .nil rfl, below := rfl, above := rfl, up := rfl, down := rfl, timed := (fun _ h => by cases h)
     preservesSix := (fun _ h => by cases h), routes := rfl, six := rfl }
 
 /-- Append one model step that shows nothing above, up or down. -/
 theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {t : Nat} {st : IpEvolvedState} {es : List IpNativeRoutedEv} {q q' : Whole.State} {below : List Whole.Below}
-    {H : Whole.Hosts} (run : RoutedRun6 c₀ g4 g6 t st es q below)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    {H : Whole.Hosts} (run : RoutedRun6 c₀ t st es q below)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (ev : Whole.Ev) (sg6 : Option U128) (ordinary : ¬ ev.Reconfig)
     (selected : ∀ gw, sg6 = some gw → ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t (some gw.bv))
     (routed : sg6 ≠ none → (Whole.whole H ipChoices).time ev = some t)
@@ -530,14 +530,14 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
     (above : (Whole.whole H ipChoices).above ev = []) (up : (Whole.whole H ipChoices).up ev = [])
     (down : (Whole.whole H ipChoices).down ev = [])
     (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some t) :
-    RoutedRun6 c₀ g4 g6 t st (es ++ [routedEv6 ev t sg6]) q' (below ++ (Whole.whole H ipChoices).below ev) := by
-  have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    RoutedRun6 c₀ t st (es ++ [routedEv6 ev t sg6]) q' (below ++ (Whole.whole H ipChoices).below ev) := by
+  have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
     rw [← host]; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [run.six]
-  have next : IpNativeRoutedStep c₀ g4 g6 { st with q := q } (routedEv6 ev t sg6) { st with q := q' } := by
+  have next : IpNativeRoutedStep c₀ { st with q := q } (routedEv6 ev t sg6) { st with q := q' } := by
     cases sg6 with
     | none =>
       refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
-      change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q ev q'
+      change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [here]; simpa [hostConfigWithStatic] using step
     | some gw =>
       refine ⟨ordinary, Or.inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩
@@ -569,14 +569,14 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
 /-- Append a silent run at time `t`. -/
 theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {t : Nat} {st : IpEvolvedState} {es : List IpNativeRoutedEv} {q q' : Whole.State} {below : List Whole.Below}
-    {H : Whole.Hosts} {ag : List Whole.Ev} (run : RoutedRun6 c₀ g4 g6 t st es q below)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    {H : Whole.Hosts} {ag : List Whole.Ev} (run : RoutedRun6 c₀ t st es q below)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (steps : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag q')
     (silent : ∀ e ∈ ag, (Whole.whole H ipChoices).below e = [] ∧ (Whole.whole H ipChoices).above e = [] ∧
       (Whole.whole H ipChoices).up e = [] ∧ (Whole.whole H ipChoices).down e = [] ∧ (Whole.whole H ipChoices).time e = some t)
     (routes : q'.paths.routes = q.paths.routes) :
-    RoutedRun6 c₀ g4 g6 t st (es ++ ag.map (fun e => .evolved (.normal e))) q' below := by
-  have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    RoutedRun6 c₀ t st (es ++ ag.map (fun e => .evolved (.normal e))) q' below := by
+  have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
     rw [← host]; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [run.six]
   have ordinary : ∀ e ∈ ag, ¬ e.Reconfig := fun e mem =>
     Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (silent e mem).1
@@ -716,7 +716,7 @@ structure RoutedGather6 (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState) (a : RoutedV6IcmpArrival) (s' : StackDriven.IpState R MB)
     (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
-  run : RoutedRun6 c₀ g4 g6 now.val st es q' [.input (.ipv6 (wire p.val) (castOf cast != .unicast))]
+  run : RoutedRun6 c₀ now.val st es q' [.input (.ipv6 (wire p.val) (castOf cast != .unicast))]
   slot : v4SlotOf s'.host = v4SlotOf s.host
   outcome :
     (a = .Done ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
@@ -731,7 +731,7 @@ theorem native_v6_gather_routed
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6) (routes6 : st.routes6 = r6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routes6 : st.routes6 = r6)
     (now : U64) (bounded : now.val < U64.max) (admitted : s.host.now.val ≤ now.val)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
@@ -755,16 +755,16 @@ theorem native_v6_gather_routed
     simp [hostConfigWithStatic]
   let H : Whole.Hosts := .fixed (hostOf c e4 e6 g4 g6)
   have append {es : List IpNativeRoutedEv} {x y : Whole.State} {shown : List Whole.Below} {ev : Whole.Ev}
-      (run : RoutedRun6 c₀ g4 g6 now.val st es (W x) shown) (ordinary : ¬ ev.Reconfig)
+      (run : RoutedRun6 c₀ now.val st es (W x) shown) (ordinary : ¬ ev.Reconfig)
       (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices (W x) ev (W y))
       (above : (Whole.whole H ipChoices).above ev = []) (up : (Whole.whole H ipChoices).up ev = [])
       (down : (Whole.whole H ipChoices).down ev = [])
       (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some now.val) :
-      RoutedRun6 c₀ g4 g6 now.val st (es ++ [routedEv6 ev now.val none]) (W y) (shown ++ (Whole.whole H ipChoices).below ev) :=
+      RoutedRun6 c₀ now.val st (es ++ [routedEv6 ev now.val none]) (W y) (shown ++ (Whole.whole H ipChoices).below ev) :=
     run.snoc host ev none ordinary (fun _ none => by cases none) (fun no => absurd rfl no) (by rw [plain]; exact step) rfl
       above up down timed
   obtain ⟨s1, q0, first, rest⟩ := body
-  obtain ⟨pre, run0, routes0, start⟩ : ∃ pre, RoutedRun6 c₀ g4 g6 now.val st pre (W q0) [] ∧ q0.paths.routes = only6 ∧
+  obtain ⟨pre, run0, routes0, start⟩ : ∃ pre, RoutedRun6 c₀ now.val st pre (W q0) [] ∧ q0.paths.routes = only6 ∧
       ((s1 = { s with host := clearV4Host s.host } ∧ W q0 = st.q ∧ pre = []) ∨ s1.host.now.val = now.val) := by
     rcases first with ⟨rfl, rfl⟩ | ⟨time1, k, owe, sg6, selected, step⟩
     · exact ⟨[], .nil, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩

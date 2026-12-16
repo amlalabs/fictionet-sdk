@@ -91,14 +91,14 @@ theorem ipv4_firstHop_eq_cached_of_paths
       exact (List.not_mem_nil hFailed).elim
 
 private theorem routed_send4_firstHop_and_cache
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {before after : IpEvolvedState} {now clock lookupNow : Nat}
     {request : Send} {hop : List UInt8} {wire : List Ipv4Datagram}
     {frames : List StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128}
-    (hStep : IpEvolvedStep c₀ g4 g6 before
+    (hStep : IpEvolvedStep c₀ before
       (.routed (.send4 now clock request (.sent hop wire) frames result) lookupNow sg4 sg6) after) :
-    let cfg := hostConfigWithStatic (before.hostConfig c₀ g4 g6) sg4 sg6
+    let cfg := hostConfigWithStatic (before.hostConfig c₀) sg4 sg6
     FirstHop cfg before.q.paths (sendKey request) hop ∧
       CacheAfterSend cfg before.q.paths (sendKey request) hop after.q.paths := by
   obtain ⟨_, _, _, _, afterState, step, rfl⟩ := hStep
@@ -110,15 +110,15 @@ private theorem routed_send4_firstHop_and_cache
 /-- The outgoing IPv4 path of a routed send must satisfy both the cache entry
 policy and any existing active Redirect for that key. -/
 theorem routed_send4_paths_require_allowed_cache
-    {c₀ c : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config}
     {before after : IpEvolvedState} {now clock lookupNow : Nat}
     {request : Send} {hop : List UInt8} {wire : List Ipv4Datagram}
     {frames : List StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)}
     (hIpv4 : request.ipv6 = false)
-    (hRemote : direct (hostConfigWithStatic (before.hostConfig c₀ g4 g6) sg4 sg6)
+    (hRemote : direct (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6)
       request.ipv6 request.source request.destination = false)
-    (hStep : IpEvolvedStep c₀ g4 g6 before
+    (hStep : IpEvolvedStep c₀ before
       (.routed (.send4 now clock request (.sent hop wire) frames result) lookupNow sg4 sg6) after)
     (hPaths : PathsInv c redir after.q.paths) :
     Ipv4CacheEntryAllowed c redir (sendKey request) hop :=
@@ -127,17 +127,17 @@ theorem routed_send4_paths_require_allowed_cache
 /-- An existing IPv4 cache entry fixes the first hop used by the current
 routed send rule, even when the step uses a different router list. -/
 theorem routed_send4_cached_requires_cached_gateway
-    {c₀ c : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ c : Config}
     {before after : IpEvolvedState} {now clock lookupNow : Nat}
     {request : Send} {hop : List UInt8} {wire : List Ipv4Datagram}
     {frames : List StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)}
     {entry : RouteEntry}
     (hPaths : PathsInv c redir before.q.paths)
-    (hRemote : direct (hostConfigWithStatic (before.hostConfig c₀ g4 g6) sg4 sg6)
+    (hRemote : direct (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6)
       request.ipv6 request.source request.destination = false)
     (hFound : before.q.paths.route (sendKey request) = some entry)
-    (hStep : IpEvolvedStep c₀ g4 g6 before
+    (hStep : IpEvolvedStep c₀ before
       (.routed (.send4 now clock request (.sent hop wire) frames result) lookupNow sg4 sg6) after) :
     hop = entry.gateway :=
   ipv4_firstHop_eq_cached_of_paths hPaths hRemote hFound (routed_send4_firstHop_and_cache hStep).1

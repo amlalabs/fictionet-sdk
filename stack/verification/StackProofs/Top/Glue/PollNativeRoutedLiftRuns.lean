@@ -24,7 +24,7 @@ variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {
 
 theorem ipNativeRoutedRuns_nil_inv {st : IpEvolvedState}
     (h : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ [] st) :
-    ipEvolvedStart c₀ e4₀ six₀ (fun _ => True) st := by
+    ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True) st := by
   generalize hl : ([] : List IpNativeRoutedEv) = l at h
   cases h with
   | nil hi => exact hi
@@ -32,7 +32,7 @@ theorem ipNativeRoutedRuns_nil_inv {st : IpEvolvedState}
 
 theorem ipNativeRoutedRuns_snoc_inv {l : List IpNativeRoutedEv} {e : IpNativeRoutedEv} {st' : IpEvolvedState}
     (h : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [e]) st') :
-    ∃ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st ∧ IpNativeRoutedStep c₀ g4 g6 st e st' := by
+    ∃ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st ∧ IpNativeRoutedStep c₀ st e st' := by
   generalize hl : l ++ [e] = L at h
   cases h with
   | nil => simp at hl
@@ -43,15 +43,15 @@ theorem ipNativeRoutedRuns_snoc_inv {l : List IpNativeRoutedEv} {e : IpNativeRou
 /-- Unconditional embedding from `IpNativeEvolvedRuns` into `IpNativeRoutedRuns`. -/
 theorem ipNativeEvolvedRuns_toRouted {ctor : Whole.State → Prop} {l : List IpEvolvedEv}
     {st : IpEvolvedState}
-    (h : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) l st) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+    (h : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st) :
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l.map IpNativeRoutedEv.evolved) st := by
   induction h with
   | nil hi => exact .nil hi
   | snoc _ hs ih => rw [List.map_append, List.map_singleton]; exact .snoc ih hs
 
 theorem ipNativeRoutedStep_specInv {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
-    (hinv : IpLayerRuns.SpecInv st.q) (hs : IpNativeRoutedStep c₀ g4 g6 st e st') :
+    (hinv : IpLayerRuns.SpecInv st.q) (hs : IpNativeRoutedStep c₀ st e st') :
     IpLayerRuns.SpecInv st'.q := by
   cases e with
   | evolved ev => exact ipNativeEvolvedStep_specInv hinv hs
@@ -76,18 +76,18 @@ private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpN
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)
     (hr4 : s1.routes4 = s2.routes4) (hr6 : s1.routes6 = s2.routes6)
     (hre : s1.q.reasm = s2.q.reasm) (hhe : s1.q.held = s2.q.held) (hsi : s1.q.six = s2.q.six)
-    (h1 : IpNativeRoutedStep c₀ g4 g6 s1 e s1') (h2 : IpNativeRoutedStep c₀ g4 g6 s2 e s2') :
+    (h1 : IpNativeRoutedStep c₀ s1 e s1') (h2 : IpNativeRoutedStep c₀ s2 e s2') :
     s1'.gateway4 = s2'.gateway4 ∧ s1'.addrs4 = s2'.addrs4 ∧
     s1'.routes4 = s2'.routes4 ∧ s1'.routes6 = s2'.routes6 ∧
     s1'.q.reasm = s2'.q.reasm ∧ s1'.q.held = s2'.q.held ∧ s1'.q.six = s2'.q.six := by
   cases e with
   | evolved ev =>
-    have hCfg : s1.hostConfig c₀ g4 g6 = s2.hostConfig c₀ g4 g6 := by
+    have hCfg : s1.hostConfig c₀ = s2.hostConfig c₀ := by
       simp [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now, hgw, he4, hsi]
     cases ev with
     | normal e0 =>
       obtain ⟨q1', hs1, rfl⟩ := h1; obtain ⟨q2', hs2, rfl⟩ := h2
-      have hH : s1.hosts c₀ g4 g6 = s2.hosts c₀ g4 g6 := by simp [IpEvolvedState.hosts, hgw, he4, hsi]
+      have hH : s1.hosts c₀ = s2.hosts c₀ := by simp [IpEvolvedState.hosts, hgw, he4, hsi]
       rw [hH] at hs1
       obtain ⟨a, b, c⟩ := IpLayerRuns.hostStep_det hpw hre hhe hsi hs1 hs2
       exact ⟨hgw, he4, hr4, hr6, a, b, c⟩
@@ -106,7 +106,7 @@ private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpN
       obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap6_frame_fields h2
       exact ⟨by rw [a1, a2, hgw], by rw [b1, b2, he4], by rw [c1, c2, hr4], by rw [d1, d2, hr6],
         by rw [e1, e2, hre], by rw [f1, f2, hhe], by rw [g1, g2, hsi]⟩
-    | commit _ _ _ _ _ _ =>
+    | commit _ =>
       obtain ⟨_, _, rfl⟩ := h1; obtain ⟨_, _, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, hre, hhe, rfl⟩
     | configuredOut _ _ =>
       obtain ⟨_, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, rfl⟩ := h2
@@ -157,13 +157,13 @@ theorem ipNativeRoutedRuns_det {l : List IpNativeRoutedEv} {s1 s2 : IpEvolvedSta
 theorem ipNativeRouted_overdue_runs {l : List IpNativeRoutedEv} {s1 s2 : IpEvolvedState} {t : Nat}
     (h1 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l s1)
     (h2 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l s2) :
-    s1.q.Overdue (s1.hostConfig c₀ g4 g6) t → s2.q.Overdue (s2.hostConfig c₀ g4 g6) t :=
+    s1.q.Overdue (s1.hostConfig c₀) t → s2.q.Overdue (s2.hostConfig c₀) t :=
   ipEvolved_overdue_congr (ipNativeRoutedRuns_det h1 h2).2.2.2.2.1
 
 theorem ipNativeRouted_overdue_mono {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
-    (hs : IpNativeRoutedStep c₀ g4 g6 st e st')
+    (hs : IpNativeRoutedStep c₀ st e st')
     (ht : ipNativeRoutedTime c₀ e = none ∨ ipNativeRoutedTime c₀ e = some t) :
-    st'.q.Overdue (st'.hostConfig c₀ g4 g6) t → st.q.Overdue (st.hostConfig c₀ g4 g6) t := by
+    st'.q.Overdue (st'.hostConfig c₀) t → st.q.Overdue (st.hostConfig c₀) t := by
   intro hov
   cases e with
   | evolved ev => exact ipNativeEvolved_overdue_mono hs ht hov
@@ -187,7 +187,7 @@ private theorem ipNativeRouted_onTimeLog_snoc {l : List IpNativeRoutedEv} {e : I
     {st : IpEvolvedState}
     (hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l)
     (hrun : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st)
-    (hnow : ∀ t, ipNativeRoutedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀ g4 g6) t) :
+    (hnow : ∀ t, ipNativeRoutedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀) t) :
     RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ [e]) := by
   intro pre e' post st0 t heq hpre ht0
   cases post with
@@ -252,18 +252,18 @@ private theorem drain_routed_reasm :
       have hunf : ∀ e ∈ st.q.reasm, ¬ ∃ m z, Finished e.2 m z := fun e he ⟨m, z, hf⟩ => by
         have := (ipNativeRoutedRuns_specInv hrun).2 e.1 e.2 m z he hf
         rw [hheld] at this; simp at this
-      have hno : ¬ st.q.Overdue (st.hostConfig c₀ g4 g6) d := fun ⟨k1, r1, hm1, _, hl1⟩ => by
+      have hno : ¬ st.q.Overdue (st.hostConfig c₀) d := fun ⟨k1, r1, hm1, _, hl1⟩ => by
         rw [IpEvolvedState.timeout_eq] at hl1
         have hle1 : d ≤ r1.first + evolvedTimeout c₀ k1 := hmin (k1, r1) hm1; omega
       have hstepEx : ∃ ev st1,
-          IpNativeRoutedStep c₀ g4 g6 st ev st1 ∧
+          IpNativeRoutedStep c₀ st ev st1 ∧
           (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧
           ipNativeRoutedTime c₀ ev = some d ∧
           st1.q.reasm = st.q.reasm.filter (fun p => decide (p.1 ≠ k)) ∧
           st1.q.held = none ∧ (∀ f ∈ st1.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) := by
         cases hk : k with
         | v6 s dst id =>
-          have hStep6 : Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q
+          have hStep6 : Whole.Step (st.hostConfig c₀) ipChoices st.q
               (.expireReasm6 d k none)
               { st.q with reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k)),
                           held := if st.q.held = some k then none else st.q.held } :=
@@ -272,7 +272,7 @@ private theorem drain_routed_reasm :
             ⟨_, (Whole.hostStep_iff (by intro h; cases h)).2 hStep6, rfl⟩,
             ⟨rfl, rfl⟩, rfl, by simp [hk], by simp [hheld], howed⟩
         | v4 s dst pr id =>
-          set cfg := st.hostConfig c₀ g4 g6
+          set cfg := st.hostConfig c₀
           by_cases hRep : ∃ z fs, r.zero = some z ∧ r.abandoned = false ∧
               st.q.owed.length < st.q.ring ∧ cfg.local4 (destination4 z.header) = true ∧
               OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths d z fs
@@ -342,11 +342,11 @@ private theorem drain_routed_owed :
       fun _ h => by simp at h, fun _ h => by simp at h, how, hre, hhe⟩
   | cons f rest ih =>
     intro l st T hcons hre hhe hwire hrun hlog
-    set cfg := st.hostConfig c₀ g4 g6
+    set cfg := st.hostConfig c₀
     set is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
     have hfW := hwire f List.mem_cons_self
     have hstepEx : ∃ ev st1,
-        IpNativeRoutedStep c₀ g4 g6 st ev st1 ∧
+        IpNativeRoutedStep c₀ st ev st1 ∧
         (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧
         ipNativeRoutedTime c₀ ev = some T ∧
         st1.q.owed = rest ∧ st1.q.reasm = [] ∧ st1.q.held = none := by
@@ -381,7 +381,7 @@ theorem ipNativeRouted_recoverable_of_not_overdue {l : List IpNativeRoutedEv} {s
     (hlog : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l)
     (hheld : st.q.held = none)
     (howed : ∀ f ∈ st.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0)
-    (t : Nat) (hno : ¬ st.q.Overdue (st.hostConfig c₀ g4 g6) t) :
+    (t : Nat) (hno : ¬ st.q.Overdue (st.hostConfig c₀) t) :
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Recoverable l t := by
   have hdl : ∀ e ∈ st.q.reasm, t ≤ e.2.first + evolvedTimeout c₀ e.1 := by
     intro ⟨k, r⟩ hmem
@@ -402,11 +402,11 @@ theorem ipNativeRouted_recoverable_of_not_overdue {l : List IpNativeRoutedEv} {s
 
 theorem ipNativeRouted_step_keeps_entry {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
     {k : Key} {r : Reassembly} {t : Nat}
-    (hinv : IpLayerRuns.SpecInv st.q) (hs : IpNativeRoutedStep c₀ g4 g6 st e st')
+    (hinv : IpLayerRuns.SpecInv st.q) (hs : IpNativeRoutedStep c₀ st e st')
     (hmem : (k, r) ∈ st.q.reasm) (hun : ¬ ∃ n z, Finished r n z) (hsound : IpLayerRuns.Sound r)
     (hlate : r.first + evolvedTimeout c₀ k < t)
     (hfrom : ∀ te, ipNativeRoutedTime c₀ e = some te → t ≤ te)
-    (hnot : ∀ te, ipNativeRoutedTime c₀ e = some te → ¬ st.q.Overdue (st.hostConfig c₀ g4 g6) te) :
+    (hnot : ∀ te, ipNativeRoutedTime c₀ e = some te → ¬ st.q.Overdue (st.hostConfig c₀) te) :
     (k, r) ∈ st'.q.reasm := by
   cases e with
   | evolved ev => exact ipNativeEvolved_step_keeps_entry hinv hs hmem hun hsound hlate hfrom hnot
@@ -430,7 +430,7 @@ theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : I
   obtain ⟨ext0, _, hfrom0, ⟨⟨stf, hfinRun0, _, hreFin0, _⟩, hlogFin0⟩⟩ := hrec0
   have hlog0 : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ l := fun pre e post st' tx heq hpre htx =>
     hlogFin0 pre e (post ++ ext0) st' tx (by simp [heq, List.append_assoc]) hpre htx
-  have hno0 : ¬ st0.q.Overdue (st0.hostConfig c₀ g4 g6) t := by
+  have hno0 : ¬ st0.q.Overdue (st0.hostConfig c₀) t := by
     intro ⟨k, r, hm, hu, hlate⟩
     rw [IpEvolvedState.timeout_eq] at hlate
     have hkeep : ∀ ex : List IpNativeRoutedEv, (∃ rest, ext0 = ex ++ rest) →
@@ -452,7 +452,7 @@ theorem ipNativeRouted_onTime_of_runs {l es : List IpNativeRoutedEv} {st0 st : I
   have hExt : ∀ (es' : List IpNativeRoutedEv) (st' : IpEvolvedState),
       IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es') st' →
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es' →
-      RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ es') ∧ ¬ st'.q.Overdue (st'.hostConfig c₀ g4 g6) t := by
+      RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ es') ∧ ¬ st'.q.Overdue (st'.hostConfig c₀) t := by
     intro es'
     induction es' using List.reverseRecOn with
     | nil =>

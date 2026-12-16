@@ -33,7 +33,7 @@ theorem ipNativeRoutedAt_arrive_v6_transport
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper pr offset) (bound : header.end.val ≤ U32.max)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val))
     (transport : pr.val ≠ 58) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   obtain ⟨native, record, s1, q1, es, run, delivery, reached, atTime, onTime⟩ :=
@@ -55,7 +55,7 @@ theorem ipNativeRoutedAt_arrive_v6_transport
     have datagram := delivery.delivered proto dg actual
     exact ipNativeRoutedAt_refused_v6_datagram now dg which why reached (by have := datagram.len_ge_40; omega)
       datagram.version_6
-      ⟨proto.val, offset.val, (accepted6_with_mtu_iff c 1280#usize e4 e6 g4 g6 (wire dg.packet.val) _ _).mp datagram.accepted⟩
+      ⟨proto.val, offset.val, (accepted6_with_mtu_iff c 1280#usize e4 e6 st.groups4 st.groups6 (wire dg.packet.val) _ _).mp datagram.accepted⟩
       datagram.limit_le nativeRefusal (by cases which <;> exact observed)
   refine ⟨.Up native, s1, run, trivial, Or.inl ⟨es, fun _ => ⟨c, e4, e6, r4, r6, _, reached⟩,
     atTime, onTime, (fun impossible => by cases impossible), ?_⟩⟩

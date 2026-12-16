@@ -27,7 +27,7 @@ structure UnifiedV6ArrivalPrelude
   routes : q1.paths.routes = st.q.paths.routes
   redirect : redirOf s1.host = redirOf s.host
   run : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 })
-    (IpNativeRoutedStep c₀ g4 g6) pre { st with q := q1 }
+    (IpNativeRoutedStep c₀) pre { st with q := q1 }
   shape : pre = [] ∨ ∃ k4 k6, pre = [.evolved (.normal (.age (callNow now).val k4 k6))]
   timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (callTime now) pre
   clock : s1.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ pre)
@@ -44,7 +44,7 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (now : U64) (admitted : s.host.now.val ≤ callTime now) :
-    ∃ s1 q1 pre, UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre := by
+    ∃ s1 q1 pre, UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 st.groups4 st.groups6 six₀ s l st now s1 q1 pre := by
   let sSh := withShadowSix s e6
   let qSh := withShadowQSix st.q s.host.six e6
   let stSh : IpEvolvedState := { st with q := qSh }
@@ -60,18 +60,18 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
     native_v6_arrival_clock_prelude_routed now atSt.inv.shadowRouted atSt.aged (Or.inr admittedNow)
   let st1 := { st with q := q1 }
   have configAt {q' : Whole.State} {s' : StackDriven.IpState R MB}
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q') :
-      ({ st with q := q' } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
+      ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase inv.six
-  have preRuns : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6) pre st1 := by
-    have init : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6) [] stSh := .nil rfl
+  have preRuns : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) pre st1 := by
+    have init : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) [] stSh := .nil rfl
     rcases prelude with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, _, step⟩
     · exact init
-    · have native : IpNativeRoutedStep c₀ g4 g6 stSh (.evolved (.normal (.age (callNow now).val k4 k6))) st1 := by
+    · have native : IpNativeRoutedStep c₀ stSh (.evolved (.normal (.age (callNow now).val k4 k6))) st1 := by
         refine ⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-        change Whole.Step (stSh.hostConfig c₀ g4 g6) ipChoices qSh _ q1
+        change Whole.Step (stSh.hostConfig c₀) ipChoices qSh _ q1
         rw [configAt atSt.inv.shadowRouted]
         exact step
       simpa only [List.nil_append] using init.snoc native
@@ -126,9 +126,9 @@ theorem IpNativeUnifiedAt.arrive_routed_shadow_onTime
     (now : U64) (packet : fictionet_interface_packets.IpInput (Slice U8))
     {s' : StackDriven.IpState R MB}
     (actual : (ipTakes R MB).arrive (withShadowSix s e6) now (.Packet packet) = ok (a, s'))
-    (runs : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (IpNativeRoutedStep c₀ g4 g6) es { st with q := q' })
+    (runs : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (IpNativeRoutedStep c₀) es { st with q := q' })
     (preserves : ∀ e ∈ es, e.PreservesSix)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q')
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (redir : redirOf s'.host = redirOf s.host)
     (routes : q'.paths.routes = st.q.paths.routes) (reasm : q'.reasm = st.q.reasm)
     (below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)

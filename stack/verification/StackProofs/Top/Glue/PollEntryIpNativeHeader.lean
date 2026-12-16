@@ -84,7 +84,7 @@ theorem ipNativeEvolvedRel_headerRefusal_of_step
     {f g : fictionet_interface_datagrams.SendRefusal} {ev : IpEvolvedEv}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hSameReason : sendRefusalOf g = sendRefusalOf f)
-    (step : IpNativeEvolvedStep c₀ g4 g6 st ev st)
+    (step : IpNativeEvolvedStep c₀ st ev st)
     (hB : ipEvolvedBelow c₀ ev = [.unsent (sendRefusalOf f)])
     (hA : ipEvolvedAbove c₀ ev = [.request (RfcFormIpReading.ipRequestOf rq)])
     (hD : ipEvolvedDown c₀ ev = [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val])
@@ -141,7 +141,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hrfc : IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s st.q rq o) :
+    (hrfc : IpNativeHeaderRfcPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   dsimp only [IpNativeHeaderClause]
   let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -164,14 +164,14 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [.normal e, eva]
       have hRuns1 := atSt.snoc_normal hStep1 hNr1
-      have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+      have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six
-      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
           (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [.normal e]) ++ [eva] by simp [es]]
         exact .snoc hRuns1 ⟨q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q1 _ q2
+          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q2
           rw [hHost1]; exact hStep2), rfl⟩
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
@@ -219,7 +219,7 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
             IpLayerTop.latest_singleton_some r eva (r.clock l now) hTA,
             Nat.max_self]
         rw [hEsLat, ← atSt.now_eq, ht_eq]; omega
-      have hV6_2 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm := by
+      have hV6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q2.reasm := by
         rw [hq2Eq]; dsimp only; rw [hq1Reasm]; exact atSt.v6_entries
       refine ⟨s', out', es, hwrap, hdrop,
         ⟨c, e4, e6, r4, r6, { st with q := q2 }, {
@@ -235,9 +235,9 @@ private theorem ipNativeEvolvedRel_header_of_rfcPost
       obtain ⟨g, hRef, hSameReason⟩ := configured_headerRefusal_ok s hd.len f selected
       refine ⟨g, hRef, fun now => ?_⟩
       obtain ⟨e, hStep, hNr, hBel, hAbv, hUp, hDwn, hTime⟩ := hunsentSpec (r.clock l now) f
-      have step : IpNativeEvolvedStep c₀ g4 g6 st (.normal e) st := by
+      have step : IpNativeEvolvedStep c₀ st (.normal e) st := by
         refine ⟨st.q, (Whole.hostStep_iff hNr).2 ?_, rfl⟩
-        change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q e st.q
+        change Whole.Step (st.hostConfig c₀) ipChoices st.q e st.q
         rw [atSt.hostConfig_eq]
         exact hStep
       exact ⟨[.normal e], ipNativeEvolvedRel_headerRefusal_of_step atSt hSameReason
@@ -336,7 +336,7 @@ theorem ipNativeEvolvedRel_header_arguments_at_poll_clock
     (header : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Never .Arguments)) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s.ip l h rq := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have post : ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s.ip st.q rq o := by
+  have post : ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s.ip st.q rq o := by
     cases destination : rq.destination with
     | V4 da => exact ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged destination
     | V6 da =>

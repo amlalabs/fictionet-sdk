@@ -22,7 +22,7 @@ theorem routed_no_orderedExpire4ReplyOk_of_all_none
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} {z : Zero} {srcU : U32}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
@@ -30,7 +30,7 @@ theorem routed_no_orderedExpire4ReplyOk_of_all_none
     (hall_none : ∀ e ∈ e4, ∃ sel,
       OrderedRoute4Match r4 srcU.bv s.host.now.val sel ∧
       hop4WithStatic c e4 (redirOf s.host) sel e.address srcU 0#u8 = none) :
-    ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀ g4 g6) st.routes4 st.routes6 st.q.paths s.host.now.val z fs := by
+    ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths s.host.now.val z fs := by
   rw [hHost, hR4Eq, hR6Eq]
   rintro ⟨fs, hne, out, x, herr, hcar, hfw⟩
   obtain ⟨f0, hf0_mem⟩ := List.exists_mem_of_ne_nil fs hne
@@ -76,7 +76,7 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} {z : Zero}
     {from_ dstU srcU nh : U32} {sel : Option U32} {f : StackBoundary.Frame} {out : Ipv4Datagram} {quote : Slice U8}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
@@ -97,7 +97,7 @@ theorem routed_orderedExpire4ReplyOk_of_queued_te
     (htos_o : out.header.tos.toNat = 0) (httl_o : out.header.ttl.toNat = c.hop_limit.val)
     (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv) (hdst_o : out.header.dst = srcU.bv)
     (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
-    OrderedExpire4ReplyOk c₀ (st.hostConfig c₀ g4 g6) st.routes4 st.routes6 st.q.paths s.host.now.val z [f] := by
+    OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths s.host.now.val z [f] := by
   let c576 : Config := { c with mtu := 1280#usize }
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
   obtain ⟨hnb_f, hlt14_f, hne0_f, hne127_f⟩ := local4_facts c576 e4 e6 g4 g6 hok576 from_ hloc_f

@@ -28,14 +28,14 @@ theorem ipNativeRoutedInv_header_refusal4_selected
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (f : fictionet_interface_datagrams.SendRefusal) (t : Nat) :
     ∃ selected, NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
-      IpNativeEvolvedStep c₀ g4 g6 st (.routed
+      IpNativeEvolvedStep c₀ st (.routed
         (.send4Unsent t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf f)
           (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)
         st.q.aged selected none) st := by
@@ -74,7 +74,7 @@ theorem ipNativeRoutedInv_header_refusal4_event
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
@@ -82,7 +82,7 @@ theorem ipNativeRoutedInv_header_refusal4_event
     (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool) (t : Nat) :
     ∃ g, headerRefusal (ipLayer R MB) s hd.len selected f = ok g ∧
       sendRefusalOf g = sendRefusalOf f ∧
-      ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ g4 g6 st e st ∧ e.PreservesSix ∧
+      ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ st e st ∧ e.PreservesSix ∧
         ipEvolvedBelow c₀ e = [.unsent (sendRefusalOf f)] ∧
         ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
         ipEvolvedUp c₀ e = [.refused (sendRefusalOf g)] ∧

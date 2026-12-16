@@ -58,8 +58,8 @@ theorem ipNativeUnifiedAt_owed_emit
     change state.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter
     unfold Whole.Six.defaultRouter shadowQSixOf
     rw [related.inv.six.gateway, related.inv.six.router]
-  have hCfgSh : stSh.hostConfig c₀ g4 g6 = state.hostConfig c₀ g4 g6 :=
-    (IpEvolvedState.hostConfig_withSix c₀ g4 g6 stSh state.q.six hHeldEq hDefEq).symm
+  have hCfgSh : stSh.hostConfig c₀ = state.hostConfig c₀ :=
+    (IpEvolvedState.hostConfig_withSix c₀ stSh state.q.six hHeldEq hDefEq).symm
   obtain ⟨sSh', out', frame, keep4, keep6, afterSh, ranSh, sized, hdown, step1Sh, stepAgeSh,
       invSh', hRoutesSh', hReasmSh', hNowSh', hAgedSh'⟩ :=
     ipNativeRoutedInv_prepared_emit (st := stSh) now out related.cfgBase related.addrs4Eq
@@ -102,7 +102,7 @@ theorem ipNativeUnifiedAt_owed_emit
   let ev : IpNativeRoutedEv := .evolved (.configuredOut effVal frame)
   let ageEvent : IpNativeRoutedEv := .evolved (.normal (.age effVal keep4 keep6))
   let after : IpEvolvedState := { afterSh with q := { afterSh.q with six := state.q.six } }
-  have hRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+  have hRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [ev, ageEvent]) after := by
     rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
     exact (related.runs.snoc step1).snoc stepAge
@@ -135,7 +135,7 @@ theorem ipNativeUnifiedAt_owed_emit
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
         unified_forall₂_snoc related.kept.down hdown
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s' after.q :=
+  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' after.q :=
     related.inv.of_shadowStep (s' := s') (qSh' := afterSh.q) rfl rfl (hSix2.trans hSix1) (hShMatch.symm ▸ invSh')
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
   have first : state.q.owed = frame :: state.q.owed.tail := by
@@ -153,7 +153,7 @@ theorem ipNativeUnifiedAt_owed_emit
     have hShape : afterSh = { stSh with q := afterSh.q } := by
       rw [stateEq]
     exact {
-      cfgBase := by show c = { c₀ with gateway4 := afterSh.gateway4, gateway6 := c.gateway6 }
+      cfgBase := by show c = { afterSh.settings c₀ with gateway4 := afterSh.gateway4, gateway6 := c.gateway6 }
                     rw [hShape]; exact related.cfgBase
       addrs4Eq := by show afterSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
       routes4Eq := by show afterSh.routes4 = r4; rw [hShape]; exact related.routes4Eq

@@ -41,7 +41,7 @@ structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (st : IpEvolvedState) (before t : Nat) (q : Whole.State) (above : List Whole.FromTransport) (up : List Whole.Up)
     (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
-  suffix : RoutedV4Suffix c₀ g4 g6 { st with q := q } before t es s'.host.now.val q'
+  suffix : RoutedV4Suffix c₀ { st with q := q } before t es s'.host.now.val q'
   obs : RoutedV4Obs c₀ es [] above up
   ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q'
 

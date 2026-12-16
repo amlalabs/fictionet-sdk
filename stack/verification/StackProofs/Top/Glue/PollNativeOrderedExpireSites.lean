@@ -128,7 +128,7 @@ theorem ipNativeEvolvedInv_end_slot4_ordered
           subst hq
           refine ⟨{ st.q with owed := st.q.owed ++ [], reasm := qr' },
             (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q (.expireReasm4 eff.val k []) _
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q (.expireReasm4 eff.val k []) _
           rw [hhc]
           exact ⟨r_ent, hmem, hk_v4, hexp, hunf,
             Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inr hown)⟩))⟩, by simp [qr', hheld_eq]⟩
@@ -249,9 +249,9 @@ structure NativeOrderedExpireKey4Post
     (∃ owe ev, pre = [ev] ∧
       (ev = .configuredExpire4 eff.val (keyOf key) owe ∨ (owe = [] ∧ ev = .normal (.expireReasm4 eff.val (keyOf key) []))) ∧
       (∀ (st : IpEvolvedState),
-        st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 →
+        st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
         st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-        IpNativeOrderedEvolvedStep c₀ g4 g6 st ev { st with q := q0 }) ∧
+        IpNativeOrderedEvolvedStep c₀ st ev { st with q := q0 }) ∧
       s1.host.now = eff ∧ q0.sent4 = q.sent4 ∧ q0.paths = q.paths ∧ redirOf s1.host = redirOf s.host)
   inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm
@@ -358,9 +358,9 @@ structure EvolvedOrderedEndSlot4Post
   run : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 }
   ev_kind : ev = .configuredExpire4 eff.val k owe ∨ (owe = [] ∧ ev = .normal (.expireReasm4 eff.val k []))
   step : ∀ (st : IpEvolvedState),
-    st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 →
+    st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
     st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-    IpOrderedEvolvedStep c₀ g4 g6 st ev
+    IpOrderedEvolvedStep c₀ st ev
       { st with q := { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
     { q with owed := q.owed ++ owe, reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)) }
@@ -425,9 +425,9 @@ structure EvolvedOrderedExpireKey4Post
     (∃ owe ev, pre = [ev] ∧
       (ev = .configuredExpire4 eff.val (keyOf key) owe ∨ (owe = [] ∧ ev = .normal (.expireReasm4 eff.val (keyOf key) []))) ∧
       (∀ (st : IpEvolvedState),
-        st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 →
+        st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
         st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-        IpOrderedEvolvedStep c₀ g4 g6 st ev { st with q := q0 }) ∧
+        IpOrderedEvolvedStep c₀ st ev { st with q := q0 }) ∧
       s1.host.now = eff ∧ q0.sent4 = q.sent4 ∧ q0.paths = q.paths ∧ redirOf s1.host = redirOf s.host)
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0
   v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm
@@ -483,9 +483,9 @@ theorem NativeOrderedEndSlot4Post.to_legacy_step_of_empty_r4
     {h1 : StackHost R MB} {r1 : IpReasmOrdV4 R MB} {owe : List StackBoundary.Frame} {ev : IpEvolvedEv}
     (p : NativeOrderedEndSlot4Post c₀ c e4 e6 [] r6 g4 g6 s q atIdx eff ss hvl h1 r1 owe ev)
     (st : IpEvolvedState)
-    (hhc : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hhc : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hr4 : st.routes4 = []) (hr6 : st.routes6 = r6) (hq : st.q = q) :
-    IpNativeEvolvedStep c₀ g4 g6 st ev
+    IpNativeEvolvedStep c₀ st ev
       { st with q := { q with
           owed := q.owed ++ owe,
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } } :=
@@ -501,10 +501,10 @@ theorem NativeOrderedEndSlot4Post.to_legacy_step_of_noBcastTie
     {h1 : StackHost R MB} {r1 : IpReasmOrdV4 R MB} {owe : List StackBoundary.Frame} {ev : IpEvolvedEv}
     (p : NativeOrderedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s q atIdx eff ss hvl h1 r1 owe ev)
     (st : IpEvolvedState)
-    (hhc : st.hostConfig c₀ g4 g6 = hostOf c st.addrs4 e6 g4 g6)
+    (hhc : st.hostConfig c₀ = hostOf c st.addrs4 e6 g4 g6)
     (he4 : st.addrs4 = e4) (hr4 : st.routes4 = r4) (hr6 : st.routes6 = r6) (hq : st.q = q)
     (htie : Routes4NoBcastTie e4 r4) :
-    IpNativeEvolvedStep c₀ g4 g6 st ev
+    IpNativeEvolvedStep c₀ st ev
       { st with q := { q with
           owed := q.owed ++ owe,
           reasm := q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } } :=

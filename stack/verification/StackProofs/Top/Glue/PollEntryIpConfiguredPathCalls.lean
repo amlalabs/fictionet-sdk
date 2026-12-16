@@ -384,9 +384,9 @@ theorem ipEvolvedRel_call_pathTooBig
   have hfam : ∃ s' q',
       Ip.path_too_big (StackEffect.Tx.ipMem R MB) { s with host := { s.host with now := eff } } now t = ok s' ∧
       s'.host.now = eff ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa
+      Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qa
         (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) q' ∧
-      IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ q'.reasm = qa.reasm ∧ q'.aged = qa.aged := by
+      IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' ∧ q'.reasm = qa.reasm ∧ q'.aged = qa.aged := by
     cases hdest : t.destination with
     | V4 d => exact ipEvolvedInv_path_report_v4 now t d hdest hInvA (by rw [hShapeA]) hnowT
     | V6 d => exact ipEvolvedInv_path_report_v6 now t d hdest hInvA (by rw [hShapeA]) hnowT
@@ -394,14 +394,14 @@ theorem ipEvolvedRel_call_pathTooBig
   let eva : IpEvolvedEv := .normal (.age eff.val k4 k6)
   let evp : IpEvolvedEv := .normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t))
   have hRunsA := atSt.snoc_normal hStepA (by simp [Whole.Ev.Reconfig])
-  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInvA.six
-  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6)
+  have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
     exact .snoc hRunsA ⟨q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices qa _ q'
+      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
       rw [hHostA]; exact hStepP), rfl⟩
   have hRunsInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)

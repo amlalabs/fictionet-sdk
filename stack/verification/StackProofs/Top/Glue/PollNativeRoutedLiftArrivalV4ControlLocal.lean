@@ -27,7 +27,7 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
       ipNativeRoutedAbove c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedUp c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedDown c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedTime c₀ (.evolved (.normal e)) = some t) →
     q'.six = st.q.six ∧
-    RoutedV4Suffix c₀ g4 g6 st n0 t (es.map fun e => .evolved (.normal e)) (if es = [] then n0 else t) q' ∧
+    RoutedV4Suffix c₀ st n0 t (es.map fun e => .evolved (.normal e)) (if es = [] then n0 else t) q' ∧
       RoutedV4Obs c₀ (es.map fun e => IpNativeRoutedEv.evolved (.normal e)) [] [] [] := by
   intro es runs
   induction runs with
@@ -46,7 +46,7 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
     {now : U64} {host : StackHost R MB} {state : Whole.State} {pre : List Whole.Ev} {t : Nat}
     (atCall : max now.val s.host.now.val = t)
     (settled : RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s st.q now host state pre) :
-    ∃ es, RoutedV4Suffix c₀ g4 g6 st s.host.now.val t es host.now.val state ∧ RoutedV4Obs c₀ es [] [] [] ∧
+    ∃ es, RoutedV4Suffix c₀ st s.host.now.val t es host.now.val state ∧ RoutedV4Obs c₀ es [] [] [] ∧
       RoutedV4Ready c e4 e6 r4 r6 g4 g6 { s with host := host } state := by
   subst atCall
   have silent : ∀ e ∈ pre, ¬ e.Reconfig ∧ ipNativeRoutedBelow c₀ (.evolved (.normal e)) = [] ∧
@@ -114,7 +114,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   rcases result with ⟨rfl, left⟩ | ⟨sg, action, owe, selected, step, clock, inv⟩
   · exact .waiting icmp left suffix obs settledReady
   · rw [atCall] at selected step clock
-    have routed : IpNativeRoutedStep c₀ g4 g6 { st with q := state }
+    have routed : IpNativeRoutedStep c₀ { st with q := state }
         (.evolved (.routed (.icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) .none action owe)
           (max (callTime now) s.host.now.val) sg none)) { st with q := { state with owed := state.owed ++ owe } } := by
       refine ⟨by simp [Whole.Ev.Reconfig], Or.inr rfl, fun gw eq => ?_, (fun _ no => by cases no), _, ?_, rfl⟩

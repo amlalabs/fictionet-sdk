@@ -32,7 +32,7 @@ def IpNativeRoutedPreparedFrameFits
   ∀ {c e4 e6 r4 r6 state}, IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h state →
     ∀ frame rest, state.q.owed = frame :: rest →
       (decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true →
-        let cfg := state.q.cfg6 (state.hostConfig c₀ g4 g6)
+        let cfg := state.q.cfg6 (state.hostConfig c₀)
         frame.bytes.length ≤ cfg.mtu6 ∧ frame.bytes.length ≤ state.q.paths.sendLimit cfg (Whole.key6 frame.bytes))
 
 /-- At device MTUs up to 1280, the owed wire bound suffices for every IPv6 path. -/
@@ -246,7 +246,7 @@ theorem ipNativeRoutedAt_prepare_spec
     · have hE_nil : E = [] := hstill.2
       have hnow_same : s3.host.now = s.host.now := hstill.1
       have haged_same : st2.q.aged = s3.host.now.val := by rw [sp.aged_nil hE_nil, hnow_same]; exact atSt.aged
-      have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) (l ++ []) st2 := by
+      have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ []) st2 := by
         simpa [hE_nil] using sp.runs_E
       have hrunInit_nil : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_nil
@@ -272,10 +272,10 @@ theorem ipNativeRoutedAt_prepare_spec
       let ageEv : IpNativeRoutedEv := .evolved (.normal (.age (callNow now).val k4 k6))
       let es := E ++ [ageEv]
       let st_fin : IpEvolvedState := { st2 with q := q_fin }
-      have hStepNat : IpNativeRoutedStep c₀ g4 g6 st2 ageEv st_fin :=
+      have hStepNat : IpNativeRoutedStep c₀ st2 ageEv st_fin :=
         ⟨q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st2.hostConfig c₀ g4 g6) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
-      have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) (l ++ es) st_fin := by
+          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
+      have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) st_fin := by
         rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
         exact sp.runs_E.snoc hStepNat
       have hrunInit_fin : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st_fin :=
@@ -377,7 +377,7 @@ theorem ipNativeRoutedAt_prepare_spec
           · have := hwk.owed_zero hnil_q hret3 hl; omega
         | some _ =>
           let cleared := { s3 with deferred_at := core.num.U64.MAX, retry := none }
-          have invCleared : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 cleared st_fin.q :=
+          have invCleared : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 cleared st_fin.q :=
             { hAtFin.inv with pmax := hAtFin.inv.pmax.frame rfl rfl rfl
                               routeCache := ⟨hAtFin.inv.routeCache.last4_empty, hAtFin.inv.routeCache.last6_valid⟩ }
           obtain ⟨w1, hwk1⟩ := ipNativeRoutedInv_wake_native invCleared

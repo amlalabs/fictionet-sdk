@@ -37,7 +37,7 @@ from the actual settled state, preserving the native still-owed alternative. -/
 theorem native_v4_deliver_redirect_routed_step {c₀ : Config} {st : IpEvolvedState} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (cfg : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (cfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (routes4 : st.routes4 = r4) (routes6 : st.routes6 = r6)
     (initial : st.q = q)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -67,7 +67,7 @@ theorem native_v4_deliver_redirect_routed_step {c₀ : Config} {st : IpEvolvedSt
           host'.now.val = t ∧
           IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with paths := paths, owed := owed } ∧
           (r4 = [] ∨ NoStaleRoute4 (redirOf host') paths) ∧ host'.limit.last = s.host.limit.last ∧
-          IpNativeRoutedStep c₀ g4 g6 { st with q := state }
+          IpNativeRoutedStep c₀ { st with q := state }
             (.routedRedirect4 t none (wire p.val) (castOf link) action sg)
             { st with q := { state with paths := paths, owed := owed } }) := by
   dsimp only
@@ -81,7 +81,7 @@ theorem native_v4_deliver_redirect_routed_step {c₀ : Config} {st : IpEvolvedSt
   · exact Or.inl left
   refine Or.inr ⟨host1, msg, sg, action, paths, owed, atTime, redirectEq, emptyOwed, msgEq,
     redirected, selected, legacyStep, nowEq, inv, noStale, limitEq, ?_⟩
-  have cfgSettled : ({ st with q := state } : IpEvolvedState).hostConfig c₀ g4 g6 =
+  have cfgSettled : ({ st with q := state } : IpEvolvedState).hostConfig c₀ =
       hostOf c e4 e6 g4 g6 := by
     simpa only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, settled.keepsSix, ← initial] using cfg
   have rerouted := redirected.rerouted_static
@@ -98,7 +98,7 @@ completion and deriving the routed event at the reached native host clock. -/
 theorem native_v4_reassembled_redirect_routed_step {c₀ : Config} {st : IpEvolvedState} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (cfg : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (cfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (routes4 : st.routes4 = r4) (routes6 : st.routes6 = r6)
     (initial : st.q = q)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -128,7 +128,7 @@ theorem native_v4_reassembled_redirect_routed_step {c₀ : Config} {st : IpEvolv
         RoutedRedirect4Post c e4 e6 r4 r6 g4 g6 { s with reasm := s'.reasm }
           { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) }
           t w link sender msg s'.host act paths owed sg ∧
-        IpNativeRoutedStep c₀ g4 g6 st (.routedRedirect4 t (some k) w link act sg)
+        IpNativeRoutedStep c₀ st (.routedRedirect4 t (some k) w link act sg)
           { st with q := { q with
               paths := paths
               owed := owed

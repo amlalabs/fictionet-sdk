@@ -30,9 +30,9 @@ theorem IpNativeUnifiedAt.header_never_v4
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   let sh := { st with q := withShadowQSix st.q s.host.six e6 }
-  have host : sh.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have host : sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig c₀ st.gateway4 st.addrs4 g4 g6 sh.q.six).now sh.q.six = _
+    change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 sh.q.six).now sh.q.six = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   have shadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Never why) := by
@@ -61,9 +61,9 @@ theorem IpNativeUnifiedAt.headerRefusal_v4
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  have shadowConfig : shadow.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig c₀ st.gateway4 st.addrs4 g4 g6 shadow.q.six).now shadow.q.six = _
+    change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   let sSh := withShadowSix s e6
@@ -77,8 +77,8 @@ theorem IpNativeUnifiedAt.headerRefusal_v4
     ipNativeRoutedInv_header_refusal4_event (st := shadow) atSt.inv.shadowRouted atSt.aged
       shadowConfig atSt.routes4Eq atSt.noStale4 destination headerSh f selectedLink (r.clock l now)
   let ev : IpNativeRoutedEv := .evolved e
-  have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀ g4 g6) [ev] shadow := by
-    have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀ g4 g6) [] shadow := .nil rfl
+  have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
+    have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl
     exact .snoc initial step
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
   have reached := atSt.of_routed_shadow_suffix (xs := xs) localRun

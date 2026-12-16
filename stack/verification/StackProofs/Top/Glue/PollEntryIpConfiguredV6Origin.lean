@@ -16,8 +16,8 @@ def evolvedTakesV6 (c : Config) (ev : IpEvolvedEv) : Prop :=
   ∃ p g, ipEvolvedBelow c ev = [.input (.ipv6 p g)]
 
 theorem ipNativeEvolvedStep_reasm_entry
-    {c : Config} {g4 : List U32} {g6 : List U128}
-    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpNativeEvolvedStep c g4 g6 s ev s') :
+    {c : Config}
+    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpNativeEvolvedStep c s ev s') :
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ evolvedTakesV6 c ev := by
   cases ev with
   | normal e =>
@@ -26,7 +26,7 @@ theorem ipNativeEvolvedStep_reasm_entry
     exact entries
   | routed e now sg4 sg6 =>
     obtain ⟨nonConfig, _, _, _, q, took, rfl⟩ := step
-    have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c g4 g6) sg4 sg6))
+    have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
         RfcFormIpReading.ipHostChoices s.q e q :=
       (Whole.hostStep_iff nonConfig).2 took
     have entries := hostStep_reasm_entry native
@@ -41,8 +41,8 @@ theorem ipNativeEvolvedStep_reasm_entry
     intro kr held
     rw [hre] at held
     exact Or.inl held
-  | commit gw4 gw6 e4 r4 r6 six =>
-    obtain ⟨_, _, rfl⟩ := step
+  | commit _ =>
+    obtain ⟨_, rfl⟩ := step
     exact fun _ held => Or.inl held
   | configuredOut now f =>
     obtain ⟨_, _, _, _, _, rfl⟩ := step
@@ -79,8 +79,8 @@ private theorem runs_v6_reasm_origin
     · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
 
 theorem ipNativeEvolvedStep_v6_transport_origin
-    {c : Config} {g4 : List U32} {g6 : List U128}
-    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpNativeEvolvedStep c g4 g6 s ev s')
+    {c : Config}
+    {s s' : IpEvolvedState} {ev : IpEvolvedEv} (step : IpNativeEvolvedStep c s ev s')
     {pr : Nat} {d : Received} (source : d.source.length = 16)
     (made : Whole.Up.upward (.transport pr d) ∈ ipEvolvedUp c ev) :
     evolvedTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
@@ -91,7 +91,7 @@ theorem ipNativeEvolvedStep_v6_transport_origin
     exact origin made
   | routed e now sg4 sg6 =>
     obtain ⟨nonConfig, _, _, _, q, took, rfl⟩ := step
-    have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c g4 g6) sg4 sg6))
+    have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
         RfcFormIpReading.ipHostChoices s.q e q :=
       (Whole.hostStep_iff nonConfig).2 took
     have origin := hostStep_v6_transport_origin native (pr' := pr) source

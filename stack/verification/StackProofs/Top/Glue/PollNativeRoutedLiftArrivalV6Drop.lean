@@ -75,13 +75,13 @@ theorem ipNativeRoutedAt_arrive_v6_clock_prelude
     ∃ (s1 : StackDriven.IpState R MB) (q1 : Whole.State) (pre : List IpNativeRoutedEv),
       (if s.host.routes6_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now) else ok s.host) = ok s1.host ∧
       s1 = { s with host := s1.host } ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 ∧
       q1.reasm = st.q.reasm ∧ q1.paths.routes = st.q.paths.routes ∧
       (pre = [] ∧ s1 = s ∧ q1 = st.q ∨
        ∃ k4 k6, pre = [.evolved (.normal (.age (callNow now).val k4 k6))] ∧
          s1.host.now = callNow now ∧ q1.aged = (callNow now).val ∧
          s.host.now.val ≤ (callNow now).val ∧
-         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.age (callNow now).val k4 k6) q1) := by
+         Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.age (callNow now).val k4 k6) q1) := by
   obtain ⟨s1, q1, pre, call, host, inv, reasm, routes, _, _, steps⟩ :=
     native_v6_arrival_clock_prelude_routed now atSt.inv atSt.aged hMono
   exact ⟨s1, q1, pre, call, host, inv, reasm, routes, steps⟩
@@ -98,10 +98,10 @@ theorem ipNativeRoutedAt_arrive_v6_done
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hMono : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
     (done : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 →
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
       let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
       v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (.Done, s1) ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1) :
+      Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   let mem := ipMem R MB
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -120,17 +120,17 @@ theorem ipNativeRoutedAt_arrive_v6_done
                v6.arrive mem { s with host := h0 } (callNow now) c0 p) = _
     rw [hsetOk, bind_tc_ok, hcast6, bind_tc_ok, ← hs1Eq]; exact hv6Done
   let ev6 : IpNativeRoutedEv := .evolved (.normal (.recv6 (wire p.val) mc .none))
-  have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hinv1.six
   have runNormal {qNext : Whole.State} {e : Whole.Ev}
-      (ordinary : ¬ e.Reconfig) (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q e qNext) :
-      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+      (ordinary : ¬ e.Reconfig) (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q e qNext) :
+      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ [.evolved (.normal e)]) { st with q := qNext } := by
     refine atSt.runs.snoc ⟨qNext, (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
-    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q e qNext
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q e qNext
     rw [atSt.hostConfig_eq]
     exact step
-  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+  have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ (pre ++ [ev6])) { st with q := q1 } := by
     rcases hpreCase with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, _, hStepA⟩
     · simpa [ev6] using runNormal (by intro hr; cases hr) hstep6
@@ -138,7 +138,7 @@ theorem ipNativeRoutedAt_arrive_v6_done
           (l ++ [.evolved (.normal (.age (callNow now).val k4 k6))]) ++ [ev6] by simp]
       exact .snoc (runNormal (by intro hr; cases hr) hStepA)
         ⟨q1, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
-          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q1 _ q1
+          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 _ q1
           rw [hHost1]; exact hstep6), rfl⟩
   have hRunInit1 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [ev6])) { st with q := q1 } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns1
@@ -278,7 +278,7 @@ theorem ipNativeRoutedAt_arrive_v6_unaddressed
     (now : U64) (p : Slice U8) (mc : Bool)
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hMono : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
-    (hUnaddr : ¬ Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (hUnaddr : ¬ Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   exact ipNativeRoutedAt_arrive_v6_done now p mc atSt hMono
     (fun inv => native_v6_arrive_unaddressed_routed inv (callNow now) p mc hUnaddr)

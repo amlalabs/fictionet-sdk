@@ -392,10 +392,10 @@ theorem runs_normal_of_whole_native
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {st : IpEvolvedState} {q' : Whole.State} {evs : List Whole.Ev}
-    (hHostCfg : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hNr : ∀ ev ∈ evs, ¬ ev.Reconfig)
     (hRuns : Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) evs q') :
-    Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀ g4 g6) (evs.map .normal) { st with q := q' } := by
+    Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) (evs.map .normal) { st with q := q' } := by
   induction hRuns with
   | nil h0 => subst h0; exact .nil rfl
   | snoc hpre hstep ih =>
@@ -404,7 +404,7 @@ theorem runs_normal_of_whole_native
     have hnr_e : ¬ e.Reconfig := hNr e (List.mem_append_right _ (List.mem_singleton_self _))
     rw [List.map_append, List.map_singleton]
     refine .snoc (ih hnr_pre) ⟨q2, (Whole.hostStep_iff hnr_e).2 ?_, rfl⟩
-    have hhc : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have hhc : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       have h6 : q1.six = st.q.six := by
         clear hNr ih hstep hnr_e hnr_pre
         induction hpre with
@@ -412,7 +412,7 @@ theorem runs_normal_of_whole_native
         | snoc _ hst' ih' => exact (Whole.step_six hst').trans ih'
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts at hHostCfg ⊢
       simpa only [h6] using hHostCfg
-    change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q1 e q2
+    change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 e q2
     rw [hhc]; exact hstep
 
 /-- Append a relative `IpNativeEvolvedStep` run onto a rooted run. -/
@@ -420,9 +420,9 @@ theorem ipNativeEvolved_runs_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {l es : List IpEvolvedEv} {st st' : IpEvolvedState}
-    (h1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) l st)
-    (h2 : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀ g4 g6) es st') :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) (l ++ es) st' := by
+    (h1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st)
+    (h2 : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st') :
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st' := by
   induction h2 with
   | nil h0 => subst h0; simpa using h1
   | snoc _ hstep ih => rw [← List.append_assoc]; exact .snoc ih hstep
@@ -438,9 +438,9 @@ theorem ipNativeEvolved_close_le
     {st0 st' : IpEvolvedState} {t : Nat}
     (hrun0 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st0)
     (hsound0 : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (hcfgBase : c = { c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
+    (hcfgBase : c = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st'.addrs4 = e4) (hroutes4 : st'.routes4 = r4) (hroutes6 : st'.routes6 = r6)
-    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) (l ++ es) st')
+    (hruns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ es) st')
     (hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' st'.q)
     (hinv6' : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm)
     (hkept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
@@ -463,14 +463,14 @@ theorem ipNativeEvolved_close_le
       hAt, ipNativeEvolved_onTime_of_runs hrun0 hsound0 hrunInit' hinv'.heldNone
         (fun f hf => by rw [← hMtu]; exact hinv'.owedWire f hf) hAt⟩
   · obtain ⟨k4, k6, qa, hStep, hInvQa, hShape⟩ := hinv'.age_step s'.host.now.val hinv'.agedLe (le_refl _)
-    have hhc : st'.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have hhc : st'.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv'.six
     let evA : IpEvolvedEv := .normal (.age s'.host.now.val k4 k6)
-    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+    have hrunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
         (l ++ (es ++ [evA])) { st' with q := qa } := by
       rw [← List.append_assoc]
       exact .snoc hruns' ⟨qa, (Whole.hostStep_iff (by intro hr; cases hr)).2 (by
-        change Whole.Step (st'.hostConfig c₀ g4 g6) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
+        change Whole.Step (st'.hostConfig c₀) ipChoices st'.q (.age s'.host.now.val k4 k6) qa
         rw [hhc]; exact hStep), rfl⟩
     have hrunInitA : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (es ++ [evA])) { st' with q := qa } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrunsA
@@ -505,11 +505,11 @@ theorem controlOnly_of_nativeEvolvedAt
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {b : Whole.Below} (hCtrl : Whole.controlOnly (hostOf c e4 e6 g4 g6) [] b) :
+    {b : Whole.Below} (hCtrl : Whole.controlOnly (hostOf c e4 e6 st.groups4 st.groups6) [] b) :
     (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).controlOnly l b := by
   intro st' hRun'
   have hEq := ipNativeEvolvedRuns_det atSt.runsInit hRun'
-  have hhc : st'.hostConfig c₀ g4 g6 = st.hostConfig c₀ g4 g6 := by
+  have hhc : st'.hostConfig c₀ = st.hostConfig c₀ := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [← hEq.1, ← hEq.2.1, ← hEq.2.2.2.2.2.2]
   rw [hhc, atSt.hostConfig_eq]; exact hCtrl

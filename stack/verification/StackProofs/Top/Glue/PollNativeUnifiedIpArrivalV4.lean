@@ -80,7 +80,7 @@ def ReadsShadowSix (s : StackDriven.IpState R MB) (e6 : List Cidr6) (a b : Stack
 /-- The capacity-bearing relation reads its state through the IPv6 shadow. -/
 theorem IpNativeUnifiedAt.routedV4View
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor st st.q.six (shadowQSixOf e6 s.host.six)
+    RoutedV4View c₀ c e4₀ e4 e6 r4 r6 st.groups4 st.groups6 six₀ ctor st st.q.six (shadowQSixOf e6 s.host.six)
       (IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor) (ReadsShadowSix s e6) where
   sixHeld := atSt.inv.six.held
   sixDefault := by
@@ -126,7 +126,7 @@ theorem IpNativeUnifiedAt.routedV4View
 private theorem unified_local
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedV4Base c₀ c e4 r4 r6 st ∧
-    RoutedV4Ready c e4 e6 r4 r6 g4 g6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6) ∧
+    RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6) ∧
     ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z := by
   refine ⟨⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩,
     ⟨atSt.inv.shadowRouted, atSt.v6_entries, atSt.noStale4, atSt.clean6, atSt.aged⟩, ?_⟩
@@ -144,7 +144,7 @@ theorem ipNativeUnifiedAt_v4_receipt
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
-      RoutedV4Arrival c₀ c e4 e6 r4 r6 g4 g6 (withShadowSix s e6) { st with q := withShadowQSix st.q s.host.six e6 }
+      RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6) { st with q := withShadowQSix st.q s.host.six e6 }
         ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now) now p link a (withShadowSix s' e6) := by
   obtain ⟨base, ready, unfinished⟩ := unified_local atSt
   have clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = max (callTime now) s.host.now.val := by

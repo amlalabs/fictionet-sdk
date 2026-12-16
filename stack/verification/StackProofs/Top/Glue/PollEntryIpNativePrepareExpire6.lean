@@ -39,7 +39,7 @@ structure NativeEndSlot6Post
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
     (owe : Option StackBoundary.Frame) : Prop where
   run : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 }
-  step : IpNativeEvolvedStep c₀ g4 g6 st
+  step : IpNativeEvolvedStep c₀ st
         (.normal (.expireReasm6 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe))
         { st with q := { st.q.owe st.q.paths owe with
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
@@ -64,7 +64,7 @@ theorem ipNativeEvolvedInv_end_slot6
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
@@ -227,10 +227,10 @@ theorem ipNativeEvolvedInv_end_slot6
   have mkStep6 : ∀ (owe : Option StackBoundary.Frame),
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 eff.val k owe)
         { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } →
-      IpNativeEvolvedStep c₀ g4 g6 st (.normal (.expireReasm6 eff.val k owe))
+      IpNativeEvolvedStep c₀ st (.normal (.expireReasm6 eff.val k owe))
         { st with q := { q.owe q.paths owe with reasm := qr', errors6 := q.errors6 ++ (owe.map (fun _ => eff.val)).toList } } :=
     fun owe hS => ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices q _ _; rw [hHost]; exact hS), rfl⟩
+      change Whole.Step (st.hostConfig c₀) ipChoices q _ _; rw [hHost]; exact hS), rfl⟩
   have hnoneStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm6 eff.val k none)
       { q.owe q.paths none with reasm := qr', errors6 := q.errors6 ++ ((none : Option StackBoundary.Frame).map (fun _ => eff.val)).toList } :=
     StepExpireReasm6Facts.step (r := r_ent) {

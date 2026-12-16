@@ -92,10 +92,10 @@ theorem ipNativeEvolvedRel_header_tooLarge_v6_at_poll_clock
       simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]
     apply ipNativeEvolvedRel_never_clause_of_step atSt hHeader
     intro _
-    rcases ipNative_firstHop6_of_configuredHop6_some (e4 := e4) (g4 := g4) (g6 := g6)
+    rcases ipNative_firstHop6_of_configuredHop6_some (e4 := e4) (g4 := st.groups4) (g6 := st.groups6)
         (src := wire sa.val) (tos := rq.tos.val) atSt.inv.paths hConf with
         ⟨hop, hfh⟩ | ⟨gw, hlpm, hfh⟩
-    · have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+    · have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
           (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge) st.q := by
         apply Whole.StepSend6RefusedFacts.step
         refine ⟨fun pay hpay => ?_, rfl⟩
@@ -106,11 +106,11 @@ theorem ipNativeEvolvedRel_header_tooLarge_v6_at_poll_clock
           (fun _ _ _ bad => by cases bad)⟩
       exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge),
         ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,
         rfl, rfl, rfl, rfl, rfl⟩
-    · have hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gw))
+    · have hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none (some gw))
           ipChoices st.q (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge) st.q := by
         apply Whole.StepSend6RefusedFacts.step
         refine ⟨fun pay hpay => ?_, rfl⟩
@@ -152,11 +152,11 @@ theorem ipNativeEvolvedRel_header_noRoute_v6_at_poll_clock
         RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, dst128, ← u128_from_be_bytes_wire]
     have hv6 (pay : List UInt8) : (sendOf rq pay).ipv6 = true := by
       simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]
-    have hno := ipNative_no_firstHop6_of_configuredHop6_none (e4 := e4) (g4 := g4) (g6 := g6)
+    have hno := ipNative_no_firstHop6_of_configuredHop6_none (e4 := e4) (g4 := st.groups4) (g6 := st.groups6)
       (src := RfcFormIpReading.ipAddrOf rq.source) (tos := rq.tos.val) atSt.inv.paths hConf
     apply ipNativeEvolvedRel_never_clause_of_step atSt hHeader
     intro _
-    have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+    have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
         (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute) st.q := by
       apply Whole.StepSend6RefusedFacts.step
       refine ⟨fun pay _ => ?_, rfl⟩
@@ -168,7 +168,7 @@ theorem ipNativeEvolvedRel_header_noRoute_v6_at_poll_clock
         (fun _ _ _ bad => by cases bad)⟩
     exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .noRoute),
       ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-        change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+        change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
         rw [atSt.hostConfig_eq]
         exact hStep), rfl⟩,
       rfl, rfl, rfl, rfl, rfl⟩
@@ -279,11 +279,11 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4
     have hbuilt := ipNative_header_tooLarge_v4_built atSt.inv hdst_eq hsrc_eq hHeader refusalFloor
     apply ipNativeEvolvedRel_never_clause_of_step atSt hHeader
     intro t
-    rcases ipNative_firstHop4_of_configuredHop4_some_operative (e6 := e6) (g4 := g4) (g6 := g6)
+    rcases ipNative_firstHop4_of_configuredHop4_some_operative (e6 := e6) (g4 := st.groups4) (g6 := st.groups6)
         atSt.inv.paths hConf hClean' with ⟨hop, hfh⟩ | ⟨gw, hlpm, hfh⟩
-    · have hnofit := ipNative_send4_no_fit_of_tooLarge (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
+    · have hnofit := ipNative_send4_no_fit_of_tooLarge (e4 := e4) (e6 := e6) (g4 := st.groups4) (g6 := st.groups6)
         (sg4 := none) (st := st.q.paths) hdst_eq hgt hcap
-      have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+      have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
           (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .tooLarge) st.q := by
         apply Whole.StepSend4RefusedFacts.step
         refine ⟨fun pay hpay => ?_, atSt.inv.sent4Ids.unique, rfl⟩
@@ -292,13 +292,13 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4
             ⟨hop, by rw [RfcFormIpReading.ipRequestOf_send, hkey]; exact hfh⟩⟩)⟩
       exact ⟨.normal (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .tooLarge),
         ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,
         rfl, rfl, rfl, rfl, rfl⟩
-    · have hnofit := ipNative_send4_no_fit_of_tooLarge (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6)
+    · have hnofit := ipNative_send4_no_fit_of_tooLarge (e4 := e4) (e6 := e6) (g4 := st.groups4) (g6 := st.groups6)
         (sg4 := some gw) (st := st.q.paths) hdst_eq hgt hcap
-      have hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (some gw) none)
+      have hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) (some gw) none)
           ipChoices st.q (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .tooLarge) st.q := by
         apply Whole.StepSend4RefusedFacts.step
         refine ⟨fun pay hpay => ?_, atSt.inv.sent4Ids.unique, rfl⟩
@@ -351,26 +351,26 @@ theorem ipNativeEvolvedAt_header_noRoute_v4
       simpa only [hkey []] using hNoStale
     apply ipNativeEvolvedRel_never_clause_of_step atSt hHeader
     intro t
-    rcases ipNative_no_firstHop4_of_configuredHop4_none_operative (e6 := e6) (g4 := g4) (g6 := g6)
+    rcases ipNative_no_firstHop4_of_configuredHop4_none_operative (e6 := e6) (g4 := st.groups4) (g6 := st.groups6)
         atSt.inv.paths hConf hNoStale' with hno | ⟨gw, hlpm, hno⟩
-    · have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+    · have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
           (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .noRoute) st.q := by
         apply Whole.StepSend4RefusedFacts.step
         refine ⟨fun pay _ => ?_, atSt.inv.sent4Ids.unique, rfl⟩
-        have hnoPay : ¬ ∃ nh, FirstHop (hostOf c e4 e6 g4 g6) st.q.paths (sendKey (sendOf rq pay)) nh := by
+        have hnoPay : ¬ ∃ nh, FirstHop (hostOf c e4 e6 st.groups4 st.groups6) st.q.paths (sendKey (sendOf rq pay)) nh := by
           rw [hkey]; exact hno
         exact ⟨⟨rfl, fun ⟨nh, _, _, hs, _⟩ => hnoPay ⟨nh, hs.2.1⟩⟩, Or.inr (Or.inl ⟨rfl, hnoPay⟩)⟩
       exact ⟨.normal (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .noRoute),
         ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,
         rfl, rfl, rfl, rfl, rfl⟩
-    · have hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (some gw) none)
+    · have hStep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) (some gw) none)
           ipChoices st.q (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .noRoute) st.q := by
         apply Whole.StepSend4RefusedFacts.step
         refine ⟨fun pay _ => ?_, atSt.inv.sent4Ids.unique, rfl⟩
-        have hnoPay : ¬ ∃ nh, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) (some gw) none)
+        have hnoPay : ¬ ∃ nh, FirstHop (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) (some gw) none)
             st.q.paths (sendKey (sendOf rq pay)) nh := by
           rw [hkey]; exact hno
         exact ⟨⟨rfl, fun ⟨nh, _, _, hs, _⟩ => hnoPay ⟨nh, hs.2.1⟩⟩, Or.inr (Or.inl ⟨rfl, hnoPay⟩)⟩
@@ -425,7 +425,7 @@ theorem ipNativeEvolvedAt_header_never_v4
     rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
     · apply ipNativeEvolvedRel_never_clause_of_step atSt hHeader
       intro t
-      have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+      have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
           (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .arguments) st.q := by
         apply Whole.StepSend4RefusedFacts.step
         refine ⟨fun pay hpay => ?_, atSt.inv.sent4Ids.unique, rfl⟩
@@ -434,7 +434,7 @@ theorem ipNativeEvolvedAt_header_never_v4
           Or.inl ⟨rfl, unbuilt⟩⟩
       exact ⟨.normal (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
         ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [atSt.hostConfig_eq]
           exact hStep), rfl⟩,
         rfl, rfl, rfl, rfl, rfl⟩
@@ -463,14 +463,14 @@ theorem ipNativeEvolvedAt_header_never_v4
 the still-operative `IpNativeEvolvedRel`): replays an IPv4 pre-offer refusal in
 `staticRoutePathView` without modifying persistent state, with exact longest-prefix
 static-route evidence and exact boundary observations. -/
-def IpNativeProvisionalRefusalReplay (c₀ : Config) (g4 : List U32) (g6 : List U128)
+def IpNativeProvisionalRefusalReplay (c₀ : Config)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState)
     (rq : IpSend U32 Unit) (f : fictionet_interface_datagrams.SendRefusal) : Prop :=
   ∀ t : Nat,
     let request := RfcFormIpReading.ipRequestOf rq
     let ev := Whole.Ev.send4Refused t 0 request (sendRefusalOf f)
     ∃ sg4 : Option U32,
-      let cfg := hostConfigWithStatic (st.hostConfig c₀ g4 g6) sg4 none
+      let cfg := hostConfigWithStatic (st.hostConfig c₀) sg4 none
       let routed := IpEvolvedEv.routed ev st.q.aged sg4 none
       (∀ gw, sg4 = some gw →
         LongestPrefixRoute4 (st.routes4.map toSpecRoute4)
@@ -495,7 +495,7 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4_provisional
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hdst_eq : rq.destination = .V4 da)
     (hHeader : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most4))) :
-    IpNativeProvisionalRefusalReplay c₀ g4 g6 s st rq (.TooLarge most4) := by
+    IpNativeProvisionalRefusalReplay c₀ s st rq (.TooLarge most4) := by
   obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged hdst_eq
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans hHeader)
   have refused := post.never (.TooLarge most4) rfl
@@ -545,7 +545,7 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_provisional
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hdst_eq : rq.destination = .V4 da)
     (hHeader : Host.header_for (ipMem R MB) s.host rq = ok (.Never .NoRoute)) :
-    IpNativeProvisionalRefusalReplay c₀ g4 g6 s st rq .NoRoute := by
+    IpNativeProvisionalRefusalReplay c₀ s st rq .NoRoute := by
   obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged hdst_eq
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans hHeader)
   have refused := post.never .NoRoute rfl
@@ -559,7 +559,7 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_provisional
       simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
         RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire]
     obtain ⟨sg4, hLpm, hno⟩ := ipNative_no_firstHop4_of_configuredHop4_none_provisional
-      (e6 := e6) (g4 := g4) (g6 := g6) atSt.inv.paths hConf
+      (e6 := e6) (g4 := st.groups4) (g6 := st.groups6) atSt.inv.paths hConf
     let view := staticRoutePathView st.q.paths (redirOf s.host) false
     intro t
     refine ⟨sg4, ?_, ?_, rfl, rfl, rfl, rfl, rfl⟩
@@ -571,7 +571,7 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_provisional
         wholeState_restore_staticRoutePathView st.q (redirOf s.host) false⟩
       apply Whole.StepSend4RefusedFacts.step
       refine ⟨fun pay _ => ?_, atSt.inv.sent4Ids.unique, rfl⟩
-      have hnoPay : ¬ ∃ nh, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
+      have hnoPay : ¬ ∃ nh, FirstHop (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) sg4 none)
           view (sendKey (sendOf rq pay)) nh := by
         rw [hkey]; exact hno
       exact ⟨⟨rfl, fun ⟨nh, _, _, hs, _⟩ => hnoPay ⟨nh, hs.2.1⟩⟩, Or.inr (Or.inl ⟨rfl, hnoPay⟩)⟩
@@ -630,7 +630,7 @@ theorem ipNativeEvolvedRel_header_non_now_at_poll_clock
         rq.destination = .V4 da ∧ o = .Never f ∧
         (f = .NoRoute ∨ ∃ most4, f = .TooLarge most4) ∧
         IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s.ip l h st ∧
-        IpNativeProvisionalRefusalReplay c₀ g4 g6 s.ip st rq f := by
+        IpNativeProvisionalRefusalReplay c₀ s.ip st rq f := by
   rcases hNonNow with rfl | ⟨f, rfl⟩
   · exact Or.inl (ipNativeEvolvedRel_header_later_clause rel hHeader)
   · cases hdst : rq.destination with

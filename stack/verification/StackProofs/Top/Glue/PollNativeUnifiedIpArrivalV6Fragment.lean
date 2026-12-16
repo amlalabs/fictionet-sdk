@@ -26,7 +26,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (fragment : header.tail = .Fragment offset)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
@@ -46,7 +46,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     exact Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by omega)
   obtain ⟨s1, q1, pre, prelude⟩ := atSt.v6_arrival_prelude now admitted
   let st1 := { st with q := q1 }
-  have host1 : st1.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have host1 : st1.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold st1 IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
@@ -68,7 +68,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     (fun ip configured cap => ip_takes_packet_arrive_sixLim ip now packet configured cap) shadowRun
   let receivedLog := pre ++ es
   let reached := { st with q := q2 }
-  have runs : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6) receivedLog reached :=
+  have runs : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) receivedLog reached :=
     runs_append_list prelude.run receipt.run.runs
   have redirect : redirOf next.host = redirOf s.host := by
     let get (slot : V4Slot) := if slot.set then some (slot.source, slot.destination, slot.tos, slot.gateway) else none
@@ -150,9 +150,9 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     let realHeld : IpEvolvedState := { st with q := { q2 with six := st.q.six } }
     have runsNow : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ receivedLog) realHeld :=
       runs_append_list atSt.runsInit (by simpa only [stSh, reached, realHeld, withShadowQSix] using lifted)
-    have hostNow : reached.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have hostNow : reached.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold reached IpEvolvedState.hostConfig IpEvolvedState.hosts
-      change (hostsOfConfig c₀ st.gateway4 st.addrs4 g4 g6 q2.six).now q2.six = _
+      change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 q2.six).now q2.six = _
       rw [atSt.addrs4Eq, show q2.six = q1.six from receipt.run.six]
       exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
     let freed := q2.reasm.filter (fun e => decide (e.1 ≠ held.k))
@@ -190,7 +190,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
       have finalRedirect : redirOf last.host = redirOf s.host := by
         change redirOf (withShadowSix last e6).host = redirOf s.host
         rw [lastShadow, redir, redirect]
-      have allRun : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6)
+      have allRun : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
           (receivedLog ++ tail) { st with q := qF } := runs_append_list runs ran
       have allObs : UnifiedFragmentSuffix c₀ h ([.below b] ++ xs) (receivedLog ++ tail) := by
         refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -216,7 +216,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
         intro e member stamp when
         exact (List.mem_append.mp member).elim
           (fun old => timed e old stamp when) (fun new => (atTime e new stamp when).trans heldNow)
-      have finalInv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 (withShadowSix last e6) qF := by rwa [lastShadow]
+      have finalInv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix last e6) qF := by rwa [lastShadow]
       have latestFinal : r.latest (l ++ (receivedLog ++ tail)) ≤ last.host.now.val := by
         rw [finalClock, IpLayerTop.latest_append, ← atSt.now_eq]
         exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r t _ allTime⟩

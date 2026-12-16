@@ -14,8 +14,8 @@ private def routedTakesV6 (c : Config) (ev : IpNativeRoutedEv) : Prop :=
   ∃ p g, ipNativeRoutedBelow c ev = [.input (.ipv6 p g)]
 
 private theorem routed_step_reasm_entry
-    {c : Config} {g4 : List U32} {g6 : List U128}
-    {s s' : IpEvolvedState} {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c g4 g6 s ev s') :
+    {c : Config}
+    {s s' : IpEvolvedState} {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c s ev s') :
     ∀ kr ∈ s'.q.reasm, kr ∈ s.q.reasm ∨ (∃ a b pr i, kr.1 = .v4 a b pr i) ∨ routedTakesV6 c ev := by
   cases ev with
   | evolved e => exact ipNativeEvolvedStep_reasm_entry step
@@ -50,8 +50,8 @@ private theorem routed_runs_v6_reasm_origin
     · exact ⟨e, List.mem_append_right _ (List.mem_singleton_self e), took⟩
 
 private theorem routed_step_v6_transport_origin
-    {c : Config} {g4 : List U32} {g6 : List U128}
-    {s s' : IpEvolvedState} {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c g4 g6 s ev s')
+    {c : Config}
+    {s s' : IpEvolvedState} {ev : IpNativeRoutedEv} (step : IpNativeRoutedStep c s ev s')
     {pr : Nat} {d : Received} (source : d.source.length = 16)
     (made : Whole.Up.upward (.transport pr d) ∈ ipNativeRoutedUp c ev) :
     routedTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by

@@ -66,9 +66,9 @@ theorem revalidate_frame6_static_owedWire {gateway : U128} {addresses : List Cid
     (kept : revalidate_frame6_static gateway addresses rows now f = some f') : owedWire f' = owedWire f := by
   grind [revalidate_frame6_static, owedWire, Option.map_eq_some_iff]
 
-theorem ipEvolvedStep_owed {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipEvolvedStep_owed {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (step : IpNativeEvolvedStep c₀ g4 g6 st ev st') :
+    (step : IpNativeEvolvedStep c₀ st ev st') :
     ((owedSent (.evolved ev) ++ st'.q.owed).map owedWire).Sublist
       ((st.q.owed ++ owedMade (.evolved ev)).map owedWire) := by
   cases ev with
@@ -104,9 +104,9 @@ theorem ipEvolvedStep_owed {c₀ : Config} {g4 : List U32} {g6 : List U128}
       simpa [owedSent, owedMade] using
         filterMap_owedWire (fun _ _ => revalidate_frame6_static_owedWire) st.q.owed
 
-theorem ipNativeRoutedStep_owed {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipNativeRoutedStep_owed {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpNativeRoutedEv}
-    (step : IpNativeRoutedStep c₀ g4 g6 st ev st') :
+    (step : IpNativeRoutedStep c₀ st ev st') :
     ((owedSent ev ++ st'.q.owed).map owedWire).Sublist ((st.q.owed ++ owedMade ev).map owedWire) := by
   cases ev with
   | evolved ev => exact ipEvolvedStep_owed step

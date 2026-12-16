@@ -45,7 +45,7 @@ structure RoutedEndSlot4Post
       (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize))
     (owe : List StackBoundary.Frame) (ev : IpNativeRoutedEv) : Prop where
   run : Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 }
-  step : IpNativeRoutedStep c₀ g4 g6 st ev
+  step : IpNativeRoutedStep c₀ st ev
         { st with q := { st.q with
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } }
@@ -82,7 +82,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu)
     (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
@@ -173,10 +173,10 @@ theorem ipNativeRoutedInv_end_slot4_ordered
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, hfree_ok, bind_ok]
   have mkNormalStep : ∀ (hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 eff.val k [])
         { q with owed := q.owed ++ [], reasm := qr' }),
-      IpNativeRoutedStep c₀ g4 g6 st (.evolved (.normal (.expireReasm4 eff.val k [])))
+      IpNativeRoutedStep c₀ st (.evolved (.normal (.expireReasm4 eff.val k [])))
         { st with q := { q with owed := q.owed ++ [], reasm := qr' } } := fun hStep =>
     ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices q _ _; rw [hHost]; exact hStep), rfl⟩
+      change Whole.Step (st.hostConfig c₀) ipChoices q _ _; rw [hHost]; exact hStep), rfl⟩
   by_cases hsend : (b1 && (sl.head > 0#usize)) = true
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
     obtain ⟨hb1_t, hhd_pos⟩ := hsend
@@ -200,7 +200,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
       rw [← hinv_take]; unfold destination4 slice; rw [List.drop_take, List.take_take, Nat.min_eq_left (by omega)]
     have mkSilent : ∀ (ev : IpNativeRoutedEv),
         v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok { s.host with now := eff } →
-        IpNativeRoutedStep c₀ g4 g6 st ev { st with q := { q with owed := q.owed ++ [], reasm := qr' } } →
+        IpNativeRoutedStep c₀ st ev { st with q := { q with owed := q.owed ++ [], reasm := qr' } } →
         (ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
           ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some eff.val) →
         ∃ h1 r1 owe ev', RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev' :=
@@ -481,7 +481,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
             v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1 →
             ∃ h1' r1' owe' ev', RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev' := by
           intro hno_icmp_err hto
-          have hstep_ev : IpNativeRoutedStep c₀ g4 g6 st (.orderedExpire4 eff.val k owe)
+          have hstep_ev : IpNativeRoutedStep c₀ st (.orderedExpire4 eff.val k owe)
               { st with q := { q with owed := q.owed ++ owe, reasm := qr' } } := by
             refine ⟨r_ent, hmem, hk_v4, hexp_c0, hunf, ?_, by simp [q, qr', hheld_eq]⟩
             rcases hsp.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |
@@ -609,12 +609,12 @@ theorem RoutedEndSlot4Post.toEvolvedStep_of_noBcastTie
     {atIdx : Usize} {eff : U64} {ss : Slice reasm.Slot} {hvl : atIdx.val < ss.val.length}
     {h1 : StackHost R MB} {r1} {owe : List StackBoundary.Frame} {ev : IpNativeRoutedEv}
     (post : RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev)
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4)
     (hNoTie : Routes4NoBcastTie e4 r4)
     (hEv : (∃ e, ev = .evolved e) ∨ ev = .orderedExpire4 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe) :
     ∃ e : IpEvolvedEv,
-      IpNativeEvolvedStep c₀ g4 g6 st e
+      IpNativeEvolvedStep c₀ st e
         { st with q := { st.q with
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } } := by

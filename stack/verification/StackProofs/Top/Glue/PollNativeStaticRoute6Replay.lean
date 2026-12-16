@@ -181,7 +181,7 @@ theorem ipNative_static_route6_sendReplay
     {st : IpEvolvedState} {request : IpSend U32 Unit} {dst gateway : U128} {next : Array U8 16#usize}
     {req : Send} {frame : StackBoundary.Frame}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip st.q) (ready : IpLast6FreshAtPollClock s)
-    (cfgEq : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6) (routesEq : st.routes6 = r6)
+    (cfgEq : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routesEq : st.routes6 = r6)
     (chosen : selectRoute6 r6 dst (callNow s.last_now) = some gateway)
     (lookup : Host.route6_for (ipMem R MB) s.ip.host request dst = ok (.Ok (some (.V6 next))))
     (destination : destination6 frame.bytes = natBytes 16 dst.val)
@@ -196,7 +196,7 @@ theorem ipNative_static_route6_sendReplay
     (linkSize : frame.bytes.length ≤ (st.q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6)
     (tos : frame.tos = trafficClass6 frame.bytes) :
     let now := (callNow s.last_now).val
-    let cfg := hostConfigWithStatic (st.hostConfig c₀ g4 g6) none (some gateway)
+    let cfg := hostConfigWithStatic (st.hostConfig c₀) none (some gateway)
     let ev := Whole.Ev.send6 now req [frame] .sent
     let after := { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
     LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 (destination6 frame.bytes)) now (some gateway.bv) ∧

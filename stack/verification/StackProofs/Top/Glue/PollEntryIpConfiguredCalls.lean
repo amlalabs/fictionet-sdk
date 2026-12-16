@@ -190,7 +190,7 @@ theorem ipEvolvedRel_wake_spec
   obtain ⟨hlog, _⟩ := ipEvolved_not_overdue_of_recoverable atSt.runsInit
     (fun k r0 hm _ => atSt.inv.sound k r0 hm) (r.latest l) hrec
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have hov : st.q.Overdue (st.hostConfig c₀ g4 g6) t := by
+  have hov : st.q.Overdue (st.hostConfig c₀) t := by
     by_contra hno
     exact hnot (ipEvolved_recoverable_of_not_overdue atSt.runsInit hlog atSt.inv.heldNone
       (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) t hno)

@@ -75,7 +75,7 @@ def IpNativePreparedFrameFits
   ∀ {c e4 e6 r4 r6 state}, IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h state →
     ∀ frame rest, state.q.owed = frame :: rest →
       (decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true →
-        let cfg := state.q.cfg6 (state.hostConfig c₀ g4 g6)
+        let cfg := state.q.cfg6 (state.hostConfig c₀)
         frame.bytes.length ≤ cfg.mtu6 ∧ frame.bytes.length ≤ state.q.paths.sendLimit cfg (Whole.key6 frame.bytes))
 
 /-- At device MTUs up to 1280, the owed wire bound suffices for every IPv6 path. -/
@@ -90,7 +90,7 @@ theorem ipNativePreparedFrameFits_of_mtu_le_1280
   have mtu : c.mtu.val ≤ 1280 := by rwa [related.inv.cfgEq] at small
   have fits := fitsCurrentLink6 (q := state.q) (k := Whole.key6 frame.bytes) rfl related.inv.paths
     (le_min bound (bound.trans mtu)) related.inv.pmax.mtu6_floor related.inv.pmax.mtu6_le
-  rw [show state.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 by
+  rw [show state.hostConfig c₀ = hostOf c e4 e6 g4 g6 by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [related.addrs4Eq]
     exact hostsOfConfig_now related.cfgBase related.inv.six]
@@ -154,7 +154,7 @@ theorem ipNativePreparedFrameFits_of_head_check
       show _ = (⟨true, source6 frame.bytes, destination6 frame.bytes, trafficClass6 frame.bytes⟩ : PathKey)
       rw [IpLayerV6.destination6_eq frame.bytes forty, ← destination]
     rw [key] at limitValue
-    have modelCfg : state.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have modelCfg : state.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
       exact hostsOfConfig_now related.cfgBase related.inv.six
@@ -213,7 +213,7 @@ theorem ipNativeEvolvedRel_prepared_emit
     let ev : IpEvolvedEv := .configuredOut eff.val frame
     have wireSize := related.inv.owedWire frame (by rw [queue]; simp)
     have mtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-    have step : IpNativeEvolvedStep c₀ g4 g6 state ev { state with q := q } :=
+    have step : IpNativeEvolvedStep c₀ state ev { state with q := q } :=
       ⟨rest, queue, by simpa only [mtu] using wireSize.1, wireSize.2, fits related frame rest queue, rfl⟩
     have timed := related.inv.with_now effGe effLt
     have inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q :=
@@ -230,22 +230,22 @@ theorem ipNativeEvolvedRel_prepared_emit
       inv.age_step eff.val timed.agedLe le_rfl
     let ageEvent : IpEvolvedEv := .normal (.age eff.val keep4 keep6)
     let after : IpEvolvedState := { state with q := aged }
-    have sameConfig : ({ state with q := q } : IpEvolvedState).hostConfig c₀ g4 g6 =
+    have sameConfig : ({ state with q := q } : IpEvolvedState).hostConfig c₀ =
         hostOf c e4 e6 g4 g6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
       rw [related.addrs4Eq]
       exact hostsOfConfig_now related.cfgBase inv.six
-    have stepAge : IpNativeEvolvedStep c₀ g4 g6 { state with q := q } ageEvent after := by
+    have stepAge : IpNativeEvolvedStep c₀ { state with q := q } ageEvent after := by
       refine ⟨aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀ g4 g6)
+      change Whole.Step (({ state with q := q } : IpEvolvedState).hostConfig c₀)
         ipChoices q (.age eff.val keep4 keep6) aged
       rw [sameConfig]
       exact age
-    have runs : Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+    have runs : Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
         (l ++ [ev, ageEvent]) after := by
       rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
       exact (related.runs.snoc step).snoc stepAge
-    have startImp : ∀ st, ipEvolvedStart c₀ e4₀ six₀ ctor st → ipEvolvedStart c₀ e4₀ six₀ (fun _ => True) st :=
+    have startImp : ∀ st, ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor st → ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True) st :=
       fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩
     have fromStart := runs_start_imp startImp runs
     have wire : RfcFormIpReading.ipReading.down (.unit hd.requested out'.val) (.frame frame) := by

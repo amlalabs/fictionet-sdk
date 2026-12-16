@@ -32,7 +32,7 @@ private theorem ipEvolvedAt_reconfig6_arrives
     {st : IpEvolvedState} {now : U64} {b : fictionet_interface_packets.ToIp (Slice U8)}
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
-    (hinv1 : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q1)
+    (hinv1 : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1)
     (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = st.q.aged) (hreasm1 : q1.reasm = st.q.reasm)
     (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
     (hfit : SixFitBounds { s1 with host := { s1.host with six := six1 } })
@@ -40,7 +40,7 @@ private theorem ipEvolvedAt_reconfig6_arrives
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (evW : Whole.Ev)
     (hCase : (∃ lp, evW = .linkMtu lp ∧
-        q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀ g4 g6).mtu6 st.q.linkMtu6 lp }) ∨
+        q1 = { st.q with linkMtu6 := linkMtuAfter (st.hostConfig c₀).mtu6 st.q.linkMtu6 lp }) ∨
       (∃ ar, evW = .linkAddress ar ∧ q1 = st.q))
     (hB : ipEvolvedBelow c₀ (.configuredReconfig6 evW (assignedFrom six1 0) (gatewayOf six1)
         (core.cmp.impls.OrdU64.max (callNow now) s1.host.now) { v with held := v.assigned }) =
@@ -73,19 +73,19 @@ private theorem ipEvolvedAt_reconfig6_arrives
     unfold Whole.Six.defaultRouter gw6' gatewayOf
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
-  have hStep : IpEvolvedStep c₀ g4 g6 st ev st' := by
+  have hStep : IpEvolvedStep c₀ st ev st' := by
     refine ⟨hHeld', hDefR', ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩
       dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
     · right; refine ⟨ar, rfl, ?_⟩
       dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6) (l ++ [ev]) st' :=
+  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ [ev]) st' :=
     .snoc atSt.runs hStep
   have hRunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
-  have hCfgBase' : { c with gateway6 := gw6' } = { c₀ with gateway4 := st'.gateway4, gateway6 := gw6' } := by
-    show { c with gateway6 := gw6' } = { c₀ with gateway4 := st.gateway4, gateway6 := gw6' }
+  have hCfgBase' : { c with gateway6 := gw6' } = { st'.settings c₀ with gateway4 := st'.gateway4, gateway6 := gw6' } := by
+    show { c with gateway6 := gw6' } = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := gw6' }
     rw [atSt.cfgBase]
   have hMtu' : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have hKept' : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ [ev])
@@ -169,7 +169,7 @@ theorem ipEvolvedRel_notice_unreachable
     unfold Ip.unreachable; rw [hdrop.run, bind_ok]
     cases hnh : u_.next_hop <;> simp [s1, fail', hnh, bind_ok]
   let q' : Whole.State := { st.q with owed := st.q.owed.filter (Keep u_.next_hop) }
-  have hinv1 : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q' := { atSt.inv with
+  have hinv1 : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q' := { atSt.inv with
     pmax := atSt.inv.pmax.frame rfl rfl rfl
     routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
     owed := hdrop.owes
@@ -183,7 +183,7 @@ theorem ipEvolvedRel_notice_unreachable
   have hfil : st.q.owed.filter (Keep u_.next_hop) =
       st.q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u_.next_hop)) := by
     rw [ipAddrOf_eq]; rfl
-  have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
+  have hStep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
       (.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)) q' :=
     congrArg (fun o => ({ st.q with owed := o } : Whole.State)) hfil
   have hRuns' := atSt.snoc_normal hStep (by intro hr; cases hr)
@@ -246,11 +246,11 @@ theorem ipEvolvedRel_notice_parameters
       rw [hinv1.six.router]
       show (if p_.router = 0#u128 then none else some (natBytes 16 p_.router.val)) = routerOf host.six.router
       rw [hsame]; rfl
-    have hStepH : Whole.HostStep (st.hosts c₀ g4 g6) ipChoices st.q (.linkMtu seen) q' :=
+    have hStepH : Whole.HostStep (st.hosts c₀) ipChoices st.q (.linkMtu seen) q' :=
       Or.inl ⟨hrouter, by
         dsimp only [q']
-        rw [show (st.hosts c₀ g4 g6).now st.q.six = hostOf c e4 e6 g4 g6 from atSt.hostConfig_eq, hostOf_mtu6]⟩
-    have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6)
+        rw [show (st.hosts c₀).now st.q.six = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩
+    have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
         (l ++ [.normal (.linkMtu seen)]) { st with q := q' } := .snoc atSt.runs ⟨q', hStepH, rfl⟩
     have hRunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkMtu seen)]) { st with q := q' } :=
       runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'
@@ -325,8 +325,8 @@ private theorem ipEvolvedAt_address_unchanged
   have hnow' : s'.host.now = s.host.now := by rw [hhost]
   have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   let rep := RfcFormIpReading.ipAddressReportOf r_
-  have hStepH : Whole.HostStep (st.hosts c₀ g4 g6) ipChoices st.q (.linkAddress rep) st.q := Or.inl ⟨hConf, rfl⟩
-  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6)
+  have hStepH : Whole.HostStep (st.hosts c₀) ipChoices st.q (.linkAddress rep) st.q := Or.inl ⟨hConf, rfl⟩
+  have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀)
       (l ++ [.normal (.linkAddress rep)]) st := .snoc atSt.runs ⟨st.q, hStepH, rfl⟩
   have hRunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.linkAddress rep)]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRuns'

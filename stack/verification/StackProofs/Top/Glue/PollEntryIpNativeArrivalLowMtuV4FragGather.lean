@@ -64,9 +64,9 @@ structure V4FragmentNativePost
      (∃ k owe ev, pre = [ev] ∧
        (ev = .configuredExpire4 t k owe ∨ (owe = [] ∧ ev = .normal (.expireReasm4 t k []))) ∧
        (∀ st : IpEvolvedState,
-         st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 →
+         st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
          st.routes4 = r4 → st.routes6 = r6 → st.q = q →
-         IpNativeEvolvedStep c₀ g4 g6 st ev { st with q := q0 }) ∧
+         IpNativeEvolvedStep c₀ st ev { st with q := q0 }) ∧
        s1.host.now.val = t ∧ q0.sent4 = q.sent4 ∧ q0.paths = q.paths ∧
        redirOf s1.host = redirOf s.host)) ∧
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
@@ -239,9 +239,9 @@ theorem v4_fragment_native
        (∃ k owe ev, pre = [ev] ∧
          (ev = .configuredExpire4 t k owe ∨ (owe = [] ∧ ev = .normal (.expireReasm4 t k []))) ∧
          (∀ st : IpEvolvedState,
-           st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 →
+           st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
            st.routes4 = r4 → st.routes6 = r6 → st.q = q_o →
-           IpNativeEvolvedStep c₀ g4 g6 st ev { st with q := q }) ∧
+           IpNativeEvolvedStep c₀ st ev { st with q := q }) ∧
          s.host.now.val = t ∧ q.sent4 = q_o.sent4 ∧ q.paths = q_o.paths ∧
          redirOf s.host = redirOf s_o.host)) := by
     rcases hexp.pre_cases with h | ⟨owe, ev, hpre, hevk, hst, hnow, hs4, hpth, hred⟩

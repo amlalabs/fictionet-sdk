@@ -24,7 +24,7 @@ theorem IpNativeUnifiedAt.record_header_never
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (rq : IpSend U32 Unit) (why : SendRefusal) (now : U64) (e : IpEvolvedEv)
     (step : let sh := { st with q := withShadowQSix st.q s.host.six e6 }
-      IpNativeEvolvedStep c₀ g4 g6 sh e sh)
+      IpNativeEvolvedStep c₀ sh e sh)
     (six : e.PreservesSix) (below : ipEvolvedBelow c₀ e = [])
     (above : ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)])
     (up : ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)]) (down : ipEvolvedDown c₀ e = [])
@@ -37,8 +37,8 @@ theorem IpNativeUnifiedAt.record_header_never
   let ev : IpNativeRoutedEv := .evolved e
   let sh := { st with q := withShadowQSix st.q s.host.six e6 }
   let xs : List IpEv := [.above (.request rq), .up (.never why)]
-  have localRun : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀ g4 g6) [ev] sh := by
-    have initial : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀ g4 g6) [] sh := .nil rfl
+  have localRun : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀) [ev] sh := by
+    have initial : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀) [] sh := .nil rfl
     exact .snoc initial step
   have timed : r.At (r.clock l now) [ev] := by
     intro event member t time
@@ -65,11 +65,11 @@ private theorem header_never_v6_event
     {s : StackDriven.IpState R MB} {shadow : IpEvolvedState}
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s shadow.q)
-    (host : shadow.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (host : shadow.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (rows : shadow.routes6 = r6) (aged : shadow.q.aged = s.host.now.val)
     (fresh : Last6Fresh r6 s) (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
-    ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ g4 g6 shadow e shadow ∧ e.PreservesSix ∧
+    ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ shadow e shadow ∧ e.PreservesSix ∧
       ipEvolvedBelow c₀ e = [] ∧
       ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
       ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)] ∧
@@ -96,7 +96,7 @@ private theorem header_never_v6_event
           Or.inr ⟨rfl, Or.inl ⟨rfl, invalid pay hpay⟩⟩,
           (fun _ _ => Or.inr (Or.inl ⟨rfl, rfl⟩)), (fun _ _ _ bad => by cases bad)⟩
       exact ⟨shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-        change Whole.Step (shadow.hostConfig c₀ g4 g6) ipChoices shadow.q _ shadow.q
+        change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
         rwa [host]), rfl⟩
     · cases bad
     · cases bad
@@ -124,7 +124,7 @@ private theorem header_never_v6_event
           (fun _ _ => Or.inr (Or.inr (Or.inl ⟨rfl, rfl⟩))),
           (fun _ _ _ bad => by cases bad)⟩
       exact ⟨shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-        change Whole.Step (shadow.hostConfig c₀ g4 g6) ipChoices shadow.q _ shadow.q
+        change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
         rwa [host]), rfl⟩
     · cases bad
   | TooLarge most6 =>
@@ -156,7 +156,7 @@ private theorem header_never_v6_event
             (fun _ _ _ bad => by cases bad)⟩
         exact ⟨.normal (.send6Refused (RfcFormIpReading.ipRequestOf rq) .tooLarge),
           ⟨shadow.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-            change Whole.Step (shadow.hostConfig c₀ g4 g6) ipChoices shadow.q _ shadow.q
+            change Whole.Step (shadow.hostConfig c₀) ipChoices shadow.q _ shadow.q
             rw [host]
             exact hStep), rfl⟩,
           (by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]), rfl, rfl, rfl, rfl, rfl⟩
@@ -193,9 +193,9 @@ theorem IpNativeUnifiedAt.header_never_v6
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   let sh := { st with q := withShadowQSix st.q s.host.six e6 }
-  have host : sh.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have host : sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig c₀ st.gateway4 st.addrs4 g4 g6 sh.q.six).now sh.q.six = _
+    change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 sh.q.six).now sh.q.six = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   have shadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Never why) := by

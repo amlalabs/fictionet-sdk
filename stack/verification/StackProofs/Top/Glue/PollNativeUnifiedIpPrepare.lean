@@ -243,7 +243,7 @@ theorem ipNativeUnifiedAt_prepare_spec
     · have hE_nil : E = [] := hstill.2
       have hnow_same : s3.host.now = s.host.now := hstill.1
       have haged_same : st2.q.aged = s3.host.now.val := by rw [sp.aged_nil hE_nil, hnow_same]; exact atSt.aged
-      have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) (l ++ []) st2 := by
+      have hrun_nil : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ []) st2 := by
         simpa [hE_nil] using sp.runs_E
       have hrunInit_nil : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_nil
@@ -274,7 +274,7 @@ theorem ipNativeUnifiedAt_prepare_spec
           (by change (callNow now).val ≤ s3.host.now.val; rw [hs3_call])
       let q_fin : Whole.State := { q_finSh with six := st2.q.six }
       have ⟨hSameSix, hStepAge⟩ := wholeStep_lift_six hStepAgeSh st2.q.six
-      have hInvFin : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s3 q_fin :=
+      have hInvFin : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 q_fin :=
         sp.inv3.of_shadowStep rfl rfl hSameSix hInvFinSh
       have hqFinEq : q_fin =
           { st2.q with
@@ -287,10 +287,10 @@ theorem ipNativeUnifiedAt_prepare_spec
       let ageEv : IpNativeRoutedEv := .evolved (.normal (.age (callNow now).val k4 k6))
       let es := E ++ [ageEv]
       let st_fin : IpEvolvedState := { st2 with q := q_fin }
-      have hStepNat : IpNativeRoutedStep c₀ g4 g6 st2 ageEv st_fin :=
+      have hStepNat : IpNativeRoutedStep c₀ st2 ageEv st_fin :=
         ⟨q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st2.hostConfig c₀ g4 g6) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
-      have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) (l ++ es) st_fin := by
+          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
+      have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) st_fin := by
         rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
         exact sp.runs_E.snoc hStepNat
       have hrunInit_fin : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st_fin :=

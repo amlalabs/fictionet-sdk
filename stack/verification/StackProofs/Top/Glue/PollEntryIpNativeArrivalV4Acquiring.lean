@@ -30,7 +30,7 @@ theorem ipNativeEvolvedAt_arrive_v4_acquiring_or_drop
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (low : c₀.mtu.val < 576)
-    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
   cases parsed with
@@ -42,7 +42,7 @@ theorem ipNativeEvolvedAt_arrive_v4_acquiring_or_drop
     have classification := ipNative_v4_unaddressed_classification atSt.inv
       (show c.mtu.val < 576 by rwa [mtu]) wellFormed.1 src dst link unaddressed
     obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
-    obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 g4 g6
+    obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 st.groups4 st.groups6
       addresses read bound same (by rw [atSt.inv.cfgEq]) atSt.inv.acquiring4
       (callNow now) link p taken classification unaddressed
     have ran : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s) := by
@@ -109,14 +109,14 @@ theorem ipNativeEvolvedAt_arrive_v4_acquiring_or_drop
           | Transport proto dg =>
             have recordRead : ReadDatagram4 dg record := readUp.2
             have recordEq : ∃ interfaces, record =
-                { received4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) none interfaces with
+                { received4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) none interfaces with
                     replyAllowed := false } := by
               rcases (step_recv4_facts arrival.step).receive with accepted | rejected
               · rcases accepted.2.1 with ordinary | ⟨_, _, interfaces, _, received⟩
                 · exact False.elim (unaddressed ordinary.1.2.2.1)
                 · exact ⟨interfaces, received⟩
               · cases rejected.2
-            have stillUnaddressed : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire dg.packet.val) (castOf dg.link) := by
+            have stillUnaddressed : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire dg.packet.val) (castOf dg.link) := by
               obtain ⟨interfaces, received⟩ := recordEq
               have fields := recordRead.fields
               unfold Addressed4

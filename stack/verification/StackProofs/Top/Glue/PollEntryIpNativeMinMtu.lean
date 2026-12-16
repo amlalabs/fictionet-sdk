@@ -133,12 +133,12 @@ section NativeEvolvedRfc
 over the existing `IpEvolvedState` and `IpEvolvedEv`, differing only in the single
 `Expire4NativeSilence c₀ z` disjunct inside `.configuredExpire4` (vacuous for all
 `96 ≤ c₀.mtu.val`). -/
-def IpNativeEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
+def IpNativeEvolvedStep (c₀ : Config)
     (st : IpEvolvedState) : IpEvolvedEv → IpEvolvedState → Prop
   | .configuredExpire4 now k owe, st' =>
-      let cfg := st.hostConfig c₀ g4 g6
+      let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout c₀ k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               Expire4NativeSilence c₀ z ∨
@@ -150,17 +150,17 @@ def IpNativeEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
-  | ev, st' => IpEvolvedStep c₀ g4 g6 st ev st'
+  | ev, st' => IpEvolvedStep c₀ st ev st'
 
 abbrev IpNativeEvolvedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (l : List IpEvolvedEv) (st : IpEvolvedState) : Prop :=
-  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ (fun _ => True)) (IpNativeEvolvedStep c₀ g4 g6) l st
+  Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeEvolvedStep c₀) l st
 
 def NativeEvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (log : List IpEvolvedEv) : Prop :=
   ∀ pre e post st t, log = pre ++ e :: post →
     IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ pre st →
-    ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀ g4 g6) t
+    ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀) t
 
 /-- Native-MTU evolved IP host RFC over `RfcFormIpReading.ipReading`, reusing
 the exact `IpEvolvedState`, `IpEvolvedEv`, initial state, and boundary readings
@@ -169,20 +169,20 @@ def ipNativeEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 
     (six₀ : Whole.Six) :
     Machines.Rfc IpEvolvedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   let base := Machines.Rfc.ofSteps
-    (ipEvolvedStart c₀ e4₀ six₀ (fun _ => True))
-    (IpNativeEvolvedStep c₀ g4 g6)
+    (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True))
+    (IpNativeEvolvedStep c₀)
     (fun st => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
     (ipEvolvedBelow c₀) (ipEvolvedAbove c₀) (ipEvolvedUp c₀) (ipEvolvedDown c₀) (ipEvolvedTime c₀)
   { base with
     Finished := fun log => base.Finished log ∧ NativeEvolvedOnTimeLog c₀ e4₀ g4 g6 six₀ log
     controlOnly := fun log b => ∀ st, IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ log st →
-      Whole.controlOnly (st.hostConfig c₀ g4 g6) [] b }
+      Whole.controlOnly (st.hostConfig c₀) [] b }
 
 /-- Every `IpEvolvedStep` is unconditionally an `IpNativeEvolvedStep`. -/
-theorem ipEvolvedStep_imp_native {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipEvolvedStep_imp_native {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (h : IpEvolvedStep c₀ g4 g6 st ev st') :
-    IpNativeEvolvedStep c₀ g4 g6 st ev st' := by
+    (h : IpEvolvedStep c₀ st ev st') :
+    IpNativeEvolvedStep c₀ st ev st' := by
   cases ev with
   | configuredExpire4 now k owe =>
     obtain ⟨r, hmem, hk4, htime, hunf, hbody, hst'⟩ := h
@@ -197,15 +197,15 @@ theorem ipEvolvedStep_imp_native {c₀ : Config} {g4 : List U32} {g6 : List U128
       · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hloc⟩))
       · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno)⟩))
     · exact Or.inr hrep
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _ | configuredOut _ _
+  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
   | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => exact h
 
 /-- **Independent high-MTU step equivalence (`96 ≤ c₀.mtu.val`)**: above 95 bytes,
 `Expire4NativeSilence` is unconditionally false, so `IpNativeEvolvedStep` and
 `IpEvolvedStep` coincide identically. -/
-theorem ipNativeEvolvedStep_iff_evolved_of_ge_96 {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipNativeEvolvedStep_iff_evolved_of_ge_96 {c₀ : Config}
     (h96 : 96 ≤ c₀.mtu.val) (st : IpEvolvedState) (ev : IpEvolvedEv) (st' : IpEvolvedState) :
-    IpNativeEvolvedStep c₀ g4 g6 st ev st' ↔ IpEvolvedStep c₀ g4 g6 st ev st' := by
+    IpNativeEvolvedStep c₀ st ev st' ↔ IpEvolvedStep c₀ st ev st' := by
   constructor
   · intro h
     cases ev with
@@ -223,13 +223,13 @@ theorem ipNativeEvolvedStep_iff_evolved_of_ge_96 {c₀ : Config} {g4 : List U32}
         · exact absurd hnat (expire4NativeSilence_false_of_ge_96 h96 z)
         · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr hno⟩))
       · exact Or.inr hrep
-    | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ _ _ _ _ _ | configuredOut _ _
+    | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
     | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => exact h
   · exact ipEvolvedStep_imp_native
 
-theorem ipNativeEvolvedStep_eq_evolved_of_ge_96 {c₀ : Config} {g4 : List U32} {g6 : List U128}
+theorem ipNativeEvolvedStep_eq_evolved_of_ge_96 {c₀ : Config}
     (h96 : 96 ≤ c₀.mtu.val) :
-    IpNativeEvolvedStep c₀ g4 g6 = IpEvolvedStep c₀ g4 g6 := by
+    IpNativeEvolvedStep c₀ = IpEvolvedStep c₀ := by
   funext st ev st'
   exact propext (ipNativeEvolvedStep_iff_evolved_of_ge_96 h96 st ev st')
 
@@ -238,8 +238,8 @@ theorem ipNativeEvolvedRuns_iff_evolved_of_ge_96
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     (h96 : 96 ≤ c₀.mtu.val) (l : List IpEvolvedEv) (st : IpEvolvedState) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) l st ↔
-      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpEvolvedStep c₀ g4 g6) l st := by
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st ↔
+      Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st := by
   rw [ipNativeEvolvedStep_eq_evolved_of_ge_96 h96]
 
 /-- Full RFC equality for all `96 ≤ c₀.mtu.val`: `ipNativeEvolvedRfc` and
@@ -270,13 +270,13 @@ structure IpNativeEvolvedAt
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
-  cfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
+  cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) l st
-  inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q
-  v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm
+  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st
+  inv : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+  v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
   now_eq : s.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
@@ -354,13 +354,14 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
   let q₀ := initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
     s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
     (some s.stack.ip.reasm.data_max.val) six₀
-  let st₀ : IpEvolvedState := ⟨cfg.gateway4, [], [], [], q₀⟩
+  let st₀ : IpEvolvedState := ⟨cfg.any_ip, [], [], cfg.reassembly_timeout_ms, [], cfg.reassembly_timeout_ms,
+    cfg.gateway4, [], [], [], q₀⟩
   have hInitQ : Whole.State.Initial q₀ :=
     initialWholeState_initial hSlotsPos hIcmpPos
-  have hStart : ipEvolvedStart cfg [] six₀ (fun q => q = q₀) st₀ :=
-    ⟨rfl, rfl, rfl, rfl, hInitQ, rfl, rfl⟩
-  have hStartTrue : ipEvolvedStart cfg [] six₀ (fun _ => True) st₀ :=
-    ⟨rfl, rfl, rfl, rfl, hInitQ, rfl, trivial⟩
+  have hStart : ipEvolvedStart cfg [] [] [] six₀ (fun q => q = q₀) st₀ :=
+    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, rfl, rfl⟩
+  have hStartTrue : ipEvolvedStart cfg [] [] [] six₀ (fun _ => True) st₀ :=
+    ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hInitQ, rfl, trivial⟩
   have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] [] [] []
       s.stack.ip [] [] st₀ := {
     cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl

@@ -27,14 +27,14 @@ theorem ipNativeRoutedInv_header_never4_selected
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
     (legal : why ≠ .Arguments) (t : Nat) :
     ∃ selected, NativeNever4Selected c e4 r4 (redirOf s.host) rq s.host.now why selected ∧
-      IpNativeEvolvedStep c₀ g4 g6 st (.routed
+      IpNativeEvolvedStep c₀ st (.routed
         (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why))
         st.q.aged selected none) st := by
   obtain ⟨_, post⟩ := ipNativeRoutedInv_header_v4 inv aged destination
@@ -89,12 +89,12 @@ theorem ipNativeRoutedInv_header_never4_event
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {why : fictionet_interface_datagrams.SendRefusal}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
-    ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ g4 g6 st e st ∧ e.PreservesSix ∧
+    ∃ e : IpEvolvedEv, IpNativeEvolvedStep c₀ st e st ∧ e.PreservesSix ∧
       ipEvolvedBelow c₀ e = [] ∧
       ipEvolvedAbove c₀ e = [.request (RfcFormIpReading.ipRequestOf rq)] ∧
       ipEvolvedUp c₀ e = [.refused (sendRefusalOf why)] ∧
@@ -112,7 +112,7 @@ theorem ipNativeRoutedInv_header_never4_event
             Or.inl ⟨rfl, invalid pay length⟩⟩, inv.sent4Ids.unique, rfl⟩
       exact ⟨.normal (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments),
         ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+          change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
           rw [host]; exact step), rfl⟩,
         by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
     · cases bad

@@ -32,16 +32,16 @@ structure IpNativeUnifiedAt
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
-  cfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
+  cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6) l st
-  inv : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s st.q
+  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
+  inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
   lt1280NoV6 : c₀.mtu.val < 1280 → assignedFrom s.host.six 0 = []
-  v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm
+  v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
   now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
@@ -63,8 +63,8 @@ theorem IpNativeUnifiedAt.runsInit
 theorem IpNativeUnifiedAt.hostConfig_eq
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
-  have hSh := @hostsOfConfig_now c₀ c st.gateway4 e4 e6 g4 g6 six₀
+    st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
+  have hSh := @hostsOfConfig_now c₀ c st.gateway4 e4 e6 st.groups4 st.groups6 six₀
     (withShadowSix s e6).host.six (withShadowQSix st.q s.host.six e6).six
     atSt.cfgBase atSt.inv.shadowRouted.six
   have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := atSt.inv.six.held
@@ -86,12 +86,12 @@ theorem IpNativeUnifiedAt.snoc_normal
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     {ev : Whole.Ev} {q' : Whole.State}
-    (hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+    (hstep : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') (hnr : ¬ ev.Reconfig) :
+    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [.evolved (.normal ev)]) { st with q := q' } := by
   refine atSt.runs.snoc ?_
   refine ⟨q', (Whole.hostStep_iff hnr).2 ?_, rfl⟩
-  show Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q ev q'
+  show Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
   rw [atSt.hostConfig_eq]; exact hstep
 
 /-- On fitting IPv6 states, `IpNativeUnifiedAt` projects back to `IpNativeRoutedAt`. -/
@@ -229,7 +229,7 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
   obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, hrel⟩ :=
     ipNativeRoutedRel_start_of_iface_new driver address linkSources ports dev dev' now s hNew
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := hrel
-  have hInit : ipEvolvedStart (initStackIpConfig mtu loopback) [] (RfcFormIpReading.ipSixOf 0#u128 [])
+  have hInit : ipEvolvedStart (initStackIpConfig mtu loopback) [] [] [] (RfcFormIpReading.ipSixOf 0#u128 [])
       (fun q => q = initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.count.val
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 [])) st := by

@@ -41,7 +41,7 @@ private theorem IpNativeUnifiedAt.address_unchanged
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Address r_) := by
   obtain ⟨s', lower, hhost, inv'⟩ := atSt.inv.lower_progress
   let rep := RfcFormIpReading.ipAddressReportOf r_
-  have step : IpNativeRoutedStep c₀ g4 g6 st (.evolved (.normal (.linkAddress rep))) st :=
+  have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkAddress rep))) st :=
     ⟨st.q, Or.inl ⟨same, rfl⟩, rfl⟩
   have runs := atSt.runs.snoc step
   exact atSt.notice_arrives (ev := .evolved (.normal (.linkAddress rep))) rfl

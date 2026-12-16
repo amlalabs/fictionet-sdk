@@ -44,11 +44,11 @@ inductive OwedControlStaticLookupAt (state : IpEvolvedState) (now : Nat) (key : 
 /-- The additional output obligations on the actual owed frame in the
 reached state. Its routing key comes from its wire bytes. -/
 structure OwedControlOutputAt
-    (c₀ : Config) (g4 : List U32) (g6 : List U128)
+    (c₀ : Config)
     (state : IpEvolvedState) (now : Nat) (frame : StackBoundary.Frame) : Prop where
-  source : OwedControlSourceAllowed (state.hostConfig c₀ g4 g6) frame
+  source : OwedControlSourceAllowed (state.hostConfig c₀) frame
   staticLookup : OwedControlStaticLookupAt state now (Whole.frameKey frame)
-  nextHop : OrderedFirstHopWithStatic (state.hostConfig c₀ g4 g6)
+  nextHop : OrderedFirstHopWithStatic (state.hostConfig c₀)
     state.routes4 state.routes6 state.q.paths now (Whole.frameKey frame) frame.nextHop
 
 /-- The stronger clause for every owed output in the actual native history.
@@ -59,7 +59,7 @@ def IpNativeOwedOutputsValid
   ∀ before after state now frame,
     log = before ++ (.evolved (.configuredOut now frame)) :: after →
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ before state →
-    OwedControlOutputAt c₀ g4 g6 state now frame
+    OwedControlOutputAt c₀ state now frame
 
 theorem IpNativeOwedOutputsValid.empty
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
@@ -77,7 +77,7 @@ theorem IpNativeOwedOutputsValid.snoc
     (prior : IpNativeOwedOutputsValid c₀ e4₀ g4 g6 six₀ log)
     (output : ∀ now frame, event = .evolved (.configuredOut now frame) →
       ∀ state, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log state →
-        OwedControlOutputAt c₀ g4 g6 state now frame) :
+        OwedControlOutputAt c₀ state now frame) :
     IpNativeOwedOutputsValid c₀ e4₀ g4 g6 six₀ (log ++ [event]) := by
   intro before after state now frame splitLog reached
   cases after using List.reverseRecOn with
@@ -94,10 +94,10 @@ theorem IpNativeOwedOutputsValid.snoc
 /-- An ordered live next hop also satisfies the general configured
 first-hop rule for the same packet bytes and clock. -/
 theorem OwedControlOutputAt.firstHop
-    {c₀ : Config} {g4 : List U32} {g6 : List U128}
+    {c₀ : Config}
     {state : IpEvolvedState} {now : Nat} {frame : StackBoundary.Frame}
-    (valid : OwedControlOutputAt c₀ g4 g6 state now frame) :
-    FirstHopWithStatic (state.hostConfig c₀ g4 g6)
+    (valid : OwedControlOutputAt c₀ state now frame) :
+    FirstHopWithStatic (state.hostConfig c₀)
       state.routes4 state.routes6 state.q.paths now (Whole.frameKey frame) frame.nextHop :=
   valid.nextHop.toFirstHopWithStatic
 

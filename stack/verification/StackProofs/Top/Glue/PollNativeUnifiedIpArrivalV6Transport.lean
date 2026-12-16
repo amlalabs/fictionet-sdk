@@ -27,14 +27,14 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_up
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper pr offset) (bound : header.end.val ≤ U32.max)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val))
     (transport : pr.val ≠ 58) :
     let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
     let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
     ∃ u record s' es q',
       (ipTakes R MB).arrive s now (.Packet (.Ipv6 p mc)) = ok (.Up u, s') ∧
       s'.host.six = s.host.six ∧ s'.host.address_limits = s.host.address_limits ∧
-      V6TransportPost { c with mtu := 1280#usize } e4 e6 g4 g6 header pr offset link p u record ∧
+      V6TransportPost { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 header pr offset link p u record ∧
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es)
         (h ++ .below (.Packet (.Ipv6 p mc)) :: answer (.Up u)) { st with q := q' } ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
@@ -42,7 +42,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport_up
   obtain ⟨u, out, s', es, q', ⟨native, record, actual, _, delivery⟩, arrived, six, limits, reached, timed, onTime⟩ :=
     atSt.arrive_v6_observed now p mc monotone
       (fun u out => ∃ native record, u = some native ∧ out = .transport pr.val record ∧
-        V6TransportPost { c with mtu := 1280#usize } e4 e6 g4 g6 header pr offset link p native record) (by
+        V6TransportPost { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 header pr offset link p native record) (by
         intro s1 q1 inv
         obtain ⟨u, record, actual, delivery, step⟩ :=
           native_v6_arrive_transport_routed inv (callNow now) p mc header pr offset decode tail bound addressed transport
@@ -66,7 +66,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper pr offset) (bound : header.end.val ≤ U32.max)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val))
     (transport : pr.val ≠ 58) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   obtain ⟨native, record, s1, es, q1, run, _, _, delivery, reached, atTime, onTime⟩ :=
@@ -90,7 +90,7 @@ theorem IpNativeUnifiedAt.arrive_v6_transport
       IpNativeUnifiedAt.refused_v6_datagram now dg which why reached
         (by have := datagram.len_ge_40; omega) datagram.version_6
         ⟨proto.val, offset.val,
-          (accepted6_with_mtu_iff c 1280#usize e4 e6 g4 g6 (wire dg.packet.val) _ _).mp datagram.accepted⟩
+          (accepted6_with_mtu_iff c 1280#usize e4 e6 st.groups4 st.groups6 (wire dg.packet.val) _ _).mp datagram.accepted⟩
         datagram.limit_le nativeRefusal (by cases which <;> exact observed)
     exact ⟨s', es', actual, related, timed, onTime⟩
   refine ⟨.Up native, s1, run, trivial, Or.inl ⟨es, fun _ => ⟨c, e4, e6, r4, r6, _, reached⟩,

@@ -533,13 +533,13 @@ structure IpNativeCapEvolvedAt
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (s : StackDriven.IpState R MB) (l : List IpEvolvedEv) (h : List IpEv)
     (st : IpEvolvedState) : Prop where
-  cfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
+  cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 }
   addrs4Eq : st.addrs4 = e4
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
-  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6) l st
-  inv : IpNativeCapInv c e4 e6 r4 r6 g4 g6 s st.q
-  v6_entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm
+  runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st
+  inv : IpNativeCapInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+  v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
   now_eq : s.host.now.val = (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l
   aged : st.q.aged = s.host.now.val
@@ -573,8 +573,8 @@ theorem IpNativeCapEvolvedAt.runsInit
 theorem IpNativeCapEvolvedAt.hostConfig_eq
     {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st}
     (atSt : IpNativeCapEvolvedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
-    st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
-  have hSh := @hostsOfConfig_now c₀ c st.gateway4 e4 e6 g4 g6 six₀
+    st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
+  have hSh := @hostsOfConfig_now c₀ c st.gateway4 e4 e6 st.groups4 st.groups6 six₀
     (withShadowSix s e6).host.six (withShadowQSix st.q s.host.six e6).six
     atSt.cfgBase atSt.inv.shadowInv.six
   have hHeld : st.q.six.held = (shadowQSixOf e6 s.host.six).held := atSt.inv.six.held

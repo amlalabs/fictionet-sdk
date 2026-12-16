@@ -28,7 +28,7 @@ theorem ipNativeRoutedAt_arrive_v4_acquiring_or_drop
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
   cases parsed with
@@ -40,17 +40,17 @@ theorem ipNativeRoutedAt_arrive_v4_acquiring_or_drop
     obtain ⟨s4, hs4, hs4le, hs4eq⟩ := atSt.inv.addr4
     obtain ⟨hwf, _, _, _, _, _, _, _, _, _, _, _, _, hsrc, hdst⟩ := info.left
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 s.host s4 hs4 hs4le hs4eq
+      (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280 s.host s4 hs4 hs4le hs4eq
         atSt.inv.groups4Len atSt.inv.groups4Take (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff)
         (by rw [atSt.inv.cfgEq]) header.source header.destination link)
-    have haddr_iff := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280
+    have haddr_iff := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 cfg1280
       (wire p.val) hwf.1 header.source header.destination hsrc hdst link
     rw [← hac_eq] at haddr_iff
     have hac_not : ac = .Not := by
       by_contra hne
-      exact unaddressed ((hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire p.val) (castOf link)).mp
+      exact unaddressed ((hostOf_with_mtu_addressed4 c 1280#usize e4 e6 st.groups4 st.groups6 (wire p.val) (castOf link)).mp
         (haddr_iff.1.mp hne))
-    obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 g4 g6
+    obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 st.groups4 st.groups6
       s4 hs4 hs4le hs4eq (by rw [atSt.inv.cfgEq]) atSt.inv.acquiring4
       (callNow now) link p taken (hac_not ▸ hac) unaddressed
     have ran : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s) := by
@@ -58,10 +58,10 @@ theorem ipNativeRoutedAt_arrive_v4_acquiring_or_drop
       unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]; exact arrival.run
     let ev : IpNativeRoutedEv := .evolved (.normal (.recv4 (wire p.val) (castOf link) out))
-    have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+    have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ [ev]) st := by
       refine atSt.runs.snoc ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ st.q
+      change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
       rw [atSt.hostConfig_eq]
       exact arrival.step
     have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
@@ -148,7 +148,7 @@ theorem ipNativeRoutedAt_arrive_v4_whole_full
     (whole : Whole4 (wire p.val)) :
     IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   classical
-  by_cases addressed : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
+  by_cases addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)
   · exact ipNativeRoutedAt_arrive_v4_whole_addressed now p link atSt noStale clock whole addressed
   · exact ipNativeRoutedAt_arrive_v4_acquiring_or_drop now p link atSt addressed
 

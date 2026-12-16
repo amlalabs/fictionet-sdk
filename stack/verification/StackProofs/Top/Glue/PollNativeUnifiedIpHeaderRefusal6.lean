@@ -60,9 +60,9 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  have shadowConfig : shadow.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig c₀ st.gateway4 st.addrs4 g4 g6 shadow.q.six).now shadow.q.six = _
+    change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   let sSh := withShadowSix s e6
@@ -82,7 +82,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected
+  let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none selected
   let req := RfcFormIpReading.ipRequestOf rq
   let event := Whole.Ev.send6Unsent (r.clock l now) req (sendRefusalOf f)
     (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val
@@ -102,7 +102,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
       change 65575 ≤ Usize.max at limit
       omega
     let buf := mkBuf 40 pay bound
-    obtain ⟨out, built⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf src destination
+    obtain ⟨out, built⟩ := ipv6_built_of_write c e4 e6 st.groups4 st.groups6 rq sa da nh buf src destination
       (by rw [mkBuf_length, payLen]; omega) (by rw [mkBuf_length, payLen]; omega)
       p0 p43 p44 p46 p50 p51 p59 p60 d0 d1 dmc s1 smc srcOk
     have valid := built.built
@@ -118,7 +118,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     exact ⟨built.1, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
       (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))),
       by rw [key]; exact first, ⟨fr, built, size, traffic⟩⟩
-  have step : IpNativeRoutedStep c₀ g4 g6 shadow ev shadow := by
+  have step : IpNativeRoutedStep c₀ shadow ev shadow := by
     refine ⟨by simp [event, Whole.Ev.Reconfig], Or.inl rfl, (fun _ h => nomatch h), ?_, shadow.q, ?_, rfl⟩
     · intro router matchRouter
       refine ⟨dst.bv, ?_⟩
@@ -127,8 +127,8 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
       rw [matchRouter] at longest
       exact longest
     · rwa [shadowConfig]
-  have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀ g4 g6) [ev] shadow := by
-    have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀ g4 g6) [] shadow := .nil rfl
+  have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
+    have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl
     exact .snoc initial step
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
   have reached := atSt.of_routed_shadow_suffix (xs := xs) localRun

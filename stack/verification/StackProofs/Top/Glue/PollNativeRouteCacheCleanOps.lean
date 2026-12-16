@@ -58,9 +58,9 @@ theorem ipNativeCleanAt_wrap6_routedWrap6
       out'.val.drop 40 = out.val.drop 40 ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       Last6Fresh r6 s' ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' after ∧
+      IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after ∧
       routedWrap6PathView st.q.paths = st.q.paths ∧
-      IpNativeEvolvedStep c₀ g4 g6 st ev { st with q := after } ∧
+      IpNativeEvolvedStep c₀ st ev { st with q := after } ∧
       IpNativeRoutes6CacheCleanStep st ev { st with q := after } ∧
       ipEvolvedBelow c₀ ev = [] ∧
       ipEvolvedAbove c₀ ev = [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
@@ -79,7 +79,7 @@ theorem ipNativeCleanAt_wrap6_routedWrap6
   let ev6 : IpEvolvedEv :=
     .routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop 40))) [frame] .sent)
       st.q.aged selected
-  have hStep6 : IpNativeEvolvedStep c₀ g4 g6 st ev6 { st with q := after } := by
+  have hStep6 : IpNativeEvolvedStep c₀ st ev6 { st with q := after } := by
     rcases hBranch with ⟨_, rfl⟩ | ⟨_, rfl⟩
     · obtain ⟨_, _, _, _, q', hWhole, hEq⟩ := hStep
       have hq' : q' = after := congrArg IpEvolvedState.q hEq.symm
@@ -171,18 +171,18 @@ theorem ipNativeCleanAt_header_v6_now
         hInv1.age_step (r.clock l now) hle_t (by rw [hs'Clock])
       let eva : IpEvolvedEv := .normal (.age (r.clock l now) keep4 keep6)
       let es : List IpEvolvedEv := [ev, eva]
-      have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-          (IpNativeEvolvedStep c₀ g4 g6) (l ++ [ev]) { st with q := q1 } :=
+      have hRuns1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+          (IpNativeEvolvedStep c₀) (l ++ [ev]) { st with q := q1 } :=
         .snoc atSt.runs hStep1
-      have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6 =
-          hostOf c e4 e6 g4 g6 := by
+      have hHost1 : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ =
+          hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [atSt.addrs4Eq]; exact hostsOfConfig_now atSt.cfgBase hInv1.six
-      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
-          (IpNativeEvolvedStep c₀ g4 g6) (l ++ es) { st with q := q2 } := by
+      have hRuns2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
+          (IpNativeEvolvedStep c₀) (l ++ es) { st with q := q2 } := by
         rw [show l ++ es = (l ++ [ev]) ++ [eva] by simp [es]]
         exact .snoc hRuns1 ⟨q2, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6)
+          change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀)
             ipChoices q1 _ q2
           rw [hHost1]; exact hStep2), rfl⟩
       have hRunsInit2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) { st with q := q2 } :=
@@ -231,7 +231,7 @@ theorem ipNativeCleanAt_header_v6_now
             IpLayerTop.latest_singleton_some r eva (r.clock l now) hTA,
             Nat.max_self]
         rw [hEsLat, ← atSt.now_eq, ht_eq]; omega
-      have hV6_2 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm := by
+      have hV6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q2.reasm := by
         rw [hq2Eq]; exact atSt.v6_entries
       have hClean' : IpNativeRoutes6CleanLog (l ++ es) false :=
         ipNativeRoutes6CleanLog_append.mpr ⟨atC.cleanLog, ⟨trivial, trivial, trivial⟩⟩

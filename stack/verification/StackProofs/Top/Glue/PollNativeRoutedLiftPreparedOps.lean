@@ -31,25 +31,25 @@ theorem ipNativeRoutedInv_prepared_emit
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
-    (hcfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
+    (hcfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (haddrs4 : st.addrs4 = e4) (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
     (length : out.length = hd.len.val)
     (hfit6 : ∀ frame rest, st.q.owed = frame :: rest →
       decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true →
-      frame.bytes.length ≤ (st.q.cfg6 (st.hostConfig c₀ g4 g6)).mtu6 ∧
-      frame.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀ g4 g6)) (Whole.key6 frame.bytes)) :
+      frame.bytes.length ≤ (st.q.cfg6 (st.hostConfig c₀)).mtu6 ∧
+      frame.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (Whole.key6 frame.bytes)) :
     let effVal := max (Machines.callTime now) s.host.now.val
     ∃ s' out' frame keep4 keep6 after,
       (ipTakes R MB).LayerInst.emit s now out = ok (s', out') ∧
       out'.length = out.length ∧
       RfcFormIpReading.ipReading.down (.unit hd.requested out'.val) (.frame frame) ∧
-      IpNativeRoutedStep c₀ g4 g6 st (.evolved (.configuredOut effVal frame))
+      IpNativeRoutedStep c₀ st (.evolved (.configuredOut effVal frame))
         { st with q := { st.q with
             owed := st.q.owed.tail
             sent6 := if decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6)
               then st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] else st.q.sent6 } } ∧
-      IpNativeRoutedStep c₀ g4 g6
+      IpNativeRoutedStep c₀
         { st with q := { st.q with
             owed := st.q.owed.tail
             sent6 := if decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6)
@@ -85,7 +85,7 @@ theorem ipNativeRoutedInv_prepared_emit
     let q1 : Whole.State := { st.q with owed := rest, sent6 := sent6 }
     have hmtu : c.mtu = c₀.mtu := by rw [hcfgBase]
     have hwire := hinv.owedWire frame (by rw [queue]; simp)
-    have step1 : IpNativeRoutedStep c₀ g4 g6 st (.evolved (.configuredOut effVal frame)) { st with q := q1 } :=
+    have step1 : IpNativeRoutedStep c₀ st (.evolved (.configuredOut effVal frame)) { st with q := q1 } :=
       ⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, hfit6 frame rest queue, rfl⟩
     have timed := hinv.with_now effGe effLt
     have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q1 :=
@@ -98,12 +98,12 @@ theorem ipNativeRoutedInv_prepared_emit
         owedWire := fun f hm => timed.owedWire f (by rw [queue]; exact List.mem_cons_of_mem _ hm)
         ringFrozen := by show st.q.ring = icmp'.count.val; rw [pop.count_eq]; exact timed.ringFrozen }
     obtain ⟨keep4, keep6, agedQ, ageStep, agedInv, ageEq⟩ := inv1.age_step eff.val timed.agedLe le_rfl
-    have sameCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    have sameCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase inv1.six
-    have stepAge : IpNativeRoutedStep c₀ g4 g6 { st with q := q1 }
+    have stepAge : IpNativeRoutedStep c₀ { st with q := q1 }
         (.evolved (.normal (.age effVal keep4 keep6))) { st with q := agedQ } := by
       refine ⟨agedQ, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀ g4 g6) ipChoices q1 (.age effVal keep4 keep6) agedQ
+      change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 (.age effVal keep4 keep6) agedQ
       rw [sameCfg, ← heff]; exact ageStep
     have hdown : RfcFormIpReading.ipReading.down (.unit hd.requested out'.val) (.frame frame) := by
       change frame = _; cases frame; simp only [ipAddrOf_eq, IpLayerTop.ipWire_eq_wire, hop, tos, pop.out_wire]
@@ -119,13 +119,13 @@ theorem ipNativeRoutedInv_prepared_unsent
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
-    (hcfgBase : c = { c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
+    (hcfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd)) :
     ∃ s' frame next,
       (ipTakes R MB).LayerInst.unsent s now why = ok s' ∧
       RfcFormIpReading.ipReading.down (.request hd.requested) (.request frame.nextHop frame.bytes.length frame.tos) ∧
-      IpNativeRoutedStep c₀ g4 g6 st (.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))) next ∧
+      IpNativeRoutedStep c₀ st (.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))) next ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next.q ∧
       next.q.paths.routes = st.q.paths.routes ∧ next.q.reasm = st.q.reasm ∧
       s'.host.now = s.host.now ∧ next.q.aged = st.q.aged := by
@@ -144,7 +144,7 @@ theorem ipNativeRoutedInv_prepared_unsent
       unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent; rw [pop.run, bind_ok]
     have hmtu : c.mtu = c₀.mtu := by rw [hcfgBase]
     have hwire := hinv.owedWire frame (by rw [queue]; simp)
-    have step : IpNativeRoutedStep c₀ g4 g6 st (.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))) next :=
+    have step : IpNativeRoutedStep c₀ st (.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))) next :=
       ⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, rfl⟩
     have inv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next.q :=
       { hinv with

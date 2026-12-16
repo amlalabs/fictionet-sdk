@@ -85,7 +85,7 @@ theorem ipNativeUnifiedAt_owed_unsent
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
         ipEvolvedDown, ev, List.flatMap_append] using unified_forall₂_snoc related.kept.down hreq
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s' next.q :=
+  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' next.q :=
     related.inv.of_shadowStep (s' := s') (qSh' := nextSh.q) hSix' hLim' hSixStep (hShEq'.symm ▸ invSh')
   have hNowEq : s'.host.now = s.host.now := (congrArg (·.host.now) hShEq').trans hNow'
   have hRedirEq : redirOf s'.host = redirOf s.host := by
@@ -105,7 +105,7 @@ theorem ipNativeUnifiedAt_owed_unsent
   have hShape : nextSh = { stSh with q := nextSh.q } := by
     rw [stateEq]
   refine ⟨frame, rest, s', next, queue, ran, hreq, {
-    cfgBase := by show c = { c₀ with gateway4 := nextSh.gateway4, gateway6 := c.gateway6 }
+    cfgBase := by show c = { nextSh.settings c₀ with gateway4 := nextSh.gateway4, gateway6 := c.gateway6 }
                   rw [hShape]; exact related.cfgBase
     addrs4Eq := by show nextSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
     routes4Eq := by show nextSh.routes4 = r4; rw [hShape]; exact related.routes4Eq

@@ -124,7 +124,7 @@ theorem ipNativeRoutedAt_arrive_v6_terminal
     (header : fictionet_proto_ip.ipv6.Packet)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val))
     (terminal : (∃ at_, header.tail = .NoNext at_) ∨
       (∃ pr at_, header.tail = .Ipsec pr at_) ∨
       (∃ pr at_, header.tail = .Upper pr at_ ∧ U32.max < header.end.val)) :

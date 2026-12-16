@@ -49,14 +49,14 @@ theorem ipNativeUnifiedRel_want_of_header
     change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok hd
     rw [host_header_for_sixLim]; exact rawHeader
   obtain ⟨sSh', wantedSh, frame⟩ :=
-    ip_want_of_header (e4 := e4) (e6 := e6) (g4 := g4) (g6 := g6) (q := withShadowQSix st.q s.host.six e6)
+    ip_want_of_header (e4 := e4) (e6 := e6) (g4 := st.groups4) (g6 := st.groups6) (q := withShadowQSix st.q s.host.six e6)
       now rq atSt.inv.shadowRouted.cfgEq atSt.inv.shadowRouted.nowBelowMax
       atSt.inv.shadowRouted.ident4Clock atSt.inv.shadowRouted.ident4Deadline
       atSt.inv.shadowRouted.pmtu4 ⟨_, rawHeaderSh⟩
   obtain ⟨s', wanted, hSix', hLim', hShEq'⟩ :=
     sixLim_transport_state (f := fun s0 => (ipTakes R MB).LayerInst.want s0 now rq)
       (fun s0 x lim => ip_layer_want_sixLim (ipMem R MB) s0 now rq x lim) wantedSh
-  have hInvSh' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 sSh' (withShadowQSix st.q s.host.six e6) := by
+  have hInvSh' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sSh' (withShadowQSix st.q s.host.six e6) := by
     rcases frame with rfl | ⟨wake, deadline, bound, updated⟩
     · exact atSt.inv.shadowRouted
     · rw [updated]
@@ -75,7 +75,7 @@ theorem ipNativeUnifiedRel_want_of_header
     rcases frame with rfl | ⟨_, _, _, updated⟩
     · exact h1
     · rw [updated] at h1; exact h1
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 s' st.q :=
+  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' st.q :=
     atSt.inv.of_shadowStep (qSh' := withShadowQSix st.q s.host.six e6) hSix' hLim' rfl (hShEq'.symm ▸ hInvSh')
   exact ⟨s', [], wanted, hSix', by
       rw [List.append_nil]
@@ -99,8 +99,8 @@ def IpNativeUnifiedPreparedFrameFits
     IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
     ∀ frame rest, st.q.owed = frame :: rest →
       decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6) = true →
-      frame.bytes.length ≤ (st.q.cfg6 (st.hostConfig c₀ g4 g6)).mtu6 ∧
-      frame.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀ g4 g6)) (Whole.key6 frame.bytes)
+      frame.bytes.length ≤ (st.q.cfg6 (st.hostConfig c₀)).mtu6 ∧
+      frame.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (Whole.key6 frame.bytes)
 
 /-- Consume the prepared head frame and record its emitted wire bytes on
 `IpNativeUnifiedRel`, emitting `.evolved (.configuredOut eff frame)` followed
@@ -128,8 +128,8 @@ theorem ipNativeUnifiedRel_prepared_emit
     change state.q.six.defaultRouter = (shadowQSixOf e6 s.host.six).defaultRouter
     unfold Whole.Six.defaultRouter shadowQSixOf
     rw [related.inv.six.gateway, related.inv.six.router]
-  have hCfgSh : stSh.hostConfig c₀ g4 g6 = state.hostConfig c₀ g4 g6 :=
-    (IpEvolvedState.hostConfig_withSix c₀ g4 g6 stSh state.q.six hHeldEq hDefEq).symm
+  have hCfgSh : stSh.hostConfig c₀ = state.hostConfig c₀ :=
+    (IpEvolvedState.hostConfig_withSix c₀ stSh state.q.six hHeldEq hDefEq).symm
   obtain ⟨sSh', out', frame, keep4, keep6, afterSh, ranSh, _, hdown, step1Sh, stepAgeSh,
       invSh', hRoutesSh', hReasmSh', hNowSh', hAgedSh'⟩ :=
     ipNativeRoutedInv_prepared_emit (st := stSh) now out related.cfgBase related.addrs4Eq
@@ -172,7 +172,7 @@ theorem ipNativeUnifiedRel_prepared_emit
   let ev : IpNativeRoutedEv := .evolved (.configuredOut effVal frame)
   let ageEvent : IpNativeRoutedEv := .evolved (.normal (.age effVal keep4 keep6))
   let after : IpEvolvedState := { afterSh with q := { afterSh.q with six := state.q.six } }
-  have hRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeRoutedStep c₀ g4 g6)
+  have hRuns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [ev, ageEvent]) after := by
     rw [show l ++ [ev, ageEvent] = (l ++ [ev]) ++ [ageEvent] by simp]
     exact (related.runs.snoc step1).snoc stepAge
@@ -213,7 +213,7 @@ theorem ipNativeUnifiedRel_prepared_emit
     have hShape : afterSh = { stSh with q := afterSh.q } := by
       rw [stateEq]
     exact {
-      cfgBase := by show c = { c₀ with gateway4 := afterSh.gateway4, gateway6 := c.gateway6 }
+      cfgBase := by show c = { afterSh.settings c₀ with gateway4 := afterSh.gateway4, gateway6 := c.gateway6 }
                     rw [hShape]; exact related.cfgBase
       addrs4Eq := by show afterSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
       routes4Eq := by show afterSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
@@ -310,7 +310,7 @@ theorem ipNativeUnifiedRel_prepared_unsent
   have hShape : nextSh = { stSh with q := nextSh.q } := by
     rw [stateEq]
   refine ⟨s', [ev], ran, hSix', ⟨c, e4, e6, r4, r6, next, {
-    cfgBase := by show c = { c₀ with gateway4 := nextSh.gateway4, gateway6 := c.gateway6 }
+    cfgBase := by show c = { nextSh.settings c₀ with gateway4 := nextSh.gateway4, gateway6 := c.gateway6 }
                   rw [hShape]; exact related.cfgBase
     addrs4Eq := by show nextSh.addrs4 = e4; rw [hShape]; exact related.addrs4Eq
     routes4Eq := by show nextSh.routes4 = r4; rw [hShape]; exact related.routes4Eq

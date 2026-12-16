@@ -56,8 +56,8 @@ structure V4SilentRouted
     (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q q' : Whole.State) (t : Nat) (ev : IpNativeRoutedEv) : Prop where
-  step : ∀ st : IpEvolvedState, st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 →
-    st.routes4 = r4 → st.routes6 = r6 → st.q = q → IpNativeRoutedStep c₀ g4 g6 st ev { st with q := q' }
+  step : ∀ st : IpEvolvedState, st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
+    st.routes4 = r4 → st.routes6 = r6 → st.q = q → IpNativeRoutedStep c₀ st ev { st with q := q' }
   below_nil : ipNativeRoutedBelow c₀ ev = []
   above_nil : ipNativeRoutedAbove c₀ ev = []
   up_nil : ipNativeRoutedUp c₀ ev = []
@@ -100,7 +100,7 @@ theorem V4ReassembledWholeRouted.silent {c₀ c : Config} {e4 : List Cidr4} {e6 
   cases sg4 with
   | none =>
     refine ⟨q', (Whole.hostStep_iff post.not_reconfig).2 ?_, rfl⟩
-    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q ev q'
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [host, start]
     simpa [hostConfigWithStatic] using post.step
   | some gw =>

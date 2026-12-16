@@ -175,7 +175,7 @@ private theorem orderWitness_commit_routes_nil
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
     {gw4 : U32} {gw6 : U128} {a4 : List Cidr4} {r4 : List routes.Route4} {r6 : List routes.Route6}
     {six : Whole.Six} {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (hruns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor) (IpNativeEvolvedStep c₀ g4 g6)
+    (hruns : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀)
       (l ++ [.commit gw4 gw6 a4 r4 r6 six]) st) :
     st.q.paths.routes = [] := by
   generalize hl : l ++ [.commit gw4 gw6 a4 r4 r6 six] = l' at hruns
@@ -426,8 +426,8 @@ theorem orderWitness_bcast_first_native_effects
     routes.lookup4 s.host.routes4.to_slice s.host.routes4_len orderWitnessDst4 s.host.now =
       ok (some orderWitnessBcastRouter) ∧
     Host.next_hop4_for_at (ipMem R MB) s.host orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now = ok none ∧
-    (¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] g4 g6) r4 r6 st.q.paths s.host.now.val k hop) ∧
-    (∃ hop, FirstHopWithStatic (hostOf c [orderWitnessCidr4] [] g4 g6) r4 r6 st.q.paths s.host.now.val k hop) ∧
+    (¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop) ∧
+    (∃ hop, FirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop) ∧
     (∀ (rq : IpSend U32 Unit),
       rq.source = .V4 (core.num.U32.to_be_bytes orderWitnessSrc4) →
       rq.destination = .V4 (core.num.U32.to_be_bytes orderWitnessDst4) →
@@ -441,7 +441,7 @@ theorem orderWitness_bcast_first_native_effects
       s.host.icmp.len.val < s.host.icmp.count.val →
       ∃ h', v4.send (ipMem R MB) s.host (orderWitnessSrc4, orderWitnessDst4) (.V4TimeExceeded 1#u8) data = ok h' ∧
         h'.icmp.len = s.host.icmp.len ∧
-        OrderedTimeExceededOutcome c [orderWitnessCidr4] [] r4 r6 g4 g6 s st.q
+        OrderedTimeExceededOutcome c [orderWitnessCidr4] [] r4 r6 st.groups4 st.groups6 s st.q
           orderWitnessSrc4 orderWitnessDst4 data h' []) := by
   let r4 := [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
   let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
@@ -470,9 +470,9 @@ theorem orderWitness_bcast_first_native_effects
   have hNoStale : NoStaleRoute4 (redirOf s.host) st.q.paths := noStaleRoute4_nil _ _ hpaths
   have hRedirUsable : RedirUsable [orderWitnessCidr4] c (redirOf s.host) := fun _ _ _ _ hr => by
     rw [hredNone] at hr; cases hr
-  have hNoOrd : ¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] g4 g6) r4 r6 st.q.paths s.host.now.val k hop :=
+  have hNoOrd : ¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop :=
     not_orderedFirstHopWithStatic_of_orderedHop4_none atSt.inv.paths hRedirUsable (Or.inr hNoStale) hOrd hHopNone
-  have hYesUnord : ∃ hop, FirstHopWithStatic (hostOf c [orderWitnessCidr4] [] g4 g6) r4 r6 st.q.paths s.host.now.val k hop := by
+  have hYesUnord : ∃ hop, FirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop := by
     refine ⟨natBytes 4 orderWitnessUnicastRouter.val, .static4 orderWitnessUnicastRouter.bv rfl ?_ ?_ ?_ ?_⟩
     · simp only [direct, Bool.false_eq_true, ↓reduceIte]; rw [direct4_indep]; exact orderWitness_not_direct c
     · intro e he; unfold HostPaths.route at he; rw [hpaths] at he; simp at he
@@ -483,7 +483,7 @@ theorem orderWitness_bcast_first_native_effects
       simp only [r4, List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false] at hr'
       rcases hr' with rfl | rfl <;>
         simp [toSpecRoute4, orderWitnessRowBcast, orderWitnessRowUnicast]
-    · exact legal_of_not_bcastHop4 c [orderWitnessCidr4] [] g4 g6 k rfl orderWitnessUnicastRouter orderWitness_unicast_false
+    · exact legal_of_not_bcastHop4 c [orderWitnessCidr4] [] st.groups4 st.groups6 k rfl orderWitnessUnicastRouter orderWitness_unicast_false
   refine ⟨hWin, tableRun, nhRun, hNoOrd, hYesUnord, ?_, ?_⟩
   · intro rq hsrc hdst htos httl
     have hfb_src := u32_from_to_be_bytes orderWitnessSrc4
@@ -542,7 +542,7 @@ theorem orderWitness_unicast_first_native_effects
       ok (some orderWitnessUnicastRouter) ∧
     Host.next_hop4_for_at (ipMem R MB) s.host orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now =
       ok (some orderWitnessUnicastRouter) ∧
-    OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] g4 g6) r4 r6 st.q.paths s.host.now.val
+    OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val
       k (natBytes 4 orderWitnessUnicastRouter.val) ∧
     (∀ (rq : IpSend U32 Unit) (most : U32) (now : U64) (out : Slice U8),
       rq.source = .V4 (core.num.U32.to_be_bytes orderWitnessSrc4) →
@@ -559,7 +559,7 @@ theorem orderWitness_unicast_first_native_effects
         out'.length = out.length ∧ out'.val.drop 20 = out.val.drop 20 ∧
         s'.host.now.val = max (callTime now) s.host.now.val ∧
         StaticRouteSendReplay
-          (hostConfigWithStatic (hostOf c [orderWitnessCidr4] [] g4 g6) (some orderWitnessUnicastRouter) none)
+          (hostConfigWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) (some orderWitnessUnicastRouter) none)
           st.q none false
           (.send4 s'.host.now.val 0 (sendOf rq (wire (out.val.drop 20)))
             (.sent (natBytes 4 orderWitnessUnicastRouter.val) [dg])
@@ -578,7 +578,7 @@ theorem orderWitness_unicast_first_native_effects
         Carries4 dg f ∧ Ipv4Whole dg ∧
         dg.header.src = orderWitnessSrc4.bv ∧ dg.header.dst = orderWitnessDst4.bv ∧
         Icmp4Encodes (.timeExceeded 1 (wire data.val)) dg.payload ∧
-        OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] g4 g6) r4 r6 st.q.paths s.host.now.val
+        OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val
           k (natBytes 4 orderWitnessUnicastRouter.val)) := by
   let r4 := [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
   let k : PathKey := ⟨false, natBytes 4 orderWitnessSrc4.val, natBytes 4 orderWitnessDst4.val, 0⟩
@@ -607,7 +607,7 @@ theorem orderWitness_unicast_first_native_effects
   have hNoStale : NoStaleRoute4 (redirOf s.host) st.q.paths := noStaleRoute4_nil _ _ hpaths
   have hRedirUsable : RedirUsable [orderWitnessCidr4] c (redirOf s.host) := fun _ _ _ _ hr => by
     rw [hredNone] at hr; cases hr
-  have hOrdFH : OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] g4 g6) r4 r6 st.q.paths
+  have hOrdFH : OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths
       s.host.now.val k (natBytes 4 orderWitnessUnicastRouter.val) :=
     orderedFirstHopWithStatic_of_orderedHop4_some atSt.inv.paths hRedirUsable (Or.inr hNoStale) hOrd hHopSome
   refine ⟨hWin, tableRun, nhRun, hOrdFH, ?_, ?_⟩

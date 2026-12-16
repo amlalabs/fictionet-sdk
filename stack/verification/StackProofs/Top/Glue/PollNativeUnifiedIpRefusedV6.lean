@@ -34,7 +34,7 @@ theorem IpNativeUnifiedAt.refused_v6_datagram
         (fictionet_interface_datagrams.Datagram (Slice U8))))
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 6)
-    (accepted : ∃ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire dg.packet.val) pr pos)
+    (accepted : ∃ pr pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire dg.packet.val) pr pos)
     (limit : limit6 (wire dg.packet.val) ≤ U32.max)
     (hrefOf : refusal_of why = ok (some (dg, which)))
     (hAbv : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
@@ -83,29 +83,29 @@ theorem IpNativeUnifiedAt.refused_v6_datagram
   let eva : IpNativeRoutedEv := .evolved (.normal (.age eff.val k4 k6))
   let wholeEv : Whole.Ev := .handBack6 eff.val (wire dg.packet.val) (castOf dg.link) hb owe
   let evr : IpNativeRoutedEv := .evolved (.routed wholeEv eff.val none sg6)
-  have hStepR : IpNativeRoutedStep c₀ g4 g6 stSh evr st0 := by
-    change IpNativeEvolvedStep c₀ g4 g6 stSh (.routed wholeEv eff.val none sg6) st0
+  have hStepR : IpNativeRoutedStep c₀ stSh evr st0 := by
+    change IpNativeEvolvedStep c₀ stSh (.routed wholeEv eff.val none sg6) st0
     refine ⟨by simp [wholeEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ impossible => by cases impossible), ?_, q0, ?_, rfl⟩
     · intro gw selected
       rw [atSt.routes6Eq]
       exact route gw selected
-    · have hHostSh : stSh.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+    · have hHostSh : stSh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
         unfold stSh IpEvolvedState.hostConfig IpEvolvedState.hosts
         rw [atSt.addrs4Eq]
         exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
       rw [hHostSh]
       cases which <;> exact handBack
-  have hHost0 : st0.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+  have hHost0 : st0.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
     exact hostsOfConfig_now atSt.cfgBase inv'.six
-  have initial : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6) [] stSh := .nil rfl
-  have handBackRun : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6) [evr] st0 := by
+  have initial : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) [] stSh := .nil rfl
+  have handBackRun : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) [evr] st0 := by
     simpa only [List.nil_append] using initial.snoc hStepR
-  have run : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀ g4 g6)
+  have run : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
       [evr, eva] { st with q := qa } := by
     exact .snoc handBackRun ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (st0.hostConfig c₀ g4 g6) ipChoices q0 _ qa
+      change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
       rw [hHost0]; exact hStepA), rfl⟩
   obtain ⟨s', actual, six, limits, shadow⟩ := sixLim_transport_state
     (f := fun ip => (ipTakes R MB).refused ip now why)

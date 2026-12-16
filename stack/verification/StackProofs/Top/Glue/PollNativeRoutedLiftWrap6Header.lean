@@ -60,7 +60,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
-    (host : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (routes : st.routes6 = r6)
     (hFresh : Last6Fresh r6 s)
     (destination : rq.destination = .V6 da)
@@ -78,7 +78,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       Last6Fresh r6 s' ∧ redirOf s'.host = redirOf s.host ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after ∧
-      IpNativeRoutedStep c₀ g4 g6 st ev { st with q := after } := by
+      IpNativeRoutedStep c₀ st ev { st with q := after } := by
   set dst := core.num.U128.from_be_bytes da
   obtain ⟨sa, nh, hSrcEq, hLenEq, hBytes40, hTos, hNextHop, hConf, hFit, hPay65,
       hp0, hp43, hp44, hp46, hp50, hp51, hp59, hp60, hd0, hd1, hdmc, hs1, hsmc, hs_ok⟩ :=
@@ -131,7 +131,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
     exact hFit
   have hTosFrame : frame.tos = trafficClass6 frame.bytes := by
     simp only [frame, hTos, hwb.traffic_class_eq]
-  have hHostCfg : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := host
+  have hHostCfg : st.hostConfig c₀ = hostOf c e4 e6 g4 g6 := host
   have hLenVal : hd.len.val = 40 := by rw [hLenEq]; rfl
   have first : FirstHop (st.q.cfg6 cfg)
       (staticRoutePathView st.q.paths (redirOf s.host) true) (Whole.key6 frame.bytes) frame.nextHop := by
@@ -139,7 +139,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
     exact firstHop6_provisional_of_routed inv hHopEq.symm
   have replay := (staticRouteSendReplay_send6_routed (now := s'.host.now.val) inv.paths hFamily
     hSent6 hDf hNd first (Or.inl (Nat.le_min.mp hWithin).2) (Nat.le_min.mp hWithin).1 hTosFrame).1
-  have step : IpNativeEvolvedStep c₀ g4 g6 st
+  have step : IpNativeEvolvedStep c₀ st
       (.routedWrap6 (.send6 s'.host.now.val req [frame] .sent) st.q.aged selected)
       { st with q := after } := by
     apply ipNativeEvolvedStep_routedWrap6_of_replay (redir := redirOf s.host) hLongestReq
