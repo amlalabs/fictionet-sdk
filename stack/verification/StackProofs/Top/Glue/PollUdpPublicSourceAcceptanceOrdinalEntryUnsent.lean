@@ -32,7 +32,7 @@ theorem publicSource_prepare_unsent_entry_owes_ordinal
       e ∈ history.entries ∧ e.pos = 0 ∧ e.slot = ready.chosen ∧
       e.Asked (cfgWithLive c₀ q.live) ready unit ∧ UdpHeadUnsent mem ready after why ∧
       after.send_error = some why ∧ after.send_error_at = e.slot ∧
-      let nextHistory := history.entryRetried e (e.sendSource before) (.never why)
+      let nextHistory := history.entryRetried now e (e.sendSource before) (.never why)
       PublicSourceState mem c₀ facts₀ n after nextHistory.ordinary nextHistory.log.model q tagged
         nextHistory.entries nextHistory.lookups nextHistory.refusal ∧
       ∃ (id : Nat) (entry : PublicUdpOrdinalEntry) (next : List PublicUdpOrdinalEntry),
@@ -57,7 +57,7 @@ theorem publicSource_prepare_unsent_entry_owes_ordinal
       some { entry with queued := none } := by
     simp only [get, atId, Option.map_some, PublicUdpOrdinalEntry.source_head_cleared selected head]
   have ⟨nextAlignment, owedId, nextLength, other⟩ := leftAlignment.set_owed
-    (after := history.entryRetried e (e.sendSource before) (.never why)) retired noReport e.occ why rfl rfl
+    (after := history.entryRetried now e (e.sendSource before) (.never why)) retired noReport e.occ why rfl rfl
       (by simp [intermediate, PublicSourceHistory.entryRetried, PublicSourceHistory.next]; rfl)
   refine ⟨e, queued, head, slot, asked, write, nextState.body.report.1, nextState.body.report.2.1, ?_,
     id, entry, _, atId, selected, ?_, nextAlignment, owedId, nextLength.trans length, ?_⟩

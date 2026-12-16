@@ -1,6 +1,4 @@
-import StackProofs.Top.Glue.PollNativeIpAdmissionStack
-import StackProofs.Top.Glue.PollNativeIpAdmissionMade
-import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
+import StackProofs.Top.Glue.PollNativeIpAdmissionReading
 import IpLayer.Lemmas.Reroute
 
 /-! The owed messages of the IP host, as one book. A message has a number, the writer that

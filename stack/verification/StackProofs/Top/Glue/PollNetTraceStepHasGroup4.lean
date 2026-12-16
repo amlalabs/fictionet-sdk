@@ -1,0 +1,19 @@
+import StackProofs.Top.Glue.PollNetTraceFrame
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- `hasGroup4` moves a reached state to a reached state. -/
+theorem PublicCall.hasGroup4_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model)
+    {group : U32} {answer : Bool}
+      (ran : Stack.has_group4 before.ifaceState.stack group = ok answer) :
+    (PublicCall.hasGroup4 (p := p) (before := before) group answer ran : PublicCall p before before).Steps model
+      := .quiet rfl reached
+
+#print axioms PublicCall.hasGroup4_steps
+
+end StackGlue.Poll

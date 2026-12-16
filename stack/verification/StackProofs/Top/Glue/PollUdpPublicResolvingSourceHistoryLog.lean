@@ -75,6 +75,9 @@ inductive PublicSourceEvent where
   lookup it waited for ends with it. The answer carries no size. -/
   | refuseWildcard (occ : ColdWildcardOccurrence) (pos : Nat)
       (why : fictionet_interface_datagrams_with_ports.SendRefusal)
+  /-- IP or Link answered "later" to the SEND just selected, at this clock. The entry
+  keeps its place. A lookup named in that answer is the `.waits` before it. -/
+  | deferred (occ : PublicSourceOccurrence) (source : addresses.Address) (clock : Nat)
 
 /-- `ColdWildcardLookupEvent` for either kind of entry. -/
 inductive PublicSourceLookupEvent where

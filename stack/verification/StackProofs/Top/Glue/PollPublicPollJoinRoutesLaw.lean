@@ -1,0 +1,26 @@
+import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
+import StackProofs.Top.Glue.PollPublicPollJoinSteps
+
+/-! # The configuration a poll owes -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- A poll that finds the addressing changed configures the stack with it. Accepted or
+refused, the model goes on by the events of Link and IP, and no device call is made. -/
+theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
+  intro before next _ ran m reached
+  obtain ⟨_, run⟩ := native_interface_routes_due_of_run ran
+  obtain ⟨target, link, ip, _, calls, after⟩ := PublicReached.configured reached run
+  obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
+  exact ⟨_, configurationSeen link ip, m.configured_follows _ target link ip ⟨_, calls⟩, ⟨device, rfl⟩, frames,
+    (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
+    (fun _ here => by rw [over] at here; cases here),
+    (stack_configure_unbounded run.native).2, after, trivial⟩
+
+#print axioms public_routes_law
+
+end StackGlue.Poll

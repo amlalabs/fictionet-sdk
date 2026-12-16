@@ -25,7 +25,7 @@ variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The end of a poll writes TCP only. -/
-private theorem finish_egress_udp {before after : Socks} {swept : Bool}
+theorem udpFinishEgress_same {before after : Socks} {swept : Bool}
     (run : sockets.upper.SocketSet.finish_egress_poll tcp udp before = ok (swept, after)) : after.udp = before.udp := by
   unfold sockets.upper.SocketSet.finish_egress_poll at run
   split at run
@@ -37,7 +37,7 @@ private theorem finish_egress_udp {before after : Socks} {swept : Bool}
     · cases (Library.ok_pair_inj run).2; rfl
   · cases (Library.ok_pair_inj run).2; rfl
 
-private theorem refresh_udp {before after : Socks} {active : Bool}
+theorem udpBootstrapRead_same {before after : Socks} {active : Bool}
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap tcp udp before = ok (active, after)) :
     after.udp = before.udp := by
   unfold sockets.upper.SocketSet.refresh_ipv4_bootstrap at run
@@ -75,11 +75,11 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
       exact (udpReceiveFrames_aged storage entriesLaw rx).trans (udpPullPhase_aged storage entriesLaw pull)
     | bootstrap refresh firstPull prepare _ rx _ lastPull _ =>
       have pulled := udpPullPhase_aged storage entriesLaw firstPull
-      rw [refresh_udp refresh] at pulled
+      rw [udpBootstrapRead_same refresh] at pulled
       exact (pulled.trans (udpPrepareSockets_aged storage prepare)).trans
         ((udpReceiveFrames_aged storage entriesLaw rx).trans (udpPullPhase_aged storage entriesLaw lastPull))
   have ended := (start.trans frames).trans (udpEgressLoop_aged storage loop)
-  rw [← finish_egress_udp sweep] at ended
+  rw [← udpFinishEgress_same sweep] at ended
   exact ended
 
 theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
@@ -100,10 +100,10 @@ theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entr
         | false => cases Library.ok_inj sync; exact .refl _
         | true => exact udpSyncSlow_aged storage sync
       have pulled := udpPullPhase_aged storage entriesLaw pull
-      rw [refresh_udp refresh] at pulled
+      rw [udpBootstrapRead_same refresh] at pulled
       exact (first.trans pulled).trans (udpPrepareSockets_aged storage prepare)
   have ended := start.trans (udpEgressLoop_aged storage run.loop)
-  rw [← finish_egress_udp run.sweep] at ended
+  rw [← udpFinishEgress_same run.sweep] at ended
   exact ended
 
 theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
@@ -128,7 +128,7 @@ theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp
     have delivered := udpDeliverFrame_aged storage entriesLaw deliver
     have pulled := udpPullPhase_aged storage entriesLaw pull
     unfold sockets.upper.SocketSet.finish_poll at finish
-    have swept := finish_egress_udp finish
+    have swept := udpFinishEgress_same finish
     have whole := delivered.trans pulled
     rw [swept]
     exact whole

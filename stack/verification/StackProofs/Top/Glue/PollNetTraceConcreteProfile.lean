@@ -1,0 +1,91 @@
+import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
+
+/-! Public trace profiles for the concrete owned and borrowed socket storage. -/
+
+open Aeneas Aeneas.Std Result fictionet_stack
+open StackEffect.StorageSliceVec
+open alloc.vec (Vec)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+private theorem address_list_reads (addresses : UdpAddresses) :
+    UdpEffect.ReadsAs udpAddressListInst addresses
+      ⟨addresses.v4.to_slice, addresses.v6.to_slice, addresses.any_ip⟩ :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- The socket tables backed by owned vectors. The boot dictionary is the
+one used by the constructor for this profile. -/
+def PublicProfile.owned {D : Type} (R MB : Usize) (driver : device.Device D)
+    (boot : fictionet_layer_udp.Bootstrap) : PublicProfile where
+  R := R
+  MB := MB
+  D := D
+  TM := Unit
+  UM := Unit
+  TE := Vec sockets.TcpEntry
+  UE := Vec sockets.UdpEntry
+  B := Vec U8
+  G := Vec fictionet_layer_tcp.assemble.Run
+  C := Vec (fictionet_layer_tcp.conn.Conn (Vec U8) (Vec fictionet_layer_tcp.assemble.Run))
+  O := Vec fictionet_layer_tcp.Owed
+  U := Vec fictionet_layer_udp.Meta
+  P := Vec U8
+  Rows := Vec (fictionet_layer_udp.Socket (Vec fictionet_layer_udp.Meta) (Vec U8))
+  Addr := UdpAddresses
+  driver := driver
+  tcp := vecTcpSocketsMemory
+  udp := vecUdpSocketsMemory boot
+  storage := {
+    tcpLayer := vecTcpStorageLaws
+    tcpEntries := vecTcpEntriesLawful
+    tcpBuffers := vecBufferAsRefInjective
+    udpLayer := vecUdpStorageLaws boot
+    udpEntries := vecUdpEntriesLawful boot
+    setAddresses := by
+      intro _ next addresses ran
+      change ok next = ok addresses at ran
+      cases Library.ok_inj ran
+      exact address_list_reads next
+  }
+
+/-- The socket tables backed by caller-owned mutable slices. -/
+def PublicProfile.borrowed {D : Type} (R MB : Usize) (driver : device.Device D)
+    (boot : fictionet_layer_udp.Bootstrap) : PublicProfile where
+  R := R
+  MB := MB
+  D := D
+  TM := Unit
+  UM := Unit
+  TE := Slice sockets.TcpEntry
+  UE := Slice sockets.UdpEntry
+  B := Slice U8
+  G := Slice fictionet_layer_tcp.assemble.Run
+  C := Slice (fictionet_layer_tcp.conn.Conn (Slice U8) (Slice fictionet_layer_tcp.assemble.Run))
+  O := Slice fictionet_layer_tcp.Owed
+  U := Slice fictionet_layer_udp.Meta
+  P := Slice U8
+  Rows := Slice (fictionet_layer_udp.Socket (Slice fictionet_layer_udp.Meta) (Slice U8))
+  Addr := UdpAddresses
+  driver := driver
+  tcp := borrowTcpSocketsMemory
+  udp := borrowUdpSocketsMemory boot
+  storage := {
+    tcpLayer := borrowTcpStorageLaws
+    tcpEntries := borrowTcpEntriesLawful
+    tcpBuffers := borrowBufferAsRefInjective
+    udpLayer := borrowUdpStorageLaws boot
+    udpEntries := borrowUdpEntriesLawful boot
+    setAddresses := by
+      intro _ next addresses ran
+      change ok next = ok addresses at ran
+      cases Library.ok_inj ran
+      exact address_list_reads next
+  }
+
+#print axioms PublicProfile.owned
+#print axioms PublicProfile.borrowed
+
+end StackGlue.Poll

@@ -221,4 +221,9 @@ theorem IpCallKeeps.prepare {now : U64} {offered : _}
   · cases Library.ok_inj aged
     exact tail (start := moved) run
 
+/-- The clock the stack moves by itself, when a drain finds nothing to do. -/
+theorem IpCallKeeps.pathMtuClock {now : U64} (run : Host.path_mtu_clock (ipMem R MB) ip.host now = ok after) :
+    IpCallKeeps now ip { ip with host := after } :=
+  .path_mtu_clock (IpCallClock.cut now ip.host.now) (.inl rfl) run
+
 end StackGlue.Poll

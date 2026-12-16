@@ -24,7 +24,7 @@ private theorem stack_learned {before after : Stack R MB} {address : U32} {mac :
 
 /-- What the call leaves: everything but the ARP table, its used count and its hint. So the lower
 wake does not move, the Link still waits as it did, and a datagram that waits for this neighbour
-is not released by the call (#550). An open lookup of another address goes on as it was. -/
+is not released by the call. An open lookup of another address goes on as it was. -/
 theorem stack_learn_neighbour4_waits {before after : Stack R MB} {address : U32}
     {mac : Std.Array U8 6#usize} (ready : NeighbourTableReady before.link)
     (ran : Stack.learn_neighbour4 before address mac = ok after) :

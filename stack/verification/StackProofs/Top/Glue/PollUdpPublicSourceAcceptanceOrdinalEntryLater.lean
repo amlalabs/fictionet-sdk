@@ -30,7 +30,7 @@ theorem publicSource_prepare_later_entry_keeps_ordinal
     ∃ e : PublicSourceEntry,
       e ∈ history.entries ∧ e.pos = 0 ∧ e.slot = ready.chosen ∧
       e.Asked (cfgWithLive c₀ q.live) ready unit ∧ UdpHeadDeferred mem ready after token ∧ after.send_error = none ∧
-      let nextHistory := history.entryRetried e (e.sendSource before) (.later token)
+      let nextHistory := history.entryRetried now e (e.sendSource before) (.later token)
       let next := ledger.map (PublicUdpOrdinalEntry.mapSource PublicSourceEntry.settled)
       PublicSourceState mem c₀ facts₀ n after nextHistory.ordinary nextHistory.log.model q tagged
         nextHistory.entries nextHistory.lookups nextHistory.refusal ∧
@@ -47,7 +47,7 @@ theorem publicSource_prepare_later_entry_keeps_ordinal
   obtain ⟨e, queued, slot, head⟩ := publicSourceAt_iff.mp source
   have asked := state.body.entry_asked queued head prepared.ready slot.symm
   obtain ⟨id, entry, atId, selected, _⟩ := aligned.queued_source_id initial.body.ordered queued
-  let nextHistory := history.entryRetried e (e.sendSource before) (.later token)
+  let nextHistory := history.entryRetried now e (e.sendSource before) (.later token)
   have unchangedSends : nextHistory.log.sends = history.log.sends := by
     cases token <;> simp [nextHistory, PublicSourceHistory.entryRetried, PublicSourceHistory.next, PublicUdpLog.sends,
       List.filterMap_append]

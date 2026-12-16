@@ -1,0 +1,96 @@
+import StackProofs.Top.Glue.PollNetTraceReplay
+import StackProofs.Top.Glue.PollUdpPublicPollDeviceHistory
+
+/-! # One step inside a public poll
+
+`PublicPollAt` is what holds between any two native calls of a poll. A native step
+takes it at one state and gives it back at the state it returned, with what it showed
+in order: the Link, IP, TCP and UDP events of that one step, its device calls, and the
+ends of datagrams. Steps chain, so a loop is one induction. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
+open FictionetSpec.Ip.Host IpLayerTop
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- What holds between two native calls of a poll is what holds between two public calls. -/
+abbrev PublicPollAt (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop := PublicReached p state m
+
+/-- TCP has the device MTU. The first sync gives it, and nothing takes it away. -/
+def PublicSynced (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
+  state.sockets.tcp.host.device_mtu = m.base.mtu
+
+/-- What a transport turn needs besides: the IPv6 route cache is of this clock, and
+Link is at its clock. A lower drain that goes on gives it. -/
+def PublicTurnReady (p : PublicProfile) (state : p.State) (m : PublicModel p) : Prop :=
+  IpLast6FreshAtPollClock state.ifaceState.stack ∧
+    ColdWildcardIngressLower m.base.link m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
+      (unlimitedStack state.ifaceState.stack) m.linkLog m.linkEvents m.ipLog m.ipEvents
+
+open PublicObservation in
+/-- A native step from `before` to `after` at the model `m`. `device` says which device
+calls it made, and `extra` what else holds where it returned. Only a transport on bare IP
+writes past the native Link. -/
+def PublicPollRan (p : PublicProfile) (before after : p.State) (m : PublicModel p)
+    (device : List (PublicDeviceEvent p.D) → Prop) (extra : PublicModel p → Prop := fun _ => True) : Prop :=
+  ∃ next seen, m.Follows seen next ∧ device (PublicObservation.device seen) ∧
+    linkDeviceFrames (links seen) = deviceLinkFrames seen ∧
+    (∀ op, .transmitted (.fromIp op) ∈ seen → m.base.medium = .Ip) ∧
+    (∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val) ∧
+    (∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) ∧
+    after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit ∧
+    PublicPollAt p after next ∧ extra next
+
+/-- No device call. -/
+def PublicNoDevice {p : PublicProfile} (before after : p.State) (events : List (PublicDeviceEvent p.D)) : Prop :=
+  events = [] ∧ after.dev = before.dev
+
+/-- Writes only, each with what the device answered. -/
+def PublicDeviceSent (p : PublicProfile) (now : time.Instant) (before after : p.State)
+    (events : List (PublicDeviceEvent p.D)) : Prop :=
+  ∃ writes : List (DeviceTransmitFrame p.D),
+    TxGrantTrace p.driver now before.dev (writes.map DeviceTransmitFrame.operation) after.dev ∧
+      events = writes.map .transmitted
+
+/-- Frames taken and released, up to the first time the device had none. -/
+def PublicDeviceTook (p : PublicProfile) (now : time.Instant) (before after : p.State)
+    (events : List (PublicDeviceEvent p.D)) : Prop :=
+  ∃ frames, RxDeviceTrace p.driver now before.dev frames after.dev ∧ events = frames.map .received
+
+theorem PublicPollRan.then {p : PublicProfile} {a b c : p.State} {m : PublicModel p}
+    {d₁ d₂ d : List (PublicDeviceEvent p.D) → Prop} {e₁ e₂ : PublicModel p → Prop}
+    (first : PublicPollRan p a b m d₁ e₁)
+    (next : ∀ m', PublicPollAt p b m' → e₁ m' → PublicPollRan p b c m' d₂ e₂)
+    (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollRan p a c m d e₂ := by
+  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, at₁, extra₁⟩ := first
+  obtain ⟨last, seen₂, follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, at₂, extra₂⟩ := next mid at₁ extra₁
+  refine ⟨last, seen₁ ++ seen₂, follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁, at₂, extra₂⟩
+  · simpa only [PublicObservation.device, List.filterMap_append] using device _ _ device₁ device₂
+  · simp only [PublicObservation.links_append, linkDeviceFrames_append, PublicObservation.deviceLinkFrames_append,
+      frames₁, frames₂]
+  · intro op here
+    rcases List.mem_append.mp here with here | here
+    · exact bypass₁ op here
+    · rw [← follows₁.base]; exact bypass₂ op here
+  · intro frame here
+    rw [PublicObservation.framesRead, List.filterMap_append] at here
+    rcases List.mem_append.mp here with here | here
+    · exact read₁ _ here
+    · exact limit₁ ▸ read₂ _ here
+  · intro frame here
+    rw [PublicObservation.framesOverLimit, List.filterMap_append] at here
+    rcases List.mem_append.mp here with here | here
+    · exact over₁ _ here
+    · exact limit₁ ▸ over₂ _ here
+
+theorem PublicPollRan.still {p : PublicProfile} {state : p.State} {m : PublicModel p} {e : PublicModel p → Prop}
+    (at_ : PublicPollAt p state m) (extra : e m) : PublicPollRan p state state m (PublicNoDevice state state) e := by
+  exact ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl, at_, extra⟩
+
+#print axioms PublicPollRan.then
+#print axioms PublicPollRan.still
+
+end StackGlue.Poll

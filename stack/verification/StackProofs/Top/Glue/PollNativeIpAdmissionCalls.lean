@@ -49,6 +49,10 @@ inductive IpNativeCall : U64 → StackEffect.StackIp R MB → StackEffect.StackI
   | unblocked {now ip after} (run : (ipTakes R MB).LayerInst.unblocked ip = ok after) : IpNativeCall now ip after
   | pathTooBig {now ip after} {lesson : _}
       (run : Ip.path_too_big (StackEffect.Tx.ipMem R MB) ip now lesson = ok after) : IpNativeCall now ip after
+  /-- The stack's own call, when a drain finds nothing to do. -/
+  | pathMtuClock {now : U64} {ip : StackEffect.StackIp R MB} {host : StackDifftest.StackHost R MB}
+      (run : Host.path_mtu_clock (StackEffect.Tx.ipMem R MB) ip.host now = ok host) :
+      IpNativeCall now ip { ip with host := host }
   | acquiring {now ip after} {enabled : Bool}
       (run : Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip enabled = ok after) : IpNativeCall now ip after
   | configure {before after : Stack R MB} {addresses4 : _} {count4 : Usize} {addresses6 : _} {count6 : Usize}

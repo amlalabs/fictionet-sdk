@@ -27,7 +27,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 local notation "Udp" => fictionet_layer_udp.Udp UM U P Rows Addr
 
-private theorem tcp_step_keeps_udp_eq {isIp : Bool}
+theorem tcpStep_udp_same {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s s' : iface.InterfaceOf R MB} {ts : time.Instant} {dev dev' : D}
@@ -125,7 +125,7 @@ private theorem prepare_udp_eth_aged {mem : memory.Memory UM U P Rows Addr} (sto
       simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨-, -, rfl⟩ := h
       exact first.trans (udpUnsent_aged storage unsent)
 
-private theorem udp_step_aged {isIp : Bool}
+theorem udpStep_aged {isIp : Bool}
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (storage : UdpStorageLaws (memOf udp))
@@ -224,19 +224,19 @@ theorem udpTurn_aged {isIp : Bool}
       set1.udp = set0.udp := by
     intro _ _ _ _ _ _ _ _ _ _ hr
     induction hr with
-    | stop _ step | sentYield step _ _ => exact tcp_step_keeps_udp_eq step
-    | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => dsimp only; exact tcp_step_keeps_udp_eq step
-    | sentMore step _ _ _ ih => exact ih.trans (tcp_step_keeps_udp_eq step)
-    | sentMoreWake step _ _ _ _ _ ih => dsimp only at ih ⊢; exact ih.trans (tcp_step_keeps_udp_eq step)
+    | stop _ step | sentYield step _ _ => exact tcpStep_udp_same step
+    | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ => dsimp only; exact tcpStep_udp_same step
+    | sentMore step _ _ _ ih => exact ih.trans (tcpStep_udp_same step)
+    | sentMoreWake step _ _ _ _ _ ih => dsimp only at ih ⊢; exact ih.trans (tcpStep_udp_same step)
   have hUdpRun : ∀ {tcpDue' : Bool} {s0 s1 : iface.InterfaceOf R MB} {dev0 dev1 : D}
       {set0 set1 : Socks} {sent0 sent1 : Bool} {w : iface.Went},
       UdpTurnRun isIp driver tcp udp ts tcpDue' s0 dev0 set0 sent0 s1 dev1 set1 sent1 w →
       UdpTableAged udp set0.udp set1.udp := by
     intro _ _ _ _ _ _ _ _ _ _ hr
     induction hr with
-    | stop _ step | sentYield step _ => exact udp_step_aged storage step
+    | stop _ step | sentYield step _ => exact udpStep_aged storage step
     | sentMore step _ _ ih =>
-      exact (udp_step_aged storage step).trans ih
+      exact (udpStep_aged storage step).trans ih
   unfold iface.egress.InterfaceOf.turn at hTurn
   obtain ⟨firstTcp, -, hTurn⟩ := Library.bind_ok_inv hTurn
   cases firstTcp with

@@ -47,12 +47,13 @@ def PublicSourceHistory.entrySent (history : PublicSourceHistory) (e : PublicSou
   history.next [] [.source (e.selectEvent source), .source (e.emitEvent source wire)]
     (publicSourceLeft (history.entries.map (·.settled)) e.slot) none (history.lookups.set e.slot .none)
 
-/-- The history after `answer` for the SEND of `e` from `source`. -/
-def PublicSourceHistory.entryRetried (history : PublicSourceHistory) (e : PublicSourceEntry)
+/-- The history after `answer`, at `now`, for the SEND of `e` from `source`. -/
+def PublicSourceHistory.entryRetried (history : PublicSourceHistory) (now : U64) (e : PublicSourceEntry)
     (source : addresses.Address) (answer : TransportRetryAnswer) : PublicSourceHistory :=
   history.next []
     (.source (e.selectEvent source) :: match answer with
-      | .later token => token.toList.map fun hop => .lookup (.waits e.occ source hop)
+      | .later token => token.toList.map (fun hop => .lookup (.waits e.occ source hop)) ++
+          [.source (.deferred e.occ source (callTime now))]
       | .never why => [.source (e.unsentEvent why)])
     (publicSourceRetried history.entries e.slot answer)
     (match answer with | .later _ => none | .never why => some (e.occ, why))
@@ -153,7 +154,7 @@ inductive PublicSourceRetried (udp : sockets.UdpMemory UM UE U P Rows Addr) (c�
   | entry {e : PublicSourceEntry}
       (taken : PublicSourceEntryPrepared (udpMemOf udp) c₀ n history set.udp.udp ready now unit e)
       (rows : UdpHeadRetried (udpMemOf udp) ready set'.udp.udp answer)
-      (at_ : (history.entryRetried e (e.sendSource set.udp.udp) answer).OnRows udp c₀ facts₀ n set')
+      (at_ : (history.entryRetried now e (e.sendSource set.udp.udp) answer).OnRows udp c₀ facts₀ n set')
   | ordinary {q : RunWithConfig} {packet : Udp.Host.PendingSend} {src : Udp.Host.Address} {addrs : Udp.IpAddrs}
       {sent : Udp.Host.IpSend}
       (taken : PublicSourceOrdinaryPrepared (udpMemOf udp) c₀ facts₀ n history set.udp.udp ready now unit q packet

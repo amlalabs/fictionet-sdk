@@ -141,7 +141,8 @@ structure Completes6 (ip middle : StackEffect.StackIp R MB) (now : U64)
     fictionet_proto_ip.ipv6.fragment_at packet at_ = ok (some fragment) ∧
     UScalar.cast .Usize fragment.offset * 8#usize = ok start ∧ at_ + 8#usize = ok after ∧
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) packet
-      { start := after, «end» := header.end } = ok data ∧ start + Slice.len data = ok stop ∧
+      { start := after, «end» := header.end } = ok data ∧
+    (0 < data.length ∧ at_.val ≤ 128 ∧ start.val + data.length ≤ ip.reasm.data_max.val) ∧ start + Slice.len data = ok stop ∧
     (if now > ip.host.now then ok now else ok ip.host.now) = ok clock ∧
     (let key : reasm.Key := ⟨header.source, header.destination, fragment.identification, .V6, 0#u8⟩
      Ip.expire_key (ipMem R MB) ip key clock = ok expired ∧
@@ -154,6 +155,24 @@ structure Completes6 (ip middle : StackEffect.StackIp R MB) (now : U64)
     keepHeaders6 marked slot start at_ packet data link fragment header = ok kept ∧
     reasm.Reassembly.complete (ipMem R MB) kept slot = ok true ∧
     middle = { expired with host := { expired.host with now := clock }, reasm := kept }
+
+/-- What `v6::gather` checks of a fragment before it opens a slot. -/
+theorem fragment_fits6 {data : Slice U8} {empty : Bool} {at_ start most room : Usize}
+    (emptying : core.slice.Slice.is_empty data = ok empty) (some : ¬ empty = true) (short : ¬ at_ > reasm.HEAD)
+    (small : ¬ Slice.len data > most) (rooming : most - Slice.len data = ok room) (inside : ¬ start > room) :
+    0 < data.length ∧ at_.val ≤ 128 ∧ start.val + data.length ≤ most.val := by
+  obtain ⟨_, run, none⟩ := ok_of_spec (core.slice.Slice.is_empty_spec data)
+  cases Library.ok_inj (run.symm.trans emptying)
+  have len : (Slice.len data).val = data.length := rfl
+  have head : (reasm.HEAD : Usize).val = 128 := by simp [reasm.HEAD]
+  have fits : ¬ most.val < (Slice.len data).val := fun h => small h
+  obtain ⟨_, run, left, _⟩ := ok_of_spec (UScalar.sub_spec (x := most) (y := Slice.len data) (by omega))
+  cases Library.ok_inj (run.symm.trans rooming)
+  have : ¬ room.val < start.val := fun h => inside h
+  have : ¬ (reasm.HEAD : Usize).val < at_.val := fun h => short h
+  refine ⟨?_, by omega, by omega⟩
+  by_contra no
+  exact some (none.mpr (by omega))
 
 /-- `v6::gather`. `whole` says that a datagram this fragment completes goes where the
 fragment goes. -/
@@ -177,16 +196,17 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
   obtain ⟨start, starting, run⟩ := Library.bind_ok_inv run
   obtain ⟨after, aftering, run⟩ := Library.bind_ok_inv run
   obtain ⟨data, slicing, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+  obtain ⟨empty, emptying, run⟩ := Library.bind_ok_inv run
+  rcases branch_inv run with ⟨_, run⟩ | ⟨some, run⟩
   · exact .lastIp run (.refl _ _)
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+  rcases branch_inv run with ⟨_, run⟩ | ⟨short, run⟩
   · exact .lastIp run (.refl _ _)
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+  rcases branch_inv run with ⟨_, run⟩ | ⟨small, run⟩
   · exact .lastIp run (.refl _ _)
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+  obtain ⟨room, rooming, run⟩ := Library.bind_ok_inv run
+  rcases branch_inv run with ⟨_, run⟩ | ⟨inside, run⟩
   · exact .lastIp run (.refl _ _)
+  have fits := fragment_fits6 emptying some short small rooming inside
   obtain ⟨clock, choice, run⟩ := Library.bind_ok_inv run
   have first : clocks clock := by
     rcases branch_inv choice with ⟨_, same⟩ | ⟨_, same⟩ <;> rw [← Library.ok_inj same]
@@ -248,7 +268,7 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
     | false => exact .lastIp run moved
     | true =>
     refine moved.trans (.reassembled6 (whole _ slot ⟨fragment, expired, opened, placed, ended, marked, kept, clock,
-      start, stop, after, data, code, finding, starting, aftering, slicing, stopping, choice, ⟨expiring, opening⟩,
+      start, stop, after, data, code, finding, starting, aftering, slicing, fits, stopping, choice, ⟨expiring, opening⟩,
       some, placing, ending, coding, marking, keeping, completing, rfl⟩) ?_ run)
     intro unicast
     have still : SendsStill6 ip.host { expired.host with now := clock } := by
@@ -288,7 +308,7 @@ theorem IpOwedKept.arrive6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
     {link : fictionet_interface_packets.LinkCast} {packet : Slice U8}
     (whole : ∀ header at_ middle slot,
       fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
-        packet = ok (.Ok header) →
+        packet = ok (.Ok header) → header.tail = .Fragment at_ →
       Completes6 ip middle now link packet header at_ slot → WholeNamed6 middle slot header.destination)
     {answer : _} (run : v6.arrive (ipMem R MB) ip now link packet = ok (answer, done)) :
     IpOwedKept clocks ip.host done.host := by
@@ -331,7 +351,7 @@ theorem IpOwedKept.arrive6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
       cases Library.ok_inj (parse.symm.trans parsed)
       exact own unicast
     split at run
-    case h_4 => exact .gather6 cut time fresh own (fun middle slot => whole header _ middle slot parse) run
+    case h_4 at_ tail => exact .gather6 cut time fresh own (fun middle slot => whole header at_ middle slot parse tail) run
     all_goals
       obtain ⟨⟨_, other⟩, delivered, run⟩ := Library.bind_ok_inv run
       exact .lastIp run (.deliver6 cut time fresh echo delivered)

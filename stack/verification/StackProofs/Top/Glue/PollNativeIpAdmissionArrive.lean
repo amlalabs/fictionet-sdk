@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeIpAdmissionApply6
 import StackProofs.Top.Glue.PollNativeIpAdmissionCalls
+import StackProofs.Top.Glue.PollNativeIpAdmissionCompleted
 import StackProofs.Top.Glue.PollNativeIpAdmissionGather6
 
 /-! Whatever the link hands to IP: a datagram or packet, a report of an address, the link's
@@ -94,20 +95,9 @@ theorem IpOwedKept.unreachable {hop : fictionet_core.addresses.Address} {resolut
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩ <;> rw [← Library.ok_inj run] <;> exact .drop_to dropped
 
-/-- A datagram that the IPv6 fragment `below` completes goes where the fragment goes. -/
-def CompletedNamed6 (ip : StackEffect.StackIp R MB) (now : U64) (packet : Slice U8) : Prop :=
-  ∀ host clock link header at_ middle slot,
-    fictionet_core.layer.call_time now = ok clock →
-    (if (ip.host.routes6_len != 0#usize) = true then Host.set_now (ipMem R MB) ip.host clock else ok ip.host) =
-      ok host →
-    fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
-      packet = ok (.Ok header) →
-    Completes6 { ip with host := host } middle clock link packet header at_ slot →
-    WholeNamed6 middle slot header.destination
-
-/-- Every arrival keeps the book. -/
-theorem IpCallKeeps.arrive {now : U64} {below : fictionet_interface_packets.ToIp (Slice U8)} {answer : _}
-    (whole : ∀ packet multicast, below = .Packet (.Ipv6 packet multicast) → CompletedNamed6 ip now packet)
+/-- Every arrival keeps the book. Only an IPv6 packet asks anything of the slots. -/
+theorem IpCallKeeps.arrive_of {now : U64} {below : fictionet_interface_packets.ToIp (Slice U8)} {answer : _}
+    (named : ∀ packet multicast, below = .Packet (.Ipv6 packet multicast) → ReasmNamed6 ip)
     (run : (ipTakes R MB).arrive ip now below = ok (answer, done)) : IpCallKeeps now ip done := by
   have cut := IpCallClock.cut now ip.host.now
   replace run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -128,7 +118,7 @@ theorem IpCallKeeps.arrive {now : U64} {below : fictionet_interface_packets.ToIp
     | Ipv6 packet multicast =>
       obtain ⟨host, moved, run⟩ := Library.bind_ok_inv run
       obtain ⟨link, _, run⟩ := Library.bind_ok_inv run
-      have named := whole packet multicast rfl host clock link
+      have named := completedNamed6 (named packet multicast rfl) now packet host clock link
       have step : IpOwedKept (IpCallClock now ip.host.now) ip.host host ∧ IpFresh6 host clock := by
         rcases branch_inv moved with ⟨_, moved⟩ | ⟨none, moved⟩
         · refine ⟨(IpOwedQuiet.set_now cut time moved).kept, again, .inr ?_⟩
@@ -140,7 +130,8 @@ theorem IpCallKeeps.arrive {now : U64} {below : fictionet_interface_packets.ToIp
         · rw [← Library.ok_inj moved]
           exact ⟨.refl _ _, again, .inl (UScalar.eq_of_val_eq (by simpa using none))⟩
       exact step.1.trans (.arrive6 (ip := { ip with host := host }) cut time step.2
-        (fun header at_ middle slot parse completes => named header at_ middle slot cutting moved parse completes) run)
+        (fun header at_ middle slot parse tail completes =>
+          named header at_ middle slot cutting moved parse tail completes) run)
   | Address report =>
     obtain ⟨_, reported, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, progressed, run⟩ := Library.bind_ok_inv run
@@ -156,6 +147,11 @@ theorem IpCallKeeps.arrive {now : U64} {below : fictionet_interface_packets.ToIp
     refine .lastIp run ?_
     rw [lower_progress_host progressed]
     exact (IpOwedKept.link_parameters set).trans (.router6 (ip := { ip with host := host }) time routed)
+
+/-- Every arrival keeps the book, on slots that kept first fragments of their own keys. -/
+theorem IpCallKeeps.arrive {now : U64} {below : fictionet_interface_packets.ToIp (Slice U8)} {answer : _} (named : ReasmNamed6 ip)
+    (run : (ipTakes R MB).arrive ip now below = ok (answer, done)) : IpCallKeeps now ip done :=
+  .arrive_of (fun _ _ _ => named) run
 
 #print axioms IpCallKeeps.arrive
 

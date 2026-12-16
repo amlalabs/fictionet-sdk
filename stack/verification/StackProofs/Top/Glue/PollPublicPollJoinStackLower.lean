@@ -1,0 +1,109 @@
+import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
+import StackProofs.Top.Glue.PollPublicPollJoinAnyIp
+import StackProofs.Top.Glue.PollPublicPollJoinStackLowerIp
+import StackProofs.Top.Glue.PollPublicPollJoinStackLowerLimit
+import StackProofs.Top.Glue.PollLinkDeviceFramesLower
+import StackProofs.Top.Glue.PollAdmittedClockNativeConcrete
+import StackProofs.Top.Glue.PollPublicRouteLifecyclePollEgressSteps
+
+/-! # One lower step of a public poll
+
+Link sends a frame of its own, or a packet IP owed; or the device has no room; or there
+is nothing. What each of the two layers logged, what passed between them and what the
+device took are of the same native call. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines Machines.Calls IpLayerTop
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+section Crossed
+
+variable {R MB : Usize} {D : Type} {driver : device.Device D} {now : time.Instant}
+
+theorem ColdWildcardLowerPrepared.alone {s mid : Stack R MB} {plan : Option tx.LowerStep} {lhe : List PollLinkEv}
+    {ihe : List IpEv} (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe) : LowerAlone lhe ihe := by
+  cases prepared <;> exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
+
+/-- Link and IP agree on what passed between them, and no transport saw any of it. -/
+theorem ColdWildcardLowerCrossed.alone {s out : Stack R MB} {dev dev' : D} {went : iface.Went}
+    {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
+    (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went lhe ihe frames) : LowerAlone lhe ihe := by
+  cases crossed with
+  | nothing prepared | full prepared => exact prepared.alone
+  | link prepared =>
+    obtain ⟨⟨up, down⟩, above, below⟩ := prepared.alone
+    exact ⟨⟨by simpa using up, by simpa using down⟩, above, below⟩
+  | ip => exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
+
+/-- Each frame the device was given is one Link wrote, with the same octets. -/
+theorem ColdWildcardLowerCrossed.device_frames {s out : Stack R MB} {dev dev' : D} {went : iface.Went}
+    {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
+    (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went lhe ihe frames) :
+    linkDeviceFrames lhe = frames.map .transmitted := by
+  have still : ∀ {mid : Stack R MB} {plan lhe ihe}, ColdWildcardLowerPrepared s mid plan lhe ihe →
+      linkDeviceFrames lhe = [] := fun prepared => by cases prepared <;> rfl
+  cases crossed with
+  | nothing prepared | full prepared => exact still prepared
+  | link prepared => rw [linkDeviceFrames_append, still prepared]; rfl
+  | ip => rfl
+
+end Crossed
+
+variable {p : PublicProfile}
+
+/-- The law of the lower step, from part C's law of IP. -/
+theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := by
+  intro before now went stack dev run m at_
+  obtain ⟨free, limit⟩ := lower_step_unlimited run
+  have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) :=
+    ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩
+  obtain ⟨le, lhe, ie, ihe, _, ops, crossed, returned, trace, rfl⟩ : ∃ le lhe ie ihe frames ops,
+      ColdWildcardLowerCrossed p.driver now (unlimitedStack before.ifaceState.stack) (unlimitedStack stack) before.dev dev
+        went lhe ihe frames ∧
+      ColdWildcardLowerReturn m.base.link m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
+        (unlimitedStack before.ifaceState.stack) (unlimitedStack stack) m.linkLog m.linkEvents m.ipLog m.ipEvents le lhe ie ihe ∧
+      LinkDeviceTransmitTrace p.driver now before.dev dev lhe ops ∧
+      ops.map (fun op => op.operation.emitted.val) = frames := by
+    rcases at_.lower.lower with staged | aligned
+    · exact coldWildcardStaged_lower_step_device_transmit staged ready free
+    · exact coldWildcardMany_lower_step_device_transmit aligned ready free
+  obtain ⟨ie', ip, point, goesOn, owed⟩ := crossed.ip_went spec ⟨at_.lower.lower.ip, m.owed, .refl _, at_.lower.owed⟩
+    (at_.lower.lower.elim (·.clock) (·.clock))
+  have written := returned.stack
+  have clock : stack.last_now = before.ifaceState.stack.last_now := by
+    simpa only using congrArg Stack.last_now written
+  have gen : stack.config_gen = before.ifaceState.stack.config_gen := by
+    simpa only using congrArg Stack.config_gen written
+  have medium : stack.link.medium = m.base.medium := by
+    have link := returned.lower.link
+    rw [m.base.linkRel] at link
+    exact (configuredLinkRelForMedium_media link).1
+  obtain ⟨sources, addresses⟩ := lower_step_keeps_udp_source_fields run
+  have frames := crossed.device_frames.trans (List.map_map ..)
+  have linked : ∀ op, DeviceTransmitFrame.fromIp op ∉ ops := fun op here => by
+    have length := congrArg List.length (trace.linkFrames.symm.trans frames)
+    rw [List.length_map] at length
+    exact Bool.noConfusion (List.filterMap_length_eq_length.mp length _ here)
+  exact .lower_wrote (applied := m.applied) (target := m.linkTarget) goesOn at_
+    { at_.lower with
+      lower := .inr ⟨returned.lower.link, ip, returned.lower.clock⟩
+      ready := ⟨returned.ready.linkDue, returned.ready.linkClock, returned.ready.ipClock⟩
+      sources := at_.lower.sources.of_cache_eq sources addresses
+      anyIpCopied := (congrArg (fun lists => (addressListsOf lists).any_ip) addresses).trans
+        (at_.lower.anyIpCopied.trans (at_.lower.any_ip_off.trans (ipNativeUnified_any_ip_off ip).symm))
+      medium
+      marked := by rw [gen]; exact at_.lower.marked
+      maxTime := by rw [clock]; exact at_.lower.maxTime
+      timeRead := by rw [clock]; exact at_.lower.timeRead
+      installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
+      owed }
+    crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit trivial
+
+#print axioms ColdWildcardLowerCrossed.alone
+#print axioms ColdWildcardLowerCrossed.device_frames
+#print axioms public_lower_step_law
+
+end StackGlue.Poll

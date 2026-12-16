@@ -26,6 +26,7 @@ structure NativeConfigure6Recheck (before after : StackEffect.StackIp R MB) (now
   clock : routed.now = before.host.now
   fits : routed.v6_len.val ≤ 4
   count4 : routed.v4_len = before.host.v4_len
+  returnedCounts : after.host.v4_len = routed.v4_len ∧ after.host.v6_len = routed.v6_len
   /-- The reading there is the reading of the returned host. -/
   reading : ipAdmissionView routed = ipAdmissionView after.host
   /-- The check ran there, or nothing was owed. -/
@@ -72,12 +73,14 @@ theorem native_configure6_recheck {before after : StackEffect.StackIp R MB} {now
   have count4 : routed.v4_len = before.host.v4_len := by
     change installed.v4_len = _
     rw [installedFrame]
-  refine ⟨routed, ring, clock, fits, count4, ?_, ?_⟩
-  · have ringOnly : rechecked = { routed with icmp := rechecked.icmp } := by
-      split at recheck
-      · exact revalidate_ring_only recheck
-      · rw [← Library.ok_inj recheck]
-    rw [afterEq, ringOnly]
+  have ringOnly : rechecked = { routed with icmp := rechecked.icmp } := by
+    split at recheck
+    · exact revalidate_ring_only recheck
+    · rw [← Library.ok_inj recheck]
+  refine ⟨routed, ring, clock, fits, count4, ?_, ?_, ?_⟩
+  · rw [afterEq, ringOnly]
+    exact ⟨rfl, rfl⟩
+  · rw [afterEq, ringOnly]
     rfl
   · split at recheck
     · rename_i owes
@@ -206,6 +209,7 @@ theorem stack_configure_admission {Id : Type} {before out : Stack R MB}
   obtain rfl := Library.ok_inj (run4.symm.trans stages.recheckV4)
   rw [clock4, reading4] at owes4
   refine ⟨stages, routed6, ⟨there.ring, there.clock, there.fits, there.count4,
+      by rw [stages.returned_layers.2.1]; exact there.returnedCounts,
       by rw [stages.returned_layers.2.1]; exact there.reading,
       by rw [stages.returned_layers.2.1]; exact there.ran⟩, precheck, clock4, ?_, reading4,
     by rw [stages.returned_layers.2.1]; exact there.reading, owes4, ?_⟩

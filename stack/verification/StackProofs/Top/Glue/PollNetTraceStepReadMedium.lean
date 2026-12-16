@@ -1,0 +1,19 @@
+import StackProofs.Top.Glue.PollNetTraceFrame
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- `readMedium` moves a reached state to a reached state. -/
+theorem PublicCall.readMedium_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
+    (reached : PublicReached p before model)
+    {answer : fictionet_layer_link.Medium}
+      (ran : Stack.medium before.ifaceState.stack = ok answer) :
+    (PublicCall.readMedium (p := p) (before := before) answer ran : PublicCall p before before).Steps model :=
+      .quiet rfl reached
+
+#print axioms PublicCall.readMedium_steps
+
+end StackGlue.Poll

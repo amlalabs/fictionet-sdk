@@ -1,0 +1,129 @@
+import StackProofs.Top.Glue.PollPublicPollJoinSteps
+import StackProofs.Top.Glue.PollPublicPollJoinOwed
+
+/-! # A step of Link and IP alone, with no device and nothing for the transports
+
+Link and IP go on from their histories; the model gets exactly what they added. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
+open FictionetSpec.Ip.Host IpLayerTop
+open StackHeadlineJoin (ipUpRouted)
+open StackIpTold (ipLessonCall ipLessonAnswer)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- The model after Link and IP went on alone. -/
+def PublicModel.lowerWent (m : PublicModel p) (applied : iface.Addressing) (target : U64) (le : List LinkConfigEv)
+    (lhe : List PollLinkEv) (ie : List IpNativeRoutedEv) (ihe : List IpEv) (owed : IpOwedPoint p.R p.MB) :
+    PublicModel p :=
+  { m with
+    applied, linkTarget := target
+    linkLog := m.linkLog ++ le, linkEvents := m.linkEvents ++ lhe
+    ipLog := m.ipLog ++ ie, ipEvents := m.ipEvents ++ ihe, owed }
+
+/-- What it shows: the moves and the crossings of the two layers. -/
+def lowerSeen (p : PublicProfile) (le : List LinkConfigEv) (lhe : List PollLinkEv) (ie : List IpNativeRoutedEv)
+    (ihe : List IpEv) : List (PublicObservation p) :=
+  le.map .linkStep ++ lhe.map .link ++ ie.map .ipStep ++ ihe.map .ip
+
+theorem PublicModel.lowerWent_follows (m : PublicModel p) (applied : iface.Addressing) (target : U64)
+    (le : List LinkConfigEv) (lhe : List PollLinkEv) (ie : List IpNativeRoutedEv) (ihe : List IpEv)
+    {owed : IpOwedPoint p.R p.MB} (goesOn : m.owed.GoesOn owed) :
+    m.Follows (lowerSeen p le lhe ie ihe) (m.lowerWent applied target le lhe ie ihe owed) := by
+  constructor <;> simp [goesOn, lowerSeen, PublicModel.lowerWent, PublicObservation.linkSteps, PublicObservation.links,
+    PublicObservation.ipSteps, PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps,
+    PublicObservation.udpSteps, PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+
+/-- Link's side of a reached lower part, at its form. -/
+theorem PublicLowerReached.linkKept {s : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p s m) :
+    Kept m.base.link.r₁ _root_.Link.Calls.linkReading m.linkLog m.linkEvents := by
+  rcases at_.lower with staged | aligned
+  · exact m.base.link.m₁.kept (m.base.linkClock.at_target staged.link)
+  · exact m.base.link.m₁.kept aligned.link
+
+theorem PublicLowerReached.ipKept {s : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p s m) :
+    Kept (ipNativeRoutedRfc m.base.ipCfg [] [] [] publicInitialSix) RfcFormIpReading.ipReading m.ipLog m.ipEvents := by
+  obtain ⟨_, _, _, _, _, _, st⟩ := at_.lower.ip
+  exact st.kept
+
+/-- What the two layers added is joined, and the transports saw nothing of it. -/
+structure LowerAlone (lhe : List PollLinkEv) (ihe : List IpEv) : Prop where
+  linked : LinkedRecords lhe ihe
+  ups : ups (unlesson ipLessonCall ipLessonAnswer ihe) = []
+  aboves : aboves (unlesson ipLessonCall ipLessonAnswer ihe) = []
+
+theorem PublicCrossed.lowerWent {s : p.Iface} {m : PublicModel p} {applied : iface.Addressing} {target : U64}
+    {le : List LinkConfigEv} {lhe : List PollLinkEv} {ie : List IpNativeRoutedEv} {ihe : List IpEv}
+    {owed : IpOwedPoint p.R p.MB} (crossed : PublicCrossed p m) (alone : LowerAlone lhe ihe)
+    (at_ : PublicLowerReached p s (m.lowerWent applied target le lhe ie ihe owed)) :
+    PublicCrossed p (m.lowerWent applied target le lhe ie ihe owed) := by
+  obtain ⟨items, H, crossing, written, records, merge⟩ := crossed.upper
+  have linked := crossed.lower.linked
+  refine ⟨⟨at_.linkKept, at_.ipKept, ⟨?_, ?_⟩⟩, at_.ipKept, crossed.tcp, crossed.udp, items, H, crossing, written, ⟨?_, ?_⟩, merge⟩
+  · change Machines.Calls.ups (_ ++ _) = (came (_ ++ _)).map _
+    rw [ups_append, came_append, List.map_append, linked.up, alone.linked.up]
+  · change Machines.Calls.aboves (_ ++ _) = (downs (_ ++ _)).map _
+    rw [aboves_append, downs_append, List.map_append, linked.down, alone.linked.down]
+  · change Machines.Calls.ups (unlesson _ _ (_ ++ _)) = _
+    rw [unlesson_append, ups_append, records.up, alone.ups, List.append_nil]
+  · change Machines.Calls.aboves (unlesson _ _ (_ ++ _)) = _
+    rw [unlesson_append, aboves_append, records.down, alone.aboves, List.append_nil]
+
+/-- The step of the model when only Link and IP moved, with the frames the device took. -/
+theorem PublicPollRan.lower_wrote {before : p.State} {next : p.Iface} {dev : p.D} {m : PublicModel p}
+    {applied : iface.Addressing} {target : U64} {le : List LinkConfigEv} {lhe : List PollLinkEv}
+    {ie : List IpNativeRoutedEv} {ihe : List IpEv} {writes : List (DeviceTransmitFrame p.D)}
+    {device : List (PublicDeviceEvent p.D) → Prop} {extra : PublicModel p → Prop}
+    {owed : IpOwedPoint p.R p.MB} (goesOn : m.owed.GoesOn owed) (at_ : PublicPollAt p before m)
+    (lower : PublicLowerReached p next (m.lowerWent applied target le lhe ie ihe owed))
+    (alone : LowerAlone lhe ihe) (frames : linkDeviceFrames lhe = writes.map fun w => .transmitted w.operation.emitted.val)
+    (bypass : ∀ op, .fromIp op ∈ writes → m.base.medium = .Ip)
+    (native : device (writes.map .transmitted))
+    (limit : next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
+    (holds : extra (m.lowerWent applied target le lhe ie ihe owed)) :
+    PublicPollRan p before ⟨next, dev, before.sockets⟩ m device extra := by
+  have seen := m.lowerWent_follows applied target le lhe ie ihe goesOn
+  refine ⟨_, writes.map .transmitted ++ lowerSeen p le lhe ie ihe, ?_, ?_, ?_, ?_, ?_, ?_, limit,
+    ⟨lower, at_.tcp, ?_, at_.crossed.lowerWent alone lower, at_.synced⟩, holds⟩
+  · have none_ : m.Follows (writes.map .transmitted) m := by
+      constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
+        PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
+        PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+    exact none_.trans seen
+  · have shown : PublicObservation.device (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) =
+        writes.map .transmitted := by
+      simp [lowerSeen, PublicObservation.device, List.filterMap_map]
+    rw [shown]; exact native
+  · have links : PublicObservation.links (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) = lhe := by
+      simp [lowerSeen, PublicObservation.links, List.filterMap_map]
+    have device : PublicObservation.deviceLinkFrames (writes.map .transmitted ++ lowerSeen p le lhe ie ihe) =
+        writes.map (fun w => .transmitted w.operation.emitted.val) := by
+      simp [lowerSeen, PublicObservation.deviceLinkFrames, List.filterMap_map]
+    rw [links, frames, device]
+  · intro op here
+    exact bypass op (by simpa [lowerSeen] using here)
+  · simp [lowerSeen, PublicObservation.framesRead, List.filterMap_map]
+  · simp [lowerSeen, PublicObservation.framesOverLimit, List.filterMap_map]
+  · exact ⟨at_.udp.carrier, at_.udp.aligned, at_.udp.ledger, at_.udp.rooms⟩
+
+/-- The same with no device call. -/
+theorem PublicPollRan.lower_alone {before : p.State} {next : p.Iface} {m : PublicModel p}
+    {applied : iface.Addressing} {target : U64} {le : List LinkConfigEv} {lhe : List PollLinkEv}
+    {ie : List IpNativeRoutedEv} {ihe : List IpEv} {extra : PublicModel p → Prop}
+    {owed : IpOwedPoint p.R p.MB} (goesOn : m.owed.GoesOn owed) (at_ : PublicPollAt p before m)
+    (lower : PublicLowerReached p next (m.lowerWent applied target le lhe ie ihe owed))
+    (alone : LowerAlone lhe ihe) (frames : linkDeviceFrames lhe = [])
+    (limit : next.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
+    (holds : extra (m.lowerWent applied target le lhe ie ihe owed)) :
+    PublicPollRan p before (before.withIface next) m (PublicNoDevice before (before.withIface next)) extra :=
+  .lower_wrote (writes := []) goesOn at_ lower alone frames (fun _ here => nomatch here) ⟨rfl, rfl⟩ limit holds
+
+#print axioms PublicPollRan.lower_wrote
+#print axioms PublicPollRan.lower_alone
+
+end StackGlue.Poll

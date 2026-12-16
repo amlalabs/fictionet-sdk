@@ -1,5 +1,8 @@
 import StackProofs.Lemmas.Driven.IpMemory
 import StackProofs.Top.Glue.PollNativeIpAdmissionBook
+import StackProofs.Top.Glue.PollNativeIpAdmissionMade
+import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 
 /-! The first steps of the book: a change that touches no message, one message made, the
 clock, the oldest messages dropped because they outgrew their path, and the messages to a
