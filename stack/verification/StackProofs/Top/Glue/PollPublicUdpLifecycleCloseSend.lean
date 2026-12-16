@@ -1,14 +1,14 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
-import StackProofs.Top.Glue.PollUdpRetainedReachabilityAudit
+import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseLayer
+import StackProofs.Top.Glue.PollUdpSendEndsAudit
 import FictionetLayerUdp
 
 /-! # Layer-call equivalence for `close`, `remove_udp`, `recv`, `recv_slice`, and `send_slice` source audit
 
 Proves:
 1. Exact `Udp.call .Close` equivalence for `UdpSockets.close` and
-   `SocketSet.remove_udp` on empty-reset rows, paired with the explicit
-   non-empty send-queue clearing divergence.
+   `SocketSet.remove_udp`, with datagrams queued or not.
 2. Exact `Udp.call .Receive` equivalence for `UdpSockets.recv` and
    `UdpSockets.recv_slice`.
 3. Exact source-selection and `SourceCheck` audit on `UdpSockets.send_slice`
@@ -28,194 +28,47 @@ variable {TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-/-- Predicate capturing a row whose TX queue is already at its reset empty
-origin (`start = 0, len = 0, tail = 0`) and has no pending IPv6 wait. -/
-def UdpRowTxEmptyReset (sock : Socket U P) : Prop :=
-  sock.tx.start = 0#usize ∧ sock.tx.len = 0#usize ∧ sock.tx.tail = 0#usize ∧
-  sock.wait_v6 = WaitV6.None
-
-/-- When row `slot` satisfies `UdpRowTxEmptyReset`, `UdpSockets.close` yields
-the exact same `Udp` layer state as `Udp.call (.Close slot)`. -/
-theorem udpSockets_close_eq_udp_call_of_empty_reset
+/-- The public close is the layer's own `Close`, with datagrams queued or not. An
+empty row that is still deferred is left out: the public close also clears its
+deferral. -/
+theorem udpSockets_close_eq_udp_call
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    {us us' : UdpSocks} {h : sockets.UdpHandle} {slot : Usize}
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {us us' : UdpSocks} {capacity : Usize} {h : sockets.UdpHandle} {slot : Usize}
     (now : U64) (out : Slice U8)
+    (table : UdpSocketOccupiedTable udp us capacity) (minted : h.tag ≠ 0#u64)
     (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
-    (hEmpty : ∀ row, (udpRowsOf udp).row us.udp.rows slot = ok (some row) → UdpRowTxEmptyReset row)
+    (hKept : ∀ row, (udpRowsOf udp).row us.udp.rows slot = ok (some row) →
+      row.tx.len = 0#usize → row.deferred = false)
     (hClose : sockets.udp_calls.UdpSockets.close udp us h = ok (.Ok (), us')) :
     Udp.call (udpMemOf udp) us.udp now (.Close slot) out =
       ok (some (.Closed slot), us'.udp, out) := by
-  unfold sockets.udp_calls.UdpSockets.close at hClose
-  rw [hRowOf, Std.bind_ok] at hClose
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hClose
-  obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpRows.1 us.udp.rows slot
-  rw [hRowMut, Std.bind_ok] at hClose
-  obtain ⟨tRows, hTRows, hClose⟩ := Library.bind_ok_inv hClose
-  obtain ⟨⟨_, _⟩, _, hClose⟩ := Library.bind_ok_inv hClose
-  obtain ⟨⟨o1, _⟩, _, hClose⟩ := Library.bind_ok_inv hClose
-  have hUdpEq : us'.udp = { us.udp with rows := tRows } := by
-    cases o1 <;> (obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hClose); rfl)
-  rw [hUdpEq]
-  unfold Udp.call
-  simp only [hRowMut, Std.bind_ok, uncurry_apply_pair]
-  cases oRow with
-  | none =>
-    obtain rfl := Library.ok_inj hTRows; rfl
-  | some row =>
-    obtain ⟨hSt, hLn, hTl, hW⟩ := hEmpty row hRead
-    obtain ⟨row1, hSockClose, hTail⟩ := Library.bind_ok_inv hTRows
-    obtain ⟨q, hClr, hRet⟩ := Library.bind_ok_inv hTail
-    obtain rfl := Library.ok_inj hRet
-    unfold Queue.clear at hClr
-    obtain rfl := Library.ok_inj hClr
-    have hCloseKeep : row1.tx = row.tx ∧ row1.wait_v6 = row.wait_v6 := by
-      unfold Socket.close at hSockClose
-      obtain ⟨_, _, hSockClose⟩ := Library.bind_ok_inv hSockClose
-      obtain rfl := Library.ok_inj hSockClose
-      exact ⟨rfl, rfl⟩
-    have hSameRow :
-        ({ row1 with
-            wait_v6 := WaitV6.None
-            tx := { row1.tx with start := 0#usize, len := 0#usize, tail := 0#usize } } : Socket U P) = row1 := by
-      cases row1 with
-      | mk port defd wv addr c4 c6 rem boot rx tx =>
-        cases tx with
-        | mk meta_ pay st ln tl =>
-          obtain ⟨hTxEq, hWvEq⟩ := hCloseKeep
-          have hSt1 : st = 0#usize := (congrArg Queue.start hTxEq).trans hSt
-          have hLn1 : ln = 0#usize := (congrArg Queue.len hTxEq).trans hLn
-          have hTl1 : tl = 0#usize := (congrArg Queue.tail hTxEq).trans hTl
-          have hW1 : wv = WaitV6.None := hWvEq.trans hW
-          subst hSt1 hLn1 hTl1 hW1
-          rfl
-    simp only [hSockClose, Std.bind_ok]
-    rw [hSameRow]
+  obtain ⟨_, slot', _, _, row, closed⟩ := udpSockets_close_outcome udpRows entriesLaw table minted hClose
+  obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (closed.lookup.symm.trans hRowOf))
+  exact closed.layer_call_exact udpRows injective
+    (fun sock is empty => hKept sock (is ▸ closed.priorRow) empty) now out
 
-/-- When row `slot` satisfies `UdpRowTxEmptyReset` and `row.deferred = false`,
-`SocketSet.remove_udp` yields the exact same `Udp` layer state as
-`Udp.call (.Close slot)`. -/
-theorem socketSet_remove_udp_eq_udp_call_of_empty_reset
+/-- `SocketSet.remove_udp` is the same layer call. -/
+theorem socketSet_remove_udp_eq_udp_call
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    {ss ss' : Socks} {h : sockets.UdpHandle} {slot : Usize}
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {ss ss' : Socks} {capacity : Usize} {h : sockets.UdpHandle} {slot : Usize}
     (now : U64) (out : Slice U8)
+    (table : UdpSocketOccupiedTable udp ss.udp capacity) (minted : h.tag ≠ 0#u64)
     (hRowOf : sockets.udp.UdpSockets.row_of udp ss.udp h = ok (.Ok slot))
-    (hEmpty : ∀ row, (udpRowsOf udp).row ss.udp.udp.rows slot = ok (some row) →
-      UdpRowTxEmptyReset row ∧ row.deferred = false)
+    (hKept : ∀ row, (udpRowsOf udp).row ss.udp.udp.rows slot = ok (some row) →
+      row.tx.len = 0#usize → row.deferred = false)
     (hRem : sockets.SocketSet.remove_udp tcp udp ss h = ok (.Ok (), ss')) :
     Udp.call (udpMemOf udp) ss.udp.udp now (.Close slot) out =
       ok (some (.Closed slot), ss'.udp.udp, out) := by
   unfold sockets.SocketSet.remove_udp at hRem
-  rw [hRowOf, Std.bind_ok] at hRem
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hRem
-  obtain ⟨us', hUsRem, hTail⟩ := Library.bind_ok_inv hRem
-  obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hTail)
-  unfold sockets.udp.UdpSockets.remove at hUsRem
-  obtain ⟨usMid, hClear, hUsRem⟩ := Library.bind_ok_inv hUsRem
-  unfold sockets.udp.UdpSockets.clear_row at hClear
-  obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpRows.1 ss.udp.udp.rows slot
-  rw [hRowMut, Std.bind_ok] at hClear
-  obtain ⟨tRows, hTRows, hClear⟩ := Library.bind_ok_inv hClear
-  obtain ⟨⟨_, _⟩, _, hClear⟩ := Library.bind_ok_inv hClear
-  obtain ⟨⟨o1, _⟩, _, hClear⟩ := Library.bind_ok_inv hClear
-  have hMidUdp : usMid.udp = { ss.udp.udp with rows := tRows } := by
-    cases o1 <;> (obtain rfl := Library.ok_inj hClear; rfl)
-  have hUdpEq : us'.udp = { ss.udp.udp with rows := tRows } := by
-    obtain ⟨⟨_, _⟩, _, hUsRem⟩ := Library.bind_ok_inv hUsRem
-    obtain ⟨⟨_, _⟩, _, hUsRem⟩ := Library.bind_ok_inv hUsRem
-    obtain ⟨_, _, hUsRem⟩ := Library.bind_ok_inv hUsRem
-    obtain ⟨_, _, hUsRem⟩ := Library.bind_ok_inv hUsRem
-    obtain rfl := Library.ok_inj hUsRem
-    exact hMidUdp
-  change Udp.call (udpMemOf udp) ss.udp.udp now (.Close slot) out = ok (some (.Closed slot), us'.udp, out)
-  rw [hUdpEq]
-  unfold Udp.call
-  simp only [hRowMut, Std.bind_ok, uncurry_apply_pair]
-  cases oRow with
-  | none => obtain rfl := Library.ok_inj hTRows; rfl
-  | some row =>
-    obtain ⟨⟨hSt, hLn, hTl, hW⟩, hDef⟩ := hEmpty row hRead
-    obtain ⟨row1, hSockClose, hTail2⟩ := Library.bind_ok_inv hTRows
-    obtain ⟨q, hClr, hRet⟩ := Library.bind_ok_inv hTail2
-    obtain rfl := Library.ok_inj hRet
-    unfold Queue.clear at hClr
-    obtain rfl := Library.ok_inj hClr
-    have hCloseKeep : row1.tx = row.tx ∧ row1.wait_v6 = row.wait_v6 ∧ row1.deferred = row.deferred := by
-      unfold Socket.close at hSockClose
-      obtain ⟨_, _, hSockClose⟩ := Library.bind_ok_inv hSockClose
-      obtain rfl := Library.ok_inj hSockClose
-      exact ⟨rfl, rfl, rfl⟩
-    have hSameRow :
-        ({ row1 with
-            deferred := false
-            wait_v6 := WaitV6.None
-            tx := { row1.tx with start := 0#usize, len := 0#usize, tail := 0#usize } } : Socket U P) = row1 := by
-      cases row1 with
-      | mk port defd wv addr c4 c6 rem boot rx tx =>
-        cases tx with
-        | mk meta_ pay st ln tl =>
-          obtain ⟨hTxEq, hWvEq, hDefEq⟩ := hCloseKeep
-          have hSt1 : st = 0#usize := (congrArg Queue.start hTxEq).trans hSt
-          have hLn1 : ln = 0#usize := (congrArg Queue.len hTxEq).trans hLn
-          have hTl1 : tl = 0#usize := (congrArg Queue.tail hTxEq).trans hTl
-          have hW1 : wv = WaitV6.None := hWvEq.trans hW
-          have hD1 : defd = false := hDefEq.trans hDef
-          subst hSt1 hLn1 hTl1 hW1 hD1
-          rfl
-    simp only [hSockClose, Std.bind_ok]
-    rw [hSameRow]
-
-/-- Explicit divergence witness for non-empty TX queues: when row `slot` has
-`row.tx.len ≠ 0#usize`, `UdpSockets.close` clears `sock'.tx.len = 0#usize`,
-whereas `Udp.call .Close slot` preserves `sock''.tx.len = row.tx.len ≠ 0#usize`. -/
-theorem udpSockets_close_clears_tx_unlike_udp_call
-    {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    {us us' : UdpSocks} {h : sockets.UdpHandle} {slot : Usize} {row : Socket U P}
-    (now : U64) (out : Slice U8)
-    (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
-    (hRead : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
-    (hNonEmpty : row.tx.len ≠ 0#usize)
-    (hClose : sockets.udp_calls.UdpSockets.close udp us h = ok (.Ok (), us')) :
-    ∃ uLayer sockFacade sockLayer,
-      Udp.call (udpMemOf udp) us.udp now (.Close slot) out = ok (some (.Closed slot), uLayer, out) ∧
-      (udpRowsOf udp).row us'.udp.rows slot = ok (some sockFacade) ∧
-      (udpRowsOf udp).row uLayer.rows slot = ok (some sockLayer) ∧
-      sockFacade.tx.len = 0#usize ∧
-      sockLayer.tx.len = row.tx.len ∧
-      sockFacade.tx.len ≠ sockLayer.tx.len := by
-  obtain ⟨oRow, rowBack, hR0, hRowMut⟩ := udpRows.1 us.udp.rows slot
-  obtain rfl := Library.ok_inj (hR0.symm.trans hRead)
-  unfold sockets.udp_calls.UdpSockets.close at hClose
-  rw [hRowOf, Std.bind_ok] at hClose
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, hRowMut] at hClose
-  obtain ⟨tRows, hTRows, hClose⟩ := Library.bind_ok_inv hClose
-  obtain ⟨row1, hSockClose, hClr⟩ := Library.bind_ok_inv hTRows
-  obtain ⟨q, hQ, hRet⟩ := Library.bind_ok_inv hClr
-  obtain rfl := Library.ok_inj hRet
-  unfold Queue.clear at hQ
-  obtain rfl := Library.ok_inj hQ
-  obtain ⟨⟨_, _⟩, _, hClose⟩ := Library.bind_ok_inv hClose
-  obtain ⟨⟨o1, _⟩, _, hClose⟩ := Library.bind_ok_inv hClose
-  let rowCleared : Socket U P :=
-    { row1 with
-      wait_v6 := WaitV6.None
-      tx := { row1.tx with start := 0#usize, len := 0#usize, tail := 0#usize } }
-  have hUdpEq : us'.udp = { us.udp with rows := rowBack (some rowCleared) } := by
-    cases o1 <;> (obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hClose); rfl)
-  have hRow1Tx : row1.tx = row.tx := by
-    unfold Socket.close at hSockClose
-    obtain ⟨_, _, hSockClose⟩ := Library.bind_ok_inv hSockClose
-    obtain rfl := Library.ok_inj hSockClose
-    rfl
-  obtain ⟨_, hFacRow⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut rowCleared
-  obtain ⟨_, hLayRow⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut row1
-  refine ⟨{ us.udp with rows := rowBack (some row1) }, rowCleared, row1, ?_, ?_, ?_, rfl, by rw [hRow1Tx], ?_⟩
-  · unfold Udp.call; simp only [hRowMut, Std.bind_ok, uncurry_apply_pair, hSockClose]
-  · rw [hUdpEq, hFacRow slot]; simp only [↓reduceIte]
-  · rw [hLayRow slot]; simp only [↓reduceIte]
-  · rw [hRow1Tx]; exact hNonEmpty.symm
+  obtain ⟨⟨_, us'⟩, hClose, hRem⟩ := Library.bind_ok_inv hRem
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRem)
+  exact udpSockets_close_eq_udp_call udpRows injective entriesLaw now out table minted hRowOf hKept hClose
 
 /-- Exact layer-call equivalence for `UdpSockets.recv`: whenever `Socket.receive`
 copies the front datagram into a sufficiently large scratch slice `scratch`,
@@ -265,8 +118,8 @@ theorem udpSockets_recv_eq_udp_call
       unfold Udp.call
       simp only [hRowMut, Std.bind_ok, uncurry_apply_pair, hSockRecv row q hRead hPop]
 
-/-- Exact layer-call equivalence for `UdpSockets.recv_slice` on any `Ok` return
-(and equally on `Truncated`, which also pops `row.rx`). -/
+/-- Exact layer-call equivalence for `UdpSockets.recv_slice` on any `Ok` return.
+A `Truncated` return keeps the datagram, so it is not this call. -/
 theorem udpSockets_recv_slice_eq_udp_call
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
@@ -305,14 +158,14 @@ theorem udpSockets_recv_slice_eq_udp_call
     | none => cases (Prod.mk.inj (Library.ok_inj hRecv)).1
     | some m =>
       obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
-      obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
-      obtain ⟨q, hPop, hRecv⟩ := Library.bind_ok_inv hRecv
       split at hRecv
+      · cases (Prod.mk.inj (Library.ok_inj hRecv)).1
       · obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
+        obtain ⟨q, hPop, hRecv⟩ := Library.bind_ok_inv hRecv
+        obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
         obtain ⟨_, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hRecv)
         unfold Udp.call
         simp only [hRowMut, Std.bind_ok, uncurry_apply_pair, hSockRecv row q hRead hPop]
-      · cases (Prod.mk.inj (Library.ok_inj hRecv)).1
 
 /-- Exact enqueue source-selection audit on `UdpSockets.send_slice`: extracts
 the exact `(local, remote, source)` passed to `Queue.push` and proves all four
@@ -443,9 +296,8 @@ theorem udpSockets_send_slice_source_audit
 
 end CloseRemoveRecvAndSendAudit
 
-#print axioms udpSockets_close_eq_udp_call_of_empty_reset
-#print axioms socketSet_remove_udp_eq_udp_call_of_empty_reset
-#print axioms udpSockets_close_clears_tx_unlike_udp_call
+#print axioms udpSockets_close_eq_udp_call
+#print axioms socketSet_remove_udp_eq_udp_call
 #print axioms udpSockets_recv_eq_udp_call
 #print axioms udpSockets_recv_slice_eq_udp_call
 #print axioms udpSockets_send_slice_source_audit
