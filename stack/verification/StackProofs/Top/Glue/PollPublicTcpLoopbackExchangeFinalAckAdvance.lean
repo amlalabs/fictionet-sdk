@@ -16,6 +16,18 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
+/-- The actual SYN opening acknowledgment retains the estimator and its
+configuration before advancing the send acknowledgment. -/
+theorem loopback_server_ack_of_syn_retains_rtt (before opened : LoopbackTcpRow)
+    (wireSeq : U32) (window : U16) (ack : U64)
+    (call : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq window ack = ok opened) :
+    opened.incarnation.rtt = before.incarnation.rtt ∧
+      opened.incarnation.rtt_config = before.incarnation.rtt_config := by
+  cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq window ack opened).mp call with
+  | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
+    obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
+    exact ⟨rfl, rfl⟩
+
 /-- The row whose ACK advances after the prediction path records the incoming
 window field. Preserve the window maximum already installed by SYN opening. -/
 def loopbackServerAckAdvanceInput (row : LoopbackTcpRow) (window : U16) : LoopbackTcpRow :=
@@ -291,6 +303,7 @@ theorem loopback_server_advance_final_ack
     loopback_server_advance_final_ack_with_window row window ack state fin una top succ cycle limit cold storage
   exact ⟨advanced, run, established, advancedUna, advancedMax, recv, length⟩
 
+#print axioms loopback_server_ack_of_syn_retains_rtt
 #print axioms LoopbackAckAdvanceReadback.emptyFlight
 #print axioms loopback_server_advance_final_ack_with_readback
 #print axioms loopback_server_advance_final_ack_with_window

@@ -781,6 +781,8 @@ theorem bare_ip_loopback_native_syn_ack_tx
       flight := ?_
       rtt := ?_
       rttConfig := ?_
+      rttConfigDefault := ?_
+      rttInitial := ?_
       karn := rfl
       retransmit := hRet1000
       timers := ?_
@@ -844,6 +846,8 @@ theorem bare_ip_loopback_native_syn_ack_tx
     · change serverSeated.flight = _; rw [hSeatedEq]
     · change serverSeated.incarnation.rtt = _; rw [hSeatedEq]
     · change serverSeated.incarnation.rtt_config = _; rw [hSeatedEq]
+    · change serverSeated.incarnation.rtt_config = _; rw [hSeatedEq]; exact hR.rttConfigDefault
+    · change serverSeated.incarnation.rtt.rto = _; rw [hSeatedEq]; exact hR.rttRto
     · have adjusted : self9.incarnation.timers =
           { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 } := by
         change conn.Timers.mk self8.incarnation.timers.retransmit self8.incarnation.timers.persist

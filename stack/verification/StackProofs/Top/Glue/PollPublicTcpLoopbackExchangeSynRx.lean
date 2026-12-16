@@ -148,6 +148,7 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   recvNext : row.incarnation.recv.next = cliNext64
   recvEdge : row.incarnation.recv.edge = cliEdge64
   rttRto : row.incarnation.rtt.rto = 1000#u128
+  rttConfigDefault : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   coldTxClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
   reportsPending : row.reports.pending = false
   changed : row.changed = true
@@ -789,6 +790,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask
       recvNext := rfl
       recvEdge := rfl
       rttRto := hRtt0Rto
+      rttConfigDefault := hListenFields.2.2.1
       coldTxClear := hColdZero
       reportsPending := hListenFields.2.2.2.2.2.2.2.2.2.2.1
       changed := rfl
@@ -995,5 +997,4 @@ theorem bare_ip_loopback_tcp_syn_rx
 
 #print axioms loopback_find_for_syn
 #print axioms bare_ip_loopback_tcp_syn_rx
-
 end StackGlue.Poll
