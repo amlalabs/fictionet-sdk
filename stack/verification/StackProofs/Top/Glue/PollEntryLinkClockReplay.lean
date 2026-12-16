@@ -102,7 +102,7 @@ theorem stack_configure_preserves_combinedClockRoutesRel
   obtain ⟨es₁, hLinkRel', -, -, hLinkRec0⟩ :=
     stack_configure_link_preserves_linkClockRel hcfg hGuard.1 rel.linkRel
   obtain ⟨es₂, hIpRel', -, hGw4, hR4, hR6, hV6, hGw6⟩ :=
-    stack_configure_ip_preserves_ipConfigRel hcfg hGuard.2 rel.ipRel
+    stack_configure_ip_preserves_ipConfigRel hcfg rel.ipRel
   have hComb : CombinedClockRoutesRel c₀ hosts ctor out.link targetClock out.ip (g₁ ++ es₁) h₁ (g₂ ++ es₂) h₂ :=
     ⟨hLinkRel', hIpRel'⟩
   obtain ⟨hLinkRep, hIpRep⟩ := hComb.pending_reports_agree
