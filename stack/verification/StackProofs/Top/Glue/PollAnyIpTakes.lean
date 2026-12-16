@@ -37,17 +37,32 @@ theorem IpAdmissionView.takes4_off {view : IpAdmissionView} (off : view.config.a
 theorem IpAdmissionView.takes6_off {view : IpAdmissionView} (off : view.config.any_ip = false)
     (address : U128) : view.takes6 address = false := by simp [takes6, off]
 
+/-- `Host::holds4` answers what the reading says. -/
+theorem IpAdmissionReads.holds4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (address : U32) :
+    Host.holds4 mem host address = ok (view.holds4 address) := by
+  obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
+  obtain ⟨answer, run, meaning⟩ :=
+    ok_of_spec (holds4_spec mem host addresses readAddresses fits address)
+  rw [run, meaning, IpAdmissionView.holds4, sameAddresses]
+
+/-- `Host::holds6` answers what the reading says. -/
+theorem IpAdmissionReads.holds6_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (address : U128) :
+    Host.holds6 mem host address = ok (view.holds6 address) := by
+  obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses6
+  obtain ⟨answer, run, meaning⟩ :=
+    ok_of_spec (holds6_spec mem host addresses readAddresses fits address)
+  rw [run, meaning, IpAdmissionView.holds6, sameAddresses]
+
 /-- `v4::Host::any_ip_ours4` answers what the reading says, at either setting. -/
 theorem IpAdmissionReads.takes4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (address : U32) :
     v4.Host.any_ip_ours4 mem host address = ok (view.takes4 address) := by
-  obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
   obtain ⟨table, readTable, sameTable⟩ := reads.routes4
-  have holds (address : U32) : Host.holds4 mem host address = ok (view.holds4 address) := by
-    obtain ⟨answer, run, meaning⟩ :=
-      ok_of_spec (holds4_spec mem host addresses readAddresses fits address)
-    rw [run, meaning, IpAdmissionView.holds4, sameAddresses]
   obtain ⟨unicast, unicastRun, meaning⟩ := ok_of_spec (IpLayerRoutes.is_unicast4_spec address)
   rw [Bool.eq_iff_iff.mpr (meaning.trans (unicastSource4_iff address).symm)] at unicastRun
   unfold v4.Host.any_ip_ours4 IpAdmissionView.takes4
@@ -62,7 +77,7 @@ theorem IpAdmissionReads.takes4_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
       simp only [↓reduceIte, readTable, bind_ok, lookup4_eq_selectRoute4, ← sameTable, ← reads.stored]
       cases selectRoute4 view.routes4 address view.stored with
       | none => rfl
-      | some gateway => simp [holds]
+      | some gateway => simp [reads.holds4_run]
 
 /-- `v6::Host::any_ip_ours6` answers what the reading says, at either setting. -/
 theorem IpAdmissionReads.takes6_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
