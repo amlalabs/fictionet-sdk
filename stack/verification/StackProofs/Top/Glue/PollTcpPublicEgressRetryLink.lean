@@ -25,10 +25,9 @@ def LinkStagedWant {Rel : StackDriven.LinkState → List E → List PollLinkEv �
     linkTakes.LayerInst.want link now hop = linkTakes.LayerInst.want (laws.atTarget link target) now hop
 
 /-- The law reads the Link relation only through its name. -/
-private theorem LinkStagedWant.of_eq {Rel Rel' : StackDriven.LinkState → List E → List PollLinkEv → Prop}
-    (same : Rel = Rel') (types : LinkStagedClockLaws R MB Rel' = LinkStagedClockLaws R MB Rel)
-    {laws : LinkStagedClockLaws R MB Rel} (wants : LinkStagedWant laws) :
-    LinkStagedWant (Eq.mpr types laws) := by
+private theorem LinkStagedWant.cast {Rel Rel' : StackDriven.LinkState → List E → List PollLinkEv → Prop}
+    {laws : LinkStagedClockLaws R MB Rel} (wants : LinkStagedWant laws) (same : Rel = Rel') :
+    LinkStagedWant (laws.cast same) := by
   subst same
   exact wants
 
@@ -64,10 +63,9 @@ theorem configuredLinkStagedWant (cfg : _root_.Link.Calls.Config) (deviceMtu : U
     unfold configuredLinkStagedClockLaws
     by_cases ipv6 : 1280 ≤ deviceMtu.val
     · simp only [ipv6, ↓reduceDIte]
-      exact LinkStagedWant.of_eq (by simp only [configuredLinkRelForMedium, ite_eq_left ipv6]) _
-        (linkStagedWant_of_ethernetClock cfg)
+      exact (linkStagedWant_of_ethernetClock cfg).cast (ite_eq_left ipv6).symm
     · simp only [ipv6, ↓reduceDIte]
-      refine LinkStagedWant.of_eq (by simp only [configuredLinkRelForMedium, ite_eq_right ipv6]) _ ?_
+      refine LinkStagedWant.cast ?_ (ite_eq_right ipv6).symm
       exact fun _ _ _ => rfl
 
 #print axioms linkStagedWant_of_ethernetClock

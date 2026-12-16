@@ -551,7 +551,7 @@ theorem concrete_udp_nonempty_exchange_and_negative_checks :
       hIdxMeta, mRecv, show ¬ ((1#usize : Usize) = 0#usize) by decide,
       show ((1#usize : Usize) != 0#usize) = true by decide,
       show ¬ ((0#usize : Usize) > 2#usize) by decide, hAdd00, hAdd02, hIdxData,
-      hPLen, hBufLen, show (2#usize : Usize) ≤ 4#usize by decide,
+      hPLen, hBufLen,
       hCopyOut, hsOut, hBufOutEq, hSub11, mkSlice2_set_opt_1]
     rfl
   have hNegEmpty : sockets.udp_calls.UdpSockets.recv_slice (borrowUdpSocketsMemory .Off) usDrained hB bufIn =
