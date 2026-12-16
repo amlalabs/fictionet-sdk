@@ -82,6 +82,19 @@ theorem hostAddr6_not_zero {s6 : U128} (h : s6 ≠ 0#u128) :
     rw [CodecMeaning.u128_from_be_bytes]
     decide
 
+/-- An address that is not zero and not a group address, read as `rfc/udp`'s. -/
+theorem unicast_valid {a : fictionet_core.addresses.Address} (h : Unicast a) :
+    (toAddress a).groupAddress = false ∧ (toAddress a).zero = false := by
+  cases a with
+  | V4 o =>
+    have hg := hostAddr4_not_group (s4 := core.num.U32.from_be_bytes o) (by rw [UdpEffect.group4_eq, h.2])
+    have hz := hostAddr4_not_zero h.1
+    rw [to_from_u32] at hg hz; exact ⟨hg, hz⟩
+  | V6 o =>
+    have hg := hostAddr6_not_group (s6 := core.num.U128.from_be_bytes o) (by rw [UdpEffect.group6_eq, h.2])
+    have hz := hostAddr6_not_zero h.1
+    rw [to_from_u128] at hg hz; exact ⟨hg, hz⟩
+
 /-- The configuration's `Udp.Host.Facts` are coherent (`Facts.Coherent`)
 whenever `CfgOk c`, `facts.ephemeral.Permitted`, and every environment draw
 is valid for `facts.ephemeral`. -/
@@ -98,24 +111,33 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
     (hdraw : ∀ k ports req, (facts.ephemeralDraw k ports req).Valid facts.ephemeral) :
     facts.Coherent := by
   have hvalid : ∀ a ∈ hostAddressesOf c, a.groupAddress = false ∧ a.zero = false := by
-    simp only [hostAddressesOf, List.forall_mem_append]
-    refine ⟨⟨⟨fun a ha => ?_, fun a ha => ?_⟩, fun a ha => ?_⟩, fun a ha => ?_⟩
-    · by_cases hc4 : c.s4 = 0#u32
-      · simp [hc4] at ha
-      · simp only [hc4, ↓reduceIte, List.mem_singleton] at ha
-        subst ha
-        exact ⟨hostAddr4_not_group (hcfg.s4_not_group hc4), hostAddr4_not_zero hc4⟩
-    · by_cases hc6 : c.s6 = 0#u128
-      · simp [hc6] at ha
-      · simp only [hc6, ↓reduceIte, List.mem_singleton] at ha
-        subst ha
-        exact ⟨hostAddr6_not_group (hcfg.s6_not_group hc6), hostAddr6_not_zero hc6⟩
-    · simp only [List.mem_map, List.mem_filter, bne_iff_ne] at ha
-      obtain ⟨x, ⟨hx, hx0⟩, rfl⟩ := ha
-      exact ⟨hostAddr4_not_group (hcfg.addrs4 x hx).1, hostAddr4_not_zero hx0⟩
-    · simp only [List.mem_map, List.mem_filter, bne_iff_ne] at ha
-      obtain ⟨x, ⟨hx, hx0⟩, rfl⟩ := ha
-      exact ⟨hostAddr6_not_group (hcfg.addrs6_not_group x hx), hostAddr6_not_zero hx0⟩
+    have hlisted : ∀ a ∈ listedAddressesOf c, a.groupAddress = false ∧ a.zero = false := by
+      simp only [listedAddressesOf, List.forall_mem_append]
+      refine ⟨⟨⟨fun a ha => ?_, fun a ha => ?_⟩, fun a ha => ?_⟩, fun a ha => ?_⟩
+      · by_cases hc4 : c.s4 = 0#u32
+        · simp [hc4] at ha
+        · simp only [hc4, ↓reduceIte, List.mem_singleton] at ha
+          subst ha
+          exact ⟨hostAddr4_not_group (hcfg.s4_not_group hc4), hostAddr4_not_zero hc4⟩
+      · by_cases hc6 : c.s6 = 0#u128
+        · simp [hc6] at ha
+        · simp only [hc6, ↓reduceIte, List.mem_singleton] at ha
+          subst ha
+          exact ⟨hostAddr6_not_group (hcfg.s6_not_group hc6), hostAddr6_not_zero hc6⟩
+      · simp only [List.mem_map, List.mem_filter, bne_iff_ne] at ha
+        obtain ⟨x, ⟨hx, hx0⟩, rfl⟩ := ha
+        exact ⟨hostAddr4_not_group (hcfg.addrs4 x hx).1, hostAddr4_not_zero hx0⟩
+      · simp only [List.mem_map, List.mem_filter, bne_iff_ne] at ha
+        obtain ⟨x, ⟨hx, hx0⟩, rfl⟩ := ha
+        exact ⟨hostAddr6_not_group (hcfg.addrs6_not_group x hx), hostAddr6_not_zero hx0⟩
+    intro a ha
+    cases hon : c.addrs.any_ip
+    · rw [hostAddressesOf_any_ip_off hon] at ha
+      exact hlisted a ha
+    · simp only [hostAddressesOf, hon, List.mem_append, List.mem_map] at ha
+      rcases ha with ha | ⟨x, hx, rfl⟩
+      · exact hlisted a ha
+      · exact unicast_valid ((mem_everyUnicast x).1 hx)
   refine (Udp.Host.coherent_iff facts).2
     { host_addresses := by rw [hview, hhosts]; rfl
       receive_buffer := by
@@ -137,7 +159,7 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
       · simp [hc4] at hget
       · simp only [hc4, ↓reduceIte, Option.some.injEq] at hget
         subst hget
-        exact ⟨by rw [hview]; simp [hostViewOf, hostAddressesOf, hc4],
+        exact ⟨by rw [hview]; exact listed_mem_hostAddressesOf (by simp [listedAddressesOf, hc4]),
           by simp [Udp.Host.Address.sameFamily, toAddress, Udp.Host.Address.isV4]⟩
     | v6 d hd =>
       simp only [Udp.Host.Address.isV4, Bool.false_eq_true, ↓reduceIte] at hget
@@ -145,7 +167,7 @@ theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
       · simp [hc6] at hget
       · simp only [hc6, ↓reduceIte, Option.some.injEq] at hget
         subst hget
-        exact ⟨by rw [hview]; simp [hostViewOf, hostAddressesOf, hc6],
+        exact ⟨by rw [hview]; exact listed_mem_hostAddressesOf (by simp [listedAddressesOf, hc6]),
           by simp [Udp.Host.Address.sameFamily, toAddress, Udp.Host.Address.isV4]⟩
   · cases facts
     dsimp only at hsend hhosts htp hfrag hview hsbuf hmopt

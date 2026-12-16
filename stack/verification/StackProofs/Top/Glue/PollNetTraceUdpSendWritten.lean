@@ -4,9 +4,8 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
 
 /-! # `send_written` on a reached state
 
-It is the step of the model, or the datagram it queued is one of two the source history
-has no place for yet: its check is out of date, or it is from 0.0.0.0 under the address
-acquisition permission. -/
+It is the step of the model, also when the check `send_room` read is out of date by now,
+and for a datagram from 0.0.0.0 under the address acquisition permission. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -95,22 +94,14 @@ theorem UdpRoomMade.shape {U P : Type} {row : Socket U P} {entry : sockets.UdpEn
     · exact family.elim
     · exact .inr ⟨_, rfl, _, rfl, remote⟩
 
-/-- The datagram a taken `send_written` queued has no place in the source history yet. -/
-structure UdpWrittenWaits {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (before : sockets.udp.UdpSockets UM UE U P Rows Addr) (handle : sockets.UdpHandle) : Prop where
-  entry : ∃ slot entry, UdpSplitEntryAt udp before handle slot entry ∧
-    (entry.pending.source = .Unspecified ∧ UdpUnspecified4 entry.pending.local ∨
-      entry.pending.source = .Held ∧ check (udpMemOf udp).AddressListInst before.udp.source4 before.udp.source6
-        before.udp.addresses entry.pending.local = ok .Unchecked)
-
-/-- `udpSendWritten` moves a reached state to a reached state, or waits. -/
-theorem PublicCall.udpSendWritten_steps_or_waits {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `udpSendWritten` moves a reached state to a reached state, whatever it queues. -/
+theorem PublicCall.udpSendWritten_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {answer : core.result.Result Unit
       sockets.udp.UdpSendError} {next : p.UdpTable}
       (ran : sockets.udp_calls.UdpSockets.send_written p.udp before.sockets.udp handle = ok (answer, next)) :
     (PublicCall.udpSendWritten (p := p) (before := before) handle minted answer next ran : PublicCall p before
-    (before.withUdp next)).Steps model ∨ answer = .Ok () ∧ UdpWrittenWaits p.udp before.sockets.udp handle := by
+    (before.withUdp next)).Steps model := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have call := udpSockets_send_written_call storage p.storage.udpEntries ran
@@ -121,35 +112,16 @@ theorem PublicCall.udpSendWritten_steps_or_waits {p : PublicProfile} {before : p
   cases answer with
   | Err why =>
     have same_ := call.refused
-    exact .inl (.udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table
+    exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table
       roomsNext slot_ fun q tagged st =>
-      ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩)
+      ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
   | Ok _ =>
     cases call with
     | @queued _ slot entry row tx selected reserved placed _ appended rows entries frame =>
     obtain ⟨old, read, here⟩ := selected.read
-    obtain ⟨row', at_, made⟩ := rooms old slot entry read here reserved
+    obtain ⟨row', at_, made, boots⟩ := rooms old slot entry read here reserved
     obtain rfl := Option.some.inj (Library.ok_inj (at_.symm.trans rows.read))
     obtain ⟨_, q₀, tagged₀, st₀⟩ := reached.udp.carrier.rows
-    have answer_ := fun c (cfg : SimConfig (udpMemOf p.udp) c before.sockets.udp.udp.source4
-        before.sockets.udp.udp.source6 before.sockets.udp.udp.size4_max before.sockets.udp.udp.size6_max
-        before.sockets.udp.udp.addresses before.sockets.udp.udp.send_error before.sockets.udp.udp.send_error_at) =>
-      UdpEffect.check_eq cfg.addresses before.sockets.udp.udp.source4 before.sockets.udp.udp.source6 entry.pending.local
-    by_cases current : entry.pending.source = .Unchecked ∨ entry.pending.source = .Held ∧
-        check (udpMemOf p.udp).AddressListInst before.sockets.udp.udp.source4 before.sockets.udp.udp.source6
-          before.sockets.udp.udp.addresses entry.pending.local = ok .Held
-    swap
-    · refine .inr ⟨rfl, slot, entry, selected, ?_⟩
-      rcases made.check with h | h | h
-      · exact absurd (.inl h) current
-      · refine .inr ⟨h, ?_⟩
-        have is_ := answer_ _ st₀.body.config
-        rw [is_]
-        unfold UdpEffect.checkOf at is_ ⊢
-        split at is_
-        · exact absurd (.inr ⟨h, is_⟩) current
-        · rename_i no; rw [ite_eq_right no]
-      · exact .inl h
     have inside : slot.val < model.base.udpRows.val := by
       by_contra past
       cases Library.ok_inj (rows.read.symm.trans
@@ -160,7 +132,7 @@ theorem PublicCall.udpSendWritten_steps_or_waits {p : PublicProfile} {before : p
     have wrote : UdpSendRowWritten (udpMemOf p.udp) before.sockets.udp.udp next.udp slot row' { row' with tx := tx } :=
       ⟨by rw [frame], rows.count, rows.read, rows.wrote, rows.other, rfl, rfl, rfl, rfl, rfl⟩
     let s := udpWrittenSend slot row' entry (octetsOf pay.val (udpSplitMeta row' entry))
-    refine .inl (.udpAccepted rfl reached table roomsNext slot_ s es.length fun q tagged st => ?_)
+    refine .udpAccepted rfl reached table roomsNext slot_ s es.length fun q tagged st => ?_
     refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote
       ⟨queue.view, view, rfl, fun _ _ => rfl⟩
       ⟨rfl, rfl, rfl, rfl, rfl, ?_⟩ (made.shape slot) ?_
@@ -168,13 +140,9 @@ theorem PublicCall.udpSendWritten_steps_or_waits {p : PublicProfile} {before : p
       have : pay.val.length = pay.length := rfl
       simp only [octetsOf, udpSplitMeta, UdpBuild.queueMeta, List.length_take, List.length_drop]
       omega
-    · rcases current with h | ⟨h, held⟩
-      · exact .inl h
-      · refine .inr ⟨h, ?_⟩
-        have cfg := st.body.config
-        rw [answer_ _ cfg, cfg.source4, cfg.source6] at held
-        exact Library.ok_inj held
+    · refine made.check.imp id (Or.imp id fun ⟨boot, zero⟩ => ⟨boot, zero, ?_⟩)
+      exact Library.ok_inj (st.body.boot.mode.symm.trans (boots boot))
 
-#print axioms PublicCall.udpSendWritten_steps_or_waits
+#print axioms PublicCall.udpSendWritten_steps
 
 end StackGlue.Poll

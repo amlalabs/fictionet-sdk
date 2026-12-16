@@ -50,7 +50,7 @@ theorem UdpSourceFrame.trans {mem : memory.Memory UM U P Rows Addr} {n : Usize} 
 theorem UdpSourceFrame.checks {mem : memory.Memory UM U P Rows Addr} (laws : RowsOk (uRowsFl mem)) {n : Usize}
     {u u' : UdpState} (frame : UdpSourceFrame mem n u u') (count : (uRowsFl mem).count u.rows = ok n) :
     UdpRowChecksKept mem u u' := by
-  refine ⟨by rw [frame.fields]; rfl, fun i sock' read => ?_⟩
+  refine ⟨by rw [frame.fields]; rfl, by rw [frame.fields], fun i sock' read => ?_⟩
   have inside : i.val < n.val := by
     by_contra past
     cases Library.ok_inj (read.symm.trans (laws.past _ _ i (frame.count.trans count) (Nat.le_of_not_lt past)))
@@ -60,7 +60,7 @@ theorem UdpSourceFrame.checks {mem : memory.Memory UM U P Rows Addr} (laws : Row
   | some old =>
     obtain ⟨d, now⟩ := (frame.rows i inside).2 old access.row
     obtain rfl := Option.some.inj (Library.ok_inj (now.symm.trans read))
-    exact ⟨old, access.row, rfl, rfl, rfl⟩
+    exact ⟨old, access.row, rfl, rfl, rfl, rfl⟩
 
 /-- Entries whose sources are settled, with the phases they had. -/
 theorem PublicSourceBody.of_settled {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s : UdpState}
@@ -79,7 +79,8 @@ theorem PublicSourceBody.of_settled {mem : memory.Memory UM U P Rows Addr} {c : 
     heads := fun i sock hi hR hLen => by rw [← at_]; exact b.heads i sock hi hR hLen
     fifo := fun i sock hi hR => by
       obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi hR
-      refine ⟨handle, rx, es, met, pay, tx.view, tx.cap, fun e he slot => ?_, ?_⟩
+      refine ⟨handle, rx, es, met, pay, tx.view, tx.cap, fun e he slot => ?_, ?_,
+        by rw [← publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.plain⟩
       · obtain ⟨m, get, entry⟩ := tx.tracked _ (List.mem_map_of_mem he) (by simpa using slot)
         exact ⟨m, by simpa using get, e.settled_match.mp entry⟩
       · rw [← publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.ordinary
@@ -106,8 +107,8 @@ theorem PublicSourceState.framed {mem : memory.Memory UM U P Rows Addr} (laws : 
     rw [frame.fields]; exact { selected with }
   have error : u'.send_error = u.send_error := by rw [frame.fields]
   have at_ : u'.send_error_at = u.send_error_at := by rw [frame.fields]
-  have checks := (udpTableChecks_native_iff body.config).mpr
-    (((udpTableChecks_native_iff st.body.config).mp st.checks).kept (frame.checks laws st.body.count))
+  have checks := (udpTableChecks_native_iff body.config body.bootstrapMode).mpr
+    (((udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mp st.checks).kept (frame.checks laws st.body.count))
   exact ⟨st.moved body error at_ (fun _ _ failed => failed) checks, fun chosen =>
     st.moved (body.of_settled fun e he => by rw [chosen, error]; exact st.body.queuedPhase e he) error at_
       (fun _ _ failed => failed) checks⟩
@@ -159,7 +160,7 @@ theorem PublicSourceHistory.OnRows.settled_of_owed {history : PublicSourceHistor
     refine (List.map_congr_left fun e he => ?_).trans (List.map_id _)
     have phase := st.body.queuedPhase e he
     cases e with
-    | named _ => rfl
+    | named _ | bootstrap _ | late _ _ => rfl
     | wildcard t =>
       obtain ⟨occ, pos, queued⟩ := t
       cases queued with
@@ -173,20 +174,14 @@ theorem PublicSourceHistory.OnRows.native_checks {history : PublicSourceHistory}
     (initial : history.OnRows udp c₀ facts₀ n set) :
     (udpRowsOf udp).count set.udp.udp.rows = ok n ∧
     UdpTableChecksNative (udpMemOf udp) set.udp.udp ∧
-    ∀ e ∈ history.entries, ∃ sc, e.check? = some sc ∧
+    ∀ e ∈ history.entries, e.check? = none ∨ ∃ sc, e.check? = some sc ∧
       UdpSourceNative (udpMemOf udp).AddressListInst (udpSourceHost set.udp.udp) e.occ sc := by
   obtain ⟨_, q, tagged, st⟩ := initial
-  refine ⟨st.body.count, (udpTableChecks_native_iff st.body.config).mp st.checks, fun e he => ?_⟩
+  refine ⟨st.body.count, (udpTableChecks_native_iff st.body.config st.body.bootstrapMode).mp st.checks, fun e he => ?_⟩
   have phase := st.body.queuedPhase e he
-  obtain ⟨sc, carried⟩ : ∃ sc, e.check? = some sc := by
-    cases e with
-    | named t => exact ⟨_, rfl⟩
-    | wildcard t =>
-      obtain ⟨occ, pos, queued⟩ := t
-      cases queued with
-      | pendingUnsentRefusal _ => exact phase.elim
-      | _ => exact ⟨_, rfl⟩
-  exact ⟨sc, carried, PublicSourceEntry.QueuedPhase.native st.body.config phase sc carried⟩
+  cases carried : e.check? with
+  | none => exact .inl rfl
+  | some sc => exact .inr ⟨sc, rfl, PublicSourceEntry.QueuedPhase.native st.body.config phase sc carried⟩
 
 #print axioms PublicSourceState.framed
 #print axioms PublicSourceHistory.OnRows.framed

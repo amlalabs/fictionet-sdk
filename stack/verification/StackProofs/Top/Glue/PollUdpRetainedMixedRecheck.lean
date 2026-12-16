@@ -426,7 +426,7 @@ private theorem socket_check_source_recheck_retained_row {mem : memory.Memory UM
     unfold Queue.check_sources; simp only [hV₁.hmeta, bind_ok, hlo.call]
   have hOkOld' : CfgOk cOld' :=
     ⟨hOkOld.min_receive_buffer, hOkOld.s4_not_group, hOkOld.s6_not_group,
-     hOkOld.addrs4, hOkOld.addrs6_not_group, hOkOld.no_any_ip⟩
+     hOkOld.addrs4, hOkOld.addrs6_not_group⟩
   have hPosEntry : ∀ k (hk0 : k < es₀.length) (hk2 : k < es₂.length) (hkp : k < pending.length),
       RetainedSendEntry cOld' c₂ pay.val es₀[k] es₂[k] pending[k] := fun k hk0 hk2 hkp => by
     have hSend0 := (hEntries₁ k hk0 (by omega) hkp).histSend

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistorySend
 import StackProofs.Top.Glue.PollUdpPublicSourceAcceptanceOrdinals
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpLedger
+import StackProofs.Top.Glue.PollNetTraceUdpSendMade
 
 /-! # One accepted datagram on a reached UDP history
 
@@ -35,10 +36,11 @@ structure UdpSendShape (s : PublicUdpSend) : Prop where
   nonzero : (∃ o, s.source = .V4 o ∧ coldWildcardFamilyMatches .v4 s.to_.remote.address) ∨
     (∃ o, s.source = .V6 o ∧ coldWildcardFamilyMatches .v6 s.to_.remote.address)
 
-/-- The check the datagram carries is not out of date, and is not one from the address
-acquisition permission. -/
-def UdpSendCurrent (c : Cfg) (s : PublicUdpSend) : Prop :=
-  s.check = .Unchecked ∨ s.check = .Held ∧ UdpEffect.checkOf c.s4 c.s6 c.addrs s.source = .Held
+/-- The check the datagram carries: none, the one `send_room` or the row had read, or the
+mark of a send from 0.0.0.0 in a memory that allows the permission. -/
+def UdpSendCheck (c : Cfg) (s : PublicUdpSend) : Prop :=
+  s.check = .Unchecked ∨ s.check = .Held ∨
+    s.check = .Unspecified ∧ UdpUnspecified4 s.source ∧ c.boot = .Acquiring
 
 /-- The events one accepted send adds: the send itself, with no lookup, and at the
 model's boundary either nothing or the call and its answer. -/
@@ -89,8 +91,8 @@ private theorem checks_pushed {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {
     exact checks _ row w.read
   · exact checks i sock ((w.other i here).symm.trans read)
 
-/-- The datagram `m` of the send `s` was queued last on its row. Its check is one the host
-still gives, or none. -/
+/-- The datagram `m` of the send `s` was queued last on its row. Its check may be out
+of date: then it is queued as a late one, which says nothing of the host. -/
 theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}
     (sendFacts : facts₀.sendFacts = sendFactsOf c₀) {n : Usize} {u u' : Udp UM U P Rows Addr}
     {history : PublicSourceHistory} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
@@ -100,7 +102,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     {pay pay' : Slice U8} (inside : s.slot.val < n.val)
     (w : UdpSendRowWritten mem u u' s.slot row { row with tx := tx' })
     (p : UdpSendPushed mem row.tx tx' es met met' pay pay' m) (is_ : UdpSendMeta s pay'.val m) (shape : UdpSendShape s)
-    (current : UdpSendCurrent (cfgWithLive c₀ q.live) s) :
+    (checked : UdpSendCheck (cfgWithLive c₀ q.live) s) :
     ∃ run added queue, UdpSendAccepted mem c₀ facts₀ n u' history s es.length tagged run added queue := by
   have error : u'.send_error = u.send_error := by rw [w.fields]
   have cfg := st.body.config
@@ -123,6 +125,30 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     exact ⟨st.run, st.kept, by rw [w.fields]; exact st.notUnfit, st.body.append_entry inside w p pos phase entry,
       fun free => st.slotSound (error.symm.trans free), fun free => st.lookupSound (error.symm.trans free),
       checks_pushed st.checks w⟩
+  rcases (or_assoc.mpr checked : (s.check = .Unchecked ∨ s.check = .Held) ∨ _) with current | from_
+  swap
+  · -- A send from 0.0.0.0 under the permission.
+    obtain ⟨check, ⟨o, isV4, unspecified⟩, acquiring⟩ := from_
+    have zero : (toAddress s.source).zero = true := by
+      by_contra no
+      have nonzero := explicit_address_nonzero (Bool.eq_false_iff.mpr no)
+      rw [isV4] at nonzero
+      exact nonzero unspecified
+    have source : s.source = bootstrapUdpZero := by
+      rcases zero_address_wildcard zero with ⟨_, _, eq⟩ | ⟨_, isV6, _⟩
+      · exact eq
+      · rw [isV4] at isV6; cases isV6
+    obtain ⟨r, remote, nonzero⟩ : ∃ r, s.to_.remote.address = .V4 r ∧ core.num.U32.from_be_bytes r ≠ 0#u32 := by
+      rcases shape.nonzero with ⟨_, _, r, remote, nonzero⟩ | ⟨_, isV6, _⟩
+      · exact ⟨r, remote, nonzero⟩
+      · rw [isV4] at isV6; cases isV6
+    let occ : BootstrapUdpOccurrence :=
+      ⟨s.slot, r, s.srcPort, s.to_.remote.port, s.hop, s.df, s.data, nonzero, shape.srcPort, shape.dstPort⟩
+    have sends : occ.Sends s := ⟨rfl, source.symm, remote.symm, rfl, rfl, rfl, rfl, rfl⟩
+    have entry : BootstrapUdpEntry occ .Unspecified pay'.val m :=
+      ⟨.inl rfl, is_.source.trans source, is_.remote.trans remote, is_.port, is_.octets, by rw [is_.entry, check]⟩
+    exact outside (.bootstrap ⟨occ, es.length, .Unspecified⟩) (.bootstrap (.enqueue occ es.length))
+      (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl acquiring entry
   cases zero : (toAddress s.source).zero with
   | true =>
     -- A wildcard, unchecked or already held.
@@ -141,10 +167,15 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     have sends : occ.Sends s := ⟨rfl, source.symm, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have entry : ColdWildcardEntryMatch occ s.check pay'.val m :=
       ⟨is_.source.trans source, is_.remote, is_.port, is_.entry, is_.octets, is_.len⟩
-    rcases current with check | ⟨check, held⟩
+    rcases current with check | check
     · exact outside (.wildcard ⟨occ, es.length, .unchecked⟩) (.wildcard (.enqueueUnchecked occ es.length)) (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl
         trivial ⟨_, rfl, check ▸ entry⟩
-    · have fallback : coldWildcardFallbackOk family (cfgWithLive c₀ q.live).s4 (cfgWithLive c₀ q.live).s6 = true := by
+    · by_cases held : UdpEffect.checkOf (cfgWithLive c₀ q.live).s4 (cfgWithLive c₀ q.live).s6
+          (cfgWithLive c₀ q.live).addrs s.source = .Held
+      swap
+      · exact outside (.late (.wildcard occ) es.length) (.enqueueLate (.wildcard occ) es.length)
+          (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl trivial (by rw [check] at entry; exact entry)
+      have fallback : coldWildcardFallbackOk family (cfgWithLive c₀ q.live).s4 (cfgWithLive c₀ q.live).s6 = true := by
         rw [source, coldWildcard_checkOf_eq] at held
         by_contra no
         simp [no] at held
@@ -158,10 +189,15 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     have sends : occ.Sends s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     have entry : ExplicitUdpEntry occ s.check pay'.val m :=
       ⟨is_.source, is_.remote, is_.port, is_.entry, is_.octets, is_.len⟩
-    rcases current with check | ⟨check, held⟩
+    rcases current with check | check
     · exact outside (.named ⟨occ, es.length, .Unchecked⟩) (.named (.enqueue occ es.length .Unchecked))
         (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl trivial
         (check ▸ entry)
+    by_cases held : UdpEffect.checkOf (cfgWithLive c₀ q.live).s4 (cfgWithLive c₀ q.live).s6
+        (cfgWithLive c₀ q.live).addrs s.source = .Held
+    swap
+    · exact outside (.late (.named occ) es.length) (.enqueueLate (.named occ) es.length)
+        (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl trivial (by rw [check] at entry; exact entry)
     have host := (checkOf_held_iff_mem_hostAddressesOf cfg.cfg_ok zero).mp held
     obtain ⟨fits, size, _⟩ := fits_family_ok m.remote m.len (cfgWithLive c₀ q.live).z4 (cfgWithLive c₀ q.live).z6
     cases fits with
@@ -193,8 +229,10 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
           history.entries := List.append_nil _
       rw [model, entries]
       refine ⟨st.run.snoc step, publicUdpReading_keep_ready_send st.kept st.run step,
-        by rw [w.fields]; exact st.notUnfit, by rw [ports]; exact st.body.append_ready inside w p sent rfl,
+        by rw [w.fields]; exact st.notUnfit, ?_,
         fun free none_ x hx => ?_, fun free => st.lookupSound (error.symm.trans free), checks_pushed st.checks w⟩
+      · rw [ports]
+        exact st.body.append_ready inside w p sent rfl (entry.not_bootstrap (.inr (.inl rfl)))
       rcases List.mem_append.mp hx with old | new
       · exact st.slotSound (error.symm.trans free) none_ x old
       · obtain rfl := List.mem_singleton.mp new; rfl

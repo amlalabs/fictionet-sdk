@@ -60,7 +60,7 @@ private def familyCheck (row : Socket U P) : addresses.Address → SourceCheck
 private theorem row_check_true {c : Cfg} {row : Socket U P} (checks : UdpRowChecksTrue c row)
     {l : addresses.Address} (for_ : row.address = some l ∨ row.address = none ∧ (toAddress l).zero = true) :
     UdpRowCheckTrue c l (familyCheck row l) := by
-  unfold UdpRowChecksTrue at checks
+  replace checks := checks.2
   rcases for_ with bound | ⟨every, zero⟩
   · rw [bound] at checks
     cases l with

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpTakenHeld
 import StackProofs.Top.Glue.PollNativeRoutedLiftV6SendReport
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Param
@@ -95,16 +96,17 @@ theorem v6_parameter_clearV4
 
 /-- Native IPv6 Parameter Problem reporting uses the exact decoded error
 and preserves the original routed path table. -/
-theorem native_v6_parameter_routed_redirect
+theorem native_v6_parameter_routed_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
+    {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (clock : now.val = s.host.now.val)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (problem : v6.Problem) (err : Ipv6Error)
     (h40 : 40 ≤ p.length) (version : v6Version (wire p.val) = 6)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val))
     (decoded : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err)
     (code : problem.code.val ≤ 3)
     (pointer : err.report = .parameterProblem problem.code.val problem.pointer.val)
@@ -115,7 +117,8 @@ theorem native_v6_parameter_routed_redirect
       (∀ gw, sg6 = some gw →
         ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst now.val (some gw.bv)) ∧
       let next := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
-      Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+      TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
+          (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.reject6 now.val (wire p.val) (castOf cast != .unicast) err owe) next ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
       host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
@@ -125,24 +128,25 @@ theorem native_v6_parameter_routed_redirect
     have origV6 : IpEvolvedInv c e4 e6 r4 r6 g4 g6 sV6 qV6 :=
       inv.toEvolvedV6Only.toEvolved (Or.inl normalMtu)
     obtain ⟨native, run, core, _, _, _, result⟩ :=
-      v6_parameter_evolved sV6 qV6 now cast p problem err origV6 clock h40 version addressed decoded code pointer group
+      v6_parameter_from sV6 qV6 now cast p problem err origV6 clock h40 version addressed decoded code pointer group
     rcases result with ⟨owe, sg6, qV6', routeOk, nativeStep, nativeInv⟩ | ⟨_, full⟩
     swap
     · exact False.elim (Nat.ne_of_lt room full)
     let host' : StackHost R MB := restoreV4Host s.host native
     let next : Whole.State := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
-    have facts := Whole.step_reject6_facts nativeStep
+    obtain ⟨rejected, stateEq⟩ := nativeStep
     have qV6Eq : qV6' = { qV6.owe qV6.paths owe with errors6 := qV6.errors6 ++ (owe.map (fun _ => now.val)).toList } :=
-      facts.state_eq
+      stateEq
     have redir : redirOf host' = redirOf s.host := by
       unfold redirOf host' restoreV4Host
       dsimp only
       rw [core.redirect4_src, core.redirect4_dst, core.redirect4_tos, core.redirect4_gw]
       rfl
-    have step : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+    have step : TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
+          (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.reject6 now.val (wire p.val) (castOf cast != .unicast) err owe) next := by
-      refine Whole.StepReject6Facts.step ⟨?_, rfl⟩
-      rcases facts.rejected with emitted | ⟨empty, addr, suppressed⟩
+      refine ⟨?_, rfl⟩
+      rcases rejected with emitted | ⟨empty, addr, suppressed⟩
       · exact Or.inl emitted
       · refine Or.inr ⟨empty, addr, ?_⟩
         rcases suppressed with noUnicast | ⟨frame, answer, noHop⟩
@@ -186,6 +190,11 @@ theorem native_v6_parameter_routed_redirect
     simpa only [clock, sV6, clearV4Host] using routeOk gw selected
   · have low : c.mtu.val < 1280 := by omega
     obtain ⟨empty, zero⟩ := inv.toEvolvedV6Only.e6_nil_and_v6_len_zero_of_lt_1280 low
+    obtain rfl : taken6 = none := by
+      cases taken6 with
+      | none => rfl
+      | some _ => exact absurd empty (fits.router rfl)
+    simp only [hostConfigTaking_none, takenStep_self] at addressed ⊢
     obtain ⟨addresses, read, _, _⟩ := inv.addr6
     have same := v6_parameter_eq_host_of_v6_len_zero (ipMem R MB) s.host addresses now cast p problem read zero
     have silent := v6_parameter_step_of_e6_nil empty q now.val (wire p.val) (castOf cast != .unicast) err addressed
@@ -195,6 +204,36 @@ theorem native_v6_parameter_routed_redirect
     refine ⟨s.host, none, none, same, (fun _ impossible => by cases impossible), ?_⟩
     rw [sameModel]
     exact ⟨silent, inv, rfl, rfl⟩
+
+/-- The same with nothing taken in. -/
+theorem native_v6_parameter_routed_redirect
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (clock : now.val = s.host.now.val)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (problem : v6.Problem) (err : Ipv6Error)
+    (h40 : 40 ≤ p.length) (version : v6Version (wire p.val) = 6)
+    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (decoded : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err)
+    (code : problem.code.val ≤ 3)
+    (pointer : err.report = .parameterProblem problem.code.val problem.pointer.val)
+    (group : problem.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2)
+    (room : s.host.icmp.len.val < s.host.icmp.count.val) :
+    ∃ host' owe sg6,
+      v6.parameter (ipMem R MB) s.host now cast p problem = ok host' ∧
+      (∀ gw, sg6 = some gw →
+        ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst now.val (some gw.bv)) ∧
+      let next := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
+      Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+        (.reject6 now.val (wire p.val) (castOf cast != .unicast) err owe) next ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
+      host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
+  have law := native_v6_parameter_routed_taking (TakenAddress.fits6_none e6)
+    inv now clock cast p problem err h40 version (by rw [hostConfigTaking_none]; exact addressed)
+    decoded code pointer group room
+  simpa only [hostConfigTaking_none, takenStep_self] using law
 
 theorem native_v6_parameter_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}

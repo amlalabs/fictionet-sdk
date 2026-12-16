@@ -20,14 +20,6 @@ section RetainedSourceRowReadback
 
 variable {UM U P Rows Addr : Type}
 
-private theorem toAddress_v4_inj' {x y : Std.Array U8 4#usize}
-    (h : toAddress (.V4 x) = toAddress (.V4 y)) : x = y := by
-  unfold toAddress at h; exact Std.Array.ext _ _ (octs_inj (Udp.Host.Address.v4.inj h))
-
-private theorem toAddress_v6_inj' {x y : Std.Array U8 16#usize}
-    (h : toAddress (.V6 x) = toAddress (.V6 y)) : x = y := by
-  unfold toAddress at h; exact Std.Array.ext _ _ (octs_inj (Udp.Host.Address.v6.inj h))
-
 private theorem addr_v4_ne_zero_of_zero_false {u : Std.Array U8 4#usize}
     (h : (toAddress (.V4 u)).zero = false) : core.num.U32.from_be_bytes u ≠ 0#u32 := by
   intro h0
@@ -50,65 +42,6 @@ private theorem addr_v6_ne_zero_of_zero_false {u : Std.Array U8 16#usize}
     simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, h0b]
   rw [hz] at h; cases h
 
-/-- Exact equivalence between `UdpEffect.holdsOf` and `hostAddressesOf c` for
-every nonzero local address under `CfgOk c`. -/
-theorem holdsOf_iff_mem_hostAddressesOf {c : Cfg} (hOk : CfgOk c)
-    {l : fictionet_core.addresses.Address} (hNonzero : (toAddress l).zero = false) :
-    UdpEffect.holdsOf c.s4 c.s6 c.addrs l = true ↔ toAddress l ∈ hostAddressesOf c := by
-  cases l with
-  | V4 u =>
-    have hne0 := addr_v4_ne_zero_of_zero_false hNonzero
-    constructor
-    · intro hh
-      simp only [UdpEffect.holdsOf, hOk.no_any_ip, Bool.false_and, Bool.or_false,
-        Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq,
-        UdpEffect.any_heldTest4_iff] at hh
-      simp only [hostAddressesOf, List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne]
-      rcases hh with ⟨⟨hS4, _⟩, hEq⟩ | ⟨hN, hIn⟩
-      · left; left; left; rw [← hEq]; simp [hne0, to_from_u32]
-      · left; right; exact ⟨core.num.U32.from_be_bytes u, ⟨hIn, hN⟩, by rw [to_from_u32]⟩
-    · intro hm
-      simp only [hostAddressesOf, List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne] at hm
-      simp only [UdpEffect.holdsOf, hOk.no_any_ip, Bool.false_and, Bool.or_false,
-        Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq,
-        UdpEffect.any_heldTest4_iff]
-      rcases hm with ((h1 | h2) | ⟨x, ⟨hxIn, hxNe⟩, hxEq⟩) | ⟨x, _, hxEq⟩
-      · by_cases h0 : c.s4 = 0#u32
-        · simp [h0] at h1
-        · simp only [h0, ↓reduceIte, List.mem_singleton] at h1
-          have hng : UdpEffect.isGroup4 c.s4 = false := by
-            have := hOk.s4_not_group h0; rw [UdpEffect.group4_eq] at this; exact Library.ok_inj this
-          left; exact ⟨⟨h0, by simp [hng]⟩, by rw [toAddress_v4_inj' h1, from_to_u32]⟩
-      · by_cases h0 : c.s6 = 0#u128 <;> simp [h0, toAddress] at h2
-      · right; rw [toAddress_v4_inj' hxEq.symm, from_to_u32]; exact ⟨hxNe, hxIn⟩
-      · simp [toAddress] at hxEq
-  | V6 u =>
-    have hne0 := addr_v6_ne_zero_of_zero_false hNonzero
-    constructor
-    · intro hh
-      simp only [UdpEffect.holdsOf, hOk.no_any_ip, Bool.false_and, Bool.or_false,
-        Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq,
-        UdpEffect.any_heldTest6_iff] at hh
-      simp only [hostAddressesOf, List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne]
-      rcases hh with ⟨⟨hS6, _⟩, hEq⟩ | ⟨hN, hIn⟩
-      · left; left; right; rw [← hEq]; simp [hne0, to_from_u128]
-      · right; exact ⟨core.num.U128.from_be_bytes u, ⟨hIn, hN⟩, by rw [to_from_u128]⟩
-    · intro hm
-      simp only [hostAddressesOf, List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne] at hm
-      simp only [UdpEffect.holdsOf, hOk.no_any_ip, Bool.false_and, Bool.or_false,
-        Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq,
-        UdpEffect.any_heldTest6_iff]
-      rcases hm with ((h1 | h2) | ⟨x, _, hxEq⟩) | ⟨x, ⟨hxIn, hxNe⟩, hxEq⟩
-      · by_cases h0 : c.s4 = 0#u32 <;> simp [h0, toAddress] at h1
-      · by_cases h0 : c.s6 = 0#u128
-        · simp [h0] at h2
-        · simp only [h0, ↓reduceIte, List.mem_singleton] at h2
-          have hng : UdpEffect.isGroup6 c.s6 = false := by
-            have := hOk.s6_not_group h0; rw [UdpEffect.group6_eq] at this; exact Library.ok_inj this
-          left; exact ⟨⟨h0, by simp [hng]⟩, by rw [toAddress_v6_inj' h2, from_to_u128]⟩
-      · simp [toAddress] at hxEq
-      · right; rw [toAddress_v6_inj' hxEq.symm, from_to_u128]; exact ⟨hxNe, hxIn⟩
-
 /-- Exact equivalence between `UdpEffect.checkOf = .Held` and `hostAddressesOf c`
 for every nonzero local address under `CfgOk c`. -/
 theorem checkOf_held_iff_mem_hostAddressesOf {c : Cfg} (hOk : CfgOk c)
@@ -118,7 +51,7 @@ theorem checkOf_held_iff_mem_hostAddressesOf {c : Cfg} (hOk : CfgOk c)
     cases l with
     | V4 u => simp [UdpEffect.checkHeld, addr_v4_ne_zero_of_zero_false hNonzero]
     | V6 u => simp [UdpEffect.checkHeld, addr_v6_ne_zero_of_zero_false hNonzero]
-  rw [← holdsOf_iff_mem_hostAddressesOf hOk hNonzero, ← hCheck]
+  rw [← holdsOf_iff_mem_hostAddressesOf hOk, ← hCheck]
   unfold UdpEffect.checkOf
   cases UdpEffect.checkHeld c.s4 c.s6 c.addrs l <;> simp
 
@@ -142,8 +75,7 @@ theorem source_ok_false_of_not_mem_hostAddressesOf {c : Cfg}
     have hneS4 : core.num.U32.from_be_bytes u ≠ c.s4 := by
       intro hEq; apply hAbsent
       have hS4ne : c.s4 ≠ 0#u32 := hEq ▸ hne0
-      simp only [hostAddressesOf, List.mem_append, hS4ne, ↓reduceIte, List.mem_singleton]
-      left; left; left; rw [← hEq, to_from_u32]
+      exact (mem_hostAddressesOf_v4 c u).2 (Or.inl ⟨hS4ne, hEq⟩)
     cases r with
     | V4 _ => unfold source_ok; simp [lift, hne0, hneS4, UdpEffect.group4_eq]
     | V6 _ => unfold source_ok; rfl
@@ -152,8 +84,7 @@ theorem source_ok_false_of_not_mem_hostAddressesOf {c : Cfg}
     have hneS6 : core.num.U128.from_be_bytes u ≠ c.s6 := by
       intro hEq; apply hAbsent
       have hS6ne : c.s6 ≠ 0#u128 := hEq ▸ hne0
-      simp only [hostAddressesOf, List.mem_append, hS6ne, ↓reduceIte, List.mem_singleton]
-      left; left; right; rw [← hEq, to_from_u128]
+      exact (mem_hostAddressesOf_v6 c u).2 (Or.inl ⟨hS6ne, hEq⟩)
     cases r with
     | V4 _ => unfold source_ok; rfl
     | V6 _ => unfold source_ok; simp [lift, hne0, hneS6, UdpEffect.group6_eq]
@@ -313,54 +244,6 @@ structure RetainedRowReceipt (mem : memory.Memory UM U P Rows Addr)
     ∀ k (hk1 : k < es.length) (hk2 : k < es'.length) (hkp : k < pending.length),
       RetainedSendEntry cOld cNew pay.val es[k] es'[k] pending[k]
 
-private theorem checkedSource_of_hostAddr' {cNew : Cfg} (hOk : CfgOk cNew)
-    {l r : fictionet_core.addresses.Address} (hFam : same_family l r = ok true)
-    (hNonzero : (toAddress l).zero = false) (hMem : toAddress l ∈ hostAddressesOf cNew) :
-    resolved l cNew.s4 cNew.s6 = ok l ∧
-    UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs l = .Held ∧
-    (source_ok l r cNew.s4 cNew.s6 = ok true ∨ OtherAddr cNew.addrs l r) := by
-  have hHeld : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs l = .Held :=
-    (checkOf_held_iff_mem_hostAddressesOf hOk hNonzero).mpr hMem
-  cases l with
-  | V4 u =>
-    have hne0 := addr_v4_ne_zero_of_zero_false hNonzero
-    cases r with
-    | V6 _ => simp [same_family] at hFam
-    | V4 v =>
-      refine ⟨by unfold resolved; simp [lift, hne0], hHeld, ?_⟩
-      by_cases hEq : core.num.U32.from_be_bytes u = cNew.s4
-      · have hS4ne : cNew.s4 ≠ 0#u32 := hEq ▸ hne0
-        have hng : UdpEffect.isGroup4 cNew.s4 = false := by
-          have := hOk.s4_not_group hS4ne; rw [UdpEffect.group4_eq] at this; exact Library.ok_inj this
-        left; unfold source_ok; simp [lift, hS4ne, hEq, UdpEffect.group4_eq, hng]
-      · right
-        have hH := (holdsOf_iff_mem_hostAddressesOf hOk hNonzero).mpr hMem
-        simp only [UdpEffect.holdsOf, hOk.no_any_ip, Bool.false_and, Bool.or_false,
-          Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq,
-          UdpEffect.any_heldTest4_iff] at hH
-        rcases hH with ⟨_, hSame⟩ | hIn
-        · exact absurd hSame hEq
-        · exact hIn
-  | V6 u =>
-    have hne0 := addr_v6_ne_zero_of_zero_false hNonzero
-    cases r with
-    | V4 _ => simp [same_family] at hFam
-    | V6 v =>
-      refine ⟨by unfold resolved; simp [lift, hne0], hHeld, ?_⟩
-      by_cases hEq : core.num.U128.from_be_bytes u = cNew.s6
-      · have hS6ne : cNew.s6 ≠ 0#u128 := hEq ▸ hne0
-        have hng : UdpEffect.isGroup6 cNew.s6 = false := by
-          have := hOk.s6_not_group hS6ne; rw [UdpEffect.group6_eq] at this; exact Library.ok_inj this
-        left; unfold source_ok; simp [lift, hS6ne, hEq, UdpEffect.group6_eq, hng]
-      · right
-        have hH := (holdsOf_iff_mem_hostAddressesOf hOk hNonzero).mpr hMem
-        simp only [UdpEffect.holdsOf, hOk.no_any_ip, Bool.false_and, Bool.or_false,
-          Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq,
-          UdpEffect.any_heldTest6_iff] at hH
-        rcases hH with ⟨_, hSame⟩ | hIn
-        · exact absurd hSame hEq
-        · exact hIn
-
 /-- Build a complete `RetainedSendEntry` from `StrictRechecked` and historical
 `SendOf cOld` without assuming `QueueSourcesCompatible` at `cNew`. -/
 theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
@@ -409,7 +292,7 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
       rw [hNotEnded]; exact revokedEntry_false hM'Ent hScNeRev
     have hStatus : RetainedSendStatus cOld cNew m' ps := by
       by_cases hMem : toAddress m.local ∈ hostAddressesOf cNew
-      · obtain ⟨hResNew, hHeldNew, hSrcOrOth⟩ := checkedSource_of_hostAddr' hOkNew hsf hNotZero hMem
+      · obtain ⟨hResNew, hHeldNew, hSrcOrOth⟩ := hostAddress_source hOkNew hsf hMem
         have hScHeld : sc' = .Held := by rw [hScEq, hHeldNew, recheckOf_held]
         have hM'Held : m'.entry = .Outbound o.srcPort .Held o.tos o.ttl o.df := by rw [hM'Ent, hScHeld]
         have hChkNew : CheckedSource cNew m' .Held :=
@@ -599,7 +482,6 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
 
 end RetainedSourceRowReadback
 
-#print axioms holdsOf_iff_mem_hostAddressesOf
 #print axioms accepted_named_source_check
 #print axioms RetainedSendEntry.withdrawn
 #print axioms checkOf_held_iff_mem_hostAddressesOf

@@ -226,7 +226,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
         idPost, hinv0p, .nil rfl, (fun _ h => nomatch h),
         ⟨rfl, rfl, rfl, rfl, rfl⟩, (fun h6 => absurd (by simp [h6]) learned),
         (fun h6 => absurd (by simp [h6]) learned), h0p_or, le_rfl, fun h => absurd rfl h⟩
-  have same_a := ipNativeEvolvedRuns_same hrun_a
+  have same_a := ipNativeEvolvedRuns_same hrun_a fun e he => ⟨_, (hsil_a e he).2.2.2.2⟩
   have hHost_a : st_a.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     exact (same_a.hostConfig hqa_shape.1 hqa_shape.2.1 (by rw [hqa_shape.2.2.2.2])).trans hHost
   have hc_le : h0c.now.val ≤ (callNow now).val := hc_or.elim (fun h1 => by rw [h1]; omega) (fun h1 => by rw [h1])
@@ -317,7 +317,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
           exact UScalar.eq_of_val_eq (by rw [P.now_eq hd, hmin]; exact Nat.max_eq_left hc_le)),
         fun _ => ⟨P.entries, P.active, P.entries_read, P.active_read, hpf⟩, owedOfLeft⟩
   have h1_le : h1.now.val ≤ (callNow now).val := h1_or.elim (fun h1' => by rw [h1']; omega) (fun h1' => by rw [h1'])
-  have same1 := (ipNativeEvolvedRuns_same hrun_d).trans same_a
+  have same1 := (ipNativeEvolvedRuns_same hrun_d fun e he => ⟨_, (hsil_d e he).2.2.2.2⟩).trans same_a
   have hHost1 : st1Sh.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     (same1.hostConfig hst1_meta.1 hst1_meta.2.1
       (by rw [hst1_meta.2.2.2.2, hqa_shape.2.2.2.2])).trans hHost
@@ -539,7 +539,7 @@ theorem ipNativeCapEmptyRoutes_prepare_stages
     cap_runs_append atSt.runs hrun_E_real
   have hInvCap3 : IpNativeCapInv c e4 e6 [] [] st.groups4 st.groups6 s3 st2.q :=
     atSt.inv.of_shadowStep hSix3 hLim3 hSt2ShSix (hShEq3.symm ▸ hinv3Sh)
-  have same2Sh := (ipNativeEvolvedRuns_same hrun_e).trans same1
+  have same2Sh := (ipNativeEvolvedRuns_same hrun_e fun e he => ⟨_, (hsil_e e he).2.2.2.2⟩).trans same1
   have same2 : st2.SameSettings st :=
     ⟨same2Sh.anyIp, same2Sh.groups4, same2Sh.groups6, same2Sh.timeout4, same2Sh.kept4, same2Sh.leastTimeout4⟩
   have hHost2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by

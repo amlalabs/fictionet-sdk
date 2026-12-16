@@ -79,13 +79,14 @@ private theorem ipNativeEvolvedAt_reconfig6_arrives
     unfold Whole.Six.defaultRouter gw6' gatewayOf
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
+  have off : st.anyIp = false := (congrArg Config.any_ip atSt.cfgBase).symm.trans atSt.inv.anyIpOff
   have hStep : IpNativeEvolvedStep c₀ st ev st' := by
     refine ⟨hHeld', hDefR', ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩
-      dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
+      rw [st.reconfigView_off off]; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
     · right; refine ⟨ar, rfl, ?_⟩
-      dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
+      rw [st.reconfigView_off off]; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ [ev]) st' :=
     .snoc atSt.runs hStep
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=

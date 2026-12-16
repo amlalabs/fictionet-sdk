@@ -24,7 +24,7 @@ private theorem owned_iface_sources_valid
     StackUdpSourcesValid iface1.stack := by
   have hG4 : group4 0#u32 = ok false := by rw [UdpEffect.group4_eq]; rfl
   have hG6 : group6 0#u128 = ok false := by rw [UdpEffect.group6_eq]; rfl
-  refine ⟨?_, ?_, ?_, ?_, cfg.addressesAnyIp⟩
+  refine ⟨?_, ?_, ?_, ?_⟩
   · rw [cfg.sourcesEq]; exact fun _ => bareIpLoopbackAddr_not_group4
   · rw [cfg.sourcesEq]; exact fun h => (h rfl).elim
   · unfold addressListsOf

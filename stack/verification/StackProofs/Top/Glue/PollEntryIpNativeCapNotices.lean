@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeCapInv
+import StackProofs.Top.Glue.PollEntryIpReconfigRecheck
 
 /-! # Capacity-aware `Parameters` and `Address` arrival proofs (zero `SixFitBounds`)
 
@@ -78,6 +79,9 @@ private theorem ipNativeCapEvolvedAt_reconfig6_arrives
     IpNativeCapEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
   have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
   have hinv2 := ipNativeCapInv_reconfig_static hinv1 six1 haddr hlen hMtuOk v hconf hvgw hvrt (callNow now) post
+  rw [post.recheck_view (c₀ := c₀) (st := st)
+    ((congrArg Config.any_ip hinv1.shadowInv.cfgEq).trans (congrArg Config.any_ip atSt.cfgBase))
+    atSt.routes6Eq.symm (by rw [hnow1]; exact atSt.aged.symm)] at hinv2
   obtain ⟨s3, hlower, hhost, hinv3⟩ := hinv2.lower_progress
   have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2
   let e6' := installedAssigned6 s1 six1
@@ -91,7 +95,7 @@ private theorem ipNativeCapEvolvedAt_reconfig6_arrives
         { q1 with
           six := six'
           paths := strip6 q1.paths
-          owed := q1.owed.filterMap (revalidate_frame6_static gw6' e6' r6 now6) } }
+          owed := q1.owed.filterMap ((st.reconfigView c₀ e6' gw6').recheck .V6 now6) } }
   have hHeld' : six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) := by
     show v.assigned.take (stackV6Cap s1) = e6'.map cidr6Of
     rw [assigned_configuredOf six1 v hconf, ← List.map_take]; rfl
@@ -102,8 +106,8 @@ private theorem ipNativeCapEvolvedAt_reconfig6_arrives
   have hStep : IpNativeEvolvedStep c₀ st ev st' := by
     refine ⟨hHeld', hDefR', ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
-    · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
-    · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
+    · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
+    · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) (l ++ [ev]) st' :=
     .snoc atSt.runs hStep
   have hRunInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=

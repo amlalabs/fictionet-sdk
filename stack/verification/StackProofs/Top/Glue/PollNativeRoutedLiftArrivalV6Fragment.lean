@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalFragment
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Held
 
 /-! Addressed IPv6 fragments through native arrival on the routed relation:
@@ -16,9 +17,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem fragmentBind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (run : x = ok a) (rest : f a = r) : (do let y ← x; f y) = r := by rw [run, bind_ok, rest]
-
 /-- Native IPv6 demultiplexing hands an addressed fragment to gathering
 before it looks at the owed-frame ring. -/
 theorem native_v6_arrive_fragment_dispatch
@@ -33,22 +31,8 @@ theorem native_v6_arrive_fragment_dispatch
     (fragment : header.tail = .Fragment offset)
     (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
     v6.arrive (ipMem R MB) s now link p = v6.gather (ipMem R MB) s now link p header offset := by
-  let c1280 : Config := { c with mtu := 1280#usize }
-  obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
-  obtain ⟨valid, sourceRun, validIff⟩ := ok_of_spec (source_ok_spec header.source)
-  obtain ⟨ours, destinationRun, oursEq⟩ := ok_of_spec
-    (for_us6_native_addr_groups inv.addr6 (by rw [inv.cfgEq]; exact inv.anyIpOff) inv.groups6Len inv.groups6Take
-      (fun g member => (inv.cfgOk.groups6_ok g member).1) header.destination)
-  have addressed1280 := (hostOf_with_mtu_addressed6 c 1280#usize e4 e6 g4 g6 (wire p.val)).mpr addressed
-  rw [addressed6_iff c1280 e4 e6 g4 g6 inv.cfgOk.toConfigOkWithMtu1280 (wire p.val), source6_eq _ wf.1,
-    destination6_eq _ wf.1, ← source, ← destination] at addressed1280
-  unfold v6.arrive
-  refine fragmentBind decode (fragmentBind (a := some (header.source, header.destination)) rfl ?_)
-  dsimp only
-  refine fragmentBind sourceRun ?_
-  rw [ite_eq_left (validIff.mpr addressed1280.1)]
-  refine fragmentBind destinationRun ?_
-  rw [ite_eq_left (oursEq.trans addressed1280.2), fragment]
+  exact native_v6_arrive_gathers inv now link p header offset decode fragment
+    (by rw [hostTaking6_plain inv]; exact addressed)
 
 /-- Every successfully decoded, addressed IPv6 fragment satisfies the routed
 arrival clause: the fragment is recorded with the reassembly it expires,

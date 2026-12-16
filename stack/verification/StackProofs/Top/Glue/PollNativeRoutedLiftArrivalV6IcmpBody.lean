@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalHost
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6
 import StackProofs.Top.Glue.PollNativeRoutedLiftSettleOwed
 
@@ -26,7 +27,8 @@ structure RoutedIcmpV6Delivery
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (a : RoutedV6IcmpArrival) (next : StackHost R MB) : Type where
+    (a : RoutedV6IcmpArrival) (next : StackHost R MB)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Type where
   drops : List StackBoundary.Frame
   qDrop : Whole.State
   dropShape : qDrop = { q with owed := qDrop.owed }
@@ -42,15 +44,16 @@ structure RoutedIcmpV6Delivery
   ticked : StackDriven.IpState R MB
   tickClock : ticked.host.now = clock
   tickHost : ticked = { s with host := ticked.host }
-  checked : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 ticked qAge clock link p
+  checked : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 ticked qAge clock link p wide
   result : a = checked.arrived ∧ next = checked.host
 
 /-- Successful whole ICMPv6 takes the native tick and actual control call when
 space is available, and returns the same full ring when nothing can settle. -/
-theorem native_v6_deliver_icmp_routed_redirect
+theorem native_v6_deliver_icmp_routed_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
+    {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (admitted : s.host.now.val ≤ callTime now)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -58,10 +61,11 @@ theorem native_v6_deliver_icmp_routed_redirect
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val)) :
     ∃ a next, v6.deliver (ipMem R MB) s.host now header link false p = ok (a, next) ∧
       ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
-      Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next //
+      Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next
+        (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) //
         redirOf delivery.checked.host = redirOf s.host }) := by
   let mem := ipMem R MB
   have largeFalse : ¬ header.end > UScalar.cast .Usize core.num.U32.MAX := by
@@ -82,7 +86,8 @@ theorem native_v6_deliver_icmp_routed_redirect
       ∃ a next,
         (do let (time, ticked) ← Host.tick mem host now
             v6.icmp mem ticked time false p) = ok (a, next) ∧
-        Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next //
+        Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next
+        (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) //
         redirOf delivery.checked.host = redirOf s.host } := by
     obtain ⟨eff, _, tick⟩ := host_tick_val mem host now
     have effTime : eff.val = callTime now := by
@@ -98,7 +103,7 @@ theorem native_v6_deliver_icmp_routed_redirect
     have oldClock : qs.aged ≤ eff.val := stable.agedLe.trans clockLe
     obtain ⟨k4, k6, qa, step, invA, ageShape⟩ := ticked.age_step eff.val oldClock (le_refl _)
     have aged : qa.aged = eff.val := by rw [ageShape]
-    obtain ⟨checked, checkedRedir⟩ := native_v6_icmp_routed_redirect invA eff aged (Nat.lt_of_not_ge room) link p header offset
+    obtain ⟨checked, checkedRedir⟩ := native_v6_icmp_routed_taking fits invA eff aged (Nat.lt_of_not_ge room) link p header offset
       decode tail bound addressed
     refine ⟨checked.arrived, checked.host, ?_, ⟨⟨{
       drops := drops, qDrop := qs, dropShape := shape, dropRuns := models
@@ -153,6 +158,28 @@ theorem native_v6_deliver_icmp_routed_redirect
     simp only [lift, bind_ok, largeFalse, isIcmp, full, ↓reduceIte]
     exact run
 
+/-- The same with nothing taken in. -/
+theorem native_v6_deliver_icmp_routed_redirect
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (admitted : s.host.now.val ≤ callTime now)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header))
+    (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
+    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    ∃ a next, v6.deliver (ipMem R MB) s.host now header link false p = ok (a, next) ∧
+      ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next //
+        redirOf delivery.checked.host = redirOf s.host }) := by
+  have law := native_v6_deliver_icmp_routed_taking (TakenAddress.fits6_none e6)
+    inv now admitted link p header offset decode tail bound
+    (by rw [hostConfigTaking_none]; exact addressed)
+  rwa [hostConfigTaking_none] at law
+
 /-- Successful whole ICMPv6 takes the native tick and actual control call when
 space is available, and returns the same full ring when nothing can settle. -/
 theorem native_v6_deliver_icmp_routed
@@ -192,25 +219,11 @@ theorem native_v6_arrive_icmp_dispatch
     (delivered : v6.deliver (ipMem R MB) s.host now header (if mc then .Multicast else .Unicast) false p =
       ok (a, next)) :
     v6.arrive (ipMem R MB) s now (if mc then .Multicast else .Unicast) p = ok (a, { s with host := next }) := by
-  let c1280 : Config := { c with mtu := 1280#usize }
-  let mem := ipMem R MB
-  obtain ⟨wf, _, _, source, dest, _, _⟩ := native_v6_decode_ok_readback p header decode
-  obtain ⟨valid, sourceRun, validIff⟩ := ok_of_spec (source_ok_spec header.source)
-  obtain ⟨ours, destRun, destEq⟩ := ok_of_spec
-    (for_us6_native_addr_groups inv.addr6 (by rw [inv.cfgEq]; exact inv.anyIpOff) inv.groups6Len inv.groups6Take
-      (fun g member => (inv.cfgOk.groups6_ok g member).1) header.destination)
-  have addressed1280 := (hostOf_with_mtu_addressed6 c 1280#usize e4 e6 g4 g6 (wire p.val)).mpr addressed
-  rw [addressed6_iff c1280 e4 e6 g4 g6 inv.cfgOk.toConfigOkWithMtu1280 (wire p.val),
-    source6_eq _ wf.1, destination6_eq _ wf.1, ← source, ← dest] at addressed1280
-  have validTrue : valid = true := validIff.mpr addressed1280.1
-  have oursTrue : ours = true := destEq.trans addressed1280.2
-  unfold v6.arrive
-  refine icmpDeliveryBind decode (icmpDeliveryBind (a := some (header.source, header.destination)) rfl ?_)
-  dsimp only
-  refine icmpDeliveryBind sourceRun ?_
-  rw [ite_eq_left validTrue]
-  refine icmpDeliveryBind destRun ?_
-  rw [ite_eq_left oursTrue, tail]
+  obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
+  obtain ⟨good, ours, sourceRun, destinationRun, meaning⟩ :=
+    v6_ends_hostTaking6 inv wf.1 source destination
+  obtain ⟨rfl, rfl⟩ := meaning.1 (by rw [hostTaking6_plain inv]; exact addressed)
+  rw [v6_arrive_delivers decode sourceRun destinationRun, tail]
   exact icmpDeliveryBind delivered rfl
 
 end StackGlue.Poll

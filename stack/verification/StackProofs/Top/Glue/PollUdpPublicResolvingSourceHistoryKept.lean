@@ -18,8 +18,9 @@ namespace StackGlue.Poll
 /-- A row with neither of its own checks made, as `close` leaves it. A bind ends in a
 source check (`socketCheckSource_checks`). -/
 theorem udpRowChecksTrue_unchecked {U P : Type} {c : Cfg} {sock : Socket U P}
-    (four : sock.checked4 = .Unchecked) (six : sock.checked6 = .Unchecked) : UdpRowChecksTrue c sock := by
-  unfold UdpRowChecksTrue
+    (four : sock.checked4 = .Unchecked) (six : sock.checked6 = .Unchecked)
+    (allowed : sock.bootstrap = .Acquiring → c.boot = .Acquiring) : UdpRowChecksTrue c sock := by
+  refine ⟨allowed, ?_⟩
   split
   · exact ⟨.inl four, .inl six⟩
   · exact ⟨.inl four, six⟩

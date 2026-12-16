@@ -14,20 +14,22 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The check a native source check at `c` wrote to each named entry of `entries`,
+/-- The check a native source check at `c` wrote to each entry from a named source of `entries`,
 each `back` places on after it. -/
 def publicSourceRechecks (c : Cfg) (back : Nat) (entries : List PublicSourceEntry) : PublicUdpLog :=
   entries.filterMap fun
     | .named t => some (.source (.named (.recheck t.occ t.pos (t.pos - back) t.check
         (t.rechecked c.s4 c.s6 c.addrs).check)))
-    | .wildcard _ => none
+    | .late (.named occ) pos => some (.source (.named (.recheck occ pos (pos - back) .Held
+        (ExplicitUdpTracked.rechecked c.s4 c.s6 c.addrs ⟨occ, pos, .Held⟩).check)))
+    | .wildcard _ | .bootstrap _ | .late .. => none
 
 theorem publicSourceRechecks_quiet (c : Cfg) (back : Nat) (entries : List PublicSourceEntry) :
     (publicSourceRechecks c back entries).model = [] ∧ (publicSourceRechecks c back entries).lookups = [] := by
   constructor <;>
   · induction entries with
     | nil => rfl
-    | cons e rest ih => cases e <;> exact ih
+    | cons e rest ih => rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ih
 
 /-- The entries of row `i`, and those behind its first. -/
 def publicSourceOn (entries : List PublicSourceEntry) (i : Usize) : List PublicSourceEntry :=

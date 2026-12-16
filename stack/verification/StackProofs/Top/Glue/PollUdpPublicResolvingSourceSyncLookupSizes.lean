@@ -29,7 +29,9 @@ theorem publicSourceSyncRechecks_model (live : UdpLiveCfg) (gone : Usize → Nat
     · rename_i event eq
       split at eq
       · cases eq
-      · obtain rfl := Option.some.inj eq; exact ih
+      · split at eq <;> first
+          | cases eq; done
+          | (obtain rfl := Option.some.inj eq; exact ih)
 
 section Sizes
 
@@ -59,7 +61,7 @@ theorem PublicSourceBody.with_sizes {mem : memory.Memory UM U P Rows Addr} {c : 
     fifo := fun i sock hi hR => by
       obtain ⟨handle, ⟨esR, metR, payR, rx⟩, es, met, pay, tx⟩ := b.fifo i sock hi hR
       exact ⟨handle, ⟨esR, metR, payR, ⟨rx.view, rx.cap, rx.datagrams, rx.unbound, rx.held⟩⟩,
-        es, met, pay, tx.view, tx.cap, tx.tracked, tx.ordinary.imp fun _ _ sent => sent.with_sizes⟩ }
+        es, met, pay, tx.view, tx.cap, tx.tracked, tx.ordinary.imp fun _ _ sent => sent.with_sizes, tx.plain⟩ }
 
 /-- The new limits are written. -/
 theorem PublicSourceDraining.with_sizes {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts}

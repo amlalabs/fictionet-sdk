@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryUdpConfiguredDrain
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Lemmas.StackStorageSliceVec
 import UdpLayer.Effect.Unsendable
+import UdpLayer.Lemmas.Sim.HostAddress
 
 /-! # Native UDP synchronization admission, source validity, and repair spec
 
@@ -61,7 +62,9 @@ theorem vecUdpSocketsMemory_addressesLawful (boot : Bootstrap) :
   cases Library.ok_inj h
   exact ⟨rfl, rfl, rfl⟩
 
-/-- Address validity in the socket cache, independent of the IP admission mode. -/
+/-- The addresses the stack copies to the sockets: no source is a group address,
+and no other IPv4 address is there while the primary one is zero. It says
+nothing of `any_ip`. -/
 structure StackUdpAddressValidity (st : Stack R MB) : Prop where
   s4_not_group : st.sources.1 ≠ 0#u32 → group4 st.sources.1 = ok false
   s6_not_group : st.sources.2 ≠ 0#u128 → group6 st.sources.2 = ok false
@@ -69,20 +72,9 @@ structure StackUdpAddressValidity (st : Stack R MB) : Prop where
     group4 x = ok false ∧ (st.sources.1 = 0#u32 → x = 0#u32)
   addrs6_not_group : ∀ x ∈ (addressListsOf st.addresses).v6.val, group6 x = ok false
 
-/-- Native stack source validity matching every address requirement of
-`UdpLayerSim.CfgOk`: non-group primary/secondary addresses, no secondary IPv4
-addresses while `sources.1 = 0`, and `any_ip = false`. -/
-structure StackUdpSourcesValid (st : Stack R MB) : Prop where
-  s4_not_group : st.sources.1 ≠ 0#u32 → group4 st.sources.1 = ok false
-  s6_not_group : st.sources.2 ≠ 0#u128 → group6 st.sources.2 = ok false
-  addrs4 : ∀ x ∈ (addressListsOf st.addresses).v4.val,
-    group4 x = ok false ∧ (st.sources.1 = 0#u32 → x = 0#u32)
-  addrs6_not_group : ∀ x ∈ (addressListsOf st.addresses).v6.val, group6 x = ok false
-  no_any_ip : (addressListsOf st.addresses).any_ip = false
-
-theorem StackUdpSourcesValid.addressValidity {st : Stack R MB} (valid : StackUdpSourcesValid st) :
-    StackUdpAddressValidity st :=
-  ⟨valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group⟩
+/-- The addresses the stack copies to the sockets are ones UDP's configuration
+can have (`UdpLayerSim.CfgOk`), whether `any_ip` is on in that copy or not. -/
+abbrev StackUdpSourcesValid (st : Stack R MB) : Prop := StackUdpAddressValidity st
 
 /-- The native IPv4 source chooser selects the cached primary source. -/
 theorem StackUdpAddressValidity.source4_eq {st : Stack R MB} (h : StackUdpAddressValidity st) :
@@ -108,8 +100,7 @@ theorem StackUdpSourcesValid.toCfgOk {st : Stack R MB} (h : StackUdpSourcesValid
     let a := addressListsOf st.addresses
     UdpEffect.source4Of st.sources.1 a = st.sources.1 ∧
     CfgOk (Cfg.mk st.sources.1 st.sources.2 st.sizes.1 st.sizes.2 cap ephemeralKey slotCount a boot) := by
-  exact ⟨h.addressValidity.source4_eq,
-    ⟨hCap, h.s4_not_group, h.s6_not_group, h.addrs4, h.addrs6_not_group, h.no_any_ip⟩⟩
+  exact ⟨h.source4_eq, ⟨hCap, h.s4_not_group, h.s6_not_group, h.addrs4, h.addrs6_not_group⟩⟩
 
 private theorem group4_zero_ok : group4 0#u32 = ok false := by
   rw [UdpEffect.group4_eq]; rfl
@@ -300,23 +291,21 @@ theorem stack_copied_udp_address_validity {st st' : Stack R MB}
     dsimp only at hHostEq
     rw [hHostEq]
 
-/-- `Stack.copied` produces `StackUdpSourcesValid` whenever `any_ip = false` and
+/-- `Stack.copied` gives `StackUdpSourcesValid`, with `any_ip` on or off, when
 all populated IPv4/IPv6 host slots (below 4) carry non-group addresses (with
 IPv4 slots nonzero). -/
 theorem stack_copied_udpSourcesValid {st st' : Stack R MB}
-    (hAnyIp : st.ip.host.config.any_ip = false)
     (hV4 : ∀ i (_hi : i < st.ip.host.v4_len.val) (hb : i < st.ip.host.v4.val.length),
       i < 4 → (st.ip.host.v4.val[i]'hb).address ≠ 0#u32 ∧
         group4 (st.ip.host.v4.val[i]'hb).address = ok false)
     (hV6 : ∀ i (_hi : i < st.ip.host.v6_len.val) (hb : i < st.ip.host.v6.val.length),
       i < 4 → group6 (st.ip.host.v6.val[i]'hb).address = ok false)
     (hCopied : Stack.copied st = ok st') :
-    StackUdpSourcesValid st' := by
-  obtain ⟨valid, actual⟩ := stack_copied_udp_address_validity hV4 hV6 hCopied
-  exact ⟨valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group, actual.trans hAnyIp⟩
+    StackUdpSourcesValid st' :=
+  (stack_copied_udp_address_validity hV4 hV6 hCopied).1
 
 /-- Any interface constructed by `InterfaceOf.new` starts with
-`StackUdpSourcesValid` (empty IPv4/IPv6 address lists and `any_ip = false`). -/
+`StackUdpSourcesValid` (empty IPv4/IPv6 address lists). -/
 theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now : time.Instant}
@@ -325,9 +314,7 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
     StackUdpSourcesValid s.stack := by
   have f := iface_new_initial_facts driver address linkSources ports dev dev' now s hNew
   obtain ⟨caps, _, _, mtu, _, _, limits, ip0, ipCfg, _, _, _, _, _, _, _, _, _, _,
-    hIpNew, hIpCfg, hIpEq, hIpCfgEq, _⟩ := f.readback
-  have hAnyIpS : s.stack.ip.host.config.any_ip = false := by
-    rw [hIpCfgEq]; rfl
+    hIpNew, hIpCfg, hIpEq, _⟩ := f.readback
   have hLensS : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize := by
     match IpEffect.ip_new_to_run (StackEffect.Tx.ipMem R MB) _ _ _ _ hIpNew with
     | .created (hostNew := hHostNew) (hostEq := hHostEq) .. =>
@@ -380,7 +367,7 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hCfg
             cases hCfg.2
-            refine ⟨fun h => (h rfl).elim, fun h => (h rfl).elim, ?_, ?_, ?_⟩
+            refine ⟨fun h => (h rfl).elim, fun h => (h rfl).elim, ?_, ?_⟩
             · intro x hx
               have hx0 : x = 0#u32 := by
                 simpa [addressListsOf, memory.AddressesArrayU324ArrayU1284.NONE,
@@ -391,7 +378,6 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
                 simpa [addressListsOf, memory.AddressesArrayU324ArrayU1284.NONE,
                   Std.Array.val_to_slice] using hx
               subst hx0; exact group6_zero_ok
-            · unfold addressListsOf memory.AddressesArrayU324ArrayU1284.NONE; rfl
           | true =>
             simp only [↓reduceIte] at hCfg
             obtain ⟨_, _, hCfg⟩ := Library.bind_ok_inv hCfg
@@ -449,15 +435,13 @@ theorem iface_new_udpSourcesValid {D : Type} {driver : device.Device D}
             have hLens0 : st0.ip.host.v4_len = 0#usize ∧ st0.ip.host.v6_len = 0#usize := by
               simpa [IpLayerBuild.withLoopback] using hLensS
             have hValid := stack_copied_udpSourcesValid
-              (by rw [hInIp]; exact hAnyIpS)
               (fun _ hi => by rw [hInIp, hLens0.1] at hi; exact (Nat.not_lt_zero _ hi).elim)
               (fun _ hi => by rw [hInIp, hLens0.2] at hi; exact (Nat.not_lt_zero _ hi).elim)
               hCopied
             exact ⟨by simpa [← hKeepCop.2.1] using hValid.s4_not_group,
               by simpa [← hKeepCop.2.1] using hValid.s6_not_group,
               by simpa [← hKeepCop.2.1, ← hKeepCop.2.2] using hValid.addrs4,
-              by simpa [← hKeepCop.2.2] using hValid.addrs6_not_group,
-              by simpa [← hKeepCop.2.2] using hValid.no_any_ip⟩
+              by simpa [← hKeepCop.2.2] using hValid.addrs6_not_group⟩
 
 /-- Exact queued-source compatibility condition required by dynamic UDP
 source reconfiguration (`c → c'`): every queued send `p ∈ q.sending` is either
@@ -518,8 +502,7 @@ theorem o7QueueSourcesCompatible_of_same_sources
     (sim : Sim mem c u q ups n)
     (hs4 : c'.s4 = c.s4) (hs6 : c'.s6 = c.s6) (haddrs : c'.addrs = c.addrs) :
     O7QueueSourcesCompatible c' q := by
-  have hHostsEq : hostAddressesOf c' = hostAddressesOf c := by
-    unfold hostAddressesOf; rw [hs4, hs6, haddrs]
+  have hHostsEq := hostAddressesOf_congr hs4 hs6 haddrs
   have hSrcEq : ∀ req, Udp.Host.sendSource (sendFactsOf c' [] [] req) req =
       Udp.Host.sendSource (sendFactsOf c [] [] req) req := by
     intro req; unfold Udp.Host.sendSource sendFactsOf; rw [hs4, hs6]
@@ -607,10 +590,6 @@ theorem primary_source_drift_unspecified_forbidden_spec
   · rintro ⟨x, hx, _⟩; rw [hNone] at hx; cases hx
   · rintro ⟨_, hNo⟩; rw [hChosen] at hNo; cases hNo
 
-/-- Enabling `any_ip = true` violates `UdpLayerSim.CfgOk.no_any_ip`. -/
-theorem any_ip_blocks_cfgOk_spec {c : Cfg} (hAny : c.addrs.any_ip = true) : ¬ CfgOk c := by
-  intro hOk; have hFalse := hOk.no_any_ip; rw [hAny] at hFalse; cases hFalse
-
 /-- Abstract defensive repair specification capturing the exact semantic
 properties missing for unrestricted live source reconfiguration:
 1. `unsendable_explicit_notLocal`: on the `!unspecified_source` branch of
@@ -619,9 +598,7 @@ properties missing for unrestricted live source reconfiguration:
 2. `unspecified_primary_drift_needs_pin_or_guard`: either pin an already-`.take`n
    send's reported source against `fNew.hostAddresses` in the UDP RFC transition
    (decoupling it from later `fNew.chosenSource` changes), or restrict live
-   primary-source reconfiguration to states satisfying `O7QueueSourcesCompatible`.
-3. `no_any_ip_required`: preserve `stack.ip.host.config.any_ip = false` across
-   all public stack configuration paths. -/
+   primary-source reconfiguration to states satisfying `O7QueueSourcesCompatible`. -/
 structure UdpSourceRepairSpec : Prop where
   unsendable_explicit_notLocal : ∀ {fNew : Udp.Host.SendFacts} {req : Udp.Host.SendRequest},
     Udp.Host.SendFits fNew req → ¬ Udp.Host.RefusalAllowed fNew req .doesNotFit
@@ -630,7 +607,6 @@ structure UdpSourceRepairSpec : Prop where
       {o : Udp.Host.IpSend},
       req.source = none → fNew.chosenSource = some b → a ≠ b →
       ¬ Udp.Host.SendAllowed fNew req (.sent o (some a))
-  no_any_ip_required : ∀ {c : Cfg}, CfgOk c → c.addrs.any_ip = false
 
 theorem udpSourceRepairSpec_holds : UdpSourceRepairSpec where
   unsendable_explicit_notLocal hFits := (removed_explicit_source_doesNotFit_forbidden_spec hFits).1
@@ -638,7 +614,6 @@ theorem udpSourceRepairSpec_holds : UdpSourceRepairSpec where
     obtain ⟨src, _, _, _, _, _, _, _, _, hSrc, hRep, _, _, _, _⟩ := hAllow
     simp only [Udp.Host.sendSource, hNone, hChosen, Option.some.injEq] at hSrc
     exact hNe ((hRep _ rfl).trans hSrc.symm)
-  no_any_ip_required hOk := hOk.no_any_ip
 
 end DefensiveRepairSpecification
 
@@ -653,7 +628,6 @@ end DefensiveRepairSpecification
 #print axioms o7QueueSourcesCompatible_of_same_sources
 #print axioms removed_explicit_source_doesNotFit_forbidden_spec
 #print axioms primary_source_drift_unspecified_forbidden_spec
-#print axioms any_ip_blocks_cfgOk_spec
 #print axioms udpSourceRepairSpec_holds
 
 #print axioms StackUdpAddressValidity.source4_eq

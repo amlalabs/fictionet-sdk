@@ -357,13 +357,14 @@ theorem ipNativeCapInv_reconfig_static
       { q with
         six := { v with held := v.assigned.take (stackV6Cap s) }
         paths := strip6 q.paths
-        owed := q.owed.filterMap (revalidate_frame6_static (gatewayOf six1) e6'
-          r6 (core.cmp.impls.OrdU64.max now s.host.now)) } := by
+        owed := q.owed.filterMap ((ipAdmissionView s'.host).recheck .V6
+          (core.cmp.impls.OrdU64.max now s.host.now)) } := by
   intro e6'
-  have howes := apply6_owes_static post hinv.shadowInv.memLaws (by rw [hlen]; exact hinv.sixLen)
-    (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid)
-    ((congrArg Config.any_ip hinv.shadowInv.cfgEq).trans hinv.shadowInv.anyIpOff)
-    hinv.shadowInv.owed hinv.shadowInv.icmpCountHalf
+  generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
+  have hKeeps : ∀ a f, check a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
+    IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
+  have howes : Owes (ipMem R MB) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
+  clear hCheck
   obtain ⟨-, shape, addrs, hcount, hsize, -, -⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
@@ -373,7 +374,7 @@ theorem ipNativeCapInv_reconfig_static
   dsimp only at addrs hcount hsize howes ⊢
   have hCapEq : stackV6Cap { s with host := { s.host with six := six1 } } = stackV6Cap s := rfl
   have hInstEq : installedAssigned6 { s with host := { s.host with six := six1 } } six1 = e6' := rfl
-  rw [hInstEq] at addrs howes
+  rw [hInstEq] at addrs
   have hMtuGe : (if e6' = [] then 68 else 1280) ≤ c.mtu.val := by
     split
     · exact (nativeConfigOk_mtu4_ge_68 hinv.shadowInv.cfgOk).1
@@ -390,26 +391,10 @@ theorem ipNativeCapInv_reconfig_static
         exact hinv.sixValid e hm
       groups4_ok := hinv.shadowInv.cfgOk.groups4_ok
       groups6_ok := hinv.shadowInv.cfgOk.groups6_ok }
-  have hOwedWire' : ∀ f ∈ q.owed.filterMap (revalidate_frame6_static (gatewayOf six1)
-      e6' r6 (core.cmp.impls.OrdU64.max now s.host.now)),
-      f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
     intro f hf
     obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
-    have hbt : f.bytes = a.bytes ∧ f.tos = a.tos := by
-      unfold revalidate_frame6_static at hSurv; dsimp only at hSurv
-      split at hSurv
-      · cases hSurv; exact ⟨rfl, rfl⟩
-      · split at hSurv
-        · split at hSurv
-          · cases hhop : hop6Of ((selectRoute6 r6 ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩
-                (core.cmp.impls.OrdU64.max now s.host.now)).getD (gatewayOf six1))
-                e6' ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩ with
-            | none => simp only [hhop, Option.map_none, reduceCtorEq] at hSurv
-            | some hop =>
-              simp only [hhop, Option.map_some, Option.some.injEq] at hSurv
-              rw [← hSurv]; exact ⟨rfl, rfl⟩
-          · cases hSurv
-        · cases hSurv
+    have hbt := hKeeps a f hSurv
     rw [hbt.1, hbt.2]; exact hinv.shadowInv.owedWire a ha
   have hLe8 : e6'.length ≤ 8 := (installedAssigned6_length_le_four s six1).trans (by decide)
   have hHeldCap : v.assigned.take (stackV6Cap s) = e6'.map cidr6Of := by

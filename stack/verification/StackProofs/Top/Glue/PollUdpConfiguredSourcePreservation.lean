@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpConfiguredSyncSpec
+import UdpLayer.Lemmas.Sim.HostAddress
 
 /-! Source compatibility of queued datagrams under retained addresses. -/
 
@@ -43,24 +44,28 @@ theorem queueSourcesCompatible_of_extended_host_addresses
     (fun _ _ _ => by simp only [sendFactsOf, primary4, primary6])
     compatible
 
-/-- Extending the native secondary address lists preserves queued source
-admission when the primary sources stay fixed. -/
+/-- Extending the native secondary address lists, or turning `any_ip` on in
+UDP's copy, preserves queued source admission when the primary sources stay
+fixed. -/
 theorem queueSourcesCompatible_of_extended_secondary_addresses
     {c c' : Cfg} {q : Udp.Host.Run}
     (v4 : ∀ a ∈ c.addrs.v4.val, a ∈ c'.addrs.v4.val)
     (v6 : ∀ a ∈ c.addrs.v6.val, a ∈ c'.addrs.v6.val)
+    (anyIp : c.addrs.any_ip = true → c'.addrs.any_ip = true)
     (primary4 : c'.s4 = c.s4) (primary6 : c'.s6 = c.s6)
     (compatible : QueueSourcesCompatible c q) :
     QueueSourcesCompatible c' q := by
-  apply queueSourcesCompatible_of_extended_host_addresses ?_ primary4 primary6 compatible
-  intro address held
-  simp only [hostAddressesOf, primary4, primary6, List.mem_append, List.mem_map, List.mem_filter] at held ⊢
-  rcases held with ((primary | primary) | ⟨address4, ⟨member, nonzero⟩, rfl⟩) |
-    ⟨address6, ⟨member, nonzero⟩, rfl⟩
-  · exact .inl (.inl (.inl primary))
-  · exact .inl (.inl (.inr primary))
-  · exact .inl (.inr ⟨address4, ⟨v4 address4 member, nonzero⟩, rfl⟩)
-  · exact .inr ⟨address6, ⟨v6 address6 member, nonzero⟩, rfl⟩
+  refine queueSourcesCompatible_of_extended_host_addresses (fun address held => ?_) primary4 primary6 compatible
+  obtain ⟨native, rfl⟩ := mem_hostAddressesOf_native held
+  cases native with
+  | V4 o =>
+    rw [mem_hostAddressesOf_v4] at held ⊢
+    rw [primary4]
+    exact held.imp_right fun ⟨nonzero, other⟩ => ⟨nonzero, other.imp (v4 _) fun ⟨on, unicast⟩ => ⟨anyIp on, unicast⟩⟩
+  | V6 o =>
+    rw [mem_hostAddressesOf_v6] at held ⊢
+    rw [primary6]
+    exact held.imp_right fun ⟨nonzero, other⟩ => ⟨nonzero, other.imp (v6 _) fun ⟨on, unicast⟩ => ⟨anyIp on, unicast⟩⟩
 
 #print axioms queueSourcesCompatible_of_retained_queued_sources
 #print axioms queueSourcesCompatible_of_extended_host_addresses

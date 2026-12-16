@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressResolvingState
 import StackProofs.Top.Glue.PollUdpExplicitSourceRecheckEntry
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapEntry
 
 /-! # Queued public SENDs that are not yet ordinary packets
 
@@ -50,36 +51,92 @@ theorem ExplicitUdpTracked.QueuedPhase.named {t : ExplicitUdpTracked} {c : Cfg} 
 inductive PublicSourceOccurrence where
   | wildcard (occ : ColdWildcardOccurrence)
   | named (occ : ExplicitUdpOccurrence)
+  /-- It was queued from 0.0.0.0 under a permission, to any remote. -/
+  | bootstrap (occ : BootstrapUdpOccurrence)
 
 def PublicSourceOccurrence.slot : PublicSourceOccurrence → Usize
   | .wildcard occ => occ.slot
   | .named occ => occ.slot
+  | .bootstrap occ => occ.slot
 
 /-- Whether it goes to an IPv6 remote, so that Link may have to resolve a hop. -/
 def PublicSourceOccurrence.isV6 : PublicSourceOccurrence → Prop
   | .wildcard occ => occ.family = .v6
   | .named occ => ∃ o, occ.remote = .V6 o
+  | .bootstrap _ => False
+
+def PublicSourceOccurrence.remote : PublicSourceOccurrence → addresses.Address
+  | .wildcard occ => occ.remote
+  | .named occ => occ.remote
+  | .bootstrap occ => .V4 occ.remote
+
+def PublicSourceOccurrence.srcPort : PublicSourceOccurrence → U16
+  | .wildcard occ => occ.srcPort
+  | .named occ => occ.srcPort
+  | .bootstrap occ => occ.srcPort
+
+def PublicSourceOccurrence.dstPort : PublicSourceOccurrence → U16
+  | .wildcard occ => occ.dstPort
+  | .named occ => occ.dstPort
+  | .bootstrap occ => occ.dstPort
+
+def PublicSourceOccurrence.hop : PublicSourceOccurrence → Option U8
+  | .wildcard occ => occ.hop
+  | .named occ => occ.hop
+  | .bootstrap occ => occ.hop
+
+def PublicSourceOccurrence.df : PublicSourceOccurrence → fictionet_interface_datagrams.DfMode
+  | .wildcard occ => occ.df
+  | .named occ => occ.df
+  | .bootstrap occ => occ.df
+
+def PublicSourceOccurrence.payload : PublicSourceOccurrence → List U8
+  | .wildcard occ => occ.payload
+  | .named occ => occ.payload
+  | .bootstrap occ => occ.payload
+
+/-- Only a datagram from 0.0.0.0 goes out while the host acquires its address. -/
+def PublicSourceOccurrence.initializing : PublicSourceOccurrence → Bool
+  | .wildcard _ | .named _ => false
+  | .bootstrap _ => true
 
 /-- A queued entry outside the ordinary run. -/
 inductive PublicSourceEntry where
   | wildcard (t : ColdWildcardTracked)
   | named (t : ExplicitUdpTracked)
+  | bootstrap (t : BootstrapUdpTracked)
+  /-- `send_written` queued it with the check `.Held` that `send_room` had read. No
+  native check has read it since, so it says nothing of the host now. -/
+  | late (occ : PublicSourceOccurrence) (pos : Nat)
 
 def PublicSourceEntry.occ : PublicSourceEntry → PublicSourceOccurrence
   | .wildcard t => .wildcard t.occ
   | .named t => .named t.occ
+  | .bootstrap t => .bootstrap t.occ
+  | .late occ _ => occ
 
 def PublicSourceEntry.slot (e : PublicSourceEntry) : Usize := e.occ.slot
 
 def PublicSourceEntry.pos : PublicSourceEntry → Nat
   | .wildcard t => t.pos
   | .named t => t.pos
+  | .bootstrap t => t.pos
+  | .late _ pos => pos
+
+/-- The native entry of a late one: marked `.Held`. One from 0.0.0.0 is never late. -/
+def PublicSourceOccurrence.LateMatch (occ : PublicSourceOccurrence) (pay : List U8) (m : Meta) : Prop :=
+  match occ with
+  | .wildcard occ => ColdWildcardEntryMatch occ .Held pay m
+  | .named occ => ExplicitUdpEntry occ .Held pay m
+  | .bootstrap _ => False
 
 /-- The native entry `m` over the octets `pay` is this one, with its check. -/
 def PublicSourceEntry.Match (e : PublicSourceEntry) (pay : List U8) (m : Meta) : Prop :=
   match e with
   | .wildcard t => ∃ check, t.phase.queuedCheck = some check ∧ ColdWildcardEntryMatch t.occ check pay m
   | .named t => ExplicitUdpEntry t.occ t.check pay m
+  | .bootstrap t => BootstrapUdpEntry t.occ t.check pay m
+  | .late occ _ => occ.LateMatch pay m
 
 /-- What the phase of the entry says of the host. -/
 def PublicSourceEntry.QueuedPhase (e : PublicSourceEntry) (c : Cfg) (chosen : Usize)
@@ -87,6 +144,8 @@ def PublicSourceEntry.QueuedPhase (e : PublicSourceEntry) (c : Cfg) (chosen : Us
   match e with
   | .wildcard t => t.QueuedPhase c chosen err
   | .named t => t.QueuedPhase c
+  | .bootstrap _ => c.boot = .Acquiring
+  | .late .. => True
 
 theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List U8} {m : Meta}
     (h : e.Match pay m) (same_ : octetsOf pay' m = octetsOf pay m) : e.Match pay' m := by
@@ -97,6 +156,58 @@ theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List 
   | named t =>
     have entry : ExplicitUdpEntry t.occ t.check pay m := h
     exact ({ entry with octetsEq := same_.trans entry.octetsEq } : ExplicitUdpEntry t.occ t.check pay' m)
+  | bootstrap t =>
+    have entry : BootstrapUdpEntry t.occ t.check pay m := h
+    exact ({ entry with octetsEq := same_.trans entry.octetsEq } : BootstrapUdpEntry t.occ t.check pay' m)
+  | late occ pos =>
+    cases occ with
+    | wildcard occ =>
+      have entry : ColdWildcardEntryMatch occ .Held pay m := h
+      exact ({ entry with octetsEq := same_.trans entry.octetsEq } : ColdWildcardEntryMatch occ .Held pay' m)
+    | named occ =>
+      have entry : ExplicitUdpEntry occ .Held pay m := h
+      exact ({ entry with octetsEq := same_.trans entry.octetsEq } : ExplicitUdpEntry occ .Held pay' m)
+    | bootstrap _ => exact False.elim h
+
+theorem ExplicitUdpEntry.not_bootstrap {occ : ExplicitUdpOccurrence} {sc : SourceCheck} {pay : List U8} {m : Meta}
+    (entry : ExplicitUdpEntry occ sc pay m) (named : NamedCheck sc) : ¬ IsBootstrapMeta m := by
+  rintro ⟨_, _, _, _, _, is_, two⟩
+  rw [entry.entryEq] at is_
+  injection is_ with _ is_
+  rcases named with n | n | n <;> rcases two with z | z <;> rw [← is_, n] at z <;> cases z
+
+/-- The native entry of a wildcard or a named source was not queued under a
+permission. -/
+theorem PublicSourceEntry.Match.not_bootstrap {e : PublicSourceEntry} {pay : List U8} {m : Meta} {c : Cfg}
+    {chosen : Usize} {err : Option fictionet_interface_datagrams.SendRefusal} (phase : e.QueuedPhase c chosen err)
+    (match_ : e.Match pay m) (other : ∀ t, e ≠ .bootstrap t) : ¬ IsBootstrapMeta m := by
+  rintro ⟨_, _, _, _, _, entry, two⟩
+  cases e with
+  | bootstrap t => exact other t rfl
+  | late occ _ =>
+    obtain ⟨_, _, _, _, is_⟩ : ∃ port tos hop df, m.entry = .Outbound port .Held tos hop df := by
+      cases occ with
+      | wildcard _ => exact ⟨_, _, _, _, ColdWildcardEntryMatch.entryEq match_⟩
+      | named _ => exact ⟨_, _, _, _, ExplicitUdpEntry.entryEq match_⟩
+      | bootstrap _ => exact False.elim match_
+    rw [entry] at is_
+    injection is_ with _ is_
+    rcases two with z | z <;> rw [z] at is_ <;> cases is_
+  | wildcard t =>
+    obtain ⟨check, checked, is_⟩ := match_
+    have e' := is_.entryEq
+    rw [entry] at e'
+    injection e' with _ e'
+    subst e'
+    cases p : t.phase <;> rw [p] at checked <;> simp only [ColdWildcardPhase.queuedCheck] at checked <;>
+      rcases two with rfl | rfl <;> cases checked
+  | named t =>
+    have is_ : ExplicitUdpEntry t.occ t.check pay m := match_
+    have e' := is_.entryEq
+    rw [entry] at e'
+    injection e' with _ e'
+    have named : NamedCheck t.check := ExplicitUdpTracked.QueuedPhase.named phase
+    rcases named with n | n | n <;> rcases two with z | z <;> rw [← e', z] at n <;> cases n
 
 /-- Index `k` of row `i`'s native FIFO holds one of `entries`. -/
 def publicSourceAt (entries : List PublicSourceEntry) (i : Usize) (k : Nat) : Bool :=

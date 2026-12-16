@@ -29,12 +29,12 @@ open PublicObservation
 
 variable (run : List RetainedUdpEvent) (items : List UdpPullHistoryItem)
 
-private theorem seen_udp : udpSteps (udpRanSeen (p := p) run items) = run ∧
+theorem udpRan_seen_udp : udpSteps (udpRanSeen (p := p) run items) = run ∧
     udps (udpRanSeen (p := p) run items) =
       items.map fun item => .model (PublicUdpHistoryItem.layerEvent item) := by
   constructor <;> simp [udpRanSeen, udpSteps, udps, List.filterMap_map]
 
-private theorem seen_others : linkSteps (udpRanSeen (p := p) run items) = [] ∧
+theorem udpRan_seen_others : linkSteps (udpRanSeen (p := p) run items) = [] ∧
     links (udpRanSeen (p := p) run items) = [] ∧ ipSteps (udpRanSeen (p := p) run items) = [] ∧
     ips (udpRanSeen (p := p) run items) = [] ∧ tcpSteps (udpRanSeen (p := p) run items) = [] ∧
     tcps (udpRanSeen (p := p) run items) = [] ∧ udpEnds (udpRanSeen (p := p) run items) = [] ∧
@@ -47,7 +47,7 @@ private theorem seen_others : linkSteps (udpRanSeen (p := p) run items) = [] ∧
 end Seen
 
 /-- Such items cross nothing below UDP. -/
-private theorem host_items_lifted {items : List UdpPullHistoryItem} (host : UdpHostItems items)
+theorem udpRan_host_items_lifted {items : List UdpPullHistoryItem} (host : UdpHostItems items)
     {Ab' Rq' Ur' Rf' Q' A' : Type} (fa : _ → Ab') (fr : _ → Rq') (fu : _ → Ur') (ff : _ → Rf')
     (fq : _ → Q') (fx : _ → A') :
     came ((items.map PublicUdpHistoryItem.layerEvent).map (Ev.lift fa fr fu ff fq fx)) = [] ∧
@@ -58,7 +58,7 @@ private theorem host_items_lifted {items : List UdpPullHistoryItem} (host : UdpH
     have tail := ih fun item here => host item (.tail _ here)
     rcases host head (.head _) with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact tail
 
-private theorem host_items_below {items : List UdpPullHistoryItem} (host : UdpHostItems items) :
+theorem udpRan_host_items_below {items : List UdpPullHistoryItem} (host : UdpHostItems items) :
     arrivals (items.map PublicUdpHistoryItem.layerEvent) = [] ∧
       faileds (items.map PublicUdpHistoryItem.layerEvent) = [] := by
   induction items with
@@ -110,13 +110,13 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
   have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
       { before.sockets with udp := next } := ⟨by rw [lookups]; exact logged, _, tagged₀, st₀'⟩
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
-    seen_others (p := p) run items
+    udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history }, udpRanSeen run items, fun call device ip =>
     ⟨?_, none_ ▸ device, ⟨[], ip, .none _ _⟩, ?_, ?_, ?_, ?_⟩,
     ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
       ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩, ?_, reached.synced⟩⟩
-  · obtain ⟨udpSteps, udps⟩ := seen_udp (p := p) run items
+  · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,
       IpOwedPoint.GoesOn.refl, history, items']
   · rw [links, deviceFrames]; rfl
@@ -130,10 +130,10 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
         obtain ⟨_, at_, rfl⟩ := List.mem_map.mp here
         exact passes _ at_), ?_,
       .second (items.map PublicUdpHistoryItem.layerEvent) merge
-      (fun b here => by rw [(host_items_below host).1] at here; cases here) (host_items_below host).2⟩
+      (fun b here => by rw [(udpRan_host_items_below host).1] at here; cases here) (udpRan_host_items_below host).2⟩
     constructor
-    · rw [linked.1, came_append, (host_items_lifted host _ _ _ _ _ _).1, List.append_nil]
-    · rw [linked.2, downs_append, (host_items_lifted host _ _ _ _ _ _).2, List.append_nil]
+    · rw [linked.1, came_append, (udpRan_host_items_lifted host _ _ _ _ _ _).1, List.append_nil]
+    · rw [linked.2, downs_append, (udpRan_host_items_lifted host _ _ _ _ _ _).2, List.append_nil]
 
 /-- A call on the UDP table that adds `run` to the model and `items` at its boundary. -/
 theorem PublicCall.Steps.udpRan {next : p.UdpTable} {call : PublicCall p before (before.withUdp next)}

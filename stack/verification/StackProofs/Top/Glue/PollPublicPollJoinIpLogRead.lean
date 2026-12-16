@@ -50,7 +50,7 @@ theorem ipOwedOutputsOf_of_no_send (ev : IpNativeRoutedEv)
   cases ev with
   | evolved ev =>
     cases ev with
-    | normal ev | routed ev | routedWrap4 ev | routedWrap6 ev => exact owedBy_of_no_send ev _ _ no
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => exact owedBy_of_no_send ev _ _ no
     | _ => rfl
   | _ => rfl
 
@@ -91,7 +91,7 @@ theorem ipOwedOutputsOf_of_no_frame (ev : IpNativeRoutedEv)
   cases ev with
   | evolved ev =>
     cases ev with
-    | normal ev | routed ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> first | rfl | cases none
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => cases ev <;> first | rfl | cases none
     | configuredOut => cases none
     | _ => rfl
   | _ => rfl
@@ -126,6 +126,12 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
     | routed ev =>
       obtain ⟨_, _, _, _, _, step, _⟩ := step
       exact send_hands step asked silent
+    | taken ev =>
+      obtain ⟨_, _, _, _, _, _, step, _⟩ := step
+      cases ev <;> first
+        | exact send_hands (cfg := hostConfigTaking _ _) (by exact step) asked silent
+        | exact Whole.FromTransport.noConfusion (List.mem_singleton.mp asked)
+        | cases asked
     | routedWrap4 ev =>
       obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step
       exact ⟨rfl, List.cons_ne_nil _ _⟩
@@ -198,7 +204,7 @@ private theorem frames_at {now : Nat} (ev : IpNativeRoutedEv)
   cases ev with
   | evolved ev =>
     cases ev with
-    | normal ev | routed ev | routedWrap4 ev | routedWrap6 ev =>
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev =>
       cases ev <;> first
         | rfl
         | exact out _ _ (time _ rfl)

@@ -364,8 +364,8 @@ theorem noDriftOrLost_of_same_sources
     NoDriftOrLostOnReceipt rec ∧
     QueueSourcesCompatible cNew q.udp ∧
     UdpSizeNormalBody mem cNew s' q ups n tagged := by
-  have hHostsEq : hostAddressesOf cNew = hostAddressesOf cOld := by
-    unfold hostAddressesOf; rw [hS4, hS6, hAddrs]
+  have hHostsEq : hostAddressesOf cNew = hostAddressesOf cOld :=
+    hostAddressesOf_congr hS4 hS6 hAddrs
   have hNo : NoDriftOrLostOnReceipt rec := by
     intro j sock' hj hrow'
     obtain ⟨sock, hrow, hrc⟩ := rec.rowSome j sock' hj hrow'

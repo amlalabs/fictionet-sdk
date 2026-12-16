@@ -41,7 +41,7 @@ theorem UdpHeadAt.emit_returns {u : UdpState} {q : RunWithConfig} {tagged : List
     obtain ⟨u', wire, ran, emitted⟩ := udp_emit_head (now := now) storage.rows b.count b.boot.mode b.bootstrapMode
       ready.ready read view w.entryEq wait sameIp size
     refine ⟨u', wire, ran, emitted.length.trans ?_⟩
-    rw [w.octetsEq, octs_length, asked.len]; cases e <;> rfl
+    rw [w.octetsEq, octs_length, asked.len]; rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
   · obtain ⟨sock, m, rest, met, pay, read, view, status, entry⟩ := selected.entry
     obtain ⟨o, native, _⟩ := entry.outbound
     have pending : packet ∈ q.res.pending := by
@@ -88,7 +88,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
       PublicSourceHistory.next], rfl, fun {l crossed} crossing => ?_,
       .cons ⟨_, gone, e.shown (source_sends carried.ledger.holds read source) asked sameIp
         (datagram ▸ emitted.encodes)⟩ .nil, ?_⟩
-    · have whole := (crossing.inside (event := .source (e.selectEvent (e.sendSource u))) (by cases e <;> exact ⟨rfl, rfl, rfl⟩)).wrote
+    · have whole := (crossing.inside (event := .source (e.selectEvent (e.sendSource u))) (by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩)).wrote
         (e.emit_wrote u wire.val) (asked.asks ready) (length.trans payload.symm)
       rwa [List.append_assoc] at whole
     · refine ⟨ledger, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩, ?_, q, tagged, ?_, aligned⟩
@@ -96,7 +96,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
         have same_ : after.log.lookups = next.log.lookups := by
           simp [after, PublicSourceHistory.entrySent, PublicSourceHistory.next]; rfl
         rw [same_]; exact logged
-      · cases e <;> simpa [after, PublicSourceHistory.entrySent, PublicSourceHistory.next, PublicUdpLog.model,
+      · rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> simpa [after, PublicSourceHistory.entrySent, PublicSourceHistory.next, PublicUdpLog.model,
           List.filterMap_append] using state
   · obtain ⟨emitted, _, state, id, entry, next', read, place, _, aligned, gone, size', others⟩ :=
       publicSource_emit_ordinary_retires_ordinal storage sendFacts at_.aligned at_.noRefusal at_.state ordinary ready

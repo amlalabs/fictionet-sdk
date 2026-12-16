@@ -26,22 +26,27 @@ structure UdpRoomMade {U P : Type} (row : Socket U P) (pending : sockets.udp.Pen
   check : pending.source = .Unchecked ∨ pending.source = .Held ∨
     pending.source = .Unspecified ∧ UdpUnspecified4 pending.local
 
-/-- Every reservation that stands is on a row and says `UdpRoomMade`. -/
+/-- Every reservation that stands is on a row and says `UdpRoomMade`. One from 0.0.0.0
+stands only in a memory that allows the permission. -/
 def UdpRoomsMade {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (table : sockets.udp.UdpSockets UM UE U P Rows Addr) : Prop :=
   ∀ es (slot : Usize) entry, udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok es →
     es.val[slot.val]? = some entry → entry.pending.len ≠ core.num.Usize.MAX →
     ∃ row, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row table.udp.rows slot =
-      ok (some row) ∧ UdpRoomMade row entry.pending
+      ok (some row) ∧ UdpRoomMade row entry.pending ∧
+        (entry.pending.source = .Unspecified →
+          udp.fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok .Acquiring)
 
 /-- A row's own checks are unchecked or held, as every recheck writes them. -/
 def UdpRowPlain {U P : Type} (row : Socket U P) : Prop :=
   (row.checked4 = .Unchecked ∨ row.checked4 = .Held) ∧ (row.checked6 = .Unchecked ∨ row.checked6 = .Held)
 
-/-- Both checks of every row are plain. -/
+/-- Both checks of every row are plain, and a row with the permission is there only in a
+memory that allows it. -/
 def UdpRowsPlain {UM UE U P Rows Addr : Type} (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (table : sockets.udp.UdpSockets UM UE U P Rows Addr) : Prop :=
   ∀ i row, udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row table.udp.rows i =
-    ok (some row) → UdpRowPlain row
+    ok (some row) → UdpRowPlain row ∧
+      (row.bootstrap = .Acquiring → udp.fictionet_layer_udpmemoryMemoryInst.BOOTSTRAP = ok .Acquiring)
 
 end StackGlue.Poll

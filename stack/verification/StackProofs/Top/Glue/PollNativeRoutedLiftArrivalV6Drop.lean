@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalQuiet
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Arrive
 
@@ -15,9 +16,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-
-private theorem dropBind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (run : x = ok a) (rest : f a = r) : (do let y ← x; f y) = r := by rw [run, bind_ok, rest]
 
 /-- The actual conditional IPv6 route clock and local model age, with
 exact unchanged IPv6 assignment state and IPv4 route freshness readbacks. -/
@@ -191,81 +189,7 @@ theorem native_v6_arrive_unaddressed_routed
     let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
     v6.arrive (ipMem R MB) s now link p = ok (.Done, s) ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) mc .none) q := by
-  dsimp only
-  let mem := ipMem R MB
-  have cfg1280 := inv.cfgOk.toConfigOkWithMtu1280
-  let lc : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
-  have hv6Done : v6.arrive mem s now lc p = ok (.Done, s) := by
-    unfold v6.arrive
-    obtain ⟨dec, hdec_ok, hdec_spec⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
-    refine dropBind hdec_ok ?_
-    cases dec with
-    | Err refusal =>
-      obtain ⟨ofix, hfix_ok, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
-      have hends : v6.ends (.Err refusal) p = ok (ofix.map fun f => (f.source, f.destination)) := by
-        unfold v6.ends; exact dropBind hfix_ok (by cases ofix <;> rfl)
-      refine dropBind hends ?_
-      cases ofix with
-      | none => rfl
-      | some f =>
-        dsimp only
-        obtain ⟨hsok, hsok_ok, hsok_iff⟩ := ok_of_spec (source_ok_spec f.source)
-        refine dropBind hsok_ok ?_
-        by_cases hst : hsok = true
-        · simp only [hst, ↓reduceIte]
-          obtain ⟨fus, hfus_ok, hfus_val⟩ := ok_of_spec (for_us6_native_addr_groups inv.addr6 (by rw [inv.cfgEq]; exact inv.anyIpOff)
-          inv.groups6Len inv.groups6Take (fun g member => (inv.cfgOk.groups6_ok g member).1) f.destination)
-          refine dropBind hfus_ok ?_
-          have hfusF : fus = false := by
-            by_contra ht
-            have hft : fus = true := by cases fus <;> simp at ht ⊢
-            rw [hft] at hfus_val
-            have h40 : 40 ≤ (wire p.val).length := hfix_spec.1
-            have addr1280 : Addressed6 (hostOf { c with mtu := 1280#usize } e4 e6 g4 g6) (wire p.val) := by
-              rw [addressed6_iff { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 (wire p.val)]
-              have hsw : source6 (wire p.val) = natBytes 16 f.source.val := by
-                rw [source6_eq _ h40]; exact congrArg (natBytes 16) hfix_spec.2.2.2.2.2.1.symm
-              have hdw : destination6 (wire p.val) = natBytes 16 f.destination.val := by
-                rw [destination6_eq _ h40]; exact congrArg (natBytes 16) hfix_spec.2.2.2.2.2.2.symm
-              rw [hsw, hdw]; exact ⟨hsok_iff.mp hst, hfus_val.symm⟩
-            exact hUnaddr ((hostOf_with_mtu_addressed6 c 1280#usize e4 e6 g4 g6 (wire p.val)).mp addr1280)
-          simp only [hfusF, Bool.false_eq_true, ↓reduceIte]
-        · simp only [hst]; rfl
-    | Ok hdr =>
-      obtain ⟨m, hmean, _, _, hsrc_eq, hdst_eq⟩ := hdec_spec
-      refine dropBind (a := some (hdr.source, hdr.destination)) rfl ?_
-      dsimp only
-      obtain ⟨hsok, hsok_ok, hsok_iff⟩ := ok_of_spec (source_ok_spec hdr.source)
-      refine dropBind hsok_ok ?_
-      by_cases hst : hsok = true
-      · simp only [hst, ↓reduceIte]
-        obtain ⟨fus, hfus_ok, hfus_val⟩ := ok_of_spec (for_us6_native_addr_groups inv.addr6 (by rw [inv.cfgEq]; exact inv.anyIpOff)
-          inv.groups6Len inv.groups6Take (fun g member => (inv.cfgOk.groups6_ok g member).1) hdr.destination)
-        refine dropBind hfus_ok ?_
-        have hfusF : fus = false := by
-          by_contra ht
-          have hft : fus = true := by cases fus <;> simp at ht ⊢
-          rw [hft] at hfus_val
-          have h40 : 40 ≤ (wire p.val).length := by
-            unfold ipv6Meaning at hmean; by_contra hc
-            have hneg : ¬ ((List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥ 40 ∧
-                (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val).length ≥
-                  40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) ∧
-                v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 6) := fun h => hc h.1
-            rw [ite_eq_right hneg] at hmean; cases hmean
-          have addr1280 : Addressed6 (hostOf { c with mtu := 1280#usize } e4 e6 g4 g6) (wire p.val) := by
-            rw [addressed6_iff { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 (wire p.val)]
-            have hsw : source6 (wire p.val) = natBytes 16 hdr.source.val := by
-              rw [source6_eq _ h40]; exact congrArg (natBytes 16) hsrc_eq.symm
-            have hdw : destination6 (wire p.val) = natBytes 16 hdr.destination.val := by
-              rw [destination6_eq _ h40]; exact congrArg (natBytes 16) hdst_eq.symm
-            rw [hsw, hdw]; exact ⟨hsok_iff.mp hst, hfus_val.symm⟩
-          exact hUnaddr ((hostOf_with_mtu_addressed6 c 1280#usize e4 e6 g4 g6 (wire p.val)).mp addr1280)
-        simp only [hfusF, Bool.false_eq_true, ↓reduceIte]
-      · simp only [hst]; rfl
-  have hstep6 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) mc .none) q :=
-    ⟨Or.inl ⟨fun ⟨_, _, ha, _⟩ => hUnaddr ha.2.1, fun ⟨_, ha⟩ => hUnaddr ha.2.1⟩, rfl⟩
-  exact ⟨hv6Done, hstep6⟩
+  exact native_v6_arrive_not_accepted inv now p mc (by rw [hostTaking6_plain inv]; exact hUnaddr)
 
 /-- Unaddressed IPv6 packets return native Done after the actual conditional
 route clock update and the exact no-output receive observation. -/

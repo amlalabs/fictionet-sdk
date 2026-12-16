@@ -3,9 +3,8 @@ import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeTable
 
 /-! # `send_slice` on a reached state
 
-The table may have rows still leaving. The call is the step of the model, or it queued a
-datagram from 0.0.0.0 under the address acquisition permission, which the source history
-has no place for yet. -/
+The table may have rows still leaving. The call is the step of the model, also for a
+datagram from 0.0.0.0 under the address acquisition permission. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
@@ -114,23 +113,15 @@ theorem udpQueue_push_pushed {mem : memory.Memory UM U P Rows Addr} (storage : U
   obtain ⟨at', met', pay', queued⟩ := out.queued rfl
   exact ⟨at', met', pay', ⟨view, queued.view, queued.pay_len, queued.keeps⟩, queued.reads⟩
 
-/-- The call is a send from 0.0.0.0 on a socket with the permission. -/
-def UdpSliceWaits (udp : sockets.UdpMemory UM UE U P Rows Addr) (before : UdpSocks) (handle : sockets.UdpHandle)
-    (to_ : sockets.udp.UdpTo) : Prop :=
-  ∃ slot row, sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot) ∧
-    (udpRowsOf udp).row before.udp.rows slot = ok (some row) ∧ row.bootstrap = .Acquiring ∧
-    to_.local = some (coldWildcardZeroAddr .v4)
-
-/-- `udpSendSlice` moves a reached state to a reached state, or waits. -/
-theorem PublicCall.udpSendSlice_steps_or_waits {p : PublicProfile} {before : p.State} {model : PublicModel p}
+/-- `udpSendSlice` moves a reached state to a reached state, whatever it queues. -/
+theorem PublicCall.udpSendSlice_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
     {handle : sockets.UdpHandle} {minted : handle.tag ≠ 0#u64} {data : Slice U8} {to_ : sockets.udp.UdpTo}
     {answer : core.result.Result Unit sockets.udp.UdpSendError} {next : p.UdpTable}
       (ran : sockets.udp_calls.UdpSockets.send_slice p.udp before.sockets.udp handle data to_ = ok
       (answer, next)) :
     (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer next ran : PublicCall p
-      before (before.withUdp next)).Steps model ∨
-      answer = .Ok () ∧ UdpSliceWaits p.udp before.sockets.udp handle to_ := by
+      before (before.withUdp next)).Steps model := by
   have storage := p.storage.udpLayer
   have laws := udpRowsOkOfLawful storage.rows
   have table := udpSockets_send_slice_occupied storage p.storage.udpEntries reached.udp.carrier.table minted ran
@@ -138,9 +129,9 @@ theorem PublicCall.udpSendSlice_steps_or_waits {p : PublicProfile} {before : p.S
   cases answer with
   | Err why =>
     obtain ⟨_, same_, _⟩ := udp_send_slice_refused_of_run storage p.storage.udpEntries ran
-    exact .inl (.udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table rooms
+    exact .udpRan (run := []) (items := []) rfl reached (fun _ here => nomatch here) table rooms
       (by rw [same_.sameFields]; exact ⟨rfl, rfl⟩) fun q tagged st =>
-      ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩)
+      ⟨q, by simpa using (st.framed laws (same_.sourceFrame _)).2 (by rw [same_.sameFields])⟩
   | Ok _ =>
     obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
       udpSockets_send_slice_pushed storage p.storage.udpEntries ran
@@ -151,20 +142,19 @@ theorem PublicCall.udpSendSlice_steps_or_waits {p : PublicProfile} {before : p.S
     obtain ⟨_, q₀, tagged₀, st₀⟩ := reached.udp.carrier.rows
     obtain ⟨es, met, pay, queue⟩ := (st₀.body.fifo slot row inside input.rowAt).tx
     obtain ⟨at', met', pay', pushed, reads⟩ := udpQueue_push_pushed storage queue.view push
-    rcases (udpSendEnds_of_run (st₀.checks slot row input.rowAt) input.source).check with
-      ⟨rfl, permitted, asked, zero⟩ | current₀
-    · exact .inr ⟨rfl, slot, row, input.rowOf, input.rowAt, permitted, by rw [asked, zero]⟩
     let s := publicUdpSendOf slot row entry to_ data loc sc
-    refine .inl (.udpAccepted rfl reached table rooms (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length fun q tagged st => ?_)
+    refine .udpAccepted rfl reached table rooms (by rw [wrote.fields]; exact ⟨rfl, rfl⟩) s es.length fun q tagged st => ?_
     have ends := udpSendEnds_of_run (st.checks slot row input.rowAt) input.source
     refine st.pushed (s := s) model.base.udpLayer.send_facts inside wrote pushed
       ⟨rfl, rfl, rfl, rfl, reads, by simp [s, publicUdpSendOf]⟩
       ⟨ends.srcPort, ends.dstPort, ends.family, ends.nonzero⟩ ?_
-    rcases ends.check with ⟨boot, _⟩ | current
-    · rw [boot] at current₀; rcases current₀ with no | ⟨no, _⟩ <;> cases no
-    · exact current
+    rcases ends.check with ⟨boot, permitted, _, zero⟩ | unchecked | ⟨held, _⟩
+    · refine .inr (.inr ⟨boot, ⟨_, zero, ?_⟩, (st.checks slot row input.rowAt).1 permitted⟩)
+      apply UScalar.eq_of_val_eq; rw [CodecMeaning.u32_from_be_bytes]; decide
+    · exact .inl unchecked
+    · exact .inr (.inl held)
 
-#print axioms PublicCall.udpSendSlice_steps_or_waits
+#print axioms PublicCall.udpSendSlice_steps
 #print axioms udpSockets_send_slice_occupied
 #print axioms udpSockets_send_slice_pushed
 #print axioms udpQueue_push_pushed

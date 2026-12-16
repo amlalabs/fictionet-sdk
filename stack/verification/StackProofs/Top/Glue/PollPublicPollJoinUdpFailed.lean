@@ -83,6 +83,7 @@ theorem PublicUdpCrossing.expiredDrops {UM U P Rows Addr : Type} {mem : memory.M
       cases occ with
       | wildcard o => exact before.expired (event := .wildcard (.unsentRefusal o .AddressUnreachable6)) rfl
       | named o => exact before.expired (event := .named (.unsent o .AddressUnreachable6)) rfl
+      | bootstrap o => exact before.expired (event := .bootstrap (.unsent o .AddressUnreachable6)) rfl
 
 section Ledger
 

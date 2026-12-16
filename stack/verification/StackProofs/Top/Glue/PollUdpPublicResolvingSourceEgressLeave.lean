@@ -67,6 +67,11 @@ theorem PublicSourceBody.ordinary_left {mem : memory.Memory UM U P Rows Addr} {c
     rw [show m :: rest = [m] ++ rest from rfl, publicOrdinaryFrom_append, publicOrdinaryFrom_one, ordinary, old] at before
     rw [publicOrdinaryFrom_shift (publicSourceAt_left entries i) rest 0, new]
     cases before with | cons _ tail => exact tail
+  have plain : ∀ x ∈ publicOrdinaryFrom (publicSourceLeft entries i) i 0 rest, ¬ IsBootstrapMeta x := fun x hx => by
+    rw [publicOrdinaryFrom_shift (publicSourceAt_left entries i) rest 0] at hx
+    refine queue.plain x ?_
+    rw [show m :: rest = [m] ++ rest from rfl, publicOrdinaryFrom_append]
+    exact List.mem_append_right _ hx
   refine b.write_row inside w
     { host := rfl, errors := rfl, binds := rfl, agrees := rfl, queueMap := rfl
       other := fun j other => (others j other).symm
@@ -77,7 +82,7 @@ theorem PublicSourceBody.ordinary_left {mem : memory.Memory UM U P Rows Addr} {c
       queuedPhase := fun e he at_ => ?_
       lookupsOther := fun _ _ => rfl
       lookupHead := fun some_ => ?_
-      queue := ⟨rest, met', pay, view', queue.cap, fun e he at_ => ?_, sends⟩
+      queue := ⟨rest, met', pay, view', queue.cap, fun e he at_ => ?_, sends, plain⟩
       head := fun live => ?_
       emptyReady := fun _ => wait
       tails := fun x hx => ready x (by rw [new] at hx; exact List.mem_of_mem_drop hx) }
@@ -101,7 +106,7 @@ theorem PublicSourceBody.ordinary_left {mem : memory.Memory UM U P Rows Addr} {c
     have phase := b.queuedPhase o ho
     have far := behind o ho at_
     cases o with
-    | named _ => exact phase
+    | named _ | bootstrap _ | late _ _ => exact phase
     | wildcard t =>
       obtain ⟨occ, pos, kind⟩ := t
       cases kind with
@@ -160,7 +165,7 @@ theorem PublicSourceBody.ordinary_waits {mem : memory.Memory UM U P Rows Addr} {
       queuedPhase := fun e he _ => b.queuedPhase e he
       lookupsOther := fun _ _ => rfl
       lookupHead := b.lookupHead i
-      queue := ⟨es, met, pay, queue.view, queue.cap, queue.tracked, ?_⟩
+      queue := ⟨es, met, pay, queue.view, queue.cap, queue.tracked, ?_, queue.plain⟩
       head := fun _ => by
         rw [ite_eq_right (by simp [ordinary]), new]; exact ⟨_, rfl, .waiting hop⟩
       emptyReady := fun empty => (live empty).elim

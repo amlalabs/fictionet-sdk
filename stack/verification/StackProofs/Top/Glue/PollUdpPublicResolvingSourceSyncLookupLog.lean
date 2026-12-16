@@ -24,6 +24,7 @@ def publicSourceHandedLog (owner : Option PublicSourceOccurrence)
   | none => publicLayerLog (pullHistoryOfReports [report])
   | some (.wildcard occ) => [.source (.wildcard (.drainUnsentRefusal occ why report))]
   | some (.named occ) => [.source (.named (.report occ why))]
+  | some (.bootstrap occ) => [.source (.bootstrap (.report occ why))]
 
 /-- The entry left its row. -/
 def PublicSourceDrop.leftLog (d : PublicSourceDrop) : PublicUdpLog :=
@@ -31,10 +32,14 @@ def PublicSourceDrop.leftLog (d : PublicSourceDrop) : PublicUdpLog :=
   | none, _ => []
   | some (.wildcard occ), .size live _ => [.source (.wildcard (.syncDropUnfit occ d.pos live))]
   | some (.named occ), .size _ _ => [.source (.named (.unfit occ d.pos))]
+  | some (.bootstrap occ), .size _ _ => [.source (.bootstrap (.unfit occ d.pos))]
   | some (.wildcard occ), .lookup token => .source (.wildcard (.unsentRefusal occ .AddressUnreachable6)) ::
       token.toList.map fun hop => .lookup (.refused (.wildcard occ) hop)
   | some (.named occ), .lookup token => .source (.named (.unsent occ .AddressUnreachable6)) ::
       token.toList.map fun hop => .lookup (.refused (.named occ) hop)
+  -- Never so: one from 0.0.0.0 has an IPv4 remote and waits for no lookup.
+  | some (.bootstrap occ), .lookup token => .source (.bootstrap (.unsent occ .AddressUnreachable6)) ::
+      token.toList.map fun hop => .lookup (.refused (.bootstrap occ) hop)
 
 /-- The entry left its row and its report was handed up. -/
 def PublicSourceDrop.log (d : PublicSourceDrop) : PublicUdpLog :=
@@ -58,10 +63,15 @@ def publicSourceSyncRechecks (live : UdpLiveCfg) (gone : Usize → Nat) (entries
     PublicUdpLog :=
   entries.filterMap fun e =>
     if e.pos < gone e.slot then none
-    else some (.source (match e with
-      | .wildcard t => .wildcard (coldWildcardRecheckEvent live t (t.pos - gone t.occ.slot))
-      | .named t => .named (.recheck t.occ t.pos (t.pos - gone t.occ.slot) t.check
+    else match e with
+      | .wildcard t => some (.source (.wildcard (coldWildcardRecheckEvent live t (t.pos - gone t.occ.slot))))
+      | .named t => some (.source (.named (.recheck t.occ t.pos (t.pos - gone t.occ.slot) t.check
           (t.rechecked live.s4 live.s6 live.addrs).check)))
+      | .late (.wildcard occ) pos =>
+          some (.source (.wildcard (coldWildcardRecheckEvent live ⟨occ, pos, .syncedHeld⟩ (pos - gone occ.slot))))
+      | .late (.named occ) pos => some (.source (.named (.recheck occ pos (pos - gone occ.slot) .Held
+          (ExplicitUdpTracked.rechecked live.s4 live.s6 live.addrs ⟨occ, pos, .Held⟩).check)))
+      | .bootstrap _ | .late (.bootstrap _) _ => none
 
 /-- The log of one whole sync from the UDP state `u`. -/
 def publicSourceSyncLog {UM U P Rows Addr : Type} (live : UdpLiveCfg) (u : Udp UM U P Rows Addr)

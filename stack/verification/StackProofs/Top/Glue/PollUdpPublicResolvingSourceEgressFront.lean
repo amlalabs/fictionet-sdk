@@ -26,39 +26,61 @@ structure PublicSourceWire (e : PublicSourceEntry) (check : SourceCheck) (pay : 
   portEq : m.port = e.dstPort
   octetsEq : octetsOf pay m = e.payload
   lenEq : m.len.val = e.payload.length
-  named : NamedCheck check
+  named : e.occ.initializing = false → NamedCheck check
+  boot : e.occ.initializing = true → check = .Unspecified ∨ check = .Revoked
+
+/-- The octets of an entry inside the storage are as many as its length says. -/
+theorem octetsOf_length {pay : List U8} {m : Meta} (bound : m.offset.val + m.len.val ≤ pay.length) :
+    (octetsOf pay m).length = m.len.val := by
+  rw [octetsOf, List.length_take, List.length_drop]; omega
 
 theorem PublicSourceEntry.Match.wire {e : PublicSourceEntry} {c : Cfg} {chosen : Usize}
     {err : Option fictionet_interface_datagrams.SendRefusal} {pay : List U8} {m : Meta} (entry : e.Match pay m)
-    (phase : e.QueuedPhase c chosen err) : ∃ check, PublicSourceWire e check pay m := by
+    (phase : e.QueuedPhase c chosen err) (bound : m.offset.val + m.len.val ≤ pay.length) : ∃ check, PublicSourceWire e check pay m := by
   cases e with
   | wildcard t =>
     obtain ⟨check, queued, w⟩ := entry
-    refine ⟨check, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq, ?_⟩
+    refine ⟨check, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq, fun _ => ?_, fun no => nomatch no⟩
     rcases ColdWildcardPhase.queuedCheck_cases queued with rfl | rfl
     · exact .inl rfl
     · exact .inr (.inl rfl)
   | named t =>
     have w : ExplicitUdpEntry t.occ t.check pay m := entry
-    exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq, ExplicitUdpTracked.QueuedPhase.named phase⟩
+    exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq,
+      fun _ => ExplicitUdpTracked.QueuedPhase.named phase, fun no => nomatch no⟩
+  | bootstrap t =>
+    have w : BootstrapUdpEntry t.occ t.check pay m := entry
+    exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, (octetsOf_length bound).symm.trans (congrArg List.length w.octetsEq),
+      (fun no => nomatch no), fun _ => w.checkOf⟩
+  | late occ pos =>
+    cases occ with
+    | wildcard occ =>
+      have w : ColdWildcardEntryMatch occ .Held pay m := entry
+      exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq, fun _ => .inr (.inl rfl), fun no => nomatch no⟩
+    | named occ =>
+      have w : ExplicitUdpEntry occ .Held pay m := entry
+      exact ⟨_, w.entryEq, w.remoteEq, w.portEq, w.octetsEq, w.lenEq, fun _ => .inr (.inl rfl), fun no => nomatch no⟩
+    | bootstrap _ => exact False.elim entry
 
 theorem PublicSourceWire.specified {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
-    {e : PublicSourceEntry} {check : SourceCheck} {pay : List U8} {m : Meta} (w : PublicSourceWire e check pay m) :
-    unspecOf m.entry = false ∧ ∀ boot : fictionet_layer_udp.BootstrapMode UM,
+    {e : PublicSourceEntry} {check : SourceCheck} {pay : List U8} {m : Meta} (w : PublicSourceWire e check pay m)
+    (ordinary : e.occ.initializing = false) : unspecOf m.entry = false ∧ ∀ boot : fictionet_layer_udp.BootstrapMode UM,
       unspecified_source mem m boot = ok false := by
   refine ⟨?_, fun boot => ?_⟩
-  · rw [w.entryEq]; rcases w.named with rfl | rfl | rfl <;> rfl
+  · rw [w.entryEq]; rcases w.named ordinary with rfl | rfl | rfl <;> rfl
   · unfold unspecified_source
     rw [w.entryEq]
-    rcases w.named with rfl | rfl | rfl <;> simp [bind_ok]
+    rcases w.named ordinary with rfl | rfl | rfl <;> simp [bind_ok]
 
 theorem PublicSourceEntry.isV6_remote (e : PublicSourceEntry) : e.occ.isV6 ↔ ∃ o, e.remote = .V6 o := by
-  cases e with
+  unfold PublicSourceEntry.remote
+  cases e.occ with
   | named t => exact Iff.rfl
+  | bootstrap t => exact ⟨False.elim, fun ⟨_, no⟩ => nomatch no⟩
   | wildcard t =>
-    have family := t.occ.remoteOk
-    change t.occ.family = .v6 ↔ ∃ o, t.occ.remote = .V6 o
-    cases fam : t.occ.family with
+    have family := t.remoteOk
+    change t.family = .v6 ↔ ∃ o, t.remote = .V6 o
+    cases fam : t.family with
     | v4 => rw [fam] at family; obtain ⟨o, eq, _⟩ := family; simp [eq]
     | v6 => rw [fam] at family; obtain ⟨o, eq, _⟩ := family; simp [eq]
 
@@ -101,12 +123,14 @@ private abbrev uRowsFr (mem : memory.Memory UM U P Rows Addr) :=
 theorem PublicSourceEntry.sameIp (e : PublicSourceEntry) (u : UdpState) :
     ∃ addrs, SameIp (e.sendSource u) e.remote addrs := by
   refine sameIp_of_family ?_
-  cases e with
-  | named t => exact t.occ.sameFamily
+  unfold PublicSourceEntry.sendSource PublicSourceEntry.remote
+  cases e.occ with
+  | named t => exact t.sameFamily
+  | bootstrap t => simp [same_family, bootstrapUdpZero, PublicSourceOccurrence.remote]
   | wildcard t =>
-    have family := t.occ.remoteOk
-    change same_family (coldWildcardResolvedAddr t.occ.family u.source4 u.source6) t.occ.remote = _
-    cases fam : t.occ.family with
+    have family := t.remoteOk
+    change same_family (coldWildcardResolvedAddr t.family u.source4 u.source6) t.remote = _
+    cases fam : t.family with
     | v4 => rw [fam] at family; obtain ⟨o, eq, _⟩ := family; rw [eq]; simp [same_family, coldWildcardResolvedAddr]
     | v6 => rw [fam] at family; obtain ⟨o, eq, _⟩ := family; rw [eq]; simp [same_family, coldWildcardResolvedAddr]
 
@@ -152,7 +176,9 @@ theorem PublicSourceBody.front {mem : memory.Memory UM U P Rows Addr} {c : Cfg} 
     obtain rfl := Option.some.inj get
     exact entry
   have entry := same_ e queued rfl head
-  refine ⟨top, entry, entry.wire (b.queuedPhase e queued), fun a v4 => ?_⟩
+  have bound : m.offset.val + m.len.val ≤ pay.val.length :=
+    UdpRing.layout_bounds view.layout (UdpQueue.run m) (List.mem_map.2 ⟨m, List.mem_cons_self, rfl⟩)
+  refine ⟨top, entry, entry.wire (b.queuedPhase e queued) bound, fun a v4 => ?_⟩
   have live : sock.tx.len ≠ 0#usize := fun empty => by
     have := view.len; rw [empty] at this; simp at this
   have wait := b.heads _ sock inside read live
@@ -160,7 +186,7 @@ theorem PublicSourceBody.front {mem : memory.Memory UM U P Rows Addr} {c : Cfg} 
   by_cases none_ : lookups e.slot = .none
   · rw [none_] at wait; exact wait
   · obtain ⟨o, ho, slot, pos, v6⟩ := b.lookupHead _ none_
-    obtain ⟨_, w⟩ := (same_ o ho slot pos).wire (b.queuedPhase o ho)
+    obtain ⟨_, w⟩ := (same_ o ho slot pos).wire (b.queuedPhase o ho) bound
     obtain ⟨x, remote⟩ := o.isV6_remote.mp v6
     rw [w.remoteEq, remote] at v4; cases v4
 
@@ -253,22 +279,66 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
   have member : e.settled ∈ entries.map (·.settled) := List.mem_map_of_mem queued
   have phase := b.queuedPhase _ member
   obtain ⟨_, entry, ⟨check, w⟩, _⟩ := b.front member (by simpa using head) read view
-  obtain ⟨named, notBoot⟩ := w.specified (mem := mem)
+  have len : unit.len.val = 8 + e.settled.payload.length := by
+    have add := UScalar.add_equiv HEADER m.len
+    rw [total] at add
+    rw [add.2.1, UdpLayerSend.header_val, w.lenEq]
+  have finish : source = e.settled.sendSource s →
+      (e.settled.fromHost → toAddress (e.settled.sendSource s) ∈ hostAddressesOf c) →
+      initializing = e.settled.occ.initializing → e.settled.Asked c s unit := by
+    rintro rfl held rfl
+    unfold send_of at request
+    rw [w.entryEq] at request
+    obtain ⟨_, _, request⟩ := Library.bind_ok_inv request
+    have fields := Library.ok_inj request
+    exact ⟨len, by rw [← fields], held, by rw [← fields]; exact w.remoteEq, by rw [← fields], by rw [← fields],
+      by rw [← fields], by rw [← fields], by rw [← fields]⟩
+  cases zero_ : e.settled.occ.initializing with
+  | true =>
+    cases e with
+    | wildcard _ | named _ => cases zero_
+    | late occ _ =>
+      cases occ with
+      | wildcard _ | named _ => cases zero_
+      | bootstrap _ => exact False.elim entry
+    | bootstrap t =>
+      have match_ : BootstrapUdpEntry t.occ t.check pay.val m := entry
+      have on : c.boot = .Acquiring := phase
+      obtain ⟨_, off, _⟩ | ⟨rfl, rfl, _⟩ := case_
+      · have no := off _ b.boot.mode
+        rw [on, match_.entryEq] at no
+        rcases match_.checkOf with is_ | is_ <;> rw [is_] at no <;> cases no
+      · exact finish match_.localEq False.elim rfl
+  | false =>
+  obtain ⟨named, notBoot⟩ := w.specified (mem := mem) zero_
   obtain ⟨rfl, _, resolves⟩ | ⟨_, _, isBoot, _⟩ := case_
   swap
   · rw [w.entryEq] at isBoot
-    rcases w.named with rfl | rfl | rfl <;> cases isBoot
+    rcases w.named zero_ with rfl | rfl | rfl <;> cases isBoot
   have config := b.config
   have sendable := ready.sendable _ sock met pay m rest at_ read view (by rw [named]; rfl)
   obtain ⟨_, again, sendableIff⟩ := sendable_spec mem s m
   obtain rfl := Library.ok_inj (again.symm.trans sendable)
   obtain ⟨origin, _⟩ := sendableIff.mp rfl
   -- The address native code resolved, and that the host has it.
-  obtain ⟨rfl, held⟩ : source = e.settled.sendSource s ∧ toAddress (e.settled.sendSource s) ∈ hostAddressesOf c := by
+  obtain ⟨from_, held⟩ : source = e.settled.sendSource s ∧
+      (e.settled.fromHost → toAddress (e.settled.sendSource s) ∈ hostAddressesOf c) := by
     cases e with
+    | bootstrap _ => cases zero_
+    | late occ _ =>
+      refine ⟨?_, False.elim⟩
+      cases occ with
+      | bootstrap _ => cases zero_
+      | wildcard occ =>
+        have wild : ColdWildcardEntryMatch occ .Held pay.val m := entry
+        rw [wild.localEq, coldWildcard_resolved_eq] at resolves; exact (Library.ok_inj resolves).symm
+      | named occ =>
+        have named : ExplicitUdpEntry occ .Held pay.val m := entry
+        rw [named.localEq, resolved_of_nonzero _ _ _ occ.nonzero] at resolves
+        exact (Library.ok_inj resolves).symm
     | wildcard t =>
       obtain ⟨chk, queued, wild⟩ := entry
-      refine ⟨?_, ?_⟩
+      refine ⟨?_, fun _ => ?_⟩
       · rw [wild.localEq, coldWildcard_resolved_eq] at resolves; exact (Library.ok_inj resolves).symm
       · change toAddress (coldWildcardResolvedAddr t.occ.family s.source4 s.source6) ∈ _
         rw [config.source4, config.source6]
@@ -288,7 +358,7 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
     | named t =>
       have named : ExplicitUdpEntry t.occ t.check pay.val m := entry
       have phase : t.QueuedPhase c := phase
-      refine ⟨?_, ?_⟩
+      refine ⟨?_, fun _ => ?_⟩
       · rw [named.localEq, resolved_of_nonzero _ _ _ t.occ.nonzero] at resolves
         exact (Library.ok_inj resolves).symm
       · change toAddress t.occ.source ∈ _
@@ -304,16 +374,7 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
           rw [named.localEq, config.source4, config.source6,
             source_ok_false_of_not_mem_hostAddressesOf t.occ.nonzero absent] at own
           cases Library.ok_inj own
-  have len : unit.len.val = 8 + e.settled.payload.length := by
-    have add := UScalar.add_equiv HEADER m.len
-    rw [total] at add
-    rw [add.2.1, UdpLayerSend.header_val, w.lenEq]
-  unfold send_of at request
-  rw [w.entryEq] at request
-  obtain ⟨_, _, request⟩ := Library.bind_ok_inv request
-  have fields := Library.ok_inj request
-  exact ⟨len, by rw [← fields], held, by rw [← fields]; exact w.remoteEq, by rw [← fields], by rw [← fields],
-    by rw [← fields], by rw [← fields], by rw [← fields]⟩
+  exact finish from_ held zero_.symm
 
 /-- The SEND of the ordinary packet first on the chosen row. -/
 theorem PublicSourceState.ordinary_selected {mem : memory.Memory UM U P Rows Addr}

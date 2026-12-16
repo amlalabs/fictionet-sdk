@@ -31,6 +31,18 @@ theorem ipNativeEvolvedStep_reasm_entry
       (Whole.hostStep_iff nonConfig).2 took
     have entries := hostStep_reasm_entry native
     exact entries
+  | taken e lookup address sg4 sg6 =>
+    obtain ⟨nonConfig, _, _, _, _, q, took, rfl⟩ := step
+    cases error : sendsError6 e with
+    | true => exact fun _ held => .inl (takenStep_error_reasm error took _ held)
+    | false =>
+      have entries := hostStep_reasm_entry ((Whole.hostStep_iff (H := .fixed _) nonConfig).2
+        (takenStep_plain error took))
+      exact entries
+  | setting _ =>
+    intro kr held
+    rw [(IpSettingStep.kept step).reasm] at held
+    exact Or.inl held
   | routedWrap4 _ _ _ _ _ =>
     have hre := (ipEvolvedStep_routedWrap4_frame_fields step).2.2.2.2.1
     intro kr held
@@ -96,6 +108,14 @@ theorem ipNativeEvolvedStep_v6_transport_origin
       (Whole.hostStep_iff nonConfig).2 took
     have origin := hostStep_v6_transport_origin native (pr' := pr) source
     exact origin made
+  | taken e lookup address sg4 sg6 =>
+    obtain ⟨nonConfig, _, _, _, _, q, took, rfl⟩ := step
+    cases error : sendsError6 e with
+    | true => cases e <;> first | (cases error; done) | cases made
+    | false =>
+      have origin := hostStep_v6_transport_origin ((Whole.hostStep_iff (H := .fixed _) nonConfig).2
+        (takenStep_plain error took)) (pr' := pr) source
+      exact origin made
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step
     cases made

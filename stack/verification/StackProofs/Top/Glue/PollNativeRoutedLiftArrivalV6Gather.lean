@@ -476,8 +476,8 @@ def RoutedV6Held.ofCleared
 def V6HeldEvolved.toNative
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (held : V6HeldEvolved c e4 e6 r4 r6 g4 g6 s q) : V6HeldNative c e4 e6 r4 r6 g4 g6 s q :=
+    {s : StackDriven.IpState R MB} {q : Whole.State} {wide : HostConfig}
+    (held : V6HeldEvolved c e4 e6 r4 r6 g4 g6 s q wide) : V6HeldNative c e4 e6 r4 r6 g4 g6 s q wide :=
   {
     rCfg := held.rCfg, rCfgTimeout := held.rCfgTimeout, idx := held.idx, k := held.k
     r := held.r, n := held.n, z := held.z, body := held.body
@@ -622,7 +622,8 @@ event followed by nothing, by the end of its reassembly, or by a hold. -/
 def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (s : StackDriven.IpState R MB) (q : Whole.State) (a : RoutedV6IcmpArrival) (s' : StackDriven.IpState R MB) : Prop :=
+    (s : StackDriven.IpState R MB) (q : Whole.State) (a : RoutedV6IcmpArrival) (s' : StackDriven.IpState R MB)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop :=
   let cfg := hostOf c e4 e6 g4 g6
   let reads := Whole.whole (.fixed cfg) ipChoices
   let selected (sg6 : Option U128) := ∀ gw, sg6 = some gw →
@@ -633,21 +634,23 @@ def ClearedGather6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     ((s1 = s ∧ q0 = q) ∨ (s1.host.now.val = t ∧ ∃ k owe sg6, selected sg6 ∧
       Whole.Step (hostConfigWithStatic cfg none sg6) ipChoices q (.expireReasm6 t k owe) q0)) ∧
     ((a = .Done ∧ s' = s1 ∧ kept s1 q0 ∧
-      Whole.Step cfg ipChoices q0 (.recv6 (wire p.val) (castOf cast != .unicast) .none) q0) ∨
+      Whole.Step wide ipChoices q0 (.recv6 (wire p.val) (castOf cast != .unicast) .none) q0) ∨
      (s'.host.now.val = t ∧ ∃ q1 ev pos field,
-      Whole.Frag6Ev t (wire p.val) (castOf cast != .unicast) pos field ev ∧ Whole.Step cfg ipChoices q0 ev q1 ∧
+      Whole.Frag6Ev t (wire p.val) (castOf cast != .unicast) pos field ev ∧ Whole.Step wide ipChoices q0 ev q1 ∧
       ((a = .Done ∧ kept s' q1) ∨
        (a = .Done ∧ ∃ ag qa ends sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧ ReasmEnd6 ends ∧ ¬ ends.Reconfig ∧
-          selected sg6 ∧ Whole.Step (hostConfigWithStatic cfg none sg6) ipChoices qa ends q2 ∧
+          selected sg6 ∧
+          TakenStep (hostConfigWithStatic wide none sg6) (hostConfigWithStatic cfg none sg6) ipChoices qa ends q2 ∧
           reads.below ends = [] ∧ reads.above ends = [] ∧ reads.up ends = [] ∧ reads.down ends = [] ∧
           (reads.time ends = none ∨ reads.time ends = some t) ∧ (sg6 ≠ none → reads.time ends = some t) ∧ kept s' q2) ∨
-       (a = .Held ∧ Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' q1)))))
+       (a = .Held ∧ Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' q1 wide)))))
 
 /-- The two checked gathering theorems cover every native MTU. -/
-theorem cleared_gather6
+theorem cleared_gather6_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
+    {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -657,9 +660,10 @@ theorem cleared_gather6
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (fragment : header.tail = .Fragment offset)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val)) :
     ∃ a s', v6.gather (ipMem R MB) s now cast p header offset = ok (a, s') ∧
-      ClearedGather6 c e4 e6 r4 r6 g4 g6 now.val cast p s q a s' := by
+      ClearedGather6 c e4 e6 r4 r6 g4 g6 now.val cast p s q a s'
+        (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) := by
   obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
   have long : 40 ≤ p.length := by simpa [wire_length] using wf.1
   have time : now.val = max now.val s.host.now.val := (Nat.max_eq_left admitted).symm
@@ -668,7 +672,7 @@ theorem cleared_gather6
     · rfl
     · exact Nat.le_antisymm admitted (Nat.le_of_not_lt later)
   by_cases normal : 576 ≤ c.mtu.val
-  · obtain ⟨a, s', post⟩ := v6_gather_evolved s q (inv.toEvolved (Or.inl normal)) entries unfinished now now.val time
+  · obtain ⟨a, s', post⟩ := v6_gather_taking fits s q (inv.toEvolved (Or.inl normal)) entries unfinished now now.val time
       bounded cast p header offset decode fragment long wf.2.1 addressed source destination
     refine ⟨a, s', post.gather_ok, ?_⟩
     obtain ⟨s1, q0, pre, first, inv1, entries1, _, body⟩ := post.arrival
@@ -684,10 +688,16 @@ theorem cleared_gather6
         rcases rest with ⟨inv2, entries2, _⟩ | ⟨ag, qa, ends, sg6, q2, aged, silent⟩
         · exact Or.inl ⟨done, inv2.toNative, entries2⟩
         · exact Or.inr (Or.inl ⟨done, ag, qa, ends, sg6, q2, aged, silent.reasm6_end, silent.not_reconfig, silent.route_ok,
-            silent.step, silent.below, silent.above, silent.up, silent.down, silent.time, silent.time_if_routed,
+            silent.takes, silent.below, silent.above, silent.up, silent.down, silent.time, silent.time_if_routed,
             silent.inv.toNative, silent.table⟩)
       · exact Or.inr ⟨time1, q1, ev, _, _, frag, step, Or.inr (Or.inr ⟨held, ⟨payload.toNative⟩⟩)⟩
-  · obtain ⟨a, s', post⟩ := v6_gather_native_of_lt_576 s q inv (Nat.lt_of_not_le normal) entries unfinished now now.val time
+  · obtain ⟨empty, _⟩ := inv.e6_nil_and_v6_len_zero_of_lt_1280 (by omega)
+    obtain rfl : taken6 = none := by
+      cases taken6 with
+      | none => rfl
+      | some _ => exact absurd empty (fits.router rfl)
+    simp only [hostConfigTaking_none] at addressed ⊢
+    obtain ⟨a, s', post⟩ := v6_gather_native_of_lt_576 s q inv (Nat.lt_of_not_le normal) entries unfinished now now.val time
       bounded cast p header offset decode fragment long wf.2.1 addressed source destination
     refine ⟨a, s', post.gather_ok, ?_⟩
     have plain : hostConfigWithStatic (hostOf c e4 e6 g4 g6) none none = hostOf c e4 e6 g4 g6 := by
@@ -705,9 +715,30 @@ theorem cleared_gather6
         rcases rest with ⟨inv2, entries2⟩ | ⟨ag, qa, ends, q2, aged, silent⟩
         · exact Or.inl ⟨done, inv2, entries2⟩
         · exact Or.inr (Or.inl ⟨done, ag, qa, ends, none, q2, aged, silent.reasm6_end, silent.not_reconfig,
-            (fun _ none => by cases none), by rw [plain]; exact silent.step, silent.below, silent.above, silent.up, silent.down,
+            (fun _ none => by cases none), by rw [plain]; exact takenStep_self.2 silent.step, silent.below, silent.above, silent.up, silent.down,
             silent.time, (fun no => absurd rfl no), silent.inv, silent.table⟩)
       · exact Or.inr ⟨time1, q1, ev, _, _, frag, step, Or.inr (Or.inr ⟨held, payload⟩)⟩
+
+/-- The same with nothing taken in. -/
+theorem cleared_gather6
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (unfinished : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (now : U64) (bounded : now.val < U64.max) (admitted : s.host.now.val ≤ now.val)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header))
+    (fragment : header.tail = .Fragment offset)
+    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    ∃ a s', v6.gather (ipMem R MB) s now cast p header offset = ok (a, s') ∧
+      ClearedGather6 c e4 e6 r4 r6 g4 g6 now.val cast p s q a s' := by
+  have law := cleared_gather6_taking (TakenAddress.fits6_none e6) inv entries unfinished now bounded admitted cast p
+    header offset decode fragment (by rw [hostConfigTaking_none]; exact addressed)
+  rwa [hostConfigTaking_none] at law
 
 /-- Native gathering of an addressed fragment on the live routed state: the
 actual result, the exact model run that ends at it, and what it keeps. -/
@@ -790,7 +821,8 @@ theorem native_v6_gather_routed
     · exact ⟨.Done, _, _, _, actual, { run := run1, slot := slot, outcome := Or.inl ⟨rfl, restore kept, entries1, Or.inr time1⟩ }⟩
     · obtain ⟨agedRuns, routesA⟩ := agedRun6_withRoutes rs aged
       have run2 := run1.age host agedRuns aged.silent (by exact rfl)
-      obtain ⟨lifted2, _⟩ := step_end6_withRoutes (routes := rs) (routesA.trans (routes1.trans routes0)) step2 ending
+      obtain ⟨lifted2, _⟩ := step_end6_withRoutes (routes := rs) (routesA.trans (routes1.trans routes0))
+        (takenStep_self.1 step2) ending
       have run3 := run2.snoc (H := H) host ends sg6 ordinary2 selected routed2 lifted2 rfl above2 up2 down2 timed2
       rw [below2, List.append_nil] at run3
       exact ⟨.Done, _, _, _, actual, { run := run3, slot := slot, outcome := Or.inl ⟨rfl, restore kept, entries2, Or.inr time1⟩ }⟩
@@ -800,6 +832,7 @@ theorem native_v6_gather_routed
 #print axioms v6_gather_v4Slot
 #print axioms v6_gather_clearV4
 #print axioms IpNativeRoutedInv.restore_v6
+#print axioms cleared_gather6_taking
 #print axioms cleared_gather6
 #print axioms native_v6_gather_routed
 

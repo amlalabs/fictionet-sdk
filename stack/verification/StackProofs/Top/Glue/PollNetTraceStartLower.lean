@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollNetTraceStartTcp
 import StackProofs.Top.Glue.PollNetTraceStartReceivePolicy
 import StackProofs.Top.Glue.PollPublicRouteLifecycleRoutes
+import StackProofs.Top.Glue.PollUdpAnyIpCopied
 
 /-! # The reached state a public trace starts from
 
@@ -130,14 +131,11 @@ theorem public_net_start_reached_of_udp {state : p.State} (start : PublicNetStar
           ready := ready
           sources := by rw [← fresh] at valid; exact ⟨valid.1, valid.2, valid.3, valid.4⟩
           anyIpCopied := by
-            have copied : (addressListsOf start.fresh.stack.addresses).any_ip = false := valid.5
+            have copied := iface_new_any_ip start.ifaceNew
             have read := congrArg Stack.addresses fresh
             rw [← read] at copied
-            have config := ipAt.inv.shadowRouted.cfgEq
-            have off := ipAt.inv.shadowRouted.cfgOk.any_ip_off
-            rw [← config] at off
             rw [ipEq]
-            exact copied.trans off.symm
+            exact copied
           medium := mediumEq
           marked := by
             have read := congrArg Stack.config_gen fresh

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
+import StackProofs.Top.Glue.PollEntryIpTakenRuns
 
 /-! Pure run theory for `ipEvolvedRfc`: run inversion, `SpecInv`, determinism
 (`ipEvolvedRuns_det`), `Overdue` monotonicity, `step_keeps_entry`, exact
@@ -75,6 +76,7 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
   cases e with
   | normal ev => obtain ⟨q', hst, rfl⟩ := hs; exact IpLayerRuns.specInv_hostStep hinv hst
   | routed ev _ sg4 sg6 => obtain ⟨_, _, _, _, q', hst, rfl⟩ := hs; exact IpLayerRuns.specInv_step hinv hst
+  | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs; exact takenStep_specInv hinv hst
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hre, hhe, _⟩ := ipEvolvedStep_routedWrap4_frame_fields hs
     exact IpLayerRuns.specInv_frame hinv hre hhe
@@ -82,6 +84,7 @@ theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, _, hre, hhe, _⟩ := ipEvolvedStep_routedWrap6_frame_fields hs
     exact IpLayerRuns.specInv_frame hinv hre hhe
   | commit _ => obtain ⟨_, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
+  | setting _ => exact IpLayerRuns.specInv_frame hinv (IpSettingStep.kept hs).reasm (IpSettingStep.kept hs).heldKey
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredExpire4 _ k _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_remove hinv k rfl rfl
@@ -95,29 +98,62 @@ theorem ipEvolvedRuns_specInv {l : List IpEvolvedEv} {st : IpEvolvedState}
   | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.1
   | snoc _ hs ih => exact ipEvolvedStep_specInv ih hs
 
-/-- No event so far changes `any_ip`, the joined groups or the reassembly timeout. -/
+/-- `any_ip` after an event. -/
+def IpEvolvedEv.anyIpAfter (old : Bool) : IpEvolvedEv → Bool
+  | .setting (.anyIp on _) => on
+  | _ => old
+
+/-- The IPv4 groups joined after an event. -/
+def IpEvolvedEv.groups4After (old : List U32) : IpEvolvedEv → List U32
+  | .setting (.group change) => change.groups4
+  | _ => old
+
+/-- The IPv6 groups joined after an event. -/
+def IpEvolvedEv.groups6After (old : List U128) : IpEvolvedEv → List U128
+  | .setting (.group change) => change.groups6
+  | _ => old
+
+/-- An event with a time of its own is no setting call, and leaves every setting as it was. -/
+theorem ipEvolvedTime_not_setting {e : IpEvolvedEv} {t : Nat} (timed : ipEvolvedTime c₀ e = some t)
+    (ev : IpSettingEv) : e ≠ .setting ev := fun same => by subst same; cases timed
+
+/-- What each event writes to the settings. -/
 theorem ipEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (hs : IpEvolvedStep c₀ st e st') :
-    st'.anyIp = st.anyIp ∧ st'.groups4 = st.groups4 ∧ st'.groups6 = st.groups6 ∧
+    st'.anyIp = e.anyIpAfter st.anyIp ∧ st'.groups4 = e.groups4After st.groups4 ∧
+      st'.groups6 = e.groups6After st.groups6 ∧
       st'.timeout4 = st.timeout4 ∧ st'.kept4 = st.kept4 ∧ st'.leastTimeout4 = st.leastTimeout4 := by
   cases e with
   | normal _ => obtain ⟨_, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | routed _ _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | taken _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hc⟩ := hs
-    rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | routedWrap6 _ _ _ => obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ <;>
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | routedWrap6 _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | commit _ => obtain ⟨_, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | setting ev =>
+    cases ev with
+    | anyIp => obtain ⟨_, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | group => obtain ⟨_, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | configuredExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | configuredExpire4 _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | configuredReconfig6 _ _ _ _ _ =>
     obtain ⟨_, _, hc⟩ := hs
     rcases hc with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
+/-- The settings of a run's state: `any_ip` and the groups are those its events wrote, one
+after another, from the start's. -/
 theorem ipEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) :
-    st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
+    st.anyIp = l.foldl IpEvolvedEv.anyIpAfter c₀.any_ip ∧
+      st.groups4 = l.foldl IpEvolvedEv.groups4After g4 ∧
+      st.groups6 = l.foldl IpEvolvedEv.groups6After g6 ∧
       st.timeout4 = c₀.reassembly_timeout_ms ∧ st.kept4 = [] ∧
       st.leastTimeout4 = c₀.reassembly_timeout_ms := by
   induction h with
@@ -125,7 +161,8 @@ theorem ipEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState}
   | snoc _ hs ih =>
     obtain ⟨a, b, c, d, e, f⟩ := ipEvolvedStep_settings hs
     obtain ⟨a', b', c', d', e', f'⟩ := ih
-    exact ⟨a.trans a', b.trans b', c.trans c', d.trans d', e.trans e', f.trans f'⟩
+    simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
+    exact ⟨by rw [a, a'], by rw [b, b'], by rw [c, c'], d.trans d', e.trans e', f.trans f'⟩
 
 /-- The timeout of a run's state is the one the host was built with. -/
 theorem ipEvolvedRuns_timeout {l : List IpEvolvedEv} {st : IpEvolvedState}
@@ -159,6 +196,10 @@ private theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolve
     rw [hCfg] at hs1
     obtain ⟨a, b⟩ := IpLayerRuns.step_det hpw hre hhe hs1 hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, by rw [Whole.step_six hs1, Whole.step_six hs2, hsi]⟩
+  | taken ev _ address sg4 sg6 =>
+    obtain ⟨_, _, _, _, _, q1', hs1, rfl⟩ := h1; obtain ⟨_, _, _, _, _, q2', hs2, rfl⟩ := h2
+    obtain ⟨a, b⟩ := takenStep_det (by rw [hCfg]) hpw hre hhe hs1 hs2
+    exact ⟨hgw, he4, hr4, hr6, a, b, by rw [takenStep_six hs1, takenStep_six hs2, hsi]⟩
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := ipEvolvedStep_routedWrap4_frame_fields h1
     obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap4_frame_fields h2
@@ -171,6 +212,12 @@ private theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolve
       by rw [e1, e2, hre], by rw [f1, f2, hhe], by rw [g1, g2, hsi]⟩
   | commit _ =>
     obtain ⟨_, rfl⟩ := h1; obtain ⟨_, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, hre, hhe, rfl⟩
+  | setting _ =>
+    have a := IpSettingStep.kept h1
+    have b := IpSettingStep.kept h2
+    exact ⟨by rw [a.gateway4, b.gateway4, hgw], by rw [a.addrs4, b.addrs4, he4],
+      by rw [a.routes4, b.routes4, hr4], by rw [a.routes6, b.routes6, hr6],
+      by rw [a.reasm, b.reasm, hre], by rw [a.heldKey, b.heldKey, hhe], by rw [a.six, b.six, hsi]⟩
   | configuredOut _ _ =>
     obtain ⟨_, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, hre, hhe, hsi⟩
@@ -246,6 +293,16 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
         rw [IpEvolvedState.timeout_eq] at hl; exact hl⟩
     obtain ⟨k, r, hm, hu, hl⟩ := IpLayerRuns.overdue_mono hst ht hov'
     exact ⟨k, r, hm, hu, by rw [hostConfigWithStatic_timeout] at hl; exact hl⟩
+  | taken ev _ address sg4 sg6 =>
+    obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs
+    have same (k : Key) : FictionetSpec.Ip.Host.timeout
+        (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address) k =
+          FictionetSpec.Ip.Host.timeout (st.hostConfig c₀) k := by
+      rw [hostConfigTaking_timeout, hostConfigWithStatic_timeout]
+    obtain ⟨k, r, hm, hu, hl⟩ := takenStep_overdue hst ht (by
+      obtain ⟨k, r, hm, hu, hl⟩ := hov
+      exact ⟨k, r, hm, hu, by rw [same]; exact hl⟩)
+    exact ⟨k, r, hm, hu, by rw [same] at hl; exact hl⟩
   | routedWrap4 _ _ _ _ _ =>
     exact ipEvolved_overdue_congr (ipEvolvedStep_settings hs).2.2.2.1
       (ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1 hov
@@ -253,6 +310,8 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
     exact ipEvolved_overdue_congr (ipEvolvedStep_settings hs).2.2.2.1
       (ipEvolvedStep_routedWrap6_frame_fields hs).2.2.2.2.1 hov
   | commit _ => obtain ⟨_, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl rfl hov
+  | setting _ =>
+    exact ipEvolved_overdue_congr (IpSettingStep.kept hs).timeout4 (IpSettingStep.kept hs).reasm hov
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl rfl hov
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl rfl hov
   | configuredExpire4 _ _ _ =>
@@ -327,11 +386,22 @@ theorem ipEvolved_step_keeps_entry {st st' : IpEvolvedState} {e : IpEvolvedEv}
         hnot te hte (by
           obtain ⟨k1, r1, hm1, hu1, hl1⟩ := hov
           exact ⟨k1, r1, hm1, hu1, by rw [hostConfigWithStatic_timeout] at hl1; exact hl1⟩)
+  | taken ev _ address sg4 sg6 =>
+    obtain ⟨_, _, _, _, _, q', hst, rfl⟩ := hs
+    have same (k : Key) : FictionetSpec.Ip.Host.timeout
+        (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address) k =
+          FictionetSpec.Ip.Host.timeout (st.hostConfig c₀) k := by
+      rw [hostConfigTaking_timeout, hostConfigWithStatic_timeout]
+    exact takenStep_keeps_entry hinv hst hmem hun hsound (by rw [same]; exact hlateCfg) hfrom
+      fun te hte hov => hnot te hte (by
+        obtain ⟨k1, r1, hm1, hu1, hl1⟩ := hov
+        exact ⟨k1, r1, hm1, hu1, by rw [same] at hl1; exact hl1⟩)
   | routedWrap4 _ _ _ _ _ =>
     rw [(ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1]; exact hmem
   | routedWrap6 _ _ _ =>
     rw [(ipEvolvedStep_routedWrap6_frame_fields hs).2.2.2.2.1]; exact hmem
   | commit _ => obtain ⟨_, rfl⟩ := hs; exact hmem
+  | setting _ => rw [(IpSettingStep.kept hs).reasm]; exact hmem
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact hmem
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact hmem
   | configuredExpire4 now _ _ =>

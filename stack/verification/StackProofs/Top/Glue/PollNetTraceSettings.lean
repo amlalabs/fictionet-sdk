@@ -24,10 +24,9 @@ theorem PublicLowerReached.any_ip_off {s : p.Iface} {m : PublicModel p} (lower :
   have config : s.stack.ip.host.config = _ := at_.inv.shadowRouted.cfgEq
   rw [config]; exact at_.inv.shadowRouted.cfgOk.any_ip_off
 
-/-- While the IP relation has `any_ip` off, so has the stack's copy. -/
+/-- The addresses a reached state copies to the sockets are ones UDP can have, with `any_ip` on or off. -/
 theorem PublicLowerReached.sourcesValid {s : p.Iface} {m : PublicModel p} (lower : PublicLowerReached p s m) :
-    StackUdpSourcesValid s.stack :=
-  ⟨lower.sources.1, lower.sources.2, lower.sources.3, lower.sources.4, lower.anyIpCopied.trans lower.any_ip_off⟩
+    StackUdpSourcesValid s.stack := lower.sources
 
 /-- `any_ip` on. -/
 theorem setAnyIp_no_law {next : Stack p.R p.MB}

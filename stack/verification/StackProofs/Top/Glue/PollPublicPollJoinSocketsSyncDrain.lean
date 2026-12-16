@@ -48,10 +48,7 @@ theorem PublicSourceDrop.shown {d : PublicSourceDrop} {send : PublicUdpSend} (ro
 theorem PublicUdpOrdinalPosition.Holds.slot {send : PublicUdpSend} {place : PublicUdpOrdinalPosition}
     (holds : place.Holds send) : place.slot = send.slot := by
   cases place with
-  | source e =>
-    cases e with
-    | wildcard t => exact (show t.occ.Sends send from holds).slot
-    | named t => exact (show t.occ.Sends send from holds).slot
+  | source e => exact PublicSourceOccurrence.Sends.slot (occ := e.occ) holds
   | ordinary => exact holds.1
   | bootstrap => exact holds
 

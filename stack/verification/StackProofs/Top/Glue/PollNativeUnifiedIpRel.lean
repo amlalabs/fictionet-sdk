@@ -168,8 +168,7 @@ theorem IpNativeUnifiedRel.stack_copied_udpSourcesValid
   subst s4; subst s6; rw [Array.val_to_slice] at take4 take6
   have take4' : source.ip.host.v4.val.take source.ip.host.v4_len.val = _ := take4
   have take6' : source.ip.host.v6.val.take source.ip.host.v6_len.val = _ := take6
-  have hCfgEq : source.ip.host.config = _ := inv.cfgEq
-  exact stack_copied_udpSourcesValid_of_readback (by rw [hCfgEq]; exact inv.anyIpOff)
+  exact stack_copied_udpSourcesValid_of_addresses
     (by simpa only [liveAddrs4, take4'] using inv.cfgOk.addrs4_ok)
     (by simpa only [liveAddrs6, take6'] using fun e he => (inv.cfgOk.addrs6_ok e he).2.1) hCopy
 

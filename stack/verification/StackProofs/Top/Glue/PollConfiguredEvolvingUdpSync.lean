@@ -35,8 +35,7 @@ theorem StackUdpSourcesValid.targetCfgOk
   unfold nativeUdpSourceTarget
   dsimp only
   rw [primary]
-  exact ⟨capacity, valid.s4_not_group, valid.s6_not_group, valid.addrs4,
-    valid.addrs6_not_group, valid.no_any_ip⟩
+  exact ⟨capacity, valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group⟩
 
 /-- Compatibility is checked against the modeled queue reached by the two
 native error drains and size update in this synchronization call. -/
@@ -133,15 +132,14 @@ theorem stagedUdpSyncBatchStep_of_evolvedUdp
     ready socket (readySources ready socket stable) ⟨log, stable⟩ returned
 
 /-- Copying current, valid IP addresses produces the native UDP source invariant
-independently of the device MTU. -/
-theorem stack_copied_udpSourcesValid_of_readback
+independently of the device MTU and of `any_ip`. -/
+theorem stack_copied_udpSourcesValid_of_addresses
     {R MB : Usize} {before out : Stack R MB}
-    (anyIpOff : before.ip.host.config.any_ip = false)
     (v4 : ∀ e ∈ liveAddrs4 before.ip, Addr4Ok (liveAddrs4 before.ip) e)
     (v6 : ∀ e ∈ liveAddrs6 before.ip, e.address.val / 2 ^ 120 ≠ 255)
     (returned : Stack.copied before = ok out) :
     StackUdpSourcesValid out := by
-  apply stack_copied_udpSourcesValid anyIpOff ?_ ?_ returned
+  apply stack_copied_udpSourcesValid ?_ ?_ returned
   · intro i withinArray stored _
     let entry := before.ip.host.v4.val[i]'stored
     have within : i < (before.ip.host.v4.val.take before.ip.host.v4_len.val).length := by
@@ -189,7 +187,7 @@ theorem IpNativeEvolvedInv.stack_copied_udpSourcesValid
   subst s4
   subst s6
   rw [Array.val_to_slice] at take4 take6
-  exact stack_copied_udpSourcesValid_of_readback (by rw [inv.cfgEq]; exact inv.anyIpOff)
+  exact stack_copied_udpSourcesValid_of_addresses
     (by simpa only [liveAddrs4, take4] using inv.cfgOk.addrs4_ok)
     (by simpa only [liveAddrs6, take6] using fun e he => (inv.cfgOk.addrs6_ok e he).2.1)
     returned
@@ -222,7 +220,7 @@ theorem StackUdpSourcesValid.sync_link_due
     (returned : Stack.sync_link_due before = ok out) : StackUdpSourcesValid out := by
   rw [StackEffect.sync_link_due_eq] at returned
   split at returned <;> cases Library.ok_inj returned <;>
-    exact ⟨valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group, valid.no_any_ip⟩
+    exact ⟨valid.s4_not_group, valid.s6_not_group, valid.addrs4, valid.addrs6_not_group⟩
 
 /-- Preserve source validity through the exact native route-configuration
 result. The successful branch reads the returned IP state before the cache
@@ -321,7 +319,7 @@ theorem IpNativeEvolvedRel.sync6_udpSourcesValid
 #print axioms stagedUdpSyncBatchStep_of_evolvedUdp
 #print axioms stagedUdpSyncBatchStep_of_evolvedUdp_sources
 #print axioms stagedUdpSyncBatchStep_of_evolvedUdp_survivors
-#print axioms stack_copied_udpSourcesValid_of_readback
+#print axioms stack_copied_udpSourcesValid_of_addresses
 #print axioms IpNativeEvolvedInv.stack_copied_udpSourcesValid
 #print axioms IpNativeEvolvedRel.stack_copied_udpSourcesValid
 #print axioms IpEvolvedRel.stack_copied_udpSourcesValid

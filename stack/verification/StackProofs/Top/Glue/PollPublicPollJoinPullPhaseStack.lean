@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
+import StackProofs.Top.Glue.PollUdpAnyIpCopied
 
 /-! # The reports of the transports, and the stack's copy of IP's addresses -/
 
@@ -82,11 +83,9 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : Stack p.R 
     have sources : StackUdpSourcesValid copied :=
       (IpNativeUnifiedRel.stack_copied_udpSourcesValid (source := unlimitedStack before.ifaceState.stack)
         (copied := unlimitedStack copied) at_.lower.lower.ip (copied_unlimited copy).1).of_cache_eq rfl rfl
-    have off : copied.ip.host.config.any_ip = false := by
-      rw [ip]; exact ipNativeUnified_any_ip_off at_.lower.lower.ip
     have lower : PublicLowerReached p { before.ifaceState with stack := copied } m := by
       obtain ⟨lower, ready, _, _, medium, _, deviceMtu, maxTime, timeRead, installed, owed⟩ := at_.lower
-      refine ⟨?_, ⟨?_, ?_, ?_⟩, sources.addressValidity, sources.no_any_ip.trans off.symm, ?_,
+      refine ⟨?_, ⟨?_, ?_, ?_⟩, sources, (stack_copied_any_ip copy).trans (by rw [ip]), ?_,
         stack_copied_config_gen_marked copy, deviceMtu, ?_, ?_, ?_, ?_⟩
       · rcases lower with staged | aligned
         · refine .inl ⟨?_, ?_, ?_, ?_⟩

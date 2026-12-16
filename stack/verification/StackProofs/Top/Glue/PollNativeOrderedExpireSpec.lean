@@ -101,7 +101,7 @@ theorem ipOrderedEvolvedStep_imp_native {c₀ : Config}
       · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hloc⟩))
       · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr hno)⟩))
     · exact Or.inr hrep
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     unfold IpOrderedEvolvedStep at h
     exact ipEvolvedStep_imp_native h
@@ -129,7 +129,7 @@ theorem ipNativeOrderedEvolvedStep_iff_ordered_of_ge_96 {c₀ : Config}
         · exact absurd hnat (expire4NativeSilence_false_of_ge_96 h96 z)
         · exact Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr hno⟩))
       · exact Or.inr hrep
-    | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
+    | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
     | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
       unfold IpNativeOrderedEvolvedStep at h
       exact (ipNativeEvolvedStep_iff_evolved_of_ge_96 h96 st _ st').mp h
@@ -169,7 +169,7 @@ theorem ipOrderedEvolvedStep_nil_iff {c₀ : Config}
         first
         | exact (orderedExpire4ReplyOk_nil_iff c₀ _ st.routes6 st.q.paths now z owe).mp hrep
         | exact (orderedExpire4ReplyOk_nil_iff c₀ _ st.routes6 st.q.paths now z owe).mpr hrep
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact Iff.rfl
 
@@ -202,7 +202,7 @@ theorem ipNativeOrderedEvolvedStep_nil_iff {c₀ : Config}
         first
         | exact (orderedExpire4ReplyOk_nil_iff c₀ _ st.routes6 st.q.paths now z owe).mp hrep
         | exact (orderedExpire4ReplyOk_nil_iff c₀ _ st.routes6 st.q.paths now z owe).mpr hrep
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact Iff.rfl
 
@@ -233,7 +233,7 @@ theorem ipOrderedEvolvedStep_to_evolved_of_noBcastTie {c₀ c : Config}
         exact hno ((exists_orderedExpire4ReplyOk_iff_of_noBcastTie (c := c) (e4 := st.addrs4)
           (e6 := e6) (r4 := st.routes4) (r6 := st.routes6) (g4 := g4) (g6 := g6) htie).mpr hex)
     · exact Or.inr ⟨z, hz, hab, hring, hloc, hrep.toExpire4ReplyOk⟩
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact h
 
@@ -264,7 +264,7 @@ theorem ipNativeOrderedEvolvedStep_to_native_of_noBcastTie {c₀ c : Config}
         exact hno ((exists_orderedExpire4ReplyOk_iff_of_noBcastTie (c := c) (e4 := st.addrs4)
           (e6 := e6) (r4 := st.routes4) (r6 := st.routes6) (g4 := g4) (g6 := g6) htie).mpr hex)
     · exact Or.inr ⟨z, hz, hab, hring, hloc, hrep.toExpire4ReplyOk⟩
-  | normal _ | routed _ _ _ _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _
   | configuredOut _ _ | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact h
 

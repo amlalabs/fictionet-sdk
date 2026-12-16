@@ -50,7 +50,7 @@ private theorem entry_later {u u' : UdpState} {q : RunWithConfig} {tagged : List
     by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next], rfl, fun {l crossed} crossing => ?_,
     ?_, ?_⟩
   · have asked := crossing.inside (event := .source (e.selectEvent (e.sendSource u)))
-      (by cases e <;> exact ⟨rfl, rfl, rfl⟩)
+      (by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ⟨rfl, rfl, rfl⟩)
     cases token with
     | none =>
       have whole := asked.later (occ := e.occ) (source := e.sendSource u) (clock := callTime now)

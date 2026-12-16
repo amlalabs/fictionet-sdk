@@ -18,7 +18,7 @@ theorem publicSourceRechecks_events (c : Cfg) (back : Nat) (entries : List Publi
   constructor <;>
   · induction entries with
     | nil => rfl
-    | cons e rest ih => cases e <;> exact ih
+    | cons e rest ih => rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ih
 
 theorem publicSource_places_settled (entries : List PublicSourceEntry) :
     (entries.map (·.settled)).map (·.place) = entries.map (·.place) := by
@@ -219,6 +219,54 @@ theorem publicSource_idle_pull_did (storage : UdpStorageLaws (udpMemOf udp))
               (publicSourceRechecks c' 1 (publicSourceBehind history.entries t.occ.slot)).sources.filter _ = _
             rw [gone]; rfl
           · exact handed
+    | bootstrap t =>
+      obtain ⟨rfl, next⟩ | ⟨fits, rfl, size, next⟩ := st.pull_bootstrap storage free queued head select run
+      · obtain ⟨at_, total⟩ := stays next rfl
+        exact ⟨[], _, .idle free select st.body.config .stays (fun _ no => nomatch no) free', total, at_⟩
+      · rcases native with ⟨no, _⟩ | ⟨i, why', same_, eq, rows⟩
+        · cases no
+        obtain rfl := Option.some.inj same_
+        obtain ⟨model, looks⟩ := publicSourceRechecks_quiet c 1 (publicSourceBehind history.entries t.occ.slot)
+        obtain ⟨gone, handed⟩ := publicSourceRechecks_events c 1 (publicSourceBehind history.entries t.occ.slot)
+        refine ⟨[⟨t.occ.slot, some (.bootstrap t.occ), .answered (if fits then .SourceNotLocal else .DoesNotFit)⟩], _,
+          .idle free select st.body.config (.bootstrap queued head size)
+          (fun d hd => by rw [List.mem_singleton.mp hd]; exact ⟨rfl, _, rfl⟩) free', ?_, ?_⟩
+        · refine .answered free clear occAt.symm ?_ ?_ (publicSource_places_dropped c _ history.entries) rfl rows
+            fields
+          · change PublicSourceEvent.bootstrap (.refuse t.occ _) ::
+              (publicSourceRechecks c 1 (publicSourceBehind history.entries t.occ.slot)).sources.filter _ = _
+            rw [gone]; rfl
+          · exact handed
+        · rw [clear]
+          exact (PublicSourceHistory.extended_quiet (set' := { set with udp := { set.udp with udp := u' } })
+            (log := .source (.bootstrap (.refuse t.occ (if fits then .SourceNotLocal else .DoesNotFit))) ::
+              publicSourceRechecks c 1 (publicSourceBehind history.entries t.occ.slot)) model looks
+            ((dropped t.occ.slot).more []) next : PublicSourceHistory.OnRows _ udp c₀ facts₀ n _)
+    | late occ pos =>
+      obtain rfl : pos = 0 := head
+      obtain ⟨rfl, next⟩ | ⟨rfl, unfit, next⟩ := st.pull_late storage free queued select run
+      · obtain ⟨at_, total⟩ := stays next rfl
+        exact ⟨[], _, .idle free select st.body.config .stays (fun _ no => nomatch no) free', total, at_⟩
+      · rcases native with ⟨no, _⟩ | ⟨i, why', same_, eq, rows⟩
+        · cases no
+        obtain rfl := Option.some.inj same_
+        obtain ⟨model, looks⟩ := publicSourceRechecks_quiet c 1 (publicSourceBehind history.entries occ.slot)
+        obtain ⟨gone, handed⟩ := publicSourceRechecks_events c 1 (publicSourceBehind history.entries occ.slot)
+        refine ⟨[⟨occ.slot, some occ, .answered .DoesNotFit⟩], _, .idle free select st.body.config
+          (.late queued unfit)
+          (fun d hd => by rw [List.mem_singleton.mp hd]; exact ⟨rfl, _, rfl⟩) free', ?_, ?_⟩
+        · refine .answered free clear occAt.symm ?_ ?_ (publicSource_places_dropped c _ history.entries) rfl rows
+            fields
+          · cases occ <;>
+              exact (congrArg (_ :: ·) gone)
+          · cases occ <;> exact handed
+        · rw [clear]
+          refine (PublicSourceHistory.extended_quiet (set' := { set with udp := { set.udp with udp := u' } })
+            (log := .source (occ.refuseEvent .DoesNotFit) ::
+              publicSourceRechecks c 1 (publicSourceBehind history.entries occ.slot)) ?_ ?_
+            ((dropped occ.slot).more []) next : PublicSourceHistory.OnRows _ udp c₀ facts₀ n _)
+          · cases occ <;> exact model
+          · cases occ <;> exact looks
     | wildcard t =>
       obtain ⟨rfl, next⟩ | ⟨rfl, unchecked, noSource, next⟩ | ⟨rfl, unfit, next⟩ :=
         st.pull_wildcard storage free queued head select run

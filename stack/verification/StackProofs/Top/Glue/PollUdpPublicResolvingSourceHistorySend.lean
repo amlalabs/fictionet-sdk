@@ -80,6 +80,7 @@ theorem PublicSourceHistory.ready_appended {udp : sockets.UdpMemory UM UE U P Ro
     (w : UdpSendRowWritten (udpMemOf udp) set.udp.udp us'.udp slot row { row with tx := tx' })
     (p : UdpSendPushed (udpMemOf udp) row.tx tx' es met met' pay pay' m)
     (sent : RetainedSendOf (cfgWithLive c₀ q.live) q.res.udp.host.ports q.res.udp.host.bootstrap pay'.val m s.packet)
+    (other : ¬ IsBootstrapMeta m)
     (allowed : ∃ out, Udp.Host.SendAllowed ((effectiveConfigFacts facts₀ c₀ q.live).sendFacts
       q.res.udp.host.ports q.res.udp.host.bootstrap s.packet.request) s.packet.request
         (.sent out s.packet.reportedSource)) :
@@ -103,7 +104,7 @@ theorem PublicSourceHistory.ready_appended {udp : sockets.UdpMemory UM UE U P Ro
       history.lookups history.refusal
     rw [model]
     refine ⟨st.run.snoc step, publicUdpReading_keep_ready_send st.kept st.run step,
-      by rw [w.fields]; exact st.notUnfit, by rw [ports]; exact st.body.append_ready slotLt w p sent rfl,
+      by rw [w.fields]; exact st.notUnfit, by rw [ports]; exact st.body.append_ready slotLt w p sent rfl other,
       fun free none_ x hx => ?_, fun free => st.lookupSound (error.symm.trans free), checks_written st.checks w⟩
     rcases List.mem_append.mp hx with old | new
     · exact st.slotSound (error.symm.trans free) none_ x old
@@ -238,7 +239,7 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
         (by simp only [Udp.Host.sendSource, req.source]; rfl) ((entry_.fits_iff _ _ req).mp size)
       rw [← effectiveConfigFacts_sendFacts q.live sendFacts] at allowed
       exact ⟨_, .ordinary q rfl rfl zero host size,
-        PublicSourceHistory.ready_appended logged st slotLt w p sent allowed⟩
+        PublicSourceHistory.ready_appended logged st slotLt w p sent (entry_.not_bootstrap (.inr (.inl rfl))) allowed⟩
 
 /-- The same with every row in use. `sc = .Unspecified` is
 the send from 0.0.0.0 under the bootstrap permission, left as its native facts. -/

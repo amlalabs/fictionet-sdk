@@ -280,7 +280,7 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
         idPost, hinv0p, .nil rfl, (fun _ h => nomatch h),
         ⟨rfl, rfl, rfl, rfl, rfl⟩, (fun h6 => absurd (by simp [h6]) learned),
         (fun h6 => absurd (by simp [h6]) learned), h0p_or, le_rfl, fun h => absurd rfl h⟩
-  have same_a := ipNativeEvolvedRuns_same hrun_a
+  have same_a := ipNativeEvolvedRuns_same hrun_a fun e he => ⟨_, (hsil_a e he).2.2.2.2⟩
   have hHost_a : st_a.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     exact (same_a.hostConfig hqa_shape.1 hqa_shape.2.1 (by rw [hqa_shape.2.2.2.2])).trans hHost
   have hc_le : h0c.now.val ≤ (callNow now).val := hc_or.elim (fun h1 => by rw [h1]; omega) (fun h1 => by rw [h1])
@@ -380,7 +380,7 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
           exact UScalar.eq_of_val_eq (by rw [P.now_eq hd, hmin]; exact Nat.max_eq_left hc_le)),
         fun _ => ⟨P.entries, P.active, P.entries_read, P.active_read, hpf⟩, owedOfLeft⟩
   have h1_le : h1.now.val ≤ (callNow now).val := h1_or.elim (fun h1' => by rw [h1']; omega) (fun h1' => by rw [h1'])
-  have same1 := (ipNativeEvolvedRuns_same hrun_d).trans same_a
+  have same1 := (ipNativeEvolvedRuns_same hrun_d fun e he => ⟨_, (hsil_d e he).2.2.2.2⟩).trans same_a
   have hHost1 : st1.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     (same1.hostConfig hst1_meta.1 hst1_meta.2.1
       (by rw [hst1_meta.2.2.2.2, hqa_shape.2.2.2.2])).trans hHost
@@ -597,7 +597,7 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
     · exact hsil_a e h1
     · exact hsil_d e h2
     · exact hsil_e e h3
-  have same2 := (ipNativeEvolvedRuns_same hrun_e).trans same1
+  have same2 := (ipNativeEvolvedRuns_same hrun_e fun e he => ⟨_, (hsil_e e he).2.2.2.2⟩).trans same1
   have hHost2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     (same2.hostConfig hst2_meta.1 hst2_meta.2.1 hst2_meta.2.2.2.2.1).trans hHost
   have hnow_le_call : s.host.now.val ≤ (callNow now).val := by rw [hcall_eq]; exact hClk

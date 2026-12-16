@@ -323,7 +323,7 @@ theorem send_rfc_core
           rcases hsrcs at' s met m hatn hs0 hne hmet hmm with h1 | h1 | h1
           · rw [hu] at h1; cases h1
           · exact Or.inl h1
-          · exact Or.inr h1
+          · exact Or.inr ((otherAddr_any_ip_off rfl _ _).2 (by revert h1; cases m.local <;> cases m.remote <;> exact id))
         have hbo : Udp.boots ({ mem with BOOTSTRAP := ok b } : memory.Memory X M P R AD)
             { self1 with chosen := core.num.Usize.MAX } m = ok false := by
           unfold Udp.boots; simp [hus]
@@ -345,7 +345,9 @@ theorem send_rfc_core
             have hzero := hof.not_zero
             refine ⟨⟨AD, hA⟩, Or.inl ⟨haddrR, ?_, rfl, fun f hmem' => ?_⟩⟩
             · clear haddrR hA hgrp hzero
-              cases addrR <;> first | exact Or.inr ⟨_, hv4, hmem⟩ | exact Or.inr ⟨_, hv6, hmem⟩
+              cases addrR with
+              | V4 u => exact Or.inr ⟨_, hv4, hmem.1, hmem.2.resolve_right (fun h => Bool.noConfusion h.1)⟩
+              | V6 u => exact Or.inr ⟨_, hv6, hmem.1, hmem.2.resolve_right (fun h => Bool.noConfusion h.1)⟩
             · rw [hostAddr_eq] at hmem' ⊢
               exact Or.inl ⟨hmem', hgrp, hzero⟩
       · rw [hent] at hrq

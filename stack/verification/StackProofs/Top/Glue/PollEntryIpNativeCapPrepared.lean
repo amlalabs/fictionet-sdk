@@ -46,16 +46,19 @@ theorem IpEvolvedState.hostConfig_withSix
   dsimp only [hostsOfConfig]
   rw [hHeld, hDef]
 
-/-- Predicate characterizing `IpEvolvedEv` events that do not rewrite `q.six`. -/
+/-- The events that keep `q.six` and that a run on another `six` repeats. The commits and the
+settings calls are not among them. -/
 def IpEvolvedEv.PreservesSix : IpEvolvedEv → Prop
   | .normal ev => ¬ ev.Reconfig
   | .routed .. => True
+  | .taken .. => True
   | .routedWrap4 .. => True
   | .routedWrap6 .. => True
   | .configuredOut .. => True
   | .configuredOutUnsent .. => True
   | .configuredExpire4 .. => True
   | .commit .. => False
+  | .setting .. => False
   | .configuredReconfig6 .. => False
 
 /-- Any timed `IpEvolvedEv` automatically preserves `q.six`. -/
@@ -67,13 +70,28 @@ theorem IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} {e : IpEvolvedEv} 
     cases ev <;> simp [Whole.Ev.Reconfig] at hr
     all_goals cases ht
   | routed _ _ _ _ => trivial
+  | taken _ _ _ _ _ => trivial
   | routedWrap4 _ _ _ _ _ => trivial
   | routedWrap6 _ _ _ => trivial
   | configuredOut _ _ => trivial
   | configuredOutUnsent _ _ => trivial
   | configuredExpire4 _ _ _ => trivial
   | commit _ => cases ht
+  | setting _ => cases ht
   | configuredReconfig6 _ _ _ _ _ => cases ht
+
+private theorem takenStep_lift_six {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
+    (hStep : TakenStep wide cfg ipChoices q ev q') (realSix : Whole.Six) :
+    q'.six = q.six ∧
+      TakenStep wide cfg ipChoices { q with six := realSix } ev { q' with six := realSix } := by
+  refine ⟨takenStep_six hStep, ?_⟩
+  cases ev with
+  | reject6 _ _ _ _ owe => obtain ⟨body, rfl⟩ := hStep; cases owe <;> exact ⟨body, rfl⟩
+  | handBack6 _ _ _ _ owe => obtain ⟨body, rfl⟩ := hStep; cases owe <;> exact ⟨body, rfl⟩
+  | completeReasmReject6 _ _ _ _ _ owe =>
+    obtain ⟨r, n, z, body, code, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, rfl⟩ := hStep
+    cases owe <;> exact ⟨r, n, z, body, code, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, rfl⟩
+  | _ => exact (wholeStep_lift_six (takenStep_plain rfl hStep) realSix).2
 
 /-- Lift a single `q.six`-preserving `IpNativeEvolvedStep` across any `realSix`
 sharing `held` and `defaultRouter`. -/
@@ -104,6 +122,16 @@ theorem ipNativeEvolvedStep_lift_six
     obtain ⟨hq'Six, hw'⟩ := wholeStep_lift_six hw realSix
     refine ⟨hq'Six, hnr, htime, h4, h6, { q' with six := realSix }, ?_, rfl⟩
     rw [hHc]; exact hw'
+  | taken e lookup address sg4 sg6 =>
+    obtain ⟨hnr, htime, htaking, h4, h6, q', hw, rfl⟩ := hStep
+    obtain ⟨hq'Six, hw'⟩ := takenStep_lift_six hw realSix
+    refine ⟨hq'Six, hnr, htime, ⟨htaking.v4, fun a named => ?_, htaking.source⟩, h4, h6,
+      { q' with six := realSix }, ?_, rfl⟩
+    · obtain ⟨takes, free⟩ := htaking.v6 a named
+      refine ⟨?_, by rw [hHc]; exact free⟩
+      unfold IpEvolvedState.takes6 at takes ⊢
+      rw [hHeld]; exact takes
+    · rw [hHc]; exact hw'
   | routedWrap4 e lookupNow sg4 redirBefore evictedRedirect =>
     obtain ⟨now, clock, req, hop, dg, fr, q', rfl, hln, h4, hrb, hbr⟩ := hStep
     rcases hbr with ⟨hev, ⟨tr, hst, rfl⟩, rfl⟩ | ⟨hev, rs, rd, rt, rg, hreq, how, ⟨tr, hst, rfl⟩, hnone, hsame, rfl⟩
@@ -134,6 +162,7 @@ theorem ipNativeEvolvedStep_lift_six
     refine ⟨rfl, r, hmem, hk4, htime, hunf, ?_, rfl⟩
     rw [hHc]; exact hbody
   | commit _ => exact False.elim hPres
+  | setting _ => exact False.elim hPres
   | configuredReconfig6 _ _ _ _ _ => exact False.elim hPres
 
 /-- Lift a finite run of `q.six`-preserving `IpNativeEvolvedStep` events across

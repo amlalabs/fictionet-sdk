@@ -30,7 +30,7 @@ theorem owedSent_sublist_down (c₀ : Config) (ev : IpNativeRoutedEv) :
   cases ev with
   | evolved ev =>
     cases ev with
-    | normal ev | routed ev | routedWrap4 ev | routedWrap6 ev => exact whole ev
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => exact whole ev
     | _ => simp [owedSent, ipNativeRoutedDown, ipEvolvedDown]
   | _ => simp [owedSent]
 

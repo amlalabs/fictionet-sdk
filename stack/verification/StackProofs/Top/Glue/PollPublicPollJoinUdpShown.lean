@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 
 variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg}
 
-/-- A wildcard or a named source. -/
+/-- A datagram outside the ordinary run. -/
 theorem PublicSourceEntry.shown {e : PublicSourceEntry} {send : PublicUdpSend} (sends : e.occ.Sends send)
     {c : Cfg} {u : Udp UM U P Rows Addr} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     (asked : e.Asked c u unit) {addrs : Udp.IpAddrs} (sameIp : SameIp unit.requested.source
@@ -26,15 +26,17 @@ theorem PublicSourceEntry.shown {e : PublicSourceEntry} {send : PublicUdpSend} (
     UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
   refine .sent ?_ (fun named => ?_) sameIp octets
   · rw [asked.destination]
-    cases e with
-    | wildcard t => exact (show t.occ.Sends send from sends).remote
-    | named t => exact (show t.occ.Sends send from sends).remote
+    exact sends.remote
   · rw [asked.source]
-    cases e with
-    | named t => exact (show t.occ.Sends send from sends).source
-    | wildcard t =>
-      rw [← (show t.occ.Sends send from sends).source, coldWildcardZeroAddr_zero] at named
+    unfold PublicSourceEntry.sendSource
+    revert sends
+    cases e.occ with
+    | named occ => exact fun sends => (show occ.Sends send from sends).source
+    | wildcard occ =>
+      intro sends
+      rw [← (show occ.Sends send from sends).source, coldWildcardZeroAddr_zero] at named
       cases named
+    | bootstrap occ => exact fun sends => (show occ.Sends send from sends).source
 
 /-- An ordinary packet. -/
 theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig}

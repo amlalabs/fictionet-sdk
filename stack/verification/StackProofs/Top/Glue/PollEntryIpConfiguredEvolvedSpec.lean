@@ -1,5 +1,7 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredSix
+import StackProofs.Top.Glue.PollEntryIpSettingEvents
+import StackProofs.Top.Glue.PollEntryIpTaken
 import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
+import StackProofs.Top.Glue.PollEntryIpReconfigView
 import IpLayer.Top.Rfc.Hosts
 
 /-! Evolved post-commit IP RFC state, event alphabet, static-route first-hop predicate,
@@ -12,17 +14,20 @@ Models the live post-`Stack.configure` IP host (`IpEvolvedState`, `IpEvolvedEv`,
 2. `.routed ev lookupNow sg4 sg6`: static-route-selected `Whole.Step` honoring live
    `LongestPrefixRoute4`/`LongestPrefixRoute6` at `lookupNow` (reducing to `FirstHop`
    when static routes are empty, and blocking fallback on broadcast static routers);
+   `.taken ev lookup address sg4 sg6`: the same, for a step with an address the host only
+   takes in under `any_ip` (`PollEntryIpTaken`);
 3. `.commit change`: native `Stack.configure ... = ok (true, out)`, as the `IpCommit` it
    makes. The learned path MTUs, the state of the IPv6 addresses that stay, the live
    reassemblies, and a Redirect that still stands are kept; the owed messages are
-   rechecked on the new addresses and routes;
+   rechecked on the new addresses and routes. `.setting ev`: a call that changes `any_ip` or
+   the joined groups (`IpSettingStep`);
 4. `.configuredOut` / `.configuredOutUnsent`: native `Ip.emit` / `Ip.unsent` over both
    legacy IPv4 and static-route-queued owed ICMP frames;
 5. `.configuredExpire4`: native `v4.timed_out` expiry of retained IPv4 reassemblies,
    silently freeing stale entries whose destination is no longer local (`local4 = false`)
    and routing active Time Exceeded replies through live static routes (`FirstHopWithStatic`);
 6. `.configuredReconfig6`: native `Ip.apply6` with live IPv6 static routes
-   (`revalidate_frame6_static`). -/
+   (`IpEvolvedState.reconfigView`, with `any_ip` on or off). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -35,67 +40,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 section EvolvedHostAndRoutes
-
-/-- Convert a native IPv4 static route entry into the RFC spec's `StaticRoute4`. -/
-def toSpecRoute4 (r : routes.Route4) : StaticRoute4 :=
-  ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
-
-/-- Convert a native IPv6 static route entry into the RFC spec's `StaticRoute6`. -/
-def toSpecRoute6 (r : routes.Route6) : StaticRoute6 :=
-  ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
-
-/-- Host family for an IP host whose base parameters come from `c₀` with current
-IPv4 default router `gw4`, IPv4 addresses `e4`, multicast groups `g4`/`g6`, and
-starting IPv6 state `six₀`. -/
-def hostsOfConfig (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
-    (g4 : List U32) (g6 : List U128) (six₀ : Whole.Six) : Whole.Hosts where
-  hostAt held router :=
-    RfcFormIpReading.ipHostAt gw4 c₀.hop_limit c₀.mtu c₀.reassembly_timeout_ms c₀.loopback
-      (e4.map fun e => (e.address, e.«prefix»)) g4 g6 held router
-  six₀ := six₀
-
-/-- The reassembly timeout by `c₀.reassembly_timeout_ms`. -/
-def evolvedTimeout (c₀ : Config) : Key → Nat
-  | .v4 .. => max 1 c₀.reassembly_timeout_ms.val
-  | .v6 .. => 60000
-
-theorem hostsOfConfig_timeout (c₀ : Config) (gw4 : U32) (e4 : List Cidr4)
-    (g4 : List U32) (g6 : List U128) (six₀ v : Whole.Six) (k : Key) :
-    FictionetSpec.Ip.Host.timeout ((hostsOfConfig c₀ gw4 e4 g4 g6 six₀).now v) k =
-      evolvedTimeout c₀ k := by
-  cases k <;> rfl
-
-theorem hostsOfConfig_now {c₀ c : Config} {gw4 : U32} {e4 : List Cidr4} {e6 : List Cidr6}
-    {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {six : Configured6} {v : Whole.Six}
-    {room : Nat} (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6 })
-    (hSix : ConfiguredSix six e6 c.gateway6 room v) :
-    (hostsOfConfig c₀ gw4 e4 g4 g6 six₀).now v = hostOf c e4 e6 g4 g6 := by
-  have hH : HostsOf (hostsOfConfig c₀ gw4 e4 g4 g6 six₀) { c₀ with gateway4 := gw4 } e4 g4 g6 :=
-    fun _ _ => rfl
-  unfold Whole.Hosts.now
-  rw [hH, hSix.held, hSix.defaultRouter, hc]
-  unfold hostOf
-  rw [← ipHostAt_eq, List.map_map]
-  rfl
-
-theorem hostsOf_eq_hostsOfConfig {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} (hH : HostsOf H c₀ e4 g4 g6) (v : Whole.Six) :
-    H.now v = (hostsOfConfig c₀ c₀.gateway4 e4 g4 g6 H.six₀).now v := by
-  unfold Whole.Hosts.now hostsOfConfig
-  exact hH v.held v.defaultRouter
-
-/-- Override only the default router list of `cfg` for a single static-route-selected
-step, leaving all addresses, masks, MTU, timeouts, and upper protocols unchanged. -/
-def hostConfigWithStatic (cfg : HostConfig) (sg4 : Option U32) (sg6 : Option U128) : HostConfig :=
-  { cfg with
-    gateways4 := match sg4 with | none => cfg.gateways4 | some gw => [natBytes 4 gw.val]
-    gateways6 := match sg6 with | none => cfg.gateways6 | some gw => [natBytes 16 gw.val] }
-
-theorem hostConfigWithStatic_timeout (cfg : HostConfig) (sg4 : Option U32) (sg6 : Option U128)
-    (k : Key) :
-    FictionetSpec.Ip.Host.timeout (hostConfigWithStatic cfg sg4 sg6) k =
-      FictionetSpec.Ip.Host.timeout cfg k := by
-  cases k <;> rfl
 
 /-- First-hop selection honoring live IPv4 and IPv6 static routes at time `now`,
 with on-link delivery first, cached Redirects second, longest-prefix static route
@@ -159,43 +103,6 @@ end EvolvedHostAndRoutes
 
 section EvolvedSpec
 
-/-- Live evolving RFC state for a post-commit IP host: current IPv4 default router,
-IPv4 addresses, installed IPv4 and IPv6 static route tables, whether it answers for any
-address, the multicast groups it has joined, the IPv4 reassembly timeout, and the
-`Whole.State`.
-
-A timeout set is for the reassemblies opened after it: one open already ends by the
-timeout it was opened under. `kept4` names those, by key and first clock, with their
-timeouts. An IPv4 identification is held by the timeout at the time it was used, so
-`leastTimeout4`, the smallest set so far, bounds every hold. -/
-structure IpEvolvedState where
-  anyIp : Bool
-  groups4 : List U32
-  groups6 : List U128
-  timeout4 : U64
-  kept4 : List (Key × Nat × U64)
-  leastTimeout4 : U64
-  gateway4 : U32
-  addrs4 : List Cidr4
-  routes4 : List routes.Route4
-  routes6 : List routes.Route6
-  q : Whole.State
-
-/-- The settings `c₀` the host was built with, with `any_ip` and the reassembly timeout as
-they are now. -/
-abbrev IpEvolvedState.settings (c₀ : Config) (st : IpEvolvedState) : Config :=
-  { c₀ with any_ip := st.anyIp, reassembly_timeout_ms := st.timeout4 }
-
-def IpEvolvedState.hosts (c₀ : Config) (st : IpEvolvedState) : Whole.Hosts :=
-  hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six
-
-def IpEvolvedState.hostConfig (c₀ : Config) (st : IpEvolvedState) : HostConfig :=
-  (st.hosts c₀).now st.q.six
-
-theorem IpEvolvedState.timeout_eq (c₀ : Config) (st : IpEvolvedState) (k : Key) :
-    FictionetSpec.Ip.Host.timeout (st.hostConfig c₀) k = evolvedTimeout (st.settings c₀) k :=
-  hostsOfConfig_timeout (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six st.q.six k
-
 /-- Provisional IPv4 route view keeping IPv6 entries and only the active Redirect entry. -/
 def routedWrap4PathView (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32)) : HostPaths :=
   { st with routes := st.routes.filter (fun entry =>
@@ -217,10 +124,13 @@ def routedWrap6PathView (st : HostPaths) : HostPaths :=
 inductive IpEvolvedEv where
   | normal (ev : Whole.Ev)
   | routed (ev : Whole.Ev) (lookupNow : Nat) (sg4 : Option U32) (sg6 : Option U128)
+  | taken (ev : Whole.Ev) (lookup : U64) (address : TakenAddress) (sg4 : Option U32)
+      (sg6 : Option U128)
   | routedWrap4 (ev : Whole.Ev) (lookupNow : Nat) (sg4 : Option U32)
       (redirBefore : Option (U32 × U32 × U8 × U32)) (evictedRedirect : Bool)
   | routedWrap6 (ev : Whole.Ev) (lookupNow : Nat) (sg6 : Option U128)
   | commit (change : IpCommit)
+  | setting (ev : IpSettingEv)
   | configuredOut (now : Nat) (f : StackBoundary.Frame)
   | configuredOutUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
   | configuredExpire4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
@@ -233,35 +143,35 @@ private abbrev refWhole (c₀ : Config) :
   Whole.whole (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices
 
 def ipEvolvedBelow (c₀ : Config) : IpEvolvedEv → List Whole.Below
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _
+  | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _
   | .configuredReconfig6 ev _ _ _ _ => (refWhole c₀).below ev
   | .configuredOutUnsent _ why => [.unsent why]
-  | .commit .. | .configuredOut .. | .configuredExpire4 .. => []
+  | .commit .. | .setting .. | .configuredOut .. | .configuredExpire4 .. => []
 
 def ipEvolvedAbove (c₀ : Config) : IpEvolvedEv → List Whole.FromTransport
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
+  | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
       (refWhole c₀).above ev
-  | .commit .. | .configuredOut .. | .configuredOutUnsent ..
+  | .commit .. | .setting .. | .configuredOut .. | .configuredOutUnsent ..
   | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedUp (c₀ : Config) : IpEvolvedEv → List Whole.Up
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
+  | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
       (refWhole c₀).up ev
-  | .commit .. | .configuredOut .. | .configuredOutUnsent ..
+  | .commit .. | .setting .. | .configuredOut .. | .configuredOutUnsent ..
   | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedDown (c₀ : Config) : IpEvolvedEv → List Whole.Down
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
+  | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
       (refWhole c₀).down ev
   | .configuredOut _ f => [.frame f]
   | .configuredOutUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
-  | .commit .. | .configuredExpire4 .. | .configuredReconfig6 .. => []
+  | .commit .. | .setting .. | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
-  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
+  | .normal ev | .routed ev _ _ _ | .taken ev _ _ _ _ | .routedWrap4 ev _ _ _ _ | .routedWrap6 ev _ _ =>
       (refWhole c₀).time ev
   | .configuredOut now _ | .configuredExpire4 now _ _ => some now
-  | .commit .. | .configuredOutUnsent .. | .configuredReconfig6 .. => none
+  | .commit .. | .setting .. | .configuredOutUnsent .. | .configuredReconfig6 .. => none
 
 /-- Initial state predicate for `ipEvolvedRfc`: `g4` and `g6` are the groups joined at the
 start. -/
@@ -299,6 +209,17 @@ def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
       (∀ gw, sg6 = some gw → ∃ dst6,
         LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst6 lookupNow (some gw.bv)) ∧
       ∃ q', Whole.Step (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) ipChoices st.q ev q' ∧
+        st' = { st with q := q' }
+  | .taken ev lookup address sg4 sg6, st' =>
+      ¬ ev.Reconfig ∧
+      (lookup.val = st.q.aged ∨ (refWhole c₀).time ev = some lookup.val) ∧
+      st.Taking c₀ lookup address (arrivingDatagram ev) ∧
+      (∀ gw, sg4 = some gw → ∃ dst4,
+        LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst4 lookup.val (some gw.bv)) ∧
+      (∀ gw, sg6 = some gw → ∃ dst6,
+        LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst6 lookup.val (some gw.bv)) ∧
+      ∃ q', TakenStep (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) address)
+          (hostConfigWithStatic (st.hostConfig c₀) sg4 sg6) ipChoices st.q ev q' ∧
         st' = { st with q := q' }
   | .routedWrap4 ev lookupNow sg4 redirBefore evictedRedirect, st' =>
       ∃ now clock req hop dg fr q',
@@ -344,6 +265,7 @@ def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
               gateway4 := change.gateway4, addrs4 := change.addrs4
               routes4 := change.routes4, routes6 := change.routes6
               q := change.state (st.settings c₀) ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
+  | .setting ev, st' => IpSettingStep c₀ st ev st'
   | .configuredOut _ f, st' =>
       let cfg := st.hostConfig c₀
       let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
@@ -375,7 +297,7 @@ def IpEvolvedStep (c₀ : Config) (st : IpEvolvedState) : IpEvolvedEv → IpEvol
       six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) ∧
       six'.defaultRouter = routerOf gw6' ∧
       let routes' := st.q.paths.routes.filter (fun e => !e.key.ipv6)
-      let owed' := st.q.owed.filterMap (revalidate_frame6_static gw6' e6' st.routes6 now6)
+      let owed' := st.q.owed.filterMap ((st.reconfigView c₀ e6' gw6').recheck .V6 now6)
       ((∃ l, ev = .linkMtu l ∧
           st' = { st with q := { st.q with
             linkMtu6 := linkMtuAfter cfg.mtu6 st.q.linkMtu6 l
@@ -410,10 +332,6 @@ def ipEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List
 
 end EvolvedSpec
 
-#print axioms hostsOfConfig_timeout
-#print axioms hostsOfConfig_now
-#print axioms hostConfigWithStatic_timeout
 #print axioms firstHopWithStatic_nil_iff
-#print axioms IpEvolvedState.timeout_eq
 
 end StackGlue.Poll

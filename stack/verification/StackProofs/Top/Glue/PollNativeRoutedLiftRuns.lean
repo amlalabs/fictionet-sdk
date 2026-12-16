@@ -72,13 +72,29 @@ theorem ipNativeRoutedRuns_specInv {l : List IpNativeRoutedEv} {st : IpEvolvedSt
   | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.1
   | snoc _ hs ih => exact ipNativeRoutedStep_specInv ih hs
 
-/-- No event so far changes `any_ip`, the joined groups or the reassembly timeout. -/
+/-- `any_ip` after an event. -/
+def IpNativeRoutedEv.anyIpAfter (old : Bool) : IpNativeRoutedEv → Bool
+  | .evolved ev => ev.anyIpAfter old
+  | _ => old
+
+/-- The IPv4 groups joined after an event. -/
+def IpNativeRoutedEv.groups4After (old : List U32) : IpNativeRoutedEv → List U32
+  | .evolved ev => ev.groups4After old
+  | _ => old
+
+/-- The IPv6 groups joined after an event. -/
+def IpNativeRoutedEv.groups6After (old : List U128) : IpNativeRoutedEv → List U128
+  | .evolved ev => ev.groups6After old
+  | _ => old
+
+/-- What each event writes to the settings. -/
 theorem ipNativeRoutedStep_settings {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
-    (hs : IpNativeRoutedStep c₀ st e st') : st'.SameSettings st := by
+    (hs : IpNativeRoutedStep c₀ st e st') :
+    st'.anyIp = e.anyIpAfter st.anyIp ∧ st'.groups4 = e.groups4After st.groups4 ∧
+      st'.groups6 = e.groups6After st.groups6 ∧
+      st'.timeout4 = st.timeout4 ∧ st'.kept4 = st.kept4 ∧ st'.leastTimeout4 = st.leastTimeout4 := by
   cases e with
-  | evolved ev =>
-    obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_settings hs
-    exact ⟨a, b, c, d, e, f⟩
+  | evolved ev => exact ipNativeEvolvedStep_settings hs
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | routedRedirect4 _ k _ _ _ _ =>
@@ -88,19 +104,34 @@ theorem ipNativeRoutedStep_settings {st st' : IpEvolvedState} {e : IpNativeRoute
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- Two runs of one log have the same settings, those the host was built with. -/
+/-- An event with a time of its own leaves every setting as it was. -/
+theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
+    (timed : ipNativeRoutedTime c₀ e = some t) (hs : IpNativeRoutedStep c₀ st e st') :
+    st'.SameSettings st := by
+  cases e with
+  | evolved ev =>
+    obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_keeps_settings timed hs
+    exact ⟨a, b, c, d, e, f⟩
+  | orderedExpire4 _ _ _ | routedRedirect4 _ _ _ _ _ _ =>
+    obtain ⟨a, b, c, d, e, f⟩ := ipNativeRoutedStep_settings hs
+    exact ⟨a, b, c, d, e, f⟩
+
+/-- The settings of a run's state are those its events wrote, one after another, from the
+start's. -/
 theorem ipNativeRoutedRuns_settings {l : List IpNativeRoutedEv} {st : IpEvolvedState}
     (h : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st) :
-    st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
+    st.anyIp = l.foldl IpNativeRoutedEv.anyIpAfter c₀.any_ip ∧
+      st.groups4 = l.foldl IpNativeRoutedEv.groups4After g4 ∧
+      st.groups6 = l.foldl IpNativeRoutedEv.groups6After g6 ∧
       st.timeout4 = c₀.reassembly_timeout_ms ∧ st.kept4 = [] ∧
       st.leastTimeout4 = c₀.reassembly_timeout_ms := by
   induction h with
   | nil hi => exact hi.1.2
   | snoc _ hs ih =>
-    have same := ipNativeRoutedStep_settings hs
-    obtain ⟨a, b, c, d, e, f⟩ := ih
-    exact ⟨same.anyIp.trans a, same.groups4.trans b, same.groups6.trans c, same.timeout4.trans d,
-      same.kept4.trans e, same.leastTimeout4.trans f⟩
+    obtain ⟨a, b, c, d, e, f⟩ := ipNativeRoutedStep_settings hs
+    obtain ⟨a', b', c', d', e', f'⟩ := ih
+    simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
+    exact ⟨by rw [a, a'], by rw [b, b'], by rw [c, c'], d.trans d', e.trans e', f.trans f'⟩
 
 /-- The timeout of a run's state is the one the host was built with. -/
 theorem ipNativeRoutedRuns_timeout {l : List IpNativeRoutedEv} {st : IpEvolvedState}

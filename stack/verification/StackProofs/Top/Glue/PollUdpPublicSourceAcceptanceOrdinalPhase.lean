@@ -105,7 +105,7 @@ theorem publicSource_check_keeps_ordinals {udp : sockets.UdpMemory UM UE U P Row
   have noSends (c : Cfg) (entries : List PublicSourceEntry) : (publicSourceRechecks c 0 entries).sends = [] := by
     induction entries with
     | nil => rfl
-    | cons entry rest ih => cases entry <;> exact ih
+    | cons entry rest ih => rcases entry with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> exact ih
   simp only [PublicSourceHistory.next, PublicUdpLog.sends_append, noSends, List.append_nil]
 
 #print axioms PublicUdpOrdinalAlignment.source_frame

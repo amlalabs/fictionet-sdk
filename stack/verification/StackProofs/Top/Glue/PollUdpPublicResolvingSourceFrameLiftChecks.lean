@@ -53,47 +53,54 @@ def UdpRowChecksNative (inst : memory.AddressList Addr) (host : UdpSourceHost Ad
 
 def UdpTableChecksNative (mem : memory.Memory UM U P Rows Addr) (u : UdpState) : Prop :=
   ∀ i sock, (uRowsCk mem).row u.rows i = ok (some sock) →
-    UdpRowChecksNative mem.AddressListInst (udpSourceHost u) sock
+    UdpRowChecksNative mem.AddressListInst (udpSourceHost u) sock ∧
+      (sock.bootstrap = .Acquiring → u.bootstrap.mode = .Acquiring)
 
 theorem udpTableChecks_native_iff {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {u : UdpState}
     (config : SimConfig mem c u.source4 u.source6 u.size4_max u.size6_max u.addresses u.send_error
-      u.send_error_at) : UdpTableChecksTrue mem c u ↔ UdpTableChecksNative mem u := by
+      u.send_error_at) (mode : u.bootstrap.mode = c.boot) : UdpTableChecksTrue mem c u ↔ UdpTableChecksNative mem u := by
   have one : ∀ a sc, UdpRowCheckTrue c a sc ↔ UdpRowCheckNative mem.AddressListInst (udpSourceHost u) a sc := by
     intro a sc
     unfold UdpRowCheckTrue UdpRowCheckNative UdpSourceHost.Answers udpSourceHost
     rw [UdpEffect.check_eq config.addresses, config.source4, config.source6, Result.ok.injEq]
   have row : ∀ sock : Socket U P, UdpRowChecksTrue c sock ↔
-      UdpRowChecksNative mem.AddressListInst (udpSourceHost u) sock := by
+      UdpRowChecksNative mem.AddressListInst (udpSourceHost u) sock ∧
+        (sock.bootstrap = .Acquiring → u.bootstrap.mode = .Acquiring) := by
     intro sock
     unfold UdpRowChecksTrue UdpRowChecksNative
+    rw [mode, and_comm]
     rcases sock.address with _ | (_ | _) <;> simp only [one]
   unfold UdpTableChecksTrue UdpTableChecksNative
   simp only [row]
 
-/-- From `u` to `u'` the host fields are the same, and each row has the address and
-the checks the row at its index had. -/
+/-- From `u` to `u'` the host fields are the same, and each row has the address, the
+checks and the permission the row at its index had. -/
 structure UdpRowChecksKept (mem : memory.Memory UM U P Rows Addr) (u u' : UdpState) : Prop where
   host : udpSourceHost u' = udpSourceHost u
+  mode : u'.bootstrap = u.bootstrap
   row : ∀ i sock', (uRowsCk mem).row u'.rows i = ok (some sock') → ∃ sock,
     (uRowsCk mem).row u.rows i = ok (some sock) ∧ sock'.address = sock.address ∧
-      sock'.checked4 = sock.checked4 ∧ sock'.checked6 = sock.checked6
+      sock'.checked4 = sock.checked4 ∧ sock'.checked6 = sock.checked6 ∧ sock'.bootstrap = sock.bootstrap
 
 theorem UdpTableChecksNative.kept {mem : memory.Memory UM U P Rows Addr} {u u' : UdpState}
     (checks : UdpTableChecksNative mem u) (same_ : UdpRowChecksKept mem u u') : UdpTableChecksNative mem u' := by
   intro i sock' read
-  obtain ⟨sock, before, address, four, six⟩ := same_.row i sock' read
-  have old := checks i sock before
+  obtain ⟨sock, before, address, four, six, boot⟩ := same_.row i sock' read
+  obtain ⟨old, allowed⟩ := checks i sock before
+  refine ⟨?_, by rw [same_.mode, boot]; exact allowed⟩
   unfold UdpRowChecksNative at old ⊢
   rw [same_.host, address, four, six]
   exact old
 
 end Checks
 
-/-- The check a queued entry carries. A wildcard whose report is owed has left its
-queue and carries none. -/
+/-- The check a queued entry carries, when it says something of the host now. A wildcard
+whose report is owed has left its queue. A datagram from 0.0.0.0 and a late one carry a
+check that says nothing of the host. -/
 def PublicSourceEntry.check? : PublicSourceEntry → Option SourceCheck
   | .wildcard t => t.phase.queuedCheck
   | .named t => some t.check
+  | .bootstrap _ | .late .. => none
 
 /-- What the check a queued entry carries says of the native host fields. -/
 def UdpSourceNative {Addr : Type} (inst : memory.AddressList Addr) (host : UdpSourceHost Addr) :
@@ -137,6 +144,7 @@ theorem PublicSourceEntry.QueuedPhase.native {UM U P Rows Addr : Type} {mem : me
       rw [UdpEffect.check_eq config.addresses, config.source4, config.source6,
         (checkOf_unchecked_iff_not_mem_hostAddressesOf config.cfg_ok occ.nonzero).mpr phase]
     | Unspecified | Revoked => exact phase.elim
+  | bootstrap _ | late _ _ => cases carried
 
 #print axioms udpTableChecks_native_iff
 #print axioms UdpTableChecksNative.kept

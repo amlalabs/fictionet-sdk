@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuRuns
 
-/-! A run that configures nothing keeps the settings of the evolved state. -/
+/-! A run of events that each have a time keeps the settings of the evolved state: the calls
+that change a setting have none. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -43,12 +44,15 @@ theorem hostConfig (same : second.SameSettings first) {c₀ : Config}
 end IpEvolvedState.SameSettings
 
 theorem ipNativeEvolvedRuns_same {c₀ : Config} {es : List IpEvolvedEv} {st st' : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st') : st'.SameSettings st := by
+    (runs : Machines.Rfc.Runs (· = st) (IpNativeEvolvedStep c₀) es st')
+    (timed : ∀ e ∈ es, ∃ t, ipEvolvedTime c₀ e = some t) : st'.SameSettings st := by
   induction runs with
   | nil same => subst same; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | snoc _ step ih =>
-    obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_settings step
-    exact IpEvolvedState.SameSettings.trans ⟨a, b, c, d, e, f⟩ ih
+    obtain ⟨t, now⟩ := timed _ (List.mem_append_right _ (List.mem_singleton_self _))
+    obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_keeps_settings now step
+    exact IpEvolvedState.SameSettings.trans ⟨a, b, c, d, e, f⟩
+      (ih fun e inside => timed e (List.mem_append_left _ inside))
 
 /-- Two runs of one log read the same host. -/
 theorem ipNativeEvolvedRuns_hostConfig_det

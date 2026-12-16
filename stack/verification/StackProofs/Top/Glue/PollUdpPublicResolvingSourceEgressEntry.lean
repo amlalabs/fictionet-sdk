@@ -16,53 +16,52 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-def PublicSourceEntry.remote : PublicSourceEntry → addresses.Address
-  | .wildcard t => t.occ.remote
-  | .named t => t.occ.remote
+def PublicSourceEntry.remote (e : PublicSourceEntry) : addresses.Address := e.occ.remote
 
-def PublicSourceEntry.srcPort : PublicSourceEntry → U16
-  | .wildcard t => t.occ.srcPort
-  | .named t => t.occ.srcPort
+def PublicSourceEntry.srcPort (e : PublicSourceEntry) : U16 := e.occ.srcPort
 
-def PublicSourceEntry.dstPort : PublicSourceEntry → U16
-  | .wildcard t => t.occ.dstPort
-  | .named t => t.occ.dstPort
+def PublicSourceEntry.dstPort (e : PublicSourceEntry) : U16 := e.occ.dstPort
 
-def PublicSourceEntry.hop : PublicSourceEntry → Option U8
-  | .wildcard t => t.occ.hop
-  | .named t => t.occ.hop
+def PublicSourceEntry.hop (e : PublicSourceEntry) : Option U8 := e.occ.hop
 
-def PublicSourceEntry.df : PublicSourceEntry → fictionet_interface_datagrams.DfMode
-  | .wildcard t => t.occ.df
-  | .named t => t.occ.df
+def PublicSourceEntry.df (e : PublicSourceEntry) : fictionet_interface_datagrams.DfMode := e.occ.df
 
-def PublicSourceEntry.payload : PublicSourceEntry → List U8
-  | .wildcard t => t.occ.payload
-  | .named t => t.occ.payload
+def PublicSourceEntry.payload (e : PublicSourceEntry) : List U8 := e.occ.payload
 
 def PublicSourceEntry.datagram (e : PublicSourceEntry) : Udp.Datagram :=
   ⟨e.srcPort.val, e.dstPort.val, octs e.payload⟩
 
 /-- `prepare` gave the SEND of the entry to IP, from `source`. -/
 def PublicSourceEntry.selectEvent (e : PublicSourceEntry) (source : addresses.Address) : PublicSourceEvent :=
-  match e with
-  | .wildcard t => .wildcard (.prepareSelectSource t.occ source)
-  | .named t => .named (.select t.occ)
+  match e.occ with
+  | .wildcard occ => .wildcard (.prepareSelectSource occ source)
+  | .named occ => .named (.select occ)
+  | .bootstrap occ => .bootstrap (.select occ)
 
 /-- `emit` wrote `wire` and the entry left. -/
 def PublicSourceEntry.emitEvent (e : PublicSourceEntry) (source : addresses.Address) (wire : List U8) :
     PublicSourceEvent :=
-  match e with
-  | .wildcard t => .wildcard (.emitReachedSource t.occ source wire)
-  | .named t => .named (.emit t.occ wire)
+  match e.occ with
+  | .wildcard occ => .wildcard (.emitReachedSource occ source wire)
+  | .named occ => .named (.emit occ wire)
+  | .bootstrap occ => .bootstrap (.emit occ wire)
 
 /-- IP or Link refused the SEND. The entry left and its report is owed, not
 handed up. -/
 def PublicSourceEntry.unsentEvent (e : PublicSourceEntry) (why : fictionet_interface_datagrams.SendRefusal) :
     PublicSourceEvent :=
-  match e with
-  | .wildcard t => .wildcard (.unsentRefusal t.occ why)
-  | .named t => .named (.unsent t.occ why)
+  match e.occ with
+  | .wildcard occ => .wildcard (.unsentRefusal occ why)
+  | .named occ => .named (.unsent occ why)
+  | .bootstrap occ => .bootstrap (.unsent occ why)
+
+/-- `pull` dropped the datagram from the front of its row and answered `why`. -/
+def PublicSourceOccurrence.refuseEvent (occ : PublicSourceOccurrence)
+    (why : fictionet_interface_datagrams_with_ports.SendRefusal) : PublicSourceEvent :=
+  match occ with
+  | .wildcard occ => .refuseWildcard occ 0 why
+  | .named occ => .named (.refuse occ why)
+  | .bootstrap occ => .bootstrap (.refuse occ why)
 
 section Asked
 
@@ -71,23 +70,30 @@ local notation "UdpState" => Udp UM U P Rows Addr
 
 /-- The source native code sends the entry from at `u`. -/
 def PublicSourceEntry.sendSource (e : PublicSourceEntry) (u : UdpState) : addresses.Address :=
-  match e with
-  | .wildcard t => coldWildcardSource t.occ u
-  | .named t => t.occ.source
+  match e.occ with
+  | .wildcard occ => coldWildcardSource occ u
+  | .named occ => occ.source
+  | .bootstrap _ => bootstrapUdpZero
+
+/-- Whether the check of the entry says that the host has its source. From 0.0.0.0 the
+permission allows it, and a late one says nothing of the host now. -/
+def PublicSourceEntry.fromHost : PublicSourceEntry → Prop
+  | .wildcard _ | .named _ => True
+  | .bootstrap _ | .late .. => False
 
 /-- `unit` is the SEND of the entry at `u`, whose host is `c`. -/
 structure PublicSourceEntry.Asked (e : PublicSourceEntry) (c : Cfg) (u : UdpState)
     (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) : Prop where
   len : unit.len.val = 8 + e.payload.length
   source : unit.requested.source = e.sendSource u
-  /-- The host has that source now. -/
-  held : toAddress (e.sendSource u) ∈ hostAddressesOf c
+  /-- The host has that source now, when the check of the entry says so. -/
+  held : e.fromHost → toAddress (e.sendSource u) ∈ hostAddressesOf c
   destination : unit.requested.destination = e.remote
   protocol : unit.requested.protocol = PROTOCOL
   tos : unit.requested.tos = 0#u8
   hop : unit.requested.hop_limit = e.hop
   df : unit.requested.df_mode = e.df
-  initializing : unit.requested.initializing = false
+  initializing : unit.requested.initializing = e.occ.initializing
 
 end Asked
 

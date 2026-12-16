@@ -13,76 +13,6 @@ namespace StackGlue.Poll
 
 section RetainedLiveBundleEntry
 
-private theorem addr_v4_ne_zero_live {u : Std.Array U8 4#usize}
-    (h : (toAddress (.V4 u)).zero = false) : core.num.U32.from_be_bytes u ≠ 0#u32 := by
-  intro h0
-  have hbytes : u = core.num.U32.to_be_bytes 0#u32 := by rw [← h0, to_from_u32]
-  rw [hbytes] at h
-  have h0b : (core.num.U32.to_be_bytes 0#u32).val = [0#u8, 0#u8, 0#u8, 0#u8] := by
-    rw [CodecMeaning.u32_to_be_bytes]; decide
-  have hz : (toAddress (.V4 (core.num.U32.to_be_bytes 0#u32))).zero = true := by
-    simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, h0b]
-  rw [hz] at h; cases h
-
-private theorem addr_v6_ne_zero_live {u : Std.Array U8 16#usize}
-    (h : (toAddress (.V6 u)).zero = false) : core.num.U128.from_be_bytes u ≠ 0#u128 := by
-  intro h0
-  have hbytes : u = core.num.U128.to_be_bytes 0#u128 := by rw [← h0, to_from_u128]
-  rw [hbytes] at h
-  have h0b : (core.num.U128.to_be_bytes 0#u128).val = List.replicate 16 0#u8 := by
-    rw [CodecMeaning.u128_to_be_bytes]; decide
-  have hz : (toAddress (.V6 (core.num.U128.to_be_bytes 0#u128))).zero = true := by
-    simp [toAddress, Udp.Host.Address.zero, Udp.Host.Address.octets, h0b]
-  rw [hz] at h; cases h
-
-private theorem checkedSource_of_hostAddr_live {cNew : Cfg} (hOk : CfgOk cNew)
-    {l r : fictionet_core.addresses.Address} (hFam : same_family l r = ok true)
-    (hNonzero : (toAddress l).zero = false) (hMem : toAddress l ∈ hostAddressesOf cNew) :
-    resolved l cNew.s4 cNew.s6 = ok l ∧
-    UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs l = .Held ∧
-    (source_ok l r cNew.s4 cNew.s6 = ok true ∨ OtherAddr cNew.addrs l r) := by
-  have hHeld : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs l = .Held :=
-    (checkOf_held_iff_mem_hostAddressesOf hOk hNonzero).mpr hMem
-  cases l with
-  | V4 u =>
-    have hne0 := addr_v4_ne_zero_live hNonzero
-    cases r with
-    | V6 _ => simp [same_family] at hFam
-    | V4 _ =>
-      refine ⟨by unfold resolved; simp [lift, hne0], hHeld, ?_⟩
-      by_cases hEq : core.num.U32.from_be_bytes u = cNew.s4
-      · have hS4ne : cNew.s4 ≠ 0#u32 := hEq ▸ hne0
-        have hng : UdpEffect.isGroup4 cNew.s4 = false := by
-          have := hOk.s4_not_group hS4ne; rw [UdpEffect.group4_eq] at this; exact Library.ok_inj this
-        left; unfold source_ok; simp [lift, hS4ne, hEq, UdpEffect.group4_eq, hng]
-      · right
-        have hH := (holdsOf_iff_mem_hostAddressesOf hOk hNonzero).mpr hMem
-        simp only [UdpEffect.holdsOf, hOk.no_any_ip, Bool.false_and, Bool.or_false,
-          Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq,
-          UdpEffect.any_heldTest4_iff] at hH
-        rcases hH with ⟨_, hSame⟩ | hIn
-        · exact absurd hSame hEq
-        · exact hIn
-  | V6 u =>
-    have hne0 := addr_v6_ne_zero_live hNonzero
-    cases r with
-    | V4 _ => simp [same_family] at hFam
-    | V6 _ =>
-      refine ⟨by unfold resolved; simp [lift, hne0], hHeld, ?_⟩
-      by_cases hEq : core.num.U128.from_be_bytes u = cNew.s6
-      · have hS6ne : cNew.s6 ≠ 0#u128 := hEq ▸ hne0
-        have hng : UdpEffect.isGroup6 cNew.s6 = false := by
-          have := hOk.s6_not_group hS6ne; rw [UdpEffect.group6_eq] at this; exact Library.ok_inj this
-        left; unfold source_ok; simp [lift, hS6ne, hEq, UdpEffect.group6_eq, hng]
-      · right
-        have hH := (holdsOf_iff_mem_hostAddressesOf hOk hNonzero).mpr hMem
-        simp only [UdpEffect.holdsOf, hOk.no_any_ip, Bool.false_and, Bool.or_false,
-          Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq,
-          UdpEffect.any_heldTest6_iff] at hH
-        rcases hH with ⟨_, hSame⟩ | hIn
-        · exact absurd hSame hEq
-        · exact hIn
-
 /-- Shared permutation lemma: grouping tagged pending sends by row index in
 `List.range n.val` is a permutation of the flat list of `taken` records. -/
 theorem flatMap_filterMap_perm_map {n : Usize}
@@ -317,7 +247,7 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
       · simp only [hMEnt, hW] at hEntRec; simpa [hW] using hEntRec
     obtain ⟨sc', hM'E, hRecEq⟩ := hEnt'
     by_cases hMem : toAddress m.local ∈ hostAddressesOf c₂
-    · obtain ⟨hResNew, hHeldNew, hSrcOrOth⟩ := checkedSource_of_hostAddr_live hOk₂ h.sameFamily hNz hMem
+    · obtain ⟨hResNew, hHeldNew, hSrcOrOth⟩ := hostAddress_source hOk₂ h.sameFamily hMem
       have hScH : sc' = .Held := by rw [← hRecEq h.sameFamily, hHeldNew, recheckOf_held]
       have hChecked : CheckedSource c₂ m' .Held :=
         ⟨(by intro h; cases h), (by intro h; cases h), (by rw [hLoc]; exact hResNew),

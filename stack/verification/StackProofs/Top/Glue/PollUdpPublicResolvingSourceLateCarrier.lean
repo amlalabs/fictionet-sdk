@@ -19,6 +19,7 @@ def PublicSourceOccurrence.heldAt (occ : PublicSourceOccurrence) (pos : Nat) : P
   match occ with
   | .wildcard o => .wildcard ⟨o, pos, .syncedHeld⟩
   | .named o => .named ⟨o, pos, .Held⟩
+  | .bootstrap o => .late (.bootstrap o) pos
 
 /-- It is what `UdpHeldEntry` says of the native entry, whatever the host has now. -/
 theorem PublicSourceOccurrence.heldAt_entry {occ : PublicSourceOccurrence} {pos : Nat} {pay : List U8} {m : Meta}
@@ -32,6 +33,7 @@ theorem PublicSourceOccurrence.heldAt_entry {occ : PublicSourceOccurrence} {pos 
   | named o =>
     have entry : ExplicitUdpEntry o .Held pay m := entry
     exact ⟨⟨_, _, _, _, entry.entryEq⟩, by rw [entry.localEq, entry.remoteEq]; exact o.sameFamily⟩
+  | bootstrap _ => exact False.elim entry
 
 /-- The native recheck of it at `c`, late or not: the ordinary entry lane 157's recheck
 gives, at the same place, with its phase true at `c`. -/
@@ -65,5 +67,6 @@ theorem PublicSourceOccurrence.heldAt_rechecked {occ : PublicSourceOccurrence} {
       rcases after with e | e <;> rw [e]
       · exact gone
       · trivial
+  | bootstrap _ => exact False.elim entry
 
 end StackGlue.Poll

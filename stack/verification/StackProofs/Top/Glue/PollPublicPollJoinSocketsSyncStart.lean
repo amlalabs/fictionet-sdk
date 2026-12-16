@@ -148,12 +148,12 @@ theorem PublicUdpAt.sync_start {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Pu
         | named occ =>
           rw [place]
           exact .passedUp (log := []) (event := .named (.report occ reason)) rfl .nil
+        | bootstrap occ =>
+          rw [place]
+          exact .passedUp (log := []) (event := .bootstrap (.report occ reason)) rfl .nil
       · rcases List.mem_singleton.mp here with rfl; trivial
       · have sends := at_.ledger.reports entry (List.mem_of_getElem? read) _ has
-        have row' : occ.slot = entry.accepted.slot := by
-          cases occ with
-          | wildcard o => exact (show o.Sends entry.accepted from sends).slot
-          | named o => exact (show o.Sends entry.accepted from sends).slot
+        have row' : occ.slot = entry.accepted.slot := PublicSourceOccurrence.Sends.slot sends
         rw [place, row']; exact .reported reason
 
 #print axioms PublicUdpAt.sync_start

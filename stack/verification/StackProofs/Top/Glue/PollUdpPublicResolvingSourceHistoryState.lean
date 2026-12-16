@@ -32,6 +32,8 @@ structure PublicSourceTxQueue (mem : memory.Memory UM U P Rows Addr) (c : Cfg)
   cap : c.cap ≤ pay.length
   tracked : ∀ e ∈ entries, e.slot = i → ∃ m, es[e.pos]? = some m ∧ e.Match pay.val m
   ordinary : List.Forall₂ (RetainedSendOf c ports boots pay.val) (publicOrdinaryFrom entries i 0 es) pending
+  /-- No ordinary packet stands for an entry from 0.0.0.0: each of those is one of `entries`. -/
+  plain : ∀ m ∈ publicOrdinaryFrom entries i 0 es, ¬ IsBootstrapMeta m
 
 structure PublicSourceRow (mem : memory.Memory UM U P Rows Addr) (c : Cfg) (q : Udp.Host.Run)
     (ups : List Up') (entries : List PublicSourceEntry) (i : Usize) (sock : Socket U P)
@@ -101,9 +103,10 @@ def UdpRowCheckTrue (c : Cfg) (local_ : addresses.Address) (sc : SourceCheck) : 
   sc = .Unchecked ∨ sc = .Held ∧ UdpEffect.checkOf c.s4 c.s6 c.addrs local_ = .Held
 
 /-- Both checks of a row: for its bound address, or for the interface's source in
-each family when it is bound to every one. -/
+each family when it is bound to every one. And it has the permission to send from 0.0.0.0
+only where the memory allows one. -/
 def UdpRowChecksTrue (c : Cfg) (sock : Socket U P) : Prop :=
-  match sock.address with
+  (sock.bootstrap = .Acquiring → c.boot = .Acquiring) ∧ match sock.address with
   | none => UdpRowCheckTrue c (coldWildcardZeroAddr .v4) sock.checked4 ∧
       UdpRowCheckTrue c (coldWildcardZeroAddr .v6) sock.checked6
   | some (.V4 a) => UdpRowCheckTrue c (.V4 a) sock.checked4 ∧ sock.checked6 = .Unchecked

@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryUdpSizeReplay
+import UdpLayer.Lemmas.Sim.HostAddress
 
 /-! Evolving UDP configuration RFC form (`udpConfiguredForm`), minimal
 native-vs-RFC counterexamples, orthogonal `sourceMode × sizeMode` relation
@@ -256,7 +257,7 @@ theorem queueSourcesCompatible_of_subset {c' : Cfg} {q q' : Udp.Host.Run}
 theorem queueSourcesCompatible_of_same_sources {c c' : Cfg} {q : Udp.Host.Run}
     (hs4 : c'.s4 = c.s4) (hs6 : c'.s6 = c.s6) (haddrs : c'.addrs = c.addrs)
     (hCompat : QueueSourcesCompatible c q) : QueueSourcesCompatible c' q := by
-  have hHost : hostAddressesOf c' = hostAddressesOf c := by simp only [hostAddressesOf, hs4, hs6, haddrs]
+  have hHost := hostAddressesOf_congr hs4 hs6 haddrs
   have hSrc : ∀ req, Udp.Host.sendSource (sendFactsOf c' [] [] req) req =
       Udp.Host.sendSource (sendFactsOf c [] [] req) req := by
     intro req; simp only [Udp.Host.sendSource, sendFactsOf, hs4, hs6]

@@ -76,7 +76,7 @@ theorem publicSourceLeft_settled (entries : List PublicSourceEntry) (i : Usize) 
   obtain ⟨o, _, rfl⟩ := List.mem_map.mp ho
   have at_ : ∀ p, (o.settled.at_ p).settled = o.settled.at_ p := fun p => by
     cases o with
-    | named _ => rfl
+    | named _ | bootstrap _ | late _ _ => rfl
     | wildcard t => obtain ⟨occ, pos, phase⟩ := t; cases phase <;> rfl
   unfold PublicSourceEntry.onRow
   split
@@ -135,7 +135,8 @@ theorem udp_row_rechecked {mem : memory.Memory UM U P Rows Addr}
       sock.tx es met pay)
     (ran : Rechecked mem u slot rows') :
     ∃ sock' es' met', UdpSendRowWritten mem u { u with rows := rows' } slot sock sock' ∧
-      sock'.wait_v6 = sock.wait_v6 ∧ UdpRowChecksTrue c sock' ∧
+      sock'.wait_v6 = sock.wait_v6 ∧
+      ((sock.bootstrap = .Acquiring → c.boot = .Acquiring) → UdpRowChecksTrue c sock') ∧
       View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
         sock'.tx es' met' pay ∧
       List.Forall₂ (QueueRechecked c.s4 c.s6 c.addrs) es es' := by
@@ -153,7 +154,7 @@ theorem udp_row_rechecked {mem : memory.Memory UM U P Rows Addr}
     have fields := checked.fields
     refine ⟨sock', es', met', ⟨rfl, write.count, read, by simpa using write.rows slot,
       fun j other => by simpa [other] using write.rows j, by rw [fields], by rw [fields], by rw [fields],
-      by rw [fields], by rw [fields]⟩, by rw [fields], socketCheckSource_checks reads s4 s6 check, view', entries⟩
+      by rw [fields], by rw [fields]⟩, by rw [fields], fun allowed => socketCheckSource_checks reads allowed s4 s6 check, view', entries⟩
 
 end Move
 

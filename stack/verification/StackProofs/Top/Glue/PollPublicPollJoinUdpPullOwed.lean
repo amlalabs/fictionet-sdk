@@ -43,6 +43,7 @@ theorem PublicUdpCrossing.recorded {log : PublicUdpLog} {h : List PublicUdpHisto
     cases occ with
     | wildcard o => exact before.passedUp (event := .wildcard (.drainUnsentRefusal o why _)) rfl
     | named o => exact before.passedUp (event := .named (.report o why)) rfl
+    | bootstrap o => exact before.passedUp (event := .bootstrap (.report o why)) rfl
 
 variable {p : PublicProfile} {m : PublicModel p}
 
@@ -68,9 +69,7 @@ theorem PublicUdpAt.reported {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List Publ
       at_.ledger (Option.not_isSome_iff_eq_none.mp (by rw [slot]; simp)) refusal rfl rfl rfl
     have sends := at_.ledger.reports entry (List.mem_iff_getElem?.mpr ⟨id, read⟩) _ owes
     refine ⟨id, entry, accepted', read, row.trans ?_, aligned, ?_⟩
-    · cases occ with
-      | wildcard o => exact (show o.Sends entry.accepted from sends).slot
-      | named o => exact (show o.Sends entry.accepted from sends).slot
+    · exact PublicSourceOccurrence.Sends.slot sends
     · rw [← List.append_assoc]; exact ledger
   | none =>
     rw [refusal] at slot

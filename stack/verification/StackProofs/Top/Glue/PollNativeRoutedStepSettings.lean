@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
 
-/-! A run of the routed IP rule keeps the settings of the evolved state. -/
+/-! A run of the routed IP rule whose events each have a time keeps the settings of the
+evolved state. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
@@ -11,10 +12,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 theorem ipNativeRoutedRuns_same {c₀ : Config} {es : List IpNativeRoutedEv} {st st' : IpEvolvedState}
-    (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st') : st'.SameSettings st := by
+    (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es st')
+    (timed : ∀ e ∈ es, ∃ t, ipNativeRoutedTime c₀ e = some t) : st'.SameSettings st := by
   induction runs with
   | nil same => subst same; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | snoc _ step ih => exact (ipNativeRoutedStep_settings step).trans ih
+  | snoc _ step ih =>
+    obtain ⟨t, now⟩ := timed _ (List.mem_append_right _ (List.mem_singleton_self _))
+    exact (ipNativeRoutedStep_keeps_settings now step).trans
+      (ih fun e inside => timed e (List.mem_append_left _ inside))
 
 /-- Two runs of one log read the same host. -/
 theorem ipNativeRoutedRuns_hostConfig_det {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32}

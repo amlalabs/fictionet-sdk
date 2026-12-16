@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollEntryIpNativeCapInv
+import StackProofs.Top.Glue.PollEntryIpReconfigRecheck
 
 /-! IPv6 link notices on the unified native IP relation: what `Host.link_parameters`
 and `Ip.apply6` change there, and the arrival clause of a notice that answers `Done`. -/
@@ -88,13 +89,14 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
       { q with
         six := { v with held := v.assigned.take (stackV6Cap s) }
         paths := strip6 q.paths
-        owed := q.owed.filterMap (revalidate_frame6_static (gatewayOf six1) e6'
-          r6 (core.cmp.impls.OrdU64.max now s.host.now)) } := by
+        owed := q.owed.filterMap ((ipAdmissionView s'.host).recheck .V6
+          (core.cmp.impls.OrdU64.max now s.host.now)) } := by
   intro e6'
-  have howes := apply6_owes_static post inv.shadowRouted.memLaws (by rw [hlen]; exact inv.sixLen)
-    (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact inv.sixValid)
-    ((congrArg Config.any_ip inv.shadowRouted.cfgEq).trans inv.shadowRouted.anyIpOff)
-    inv.shadowRouted.owed inv.shadowRouted.icmpCountHalf
+  generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
+  have hKeeps : ∀ a f, check a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
+    IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
+  have howes : Owes (ipMem R MB) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
+  clear hCheck
   obtain ⟨-, shape, addrs, hcount, hsize, -, -⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
@@ -103,7 +105,7 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
   subst shape
   dsimp only at addrs hcount hsize howes ⊢
   have hInstEq : installedAssigned6 { s with host := { s.host with six := six1 } } six1 = e6' := rfl
-  rw [hInstEq] at addrs howes
+  rw [hInstEq] at addrs
   have old := inv.shadowRouted
   have hCfgOk' : NativeConfigOk { c with gateway6 := gatewayOf six1 } e4 e6' g4 g6 :=
     { old.cfgOk with
@@ -116,26 +118,10 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
         have hm := mem_installedAssigned6 he
         rw [haddr, hlen] at hm
         exact inv.sixValid e hm }
-  have hOwedWire' : ∀ f ∈ q.owed.filterMap (revalidate_frame6_static (gatewayOf six1)
-      e6' r6 (core.cmp.impls.OrdU64.max now s.host.now)),
-      f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
     intro f hf
     obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
-    have hbt : f.bytes = a.bytes ∧ f.tos = a.tos := by
-      unfold revalidate_frame6_static at hSurv; dsimp only at hSurv
-      split at hSurv
-      · cases hSurv; exact ⟨rfl, rfl⟩
-      · split at hSurv
-        · split at hSurv
-          · cases hhop : hop6Of ((selectRoute6 r6 ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩
-                (core.cmp.impls.OrdU64.max now s.host.now)).getD (gatewayOf six1))
-                e6' ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩ with
-            | none => simp only [hhop, Option.map_none, reduceCtorEq] at hSurv
-            | some hop =>
-              simp only [hhop, Option.map_some, Option.some.injEq] at hSurv
-              rw [← hSurv]; exact ⟨rfl, rfl⟩
-          · cases hSurv
-        · cases hSurv
+    have hbt := hKeeps a f hSurv
     rw [hbt.1, hbt.2]; exact inv.shadowRouted.owedWire a ha
   have hLe8 : e6'.length ≤ 8 := (installedAssigned6_length_le_four s six1).trans (by decide)
   have hHeld : v.assigned.take (stackV6Cap s) = e6'.map cidr6Of := by
@@ -225,6 +211,9 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
   have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
   obtain ⟨hRedir2, hAss2, inv2⟩ :=
     inv1.reconfig_static six1 haddr hlen hMtuOk v hconf hvgw hvrt (callNow now) post
+  rw [post.recheck_view (c₀ := c₀) (st := st)
+    ((congrArg Config.any_ip inv1.shadowRouted.cfgEq).trans (congrArg Config.any_ip atSt.cfgBase))
+    atSt.routes6Eq.symm (by rw [hnow1]; exact atSt.aged.symm)] at inv2
   obtain ⟨s3, hlower, hhost, inv3⟩ := inv2.lower_progress
   have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2
   have hRedir3 : redirOf s3.host = redirOf s.host := by rw [hhost, hRedir2, hredir1]
@@ -238,7 +227,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
         { q1 with
           six := six'
           paths := strip6 q1.paths
-          owed := q1.owed.filterMap (revalidate_frame6_static (gatewayOf six1) e6' r6 now6) } }
+          owed := q1.owed.filterMap ((st.reconfigView c₀ e6' (gatewayOf six1)).recheck .V6 now6) } }
   have hHeld : six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) := inv3.six.held
   have hDef : six'.defaultRouter = routerOf (gatewayOf six1) := by
     unfold Whole.Six.defaultRouter gatewayOf
@@ -247,8 +236,8 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
   have hStep : IpNativeRoutedStep c₀ st ev st' := by
     refine ⟨hHeld, hDef, ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
-    · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
-    · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
+    · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
+    · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
   have hRuns := atSt.runs.snoc hStep
   refine atSt.notice_arrives (ev := ev) rfl (run s3 hlower)
     (st' := st') (c' := { c with gateway6 := gatewayOf six1 }) { atSt with

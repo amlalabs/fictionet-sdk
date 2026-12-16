@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpTakenAccept
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Replay
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Model
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Transport
@@ -24,7 +25,8 @@ structure RoutedIcmpV6Post
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    (link : fictionet_interface_packets.LinkCast) (p : Slice U8) : Type where
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Type where
   arrived : RoutedV6IcmpArrival
   host : StackHost R MB
   out : Upward
@@ -35,7 +37,7 @@ structure RoutedIcmpV6Post
   run : v6.icmp (ipMem R MB) s.host now false p = ok (arrived, host)
   selected : ∀ gw, sg6 = some gw →
     ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst s.host.now.val (some gw.bv)
-  step : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+  step : Whole.Step (hostConfigWithStatic wide none sg6) ipChoices q
     (.icmp6 now.val (wire p.val) (castOf link != .unicast) out action owe)
     { q with owed := q.owed ++ owe, sent6Frag := fragments }
   readout : (match (generalizing := false) arrived with
@@ -48,10 +50,11 @@ structure RoutedIcmpV6Post
 
 /-- The actual whole ICMPv6 operation preserves the routed state across all
 supported native MTUs. The result carries the unchanged IPv4 Redirect. -/
-theorem native_v6_icmp_routed_redirect
+theorem native_v6_icmp_routed_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
+    {taken6 : Option U128} (takes : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (aged : q.aged = s.host.now.val) (room : s.host.icmp.len.val < s.host.icmp.count.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -59,8 +62,9 @@ theorem native_v6_icmp_routed_redirect
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
-    Nonempty { post : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p //
+    (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val)) :
+    Nonempty { post : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p
+        (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) //
       redirOf post.host = redirOf s.host } := by
   let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
   let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
@@ -83,10 +87,10 @@ theorem native_v6_icmp_routed_redirect
     rw [dataLen] at this
     change header.end.val = 40 + v6PacketPayloadLength (wire p.val) at limit
     omega
-  have accepted : Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 offset.val :=
-    ⟨wf, addressed, (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo).upper _ _ walk⟩
+  have accepted : Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val) 58 offset.val :=
+    accepted6_taking.2 ⟨wf, addressed, (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 jumbo).upper _ _ walk⟩
   by_cases normalMtu : 576 ≤ c.mtu.val
-  · obtain ⟨post⟩ := v6_icmp_evolved sV6 qV6 now link p header offset (orig.toEvolved (Or.inl normalMtu))
+  · obtain ⟨post⟩ := v6_icmp_taking sV6 qV6 now takes.router link p header offset (orig.toEvolved (Or.inl normalMtu))
       aged room decode tail addressed accepted h40 wf.2.1 bounds.1 fits endLe bound limit source destination
     obtain ⟨fragments', shape, step⟩ := whole_icmp6_restore_ipv4_routes post.step
     let host' : StackHost R MB := restoreV4Host s.host post.h'
@@ -133,7 +137,13 @@ theorem native_v6_icmp_routed_redirect
       sg6 := post.sg6, fragments := fragments'
       run := v6_icmp_clearV4 s.host post.h' now p header offset post.a decode tail post.icmp_ok
       selected := post.route_ok, step := step, readout := post.arrival_out, inv := kept, clock := core.now }, redir⟩⟩
-  · obtain ⟨post⟩ := v6_icmp_native_of_lt_1280 sV6 qV6 now link p header offset orig
+  · obtain ⟨empty, _⟩ := orig.e6_nil_and_v6_len_zero_of_lt_1280 (by omega)
+    obtain rfl : taken6 = none := by
+      cases taken6 with
+      | none => rfl
+      | some _ => exact absurd empty (takes.router rfl)
+    rw [hostConfigTaking_none] at addressed accepted ⊢
+    obtain ⟨post⟩ := v6_icmp_native_of_lt_1280 sV6 qV6 now link p header offset orig
       (by omega) decode tail addressed accepted h40 wf.2.1 bounds.1 fits endLe bound limit source destination
     obtain ⟨fragments', shape, step⟩ := whole_icmp6_restore_ipv4_routes post.step
     have fragmentsSame : fragments' = q.sent6Frag := (congrArg Whole.State.sent6Frag shape).symm
@@ -145,6 +155,26 @@ theorem native_v6_icmp_routed_redirect
       run := v6_icmp_clearV4 s.host sV6.host now p header offset post.a decode tail post.icmp_ok
       selected := fun _ impossible => by cases impossible
       step := step, readout := post.arrival_out, inv := noChange.symm ▸ inv, clock := rfl }, rfl⟩⟩
+
+/-- The same with nothing taken in. -/
+theorem native_v6_icmp_routed_redirect
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (aged : q.aged = s.host.now.val) (room : s.host.icmp.len.val < s.host.icmp.count.val)
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header))
+    (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
+    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
+    Nonempty { post : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p //
+      redirOf post.host = redirOf s.host } := by
+  have law := native_v6_icmp_routed_taking (TakenAddress.fits6_none e6)
+    inv now aged room link p header offset decode tail bound
+    (by rw [hostConfigTaking_none]; exact addressed)
+  rwa [hostConfigTaking_none] at law
 
 /-- The actual whole ICMPv6 operation preserves the routed state across all
 supported native MTUs. The native caller's ring and clock gates come first. -/

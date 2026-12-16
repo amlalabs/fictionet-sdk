@@ -115,13 +115,14 @@ theorem PublicSourceHistory.OnRows.prepared (storage : UdpStorageLaws (udpMemOf 
     obtain ⟨e, queued, slot, head⟩ := publicSourceAt_iff.mp front
     have asked := next.body.entry_asked queued head native.ready slot.symm
     have source : e.sendSource ready = e.sendSource set.udp.udp := by
-      cases e with
-      | named _ => rfl
+      unfold PublicSourceEntry.sendSource
+      cases e.occ with
+      | named _ | bootstrap _ => rfl
       | wildcard t =>
         change coldWildcardResolvedAddr _ ready.source4 ready.source6 = _
-        rw [same4, same6]; rfl
+        rw [same4, same6]
     exact .inl ⟨e, ⟨queued, head, slot.symm, ⟨s1, native⟩,
-      ⟨q.live, st.body.config, { asked with source := asked.source.trans source, held := source ▸ asked.held }⟩,
+      ⟨q.live, st.body.config, { asked with source := asked.source.trans source, held := fun own => source ▸ asked.held own }⟩,
       clear⟩, asked, source⟩
   | false =>
     obtain ⟨earlier, packet, later, src, addrs, sent, selected, df, destination⟩ := next.ordinary_selected native.ready

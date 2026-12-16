@@ -176,18 +176,7 @@ theorem drain_link_up_keeps_udp_source_fields {S : Type} (upper : Upper S)
   have fields := sync_link_due_keeps_udp_source_fields refresh
   exact fields
 
-/-- Source validity depends only on the two cached address fields. -/
-theorem StackUdpSourcesValid.of_cache_eq
-    {before out : Stack R MB} (valid : StackUdpSourcesValid before)
-    (primary : out.sources = before.sources) (addresses : out.addresses = before.addresses) :
-    StackUdpSourcesValid out := by
-  constructor
-  · rw [primary]; exact valid.s4_not_group
-  · rw [primary]; exact valid.s6_not_group
-  · rw [primary, addresses]; exact valid.addrs4
-  · rw [addresses]; exact valid.addrs6_not_group
-  · rw [addresses]; exact valid.no_any_ip
-
+/-- Address validity depends only on the two cached address fields. -/
 theorem StackUdpAddressValidity.of_cache_eq
     {before out : Stack R MB} (valid : StackUdpAddressValidity before)
     (primary : out.sources = before.sources) (addresses : out.addresses = before.addresses) :
@@ -197,6 +186,12 @@ theorem StackUdpAddressValidity.of_cache_eq
   · rw [primary]; exact valid.s6_not_group
   · rw [primary, addresses]; exact valid.addrs4
   · rw [addresses]; exact valid.addrs6_not_group
+
+theorem StackUdpSourcesValid.of_cache_eq
+    {before out : Stack R MB} (valid : StackUdpSourcesValid before)
+    (primary : out.sources = before.sources) (addresses : out.addresses = before.addresses) :
+    StackUdpSourcesValid out :=
+  StackUdpAddressValidity.of_cache_eq valid primary addresses
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 

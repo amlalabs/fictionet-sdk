@@ -29,9 +29,10 @@ variable {R MB : Usize}
 
 /-- Native `v6.gather` directly on `IpEvolvedInv` with arbitrary live static
 routes `r4`/`r6`. -/
-theorem v6_gather_evolved
+theorem v6_gather_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {taken : TakenAddress} (fits : taken.Fits6 e6)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
@@ -42,25 +43,26 @@ theorem v6_gather_evolved
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Fragment at_f)
     (h40 : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (haddr : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
     (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val)) :
-    ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' := by
+    ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   let mem := StackEffect.Tx.ipMem R MB
   have hdfp := decode_fragment_props c e4 e6 g4 g6 p h at_f hdec htail
   have h40_atf := hdfp.at_ge_40; have hatf8_le := hdfp.header_fits; have hend_le := hdfp.end_le
   have hlim_eq := hdfp.end_eq; have hfld_pos := hdfp.field_pos
   have hwf_frag := hdfp.walk_eq; have hqueue := hdfp.queueable; have hzero_props := hdfp.first_fragment
+  rw [← walkFrom_taking (taken := taken)] at hwf_frag
   have hwf6 : WellFormed6 (wire p.val) :=
     ⟨by simpa [wire_length] using h40, hv6, by
       have hlim_def : 40 + payloadLength6 (wire p.val) = limit6 (wire p.val) := rfl
       have : (wire p.val).length = p.length := wire_length p.val; omega⟩
-  have hnot_acc : ∀ pr pos, ¬ Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr pos := by
+  have hnot_acc : ∀ pr pos, ¬ Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) pr pos := by
     intro pr pos hacc; have := hacc.2.2; rw [hwf_frag] at this; cases this
   have hstep_drop_all : ∀ q' : Whole.State,
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' (.recv6 (wire p.val) (IpLayerV4.castOf cast != .unicast) .none) q' :=
+      Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q' (.recv6 (wire p.val) (IpLayerV4.castOf cast != .unicast) .none) q' :=
     fun q' => ⟨Or.inl ⟨fun ⟨pr, pos, hacc, _⟩ => hnot_acc pr pos hacc, fun ⟨pos, hacc⟩ => hnot_acc 58 pos hacc⟩, rfl⟩
   have hdrop0 : v6.gather mem s now cast p h at_f = ok (.Done, s) →
-      ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' := fun hrun =>
+      ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := fun hrun =>
     ⟨.Done, s, {
       gather_ok := hrun
       arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, Or.inl ⟨rfl, rfl, hstep_drop_all q⟩⟩ }⟩
@@ -185,8 +187,8 @@ theorem v6_gather_evolved
       · exact Or.inl h
       · exact Or.inr ⟨keyOf key, owe, sg6, h1, h2, h3, h4, h5⟩
     have fin : (∃ a s', v6.gather mem s_o now cast p h at_f = ok (a, s') ∧
-          FragBody6Evolved c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s') →
-        ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' :=
+          FragBody6Evolved c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) →
+        ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) :=
       fun ⟨a, s', hr, body⟩ => ⟨a, s', {
         gather_ok := hr
         arrival := ⟨s, q, pre, hpre_ok, hinv, hinv6, hexp.sent4, body⟩ }⟩
@@ -244,8 +246,8 @@ theorem v6_gather_evolved
         show (Key.v6 (source6 (wire p.val)) (destination6 (wire p.val)) (fragId (wire p.val) at_f.val), q_base) ∈ qr0
         rw [← hkey_eq]; exact hmem0
       obtain ⟨ev0, kr, hev0, hkr, hmem_rest_iff, hqb, hpresent, hstep1, hstep1_held⟩ :=
-        Whole.frag6_event (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) (group := IpLayerV4.castOf cast != .unicast)
-          (field := h.field.val) rfl hinv.heldNone hwf6 haddr hwf_frag hqueue hunfq hinv.slotsFrozen qr0 q_base
+        Whole.frag6_event (cfg := hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (ch := ipChoices) (group := IpLayerV4.castOf cast != .unicast)
+          (field := h.field.val) rfl hinv.heldNone hwf6 haddr hwf_frag (queueable_taking.2 hqueue) hunfq hinv.slotsFrozen qr0 q_base
           hmem0' hq_nab hcases
           (fun qx hm => by have hfr := hexp.key_unexpired qx (by rw [hkey_eq]; exact hm); rw [hkey_eq, heff_val] at hfr; exact hfr)
       let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ kr))
@@ -255,9 +257,9 @@ theorem v6_gather_evolved
       have hinv6_rest : ReasmV6Inv (hostOf c e4 e6 g4 g6) qrRest :=
         fun k0 r0' hm0 hk0 => hinv6 k0 r0' (List.mem_filter.mp hm0).1 hk0
       have hstep1_drop : ∃ ev1 q1x, Whole.Frag6Ev t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val ev1 ∧
-          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1x ∧
-          ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) q' →
-            Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm6 k) q' := by
+          Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q ev1 q1x ∧
+          ∀ q', Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q1 (.dropReasm6 k) q' →
+            Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q1x (.dropReasm6 k) q' := by
         by_cases hfin : ∃ n z', Finished r_next n z'
         · exact ⟨ev0, { q1 with held := some k }, hev0, hstep1_held hfin, fun _ hs => IpLayerRuns.step_dropReasm6_held hinv.heldNone hs⟩
         · exact ⟨ev0, q1, hev0, hstep1 hfin, fun _ hs => hs⟩
@@ -309,14 +311,14 @@ theorem v6_gather_evolved
           hvl0 hgath0 hkey0 hcanon hkey_eq hmem_rest_iff hkr hqr1_pw hwf hc hd he hssc hbsc hsscl hbscl hos hatc hob
       have hdrop_fin : ∀ (r_d : _) (hinv_d : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_d } { q with reasm := qrRest })
           (hrun_d : v6.gather mem s_o now cast p h at_f = ok (.Done, { s with host := host_eff, reasm := r_d }))
-          (hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest }),
-          ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := fun r_d hinv_d hrun_d hdrop_ev => by
+          (hdrop_ev : Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest }),
+          ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := fun r_d hinv_d hrun_d hdrop_ev => by
         obtain ⟨ev1, q1x, hev1, hstep1x, hlift⟩ := hstep1_drop
         exact fin ⟨.Done, { s with host := host_eff, reasm := r_d }, hrun_d,
           Or.inr (Or.inl ⟨rfl, heff_val, hostSameCore_refl host_eff, rfl, rfl, rfl, q1x, ev1, hev1, hstep1x,
             Or.inr ⟨[], _, .dropReasm6 k, none, { q with reasm := qrRest }, AgedRun6.nil,
               { not_reconfig := (by intro hr; cases hr), route_ok := (fun _ h => by cases h)
-                step := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl
+                takes := hlift _ hdrop_ev, below := rfl, above := rfl, up := rfl, down := rfl
                 time := Or.inl rfl, time_if_routed := fun h => absurd rfl h
                 inv := hinv_d, table := hinv6_rest, sent4_eq := rfl }⟩⟩)⟩
       have hgather_prefix : v6.gather mem s_o now cast p h at_f = (do
@@ -397,7 +399,7 @@ theorem v6_gather_evolved
           · obtain ⟨_, hh0, _⟩ := hov; rw [hq0] at hh0; cases hh0
         obtain ⟨hev_eq, hkr_eq, hqr0_eq⟩ := hpresent ⟨q_base, hbase⟩
         subst hev_eq hkr_eq
-        exact v6_gather_abandoned_overlap_evolved s_o q_o now t cast p h at_f eff key k rfl
+        exact v6_gather_abandoned_overlap_taking s_o q_o now t cast p h at_f eff key k rfl
           heff_val heff_lt hcanon hkey_eq s q qrRest rfl hinv heff_ge hunfq fin atIdx r0 hcnt0 hdm0 hhold0 hat_lt0
           qr0 hto_r hrinv0 (Or.inl ⟨hqr0_eq, q_base, by rw [hkey_eq]; exact hbase, hq_nab⟩)
           ss0 bs0 hss0 hbs0 hvl0 q_base hkey0 hmem0 hmatch0 g hinv6_rest r_next (ite_eq_left hov)
@@ -460,7 +462,7 @@ theorem v6_gather_evolved
               exact ⟨hss2_len.trans hss1l, fun i hi hne => by simp only [hv, hss1_set, List.getElem_set_ne (Ne.symm hne)]⟩
             obtain ⟨r3, hfree3, hinv3⟩ := hinv_free_drop r2 (hwf2.toExc _) (hcnt2.trans hcnt1) (hdm2.trans hdm1)
               (hhold2.trans hhold1) (fun bsx hbsx => hbsrel1 bsx (by rw [hmem2] at hbsx; exact hbsx)) hss2_eq_all
-            have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
+            have hdrop_ev : Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
               refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
                 (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
               rw [hrnext_eq]
@@ -549,7 +551,7 @@ theorem v6_gather_evolved
               obtain ⟨r4', hfree4, hinv4⟩ := hinv_free_drop r3 (hwf3.toExc _)
                 (hcnt3.trans (hcnt2.trans hcnt1)) (hdm3.trans (hdm2.trans hdm1)) (hhold3.trans (hhold2.trans hhold1))
                 (fun bsx hbsx => hbsrel1 bsx (by rw [hmem3, hmem2] at hbsx; exact hbsx)) hss3_eq_all
-              have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
+              have hdrop_ev : Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
                 refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
                   (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
                 rw [hrnext_eq]
@@ -570,7 +572,7 @@ theorem v6_gather_evolved
             | true =>
               have hcast_eq : (IpLayerV4.castOf cast != .unicast) = (cast != .Unicast) := by
                 cases cast <;> simp [IpLayerV4.castOf, bne, BEq.beq]
-              exact v6_gather_marked_evolved s_o q_o now t cast p h at_f i1 f
+              exact v6_gather_marked_taking fits s_o q_o now t cast p h at_f i1 f
                 h40_atf hatf_128 hi1_val hatf8_le hend_le hlim_eq hfld_pos hv6 haddr hf_next hf_more hzero_props
                 data hdata_val hdata_len startU endU hstart_eq hend_eq eff heff_val heff_lt s q hinv hinv6 heff_ge
                 (by rw [hdmx]; exact hdl_le_dm) hfit_dm key rfl hcanon k rfl hkey_eq atIdx r0 r3
@@ -613,7 +615,7 @@ theorem v6_gather_evolved
           obtain ⟨r3, hfree3, hinv3⟩ := hinv_free_drop r2 hends_post.wf (hends_post.count_eq.trans hcnt1)
             (hends_post.data_max_eq.trans hdm1) (hends_post.holding_eq.trans hhold1)
             (fun bsx hbsx => hbsrel1 bsx (by rw [hends_post.memory_eq] at hbsx; exact hbsx)) hss2_eq_all
-          have hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
+          have hdrop_ev : Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest } := by
             refine StepDropReasm6Facts.step_of (r := r_next) (mem := List.mem_append_right _ List.mem_cons_self)
               (key_v6 := hk_v6) (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp) ?_
             rw [hrnext_eq]
@@ -629,8 +631,30 @@ theorem v6_gather_evolved
             refine v6_step_bind hends_post.ok_eq ?_; change (if false = true then _ else _) = _
             simp only [Bool.false_eq_true, ↓reduceIte]; exact v6_step_bind hfree3 rfl) hdrop_ev
 
+/-- The same with nothing taken in. -/
+theorem v6_gather_evolved
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
+    (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
+    (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
+    (htail : h.tail = .Fragment at_f)
+    (h40 : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
+    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val)) :
+    ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' := by
+  have law := v6_gather_taking (TakenAddress.fits6_none e6) s q hinv hinv6 hunf now t ht ht_lt cast p h at_f
+    hdec htail h40 hv6 (by rw [hostConfigTaking_none]; exact haddr) hsrc hdst
+  rwa [hostConfigTaking_none] at law
+
 end V6GatherEvolved
 
+#print axioms v6_gather_taking
 #print axioms v6_gather_evolved
 
 end StackGlue.Poll

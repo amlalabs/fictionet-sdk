@@ -56,6 +56,27 @@ inductive PublicSourcePulled (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (c : Cfg) 
       (queued : .named t ∈ history.entries) (head : t.pos = 0) (pull : PublicNamedPull c history t p after) :
       PublicSourcePulled c₀ facts₀ c history u p after
 
+  /-- A datagram from 0.0.0.0 left: it does not fit, or it may not go (its permission has
+  ended or was given anew, or its remote is not 255.255.255.255). -/
+  | bootstrap {t : BootstrapUdpTracked} {fits : Bool}
+      (queued : .bootstrap t ∈ history.entries) (head : t.pos = 0)
+      (size : ∀ len : Usize, len.val = t.occ.payload.length →
+        fits_family (.V4 t.occ.remote) len u.size4_max u.size6_max = ok fits) :
+      PublicSourcePulled c₀ facts₀ c history u (.Up (.Sent (.Refused (if fits then .SourceNotLocal else .DoesNotFit))))
+        (history.next [] (.source (.bootstrap (.refuse t.occ (if fits then .SourceNotLocal else .DoesNotFit))) ::
+            publicSourceRechecks c 1 (publicSourceBehind history.entries t.occ.slot))
+          (publicSourceDropped c history.entries t.occ.slot) history.refusal
+          (history.lookups.set t.occ.slot .none))
+  /-- A late datagram left without a look at its source: it does not fit. -/
+  | late {occ : PublicSourceOccurrence} (queued : .late occ 0 ∈ history.entries)
+      (unfit : ∀ len : Usize, len.val = occ.payload.length →
+        fits_family occ.remote len u.size4_max u.size6_max = ok false) :
+      PublicSourcePulled c₀ facts₀ c history u (.Up (.Sent (.Refused .DoesNotFit)))
+        (history.next [] (.source (occ.refuseEvent .DoesNotFit) ::
+            publicSourceRechecks c 1 (publicSourceBehind history.entries occ.slot))
+          (publicSourceDropped c history.entries occ.slot) history.refusal
+          (history.lookups.set occ.slot .none))
+
 end Pulled
 
 end StackGlue.Poll

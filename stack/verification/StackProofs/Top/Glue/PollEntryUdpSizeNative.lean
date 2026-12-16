@@ -320,7 +320,7 @@ theorem factsWithSizes_sendFacts {facts : Udp.Host.Facts} {c : Cfg} (z4 z6 : Usi
     (h : facts.sendFacts = sendFactsOf c) :
     (factsWithSizes facts z4 z6).sendFacts = sendFactsOf { c with z4 := z4, z6 := z6 } := by
   funext ports boots req
-  simp only [factsWithSizes, h, sendFactsOf, hostAddressesOf]
+  simp only [factsWithSizes, h, sendFactsOf, hostAddressesOf, listedAddressesOf]
 
 theorem effectiveFacts_coherent {facts₀ : Udp.Host.Facts} (sz : Option (Usize × Usize))
     (hc : facts₀.Coherent) : (effectiveFacts facts₀ sz).Coherent := by
@@ -341,7 +341,7 @@ theorem cfgWithSizes_ok {c₀ : Cfg} (sz : Option (Usize × Usize)) (hok : CfgOk
   | none => exact hok
   | some _ =>
     exact ⟨hok.min_receive_buffer, hok.s4_not_group, hok.s6_not_group,
-      hok.addrs4, hok.addrs6_not_group, hok.no_any_ip⟩
+      hok.addrs4, hok.addrs6_not_group⟩
 
 private theorem sendOf_with_sizes {c : Cfg} {pay : List U8} {m : Meta} {packet : Udp.Host.Taken}
     (z4 z6 : Usize) (send : SendOf c pay m packet) :

@@ -27,12 +27,8 @@ private theorem checked_stays (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists
   have := held old was
   cases old with
   | source e =>
-    cases e with
-    | named _ => exact this
-    | wildcard t =>
-      change PublicUdpOrdinalPosition.Holds _ (.source (.wildcard (t.rechecked s4 s6)))
-      unfold ColdWildcardTracked.rechecked
-      split <;> exact this
+    change (e.rechecked s4 s6 a).occ.Sends _
+    rw [e.rechecked_occ]; exact this
   | ordinary | bootstrap => exact this
 
 private theorem checked_reads (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (accepted : List PublicUdpOrdinalEntry) :
@@ -68,19 +64,23 @@ private theorem rechecks_shown {sends : List PublicUdpSend} (live : UdpLiveCfg) 
     · exact ih
     · rename_i event eq
       have one : UdpSyncShown sends [event] [] [] := by
+        have wildcard : ∀ (t : ColdWildcardTracked) (pos : Nat),
+            UdpSyncShown sends [.source (.wildcard (coldWildcardRecheckEvent live t pos))] [] [] := fun t pos => by
+          refine ⟨.inside (log := []) ?_ .nil, (fun _ no => nomatch no), rfl, fun _ _ => .nil⟩
+          change PublicSourceEvent.wrote (.wildcard (coldWildcardRecheckEvent live t _)) = none ∧
+            PublicSourceEvent.refusedBelow (.wildcard (coldWildcardRecheckEvent live t _)) = none ∧
+            PublicSourceEvent.passedUp (.wildcard (coldWildcardRecheckEvent live t _)) = none
+          unfold coldWildcardRecheckEvent
+          repeat' split
+          all_goals exact ⟨rfl, rfl, rfl⟩
         split at eq
         · cases eq
-        · obtain rfl := Option.some.inj eq
-          refine ⟨.inside (log := []) ?_ .nil, (fun _ no => nomatch no), rfl, fun _ _ => .nil⟩
-          cases e with
-          | named _ => exact ⟨rfl, rfl, rfl⟩
-          | wildcard t =>
-            change PublicSourceEvent.wrote (.wildcard (coldWildcardRecheckEvent live t _)) = none ∧
-              PublicSourceEvent.refusedBelow (.wildcard (coldWildcardRecheckEvent live t _)) = none ∧
-              PublicSourceEvent.passedUp (.wildcard (coldWildcardRecheckEvent live t _)) = none
-            unfold coldWildcardRecheckEvent
-            repeat' split
-            all_goals exact ⟨rfl, rfl, rfl⟩
+        · rcases e with t | t | t | ⟨occ | occ | occ, pos⟩
+          all_goals first
+            | cases eq; done
+            | (obtain rfl := Option.some.inj eq; exact wildcard _ _)
+            | (obtain rfl := Option.some.inj eq
+               exact ⟨.inside (log := []) ⟨rfl, rfl, rfl⟩ .nil, (fun _ no => nomatch no), rfl, fun _ _ => .nil⟩)
       exact one.append ih
 
 variable {p : PublicProfile} {m : PublicModel p}

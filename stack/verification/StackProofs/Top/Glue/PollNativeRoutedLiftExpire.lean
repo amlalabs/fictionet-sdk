@@ -219,7 +219,7 @@ private theorem ipNativeRoutedInv_expire_loop
         (Usize.add_spec (x := atIdx) (y := 1#usize) (by clear * - hat_lt; scalar_tac))
       have hnext_v : nextIdx.val = atIdx.val + 1 := by simpa using hnext_val
       have hHost1 : st1.hostConfig c₀ = hostOf c e4 e6 g4 g6 :=
-        ((ipNativeRoutedRuns_same hruns1).hostConfig hmeta1.1 hmeta1.2.1 hmeta1.2.2.2.2.1).trans hHost
+        ((ipNativeRoutedRuns_same hruns1 fun e he => ⟨_, (hsil1 e he).2.2.2.2⟩).hostConfig hmeta1.1 hmeta1.2.1 hmeta1.2.2.2.2.1).trans hHost
       have hns1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) st1.q.paths := by
         rw [hred1, hmeta1.2.2.2.2.2.2]; exact hns
       obtain ⟨s2, st2, es2, hloop2, hruns2, hsil2, hmeta2, hinv2, hinv6_2, hred2,

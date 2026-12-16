@@ -25,7 +25,7 @@ local notation "UdpState" => Udp UM U P Rows Addr
 /-- A row's own checks after the native check are true at what it checked. -/
 theorem socketCheckSource_checks {mem : memory.Memory UM U P Rows Addr} {sock sock' : Socket U P} {s4 : U32}
     {s6 : U128} {ad : Addr} {c : Cfg} (reads : UdpEffect.ReadsAs mem.AddressListInst ad c.addrs)
-    (s4_ : s4 = c.s4) (s6_ : s6 = c.s6) (run : socketCheckSource mem sock s4 s6 ad = ok sock') :
+    (allowed : sock.bootstrap = .Acquiring → c.boot = .Acquiring) (s4_ : s4 = c.s4) (s6_ : s6 = c.s6) (run : socketCheckSource mem sock s4 s6 ad = ok sock') :
     UdpRowChecksTrue c sock' := by
   subst s4_ s6_
   have true_ : ∀ l, UdpRowCheckTrue c l (UdpEffect.checkOf c.s4 c.s6 c.addrs l) := by
@@ -39,16 +39,14 @@ theorem socketCheckSource_checks {mem : memory.Memory UM U P Rows Addr} {sock so
     simp only [ha, UdpEffect.check_eq reads, bind_ok, Std.uncurry_apply_pair] at run
     obtain ⟨q', _, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj run
-    unfold UdpRowChecksTrue
-    exact ⟨true_ _, true_ _⟩
+    exact ⟨allowed, true_ _, true_ _⟩
   | some addr =>
     cases addr <;>
       (simp only [ha, UdpEffect.check_eq reads, bind_ok, Std.uncurry_apply_pair] at run
        obtain ⟨q', _, run⟩ := Library.bind_ok_inv run
-       obtain rfl := Library.ok_inj run
-       unfold UdpRowChecksTrue)
-    · exact ⟨true_ _, rfl⟩
-    · exact ⟨rfl, true_ _⟩
+       obtain rfl := Library.ok_inj run)
+    · exact ⟨allowed, true_ _, rfl⟩
+    · exact ⟨allowed, rfl, true_ _⟩
 
 theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
     (law : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg}
@@ -141,7 +139,7 @@ theorem PublicSourceBody.checked {mem : memory.Memory UM U P Rows Addr}
   · exact List.pairwise_map.mpr (by simpa using b.ordered)
   · obtain ⟨t0, ht0, rfl⟩ := List.mem_map.mp ht
     exact t0.rechecked_phase (c := c)
-      (c' := { c with s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a }) hOk (b.queuedPhase t0 ht0)
+      (c' := { c with s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a }) hOk rfl (b.queuedPhase t0 ht0)
   · obtain ⟨t0, ht0, rfl⟩ := List.mem_map.mp ht
     rw [PublicSourceEntry.rechecked_slot]; exact ⟨(b.present t0 ht0).1, live (b.present t0 ht0).2⟩
   · obtain ⟨sock, hRow0, hc⟩ := back hRow
@@ -202,7 +200,7 @@ theorem PublicSourceState.check_sources {mem : memory.Memory UM U P Rows Addr}
     obtain rfl := Option.some.inj (Library.ok_inj (read₁.symm.trans read))
     rw [hCfg]
     exact socketCheckSource_checks (c := { cfgWithLive c₀ q.live with
-      s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a }) reads rfl rfl ran
+      s4 := UdpEffect.source4Of s.source4 a, s6 := s.source6, addrs := a }) reads (st.checks i sock readOld).1 rfl rfl ran
 
 end Check
 

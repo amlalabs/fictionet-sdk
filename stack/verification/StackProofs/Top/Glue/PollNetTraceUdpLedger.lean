@@ -20,10 +20,55 @@ def UdpOutcome.Ends (accepted : PublicUdpSend) : UdpOutcome → Prop
   | .sent wire => ∃ addrs : Udp.IpAddrs, Udp.Encodes { addrs := addrs }
       ⟨accepted.srcPort.val, accepted.to_.remote.port.val, octs accepted.data⟩ (octs wire)
 
+/-- The datagram `occ` from 0.0.0.0 is this send. -/
+structure BootstrapUdpOccurrence.Sends (occ : BootstrapUdpOccurrence) (s : PublicUdpSend) : Prop where
+  slot : occ.slot = s.slot
+  source : bootstrapUdpZero = s.source
+  remote : .V4 occ.remote = s.to_.remote.address
+  srcPort : occ.srcPort = s.srcPort
+  dstPort : occ.dstPort = s.to_.remote.port
+  hop : occ.hop = s.hop
+  df : occ.df = s.df
+  payload : occ.payload = s.data
+
+/-- The occurrence is the accepted datagram. -/
+def PublicSourceOccurrence.Sends (send : PublicUdpSend) : PublicSourceOccurrence → Prop
+  | .wildcard occ => occ.Sends send
+  | .named occ => occ.Sends send
+  | .bootstrap occ => occ.Sends send
+
+theorem PublicSourceOccurrence.Sends.slot {occ : PublicSourceOccurrence} {send : PublicUdpSend} (sends : occ.Sends send) :
+    occ.slot = send.slot := by
+  cases occ with
+  | wildcard occ => exact (show occ.Sends send from sends).slot
+  | named occ => exact (show occ.Sends send from sends).slot
+  | bootstrap occ => exact (show occ.Sends send from sends).slot
+
+theorem PublicSourceOccurrence.Sends.remote {occ : PublicSourceOccurrence} {send : PublicUdpSend}
+    (sends : occ.Sends send) : occ.remote = send.to_.remote.address := by
+  cases occ with
+  | wildcard occ => exact (show occ.Sends send from sends).remote
+  | named occ => exact (show occ.Sends send from sends).remote
+  | bootstrap occ => exact (show occ.Sends send from sends).remote
+
+/-- Its ports and octets are the accepted ones. -/
+theorem PublicSourceOccurrence.Sends.datagram {occ : PublicSourceOccurrence} {send : PublicUdpSend}
+    (sends : occ.Sends send) : occ.srcPort = send.srcPort ∧ occ.dstPort = send.to_.remote.port ∧
+      occ.payload = send.data := by
+  cases occ with
+  | wildcard occ =>
+    have sends : occ.Sends send := sends
+    exact ⟨sends.srcPort, sends.dstPort, sends.payload⟩
+  | named occ =>
+    have sends : occ.Sends send := sends
+    exact ⟨sends.srcPort, sends.dstPort, sends.payload⟩
+  | bootstrap occ =>
+    have sends : occ.Sends send := sends
+    exact ⟨sends.srcPort, sends.dstPort, sends.payload⟩
+
 /-- The place holds the datagram that was accepted. -/
 def PublicUdpOrdinalPosition.Holds (send : PublicUdpSend) : PublicUdpOrdinalPosition → Prop
-  | .source (.wildcard t) => t.occ.Sends send
-  | .source (.named t) => t.occ.Sends send
+  | .source e => e.occ.Sends send
   | .ordinary slot _ packet => slot = send.slot ∧ packet.request = send.request ∧
       packet.reportedSource = some (toAddress send.source)
   | .bootstrap slot _ => slot = send.slot
@@ -31,11 +76,6 @@ def PublicUdpOrdinalPosition.Holds (send : PublicUdpSend) : PublicUdpOrdinalPosi
 /-- Each number's place holds the datagram accepted with it. -/
 def UdpLedgerHolds (accepted : List PublicUdpOrdinalEntry) : Prop :=
   ∀ entry ∈ accepted, ∀ place, entry.queued = some place → place.Holds entry.accepted
-
-/-- The occurrence is the accepted datagram. -/
-def PublicSourceOccurrence.Sends (send : PublicUdpSend) : PublicSourceOccurrence → Prop
-  | .wildcard occ => occ.Sends send
-  | .named occ => occ.Sends send
 
 /-- A report owed in an entry is for the datagram accepted under that number. -/
 def UdpLedgerReports (accepted : List PublicUdpOrdinalEntry) : Prop :=

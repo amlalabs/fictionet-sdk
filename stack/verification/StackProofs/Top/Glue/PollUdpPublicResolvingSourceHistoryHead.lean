@@ -21,12 +21,16 @@ wildcard has one. -/
 def PublicSourceEntry.settled : PublicSourceEntry → PublicSourceEntry
   | .wildcard t => .wildcard t.settled
   | .named t => .named t
+  | .bootstrap t => .bootstrap t
+  | .late occ pos => .late occ pos
 
 /-- `e` with its index `pos`. -/
 def PublicSourceEntry.at_ (e : PublicSourceEntry) (pos : Nat) : PublicSourceEntry :=
   match e with
   | .wildcard t => .wildcard { t with pos := pos }
   | .named t => .named { t with pos := pos }
+  | .bootstrap t => .bootstrap { t with pos := pos }
+  | .late occ _ => .late occ pos
 
 /-- `g` on the entries of row `i`, and the others as they are. -/
 def PublicSourceEntry.onRow (i : Usize) (g : PublicSourceEntry → PublicSourceEntry) (e : PublicSourceEntry) :
@@ -51,7 +55,7 @@ theorem PublicSourceEntry.at_match {e : PublicSourceEntry} {p : Nat} {pay : List
 theorem PublicSourceEntry.settled_match {e : PublicSourceEntry} {pay : List U8} {m : Meta} :
     e.settled.Match pay m ↔ e.Match pay m := by
   cases e with
-  | named _ => rfl
+  | named _ | bootstrap _ | late _ _ => rfl
   | wildcard t => unfold Match settled; dsimp only; rw [t.settled_check]; rfl
 
 /-- A settled phase does not read the sender selection or the report slot. -/
@@ -59,7 +63,7 @@ theorem PublicSourceEntry.settled_phase {e : PublicSourceEntry} {c : Cfg} {chose
     {err err' : Option fictionet_interface_datagrams.SendRefusal} (h : e.QueuedPhase c chosen err) :
     e.settled.QueuedPhase c chosen' err' := by
   cases e with
-  | named _ => exact h
+  | named _ | bootstrap _ | late _ _ => exact h
   | wildcard t =>
     obtain ⟨occ, pos, phase⟩ := t
     cases phase with
@@ -68,7 +72,7 @@ theorem PublicSourceEntry.settled_phase {e : PublicSourceEntry} {c : Cfg} {chose
 
 @[simp] theorem PublicSourceEntry.settled_settled (e : PublicSourceEntry) : e.settled.settled = e.settled := by
   cases e with
-  | named _ => rfl
+  | named _ | bootstrap _ | late _ _ => rfl
   | wildcard t => obtain ⟨occ, pos, phase⟩ := t; cases phase <;> rfl
 
 theorem publicSourceAt_map {f : PublicSourceEntry → PublicSourceEntry}
@@ -162,7 +166,8 @@ theorem PublicSourceBody.settled {mem : memory.Memory UM U P Rows Addr} {c : Cfg
     heads := fun i sock hi hR hLen => by rw [at_]; exact b.heads i sock hi hR hLen
     fifo := fun i sock hi hR => by
       obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi hR
-      refine ⟨handle, rx, es, met, pay, tx.view, tx.cap, fun e' he' slot => ?_, ?_⟩
+      refine ⟨handle, rx, es, met, pay, tx.view, tx.cap, fun e' he' slot => ?_, ?_,
+        by rw [publicOrdinaryFrom_congr fun j _ _ => at_ i j]; exact tx.plain⟩
       · obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
         rw [e.settled_slot] at slot
         obtain ⟨m, get, entry⟩ := tx.tracked e he slot
@@ -239,7 +244,7 @@ theorem PublicSourceBody.with_selection {mem : memory.Memory UM U P Rows Addr} {
   · have old := b.queuedPhase t' ht'
     obtain ⟨e, _, rfl⟩ := List.mem_map.mp ht'
     cases e with
-    | named _ => exact old
+    | named _ | bootstrap _ | late _ _ => exact old
     | wildcard t => obtain ⟨occ, pos, phase⟩ := t; cases phase <;> exact old
   · obtain ⟨s0, _, h0, rfl⟩ := back hi h1
     exact b.heads i s0 hi h0 hLen
@@ -287,7 +292,7 @@ theorem PublicSourceBody.row_rechecked {mem : memory.Memory UM U P Rows Addr} {c
       queuedPhase := fun e he at_ => ?_
       lookupsOther := fun _ _ => rfl
       lookupHead := fun some_ => ?_
-      queue := ⟨es', met', pay, whole.view, whole.cap, fun e he at_ => whole.tracked e (onRow e he at_) at_, ?_⟩
+      queue := ⟨es', met', pay, whole.view, whole.cap, fun e he at_ => whole.tracked e (onRow e he at_) at_, ?_, ?_⟩
       head := fun live => by rw [same_, wait]; exact b.heads i row inside w.read (length ▸ live)
       emptyReady := fun empty => by rw [wait]; exact b.emptyReady i row inside w.read (length ▸ empty)
       tails := fun x hx => b.tailsReady i x (by rwa [same_] at hx) }
@@ -298,7 +303,7 @@ theorem PublicSourceBody.row_rechecked {mem : memory.Memory UM U P Rows Addr} {c
   · obtain ⟨o, ho, rfl⟩ := List.mem_map.mp he
     rw [PublicSourceEntry.onRow_slot keeps] at at_
     rw [PublicSourceEntry.onRow_here at_]
-    exact o.rechecked_phase b.config.cfg_ok (b.queuedPhase o ho)
+    exact o.rechecked_phase b.config.cfg_ok rfl (b.queuedPhase o ho)
   · obtain ⟨o, ho, at_, pos, v6⟩ := b.lookupHead i some_
     exact ⟨_, List.mem_map_of_mem ho, by rw [PublicSourceEntry.onRow_slot keeps]; exact at_,
       by rw [PublicSourceEntry.onRow_here at_]; simpa using pos,
@@ -306,6 +311,9 @@ theorem PublicSourceBody.row_rechecked {mem : memory.Memory UM U P Rows Addr} {c
   · rw [publicOrdinaryFrom_congr (entries := entries.map (·.rechecked c.s4 c.s6 c.addrs)) fun j _ _ => by
       rw [same_, publicSourceAt_rechecked]]
     exact whole.ordinary
+  · rw [publicOrdinaryFrom_congr (entries := entries.map (·.rechecked c.s4 c.s6 c.addrs)) fun j _ _ => by
+      rw [same_, publicSourceAt_rechecked]]
+    exact whole.plain
 
 /-- The first entry of row `i`, one of `entries`, left the row with its lookup. -/
 theorem PublicSourceBody.entry_left {mem : memory.Memory UM U P Rows Addr} {c : Cfg} {s s' : UdpState}
@@ -333,13 +341,18 @@ theorem PublicSourceBody.entry_left {mem : memory.Memory UM U P Rows Addr} {c : 
     rw [show m :: rest = [m] ++ rest from rfl, publicOrdinaryFrom_append, publicOrdinaryFrom_one, top] at old
     rw [publicOrdinaryFrom_shift (publicSourceAt_left entries i) rest 0]
     exact old
+  have plain : ∀ x ∈ publicOrdinaryFrom (publicSourceLeft entries i) i 0 rest, ¬ IsBootstrapMeta x := fun x hx => by
+    rw [publicOrdinaryFrom_shift (publicSourceAt_left entries i) rest 0] at hx
+    refine queue.plain x ?_
+    rw [show m :: rest = [m] ++ rest from rfl, publicOrdinaryFrom_append]
+    exact List.mem_append_right _ hx
   refine b.write_row inside w (.refl b.agrees b.queueMap _)
     { others := fun e other => ?_
       ordered := List.pairwise_map.mpr ((b.ordered.filter _).imp_of_mem fun {x y} hx hy lt at_ => ?_)
       queuedPhase := fun e he at_ => ?_
       lookupsOther := fun j other => Function.update_of_ne other _ _
       lookupHead := fun some_ => (some_ (Function.update_self ..)).elim
-      queue := ⟨rest, met', pay, view', queue.cap, fun e he at_ => ?_, sends⟩
+      queue := ⟨rest, met', pay, view', queue.cap, fun e he at_ => ?_, sends, plain⟩
       head := fun live => ?_
       emptyReady := fun _ => wait
       tails := fun x hx => ready x (List.mem_of_mem_drop hx) }
@@ -363,7 +376,7 @@ theorem PublicSourceBody.entry_left {mem : memory.Memory UM U P Rows Addr} {c : 
     rw [PublicSourceEntry.onRow_here at_]
     have old := b.queuedPhase o ho
     cases o with
-    | named _ => exact old
+    | named _ | bootstrap _ | late _ _ => exact old
     | wildcard t =>
       obtain ⟨occ, pos, phase⟩ := t
       cases phase with

@@ -51,6 +51,8 @@ def PublicSourcePullLeft.terminal (d : PublicSourcePullLeft) : Option PublicSour
   | some (.named occ), .answered why => some (.named (.refuse occ why))
   | some (.wildcard occ), .lookup _ => some (.wildcard (.unsentRefusal occ .AddressUnreachable6))
   | some (.named occ), .lookup _ => some (.named (.unsent occ .AddressUnreachable6))
+  | some (.bootstrap occ), .answered why => some (.bootstrap (.refuse occ why))
+  | some (.bootstrap occ), .lookup _ => some (.bootstrap (.unsent occ .AddressUnreachable6))
 
 /-- The refusal owed for it after it left, if it is an entry of the public history. -/
 def PublicSourcePullLeft.owes (d : PublicSourcePullLeft) :
@@ -61,7 +63,8 @@ def PublicSourcePullLeft.owes (d : PublicSourcePullLeft) :
 
 /-- An event that takes an entry off its row in a pull. -/
 def PublicSourceEvent.pullLeaves : PublicSourceEvent → Bool
-  | .refuseWildcard _ _ _ | .named (.refuse _ _) | .named (.unsent _ _) | .wildcard (.unsentRefusal _ _) => true
+  | .refuseWildcard _ _ _ | .named (.refuse _ _) | .named (.unsent _ _) | .wildcard (.unsentRefusal _ _)
+  | .bootstrap (.refuse _ _) | .bootstrap (.unsent _ _) => true
   | _ => false
 
 /-- The owed refusal an event hands up. -/
@@ -69,6 +72,7 @@ def PublicSourceEvent.handedUp :
     PublicSourceEvent → Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)
   | .wildcard (.drainUnsentRefusal occ why _) => some (.wildcard occ, why)
   | .named (.report occ why) => some (.named occ, why)
+  | .bootstrap (.report occ why) => some (.bootstrap occ, why)
   | _ => none
 
 /-- An entry a failed lookup took, as `pull_all` counts it. -/

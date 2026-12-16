@@ -129,7 +129,8 @@ theorem PublicSourceState.pull_ordinary {mem : memory.Memory UM U P Rows Addr} (
       rw [show q'.res.pending = earlier.map Prod.snd ++ later.map Prod.snd from List.map_append] at hx
       exact (List.mem_append.mp hx).elim (List.mem_append_left _)
         fun h => List.mem_append_right _ (List.mem_cons_of_mem _ h)
-    · exact (st1.checks.written w (show UdpRowChecksTrue _ sock from st1.checks _ _ read)).written w' checks
+    · exact (st1.checks.written w (show UdpRowChecksTrue _ sock from st1.checks _ _ read)).written w'
+        (checks (st1.checks _ _ read).1)
 
 theorem PublicSourceState.pull_wildcard {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize} {u s1 u' : UdpState} {l : List RetainedUdpEvent}
@@ -200,7 +201,7 @@ theorem PublicSourceState.pull_wildcard {mem : memory.Memory UM U P Rows Addr} (
       config.source4 config.source6 config.addresses taken.rowAt taken.view recheck
     refine .inr (.inr ⟨rfl, fun len lenEq => ?_, st2.moved
       (st2.body.row_rechecked inside w' wait taken.view view' checked) rfl rfl (fun _ _ h => h)
-      (st2.checks.written w' checks)⟩)
+      (st2.checks.written w' (checks (st1.checks _ _ read).1))⟩)
     rw [show u.size4_max = s1.size4_max by rw [select.frame], show u.size6_max = s1.size6_max by rw [select.frame],
       ← wild.remoteEq, show len = m.len from UScalar.eq_of_val_eq (lenEq.trans wild.lenEq.symm)]
     exact unfit

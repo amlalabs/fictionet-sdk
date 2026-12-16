@@ -91,7 +91,7 @@ private theorem PublicSourceBody.with_nonTx_report {mem : memory.Memory UM U P R
       obtain ⟨old, readOld, sameQueue, _⟩ := sameSendQueues_row_before sameTx read
       obtain ⟨es, met, pay, tx⟩ := (b.fifo i old hi readOld).tx
       exact ⟨(t.row i sk hi read).handle, (t.row i sk hi read).rx, es, met, pay, sameQueue ▸ tx.view,
-        tx.cap, tx.tracked, tx.ordinary.imp fun _ _ kept => kept.with_ports_boots⟩
+        tx.cap, tx.tracked, tx.ordinary.imp fun _ _ kept => kept.with_ports_boots, tx.plain⟩
     tagPresent := fun e he => ⟨(b.tagPresent e he).1, live (b.tagPresent e he).2⟩
     emptyReady := fun i sk hi read none' => by
       obtain ⟨old, readOld, tx, wait⟩ := sameSendQueues_row_before sameTx read

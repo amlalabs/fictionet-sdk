@@ -16,19 +16,7 @@ namespace StackGlue.Poll
 /-- What a source's place holds depends on its occurrence alone. -/
 theorem PublicSourceEntry.holds_of_occ {e new : PublicSourceEntry} (occ : new.occ = e.occ) {send : PublicUdpSend}
     (held : (PublicUdpOrdinalPosition.source e).Holds send) : (PublicUdpOrdinalPosition.source new).Holds send := by
-  cases e with
-  | wildcard t =>
-    cases new with
-    | named _ => cases occ
-    | wildcard t' =>
-      have same_ : t'.occ = t.occ := PublicSourceOccurrence.wildcard.inj occ
-      change t'.occ.Sends send; rw [same_]; exact held
-  | named t =>
-    cases new with
-    | wildcard _ => cases occ
-    | named t' =>
-      have same_ : t'.occ = t.occ := PublicSourceOccurrence.named.inj occ
-      change t'.occ.Sends send; rw [same_]; exact held
+  change new.occ.Sends send; rw [occ]; exact held
 
 theorem PublicUdpOrdinalEntry.mapSource_stays {f : PublicSourceEntry → PublicSourceEntry}
     (keeps : ∀ e, (f e).occ = e.occ) (entry : PublicUdpOrdinalEntry) : entry.Stays (entry.mapSource f) := by
@@ -268,7 +256,7 @@ theorem publicSourceLeft_map_settled (entries : List PublicSourceEntry) (i : Usi
   split
   · rfl
   · cases e with
-    | named _ => rfl
+    | named _ | bootstrap _ | late _ _ => rfl
     | wildcard t => obtain ⟨_, _, _ | _ | _⟩ := t <;> rfl
 
 theorem list_set_same {A : Type} {l : List A} {i : Nat} {x : A} (read : l[i]? = some x) : l.set i x = l := by

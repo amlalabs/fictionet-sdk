@@ -33,7 +33,7 @@ theorem PublicSourceBody.settled_of_owed {mem : memory.Memory UM U P Rows Addr} 
   refine (List.map_congr_left fun e he => ?_).trans (List.map_id _)
   have phase := b.queuedPhase e he
   cases e with
-  | named _ => rfl
+  | named _ | bootstrap _ | late _ _ => rfl
   | wildcard t =>
     obtain ⟨occ, pos, kind⟩ := t
     cases kind with

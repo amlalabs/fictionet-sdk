@@ -33,7 +33,7 @@ theorem initial_socket_set_udp_history
       LayerFactsOf c facts ∧ ss.udp.count = 0#usize ∧ UdpSocketOccupiedTable udp ss.udp capacity ∧
       RetainedUdpBundleState Mem c facts capacity ss.udp.udp [] [] run [] ∧
       ∀ i sock, (udpRowsOf udp).row ss.udp.udp.rows i = ok (some sock) →
-        sock.checked4 = .Unchecked ∧ sock.checked6 = .Unchecked := by
+        sock.checked4 = .Unchecked ∧ sock.checked6 = .Unchecked ∧ sock.bootstrap = .Off ∧ sock.tx.len = 0#usize := by
   have fields := socket_set_new_fields newSockets
   have returnedUdp : Udp.new Mem cfg host arenas = ok (some ss.udp.udp) := by
     rw [fields.udpLayerEq]
@@ -60,7 +60,7 @@ theorem initial_socket_set_udp_history
   intro i sock read
   by_cases inside : i.val < n.val
   · obtain ⟨_, _, rfl⟩ := reset i sock inside read
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl⟩
   · rw [rows.2.2.1 _ _ _ count (Nat.le_of_not_gt inside)] at read
     cases Library.ok_inj read
 

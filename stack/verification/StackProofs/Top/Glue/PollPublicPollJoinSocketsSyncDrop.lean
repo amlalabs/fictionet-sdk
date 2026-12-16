@@ -133,6 +133,7 @@ theorem PublicSourceHeadDrop.crossing {mem : memory.Memory UM U P Rows Addr} {n 
         | wildcard occ =>
           exact .passedUp (log := []) (event := .wildcard (.syncDropUnfit occ pos live)) rfl .nil
         | named occ => exact .passedUp (log := []) (event := .named (.unfit occ pos)) rfl .nil
+        | bootstrap occ => exact .passedUp (log := []) (event := .bootstrap (.unfit occ pos)) rfl .nil
       · rcases List.mem_singleton.mp here with rfl; trivial
     | lookup token =>
       obtain ⟨hop, rfl, _⟩ := cause.2.2
@@ -149,6 +150,10 @@ theorem PublicSourceHeadDrop.crossing {mem : memory.Memory UM U P Rows Addr} {n 
           rw [← row]
           exact .passedUp (event := .named (.report occ .AddressUnreachable6)) rfl
             (.expired (log := []) (event := .named (.unsent occ .AddressUnreachable6)) (hop := hop) rfl .nil)
+        | bootstrap occ =>
+          rw [← row]
+          exact .passedUp (event := .bootstrap (.report occ .AddressUnreachable6)) rfl
+            (.expired (log := []) (event := .bootstrap (.unsent occ .AddressUnreachable6)) (hop := hop) rfl .nil)
       · rcases List.mem_singleton.mp here with rfl; trivial
 
 #print axioms PublicSourceDraining.drop_tags

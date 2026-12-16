@@ -375,10 +375,10 @@ theorem retainedUdpStable_of_retained_sync_sockets_slow
   have hOk₂ : CfgOk (cfgWithLive c₀ (some lv₂)) := by
     have hT := sources.targetCfgOk (live := c₀) (hCap0 ▸ hOkOld.min_receive_buffer)
     exact ⟨hT.min_receive_buffer, hT.s4_not_group, hT.s6_not_group,
-      hT.addrs4, hT.addrs6_not_group, hT.no_any_ip⟩
+      hT.addrs4, hT.addrs6_not_group⟩
   have hOkOld' : CfgOk { cOld with z4 := s.stack.sizes.1, z6 := s.stack.sizes.2 } :=
     ⟨hOkOld.min_receive_buffer, hOkOld.s4_not_group, hOkOld.s6_not_group,
-     hOkOld.addrs4, hOkOld.addrs6_not_group, hOkOld.no_any_ip⟩
+     hOkOld.addrs4, hOkOld.addrs6_not_group⟩
   have hRec₂ := pres₁.receipt.recheck_again (UdpLayerRfc.Lawful.of_chain storage.metas) storage.rows hRowsOk
     hPreTags₁ hOkOld hOk₂ hCap0.symm hEph0.symm hSlots0.symm hBoot0.symm
     (by rw [hDrainedEq, hSizedEq, hPreEq]) (by rw [hDrainedEq, hSizedEq, hPreEq])

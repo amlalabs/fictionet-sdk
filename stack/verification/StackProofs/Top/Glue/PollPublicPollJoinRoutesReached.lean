@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicConfigureReachedFields
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionBoth
 import StackProofs.Top.Glue.PollPublicPollJoinAnyIp
+import StackProofs.Top.Glue.PollUdpAnyIpCopied
 
 /-! # What one native configuration adds to the model of a reached state
 
@@ -91,8 +92,8 @@ theorem PublicLowerReached.configured {before next : p.Iface} {m : PublicModel p
     obtain ⟨owed, calls, owed_⟩ := at_.owed.configured ran.native silent
     exact ⟨target, link, ip, owed, calls, {
       lower, marked := stack_configure_preserves_config_gen_marked at_.marked ran.native, ready := fields.ready
-      sources := sources.addressValidity
-      anyIpCopied := sources.no_any_ip.trans (ipNativeUnified_any_ip_off lower.ip).symm
+      sources := sources
+      anyIpCopied := stack_configure_any_ip at_.anyIpCopied ran.native
       medium := fields.lower.1.trans at_.medium
       deviceMtu := fields.deviceMtu.trans at_.deviceMtu
       maxTime := by rw [fields.clock]; exact at_.maxTime

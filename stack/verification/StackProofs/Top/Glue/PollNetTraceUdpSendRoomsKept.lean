@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceUdpSendMade
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapSend
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
 
 /-! # What keeps the standing reservations
@@ -62,15 +63,17 @@ theorem UdpRoomsMade.steady {before after : UdpSocks} (rooms : UdpRoomsMade udp 
   obtain ⟨e', there, same_⟩ := each _ e was
   obtain rfl := Option.some.inj (here.symm.trans there)
   have pending : entry'.pending = e.pending := by rcases same_ with rfl | h <;> [rfl; exact h.2.2.2.2]
-  obtain ⟨row, at_, made⟩ := rooms old slot e readOld was (by rw [← pending]; exact stands)
+  obtain ⟨row, at_, made, boots⟩ := rooms old slot e readOld was (by rw [← pending]; exact stands)
   obtain ⟨next, now, aged⟩ := steady.some_ slot row at_
-  exact ⟨next, now, by rw [pending]; exact made.same_port (aged.bound made.srcPort).1⟩
+  exact ⟨next, now, by rw [pending]; exact made.same_port (aged.bound made.srcPort).1,
+    by rw [pending]; exact boots⟩
 
 /-- One entry and its row were written: what its reservation says is asked of it alone. -/
 theorem UdpRoomsMade.slot {before after : UdpSocks} (rooms : UdpRoomsMade udp before) {at_ : Usize}
     {entry next : sockets.UdpEntry} (wrote : UdpSlotWritten udp at_ entry next before after)
     (own : next.pending.len ≠ core.num.Usize.MAX →
-      ∃ row, (memOf udp).fictionet_corelayerRowsSelf_RowsSocketInst.row after.udp.rows at_ = ok (some row) ∧ UdpRoomMade row next.pending) :
+      ∃ row, (memOf udp).fictionet_corelayerRowsSelf_RowsSocketInst.row after.udp.rows at_ = ok (some row) ∧ UdpRoomMade row next.pending ∧
+        (next.pending.source = .Unspecified → (memOf udp).BOOTSTRAP = ok .Acquiring)) :
     UdpRoomsMade udp after := by
   intro new slot entry' read here stands
   obtain ⟨old, new', readOld, readNew, was, isNew⟩ := wrote.entries
@@ -162,15 +165,16 @@ theorem UdpSendRoomCall.rooms_made {before after : UdpSocks} {handle : sockets.U
           fun i h => (kept.rows.rows i).trans h⟩)
   | room selected found _ _ _ _ rows entries =>
     exact rooms.slot ⟨entries, rows.other⟩ fun _ =>
-      ⟨_, rows.wrote, (udpSplitEnds_made (plain _ _ rows.read) found).same_port rfl⟩
+      ⟨_, rows.wrote, (udpSplitEnds_made (plain _ _ rows.read).1 found).same_port rfl,
+        fun is_ => (plain _ _ rows.read).2 ((udpSplitEnds_unspecified (plain _ _ rows.read).1 found).1.mp is_).1⟩
 
 /-- A call on the layer alone: the form for parts B1 and B2, and for `pull` in G. -/
 theorem UdpRoomsMade.layer {table : UdpSocks} {u : Udp UM U P Rows Addr} (rooms : UdpRoomsMade udp table)
     (ports : UdpPortsKept (memOf udp) table.udp.rows u.rows) : UdpRoomsMade udp { table with udp := u } := by
   intro es slot entry read here stands
-  obtain ⟨row, at_, made⟩ := rooms es slot entry read here stands
+  obtain ⟨row, at_, made, boots⟩ := rooms es slot entry read here stands
   obtain ⟨next, now, port⟩ := ports slot row at_ made.srcPort
-  exact ⟨next, now, made.same_port port⟩
+  exact ⟨next, now, made.same_port port, boots⟩
 
 /-- A call on the whole table: the form for each step of a poll. -/
 theorem UdpRoomsMade.aged {before after : UdpSocks} (rooms : UdpRoomsMade udp before) (entriesLaw : EntriesLaw udp)

@@ -287,7 +287,7 @@ structure LayerFactsOf (c : Cfg) (facts : Udp.Host.Facts) : Prop where
 
 theorem udpLayerFacts_eq {X AD : Type}
     (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
-    (s4 : U32) (ad : UdpEffect.AddressLists) (b : Bootstrap) :
+    (s4 : U32) (ad : UdpEffect.AddressLists) (b : Bootstrap) (off : ad.any_ip = false) :
     let c : Cfg :=
       { s4 := s4, s6 := host.source6, z4 := host.size4_max, z6 := host.size6_max,
         cap := config.payload_bytes.val, ephemeralKey := host.ephemeral_key,
@@ -297,6 +297,8 @@ theorem udpLayerFacts_eq {X AD : Type}
       config.payload_bytes host.ephemeral_key (Udp.Host.udpSlotCount rowsI arenas.rows)
       ephemeral_draw
     LayerFactsOf c facts := by
+  obtain ⟨v4, v6, any⟩ := ad
+  subst off
   refine {
     settings := rfl, send_buffer := rfl, max_send_options := rfl, max_ports := rfl,
     host_addresses := rfl, send_tunnel_ports := rfl, local_fragmentation := rfl, send_facts := rfl,

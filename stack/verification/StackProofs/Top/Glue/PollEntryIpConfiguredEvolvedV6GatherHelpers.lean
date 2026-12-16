@@ -47,23 +47,24 @@ def FragBody6Evolved
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : StackDriven.IpState R MB) : Prop :=
+    (s' : StackDriven.IpState R MB)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop :=
   (a = .Done ∧ s' = s ∧
-    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf cast != .unicast) .none) q) ∨
+    Whole.Step wide ipChoices q (.recv6 (wire p.val) (IpLayerV4.castOf cast != .unicast) .none) q) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
     HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 } ∧
     s'.host.routes4 = s.host.routes4 ∧ s'.host.routes6 = s.host.routes6 ∧ s'.host.last6_until = s.host.last6_until ∧
     ∃ q1 ev1, Whole.Frag6Ev t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field ev1 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1 ∧
+      Whole.Step wide ipChoices q ev1 q1 ∧
       ((IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧ q1.sent4 = q.sent4) ∨
        (∃ ag qa ev2 sg6 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧
-         SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q qa ev2 sg6 q2))) ∨
+         SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q qa ev2 sg6 q2 wide))) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
     HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 } ∧
     s'.host.routes4 = s.host.routes4 ∧ s'.host.routes6 = s.host.routes6 ∧ s'.host.last6_until = s.host.last6_until ∧
     ∃ q1 ev1, Whole.Frag6Ev t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val field ev1 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1 ∧
-      Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' q1) ∧ q1.sent4 = q.sent4)
+      Whole.Step wide ipChoices q ev1 q1 ∧
+      Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' q1 wide) ∧ q1.sent4 = q.sent4)
 
 /-- Full postcondition of `v6.gather` on `IpEvolvedInv`. -/
 structure V6GatherEvolvedPost
@@ -77,7 +78,8 @@ structure V6GatherEvolvedPost
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : StackDriven.IpState R MB) : Prop where
+    (s' : StackDriven.IpState R MB)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
   gather_ok : v6.gather (StackEffect.Tx.ipMem R MB) s now cast p h at_f = ok (a, s')
   arrival : ∃ s1 q0 pre,
     let eff := if now > s.host.now then now else s.host.now
@@ -90,7 +92,7 @@ structure V6GatherEvolvedPost
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
     q0.sent4 = q.sent4 ∧
-    FragBody6Evolved c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s1 q0 a s'
+    FragBody6Evolved c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s1 q0 a s' wide
 
 /-- Freeing a dropped IPv6 reassembly slot preserves `IpEvolvedInv` on the remaining table. -/
 theorem v6_gather_free_drop_evolved
@@ -227,7 +229,8 @@ structure GatherFinishEvolvedPost
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : StackDriven.IpState R MB) : Prop where
+    (s' : StackDriven.IpState R MB)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
   run_ok : (do
     let b4 ← reasm.Reassembly.complete (StackEffect.Tx.ipMem R MB) r_cur atIdx
     if b4 then v6.reassembled (StackEffect.Tx.ipMem R MB) { s with host := host_eff, reasm := r_cur } eff atIdx
@@ -240,12 +243,13 @@ structure GatherFinishEvolvedPost
      ((IpEvolvedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
        (¬ ∃ n z, Finished r_new n z) ∧ q1.sent4 = q.sent4) ∨
       ((∃ n z, Finished r_new n z) ∧ ∃ ag qa ev2 sg6 q2, AgedRun6 c e4 e6 g4 g6 t { q1 with held := some k } ag qa ∧
-        SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q qa ev2 sg6 q2))) ∨
-    (a = .Held ∧ Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' { q1 with held := some k }) ∧ q1.sent4 = q.sent4))
+        SilentStep6Evolved c e4 e6 r4 r6 g4 g6 t s' q qa ev2 sg6 q2 wide))) ∨
+    (a = .Held ∧ Nonempty (V6HeldEvolved c e4 e6 r4 r6 g4 g6 s' { q1 with held := some k } wide) ∧ q1.sent4 = q.sent4))
 
-theorem v6_gather_finish_evolved
+theorem v6_gather_finish_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {taken : TakenAddress} (fits : taken.Fits6 e6)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
@@ -253,7 +257,7 @@ theorem v6_gather_finish_evolved
     (key : reasm.Key) (hkv6 : key.version = .V6)
     (k : Key) (hk_v6 : ∃ sv dv i, k = .v6 sv dv i) (r_new : Reassembly)
     (hzok_new : ∀ z, r_new.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
-    (headerAdmitted : ∀ z, r_new.zero = some z → Addressed6 (hostOf c e4 e6 g4 g6) z.header)
+    (headerAdmitted : ∀ z, r_new.zero = some z → Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) z.header)
     (hpos_new : ∀ f ∈ r_new.fragments, f.start < f.finish)
     (hkey_new : ∀ z, r_new.zero = some z → ∀ source destination ident,
       k = .v6 source destination ident → destination6 z.header = destination)
@@ -273,7 +277,7 @@ theorem v6_gather_finish_evolved
         (ssc.val[atIdx.val]'hvlc).phase = .Gathering ∧ (ssc.val[atIdx.val]'hvlc).key = key ∧
         SlotMatches rCfg r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new) :
     let host_eff := { s.host with now := eff }
-    ∃ a s', GatherFinishEvolvedPost c e4 e6 r4 r6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a s' := by
+    ∃ a s', GatherFinishEvolvedPost c e4 e6 r4 r6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   intro host_eff; subst hq1_eq
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨ssc, bsc, hslc⟩ := hrinv_c.wf.memSlices
@@ -331,8 +335,8 @@ theorem v6_gather_finish_evolved
     obtain ⟨z_fin, hfin_c, hreasm_c⟩ :=
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     obtain ⟨a', s', hre⟩ :=
-      v6_reassembled_evolved { s with host := host_eff, reasm := r_cur }
-        { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)] }
+      v6_reassembled_taking { s with host := host_eff, reasm := r_cur }
+        { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)] } fits
         hinv_q1 hinv6_q1 eff rfl atIdx hat_lt ssc bsc hssc hbsc hvlc hgath_c
         (by rw [hkey_c, hkv6]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self) hto_eq hrinv_c hmatch_c
         htot_ne_c hfin_c hreasm_c z_fin.header (headerAdmitted z_fin hfin_c.2.2)
@@ -345,16 +349,55 @@ theorem v6_gather_finish_evolved
     · exact Or.inr ⟨rfl, hhd_d, rfl⟩
     · rw [heff_val] at hag hsilent
       exact Or.inl ⟨rfl, Or.inr ⟨⟨_, z_fin, hfin_c⟩, ag, qa, ev2, sg6, q2, hag,
-        { not_reconfig := hsilent.not_reconfig, route_ok := hsilent.route_ok, step := hsilent.step
+        { not_reconfig := hsilent.not_reconfig, route_ok := hsilent.route_ok, takes := hsilent.takes
           below := hsilent.below, above := hsilent.above, up := hsilent.up, down := hsilent.down
           time := hsilent.time, time_if_routed := hsilent.time_if_routed
           inv := hsilent.inv, table := hsilent.table, sent4_eq := hsilent.sent4_eq
           reasm6_end := hsilent.reasm6_end }⟩⟩
 
-/-- Abandoning an overlapping IPv6 fragment preserves `IpEvolvedInv` and `ReasmV6Inv`. -/
-theorem v6_gather_abandoned_overlap_evolved
+/-- The same with nothing taken in. -/
+theorem v6_gather_finish_evolved
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
+    (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
+    (key : reasm.Key) (hkv6 : key.version = .V6)
+    (k : Key) (hk_v6 : ∃ sv dv i, k = .v6 sv dv i) (r_new : Reassembly)
+    (hzok_new : ∀ z, r_new.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
+    (headerAdmitted : ∀ z, r_new.zero = some z → Addressed6 (hostOf c e4 e6 g4 g6) z.header)
+    (hpos_new : ∀ f ∈ r_new.fragments, f.start < f.finish)
+    (hkey_new : ∀ z, r_new.zero = some z → ∀ source destination ident,
+      k = .v6 source destination ident → destination6 z.header = destination)
+    (atIdx : Usize) (r_cur : IpReasmV6G R MB)
+    (hat_lt : atIdx.val < r_cur.count.val)
+    (hcnt_c : r_cur.count = s.reasm.count) (hdm_c : r_cur.data_max = s.reasm.data_max)
+    (hhold_c : r_cur.holding = s.reasm.holding)
+    (q1 : Whole.State) (kr : Key)
+    (hq1_eq : q1 = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)] })
+    {rCfg : HostConfig}
+    (hto_eq : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
+    (hrinv_c : ReasmInv (StackEffect.Tx.ipMem R MB) rCfg r_cur q1.reasm)
+    (hslot_c : ∀ ssc bsc,
+      (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
+      (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r_cur.memory = ok bsc →
+      ∃ (hvlc : atIdx.val < ssc.val.length),
+        (ssc.val[atIdx.val]'hvlc).phase = .Gathering ∧ (ssc.val[atIdx.val]'hvlc).key = key ∧
+        SlotMatches rCfg r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new) :
+    let host_eff := { s.host with now := eff }
+    ∃ a s', GatherFinishEvolvedPost c e4 e6 r4 r6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a s' := by
+  have law := v6_gather_finish_taking (TakenAddress.fits6_none e6)
+    s q hinv hinv6 eff t heff_val heff_ge heff_lt key hkv6 k hk_v6 r_new hzok_new
+    (by rw [hostConfigTaking_none]; exact headerAdmitted) hpos_new hkey_new atIdx r_cur hat_lt hcnt_c hdm_c hhold_c
+    q1 kr hq1_eq hto_eq hrinv_c hslot_c
+  rwa [hostConfigTaking_none] at law
+
+/-- Abandoning an overlapping IPv6 fragment preserves `IpEvolvedInv` and `ReasmV6Inv`. -/
+theorem v6_gather_abandoned_overlap_taking
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {taken : TakenAddress}
     (s_o : StackDriven.IpState R MB) (q_o : Whole.State)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast)
     (p : Slice U8) (h : fictionet_proto_ip.ipv6.Packet) (at_f : Usize)
@@ -367,8 +410,8 @@ theorem v6_gather_abandoned_overlap_evolved
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (heff_ge : s.host.now.val ≤ eff.val)
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (fin : (∃ a s', v6.gather (StackEffect.Tx.ipMem R MB) s_o now cast p h at_f = ok (a, s') ∧
-        FragBody6Evolved c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s') →
-      ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s')
+        FragBody6Evolved c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) →
+      ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken))
     (atIdx : Usize) (r0 : IpReasmV6G R MB)
     (hcnt0 : r0.count = s.reasm.count) (hdm0 : r0.data_max = s.reasm.data_max) (hhold0 : r0.holding = s.reasm.holding)
     (hat_lt0 : atIdx.val < r0.count.val) (qr0 : List (Key × Reassembly))
@@ -387,7 +430,7 @@ theorem v6_gather_abandoned_overlap_evolved
     (g : Fragment) (hinv6_rest : ReasmV6Inv (hostOf c e4 e6 g4 g6) qrRest)
     (r_next : Reassembly) (hnext_abandoned : r_next = { q_base with abandoned := true })
     (hstep1 : (¬ ∃ n z, Finished r_next n z) →
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val)
+      Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q (.frag6 t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val)
         { q with reasm := qrRest ++ [(k, r_next)] })
     (hqbase_zok : ∀ z, q_base.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
     (hqbase_pos : ∀ f ∈ q_base.fragments, f.start < f.finish)
@@ -413,7 +456,7 @@ theorem v6_gather_abandoned_overlap_evolved
     (hgath_fn0 : ∀ ss, (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss →
       ∀ (h : atIdx.val < ss.val.length), (ss.val[atIdx.val]'h).phase = .Gathering)
     (hov : ∃ h0 ∈ q_base.fragments, Overlap g h0) :
-    ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := by
+    ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   let mem := StackEffect.Tx.ipMem R MB
   let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_next)] }
   let host_eff := { s.host with now := eff }
@@ -613,8 +656,9 @@ theorem v6_gather_reasm_inv_cfg
 end V6GatherCfgHelpers
 
 #print axioms v6_gather_free_drop_evolved
+#print axioms v6_gather_finish_taking
 #print axioms v6_gather_finish_evolved
-#print axioms v6_gather_abandoned_overlap_evolved
+#print axioms v6_gather_abandoned_overlap_taking
 #print axioms slotMatches_v6_cfg
 #print axioms v6_gather_reasm_inv_cfg
 

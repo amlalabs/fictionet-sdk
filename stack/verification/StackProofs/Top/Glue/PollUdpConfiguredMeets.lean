@@ -142,7 +142,7 @@ theorem udpConfiguredStableRel_of_new
       host.size4_max host.size6_max config.payload_bytes host.ephemeral_key
       (Udp.Host.udpSlotCount (uRowsMt mem) arenas.rows) ephemeral_draw
   have hlf : LayerFactsOf c₀ facts₀ :=
-    udpLayerFacts_eq (uRowsMt mem) config host arenas s4 ad b
+    udpLayerFacts_eq (uRowsMt mem) config host arenas s4 ad b (new_any_ip_off mem config host arenas s₀ start)
   have hcoh : facts₀.Coherent :=
     factsCoherent_of_cfg hcfg facts₀ hlf.settings hlf.send_buffer hlf.max_send_options
       hlf.host_addresses hlf.send_tunnel_ports hlf.local_fragmentation hlf.send_facts hlf.host

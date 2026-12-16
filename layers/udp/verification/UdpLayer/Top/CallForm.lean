@@ -146,6 +146,7 @@ theorem udp_meets_rfc_with_relation
       config.payload_bytes host.ephemeral_key (Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows)
       ephemeral_draw with hfactsdef
   have hlf := udpLayerFacts_eq mem.fictionet_corelayerRowsSelf_RowsSocketInst config host arenas s4 ad b
+    (new_any_ip_off mem config host arenas s₀ start)
   have hf_set := hlf.settings
   have hf_sbuf := hlf.send_buffer
   have hf_mopt := hlf.max_send_options

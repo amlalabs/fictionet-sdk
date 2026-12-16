@@ -114,8 +114,8 @@ route-preserving sends) satisfies this condition. -/
 def IpNativeRoutes6CacheCleanStep (st : IpEvolvedState) (e : IpEvolvedEv)
     (st' : IpEvolvedState) : Prop :=
   match e with
-  | .normal (.send6 ..) | .routed (.send6 ..) _ _ _
-  | .normal (.out ..) | .routed (.out ..) _ _ _ =>
+  | .normal (.send6 ..) | .routed (.send6 ..) _ _ _ | .taken (.send6 ..) _ _ _ _
+  | .normal (.out ..) | .routed (.out ..) _ _ _ | .taken (.out ..) _ _ _ _ =>
       st.routes6 = [] ∨ st'.q.paths.routes = st.q.paths.routes
   | _ => True
 
@@ -336,6 +336,19 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
     · rw [hrep.1]; exact fun _ hm => Or.inl hm
   | age _ _ _ => rw [hstep.2.2]; exact fun _ hm => Or.inl hm
 
+private theorem takenStep_routes_subset {wide cfg : HostConfig} {ch : Whole.Choices}
+    {q q' : Whole.State} {ev : Whole.Ev}
+    (hclean : match ev with
+      | .send6 .. | .out .. => q'.paths.routes = q.paths.routes
+      | _ => True)
+    (hstep : TakenStep wide cfg ch q ev q') :
+    ∀ entry ∈ q'.paths.routes, entry ∈ q.paths.routes ∨ entry.key.ipv6 = false := by
+  cases ev with
+  | reject6 _ _ _ _ _ | handBack6 _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
+  | completeReasmReject6 _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := hstep; exact fun _ hm => Or.inl hm
+  | _ => exact whole_step_routes_subset hclean (takenStep_plain rfl hstep)
+
 /-- Single-step preservation of `IpNativeStaticRoutes6Clean` across the evolved
 native transition relation, explicitly covering timer advancement (`.age`),
 route commit (`.commit`), IPv6 link reconfiguration (`.configuredReconfig6`),
@@ -378,6 +391,17 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
     · have hsub := whole_step_routes_subset (by
           cases ev <;> first | trivial | exact stepClean.resolve_left empty) hstep
       exact clean.of_subset_routes hsub
+  | taken ev _ _ sg4 sg6 =>
+    obtain ⟨_, _, _, _, _, q', hstep, rfl⟩ := step
+    by_cases empty : st.routes6 = []
+    · rw [empty]; exact IpNativeStaticRoutes6Clean.of_empty _
+    · have hsub := takenStep_routes_subset (by
+          cases ev <;> first | trivial | exact stepClean.resolve_left empty) hstep
+      exact clean.of_subset_routes hsub
+  | setting ev =>
+    cases ev with
+    | anyIp => obtain ⟨_, rfl⟩ := step; exact clean
+    | group => obtain ⟨_, _, _, rfl⟩ := step; exact clean
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
     rcases hbr with ⟨_, ⟨_, _, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, _, rfl⟩, _, _, rfl⟩

@@ -63,6 +63,19 @@ inductive ExplicitUdpEvent where
   /-- A size change dropped it. -/
   | unfit (occ : ExplicitUdpOccurrence) (pos : Nat)
 
+/-- What native code did with a datagram queued from 0.0.0.0. -/
+inductive BootstrapUdpEvent where
+  | enqueue (occ : BootstrapUdpOccurrence) (pos : Nat)
+  /-- A new permission on its port ended its own. -/
+  | revoke (occ : BootstrapUdpOccurrence) (pos : Nat)
+  /-- `prepare` gave its SEND to IP, from 0.0.0.0. -/
+  | select (occ : BootstrapUdpOccurrence)
+  | emit (occ : BootstrapUdpOccurrence) (wire : List U8)
+  | refuse (occ : BootstrapUdpOccurrence) (why : fictionet_interface_datagrams_with_ports.SendRefusal)
+  | unsent (occ : BootstrapUdpOccurrence) (why : fictionet_interface_datagrams.SendRefusal)
+  | report (occ : BootstrapUdpOccurrence) (why : fictionet_interface_datagrams.SendRefusal)
+  | unfit (occ : BootstrapUdpOccurrence) (pos : Nat)
+
 inductive PublicSourceEvent where
   /-- The events there were before, unchanged. -/
   | wildcard (event : ColdWildcardEvent)
@@ -78,6 +91,9 @@ inductive PublicSourceEvent where
   /-- IP or Link answered "later" to the SEND just selected, at this clock. The entry
   keeps its place. A lookup named in that answer is the `.waits` before it. -/
   | deferred (occ : PublicSourceOccurrence) (source : addresses.Address) (clock : Nat)
+  | bootstrap (event : BootstrapUdpEvent)
+  /-- `send_written` queued it with the check `.Held` that `send_room` had read. -/
+  | enqueueLate (occ : PublicSourceOccurrence) (pos : Nat)
 
 /-- `ColdWildcardLookupEvent` for either kind of entry. -/
 inductive PublicSourceLookupEvent where

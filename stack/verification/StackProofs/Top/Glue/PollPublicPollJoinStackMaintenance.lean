@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinIpLogRead
 import StackProofs.Top.Glue.PollPublicMaintenanceLower
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
+import StackProofs.Top.Glue.PollUdpAnyIpCopied
 
 /-! # The pull of a public `poll_maintenance`
 
@@ -133,9 +134,17 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     rw [sameIp]
     exact publicOwedOutputs_iff.mpr ((pulled.owed (publicOwedOutputs_iff.mp start_)).log silent)
   have sources' : StackUdpSourcesValid after := sources.of_cache_eq rfl rfl
+  have anyIpCopied : (addressListsOf after.addresses).any_ip = after.ip.host.config.any_ip := by
+    obtain ⟨_, _, _, _, kept, copied⟩ := maintenance_sync_generation sync
+    cases moved with
+    | true => rw [stack_copied_any_ip (copied rfl), sameIp]
+    | false =>
+      have addresses : lower.addresses = before.ifaceState.stack.addresses := by cases pulled <;> rfl
+      rw [kept rfl, addresses, at_.lower.anyIpCopied, at_.lower.any_ip_off, ← sameIp]
+      exact (ipNativeUnified_any_ip_off reached.ip).symm
   have lower' : PublicLowerReached p { before.ifaceState with stack := after }
       (m.lowerWent m.applied target le (maintenanceLinkEvents taken) ie ihe point) :=
-    ⟨reached, ready, sources'.addressValidity, sources'.no_any_ip.trans (ipNativeUnified_any_ip_off reached.ip).symm,
+    ⟨reached, ready, sources', anyIpCopied,
       medium.trans at_.lower.medium, marked, at_.lower.deviceMtu, maxTime,
       timeRead, at_.lower.installed.of_same routes, owed⟩
   exact .lower_alone goesOn at_ lower' events.alone frames (syncLimit.trans pullLimit) trivial

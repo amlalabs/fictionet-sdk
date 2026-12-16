@@ -28,10 +28,10 @@ theorem UdpRoomsMade.carried {udp : sockets.UdpMemory UM UE U P Rows Addr} {befo
     UdpRoomsMade udp after := by
   intro new slot entry read here stands
   obtain ⟨old, was, readOld, there, same_, rows⟩ := kept new slot entry read here stands
-  obtain ⟨row, at_, made⟩ := rooms old slot was readOld there (by rw [← same_]; exact stands)
+  obtain ⟨row, at_, made, boots⟩ := rooms old slot was readOld there (by rw [← same_]; exact stands)
   obtain ⟨next, now, port⟩ := rows row at_
   exact ⟨next, now, by rw [same_]; exact ⟨by rw [port]; exact made.srcPort, made.dstPort, made.family, made.remote,
-    made.check⟩⟩
+    made.check⟩, by rw [same_]; exact boots⟩
 
 /-- The entries as they were, and every row with its port. -/
 theorem UdpRoomsMade.sameEntries {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks}

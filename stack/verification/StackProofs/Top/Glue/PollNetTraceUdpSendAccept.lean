@@ -164,10 +164,10 @@ theorem PublicReached.udpRowsPlain {p : PublicProfile} {state : p.State} {model 
     (reached : PublicReached p state model) : UdpRowsPlain p.udp state.sockets.udp := by
   obtain ⟨_, q, tagged, st⟩ := reached.udp.carrier.rows
   intro i row read
-  have checks := st.checks i row read
+  obtain ⟨boots, checks⟩ := st.checks i row read
+  refine ⟨?_, fun holds => by rw [st.body.boot.mode, boots holds]⟩
   have plain : ∀ {c : Cfg} {a : addresses.Address} {sc : fictionet_layer_udp.SourceCheck}, UdpRowCheckTrue c a sc →
       sc = .Unchecked ∨ sc = .Held := fun h => h.imp id And.left
-  unfold UdpRowChecksTrue at checks
   split at checks
   · exact ⟨plain checks.1, plain checks.2⟩
   · exact ⟨plain checks.1, .inl checks.2⟩

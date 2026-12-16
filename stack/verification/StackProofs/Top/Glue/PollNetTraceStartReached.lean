@@ -39,15 +39,20 @@ theorem publicUdpStart_of_new {state : p.State} (start : PublicNetStart p state)
   have checked : UdpTableChecksTrue p.udp.fictionet_layer_udpmemoryMemoryInst (cfgWithLive cfg run.live)
       state.sockets.udp.udp := by
     intro i sock read
-    obtain ⟨check4, check6⟩ := checks i sock read
-    unfold UdpRowChecksTrue
+    obtain ⟨check4, check6, off, _⟩ := checks i sock read
+    refine ⟨fun on => (nomatch off.symm.trans on), ?_⟩
     split
     · exact ⟨.inl check4, .inl check6⟩
     · exact ⟨.inl check4, check6⟩
     · exact ⟨check4, .inl check6⟩
+  have none_ : UdpNoBootstrapQueued p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp := by
+    intro n i sock es met pay _ _ read view m here
+    have empty := (checks i sock read).2.2.2
+    have none_ : es = [] := List.eq_nil_of_length_eq_zero (by rw [← view.len, empty]; rfl)
+    rw [none_] at here; cases here
   have source : PublicSourceState p.udp.fictionet_layer_udpmemoryMemoryInst cfg facts capacity
       state.sockets.udp.udp [] [] run [] [] (fun _ => .none) none :=
-    publicSourceState_wildcards_iff.mpr ⟨coldWildcardManyResolving_none_iff.mpr owing, checked⟩
+    publicSourceState_wildcards_iff.mpr ⟨coldWildcardManyResolving_none_iff.mpr owing, checked, none_⟩
   have rows : history.OnRows p.udp cfg facts capacity state.sockets :=
     ⟨(fun _ _ waits => nomatch waits), run, [], source⟩
   exact ⟨

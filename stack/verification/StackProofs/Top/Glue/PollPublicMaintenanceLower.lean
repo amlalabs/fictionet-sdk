@@ -267,7 +267,7 @@ theorem public_maintenance_lower
     cases stages.pull with
     | idle => exact valid'
     | drained =>
-      exact ⟨valid'.s4_not_group, valid'.s6_not_group, valid'.addrs4, valid'.addrs6_not_group, valid'.no_any_ip⟩
+      exact ⟨valid'.s4_not_group, valid'.s6_not_group, valid'.addrs4, valid'.addrs6_not_group⟩
   refine ⟨timed, configured, records, lower, changed, target', le ++ le', ie ++ ie', ihe, stages, ?_, events,
     maintenanceLinkEvents_no_frames records, events.no_unit, medium.trans configuredMedium, ?_,
     lowerValid.sync6 stages.sync fun copy => lowerAt.ip.stack_copied_udpSourcesValid copy, finalMax, finalRead⟩

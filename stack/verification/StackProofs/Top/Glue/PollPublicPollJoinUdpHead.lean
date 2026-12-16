@@ -66,15 +66,15 @@ theorem PublicSourceEntry.Asked.asks {e : PublicSourceEntry} {c : Cfg} {u : UdpS
     asked.initializing⟩
 
 theorem PublicSourceEntry.select_selects (e : PublicSourceEntry) (u : UdpState) :
-    (e.selectEvent (e.sendSource u)).selects = some (e.occ, e.sendSource u) := by cases e <;> rfl
+    (e.selectEvent (e.sendSource u)).selects = some (e.occ, e.sendSource u) := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
 
 theorem PublicSourceEntry.emit_wrote (e : PublicSourceEntry) (u : UdpState) (wire : List U8) :
-    (e.emitEvent (e.sendSource u) wire).wrote = some (e.occ, e.sendSource u, wire) := by cases e <;> rfl
+    (e.emitEvent (e.sendSource u) wire).wrote = some (e.occ, e.sendSource u, wire) := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
 
 end Asks
 
 theorem PublicSourceEntry.unsent_refused (e : PublicSourceEntry) (why : fictionet_interface_datagrams.SendRefusal) :
-    (e.unsentEvent why).refusedBelow = some (e.occ, why) := by cases e <;> rfl
+    (e.unsentEvent why).refusedBelow = some (e.occ, why) := by rcases e with _ | _ | _ | ⟨_ | _ | _, _⟩ <;> rfl
 
 section Head
 
@@ -180,7 +180,7 @@ theorem source_sends (holds : UdpLedgerHolds accepted) {id : Nat} {entry : Publi
   have held := holds entry (List.mem_of_getElem? read)
   obtain ⟨place, queued, is⟩ := Option.bind_eq_some_iff.mp at_
   cases place with
-  | source e' => obtain rfl := Option.some.inj is; cases e' <;> exact held _ queued
+  | source e' => obtain rfl := Option.some.inj is; exact held _ queued
   | _ => cases is
 
 theorem source_holds (holds : UdpLedgerHolds accepted) {id : Nat} {entry : PublicUdpOrdinalEntry}
@@ -198,11 +198,9 @@ theorem source_holds (holds : UdpLedgerHolds accepted) {id : Nat} {entry : Publi
       obtain rfl := Option.some.inj at_
       have sends := held _ rfl
       refine ⟨rfl, ?_⟩
-      cases e' with
-      | wildcard t | named t =>
-        have sends : t.occ.Sends sent := sends
-        change (⟨t.occ.srcPort.val, t.occ.dstPort.val, octs t.occ.payload⟩ : Udp.Datagram) = _
-        rw [sends.srcPort, sends.dstPort, sends.payload]
+      obtain ⟨srcPort, dstPort, payload⟩ := PublicSourceOccurrence.Sends.datagram sends
+      change (⟨e'.occ.srcPort.val, e'.occ.dstPort.val, octs e'.occ.payload⟩ : Udp.Datagram) = _
+      rw [srcPort, dstPort, payload]
 
 end Head
 

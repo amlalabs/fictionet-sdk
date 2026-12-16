@@ -18,16 +18,17 @@ variable {R MB : Usize}
 
 /-- Native report dispatch takes an available slot after exactly the reached
 owed-prefix settle, or leaves the original full ring waiting for Prepare. -/
-theorem native_v6_parameter_arrival_routed_redirect
+theorem native_v6_parameter_arrival_routed_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {q : Whole.State}
+    {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (admitted : s.host.now.val ≤ callTime now)
     (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (problem : v6.Problem) (err : Ipv6Error)
     (h40 : 40 ≤ p.length) (version : v6Version (wire p.val) = 6)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val))
     (decoded : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err)
     (code : problem.code.val ≤ 3)
     (pointer : err.report = .parameterProblem problem.code.val problem.pointer.val)
@@ -40,7 +41,8 @@ theorem native_v6_parameter_arrival_routed_redirect
           (drops.map (Whole.Ev.outTooBig (callTime now))) qs ∧
         (∀ gw, sg6 = some gw → ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst (callTime now) (some gw.bv)) ∧
         let next := { qs.owe qs.paths owe with errors6 := qs.errors6 ++ (owe.map (fun _ => callTime now)).toList }
-        Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
+        TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
+          (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (castOf link != .unicast) err owe) next ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host) := by
   classical
@@ -59,7 +61,8 @@ theorem native_v6_parameter_arrival_routed_redirect
             { s with host := next })) = ok (.Done, s') ∧
         (∀ gw, sg6 = some gw → ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst (callTime now) (some gw.bv)) ∧
         let next := { qs.owe qs.paths owe with errors6 := qs.errors6 ++ (owe.map (fun _ => callTime now)).toList }
-        Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
+        TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
+          (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (castOf link != .unicast) err owe) next ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host := by
     obtain ⟨eff, _, tick⟩ := host_tick_val mem host now
@@ -75,7 +78,7 @@ theorem native_v6_parameter_arrival_routed_redirect
     have ticked' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
         { s with host := { host with now := eff } } qs := ticked
     obtain ⟨nextHost, owe, sg6, run, route, step, nextInv, keep, keptRedirect⟩ :=
-      native_v6_parameter_routed_redirect ticked' eff rfl link p problem err h40 version addressed decoded code pointer group
+      native_v6_parameter_routed_taking fits ticked' eff rfl link p problem err h40 version addressed decoded code pointer group
         (Nat.lt_of_not_ge room)
     dsimp only at run keep
     refine ⟨{ s with host := nextHost }, owe, sg6, ?_,
@@ -128,6 +131,37 @@ theorem native_v6_parameter_arrival_routed_redirect
     unfold nativeV6ParameterArrival
     simp only [full, ↓reduceIte]
     exact run
+
+/-- The same with nothing taken in. -/
+theorem native_v6_parameter_arrival_routed_redirect
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (admitted : s.host.now.val ≤ callTime now)
+    (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
+    (problem : v6.Problem) (err : Ipv6Error)
+    (h40 : 40 ≤ p.length) (version : v6Version (wire p.val) = 6)
+    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (decoded : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err)
+    (code : problem.code.val ≤ 3)
+    (pointer : err.report = .parameterProblem problem.code.val problem.pointer.val)
+    (group : problem.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2) :
+    ∃ s', nativeV6ParameterArrival s now link p problem = ok (.Done, s') ∧
+      ((s' = s ∧ LeftOwed (ipMem R MB) s.host now) ∨
+      ∃ (drops : List StackBoundary.Frame) (qs : Whole.State) (owe : Option StackBoundary.Frame) (sg6 : Option U128),
+        qs = { q with owed := qs.owed } ∧
+        Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+          (drops.map (Whole.Ev.outTooBig (callTime now))) qs ∧
+        (∀ gw, sg6 = some gw → ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst (callTime now) (some gw.bv)) ∧
+        let next := { qs.owe qs.paths owe with errors6 := qs.errors6 ++ (owe.map (fun _ => callTime now)).toList }
+        Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
+          (.reject6 (callTime now) (wire p.val) (castOf link != .unicast) err owe) next ∧
+        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧ redirOf s'.host = redirOf s.host) := by
+  have law := native_v6_parameter_arrival_routed_taking (TakenAddress.fits6_none e6)
+    inv now admitted p link problem err h40 version (by rw [hostConfigTaking_none]; exact addressed)
+    decoded code pointer group
+  simpa only [hostConfigTaking_none, takenStep_self] using law
 
 theorem native_v6_parameter_arrival_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}

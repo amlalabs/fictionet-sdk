@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpTakenPaths
 import StackProofs.Top.Glue.PollEntryIpConfiguredPaths6
 import StackProofs.Top.Glue.PollEntryIpConfiguredPathsFit
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
@@ -38,10 +39,11 @@ structure V6EchoEvolvedAnswered
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (p : Slice U8) (at_ : Usize)
     (hadFrag : Bool) (h' : IpHostV6E R MB) (act : Icmp6Action)
-    (owe : List StackBoundary.Frame) (sg6 : Option U128) : Prop where
+    (owe : List StackBoundary.Frame) (sg6 : Option U128)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
   route_ok : ∀ gw, sg6 = some gw → ∃ dst6,
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)
-  answer : Answer6 (q.cfg6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6)) ipChoices now.val
+  answer : Answer6 (q.cfg6 (hostConfigWithStatic wide none sg6)) ipChoices now.val
     q.paths q.sent6 q.sent6Frag (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag q.pmtu6Slots
   owe_shape : ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes)
   inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
@@ -52,20 +54,22 @@ structure V6EchoEvolvedPost
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
-    (hadFrag : Bool) (h' : IpHostV6E R MB) : Prop where
+    (hadFrag : Bool) (h' : IpHostV6E R MB)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
   echo_ok : v6.echo (StackEffect.Tx.ipMem R MB) s.host h at_ req p = ok h'
   core : HostSameCore s.host h'
   routes4 : h'.routes4 = s.host.routes4
   routes6 : h'.routes6 = s.host.routes6
   last6_until : h'.last6_until = s.host.last6_until
   limit : h'.limit = s.host.limit
-  outcome : ((∃ act owe sg6, V6EchoEvolvedAnswered c e4 e6 r4 r6 g4 g6 s q now p at_ hadFrag h' act owe sg6) ∨
+  outcome : ((∃ act owe sg6, V6EchoEvolvedAnswered c e4 e6 r4 r6 g4 g6 s q now p at_ hadFrag h' act owe sg6 wide) ∨
        (IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val))
 
-theorem v6_echo_evolved
+theorem v6_echo_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
+    {taken : TakenAddress} (router : taken.v6.isSome = true → e6 ≠ [])
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
@@ -73,7 +77,7 @@ theorem v6_echo_evolved
     (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ p.length) (hend32 : h.end.val ≤ U32.max)
     (hlim : h.end.val = limit6 (wire p.val))
     (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val))
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (haddr : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
     (hmd_f : multicast6 (natBytes 16 h.destination.val) = false)
     (hno_err : ∀ e, ¬ Icmp6HasError (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val)))
       (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)) e)
@@ -81,7 +85,8 @@ theorem v6_echo_evolved
       some (.echoRequest 0 (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
         ((slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).drop 8)))
     (hadFrag : Bool) :
-    ∃ h', V6EchoEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h' := by
+    ∃ h', V6EchoEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h'
+      (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   let mem := StackEffect.Tx.ipMem R MB
   let m := slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)
   let src6 := addr6 (source6 (wire p.val))
@@ -93,15 +98,21 @@ theorem v6_echo_evolved
   have hdst_mc_iff : multicast6 (natBytes 16 h.destination.val) = v6IsMulticast dst6.toNat := by
     rw [← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, multicast6_natBytes _ (u128_lt _)]; rfl
   have hdst_nm : v6IsMulticast dst6.toNat = false := by rw [← hdst_mc_iff]; exact hmd_f
-  have hown_dst : (nodeAddresses (hostOf c e4 e6 g4 g6)).ownUnicast h.destination.bv := by
+  have hown_dst : (nodeAddresses (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)).ownUnicast h.destination.bv := by
     have hd := haddr.fields.dst_ours
     rw [destination6_eq (wire p.val) (by simpa [wire_length] using h40), ← hdst, hmd_f] at hd
     simp only [Bool.false_and, Bool.or_false] at hd
     exact hd
   have he6_ne : e6 ≠ [] := by
     intro hnil
-    have : (hostOf c e4 e6 g4 g6).own6 (natBytes 16 h.destination.bv.toNat) = true := hown_dst
-    rw [hostOf_own6, hnil] at this; cases this
+    have wide : ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 h.destination.bv.toNat) ||
+      taken.names6 (natBytes 16 h.destination.bv.toNat)) = true := hown_dst
+    rw [hostOf_own6, hnil] at wide
+    refine router ?_ hnil
+    unfold TakenAddress.names6 at wide
+    cases which : taken.v6 with
+    | none => simp [which] at wide
+    | some _ => rfl
   have hnd_f : icmp6NdNoFragmentType (icmpType m) = false := by
     have ht128 : icmpType m = 128 := by
       have hm' := hmean; unfold icmp6Meaning at hm'
@@ -131,7 +142,7 @@ theorem v6_echo_evolved
       rcases hs01 with h0 | h1
       · exact Or.inl (by rw [h0]; rfl)
       · exact Or.inr (by rw [h1]; rfl)
-    have hans : Answer6 (q.cfg6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none none)) ipChoices now.val q.paths q.sent6 q.sent6Frag
+    have hans : Answer6 (q.cfg6 (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none none)) ipChoices now.val q.paths q.sent6 q.sent6Frag
         (wire p.val) at_.val .discard [] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
       refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_, rfl, rfl, rfl⟩,
         fun ⟨er, her⟩ => absurd her (hno_err er)⟩
@@ -214,14 +225,15 @@ theorem v6_echo_evolved
         (by simp [hemp_v])
     let sg6 := selectRoute6 r6 h.source s.host.now
     let c' := { c with gateway6 := sg6.getD c.gateway6 }
-    have hcfg_eq : hostOf c' e4 e6 g4 g6 = hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6 :=
-      hostConfigWithStatic_v6_eq c e4 e6 g4 g6 sg6 (fun gw hgw => (hroute gw hgw).1)
-    have hcfg6_eq : q.cfg6 (hostOf c' e4 e6 g4 g6) = q.cfg6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) := by
+    have hcfg_eq : (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken) = hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6 :=
+      congrArg (hostConfigTaking · taken)
+        (hostConfigWithStatic_v6_eq c e4 e6 g4 g6 sg6 (fun gw hgw => (hroute gw hgw).1))
+    have hcfg6_eq : q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken) = q.cfg6 (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) none sg6) := by
       rw [hcfg_eq]
-    have hsendLim_eq : ∀ k, q.paths.sendLimit (q.cfg6 (hostOf c' e4 e6 g4 g6)) k =
+    have hsendLim_eq : ∀ k, q.paths.sendLimit (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) k =
         q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) k := fun _ => rfl
-    have hmtu6_eq : (q.cfg6 (hostOf c' e4 e6 g4 g6)).mtu6 = (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 := by
-      simp [Whole.State.cfg6, HostConfig.withLinkMtu6, hostOf, RfcFormIpReading.ipHostOf, c']
+    have hmtu6_eq : (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)).mtu6 = (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 := by
+      simp [Whole.State.cfg6, hostConfigTaking, HostConfig.withLinkMtu6, hostOf, RfcFormIpReading.ipHostOf, c']
     have hecho_ok : v6.echo mem s.host h at_ req p = ok h' := by
       unfold v6.echo; rw [v6_if_f hs01]
       exact v6_step_bind hat8 (v6_step_bind hdata_ok (v6_step_bind hr6_s (v6_step_bind (show lift _ = ok _ from rfl)
@@ -229,7 +241,7 @@ theorem v6_echo_evolved
           (v6_step_bind (show lift _ = ok _ from rfl) hsend_ok))))))
     have hreply_lim : ∀ out : Bytes, 40 ≤ out.length → v6Src out = h.destination.val →
         v6Dst out = h.source.val → trafficClass6 out = 0 →
-        min (q.cfg6 (hostOf c' e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c' e4 e6 g4 g6)) (Whole.key6 out)) =
+        min (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)).mtu6 (q.paths.sendLimit (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) (Whole.key6 out)) =
           r6_pm.val + 40 := by
       intro out h40o hso hdo htco
       rw [hmtu6_eq, hsendLim_eq]
@@ -243,21 +255,21 @@ theorem v6_echo_evolved
       rw [source6_eq (wire p.val) (by simpa [wire_length] using h40), ← hsrc, multicast6_natBytes _ (u128_lt _)] at hns
       rw [← hsrc_bv]; exact hns
     have hdst_nl : h.destination.val ≠ 1 := by
-      obtain ⟨hdnl, _, _⟩ := addressed6_dst_props c e4 e6 g4 g6 hinv.cfgOk (wire p.val) (by simpa [wire_length] using h40) haddr
+      obtain ⟨hdnl, _⟩ := addressed6_static_dst_props (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val) (by simpa [wire_length] using h40) haddr
       rw [hdst]; exact hdnl
     have hdst_v_nm : v6IsMulticast (v6Dst (wire p.val)) = false := by
       rw [← hdst]; rw [← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl] at hdst_nm; exact hdst_nm
     have hbv16 : ∀ u : U16, BitVec.ofNat 16 u.val = u.bv := fun u => BitVec.eq_of_toNat_eq (by simp)
     have hmk_reply_for : ∀ (out_b : Bytes) (pk : Ipv6Packet) (off : Nat),
         v6Src out_b = h.destination.val → v6Dst out_b = h.source.val →
-        Ipv6Encodes (protocolConfig6 (hostOf c' e4 e6 g4 g6)) pk out_b →
+        Ipv6Encodes (protocolConfig6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) pk out_b →
         pk.header.src = h.destination.bv → pk.header.dst = h.source.bv →
         pk.tail = .upper nhIcmpv6 off →
         Icmp6Encodes h.destination.bv h.source.bv (.echoReply 0 req.identifier.bv req.sequence.bv (wire data.val)) pk.body →
-        Icmp6EchoReplyFor (protocolConfig6 (hostOf c' e4 e6 g4 g6))
-          (nodeAddresses (hostOf c' e4 e6 g4 g6)) src6 dst6 m out_b false := by
+        Icmp6EchoReplyFor (protocolConfig6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken))
+          (nodeAddresses (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) src6 dst6 m out_b false := by
       intro out_b pk off hfs hfd henc hps hpd hpt hbi
-      have hmay : Ipv6NodeMaySend (nodeAddresses (hostOf c' e4 e6 g4 g6)) true pk.header := by
+      have hmay : Ipv6NodeMaySend (nodeAddresses (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) true pk.header := by
         unfold Ipv6NodeMaySend; dsimp only; rw [hps, hpd]
         refine ⟨Or.inl hown_dst, by rw [← hdst] at hdst_v_nm; exact hdst_v_nm,
           (by intro e; exact hsrc_nz (UScalar.eq_of_val_eq e)),
@@ -281,7 +293,7 @@ theorem v6_echo_evolved
       case group =>
         intro _; rintro (hmc | hany)
         · rw [hdst_nm] at hmc; cases hmc
-        · simp [nodeAddresses, hostOf, RfcFormIpReading.ipHostOf] at hany
+        · simp [nodeAddresses, hostConfigTaking, hostOf, RfcFormIpReading.ipHostOf] at hany
       case unicast =>
         intro _ _; apply BitVec.eq_of_toNat_eq
         rw [BitVec.toNat_ofNat, hfs, ← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, Nat.mod_eq_of_lt (u128_lt _)]
@@ -301,7 +313,7 @@ theorem v6_echo_evolved
           v6_build_echo_reply_witness c'.hop_limit h.source h.destination req data hpay_u hpay_32
         have hrf := hmk_reply_for out_w pk_w off_w hbuilt.source hbuilt.destination (hbuilt.encodes _)
           hbuilt.pk_source hbuilt.pk_destination hbuilt.pk_tail hbuilt.icmp_encodes
-        have hans : Answer6 (q.cfg6 (hostOf c' e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
             ⟨Or.inr ⟨rfl, rfl, Or.inr ⟨rfl, ?_⟩⟩, rfl⟩⟩,
@@ -322,7 +334,7 @@ theorem v6_echo_evolved
           v6_build_echo_reply_witness c'.hop_limit h.source h.destination req data hpay_u hpay_32
         have hrf := hmk_reply_for out_w pk_w off_w hbuilt.source hbuilt.destination (hbuilt.encodes _)
           hbuilt.pk_source hbuilt.pk_destination hbuilt.pk_tail hbuilt.icmp_encodes
-        have hnfh : ¬ ∃ hop, FirstHop (hostOf c' e4 e6 g4 g6) q.paths (Whole.key6 out_w) hop := by
+        have hnfh : ¬ ∃ hop, FirstHop (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken) q.paths (Whole.key6 out_w) hop := by
           have hsg_none : sg6 = none := by
             cases hsg : sg6 with
             | none => rfl
@@ -338,11 +350,12 @@ theorem v6_echo_evolved
             unfold Whole.key6; rw [source6_eq out_w (by omega), destination6_eq out_w (by omega),
               hbuilt.source, hbuilt.destination, hbuilt.traffic_class]
           rw [hkey_w]
+          simp only [firstHop6_taking (k := ⟨true, _, _, _⟩) rfl]
           have hpaths' : ConfiguredPaths c' (redirOf s.host) q.paths := hc'_eq ▸ hinv.paths
           have hfh := hpaths'.firstHop6 e4 e6 g4 g6 (natBytes 16 h.destination.val) h.source 0
           change hop6Of c'.gateway6 e6 h.source = none at hnh_n
           rw [hnh_n] at hfh; exact hfh
-        have hans : Answer6 (q.cfg6 (hostOf c' e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
+        have hans : Answer6 (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val (.reply out_w) [] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
           refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
             ⟨Or.inr ⟨rfl, rfl, Or.inl (by simpa only [Whole.firstHop_cfg6] using hnfh)⟩, rfl⟩⟩,
@@ -365,13 +378,13 @@ theorem v6_echo_evolved
       obtain ⟨pk, hsentp⟩ := hsent.packet
       have hrf := hmk_reply_for f.bytes pk 40 hsent.src_eq hsent.dst_eq (hsentp.encodes _)
         hsentp.src_eq hsentp.dst_eq hsentp.tail_eq hsentp.body_encodes
-      have hcar : Carries6Reply (hostOf c' e4 e6 g4 g6)
-          (min (q.cfg6 (hostOf c' e4 e6 g4 g6)).mtu6 (q.paths.sendLimit (q.cfg6 (hostOf c' e4 e6 g4 g6)) (Whole.key6 f.bytes)))
+      have hcar : Carries6Reply (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)
+          (min (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)).mtu6 (q.paths.sendLimit (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) (Whole.key6 f.bytes)))
           f.bytes [f] none := by
         left; refine ⟨rfl, f, rfl, rfl, ?_, by rw [hsent.tos_eq, hsent.traffic_class_eq]⟩
         have := hsent.length_eq; have := hsent.length_le
         rw [hreply_lim f.bytes (by omega) hsent.src_eq hsent.dst_eq hsent.traffic_class_eq]; omega
-      have hans : Answer6 (q.cfg6 (hostOf c' e4 e6 g4 g6)) ipChoices now.val q.paths q.sent6 q.sent6Frag
+      have hans : Answer6 (q.cfg6 (hostConfigTaking (hostOf c' e4 e6 g4 g6) taken)) ipChoices now.val q.paths q.sent6 q.sent6Frag
           (wire p.val) at_.val (.reply f.bytes) [f] q.sent6Frag q.paths hadFrag q.pmtu6Slots := by
         refine ⟨fun _ => ⟨_, false, hmean, (fun h => by cases h), ?_,
           ⟨Or.inl ⟨none, hcar, by simp, (fun h => by cases h)⟩, rfl⟩⟩,
@@ -396,8 +409,35 @@ theorem v6_echo_evolved
           answer := hcfg6_eq ▸ hans
           owe_shape := Or.inr ⟨f, rfl, rfl⟩, inv := hinv' }⟩ }⟩
 
+/-- The same with nothing taken in. -/
+theorem v6_echo_evolved
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (aged : q.aged = s.host.now.val)
+    (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
+    (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
+    (hle : at_.val ≤ h.end.val) (hend_le : h.end.val ≤ p.length) (hend32 : h.end.val ≤ U32.max)
+    (hlim : h.end.val = limit6 (wire p.val))
+    (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val))
+    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (hmd_f : multicast6 (natBytes 16 h.destination.val) = false)
+    (hno_err : ∀ e, ¬ Icmp6HasError (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val)))
+      (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)) e)
+    (hmean : icmp6Meaning (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)) =
+      some (.echoRequest 0 (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
+        ((slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).drop 8)))
+    (hadFrag : Bool) :
+    ∃ h', V6EchoEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h' := by
+  have law := @v6_echo_taking R MB c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
+  simp only [hostConfigTaking_none] at law
+  exact law hinv aged h at_ req p h40 h40_at hle hend_le hend32 hlim hsrc hdst haddr hmd_f hno_err
+    hmean hadFrag
+
 end V6EchoEvolved
 
+#print axioms v6_echo_taking
 #print axioms v6_echo_evolved
 
 end StackGlue.Poll

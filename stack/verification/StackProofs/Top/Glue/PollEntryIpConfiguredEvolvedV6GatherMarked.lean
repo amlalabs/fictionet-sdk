@@ -29,9 +29,10 @@ variable {R MB : Usize}
 /-- Complete evolved IPv6 fragment gathering once `place`, `ends`, and
 `mark_ecn` have all succeeded, handling both the first-fragment (`start = 0`
 with `head = 0`) and non-first-fragment branches. -/
-theorem v6_gather_marked_evolved
+theorem v6_gather_marked_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {taken : TakenAddress} (fits : taken.Fits6 e6)
     (s_o : StackDriven.IpState R MB) (q_o : Whole.State)
     (now : U64) (t : Nat) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_f i1 : Usize) (f : fictionet_proto_ip.ipv6.Fragment)
@@ -39,7 +40,7 @@ theorem v6_gather_marked_evolved
     (hatf8_le : at_f.val + 8 ≤ h.end.val) (hend_le : h.end.val ≤ p.length)
     (hlim_eq : h.end.val = limit6 (wire p.val))
     (hfld_pos : h.field.val = 6 ∨ (40 ≤ h.field.val ∧ h.field.val < at_f.val))
-    (hv6 : v6Version (wire p.val) = 6) (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (hv6 : v6Version (wire p.val) = 6) (haddr : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
     (hf_next : f.next_header.val = fragNext (wire p.val) at_f.val)
     (hf_more : f.more = fragMore (wire p.val) at_f.val)
     (hzero_props : fragOffset (wire p.val) at_f.val = 0 →
@@ -95,8 +96,8 @@ theorem v6_gather_marked_evolved
     (hqr1_pw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (ev0 : Whole.Ev)
     (hev0 : Whole.Frag6Ev t (wire p.val) (IpLayerV4.castOf cast != .unicast) at_f.val h.field.val ev0)
-    (hstep1 : (¬ ∃ n z', Finished r_next n z') → Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q1)
-    (hstep1_held : (∃ n z', Finished r_next n z') → Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 { q1 with held := some k })
+    (hstep1 : (¬ ∃ n z', Finished r_next n z') → Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q ev0 q1)
+    (hstep1_held : (∃ n z', Finished r_next n z') → Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) ipChoices q ev0 { q1 with held := some k })
     (hqbase_zok : ∀ z, q_base.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z)
     (hqbase_pos : ∀ f0 ∈ q_base.fragments, f0.start < f0.finish)
     (hkey_new : ∀ z, r_new.zero = some z → ∀ source destination ident,
@@ -144,8 +145,8 @@ theorem v6_gather_marked_evolved
         bsc.val[pos]? = bs0.val[pos]?) →
       ReasmInv (StackEffect.Tx.ipMem R MB) rCfg r_cur (qrRest ++ [(k, r_next)]))
     (fin : (∃ a s', v6.gather (StackEffect.Tx.ipMem R MB) s_o now cast p h at_f = ok (a, s') ∧
-        FragBody6Evolved c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s') →
-      ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s')
+        FragBody6Evolved c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) →
+      ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken))
     (hrun_after_mark : ∀ (a' : fictionet_core.layer.Arrival
         (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -180,7 +181,7 @@ theorem v6_gather_marked_evolved
           if b4 then v6.reassembled (StackEffect.Tx.ipMem R MB) { s with host := { s.host with now := eff }, reasm := r3 } eff atIdx
           else ok (.Done, { s with host := { s.host with now := eff }, reasm := r3 })) = ok (a', s') →
       v6.gather (StackEffect.Tx.ipMem R MB) s_o now cast p h at_f = ok (a', s')) :
-    ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := by
+    ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   let mem := StackEffect.Tx.ipMem R MB
   let host_eff : IpHostV6GM R MB := { s.host with now := eff }
   have hk_v6 : ∃ sv dv iv, k = .v6 sv dv iv := ⟨_, _, _, hk_def⟩
@@ -250,8 +251,8 @@ theorem v6_gather_marked_evolved
       obtain ⟨f', hf', u, hu, hfb⟩ := hG0.data_held pos hex_old
       exact ⟨f', by rw [hrnew_eq]; exact List.mem_append_left _ hf', u, hu, hfb⟩
   have hclose_fin : ∀ (a' : _) (s' : _) (r_cur : _) (hr : v6.gather mem s_o now cast p h at_f = ok (a', s'))
-      (hgf : GatherFinishEvolvedPost c e4 e6 r4 r6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a' s'),
-      ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := by
+      (hgf : GatherFinishEvolvedPost c e4 e6 r4 r6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a' s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)),
+      ∃ a s', V6GatherEvolvedPost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
     intro a' s' r_cur hr hgf
     have hnow' : s'.host.now.val = t := by rw [hgf.core.now_eq]; exact heff_val
     rcases hgf.outcome with ⟨rfl, hrest⟩ | ⟨rfl, ⟨hhd⟩, hs4'⟩
@@ -283,9 +284,12 @@ theorem v6_gather_marked_evolved
           if pos < data.length then data.val[pos]?
           else bs0.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? := fun pos hpos => by
       have := hbs3_dt pos hpos; rw [hstart0] at this; simp [hend_eq, hstart0] at this; exact this
+    have hto_r' : ∀ k0, timeout rCfg k0 =
+        timeout (hostOf c e4 (withTaken6 e6 taken) g4 g6) k0 := fun k0 =>
+      (hto_r k0).trans (by cases k0 <;> rfl)
     obtain ⟨r5, ss5, bs4, hkz⟩ :=
-      v6_gather_keep_zero_spec mem c e4 e6 g4 g6 cast p h at_f i1 f h40_atf hatf_128 hi1_val hatf8_le hend_le
-        hlim_eq hfld_pos hv6 haddr hf_next hinv_insp hinv_fext hinv_shift
+      v6_gather_keep_zero_spec mem c e4 (withTaken6 e6 taken) g4 g6 cast p h at_f i1 f h40_atf hatf_128 hi1_val
+        hatf8_le hend_le hlim_eq hfld_pos hv6 (addressed6_withTaken6 haddr) hf_next hinv_insp hinv_fext hinv_shift
         data hdata_val hdata_len atIdx r0 r3 (by rw [hdm0]; exact hdl_le_dm)
         key hkey_v6 hcanon k hkey_eq r_new hrnew_z
         g hg_start0 (by rw [hg_finish, hend_eq, hstart0]; simp) (by rw [hg_more, hf_more]; exact hfm_t)
@@ -294,20 +298,19 @@ theorem v6_gather_marked_evolved
         (by rw [hcnt3]; exact hat_lt0) hcnt3 hdm3 hearl3 hhold3 hss3 hbs3 hss3_len hbs1l
         newTot ecn' newReach (by rw [hnr_val, hend_eq, hstart0]; simp) hss3_set hbs3_dt0_0 hbs3_ot0
         htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix (by rw [hrnew_eq]; exact hq_nab)
-        (by rw [hrnew_eq, ← hkey_eq, ← hto_r]; exact hmatch0.deadlineEq) (by rw [hrnew_eq]; exact hmatch0.firstEq)
-        (by rw [← hkey_eq, ← hto_r]; exact hmatch0.timeoutEq)
+        (by rw [hrnew_eq, ← hkey_eq, ← hto_r']; exact hmatch0.deadlineEq) (by rw [hrnew_eq]; exact hmatch0.firstEq)
+        (by rw [← hkey_eq, ← hto_r']; exact hmatch0.timeoutEq)
     have zeroKeyDestination5 : ∀ z, r_new.zero = some z → ∀ source destination ident,
         k = Key.v6 source destination ident → destination6 z.header = destination := fun z stored s_ d_ i_ keyed =>
       (hkz.zero_destination z stored).trans (Key.v6.inj (hk_def.symm.trans keyed)).2.1
     have hzok5_stored : ∀ z, r_new.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z :=
       fun z stored => (hkz.zero_ok z stored).toV6ZeroStored
-    have hzok5_addr : ∀ z, r_new.zero = some z → Addressed6 (hostOf c e4 e6 g4 g6) z.header := fun z stored =>
-      addressed6_of_current_destination c e4 e6 g4 g6 hinv.cfgOk
-        (hostOf c e4 e6 g4 g6) z.header (wire p.val) (hkz.zero_ok z stored).headerAddr haddr
+    have hzok5_addr : ∀ z, r_new.zero = some z → Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) z.header := fun z stored =>
+      addressed6_same_destination ⟨(hkz.zero_ok z stored).headerAddr.fields.src_not_multicast, (hkz.zero_ok z stored).headerAddr.fields.src_not_loopback⟩ haddr
         (zeroKeyDestination5 z stored _ _ _ hk_def)
     have hsm5 : ∀ (h5 : atIdx.val < ss5.val.length),
         SlotMatches rCfg r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new := fun h5 =>
-      slotMatches_v6_cfg (fun k0 => (hto_r k0).symm) (by rw [(hkz.slot_at h5).2.2, hkey_v6]) (hkz.slot_matches h5)
+      slotMatches_v6_cfg (fun k0 => (hto_r' k0).symm) (by rw [(hkz.slot_at h5).2.2, hkey_v6]) (hkz.slot_matches h5)
     have hrinv5 : ReasmInv mem rCfg r5 q1.reasm := by
       rw [hq1_eq]
       exact hmk_rinv r5 ss5 bs4 hkz.wf hkz.count hkz.data_max hkz.earliest hkz.slots_ok hkz.memory_ok
@@ -315,7 +318,7 @@ theorem v6_gather_marked_evolved
         (fun h5 => ⟨by rw [(hkz.slot_at h5).1]; rfl, (hkz.slot_at h5).2.1, (hkz.slot_at h5).2.2,
           by rw [hrnext_eq]; exact hsm5 h5⟩) hkz.memory_other
     obtain ⟨a', s', hgf⟩ :=
-      v6_gather_finish_evolved s q hinv hinv6 eff t heff_val heff_ge heff_lt key hkey_v6 k hk_v6 r_new
+      v6_gather_finish_taking fits s q hinv hinv6 eff t heff_val heff_ge heff_lt key hkey_v6 k hk_v6 r_new
         hzok5_stored hzok5_addr hpos_new zeroKeyDestination5
         atIdx r5 (by rw [hkz.count]; exact hat_lt0) (hkz.count.trans hcnt0) (hkz.data_max.trans hdm0)
         (hkz.holding.trans hhold0) q1 kr (by rw [hq1_eq, hrnext_eq, hqrRest_eq]) hto_r hrinv5
@@ -343,9 +346,8 @@ theorem v6_gather_marked_evolved
         rw [hrnew_eq]; simp [hz_o, zeroIf6, hg_s_ne]
     have hzok_stored : ∀ z, r_new.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z :=
       fun z stored => hqbase_zok z (hrnew_z.symm.trans stored)
-    have hzok_addr : ∀ z, r_new.zero = some z → Addressed6 (hostOf c e4 e6 g4 g6) z.header := fun z stored =>
-      addressed6_of_source_and_current_destination c e4 e6 g4 g6 hinv.cfgOk z.header (wire p.val)
-        (hzok_stored z stored).headerSource haddr (hkey_new z stored _ _ _ hk_def)
+    have hzok_addr : ∀ z, r_new.zero = some z → Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) z.header := fun z stored =>
+      addressed6_same_destination (hzok_stored z stored).headerSource haddr (hkey_new z stored _ _ _ hk_def)
     have hmatch0_h : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) k q_base :=
       slotMatches_v6_cfg hto_r (by rw [hkey0, hkey_v6]) (by have hm := hmatch0; rwa [hkey_eq] at hm)
     have hmatch3_h : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'hvl3) k r_new :=
@@ -372,7 +374,7 @@ theorem v6_gather_marked_evolved
         (fun _ => ⟨by rw [hsl3_eq, hgath0]; rfl, by rw [hsl3_eq], by rw [hsl3_eq]; exact hkey0, by rw [hrnext_eq]; exact hmatch3⟩)
         hbs3_ot0
     obtain ⟨a', s', hgf⟩ :=
-      v6_gather_finish_evolved s q hinv hinv6 eff t heff_val heff_ge heff_lt key hkey_v6 k hk_v6 r_new
+      v6_gather_finish_taking fits s q hinv hinv6 eff t heff_val heff_ge heff_lt key hkey_v6 k hk_v6 r_new
         hzok_stored hzok_addr hpos_new hkey_new atIdx r3 (by rw [hcnt3]; exact hat_lt0)
         (hcnt3.trans hcnt0) (hdm3.trans hdm0) (hhold3.trans hhold0) q1 kr (by rw [hq1_eq, hrnext_eq, hqrRest_eq]) hto_r hrinv3
         (fun ssc bsc hssc hbsc => by
@@ -394,6 +396,6 @@ theorem v6_gather_marked_evolved
 
 end V6GatherMarkedEvolved
 
-#print axioms v6_gather_marked_evolved
+#print axioms v6_gather_marked_taking
 
 end StackGlue.Poll

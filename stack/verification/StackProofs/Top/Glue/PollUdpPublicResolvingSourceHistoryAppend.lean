@@ -118,7 +118,7 @@ theorem PublicSourceBody.append_entry {mem : memory.Memory UM U P Rows Addr} {c 
       queuedPhase := fun o ho _ => ?_
       lookupsOther := fun _ _ => rfl
       lookupHead := fun some_ => ?_
-      queue := ⟨es ++ [m], met', pay', p.after, p.length ▸ queue.cap, fun o ho at_ => ?_, ?_⟩
+      queue := ⟨es ++ [m], met', pay', p.after, p.length ▸ queue.cap, fun o ho at_ => ?_, ?_, ?_⟩
       head := fun _ => ?_
       emptyReady := fun empty => (p.nonempty empty).elim
       tails := fun packet hp => ?_ }
@@ -139,6 +139,9 @@ theorem PublicSourceBody.append_entry {mem : memory.Memory UM U P Rows Addr} {c 
   · rw [publicOrdinaryFrom_append, publicOrdinaryFrom_one, ite_eq_left (by simp [publicSourceAt, last]),
       List.append_nil, publicOrdinaryFrom_congr fun j _ hi => newest j (by omega)]
     exact older_ordinary queue p
+  · rw [publicOrdinaryFrom_append, publicOrdinaryFrom_one, ite_eq_left (by simp [publicSourceAt, last]),
+      List.append_nil, publicOrdinaryFrom_congr fun j _ hi => newest j (by omega)]
+    exact queue.plain
   · rw [top]
     by_cases h0 : es.length = 0
     · obtain rfl := List.eq_nil_of_length_eq_zero h0
@@ -168,7 +171,7 @@ theorem PublicSourceBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
     (w : UdpSendRowWritten mem s s' slot row { row with tx := tx' })
     (p : UdpSendPushed mem row.tx tx' es met met' pay pay' m)
     (sent : RetainedSendOf c q.udp.host.ports q.udp.host.bootstrap pay'.val m packet)
-    (ready : packet.resolution = .ready) :
+    (ready : packet.resolution = .ready) (other : ¬ IsBootstrapMeta m) :
     PublicSourceBody mem c s' (udpRunTaken q packet) ups n (tagged ++ [(slot, packet)]) entries lookups
       refusal := by
   obtain ⟨es₀, met₀, pay₀, queue⟩ := (b.fifo _ row slotLt w.read).tx
@@ -190,7 +193,7 @@ theorem PublicSourceBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
       queuedPhase := fun o ho _ => b.queuedPhase o ho
       lookupsOther := fun _ _ => rfl
       lookupHead := b.lookupHead slot
-      queue := ⟨es ++ [m], met', pay', p.after, p.length ▸ queue.cap, older_tracked queue p, ?_⟩
+      queue := ⟨es ++ [m], met', pay', p.after, p.length ▸ queue.cap, older_tracked queue p, ?_, ?_⟩
       head := fun _ => ?_
       emptyReady := fun empty => (p.nonempty empty).elim
       tails := fun x hx => ?_ }
@@ -201,6 +204,11 @@ theorem PublicSourceBody.append_ready {mem : memory.Memory UM U P Rows Addr} {c 
       omega
     rw [pend, publicOrdinaryFrom_append, publicOrdinaryFrom_one, fresh]
     exact UdpLayerTop.forall₂_append (older_ordinary queue p) (.cons sent .nil)
+  · intro x hx
+    rw [publicOrdinaryFrom_append] at hx
+    rcases List.mem_append.mp hx with old | new
+    · exact queue.plain x old
+    · obtain rfl := List.mem_singleton.mp (mem_of_publicOrdinaryFrom new); exact other
   · rw [pend]
     by_cases h0 : es.length = 0
     · obtain rfl := List.eq_nil_of_length_eq_zero h0

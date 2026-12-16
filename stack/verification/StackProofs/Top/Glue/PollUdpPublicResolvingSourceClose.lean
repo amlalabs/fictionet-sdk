@@ -136,7 +136,7 @@ theorem PublicSourceState.close {mem : memory.Memory UM U P Rows Addr} (rows : R
   by_cases here : i = slot
   · subst here
     obtain rfl := Option.some.inj (Library.ok_inj (w.written.symm.trans now))
-    exact ⟨.inl rfl, .inl rfl⟩
+    exact ⟨(nomatch ·), .inl rfl, .inl rfl⟩
   · exact st.checks i sock ((w.other i here).symm.trans now)
 
 #print axioms PublicSourceState.close

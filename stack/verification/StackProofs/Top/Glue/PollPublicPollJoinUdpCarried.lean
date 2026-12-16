@@ -18,19 +18,7 @@ namespace StackGlue.Poll
 
 theorem holds_of_occ {e e' : PublicSourceEntry} {send : PublicUdpSend} (same_ : e'.occ = e.occ)
     (holds : PublicUdpOrdinalPosition.Holds send (.source e)) : PublicUdpOrdinalPosition.Holds send (.source e') := by
-  cases e with
-  | wildcard t =>
-    cases e' with
-    | wildcard t' =>
-      have eq : t'.occ = t.occ := PublicSourceOccurrence.wildcard.inj same_
-      change t'.occ.Sends send; rw [eq]; exact holds
-    | named _ => cases same_
-  | named t =>
-    cases e' with
-    | named t' =>
-      have eq : t'.occ = t.occ := PublicSourceOccurrence.named.inj same_
-      change t'.occ.Sends send; rw [eq]; exact holds
-    | wildcard _ => cases same_
+  change e'.occ.Sends send; rw [same_]; exact holds
 
 theorem PublicUdpOrdinalEntry.Stays.mapSource (entry : PublicUdpOrdinalEntry) {f : PublicSourceEntry → PublicSourceEntry}
     (keeps : ∀ e, (f e).occ = e.occ) : PublicUdpOrdinalEntry.Stays entry (entry.mapSource f) := by

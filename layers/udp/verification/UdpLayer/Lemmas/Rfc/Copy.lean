@@ -231,8 +231,10 @@ structure OtherFacts (l r : fictionet_core.addresses.Address) (ad : UdpEffect.Ad
   same_ip : ∃ A, SameIp x r A
   /-- It is one of the host's addresses, nonzero. -/
   held : match (generalizing := false) x with
-    | .V4 u => core.num.U32.from_be_bytes u ≠ 0#u32 ∧ core.num.U32.from_be_bytes u ∈ ad.v4.val
-    | .V6 u => core.num.U128.from_be_bytes u ≠ 0#u128 ∧ core.num.U128.from_be_bytes u ∈ ad.v6.val
+    | .V4 u => core.num.U32.from_be_bytes u ≠ 0#u32 ∧ (core.num.U32.from_be_bytes u ∈ ad.v4.val ∨
+        ad.any_ip = true ∧ UdpEffect.isGroup4 (core.num.U32.from_be_bytes u) = false)
+    | .V6 u => core.num.U128.from_be_bytes u ≠ 0#u128 ∧ (core.num.U128.from_be_bytes u ∈ ad.v6.val ∨
+        ad.any_ip = true ∧ UdpEffect.isGroup6 (core.num.U128.from_be_bytes u) = false)
   /-- It is not a group address. -/
   not_group : (toAddress x).groupAddress = false
   /-- It is not the unspecified address. -/
@@ -253,7 +255,10 @@ theorem other_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U1
     unfold resolved at hx
     simp only [lift, bind_ok, hne, ↓reduceIte, Result.ok.injEq] at hx
     subst hx
-    obtain ⟨hg, hz4⟩ := hg4 _ hmem
+    have hg : group4 (core.num.U32.from_be_bytes u) = ok false := by
+      rcases hmem with hmem | ⟨-, hng⟩
+      · exact (hg4 _ hmem).1
+      · rw [UdpEffect.group4_eq, hng]
     refine {
       eq := rfl, same_ip := ⟨.v4 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩,
       held := ⟨hne, hmem⟩, not_group := ?_, not_zero := toAddress_v4_not_zero u hne }
@@ -264,7 +269,10 @@ theorem other_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U1
     unfold resolved at hx
     simp only [lift, bind_ok, hne, ↓reduceIte, Result.ok.injEq] at hx
     subst hx
-    have hg := hg6 _ hmem
+    have hg : group6 (core.num.U128.from_be_bytes u) = ok false := by
+      rcases hmem with hmem | ⟨-, hng⟩
+      · exact hg6 _ hmem
+      · rw [UdpEffect.group6_eq, hng]
     refine {
       eq := rfl, same_ip := ⟨.v6 (octs u.val) (octs y.val) (by simp) (by simp), rfl, rfl⟩,
       held := ⟨hne, hmem⟩, not_group := ?_, not_zero := toAddress_v6_not_zero u hne }

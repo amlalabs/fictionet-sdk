@@ -26,8 +26,9 @@ section V6ParameterEvolved
 
 variable {R MB : Usize}
 
-/-- Unconditional `v6.parameter` directly on `IpEvolvedInv` with live `r4`/`r6`. -/
-theorem v6_parameter_evolved
+/-- `v6.parameter` on `IpEvolvedInv` for a packet that the host `wide` accepts. The report goes from
+an address held, whatever more `wide` counts as its own. -/
+theorem v6_parameter_from
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
@@ -36,7 +37,7 @@ theorem v6_parameter_evolved
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hnow_eq : now.val = s.host.now.val)
     (h40 : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
-    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    {wide : HostConfig} (haddr : Addressed6 wide (wire p.val))
     (herr : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err)
     (hcode_le : problem.code.val ≤ 3)
     (hrep_eq : err.report = .parameterProblem problem.code.val problem.pointer.val)
@@ -48,7 +49,7 @@ theorem v6_parameter_evolved
       ((∃ owe sg6 q',
           (∀ gw, sg6 = some gw → ∃ dst6,
             LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
-          Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+          TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
             (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
           IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
         (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
@@ -58,7 +59,7 @@ theorem v6_parameter_evolved
     cases cast <;> simp [IpLayerV4.castOf]
   have hmono_ms : s.host.limit.last.val ≤ now.val := by rw [hnow_eq]; exact hinv.limitLeNow
   have hmono : s.host.limit.last.val / 100 ≤ now.val / 100 := Nat.div_le_div_right hmono_ms
-  obtain ⟨hdst_nl, hdst_nsc0, _⟩ := addressed6_dst_props c e4 e6 g4 g6 hinv.cfgOk (wire p.val) (by simpa [wire_length] using h40) haddr
+  obtain ⟨hdst_nl, hdst_nsc0⟩ := addressed6_static_dst_props wide (wire p.val) (by simpa [wire_length] using h40) haddr
   obtain ⟨ofix, hfix_ok, hfix_spec⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read Ipv6Walk.C p)
   cases ofix with
   | none =>
@@ -186,34 +187,33 @@ theorem v6_parameter_evolved
          Icmp6ErrorForbidden a (Icmp6Cause.headerError err).multicastException ∨
          ¬ Icmp6RateLimited 9 1 ((q.errors6 ++ [now.val]).map (· / 100)) ∨
          e6 = [] ∨
-         (∃ f, Reject6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices now.val q.errors6 (wire p.val) (IpLayerV4.castOf cast != .unicast) err (some f) ∧
+         (∃ f, Reject6From wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices now.val q.errors6 (wire p.val) (IpLayerV4.castOf cast != .unicast) err (some f) ∧
            ¬ ∃ hop, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) q.paths (Whole.key6 f.bytes) hop)) →
         ∃ h'_, v6.parameter mem s.host now cast p problem = ok h'_ ∧ HostSameCore s.host h'_ ∧
           h'_.routes4 = s.host.routes4 ∧ h'_.routes6 = s.host.routes6 ∧ h'_.last6_until = s.host.last6_until ∧
           ((∃ owe sg6' q',
               (∀ gw, sg6' = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
-              Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6') ipChoices q
+              TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6') ipChoices q
                 (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
               IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h'_ } q') ∨
             (h'_ = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
       intro h' sg6 hroute hpar hcore' hr4' hr6' hl6u' hlast howes' hcnt' hsz' hlim' hwhy
-      have haddr' : Addressed6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) (wire p.val) := haddr
       have herr' : Ipv6HasError (protocolConfig6 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6)) (wire p.val) err := herr
       have hlg' : (⟨wire p.val, IpLayerV4.castOf cast != .unicast, (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6).anycast6 (source6 (wire p.val)), false⟩ : Ipv6Arrival) = a := by
         simp [a, hostConfigWithStatic, hostOf, RfcFormIpReading.ipHostOf]
-      have hstep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+      have hstep : TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
           (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err none) q := by
         refine ⟨?_, by cases q; simp [Whole.State.owe]⟩
         rcases hwhy with hopt | hforb | hrl | he6nil | hnoroute
-        · left; refine ⟨haddr', none, ⟨herr', by decide, by decide, hpast_le, hrl_past, ?_⟩, trivial⟩
+        · left; refine ⟨haddr, none, ⟨herr', by decide, by decide, hpast_le, hrl_past, ?_⟩, trivial⟩
           rw [hlg']; exact Or.inl (not_not.mpr hopt)
-        · left; refine ⟨haddr', none, ⟨herr', by decide, by decide, hpast_le, hrl_past, ?_⟩, trivial⟩
+        · left; refine ⟨haddr, none, ⟨herr', by decide, by decide, hpast_le, hrl_past, ?_⟩, trivial⟩
           rw [hlg']; exact Or.inr (Or.inl hforb)
-        · left; refine ⟨haddr', none, ⟨herr', by decide, by decide, hpast_le, hrl_past, ?_⟩, trivial⟩
+        · left; refine ⟨haddr, none, ⟨herr', by decide, by decide, hpast_le, hrl_past, ?_⟩, trivial⟩
           rw [hlg']; exact Or.inr (Or.inr (by simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using hrl))
-        · right; refine ⟨rfl, haddr', Or.inl ?_⟩
+        · right; refine ⟨rfl, haddr, Or.inl ?_⟩
           rintro ⟨addr, hown⟩; simp only [nodeAddresses, hostConfigWithStatic] at hown; rw [hostOf_own6, he6nil] at hown; cases hown
-        · right; exact ⟨rfl, haddr', Or.inr hnoroute⟩
+        · right; exact ⟨rfl, haddr, Or.inr hnoroute⟩
       have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
       have hinv' := ipEvolvedInv_of_hostSameCore hinv h' hcore' hr4' hr6' hl6u' rfl howes' hcnt' hsz' hinv.owedWire hlim' hlimNow'
       exact ⟨h', hpar, hcore', hr4', hr6', hl6u', Or.inl ⟨none, sg6, q, hroute, hstep, hinv'⟩⟩
@@ -224,7 +224,7 @@ theorem v6_parameter_evolved
           h'.routes4 = s.host.routes4 ∧ h'.routes6 = s.host.routes6 ∧ h'.last6_until = s.host.last6_until ∧
           ((∃ owe sg6 q',
               (∀ gw, sg6 = some gw → ∃ dst6, LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
-              Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+              TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
                 (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
               IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
             (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) := by
@@ -326,7 +326,7 @@ theorem v6_parameter_evolved
                 herr_for', ⟨pk_w, 40, henc_w _, hmay_w, hptail_w, by rw [hsrc_bv, hdst_bv_w]; exact hi_w, hquote⟩,
                 by rw [hdst_w, hsrc_v], hsrc_addr⟩
             let f_w : StackBoundary.Frame := ⟨[], out_w, 0⟩
-            have hrej_w : Reject6 (hostOf c' e4 e6 g4 g6) ipChoices now.val q.errors6 (wire p.val) (IpLayerV4.castOf cast != .unicast) err (some f_w) := by
+            have hrej_w : Reject6From wide (hostOf c' e4 e6 g4 g6) ipChoices now.val q.errors6 (wire p.val) (IpLayerV4.castOf cast != .unicast) err (some f_w) := by
               refine ⟨haddr, some (out_w, .parameterProblem problem.code.bv problem.pointer.bv ((wire inv.val).take 1232)),
                 ⟨herr, by decide, by decide, hpast_le, hrl_past, ?_⟩, rfl, by rw [htc_w]⟩
               have hlg' : (⟨wire p.val, IpLayerV4.castOf cast != .unicast, (hostOf c' e4 e6 g4 g6).anycast6 (source6 (wire p.val)), false⟩ : Ipv6Arrival) = a := rfl
@@ -369,13 +369,13 @@ theorem v6_parameter_evolved
             a (.headerError err) f.bytes (.parameterProblem problem.code.bv problem.pointer.bv ((wire inv.val).take 1232)) :=
           ⟨by simpa [a, wire_length] using h40, hv6, hnforb_of_allow hs_nz hs_nl hs_nm hallow, (fun h => by cases h),
             herr_for', ⟨pk, 40, henc _ (fun _ => rfl), hmay, htail, hi_enc, hquote⟩, hfdst_f, hsrc_a⟩
-        have hrej : Reject6 (hostOf c' e4 e6 g4 g6) ipChoices now.val q.errors6 (wire p.val) (IpLayerV4.castOf cast != .unicast) err (some f) := by
+        have hrej : Reject6From wide (hostOf c' e4 e6 g4 g6) ipChoices now.val q.errors6 (wire p.val) (IpLayerV4.castOf cast != .unicast) err (some f) := by
           refine ⟨haddr, some (f.bytes, .parameterProblem problem.code.bv problem.pointer.bv ((wire inv.val).take 1232)),
             ⟨herr, by decide, by decide, hpast_le, hrl_past, ?_⟩, rfl, by rw [hftos, hftc]⟩
           have hlg' : (⟨wire p.val, IpLayerV4.castOf cast != .unicast, (hostOf c' e4 e6 g4 g6).anycast6 (source6 (wire p.val)), false⟩ : Ipv6Arrival) = a := rfl
           rw [hlg']; exact ⟨by simpa [ipChoices, RfcFormIpReading.ipHostChoices, List.map_append] using hrl', hresp⟩
         let q' : Whole.State := { q.owe q.paths (some f) with errors6 := q.errors6 ++ [now.val] }
-        have hstep : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+        have hstep : TakenStep wide (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
             (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err (some f)) q' := by rw [← hcfg_eq]; exact ⟨Or.inl hrej, rfl⟩
         have hlimNow' : h'.limit.last.val ≤ h'.now.val := by rw [hcore'.now_eq]; omega
         have hinv' := ipEvolvedInv_of_hostSameCore (q' := q') hinv h' hcore' hr4' hr6' hl6u' rfl
@@ -490,8 +490,37 @@ theorem v6_parameter_evolved
         rw [v6_if_f h58] at hpar_eval
         exact hcall_report hncar hpar_eval
 
+/-- `v6.parameter` for a packet to an address held or a group joined. -/
+theorem v6_parameter_evolved
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (problem : v6.Problem) (err : Ipv6Error)
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hnow_eq : now.val = s.host.now.val)
+    (h40 : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
+    (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (herr : Ipv6HasError (protocolConfig6 (hostOf c e4 e6 g4 g6)) (wire p.val) err)
+    (hcode_le : problem.code.val ≤ 3)
+    (hrep_eq : err.report = .parameterProblem problem.code.val problem.pointer.val)
+    (hgrp_iff : problem.group = true ↔ ∃ pos, err = .optionUnrecognized pos 2) :
+    ∃ h',
+      v6.parameter (StackEffect.Tx.ipMem R MB) s.host now cast p problem = ok h' ∧
+      HostSameCore s.host h' ∧
+      h'.routes4 = s.host.routes4 ∧ h'.routes6 = s.host.routes6 ∧ h'.last6_until = s.host.last6_until ∧
+      ((∃ owe sg6 q',
+          (∀ gw, sg6 = some gw → ∃ dst6,
+            LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)) ∧
+          Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+            (.reject6 now.val (wire p.val) (IpLayerV4.castOf cast != .unicast) err owe) q' ∧
+          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q') ∨
+        (h' = s.host ∧ s.host.icmp.len.val = s.host.icmp.count.val)) :=
+  v6_parameter_from s q now cast p problem err hinv hnow_eq h40 hv6 haddr herr hcode_le hrep_eq hgrp_iff
+
 end V6ParameterEvolved
 
+#print axioms v6_parameter_from
 #print axioms v6_parameter_evolved
 
 end StackGlue.Poll

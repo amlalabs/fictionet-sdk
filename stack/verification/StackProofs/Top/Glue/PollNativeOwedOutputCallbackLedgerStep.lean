@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeOwedOutputCallbackLedger
+import StackProofs.Top.Glue.PollEntryIpTakenRuns
 
 /-! One event sends only the head of the owed queue, and what stays owed is
 what was owed or is made by this event. -/
@@ -63,10 +64,22 @@ theorem recheckBoth_owedWire {view : IpAdmissionView} {clock : U64} {f f' : Stac
   grind [IpAdmissionView.recheckBoth, IpAdmissionView.recheck4, IpAdmissionView.recheck6, owedWire,
     Option.map_eq_some_iff]
 
-theorem revalidate_frame6_static_owedWire {gateway : U128} {addresses : List Cidr6}
-    {rows : List routes.Route6} {now : U64} {f f' : StackBoundary.Frame}
-    (kept : revalidate_frame6_static gateway addresses rows now f = some f') : owedWire f' = owedWire f := by
-  grind [revalidate_frame6_static, owedWire, Option.map_eq_some_iff]
+theorem recheck_six_owedWire {view : IpAdmissionView} {now : U64} {f f' : StackBoundary.Frame}
+    (kept : view.recheck .V6 now f = some f') : owedWire f' = owedWire f := by
+  obtain ⟨bytes, tos⟩ := IpAdmissionView.recheck_six_keeps kept
+  simp only [owedWire, bytes, tos]
+
+/-- A step for an address only taken in sends and makes what the same host event does. -/
+theorem takenStep_owed {wide cfg : HostConfig} {ch : Choices} {q q' : Whole.State} {ev : Whole.Ev}
+    (step : TakenStep wide cfg ch q ev q') :
+    ((owedSentBy ev ++ q'.owed).map owedWire).Sublist ((q.owed ++ owedMadeBy ev).map owedWire) := by
+  cases ev with
+  | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := step; cases owe <;> simp [owedSentBy, owedMadeBy, Whole.State.owe]
+  | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := step; cases owe <;> simp [owedSentBy, owedMadeBy, Whole.State.owe]
+  | completeReasmReject6 _ _ _ _ _ owe =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
+    cases owe <;> simp [owedSentBy, owedMadeBy, Whole.State.owe]
+  | _ => exact wholeStep_owed (takenStep_plain rfl step)
 
 theorem ipEvolvedStep_owed {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpEvolvedEv}
@@ -80,6 +93,19 @@ theorem ipEvolvedStep_owed {c₀ : Config}
   | routed ev =>
     obtain ⟨_, _, _, _, _, whole, rfl⟩ := step
     exact wholeStep_owed whole
+  | taken ev =>
+    obtain ⟨_, _, _, _, _, _, taken, rfl⟩ := step
+    exact takenStep_owed taken
+  | setting ev =>
+    cases ev with
+    | anyIp on reading =>
+      obtain ⟨_, rfl⟩ := step
+      simpa [owedSent, owedMade, IpAnyIpReading.state] using
+        filterMap_owedWire (fun _ _ => recheckBoth_owedWire) st.q.owed
+    | group change =>
+      obtain ⟨_, _, born, rfl⟩ := step
+      rw [IpGroupCall.state_owed, ← born]
+      exact .refl _
   | routedWrap4 ev =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, cases⟩ := step
     rcases cases with ⟨_, ⟨_, whole, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, whole, rfl⟩, _, _, rfl⟩
@@ -105,7 +131,7 @@ theorem ipEvolvedStep_owed {c₀ : Config}
     obtain ⟨_, _, cases⟩ := step
     rcases cases with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
       simpa [owedSent, owedMade] using
-        filterMap_owedWire (fun _ _ => revalidate_frame6_static_owedWire) st.q.owed
+        filterMap_owedWire (fun _ _ => recheck_six_owedWire) st.q.owed
 
 theorem ipNativeRoutedStep_owed {c₀ : Config}
     {st st' : IpEvolvedState} {ev : IpNativeRoutedEv}

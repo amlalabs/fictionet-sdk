@@ -62,7 +62,7 @@ theorem PublicSourceHistory.Embeds.lift {history : PublicSourceHistory} {set set
     {old : ColdWildcardResolvingHistory} (same_ : history.Embeds old)
     (initial : history.At udp c₀ facts₀ n set)
     (step : old.At udp c₀ facts₀ n set → old.Reaches udp c₀ facts₀ n set')
-    (checks : UdpTableChecksNative (udpMemOf udp) set'.udp.udp) :
+    (checks : UdpWildcardTableNative (udpMemOf udp) set'.udp.udp) :
     ∃ (after : ColdWildcardResolvingHistory) (added : ColdWildcardEgressEvents)
       (lookupAdded : List ColdWildcardLookupEvent), after.At udp c₀ facts₀ n set' ∧
       after.base.events = old.base.events.append added ∧ after.log = old.log ++ lookupAdded ∧
@@ -80,7 +80,7 @@ theorem PublicSourceHistory.Embeds.lift_ordinary {history : PublicSourceHistory}
     {past : List ColdWildcardLookupEvent} (same_ : history.Embeds ⟨base, fun _ => .none, past⟩)
     (initial : history.At udp c₀ facts₀ n set)
     (step : base.At udp c₀ facts₀ n set → base.Reaches udp c₀ facts₀ n set')
-    (checks : UdpTableChecksNative (udpMemOf udp) set'.udp.udp) :
+    (checks : UdpWildcardTableNative (udpMemOf udp) set'.udp.udp) :
     ∃ (after : ColdWildcardEgressHistory) (added : ColdWildcardEgressEvents),
       after.At udp c₀ facts₀ n set' ∧ after.events = base.events.append added ∧
       ∀ log : PublicUdpLog, log.Orders added [] →
@@ -109,7 +109,7 @@ theorem PublicSourceState.old_body
       (publicSourceRefusalOf refusal)) :
     ColdWildcardManyResolvingBody mem (cfgWithLive c₀ q.live) u q.res
       (ups (projectUdpHistory (publicUdpLayerItems h))) n tagged tracked lookups refusal :=
-  publicUdpPortHistory_eq h ▸ publicSourceBody_wildcards_iff.mp st.body
+  publicUdpPortHistory_eq h ▸ (publicSourceBody_wildcards_iff.mp st.body).1
 
 theorem PublicSourceState.step_of_old_body
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged (tracked.map .wildcard) lookups
@@ -126,12 +126,12 @@ theorem PublicSourceState.step_of_old_body
     (notUnfit : u'.send_error = none ∨ u'.send_error_at ≠ UNFIT)
     (slotSound : u'.send_error = none → q'.res.ReportSlotSound)
     (lookupSound : u'.send_error = none → ∀ i hop, lookups' i ≠ .failed hop)
-    (checks : UdpTableChecksNative mem u') :
+    (checks : UdpWildcardTableNative mem u') :
     PublicSourceState mem c₀ facts₀ n u' (l ++ events) (h ++ step.map PublicUdpHistoryItem.layerEvent) q' tagged'
       (tracked'.map .wildcard) lookups' (publicSourceRefusalOf refusal') :=
   ⟨run, publicUdpReading_append_layer st.kept ⟨q', run⟩ below above up down, notUnfit,
-    (publicUdpPortHistory_append_layer h step).symm ▸ publicSourceBody_wildcards_iff.mpr body, slotSound, lookupSound,
-    (udpTableChecks_native_iff body.config).mpr checks⟩
+    (publicUdpPortHistory_append_layer h step).symm ▸ publicSourceBody_wildcards_iff.mpr ⟨body, checks.2⟩, slotSound, lookupSound,
+    (udpTableChecks_native_iff body.config body.bootstrapMode).mpr checks.1⟩
 
 end Body
 

@@ -84,6 +84,21 @@ private theorem cap_step_reasm_entry {c s s' ev} (step : IpNativeEvolvedStep c s
     have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
         RfcFormIpReading.ipHostChoices s.q e q := (Whole.hostStep_iff nonConfig).2 took
     have entries := hostStep_reasm_entry native; exact entries
+  | taken e now address sg4 sg6 =>
+    obtain ⟨nonConfig, _, _, _, _, q, took, rfl⟩ := step
+    cases e with
+    | reject6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := took; cases owe <;> exact fun _ h => Or.inl h
+    | handBack6 _ _ _ _ owe => obtain ⟨_, rfl⟩ := took; cases owe <;> exact fun _ h => Or.inl h
+    | completeReasmReject6 _ _ _ _ _ _ =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := took
+      exact fun _ h => Or.inl (List.mem_filter.mp h).1
+    | _ =>
+      have native : Whole.HostStep (.fixed (hostConfigTaking
+          (hostConfigWithStatic (s.hostConfig c) sg4 sg6) address))
+          RfcFormIpReading.ipHostChoices s.q _ q :=
+        (Whole.hostStep_iff nonConfig).2 (takenStep_plain rfl took)
+      have entries := hostStep_reasm_entry native; exact entries
+  | setting _ => exact fun _ h => Or.inl ((IpSettingStep.kept step).reasm ▸ h)
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, hre, _, _⟩ := ipEvolvedStep_routedWrap4_frame_fields step
     exact fun _ h => Or.inl (hre ▸ h)
@@ -121,6 +136,15 @@ private theorem cap_step_v6_transport_origin {c s s' ev} (step : IpNativeEvolved
     have native : Whole.HostStep (.fixed (hostConfigWithStatic (s.hostConfig c) sg4 sg6))
         RfcFormIpReading.ipHostChoices s.q e q := (Whole.hostStep_iff nonConfig).2 took
     have origin := hostStep_v6_transport_origin native (pr' := pr) source; exact origin made
+  | taken e now address sg4 sg6 =>
+    obtain ⟨nonConfig, _, _, _, _, q, took, rfl⟩ := step
+    by_cases plain : sendsError6 e = false
+    · have native : Whole.HostStep (.fixed (hostConfigTaking
+          (hostConfigWithStatic (s.hostConfig c) sg4 sg6) address))
+          RfcFormIpReading.ipHostChoices s.q e q :=
+        (Whole.hostStep_iff nonConfig).2 (takenStep_plain plain took)
+      have origin := hostStep_v6_transport_origin native (pr' := pr) source; exact origin made
+    · cases e <;> first | exact absurd rfl plain | cases made
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step; cases made
   | routedWrap6 _ _ _ =>
@@ -168,8 +192,7 @@ theorem IpNativeCapEvolvedRel.stack_copied_udpSourcesValid {c₀ e4₀ g4 g6 six
   subst s4; subst s6; rw [Array.val_to_slice] at take4 take6
   have take4' : before.ip.host.v4.val.take before.ip.host.v4_len.val = _ := take4
   have take6' : before.ip.host.v6.val.take before.ip.host.v6_len.val = _ := take6
-  have hCfgEq : before.ip.host.config = _ := inv.cfgEq
-  exact stack_copied_udpSourcesValid_of_readback (by rw [hCfgEq]; exact inv.anyIpOff)
+  exact stack_copied_udpSourcesValid_of_addresses
     (by simpa only [liveAddrs4, take4'] using inv.cfgOk.addrs4_ok)
     (by simpa only [liveAddrs6, take6'] using fun e he => (inv.cfgOk.addrs6_ok e he).2.1) returned
 

@@ -14,27 +14,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-def PublicSourceOccurrence.remote : PublicSourceOccurrence → addresses.Address
-  | .wildcard occ => occ.remote
-  | .named occ => occ.remote
-
-def PublicSourceOccurrence.hop : PublicSourceOccurrence → Option U8
-  | .wildcard occ => occ.hop
-  | .named occ => occ.hop
-
-def PublicSourceOccurrence.df : PublicSourceOccurrence → fictionet_interface_datagrams.DfMode
-  | .wildcard occ => occ.df
-  | .named occ => occ.df
-
-def PublicSourceOccurrence.payload : PublicSourceOccurrence → List U8
-  | .wildcard occ => occ.payload
-  | .named occ => occ.payload
-
-/-- Only a datagram from 0.0.0.0 goes out while the host acquires its address, and
-neither kind here is one. -/
-def PublicSourceOccurrence.initializing : PublicSourceOccurrence → Bool
-  | .wildcard _ | .named _ => false
-
 /-- `request` is the SEND UDP makes of `occ` from `source`: every field of it. So there
 is only one. -/
 structure PublicSourceOccurrence.Asks (occ : PublicSourceOccurrence) (source : addresses.Address)
@@ -62,12 +41,14 @@ theorem PublicSourceOccurrence.Asks.unique {occ : PublicSourceOccurrence} {sourc
 def PublicSourceEvent.selects : PublicSourceEvent → Option (PublicSourceOccurrence × addresses.Address)
   | .wildcard (.prepareSelectSource occ source) => some (.wildcard occ, source)
   | .named (.select occ) => some (.named occ, occ.source)
+  | .bootstrap (.select occ) => some (.bootstrap occ, bootstrapUdpZero)
   | _ => none
 
 /-- UDP wrote the datagram. -/
 def PublicSourceEvent.wrote : PublicSourceEvent → Option (PublicSourceOccurrence × addresses.Address × List U8)
   | .wildcard (.emitReachedSource occ source wire) => some (.wildcard occ, source, wire)
   | .named (.emit occ wire) => some (.named occ, occ.source, wire)
+  | .bootstrap (.emit occ wire) => some (.bootstrap occ, bootstrapUdpZero, wire)
   | _ => none
 
 /-- The entry left its queue for a refusal that is owed. -/
@@ -75,14 +56,16 @@ def PublicSourceEvent.refusedBelow :
     PublicSourceEvent → Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)
   | .wildcard (.unsentRefusal occ why) => some (.wildcard occ, why)
   | .named (.unsent occ why) => some (.named occ, why)
+  | .bootstrap (.unsent occ why) => some (.bootstrap occ, why)
   | _ => none
 
 /-- The report a source event passed from UDP to the socket set. -/
 def PublicSourceEvent.passedUp : PublicSourceEvent → Option Ab
   | .wildcard (.drainUnsentRefusal _ _ report) => some report
-  | .refuseWildcard _ _ why | .named (.refuse _ why) => some (.Sent (.Refused why))
-  | .wildcard (.syncDropUnfit ..) | .named (.unfit ..) => some (.Sent (.Refused .DoesNotFit))
+  | .refuseWildcard _ _ why | .named (.refuse _ why) | .bootstrap (.refuse _ why) => some (.Sent (.Refused why))
+  | .wildcard (.syncDropUnfit ..) | .named (.unfit ..) | .bootstrap (.unfit ..) => some (.Sent (.Refused .DoesNotFit))
   | .named (.report occ why) => some (.IpResult (some occ.slot) (.Refused why))
+  | .bootstrap (.report occ why) => some (.IpResult (some occ.slot) (.Refused why))
   | _ => none
 
 /-- `crossed` is what passed between IP and UDP, and from UDP to the sockets, while UDP

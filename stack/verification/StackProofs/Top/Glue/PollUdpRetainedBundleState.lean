@@ -120,7 +120,7 @@ theorem RetainedUdpNormalBody.with_sizes {mem : memory.Memory UM U P Rows Addr}
   let c' : Cfg := { c with z4 := z4, z6 := z6 }
   have hOk' : CfgOk c' :=
     ⟨b.config.cfg_ok.min_receive_buffer, b.config.cfg_ok.s4_not_group, b.config.cfg_ok.s6_not_group,
-     b.config.cfg_ok.addrs4, b.config.cfg_ok.addrs6_not_group, b.config.cfg_ok.no_any_ip⟩
+     b.config.cfg_ok.addrs4, b.config.cfg_ok.addrs6_not_group⟩
   exact
     { config := ⟨b.config.source4, b.config.source6, rfl, rfl, b.config.addresses, b.config.send_error, hOk'⟩
       bootstrapMode := b.bootstrapMode, ephemeral := b.ephemeral, count := b.count, slots := b.slots,

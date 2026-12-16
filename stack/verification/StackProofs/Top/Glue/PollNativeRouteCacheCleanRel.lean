@@ -57,18 +57,18 @@ static routes are currently installed. Native sends with nonempty IPv6 static
 routes use `.routedWrap6`, and native ICMP emissions use `.configuredOut`. -/
 def ipEvolvedEvClean6 (hasR6 : Bool) : IpEvolvedEv → Prop
   | .normal (.send6 ..) => hasR6 = false
-  | .routed (.send6 ..) _ _ _ => False
+  | .routed (.send6 ..) _ _ _ | .taken (.send6 ..) _ _ _ _ => False
   | .normal (.out ..) => False
-  | .routed (.out ..) _ _ _ => False
+  | .routed (.out ..) _ _ _ | .taken (.out ..) _ _ _ _ => False
   | _ => True
 
 /-- Unconditional exclusion of all four legacy IPv6 route-cache-writing event
 forms (`.normal`/`.routed` `.send6` and `.out`). -/
 def ipEvolvedEvNoLegacyCacheWrite : IpEvolvedEv → Prop
   | .normal (.send6 ..) => False
-  | .routed (.send6 ..) _ _ _ => False
+  | .routed (.send6 ..) _ _ _ | .taken (.send6 ..) _ _ _ _ => False
   | .normal (.out ..) => False
-  | .routed (.out ..) _ _ _ => False
+  | .routed (.out ..) _ _ _ | .taken (.out ..) _ _ _ _ => False
   | _ => True
 
 theorem ipEvolvedEvClean6_of_noLegacyCacheWrite {hasR6 : Bool} {e : IpEvolvedEv}
@@ -76,6 +76,7 @@ theorem ipEvolvedEvClean6_of_noLegacyCacheWrite {hasR6 : Bool} {e : IpEvolvedEv}
   cases e with
   | normal ev => cases ev <;> first | exact False.elim h | exact h
   | routed ev _ _ _ => cases ev <;> first | exact False.elim h | exact h
+  | taken ev _ _ _ _ => cases ev <;> first | exact False.elim h | exact h
   | _ => exact h
 
 /-- Log-level IPv6 route-cache cleanliness predicate: every event in `l` obeys
@@ -120,6 +121,8 @@ theorem ipNativeEvolvedStep_routes6_eq {c₀ : Config}
   cases e with
   | normal ev => obtain ⟨_, _, rfl⟩ := step; rfl
   | routed ev _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := step; rfl
+  | taken ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, _, rfl⟩ := step; rfl
+  | setting _ => exact (IpSettingStep.kept step).routes6
   | routedWrap4 _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
     rcases hbr with ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ <;> rfl
@@ -163,7 +166,7 @@ theorem ipNativeRoutes6CacheCleanStep_of_cleanEv
       exact Or.inl hempty
     | out _ _ => exact False.elim hHas
     | _ => trivial
-  | routed ev _ _ _ =>
+  | routed ev _ _ _ | taken ev _ _ _ _ =>
     cases ev with
     | send6 _ _ _ _ => exact False.elim hHas
     | out _ _ => exact False.elim hHas
@@ -254,14 +257,14 @@ theorem ipEvolvedEvNoLegacyCacheWrite_of_above_down {c₀ : Config} {e : IpEvolv
       exact False.elim (noFrame (.frame f)
         (by rw [ipEvolvedDown_normal_out]; exact List.mem_singleton_self _) ⟨f, rfl⟩)
     | _ => trivial
-  | routed ev lookupNow sg4 sg6 =>
+  | routed ev | taken ev =>
     cases ev with
     | send6 now req frames res =>
       exact False.elim (noSend (.send req)
-        (by rw [ipEvolvedAbove_routed_send6]; exact List.mem_singleton_self _) ⟨req, rfl⟩)
+        (List.mem_singleton_self (Whole.FromTransport.send req)) ⟨req, rfl⟩)
     | out now f =>
       exact False.elim (noFrame (.frame f)
-        (by rw [ipEvolvedDown_routed_out]; exact List.mem_singleton_self _) ⟨f, rfl⟩)
+        (List.mem_singleton_self (Whole.Down.frame f)) ⟨f, rfl⟩)
     | _ => trivial
   | _ => trivial
 

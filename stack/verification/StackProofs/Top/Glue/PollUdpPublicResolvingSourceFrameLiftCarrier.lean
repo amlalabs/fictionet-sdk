@@ -59,9 +59,10 @@ theorem PublicSourceHistory.OnRows.carrier {history : PublicSourceHistory} {set 
       set :=
   ⟨rows, table, fun e he sc carried => by
     obtain ⟨_, _, entries⟩ := rows.native_checks
-    obtain ⟨sc', carried', native⟩ := entries e he
-    obtain rfl := Option.some.inj (carried.symm.trans carried')
-    exact native, aligned⟩
+    rcases entries e he with none_ | ⟨sc', carried', native⟩
+    · rw [none_] at carried; cases carried
+    · obtain rfl := Option.some.inj (carried.symm.trans carried')
+      exact native, aligned⟩
 
 theorem UdpSocketOccupiedTable.framed (laws : RowsOk (udpRowsOf udp))
     {us us' : sockets.udp.UdpSockets UM UE U P Rows Addr}
@@ -106,7 +107,7 @@ theorem PublicSourceCarrier.framed {history : PublicSourceHistory} {set set' : S
     rw [host, e.settled_occ]
     refine carrier.eligible e he sc (carried.symm.trans ?_).symm
     cases e with
-    | named _ => rfl
+    | named _ | bootstrap _ | late _ _ => rfl
     | wildcard t => exact t.settled_check
   · rw [history.settled_queued]; exact carrier.aligned
 

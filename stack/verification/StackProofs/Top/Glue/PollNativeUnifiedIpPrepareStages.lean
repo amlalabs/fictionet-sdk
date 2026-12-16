@@ -123,7 +123,10 @@ theorem ipNativeUnifiedAt_prepare_stages
     sil_E := sp.sil_E
     meta_eq := ⟨sp.meta_eq.1, sp.meta_eq.2.1, sp.meta_eq.2.2.1, sp.meta_eq.2.2.2.1, rfl,
       sp.meta_eq.2.2.2.2.2⟩
-    same := by obtain ⟨a, b, c, d, e, f⟩ := ipNativeRoutedRuns_same suffixReal; exact ⟨a, b, c, d, e, f⟩
+    same := by
+      obtain ⟨a, b, c, d, e, f⟩ := ipNativeRoutedRuns_same suffixReal
+        fun ev member => ⟨_, (sp.sil_E ev member).2.2.2.2⟩
+      exact ⟨a, b, c, d, e, f⟩
     aged_nil := sp.aged_nil
     hostConfig2 := hHost
     inv3 := inv

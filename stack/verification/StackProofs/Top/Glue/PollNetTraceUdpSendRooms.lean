@@ -43,9 +43,9 @@ theorem UdpRoomsMade.added {before after : UdpSocks} (rooms : UdpRoomsMade udp b
     · rfl
     · exact absurd none_ stands
     · exact same_
-  obtain ⟨row, at_, made⟩ := rooms old slot e readOld was (by rw [← pending]; exact stands)
+  obtain ⟨row, at_, made, boots⟩ := rooms old slot e readOld was (by rw [← pending]; exact stands)
   obtain ⟨deferred, now⟩ := added.some_ slot row at_
-  exact ⟨_, now, by rw [pending]; exact made.same_port rfl⟩
+  exact ⟨_, now, by rw [pending]; exact made.same_port rfl, by rw [pending]; exact boots⟩
 
 /-- Every public call keeps what the standing reservations say. -/
 theorem NativeUdpRoomCall.rooms_made (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)

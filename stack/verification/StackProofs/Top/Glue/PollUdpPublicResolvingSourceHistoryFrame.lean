@@ -184,7 +184,8 @@ theorem PublicSourceBody.write_row {mem : memory.Memory UM U P Rows Addr} {c : C
         by rw [runs.host]; exact RxQueue.socket prior.rx w.rx w.port w.address w.remote,
         by rw [runs.host]; exact step.queue⟩
     · obtain ⟨handle, rx, es, met, pay, tx⟩ := b.fifo i sock hi old
-      refine ⟨handle, by rw [runs.host]; exact rx, es, met, pay, tx.view, tx.cap, fun e he hSlot => ?_, ?_⟩
+      refine ⟨handle, by rw [runs.host]; exact rx, es, met, pay, tx.view, tx.cap, fun e he hSlot => ?_, ?_,
+        by rw [publicOrdinaryFrom_congr fun j _ _ => sameAt h j]; exact tx.plain⟩
       · exact tx.tracked e ((step.others e (hSlot ▸ h)).mp he) hSlot
       · rw [publicOrdinaryFrom_congr fun j _ _ => sameAt h j, runs.host, runs.other i h]; exact tx.ordinary
   · by_cases h : i = slot

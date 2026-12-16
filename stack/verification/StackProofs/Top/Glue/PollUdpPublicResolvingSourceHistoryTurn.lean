@@ -93,6 +93,21 @@ private theorem PublicSourceBody.named_front {mem : memory.Memory UM U P Rows Ad
       obtain rfl := Option.some.inj get'
       have remote : m'.remote = t.occ.remote := entry.remoteEq
       cases e with
+      | bootstrap o => exact v6.elim
+      | late occ _ =>
+        cases occ with
+        | named o =>
+          obtain ⟨a, isV6⟩ := v6
+          rw [← remote, show m'.remote = o.remote from (show ExplicitUdpEntry _ _ _ _ from entry').remoteEq,
+            isV6] at v4
+          cases v4
+        | wildcard o =>
+          have wild : ColdWildcardEntryMatch o .Held _ _ := entry'
+          have family := o.remoteOk
+          rw [show o.family = .v6 from v6, ← wild.remoteEq, remote] at family
+          obtain ⟨a, isV6, _⟩ := family
+          rw [isV6] at v4; cases v4
+        | bootstrap _ => exact v6.elim
       | named o =>
         obtain ⟨a, isV6⟩ := v6
         rw [← remote, show m'.remote = o.occ.remote from (show ExplicitUdpEntry _ _ _ _ from entry').remoteEq,
@@ -206,7 +221,7 @@ theorem PublicSourceState.pull_named {mem : memory.Memory UM U P Rows Addr} (sto
           config.source4 config.source6 config.addresses read view recheck
         exact .inr (.inl ⟨rfl, notHeld rfl, of_decide_eq_true host,
           st1.moved (st1.body.row_rechecked inside w wait view view' checked) rfl rfl (fun _ _ h => h)
-            (st1.checks.written w checks)⟩)
+            (st1.checks.written w (checks (st1.checks _ _ read).1))⟩)
       | dropped refuse =>
         obtain ⟨tx', taken⟩ := refuse_takes_head laws read view refuse
         have w2 : UdpSendRowWritten mem s1 s2 t.occ.slot sock { sock with tx := tx', wait_v6 := .None } :=
@@ -218,7 +233,7 @@ theorem PublicSourceState.pull_named {mem : memory.Memory UM U P Rows Addr} (sto
         obtain ⟨sock', es', met', w, wait, checks, view', checked⟩ := udp_row_rechecked hM laws
           config2.source4 config2.source6 config2.addresses taken.rowAt taken.view recheck
         have done := st2.moved (st2.body.row_rechecked inside w wait taken.view view' checked) rfl rfl
-          (fun _ _ h => h) (st2.checks.written w checks)
+          (fun _ _ h => h) (st2.checks.written w (checks (st1.checks _ _ read).1))
         refine .inr (.inr ?_)
         rw [config.size4_max, config.size6_max] at size
         cases fits with
