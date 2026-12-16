@@ -260,19 +260,28 @@ theorem loopback_echo_server_predict_final_ack_with_readback
     have same := Prod.mk.inj (Library.ok_inj acknowledged)
     cases same.1
     exact ⟨owes.trans sf.owes, same.2.symm⟩
+  have far : adv.incarnation.timers.retransmit = seq.FAR := by
+    obtain ⟨row, rowRun, _, _, _, retransmit, _⟩ :=
+      TcpLayerTopCloseArriveUnaSpec.advance_una_inner_keeps_recovery_point bRef bMut eRef eMut
+        (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
+        sf.cold sf.sendRing sf.sentSegments sf.sacked sf.issCycle issHi unaGe unaLt ackLe maxLim
+        sf.congestion sf.rttConfig sf.rtt usizeRoom
+    have same := Result.ok_injective (advInner.symm.trans rowRun)
+    rw [same]
+    exact retransmit (by change endSeq = pre.incarnation.send.max; rw [sf.sendMax]) sf.timerHold
+  have kept := (TcpEffect.advance_una_inner_hot_fields bRef bMut eRef eMut advInner sf.coldHot
+    (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [sf.congNone]; decide)).1
+  have limited : adv.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val = 0 := by
+    have prior := congrArg UScalar.val sf.coldHot
+    rw [UScalar.val_and, UScalar.val_or, conn.COLD_RX_val, conn.COLD_LIMITED_val] at prior
+    change pre.incarnation.cold_mask.val &&& 18 = 0 at prior
+    have clear : pre.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val = 0 := by
+      rw [conn.COLD_LIMITED_val, ← show pre.incarnation.cold_mask.val &&& 18 &&& 16 =
+        pre.incarnation.cold_mask.val &&& 16 by rw [Nat.and_assoc]; rfl, prior, Nat.zero_and]
+    exact (kept conn.COLD_LIMITED.val (by rw [conn.COLD_LIMITED_val, conn.COLD_IW_val]; decide)).trans clear
   have advWakeLater : 0#u64 < adv.incarnation.timers.wake := by
     rcases advWake with wake | same
-    · obtain ⟨row, rowRun, _, _, _, retransmit, _⟩ :=
-        TcpLayerTopCloseArriveUnaSpec.advance_una_inner_keeps_recovery_point bRef bMut eRef eMut
-          (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
-          sf.cold sf.sendRing sf.sentSegments sf.sacked sf.issCycle issHi unaGe unaLt ackLe maxLim
-          sf.congestion sf.rttConfig sf.rtt
-          usizeRoom
-      rw [advInner] at rowRun
-      cases Library.ok_inj rowRun
-      have far := retransmit (by change endSeq = pre.incarnation.send.max; rw [sf.sendMax])
-        sf.timerHold
-      have a : adv.incarnation.timers.ack = seq.FAR := advAckT.trans sf.ackTimer
+    · have a : adv.incarnation.timers.ack = seq.FAR := advAckT.trans sf.ackTimer
       have t : adv.incarnation.timers.time_wait = seq.FAR := advTwT.trans sf.timeWaitTimer
       have q : adv.incarnation.timers.persist = seq.FAR := advPersistT.trans sf.persistTimer
       have i : adv.incarnation.timers.idle = seq.FAR := advIdleT.trans sf.idleTimer
@@ -301,6 +310,10 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       reports := advReports
       ackTimer := advAckT.trans sf.ackTimer
       persistTimer := advPersistT.trans sf.persistTimer
+      retransmit := far
+      timeWait := advTwT.trans sf.timeWaitTimer
+      idleTimer := advIdleT.trans sf.idleTimer
+      limitedClear := limited
       txBaseSum := advTxBase
       txMaxLen := advTxMax
       warm := ?_ }
@@ -309,8 +322,6 @@ theorem loopback_echo_server_predict_final_ack_with_readback
         rw [← advStamps]
       exact copied.trans advAgreed
     · intro cleared
-      have kept := (TcpEffect.advance_una_inner_hot_fields bRef bMut eRef eMut advInner sf.coldHot
-        (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [sf.congNone]; decide)).1
       have bit := (kept conn.COLD_TX.val (by rw [conn.COLD_TX_val, conn.COLD_IW_val]; decide)).trans cleared
       have warm : coldTx adv = false := by
         cases h : coldTx adv with

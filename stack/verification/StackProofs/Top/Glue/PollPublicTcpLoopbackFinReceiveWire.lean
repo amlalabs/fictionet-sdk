@@ -52,17 +52,16 @@ structure LoopbackFinReceiveWireFields (bytes : Slice U8) (serverPort clientPort
   checksum : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf loopbackFinalAckNet)
     (TcpSegmentRfc.tb bytes.val) = true
 
-theorem loopback_native_fin_receive_wire (row : LoopbackTcpRow) (clientSeq serverAck : U32)
-    (bytes : Slice U8) (size : bytes.length = 20)
+theorem loopback_native_fin_receive_wire_window (row : LoopbackTcpRow) (clientSeq serverAck : U32)
+    (advertised : U16) (bytes : Slice U8) (size : bytes.length = 20)
     (encoded : TcpSegmentRfc.tb bytes.val =
       TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
-        (TcpSegmentRfc.segOf (loopbackFinOutgoing row clientSeq serverAck) [] [])) :
+        (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow row clientSeq serverAck advertised) [] [])) :
     Nonempty (LoopbackFinReceiveWireFields bytes row.incarnation.ends.remote_port
-      row.incarnation.ends.local_port clientSeq serverAck 8186#u16) := by
+      row.incarnation.ends.local_port clientSeq serverAck advertised) := by
   let serverPort := row.incarnation.ends.remote_port
   let clientPort := row.incarnation.ends.local_port
-  let advertised : U16 := 8186#u16
-  let spec := TcpSegmentRfc.segOf (loopbackFinOutgoing row clientSeq serverAck) [] []
+  let spec := TcpSegmentRfc.segOf (loopbackFinOutgoingWindow row clientSeq serverAck advertised) [] []
   have opts : spec.options = [] := rfl
   have encodable : TcpProtoSpec.WireRoundTrip.OptionsEncodable spec.options := by
     rw [opts]
@@ -86,40 +85,40 @@ theorem loopback_native_fin_receive_wire (row : LoopbackTcpRow) (clientSeq serve
   have source : d.fields.source_port = clientPort := by
     have eq := congrArg (fun h => h.srcPort.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackFinOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackFinOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' clientPort.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.source_port.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have destination : d.fields.destination_port = serverPort := by
     have eq := congrArg (fun h => h.dstPort.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackFinOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackFinOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' serverPort.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.destination_port.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have sequence : d.fields.sequence = clientSeq := by
     have eq := congrArg (fun h => h.seq.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackFinOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackFinOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt32.toNat_ofNat_of_lt' clientSeq.hBounds,
       UInt32.toNat_ofNat_of_lt' d.fields.sequence.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have acknowledgment : d.fields.acknowledgment = serverAck := by
     have eq := congrArg (fun h => h.ack.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackFinOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackFinOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt32.toNat_ofNat_of_lt' serverAck.hBounds,
       UInt32.toNat_ofNat_of_lt' d.fields.acknowledgment.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have flags : d.fields.flags = arrive.ACK ||| arrive.FIN := by
     have eq := congrArg TcpProtoSpec.Header.flags header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackFinOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackFinOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     exact loopback_u8_eq_of_flags_ofNat_eq eq.symm
   have windowEq : d.fields.window = advertised := by
     have eq := congrArg (fun h => h.window.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackFinOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackFinOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' advertised.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.window.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
@@ -179,6 +178,16 @@ theorem loopback_native_fin_receive_wire (row : LoopbackTcpRow) (clientSeq serve
     segSq.trans sequence, segAck.trans acknowledgment, segWin.trans windowEq,
     by rw [segTs, timestamps], checksum⟩⟩
 
+theorem loopback_native_fin_receive_wire (row : LoopbackTcpRow) (clientSeq serverAck : U32)
+    (bytes : Slice U8) (size : bytes.length = 20)
+    (encoded : TcpSegmentRfc.tb bytes.val =
+      TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
+        (TcpSegmentRfc.segOf (loopbackFinOutgoing row clientSeq serverAck) [] [])) :
+    Nonempty (LoopbackFinReceiveWireFields bytes row.incarnation.ends.remote_port
+      row.incarnation.ends.local_port clientSeq serverAck 8186#u16) :=
+  loopback_native_fin_receive_wire_window row clientSeq serverAck 8186#u16 bytes size encoded
+
+#print axioms loopback_native_fin_receive_wire_window
 #print axioms loopback_native_fin_receive_wire
 
 end StackGlue.Poll

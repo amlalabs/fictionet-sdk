@@ -93,6 +93,10 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop w
   reports : after.reports = before.reports
   ackTimer : after.incarnation.timers.ack = seq.FAR
   persistTimer : after.incarnation.timers.persist = seq.FAR
+  retransmit : after.incarnation.timers.retransmit = seq.FAR
+  timeWait : after.incarnation.timers.time_wait = seq.FAR
+  idleTimer : after.incarnation.timers.idle = seq.FAR
+  limitedClear : after.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val = 0
   txBaseSum : after.incarnation.tx_base_sum = before.incarnation.tx_base_sum
   txMaxLen : after.incarnation.tx_max_len = before.incarnation.tx_max_len
   warm : before.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 → coldTx after = false
