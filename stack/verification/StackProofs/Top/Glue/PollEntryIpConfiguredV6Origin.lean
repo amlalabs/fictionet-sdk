@@ -31,6 +31,11 @@ private theorem step_reasm_entry
       (Whole.hostStep_iff nonConfig).2 took
     have entries := hostStep_reasm_entry native
     exact entries
+  | routedWrap4 _ _ _ _ _ =>
+    have hre := (ipEvolvedStep_routedWrap4_frame_fields step).2.2.2.2.1
+    intro kr held
+    rw [hre] at held
+    exact Or.inl held
   | commit gw4 gw6 e4 r4 r6 six =>
     obtain ⟨_, _, rfl⟩ := step
     exact fun _ held => Or.inl held
@@ -86,6 +91,9 @@ private theorem step_v6_transport_origin
       (Whole.hostStep_iff nonConfig).2 took
     have origin := hostStep_v6_transport_origin native (pr' := pr) source
     exact origin made
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step
+    cases made
   | _ => cases made
 
 private theorem runs_v6_transport_origin

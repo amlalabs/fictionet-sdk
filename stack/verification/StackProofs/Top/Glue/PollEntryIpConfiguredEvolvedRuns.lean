@@ -39,12 +39,32 @@ theorem ipEvolvedRuns_snoc_inv {l : List IpEvolvedEv} {e : IpEvolvedEv} {st' : I
     obtain ⟨rfl, he⟩ := List.append_inj' hl (by simp)
     cases he; exact ⟨s0, h0, hs⟩
 
+theorem ipEvolvedStep_routedWrap4_frame_fields
+    {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {sg4 : Option U32}
+    {redirBefore : Option (U32 × U32 × U8 × U32)} {evictedRedirect : Bool}
+    (hs : IpEvolvedStep c₀ g4 g6 st
+      (.routedWrap4 ev lookupNow sg4 redirBefore evictedRedirect) st') :
+    st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧
+    st'.routes4 = st.routes4 ∧ st'.routes6 = st.routes6 ∧
+    st'.q.reasm = st.q.reasm ∧ st'.q.held = st.q.held ∧ st'.q.six = st.q.six := by
+  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, hbr⟩ := hs
+  rcases hbr with ⟨_, ⟨transient, hst, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨transient, hst, rfl⟩, _, _, rfl⟩
+  all_goals
+    obtain ⟨_, hfacts⟩ := Whole.step_send4_facts hst
+    have htr := hfacts.state_eq
+    dsimp only at htr
+    rw [htr]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 theorem ipEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (hinv : IpLayerRuns.SpecInv st.q) (hs : IpEvolvedStep c₀ g4 g6 st e st') :
     IpLayerRuns.SpecInv st'.q := by
   cases e with
   | normal ev => obtain ⟨q', hst, rfl⟩ := hs; exact IpLayerRuns.specInv_hostStep hinv hst
   | routed ev _ sg4 sg6 => obtain ⟨_, _, _, _, q', hst, rfl⟩ := hs; exact IpLayerRuns.specInv_step hinv hst
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, hre, hhe, _⟩ := ipEvolvedStep_routedWrap4_frame_fields hs
+    exact IpLayerRuns.specInv_frame hinv hre hhe
   | commit _ _ _ _ _ _ => obtain ⟨_, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact IpLayerRuns.specInv_frame hinv rfl rfl
@@ -83,6 +103,11 @@ private theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolve
     rw [hCfg] at hs1
     obtain ⟨a, b⟩ := IpLayerRuns.step_det hpw hre hhe hs1 hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, by rw [Whole.step_six hs1, Whole.step_six hs2, hsi]⟩
+  | routedWrap4 _ _ _ _ _ =>
+    obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := ipEvolvedStep_routedWrap4_frame_fields h1
+    obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap4_frame_fields h2
+    exact ⟨by rw [a1, a2, hgw], by rw [b1, b2, he4], by rw [c1, c2, hr4], by rw [d1, d2, hr6],
+      by rw [e1, e2, hre], by rw [f1, f2, hhe], by rw [g1, g2, hsi]⟩
   | commit _ _ _ _ _ _ =>
     obtain ⟨_, _, rfl⟩ := h1; obtain ⟨_, _, rfl⟩ := h2; exact ⟨rfl, rfl, rfl, rfl, hre, hhe, rfl⟩
   | configuredOut _ _ =>
@@ -155,6 +180,8 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
         rw [IpEvolvedState.timeout_eq] at hl; exact hl⟩
     obtain ⟨k, r, hm, hu, hl⟩ := IpLayerRuns.overdue_mono hst ht hov'
     exact ⟨k, r, hm, hu, by rw [hostConfigWithStatic_timeout] at hl; exact hl⟩
+  | routedWrap4 _ _ _ _ _ =>
+    exact ipEvolved_overdue_congr (ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1 hov
   | commit _ _ _ _ _ _ => obtain ⟨_, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl hov
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl hov
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl hov
@@ -230,6 +257,8 @@ theorem ipEvolved_step_keeps_entry {st st' : IpEvolvedState} {e : IpEvolvedEv}
         hnot te hte (by
           obtain ⟨k1, r1, hm1, hu1, hl1⟩ := hov
           exact ⟨k1, r1, hm1, hu1, by rw [hostConfigWithStatic_timeout] at hl1; exact hl1⟩)
+  | routedWrap4 _ _ _ _ _ =>
+    rw [(ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1]; exact hmem
   | commit _ _ _ _ _ _ => obtain ⟨_, _, rfl⟩ := hs; exact hmem
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact hmem
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact hmem

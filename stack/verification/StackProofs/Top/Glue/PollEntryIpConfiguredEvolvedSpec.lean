@@ -176,10 +176,25 @@ theorem IpEvolvedState.timeout_eq (c₀ : Config) (g4 : List U32) (g6 : List U12
     FictionetSpec.Ip.Host.timeout (st.hostConfig c₀ g4 g6) k = evolvedTimeout c₀ k :=
   hostsOfConfig_timeout c₀ st.gateway4 st.addrs4 g4 g6 st.q.six st.q.six k
 
+/-- Provisional IPv4 route view keeping IPv6 entries and only the active Redirect entry. -/
+def routedWrap4PathView (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32)) : HostPaths :=
+  { st with routes := st.routes.filter (fun entry =>
+      decide (entry.key.ipv6 ≠ false ∨
+        redir.map (fun (rs, rd, rt, rg) =>
+          (⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩ : RouteEntry)) =
+          some entry)) }
+
+/-- Persistent path routes with only the cleared full-key IPv4 Redirect evicted. -/
+def routedWrap4EvictedRoutes (st : HostPaths) (rs rd : U32) (rt : U8) : List RouteEntry :=
+  st.routes.filter (fun entry =>
+    decide (entry.key ≠ ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩))
+
 /-- Events of the evolved post-commit IP RFC (`ipEvolvedRfc`). -/
 inductive IpEvolvedEv where
   | normal (ev : Whole.Ev)
   | routed (ev : Whole.Ev) (lookupNow : Nat) (sg4 : Option U32) (sg6 : Option U128)
+  | routedWrap4 (ev : Whole.Ev) (lookupNow : Nat) (sg4 : Option U32)
+      (redirBefore : Option (U32 × U32 × U8 × U32)) (evictedRedirect : Bool)
   | commit (gw4 : U32) (gw6 : U128) (e4' : List Cidr4)
       (r4' : List routes.Route4) (r6' : List routes.Route6) (six' : Whole.Six)
   | configuredOut (now : Nat) (f : StackBoundary.Frame)
@@ -194,28 +209,29 @@ private abbrev refWhole (c₀ : Config) :
   Whole.whole (hostsOfConfig c₀ c₀.gateway4 [] [] [] ⟨[], [], none, none⟩) ipChoices
 
 def ipEvolvedBelow (c₀ : Config) : IpEvolvedEv → List Whole.Below
-  | .normal ev | .routed ev _ _ _ | .configuredReconfig6 ev _ _ _ _ => (refWhole c₀).below ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ | .configuredReconfig6 ev _ _ _ _ =>
+      (refWhole c₀).below ev
   | .configuredOutUnsent _ why => [.unsent why]
   | .commit .. | .configuredOut .. | .configuredExpire4 .. => []
 
 def ipEvolvedAbove (c₀ : Config) : IpEvolvedEv → List Whole.FromTransport
-  | .normal ev | .routed ev _ _ _ => (refWhole c₀).above ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ => (refWhole c₀).above ev
   | .commit .. | .configuredOut .. | .configuredOutUnsent ..
   | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedUp (c₀ : Config) : IpEvolvedEv → List Whole.Up
-  | .normal ev | .routed ev _ _ _ => (refWhole c₀).up ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ => (refWhole c₀).up ev
   | .commit .. | .configuredOut .. | .configuredOutUnsent ..
   | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedDown (c₀ : Config) : IpEvolvedEv → List Whole.Down
-  | .normal ev | .routed ev _ _ _ => (refWhole c₀).down ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ => (refWhole c₀).down ev
   | .configuredOut _ f => [.frame f]
   | .configuredOutUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
   | .commit .. | .configuredExpire4 .. | .configuredReconfig6 .. => []
 
 def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
-  | .normal ev | .routed ev _ _ _ => (refWhole c₀).time ev
+  | .normal ev | .routed ev _ _ _ | .routedWrap4 ev _ _ _ _ => (refWhole c₀).time ev
   | .configuredOut now _ | .configuredExpire4 now _ _ => some now
   | .commit .. | .configuredOutUnsent .. | .configuredReconfig6 .. => none
 
@@ -253,6 +269,33 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
         LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst6 lookupNow (some gw.bv)) ∧
       ∃ q', Whole.Step (hostConfigWithStatic (st.hostConfig c₀ g4 g6) sg4 sg6) ipChoices st.q ev q' ∧
         st' = { st with q := q' }
+  | .routedWrap4 ev lookupNow sg4 redirBefore evictedRedirect, st' =>
+      ∃ now clock req hop dg fr q',
+        ev = Whole.Ev.send4 now clock req (.sent hop [dg]) [fr] .sent ∧
+        lookupNow = st.q.aged ∧
+        LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination) lookupNow
+          (sg4.map UScalar.bv) ∧
+        (∀ rs rd rt rg, redirBefore = some (rs, rd, rt, rg) →
+          st.q.paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ =
+            some ⟨⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩, natBytes 4 rg.val⟩) ∧
+        let cfg := hostConfigWithStatic (st.hostConfig c₀ g4 g6) sg4 none
+        ((evictedRedirect = false ∧
+          (∃ transient, Whole.Step cfg ipChoices
+              { st.q with paths := routedWrap4PathView st.q.paths redirBefore } ev transient ∧
+            q' = { transient with paths := { transient.paths with routes := st.q.paths.routes } }) ∧
+          st' = { st with q := q' }) ∨
+         (evictedRedirect = true ∧
+          ∃ rs rd rt rg,
+            redirBefore = some (rs, rd, rt, rg) ∧
+            st.q.owed = [] ∧
+            (∃ transient, Whole.Step cfg ipChoices
+                { st.q with paths := routedWrap4PathView st.q.paths (some (rs, rd, rt, rg)) }
+                ev transient ∧
+              q' = { transient with paths :=
+                { transient.paths with routes := routedWrap4EvictedRoutes st.q.paths rs rd rt } }) ∧
+            q'.paths.route ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ = none ∧
+            q'.paths.route (sendKey req) = st.q.paths.route (sendKey req) ∧
+            st' = { st with q := q' }))
   | .commit gw4 gw6 e4' r4' r6' six', st' =>
       six'.held = [] ∧ six'.defaultRouter = routerOf gw6 ∧
       st' = { gateway4 := gw4, addrs4 := e4', routes4 := r4', routes6 := r6',
