@@ -1,0 +1,66 @@
+import StackProofs.Top.Glue.PollNativeUnifiedIpPrepared
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeader
+
+/-! The actual clock-free header decision on the unified native relation. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
+open fictionet_interface_datagrams fictionet_interface_packets IpLayerTop
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+open Machines Machines.Calls
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes ipLayer)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+theorem ipNativeUnifiedRel_header_totality
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    (rq : IpSend U32 Unit)
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
+  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+  obtain ⟨o, decision⟩ := ipNativeRoutedInv_header_totality atSt.inv.shadowRouted rq
+  refine ⟨o, ?_⟩
+  change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok o at decision
+  rwa [host_header_for_sixLim] at decision
+
+theorem ipNativeUnifiedRel_header_decision
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    (rq : IpSend U32 Unit)
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    ∃ o, (ipLayer R MB).header s rq = ok (o, s) ∧
+      ∀ hd, o = .Now hd →
+        hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.least.val ≤ RfcFormIpReading.ipMaxPacketLen := by
+  obtain ⟨o, decision⟩ := ipNativeUnifiedRel_header_totality rq rel
+  refine ⟨o, layer_header_of_host decision, ?_⟩
+  intro hd ready
+  subst o
+  obtain ⟨bound, least, _⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd decision
+  exact ⟨bound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
+
+theorem ipNativeUnifiedRel_want
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    (now : U64) (rq : IpSend U32 Unit)
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
+    let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    ∃ s' es, (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
+      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  obtain ⟨o, decision, _⟩ := ipNativeUnifiedRel_header_decision rq rel
+  obtain ⟨s', es, wanted, _, reached, atTime, onTime⟩ :=
+    ipNativeUnifiedRel_want_of_header now rq rel ⟨o, s, decision⟩
+  exact ⟨s', es, wanted, reached, atTime, onTime⟩
+
+#print axioms ipNativeUnifiedRel_header_decision
+#print axioms ipNativeUnifiedRel_want
+
+end StackGlue.Poll
