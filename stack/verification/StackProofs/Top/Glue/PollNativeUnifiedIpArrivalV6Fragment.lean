@@ -152,7 +152,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
       runs_append_list atSt.runsInit (by simpa only [stSh, reached, realHeld, withShadowQSix] using lifted)
     have hostNow : reached.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold reached IpEvolvedState.hostConfig IpEvolvedState.hosts
-      change (hostsOfConfig c₀ st.gateway4 st.addrs4 st.groups4 st.groups6 q2.six).now q2.six = _
+      change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 q2.six).now q2.six = _
       rw [atSt.addrs4Eq, show q2.six = q1.six from receipt.run.six]
       exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
     let freed := q2.reasm.filter (fun e => decide (e.1 ≠ held.k))

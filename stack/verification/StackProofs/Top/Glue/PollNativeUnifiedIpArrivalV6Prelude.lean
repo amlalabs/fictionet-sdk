@@ -22,7 +22,7 @@ structure UnifiedV6ArrivalPrelude
     (six₀ : Whole.Six) (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv)
     (st : IpEvolvedState) (now : U64) (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
     (pre : List IpNativeRoutedEv) : Prop where
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1
+  inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1
   reasm : q1.reasm = st.q.reasm
   routes : q1.paths.routes = st.q.paths.routes
   redirect : redirOf s1.host = redirOf s.host
@@ -44,7 +44,7 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (now : U64) (admitted : s.host.now.val ≤ callTime now) :
-    ∃ s1 q1 pre, UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 st.groups4 st.groups6 six₀ s l st now s1 q1 pre := by
+    ∃ s1 q1 pre, UnifiedV6ArrivalPrelude c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ s l st now s1 q1 pre := by
   let sSh := withShadowSix s e6
   let qSh := withShadowQSix st.q s.host.six e6
   let stSh : IpEvolvedState := { st with q := qSh }

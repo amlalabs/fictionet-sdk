@@ -170,7 +170,7 @@ theorem IpNativeUnifiedAt.arrive_v6_done
       let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
       v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (.Done, s1) ∧
       Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q1 (.recv6 (wire p.val) mc .none) q1) :
-    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
+    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
       (ctor := ctor) s l h now p mc := by
   unfold IpNativeUnifiedV6Done
   obtain ⟨u, out, s', es, q', ⟨eq, _⟩, actual, six, limits, reached, timed, onTime⟩ :=
@@ -188,7 +188,7 @@ theorem IpNativeUnifiedAt.arrive_v6_unaddressed
     (now : U64) (p : Slice U8) (mc : Bool)
     (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
     (unaddressed : ¬ Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
-    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
+    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
       (ctor := ctor) s l h now p mc :=
   atSt.arrive_v6_done now p mc monotone
     (fun inv => native_v6_arrive_unaddressed_routed inv (callNow now) p mc unaddressed)
@@ -207,7 +207,7 @@ theorem IpNativeUnifiedAt.arrive_v6_terminal
     (terminal : (∃ at_, header.tail = .NoNext at_) ∨
       (∃ pr at_, header.tail = .Ipsec pr at_) ∨
       (∃ pr at_, header.tail = .Upper pr at_ ∧ U32.max < header.end.val)) :
-    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := st.groups4) (g6 := st.groups6) (six₀ := six₀)
+    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
       (ctor := ctor) s l h now p mc :=
   atSt.arrive_v6_done now p mc monotone
     (fun inv => native_v6_arrive_terminal_routed inv (callNow now) p mc header decode addressed terminal)

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6DecodeErrorFull
 
@@ -104,10 +105,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
   · have leftOriginal := prelude.leftOwed left
     have control : r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) := by
       intro endState runs
-      have eq := ipNativeRoutedRuns_det atSt.runsInit runs
-      have cfg : endState.hostConfig c₀ = st.hostConfig c₀ := by
-        unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-        rw [← eq.1, ← eq.2.1, ← eq.2.2.2.2.2.2]
+      have cfg : endState.hostConfig c₀ = st.hostConfig c₀ := ipNativeRoutedRuns_hostConfig_det runs atSt.runsInit
       rw [cfg, atSt.hostConfig_eq]
       simpa [b, packet, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
         (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨

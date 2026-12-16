@@ -51,13 +51,13 @@ theorem routed_v6_fragment_heldThen
     (addrs4 : st.addrs4 = e4) (routes6 : st.routes6 = r6)
     (clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = s.host.now.val)
     (reached : callTime now ≤ s.host.now.val)
-    (held : RoutedV6Held c e4 e6 r4 r6 g4 g6 s st.q)
+    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (close : ∀ {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv}
       {xs : List IpEv} {answer : Option (Option Refused)},
       (ipTakes R MB).HoldsInst.release s now answer = ok sF →
       Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := qF } →
       UnifiedFragmentSuffix c₀ h xs es →
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 sF qF → sF.host.now.val = s.host.now.val →
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF → sF.host.now.val = s.host.now.val →
       redirOf sF.host = redirOf s.host →
       qF.reasm = st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)) →
       qF.paths.routes = st.q.paths.routes →
@@ -76,10 +76,10 @@ theorem routed_v6_fragment_heldThen
     (st.q.reasm.filter (fun e => decide (e.1 ≠ held.k))) held.idx held.k held.heldInv
   let q1 : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
   let s1 : StackDriven.IpState R MB := { s with reasm := free }
-  have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 :=
+  have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
     held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
   have config {x : Whole.State} (six : x.six = st.q.six) :
-      ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+      ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [addrs4, six]; exact hostsOfConfig_now cfgBase inv1.six
   obtain ⟨slots, _, slices⟩ := held.heldInv.wf.memSlices
@@ -102,7 +102,7 @@ theorem routed_v6_fragment_heldThen
     change Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release mem s now (some none) = _
     unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
     rw [held.holdingEq]; simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, released.ok_eq]; rfl
-  let H : Whole.Hosts := .fixed (hostOf c e4 e6 g4 g6)
+  let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
   obtain ⟨ev, up, step, showsBelow, showsAbove, showsUp, showsDown, timed, read, transport⟩ := held.completes H t
   let done : IpNativeRoutedEv := .evolved (.normal ev)
   have runs1 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [done] { st with q := q1 } := by
@@ -139,7 +139,7 @@ theorem routed_v6_fragment_heldThen
       {answer : Option (Option Refused)}
       (native : (ipTakes R MB).HoldsInst.release s now answer = ok sF)
       (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := qF })
-      (obs : UnifiedFragmentSuffix c₀ h xs es) (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 sF qF)
+      (obs : UnifiedFragmentSuffix c₀ h xs es) (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF)
       (nowF : sF.host.now.val = t) (redirect : redirOf sF.host = redirOf s.host)
       (reasm : qF.reasm = q1.reasm) (paths : qF.paths.routes = st.q.paths.routes)
       (timed : r.At t es) :
@@ -281,12 +281,12 @@ theorem routed_v6_fragment_onTime
     (sound : ∀ k entry, (k, entry) ∈ stOrig.q.reasm → (¬ ∃ n z, Finished entry n z) → IpLayerRuns.Sound entry)
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ receivedLog) { stSh with q := { stSh.q with six := realSix } })
     (sameHeld : realSix.held = stSh.q.six.held) (sameRouter : realSix.defaultRouter = stSh.q.six.defaultRouter)
-    (mtu : c.mtu = c₀.mtu) (host : stSh.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (held : RoutedV6Held c e4 e6 r4 r6 g4 g6 s stSh.q)
+    (mtu : c.mtu = c₀.mtu) (host : stSh.hostConfig c₀ = hostOf c e4 e6 stSh.groups4 stSh.groups6)
+    (held : RoutedV6Held c e4 e6 r4 r6 stSh.groups4 stSh.groups6 s stSh.q)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t receivedLog) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l receivedLog t t := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let H : Whole.Hosts := .fixed (hostOf c e4 e6 g4 g6)
+  let H : Whole.Hosts := .fixed (hostOf c e4 e6 stSh.groups4 stSh.groups6)
   obtain ⟨ev, _, step, showsBelow, showsAbove, _, _, time, _, _⟩ := held.completes H t
   let done : IpNativeRoutedEv := .evolved (.normal ev)
   let q' := { stSh.q with reasm := stSh.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
