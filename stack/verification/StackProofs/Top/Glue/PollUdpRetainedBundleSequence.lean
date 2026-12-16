@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpRetainedBundleSequenceReplay
+import StackProofs.Top.Glue.PollUdpRetainedBundlePack
 
 /-! Native UDP constructor adaptation for recorded routed applications. -/
 
@@ -65,6 +66,20 @@ def RetainedUdpPackFromNew
     facts₀.sendFacts = sendFactsOf c₀ ∧
     udpPack.r₄ = retainedUdpForm facts₀ c₀ ∧
     udpPack.Rel₄ = RetainedUdpBundleRel mem c₀ facts₀ n
+
+/-- The actual UDP constructor provides the retained layer for recorded calls. -/
+theorem retainedUdpPackFromNew_of_storage
+    (mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr)
+    (storage : UdpStorageLaws mem)
+    (config : fictionet_layer_udp.memory.Config)
+    (host : fictionet_layer_udp.memory.HostConfig)
+    (arenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr)
+    (state : fictionet_layer_udp.Udp UM U P Rows Addr) :
+    RetainedUdpPackFromNew mem config host arenas state := by
+  intro native
+  obtain ⟨c, count, facts, pack, _, layerFacts, _, _, form, relation⟩ :=
+    retainedUdpBundlePack_of_new mem storage config host arenas state native
+  exact ⟨c, count, facts, pack, layerFacts.send_facts, form, relation⟩
 
 /-- Cold builder-order routed application snapped directly to `RetainedUdpPackFromNew`:
 takes zero `udpPack`, zero `udpSync`, zero `MixedPollSyncAdmission`, and zero
@@ -292,6 +307,7 @@ theorem admitted_warm_recorded_routed_application_of_retained_new
 
 end RetainedUdpBundleSequence
 
+#print axioms retainedUdpPackFromNew_of_storage
 #print axioms admitted_cold_recorded_routed_application_of_retained_new
 #print axioms admitted_warm_recorded_routed_application_of_retained_new
 
