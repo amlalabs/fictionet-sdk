@@ -53,12 +53,14 @@ theorem udpNamedCount_set (l : List sockets.UdpEntry) (i : Nat) (e : sockets.Udp
     cases i with
     | zero =>
       simp only [List.set_cons_zero, List.getElem_cons_zero, udpNamedCount]
-      omega
+      cases hd.state <;> cases e.state <;> dsimp only <;> omega
     | succ k =>
       have hk : k < tl.length := by simpa using hi
       simp only [List.set_cons_succ, List.getElem_cons_succ, udpNamedCount]
       have hsub := ih k hk
-      omega
+      revert hsub
+      generalize tl[k] = old
+      cases old.state <;> cases e.state <;> dsimp only <;> omega
 
 theorem udpNamedCount_congr {l₁ l₂ : List sockets.UdpEntry}
     (hlen : l₁.length = l₂.length)
