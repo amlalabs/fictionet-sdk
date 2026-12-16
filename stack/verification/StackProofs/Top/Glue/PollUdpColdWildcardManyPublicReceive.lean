@@ -36,6 +36,66 @@ structure ColdWildcardIngressLower (pack : LinkBundlePack linkBase mtu E)
   ip : IpNativeUnifiedRel ipCfg e4 g4 g6 six ctor stack.ip ipLog ipHistory
   clock : stack.ip.host.now.val ≤ callTime stack.last_now
 
+/-- Fold the exact native receive loop over a per-frame lower and socket step. -/
+theorem indexed_receive_frames_of_deliver
+    {Rel : Socks → List RetainedUdpEvent → List UdpPullHistoryItem → Prop}
+    {Lower : Stack R MB → List E → List PollLinkEv → List IpNativeRoutedEv → List IpEv → Prop}
+    (deliver : ∀ {start final : Stack R MB} {before after : Socks} {frame : Slice U8}
+      {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
+      {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem},
+      Lower start ll lh il ih → Rel before l h →
+      Stack.deliver_frame (socketUpper tcp udp) start before frame = ok (final, after) →
+      ∃ le lhe ie ihe es hs, Lower final (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧
+        Rel after (l ++ es) (h ++ hs))
+    {isIp acquiring : Bool} {driver : device.Device D}
+    {start final : iface.InterfaceOf R MB} {tick : time.Instant} {d d' : D}
+    {before after : Socks} {received : Bool}
+    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
+    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
+    (medium : acquiring = false → (isIp = true → start.stack.link.medium = .Ip) ∧
+      (isIp = false → start.stack.link.medium = .Ethernet))
+    (lower : Lower start.stack ll lh il ih)
+    (udpLive : Rel before l h)
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp start tick d before =
+      ok (received, final, d', after)) :
+    ∃ frames le lhe ie ihe es hs, RxDeviceTrace driver tick d frames d' ∧ received = !frames.isEmpty ∧
+      Lower final.stack
+        (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧
+      Rel after (l ++ es) (h ++ hs) := by
+  have native := (receive_frames_loop_iff isIp acquiring driver tcp udp tick start d before false _).mp run
+  obtain ⟨frames, trace, flag⟩ := receive_loop_run_rx_trace native
+  have fold : ∀ {s : iface.InterfaceOf R MB} {dev : D} {ss : Socks} {seen : Bool}
+      {result : Bool × iface.InterfaceOf R MB × D × Socks}
+      {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
+      {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem},
+      ReceiveLoopRun isIp acquiring driver tcp udp tick s dev ss seen result →
+      (acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
+        (isIp = false → s.stack.link.medium = .Ethernet)) →
+      Lower s.stack ll lh il ih →
+      Rel ss l h →
+      ∃ le lhe ie ihe es hs, Lower result.2.1.stack
+          (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧
+        Rel result.2.2.2 (l ++ es) (h ++ hs) := by
+    intro s dev ss seen result ll lh il ih l h native
+    induction native generalizing ll lh il ih l h with
+    | stop _ =>
+      intro _ lower udpLive
+      exact ⟨[], [], [], [], [], [], by simpa using lower, by simpa using udpLive⟩
+    | @step state reached _ _ _ socks _ _ frame _ _ delivered _ _ next =>
+      intro medium lower udpLive
+      rw [deliver_branch_eq isIp acquiring tcp udp state.stack socks frame medium] at delivered
+      have sameMedium := (deliver_frame_keeps_fields (socketUpper tcp udp) delivered).2.2
+      obtain ⟨le, lhe, ie, ihe, es, hs, advanced, handled⟩ :=
+        deliver lower udpLive delivered
+      obtain ⟨le', lhe', ie', ihe', es', hs', lower', udpLive'⟩ := next
+        (fun inactive => ⟨fun bare => sameMedium.trans ((medium inactive).1 bare),
+          fun eth => sameMedium.trans ((medium inactive).2 eth)⟩) advanced handled
+      refine ⟨le ++ le', lhe ++ lhe', ie ++ ie', ihe ++ ihe', es ++ es', hs ++ hs', ?_, ?_⟩
+      · simpa only [List.append_assoc] using lower'
+      · simpa only [List.append_assoc] using udpLive'
+  obtain ⟨le, lhe, ie, ihe, es, hs, lower', udpLive'⟩ := fold native medium lower udpLive
+  exact ⟨frames, le, lhe, ie, ihe, es, hs, trace, by simpa using flag, lower', udpLive'⟩
+
 private theorem udp_ingress_receive_frames
     {Rel : Socks → List RetainedUdpEvent → List UdpPullHistoryItem → Prop}
     (actions : SocketUdpIngress tcp udp Rel)
@@ -63,42 +123,12 @@ private theorem udp_ingress_receive_frames
     ∃ frames le lhe ie ihe es hs, RxDeviceTrace driver tick d frames d' ∧ received = !frames.isEmpty ∧
       ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor final.stack
         (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧
-      Rel after (l ++ es) (h ++ hs) := by
-  have native := (receive_frames_loop_iff isIp acquiring driver tcp udp tick start d before false _).mp run
-  obtain ⟨frames, trace, flag⟩ := receive_loop_run_rx_trace native
-  have fold : ∀ {s : iface.InterfaceOf R MB} {dev : D} {ss : Socks} {seen : Bool}
-      {result : Bool × iface.InterfaceOf R MB × D × Socks}
-      {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-      {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem},
-      ReceiveLoopRun isIp acquiring driver tcp udp tick s dev ss seen result →
-      (acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
-        (isIp = false → s.stack.link.medium = .Ethernet)) →
-      ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor s.stack ll lh il ih →
-      Rel ss l h →
-      ∃ le lhe ie ihe es hs, ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor result.2.1.stack
-          (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧
-        Rel result.2.2.2 (l ++ es) (h ++ hs) := by
-    intro s dev ss seen result ll lh il ih l h native
-    induction native generalizing ll lh il ih l h with
-    | stop _ =>
-      intro _ lower udpLive
-      exact ⟨[], [], [], [], [], [], by simpa using lower, by simpa using udpLive⟩
-    | @step state reached _ _ _ socks _ _ frame _ _ delivered _ _ next =>
-      intro medium lower udpLive
-      rw [deliver_branch_eq isIp acquiring tcp udp state.stack socks frame medium] at delivered
-      have sameMedium := (deliver_frame_keeps_fields (socketUpper tcp udp) delivered).2.2
-      obtain ⟨le, lhe, ie, ihe, advanced⟩ := followLower lower delivered
-      obtain ⟨es, hs, handled⟩ :=
-        udp_ingress_deliver_configured_frame tcp udp actions
-          pack hands lower.link lower.ip ipMtu lower.clock udpLive delivered
-      obtain ⟨le', lhe', ie', ihe', es', hs', lower', udpLive'⟩ := next
-        (fun inactive => ⟨fun bare => sameMedium.trans ((medium inactive).1 bare),
-          fun eth => sameMedium.trans ((medium inactive).2 eth)⟩) advanced handled
-      refine ⟨le ++ le', lhe ++ lhe', ie ++ ie', ihe ++ ihe', es ++ es', hs ++ hs', ?_, ?_⟩
-      · simpa only [List.append_assoc] using lower'
-      · simpa only [List.append_assoc] using udpLive'
-  obtain ⟨le, lhe, ie, ihe, es, hs, lower', udpLive'⟩ := fold native medium lower udpLive
-  exact ⟨frames, le, lhe, ie, ihe, es, hs, trace, by simpa using flag, lower', udpLive'⟩
+      Rel after (l ++ es) (h ++ hs) :=
+  indexed_receive_frames_of_deliver (fun lower udpLive delivered => by
+    obtain ⟨le, lhe, ie, ihe, advanced⟩ := followLower lower delivered
+    obtain ⟨es, hs, handled⟩ := udp_ingress_deliver_configured_frame tcp udp actions
+      pack hands lower.link lower.ip ipMtu lower.clock udpLive delivered
+    exact ⟨le, lhe, ie, ihe, es, hs, advanced, handled⟩) medium lower udpLive run
 
 /-- Follow the literal finite public receive call. The per-frame lower
 simulation feeds the next frame, and the indexed UDP arrival theorem reads
