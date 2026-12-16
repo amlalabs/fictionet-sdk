@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
+import StackProofs.Top.Glue.PollNativeConfigureReadiness
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollLowerStepReplay
 import StackProofs.Top.Glue.PollEntryPrefixPull
@@ -118,66 +119,6 @@ theorem advance_time_keeps_ready
         exact hclk.2.symm
     rw [hstEq]
     exact ⟨⟨hReady.linkDue, hReady.linkClock.trans hle, hReady.ipClock.trans hle⟩, hle, rfl⟩
-
-/-- `Stack.configure` preserves `LowerStackReady` and `last_now`
-unconditionally, whether configuration is accepted or rejected. -/
-theorem stack_configure_keeps_ready
-    {st st' : Stack R MB}
-    {addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
-    {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} {applied : Bool}
-    (hCfg : Stack.configure st addrs4 n4 addrs6 n6 routing = ok (applied, st'))
-    (hReady : LowerStackReady st) :
-    LowerStackReady st' ∧ st'.last_now = st.last_now := by
-  obtain ⟨hl0, hl1, hl2, hl3⟩ := stack_configure_loops_keep_now (R := R) (MB := MB)
-  unfold Stack.configure at hCfg
-  iterate 4 obtain ⟨_, -, hCfg⟩ := Library.bind_ok_inv hCfg
-  obtain ⟨b, -, hCfg⟩ := Library.bind_ok_inv hCfg
-  cases b with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hCfg
-    obtain ⟨-, rfl⟩ := hCfg
-    exact ⟨hReady, rfl⟩
-  | true =>
-    simp only [↓reduceIte] at hCfg
-    obtain ⟨res0, h0, hCfg⟩ := Library.bind_ok_inv hCfg
-    have hnow0 : res0.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 = st.link.now := hl0 st.link res0 h0
-    obtain ⟨⟨host0, link0, _, _⟩, h1, hCfg⟩ := Library.bind_ok_inv hCfg
-    simp only [Std.uncurry_apply_pair] at hCfg
-    obtain ⟨h1H, h1L⟩ := hl1 addrs4 _ _ _ _ 0#usize 0#usize _ h1
-    obtain ⟨_, -, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨link1, hbcast, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨link2, h2, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨res3, h3, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨host1, hroutes, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨ip1, hconf, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨_, -, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨ip2, hconf6, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨st1, hcop, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨st2, hsync, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj hCfg
-    obtain ⟨hcL, hcI, _, hcNow, _, _⟩ := copied_preserves_layers hcop
-    obtain ⟨hsNow, hsDue⟩ := sync_link_due_preserves hsync
-    have hsL : st2.link = st1.link := by
-      rw [StackEffect.sync_link_due_eq] at hsync
-      split at hsync <;> (cases Library.ok_inj hsync; rfl)
-    have hsI : st2.ip = st1.ip := by
-      rw [StackEffect.sync_link_due_eq] at hsync
-      split at hsync <;> (cases Library.ok_inj hsync; rfl)
-    have hLinkNow : st2.link.now = st.link.now := by
-      rw [hsL, hcL]
-      have h3now := hl3 addrs6 st.last_now _ link2 0#usize res3 h3
-      have h2now := hl2 addrs6 st.last_now _ link1 0#usize link2 h2
-      have hbcNow := link_set_ipv4_broadcasts_keeps_now hbcast
-      dsimp only
-      exact h3now.trans (h2now.trans (hbcNow.trans (h1L.trans hnow0)))
-    have hIpNow : st2.ip.host.now = st.ip.host.now := by
-      rw [hsI, hcI]
-      exact (ip_configure6_keeps_now hconf6).trans
-        ((ip_configured_keeps_now hconf).trans ((install_routes_keeps_now hroutes).trans h1H))
-    have hLastNow : st2.last_now = st.last_now := hsNow.trans hcNow
-    exact ⟨⟨hsDue, by rw [hLinkNow, hLastNow]; exact hReady.linkClock,
-      by rw [hIpNow, hLastNow]; exact hReady.ipClock⟩, hLastNow⟩
 
 /-- `InterfaceOf.routes_due` preserves `LowerStackReady`, `last_now`, and `now`. -/
 theorem routes_due_keeps_ready

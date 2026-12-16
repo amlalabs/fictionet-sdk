@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollLowerLive
 import StackProofs.Top.Glue.PollEgressSocketReplay
 import RfcFormIpReading
@@ -41,13 +42,6 @@ def DeviceTransmitExact (driver : device.Device D) (dev : D) (now : time.Instant
 theorem deviceTransmitExact_of_exactTxGrant (dev : D) (h : ExactTxGrant driver now) :
     DeviceTransmitExact driver dev now :=
   fun transmit enough => h dev _ _ _ transmit enough
-
-/-- Concrete Link/IP clock and deadline-cache readiness conditions required on
-`stack` before running `InterfaceOf.lower_step`. -/
-structure LowerStackReady (s : Stack R MB) : Prop where
-  linkDue : s.link_due.val = min s.link.due.val s.link.arp_due.val
-  linkClock : s.link.now.val ≤ s.last_now.val
-  ipClock : s.ip.host.now.val ≤ s.last_now.val
 
 /-- Every `.Now` answer of Link's `header` adds at most `HEADER` (`14`) octets
 (`0` on bare IP, `14` on Ethernet), unconditionally for every `device_mtu`. -/

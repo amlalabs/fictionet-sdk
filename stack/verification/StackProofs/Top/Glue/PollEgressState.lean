@@ -24,6 +24,13 @@ def EgressState.toTuple (s : EgressState R MB D TM UM TE UE B G C O U P Rows Add
     iface.InterfaceOf R MB × D × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr :=
   (s.ifaceState, s.dev, s.sockets)
 
+/-- Concrete Link/IP clock and deadline-cache readiness conditions required on
+`stack` before running `InterfaceOf.lower_step`. -/
+structure LowerStackReady (s : Stack R MB) : Prop where
+  linkDue : s.link_due.val = min s.link.due.val s.link.arp_due.val
+  linkClock : s.link.now.val ≤ s.last_now.val
+  ipClock : s.ip.host.now.val ≤ s.last_now.val
+
 variable (udp : sockets.UdpMemory UM UE U P Rows Addr)
 
 /-- After retry gives the next turn to TCP, service the UDP reports
