@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem ConfiguredSix.of_sixRel {six : Configured6} {e6 : List Cidr6} {gateway6 : U128}
+theorem ConfiguredSix.of_sixRel_held {six : Configured6} {e6 : List Cidr6} {gateway6 : U128}
     {room : Nat} {v : Whole.Six} (h : SixRel six e6 gateway6 v) (fits : e6.length ≤ room) :
     ConfiguredSix six e6 gateway6 room v where
   configured := h.configured
@@ -72,7 +72,7 @@ theorem IpCommit.Fits.held_before {change : IpCommit} {gateway4 : U32} {q : Whol
     rw [empty] at member
     cases member
 
-#print axioms ConfiguredSix.of_sixRel
+#print axioms ConfiguredSix.of_sixRel_held
 #print axioms ConfiguredSix.defaultRouter
 #print axioms IpCommit.Fits.held_before
 

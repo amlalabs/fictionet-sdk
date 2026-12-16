@@ -187,7 +187,7 @@ theorem IpEvolvedInv.of_ipInv
   slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
   reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
   pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
-  sixLen := h.sixLen; six := .of_sixRel h.six (ipInv_six_fits h); sixValid := h.sixFit.valid; holdNone := h.holdNone
+  sixLen := h.sixLen; six := .of_sixRel_held h.six (ipInv_six_fits h); sixValid := h.sixFit.valid; holdNone := h.holdNone
 
 theorem IpEvolvedInv.bounds
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
