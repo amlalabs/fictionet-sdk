@@ -1,12 +1,12 @@
 import StackProofs.Top.Glue.PollEntryLinkConfiguredMeets
-import StackProofs.Top.Glue.PollEntryCombinedClockRoutesReplay
+import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Effect.Tx.PrepareLowerIdle
 import StackProofs.Effect.Stack.SyncLinkDue
 
 /-! # Native Link `.request6` chronology and fused Link-crossing recovery receipts
 
 Reuses `PollEntryLinkConfiguredMeets` and `PollEntryLinkClockSpec` /
-`PollEntryCombinedClockRoutesReplay` to prove:
+`PollConfigureLinkClockRel` to prove:
 1. `LinkConfigureChronology` and `stack_configure_link_chronology`: exact
    native `.request6` chronology for `Stack.configure = ok (true, out)` under
    only the monotonic clock guard (`CombinedLinkMonotonicGuard`, no
