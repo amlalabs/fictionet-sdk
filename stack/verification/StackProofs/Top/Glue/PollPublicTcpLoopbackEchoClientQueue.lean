@@ -12,14 +12,21 @@ namespace StackGlue.Poll
 
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- Queue the six echo bytes from the established client. The actual socket
+/-- The selected server or client slot in either loopback arena. -/
+def loopbackEchoQueueSlot (serverSends : Bool) : Usize := if serverSends then 0#usize else 1#usize
+
+/-- The selected sending row and its unchanged peer in the native row order. -/
+def loopbackEchoQueueRows (serverSends : Bool) (peer sender : LoopbackTcpRow) (extra : Option LoopbackTcpRow) :=
+  if serverSends then loopbackTcpRowsOf sender peer extra else loopbackTcpRowsOf peer sender extra
+
+/-- Queue the six echo bytes from the selected established row. The actual socket
 return replaces exactly row one, retaining the server and any listener and
 marking input for immediate transmit. -/
-theorem bare_ip_loopback_tcp_echo_client_queue_of_row
-    (ss : AppVecSockets) (hClient : sockets.TcpHandle)
+theorem bare_ip_loopback_tcp_echo_queue_of_row
+    (ss : AppVecSockets) (hClient : sockets.TcpHandle) (serverSends : Bool)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (layout : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
-    (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
+    (layout : ss.tcp.host.rows = loopbackEchoQueueRows serverSends server client extra)
+    (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok (loopbackEchoQueueSlot serverSends)))
     (roomGiven : ss.tcp.room_given = false)
     (state : client.incarnation.state = .Established) (fin : client.incarnation.send.fin = .None)
     (origin : client.send_buffer.start = 0#usize) (ringEmpty : client.send_buffer.len = 0#usize)
@@ -28,11 +35,11 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
     ∃ tx,
       let row := { client with owes := true, send_buffer := tx }
       let after := { ss.tcp with
-        host := { ss.tcp.host with rows := loopbackTcpRowsOf server row extra },
+        host := { ss.tcp.host with rows := loopbackEchoQueueRows serverSends server row extra },
         due_at := 0#u64, input := true, touched := true, room_given := false }
       sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory ss.tcp hClient
         loopbackEchoPayload = ok (.Ok 6#usize, after) ∧
-      tcpRows.row after.host.rows 1#usize = ok (some row) ∧
+      tcpRows.row after.host.rows (loopbackEchoQueueSlot serverSends) = ok (some row) ∧
       tx.start = 0#usize ∧ tx.len = 6#usize ∧
       ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192 ∧
       RingWf (bufLaw vecTcpStorageLaws) tx ∧
@@ -78,15 +85,23 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
       exact ringSlice_zero _ _
     rw [beforeBytes, List.nil_append]
     exact List.take_of_length_le (by rw [show loopbackEchoPayload.val.length = 6 from loopbackEchoPayload_len]; decide)
-  refine ⟨tx, ?_, loopbackTcpRowsOf_row1 _ _ _, start.trans origin, txLen,
-    txCap.trans capacity, txRing, txBytes⟩
+  have readAfter : tcpRows.row (loopbackEchoQueueRows serverSends server
+      { client with owes := true, send_buffer := tx } extra) (loopbackEchoQueueSlot serverSends) =
+        ok (some { client with owes := true, send_buffer := tx }) := by
+    cases serverSends with
+    | false => exact loopbackTcpRowsOf_row1 _ _ _
+    | true => exact loopbackTcpRowsOf_row0 _ _ _
+  refine ⟨tx, ?_, readAfter, start.trans origin, txLen, txCap.trans capacity, txRing, txBytes⟩
   let row := { client with owes := true, send_buffer := tx }
-  obtain ⟨put, nativeRead, putRow⟩ := loopbackTcpRowsOf_row_mut1 server client extra
-  have rowMut : tcpRows.row_mut ss.tcp.host.rows 1#usize = ok (some client, put) := by
+  have selected : ∃ put, tcpRows.row_mut ss.tcp.host.rows (loopbackEchoQueueSlot serverSends) =
+      ok (some client, put) ∧ ∀ row', put (some row') = loopbackEchoQueueRows serverSends server row' extra := by
     rw [layout]
-    exact nativeRead
-  have hostWrite : stream.Tcp.write_send_at vecTcpMemory ss.tcp.host 1#usize loopbackEchoPayload =
-      ok (.Ok 6#usize, { ss.tcp.host with rows := loopbackTcpRowsOf server row extra }) := by
+    cases serverSends with
+    | false => exact loopbackTcpRowsOf_row_mut1 server client extra
+    | true => exact loopbackTcpRowsOf_row_mut0 client server extra
+  obtain ⟨put, rowMut, putRow⟩ := selected
+  have hostWrite : stream.Tcp.write_send_at vecTcpMemory ss.tcp.host (loopbackEchoQueueSlot serverSends) loopbackEchoPayload =
+      ok (.Ok 6#usize, { ss.tcp.host with rows := loopbackEchoQueueRows serverSends server row extra }) := by
     unfold stream.Tcp.write_send_at
     rw [rowMut, Std.bind_ok, Std.uncurry_apply_pair]
     dsimp only
@@ -101,14 +116,40 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
   dsimp only
   simp only [roomGiven, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
   have nativeWrite : stream.Tcp.write_send_at vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst
-      ss.tcp.host 1#usize loopbackEchoPayload =
-        ok (.Ok 6#usize, { ss.tcp.host with rows := loopbackTcpRowsOf server row extra }) :=
+      ss.tcp.host (loopbackEchoQueueSlot serverSends) loopbackEchoPayload =
+        ok (.Ok 6#usize, { ss.tcp.host with rows := loopbackEchoQueueRows serverSends server row extra }) :=
     hostWrite
   rw [nativeWrite, Std.bind_ok, Std.uncurry_apply_pair]
   dsimp only
   rw [ite_eq_left (by decide : (6#usize : Usize) > 0#usize)]
   simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok]
   rfl
+
+/-- Exact native queueing from the reached client row in slot 1. -/
+theorem bare_ip_loopback_tcp_echo_client_queue_of_row
+    (ss : AppVecSockets) (hClient : sockets.TcpHandle)
+    (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (layout : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
+    (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
+    (roomGiven : ss.tcp.room_given = false)
+    (state : client.incarnation.state = .Established) (fin : client.incarnation.send.fin = .None)
+    (origin : client.send_buffer.start = 0#usize) (ringEmpty : client.send_buffer.len = 0#usize)
+    (capacityActual : client.send_buffer.storage.val.length = 8192)
+    (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val) :
+    ∃ tx,
+      let row := { client with owes := true, send_buffer := tx }
+      let after := { ss.tcp with
+        host := { ss.tcp.host with rows := loopbackTcpRowsOf server row extra },
+        due_at := 0#u64, input := true, touched := true, room_given := false }
+      sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory ss.tcp hClient
+        loopbackEchoPayload = ok (.Ok 6#usize, after) ∧
+      tcpRows.row after.host.rows 1#usize = ok (some row) ∧
+      tx.start = 0#usize ∧ tx.len = 6#usize ∧
+      ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192 ∧
+      RingWf (bufLaw vecTcpStorageLaws) tx ∧
+      ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val :=
+  bare_ip_loopback_tcp_echo_queue_of_row ss hClient false server client extra layout lookup roomGiven state fin
+    origin ringEmpty capacityActual sendBound
 
 /-- The established-pair anchor supplies the exact native client queue inputs. -/
 theorem bare_ip_loopback_tcp_echo_client_queue
@@ -132,6 +173,7 @@ theorem bare_ip_loopback_tcp_echo_client_queue
   rw [a.clientEst.sendUna]
   exact a.clientEst.seqBound
 
+#print axioms bare_ip_loopback_tcp_echo_queue_of_row
 #print axioms bare_ip_loopback_tcp_echo_client_queue_of_row
 #print axioms bare_ip_loopback_tcp_echo_client_queue
 
