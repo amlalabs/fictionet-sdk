@@ -48,6 +48,7 @@ structure LoopbackTcpEchoFirstPoll
     (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (clientPort serverPort : U16) (clientSeq serverSeq : U64) where
+  clientLookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize)
   queued : AppVecSockets
   tx : ring.Ring (alloc.vec.Vec U8)
   sendSlice : sockets.tcp_data.TcpSockets.send_slice vecTcpSocketsMemory ss.tcp hClient
@@ -251,6 +252,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     queued queued pulled socketsAfter false true .SocketStateChanged quiet now unchanged synced
     (bare_ip_loopback_receive_empty ifc queued) pull egress
   exact ⟨{
+    clientLookup := lookup
     queued := queued
     tx := tx
     sendSlice := sendNative

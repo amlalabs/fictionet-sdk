@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFifthPoll
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReplyReceive
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckTake
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerReceive
 
 /-! The actual third reply drives the client's receive, fourth public ACK,
 native receive-slice, and fifth public quiet poll. -/
@@ -177,6 +178,63 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     wake owes clientWake spareQuiet
   exact ⟨⟨receiver, fourth, app, serverAcked, hostRx, fifth, una, serverNext, max, empty, buffer, recv, owes, wake⟩⟩
 
+/-- Keep the state and the original owned client handle from the earlier
+public polls and the exact reached server application. -/
+theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application
+    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets}
+    {clientHandle accepted : sockets.TcpHandle} {scratch : Slice U8}
+    {server client clientAcked : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    {serverPort clientPort : U16} {serverSeq clientSeq : U64} {host : AppVecTcpHost}
+    (first : LoopbackTcpEchoFirstPoll ifc ss clientHandle server client extra
+      clientPort serverPort clientSeq serverSeq)
+    (received : LoopbackTcpEchoServerReceive first)
+    (second : LoopbackTcpEchoAckPoll first.ifcAfter first.socketsAfter first.frame false
+      (loopbackEchoReceivedRow server received.rx received.next received.line) first.sent extra)
+    (app : LoopbackTcpEchoServerApplication second.socketsAfter accepted
+      (loopbackPureAckSentRow (loopbackEchoReceivedRow server received.rx received.next received.line))
+      first.sent extra scratch)
+    (third : LoopbackTcpEchoThirdPoll second.ifcAfter app.consumed second.frame host
+      (loopbackEchoClearedReceive
+        (loopbackPureAckSentRow (loopbackEchoReceivedRow server received.rx received.next received.line)))
+      clientAcked extra serverPort clientPort serverSeq received.next)
+    (clientReceive : LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort
+      received.next serverSeq 8186#u16)
+    (clientReady : LoopbackEchoClientReplyAfterAck clientAcked)
+    (serverReady : LoopbackEchoServerFinalAckFields third.sent serverPort clientPort
+      serverSeq third.endSeq received.next)
+    (out : Slice U8) (outFits : 6 ≤ out.length) (portsNe : serverPort ≠ clientPort)
+    (listen : ∀ r, extra = some r → r.incarnation.state = .Listen)
+    (cookie : host.cookie_sent_at = none)
+    (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
+    (synced : ss.config_gen = ifc.stack.config_gen)
+    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    Nonempty (LoopbackTcpEchoFourthFifth third.ifcAfter third.socketsAfter third.frame
+      third.sent extra clientHandle out third.endSeq) := by
+  have entries : app.consumed.tcp.entries = ss.tcp.entries := by
+    rw [app.consumedState]
+    exact second.readback.tcpEntries.trans first.readback.tcpEntries
+  have lookup := row_of_of_same_entries entries first.clientLookup
+  have config : app.consumed.config_gen = second.ifcAfter.stack.config_gen := by
+    rw [app.consumedState]
+    exact second.readback.socketConfig.trans (first.readback.socketConfig.trans
+      (synced.trans (second.readback.stackConfig.trans first.readback.stackConfig).symm))
+  exact bare_ip_loopback_tcp_echo_fourth_fifth_after_third third clientReceive clientReady serverReady
+    clientHandle out outFits lookup portsNe listen cookie
+    (second.readback.now.trans (first.readback.now.trans now))
+    (second.readback.changed.trans (first.readback.changed.trans changed)) config
+    (by rw [app.consumedState]; change second.socketsAfter.udp.udp.send_error = none
+        rw [second.readback.udp, first.readback.udp]; exact udpErr)
+    (by rw [app.consumedState]; change second.socketsAfter.udp.count = 0#usize
+        rw [second.readback.udp, first.readback.udp]; exact udpCount)
+    (by rw [app.consumedState]; change second.socketsAfter.tcp.count ≠ 0#usize
+        rw [second.readback.tcpCount, first.readback.tcpCount]; exact tcpCount)
+    (by
+      rw [app.consumedState]
+      exact second.readback.pending.trans (first.readback.pending.trans pending)) spareQuiet
+
 #print axioms bare_ip_loopback_tcp_echo_fourth_fifth_after_third
+#print axioms bare_ip_loopback_tcp_echo_fourth_fifth_after_reached_application
 
 end StackGlue.Poll
