@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpHeader
+import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
 import StackProofs.Top.Glue.PollNativeUnifiedIpCalls
 import StackProofs.Top.Glue.PollNativeUnifiedIpNoticeFailure
@@ -58,11 +58,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
     (arrive : ∀ {s l h} (now : U64) (b : ToIp (Slice U8)),
       IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
       s.host.now.val ≤ callTime now → linkSixNoticeMtuOk deviceMtu b →
-      IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b)
-    (header : ∀ {s l h} (rq : IpSend U32 Unit),
-      IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      Last6Fresh (liveRoutes6 s) s →
-      IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq) :
+      IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b) :
     IpAdmittedClockSpec R MB (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor)
@@ -76,7 +72,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
     obtain ⟨o, ran, bounded⟩ := ipNativeUnifiedRel_header_decision rq rel
     exact ⟨o, _, ran, rel, ran, bounded⟩
   header := fun rq rel fresh => by
-    obtain ⟨o, hHead, ready, later, never⟩ := header rq rel fresh
+    obtain ⟨o, hHead, ready, later, never⟩ := rel.header rq fresh
     have decision := layer_header_of_host hHead
     refine ⟨o, _, decision, rel, decision, ?_, later, never⟩
     intro hd isReady
