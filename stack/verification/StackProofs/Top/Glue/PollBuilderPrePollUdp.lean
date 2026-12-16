@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollBuilderPrePollTcp
 import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import UdpLayer.Effect.Own
 import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Effect.MetaOptions
@@ -172,48 +173,9 @@ theorem builder_pre_poll_udp_bind_refused_receipt
       us'.udp.addresses = ss.udp.udp.addresses ∧
       us'.udp.size4_max = ss.udp.udp.size4_max ∧ us'.udp.size6_max = ss.udp.udp.size6_max ∧
       us'.payload4_max = ss.udp.payload4_max ∧ us'.payload6_max = ss.udp.payload6_max := by
-    unfold sockets.udp_calls.UdpSockets.bind at run
-    obtain ⟨r, _, run⟩ := Library.bind_ok_inv run
-    cases r with
-    | Err _ =>
-      obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | Ok slot =>
-      dsimp only at run
-      split at run
-      · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-        exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpRows.1 ss.udp.udp.rows slot
-        rw [hRowMut, Std.bind_ok] at run
-        cases oRow with
-        | none =>
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          have hBack := udpRows.2.2.2 ss.udp.udp.rows slot rowBack hRowMut
-          refine ⟨fun i => by dsimp only; rw [hBack], by dsimp only; rw [hBack],
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-        | some row =>
-          simp only [Std.uncurry_apply_pair] at run
-          split at run
-          · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-            obtain ⟨hc, hr⟩ := udpRows.2.1 ss.udp.udp.rows slot row rowBack hRowMut row
-            refine ⟨fun i => by dsimp only; rw [hr i]; by_cases hEq : i = slot <;> simp [hEq, hRead],
-              hc, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-          · obtain ⟨⟨bo, row1⟩, hSockB, run⟩ := Library.bind_ok_inv run
-            cases bo with
-            | Bound _ =>
-              obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-              cases (Library.ok_pair_inj run).1
-            | Refused _ =>
-              obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-              have hRowEq : row1 = row := by
-                unfold Socket.bind at hSockB
-                split at hSockB
-                · exact (Library.ok_pair_inj hSockB).2.symm
-                · obtain ⟨_, _, hSockB⟩ := Library.bind_ok_inv hSockB
-                  cases (Library.ok_pair_inj hSockB).1
-              obtain ⟨hc, hr⟩ := udpRows.2.1 ss.udp.udp.rows slot row rowBack hRowMut row
-              refine ⟨fun i => by dsimp only; rw [hRowEq, hr i]; by_cases hEq : i = slot <;> simp [hEq, hRead],
-                by rw [hRowEq]; exact hc, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rcases udpSockets_checked_bind_refused_state udpRows run with rfl | ⟨_, _, rfl⟩
+    · exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hUnchanged.1, hUnchanged.2.1, hUnchanged.2.2.1, hUnchanged.2.2.2.1,
     hUnchanged.2.2.2.2.1, hUnchanged.2.2.2.2.2.1, hUnchanged.2.2.2.2.2.2.1,
     hUnchanged.2.2.2.2.2.2.2.1, hUnchanged.2.2.2.2.2.2.2.2, hInv', hReady, fun hEq => ?_⟩
@@ -270,28 +232,22 @@ theorem builder_pre_poll_udp_bind_wildcard_match
       ctxMtu := cold.ctxMtu
       shadowLive := hLive' }⟩
 
-/-- Verified mismatch for pre-poll explicit-address `UdpSockets.bind`:
-at cold `HostConfig.ZERO` + `UdpAddresses.NONE`, `Udp.own` returns `false`
-for every address `a`, so `Udp.call .Bind { address := some a, ... }` always
-refuses with `BindRefusal.NotLocal`, whereas native `UdpSockets.bind` returns
-`Ok ()` with `row'.address = some a` and `checked4`/`checked6 = .Missing`. -/
-theorem builder_pre_poll_udp_bind_explicit_obstruction
-    (udpRows : RowsLawful (udpRowsOf udp))
-    {us us' : UdpSocks} {h : sockets.UdpHandle} {slot : Usize} {row : Socket U P}
+/-- Explicit bind on a cold socket set refuses an address the UDP host
+does not hold. The same returned state and NotLocal result are observed by
+the raw bind, which still chooses the first free row for successful binds. -/
+theorem builder_pre_poll_udp_bind_explicit_refused
+    {us : UdpSocks} {h : sockets.UdpHandle} {slot : Usize} {row : Socket U P}
     {a : addresses.Address} {port : U16} (now : U64) (out : Slice U8)
     (hZero4 : us.udp.source4 = 0#u32) (hZero6 : us.udp.source6 = 0#u128)
     (hNone : UdpEffect.ReadsAs (udpMemOf udp).AddressListInst us.udp.addresses
       (addressListsOf fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE))
     (hRowOf : sockets.udp.UdpSockets.row_of udp us h = ok (.Ok slot))
     (hRead : (udpRowsOf udp).row us.udp.rows slot = ok (some row))
-    (hBind : sockets.udp_calls.UdpSockets.bind udp us h ⟨some a, port⟩ = ok (.Ok (), us')) :
+    (free : row.port = 0#u16) :
     Udp.own (udpMemOf udp) us.udp a = ok false ∧
     Udp.call (udpMemOf udp) us.udp now (.Bind { address := some a, port, remote := none }) out =
       ok (some (.Bound (.Refused .NotLocal) none), us.udp, out) ∧
-    ∃ row', (udpRowsOf udp).row us'.udp.rows slot = ok (some row') ∧
-      row'.port = port ∧ row'.address = some a ∧
-      (∀ ip4, a = .V4 ip4 → core.num.U32.from_be_bytes ip4 ≠ 0#u32 → row'.checked4 = .Unchecked) ∧
-      (∀ ip6, a = .V6 ip6 → core.num.U128.from_be_bytes ip6 ≠ 0#u128 → row'.checked6 = .Unchecked) := by
+    sockets.udp_calls.UdpSockets.bind udp us h ⟨some a, port⟩ = ok (.Err .NotLocal, us) := by
   have hHoldsFalse : holds (udpMemOf udp).AddressListInst 0#u32 0#u128 us.udp.addresses a = ok false := by
     rw [UdpEffect.holds_eq hNone 0#u32 0#u128 a]
     cases a with
@@ -312,89 +268,8 @@ theorem builder_pre_poll_udp_bind_explicit_obstruction
     dsimp only
     rw [hOwn, Std.bind_ok]
     simp
-  unfold sockets.udp_calls.UdpSockets.bind at hBind
-  rw [hRowOf, Std.bind_ok] at hBind
-  dsimp only at hBind
-  split at hBind
-  · cases (Library.ok_pair_inj hBind).1
-  · obtain ⟨oRow, rowBack, hR0, hRowMut⟩ := udpRows.1 us.udp.rows slot
-    obtain rfl := Library.ok_inj (hR0.symm.trans hRead)
-    rw [hRowMut, Std.bind_ok] at hBind
-    simp only [Std.uncurry_apply_pair] at hBind
-    split at hBind
-    · cases (Library.ok_pair_inj hBind).1
-    · obtain ⟨⟨bo, row1⟩, hSockB, hBind⟩ := Library.bind_ok_inv hBind
-      simp only [Std.uncurry_apply_pair] at hBind
-      cases bo with
-      | Refused _ => cases (Library.ok_pair_inj hBind).1
-      | Bound _ =>
-        obtain ⟨row2, hChk, hTail⟩ := Library.bind_ok_inv hBind
-        obtain ⟨_, rfl⟩ := Library.ok_pair_inj hTail
-        have hRow1Fields : row1.port = port ∧ row1.address = some a := by
-          unfold Socket.bind at hSockB
-          split at hSockB
-          · cases (Library.ok_pair_inj hSockB).1
-          · obtain ⟨_, _, hSockB⟩ := Library.bind_ok_inv hSockB
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj hSockB
-            exact ⟨rfl, rfl⟩
-        obtain ⟨_, hRowW⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut row2
-        have hRow2Check : row2.port = port ∧ row2.address = some a ∧
-            (∀ ip4, a = .V4 ip4 → core.num.U32.from_be_bytes ip4 ≠ 0#u32 → row2.checked4 = .Unchecked) ∧
-            (∀ ip6, a = .V6 ip6 → core.num.U128.from_be_bytes ip6 ≠ 0#u128 → row2.checked6 = .Unchecked) := by
-          unfold Socket.check_source at hChk
-          rw [hRow1Fields.2] at hChk
-          cases hA : a with
-          | V4 ip4 =>
-            rw [hA] at hChk hHoldsFalse
-            dsimp only at hChk
-            obtain ⟨⟨o, c4, c6⟩, hChk1, hChk⟩ := Library.bind_ok_inv hChk
-            obtain ⟨⟨scA, scB⟩, hPair, hChk1⟩ := Library.bind_ok_inv hChk1
-            obtain ⟨sc4, hSc4, hPair⟩ := Library.bind_ok_inv hPair
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hPair
-            obtain ⟨rfl, hC⟩ := Prod.mk.inj (Library.ok_inj hChk1)
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hC
-            obtain ⟨_, _, hChk⟩ := Library.bind_ok_inv hChk
-            cases Library.ok_inj hChk
-            refine ⟨hRow1Fields.1, rfl, ?_, (fun _ hImp => by cases hImp)⟩
-            intro ip4' hEq4 hNz4
-            cases hEq4
-            rw [hZero4, hZero6, UdpEffect.check_eq hNone 0#u32 0#u128 (.V4 ip4)] at hSc4
-            obtain rfl := Library.ok_inj hSc4
-            have hHf : UdpEffect.holdsOf 0#u32 0#u128
-                (addressListsOf fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE) (.V4 ip4) = false := by
-              have hEq := UdpEffect.holds_eq hNone 0#u32 0#u128 (.V4 ip4)
-              exact Library.ok_inj (hEq.symm.trans hHoldsFalse)
-            dsimp only [UdpEffect.checkOf, UdpEffect.checkHeld]
-            by_cases hZ : core.num.U32.from_be_bytes ip4 = 0#u32
-            · exact (hNz4 hZ).elim
-            · simp only [hZ, ↓reduceIte, hHf]
-              rfl
-          | V6 ip6 =>
-            rw [hA] at hChk hHoldsFalse
-            dsimp only at hChk
-            obtain ⟨⟨o, c4, c6⟩, hChk1, hChk⟩ := Library.bind_ok_inv hChk
-            obtain ⟨⟨scA, scB⟩, hPair, hChk1⟩ := Library.bind_ok_inv hChk1
-            obtain ⟨sc6, hSc6, hPair⟩ := Library.bind_ok_inv hPair
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hPair
-            obtain ⟨rfl, hC⟩ := Prod.mk.inj (Library.ok_inj hChk1)
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj hC
-            obtain ⟨_, _, hChk⟩ := Library.bind_ok_inv hChk
-            cases Library.ok_inj hChk
-            refine ⟨hRow1Fields.1, rfl, (fun _ hImp => by cases hImp), ?_⟩
-            intro ip6' hEq6 hNz6
-            cases hEq6
-            rw [hZero4, hZero6, UdpEffect.check_eq hNone 0#u32 0#u128 (.V6 ip6)] at hSc6
-            obtain rfl := Library.ok_inj hSc6
-            have hHf : UdpEffect.holdsOf 0#u32 0#u128
-                (addressListsOf fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE) (.V6 ip6) = false := by
-              have hEq := UdpEffect.holds_eq hNone 0#u32 0#u128 (.V6 ip6)
-              exact Library.ok_inj (hEq.symm.trans hHoldsFalse)
-            dsimp only [UdpEffect.checkOf, UdpEffect.checkHeld]
-            by_cases hZ : core.num.U128.from_be_bytes ip6 = 0#u128
-            · exact (hNz6 hZ).elim
-            · simp only [hZ, ↓reduceIte, hHf]
-              rfl
-        exact ⟨hOwn, hCallRef, row2, by dsimp only; rw [hRowW slot]; simp, hRow2Check⟩
+  exact ⟨hOwn, hCallRef,
+    udpSockets_checked_bind_not_local (endpoint := ⟨some a, port⟩) hRowOf hRead free rfl hOwn⟩
 
 /-- Pre-poll `UdpSockets.send_slice` can never return `Err TooLarge` while
 `payload4_max = payload6_max = Usize.MAX`, and every refused return
@@ -624,7 +499,7 @@ end PrePollUdpMatchesAndRefusals
 #print axioms builder_pre_poll_add_udp_receipt
 #print axioms builder_pre_poll_udp_bind_refused_receipt
 #print axioms builder_pre_poll_udp_bind_wildcard_match
-#print axioms builder_pre_poll_udp_bind_explicit_obstruction
+#print axioms builder_pre_poll_udp_bind_explicit_refused
 #print axioms builder_pre_poll_udp_send_slice_refused_receipt
 
 end StackGlue.Poll
