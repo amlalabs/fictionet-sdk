@@ -89,7 +89,8 @@ private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
   rw [value.1]
   simp [initEmptySlice, List.slice]
 
-private structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
+/-- The readbacks of the freshly built bare-IP loopback stack that configure uses. -/
+structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
   medium : s.link.medium = .Ip
   deviceMtu : s.link.device_mtu = 1500#u32
   noNotices : s.link.owed_up_len = 0#usize
@@ -125,8 +126,8 @@ private structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
   sixGateway : s.ip.host.six.gateway = 0#u128
   sixRouter : s.ip.host.six.router = 0#u128
 
-
-private theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
+/-- The freshly built bare-IP loopback interface at MTU 1500 has those readbacks. -/
+theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (time : time.Instant)
     (make : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ time =
       ok (some s, ⟨[], none⟩))
