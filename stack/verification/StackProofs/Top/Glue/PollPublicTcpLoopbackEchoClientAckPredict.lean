@@ -1,0 +1,372 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
+import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
+import TcpLayer.Lemmas.Data.General.Predicted.Rxw.Keeps
+import TcpLayer.Effect.Arrive.TakeWindow
+import TcpLayer.Effect.Arrive.AdvanceUna
+import TcpLayer.Effect.Tcp.TakePredicted
+import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Effect.Conn.Unsent
+import TcpLayer.Lemmas.Acceptable
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckResend
+
+/-! # Native predicted pure ACK on the reached client row -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_layer_tcp
+open StackEffect.StorageSliceVec TcpLayerTopInv
+open TcpLayerTopHandshakeDiscardedHelpers
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+
+namespace StackGlue.Poll
+
+private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
+private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
+private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
+private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
+private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+
+/-- The ACK six octets past SND.UNA lifts to that position. -/
+theorem loopback_echo_lift_six (una next : U64) (ack : U32)
+    (low : una.val < 2 ^ 62) (step : next.val = una.val + 6) (ackWire : seq.wire next = ok ack) :
+    seq.lift_seq una ack = ok next := by
+  obtain ⟨p, run, val⟩ := Library.ok_of_spec (TcpLayerAcceptable.lift_seq_spec una ack low)
+  rw [run]
+  congr 1
+  apply UScalar.eq_of_val_eq
+  rw [val]
+  have ackVal := TcpEffect.wire_val ackWire
+  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
+  rw [ackVal, step]
+  have d : ((una.val + 6) % 4294967296 + 4294967296 - una.val % 4294967296) % 4294967296 = 6 := by
+    omega
+  rw [d]
+  simp
+
+/-- `take_window` after an ACK of six octets on a row whose send window is
+8192 leaves SND.WND at 8186 on both native branches, moves at most the window
+line, and keeps the row's owed flag. -/
+theorem loopback_echo_take_window_six (x : LoopbackTcpRow) (position una ack : U64)
+    (window : x.incarnation.send.window = 8192#u64) (step : ack.val = una.val + 6) :
+    ∃ wl1 wl2 : U64,
+      arrive.Conn.take_window bRef bMut eRef eMut x position una ack 8186#u64 =
+        ok { x with incarnation := { x.incarnation with
+          send := { x.incarnation.send with window := 8186#u64, wl1 := wl1, wl2 := wl2 } } } := by
+  have diff : ack - una = ok 6#u64 := by
+    obtain ⟨n, hn, hv⟩ := Library.ok_of_spec (U64.sub_spec (x := ack) (y := una) (by omega))
+    rw [hn]; congr 1; apply UScalar.eq_of_val_eq; have h := hv; change n.val = 6; omega
+  have shrink : seq.sub0 x.incarnation.send.window 6#u64 = ok 8186#u64 := by
+    rw [TcpEffect.sub0_eq, window]; rfl
+  by_cases newer : TcpEffect.updateWindowNewer x position ack = true
+  · refine ⟨position, ack, ?_⟩
+    have upd := TcpEffect.update_window_scaled_eq bRef bMut eRef eMut x position ack 8186#u64
+    unfold TcpEffect.updateWindowScaled at upd
+    simp only [newer, ↓reduceIte] at upd
+    have notWider : ¬ (8186#u64 : U64) > x.incarnation.send.window := by rw [window]; decide
+    simp only [notWider, ↓reduceIte] at upd
+    rw [TcpEffect.take_window_effect]
+    exact .matched upd rfl rfl
+  · refine ⟨x.incarnation.send.wl1, x.incarnation.send.wl2, ?_⟩
+    have upd := TcpEffect.update_window_scaled_eq bRef bMut eRef eMut x position ack 8186#u64
+    unfold TcpEffect.updateWindowScaled at upd
+    simp only [newer, Bool.false_eq_true, ↓reduceIte] at upd
+    have stale : x.incarnation.send.wl1 ≠ position ∨ x.incarnation.send.wl2 ≠ ack := by
+      by_contra both
+      simp only [not_or, not_not, ne_eq] at both
+      apply newer
+      rw [TcpEffect.updateWindowNewer_iff, both.1, both.2]
+      left; exact ⟨rfl, by omega⟩
+    rw [TcpEffect.take_window_effect]
+    exact .shrunk_nonzero upd stale diff shrink (by decide)
+
+/-- The row `advance_una` receives on the predicted pure-ACK branch: the
+segment's window recorded, the window maximum raised to it. -/
+def loopbackClientAckInput (pre : LoopbackTcpRow) : LoopbackTcpRow :=
+  { pre with incarnation := { pre.incarnation with
+      has_rx_ack_window := true
+      last_rx_ack_window := 8186#u16
+      send := { pre.incarnation.send with
+        max_window := if 8186#u64 > pre.incarnation.send.max_window then 8186#u64
+          else pre.incarnation.send.max_window } } }
+
+theorem loopback_echo_client_predict_ack
+    {localPort remotePort : U16} {sendSeq endSeq recvNext : U64} (pre : LoopbackTcpRow)
+    (cf : LoopbackEchoClientAckRowFields pre localPort remotePort sendSeq endSeq recvNext)
+    (host : AppVecTcpHost) (at_ : Usize) (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
+    (selected : tcpRows.row_mut host.rows at_ = ok (some pre, put))
+    (bytes : Slice U8) (pos ack : U32)
+    (wire : LoopbackFinalAckWireFields bytes localPort remotePort pos ack 8186#u16)
+    (posWire : seq.wire recvNext = ok pos) (ackWire : seq.wire endSeq = ok ack) :
+    ∃ acked : LoopbackTcpRow,
+      Tcp.take_predicted vecTcpMemory host at_ bytes pos ack wire.offsetFlagsWindowWord
+          wire.checksumWord 5#usize 20#usize arrive.ACK 8186#u16 0#u64 =
+        ok (some (.Row at_), { host with rows := put (some acked) }) ∧
+      LoopbackEchoReceiveRowFieldsAt acked localPort remotePort endSeq recvNext 8186#u16 ∧
+      acked.incarnation.send.next = endSeq ∧ acked.send_buffer.len = 0#usize ∧
+      acked.incarnation.ack_owed = false ∧ acked.incarnation.resend = .No ∧
+      acked.owes = false ∧ 0#u64 < acked.incarnation.timers.wake := by
+  let net : fictionet_proto_tcp.segment.Network :=
+    .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+  have size := wire.size
+  obtain ⟨pc, pseudo, pcBound⟩ := loopback_v4_pseudo_const
+  obtain ⟨pc', pseudo', txSum⟩ := cf.txBaseSum
+  rw [cf.ends] at pseudo'
+  have pcEq : pc' = pc := Result.ok_injective (pseudo'.symm.trans pseudo)
+  rw [pcEq] at txSum
+  obtain ⟨w0, h0, h0v, _⟩ := be32_mod bytes 0#usize 0 rfl (by omega)
+  obtain ⟨w1, h1, _, h1m⟩ := be32_mod bytes 4#usize 4 rfl (by omega)
+  obtain ⟨w2, h2, _, h2m⟩ := be32_mod bytes 8#usize 8 rfl (by omega)
+  obtain ⟨w3, h3, _, h3m⟩ := be32_mod bytes 12#usize 12 rfl (by omega)
+  obtain ⟨w4, h4, _, h4m⟩ := be32_mod bytes 16#usize 16 rfl (by omega)
+  obtain rfl := Result.ok_injective (h0.symm.trans wire.ports)
+  have seqM := Result.ok_injective (h1.symm.trans wire.sequence)
+  have ackM := Result.ok_injective (h2.symm.trans wire.acknowledgment)
+  have flagM := Result.ok_injective (h3.symm.trans wire.flagsWindow)
+  have sumM := Result.ok_injective (h4.symm.trans wire.sum)
+  rw [seqM] at h1m
+  rw [ackM] at h2m
+  rw [flagM] at h3m
+  rw [sumM] at h4m
+  have hi1 : wire.src16Word.val = wire.dstSrcWord.val >>> (16#i32 : I32).toNat := by
+    obtain ⟨q, hq, hqVal, _⟩ := Library.ok_of_spec
+      (UScalar.ShiftRight_IScalar_spec wire.dstSrcWord 16#i32 (by decide) (by decide))
+    rw [← Result.ok_injective (hq.symm.trans wire.sourceShift)]
+    exact hqVal
+  have txVal : pre.incarnation.tx_base_sum.val = pc.val +
+      (UScalar.cast .U16 (wire.dstSrcWord &&& 65535#u32)).val + (UScalar.cast .U16 wire.src16Word).val := by
+    rw [txSum, wire.destination, wire.source]
+  obtain ⟨i20, i22, i24, i26, i28, hdrTotal, sumHdr, h20, h22, h24, h26, h28, hTotal, hSumHdr,
+      holdsHdr⟩ :=
+    predicted_hdr_total_spec net bytes pc pre.incarnation.tx_base_sum wire.dstSrcWord wire.src16Word
+      pos ack wire.offsetFlagsWindowWord wire.checksumWord 0#u64 20#usize
+      (by omega) (by omega) pseudo (by omega) txVal h0v hi1 h1m h2m h3m h4m
+      (by decide) (by
+        change (0 : Nat) % 65535 =
+          (Wire.words16 ((bytes.val.drop 20).take (20 - 20))).sum % 65535
+        simp [Wire.words16]) (by rw [size]; decide) (Or.inl rfl)
+  have whole : bytes.val.take (20#usize : Usize).val = bytes.val :=
+    List.take_of_length_le (by change bytes.length ≤ 20; omega)
+  rw [whole] at holdsHdr
+  obtain ⟨v, hv, _⟩ := Library.ok_of_spec (CodecMeaning.value_spec sumHdr)
+  have valid : v = 0#u16 :=
+    (holds_value_iff_checksumOk net bytes (by omega) (by rw [size]; decide) sumHdr v holdsHdr hv).mpr
+      wire.checksum
+  have lenEq : bytes.len = 20#usize := UScalar.eq_of_val_eq (by rw [Slice.len_val, size]; rfl)
+  have maxLen : pre.incarnation.tx_max_len = 65515#usize := by
+    have run := cf.txMaxLen
+    rw [cf.ends] at run
+    have concrete : fictionet_proto_tcp.segment.max_segment_len net = ok 65515#usize := by
+      unfold net fictionet_proto_tcp.segment.max_segment_len; rfl
+    exact (Result.ok_injective (run.symm.trans concrete))
+  have notReached : seq.reached pre.incarnation.timers.wake 0#u64 = ok false := by
+    have later := cf.wakeLater
+    rw [TcpLayerTier1.reached_eq_le_lt]
+    have notLe : ¬ pre.incarnation.timers.wake ≤ 0#u64 := by
+      intro le; change pre.incarnation.timers.wake.val ≤ 0 at le
+      change 0 < pre.incarnation.timers.wake.val at later; omega
+    simp [notLe]
+  have notLater : ¬ (0#u64 : U64) > pre.now := by rw [cf.now]; decide
+  have gLen : (20#usize : Usize) ≤ pre.incarnation.tx_max_len := by rw [maxLen]; decide
+  have gKeep : pre.incarnation.last_keep_alive = seq.FAR := cf.keepAliveFar
+  have gWin : pre.incarnation.send.window > 0#u64 := by rw [cf.sendWindow]; decide
+  rw [lenEq] at h20
+  rw [TcpEffect.Tcp.take_predicted_eq, selected, Std.bind_ok]
+  simp only [Std.uncurry_apply_pair, cf.state, cf.sendFin, cf.idle, Std.bind_ok, cf.recvNextEq,
+    posWire, notReached, lenEq, gLen, cf.earlyLen, gKeep, gWin, cf.stampsOff,
+    decide_true, decide_false, Bool.true_and, Bool.and_true, Bool.not_false, ↓reduceIte,
+    show ¬ (5#usize : Usize) = 8#usize by decide,
+    show (8186#u16 : U16) > 0#u16 by decide]
+  simp only [Bool.false_eq_true, not_false_eq_true, decide_true, ↓reduceIte, lift, Std.bind_ok,
+    h20, h22, h24, h26, h28, hTotal, hSumHdr, hv, valid, le_refl, bne_self_eq_false, Bool.and_true,
+    Bool.true_and, notLater]
+  have text0 : ((20#usize : Usize) - 20#usize : Result Usize) = ok 0#usize := by
+    obtain ⟨n, hn, hv⟩ := Library.ok_of_spec (Usize.sub_spec (x := 20#usize) (y := 20#usize) (by decide))
+    rw [hn]; congr 1; apply UScalar.eq_of_val_eq; have h := hv; change n.val = 0; omega
+  have unaLow : pre.incarnation.send.una.val < 2 ^ 62 := by
+    rw [cf.sendUna]; have := cf.endVal; have := cf.endLimit; rw [seq.LIMIT_val] at *; omega
+  have liftEq : seq.lift_seq pre.incarnation.send.una ack = ok endSeq :=
+    loopback_echo_lift_six _ _ _ unaLow (by rw [cf.sendUna, cf.endVal]) ackWire
+  have advances : pre.incarnation.send.una < endSeq := by
+    change pre.incarnation.send.una.val < endSeq.val; rw [cf.sendUna, cf.endVal]; omega
+  have withinMax : endSeq ≤ pre.incarnation.send.max := by rw [cf.sendMax]
+  have advertised : (core.convert.num.FromU64U16.from 8186#u16 <<< pre.incarnation.agreed.send_shift) =
+      ok 8186#u64 := by
+    rw [cf.sendShift]
+    obtain ⟨n, shift, val⟩ := Library.ok_of_spec
+      (U64.ShiftLeft_spec (core.convert.num.FromU64U16.from 8186#u16) 0#u8 (by decide))
+    rw [shift]
+    congr 1
+    apply UScalar.eq_of_val_eq
+    rw [val.1]
+    change (8186 : Nat) <<< 0 % U64.size = 8186
+    rw [Nat.shiftLeft_zero, Nat.mod_eq_of_lt (by scalar_tac)]
+  simp only [text0, show ¬ (0#usize : Usize) > 0#usize by decide, ↓reduceIte, Std.bind_ok, liftEq,
+    advances, withinMax, decide_true, Bool.true_and, Bool.and_true, hSumHdr, hv, valid, bne_self_eq_false,
+    Bool.false_eq_true, notLater, lift, advertised, TcpLayerTopDataTakePredictedRow.ite_ok]
+  -- the native advance of SND.UNA by six
+  let c : LoopbackTcpRow := { loopbackClientAckInput pre with recovery_exit := none }
+  have issHi : c.incarnation.send.iss.val < seq.LIMIT.val := by
+    have := cf.issBelow; have := cf.endVal; have := cf.endLimit
+    change pre.incarnation.send.iss.val < seq.LIMIT.val; omega
+  have unaGe : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val := by
+    have := cf.issBelow; change pre.incarnation.send.iss.val ≤ pre.incarnation.send.una.val
+    rw [cf.sendUna]; omega
+  have unaLt : c.incarnation.send.una.val < endSeq.val := by
+    change pre.incarnation.send.una.val < endSeq.val; rw [cf.sendUna, cf.endVal]; omega
+  have ackLe : endSeq.val ≤ c.incarnation.send.max.val := by
+    change endSeq.val ≤ pre.incarnation.send.max.val; rw [cf.sendMax]
+  have maxLim : c.incarnation.send.max.val ≤ seq.LIMIT.val := by
+    change pre.incarnation.send.max.val ≤ seq.LIMIT.val; rw [cf.sendMax]; exact cf.endLimit
+  have room : min endSeq.val
+      (match c.incarnation.send.fin with
+        | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+      max c.incarnation.send.una.val (c.incarnation.send.iss.val + 1) = 6 := by
+    change min endSeq.val
+      (match pre.incarnation.send.fin with
+        | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+      max pre.incarnation.send.una.val (pre.incarnation.send.iss.val + 1) = 6
+    have below := cf.issBelow
+    have lim := cf.endLimit
+    have ev := cf.endVal
+    rw [seq.LIMIT_val] at lim
+    have far : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+    rw [cf.sendFin, cf.sendUna]
+    simp only [far]
+    rw [Nat.min_eq_left (by omega), Nat.max_eq_left (by omega)]
+    omega
+  have usizeRoom := (congrArg (fun n : Nat => n < 2 ^ UScalarTy.Usize.numBits) room).mpr
+    (by scalar_tac)
+  obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, _, _, _,
+      advNow, _, _, _, advEnds, advTxBase, advTxMax, advAgreed, advAckT, advTwT, advPersistT, advIdleT,
+      advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, _, _, advLen, _, advRecv,
+      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, advSettings, _⟩ :=
+    TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
+      (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
+      cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
+      cf.congestion cf.rttConfig cf.rtt
+      usizeRoom
+  have advRun : arrive.Conn.advance_una bRef bMut eRef eMut (loopbackClientAckInput pre) endSeq none =
+      ok adv := by
+    rw [TcpEffect.advance_una_eq]; exact advInner
+  have advAt : ∀ X : LoopbackTcpRow, X = loopbackClientAckInput pre →
+      arrive.Conn.advance_una bRef bMut eRef eMut X endSeq none = ok adv := fun X h => h ▸ advRun
+  have advWin : adv.incarnation.send.window = 8192#u64 := advWindow.trans cf.sendWindow
+  obtain ⟨wl1, wl2, tw⟩ := loopback_echo_take_window_six adv adv.incarnation.recv.next
+    pre.incarnation.send.una endSeq advWin (by rw [cf.sendUna]; exact cf.endVal)
+  have advStamps : adv.incarnation.agreed.stamps = .Off := by rw [advAgreed]; exact cf.stampsOff
+  have advResend : adv.incarnation.resend = .No :=
+    (TcpEffect.advance_una_inner_hot_resend bRef bMut eRef eMut advInner cf.coldHot
+      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [cf.congNone]; decide)).trans cf.resend
+  have advKeep : adv.incarnation.keep_alive_owed = .No := advKeepOwed.trans cf.keepAliveOwed
+  have advAck : adv.incarnation.ack_owed = false := advAckOwed.trans cf.ackOwed
+  have advNextEq : adv.incarnation.send.next = endSeq := by
+    rw [advNext]; change (if pre.incarnation.send.next < endSeq then endSeq else pre.incarnation.send.next) = endSeq
+    rw [cf.sendNext]; simp
+  have advLenZero : adv.send_buffer.len = 0#usize := by
+    apply UScalar.eq_of_val_eq
+    have l := advLen
+    have r := room
+    change adv.send_buffer.len.val = pre.send_buffer.len.val - (min endSeq.val
+      (match pre.incarnation.send.fin with
+        | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+      max pre.incarnation.send.una.val (pre.incarnation.send.iss.val + 1)) at l
+    change (min endSeq.val
+      (match pre.incarnation.send.fin with
+        | .None => seq.FAR.val | .Queued => seq.FAR.val | .Sent at' => at'.val) -
+      max pre.incarnation.send.una.val (pre.incarnation.send.iss.val + 1)) = 6 at r
+    rw [r, cf.sendBufLen] at l
+    rw [l]; rfl
+  have issNe : ¬ endSeq = adv.incarnation.send.iss := by
+    intro h
+    have := cf.issBelow; have := cf.endVal
+    have hv := congrArg UScalar.val h
+    rw [advIss] at hv
+    change endSeq.val = pre.incarnation.send.iss.val at hv
+    omega
+  rw [advAt _ ?lit, Std.bind_ok, tw, Std.bind_ok]
+  simp only [advStamps, conn.Conn.unsent_eq, advNextEq, advUna, advLenZero, advResend, advKeep, advAck,
+    TcpEffect.sub0_eq, Std.bind_ok, lift, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+    Bool.false_or, Bool.or_false, decide_false, issNe]
+  have subSelf : core.num.U64.saturating_sub endSeq endSeq = 0#u64 :=
+    UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; simp)
+  have castZero : UScalar.cast UScalarTy.U64 (0#usize : Usize) = 0#u64 :=
+    UScalar.eq_of_val_eq (by simp [UScalar.cast_val_eq])
+  have subZero : core.num.U64.saturating_sub 0#u64 0#u64 = 0#u64 :=
+    UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; simp)
+  simp only [subSelf, castZero, subZero, show ¬ (0#u64 : U64) > 0#u64 by decide, decide_false,
+    not_true_eq_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
+  -- the frames the total spec leaves out
+  have storage := TcpLayerArrive.una_step_receive_storage bRef bMut eRef eMut c wire.seg endSeq true
+    (fun _ => false) false false adv (by simp only [↓reduceIte, wire.segStamps]; exact advInner)
+  have keepAlive := TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps_keep_alive bRef bMut eRef eMut
+    _ _ _ _ advRun
+  have advOwes : adv.owes = false := by
+    obtain ⟨_, pending, _, _, acknowledged, owes⟩ := advFlight.updates
+    have idleRetry : flight.Flight.acknowledge eRef eMut c.flight endSeq = ok (false, c.flight) := by
+      change flight.Flight.acknowledge eRef eMut pre.flight endSeq = ok (false, pre.flight)
+      unfold flight.Flight.acknowledge flight.Flight.has_retry
+      simp only [cf.noPathRetry, bne_self_eq_false, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
+    rw [idleRetry] at acknowledged
+    cases (Prod.mk.inj (Library.ok_inj acknowledged)).1
+    rw [owes]; exact cf.owes
+  have advWakeLater : 0#u64 < adv.incarnation.timers.wake := by
+    rcases advWake with wake | same
+    · obtain ⟨row, rowRun, _, _, _, retransmit, _⟩ :=
+        TcpLayerTopCloseArriveUnaSpec.advance_una_inner_keeps_recovery_point bRef bMut eRef eMut
+          (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
+          cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
+          cf.congestion cf.rttConfig cf.rtt
+          usizeRoom
+      rw [advInner] at rowRun
+      cases Library.ok_inj rowRun
+      have far := retransmit (by change endSeq = pre.incarnation.send.max; rw [cf.sendMax])
+        cf.timerHold
+      have a : adv.incarnation.timers.ack = seq.FAR := advAckT.trans cf.ackTimer
+      have t : adv.incarnation.timers.time_wait = seq.FAR := advTwT.trans cf.timeWaitTimer
+      have q : adv.incarnation.timers.persist = seq.FAR := advPersistT.trans cf.persistTimer
+      have i : adv.incarnation.timers.idle = seq.FAR := advIdleT.trans cf.idleTimer
+      rw [far, a, t, q, i] at wake
+      have farVal : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
+      rw [farVal, Nat.min_self, Nat.min_self, Nat.min_self, Nat.min_self] at wake
+      change (0#u64 : U64).val < adv.incarnation.timers.wake.val
+      rw [wake]; decide
+    · rw [same]; exact cf.wakeLater
+  refine ⟨_, rfl, ?_, rfl, advLenZero, rfl, rfl, advOwes, advWakeLater⟩
+  exact {
+    state := advState.trans cf.state
+    now := advNow.trans cf.now
+    ends := advEnds.trans cf.ends
+    idle := advIdle.trans cf.idle
+    sendUna := rfl
+    sendMax := advMax.trans cf.sendMax
+    sendWindow := rfl
+    sendFin := advFin.trans cf.sendFin
+    recvNextEq := by rw [show adv.incarnation.recv = pre.incarnation.recv from advRecv]; exact cf.recvNextEq
+    recvEdge := by rw [show adv.incarnation.recv = pre.incarnation.recv from advRecv]; exact cf.recvEdge
+    sendShift := by rw [show adv.incarnation.agreed = pre.incarnation.agreed from advAgreed]; exact cf.sendShift
+    stampsOff := rfl
+    ackDelayZero := by rw [show adv.settings = pre.settings from advSettings]; exact cf.ackDelayZero
+    txBaseSum := by
+      rw [show adv.incarnation.ends = pre.incarnation.ends from advEnds,
+        show adv.incarnation.tx_base_sum = pre.incarnation.tx_base_sum from advTxBase]
+      exact cf.txBaseSum
+    txMaxLen := by
+      rw [show adv.incarnation.ends = pre.incarnation.ends from advEnds,
+        show adv.incarnation.tx_max_len = pre.incarnation.tx_max_len from advTxMax]
+      exact cf.txMaxLen
+    recvBufStart := by rw [show adv.recv_buffer = pre.recv_buffer from storage.1]; exact cf.recvBufStart
+    recvBufLen := by rw [show adv.recv_buffer = pre.recv_buffer from storage.1]; exact cf.recvBufLen
+    recvBufCap := by rw [show adv.recv_buffer = pre.recv_buffer from storage.1]; exact cf.recvBufCap
+    earlyLen := by rw [show adv.early = pre.early from storage.2]; exact cf.earlyLen
+    wakeLater := advWakeLater
+    keepAliveFar := keepAlive.trans cf.keepAliveFar
+    recvBelowShift := cf.recvBelowShift
+    windowPos := by decide }
+  case lit =>
+    unfold loopbackClientAckInput
+    rw [← cf.state, ← cf.idle, ← cf.keepAliveFar, ← cf.sendFin, ← cf.stampsOff]
+
+end StackGlue.Poll

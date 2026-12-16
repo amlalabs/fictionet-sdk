@@ -1,0 +1,76 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceiveFields
+import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
+
+/-! # Client row fields read by the native advancing ACK
+
+The fields of the reached client row, after its six-byte send, that the native
+header-predicted pure-ACK branch of `Tcp::take_predicted`
+(layers/tcp/src/lib.rs 1287-1325) and `Conn::advance_una` read when the
+server's pure ACK acknowledges the six octets. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_layer_tcp
+open StackEffect.StorageSliceVec TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- The reached client row, with `sendSeq` acknowledged and the six octets
+`[sendSeq, endSeq)` in flight, as the native pure-ACK branch reads it. -/
+structure LoopbackEchoClientAckRowFields (row : LoopbackTcpRow)
+    (localPort remotePort : U16) (sendSeq endSeq recvNext : U64) : Prop where
+  state : row.incarnation.state = .Established
+  now : row.now = 0#u64
+  ends : row.incarnation.ends =
+    { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
+      local_port := localPort, remote_port := remotePort }
+  idle : row.incarnation.idle = .Off
+  keepAliveFar : row.incarnation.last_keep_alive = seq.FAR
+  issCycle : seq.CYCLE.val ≤ row.incarnation.send.iss.val
+  issBelow : row.incarnation.send.iss.val < sendSeq.val
+  sendUna : row.incarnation.send.una = sendSeq
+  sendNext : row.incarnation.send.next = endSeq
+  sendMax : row.incarnation.send.max = endSeq
+  endVal : endSeq.val = sendSeq.val + 6
+  endLimit : endSeq.val ≤ seq.LIMIT.val
+  sendFin : row.incarnation.send.fin = .None
+  sendWindow : row.incarnation.send.window = 8192#u64
+  recvNextEq : row.incarnation.recv.next = recvNext
+  recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192
+  recvBelowShift : recvNext.val < 2 ^ 61
+  sendShift : row.incarnation.agreed.send_shift = 0#u8
+  stampsOff : row.incarnation.agreed.stamps = .Off
+  ackDelayZero : row.settings.ack_delay_ms = 0#u64
+  txBaseSum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const row.incarnation.ends.network = ok pc ∧
+    row.incarnation.tx_base_sum.val = pc.val + localPort.val + remotePort.val
+  txMaxLen : fictionet_proto_tcp.segment.max_segment_len row.incarnation.ends.network =
+    ok row.incarnation.tx_max_len
+  recvBufStart : row.recv_buffer.start = 0#usize
+  recvBufLen : row.recv_buffer.len = 0#usize
+  recvBufCap : row.recv_buffer.storage.val.length = 8192
+  earlyLen : row.early.len = 0#usize
+  sendBufLen : row.send_buffer.len = 6#usize
+  ackOwed : row.incarnation.ack_owed = false
+  resend : row.incarnation.resend = .No
+  keepAliveOwed : row.incarnation.keep_alive_owed = .No
+  owes : row.owes = false
+  noPathRetry : row.flight.retry_end = 0#u64
+  ackTimer : row.incarnation.timers.ack = seq.FAR
+  persistTimer : row.incarnation.timers.persist = seq.FAR
+  timeWaitTimer : row.incarnation.timers.time_wait = seq.FAR
+  idleTimer : row.incarnation.timers.idle = seq.FAR
+  wakeLater : 0#u64 < row.incarnation.timers.wake
+  timerHold : row.incarnation.ecn.timer_hold = false
+  coldHot : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8
+  congNone : row.incarnation.congestion.recovery = .None
+  cold : ColdMaskSound row
+  sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
+  flight : RowFlightWf (runsLaw vecTcpStorageLaws) row
+  sacked : TcpLayerSackInv.RunsInv (runsLaw vecTcpStorageLaws) row.sacked
+    (row.incarnation.send.una.val + 1) row.incarnation.send.max.val
+  congestion : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
+  rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
+  rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
+
+end StackGlue.Poll
