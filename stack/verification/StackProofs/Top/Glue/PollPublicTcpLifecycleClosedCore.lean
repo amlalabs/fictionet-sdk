@@ -47,28 +47,6 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
 
-private theorem open_resolution_rows_ringWf_closed
-    {tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem}
-    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {t : fictionet_layer_tcp.Tcp TM B G C O} {g₃ h₃}
-    (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey deviceMtu t g₃ h₃)
-    {at_ : Usize} {row : fictionet_layer_tcp.conn.Conn B G}
-    (hRow : layer.Rows.row TcpRows t.rows at_ = ok (some row)) :
-    TcpLayerTopInv.RingWf (TcpLayerTopInv.bufLaw tcpLaws) row.send_buffer ∧
-      TcpLayerTopInv.RingWf (TcpLayerTopInv.bufLaw tcpLaws) row.recv_buffer := by
-  obtain ⟨_, _, top, _, _, _, _⟩ := rel
-  obtain ⟨_, _, hRowsPlus, _, _⟩ := top.witness
-  obtain ⟨n, hCnt, _⟩ := hRowsPlus.1.count_ok
-  have hLt : at_.val < n.val := by
-    by_contra hGe
-    have hNone := tcpLaws.rows.2.2.1 t.rows n at_ hCnt (by omega)
-    rw [hRow] at hNone
-    cases Library.ok_inj hNone
-  have hSlot : TcpLayerTopInv.SlotSome TcpMem t at_ row := ⟨n, hCnt, hLt, hRow⟩
-  have hWf := hRowsPlus.1.slot_wf at_ row hSlot
-  exact ⟨hWf.send_ring, hWf.recv_ring⟩
-
 /-! ### Full `68..65535` generic closed TCP lifecycle headlines -/
 
 /-- Full-range (`68..65535`) closed TCP lifecycle headline for any native-TX
@@ -151,7 +129,7 @@ theorem closed_full_range_tcp_lifecycle_then_poll_native_tx
   obtain ⟨controlOut, final, devEq, obs, hCtx, hZero, rows, reach, live, hist⟩ :=
     admitted_empty_six_fit_tcp_lifecycle_then_poll_native_tx (bundle := bundle)
       tcpLaws.rows udpLaws.rows tcpEntriesLaw (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
-      (fun rel hRow => open_resolution_rows_ringWf_closed rel hRow)
+      (fun rel hRow => open_resolution_rows_ringWf rel hRow)
       ifaceNew startTcp installed onDevice startUdp sockNew batch
       udpCountInvariant_zero_named hSockFields.udpCount entries
       IpNativeEmptyRoutesSixFitRel.stack_copied_udpSourcesValid
@@ -258,7 +236,7 @@ theorem closed_full_range_tcp_lifecycle_then_poll_exact_tx
   obtain ⟨controlOut, final, devEq, obs, tr, hCtx, hZero, rows, reach, live, hist⟩ :=
     admitted_empty_six_fit_tcp_lifecycle_then_poll_exact_tx (bundle := bundle)
       tcpLaws.rows udpLaws.rows tcpEntriesLaw (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
-      (fun rel hRow => open_resolution_rows_ringWf_closed rel hRow) exactTx
+      (fun rel hRow => open_resolution_rows_ringWf rel hRow) exactTx
       ifaceNew startTcp installed onDevice startUdp sockNew batch
       udpCountInvariant_zero_named hSockFields.udpCount entries
       IpNativeEmptyRoutesSixFitRel.stack_copied_udpSourcesValid

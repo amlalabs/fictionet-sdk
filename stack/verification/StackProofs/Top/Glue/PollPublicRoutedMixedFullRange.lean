@@ -37,28 +37,6 @@ local notation "TcpRows" =>
   tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 local notation "initialSix" => RfcFormIpReading.ipSixOf 0#u128 []
 
-private theorem open_resolution_rows_ringWf_routed
-    {tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem}
-    {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {t : fictionet_layer_tcp.Tcp TM B G C O} {g₃ h₃}
-    (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle TcpMem tcpLaws tcpCfg tcpKey cookieKey deviceMtu t g₃ h₃)
-    {at_ : Usize} {row : fictionet_layer_tcp.conn.Conn B G}
-    (hRow : layer.Rows.row TcpRows t.rows at_ = ok (some row)) :
-    TcpLayerTopInv.RingWf (TcpLayerTopInv.bufLaw tcpLaws) row.send_buffer ∧
-      TcpLayerTopInv.RingWf (TcpLayerTopInv.bufLaw tcpLaws) row.recv_buffer := by
-  obtain ⟨_, _, top, _, _, _, _⟩ := rel
-  obtain ⟨_, _, hRowsPlus, _, _⟩ := top.witness
-  obtain ⟨n, hCnt, _⟩ := hRowsPlus.1.count_ok
-  have hLt : at_.val < n.val := by
-    by_contra hGe
-    have hNone := tcpLaws.rows.2.2.1 t.rows n at_ hCnt (by omega)
-    rw [hRow] at hNone
-    cases Library.ok_inj hNone
-  have hSlot : TcpLayerTopInv.SlotSome TcpMem t at_ row := ⟨n, hCnt, hLt, hRow⟩
-  have hWf := hRowsPlus.1.slot_wf at_ row hSlot
-  exact ⟨hWf.send_ring, hWf.recv_ring⟩
-
 private theorem ipNativeEvolvedRel_at_live_routes_rm
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop}
@@ -174,7 +152,7 @@ theorem public_full_range_routed_mixed_sequence_native_tx
   obtain ⟨controlOut, final, devEq, obs, hInst, hChg, hTbl, hLive, rows, reach⟩ :=
     admitted_routed_mixed_sequence (bundle := bundle) tcpLaws.rows udpLaws tcpEntriesLaw
       (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
-      (fun rel hRow => open_resolution_rows_ringWf_routed rel hRow)
+      (fun rel hRow => open_resolution_rows_ringWf rel hRow)
       ifaceNew startTcp installed onDevice startUdp sockNew lawsNoSync entries udpAddresses
       udpFacts IpNativeEvolvedRel.stack_copied_udpSourcesValid
       header_plus_ip_max_le_usize_max configured_ipHeaderBound
@@ -296,7 +274,7 @@ theorem public_full_range_routed_mixed_then_poll_native_tx
       g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rL, rI, rT, rU, j12, jPair⟩ :=
     admitted_routed_mixed_then_poll_native_tx (bundle := bundle) tcpLaws.rows udpLaws tcpEntriesLaw
       (TcpLayerTopInv.bufLaw tcpLaws) tcpBufInj
-      (fun rel hRow => open_resolution_rows_ringWf_routed rel hRow)
+      (fun rel hRow => open_resolution_rows_ringWf rel hRow)
       ifaceNew startTcp installed onDevice startUdp sockNew lawsNoSync entries udpAddresses
       udpFacts IpNativeEvolvedRel.stack_copied_udpSourcesValid
       header_plus_ip_max_le_usize_max configured_ipHeaderBound
