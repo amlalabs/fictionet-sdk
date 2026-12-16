@@ -494,7 +494,9 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
         id (tcp, tcpEntries) (udp, udpEntries) socketCapacities = ok (.Ok ss) ∧
       ss.tcp.count = 0#usize ∧ ss.udp.count = 0#usize ∧
       sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok 1#usize ∧
-      sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize := by
+      sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize ∧
+      ss.udp.set = id ∧
+      ss.udp.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] := by
   let t : OwnedTcpSockets := {
     set := id, host := tcp, entries := tcpEntries, count := 0#usize,
     receive_bytes := socketCapacities.tcp_receive, send_bytes := socketCapacities.tcp_send,
@@ -512,7 +514,7 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
       socketCapacities.udp_entries socketCapacities.udp_payload = ok u := rfl
   have tcpRowsCall := owned_tcp_rows t tcpCount
   have udpRowsCall : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u = ok 2#usize := udpCount
-  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall⟩
+  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl⟩
   unfold sockets.SocketSet.new
   apply thenOk tcpNew
   apply thenOk udpNew
@@ -547,7 +549,9 @@ def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
       id (sized, tcpEntries) (udp, udpEntries) socketCapacities = ok (.Ok ss) ∧
     ss.tcp.count = 0#usize ∧ ss.udp.count = 0#usize ∧
     sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ss.tcp = ok 1#usize ∧
-    sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize
+    sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize ∧
+    ss.udp.set = id ∧
+    ss.udp.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY]
 
 /-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
 theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :
@@ -557,10 +561,10 @@ theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 3
   let sized : AppVecTcpHost := { tcp with device_mtu := 1500#u32 }
   have sizeCall : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp 1500#u32 =
       ok sized := rfl
-  obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead⟩ :=
+  obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries⟩ :=
     owned_socket_new id sized udp tcpCount udpCount
   exact ⟨ss, row, tcp, sized, udp, makeTcp, rfl, sizeCall, makeUdp, made,
-    noTcp, noUdp, tcpRowsRead, udpRowsRead⟩
+    noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries⟩
 
 /-- The standard interface and owned socket set both construct successfully under
 the same device MTU, with the interface's capability and address checks explicit. -/
