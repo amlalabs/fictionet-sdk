@@ -111,21 +111,42 @@ theorem configure_loop2_eq
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) (j : Std.Usize) :
-    Stack.configure_loop2 addrs6 now len6 link j = (do
-  if j < len6
+  fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize) :
+    Stack.configure_loop2 addrs6 now len6 link «at» = (do
+  if «at» < link.nd.own_len
   then
-    let c ← Array.index_usize addrs6 j
-    let link1 ←
-      fictionet_layer_link.discovery.Link.request
-        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        link now (fictionet_interface_packets.AddressRequest.Install 
-        c.address false none none)
-    let j1 ← j + 1#usize
-    Stack.configure_loop2 addrs6 now len6 link1 j1
-  else ok link
+    let o ← Array.index_usize link.nd.own «at»
+    let b ← contains_addr6 addrs6 len6 o.address
+    if b
+    then
+      let at1 ← «at» + 1#usize
+      Stack.configure_loop2 addrs6 now len6 link at1
+    else
+      let link1 ←
+        fictionet_layer_link.discovery.Link.request
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          link now (fictionet_interface_packets.AddressRequest.Withdraw
+          o.address)
+      Stack.configure_loop2 addrs6 now len6 link1 «at»
+  else
+    ok (link.medium, link.receive_limit, link.device_mtu, link.address,
+      link.addresses, link.addresses_len, link.ipv4_broadcasts,
+      link.broadcasts_capacity, link.broadcasts_len, link.neighbours,
+      link.neighbours_used, link.neighbour_hint, link.keep_ms,
+      link.unreachable_ms, link.resolution_serial, link.nd.own,
+      link.nd.own_len, link.nd.cache, link.nd.routers,
+      link.nd.base_reachable_ms, link.nd.reachable_ms, link.nd.retrans_ms,
+      link.nd.cur_hop_limit, link.nd.link_mtu, link.nd.dad_transmits,
+      link.nd.solicitations, link.nd.solicit_at, link.nd.random,
+      link.nd.nonces, link.nd.generation, link.nd.router_told,
+      link.nd.router_next, link.nd.dests, link.nd.enabled, link.nd.enabled_at,
+      link.nd.rs_delay, link.nd.last_rs, link.nd.ns_unheld, link.nd.dest_next,
+      link.owed, link.owed_start, link.owed_len, link.owed_up,
+      link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
+      link.due, link.arp_due, link.deferred, link.last_deferral,
+      link.prior_deferral)
   ) := by
-  exact Stack.configure_loop2.eq_def addrs6 now len6 link j
+  exact Stack.configure_loop2.eq_def addrs6 now len6 link «at»
 
 theorem configure_loop3_eq
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (now : Std.U64)
@@ -136,40 +157,27 @@ theorem configure_loop3_eq
   fictionet_layer_link.nd.Neighbour6 8#usize) (Array
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
-  fictionet_layer_link.OwedUp 32#usize)) («at» : Std.Usize) :
-    Stack.configure_loop3 addrs6 now len6 link «at» = (do
-  if «at» < link.nd.own_len
+  fictionet_layer_link.OwedUp 32#usize)) (j : Std.Usize) :
+    Stack.configure_loop3 addrs6 now len6 link j = (do
+  if j < len6
   then
-    let o ← Array.index_usize link.nd.own «at»
-    let b ← contains_addr6 addrs6 len6 o.address
-    if b
-    then
-      let at1 ← «at» + 1#usize
-      Stack.configure_loop3 addrs6 now len6 link at1
-    else
-      let link1 ←
+    let c ← Array.index_usize addrs6 j
+    let i ←
+      fictionet_layer_link.nd.Nd.own_place
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        link.nd c.address
+    let link1 ←
+      if i = link.nd.own_len
+      then
         fictionet_layer_link.discovery.Link.request
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-          link now (fictionet_interface_packets.AddressRequest.Withdraw
-          o.address)
-      Stack.configure_loop3 addrs6 now len6 link1 «at»
-  else
-    ok (link.medium, link.receive_limit, link.device_mtu, link.address,
-      link.addresses, link.addresses_len, link.ipv4_broadcasts,
-      link.broadcasts_capacity, link.broadcasts_len, link.neighbours,
-      link.neighbours_used, link.neighbour_hint, link.keep_ms,
-      link.unreachable_ms, link.resolution_serial, link.nd.own, link.nd.own_len, link.nd.cache,
-      link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
-      link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu,
-      link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,
-      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.router_told,
-      link.nd.router_next, link.nd.dests, link.nd.enabled, link.nd.enabled_at,
-      link.nd.rs_delay, link.nd.last_rs, link.nd.ns_unheld, link.nd.dest_next,
-      link.owed, link.owed_start, link.owed_len, link.owed_up,
-      link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
-      link.due, link.arp_due, link.deferred, link.last_deferral,
-      link.prior_deferral)
+          link now (fictionet_interface_packets.AddressRequest.Install
+          c.address false none none)
+      else ok link
+    let j1 ← j + 1#usize
+    Stack.configure_loop3 addrs6 now len6 link1 j1
+  else ok link
   ) := by
-  exact Stack.configure_loop3.eq_def addrs6 now len6 link «at»
+  exact Stack.configure_loop3.eq_def addrs6 now len6 link j
 
 end StackEffect
