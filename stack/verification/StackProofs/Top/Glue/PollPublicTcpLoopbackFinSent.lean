@@ -118,6 +118,7 @@ structure LoopbackFinSentReadback (before after : LoopbackTcpRow) : Prop where
   flightCall : flight.Flight.record_fin eRef eMut before.flight 20#u64 false = ok after.flight
   r1 : after.incarnation.retrans.r1_advised = before.incarnation.retrans.r1_advised ∨
     after.incarnation.retrans.r1_advised = false
+  ackTimer : after.incarnation.timers.ack = seq.FAR
   persist : after.incarnation.timers.persist = seq.FAR
   timeWait : after.incarnation.timers.time_wait = before.incarnation.timers.time_wait
   idleTimer : after.incarnation.timers.idle = before.incarnation.timers.idle
@@ -442,6 +443,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
         rw [flight9, karnFlight]
         exact flightRun
       r1 := ?_
+      ackTimer := ackTimer9
       persist := ?_
       timeWait := ?_
       idleTimer := ?_ }
