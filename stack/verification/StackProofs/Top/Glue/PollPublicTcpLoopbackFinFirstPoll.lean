@@ -63,7 +63,7 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
 /-- From the exact state returned by the final echo ACK poll, run native client
 close and one actual public poll. The sole emitted frame is the native
 checksum-valid 40-byte IPv4 FIN|ACK. -/
-theorem bare_ip_loopback_tcp_first_close_poll
+theorem bare_ip_loopback_tcp_first_close_poll_operative
     {ifc : iface.InterfaceOf R0 MB0} {input : AppVecSockets} {pkt : Slice U8} {host : AppVecTcpHost}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (last : LoopbackTcpEchoFifthPoll ifc input pkt host server client extra)
@@ -72,7 +72,7 @@ theorem bare_ip_loopback_tcp_first_close_poll
     (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory last.socketsAfter.tcp handle = ok (.Ok 1#usize))
     (established : client.incarnation.state = .Established) (owned : client.orphaned = false)
     (noFin : client.incarnation.send.fin = .None) (noReports : client.reports.pending = false)
-    (ready : LoopbackFinReady (loopbackClientCloseRow client))
+    (ready : LoopbackFinOperativeReady (loopbackClientCloseRow client))
     (clock : last.socketsAfter.tcp.host.clock = 0#u64)
     (tcpNow : last.socketsAfter.tcp.now = 0#u64)
     (turn : last.socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra)
@@ -95,7 +95,7 @@ theorem bare_ip_loopback_tcp_first_close_poll
   have close := loopback_native_client_close ss server client extra handle entry last.rows entryAt lookup
     established owned noFin ready.idle ready.sendEmpty noReports clock tcpNow ready.now
   obtain ⟨sent, sequence, acknowledgment, sequenceWire, acknowledgmentWire, fin, sentOwes,
-    wakeAfter, prepare, emit⟩ := loopback_native_client_fin_host_with_wake closed.tcp.host server queued
+    wakeAfter, prepare, emit⟩ := loopback_native_client_fin_host_operative closed.tcp.host server queued
       extra ready rfl clock turn owed deferred serverWake serverQuiet spareQuiet
   have wake : 0#u64 < sent.incarnation.timers.wake := wakeAfter retrans timeWait idleTimer rto
   let chosen := loopbackFinPrepared closed.tcp.host queued 1#usize
@@ -149,6 +149,37 @@ theorem bare_ip_loopback_tcp_first_close_poll
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto
     source := src, destination := dst, payload, sequenceWire, acknowledgmentWire }⟩
 
+theorem bare_ip_loopback_tcp_first_close_poll
+    {ifc : iface.InterfaceOf R0 MB0} {input : AppVecSockets} {pkt : Slice U8} {host : AppVecTcpHost}
+    {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    (last : LoopbackTcpEchoFifthPoll ifc input pkt host server client extra)
+    (handle : sockets.TcpHandle) (entry : sockets.TcpEntry)
+    (entryAt : last.socketsAfter.tcp.entries.val[1]? = some entry)
+    (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory last.socketsAfter.tcp handle = ok (.Ok 1#usize))
+    (established : client.incarnation.state = .Established) (owned : client.orphaned = false)
+    (noFin : client.incarnation.send.fin = .None) (noReports : client.reports.pending = false)
+    (ready : LoopbackFinReady (loopbackClientCloseRow client))
+    (clock : last.socketsAfter.tcp.host.clock = 0#u64)
+    (tcpNow : last.socketsAfter.tcp.now = 0#u64)
+    (turn : last.socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra)
+    (owed : last.socketsAfter.tcp.host.owed_len = 0#usize)
+    (deferred : last.socketsAfter.tcp.host.deferred_mask = 0#u8)
+    (reports : last.socketsAfter.tcp.host.reports_owed = false)
+    (retrans : client.incarnation.timers.retransmit = seq.FAR)
+    (timeWait : 0#u64 < client.incarnation.timers.time_wait) (idleTimer : 0#u64 < client.incarnation.timers.idle)
+    (rto : 0#u64 < rtoMs client)
+    (serverWake : 0#u64 < server.incarnation.timers.wake) (serverQuiet : server.owes = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (pending : last.socketsAfter.tcp.pending = false)
+    (now : ifc.now = loopbackZeroInstant) (unchanged : ifc.changed = false)
+    (synced : last.socketsAfter.config_gen = ifc.stack.config_gen)
+    (udpErr : last.socketsAfter.udp.udp.send_error = none) (udpCount : last.socketsAfter.udp.count = 0#usize) :
+    Nonempty (LoopbackTcpFirstClosePoll ifc last.socketsAfter handle server client extra) :=
+  bare_ip_loopback_tcp_first_close_poll_operative last handle entry entryAt lookup established owned noFin
+    noReports ready.toOperative clock tcpNow turn owed deferred reports retrans timeWait idleTimer rto
+    serverWake serverQuiet spareQuiet pending now unchanged synced udpErr udpCount
+
+#print axioms bare_ip_loopback_tcp_first_close_poll_operative
 #print axioms bare_ip_loopback_tcp_first_close_poll
 
 end StackGlue.Poll
