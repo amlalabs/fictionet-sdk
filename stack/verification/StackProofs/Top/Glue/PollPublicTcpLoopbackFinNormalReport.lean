@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckIngress
 import TcpLayer.Effect.Conn.TakeReport
 import TcpLayer.Effect.Conn.RefreshHasReport
+import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportLoop
 import TcpLayer.Effect.Tcp.TcpReportOf
@@ -34,6 +35,26 @@ structure LoopbackSoleNormalReport (row : LoopbackTcpRow) : Prop where
 
 def loopbackNormalReportDrainedRow (row : LoopbackTcpRow) : LoopbackTcpRow :=
   { row with reports := { row.reports with close := .None, pending := false } }
+
+theorem LoopbackLastAckRowReadback.soleNormalReport {before after : LoopbackTcpRow}
+    (readback : LoopbackLastAckRowReadback before after)
+    (urgent : before.reports.urgent = false) (icmp : before.reports.icmp.active = false)
+    (retransmission : before.reports.r1 = false) (abandoned : before.reports.abandoned = 0#u64) :
+    LoopbackSoleNormalReport after := by
+  constructor <;> rw [readback.reports] <;> assumption
+
+/-- The actual drained Closed row is quiet when the original row had no
+pending reset. The original generation survives both native calls. -/
+theorem LoopbackLastAckRowReadback.drainedQuiet {before after : LoopbackTcpRow}
+    (readback : LoopbackLastAckRowReadback before after) (reset : before.reset = .None) :
+    let row := loopbackNormalReportDrainedRow after
+    row.reset = .None ∧ row.generation = before.generation ∧
+      row.incarnation.timers.wake = seq.FAR ∧ row.owes = false := by
+  dsimp only
+  exact ⟨readback.reset.trans reset, readback.generation,
+    congrArg conn.Timers.wake (readback.timers.trans conn.Timers.NONE_eq),
+    by rw [show (loopbackNormalReportDrainedRow after).owes = after.owes from rfl,
+      readback.owes, reset]; rfl⟩
 
 def loopbackNormalReportHost (host : AppVecTcpHost) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) : AppVecTcpHost :=

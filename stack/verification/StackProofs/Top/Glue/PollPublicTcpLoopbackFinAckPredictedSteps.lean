@@ -27,7 +27,7 @@ def loopbackPredictedFinAckInput (row : LoopbackTcpRow) (seg : arrive.Seg) (offe
 
 /-- Flight acknowledgment and exact sequence readback before window/timer
 settlement in the real native predicted FIN ACK path. -/
-theorem loopback_native_predicted_fin_advance
+private theorem predicted_fin_advance_with_row_frame
     (row : LoopbackTcpRow) (seg : arrive.Seg) (offered : U64) (ready : LoopbackFinAdvancingAckReady row)
     (empty : row.send_buffer.len = 0#usize) :
     let input := loopbackPredictedFinAckInput row seg offered
@@ -41,7 +41,8 @@ theorem loopback_native_predicted_fin_advance
       z.incarnation.agreed = row.incarnation.agreed ∧ z.send_buffer.len = 0#usize ∧
       z.incarnation.has_rx_ack_window = true ∧ z.incarnation.last_rx_ack_window = seg.window ∧
       z.incarnation.idle = row.incarnation.idle ∧ z.now = row.now ∧
-      TcpLayerArrive.AdvanceUnaFlightPost bRef bMut eRef eMut { input with recovery_exit := none } z ack := by
+      TcpLayerArrive.AdvanceUnaFlightPost bRef bMut eRef eMut { input with recovery_exit := none } z ack ∧
+      z.reports = row.reports ∧ z.reset = row.reset ∧ z.generation = row.generation := by
   let raw := loopbackPredictedFinAckInput row seg offered
   let input : LoopbackTcpRow := { raw with recovery_exit := none }
   let ack := row.incarnation.send.max
@@ -61,8 +62,10 @@ theorem loopback_native_predicted_fin_advance
       max row.incarnation.send.una.val (row.incarnation.send.iss.val + 1) < _
     rw [ready.fin, Nat.min_eq_right (Nat.le_of_lt advanced), Nat.sub_eq_zero_of_le (Nat.le_max_left ..)]
     exact Nat.two_pow_pos _
-  obtain ⟨z, run, state, flight, _, _, _, idle, _, _, _, _, hasWindow, window, clock, _, _, _, _, _, _,
-    agreed, _, _, _, _, _, _, una, next, max, sendWindow, wl1, wl2, _, fin, _, _, len, _, recv, _⟩ :=
+  obtain ⟨z, run, state, flight, _, _, _, idle, _, _, _, _, hasWindow, window, clock, _,
+    _, _, _, _, _, agreed, _, _, _, _, _, _, una, next, max, sendWindow, wl1, wl2, _,
+    fin, _, _, len, _, recv, _, _, _, _, _, _, _, _, reset, _,
+    _, _, _, _, _, _, generation, _, _, _, _, _, _, _, reports, _⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) input ack seg.stamps false
       ready.coldMask ready.sendRing ready.flight.bounds ready.sacked ready.issSpace issBound
@@ -82,7 +85,37 @@ theorem loopback_native_predicted_fin_advance
     rw [TcpEffect.advance_una_eq]
     exact run
   exact ⟨z, call, state, una, sendNext, max, sendWindow, wl1, wl2, fin, recv, agreed, emptyAfter,
-    hasWindow, window, idle, clock, flight⟩
+    hasWindow, window, idle, clock, flight, reports, reset, generation⟩
+
+theorem loopback_native_predicted_fin_advance
+    (row : LoopbackTcpRow) (seg : arrive.Seg) (offered : U64) (ready : LoopbackFinAdvancingAckReady row)
+    (empty : row.send_buffer.len = 0#usize) :
+    let input := loopbackPredictedFinAckInput row seg offered
+    let ack := row.incarnation.send.max
+    ∃ z, arrive.Conn.advance_una bRef bMut eRef eMut input ack seg.stamps = ok z ∧
+      z.incarnation.state = row.incarnation.state ∧
+      z.incarnation.send.una = ack ∧ z.incarnation.send.next = ack ∧ z.incarnation.send.max = ack ∧
+      z.incarnation.send.window = row.incarnation.send.window ∧
+      z.incarnation.send.wl1 = row.incarnation.send.wl1 ∧ z.incarnation.send.wl2 = row.incarnation.send.wl2 ∧
+      z.incarnation.send.fin = row.incarnation.send.fin ∧ z.incarnation.recv = row.incarnation.recv ∧
+      z.incarnation.agreed = row.incarnation.agreed ∧ z.send_buffer.len = 0#usize ∧
+      z.incarnation.has_rx_ack_window = true ∧ z.incarnation.last_rx_ack_window = seg.window ∧
+      z.incarnation.idle = row.incarnation.idle ∧ z.now = row.now ∧
+      TcpLayerArrive.AdvanceUnaFlightPost bRef bMut eRef eMut { input with recovery_exit := none } z ack := by
+  obtain ⟨z, call, state, una, next, max, window, wl1, wl2, fin, recv, agreed, emptyAfter,
+    hasWindow, advertised, idle, clock, flight, _⟩ :=
+    predicted_fin_advance_with_row_frame row seg offered ready empty
+  exact ⟨z, call, state, una, next, max, window, wl1, wl2, fin, recv, agreed, emptyAfter,
+    hasWindow, advertised, idle, clock, flight⟩
+
+/-- Exact row data retained by the native final ACK before draining. -/
+structure LoopbackLastAckRowReadback (before after : LoopbackTcpRow) : Prop where
+  reports : after.reports = { before.reports with close := .Normal, pending := true }
+  reset : after.reset = before.reset
+  generation : after.generation = before.generation
+  timers : after.incarnation.timers = conn.Timers.NONE
+  owes : after.owes = TcpLayerTopCloseSpec.resetOwes before.reset
+  now : after.now = before.now
 
 private theorem predicted_fin_window
     (row z : LoopbackTcpRow) (seg : arrive.Seg) (offered : U64)
@@ -104,7 +137,8 @@ private theorem predicted_fin_window
         wl1 := w.incarnation.send.wl1
         wl2 := w.incarnation.send.wl2 } ∧
       w.incarnation.state = z.incarnation.state ∧ w.incarnation.idle = z.incarnation.idle ∧
-      w.send_buffer = z.send_buffer ∧ w.incarnation.agreed = z.incarnation.agreed ∧ w.now = z.now := by
+      w.send_buffer = z.send_buffer ∧ w.incarnation.agreed = z.incarnation.agreed ∧ w.now = z.now ∧
+      w.reports = z.reports ∧ w.reset = z.reset ∧ w.generation = z.generation := by
   obtain ⟨win, l1, l2, mask, answered, outstanding, retrans, owes, call, _⟩ :=
     accept_ack_step4_take_window bRef bMut eRef eMut row row z seg row.incarnation.send.max offered
       (Nat.le_refl _) bound offeredValue rfl recv max window wl1 wl2
@@ -125,11 +159,11 @@ private theorem predicted_fin_window
       (row.incarnation.send.max ≤ z.incarnation.send.max)) = true := by rw [max]; simp [lo]
   have step : seq.lift_seq z.incarnation.recv.next seg.seq = ok z.incarnation.recv.next := by rw [recv]; exact sequence
   simp only [condition, ↓reduceIte, step, Std.bind_ok, h] at call
-  exact ⟨chosen, call, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨chosen, call, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- The advancing prediction's exact native calls through the FIN state
 transition, with no synthetic post-ACK row. -/
-theorem loopback_native_predicted_fin_ack_steps_with_report
+theorem loopback_native_predicted_fin_ack_steps_with_row_frame
     (row : LoopbackTcpRow) (seg : arrive.Seg) (ready : LoopbackFinAdvancingAckReady row)
     (empty : row.send_buffer.len = 0#usize)
     (sequence : seq.lift_seq row.incarnation.recv.next seg.seq = ok row.incarnation.recv.next)
@@ -146,15 +180,15 @@ theorem loopback_native_predicted_fin_ack_steps_with_report
         after.incarnation.agreed = row.incarnation.agreed) ∧
       (row.incarnation.state = .LastAck → step = .Drop ∧ after.incarnation.state = .Closed ∧
         after.incarnation.send.fin = .None ∧ after.reports.pending = true ∧ after.reports.close = .Normal ∧
-        after.incarnation.ack_owed = false) := by
+        after.incarnation.ack_owed = false ∧ LoopbackLastAckRowReadback row after) := by
   let ack := row.incarnation.send.max
   obtain ⟨z, advance, state, una, next, max, window, wl1, wl2, fin, recv, zAgreed, zEmpty, hasWindow, advertised,
-    _, _, _⟩ := loopback_native_predicted_fin_advance row seg offered ready empty
+    _, zNow, _, zReports, zReset, zGeneration⟩ := predicted_fin_advance_with_row_frame row seg offered ready empty
   have advanced : row.incarnation.send.una.val < ack.val := by
     change row.incarnation.send.una.val < row.incarnation.send.max.val
     rw [ready.unitFlight]
     omega
-  obtain ⟨y, windowRun, send, yState, _, yRing, yAgreed, _⟩ := predicted_fin_window row z seg offered
+  obtain ⟨y, windowRun, send, yState, _, yRing, yAgreed, yNow, yReports, yReset, yGeneration⟩ := predicted_fin_window row z seg offered
     recv max window wl1 wl2 hasWindow advertised (Nat.le_of_lt advanced) ready.recvBound offeredValue sequence
   have yUna : y.incarnation.send.una = ack := by rw [send]; exact una
   have yNext : y.incarnation.send.next = ack := by rw [send]; exact next
@@ -184,7 +218,35 @@ theorem loopback_native_predicted_fin_ack_steps_with_report
   · intro beforeState
     obtain ⟨drop, shape⟩ := (transition acked).2.2.1 (yState.trans (state.trans beforeState))
     rw [shape]
-    exact ⟨drop, rfl, rfl, rfl, rfl, rfl⟩
+    refine ⟨drop, rfl, rfl, rfl, rfl, rfl, ?_, yReset.trans zReset,
+      yGeneration.trans zGeneration, rfl, ?_, yNow.trans zNow⟩
+    · rw [yReports, zReports]
+    · rw [yReset, zReset]
+
+theorem loopback_native_predicted_fin_ack_steps_with_report
+    (row : LoopbackTcpRow) (seg : arrive.Seg) (ready : LoopbackFinAdvancingAckReady row)
+    (empty : row.send_buffer.len = 0#usize)
+    (sequence : seq.lift_seq row.incarnation.recv.next seg.seq = ok row.incarnation.recv.next)
+    (offered : U64)
+    (offeredValue : offered.val = seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val) :
+    let ack := row.incarnation.send.max
+    ∃ z y step after,
+      arrive.Conn.advance_una bRef bMut eRef eMut (loopbackPredictedFinAckInput row seg offered) ack seg.stamps = ok z ∧
+      arrive.Conn.take_window bRef bMut eRef eMut z z.incarnation.recv.next row.incarnation.send.una ack offered = ok y ∧
+      arrive.Conn.after_ack bRef bMut eRef eMut y = ok (step, after) ∧
+      (row.incarnation.state = .FinWait1 → step = .Go ∧ after.incarnation.state = .FinWait2 ∧
+        after.incarnation.send.una = ack ∧ after.incarnation.send.next = ack ∧
+        after.incarnation.send.fin = row.incarnation.send.fin ∧ after.send_buffer.len = 0#usize ∧
+        after.incarnation.agreed = row.incarnation.agreed) ∧
+      (row.incarnation.state = .LastAck → step = .Drop ∧ after.incarnation.state = .Closed ∧
+        after.incarnation.send.fin = .None ∧ after.reports.pending = true ∧ after.reports.close = .Normal ∧
+        after.incarnation.ack_owed = false) := by
+  obtain ⟨z, y, step, after, advance, window, run, first, last⟩ :=
+    loopback_native_predicted_fin_ack_steps_with_row_frame row seg ready empty sequence offered offeredValue
+  refine ⟨z, y, step, after, advance, window, run, first, ?_⟩
+  intro state
+  obtain ⟨drop, closed, fin, pending, normal, ack, _⟩ := last state
+  exact ⟨drop, closed, fin, pending, normal, ack⟩
 
 /-- The advancing prediction's exact native calls through the FIN state
 transition, with no synthetic post-ACK row. -/
@@ -213,6 +275,7 @@ theorem loopback_native_predicted_fin_ack_steps
   exact ⟨drop, closed, noFin, pending⟩
 
 #print axioms loopback_native_predicted_fin_advance
+#print axioms loopback_native_predicted_fin_ack_steps_with_row_frame
 #print axioms loopback_native_predicted_fin_ack_steps_with_report
 #print axioms loopback_native_predicted_fin_ack_steps
 

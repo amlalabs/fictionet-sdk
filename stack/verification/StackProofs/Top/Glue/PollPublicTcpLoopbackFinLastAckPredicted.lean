@@ -22,7 +22,7 @@ private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnIns
 /-- The final exact pure ACK acknowledges the outstanding server FIN.
 Native LastAck prediction closes the released row and marks its Normal
 close report pending. -/
-theorem loopback_native_predict_server_final_fin_ack
+theorem loopback_native_predict_server_final_fin_ack_with_row_frame
     (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
     (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
     (selected : tcpRows.row_mut host.rows slot = ok (some row, put))
@@ -39,7 +39,7 @@ theorem loopback_native_predict_server_final_fin_ack
     ∃ after : LoopbackTcpRow,
       after.incarnation.state = .Closed ∧ after.incarnation.send.fin = .None ∧
       after.reports.pending = true ∧ after.reports.close = .Normal ∧
-      after.incarnation.ack_owed = false ∧
+      after.incarnation.ack_owed = false ∧ LoopbackLastAckRowReadback row after ∧
       Tcp.take_predicted_state_ack vecTcpMemory host slot bytes 0#u64 =
         ok (some (.Row slot), { host with rows := put (some after), reports_owed := true }) := by
   let net := loopbackFinalAckNet
@@ -128,11 +128,11 @@ theorem loopback_native_predict_server_final_fin_ack
     rw [wire.segSequence]
     exact seqLift
   obtain ⟨z, y, step, after, advance, window, moved, _, outcome⟩ :=
-    loopback_native_predicted_fin_ack_steps_with_report row wire.seg ready empty seqRun 8185#u64 offeredValue
-  obtain ⟨drop, closed, fin, reportPending, reportNormal, noAckOwed⟩ := outcome state
+    loopback_native_predicted_fin_ack_steps_with_row_frame row wire.seg ready empty seqRun 8185#u64 offeredValue
+  obtain ⟨drop, closed, fin, reportPending, reportNormal, noAckOwed, rowFrame⟩ := outcome state
   subst step
   have selectedAgain : tcpRows.row_mut host.rows slot = ok (some row, put) := selected
-  refine ⟨after, closed, fin, reportPending, reportNormal, noAckOwed, ?_⟩
+  refine ⟨after, closed, fin, reportPending, reportNormal, noAckOwed, rowFrame, ?_⟩
   have blockLen : (5#usize : Usize) * 4#usize = ok 20#usize := loopback_echo_header_size
   rw [lenEq] at h20
   rw [TcpEffect.Tcp.take_predicted_state_ack_eq]
@@ -170,6 +170,32 @@ theorem loopback_native_predict_server_final_fin_ack
   simp only [noAckOwed, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair, reportPending]
   erw [← noAckOwed]
 
+theorem loopback_native_predict_server_final_fin_ack
+    (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
+    (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
+    (selected : tcpRows.row_mut host.rows slot = ok (some row, put))
+    (localPort remotePort : U16)
+    (ends : row.incarnation.ends =
+      { network := loopbackFinalAckNet, local_port := localPort, remote_port := remotePort })
+    (state : row.incarnation.state = .LastAck) (ready : LoopbackFinAdvancingAckReady row)
+    (reads : LoopbackFinAckPredictionReads row) (empty : row.send_buffer.len = 0#usize)
+    (bytes : Slice U8) (pos ack : U32)
+    (wire : LoopbackFinalAckWireFields bytes localPort remotePort pos ack 8185#u16)
+    (seqWire : seq.wire row.incarnation.recv.next = ok pos)
+    (seqLift : seq.lift_seq row.incarnation.recv.next pos = ok row.incarnation.recv.next)
+    (ackLift : seq.lift_seq row.incarnation.send.una ack = ok row.incarnation.send.max) :
+    ∃ after : LoopbackTcpRow,
+      after.incarnation.state = .Closed ∧ after.incarnation.send.fin = .None ∧
+      after.reports.pending = true ∧ after.reports.close = .Normal ∧
+      after.incarnation.ack_owed = false ∧
+      Tcp.take_predicted_state_ack vecTcpMemory host slot bytes 0#u64 =
+        ok (some (.Row slot), { host with rows := put (some after), reports_owed := true }) := by
+  obtain ⟨after, closed, fin, pending, normal, ackOwed, _, native⟩ :=
+    loopback_native_predict_server_final_fin_ack_with_row_frame host row slot put selected
+      localPort remotePort ends state ready reads empty bytes pos ack wire seqWire seqLift ackLift
+  exact ⟨after, closed, fin, pending, normal, ackOwed, native⟩
+
+#print axioms loopback_native_predict_server_final_fin_ack_with_row_frame
 #print axioms loopback_native_predict_server_final_fin_ack
 
 end StackGlue.Poll
