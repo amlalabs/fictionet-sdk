@@ -462,6 +462,79 @@ theorem admitted_routed_mixed_sequence_at_reached_clock
     obtain ⟨ctrlOut, final, liveOut, installedOut, unchangedOut, tail⟩ := ih liveMid installedMid unchangedMid
     exact ⟨ctrlOut, final, liveOut, installedOut, unchangedOut, .cons head tail⟩
 
+/-- The original empty-route trace keeps its native live state and public
+observations while obtaining header readiness from the reached lower drain. -/
+theorem admitted_empty_routes_interleaved_at_reached_clock
+    {bundleInitial initial : Layers} {deviceMtu : U32}
+    {bundle : AdmittedClockJoinedBundle R MB tcp udp
+      (tcpHostApiWithSettleOn TcpMem deviceMtu)
+      (UdpLayerTop.udpApiWithPull UdpMem (StackDriven.udpApi UdpMem))
+      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
+      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
+      (some (fun s => Last6Fresh (liveRoutes6 s) s))}
+    (tcpRows : RowsLawful TcpRows) (udpLaws : UdpStorageLaws UdpMem)
+    (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (tcpBufLw : PoolProofs.Lawful
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (tcpBufInj : BufferAsRefInjective
+      tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst)
+    (tcpRingWf : ∀ {t g₃ h₃ at_ row}, Rel₃ t g₃ h₃ →
+      layer.Rows.row TcpRows t.rows at_ = ok (some row) →
+      TcpLayerTopInv.RingWf tcpBufLw row.send_buffer ∧
+        TcpLayerTopInv.RingWf tcpBufLw row.recv_buffer)
+    (laws : RouteLifecycleBatchLaws R MB tcp udp deviceMtu false Rel₁ Rel₂ Rel₃ Rel₄
+      (fun sk => UdpSocketTableInv udp sk.udp))
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    (copyValid : ∀ {source copied : Stack R MB} {log history},
+      Rel₂ source.ip log history → Stack.copied source = ok copied → StackUdpSourcesValid copied)
+    (sizeBound : fictionet_layer_link.HEADER.val + b₂ ≤ Usize.max)
+    (ipHeaderBound : b₂ ≤ U32.max)
+    (linkMediumStable : ∀ {before after log₁ hist₁ log₂ hist₂},
+      Rel₁ before log₁ hist₁ → Rel₁ after log₂ hist₂ → after.medium = before.medium)
+    (ipPayloadFits : ∀ {ip log history}, Rel₂ ip log history → IpPayloadFitsMtu ip)
+    (bareIpMtus : ∀ {link ip l₁ h₁ l₂ h₂}, link.medium = .Ip →
+      Rel₁ link l₁ h₁ → Rel₂ ip l₂ h₂ →
+      link.device_mtu.val = ip.host.config.mtu.val ∧ link.nd.link_mtu.val = ip.host.config.mtu.val)
+    (ethCoherent : ∀ {link : StackDriven.LinkState} {log : List E₁} {history : List PollLinkEv},
+      link.medium = fictionet_layer_link.Medium.Ethernet →
+      Rel₁ link log history → LinkLayerArp.LinkCoherent link)
+    {start out : State} {control : Control} {joined : Layers}
+    (live : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+        (AdmittedRouteLifecycleStagedLive bundle laws.linkLaws (fun sk => UdpSocketTableInv udp sk.udp))
+      initial start.ifaceState start.sockets control joined)
+    (installed : InstalledContextRoutes start.ifaceState)
+    (unchanged : start.ifaceState.changed = false)
+    (empty : EmptyContextRoutes start.ifaceState.cx)
+    (seq : EmptyRoutePublicSequence driver tcp udp start out) :
+    ∃ controlOut final,
+      PublicRoutedMixedSequenceObservations driver tcp udp start out ∧
+      EmptyContextRoutes out.ifaceState.cx ∧
+      InstalledContextRoutes out.ifaceState ∧ out.ifaceState.changed = false ∧
+      UdpSocketTableInv udp out.sockets.udp ∧
+      PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+        (AdmittedNativeEmptyRoutesStagedLive bundle laws.linkLaws)
+        initial out.ifaceState out.sockets controlOut final ∧
+      RelatedByRows TcpRows out.ifaceState out.sockets controlOut final ∧
+      PollReach tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false) initial final ∧
+      (∃ l h, Rel₂ out.ifaceState.stack.ip l h) := by
+  obtain ⟨controlOut, final, liveOut, installedOut, changedOut, observes⟩ :=
+    admitted_routed_mixed_sequence_at_reached_clock tcpRows udpLaws tcpEntriesLaw tcpBufLw tcpBufInj
+      tcpRingWf laws entries copyValid sizeBound ipHeaderBound linkMediumStable ipPayloadFits bareIpMtus
+      ethCoherent live installed unchanged seq.toRoutedMixed
+  have emptyOut := (seq.keepsEmptyContext empty unchanged).1
+  have ipEq : final.lower.upper = out.ifaceState.stack.ip := by rw [liveOut.related.2]; rfl
+  have ipLive := emptyRoutes_staged_outer_ip_live liveOut.startLive.2.2.2 ipEq
+  have nativeLive : PollLiveStateByRows tcp udp (openPollAddressedConfigApi tcp udp deviceMtu false)
+      (AdmittedNativeEmptyRoutesStagedLive bundle laws.linkLaws)
+      initial out.ifaceState out.sockets controlOut final :=
+    PollLiveStateByRows.of_parts liveOut.related liveOut.prior liveOut.ifaceInvariants liveOut.quiet
+      ⟨liveOut.startLive.1, liveOut.startLive.2.1, emptyOut, liveOut.startLive.2.2.2⟩
+  exact ⟨controlOut, final, observes, emptyOut, installedOut, changedOut, liveOut.startLive.2.2.1,
+    nativeLive, liveOut.related, liveOut.prior, ipLive⟩
+
 /-- Arbitrary interleaved `PublicRoutedMixedSequence` starting from
 `InterfaceOf.new` and `SocketSet.new` preserves
 `AdmittedRouteLifecycleStagedLive`, `InstalledContextRoutes`, `changed = false`,
@@ -580,6 +653,7 @@ end RoutedMixedSequenceInduction
 
 #print axioms admitted_routed_mixed_step
 #print axioms admitted_routed_mixed_sequence_at_reached_clock
+#print axioms admitted_empty_routes_interleaved_at_reached_clock
 #print axioms admitted_routed_mixed_sequence
 
 end StackGlue.Poll

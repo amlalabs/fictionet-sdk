@@ -223,6 +223,52 @@ theorem PublicRoutedMixedSequence.snoc {deviceMtu : U32} {s₁ s₂ s₃ : State
     PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu pollAdmission s₁ s₃ :=
   PublicRoutedMixedSequence.append p (.cons step (.nil _))
 
+/-- Replay the original empty-route call domain with the native configure
+and poll calls, using the original states and poll results. -/
+theorem EmptyRoutePublicSequence.toRoutedMixed {deviceMtu : U32} {start out : State}
+    (sequence : EmptyRoutePublicSequence driver tcp udp start out) :
+    PublicRoutedMixedSequence.WithPollAdmission driver tcp udp deviceMtu (fun _ _ => True) start out := by
+  induction sequence with
+  | nil state => exact .nil state
+  | cons step _ tail =>
+    cases step with
+    | configure addressing applied _ ran devEq socketsEq =>
+      exact .cons (.configure addressing applied ran devEq socketsEq) tail
+    | poll timestamp answer ran =>
+      exact .cons (.poll timestamp answer trivial ran) tail
+
+/-- Accepted empty-route configurations and completed polls preserve the
+original context route restriction at a settled public boundary. -/
+theorem EmptyRoutePublicSequence.keepsEmptyContext {start out : State}
+    (sequence : EmptyRoutePublicSequence driver tcp udp start out)
+    (empty : EmptyContextRoutes start.ifaceState.cx)
+    (settled : start.ifaceState.changed = false) :
+    EmptyContextRoutes out.ifaceState.cx ∧ out.ifaceState.changed = false := by
+  induction sequence with
+  | nil _ => exact ⟨empty, settled⟩
+  | cons step _ tail =>
+    cases step with
+    | configure addressing applied hEmpty ran _ _ =>
+      cases applied with
+      | false =>
+        have same := iface_configure_false_eq ran
+        exact tail (same ▸ empty) (same ▸ settled)
+      | true =>
+        unfold iface.InterfaceOf.configure at ran
+        obtain ⟨⟨applied, stack⟩, _, ran⟩ := Library.bind_ok_inv ran
+        simp only [Std.uncurry_apply_pair] at ran
+        cases applied with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at ran
+          cases (Library.ok_pair_inj ran).1
+        | true =>
+          simp only [↓reduceIte] at ran
+          have after := (Library.ok_pair_inj ran).2
+          exact tail (after ▸ hEmpty rfl) (after ▸ rfl)
+    | poll timestamp answer ran =>
+      obtain ⟨_, same, after⟩ := poll_keeps_installed_routes settled ran
+      exact tail (same.symm ▸ empty) after
+
 /-- Embed any empty-route mixed step verbatim into `PublicRoutedMixedStep`. -/
 theorem PublicRoutedMixedStep.of_mixed_step {deviceMtu : U32} {before after : State}
     (step : PublicMixedLifecycleStep driver tcp udp deviceMtu before after) :
@@ -516,6 +562,8 @@ theorem InstalledContextRoutes.of_stack_and_addr_eq {s₁ s₂ : iface.Interface
 
 end RoutedMixedTraceAndObservations
 
+#print axioms EmptyRoutePublicSequence.toRoutedMixed
+#print axioms EmptyRoutePublicSequence.keepsEmptyContext
 #print axioms PublicRoutedMixedSequence.append
 #print axioms PublicRoutedMixedSequence.snoc
 #print axioms PublicRoutedMixedStep.of_mixed_step
