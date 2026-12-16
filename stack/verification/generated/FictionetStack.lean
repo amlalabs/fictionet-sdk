@@ -135,6 +135,7 @@ public import FictionetStack.Groups.iface_InterfaceOf_context_ref
 public import FictionetStack.Groups.iface_InterfaceOf_addressing
 public import FictionetStack.Groups.iface_InterfaceOf_configure
 public import FictionetStack.Groups.iface_InterfaceOf_set_addressing
+public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public import FictionetStack.Groups.NoTransports
 public import FictionetStack.Groups.Upper_pull_default
 public import FictionetStack.Groups.Upper_too_big_taken_default

@@ -8,7 +8,9 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.SourceCheck
+public import FictionetLayerUdp.Groups.same_family
 public import FictionetLayerUdp.Groups.WaitV6
+public import FictionetLayerUdp.Groups.unspecified
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.unspecified_source
@@ -92,24 +94,11 @@ def Udp.unsendable
         then ok (false, false, fits1)
         else
           do
-          let (e, withdrawn) ←
-            match m.entry with
-            | Entry.Outbound _ sc _ _ _ =>
-              do
-              let b4 ←
-                match sc with
-                | SourceCheck.Unchecked => ok false
-                | SourceCheck.Held => ok false
-                | SourceCheck.Unspecified => ok false
-                | SourceCheck.Revoked => ok false
-                | SourceCheck.Withdrawn => ok true
-              ok (m.entry, b4)
-            | Entry.Datagram _ _ _ => ok (m.entry, false)
-          let b4 ←
-            Udp.held_source memoryMemoryInst self { m with entry := e }
-          let b5 ←
-            Udp.awaits_source memoryMemoryInst self { m with entry := e }
-          ok (b4, b5, fits1 && withdrawn)
+          let b4 ← same_family m.local m.remote
+          let b5 ← unspecified m.local
+          let b6 ← Udp.held_source memoryMemoryInst self m
+          let b7 ← Udp.awaits_source memoryMemoryInst self m
+          ok (b6, b7, fits1 && (b4 && (¬ b5)))
       ok (self, b1, b2, b3)
   if waits
   then

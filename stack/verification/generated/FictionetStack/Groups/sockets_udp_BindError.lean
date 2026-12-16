@@ -26,6 +26,8 @@ inductive sockets.udp.BindError where
 | InvalidHandle : sockets.udp.BindError
 | InvalidState : sockets.udp.BindError
 | Unaddressable : sockets.udp.BindError
+| InUse : sockets.udp.BindError
+| NotLocal : sockets.udp.BindError
 
 /-- [fictionet_stack::sockets::udp::{impl core::clone::Clone for fictionet_stack::sockets::udp::BindError}::clone]:
     Source: 'stack/src/sockets/udp.rs'
