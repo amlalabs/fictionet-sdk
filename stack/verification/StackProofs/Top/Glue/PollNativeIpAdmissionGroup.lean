@@ -128,7 +128,9 @@ private theorem recheck_igmp {clock : U64} {bytes : List UInt8} {datagram : Ipv4
       (view.hop4 clock bytes).map fun next => ⟨natBytes 4 next.val, bytes, 0⟩ :=
     ite_eq_left ⟨sound, clean, admits⟩
   have direct : view.hop4 clock bytes = some group := by
-    rw [IpAdmissionView.hop4, group', hop4WithStatic]
+    rw [IpAdmissionView.hop4, group', IpAdmissionView.nextHop4, hop4WithStatic]
+    split
+    · rfl
     refine ite_eq_left ?_
     rw [direct4, (IpLayerV4.multicast4_natBytes group).mpr toGroup, Bool.or_true, Bool.true_or]
   refine ⟨?_, proto'.trans protocol, source', group'⟩

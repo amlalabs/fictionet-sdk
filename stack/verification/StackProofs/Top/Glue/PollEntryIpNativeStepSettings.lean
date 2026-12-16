@@ -32,7 +32,7 @@ theorem trans (later : third.SameSettings second) (earlier : second.SameSettings
 
 theorem settings (same : second.SameSettings first) (c₀ : Config) :
     second.settings c₀ = first.settings c₀ := by
-  simp only [IpEvolvedState.settings, same.anyIp, same.timeout4]
+  simp only [IpEvolvedState.settings, same.anyIp, same.leastTimeout4]
 
 /-- With the same default router, IPv4 addresses and IPv6 table too, it is the same host. -/
 theorem hostConfig (same : second.SameSettings first) {c₀ : Config}

@@ -456,13 +456,15 @@ theorem configure6_step (rel : IpConfigRel hosts ctor ip g₂ h₂)
       body.step_staged (fun _ h => IpConfigEv.noConfusion h) hst hb' howed'⟩⟩
 
 theorem next_hop4_lookup (rel : IpConfigRel hosts ctor ip g₂ h₂) (src dst : U32) (tos : U8) (now : U64) :
-    ∃ staticGateway : Option U32,
+    ∃ (taken : Bool) (staticGateway : Option U32),
+      v4.Host.any_ip_ours4 (StackEffect.Tx.ipMem R MB) ip.host src = ok taken ∧
       LongestPrefixRoute4
         ((liveRoutes4 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
-        ok (hop4WithStatic ip.host.config (liveAddrs4 ip) (redirOf ip.host) staticGateway src dst tos) := by
-  obtain ⟨_, _, body⟩ := rel; exact ip_next_hop4_live_lookup body.bounds src dst tos now
+        ok (if taken && takenDirect4 (liveAddrs4 ip) src dst then some dst
+          else hop4WithStatic ip.host.config (liveAddrs4 ip) (redirOf ip.host) staticGateway src dst tos) := by
+  obtain ⟨_, _, body⟩ := rel; exact ip_next_hop4_live_taken_lookup body.bounds src dst tos now
 
 theorem next_hop6_lookup (rel : IpConfigRel hosts ctor ip g₂ h₂) (dst : U128) (now : U64) :
     ∃ staticGateway : Option U128,

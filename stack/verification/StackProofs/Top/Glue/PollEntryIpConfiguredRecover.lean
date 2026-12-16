@@ -157,6 +157,7 @@ theorem next_hop4_lookup
       Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
         ok (hop4WithStatic c e4 (redirOf ip.host) staticGateway src dst tos) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup live.inv.bounds src dst tos now
+    (.of_off _ (by rw [live.inv.cfgEq]; exact live.inv.anyIpOff) _)
   have he4 : liveAddrs4 ip = e4 := by
     obtain ⟨s4, hs4, _, ht4⟩ := live.inv.addr4
     have : s4 = ip.host.v4.to_slice := Result.ok_injective hs4.symm

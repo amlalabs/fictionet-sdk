@@ -304,6 +304,7 @@ theorem native_v4_echo
         have : data1.length ≤ 65535 := by omega
         have : (65563 : Nat) ≤ Usize.max := by clear * -; scalar_tac
         omega)
+      (own_source4_of_held hinv.addr4 hloc_d)
     have hdir_run : IpEffect.directEchoReply mem s.host h req data = ok h' := by
       have hsource := IpLayerSendsFrom.sends_from4_local mem s.host hs4 hs4le hs4eq hloc_d
       unfold IpEffect.directEchoReply; rw [hbforb, bind_ok]
@@ -334,6 +335,7 @@ theorem native_v4_echo
     · rcases hfail with hbig | noHop | hfull
       · omega
       · obtain ⟨hop, configured, run⟩ := hinv.next_hop4_lookup h.destination h.source 0#u8 s.host.now
+          (own_source4_of_held hinv.addr4 hloc_d)
         have empty : hop = none := by rw [noHop] at run; exact (Result.ok_injective run).symm
         subst hop
         obtain ⟨sg, hlpm, hhop_n⟩ := configured

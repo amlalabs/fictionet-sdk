@@ -73,14 +73,44 @@ theorem IpLiveBounds.of_ipInv {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   exact ⟨hinv.memLaws, hv4, hv6, by rw [hinv.routes4Empty]; decide, by rw [hinv.routes6Empty]; decide,
     hinv.sixLen, hMtuLo, hMtuHi, hMtu6Lo, hMtu6Hi, hinv.icmpCountHalf⟩
 
-theorem ip_next_hop4_live_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (src dst : U32) (tos : U8) (now : U64) :
+/-- A live address of the host is its own source, with `any_ip` on or off. -/
+theorem own_source4_of_live {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) {src : U32}
+    (held : (liveAddrs4 ip).any (fun c => decide (c.address = src)) = true) :
+    OwnSource4 (StackEffect.Tx.ipMem R MB) ip.host src :=
+  .of_held _ _ ip.host.v4.to_slice ip.host.routes4.to_slice rfl
+    (by simpa [Array.to_slice, Slice.length] using hb.v4Len) rfl _
+    (by simpa only [Array.val_to_slice, liveAddrs4] using held)
+
+/-- The next hop from any source, at either setting of `any_ip`: from an address the host
+only takes in, itself and the host's networks are on-link. -/
+theorem ip_next_hop4_live_taken_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (src dst : U32) (tos : U8) (now : U64) :
+    ∃ (taken : Bool) (staticGateway : Option U32),
+      v4.Host.any_ip_ours4 (StackEffect.Tx.ipMem R MB) ip.host src = ok taken ∧
+      LongestPrefixRoute4 ((liveRoutes4 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
+        dst.bv now.val (staticGateway.map UScalar.bv) ∧
+      Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
+        ok (if taken && takenDirect4 (liveAddrs4 ip) src dst then some dst
+          else hop4WithStatic ip.host.config (liveAddrs4 ip) (redirOf ip.host) staticGateway src dst tos) := by
+  have fits : ip.host.v4_len.val ≤ ip.host.v4.to_slice.length := by
+    simpa [Array.to_slice, Slice.length] using hb.v4Len
+  obtain ⟨taken, ours, _⟩ := IpLayerRoutes.any_ip_ours4_rfc (StackEffect.Tx.ipMem R MB) ip.host
+    ip.host.v4.to_slice ip.host.routes4.to_slice rfl rfl fits src
+  obtain ⟨sg, _, hlpm, hspec⟩ := next_hop4_for_at_static_taken_spec (StackEffect.Tx.ipMem R MB) ip.host
+    ip.host.v4.to_slice ip.host.routes4.to_slice rfl fits rfl src dst tos now ours
+  obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
+  refine ⟨taken, sg, ours, by simpa only [Array.val_to_slice, liveRoutes4] using hlpm, ?_⟩
+  rw [hrun, heq]; simp only [Array.val_to_slice, liveAddrs4]
+  rfl
+
+theorem ip_next_hop4_live_lookup {ip : StackDriven.IpState R MB} (hb : IpLiveBounds ip) (src dst : U32) (tos : U8) (now : U64)
+    (own : OwnSource4 (StackEffect.Tx.ipMem R MB) ip.host src) :
     ∃ staticGateway : Option U32,
       LongestPrefixRoute4 ((liveRoutes4 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
         ok (hop4WithStatic ip.host.config (liveAddrs4 ip) (redirOf ip.host) staticGateway src dst tos) := by
   obtain ⟨sg, hlpm, hspec⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem R MB) ip.host
-    ip.host.v4.to_slice ip.host.routes4.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hb.v4Len) rfl src dst tos now
+    ip.host.v4.to_slice ip.host.routes4.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hb.v4Len) rfl src dst tos now own
   obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
   refine ⟨sg, by simpa only [Array.val_to_slice, liveRoutes4] using hlpm, ?_⟩
   rw [hrun, heq]; simp only [Array.val_to_slice, liveAddrs4]
@@ -502,9 +532,11 @@ theorem ipv4_replace_and_route_native_witness {R MB : Usize}
     have hgw0 : ip₀.host.config.gateway4 = oldGw4 := hGw
     constructor
     · obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup hb oldCidr4.address dstOffLink 0#u8 now
+        (own_source4_of_live hb (by rw [hV4]; decide))
       have hsg : sg = none := by cases sg with | none => rfl | some _ => simp [LongestPrefixRoute4, liveRoutes4, hR4] at hlpm
       rw [hrun, hsg, hV4, hred0, hop4_indep_cfg, hgw0, ok.injEq]; decide
     · obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup hb oldCidr4.address dstRouted 0#u8 now
+        (own_source4_of_live hb (by rw [hV4]; decide))
       have hsg : sg = none := by cases sg with | none => rfl | some _ => simp [LongestPrefixRoute4, liveRoutes4, hR4] at hlpm
       rw [hrun, hsg, hV4, hred0, hop4_indep_cfg, hgw0, ok.injEq]; decide
   · intro now hnowLt
@@ -512,16 +544,19 @@ theorem ipv4_replace_and_route_native_witness {R MB : Usize}
     have hgw5' : ip₅.host.config.gateway4 = newGw4 := hgw5
     refine ⟨?_, ?_, ?_⟩
     · obtain ⟨sg, _, hrun⟩ := ip_next_hop4_live_lookup hb5 newCidr4.address dstOnLinkNew 0#u8 now
+        (own_source4_of_live hb5 (by rw [hv5]; decide))
       rw [hrun, hv5, hred5', hop4_indep_cfg, hgw5', ok.injEq]
       have hdir : direct4 (hostOf (dummyCfg newGw4) [newCidr4] [] [] []) (natBytes 4 newCidr4.address.val) (natBytes 4 dstOnLinkNew.val) = true := by decide
       simp [hop4WithStatic, hdir]
     · obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup hb5 newCidr4.address dstOffLink 0#u8 now
+        (own_source4_of_live hb5 (by rw [hv5]; decide))
       have hsg : sg = none := by
         cases sg with | none => rfl | some g =>
           rw [hr4Live5] at hlpm; simp only [LongestPrefixRoute4, List.map_cons, List.map_nil, List.mem_singleton] at hlpm
           obtain ⟨r, hr, hmatch, _, _⟩ := hlpm; subst hr; exact absurd hmatch.2.2.2 (by decide)
       rw [hrun, hsg, hv5, hred5', hop4_indep_cfg, hgw5', ok.injEq]; decide
     · obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup hb5 newCidr4.address dstRouted 0#u8 now
+        (own_source4_of_live hb5 (by rw [hv5]; decide))
       have hsg : sg = some 0xc0a801fe#u32 := by
         rw [hr4Live5] at hlpm
         cases sg with
@@ -537,6 +572,7 @@ theorem ipv4_replace_and_route_native_witness {R MB : Usize}
 end ConcreteWitness
 
 #print axioms IpLiveBounds.of_ipInv
+#print axioms ip_next_hop4_live_taken_lookup
 #print axioms ip_next_hop4_live_lookup
 #print axioms ip_next_hop6_live_lookup
 #print axioms apply_clearAddrs4_exact

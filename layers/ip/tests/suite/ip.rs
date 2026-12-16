@@ -1833,6 +1833,27 @@ fn any_ip_answers_from_the_address_it_took() {
     ));
 }
 
+/// An address the host takes in is on its own network, as one it holds is:
+/// its route's router, the host itself, is no next hop.
+#[test]
+fn any_ip_reaches_an_address_it_takes_in_directly() {
+    let site = 0xc633_6405;
+    let mut l = layer_with(Config {
+        any_ip: true,
+        ..Config::new(1500)
+    });
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc633_6400,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: u64::MAX,
+    }));
+    for own in [ME, site] {
+        let h = now(l.header(&send(own, own)));
+        assert_eq!(h.requested.next_hop, Address::v4(own));
+    }
+}
+
 #[test]
 fn rfc6724_source_selection_and_multihomed_v4() {
     let ll = Cidr6 {

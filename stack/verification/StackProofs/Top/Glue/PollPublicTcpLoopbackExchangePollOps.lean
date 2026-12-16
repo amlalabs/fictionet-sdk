@@ -98,7 +98,8 @@ private theorem loopback_is_direct4 (s : Stack R0 MB0) (hQuiet : BareIpLoopbackS
   have hEnd : Host.is_direct4_loop 1#usize bareIpLoopbackCidr.address bareIpLoopbackCidr.address
       s.ip.host.v4.to_slice 1#usize true true = ok true := by
     rw [Host.is_direct4_loop]; simp
-  exact hEnd
+  refine thenOk hEnd ?_
+  simp only [↓reduceIte]
 
 /-- Empty-UDP `sync_sockets_slow` on a quiet bare-IP loopback interface. -/
 theorem bare_ip_loopback_sync_sockets_slow_empty_udp

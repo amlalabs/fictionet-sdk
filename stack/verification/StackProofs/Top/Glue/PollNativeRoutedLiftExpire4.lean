@@ -472,6 +472,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
         obtain ⟨from_, hfrom, hloc_f, hall_none⟩ := native_v4_source_for_error4_ordered_routed hinv_eff dstU srcU hloc_d
         obtain ⟨h1, owe, hsp⟩ := native_v4_icmp_send_routed hinv_eff from_ srcU (.V4TimeExceeded 1#u8) quote
           (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by omega)
+          (own_source4_of_held hinv_eff.addr4 hloc_f)
         have htail_run : (do
             let f0 ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
             v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h1 := by

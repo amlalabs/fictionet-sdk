@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Whole
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6FragmentHeld
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Quiet
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalFragment
 
 /-! Full native IPv6 arrival on the reached capacity-bearing state. -/
 
@@ -17,7 +19,9 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- Native fragment reception and its exact held continuations preserve
-the real IPv6 address capacity and both reached route tables. -/
+the real IPv6 address capacity and both reached route tables. The fragment is
+gathered if the host accepts it at the clock of its arrival, and dropped if not;
+its events name the address taken in, if there is one. -/
 theorem IpNativeUnifiedAt.arrive_v6_fragment
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
@@ -25,8 +29,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
-    (fragment : header.tail = .Fragment offset)
-    (addressed : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
+    (fragment : header.tail = .Fragment offset) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let t := callTime now
@@ -56,12 +59,26 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     have holding := (ipNativeRoutedRuns_specInv atSt.runsInit).2 k entry n z mem finished
     rw [show st.q.held = none from atSt.inv.shadowRouted.heldNone] at holding
     cases holding
-  obtain ⟨a, next, es, q2, gathered, receipt⟩ := native_v6_gather_routed (st := st1) prelude.inv
+  by_cases accepted :
+      Addressed6 (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) (wire p.val)
+  swap
+  · exact atSt.arrive_v6_quiet now p mc admitted prelude
+      (native_v6_arrive_not_accepted prelude.inv (callNow now) p mc accepted).1
+      (recv6_nothing fun _ _ taken => absurd taken.2.1 accepted)
+  let address := (takenFor6 s1.host (wire p.val)).v6
+  have moved (some_ : address.isSome = true) : s1.host.now = callNow now := UScalar.eq_of_val_eq
+    ((prelude.routed (takenFor6_routes some_)).trans nowT.symm)
+  have takenAt : TakenAt6 st1 (hostOf c e4 e6 st.groups4 st.groups6) e6 s1.host.now address :=
+    takenAt6_packet prelude.inv (by rw [atSt.cfgBase]) atSt.routes6Eq _
+  have takenNow : TakenAt6 st1 (hostOf c e4 e6 st.groups4 st.groups6) e6 (callNow now) address :=
+    ⟨takenAt.fits, fun d named => by rw [← moved (by rw [named]; rfl)]; exact takenAt.takes d named⟩
+  obtain ⟨a, next, es, q2, gathered, receipt⟩ := native_v6_gather_routed_taking (st := st1) prelude.inv
     (by change ReasmV6Inv _ q1.reasm; rw [prelude.reasm]; exact atSt.v6_entries) unfinished host1 atSt.routes6Eq
-    (callNow now) limit (by rw [nowT]; exact prelude.admitted) link p header offset decode fragment addressed
+    (callNow now) limit (by rw [nowT]; exact prelude.admitted) takenNow
+    (fun some_ => prelude.aged.trans (congrArg (·.val) (moved some_))) link p header offset decode fragment accepted
   have shadowRun : (ipTakes R MB).arrive (withShadowSix s e6) now b = ok (a, next) :=
     prelude.arrive p mc (by
-      rw [native_v6_arrive_fragment_dispatch prelude.inv (callNow now) link p header offset decode fragment addressed]
+      rw [native_v6_arrive_gathers prelude.inv (callNow now) link p header offset decode fragment accepted]
       exact gathered)
   obtain ⟨out, actual, six, limits, shadow⟩ := sixLim_transport
     (f := fun ip => (ipTakes R MB).arrive ip now b)
@@ -116,7 +133,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
     change redirOf (withShadowSix out e6).host = redirOf s.host
     rw [shadow]; exact redirect
   refine ⟨a, out, actual, by rcases receipt.outcome with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> trivial, Or.inl ?_⟩
-  rcases receipt.outcome with ⟨rfl, inv, entries, sync⟩ | ⟨rfl, time, ⟨arrival, inside, stamped⟩, ⟨held⟩⟩
+  rcases receipt.outcome with ⟨rfl, inv, entries, sync⟩ | ⟨rfl, time, ⟨arrival, inside, stamped⟩, aged2, ⟨held⟩⟩
   · have settled : r.latest (l ++ receivedLog) ≤ out.host.now.val ∧
         ((q2.aged = out.host.now.val ∧ out.host.now.val = r.latest (l ++ receivedLog)) ∨ out.host.now.val = t) := by
       rw [nativeClock]
@@ -155,6 +172,11 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
       change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 q2.six).now q2.six = _
       rw [atSt.addrs4Eq, show q2.six = q1.six from receipt.run.six]
       exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
+    have sameClock : next.host.now = callNow now := UScalar.eq_of_val_eq time
+    have takenHeld : TakenAt6 reached (hostOf c e4 e6 st.groups4 st.groups6) e6 next.host.now address := by
+      rw [sameClock]
+      exact takenNow.of_same (st' := reached) rfl rfl (congrArg Whole.Six.held receipt.run.six)
+    have agedHeld (some_ : address.isSome = true) : q2.aged = next.host.now.val := (aged2 some_).trans time.symm
     let freed := q2.reasm.filter (fun e => decide (e.1 ≠ held.k))
     obtain ⟨free, released⟩ := reasm_release_spec (ipMem R MB) held.rCfg next.reasm
       freed held.idx held.k held.heldInv
@@ -177,9 +199,9 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
         defaultEq.trans (congrArg Whole.Six.defaultRouter qSix).symm
       exact routed_v6_fragment_onTime (stSh := reached) atSt.runsInit
         (fun k entry member _ => atSt.inv.shadowRouted.sound k entry member)
-        runsNow sameHeld sameRouter atSt.mtu_eq_base hostNow held timed
+        runsNow sameHeld sameRouter atSt.mtu_eq_base hostNow takenHeld agedHeld held timed
     · apply routed_v6_fragment_heldThen (st := reached) now shadow atSt.cfgBase atSt.addrs4Eq atSt.routes6Eq
-        heldClock (by rw [heldNow]) held
+        heldClock (by rw [heldNow]) takenHeld agedHeld held
       intro sF qF tail xs response native ran steps inv nowF redir reasm fixed atTime
       obtain ⟨last, actualRelease, keptSix, keptLimits, lastShadow⟩ := sixLim_transport_state
         (f := fun ip => (ipTakes R MB).HoldsInst.release ip now response)
@@ -242,7 +264,8 @@ theorem IpNativeUnifiedRel.arrive_v6
     (admitted : s.host.now.val ≤ callTime now) :
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
-  exact atSt.arrive_v6_of_fragment now p mc admitted (atSt.arrive_v6_fragment now p mc admitted)
+  exact atSt.arrive_v6_of_fragment now p mc admitted
+    (fun header offset decode fragment _ => atSt.arrive_v6_fragment now p mc admitted header offset decode fragment)
 
 #print axioms IpNativeUnifiedAt.arrive_v6_fragment
 #print axioms IpNativeUnifiedRel.arrive_v6

@@ -156,6 +156,7 @@ theorem native_v4_refused_routed
         hs1_qok (by
           have h96 : (96 : Nat) ≤ Usize.max := by clear * -; scalar_tac
           rw [hs1_len, hqlen_val]; omega)
+        (own_source4_of_held hinv1.addr4 hloc_d)
       have href_final : v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h' := by
         rw [href_step, hrep_lim]; simp only [↓reduceIte, hi1, bind_ok, hqlen_eq, hs1]; exact hsend.run
       have hlim_last : h'.limit.last = s.host.limit.last := by rw [hsend.limit_eq]

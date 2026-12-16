@@ -28,7 +28,8 @@ theorem native_v4_source_for_error4_ordered_routed
           hop4WithStatic c e4 (redirOf s.host) sel e.address src 0#u8 = none) := by
   obtain ⟨from_, selected, run, localSource, _, ordered, allNone⟩ :=
     native_v4_source_for_error4_ordered_of_addr4_lookup hinv.addr4 dst src hloc_d
-      (fun origin => ipNativeRouted_next_hop4_at_ordered_lookup hinv origin src 0#u8 s.host.now)
+      (fun origin held => ipNativeRouted_next_hop4_at_ordered_lookup hinv origin src 0#u8 s.host.now
+        (own_source4_of_held hinv.addr4 held))
   exact ⟨from_, run, localSource, fun noneForSource address member =>
     ⟨selected, ordered, allNone noneForSource address member⟩⟩
 

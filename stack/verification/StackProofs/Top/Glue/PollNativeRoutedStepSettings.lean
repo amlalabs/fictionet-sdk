@@ -27,8 +27,8 @@ theorem ipNativeRoutedRuns_hostConfig_det {c₀ : Config} {e4₀ : List Cidr4} {
     (h1 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.hostConfig c₀ = s2.hostConfig c₀ := by
   obtain ⟨gateway, addrs, _, _, _, _, six⟩ := ipNativeRoutedRuns_det h1 h2
-  obtain ⟨a1, b1, c1, d1, _⟩ := ipNativeRoutedRuns_settings h1
-  obtain ⟨a2, b2, c2, d2, _⟩ := ipNativeRoutedRuns_settings h2
+  obtain ⟨a1, b1, c1, _, _, d1⟩ := ipNativeRoutedRuns_settings h1
+  obtain ⟨a2, b2, c2, _, _, d2⟩ := ipNativeRoutedRuns_settings h2
   unfold IpEvolvedState.hostConfig IpEvolvedState.hosts IpEvolvedState.settings
   rw [gateway, addrs, six, a1, a2, b1, b2, c1, c2, d1, d2]
 

@@ -66,14 +66,15 @@ theorem v6_refused_clearV4
 
 /-- The actual IPv6 datagram refusal preserves the routed path table and
 retains an exact native optional ICMPv6 error frame. -/
-theorem native_v6_refused_routed_readbacks
+theorem native_v6_refused_routed_taking
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
+    {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (clock : now.val = s.host.now.val)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (reason : Refused)
-    (accepted : ∃ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr pos)
+    (accepted : ∃ pr pos, Accepted6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val) pr pos)
     (limit : limit6 (wire p.val) ≤ U32.max) :
     let handback : HandBack := match reason with | .Protocol => .noTransport | .Port => .noPort
     ∃ host' owe sg6,
@@ -81,7 +82,8 @@ theorem native_v6_refused_routed_readbacks
       (∀ gw, sg6 = some gw →
         ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst now.val (some gw.bv)) ∧
       let next := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
-      Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+      TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
+          (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.handBack6 now.val (wire p.val) (castOf cast) handback owe) next ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
       host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
@@ -92,22 +94,23 @@ theorem native_v6_refused_routed_readbacks
     have origV6 : IpEvolvedInv c e4 e6 r4 r6 g4 g6 sV6 qV6 :=
       inv.toEvolvedV6Only.toEvolved (Or.inl normalMtu)
     obtain ⟨native, owe, sg6, qV6', post⟩ :=
-      v6_refused_evolved sV6 qV6 now cast p reason origV6 clock accepted limit
+      v6_refused_taking sV6 qV6 now fits cast p reason origV6 clock accepted limit
     let host' : StackHost R MB := restoreV4Host s.host native
     let next : Whole.State := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
-    have facts := Whole.step_hand_back6_facts post.step
+    obtain ⟨handed, stateEq⟩ := post.takes
     have qV6Eq : qV6' = { qV6.owe qV6.paths owe with errors6 := qV6.errors6 ++ (owe.map (fun _ => now.val)).toList } :=
-      facts.state_eq
+      stateEq
     have core := post.core
     have redir : redirOf host' = redirOf s.host := by
       unfold redirOf host' restoreV4Host
       dsimp only
       rw [core.redirect4_src, core.redirect4_dst, core.redirect4_tos, core.redirect4_gw]
       rfl
-    have step : Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+    have step : TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
+          (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.handBack6 now.val (wire p.val) (castOf cast) handback owe) next := by
-      refine Whole.StepHandBack6Facts.step ⟨?_, rfl⟩
-      rcases facts.hand_back with emitted | ⟨empty, suppressed⟩
+      refine ⟨?_, rfl⟩
+      rcases handed with emitted | ⟨empty, suppressed⟩
       · exact Or.inl emitted
       · refine Or.inr ⟨empty, ?_⟩
         rcases suppressed with noUnicast | ⟨frame, answer, noHop⟩
@@ -150,7 +153,12 @@ theorem native_v6_refused_routed_readbacks
     intro gw selected
     simpa only [clock, sV6, clearV4Host] using post.route_ok gw selected
   · have low : c.mtu.val < 1280 := by omega
-    obtain ⟨_, zero⟩ := inv.toEvolvedV6Only.e6_nil_and_v6_len_zero_of_lt_1280 low
+    obtain ⟨empty, zero⟩ := inv.toEvolvedV6Only.e6_nil_and_v6_len_zero_of_lt_1280 low
+    obtain rfl : taken6 = none := by
+      cases taken6 with
+      | none => rfl
+      | some _ => exact absurd empty (fits.router rfl)
+    simp only [hostConfigTaking_none, takenStep_self] at accepted ⊢
     obtain ⟨addresses, read, _, _⟩ := inv.addr6
     have same := v6_refused_eq_host_of_v6_len_zero (ipMem R MB) s.host addresses now cast p reason read zero
     obtain ⟨pr, pos, packet⟩ := accepted
@@ -179,6 +187,30 @@ theorem native_v6_refused_routed_readbacks
     refine ⟨Whole.StepHandBack6Facts.step ⟨Or.inl quiet, rfl⟩, ?_, rfl, rfl⟩
     rw [sameModel]
     exact inv
+
+/-- The same with nothing taken in. -/
+theorem native_v6_refused_routed_readbacks
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (clock : now.val = s.host.now.val)
+    (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (reason : Refused)
+    (accepted : ∃ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) pr pos)
+    (limit : limit6 (wire p.val) ≤ U32.max) :
+    let handback : HandBack := match reason with | .Protocol => .noTransport | .Port => .noPort
+    ∃ host' owe sg6,
+      v6.refused (ipMem R MB) s.host now cast p reason = ok host' ∧
+      (∀ gw, sg6 = some gw →
+        ∃ dst, LongestPrefixRoute6 (r6.map toSpecRoute6) dst now.val (some gw.bv)) ∧
+      let next := { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now.val)).toList }
+      Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
+        (.handBack6 now.val (wire p.val) (castOf cast) handback owe) next ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
+      host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
+  have law := native_v6_refused_routed_taking (TakenAddress.fits6_none e6) inv now clock cast p reason
+    (by rw [hostConfigTaking_none]; exact accepted) limit
+  simpa only [hostConfigTaking_none, takenStep_self] using law
 
 /-- The actual IPv6 datagram refusal preserves the routed path table and
 retains an exact native optional ICMPv6 error frame. -/

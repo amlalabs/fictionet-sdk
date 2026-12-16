@@ -220,7 +220,8 @@ theorem v4_send_spec
   · have hle_mtu : 28 + data.length ≤ c.mtu.val := by rw [hcfg] at hgt_mtu; scalar_tac
     have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
     obtain ⟨hop, hhop, hhop_eq⟩ := ok_of_spec
-      (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.routes4Empty from_ to_ 0#u8)
+      (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.routes4Empty from_ to_ 0#u8
+        (.of_off mem (hinv.cfgEq ▸ hinv.anyIpOff) _))
     rw [hcfg, hs4eq] at hhop_eq
     cases hcase : hop4For c e4 (redirOf s.host) from_ to_ 0#u8 with
     | none =>

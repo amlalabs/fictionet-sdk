@@ -13,8 +13,8 @@ public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_broadcast_of
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
+public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.reasm_Reassembly_slot

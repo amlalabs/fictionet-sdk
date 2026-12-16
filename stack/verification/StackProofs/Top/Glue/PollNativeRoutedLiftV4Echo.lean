@@ -303,6 +303,7 @@ theorem native_v4_echo_routed
         have : data1.length ≤ 65535 := by omega
         have : (65563 : Nat) ≤ Usize.max := by clear * -; scalar_tac
         omega)
+      (own_source4_of_held hinv.addr4 hloc_d)
     have hdir_run : IpEffect.directEchoReply mem s.host h req data = ok h' := by
       have hsource := IpLayerSendsFrom.sends_from4_local mem s.host hs4 hs4le hs4eq hloc_d
       unfold IpEffect.directEchoReply; rw [hbforb, bind_ok]
@@ -334,6 +335,7 @@ theorem native_v4_echo_routed
       · omega
       · obtain ⟨sg, _, ordered, lookup⟩ :=
           ipNativeRouted_next_hop4_at_ordered_lookup hinv h.destination h.source 0#u8 s.host.now
+            (own_source4_of_held hinv.addr4 hloc_d)
         have hhop_n : hop4WithStatic c e4 (redirOf s.host) sg h.destination h.source 0#u8 = none :=
           Result.ok_injective (lookup.symm.trans noHop)
         have hlpm := ordered.toLongestPrefixRoute4

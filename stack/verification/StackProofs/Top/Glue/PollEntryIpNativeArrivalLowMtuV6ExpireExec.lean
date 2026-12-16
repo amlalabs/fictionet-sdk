@@ -275,8 +275,9 @@ private theorem end_slot4_native_exec
           have hq_vl : quote.val.length = quote.length := rfl
           have hhl_sl : v4HeaderLen z.invoking = sl.head.val := hhl_inv
           rw [hhl_eq, wire_length, hq_vl]; omega
-        obtain ⟨from_, hsrc_err, _, _⟩ := native_v4_source_for_error4_spec hinv_eff dstU srcU hloc_d
+        obtain ⟨from_, hsrc_err, hloc_f, _⟩ := native_v4_source_for_error4_spec hinv_eff dstU srcU hloc_d
         obtain ⟨h1, owe, hsend_post⟩ := native_v4_send_time_exceeded_spec hinv_eff from_ srcU quote hq_ok (by omega)
+          (own_source4_of_held hinv_eff.addr4 hloc_f)
         have hicmp_le : s.host.icmp.len.val ≤ h1.icmp.len.val := by
           have h1l := hsend_post.inv.owed.frames_len; have h0l := hinv.owed.frames_len
           simp only [List.length_append] at h1l; omega

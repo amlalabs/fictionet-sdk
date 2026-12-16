@@ -67,6 +67,7 @@ theorem testRq_header
       ok (some 3221225986#u32) := by
     have h := IpLayerHost.next_hop4_for_at_spec testMem s₀.host s₀.host.v4 rfl hs4le hinv0.routes4Empty
       3221225985#u32 3221225986#u32 0#u8 s₀.host.now
+      (.of_off testMem (hinv0.cfgEq ▸ hinv0.anyIpOff) _)
     obtain ⟨r, hr, hrv⟩ := IpLayerWire.ok_of_spec h
     rw [hr, hrv, hinv0.cfgEq, htake4]
     have hhop : IpLayerHost.hop4For hostCfg [hostV4] (IpLayerHost.redirOf s₀.host) 3221225985#u32 3221225986#u32 0#u8 =

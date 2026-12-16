@@ -90,6 +90,7 @@ theorem ipNativeRouted_header4_now
   obtain ⟨d24, hd24, hd24v⟩ := top dst
   obtain ⟨selected, _, ordered, lookup⟩ :=
     ipNativeRouted_next_hop4_at_ordered_lookup inv src dst rq.tos s.host.now
+          (.of_off _ (by rw [inv.cfgEq]; exact inv.anyIpOff) _)
   have ttl (nonzero : IpEffect.ttl4 s.host rq ≠ 0#u8) : (rq.hop_limit.getD c.hop_limit).val ≠ 0 := by
     intro zero
     apply nonzero

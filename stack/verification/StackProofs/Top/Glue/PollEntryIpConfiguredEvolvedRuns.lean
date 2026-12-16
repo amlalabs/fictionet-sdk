@@ -168,12 +168,12 @@ theorem ipEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState}
 theorem ipEvolvedRuns_timeout {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) (k : Key) :
     evolvedTimeout (st.settings c₀) k = evolvedTimeout c₀ k := by
-  have same := (ipEvolvedRuns_settings h).2.2.2.1
+  have same := (ipEvolvedRuns_settings h).2.2.2.2.2
   cases k <;> simp [evolvedTimeout, same]
 
 private theorem ipEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     (hpw : s1.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
-    (hto : s1.timeout4 = s2.timeout4) (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
+    (hto : s1.leastTimeout4 = s2.leastTimeout4) (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)
     (hr4 : s1.routes4 = s2.routes4) (hr6 : s1.routes6 = s2.routes6)
     (hre : s1.q.reasm = s2.q.reasm) (hhe : s1.q.held = s2.q.held) (hsi : s1.q.six = s2.q.six)
@@ -250,13 +250,13 @@ theorem ipEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipEvolvedRuns_snoc_inv h2
     obtain ⟨a, b, c, d, e, f, g⟩ := ih hprev2
-    obtain ⟨_, p4, p6, pt, _⟩ := ipEvolvedRuns_settings hprev1
-    obtain ⟨_, r4, r6, rt, _⟩ := ipEvolvedRuns_settings hprev2
+    obtain ⟨_, p4, p6, _, _, pt⟩ := ipEvolvedRuns_settings hprev1
+    obtain ⟨_, r4, r6, _, _, rt⟩ := ipEvolvedRuns_settings hprev2
     exact ipEvolvedStep_det (ipEvolvedRuns_specInv hprev1).1 (pt.trans rt.symm)
       (p4.trans r4.symm) (p6.trans r6.symm) a b c d e f g hs1 hs2
 
 theorem ipEvolved_overdue_congr {s1 s2 : IpEvolvedState} {t : Nat}
-    (hto : s1.timeout4 = s2.timeout4) (hre : s1.q.reasm = s2.q.reasm) :
+    (hto : s1.leastTimeout4 = s2.leastTimeout4) (hre : s1.q.reasm = s2.q.reasm) :
     s1.q.Overdue (s1.hostConfig c₀) t → s2.q.Overdue (s2.hostConfig c₀) t := by
   intro ⟨k, r, hm, hu, hl⟩
   refine ⟨k, r, hre ▸ hm, hu, ?_⟩
@@ -266,8 +266,8 @@ theorem ipEvolved_overdue_congr {s1 s2 : IpEvolvedState} {t : Nat}
 theorem ipEvolved_overdue_runs {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState} {t : Nat}
     (h1 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.q.Overdue (s1.hostConfig c₀) t → s2.q.Overdue (s2.hostConfig c₀) t :=
-  ipEvolved_overdue_congr ((ipEvolvedRuns_settings h1).2.2.2.1.trans
-    (ipEvolvedRuns_settings h2).2.2.2.1.symm) (ipEvolvedRuns_det h1 h2).2.2.2.2.1
+  ipEvolved_overdue_congr ((ipEvolvedRuns_settings h1).2.2.2.2.2.trans
+    (ipEvolvedRuns_settings h2).2.2.2.2.2.symm) (ipEvolvedRuns_det h1 h2).2.2.2.2.1
 
 theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : Nat}
     (hs : IpEvolvedStep c₀ st e st')
@@ -304,14 +304,14 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
       exact ⟨k, r, hm, hu, by rw [same]; exact hl⟩)
     exact ⟨k, r, hm, hu, by rw [same] at hl; exact hl⟩
   | routedWrap4 _ _ _ _ _ =>
-    exact ipEvolved_overdue_congr (ipEvolvedStep_settings hs).2.2.2.1
+    exact ipEvolved_overdue_congr (ipEvolvedStep_settings hs).2.2.2.2.2
       (ipEvolvedStep_routedWrap4_frame_fields hs).2.2.2.2.1 hov
   | routedWrap6 _ _ _ =>
-    exact ipEvolved_overdue_congr (ipEvolvedStep_settings hs).2.2.2.1
+    exact ipEvolved_overdue_congr (ipEvolvedStep_settings hs).2.2.2.2.2
       (ipEvolvedStep_routedWrap6_frame_fields hs).2.2.2.2.1 hov
   | commit _ => obtain ⟨_, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl rfl hov
   | setting _ =>
-    exact ipEvolved_overdue_congr (IpSettingStep.kept hs).timeout4 (IpSettingStep.kept hs).reasm hov
+    exact ipEvolved_overdue_congr (IpSettingStep.kept hs).leastTimeout4 (IpSettingStep.kept hs).reasm hov
   | configuredOut _ _ => obtain ⟨_, _, _, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl rfl hov
   | configuredOutUnsent _ _ => obtain ⟨_, _, _, _, rfl⟩ := hs; exact ipEvolved_overdue_congr rfl rfl hov
   | configuredExpire4 _ _ _ =>

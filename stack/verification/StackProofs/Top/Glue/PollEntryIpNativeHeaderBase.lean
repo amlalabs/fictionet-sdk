@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpSource4
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import StackProofs.Top.Glue.PollIpPrepareIdleLeaves
 
@@ -128,14 +129,15 @@ theorem IpNativeEvolvedInv.next_hop4_lookup
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (src dst : U32) (tos : U8) (now : U64) :
+    (src dst : U32) (tos : U8) (now : U64)
+    (own : OwnSource4 (ipMem R MB) s.host src) :
     ∃ hopOpt : Option U32,
       ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos hopOpt ∧
       Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hopOpt := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := h.addr4
   obtain ⟨sg, hlpm, hspec⟩ :=
     next_hop4_for_at_static_spec (ipMem R MB) s.host s4 s.host.routes4.to_slice
-      hs4 hs4le rfl src dst tos now
+      hs4 hs4le rfl src dst tos now own
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
   rw [h.cfgEq, hs4eq] at hres
   have hr4eq : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by

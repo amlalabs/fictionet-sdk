@@ -86,7 +86,8 @@ theorem native_v4_icmp_send_routed
           (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
             v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
       | _ => True)
-    (hfit_u32 : 28 + data.length ≤ Usize.max) :
+    (hfit_u32 : 28 + data.length ≤ Usize.max)
+    (own : OwnSource4 (ipMem R MB) s.host from_) :
     ∃ h' owe, NativeV4IcmpSendRoutedPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data meaning h' owe := by
   obtain ⟨_, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hcfg := hinv.cfgEq
@@ -115,7 +116,7 @@ theorem native_v4_icmp_send_routed
       outcome := Or.inl ⟨rfl, Or.inl hbig⟩ }⟩
   · have hle_mtu : 28 + data.length ≤ c.mtu.val := by rw [hcfg] at hgt_mtu; scalar_tac
     have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
-    obtain ⟨sel, _, hord, hnh_at⟩ := ipNativeRouted_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now
+    obtain ⟨sel, _, hord, hnh_at⟩ := ipNativeRouted_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now own
     have hnh : Host.next_hop4_for (ipMem R MB) s.host from_ to_ 0#u8 =
         ok ((hop4WithStatic c e4 (redirOf s.host) sel from_ to_ 0#u8).map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
       unfold Host.next_hop4_for; rw [hnh_at, bind_ok]

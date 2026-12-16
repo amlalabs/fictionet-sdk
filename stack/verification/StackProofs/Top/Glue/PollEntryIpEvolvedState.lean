@@ -83,10 +83,12 @@ structure IpEvolvedState where
   routes6 : List routes.Route6
   q : Whole.State
 
-/-- The settings `c₀` the host was built with, with `any_ip` and the reassembly timeout as
-they are now. -/
+/-- The settings `c₀` the host was built with, with `any_ip` as it is now, and with the
+smallest reassembly timeout set so far. The host's maximum datagram lifetime follows from
+that one: an identification is held by the timeout at its use, so after a raise one used
+before may come again inside the new timeout. -/
 abbrev IpEvolvedState.settings (c₀ : Config) (st : IpEvolvedState) : Config :=
-  { c₀ with any_ip := st.anyIp, reassembly_timeout_ms := st.timeout4 }
+  { c₀ with any_ip := st.anyIp, reassembly_timeout_ms := st.leastTimeout4 }
 
 def IpEvolvedState.hosts (c₀ : Config) (st : IpEvolvedState) : Whole.Hosts :=
   hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six

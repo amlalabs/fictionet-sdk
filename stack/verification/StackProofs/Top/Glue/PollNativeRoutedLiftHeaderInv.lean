@@ -283,6 +283,7 @@ theorem ipNativeRoutedInv_header_v4
         rw [hs4eq] at hrv; rw [hr, hrv]
         congr 1; apply List.any_congr rfl; intro e; by_cases h : e.address = src32 <;> simp [h]
       obtain ⟨hopOpt, hConfHop, hnh4at⟩ := hinv.next_hop4_lookup src32 dst32 rq.tos s.host.now
+          (.of_off _ (by rw [hinv.cfgEq]; exact hinv.anyIpOff) _)
       have hbody4 :
           ((src32.val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧ rq.protocol.val = 17 ∧
               src32.val = 0 ∧ dst32.val = 4294967295) ∨

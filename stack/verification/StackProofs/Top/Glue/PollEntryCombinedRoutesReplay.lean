@@ -26,13 +26,16 @@ private abbrev IpRelGuardedEx {R MB : Usize} (allowNonemptyR6 : Bool) (hosts : W
     (ctor : Whole.State → Prop) (ip : StackDriven.IpState R MB) (h : List IpControlEv) : Prop :=
   ∃ g, IpConfigRel hosts ctor ip g h ∧ IpCombinedGuard allowNonemptyR6 ip
 
-/-- Post-configuration live IPv4 and IPv6 next-hop lookup equations at `now`. -/
+/-- Post-configuration live IPv4 and IPv6 next-hop lookup equations at `now`, from any source:
+an address the host only takes in under `any_ip` has itself and the host's networks on-link. -/
 abbrev CombinedLiveLookups {R MB : Usize} (ip : StackDriven.IpState R MB) (now : U64) : Prop :=
-  (∀ src dst tos, ∃ staticGw : Option U32,
+  (∀ src dst tos, ∃ (taken : Bool) (staticGw : Option U32),
+    v4.Host.any_ip_ours4 (StackEffect.Tx.ipMem R MB) ip.host src = ok taken ∧
     LongestPrefixRoute4 ((liveRoutes4 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
       dst.bv now.val (staticGw.map UScalar.bv) ∧
     Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) ip.host src dst tos now =
-      ok (hop4WithStatic ip.host.config (liveAddrs4 ip) (redirOf ip.host) staticGw src dst tos)) ∧
+      ok (if taken && takenDirect4 (liveAddrs4 ip) src dst then some dst
+        else hop4WithStatic ip.host.config (liveAddrs4 ip) (redirOf ip.host) staticGw src dst tos)) ∧
   (∀ dst6, ∃ staticGw : Option U128,
     LongestPrefixRoute6 ((liveRoutes6 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
       dst6.bv now.val (staticGw.map UScalar.bv) ∧

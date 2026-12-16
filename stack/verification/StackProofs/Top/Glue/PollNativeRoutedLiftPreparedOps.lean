@@ -166,7 +166,8 @@ theorem ipNativeRouted_next_hop4_at_ordered_lookup
     {s : StackDriven.IpState R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (src dst : U32) (tos : U8) (now : U64) :
+    (src dst : U32) (tos : U8) (now : U64)
+    (own : OwnSource4 (ipMem R MB) s.host src) :
     ∃ selected : Option U32,
       routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst now = ok selected ∧
       OrderedRoute4Match r4 dst.bv now.val selected ∧
@@ -174,7 +175,7 @@ theorem ipNativeRouted_next_hop4_at_ordered_lookup
         ok (hop4WithStatic c e4 (redirOf s.host) selected src dst tos) := by
   obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
   obtain ⟨selected, tableRun, _, hopSpec⟩ := next_hop4_for_at_static_lookup_spec
-    (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now
+    (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now own
   obtain ⟨selected', tableRun', hord⟩ := lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len dst now
   obtain rfl := Library.ok_inj (tableRun.symm.trans tableRun')
   have rows : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by

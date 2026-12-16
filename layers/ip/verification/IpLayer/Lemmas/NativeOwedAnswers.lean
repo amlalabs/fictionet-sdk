@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.NativeOwedCheck
 import IpLayer.Lemmas.Host.StaticRouteSelection
 import IpLayer.Lemmas.V4.Base.Taken
+import IpLayer.Lemmas.Host.SendsFrom4
 
 /-! The recheck of the owed messages of either family always answers, with static
 routes installed and `any_ip` on or off. What it leaves is read off its own decisions. -/
@@ -108,15 +109,8 @@ theorem sends_from4_answers (mem : Mem) (host : HostState)
     (addressRead : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok addresses)
     (addressFits : host.v4_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok table)
-    (source : U32) : ∃ answer, Host.sends_from4 mem host source = ok answer := by
-  unfold Host.sends_from4
-  obtain ⟨held, run, _⟩ := ok_of_spec (holds4_spec mem host addresses addressRead addressFits source)
-  obtain ⟨taken, accepts, _⟩ :=
-    IpLayerRoutes.any_ip_ours4_rfc mem host addresses table addressRead tableRead addressFits source
-  rw [run, bind_ok]
-  cases held
-  · exact ⟨taken, accepts⟩
-  · exact ⟨true, rfl⟩
+    (source : U32) : ∃ answer, Host.sends_from4 mem host source = ok answer :=
+  IpLayerSendsFrom.sends_from4_total mem host addressRead addressFits tableRead source
 
 /-- The decision for the IPv4 message in one slot is made. -/
 theorem native_owed_hop4_answers (mem : Mem) (host : HostState)
@@ -134,9 +128,8 @@ theorem native_owed_hop4_answers (mem : Mem) (host : HostState)
   | some header =>
     obtain ⟨sends, sendsRun⟩ := sends_from4_answers mem host addresses table addressRead addressFits
       tableRead header.source
-    obtain ⟨_, _, routed⟩ := next_hop4_for_at_static_spec mem host addresses table addressRead
+    obtain ⟨hop, hopRun⟩ := next_hop4_for_at_total mem host addresses table addressRead
       addressFits tableRead header.source header.destination header.tos clock
-    obtain ⟨hop, hopRun, _⟩ := ok_of_spec routed
     have packs : ∃ answer, (match hop with
         | none => ok none
         | some gateway => do

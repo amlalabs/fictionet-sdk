@@ -252,7 +252,8 @@ theorem borrow_host_is_direct4_loopback {R MB : Usize} (h : StackHost R MB)
     show ¬ (32#u8 : U8) < 31#u8 by decide, Bool.false_eq_true, lift,
     StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl]
   rw [ite_eq_left (by decide)]
-  exact hLoop1
+  refine thenOk hLoop1 ?_
+  simp only [↓reduceIte]
 
 /-- `tx.Stack.tx_ip_header` on `192.0.2.1 -> 192.0.2.1` returns `Sending.Now`
 with a 20-byte IPv4 header. -/

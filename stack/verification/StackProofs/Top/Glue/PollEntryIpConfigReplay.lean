@@ -76,10 +76,9 @@ theorem IpConfigRel.takeRedirect4_step {hosts : Whole.Hosts} {ctor : Whole.State
       have same : ({ ip.host with redirect4_set := false } : StackHost R MB) = ip.host := by rw [← on]
       simp [same]
     | true =>
-      obtain ⟨_, _, hop⟩ := ip_next_hop4_live_lookup
-        (ip := { ip with host := { ip.host with redirect4_set := false } })
-        ⟨bounds.memLaws, bounds.v4Len, bounds.v6Len, bounds.routes4Len, bounds.routes6Len, bounds.sixLen,
-          bounds.mtuGe, bounds.mtuLe, bounds.mtu6Ge, bounds.mtu6Le, bounds.icmpCountHalf⟩
+      obtain ⟨_, hop⟩ := next_hop4_for_at_total (StackEffect.Tx.ipMem R MB)
+        { ip.host with redirect4_set := false } ip.host.v4.to_slice ip.host.routes4.to_slice rfl
+        (by simpa [Array.to_slice, Slice.length] using bounds.v4Len) rfl
         ip.host.redirect4_src ip.host.redirect4_dst ip.host.redirect4_tos now
       simp [hop]
   exact ⟨_, run, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rel.keeps ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -107,10 +106,8 @@ theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState R MB}
       (StackEffect.Tx.ipMem R MB) ip.host.config _ [] [] [] ip.host _ read fits rfl r.gateway)
     obtain ⟨wide, hWide, _⟩ := Library.ok_of_spec
       (broadcast_hop4_spec (StackEffect.Tx.ipMem R MB) ip.host _ read fits r.gateway)
-    obtain ⟨_, _, routed⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem R MB) ip.host _
+    obtain ⟨next, hop⟩ := next_hop4_for_at_total (StackEffect.Tx.ipMem R MB) ip.host _
       ip.host.routes4.to_slice read fits rfl r.source r.destination r.tos now
-    obtain ⟨next, hop, -⟩ := Library.ok_of_spec routed
-    clear routed
     unfold Host.keep_redirect4
     simp only [hSends, hNear, hWide, hop, bind_ok]
     cases sends

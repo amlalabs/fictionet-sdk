@@ -121,13 +121,13 @@ theorem ipNativeEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState
 theorem ipNativeEvolvedRuns_timeout {l : List IpEvolvedEv} {st : IpEvolvedState}
     (h : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) (k : Key) :
     evolvedTimeout (st.settings c₀) k = evolvedTimeout c₀ k := by
-  have same := (ipNativeEvolvedRuns_settings h).2.2.2.1
+  have same := (ipNativeEvolvedRuns_settings h).2.2.2.2.2
   cases k <;> simp [evolvedTimeout, same]
 
 /-- A step from states with the same settings, host and reassembly ends in such states. -/
 theorem ipNativeEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedEv}
     (hpw : s1.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
-    (hto : s1.timeout4 = s2.timeout4) (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
+    (hto : s1.leastTimeout4 = s2.leastTimeout4) (hg4 : s1.groups4 = s2.groups4) (hg6 : s1.groups6 = s2.groups6)
     (hgw : s1.gateway4 = s2.gateway4) (he4 : s1.addrs4 = s2.addrs4)
     (hr4 : s1.routes4 = s2.routes4) (hr6 : s1.routes6 = s2.routes6)
     (hre : s1.q.reasm = s2.q.reasm) (hhe : s1.q.held = s2.q.held) (hsi : s1.q.six = s2.q.six)
@@ -203,8 +203,8 @@ theorem ipNativeEvolvedRuns_det {l : List IpEvolvedEv} {s1 s2 : IpEvolvedState}
   | snoc hprev1 hs1 ih =>
     obtain ⟨s0, hprev2, hs2⟩ := ipNativeEvolvedRuns_snoc_inv h2
     obtain ⟨a, b, c, d, e, f, g⟩ := ih hprev2
-    obtain ⟨_, p4, p6, pt, _⟩ := ipNativeEvolvedRuns_settings hprev1
-    obtain ⟨_, r4, r6, rt, _⟩ := ipNativeEvolvedRuns_settings hprev2
+    obtain ⟨_, p4, p6, _, _, pt⟩ := ipNativeEvolvedRuns_settings hprev1
+    obtain ⟨_, r4, r6, _, _, rt⟩ := ipNativeEvolvedRuns_settings hprev2
     exact ipNativeEvolvedStep_det (ipNativeEvolvedRuns_specInv hprev1).1 (pt.trans rt.symm)
       (p4.trans r4.symm) (p6.trans r6.symm) a b c d e f g hs1 hs2
 
@@ -212,8 +212,8 @@ theorem ipNativeEvolved_overdue_runs {l : List IpEvolvedEv} {s1 s2 : IpEvolvedSt
     (h1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1)
     (h2 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.q.Overdue (s1.hostConfig c₀) t → s2.q.Overdue (s2.hostConfig c₀) t :=
-  ipEvolved_overdue_congr ((ipNativeEvolvedRuns_settings h1).2.2.2.1.trans
-    (ipNativeEvolvedRuns_settings h2).2.2.2.1.symm) (ipNativeEvolvedRuns_det h1 h2).2.2.2.2.1
+  ipEvolved_overdue_congr ((ipNativeEvolvedRuns_settings h1).2.2.2.2.2.trans
+    (ipNativeEvolvedRuns_settings h2).2.2.2.2.2.symm) (ipNativeEvolvedRuns_det h1 h2).2.2.2.2.1
 
 theorem ipNativeEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : Nat}
     (hs : IpNativeEvolvedStep c₀ st e st')

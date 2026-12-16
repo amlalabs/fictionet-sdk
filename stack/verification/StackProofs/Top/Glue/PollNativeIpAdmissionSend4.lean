@@ -25,9 +25,7 @@ theorem recheck_written4 {view : IpAdmissionView} {clock : U64} {out written : S
     {outgoing : fictionet_proto_ip.ipv4.Outgoing} {datagram : Ipv4Datagram} {hop : U32}
     (header : Ipv4Write.HeaderWritten out outgoing written datagram)
     (source : view.sends4 outgoing.source = true)
-    (routed : hop4WithStatic view.config view.addresses4 view.redirect4
-      (selectRoute4 view.routes4 outgoing.destination clock) outgoing.source outgoing.destination
-      outgoing.tos = some hop) :
+    (routed : view.nextHop4 clock outgoing.source outgoing.destination outgoing.tos = some hop) :
     view.recheckBoth clock ⟨natBytes 4 hop.val, wire written.val, 0⟩ =
       some ⟨natBytes 4 hop.val, wire written.val, 0⟩ ∧
     Datagram4Of outgoing.protocol.val outgoing.source outgoing.destination

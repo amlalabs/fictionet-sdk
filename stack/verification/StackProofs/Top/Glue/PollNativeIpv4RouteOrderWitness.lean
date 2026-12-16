@@ -410,6 +410,7 @@ theorem orderWitness_bcast_first_native_effects
     ⟨0, orderWitnessRowBcast exp, hWin, rfl⟩
   obtain ⟨sel, tableRun, hOrd', nhRun⟩ :=
     ipNative_next_hop4_at_ordered_lookup atSt.inv orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now
+      (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
   have hsel : sel = some orderWitnessBcastRouter := hOrd'.unique hOrd
   subst hsel
   have hredNone : redirOf s.host = none := by simp [redirOf, hredir]
@@ -463,6 +464,7 @@ theorem orderWitness_bcast_first_native_effects
     have h4g : 4294967295 ≤ Usize.max := by scalar_tac
     obtain ⟨h', owe, hrun, _, hout⟩ :=
       native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data hq (by omega)
+        (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
     cases hout with
     | nativeSilence _ _ hbig => omega
     | ringFull _ _ hfull => omega
@@ -547,6 +549,7 @@ theorem orderWitness_unicast_first_native_effects
     ⟨0, orderWitnessRowUnicast exp, hWin, rfl⟩
   obtain ⟨sel, tableRun, hOrd', nhRun⟩ :=
     ipNative_next_hop4_at_ordered_lookup atSt.inv orderWitnessSrc4 orderWitnessDst4 0#u8 s.host.now
+      (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
   have hsel : sel = some orderWitnessUnicastRouter := hOrd'.unique hOrd
   subst hsel
   have hredNone : redirOf s.host = none := by simp [redirOf, hredir]
@@ -625,6 +628,7 @@ theorem orderWitness_unicast_first_native_effects
     have h4g : 4294967295 ≤ Usize.max := by scalar_tac
     obtain ⟨h', owe, hrun, _, hout⟩ :=
       native_v4_send_time_exceeded_ordered_outcome atSt.inv orderWitnessSrc4 orderWitnessDst4 data hq (by omega)
+        (own_source4_of_held atSt.inv.addr4 ⟨orderWitnessCidr4, by simp, rfl⟩)
     cases hout with
     | nativeSilence _ _ hbig => omega
     | ringFull _ _ hfull => omega

@@ -208,7 +208,8 @@ theorem v4_handle_redirect_configured
       obtain ⟨d2, hd2, _⟩ := slice_idx_ok qs 18#usize 18 rfl (by omega)
       obtain ⟨d3, hd3, _⟩ := slice_idx_ok qs 19#usize 19 rfl (by omega)
       let qdst : U32 := core.num.U32.from_be_bytes (Array.make 4#usize [d0, d1, d2, d3])
-      obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst)
+      obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst
+        (.of_off _ (by rw [hinv.cfgEq]; exact hinv.anyIpOff) _))
       rw [hinv.cfgEq, hs4eq] at hbdir_eq
       have hdir_step : v4.handle_redirect mem s.host sender msg =
           (if bdir then ok s.host
@@ -260,6 +261,7 @@ theorem v4_handle_redirect_configured
                     b.mtuGe, b.mtuLe, b.mtu6Ge, b.mtu6Le, b.icmpCountHalf⟩
                 obtain ⟨sg4_1, _, hnh_1⟩ := ip_next_hop4_live_lookup noRedirBounds
                   s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now
+                  (.of_off _ (show s.host.config.any_ip = false by rw [hinv.cfgEq]; exact hinv.anyIpOff) _)
                 change Host.next_hop4_for_at mem hNoRedir s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now = _ at hnh_1
                 cases ho1 : hop4WithStatic hNoRedir.config (liveAddrs4 { s with host := hNoRedir }) (redirOf hNoRedir) sg4_1
                     s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos with

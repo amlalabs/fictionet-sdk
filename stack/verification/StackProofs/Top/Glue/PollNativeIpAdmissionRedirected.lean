@@ -56,6 +56,28 @@ private theorem hop4_other {config : Config} {addresses : List Cidr4} {chosen : 
     fun h => other ⟨h.1.symm, h.2.1.symm, h.2.2.symm⟩
   simp only [hop4WithStatic, ite_eq_right flipped]
 
+/-- `hop4_taken` for the host's reading: also from an address it only takes in, when the
+destination is not on-link from there. -/
+private theorem nextHop4_taken {view : IpAdmissionView} {clock : U64} {source destination gateway : U32} {tos : U8}
+    (learned : view.redirect4 = some (source, destination, tos, gateway))
+    (near : (view.takes4 source && takenDirect4 view.addresses4 source destination) = false)
+    (direct : direct4 (hostOf view.config view.addresses4 [] [] []) (natBytes 4 source.val)
+      (natBytes 4 destination.val) = false)
+    (plain : bcastHop4 view.addresses4 gateway = false) :
+    view.nextHop4 clock source destination tos = some gateway := by
+  rw [IpAdmissionView.nextHop4, near, learned, hop4_taken direct plain]
+  rfl
+
+/-- `hop4_other` for the host's reading. -/
+private theorem nextHop4_other {view : IpAdmissionView} {clock : U64}
+    {source destination gateway from_ to_ : U32} {tos kind : U8}
+    (learned : view.redirect4 = some (source, destination, tos, gateway))
+    (other : ¬ (from_ = source ∧ to_ = destination ∧ kind = tos)) :
+    view.nextHop4 clock from_ to_ kind =
+      IpAdmissionView.nextHop4 { view with redirect4 := none } clock from_ to_ kind := by
+  rw [IpAdmissionView.nextHop4, learned, hop4_other other]
+  rfl
+
 /-- An entry on an IPv4 path is an IPv4 message. -/
 private theorem onPath4_family {entry : IpOwedEntry} (decided : entry.Decided) {path : PathKey}
     (on : OnPath4 entry.frame path) : entry.frame.nextHop.length = 4 := by
@@ -178,11 +200,14 @@ theorem IpOwedKept.redirect_taken {source destination gateway : U32} {tos : U8} 
   have addresses : (ipAdmissionView after).addresses4 = host.v4.to_slice.val.take host.v4_len.val := by
     simp [ipAdmissionView, after]
   have far : direct4 (hostOf host.config (ipAdmissionView after).addresses4 [] [] [])
-      (natBytes 4 source.val) (natBytes 4 destination.val) = false := by
-    obtain ⟨_, ran, meaning⟩ := ok_of_spec (is_direct4_spec (ipMem R MB) host [] [] [] host.v4.to_slice rfl
-      (by simpa using here.fits4) source destination)
-    rw [addresses, ← meaning]
-    exact Library.ok_inj (ran.symm.trans direct)
+        (natBytes 4 source.val) (natBytes 4 destination.val) = false ∧
+      ((ipAdmissionView after).takes4 source &&
+        takenDirect4 (ipAdmissionView after).addresses4 source destination) = false := by
+    have ours := (ipAdmissionView_reads host here.fits4 here.fits6).takes4_run source
+    obtain ⟨_, ran, meaning⟩ := ok_of_spec (is_direct4_taken_spec (ipMem R MB) host [] [] [] host.v4.to_slice rfl
+      (by simpa using here.fits4) source destination ours)
+    rw [Library.ok_inj (ran.symm.trans direct), ← addresses] at meaning
+    exact Bool.or_eq_false_iff.mp meaning.symm
   have legal : bcastHop4 (ipAdmissionView after).addresses4 gateway = false := by
     obtain ⟨_, ran, meaning⟩ := ok_of_spec (broadcast_hop4_spec (ipMem R MB) host host.v4.to_slice rfl
       (by simpa using here.fits4) gateway)
@@ -198,8 +223,8 @@ theorem IpOwedKept.redirect_taken {source destination gateway : U32} {tos : U8} 
       obtain ⟨from_, to_, kind⟩ := onPath4_names on
       refine ⟨ite_eq_left four, ?_⟩
       rw [IpAdmissionView.hop, ite_eq_left four, IpAdmissionView.hop4, from_, to_, kind]
-      have chosen := hop4_taken (chosen := selectRoute4 (ipAdmissionView after).routes4 destination after.now)
-        (tos := tos) far legal
+      have chosen := nextHop4_taken (view := ipAdmissionView after) (clock := after.now) (tos := tos)
+        rfl far.2 far.1 legal
       exact (congrArg _ chosen).trans gives
     · split at gives
       swap
@@ -215,7 +240,7 @@ theorem IpOwedKept.redirect_taken {source destination gateway : U32} {tos : U8} 
         have reads := ipAdmissionView_reads { host with redirect4_set := false } here.fits4 here.fits6
         have answer := Library.ok_inj ((reads.next_hop4_run _ _ _ _).symm.trans ran)
         rw [IpAdmissionView.hop, ite_eq_left four, IpAdmissionView.hop4, from_, to_, kind]
-        exact (congrArg _ ((hop4_other other).trans answer)).trans gives
+        exact (congrArg _ ((nextHop4_other (view := ipAdmissionView after) rfl other).trans answer)).trans gives
   have same (entry : IpOwedEntry) : (IpOwedEntry.redirect (ipAdmissionView after) after.now
       (redirectGives path old gateway back) entry).id = entry.id := by
     unfold IpOwedEntry.redirect; split <;> rfl

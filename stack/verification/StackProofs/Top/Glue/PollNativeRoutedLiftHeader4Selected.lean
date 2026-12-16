@@ -70,8 +70,13 @@ theorem ipNativeRouted_hop4_selected
     (found : IpEffect.Hop4 (ipMem R MB) s.host top src dst tos hop) :
     ∃ selected, OrderedRoute4Match r4 dst.bv s.host.now.val selected ∧
       hop4WithStatic c e4 (redirOf s.host) selected src dst tos = hop := by
+  have own : OwnSource4 (ipMem R MB) s.host src := by
+    by_cases zero : top = 0#u32
+    · exact own_source4_of_zero (by rw [← topValue, zero]; rfl)
+    · obtain ⟨cidr, inside, same⟩ := List.any_eq_true.mp (sourceOk zero)
+      exact own_source4_of_held inv.addr4 ⟨cidr, inside, congrArg UScalar.val (of_decide_eq_true same)⟩
   obtain ⟨selected, _, ordered, lookup⟩ :=
-    ipNativeRouted_next_hop4_at_ordered_lookup inv src dst tos s.host.now
+    ipNativeRouted_next_hop4_at_ordered_lookup inv src dst tos s.host.now own
   refine ⟨selected, ordered, ?_⟩
   cases found with
   | lookup _ route => exact Library.ok_inj (lookup.symm.trans route)

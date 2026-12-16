@@ -202,56 +202,6 @@ private theorem host_header4_with_wakes
   unfold fictionet_layer_ip.Host.header4
   simp only [hPm, hDf]
 
-private theorem host_gateway4_hop_with_wakes
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (gw : U32) (ww iw : U64) :
-    fictionet_layer_ip.Host.gateway4_hop mem { h with want_wake := ww, ident4_wake := iw } gw =
-      fictionet_layer_ip.Host.gateway4_hop mem h gw := rfl
-
-private theorem host_next_hop4_v4_at_loop_with_wakes
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (dst : U32) (tick : U64) (addrs : Slice fictionet_layer_ip.Cidr4) (idx : Usize) (ww iw : U64) :
-    let run := fun w i k =>
-      fictionet_layer_ip.Host.next_hop4_v4_at_loop mem h.config h.v4 h.v4_len h.v6 h.v6_len
-        h.last4 h.last6 h.limit h.limit4 h.icmp h.payload_max h.routes4_len h.routes6_len
-        h.now h.last4_until h.last6_until h.routes4 h.routes6 w h.redirect4_src
-        h.redirect4_dst h.redirect4_tos h.redirect4_set h.redirect4_gw h.groups4_len
-        h.groups6_len h.groups4 h.groups6 h.pmtu6 h.path_mtu_entries h.has_pmtu4 h.has_pmtu6
-        h.ident4 i h.link_mtu6 h.six h.acquiring4 h.pmtu4 h.address_limits h.route_limits
-        dst tick addrs k
-    run ww iw idx = run h.want_wake h.ident4_wake idx := by
-  intro run
-  have hFuel : ∀ fuel idx, h.v4_len.val - idx.val ≤ fuel →
-      run ww iw idx = run h.want_wake h.ident4_wake idx := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro idx hLe
-      dsimp only [run]
-      unfold fictionet_layer_ip.Host.next_hop4_v4_at_loop
-      have hNotLt : ¬ idx < h.v4_len := by change ¬ idx.val < h.v4_len.val; omega
-      simp only [hNotLt, ↓reduceIte, host_gateway4_hop_with_wakes mem h _ ww iw]
-    | succ fuel ih =>
-      intro idx hLe
-      dsimp only [run]
-      unfold fictionet_layer_ip.Host.next_hop4_v4_at_loop
-      by_cases hLt : idx < h.v4_len
-      · simp only [hLt, ↓reduceIte]
-        have hVal : idx.val < h.v4_len.val := hLt
-        have hHi : h.v4_len.val ≤ Usize.max := by scalar_tac
-        obtain ⟨idx1, hAddEq, hIdx1Val⟩ := Library.ok_of_spec
-          (Usize.add_spec (x := idx) (y := 1#usize) (by change idx.val + 1 ≤ Usize.max; omega))
-        have hRec := ih idx1 (by change idx1.val = idx.val + 1 at hIdx1Val; omega)
-        simp only [hAddEq, bind_ok]
-        exact congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
-          congrArg _ (funext fun _ => congrArg _ (funext fun _ => by split <;> [rfl; exact hRec]))))
-      · simp only [hLt, ↓reduceIte, host_gateway4_hop_with_wakes mem h _ ww iw]
-  exact hFuel (h.v4_len.val - idx.val) idx (Nat.le_refl _)
-
 private theorem host_header_any_ip4_with_wakes
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -259,12 +209,12 @@ private theorem host_header_any_ip4_with_wakes
     (send : IpSend U32 Unit) (src dst : U32) (ww iw : U64) :
     fictionet_layer_ip.Host.header_any_ip4 mem { h with want_wake := ww, ident4_wake := iw } send src dst =
       fictionet_layer_ip.Host.header_any_ip4 mem h send src dst := by
-  have hNh : fictionet_layer_ip.Host.next_hop4_v4_at mem { h with want_wake := ww, ident4_wake := iw }
-      dst h.now = fictionet_layer_ip.Host.next_hop4_v4_at mem h dst h.now := by
-    unfold fictionet_layer_ip.Host.next_hop4_v4_at
-    simp only [host_next_hop4_v4_at_loop_with_wakes mem h dst h.now _ 0#usize ww iw]
+  have hNh : fictionet_layer_ip.Host.next_hop4_for_at mem { h with want_wake := ww, ident4_wake := iw }
+      src dst send.tos h.now = fictionet_layer_ip.Host.next_hop4_for_at mem h src dst send.tos h.now := rfl
+  have hWide : fictionet_layer_ip.v4.broadcast_hop4 mem { h with want_wake := ww, ident4_wake := iw } src =
+      fictionet_layer_ip.v4.broadcast_hop4 mem h src := rfl
   unfold fictionet_layer_ip.Host.header_any_ip4
-  simp only [hNh, host_header4_with_wakes]
+  simp only [hNh, hWide, host_header4_with_wakes]
 
 private theorem host_hop6_for_with_wakes
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}

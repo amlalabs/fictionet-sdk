@@ -66,6 +66,7 @@ private theorem next_hop4_for_redirect {c e4 e6 r4 r6 g4 g6 s q}
   obtain ⟨addrs, read, len, same⟩ := inv.addr4
   obtain ⟨sg, selected, spec⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem R MB) s.host
     addrs s.host.routes4.to_slice read len rfl src dst tos now
+    (.of_off _ (by rw [inv.cfgEq]; exact inv.anyIpOff) _)
   obtain ⟨hop, run, exactHop⟩ := ok_of_spec spec
   rw [inv.cfgEq, same] at exactHop
   have routes : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
@@ -357,7 +358,8 @@ theorem native_v4_handle_redirect
            fun hnia => False.elim (hnia ⟨⟨hw, hwh, haddr, hclean⟩, hp1, fun _ => by
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
     have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
-    obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst)
+    obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst
+      (.of_off _ (by rw [hinv.cfgEq]; exact hinv.anyIpOff) _))
     rw [hinv.cfgEq, hs4eq] at hbdir_eq
     have hstep_dir : v4.handle_redirect mem s.host sender msg =
         (if bdir then ok s.host

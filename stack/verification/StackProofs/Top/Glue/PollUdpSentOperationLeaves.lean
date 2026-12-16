@@ -276,6 +276,9 @@ theorem header_for_v4_next_hop_v4 {h : StackIpHost R MB}
             rcases if_ok_cases hh with hh | hh
             · simp only [ok.injEq] at hh; cases hh
             · obtain ⟨_, -, hh⟩ := Library.bind_ok_inv hh
+              rcases if_ok_cases hh with hh | hh
+              · simp only [ok.injEq] at hh; cases hh
+              obtain ⟨_, -, hh⟩ := Library.bind_ok_inv hh
               obtain ⟨hop1, hmap, hh⟩ := Library.bind_ok_inv hh
               exact hHopOfOpt hmap (header4_preserves_next_hop hh)
 

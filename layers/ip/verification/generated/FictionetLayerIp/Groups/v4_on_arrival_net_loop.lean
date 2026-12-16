@@ -4,11 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.mask4
-public import FictionetLayerIp.Groups.Redirect4
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.v4_broadcast_of
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
-public import FictionetLayerIp.Groups.Host_holds4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -73,66 +69,5 @@ def v4.on_arrival_net
     memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
       host.v4
   v4.on_arrival_net_loop host.v4_len gateway addresses 0#usize false
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::keep_redirect4]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.keep_redirect4
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (learned : Option Redirect4) :
-  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  match learned with
-  | none => ok self
-  | some r =>
-    let b ← Host.sends_from4 memoryMemoryInst self r.source
-    if b
-    then
-      let b1 ← v4.on_arrival_net memoryMemoryInst self r.gateway
-      if b1
-      then
-        let b2 ← v4.broadcast_hop4 memoryMemoryInst self r.gateway
-        if b2
-        then ok self
-        else
-          let o ←
-            Host.next_hop4_for_at memoryMemoryInst self r.source r.destination
-              r.tos now
-          let same ←
-            match r.router with
-            | none => match o with
-                      | none => ok true
-                      | some _ => ok false
-            | some before =>
-              match o with
-              | none => ok false
-              | some after => ok (before = after)
-          if same
-          then
-            ok
-              {
-                self
-                  with
-                  redirect4_src := r.source,
-                  redirect4_dst := r.destination,
-                  redirect4_tos := r.tos,
-                  redirect4_set := true,
-                  redirect4_gw := r.gateway
-              }
-          else ok self
-      else ok self
-    else ok self
 
 end fictionet_layer_ip

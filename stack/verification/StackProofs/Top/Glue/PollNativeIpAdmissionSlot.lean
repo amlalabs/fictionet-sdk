@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 local notation "HostState" => Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 
-private theorem word4_of {word : U32} {value : Nat} (same : word.val = value) :
+theorem word4_of {word : U32} {value : Nat} (same : word.val = value) :
     (⟨BitVec.ofNat 32 value⟩ : U32) = word := by
   subst same
   apply UScalar.eq_of_val_eq
@@ -62,9 +62,8 @@ theorem IpAdmissionReads.packet4 {mem : Mem} {host : HostState} {view : IpAdmiss
     have admits : view.admits4 frame.bytes ↔
         (header.source = 0#u32 ∧ header.protocol = igmp.PROTOCOL) ∨ view.sends4 header.source = true := by
       rw [IpAdmissionView.admits4, source, protocol]
-    have hop : view.hop4 clock frame.bytes = hop4WithStatic view.config view.addresses4 view.redirect4
-        (selectRoute4 view.routes4 header.destination clock) header.source header.destination
-        header.tos := by
+    have hop : view.hop4 clock frame.bytes =
+        view.nextHop4 clock header.source header.destination header.tos := by
       rw [IpAdmissionView.hop4, source, destination, tos]
     have tested : (if header.source = 0#u32 ∧ header.protocol = igmp.PROTOCOL then ok true
         else Host.sends_from4 mem host header.source) = ok (decide (view.admits4 frame.bytes)) := by

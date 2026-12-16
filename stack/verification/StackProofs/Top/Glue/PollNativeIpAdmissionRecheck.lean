@@ -84,35 +84,46 @@ private theorem is_unicast4_run (address : U32) :
   obtain ⟨answer, run, meaning⟩ := ok_of_spec (IpLayerRoutes.is_unicast4_spec address)
   rw [run, Bool.eq_iff_iff.mpr (meaning.trans (unicastSource4_iff address).symm)]
 
+/-- `Host::holds4` answers what the reading says. -/
+theorem IpAdmissionReads.holds4_run {mem : Mem}
+    {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (address : U32) :
+    Host.holds4 mem host address = ok (view.holds4 address) := by
+  obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
+  obtain ⟨answer, run, meaning⟩ :=
+    ok_of_spec (holds4_spec mem host addresses readAddresses fits address)
+  rw [run, meaning, IpAdmissionView.holds4, sameAddresses]
+
+/-- `v4::Host::any_ip_ours4` answers what the reading says, at either setting. -/
+theorem IpAdmissionReads.takes4_run {mem : Mem}
+    {host : HostState} {view : IpAdmissionView}
+    (reads : IpAdmissionReads mem host view) (address : U32) :
+    v4.Host.any_ip_ours4 mem host address = ok (view.takes4 address) := by
+  obtain ⟨table, readTable, sameTable⟩ := reads.routes4
+  unfold v4.Host.any_ip_ours4 IpAdmissionView.takes4
+  rw [← reads.config]
+  cases view.config.any_ip with
+  | false => simp
+  | true =>
+    simp only [↓reduceIte, Bool.true_and, is_unicast4_run, bind_ok]
+    cases unicastSource4 address with
+    | false => simp
+    | true =>
+      simp only [↓reduceIte, readTable, bind_ok, lookup4_eq_selectRoute4, ← sameTable, ← reads.stored]
+      cases selectRoute4 view.routes4 address view.stored with
+      | none => rfl
+      | some gateway => simp [reads.holds4_run]
+
 /-- `Host::sends_from4` answers what the reading says. -/
 theorem IpAdmissionReads.sends4_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (source : U32) :
     Host.sends_from4 mem host source = ok (view.sends4 source) := by
   obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
-  obtain ⟨table, readTable, sameTable⟩ := reads.routes4
-  have holds (address : U32) : Host.holds4 mem host address = ok (view.holds4 address) := by
-    obtain ⟨answer, run, meaning⟩ :=
-      ok_of_spec (holds4_spec mem host addresses readAddresses fits address)
-    rw [run, meaning, IpAdmissionView.holds4, sameAddresses]
-  unfold Host.sends_from4
-  rw [holds, bind_ok]
-  cases held : view.holds4 source with
-  | true => simp [IpAdmissionView.sends4, held]
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, IpAdmissionView.sends4, held, Bool.false_or]
-    unfold v4.Host.any_ip_ours4
-    rw [← reads.config]
-    cases view.config.any_ip with
-    | false => simp
-    | true =>
-      simp only [↓reduceIte, Bool.true_and, is_unicast4_run, bind_ok]
-      cases unicastSource4 source with
-      | false => simp
-      | true =>
-        simp only [↓reduceIte, readTable, bind_ok, lookup4_eq_selectRoute4, ← sameTable, ← reads.stored]
-        cases selectRoute4 view.routes4 source view.stored with
-        | none => rfl
-        | some gateway => simp [holds]
+  obtain ⟨broadcast, broadcastRun, meaning⟩ :=
+    ok_of_spec (broadcast_hop4_spec mem host addresses readAddresses fits source)
+  unfold Host.sends_from4 IpAdmissionView.sends4
+  simp only [reads.holds4_run, reads.takes4_run, broadcastRun, bind_ok, meaning, sameAddresses]
+  cases view.holds4 source <;> cases view.takes4 source <;> simp
 
 /-- `Host::sends_from6` answers what the reading says. -/
 theorem IpAdmissionReads6.sends6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
@@ -156,17 +167,16 @@ theorem IpAdmissionReads.sends6_run {mem : Mem} {host : HostState} {view : IpAdm
 theorem IpAdmissionReads.next_hop4_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (source destination : U32) (tos : U8) (clock : U64) :
     Host.next_hop4_for_at mem host source destination tos clock =
-      ok (hop4WithStatic view.config view.addresses4 view.redirect4
-        (selectRoute4 view.routes4 destination clock) source destination tos) := by
+      ok (view.nextHop4 clock source destination tos) := by
   obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
   obtain ⟨table, readTable, sameTable⟩ := reads.routes4
-  obtain ⟨selected, lookup, _, spec⟩ := next_hop4_for_at_static_lookup_spec mem host addresses table
-    readAddresses fits readTable source destination tos clock
+  obtain ⟨selected, lookup, _, spec⟩ := next_hop4_for_at_static_taken_spec mem host addresses table
+    readAddresses fits readTable source destination tos clock (reads.takes4_run source)
   obtain ⟨answer, run, meaning⟩ := ok_of_spec spec
   have chosen : selected = selectRoute4 view.routes4 destination clock := by
     rw [sameTable]
     exact Result.ok_injective (lookup.symm.trans (lookup4_eq_selectRoute4 table _ destination clock))
-  rw [run, meaning, chosen, sameAddresses, reads.config, reads.redirect4]
+  rw [run, meaning, chosen, IpAdmissionView.nextHop4, sameAddresses, reads.config, reads.redirect4]
 
 /-- `Host::next_hop6_at` is the function of the reading. -/
 theorem IpAdmissionReads6.next_hop6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}

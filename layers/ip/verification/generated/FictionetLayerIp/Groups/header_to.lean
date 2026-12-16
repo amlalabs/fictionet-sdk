@@ -14,9 +14,9 @@ public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.initialization4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max4
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.Host_holds4_loop
-public import FictionetLayerIp.Groups.Host_next_hop4_v4_at_loop
+public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.Host_send_df4
 @[expose] public section
@@ -135,15 +135,24 @@ def Host.header_any_ip4
     ok (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.Arguments)
   else
-    let o ← Host.next_hop4_v4_at memoryMemoryInst self destination self.now
-    let hop ←
-      match o with
-      | none => ok none
-      | some nh =>
-        do
-        let a ← fictionet_core.addresses.Address.v4 nh
-        ok (some a)
-    Host.header4 memoryMemoryInst self send source destination hop
+    let b ← v4.broadcast_hop4 memoryMemoryInst self source
+    if b
+    then
+      ok (fictionet_core.layer.Sending.Never
+        fictionet_interface_datagrams.SendRefusal.Arguments)
+    else
+      let o ←
+        Host.next_hop4_for_at memoryMemoryInst self source destination 
+          send.tos self.now
+      let hop ←
+        match o with
+        | none => ok none
+        | some nh =>
+          do
+          let a ← fictionet_core.addresses.Address.v4 nh
+          ok (some a)
+      Host.header4 memoryMemoryInst self { send with options := () } source
+        destination hop
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::header_for]:
     Source: 'layers/ip/src/lib.rs'

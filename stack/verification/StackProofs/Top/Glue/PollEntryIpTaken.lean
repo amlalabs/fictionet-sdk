@@ -77,13 +77,12 @@ def IpEvolvedState.takes6 (st : IpEvolvedState) (at_ : U64) (address : U128) : B
     (selectRoute6 st.routes6 address at_).any fun router =>
       st.q.six.held.any fun held => held.1 == natBytes 16 router.val
 
-/-- What lane 180's reading of the host says: what the host sends from is what it holds and
-what it takes in. -/
+/-- The host's own reading takes in the same IPv4 addresses. -/
 theorem IpEvolvedState.takes4_view {st : IpEvolvedState} {view : IpAdmissionView}
     (anyIp : view.config.any_ip = st.anyIp) (addresses : view.addresses4 = st.addrs4)
     (routes : view.routes4 = st.routes4) (address : U32) :
-    (view.holds4 address || st.takes4 view.stored address) = view.sends4 address := by
-  unfold takes4 IpAdmissionView.sends4
+    st.takes4 view.stored address = view.takes4 address := by
+  unfold takes4 IpAdmissionView.takes4
   rw [anyIp, routes, ← addresses]
   rfl
 
@@ -139,6 +138,24 @@ def Reject6From (wide cfg : HostConfig) (ch : Whole.Choices) (now : Nat) (past :
     | some (out, _), some f => f.bytes = out ∧ f.tos = trafficClass6 out
     | _, _ => False
 
+/-- The addresses of `wide` for an error about a packet it accepted. An address that `cfg` only takes
+in is one the node answers to and no unicast address of its own, as an anycast address is: the packet
+was destined for the node, and the error goes from an address the node holds (RFC 4443 2.2 (b)). -/
+def errorAddresses6 (wide cfg : HostConfig) : Ipv6NodeAddresses :=
+  { nodeAddresses wide with
+    ownAnycast := fun a => cfg.anycast6 (natBytes 16 a.toNat) = true ∨
+      (wide.own6 (natBytes 16 a.toNat) = true ∧ cfg.own6 (natBytes 16 a.toNat) = false) }
+
+theorem errorAddresses6_self (cfg : HostConfig) : errorAddresses6 cfg cfg = nodeAddresses cfg := by
+  have same : (fun a : BitVec 128 => cfg.anycast6 (natBytes 16 a.toNat) = true ∨
+      (cfg.own6 (natBytes 16 a.toNat) = true ∧ cfg.own6 (natBytes 16 a.toNat) = false)) =
+      fun a => cfg.anycast6 (natBytes 16 a.toNat) = true := by
+    funext a
+    cases cfg.own6 (natBytes 16 a.toNat) <;> simp
+  unfold errorAddresses6
+  rw [same]
+  rfl
+
 /-- `Whole.HandBack6` for a packet accepted by the host `wide`: the report is sent from the
 addresses of `cfg`. -/
 def HandBack6From (wide cfg : HostConfig) (ch : Whole.Choices) (now : Nat) (past : List Nat)
@@ -150,7 +167,7 @@ def HandBack6From (wide cfg : HostConfig) (ch : Whole.Choices) (now : Nat) (past
       | .noPort => cfg
     ∃ cause report, (why = .noPort → cause = Icmp6Cause.portUnreachable) ∧
       (why = .noTransport → ∃ ptr, cause = Icmp6Cause.headerError (.nextHeaderUnrecognized ptr)) ∧
-      Icmp6ReportFor (protocolConfig6 cfg') (nodeAddresses cfg)
+      Icmp6ReportFor (protocolConfig6 cfg') (errorAddresses6 wide cfg)
         ⟨p, group, cfg.anycast6 (source6 p), false⟩
         cause False ch.burst ch.perSecond (now / ch.tickMs) (past.map (· / ch.tickMs)) report ∧
       match report, owe with
@@ -166,7 +183,10 @@ theorem reject6From_self {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {pa
 theorem handBack6From_self {cfg : HostConfig} {ch : Whole.Choices} {now : Nat} {past : List Nat}
     {p : List UInt8} {group : Bool} {why : Whole.HandBack} {owe : Option StackBoundary.Frame} :
     HandBack6From cfg cfg ch now past p group why owe ↔
-      Whole.HandBack6 cfg ch now past p group why owe := Iff.rfl
+      Whole.HandBack6 cfg ch now past p group why owe := by
+  unfold HandBack6From
+  rw [errorAddresses6_self]
+  exact Iff.rfl
 
 /-- `Whole.Step` of a host that counts the addresses of `wide` as its own and sends ICMPv6
 errors from those of `cfg`. Only the three events with an ICMPv6 error have a rule of their
@@ -206,7 +226,12 @@ def TakenStep (wide cfg : HostConfig) (ch : Whole.Choices) (q : Whole.State) :
 /-- With nothing taken in it is the step there is. -/
 theorem takenStep_self {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State}
     {ev : Whole.Ev} : TakenStep cfg cfg ch q ev q' ↔ Whole.Step cfg ch q ev q' := by
-  cases ev <;> exact Iff.rfl
+  cases ev with
+  | handBack6 _ _ _ _ _ =>
+    unfold TakenStep
+    simp only [handBack6From_self]
+    exact Iff.rfl
+  | _ => exact Iff.rfl
 
 #print axioms hostConfigTaking_none
 #print axioms IpEvolvedState.takes4_view

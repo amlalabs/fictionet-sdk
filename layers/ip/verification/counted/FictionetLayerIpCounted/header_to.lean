@@ -5,12 +5,12 @@ public import FictionetCoreCounted.addresses_Address
 public import FictionetInterfaceDatagramsCounted.length
 public import FictionetLayerIpCounted.Host_holds4_loop
 public import FictionetLayerIpCounted.Host_is_direct4_loop
-public import FictionetLayerIpCounted.Host_next_hop4_v4_at_loop
 public import FictionetLayerIpCounted.Host_next_hop6
 public import FictionetLayerIpCounted.Host_payload_max4
 public import FictionetLayerIpCounted.Host_send_df4
 public import FictionetLayerIpCounted.id4_Tuple
 public import FictionetLayerIpCounted.initialization4
+public import FictionetLayerIpCounted.v4_broadcast_of
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -116,15 +116,24 @@ def Host.header_any_ip4
     _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.Arguments)
   else
-    let o ← Host.next_hop4_v4_at memoryMemoryInst self destination self.now
-    let hop ←
-      match o with
-      | none => _root_.Counted.C.pure none
-      | some nh =>
-        counted_do
-        let a ← fictionet_core.Counted.addresses.Address.v4 nh
-        _root_.Counted.C.pure (some a)
-    Host.header4 memoryMemoryInst self send source destination hop
+    let b ← v4.broadcast_hop4 memoryMemoryInst self source
+    if b
+    then
+      _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
+        fictionet_interface_datagrams.SendRefusal.Arguments)
+    else
+      let o ←
+        Host.next_hop4_for_at memoryMemoryInst self source destination 
+          send.tos self.now
+      let hop ←
+        match o with
+        | none => _root_.Counted.C.pure none
+        | some nh =>
+          counted_do
+          let a ← fictionet_core.Counted.addresses.Address.v4 nh
+          _root_.Counted.C.pure (some a)
+      Host.header4 memoryMemoryInst self { send with options := () } source
+        destination hop
 
 def Host.header_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -370,7 +379,8 @@ theorem Host.header_any_ip4.up
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
   (destination : Std.U32)  :
     Up (fictionet_layer_ip.Host.header_any_ip4 memoryMemoryInst self send source destination) (Host.header_any_ip4 memoryMemoryInst self send source destination) := by
-  have := @fictionet_layer_ip.Counted.Host.next_hop4_v4_at.up
+  have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.up
+  have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.up
   have := @fictionet_core.Counted.addresses.Address.v4.up
   have := @fictionet_layer_ip.Counted.Host.header4.up
   unfold fictionet_layer_ip.Host.header_any_ip4 Host.header_any_ip4
@@ -391,7 +401,8 @@ theorem Host.header_any_ip4.down
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
   (destination : Std.U32)  :
     Down (fictionet_layer_ip.Host.header_any_ip4 memoryMemoryInst self send source destination) (Host.header_any_ip4 memoryMemoryInst self send source destination) := by
-  have := @fictionet_layer_ip.Counted.Host.next_hop4_v4_at.down
+  have := @fictionet_layer_ip.Counted.v4.broadcast_hop4.down
+  have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.down
   have := @fictionet_core.Counted.addresses.Address.v4.down
   have := @fictionet_layer_ip.Counted.Host.header4.down
   unfold fictionet_layer_ip.Host.header_any_ip4 Host.header_any_ip4

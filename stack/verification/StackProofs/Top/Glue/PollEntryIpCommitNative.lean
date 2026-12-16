@@ -124,7 +124,7 @@ theorem commit_redirect_native {before out : Stack R MB}
     stages.takeRedirect
   have learned : stages.redirect = (redirOf before.ip.host).map fun r =>
       ⟨r.1, r.2.1, r.2.2.1, r.2.2.2,
-        (routing4Of before.ip).hop base before.last_now r.1 r.2.1 r.2.2.1⟩ := by
+        (routing4Of before.ip).hop base before.last_now before.ip.host.now r.1 r.2.1 r.2.2.1⟩ := by
     rcases took with ⟨off, none, _⟩ | ⟨on, same, router, routed, some'⟩
     · rw [none]; simp [redirOf, off]
     · have same' : stages.hostTaken = { before.ip.host with redirect4_set := false } := same
@@ -136,10 +136,10 @@ theorem commit_redirect_native {before out : Stack R MB}
         before.ip.host.redirect4_dst before.ip.host.redirect4_tos before.last_now = ok router := routed
       rw [same'] at routed'
       have value := Result.ok_injective (routed'.symm.trans hop)
-      have first : router = (routing4Of before.ip).hop base before.last_now before.ip.host.redirect4_src
-          before.ip.host.redirect4_dst before.ip.host.redirect4_tos := by
+      have first : router = (routing4Of before.ip).hop base before.last_now before.ip.host.now
+          before.ip.host.redirect4_src before.ip.host.redirect4_dst before.ip.host.redirect4_tos := by
         rw [value]
-        show hop4WithStatic before.ip.host.config _ _ _ _ _ _ = _
+        show IpAdmissionView.nextHop4 ⟨before.ip.host.config, _, _, _, _, _, _⟩ _ _ _ _ = _
         rw [config]
         rfl
       rw [some', first]
@@ -204,23 +204,22 @@ theorem commit_redirect_native {before out : Stack R MB}
       ok (((commitOf before out).view base none).sends4 source) := by
     rw [reads.sends4_run source]
     congr 1
-    show (_ || (stages.configured.host.config.any_ip && _ && _)) = _
-    simp only [IpAdmissionView.sends4, IpAdmissionView.holds4, ipAdmissionView, commitOf,
-      IpCommit.view, addrsSame, routesSame]
+    show (_ || ((stages.configured.host.config.any_ip && _ && _) && _)) = _
+    simp only [IpAdmissionView.sends4, IpAdmissionView.takes4, IpAdmissionView.holds4,
+      ipAdmissionView, commitOf, IpCommit.view, addrsSame, routesSame]
     rw [middleConfig, nowSame, nowOut]
     rfl
   have hop (source destination : U32) (tos : U8) :
       Host.next_hop4_for_at (ipMem R MB) stages.configured.host source destination tos before.last_now =
         ok ((⟨liveGateway4 out.ip, liveAddrs4 out.ip, liveRoutes4 out.ip⟩ : IpRouting4).hop base
-          before.last_now source destination tos) := by
+          before.last_now before.ip.host.now source destination tos) := by
     rw [reads.next_hop4_run source destination tos before.last_now]
     congr 1
-    show hop4WithStatic stages.configured.host.config
-      (stages.configured.host.v4.val.take stages.configured.host.v4_len.val)
-      (redirOf stages.configured.host)
-      (selectRoute4 (stages.configured.host.routes4.val.take stages.configured.host.routes4_len.val)
-        destination before.last_now) source destination tos = _
-    rw [off, addrsSame, routesSame, middleConfig]
+    show IpAdmissionView.nextHop4 ⟨stages.configured.host.config,
+      stages.configured.host.v4.val.take stages.configured.host.v4_len.val, [],
+      stages.configured.host.routes4.val.take stages.configured.host.routes4_len.val, [],
+      redirOf stages.configured.host, stages.configured.host.now⟩ _ _ _ _ = _
+    rw [off, addrsSame, routesSame, middleConfig, nowSame, nowOut]
     rfl
   have near (gateway : U32) : v4.on_arrival_net (ipMem R MB) stages.configured.host gateway =
       ok (onNetwork4 (liveAddrs4 out.ip) gateway) := by

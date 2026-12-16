@@ -9,7 +9,8 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Host_holds4_loop
+public import FictionetLayerIp.Groups.Host_keep_redirect4
+public import FictionetLayerIp.Groups.Host_sends_from4
 public import FictionetLayerIp.Groups.Host_take_redirect4
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.Ip_configure6_loop
@@ -21,7 +22,6 @@ public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.routes_Route4
 public import FictionetLayerIp.Groups.routes_Route6
-public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0

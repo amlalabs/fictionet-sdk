@@ -399,7 +399,7 @@ theorem native_v4_source_for_error4_ordered_of_addr4_lookup
       (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok addrs ∧
       s.host.v4_len.val ≤ addrs.length ∧ addrs.val.take s.host.v4_len.val = e4)
     (dst src : U32) (hloc_d : IsLocal4 e4 dst)
-    (lookup : ∀ origin : U32, ∃ selected : Option U32,
+    (lookup : ∀ origin : U32, IsLocal4 e4 origin → ∃ selected : Option U32,
       routes.lookup4 s.host.routes4.to_slice s.host.routes4_len src s.host.now = ok selected ∧
       OrderedRoute4Match r4 src.bv s.host.now.val selected ∧
       Host.next_hop4_for_at (ipMem R MB) s.host origin src 0#u8 s.host.now =
@@ -413,7 +413,7 @@ theorem native_v4_source_for_error4_ordered_of_addr4_lookup
         ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address src 0#u8 = none) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := addr4
   obtain ⟨selected, htable, hord, hnh_at⟩ :=
-    lookup dst
+    lookup dst hloc_d
   have hnh : Host.next_hop4_for (ipMem R MB) s.host dst src 0#u8 =
       ok ((hop4WithStatic c e4 (redirOf s.host) selected dst src 0#u8).map
         fun g => .V4 (core.num.U32.to_be_bytes g)) := by
@@ -466,7 +466,7 @@ theorem native_v4_source_for_error4_ordered_of_addr4_lookup
           have hc1_mem : c1 ∈ e4 := by
             rw [← hs4eq]; exact List.mem_of_mem_drop (by rw [hdrop]; exact List.mem_cons_self)
           obtain ⟨sel1, _, hord1, hnh1_at⟩ :=
-            lookup c1.address
+            lookup c1.address ⟨c1, hc1_mem, rfl⟩
           have hsel1 : sel1 = selected := hord1.unique hord
           rw [hsel1] at hnh1_at
           have hnh1 : Host.next_hop4_for (ipMem R MB) s.host c1.address src 0#u8 =
@@ -521,7 +521,8 @@ theorem native_v4_source_for_error4_ordered_spec
       (Host.next_hop4_for_at (ipMem R MB) s.host from_ src 0#u8 s.host.now = ok none →
         ∀ e ∈ e4, hop4WithStatic c e4 (redirOf s.host) selected e.address src 0#u8 = none) :=
   native_v4_source_for_error4_ordered_of_addr4_lookup hinv.addr4 dst src hloc_d
-    (fun origin => ipNative_next_hop4_at_ordered_lookup hinv origin src 0#u8 s.host.now)
+    (fun origin held => ipNative_next_hop4_at_ordered_lookup hinv origin src 0#u8 s.host.now
+      (own_source4_of_held hinv.addr4 held))
 
 /-- Shared unified postcondition of native `v4.timed_out` across all three
 expiry sites (`prepare`, `≥ 576` evolved, and `68..575` low-MTU fragment). -/

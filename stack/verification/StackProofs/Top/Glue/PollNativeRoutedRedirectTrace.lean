@@ -586,6 +586,7 @@ theorem routed_redirect4_concrete_native_trace
     obtain ⟨addrs, hread, hle, hsame⟩ := hinv3'.addr4
     obtain ⟨sgA, hlpmA, hspecA⟩ := next_hop4_for_at_static_spec (ipMem traceR traceMB) { h3 with redirect4_set := false } addrs
       h3.routes4.to_slice hread hle rfl traceSelf traceDstA 0#u8 h3.now
+      (.of_off _ (show h3.config.any_ip = false by rw [hinv3'.cfgEq]; exact hinv3'.anyIpOff) _)
     obtain ⟨hopA, hrunA, hexactA⟩ := ok_of_spec hspecA
     have htakeA : h3.routes4.to_slice.val.take h3.routes4_len.val = traceR4 := by simpa only [Array.val_to_slice, liveRoutes4] using hinv3'.routes4Take
     rw [htakeA] at hlpmA; have hsgA_eq := trace_lpm4_dstA _ (by rw [hnow3_z]; exact hzero_lt) _ hlpmA; subst hsgA_eq

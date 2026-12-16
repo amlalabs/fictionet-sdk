@@ -7,6 +7,8 @@ public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIp.Groups.v4_broadcast_of
+public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
+public import FictionetLayerIp.Groups.Host_holds4_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -103,8 +105,23 @@ def Host.is_direct4
     let addresses ←
       memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
         self.v4
-    Host.is_direct4_loop self.v4_len source destination addresses 0#usize false
-      false
+    let direct ←
+      Host.is_direct4_loop self.v4_len source destination addresses 0#usize
+        false false
+    if direct
+    then ok true
+    else
+      let b ← v4.Host.any_ip_ours4 memoryMemoryInst self source
+      if b
+      then
+        let b1 ← Host.holds4 memoryMemoryInst self source
+        if b1
+        then ok false
+        else
+          if source = destination
+          then ok true
+          else v4.on_arrival_net memoryMemoryInst self destination
+      else ok false
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::next_hop4_for_at]:
     Source: 'layers/ip/src/lib.rs'

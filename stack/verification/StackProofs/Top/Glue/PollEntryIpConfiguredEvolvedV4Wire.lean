@@ -50,6 +50,7 @@ theorem ipEvolvedInv_next_hop4_for_at
       Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) s.host src dst tos now =
         ok (hop4WithStatic c e4 (redirOf s.host) sg src dst tos) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup hinv.bounds src dst tos now
+    (.of_off _ (by rw [hinv.cfgEq]; exact hinv.anyIpOff) _)
   rw [hinv.routes4Take] at hlpm
   rw [hinv.cfgEq, ipEvolvedInv_liveAddrs4 hinv] at hrun
   exact ⟨sg, hlpm, hrun⟩

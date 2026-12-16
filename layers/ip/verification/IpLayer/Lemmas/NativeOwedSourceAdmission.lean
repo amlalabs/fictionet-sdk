@@ -17,12 +17,14 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 local notation "HostState" => Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 
-/-- The literal any-IP admission uses the source as invoking destination,
-unicast classification, the stored host clock, and an owned gateway. -/
+/-- The literal any-IP admission refuses a broadcast address of the host, and
+uses the source as invoking destination, unicast classification, the stored
+host clock, and an owned gateway. -/
 theorem native_sends_from4_source (mem : Mem) {host : HostState} {source : U32}
     (admitted : Host.sends_from4 mem host source = ok true) :
     Host.holds4 mem host source = ok true ∨
-      (Host.holds4 mem host source = ok false ∧ host.config.any_ip = true ∧
+      (Host.holds4 mem host source = ok false ∧
+        v4.broadcast_hop4 mem host source = ok false ∧ host.config.any_ip = true ∧
         routes.is_unicast4 source = ok true ∧
         ∃ table gateway,
           mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok table ∧
@@ -32,8 +34,17 @@ theorem native_sends_from4_source (mem : Mem) {host : HostState} {source : U32}
   obtain ⟨held, holds, accepted⟩ := Library.bind_ok_inv admitted
   cases held
   · right
-    refine ⟨holds, ?_⟩
-    change v4.Host.any_ip_ours4 mem host source = ok true at accepted
+    simp only [Bool.false_eq_true, ↓reduceIte] at accepted
+    obtain ⟨taken, ours, accepted⟩ := Library.bind_ok_inv accepted
+    cases taken with
+    | false => simp at accepted
+    | true =>
+    obtain ⟨broadcast, sourceBroadcast, accepted⟩ := Library.bind_ok_inv accepted
+    cases broadcast with
+    | true => simp at accepted
+    | false =>
+    refine ⟨holds, sourceBroadcast, ?_⟩
+    have accepted := ours
     unfold v4.Host.any_ip_ours4 at accepted
     split at accepted
     · rename_i anyIp
@@ -97,7 +108,7 @@ theorem native_sends_from4_longest_prefix (mem : Mem) {host : HostState} {source
               ⟨route.«prefix».bv, route.prefix_len.val, route.gateway.bv, route.expires_at.val⟩))
             source.bv host.now.val (some gateway.bv) ∧
           Host.holds4 mem host gateway = ok true) := by
-  rcases native_sends_from4_source mem admitted with held | ⟨_, cfg, unicast, table, gateway, read, call, localGw⟩
+  rcases native_sends_from4_source mem admitted with held | ⟨_, _, cfg, unicast, table, gateway, read, call, localGw⟩
   · exact .inl held
   · obtain ⟨found, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table host.routes4_len source host.now
     have result := Library.ok_inj (lookup.symm.trans call)

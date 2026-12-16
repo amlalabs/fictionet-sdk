@@ -1,11 +1,11 @@
-import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.Host.TakenSource4
 import IpLayer.Lemmas.Host.BroadcastHop4
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.Pmtu
 
 /-! # The IP layer's host configuration and routing, in `rfc/ip`'s terms
 
-This file: `hostOf_mask4`, `isDirect4Loop_eq`, `is_direct4_spec`, `redirOf`, `PathsInv`, `pathsInv_initial`, and more. -/
+This file: `hostOf_mask4`, `is_direct4_taken_spec`, `is_direct4_spec`, `redirOf`, `PathsInv`, `pathsInv_initial`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire
@@ -33,49 +33,19 @@ theorem hostOf_mask4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     | true => rfl
     | false => exact ih
 
-theorem isDirect4Loop_eq (src dst : U32) :
-    ∀ (l : List Cidr4) (matched : Bool),
-      isDirect4Loop src dst matched l =
-        (l.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) ||
-          (!matched &&
-            match l.find? (fun e => decide (e.address = src)) with
-            | some e => decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val))
-            | none => false)) := by
-  intro l
-  induction l with
-  | nil => intro m; simp [isDirect4Loop]
-  | cons e rest ih =>
-    intro matched
-    unfold isDirect4Loop
-    simp only [List.any_cons, List.find?_cons]
-    by_cases hbc : decide (e.«prefix».val < 31) && decide (directed e = dst.bv)
-    · simp [hbc]
-    · simp only [hbc, Bool.false_eq_true, ↓reduceIte, Bool.false_or]
-      cases matched with
-      | true =>
-        simp only [↓reduceIte, Bool.not_true, Bool.false_and, Bool.or_false]
-        simpa using ih true
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
-        by_cases hsrc : e.address = src
-        · simp only [hsrc, ↓reduceIte, decide_true]
-          by_cases hsame : (e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)
-          · rw [hsrc] at hsame; simp [hsame]
-          · rw [hsrc] at hsame
-            simp only [hsame, ↓reduceIte, decide_false, Bool.or_false]
-            simpa using ih true
-        · simp only [hsrc, ↓reduceIte, decide_false]
-          simpa using ih false
-
-theorem is_direct4_spec
+/-- On-link from any source: by RFC 1122 for an address the host holds, and by
+`takenDirect4` for one it only takes in. -/
+theorem is_direct4_taken_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
-    (hle : h.v4_len.val ≤ s4.length) (src dst : U32) :
+    (hle : h.v4_len.val ≤ s4.length) (src dst : U32) {taken : Bool}
+    (ours : v4.Host.any_ip_ours4 mem h src = ok taken) :
     Host.is_direct4 mem h src dst ⦃ b =>
-      b = direct4 (hostOf h.config (s4.val.take h.v4_len.val) e6 g4 g6)
-            (natBytes 4 src.val) (natBytes 4 dst.val) ⦄ := by
+      b = (direct4 (hostOf h.config (s4.val.take h.v4_len.val) e6 g4 g6)
+            (natBytes 4 src.val) (natBytes 4 dst.val) ||
+          (taken && takenDirect4 (s4.val.take h.v4_len.val) src dst)) ⦄ := by
   set e4 := s4.val.take h.v4_len.val
   set cfg := hostOf h.config e4 e6 g4 g6
   have hls : linkLocal4 (natBytes 4 src.val) = decide (src.val / 2 ^ 16 = 0xa9fe) :=
@@ -164,6 +134,7 @@ theorem is_direct4_spec
     cases decide (dst.val / 2 ^ 28 = 14) <;>
     cases e4.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) <;>
     simp only [Bool.false_or, Bool.or_false, Bool.true_or, Bool.or_true]
+    rfl
   rw [hdirect_eq]
   unfold Host.is_direct4
   step as ⟨shs, hshs⟩
@@ -203,8 +174,42 @@ theorem is_direct4_spec
         decide (dst = core.num.U32.MAX) || decide (dst = 0#u32) || decide (dst.val / 2 ^ 28 = 14)) = false :=
       hcond_eq ▸ hfast_f
     simp only [hfast, hfast_rhs, Bool.false_or, href, bind_ok]
-    have hloop := is_direct4_loop_spec h.v4_len src dst s4 hle h.v4_len.val 0#usize false false (by simp)
-    simpa [e4] using hloop
+    obtain ⟨own, loopRun, meaning⟩ := ok_of_spec
+      (is_direct4_loop_spec h.v4_len src dst s4 hle h.v4_len.val 0#usize false false (by simp))
+    have same : own = isDirect4Loop src dst false e4 := by simpa [e4] using meaning
+    obtain ⟨held, holds, heldIs⟩ := ok_of_spec (holds4_spec mem h s4 href hle src)
+    obtain ⟨near, net, nearIs⟩ := ok_of_spec (on_arrival_net_eq mem h s4 href hle dst)
+    change held = e4.any _ at heldIs
+    change near = onNet4 e4 dst at nearIs
+    simp only [Bool.false_eq_true, ↓reduceIte, loopRun, bind_ok, ours, holds, net]
+    rw [← same]
+    unfold takenDirect4
+    rw [← heldIs, ← nearIs]
+    cases own <;> cases taken <;> cases held <;> by_cases itself : src = dst <;>
+      simp [itself, WP.spec_ok]
+
+/-- From an address the host holds, or with `any_ip` not taking it in, on-link
+is RFC 1122's rule. -/
+theorem is_direct4_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (s4 : Slice Cidr4)
+    (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
+    (hle : h.v4_len.val ≤ s4.length) (src dst : U32) (own : OwnSource4 mem h src) :
+    Host.is_direct4 mem h src dst ⦃ b =>
+      b = direct4 (hostOf h.config (s4.val.take h.v4_len.val) e6 g4 g6)
+            (natBytes 4 src.val) (natBytes 4 dst.val) ⦄ := by
+  obtain ⟨taken, ours, held⟩ := own
+  apply WP.spec_mono (is_direct4_taken_spec mem h e6 g4 g6 s4 href hle src dst ours)
+  intro b meaning
+  rw [meaning]
+  cases taken with
+  | false => simp
+  | true =>
+    obtain ⟨b', run, value⟩ := ok_of_spec (holds4_spec mem h s4 href hle src)
+    rw [held rfl] at run
+    rw [← Library.ok_inj run] at value
+    simp [takenDirect4, ← value]
 
 /-! ## 1-entry Redirect cache, `PathsInv`, and unconditional `FirstHop` -/
 
@@ -319,11 +324,11 @@ theorem next_hop4_for_at_spec
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
-    (src dst : U32) (tos : U8) (now : U64) :
+    (src dst : U32) (tos : U8) (now : U64) (own : OwnSource4 mem h src) :
     Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
       r = hop4For h.config (s4.val.take h.v4_len.val) (redirOf h) src dst tos ⦄ := by
   unfold Host.next_hop4_for_at hop4For redirOf
-  step with is_direct4_spec mem h [] [] [] s4 href hle src dst as ⟨b, hb⟩
+  step with is_direct4_spec mem h [] [] [] s4 href hle src dst own as ⟨b, hb⟩
   rw [← hb]
   have hgw := gateway4_hop_spec mem h s4 href hle
   cases b with
@@ -358,12 +363,12 @@ theorem next_hop4_for_spec
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
     (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (hle : h.v4_len.val ≤ s4.length) (hr4 : h.routes4_len = 0#usize)
-    (src dst : U32) (tos : U8) :
+    (src dst : U32) (tos : U8) (own : OwnSource4 mem h src) :
     Host.next_hop4_for mem h src dst tos ⦃ r =>
       r = (hop4For h.config (s4.val.take h.v4_len.val) (redirOf h) src dst tos).map
         (fun y => .V4 (core.num.U32.to_be_bytes y)) ⦄ := by
   unfold Host.next_hop4_for
-  step with next_hop4_for_at_spec mem h s4 href hle hr4 src dst tos h.now as ⟨o, ho⟩
+  step with next_hop4_for_at_spec mem h s4 href hle hr4 src dst tos h.now own as ⟨o, ho⟩
   rw [← ho]
   cases o with
   | none => simp [WP.spec_ok]

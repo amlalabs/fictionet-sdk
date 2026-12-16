@@ -105,14 +105,15 @@ private theorem routed_held_refused_transport (s : StackDriven.IpState R MB)
     simp only [refusal_of, bind_ok]; rfl
 
 /-- What completing the held reassembly shows: one record up, at the native
-clock, and the model state once the key is gone. -/
+clock, and the model state once the key is gone. It is a step of the host that
+accepted the packet. -/
 theorem RoutedV6Held.completes
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (held : RoutedV6Held c e4 e6 r4 r6 g4 g6 s q) (H : Whole.Hosts) (t : Nat) :
+    {s : StackDriven.IpState R MB} {q : Whole.State} {wide : HostConfig}
+    (held : RoutedV6Held c e4 e6 r4 r6 g4 g6 s q wide) (H : Whole.Hosts) (t : Nat) :
     ∃ ev up,
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev
+      TakenStep wide (hostOf c e4 e6 g4 g6) ipChoices q ev
         { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none } ∧
       (Whole.whole H ipChoices).below ev = [] ∧ (Whole.whole H ipChoices).above ev = [] ∧
       (Whole.whole H ipChoices).up ev = [up] ∧ (Whole.whole H ipChoices).down ev = [] ∧
@@ -120,7 +121,7 @@ theorem RoutedV6Held.completes
       ReadUp6 held.u up ∧
       ∀ pr dg, held.u = .Upward (.Transport pr dg) →
         wire dg.packet.val = wire held.unit.val ∧ dg.link = held.cast ∧
-        (∃ pr pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire held.unit.val) pr pos) ∧ limit6 (wire held.unit.val) ≤ U32.max := by
+        (∃ pr pos, Accepted6 wide (wire held.unit.val) pr pos) ∧ limit6 (wire held.unit.val) ≤ U32.max := by
   rcases held.outcome with ⟨pr, record, recv, other, read, transport⟩ | ⟨pos, out, pr, x, accepted, recv, read, answer, _⟩
   · refine ⟨.completeReasm6 held.k (wire held.unit.val) (castOf held.cast != .unicast) (.transport pr record),
       .upward (.transport pr record),
@@ -174,7 +175,7 @@ theorem ipNativeRouted_held_onTime
       reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none } })
     ⟨_, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 (by
       change Whole.Step (st.hostConfig c₀) ipChoices st.q ev _
-      rw [host]; exact step), rfl⟩
+      rw [host]; exact takenStep_self.1 step), rfl⟩
   have last : r.At t [done] := by
     intro x mem tx when
     rw [List.mem_singleton.mp mem] at when
@@ -285,7 +286,7 @@ theorem ipNativeRouted_heldThen_v6
       (l ++ [done]) { st with q := q1 } := by
     refine runs.snoc ⟨q1, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 ?_, rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q1
-    rw [config (x := st.q) rfl]; exact step
+    rw [config (x := st.q) rfl]; exact takenStep_self.1 step
   have kept1 : Kept r RfcFormIpReading.ipReading (l ++ [done]) (h ++ [.up (.record held.u)]) := by
     refine kept_native_routed_append (anyStart runs1) kept ?_ ?_ ?_ ?_
     · rw [List.flatMap_singleton]; exact showsBelow

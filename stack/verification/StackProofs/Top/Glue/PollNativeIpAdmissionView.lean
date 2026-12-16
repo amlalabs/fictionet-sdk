@@ -39,12 +39,16 @@ def unicastSource4 (address : U32) : Bool :=
 def unicastSource6 (address : U128) : Bool :=
   address.val != 0 && address.val != 1 && address.val / 2 ^ 120 != 255
 
-/-- The host sends from the IPv4 address `source`: it holds it, or `any_ip` is
-on and the static route selected for it at the stored clock names a held address. -/
+/-- The host takes in the IPv4 address `address` under `any_ip`: the static route
+selected for it at the stored clock names a held address. -/
+def IpAdmissionView.takes4 (view : IpAdmissionView) (address : U32) : Bool :=
+  view.config.any_ip && unicastSource4 address &&
+    (selectRoute4 view.routes4 address view.stored).any view.holds4
+
+/-- The host sends from the IPv4 address `source`: it holds it, or takes it in and
+it is no broadcast address of the host's networks (RFC 1122 3.2.1.3 (d), (e)). -/
 def IpAdmissionView.sends4 (view : IpAdmissionView) (source : U32) : Bool :=
-  view.holds4 source ||
-    (view.config.any_ip && unicastSource4 source &&
-      (selectRoute4 view.routes4 source view.stored).any view.holds4)
+  view.holds4 source || (view.takes4 source && !bcastHop4 view.addresses4 source)
 
 /-- The host sends from the IPv6 address `source`: it holds it, or `any_ip` is
 on and the static route selected for it at the stored clock names a held address. -/
@@ -77,11 +81,18 @@ instance (view : IpAdmissionView) (bytes : List UInt8) : Decidable (view.admits4
 instance (view : IpAdmissionView) (bytes : List UInt8) : Decidable (view.admits6 bytes) :=
   inferInstanceAs (Decidable (_ ∨ _))
 
+/-- The IPv4 next hop at `clock`. From an address the host only takes in, that
+address itself and every network of the host are on-link; all else is routed as
+from an address the host holds. -/
+def IpAdmissionView.nextHop4 (view : IpAdmissionView) (clock : U64)
+    (source destination : U32) (tos : U8) : Option U32 :=
+  if view.takes4 source && takenDirect4 view.addresses4 source destination then some destination
+  else hop4WithStatic view.config view.addresses4 view.redirect4
+    (selectRoute4 view.routes4 destination clock) source destination tos
+
 /-- The next hop at `clock` of an IPv4 datagram with these octets. -/
 def IpAdmissionView.hop4 (view : IpAdmissionView) (clock : U64) (bytes : List UInt8) : Option U32 :=
-  hop4WithStatic view.config view.addresses4 view.redirect4
-    (selectRoute4 view.routes4 (wireDestination4 bytes) clock)
-    (wireSource4 bytes) (wireDestination4 bytes) (wireTos4 bytes)
+  view.nextHop4 clock (wireSource4 bytes) (wireDestination4 bytes) (wireTos4 bytes)
 
 /-- The next hop at `clock` of an IPv6 packet with these octets. -/
 def IpAdmissionView.hop6 (view : IpAdmissionView) (clock : U64) (bytes : List UInt8) : Option U128 :=

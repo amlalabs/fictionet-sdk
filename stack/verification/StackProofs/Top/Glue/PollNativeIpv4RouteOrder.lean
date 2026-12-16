@@ -392,14 +392,15 @@ theorem native_v4_send_time_exceeded_ordered_outcome
     (from_ to_ : U32) (data : Slice U8)
     (hquote_ok : (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
       v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val))
-    (hfit_u32 : 28 + data.length ≤ Usize.max) :
+    (hfit_u32 : 28 + data.length ≤ Usize.max)
+    (own : OwnSource4 (ipMem R MB) s.host from_) :
     ∃ h' owe,
       v4.send (ipMem R MB) s.host (from_, to_) (.V4TimeExceeded 1#u8) data = ok h' ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe } ∧
       OrderedTimeExceededOutcome c e4 e6 r4 r6 g4 g6 s q from_ to_ data h' owe := by
-  obtain ⟨h', owe, post⟩ := native_v4_send_time_exceeded_spec hinv from_ to_ data hquote_ok hfit_u32
+  obtain ⟨h', owe, post⟩ := native_v4_send_time_exceeded_spec hinv from_ to_ data hquote_ok hfit_u32 own
   obtain ⟨selected, tableRun, hord, nhRun⟩ :=
-    ipNative_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now
+    ipNative_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now own
   have hRedirUsable := redirUnicast_of_host hinv.redirGateway
   refine ⟨h', owe, post.run, post.inv, ?_⟩
   rcases post.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |

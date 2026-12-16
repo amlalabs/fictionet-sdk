@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6FragmentClose
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalGather
 
 /-! The upper layer's answer to a held IPv6 reassembly, on the routed relation:
 released, taken, or refused, with the actual ICMPv6 error. -/
@@ -38,6 +39,26 @@ private theorem routed_held_refused_transport (s : StackDriven.IpState R MB)
     unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
     simp only [refusal_of, bind_ok]; rfl
 
+/-- A step of the host that accepted a packet, at the clock at which the routes take its address in. -/
+private theorem held_step {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {st : IpEvolvedState} {q' : Whole.State}
+    {ev : Whole.Ev} {t : U64} {address : Option U128}
+    (host : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6)
+    (taken : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 t address)
+    (aged : address.isSome = true → st.q.aged = t.val) (ordinary : ¬ ev.Reconfig)
+    (step : TakenStep (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address })
+      (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q ev q') :
+    IpNativeRoutedStep c₀ st (arrivalEv6 ev t address none) { st with q := q' } := by
+  cases address with
+  | none =>
+    rw [hostConfigTaking_none, takenStep_self] at step
+    refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
+    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
+    rw [host]; exact step
+  | some d =>
+    have plain (cfg : HostConfig) : hostConfigWithStatic cfg none none = cfg := by simp [hostConfigWithStatic]
+    exact arrivalEv6_step (st := st) (q := st.q) host ordinary (.inl (aged rfl).symm) (fun no => absurd rfl no)
+      taken.takes (fun _ none => by cases none) (by rw [plain, plain]; exact step)
+
 /-- Releasing a held IPv6 reassembly exposes the exact relative native run.
 The closure supplies the history and resumes the reached capacity-bearing cursor. -/
 theorem routed_v6_fragment_heldThen
@@ -51,7 +72,10 @@ theorem routed_v6_fragment_heldThen
     (addrs4 : st.addrs4 = e4) (routes6 : st.routes6 = r6)
     (clock : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).clock l now = s.host.now.val)
     (reached : callTime now ≤ s.host.now.val)
-    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    {address : Option U128} (takenHere : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 s.host.now address)
+    (agedHere : address.isSome = true → st.q.aged = s.host.now.val)
+    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+      (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address }))
     (close : ∀ {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv}
       {xs : List IpEv} {answer : Option (Option Refused)},
       (ipTakes R MB).HoldsInst.release s now answer = ok sF →
@@ -104,22 +128,24 @@ theorem routed_v6_fragment_heldThen
     rw [held.holdingEq]; simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, released.ok_eq]; rfl
   let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
   obtain ⟨ev, up, step, showsBelow, showsAbove, showsUp, showsDown, timed, read, transport⟩ := held.completes H t
-  let done : IpNativeRoutedEv := .evolved (.normal ev)
-  have runs1 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [done] { st with q := q1 } := by
-    refine initial.snoc ⟨q1, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 ?_, rfl⟩
-    change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q1
-    rw [config (x := st.q) rfl]; exact step
-  have doneSix : done.PreservesSix := by
-    exact Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow
+  have ordinary := Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow
+  let done : IpNativeRoutedEv := arrivalEv6 ev s.host.now address none
+  replace showsBelow : ipNativeRoutedBelow c₀ done = [] := (arrivalEv6_below ..).trans showsBelow
+  replace showsAbove : ipNativeRoutedAbove c₀ done = [] := (arrivalEv6_above ..).trans showsAbove
+  replace showsUp : ipNativeRoutedUp c₀ done = [up] := (arrivalEv6_up ..).trans showsUp
+  replace showsDown : ipNativeRoutedDown c₀ done = [] := (arrivalEv6_down ..).trans showsDown
+  replace timed : r.time done = none ∨ r.time done = some t :=
+    timed.imp (arrivalEv6_time ..).trans (arrivalEv6_time ..).trans
+  have runs1 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) [done] { st with q := q1 } :=
+    initial.snoc (held_step (config (x := st.q) rfl) takenHere agedHere ordinary step)
+  have doneSix : done.PreservesSix := arrivalEv6_preservesSix ordinary _ _ _
   have obs1 : UnifiedFragmentSuffix c₀ h [.up (.record held.u)] [done] := by
     refine ⟨fun e member => by obtain rfl := List.mem_singleton.mp member; exact doneSix, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_singleton]; exact showsBelow
     · rw [List.flatMap_singleton]; exact showsAbove
     · rw [List.flatMap_singleton]
-      change List.Forall₂ _ [_] ((Whole.whole H ipChoices).up ev)
       rw [showsUp]; exact .cons (readUp6_to_reading held.u up read) .nil
     · rw [List.flatMap_singleton]
-      change List.Forall₂ _ [] ((Whole.whole H ipChoices).down ev)
       rw [showsDown]; exact .nil
   have at1 : r.At t [done] := by
     intro x mem time when
@@ -205,7 +231,7 @@ theorem routed_v6_fragment_heldThen
         have effNow : eff = s.host.now := UScalar.eq_of_val_eq (by
           rw [tick.eff_val]; exact Nat.max_eq_left reached)
         obtain ⟨host', owe, sg6, refused, selected, handBack, inv2, now2, redirect⟩ :=
-          native_v6_refused_routed_readbacks inv1 s.host.now rfl held.cast held.unit which accepted limit
+          native_v6_refused_routed_taking takenHere.fits inv1 s.host.now rfl held.cast held.unit which accepted limit
         let s2 : StackDriven.IpState R MB := { s1 with host := host' }
         let q2 : Whole.State := { q1.owe q1.paths owe with errors6 := q1.errors6 ++ (owe.map (fun _ => t)).toList }
         have native : (ipTakes R MB).HoldsInst.release s now (some (some which)) = ok s2 := by
@@ -220,25 +246,24 @@ theorem routed_v6_fragment_heldThen
             released.ok_eq, bind_tc_ok]
         let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
         let back6 : Whole.Ev := .handBack6 t (wire held.unit.val) (castOf held.cast) hb owe
-        let next : IpNativeRoutedEv := .evolved (.routed back6 t none sg6)
+        let next : IpNativeRoutedEv := arrivalEv6 back6 s.host.now address sg6
         have runs2 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀)
             [done, next] { st with q := q2 } := by
-          refine runs1.snoc ?_
-          change IpNativeEvolvedStep c₀ { st with q := q1 } (.routed back6 t none sg6) { st with q := q2 }
-          refine ⟨by simp [back6, Whole.Ev.Reconfig], Or.inr rfl, (fun _ none => by cases none), ?_, q2, ?_, rfl⟩
+          refine runs1.snoc (arrivalEv6_step (st := st) (q := q1) (config (x := q1) rfl)
+            (by simp [back6, Whole.Ev.Reconfig]) (.inr rfl) (fun _ => rfl) takenHere.takes ?_ ?_)
           · intro gw chosen
-            change ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t (some gw.bv)
             rw [routes6]; exact selected gw chosen
-          · rw [config (x := q1) rfl]; cases which <;> exact handBack
+          · cases which <;> exact handBack
         have shows : ipNativeRoutedAbove c₀ next =
             tookAbove RfcFormIpReading.ipReading (h ++ [.up (.record held.u)]) [.above (.refusal why)] := by
           rw [above, packet, link]
+          refine (arrivalEv6_above ..).trans ?_
           cases which <;> rfl
         have obs := extend (next := next) (xs := [.above (.refusal why)])
-          (by simp [next, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix])
-          rfl shows rfl rfl rfl rfl rfl
+          (arrivalEv6_preservesSix (by simp [back6, Whole.Ev.Reconfig]) _ _ _)
+          ((arrivalEv6_below ..).trans rfl) shows rfl rfl rfl ((arrivalEv6_up ..).trans rfl) ((arrivalEv6_down ..).trans rfl)
         exact finish native runs2 obs inv2 (by change host'.now.val = t; rw [now2])
-          redirect rfl rfl (at2 (Or.inr rfl))
+          redirect rfl rfl (at2 (Or.inr ((arrivalEv6_time ..).trans rfl)))
       rcases back with rfl | ⟨pr, dg, isTransport, rfl⟩
       · cases record : held.u with
         | ProbeDue _ _ => rw [record] at read; cases up with | upward out => (cases out <;> exact False.elim read) | _ => exact False.elim read
@@ -282,22 +307,28 @@ theorem routed_v6_fragment_onTime
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ receivedLog) { stSh with q := { stSh.q with six := realSix } })
     (sameHeld : realSix.held = stSh.q.six.held) (sameRouter : realSix.defaultRouter = stSh.q.six.defaultRouter)
     (mtu : c.mtu = c₀.mtu) (host : stSh.hostConfig c₀ = hostOf c e4 e6 stSh.groups4 stSh.groups6)
-    (held : RoutedV6Held c e4 e6 r4 r6 stSh.groups4 stSh.groups6 s stSh.q)
+    {address : Option U128}
+    (takenHere : TakenAt6 stSh (hostOf c e4 e6 stSh.groups4 stSh.groups6) e6 s.host.now address)
+    (agedHere : address.isSome = true → stSh.q.aged = s.host.now.val)
+    (held : RoutedV6Held c e4 e6 r4 r6 stSh.groups4 stSh.groups6 s stSh.q
+      (hostConfigTaking (hostOf c e4 e6 stSh.groups4 stSh.groups6) { v6 := address }))
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t receivedLog) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l receivedLog t t := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let H : Whole.Hosts := .fixed (hostOf c e4 e6 stSh.groups4 stSh.groups6)
   obtain ⟨ev, _, step, showsBelow, showsAbove, _, _, time, _, _⟩ := held.completes H t
-  let done : IpNativeRoutedEv := .evolved (.normal ev)
+  let done : IpNativeRoutedEv := arrivalEv6 ev s.host.now address none
   let q' := { stSh.q with reasm := stSh.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
   obtain ⟨free, released⟩ := reasm_release_spec (ipMem R MB) held.rCfg s.reasm q'.reasm held.idx held.k held.heldInv
   have inv := held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
   have ordinary := Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow
-  have localStep : IpNativeRoutedStep c₀ stSh done { stSh with q := q' } := by
-    refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
-    change Whole.Step (stSh.hostConfig c₀) ipChoices stSh.q ev q'
-    rwa [host]
-  obtain ⟨_, lifted⟩ := ipNativeRoutedStep_lift_six (ev := done) ordinary sameHeld sameRouter localStep
+  have localStep : IpNativeRoutedStep c₀ stSh done { stSh with q := q' } :=
+    held_step host takenHere agedHere ordinary step
+  replace showsBelow : ipNativeRoutedBelow c₀ done = [] := (arrivalEv6_below ..).trans showsBelow
+  replace showsAbove : ipNativeRoutedAbove c₀ done = [] := (arrivalEv6_above ..).trans showsAbove
+  replace time : r.time done = none ∨ r.time done = some t :=
+    time.imp (arrivalEv6_time ..).trans (arrivalEv6_time ..).trans
+  obtain ⟨_, lifted⟩ := ipNativeRoutedStep_lift_six (ev := done) (arrivalEv6_preservesSix ordinary _ _ _) sameHeld sameRouter localStep
   have runs1 := runs.snoc lifted
   have last : r.At t [done] := by
     intro x member stamp when
@@ -326,5 +357,6 @@ theorem routed_v6_fragment_onTime
     · exact from_ x rest stamp when
 
 #print axioms routed_v6_fragment_heldThen
+#print axioms routed_v6_fragment_onTime
 
 end StackGlue.Poll

@@ -175,6 +175,7 @@ theorem routed_loopback_next_hop (r0 r1 : routes.Route4) (s : iface.InterfaceOf 
     (routedPolled s).stack.ip.host (routedPolled s).stack.ip.host.v4.to_slice
     (routedPolled s).stack.ip.host.routes4.to_slice rfl (by simp [ready.v4Len]) rfl
     bareIpLoopbackCidr.address dst 0#u8 (routedPolled s).stack.ip.host.now
+    (.of_off _ (by rw [show (routedPolled s).stack.ip.host.config = routedHopConfig from ready.config]; rfl) _)
   obtain rfl : sel' = sel := Library.ok_inj (run.symm.trans lookup)
   obtain ⟨hop, hopRun, hopEq⟩ := Library.ok_of_spec spec
   have addrs : (routedPolled s).stack.ip.host.v4.to_slice.val.take (routedPolled s).stack.ip.host.v4_len.val =

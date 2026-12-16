@@ -29,6 +29,7 @@ theorem ipNative_next_hop4_at_exact_static_lookup
   obtain ⟨addrs, read, bound, entries⟩ := inv.addr4
   obtain ⟨gateway, actualTable, longest, spec⟩ := next_hop4_for_at_static_lookup_spec
     (ipMem R MB) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos now
+    (.of_off _ (by rw [inv.cfgEq]; exact inv.anyIpOff) _)
   obtain rfl := Library.ok_inj (actualTable.symm.trans table)
   have rows : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
     simpa only [Array.val_to_slice, liveRoutes4] using inv.routes4Take

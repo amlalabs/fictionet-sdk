@@ -408,8 +408,10 @@ theorem native_v4_timed_out_ordered
           native_v4_source_for_error4_ordered_spec hinv dstU srcU hloc_d
         have hq_u32 : 28 + quote.length ≤ Usize.max := by rw [hquote_l, htot_val]; omega
         obtain ⟨h', owe, hsendp⟩ := native_v4_send_time_exceeded_spec hinv from_ srcU quote hq_ok hq_u32
+          (own_source4_of_held hinv.addr4 hloc_f)
         obtain ⟨h_ord, owe_ord, hrun_ord, hinv_ord, hout_ord⟩ :=
           native_v4_send_time_exceeded_ordered_outcome hinv from_ srcU quote hq_ok hq_u32
+          (own_source4_of_held hinv.addr4 hloc_f)
         have hh_eq : h' = h_ord := Result.ok_injective (hsendp.run.symm.trans hrun_ord)
         have hrun_t : (do
             let f0 ← v4.source_for_error4 mem s.host dstU srcU

@@ -113,11 +113,13 @@ public import FictionetLayerIp.Groups.Host_holds6_loop
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIp.Groups.v4_broadcast_of
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
 public import FictionetLayerIp.Groups.routes_is_unicast4
 public import FictionetLayerIp.Groups.Host_holds4_loop
+public import FictionetLayerIp.Groups.Host_is_direct4_loop
+public import FictionetLayerIp.Groups.Host_sends_from4
 public import FictionetLayerIp.Groups.Host_take_redirect4
-public import FictionetLayerIp.Groups.v4_on_arrival_net_loop
+public import FictionetLayerIp.Groups.Host_keep_redirect4
 public import FictionetLayerIp.Groups.Host_path_mtu_clock
 public import FictionetLayerIp.Groups.multicast_has_group4_loop
 public import FictionetLayerIp.Groups.multicast_is_reportable_group4

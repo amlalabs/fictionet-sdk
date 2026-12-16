@@ -396,7 +396,8 @@ once the slot is free again. -/
 structure RoutedV6Held
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) where
+    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (wide : HostConfig := hostOf c e4 e6 g4 g6) where
   rCfg : HostConfig
   rCfgTimeout : ∀ k, timeout rCfg k = timeout (hostOf c e4 e6 g4 g6) k
   idx : Usize
@@ -431,17 +432,17 @@ structure RoutedV6Held
   linkEq : (IpLayerV4.castOf cast != .unicast) = z.linkGroup
   outcome :
     (∃ pr rec6,
-      Recv6 (hostOf c e4 e6 g4 g6) (wire unit.val) (IpLayerV4.castOf cast != .unicast) (.transport pr rec6) ∧
-      (¬ ∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos) ∧
+      Recv6 wide (wire unit.val) (IpLayerV4.castOf cast != .unicast) (.transport pr rec6) ∧
+      (¬ ∃ pos, Accepted6 wide (wire unit.val) 58 pos) ∧
       ReadUp6 u (.upward (.transport pr rec6)) ∧
       (∀ pr' dg', u = .Upward (.Transport pr' dg') →
         wire dg'.packet.val = wire unit.val ∧ dg'.link = cast ∧ limit6 (wire unit.val) ≤ U32.max)) ∨
     (∃ pos out pr x,
-      Accepted6 (hostOf c e4 e6 g4 g6) (wire unit.val) 58 pos ∧
-      RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) out true ∧
+      Accepted6 wide (wire unit.val) 58 pos ∧
+      RecvIcmp6 wide (wire unit.val) out true ∧
       ReadUp6 u (.upward out) ∧
       (∀ (q0 : Whole.State) now st sent6 sent6Frag,
-        Answer6 (q0.cfg6 (hostOf c e4 e6 g4 g6)) ipChoices now st sent6 sent6Frag (wire unit.val) pos
+        Answer6 (q0.cfg6 wide) ipChoices now st sent6 sent6Frag (wire unit.val) pos
           (.toUpperLayer pr x) [] sent6Frag st true q0.pmtu6Slots) ∧
       Icmp6Reads (wire unit.val) pos x)
   inv_on_free : ∀ r_f : IpReasmLowV6 R MB,
@@ -455,11 +456,11 @@ structure RoutedV6Held
 def RoutedV6Held.ofCleared
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s s' : StackDriven.IpState R MB} {q q' : Whole.State}
+    {s s' : StackDriven.IpState R MB} {q q' : Whole.State} {wide : HostConfig}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (slot : v4SlotOf (restoreV4Host s.host s'.host) = v4SlotOf s.host)
-    (held : V6HeldNative c e4 e6 r4 r6 g4 g6 s' q') :
-    RoutedV6Held c e4 e6 r4 r6 g4 g6 (restoreV4Ip s s') (withRoutes q.paths.routes q') :=
+    (held : V6HeldNative c e4 e6 r4 r6 g4 g6 s' q' wide) :
+    RoutedV6Held c e4 e6 r4 r6 g4 g6 (restoreV4Ip s s') (withRoutes q.paths.routes q') wide :=
   {
     rCfg := held.rCfg, rCfgTimeout := held.rCfgTimeout, idx := held.idx, k := held.k
     r := held.r, n := held.n, z := held.z, body := held.body

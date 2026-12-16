@@ -253,7 +253,8 @@ theorem ipConfiguredSendInv_wrap4_exact
       have hr4_empty : r4 = [] := hinv.routes4_empty_iff.mp hr4_0
       let hMid := { hBase with icmp := s.host.icmp, redirect4_set := bNew }
       obtain ⟨o1, ho1, ho1v⟩ :=
-        ok_of_spec (next_hop4_for_at_spec (ipMem R MB) hMid s4 hs4 hs4le hr4_0 src32 dst32 rq.tos eff)
+        ok_of_spec (next_hop4_for_at_spec (ipMem R MB) hMid s4 hs4 hs4le hr4_0 src32 dst32 rq.tos eff
+          (.of_off _ (h := hMid) (show s.host.config.any_ip = false by rw [hinv.cfgEq]; exact hinv.anyIpOff) _))
       have hredir_mid : redirOf hMid = none := by simp [redirOf, hMid, hbNew_eq]
       rw [hredir_mid, show hMid.config = c from hcfg, show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
       let host_new :=

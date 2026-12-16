@@ -202,8 +202,8 @@ theorem ipEvolvedRuns_hostConfig_det
     (h1 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s1) (h2 : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l s2) :
     s1.hostConfig c₀ = s2.hostConfig c₀ := by
   have same := ipEvolvedRuns_det h1 h2
-  obtain ⟨_, p4, p6, pt, _⟩ := ipEvolvedRuns_settings h1
-  obtain ⟨_, r4, r6, rt, _⟩ := ipEvolvedRuns_settings h2
+  obtain ⟨_, p4, p6, _, _, pt⟩ := ipEvolvedRuns_settings h1
+  obtain ⟨_, r4, r6, _, _, rt⟩ := ipEvolvedRuns_settings h2
   simp [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now,
     pt.trans rt.symm, p4.trans r4.symm, p6.trans r6.symm, same.1, same.2.1, same.2.2.2.2.2.2]
 

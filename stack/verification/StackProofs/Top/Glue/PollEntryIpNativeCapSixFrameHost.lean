@@ -127,55 +127,13 @@ theorem sixLim_transport_read {α : Type}
 
 /-! ### Read-only Host helpers -/
 
-private theorem next_hop4_v4_at_loop_sixLim_fuel
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    {c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17
-      c1 c1' a2 t6 p3 p3' p4 dst now addrs} :
-    ∀ n (at_ : Usize), i.val - at_.val ≤ n →
-      Host.next_hop4_v4_at_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
-        a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 dst now addrs at_ =
-      Host.next_hop4_v4_at_loop mem c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14
-        a a1 t5 p2 b1 b2 i15 i16 i17 c1' a2 t6 p3' p4 dst now addrs at_ := by
-  intro n
-  induction n with
-  | zero =>
-    intro at_ hk
-    unfold Host.next_hop4_v4_at_loop
-    have hge : ¬ at_ < i := by scalar_tac
-    simp only [hge, ↓reduceIte]; rfl
-  | succ n ih =>
-    intro at_ hk
-    unfold Host.next_hop4_v4_at_loop
-    by_cases hlt : at_ < i
-    · obtain ⟨at1, hat1, hval⟩ := Library.usize_add_ok at_ 1#usize (by scalar_tac)
-      simp only [hlt, ↓reduceIte]
-      apply IpLayerTop.bind_congr_fun; intro _
-      apply IpLayerTop.bind_congr_fun; intro _
-      apply IpLayerTop.bind_congr_fun; intro _
-      apply IpLayerTop.bind_congr_fun; intro _
-      apply IpLayerTop.ite_same <;> intro _
-      · rfl
-      · simp only [hat1, bind_ok]
-        have hltv : at_.val < i.val := hlt
-        have hval' : at1.val = at_.val + 1 := by simpa using hval
-        exact ih at1 (by omega)
-    · simp only [hlt, ↓reduceIte]; rfl
-
-theorem host_next_hop4_v4_at_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (d : U32) (now : U64)
-    (x : Configured6) (lim : Usize × Usize) :
-    Host.next_hop4_v4_at mem (withSixLimHost h x lim) d now = Host.next_hop4_v4_at mem h d now := by
-  unfold Host.next_hop4_v4_at
-  frame_steps
-  exact next_hop4_v4_at_loop_sixLim_fuel mem (i := h.v4_len) h.v4_len.val 0#usize (by scalar_tac)
-
 theorem host_next_hop4_for_at_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s d : U32) (tos : U8) (now : U64)
     (x : Configured6) (lim : Usize × Usize) :
     Host.next_hop4_for_at mem (withSixLimHost h x lim) s d tos now =
       Host.next_hop4_for_at mem h s d tos now := by
   unfold Host.next_hop4_for_at
-  frame_steps [host_next_hop4_v4_at_sixLim]
+  frame_steps
 
 theorem host_next_hop4_for_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s d : U32) (tos : U8)
@@ -194,7 +152,7 @@ theorem host_header_any_ip4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
     (x : Configured6) (lim : Usize × Usize) :
     Host.header_any_ip4 mem (withSixLimHost h x lim) send s d = Host.header_any_ip4 mem h send s d := by
   unfold Host.header_any_ip4
-  frame_steps [host_next_hop4_v4_at_sixLim, host_next_hop4_for_at_sixLim, host_header4_sixLim]
+  frame_steps [host_next_hop4_for_at_sixLim, host_header4_sixLim]
 
 theorem host_hop6_for_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : IpSend U32 Unit) (d : U128)

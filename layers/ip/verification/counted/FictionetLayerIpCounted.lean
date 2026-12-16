@@ -21,6 +21,7 @@ public import FictionetLayerIpCounted.Host_holds6_loop
 public import FictionetLayerIpCounted.Host_identification_lifetime
 public import FictionetLayerIpCounted.Host_identification_wake
 public import FictionetLayerIpCounted.Host_is_direct4_loop
+public import FictionetLayerIpCounted.Host_keep_redirect4
 public import FictionetLayerIpCounted.Host_mtu6
 public import FictionetLayerIpCounted.Host_next_hop4_for
 public import FictionetLayerIpCounted.Host_next_hop4_v4_at_loop
@@ -29,6 +30,7 @@ public import FictionetLayerIpCounted.Host_path_mtu_clock
 public import FictionetLayerIpCounted.Host_payload_max4
 public import FictionetLayerIpCounted.Host_pmtu6_entries
 public import FictionetLayerIpCounted.Host_send_df4
+public import FictionetLayerIpCounted.Host_sends_from4
 public import FictionetLayerIpCounted.Host_set_now
 public import FictionetLayerIpCounted.Host_take_redirect4
 public import FictionetLayerIpCounted.Host_tick

@@ -38,6 +38,7 @@ theorem native_v4_source_for_error4_spec
         ∀ e ∈ e4, ConfiguredHop4 c e4 r4 (redirOf s.host) s.host.now e.address src 0#u8 none) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hopOpt, _, hnh_at⟩ := hinv.next_hop4_lookup dst src 0#u8 s.host.now
+    (own_source4_of_held hinv.addr4 hloc_d)
   have hnh : Host.next_hop4_for (ipMem R MB) s.host dst src 0#u8 =
       ok (hopOpt.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
     unfold Host.next_hop4_for; rw [hnh_at, bind_ok]
@@ -88,6 +89,7 @@ theorem native_v4_source_for_error4_spec
           have hc1_mem : c1 ∈ e4 := by
             rw [← hs4eq]; exact List.mem_of_mem_drop (by rw [hdrop]; exact List.mem_cons_self)
           obtain ⟨hop1, hConf1, hnh1_at⟩ := hinv.next_hop4_lookup c1.address src 0#u8 s.host.now
+            (own_source4_of_held hinv.addr4 ⟨c1, hc1_mem, rfl⟩)
           have hnh1 : Host.next_hop4_for (ipMem R MB) s.host c1.address src 0#u8 =
               ok (hop1.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
             unfold Host.next_hop4_for; rw [hnh1_at, bind_ok]
@@ -214,7 +216,8 @@ theorem native_v4_icmp_send_spec
           (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
             v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
       | _ => True)
-    (hfit_u32 : 28 + data.length ≤ Usize.max) :
+    (hfit_u32 : 28 + data.length ≤ Usize.max)
+    (own : OwnSource4 (ipMem R MB) s.host from_) :
     ∃ h' owe, NativeV4IcmpSendPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data meaning h' owe := by
   obtain ⟨_, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hcfg := hinv.cfgEq
@@ -243,7 +246,7 @@ theorem native_v4_icmp_send_spec
       outcome := Or.inl ⟨rfl, Or.inl hbig⟩ }⟩
   · have hle_mtu : 28 + data.length ≤ c.mtu.val := by rw [hcfg] at hgt_mtu; scalar_tac
     have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
-    obtain ⟨hopOpt, hConf, hnh_at⟩ := hinv.next_hop4_lookup from_ to_ 0#u8 s.host.now
+    obtain ⟨hopOpt, hConf, hnh_at⟩ := hinv.next_hop4_lookup from_ to_ 0#u8 s.host.now own
     have hnh : Host.next_hop4_for (ipMem R MB) s.host from_ to_ 0#u8 =
         ok (hopOpt.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
       unfold Host.next_hop4_for; rw [hnh_at, bind_ok]
@@ -483,10 +486,11 @@ theorem native_v4_send_time_exceeded_spec
     (from_ to_ : U32) (data : Slice U8)
     (hquote_ok : (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
       v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val))
-    (hfit_u32 : 28 + data.length ≤ Usize.max) :
+    (hfit_u32 : 28 + data.length ≤ Usize.max)
+    (own : OwnSource4 (ipMem R MB) s.host from_) :
     ∃ h' owe, NativeV4SendPost c e4 e6 r4 r6 g4 g6 s q from_ to_ data h' owe := by
   obtain ⟨h', owe, result⟩ := native_v4_icmp_send_spec hinv from_ to_ (.V4TimeExceeded 1#u8) data
-    (.timeExceeded 1 (wire data.val)) ⟨rfl, rfl⟩ hquote_ok hfit_u32
+    (.timeExceeded 1 (wire data.val)) ⟨rfl, rfl⟩ hquote_ok hfit_u32 own
   cases result with
   | mk run nowEq wake identWake limit last6 last6Until pmtu6 hasPmtu6 pathEntries payloadMax
       cfg redir count len oweSize inv outcome =>

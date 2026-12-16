@@ -51,11 +51,14 @@ structure IpRouting4 where
   addrs4 : List Cidr4
   routes4 : List routes.Route4
 
-/-- The first hop at `now` of a path, with no Redirect in force. -/
-def IpRouting4.hop (routing : IpRouting4) (base : Config) (now : U64)
+/-- The first hop at `now` of a path, with no Redirect in force. `stored` is the host's own
+clock, by which `any_ip` asks whether the host takes the source in. -/
+def IpRouting4.hop (routing : IpRouting4) (base : Config) (now stored : U64)
     (source destination : U32) (tos : U8) : Option U32 :=
-  hop4WithStatic { base with gateway4 := routing.gateway4 } routing.addrs4 none
-    (selectRoute4 routing.routes4 destination now) source destination tos
+  let view : IpAdmissionView :=
+    { config := { base with gateway4 := routing.gateway4 }, addresses4 := routing.addrs4
+      addresses6 := [], routes4 := routing.routes4, routes6 := [], redirect4 := none, stored }
+  view.nextHop4 now source destination tos
 
 /-- The address lies on the network of one of `addrs4`. -/
 def onNetwork4 (addrs4 : List Cidr4) (address : U32) : Bool :=
@@ -69,9 +72,9 @@ def IpCommit.stands (change : IpCommit) (base : Config) (before : IpRouting4)
     (redirect : U32 × U32 × U8 × U32) : Bool :=
   (change.view base none).sends4 redirect.1 &&
     onNetwork4 change.addrs4 redirect.2.2.2 && !bcastHop4 change.addrs4 redirect.2.2.2 &&
-    decide (before.hop base change.now redirect.1 redirect.2.1 redirect.2.2.1 =
+    decide (before.hop base change.now change.stored redirect.1 redirect.2.1 redirect.2.2.1 =
       (⟨change.gateway4, change.addrs4, change.routes4⟩ : IpRouting4).hop base change.now
-        redirect.1 redirect.2.1 redirect.2.2.1)
+        change.stored redirect.1 redirect.2.1 redirect.2.2.1)
 
 /-- The Redirect in force after the change: the one before if it stands, and none else. -/
 def IpCommit.redirect (change : IpCommit) (base : Config) (before : IpRouting4) :

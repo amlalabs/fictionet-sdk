@@ -428,6 +428,7 @@ theorem next_hop4_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
       ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos hop ∧
       Host.next_hop4_for_at (ipMem R MB) s.host src dst tos now = ok hop := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup h.bounds src dst tos now
+    (.of_off _ (by rw [h.cfgEq]; exact h.anyIpOff) _)
   have he4 : liveAddrs4 s = e4 := by
     obtain ⟨s4, hs4, _, ht4⟩ := h.addr4
     have : s4 = s.host.v4.to_slice := Result.ok_injective hs4.symm

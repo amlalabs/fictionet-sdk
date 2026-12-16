@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6DecodeErrorFull
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalErrorWhole
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
 
 /-! Native IPv6 decoder failure on the capacity-aware unified relation. -/
 
@@ -58,23 +59,32 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
   have preSix : ∀ e ∈ pre, e.PreservesSix := by
     rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
       simp [IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
-  rcases native_v6_arrive_decode_error_dispatch prelude.inv (callNow now) p mc refusal decode with ⟨quiet, step⟩ |
-    ⟨problem, h40, version, addressed, decoded, code, pointer, group, dispatch⟩
-  · let ev : IpNativeRoutedEv := .evolved (.normal (.recv6 (wire p.val) mc .none))
+  let named := (takenFor6 s1.host (wire p.val)).v6
+  have anyIp : st.anyIp = c.any_ip := by rw [atSt.cfgBase]
+  have taking d (same : named = some d) :=
+    takenFor6_taking prelude.inv anyIp atSt.routes6Eq same
+  have admit1 : s1.host.now.val ≤ callTime (callNow now) := by rw [callClock]; exact prelude.admitted
+  obtain ⟨s', run, outcome⟩ := native_v6_arrive_wrong_whole prelude.inv (callNow now) admit1 p mc refusal decode
+  have actual := prelude.arrive p mc run
+  rcases outcome with ⟨same, step⟩ | ⟨same, addressed, left⟩ |
+    ⟨drops, q2, owe, sg6, q2Eq, dropsRun, selected, reject, inv', ended, redirect⟩
+  · rw [same] at actual
+    let receive : Whole.Ev := .recv6 (wire p.val) mc .none
+    let ev := arrivalEv6 receive s1.host.now named none
+    have reads := arrivalEv6_reads (c₀ := c₀) receive s1.host.now named none
+    have readTime : r.time ev = none := reads.2.2.2.2
     have runs : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀) (pre ++ [ev]) st1 := by
-      refine prelude.run.snoc ⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
-      change Whole.Step (st1.hostConfig c₀) ipChoices q1 _ q1
-      rw [configAt prelude.inv]
-      exact step
+      exact prelude.run.snoc (arrivalEv6_step (configAt prelude.inv) (by simp [receive, Whole.Ev.Reconfig])
+        (.inl prelude.aged.symm) (fun no => absurd rfl no) taking (fun _ no => by cases no) step)
     have preserves : ∀ e ∈ pre ++ [ev], e.PreservesSix := by
       intro e member
       rcases List.mem_append.mp member with early | last
       · exact preSix e early
       · rw [List.mem_singleton] at last
         subst e
-        simp [ev, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
+        exact arrivalEv6_preservesSix (by simp [receive, Whole.Ev.Reconfig]) _ _ _
     have nowEq : s1.host.now.val = r.latest (l ++ (pre ++ [ev])) := by
-      rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
+      rw [← List.append_assoc, IpLayerTop.latest_append, latest_singleton_none _ _ readTime, Nat.max_zero]
       exact prelude.clock
     have timed : r.At t (pre ++ [ev]) := by
       intro event member time ht
@@ -82,27 +92,33 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
       · exact prelude.timed event before time ht
       · rw [List.mem_singleton] at exactEv
         subst event
+        rw [readTime] at ht
         cases ht
     obtain ⟨so, actual, related, atTime, onTime⟩ :=
-      atSt.arrive_routed_shadow_onTime (xs := [.below b]) now packet (prelude.arrive p mc quiet)
+      atSt.arrive_routed_shadow_onTime (xs := [.below b]) now packet actual
         runs preserves prelude.inv prelude.redirect prelude.routes
         prelude.reasm
-        (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
-          simp [ev, packet, b, ipNativeRoutedBelow, ipEvolvedBelow, tookBelow, RfcFormIpReading.ipReading,
-            Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev])
-        (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
-        (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
-        (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
+        (by rw [List.flatMap_append, List.flatMap_singleton, reads.1]
+            rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
+              simp [receive, packet, b, ipNativeRoutedBelow, ipEvolvedBelow, tookBelow, RfcFormIpReading.ipReading,
+                Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev])
+        (by rw [List.flatMap_append, List.flatMap_singleton, reads.2.1]
+            rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> rfl)
+        (by rw [List.flatMap_append, List.flatMap_singleton, reads.2.2.1]
+            rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
+        (by rw [List.flatMap_append, List.flatMap_singleton, reads.2.2.2.1]
+            rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         nowEq prelude.aged (by rw [clock]; exact timed)
     exact ⟨.Done, so, actual, trivial, Or.inl ⟨pre ++ [ev], fun _ => ⟨c, e4, e6, r4, r6, _, related⟩, atTime, onTime,
       (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
-  have admit1 : s1.host.now.val ≤ callTime (callNow now) := by rw [callClock]; exact prelude.admitted
-  obtain ⟨s', run, outcome⟩ := native_v6_parameter_arrival_routed_redirect prelude.inv (callNow now) admit1 p link problem
-    (Ipv6Walk.spec6 refusal) h40 version addressed decoded code pointer group
-  have actual : (ipTakes R MB).arrive sSh now b = ok (.Done, s') := prelude.arrive p mc (dispatch.trans run)
-  rcases outcome with ⟨same, left⟩ |
-    ⟨drops, q2, owe, sg6, q2Eq, dropsRun, selected, reject, inv', ended, redirect⟩
-  · have leftOriginal := prelude.leftOwed left
+  · rw [same] at actual
+    have leftOriginal := prelude.leftOwed left
+    obtain ⟨parsed, parsedRun, info⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
+    rw [decode, ok.injEq] at parsedRun
+    subst parsedRun
+    have rawError : Ipv6HasError Ipv6Walk.C (wire p.val) (Ipv6Walk.spec6 refusal) := by
+      cases refusal <;> exact info
+    have decoded := (ipv6HasError_hostOf c e4 e6 st.groups4 st.groups6 _ _).mpr rawError
     have control : r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) := by
       intro endState runs
       have cfg : endState.hostConfig c₀ = st.hostConfig c₀ := ipNativeRoutedRuns_hostConfig_det runs atSt.runsInit
@@ -111,7 +127,6 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
         (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
             (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
           Or.inr ⟨_, decoded⟩)
-    rw [same] at actual
     obtain ⟨so, actual, related, atTime, onTime⟩ :=
       atSt.arrive_routed_shadow_onTime (xs := [.offered b]) now packet actual prelude.run preSix
         prelude.inv prelude.redirect prelude.routes prelude.reasm
@@ -128,7 +143,9 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
     let st3 := { st with q := q3 }
     let dropEvents : List IpNativeRoutedEv := (drops.map (Whole.Ev.outTooBig t)).map (fun e => .evolved (.normal e))
     let rejectEvent : Whole.Ev := .reject6 t (wire p.val) mc (Ipv6Walk.spec6 refusal) owe
-    let ev : IpNativeRoutedEv := .evolved (.routed rejectEvent t none sg6)
+    let ev := arrivalEv6 rejectEvent (callNow now) named sg6
+    have reads := arrivalEv6_reads (c₀ := c₀) rejectEvent (callNow now) named sg6
+    have readTime : r.time ev = some t := reads.2.2.2.2
     have qAged : q3.aged = q1.aged := by
       change q2.aged = q1.aged
       rw [q2Eq]
@@ -142,20 +159,27 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
         obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
         simp [Whole.Ev.Reconfig])
     have appendDrops := runs_append_list prelude.run dropped
+    have sameTime : ipEvolvedTime c₀ (.normal rejectEvent) = some (callNow now).val :=
+      congrArg some (callNow_val now).symm
     have rejected : IpNativeRoutedStep c₀ st2 ev st3 := by
-      change IpNativeEvolvedStep c₀ st2 (.routed rejectEvent t none sg6) st3
-      refine ⟨by simp [rejectEvent, Whole.Ev.Reconfig], Or.inr rfl, (fun _ impossible => by cases impossible),
-        ?_, q3, ?_, rfl⟩
+      have hcfg : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
+        unfold st2 IpEvolvedState.hostConfig IpEvolvedState.hosts
+        rw [atSt.addrs4Eq, show q2.six = q1.six by rw [q2Eq]]
+        exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
+      have takingAt d (same : named = some d) : st2.takes6 (callNow now) d = true ∧
+          (hostOf c e4 e6 st.groups4 st.groups6).own6 (natBytes 16 d.val) = false := by
+        have hit := taking d same
+        have modelSix : q2.six = q1.six := by rw [q2Eq]
+        have clockEq : s1.host.now = callNow now := UScalar.eq_of_val_eq
+          ((prelude.routed (takenFor6_routes (Option.isSome_iff_exists.mpr ⟨d, same⟩))).trans (callNow_val now).symm)
+        simpa only [st1, st2, IpEvolvedState.takes6, modelSix, clockEq] using hit
+      refine arrivalEv6_step hcfg (by simp [rejectEvent, Whole.Ev.Reconfig]) (.inr sameTime)
+        (fun _ => sameTime) takingAt ?_ ?_
       · intro gw selection
-        change ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t (some gw.bv)
         rw [atSt.routes6Eq]
-        exact selected gw selection
-      · have hcfg : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-          unfold st2 IpEvolvedState.hostConfig IpEvolvedState.hosts
-          rw [atSt.addrs4Eq, show q2.six = q1.six by rw [q2Eq]]
-          exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
-        rw [hcfg]
-        simpa only [rejectEvent, ← castRead] using reject
+        simpa only [t, callNow_val, callTime] using selected gw selection
+      · rw [show (castOf (if mc then .Multicast else .Unicast) != .unicast) = mc from castRead] at reject
+        exact reject
     have runs : Machines.Rfc.Runs (· = stSh)
         (IpNativeRoutedStep c₀) es { st with q := qa } := by
       rw [show es = ((pre ++ dropEvents) ++ [ev]) ++ [age] by simp [es, List.append_assoc]]
@@ -171,6 +195,13 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
       simp [dropEvents, List.flatMap_map, ipNativeRoutedUp, ipEvolvedUp, Whole.whole, Machines.Rfc.ofSteps]
     have dropsDown : dropEvents.flatMap (ipNativeRoutedDown c₀) = [] := by
       simp [dropEvents, List.flatMap_map, ipNativeRoutedDown, ipEvolvedDown, Whole.whole, Machines.Rfc.ofSteps]
+    have evBelow : ipNativeRoutedBelow c₀ ev = [.input (.ipv6 (wire p.val) mc)] := reads.1.trans rfl
+    have evAbove : ipNativeRoutedAbove c₀ ev = [] := reads.2.1.trans rfl
+    have evUp : ipNativeRoutedUp c₀ ev = [] := reads.2.2.1.trans rfl
+    have evDown : ipNativeRoutedDown c₀ ev = [] := reads.2.2.2.1.trans rfl
+    have quiet : pre.flatMap (ipNativeRoutedBelow c₀) = [] ∧ pre.flatMap (ipNativeRoutedAbove c₀) = [] ∧
+        pre.flatMap (ipNativeRoutedUp c₀) = [] ∧ pre.flatMap (ipNativeRoutedDown c₀) = [] := by
+      rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
     have observations :
         es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h [.below b] ∧
         es.flatMap (ipNativeRoutedAbove c₀) = tookAbove RfcFormIpReading.ipReading h [.below b] ∧
@@ -178,13 +209,19 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
           (es.flatMap (ipNativeRoutedUp c₀)) ∧
         List.Forall₂ RfcFormIpReading.ipReading.down (downs ([.below b] : List IpEv))
           (es.flatMap (ipNativeRoutedDown c₀)) := by
-      rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;>
-        refine ⟨?_, ?_, ?_, ?_⟩
-      all_goals
-        simp [es, ev, age, rejectEvent, b, packet, List.flatMap_append, dropsBelow, dropsAbove,
-          dropsUp, dropsDown, ipNativeRoutedBelow, ipEvolvedBelow, ipNativeRoutedAbove, ipEvolvedAbove,
-          ipNativeRoutedUp, ipEvolvedUp, ipNativeRoutedDown, ipEvolvedDown, tookBelow, tookAbove, ups, downs,
-          RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev]
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · simp only [es, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, quiet.1, dropsBelow, evBelow,
+          show ipNativeRoutedBelow c₀ age = [] from rfl]
+        simp [b, packet, tookBelow, RfcFormIpReading.ipReading, ipWire_eq_ev]
+      · simp only [es, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, quiet.2.1, dropsAbove, evAbove,
+          show ipNativeRoutedAbove c₀ age = [] from rfl]
+        rfl
+      · simp only [es, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, quiet.2.2.1, dropsUp, evUp,
+          show ipNativeRoutedUp c₀ age = [] from rfl]
+        exact .nil
+      · simp only [es, List.flatMap_append, List.flatMap_cons, List.flatMap_nil, quiet.2.2.2, dropsDown, evDown,
+          show ipNativeRoutedDown c₀ age = [] from rfl]
+        exact .nil
     have timed : r.At t es := by
       intro event member time ht
       rcases List.mem_append.mp member with before | rest
@@ -195,7 +232,10 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
           change some t = some time at ht
           exact (Option.some.inj ht).symm
         · simp only [List.mem_cons, List.not_mem_nil, or_false] at last
-          rcases last with rfl | rfl <;> exact (Option.some.inj ht).symm
+          rcases last with rfl | rfl
+          · rw [readTime] at ht
+            exact (Option.some.inj ht).symm
+          · exact (Option.some.inj ht).symm
     have nowEq : s'.host.now.val = r.latest (l ++ es) := by
       have last : t ≤ r.latest es :=
         le_latest_of_mem r t es ⟨age, by simp [es], rfl⟩
@@ -221,8 +261,9 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
           obtain ⟨f, _, rfl⟩ := List.mem_map.mp belongs
           simp [IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
         · simp only [List.mem_cons, List.not_mem_nil, or_false] at last
-          rcases last with rfl | rfl <;>
-            simp [age, ev, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
+          rcases last with rfl | rfl
+          · exact arrivalEv6_preservesSix (by simp [rejectEvent, Whole.Ev.Reconfig]) _ _ _
+          · simp [age, IpNativeRoutedEv.PreservesSix, IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig]
     obtain ⟨so, actual, related, atTime, onTime⟩ :=
       atSt.arrive_routed_shadow_onTime (xs := [.below b]) now packet actual runs preserves agedInv
         (redirect.trans prelude.redirect) pathEq reasmEq
@@ -230,5 +271,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
         (by rw [agedEq, ended]) (by rw [clock]; exact timed)
     exact ⟨.Done, so, actual, trivial, Or.inl ⟨es, fun _ => ⟨c, e4, e6, r4, r6, _, related⟩, atTime, onTime,
       (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
+
+#print axioms IpNativeUnifiedAt.arrive_v6_decode_error
 
 end StackGlue.Poll

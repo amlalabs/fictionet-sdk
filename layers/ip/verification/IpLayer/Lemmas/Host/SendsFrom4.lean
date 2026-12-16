@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.Base.Taken
 import IpLayer.Top.Routes.Lookup4Loop
+import IpLayer.Lemmas.Host.BroadcastHop4
 
 /-! `Host::sends_from4`: a host sends from an IPv4 address it holds, and the
 question always has an answer. -/
@@ -36,19 +37,17 @@ theorem sends_from4_total (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (fits : host.v4_len.val ≤ s4.length)
     (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok table)
     (address : U32) : ∃ answer, Host.sends_from4 mem host address = ok answer := by
-  have holds (a : U32) : ∃ b, Host.holds4 mem host a = ok b :=
-    (ok_of_spec (holds4_spec mem host s4 readAddresses fits a)).imp fun _ h => h.1
-  obtain ⟨held, run⟩ := holds address
+  obtain ⟨held, run, _⟩ := ok_of_spec (holds4_spec mem host s4 readAddresses fits address)
   unfold Host.sends_from4
   rw [run, bind_ok]
   cases held with
   | true => exact ⟨true, rfl⟩
   | false =>
-    obtain ⟨unicast, unicastRun, _⟩ := ok_of_spec (IpLayerRoutes.is_unicast4_spec address)
-    obtain ⟨found, lookup, _⟩ := IpLayerRoutes.lookup4_rfc table host.routes4_len address host.now
-    unfold v4.Host.any_ip_ours4
-    simp only [Bool.false_eq_true, ↓reduceIte, unicastRun, bind_ok, readTable, lookup]
-    cases host.config.any_ip <;> cases unicast <;> cases found <;>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, exists_eq', holds]
+    obtain ⟨taken, accepts, _⟩ :=
+      IpLayerRoutes.any_ip_ours4_rfc mem host s4 table readAddresses readTable fits address
+    obtain ⟨broadcast, broadcastRun, _⟩ :=
+      ok_of_spec (broadcast_hop4_spec mem host s4 readAddresses fits address)
+    simp only [Bool.false_eq_true, ↓reduceIte, accepts, broadcastRun, bind_ok]
+    cases taken <;> simp
 
 end IpLayerSendsFrom

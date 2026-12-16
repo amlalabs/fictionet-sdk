@@ -345,6 +345,7 @@ theorem v4_timed_out_native
         intro hno_icmp_err
         obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ := native_v4_source_for_error4_spec hinv dstU srcU hloc_d
         obtain ⟨h', owe, hsendp⟩ := native_v4_send_time_exceeded_spec hinv from_ srcU quote hq_ok (by rw [hquote_l, htot_val]; omega)
+          (own_source4_of_held hinv.addr4 hloc_f)
         have hrun_t : (do
             let f0 ← v4.source_for_error4 mem s.host dstU srcU
             v4.send mem s.host (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h' := by

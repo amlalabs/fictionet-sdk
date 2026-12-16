@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollNativeIpAdmissionPass
 
 /-! What it means that a check keeps an owed message: its source is held, or taken in
-under `any_ip` by a live route, or it is a group report from the unspecified address;
+under `any_ip` by a live route and no broadcast address of the host, or it is a group report from the unspecified address;
 its next hop is the one the host's routes give at that clock; its octets stay. -/
 
 open Aeneas Aeneas.Std Result
@@ -16,9 +16,10 @@ namespace StackGlue.Poll
 theorem IpAdmissionView.sends4_iff (view : IpAdmissionView) (source : U32) :
     view.sends4 source = true ↔ view.holds4 source = true ∨
       (view.config.any_ip = true ∧ unicastSource4 source = true ∧
-        ∃ gateway, selectRoute4 view.routes4 source view.stored = some gateway ∧
-          view.holds4 gateway = true) := by
-  simp only [sends4, Bool.or_eq_true, Bool.and_eq_true, Option.any_eq_true, and_assoc]
+        (∃ gateway, selectRoute4 view.routes4 source view.stored = some gateway ∧
+          view.holds4 gateway = true) ∧ bcastHop4 view.addresses4 source = false) := by
+  simp only [sends4, takes4, Bool.or_eq_true, Bool.and_eq_true, Option.any_eq_true, and_assoc,
+    Bool.not_eq_true']
 
 theorem IpAdmissionView.sends6_iff (view : IpAdmissionView) (source : U128) :
     view.sends6 source = true ↔ view.holds6 source = true ∨

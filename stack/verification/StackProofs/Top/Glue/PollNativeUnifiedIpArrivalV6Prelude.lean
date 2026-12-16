@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalControl
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
 
@@ -37,6 +38,8 @@ structure UnifiedV6ArrivalPrelude
     v6.arrive (ipMem R MB) s1 (callNow now) (if mc then .Multicast else .Unicast) p = ok (a, next) →
     (ipTakes R MB).arrive (withShadowSix s e6) now (.Packet (.Ipv6 p mc)) = ok (a, next)
   leftOwed : LeftOwed (ipMem R MB) s1.host (callNow now) → LeftOwed (ipMem R MB) s.host (callNow now)
+  /-- With IPv6 routes the arrival has moved the clock to the call's. -/
+  routed : s1.host.routes6_len ≠ 0#usize → s1.host.now.val = callTime now
 
 /-- Read the actual optional route-clock update once, with its exact local
 model age and the reached native IPv6 demultiplexing boundary. -/
@@ -111,12 +114,15 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
       rwa [setRun]
     · have nativeSet : Host.set_now mem sSh.host (callNow now) = ok s1.host := by simpa [empty] using setRun
       exact native_leftOwed_of_set_now nativeSet admittedNow limit left
+  have routed (some_ : s1.host.routes6_len ≠ 0#usize) : s1.host.now.val = t := by
+    rw [v6_arrival_clock_of_routes atSt.inv.shadowRouted now (Or.inr admittedNow) setRun some_, callNow_val]
+    rfl
   have shape : pre = [] ∨ ∃ k4 k6, pre = [.evolved (.normal (.age (callNow now).val k4 k6))] := by
     rcases prelude with ⟨pre, _, _⟩ | ⟨k4, k6, pre, _, _, _, _⟩
     · exact Or.inl pre
     · exact Or.inr ⟨k4, k6, pre⟩
   exact ⟨s1, q1, pre, ⟨inv1, reasm1, routes1, redirect1, preRuns, shape,
-    preAt, preClock.1, preClock.2.1, preClock.2.2, outer, waiting⟩⟩
+    preAt, preClock.1, preClock.2.1, preClock.2.2, outer, waiting, routed⟩⟩
 
 /-- Recover the real native packet call and append an on-time local routed
 history on the capacity-bearing cursor. -/

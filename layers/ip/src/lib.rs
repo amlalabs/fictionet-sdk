@@ -996,9 +996,11 @@ impl<M: Memory> Host<M> {
     }
 
     /// Whether the host answers from `address`: one it holds, or one it
-    /// takes datagrams for under `any_ip`.
+    /// takes datagrams for under `any_ip` that is no broadcast address of
+    /// its networks (RFC 1122 section 3.2.1.3 (d) and (e): a directed
+    /// broadcast "MUST NOT be used as a source address").
     fn sends_from4(&self, address: u32) -> bool {
-        self.holds4(address) || self.any_ip_ours4(address)
+        self.holds4(address) || (self.any_ip_ours4(address) && !v4::broadcast_hop4(self, address))
     }
 
     /// Whether the host answers from `address`: one it holds, or one it
@@ -1377,7 +1379,9 @@ impl<M: Memory> Host<M> {
     /// (RFC 1122 section 3.3.1.1, RFC 3927 sections 2.6.2 and 2.7): link-local
     /// source or destination (`169.254/16`), limited broadcast, zero
     /// broadcast, multicast, directed broadcast of any configured prefix, or
-    /// matching `source`'s own prefix mask.
+    /// matching `source`'s own prefix mask. An address the host only takes
+    /// in under `any_ip` has no mask: from it, itself and every address on a
+    /// network of the host are on-link.
     #[cold]
     #[inline(never)]
     #[must_use]
@@ -1412,6 +1416,9 @@ impl<M: Memory> Host<M> {
             at += 1;
         }
         direct
+            || (self.any_ip_ours4(source)
+                && !self.holds4(source)
+                && ((source == destination) || v4::on_arrival_net(self, destination)))
     }
 
     /// The IPv4 next hop for a datagram from `source` to `destination` with
@@ -1807,11 +1814,11 @@ impl<M: Memory> Host<M> {
     }
 
     /// The IPv4 header for a send from `source`, an address the host does
-    /// not hold and takes datagrams for under `any_ip`, to `destination`:
-    /// the source has no prefix of its own, so the next hop is the one for
-    /// `destination` alone, on-link when it is inside one of the host's
-    /// prefixes ([`Host::next_hop4_v4_at`]). The destination rules are
-    /// `header_for`'s.
+    /// not hold and takes datagrams for under `any_ip`, to `destination`.
+    /// From a broadcast address of the host's networks nothing is sent
+    /// (RFC 1122 section 3.2.1.3 (d) and (e): a directed broadcast "MUST NOT
+    /// be used as a source address"). The next hop and the destination rules
+    /// are `header_for`'s.
     #[cold]
     #[inline(never)]
     fn header_any_ip4(
@@ -1823,7 +1830,10 @@ impl<M: Memory> Host<M> {
         if (destination >> 24 == 0) | (destination >> 24 == 127) {
             return Sending::Never(SendRefusal::Arguments);
         }
-        let hop = match self.next_hop4_v4_at(destination, self.now) {
+        if v4::broadcast_hop4(self, source) {
+            return Sending::Never(SendRefusal::Arguments);
+        }
+        let hop = match self.next_hop4_for_at(source, destination, send.tos, self.now) {
             Some(nh) => Some(Address::v4(nh)),
             None => None,
         };

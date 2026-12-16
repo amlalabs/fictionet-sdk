@@ -202,11 +202,12 @@ private theorem next_hop4_for_routed_host {c : Config} {e4 : List Cidr4} {r4 : L
     {h : StackHost R MB} (hcfg : h.config = c)
     (haddr : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4 ∧
       h.v4_len.val ≤ s4.length ∧ s4.val.take h.v4_len.val = e4)
-    (hr4 : h.routes4.val.take h.routes4_len.val = r4) (src dst : U32) (tos : U8) (now : U64) :
+    (hr4 : h.routes4.val.take h.routes4_len.val = r4) (src dst : U32) (tos : U8) (now : U64)
+    (off : h.config.any_ip = false) :
     ∃ sg : Option U32, LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (sg.map UScalar.bv) ∧
       Host.next_hop4_for_at (ipMem R MB) h src dst tos now = ok (hop4WithStatic c e4 (redirOf h) sg src dst tos) := by
   obtain ⟨addrs, read, len, same⟩ := haddr
-  obtain ⟨sg, selected, spec⟩ := next_hop4_for_at_static_spec (ipMem R MB) h addrs h.routes4.to_slice read len rfl src dst tos now
+  obtain ⟨sg, selected, spec⟩ := next_hop4_for_at_static_spec (ipMem R MB) h addrs h.routes4.to_slice read len rfl src dst tos now (.of_off _ off _)
   obtain ⟨hop, run, exactHop⟩ := ok_of_spec spec; rw [hcfg, same] at exactHop
   have htake : h.routes4.to_slice.val.take h.routes4_len.val = r4 := by simpa only [Array.val_to_slice] using hr4
   rw [htake] at selected; exact ⟨sg, selected, run.trans (congrArg Result.ok exactHop)⟩
@@ -432,7 +433,8 @@ theorem native_v4_handle_redirect_routed
           exfalso; obtain ⟨_, _, hrem, _, hleg⟩ := hacc; dsimp only at hrem hleg; rw [UScalar.bv_toNat] at hleg
           have hnb := bcastHop4_false_of_legal hleg rfl hrem; rw [hnb] at hbb_eq; cases hbb_eq), fun _ => Or.inl rfl⟩ hnoerr⟩)
     have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
-    obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst)
+    obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst
+      (.of_off _ (by rw [hinv.cfgEq]; exact hinv.anyIpOff) _))
     rw [hinv.cfgEq, hs4eq] at hbdir_eq
     have hstep_dir : v4.handle_redirect mem s.host sender msg = if bdir then ok s.host else redirTail qsrc qdst qtos := by
       rw [hpre_eq, hbadq_f]; simp only [Bool.false_eq_true, ↓reduceIte, redirBody, hbon, hbb, hqtos, hs0, hs1, hs2, hs3,
@@ -453,6 +455,7 @@ theorem native_v4_handle_redirect_routed
       have hndir0 : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
         rw [← direct4_indep c e4 e6 g4 g6]; exact hbdir_eq.symm
       obtain ⟨sg4, hsg4, hnh_at⟩ := next_hop4_for_routed_host hinv.cfgEq hinv.addr4 hinv.routes4Take qsrc qdst qtos s.host.now
+        (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
       have hrok_sg : ∀ g, sg4 = some g → ∃ dst4, LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some g.bv) :=
         fun g hg => by subst hg; exact ⟨qdst.bv, hsg4⟩
       have hfh_iff := firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
@@ -498,6 +501,7 @@ theorem native_v4_handle_redirect_routed
             by_cases hrep : repCond = true
             · obtain ⟨sg1, hsg1, hnh1⟩ := next_hop4_for_routed_host (h := hNoRedir)
                 hinv.cfgEq hinv.addr4 hinv.routes4Take s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now
+                (show s.host.config.any_ip = false by rw [hinv.cfgEq]; exact hinv.anyIpOff)
               change Host.next_hop4_for_at mem hNoRedir _ _ _ _ = ok (hop4WithStatic c e4 none sg1 _ _ _) at hnh1
               have hst1 : redirStage1 mem s.host qsrc qdst qtos = (do
                   let o ← Host.next_hop4_for_at mem hNoRedir s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now

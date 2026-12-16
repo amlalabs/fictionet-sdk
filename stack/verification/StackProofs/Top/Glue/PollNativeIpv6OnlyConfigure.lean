@@ -221,11 +221,10 @@ private theorem take_redirect4_returns {R MB : Usize} (ip : StackDriven.IpState 
       ok (learned, { ip.host with redirect4_set := false }) := by
   unfold Host.take_redirect4
   split
-  · obtain ⟨_, _, routed⟩ := IpLayerHost.next_hop4_for_at_static_spec (ipMem R MB)
+  · obtain ⟨router, run⟩ := IpLayerHost.next_hop4_for_at_total (ipMem R MB)
       { ip.host with redirect4_set := false } ip.host.v4.to_slice ip.host.routes4.to_slice rfl
       (by simpa [Slice.length, Array.val_to_slice, ip.host.v4.property] using bound) rfl
       ip.host.redirect4_src ip.host.redirect4_dst ip.host.redirect4_tos now
-    obtain ⟨router, run, _⟩ := ok_of_spec routed
     rw [run, Std.bind_ok]
     exact ⟨_, rfl⟩
   · rename_i unset

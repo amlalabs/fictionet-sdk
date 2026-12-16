@@ -370,7 +370,7 @@ theorem handle_redirect_spec
     have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
     clear hbb_eq
     obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec
-      (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst)
+      (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst (.of_off mem (hinv.cfgEq ▸ hinv.anyIpOff) _))
     rw [hinv.cfgEq, hs4eq] at hbdir_eq
     have hstep_dir : v4.handle_redirect mem s.host sender msg =
         (if bdir then ok s.host
@@ -416,7 +416,8 @@ theorem handle_redirect_spec
             unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
     | false =>
       obtain ⟨ohop, hohop, hohop_eq⟩ := ok_of_spec
-        (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.routes4Empty qsrc qdst qtos s.host.now)
+        (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.routes4Empty qsrc qdst qtos s.host.now
+          (.of_off mem (hinv.cfgEq ▸ hinv.anyIpOff) _))
       rw [hinv.cfgEq, hs4eq] at hohop_eq
       cases ohop with
       | none =>

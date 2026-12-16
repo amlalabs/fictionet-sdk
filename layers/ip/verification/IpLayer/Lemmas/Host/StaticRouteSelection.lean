@@ -34,16 +34,33 @@ def hop4WithStatic (c : Config) (addresses : List Cidr4)
       if rs = src ∧ rd = dst ∧ rt = tos then gatewayHop4 addresses rg else fallback
     | none => fallback
 
-/-- The native table scan supplies the exact gateway used by the next-hop
-selection, including its order among equal-length prefixes. -/
-theorem next_hop4_for_at_static_lookup_spec
+/-- An address the host holds is its own, with `any_ip` on or off. -/
+theorem OwnSource4.of_held
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (addresses : Slice Cidr4) (table : Slice routes.Route4)
     (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
     (addressBound : h.v4_len.val ≤ addresses.length)
     (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
-    (src dst : U32) (tos : U8) (now : U64) :
+    (src : U32) (held : (addresses.val.take h.v4_len.val).any (fun c => decide (c.address = src)) = true) :
+    OwnSource4 mem h src := by
+  obtain ⟨taken, ours, _⟩ :=
+    IpLayerRoutes.any_ip_ours4_rfc mem h addresses table readAddresses readTable addressBound src
+  obtain ⟨answer, run, meaning⟩ := ok_of_spec (holds4_spec mem h addresses readAddresses addressBound src)
+  exact ⟨taken, ours, fun _ => by rw [run, meaning, held]⟩
+
+/-- The next hop from any source, with the table scan's gateway: an address the
+host only takes in reaches itself and the host's networks directly, and is
+routed like any other otherwise. -/
+theorem next_hop4_for_at_static_taken_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addresses : Slice Cidr4) (table : Slice routes.Route4)
+    (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (addressBound : h.v4_len.val ≤ addresses.length)
+    (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
+    (src dst : U32) (tos : U8) (now : U64) {taken : Bool}
+    (ours : v4.Host.any_ip_ours4 mem h src = ok taken) :
     ∃ staticGateway : Option U32,
       routes.lookup4 table h.routes4_len dst now = ok staticGateway ∧
       LongestPrefixRoute4
@@ -51,8 +68,9 @@ theorem next_hop4_for_at_static_lookup_spec
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv now.val (staticGateway.map UScalar.bv) ∧
       Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
-        r = hop4WithStatic h.config (addresses.val.take h.v4_len.val)
-          (redirOf h) staticGateway src dst tos ⦄ := by
+        r = if taken && takenDirect4 (addresses.val.take h.v4_len.val) src dst then some dst
+          else hop4WithStatic h.config (addresses.val.take h.v4_len.val)
+            (redirOf h) staticGateway src dst tos ⦄ := by
   obtain ⟨staticGateway, lookup, longest⟩ := IpLayerRoutes.lookup4_rfc table h.routes4_len dst now
   refine ⟨staticGateway, lookup, longest, ?_⟩
   have gatewaySpec := gateway4_hop_spec mem h addresses readAddresses addressBound
@@ -64,12 +82,14 @@ theorem next_hop4_for_at_static_lookup_spec
     · simp [empty, WP.spec_ok]
     · simpa only [empty, ↓reduceIte] using gatewaySpec h.config.gateway4
   unfold Host.next_hop4_for_at hop4WithStatic
-  step with is_direct4_spec mem h [] [] [] addresses readAddresses addressBound src dst as ⟨b, direct⟩
-  rw [← direct]
+  step with is_direct4_taken_spec mem h [] [] [] addresses readAddresses addressBound src dst ours
+    as ⟨b, direct⟩
   cases b with
-  | true => simp [WP.spec_ok]
+  | true =>
+    rcases (Bool.or_eq_true _ _).mp direct.symm with onLink | onLink <;> simp [onLink, WP.spec_ok]
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨remote, other⟩ := Bool.or_eq_false_iff.mp direct.symm
+    simp only [remote, other, Bool.false_eq_true, ↓reduceIte]
     by_cases hit : (((h.redirect4_set && decide (h.redirect4_src = src)) &&
         decide (h.redirect4_dst = dst)) && decide (h.redirect4_tos = tos)) = true
     · have matched := hit
@@ -106,6 +126,53 @@ theorem next_hop4_for_at_static_lookup_spec
           | some gw => simp [LongestPrefixRoute4, empty] at longest
         simpa only [count, ↓reduceIte, noStatic, staticOrDefault4] using defaultSpec
 
+/-- The next hop always has an answer. -/
+theorem next_hop4_for_at_total
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addresses : Slice Cidr4) (table : Slice routes.Route4)
+    (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (addressBound : h.v4_len.val ≤ addresses.length)
+    (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
+    (src dst : U32) (tos : U8) (now : U64) :
+    ∃ hop, Host.next_hop4_for_at mem h src dst tos now = ok hop := by
+  obtain ⟨_, ours, _⟩ :=
+    IpLayerRoutes.any_ip_ours4_rfc mem h addresses table readAddresses readTable addressBound src
+  obtain ⟨_, _, _, spec⟩ := next_hop4_for_at_static_taken_spec mem h addresses table
+    readAddresses addressBound readTable src dst tos now ours
+  exact (ok_of_spec spec).imp fun _ found => found.1
+
+/-- The native table scan supplies the exact gateway used by the next-hop
+selection, including its order among equal-length prefixes. -/
+theorem next_hop4_for_at_static_lookup_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addresses : Slice Cidr4) (table : Slice routes.Route4)
+    (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
+    (addressBound : h.v4_len.val ≤ addresses.length)
+    (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
+    (src dst : U32) (tos : U8) (now : U64) (own : OwnSource4 mem h src) :
+    ∃ staticGateway : Option U32,
+      routes.lookup4 table h.routes4_len dst now = ok staticGateway ∧
+      LongestPrefixRoute4
+        ((table.val.take h.routes4_len.val).map fun r =>
+          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
+        dst.bv now.val (staticGateway.map UScalar.bv) ∧
+      Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
+        r = hop4WithStatic h.config (addresses.val.take h.v4_len.val)
+          (redirOf h) staticGateway src dst tos ⦄ := by
+  obtain ⟨taken, ours, held⟩ := own
+  obtain ⟨gateway, lookup, longest, spec⟩ := next_hop4_for_at_static_taken_spec mem h addresses table
+    readAddresses addressBound readTable src dst tos now ours
+  refine ⟨gateway, lookup, longest, WP.spec_mono spec fun r value => ?_⟩
+  cases taken with
+  | false => simpa using value
+  | true =>
+    obtain ⟨b, run, meaning⟩ := ok_of_spec (holds4_spec mem h addresses readAddresses addressBound src)
+    rw [held rfl] at run
+    rw [← Library.ok_inj run] at meaning
+    simpa [takenDirect4, ← meaning] using value
+
 /-- Selection uses the RFC longest-prefix result at the native clock,
 including its expiration check. A matching Redirect outranks a static route. -/
 theorem next_hop4_for_at_static_spec
@@ -115,7 +182,7 @@ theorem next_hop4_for_at_static_spec
     (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
     (addressBound : h.v4_len.val ≤ addresses.length)
     (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
-    (src dst : U32) (tos : U8) (now : U64) :
+    (src dst : U32) (tos : U8) (now : U64) (own : OwnSource4 mem h src) :
     ∃ staticGateway : Option U32,
       LongestPrefixRoute4
         ((table.val.take h.routes4_len.val).map fun r =>
@@ -125,7 +192,7 @@ theorem next_hop4_for_at_static_spec
         r = hop4WithStatic h.config (addresses.val.take h.v4_len.val)
           (redirOf h) staticGateway src dst tos ⦄ := by
   obtain ⟨gateway, _, longest, spec⟩ := next_hop4_for_at_static_lookup_spec mem h addresses table
-    readAddresses addressBound readTable src dst tos now
+    readAddresses addressBound readTable src dst tos now own
   exact ⟨gateway, longest, spec⟩
 
 theorem hop4WithStatic_of_remote_of_redirect_miss
@@ -140,6 +207,7 @@ theorem hop4WithStatic_of_remote_of_redirect_miss
       obtain ⟨rs, rd, rt, rg⟩ := fields
       simp [hop4WithStatic, remote, staticOrDefault4, miss rs rd rt rg rfl]
 
+#print axioms next_hop4_for_at_static_taken_spec
 #print axioms next_hop4_for_at_static_lookup_spec
 #print axioms hop4WithStatic_of_remote_of_redirect_miss
 #print axioms next_hop4_for_at_static_spec

@@ -1,0 +1,315 @@
+import StackProofs.Top.Glue.PollAnyIpArrive4
+import StackProofs.Top.Glue.PollNativeIpAdmissionStack
+import StackProofs.Top.Glue.PollNativeIpAdmissionSlot
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Suffix
+
+/-! # The host and the event of an IPv4 arrival, with `any_ip` on or off
+
+`hostTaking4` is the configured host, and beside its own addresses the datagram's destination when
+the stack takes that in and accepts the datagram's source. With nothing taken in the event is the
+one there was. Else it is `.taken`, with the address and the clock at which the routes take it in. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip
+open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerSix IpLayerSend
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open Machines Machines.Calls
+open StackEffect.Tx (ipMem)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+  {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
+  {s : StackDriven.IpState R MB} {q q' : Whole.State} {st : IpEvolvedState}
+
+/-- The four octets of an IPv4 address in a datagram. -/
+theorem slice4_word {bytes : List UInt8} {at_ : Nat} (long : at_ + 4 ≤ bytes.length) {word : U32}
+    (value : word.val = be32 bytes at_) : slice bytes at_ 4 = natBytes 4 word.val := by
+  have len : (slice bytes at_ 4).length = 4 := by simp [slice]; omega
+  rw [← beNat_slice4] at value
+  rw [← natBytes_addr4 (slice bytes at_ 4) len]
+  congr 1
+  simp only [addr4, BitVec.toNat_ofNat]
+  rw [← value]
+  exact Nat.mod_eq_of_lt (by simpa using u32_lt word)
+
+/-- What the stack takes in for the IPv4 datagram `p`. -/
+def takenFor4 (host : StackDifftest.StackHost R MB) (p : List UInt8) : TakenAddress :=
+  (ipAdmissionView host).arrivesFor4 (wireSource4 p) (wireDestination4 p)
+
+/-- The configured host, with what the stack takes in for the IPv4 datagram `p` among its own. -/
+def hostTaking4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (host : StackDifftest.StackHost R MB) (p : List UInt8) : HostConfig :=
+  hostConfigTaking (hostOf c e4 e6 g4 g6) (takenFor4 host p)
+
+/-- Only an IPv4 address is taken in for an IPv4 datagram: its destination, not held, with its
+source none of the host's own unless the host talks to itself. -/
+theorem takenFor4_named {host : StackDifftest.StackHost R MB} {p : List UInt8} :
+    (takenFor4 host p).v6 = none ∧ ((takenFor4 host p).v4 = none → takenFor4 host p = {}) ∧
+    ∀ d, (takenFor4 host p).v4 = some d → d = wireDestination4 p ∧
+      (ipAdmissionView host).takes4 d = true ∧ (ipAdmissionView host).holds4 d = false ∧
+      (host.config.loopback = true ∨ (ipAdmissionView host).holds4 (wireSource4 p) = false) := by
+  unfold takenFor4 IpAdmissionView.arrivesFor4 IpAdmissionView.takenFrom4
+  split
+  · rename_i open_
+    split
+    · rename_i both
+      simp only [Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true'] at open_ both
+      refine ⟨rfl, (fun no => by cases no), fun d named => ?_⟩
+      cases named
+      exact ⟨rfl, both.1, both.2, open_.2⟩
+    · exact ⟨rfl, fun _ => rfl, fun _ no => by cases no⟩
+  · exact ⟨rfl, fun _ => rfl, fun _ no => by cases no⟩
+
+/-- The stack's reading under the routed invariant. -/
+theorem IpNativeEvolvedInv.reading (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
+    IpAdmissionReads (ipMem R MB) s.host (ipAdmissionView s.host) ∧
+    (ipAdmissionView s.host).config = c ∧ (ipAdmissionView s.host).addresses4 = e4 ∧
+    (ipAdmissionView s.host).routes4 = r4 := by
+  obtain ⟨addrs, read, fits, taken⟩ := inv.addr4
+  obtain rfl : addrs = s.host.v4.to_slice := (Library.ok_inj read).symm
+  obtain ⟨addrs6, read6, fits6, _⟩ := inv.addr6
+  obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
+  exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
+    by simpa [ipAdmissionView] using taken, inv.routes4Take⟩
+
+/-- The native settings are valid IP settings with `any_ip` off, at an MTU both versions take. -/
+theorem NativeConfigOk.asConfigOk (valid : NativeConfigOk c e4 e6 g4 g6) :
+    ConfigOk { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6 where
+  mtu_ge := by show (if e6 = [] then 576 else 1280) ≤ (1280#usize : Usize).val; split <;> decide
+  mtu_le := by show (1280#usize : Usize).val ≤ 65535; decide
+  hop_limit_pos := valid.hop_limit_pos
+  reassembly_timeout_pos := valid.reassembly_timeout_pos
+  any_ip_off := rfl
+  addrs4_ok := valid.addrs4_ok
+  addrs6_ok := valid.addrs6_ok
+  groups4_ok := valid.groups4_ok
+  groups6_ok := valid.groups6_ok
+
+/-- The native address class of a parsed datagram is the RFC one at the wider host. -/
+theorem class4_hostTaking4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
+    {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
+    (link : fictionet_interface_packets.LinkCast) :
+    let cfg := hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)
+    ∃ cast, v4.Host.addressed4 (ipMem R MB) s.host header.source header.destination link = ok cast ∧
+      cast ≠ .Acquiring ∧ (cast ≠ .Not ↔ Addressed4 cfg (wire p.val) (castOf link)) ∧
+      (cast = .Ours ↔ Addressed4 cfg (wire p.val) (castOf link) ∧
+        cfg.local4 (destination4 (wire p.val)) = true ∧ link ≠ .Broadcast) ∧
+      (cast = .Broadcast ↔ Addressed4 cfg (wire p.val) (castOf link) ∧
+        IsBcast4 e4 header.destination ∧ ¬ IsLocal4 e4 header.destination) ∧
+      (cast = .Multicast ↔ Addressed4 cfg (wire p.val) (castOf link) ∧ IsGroup4 g4 header.destination ∧
+        ¬ IsLocal4 e4 header.destination ∧ ¬ IsBcast4 e4 header.destination) := by
+  obtain ⟨reads, config, held, _⟩ := inv.reading
+  have from_ : wireSource4 (wire p.val) = header.source := word4_of info.source_eq
+  have to_ : wireDestination4 (wire p.val) = header.destination := word4_of info.destination_eq
+  have found := addressed4_taking (mtu := 1280#usize) (e6 := e6) (g4 := g4) (g6 := g6) reads
+    (by rw [config, held]; exact inv.cfgOk.asConfigOk) inv.groups4Len inv.groups4Take
+    info.well_formed.1 info.source_eq info.destination_eq link
+  rw [config, held] at found
+  unfold hostTaking4 takenFor4
+  rw [from_, to_]
+  exact found
+
+/-- What the configured host accepts the wider one accepts. -/
+theorem addressed4_wider {cfg : HostConfig} {address : TakenAddress} {p : List UInt8}
+    {link : StackBoundary.LinkCast} (addressed : Addressed4 cfg p link) :
+    Addressed4 (hostConfigTaking cfg address) p link := by
+  obtain ⟨destined, source, broadcast⟩ := addressed
+  refine ⟨?_, ?_, broadcast⟩
+  · unfold destined4 at destined ⊢
+    simp only [Bool.and_eq_true, Bool.or_eq_true] at destined ⊢
+    refine ⟨destined.1, ?_⟩
+    rcases destined.2 with (own | wide) | group
+    · exact .inl (.inl (by show (_ || _) = true; rw [own]; rfl))
+    · exact .inl (.inr wide)
+    · exact .inr group
+  · unfold validSource4InProfile at source ⊢
+    simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.and_eq_false_iff] at source ⊢
+    refine ⟨source.1, ?_⟩
+    cases named : address.v4 with
+    | none =>
+      rcases source.2 with open_ | other
+      · left; show (_ && _) = false; rw [open_]; rfl
+      · right
+        show (_ || address.names4 _) = false
+        rw [other, TakenAddress.names4, named]; rfl
+    | some d => left; show (_ && address.v4.isNone) = false; rw [named]; simp
+
+/-- The event of the model step `ev` at the clock `t`, with `address` taken in and the static IPv4
+router `sg4` selected. -/
+def arrivalEv4 (ev : Whole.Ev) (t : U64) (address : TakenAddress) (sg4 : Option U32) :
+    IpNativeRoutedEv :=
+  match address.v4, sg4 with
+  | some _, _ => .evolved (.taken ev t address sg4 none)
+  | none, some _ => .evolved (.routed ev t.val sg4 none)
+  | none, none => .evolved (.normal ev)
+
+/-- The event shows what the model step shows, whatever was taken in. -/
+theorem arrivalEv4_reads (ev : Whole.Ev) (t : U64) (address : TakenAddress) (sg4 : Option U32) :
+    ipNativeRoutedBelow c₀ (arrivalEv4 ev t address sg4) =
+        ipNativeRoutedBelow c₀ (.evolved (.normal ev)) ∧
+      ipNativeRoutedAbove c₀ (arrivalEv4 ev t address sg4) =
+        ipNativeRoutedAbove c₀ (.evolved (.normal ev)) ∧
+      ipNativeRoutedUp c₀ (arrivalEv4 ev t address sg4) =
+        ipNativeRoutedUp c₀ (.evolved (.normal ev)) ∧
+      ipNativeRoutedDown c₀ (arrivalEv4 ev t address sg4) =
+        ipNativeRoutedDown c₀ (.evolved (.normal ev)) ∧
+      ipNativeRoutedTime c₀ (arrivalEv4 ev t address sg4) =
+        ipNativeRoutedTime c₀ (.evolved (.normal ev)) := by
+  unfold arrivalEv4
+  cases address.v4 <;> cases sg4 <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem arrivalEv4_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t : U64)
+    (address : TakenAddress) (sg4 : Option U32) : (arrivalEv4 ev t address sg4).PreservesSix := by
+  unfold arrivalEv4
+  cases address.v4 <;> cases sg4 <;> first | exact ordinary | trivial
+
+/-- What the stack takes in for a datagram, the state of the relation may take in at its clock. -/
+theorem takenFor4_taking (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (host : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes : st.routes4 = r4)
+    {p : List UInt8} (long : 20 ≤ p.length) (datagram : Option (List UInt8))
+    (about : ∀ d, datagram = some d → d = p) :
+    ({ st with q := q } : IpEvolvedState).Taking c₀ s.host.now (takenFor4 s.host p) datagram := by
+  obtain ⟨_, config, held, listed⟩ := inv.reading
+  obtain ⟨no6, _, named⟩ := takenFor4_named (host := s.host) (p := p)
+  have own (d : U32) : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 d.val) = (ipAdmissionView s.host).holds4 d := by
+    rw [hostOf_local4, IpAdmissionView.holds4, held]
+    congr 1
+    funext cidr
+    rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
+    exact ⟨fun h => UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h.symm), fun h => by rw [h]⟩
+  refine ⟨fun d is => ?_, fun d is => (by rw [no6] at is; cases is), fun some_ d is => ?_⟩
+  · obtain ⟨_, takes, free, _⟩ := named d is
+    refine ⟨?_, by rw [host, own]; exact free⟩
+    rw [← takes]
+    exact IpEvolvedState.takes4_view (st := { st with q := q }) (view := ipAdmissionView s.host)
+      (by rw [config]; exact anyIp.symm) (held.trans addresses.symm) (listed.trans routes.symm) d
+  · obtain ⟨d4, is4⟩ := Option.isSome_iff_exists.mp some_
+    obtain ⟨_, _, _, accepted⟩ := named d4 is4
+    rw [about d is, host]
+    have loop : (hostOf c e4 e6 g4 g6).rejectOwnSource4 = !c.loopback := rfl
+    rw [loop, Bool.and_eq_false_iff]
+    rcases accepted with on | none_
+    · left; rw [inv.cfgEq] at on; rw [on]; rfl
+    · right
+      have word : (wireSource4 p).val = be32 p 12 := by
+        show (BitVec.ofNat 32 (be32 p 12)).toNat = _
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt]
+        have len : (slice p 12 4).length = 4 := by simp [slice]; omega
+        rw [← beNat_slice4]
+        have small := beNat_lt (slice p 12 4) 0 4
+        simpa using small
+      have octets : source4 p = natBytes 4 (wireSource4 p).val := slice4_word (by omega) word
+      rw [octets, own]; exact none_
+
+/-- A step of the wider host is this event of the relation. -/
+theorem arrivalEv4_step {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 : Option U32}
+    (host : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (ordinary : ¬ ev.Reconfig)
+    (clock : t.val = q.aged ∨ ipEvolvedTime c₀ (.normal ev) = some t.val)
+    (none_ : address.v4 = none → address = {})
+    (taking : ({ st with q := q } : IpEvolvedState).Taking c₀ t address (arrivingDatagram ev))
+    (selected : ∀ gw, sg4 = some gw →
+      ∃ dst, LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst t.val (some gw.bv))
+    (step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
+        (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices q ev q') :
+    IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev t address sg4) { st with q := q' } := by
+  unfold arrivalEv4
+  cases named : address.v4 with
+  | some d =>
+    refine ⟨ordinary, clock, taking, selected, (fun _ no => by cases no), q', ?_, rfl⟩
+    rw [host]; exact step
+  | none =>
+    rw [none_ named, hostConfigTaking_none, takenStep_self] at step
+    cases sg4 with
+    | none =>
+      refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
+      change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
+      rw [host]; exact step
+    | some gw =>
+      refine ⟨ordinary, clock, selected, (fun _ no => by cases no), q', ?_, rfl⟩
+      rw [host]; exact step
+
+/-- With `any_ip` off nothing is taken in. -/
+theorem takenFor4_off {host : StackDifftest.StackHost R MB} (off : host.config.any_ip = false)
+    (p : List UInt8) : takenFor4 host p = {} := by
+  refine takenFor4_named.2.1 (Option.eq_none_iff_forall_ne_some.mpr fun d named => ?_)
+  obtain ⟨_, takes, _, _⟩ := takenFor4_named.2.2 d named
+  rw [IpAdmissionView.takes4_off off] at takes
+  cases takes
+
+/-- A datagram the wider host accepts for an address taken in is natively the host's own. -/
+theorem class4_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
+    {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
+    {link : fictionet_interface_packets.LinkCast} {d : U32}
+    (named : (takenFor4 s.host (wire p.val)).v4 = some d)
+    (addressed : Addressed4 (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) (castOf link)) :
+    v4.Host.addressed4 (ipMem R MB) s.host header.source header.destination link = ok .Ours ∧
+      link ≠ .Broadcast := by
+  obtain ⟨cast, run, nonAcquiring, accepted, ours, broadcast, multicast⟩ := class4_hostTaking4 inv info link
+  obtain ⟨is, takes, _, _⟩ := takenFor4_named.2.2 d named
+  have to_ : header.destination = d := by rw [is]; exact (word4_of info.destination_eq).symm
+  have unicast : unicastSource4 d = true := by
+    unfold IpAdmissionView.takes4 at takes
+    simp only [Bool.and_eq_true] at takes
+    exact takes.1.2
+  simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
+  obtain ⟨⟨notZero, _⟩, low⟩ := unicast
+  have narrow : ¬ IsBcast4 e4 header.destination := by
+    obtain ⟨_, _, held, _⟩ := inv.reading
+    have quiet : bcastHop4 e4 d = false := by
+      unfold takenFor4 IpAdmissionView.arrivesFor4 at named
+      split at named
+      · rename_i open_
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at open_
+        rw [is, ← held]; exact open_.1
+      · cases named
+    unfold bcastHop4 at quiet
+    rw [Bool.or_eq_false_iff, List.any_eq_false] at quiet
+    rw [to_]
+    rintro (top | zero | ⟨cidr, inside, short, same⟩)
+    · omega
+    · exact notZero (by rw [zero]; rfl)
+    · exact quiet.2 cidr inside (decide_eq_true ⟨short, same⟩)
+  have noGroup : ¬ IsGroup4 g4 header.destination := by
+    rw [to_]
+    rintro (all | joined)
+    · omega
+    · have := (inv.cfgOk.groups4_ok d joined).1; omega
+  have isOurs : cast = .Ours := by
+    cases cast with
+    | Ours => rfl
+    | Not => exact absurd rfl (accepted.mpr addressed)
+    | Acquiring => exact absurd rfl nonAcquiring
+    | Broadcast => exact absurd (broadcast.mp rfl).2.1 narrow
+    | Multicast => exact absurd (multicast.mp rfl).2.1 noGroup
+  subst isOurs
+  exact ⟨run, (ours.mp rfl).2.2⟩
+
+/-- A step of the host that counts what the stack takes in for `p` as its own is one event of the
+relation, at the clock the host stores. -/
+theorem RoutedV4Base.arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
+    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) {ev : Whole.Ev} {p : List UInt8}
+    (ordinary : ¬ ev.Reconfig) (long : 20 ≤ p.length) (about : ∀ d, arrivingDatagram ev = some d → d = p)
+    (step : TakenStep (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host p)
+      (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q') :
+    IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev s.host.now (takenFor4 s.host p) none)
+      { st with q := q' } := by
+  have host := base.config (q := q) ready.inv.six
+  have anyIp : st.anyIp = c.any_ip := by rw [base.cfgBase]
+  exact arrivalEv4_step host ordinary (.inl ready.aged.symm) takenFor4_named.2.1
+    (takenFor4_taking ready.inv host anyIp base.addrs4Eq base.routes4Eq long _ about)
+    (fun _ no => by cases no) step
+
+#print axioms class4_taken
+#print axioms RoutedV4Base.arrival
+#print axioms class4_hostTaking4
+#print axioms addressed4_wider
+#print axioms takenFor4_taking
+#print axioms arrivalEv4_reads
+#print axioms arrivalEv4_step
+
+end StackGlue.Poll

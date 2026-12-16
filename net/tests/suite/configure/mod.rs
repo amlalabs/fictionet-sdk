@@ -2,7 +2,8 @@
 //! public `Net` on Ethernet, on memory the network owns and memory it
 //! borrows: the addresses still configured (`held`), the ICMP messages owed
 //! (`owed`), the datagrams of a closed socket (`closed`), and the path MTU
-//! and Redirect learned (`learned`).
+//! and Redirect learned (`learned`). And where the host sends from an
+//! address it only takes in under `any_ip` (`taken`), also on bare IP.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::{Cell, RefCell};
@@ -22,21 +23,45 @@ mod closed;
 mod held;
 mod learned;
 mod owed;
+mod taken;
 
 type Frames = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
-/// The host's end of an Ethernet link, which can stop taking frames.
+/// The host's end of a link, which can stop taking frames. Outside it every
+/// frame has an Ethernet header; with `bare` the host sees IP packets.
 #[derive(Clone, Default)]
 struct Wire {
+    bare: bool,
     rx: Frames,
     tx: Frames,
     full: Rc<Cell<bool>>,
     frame: Vec<u8>,
 }
 
+impl Wire {
+    fn on(bare: bool) -> Self {
+        Self {
+            bare,
+            ..Self::default()
+        }
+    }
+
+    /// The settings of a host on this link.
+    fn config(&self) -> Config {
+        if self.bare {
+            config_at(HardwareAddress::Ip, OWN)
+        } else {
+            config(OWN)
+        }
+    }
+}
+
 impl Device for Wire {
     fn receive(&mut self, _: Instant) -> Option<&[u8]> {
         self.frame = self.rx.borrow_mut().pop_front()?;
+        if self.bare {
+            self.frame.drain(..14);
+        }
         Some(&self.frame)
     }
     fn release(&mut self) {}
@@ -48,13 +73,28 @@ impl Device for Wire {
         Some(&mut self.frame)
     }
     fn send(&mut self) {
-        let frame = core::mem::take(&mut self.frame);
+        let mut frame = core::mem::take(&mut self.frame);
+        if self.bare {
+            let kind = if frame[0] >> 4 == 4 {
+                [8, 0]
+            } else {
+                [0x86, 0xdd]
+            };
+            let mut whole = [&[0; 12][..], &kind].concat();
+            whole.append(&mut frame);
+            frame = whole;
+        }
         self.tx.borrow_mut().push_back(frame);
     }
     fn capabilities(&self) -> DeviceCapabilities {
+        let (medium, max_transmission_unit) = if self.bare {
+            (Medium::Ip, 1500)
+        } else {
+            (Medium::Ethernet, 1514)
+        };
         DeviceCapabilities {
-            medium: Medium::Ethernet,
-            max_transmission_unit: 1514,
+            medium,
+            max_transmission_unit,
             ..DeviceCapabilities::default()
         }
     }
@@ -74,6 +114,20 @@ macro_rules! both {
     }};
 }
 use both;
+
+/// [`both`], on Ethernet and then on bare IP.
+macro_rules! both_on_each_link {
+    ($test:ident($($arg:expr),*)) => {{
+        for bare in [false, true] {
+            $test(super::Host::owned_on(bare), $($arg),*);
+            let mut buffers = super::ram::Buffers::new();
+            let mut rows = super::ram::Rows::new();
+            let arenas = rows.storage(&mut buffers);
+            $test(super::Host::borrowed_on(arenas, bare), $($arg),*);
+        }
+    }};
+}
+use both_on_each_link;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Family {
@@ -296,8 +350,12 @@ struct Host<TM: TcpMemory, UM: UdpMemory> {
 
 /// Settings with every source seeded from `last`, so a run repeats.
 fn config(last: u8) -> Config {
+    config_at(HardwareAddress::Ethernet(EthernetAddress(mac(last))), last)
+}
+
+fn config_at(address: HardwareAddress, last: u8) -> Config {
     Config::new(
-        HardwareAddress::Ethernet(EthernetAddress(mac(last))),
+        address,
         IsnKey::new([last; 32]),
         PortSource::new([last ^ 0x10; 32]),
         LinkSources {
@@ -310,16 +368,24 @@ fn config(last: u8) -> Config {
 
 impl Host<fictionet_net::iface::OwnedTcp, fictionet_net::iface::OwnedUdp<false>> {
     fn owned() -> Self {
-        let mut wire = Wire::default();
-        let net = OwnedNet::new(config(OWN), LIMITS, &mut wire, Instant::ZERO).unwrap();
+        Self::owned_on(false)
+    }
+
+    fn owned_on(bare: bool) -> Self {
+        let mut wire = Wire::on(bare);
+        let net = OwnedNet::new(wire.config(), LIMITS, &mut wire, Instant::ZERO).unwrap();
         Self::on(net, wire)
     }
 }
 
 impl<'a> Host<fictionet_net::iface::BorrowTcp<'a>, fictionet_net::iface::BorrowUdp<'a, false>> {
     fn borrowed(arenas: SocketArenas<'a>) -> Self {
-        let mut wire = Wire::default();
-        let net = BorrowedNet::new_in(arenas, config(OWN), LIMITS, &mut wire, Instant::ZERO);
+        Self::borrowed_on(arenas, false)
+    }
+
+    fn borrowed_on(arenas: SocketArenas<'a>, bare: bool) -> Self {
+        let mut wire = Wire::on(bare);
+        let net = BorrowedNet::new_in(arenas, wire.config(), LIMITS, &mut wire, Instant::ZERO);
         Self::on(net.unwrap(), wire)
     }
 }

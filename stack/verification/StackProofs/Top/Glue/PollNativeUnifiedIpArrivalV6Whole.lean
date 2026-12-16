@@ -51,9 +51,9 @@ theorem IpNativeUnifiedAt.arrive_v6_of_fragment
       cases terminal : header.tail with
       | Fragment offset => exact fragment header offset decode terminal addressed
       | NoNext offset =>
-        exact (atSt.arrive_v6_terminal now p mc monotone header decode addressed (Or.inl ⟨offset, terminal⟩)).arrives
+        exact (atSt.arrive_v6_terminal now p mc monotone header decode (Or.inl ⟨offset, terminal⟩)).arrives
       | Ipsec pr offset =>
-        exact (atSt.arrive_v6_terminal now p mc monotone header decode addressed
+        exact (atSt.arrive_v6_terminal now p mc monotone header decode
           (Or.inr (Or.inl ⟨pr, offset, terminal⟩))).arrives
       | Upper pr offset =>
         by_cases size : header.end.val ≤ U32.max
@@ -61,8 +61,8 @@ theorem IpNativeUnifiedAt.arrive_v6_of_fragment
           · have proto : pr = 58#u8 := UScalar.eq_of_val_eq control
             subst pr
             exact atSt.arrive_v6_icmp now p mc admitted header offset decode terminal size addressed
-          · exact atSt.arrive_v6_transport now p mc monotone header pr offset decode terminal size addressed control
-        · exact (atSt.arrive_v6_terminal now p mc monotone header decode addressed
+          · exact atSt.arrive_v6_transport now p mc monotone header pr offset decode terminal size control
+        · exact (atSt.arrive_v6_terminal now p mc monotone header decode
             (Or.inr (Or.inr ⟨pr, offset, terminal, Nat.lt_of_not_ge size⟩))).arrives
   · exact (atSt.arrive_v6_unaddressed now p mc monotone addressed).arrives
 
