@@ -152,15 +152,15 @@ structure BareIpLoopbackSynTxOutcome
 
 /-- Constructive TCP SYN prepare, exact RFC wire emission, and post-SYN quiet
 check for the opened bare-IP loopback server/client pair at `now = 0`. -/
-theorem bare_ip_loopback_tcp_syn_tx
+theorem bare_ip_loopback_tcp_syn_tx_rx_ready
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
-    Nonempty (BareIpLoopbackSynTxOutcome opened) := by
+    ∃ tx : BareIpLoopbackSynTxOutcome opened, LoopbackClientSynAckRowReady tx.rowAfter := by
   have hL := loopback_listen_row_quiet_fields opened
-  have hS := loopback_syn_sent_row_ready_fields opened
+  obtain ⟨hS, hRx⟩ := loopback_syn_sent_row_ready_fields_with_receive opened
   obtain ⟨iss32, iss64, rowSeated, hSeat, hIssVal, hCycLe, hStartLt, -, -, hSeatedEq⟩ :=
     TcpLayerTopTimersEmitRow.seat_syn_iss_spec bRef bMut eRef eMut opened.synSentRow tcpKey 0#u64
   have hWireIss : seq.wire iss64 = ok iss32 := loopback_seq_wire_of_cycle_add iss32 iss64 hIssVal
@@ -591,7 +591,7 @@ theorem bare_ip_loopback_tcp_syn_tx
     have hChoose := loopback_choose_len_two hostAfter hostAfter
       opened.listenRow rowAfter opened.hostOwedLen opened.hostDeferredMask rfl rfl hQ0 none hQ1
     exact thenOk2 hChoose rfl
-  exact ⟨{
+  refine ⟨{
     iss32, iss64, next64, rowSeated, rowAfter, hostPrep, hostAfter, synBuilt,
     issVal := hIssVal, nextVal := hNextVal,
     prepareSyn := hPrep, hostPrepEq := rfl, emitSyn := hEmit, hostAfterEq := rfl,
@@ -618,9 +618,55 @@ theorem bare_ip_loopback_tcp_syn_tx
     afterTwAtFar := by unfold rowAfter TcpEffect.sentFinalRow; split <;> (change rowSeated.incarnation.tw_at_far = false; rw [hSeatedEq]; exact hS.twAtFar),
     afterReset := by unfold rowAfter TcpEffect.sentFinalRow; split <;> (change rowSeated.reset = _; rw [hSeatedEq]; exact hS.reset),
     afterReportsPending := by unfold rowAfter TcpEffect.sentFinalRow; split <;> (change rowSeated.reports.pending = _; rw [hSeatedEq]; exact hS.reportsPending),
-    prepareQuiet := hPrepQuiet }⟩
+    prepareQuiet := hPrepQuiet }, ?_⟩
+  unfold rowAfter TcpEffect.sentFinalRow
+  split <;> refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals
+    first
+    | change rowSeated.now = _; rw [hSeatedEq]; exact hRx.now
+    | change rowSeated.incarnation.agreed.receive_shift = _; rw [hSeatedEq]; exact hRx.receiveShift
+    | change rowSeated.incarnation.agreed.receive_mss = _; rw [hSeatedEq]; exact hRx.receiveMss
+    | change rowSeated.incarnation.send_cold.path_mss = _; rw [hSeatedSC]; exact hRx.pathMss
+    | change rowSeated.recv_buffer.len = _; rw [hSeatedEq]; exact hRx.recvBufLen
+    | change rowSeated.incarnation.send.fin = _; rw [hSeatedEq]; exact hRx.sendFin
+    | change rowSeated.send_buffer.len = _; rw [hSeatedEq]; exact hRx.sendBufLen
+    | change (RttProofs.config rowSeated.rtt_config).Valid; rw [hSeatedEq]; exact hRx.rttValid
+    | change (RttProofs.tcp rowSeated.rtt).Bounded; rw [hSeatedEq]; exact hRx.rttBounded
+
+theorem bare_ip_loopback_tcp_syn_tx
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {serverPort clientPort : U16}
+    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
+    Nonempty (BareIpLoopbackSynTxOutcome opened) := by
+  obtain ⟨tx, _⟩ := bare_ip_loopback_tcp_syn_tx_rx_ready opened
+  exact ⟨tx⟩
+
+theorem BareIpLoopbackSynTxOutcome.receive_ready
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
+    (tx : BareIpLoopbackSynTxOutcome opened) (bytes : Slice U8) (hLen : bytes.length = 32) :
+    LoopbackClientSynAckRowReady tx.rowAfter := by
+  obtain ⟨canonical, ready⟩ := bare_ip_loopback_tcp_syn_tx_rx_ready opened
+  have prep : tx.hostPrep = canonical.hostPrep := by
+    have h := tx.prepareSyn.symm.trans canonical.prepareSyn
+    exact (Prod.mk.inj (Result.ok_injective h)).2
+  obtain ⟨out1, emit1, _, _⟩ := tx.emitSyn bytes hLen
+  obtain ⟨out2, emit2, _, _⟩ := canonical.emitSyn bytes hLen
+  rw [prep] at emit1
+  have host : tx.hostAfter = canonical.hostAfter :=
+    (Prod.mk.inj (Result.ok_injective (emit1.symm.trans emit2))).1
+  have rowEq := congrArg (fun h : AppVecTcpHost => h.rows.slice.val[1]?) host
+  rw [tx.hostAfterEq, canonical.hostAfterEq] at rowEq
+  change some tx.rowAfter = some canonical.rowAfter at rowEq
+  rwa [Option.some.inj rowEq]
 
 #print axioms BareIpLoopbackSynTxOutcome
 #print axioms bare_ip_loopback_tcp_syn_tx
+#print axioms bare_ip_loopback_tcp_syn_tx_rx_ready
+#print axioms BareIpLoopbackSynTxOutcome.receive_ready
 
 end StackGlue.Poll

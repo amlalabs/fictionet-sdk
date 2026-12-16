@@ -280,13 +280,25 @@ theorem loopback_refresh_cold_mask_cold_tx_zero (c c' : LoopbackTcpRow)
       simp [hSh0]
     | succ k => simp [Nat.testBit_succ]
 
-theorem loopback_syn_sent_row_ready_fields
+structure LoopbackClientSynAckRowReady (row : LoopbackTcpRow) : Prop where
+  now : row.now = 0#u64
+  receiveShift : row.incarnation.agreed.receive_shift = 0#u8
+  receiveMss : row.incarnation.agreed.receive_mss = 1460#u64
+  pathMss : row.incarnation.send_cold.path_mss = seq.FAR
+  recvBufLen : row.recv_buffer.len = 0#usize
+  sendFin : row.incarnation.send.fin = .None
+  sendBufLen : row.send_buffer.len = 0#usize
+  rttValid : (RttProofs.config row.rtt_config).Valid
+  rttBounded : (RttProofs.tcp row.rtt).Bounded
+
+theorem loopback_syn_sent_row_ready_fields_with_receive
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
     {serverPort clientPort : U16}
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
-    LoopbackSynSentReadyFields opened.synSentRow serverPort clientPort := by
+    LoopbackSynSentReadyFields opened.synSentRow serverPort clientPort ∧
+      LoopbackClientSynAckRowReady opened.synSentRow := by
   obtain ⟨rowC0, hAct, hEq⟩ := opened.openActiveRow
   have hRun := TcpEffect.open_active_with_mtu_to_run bRef bMut eRef eMut hAct
   cases hRun with
@@ -397,7 +409,7 @@ theorem loopback_syn_sent_row_ready_fields
           (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) 1500#u32 = 1460#u64 := by
         unfold TcpEffect.deviceMss; decide
       rw [hEq]
-      refine {
+      refine ⟨{
         state := by rw [← hEq]; exact opened.clientState
         ends := by rw [← hEq]; exact opened.clientEnds
         isn := by rw [← hEq]; exact opened.clientIsnDue
@@ -444,7 +456,53 @@ theorem loopback_syn_sent_row_ready_fields
         recvEdge := by rw [hRefrEq]
         rttRto := by rw [hRefrEq]; change started.incarnation.rtt.rto = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hRttRto
         coldTxClear := hColdZero
-        reportsPending := by rw [hRefrEq] }
+        reportsPending := by rw [hRefrEq] }, ?_⟩
+      have cfgValid : (RttProofs.config fictionet_core.rtt.TcpConfig.DEFAULT).Valid := by
+        simp [RttProofs.config, fictionet_core.rtt.TcpConfig.DEFAULT, RttSpec.Tcp.Config.Valid]
+      have cfgFits : (RttProofs.config fictionet_core.rtt.TcpConfig.DEFAULT).Representable := by
+        simp [RttProofs.config, fictionet_core.rtt.TcpConfig.DEFAULT,
+          RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
+      have rttInitial := RttProofs.tcp_new_spec _ cfgValid
+      rw [hSeatedFields.2.1] at hRtt
+      rw [hRtt] at rttInitial
+      have rttBound : (RttProofs.tcp rtt).Bounded := by
+        have initial : RttProofs.tcp rtt =
+            RttSpec.FiniteTcp.initial ⟨RttProofs.config fictionet_core.rtt.TcpConfig.DEFAULT, cfgValid⟩ := by
+          obtain ⟨v, hv, h⟩ := Library.ok_of_spec rttInitial
+          cases Result.ok_injective hv
+          exact h
+        rw [initial]
+        exact RttSpec.FiniteTcp.initial_bounded _ cfgFits
+      rw [hRefrEq]
+      refine ⟨?_, ?_, hDevMss, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · change started.now = _
+        rw [hStartEq, hIdleEq, hSettleEq]; exact hSeatedFields.2.2.2.2.1
+      · change started.incarnation.agreed.receive_shift = _
+        rw [hStartEq, hIdleEq, hSettleEq]; exact hShift0
+      · change started.incarnation.send_cold.path_mss = _
+        rw [hStSendCold]; unfold conn.SendCold.EMPTY; rfl
+      · change started.recv_buffer.len = _
+        rw [hStartEq, hIdleEq, hSettleEq]; rfl
+      · change started.incarnation.send.fin = _
+        rw [hStartEq, hIdleEq, hSettleEq]; rfl
+      · change started.send_buffer.len = _
+        rw [hStartEq, hIdleEq, hSettleEq]; rfl
+      · change (RttProofs.config started.rtt_config).Valid
+        rw [hStartEq, hIdleEq, hSettleEq]
+        change (RttProofs.config seated.next_rtt_config).Valid
+        rwa [hSeatedFields.2.1]
+      · change (RttProofs.tcp started.rtt).Bounded
+        rw [hStartEq, hIdleEq, hSettleEq]
+        exact rttBound
+
+theorem loopback_syn_sent_row_ready_fields
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {serverPort clientPort : U16}
+    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort) :
+    LoopbackSynSentReadyFields opened.synSentRow serverPort clientPort :=
+  (loopback_syn_sent_row_ready_fields_with_receive opened).1
 
 theorem loopback_syn_row_window_8192 (row : LoopbackTcpRow) (flags : U8)
     (hSyn : (flags &&& arrive.SYN) ≠ 0#u8)
@@ -616,6 +674,7 @@ theorem loopback_send_of_with_syn :
 #print axioms loopbackSynIpSend
 #print axioms loopback_syn_header_len
 #print axioms loopback_syn_sent_row_ready_fields
+#print axioms loopback_syn_sent_row_ready_fields_with_receive
 #print axioms loopback_syn_row_window_8192
 #print axioms loopback_syn_row_outgoing
 #print axioms loopback_tcp_row_prepare_quiet
