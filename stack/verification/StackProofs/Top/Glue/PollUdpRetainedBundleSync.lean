@@ -435,6 +435,98 @@ theorem RetainedUdpBundleState.unblocked_step
           obtain ⟨orig, hOrig, rfl⟩ := hRowSome hi hR; exact st.body.emptyReady i orig hi hOrig h0 }
     exact ⟨next, by simp [quiet, hClear], ⟨st.run, st.kept, st.notUnfit, body', st.slotSound⟩, rfl⟩
 
+/-- The ordered UDP report traces from a single successful native slow socket
+sync. Both drains share the same native factorization and the exact size
+write separates them. -/
+structure RetainedUdpSyncReportReceipt
+    {R MB : Usize} {TM TE UE B G C O : Type}
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
+    (s : iface.InterfaceOf R MB) (ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
+    (addrs' : Addr) (uPre uSized uDrained uChecked : UdpState)
+    (tMtu : fictionet_layer_tcp.Tcp TM B G C O)
+    (preReports postReports : List Ab) : Prop where
+  ran : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss'
+  steps : SyncSocketsSlowSteps tcp udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu
+  readsAddresses : UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst
+    addrs' (addressListsOf s.stack.addresses)
+  preDrain : UdpSendErrorDrainReports udp.fictionet_layer_udpmemoryMemoryInst s.stack.last_now
+    { ss.udp.udp with source4 := s.stack.sources.1, source6 := s.stack.sources.2, addresses := addrs' }
+    uPre preReports
+  postDrain : UdpSendErrorDrainReports udp.fictionet_layer_udpmemoryMemoryInst s.stack.last_now
+    uSized uDrained postReports
+  udpUnblocked : (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked = ok ss'.udp.udp
+
+/-- Preserve the retained history through an actual slow socket sync and
+expose its exact pre-size and post-size report traces. The lists in the native
+receipt are the same lists appended to the retained pull history. -/
+theorem retainedUdpBundleRel_sync_sockets_slow_ordered_reports
+    {R MB : Usize} {TM TE UE B G C O : Type}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s : iface.InterfaceOf R MB} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
+    {l : List RetainedUdpEvent} {h : List UdpPullHistoryItem}
+    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+    (addresses : UdpAddressesLawful udp)
+    (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
+    (sources : StackUdpSourcesValid s.stack)
+    (rel : RetainedUdpBundleRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss.udp.udp l h)
+    (run : iface.InterfaceOf.sync_sockets_slow tcp udp s ss = ok ss') :
+    ∃ es preReports postReports addrs' uPre uSized uDrained uChecked tMtu,
+      RetainedUdpSyncReportReceipt tcp udp s ss ss' addrs' uPre uSized uDrained uChecked
+        tMtu preReports postReports ∧
+      RetainedUdpBundleRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
+        (l ++ es) (h ++ pullHistoryOfReports (preReports ++ postReports)) ∧
+      ss'.udp.udp.send_error = none := by
+  obtain ⟨q0, tagged0, st0⟩ := rel
+  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
+  have hReads := addresses ss.udp.udp.addresses s.stack.addresses addrs' steps.setAddresses
+  have hOk := sources.targetCfgOk st0.body.config.cfg_ok.min_receive_buffer
+  have pair := steps.unblocked s.stack.turn initControl.holder
+  obtain ⟨relSrc, hPendSrc⟩ := st0.toSyncRel.set_sources_pending (.normal st0.notUnfit st0.body) hReads hOk
+  obtain ⟨esPre, qPre, taggedPre, preRep, preTrace, relPre, hPendPreFn, _, _, hIdlePre, hSlotPreFn⟩ :=
+    relSrc.drain_send_errors_ordered storage.rows hSendFacts steps.preDrain
+  have hPendPre := hPendPreFn _ _ _ hPendSrc
+  have hSlotPre : qPre.res.ReportSlotSound := by
+    cases hErr0 : ss.udp.udp.send_error with
+    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePre hErr0; rw [hQEq]; exact st0.slotSound
+    | some _ => exact hSlotPreFn (by rw [hErr0]; simp)
+  obtain ⟨relSized, hPendSizedFn⟩ :=
+    relPre.set_sizes_step s.stack.sizes.1 s.stack.sizes.2 (udpRowsOkOfLawful storage.rows) (Or.inl steps.preDrainEmpty) steps.setSizes
+  have hPendSized := hPendSizedFn _ _ _ hPendPre
+  obtain ⟨esPost, qDrained, taggedDrained, postRep, postTrace, relDrained, hPendDrainedFn, _, _, hIdlePost, hSlotDrainedFn⟩ :=
+    relSized.drain_send_errors_ordered storage.rows hSendFacts steps.postDrain
+  have hPendDrained := hPendDrainedFn _ _ _ hPendSized
+  have hSlotDrained : qDrained.res.ReportSlotSound := by
+    cases hErrS : uSized.send_error with
+    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePost hErrS; rw [hQEq]; exact hSlotPre
+    | some _ => exact hSlotDrainedFn (by rw [hErrS]; simp)
+  obtain ⟨hRunChk, hKeptChk, bodyChk, hNUChk, hErrChk⟩ :=
+    relDrained.check_sources_pending_step storage.metas storage.rows hPendDrained (Or.inl steps.postDrainEmpty) steps.checkSources
+  have hChkNone : uChecked.send_error = none := hErrChk.trans steps.postDrainEmpty
+  let stChk : RetainedUdpBundleState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n uChecked _ _ _ taggedDrained :=
+    ⟨hRunChk, hKeptChk, hNUChk, bodyChk, hSlotDrained⟩
+  change (do
+    let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
+    let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
+    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
+      s.stack.turn, initControl.holder⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _ at pair
+  obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
+  obtain ⟨u, udpUnblocked, pair⟩ := Library.bind_ok_inv pair
+  have sameUdp : u = ss'.udp.udp :=
+    congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj pair)
+  obtain ⟨released, unblock, stRel, errRel⟩ := stChk.unblocked_step storage.rows
+  have sameReleased : released = u := Library.ok_inj (unblock.symm.trans udpUnblocked)
+  rw [sameReleased, sameUdp] at stRel errRel
+  refine ⟨esPre ++ .configured (.configure ((UdpLiveCfg.ofCfg (cfgWithLive c₀ qPre.live)).withSizes s.stack.sizes.1 s.stack.sizes.2)) ::
+      esPost ++ [.refresh
+        { s4 := UdpEffect.source4Of s.stack.sources.1 (addressListsOf s.stack.addresses),
+          s6 := s.stack.sources.2, addrs := addressListsOf s.stack.addresses,
+          z4 := (cfgWithLive c₀ qDrained.live).z4, z6 := (cfgWithLive c₀ qDrained.live).z6 }],
+    preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
+    ⟨run, steps, hReads, preTrace, postTrace, sameUdp ▸ udpUnblocked⟩, ?_, errRel.trans hChkNone⟩
+  exact ⟨_, taggedDrained, by
+    simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using stRel⟩
+
 /-- **Unconditional whole-call `InterfaceOf.sync_sockets_slow` preservation on
 `RetainedUdpBundleRel`**: requires ONLY `storage`, `addresses`,
 `hSendFacts : facts₀.sendFacts = sendFactsOf c₀`, `sources : StackUdpSourcesValid s.stack`,
@@ -456,55 +548,9 @@ theorem retainedUdpBundleRel_sync_sockets_slow
       RetainedUdpBundleRel udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n ss'.udp.udp
         (l ++ es) (h ++ pullHistoryOfReports (preReports ++ postReports)) ∧
       ss'.udp.udp.send_error = none := by
-  obtain ⟨q0, tagged0, st0⟩ := rel
-  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
-  have hReads := addresses ss.udp.udp.addresses s.stack.addresses addrs' steps.setAddresses
-  have hOk := sources.targetCfgOk st0.body.config.cfg_ok.min_receive_buffer
-  have pair := steps.unblocked s.stack.turn initControl.holder
-  obtain ⟨_, hpre, hpreNone, hset, hpost, hpostNone, hchk, _, _⟩ := steps
-  obtain ⟨relSrc, hPendSrc⟩ := st0.toSyncRel.set_sources_pending (.normal st0.notUnfit st0.body) hReads hOk
-  obtain ⟨esPre, qPre, taggedPre, preRep, relPre, hPendPreFn, _, _, hIdlePre, hSlotPreFn⟩ :=
-    relSrc.drain_send_errors storage.rows hSendFacts hpre
-  have hPendPre := hPendPreFn _ _ _ hPendSrc
-  have hSlotPre : qPre.res.ReportSlotSound := by
-    cases hErr0 : ss.udp.udp.send_error with
-    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePre hErr0; rw [hQEq]; exact st0.slotSound
-    | some _ => exact hSlotPreFn (by rw [hErr0]; simp)
-  obtain ⟨relSized, hPendSizedFn⟩ :=
-    relPre.set_sizes_step s.stack.sizes.1 s.stack.sizes.2 (udpRowsOkOfLawful storage.rows) (Or.inl hpreNone) hset
-  have hPendSized := hPendSizedFn _ _ _ hPendPre
-  obtain ⟨esPost, qDrained, taggedDrained, postRep, relDrained, hPendDrainedFn, _, _, hIdlePost, hSlotDrainedFn⟩ :=
-    relSized.drain_send_errors storage.rows hSendFacts hpost
-  have hPendDrained := hPendDrainedFn _ _ _ hPendSized
-  have hSlotDrained : qDrained.res.ReportSlotSound := by
-    cases hErrS : uSized.send_error with
-    | none => obtain ⟨_, _, hQEq, _, _⟩ := hIdlePost hErrS; rw [hQEq]; exact hSlotPre
-    | some _ => exact hSlotDrainedFn (by rw [hErrS]; simp)
-  obtain ⟨hRunChk, hKeptChk, bodyChk, hNUChk, hErrChk⟩ :=
-    relDrained.check_sources_pending_step storage.metas storage.rows hPendDrained (Or.inl hpostNone) hchk
-  have hChkNone : uChecked.send_error = none := hErrChk.trans hpostNone
-  let stChk : RetainedUdpBundleState udp.fictionet_layer_udpmemoryMemoryInst c₀ facts₀ n uChecked _ _ _ taggedDrained :=
-    ⟨hRunChk, hKeptChk, hNUChk, bodyChk, hSlotDrained⟩
-  change (do
-    let t ← (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked tMtu
-    let u ← (udpLayer udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
-    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL,
-      s.stack.turn, initControl.holder⟩ : TransportPair TM UM B G C O U P Rows Addr)) = _ at pair
-  obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
-  obtain ⟨u, udpUnblocked, pair⟩ := Library.bind_ok_inv pair
-  have sameUdp : u = ss'.udp.udp :=
-    congrArg (fun p : TransportPair TM UM B G C O U P Rows Addr => p.second) (Library.ok_inj pair)
-  obtain ⟨released, unblock, stRel, errRel⟩ := stChk.unblocked_step storage.rows
-  have sameReleased : released = u := Library.ok_inj (unblock.symm.trans udpUnblocked)
-  rw [sameReleased, sameUdp] at stRel errRel
-  refine ⟨esPre ++ .configured (.configure ((UdpLiveCfg.ofCfg (cfgWithLive c₀ qPre.live)).withSizes s.stack.sizes.1 s.stack.sizes.2)) ::
-      esPost ++ [.refresh
-        { s4 := UdpEffect.source4Of s.stack.sources.1 (addressListsOf s.stack.addresses),
-          s6 := s.stack.sources.2, addrs := addressListsOf s.stack.addresses,
-          z4 := (cfgWithLive c₀ qDrained.live).z4, z6 := (cfgWithLive c₀ qDrained.live).z6 }],
-    preRep, postRep, ?_, errRel.trans hChkNone⟩
-  exact ⟨_, taggedDrained, by
-    simpa only [pullHistoryOfReports, List.flatMap_append, List.append_assoc, List.singleton_append] using stRel⟩
+  obtain ⟨es, preReports, postReports, _, _, _, _, _, _, _, related, noError⟩ :=
+    retainedUdpBundleRel_sync_sockets_slow_ordered_reports storage addresses hSendFacts sources rel run
+  exact ⟨es, preReports, postReports, related, noError⟩
 
 /-- **Unconditional `StagedUdpSyncBatchStepWhen` discharge** over
 `RetainedUdpBundleRel`: needs ONLY `StackUdpSourcesValid` (ZERO `AllFrontsFitBelow`,
@@ -542,6 +588,7 @@ end RetainedLiveBundleSync
 
 #print axioms RetainedUdpSyncRel.check_sources_pending_step
 #print axioms RetainedUdpBundleState.unblocked_step
+#print axioms retainedUdpBundleRel_sync_sockets_slow_ordered_reports
 #print axioms retainedUdpBundleRel_sync_sockets_slow
 #print axioms stagedUdpSyncBatchStep_of_retained
 #print axioms stagedUdpSyncBatchStepWhenSocket_of_retained
