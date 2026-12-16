@@ -151,6 +151,9 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   coldTxClear : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
   reportsPending : row.reports.pending = false
   changed : row.changed = true
+  nativeColdTx : TcpLayerTopInv.coldTx row = false
+  nativeColdRx : TcpLayerTopInv.coldRx row = false
+  r1Clear : row.incarnation.retrans.r1_advised = false
 
 private theorem loopback_armed_listen_timers (row : LoopbackTcpRow)
     (hSet : row.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 })
@@ -785,7 +788,10 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask
       rttRto := hRtt0Rto
       coldTxClear := hColdZero
       reportsPending := hListenFields.2.2.2.2.2.2.2.2.2.2.1
-      changed := rfl }
+      changed := rfl
+      nativeColdTx := nativeTx
+      nativeColdRx := nativeRx
+      r1Clear := rfl }
   · change listenRow.incarnation.last_keep_alive = seq.FAR
     exact hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   · have hCfg : seated.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT := hListenFields.2.2.1

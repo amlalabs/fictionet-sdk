@@ -165,6 +165,9 @@ structure BareIpLoopbackPoll2SynAckOutcome
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackPoll1SynOutcome opened) where
   serverSynRcvd : LoopbackTcpRow
+  serverInputHot : serverSynRcvd.incarnation.cold_mask.val &&& 19 = 0
+  serverColdTx : TcpLayerTopInv.coldTx serverSynRcvd = false
+  serverColdRx : TcpLayerTopInv.coldRx serverSynRcvd = false
   cliIss64 : U64
   cliNext64 : U64
   cliEdge64 : U64
@@ -246,9 +249,17 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
         (loopbackSynSpec serverPort clientPort p1.synTx.iss32) := by
     rw [hSynSliceVal, ipv4_encodes_drop20_eq_payload p1.synFrame p1.ipDatagram p1.ipv4Encodes p1.ipIhl,
       p1.ipPayloadSyn]
+  obtain ⟨_, urgent, _, keepAlive⟩ := loopback_fixture_tcp_extra_with_keep_alive f
   obtain ⟨serverSynRcvd, cliIss64, cliNext64, cliEdge64, hCliIss, hCliNext, hCliEdge,
-      hTakeMtu, hReady, hEarly, hKeepAlive, hStorage⟩ :=
-    bare_ip_loopback_tcp_syn_rx_with_storage opened p1.synTx hPortsNe synSlice hSynSliceLen hSynSliceEnc
+      hTakeMtu, hReady, hEarly, hKeepAlive, hStorage, hHot⟩ :=
+    bare_ip_loopback_tcp_syn_rx_in_table_with_mask p1.synTx.hostAfter opened.listenRow
+      p1.synTx.rowAfter f.closedRow none serverPort clientPort p1.synTx.iss32
+      (by rw [p1.synTx.hostAfterEq]; rfl)
+      (by rw [p1.synTx.hostAfterEq]; exact opened.hostClock)
+      (by rw [p1.synTx.hostAfterEq]; exact opened.hostCookies)
+      (loopback_find_for_syn opened p1.synTx hPortsNe) opened.serverState opened.openPassiveRow
+      f.closedState f.closedRecvBuf f.closedSendBuf f.closedNextRtt f.closedReset f.closedResend
+      f.closedPending f.closedNow urgent keepAlive synSlice hSynSliceLen hSynSliceEnc
   let hostRx : AppVecTcpHost :=
     { p1.synTx.hostAfter with rows := loopbackTwoTcpRows serverSynRcvd p1.synTx.rowAfter }
   have hMtu1500 : p1.ss1.tcp.host.device_mtu = 1500#u32 := by
@@ -328,7 +339,9 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     apply thenOk3 hPull
     exact hFin
   exact ⟨{
-    serverSynRcvd, cliIss64, cliNext64, cliEdge64,
+    serverSynRcvd, serverInputHot := hHot f.closedMask,
+    serverColdTx := hReady.nativeColdTx, serverColdRx := hReady.nativeColdRx,
+    cliIss64, cliNext64, cliEdge64,
     cliIssVal := hCliIss, cliNextVal := hCliNext, cliEdgeVal := hCliEdge,
     synAckTx, iface2, synAckFrame, ss2, ipDatagram := d2,
     poll2 := hPoll2, quiet2 := hQuiet2,

@@ -110,7 +110,6 @@ structure BareIpLoopbackSynAckTxOutcome
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
 
-
 /-- Native SYN-ACK result for either physical table size. -/
 structure BareIpLoopbackNativeSynAckTxOutcome
     (host : AppVecTcpHost) (clientRow : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
@@ -174,7 +173,6 @@ structure BareIpLoopbackNativeSynAckTxOutcome
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
 
-
 /-- Readback of the server row committed by native SYN-ACK emission. -/
 structure BareIpLoopbackServerSynAckFields
     (before after : LoopbackTcpRow) (serverNext : U64) : Prop where
@@ -184,6 +182,9 @@ structure BareIpLoopbackServerSynAckFields
   idle : after.incarnation.idle = .Off
   earlyLen : after.early.len = before.early.len
   lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
+  mask : after.incarnation.cold_mask = before.incarnation.cold_mask
+  nativeColdTx : TcpLayerTopInv.coldTx after = TcpLayerTopInv.coldTx before
+  nativeColdRx : TcpLayerTopInv.coldRx after = TcpLayerTopInv.coldRx before
   stamps : after.incarnation.agreed.stamps = .Off
   sendShift : after.incarnation.agreed.send_shift = 0#u8
   sendWindow : after.incarnation.send.window = 8192#u64
@@ -782,6 +783,28 @@ theorem bare_ip_loopback_native_syn_ack_tx
     afterReset := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.reset = _; rw [hSeatedEq]; exact hR.reset),
     afterReportsPending := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.reports.pending = _; rw [hSeatedEq]; exact hR.reportsPending),
     prepareQuiet := hPrepQuiet }, ?_⟩
+  have seatedTx : TcpLayerTopInv.coldTx serverSeated = TcpLayerTopInv.coldTx serverSynRcvd := by
+    rw [hSeatedEq]
+    simp [TcpLayerTopInv.coldTx, conn.Conn.tos, conn.Conn.hop_limit, conn.Conn.ecn,
+      conn.Conn.agreed, conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.state, conn.Conn.send,
+      hR.urgentActive]
+  have seatedRx : TcpLayerTopInv.coldRx serverSeated = TcpLayerTopInv.coldRx serverSynRcvd := by
+    rw [hSeatedEq]
+    simp [TcpLayerTopInv.coldRx, conn.Conn.send_cold, conn.Conn.congestion, conn.Conn.retrans,
+      conn.Conn.ecn, conn.Conn.agreed, conn.Conn.recv_cold, hR.urgentActive]
+  have seatedR1 : serverSeated.incarnation.retrans.r1_advised = false := by
+    rw [hSeatedEq]
+    exact hR.r1Clear
+  have sentR1 : self9.incarnation.retrans.r1_advised = false := by
+    change (TcpEffect.sentArmFields serverSeated self5Pre self5Pre synAckPlan srvNext64
+      0#u64 1000#u64 false).retrans.r1_advised = false
+    have sameUna : serverSeated.incarnation.send.max = self5Pre.incarnation.send.una := by
+      change serverSeated.incarnation.send.max = serverSeated.incarnation.send.una
+      rw [hSeatedEq]
+    have past : (srvNext64 != synAckPlan.seq) = true := bne_iff_ne.mpr hNextNe
+    have clear : self5Pre.incarnation.retrans.r1_advised = false := seatedR1
+    cases handoff : self5Pre.incarnation.retrans.first_handoff <;>
+      simp [TcpEffect.sentArmFields, past, hRetFar, sameUna, handoff, clear]
   have hFinal : serverAfter = { self9 with owes := false } := by
     simp [serverAfter, TcpEffect.sentFinalRow, hClr]
   change BareIpLoopbackServerSynAckFields serverSynRcvd serverAfter srvNext64 ∧
@@ -795,6 +818,13 @@ theorem bare_ip_loopback_native_syn_ack_tx
       idle := ?_
       earlyLen := ?_
       lastKeepAlive := ?_
+      mask := by change serverSeated.incarnation.cold_mask = _; rw [hSeatedEq]
+      nativeColdTx := seatedTx
+      nativeColdRx := by
+        rw [← seatedRx]
+        simp only [TcpLayerTopInv.coldRx]
+        congr 5
+        exact sentR1.trans seatedR1.symm
       stamps := ?_
       sendShift := ?_
       sendWindow := ?_
