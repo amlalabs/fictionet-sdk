@@ -51,6 +51,18 @@ theorem UdpAddLayerFrame.row_read {udp : sockets.UdpMemory UM UE U P Rows Addr} 
   · obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans original))
     exact .inr ⟨empty, cleared⟩
 
+/-- The exact native public add frame preserves every existing occupied
+socket's TX buffer and wait marker, including the branch that clears deferred. -/
+theorem UdpAddLayerFrame.transmit_after
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : Udp UM U P Rows Addr}
+    (frame : UdpAddLayerFrame udp before after) {slot : Usize} {old : Socket U P}
+    (read : (udpRowsOf udp).row before.rows slot = ok (some old)) :
+    ∃ next, (udpRowsOf udp).row after.rows slot = ok (some next) ∧ next.tx = old.tx ∧
+      next.wait_v6 = old.wait_v6 := by
+  rcases frame.row_read read with unchanged | ⟨_, clear⟩
+  · exact ⟨old, unchanged, rfl, rfl⟩
+  · exact ⟨{ old with deferred := false }, clear, rfl, rfl⟩
+
 theorem UdpAddLayerFrame.empty_row {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpState}
     (frame : UdpAddLayerFrame udp before after) {i : Usize}
     (read : (udpRowsOf udp).row before.rows i = ok none) :
@@ -139,6 +151,7 @@ theorem socketSet_add_udp_layer_frame
   exact ⟨scan, next, tcpEq, scan.layer_frame rows entriesLaw⟩
 
 #print axioms UdpAddLayerFrame.row_read
+#print axioms UdpAddLayerFrame.transmit_after
 #print axioms UdpAddLayerFrame.empty_row
 #print axioms udpSockets_reclaim_layer_frame
 #print axioms UdpAddScan.layer_frame
