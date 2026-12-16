@@ -382,14 +382,13 @@ theorem ipNativeRoutedStep_orderedExpire4_iff_evolved_of_empty_r4
       IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 now k owe) st' := by
   simp only [IpNativeRoutedStep, IpNativeEvolvedStep, hEmpty, orderedExpire4ReplyOk_nil_iff]
 
-/-- Under `Routes4NoBcastTie st.addrs4 st.routes4`, every `.orderedExpire4` step
-projects forward to legacy `IpNativeEvolvedStep.configuredExpire4` with the
-exact same queued frames `owe` and post-state `st'`. -/
-theorem ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie
-    {c₀ c : Config} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+/-- Ordered expiry projects to the evolved step under the no-tie condition
+for the addresses of the exact reached host configuration. -/
+theorem ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie_for_host
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {st st' : IpEvolvedState} {now : Nat} {k : Key} {owe : List StackBoundary.Frame}
-    (hHost : st.hostConfig c₀ g4 g6 = hostOf c st.addrs4 e6 g4 g6)
-    (hNoTie : Routes4NoBcastTie st.addrs4 st.routes4)
+    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hNoTie : Routes4NoBcastTie e4 st.routes4)
     (hStep : IpNativeRoutedStep c₀ g4 g6 st (.orderedExpire4 now k owe) st') :
     IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 now k owe) st' := by
   obtain ⟨r, hmem, hv4, hdue, hnfin, hbr, hst'⟩ := hStep
@@ -406,6 +405,18 @@ theorem ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie
       rw [hHost] at h6 ⊢
       exact fun hex => h6 ((exists_orderedExpire4ReplyOk_iff_of_noBcastTie hNoTie).mpr hex)
   · exact Or.inr ⟨z, hz, hab, hroom, hloc, hord.toExpire4ReplyOk⟩
+
+/-- Under `Routes4NoBcastTie st.addrs4 st.routes4`, every `.orderedExpire4` step
+projects forward to legacy `IpNativeEvolvedStep.configuredExpire4` with the
+exact same queued frames `owe` and post-state `st'`. -/
+theorem ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie
+    {c₀ c : Config} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {st st' : IpEvolvedState} {now : Nat} {k : Key} {owe : List StackBoundary.Frame}
+    (hHost : st.hostConfig c₀ g4 g6 = hostOf c st.addrs4 e6 g4 g6)
+    (hNoTie : Routes4NoBcastTie st.addrs4 st.routes4)
+    (hStep : IpNativeRoutedStep c₀ g4 g6 st (.orderedExpire4 now k owe) st') :
+    IpNativeEvolvedStep c₀ g4 g6 st (.configuredExpire4 now k owe) st' :=
+  ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie_for_host hHost hNoTie hStep
 
 /-- On the empty-route domain (`st.routes4 = []` and `st.routes6 = []`),
 whole-datagram `.routedRedirect4` projects directly to legacy
