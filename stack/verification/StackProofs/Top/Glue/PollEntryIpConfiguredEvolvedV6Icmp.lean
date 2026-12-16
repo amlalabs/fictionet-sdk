@@ -26,7 +26,8 @@ section V6IcmpEvolved
 
 variable {R MB : Usize}
 
-private theorem v6_icmp_dispatch_ev
+/-- Read the actual native ICMPv6 branch after successful decoding. -/
+theorem v6_icmp_dispatch_ev
     (mem : memory.Memory (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
