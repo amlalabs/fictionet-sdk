@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
-import StackProofs.Lemmas.IpLayerWitness
-import StackProofs.Lemmas.IpLayerNew
+import StackProofs.Top.Glue.PollStandardArenas
 
 /-! # Per-medium public poll headlines and compile-time application matrix
 
@@ -305,26 +304,6 @@ theorem compile_time_applications_small_arenas_rejected
   rw [exactSize] at bound
   have impossible := (Nat.le_max_right mtu.val 576).trans bound
   exact (by decide : ¬ 576 ≤ (132#usize : Usize).val) impossible
-
-/-- The application matrix uses arenas that admit the standard 1500-byte MTU
-and construct the actual native IP layer at that MTU. -/
-theorem compile_time_applications_standard_arenas :
-    arena_mtu R0 MB0 = ok 1500#usize ∧
-    ∃ ip, ip_layer R0 MB0 1500#usize = ok (some ip) := by
-  constructor
-  · unfold arena_mtu
-    rw [StackDifftest.standard_data, bind_ok]
-    have header : fictionet_layer_ip.v4.HEADER = 20#usize := by
-      unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
-      rfl
-    rw [header, StackDifftest.usize_add_eq 1480#usize 20#usize 1500#usize rfl, bind_ok,
-      StackDifftest.standard_message, bind_ok]
-    simp
-  · obtain ⟨limits, makeLimits, validLimits⟩ := StackDifftest.standard_limits_valid
-    obtain ⟨ip, _, run, _, _⟩ :=
-      StackDifftest.ip_layer_some_of_limits_valid R0 MB0 1500#usize 1500#usize 1480#usize limits
-        StackDifftest.standard_message StackDifftest.standard_data makeLimits validLimits
-    exact ⟨ip, run⟩
 
 /-- Reusable concrete compile-time check helper for borrowed `&mut [T]` storage
 with the standard IP arenas and `Bootstrap.Off`. -/

@@ -27,6 +27,8 @@ structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
   identRetry : s.ip.host.ident4_wake = 0#u64
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
+  noPmtu4 : s.ip.host.has_pmtu4 = false
+  noRedirect : s.ip.host.redirect4_set = false
   noPmtu6 : s.ip.host.has_pmtu6 = false
   idleLink : s.link.due = core.num.U64.MAX
   clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
@@ -85,6 +87,7 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
       s.stack.ip.host.routes6_len = 0#usize ∧ s.stack.ip.host.six.len = 0#usize ∧
       s.stack.ip.host.six.gateway = 0#u128 ∧ s.stack.ip.host.six.router = 0#u128 ∧
       s.stack.ip.host.ident4_wake = 0#u64 ∧ s.stack.ip.host.want_wake = core.num.U64.MAX ∧
+      s.stack.ip.host.has_pmtu4 = false ∧ s.stack.ip.host.redirect4_set = false ∧
       s.stack.ip.host.has_pmtu6 = false ∧ s.stack.ip.reasm.earliest = core.num.U64.MAX := by
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsCall
@@ -113,7 +116,8 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
         rw [← Result.ok_injective reasmNew]
       simpa [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, layout.addresses4Eq, limit4, layout.routes4Eq, limitRoutes] using reasmWake
-  obtain ⟨has4, has6, cap4, routeCap, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, identRetry, resolution, noPmtu6, reassembly⟩ := fields
+  obtain ⟨has4, has6, cap4, routeCap, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, identRetry, resolution, noPmtu4, noRedirect,
+    noPmtu6, reassembly⟩ := fields
   have cleared : s.stack.ip.host.last4 = (0#u32, none) ∧
       s.stack.ip.host.last4_until = core.num.U64.MAX ∧
       s.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
@@ -137,6 +141,8 @@ theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     identRetry := identRetry
     reassembly := reassembly
     resolution := resolution
+    noPmtu4 := noPmtu4
+    noRedirect := noRedirect
     noPmtu6 := noPmtu6
     idleLink := by rw [linkEq]; exact linkDue
     clockBound := made.ifaceInvariants.lastNowLeMax

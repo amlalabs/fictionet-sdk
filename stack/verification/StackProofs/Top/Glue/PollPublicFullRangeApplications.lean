@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicFullRangeApplicationsStorage
 import StackProofs.Top.Glue.PollStandardInterfaceConstructor
+import StackProofs.Top.Glue.PollConfiguredPublicApplications
 
 /-! # Full-range (`68..65535`) per-medium public poll headlines and non-vacuous application matrix
 

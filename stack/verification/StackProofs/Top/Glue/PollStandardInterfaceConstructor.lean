@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollStandardStackConstructor
-import StackProofs.Top.Glue.PollConfiguredPublicApplications
+import StackProofs.Top.Glue.PollStandardArenas
 import StackProofs.Top.Glue.PollReceivePrep
 
 open Aeneas Aeneas.Std Result fictionet_stack

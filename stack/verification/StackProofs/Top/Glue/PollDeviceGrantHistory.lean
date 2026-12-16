@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollLoopbackStorage
 import StackProofs.Top.Glue.PollDeviceGrantTrim
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
 import StackProofs.Top.Glue.PollConfiguredSequenceHeadline
@@ -42,18 +43,6 @@ def ExactSliceGrantContract (driver : device.Device D) (now : time.Instant) : Pr
     driver.transmit dev now len = ok (some buf, back) →
     ∃ (storage : Slice U8) (enough : len ≤ storage.len),
       buf = grantUsedPrefix storage len enough
-
-/-- Backing-storage contract matching `Loopback::transmit` (`net/src/phy.rs`):
-the growable backing buffer holds at least `len` octets and `transmit` returns
-its exact `len`-octet prefix (`self.out.get_mut(..len)`). -/
-structure LoopbackStorageSpec (driver : device.Device D) : Type where
-  backing : D → Usize → Slice U8
-  backingFits : ∀ dev ts len buf back,
-    driver.transmit dev ts len = ok (some buf, back) →
-    len ≤ (backing dev len).len
-  exactSlice : ∀ dev ts len buf back
-    (h : driver.transmit dev ts len = ok (some buf, back)),
-    buf = grantUsedPrefix (backing dev len) len (backingFits dev ts len buf back h)
 
 /-- Fixed-ring slot contract matching `FixedLoopback::transmit` (`net/src/phy.rs`):
 each slot holds `mtu` octets, `transmit` returns `none` when full, and any

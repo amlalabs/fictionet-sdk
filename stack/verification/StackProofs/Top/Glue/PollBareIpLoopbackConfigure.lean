@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackLowerIdle
 import StackProofs.Top.Glue.PollBareIpLoopbackAddress
 import StackProofs.Top.Glue.PollInitialIface
+import StackProofs.Effect.Stack.FreshIp
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem linkMem)
@@ -52,6 +53,8 @@ private structure FreshBareIpStack (s : Stack R0 MB0) : Prop where
   identRetry : s.ip.host.ident4_wake = 0#u64
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
+  noPmtu4 : s.ip.host.has_pmtu4 = false
+  noRedirect : s.ip.host.redirect4_set = false
   noPmtu6 : s.ip.host.has_pmtu6 = false
   idleLink : s.link.due = core.num.U64.MAX
   clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
@@ -118,6 +121,7 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
       s.stack.ip.host.routes6_len = 0#usize ∧ s.stack.ip.host.six.len = 0#usize ∧
       s.stack.ip.host.six.gateway = 0#u128 ∧ s.stack.ip.host.six.router = 0#u128 ∧
       s.stack.ip.host.ident4_wake = 0#u64 ∧ s.stack.ip.host.want_wake = core.num.U64.MAX ∧
+      s.stack.ip.host.has_pmtu4 = false ∧ s.stack.ip.host.redirect4_set = false ∧
       s.stack.ip.host.has_pmtu6 = false ∧ s.stack.ip.reasm.earliest = core.num.U64.MAX := by
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
     obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsCall
@@ -141,7 +145,8 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
         rw [← Result.ok_injective reasmNew]
       simpa [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, layout.addresses4Eq, limit4] using reasmWake
-  obtain ⟨has4, has6, cap4, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, identRetry, resolution, noPmtu6, reassembly⟩ := fields
+  obtain ⟨has4, has6, cap4, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, identRetry, resolution, noPmtu4, noRedirect,
+    noPmtu6, reassembly⟩ := fields
   have cleared : s.stack.ip.host.last4 = (0#u32, none) ∧
       s.stack.ip.host.last4_until = core.num.U64.MAX ∧
       s.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
@@ -165,6 +170,8 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     identRetry := identRetry
     reassembly := reassembly
     resolution := resolution
+    noPmtu4 := noPmtu4
+    noRedirect := noRedirect
     noPmtu6 := noPmtu6
     idleLink := by rw [linkEq]; exact linkDue
     clockBound := made.ifaceInvariants.lastNowLeMax
@@ -278,7 +285,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       exact fresh.routes4Empty
     · change configuredIp.host.has_pmtu4 = _
       rw [applyConfig.outEq]
-      rfl
+      exact fresh.noPmtu4
     · change configuredIp.host.payload_max.1 = _
       rw [applyConfig.outEq]
       exact p4
@@ -307,7 +314,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
        s.link.upward_notices, s.link.now, s.link.due, s.link.arp_due, s.link.deferred,
        s.link.last_deferral, s.link.prior_deferral) := by
     rw [StackEffect.configure_loop0_eq]; simp [fresh.linkEmpty]
-  have hc3 : Stack.configure_loop3 bareIpLoopbackAddressing.v6
+  have hc2 : Stack.configure_loop2 bareIpLoopbackAddressing.v6
       s.last_now 0#usize link 0#usize = ok
       (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
        link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
@@ -321,10 +328,10 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
        link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
        link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
        link.due, link.arp_due, link.deferred, link.last_deferral, link.prior_deferral) := by
-    rw [StackEffect.configure_loop3_eq]; simp [link, fresh.ndEmpty]
-  have hc2 : Stack.configure_loop2 bareIpLoopbackAddressing.v6
+    rw [StackEffect.configure_loop2_eq]; simp [link, fresh.ndEmpty]
+  have hc3 : Stack.configure_loop3 bareIpLoopbackAddressing.v6
       s.last_now 0#usize link 0#usize = ok link := by
-    rw [StackEffect.configure_loop2_eq]
+    rw [StackEffect.configure_loop3_eq]
     simp
   obtain ⟨v4, addressPrefix, addressValid⟩ :=
     Library.bind_ok_inv (bare_ip_loopback_address_valid R0 MB0)
@@ -337,6 +344,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
+    refine thenOk (take_redirect4_unset s.ip s.last_now fresh.noRedirect) ?_
     refine thenOk hc0 ?_
     rw [hostReset]
     have installedOne := installed
@@ -345,7 +353,9 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     refine thenOk (empty_prefix broadcasts) (thenOk noBroadcastChange (thenOk hc2 (thenOk hc3 ?_)))
     rw [gateway]
     exact thenOk emptyRoutes (thenOk configuredRun
-      (thenOk (empty_prefix _) (thenOk ip6 (thenOk copied (thenOk sync rfl)))))
+      (thenOk rfl (thenOk (revalidate_empty_owed configuredIp s.last_now .V4
+        (by rw [applyConfig.outEq]; exact fresh.icmpEmpty))
+      (thenOk (empty_prefix _) (thenOk ip6 (thenOk copied (thenOk sync rfl)))))))
   · dsimp only [next]; split <;> exact source4
   · dsimp only [next]; split <;> (change out.link.medium = _; rw [copyLink]; exact fresh.medium)
   · dsimp only [next]; split <;> (change out.ip.host.v4_len = _; rw [copyIp]; exact one)

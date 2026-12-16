@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeArenas
+import StackProofs.Top.Glue.PollConfiguredPublicApplications
 
 /-! # Constructive two-row owned TCP `SocketSet` and pair-addition fixture
 

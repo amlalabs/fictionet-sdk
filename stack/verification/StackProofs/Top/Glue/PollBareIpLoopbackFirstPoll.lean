@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollReceiveLoop
 import StackProofs.Lemmas.StackStorageSliceVec
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsStorage
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
+import StackProofs.Top.Glue.PollConfiguredPublicApplications
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackEffect.StorageSliceVec

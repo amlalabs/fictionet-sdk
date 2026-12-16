@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.InstallRoutes
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import StackProofs.Top.Glue.PollRoutedLoopbackFresh
+import StackProofs.Top.Glue.PollConfiguredPublicApplications
 
 /-! # Routed bare-IP loopback fixture: builder and configure with static routes
 
