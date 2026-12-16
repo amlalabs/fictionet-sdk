@@ -190,7 +190,7 @@ theorem bare_ip_loopback_check_empty_send (row : Row) (ad : UdpAddresses)
       ok { row with address := none, checked4 := .Held, checked6 := .Unchecked } :=
   check_socket row row.tx ad anyAddress (check_empty_queue row.tx ad empty)
 
-private theorem owned_row_mut (rows : alloc.vec.Vec Row) (idx : Usize) (row : Row)
+theorem owned_udp_layer_row_mut (rows : alloc.vec.Vec Row) (idx : Usize) (row : Row)
     (read : rows.slice.val[idx.val]? = some row) :
     mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut rows idx =
       ok (some row, fun item => alloc.vec.Vec.mk (rows.slice.set_opt idx item)) := by
@@ -216,7 +216,7 @@ private theorem recheck_at (rows : alloc.vec.Vec Row) (ad : UdpAddresses) (idx n
         bareIpLoopbackCidr.address 0#u128 ad 2#usize next := by
   rw [Udp.check_sources_loop]
   simp only [inside, ↓reduceIte]
-  exact thenOk (owned_row_mut rows idx row read)
+  exact thenOk (owned_udp_layer_row_mut rows idx row read)
     (thenOk (thenOk checkRow rfl) (thenOk advance rfl))
 
 /-- The actual UDP source synchronization on a two-row owned socket state

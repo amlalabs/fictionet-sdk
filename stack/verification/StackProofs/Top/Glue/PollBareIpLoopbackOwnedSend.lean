@@ -1,11 +1,13 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
-import StackProofs.Top.Glue.PollBareIpLoopbackIpv4Header
+import StackProofs.Top.Glue.PollBareIpLoopbackTransmit
 import StackProofs.Top.Glue.PollStandardOwnedUdpReceive
 import AddressOctets
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open StackEffect.StorageSliceVec
+open FictionetSpec.Ip
+open scoped UdpLayerRfc
 
 set_option autoImplicit false
 
@@ -77,7 +79,23 @@ theorem bare_ip_loopback_owned_send_and_sync
         ok (false, s, { synced with udp_quiet := false }) ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
         iface.InterfaceOf.finish_frame_cycle true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
-          s stamp ⟨[], none⟩ { synced with udp_quiet := false } false false := by
+          s stamp ⟨[], none⟩ { synced with udp_quiet := false } false false ∧
+      (∃ (next : iface.InterfaceOf 7172#usize 6000#usize) (out : AppVecSockets)
+          (sender : Row) (frame : Slice U8) (packet : Ipv4Datagram),
+        iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+          s stamp ⟨[], none⟩ { synced with udp_quiet := false } = ok (.Sent, next, ⟨[frame], none⟩, out) ∧
+        out.udp.udp.rows.slice.val = [sender, rowB] ∧ sender.tx.len = 0#usize ∧ sender.rx = rowA.rx ∧
+        out.udp.entries = synced.udp.entries ∧ frame.length = 28 + data.length ∧
+        Ipv4Encodes packet (octs frame.val) ∧ packet.header.ihl.toNat = 5 ∧
+        packet.header.totalLength.toNat = frame.length ∧ packet.header.df = true ∧
+        packet.header.mf = false ∧ packet.header.fragmentOffset.toNat = 0 ∧
+        packet.header.protocol.toNat = PROTOCOL.val ∧
+        packet.header.src.toNat = bareIpLoopbackCidr.address.val ∧
+        packet.header.dst.toNat = bareIpLoopbackCidr.address.val ∧
+        packet.payload = octs (frame.val.drop 20) ∧
+        (frame.val.drop 20).drop 8 = data.val ∧
+        Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
+          packet.payload) := by
   obtain ⟨fresh, s, makeIface, configure, addressing, mtu, source, medium, _, _, _, limits,
     now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady⟩ :=
     bare_ip_loopback_interface_configure sources ports stamp
@@ -154,6 +172,19 @@ theorem bare_ip_loopback_owned_send_and_sync
   obtain ⟨total, totalLength, plan⟩ :=
     bare_ip_loopback_udp_plan s.stack synced.udp.udp ipReady packetLen lengthFits prepare
   have frameLength : total.val = 28 + data.length := by rw [totalLength, packetLength]; omega
+  obtain ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
+    frameSize, framing, ihl, ipLength, df, mf, offset, proto, src, dst, packetBytes, frameBytes, udpWire⟩ :=
+    bare_ip_loopback_udp_step_sent s { synced with udp_quiet := false } stamp rowA rowB held met' pay
+      packetLen total ipReady plan syncedRows syncedView source4 portA rfl loc remote packetSize
+      lengthFits totalLength
+  have bodyOfHeld : UdpQueue.octetsOf pay.val held = data.val := heldOctets.symm.trans (sameOctets.trans octets)
+  have entireFrame : frame.length = 28 + data.length :=
+    (congrArg UScalar.val frameSize).trans frameLength
+  have validUdp : Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
+      packet.payload := by
+    change Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, held.port.val, octs _⟩ _ at udpWire
+    rw [bodyOfHeld, show held.port = portB from toPort] at udpWire
+    exact udpWire
   have pollRun := bare_ip_loopback_first_poll s queued synced stamp now unchanged medium idle.generation
     ⟨raw, generation⟩ sync
   simp only [maintenance, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
@@ -164,7 +195,9 @@ theorem bare_ip_loopback_owned_send_and_sync
     loc, remote, toPort, len, ⟨packetLen, total, rfl, packetLength, frameLength, prepare, plan⟩,
     syncedView, heldRead, sameOctets.trans octets,
     sameOctets ▸ bytes, idle.generation, now, unchanged, ⟨raw, generation⟩, syncedGen, maintenance,
-    pollRun⟩
+    pollRun, ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
+      entireFrame, framing, ihl, ipLength.trans (congrArg UScalar.val frameSize).symm, df, mf, offset,
+      proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp⟩⟩
   · exact congrArg Udp.source6 native
   · exact congrArg Udp.addresses native
   · exact congrArg Udp.size4_max native

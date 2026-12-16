@@ -73,6 +73,8 @@ structure BareIpLoopbackIpv4Ready (h : StackHost R0 MB0) : Prop where
   address : h.v4.val[0]? = some bareIpLoopbackCidr
   config : h.config = initStackIpConfig 1500#usize true
   lastRoute : h.last4 = (0#u32, none)
+  noRedirect : h.redirect4_set = false
+  emptyRoutes : h.routes4_len = 0#usize
   noPmtu : h.has_pmtu4 = false
   payloadLimit : h.payload_max.1 = 1480#u32
 
@@ -225,13 +227,19 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     have mtu : s.ip.host.config.mtu = 1500#usize := by rw [fresh.config]; rfl
     rw [mtu, payloadCall] at limit
     have p4 := congrArg Prod.fst (Result.ok_injective limit).symm
-    refine ⟨one, head, ?_, ?_, ?_, ?_⟩
+    refine ⟨one, head, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · change configuredIp.host.config = _
       rw [applyConfig.outEq]
       exact fresh.config
     · change configuredIp.host.last4 = _
       rw [applyConfig.outEq]
       rfl
+    · change configuredIp.host.redirect4_set = _
+      rw [applyConfig.outEq]
+      rfl
+    · change configuredIp.host.routes4_len = _
+      rw [applyConfig.outEq]
+      exact fresh.routes4Empty
     · change configuredIp.host.has_pmtu4 = _
       rw [applyConfig.outEq]
       rfl

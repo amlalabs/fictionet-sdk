@@ -62,6 +62,15 @@ theorem bare_ip_loopback_round_trip (now : time.Instant) (frame : Slice U8) :
   let queued : BareIpLoopbackState := ⟨[frame], none⟩
   exact ⟨buf, put, queued, rfl, grantUsedPrefix_len _ _ _, rfl, rfl, rfl⟩
 
+/-- The empty device lends an exact-sized transmit slice and stores all
+octets passed to the native send callback as the first receive frame. -/
+theorem bare_ip_loopback_transmit (now : time.Instant) (len : Usize) :
+    ∃ (buf : Slice U8) (put : Option (Slice U8) → BareIpLoopbackState),
+      bareIpLoopbackDevice.transmit ⟨[], none⟩ now len = ok (some buf, put) ∧
+      buf.len = len ∧
+      ∀ frame, bareIpLoopbackDevice.send (put (some frame)) = ok ⟨[frame], none⟩ := by
+  exact ⟨grantUsedPrefix (zeroFrame len) len (exactFrame len), _, rfl, grantUsedPrefix_len _ _ _, fun _ => rfl⟩
+
 /-- The standard bare-IP interface can be constructed with the same empty
 loopback device used for the exact round trip. -/
 theorem bare_ip_loopback_interface (sources : fictionet_layer_link.Sources)

@@ -45,7 +45,7 @@ private theorem loopback_holds (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv
   rw [entry_prefix h ready] at checked
   exact run.trans (congrArg ok (by simpa using checked))
 
-private theorem loopback_route (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv4Ready h) :
+theorem bare_ip_loopback_ipv4_route (h : StackHost R0 MB0) (ready : BareIpLoopbackIpv4Ready h) :
     Host.next_hop4_for_at mem h bareIpLoopbackCidr.address bareIpLoopbackCidr.address 0#u8 h.now =
       ok (some bareIpLoopbackCidr.address) := by
   have length : h.v4_len.val ≤ h.v4.to_slice.length := by
@@ -141,7 +141,7 @@ theorem bare_ip_loopback_ipv4_header (ip : StackEffect.StackIp R0 MB0)
       exact loopback_holds ip.host ready
     · rw [sourceValue]
       exact .routed bare_ip_loopback_addr4_first_byte (by decide) (by decide)
-        (.lookup (.inr cacheEmpty) (loopback_route ip.host ready)) (.some nextHop) header4
+        (.lookup (.inr cacheEmpty) (bare_ip_loopback_ipv4_route ip.host ready)) (.some nextHop) header4
   refine ⟨bytes, by rw [value, payloadValue]; rfl, hostHeader, ?_⟩
   change (do let send ← Host.header_for mem ip.host req; ok (send, ip)) = _
   exact thenOk hostHeader rfl
