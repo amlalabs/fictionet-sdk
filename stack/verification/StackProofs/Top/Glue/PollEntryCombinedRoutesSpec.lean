@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryLinkConfigReplay
+import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Top.Glue.PollEntryIpConfigReplay
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 
@@ -120,9 +121,9 @@ theorem combined_configure_establishes_loop2_clock
     have hnow2 : link2.now = link1.now := (set_ipv4_broadcasts_keeps hBcast).1.2.1
     rw [hnow2, hnow1, hnow0]; exact hEq
 
-/-- Preceding IP stages (`clearAddrs4`, `loop1`, `setRouter4`, `installRoutes`,
-`configured`) establish `Ip.configure6`'s `routes6_len = 0 ∨ icmp.len = 0` scope
-from `CombinedIpScope6Guard` even when `self.ip.host.routes6_len > 0 ∧ icmp.len > 0`. -/
+/-- The reached state before native IPv6 configuration has the installed
+routes and exactly the IPv4 recheck survivors. The legacy scope follows when
+one of its original alternatives holds. -/
 theorem combined_configure_establishes_configure6_scope
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
@@ -135,15 +136,34 @@ theorem combined_configure_establishes_configure6_scope
       Ip.configure6 (StackEffect.Tx.ipMem R MB) ip1 self.last_now s6Slice routing.gateway6 = ok out.ip ∧
       IpConfigRel hosts ctor ip1 (g₂ ++ es₂) h₂ ∧
       (ip1.host.routes6_len = 0#usize ∨ ip1.host.icmp.len = 0#usize) ∧
-      ip1.host.icmp = self.ip.host.icmp := by
-  obtain ⟨ip1, s6Slice, es5, hConfigure6, rel5, -, hicmp5, -, -, hr6l, -, -, -, -⟩ :=
-    stack_configure_ip_stages1_to_5_preserves_ipConfigRel hcfg rel
-  have hAdm6 : ip1.host.routes6_len = 0#usize ∨ ip1.host.icmp.len = 0#usize := by
-    rcases hScope6 with hr60 | hlim0 | hicmp0
-    · left; apply UScalar.eq_of_val_eq; rw [hr6l, hr60]; simp
-    · left; apply UScalar.eq_of_val_eq; rw [hr6l, hlim0]; simp
-    · right; rw [hicmp5, hicmp0]
-  exact ⟨ip1, s6Slice, es5, hConfigure6, rel5, hAdm6, hicmp5⟩
+      ∀ frames, Owes (StackEffect.Tx.ipMem R MB) self.ip.host.icmp frames →
+        Owes (StackEffect.Tx.ipMem R MB) ip1.host.icmp
+          (IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB)
+            { ip1.host with icmp := self.ip.host.icmp } .V4
+            (core.cmp.impls.OrdU64.max self.last_now self.ip.host.now) frames) := by
+  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
+  have before := stack_configure_ip_before_six stages rel
+  obtain ⟨events, atIp⟩ := before.rel
+  refine ⟨beforeSix stages, stages.valid6, events, ?_, atIp, ?_, before.owed⟩
+  · rw [stages.returned_layers.2.1]
+    exact stages.configure6
+  · rcases hScope6 with zero | limit | empty
+    · left
+      apply UScalar.eq_of_val_eq
+      rw [before.routes6Len, zero]
+      simp
+    · left
+      apply UScalar.eq_of_val_eq
+      rw [before.routes6Len, limit]
+      simp
+    · right
+      obtain ⟨_, frames, body⟩ := rel
+      have none : frames = [] :=
+        List.eq_nil_of_length_eq_zero (by rw [body.live_owed.frames_len, empty]; rfl)
+      have reached := before.owed frames body.live_owed
+      apply UScalar.eq_of_val_eq
+      rw [← reached.frames_len, none]
+      rfl
 
 private def hold6RouteLimits
     (t : Config × Array Cidr4 4#usize × Usize × Array Cidr6 4#usize × Usize ×
@@ -224,7 +244,7 @@ private theorem ip_configure6_keeps_route_limits {ip ip' : StackDriven.IpState R
   have kh1 := hold6_keeps_route_limits hh1
   have kh2 : h2.route_limits = h1.route_limits := by
     split at hh2
-    · unfold Host.revalidate_owed6 at hh2
+    · unfold Host.revalidate_owed at hh2
       obtain ⟨_, _, hh2⟩ := Library.bind_ok_inv hh2
       obtain ⟨⟨_, _, _, _, _, _⟩, _, hh2⟩ := Library.bind_ok_inv hh2
       cases Result.ok_injective hh2; rfl
@@ -254,24 +274,30 @@ private theorem ip_add4_keeps_route_limits {ip ip' : StackDriven.IpState R MB} {
     · obtain ⟨_, _, hadd⟩ := Library.bind_ok_inv hadd
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.ok_injective hadd); rfl
 
-/-- Guarded 6-stage direct IP configuration command family matching all three
+/-- Guarded direct IP configuration command family matching all three
 disjuncts of `CombinedIpScope6Guard` for `PollEntryRoutesSpec.IpRoutesStep`. -/
 inductive CombinedIpCall (allowNonemptyR6 : Bool) where
+  | takeRedirect4 (now : U64)
   | clearAddrs4
   | add4 (cidr : Cidr4)
   | setRouter4 (router4 : U32)
   | installRoutes (routing : Routing) (hr6 : allowNonemptyR6 = false → routing.routes6_len = 0#usize)
   | configured
+  | keepRedirect4 (now : U64) (learned : Option Redirect4)
+  | recheckOwedV4 (now : U64)
   | configure6 (now : U64) (addresses : Slice Cidr6) (router6 : U128)
 
 /-- Forget the static `routes6_len` proof into the native `IpRoutesCall`. -/
 def CombinedIpCall.toIpRoutesCall {allowNonemptyR6 : Bool} :
     CombinedIpCall allowNonemptyR6 → IpRoutesCall
+  | .takeRedirect4 now => .takeRedirect4 now
   | .clearAddrs4 => .clearAddrs4
   | .add4 cidr => .add4 cidr
   | .setRouter4 gw4 => .setRouter4 gw4
   | .installRoutes routing _ => .installRoutes routing
   | .configured => .configured
+  | .keepRedirect4 now learned => .keepRedirect4 now learned
+  | .recheckOwedV4 now => .recheckOwedV4 now
   | .configure6 now addrs6 router6 => .configure6 now addrs6 router6
 
 /-- Execute one guarded `CombinedIpCall` via the exact native `applyIpRoutesCall`. -/
@@ -279,7 +305,7 @@ def applyCombinedIpCall (allowNonemptyR6 : Bool) (ip : StackDriven.IpState R MB)
     (c : CombinedIpCall allowNonemptyR6) : Result (StackDriven.IpState R MB) :=
   applyIpRoutesCall ip c.toIpRoutesCall
 
-/-- Exact IP-side invariant preserved by all 6 constructors of `CombinedIpCall`. -/
+/-- Exact IP-side invariant preserved by all constructors of `CombinedIpCall`. -/
 def IpCombinedGuard (allowNonemptyR6 : Bool) (ip : StackDriven.IpState R MB) : Prop :=
   match allowNonemptyR6 with
   | false => ip.host.routes6_len = 0#usize ∨ ip.host.icmp.len = 0#usize
@@ -310,7 +336,17 @@ theorem IpCombinedGuard.of_ipInv_true {c : Config} {e4 : List Cidr4} {e6 : List 
   · exact Or.inl ⟨inv.routes6Empty, hl⟩
   · exact Or.inr hi
 
-/-- Literally discharges `PollEntryRoutesSpec.IpRoutesStep` across all 6 native
+private theorem IpCombinedGuard.keeps {allowNonemptyR6 : Bool} {ip ip' : StackDriven.IpState R MB}
+    (guard : IpCombinedGuard allowNonemptyR6 ip)
+    (routes : ip'.host.routes6_len = ip.host.routes6_len)
+    (limit : ip'.host.route_limits.2 = ip.host.route_limits.2)
+    (empty : ip.host.icmp.len = 0#usize → ip'.host.icmp.len = 0#usize) :
+    IpCombinedGuard allowNonemptyR6 ip' := by
+  cases allowNonemptyR6 with
+  | false => exact guard.imp (routes.trans ·) empty
+  | true => exact guard.imp (fun ⟨r, l⟩ => ⟨routes.trans r, limit.trans l⟩) empty
+
+/-- Literally discharges `PollEntryRoutesSpec.IpRoutesStep` across the native
 IP stages for `applyCombinedIpCall allowNonemptyR6` with zero synthesized
 reports or control answers (`callOf := fun _ => none`). -/
 theorem applyCombinedIpCall_ipRoutesStep
@@ -320,6 +356,45 @@ theorem applyCombinedIpCall_ipRoutesStep
         IpCombinedGuard allowNonemptyR6 ip) := by
   intro ip g₂ h₂ ic ⟨rel, hg⟩
   cases ic with
+  | takeRedirect4 now =>
+    obtain ⟨ip', run, rfl, _, next⟩ := rel.takeRedirect4_step now
+    exact ⟨_, [], run, by simpa only [List.append_nil, appendOptCall] using next, hg⟩
+  | keepRedirect4 now learned =>
+    obtain ⟨ip', run, _, next⟩ := rel.keepRedirect4_step now learned
+    have bounds : IpLiveBounds ip := by obtain ⟨_, _, body⟩ := rel; exact body.bounds
+    obtain ⟨host, kept, same⟩ := keep_redirect4_answers bounds now learned
+    have out : ip' = { ip with host } := Result.ok_injective
+      (run.symm.trans (by simp only [applyIpRoutesCall, kept, Std.bind_ok]))
+    have guard : IpCombinedGuard allowNonemptyR6 ip' := by
+      rw [out]
+      rcases same with rfl | ⟨_, rfl⟩ <;> exact hg
+    exact ⟨ip', [], run, by simpa only [List.append_nil, appendOptCall] using next, guard⟩
+  | recheckOwedV4 now =>
+    obtain ⟨ip', run, _, next⟩ := rel.recheckOwedV4_step now
+    have ran := run
+    simp only [applyIpRoutesCall] at ran
+    obtain ⟨host, rechecked, returned⟩ := Library.bind_ok_inv ran
+    have out : ip' = { ip with host } := (Library.ok_inj returned).symm
+    have frame : host = { ip.host with icmp := host.icmp } := by
+      have read := rechecked
+      unfold Host.revalidate_owed at read
+      obtain ⟨_, _, read⟩ := Library.bind_ok_inv read
+      obtain ⟨⟨_, _, _, _, _, _⟩, _, read⟩ := Library.bind_ok_inv read
+      rw [← Library.ok_inj read]
+    have guard : IpCombinedGuard allowNonemptyR6 ip' := by
+      refine hg.keeps ?_ ?_ ?_
+      · rw [out]
+        change host.routes6_len = ip.host.routes6_len
+        rw [frame]
+      · rw [out]
+        change host.route_limits.2 = ip.host.route_limits.2
+        rw [frame]
+      · intro empty
+        rw [revalidate_empty_owed ip now .V4 empty] at rechecked
+        have sameHost : host = ip.host := (Library.ok_inj rechecked).symm
+        rw [out, sameHost]
+        exact empty
+    exact ⟨ip', [], run, by simpa only [List.append_nil, appendOptCall] using next, guard⟩
   | clearAddrs4 =>
     obtain ⟨ip', hrun, -, -, -, -, -, -, rel'⟩ := rel.clearAddrs4_step
     have hEq : ip' = { ip with host := { ip.host with v4_len := 0#usize } } := Result.ok_injective hrun.symm
@@ -367,7 +442,7 @@ theorem applyCombinedIpCall_ipRoutesStep
   | configure6 now addrs6 router6 =>
     obtain ⟨q, liveOwed, body⟩ := rel
     obtain ⟨ip', hrun, hst, hb', -, -, -, -, -, -, -, -, -, -, -, -, -, howed'⟩ :=
-      apply_configure6_exact body.bounds body.live_owed hg.to_scope6 now addrs6 router6
+      apply_configure6_exact body.bounds body.live_owed now addrs6 router6
     have hk := ip_configure6_keeps hrun
     have hrl : ip'.host.route_limits = ip.host.route_limits := ip_configure6_keeps_route_limits hrun
     have hg' : IpCombinedGuard allowNonemptyR6 ip' := by
@@ -387,7 +462,8 @@ theorem applyCombinedIpCall_ipRoutesStep
             List.eq_nil_of_length_eq_zero (by rw [body.live_owed.frames_len, hicmp0]; rfl)
           apply UScalar.eq_of_val_eq; rw [← howed'.frames_len, hNil]; rfl
     exact ⟨ip', [.configure6 now (addrs6.val.take (min addrs6.length 8)) router6], hrun,
-      ⟨q, liveOwed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 ip') []),
+      ⟨q, IpLayerDropTo.nativeRechecked (StackEffect.Tx.ipMem R MB)
+        { ip'.host with icmp := ip.host.icmp } .V6 (core.cmp.impls.OrdU64.max now ip.host.now) liveOwed,
         body.step_staged (fun _ h => IpConfigEv.noConfusion h) hst hb' howed'⟩, hg'⟩
 
 /-- Embed a `DirectLinkConfigCall` at the link's own clock into `LinkRoutesCall`. -/
@@ -527,7 +603,7 @@ theorem stack_configure_preserves_combinedRoutesRel
       liveGateway4 out.ip = routing.gateway4 ∧
       liveRoutes4 out.ip = routing.routes4.val.take (min routing.routes4_len.val (min 8 self.ip.host.route_limits.1.val)) ∧
       liveRoutes6 out.ip = routing.routes6.val.take (min routing.routes6_len.val (min 8 self.ip.host.route_limits.2.val)) ∧
-      liveAddrs6 out.ip = [] ∧
+      liveAddrs6 out.ip = installedSix out.ip.host.six (min 4 out.ip.host.address_limits.2.val) ∧
       out.ip.host.six.gateway = routing.gateway6 ∧
       (∃ cs', LinkConfigRelBody c₀ out.link (g₁ ++ es₁) h₁ cs' ∧
         cs'.state.nd.owedUp = (linkPendingReports out.link).map readOwedUp) ∧
@@ -535,7 +611,7 @@ theorem stack_configure_preserves_combinedRoutesRel
   obtain ⟨-, hLinkStable, hIpStable, hTurn, hLastNow⟩ := stack_configure_factor hcfg
   obtain ⟨es₁, hLinkRel', -, -⟩ := stack_configure_link_preserves_linkConfigRel hcfg hGuard.1 rel.linkRel
   obtain ⟨es₂, hIpRel', -, hGw4, hR4, hR6, hV6, hGw6⟩ :=
-    stack_configure_ip_preserves_ipConfigRel hcfg hGuard.2 rel.ipRel
+    stack_configure_ip_preserves_ipConfigRel hcfg rel.ipRel
   have hComb : CombinedRoutesRel c₀ hosts ctor out.link out.ip (g₁ ++ es₁) h₁ (g₂ ++ es₂) h₂ :=
     ⟨hLinkRel', hIpRel'⟩
   obtain ⟨hLinkRep, hIpRep⟩ := hComb.pending_reports_agree
