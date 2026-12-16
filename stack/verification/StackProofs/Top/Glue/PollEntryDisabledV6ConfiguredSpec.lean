@@ -49,11 +49,11 @@ theorem DisabledV6EthConfigRel.of_disabledV6EthRel {c₀ : _root_.Link.Calls.Con
     (rel : DisabledV6EthRel c₀ s l h) :
     DisabledV6EthConfigRel c₀ s (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun, hkept, hinv⟩ := rel
-  have heff : effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, q⟩ = c₀ := withBroadcasts_self c₀
+  have heff : effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩ = c₀ := effectiveConfig_start c₀ q
   rw [← linkReading_eq_core] at hkept
   have hkept' := linkConfigKept_of_normal hkept
   rw [linkReading_eq_core] at hkept'
-  exact ⟨⟨c₀.station.ipv4Broadcasts, q⟩,
+  exact ⟨⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩,
     { runs := linkConfigRuns_of_normal hrun
       kept := hkept'
       inv := by rwa [heff] }⟩
@@ -76,7 +76,7 @@ theorem DisabledV6EthConfigRelBody.extend_normal {c₀ : _root_.Link.Calls.Confi
       (es.flatMap (_root_.Link.Calls.rfc (effectiveConfig c₀ cs)).down))
     (hinv' : DisabledV6EthInv (effectiveConfig c₀ cs) s' q') :
     DisabledV6EthConfigRelBody c₀ s' (l ++ es.map LinkConfigEv.normal) (h ++ xs)
-      ⟨cs.broadcasts, q'⟩ := by
+      { cs with state := q' } := by
   have hk := body.kept
   rw [← linkReading_eq_core] at hk hb ha hu hd
   have hk' := linkConfigKept_extend_normal body.runs hes hk hb ha hu hd
@@ -299,8 +299,8 @@ theorem DisabledV6EthConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
       (by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv.nd_empty.owed_no_nd)
       rfl rfl rfl hown2 hdups2 hcache2 hrouters2 hona2 hons2 hen2 hrs2
       (by rw [hsh_s2, hsh_q2]; exact post.inv) hcap2 hfresh2
-  let cs' : LinkConfigState := ⟨cs.broadcasts, q2⟩
-  have hstep' : LinkConfigStep c₀ cs (.directAddress4 (readAddress4Request rq)) cs' := ⟨hstep2, rfl⟩
+  let cs' : LinkConfigState := { cs with state := q2 }
+  have hstep' : LinkConfigStep c₀ cs (.directAddress4 (readAddress4Request rq)) cs' := ⟨hstep2, rfl, rfl⟩
   exact ⟨s2, ha4_real, cs',
     { runs := .snoc body.runs hstep'
       kept := disabledV6EthConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
@@ -324,7 +324,8 @@ theorem DisabledV6EthConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Call
   have hrun_sh : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem (shadowLink s) bs = ok (shadowLink s') :=
     set_ipv4_broadcasts_withMtu 1500#u32 hrun
   obtain ⟨hShInv', hShCap'⟩ := stateInv_set_ipv4_broadcasts inv.shadow hrun_sh
-  let cs' : LinkConfigState := ⟨newBs, filterBroadcastArp (withBroadcasts c₀ newBs) cs.state⟩
+  let cs' : LinkConfigState :=
+    { cs with broadcasts := newBs, state := filterBroadcastArp (withBroadcasts c₀ newBs) cs.state }
   have hCfgShEq : withBroadcasts (shadowCfg (effectiveConfig c₀ cs)) newBs =
       shadowCfg (effectiveConfig c₀ cs') := rfl
   have hQShEq : filterBroadcastArp (withBroadcasts (shadowCfg (effectiveConfig c₀ cs)) newBs)
@@ -505,7 +506,7 @@ theorem DisabledV6EthConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
         subst hm hd hna hown
         simp [_root_.Link.Calls.filterAssignedNa]
   have hstep' : LinkConfigStep c₀ cs (.directRequest6 s.now.val (readAddressRequest rq) [] []) cs :=
-    ⟨hst_req, rfl⟩
+    ⟨hst_req, rfl, rfl⟩
   exact ⟨hnoop, cs,
     { runs := .snoc body.runs hstep'
       kept := disabledV6EthConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl

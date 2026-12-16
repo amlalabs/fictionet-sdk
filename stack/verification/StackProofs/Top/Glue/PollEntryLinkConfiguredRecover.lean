@@ -218,22 +218,23 @@ theorem linkConfigRuns_dadNonce_bound {c₀ : _root_.Link.Calls.Config}
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>
       have h1 := linkStep_dadNonce_bound ih hstep.1
       simpa [effectiveConfig, hstep.2] using h1
-    | directSetIpv4Broadcasts bs =>
+    | directSetIpv4Broadcasts _ | directSetAddress _ =>
       rw [hstep]; exact ih
+    | directLearn4 _ _ _ => rw [hstep.2]; exact ih
 
-/-- Two `linkConfigRfc c₀` runs over the same event log agree on broadcasts and
+/-- Two `linkConfigRfc c₀` runs over the same event log agree on the settings and
 satisfy `LinkLayerProgress.StateAgree`. -/
 theorem linkConfigRuns_agree {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {cs₁ cs₂ : LinkConfigState}
     (h1 : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs₁)
     (h2 : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs₂) :
-    cs₁.broadcasts = cs₂.broadcasts ∧ LinkLayerProgress.StateAgree cs₁.state cs₂.state := by
+    (cs₁.broadcasts = cs₂.broadcasts ∧ cs₁.address = cs₂.address) ∧ LinkLayerProgress.StateAgree cs₁.state cs₂.state := by
   induction h1 generalizing cs₂ with
   | nil h0 =>
     subst h0
     have heq := LinkLayerProgress.runs_nil_eq h2
     subst heq
-    exact ⟨rfl, .refl _⟩
+    exact ⟨⟨rfl, rfl⟩, .refl _⟩
   | @snoc log p₁ q₁ ev hr₁ hs₁ ih =>
     generalize hlog : log ++ [ev] = l' at h2
     cases h2 with
@@ -253,12 +254,20 @@ theorem linkConfigRuns_agree {c₀ : _root_.Link.Calls.Config}
         have hdb1 := linkConfigRuns_dadNonce_bound hr₁
         have hdb2 : LinkLayerProgress.DadNonceBound (effectiveConfig c₀ p₁) p₂.state := by
           rw [hcfg]; exact linkConfigRuns_dadNonce_bound hr₂
-        exact ⟨by rw [hs₁.2, hs₂.2, hb_eq],
+        exact ⟨⟨by rw [hs₁.2.1, hs₂.2.1, hb_eq.1], by rw [hs₁.2.2, hs₂.2.2, hb_eq.2]⟩,
           LinkLayerProgress.step_agree hag hdb1 hdb2 hs₁.1 (hcfg ▸ hs₂.1)⟩
       | directSetIpv4Broadcasts bs =>
         rw [hs₁, hs₂]
-        refine ⟨rfl, { hag with arp_eq := ?_ }⟩
+        refine ⟨⟨rfl, hb_eq.2⟩, { hag with arp_eq := ?_ }⟩
         simp only [filterBroadcastArp, hag.arp_eq]
+      | directSetAddress address =>
+        rw [hs₁, hs₂]
+        refine ⟨⟨hb_eq.1, rfl⟩, { hag with arp_eq := ?_ }⟩
+        simp only [readdressed, hag.arp_eq]
+      | directLearn4 address mac clock =>
+        rw [hs₁.2, hs₂.2]
+        refine ⟨hb_eq, { hag with arp_eq := ?_ }⟩
+        simp only [taughtState, hag.arp_eq]
 
 /-- Once `missedDeadline = true`, no `linkConfigRfc c₀` extension can reach `Done`. -/
 theorem linkConfig_missedDeadline_not_finishable {c₀ : _root_.Link.Calls.Config}
@@ -273,7 +282,8 @@ theorem linkConfig_missedDeadline_not_finishable {c₀ : _root_.Link.Calls.Confi
       cases ev with
       | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>
         exact LinkLayerProgress.step_missedDeadline_mono hstep.1 ih
-      | directSetIpv4Broadcasts _ => rw [hstep]; exact ih
+      | directSetIpv4Broadcasts _ | directSetAddress _ => rw [hstep]; exact ih
+      | directLearn4 _ _ _ => rw [hstep.2]; exact ih
   intro hdone
   have hf := hdone.2.2.1
   rw [hm'] at hf
@@ -348,6 +358,12 @@ theorem linkConfig_overdue_not_finishable {c₀ : _root_.Link.Calls.Config}
       have hnd₁ : ∀ x, t ≤ x → cs₁.state.nd.deferrals x = none := by
         rw [hnd_eq]; exact hnd
       exact ih hod₁ hnd₁ cs' hruns₁ hrest_own hrest_from hdone
+    | directSetAddress address =>
+      have hnd_eq : cs₁.state.nd = cs.state.nd := by rw [hstep]; rfl
+      exact ih (by rw [hnd_eq]; exact hod) (by rw [hnd_eq]; exact hnd) cs' hruns₁ hrest_own hrest_from hdone
+    | directLearn4 address mac clock =>
+      have hnd_eq : cs₁.state.nd = cs.state.nd := by rw [hstep.2]; rfl
+      exact ih (by rw [hnd_eq]; exact hod) (by rw [hnd_eq]; exact hnd) cs' hruns₁ hrest_own hrest_from hdone
     | directRequest6 t' rq own' reports =>
       have hle : t ≤ t' := hfrom (.directRequest6 t' rq own' reports) (by simp) t' rfl
       have hod' := LinkLayerProgress.overdue_mono hod hle hnd
@@ -420,7 +436,7 @@ theorem linkConfig_not_overdue_recoverable {c₀ : _root_.Link.Calls.Config}
       (LinkLayerProgress.simRank dom { cs.state with arp := { cs.state.arp with owed := [] } } +
         LinkLayerProgress.simRouters rdom { cs.state with arp := { cs.state.arp with owed := [] } })
       { cs.state with arp := { cs.state.arp with owed := [] } } t (le_refl _) si
-  refine ⟨(ext1 ++ ext2).map LinkConfigEv.normal, ?_, ?_, ⟨cs.broadcasts, q_fin⟩,
+  refine ⟨(ext1 ++ ext2).map LinkConfigEv.normal, ?_, ?_, { cs with state := q_fin },
     linkConfigRuns_append_normal hrun (LinkLayerProgress.runs_append hrun1 sim_finish_post.runs),
     sim_finish_post.done⟩
   · intro ev hev
@@ -491,7 +507,7 @@ structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
     (es_all : List _root_.Link.Calls.Ev) (q_fin : _root_.Link.Calls.State) : Prop where
   runs : Machines.Rfc.Runs (fun x => x = cs.state)
     (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es_all q_fin
-  body : LinkConfigRelBody c₀ s' (l ++ es_all.map LinkConfigEv.normal) (h ++ xs) ⟨cs.broadcasts, q_fin⟩
+  body : LinkConfigRelBody c₀ s' (l ++ es_all.map LinkConfigEv.normal) (h ++ xs) { cs with state := q_fin }
   rel : LinkConfigRel c₀ s' (l ++ es_all.map LinkConfigEv.normal) (h ++ xs)
   at_time : (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) (es_all.map LinkConfigEv.normal)
   on_time : Machines.Calls.OnTime (linkConfigRfc c₀) l (es_all.map LinkConfigEv.normal)
@@ -589,7 +605,7 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
       (by rw [body.inv.timerSlack_eq]; decide) body.inv.clock_eq (by rw [flPost.inv.clock_eq, heq])
       hsome (linkConfigRuns_nsKind body.runs) (linkConfigRuns_ownNodup body.runs) hod)
   let bodyF : LinkConfigRelBody c₀ s' (l ++ (es ++ esf).map LinkConfigEv.normal) (h ++ xs)
-      ⟨cs.broadcasts, qf⟩ :=
+      { cs with state := qf } :=
     { runs := linkConfigRuns_append_normal body.runs hrun_all
       kept := hkept_all
       inv := flPost.inv
@@ -601,7 +617,7 @@ theorem finish_linkConfigRel {c₀ : _root_.Link.Calls.Config}
   exact ⟨es ++ esf, qf,
     { runs := hrun_all
       body := bodyF
-      rel := ⟨⟨cs.broadcasts, qf⟩, bodyF⟩
+      rel := ⟨{ cs with state := qf }, bodyF⟩
       at_time := hat_all
       on_time := hon_all
       inv := flPost.inv

@@ -98,7 +98,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
       (by rw [List.flatMap_append, ht_d, List.nil_append, List.flatMap_cons, List.flatMap_nil, List.append_nil, hde]
           rcases ha_cases with rfl | ⟨x, rfl⟩ <;> exact .nil) inv1
     refine ⟨a, s1, harr, by cases a <;> trivial, Or.inl ⟨(es_t ++ [ev]).map LinkConfigEv.normal,
-      (fun _ => ⟨⟨cs.broadcasts, q1⟩, body2⟩),
+      (fun _ => ⟨{ cs with state := q1 }, body2⟩),
       (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
         rw [hclk_eq, ← hnow1_val]
         have ht0 : (_root_.Link.Calls.rfc c).time e = some t' := ht'
@@ -114,7 +114,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
       (fun hheld => by rcases ha_cases with h' | ⟨_, h'⟩ <;> rw [h'] at hheld <;> cases hheld),
       (fun x ha_up why _ => by
         subst ha_up
-        exact disabledV6EthConfigRel_refused now why ⟨⟨cs.broadcasts, q1⟩, body2⟩)⟩⟩
+        exact disabledV6EthConfigRel_refused now why ⟨{ cs with state := q1 }, body2⟩)⟩⟩
   obtain ⟨_, hlong, _⟩ := LinkEffect.longest_frame_ok Mem s1
     (by have := inv.device_mtu_lt; show s.device_mtu.val ≤ 65535; omega)
   have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
@@ -354,7 +354,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                       (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.1]; exact .nil)
                       (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.2.1]; exact .nil) inv1
                     exact ⟨.Done, s1, harr, trivial, Or.inr ⟨rfl, howes, hctrl, es_t.map LinkConfigEv.normal,
-                      ⟨⟨cs.broadcasts, q1⟩, body1⟩,
+                      ⟨{ cs with state := q1 }, body1⟩,
                       (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
                         rw [hclk_eq, ← hnow1_val]
                         have ht0 : (_root_.Link.Calls.rfc c).time e = some t' := ht'
@@ -483,7 +483,7 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
                         simp only [List.flatMap_append, ht_d, hd_arp', hf_d, post_arp.down_out, List.append_nil]
                         exact .nil) inv2
                     refine ⟨.Done, s2, harr, trivial, Or.inl ⟨(es_t ++ es_arp' ++ es_fl).map LinkConfigEv.normal,
-                      (fun _ => ⟨⟨cs.broadcasts, q2_fl⟩, body2⟩),
+                      (fun _ => ⟨{ cs with state := q2_fl }, body2⟩),
                       (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
                         rw [hclk_eq, ← hnow1_val]
                         have ht0 : (_root_.Link.Calls.rfc c).time e = some t' := ht'
@@ -567,7 +567,7 @@ theorem disabledV6EthConfigRel_deferred {c₀ : _root_.Link.Calls.Config}
     (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]) inv''
   refine ⟨LinkEffect.markDeferred s_p, [.normal (.deferred N)], ?_,
-    ⟨⟨⟨cs.broadcasts, q''⟩, body''⟩,
+    ⟨⟨{ cs with state := q'' }, body''⟩,
       Or.inr ⟨.normal (.deferred N), rfl, ⟨N, rfl⟩, by rw [hclk]; rfl, ?_⟩⟩,
     disabledV6EthConfig_at_map_normal (es := [.deferred N]) fun e he t' ht' => by
       simp only [List.mem_singleton] at he; subst he
@@ -587,7 +587,8 @@ theorem disabledV6EthConfigRel_deferred {c₀ : _root_.Link.Calls.Config}
             subst ho
             rw [← LinkLayerState.linkReading_eq_core]
             exact LinkLayerTop.asks_frame rq _⟩
-    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ => cases hw
+    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+    | directSetAddress _ | directLearn4 _ _ _ => cases hw
 
 #print axioms disabledV6EthConfigRel_arrive
 #print axioms disabledV6EthConfigRel_deferred

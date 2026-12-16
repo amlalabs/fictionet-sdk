@@ -251,10 +251,11 @@ private theorem bareIpNotices_linkConfigRuns {c₀ : Config}
   | @snoc _ _ _ ev _ hstep ih =>
     cases ev with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>
-      exact bareIpNotices_step (by simpa [effectiveConfig, LinkDriven.withBroadcasts] using hBare)
-        (by simpa [effectiveConfig, LinkDriven.withBroadcasts] using hTx)
-        (by simpa [effectiveConfig, LinkDriven.withBroadcasts] using hLife) hstep.1 ih
-    | directSetIpv4Broadcasts _ => rw [hstep]; exact ih
+      exact bareIpNotices_step (by simpa [effectiveConfig, LinkDriven.withBroadcasts, withStation] using hBare)
+        (by simpa [effectiveConfig, LinkDriven.withBroadcasts, withStation] using hTx)
+        (by simpa [effectiveConfig, LinkDriven.withBroadcasts, withStation] using hLife) hstep.1 ih
+    | directSetIpv4Broadcasts _ | directSetAddress _ => rw [hstep]; exact ih
+    | directLearn4 _ _ _ => rw [hstep.2]; exact ih
 
 end BareIpNoticesInvariant
 
@@ -300,7 +301,8 @@ theorem bareIpConfigRel_hands_notice_classification {c₀ : _root_.Link.Calls.Co
         change _root_.Link.Calls.Up.parameters _ ∈ out.toList.map _root_.Link.Calls.Up.ip at hue
         obtain ⟨_, -, hy⟩ := List.mem_map.mp hue; cases hy
       | _ => simp [linkConfigRfc, Machines.Rfc.ofSteps, _root_.Link.Calls.rfc] at hue
-    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ =>
+    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+    | directSetAddress _ | directLearn4 _ _ _ =>
       simp [linkConfigRfc, Machines.Rfc.ofSteps] at hue
   | Address r =>
     have hx : Told.record (.Address r) ∈ ups h :=
@@ -336,7 +338,8 @@ theorem bareIpConfigRel_hands_notice_classification {c₀ : _root_.Link.Calls.Co
         change _root_.Link.Calls.Up.report _ ∈ out.toList.map _root_.Link.Calls.Up.ip at hue
         obtain ⟨_, -, hy⟩ := List.mem_map.mp hue; cases hy
       | _ => simp [linkConfigRfc, Machines.Rfc.ofSteps, _root_.Link.Calls.rfc] at hue
-    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ =>
+    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+    | directSetAddress _ | directLearn4 _ _ _ =>
       simp [linkConfigRfc, Machines.Rfc.ofSteps] at hue
 
 /-- **Unified `HandsOff` across all three Link media**:

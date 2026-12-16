@@ -133,7 +133,7 @@ theorem LinkConfigRel.tick_to {c₀ : _root_.Link.Calls.Config}
       (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, Machines.Calls.downs])
       hinv1 body.solicit_at body.cap_fresh.1 hle
       (fun e he _ hc => by simp at he; subst he; cases hc) hclean
-  exact ⟨es_all, ⟨cs.broadcasts, qf⟩, by simpa using body'⟩
+  exact ⟨es_all, { cs with state := qf }, by simpa using body'⟩
 
 /-! ## Section 2: Direct configuration steps under `LinkClockRel` -/
 
@@ -448,7 +448,7 @@ theorem LinkClockRel.arrive_recovers {c₀ : _root_.Link.Calls.Config}
             · rw [hu]; exact .cons rfl .nil)
         (by rcases post.cases with rfl | ⟨x, rfl⟩ <;> (rw [post.down_nil]; exact .nil))
         post.inv hsol' hcap' hnowLe hnodef hclean'
-    exact ⟨a, s', es_all, hrun_s, post.cases, Or.inl ⟨⟨cs.broadcasts, qf⟩, body'⟩⟩
+    exact ⟨a, s', es_all, hrun_s, post.cases, Or.inl ⟨{ cs with state := qf }, body'⟩⟩
   · have hnodef : ∀ e ∈ es, ∀ t, e ≠ .deferred t :=
       LinkLayerProgress.no_deferred_of_below_nil (List.flatMap_eq_nil_iff.mp hb)
     obtain ⟨es_all, qf, body'⟩ :=
@@ -478,7 +478,7 @@ theorem LinkClockRel.arrive_recovers {c₀ : _root_.Link.Calls.Config}
         rw [hEq_def] at hp
         exact ⟨{ s with deferred := .Never }, LinkEffect.unblocked_eq LinkLayerState.Mem s,
           hd, s2, (hprepEq { s with deferred := .Never } body.clock_le).trans hp⟩
-    exact ⟨.Done, s', es_all, hrun_s, Or.inl rfl, Or.inr ⟨rfl, howes_s, ⟨cs.broadcasts, qf⟩, body'⟩⟩
+    exact ⟨.Done, s', es_all, hrun_s, Or.inl rfl, Or.inr ⟨rfl, howes_s, { cs with state := qf }, body'⟩⟩
 
 /-- **Idle/no-frame `tx.Stack.prepare_lower_link` recovery (`linkLayer.prepare`):**
 at any `pollNow` with `targetClock.val ≤ (Machines.callNow pollNow).val`, actual

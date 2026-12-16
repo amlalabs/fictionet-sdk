@@ -126,14 +126,14 @@ theorem linkConfigRel_pull_step {c₀ : _root_.Link.Calls.Config}
         post.inv post.solicit_at hcap' hnowLe hnodef
         (by rw [post.now_eq]; exact post.clean)
     refine ⟨p, s', es_all.map LinkConfigEv.normal, hpull, post.cases,
-      ⟨⟨cs.broadcasts, qf⟩, body'⟩, ?_⟩
+      ⟨{ cs with state := qf }, body'⟩, ?_⟩
     intro x hpEq
     subst hpEq
     refine ⟨pullsLeft_lowers body.inv body.cap_fresh.1 hpull, ?_⟩
     intro why
     have hrf := refused_spec body'.inv now why
     have hrun_t : Machines.Rfc.Runs (fun z => z = qf)
-        (_root_.Link.Calls.Step (effectiveConfig c₀ ⟨cs.broadcasts, qf⟩)) [.station .taken] qf :=
+        (_root_.Link.Calls.Step (effectiveConfig c₀ { cs with state := qf })) [.station .taken] qf :=
       runs_single hrf.step
     obtain ⟨es_r, qr, body''⟩ :=
       body'.normal_extend (xs := [.above (.refusal why)]) hrun_t
@@ -144,7 +144,7 @@ theorem linkConfigRel_pull_step {c₀ : _root_.Link.Calls.Config}
         hrf.inv body'.solicit_at body'.cap_fresh.1 (le_refl _)
         (fun e he _ => by simp at he; subst he; intro hc; cases hc)
         id
-    refine ⟨s', es_r.map LinkConfigEv.normal, hrf.refused_ok, ⟨⟨cs.broadcasts, qr⟩, ?_⟩⟩
+    refine ⟨s', es_r.map LinkConfigEv.normal, hrf.refused_ok, ⟨{ cs with state := qr }, ?_⟩⟩
     simpa [Machines.Calls.pulled, List.append_assoc] using body''
 
 /-- Inductive trace witnessing iterated native `linkTakes.pull` drain at fixed `now`

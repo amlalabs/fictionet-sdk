@@ -1,5 +1,4 @@
-import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
-import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
+import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
 import StackProofs.Top.Glue.PollConfiguredIpStart
 import StackProofs.Top.Glue.PollConfiguredIpCommit
 
@@ -13,29 +12,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
-
-/-- All constructor-selected Link relations admit native configuration, using
-the staged clock law on IPv6-capable Ethernet and the direct laws otherwise. -/
-def configuredLinkStagedClockLaws (R MB : Usize) (cfg : _root_.Link.Calls.Config)
-    (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
-    LinkStagedClockLaws R MB (configuredLinkRelForMedium cfg deviceMtu medium) := by
-  cases medium with
-  | Ip =>
-    apply linkStagedClockLaws_of_direct
-    intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related _ returned
-    obtain ⟨events, kept, _, _, _, _, _⟩ :=
-      stack_configure_link_preserves_bareIpConfigRel returned related
-    exact ⟨events, kept⟩
-  | Ethernet =>
-    by_cases ipv6 : 1280 ≤ deviceMtu.val
-    · simpa only [configuredLinkRelForMedium, ite_eq_left ipv6] using
-        linkStagedClockLaws_of_ethernetClock R MB cfg
-    · simp only [configuredLinkRelForMedium, ite_eq_right ipv6]
-      apply linkStagedClockLaws_of_direct
-      intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related _ returned
-      obtain ⟨events, kept, _, _, _, _⟩ :=
-        stack_configure_link_preserves_disabledV6EthConfigRel returned related
-      exact ⟨events, kept⟩
 
 /-- The native whole-configuration batch law follows from the exact evolved
 IP commit replay. -/

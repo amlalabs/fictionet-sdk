@@ -73,8 +73,8 @@ theorem LinkConfigRel.of_topRel {c₀ : _root_.Link.Calls.Config}
     (rel : TopRel c₀ s l h) :
     LinkConfigRel c₀ s (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun, hkept, hinv, hsol, hcf, hq, hl, hqn⟩ := rel
-  have heff : effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, q⟩ = c₀ := withBroadcasts_self c₀
-  exact ⟨⟨c₀.station.ipv4Broadcasts, q⟩,
+  have heff : effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩ = c₀ := effectiveConfig_start c₀ q
+  exact ⟨⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩,
     { runs := linkConfigRuns_of_normal hrun
       kept := linkConfigKept_of_normal hkept
       inv := by rwa [heff]
@@ -119,9 +119,9 @@ theorem LinkConfigRel.address4_step {c₀ : _root_.Link.Calls.Config}
     | Withdraw a =>
       simp [_root_.Link.Calls.Step, readAddress4Request] at hstep
       subst hstep; exact ⟨rfl, rfl⟩
-  let cs' : LinkConfigState := ⟨cs.broadcasts, q'⟩
+  let cs' : LinkConfigState := { cs with state := q' }
   have heff : effectiveConfig c₀ cs' = effectiveConfig c₀ cs := rfl
-  have hstep' : LinkConfigStep c₀ cs (.directAddress4 (readAddress4Request rq)) cs' := ⟨hstep, rfl⟩
+  have hstep' : LinkConfigStep c₀ cs (.directAddress4 (readAddress4Request rq)) cs' := ⟨hstep, rfl, rfl⟩
   have hNdEq : s'.nd = s.nd := by rw [hframe]
   have hNowEq : s'.now = s.now := by rw [hframe]
   have hOwedUpLenEq : s'.owed_up_len = s.owed_up_len := by rw [hframe]
@@ -163,11 +163,9 @@ theorem LinkConfigRel.set_ipv4_broadcasts_step {c₀ : _root_.Link.Calls.Config}
   let newBs := (bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4
   obtain ⟨hKeeps, hnow, _⟩ := link_set_ipv4_broadcasts_keeps_parts hrun
   obtain ⟨hInv', hCap'⟩ := stateInv_set_ipv4_broadcasts body.inv hrun
-  have hCfgEq : withBroadcasts (effectiveConfig c₀ cs) newBs = withBroadcasts c₀ newBs := rfl
-  let cs' : LinkConfigState := ⟨newBs, filterBroadcastArp (withBroadcasts c₀ newBs) cs.state⟩
+  let cs' : LinkConfigState :=
+    { cs with broadcasts := newBs, state := filterBroadcastArp (withBroadcasts c₀ newBs) cs.state }
   have hInv'' : StateInv (effectiveConfig c₀ cs') s' cs'.state := by
-    change StateInv (withBroadcasts c₀ newBs) s' (filterBroadcastArp (withBroadcasts c₀ newBs) cs.state)
-    rw [← hCfgEq]
     exact hInv'
   have hstep' : LinkConfigStep c₀ cs (.directSetIpv4Broadcasts newBs) cs' := rfl
   have hSol' : SolicitAtInv s' := by
@@ -262,9 +260,9 @@ theorem LinkConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
       rcases hstep with ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩ <;> rfl
     rw [htbl, hclk, ← body.inv.clock_eq]
     exact body.cap_fresh.2
-  let cs' : LinkConfigState := ⟨cs.broadcasts, q'⟩
+  let cs' : LinkConfigState := { cs with state := q' }
   have hstep' : LinkConfigStep c₀ cs (.directRequest6 s.now.val (readAddressRequest rq) own' reports) cs' :=
-    ⟨hstep, rfl⟩
+    ⟨hstep, rfl, rfl⟩
   exact ⟨s', own', reports, hrun, cs',
     { runs := .snoc body.runs hstep'
       kept := linkConfigKept_append_silent body.runs body.kept hstep' rfl rfl rfl rfl
@@ -300,7 +298,7 @@ theorem LinkConfigRelBody.normal_extend {c₀ : _root_.Link.Calls.Config}
       LinkLayerTop.CleanAt (effectiveConfig c₀ cs) s' q' s'.now.val) :
     ∃ (es_all : List _root_.Link.Calls.Ev) (qf : _root_.Link.Calls.State),
       LinkConfigRelBody c₀ s' (l ++ es_all.map LinkConfigEv.normal) (h ++ xs)
-        ⟨cs.broadcasts, qf⟩ := by
+        { cs with state := qf } := by
   have hquiet' : Quiet (effectiveConfig c₀ cs) s' q' :=
     Quiet.of_clean hes body.inv body.quiet hnow hnodef hclean
   obtain ⟨esf, qf, flPost⟩ := flush_expired_clean hinv' hquiet'

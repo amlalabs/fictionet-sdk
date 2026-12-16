@@ -224,10 +224,10 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
       have hlateF : NsLate s qF := by intro h1; rw [hndF] at h1 ⊢; exact hlate h1
       have hqnF : QuietNext c s qF := by intro h1; rw [hndF] at h1 ⊢; exact hqn h1
       refine ⟨(esF ++ [ev]).map LinkConfigEv.normal,
-        ⟨⟨cs.broadcasts, qF⟩, { runs := linkConfigRuns_append_normal body.runs hrun_es
-                                kept := hkept', inv := invF, solicit_at := hsol,
-                                cap_fresh := ⟨hcap, hfreshF⟩, quiet := hquietF,
-                                ns_late := hlateF, quiet_next := hqnF }⟩,
+        ⟨{ cs with state := qF }, { runs := linkConfigRuns_append_normal body.runs hrun_es
+                                    kept := hkept', inv := invF, solicit_at := hsol,
+                                    cap_fresh := ⟨hcap, hfreshF⟩, quiet := hquietF,
+                                    ns_late := hlateF, quiet_next := hqnF }⟩,
         linkConfig_at_of_normal_time_eq (cs := cs) (fun e he => ?_), hon⟩
       rcases List.mem_append.mp he with h1 | h2
       · exact Or.inl (hsilF e h1).time_eq

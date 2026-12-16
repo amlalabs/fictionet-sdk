@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollEntryLinkBroadcastNative
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.BareIp.Obligations
-import LinkLayer.Step.Driven.Broadcasts.Native
+import StackProofs.Top.Glue.PollBareIpBroadcastRows
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
@@ -19,7 +19,7 @@ Provides the `BareIpInv`-level building blocks for `BareIpConfigRel`:
    and `BareIpInv` when `c.bareIp = true` (since `ipv4Broadcasts` is consulted
    only by Ethernet ARP/station sends).
 2. Unconditional `BareIpInv`-level specifications for `Link.address4`,
-   `Link.set_ipv4_broadcasts` (with `s.neighbours_used = 0#usize` and zero
+   `Link.set_ipv4_broadcasts` (with any taught ARP rows and zero
    `CallsOnly` premise), and `discovery.Link.request` for arbitrary `now : U64`
    (using `request6_bareIp_ignores_now`), each preserving `s.neighbours_used`
    and `s.now`. -/
@@ -102,30 +102,31 @@ theorem bareIp_address4_spec_unused {c : _root_.Link.Calls.Config}
   have hframe := link_address4_native_frame post.run
   exact ⟨s', q', post.run, post.step, post.inv, hframe.1 .neighboursUsed (by decide), hframe.2.1⟩
 
-/-- Unconditional `Link.set_ipv4_broadcasts` on `BareIpInv` with `s.neighbours_used = 0#usize`
-and zero `CallsOnly` premise, preserving `neighbours_used = 0#usize` and `now`. -/
+/-- `Link.set_ipv4_broadcasts` on `BareIpInv` with zero `CallsOnly` premise, whatever the user
+taught the ARP table. It keeps `now` and adds no row. -/
 theorem bareIp_set_ipv4_broadcasts_spec {c : _root_.Link.Calls.Config}
     {s : StackDriven.LinkState} {q : _root_.Link.Calls.State}
-    (inv : BareIpInv c s q) (unused : s.neighbours_used = 0#usize) (bs : Slice U32) :
+    (inv : BareIpInv c s q) (used : s.neighbours_used.val ≤ 8) (bs : Slice U32) :
     let newBs := (bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4
     ∃ s',
       Link.set_ipv4_broadcasts StackEffect.Tx.linkMem s bs = ok s' ∧
       BareIpInv (withBroadcasts c newBs) s' (filterBroadcastArp (withBroadcasts c newBs) q) ∧
-      s'.neighbours_used = 0#usize ∧
+      s'.neighbours_used.val ≤ 8 ∧
       s'.now = s.now := by
   intro newBs
-  have hle8 : s.neighbours_used.val ≤ 8 := by rw [unused]; decide
-  obtain ⟨s', hrun⟩ := link_set_ipv4_broadcasts_returns s bs hle8
-  obtain ⟨places, len, due, hnext, hs'⟩ := set_broadcasts_unused StackEffect.Tx.linkMem s s' bs unused hrun
-  have invMid : BareIpInv c { s with ipv4_broadcasts := places, broadcasts_len := len } q := { inv with }
-  rw [bare_next_arp_max invMid, ok.injEq] at hnext
-  subst hnext
+  obtain ⟨s', hrun⟩ := link_set_ipv4_broadcasts_returns s bs used
+  obtain ⟨w, run⟩ := (LinkEffect.set_ipv4_broadcasts_effect StackEffect.Tx.linkMem _ _ _).mp hrun
+  obtain ⟨idle, same⟩ := broadcasts_rows_idle inv.nb_idle run
   have inv' : BareIpInv c s' q := by
-    rw [hs']
-    exact { inv with arp_due_max := rfl }
-  refine ⟨s', hrun, bareIpInv_filterBroadcastArp newBs inv', ?_, ?_⟩
-  · rw [hs']; exact unused
-  · rw [hs']
+    unfold SameButNeighbours at same
+    unfold RowsIdle at idle
+    generalize s'.neighbours = rows at same idle
+    rw [same]
+    exact { inv with nb_idle := idle, arp_due_max := rfl }
+  have fewer : s'.neighbours_used.val ≤ s.neighbours_used.val :=
+    (link_set_ipv4_broadcasts_live_native hrun).2.2.1
+  exact ⟨s', hrun, bareIpInv_filterBroadcastArp newBs inv', fewer.trans used,
+    (link_set_ipv4_broadcasts_keeps_parts hrun).2.1⟩
 
 /-! ## Section 3: `discovery.Link.request` on `BareIpInv` for arbitrary `now : U64` -/
 

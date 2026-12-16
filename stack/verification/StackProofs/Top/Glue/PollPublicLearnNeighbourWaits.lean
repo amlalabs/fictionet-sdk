@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicInterfaceSettersNeighbourReads
-import StackProofs.Top.Glue.PollEntryBareIpConfigRel
 
-/-! # What the public neighbour call leaves as it was, and bare IP -/
+/-! # What the public neighbour call leaves as it was -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_link
 open LinkEffect LinkLayerState LinkLayerArp
@@ -65,29 +64,6 @@ theorem stack_learn_neighbour4_waits {before after : Stack R MB} {address : U32}
     · unfold givesWay at peer; simp [unresolved] at peer
     · cases ours
 
-/-- On bare IP the call writes a row all the same, and the present relation has no place for it. -/
-theorem bare_ip_learn_neighbour4_no_relation {before after : Stack R MB} {address : U32}
-    {mac : Std.Array U8 6#usize} (ready : NeighbourTableReady before.link)
-    (ran : Stack.learn_neighbour4 before address mac = ok after) (wrote : after ≠ before)
-    (c₀ : _root_.Link.Calls.Config) (l : List LinkConfigEv) (h : LinkCrossed) :
-    ¬ BareIpConfigRel c₀ after.link l h := by
-  obtain ⟨same, learned⟩ := stack_learned ready ran
-  rintro ⟨cs, body⟩
-  have none_ := congrArg UScalar.val body.unused
-  have used : ∀ {j : Usize} {new : Neighbour}, NeighbourWritten before.link j new after.link → False :=
-    fun written => by
-      have := written.used
-      have zero : (0#usize : Usize).val = 0 := rfl
-      omega
-  have kept : after.link = before.link → False := fun eq => wrote (by rw [same, eq])
-  generalize after.link = out at learned used kept
-  cases learned with
-  | group | locked | full => exact kept rfl
-  | merged _ _ _ _ _ _ written => exact used written
-  | renewed _ _ _ _ _ written => exact used written
-  | added _ _ _ written => exact used written
-
 #print axioms stack_learn_neighbour4_waits
-#print axioms bare_ip_learn_neighbour4_no_relation
 
 end StackGlue.Poll

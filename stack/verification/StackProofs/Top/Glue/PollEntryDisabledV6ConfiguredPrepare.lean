@@ -168,7 +168,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
         | scanned hge _ _ => exact absurd harp_lt hge
       · exact (LinkEffect.prepare_effect Mem s now o s2).mpr (.idle hsettle hdef h0 hnot_due (.request harp_lt hrh_real))
     have hrun_es := runs_append (runs_append hrun_t hrun_rh) hrun_fl
-    have body2 : DisabledV6EthConfigRelBody c₀ s2 (l ++ (es_t ++ es_rh' ++ es_fl).map LinkConfigEv.normal) h ⟨cs.broadcasts, q2_fl⟩ := by
+    have body2 : DisabledV6EthConfigRelBody c₀ s2 (l ++ (es_t ++ es_rh' ++ es_fl).map LinkConfigEv.normal) h { cs with state := q2_fl } := by
       have ht_b : es_t.flatMap (_root_.Link.Calls.rfc c).below = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).1
       have ht_a : es_t.flatMap (_root_.Link.Calls.rfc c).above = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.1
       have ht_u : es_t.flatMap (_root_.Link.Calls.rfc c).up = [] := List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.1
@@ -219,7 +219,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
             have hce := hsh_inv2.clock_eq; change q2.arp.clock = s2.now.val at hce; rw [hce, hnow2]
           rw [hclk2] at ht0; exact Option.some.inj ht0.symm
     refine ⟨o, s2, (es_t ++ es_rh' ++ es_fl).map LinkConfigEv.normal, hprep,
-      ⟨⟨cs.broadcasts, q2_fl⟩, body2⟩, hat2, ?_, ?_⟩
+      ⟨{ cs with state := q2_fl }, body2⟩, hat2, ?_, ?_⟩
     · intro hd ho_eq; subst ho_eq
       obtain ⟨rfl, idx, hwanted, hidx_lt⟩ := post_rh.some_header _ rfl
       have hrecheck_sh := (request_header_some_post inv1.shadow post_rh.run).1
@@ -339,7 +339,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
       have hclk2 : (linkConfigRfc c₀).clock (l ++ (es_t ++ es_rh' ++ es_fl).map LinkConfigEv.normal) now = s2.now.val := by
         rw [disabledV6EthConfig_clock_eq_max body2.runs body2.inv now, Nat.max_eq_left heldClock]
       refine ⟨by rw [h60]; omega, by rw [h60]; omega, disabledV6EthConfig_onTime body2.runs body2.inv _ _, ?_, ?_,
-        disabledV6EthConfigRel_deferred _ heldClock ⟨⟨cs.broadcasts, q2_fl⟩, body2⟩⟩
+        disabledV6EthConfigRel_deferred _ heldClock ⟨{ cs with state := q2_fl }, body2⟩⟩
       · intro out hout_len
         obtain ⟨s3, out', es_wr', q3, es_fl3, q3_fl, hemit_real, hlen, hrun_wr,
           hb_wr', ha_wr', hu_wr', hd_wr', htime, hrun_fl3, hsil_fl3, inv3⟩ := projectRequest out hout_len
@@ -358,7 +358,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
               simp only [List.flatMap_append, hd_wr', hf_d, List.append_nil]
               exact .cons (by simp [_root_.Link.Calls.linkReading]) .nil) inv3
         exact ⟨s3, out', (es_wr' ++ es_fl3).map LinkConfigEv.normal, hemit_real, by rw [h60]; exact hlen,
-          ⟨⟨cs.broadcasts, q3_fl⟩, body3⟩,
+          ⟨{ cs with state := q3_fl }, body3⟩,
           (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
             rw [hclk2]; have ht0 : (_root_.Link.Calls.rfc c).time e = some t' := ht'
             rcases List.mem_append.mp he with h1 | h2
@@ -405,7 +405,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
               change List.Forall₂ _ _ ((es_u ++ es_fl3).flatMap (_root_.Link.Calls.rfc c).down)
               simp only [List.flatMap_append, post_u.down_eq, hf_d, List.append_nil]
               exact .cons (by simp [_root_.Link.Calls.linkReading]) .nil) inv3
-        exact ⟨s3, (es_u ++ es_fl3).map LinkConfigEv.normal, huns_real, ⟨⟨cs.broadcasts, q3_fl⟩, body3⟩,
+        exact ⟨s3, (es_u ++ es_fl3).map LinkConfigEv.normal, huns_real, ⟨{ cs with state := q3_fl }, body3⟩,
           (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
             rw [hclk2]; have ht0 : (_root_.Link.Calls.rfc c).time e = some t' := ht'
             rcases List.mem_append.mp he with h1 | h2
@@ -433,7 +433,7 @@ theorem disabledV6EthConfigRel_prepare {c₀ : _root_.Link.Calls.Config}
         change (shadowState q2_fl).nd.owedUp = []
         rw [inv2.shadow.owed_up_eq, show (shadowLink s2).owed_up_len = 0#usize from hup0]
         simp [ringElems]
-      exact ⟨⟨cs.broadcasts, q2_fl⟩, body2.runs, ⟨⟨hq_owed_nil, inv2.fresh⟩, hq_up_nil, inv2.q_missed_false,
+      exact ⟨{ cs with state := q2_fl }, body2.runs, ⟨⟨hq_owed_nil, inv2.fresh⟩, hq_up_nil, inv2.q_missed_false,
         fun hc => by rw [inv2.q_ipv6_disabled] at hc; cases hc⟩⟩
   · exact disabledV6EthConfigRel_prepare_owed body now1 s1 rfl hnow1_val hlt_max hrun_t hsil_t inv1 hsettle hdef h0
 

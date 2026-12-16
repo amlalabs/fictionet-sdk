@@ -575,7 +575,7 @@ theorem bare_next_arp_max {c : _root_.Link.Calls.Config} {s : ArrayLink}
     · exact hz h0
     · rcases (hpos (by omega)).2 with h | ⟨n, hn, hku, -, -⟩
       · exact h
-      · have := (inv.nb_empty n hn).1; rw [this] at hku; cases hku
+      · exact absurd hku (inv.nb_idle n hn).1
   have heq : res = core.num.U64.MAX := UScalar.eq_of_val_eq (hmax.trans u64_max_val.symm)
   rwa [heq] at hres
 
@@ -591,7 +591,7 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
     have h8v : (8#usize).val = 8 := rfl
     have hlt : w.val < 8 := by omega
     obtain ⟨-, n, hn_get, hku, -, -⟩ := hwlt hlt
-    have := (inv.nb_empty n (List.mem_of_getElem? hn_get)).1; rw [this] at hku; cases hku
+    exact absurd hku (inv.nb_idle n (List.mem_of_getElem? hn_get)).1
   rw [hw8] at hw
   obtain ⟨fp, hfp, hfple, -, hfpeq⟩ := LinkLayerArp.free_place_spec s s.now
   have hfp_ne8 (atEnd : s.now = core.num.U64.MAX) : fp ≠ 8#usize := by
@@ -601,12 +601,10 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
     have hlen8 : s.neighbours.val.length = 8 := s.neighbours.property
     have hne : s.neighbours.val ≠ [] := by intro he; rw [he] at hlen8; simp at hlen8
     obtain ⟨n0, hn0⟩ := List.exists_mem_of_ne_nil s.neighbours.val hne
-    obtain ⟨hk, -, asked⟩ := inv.nb_empty n0 hn0
+    obtain ⟨hk, -, asked⟩ := inv.nb_idle n0 hn0
     apply (hall n0 hn0).2
     refine ⟨?_, ?_, ?_⟩
-    · intro hold
-      rw [hk] at hold
-      cases hold
+    · exact hk
     · rw [atEnd, u64_max_val]
       scalar_tac
     · rw [asked]
@@ -625,7 +623,7 @@ private theorem bare_request_header_none {c : _root_.Link.Calls.Config} {s : Arr
     have hs_eq : { s with arp_due := core.num.U64.MAX } = s := by
       have ha := inv.arp_due_max; cases s; simp only at ha; subst ha; rfl
     have run := (LinkEffect.request_header_effect Mem s none _).mpr
-      (.scanned hlt (fail_due_arp_empty s s.now (fun n member => by obtain ⟨empty, -⟩ := inv.nb_empty n member; exact empty))
+      (.scanned hlt (fail_due_arp_idle s s.now (fun n member => (inv.nb_idle n member).1))
         (.idle hw (LinkLayerArp.neighbours_len_eq s) rfl (bare_next_arp_max inv) hfp))
     rwa [due, hs_eq] at run
 

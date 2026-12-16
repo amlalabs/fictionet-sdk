@@ -130,8 +130,7 @@ theorem NativeStackConfigureStages.LinkCalls.bareIpConfigRel {R MB : Usize}
 
 /-- Replay the full 5-stage Link half of native `Stack.configure` into
 `BareIpConfigRel c₀` with **zero clock premise**, exposing unchanged `now`,
-`medium = .Ip`, BOTH outgoing Link MTUs (`device_mtu`, `nd.link_mtu`), and
-`neighbours_used = 0#usize`. -/
+`medium = .Ip`, and BOTH outgoing Link MTUs (`device_mtu`, `nd.link_mtu`). -/
 theorem stack_configure_link_preserves_bareIpConfigRel {R MB : Usize}
     {c₀ : _root_.Link.Calls.Config}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
@@ -143,15 +142,14 @@ theorem stack_configure_link_preserves_bareIpConfigRel {R MB : Usize}
       out.link.now = self.link.now ∧
       out.link.medium = .Ip ∧
       out.link.device_mtu = self.link.device_mtu ∧
-      out.link.nd.link_mtu = self.link.nd.link_mtu ∧
-      out.link.neighbours_used = 0#usize := by
+      out.link.nd.link_mtu = self.link.nd.link_mtu := by
   obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
   obtain ⟨gone, added, calls⟩ := stages.linkCalls
   obtain ⟨es₁, after, _, clock⟩ := calls.bareIpConfigRel hrel
   obtain ⟨_, hD0, _, hL0, _, _⟩ := hrel.outgoing_mtus
   obtain ⟨hMed, hD1, _, hL1, _, _⟩ := after.outgoing_mtus
   have hDmtu : out.link.device_mtu = self.link.device_mtu := UScalar.eq_of_val_eq (hD1.trans hD0.symm)
-  exact ⟨es₁, after, clock, hMed, hDmtu, by rw [hL1, hL0, hDmtu], after.neighbours_used_eq⟩
+  exact ⟨es₁, after, clock, hMed, hDmtu, by rw [hL1, hL0, hDmtu]⟩
 
 /-- The IPv6 address rows of a Link under `BareIpConfigRel`. -/
 theorem BareIpConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}

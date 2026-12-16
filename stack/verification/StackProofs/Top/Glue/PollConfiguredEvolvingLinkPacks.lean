@@ -51,10 +51,10 @@ theorem bareIpConfigBundlePack_of_new
     rfl, rfl, ?_⟩
   intro now
   obtain ⟨events, silent⟩ := advance now
-  have unused : (LinkEffect.advancedLink link now).neighbours_used = 0#usize := start.neighbours_used_eq
+  have used : (LinkEffect.advancedLink link now).neighbours_used.val ≤ 8 := start.neighbours_used_le
   have recovered : BareIpConfigRel cfg (LinkEffect.advancedLink link now)
       (events.map LinkConfigEv.normal) [] :=
-    BareIpConfigRel.of_bareIpRel silent.rel unused
+    BareIpConfigRel.of_bareIpRel silent.rel used
   obtain ⟨below, above, up, down⟩ := silent_chronology_of_kept_nil (meets.kept recovered)
   exact ⟨_, recovered, below, above, up, down, recovered.now_eq_latest.symm⟩
 

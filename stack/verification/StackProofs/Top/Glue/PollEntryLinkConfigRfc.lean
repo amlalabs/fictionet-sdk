@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryLinkConfigNative
+import StackProofs.Top.Glue.PollNetTraceLinkStationModel
 import LinkLayer.Lemmas.Driven.Broadcasts
 import LinkLayer.Top.Deps.Macros
 import LinkLayer.Inv.State.Invariant
@@ -141,28 +142,34 @@ theorem filterBroadcastArp_eq_self {c' : _root_.Link.Calls.Config} {q : _root_.L
       simp only [filterBroadcastArp]
       rw [hF asked hAsked, hF unanswered hUnans, hF failed4 hFail]
 
-/-- Evolving Link RFC state: pairs the live IPv4 directed broadcast list with
-the `_root_.Link.Calls.State`. -/
+/-- Evolving Link RFC state: the settings that move, the live IPv4 directed
+broadcast list and the station's address, with the `_root_.Link.Calls.State`. -/
 structure LinkConfigState where
   broadcasts : List _root_.Link.Bytes
+  address : LinkStationAddress
   state : _root_.Link.Calls.State
 
 /-- Effective Link configuration at evolving state `cs`. -/
 def effectiveConfig (c₀ : _root_.Link.Calls.Config) (cs : LinkConfigState) :
     _root_.Link.Calls.Config :=
-  withBroadcasts c₀ cs.broadcasts
+  withBroadcasts (withStation c₀ cs.address) cs.broadcasts
 
 theorem withBroadcasts_self (c₀ : _root_.Link.Calls.Config) :
     withBroadcasts c₀ c₀.station.ipv4Broadcasts = c₀ := by
   cases c₀; simp [withBroadcasts]
 
+theorem effectiveConfig_start (c₀ : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) :
+    effectiveConfig c₀ ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩ = c₀ :=
+  withBroadcasts_self c₀
+
 /-- Initial evolving Link state for base configuration `c₀`. -/
 def linkConfigInit (c₀ : _root_.Link.Calls.Config) : LinkConfigState :=
-  ⟨c₀.station.ipv4Broadcasts, _root_.Link.Calls.State.initial c₀⟩
+  ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, _root_.Link.Calls.State.initial c₀⟩
 
 /-- Events of the evolving Link RFC: normal `_root_.Link.Calls.Ev` steps under
-the current effective broadcasts, plus silent direct configuration operations
-(`address4`, `set_ipv4_broadcasts`, `request6`) emitting zero Link-to-IP records. -/
+the current settings, plus silent direct configuration operations (`address4`,
+`set_ipv4_broadcasts`, `request6`, the station address setter, an ARP pair the
+caller teaches) emitting zero Link-to-IP records. -/
 inductive LinkConfigEv where
   | normal (ev : _root_.Link.Calls.Ev)
   | directAddress4 (rq : StackBoundary.Address4Request)
@@ -170,6 +177,8 @@ inductive LinkConfigEv where
   | directRequest6 (t : Nat) (rq : StackBoundary.AddressRequest)
       (own' : List _root_.Link.Nd.Host.OwnAddress)
       (reports : List StackBoundary.AddressReport)
+  | directSetAddress (address : LinkStationAddress)
+  | directLearn4 (address : U32) (mac : Std.Array U8 6#usize) (clock : U64)
 
 /-- Step relation of the evolving Link RFC: every `.normal` event runs under
 `effectiveConfig c₀ cs`, preserving per-event station facts. -/
@@ -177,15 +186,19 @@ def LinkConfigStep (c₀ : _root_.Link.Calls.Config) (cs : LinkConfigState) :
     LinkConfigEv → LinkConfigState → Prop
   | .normal ev, cs' =>
       _root_.Link.Calls.Step (effectiveConfig c₀ cs) cs.state ev cs'.state ∧
-      cs'.broadcasts = cs.broadcasts
+      cs'.broadcasts = cs.broadcasts ∧ cs'.address = cs.address
   | .directAddress4 rq, cs' =>
       _root_.Link.Calls.Step (effectiveConfig c₀ cs) cs.state (.address4 rq) cs'.state ∧
-      cs'.broadcasts = cs.broadcasts
+      cs'.broadcasts = cs.broadcasts ∧ cs'.address = cs.address
   | .directSetIpv4Broadcasts bs, cs' =>
-      cs' = ⟨bs, filterBroadcastArp (withBroadcasts c₀ bs) cs.state⟩
+      cs' = { cs with broadcasts := bs, state := filterBroadcastArp (withBroadcasts c₀ bs) cs.state }
   | .directRequest6 t rq own' reports, cs' =>
       _root_.Link.Calls.Step (effectiveConfig c₀ cs) cs.state (.request t rq own' reports) cs'.state ∧
-      cs'.broadcasts = cs.broadcasts
+      cs'.broadcasts = cs.broadcasts ∧ cs'.address = cs.address
+  | .directSetAddress address, cs' =>
+      cs' = { cs with address, state := readdressed address.hw cs.state }
+  | .directLearn4 address mac clock, cs' =>
+      clock.val = cs.state.arp.clock ∧ cs' = { cs with state := taughtState cs.state address mac clock }
 
 /-- Evolving Link `Machines.Rfc`: normal events keep exact `_root_.Link.Calls.rfc`
 projections; direct configuration events emit zero Link-to-IP boundary items. -/
@@ -216,12 +229,12 @@ theorem linkConfigRuns_of_normal {c₀ : _root_.Link.Calls.Config}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c₀)
       (_root_.Link.Calls.Step c₀) l q) :
     Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀)
-      (l.map LinkConfigEv.normal) ⟨c₀.station.ipv4Broadcasts, q⟩ := by
+      (l.map LinkConfigEv.normal) ⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩ := by
   induction hrun with
   | nil h0 => subst h0; exact .nil rfl
   | snoc _ hstep ih =>
     rw [List.map_append, List.map_singleton]
-    exact .snoc ih ⟨by simpa [effectiveConfig, withBroadcasts_self] using hstep, rfl⟩
+    exact .snoc ih ⟨by simpa [effectiveConfig, withBroadcasts_self] using hstep, rfl, rfl⟩
 
 theorem linkConfigRuns_append_normal {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {es : List _root_.Link.Calls.Ev}
@@ -230,12 +243,12 @@ theorem linkConfigRuns_append_normal {c₀ : _root_.Link.Calls.Config}
     (hes : Machines.Rfc.Runs (fun x => x = cs.state)
       (_root_.Link.Calls.Step (effectiveConfig c₀ cs)) es q') :
     Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀)
-      (l ++ es.map LinkConfigEv.normal) ⟨cs.broadcasts, q'⟩ := by
+      (l ++ es.map LinkConfigEv.normal) { cs with state := q' } := by
   induction hes with
   | nil h0 => subst h0; simpa using hrun
   | snoc _ hstep ih =>
     rw [List.map_append, List.map_singleton, ← List.append_assoc]
-    exact .snoc ih ⟨hstep, rfl⟩
+    exact .snoc ih ⟨hstep, rfl, rfl⟩
 
 theorem linkConfigKept_of_normal {c₀ : _root_.Link.Calls.Config}
     {l : List _root_.Link.Calls.Ev} {h : LinkCrossed}
@@ -243,7 +256,7 @@ theorem linkConfigKept_of_normal {c₀ : _root_.Link.Calls.Config}
     Machines.Calls.Kept (linkConfigRfc c₀) linkReading (l.map LinkConfigEv.normal) h := by
   obtain ⟨q, hrun⟩ := hkept.allowed
   refine
-    { allowed := ⟨⟨c₀.station.ipv4Broadcasts, q⟩, linkConfigRuns_of_normal hrun⟩
+    { allowed := ⟨⟨c₀.station.ipv4Broadcasts, .ofConfig c₀, q⟩, linkConfigRuns_of_normal hrun⟩
       below := by simpa [linkConfigRfc, Machines.Rfc.ofSteps, List.flatMap_map] using hkept.below
       above := by simpa [linkConfigRfc, Machines.Rfc.ofSteps, List.flatMap_map] using hkept.above
       up := by simpa [linkConfigRfc, Machines.Rfc.ofSteps, Machines.Rfc.madeUp, List.flatMap_map] using hkept.up
@@ -280,7 +293,7 @@ theorem linkConfigKept_extend_normal {c₀ : _root_.Link.Calls.Config}
       ((es.map LinkConfigEv.normal).flatMap (linkConfigRfc c₀).down) := by
     simpa [linkConfigRfc, Machines.Rfc.ofSteps, _root_.Link.Calls.rfc, List.flatMap_map] using hd
   refine
-    { allowed := ⟨⟨cs.broadcasts, q'⟩, linkConfigRuns_append_normal hrun hes⟩
+    { allowed := ⟨{ cs with state := q' }, linkConfigRuns_append_normal hrun hes⟩
       below := by rw [List.flatMap_append, Machines.Calls.tookBelow_append, List.nil_append, hkept.below, hb']
       above := by rw [List.flatMap_append, Machines.Calls.tookAbove_append, List.nil_append, hkept.above, ha']
       up := by
@@ -324,6 +337,16 @@ theorem linkConfigRuns_clock_eq_latest {c₀ : _root_.Link.Calls.Config}
       have hlat : (linkConfigRfc c₀).latest [.directSetIpv4Broadcasts bs] = 0 := by
         simp [Machines.Rfc.latest, linkConfigRfc, Machines.Rfc.ofSteps]
       rw [hlat, ← ih]; omega
+    | directSetAddress address =>
+      have hclk : cs₂.state.arp.clock = cs₁.state.arp.clock := by rw [hstep]; rfl
+      have hlat : (linkConfigRfc c₀).latest [.directSetAddress address] = 0 := by
+        simp [Machines.Rfc.latest, linkConfigRfc, Machines.Rfc.ofSteps]
+      rw [hlat, ← ih]; omega
+    | directLearn4 address mac clock =>
+      have hclk : cs₂.state.arp.clock = cs₁.state.arp.clock := by rw [hstep.2]; rfl
+      have hlat : (linkConfigRfc c₀).latest [.directLearn4 address mac clock] = 0 := by
+        simp [Machines.Rfc.latest, linkConfigRfc, Machines.Rfc.ofSteps]
+      rw [hlat, ← ih]; omega
     | directRequest6 t rq own' reports =>
       have hc : cs₁.state.arp.clock ≤ t ∧ cs₂.state.arp.clock = t := by
         have h := step_clock hstep.1
@@ -342,7 +365,8 @@ theorem linkConfigRuns_nsKind {c₀ : _root_.Link.Calls.Config}
     cases ev with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>
       exact LinkLayerProgress.step_nsKind hstep.1 ih
-    | directSetIpv4Broadcasts _ => rw [hstep]; exact ih
+    | directSetIpv4Broadcasts _ | directSetAddress _ => rw [hstep]; exact ih
+    | directLearn4 _ _ _ => rw [hstep.2]; exact ih
 
 theorem linkConfigRuns_ownNodup {c₀ : _root_.Link.Calls.Config}
     {l : List LinkConfigEv} {cs : LinkConfigState}
@@ -354,7 +378,8 @@ theorem linkConfigRuns_ownNodup {c₀ : _root_.Link.Calls.Config}
     cases ev with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>
       exact LinkLayerProgress.step_ownNodup hstep.1 ih
-    | directSetIpv4Broadcasts _ => rw [hstep]; exact ih
+    | directSetIpv4Broadcasts _ | directSetAddress _ => rw [hstep]; exact ih
+    | directLearn4 _ _ _ => rw [hstep.2]; exact ih
 
 #print axioms isIpv4BroadcastBool_eq_true_iff
 #print axioms broadcast4_iff_station_isIpv4Broadcast

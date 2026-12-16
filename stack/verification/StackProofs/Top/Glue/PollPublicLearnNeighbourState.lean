@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceLinkStationModel
 import StackProofs.Top.Glue.PollPublicLearnNeighbourInsert
 import StackProofs.Top.Glue.PollPublicInterfaceSettersNeighbour
 
@@ -12,18 +13,6 @@ namespace StackGlue.Poll
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
 attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
-
-/-- The rule's ARP table once the caller has taught it `address` at `mac`: that pair, updated at
-`clock`, and no other pair of the address. -/
-def taughtTable (table : List (_root_.Link.Arp.Entry × Nat)) (address : U32) (mac : Std.Array U8 6#usize)
-    (clock : U64) : List (_root_.Link.Arp.Entry × Nat) :=
-  table.filter (fun entry => decide (entry.1.spa ≠ bytes4 address)) ++
-    [(⟨0x0800, bytes4 address, mac.val.map _root_.Link.ofWire⟩, clock.val)]
-
-/-- The rule's state with that table. No frame is received, so nothing else moves. -/
-def taughtState (q : _root_.Link.Calls.State) (address : U32) (mac : Std.Array U8 6#usize) (clock : U64) :
-    _root_.Link.Calls.State :=
-  { q with arp := { q.arp with table := taughtTable q.arp.table address mac clock } }
 
 /-- The invariant reads of the table only which pairs it has. -/
 private theorem retable {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}

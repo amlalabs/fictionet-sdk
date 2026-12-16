@@ -536,6 +536,42 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
             change (do let (_, self5) ← Link.owe_up Mem s2 (.Address (.Assigned addr)); ok self5) = ok s3
             rw [howe, Std.bind_ok]; simp only [uncurry_apply_pair]
 
+/-- No neighbour is held on bare IP, so a confirmation changes nothing. -/
+theorem bare_confirm6_noop {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : BareIpInv c s q) {now : U64} {cf : fictionet_interface_packets.Confirm} :
+    discovery.Link.confirm6 Mem s now cf = ok s := by
+  obtain ⟨pl, place_post⟩ := LinkLayerNdCore.place_spec s.nd cf.neighbor
+  have hpl := place_post.run
+  have hple := place_post.idx_le
+  have hplt := place_post.found
+  have hpl8 : pl = 8#usize := by
+    apply UScalar.eq_of_val_eq; by_contra hne
+    have h8v : (8#usize).val = 8 := rfl
+    have hlt : pl.val < 8 := by omega
+    obtain ⟨hnz, nb, hnb_get, hnb_addr⟩ := hplt hlt
+    rw [← hnb_addr] at hnz
+    exact hnz (inv.cache_empty nb (List.mem_of_getElem? hnb_get))
+  rw [hpl8] at hpl
+  have hentry : nd.Nd.entry Mem s.nd cf.neighbor = ok none := by
+    unfold nd.Nd.entry
+    rw [hpl, Std.bind_ok, bare_cache_ref, Std.bind_ok]
+    have hlen8 : s.nd.cache.to_slice.len = 8#usize :=
+      UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s.nd.cache.property])
+    simp [hlen8]
+  unfold discovery.Link.confirm6 Link.ipv6_disabled
+  rw [Std.bind_ok]
+  by_cases hdis : s.device_mtu < nd.MIN_LINK_MTU
+  · simp [hdis]
+  · simp only [hdis, decide_false, Bool.false_eq_true, ↓reduceIte]
+    rw [hentry, Std.bind_ok]
+    have hnud : nd.nud_step none nd.Event.UpperConfirm = ok (none, nd.NO_ACTIONS) := by
+      exact LinkEffect.nud_step_none_confirm
+    rw [hnud, Std.bind_ok]
+    change discovery.Link.apply6 Mem s now cf.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes = ok s
+    unfold discovery.Link.apply6
+    simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl, LinkLayerNdCore.cache_len_eq,
+      show ¬ (8#usize < 8#usize) by decide]
+
 theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     (call : fictionet_interface_packets.LinkCall) (hrel : BareIpRel c s l h) :
     ∃ x s' es, linkApi.call s now call = ok (x, s') ∧
@@ -590,39 +626,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       bare_onTime hrun' inv' _ _⟩
   | Confirm cf =>
     dsimp only
-    have hcf : discovery.Link.confirm6 Mem s1 s1.now cf = ok s1 := by
-      obtain ⟨pl, place_post⟩ := LinkLayerNdCore.place_spec s1.nd cf.neighbor
-      have hpl := place_post.run
-      have hple := place_post.idx_le
-      have hplt := place_post.found
-      have hpl8 : pl = 8#usize := by
-        apply UScalar.eq_of_val_eq; by_contra hne
-        have h8v : (8#usize).val = 8 := rfl
-        have hlt : pl.val < 8 := by omega
-        obtain ⟨hnz, nb, hnb_get, hnb_addr⟩ := hplt hlt
-        rw [← hnb_addr] at hnz
-        exact hnz (inv1.cache_empty nb (List.mem_of_getElem? hnb_get))
-      rw [hpl8] at hpl
-      have hentry : nd.Nd.entry Mem s1.nd cf.neighbor = ok none := by
-        unfold nd.Nd.entry
-        rw [hpl, Std.bind_ok, bare_cache_ref, Std.bind_ok]
-        have hlen8 : s1.nd.cache.to_slice.len = 8#usize :=
-          UScalar.eq_of_val_eq (by simp [Slice.len, Array.val_to_slice, s1.nd.cache.property])
-        simp [hlen8]
-      unfold discovery.Link.confirm6 Link.ipv6_disabled
-      rw [Std.bind_ok]
-      by_cases hdis : s1.device_mtu < nd.MIN_LINK_MTU
-      · simp [hdis]
-      · simp only [hdis, decide_false, Bool.false_eq_true, ↓reduceIte]
-        rw [hentry, Std.bind_ok]
-        have hnud : nd.nud_step none nd.Event.UpperConfirm = ok (none, nd.NO_ACTIONS) := by
-          exact LinkEffect.nud_step_none_confirm
-        rw [hnud, Std.bind_ok]
-        change discovery.Link.apply6 Mem s1 s1.now cf.neighbor none nd.NO_ACTIONS discovery.Confirmed.Yes = ok s1
-        unfold discovery.Link.apply6
-        simp only [LinkEffect.no_actions_eq, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hpl, LinkLayerNdCore.cache_len_eq,
-          show ¬ (8#usize < 8#usize) by decide]
-    rw [hcf, Std.bind_ok]
+    rw [bare_confirm6_noop inv1, Std.bind_ok]
     have hmiss : _root_.Link.Calls.missedAt c q1.nd now1.val false := by
       simp [_root_.Link.Calls.missedAt, inv1.nd_not_missed, bare_not_overdue inv1 now1.val]
     have hq1_at : q1.at now1.val = q1 := LinkLayerNdWire.state_at_self inv1.clock_eq
@@ -782,7 +786,7 @@ theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
       · rfl
     have scan : (if s1.now ≥ s1.arp_due then Link.fail_due_arp Mem s1 s1.now else ok s1) = ok s1 := by
       split_ifs
-      · exact fail_due_arp_empty s1 s1.now (fun row member => (ticked.nb_empty row member).1)
+      · exact fail_due_arp_idle s1 s1.now (fun row member => (ticked.nb_idle row member).1)
       · rfl
     rw [advance, Std.bind_ok, nd, Std.bind_ok, scan, Std.bind_ok] at run
     by_cases empty : s1.owed_up_len = 0#usize

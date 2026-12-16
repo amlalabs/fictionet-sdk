@@ -1,0 +1,53 @@
+import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
+import StackProofs.Top.Glue.PollConfiguredEvolvingLinkPacks
+import StackProofs.Top.Glue.PollEntryDisabledV6LinkClock
+
+/-! The staged clock laws of the Link relation of each medium. -/
+
+open Aeneas Aeneas.Std Result fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- The laws of one relation, read as those of an equal one. -/
+def LinkStagedClockLaws.cast {R MB : Usize} {E : Type} {Rel Rel' : StackDriven.LinkState → List E → List PollLinkEv → Prop}
+    (laws : LinkStagedClockLaws R MB Rel) (same : Rel = Rel') : LinkStagedClockLaws R MB Rel' := same ▸ laws
+
+theorem LinkStagedClockLaws.cast_stage {R MB : Usize} {E : Type}
+    {Rel Rel' : StackDriven.LinkState → List E → List PollLinkEv → Prop} (laws : LinkStagedClockLaws R MB Rel)
+    (same : Rel = Rel') : (laws.cast same).Stage = laws.Stage := by
+  cases same; rfl
+
+/-- All constructor-selected Link relations admit native configuration, using
+the staged clock laws on Ethernet, with IPv6 or without it, and the direct laws on bare IP. -/
+def configuredLinkStagedClockLaws (R MB : Usize) (cfg : _root_.Link.Calls.Config)
+    (deviceMtu : U32) (medium : fictionet_layer_link.Medium) :
+    LinkStagedClockLaws R MB (configuredLinkRelForMedium cfg deviceMtu medium) :=
+  match medium with
+  | .Ip => linkStagedClockLaws_of_direct R MB fun related _ returned => by
+      obtain ⟨events, kept, _⟩ := stack_configure_link_preserves_bareIpConfigRel returned related
+      exact ⟨events, kept⟩
+  | .Ethernet =>
+    if ipv6 : 1280 ≤ deviceMtu.val then
+      (linkStagedClockLaws_of_ethernetClock R MB cfg).cast (ite_eq_left ipv6).symm
+    else
+      (linkStagedClockLaws_of_disabledV6Clock R MB cfg).cast (ite_eq_right ipv6).symm
+
+/-- What the laws keep between calls, on Ethernet with IPv6. -/
+theorem configuredLinkStage_ethernet {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
+    (ipv6 : 1280 ≤ deviceMtu.val) :
+    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage = LinkClockRel cfg := by
+  unfold configuredLinkStagedClockLaws
+  simp only [ipv6, ↓reduceDIte]
+  exact LinkStagedClockLaws.cast_stage _ _
+
+/-- The same without IPv6. -/
+theorem configuredLinkStage_disabledV6 {R MB : Usize} {cfg : _root_.Link.Calls.Config} {deviceMtu : U32}
+    (off : ¬ 1280 ≤ deviceMtu.val) :
+    (configuredLinkStagedClockLaws R MB cfg deviceMtu .Ethernet).Stage = DisabledV6EthClockRel cfg := by
+  unfold configuredLinkStagedClockLaws
+  simp only [off, ↓reduceDIte]
+  exact LinkStagedClockLaws.cast_stage _ _
+
+end StackGlue.Poll

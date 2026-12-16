@@ -94,7 +94,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
     have hst : _root_.Link.Calls.Step c q ev q := ⟨href, rfl⟩
     have body' := body.extend_normal (runs_single hst) (xs := [.above (.request rq), .up (.never f)])
       rfl (by cases rq.next_hop <;> rfl) (.cons (by cases f <;> rfl) .nil) .nil inv
-    exact ⟨[.normal ev], ⟨⟨cs.broadcasts, q⟩, body'⟩,
+    exact ⟨[.normal ev], ⟨{ cs with state := q }, body'⟩,
       (fun e he t' ht' => by simp at he; subst he; cases ht'),
       disabledV6EthConfig_onTime body'.runs body'.inv _ _⟩
   cases hhop : rq.next_hop with
@@ -229,7 +229,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
             rfl (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, _root_.Link.Calls.linkAddressOf, hhop, h14])
             .nil (.cons (by simp [_root_.Link.Calls.linkReading, hpad_eq]) .nil) inv'
           exact ⟨s', out', [.normal ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
-            ⟨⟨cs.broadcasts, q⟩, body'⟩,
+            ⟨{ cs with state := q }, body'⟩,
             (fun e he t' ht' => by simp at he; subst he; cases ht'),
             disabledV6EthConfig_onTime body'.runs body'.inv _ _⟩
         · intro f selected
@@ -239,7 +239,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
           have body' := body.extend_normal (runs_single hst)
             (xs := [.above (.request rq), .down (.request ()), .unsent f, .up (.never f)])
             rfl (by cases rq.next_hop <;> rfl) (.cons (by cases f <;> rfl) .nil) (.cons rfl .nil) inv
-          exact ⟨[.normal ev], ⟨⟨cs.broadcasts, q⟩, body'⟩,
+          exact ⟨[.normal ev], ⟨{ cs with state := q }, body'⟩,
             (fun e he t' ht' => by simp at he; subst he; cases ht'),
             disabledV6EthConfig_onTime body'.runs body'.inv _ _⟩
       · intro hlat now s' hwant _
@@ -446,7 +446,7 @@ private theorem disabledV6EthConfigRel_header_answer {c₀ : _root_.Link.Calls.C
           (by rw [List.flatMap_append, ha_u]; simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, readAddress, _root_.Link.Calls.linkAddressOf, hhop])
           (by rw [List.flatMap_append, hu_u]; exact .cons rfl .nil)
           (by rw [List.flatMap_append, hd_u_nil]; exact .nil) inv1
-        exact ⟨(esU' ++ [ev]).map LinkConfigEv.normal, ⟨⟨cs.broadcasts, q1⟩, body'⟩,
+        exact ⟨(esU' ++ [ev]).map LinkConfigEv.normal, ⟨{ cs with state := q1 }, body'⟩,
           (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
             have ht0 : (_root_.Link.Calls.rfc c).time e = some t' := ht'
             rcases List.mem_append.mp he with h1 | h2

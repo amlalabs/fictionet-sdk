@@ -81,7 +81,7 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
     LinkLayerWakeProgress.not_overdue_next_of_held inv'' late'' hsome hsq
   have hrel'' : LinkConfigRel c₀ (LinkEffect.markDeferred s') (l ++ [.normal (.deferred N)])
       (h ++ [.deferred (Machines.callTime now)]) :=
-    ⟨⟨cs.broadcasts, q''⟩,
+    ⟨{ cs with state := q'' },
       { runs := linkConfigRuns_append_normal body.runs (runs_single hstep)
         kept := hkept'', inv := inv'', solicit_at := body.solicit_at,
         cap_fresh := ⟨body.cap_fresh.1.frame rfl rfl (le_refl _), body.cap_fresh.2⟩,
@@ -100,7 +100,8 @@ theorem linkConfig_deferred_keeps {c₀ : _root_.Link.Calls.Config}
           fun o ho => by
             simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ho
             subst ho; exact asks_frame rq _⟩
-    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ => cases hw
+    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+    | directSetAddress _ | directLearn4 _ _ _ => cases hw
   · rw [hclk]
     apply linkConfig_onTime_of_cleanAt (t := s'.now.val) (t' := s'.now.val) body.runs (runs_single hstep)
       inv inv'' body.quiet (le_refl _) (le_of_eq inv.clock_eq)

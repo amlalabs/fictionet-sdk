@@ -11,8 +11,8 @@ Builds on `PollEntryBareIpConfigMeets` (transitively re-exporting
 `PollEntryBareIpConfigRel` and `PollEntryBareIpConfigRequest`) to provide:
 1. Full 5-stage native `Stack.configure` Link replay into `BareIpConfigRel c₀`
    with zero clock premise (`stack_configure_link_preserves_bareIpConfigRel`),
-   exposing unchanged `now`, `medium = .Ip`, BOTH outgoing Link MTUs
-   (`device_mtu` and `nd.link_mtu`), and `neighbours_used = 0#usize`.
+   exposing unchanged `now`, `medium = .Ip`, and BOTH outgoing Link MTUs
+   (`device_mtu` and `nd.link_mtu`).
 2. Nested four-layer `ChainInv` hooks for direct `LinkRoutesCall` steps and
    `Stack.configure`'s Link half.
 3. Bare-IP `ParametricJoinedBundle` components (`bareIpConfig_hands_v6_ok`,
@@ -137,7 +137,7 @@ theorem chain_outer_stack_configure_bareIp_link_step {R MB : Usize} {c₀ : _roo
   refine chain_outer_link_routes_step inv ?_
   rintro h₁ ⟨g₁, hrel⟩
   rw [hLinkEq] at hrel
-  obtain ⟨es₁, hrel', _, _, _, _, _⟩ := stack_configure_link_preserves_bareIpConfigRel hcfg hrel
+  obtain ⟨es₁, hrel', _, _, _, _⟩ := stack_configure_link_preserves_bareIpConfigRel hcfg hrel
   exact ⟨g₁ ++ es₁, hrel'⟩
 
 end ChainHooks
@@ -153,7 +153,8 @@ private theorem linkConfigRuns_off {c₀ : _root_.Link.Calls.Config}
   | @snoc _ _ _ ev _ st ih =>
     cases ev with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ => exact LinkMtu.step_off st.1 ih
-    | directSetIpv4Broadcasts _ => rw [st]; exact ih
+    | directSetIpv4Broadcasts _ | directSetAddress _ => rw [st]; exact ih
+    | directLearn4 _ _ _ => rw [st.2]; exact ih
 
 /-- IPv6 arrival-evidence handoff (`hand₁`) for `BareIpConfigRel c₀` over `linkConfigRfc c₀`. -/
 theorem bareIpConfig_hands_v6_ok {c₀ : _root_.Link.Calls.Config} {deviceMtu : U32}
@@ -180,7 +181,8 @@ theorem bareIpConfig_hands_v6_ok {c₀ : _root_.Link.Calls.Config} {deviceMtu : 
   obtain ⟨l₁, cs₁, cs₂, run₁, st₁⟩ := LinkMtu.runs_mem body.runs hev_mem
   cases ev with
   | normal e => exact LinkMtu.no_ipv6_up st₁.1 (linkConfigRuns_off hlt run₁) hev_up
-  | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ =>
+  | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+  | directSetAddress _ | directLearn4 _ _ _ =>
     simp [linkConfigRfc, Machines.Rfc.ofSteps] at hev_up
 
 /-- Resolution-token read preserves `BareIpConfigRel c₀`. -/

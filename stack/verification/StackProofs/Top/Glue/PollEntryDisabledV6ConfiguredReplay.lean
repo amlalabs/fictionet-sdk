@@ -147,7 +147,7 @@ theorem disabledV6EthConfig_recoverable_any {c₀ : _root_.Link.Calls.Config}
   obtain ⟨q2, hrun2, hq2⟩ := drain_owedUp_steps_cfg (c := effectiveConfig c₀ cs)
     q1.nd.owedUp q1 rfl inv.nd_empty.q_routers_none inv.router_told_none
   let ext : List _root_.Link.Calls.Ev := ext1 ++ q1.nd.owedUp.map (fun u => .up u none)
-  refine ⟨ext.map LinkConfigEv.normal, ?_, ?_, ⟨cs.broadcasts, q2⟩,
+  refine ⟨ext.map LinkConfigEv.normal, ?_, ?_, { cs with state := q2 },
     linkConfigRuns_append_normal hrun (runs_append hrun1 hrun2), ?_⟩
   · intro e he
     obtain ⟨e0, he0, rfl⟩ := List.mem_map.mp he
@@ -204,7 +204,8 @@ private theorem linkConfigRuns_off {c₀ : _root_.Link.Calls.Config} (hc : c₀.
     cases ev with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>
       exact LinkMtu.step_off hstep.1 ih
-    | directSetIpv4Broadcasts _ => rw [hstep]; exact ih
+    | directSetIpv4Broadcasts _ | directSetAddress _ => rw [hstep]; exact ih
+    | directLearn4 _ _ _ => rw [hstep.2]; exact ih
 
 /-- `ParametricJoinedBundle.hand₁` for `DisabledV6EthConfigRel c₀`: an IPv6-disabled
 Ethernet link never hands an IPv6 packet up to IP (`LinkMtu.no_ipv6_up`), so
@@ -228,7 +229,8 @@ theorem disabledV6EthConfigRel_hands_v6_ok {c₀ : _root_.Link.Calls.Config}
   cases ev with
   | normal e =>
     exact False.elim (LinkMtu.no_ipv6_up hst.1 (linkConfigRuns_off hc hrun₁) hue)
-  | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ =>
+  | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+  | directSetAddress _ | directLearn4 _ _ _ =>
     simp [linkConfigRfc, Machines.Rfc.ofSteps] at hue
 
 /-- `Link.resolving_v6` preserves `DisabledV6EthConfigRel c₀` and appends the

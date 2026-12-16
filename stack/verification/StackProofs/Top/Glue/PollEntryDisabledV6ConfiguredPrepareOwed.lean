@@ -81,7 +81,7 @@ theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
       by_cases hz : s1.owed_len = 0#usize
       · exact .idle hz hnot_due
       · exact .owed hz))
-  have body1 : DisabledV6EthConfigRelBody c₀ s1 (l ++ es_t.map LinkConfigEv.normal) h ⟨cs.broadcasts, q1⟩ := by
+  have body1 : DisabledV6EthConfigRelBody c₀ s1 (l ++ es_t.map LinkConfigEv.normal) h { cs with state := q1 } := by
     simpa only [List.append_nil] using body.extend_normal hrun_t (xs := [])
       (by simp [Machines.Calls.tookBelow, List.flatMap_eq_nil_iff]; intro e he; exact (hsil_t e he).1)
       (by simp [Machines.Calls.tookAbove, List.flatMap_eq_nil_iff]; intro e he; exact (hsil_t e he).2.1)
@@ -94,7 +94,7 @@ theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
       rcases (hsil_t e he).2.2.2.2 with hnone | hsome
       · rw [hnone] at ht0; cases ht0
       · rw [hsome] at ht0; exact Option.some.inj ht0.symm
-  refine ⟨none, s1, es_t.map LinkConfigEv.normal, hprep, ⟨⟨cs.broadcasts, q1⟩, body1⟩, hat1,
+  refine ⟨none, s1, es_t.map LinkConfigEv.normal, hprep, ⟨{ cs with state := q1 }, body1⟩, hat1,
     (fun _ hc => by cases hc), ?_⟩
   intro _
   refine ⟨disabledV6EthConfig_onTime body1.runs body1.inv _ _,
@@ -119,7 +119,7 @@ theorem disabledV6EthConfigRel_prepare_held {c₀ : _root_.Link.Calls.Config}
     change (shadowState q1).nd.owedUp = []
     rw [inv1.shadow.owed_up_eq, show (shadowLink s1).owed_up_len = 0#usize from hup0]
     simp [ringElems]
-  exact ⟨⟨cs.broadcasts, q1⟩, body1.runs, ⟨⟨hq_owed_nil, inv1.fresh⟩, hq_up_nil, inv1.q_missed_false,
+  exact ⟨{ cs with state := q1 }, body1.runs, ⟨⟨hq_owed_nil, inv1.fresh⟩, hq_up_nil, inv1.q_missed_false,
     fun hc => by rw [inv1.q_ipv6_disabled] at hc; cases hc⟩⟩
 
 /-- Non-empty ARP reply queue (`s1.owed_len ≠ 0#usize`) branch of `MeetsRfc.prepare`. -/
@@ -166,7 +166,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
     have hprep : linkLayer.prepare s now = ok (some ⟨MIN_FRAME, (), 0#usize⟩, s1) :=
       (LinkEffect.prepare_effect Mem s now _ s1).mpr
         (.owed hsettle hdef h0 (mem_owed_ref s1.owed) (by rw [← hitem_c]; exact hitem) post_len.run)
-    have body1 : DisabledV6EthConfigRelBody c₀ s1 (l ++ es_t.map LinkConfigEv.normal) h ⟨cs.broadcasts, q1⟩ := by
+    have body1 : DisabledV6EthConfigRelBody c₀ s1 (l ++ es_t.map LinkConfigEv.normal) h { cs with state := q1 } := by
       simpa only [List.append_nil] using body.extend_normal hrun_t (xs := [])
         (by simp [Machines.Calls.tookBelow, List.flatMap_eq_nil_iff]; intro e he; exact (hsil_t e he).1)
         (by simp [Machines.Calls.tookAbove, List.flatMap_eq_nil_iff]; intro e he; exact (hsil_t e he).2.1)
@@ -260,10 +260,10 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
           have hwr_eq : Link.write_arp Mem s2 arp out = Link.write_arp Mem (shadowLink s1) arp out := by rw [hs2_f]; rfl
           rw [hwr_eq, post_rep.run, Std.bind_ok]
         refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s1, es_t.map LinkConfigEv.normal, hprep,
-          ⟨⟨cs.broadcasts, q1⟩, body1⟩, hat1, ?_, fun hc => by cases hc⟩
+          ⟨{ cs with state := q1 }, body1⟩, hat1, ?_, fun hc => by cases hc⟩
         intro hd hhd; cases hhd
         refine ⟨by rw [h60]; omega, by rw [h60]; omega, disabledV6EthConfig_onTime body1.runs body1.inv _ _, ?_, ?_,
-          disabledV6EthConfigRel_deferred _ (by rw [hs1_now]; exact hnow_le_now1) ⟨⟨cs.broadcasts, q1⟩, body1⟩⟩
+          disabledV6EthConfigRel_deferred _ (by rw [hs1_now]; exact hnow_le_now1) ⟨{ cs with state := q1 }, body1⟩⟩
         · intro out hout_len
           obtain ⟨out', r, post_rep, hemit_real⟩ := hemit_any out (by rw [h60] at hout_len; exact hout_len)
           have hst_rep : _root_.Link.Calls.Step c q1 (.station (.reply r (out'.val.map _root_.Link.ofWire))) q2 :=
@@ -276,7 +276,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
             (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
             (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading]) inv2
           exact ⟨s2, out', [.normal (.station (.reply r (out'.val.map _root_.Link.ofWire)))], hemit_real,
-            by dsimp only; rw [h60]; exact post_rep.out_len, ⟨⟨cs.broadcasts, q2⟩, body2⟩,
+            by dsimp only; rw [h60]; exact post_rep.out_len, ⟨{ cs with state := q2 }, body2⟩,
             (fun e he t' ht' => by simp at he; subst he; simp [linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht'),
             disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
         · intro f
@@ -304,7 +304,7 @@ theorem disabledV6EthConfigRel_prepare_owed {c₀ : _root_.Link.Calls.Config}
             (by simp [Machines.Calls.tookAbove, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
             (by simp [Machines.Calls.ups, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
             (by simp [Machines.Calls.downs, ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading]) inv2
-          exact ⟨s2, [.normal ev], huns_real, ⟨⟨cs.broadcasts, q2⟩, body2⟩,
+          exact ⟨s2, [.normal ev], huns_real, ⟨{ cs with state := q2 }, body2⟩,
             (fun e he t' ht' => by simp at he; subst he; simp [ev, linkConfigRfc, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.OwnRefused.time] at ht'),
             disabledV6EthConfig_onTime body2.runs body2.inv _ _⟩
 

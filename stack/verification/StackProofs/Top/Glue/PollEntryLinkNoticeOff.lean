@@ -300,7 +300,8 @@ theorem offNotices_linkConfigRuns {c₀ : Config} (hc : c₀.deviceMtu < 1280)
     cases ev with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>
       exact offNotices_step hstep.1 ih
-    | directSetIpv4Broadcasts _ => rw [hstep]; exact ih
+    | directSetIpv4Broadcasts _ | directSetAddress _ => rw [hstep]; exact ih
+    | directLearn4 _ _ _ => rw [hstep.2]; exact ih
 
 theorem no_six_notice_up_of_offNotices {c : Config} {q q' : State} {e : Ev}
     (st : Step c q e q') (h : OffNotices q.nd) :
@@ -380,7 +381,8 @@ theorem disabledV6EthConfigRel_hands_no_six_notices {c₀ : _root_.Link.Calls.Co
       | normal _ =>
         exact (no_six_notice_up_of_offNotices hst.1 (offNotices_linkConfigRuns hc hrun₁) _ hue).1
           (b.val.map _root_.Link.ofWire) m rfl
-      | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ =>
+      | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+      | directSetAddress _ | directLearn4 _ _ _ =>
         simp [linkConfigRfc, Machines.Rfc.ofSteps] at hue
   | Unreachable _ => trivial
   | Parameters p =>
@@ -394,7 +396,8 @@ theorem disabledV6EthConfigRel_hands_no_six_notices {c₀ : _root_.Link.Calls.Co
     cases ev with
     | normal _ =>
       exact (no_six_notice_up_of_offNotices hst.1 (offNotices_linkConfigRuns hc hrun₁) _ hue).2.1 _ rfl
-    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ =>
+    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+    | directSetAddress _ | directLearn4 _ _ _ =>
       simp [linkConfigRfc, Machines.Rfc.ofSteps] at hue
   | Address r =>
     have hx : Told.record (.Address r) ∈ ups h :=
@@ -407,7 +410,8 @@ theorem disabledV6EthConfigRel_hands_no_six_notices {c₀ : _root_.Link.Calls.Co
     cases ev with
     | normal _ =>
       exact (no_six_notice_up_of_offNotices hst.1 (offNotices_linkConfigRuns hc hrun₁) _ hue).2.2 _ rfl
-    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _ =>
+    | directAddress4 _ | directSetIpv4Broadcasts _ | directRequest6 _ _ _ _
+    | directSetAddress _ | directLearn4 _ _ _ =>
       simp [linkConfigRfc, Machines.Rfc.ofSteps] at hue
 
 

@@ -146,7 +146,7 @@ theorem stack_learn_neighbour4_link {c₀ : _root_.Link.Calls.Config} {before af
     after = before ∨
       (after.link.now = before.link.now ∧
         LinkConfigFacts c₀ { after.link with now := before.last_now }
-          ⟨cs.broadcasts, taughtState cs.state address mac before.last_now⟩) := by
+          { cs with state := taughtState cs.state address mac before.last_now }) := by
   unfold Stack.learn_neighbour4 at ran
   obtain ⟨⟨merged, link⟩, learned, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
