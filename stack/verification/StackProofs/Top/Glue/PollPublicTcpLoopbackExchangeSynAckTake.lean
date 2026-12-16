@@ -137,9 +137,8 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- The TCP call used to receive the bare-IP SYN-ACK emitted by the second poll.
-It updates the reached client slot and leaves the reached server slot intact. -/
-theorem bare_ip_loopback_take_syn_ack
+/-- Native SYN-ACK receipt with the additional row fields used by TCP output. -/
+theorem bare_ip_loopback_take_syn_ack_with_output_fields
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
     (bytes : Slice U8) (payload : bytes.val = p2.synAckFrame.val.drop 20) :
     ∃ (host3 : AppVecTcpHost) (clientAfter : LoopbackTcpRow),
@@ -154,7 +153,16 @@ theorem bare_ip_loopback_take_syn_ack
       clientAfter.incarnation.send.next = p1.synTx.next64 ∧
       clientAfter.incarnation.recv.next = p2.synAckTx.srvNext64 ∧
       clientAfter.incarnation.send.fin = .None ∧
-      clientAfter.send_buffer.len = 0#usize := by
+      clientAfter.send_buffer.len = 0#usize ∧
+      clientAfter.incarnation.send.iss = p1.synTx.iss64 ∧
+      clientAfter.incarnation.send.max = p1.synTx.next64 ∧
+      clientAfter.incarnation.ends =
+        { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+          local_port := clientPort, remote_port := serverPort } ∧
+      clientAfter.owes = true ∧
+      clientAfter.incarnation.agreed.receive_shift.val ≤ 14 ∧
+      clientAfter.recv_buffer = p1.synTx.rowAfter.recv_buffer ∧
+      clientAfter.send_buffer = p1.synTx.rowAfter.send_buffer := by
   obtain ⟨decoded, sg, _, decode, src, dst, _, _, _, _, _, decodedMss, _, _, _, segment,
     segmentSeq, segmentAck, segmentFlags, _, text, stamps, _, _⟩ :=
     loopback_syn_ack_decode_and_seg serverPort clientPort p2.synAckTx.srvIss32
@@ -267,7 +275,8 @@ theorem bare_ip_loopback_take_syn_ack
       good echo accepts rst syn room rowRun
   rw [bare] at afterOffered
   change after = offered at afterOffered
-  obtain ⟨_, _, state, send, recv, owesAck, _, _, _, _, _, _, _, _, _, _, _, sendBuf, _⟩ :=
+  obtain ⟨_, _, state, send, recv, owesAck, _, owes, _, _, _, _, _, receiveShift,
+    ends, _, recvBuf, sendBuf, _, _, _, _⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts bRef bMut eRef eMut
       { client with now := 0#u64 } decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted sg client.agreed.receive_shift ack shift lifted
@@ -285,10 +294,41 @@ theorem bare_ip_loopback_take_syn_ack
     rw [send]; exact ready.sendFin
   have sendEmpty : offered.send_buffer.len = 0#usize := by
     rw [sendBuf]; exact ready.sendBufLen
+  have iss : offered.incarnation.send.iss = p1.synTx.iss64 := by
+    rw [send]
+    exact p1.synTx.afterIss
+  have maximum : offered.incarnation.send.max = p1.synTx.next64 := by
+    rw [send]
+    exact p1.synTx.afterMax
   exact ⟨host3, after, received, clientAt, serverAt, afterOffered ▸ state, afterOffered ▸ owesAck,
     afterOffered ▸ una, afterOffered ▸ snext, afterOffered ▸ rnext, afterOffered ▸ fin,
-    afterOffered ▸ sendEmpty⟩
+    afterOffered ▸ sendEmpty, afterOffered ▸ iss, afterOffered ▸ maximum,
+    afterOffered ▸ ends.trans p1.synTx.afterEnds, afterOffered ▸ owes,
+    afterOffered ▸ receiveShift, afterOffered ▸ recvBuf, afterOffered ▸ sendBuf⟩
 
+/-- The TCP call used to receive the bare-IP SYN-ACK emitted by the second poll.
+It updates the reached client slot and leaves the reached server slot intact. -/
+theorem bare_ip_loopback_take_syn_ack
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
+    (bytes : Slice U8) (payload : bytes.val = p2.synAckFrame.val.drop 20) :
+    ∃ (host3 : AppVecTcpHost) (clientAfter : LoopbackTcpRow),
+      Tcp.take_with_mtu vecTcpMemory p2.ss2.tcp.host
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+        bytes .Taken false 0#u64 1500#u32 = ok (.Row 1#usize, host3) ∧
+      tcpRows.row host3.rows 1#usize = ok (some clientAfter) ∧
+      tcpRows.row host3.rows 0#usize = ok (some p2.synAckTx.serverAfter) ∧
+      clientAfter.incarnation.state = .Established ∧
+      clientAfter.incarnation.ack_owed = true ∧
+      clientAfter.incarnation.send.una = p1.synTx.next64 ∧
+      clientAfter.incarnation.send.next = p1.synTx.next64 ∧
+      clientAfter.incarnation.recv.next = p2.synAckTx.srvNext64 ∧
+      clientAfter.incarnation.send.fin = .None ∧
+      clientAfter.send_buffer.len = 0#usize := by
+  obtain ⟨host, client, take, clientRow, serverRow, state, ack, una, next, recv, fin, empty, _⟩ :=
+    bare_ip_loopback_take_syn_ack_with_output_fields p2 bytes payload
+  exact ⟨host, client, take, clientRow, serverRow, state, ack, una, next, recv, fin, empty⟩
+
+#print axioms bare_ip_loopback_take_syn_ack_with_output_fields
 #print axioms bare_ip_loopback_take_syn_ack
 
 end StackGlue.Poll
