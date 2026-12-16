@@ -34,6 +34,7 @@ structure NativeContrastFreshStack (before : Stack R0 MB0) (mtu : Usize) : Prop 
   noSix : before.ip.host.six.len = 0#usize
   capacity : stackV6Cap before.ip = 4
   ipMtu : before.ip.host.config.mtu = mtu
+  anyIpOff : before.ip.host.config.any_ip = false
   owed : Owes (ipMem R0 MB0) before.ip.host.icmp []
 
 /-- Read the native Link and IP facts at a successful fresh bare-IP constructor. -/
@@ -91,7 +92,7 @@ theorem native_contrast_fresh_stack (sources : fictionet_layer_link.Sources) (no
   refine ⟨by rw [linkEq]; exact noLink4, by rw [linkEq]; exact noLink6, broadcasts,
     by rw [linkMtu, castMtu], noIp4, by simp [cfgEq, initStackIpConfig, Routing.NONE], routes, bounds,
     by rw [ipEq, configuredProof.outEq]; exact noSix, ?_,
-    by rw [cfgEq]; rfl, inv.owed⟩
+    by rw [cfgEq]; rfl, by rw [cfgEq]; rfl, inv.owed⟩
   unfold stackV6Cap
   rw [addrLimit]
   rfl

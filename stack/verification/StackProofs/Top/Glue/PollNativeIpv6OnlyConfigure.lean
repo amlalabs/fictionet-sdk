@@ -207,6 +207,7 @@ structure NativeIpv6OnlyConfigure {R MB : Usize} (before after : Stack R MB)
   owed : Owes (ipMem R MB) after.ip.host.icmp []
   limit : after.ip.host.address_limits = before.ip.host.address_limits
   mtu : after.ip.host.config.mtu = before.ip.host.config.mtu
+  anyIp : after.ip.host.config.any_ip = before.ip.host.config.any_ip
 
 private theorem then_ok {A B : Type} {x : A} {call : Result A} {continuation : A → Result B}
     {out : Result B} (called : call = ok x) (continued : continuation x = out) :
@@ -390,21 +391,23 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
         (then_ok (revalidate_empty_owed ip1 before.last_now .V4 noneOwed) (then_ok slice6
           (then_ok configure6Run (then_ok copiedRun (then_ok sync rfl)))))))
   have configuredKeeps : ip1.host.address_limits = before.ip.host.address_limits ∧
-      ip1.host.config.mtu = before.ip.host.config.mtu := by
+      ip1.host.config.mtu = before.ip.host.config.mtu ∧
+      ip1.host.config.any_ip = before.ip.host.config.any_ip := by
     obtain ⟨_, call⟩ := IpEffect.configured_to_run _ _ _ configuredRun
     rw [call.outEq]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   have configure6Keeps : ip2.host.address_limits = ip1.host.address_limits ∧
-      ip2.host.config.mtu = ip1.host.config.mtu := by
+      ip2.host.config.mtu = ip1.host.config.mtu ∧
+      ip2.host.config.any_ip = ip1.host.config.any_ip := by
     unfold Ip.configure6 at configure6Run
     obtain ⟨⟨_, _⟩, _, apply⟩ := Library.bind_ok_inv configure6Run
     rw [IpLayerDropTo.native_apply6_field_frame (ipMem R MB) before.last_now apply]
-    exact ⟨rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl⟩
   have afterLink : after.link = linkOut := by
     have same := (copied_preserves_layers copiedRun).1
     dsimp only [after]
     split <;> exact same
-  refine ⟨after, ⟨run, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, afterLink⟩ <;> rw [afterIp]
+  refine ⟨after, ⟨run, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, afterLink⟩ <;> rw [afterIp]
   · exact bounds2
   · exact ip2Len
   · rw [← ip2Len, table, prefix6]
@@ -415,7 +418,8 @@ theorem native_configure_ipv6_only {R MB : Usize} (before : Stack R MB)
   · exact held
   · exact owed2
   · exact configure6Keeps.1.trans configuredKeeps.1
-  · exact configure6Keeps.2.trans configuredKeeps.2
+  · exact configure6Keeps.2.1.trans configuredKeeps.2.1
+  · exact configure6Keeps.2.2.trans configuredKeeps.2.2
 
 #print axioms native_addrs_valid_ipv6_only
 #print axioms native_configure_loop3_ipv6_disabled
