@@ -209,7 +209,7 @@ theorem loopback_native_fin_offer (host : AppVecTcpHost) (row : LoopbackTcpRow) 
 
 /-- The native client FIN replaces row 1 in the exact two- or three-row
 table and leaves the original server and optional listener unchanged. -/
-theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server client : LoopbackTcpRow)
+theorem loopback_native_client_fin_host_with_frame (host : AppVecTcpHost) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) (fields : LoopbackFinOperativeReady client)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (turn : host.turn = loopbackEchoClientTurn extra)
@@ -221,6 +221,7 @@ theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server
       seq.wire client.incarnation.send.next = ok sequence ∧
       seq.wire client.incarnation.recv.next = ok acknowledgment ∧
       sent.incarnation.send.fin = .Sent client.incarnation.send.next ∧ sent.owes = false ∧
+      LoopbackFinSentReadback client sent ∧
       (client.incarnation.timers.retransmit = seq.FAR →
         0#u64 < client.incarnation.timers.time_wait → 0#u64 < client.incarnation.timers.idle →
         0#u64 < rtoMs client → 0#u64 < sent.incarnation.timers.wake) ∧
@@ -282,8 +283,8 @@ theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server
     simpa [loopbackAckIpSend, loopbackSynIpSend, loopbackHdr20IpSend, PROTOCOL_eq] using loopback_send_of_with_ack
   have prepare := loopback_echo_host_prepare_request host chosen client 1#usize 20#usize loopbackHdr20IpSend
     choose rfl clientAt coldClear request
-  obtain ⟨_, sent, send, _, _, _, _, fin, _, noOwes, _, _, _, _, _, _, _, _, _, positiveWake⟩ :=
-    loopback_native_fin_sent_with_wake client 8186#u16 fields.state fields.sendEmpty fields.drainedUna fields.drainedMax
+  obtain ⟨_, sent, send, _, _, _, _, fin, _, noOwes, _, _, _, _, _, _, _, _, _, positiveWake, sentReadback⟩ :=
+    loopback_native_fin_sent_with_frame client 8186#u16 fields.state fields.sendEmpty fields.drainedUna fields.drainedMax
       fields.seqBound fields.pastIss fields.resend fields.noPathRetry fields.keepAlive fields.reset fields.idle
       coldClear fields.receiveShift fields.recvEdge
   obtain ⟨sequence, seqWire, _⟩ := TcpEffect.wire_exists client.incarnation.send.next
@@ -293,7 +294,7 @@ theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server
       (idleTimer : 0#u64 < client.incarnation.timers.idle) (rto : 0#u64 < rtoMs client) :
       0#u64 < sent.incarnation.timers.wake :=
     positiveWake retrans timeWait idleTimer fields.wake rto
-  refine ⟨sent, sequence, acknowledgment, seqWire, ackWire, fin, noOwes, wakeAfter, prepare, ?_⟩
+  refine ⟨sent, sequence, acknowledgment, seqWire, ackWire, fin, noOwes, sentReadback, wakeAfter, prepare, ?_⟩
   intro out outLen
   obtain ⟨built, out', _, planEq, hdrEq, build, write, writtenLen, _, _, _, _, _, _, _,
     seq', ack', seqRun, ackRun, encoded⟩ :=
@@ -316,6 +317,38 @@ theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server
   dsimp only at emit
   rw [table] at emit
   cases extra <;> exact emit
+
+/-- The original operative host FIN runner. -/
+theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server client : LoopbackTcpRow)
+    (extra : Option LoopbackTcpRow) (fields : LoopbackFinOperativeReady client)
+    (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (clock : host.clock = 0#u64) (turn : host.turn = loopbackEchoClientTurn extra)
+    (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
+    (serverWake : 0#u64 < server.incarnation.timers.wake) (serverQuiet : server.owes = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    let chosen := loopbackFinPrepared host client 1#usize
+    ∃ (sent : LoopbackTcpRow) (sequence acknowledgment : U32),
+      seq.wire client.incarnation.send.next = ok sequence ∧
+      seq.wire client.incarnation.recv.next = ok acknowledgment ∧
+      sent.incarnation.send.fin = .Sent client.incarnation.send.next ∧ sent.owes = false ∧
+      (client.incarnation.timers.retransmit = seq.FAR →
+        0#u64 < client.incarnation.timers.time_wait → 0#u64 < client.incarnation.timers.idle →
+        0#u64 < rtoMs client → 0#u64 < sent.incarnation.timers.wake) ∧
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+        ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
+      ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+          ok ({ chosen with
+            rows := loopbackTcpRowsOf server sent extra
+            turn := loopbackEchoClientTurn extra
+            prepared := .Nothing }, out') ∧
+        out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
+          (TcpSegmentRfc.netOf client.incarnation.ends.network)
+          (TcpSegmentRfc.segOf (loopbackFinOutgoing client sequence acknowledgment) [] []) := by
+  obtain ⟨sent, sequence, acknowledgment, seqWire, ackWire, fin, owes, _, wake, prepare, emit⟩ :=
+    loopback_native_client_fin_host_with_frame host server client extra fields rows clock turn owed deferred
+      serverWake serverQuiet spareQuiet
+  exact ⟨sent, sequence, acknowledgment, seqWire, ackWire, fin, owes, wake, prepare, emit⟩
 
 theorem loopback_native_client_fin_host_with_wake (host : AppVecTcpHost) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) (fields : LoopbackFinReady client)
@@ -375,6 +408,7 @@ theorem loopback_native_client_fin_host (host : AppVecTcpHost) (server client : 
       serverWake serverQuiet spareQuiet
   exact ⟨sent, sequence, acknowledgment, seqWire, ackWire, fin, owns, prepare, emit⟩
 
+#print axioms loopback_native_client_fin_host_with_frame
 #print axioms loopback_native_client_fin_host_operative
 #print axioms loopback_native_client_fin_host_with_wake
 #print axioms loopback_native_fin_candidate

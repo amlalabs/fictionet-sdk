@@ -57,6 +57,7 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
   config : socketsAfter.config_gen = ifcAfter.stack.config_gen
   udp : socketsAfter.udp = ss.udp
   sentFin : sent.incarnation.send.fin = .Sent client.incarnation.send.next
+  sentReadback : LoopbackFinSentReadback (loopbackClientCloseRow client) sent
   sentOwes : sent.owes = false
   sentWake : 0#u64 < sent.incarnation.timers.wake
   frameLength : frame.length = 40
@@ -110,7 +111,7 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
   have close := loopback_native_client_close ss server client extra handle entry last.rows entryAt lookup
     established owned noFin ready.idle ready.sendEmpty noReports clock tcpNow ready.now
   obtain ⟨sent, sequence, acknowledgment, sequenceWire, acknowledgmentWire, fin, sentOwes,
-    wakeAfter, prepare, emit⟩ := loopback_native_client_fin_host_operative closed.tcp.host server queued
+    sentReadback, wakeAfter, prepare, emit⟩ := loopback_native_client_fin_host_with_frame closed.tcp.host server queued
       extra ready rfl clock turn owed deferred serverWake serverQuiet spareQuiet
   have wake : 0#u64 < sent.incarnation.timers.wake := wakeAfter retrans timeWait idleTimer rto
   let chosen := loopbackFinPrepared closed.tcp.host queued 1#usize
@@ -169,7 +170,7 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
     count := rfl, pending, room, quiet, prepared := rfl
     owed, deferred, mtu := rfl, clock, cookie := rfl, turn := rfl
     reports, now, changed := unchanged, config := synced, udp := rfl
-    sentFin := fin, sentOwes, sentWake := wake
+    sentFin := fin, sentReadback, sentOwes, sentWake := wake
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto
     source := src, destination := dst, payload, sequenceWire, acknowledgmentWire }⟩
 

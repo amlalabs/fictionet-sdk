@@ -91,9 +91,40 @@ private theorem fin_offer_unchanged (row : LoopbackTcpRow) (window : U16)
   have native := (offered_effect bRef bMut eRef eMut row window _).2 (.offered shift receiveEdge sameMax)
   rwa [receiveSame] at native
 
+/-- The control-only FIN send records one sequence number and its packet
+history. This frame names the fields native output can change. -/
+structure LoopbackFinSentReadback (before after : LoopbackTcpRow) : Prop where
+  row : after = { before with
+    incarnation := { before.incarnation with
+      state := after.incarnation.state
+      ack_owed := false
+      last_ack_sent := before.incarnation.recv.next
+      send := { before.incarnation.send with
+        next := after.incarnation.send.next
+        max := after.incarnation.send.max
+        fin := after.incarnation.send.fin }
+      recv := { before.incarnation.recv with unacknowledged := 0#u8 }
+      timers := after.incarnation.timers
+      retrans := after.incarnation.retrans
+      karn := after.incarnation.karn }
+    flight := after.flight
+    owes := false }
+  state : after.incarnation.state =
+    (match before.incarnation.state with | .CloseWait => conn.State.LastAck | _ => conn.State.FinWait1)
+  step : after.incarnation.send.max.val = before.incarnation.send.next.val + 1
+  nextMax : after.incarnation.send.next = after.incarnation.send.max
+  una : after.incarnation.send.una = before.incarnation.send.una
+  fin : after.incarnation.send.fin = .Sent before.incarnation.send.next
+  flightCall : flight.Flight.record_fin eRef eMut before.flight 20#u64 false = ok after.flight
+  r1 : after.incarnation.retrans.r1_advised = before.incarnation.retrans.r1_advised ∨
+    after.incarnation.retrans.r1_advised = false
+  persist : after.incarnation.timers.persist = seq.FAR
+  timeWait : after.incarnation.timers.time_wait = before.incarnation.timers.time_wait
+  idleTimer : after.incarnation.timers.idle = before.incarnation.timers.idle
+
 /-- Commit a native FIN transmission at time zero. The FIN occupies one
 sequence number even though its transmitted text is empty. -/
-theorem loopback_native_fin_sent_with_wake (row : LoopbackTcpRow) (window : U16)
+theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16)
     (state : row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .CloseWait)
     (empty : row.send_buffer.len = 0#usize)
     (drainedUna : row.incarnation.send.una = row.incarnation.send.next)
@@ -128,7 +159,8 @@ theorem loopback_native_fin_sent_with_wake (row : LoopbackTcpRow) (window : U16)
       (row.incarnation.timers.retransmit = seq.FAR →
         0#u64 < row.incarnation.timers.time_wait → 0#u64 < row.incarnation.timers.idle →
         0#u64 < row.incarnation.timers.wake → 0#u64 < rtoMs row →
-        0#u64 < sent.incarnation.timers.wake) := by
+        0#u64 < sent.incarnation.timers.wake) ∧
+      LoopbackFinSentReadback row sent := by
   let plan := loopbackFinPlan row
   let seqNo := row.incarnation.send.next
   let built : output.Built := { plan, header := 20#usize, window }
@@ -302,7 +334,7 @@ theorem loopback_native_fin_sent_with_wake (row : LoopbackTcpRow) (window : U16)
   refine ⟨endSeq, sentFinalRow sent9 false, sendRun, endValue, ?_⟩
   rw [finalEq]
   refine ⟨next9, by rw [send9]; exact preMax, by rw [send9]; exact preUna,
-    fin9, ?_, rfl, ack9, ackTimer9, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    fin9, ?_, rfl, ack9, ackTimer9, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change sent9.incarnation.state = nextState
     rw [state9, karnInc]
   · rw [recvNext9, karnInc]
@@ -398,6 +430,104 @@ theorem loopback_native_fin_sent_with_wake (row : LoopbackTcpRow) (window : U16)
     · exact settledWake
     · rwa [wake8]
 
+  · refine {
+      row := ?_
+      state := by change sent9.incarnation.state = nextState; rw [state9, karnInc]
+      step := by rw [show sent9.incarnation.send.max = endSeq by rw [send9]; exact preMax]; exact endValue
+      nextMax := by rw [send9, preNext, preMax]
+      una := by rw [send9]; exact preUna
+      fin := fin9
+      flightCall := by
+        change flight.Flight.record_fin eRef eMut row.flight 20#u64 false = ok sent9.flight
+        rw [flight9, karnFlight]
+        exact flightRun
+      r1 := ?_
+      persist := ?_
+      timeWait := ?_
+      idleTimer := ?_ }
+    · dsimp only [sent9]
+      split <;> rcases karnShape with h | h <;>
+        simp only [settled, sent8, sent6, pre, h, stateRow, flagRow]
+    · have arm : (sentArmFields row pre pre plan endSeq 0#u64 rto timer1).retrans.r1_advised =
+          pre.incarnation.retrans.r1_advised ∨
+        (sentArmFields row pre pre plan endSeq 0#u64 rto timer1).retrans.r1_advised = false := by
+        unfold sentArmFields
+        dsimp only
+        split
+        · cases pre.incarnation.retrans.first_handoff with
+          | None =>
+            simp only [Bool.false_eq_true, ↓reduceIte]
+            split
+            · exact Or.inr rfl
+            · exact Or.inl rfl
+          | Deferred =>
+            simp only [↓reduceIte]
+            exact Or.inl True.intro
+        · split
+          · split <;> exact Or.inl rfl
+          · exact Or.inl rfl
+      have keep : pre.incarnation.retrans.r1_advised = row.incarnation.retrans.r1_advised := by
+        change karn.incarnation.retrans.r1_advised = _
+        rw [karnInc]
+      rw [keep] at arm
+      dsimp only [sent9]
+      split <;> exact arm
+    · have persist : sentPersistNoArm sent6 0#u64 = seq.FAR := by
+        unfold sentPersistNoArm
+        by_cases h : sent6.incarnation.timers.persist = seq.FAR <;> simp [h]
+      dsimp only [sent9]
+      split <;> exact persist
+    · have keep : karn.incarnation.timers.time_wait = row.incarnation.timers.time_wait := by rw [karnInc]
+      dsimp only [sent9]
+      split <;> exact keep
+    · have keep : karn.incarnation.timers.idle = row.incarnation.timers.idle := by rw [karnInc]
+      dsimp only [sent9]
+      split <;> exact keep
+
+/-- Native FIN output with the original wake and sequence receipt. -/
+theorem loopback_native_fin_sent_with_wake (row : LoopbackTcpRow) (window : U16)
+    (state : row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .CloseWait)
+    (empty : row.send_buffer.len = 0#usize)
+    (drainedUna : row.incarnation.send.una = row.incarnation.send.next)
+    (drainedMax : row.incarnation.send.max = row.incarnation.send.next)
+    (seqBound : row.incarnation.send.next.val + 1 ≤ U64.max)
+    (pastIss : row.incarnation.send.iss < row.incarnation.send.next)
+    (resend : row.incarnation.resend = .No)
+    (noPathRetry : row.flight.retry_end = 0#u64)
+    (keepAlive : row.incarnation.keep_alive_owed = .No)
+    (reset : row.reset = .None)
+    (idle : row.incarnation.idle = .Off)
+    (warm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
+    (receiveShift : row.incarnation.agreed.receive_shift = 0#u8)
+    (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + window.val) :
+    let built : output.Built := { plan := loopbackFinPlan row, header := 20#usize, window }
+    ∃ endSeq sent,
+      output.Conn.sent bRef bMut eRef eMut row built 0#u64 = ok sent ∧
+      endSeq.val = row.incarnation.send.next.val + 1 ∧
+      sent.incarnation.send.next = endSeq ∧ sent.incarnation.send.max = endSeq ∧
+      sent.incarnation.send.una = row.incarnation.send.una ∧
+      sent.incarnation.send.fin = .Sent row.incarnation.send.next ∧
+      sent.incarnation.state =
+        (match row.incarnation.state with | .CloseWait => conn.State.LastAck | _ => conn.State.FinWait1) ∧
+      sent.owes = false ∧
+      sent.incarnation.ack_owed = false ∧ sent.incarnation.timers.ack = seq.FAR ∧
+      sent.incarnation.recv.next = row.incarnation.recv.next ∧
+      sent.incarnation.recv.edge = row.incarnation.recv.edge ∧
+      sent.send_buffer = row.send_buffer ∧ sent.recv_buffer = row.recv_buffer ∧
+      sent.generation = row.generation ∧ sent.orphaned = row.orphaned ∧
+      (sent.flight.capacity ≠ 0#usize →
+        sent.flight.fin_packet_len = 20#u64 ∧ sent.flight.retry_fin = false) ∧
+      (row.incarnation.timers.retransmit = seq.FAR →
+        0#u64 < row.incarnation.timers.time_wait → 0#u64 < row.incarnation.timers.idle →
+        0#u64 < row.incarnation.timers.wake → 0#u64 < rtoMs row →
+        0#u64 < sent.incarnation.timers.wake) := by
+  obtain ⟨endSeq, sent, run, endVal, next, max, una, fin, sentState, owes, ack, ackTimer,
+    recvNext, recvEdge, sendRing, recvRing, gen, owned, flight, wake, _⟩ :=
+    loopback_native_fin_sent_with_frame row window state empty drainedUna drainedMax seqBound pastIss resend
+      noPathRetry keepAlive reset idle warm receiveShift recvEdge
+  exact ⟨endSeq, sent, run, endVal, next, max, una, fin, sentState, owes, ack, ackTimer,
+    recvNext, recvEdge, sendRing, recvRing, gen, owned, flight, wake⟩
+
 /-- Native FIN send and exact sequence and storage readback. -/
 theorem loopback_native_fin_sent (row : LoopbackTcpRow) (window : U16)
     (state : row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .CloseWait)
@@ -438,6 +568,7 @@ theorem loopback_native_fin_sent (row : LoopbackTcpRow) (window : U16)
   exact ⟨endSeq, sent, run, endValue, next, max, una, fin, state', owes, ack, timer, recvNext,
     recvEdge', sendBuffer, recvBuffer, generation, orphaned, flight⟩
 
+#print axioms loopback_native_fin_sent_with_frame
 #print axioms loopback_native_fin_sent_with_wake
 #print axioms loopback_native_fin_sent
 
