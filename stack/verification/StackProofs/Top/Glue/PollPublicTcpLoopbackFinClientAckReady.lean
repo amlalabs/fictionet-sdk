@@ -66,6 +66,12 @@ structure LoopbackFirstFinClientAckFields (sent : LoopbackTcpRow) : Prop where
   reportsPending : sent.reports.pending = false
   recvFin : sent.incarnation.recv.fin = false
   recvEdge : sent.incarnation.recv.edge.val = sent.incarnation.recv.next.val + 8186
+  recvCap : sent.recv_buffer.storage.val.length = 8192
+  recvLen : sent.recv_buffer.len = 0#usize
+  receiveShift : sent.incarnation.agreed.receive_shift = 0#u8
+  sendMss : sent.incarnation.agreed.send_mss = 1460#u64
+  network : sent.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+  checksum : TxChecksumAndMtuOk sent
   agreedEcn : sent.incarnation.agreed.ecn = .Off
   reset : sent.reset = .None
   resend : sent.incarnation.resend = .No
@@ -220,6 +226,12 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
     reportsPending := by rw [frame.row]; exact echo.receiverNoReports
     recvFin := by rw [frame.row]; exact native.recvFin
     recvEdge := by rw [frame.row]; exact fields.edge
+    recvCap := by rw [frame.row]; exact fields.recvCap
+    recvLen := by rw [frame.row]; rfl
+    receiveShift := by rw [frame.row]; exact fields.receiveShift
+    sendMss := by rw [frame.row]; exact fields.sendMss
+    network := by rw [frame.row]; exact fields.network
+    checksum := by rw [frame.row]; exact fields.checksum
     agreedEcn := by rw [frame.row]; exact native.agreedEcn
     reset := by rw [frame.row]; exact fields.reset
     resend := by rw [frame.row]; exact fields.resend

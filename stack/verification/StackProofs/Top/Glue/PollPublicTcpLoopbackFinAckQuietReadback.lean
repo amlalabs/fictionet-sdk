@@ -53,6 +53,9 @@ structure LoopbackFinWaitTwoAckReadback (before after : LoopbackTcpRow) : Prop w
   recvRing : after.recv_buffer = before.recv_buffer
   agreed : after.incarnation.agreed = before.incarnation.agreed
   ends : after.incarnation.ends = before.incarnation.ends
+  txSum : after.incarnation.tx_base_sum = before.incarnation.tx_base_sum
+  txMax : after.incarnation.tx_max_len = before.incarnation.tx_max_len
+  coldTxFalse : coldTx after = false
   now : after.now = before.now
   idle : after.incarnation.idle = .Off
   lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
@@ -142,6 +145,9 @@ private structure ClientFinAdvanceReadback (before out : LoopbackTcpRow) : Prop 
   recvRing : out.recv_buffer = before.recv_buffer
   agreed : out.incarnation.agreed = before.incarnation.agreed
   ends : out.incarnation.ends = before.incarnation.ends
+  txSum : out.incarnation.tx_base_sum = before.incarnation.tx_base_sum
+  txMax : out.incarnation.tx_max_len = before.incarnation.tx_max_len
+  coldTxFalse : coldTx out = false
   now : out.now = before.now
   idle : out.incarnation.idle = .Off
   lastKeepAlive : out.incarnation.last_keep_alive = before.incarnation.last_keep_alive
@@ -191,8 +197,8 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
     (advance_una_eq bRef bMut eRef eMut (loopbackPredictedFinAckInput row seg 8185#u64) ack seg.stamps).symm.trans advance
   have exactRow := Result.ok_injective (facts.1.symm.trans inner)
   subst actual
-  rcases facts with ⟨_, state, flightPost, ackOwed, _, _, idle, keepAlive, _, _, _, _, _, now, _, _, _,
-    ends, _, _, agreed, ackTimer, timeWait, persist, idleTimer, wake, iss, una, next, max, window, _, wl2,
+  rcases facts with ⟨_, state, flightPost, ackOwed, _, _, idle, keepAlive, _, _, cold, _, _, now, _, _, _,
+    ends, txSum, txMax, agreed, ackTimer, timeWait, persist, idleTimer, wake, iss, una, next, max, window, _, wl2,
     _, fin, _, _, _, _, recv, _, _, _, _, _, _, _, _, reset, _, _, _, _, _, _, _, gen, _, _, _, _, _, _, _, reports, _⟩
   have ackClock := ackTimer.trans before.ackTimer
   have twClock := timeWait.trans before.timeWait
@@ -228,7 +234,17 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
     change out.incarnation.send.next = (if row.incarnation.send.next < ack then ack else row.incarnation.send.next) at next
     rw [next, ready.sendNext]
     split <;> rfl
-  exact ⟨state, una, sendNext, max, window.trans before.window, wl2, fin, iss, recv, rings.1, agreed, ends,
+  have coldTxFalse : coldTx out = false := by
+    apply Bool.eq_false_of_not_eq_true
+    intro tx
+    have projected := congrArg UScalar.val warm
+    rw [UScalar.val_and] at projected
+    apply cold.1 tx
+    have keep : out.incarnation.cold_mask.val &&& planNewColdMask.val &&& conn.COLD_TX.val =
+        out.incarnation.cold_mask.val &&& conn.COLD_TX.val := by
+      rw [Nat.and_assoc, show planNewColdMask.val &&& conn.COLD_TX.val = conn.COLD_TX.val by rw [planNewColdMask_eq, conn.COLD_TX_val]; decide]
+    rw [← keep, projected, show (0#u8 : U8).val = 0 by rfl, Nat.zero_and]
+  exact ⟨state, una, sendNext, max, window.trans before.window, wl2, fin, iss, recv, rings.1, agreed, ends, txSum, txMax, coldTxFalse,
     now, idle.trans before.idle, last, reports, reset.trans before.reset, owner.trans before.owned, gen,
     positive, ackOwed.trans before.ackOwed, ackClock, persistClock, twClock, idleClock,
     keepAlive.trans before.keepAlive, resend.trans before.resend, warm, retry⟩
@@ -291,6 +307,13 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
     have values := congrArg UScalar.val same
     rw [ready.unitFlight] at values
     omega
+  have coldKept : coldTx after = coldTx z := by
+    rw [shape]
+    unfold coldTx conn.Conn.tos conn.Conn.hop_limit conn.Conn.ecn conn.Conn.agreed conn.Conn.send_cold
+      conn.Conn.congestion conn.Conn.state conn.Conn.send
+    dsimp only [afterAckFinWait2, adjusted]
+    rw [wait, actual.sendWindow]
+    rfl
   exact {
     quiet := {
       state := afterState
@@ -315,6 +338,9 @@ theorem loopback_native_first_fin_ack_quiet (row : LoopbackTcpRow) (seg : arrive
     recvRing := by rw [shape]; exact actual.recvRing
     agreed := by rw [shape]; exact actual.agreed
     ends := by rw [shape]; exact actual.ends
+    txSum := by rw [shape]; exact actual.txSum
+    txMax := by rw [shape]; exact actual.txMax
+    coldTxFalse := coldKept.trans actual.coldTxFalse
     now := by rw [shape]; exact actual.now
     idle := by rw [shape]; exact actual.idle
     lastKeepAlive := by rw [shape]; exact actual.lastKeepAlive
