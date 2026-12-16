@@ -53,7 +53,7 @@ theorem IpRecoveredPollRel.configure
     ∃ added, IpConfiguredPostCommit before addrs6 addrs6Len routing out ∧
       IpRecoveredPollRel hosts ctor out.ip (log ++ added) history := by
   obtain ⟨_, _, _, _, _, _, _, _, recovered⟩ := live
-  obtain ⟨added, post, kept⟩ := configured_commit_recovers_ip_control run recovered
+  obtain ⟨_, added, post, kept⟩ := configured_commit_recovers_ip_control run recovered
   exact ⟨added, post, _, _, _, _, _, _, _, _, kept⟩
 
 /-- A native acquisition command records the requested enabled bit in both
