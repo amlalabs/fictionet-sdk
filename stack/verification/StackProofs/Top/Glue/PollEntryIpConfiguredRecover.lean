@@ -38,23 +38,18 @@ theorem configured_commit_recovers_ip_control
     (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 before.ip g₂ h₂ q) :
     let c' : Config :=
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-          routerOf out.ip.host.six.router⟩ }
-    ∃ es₂,
+    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) []
-        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂ q' := by
-  intro c' q'
-  obtain ⟨es₂, _, _, _, rel', post, -, -, -⟩ := stack_configure_post_commit_fields hcfg live.rel
-  obtain ⟨_, hOwedLegacy, -⟩ := stack_configure_post_commit_native hcfg live.inv.bounds live.inv.owed
-  refine ⟨es₂, post, {
+      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddrs6 out.ip)
+        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
+        (configuredState q out.ip (stages.rechecked q.owed)) := by
+  intro c'
+  obtain ⟨stages, es₂, _, _, body, post, -⟩ := stack_configure_post_commit_fields hcfg live.rel
+  obtain ⟨_, owes⟩ := stack_configure_post_commit_native stages live.inv.bounds live.inv.owed
+  have rel' : IpConfigRel hosts ctor out.ip (g₂ ++ es₂) h₂ := ⟨_, _, body⟩
+  exact ⟨stages, es₂, post, {
     rel := rel'
-    inv := ipConfiguredInv_of_post_commit live.inv post hOwedLegacy
+    inv := ipConfiguredInv_of_post_commit live.inv stages post owes
     entries := live.entries
     clock := ipConfigRel_clock rel'
     aged := by show q.aged = out.ip.host.now.val; rw [post.aux.stable.2.2.2.2.1]; exact live.aged }⟩
@@ -74,23 +69,18 @@ theorem configured_commit_recovers_ip_control_of_stable
     (hStable : body.mode = .stable c e4 e6 g4 g6 atIp owedEq) :
     let c' : Config :=
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-          routerOf out.ip.host.six.router⟩ }
-    ∃ es₂,
+    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) []
-        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂ q' :=
+      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddrs6 out.ip)
+        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
+        (configuredState q out.ip (stages.rechecked q.owed)) :=
   configured_commit_recovers_ip_control hcfg
     (IpConfiguredControlAt.of_ipConfigRel_stable (atIp := atIp) (owedEq := owedEq) body hStable)
 
 /-- Direct recovery entry from a `.staged` `IpConfigRelBody` once a full native
-`Stack.configure` commit completes (preserving staged mode until commit, needing
-only `IpConfigAuxPreserved baseIp before.ip` and wire length/TOS bounds on `liveOwed`). -/
+`Stack.configure` commit completes. The staged relation does not say what the state
+`before` has of the IPv6 table and the IPv4 path MTUs, which a configuration keeps, so
+two premises do. -/
 theorem configured_commit_recovers_ip_control_of_staged
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
@@ -106,33 +96,34 @@ theorem configured_commit_recovers_ip_control_of_staged
     (body : IpConfigRelBody hosts ctor before.ip g₂ h₂ q liveOwed)
     (_hStaged : body.mode = .staged baseC baseE4 baseE6 g4 g6 baseIp baseAt hSt hb ho)
     (hAuxBase : IpConfigAuxPreserved baseIp before.ip)
+    (hPmtu4 : before.ip.host.has_pmtu4 = baseIp.host.has_pmtu4 ∧ before.ip.host.pmtu4 = baseIp.host.pmtu4)
+    (hSixMtu : SomeUnique before.ip.host.six → 1280 ≤ baseC.mtu.val)
     (hOwedWire : ∀ f ∈ liveOwed, f.bytes.length ≤ baseC.mtu.val ∧ f.tos = 0) :
     let c' : Config :=
       { baseC with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := liveOwed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-          routerOf out.ip.host.six.router⟩ }
-    ∃ es₂,
+    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
-      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) []
-        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂ q' := by
-  intro c' q'
-  obtain ⟨es₂, body', post, -⟩ := stack_configure_post_commit_body hcfg body
+      IpConfiguredControlAt hosts ctor c' (liveAddrs4 out.ip) (liveAddrs6 out.ip)
+        (liveRoutes4 out.ip) (liveRoutes6 out.ip) g4 g6 out.ip (g₂ ++ es₂) h₂
+        (configuredState q out.ip (stages.rechecked liveOwed)) := by
+  intro c'
+  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
+  obtain ⟨es₂, body', post⟩ := stack_configure_post_commit_body stages body
   have hAuxAll : IpConfigAuxPreserved baseIp out.ip := hAuxBase.trans post.aux
   have hPay4 : out.ip.host.payload_max.1.val = baseIp.host.config.mtu.val - 20 := by
     rw [post.payloadMax4, hAuxBase.mtuEq]
   have hPay6 : out.ip.host.payload_max.2.val = min (IpLayerPmtu.hostMtu6 baseIp.host - 40) 65535 := by
     rw [post.payloadMax6, hAuxBase.hostMtu6Eq]
+  have hWire : ∀ f ∈ stages.rechecked liveOwed, f.bytes.length ≤ baseC.mtu.val ∧ f.tos = 0 := fun f hf => by
+    obtain ⟨old, inside, bytes, tos⟩ := stages.rechecked_octets hf
+    rw [bytes, tos]; exact hOwedWire old inside
   have hInvBuilt := build_post_commit_inv (IpConfiguredInv.of_ipInv baseAt.inv) hAuxAll post.bounds
-    rfl post.gateway6Eq post.v4Ok post.v6Empty post.sixAssignedFalse post.sixValid
-    post.redirect4Cleared.1 post.last4Cleared post.last6Cleared.1 post.pmtu4Cleared
-    hPay4 hPay6 hOwedWire body'.live_owed
+    rfl post.gateway6Eq post.v4Ok post.addrs6Eq (fun held => hSixMtu (post.unique_before held))
+    post.sixValid post.redirectGateway post.last4Cleared post.last6Cleared.1
+    ⟨post.pmtu4Kept.1.trans hPmtu4.1, post.pmtu4Kept.2.trans hPmtu4.2⟩ hPay4 hPay6 body'.live_owed hWire
+    (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq hOwedWire)
   have hRel' : IpConfigRel hosts ctor out.ip (g₂ ++ es₂) h₂ := ⟨q, _, body'⟩
-  refine ⟨es₂, post, {
+  refine ⟨stages, es₂, post, {
     rel := hRel'
     inv := by simpa only [post.gateway4Eq] using hInvBuilt
     entries := baseAt.entries
@@ -298,39 +289,21 @@ theorem IpConfiguredInv.emit_owed_native
     change (icmp.Icmp.pop_into (StackEffect.Tx.ipMem R MB) s.host.icmp out >>= fun (i, out1) =>
       ok ({ s with host := { s.host with now := eff, icmp := i } }, out1)) = ok (s', out')
     rw [hpop.run, bind_tc_ok]
-  refine ⟨s', out', hemit, hpop.out_length, hpop.out_wire, heff_val, {
-    memLaws := hinv.memLaws, cfgEq := hinv.cfgEq, cfgOk := hinv.cfgOk
-    pmax := ⟨hinv.pmax.payload4, hinv.pmax.payload6, hinv.pmax.mtu6_eq,
-      hinv.pmax.mtu6_floor, hinv.pmax.mtu6_le⟩
-    addr4 := hinv.addr4, addr6 := hinv.addr6
-    groups4Len := hinv.groups4Len, groups4Take := hinv.groups4Take
-    groups6Len := hinv.groups6Len, groups6Take := hinv.groups6Take
-    last4 := hinv.last4, last4Redir := hinv.last4Redir, redirGateway := hinv.redirGateway
-    last6 := hinv.last6, reasm := hinv.reasm
+  refine ⟨s', out', hemit, hpop.out_length, hpop.out_wire, heff_val, { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl
     owed := hpop.owes
     icmpCountHalf := by show q_icmp.count.val + q_icmp.count.val ≤ Usize.max; rw [hpop.count_eq]; exact hinv.icmpCountHalf
     icmpSizeMtu := by show c.mtu.val ≤ q_icmp.size.val; rw [hpop.size_eq]; exact hinv.icmpSizeMtu
     icmpSizeMax := by show q_icmp.size.val ≤ 65535; rw [hpop.size_eq]; exact hinv.icmpSizeMax
     owedWire := fun x hx => hinv.owedWire x (by rw [howed]; exact List.mem_cons_of_mem _ hx)
-    owedOk6 := fun x hx hne => hinv.owedOk6 x (by rw [howed]; exact List.mem_cons_of_mem _ hx) hne
-    limit := hinv.limit, limit4 := hinv.limit4
+    owedOk6 := fun hr6 x hx hne => hinv.owedOk6 hr6 x (by rw [howed]; exact List.mem_cons_of_mem _ hx) hne
     limitLeNow := Nat.le_trans hinv.limitLeNow heff_ge
     nowBelowMax := by show eff.val < U64.max; have := hinv.nowBelowMax; omega
-    paths := hinv.paths, ident4Valid := hinv.ident4Valid
     ident4Clock := hinv.ident4Clock.advance heff_ge
     ident4Deadline := hinv.ident4Deadline.trans (Nat.add_le_add_right heff_ge _)
     sent4Ids := hinv.sent4Ids.advance heff_ge
-    heldNone := hinv.heldNone, anyIpOff := hinv.anyIpOff
-    routes4Len := hinv.routes4Len, routes4Take := hinv.routes4Take
-    routes6Len := hinv.routes6Len, routes6Take := hinv.routes6Take
-    expiry6Min := hinv.expiry6Min, expiry4Min := hinv.expiry4Min
     agedLe := Nat.le_trans hinv.agedLe heff_ge
-    slotsFrozen := hinv.slotsFrozen
-    ringFrozen := by show q.ring = q_icmp.count.val; rw [hpop.count_eq]; exact hinv.ringFrozen
-    dataRoom := hinv.dataRoom, reassemblyData4 := hinv.reassemblyData4
-    sound := hinv.sound, v4Live := hinv.v4Live, pmtu := hinv.pmtu, pmtu4 := hinv.pmtu4
-    acquiring4 := hinv.acquiring4, sixLen := hinv.sixLen, six := hinv.six
-    sixValid := hinv.sixValid, holdNone := hinv.holdNone }⟩
+    ringFrozen := by show q.ring = q_icmp.count.val; rw [hpop.count_eq]; exact hinv.ringFrozen }⟩
 
 end OrdinaryOperations
 
@@ -340,8 +313,8 @@ variable {R MB : Usize}
 
 /-- Full frozen-`IpInv` recovery over an actual 6-stage `Stack.configure` commit
 under the exact minimal representability conditions (empty installed routes,
-`SixFitBounds` on the new IPv6 table, no legacy IPv4 owed frames, and no legacy
-IPv4 reassemblies — retaining live IPv6 owed ICMP and live IPv6 reassemblies). -/
+`SixFitBounds` on the new IPv6 table, a default router that is no broadcast address if
+a Redirect stays in force, no legacy IPv4 owed frames, and no legacy IPv4 reassemblies — retaining live IPv6 owed ICMP and live IPv6 reassemblies). -/
 theorem configured_commit_recovers_full_ipInv
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
@@ -356,23 +329,19 @@ theorem configured_commit_recovers_full_ipInv
     (hSixLim : min addrs6_len.val 8 ≤ before.ip.host.address_limits.2.val)
     (hSixArena : min addrs6_len.val 8 ≤ 4)
     (hSixMtu : min addrs6_len.val 8 ≠ 0 → 1280 ≤ before.ip.host.config.mtu.val)
+    (hRouter : out.ip.host.redirect4_set = true → routing.gateway4 ≠ 0#u32 ∧
+      bcastHop4 (liveAddrs4 out.ip) routing.gateway4 = false)
     (hNoOwed4 : ∀ f ∈ q.owed, f.nextHop.length ≠ 4)
     (hNoReasm4 : ∀ k r, (k, r) ∈ q.reasm → ¬ ∃ src dst proto id, k = .v4 src dst proto id) :
     let c' : Config :=
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-          routerOf out.ip.host.six.router⟩ }
-    ∃ es₂,
+    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out) (es₂ : List IpConfigEv),
       IpConfigRel hosts ctor out.ip (g₂ ++ es₂) h₂ ∧
-      IpInv (StackEffect.Tx.ipMem R MB) c' (liveAddrs4 out.ip) [] g4 g6 out.ip q' ∧
-      ReasmV6Inv (hostOf c' (liveAddrs4 out.ip) [] g4 g6) q'.reasm := by
-  intro c' q'
-  obtain ⟨es₂, post, live'⟩ := configured_commit_recovers_ip_control hcfg live
+      IpInv (StackEffect.Tx.ipMem R MB) c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) g4 g6 out.ip
+        (configuredState q out.ip (stages.rechecked q.owed)) ∧
+      ReasmV6Inv (hostOf c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) g4 g6) q.reasm := by
+  intro c'
+  obtain ⟨stages, es₂, post, live'⟩ := configured_commit_recovers_ip_control hcfg live
   have hr4Nil : liveRoutes4 out.ip = [] := by
     have hz : out.ip.host.routes4_len.val = 0 := by
       rw [post.routes4LenEq]
@@ -389,22 +358,8 @@ theorem configured_commit_recovers_full_ipInv
     mtu := fun hne => by
       rw [post.sixLenEq] at hne
       rw [post.aux.mtuEq]; exact hSixMtu hne }
-  have hNoOwed4' : ∀ f ∈ q'.owed, f.nextHop.length ≠ 4 := fun f hf => by
-    obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
-    have hna := hNoOwed4 a ha
-    by_cases hV6 : 40 ≤ a.bytes.length ∧ v6Version a.bytes = 6
-    · simp only [IpLayerDropTo.revalidate_frame6, hna, hV6, and_self, ↓reduceIte] at hSurv
-      split at hSurv
-      · cases hSel : hop6Of (liveGateway6 out.ip) [] ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩ with
-        | none => simp [hSel] at hSurv
-        | some hop =>
-          simp only [hSel, Option.map_some, Option.some.injEq] at hSurv
-          subst hSurv
-          show (natBytes 16 hop.val).length ≠ 4
-          rw [length_natBytes]; decide
-      · cases hSurv
-    · simp [IpLayerDropTo.revalidate_frame6, hna, hV6] at hSurv
-  exact ⟨es₂, live'.rel, live'.to_ipInv hr4Nil hr6Nil hSixFit hNoOwed4' hNoReasm4, live'.entries⟩
+  exact ⟨stages, es₂, live'.rel, live'.to_ipInv hr4Nil hr6Nil hSixFit hRouter
+    (stages.rechecked_six post.bounds hNoOwed4) hNoReasm4, live'.entries⟩
 
 end FrozenCommitRecovery
 
