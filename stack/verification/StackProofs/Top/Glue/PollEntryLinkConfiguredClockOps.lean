@@ -98,66 +98,6 @@ theorem stack_configure_link_chronology {R MB : Usize}
           exact LinkClockRel.to_linkConfigRel ⟨cs', body'⟩ (hNowEq.trans hTcEq.symm)
       pending_reports := ⟨cs', body', LinkClockRel.pending_reports_eq body'⟩ }⟩
 
-/-- Native `Stack.configure = ok (true, out)` also composes directly from an
-already-lagging `LinkClockRel c₀ self.link t₀ g₁ h₁` whenever
-`addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val`. -/
-theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
-    {c₀ : _root_.Link.Calls.Config}
-    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
-    {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
-    (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
-    (hMono : addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val)
-    (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁) :
-    let nextTarget : U64 := if addrs6Len = 0#usize then t₀ else self.last_now
-    ∃ es₁,
-      LinkClockRel c₀ out.link nextTarget (g₁ ++ es₁) h₁ ∧
-      out.link.now = self.link.now ∧ out.link.medium = self.link.medium := by
-  intro nextTarget
-  obtain ⟨⟨steps⟩, hLinkStable, -, -, -⟩ := stack_configure_factor hcfg
-  rcases steps with ⟨_, len6, _, _, link0, _, link1, _, _, bcastSlice, link2, link3, link4, _, _, _, _,
-    _, hLen6, _, _, _, hLoop0Step, hLoop1, _, hBcast, hLoop2, hLoop3Step, _, _, _, _, _, hLinkEq, _⟩
-  rcases hLoop0Step with ⟨t_0, hLoop0, hLink0Eq⟩
-  rcases hLoop3Step with ⟨t_3, hLoop3, hLink4Eq⟩
-  obtain ⟨es0, hrel0, hnow0⟩ := configure_loop0_preserves_linkClockRel hLoop0 hrel
-  rw [← hLink0Eq] at hrel0 hnow0
-  obtain ⟨es1, hrel1, hnow1⟩ := configure_loop1_preserves_linkClockRel hLoop1 hrel0
-  obtain ⟨link2', hBcast', hnow2, hrel2⟩ := LinkClockRel.set_ipv4_broadcasts_step hrel1 bcastSlice
-  cases Library.ok_inj (hBcast.symm.trans hBcast')
-  have hZeroIff : len6.val ≤ (0#usize : Usize).val ↔ addrs6Len = 0#usize := by
-    unfold address_count at hLen6
-    obtain ⟨m, hm, hLen6⟩ := Library.bind_ok_inv hLen6
-    have hmVal : m.val = 8 := by
-      unfold IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES at hm
-      obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
-        (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
-      cases Library.ok_inj (hv.symm.trans hm); simpa using hvv
-    by_cases hlt : addrs6Len < m
-    · simp only [hlt, ↓reduceIte, ok.injEq] at hLen6; subst hLen6
-      have h0 : (0#usize : Usize).val = 0 := rfl
-      exact ⟨fun hle => UScalar.eq_of_val_eq (by omega), fun hn => by subst hn; exact Nat.le_refl _⟩
-    · simp only [hlt, ↓reduceIte, ok.injEq] at hLen6; subst hLen6
-      have h0 : (0#usize : Usize).val = 0 := rfl
-      have hge : m.val ≤ addrs6Len.val := by have : ¬ (addrs6Len.val < m.val) := hlt; omega
-      exact ⟨fun hle => by exfalso; omega, fun hn => by subst hn; exfalso; omega⟩
-  have hMono2 : len6.val ≤ (0#usize : Usize).val ∨ t₀.val ≤ self.last_now.val :=
-    hMono.elim (fun h0 => Or.inl (hZeroIff.mpr h0)) Or.inr
-  obtain ⟨es3, hrel3, hnow3⟩ := configure_loop2_preserves_linkClockRel hLoop2 hMono2 hrel2
-  have hTcEq : (if len6.val ≤ (0#usize : Usize).val then t₀ else self.last_now) = nextTarget := by
-    by_cases hz : addrs6Len = 0#usize
-    · simp only [nextTarget, hz, ↓reduceIte, hZeroIff.mpr hz]
-    · have hnz : ¬ (len6.val ≤ (0#usize : Usize).val) := fun h => hz (hZeroIff.mp h)
-      simp only [nextTarget, hz, hnz, ↓reduceIte]
-  rw [hTcEq] at hrel3
-  obtain ⟨es4, hrel4, hnow4⟩ := configure_loop3_preserves_linkClockRel hLoop3 hrel3
-  rw [← hLink4Eq] at hrel4 hnow4
-  have hNowOut : out.link.now = self.link.now := by
-    rw [hLinkEq]; exact hnow4.trans (hnow3.trans (hnow2.trans (hnow1.trans hnow0)))
-  refine ⟨es0 ++ es1 ++
-      [.directSetIpv4Broadcasts ((bcastSlice.val.take (min link1.broadcasts_capacity.val 4)).map bytes4)] ++
-      es3 ++ es4, ?_, hNowOut, hLinkStable.1⟩
-  rw [hLinkEq]; simpa [List.append_assoc] using hrel4
-
 /-! ## Section 2: Clock-agreement helpers for advancing Link operations -/
 
 private theorem link_advance_agrees_with_target_local

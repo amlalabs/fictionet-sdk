@@ -173,6 +173,13 @@ theorem stack_configure_link_preserves_linkConfigRel {R MB : Usize}
   obtain ⟨es₁, rel, _, clock, medium⟩ := calls.linkConfigRel (hClock.imp_left calls.none_asked) hrel
   exact ⟨es₁, rel, clock, medium⟩
 
+/-- The IPv6 address rows of a Link under `LinkConfigRel`. -/
+theorem LinkConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+    {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkConfigRel c₀ s l h) :
+    s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
+  obtain ⟨_, body⟩ := rel
+  exact ⟨body.inv.own_len_le, body.inv.own_nodup⟩
+
 #print axioms configure_loop0_preserves_linkConfigRel
 #print axioms configure_loop1_preserves_linkConfigRel
 #print axioms ConfigureWithdrawals.linkConfigRel
@@ -181,5 +188,6 @@ theorem stack_configure_link_preserves_linkConfigRel {R MB : Usize}
 #print axioms configure_loop3_preserves_linkConfigRel
 #print axioms NativeStackConfigureStages.LinkCalls.linkConfigRel
 #print axioms stack_configure_link_preserves_linkConfigRel
+#print axioms LinkConfigRel.rows_fit
 
 end StackGlue.Poll

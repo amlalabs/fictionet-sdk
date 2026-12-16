@@ -145,6 +145,36 @@ theorem configure_loop3_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
 def CombinedLinkMonotonicGuard {R MB : Usize} (self : Stack R MB) (addrs6Len : Usize) : Prop :=
   addrs6Len = 0#usize ∨ self.link.now.val ≤ self.last_now.val
 
+/-- The whole Link half of one accepted configuration, with its IPv6 calls,
+from a Link already at a later clock `t₀`: the withdrawals at `t₀`, the
+installs at the stack's clock. With nothing installed the clock stays `t₀`. -/
+theorem NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag {R MB : Usize}
+    {c₀ : _root_.Link.Calls.Config}
+    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {stages : NativeStackConfigureStages self addrs4 addrs4Len addrs6 addrs6Len routing out}
+    {gone added : List U128} {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (calls : stages.LinkCalls gone added)
+    (hMono : added = [] ∨ t₀.val ≤ self.last_now.val)
+    (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁) :
+    ∃ es₁, LinkClockRel c₀ out.link (if added = [] then t₀ else self.last_now) (g₁ ++ es₁) h₁ ∧
+      linkRequests6 es₁ = withdrawals6 t₀ gone ++ installs6 self.last_now added ∧
+      out.link.now = self.link.now ∧ out.link.medium = self.link.medium := by
+  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := t₀)
+    (Rel := fun s l => LinkClockRel c₀ s t₀ l h₁ ∧ s.now = self.link.now)
+    linkClockRel_address4
+    (fun addresses rel => by
+      obtain ⟨next, run, same, after⟩ := rel.1.set_ipv4_broadcasts_step addresses
+      exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
+    (fun address rel => by
+      obtain ⟨next, _, _, run, same, after⟩ := rel.1.request6_withdraw_step (reqNow := self.last_now) address
+      exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
+    ⟨hrel, rfl⟩
+  obtain ⟨two, rel, _, installed, _⟩ := calls.installs.linkClockRel hMono rel
+  rw [← stages.returned_layers.1, List.append_assoc] at rel
+  exact ⟨one ++ two, rel, by rw [linkRequests6_append, withdrawn, installed],
+    stages.linkStable.2.1, stages.linkStable.1⟩
+
 /-- The whole Link half of one accepted configuration, with its IPv6 calls:
 the withdrawals at the Link's clock, the installs at the stack's. With
 nothing installed the Link is at its own clock, whatever was asked for. -/
@@ -161,22 +191,11 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
       linkRequests6 es₁ = withdrawals6 self.link.now gone ++ installs6 self.last_now added ∧
       out.link.now = self.link.now ∧ out.link.medium = self.link.medium ∧
       (added = [] → LinkConfigRel c₀ out.link (g₁ ++ es₁) h₁) := by
-  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now)
-    (Rel := fun s l => LinkClockRel c₀ s self.link.now l h₁ ∧ s.now = self.link.now)
-    linkClockRel_address4
-    (fun addresses rel => by
-      obtain ⟨next, run, same, after⟩ := rel.1.set_ipv4_broadcasts_step addresses
-      exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
-    (fun address rel => by
-      obtain ⟨next, _, _, run, same, after⟩ := rel.1.request6_withdraw_step (reqNow := self.last_now) address
-      exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
-    ⟨LinkClockRel.of_linkConfigRel hrel, rfl⟩
-  obtain ⟨two, rel, _, installed, _⟩ := calls.installs.linkClockRel hMono rel
-  rw [← stages.returned_layers.1, List.append_assoc] at rel
-  refine ⟨one ++ two, rel, by rw [linkRequests6_append, withdrawn, installed],
-    stages.linkStable.2.1, stages.linkStable.1, fun skipped => ?_⟩
+  obtain ⟨es₁, rel, requests, clock, medium⟩ :=
+    calls.linkClockRel_from_lag hMono (LinkClockRel.of_linkConfigRel hrel)
+  refine ⟨es₁, rel, requests, clock, medium, fun skipped => ?_⟩
   rw [ite_eq_left skipped] at rel
-  exact rel.to_linkConfigRel stages.linkStable.2.1
+  exact rel.to_linkConfigRel clock
 
 /-- Replay the full 5-stage Link half of `Stack.configure self ... = ok (true, out)`
 from `LinkConfigRel` under ONLY `CombinedLinkMonotonicGuard` (zero dummy clock advance). -/
@@ -211,6 +230,44 @@ theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
     · rw [ite_eq_right skipped] at rel
       exact ⟨es₁, rel, clock, medium, False.elim⟩
 
+/-- Native `Stack.configure = ok (true, out)` also composes directly from an
+already-lagging `LinkClockRel c₀ self.link t₀ g₁ h₁` whenever
+`addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val`. -/
+theorem stack_configure_link_preserves_linkClockRel_from_lag {R MB : Usize}
+    {c₀ : _root_.Link.Calls.Config}
+    {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
+    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : Routing}
+    {t₀ : U64} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
+    (hcfg : Stack.configure self addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out))
+    (hMono : addrs6Len = 0#usize ∨ t₀.val ≤ self.last_now.val)
+    (hrel : LinkClockRel c₀ self.link t₀ g₁ h₁) :
+    let nextTarget : U64 := if addrs6Len = 0#usize then t₀ else self.last_now
+    ∃ es₁,
+      LinkClockRel c₀ out.link nextTarget (g₁ ++ es₁) h₁ ∧
+      out.link.now = self.link.now ∧ out.link.medium = self.link.medium := by
+  intro nextTarget
+  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
+  obtain ⟨gone, added, calls⟩ := stages.linkCalls
+  obtain ⟨es₁, rel, _, clock, medium⟩ := calls.linkClockRel_from_lag (hMono.imp_left calls.none_asked) hrel
+  by_cases nothing : addrs6Len = 0#usize
+  · simp only [nextTarget, nothing, ↓reduceIte]
+    rw [ite_eq_left (calls.none_asked nothing)] at rel
+    exact ⟨es₁, rel, clock, medium⟩
+  · simp only [nextTarget, nothing, ↓reduceIte]
+    by_cases skipped : added = []
+    · rw [ite_eq_left skipped] at rel
+      obtain ⟨ticks, late⟩ := rel.later (hMono.resolve_left nothing)
+      exact ⟨es₁ ++ ticks.map LinkConfigEv.normal, by simpa [List.append_assoc] using late, clock, medium⟩
+    · rw [ite_eq_right skipped] at rel
+      exact ⟨es₁, rel, clock, medium⟩
+
+/-- The IPv6 address rows of a Link under `LinkClockRel`. -/
+theorem LinkClockRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+    {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkClockRel c₀ s targetClock l h) :
+    s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
+  obtain ⟨_, body⟩ := rel
+  exact ⟨body.at_target.inv.own_len_le, body.at_target.inv.own_nodup⟩
+
 #print axioms LinkClockRel.later
 #print axioms configure_loop0_preserves_linkClockRel
 #print axioms configure_loop1_preserves_linkClockRel
@@ -220,5 +277,8 @@ theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
 #print axioms configure_loop3_preserves_linkClockRel
 #print axioms NativeStackConfigureStages.LinkCalls.linkClockRel
 #print axioms stack_configure_link_preserves_linkClockRel
+#print axioms NativeStackConfigureStages.LinkCalls.linkClockRel_from_lag
+#print axioms stack_configure_link_preserves_linkClockRel_from_lag
+#print axioms LinkClockRel.rows_fit
 
 end StackGlue.Poll

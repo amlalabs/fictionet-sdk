@@ -152,6 +152,14 @@ theorem stack_configure_link_preserves_disabledV6EthConfigRel {R MB : Usize}
   have hrb := disabledV6EthConfigRel_readback after
   exact ⟨es₁, after, clock, hrb.1, UScalar.eq_of_val_eq (by rw [← hrb.2.2.1, hrb0.2.2.1]), hrb.2.1⟩
 
+/-- The IPv6 address rows of a Link under `DisabledV6EthConfigRel`. -/
+theorem DisabledV6EthConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+    {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) :
+    s.nd.own_len.val ≤ 4 ∧ ((heldOwn s).map nd.Own.address).Nodup := by
+  obtain ⟨_, body⟩ := rel
+  have empty := body.inv.nd_empty.own_len_zero
+  exact ⟨by rw [empty]; exact Nat.zero_le _, by rw [heldOwn, empty]; exact List.nodup_nil⟩
+
 #print axioms configure_loop0_preserves_disabledV6EthConfigRel
 #print axioms configure_loop1_preserves_disabledV6EthConfigRel
 #print axioms ConfigureWithdrawals.disabledV6EthConfigRel
@@ -160,5 +168,6 @@ theorem stack_configure_link_preserves_disabledV6EthConfigRel {R MB : Usize}
 #print axioms configure_loop3_preserves_disabledV6EthConfigRel
 #print axioms NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel
 #print axioms stack_configure_link_preserves_disabledV6EthConfigRel
+#print axioms DisabledV6EthConfigRel.rows_fit
 
 end StackGlue.Poll
