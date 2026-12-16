@@ -83,7 +83,12 @@ structure LoopbackTcpEchoFirstPoll
   sentMax : sent.incarnation.send.max = endSeq
   sentUna : sent.incarnation.send.una = clientSeq
   sentState : sent.incarnation.state = .Established
+  sentFlight : sent.flight = client.flight
   sentRing : sent.send_buffer = tx
+  sentTxOrigin : sent.send_buffer.start = 0#usize
+  sentTxLen : sent.send_buffer.len = 6#usize
+  sentTxCapacity : ((bufLaw vecTcpStorageLaws).view sent.send_buffer.storage).length = 8192
+  sentTxWf : RingWf (bufLaw vecTcpStorageLaws) sent.send_buffer
   sentPreserved : LoopbackTcpEchoSentPreserved client sent
   sentAckOwed : sent.incarnation.ack_owed = false
   sentAckTimer : sent.incarnation.timers.ack = seq.FAR
@@ -178,7 +183,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
   have build := loopback_echo_six_bytes_build_fast (sendSeq := clientSeq) fields.recvCap fields.recvLen
     fields.sent.recvEdge fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm tx
   obtain ⟨endSeq, sent, pos, ack, prep, posWire, ackWire, endVal, sentNext, sentMax, sentUna, sentState,
-      _, sentRing, sentAckOwed, _, sentAck, sentPersist, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
+      sentFlight, sentRing, sentAckOwed, _, sentAck, sentPersist, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
     loopback_echo_initial_data_host_readback hostQ client 1#usize 2#usize clientPort serverPort
       clientSeq serverSeq 8192#u16 fields tx txOrigin txLen txCap txWf txBytes build clock
       (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) lookupQ choose
@@ -277,7 +282,12 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     sentMax := sentMax
     sentUna := sentUna
     sentState := sentState
+    sentFlight := sentFlight
     sentRing := sentRing
+    sentTxOrigin := sentRing.symm ▸ txOrigin
+    sentTxLen := sentRing.symm ▸ txLen
+    sentTxCapacity := sentRing.symm ▸ txCap
+    sentTxWf := sentRing.symm ▸ txWf
     sentPreserved := preserved
     sentAckOwed := sentAckOwed
     sentAckTimer := sentAck

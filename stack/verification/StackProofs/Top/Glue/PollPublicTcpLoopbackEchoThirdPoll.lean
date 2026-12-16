@@ -47,7 +47,12 @@ structure LoopbackTcpEchoThirdPoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVec
   sentMax : sent.incarnation.send.max = endSeq
   sentUna : sent.incarnation.send.una = serverSeq
   sentState : sent.incarnation.state = .Established
+  sentFlight : sent.flight = server.flight
   sentRing : sent.send_buffer = tx
+  sentTxOrigin : sent.send_buffer.start = 0#usize
+  sentTxLen : sent.send_buffer.len = 6#usize
+  sentTxCapacity : ((bufLaw vecTcpStorageLaws).view sent.send_buffer.storage).length = 8192
+  sentTxWf : RingWf (bufLaw vecTcpStorageLaws) sent.send_buffer
   txPayload : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val
   sentPreserved : LoopbackTcpEchoSentPreserved server sent
   sentRetransmit : sent.incarnation.timers.retransmit =
@@ -137,7 +142,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     (by unfold arrive.ACK arrive.PSH arrive.SYN; decide)
   have build := loopback_echo_six_bytes_build_window 8186#u16 serverSeq fields.stampsOff fields.txWarm tx window
   obtain ⟨endSeq, sent, pos, acknowledgment, prep, posWire, ackWire, endVal, sentNext, sentMax, sentUna, sentState,
-      _, sentRing, _, _, _, _, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
+      sentFlight, sentRing, _, _, _, _, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
     loopback_echo_initial_data_host_readback hostRx server 0#usize 1#usize serverPort clientPort serverSeq clientSeq
       8186#u16 fields tx apps.txOrigin apps.txLen apps.txCapacity apps.txWf apps.txPayload build clock
       (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) lookup choose
@@ -244,7 +249,12 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     sentMax := sentMax
     sentUna := sentUna
     sentState := sentState
+    sentFlight := sentFlight
     sentRing := sentRing
+    sentTxOrigin := sentRing.symm ▸ apps.txOrigin
+    sentTxLen := sentRing.symm ▸ apps.txLen
+    sentTxCapacity := sentRing.symm ▸ apps.txCapacity
+    sentTxWf := sentRing.symm ▸ apps.txWf
     txPayload := apps.txPayload
     sentPreserved := preserved
     sentRetransmit := sentRetrans
