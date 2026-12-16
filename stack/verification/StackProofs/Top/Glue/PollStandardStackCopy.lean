@@ -84,23 +84,37 @@ private theorem read_empty_addresses {R MB : Usize} (s : Stack R MB)
       omega
   simp [Stack.all_addresses, read 0#usize 4 rfl, fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE]
 
+/-- A configured stack with successful native address reads can copy its
+source addresses and limits for the socket layers. -/
+theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
+    (sources : U32 × U128)
+    (addresses : fictionet_layer_udp.memory.Addresses (Array U32 4#usize) (Array U128 4#usize))
+    (first : Stack.first_addresses { s with generation := s.ip.host.six.changes } = ok sources)
+    (all : Stack.all_addresses { s with generation := s.ip.host.six.changes, sources } = ok addresses) :
+    ∃ s', Stack.copied s = ok s' ∧ s'.sources = sources ∧ s'.addresses = addresses ∧
+      s'.ip = s.ip ∧ s'.link = s.link ∧ s'.turn = s.turn ∧ s'.last_now = s.last_now := by
+  rcases sources with ⟨v4, v6⟩
+  obtain ⟨s', run, post⟩ := StackDifftest.ok_of_spec (show Stack.copied s ⦃ s' =>
+      s'.sources = (v4, v6) ∧ s'.addresses = addresses ∧ s'.ip = s.ip ∧ s'.link = s.link ∧
+      s'.turn = s.turn ∧ s'.last_now = s.last_now ⦄ by
+    unfold Stack.copied
+    rw [fictionet_layer_ip.Host.configured6, Std.bind_ok, first, Std.bind_ok, all, Std.bind_ok]
+    simp only [lift, Std.bind_ok, AUX_GEN_BIT, LinkEffect.ipv6_disabled_eq]
+    by_cases cut : s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU <;>
+      simp only [cut, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] <;>
+      (repeat' step))
+  exact ⟨s', run, post⟩
+
 /-- Copy the configured stack state after constructing it with empty address lists. -/
 theorem standard_empty_stack_copied
     {R MB : Usize} (s : Stack R MB)
     (empty4 : s.ip.host.v4_len = 0#usize) (empty6 : s.ip.host.v6_len = 0#usize) :
     ∃ s', Stack.copied s = ok s' := by
-  obtain ⟨s', run, _⟩ := StackDifftest.ok_of_spec (show Stack.copied s ⦃ _ => True ⦄ by
-    unfold Stack.copied
-    rw [fictionet_layer_ip.Host.configured6, Std.bind_ok]
-    have first : Stack.first_addresses { s with generation := s.ip.host.six.changes } = ok (0#u32, 0#u128) := by
-      simp [Stack.first_addresses, empty4, empty6]
-    have addresses := read_empty_addresses
-      { s with generation := s.ip.host.six.changes, sources := (0#u32, 0#u128) } empty4 empty6
-    rw [first, Std.bind_ok, addresses, Std.bind_ok]
-    simp only [lift, Std.bind_ok, AUX_GEN_BIT, LinkEffect.ipv6_disabled_eq]
-    by_cases cut : s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU <;>
-      simp only [cut, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] <;>
-      (repeat' step))
+  have first : Stack.first_addresses { s with generation := s.ip.host.six.changes } = ok (0#u32, 0#u128) := by
+    simp [Stack.first_addresses, empty4, empty6]
+  have addresses := read_empty_addresses
+    { s with generation := s.ip.host.six.changes, sources := (0#u32, 0#u128) } empty4 empty6
+  obtain ⟨s', run, _⟩ := stack_copied_of_address_reads s _ _ first addresses
   exact ⟨s', run⟩
 
 end StackGlue.Poll

@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackDevice
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollInitialIfaceReadback
+import StackProofs.Top.Glue.PollStandardStackCopy
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem linkMem)
@@ -252,6 +253,90 @@ theorem bare_ip_loopback_install_address {R MB : Usize} (h : StackHost R MB)
   rw [StackEffect.configure_loop1_eq]
   simp [installedHost]
 
+private theorem first_cidr {n : Usize} (a : Array Cidr4 n) (inside : 0 < n.val)
+    (head : a.val[0]? = some bareIpLoopbackCidr) :
+    Array.index_usize a 0#usize = ok bareIpLoopbackCidr := by
+  obtain ⟨cidr, run, read⟩ := Library.ok_of_spec (Array.index_usize_spec a 0#usize (by simpa [Array.length] using inside))
+  have bound : 0 < a.val.length := by rw [a.property]; exact inside
+  have val : a.val[0]'bound = bareIpLoopbackCidr := by
+    rw [List.getElem?_eq_getElem bound] at head
+    exact Option.some.inj head
+  exact run.trans (congrArg ok (read.trans val))
+
+private theorem copy_tail {R MB : Usize} (h : StackHost R MB)
+    (v4One : h.v4_len = 1#usize) (v6Empty : h.v6_len = 0#usize)
+    (v4 : Array U32 4#usize) (v6 : Array U128 4#usize)
+    (idx : Usize) (remaining : Nat) (start : 1 ≤ idx.val) (distance : idx.val + remaining = 4) :
+    Stack.all_addresses_loop h v4 v6 idx = ok (h, v4, v6) := by
+  have total : fictionet_layer_udp.memory.ADDRESSES = 4#usize := by
+    unfold fictionet_layer_udp.memory.ADDRESSES
+    rfl
+  induction remaining generalizing idx with
+  | zero =>
+    have outside : ¬ idx < 4#usize := by intro small; change idx.val < 4 at small; omega
+    rw [Stack.all_addresses_loop]
+    simp only [total, outside, ↓reduceIte]
+  | succ rest ih =>
+    have inside : idx < 4#usize := by change idx.val < 4; omega
+    have noV4 : ¬ idx < 1#usize := by intro small; change idx.val < 1 at small; omega
+    have noV6 : ¬ idx < 0#usize := by intro small; change idx.val < 0 at small; omega
+    obtain ⟨next, advance, read⟩ :=
+      Library.ok_of_spec (Usize.add_spec (x := idx) (y := 1#usize) (by scalar_tac))
+    have readNext : next.val = idx.val + 1 := read
+    rw [Stack.all_addresses_loop]
+    simp only [total, inside, v4One, noV4, v6Empty, noV6, ↓reduceIte, Std.bind_ok, advance]
+    exact ih next (by omega) (by omega)
+
+/-- After installing the loopback address, the actual stack copy publishes it
+as the IPv4 source and first address for UDP, keeping IP and link state. -/
+theorem bare_ip_loopback_copy_address {R MB : Usize} (s : Stack R MB)
+    (v4One : s.ip.host.v4_len = 1#usize) (v6Empty : s.ip.host.v6_len = 0#usize)
+    (head : s.ip.host.v4.val[0]? = some bareIpLoopbackCidr) :
+    ∃ next, Stack.copied s = ok next ∧
+      next.sources = (bareIpLoopbackCidr.address, 0#u128) ∧
+      next.addresses.v4.val = [bareIpLoopbackCidr.address, 0#u32, 0#u32, 0#u32] ∧
+      next.addresses.v6.val = [0#u128, 0#u128, 0#u128, 0#u128] ∧
+      next.addresses.any_ip = s.ip.host.config.any_ip ∧
+      next.ip = s.ip ∧ next.link = s.link ∧ next.turn = s.turn ∧ next.last_now = s.last_now := by
+  have indexed := first_cidr s.ip.host.v4 (by decide) head
+  let zeros4 := Array.repeat 4#usize 0#u32
+  let zeros6 := Array.repeat 4#usize 0#u128
+  obtain ⟨v4, write, values⟩ :=
+    Library.ok_of_spec (Array.update_spec zeros4 0#usize bareIpLoopbackCidr.address (by decide))
+  have v4Values : v4.val = [bareIpLoopbackCidr.address, 0#u32, 0#u32, 0#u32] := by
+    rw [values, Array.set_val_eq]
+    rfl
+  have rest := copy_tail s.ip.host v4One v6Empty v4 zeros6 1#usize 3 (by decide) rfl
+  have collected : Stack.all_addresses_loop s.ip.host zeros4 zeros6 0#usize =
+      ok (s.ip.host, v4, zeros6) := by
+    rw [Stack.all_addresses_loop]
+    have inside : (0#usize : Usize) < fictionet_layer_udp.memory.ADDRESSES := by
+      rw [fictionet_layer_udp.memory.ADDRESSES]
+      decide
+    simp only [inside, v4One, v6Empty, show (0#usize : Usize) < 1#usize by decide, lt_irrefl,
+      ↓reduceIte, indexed, Std.bind_ok]
+    apply thenOk write
+    exact thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) rest
+  have first : Stack.first_addresses { s with generation := s.ip.host.six.changes } =
+      ok (bareIpLoopbackCidr.address, 0#u128) := by
+    unfold Stack.first_addresses
+    simp only [v4One, v6Empty, show (0#usize : Usize) < 1#usize by decide, lt_irrefl,
+      ↓reduceIte, indexed, Std.bind_ok]
+  let seeded : Stack R MB := { s with
+    generation := s.ip.host.six.changes
+    sources := (bareIpLoopbackCidr.address, 0#u128) }
+  have all : Stack.all_addresses seeded =
+      ok ⟨v4, zeros6, s.ip.host.config.any_ip⟩ := by
+    unfold Stack.all_addresses
+    exact thenOk collected rfl
+  obtain ⟨next, run, sources, addresses, ip, link, turn, now⟩ :=
+    stack_copied_of_address_reads s _ _ first all
+  refine ⟨next, run, sources, ?_, ?_, ?_, ip, link, turn, now⟩
+  · rw [addresses]; exact v4Values
+  · rw [addresses]; rfl
+  · rw [addresses]
+
+#print axioms bare_ip_loopback_copy_address
 #print axioms bare_ip_loopback_install_address
 #print axioms bareIpLoopbackCidr
 #print axioms bareIpLoopbackAddressing

@@ -234,15 +234,15 @@ theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory
     rw [hostEq, host.outEq]
     simp [IpEffect.hostNewState, owed.lenEq, fictionet_layer_ip.NO_CONFIGURED6, initStackIpConfig]
 
-theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
+theorem ip_configure6_empty_on_empty {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
     (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
     (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
     (hl6 : ip.host.last6 = (0#u128, 0#u128, none)) (hl6u : ip.host.last6_until = core.num.U64.MAX)
     (hslen : ip.host.six.len = 0#usize) (hsgw : ip.host.six.gateway = 0#u128)
-    (hsrt : ip.host.six.router = 0#u128) (hsch : ip.host.six.changes = 0#u64) :
+    (hsrt : ip.host.six.router = 0#u128) :
     fictionet_layer_ip.Ip.configure6 (ipMem R MB) ip now
         (initEmptySlice fictionet_layer_ip.Cidr6) 0#u128 =
-      ok { ip with host := { ip.host with six := { ip.host.six with changes := 1#u64 } } } := by
+      ok { ip with host := { ip.host with six := { ip.host.six with changes := core.num.U64.wrapping_add ip.host.six.changes 1#u64 } } } := by
   unfold fictionet_layer_ip.Ip.configure6
   have hcfg6Eq : fictionet_layer_ip.CONFIGURED6 = ok 8#usize := by
     unfold fictionet_layer_ip.CONFIGURED6 fictionet_layer_ip.ADDRESSES
@@ -270,8 +270,7 @@ theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB) (now : U
   unfold fictionet_layer_ip.Ip.apply6
   rw [hv6Id, hhold false, Std.bind_ok, hhold true, Std.bind_ok]
   simp only [hsgw, hsrt, hicmp, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
-  have hadd : core.num.U64.wrapping_add ip.host.six.changes 1#u64 = 1#u64 := by rw [hsch]; decide
-  simp only [lift, hadd, Std.bind_ok, ok.injEq]
+  simp only [lift, Std.bind_ok, ok.injEq]
   cases ip with
   | mk hst rsm =>
     cases hst
@@ -279,6 +278,18 @@ theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB) (now : U
     cases hcfg : ‹fictionet_layer_ip.Config›
     simp only [hcfg] at hcfgGw6
     subst hcfgGw6; subst hl6; subst hl6u; rfl
+
+theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB) (now : U64)
+    (hv6 : ip.host.v6_len = 0#usize) (hicmp : ip.host.icmp.len = 0#usize)
+    (hcfgGw6 : ip.host.config.gateway6 = 0#u128)
+    (hl6 : ip.host.last6 = (0#u128, 0#u128, none)) (hl6u : ip.host.last6_until = core.num.U64.MAX)
+    (hslen : ip.host.six.len = 0#usize) (hsgw : ip.host.six.gateway = 0#u128)
+    (hsrt : ip.host.six.router = 0#u128) (hsch : ip.host.six.changes = 0#u64) :
+    fictionet_layer_ip.Ip.configure6 (ipMem R MB) ip now
+        (initEmptySlice fictionet_layer_ip.Cidr6) 0#u128 =
+      ok { ip with host := { ip.host with six := { ip.host.six with changes := 1#u64 } } } := by
+  have bump : core.num.U64.wrapping_add ip.host.six.changes 1#u64 = 1#u64 := by rw [hsch]; decide
+  simpa only [bump] using ip_configure6_empty_on_empty ip now hv6 hicmp hcfgGw6 hl6 hl6u hslen hsgw hsrt
 
 private theorem stack_copied_preserves {R MB : Usize} (s self1 : Stack R MB)
     (hc : Stack.copied s = ok self1) :

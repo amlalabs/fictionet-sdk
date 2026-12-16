@@ -60,7 +60,9 @@ private theorem empty_addresses_valid :
     simp [initEmptySlice, Slice.len]
   rw [valid4, Std.bind_ok, valid6]
 
-private theorem standard_ip_configured (ip : StackEffect.StackIp R0 MB0)
+/-- At the standard 1500-byte MTU, configuring the IP layer clears the
+IPv4 path-MTU cache and computes both payload limits. -/
+theorem standard_ip_configured (ip : StackEffect.StackIp R0 MB0)
     (mtu : ip.host.config.mtu = 1500#usize) (mtu6 : ip.host.link_mtu6 = 0#u32) :
     ∃ w out, IpEffect.ConfiguredRun (ipMem R0 MB0) ip out w := by
   let cache := ip.host.pmtu4
