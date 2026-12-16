@@ -428,22 +428,26 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
           generation := 3#u64 }) ∧
       listening.incarnation.state = .Listen ∧ listening.listener_port = some port ∧
       listening.generation = 3#u64 ∧ listening.orphaned = false ∧ listening.now = 0#u64 ∧
-      RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer := by
-  obtain ⟨listening, passive, state, listenPort, gen, orph, listenNow, listenFit⟩ :
+      RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer ∧
+      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes := by
+  obtain ⟨listening, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes⟩ :
       ∃ listening : LoopbackTcpRow,
         user.Conn.open_passive bRef bMut eRef eMut spare port .Any 3#u64 = ok (.Ok (), listening) ∧
         listening.incarnation.state = .Listen ∧ listening.listener_port = some port ∧
         listening.generation = 3#u64 ∧ listening.orphaned = false ∧ listening.now = 0#u64 ∧
-        RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer := by
+        RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer ∧
+      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes := by
     rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal, closed]
     dsimp only
     rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok]
     obtain ⟨_, mask⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { spare with orphaned := false }))
     rw [mask, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
-    refine ⟨_, rfl, rfl, rfl, rfl, rfl, now, ?_⟩
-    change RingWf (bufLaw vecTcpStorageLaws) { spare.send_buffer with start := 0#usize, len := 0#usize }
-    exact ⟨fits.1, Nat.zero_le _, fun positive => positive, fun _ => ⟨rfl, rfl⟩⟩
+    refine ⟨_, rfl, rfl, rfl, rfl, rfl, now, ?_, ?_, rfl⟩
+    · change RingWf (bufLaw vecTcpStorageLaws) { spare.send_buffer with start := 0#usize, len := 0#usize }
+      exact ⟨fits.1, Nat.zero_le _, fun positive => positive, fun _ => ⟨rfl, rfl⟩⟩
+    · change conn.Timers.NONE.wake = seq.FAR
+      simp [conn.Timers.NONE_eq]
   let put := fun next : Option LoopbackTcpRow =>
     alloc.vec.Vec.mk ((loopbackTcpRowsOf server client (some spare)).slice.set_opt 2#usize next)
   have hRow : tcpRows.row host.rows 2#usize = ok (some spare) := by
@@ -476,7 +480,7 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
         generation := 3#u64 }) :=
     (TcpLayerHostOpenPassive.host_open_passive_effect vecTcpMemory host 2#usize port .Any _ _).mpr
       (.opened (back := put) hRow refusal reusable flush next hMut rfl passive)
-  refine ⟨listening, ?_, state, listenPort, gen, orph, listenNow, listenFit⟩
+  refine ⟨listening, ?_, state, listenPort, gen, orph, listenNow, listenFit, wake, owes⟩
   simp only [TcpEffect.Tcp.host_call_eq, loopback_step_clock_zero host clock, Std.bind_ok,
     Std.uncurry_apply_pair, Prod.casesOn, opened]
 
@@ -589,8 +593,11 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
       listening.incarnation.state = .Listen ∧ listening.listener_port = some port ∧
       listening.generation = 3#u64 ∧ listening.settings.ack_delay_ms = 10#u64 ∧
       sockets.tcp.TcpSockets.status vecTcpSocketsMemory out ⟨tag, 2#u32⟩ = ok (.Ok status) ∧
-      status.state = .Listen := by
-  obtain ⟨initial, passive, state, listenPort, gen, orph, listenNow, listenFit⟩ :=
+      status.state = .Listen ∧
+      out.host = { ts.host with rows := loopbackTcpRowsOf server client (some listening), generation := 3#u64 } ∧
+      out.now = ts.now ∧ out.pending = ts.pending ∧ out.room_given = ts.room_given ∧
+      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes := by
+  obtain ⟨initial, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes⟩ :=
     third_open_passive ts.host server client spare port rows clock generation closed pending reset now fits
   let listening := { initial with settings.ack_delay_ms := 10#u64 }
   let openedHost : AppVecTcpHost := { ts.host with
@@ -630,7 +637,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
     loopback_tcp_status_of_reached_row out ⟨tag, 2#u32⟩ 2#usize listening entry .Listen
       rowNew readListening afterEntry nativeState listenFit
   refine ⟨out, listening, status, ?_, rfl, values, rfl, rfl, state, listenPort, gen, rfl,
-    readStatus, statusListen⟩
+    readStatus, statusListen, rfl, rfl, rfl, rfl, wake, owes⟩
   have bound : sockets.tcp.bound_of none = ok .Any := rfl
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
   have nativeOpen : sockets.tcp_calls.TcpSockets.open_passive vecTcpSocketsMemory ts 2#usize port .Any =
@@ -665,6 +672,134 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
       sockets.tcp.TcpSockets.mark_input]
     exact opt
   rw [finish, Std.bind_ok]
+
+/-- Readback of fields retained by the native rearm and the actual fresh
+listener's wake and owed state. -/
+structure LoopbackListenerRearmContinuity {D : Type}
+    (before after : AppVecState 7172#usize 6000#usize D) (spare listening : LoopbackTcpRow) : Prop where
+  iface : after.ifaceState = before.ifaceState
+  device : after.dev = before.dev
+  configGen : after.sockets.config_gen = before.sockets.config_gen
+  udp : after.sockets.udp = before.sockets.udp
+  tcpNow : after.sockets.tcp.now = 0#u64
+  tcpPending : after.sockets.tcp.pending = before.sockets.tcp.pending
+  tcpRoomGiven : after.sockets.tcp.room_given = before.sockets.tcp.room_given
+  hostClock : after.sockets.tcp.host.clock = before.sockets.tcp.host.clock
+  hostTurn : after.sockets.tcp.host.turn = before.sockets.tcp.host.turn
+  hostMtu : after.sockets.tcp.host.device_mtu = before.sockets.tcp.host.device_mtu
+  hostOwedLen : after.sockets.tcp.host.owed_len = before.sockets.tcp.host.owed_len
+  hostDeferredMask : after.sockets.tcp.host.deferred_mask = before.sockets.tcp.host.deferred_mask
+  hostReportsOwed : after.sockets.tcp.host.reports_owed = before.sockets.tcp.host.reports_owed
+  firstEntry : after.sockets.tcp.entries.slice.val[0]? = before.sockets.tcp.entries.slice.val[0]?
+  secondEntry : after.sockets.tcp.entries.slice.val[1]? = before.sockets.tcp.entries.slice.val[1]?
+  listeningWake : listening.incarnation.timers.wake = seq.FAR
+  listeningOwes : listening.owes = spare.owes
+
+/-- Rearm a reached three-slot listener by executing native `add_tcp`,
+`set_options` and `listen` on the free third slot, while handing the
+original established handle to the caller and preserving both live rows. -/
+theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type} (driver : device.Device D)
+    (before : AppVecState 7172#usize 6000#usize D) (listener : NetListenerState)
+    (serverHandle clientHandle : sockets.TcpHandle) (server client spare : LoopbackTcpRow)
+    (first second : sockets.TcpEntry) (port : U16)
+    (hListener : listener.row = some serverHandle) (endpoint : listener.localEp = ⟨none, port⟩)
+    (options : listener.options = loopbackListenerTcpOptions) (usablePort : port ≠ 0#u16)
+    (serverIndex : serverHandle.row = 0#u32) (clientIndex : clientHandle.row = 1#u32)
+    (serverTag : first.tag = serverHandle.tag) (clientTag : second.tag = clientHandle.tag)
+    (rows : before.sockets.tcp.host.rows = loopbackTcpRowsOf server client (some spare))
+    (entries : before.sockets.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY])
+    (firstNamed : first.state = .Named) (secondNamed : second.state = .Named)
+    (busy : before.sockets.tcp.count = 2#usize)
+    (clock : before.sockets.tcp.host.clock = 0#u64) (time : before.sockets.tcp.now = 0#u64)
+    (generation : before.sockets.tcp.host.generation = 2#u64)
+    (established : server.incarnation.state = .Established)
+    (spareClosed : spare.incarnation.state = .Closed) (sparePending : spare.reports.pending = false)
+    (spareReset : spare.reset = .None) (spareNow : spare.now = 0#u64)
+    (serverFits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer)
+    (spareFits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) :
+    ∃ (after : AppVecState 7172#usize 6000#usize D) (fresh : sockets.TcpHandle)
+      (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
+      NetListenerAcceptBranch driver vecTcpSocketsMemory udpMem listener before
+        { listener with row := some fresh } after (.ok (some serverHandle)) ∧
+      fresh.row = 2#u32 ∧ fresh ≠ serverHandle ∧ fresh ≠ clientHandle ∧
+      sockets.tag_of before.sockets.tcp.set 1#u32 = ok fresh.tag ∧
+      after.sockets.tcp.host.rows = loopbackTcpRowsOf server client (some listening) ∧
+      after.sockets.tcp.entries.slice.val = [first, second, loopbackRearmedListenerEntry fresh.tag port] ∧
+      after.sockets.tcp.host.generation = 3#u64 ∧ after.sockets.tcp.count = 3#usize ∧
+      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp serverHandle = ok (.Ok 0#usize) ∧
+      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory after.sockets.tcp clientHandle = ok (.Ok 1#usize) ∧
+      listening.incarnation.state = .Listen ∧ listening.listener_port = some port ∧
+      listening.generation = 3#u64 ∧ listening.settings.ack_delay_ms = 10#u64 ∧
+      sockets.tcp.TcpSockets.status vecTcpSocketsMemory after.sockets.tcp fresh = ok (.Ok status) ∧
+      status.state = .Listen ∧ LoopbackListenerRearmContinuity before after spare listening := by
+  obtain ⟨tag, tagRun, add, allocatedEntries⟩ := allocate_listener_third before.sockets
+    server client spare first second rows entries firstNamed secondNamed busy
+  let ssAdd := install_listener_entry before.sockets tag
+  let fresh : sockets.TcpHandle := ⟨tag, 2#u32⟩
+  let stAdd := { before with sockets := ssAdd }
+  have opts := listener_options_on_fresh ssAdd first second tag allocatedEntries
+  obtain ⟨ts, listening, status, listen, afterRows, afterEntries, afterGen, afterCount,
+    afterState, listenPort, listenGen, listenDelay, listenStatus, statusState, hostFrame, tcpNow, tcpPending,
+    tcpRoom, wake, owes⟩ :=
+    listen_on_allocated_third ssAdd.tcp server client spare first second tag port usablePort rows
+      allocatedEntries clock time generation spareClosed sparePending spareReset spareNow spareFits
+  let after := { stAdd with sockets := { ssAdd with tcp := ts } }
+  have oldEntry : before.sockets.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
+    rw [entries]; rfl
+  have afterFirst : after.sockets.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
+    change ts.entries.slice.val[(0#usize : Usize).val]? = _
+    rw [afterEntries]; rfl
+  have afterSecond : after.sockets.tcp.entries.slice.val[(1#usize : Usize).val]? = some second := by
+    change ts.entries.slice.val[(1#usize : Usize).val]? = _
+    rw [afterEntries]; rfl
+  have cast0 : UScalar.cast .Usize serverHandle.row = 0#usize := by
+    rw [serverIndex]
+    exact UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq]; rfl)
+  have cast1 : UScalar.cast .Usize clientHandle.row = 1#usize := by
+    rw [clientIndex]
+    exact UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq]; rfl)
+  have getHandle := row_of_named_entry before.sockets.tcp serverHandle 0#usize first cast0 oldEntry serverTag
+  have getRow : tcpRows.row before.sockets.tcp.host.rows 0#usize = ok (some server) := by
+    rw [rows, loopbackTcpRowsOf_row0]
+  have oldState : (do let native ← tcp_state_of server.incarnation.state
+                      sockets.tcp.state_of native) = ok .Established := by
+    simp only [established, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]
+  obtain ⟨oldStatus, oldRead, acceptedState⟩ := loopback_tcp_status_of_reached_row before.sockets.tcp
+    serverHandle 0#usize server first .Established getHandle getRow oldEntry oldState serverFits
+  have rearms : NetListenFreshStep driver vecTcpSocketsMemory udpMem listener.localEp listener.options
+      before after (.rearmed fresh) := by
+    rw [endpoint, options]
+    exact .rearmed (st1 := stAdd) (st2 := stAdd) add ⟨rfl, rfl⟩ opts rfl listen rfl
+  refine ⟨after, fresh, listening, status,
+    .handoffWithRearm hListener oldRead (by rw [acceptedState]; simp [isAcceptedTcpState]) rearms,
+    rfl, ?_, ?_, tagRun, afterRows, afterEntries, afterGen, afterCount,
+    row_of_named_entry after.sockets.tcp serverHandle 0#usize first cast0 afterFirst serverTag,
+    row_of_named_entry after.sockets.tcp clientHandle 1#usize second cast1 afterSecond clientTag,
+    afterState, listenPort, listenGen, listenDelay, listenStatus, statusState, ?_⟩
+  · intro same
+    have eq := congrArg sockets.TcpHandle.row same
+    rw [serverIndex] at eq
+    nomatch eq
+  · intro same
+    have eq := congrArg sockets.TcpHandle.row same
+    rw [clientIndex] at eq
+    nomatch eq
+  · have frame : after.sockets.tcp.host = { before.sockets.tcp.host with
+        rows := loopbackTcpRowsOf server client (some listening), generation := 3#u64 } := hostFrame
+    have hostClock := congrArg (fun h : AppVecTcpHost => h.clock) frame
+    have hostTurn := congrArg (fun h : AppVecTcpHost => h.turn) frame
+    have hostMtu := congrArg (fun h : AppVecTcpHost => h.device_mtu) frame
+    have hostOwed := congrArg (fun h : AppVecTcpHost => h.owed_len) frame
+    have hostDef := congrArg (fun h : AppVecTcpHost => h.deferred_mask) frame
+    have hostReports := congrArg (fun h : AppVecTcpHost => h.reports_owed) frame
+    refine ⟨rfl, rfl, rfl, rfl, tcpNow.trans time, tcpPending, tcpRoom,
+      hostClock, hostTurn, hostMtu, hostOwed, hostDef, hostReports, ?_, ?_, wake, owes⟩
+    · change ts.entries.slice.val[0]? = before.sockets.tcp.entries.slice.val[0]?
+      rw [afterEntries, entries]
+      rfl
+    · change ts.entries.slice.val[1]? = before.sockets.tcp.entries.slice.val[1]?
+      rw [afterEntries, entries]
+      rfl
 
 /-- Rearm a reached three-slot listener by executing native `add_tcp`,
 `set_options` and `listen` on the free third slot, while handing the
@@ -703,59 +838,19 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed {D : Type} (driver : devic
       listening.generation = 3#u64 ∧ listening.settings.ack_delay_ms = 10#u64 ∧
       sockets.tcp.TcpSockets.status vecTcpSocketsMemory after.sockets.tcp fresh = ok (.Ok status) ∧
       status.state = .Listen := by
-  obtain ⟨tag, tagRun, add, allocatedEntries⟩ := allocate_listener_third before.sockets
-    server client spare first second rows entries firstNamed secondNamed busy
-  let ssAdd := install_listener_entry before.sockets tag
-  let fresh : sockets.TcpHandle := ⟨tag, 2#u32⟩
-  let stAdd := { before with sockets := ssAdd }
-  have opts := listener_options_on_fresh ssAdd first second tag allocatedEntries
-  obtain ⟨ts, listening, status, listen, afterRows, afterEntries, afterGen, afterCount,
-    afterState, listenPort, listenGen, listenDelay, listenStatus, statusState⟩ :=
-    listen_on_allocated_third ssAdd.tcp server client spare first second tag port usablePort rows
-      allocatedEntries clock time generation spareClosed sparePending spareReset spareNow spareFits
-  let after := { stAdd with sockets := { ssAdd with tcp := ts } }
-  have oldEntry : before.sockets.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
-    rw [entries]; rfl
-  have afterFirst : after.sockets.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
-    change ts.entries.slice.val[(0#usize : Usize).val]? = _
-    rw [afterEntries]; rfl
-  have afterSecond : after.sockets.tcp.entries.slice.val[(1#usize : Usize).val]? = some second := by
-    change ts.entries.slice.val[(1#usize : Usize).val]? = _
-    rw [afterEntries]; rfl
-  have cast0 : UScalar.cast .Usize serverHandle.row = 0#usize := by
-    rw [serverIndex]
-    exact UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq]; rfl)
-  have cast1 : UScalar.cast .Usize clientHandle.row = 1#usize := by
-    rw [clientIndex]
-    exact UScalar.eq_of_val_eq (by rw [U32.cast_Usize_val_eq]; rfl)
-  have getHandle := row_of_named_entry before.sockets.tcp serverHandle 0#usize first cast0 oldEntry serverTag
-  have getRow : tcpRows.row before.sockets.tcp.host.rows 0#usize = ok (some server) := by
-    rw [rows, loopbackTcpRowsOf_row0]
-  have oldState : (do let native ← tcp_state_of server.incarnation.state
-                      sockets.tcp.state_of native) = ok .Established := by
-    simp only [established, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]
-  obtain ⟨oldStatus, oldRead, acceptedState⟩ := loopback_tcp_status_of_reached_row before.sockets.tcp
-    serverHandle 0#usize server first .Established getHandle getRow oldEntry oldState serverFits
-  have rearms : NetListenFreshStep driver vecTcpSocketsMemory udpMem listener.localEp listener.options
-      before after (.rearmed fresh) := by
-    rw [endpoint, options]
-    exact .rearmed (st1 := stAdd) (st2 := stAdd) add ⟨rfl, rfl⟩ opts rfl listen rfl
-  refine ⟨after, fresh, listening, status,
-    .handoffWithRearm hListener oldRead (by rw [acceptedState]; simp [isAcceptedTcpState]) rearms,
-    rfl, ?_, ?_, tagRun, afterRows, afterEntries, afterGen, afterCount,
-    row_of_named_entry after.sockets.tcp serverHandle 0#usize first cast0 afterFirst serverTag,
-    row_of_named_entry after.sockets.tcp clientHandle 1#usize second cast1 afterSecond clientTag,
-    afterState, listenPort, listenGen, listenDelay, listenStatus, statusState⟩
-  · intro same
-    have eq := congrArg sockets.TcpHandle.row same
-    rw [serverIndex] at eq
-    nomatch eq
-  · intro same
-    have eq := congrArg sockets.TcpHandle.row same
-    rw [clientIndex] at eq
-    nomatch eq
+  obtain ⟨after, fresh, listening, status, accepted, index, freshServer, freshClient, tag, afterRows,
+      afterEntries, afterGeneration, afterCount, rowServer, rowClient, listenState, listenPort,
+      listenGeneration, delay, nativeStatus, statusState, _⟩ :=
+    bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity driver before listener serverHandle
+      clientHandle server client spare first second port hListener endpoint options usablePort serverIndex
+      clientIndex serverTag clientTag rows entries firstNamed secondNamed busy clock time generation
+      established spareClosed sparePending spareReset spareNow serverFits spareFits
+  exact ⟨after, fresh, listening, status, accepted, index, freshServer, freshClient, tag, afterRows,
+    afterEntries, afterGeneration, afterCount, rowServer, rowClient, listenState, listenPort,
+    listenGeneration, delay, nativeStatus, statusState⟩
 
 #print axioms bare_ip_loopback_tcp_listener_handoff_rearmed
+#print axioms bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity
 
 #print axioms loopback_add_tcp_full_of_two_named
 #print axioms bare_ip_loopback_tcp_listener_handoff_full
