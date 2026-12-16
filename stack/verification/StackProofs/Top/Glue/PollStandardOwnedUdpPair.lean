@@ -130,6 +130,7 @@ structure StandardOwnedUdpPair
   entries : s₂.udp.entries.slice.val =
     [{ sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := .Named },
      { sockets.UdpEntry.EMPTY with tag := b.tag, generation := 1#u32, state := .Named }]
+  idle : OwnedSocketIdle s₂
 
 /-- Two actual `add_udp` calls from the standard owned setup return handles
 for its two named entries. -/
@@ -137,7 +138,7 @@ theorem standard_owned_add_udp_pair {id : U32} {tcpKey udpKey : Array U8 32#usiz
     {mtu : U32} {ss : AppVecSockets}
     (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss) :
     ∃ (a b : sockets.UdpHandle) (s₁ s₂ : AppVecSockets), StandardOwnedUdpPair ss s₁ s₂ a b := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, count, _, rows, _, initial, _, _, _, _⟩ := start
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, count, _, rows, _, initial, _, _, _, _, idle⟩ := start
   obtain ⟨tag, tagCall⟩ := tag_first ss.udp.set
   let entry := namedEntry tag
   let first := replaceEntry ss.udp.entries 0#usize entry
@@ -181,7 +182,8 @@ theorem standard_owned_add_udp_pair {id : U32} {tcpKey udpKey : Array U8 32#usiz
       (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
   exact ⟨⟨tag, 0#u32⟩, ⟨tag, 1#u32⟩, s₁, s₂, ⟨add_udp_of_loop ss _ _ _ rows firstRun,
     add_udp_of_loop s₁ _ _ _ rows secondRun, rfl, rfl,
-    fun equal => (by decide : (0#u32 : U32) ≠ 1#u32) (congrArg sockets.UdpHandle.row equal), rfl, rfl, rfl, hSecond⟩⟩
+    fun equal => (by decide : (0#u32 : U32) ≠ 1#u32) (congrArg sockets.UdpHandle.row equal), rfl, rfl, rfl,
+    hSecond, ⟨idle.tcpDeferred, idle.udpDeferred, idle.udpError, idle.generation⟩⟩⟩
 
 /-- The standard owned interface and socket constructors, followed by two
 successful public UDP additions from the returned socket set. -/

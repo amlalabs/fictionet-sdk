@@ -187,9 +187,10 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
       sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₅.udp a = ok (.Ok 0#usize) ∧
       sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₅.udp b = ok (.Ok 1#usize) ∧
       rowA.address = none ∧ rowB.address = none ∧
-      (∃ hopLimit df, m.entry = .Outbound portA .Unchecked 0#u8 hopLimit df) := by
+      (∃ hopLimit df, m.entry = .Outbound portA .Unchecked 0#u8 hopLimit df) ∧
+      m.len = data.len ∧ OwnedSocketIdle s₅ := by
   obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, emptyRxA, emptyRxB, emptyTxA, emptyTxB,
-    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, payload4Max, lookupA, addrB⟩ :=
+    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, payload4Max, lookupA, addrB, idle⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
   let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
   have firstEntry : s₄.udp.entries.slice.val[0]? = some e := by rw [entries, pair.entries]; rfl
@@ -237,7 +238,8 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     rfl, rfl, rfl, UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite queued.view,
     reads, exactBytes, exactBytes ▸ bytes, emptyRxA, emptyRxB, emptyTxB, keptEntries,
     (sameLookup a).trans firstLookup, (sameLookup b).trans secondLookup, addrA, addrB,
-    ⟨e.hop_limit, e.df_mode, by change outbound = _; unfold outbound; rw [atA]⟩⟩
+    ⟨e.hop_limit, e.df_mode, by change outbound = _; unfold outbound; rw [atA]⟩, rfl,
+    ⟨idle.tcpDeferred, idle.udpDeferred, idle.udpError, idle.generation⟩⟩
 
 #print axioms ownedUdpSend
 #print axioms standard_owned_udp_pair_send

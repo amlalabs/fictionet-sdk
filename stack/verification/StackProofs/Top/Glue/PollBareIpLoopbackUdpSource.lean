@@ -174,11 +174,12 @@ theorem bare_ip_loopback_check_queued_send (row : Row) (ad : UdpAddresses)
       Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
         row bareIpLoopbackCidr.address 0#u128 ad = ok row' ∧
       row'.checked4 = .Held ∧ row'.rx = row.rx ∧ row'.tx.payload = row.tx.payload ∧
-      UdpQueue.View metaRead payloadRead row'.tx
-        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay := by
+      (UdpQueue.View metaRead payloadRead row'.tx
+        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay) ∧
+      row' = { row with address := none, checked4 := .Held, checked6 := .Unchecked, tx := row'.tx } := by
   obtain ⟨q', met', run, bytes, checked⟩ :=
     check_one_queue row.tx ad m met pay view port tos hopLimit df entry localAddr ip remote
-  exact ⟨_, met', check_socket row q' ad anyAddress run, rfl, rfl, bytes, checked⟩
+  exact ⟨_, met', check_socket row q' ad anyAddress run, rfl, rfl, bytes, checked, rfl⟩
 
 /-- A bound wildcard row with an empty send queue can be synchronized
 without changing either of its queues. -/
@@ -241,10 +242,13 @@ theorem bare_ip_loopback_udp_check_sources
       rowB'.tx = rowB.tx ∧ rowA'.tx.payload = rowA.tx.payload ∧
       (UdpQueue.View metaRead payloadRead rowA'.tx
         [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay) ∧
-      u.deferred_at = ss.udp.udp.deferred_at := by
+      u.deferred_at = ss.udp.udp.deferred_at ∧
+      u = { ss.udp.udp with rows := u.rows, source4 := bareIpLoopbackCidr.address } ∧
+      rowA' = { rowA with address := none, checked4 := .Held, checked6 := .Unchecked, tx := rowA'.tx } ∧
+      rowB' = { rowB with address := none, checked4 := .Held, checked6 := .Unchecked } := by
   let u := ss.udp.udp
   let ad := u.addresses
-  obtain ⟨a', met', checkedA, flagA, keptRxA, keptBytes, queued⟩ :=
+  obtain ⟨a', met', checkedA, flagA, keptRxA, keptBytes, queued, frameA⟩ :=
     bare_ip_loopback_check_queued_send rowA ad m met pay view wildA port tos hopLimit df entry localAddr ip remote
   let b' := { rowB with address := none, checked4 := SourceCheck.Held, checked6 := SourceCheck.Unchecked }
   have checkedB : Socket.check_source metaRead metaWrite payloadRead payloadWrite mem.AddressListInst
@@ -287,7 +291,8 @@ theorem bare_ip_loopback_udp_check_sources
     rw [src4]
     simp [UdpEffect.source4Of, show bareIpLoopbackCidr.address ≠ 0#u32 by unfold bareIpLoopbackCidr; decide]
   let next : AppVecUdpState := { u with rows := second, source4 := bareIpLoopbackCidr.address }
-  refine ⟨next, a', b', met', ?_, secondRows, rfl, flagA, rfl, keptRxA, rfl, rfl, keptBytes, queued, rfl⟩
+  refine ⟨next, a', b', met', ?_, secondRows, rfl, flagA, rfl, keptRxA, rfl, rfl, keptBytes,
+    queued, rfl, rfl, frameA, rfl⟩
   unfold Udp.check_sources
   apply thenOk source
   apply thenOk count

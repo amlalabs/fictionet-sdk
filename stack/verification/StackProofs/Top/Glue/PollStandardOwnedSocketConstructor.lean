@@ -190,7 +190,7 @@ private theorem tcp_layout_fits (row : Row)
 
 private theorem owned_tcp_constructor (key : Array U8 32#usize) :
     ∃ row tcp, Tcp.new vecTcpMemory tcpCfg { rows := oneRow row, owed := owed } key = ok (some tcp) ∧
-      tcpRows.count tcp.rows = ok 1#usize := by
+      tcpRows.count tcp.rows = ok 1#usize ∧ tcp.deferred_mask = 0#u8 := by
   obtain ⟨row, _, rx, tx, early, sacked⟩ := initial_tcp_row
   obtain ⟨next, reset⟩ := tcp_reset row
   have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
@@ -214,7 +214,7 @@ private theorem owned_tcp_constructor (key : Array U8 32#usize) :
   simp only [needRows, lt_irrefl, ↓reduceIte, owedRead, Std.bind_ok, owedSize, needOwed,
     show (4#usize : Usize) ≠ 0#usize by decide, not_lt_of_ge owedHalf,
     decide_false, Bool.or_self, Bool.false_eq_true, tcp_layout_fits row rx tx early sacked, reset]
-  exact ⟨_, rfl, row_count_one next⟩
+  exact ⟨_, rfl, row_count_one next, rfl⟩
 
 end Tcp
 
@@ -350,7 +350,8 @@ private theorem no_addresses_read :
 private theorem owned_udp_constructor (key : Array U8 32#usize) :
     ∃ udp, Udp.new udpMem udpCfg (udpHost key) udpArenas = ok (some udp) ∧
       udpRows.count udp.rows = ok 2#usize ∧ udp.rows = udpArenas.rows ∧
-      udp.source4 = 0#u32 ∧ udp.source6 = 0#u128 := by
+      udp.source4 = 0#u32 ∧ udp.source6 = 0#u128 ∧
+      udp.send_error = none ∧ udp.deferred_at = core.num.U64.MAX := by
   have noGroups : any_group udpMem.AddressListInst emptyAddresses = ok false := by
     rw [UdpEffect.any_group_eq no_addresses_read]
     unfold UdpEffect.anyGroupOf emptyAddresses fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
@@ -390,7 +391,7 @@ private theorem owned_udp_constructor (key : Array U8 32#usize) :
   simp only [notShort, ↓reduceIte, udp_queues_fit, udp_reset, Std.bind_ok, boot]
   change (∃ udp, (do let i ← source4_of udpMem.AddressListInst 0#u32 emptyAddresses; _) = ok (some udp) ∧ _)
   rw [source, Std.bind_ok]
-  exact ⟨_, rfl, udp_count, rfl, rfl, rfl⟩
+  exact ⟨_, rfl, udp_count, rfl, rfl, rfl, rfl, rfl⟩
 
 end Udp
 
@@ -502,7 +503,8 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
       sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize ∧
       ss.udp.set = id ∧
       ss.udp.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] ∧
-      ss.udp.udp = udp ∧ ss.udp.payload4_max = core.num.Usize.MAX := by
+      ss.udp.udp = udp ∧ ss.udp.payload4_max = core.num.Usize.MAX ∧
+      ss.tcp.host = tcp ∧ ss.config_gen = 0#u64 := by
   let t : OwnedTcpSockets := {
     set := id, host := tcp, entries := tcpEntries, count := 0#usize,
     receive_bytes := socketCapacities.tcp_receive, send_bytes := socketCapacities.tcp_send,
@@ -520,7 +522,7 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
       socketCapacities.udp_entries socketCapacities.udp_payload = ok u := rfl
   have tcpRowsCall := owned_tcp_rows t tcpCount
   have udpRowsCall : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u = ok 2#usize := udpCount
-  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl⟩
+  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl, rfl, rfl⟩
   unfold sockets.SocketSet.new
   apply thenOk tcpNew
   apply thenOk udpNew
@@ -541,6 +543,14 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
   apply thenOk (small_row_u32 2#usize (Or.inr rfl))
   rfl
 
+/-- A fresh owned socket set has no deferred sends, pending UDP send error, or
+configuration generation installed by a poll. -/
+structure OwnedSocketIdle (ss : AppVecSockets) : Prop where
+  tcpDeferred : ss.tcp.host.deferred_mask = 0#u8
+  udpDeferred : ss.udp.udp.deferred_at = core.num.U64.MAX
+  udpError : ss.udp.udp.send_error = none
+  generation : ss.config_gen = 0#u64
+
 /-- Construction of the owned socket set from the standard TCP and UDP
 allocations, including the TCP device MTU and the initial row counts. -/
 def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
@@ -559,21 +569,25 @@ def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
     ss.udp.set = id ∧
     ss.udp.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] ∧
     ss.udp.udp.rows = udpArenas.rows ∧ ss.udp.udp.source4 = 0#u32 ∧
-    ss.udp.udp.source6 = 0#u128 ∧ ss.udp.payload4_max = core.num.Usize.MAX
+    ss.udp.udp.source6 = 0#u128 ∧ ss.udp.payload4_max = core.num.Usize.MAX ∧ OwnedSocketIdle ss
 
 /-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
 theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     ∃ ss, StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss := by
-  obtain ⟨row, tcp, makeTcp, tcpCount⟩ := owned_tcp_constructor tcpKey
-  obtain ⟨udp, makeUdp, udpCount, nativeRows, source4, source6⟩ := owned_udp_constructor udpKey
+  obtain ⟨row, tcp, makeTcp, tcpCount, tcpDeferred⟩ := owned_tcp_constructor tcpKey
+  obtain ⟨udp, makeUdp, udpCount, nativeRows, source4, source6, udpError, udpDeferred⟩ :=
+    owned_udp_constructor udpKey
   let sized : AppVecTcpHost := { tcp with device_mtu := 1500#u32 }
   have sizeCall : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp 1500#u32 =
       ok sized := rfl
-  obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries, nativeUdp, payload4Max⟩ :=
+  obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries, nativeUdp, payload4Max,
+    nativeTcp, generation⟩ :=
     owned_socket_new id sized udp tcpCount udpCount
   exact ⟨ss, row, tcp, sized, udp, makeTcp, rfl, sizeCall, makeUdp, made,
     noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries,
-    nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6, payload4Max⟩
+    nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6, payload4Max,
+    ⟨nativeTcp ▸ (show sized.deferred_mask = 0#u8 from tcpDeferred),
+      nativeUdp ▸ udpDeferred, nativeUdp ▸ udpError, generation⟩⟩
 
 /-- The standard interface and owned socket set both construct successfully under
 the same device MTU, with the interface's capability and address checks explicit. -/
@@ -606,7 +620,7 @@ theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#
       row.tx.meta.slice.length = 2 ∧ row.tx.payload.slice.length = 1452 ∧
       ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧
       ss.udp.payload4_max = core.num.Usize.MAX := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows, source4, source6, payload4Max⟩ := start
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows, source4, source6, payload4Max, _⟩ := start
   have payloadSize : emptyUdpRow.tx.payload.slice.length = 1452 := by
     have length := vecOf_length (List.replicate 1452 0#u8) (by rw [List.length_replicate]; scalar_tac)
     simpa only [emptyUdpRow, queue, List.length_replicate] using length

@@ -69,8 +69,18 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
       rowA'.checked4 = .Held ∧ rowB'.checked4 = .Held ∧
       rowA'.rx = rowA.rx ∧ rowB'.rx = rowB.rx ∧ rowB'.tx = rowB.tx ∧
       rowA'.tx.payload = rowA.tx.payload ∧
-      UdpQueue.View metaRead payloadRead rowA'.tx
-        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay := by
+      (UdpQueue.View metaRead payloadRead rowA'.tx
+        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay) ∧
+      rowA' = { rowA with address := none, checked4 := .Held, checked6 := .Unchecked, tx := rowA'.tx } ∧
+      rowB' = { rowB with address := none, checked4 := .Held, checked6 := .Unchecked } ∧
+      out.udp.udp = { ss.udp.udp with
+        rows := out.udp.udp.rows
+        source4 := bareIpLoopbackCidr.address
+        source6 := 0#u128
+        addresses := s.stack.addresses
+        size4_max := 1480#usize
+        size6_max := 1460#usize } ∧
+      facade.has_aux_flag out.config_gen = ok false := by
   let seed := seededSockets s ss
   let sized := sizedSockets seed
   have sizeCall : sockets.udp.UdpSockets.set_sizes udpMemory seed.udp
@@ -80,18 +90,26 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
   have source4 : sized.udp.udp.source4 = bareIpLoopbackCidr.address := congrArg Prod.fst sources
   have source6 : sized.udp.udp.source6 = 0#u128 := congrArg Prod.snd sources
   obtain ⟨u, a', b', met', checked, checkedRows, usedSource, flagA, flagB, rxA, rxB, txB, bytes,
-      queued, deferred⟩ :=
+      queued, deferred, udpFrame, frameA, frameB⟩ :=
     bare_ip_loopback_udp_check_sources sized rowA rowB m met pay rows source4 source6 wildA wildB
       emptyB view port tos hopLimit df entry localAddr ip remote
-  obtain ⟨gen, genCall, _⟩ := has_aux_flag_aux_gen_set s.stack.config_gen false
+  obtain ⟨gen, genCall, auxFlag⟩ := has_aux_flag_aux_gen_set s.stack.config_gen false
   let tcp : AppVecTcpHost := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu }
   let tcpSet := { ss.tcp with host := tcp }
   let base : AppVecSockets := { ss with tcp := tcpSet, udp := { sized.udp with udp := u } }
   let ready : AppVecSockets := { base with config_gen := gen }
   let out : AppVecSockets := { ready with
     tcp := { ready.tcp with due_at := 0#u64, input := true, touched := true } }
+  have udpFrame' : out.udp.udp = { ss.udp.udp with
+      rows := out.udp.udp.rows
+      source4 := bareIpLoopbackCidr.address
+      source6 := 0#u128
+      addresses := s.stack.addresses
+      size4_max := 1480#usize
+      size6_max := 1460#usize } := by
+    simpa only [out, ready, base, sized, sizedSockets, seed, seededSockets, sources] using udpFrame
   refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, rfl, rfl, flagA, flagB,
-    rxA, rxB, txB, bytes, queued⟩
+    rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag⟩
   unfold iface.InterfaceOf.sync_sockets_slow
   have readSource : Stack.impl.sources s.stack = ok (bareIpLoopbackCidr.address, 0#u128) :=
     congrArg ok sources
