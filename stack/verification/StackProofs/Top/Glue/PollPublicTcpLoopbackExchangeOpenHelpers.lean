@@ -35,6 +35,60 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
+/-- A successful native owned TCP construction has no sent-cookie record.
+The ordinary device MTU write preserves that exact field. -/
+theorem loopback_native_tcp_new_cookie_sent_at
+    (config : fictionet_layer_tcp.memory.Config)
+    (arenas : fictionet_layer_tcp.memory.Arenas Unit (alloc.vec.Vec U8)
+      (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (alloc.vec.Vec LoopbackTcpRow)
+      (alloc.vec.Vec fictionet_layer_tcp.Owed))
+    (key : Array U8 32#usize) {tcp host : AppVecTcpHost}
+    (created : fictionet_layer_tcp.Tcp.new vecTcpMemory config arenas key = ok (some tcp))
+    (mtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp 1500#u32 = ok host) :
+    host.cookie_sent_at = none := by
+  rw [TcpEffect.Tcp.new_eq] at created
+  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
+  split at created
+  · cases Result.ok_injective created
+  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
+  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
+  split at created
+  · cases Result.ok_injective created
+  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
+  change (if _ then ok none else _) = _ at created
+  split at created
+  · cases Result.ok_injective created
+  obtain ⟨_, _, created⟩ := Library.bind_ok_inv created
+  split at created
+  swap
+  · cases Result.ok_injective created
+  obtain ⟨_, _, returned⟩ := Library.bind_ok_inv created
+  have initial : tcp.cookie_sent_at = none :=
+    (congrArg (fun h : AppVecTcpHost => h.cookie_sent_at)
+      (Option.some.inj (Result.ok_injective returned))).symm
+  unfold fictionet_layer_tcp.Tcp.set_device_mtu at mtu
+  exact (congrArg (fun h : AppVecTcpHost => h.cookie_sent_at) (Result.ok_injective mtu)).symm.trans initial
+
+theorem BareIpLoopbackTcpPairFixture.cookie_sent_at_none
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    (fixture : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey) :
+    fixture.ss2.tcp.host.cookie_sent_at = none := by
+  rw [fixture.tcpHostEq]
+  obtain ⟨row, created⟩ := fixture.tcpNew
+  exact loopback_native_tcp_new_cookie_sent_at loopbackTcpConfig
+    { rows := loopbackTwoTcpRows row row, owed := loopbackTcpOwed } tcpKey created fixture.tcpMtu
+
+theorem BareIpLoopbackTcpThreeFixture.cookie_sent_at_none
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    (fixture : BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey) :
+    fixture.ss2.tcp.host.cookie_sent_at = none := by
+  rw [fixture.tcpHostEq]
+  obtain ⟨row, created⟩ := fixture.tcpNew
+  exact loopback_native_tcp_new_cookie_sent_at loopbackTcpThreeConfig
+    { rows := loopbackThreeTcpRows row row row, owed := loopbackTcpOwed } tcpKey created fixture.tcpMtu
+
 /-- `192.0.2.1` as four network-order octets. -/
 def loopbackIpv4Octets : Array U8 4#usize :=
   Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8] (by decide)
@@ -349,6 +403,7 @@ theorem loopback_recv_slice_pre_established
   rw [hMem, hReadAt, Std.bind_ok, Std.uncurry_apply_pair]
   rfl
 
+#print axioms loopback_native_tcp_new_cookie_sent_at
 #print axioms loopbackIpv4Octets
 #print axioms loopbackIpv4Addr
 #print axioms ownedTcpListen

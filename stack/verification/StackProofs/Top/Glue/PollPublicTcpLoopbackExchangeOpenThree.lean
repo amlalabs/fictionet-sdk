@@ -68,6 +68,7 @@ structure BareIpLoopbackTcpThreeOpenedState
   hostTurn : ssConnect.tcp.host.turn = 0#usize
   hostKey : ssConnect.tcp.host.key = tcpKey
   hostCookies : ssConnect.tcp.host.cookies = none
+  hostCookieSentAt : ssConnect.tcp.host.cookie_sent_at = none
   hostDeferredMask : ssConnect.tcp.host.deferred_mask = 0#u8
   hostReportsOwed : ssConnect.tcp.host.reports_owed = false
   hostDeviceMtu : ssConnect.tcp.host.device_mtu = 1500#u32
@@ -601,6 +602,7 @@ theorem bare_ip_loopback_tcp_open_three
     hostTurn := by change f.ss2.tcp.host.turn = 0#usize; rw [f.tcpHostEq, f.tcpTurn],
     hostKey := by change f.ss2.tcp.host.key = tcpKey; rw [f.tcpHostEq, f.tcpKeyEq],
     hostCookies := by change f.ss2.tcp.host.cookies = none; rw [f.tcpHostEq, f.tcpCookies],
+    hostCookieSentAt := f.cookie_sent_at_none,
     hostDeferredMask := by change f.ss2.tcp.host.deferred_mask = 0#u8; rw [f.tcpHostEq, f.tcpDeferredMask],
     hostReportsOwed := by change f.ss2.tcp.host.reports_owed = false; rw [f.tcpHostEq, f.tcpReportsOwed],
     hostDeviceMtu := hHostLMtu,
