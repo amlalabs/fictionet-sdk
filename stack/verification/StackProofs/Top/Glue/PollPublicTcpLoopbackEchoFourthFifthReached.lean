@@ -1,0 +1,182 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthPoll
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFifthPoll
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReplyReceive
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckTake
+import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
+
+/-! The actual third reply drives the client's receive, fourth public ACK,
+native receive-slice, and fifth public quiet poll. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
+open StackEffect.StorageSliceVec TcpLayerTopInv TcpLayerTopDataRing
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- The actual fourth and fifth echo calls, with the same reached client
+application output and native rows. -/
+structure LoopbackTcpEchoFourthFifth
+    (ifc : iface.InterfaceOf 7172#usize 6000#usize) (ss : AppVecSockets) (packet : Slice U8)
+    (serverSent : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (clientHandle : sockets.TcpHandle) (out : Slice U8) (serverEnd : U64) where
+  receiver : LoopbackTcpRow
+  fourth : LoopbackTcpEchoAckPoll ifc ss packet true receiver serverSent extra
+  app : LoopbackTcpEchoClientApplication fourth.socketsAfter clientHandle
+    serverSent (loopbackPureAckSentRow receiver) extra out
+  serverAcked : LoopbackTcpRow
+  hostRx : AppVecTcpHost
+  fifth : LoopbackTcpEchoFifthPoll fourth.ifcAfter app.read fourth.frame hostRx serverAcked
+    (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) extra
+  serverUna : serverAcked.incarnation.send.una = serverEnd
+  serverNext : serverAcked.incarnation.send.next = serverEnd
+  serverMax : serverAcked.incarnation.send.max = serverEnd
+  serverSentEmpty : serverAcked.send_buffer.len = 0#usize
+  serverRecvBuffer : serverAcked.recv_buffer = serverSent.recv_buffer
+  serverRecv : serverAcked.incarnation.recv = serverSent.incarnation.recv
+  serverOwes : serverAcked.owes = false
+  serverWake : 0#u64 < serverAcked.incarnation.timers.wake
+
+/-- Run the actual fourth/fifth public echo continuation. The only input
+frames are the third reply itself and the fourth poll's resulting ACK. -/
+theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
+    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {previousRx : AppVecTcpHost} {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    {serverPort clientPort : U16} {serverSeq clientSeq : U64}
+    (third : LoopbackTcpEchoThirdPoll ifc ss packet previousRx server client extra
+      serverPort clientPort serverSeq clientSeq)
+    (clientReceive : LoopbackEchoReceiveRowFieldsAt client clientPort serverPort clientSeq serverSeq 8186#u16)
+    (clientReady : LoopbackEchoClientReplyAfterAck client)
+    (serverReady : LoopbackEchoServerFinalAckFields third.sent serverPort clientPort
+      serverSeq third.endSeq clientSeq)
+    (clientHandle : sockets.TcpHandle) (out : Slice U8) (outFits : 6 ≤ out.length)
+    (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp clientHandle = ok (.Ok 1#usize))
+    (portsNe : serverPort ≠ clientPort)
+    (listen : ∀ r, extra = some r → r.incarnation.state = .Listen)
+    (cookie : previousRx.cookie_sent_at = none)
+    (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)
+    (synced : ss.config_gen = ifc.stack.config_gen)
+    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    Nonempty (LoopbackTcpEchoFourthFifth third.ifcAfter third.socketsAfter third.frame
+      third.sent extra clientHandle out third.endSeq) := by
+  have fits : (third.frame.val.drop 20).length ≤ Usize.max := by
+    rw [List.length_drop]
+    exact Nat.le_trans (Nat.sub_le _ _) third.frame.length_ineq
+  let segment : Slice U8 := Slice.from (third.frame.val.drop 20) fits
+  have segmentVal : segment.val = third.frame.val.drop 20 := Slice.from_val _ _
+  have encoded := loopback_take_from_frame third.frame third.datagram _
+    third.dataFrame.encoding third.dataFrame.ihl third.payload segment segmentVal
+  obtain ⟨rx, next, line, flows, advance, _, rxStart, rxLen, rxCap, rxWf, rxBytes, take, _, _⟩ :=
+    loopback_echo_client_take_reply third.sent client extra clientReceive
+      (congrArg conn.Ends.local_port serverReady.ends) portsNe listen third.socketsAfter.tcp.host
+      third.rows third.clock (third.readback.hostCookie.trans cookie)
+      segment third.pos third.acknowledgment third.seqWire third.ackWire encoded
+  let receiver := loopbackEchoReceivedRowAt client rx next line 8186#u16
+  have nextEq : next = third.endSeq :=
+    UScalar.eq_of_val_eq (advance.trans third.endPosition.symm)
+  have cap : rx.storage.val.length = 8192 := by
+    have ref := (bufLaw vecTcpStorageLaws).as_ref rx.storage
+    change ok rx.storage.slice = ok ((bufLaw vecTcpStorageLaws).view rx.storage) at ref
+    rw [← Result.ok_injective ref] at rxCap
+    exact rxCap
+  have receiverFields : LoopbackTcpEchoAckFields receiver := {
+    state := clientReceive.state
+    ackOwed := rfl
+    owes := rfl
+    past := clientReady.past
+    drained := clientReady.drained
+    empty := clientReady.empty
+    fin := clientReceive.sendFin
+    keepAlive := clientReady.keepAlive
+    resend := clientReady.resend
+    retry := clientReady.retry
+    reset := clientReady.reset
+    idle := clientReceive.idle
+    ackTimer := clientReady.ackTimer
+    persistTimer := clientReady.persistTimer
+    wake := clientReady.wake
+    receiveShift := clientReady.receiveShift
+    edge := by
+      change client.incarnation.recv.edge.val = next.val + 8186
+      have before := clientReceive.recvEdge
+      omega
+    recvCap := cap
+    recvLen := rxLen
+    sendMss := clientReady.sendMss
+    coldClear := clientReady.coldTxClear
+    stamps := clientReceive.stampsOff
+    network := congrArg conn.Ends.network clientReceive.ends
+    checksum := ⟨by
+      obtain ⟨sum, constant, sumEq⟩ := clientReceive.txBaseSum
+      refine ⟨sum, constant, ?_⟩
+      change client.incarnation.tx_base_sum.val =
+        sum.val + client.incarnation.ends.local_port.val + client.incarnation.ends.remote_port.val
+      rw [clientReceive.ends]
+      exact sumEq,
+      clientReceive.txMaxLen⟩
+    now := clientReceive.now }
+  obtain ⟨fourth⟩ := bare_ip_loopback_tcp_echo_fourth_poll_from_take third receiver receiverFields
+    flows segment segmentVal take now changed synced udpErr udpCount tcpCount pending spareQuiet
+  have clientLookup := row_of_of_same_entries third.readback.tcpEntries lookup
+  obtain ⟨app⟩ := bare_ip_loopback_tcp_echo_client_application_after_ack fourth clientHandle out outFits
+    clientLookup receiverFields clientReady.owned rxStart rxCap rxWf rxBytes
+    clientReceive.earlyLen clientReady.coldRxClear
+  let cleared := loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)
+  have appRows : app.read.tcp.host.rows = loopbackTcpRowsOf third.sent cleared extra := by
+    rw [app.host]
+  have appClock : app.read.tcp.host.clock = 0#u64 := by rw [app.host]; exact fourth.clock
+  have receivedHost : fourth.receivedHost = { third.socketsAfter.tcp.host with
+      rows := loopbackTcpRowsOf third.sent receiver extra, flows := flows } :=
+    congrArg Prod.snd (Result.ok_injective ((fourth.received segment segmentVal).symm.trans take))
+  have appCookie : app.read.tcp.host.cookie_sent_at = none := by
+    rw [app.host, fourth.readback.hostCookie, receivedHost]
+    exact third.readback.hostCookie.trans cookie
+  have ackFits : (fourth.frame.val.drop 20).length ≤ Usize.max := by
+    rw [List.length_drop]
+    exact Nat.le_trans (Nat.sub_le _ _) fourth.frame.length_ineq
+  let acknowledgment : Slice U8 := Slice.from (fourth.frame.val.drop 20) ackFits
+  have ackVal : acknowledgment.val = fourth.frame.val.drop 20 := Slice.from_val _ _
+  obtain ⟨wire⟩ := fourth.wireFields receiverFields.network acknowledgment ackVal
+  have receiverEnds : receiver.incarnation.ends = client.incarnation.ends := rfl
+  rw [receiverEnds, clientReceive.ends] at wire
+  have posWire : seq.wire clientSeq = ok fourth.sequence :=
+    (congrArg seq.wire clientReceive.sendMax).symm.trans fourth.seqWire
+  have ackWire : seq.wire third.endSeq = ok fourth.acknowledgment :=
+    (congrArg seq.wire nextEq).symm.trans fourth.ackWire
+  have clientLocal : cleared.incarnation.ends.local_port = clientPort :=
+    congrArg conn.Ends.local_port clientReceive.ends
+  obtain ⟨serverAcked, ackFlows, took, _, una, serverNext, max, empty, buffer, recv, owes, wake⟩ :=
+    loopback_echo_server_take_final_ack third.sent cleared extra serverReady clientLocal portsNe listen
+      app.read.tcp.host appRows appClock appCookie acknowledgment fourth.sequence fourth.acknowledgment
+      posWire ackWire wire
+  let hostRx : AppVecTcpHost := { app.read.tcp.host with
+    rows := loopbackTcpRowsOf serverAcked cleared extra, flows := ackFlows }
+  have takeAck (bytes : Slice U8) (same : bytes.val = fourth.frame.val.drop 20) :
+      Tcp.take_with_mtu vecTcpMemory app.read.tcp.host
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+        bytes .Taken false 0#u64 app.read.tcp.host.device_mtu = ok (.Row 0#usize, hostRx) := by
+    rw [show bytes = acknowledgment from Slice.ext _ _ (same.trans ackVal.symm)]
+    exact took
+  have ow : hostRx.owed_len = 0#usize := by change app.read.tcp.host.owed_len = _; rw [app.host]; exact fourth.owed
+  have df : hostRx.deferred_mask = 0#u8 := by change app.read.tcp.host.deferred_mask = _; rw [app.host]; exact fourth.deferred
+  have report : hostRx.reports_owed = false := by change app.read.tcp.host.reports_owed = _; rw [app.host]; exact fourth.reports
+  have tr : hostRx.turn = loopbackEchoClientTurn extra := by change app.read.tcp.host.turn = _; rw [app.host]; exact fourth.turn
+  have prepared : hostRx.prepared = .Nothing := by
+    change app.read.tcp.host.prepared = _
+    rw [app.host]
+    exact fourth.readback.hostPrepared
+  have clientWake : 0#u64 < receiver.incarnation.timers.wake := clientReceive.wakeLater
+  obtain ⟨fifth⟩ := bare_ip_loopback_tcp_echo_fifth_poll_from_take fourth clientHandle out app hostRx serverAcked
+    takeAck rfl ow df report appClock tr prepared (third.readback.now.trans now)
+    (third.readback.changed.trans changed)
+    (third.readback.socketConfig.trans (synced.trans third.readback.stackConfig.symm))
+    (by rw [third.readback.udp]; exact udpErr) (by rw [third.readback.udp]; exact udpCount)
+    (by rwa [third.readback.tcpCount]) (third.readback.pending.trans pending)
+    wake owes clientWake spareQuiet
+  exact ⟨⟨receiver, fourth, app, serverAcked, hostRx, fifth, una, serverNext, max, empty, buffer, recv, owes, wake⟩⟩
+
+#print axioms bare_ip_loopback_tcp_echo_fourth_fifth_after_third
+
+end StackGlue.Poll
