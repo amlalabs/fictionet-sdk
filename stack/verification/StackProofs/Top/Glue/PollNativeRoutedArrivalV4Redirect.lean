@@ -367,7 +367,6 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_no_noRedir4_of_lt_576 {c₀ : Confi
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) (low : c₀.mtu.val < 576)
     (noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (redirGw4 : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (monoRoutes : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
     (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
@@ -379,7 +378,7 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_no_noRedir4_of_lt_576 {c₀ : Confi
     (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 atSt.inv mtu now monoRoutes)
   intro header cast taken info _
   obtain ⟨host, state, pre, host', settled, run, result⟩ :=
-    native_v4_deliver_redirect atSt.inv noStale4 redirGw4 (callNow now) (callNow_callNow now) atSt.aged
+    native_v4_deliver_redirect atSt.inv noStale4 (callNow now) (callNow_callNow now) atSt.aged
       link p header taken info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning length valid redirect cast
   refine ⟨host, state, pre, host', settled, run, ?_⟩
