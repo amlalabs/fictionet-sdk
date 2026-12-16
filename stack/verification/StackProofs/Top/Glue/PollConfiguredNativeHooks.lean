@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollConfiguredNetworkHistory
 import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollEntryLinkConfigSpec
 import StackProofs.Top.Glue.PollEntryIpConfigSpec
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 
 /-! Derived static hook premises (`TcpActiveNetworkHooks`, `UdpActiveNetworkHooks`)
 and unconditional `pollBeforeEgress` medium preservation for configured poll
@@ -149,31 +150,7 @@ private theorem routes_due_keeps_medium {R MB : Usize}
   cases Library.ok_inj run
   cases applied with
   | false =>
-    unfold Stack.configure at hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨valid, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    cases valid with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcfg
-      rw [← hcfg.2]
-    | true =>
-      simp only [↓reduceIte] at hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨⟨_, _, _, _⟩, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      cases (Prod.mk.inj (Library.ok_inj hcfg)).1
+    rw [stack_configure_native_refused hcfg]
   | true =>
     exact (stack_configure_factor hcfg).2.1.1
 
