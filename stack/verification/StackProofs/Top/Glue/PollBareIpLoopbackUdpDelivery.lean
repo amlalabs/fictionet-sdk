@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackUdpReceive
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.StorageSliceVec
-open StackEffect.Tx (ipMem linkMem)
+open StackEffect.Tx (ipMem)
 open IpLayerWire FictionetSpec.Ip
 
 set_option autoImplicit false
@@ -26,17 +26,6 @@ theorem bare_ip_loopback_deliver_udp {R MB : Usize} (s : Stack R MB)
     (udp : fictionet_layer_udp.Udp.take mem ss.udp.udp d = ok (.Done, after)) :
     Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory) s ss frame =
       ok (s, { ss with udp := { ss.udp with udp := after } }) := by
-  have first := bare_ip_loopback_ipv4_first_byte frame packet encoded ihl
-  have nonempty : core.slice.Slice.is_empty frame = ok false := by
-    cases h : frame.val with
-    | nil => simp [Slice.index_usize, Slice.getElem?_Usize_eq, h] at first
-    | cons _ _ => simp [core.slice.Slice.is_empty, Slice.length, h]
-  have limit : fictionet_layer_link.Link.impl.receive_limit linkMem s.link = ok s.link.receive_limit := rfl
-  have version : (69#u8 : U8) >>> 4#i32 = ok 4#u8 := by
-    obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
-      (U8.ShiftRight_IScalar_spec 69#u8 4#i32 (by decide) (by decide))
-    have eq : v = 4#u8 := UScalar.eq_of_val_eq (value.trans (by decide))
-    rwa [eq] at run
   have upper : sockets.SocketSet.Insts.Fictionet_stackUpper.arrive vecTcpSocketsMemory udpMemory
       ss s.last_now (.Upward (.Transport 17#u8 d)) =
       ok (none, { ss with udp := { ss.udp with udp := after } }) := by
@@ -50,12 +39,7 @@ theorem bare_ip_loopback_deliver_udp {R MB : Usize} (s : Stack R MB)
       fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol,
       fictionet_interface_datagrams.upward_protocol,
       tcpOther, ← udpProtocol, specific, keep, take]
-  have ingress : deliver_ip_packet (socketUpper vecTcpSocketsMemory udpMemory) s.ip ss s.last_now
-      (.Packet (.Ipv4 frame .Unicast)) = ok (none, s.ip, { ss with udp := { ss.udp with udp := after } }) := by
-    simp [deliver_ip_packet,
-      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
-      Machines.call_time_eq, ip, upper, is_error, answer_ip_refusal]
-  simp only [Stack.deliver_frame_ip, nonempty, limit, fits, first, version, ingress, due,
-    Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  exact bare_ip_loopback_deliver_transport (socketUpper vecTcpSocketsMemory udpMemory) s ss _
+    frame packet 17#u8 d encoded ihl fits due ip upper
 
 end StackGlue.Poll

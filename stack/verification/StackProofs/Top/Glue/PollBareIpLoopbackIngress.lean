@@ -4,7 +4,7 @@ import Ip.Facts.EncodeUnique
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.StorageSliceVec
-open StackEffect.Tx (ipMem)
+open StackEffect.Tx (ipMem linkMem)
 open IpLayerWire FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -143,26 +143,26 @@ private theorem packet_prefix_all (frame : Slice U8) :
   apply Slice.ext
   simp [List.slice]
 
-/-- IP turns the decoded whole loopback frame into a local UDP datagram with
-the original packet slice and the precise UDP bounds. -/
-theorem bare_ip_loopback_ipv4_arrive {R MB : Usize} (ip : StackEffect.StackIp R MB)
+/-- IP passes a whole non-ICMP loopback frame to the selected transport with
+the original packet slice and exact transport bounds. -/
+theorem bare_ip_loopback_ipv4_transport_arrive {R MB : Usize} (ip : StackEffect.StackIp R MB)
     (now : U64) (frame : Slice U8) (packet : Ipv4Datagram)
     (count : ip.host.v4_len = 1#usize) (head : ip.host.v4.val[0]? = some bareIpLoopbackCidr)
     (loopback : ip.host.config.loopback = true)
     (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5)
     (mf : packet.header.mf = false) (offset : packet.header.fragmentOffset.toNat = 0)
-    (protocol : packet.header.protocol.toNat = 17)
+    (proto : U8) (protocol : packet.header.protocol.toNat = proto.val) (transport : proto ≠ v4.ICMP)
     (source : packet.header.src.toNat = addr.val) (destination : packet.header.dst.toNat = addr.val) :
     ∃ d : fictionet_interface_datagrams.Datagram (Slice U8),
-      v4.arrive (ipMem R MB) ip now .Unicast frame = ok (.Up (.Upward (.Transport 17#u8 d)), ip) ∧
+      v4.arrive (ipMem R MB) ip now .Unicast frame = ok (.Up (.Upward (.Transport proto d)), ip) ∧
       d.packet = frame ∧ d.start = 20#u32 ∧ d.end = UScalar.cast .U32 frame.len ∧
       d.endpoints = .V4 addr addr ∧ d.delivery = .Unicast ∧ d.source_class = .Unicast ∧
       d.specific = .Destination ∧ d.link = .Unicast ∧ d.reply_allowed = true := by
-  obtain ⟨h, parse, _, header, size, more, offs, isUdp, src, dst⟩ :=
+  obtain ⟨h, parse, _, header, size, more, offs, protocolField, src, dst⟩ :=
     bare_ip_loopback_decode_ipv4 frame packet encoded ihl
   have hs : h.source = addr := UScalar.eq_of_val_eq (src.trans source)
   have hd : h.destination = addr := UScalar.eq_of_val_eq (dst.trans destination)
-  have pr : h.protocol = 17#u8 := UScalar.eq_of_val_eq (isUdp.trans protocol)
+  have pr : h.protocol = proto := UScalar.eq_of_val_eq (protocolField.trans protocol)
   have whole : v4.is_fragment h = ok false := by
     have zero : h.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (offs.trans offset)
     simp [v4.is_fragment, more, mf, zero]
@@ -179,7 +179,24 @@ theorem bare_ip_loopback_ipv4_arrive {R MB : Usize} (ip : StackEffect.StackIp R 
       bare_ip_loopback_addr4_first_byte, lift, d, startCast]
   refine ⟨d, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   simp [v4.arrive, parse, hs, hd, classified, whole, v4.deliver, pr,
-    show (17#u8 : U8) ≠ v4.ICMP by unfold v4.ICMP; decide, size, packet_prefix_all, datagram]
+    transport, size, packet_prefix_all, datagram]
+
+/-- IPv4 delivers the loopback UDP frame without changing the IP state. -/
+theorem bare_ip_loopback_ipv4_arrive {R MB : Usize} (ip : StackEffect.StackIp R MB)
+    (now : U64) (frame : Slice U8) (packet : Ipv4Datagram)
+    (count : ip.host.v4_len = 1#usize) (head : ip.host.v4.val[0]? = some bareIpLoopbackCidr)
+    (loopback : ip.host.config.loopback = true)
+    (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5)
+    (mf : packet.header.mf = false) (offset : packet.header.fragmentOffset.toNat = 0)
+    (protocol : packet.header.protocol.toNat = 17)
+    (source : packet.header.src.toNat = addr.val) (destination : packet.header.dst.toNat = addr.val) :
+    ∃ d : fictionet_interface_datagrams.Datagram (Slice U8),
+      v4.arrive (ipMem R MB) ip now .Unicast frame = ok (.Up (.Upward (.Transport 17#u8 d)), ip) ∧
+      d.packet = frame ∧ d.start = 20#u32 ∧ d.end = UScalar.cast .U32 frame.len ∧
+      d.endpoints = .V4 addr addr ∧ d.delivery = .Unicast ∧ d.source_class = .Unicast ∧
+      d.specific = .Destination ∧ d.link = .Unicast ∧ d.reply_allowed = true :=
+  bare_ip_loopback_ipv4_transport_arrive ip now frame packet count head loopback encoded ihl mf offset
+    17#u8 protocol (by unfold v4.ICMP; decide) source destination
 
 /-- The first octet of the emitted IPv4 header selects native IPv4 delivery. -/
 theorem bare_ip_loopback_ipv4_first_byte (frame : Slice U8) (packet : Ipv4Datagram)
@@ -206,5 +223,36 @@ theorem bare_ip_loopback_ipv4_first_byte (frame : Slice U8) (packet : Ipv4Datagr
       change first.val = 69
       omega
     simp [Slice.index_usize, Slice.getElem?_Usize_eq, values, byte]
+
+/-- The native bare-IP frame entrance passes a whole local IPv4 datagram
+through the selected transport callback and keeps the stack unchanged when
+the callback accepts without a refusal. -/
+theorem bare_ip_loopback_deliver_transport {R MB : Usize} {U : Type} (upper : Upper U)
+    (s : Stack R MB) (u u' : U) (frame : Slice U8) (packet : Ipv4Datagram)
+    (proto : U8) (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5)
+    (fits : frame.len ≤ s.link.receive_limit) (due : Stack.sync_link_due s = ok s)
+    (ip : v4.arrive (ipMem R MB) s.ip (Machines.callNow s.last_now) .Unicast frame =
+      ok (.Up (.Upward (.Transport proto d)), s.ip))
+    (accepted : upper.arrive u s.last_now (.Upward (.Transport proto d)) = ok (none, u')) :
+    Stack.deliver_frame_ip upper s u frame = ok (s, u') := by
+  have first := bare_ip_loopback_ipv4_first_byte frame packet encoded ihl
+  have nonempty : core.slice.Slice.is_empty frame = ok false := by
+    cases h : frame.val with
+    | nil => simp [Slice.index_usize, Slice.getElem?_Usize_eq, h] at first
+    | cons _ _ => simp [core.slice.Slice.is_empty, Slice.length, h]
+  have limit : fictionet_layer_link.Link.impl.receive_limit linkMem s.link = ok s.link.receive_limit := rfl
+  have version : (69#u8 : U8) >>> 4#i32 = ok 4#u8 := by
+    obtain ⟨v, run, value, _⟩ := Library.ok_of_spec
+      (U8.ShiftRight_IScalar_spec 69#u8 4#i32 (by decide) (by decide))
+    have eq : v = 4#u8 := UScalar.eq_of_val_eq (value.trans (by decide))
+    rwa [eq] at run
+  have ingress : deliver_ip_packet upper s.ip u s.last_now
+      (.Packet (.Ipv4 frame .Unicast)) = ok (none, s.ip, u') := by
+    simp [deliver_ip_packet,
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+      Machines.call_time_eq, ip, accepted, is_error, answer_ip_refusal]
+  simp only [Stack.deliver_frame_ip, nonempty, limit, fits, first, version, ingress, due,
+    Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
 end StackGlue.Poll
