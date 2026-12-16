@@ -33,6 +33,11 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   rows : socketsAfter.tcp.host.rows = loopbackTcpRowsOf server sent extra
   entries : socketsAfter.tcp.entries = closed.tcp.entries
+  clientEntry : sockets.TcpEntry
+  clientEntryAt : ss.tcp.entries.val[1]? = some clientEntry
+  clientEntryAfter : socketsAfter.tcp.entries.val[1]? = some { clientEntry with room := 0#usize }
+  entriesWriteback : socketsAfter.tcp.entries =
+    alloc.vec.Vec.mk (ss.tcp.entries.slice.set_opt 1#usize (some { clientEntry with room := 0#usize }))
   otherEntry : ∀ slot : Usize, slot ≠ 1#usize →
     socketsAfter.tcp.entries.val[slot.val]? = ss.tcp.entries.val[slot.val]?
   count : socketsAfter.tcp.count = ss.tcp.count
@@ -155,6 +160,10 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
   exact ⟨{
     closed, ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
     close, poll, rows := rfl, entries := rfl
+    clientEntry := entry, clientEntryAt := entryAt
+    clientEntryAfter := slice_set_opt_some_getElem?_self ss.tcp.entries.slice 1#usize
+      { entry with room := 0#usize } ((List.getElem?_eq_some_iff.mp entryAt).1)
+    entriesWriteback := rfl
     otherEntry := fun slot other =>
       slice_set_opt_some_getElem?_ne ss.tcp.entries.slice 1#usize slot { entry with room := 0#usize } other.symm
     count := rfl, pending, room, quiet, prepared := rfl
