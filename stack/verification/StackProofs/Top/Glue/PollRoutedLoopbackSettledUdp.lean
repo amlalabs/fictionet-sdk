@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindFixed
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindOwnedRows
 import StackProofs.Top.Glue.PollRoutedLoopbackReaddressReadback
 
 /-! # Routed bare-IP loopback: UDP calls on a polled socket set
@@ -92,7 +94,8 @@ private theorem bind_at (s : OwnedUdp) (h : sockets.UdpHandle) (n : Usize)
     (read : s.udp.rows.slice.val[n.val]? = some row)
     (free : row.port = 0#u16) (empty : row.tx.len = 0#usize)
     (source4 : s.udp.source4 = bareIpLoopbackCidr.address) (source6 : s.udp.source6 = 0#u128)
-    (nonzero : port ≠ 0#u16) :
+    (nonzero : port ≠ 0#u16)
+    (apart : Udp.port_overlaps mem s.udp ⟨none, port, none⟩ = ok false) :
     sockets.udp_calls.UdpSockets.bind udpMemory s h ⟨none, port⟩ =
       ok (.Ok (), setRow s n (openRow row port)) := by
   let bound : RoutedUdpRow := { row with
@@ -105,15 +108,9 @@ private theorem bind_at (s : OwnedUdp) (h : sockets.UdpHandle) (n : Usize)
       bound s.udp.source4 s.udp.source6 s.udp.addresses = ok (openRow row port) := by
     rw [source4, source6]
     exact bare_ip_loopback_check_empty_send bound s.udp.addresses rfl empty
-  unfold sockets.udp_calls.UdpSockets.bind
-  apply thenOk rowOf
-  change (if port = 0#u16 then _ else _) = _
-  simp only [nonzero, ↓reduceIte]
-  apply thenOk (owned_udp_layer_row_mut s.udp.rows n row read)
-  change (if row.port != 0#u16 then _ else _) = _
-  simp only [free, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  apply thenOk bindRow
-  exact thenOk checked rfl
+  exact udpSockets_checked_wildcard_fixed_bind (udp := udpMemory) rowOf
+    (owned_udp_read_row s n row read) free nonzero apart (owned_udp_layer_row_mut s.udp.rows n row read)
+    bindRow checked
 
 private theorem bind_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (port : U16) (next : OwnedUdp)
     (call : sockets.udp_calls.UdpSockets.bind udpMemory ss.udp h ⟨none, port⟩ = ok (.Ok (), next)) :
@@ -204,6 +201,7 @@ with its IPv4 source already held. Everything outside the rows, the handle
 entries and the socket count is unchanged. -/
 theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSockets ss)
     (unused : RoutedUnusedUdp ss) (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
+    (distinctPorts : portA ≠ portB)
     (ip : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
     (data : Slice U8) (fits : data.length ≤ 1452) :
     ∃ (s₁ s₂ s₃ s₄ queued : AppVecSockets) (a b : sockets.UdpHandle) (rowA rowB : RoutedUdpRow)
@@ -257,11 +255,16 @@ theorem routed_settled_udp_send (ss : AppVecSockets) (synced : RoutedSyncedSocke
   have secondValues : second.udp.rows.slice.val = [openRow x portA, openRow x portB] := by
     rw [show second = setRow first 1#usize (openRow x portB) from rfl, set_row_values, firstValues]
     rfl
+  have apartA : Udp.port_overlaps mem s₂.udp.udp ⟨none, portA, none⟩ = ok false := by
+    simpa [free] using owned_udp_two_rows_wildcard_overlap s₂.udp x x portA rows₂ free (.inr free)
+  have apartB : Udp.port_overlaps mem first.udp ⟨none, portB, none⟩ = ok false := by
+    simpa [openRow, distinctPorts] using owned_udp_two_rows_wildcard_overlap
+      first (openRow x portA) x portB firstValues free (.inl ⟨rfl, rfl⟩)
   have bindA := bind_owned s₂ a portA first (bind_at s₂.udp a 0#usize x portA
-    ((lookup_frame _ _ a rfl).trans lookupA) (by rw [rows₂]; rfl) free emptyTx synced.source4 synced.source6 nonzeroA)
+    ((lookup_frame _ _ a rfl).trans lookupA) (by rw [rows₂]; rfl) free emptyTx synced.source4 synced.source6 nonzeroA apartA)
   have bindB := bind_owned s₃ b portB second (bind_at first b 1#usize x portB
     ((lookup_frame _ _ b rfl).trans lookupB) (by rw [firstValues]; rfl) free emptyTx synced.source4 synced.source6
-    nonzeroB)
+    nonzeroB apartB)
   -- the send
   let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
   have firstEntry : s₄.udp.entries.slice.val[0]? = some e := by
