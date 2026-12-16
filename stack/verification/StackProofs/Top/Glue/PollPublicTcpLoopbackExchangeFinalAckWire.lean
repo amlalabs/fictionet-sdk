@@ -15,7 +15,7 @@ abbrev loopbackFinalAckNet : fictionet_proto_tcp.segment.Network :=
 /-- Raw words and native decoded fields of the exact bare ACK emitted by the
 client. The raw reads are the inputs of the TCP prediction path. -/
 structure LoopbackFinalAckWireFields (bytes : Slice U8) (serverPort clientPort : U16)
-    (clientSeq serverAck : U32) where
+    (clientSeq serverAck : U32) (advertised : U16 := 8192#u16) where
   dstSrcWord : U32
   src16Word : U32
   offsetFlagsWindowWord : U32
@@ -35,23 +35,28 @@ structure LoopbackFinalAckWireFields (bytes : Slice U8) (serverPort clientPort :
   flagsShift : offsetFlagsWindowWord >>> 16#i32 = ok high16Word
   offset : UScalar.cast .Usize offsetWord = 5#usize
   flags : UScalar.cast .U8 (high16Word &&& 255#u32) = arrive.ACK
-  window : UScalar.cast .U16 (offsetFlagsWindowWord &&& 65535#u32) = 8192#u16
+  window : UScalar.cast .U16 (offsetFlagsWindowWord &&& 65535#u32) = advertised
   sum : be32 bytes 16#usize = ok checksumWord
   byteFlags : Slice.index_usize bytes 13#usize = ok arrive.ACK
   segSequence : seg.seq = clientSeq
   segAck : seg.ack = serverAck
-  segWindow : seg.window = 8192#u16
+  segWindow : seg.window = advertised
   segStamps : seg.stamps = none
   checksum : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf loopbackFinalAckNet)
     (TcpSegmentRfc.tb bytes.val) = true
 
-theorem loopback_final_ack_wire_fields (serverPort clientPort : U16) (clientSeq serverAck : U32)
-    (bytes : Slice U8) (size : bytes.length = 20)
+/-- Bare ACK with the exact advertised native window. -/
+def loopbackAckSpecWindow (serverPort clientPort : U16) (clientSeq serverAck : U32) (advertised : U16) :
+    TcpProtoSpec.Segment :=
+  TcpSegmentRfc.segOf { loopbackAckOutgoing serverPort clientPort clientSeq serverAck with window := advertised } [] []
+
+theorem loopback_ack_wire_fields_window (serverPort clientPort : U16) (clientSeq serverAck : U32)
+    (advertised : U16) (bytes : Slice U8) (size : bytes.length = 20)
     (encoded : TcpSegmentRfc.tb bytes.val =
       TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
-        (loopbackAckSpec serverPort clientPort clientSeq serverAck)) :
-    Nonempty (LoopbackFinalAckWireFields bytes serverPort clientPort clientSeq serverAck) := by
-  let spec := loopbackAckSpec serverPort clientPort clientSeq serverAck
+        (loopbackAckSpecWindow serverPort clientPort clientSeq serverAck advertised)) :
+    Nonempty (LoopbackFinalAckWireFields bytes serverPort clientPort clientSeq serverAck advertised) := by
+  let spec := loopbackAckSpecWindow serverPort clientPort clientSeq serverAck advertised
   have opts : spec.options = [] := rfl
   have encodable : TcpProtoSpec.WireRoundTrip.OptionsEncodable spec.options := by
     rw [opts]
@@ -75,41 +80,41 @@ theorem loopback_final_ack_wire_fields (serverPort clientPort : U16) (clientSeq 
   have source : d.fields.source_port = clientPort := by
     have eq := congrArg (fun h => h.srcPort.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackAckSpec, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackAckSpecWindow, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' clientPort.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.source_port.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have destination : d.fields.destination_port = serverPort := by
     have eq := congrArg (fun h => h.dstPort.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackAckSpec, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackAckSpecWindow, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' serverPort.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.destination_port.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have sequence : d.fields.sequence = clientSeq := by
     have eq := congrArg (fun h => h.seq.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackAckSpec, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackAckSpecWindow, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt32.toNat_ofNat_of_lt' clientSeq.hBounds,
       UInt32.toNat_ofNat_of_lt' d.fields.sequence.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have acknowledgment : d.fields.acknowledgment = serverAck := by
     have eq := congrArg (fun h => h.ack.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackAckSpec, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackAckSpecWindow, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt32.toNat_ofNat_of_lt' serverAck.hBounds,
       UInt32.toNat_ofNat_of_lt' d.fields.acknowledgment.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have flags : d.fields.flags = arrive.ACK := by
     have eq := congrArg TcpProtoSpec.Header.flags header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackAckSpec, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackAckSpecWindow, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     exact loopback_u8_eq_of_flags_ofNat_eq eq.symm
-  have window : d.fields.window = 8192#u16 := by
+  have windowEq : d.fields.window = advertised := by
     have eq := congrArg (fun h => h.window.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackAckSpec, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
-    rw [UInt16.toNat_ofNat_of_lt' (8192#u16 : U16).hBounds,
+      spec, loopbackAckSpecWindow, loopbackAckOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+    rw [UInt16.toNat_ofNat_of_lt' advertised.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.window.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have offset : d.fields.data_offset.val = 5 := by
@@ -131,8 +136,8 @@ theorem loopback_final_ack_wire_fields (serverPort clientPort : U16) (clientSeq 
   have eqSq : sq = clientSeq := (congrArg arrive.Seg.seq rawEq).symm.trans (segSq.trans sequence)
   have eqAck : ak = serverAck :=
     (congrArg arrive.Seg.ack rawEq).symm.trans (segAck.trans acknowledgment)
-  have eqWin : UScalar.cast .U16 (w3 &&& 65535#u32) = 8192#u16 :=
-    (congrArg arrive.Seg.window rawEq).symm.trans (segWin.trans window)
+  have eqWin : UScalar.cast .U16 (w3 &&& 65535#u32) = advertised :=
+    (congrArg arrive.Seg.window rawEq).symm.trans (segWin.trans windowEq)
   have len20 : len.val = 20 := by
     rw [← congrArg (fun x : arrive.Seg => x.at.val) rawEq, segLen, offset]
   have offset5 : UScalar.cast .Usize i3 = 5#usize := by
@@ -162,8 +167,18 @@ theorem loopback_final_ack_wire_fields (serverPort clientPort : U16) (clientSeq 
   exact ⟨⟨w0, i1, w3, i3, i4, w4, seg, size, hw0, hi1, hSrc.trans source, hDst.trans destination,
     eqSq ▸ hSq, eqAck ▸ hAk, hw3, hi3, hi4, offset5, hFlags.trans flags,
     eqWin, hw4, flag13 ▸ hb13, segSq.trans sequence, segAck.trans acknowledgment,
-    segWin.trans window, by rw [segTs, timestamps], checksum⟩⟩
+    segWin.trans windowEq, by rw [segTs, timestamps], checksum⟩⟩
 
+/-- The original final handshake ACK advertises the full 8192-byte receive window. -/
+theorem loopback_final_ack_wire_fields (serverPort clientPort : U16) (clientSeq serverAck : U32)
+    (bytes : Slice U8) (size : bytes.length = 20)
+    (encoded : TcpSegmentRfc.tb bytes.val =
+      TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
+        (loopbackAckSpec serverPort clientPort clientSeq serverAck)) :
+    Nonempty (LoopbackFinalAckWireFields bytes serverPort clientPort clientSeq serverAck) :=
+  loopback_ack_wire_fields_window serverPort clientPort clientSeq serverAck 8192#u16 bytes size encoded
+
+#print axioms loopback_ack_wire_fields_window
 #print axioms loopback_final_ack_wire_fields
 
 end StackGlue.Poll
