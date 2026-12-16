@@ -219,10 +219,7 @@ structure BareIpLoopbackPoll2SynAckOutcome
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
         (loopbackSynAckSpec serverPort clientPort synAckTx.srvIss32 synAckTx.cliAck32)
 
-/-- The actual second poll on the bare-IP loopback server/client pair carrying the SYN
-frame emitted by the first poll: delivers the SYN to server `row 0` (`Listen -> SynReceived`),
-empties the receive queue, and emits the exact 52-byte IPv4+TCP SYN-ACK frame. -/
-theorem bare_ip_loopback_tcp_poll2_syn_ack
+theorem bare_ip_loopback_tcp_poll2_syn_ack_with_server_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
@@ -230,7 +227,8 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack
     (hPortsNe : serverPort ≠ clientPort)
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackPoll1SynOutcome opened) :
-    Nonempty (BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) := by
+    ∃ p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1,
+      BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter p2.synAckTx.srvNext64 := by
   have hDropLen : (p1.synFrame.val.drop 20).length = 32 := by
     rw [List.length_drop]; have hFL : p1.synFrame.val.length = 52 := p1.frameLen; omega
   have hDropLe : (p1.synFrame.val.drop 20).length ≤ Usize.max := by
@@ -276,7 +274,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack
     rw [p1.synTx.hostAfterEq]; exact opened.hostReportsOwed
   have hPull := bare_ip_loopback_pull_phase_quiet p1.iface1 ssRx p1.quiet1
     hHostRxRep p1.ss1UdpSendErr p1.ss1UdpCount
-  obtain ⟨synAckTx⟩ := bare_ip_loopback_tcp_syn_ack_tx opened p1.synTx
+  obtain ⟨synAckTx, hServer⟩ := bare_ip_loopback_tcp_syn_ack_tx_with_server_fields opened p1.synTx
     serverSynRcvd cliIss64 cliNext64 cliEdge64 hCliIss hCliNext hCliEdge hReady
   have hEgress := bare_ip_loopback_egress_one_tcp_frame p1.iface1
     { ssRx with udp_quiet := true } synAckTx.hostPrep synAckTx.hostAfter
@@ -342,7 +340,22 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack
     frameLen := hFLen, ipv4Encodes := hEnc2, ipIhl := hIhl2, ipTotalLen := hTot2,
     ipTos := hTos2, ipId := hId2, ipDf := hDf2, ipMf := hMf2, ipFragOff := hOff2,
     ipTtl := hTtl2, ipProto := hPr2, ipSrc := hSrc2, ipDst := hDst2, ipOptions := hOpts2,
-    ipPayloadSynAck := hPay2 }⟩
+    ipPayloadSynAck := hPay2 }, hServer⟩
+
+/-- The actual second poll on the bare-IP loopback server/client pair carrying the SYN
+frame emitted by the first poll: delivers the SYN to server `row 0` (`Listen -> SynReceived`),
+empties the receive queue, and emits the exact 52-byte IPv4+TCP SYN-ACK frame. -/
+theorem bare_ip_loopback_tcp_poll2_syn_ack
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {serverPort clientPort : U16}
+    (hPortsNe : serverPort ≠ clientPort)
+    {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
+    (p1 : BareIpLoopbackPoll1SynOutcome opened) :
+    Nonempty (BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) := by
+  obtain ⟨p2, _⟩ := bare_ip_loopback_tcp_poll2_syn_ack_with_server_fields hPortsNe p1
+  exact ⟨p2⟩
 
 /-- End-to-end constructive bare-IP loopback TCP SYN crossing witness:
 `InterfaceOf.new` + `configure` (`192.0.2.1/32`, MTU `1500`) + `SocketSet.new` +
@@ -393,6 +406,7 @@ theorem bare_ip_loopback_tcp_syn_crossing_concrete
 #print axioms bare_ip_loopback_receive_one_tcp_frame
 #print axioms BareIpLoopbackPoll2SynAckOutcome
 #print axioms bare_ip_loopback_tcp_poll2_syn_ack
+#print axioms bare_ip_loopback_tcp_poll2_syn_ack_with_server_fields
 #print axioms BareIpLoopbackTcpSynCrossingWitness
 #print axioms bare_ip_loopback_tcp_syn_crossing
 #print axioms bare_ip_loopback_tcp_syn_crossing_concrete
