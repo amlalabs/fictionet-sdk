@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
@@ -146,7 +147,7 @@ theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : PathsInv c (redirOf s.host) paths)
+    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     {now : U64} {src dst nh : U32} {tos : U8}
     (hHop : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos (some nh)) :
@@ -156,10 +157,10 @@ theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
   · subst hr4
     rw [firstHopWithStatic_v4_iff_of_nil _ _ _ _ _ rfl]
     have hEq := configuredHop4_empty.mp hHop
-    have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos
+    have hfh := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos
     rw [← hEq] at hfh; exact hfh.1
   · obtain ⟨sg, hlpm, hEq⟩ := hHop
-    obtain ⟨hf, _, _, hred⟩ := hPaths
+    have hf := hPaths.failed; have hred := hPaths.inForce
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
         direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
@@ -251,7 +252,7 @@ theorem firstHopWithStatic_of_configuredHop4_some
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : PathsInv c (redirOf s.host) paths)
+    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
     (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
     {now : U64} {src dst nh : U32} {tos : U8}
     (hHop : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos (some nh)) :
@@ -266,8 +267,8 @@ theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : PathsInv c (redirOf s.host) paths)
-    (hRedir : RedirUsable e4 c (redirOf s.host))
+    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hRedir : RedirUnicast e4 (redirOf s.host))
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     (noTie : Routes4NoBcastTie e4 r4)
     {now : U64} {src dst : U32}
@@ -278,8 +279,9 @@ theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
   · subst hr4
     rintro ⟨hop, hfh⟩
     rw [firstHopWithStatic_v4_iff_of_nil _ _ _ _ _ rfl] at hfh
-    exact no_firstHop4_any_tos c e4 e6 g4 g6 (redirOf s.host) paths hPaths hRedir src dst 0#u8
-      (configuredHop4_empty.mp hNone).symm 0 ⟨hop, hfh⟩
+    have none4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst 0#u8
+    rw [← configuredHop4_empty.mp hNone] at none4
+    exact none4 ⟨hop, hfh⟩
   · obtain ⟨sg, hlpm, hEq⟩ := hNone
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, 0⟩
     have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
@@ -297,7 +299,7 @@ theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
       intro rs rd rt rg hr hmatch
       rw [hr] at hEq; dsimp only at hEq
       simp only [hmatch] at hEq
-      have hrg := (hRedir rs rd rt rg hr).2
+      have hrg := (hRedir rs rd rt rg hr)
       simp [gatewayHop4, hrg] at hEq
     have hfb_none : fallbackHop4 c e4 sg = none := by
       cases hr : redirOf s.host with
@@ -375,8 +377,8 @@ theorem no_firstHopWithStatic_of_configuredHop4_none
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : PathsInv c (redirOf s.host) paths)
-    (hRedir : RedirUsable e4 c (redirOf s.host))
+    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hRedir : RedirUnicast e4 (redirOf s.host))
     (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
     {now : U64} {src dst : U32}
     (hNone : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst 0#u8 none) :
@@ -460,14 +462,7 @@ theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
     have htos_d : d0.header.tos.toNat = 0 := by rw [← hd0_car.2, hf0_tos]
     rw [hd0_src, hd0_dst, htos_d, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
   rw [hHost, hR4Eq, hR6Eq, hkey_f0] at hf0_fh
-  have hRedirUsable : RedirUsable e4 c (redirOf s.host) := fun rs rd rt rg hr => by
-    have hset : s.host.redirect4_set = true := by
-      unfold redirOf at hr; cases h1 : s.host.redirect4_set with
-      | true => rfl
-      | false => simp [h1] at hr
-    have hgw : s.host.redirect4_gw = rg := by
-      unfold redirOf at hr; simp [hset] at hr; exact hr.2.2.2
-    rw [← hgw]; exact hinv.redirGateway hset
+  have hRedirUsable := redirUnicast_of_host hinv.redirGateway
   exact no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie hinv.paths hRedirUsable noStale noTie
     (hall_none e_src he_mem) ⟨f0.nextHop, hf0_fh⟩
 

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 
 /-! Selected-row IPv4 first-hop soundness and refusal completeness without
@@ -41,8 +42,8 @@ theorem orderedFirstHopWithStatic_of_orderedHop4_some
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : PathsInv c (redirOf s.host) paths)
-    (hRedir : RedirUsable e4 c (redirOf s.host))
+    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hRedir : RedirUnicast e4 (redirOf s.host))
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     {now : U64} {src dst nh : U32} {tos : U8} {selected : Option U32}
     (hord : OrderedRoute4Match r4 dst.bv now.val selected)
@@ -54,7 +55,7 @@ theorem orderedFirstHopWithStatic_of_orderedHop4_some
       direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
     simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
   have hnot_rep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) paths false g := by
-    intro g hr; unfold Replaceable at hr; rw [hPaths.1] at hr; simp at hr
+    intro g hr; unfold Replaceable at hr; rw [hPaths.failed] at hr; simp at hr
   cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
   | true =>
     unfold hop4WithStatic at hhop; simp only [hdir, ↓reduceIte, Option.some.injEq] at hhop
@@ -69,7 +70,7 @@ theorem orderedFirstHopWithStatic_of_orderedHop4_some
         | some nh' => obtain ⟨_, _, w, _⟩ := hord; have := w.idx_lt; simp at this
       subst hsel
       have hfh : FirstHop (hostOf c e4 e6 g4 g6) paths k (natBytes 4 nh.val) :=
-        (firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos (natBytes 4 nh.val)).mpr
+        (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos (natBytes 4 nh.val)).mpr
           ⟨nh, hhop, rfl⟩
       have hlift : ∀ hop, FirstHop (hostOf c e4 e6 g4 g6) paths k hop →
           FirstHopWithStatic (hostOf c e4 e6 g4 g6) [] r6 paths now.val k hop := by
@@ -82,12 +83,12 @@ theorem orderedFirstHopWithStatic_of_orderedHop4_some
       exact (orderedFirstHopWithStatic_v4_nil_iff _ _ _ _ _ rfl _).mpr (hlift _ hfh)
     · by_cases hredHit : ∃ rg, redirOf s.host = some (src, dst, tos, rg)
       · obtain ⟨rg, hred⟩ := hredHit
-        have hnb := (hRedir src dst tos rg hred).2
+        have hnb := (hRedir src dst tos rg hred)
         unfold hop4WithStatic at hhop
         simp only [hdir, Bool.false_eq_true, ↓reduceIte, hred, and_self, gatewayHop4, hnb,
           Option.some.injEq] at hhop
         subst hhop
-        exact .cached ⟨k, natBytes 4 rg.val⟩ hrem (hPaths.2.2.2 src dst tos rg hred).2
+        exact .cached ⟨k, natBytes 4 rg.val⟩ hrem (hPaths.inForce src dst tos rg hred)
           (hnot_rep _) (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg hnb)
       · have hmiss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) →
             ¬ (rs = src ∧ rd = dst ∧ rt = tos) := fun rs rd rt rg hr ⟨rfl, rfl, rfl⟩ =>
@@ -126,8 +127,8 @@ theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (hPaths : PathsInv c (redirOf s.host) paths)
-    (hRedir : RedirUsable e4 c (redirOf s.host))
+    (hPaths : ConfiguredPaths c (redirOf s.host) paths)
+    (hRedir : RedirUnicast e4 (redirOf s.host))
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     {now : U64} {src dst : U32} {tos : U8} {selected : Option U32}
     (hord : OrderedRoute4Match r4 dst.bv now.val selected)
@@ -150,8 +151,9 @@ theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
       | static4 _ _ _ _ matched => simp [LongestPrefixRoute4] at matched
       | static6 _ hv6 => cases hv6
       | byDefault _ rem noEnt _ listed usable legal => exact .byDefault hop rem noEnt listed usable legal
-    exact no_firstHop4_any_tos c e4 e6 g4 g6 (redirOf s.host) paths hPaths hRedir src dst tos
-      hnone tos.val ⟨hop, hfh0⟩
+    have none4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) paths hPaths src dst tos
+    rw [show hop4For c e4 (redirOf s.host) src dst tos = none from hnone] at none4
+    exact none4 ⟨hop, hfh0⟩
   · have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
         direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
@@ -164,7 +166,7 @@ theorem not_orderedFirstHopWithStatic_of_orderedHop4_none
     have hmiss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) →
         ¬ (rs = src ∧ rd = dst ∧ rt = tos) := by
       intro rs rd rt rg hr ⟨rfl, rfl, rfl⟩
-      have hnb := (hRedir rs rd rt rg hr).2
+      have hnb := (hRedir rs rd rt rg hr)
       unfold hop4WithStatic at hnone
       simp [hdir_f, hr, gatewayHop4, hnb] at hnone
     have hfb_none : (match selected with
@@ -253,13 +255,7 @@ theorem no_orderedExpire4ReplyOk_of_all_none
     have htos_d : d0.header.tos.toNat = 0 := by rw [← hd0_car.2, hf0_tos]
     rw [hd0_src, hd0_dst, htos_d, he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
   rw [hHost, hR4Eq, hR6Eq, hkey_f0] at hf0_fh
-  have hRedirUsable : RedirUsable e4 c (redirOf s.host) := fun rs rd rt rg hr => by
-    have hset : s.host.redirect4_set = true := by
-      unfold redirOf at hr; cases h1 : s.host.redirect4_set with
-      | true => rfl | false => simp [h1] at hr
-    have hgw : s.host.redirect4_gw = rg := by
-      unfold redirOf at hr; simp [hset] at hr; exact hr.2.2.2
-    rw [← hgw]; exact hinv.redirGateway hset
+  have hRedirUsable := redirUnicast_of_host hinv.redirGateway
   exact not_orderedFirstHopWithStatic_of_orderedHop4_none hinv.paths hRedirUsable noStale
     hord (hall_none e_src he_mem) ⟨f0.nextHop, hf0_fh⟩
 
@@ -404,13 +400,7 @@ theorem native_v4_send_time_exceeded_ordered_outcome
   obtain ⟨h', owe, post⟩ := native_v4_send_time_exceeded_spec hinv from_ to_ data hquote_ok hfit_u32
   obtain ⟨selected, tableRun, hord, nhRun⟩ :=
     ipNative_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now
-  have hRedirUsable : RedirUsable e4 c (redirOf s.host) := fun rs rd rt rg hr => by
-    have hset : s.host.redirect4_set = true := by
-      unfold redirOf at hr; cases h1 : s.host.redirect4_set with
-      | true => rfl | false => simp [h1] at hr
-    have hgw : s.host.redirect4_gw = rg := by
-      unfold redirOf at hr; simp [hset] at hr; exact hr.2.2.2
-    rw [← hgw]; exact hinv.redirGateway hset
+  have hRedirUsable := redirUnicast_of_host hinv.redirGateway
   refine ⟨h', owe, post.run, post.inv, ?_⟩
   rcases post.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |
     ⟨nh, f, out, rfl, _, hfnh, hflen, hftos, hcar, hwh, _, _, _, hsrc, hdst, henc⟩
@@ -603,7 +593,7 @@ theorem ipNativeEvolvedAt_header_noRoute_v4_ordered
           split_ifs at hRedir with hSet
           injection hRedir with hProd
           have hRg : s.host.redirect4_gw = rg := congrArg (fun x => x.2.2.2) hProd
-          exact hRg ▸ (atSt.inv.redirGateway hSet).2
+          exact hRg ▸ atSt.inv.redirGateway hSet
         obtain ⟨_, _, hNone⟩ := hConf
         unfold hop4WithStatic at hNone
         dsimp only [dst32] at hRedir

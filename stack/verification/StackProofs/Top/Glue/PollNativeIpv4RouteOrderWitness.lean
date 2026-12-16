@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrder
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollNativeStaticRoute4WrapReplay
@@ -472,7 +473,7 @@ theorem orderWitness_bcast_first_native_effects
     simp [gatewayHop4, orderWitness_bcast_true]
   rw [hHopNone] at nhRun
   have hNoStale : NoStaleRoute4 (redirOf s.host) st.q.paths := noStaleRoute4_nil _ _ hpaths
-  have hRedirUsable : RedirUsable [orderWitnessCidr4] c (redirOf s.host) := fun _ _ _ _ hr => by
+  have hRedirUsable : RedirUnicast [orderWitnessCidr4] (redirOf s.host) := fun _ _ _ _ hr => by
     rw [hredNone] at hr; cases hr
   have hNoOrd : ¬ ∃ hop, OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths s.host.now.val k hop :=
     not_orderedFirstHopWithStatic_of_orderedHop4_none atSt.inv.paths hRedirUsable (Or.inr hNoStale) hOrd hHopNone
@@ -609,7 +610,7 @@ theorem orderWitness_unicast_first_native_effects
     simp [gatewayHop4, orderWitness_unicast_false]
   rw [hHopSome] at nhRun
   have hNoStale : NoStaleRoute4 (redirOf s.host) st.q.paths := noStaleRoute4_nil _ _ hpaths
-  have hRedirUsable : RedirUsable [orderWitnessCidr4] c (redirOf s.host) := fun _ _ _ _ hr => by
+  have hRedirUsable : RedirUnicast [orderWitnessCidr4] (redirOf s.host) := fun _ _ _ _ hr => by
     rw [hredNone] at hr; cases hr
   have hOrdFH : OrderedFirstHopWithStatic (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) r4 r6 st.q.paths
       s.host.now.val k (natBytes 4 orderWitnessUnicastRouter.val) :=

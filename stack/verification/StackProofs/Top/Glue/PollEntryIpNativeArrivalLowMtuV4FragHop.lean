@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
@@ -74,7 +75,7 @@ private theorem native_redirOf_bcast_false
   split_ifs at hred with hs
   injection hred with hp
   have hrg : s.host.redirect4_gw = rg := congrArg (fun x => x.2.2.2) hp
-  exact ⟨hs, hrg ▸ (hinv.redirGateway hs).2⟩
+  exact ⟨hs, hrg ▸ hinv.redirGateway hs⟩
 
 private theorem native_hop4WithStatic_split_some
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -148,7 +149,7 @@ theorem firstHopWithStatic_of_configuredHop4_native
       | none => rfl
       | some gw => simp [staticRoutes4Of, LongestPrefixRoute4] at hlpm
     subst hsg
-    exact (firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos (natBytes 4 nh.val)).mpr
+    exact (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos (natBytes 4 nh.val)).mpr
       ⟨nh, heq.symm, rfl⟩
   · obtain ⟨sg, hlpm, heq⟩ := hhop
     have hhop' : hop4WithStatic c e4 (redirOf s.host) sg src dst tos = some nh := heq.symm
@@ -157,7 +158,7 @@ theorem firstHopWithStatic_of_configuredHop4_native
         direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       unfold direct; simp only [Bool.false_eq_true, ↓reduceIte]; exact direct4_indep c e4 e6 g4 g6 _ _
     have hnot_rep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) q.paths false g := by
-      intro g hr; unfold Replaceable at hr; rw [hinv.paths.1] at hr; simp at hr
+      intro g hr; unfold Replaceable at hr; rw [hinv.paths.failed] at hr; simp at hr
     cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
     | true =>
       rw [native_hop4WithStatic_eq_fallback, hdir] at hhop'
@@ -169,7 +170,7 @@ theorem firstHopWithStatic_of_configuredHop4_native
       rcases native_hop4WithStatic_split_some hinv hdir hhop' with ⟨rg, hred, hrg_eq⟩ | ⟨hmiss, hfb⟩
       · subst nh
         have hnb := (native_redirOf_bcast_false hinv hred).2
-        have hfound := (hinv.paths.2.2.2 src dst tos rg hred).2
+        have hfound := (hinv.paths.inForce src dst tos rg hred)
         exact .cached ⟨k, natBytes 4 rg.val⟩ hrem hfound (hnot_rep _)
           (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg hnb)
       · have hno_ent : ∀ e, q.paths.route k = some e → Replaceable (hostOf c e4 e6 g4 g6) q.paths false e.gateway := by
@@ -216,7 +217,7 @@ theorem not_firstHopWithStatic_of_configuredHop4_none_native
   rintro ⟨hop, hfh⟩
   rcases hns with rfl | hns_ok
   · rw [native_firstHopWithStatic_v4_nil_iff _ _ _ _ _ rfl] at hfh
-    obtain ⟨y, hy, _⟩ := (firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos hop).mp hfh
+    obtain ⟨y, hy, _⟩ := (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos hop).mp hfh
     obtain ⟨sg, hlpm, heq⟩ := hno
     have hsg : sg = none := by
       cases sg with

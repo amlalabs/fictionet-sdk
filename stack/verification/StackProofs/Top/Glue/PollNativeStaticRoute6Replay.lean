@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeRoute6AtHeader
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 
@@ -92,13 +93,13 @@ theorem ipv6_provisionalFirstHop_of_hop6Of
     {g4 : List U32} {g6 : List U128} {paths : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {selected : Option U128}
     {src : List UInt8} {dst hop : U128} {tos : Nat}
-    (valid : PathsInv c redir paths)
+    (valid : ConfiguredPaths c redir paths)
     (native : hop6Of (selected.getD c.gateway6) e6 dst = some hop) :
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
       (staticRoutePathView paths redir true) ⟨true, src, natBytes 16 dst.val, tos⟩ (natBytes 16 hop.val) := by
   cases selected with
   | none =>
-      have first := firstHop6_of_hop6 c e4 e6 g4 g6 redir
+      have first := ConfiguredPaths.firstHop6_of c e4 e6 g4 g6 redir
         (staticRoutePathView paths redir true) (staticRoutePathView_pathsInv true valid) src dst tos
       change hop6Of c.gateway6 e6 dst = some hop at native
       rw [native] at first
@@ -202,7 +203,7 @@ theorem ipNative_static_route6_sendReplay
     LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 (destination6 frame.bytes)) now (some gateway.bv) ∧
       ipEvolvedTime c₀ (.routed ev now none (some gateway)) = some now ∧
       StaticRouteSendReplay cfg st.q (redirOf s.ip.host) true ev after ∧
-      PathsInv c (redirOf s.ip.host) after.paths := by
+      ConfiguredPaths c (redirOf s.ip.host) after.paths := by
   obtain ⟨longest, _, first⟩ :=
     ipNative_static_route6_firstHop inv ready chosen lookup destination remote nextHop
   dsimp only

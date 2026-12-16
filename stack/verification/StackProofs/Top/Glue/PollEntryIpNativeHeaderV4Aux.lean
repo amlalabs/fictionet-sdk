@@ -139,7 +139,7 @@ theorem ipNativeEvolvedInv_wrap4_core
         (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
           redirOf host_new = none ∧ q.owed = [] ∧
           ¬ (rs = src32 ∧ rd = dst32 ∧ rt = rq.tos))) ∧
-      (∀ paths_fin, PathsInv c (redirOf host_new) paths_fin → paths_fin.paths = q.paths.paths →
+      (∀ paths_fin, ConfiguredPaths c (redirOf host_new) paths_fin → paths_fin.paths = q.paths.paths →
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new }
           { q with paths := paths_fin, sent4 := q.sent4 ++ [(host_new.now.val, dg)] }) := by
   dsimp only

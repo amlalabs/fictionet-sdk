@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtu
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
 import IpLayer.Lemmas.Host.StaticRouteSelection
@@ -117,7 +118,7 @@ theorem ipNative_route4_firstHop_of_choice
   cases selected with
   | none =>
       change some hop = hop4For c e4 (redirOf s.host) src dst tos at choice
-      have first := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) view valid src dst tos
+      have first := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) view valid src dst tos
       rw [← choice] at first
       exact first.1
   | some gateway =>
@@ -140,11 +141,11 @@ theorem ipNative_route4_firstHop_of_choice
               | true => simp [gatewayHop4, address] at hopFromRedirect
             have hopEq : hop = redirect := by simpa [gatewayHop4, nonBroadcast] using hopFromRedirect
             subst hop
-            have cached := (valid.2.2.2 src dst tos redirect found).2
+            have cached := (valid.inForce src dst tos redirect found)
             have usable : ¬ Replaceable cfg view false (natBytes 4 redirect.val) := by
               intro failed
               have member := failed.2.1
-              rw [show view.failed = [] from valid.1] at member
+              rw [show view.failed = [] from valid.failed] at member
               exact List.not_mem_nil member
             exact .cached ⟨k, natBytes 4 redirect.val⟩ (directEq.trans localDelivery) cached
               usable (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl redirect nonBroadcast)

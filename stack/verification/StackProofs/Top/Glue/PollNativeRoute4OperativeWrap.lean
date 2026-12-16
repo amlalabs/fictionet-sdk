@@ -221,7 +221,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
   have hRedirBound : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) →
       st.q.paths.route (redirectPathKey rs rd rt) =
         some ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ :=
-    fun rs rd rt rg hred => (atSt.inv.paths.2.2.2 rs rd rt rg hred).2
+    fun rs rd rt rg hred => (atSt.inv.paths.inForce rs rd rt rg hred)
   have hLongestSt : LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination)
       st.q.aged (selected.map UScalar.bv) := by
     rw [atSt.routes4Eq]; exact longest

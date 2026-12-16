@@ -86,7 +86,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
       (staticRoutePathView st.q.paths (redirOf s.host) false)
       ⟨false, natBytes 4 src.val, natBytes 4 dst.val, rq.tos.val⟩ (natBytes 4 hop.val) :=
     (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
-      (staticRoutePathView_routedPathsInv false inv.paths) inv.redirUsable
+      (staticRoutePathView_pathsInv false inv.paths) inv.redirUsable
       (Or.inr (noStaleRoute4_staticRoutePathView _ _)) selected noRow src dst rq.tos _).mpr
       ⟨hop, native, rfl⟩
   obtain ⟨host', out', dg, q', wrap, outLen, suffix, clock, rfl, inv', branch⟩ :=
@@ -104,7 +104,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
       RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, src, dst, ← u32_from_be_bytes_wire]
   have cfgEq : hostConfigWithStatic (st.hostConfig c₀) selected none =
       hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none := by rw [host]
-  have bound := fun rs rd rt rg redirect => (inv.paths.2.2.2 rs rd rt rg redirect).2
+  have bound := fun rs rd rt rg redirect => (inv.paths.inForce rs rd rt rg redirect)
   have encodes : Ipv4Encodes dg (wire out'.val) := by
     rcases branch with ⟨_, _, _, step, _⟩ | ⟨_, _, _, _, _, _, _, _, _, _, _, _, step, _⟩ <;>
     · obtain ⟨_, facts⟩ := Whole.step_send4_facts step

@@ -222,7 +222,7 @@ def IpNativeV4RefusalOperativeReady (c : Config) (e4 : List Cidr4)
   | .Arguments => True
   | .TooLarge _ =>
     r4 = [] ∨ (c.gateway4 ≠ 0#u32 → bcastHop4 e4 c.gateway4 = false) ∨
-      st.q.paths.route (sendKey (sendOf rq [])) = none
+      ∀ entry, st.q.paths.route (sendKey (sendOf rq [])) = some entry → entry.gateway ≠ natBytes 4 c.gateway4.val
   | .NoRoute =>
     r4 = [] ∨ st.q.paths.route (sendKey (sendOf rq [])) = none ∨
       c.gateway4 = 0#u32 ∨ bcastHop4 e4 c.gateway4 = true
@@ -255,7 +255,8 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4
     (hdst_eq : rq.destination = .V4 da)
     (hHeader : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most4)))
     (hClean : (c.gateway4 ≠ 0#u32 → bcastHop4 e4 c.gateway4 = false) ∨
-      st.q.paths.route (sendKey (sendOf rq [])) = none) :
+      ∀ entry, st.q.paths.route (sendKey (sendOf rq [])) = some entry →
+        entry.gateway ≠ natBytes 4 c.gateway4.val) :
     IpNativeHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged hdst_eq
   obtain rfl := Library.ok_inj (post.header_eq.symm.trans hHeader)
@@ -273,7 +274,8 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4
       simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
         RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, src32, dst32, ← u32_from_be_bytes_wire]
     have hClean' : (c.gateway4 ≠ 0#u32 → bcastHop4 e4 c.gateway4 = false) ∨
-        st.q.paths.route ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩ = none := by
+        ∀ entry, st.q.paths.route ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩ = some entry →
+          entry.gateway ≠ natBytes 4 c.gateway4.val := by
       simpa only [hkey []] using hClean
     let refusalFloor := st.q.paths.floorHeld (sendKey (sendOf rq []))
     have hbuilt := ipNative_header_tooLarge_v4_built atSt.inv hdst_eq hsrc_eq hHeader refusalFloor

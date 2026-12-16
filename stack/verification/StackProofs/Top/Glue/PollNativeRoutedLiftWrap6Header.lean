@@ -28,7 +28,7 @@ theorem firstHop6_provisional_of_routed
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
       (staticRoutePathView q.paths (redirOf s.host) true) ⟨true, src, natBytes 16 dst.val, tos⟩
       (natBytes 16 hop.val) := by
-  have noRoutes : PathsInv c none { q.paths with routes := [] } := inv.toEvolvedCleared.paths
+  have noRoutes : ConfiguredPaths c none { q.paths with routes := [] } := inv.toEvolvedCleared.paths
   have first := ipv6_provisionalFirstHop_of_hop6Of (e4 := e4) (g4 := g4) (g6 := g6)
     (src := src) (tos := tos) noRoutes native
   generalize natBytes 16 hop.val = bytes at first ⊢

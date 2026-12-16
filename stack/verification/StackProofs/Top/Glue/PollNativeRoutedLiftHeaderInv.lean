@@ -35,28 +35,18 @@ theorem IpNativeRoutedInv.toEvolvedV6Only {c : Config} {e4 : List Cidr4} {e6 : L
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
       { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
-      { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } } where
-  memLaws := hinv.memLaws; cfgEq := hinv.cfgEq; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
-  addr4 := hinv.addr4; addr6 := hinv.addr6; groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take
-  groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
-  last4 := fun _ _ h => by simp at h
-  last4Redir := fun _ => rfl; redirGateway := fun h => by simp at h
-  routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩; reasm := hinv.reasm; owed := hinv.owed
-  icmpCountHalf := hinv.icmpCountHalf; icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax
-  owedWire := hinv.owedWire; limit := hinv.limit; limit4 := hinv.limit4; limitLeNow := hinv.limitLeNow
-  nowBelowMax := hinv.nowBelowMax
-  paths := ⟨hinv.paths.1, hinv.paths.2.1, fun e hm => by
-    obtain ⟨hm0, hv6⟩ := List.mem_filter.mp hm
-    exact ⟨fun _ => (hinv.paths.2.2.1 e hm0).1 hv6, fun hv4 => by rw [hv6] at hv4; cases hv4⟩,
-    fun _ _ _ _ hr => by simp [redirOf] at hr⟩
-  ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock; ident4Deadline := hinv.ident4Deadline
-  sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone; anyIpOff := hinv.anyIpOff
-  routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take; routes6Len := hinv.routes6Len
-  routes6Take := hinv.routes6Take; expiry6Min := hinv.expiry6Min; expiry4Min := hinv.expiry4Min
-  agedLe := hinv.agedLe; slotsFrozen := hinv.slotsFrozen; ringFrozen := hinv.ringFrozen
-  dataRoom := hinv.dataRoom; reassemblyData4 := hinv.reassemblyData4; sound := hinv.sound
-  v4Live := hinv.v4Live; pmtu := hinv.pmtu; pmtu4 := hinv.pmtu4; acquiring4 := hinv.acquiring4
-  sixLen := hinv.sixLen; six := hinv.six; sixValid := hinv.sixValid; holdNone := hinv.holdNone
+      { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } } :=
+  { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl
+    last4 := fun _ _ h => by simp at h
+    last4Redir := fun _ => rfl
+    redirGateway := fun h => by simp at h
+    routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩
+    paths := {
+      failed := hinv.paths.failed, learned := hinv.paths.learned
+      entries6 := fun e hm => hinv.paths.entries6 e (List.mem_filter.mp hm).1
+      entries4 := fun e hm hv4 => by rw [(List.mem_filter.mp hm).2] at hv4; cases hv4
+      inForce := fun _ _ _ _ hr => by simp [redirOf] at hr } }
 
 theorem header_for_v6_eq_cleared (s : StackDriven.IpState R MB)
     (rq : IpSend U32 Unit) (da : Array U8 16#usize) (hdst : rq.destination = .V6 da) :

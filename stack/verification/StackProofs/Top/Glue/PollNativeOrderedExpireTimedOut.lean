@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeOrderedExpireSpec
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHop
 
@@ -45,8 +46,8 @@ private theorem no_orderedExpire4ReplyOk_of_all_none_direct
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hPaths : PathsInv c (redirOf s.host) q.paths)
-    (hRedirUsable : RedirUsable e4 c (redirOf s.host))
+    (hPaths : ConfiguredPaths c (redirOf s.host) q.paths)
+    (hRedirUsable : RedirUnicast e4 (redirOf s.host))
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     {eff : U64} {srcU : U32} {z : Host.Zero} {selected : Option U32}
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
@@ -428,13 +429,7 @@ theorem native_v4_timed_out_ordered
               hsendp.has_pmtu6_eq, hsendp.path_mtu_entries_eq, hsendp.payload_max_eq, hsendp.config_eq,
               hsendp.redir_eq, hsendp.icmp_count_eq, hsendp.icmp_len_le, howe1280, hsendp.inv,
               Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inl hsil))⟩))⟩⟩
-          · have hRedirUsable : RedirUsable e4 c (redirOf s.host) := fun rs rd rt rg hr => by
-              have hset : s.host.redirect4_set = true := by
-                unfold redirOf at hr; cases h1 : s.host.redirect4_set with
-                | true => rfl | false => simp [h1] at hr
-              have hgw : s.host.redirect4_gw = rg := by
-                unfold redirOf at hr; simp [hset] at hr; exact hr.2.2.2
-              rw [← hgw]; exact hinv.redirGateway hset
+          · have hRedirUsable := redirUnicast_of_host hinv.redirGateway
             have hno_exp : ¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z fs :=
               no_orderedExpire4ReplyOk_of_all_none_direct hinv.paths hRedirUsable hns hsrc_bv hord_sel (hnone_all hnh_none)
             exact ⟨h', [], hrun_t, hsendp.now_eq, hsendp.want_wake_eq, hsendp.ident4_wake_eq,

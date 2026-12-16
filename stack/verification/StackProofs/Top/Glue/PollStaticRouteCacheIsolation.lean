@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import StackProofs.Top.Glue.PollIpv4StaticCacheObligations
 
 open Aeneas Aeneas.Std
@@ -38,14 +39,15 @@ private theorem findKey_after_filter_of_kept {rows : List RouteEntry} {keep : Ro
 
 theorem staticRoutePathView_pathsInv {c : Config} {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} (family : Bool)
-    (valid : PathsInv c redir st) : PathsInv c redir (staticRoutePathView st redir family) := by
-  refine ⟨valid.1, valid.2.1,
-    fun entry member => valid.2.2.1 entry (List.mem_filter.mp member).1, ?_⟩
-  intro rs rd rt rg hRedirect
-  obtain ⟨defaultPresent, found⟩ := valid.2.2.2 rs rd rt rg hRedirect
-  refine ⟨defaultPresent, findKey_after_filter_of_kept found ?_⟩
-  change decide (_ ≠ family ∨ activeRedirect redir = some (redirectEntry rs rd rt rg)) = true
-  simp [hRedirect, activeRedirect]
+    (valid : ConfiguredPaths c redir st) : ConfiguredPaths c redir (staticRoutePathView st redir family) := by
+  exact {
+    failed := valid.failed, learned := valid.learned
+    entries6 := fun entry member => valid.entries6 entry (List.mem_filter.mp member).1
+    entries4 := fun entry member => valid.entries4 entry (List.mem_filter.mp member).1
+    inForce := fun rs rd rt rg hRedirect =>
+      findKey_after_filter_of_kept (valid.inForce rs rd rt rg hRedirect) (by
+        change decide (_ ≠ family ∨ activeRedirect redir = some (redirectEntry rs rd rt rg)) = true
+        simp [hRedirect, activeRedirect]) }
 
 theorem staticRoutePathView_lookup_miss {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey}
@@ -82,20 +84,20 @@ path in the provisional view. -/
 theorem staticRoutePathView_redirect_firstHop {c : Config} {cfg : HostConfig} {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {rs rd : U32} {rt : U8} {rg : U32}
     {family : Bool} {hop : List UInt8}
-    (valid : PathsInv c redir st) (hRedirect : redir = some (rs, rd, rt, rg))
+    (valid : ConfiguredPaths c redir st) (hRedirect : redir = some (rs, rd, rt, rg))
     (remote : direct cfg false (natBytes 4 rs.val) (natBytes 4 rd.val) = false)
     (first : FirstHop cfg (staticRoutePathView st redir family)
       ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ hop) :
     hop = natBytes 4 rg.val := by
   have viewValid := staticRoutePathView_pathsInv family valid
-  have found := (viewValid.2.2.2 rs rd rt rg hRedirect).2
+  have found := (viewValid.inForce rs rd rt rg hRedirect)
   exact ipv4_firstHop_eq_cached_of_paths viewValid remote found first
 
 /-- Off link, a selected static router is exactly the first hop in the
 provisional view when there is no active Redirect for the path. -/
 theorem staticRoutePathView_firstHop_iff {c : Config} {cfg : HostConfig} {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {router hop : List UInt8}
-    (valid : PathsInv c redir st)
+    (valid : ConfiguredPaths c redir st)
     (noRedirect : ∀ entry, activeRedirect redir = some entry → entry.key ≠ k)
     (remote : direct cfg k.ipv6 k.source k.destination = false)
     (routers : defaultGateways cfg k.ipv6 = [router]) :
@@ -117,16 +119,16 @@ theorem staticRoutePathView_firstHop_iff {c : Config} {cfg : HostConfig} {st : H
     · intro failed
       have member := failed.2.1
       change router ∈ st.failed at member
-      rw [valid.1] at member
+      rw [valid.failed] at member
       exact List.not_mem_nil member
 
 /-- The provisional send still creates the RFC cache entry. Restoring the
-persistent routes preserves `PathsInv` and the send's other path fields. -/
+persistent routes preserves `ConfiguredPaths` and the send's other path fields. -/
 theorem staticRoutePathView_restore {c : Config} {cfg : HostConfig} {st after : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {hop : List UInt8}
-    (valid : PathsInv c redir st)
+    (valid : ConfiguredPaths c redir st)
     (sent : CacheAfterSend cfg (staticRoutePathView st redir k.ipv6) k hop after) :
-    PathsInv c redir { after with routes := st.routes } ∧
+    ConfiguredPaths c redir { after with routes := st.routes } ∧
       ({ after with routes := st.routes } : HostPaths) = st := by
   have failed : after.failed = st.failed := sent.1
   have positive : after.positive = st.positive := sent.2.1

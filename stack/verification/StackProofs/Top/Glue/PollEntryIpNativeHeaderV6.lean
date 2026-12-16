@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4
 
 /-! Full native `68..65535` IPv6 `header` / `wrap` / `headerRefusal` / `Later` /
@@ -284,7 +285,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                   { header_eq := hhf, now := fun _ h => (nomatch h), later := fun h => nomatch h
                     never := fun f hf _ => by
                       injection hf with hf; subst hf
-                      have hfh6 := firstHop6_of_hop6 c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
+                      have hfh6 := ConfiguredPaths.firstHop6_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
                         (wire sa.val) dst128 rq.tos.val
                       have hnone : hop6Of c.gateway6 e6 dst128 = none := by
                         rw [hr6nil, configuredHop6_empty] at hConfRes; exact hConfRes.symm
@@ -317,7 +318,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                     { header_eq := hhf, now := fun _ h => (nomatch h), later := fun h => nomatch h
                       never := fun f hf _ => by
                         injection hf with hf; subst hf
-                        have hfh6 := firstHop6_of_hop6 c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
+                        have hfh6 := ConfiguredPaths.firstHop6_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
                           (wire sa.val) dst128 rq.tos.val
                         have hsome : hop6Of c.gateway6 e6 dst128 = some nh := by
                           rw [hr6nil, configuredHop6_empty] at hConfRes; exact hConfRes.symm
@@ -427,7 +428,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                   · intro hr6nil
                     have hsome : hop6Of c.gateway6 e6 dst128 = some nh := by
                       rw [hr6nil, configuredHop6_empty] at hConfRes; exact hConfRes.symm
-                    have hfh6 := firstHop6_of_hop6 c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
+                    have hfh6 := ConfiguredPaths.firstHop6_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
                       (wire sa.val) dst128 rq.tos.val
                     rw [hsome] at hfh6
                     obtain ⟨hfh_nh, paths', hcache', hpaths'⟩ := hfh6

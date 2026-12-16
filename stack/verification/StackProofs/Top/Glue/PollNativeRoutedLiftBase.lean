@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
@@ -35,119 +36,6 @@ section RoutedLiftBase
 variable {R MB : Usize}
 
 /-! ## Section 1: `ConfiguredPaths` static-view, eviction, and cache lemmas -/
-
-private theorem findKey_after_filter_kept {rows : List RouteEntry} {keep : RouteEntry → Bool}
-    {k : PathKey} {entry : RouteEntry}
-    (hFind : rows.find? (fun row => decide (row.key = k)) = some entry)
-    (hKeep : keep entry = true) :
-    (rows.filter keep).find? (fun row => decide (row.key = k)) = some entry := by
-  induction rows with
-  | nil => simp at hFind
-  | cons row rest ih =>
-    by_cases same : row.key = k
-    · simp [same] at hFind; subst row; simp [hKeep, same]
-    · simp [same] at hFind; cases kept : keep row <;> simp [kept, same, ih hFind]
-
-/-- `staticRoutePathView` preserves `ConfiguredPaths` for arbitrary static routes
-and arbitrary default router (`c.gateway4 = 0#u32` included). -/
-theorem staticRoutePathView_routedPathsInv {c : Config} {r4 : List routes.Route4}
-    {st : HostPaths} {redir : Option (U32 × U32 × U8 × U32)} (family : Bool)
-    (valid : ConfiguredPaths c redir st) :
-    ConfiguredPaths c redir (staticRoutePathView st redir family) := by
-  exact {
-    failed := valid.failed, learned := valid.learned
-    entries6 := fun entry member => valid.entries6 entry (List.mem_filter.mp member).1
-    entries4 := fun entry member => valid.entries4 entry (List.mem_filter.mp member).1
-    inForce := fun rs rd rt rg hRedirect =>
-      findKey_after_filter_kept (valid.inForce rs rd rt rg hRedirect)
-        (decide_eq_true (Or.inr (by rw [hRedirect]; rfl))) }
-
-/-- Evicting the active IPv4 Redirect preserves `ConfiguredPaths`. -/
-theorem redirectEvictedPaths_routedPathsInv {c : Config} {r4 : List routes.Route4}
-    {st : HostPaths} {rs rd : U32} {rt : U8} {rg : U32}
-    (valid : ConfiguredPaths c (some (rs, rd, rt, rg)) st) :
-    ConfiguredPaths c none (redirectEvictedPaths st rs rd rt) := by
-  refine ⟨valid.failed, valid.learned,
-    fun entry member => valid.entries6 entry (List.mem_filter.mp member).1, ?_, fun _ _ _ _ h => by cases h⟩
-  intro entry member hv4
-  obtain ⟨origMember, kept⟩ := List.mem_filter.mp member
-  have distinct : entry.key ≠ redirectPathKey rs rd rt := of_decide_eq_true kept
-  rcases valid.entries4 entry origMember hv4 with ⟨rs', rd', rt', rg', hsome, hkey, _⟩ | hdefault
-  · have hEq := Option.some.inj hsome; simp only [Prod.mk.injEq] at hEq
-    obtain ⟨rfl, rfl, rfl, rfl⟩ := hEq; exact False.elim (distinct hkey)
-  · exact Or.inr hdefault
-
-/-- Off-link IPv4 send cache update preserves `ConfiguredPaths` iff the inserted
-entry is permitted by `Ipv4CacheEntryAllowed`. -/
-theorem ipv4_cacheAfterSend_preserves_routedPaths_iff
-    {c : Config} {r4 : List routes.Route4} {cfg : HostConfig} {st : HostPaths}
-    {k : PathKey} {hop : List UInt8} {redir : Option (U32 × U32 × U8 × U32)}
-    (hPaths : ConfiguredPaths c redir st) (hIpv4 : k.ipv6 = false)
-    (hRemote : direct cfg k.ipv6 k.source k.destination = false) :
-    (∃ after, CacheAfterSend cfg st k hop after ∧ ConfiguredPaths c redir after) ↔
-      Ipv4CacheEntryAllowed c redir k hop := by
-  constructor
-  · rintro ⟨after, hCache, hAfter⟩
-    have hFound := hCache.2.2.2.2 hRemote
-    have hMember : (⟨k, hop⟩ : RouteEntry) ∈ after.routes := List.mem_of_find?_eq_some hFound
-    refine ⟨?_, ?_⟩
-    · rcases hAfter.entries4 _ hMember hIpv4 with hRed | hDef
-      · exact Or.inl (redirect_route hRed)
-      · exact Or.inr hDef
-    · intro rs rd rt rg hRed hKey
-      have hActive := hAfter.inForce rs rd rt rg hRed
-      rw [← hKey] at hActive
-      exact congrArg RouteEntry.gateway (Option.some.inj (hFound.symm.trans hActive))
-  · intro allowed
-    let after : HostPaths := { st with routes := ⟨k, hop⟩ :: st.routes }
-    refine ⟨after, ⟨rfl, rfl, rfl, fun entry hE => (List.mem_cons.mp hE).symm, fun _ => by simp [after, HostPaths.route]⟩,
-      hPaths.failed, hPaths.learned, ?_, ?_, ?_⟩
-    · intro entry hE v6
-      rcases List.mem_cons.mp hE with rfl | before
-      · rw [hIpv4] at v6; cases v6
-      · exact hPaths.entries6 entry before v6
-    · intro entry hE v4
-      rcases List.mem_cons.mp hE with rfl | before
-      · rcases allowed.1 with hRed | hDef
-        · exact hRed.elim fun r => Or.inl r.spec
-        · exact Or.inr hDef
-      · exact hPaths.entries4 entry before v4
-    · intro rs rd rt rg hRed
-      have hActive := hPaths.inForce rs rd rt rg hRed
-      by_cases same : k = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩
-      · simp [after, HostPaths.route, same, allowed.2 rs rd rt rg hRed same]
-      · simpa [after, HostPaths.route, same] using hActive
-
-/-- Off-link IPv6 send cache update preserves `ConfiguredPaths` iff it stores the
-configured nonzero default IPv6 router. -/
-theorem ipv6_cacheAfterSend_preserves_routedPaths_iff
-    {c : Config} {r4 : List routes.Route4} {cfg : HostConfig} {st : HostPaths}
-    {k : PathKey} {hop : List UInt8} {redir : Option (U32 × U32 × U8 × U32)}
-    (hPaths : ConfiguredPaths c redir st) (hIpv6 : k.ipv6 = true)
-    (hRemote : direct cfg k.ipv6 k.source k.destination = false) :
-    (∃ after, CacheAfterSend cfg st k hop after ∧ ConfiguredPaths c redir after) ↔
-      c.gateway6 ≠ 0#u128 ∧ hop = natBytes 16 c.gateway6.val := by
-  constructor
-  · rintro ⟨after, hCache, hAfter⟩
-    have hMember : (⟨k, hop⟩ : RouteEntry) ∈ after.routes := List.mem_of_find?_eq_some (hCache.2.2.2.2 hRemote)
-    exact hAfter.entries6 _ hMember hIpv6
-  · rintro ⟨hNz, rfl⟩
-    let after : HostPaths := { st with routes := ⟨k, natBytes 16 c.gateway6.val⟩ :: st.routes }
-    refine ⟨after, ⟨rfl, rfl, rfl, fun entry hE => (List.mem_cons.mp hE).symm, fun _ => by simp [after, HostPaths.route]⟩,
-      hPaths.failed, hPaths.learned, ?_, ?_, ?_⟩
-    · intro entry hE v6
-      rcases List.mem_cons.mp hE with rfl | before
-      · exact ⟨hNz, rfl⟩
-      · exact hPaths.entries6 entry before v6
-    · intro entry hE v4
-      rcases List.mem_cons.mp hE with rfl | before
-      · rw [hIpv6] at v4; cases v4
-      · exact hPaths.entries4 entry before v4
-    · intro rs rd rt rg hRed
-      have hActive := hPaths.inForce rs rd rt rg hRed
-      have hne : k ≠ ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := fun h => by
-        have := congrArg PathKey.ipv6 h; rw [hIpv6] at this; cases this
-      simpa [after, HostPaths.route, hne] using hActive
 
 /-- Operational IPv4 positive first-hop bridge on `ConfiguredPaths`: lifts a
 selected `ConfiguredHop4 ... (some gw)` to `FirstHop (hostConfigWithStatic ...)`
@@ -189,7 +77,7 @@ theorem routed_firstHop4_of_configuredHop4_some_provisional
         (staticRoutePathView st redir false) k (natBytes 4 gw.val) := by
   dsimp only
   have hview : ConfiguredPaths c redir (staticRoutePathView st redir false) :=
-    staticRoutePathView_routedPathsInv false valid
+    staticRoutePathView_pathsInv false valid
   have hns : NoStaleRoute4 redir (staticRoutePathView st redir false) := by
     intro e hm hv4
     obtain ⟨_, hkeep⟩ := List.mem_filter.mp hm
@@ -244,7 +132,7 @@ theorem routed_no_firstHop4_of_configuredHop4_none_provisional
         (staticRoutePathView st redir false) k hop := by
   dsimp only
   have hview : ConfiguredPaths c redir (staticRoutePathView st redir false) :=
-    staticRoutePathView_routedPathsInv false valid
+    staticRoutePathView_pathsInv false valid
   have hns : NoStaleRoute4 redir (staticRoutePathView st redir false) := by
     intro e hm hv4
     obtain ⟨_, hkeep⟩ := List.mem_filter.mp hm
@@ -616,10 +504,6 @@ theorem ipNativeRoutedRel_start_of_iface_new {D : Type}
 
 end RoutedLiftBase
 
-#print axioms staticRoutePathView_routedPathsInv
-#print axioms redirectEvictedPaths_routedPathsInv
-#print axioms ipv4_cacheAfterSend_preserves_routedPaths_iff
-#print axioms ipv6_cacheAfterSend_preserves_routedPaths_iff
 #print axioms routed_firstHop4_of_configuredHop4_some_operative
 #print axioms routed_firstHop4_of_configuredHop4_some_provisional
 #print axioms routed_no_firstHop4_of_configuredHop4_none_operative

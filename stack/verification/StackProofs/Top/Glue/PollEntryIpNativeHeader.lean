@@ -14,7 +14,7 @@ import StackProofs.Top.Glue.PollNativeLowerQuietCache
    `ipNativeEvolvedRel_header_later`, and `IpNativeHeaderPost` readback
    for arbitrary live static routes `r4`/`r6`;
 4. `IpNativeStaticHeaderRouteObligation`: exact symbolic obligations for the
-   remaining static-route branches citing `IpNativeEvolvedInv.paths` (`PathsInv`),
+   remaining static-route branches citing `IpNativeEvolvedInv.paths` (`ConfiguredPaths`),
    `IpConfiguredRouteCache` (`Last6Fresh`), and `IpEvolvedStep.routed`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -460,7 +460,7 @@ theorem ipNativeEvolvedRel_header_exact_inv
 1. `routedV4`: lifts a nonempty-`r4` IPv4 request from `IpNativeHeaderPost`
    (already proved across `68..65535` with exact `ConfiguredHop4`) into
    `IpNativeHeaderClause` across `IpEvolvedStep.routed` and
-   `IpNativeEvolvedInv.paths` (`PathsInv` vs `CacheAfterSend` route insertion);
+   `IpNativeEvolvedInv.paths` (`ConfiguredPaths` vs `CacheAfterSend` route insertion);
 2. `routedV6`: lifts a nonempty-`r6` IPv6 request from `IpNativeHeaderPost`
    (already proved across `68..65535` under `Last6Fresh` with exact
    `ConfiguredHop6`) into `IpNativeHeaderClause` across `IpEvolvedStep.routed`,

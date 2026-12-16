@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredPathsHop
 equivalences with the native lookup `hop4For`, over `ConfiguredPaths`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend IpLayerTop IpLayerV4
+open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend IpLayerTop IpLayerV4
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -176,9 +176,95 @@ theorem ConfiguredPaths.firstHop4_evict (c : Config) (e4 : List Cidr4) (e6 : Lis
       (h.pathsInv (.inr router)) src dst tos other y found
     exact ⟨first, st', after, .of_pathsInv kept⟩
 
+private theorem route6_filter (paths : HostPaths) {k : PathKey} (v6 : k.ipv6 = true) :
+    ({ paths with routes := paths.routes.filter fun e => e.key.ipv6 } : HostPaths).route k = paths.route k := by
+  unfold HostPaths.route
+  rw [List.find?_filter]
+  congr 1; funext e
+  by_cases same : e.key = k
+  · simp [same, v6]
+  · simp [same]
+
+/-- No IPv6 path reads an IPv4 entry. -/
+private theorem firstHop6_filter (cfg : HostConfig) (paths : HostPaths) {k : PathKey} (v6 : k.ipv6 = true)
+    (hop : List UInt8) :
+    FirstHop cfg { paths with routes := paths.routes.filter fun e => e.key.ipv6 } k hop ↔
+      FirstHop cfg paths k hop := by
+  constructor
+  · intro first
+    cases first with
+    | onLink here => exact .onLink here
+    | cached e remote found kept legal => exact .cached e remote (route6_filter paths v6 ▸ found) kept legal
+    | byDefault _ remote none listed kept legal =>
+      exact .byDefault _ remote (fun e found => none e (route6_filter paths v6 ▸ found)) listed kept legal
+  · intro first
+    cases first with
+    | onLink here => exact .onLink here
+    | cached e remote found kept legal => exact .cached e remote ((route6_filter paths v6).trans found) kept legal
+    | byDefault _ remote none listed kept legal =>
+      exact .byDefault _ remote (fun e found => none e ((route6_filter paths v6).symm.trans found)) listed kept legal
+
+/-- The same for an IPv6 path: its first hop is the one the native lookup gives. -/
+theorem ConfiguredPaths.firstHop6_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
+    (h : ConfiguredPaths c redir st) (src : List UInt8) (dst : U128) (tos : Nat) :
+    match hop6Of c.gateway6 e6 dst with
+    | some y =>
+      FirstHop (hostOf c e4 e6 g4 g6) st ⟨true, src, natBytes 16 dst.val, tos⟩ (natBytes 16 y.val) ∧
+        ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st ⟨true, src, natBytes 16 dst.val, tos⟩
+          (natBytes 16 y.val) st' ∧ ConfiguredPaths c redir st'
+    | none => ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨true, src, natBytes 16 dst.val, tos⟩ hop := by
+  have only6 : PathsInv c none { st with routes := st.routes.filter fun e => e.key.ipv6 } :=
+    ⟨h.failed, h.learned, fun e inside => ⟨h.entries6 e (List.mem_filter.mp inside).1,
+      fun v4 => by rw [(List.mem_filter.mp inside).2] at v4; cases v4⟩, fun _ _ _ _ none => nomatch none⟩
+  have old := firstHop6_of_hop6 c e4 e6 g4 g6 none _ only6 src dst tos
+  cases found : hop6Of c.gateway6 e6 dst with
+  | none =>
+    rw [found] at old
+    exact fun ⟨hop, first⟩ => old ⟨hop, (firstHop6_filter _ st rfl hop).mpr first⟩
+  | some y =>
+    rw [found] at old
+    have first := (firstHop6_filter _ st (k := ⟨true, src, natBytes 16 dst.val, tos⟩) rfl _).mp old.1
+    cases here : direct (hostOf c e4 e6 g4 g6) true src (natBytes 16 dst.val) with
+    | true =>
+      exact ⟨first, st, CacheAfterSendFields.spec
+        { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl, routes_from := fun _ inside => .inl inside,
+          route_cached := fun off => by simp [here] at off }, h⟩
+    | false =>
+      have router : c.gateway6 ≠ 0#u128 ∧ y = c.gateway6 := by
+        have off : ¬ (dst.val / 2 ^ 120 = 255 ∨ dst.val / 2 ^ 118 = 1018 ∨
+            e6.any (fun cidr => (cidr.address.bv &&& mask6Of cidr.«prefix».val) ==
+              (dst.bv &&& mask6Of cidr.«prefix».val)) = true) := fun on => by
+          have := (direct6_iff c e4 e6 g4 g6 dst).mpr on
+          simp [direct, this] at here
+        unfold hop6Of at found
+        simp only [off, ↓reduceIte] at found
+        split_ifs at found with none
+        exact ⟨none, (Option.some.inj found).symm⟩
+      obtain ⟨some6, rfl⟩ := router
+      refine ⟨first, { st with
+          routes := ⟨⟨true, src, natBytes 16 dst.val, tos⟩, natBytes 16 c.gateway6.val⟩ :: st.routes },
+        CacheAfterSendFields.spec
+          { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl
+            routes_from := fun e inside => (List.mem_cons.mp inside).symm
+            route_cached := fun _ => by simp [HostPaths.route] },
+        { failed := h.failed, learned := h.learned
+          entries6 := fun e inside v6 => by
+            rcases List.mem_cons.mp inside with rfl | old
+            · exact ⟨some6, rfl⟩
+            · exact h.entries6 e old v6
+          entries4 := fun e inside v4 => by
+            rcases List.mem_cons.mp inside with rfl | old
+            · cases v4
+            · exact h.entries4 e old v4
+          inForce := fun rs rd rt rg redirect => by
+            have kept := h.inForce rs rd rt rg redirect
+            simpa [HostPaths.route] using kept }⟩
+
 #print axioms ConfiguredPaths.pathsInv
 #print axioms ConfiguredPaths.firstHop4_iff
 #print axioms ConfiguredPaths.firstHop4_of
 #print axioms ConfiguredPaths.firstHop4_evict
+#print axioms ConfiguredPaths.firstHop6_of
 
 end StackGlue.Poll

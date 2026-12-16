@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4Aux
 
 /-! Full native `68..65535` IPv4 `header` / `wrap` / `headerRefusal` / `Later` /
@@ -169,7 +170,7 @@ theorem ipNativeEvolvedInv_header_v4_both
               { header_eq := hhf, now := fun _ h => (nomatch h), later := fun h => nomatch h
                 never := fun f hf t => by
                   injection hf with hf; subst hf
-                  have hfh4 := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
+                  have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
                     src32 dst32 rq.tos
                   have hnone : hop4For c e4 (redirOf s.host) src32 dst32 rq.tos = none := by
                     rw [hr4nil, configuredHop4_empty] at hConfHop; exact hConfHop.symm
@@ -198,7 +199,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                 { header_eq := hhf, now := fun _ h => (nomatch h), later := fun h => nomatch h
                   never := fun f hf t => by
                     injection hf with hf; subst hf
-                    have hfh4 := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
+                    have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
                       src32 dst32 rq.tos
                     have hsome : hop4For c e4 (redirOf s.host) src32 dst32 rq.tos = some nh := by
                       rw [hr4nil, configuredHop4_empty] at hConfHop; exact hConfHop.symm
@@ -312,7 +313,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                       let paths_fin : HostPaths :=
                         if host_new.redirect4_set = s.host.redirect4_set then q.paths
                         else { q.paths with routes := [] }
-                      have hpaths_fin : PathsInv c (redirOf host_new) paths_fin := by
+                      have hpaths_fin : ConfiguredPaths c (redirOf host_new) paths_fin := by
                         rcases hredir_n with hsame | ⟨_, _, _, _, _, hred_none, _, _⟩
                         · have hb : host_new.redirect4_set = s.host.redirect4_set := by
                             unfold redirOf at hsame
@@ -323,7 +324,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                           have hsf : s.host.redirect4_set = true := by
                             cases h1 : s.host.redirect4_set <;> simp [redirOf, h1] at *
                           simp only [paths_fin, hrf, hsf, Bool.false_eq_true, ↓reduceIte, hred_none]
-                          exact ⟨hinv.paths.1, hinv.paths.2.1, (fun _ hm => nomatch hm),
+                          exact ⟨hinv.paths.failed, hinv.paths.learned, (fun _ hm => nomatch hm), (fun _ hm => nomatch hm),
                             fun _ _ _ _ hr => nomatch hr⟩
                       have hpmtu_eq : paths_fin.paths = q.paths.paths := by dsimp only [paths_fin]; split_ifs <;> rfl
                       exact ⟨{ s with host := host_new }, out',
@@ -335,7 +336,7 @@ theorem ipNativeEvolvedInv_header_v4_both
                 · intro hr4nil
                   have hhop_case : hop4For c e4 (redirOf s.host) src32 dst32 rq.tos = some nh := by
                     rw [hr4nil, configuredHop4_empty] at hConfHop; exact hConfHop.symm
-                  have hfh4 := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
+                  have hfh4 := ConfiguredPaths.firstHop4_of c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths
                     src32 dst32 rq.tos
                   rw [hhop_case] at hfh4
                   obtain ⟨hfh_nh, paths', hcache', hpaths'⟩ := hfh4
@@ -355,15 +356,15 @@ theorem ipNativeEvolvedInv_header_v4_both
                               CacheAfterSend (hostOf c e4 e6 g4 g6) q.paths
                                 ⟨false, natBytes 4 src32.val, natBytes 4 dst32.val, rq.tos.val⟩
                                 (natBytes 4 nh.val) paths_fin ∧
-                              PathsInv c (redirOf host_new) paths_fin := by
+                              ConfiguredPaths c (redirOf host_new) paths_fin := by
                           rcases hredir_n with hsame | ⟨rs, rd, rt, rg, hred_was, hred_now, _, hne_r⟩
                           · exact ⟨paths', hcache', by rw [hsame]; exact hpaths'⟩
-                          · have hp_was : PathsInv c (some (rs, rd, rt, rg)) q.paths := by
+                          · have hp_was : ConfiguredPaths c (some (rs, rd, rt, rg)) q.paths := by
                               rw [← hred_was]; exact hinv.paths
                             have hhop_was : hop4For c e4 (some (rs, rd, rt, rg)) src32 dst32 rq.tos = some nh := by
                               rw [← hred_was]; exact hhop_case
                             obtain ⟨_, paths_e, hcache_e, hpaths_e⟩ :=
-                              firstHop4_of_hop4For_evict c e4 e6 g4 g6 rs rd rt rg q.paths hp_was
+                              ConfiguredPaths.firstHop4_evict c e4 e6 g4 g6 rs rd rt rg q.paths hp_was
                                 src32 dst32 rq.tos hne_r nh hhop_was
                             exact ⟨paths_e, hcache_e, by rw [hred_now]; exact hpaths_e⟩
                         let fr : StackBoundary.Frame :=

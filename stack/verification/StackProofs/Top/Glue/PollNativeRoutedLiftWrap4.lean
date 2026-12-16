@@ -551,7 +551,7 @@ theorem staticRouteSendReplay_send4_of_redirect_branch_routed
   · have hsame := persistentPathsAfterWrap4_same q.paths redirAfter
     refine ⟨hsame.symm ▸ valid, Or.inl ⟨rfl, hsame, transient, replay, ?_⟩⟩
     simp [transient, transientPaths, view, staticRoutePathView, hsame]
-  · refine ⟨redirectEvictedPaths_routedPathsInv valid,
+  · refine ⟨redirectEvictedPaths_pathsInv valid,
       Or.inr ⟨rs, rd, rt, rg, rfl, rfl, rfl, transient, replay, ?_⟩⟩
     simp [transient, transientPaths, view, staticRoutePathView, persistentPathsAfterWrap4, redirectEvictedPaths]
 
@@ -591,7 +591,7 @@ theorem ipNativeRoutedInv_wrap4_rebuild_of_redirect_branch
   · have hpf : paths_fin = redirectEvictedPaths q.paths rs rd rt := by
       simp only [paths_fin, hwas, hnow, persistentPathsAfterWrap4_cleared]
     have hinvP : ConfiguredPaths c (redirOf host_new) paths_fin := by
-      rw [hnow, hpf]; exact redirectEvictedPaths_routedPathsInv (hwas ▸ hPaths)
+      rw [hnow, hpf]; exact redirectEvictedPaths_pathsInv (hwas ▸ hPaths)
     exact ⟨hinvP, hmkInv paths_fin hinvP hpmtu,
       Or.inr ⟨rs, rd, rt, rg, hwas, hnow, howed, hne, hpf,
         by rw [hpf]; exact redirectEvictedPaths_lookup_evicted q.paths rs rd rt,

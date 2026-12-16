@@ -76,7 +76,7 @@ private theorem IpNativeRoutedInv.toNativeCleared {c : Config} {e4 : List Cidr4}
   routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩; reasm := hinv.reasm; owed := hinv.owed
   icmpCountHalf := hinv.icmpCountHalf; icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax; owedWire := hinv.owedWire
   limit := hinv.limit; limit4 := hinv.limit4; limitLeNow := hinv.limitLeNow; nowBelowMax := hinv.nowBelowMax
-  paths := ⟨hinv.paths.1, hinv.paths.2.1, (fun _ h => nomatch h), (fun _ _ _ _ h => by simp [clearSettleState, redirOf] at h)⟩
+  paths := ⟨hinv.paths.failed, hinv.paths.learned, (fun _ h => nomatch h), (fun _ h => nomatch h), (fun _ _ _ _ h => by simp [clearSettleState, redirOf] at h)⟩
   ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock; ident4Deadline := hinv.ident4Deadline
   sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone; anyIpOff := hinv.anyIpOff
   routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take; routes6Len := hinv.routes6Len; routes6Take := hinv.routes6Take

@@ -10,45 +10,49 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- For an off-link IPv6 send, the current route-cache update preserves
-`PathsInv` exactly when it stores the configured nonzero default gateway. -/
+`ConfiguredPaths` exactly when it stores the configured nonzero default gateway. -/
 theorem ipv6_cacheAfterSend_preserves_paths_iff
     {c : Config} {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
     {redir : Option (U32 × U32 × U8 × U32)}
-    (hPaths : PathsInv c redir st)
+    (hPaths : ConfiguredPaths c redir st)
     (hIpv6 : k.ipv6 = true)
     (hRemote : direct cfg k.ipv6 k.source k.destination = false) :
-    (∃ after, CacheAfterSend cfg st k hop after ∧ PathsInv c redir after) ↔
+    (∃ after, CacheAfterSend cfg st k hop after ∧ ConfiguredPaths c redir after) ↔
       c.gateway6 ≠ 0#u128 ∧ hop = natBytes 16 c.gateway6.val := by
   constructor
   · rintro ⟨after, hCache, hAfter⟩
     have hFound := hCache.2.2.2.2 hRemote
     have hMember : (⟨k, hop⟩ : RouteEntry) ∈ after.routes := List.mem_of_find?_eq_some hFound
-    exact (hAfter.2.2.1 _ hMember).1 hIpv6
+    exact (hAfter.entries6 _ hMember) hIpv6
   · intro hGateway
     let after : HostPaths := { st with routes := ⟨k, hop⟩ :: st.routes }
-    refine ⟨after, ⟨rfl, rfl, rfl, ?_, fun _ => ?_⟩, hPaths.1, hPaths.2.1, ?_, ?_⟩
+    refine ⟨after, ⟨rfl, rfl, rfl, ?_, fun _ => ?_⟩, hPaths.failed, hPaths.learned, ?_, ?_, ?_⟩
     · intro entry hEntry
       exact (List.mem_cons.mp hEntry).symm
     · simp [after, HostPaths.route]
-    · intro entry hEntry
+    · intro entry hEntry v6
       rcases List.mem_cons.mp hEntry with rfl | before
-      · exact ⟨fun _ => hGateway, fun v4 => by rw [hIpv6] at v4; cases v4⟩
-      · exact hPaths.2.2.1 entry before
+      · exact hGateway
+      · exact hPaths.entries6 entry before v6
+    · intro entry hEntry v4
+      rcases List.mem_cons.mp hEntry with rfl | before
+      · rw [hIpv6] at v4; cases v4
+      · exact hPaths.entries4 entry before v4
     · intro rs rd rt rg hRedirect
-      obtain ⟨hDefault, hFound⟩ := hPaths.2.2.2 rs rd rt rg hRedirect
+      have hFound := hPaths.inForce rs rd rt rg hRedirect
       have distinct : k ≠ ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := by
         intro hSame
         have sameFamily := congrArg PathKey.ipv6 hSame
         rw [hIpv6] at sameFamily
         cases sameFamily
-      exact ⟨hDefault, by simpa [after, HostPaths.route, distinct] using hFound⟩
+      simpa [after, HostPaths.route, distinct] using hFound
 
 /-- A matching IPv6 cache entry takes priority over the default-router list,
 including a list temporarily overridden by a static route. -/
 theorem ipv6_firstHop_eq_configured_gateway_of_cached
     {c : Config} {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
     {redir : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
-    (hPaths : PathsInv c redir st)
+    (hPaths : ConfiguredPaths c redir st)
     (hIpv6 : k.ipv6 = true)
     (hRemote : direct cfg k.ipv6 k.source k.destination = false)
     (hFound : st.route k = some entry)
@@ -62,7 +66,7 @@ theorem ipv6_firstHop_eq_configured_gateway_of_cached
       have hKey : entry.key = k :=
         of_decide_eq_true (List.find?_some (p := fun row : RouteEntry => decide (row.key = k)) hFound)
       have hFamily : entry.key.ipv6 = true := by rwa [hKey]
-      exact ((hPaths.2.2.1 entry (List.mem_of_find?_eq_some hFound)).1 hFamily).2
+      exact ((hPaths.entries6 entry (List.mem_of_find?_eq_some hFound)) hFamily).2
   | byDefault _ _ hNoEntry _ _ _ =>
       have replaceable := hNoEntry entry hFound
       rw [hIpv6] at replaceable
@@ -101,11 +105,11 @@ theorem routed_send6_paths_require_configured_gateway
       true (source6 frame.bytes) (destination6 frame.bytes) = false)
     (hStep : IpEvolvedStep c₀ before
       (.routed (.send6 now request [frame] result) lookupNow sg4 sg6) after)
-    (hPaths : PathsInv c redir after.q.paths) :
+    (hPaths : ConfiguredPaths c redir after.q.paths) :
     c.gateway6 ≠ 0#u128 ∧ frame.nextHop = natBytes 16 c.gateway6.val := by
   have handed := routed_send6_handsLink hUnfragmented hStep
   have found := handed.2.1.2.2.2.2 hRemote
-  exact (hPaths.2.2.1 _ (List.mem_of_find?_eq_some found)).1 rfl
+  exact (hPaths.entries6 _ (List.mem_of_find?_eq_some found)) rfl
 
 /-- An existing IPv6 path-cache entry forces the configured default gateway
 in a routed IPv6 send, even under a temporary static-router override. -/
@@ -115,7 +119,7 @@ theorem routed_send6_cached_requires_configured_gateway
     {request : Send} {frame : StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)}
     {entry : RouteEntry}
-    (hPaths : PathsInv c redir before.q.paths)
+    (hPaths : ConfiguredPaths c redir before.q.paths)
     (hUnfragmented : request.dontFragment = true)
     (hRemote : direct (before.q.cfg6 (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6))
       true (source6 frame.bytes) (destination6 frame.bytes) = false)

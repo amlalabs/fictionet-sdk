@@ -17,7 +17,7 @@ device MTU range and arbitrary live static routes `r4`/`r6`:
 3. `ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry`: concrete witness
    for an off-link IPv6 static-route send whose selected router differs from the
    default router with no preexisting cache entry, proving unmodified `.routed`
-   cannot preserve `PathsInv`, `.routedWrap6` succeeds with the static next hop
+   cannot preserve `ConfiguredPaths`, `.routedWrap6` succeeds with the static next hop
    on the emitted frame, and the persistent cache still has no entry;
 4. `ipNativeEvolvedAt_headerRefusal_v6`: lifts native IPv6 `headerRefusal` into
    `IpNativeEvolvedRel` via existing `.routed (.send6Unsent ...)` under
@@ -453,7 +453,7 @@ a next-hop router distinct from the configured default IPv6 router and there is
 no preexisting persistent cache entry at `sendKey req`,
 1. the static next hop differs from the default router,
 2. the emitted frame uses the static next hop,
-3. unmodified `.routed (.send6 ...)` cannot preserve `PathsInv`,
+3. unmodified `.routed (.send6 ...)` cannot preserve `ConfiguredPaths`,
 4. `.routedWrap6 (.send6 ...)` succeeds with exact wrapped bytes and route binding, and
 5. the persistent route cache still has no entry at `sendKey req`. -/
 theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
@@ -485,7 +485,7 @@ theorem ipNativeEvolvedAt_wrap6_offlink_no_preexisting_entry
       (¬ ∃ q', IpNativeEvolvedStep c₀ st
           (.routed (.send6 s'.host.now.val req [frame] .sent) st.q.aged none selected)
           { st with q := q' } ∧
-        PathsInv c (redirOf s'.host) q'.paths) ∧
+        ConfiguredPaths c (redirOf s'.host) q'.paths) ∧
       IpNativeEvolvedStep c₀ st
         (.routedWrap6 (.send6 s'.host.now.val req [frame] .sent) st.q.aged selected)
         { st with q := after } ∧

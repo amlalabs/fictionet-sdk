@@ -22,17 +22,17 @@ def Ipv4CacheEntryAllowed (c : Config) (redir : Option (U32 × U32 × U8 × U32)
 
 private theorem pathsInv_ipv4_cache_entry {c : Config} {st : HostPaths}
     {redir : Option (U32 × U32 × U8 × U32)} {k : PathKey} {hop : List UInt8}
-    (hPaths : PathsInv c redir st)
+    (hPaths : ConfiguredPaths c redir st)
     (hIpv4 : k.ipv6 = false)
     (hFound : st.route k = some ⟨k, hop⟩) :
     Ipv4CacheEntryAllowed c redir k hop := by
   have hMember : (⟨k, hop⟩ : RouteEntry) ∈ st.routes := List.mem_of_find?_eq_some hFound
   refine ⟨?_, ?_⟩
-  · rcases (hPaths.2.2.1 _ hMember).2 hIpv4 with hRedirect | hDefault
+  · rcases (hPaths.entries4 _ hMember) hIpv4 with hRedirect | hDefault
     · exact Or.inl (redirect_route hRedirect)
     · exact Or.inr hDefault
   · intro rs rd rt rg hRedirect hKey
-    obtain ⟨_, hActive⟩ := hPaths.2.2.2 rs rd rt rg hRedirect
+    have hActive := hPaths.inForce rs rd rt rg hRedirect
     rw [← hKey] at hActive
     exact congrArg RouteEntry.gateway (Option.some.inj (hFound.symm.trans hActive))
 
@@ -41,41 +41,44 @@ off-link send exactly when the new first entry is permitted. -/
 theorem ipv4_cacheAfterSend_preserves_paths_iff
     {c : Config} {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
     {redir : Option (U32 × U32 × U8 × U32)}
-    (hPaths : PathsInv c redir st)
+    (hPaths : ConfiguredPaths c redir st)
     (hIpv4 : k.ipv6 = false)
     (hRemote : direct cfg k.ipv6 k.source k.destination = false) :
-    (∃ after, CacheAfterSend cfg st k hop after ∧ PathsInv c redir after) ↔
+    (∃ after, CacheAfterSend cfg st k hop after ∧ ConfiguredPaths c redir after) ↔
       Ipv4CacheEntryAllowed c redir k hop := by
   constructor
   · rintro ⟨_, hCache, hAfter⟩
     exact pathsInv_ipv4_cache_entry hAfter hIpv4 (hCache.2.2.2.2 hRemote)
   · intro allowed
     let after : HostPaths := { st with routes := ⟨k, hop⟩ :: st.routes }
-    refine ⟨after, ⟨rfl, rfl, rfl, ?_, fun _ => ?_⟩, hPaths.1, hPaths.2.1, ?_, ?_⟩
+    refine ⟨after, ⟨rfl, rfl, rfl, ?_, fun _ => ?_⟩, hPaths.failed, hPaths.learned, ?_, ?_, ?_⟩
     · intro entry hEntry
       exact (List.mem_cons.mp hEntry).symm
     · simp [after, HostPaths.route]
-    · intro entry hEntry
+    · intro entry hEntry v6
       rcases List.mem_cons.mp hEntry with rfl | before
-      · refine ⟨(fun v6 => by rw [hIpv4] at v6; cases v6), fun _ => ?_⟩
-        rcases allowed.1 with ⟨⟨redirect⟩⟩ | hDefault
+      · rw [hIpv4] at v6; cases v6
+      · exact hPaths.entries6 entry before v6
+    · intro entry hEntry v4
+      rcases List.mem_cons.mp hEntry with rfl | before
+      · rcases allowed.1 with ⟨⟨redirect⟩⟩ | hDefault
         · exact Or.inl redirect.spec
         · exact Or.inr hDefault
-      · exact hPaths.2.2.1 entry before
+      · exact hPaths.entries4 entry before v4
     · intro rs rd rt rg hRedirect
-      obtain ⟨hDefault, hActive⟩ := hPaths.2.2.2 rs rd rt rg hRedirect
+      have hActive := hPaths.inForce rs rd rt rg hRedirect
       by_cases same : k = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩
       · have hGateway := allowed.2 rs rd rt rg hRedirect same
-        exact ⟨hDefault, by simp [after, HostPaths.route, same, hGateway]⟩
-      · exact ⟨hDefault, by simpa [after, HostPaths.route, same] using hActive⟩
+        simp [after, HostPaths.route, same, hGateway]
+      · simpa [after, HostPaths.route, same] using hActive
 
 /-- A usable cached IPv4 first hop takes priority over the router list.
-`PathsInv` excludes failed gateways, so a matching entry is usable even
+`ConfiguredPaths` excludes failed gateways, so a matching entry is usable even
 when a static-route event overrides that list. -/
 theorem ipv4_firstHop_eq_cached_of_paths
     {c : Config} {cfg : HostConfig} {st : HostPaths} {k : PathKey} {hop : List UInt8}
     {redir : Option (U32 × U32 × U8 × U32)} {entry : RouteEntry}
-    (hPaths : PathsInv c redir st)
+    (hPaths : ConfiguredPaths c redir st)
     (hRemote : direct cfg k.ipv6 k.source k.destination = false)
     (hFound : st.route k = some entry)
     (hHop : FirstHop cfg st k hop) :
@@ -87,7 +90,7 @@ theorem ipv4_firstHop_eq_cached_of_paths
       rw [hSame]
   | byDefault _ _ hNoEntry _ _ _ =>
       have hFailed := (hNoEntry entry hFound).2.1
-      rw [hPaths.1] at hFailed
+      rw [hPaths.failed] at hFailed
       exact (List.not_mem_nil hFailed).elim
 
 private theorem routed_send4_firstHop_and_cache
@@ -120,7 +123,7 @@ theorem routed_send4_paths_require_allowed_cache
       request.ipv6 request.source request.destination = false)
     (hStep : IpEvolvedStep c₀ before
       (.routed (.send4 now clock request (.sent hop wire) frames result) lookupNow sg4 sg6) after)
-    (hPaths : PathsInv c redir after.q.paths) :
+    (hPaths : ConfiguredPaths c redir after.q.paths) :
     Ipv4CacheEntryAllowed c redir (sendKey request) hop :=
   pathsInv_ipv4_cache_entry hPaths hIpv4 ((routed_send4_firstHop_and_cache hStep).2.2.2.2.2 hRemote)
 
@@ -133,7 +136,7 @@ theorem routed_send4_cached_requires_cached_gateway
     {frames : List StackBoundary.Frame} {result : StackBoundary.SendResult}
     {sg4 : Option U32} {sg6 : Option U128} {redir : Option (U32 × U32 × U8 × U32)}
     {entry : RouteEntry}
-    (hPaths : PathsInv c redir before.q.paths)
+    (hPaths : ConfiguredPaths c redir before.q.paths)
     (hRemote : direct (hostConfigWithStatic (before.hostConfig c₀) sg4 sg6)
       request.ipv6 request.source request.destination = false)
     (hFound : before.q.paths.route (sendKey request) = some entry)

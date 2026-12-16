@@ -432,8 +432,8 @@ theorem ipNativeEvolvedRuns_routes6Clean
 
 /-- Under `IpNativeStaticRoutes4Clean`, any IPv4 `TooLarge` refusal automatically
 satisfies `IpNativeV4RefusalOperativeReady`: either `r4 = []`, or the path cache
-has no entry at `sendKey (sendOf rq [])`, or the found entry is the active IPv4
-Redirect witnessing a non-broadcast default IPv4 router. -/
+has no entry at `sendKey (sendOf rq [])`, or the found entry is that of the IPv4 Redirect
+in force, whose router is no broadcast address. -/
 theorem ipNativeV4RefusalOperativeReady_tooLarge_of_clean
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -448,7 +448,7 @@ theorem ipNativeV4RefusalOperativeReady_tooLarge_of_clean
         ∃ rs rd rt rg,
           redirOf s.host = some (rs, rd, rt, rg) ∧
           entry = ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ ∧
-          bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 rg = false) := by
+          bcastHop4 e4 rg = false) := by
   by_cases empty : r4 = []
   · subst empty
     exact ⟨IpNativeV4RefusalOperativeReady.of_empty_r4, fun _ hne => (hne rfl).elim⟩
@@ -473,12 +473,21 @@ theorem ipNativeV4RefusalOperativeReady_tooLarge_of_clean
         unfold redirOf at hRedir
         simp only [hSet, ↓reduceIte, Option.some.injEq] at hRedir
         exact congrArg (fun x => x.2.2.2) hRedir
-      obtain ⟨hDefNb, hRedNb⟩ := atSt.inv.redirGateway hSet
+      have hRedNb : bcastHop4 e4 rg = false := hRgEq ▸ atSt.inv.redirGateway hSet
       have hEntryEq : entry = ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ := by
         cases entry; simp only [RouteEntry.mk.injEq]; exact ⟨hKeyRed, hHopRed⟩
-      refine ⟨Or.inr (Or.inl (fun _ => hDefNb)), fun entry' _ hsome => ?_⟩
+      refine ⟨Or.inr ?_, fun entry' _ hsome => ?_⟩
+      · cases broadcast : bcastHop4 e4 c.gateway4 with
+        | false => exact Or.inl fun _ => rfl
+        | true =>
+          refine Or.inr fun found same gateway => ?_
+          obtain rfl := Option.some.inj (hFind.symm.trans same)
+          rw [hEntryEq] at gateway
+          have : rg = c.gateway4 :=
+            UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) gateway)
+          rw [this, broadcast] at hRedNb; cases hRedNb
       obtain rfl := Option.some.inj hsome
-      exact ⟨rs, rd, rt, rg, hRedir, hEntryEq, hDefNb, hRgEq ▸ hRedNb⟩
+      exact ⟨rs, rd, rt, rg, hRedir, hEntryEq, hRedNb⟩
 
 /-- Complete IPv4 `TooLarge` refusal on `IpNativeEvolvedAt` under
 `IpNativeStaticRoutes4Clean`: combines the native refusal, the no-send refusal
@@ -507,7 +516,7 @@ theorem ipNativeEvolvedAt_header_tooLarge_v4_of_clean
         ∃ rs rd rt rg,
           redirOf s.host = some (rs, rd, rt, rg) ∧
           entry = ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ ∧
-          bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 rg = false) := by
+          bcastHop4 e4 rg = false) := by
   obtain ⟨hReady, hRedWit⟩ := ipNativeV4RefusalOperativeReady_tooLarge_of_clean
     (most4 := most4) atSt clean destination
   have hClause := ipNativeEvolvedAt_header_never_v4 atSt destination header hReady
