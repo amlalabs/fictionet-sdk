@@ -73,6 +73,39 @@ theorem udp_unblocked_of_run {mem : memory.Memory UM U P Rows Addr} (rows : Rows
       obtain rfl := Library.ok_inj ((past s.rows count).symm.trans acc.row)
       exact past after cleared.row_count
 
+/-- Clear only native deferrals. The exact tracked queue and occupied report
+slot survive whether or not the ordinary run's report slot is already sound. -/
+theorem ColdWildcardManyBody.unblocked {mem : memory.Memory UM U P Rows Addr}
+    (law : RowsLawful (uRowsMt mem))
+    {c₀ : Cfg} {n : Usize} {s next : UdpState}
+    {h : List UdpPullHistoryItem}
+    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
+    {tracked : List ColdWildcardTracked}
+    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (body : ColdWildcardManyBody mem (cfgWithLive c₀ q.live) s q.res
+      (ups (projectUdpHistory h)) n tagged tracked refusal)
+    (run : (UdpLayer mem).unblocked s = ok next) :
+    UdpUnblocked mem s next ∧ SameSendQueues mem s.rows next.rows ∧
+    (∀ t ∈ tracked, t.Kept mem s.rows next.rows) ∧
+    (next.send_error = s.send_error ∧ next.send_error_at = s.send_error_at) ∧
+    ColdWildcardManyBody mem (cfgWithLive c₀ q.live) next q.res
+      (ups (projectUdpHistory h)) n tagged tracked refusal := by
+  obtain ⟨read, all⟩ := udp_unblocked_of_run (udpRowsOkOfLawful law) body.count run
+  have sameTx := all.sameSendQueues (udpRowsOkOfLawful law) fun sock => ⟨rfl, rfl⟩
+  rw [← coldWildcardOrdinaryState_rows refusal s] at all
+  have table := body.toNonTx.1.with_sockets next.deferred_at all fun sock => ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
+  have sameFields : coldWildcardOrdinaryState refusal next =
+      { coldWildcardOrdinaryState refusal s with rows := next.rows, deferred_at := next.deferred_at } := by
+    conv_lhs => rw [read.fields]
+    conv_rhs => rw [read.fields]
+    cases refusal <;> rfl
+  rw [← sameFields] at table
+  have chosen : next.chosen = s.chosen := by rw [read.fields]
+  have error : next.send_error = s.send_error ∧ next.send_error_at = s.send_error_at := by
+    rw [read.fields]; exact ⟨rfl, rfl⟩
+  obtain ⟨body, kept⟩ := body.with_nonTx table sameTx rfl chosen error
+  exact ⟨read, sameTx, kept, error, body⟩
+
 /-- Native `Layer.unblocked` on the table state: the same ordinary run `q` and
 tagged packets. -/
 theorem ColdWildcardManyTableState.unblocked {mem : memory.Memory UM U P Rows Addr}
@@ -88,20 +121,7 @@ theorem ColdWildcardManyTableState.unblocked {mem : memory.Memory UM U P Rows Ad
     UdpUnblocked mem s next ∧ SameSendQueues mem s.rows next.rows ∧
     (∀ t ∈ tracked, t.Kept mem s.rows next.rows) ∧
     ColdWildcardManyTableState mem c₀ facts₀ n next l h q tagged tracked refusal wcLog := by
-  obtain ⟨read, all⟩ := udp_unblocked_of_run (udpRowsOkOfLawful law) st.body.count run
-  have sameTx := all.sameSendQueues (udpRowsOkOfLawful law) fun sock => ⟨rfl, rfl⟩
-  rw [← coldWildcardOrdinaryState_rows refusal s] at all
-  have table := st.body.toNonTx.1.with_sockets next.deferred_at all fun sock => ⟨⟨rfl, rfl, rfl, rfl⟩, rfl⟩
-  have sameFields : coldWildcardOrdinaryState refusal next =
-      { coldWildcardOrdinaryState refusal s with rows := next.rows, deferred_at := next.deferred_at } := by
-    conv_lhs => rw [read.fields]
-    conv_rhs => rw [read.fields]
-    cases refusal <;> rfl
-  rw [← sameFields] at table
-  have chosen : next.chosen = s.chosen := by rw [read.fields]
-  have error : next.send_error = s.send_error ∧ next.send_error_at = s.send_error_at := by
-    rw [read.fields]; exact ⟨rfl, rfl⟩
-  obtain ⟨body, kept⟩ := st.body.with_nonTx table sameTx rfl chosen error
+  obtain ⟨read, sameTx, kept, _, body⟩ := st.body.unblocked law run
   exact ⟨read, sameTx, kept, st.run, st.kept, body.config.send_error, body, st.slotSound⟩
 
 /-- Native `Layer.unblocked` with any number of queued cold wildcards, none
