@@ -213,6 +213,73 @@ def loopbackEchoWindowLine (wl1 wl2 position ack : U64) : Result (U64 × U64) :=
     else seq.le32 0#u32 d
   ok (if newer then (position, ack) else (wl1, wl2))
 
+/-- The reached fields of an established loopback row that the native
+header-predicted data path reads (layers/tcp/src/lib.rs `take_predicted`),
+including its two native guards `last_keep_alive == FAR` and
+`(recv.next >> 61) == 0`, and only a not-yet-due wake timer. It says nothing
+about the cold mask, so the actual established row with its initial-window
+bit fits. -/
+structure LoopbackEchoReceiveRowFields (row : LoopbackTcpRow)
+    (localPort remotePort : U16) (sendSeq recvNext : U64) : Prop where
+  state : row.incarnation.state = .Established
+  now : row.now = 0#u64
+  ends : row.incarnation.ends =
+    { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
+      local_port := localPort, remote_port := remotePort }
+  idle : row.incarnation.idle = .Off
+  sendUna : row.incarnation.send.una = sendSeq
+  sendMax : row.incarnation.send.max = sendSeq
+  sendWindow : row.incarnation.send.window = 8192#u64
+  sendFin : row.incarnation.send.fin = .None
+  recvNextEq : row.incarnation.recv.next = recvNext
+  recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192
+  sendShift : row.incarnation.agreed.send_shift = 0#u8
+  stampsOff : row.incarnation.agreed.stamps = .Off
+  ackDelayZero : row.settings.ack_delay_ms = 0#u64
+  txBaseSum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const row.incarnation.ends.network = ok pc ∧
+    row.incarnation.tx_base_sum.val = pc.val + localPort.val + remotePort.val
+  txMaxLen : fictionet_proto_tcp.segment.max_segment_len row.incarnation.ends.network =
+    ok row.incarnation.tx_max_len
+  recvBufStart : row.recv_buffer.start = 0#usize
+  recvBufLen : row.recv_buffer.len = 0#usize
+  recvBufCap : row.recv_buffer.storage.val.length = 8192
+  earlyLen : row.early.len = 0#usize
+  wakeLater : row.incarnation.timers.wake > 0#u64
+  keepAliveFar : row.incarnation.last_keep_alive = seq.FAR
+  recvBelowShift : recvNext.val < 2 ^ 61
+
+/-- The anchor's established row fields, with the two native guards the anchor
+does not record, give the receive fields. -/
+theorem LoopbackEchoReceiveRowFields.of_established {row : LoopbackTcpRow}
+    {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+    (keepAlive : row.incarnation.last_keep_alive = seq.FAR)
+    (recvLow : recvNext.val < 2 ^ 61) :
+    LoopbackEchoReceiveRowFields row localPort remotePort sendSeq recvNext where
+  state := est.state
+  now := est.now
+  ends := est.ends
+  idle := est.idle
+  sendUna := est.sendUna
+  sendMax := est.sendMax
+  sendWindow := est.sendWindow
+  sendFin := est.sendFin
+  recvNextEq := est.recvNextEq
+  recvEdge := est.recvEdge
+  sendShift := est.sendShift
+  stampsOff := est.stampsOff
+  ackDelayZero := est.ackDelayZero
+  txBaseSum := est.txBaseSum
+  txMaxLen := est.txMaxLen
+  recvBufStart := est.recvBufStart
+  recvBufLen := est.recvBufLen
+  recvBufCap := est.recvBufCap
+  earlyLen := est.earlyLen
+  wakeLater := by rw [est.timersIdle.2.2.2.2.2]; unfold seq.FAR; decide
+  keepAliveFar := keepAlive
+  recvBelowShift := recvLow
+
 #print axioms loopback_echo_data_wire_fields
+#print axioms LoopbackEchoReceiveRowFields.of_established
 
 end StackGlue.Poll
