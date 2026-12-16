@@ -16,10 +16,10 @@ theorem Stack.configure_ipv6_install_work
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize) (now : U64)
     (limit : Usize) (link : ArrayLink) (at_ : Usize)
     (start : link.owed_start.val < 8) (len : link.owed_len.val ≤ 8) :
-    Bounded (Stack.configure_loop2 addrs now limit link at_)
-      ((limit.val - at_.val) * (1 + (1 +
+    Bounded (Stack.configure_loop3 addrs now limit link at_)
+      ((limit.val - at_.val) * (9 + (1 +
         fictionet_layer_link.Counted.discovery.Link.configured_install_cost 8))) := by
-  apply Stack.configure_loop2_valid_work addrs now limit link at_ configuredRing
+  apply Stack.configure_loop3_valid_work addrs now limit link at_ configuredRing
     (1 + fictionet_layer_link.Counted.discovery.Link.configured_install_cost 8)
     ?_ ?_ ⟨start, len⟩
   · intro link address held

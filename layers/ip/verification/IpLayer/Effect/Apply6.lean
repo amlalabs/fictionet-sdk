@@ -47,7 +47,7 @@ theorem apply6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (small : s.host.six.len.val ≤ 8)
     (fit : SixFit mem s.host) (s6 : Slice Cidr6)
     (hs6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok s6)
-    (noStatic : s.host.routes6_len = 0#usize)
+    (noStatic : s.host.routes6_len = 0#usize) (anyOff : s.host.config.any_ip = false)
     (fs : List StackBoundary.Frame) (owed : Owes mem s.host.icmp fs)
     (countBound : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max) :
     ∃ s', Apply6Post mem s now fs s' := by
@@ -94,7 +94,7 @@ theorem apply6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws
     rw [loopA, bind_ok, loopB, bind_ok]
     simp only [bind_ok, hgw, hz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, lift]
     rfl
-  · obtain ⟨updated, R⟩ := revalidate_owed6_spec mem hlaws hA now s6' r1 r3 noStatic fs owed countBound
+  · obtain ⟨updated, R⟩ := revalidate_owed6_spec mem hlaws hA now s6' r1 r3 noStatic anyOff fs owed countBound
     refine ⟨{ s with host := { updated with six := { updated.six with
       changes := core.num.U64.wrapping_add s.host.six.changes 1#u64 } } },
       { run := ?_, shape := ?_, addresses := ?_, count := R.count_eq, size := R.size_eq,

@@ -52,7 +52,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with deprecated := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_deprecated (six := s.host.six) (dep := asg) (a := a) (b := true)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Deprecated a))).configured =
@@ -142,7 +142,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with deprecated := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_deprecated (six := s.host.six) (dep := asg) (a := a) (b := false)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Preferred a))).configured =
@@ -232,7 +232,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with assigned := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_marked (six := s.host.six) (asg := asg) (a := a) (b := true)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Assigned a))).configured =
@@ -322,7 +322,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with assigned := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_marked (six := s.host.six) (asg := asg) (a := a) (b := false)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Duplicate a d))).configured =
@@ -412,7 +412,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with assigned := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_marked (six := s.host.six) (asg := asg) (a := a) (b := false)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Invalid a))).configured =

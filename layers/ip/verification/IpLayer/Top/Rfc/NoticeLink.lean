@@ -188,7 +188,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv1.memLaws
       { s with host := { host with six := { host.six with router := p_.router } } } (callNow now)
       hinv1.sixLen ⟨hinv1.sixFit.valid, hinv1.sixFit.limit, hinv1.sixFit.arena, hinv1.sixFit.mtu⟩
-      s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed hinv1.icmpCountHalf
+      s6 hs6 hinv1.routes6Empty hinv1.any_off q'.owed hinv1.owed hinv1.icmpCountHalf
     have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 := by
       unfold Ip.router6
       have hb : (host.six.router != p_.router) = true := by simpa using hne

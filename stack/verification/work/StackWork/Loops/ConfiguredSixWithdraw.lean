@@ -21,9 +21,9 @@ theorem Stack.configure_ipv6_withdraw_work
     (limit : Usize) (link : ArrayLink) (at_ : Usize)
     (start : link.owed_start.val < 8) (len : link.owed_len.val ≤ 8)
     (own : link.nd.own_len.val ≤ 4) :
-    Bounded (Stack.configure_loop3 addrs now limit link at_)
+    Bounded (Stack.configure_loop2 addrs now limit link at_)
       ((link.nd.own_len.val - at_.val) * (3 + limit.val + withdrawWork)) := by
-  apply Stack.configure_loop3_work addrs now limit link at_ configured withdrawWork
+  apply Stack.configure_loop2_work addrs now limit link at_ configured withdrawWork
     ?_ ?_ ⟨start, len, own⟩
   · intro link address held
     exact fictionet_layer_link.Counted.discovery.Link.request_withdraw_configured_work

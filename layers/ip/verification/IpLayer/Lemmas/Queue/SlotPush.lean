@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.AnyIpOff
 import IpLayer.Lemmas.Host.IsDirect4
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Owes
@@ -319,17 +320,19 @@ theorem first_bytes_spec
 
 open IpLayerHost in
 /-- IPv6 queue revalidation reads the saved datagram and selects its current
-next hop. An IPv4 entry keeps its stored hop. -/
+next hop. An IPv4 entry keeps its stored hop. With `any_ip` on the host sends
+from more addresses than it holds, so `anyOff` is needed. -/
 theorem revalidated_owed_hop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
+    (anyOff : host.config.any_ip = false)
     (place : Usize) (old : fictionet_core.addresses.Address) (now : U64)
     (packet : Slice U8) (decoded : Option fictionet_proto_ip.ipv6.Fixed)
     (read : icmp.Icmp.message_bytes mem host.icmp place = ok packet)
     (parse : fictionet_proto_ip.ipv6.fixed packet = ok decoded) :
-    Host.revalidated_owed_hop mem host place old now ⦃ chosen =>
+    Host.revalidated_owed_hop mem host .V6 place old now ⦃ chosen =>
       chosen = match old with
       | .V4 octets => some (.V4 octets)
       | .V6 _ => decoded.bind fun header =>
@@ -340,9 +343,9 @@ theorem revalidated_owed_hop_spec
         else none ⦄ := by
   unfold Host.revalidated_owed_hop
   cases old with
-  | V4 octets => simp only [bind_ok, ↓reduceIte, WP.spec_ok]
+  | V4 octets => simp only [WP.spec_ok]
   | V6 octets =>
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, read, parse]
+    simp only [Host.owed_hop6, bind_ok, read, parse]
     cases decoded with
     | none => simp only [Option.bind_none, WP.spec_ok]
     | some header =>
@@ -366,11 +369,13 @@ theorem revalidated_owed_hop_spec
         simp only [Bool.false_eq_true, ↓reduceIte, unspecified, false_or]
         obtain ⟨held, heldRun, heldExact⟩ :=
           ok_of_spec (holds6_spec mem host addresses addressRead addressFits header.source)
-        rw [heldRun, bind_ok, ← heldExact]
+        simp only [Host.sends_from6, heldRun, bind_ok,
+          IpLayerAnyIpOff.any_ip_ours6_off mem host header.source anyOff]
+        rw [← heldExact]
         cases held with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
+        | false => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
         | true =>
-          simp only [↓reduceIte]
+          simp only [bind_ok, ↓reduceIte]
           exact next_hop6_at_spec mem host addresses addressRead addressFits noStatic header.destination now
 
 

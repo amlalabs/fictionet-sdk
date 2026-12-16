@@ -16,11 +16,11 @@ namespace fictionet_stack.Counted
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- The revalidation's work for an IP `self` holds: its queue, routes and limit. -/
+/-- The IPv6 revalidation's work for an IP `self` holds: its queue, routes and limit. -/
 noncomputable def revalidateWork (self : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (N : Nat) : Nat :=
-  3 + self.host.icmp.len.val *
-    revalidateRoundCost self.host.address_limits.2.val self.host.routes6_len.val N
+  3 + self.host.icmp.len.val * revalidateRoundCost
+    (1 + revalidateHopCost6 self.host.address_limits.2.val self.host.routes6_len.val) N
 
 private theorem revalidate_fits (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (N : Nat)
@@ -29,10 +29,11 @@ private theorem revalidate_fits (mem : fictionet_layer_ip.memory.Memory M A4 A6 
     ∀ host : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
       host.icmp = self.host.icmp → host.routes6_len = self.host.routes6_len →
       host.v6_len.val ≤ self.host.address_limits.2.val →
-      Bounded (Host.revalidate_owed6 mem host now) (revalidateWork self N) := by
+      Bounded (Host.revalidate_owed mem host now .V6) (revalidateWork self N) := by
   intro host icmp routes len
-  apply (Host.revalidate_owed6_work mem host now N hCap).mono
-  unfold revalidateWork revalidateRoundCost revalidateHopCost
+  apply (Host.revalidate_owed_work mem host now .V6 N hCap).mono
+  unfold revalidateWork revalidateRoundCost revalidateHopCost revalidateHopCost6
+  dsimp only
   rw [icmp, routes]
   apply Nat.add_le_add_left
   apply Nat.mul_le_mul_left
@@ -52,7 +53,7 @@ theorem ip_configure6_capacity_work (mem : fictionet_layer_ip.memory.Memory M A4
     (hCap : ∀ q bytes, mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
       ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N) :
     Bounded (Ip.configure6 mem self now addresses gateway)
-      (5 + 12 * (Slice.len addresses).val + revalidateWork self N) :=
+      (5 + (13 + self.host.six.len.val) * (Slice.len addresses).val + revalidateWork self N) :=
   ip_configure6_work mem self now addresses gateway _ (revalidate_fits mem self now N hCap)
 
 end fictionet_stack.Counted

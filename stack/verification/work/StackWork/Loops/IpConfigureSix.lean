@@ -1,4 +1,5 @@
 import FictionetLayerIpCounted.Ip_configure6_loop
+import FictionetLayerIpCounted.Configured6_reported_loop
 import IpWork.BuildAddrs
 import IpLayer.Effect.Host.Add6
 import CoreProofs.Lemmas.CountedBound
@@ -7,7 +8,9 @@ import CoreProofs.Lemmas.Loop.For
 /-! # Work of IP's IPv6 configuration, as the stack's `configure` calls it
 
 `Ip.configure6` copies at most the given addresses into its configured set,
-one round each, then `Ip.apply6` installs each assigned one with `Host.add6`
+one round each, and each looks through the old set for what the link reported
+of it (`Configured6.reported`), so a round costs one step per address
+configured before; then `Ip.apply6` installs each assigned one with `Host.add6`
 (`Host.hold6`, once for the addresses in use and once for the deprecated ones)
 and revalidates the owed IPv6 sends once. The revalidation's work is a
 premise about the host it actually revalidates (the same ICMP queue and IPv6
@@ -26,18 +29,41 @@ private theorem configured6_work : Bounded CONFIGURED6 1 := by
   unfold CONFIGURED6
   bound_done
 
+theorem configured6_reported_loop_work (self : fictionet_layer_ip.Configured6) (address : U128)
+    (at_ : Usize) :
+    Bounded (Configured6.reported_loop self address at_) (self.len.val - at_.val) := by
+  generalize hk : self.len.val - at_.val = k
+  induction k using Nat.strong_induction_on generalizing at_ with
+  | _ k ih =>
+    subst hk
+    rw [Configured6.reported_loop]
+    bound_ite
+    · rename_i hlt
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ self.len (by scalar_tac)
+      have IH : Bounded (Configured6.reported_loop self address nxt) (self.len.val - nxt.val) :=
+        ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done_split
+    · bound_done
+
+/-- What the link reported of an address: one step per address configured. -/
+theorem configured6_reported_work (self : fictionet_layer_ip.Configured6) (address : U128) :
+    Bounded (Configured6.reported self address) (1 + self.len.val) := by
+  unfold Configured6.reported
+  exact Bounded.bind_tick (configured6_reported_loop_work self address 0#usize)
+
 theorem ip_configure6_loop_work (addresses : Slice fictionet_layer_ip.Cidr6)
-    (six : fictionet_layer_ip.Configured6) (at_ : Usize) :
-    Bounded (Ip.configure6_loop addresses six at_)
-      (((Slice.len addresses).val - at_.val) * 2 + 1) := by
+    (old six : fictionet_layer_ip.Configured6) (at_ : Usize) :
+    Bounded (Ip.configure6_loop addresses old six at_)
+      (((Slice.len addresses).val - at_.val) * (3 + old.len.val) + 1) := by
   generalize hk : (Slice.len addresses).val - at_.val = k
   induction k using Nat.strong_induction_on generalizing six at_ with
   | _ k ih =>
     subst hk
     rw [Ip.configure6_loop]
     have conf := configured6_work
-    rw [show ((Slice.len addresses).val - at_.val) * 2 + 1 =
-      1 + ((Slice.len addresses).val - at_.val) * 2 by omega]
+    rw [show ((Slice.len addresses).val - at_.val) * (3 + old.len.val) + 1 =
+      1 + ((Slice.len addresses).val - at_.val) * (3 + old.len.val) by omega]
     apply Bounded.bind conf
     intro limit
     bound_ite
@@ -46,18 +72,21 @@ theorem ip_configure6_loop_work (addresses : Slice fictionet_layer_ip.Cidr6)
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hlt
         scalar_tac
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len addresses) hlt'
-      have IH : ∀ six, Bounded (Ip.configure6_loop addresses six nxt)
-          (((Slice.len addresses).val - nxt.val) * 2 + 1) :=
+      have hstep := Counted.mul_step (3 + old.len.val) hnxtv hlt'
+      have IH : ∀ six, Bounded (Ip.configure6_loop addresses old six nxt)
+          (((Slice.len addresses).val - nxt.val) * (3 + old.len.val) + 1) :=
         fun six => ih _ (by scalar_tac) six nxt rfl
+      have look := fun a => configured6_reported_work old a
       clear ih
-      bound_done_split
+      bound_walk_split
+      all_goals omega
     · bound_done
 
 /-- A configured-set copy ends at an index no past the given addresses. -/
 theorem ip_configure6_loop_at_le (addresses : Slice fictionet_layer_ip.Cidr6)
-    (six : fictionet_layer_ip.Configured6) (at_ : Usize)
+    (old six : fictionet_layer_ip.Configured6) (at_ : Usize)
     (r : fictionet_layer_ip.Configured6 × Usize)
-    (run : fictionet_layer_ip.Ip.configure6_loop addresses six at_ = ok r)
+    (run : fictionet_layer_ip.Ip.configure6_loop addresses old six at_ = ok r)
     (start : at_.val ≤ (Slice.len addresses).val) :
     r.2.val ≤ (Slice.len addresses).val := by
   generalize hk : (Slice.len addresses).val - at_.val = k
@@ -72,6 +101,7 @@ theorem ip_configure6_loop_at_le (addresses : Slice fictionet_layer_ip.Cidr6)
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hlt
         scalar_tac
       obtain ⟨c, _, run⟩ := bind_ok_inv run
+      obtain ⟨flags, _, run⟩ := bind_ok_inv run
       obtain ⟨a, _, run⟩ := bind_ok_inv run
       obtain ⟨a1, _, run⟩ := bind_ok_inv run
       obtain ⟨a2, _, run⟩ := bind_ok_inv run
@@ -349,7 +379,7 @@ theorem ip_apply6_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl 
     (revalidateCost : ∀ host : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
       host.icmp = self.host.icmp → host.routes6_len = self.host.routes6_len →
       host.v6_len.val ≤ self.host.address_limits.2.val →
-      Bounded (Host.revalidate_owed6 mem host now) V) :
+      Bounded (Host.revalidate_owed mem host now .V6) V) :
     Bounded (Ip.apply6 mem self now) (3 + self.host.six.len.val * 10 + V) := by
   unfold Ip.apply6
   rw [show 3 + self.host.six.len.val * 10 + V =
@@ -374,7 +404,7 @@ theorem ip_apply6_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl 
     omega
   have revalHere : ∀ host2 : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
       host2.icmp = host1.icmp → host2.routes6_len = host1.routes6_len →
-      host2.v6_len = host1.v6_len → Bounded (Host.revalidate_owed6 mem host2 now) V :=
+      host2.v6_len = host1.v6_len → Bounded (Host.revalidate_owed mem host2 now .V6) V :=
     fun host2 e1 e2 e3 => reval host2 (by rw [e1, icmp2, icmp1])
       (by rw [e2, r62, r61]) (by rw [e3]; exact fits)
   clear reval
@@ -386,18 +416,19 @@ theorem ip_configure6_work (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6
     (revalidateCost : ∀ host : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
       host.icmp = self.host.icmp → host.routes6_len = self.host.routes6_len →
       host.v6_len.val ≤ self.host.address_limits.2.val →
-      Bounded (Host.revalidate_owed6 mem host now) V) :
+      Bounded (Host.revalidate_owed mem host now .V6) V) :
     Bounded (Ip.configure6 mem self now addresses gateway)
-      (5 + 12 * (Slice.len addresses).val + V) := by
+      (5 + (13 + self.host.six.len.val) * (Slice.len addresses).val + V) := by
   unfold Ip.configure6
-  rw [show 5 + 12 * (Slice.len addresses).val + V =
-    1 + (((Slice.len addresses).val - (0#usize).val) * 2 + 1 +
-      (3 + (Slice.len addresses).val * 10 + V)) by simp; omega]
+  rw [show 5 + (13 + self.host.six.len.val) * (Slice.len addresses).val + V =
+    1 + (((Slice.len addresses).val - (0#usize).val) * (3 + self.host.six.len.val) + 1 +
+      (3 + (Slice.len addresses).val * 10 + V)) by
+    simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]; ring]
   apply Bounded.bind_tick
-  apply Bounded.bind_dep (ip_configure6_loop_work addresses self.host.six 0#usize)
+  apply Bounded.bind_dep (ip_configure6_loop_work addresses self.host.six self.host.six 0#usize)
   rintro ⟨six, at_⟩ c run
-  have native := (Ip.configure6_loop.erase addresses self.host.six 0#usize (six, at_)).mpr ⟨c, run⟩
-  have le := ip_configure6_loop_at_le addresses self.host.six 0#usize (six, at_) native (by simp)
+  have native := (Ip.configure6_loop.erase addresses self.host.six self.host.six 0#usize (six, at_)).mpr ⟨c, run⟩
+  have le := ip_configure6_loop_at_le addresses self.host.six self.host.six 0#usize (six, at_) native (by simp)
   simp only at le
   dsimp only
   refine (ip_apply6_work mem _ now V ?_).mono ?_

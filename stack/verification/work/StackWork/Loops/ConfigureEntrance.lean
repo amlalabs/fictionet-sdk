@@ -6,7 +6,6 @@ import StackWork.Loops.ConfigureFrames
 import StackWork.Loops.RouteWork
 import StackProofs.Effect.AddressCount
 import StackProofs.Lemmas.StackMemory
-import IpWork.Configured
 import IpWork.AddrsValid
 
 /-! # Work composition of stack address and route configuration -/
