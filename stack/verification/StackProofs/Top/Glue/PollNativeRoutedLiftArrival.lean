@@ -156,6 +156,52 @@ theorem ipNativeRoutedAt_waiting_of_leftOwed
     exact Or.inr ⟨cleared, IpEffect.ip_unblocked_effect (ipMem R MB) s,
       openOwes related rfl rfl rfl⟩
 
+/-- Append the exact untimed routed receive for a native no-output IPv4
+arrival that leaves the whole IP state unchanged. -/
+theorem ipNativeRoutedAt_arrive_v4_no_output
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
+    (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (run : (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s))
+    (step : IpNativeRoutedStep c₀ g4 g6 st
+      (.evolved (.normal (.recv4 (wire p.val) (castOf link) .none))) st) :
+    IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
+  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+  let t := r.clock l now
+  let b := fictionet_interface_packets.ToIp.Packet (.Ipv4 p link)
+  have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
+  have initRuns {es endState} (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ six₀ ctor)
+      (IpNativeRoutedStep c₀ g4 g6) (l ++ es) endState) :
+      IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) endState :=
+    runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) runs
+  let ev : IpNativeRoutedEv := .evolved (.normal (.recv4 (wire p.val) (castOf link) .none))
+  have runs := atSt.runs.snoc step
+  have kept : Kept r RfcFormIpReading.ipReading (l ++ [ev]) (h ++ [.below b]) :=
+    kept_native_routed_append (initRuns runs) atSt.kept
+      (by simp [ev, b, ipNativeRoutedBelow, ipEvolvedBelow, tookBelow, RfcFormIpReading.ipReading,
+        Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev, ipCastOf_eq_ev])
+      (by simp [ev, ipNativeRoutedAbove, ipEvolvedAbove, tookAbove, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [ev, b, ipNativeRoutedUp, ipEvolvedUp, ups, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [ev, b, ipNativeRoutedDown, ipEvolvedDown, downs, Whole.whole, Machines.Rfc.ofSteps])
+  have atTime : r.At t [ev] := by
+    intro x hx time atTime
+    simp only [List.mem_singleton] at hx
+    subst x
+    cases atTime
+  have related : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ [ev]) (h ++ [.below b]) :=
+    ⟨c, e4, e6, r4, r6, st, { atSt with
+      runs := runs
+      kept := kept
+      now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩
+  exact ⟨.Done, s, run, trivial, Or.inl ⟨[ev], fun _ => related, atTime,
+    ipNativeRouted_onTime_of_runs atSt.runsInit (fun k value mem _ => atSt.inv.sound k value mem)
+      (initRuns runs) atSt.inv.heldNone (fun f hf => by rw [← mtu]; exact atSt.inv.owedWire f hf) atTime,
+    (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩⟩
+
 /-- Whole addressed IPv4 Redirect through native arrival, observed on the
 routed RFC relation at the reached poll clock. -/
 theorem ipNativeRoutedAt_arrive_v4_redirect
@@ -206,29 +252,10 @@ theorem ipNativeRoutedAt_arrive_v4_redirect
   rcases result with ⟨_, sameState, malformed⟩ |
     ⟨header, cast, host, state, pre, host', _, _, _, rfl, settled, _, result⟩
   · subst s'
-    let ev : IpNativeRoutedEv := .evolved (.normal (.recv4 (wire p.val) (castOf link) .none))
-    have runs := atSt.runs.snoc malformed
-    have kept : Kept r RfcFormIpReading.ipReading (l ++ [ev]) (h ++ [.below b]) :=
-      kept_native_routed_append (initRuns runs) atSt.kept
-        (by simp [ev, b, ipNativeRoutedBelow, ipEvolvedBelow, tookBelow, RfcFormIpReading.ipReading,
-          Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_ev, ipCastOf_eq_ev])
-        (by simp [ev, ipNativeRoutedAbove, ipEvolvedAbove, tookAbove, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [ev, b, ipNativeRoutedUp, ipEvolvedUp, ups, Whole.whole, Machines.Rfc.ofSteps])
-        (by simp [ev, b, ipNativeRoutedDown, ipEvolvedDown, downs, Whole.whole, Machines.Rfc.ofSteps])
-    have atTime : r.At t [ev] := by
-      intro x hx time atTime
-      simp only [List.mem_singleton] at hx
-      subst x
-      cases atTime
-    have related : IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ [ev]) (h ++ [.below b]) :=
-      ⟨c, e4, e6, r4, r6, st, { atSt with
-        runs := runs
-        kept := kept
-        now_eq := by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero] }⟩
-    exact Or.inl ⟨[ev], fun _ => related, atTime,
-      ipNativeRouted_onTime_of_runs atSt.runsInit (fun k value mem _ => atSt.inv.sound k value mem)
-        (initRuns runs) atSt.inv.heldNone (fun f hf => by rw [← mtu]; exact atSt.inv.owedWire f hf) atTime,
-      (fun impossible => by cases impossible), (fun _ impossible => by cases impossible)⟩
+    obtain ⟨a, state, actual, _, history⟩ := ipNativeRoutedAt_arrive_v4_no_output now p link atSt ran malformed
+    have both := Result.ok_injective (actual.symm.trans ran)
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj both
+    exact history
   · let preE := pre.map (fun e => IpNativeRoutedEv.evolved (.normal e))
     have nativePre := runs_normal_to_routed atSt.hostConfig_eq settled.runs settled.ordinary
     have reasmPre : state.reasm = st.q.reasm := by
