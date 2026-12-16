@@ -426,7 +426,8 @@ theorem ipConfigPollRel_ipRoutesStep_unconditional (R MB : Usize)
     (h₂.map pollIpEvToControl) ic rel
 
 /-- Lift full-commit `stack_configure_post_commit_fields` directly onto
-`IpConfigPollRel`. -/
+`IpConfigPollRel`. The messages still owed are those the run's own two rechecks keep, the
+IPv4 one and then the IPv6 one, each on the host it ran on. -/
 theorem ipConfigPollRel_post_commit_fields
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
@@ -434,18 +435,15 @@ theorem ipConfigPollRel_post_commit_fields
     {g₂ : List IpConfigEv} {h₂ : List IpLayerTop.IpEv}
     (hcfg : Stack.configure before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
     (rel : IpConfigPollRel hosts ctor before.ip g₂ h₂) :
-    ∃ es₂ liveOwed,
+    ∃ (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
+      (es₂ : List IpConfigEv) (liveOwed : List StackBoundary.Frame),
       IpConfigPollRel hosts ctor out.ip (g₂ ++ es₂) h₂ ∧
       IpConfiguredPostCommit before addrs6 addrs6_len routing out ∧
       Owes (StackEffect.Tx.ipMem R MB) before.ip.host.icmp liveOwed ∧
-      Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
-        (liveOwed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])) ∧
-      Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp
-        (liveOwed.filterMap (revalidate_frame6_static (liveGateway6 out.ip) [] (liveRoutes6 out.ip)
-          (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now))) := by
-  obtain ⟨es₂, _, liveOwed, _, rel', post, howBefore, howLegacy, howStatic⟩ :=
+      Owes (StackEffect.Tx.ipMem R MB) out.ip.host.icmp (stages.rechecked liveOwed) := by
+  obtain ⟨stages, es₂, q, liveOwed, body, post, owedBefore⟩ :=
     stack_configure_post_commit_fields hcfg rel
-  exact ⟨es₂, liveOwed, rel', post, howBefore, howLegacy, howStatic⟩
+  exact ⟨stages, es₂, liveOwed, ⟨q, _, body⟩, post, owedBefore, body.live_owed⟩
 
 /-- Reusable `IpAcquireStep` lift for any recovered IP relation refining
 `IpConfigPollRel` with an extra invariant `Extra` preserved across
