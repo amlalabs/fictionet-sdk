@@ -44,7 +44,7 @@ theorem ColdWildcardLookups.left_sound {lookups : ColdWildcardLookups}
 theorem ColdWildcardLookups.left_nil (lookups : ColdWildcardLookups) : lookups.left (coldWildcardGone []) = lookups := by
   funext i; simp [ColdWildcardLookups.left, coldWildcardGone, coldWildcardDropsAt]
 
-theorem coldWildcardGone_cons (d : ColdWildcardManyDrop) (drops : List ColdWildcardManyDrop) :
+theorem coldWildcardGone_cons_fun (d : ColdWildcardManyDrop) (drops : List ColdWildcardManyDrop) :
     coldWildcardGone (d :: drops) = fun i => (if i = d.slot then 1 else 0) + coldWildcardGone drops i := by
   funext i
   unfold coldWildcardGone
@@ -91,7 +91,7 @@ theorem left_eq (gone : ColdWildcardFailedDrops mem rows tracked lookups drops r
       coldWildcardDropsAt]⟩
   | cons first _ ih =>
     rw [ih.1, ih.2, first.trackers, first.lookupsLeft, coldWildcardAfterDrops_add, ColdWildcardLookups.left_set,
-      coldWildcardGone_cons]
+      coldWildcardGone_cons_fun]
     exact ⟨rfl, rfl⟩
 
 /-- The `k`-th drop of a row was the wildcard tracked at index `k` of that row

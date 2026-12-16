@@ -142,7 +142,7 @@ theorem UdpScanCleared.drops {mem : memory.Memory UM U P Rows Addr} (rows : Rows
       cases rest
       obtain ⟨rfl, real⟩ := drop_of_cleared rows cleared sound cleared' others one
       have left : lookups.left (coldWildcardGone [d]) = lookups.set d.slot .none := by
-        rw [coldWildcardGone_cons, ← ColdWildcardLookups.left_set]
+        rw [coldWildcardGone_cons_fun, ← ColdWildcardLookups.left_set]
         funext i; simp [ColdWildcardLookups.left, coldWildcardGone, coldWildcardDropsAt]
       rw [left]
       refine ⟨cleared', .cons real (.nil _ _), owedS, ?_⟩
