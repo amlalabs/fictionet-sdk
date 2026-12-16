@@ -489,7 +489,7 @@ theorem stack_new_initial_parts {R MB : Usize}
         have hicmpEmpty : ipCfg.host.icmp.len = 0#usize := by rw [configuredEq]; exact hipIcmp
         have keepNone : fictionet_layer_ip.Host.keep_redirect4 (ipMem R MB) ipCfg.host initMs none =
             ok ipCfg.host := rfl
-        rw [keepNone, Std.bind_ok, revalidate_empty_owed ipCfg.host initMs .V4 hicmpEmpty,
+        rw [keepNone, Std.bind_ok, revalidate_empty_owed ipCfg initMs .V4 hicmpEmpty,
           Std.bind_ok] at hconf
         have hcfgGw6 : ipCfg.host.config.gateway6 = 0#u128 := by
           rw [configuredEq]; change ip.host.config.gateway6 = 0#u128; rw [hipCfg]; rfl

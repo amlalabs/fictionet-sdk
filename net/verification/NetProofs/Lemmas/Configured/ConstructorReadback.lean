@@ -501,7 +501,6 @@ theorem stack_new_readback_parts {R MB : Usize}
         have hcfg_gw6 : ip_cfg.host.config.gateway6 = 0#u128 := by rw [hcfg_c]; rfl
         simp only [fictionet_layer_ip.Host.keep_redirect4, Std.bind_ok] at hconf
         rw [StackGlue.Poll.revalidate_empty_owed ip_cfg 0#u64 .V4 hcfg_icmp, Std.bind_ok] at hconf
-        simp only [Std.bind_ok] at hconf
         obtain ⟨ip_c6, hip_c6, hconf⟩ := bind_eq_ok_elim hconf
         have hnone6 : Routing.NONE.gateway6 = 0#u128 := by unfold Routing.NONE; rfl
         rw [hnone6] at hip_c6
