@@ -429,21 +429,21 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
       listening.incarnation.state = .Listen ∧ listening.listener_port = some port ∧
       listening.generation = 3#u64 ∧ listening.orphaned = false ∧ listening.now = 0#u64 ∧
       RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer ∧
-      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes := by
-  obtain ⟨listening, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes⟩ :
+      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes ∧ listening.bound = .Any := by
+  obtain ⟨listening, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes, nativeBound⟩ :
       ∃ listening : LoopbackTcpRow,
         user.Conn.open_passive bRef bMut eRef eMut spare port .Any 3#u64 = ok (.Ok (), listening) ∧
         listening.incarnation.state = .Listen ∧ listening.listener_port = some port ∧
         listening.generation = 3#u64 ∧ listening.orphaned = false ∧ listening.now = 0#u64 ∧
         RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer ∧
-      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes := by
+      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes ∧ listening.bound = .Any := by
     rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal, closed]
     dsimp only
     rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok]
     obtain ⟨_, mask⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { spare with orphaned := false }))
     rw [mask, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
-    refine ⟨_, rfl, rfl, rfl, rfl, rfl, now, ?_, ?_, rfl⟩
+    refine ⟨_, rfl, rfl, rfl, rfl, rfl, now, ?_, ?_, rfl, rfl⟩
     · change RingWf (bufLaw vecTcpStorageLaws) { spare.send_buffer with start := 0#usize, len := 0#usize }
       exact ⟨fits.1, Nat.zero_le _, fun positive => positive, fun _ => ⟨rfl, rfl⟩⟩
     · change conn.Timers.NONE.wake = seq.FAR
@@ -480,7 +480,7 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
         generation := 3#u64 }) :=
     (TcpLayerHostOpenPassive.host_open_passive_effect vecTcpMemory host 2#usize port .Any _ _).mpr
       (.opened (back := put) hRow refusal reusable flush next hMut rfl passive)
-  refine ⟨listening, ?_, state, listenPort, gen, orph, listenNow, listenFit, wake, owes⟩
+  refine ⟨listening, ?_, state, listenPort, gen, orph, listenNow, listenFit, wake, owes, nativeBound⟩
   simp only [TcpEffect.Tcp.host_call_eq, loopback_step_clock_zero host clock, Std.bind_ok,
     Std.uncurry_apply_pair, Prod.casesOn, opened]
 
@@ -596,8 +596,8 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
       status.state = .Listen ∧
       out.host = { ts.host with rows := loopbackTcpRowsOf server client (some listening), generation := 3#u64 } ∧
       out.now = ts.now ∧ out.pending = ts.pending ∧ out.room_given = ts.room_given ∧
-      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes := by
-  obtain ⟨initial, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes⟩ :=
+      listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes ∧ listening.bound = .Any := by
+  obtain ⟨initial, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes, nativeBound⟩ :=
     third_open_passive ts.host server client spare port rows clock generation closed pending reset now fits
   let listening := { initial with settings.ack_delay_ms := 10#u64 }
   let openedHost : AppVecTcpHost := { ts.host with
@@ -637,7 +637,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
     loopback_tcp_status_of_reached_row out ⟨tag, 2#u32⟩ 2#usize listening entry .Listen
       rowNew readListening afterEntry nativeState listenFit
   refine ⟨out, listening, status, ?_, rfl, values, rfl, rfl, state, listenPort, gen, rfl,
-    readStatus, statusListen, rfl, rfl, rfl, rfl, wake, owes⟩
+    readStatus, statusListen, rfl, rfl, rfl, rfl, wake, owes, nativeBound⟩
   have bound : sockets.tcp.bound_of none = ok .Any := rfl
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
   have nativeOpen : sockets.tcp_calls.TcpSockets.open_passive vecTcpSocketsMemory ts 2#usize port .Any =
@@ -695,6 +695,7 @@ structure LoopbackListenerRearmContinuity {D : Type}
   secondEntry : after.sockets.tcp.entries.slice.val[1]? = before.sockets.tcp.entries.slice.val[1]?
   listeningWake : listening.incarnation.timers.wake = seq.FAR
   listeningOwes : listening.owes = spare.owes
+  listeningBound : listening.bound = .Any
 
 /-- Rearm a reached three-slot listener by executing native `add_tcp`,
 `set_options` and `listen` on the free third slot, while handing the
@@ -741,7 +742,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
   have opts := listener_options_on_fresh ssAdd first second tag allocatedEntries
   obtain ⟨ts, listening, status, listen, afterRows, afterEntries, afterGen, afterCount,
     afterState, listenPort, listenGen, listenDelay, listenStatus, statusState, hostFrame, tcpNow, tcpPending,
-    tcpRoom, wake, owes⟩ :=
+    tcpRoom, wake, owes, nativeBound⟩ :=
     listen_on_allocated_third ssAdd.tcp server client spare first second tag port usablePort rows
       allocatedEntries clock time generation spareClosed sparePending spareReset spareNow spareFits
   let after := { stAdd with sockets := { ssAdd with tcp := ts } }
@@ -795,7 +796,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     have hostReports := congrArg (fun h : AppVecTcpHost => h.reports_owed) frame
     have hostCookie := congrArg (fun h : AppVecTcpHost => h.cookie_sent_at) frame
     refine ⟨rfl, rfl, rfl, rfl, tcpNow.trans time, tcpPending, tcpRoom,
-      hostClock, hostTurn, hostMtu, hostOwed, hostDef, hostReports, hostCookie, ?_, ?_, wake, owes⟩
+      hostClock, hostTurn, hostMtu, hostOwed, hostDef, hostReports, hostCookie, ?_, ?_, wake, owes, nativeBound⟩
     · change ts.entries.slice.val[0]? = before.sockets.tcp.entries.slice.val[0]?
       rw [afterEntries, entries]
       rfl
