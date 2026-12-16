@@ -58,7 +58,7 @@ theorem loop2_row {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} 
     Stack.configure_loop2 addrs6 now len6 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow49 (M := memory.Arrays) core.num.Usize.MAX t) ∧
       (unpackLoop3 t).receive_limit = link.receive_limit := by
   revert run
-  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6 
+  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
     (motive := fun f => ∀ (link : StackDriven.LinkState) (at_ : Usize) t, f link at_ = ok t →
       Stack.configure_loop2 addrs6 now len6 (unboundedReceive link) at_ = ok (ReceiveLimit.limitRow49 (M := memory.Arrays) core.num.Usize.MAX t) ∧
         (unpackLoop3 t).receive_limit = link.receive_limit)
