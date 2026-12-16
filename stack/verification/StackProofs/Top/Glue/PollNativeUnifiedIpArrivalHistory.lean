@@ -16,6 +16,30 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
+/-- Exact native arrival with the capacity-bearing unified relation at all
+accepted, held, refused, and offered-only continuation boundaries. -/
+def IpNativeUnifiedArrives
+    (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv) (h : List IpEv)
+    (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
+  let m := ipTakes R MB
+  let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+  let Rel := IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
+  ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands RfcFormIpReading.ipBack b a ∧
+    ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
+      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
+      (a = .Held → HeldThen m r RfcFormIpReading.ipBackUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
+      ∀ u, a = .Up u → ∀ why, RfcFormIpReading.ipBackUp why u →
+        ∃ s'' es', m.refused s' now why = ok s'' ∧
+          Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
+          r.At (r.clock (l ++ es) now) es' ∧
+          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
+     (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
+      r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+      ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+
 /-- Restore the reached Six on a local routed run and append the run to the
 original unified history. The route and Redirect readbacks carry freshness. -/
 theorem IpNativeUnifiedAt.of_routed_shadow_suffix
