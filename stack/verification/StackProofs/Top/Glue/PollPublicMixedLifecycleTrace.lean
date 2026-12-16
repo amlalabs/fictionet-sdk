@@ -235,41 +235,51 @@ theorem PublicMixedLifecycleStep.of_udp_bind_admissible {deviceMtu : U32}
     (Slice.new U8) (Slice.new U8) (some (.Bound bo (some slot))) hCall rfl hTooBig
     (fun inv => (udpSockets_bind_preserves_tableInv udpRows inv hNz hBind).1) rfl rfl
 
-/-- Construct a `PublicMixedLifecycleStep` from an empty-reset `UdpSockets.close`. -/
+/-- A `UdpSockets.close` of an empty row that is not deferred is one step.
+This trace keeps a table without Leaving entries, so a close with a datagram
+queued is not one of its steps. -/
 theorem PublicMixedLifecycleStep.of_udp_close_empty_reset {deviceMtu : U32}
-    (udpRows : RowsLawful (udpRowsOf udp))
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before : State} {us' : UdpSocks} {h : sockets.UdpHandle} {slot : Usize}
-    (now : U64) (hNz : h.tag ≠ 0#u64)
+    (now : U64) (inv : UdpSocketTableInv udp before.sockets.udp) (hNz : h.tag ≠ 0#u64)
     (hRowOf : sockets.udp.UdpSockets.row_of udp before.sockets.udp h = ok (.Ok slot))
     (hEmpty : ∀ row, (udpRowsOf udp).row before.sockets.udp.udp.rows slot = ok (some row) →
-      UdpRowTxEmptyReset row)
+      row.tx.len = 0#usize ∧ row.deferred = false)
     (hClose : sockets.udp_calls.UdpSockets.close udp before.sockets.udp h = ok (.Ok (), us'))
     (hTooBig : us'.udp.too_big = none) :
     PublicMixedLifecycleStep driver tcp udp deviceMtu before
-      { before with sockets := { before.sockets with udp := us' } } :=
-  .udp_layer_call now (.Close slot) (Slice.new U8) (Slice.new U8) (some (.Closed slot))
-    (udpSockets_close_eq_udp_call_of_empty_reset udpRows now (Slice.new U8) hRowOf hEmpty hClose)
-    rfl hTooBig (fun inv => (udpSockets_close_preserves_tableInv udpRows entries inv hNz hClose).1) rfl rfl
+      { before with sockets := { before.sockets with udp := us' } } := by
+  obtain ⟨capacity, table⟩ := inv.to_occupied
+  obtain ⟨after, _, _, _, row, closed⟩ := udpSockets_close_outcome udpRows entries table hNz hClose
+  obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (closed.lookup.symm.trans hRowOf))
+  have settled : udpReclaimLength row = 0#usize := by
+    cases row with
+    | none => rfl
+    | some sock => exact (hEmpty sock closed.priorRow).1
+  exact .udp_layer_call now _ (Slice.new U8) (Slice.new U8) _
+    (udpSockets_close_eq_udp_call udpRows injective entries now (Slice.new U8) table hNz hRowOf
+      (fun row read _ => (hEmpty row read).2) hClose)
+    rfl hTooBig (fun prior => closed.settled_tableInv after prior settled) rfl rfl
 
-/-- Construct a `PublicMixedLifecycleStep` from an empty-reset non-deferred
-`SocketSet.remove_udp`. -/
+/-- A `SocketSet.remove_udp` of an empty row that is not deferred is the same step. -/
 theorem PublicMixedLifecycleStep.of_udp_remove_empty_reset {deviceMtu : U32}
-    (udpRows : RowsLawful (udpRowsOf udp))
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before : State} {ss' : Socks} {h : sockets.UdpHandle} {slot : Usize}
-    (now : U64) (hNz : h.tag ≠ 0#u64)
+    (now : U64) (inv : UdpSocketTableInv udp before.sockets.udp) (hNz : h.tag ≠ 0#u64)
     (hRowOf : sockets.udp.UdpSockets.row_of udp before.sockets.udp h = ok (.Ok slot))
     (hEmpty : ∀ row, (udpRowsOf udp).row before.sockets.udp.udp.rows slot = ok (some row) →
-      UdpRowTxEmptyReset row ∧ row.deferred = false)
+      row.tx.len = 0#usize ∧ row.deferred = false)
     (hRem : sockets.SocketSet.remove_udp tcp udp before.sockets h = ok (.Ok (), ss'))
-    (hTcp : ss'.tcp = before.sockets.tcp) (hTooBig : ss'.udp.udp.too_big = none) :
-    PublicMixedLifecycleStep driver tcp udp deviceMtu before { before with sockets := ss' } :=
-  .udp_layer_call now (.Close slot) (Slice.new U8) (Slice.new U8) (some (.Closed slot))
-    (socketSet_remove_udp_eq_udp_call_of_empty_reset udpRows now (Slice.new U8) hRowOf hEmpty hRem)
-    hTcp hTooBig (fun inv => (socketSet_remove_udp_spec udpRows entries inv hNz hRem).2.2.2.2.2.1) rfl rfl
+    (hTooBig : ss'.udp.udp.too_big = none) :
+    PublicMixedLifecycleStep driver tcp udp deviceMtu before { before with sockets := ss' } := by
+  unfold sockets.SocketSet.remove_udp at hRem
+  obtain ⟨⟨_, us'⟩, hClose, hRem⟩ := Library.bind_ok_inv hRem
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRem)
+  exact .of_udp_close_empty_reset udpRows injective entries now inv hNz hRowOf hEmpty hClose hTooBig
 
 /-- Construct a `PublicMixedLifecycleStep` from `UdpSockets.set_options` (both
 `.Ok ()` and `.Err` refusal). -/

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollUdpRetainedMixedComplete
 import StackProofs.Top.Glue.PollPublicMixedLifecycle
 
@@ -284,32 +285,7 @@ private theorem routes_due_keeps_medium_local {R MB : Usize}
   obtain ⟨⟨applied, st'⟩, hcfg, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   cases applied with
-  | false =>
-    unfold Stack.configure at hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨valid, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    cases valid with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcfg
-      rw [← hcfg.2]
-    | true =>
-      simp only [↓reduceIte] at hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨⟨_, _, _, _⟩, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-      cases (Prod.mk.inj (Library.ok_inj hcfg)).1
+  | false => rw [stack_configure_native_refused hcfg]
   | true => exact (stack_configure_factor hcfg).2.1.1
 
 /-- Factor any non-bootstrap `pollBeforeEgress` into its exact Location 1

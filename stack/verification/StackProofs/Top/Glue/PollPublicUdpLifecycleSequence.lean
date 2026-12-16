@@ -2,12 +2,13 @@ import StackProofs.Top.Glue.PollNativeEmptyRoutesInductive
 import StackProofs.Top.Glue.PollPublicUdpLifecycleBootstrap
 import StackProofs.Top.Glue.PollPublicUdpLifecycleLayerMatch
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
+import StackProofs.Top.Glue.PollPublicUdpLifecycleAddRows
 import StackProofs.Top.Glue.PollPublicUdpLifecycleReach
 
 /-! # Interleaved public UDP lifecycle, empty-route `configure`, and `InterfaceOf.poll` sequences
 
 Lifts public UDP `SocketSet` and `UdpSockets` lifecycle operations (`add_udp`,
-`remove_udp`, layer-admissible `bind`, empty-reset `close`, `recv`,
+`remove_udp`, layer-admissible `bind`, `close`, `recv`,
 `recv_slice`, `permit_ipv4_bootstrap`, `end_ipv4_bootstrap`, `set_options`,
 `take_icmp_error`, and matched `Udp.call .Send`) directly into
 `PollLiveStateByRows`, `AdmittedNativeEmptyRoutesStagedLive`, `RelatedByRows`,
@@ -206,11 +207,11 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
 /-- One step in an interleaved public UDP lifecycle sequence:
-- `addUdp`: `SocketSet.add_udp` (leaves `InterfaceOf`, `dev`, `ss.tcp`, `ss.udp.udp` untouched)
+- `addUdp`: `SocketSet.add_udp` that leaves the UDP rows as they were (`of_add` says when it does)
 - `udpFacadeStutter`: facade-only UDP operations (`set_options`, `take_icmp_error`, invalid-handle rejections)
 - `permitBootstrap`: `SocketSet.permit_ipv4_bootstrap` (unconditional `Udp.call .PermitBootstrap` match)
 - `endBootstrap`: `SocketSet.end_ipv4_bootstrap` (unconditional `Udp.call .EndBootstrap` match)
-- `udpLayerCall`: any direct layer-admissible `Udp.call` step (including layer-matched `bind`, empty-reset `close`/`remove_udp`, `recv`/`recv_slice`, and `.Send`)
+- `udpLayerCall`: any direct layer-admissible `Udp.call` step (including layer-matched `bind`, `close`/`remove_udp`, `recv`/`recv_slice`, and `.Send`)
 - `configure`: empty-route `InterfaceOf.configure` (accepted or rejected)
 - `poll`: public `InterfaceOf.poll`. -/
 inductive PublicUdpLifecycleStep
@@ -219,6 +220,7 @@ inductive PublicUdpLifecycleStep
     State → State → Prop where
   | addUdp {before after : State} (res : core.result.Result sockets.UdpHandle sockets.Full)
       (ran : sockets.SocketSet.add_udp tcp udp before.sockets = ok (res, after.sockets))
+      (udpEq : after.sockets.udp.udp = before.sockets.udp.udp)
       (readyAfter : PrefixUdp.socketReady udp after.sockets)
       (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
       PublicUdpLifecycleStep driver tcp udp before after
@@ -308,44 +310,71 @@ theorem PublicUdpLifecycleStep.of_bind_admissible
   exact .udpLayerCall now (.Bind { address := loc.address, port := loc.port, remote := none })
     (Slice.new U8) (Slice.new U8) (some (.Bound bo (some slot))) hCall rfl hTooBig hReady rfl rfl
 
-/-- Construct a `PublicUdpLifecycleStep` from an empty-reset `UdpSockets.close`
-using `udpSockets_close_eq_udp_call_of_empty_reset`. -/
-theorem PublicUdpLifecycleStep.of_close_empty_reset
+/-- `SocketSet.add_udp` is one step, full or not, with Leaving rows in the
+table or not, when no empty row is deferred. -/
+theorem PublicUdpLifecycleStep.of_add
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    {before : State} {us' : sockets.udp.UdpSockets UM UE U P Rows Addr}
-    {h : sockets.UdpHandle} {slot : Usize} (now : U64)
-    (hRowOf : sockets.udp.UdpSockets.row_of udp before.sockets.udp h = ok (.Ok slot))
-    (hEmpty : ∀ row, (udpRowsOf udp).row before.sockets.udp.udp.rows slot = ok (some row) →
-      UdpRowTxEmptyReset row)
-    (hClose : sockets.udp_calls.UdpSockets.close udp before.sockets.udp h = ok (.Ok (), us'))
-    (hTooBig : us'.udp.too_big = none)
-    (hReady : PrefixUdp.socketReady udp { before.sockets with udp := us' }) :
-    PublicUdpLifecycleStep driver tcp udp before
-      { before with sockets := { before.sockets with udp := us' } } :=
-  .udpLayerCall now (.Close slot) (Slice.new U8) (Slice.new U8) (some (.Closed slot))
-    (udpSockets_close_eq_udp_call_of_empty_reset udpRows now (Slice.new U8) hRowOf hEmpty hClose)
-    rfl hTooBig hReady rfl rfl
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {before : State} {ss' : Socks} {capacity : Usize} {res : core.result.Result sockets.UdpHandle sockets.Full}
+    (table : UdpSocketOccupiedTable udp before.sockets.udp capacity)
+    (clean : UdpNoEmptyDeferred udp before.sockets.udp.udp)
+    (hAdd : sockets.SocketSet.add_udp tcp udp before.sockets = ok (res, ss')) :
+    PublicUdpLifecycleStep driver tcp udp before { before with sockets := ss' } := by
+  have native := hAdd
+  unfold sockets.SocketSet.add_udp at native
+  obtain ⟨⟨_, us'⟩, run, native⟩ := Library.bind_ok_inv native
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj native)
+  have after := (udpSockets_add_native_exact udpRows entriesLaw table run).2
+  exact .addUdp _ hAdd (udpSockets_add_keeps_udp udpRows injective entriesLaw table clean run)
+    ⟨⟨capacity, after.rowCount⟩, after.toUdpNoNamedEmpty⟩ rfl rfl
 
-/-- Construct a `PublicUdpLifecycleStep` from an empty-reset non-deferred
-`SocketSet.remove_udp` using `socketSet_remove_udp_eq_udp_call_of_empty_reset`. -/
-theorem PublicUdpLifecycleStep.of_remove_empty_reset
+/-- A successful `UdpSockets.close` is one step, with datagrams queued or not.
+An empty row that is still deferred is left out: its step also clears that
+deferral, which the layer's `Close` does not. -/
+theorem PublicUdpLifecycleStep.of_close
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    (udpRows : RowsLawful (udpRowsOf udp))
-    {before : State} {ss' : Socks} {h : sockets.UdpHandle} {slot : Usize} (now : U64)
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {before : State} {us' : sockets.udp.UdpSockets UM UE U P Rows Addr}
+    {h : sockets.UdpHandle} {capacity slot : Usize} (now : U64)
+    (table : UdpSocketOccupiedTable udp before.sockets.udp capacity) (minted : h.tag ≠ 0#u64)
     (hRowOf : sockets.udp.UdpSockets.row_of udp before.sockets.udp h = ok (.Ok slot))
-    (hEmpty : ∀ row, (udpRowsOf udp).row before.sockets.udp.udp.rows slot = ok (some row) →
-      UdpRowTxEmptyReset row ∧ row.deferred = false)
+    (hKept : ∀ row, (udpRowsOf udp).row before.sockets.udp.udp.rows slot = ok (some row) →
+      row.tx.len = 0#usize → row.deferred = false)
+    (hClose : sockets.udp_calls.UdpSockets.close udp before.sockets.udp h = ok (.Ok (), us'))
+    (hTooBig : before.sockets.udp.udp.too_big = none) :
+    PublicUdpLifecycleStep driver tcp udp before
+      { before with sockets := { before.sockets with udp := us' } } := by
+  obtain ⟨after, _, _, _, _, closed⟩ := udpSockets_close_outcome udpRows entriesLaw table minted hClose
+  exact .udpLayerCall now (.Close slot) (Slice.new U8) (Slice.new U8) (some (.Closed slot))
+    (udpSockets_close_eq_udp_call udpRows injective entriesLaw now (Slice.new U8) table minted hRowOf hKept hClose)
+    rfl ((congrArg (fun us => us.udp.too_big) closed.fields).trans hTooBig)
+    ⟨⟨capacity, after.rowCount⟩, after.toUdpNoNamedEmpty⟩ rfl rfl
+
+/-- A successful `SocketSet.remove_udp` is the same step. -/
+theorem PublicUdpLifecycleStep.of_remove
+    {driver : device.Device D}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {before : State} {ss' : Socks} {h : sockets.UdpHandle} {capacity slot : Usize} (now : U64)
+    (table : UdpSocketOccupiedTable udp before.sockets.udp capacity) (minted : h.tag ≠ 0#u64)
+    (hRowOf : sockets.udp.UdpSockets.row_of udp before.sockets.udp h = ok (.Ok slot))
+    (hKept : ∀ row, (udpRowsOf udp).row before.sockets.udp.udp.rows slot = ok (some row) →
+      row.tx.len = 0#usize → row.deferred = false)
     (hRem : sockets.SocketSet.remove_udp tcp udp before.sockets h = ok (.Ok (), ss'))
-    (hTcp : ss'.tcp = before.sockets.tcp)
-    (hTooBig : ss'.udp.udp.too_big = none)
-    (hReady : PrefixUdp.socketReady udp ss') :
-    PublicUdpLifecycleStep driver tcp udp before { before with sockets := ss' } :=
-  .udpLayerCall now (.Close slot) (Slice.new U8) (Slice.new U8) (some (.Closed slot))
-    (socketSet_remove_udp_eq_udp_call_of_empty_reset udpRows now (Slice.new U8) hRowOf hEmpty hRem)
-    hTcp hTooBig hReady rfl rfl
+    (hTooBig : before.sockets.udp.udp.too_big = none) :
+    PublicUdpLifecycleStep driver tcp udp before { before with sockets := ss' } := by
+  unfold sockets.SocketSet.remove_udp at hRem
+  obtain ⟨⟨_, us'⟩, hClose, hRem⟩ := Library.bind_ok_inv hRem
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRem)
+  exact .of_close udpRows injective entriesLaw now table minted hRowOf hKept hClose hTooBig
 
 end LifecycleStepDefinitions
 
@@ -471,18 +500,12 @@ theorem admitted_public_udp_lifecycle_sequence
     | @cons s₁ s₂ s₃ step _ ih =>
       intro hInv
       cases step with
-      | addUdp res ran readyAfter ifaceEq _ =>
-        have hAddFields : s₂.sockets.tcp = s₁.sockets.tcp ∧ s₂.sockets.udp.udp = s₁.sockets.udp.udp := by
+      | addUdp res ran udpEq readyAfter ifaceEq _ =>
+        have tcpEq : s₂.sockets.tcp = s₁.sockets.tcp := by
           unfold sockets.SocketSet.add_udp at ran
-          obtain ⟨⟨_, us'⟩, hUsAdd, hTail⟩ := Library.bind_ok_inv ran
-          obtain ⟨_, hSockEq⟩ := Prod.mk.inj (Library.ok_inj hTail)
-          unfold sockets.udp.UdpSockets.add at hUsAdd
-          obtain ⟨_, _, hUsAdd⟩ := Library.bind_ok_inv hUsAdd
-          obtain ⟨⟨_, _, _⟩, _, hUsAdd⟩ := Library.bind_ok_inv hUsAdd
-          obtain ⟨_, hUsEq⟩ := Prod.mk.inj (Library.ok_inj hUsAdd)
-          rw [← hSockEq, ← hUsEq]
-          exact ⟨rfl, rfl⟩
-        have hMid := pollLiveState_udp_stutter_step hInv hAddFields.1 hAddFields.2 readyAfter
+          obtain ⟨⟨_, us'⟩, _, hTail⟩ := Library.bind_ok_inv ran
+          rw [← (Prod.mk.inj (Library.ok_inj hTail)).2]
+        have hMid := pollLiveState_udp_stutter_step hInv tcpEq udpEq readyAfter
         rw [← ifaceEq] at hMid
         exact ih hMid
       | udpFacadeStutter tcpEq udpEq readyAfter ifaceEq _ =>
@@ -611,8 +634,9 @@ end InterleavedLifecycleSequence
 #print axioms pollLiveState_udp_stutter_step
 #print axioms pollLiveState_udp_matched_call_step
 #print axioms PublicUdpLifecycleStep.of_bind_admissible
-#print axioms PublicUdpLifecycleStep.of_close_empty_reset
-#print axioms PublicUdpLifecycleStep.of_remove_empty_reset
+#print axioms PublicUdpLifecycleStep.of_add
+#print axioms PublicUdpLifecycleStep.of_close
+#print axioms PublicUdpLifecycleStep.of_remove
 #print axioms admitted_public_udp_lifecycle_sequence
 #print axioms admitted_public_udp_lifecycle_then_poll
 

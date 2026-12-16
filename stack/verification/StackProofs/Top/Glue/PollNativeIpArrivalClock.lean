@@ -86,7 +86,7 @@ private theorem ArrivalClock.apply6 {tick now : U64} {s next : StackDriven.IpSta
   cases Library.ok_inj ran
   refine ⟨equalNow.trans ready.1, Or.inl ?_⟩
   split at revalidate
-  · unfold Host.revalidate_owed6 at revalidate
+  · unfold Host.revalidate_owed at revalidate
     iterate 2 obtain ⟨_, -, revalidate⟩ := Library.bind_ok_inv revalidate
     cases Library.ok_inj revalidate; rfl
   · cases Library.ok_inj revalidate; rfl

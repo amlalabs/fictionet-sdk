@@ -1,13 +1,11 @@
 import StackProofs.Top.Glue.PollTcpSendInPlaceRefusals
 import StackProofs.Top.Glue.PollActiveUdpSocketSendRoom
-import StackProofs.Top.Glue.PollActiveUdpSocketRecvClose
 import StackProofs.Top.Glue.PollPublicRoutedMixedRecorded
 
 /-! # Routed and deferred mixed-history bridge for TCP and UDP socket refusals
 
 Lifts the native socket refusal and active-transition theorems from
-`PollTcpSendInPlaceRefusals`, `PollActiveUdpSocketRetainedOps`, and
-`PollActiveUdpSocketRecvClose` into `PublicRoutedMixedStep`,
+`PollTcpSendInPlaceRefusals` and `PollActiveUdpSocketRetainedOps` into `PublicRoutedMixedStep`,
 `PublicRoutedMixedSequence`, `PublicMixedDeferredSequence`, and an additive
 `PublicSocketRefusalMixedSequence` carrying `PollLiveStateByRows`,
 `UdpSocketTableInv`, `PublicMixedDeferredObservations`, and
@@ -311,65 +309,46 @@ theorem publicRoutedMixedStep_of_udp_send_written_refused
     PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after :=
   (nativeUdpFacadeRefusal_send_written udpRows udpSame entriesLaw hNz hWr ifaceEq devEq sockEq).toRoutedMixed
 
-/-- Native `UdpSockets.recv_slice` returning `Err .Truncated` embeds directly
-into `PublicRoutedMixedStep` via `udp_layer_call (.Receive slot)` — faithfully
-modeling the mutating `row.rx.pop()` with `out' = out` (never a stutter). -/
+/-- Native `UdpSockets.recv_slice` returning `Err .Truncated` writes nothing: the
+datagram stays in its queue, the sockets and the caller's buffer come back as
+they were, and the call is a `udp_facade_stutter`. -/
 theorem publicRoutedMixedStep_of_udp_recv_slice_truncated
     {deviceMtu : U32} {pollAdmission : State → time.Instant → Prop}
-    (udpRows : RowsLawful UdpRows)
-    {before after : State} {h : sockets.UdpHandle} {slot : Usize}
-    {out out' : Slice U8} {us' : UdpSocks}
-    (now : U64) {scratch scratch' : Slice U8}
-    {ans : Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
-      fictionet_interface_datagrams.IcmpMessage)}
-    (hNz : h.tag ≠ 0#u64) (hTB : before.sockets.udp.udp.too_big = none)
-    (hRowOf : sockets.udp.UdpSockets.row_of udp before.sockets.udp h = ok (.Ok slot))
+    (udpRows : RowsLawful UdpRows) (udpSame : RowsWriteSameLaw UdpRows)
+    {before after : State} {h : sockets.UdpHandle} {out out' : Slice U8} {us' : UdpSocks}
     (hRecv : sockets.udp_calls.UdpSockets.recv_slice udp before.sockets.udp h out =
       ok (.Err .Truncated, us', out'))
-    (hSockRecv : ∀ row q,
-      (UdpRows).row before.sockets.udp.udp.rows slot = ok (some row) →
-      Queue.pop
-        (UdpMem).coreconvertAsRefSelf_MetaSliceMetaInst
-        (UdpMem).coreconvertAsMutSelf_MetaSliceMetaInst
-        (UdpMem).coreconvertAsRefSelf_PayloadSliceU8Inst
-        (UdpMem).coreconvertAsMutSelf_PayloadSliceU8Inst row.rx = ok q →
-      Socket.receive
-        (UdpMem).coreconvertAsRefSelf_MetaSliceMetaInst
-        (UdpMem).coreconvertAsMutSelf_MetaSliceMetaInst
-        (UdpMem).coreconvertAsRefSelf_PayloadSliceU8Inst
-        (UdpMem).coreconvertAsMutSelf_PayloadSliceU8Inst row slot scratch =
-        ok (ans, { row with rx := q }, scratch'))
     (ifaceEq : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev)
     (sockEq : after.sockets = { before.sockets with udp := us' }) :
-    out' = out ∧
-    PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after := by
-  obtain ⟨hOutEq, hCall⟩ :=
-    udpSockets_recv_slice_truncated_eq_udp_call udpRows now hRowOf hRecv hSockRecv
-  refine ⟨hOutEq, .udp_layer_call now (.Receive slot) scratch scratch' ans
-    (by rw [sockEq]; exact hCall) (by rw [sockEq]) ?_
-    (fun inv => by rw [sockEq]; exact (udpSockets_recv_slice_preserves_tableInv udpRows inv hNz hRecv).1)
-    ifaceEq devEq⟩
-  rw [sockEq]
-  have hUnch : us'.udp.too_big = before.sockets.udp.udp.too_big := by
+    out' = out ∧ us' = before.sockets.udp ∧
+      PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after := by
+  have unchanged : out' = out ∧ us' = before.sockets.udp := by
     unfold sockets.udp_calls.UdpSockets.recv_slice at hRecv
-    rw [hRowOf, Std.bind_ok] at hRecv; dsimp only at hRecv
-    obtain ⟨oRow, _, _, hMut⟩ := udpRows.1 before.sockets.udp.udp.rows slot
-    rw [hMut, Std.bind_ok] at hRecv
-    cases oRow with
-    | none => cases (Prod.mk.inj (Library.ok_inj hRecv)).1
-    | some row =>
-      simp only [uncurry_apply_pair] at hRecv
-      obtain ⟨o1, _, hRecv⟩ := Library.bind_ok_inv hRecv
-      cases o1 with
+    obtain ⟨found, _, hRecv⟩ := Library.bind_ok_inv hRecv
+    cases found with
+    | Err _ => cases (Prod.mk.inj (Library.ok_inj hRecv)).1
+    | Ok slot =>
+      dsimp only at hRecv
+      obtain ⟨oRow, rowBack, _, hMut⟩ := udpRows.1 before.sockets.udp.udp.rows slot
+      rw [hMut, Std.bind_ok] at hRecv
+      cases oRow with
       | none => cases (Prod.mk.inj (Library.ok_inj hRecv)).1
-      | some _ =>
-        obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
-        obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
-        obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
-        split at hRecv
-        · obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv; cases (Prod.mk.inj (Library.ok_inj hRecv)).1
-        · obtain ⟨_, rfl, _⟩ := Prod.mk.inj (Library.ok_inj hRecv); rfl
-  rw [hUnch, hTB]
+      | some row =>
+        simp only [uncurry_apply_pair] at hRecv
+        obtain ⟨front, _, hRecv⟩ := Library.bind_ok_inv hRecv
+        cases front with
+        | none => cases (Prod.mk.inj (Library.ok_inj hRecv)).1
+        | some _ =>
+          obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
+          split at hRecv
+          · obtain ⟨_, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRecv)
+            rw [udpSame _ slot row rowBack hMut]
+            exact ⟨rfl, rfl⟩
+          · iterate 3 obtain ⟨_, _, hRecv⟩ := Library.bind_ok_inv hRecv
+            cases (Prod.mk.inj (Library.ok_inj hRecv)).1
+  obtain ⟨rfl, rfl⟩ := unchanged
+  exact ⟨rfl, rfl, .udp_facade_stutter (by rw [sockEq]) (by rw [sockEq]) (fun inv => by rw [sockEq]; exact inv)
+    ifaceEq devEq⟩
 
 /-! ### Direct routed-mixed lifts for TCP `send_room` / `send_written` refusals -/
 

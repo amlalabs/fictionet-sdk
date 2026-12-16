@@ -167,9 +167,13 @@ theorem udp_recv_slice_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
         UdpDatagramTaken udp us us' handle slot row m rest met pay rx' ∧
         size.val = (udpDatagramOctets pay.val m).length ∧ size.val ≤ out.length ∧
         out'.val = udpDatagramOctets pay.val m ++ out.val.drop size.val ∧ peer = udpDatagramPeer m
-    | .Err .Truncated => out' = out ∧ ∃ slot row m rest met pay rx',
-        UdpDatagramTaken udp us us' handle slot row m rest met pay rx' ∧
-        out.length < (udpDatagramOctets pay.val m).length
+    | .Err .Truncated => out' = out ∧ (∃ slot row m rest met pay,
+        sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot) ∧
+        (udpRowsOf udp).row us.udp.rows slot = ok (some row) ∧
+        View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+          (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.rx (m :: rest) met pay ∧
+        out.length < (udpDatagramOctets pay.val m).length) ∧
+        UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧ us' = { us with udp := us'.udp }
     | .Err why => out' = out ∧ UdpReceiveRefused udp us handle why ∧
         UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧ us' = { us with udp := us'.udp } := by
   unfold sockets.udp_calls.UdpSockets.recv_slice at ran
@@ -213,21 +217,21 @@ theorem udp_recv_slice_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
         have size : (Slice.len data).val = (udpDatagramOctets pay.val m).length := by rw [slice_len_val, ← value]
         rw [front_view _ _ _ _ view, Std.bind_ok] at ran
         simp only [octets, Std.bind_ok] at ran
-        by_cases fits : Slice.len data ≤ Slice.len out
+        by_cases short : Slice.len out < Slice.len data
+        · simp only [short, ↓reduceIte] at ran
+          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
+          have : (Slice.len out).val < (Slice.len data).val := short
+          rw [size, slice_len_val] at this
+          exact ⟨rfl, ⟨slot, row, m, rest, met, pay, rowOf, read, view, this⟩,
+            .of_row_write_same storage.rows read access, rfl⟩
         · have room : data.length ≤ out.length := by
-            have : (Slice.len data).val ≤ (Slice.len out).val := fits
-            rwa [slice_len_val, slice_len_val] at this
+            have : ¬ (Slice.len out).val < (Slice.len data).val := short
+            rw [slice_len_val, slice_len_val] at this; omega
           obtain ⟨done, copy, copied⟩ := udp_copy_into room
-          simp only [fits, ↓reduceIte, copy, pop, sockets.udp_calls.to_of, Std.bind_ok] at ran
+          simp only [short, ↓reduceIte, copy, pop, sockets.udp_calls.to_of, Std.bind_ok] at ran
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
           exact ⟨slot, row, m, rest, met, pay, rx', taken, size, by rw [slice_len_val]; exact room,
             by rw [copied, value, slice_len_val], rfl⟩
-        · simp only [fits, ↓reduceIte, pop, Std.bind_ok] at ran
-          obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-          refine ⟨rfl, slot, row, m, rest, met, pay, rx', taken, ?_⟩
-          have : ¬ (Slice.len data).val ≤ (Slice.len out).val := fits
-          rw [size, slice_len_val] at this
-          omega
 
 #print axioms udp_recv_of_run
 #print axioms udp_recv_slice_of_run

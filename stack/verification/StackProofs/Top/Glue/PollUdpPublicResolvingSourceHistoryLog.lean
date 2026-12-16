@@ -70,6 +70,11 @@ inductive PublicSourceEvent where
   source the host held then. The entry itself still names zero. -/
   | enqueueHeld (occ : ColdWildcardOccurrence) (pos : Nat) (source : addresses.Address)
   | named (event : ExplicitUdpEvent)
+  /-- `pull` dropped the wildcard from index `pos` of its row and answered `why`
+  in the same call. The answer is its one report: nothing is owed for it, and a
+  lookup it waited for ends with it. The answer carries no size. -/
+  | refuseWildcard (occ : ColdWildcardOccurrence) (pos : Nat)
+      (why : fictionet_interface_datagrams_with_ports.SendRefusal)
 
 /-- `ColdWildcardLookupEvent` for either kind of entry. -/
 inductive PublicSourceLookupEvent where

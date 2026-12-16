@@ -120,9 +120,9 @@ private theorem host_hold6_keeps_routes {h h' : StackIpHost R MB} {dep : Bool}
   cases Library.ok_inj hh
   exact loop _ _ _ hloop
 
-private theorem host_revalidate_owed6_keeps_route6 {h h' : StackIpHost R MB} {now : U64}
-    (hr : Host.revalidate_owed6 (ipMem R MB) h now = ok h') : route6Part h' = route6Part h := by
-  unfold Host.revalidate_owed6 at hr
+private theorem host_revalidate_owed_keeps_route6 {h h' : StackIpHost R MB} {now : U64}
+    {family : reasm.Version} (hr : Host.revalidate_owed (ipMem R MB) h now family = ok h') : route6Part h' = route6Part h := by
+  unfold Host.revalidate_owed at hr
   obtain ⟨_, -, hr⟩ := Library.bind_ok_inv hr
   obtain ⟨⟨_, _, _, _, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr
   cases Library.ok_inj hr; rfl
@@ -144,7 +144,7 @@ theorem ip_apply6_route6Kept {ip ip' : StackDriven.IpState R MB} {now : U64}
       { h2 with last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX } :=
     ⟨(r2.1.trans r1.1).trans hcur.1, (r2.2.trans r1.2).trans hcur.2.1, .inr rfl⟩
   split at hh3
-  · have same := host_revalidate_owed6_keeps_route6 hh3
+  · have same := host_revalidate_owed_keeps_route6 hh3
     exact Route6Kept.of_same same emptied
   · cases Library.ok_inj hh3; exact emptied
 

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressIpClockReceive
 
 /-! # The last IPv6 route through everything a poll does before egress -/
@@ -28,22 +29,7 @@ private theorem routes_due_entry {s s' : iface.InterfaceOf R MB}
   cases Library.ok_inj run
   cases applied with
   | true => exact .inr (stack_configure_last6Fresh_iff configured).1
-  | false =>
-    unfold Stack.configure at configured
-    iterate 4 obtain ⟨_, -, configured⟩ := Library.bind_ok_inv configured
-    obtain ⟨valid, -, configured⟩ := Library.bind_ok_inv configured
-    cases valid with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq, true_and] at configured
-      rw [← configured]
-      exact .inl rfl
-    | true =>
-      simp only [↓reduceIte] at configured
-      obtain ⟨_, -, configured⟩ := Library.bind_ok_inv configured
-      obtain ⟨⟨_, _, _, _⟩, -, configured⟩ := Library.bind_ok_inv configured
-      simp only [uncurry_apply_pair] at configured
-      iterate 10 obtain ⟨_, -, configured⟩ := Library.bind_ok_inv configured
-      cases (Library.ok_pair_inj configured).1
+  | false => exact .inl (by rw [stack_configure_native_refused configured])
 
 private theorem set_acquiring4_route6Kept {kept : StackIpHost R MB} {st st' : Stack R MB}
     {acquiring : Bool} (run : Stack.set_acquiring4 st acquiring = ok st')

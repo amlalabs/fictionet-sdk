@@ -258,9 +258,8 @@ theorem udp_new_rowsOk (hURows : RowsLawful udpRowOps) :
   obtain ⟨agree, write, past, noneBack⟩ := hURows
   exact ⟨UdpLayerRfc.RowsLaw.of_chain _ ⟨agree, write⟩, past, noneBack⟩
 
-/-- Initial UDP layer fields from `Udp::new`, including `chosen = Usize.MAX`,
-`too_big = none`, row count, and empty TX queues on every slot. -/
-theorem udp_new_initial_fields
+/-- A successful UDP constructor resets each present row and preserves its backing slices. -/
+theorem udp_new_initial_rows
     {udpCfg : fictionet_layer_udp.memory.Config}
     {udpHost : fictionet_layer_udp.memory.HostConfig}
     {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
@@ -273,7 +272,9 @@ theorem udp_new_initial_fields
     udpLayer.deferred_at = core.num.U64.MAX ∧
     ∃ n, (udpRowOps).count udpLayer.rows = ok n ∧
       ∀ (i : Usize) sock, i < n → (udpRowOps).row udpLayer.rows i = ok (some sock) →
-        sock.tx.len = 0#usize := by
+        ∃ old, (udpRowOps).row udpArenas.rows i = ok (some old) ∧
+          sock = { UdpQueue.closed old with
+            deferred := false, tx := UdpQueue.cleared old.tx, wait_v6 := .None } := by
   have hRowsOk := udp_new_rowsOk (udp := udp) hURows
   unfold fictionet_layer_udp.Udp.new at startUdp
   split at startUdp
@@ -310,9 +311,31 @@ theorem udp_new_initial_fields
       cases Library.ok_inj hRead
     | some sock0 =>
       have hEq := Option.some.inj (Library.ok_inj ((hReset sock0 hAcc.row).symm.trans hRead))
-      rw [← hEq]
-      exact UdpQueue.cleared_len sock0.tx
+      exact ⟨sock0, hAcc.row, hEq.symm⟩
   · cases Library.ok_inj startUdp
+
+/-- Initial UDP layer fields from `Udp::new`, including `chosen = Usize.MAX`,
+`too_big = none`, row count, and empty TX queues on every slot. -/
+theorem udp_new_initial_fields
+    {udpCfg : fictionet_layer_udp.memory.Config}
+    {udpHost : fictionet_layer_udp.memory.HostConfig}
+    {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
+    {udpLayer : fictionet_layer_udp.Udp UM U P Rows Addr}
+    (hURows : RowsLawful udpRowOps)
+    (startUdp : fictionet_layer_udp.Udp.new Udp udpCfg udpHost udpArenas = ok (some udpLayer)) :
+    udpLayer.too_big = none ∧
+    udpLayer.chosen = core.num.Usize.MAX ∧
+    udpLayer.send_error = none ∧
+    udpLayer.deferred_at = core.num.U64.MAX ∧
+    ∃ n, (udpRowOps).count udpLayer.rows = ok n ∧
+      ∀ (i : Usize) sock, i < n → (udpRowOps).row udpLayer.rows i = ok (some sock) →
+        sock.tx.len = 0#usize := by
+  obtain ⟨tooBig, chosen, error, deferred, count, countRows, resetRows⟩ :=
+    udp_new_initial_rows (udp := udp) hURows startUdp
+  refine ⟨tooBig, chosen, error, deferred, count, countRows, ?_⟩
+  intro i sock inside read
+  obtain ⟨old, _, rfl⟩ := resetRows i sock inside read
+  exact UdpQueue.cleared_len old.tx
 
 private theorem far_eq_u64_max : fictionet_layer_tcp.seq.FAR = core.num.U64.MAX := by
   apply UScalar.eq_of_val_eq
@@ -521,6 +544,7 @@ theorem initial_related_and_reach
 #print axioms tcp_new_initial_fields
 #print axioms tcp_new_open_resolution_with_settle_start
 #print axioms udp_new_rowsOk
+#print axioms udp_new_initial_rows
 #print axioms udp_new_initial_fields
 #print axioms socket_set_new_tcp_due_cache_raw
 #print axioms socket_set_new_tcp_due_cache_ok

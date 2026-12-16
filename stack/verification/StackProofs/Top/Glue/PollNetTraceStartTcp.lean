@@ -1,0 +1,66 @@
+import StackProofs.Top.Glue.PollBuilderOrderInit
+
+/-! The TCP comparison host at the actual builder return. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- The bound comes from the Link actually constructed for the interface. -/
+theorem initial_iface_device_mtu_range {R MB : Usize} {D : Type}
+    {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
+    {sources : fictionet_layer_link.Sources} {dev dev' : D}
+    {now : time.Instant} {fresh : iface.InterfaceOf R MB}
+    (initial : InitialIfaceFacts driver address sources dev now fresh dev') :
+    68 ≤ fresh.cx.device_ip_mtu.val ∧ fresh.cx.device_ip_mtu.val ≤ 65535 := by
+  obtain ⟨_, medium, linkAddr, _, arenas, link, _, _, _, _, _, _, newLink, _⟩ := initial.readback
+  exact ⟨LinkEffect.link_new_device_mtu_min StackEffect.Tx.linkMem
+      fictionet_layer_link.memory.Config.DEFAULT arenas medium linkAddr sources
+      fresh.cx.device_ip_mtu link newLink,
+    (LinkEffect.link_new_device_mtu StackEffect.Tx.linkMem
+      fictionet_layer_link.memory.Config.DEFAULT arenas medium linkAddr sources
+      fresh.cx.device_ip_mtu link newLink).2⟩
+
+section
+
+variable {TM TE UM UE B G C O U P Rows Addr : Type}
+variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+
+local notation "Mem" => tcp.fictionet_layer_tcpmemoryMemoryInst
+
+/-- The real TCP host is still at MTU zero. Its comparison at the interface MTU
+already satisfies the empty open-resolution history. -/
+theorem initial_socket_set_tcp_at_mtu
+    (laws : TcpLayerTopInv.TcpStorageLaws Mem)
+    {cfg : fictionet_layer_tcp.memory.Config}
+    {arenas : fictionet_layer_tcp.memory.Arenas TM B G C O}
+    {key : Std.Array U8 32#usize} {cookie : Option TcpCookieKey}
+    {tcpFresh tcpHost : fictionet_layer_tcp.Tcp TM B G C O} {tcpEntries : TE}
+    {udpHost : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
+    {id mtu : U32} {caps : sockets.Capacities}
+    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+    (newTcp : fictionet_layer_tcp.Tcp.new Mem cfg arenas key = ok (some tcpFresh))
+    (install : TcpLayerTopStart.InstallsCookieKey Mem tcpFresh tcpHost cookie)
+    (newSockets : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpHost, udpEntries) caps =
+      ok (.Ok ss))
+    (mtuRange : 68 ≤ mtu.val ∧ mtu.val ≤ 65535) :
+    ss.tcp.host.device_mtu = 0#u32 ∧
+      TcpLayerTopJoin.OpenResolutionRelWithSettle Mem laws cfg key cookie mtu
+        { ss.tcp.host with device_mtu := mtu } [] [] := by
+  rw [(socket_set_new_fields newSockets).tcpHostEq]
+  have zero := (tcp_new_device_mtu_zero newTcp).1
+  have hostZero := (installs_cookie_key_keeps_device_mtu_zero zero install).1
+  have normalized : fictionet_layer_tcp.Tcp.set_device_mtu Mem tcpHost mtu =
+      ok { tcpHost with device_mtu := mtu } := rfl
+  exact ⟨hostZero, (tcp_new_open_resolution_with_settle_start laws.buf laws.runs laws.rows
+    laws.owed newTcp install normalized (Or.inr mtuRange)).2.2⟩
+
+end
+
+#print axioms initial_iface_device_mtu_range
+#print axioms initial_socket_set_tcp_at_mtu
+
+end StackGlue.Poll

@@ -77,8 +77,8 @@ theorem coldWildcardResolving_recv_of_run
     obtain ⟨refused, same_, fields⟩ := native
     exact ⟨refused, same_, initial.same_rows storage (by rw [fields]) same_⟩
 
-/-- Every answer of the native `recv_slice`. `Truncated` takes the datagram and
-leaves the caller's buffer as it was. -/
+/-- Every answer of the native `recv_slice`. `Truncated` leaves
+the datagram in its queue and the caller's buffer as it was. -/
 theorem coldWildcardResolving_recv_slice_of_run
     {udp : sockets.UdpMemory UM UE U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {history : ColdWildcardResolvingHistory} {set : Sockets} {us' : UdpSocks} {handle : sockets.UdpHandle}
@@ -91,9 +91,14 @@ theorem coldWildcardResolving_recv_slice_of_run
         size.val ≤ out.length ∧
         out'.val = udpDatagramOctets pay.val m ++ out.val.drop size.val ∧ peer = udpDatagramPeer m ∧
         ColdWildcardResolvingReceived udp c₀ facts₀ n history set us' handle pay m
-    | .Err .Truncated => out' = out ∧ ∃ (pay : Slice U8) (m : Meta), out.length <
-        (udpDatagramOctets pay.val m).length ∧
-        ColdWildcardResolvingReceived udp c₀ facts₀ n history set us' handle pay m
+    | .Err .Truncated => out' = out ∧ (∃ slot row m rest met pay,
+        sockets.udp.UdpSockets.row_of udp set.udp handle = ok (.Ok slot) ∧
+        (udpRowsOf udp).row set.udp.udp.rows slot = ok (some row) ∧
+        View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+          (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.rx (m :: rest) met pay ∧
+        out.length < (udpDatagramOctets pay.val m).length) ∧
+        UdpRowsExtEq (udpMemOf udp) set.udp.udp us'.udp ∧
+        history.At udp c₀ facts₀ n { set with udp := us' }
     | .Err why => out' = out ∧ UdpReceiveRefused udp set.udp handle why ∧
         UdpRowsExtEq (udpMemOf udp) set.udp.udp us'.udp ∧
         history.At udp c₀ facts₀ n { set with udp := us' } := by
@@ -104,10 +109,7 @@ theorem coldWildcardResolving_recv_slice_of_run
     exact ⟨pay, m, size, room, octets, peer, initial.received storage taken⟩
   | Err why =>
     cases why with
-    | Truncated =>
-      obtain ⟨buffer, slot, row, m, rest, met, pay, rx', taken, long⟩ := native
-      exact ⟨buffer, pay, m, long, initial.received storage taken⟩
-    | InvalidHandle | WouldBlock =>
+    | Truncated | InvalidHandle | WouldBlock =>
       obtain ⟨buffer, refused, same_, fields⟩ := native
       exact ⟨buffer, refused, same_, initial.same_rows storage (by rw [fields]) same_⟩
 

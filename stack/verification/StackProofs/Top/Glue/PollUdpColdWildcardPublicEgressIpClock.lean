@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPrefixSources
 import StackProofs.Top.Glue.PollNativeMixedPollClockFresh
 
@@ -76,32 +78,12 @@ private theorem stack_configure_true_entry_and_clocks {st st' : Stack R MB}
     (run : Stack.configure st addrs4 n4 addrs6 n6 routing = ok (true, st')) :
     lastRoute6 st'.ip = noLastRoute6 ∧ st'.last_now = st.last_now ∧
       st'.ip.host.now = st.ip.host.now := by
-  obtain ⟨_, hl1, _, _⟩ := stack_configure_loops_keep_now (R := R) (MB := MB)
-  unfold Stack.configure at run
-  iterate 4 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-  obtain ⟨valid, -, run⟩ := Library.bind_ok_inv run
-  cases valid with
-  | false => simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq, false_and] at run
-  | true =>
-    simp only [↓reduceIte] at run
-    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨_, _, _, _⟩, addresses, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    iterate 4 obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, installed, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, configured, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, six, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, copied, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, sync, run⟩ := Library.bind_ok_inv run
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨_, ip, _, clock, _, _⟩ := copied_preserves_layers copied
-    obtain ⟨_, sameIp, sameClock⟩ := sync_link_due_frame sync
-    rw [sameIp, ip, sameClock, clock]
-    obtain ⟨entry, ends⟩ := ip_configure6_clears_last6 six
-    refine ⟨Prod.ext entry ends, rfl, ?_⟩
-    exact (ip_configure6_keeps_now six).trans ((ip_configured_keeps_now configured).trans
-      ((install_routes_keeps_now installed).trans (hl1 addrs4 _ _ _ _ 0#usize 0#usize _ addresses).1))
+  obtain ⟨_, _, ipStable, _, clock⟩ := stack_configure_factor run
+  obtain ⟨stages⟩ := Stack_configure_native_stages run
+  obtain ⟨entry, ends⟩ := ip_configure6_clears_last6 stages.configure6
+  refine ⟨?_, clock, ipStable.2.2.2.2.1⟩
+  rw [stages.returned_layers.2.1]
+  exact Prod.ext entry ends
 
 /-- An applied native `configure` empties the entry and moves no clock. The
 new stack is fresh exactly when it has no static IPv6 route or IP's clock was

@@ -105,8 +105,7 @@ theorem coldWildcardResolving_application_reaches {udp : sockets.UdpMemory UM UE
     | Ok _ => obtain ⟨_, _, _, _, _, _, taken⟩ := native; exact received taken
     | Err why =>
       cases why with
-      | Truncated => obtain ⟨_, _, _, _, taken⟩ := native; exact received taken
-      | InvalidHandle | WouldBlock => exact keep native.2.2.2
+      | Truncated | InvalidHandle | WouldBlock => exact keep native.2.2.2
   | setOptions handle options answer ran =>
     exact keep (coldWildcardResolving_set_options_of_run entriesLaw initial ran).2.2
   | takeIcmpError handle answer ran =>

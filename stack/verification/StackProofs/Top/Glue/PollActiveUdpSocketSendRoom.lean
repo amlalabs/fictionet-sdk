@@ -65,7 +65,7 @@ structure UdpPendingRoomReceipt (udp : sockets.UdpMemory UM UE U P Rows Addr)
 /-- Native `UdpSockets.send_room` indexed by its exact return value `res` and
 any writeback `w`:
 - On every error (`InvalidHandle`, `Unaddressable`, `TooLarge`, `WouldBlock`),
-  clears `e.pending.len = Usize.MAX` (post-`row_of`) and proves `UdpRowsExtEq`,
+  writes no entry, so an earlier reservation stands, and proves `UdpRowsExtEq`,
   preserving `UdpSocketTableInv`, `RetainedTableAccepted`, `UdpConfiguredStable`,
   and `RetainedUdpStable`.
 - On `Ok s3` with any writeback `written : Slice U8` (`written.length = len.val`),
@@ -89,10 +89,7 @@ theorem udpSockets_send_room_retained_outcome
     match res with
     | .Err _ =>
       UdpRowsExtEq (udpMemOf udp) us.udp (back w).udp ∧
-      (∀ (slot : Usize), sockets.udp.UdpSockets.row_of udp us h = ok (core.result.Result.Ok slot) →
-        ∃ (es' : Slice sockets.UdpEntry) (e' : sockets.UdpEntry),
-          udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (back w).entries = ok es' ∧
-          es'[slot]? = some e' ∧ e'.pending.len = core.num.Usize.MAX)
+      back w = { us with udp := (back w).udp }
     | .Ok s3 =>
       ∀ (slot : Usize) (row : Socket U P) es met pay,
         sockets.udp.UdpSockets.row_of udp us h = ok (core.result.Result.Ok slot) →
@@ -115,29 +112,13 @@ theorem udpSockets_send_room_retained_outcome
   cases r with
   | Err _ =>
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
-    exact ⟨UdpRowsExtEq.refl (udpMemOf udp) us.udp,
-      (fun slot hRo => by rw [hRowOf] at hRo; cases Library.ok_inj hRo)⟩
+    exact ⟨UdpRowsExtEq.refl (udpMemOf udp) us.udp, rfl⟩
   | Ok slot =>
     dsimp only at hRoom
     obtain ⟨_, esE, eSlot, _, hRef, _, _, hGetSlot, _, hTagSlot⟩ :=
       (inv.row_of_nonzero_tag_iff hNz slot).mp hRowOf
-    obtain ⟨es0, eBack0, hRef0, hMut0, hView0⟩ := entriesLaw us.entries
-    obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
-    rw [hMut0, Std.bind_ok] at hRoom
-    simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hRoom
-    let eUpd0 : sockets.UdpEntry := { eSlot with pending := { eSlot.pending with len := core.num.Usize.MAX } }
-    let esMid := esE.set_opt slot (some eUpd0)
     have hSlotLt : slot.val < esE.val.length := by
       rw [slice_getElem?_eq_val] at hGetSlot; exact (List.getElem?_eq_some_iff.mp hGetSlot).1
-    have hRefMid := hView0 esMid (by simp [esMid, Slice.length, Slice.set_opt_val_eq])
-    have hGetMid : esMid[slot]? = some eUpd0 := slice_set_opt_some_getElem?_self esE slot eUpd0 hSlotLt
-    have hPendErr : ∀ s0, sockets.udp.UdpSockets.row_of udp us h = ok (.Ok s0) →
-        ∃ es' e', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (eBack0 esMid) = ok es' ∧
-          es'[s0]? = some e' ∧ e'.pending.len = core.num.Usize.MAX := by
-      intro s0 hRo; rw [hRowOf] at hRo
-      have hS0 : s0 = slot := (core.result.Result.Ok.inj (Library.ok_inj hRo)).symm
-      rw [hS0]
-      exact ⟨esMid, eUpd0, hRefMid, hGetMid, rfl⟩
     obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpLaws.rows.1 us.udp.rows slot
     rw [hRowMut, Std.bind_ok] at hRoom
     cases oRow with
@@ -145,35 +126,33 @@ theorem udpSockets_send_room_retained_outcome
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
       dsimp only
       rw [udpLaws.rows.2.2.2 us.udp.rows slot rowBack hRowMut]
-      exact ⟨UdpRowsExtEq.refl (udpMemOf udp) us.udp, hPendErr⟩
+      exact ⟨UdpRowsExtEq.refl (udpMemOf udp) us.udp, rfl⟩
     | some row =>
       obtain ⟨r1, hEnds, hRoom⟩ := Library.bind_ok_inv hRoom
       cases r1 with
       | Err err =>
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
-        exact ⟨UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut, hPendErr⟩
+        exact ⟨UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut, rfl⟩
       | Ok ends =>
         rcases ends with ⟨loc, rem, sc⟩
         obtain ⟨o2, hPlace, hRoom⟩ := Library.bind_ok_inv hRoom
         cases o2 with
         | none =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hRoom)
-          exact ⟨UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut, hPendErr⟩
+          exact ⟨UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut, rfl⟩
         | some place =>
           dsimp only at hRoom
-          obtain ⟨es1, eBack1, hRef1, hMut1, hView1⟩ := entriesLaw (eBack0 esMid)
-          obtain rfl := Library.ok_inj (hRefMid.symm.trans hRef1)
-          rw [hMut1, Std.bind_ok] at hRoom
-          simp only [Std.bind_ok, uncurry_apply_pair, hGetMid] at hRoom
-          let eUpd1 : sockets.UdpEntry :=
-            { eUpd0 with pending := sockets.udp.Pending.mk loc rem to_.remote.port sc place len }
-          let esFinal := esMid.set_opt slot (some eUpd1)
-          have hRefFinal : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (eBack1 esFinal) =
-              ok esFinal := hView1 esFinal (by simp [esFinal, Slice.length, Slice.set_opt_val_eq])
-          have hSlotLtMid : slot.val < esMid.val.length := by
-            simpa [esMid, Slice.set_opt_val_eq] using hSlotLt
-          have hGetFinal : esFinal[slot]? = some eUpd1 :=
-            slice_set_opt_some_getElem?_self esMid slot eUpd1 hSlotLtMid
+          obtain ⟨es0, eBack, hRef0, hMut0, hView0⟩ := entriesLaw us.entries
+          obtain rfl := Library.ok_inj (hRef.symm.trans hRef0)
+          rw [hMut0, Std.bind_ok] at hRoom
+          simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetSlot] at hRoom
+          let eUpd : sockets.UdpEntry :=
+            { eSlot with pending := sockets.udp.Pending.mk loc rem to_.remote.port sc place len }
+          let esFinal := esE.set_opt slot (some eUpd)
+          have hRefFinal : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (eBack esFinal) =
+              ok esFinal := hView0 esFinal (by simp [esFinal, Slice.length, Slice.set_opt_val_eq])
+          have hGetFinal : esFinal[slot]? = some eUpd :=
+            slice_set_opt_some_getElem?_self esE slot eUpd hSlotLt
           obtain ⟨endPos, hEndAdd, hRoom⟩ := Library.bind_ok_inv hRoom
           obtain ⟨⟨pay2, payBack⟩, hMutP, hRoom⟩ := Library.bind_ok_inv hRoom
           obtain ⟨⟨s3, imb⟩, hIdxMut, hRoom⟩ := Library.bind_ok_inv hRoom
@@ -223,7 +202,7 @@ theorem udpSockets_send_room_retained_outcome
             · have hL := hSpf.length; dsimp only at hL; omega
           set pay' : Slice U8 := imb0 written
           have hBackW : back w = { us with
-              entries := eBack1 esFinal
+              entries := eBack esFinal
               udp := { us.udp with rows := rowBack (some { row with
                 tx := { row.tx with payload := backP pay' } }) } } := by
             rw [← hBackEq]
@@ -276,7 +255,7 @@ theorem udpSockets_send_room_retained_outcome
                 · exact core.result.Result.Ok.inj (Library.ok_inj hRoBody)
                 · cases Library.ok_inj hRoBody
             subst hAtEq
-            simp only [core.slice.Slice.get, Std.bind_ok, hGetFinal, eUpd1, eUpd0, hTagSlot, ↓reduceIte]
+            simp only [core.slice.Slice.get, Std.bind_ok, hGetFinal, eUpd, hTagSlot, ↓reduceIte]
           have hProv := (ends_of_classify hEnds).2.2.2
           refine ⟨⟨⟨slot, row, { row.tx with payload := backP pay' }, loc, rem, sc, place,
             esQ, met, pay, pay', hRowOf, hRoAfter, hRead,
@@ -284,7 +263,7 @@ theorem udpSockets_send_room_retained_outcome
             fun j hj => by rw [hBackW]; dsimp only; rw [hr j]; simp only [hj, ↓reduceIte],
             by rw [hBackW]; exact hc,
             ⟨rfl, rfl, rfl, rfl⟩, hProv, hPlaced, hV, hViewAfter, hKeeps, hWrittenLen, hWrittenAt,
-            ⟨esFinal, eUpd1, by rw [hBackW]; exact hRefFinal, hGetFinal, rfl⟩⟩⟩, ?_⟩
+            ⟨esFinal, eUpd, by rw [hBackW]; exact hRefFinal, hGetFinal, rfl⟩⟩⟩, ?_⟩
           intro cNow q n tagged hAcc j sj hj hRj
           rw [hBackW] at hRj; dsimp only at hRj; rw [hr j] at hRj
           by_cases hjs : j = slot
@@ -536,12 +515,11 @@ theorem udpSockets_send_written_retained_outcome
               fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte],
               rfl, rfl, rfl, rfl, rfl, hViewNew, rec.keepsLive, rec.writtenAt⟩
 
-/-- Explicit summary of all five native UDP `send_room` cancellation paths:
-(1) dropped room without commit, (2) second `send_room` error/overwrite,
-(3) `send_slice` clearing `pending.len = Usize.MAX`, (4) `close` resetting
-`pending = Pending.NONE`, and (5) moved-queue `send_written` returning
-`Err .InvalidCount` and resetting `pending = Pending.NONE`. In every non-mutating
-cancellation path, no datagram is queued and `RetainedTableAccepted` is preserved. -/
+/-- What becomes of a staged UDP room on five native paths: (1) dropped without
+commit, (2) a refused second `send_room`, which keeps it, (3) `send_slice`, which
+ends it with `pending.len = Usize.MAX`, (4) `close`, which resets `pending`, and
+(5) a refused `send_written`, which resets `pending` too. None of them queues
+the staged datagram. -/
 theorem udpSockets_send_room_cancelled_all_paths
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpLaws : UdpStorageLaws (udpMemOf udp))
@@ -555,12 +533,13 @@ theorem udpSockets_send_room_cancelled_all_paths
     (View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
       (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst rec.tx' rec.es rec.met rec.pay' ∧
       ∀ m ∈ rec.es, octetsOf rec.pay'.val m = octetsOf rec.pay.val m) ∧
-    -- (2) Subsequent `send_room` refusal clears `pending.len = Usize.MAX` with stutter.
+    -- (2) A refused second `send_room` keeps the first reservation, with stutter.
     (∀ len2 to2 err back2 w2,
       sockets.udp_calls.UdpSockets.send_room udp usStaged h len2 to2 = ok (.Err err, back2) →
       UdpRowsExtEq (udpMemOf udp) usStaged.udp (back2 w2).udp ∧
       ∃ es' e', udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref (back2 w2).entries = ok es' ∧
-        es'[rec.slot]? = some e' ∧ e'.pending.len = core.num.Usize.MAX) ∧
+        es'[rec.slot]? = some e' ∧
+        e'.pending = sockets.udp.Pending.mk rec.loc rec.rem to_.remote.port rec.sc rec.place len) ∧
     -- (3) Subsequent `send_slice` (ok or err) clears `pending.len = Usize.MAX`.
     (∀ data2 to2 res2 us2,
       sockets.udp_calls.UdpSockets.send_slice udp usStaged h data2 to2 = ok (res2, us2) →
@@ -579,31 +558,21 @@ theorem udpSockets_send_room_cancelled_all_paths
         es'[rec.slot]? = some e' ∧ e'.pending = sockets.udp.Pending.NONE) := by
   refine ⟨⟨rec.viewAfter, rec.keepsLive⟩, ?_, ?_, ?_, ?_⟩
   · intro len2 to2 err back2 w2 hR2
-    obtain ⟨_, _, _, _, hExt, hClr⟩ :=
+    obtain ⟨_, _, _, _, hExt, hKeep⟩ :=
       udpSockets_send_room_retained_outcome udpLaws entriesLaw invStaged hNz hR2 w2
-    exact ⟨hExt, hClr rec.slot rec.rowOfAfter⟩
+    exact ⟨hExt, by rw [hKeep]; exact rec.pendingStored⟩
   · intro data2 to2 res2 us2 hS2
     obtain ⟨_, _, _, _, hClr, _⟩ :=
       udpSockets_send_slice_retained_outcome udpLaws entriesLaw invStaged hNz hS2
     exact hClr rec.slot rec.rowOfAfter
   · intro us2 hCl
-    unfold sockets.udp_calls.UdpSockets.close at hCl
-    rw [rec.rowOfAfter, Std.bind_ok] at hCl
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at hCl
-    obtain ⟨⟨_, _⟩, _, hCl⟩ := Library.bind_ok_inv hCl
-    obtain ⟨_, _, hCl⟩ := Library.bind_ok_inv hCl
-    obtain ⟨es0, eBack, hRef0, hMut0, hView0⟩ := entriesLaw usStaged.entries
-    obtain ⟨esE, eSlot, hRefE, hGetE, _⟩ := rec.pendingStored
-    obtain rfl := Library.ok_inj (hRefE.symm.trans hRef0)
-    rw [hMut0, Std.bind_ok] at hCl
-    simp only [core.slice.Slice.get_mut, Std.bind_ok, uncurry_apply_pair, hGetE] at hCl
-    obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj hCl)
-    let eUpd : sockets.UdpEntry := { eSlot with icmp := none, pending := sockets.udp.Pending.NONE }
-    have hSlotLt : rec.slot.val < esE.val.length := by
-      rw [slice_getElem?_eq_val] at hGetE; exact (List.getElem?_eq_some_iff.mp hGetE).1
-    exact ⟨esE.set_opt rec.slot (some eUpd), eUpd,
-      hView0 _ (by simp [Slice.length, Slice.set_opt_val_eq]),
-      slice_set_opt_some_getElem?_self esE rec.slot eUpd hSlotLt, rfl⟩
+    obtain ⟨_, table⟩ := invStaged.to_occupied
+    obtain ⟨_, slot, entries, entry, row, closed⟩ :=
+      udpSockets_close_outcome udpLaws.rows entriesLaw table hNz hCl
+    obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (closed.lookup.symm.trans rec.rowOfAfter))
+    have bound := (List.getElem?_eq_some_iff.mp
+      ((slice_getElem?_eq_val entries rec.slot).symm ▸ closed.selected)).1
+    exact ⟨_, _, closed.entriesAfter, slice_set_opt_some_getElem?_self entries rec.slot _ bound, rfl⟩
   · intro err us2 hW2
     obtain ⟨_, _, _, _, hClr, hExt⟩ :=
       udpSockets_send_written_retained_outcome udpLaws entriesLaw invStaged hNz hW2

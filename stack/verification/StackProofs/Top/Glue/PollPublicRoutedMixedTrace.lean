@@ -373,35 +373,35 @@ theorem PublicRoutedMixedStep.of_udp_bind_admissible {deviceMtu : U32}
     hCount hRowOf hSlotLt hFirstFree hOwn hNoOverlap hBind hTooBig)
 
 theorem PublicRoutedMixedStep.of_udp_close_empty_reset {deviceMtu : U32}
-    (udpRows : RowsLawful (udpRowsOf udp))
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before : State} {us' : UdpSocks} {h : sockets.UdpHandle} {slot : Usize}
-    (now : U64) (hNz : h.tag ≠ 0#u64)
+    (now : U64) (inv : UdpSocketTableInv udp before.sockets.udp) (hNz : h.tag ≠ 0#u64)
     (hRowOf : sockets.udp.UdpSockets.row_of udp before.sockets.udp h = ok (.Ok slot))
     (hEmpty : ∀ row, (udpRowsOf udp).row before.sockets.udp.udp.rows slot = ok (some row) →
-      UdpRowTxEmptyReset row)
+      row.tx.len = 0#usize ∧ row.deferred = false)
     (hClose : sockets.udp_calls.UdpSockets.close udp before.sockets.udp h = ok (.Ok (), us'))
     (hTooBig : us'.udp.too_big = none) :
     PublicRoutedMixedStep driver tcp udp deviceMtu before
       { before with sockets := { before.sockets with udp := us' } } :=
-  .of_mixed_step (PublicMixedLifecycleStep.of_udp_close_empty_reset udpRows entries now hNz
+  .of_mixed_step (PublicMixedLifecycleStep.of_udp_close_empty_reset udpRows injective entries now inv hNz
     hRowOf hEmpty hClose hTooBig)
 
 theorem PublicRoutedMixedStep.of_udp_remove_empty_reset {deviceMtu : U32}
-    (udpRows : RowsLawful (udpRowsOf udp))
+    (udpRows : RowsLawful (udpRowsOf udp)) (injective : RowsReadInjective (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {before : State} {ss' : Socks} {h : sockets.UdpHandle} {slot : Usize}
-    (now : U64) (hNz : h.tag ≠ 0#u64)
+    (now : U64) (inv : UdpSocketTableInv udp before.sockets.udp) (hNz : h.tag ≠ 0#u64)
     (hRowOf : sockets.udp.UdpSockets.row_of udp before.sockets.udp h = ok (.Ok slot))
     (hEmpty : ∀ row, (udpRowsOf udp).row before.sockets.udp.udp.rows slot = ok (some row) →
-      UdpRowTxEmptyReset row ∧ row.deferred = false)
+      row.tx.len = 0#usize ∧ row.deferred = false)
     (hRem : sockets.SocketSet.remove_udp tcp udp before.sockets h = ok (.Ok (), ss'))
-    (hTcp : ss'.tcp = before.sockets.tcp) (hTooBig : ss'.udp.udp.too_big = none) :
+    (hTooBig : ss'.udp.udp.too_big = none) :
     PublicRoutedMixedStep driver tcp udp deviceMtu before { before with sockets := ss' } :=
-  .of_mixed_step (PublicMixedLifecycleStep.of_udp_remove_empty_reset udpRows entries now hNz
-    hRowOf hEmpty hRem hTcp hTooBig)
+  .of_mixed_step (PublicMixedLifecycleStep.of_udp_remove_empty_reset udpRows injective entries now inv hNz
+    hRowOf hEmpty hRem hTooBig)
 
 theorem PublicRoutedMixedStep.of_udp_set_options {deviceMtu : U32}
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst

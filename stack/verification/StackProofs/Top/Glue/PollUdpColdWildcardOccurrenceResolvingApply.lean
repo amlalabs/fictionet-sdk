@@ -130,8 +130,7 @@ theorem ColdWildcardApplicationCall.follow_occurrences
       | Ok _ => obtain ⟨_, _, _, _, _, _, taken⟩ := native; exact received taken
       | Err why =>
           cases why with
-          | Truncated => obtain ⟨_, _, _, _, taken⟩ := native; exact received taken
-          | InvalidHandle | WouldBlock => exact keep native.2.2.2
+          | Truncated | InvalidHandle | WouldBlock => exact keep native.2.2.2
   | setOptions handle options answer ran => exact keep (coldWildcardResolving_set_options_of_run entries initial ran).2.2
   | takeIcmpError handle answer ran => exact keep (coldWildcardResolving_take_icmp_error_of_run entries initial ran).2.2
   | options _ _ _ same | status _ _ _ same => exact keep (initial.same_udp (by rw [same]) (by rw [same]))
