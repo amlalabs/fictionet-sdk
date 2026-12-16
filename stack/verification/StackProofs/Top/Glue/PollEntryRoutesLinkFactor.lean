@@ -1,4 +1,7 @@
-import StackProofs.Top.Glue.PollHeadline
+import StackProofs.Top.Driven.Call
+import StackProofs.Effect.Tx.Memory
+import FictionetStack.Groups.Stack_configure_loop0
+import Library
 import CoreProofs.Lemmas.Loop.Admissible
 import LinkLayer.Effect.Address4
 import LinkLayer.Effect.SetIpv4Broadcasts
@@ -400,7 +403,10 @@ theorem request6_keeps {s s' : StackDriven.LinkState} {now : U64}
         split at run
         · cases Result.ok_injective run; exact h2
         · obtain ⟨⟨m, eth⟩, hm, run⟩ := Library.bind_ok_inv run
-          have hmEq : m = s2.medium := by cases hmed : s2.medium <;> simp_all
+          have hmEq : m = s2.medium := by
+            cases hmed : s2.medium <;>
+              (simp only [hmed] at hm
+               exact (Library.ok_pair_inj hm).1.symm)
           obtain ⟨⟨e, b2⟩, _, run⟩ := Library.bind_ok_inv run
           obtain ⟨s3, hs3, run⟩ := Library.bind_ok_inv run
           have h3 : LinkRequest6Keeps s2 s3 := by
@@ -438,32 +444,12 @@ theorem request6_keeps {s s' : StackDriven.LinkState} {now : U64}
                 hk .arpDue (by decide)⟩
             exact h4.trans h5
 
-theorem configure_loop2_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : StackDriven.LinkState}
-    (run : Stack.configure_loop2 addrs6 now len6 link j = ok link') :
-    LinkRequest6Keeps link link' := by
-  revert run
-  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
-    (motive := fun f => ∀ link j link', f link j = ok link' → LinkRequest6Keeps link link')
-    (Loop.answers_admissible2 fun link _ link' => LinkRequest6Keeps link link')
-    ?_ link j link'
-  intro rec ih link j link' h
-  dsimp only at h
-  by_cases hlt : j < len6
-  · simp only [hlt, ↓reduceIte] at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨link1, hreq, h⟩ := Library.bind_ok_inv h
-    obtain ⟨j1, _, h⟩ := Library.bind_ok_inv h
-    exact (request6_keeps hreq).trans (ih link1 j1 link' h)
-  · simp only [hlt, ↓reduceIte, ok.injEq] at h
-    subst h; exact .refl link
-
-theorem configure_loop3_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
+theorem configure_loop2_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link : StackDriven.LinkState} {t : _}
-    (run : Stack.configure_loop3 addrs6 now len6 link at_ = ok t) :
+    (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t) :
     LinkRequest6Keeps link (unpackLoop3 t) := by
   revert run
-  refine Stack.configure_loop3.fixpoint_induct addrs6 now len6
+  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
     (motive := fun f => ∀ link at_ t, f link at_ = ok t → LinkRequest6Keeps link (unpackLoop3 t))
     (Loop.answers_admissible2 fun link _ t => LinkRequest6Keeps link (unpackLoop3 t))
     ?_ link at_ t
@@ -482,6 +468,34 @@ theorem configure_loop3_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 a
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       obtain ⟨link1, hreq, h⟩ := Library.bind_ok_inv h
       exact (request6_keeps hreq).trans (ih link1 at_ t h)
+  · simp only [hlt, ↓reduceIte, ok.injEq] at h
+    subst h; exact .refl link
+
+theorem configure_loop3_keeps {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
+    {link link' : StackDriven.LinkState}
+    (run : Stack.configure_loop3 addrs6 now len6 link j = ok link') :
+    LinkRequest6Keeps link link' := by
+  revert run
+  refine Stack.configure_loop3.fixpoint_induct addrs6 now len6
+    (motive := fun f => ∀ link j link', f link j = ok link' → LinkRequest6Keeps link link')
+    (Loop.answers_admissible2 fun link _ link' => LinkRequest6Keeps link link')
+    ?_ link j link'
+  intro rec ih link j link' h
+  dsimp only at h
+  by_cases hlt : j < len6
+  · simp only [hlt, ↓reduceIte] at h
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨slot, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨link1, requested, h⟩ := Library.bind_ok_inv h
+    obtain ⟨j1, _, h⟩ := Library.bind_ok_inv h
+    have keeps : LinkRequest6Keeps link link1 := by
+      by_cases missing : slot = link.nd.own_len
+      · simp only [missing, ↓reduceIte] at requested
+        exact request6_keeps requested
+      · simp only [missing, ↓reduceIte] at requested
+        cases Result.ok_injective requested
+        exact .refl link
+    exact keeps.trans (ih link1 j1 link' h)
   · simp only [hlt, ↓reduceIte, ok.injEq] at h
     subst h; exact .refl link
 
