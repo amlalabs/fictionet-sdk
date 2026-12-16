@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollInstalledRoutes
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollPublicGrantObservations
@@ -33,23 +34,6 @@ variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
-/-- Exact effective length of an installed static route list, capped by both
-the requested length and the host's native route-table capacity. -/
-def effectiveRouteCount (reqLen limit : Usize) : Nat :=
-  min reqLen.val (min 8 limit.val)
-
-/-- Exact alignment between the interface context's configured routing table
-and the live static IPv4/IPv6 route tables installed on `s.stack.ip`. -/
-def InstalledContextRoutes (s : iface.InterfaceOf R MB) : Prop :=
-  s.stack.ip.host.routes4_len.val =
-    effectiveRouteCount s.cx.addressing.routing.routes4_len s.stack.ip.host.route_limits.1 ∧
-  s.stack.ip.host.routes6_len.val =
-    effectiveRouteCount s.cx.addressing.routing.routes6_len s.stack.ip.host.route_limits.2 ∧
-  liveRoutes4 s.stack.ip =
-    s.cx.addressing.routing.routes4.val.take s.stack.ip.host.routes4_len.val ∧
-  liveRoutes6 s.stack.ip =
-    s.cx.addressing.routing.routes6.val.take s.stack.ip.host.routes6_len.val
-
 /-- `InterfaceOf.new` starts with empty context routes and empty installed
 static routes, establishing `InstalledContextRoutes` unconditionally. -/
 theorem installedContextRoutes_of_iface_new
@@ -64,8 +48,8 @@ theorem installedContextRoutes_of_iface_new
   refine ⟨?_, ?_, ?_, ?_⟩
   · simp [effectiveRouteCount, hEmptyCtx.1, hEmptyIp.1]
   · simp [effectiveRouteCount, hEmptyCtx.2, hEmptyIp.2]
-  · simp [liveRoutes4, hEmptyIp.1]
-  · simp [liveRoutes6, hEmptyIp.2]
+  · simp [hEmptyIp.1]
+  · simp [hEmptyIp.2]
 
 /-- Any operation preserving `SameInstalledRoutes` and `cx` preserves
 `InstalledContextRoutes`. -/
@@ -78,8 +62,8 @@ theorem InstalledContextRoutes.of_same
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hSame.2.1, hCx, hSame.2.2.2.2]; exact h.1
   · rw [hSame.2.2.2.1, hCx, hSame.2.2.2.2]; exact h.2.1
-  · rw [hSame.liveRoutes4_eq, hCx, hSame.2.1]; exact h.2.2.1
-  · rw [hSame.liveRoutes6_eq, hCx, hSame.2.2.2.1]; exact h.2.2.2
+  · rw [hSame.1, hCx, hSame.2.1]; exact h.2.2.1
+  · rw [hSame.2.2.1, hCx, hSame.2.2.2.1]; exact h.2.2.2
 
 /-- One public call recorded in a route-capable lifecycle trace, preserving
 the addressing/routing input and accepted/refused outcome of every

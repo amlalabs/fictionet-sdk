@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollInstalledRoutes
 import StackProofs.Top.Glue.PollDeferredRouteTrace
 import StackProofs.Top.Glue.PollPublicRoutedMixedTrace
 
@@ -15,15 +16,6 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 
-/-- The live route table has the entries and effective lengths of the last
-applied addressing. The interface context may already contain another request. -/
-def InstalledRoutesFrom (s : iface.InterfaceOf R MB) (applied : iface.Addressing) : Prop :=
-  InstalledContextRoutes { s with cx := { s.cx with addressing := applied } }
-
-theorem InstalledRoutesFrom.of_context {s : iface.InterfaceOf R MB}
-    (h : InstalledContextRoutes s) : InstalledRoutesFrom s s.cx.addressing := by
-  simpa [InstalledRoutesFrom] using h
-
 theorem InstalledRoutesFrom.of_same {before after : iface.InterfaceOf R MB}
     {applied : iface.Addressing}
     (h : InstalledRoutesFrom before applied)
@@ -34,8 +26,8 @@ theorem InstalledRoutesFrom.of_same {before after : iface.InterfaceOf R MB}
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [keep.2.1, keep.2.2.2.2]; exact h.1
   · rw [keep.2.2.2.1, keep.2.2.2.2]; exact h.2.1
-  · rw [keep.liveRoutes4_eq, keep.2.1]; exact h.2.2.1
-  · rw [keep.liveRoutes6_eq, keep.2.2.2.1]; exact h.2.2.2
+  · rw [keep.1, keep.2.1]; exact h.2.2.1
+  · rw [keep.2.2.1, keep.2.2.2.1]; exact h.2.2.2
 
 /-- A route observation advances the last applied addressing only when the
 recorded native configure or deferred commit succeeds. Socket calls can be
