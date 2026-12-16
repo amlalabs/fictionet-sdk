@@ -45,6 +45,49 @@ theorem UdpNativeClose.keeps_transmit_queue
             rw [rows, ite_eq_right same]
             exact midRow
 
+/-- Close does not create a native transmit row. Any returned populated
+row has the same TX queue and wait in the input table. -/
+theorem UdpNativeClose.transmit_queue_before
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} {h : sockets.UdpHandle}
+    {capacity : Usize} {answer : core.result.Result Unit sockets.InvalidHandle}
+    (closed : UdpNativeClose udp before after h capacity answer)
+    (i : Usize) (landed : Socket U P) (read : (udpRowsOf udp).row after.udp.rows i = ok (some landed)) :
+    ∃ old, (udpRowsOf udp).row before.udp.rows i = ok (some old) ∧
+      landed.tx = old.tx ∧ landed.wait_v6 = old.wait_v6 := by
+  cases closed with
+  | refused _ same =>
+      rw [same] at read
+      exact ⟨landed, read, rfl, rfl⟩
+  | @closed mid slot entries entry oldRow _ _ _ _ marked reclaim _ =>
+      by_cases same : i = slot
+      · subst i
+        cases oldRow with
+        | none =>
+            cases reclaim with
+            | kept _ unchanged =>
+                rw [unchanged, marked.rows, ite_eq_left rfl] at read
+                cases Library.ok_inj read
+            | freed _ _ _ _ _ rows =>
+                rw [rows, ite_eq_left rfl] at read
+                cases Library.ok_inj read
+        | some old =>
+            cases reclaim with
+            | kept _ unchanged =>
+                rw [unchanged, marked.rows, ite_eq_left rfl] at read
+                obtain rfl := Option.some.inj (Library.ok_inj read).symm
+                exact ⟨old, marked.priorRow, rfl, rfl⟩
+            | freed _ _ _ _ _ rows =>
+                rw [rows, ite_eq_left rfl] at read
+                obtain rfl := Option.some.inj (Library.ok_inj read).symm
+                exact ⟨old, marked.priorRow, rfl, rfl⟩
+      · cases reclaim with
+        | kept _ unchanged =>
+            rw [unchanged, marked.rows, ite_eq_right same] at read
+            exact ⟨landed, read, rfl, rfl⟩
+        | freed _ _ _ _ _ rows =>
+            rw [rows, ite_eq_right same, marked.rows, ite_eq_right same] at read
+            exact ⟨landed, read, rfl, rfl⟩
+
 /-- The queue projection of a tracked wildcard is literally unchanged across
 close, at the original row and FIFO index. The native buffer view is retained
 because the entire TX queue is preserved. -/
@@ -64,5 +107,6 @@ theorem UdpNativeClose.keeps_queue_view
 
 #print axioms UdpNativeClose.keeps_transmit_queue
 #print axioms UdpNativeClose.keeps_queue_view
+#print axioms UdpNativeClose.transmit_queue_before
 
 end StackGlue.Poll
