@@ -596,10 +596,30 @@ theorem retainedSendAllowed_never_sends_removed_ordinary_source
     ¬ RetainedSendAllowed fNow t (.sent o (some src)) :=
   removed_ordinary_source_forbids_send_in_rfc hZero hLost
 
-/-- Under the proposed `RetainedSendAllowed`, an implicit-source send whose
-historical source `src` is still held under a different or empty default
-(`ordinaryRetainedDrift`) completes by sending from `src` with unchanged
-`reportedSource = some src`. -/
+/-- An accepted ordinary packet remains the same permitted packet after a
+source refresh that retains its committed source. The current default is
+irrelevant once the packet's source has been selected. -/
+theorem retainedSendAllowed_keeps_accepted_packet
+    {fAccept fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken} {src : Udp.Host.Address}
+    {out : Udp.Host.IpSend}
+    (reported : t.source = some src)
+    (accepted : Udp.Host.SendAllowed fAccept t.req (.sent out (some src)))
+    (hWire : SameWireSendFacts fAccept fNow)
+    (hZero : src.zero = false) (hGrp : src.groupAddress = false)
+    (hNotEnded : t.ended = false) (hHeld : src ∈ fNow.hostAddresses)
+    (hOwns : fNow.ownsSourcePort = true) (hFits : Udp.Host.SendFits fNow t.req) :
+    RetainedSendAllowed fNow t (.sent out (some src)) := by
+  have hInitEq : Udp.Host.InitializationSend fNow src (committedReq t.req t.source).destination =
+      Udp.Host.InitializationSend fAccept src t.req.destination := by
+    rw [reported]; simp [committedReq, Udp.Host.InitializationSend, hZero]
+  unfold RetainedSendAllowed; rw [hNotEnded]
+  exact sendAllowed_transfer_same_source hWire accepted
+    (by rw [reported]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
+    hInitEq (by rw [reported]; rfl) (by rw [reported]; exact Or.inl ⟨hHeld, hGrp, hZero⟩)
+    hOwns ((sendFits_committedReq fNow t.req t.source).mpr hFits)
+
+/-- A queued ordinary send can complete from its retained historical address
+after the primary source changes. -/
 theorem retainedSendAllowed_allows_implicit_held_drift
     {fAccept fNow : Udp.Host.SendFacts} {t : Udp.Host.Taken} {src : Udp.Host.Address}
     (w : AcceptedSendWitness fAccept t src) (hWire : SameWireSendFacts fAccept fNow)
@@ -607,16 +627,9 @@ theorem retainedSendAllowed_allows_implicit_held_drift
     (hNotEnded : t.ended = false) (hHeld : src ∈ fNow.hostAddresses)
     (hOwns : fNow.ownsSourcePort = true) (hFits : Udp.Host.SendFits fNow t.req) :
     ∃ o, RetainedSendAllowed fNow t (.sent o (some src)) := by
-  obtain ⟨o, hAcc⟩ := w.accepted
-  have hInitEq : Udp.Host.InitializationSend fNow src (committedReq t.req t.source).destination =
-      Udp.Host.InitializationSend fAccept src t.req.destination := by
-    rw [w.reported]; simp [committedReq, Udp.Host.InitializationSend, hZero]
-  refine ⟨o, ?_⟩
-  unfold RetainedSendAllowed; rw [hNotEnded]
-  exact sendAllowed_transfer_same_source hWire hAcc
-    (by rw [w.reported]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)
-    hInitEq (by rw [w.reported]; rfl) (by rw [w.reported]; exact Or.inl ⟨hHeld, hGrp, hZero⟩)
-    hOwns ((sendFits_committedReq fNow t.req t.source).mpr hFits)
+  obtain ⟨out, accepted⟩ := w.accepted
+  exact ⟨out, retainedSendAllowed_keeps_accepted_packet w.reported accepted
+    hWire hZero hGrp hNotEnded hHeld hOwns hFits⟩
 
 /-- Under the proposed `RetainedSendAllowed`, every fitting ordinary send whose
 historical source was removed (both explicit and implicit `t.req.source`) is
@@ -690,6 +703,7 @@ end ProposedRetainedPermission
 #print axioms sendFits_committedReq
 #print axioms retainedSendAllowed_agrees_with_existing_on_compatible
 #print axioms retainedSendAllowed_never_sends_removed_ordinary_source
+#print axioms retainedSendAllowed_keeps_accepted_packet
 #print axioms retainedSendAllowed_allows_implicit_held_drift
 #print axioms retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal
 #print axioms retainedSendRel_every_case_has_proposed_completion
