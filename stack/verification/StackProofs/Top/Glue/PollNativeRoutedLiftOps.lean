@@ -200,7 +200,8 @@ theorem ipNativeRoutedInv_path_report_v4
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
-      q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged := by
+      q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
+      redirOf s'.host = redirOf s.host := by
   have hrun := path_too_big_v4_unfold (ipMem R MB) s now t d hd hnow
   have hcfg := hinv.cfgEq
   obtain ⟨hmtuLo, hmtuHi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
@@ -228,7 +229,7 @@ theorem ipNativeRoutedInv_path_report_v4
     rw [← u32_from_be_bytes_wire d, addr4_natBytes]
   have hmtu4 : (hostOf c e4 e6 g4 g6).mtu4 = s.host.config.mtu.val := by rw [hcfg]; rfl
   refine ⟨{ s with host := { s.host with pmtu4 := p, has_pmtu4 := learned } },
-    { q with paths := q.paths, pmtu4 := c4 }, by rw [hrun, hlower, bind_ok], rfl, ?_, ?_, rfl, rfl, rfl⟩
+    { q with paths := q.paths, pmtu4 := c4 }, by rw [hrun, hlower, bind_ok], rfl, ?_, ?_, rfl, rfl, rfl, rfl⟩
   · refine ⟨q.paths, c4, ?_, rfl⟩
     unfold Whole.PathReported; rw [hr6]; simp only [Bool.false_eq_true, ↓reduceIte]
     refine ⟨trivial, ?_⟩
@@ -274,7 +275,8 @@ theorem ipNativeRoutedInv_path_report_v6
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
-      q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged := by
+      q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
+      redirOf s'.host = redirOf s.host := by
   have hrun := path_too_big_v6_unfold (ipMem R MB) s now t d hd hnow
   have hcfg := hinv.cfgEq
   have hmtuLo := (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).1
@@ -347,9 +349,10 @@ theorem ipNativeRoutedInv_path_report_v6
       ∃ s' q', Ip.path_too_big (ipMem R MB) s now t = ok s' ∧ s'.host.now = s.host.now ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.pathTooBig s.host.now.val rep) q' ∧
         IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
-        q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged :=
+        q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
+      redirOf s'.host = redirOf s.host :=
     fun hcase hok => ⟨{ s with host := s.host }, { q with paths := q.paths, pmtu4 := q.pmtu4 },
-      hok, rfl, ⟨q.paths, q.pmtu4, keepRep hcase, rfl⟩, hinv, rfl, rfl, rfl⟩
+      hok, rfl, ⟨q.paths, q.pmtu4, keepRep hcase, rfl⟩, hinv, rfl, rfl, rfl, rfl⟩
   by_cases hge : UScalar.cast .Usize t.mtu >= v6.MTU_MIN
   · have hmtu_u : (UScalar.cast .Usize t.mtu : Usize).val = t.mtu.val := U32.cast_Usize_val_eq t.mtu
     have h1280_v : v6.MTU_MIN.val = 1280 := by unfold v6.MTU_MIN; rfl
@@ -390,7 +393,7 @@ theorem ipNativeRoutedInv_path_report_v6
               IpLayerPmtu.pmtuPaths (IpLayerPmtu.held6 q.aged expiry (updated.val.take q.pmtu6Slots))
             rw [hslotOf, sameCount, htake, aged, held6_set _ _ _ hx],
             by show IpLayerPmtu.TableOk c.mtu.val (updated.val.take q.pmtu6Slots); rw [sameCount, ← hcfg]; exact tbl'⟩ }
-      exact ⟨_, _, hrun, rfl, ⟨P, q.pmtu4, hrep, rfl⟩, hinv', rfl, rfl, rfl⟩
+      exact ⟨_, _, hrun, rfl, ⟨P, q.pmtu4, hrep, rfl⟩, hinv', rfl, rfl, rfl, rfl⟩
     · have hcase : t.mtu.val < 1280 ∨ q.pmtu6Slots = 0 ∨ q.paths.estimate cfg k ≤ t.mtu.val := by
         by_cases hz : count = 0
         · exact Or.inr (Or.inl (by rw [sameCount]; exact hz))
