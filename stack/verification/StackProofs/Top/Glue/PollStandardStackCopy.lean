@@ -92,11 +92,19 @@ theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
     (first : Stack.first_addresses { s with generation := s.ip.host.six.changes } = ok sources)
     (all : Stack.all_addresses { s with generation := s.ip.host.six.changes, sources } = ok addresses) :
     ∃ s', Stack.copied s = ok s' ∧ s'.sources = sources ∧ s'.addresses = addresses ∧
-      s'.ip = s.ip ∧ s'.link = s.link ∧ s'.turn = s.turn ∧ s'.last_now = s.last_now := by
+      s'.ip = s.ip ∧ s'.link = s.link ∧ s'.turn = s.turn ∧ s'.last_now = s.last_now ∧
+      s'.sizes =
+        (core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v4.HEADER,
+         if s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU then 0#usize
+         else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) := by
   rcases sources with ⟨v4, v6⟩
   obtain ⟨s', run, post⟩ := StackDifftest.ok_of_spec (show Stack.copied s ⦃ s' =>
       s'.sources = (v4, v6) ∧ s'.addresses = addresses ∧ s'.ip = s.ip ∧ s'.link = s.link ∧
-      s'.turn = s.turn ∧ s'.last_now = s.last_now ⦄ by
+      s'.turn = s.turn ∧ s'.last_now = s.last_now ∧
+      s'.sizes =
+        (core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v4.HEADER,
+         if s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU then 0#usize
+         else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) ⦄ by
     unfold Stack.copied
     rw [fictionet_layer_ip.Host.configured6, Std.bind_ok, first, Std.bind_ok, all, Std.bind_ok]
     simp only [lift, Std.bind_ok, AUX_GEN_BIT, LinkEffect.ipv6_disabled_eq]

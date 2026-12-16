@@ -42,6 +42,7 @@ private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
 
 private structure FreshBareIpStack (s : Stack R0 MB0) : Prop where
   medium : s.link.medium = .Ip
+  deviceMtu : s.link.device_mtu = 1500#u32
   linkEmpty : s.link.addresses_len = 0#usize
   noBroadcasts : s.link.broadcasts_len = 0#usize
   neighbours : s.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR
@@ -80,7 +81,7 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
   obtain ⟨_, linkCall⟩ := linkOf
   have mediumEq : medium = .Ip := by
     exact (congrArg Prod.fst (Result.ok_injective linkCall)).symm
-  obtain ⟨linkMedium, _, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, _, _⟩ :=
+  obtain ⟨linkMedium, linkMtu, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, _, _⟩ :=
     link_new_initial_fields arenas medium mac sources s.cx.device_ip_mtu link linkNew
   obtain ⟨_, configured⟩ := IpEffect.configured_to_run (ipMem R0 MB0) ip0 ipCfg cfgRun
   have fields : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize ∧
@@ -111,6 +112,7 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     exact ⟨rfl, rfl, rfl, rfl⟩
   exact {
     medium := by rw [linkEq]; exact linkMedium.trans mediumEq
+    deviceMtu := by rw [linkEq]; exact linkMtu.trans mtu
     linkEmpty := by rw [linkEq]; exact noAddrs
     noBroadcasts := by rw [linkEq]; exact noBroadcasts
     neighbours := by rw [linkEq]; exact noNeighbours
@@ -138,7 +140,8 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
         ok (true, next) ∧
       next.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ next.link.medium = .Ip ∧
       next.ip.host.v4_len = 1#usize ∧ next.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
-      next.addresses.v4.val[0]? = some bareIpLoopbackCidr.address := by
+      next.addresses.v4.val[0]? = some bareIpLoopbackCidr.address ∧
+      next.sizes = (1480#usize, 1460#usize) := by
   have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
   have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
   have routing : bareIpLoopbackAddressing.routing = Routing.NONE := by
@@ -188,7 +191,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     change configuredIp.host.v6_len = _; rw [applyConfig.outEq]; exact fresh.host6Empty
   have head : beforeCopy.ip.host.v4.val[0]? = some bareIpLoopbackCidr := by
     change configuredIp.host.v4.val[0]? = _; rw [applyConfig.outEq]; exact hostHead
-  obtain ⟨out, copied, source4, copiedAddresses, _, _, copyIp, copyLink, _, _⟩ :=
+  obtain ⟨out, copied, source4, copiedAddresses, _, _, copyIp, copyLink, _, _, copiedSizes⟩ :=
     bare_ip_loopback_copy_address beforeCopy one sixEmpty head
   let next := if out.link.due < out.link.arp_due then { out with link_due := out.link.due }
     else { out with link_due := out.link.arp_due }
@@ -230,7 +233,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) bareIpLoopbackAddressing.v4
       { «end» := 1#usize } = ok v4 := by
     rwa [n4] at addressPrefix
-  refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [StackEffect.configure_eq, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
@@ -249,6 +252,30 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
   · dsimp only [next]; split <;> (change out.ip.host.v4_len = _; rw [copyIp]; exact one)
   · dsimp only [next]; split <;> (change out.ip.host.v4.val[0]? = _; rw [copyIp]; exact head)
   · dsimp only [next]; split <;> (change out.addresses.v4.val[0]? = _; rw [copiedAddresses]; rfl)
+  · have ipMtu : beforeCopy.ip.host.config.mtu = 1500#usize := by
+      change configuredIp.host.config.mtu = _
+      rw [applyConfig.outEq]
+      change s.ip.host.config.mtu = _
+      rw [fresh.config]
+      rfl
+    have deviceMtu : beforeCopy.link.device_mtu = 1500#u32 := fresh.deviceMtu
+    have enabled : ¬ 1500#u32 < fictionet_layer_link.nd.MIN_LINK_MTU := by
+      unfold fictionet_layer_link.nd.MIN_LINK_MTU
+      decide
+    have limits : out.sizes = (1480#usize, 1460#usize) := by
+      rw [copiedSizes, ipMtu, deviceMtu]
+      simp only [enabled, ↓reduceIte]
+      apply Prod.ext
+      · apply UScalar.eq_of_val_eq
+        rw [CodecMeaning.usize_sat_sub_val]
+        unfold fictionet_layer_ip.v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN
+        rfl
+      · apply UScalar.eq_of_val_eq
+        rw [CodecMeaning.usize_sat_sub_val]
+        unfold fictionet_layer_ip.v6.HEADER fictionet_proto_ip.ipv6.HEADER
+        rfl
+    dsimp only [next]
+    split <;> exact limits
 
 /-- The bare-IP loopback's actual public constructor and configuration
 install its single local IPv4 source for subsequent UDP synchronization. -/
@@ -262,12 +289,13 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
       next.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ next.stack.link.medium = .Ip ∧
       next.stack.ip.host.v4_len = 1#usize ∧
       next.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
-      next.stack.addresses.v4.val[0]? = some bareIpLoopbackCidr.address := by
+      next.stack.addresses.v4.val[0]? = some bareIpLoopbackCidr.address ∧
+      next.stack.sizes = (1480#usize, 1460#usize) := by
   obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
-  obtain ⟨stack, setup, localSource, medium, one, head, copiedHead⟩ :=
+  obtain ⟨stack, setup, localSource, medium, one, head, copiedHead, limits⟩ :=
     bare_ip_loopback_stack_configure s.stack (bare_ip_loopback_fresh s sources ports stamp make mtu)
   refine ⟨s, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack },
-    make, ?_, rfl, mtu, localSource, medium, one, head, copiedHead⟩
+    make, ?_, rfl, mtu, localSource, medium, one, head, copiedHead, limits⟩
   unfold iface.InterfaceOf.configure
   exact thenOk setup rfl
 
