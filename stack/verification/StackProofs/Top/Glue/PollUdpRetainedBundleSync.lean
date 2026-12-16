@@ -25,7 +25,7 @@ private abbrev uRowsSy (mem : memory.Memory UM U P Rows Addr) :=
 /-- Per-row `Socket.check_source` update on a live `RetainedRow`: rechecks all
 entries via `check_sources_loop_spec` and `RetainedSendOf.recheck` without any
 `QueueSourcesCompatible` hypothesis. -/
-private theorem socket_check_source_retained_live {mem : memory.Memory UM U P Rows Addr}
+theorem socket_check_source_retained_live {mem : memory.Memory UM U P Rows Addr}
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     {cOld cNew : Cfg} (hOkNew : CfgOk cNew)
     (hCap : cNew.cap = cOld.cap) (hBoot : cNew.boot = cOld.boot)
