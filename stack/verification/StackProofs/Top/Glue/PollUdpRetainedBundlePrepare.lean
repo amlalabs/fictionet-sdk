@@ -263,13 +263,13 @@ theorem RetainedUdpBundleState.prepare {mem : memory.Memory UM U P Rows Addr}
                   rw [hSend0.sameFamily, bind_ok, hss.body.config.source4, hss.body.config.source6,
                     UdpEffect.check_eq hss.body.config.addresses, hChkU, bind_ok,
                     bind_ok, hfit, bind_ok]; rfl
-            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' false false (fit && withdrawnOf m.entry) :=
+            have hVer : Verdict mem { s0 with chosen := core.num.Usize.MAX } at' false false (fit && namedOf m) :=
               .specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hHeldF hAwaits hfit
             refine ⟨none, { s0 with chosen := core.num.Usize.MAX },
               ⟨by simp only [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare, hse]; rw [hss.sel]; simp [hfirst, hus, hb],
                ⟨st.run, st.kept, Or.inl hse0, hss.body.with_chosen, st.slotSound⟩,
                fun _ h1 h2 => hss.cleared h1 h2,
-               fun _ s'' hpull => (refutePullUnsendable (fit && withdrawnOf m.entry) hVer (by
+               fun _ s'' hpull => (refutePullUnsendable (fit && namedOf m) hVer (by
                  simp only [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull, hse0]
                  have selected := hss.idem { s0 with chosen := core.num.Usize.MAX } rfl rfl rfl
                  simp only [hse0] at selected

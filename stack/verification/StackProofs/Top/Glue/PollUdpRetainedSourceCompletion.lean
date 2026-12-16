@@ -337,7 +337,7 @@ to the same FIFO occurrence `(at_, ps)`:
 2. Never transmits from the withdrawn address (or any reselected address) in
    `RetainedSendAllowed`, `RetainedUdpEvent.step`, or native `udpPrepare`;
 3. Proves the native `udpPull` dequeue and recheck with the precise refusal.
-   The withdrawal tag gives `SourceNotLocal` and its `udpPullReading.up` alignment;
+   The fitting named source gives `SourceNotLocal` and its `udpPullReading.up` alignment;
 4. Explicit-source sends project directly to existing `Ev.failSend .sourceNotLocal`. -/
 theorem retained_completion_withdrawn_source
     (mem : memory.Memory UM U P Rows Addr)
@@ -389,11 +389,10 @@ theorem retained_completion_withdrawn_source
       ¬ RetainedSendAllowed fNow ps.taken (.refused .doesNotFit) ∧
       udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
       (∃ sPull sPop t',
-        udpPull mem s0 now = ok (answerOf false (withdrawnOf m'.entry), sPull) ∧
+        udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull) ∧
         Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
         sPull = { sPop with rows := t' }) ∧
-      (o.check = .Withdrawn →
-        udpPullReading.up (.answer (.inr (answerOf false (withdrawnOf m'.entry))))
+      (udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .SourceNotLocal)))))
           (.inl (.result (.send (.refused .sourceNotLocal))))) ∧
       (ps.request.source = some src →
         RetainedEventProjects (.retainedRefuse fNow ps.request (some src) false .sourceNotLocal) ∧
@@ -434,9 +433,8 @@ theorem retained_completion_withdrawn_source
     retainedSendAllowed_never_sends_withdrawn_any ent.reported hNz hLost,
     fun out q' => retainedUdpEvent_step_forbids_withdrawn_send hNz hLost,
     retainedSendAllowed_forbids_doesNotFit_when_fits hModelFits,
-    hPrepNone, ⟨sPull, sPop, t', by simpa using hPull, hDrop, hRecheck, hPullEq⟩,
-    (fun hWithdrawn => by simpa [hEnt, hWithdrawn, withdrawnOf, answerOf] using
-      udpPullReading_up_sourceNotLocal), fun hExp => ?_⟩
+    hPrepNone, ⟨sPull, sPop, t', by simpa [answerOf] using hPull, hDrop, hRecheck, hPullEq⟩,
+    udpPullReading_up_sourceNotLocal, fun hExp => ?_⟩
   have hProj : RetainedEventProjects (.retainedRefuse fNow ps.request (some src) false .sourceNotLocal) := by
     have hp := retainedRefuse_explicit_projects ent.reported hExp hAllow
     rw [hNotEnded] at hp; exact hp
@@ -591,9 +589,8 @@ theorem retained_refresh_select_and_complete
                 (.retainedRefuse fNow ps.request (some (toAddress m'.local)) false .sourceNotLocal) qAfter ∧
               (∀ out rep, ¬ RetainedSendAllowed fNow ps.taken (.sent out rep)) ∧
               udpPrepare mem s' now = ok (none, { s1 with chosen := core.num.Usize.MAX }) ∧
-              (∃ sPull, udpPull mem s' now = ok (answerOf false (withdrawnOf m'.entry), sPull)) ∧
-              (withdrawnOf m'.entry = true →
-                udpPullReading.up (.answer (.inr (answerOf false (withdrawnOf m'.entry))))
+              (∃ sPull, udpPull mem s' now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull)) ∧
+              (udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .SourceNotLocal)))))
                   (.inl (.result (.send (.refused .sourceNotLocal)))))) ∧
             (fits = true → ps.resolution.isFailed = false →
               toAddress m'.local ∈ hostAddressesOf (cfgWithLive c₀ (some lvNew)) →
@@ -646,10 +643,7 @@ theorem retained_refresh_select_and_complete
           retained_completion_withdrawn_source mem hM hRows pres.receipt hHead hFirst hNotFail
             hEnt hChk.2 hNz hAbs hChk.1 hSrcOk hFits
         rcases split_tagged_unique (hTag'.symm.trans hTag) hEar hEar' with ⟨rfl, rfl⟩
-        refine ⟨hAllow, hStep, hNoSend, hPrep, ⟨sPull, hPull⟩, fun hWithdrawal => ?_⟩
-        rcases hChk.2 with hUnchecked | hWithdrawn
-        · simp [hEnt, hUnchecked, withdrawnOf] at hWithdrawal
-        · exact hRead hWithdrawn
+        exact ⟨hAllow, hStep, hNoSend, hPrep, ⟨sPull, hPull⟩, hRead⟩
     · intro hT hNotFail hMem hNz fAccept out hAcc hWire
       subst hT
       obtain ⟨_, ent⟩ := hHead.entry

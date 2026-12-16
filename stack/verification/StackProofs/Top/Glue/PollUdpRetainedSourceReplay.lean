@@ -52,10 +52,9 @@ theorem retained_selectedHead_fits_rfc
   rw [hb, Result.ok.injEq]
   exact hbFit
 
-/-- For a fitting head without evidence of an accepted source, native pull
-reports `DoesNotFit`. The RFC's size rule forbids that refusal for the
-pending request under the current configuration's send facts. -/
-theorem retained_selectedHead_lost_refusal_boundary
+/-- A fitting queued head whose committed named source is gone gets the
+native source refusal allowed for the same retained request. -/
+theorem retained_selectedHead_lost_refusal_replay
     (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps)
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hRows : RowsOk (uRowsCont mem))
@@ -64,15 +63,16 @@ theorem retained_selectedHead_lost_refusal_boundary
     (hCheck : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m'.local = .Unchecked)
     (hSource : source_ok m'.local m'.remote cNew.s4 cNew.s6 = ok false)
     (hFits : fits_family m'.remote m'.len s.size4_max s.size6_max = ok true) :
-    (∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull)) ∧
-    ∀ (q q' : Udp.Host.Run),
-      ¬ Udp.Host.RunStep (Message := Msg) q
-        (refuseEv (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request)
-          ps.request ps.taken.source ps.taken.ended .doesNotFit) q' := by
-  obtain ⟨_, sPull, hPull, _⟩ := retained_ordinaryLost_outcomes mem hM hRows h hEnt hNz hCheck hSource
-  refine ⟨⟨sPull, hPull⟩, fun q q' => ?_⟩
-  have hFit := (retained_selectedHead_fits_rfc h q.host.ports q.host.bootstrap).mp hFits
-  exact (fitting_send_forbids_doesNotFit_in_rfc (t := ps.taken) hFit).2 q q'
+    (∃ sPull, udpPull mem s0 now = ok (.Up (.Sent (.Refused .SourceNotLocal)), sPull)) ∧
+    ∀ (q : Udp.Host.Run),
+      RetainedSendAllowed (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request) ps.taken
+        (.refused .sourceNotLocal) := by
+  obtain ⟨_, sPull, hPull, _⟩ :=
+    retained_unavailable_named_outcomes mem hM hRows h hEnt (Or.inl rfl) hNz hCheck hSource hFits
+  obtain ⟨_, ent⟩ := h.entry
+  have absent := (checkOf_unchecked_iff_not_mem_hostAddressesOf h.config.cfg_ok hNz).mp hCheck
+  exact ⟨⟨sPull, hPull⟩, fun _ =>
+    retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal ent.reported hNz absent⟩
 
 /-- The native prepare of a fitting held head keeps its historical source.
 After implicit-source drift the RFC excludes that reported source for the
@@ -292,7 +292,7 @@ theorem retained_selectedHead_revoked_resolution_replay
   exact ⟨sPull, hPull, hEvent ▸ hStep⟩
 
 #print axioms retained_selectedHead_fits_rfc
-#print axioms retained_selectedHead_lost_refusal_boundary
+#print axioms retained_selectedHead_lost_refusal_replay
 #print axioms retained_selectedHead_implicit_drift_boundary
 #print axioms retained_selectedHead_unfit_refusal_replay
 #print axioms retained_selectedHead_revoked_refusal_replay
