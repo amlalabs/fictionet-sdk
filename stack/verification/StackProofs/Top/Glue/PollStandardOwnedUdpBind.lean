@@ -162,7 +162,8 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
       rowA.tx.start = 0#usize ∧ rowA.tx.tail = 0#usize ∧
       rowA.tx.meta.slice.length = 2 ∧ rowA.tx.payload.slice.length = 1452 ∧
       s₄.udp.entries = s₂.udp.entries ∧ s₄.udp.payload4_max = core.num.Usize.MAX ∧
-      sockets.udp.UdpSockets.row_of udpMemory s₄.udp a = ok (.Ok 0#usize) := by
+      sockets.udp.UdpSockets.row_of udpMemory s₄.udp a = ok (.Ok 0#usize) ∧
+      rowB.address = none := by
   obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, payload4Max⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
   let first := setRow s₂.udp 0#usize (boundRow row portA)
@@ -185,7 +186,7 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
     bind_owned s₂ a portA first (bind_at _ _ _ _ _ lookupA readA free tx src4₂ src6₂ nonzeroA),
     bind_owned s₃ b portB second (bind_at _ _ _ _ _ lookupB' readB free tx src4₂ src6₂ nonzeroB),
     secondValues, rfl, rfl, differentPorts, rx, rx, tx, tx, rfl, rfl,
-    txStart, txTail, metaSize, payloadSize, rfl, pair.payload4Max.trans payload4Max, lookupA⟩
+    txStart, txTail, metaSize, payloadSize, rfl, pair.payload4Max.trans payload4Max, lookupA, rfl⟩
 
 #print axioms ownedUdpBind
 #print axioms standard_owned_udp_pair_bind

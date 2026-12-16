@@ -247,7 +247,7 @@ theorem standard_owned_udp_send_without_poll {id : U32} {tcpKey udpKey : Array U
       ownedUdpRecv s₅ b out = ok (.Err .WouldBlock, s₅, out) ∧
       ∀ dest, ¬ OwnedUdpReceiveObserved s₅ b out dest data.val := by
   obtain ⟨s₃, s₄, s₅, rowA, rowB, _, _, _, _, bindA, bindB, sent, rows,
-    _, _, _, _, _, _, _, _, _, _, emptyA, emptyB, _, _, lookupA, lookupB⟩ :=
+    _, _, _, _, _, _, _, _, _, _, emptyA, emptyB, _, _, lookupA, lookupB, _, _, _⟩ :=
     standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB differentPorts
       ip remoteValid data nonempty fits
   have readA : s₅.udp.udp.rows.slice.val[(0#usize : Usize).val]? = some rowA := by rw [rows]; rfl
