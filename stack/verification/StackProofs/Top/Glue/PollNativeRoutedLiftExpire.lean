@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeRoutedStepSettings
 import StackProofs.Top.Glue.PollNativeRoutedLiftExpire4
 import StackProofs.Top.Glue.PollNativeRoutedLiftV6Aux
 import StackProofs.Top.Glue.PollEntryIpNativePrepareExpire
@@ -59,7 +60,6 @@ private theorem ipNativeRoutedInv_expire_loop
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (hMtu : c.mtu = c₀.mtu)
-    (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
     (eff : U64) :
     ∀ (fuel : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState) (atIdx : Usize),
       atIdx.val ≤ s.reasm.count.val → s.reasm.count.val - atIdx.val ≤ fuel →
@@ -176,7 +176,7 @@ private theorem ipNativeRoutedInv_expire_loop
           have hunf_ent := hunf_all _ hentry.1
           cases hv : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
-            obtain ⟨h1, r1, owe, ev, hp⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hMtu hToC0 hR4 hR6
+            obtain ⟨h1, r1, owe, ev, hp⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hMtu hR4 hR6
               hinv hns atIdx eff hnow_le heff_lt hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1
               hunf_ent hexp_rfc hrcfg_to hreasm hentry.2
             let q1 : Whole.State :=
@@ -218,9 +218,8 @@ private theorem ipNativeRoutedInv_expire_loop
       obtain ⟨nextIdx, hadd, hnext_val⟩ := ok_of_spec
         (Usize.add_spec (x := atIdx) (y := 1#usize) (by clear * - hat_lt; scalar_tac))
       have hnext_v : nextIdx.val = atIdx.val + 1 := by simpa using hnext_val
-      have hHost1 : st1.hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
-        unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-        rw [hmeta1.1, hmeta1.2.1, hmeta1.2.2.2.2.1]; exact hHost
+      have hHost1 : st1.hostConfig c₀ = hostOf c e4 e6 g4 g6 :=
+        ((ipNativeRoutedRuns_same hruns1).hostConfig hmeta1.1 hmeta1.2.1 hmeta1.2.2.2.2.1).trans hHost
       have hns1 : r4 = [] ∨ NoStaleRoute4 (redirOf s1.host) st1.q.paths := by
         rw [hred1, hmeta1.2.2.2.2.2.2]; exact hns
       obtain ⟨s2, st2, es2, hloop2, hruns2, hsil2, hmeta2, hinv2, hinv6_2, hred2,
@@ -288,11 +287,9 @@ theorem ipNativeRoutedInv_expire
     ∃ s' st' es, RoutedExpirePost c₀ c e4 e6 r4 r6 g4 g6 s st eff s' st' es := by
   have hMtu : c.mtu = c₀.mtu := by rw [hBase]
   have hGw : st.gateway4 = c.gateway4 := by rw [hBase]
-  have hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k := fun k => by
-    rw [← hHost]; exact st.timeout_eq c₀ g4 g6 k
   obtain ⟨s', st', es, hloop, hruns, hsil, hmeta, hinv', hinv6', hred',
       hpm6', hhp6', hpme', hpmax', hcfg', hdef', hret', hnil', hcons', hscan', hextra'⟩ :=
-    ipNativeRoutedInv_expire_loop hMtu hToC0 eff s.reasm.count.val s st 0#usize
+    ipNativeRoutedInv_expire_loop hMtu eff s.reasm.count.val s st 0#usize
       (by simp) (by simp) hHost hGw hA4 hR4 hR6 hinv hinv6 hns hunf heff_ge heff_lt (fun _ _ _ hj => by simp at hj)
   have hexp_ok : Ip.expire (ipMem R MB) s eff = ok s' := by
     unfold Ip.expire; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]

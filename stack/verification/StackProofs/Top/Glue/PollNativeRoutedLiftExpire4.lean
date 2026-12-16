@@ -84,7 +84,6 @@ theorem ipNativeRoutedInv_end_slot4_ordered
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu)
-    (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
@@ -113,7 +112,8 @@ theorem ipNativeRoutedInv_end_slot4_ordered
   let c576 : Config := { c with mtu := 1280#usize }
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
   have hk_v4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by dsimp only [k]; unfold keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
-  have hexp_c0 : r_ent.first + evolvedTimeout c₀ k ≤ eff.val := by rw [← hToC0 k]; exact hexp_rfc
+  have hexp_c0 : r_ent.first + evolvedTimeout (st.settings c₀) k ≤ eff.val := by
+    rw [← st.timeout_eq c₀ k, hHost]; exact hexp_rfc
   have hheld_eq : (if q.held = some k then none else q.held) = q.held := by have hhn := hinv.heldNone; simp [q, hhn]
   obtain ⟨hvl_slot, hslot_ok⟩ := reasm_slot_spec (ipMem R MB) s.reasm atIdx hreasm.wf hat ss hss
   have hsl_slot_eq : ss.val[atIdx.val]'hvl_slot = sl := rfl; rw [hsl_slot_eq] at hslot_ok

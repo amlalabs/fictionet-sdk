@@ -45,8 +45,8 @@ theorem ipNativeRoutedPreparedFrameFits_of_mtu_le_1280
   intro c e4 e6 r4 r6 state related frame rest queue _
   have bound := (related.inv.owedWire frame (by rw [queue]; exact List.mem_cons_self)).1
   have mtu : c.mtu.val ≤ 1280 := by rwa [related.inv.cfgEq] at small
-  have fits := fitsCurrentLink6 (q := { state.q with paths := { state.q.paths with routes := [] } })
-    (k := Whole.key6 frame.bytes) rfl related.inv.toEvolvedCleared.paths
+  have fits := related.inv.paths.fitsCurrentLink6 (q := state.q)
+    (k := Whole.key6 frame.bytes) rfl
     (le_min bound (bound.trans mtu)) related.inv.pmax.mtu6_floor related.inv.pmax.mtu6_le
   rw [related.hostConfig_eq]
   exact Nat.le_min.mp fits
@@ -105,8 +105,8 @@ theorem ipNativeRoutedPreparedFrameFits_of_head_check
     rw [related.hostConfig_eq]
     have totalSize : total.val = limit.val + 40 := by
       simpa only [U32.cast_Usize_val_eq, show (40#usize : Usize).val = 40 from rfl] using totalValue.2.1
-    exact Nat.le_min.mp (show frame.bytes.length ≤ min (state.q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-      (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 g4 g6)) (Whole.key6 frame.bytes)) by omega)
+    exact Nat.le_min.mp (show frame.bytes.length ≤ min (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)).mtu6
+      (state.q.paths.sendLimit (state.q.cfg6 (hostOf c e4 e6 state.groups4 state.groups6)) (Whole.key6 frame.bytes)) by omega)
 
 private theorem latest_all_some_routed
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
@@ -251,11 +251,12 @@ theorem ipNativeRoutedAt_prepare_spec
       have hrunInit_nil : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ []) st2 :=
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hrun_nil
       exact ⟨[], st2, {
-        cfgBase := by rw [sp.meta_eq.1]; exact atSt.cfgBase
+        cfgBase := by rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
         routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
-        runs := hrun_nil, inv := sp.inv3, v6_entries := sp.inv6_2
+        runs := hrun_nil, inv := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv3
+        v6_entries := by rw [sp.same.groups4, sp.same.groups6]; exact sp.inv6_2
         clean6 := atSt.clean6.of_subset_routes (fun entry member =>
           Or.inl (by rw [← sp.meta_eq.2.2.2.2.2]; exact member))
         kept := kept_append_silent_routed hrunInit_nil atSt.kept (fun _ hm => nomatch hm)
@@ -297,14 +298,20 @@ theorem ipNativeRoutedAt_prepare_spec
         rw [hqFinEq]
         exact sp.meta_eq.2.2.2.2.2
       exact ⟨es, st_fin, {
-        cfgBase := by rw [show st_fin.gateway4 = st2.gateway4 from rfl, sp.meta_eq.1]; exact atSt.cfgBase
+        cfgBase := by
+          show c = { st2.settings c₀ with gateway4 := st2.gateway4, gateway6 := c.gateway6 }
+          rw [sp.same.settings c₀, sp.meta_eq.1]; exact atSt.cfgBase
         addrs4Eq := sp.meta_eq.2.1.trans atSt.addrs4Eq
         routes4Eq := sp.meta_eq.2.2.1.trans atSt.routes4Eq
         routes6Eq := sp.meta_eq.2.2.2.1.trans atSt.routes6Eq
-        runs := hrun_fin, inv := hInvFin
+        runs := hrun_fin
+        inv := by
+          show IpNativeRoutedInv c e4 e6 r4 r6 st2.groups4 st2.groups6 s3 q_fin
+          rw [sp.same.groups4, sp.same.groups6]; exact hInvFin
         clean6 := atSt.clean6.of_subset_routes (fun entry member =>
           Or.inl (by rw [← routesFin]; exact member))
-        v6_entries := by dsimp only [st_fin]; rw [hqFinEq]; exact sp.inv6_2
+        v6_entries := by
+          dsimp only [st_fin]; rw [hqFinEq, sp.same.groups4, sp.same.groups6]; exact sp.inv6_2
         kept := kept_append_silent_routed hrunInit_fin atSt.kept
           (fun e he => ⟨(hsil_es e he).1, (hsil_es e he).2.1, (hsil_es e he).2.2.1, (hsil_es e he).2.2.2.1⟩)
         now_eq := hnow_fin, aged := by dsimp only [st_fin]; rw [hqFinEq, hs3_call] },
@@ -335,8 +342,8 @@ theorem ipNativeRoutedAt_prepare_spec
         have hfbEq : fb1 = fb2 := Library.ok_inj (hfb1.symm.trans hfb2)
         have hbytesEq : frame.bytes = f.bytes := by rw [← hw2, ← hfbEq, hw1]
         have hmtu' : 1280 < c'.mtu.val := by rwa [related'.inv.cfgEq] at hgt1280
-        have hfits := fitsCurrentLink6 (q := { state'.q with paths := { state'.q.paths with routes := [] } })
-          (k := Whole.key6 frame.bytes) rfl related'.inv.toEvolvedCleared.paths
+        have hfits := related'.inv.paths.fitsCurrentLink6 (q := state'.q)
+          (k := Whole.key6 frame.bytes) rfl
           (show frame.bytes.length ≤ min c'.mtu.val 1280 by rw [hbytesEq]; omega)
           related'.inv.pmax.mtu6_floor related'.inv.pmax.mtu6_le
         rw [related'.hostConfig_eq]; exact Nat.le_min.mp hfits
@@ -357,7 +364,8 @@ theorem ipNativeRoutedAt_prepare_spec
       refine ipNativeRouted_recoverable_of_not_overdue hAtFin.runsInit hlog1 hAtFin.inv.heldNone
         (fun f hf => by rw [← hMtu]; exact hAtFin.inv.owedWire f hf) (r.clock l now + 1) ?_
       rintro ⟨k0, r0, hm0, _, hlt0⟩
-      rw [hAtFin.hostConfig_eq] at hlt0
+      rw [hAtFin.hostConfig_eq, show timeout (hostOf c e4 e6 st_fin.groups4 st_fin.groups6) k0 =
+        timeout (hostOf c e4 e6 st.groups4 st.groups6) k0 by cases k0 <;> rfl] at hlt0
       have hnd := sp.not_due (k0, r0) (by rw [← hFinReasm]; exact hm0)
       dsimp only at hnd; rw [hclk] at hlt0; omega
     · obtain ⟨w0, hwk⟩ := ipNativeRoutedInv_wake_native hAtFin.inv
@@ -377,7 +385,7 @@ theorem ipNativeRoutedAt_prepare_spec
           · have := hwk.owed_zero hnil_q hret3 hl; omega
         | some _ =>
           let cleared := { s3 with deferred_at := core.num.U64.MAX, retry := none }
-          have invCleared : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 cleared st_fin.q :=
+          have invCleared : IpNativeRoutedInv c e4 e6 r4 r6 st_fin.groups4 st_fin.groups6 cleared st_fin.q :=
             { hAtFin.inv with pmax := hAtFin.inv.pmax.frame rfl rfl rfl
                               routeCache := ⟨hAtFin.inv.routeCache.last4_empty, hAtFin.inv.routeCache.last6_valid⟩ }
           obtain ⟨w1, hwk1⟩ := ipNativeRoutedInv_wake_native invCleared

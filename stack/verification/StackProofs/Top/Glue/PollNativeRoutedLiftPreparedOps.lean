@@ -28,11 +28,11 @@ private theorem step_bind_prep {α β : Type} {x : Result α} {a : α} {f : α �
 
 theorem ipNativeRoutedInv_prepared_emit
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {hd : layer.Header (Frame U32)} (now : U64) (out : Slice U8)
     (hcfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
-    (haddrs4 : st.addrs4 = e4) (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (haddrs4 : st.addrs4 = e4) (hinv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd))
     (length : out.length = hd.len.val)
     (hfit6 : ∀ frame rest, st.q.owed = frame :: rest →
@@ -55,7 +55,7 @@ theorem ipNativeRoutedInv_prepared_emit
             sent6 := if decide (frame.bytes.length ≥ 40 ∧ byteAt frame.bytes 0 / 16 = 6)
               then st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] else st.q.sent6 } }
         (.evolved (.normal (.age effVal keep4 keep6))) after ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after.q ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after.q ∧
       after.q.paths.routes = st.q.paths.routes ∧ after.q.reasm = st.q.reasm ∧
       s'.host.now.val = effVal ∧ after.q.aged = effVal := by
   intro effVal
@@ -88,7 +88,7 @@ theorem ipNativeRoutedInv_prepared_emit
     have step1 : IpNativeRoutedStep c₀ st (.evolved (.configuredOut effVal frame)) { st with q := q1 } :=
       ⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, hfit6 frame rest queue, rfl⟩
     have timed := hinv.with_now effGe effLt
-    have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q1 :=
+    have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q1 :=
       { timed with
         pmax := timed.pmax.frame rfl rfl rfl, owed := pop.owes
         routeCache := ⟨timed.routeCache.last4_empty, timed.routeCache.last6_valid⟩
@@ -98,7 +98,7 @@ theorem ipNativeRoutedInv_prepared_emit
         owedWire := fun f hm => timed.owedWire f (by rw [queue]; exact List.mem_cons_of_mem _ hm)
         ringFrozen := by show st.q.ring = icmp'.count.val; rw [pop.count_eq]; exact timed.ringFrozen }
     obtain ⟨keep4, keep6, agedQ, ageStep, agedInv, ageEq⟩ := inv1.age_step eff.val timed.agedLe le_rfl
-    have sameCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
+    have sameCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase inv1.six
     have stepAge : IpNativeRoutedStep c₀ { st with q := q1 }
         (.evolved (.normal (.age effVal keep4 keep6))) { st with q := agedQ } := by
@@ -116,17 +116,17 @@ theorem ipNativeRoutedInv_prepared_emit
 
 theorem ipNativeRoutedInv_prepared_unsent
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {hd : layer.Header (Frame U32)} (now : U64) (why : SendRefusal)
     (hcfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (front : icmp.Icmp.front (ipMem R MB) s.host.icmp = ok (some hd)) :
     ∃ s' frame next,
       (ipTakes R MB).LayerInst.unsent s now why = ok s' ∧
       RfcFormIpReading.ipReading.down (.request hd.requested) (.request frame.nextHop frame.bytes.length frame.tos) ∧
       IpNativeRoutedStep c₀ st (.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))) next ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next.q ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' next.q ∧
       next.q.paths.routes = st.q.paths.routes ∧ next.q.reasm = st.q.reasm ∧
       s'.host.now = s.host.now ∧ next.q.aged = st.q.aged := by
   obtain ⟨candidate, read, empty, nonempty⟩ := front_spec (ipMem R MB) s.host.icmp st.q.owed hinv.owed
@@ -146,7 +146,7 @@ theorem ipNativeRoutedInv_prepared_unsent
     have hwire := hinv.owedWire frame (by rw [queue]; simp)
     have step : IpNativeRoutedStep c₀ st (.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))) next :=
       ⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, rfl⟩
-    have inv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next.q :=
+    have inv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' next.q :=
       { hinv with
         pmax := hinv.pmax.frame rfl rfl rfl, owed := pop.owes
         routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
