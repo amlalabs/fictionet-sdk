@@ -105,6 +105,7 @@ structure LoopbackReachedListenerContinuity
   listeningWakePositive : listening.incarnation.timers.wake > 0#u64
   listeningOwesNothing : listening.owes = false
   hostCookieSentAt : after.sockets.tcp.host.cookie_sent_at = none
+  tcpCount : after.sockets.tcp.count = 3#usize
 
 /-- Accept on the actual fourth-poll state and install a fresh listener in
 the original spare slot. The result retains the original live server and
@@ -171,7 +172,7 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
     delay, nativeStatus, state, ?_⟩
   have originalEntries : handshake.state.sockets.tcp.entries = handshake.opened.ssConnect.tcp.entries :=
     established.polled.tcpEntries.trans handshake.third.ss3TcpEntries
-  refine ⟨native, ?_, ?_, ?_, native.listeningOwes.trans fixture.closedOwes, ?_⟩
+  refine ⟨native, ?_, ?_, ?_, native.listeningOwes.trans fixture.closedOwes, ?_, count⟩
   · exact native.firstEntry.trans (congrArg (fun table => table.slice.val[0]?) originalEntries)
   · exact native.secondEntry.trans (congrArg (fun table => table.slice.val[1]?) originalEntries)
   · rw [native.listeningWake]
