@@ -47,7 +47,6 @@ theorem admitted_cold_recorded_routed_application_borrowed
     (cold : BuilderColdStart driver TcpSockets UdpSockets address linkSources ports dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
-    (retainedPack : RetainedUdpPackFromNew UdpMem udpCfg udpHost udpArenas udpState)
     (linkHands : ∀ {cfg : _root_.Link.Calls.Config}, cfg.deviceMtu = s.cx.device_ip_mtu.val →
       HandsOff (fun u h => ∃ l, configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium u l h)
         (evidenceOk ipEvidence))
@@ -121,7 +120,8 @@ theorem admitted_cold_recorded_routed_application_borrowed
   admitted_cold_recorded_routed_application_of_retained_new borrowTcpStorageLaws (borrowUdpStorageLaws boot)
     (borrowUdpSocketsMemory_addressesLawful boot) borrowTcpEntriesLawful
     borrowBufferAsRefInjective (borrowUdpEntriesLawful boot)
-    cold retainedPack linkHands ipSpec ipStart ipBoundary v6FromBelow
+    cold
+    (retainedUdpPackFromNew_of_storage UdpMem (borrowUdpStorageLaws boot) udpCfg udpHost udpArenas udpState) linkHands ipSpec ipStart ipBoundary v6FromBelow
     acquireEvent ipAcquire ipConfigure ipCommitReadback copyValid ipPayload ipMtu
     startup startupShape first calls finalPoll
 
@@ -147,7 +147,6 @@ theorem admitted_warm_recorded_routed_application_borrowed
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
     (startUdp : fictionet_layer_udp.Udp.new UdpMem udpCfg udpHost udpArenas = ok (some udpState))
     (sockNew : sockets.SocketSet.new TcpSockets UdpSockets id (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
-    (retainedPack : RetainedUdpPackFromNew UdpMem udpCfg udpHost udpArenas udpState)
     (linkHands : ∀ {cfg : _root_.Link.Calls.Config}, cfg.deviceMtu = s.cx.device_ip_mtu.val →
       HandsOff (fun u h => ∃ l, configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium u l h)
         (evidenceOk ipEvidence))
@@ -215,7 +214,8 @@ theorem admitted_warm_recorded_routed_application_borrowed
   admitted_warm_recorded_routed_application_of_retained_new borrowTcpStorageLaws (borrowUdpStorageLaws boot)
     (borrowUdpSocketsMemory_addressesLawful boot) borrowTcpEntriesLawful
     borrowBufferAsRefInjective (borrowUdpEntriesLawful boot)
-    ifaceNew startTcp installed onDevice startUdp sockNew retainedPack linkHands ipSpec ipStart ipBoundary v6FromBelow
+    ifaceNew startTcp installed onDevice startUdp sockNew
+    (retainedUdpPackFromNew_of_storage UdpMem (borrowUdpStorageLaws boot) udpCfg udpHost udpArenas udpState) linkHands ipSpec ipStart ipBoundary v6FromBelow
     acquireEvent ipAcquire ipConfigure ipCommitReadback copyValid ipPayload ipMtu
     calls finalPoll
 
