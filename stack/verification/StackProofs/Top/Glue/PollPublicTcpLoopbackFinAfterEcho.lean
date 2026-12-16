@@ -26,6 +26,7 @@ structure LoopbackTcpEchoFirstTwoClose
   ready : LoopbackFinReceiveReady echo.serverAcked
   peer : LoopbackFinPeerBeforeFields echo.serverAcked
   pastIss : echo.serverAcked.incarnation.send.iss < echo.serverAcked.incarnation.send.next
+  serverRtoPositive : 0#u64 < TcpEffect.rtoMs echo.serverAcked
   receiver : LoopbackTcpRow
   received : LoopbackFinReceived echo.serverAcked receiver
   readback : LoopbackFinOpenReadback echo.serverAcked receiver
@@ -99,7 +100,8 @@ theorem LoopbackTcpEchoFourthFifth.firstTwoClose
       first.turn first.reports (by rw [ack.reports]; exact frame.reportsPending)
       first.now first.changed first.config (by rw [first.udp]; exact echo.finalUdpErr)
       (by rw [first.udp]; exact echo.finalUdpCount) echo.spareQuiet
-  exact ⟨⟨first, ready, peer, pastIss, receiver, received, readback, second⟩⟩
+  have rto := ack.rtoPositive frame.defaultRttConfig frame.initialRtoRange.1 frame.initialRtoRange.2
+  exact ⟨⟨first, ready, peer, pastIss, rto, receiver, received, readback, second⟩⟩
 
 #print axioms LoopbackTcpEchoFourthFifth.firstTwoClose
 

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.Host.Rto.AdvancingAckSentBefore
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoServerFinalAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckPredict
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoReceiveTable
@@ -314,6 +315,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       timeWait := advTwT.trans sf.timeWaitTimer
       idleTimer := advIdleT.trans sf.idleTimer
       limitedClear := limited
+      rtoPositive := ?_
       txBaseSum := advTxBase
       txMaxLen := advTxMax
       warm := ?_ }
@@ -321,6 +323,31 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       have copied : { adv.incarnation.agreed with stamps := .Off } = adv.incarnation.agreed := by
         rw [← advStamps]
       exact copied.trans advAgreed
+    · intro rttConfig rtoFloor rtoCap
+      change 0 < (TcpEffect.rtoMs adv).val
+      obtain ⟨observed, observedRun, _, _, _, _, sample, _⟩ :=
+        TcpLayerTopCloseArriveUnaSpec.advance_una_inner_retransmit_karn bRef bMut eRef eMut
+          (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
+          sf.cold sf.sendRing sf.sentSegments sf.sacked sf.issCycle issHi unaGe unaLt ackLe maxLim
+          sf.congestion sf.rttConfig sf.rtt usizeRoom
+      have same := Result.ok_injective (advInner.symm.trans observedRun)
+      have pastSyn : c.incarnation.send.iss.val < c.incarnation.send.una.val := by
+        change pre.incarnation.send.iss.val < pre.incarnation.send.una.val
+        rw [sf.sendUna]
+        exact sf.issBelow
+      have actual := sample pastSyn
+      rw [← wire.segStamps] at actual
+      have config : c.incarnation.rtt_config =
+          { granularity := 1#u64, initial_rto := 1000#u64,
+            minimum := 1000#u64, maximum := some 60000#u64 } := by
+        change pre.incarnation.rtt_config = _
+        rw [rttConfig]
+        unfold fictionet_core.rtt.TcpConfig.DEFAULT
+        rfl
+      have range := TcpLayerTopDataGeneralGoHost.rto_range_of_ack_observation (sg := wire.seg)
+        (row := observed) actual config rtoFloor rtoCap
+      rw [same, TcpEffect.rtoMs_val]
+      exact Nat.lt_min.mpr ⟨Nat.lt_of_lt_of_le (by decide) range.1, by rw [seq.FAR_val]; decide⟩
     · intro cleared
       have bit := (kept conn.COLD_TX.val (by rw [conn.COLD_TX_val, conn.COLD_IW_val]; decide)).trans cleared
       have warm : coldTx adv = false := by

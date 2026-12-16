@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Conn.RtoMs
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceiveFields
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
 
@@ -97,6 +98,9 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop w
   timeWait : after.incarnation.timers.time_wait = seq.FAR
   idleTimer : after.incarnation.timers.idle = seq.FAR
   limitedClear : after.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val = 0
+  rtoPositive : before.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT →
+    1000 ≤ before.incarnation.rtt.rto.val → before.incarnation.rtt.rto.val ≤ 60000 →
+    0#u64 < TcpEffect.rtoMs after
   txBaseSum : after.incarnation.tx_base_sum = before.incarnation.tx_base_sum
   txMaxLen : after.incarnation.tx_max_len = before.incarnation.tx_max_len
   warm : before.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 → coldTx after = false
