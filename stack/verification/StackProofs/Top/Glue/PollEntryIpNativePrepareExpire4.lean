@@ -77,7 +77,7 @@ structure NativeEndSlot4Post
 
 /-- Exact `Ip.end_slot` on an expired IPv4 slot over `IpNativeEvolvedInv` across
 the full `68..65535` device MTU range. -/
-theorem ipNativeEvolvedInv_end_slot4
+theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
@@ -86,7 +86,8 @@ theorem ipNativeEvolvedInv_end_slot4
     (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
+    (noTie : Routes4NoBcastTie e4 r4)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
     (ss : Slice reasm.Slot) (bs : Slice U8)
@@ -519,7 +520,7 @@ theorem ipNativeEvolvedInv_end_slot4
               rw [← hMtu, ← hquote_w_8, wire_length]; exact hbig
             · -- No route for any local IPv4 address: `¬ ∃ fs, Expire4ReplyOk ...`!
               left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ?_)⟩))⟩
-              exact no_expire4ReplyOk_of_all_none hHost hR4Eq hR6Eq hinv hClean hsrc_bv (hall_none hnh_none)
+              exact no_expire4ReplyOk_of_all_none_of_noBcastTie hHost hR4Eq hR6Eq hinv noStale noTie hsrc_bv (hall_none hnh_none)
             · -- Ring full (`st.q.ring ≤ st.q.owed.length`):
               left; refine ⟨rfl, Or.inr (Or.inr (Or.inl ?_))⟩
               dsimp only at hfull
@@ -534,7 +535,7 @@ theorem ipNativeEvolvedInv_end_slot4
                 rw [hinv.ringFrozen, ← hcnt]; omega
               have hflen_le_mtu : f.bytes.length ≤ c.mtu.val := (hsp.inv.owedWire f (by simp)).1
               exact ⟨z, hz, hr_nab, hlen_lt, by rw [hHost]; exact hloc_dst_t,
-                expire4ReplyOk_of_queued_te hHost hMtu hR4Eq hR6Eq hinv hClean hloc_f hloc_d haddr_z
+                expire4ReplyOk_of_queued_te_of_noStaleRoute4 hHost hMtu hR4Eq hR6Eq hinv noStale hloc_f hloc_d haddr_z
                   htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
                   hno_icmp_err hquote_w_8 hConf hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o
                   hsrc_o hdst_o hx_o⟩
@@ -639,8 +640,42 @@ theorem ipNativeEvolvedInv_end_slot4
       icmp_count := rfl, icmp_len := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega
       owe_size := fun _ h => (nomatch h), slots_free := hslices }⟩
 
+/-- The existing prepare invariant supplies the cache and route-choice premises of IPv4 expiry. -/
+theorem ipNativeEvolvedInv_end_slot4
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hMtu : c.mtu = c₀.mtu)
+    (hToC0 : ∀ k, FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k = evolvedTimeout c₀ k)
+    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
+    (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
+    (hat : atIdx.val < s.reasm.count.val)
+    (ss : Slice reasm.Slot) (bs : Slice U8)
+    (hss : (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
+    (hbs : (ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
+    (hvl : atIdx.val < ss.val.length)
+    (hsl_act : (ss.val[atIdx.val]'hvl).phase.isActive = true)
+    (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
+    (r_ent : FictionetSpec.Ip.Host.Reassembly)
+    (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
+    (hunf : ¬ ∃ n z, Finished r_ent n z)
+    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    {rcfg : HostConfig}
+    (hrcfg_to : ∀ k, FictionetSpec.Ip.Host.timeout rcfg k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k)
+    (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
+    (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
+      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
+    ∃ h1 r1 owe ev, NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev :=
+  ipNativeEvolvedInv_end_slot4_of_noBcastTie hHost hMtu hToC0 hR4Eq hR6Eq hinv
+    hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl
+    hsl_act hv4 r_ent hmem hunf hexp_rfc hrcfg_to hreasm hmatch
+
 end NativePrepareExpire4
 
+#print axioms ipNativeEvolvedInv_end_slot4_of_noBcastTie
 #print axioms ipNativeEvolvedInv_end_slot4
 
 end StackGlue.Poll

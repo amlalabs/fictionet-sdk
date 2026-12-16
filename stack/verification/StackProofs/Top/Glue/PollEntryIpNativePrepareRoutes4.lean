@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativePrepareOwed
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 
 /-! IPv4 static-route alignment (`IpNativeStaticRoutes4Clean`, `ConfiguredHop4` ↔
@@ -54,6 +55,43 @@ theorem IpNativeStaticRoutes4Clean.of_same_redir_routes
     rw [hRedir]; exact h.noStaleDefault hr4 e (hRoutes ▸ he) hv4
   noBroadcastTie := h.noBroadcastTie
 
+/-- Installed routes exclude stale default-gateway entries. -/
+theorem IpNativeStaticRoutes4Clean.noStaleRoute4
+    {e4 : List Cidr4} {r4 : List routes.Route4}
+    {s : StackDriven.IpState R MB} {paths : HostPaths}
+    (clean : IpNativeStaticRoutes4Clean e4 r4 s paths) :
+    r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths := by
+  by_cases empty : r4 = []
+  · exact Or.inl empty
+  · exact Or.inr (clean.noStaleDefault empty)
+
+/-- The prepare invariant implies agreement on broadcast classification
+for longest-prefix matches to the same destination at the same clock. -/
+theorem IpNativeStaticRoutes4Clean.toRoutes4NoBcastTie
+    {e4 : List Cidr4} {r4 : List routes.Route4}
+    {s : StackDriven.IpState R MB} {paths : HostPaths}
+    (clean : IpNativeStaticRoutes4Clean e4 r4 s paths) : Routes4NoBcastTie e4 r4 := by
+  intro dst now gw₁ gw₂ first second
+  obtain ⟨route₁, member₁, matches₁, gateway₁, longest₁⟩ := first
+  obtain ⟨route₂, member₂, matches₂, gateway₂, longest₂⟩ := second
+  obtain ⟨row₁, rowMember₁, rfl⟩ := List.mem_map.mp member₁
+  obtain ⟨row₂, rowMember₂, rfl⟩ := List.mem_map.mp member₂
+  have sameLength : row₁.prefix_len = row₂.prefix_len := by
+    apply UScalar.eq_of_val_eq
+    exact Nat.le_antisymm (longest₂ _ (List.mem_map_of_mem rowMember₁) matches₁)
+      (longest₁ _ (List.mem_map_of_mem rowMember₂) matches₂)
+  have convert₁ : UScalar.ofNat gw₁.toNat (by have := gw₁.isLt; change gw₁.toNat ≤ 4294967295; omega) =
+      row₁.gateway := by
+    apply UScalar.eq_of_val_eq
+    exact (congrArg BitVec.toNat gateway₁).symm
+  have convert₂ : UScalar.ofNat gw₂.toNat (by have := gw₂.isLt; change gw₂.toNat ≤ 4294967295; omega) =
+      row₂.gateway := by
+    apply UScalar.eq_of_val_eq
+    exact (congrArg BitVec.toNat gateway₂).symm
+  rw [convert₁, convert₂, Bool.eq_iff_iff]
+  exact ⟨clean.noBroadcastTie row₁ rowMember₁ row₂ rowMember₂ sameLength,
+    clean.noBroadcastTie row₂ rowMember₂ row₁ rowMember₁ sameLength.symm⟩
+
 private theorem addr4_natBytes4 (dst : U32) :
     addr4 (natBytes 4 dst.val) = dst.bv := by
   unfold addr4
@@ -102,15 +140,14 @@ private theorem hop4WithStatic_eq_of_not_direct (c : Config) (e4 : List Cidr4)
   simp only [hd, Bool.false_eq_true, ↓reduceIte]
   cases redir <;> cases sg <;> rfl
 
-/-- Exact positive alignment between `ConfiguredHop4 ... (some nh)` and
-`FirstHopWithStatic` under `IpNativeStaticRoutes4Clean`. -/
-theorem firstHopWithStatic_of_configuredHop4_some
+/-- A native IPv4 hop supplies the matching RFC first hop with an aligned route cache. -/
+theorem firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
     (hPaths : PathsInv c (redirOf s.host) paths)
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
     {now : U64} {src dst nh : U32} {tos : U8}
     (hHop : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos (some nh)) :
     FirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val
@@ -158,7 +195,7 @@ theorem firstHopWithStatic_of_configuredHop4_some
           have hmem := List.mem_of_find?_eq_some hfound
           have hpred := List.find?_some hfound
           simp only [decide_eq_true_eq] at hpred
-          obtain ⟨rs, rd, rt, rg, hr_eq, hkeq, _⟩ := hClean.noStaleDefault hr4 e hmem (by rw [hpred])
+          obtain ⟨rs, rd, rt, rg, hr_eq, hkeq, _⟩ := (noStale.resolve_left hr4) e hmem (by rw [hpred])
           have hkey_eq : k = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := hpred.symm.trans hkeq
           apply hno_red rs rd rt rg hr_eq
           have h1 := congrArg PathKey.source hkey_eq
@@ -208,16 +245,31 @@ theorem firstHopWithStatic_of_configuredHop4_some
             rw [hred_eq, Option.some.injEq, Prod.mk.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
             obtain ⟨rfl, rfl, rfl, rfl⟩ := h; exact hmatch) hEq.symm
 
-/-- Exact negative alignment between `ConfiguredHop4 ... none` (at `tos = 0`) and
-`¬ ∃ hop, FirstHopWithStatic ... hop` under `IpNativeStaticRoutes4Clean`. -/
-theorem no_firstHopWithStatic_of_configuredHop4_none
+/-- The prepare invariant supplies the route-cache condition for a positive first-hop result. -/
+theorem firstHopWithStatic_of_configuredHop4_some
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {paths : HostPaths}
+    (hPaths : PathsInv c (redirOf s.host) paths)
+    (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
+    {now : U64} {src dst nh : U32} {tos : U8}
+    (hHop : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst tos (some nh)) :
+    FirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val
+      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 nh.val) :=
+  firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4 hPaths hClean.noStaleRoute4 hHop
+
+/-- An absent native IPv4 hop excludes an RFC first hop when active
+longest-prefix matches agree on broadcast legality for the same lookup. -/
+theorem no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
     (hPaths : PathsInv c (redirOf s.host) paths)
     (hRedir : RedirUsable e4 c (redirOf s.host))
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) paths)
+    (noTie : Routes4NoBcastTie e4 r4)
     {now : U64} {src dst : U32}
     (hNone : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst 0#u8 none) :
     ¬ ∃ hop, FirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val
@@ -263,7 +315,7 @@ theorem no_firstHopWithStatic_of_configuredHop4_none
       have hmem := List.mem_of_find?_eq_some found
       have hpred := List.find?_some found
       simp only [decide_eq_true_eq] at hpred
-      obtain ⟨rs, rd, rt, rg, hr_eq, hkeq, _⟩ := hClean.noStaleDefault hr4 e hmem (by rw [hpred])
+      obtain ⟨rs, rd, rt, rg, hr_eq, hkeq, _⟩ := (noStale.resolve_left hr4) e hmem (by rw [hpred])
       have hkey_eq : k = ⟨false, natBytes 4 rs.val, natBytes 4 rd.val, rt.val⟩ := hpred.symm.trans hkeq
       apply hno_red_match rs rd rt rg hr_eq
       have h1 := congrArg PathKey.source hkey_eq
@@ -286,21 +338,15 @@ theorem no_firstHopWithStatic_of_configuredHop4_none
           cases hb : bcastHop4 e4 gw with
           | true => rfl
           | false => simp [hb] at hfb_none
-        obtain ⟨sr1, hsr1_mem, hsr1_m, hsr1_gw, hsr1_max⟩ := hlpm
-        obtain ⟨sr2, hsr2_mem, hsr2_m, hsr2_gw, hsr2_max⟩ := matched
-        obtain ⟨r1, hr1_mem, rfl⟩ := List.mem_map.mp hsr1_mem
-        obtain ⟨r2, hr2_mem, rfl⟩ := List.mem_map.mp hsr2_mem
-        have hlen_eq : r1.prefix_len = r2.prefix_len := by
-          have h1 := hsr1_max _ (List.mem_map_of_mem hr2_mem) hsr2_m
-          have h2 := hsr2_max _ (List.mem_map_of_mem hr1_mem) hsr1_m
-          exact UScalar.eq_of_val_eq (by dsimp only at h1 h2; omega)
-        have hgw1_eq : r1.gateway = gw := UScalar.eq_of_val_eq (by
-          have := congrArg BitVec.toNat hsr1_gw; simpa using this)
-        have hbc2 : bcastHop4 e4 r2.gateway = true :=
-          hClean.noBroadcastTie r1 hr1_mem r2 hr2_mem hlen_eq (hgw1_eq ▸ hbc1)
-        have hgw2_nat : gw'.toNat = r2.gateway.val := by rw [← hsr2_gw]; rfl
-        rw [hgw2_nat] at legal
-        exact illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hdf r2.gateway hbc2 legal
+        have agrees := noTie dst.bv now.val gw.bv gw' hlpm matched
+        have convert : (UScalar.ofNat gw.bv.toNat
+            (by have bound := gw.bv.isLt; change gw.bv.toNat ≤ 4294967295; omega) : U32) = gw := by
+          apply UScalar.eq_of_val_eq
+          simp
+        rw [convert, hbc1] at agrees
+        let selected : U32 := UScalar.ofNat gw'.toNat
+          (by have bound := gw'.isLt; change gw'.toNat ≤ 4294967295; omega)
+        exact illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hdf selected agrees.symm legal
     | byDefault g _ _ noStatic listed _ legal =>
       have hnoS : LongestPrefixRoute4 (staticRoutes4Of r4) dst.bv now.val none := by
         simpa [k, toSpecRoute4_map_eq, addr4_natBytes4] using noStatic
@@ -322,6 +368,22 @@ theorem no_firstHopWithStatic_of_configuredHop4_none
             simpa [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg0] using listed
           rw [hgeq] at legal
           exact illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hdf c.gateway4 hbc legal
+
+/-- The prepare invariant supplies the cache and active-route agreement needed by the negative first-hop result. -/
+theorem no_firstHopWithStatic_of_configuredHop4_none
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {paths : HostPaths}
+    (hPaths : PathsInv c (redirOf s.host) paths)
+    (hRedir : RedirUsable e4 c (redirOf s.host))
+    (hClean : IpNativeStaticRoutes4Clean e4 r4 s paths)
+    {now : U64} {src dst : U32}
+    (hNone : ConfiguredHop4 c e4 r4 (redirOf s.host) now src dst 0#u8 none) :
+    ¬ ∃ hop, FirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 paths now.val
+      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, 0⟩ hop :=
+  no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie hPaths hRedir
+    hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie hNone
 
 /-- The IPv4 path key read from wire bytes carrying `d` equals `key4Datagram d`. -/
 theorem key4_of_carries4 {d : Ipv4Datagram} {f : StackBoundary.Frame}
@@ -353,9 +415,9 @@ theorem key4_of_carries4 {d : Ipv4Datagram} {f : StackBoundary.Frame}
       congr 1
   · cases hm
 
-/-- When every local IPv4 address has `ConfiguredHop4 ... none` under
-`IpNativeStaticRoutes4Clean`, no `Expire4ReplyOk` reply list exists. -/
-theorem no_expire4ReplyOk_of_all_none
+/-- A legal IPv4 expiry response is impossible when each local source has
+no native hop and the active longest-prefix route choices agree. -/
+theorem no_expire4ReplyOk_of_all_none_of_noBcastTie
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
@@ -363,7 +425,8 @@ theorem no_expire4ReplyOk_of_all_none
     (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
+    (noTie : Routes4NoBcastTie e4 r4)
     {eff : U64} {srcU : U32} {z : Host.Zero}
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hall_none : ∀ e ∈ e4, ConfiguredHop4 c e4 r4 (redirOf s.host) eff e.address srcU 0#u8 none) :
@@ -405,12 +468,28 @@ theorem no_expire4ReplyOk_of_all_none
     have hgw : s.host.redirect4_gw = rg := by
       unfold redirOf at hr; simp [hset] at hr; exact hr.2.2.2
     rw [← hgw]; exact hinv.redirGateway hset
-  exact no_firstHopWithStatic_of_configuredHop4_none hinv.paths hRedirUsable hClean
+  exact no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie hinv.paths hRedirUsable noStale noTie
     (hall_none e_src he_mem) ⟨f0.nextHop, hf0_fh⟩
 
-/-- Exact `Expire4ReplyOk` witness for a queued native ICMPv4 Time Exceeded reply
-frame `[f]` under `IpNativeStaticRoutes4Clean` across all `68..65535` MTUs. -/
-theorem expire4ReplyOk_of_queued_te
+/-- The stronger prepare invariant excludes an expiry response when no local source has a hop. -/
+theorem no_expire4ReplyOk_of_all_none
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
+    {eff : U64} {srcU : U32} {z : Host.Zero}
+    (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
+    (hall_none : ∀ e ∈ e4, ConfiguredHop4 c e4 r4 (redirOf s.host) eff e.address srcU 0#u8 none) :
+    ¬ ∃ fs, Expire4ReplyOk c₀ (st.hostConfig c₀ g4 g6) st.routes4 st.routes6 st.q.paths eff.val z fs :=
+  no_expire4ReplyOk_of_all_none_of_noBcastTie hHost hR4Eq hR6Eq hinv
+    hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie hsrc_bv hall_none
+
+/-- Exact IPv4 expiry response for a queued native frame with an aligned route cache. -/
+theorem expire4ReplyOk_of_queued_te_of_noStaleRoute4
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {g4 : List U32} {g6 : List U128}
@@ -418,7 +497,7 @@ theorem expire4ReplyOk_of_queued_te
     (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
-    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
+    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     {eff : U64} {from_ dstU srcU nh : U32} {z : Host.Zero} {quote : Slice U8}
     {f : StackBoundary.Frame} {out : Ipv4Datagram}
     (hloc_f : IsLocal4 e4 from_) (hloc_d : IsLocal4 e4 dstU)
@@ -523,20 +602,63 @@ theorem expire4ReplyOk_of_queued_te
   have hfh_f : FirstHopWithStatic (hostOf c e4 e6 g4 g6) r4 r6 st.q.paths eff.val
       (Whole.key4 f.bytes) f.nextHop := by
     rw [hkey_f, hfnh]
-    exact firstHopWithStatic_of_configuredHop4_some hinv.paths hClean hConf
+    exact firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4 hinv.paths noStale hConf
   refine ⟨by simp, out, .timeExceeded 1 (wire quote.val), by rw [hHost]; exact herr_resp,
     by rw [hHost]; exact hcar_rep, fun g hg => ?_⟩
   simp only [List.mem_singleton] at hg; subst hg
   exact ⟨by rw [← hMtu]; exact hflen_le_mtu, hftos, by rw [hHost, hR4Eq, hR6Eq]; exact hfh_f⟩
 
+/-- The prepare invariant supplies the route-cache condition for the queued IPv4 expiry response. -/
+theorem expire4ReplyOk_of_queued_te
+    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {st : IpEvolvedState}
+    (hHost : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6)
+    (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
+    {eff : U64} {from_ dstU srcU nh : U32} {z : Host.Zero} {quote : Slice U8}
+    {f : StackBoundary.Frame} {out : Ipv4Datagram}
+    (hloc_f : IsLocal4 e4 from_) (hloc_d : IsLocal4 e4 dstU)
+    (haddr_z : Addressed4 (hostOf { c with mtu := 1280#usize } e4 e6 g4 g6) z.invoking .unicast)
+    (htrust : V4HeaderTrusted z.invoking)
+    (hfo0 : v4FragmentOffset z.invoking = 0) (hmf1 : v4MF z.invoking = true)
+    (hlg_f : z.linkGroup = false)
+    (hdst_hdr : destination4 z.header = destination4 z.invoking)
+    (hsrc_inv_u : source4 z.invoking = natBytes 4 srcU.val)
+    (hdst_inv_u : destination4 z.invoking = natBytes 4 dstU.val)
+    (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
+    (hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv)
+    (hs24_nz : srcU.val / 2 ^ 24 ≠ 0)
+    (hno_icmp_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
+      icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false)
+    (hquote_w_8 : wire quote.val = z.invoking.take (v4HeaderLen z.invoking + 8))
+    (hConf : ConfiguredHop4 c e4 r4 (redirOf s.host) eff from_ srcU 0#u8 (some nh))
+    (hfnh : f.nextHop = natBytes 4 nh.val) (hftos : f.tos = 0) (hflen_le_mtu : f.bytes.length ≤ c.mtu.val)
+    (hcar : Carries4 out f) (hwh : Ipv4Whole out)
+    (htos_o : out.header.tos.toNat = 0) (httl_o : out.header.ttl.toNat = c.hop_limit.val)
+    (hpr_o : out.header.protocol.toNat = 1) (hsrc_o : out.header.src = from_.bv)
+    (hdst_o : out.header.dst = srcU.bv) (hx_o : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
+    Expire4ReplyOk c₀ (st.hostConfig c₀ g4 g6) st.routes4 st.routes6 st.q.paths eff.val z [f] :=
+  expire4ReplyOk_of_queued_te_of_noStaleRoute4 hHost hMtu hR4Eq hR6Eq hinv hClean.noStaleRoute4
+    hloc_f hloc_d haddr_z htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
+    hno_icmp_err hquote_w_8 hConf hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o hsrc_o hdst_o hx_o
+
 end NativePrepareRoutes4
 
 #print axioms IpNativeStaticRoutes4Clean.of_empty
 #print axioms IpNativeStaticRoutes4Clean.of_same_redir_routes
+#print axioms IpNativeStaticRoutes4Clean.noStaleRoute4
+#print axioms firstHopWithStatic_of_configuredHop4_some_of_noStaleRoute4
 #print axioms firstHopWithStatic_of_configuredHop4_some
+#print axioms IpNativeStaticRoutes4Clean.toRoutes4NoBcastTie
+#print axioms no_firstHopWithStatic_of_configuredHop4_none_of_noBcastTie
 #print axioms no_firstHopWithStatic_of_configuredHop4_none
 #print axioms key4_of_carries4
+#print axioms no_expire4ReplyOk_of_all_none_of_noBcastTie
 #print axioms no_expire4ReplyOk_of_all_none
+#print axioms expire4ReplyOk_of_queued_te_of_noStaleRoute4
 #print axioms expire4ReplyOk_of_queued_te
 
 end StackGlue.Poll

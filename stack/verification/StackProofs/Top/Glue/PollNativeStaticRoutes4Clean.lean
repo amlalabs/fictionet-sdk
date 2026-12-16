@@ -52,33 +52,6 @@ theorem IpNativeStaticRoutes4Clean.after_wrap4
       simpa only [Option.some.injEq, Prod.mk.injEq] using found
     simp [redirectPathKey, key] at kept
 
-/-- The prepare invariant implies agreement on broadcast classification
-for longest-prefix matches to the same destination at the same clock. -/
-theorem IpNativeStaticRoutes4Clean.toRoutes4NoBcastTie
-    {e4 : List Cidr4} {r4 : List routes.Route4}
-    {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (clean : IpNativeStaticRoutes4Clean e4 r4 s paths) : Routes4NoBcastTie e4 r4 := by
-  intro dst now gw₁ gw₂ first second
-  obtain ⟨route₁, member₁, matches₁, gateway₁, longest₁⟩ := first
-  obtain ⟨route₂, member₂, matches₂, gateway₂, longest₂⟩ := second
-  obtain ⟨row₁, rowMember₁, rfl⟩ := List.mem_map.mp member₁
-  obtain ⟨row₂, rowMember₂, rfl⟩ := List.mem_map.mp member₂
-  have sameLength : row₁.prefix_len = row₂.prefix_len := by
-    apply UScalar.eq_of_val_eq
-    exact Nat.le_antisymm (longest₂ _ (List.mem_map_of_mem rowMember₁) matches₁)
-      (longest₁ _ (List.mem_map_of_mem rowMember₂) matches₂)
-  have convert₁ : UScalar.ofNat gw₁.toNat (by have := gw₁.isLt; change gw₁.toNat ≤ 4294967295; omega) =
-      row₁.gateway := by
-    apply UScalar.eq_of_val_eq
-    exact (congrArg BitVec.toNat gateway₁).symm
-  have convert₂ : UScalar.ofNat gw₂.toNat (by have := gw₂.isLt; change gw₂.toNat ≤ 4294967295; omega) =
-      row₂.gateway := by
-    apply UScalar.eq_of_val_eq
-    exact (congrArg BitVec.toNat gateway₂).symm
-  rw [convert₁, convert₂, Bool.eq_iff_iff]
-  exact ⟨clean.noBroadcastTie row₁ rowMember₁ row₂ rowMember₂ sameLength,
-    clean.noBroadcastTie row₂ rowMember₂ row₁ rowMember₁ sameLength.symm⟩
-
 /-- Reuse the prepare invariant at configured arrival, with the separate
 gateway, Redirect, and monotone-clock conditions from the arrival rule. -/
 theorem IpNativeStaticRoutes4Clean.arriveReady
@@ -116,7 +89,6 @@ theorem IpNativeStaticRoutes4Clean.cacheAfterSend_redirect
 #print axioms IpNativeStaticRoutes4Clean.cacheAfterSend_redirect
 #print axioms IpNativeStaticRoutes4Clean.of_commit
 #print axioms IpNativeStaticRoutes4Clean.after_wrap4
-#print axioms IpNativeStaticRoutes4Clean.toRoutes4NoBcastTie
 #print axioms IpNativeStaticRoutes4Clean.arriveReady
 
 end StackGlue.Poll
