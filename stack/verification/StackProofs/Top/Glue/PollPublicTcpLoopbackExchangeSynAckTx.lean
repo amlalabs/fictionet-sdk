@@ -214,6 +214,10 @@ structure BareIpLoopbackServerSynAckFields
   resend : after.incarnation.resend = .No
   keepAliveOwed : after.incarnation.keep_alive_owed = .No
   noTimerHold : after.incarnation.ecn.timer_hold = false
+  receiveShift : after.incarnation.agreed.receive_shift = 0#u8
+  sendMss : after.incarnation.agreed.send_mss = 1460#u64
+  reset : after.reset = .None
+
 /-- The send ring, flight, SACK scoreboard and RTT state read by the native
 sequence advancement on the server. -/
 structure BareIpLoopbackServerAckStorage (row : LoopbackTcpRow) : Prop where
@@ -842,7 +846,10 @@ theorem bare_ip_loopback_native_syn_ack_tx
       ackOwed := rfl
       resend := ?_
       keepAliveOwed := ?_
-      noTimerHold := hEcnHoldOff }
+      noTimerHold := hEcnHoldOff
+      receiveShift := ?_
+      sendMss := ?_
+      reset := ?_ }
     · change serverSeated.generation = _; rw [hSeatedEq]; exact hR.generation
     · change serverSeated.orphaned = _; rw [hSeatedEq]; exact hR.owned
     · change serverSeated.now = _; rw [hSeatedEq]; exact hR.now
@@ -887,6 +894,9 @@ theorem bare_ip_loopback_native_syn_ack_tx
     · change serverSeated.incarnation.congestion.recovery = _; rw [hSeatedEq]; exact hR.recovery
     · change serverSeated.incarnation.resend = _; rw [hSeatedEq]; exact hR.resend
     · change serverSeated.incarnation.keep_alive_owed = _; rw [hSeatedEq]; exact hR.keepAliveOwed
+    · change serverSeated.incarnation.agreed.receive_shift = _; rw [hSeatedEq]; exact hR.receiveShift
+    · change serverSeated.incarnation.agreed.send_mss = _; rw [hSeatedEq]; exact hR.sendMss
+    · change serverSeated.reset = _; rw [hSeatedEq]; exact hR.reset
   · intro input
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · change RingWf (bufLaw vecTcpStorageLaws) serverSeated.send_buffer
