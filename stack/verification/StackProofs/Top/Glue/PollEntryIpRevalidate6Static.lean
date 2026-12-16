@@ -1,9 +1,11 @@
 import IpLayer.Lemmas.Revalidate
+import IpLayer.Lemmas.NativeOwedCheck
 import IpLayer.Lemmas.Host.StaticRouteSelection
+import IpLayer.Lemmas.AnyIpOff
 
 /-! Exact deterministic native characterization of `routes.lookup6`,
-`Host.next_hop6_at`, `Host.revalidated_owed_hop`, and `Host.revalidate_owed6`
-when both the installed IPv6 static-route table and the pending ICMP FIFO are
+`Host.next_hop6_at`, `Host.revalidated_owed_hop`, and the IPv6 pass of
+`Host.revalidate_owed` with `any_ip` off, when both the installed IPv6 static-route table and the pending ICMP FIFO are
 nonempty. Accounts for installed IPv6 route order (earlier matching
 longest-prefix route wins ties), expiration at `max(now, host.now)`,
 retain/rewrite/drop, quote bytes, unaffected IPv4 frames, and exact host
@@ -394,11 +396,12 @@ private theorem revalidated_owed_hop_static_spec
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table)
+    (anyOff : host.config.any_ip = false)
     (place : Usize) (old : fictionet_core.addresses.Address) (now : U64)
     (packet : Slice U8) (decoded : Option fictionet_proto_ip.ipv6.Fixed)
     (read : icmp.Icmp.message_bytes mem host.icmp place = ok packet)
     (parse : fictionet_proto_ip.ipv6.fixed packet = ok decoded) :
-    Host.revalidated_owed_hop mem host place old now =
+    Host.revalidated_owed_hop mem host .V6 place old now =
       ok (match old with
       | .V4 octets => some (.V4 octets)
       | .V6 _ => decoded.bind fun header =>
@@ -410,42 +413,31 @@ private theorem revalidated_owed_hop_static_spec
             (addresses.val.take host.v6_len.val) header.destination).map
           (fun hop => .V6 (core.num.U128.to_be_bytes hop))
         else none) := by
-  unfold Host.revalidated_owed_hop
   cases old with
-  | V4 octets => simp only [bind_ok, ↓reduceIte]
+  | V4 octets => simp only [Host.revalidated_owed_hop]
   | V6 octets =>
-    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, read, parse]
+    simp only [Host.revalidated_owed_hop, Host.owed_hop6, read, bind_ok, parse]
     cases decoded with
     | none => simp only [Option.bind_none]
     | some header =>
       simp only [Option.bind_some]
-      by_cases unspecified : header.source = 0#u128 ∧ header.destination = mld.ALL_MLDV2_ROUTERS
-      · rw [ite_eq_left (Or.inl unspecified)]
-        have special : (if header.source = 0#u128
-            then ok (header.destination = mld.ALL_MLDV2_ROUTERS) else ok false : Result Bool) = ok true := by
-          simp [unspecified.1, unspecified.2]
-        rw [special, bind_ok]; simp only [↓reduceIte]
-        exact next_hop6_at_static_exact mem host addresses table addressRead addressFits tableRead
-          header.destination now
-      · have ordinary : (if header.source = 0#u128
-          then ok (header.destination = mld.ALL_MLDV2_ROUTERS) else ok false : Result Bool) = ok false := by
-          by_cases zero : header.source = 0#u128
-          · have notMld : header.destination ≠ mld.ALL_MLDV2_ROUTERS := fun d => unspecified ⟨zero, d⟩
-            simp [zero, notMld]
-          · simp [zero]
-        rw [ordinary, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte, unspecified, false_or]
-        obtain ⟨held, heldRun, heldExact⟩ :=
-          ok_of_spec (holds6_spec mem host addresses addressRead addressFits header.source)
-        rw [heldRun, bind_ok, ← heldExact]
+      have routed := next_hop6_at_static_exact mem host addresses table addressRead addressFits tableRead
+        header.destination now
+      obtain ⟨held, heldRun, heldExact⟩ :=
+        ok_of_spec (holds6_spec mem host addresses addressRead addressFits header.source)
+      have sends : Host.sends_from6 mem host header.source = ok held := by
+        unfold Host.sends_from6
+        rw [heldRun, bind_ok]
         cases held with
-        | false => simp only [Bool.false_eq_true, ↓reduceIte]
-        | true =>
-          simp only [↓reduceIte]
-          exact next_hop6_at_static_exact mem host addresses table addressRead addressFits tableRead
-            header.destination now
+        | true => rfl
+        | false => exact IpLayerAnyIpOff.any_ip_ours6_off mem host header.source anyOff
+      by_cases source : header.source = 0#u128 <;>
+        by_cases routers : header.destination = mld.ALL_MLDV2_ROUTERS <;>
+        cases held <;>
+        simp_all
 
 /-- Exact per-frame native `Host.revalidated_owed_hop` specification without
-requiring `host.routes6_len = 0`. -/
+requiring `host.routes6_len = 0`, with `any_ip` off. -/
 theorem revalidated_frame6_static_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -453,6 +445,7 @@ theorem revalidated_frame6_static_spec
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table)
+    (anyOff : host.config.any_ip = false)
     (ms : Slice icmp.Message) (bs : Slice U8)
     (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref host.icmp.queue = ok ms)
     (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref host.icmp.bytes = ok bs)
@@ -462,7 +455,7 @@ theorem revalidated_frame6_static_spec
     (slot : Usize) (active : slot.val < host.icmp.count.val) (message : icmp.Message)
     (metadata : ms.val[slot.val]? = some message) (size : message.len.val ≤ host.icmp.size.val)
     (now : U64) : ∃ chosen,
-      Host.revalidated_owed_hop mem host slot message.hop now = ok chosen ∧
+      Host.revalidated_owed_hop mem host .V6 slot message.hop now = ok chosen ∧
       let packet := frameAt message bs host.icmp.size.val slot.val
       chosen.map (fun hop => { packet with nextHop := addrOf hop }) =
         revalidate_frame6_static host.config.gateway6 (addresses.val.take host.v6_len.val)
@@ -474,7 +467,7 @@ theorem revalidated_frame6_static_spec
     have length : packet.nextHop.length = 4 := by
       rw [nextHop, family]; simp only [addrOf, wire_length, octets.property]; rfl
     refine ⟨some (.V4 octets), ?_, ?_⟩
-    · simp only [Host.revalidated_owed_hop, bind_ok, ↓reduceIte]
+    · simp only [Host.revalidated_owed_hop]
     · change (some { packet with nextHop := addrOf (.V4 octets) }) =
         revalidate_frame6_static _ _ _ _ packet
       simp only [revalidate_frame6_static, length, ↓reduceIte]
@@ -488,7 +481,7 @@ theorem revalidated_frame6_static_spec
     let cfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
     obtain ⟨decoded, parse, parsed⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read cfg saved)
     have run := revalidated_owed_hop_static_spec mem host addresses table addressRead addressFits
-      tableRead slot (.V6 octets) now saved decoded read parse
+      tableRead anyOff slot (.V6 octets) now saved decoded read parse
     refine ⟨_, run, ?_⟩
     change Option.map (fun hop => { packet with nextHop := addrOf hop }) _ = revalidate_frame6_static _ _ _ _ packet
     simp only [revalidate_frame6_static, length, ↓reduceIte]
@@ -513,118 +506,7 @@ theorem revalidated_frame6_static_spec
         | some hop => simp only [Option.map_some, (addrOf_v6 hop).2]
       · simp only [Option.map_none]
 
-/-- Postcondition for `Host.revalidate_owed6_loop` with arbitrary installed IPv6 static routes. -/
-structure RevalidateLoopStaticPost
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (addresses : Slice Cidr6) (table : Slice routes.Route6) (now : U64)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (pre unread : List StackBoundary.Frame)
-    (kept index : Usize) (metadata : Ms) (bytes : Mb) (len : Usize) : Prop where
-  run : revalidateLoop mem host now kept index =
-          ok (metadata, bytes, host.icmp.count, host.icmp.size, host.icmp.start, len)
-  owes : Owes mem { host.icmp with queue := metadata, bytes := bytes, len := len }
-          (pre ++ unread.filterMap (revalidate_frame6_static host.config.gateway6
-            (addresses.val.take host.v6_len.val) (table.val.take host.routes6_len.val) now))
-
-/-- Strong-induction specification of `Host.revalidate_owed6_loop` without `routes6_len = 0`. -/
-theorem revalidate_loop_static_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
-    (addresses : Slice Cidr6) (table : Slice routes.Route6) (now : U64) :
-    ∀ (remaining : Nat) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-      (pre unread : List StackBoundary.Frame) (kept index : Usize),
-      host.icmp.len.val - index.val ≤ remaining →
-      kept.val = pre.length → Part mem host.icmp index.val pre unread →
-      host.icmp.count.val + host.icmp.count.val ≤ Usize.max →
-      mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses →
-      host.v6_len.val ≤ addresses.length →
-      mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table →
-      ∃ (metadata : Ms) (bytes : Mb) (len : Usize),
-        RevalidateLoopStaticPost mem addresses table now host pre unread kept index metadata bytes len := by
-  intro remaining; induction remaining using Nat.strong_induction_on with
-  | h remaining ih =>
-    intro host pre unread kept index fuel keptLength part countBound addressRead addressFits tableRead
-    obtain ⟨ms, bs, hms, hbs, messageRoom, byteRoom, slotsPre, slotsUnread⟩ := part.arenas
-    have positive := part.count_pos; have start := part.start_lt; have lenLe := part.len_le
-    have arenaBound := part.arena_bound; have size := part.size_le_u32; have keptLe := part.pre_le
-    have cursorEnd := part.cursor_end
-    by_cases active : index < host.icmp.len
-    · have activeNat : index.val < host.icmp.len.val := active
-      cases unread with
-      | nil => simp at cursorEnd; omega
-      | cons packet post =>
-        simp only [List.length_cons] at cursorEnd
-        obtain ⟨sourceSlot, sourceRun, source⟩ := place_spec mem host.icmp index start (by omega) countBound
-        obtain ⟨message, metadata, fits, packetEq⟩ := slotsUnread 0 (by simp)
-        simp only [List.getElem_cons_zero, Nat.add_zero] at metadata packetEq; rw [← source] at metadata packetEq
-        have sourceFits : sourceSlot.val < host.icmp.count.val := by rw [source]; exact Nat.mod_lt _ positive
-        have indexFits : sourceSlot.val < ms.val.length := by simp only [Slice.length] at messageRoom; omega
-        obtain ⟨m, read, stored⟩ := ok_of_spec (Slice.index_usize_spec ms sourceSlot (by omega))
-        have readMessage : Slice.index_usize ms sourceSlot = ok message := by
-          rw [List.getElem?_eq_getElem indexFits, Option.some.injEq] at metadata
-          exact read.trans (congrArg ok (stored.trans metadata))
-        obtain ⟨hop, choose, mapped⟩ := revalidated_frame6_static_spec mem host addresses table
-          addressRead addressFits tableRead ms bs hms hbs messageRoom byteRoom arenaBound
-          sourceSlot sourceFits message metadata fits now
-        rw [← packetEq] at mapped
-        obtain ⟨next, nextRun, nextValue⟩ := ok_of_spec (UScalar.add_spec (x := index) (y := 1#usize)
-          (by have one : (1#usize).val = 1 := rfl; rw [UScalar.max_USize_eq]; omega))
-        have nextCursor : next.val = index.val + 1 := nextValue
-        have nextFuel : host.icmp.len.val - next.val < remaining := by omega
-        cases hop with
-        | none =>
-          have after : Part mem host.icmp next.val pre post := by
-            refine ⟨positive, start, lenLe, arenaBound, size, by omega, by omega,
-              ⟨ms, bs, ⟨hms, hbs, messageRoom, byteRoom, slotsPre, ?_⟩⟩⟩
-            intro j inside; obtain ⟨m, read, fits, frame⟩ := slotsUnread (j + 1) (by simp; omega)
-            rw [nextCursor, show index.val + 1 + j = index.val + (j + 1) by omega]
-            exact ⟨m, read, fits, by simpa using frame⟩
-          obtain ⟨updated, payload, count, hloopPost⟩ := ih _ nextFuel host pre post kept next
-            (Nat.le_refl _) keptLength after countBound addressRead addressFits tableRead
-          refine ⟨updated, payload, count, { run := ?_, owes := ?_ }⟩
-          · unfold revalidateLoop; rw [Host.revalidate_owed6_loop]
-            simp only [active, ↓reduceIte, sourceRun, bind_ok, hms, readMessage, choose, nextRun]; exact hloopPost.run
-          · simpa only [List.filterMap_cons, ← mapped, Option.map_none] using hloopPost.owes
-        | some nextHop =>
-          let retained := { packet with nextHop := addrOf nextHop }
-          obtain ⟨targetSlot, targetRun, target⟩ := place_spec mem host.icmp kept start (by omega) countBound
-          have before : Part mem host.icmp index.val pre (packet :: post) :=
-            ⟨positive, start, lenLe, arenaBound, size, keptLe, by simpa using cursorEnd,
-              ⟨ms, bs, ⟨hms, hbs, messageRoom, byteRoom, slotsPre, slotsUnread⟩⟩⟩
-          obtain ⟨moved, payload, moveRun, movedPart⟩ := compact_front_spec mem laws host.icmp
-            pre packet post kept index sourceSlot targetSlot keptLength before source target
-          let afterMove : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { host.icmp with queue := moved, bytes := payload }
-          have targetPrefix : targetSlot.val = (afterMove.start.val + pre.length) % afterMove.count.val := by
-            simpa only [afterMove, keptLength] using target
-          obtain ⟨updated, writeRun, partAfter⟩ := part_write_last_hop_spec mem laws afterMove
-            (index.val + 1) pre packet post movedPart targetSlot targetPrefix nextHop
-          let after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { host with icmp := { afterMove with queue := updated } }
-          obtain ⟨keptNext, keptRun, keptValue⟩ := ok_of_spec (UScalar.add_spec (x := kept) (y := 1#usize)
-            (by have one : (1#usize).val = 1 := rfl; rw [UScalar.max_USize_eq]; omega))
-          have keptNextLength : keptNext.val = (pre ++ [retained]).length := by simp; omega
-          have nextPart : Part mem after.icmp next.val (pre ++ [retained]) post := by
-            change Part mem { afterMove with queue := updated } next.val (pre ++ [retained]) post; rw [nextCursor]; exact partAfter
-          obtain ⟨updatedMeta, octets, len, hloopPost⟩ := ih _ nextFuel after (pre ++ [retained]) post
-            keptNext next (Nat.le_refl _) keptNextLength nextPart countBound addressRead addressFits tableRead
-          refine ⟨updatedMeta, octets, len, { run := ?_, owes := ?_ }⟩
-          · unfold revalidateLoop; rw [Host.revalidate_owed6_loop]
-            simp only [active, ↓reduceIte, sourceRun, bind_ok, hms, readMessage, choose, targetRun, moveRun, keptRun, nextRun]
-            obtain ⟨arena, _, harenas⟩ := movedPart.arenas
-            have targetFits : targetSlot.val < arena.length := by
-              rw [target]; exact lt_of_lt_of_le (Nat.mod_lt _ positive) harenas.message_room
-            obtain ⟨writeArena, writable, _⟩ := laws.mutM moved arena harenas.messages_ref
-            obtain ⟨⟨stored, writePlace⟩, positioned, _, _⟩ := ok_of_spec (Slice.index_mut_usize_spec arena targetSlot targetFits)
-            simp only [afterMove, writable, positioned, bind_ok, uncurry_apply_pair, Result.ok.injEq] at writeRun
-            simp only [writable, positioned, bind_ok, uncurry_apply_pair, writeRun]; exact hloopPost.run
-          · simpa only [List.filterMap_cons, ← mapped, Option.map_some, List.append_assoc, List.singleton_append, retained] using hloopPost.owes
-    · have empty : unread = [] := by
-        apply List.eq_nil_of_length_eq_zero; have beyond : host.icmp.len.val ≤ index.val := Nat.le_of_not_gt active; omega
-      subst unread
-      refine ⟨host.icmp.queue, host.icmp.bytes, kept, { run := ?_, owes := ?_ }⟩
-      · unfold revalidateLoop; rw [Host.revalidate_owed6_loop]; simp only [active, ↓reduceIte]
-      · simp only [List.filterMap_nil, List.append_nil]
-        exact ⟨positive, start, by show kept.val ≤ host.icmp.count.val; omega, arenaBound, size,
-          keptLength.symm, ms, bs, hms, hbs, messageRoom, byteRoom, slotsPre⟩
-
-/-- Exact postcondition of `Host.revalidate_owed6` with arbitrary installed
+/-- Exact postcondition of the IPv6 pass of `Host.revalidate_owed` with arbitrary installed
 IPv6 static routes: only `host.icmp` changes (`icmp_only`), ring geometry is
 preserved, and `updated.icmp` owes the exact ordered FIFO at `max(now, host.now)`. -/
 structure RevalidatedOwed6Static
@@ -632,7 +514,7 @@ structure RevalidatedOwed6Static
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
     (addresses : Slice Cidr6) (table : Slice routes.Route6)
     (fs : List StackBoundary.Frame) (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  revalidate_eq : Host.revalidate_owed6 mem host now = ok updated
+  revalidate_eq : Host.revalidate_owed mem host now .V6 = ok updated
   icmp_only : updated = { host with icmp := updated.icmp }
   count_eq : updated.icmp.count = host.icmp.count
   size_eq : updated.icmp.size = host.icmp.size
@@ -642,7 +524,7 @@ structure RevalidatedOwed6Static
       (addresses.val.take host.v6_len.val) (table.val.take host.routes6_len.val)
       (core.cmp.impls.OrdU64.max now host.now)))
 
-/-- Exact native `Host.revalidate_owed6` theorem under the existing storage and
+/-- Exact theorem for the IPv6 pass of `Host.revalidate_owed`, `any_ip` off, under the existing storage and
 bounds assumptions, without requiring `host.routes6_len = 0`. -/
 theorem revalidate_owed6_static_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
@@ -651,27 +533,21 @@ theorem revalidate_owed6_static_spec
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length)
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table)
+    (anyOff : host.config.any_ip = false)
     (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
       RevalidatedOwed6Static mem host now addresses table fs updated := by
-  obtain ⟨ms, bs, arenas⟩ := owed.slices
-  have initial : Part mem host.icmp (0#usize).val [] fs :=
-    ⟨owed.count_pos, owed.start_lt, owed.len_le, owed.arena_bound, owed.size_le, by simp,
-      by simpa using owed.frames_len,
-      ⟨ms, bs, ⟨arenas.queue_ref, arenas.bytes_ref, arenas.message_room, arenas.byte_room,
-        fun _ inside => by simp at inside, fun j inside => by simpa using arenas.slots j inside⟩⟩⟩
-  let effectiveNow := core.cmp.impls.OrdU64.max now host.now
-  obtain ⟨metadata, bytes, kept, hloopPost⟩ := revalidate_loop_static_spec mem laws
-    addresses table effectiveNow host.icmp.len.val host [] fs 0#usize 0#usize
-    (by simp) (by simp) initial countBound addressRead addressFits tableRead
-  refine ⟨{ host with icmp := { host.icmp with queue := metadata, bytes := bytes, len := kept } },
-    { revalidate_eq := ?_, icmp_only := rfl, count_eq := rfl, size_eq := rfl, start_eq := rfl,
-      owes := ?_ }⟩
-  · unfold Host.revalidate_owed6; simp only [lift, bind_ok]
-    have hrun := hloopPost.run; unfold revalidateLoop at hrun; rw [hrun]
-    simp only [bind_ok, uncurry_apply_pair]
-  · simpa only [List.nil_append] using hloopPost.owes
+  obtain ⟨updated, run, frame, count, size, start, owes⟩ := native_revalidate_owed_checked mem laws
+    host now .V6 (revalidate_frame6_static host.config.gateway6 (addresses.val.take host.v6_len.val)
+      (table.val.take host.routes6_len.val) (core.cmp.impls.OrdU64.max now host.now))
+    (fun other same ms bs slot message hms hbs room bytes arena active stored fits => by
+      rw [same] at hms hbs room bytes arena active fits ⊢
+      exact revalidated_frame6_static_spec mem { host with icmp := other.icmp } addresses table
+        addressRead addressFits tableRead anyOff ms bs hms hbs room bytes arena slot active message
+        stored fits _)
+    fs owed countBound
+  exact ⟨updated, run, frame, count, size, start, owes⟩
 
 end StaticRevalidation
 
@@ -687,7 +563,6 @@ end StaticRevalidation
 #print axioms revalidate_frame6_static_eq_when_no_routes
 #print axioms revalidate_frame6_static_eq_when_no_addrs
 #print axioms revalidated_frame6_static_spec
-#print axioms revalidate_loop_static_spec
 #print axioms revalidate_owed6_static_spec
 
 end StackGlue.Poll
