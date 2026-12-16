@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryRoutesFactor
 import StackProofs.Top.Glue.PollEntryIpState
 import LinkLayer.Effect.Advance
 import IpLayer.Effect.Apply6
+import IpLayer.Effect.Configured
 
 /-! Fixed-configuration Link/IP preservation lemmas for `Stack.configure`
 (scoped explicitly to their necessary premises where no RFC model blocker
@@ -74,7 +75,7 @@ theorem ip_configure_fixed_keeps_inv {R MB : Usize}
     {now : U64} {addrs6 : Slice Cidr6} {router6 : U128}
     (hinv : IpInv (StackEffect.Tx.ipMem R MB) c e4 [] g4 g6 ip q)
     (hRedir : ip.host.redirect4_set = false)
-    (hPmtu4 : ip.host.has_pmtu4 = false)
+    (_hPmtu4 : ip.host.has_pmtu4 = false)
     (hIcmp : ip.host.icmp.len = 0#usize)
     (hSixLen : ip.host.six.len = 0#usize)
     (hAddrs6 : addrs6.val = [])
@@ -83,26 +84,13 @@ theorem ip_configure_fixed_keeps_inv {R MB : Usize}
     (hCfg6 : Ip.configure6 (StackEffect.Tx.ipMem R MB) ip1 now addrs6 router6 = ok ip2) :
     IpInv (StackEffect.Tx.ipMem R MB) c e4 [] g4 g6 ip2 q := by
   obtain ⟨w, rC⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) ip ip1 hCfg
-  obtain ⟨entries, view, hest, _, _⟩ := hinv.pmtu4
-  have hSlotRef := view.read
-  obtain ⟨s0, back0, hRef0, hMut0, hBackRef0⟩ := hinv.memLaws.lawP4 ip.host.pmtu4
-  have hPairEq : (w.slots, w.back) = (s0, back0) := Result.ok_injective (rC.cacheMut.symm.trans hMut0)
-  have hSlotsEq : w.slots = s0 := congrArg Prod.fst hPairEq
-  have hBackEq : w.back = back0 := congrArg Prod.snd hPairEq
-  have hPriorEq : w.slots = entries :=
-    hSlotsEq.trans (Result.ok_injective (hRef0.symm.trans hSlotRef))
-  obtain ⟨cleared4, hFill, hClearedLen, hEmpty4⟩ := Library.ok_of_spec
-    (core.slice.Slice.fill.spec PathMtu4.Insts.CoreCloneClone w.slots NO_PMTU4
-      (by change (ok NO_PMTU4 : Result PathMtu4) ⦃ e => e = NO_PMTU4 ⦄; simp))
-  have hClrEq : w.cleared = cleared4 := by
-    have := rC.cacheFill; rw [hFill, Result.ok.injEq] at this; exact this.symm
   have hMtuLo : 576 ≤ c.mtu.val := by simpa using hinv.cfgOk.mtu_ge
   have hMtuHi : c.mtu.val ≤ 65535 := hinv.cfgOk.mtu_le
   obtain ⟨m6, hm6Call, hm6Val⟩ := IpLayerPmtu.host_mtu6_spec (StackEffect.Tx.ipMem R MB)
-    (IpEffect.clearedHost ip.host (w.back w.cleared))
+    (IpEffect.clearedHost ip.host)
   have hm6Eq : w.mtu6 = m6 := by
     have := rC.mtu6Call; rw [hm6Call, Result.ok.injEq] at this; exact this.symm
-  have hHostMtu6Eq : IpLayerPmtu.hostMtu6 (IpEffect.clearedHost ip.host (w.back w.cleared)) =
+  have hHostMtu6Eq : IpLayerPmtu.hostMtu6 (IpEffect.clearedHost ip.host) =
       IpLayerPmtu.hostMtu6 ip.host := rfl
   have hm6Lo : 576 ≤ w.mtu6.val := by
     rw [hm6Eq, hm6Val, hHostMtu6Eq, ← hinv.pmax.mtu6_eq]
@@ -170,48 +158,7 @@ theorem ip_configure_fixed_keeps_inv {R MB : Usize}
       dataRoom := by rw [rC.outEq]; exact hinv.dataRoom
       reassemblyData4 := by rw [rC.outEq]; exact hinv.reassemblyData4
       pmtu := by rw [rC.outEq]; exact hinv.pmtu
-      pmtu4 := by
-        rw [rC.outEq]
-        refine ⟨cleared4, ⟨?_, ?_, by simp [IpEffect.clearedHost], ?_⟩, ?_, ?_, ?_⟩
-        · rw [hClrEq, hBackEq]; exact hBackRef0 cleared4 (hSlotsEq ▸ hClearedLen)
-        · rw [hClearedLen, hPriorEq]; exact view.fits
-        · intro _ row hmem
-          have hmem' := List.mem_of_mem_take hmem
-          rw [hEmpty4, List.mem_replicate] at hmem'
-          simp [hmem'.2, NO_PMTU4]
-        · rw [hest]
-          have hAllZero1 := view.empty hPmtu4
-          dsimp only [IpEffect.clearedHost]
-          simp only [IpLayerPmtu.ipv4CacheAtN]
-          congr 1 <;> (
-            funext idx
-            have h1 : (entries.val.take ip.host.path_mtu_entries.1.val)[idx]? = none ∨
-                ∃ e, (entries.val.take ip.host.path_mtu_entries.1.val)[idx]? = some e ∧
-                  e.mtu = 0#u16 := by
-              cases hg : (entries.val.take ip.host.path_mtu_entries.1.val)[idx]? with
-              | none => exact Or.inl rfl
-              | some e => exact Or.inr ⟨e, rfl, hAllZero1 e (List.mem_of_getElem? hg)⟩
-            have h2 : (cleared4.val.take ip.host.path_mtu_entries.1.val)[idx]? = none ∨
-                ∃ e, (cleared4.val.take ip.host.path_mtu_entries.1.val)[idx]? = some e ∧
-                  e.mtu = 0#u16 := by
-              cases hg : (cleared4.val.take ip.host.path_mtu_entries.1.val)[idx]? with
-              | none => exact Or.inl rfl
-              | some e =>
-                have hmem := List.mem_of_mem_take (List.mem_of_getElem? hg)
-                rw [hEmpty4, List.mem_replicate] at hmem
-                exact Or.inr ⟨e, rfl, by simp [hmem.2, NO_PMTU4]⟩
-            rcases h1 with h1 | ⟨e1, h1, hz1⟩
-            · rcases h2 with h2 | ⟨e2, h2, hz2⟩
-              · simp [h1, h2]
-              · simp [h1, h2, hz2]
-            · rcases h2 with h2 | ⟨e2, h2, hz2⟩
-              · simp [h1, h2, hz1]
-              · simp [h1, h2, hz1, hz2])
-        · intro row hmem
-          rw [hEmpty4, List.mem_replicate] at hmem
-          simp [hmem.2, NO_PMTU4]
-        · exact IpLayerPmtu.times4_of_unlearned (fun row hmem => by
-            rw [hEmpty4, List.mem_replicate] at hmem; simp [hmem.2, NO_PMTU4])
+      pmtu4 := by rw [rC.outEq]; exact hinv.pmtu4
       acquiring4 := by rw [rC.outEq]; exact hinv.acquiring4
       sixLen := by rw [rC.outEq]; exact hinv.sixLen
       six := by rw [rC.outEq]; exact hinv.six
@@ -220,7 +167,7 @@ theorem ip_configure_fixed_keeps_inv {R MB : Usize}
         exact ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
       holdNone := by rw [rC.outEq]; exact hinv.holdNone }
   unfold Ip.configure6 at hCfg6
-  have hLoopEmpty : Ip.configure6_loop addrs6 ip1.host.six 0#usize = ok (ip1.host.six, 0#usize) := by
+  have hLoopEmpty : Ip.configure6_loop addrs6 ip1.host.six ip1.host.six 0#usize = ok (ip1.host.six, 0#usize) := by
     rw [Ip.configure6_loop]
     have hLenZero : Slice.len addrs6 = 0#usize := by
       apply UScalar.eq_of_val_eq
@@ -241,7 +188,7 @@ theorem ip_configure_fixed_keeps_inv {R MB : Usize}
     simpa [hSixSame] using hCfg6
   obtain ⟨s6, hs6, _, _⟩ := hInv1.addr6
   obtain ⟨ip2', hPost⟩ := IpLayerSix.apply6_spec (StackEffect.Tx.ipMem R MB) hInv1.memLaws ip1 now
-    hInv1.sixLen hInv1.sixFit s6 hs6 hInv1.routes6Empty q.owed hInv1.owed hInv1.icmpCountHalf
+    hInv1.sixLen hInv1.sixFit s6 hs6 hInv1.routes6Empty hInv1.any_off q.owed hInv1.owed hInv1.icmpCountHalf
   have hEq2 : ip2 = ip2' := Result.ok_injective (hApp6.symm.trans hPost.run)
   subst hEq2
   have hZero6 : ip1.host.six.len = 0#usize := by rw [rC.outEq]; exact hSixLen
