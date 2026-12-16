@@ -1,9 +1,10 @@
 import StackProofs.Top.Glue.PollReach
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindNative
+import UdpLayer.Top.ResolutionBind
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open fictionet_interface_datagrams_with_ports
-open Machines Machines.Calls
+open Machines Machines.Calls UdpLayerSim UdpLayerTop UdpLayerRfc
 
 set_option autoImplicit false
 
@@ -116,6 +117,60 @@ theorem public_udp_checked_bind_reaches
     obtain ⟨admitted, actual, advanced⟩ := pollReach_selected_udp_bind (tick := tick) prior read' free ran'
     exact ⟨advanced, Or.inr ⟨slot, result, lookup, rfl, admitted, actual⟩⟩
 
+/-- The selected public bind advances the actual joined state and UDP call
+history together, including native ephemeral-draw refusals. -/
+theorem public_udp_checked_bind_reaches_with_history
+    {api : Api Layers Q A} {initial current : Layers} {before after : UdpSocks} {tick : U64}
+    {handle : sockets.UdpHandle} {endpoint : sockets.ListenEndpoint}
+    {answer : core.result.Result Unit sockets.udp.BindError}
+    {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {l h q tagged}
+    (metaLaw : Lawful (Memory).coreconvertAsRefSelf_MetaSliceMetaInst (Memory).coreconvertAsMutSelf_MetaSliceMetaInst)
+    (rows : RowsOk (Memory).fictionet_corelayerRowsSelf_RowsSocketInst)
+    (cfgOk : CfgOk cfg) (layerFacts : LayerFactsOf cfg facts)
+    (prior : PollReach tcp udp (SelectedApi api) initial current)
+    (related : current.upper.second = before.udp)
+    (model : ResolutionCallRel Memory cfg facts n before.udp l h q tagged)
+    (run : sockets.udp_calls.UdpSockets.bind udp before handle endpoint = ok (answer, after)) :
+    let reached := { current with upper := { current.upper with second := after.udp } }
+    PollReach tcp udp (SelectedApi api) initial reached ∧
+    ((after = before ∧ reached = current ∧ ResolutionCallRel Memory cfg facts n after.udp l h q tagged) ∨
+      ∃ slot layerAnswer q' events,
+        let rq : BindRequest := { address := endpoint.address, port := endpoint.port, remote := none }
+        let empty : Slice U8 := Slice.from [] (by simp)
+        sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot) ∧
+        answer = publicUdpBindResult layerAnswer ∧
+        (SelectedApi api).admits current (.inr (slot, rq)) ∧
+        (SelectedApi api).call current tick (.inr (slot, rq)) = ok (.inr layerAnswer, reached) ∧
+        ResolutionCallRel Memory cfg facts n after.udp (l ++ events)
+          (h ++ [.above (.call (.Bind rq, empty)),
+            .up (.answer (some (.Bound layerAnswer (boundHandle slot layerAnswer)), empty))]) q' tagged ∧
+        (q.ReportSlotSound → q'.ReportSlotSound)) := by
+  intro reached
+  obtain ⟨actualReach, outcome⟩ := public_udp_checked_bind_reaches (tick := tick) prior related run
+  refine ⟨actualReach, ?_⟩
+  rcases outcome with ⟨unchanged, state⟩ | ⟨slot, layerAnswer, readback, answerRead, admitted, actual⟩
+  · exact Or.inl ⟨unchanged, state, by rwa [unchanged]⟩
+  · right
+    let rq : BindRequest := { address := endpoint.address, port := endpoint.port, remote := none }
+    let empty : Slice U8 := Slice.from [] (by simp)
+    have free : Free (Memory).fictionet_corelayerRowsSelf_RowsSocketInst before.udp.rows slot := by
+      change ∃ row, (Memory).fictionet_corelayerRowsSelf_RowsSocketInst.row before.udp.rows slot =
+        ok (some row) ∧ row.port = 0#u16
+      rw [← related]
+      exact admitted
+    obtain ⟨nativeAnswer, nativeUdp, q', events, native, udpHistory, sound⟩ :=
+      model.bind_at metaLaw rows cfgOk layerFacts.host_addresses layerFacts.ephemeral
+        layerFacts.ephemeral_draw layerFacts.max_ports free rq empty
+    have sameCall : (SelectedApi api).call current tick (.inr (slot, rq)) =
+        ok (.inr nativeAnswer, { current with upper := { current.upper with second := nativeUdp } }) := by
+      simp [pollApiWithSelectedUdpBind, related, native]
+    obtain ⟨answerEq, reachedEq⟩ := Library.ok_pair_inj (sameCall.symm.trans actual)
+    cases answerEq
+    have sameUdp := congrArg (fun value : Layers => value.upper.second) reachedEq
+    exact ⟨slot, nativeAnswer, q', events, readback, answerRead, admitted, actual,
+      sameUdp ▸ udpHistory, sound⟩
+
+#print axioms public_udp_checked_bind_reaches_with_history
 #print axioms pollReach_with_selected_udp_bind
 #print axioms pollReach_selected_udp_bind
 #print axioms public_udp_checked_bind_reaches
