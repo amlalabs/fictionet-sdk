@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredRecover
+import StackProofs.Top.Glue.PollEntryIpCommit
 import StackProofs.Top.Glue.PollEntryIpRevalidate6Static
 import IpLayer.Top.Rfc.Hosts
 
@@ -12,9 +12,10 @@ Models the live post-`Stack.configure` IP host (`IpEvolvedState`, `IpEvolvedEv`,
 2. `.routed ev lookupNow sg4 sg6`: static-route-selected `Whole.Step` honoring live
    `LongestPrefixRoute4`/`LongestPrefixRoute6` at `lookupNow` (reducing to `FirstHop`
    when static routes are empty, and blocking fallback on broadcast static routers);
-3. `.commit gw4 gw6 e4' r4' r6' six'`: native `Stack.configure ... = ok (true, out)`
-   commit preserving revalidated ICMP obligations (`revalidate_frame6`) and live
-   reassemblies verbatim;
+3. `.commit change`: native `Stack.configure ... = ok (true, out)`, as the `IpCommit` it
+   makes. The learned path MTUs, the state of the IPv6 addresses that stay, the live
+   reassemblies, and a Redirect that still stands are kept; the owed messages are
+   rechecked on the new addresses and routes;
 4. `.configuredOut` / `.configuredOutUnsent`: native `Ip.emit` / `Ip.unsent` over both
    legacy IPv4 and static-route-queued owed ICMP frames;
 5. `.configuredExpire4`: native `v4.timed_out` expiry of retained IPv4 reassemblies,
@@ -200,8 +201,7 @@ inductive IpEvolvedEv where
   | routedWrap4 (ev : Whole.Ev) (lookupNow : Nat) (sg4 : Option U32)
       (redirBefore : Option (U32 × U32 × U8 × U32)) (evictedRedirect : Bool)
   | routedWrap6 (ev : Whole.Ev) (lookupNow : Nat) (sg6 : Option U128)
-  | commit (gw4 : U32) (gw6 : U128) (e4' : List Cidr4)
-      (r4' : List routes.Route4) (r6' : List routes.Route6) (six' : Whole.Six)
+  | commit (change : IpCommit)
   | configuredOut (now : Nat) (f : StackBoundary.Frame)
   | configuredOutUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
   | configuredExpire4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
@@ -316,14 +316,11 @@ def IpEvolvedStep (c₀ : Config) (g4 : List U32) (g6 : List U128)
             { st.q with paths := routedWrap6PathView st.q.paths } ev transient ∧
           q' = { transient with paths := { transient.paths with routes := st.q.paths.routes } }) ∧
         st' = { st with q := q' }
-  | .commit gw4 gw6 e4' r4' r6' six', st' =>
-      six'.held = [] ∧ six'.defaultRouter = routerOf gw6 ∧
-      st' = { gateway4 := gw4, addrs4 := e4', routes4 := r4', routes6 := r6',
-              q := { st.q with
-                paths := { st.q.paths with routes := [] }
-                owed := st.q.owed.filterMap (IpLayerDropTo.revalidate_frame6 gw6 [])
-                pmtu4 := ⟨st.q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-                six := six' } }
+  | .commit change, st' =>
+      change.Fits st.gateway4 st.q ∧
+      st' = { gateway4 := change.gateway4, addrs4 := change.addrs4
+              routes4 := change.routes4, routes6 := change.routes6
+              q := change.state c₀ ⟨st.gateway4, st.addrs4, st.routes4⟩ st.q }
   | .configuredOut _ f, st' =>
       let cfg := st.hostConfig c₀ g4 g6
       let is6 := decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6)
