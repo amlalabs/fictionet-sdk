@@ -22,6 +22,60 @@ local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsSy (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
+/-- Native source recheck keeps every queued payload and its position while
+updating the actual metadata ring and its source evidence. -/
+theorem RetainedTxQueue.check_sources {mem : memory.Memory UM U P Rows Addr}
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    {cOld cNew : Cfg} (hOkNew : CfgOk cNew) (hBoot : cNew.boot = cOld.boot)
+    {tx : Queue U P} {ports boots : List Udp.Host.ReceivePort} {pending : List Udp.Host.PendingSend}
+    {es : List Meta} {met : Slice Meta} {pay : Slice U8}
+    (ht : RetainedTxQueue mem cOld ports boots tx pending es met pay)
+    (ad : Addr) (reads : UdpEffect.ReadsAs mem.AddressListInst ad cNew.addrs) :
+    ∃ tx' es' met',
+      Queue.check_sources mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+        mem.AddressListInst tx cNew.s4 cNew.s6 ad = ok tx' ∧ tx'.len = tx.len ∧
+      View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx' es' met' pay ∧
+      List.Forall₂ (RetainedSendOf cNew ports boots pay.val) es' pending := by
+  obtain ⟨t', met', hCheck⟩ :=
+    check_sources_loop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.AddressListInst hM cNew.s4 cNew.s6 ad cNew.addrs reads tx.start tx.len (Slice.len met)
+      (by rw [slice_len_val]; exact ht.view.entries) (by rw [slice_len_val]; exact ht.view.room)
+      (by rw [slice_len_val]; exact ht.view.start) (by rw [slice_len_val]; exact ht.view.fitsM)
+      es ht.view.len.symm tx.len.val 0#usize tx.meta met (by simp) (by scalar_tac) ht.view.hmeta
+      (by rw [slice_len_val]) (fun k hk _ => by rw [slice_len_val]; exact ht.view.slots k hk)
+  have hex : ∀ k (hk : k < es.length), ∃ m', met'.val[(tx.start.val + k) % met.length]? = some m' ∧
+      StrictRechecked cNew.s4 cNew.s6 cNew.addrs es[k] m' := fun k hk => by
+    have := hCheck.after k hk (Nat.zero_le _); rwa [slice_len_val] at this
+  choose gM hgSlot hgRec using hex
+  let es' := List.ofFn (fun i : Fin es.length => gM i.val i.isLt)
+  have hEsLen : es'.length = es.length := by simp [es']
+  have hLayout : UdpRing.Layout pay.length tx.tail.val (es'.map UdpQueue.run) := by
+    have hRuns : es'.map UdpQueue.run = es.map UdpQueue.run := by
+      apply List.ext_getElem (by simp [hEsLen])
+      intro k hk1 _; simp only [List.getElem_map, es', List.getElem_ofFn]
+      have ⟨hR, _⟩ := hgRec k (by simpa [hEsLen] using hk1); unfold UdpQueue.run; rw [hR]
+    rw [hRuns]; exact ht.view.layout
+  have hView' : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
+      { tx with «meta» := t' } es' met' pay :=
+    ⟨hCheck.metas, ht.view.hpay, hCheck.length ▸ ht.view.entries, (by rw [hEsLen]; exact ht.view.len),
+      hCheck.length ▸ ht.view.room, hCheck.length ▸ ht.view.start,
+      (fun k hk => by rw [hCheck.length]; simp only [es', List.getElem_ofFn]; exact hgSlot k (hEsLen ▸ hk)),
+      hLayout, ht.view.fitsP, hCheck.length ▸ ht.view.fitsM⟩
+  have hQCall : Queue.check_sources mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+      mem.AddressListInst tx cNew.s4 cNew.s6 ad = ok { tx with «meta» := t' } := by
+    unfold Queue.check_sources; simp only [ht.view.hmeta, bind_ok, hCheck.call]
+  have hSends' : List.Forall₂ (RetainedSendOf cNew ports boots pay.val) es' pending := by
+    rw [List.forall₂_iff_get]
+    refine ⟨hEsLen.trans (List.Forall₂.length_eq ht.sends), fun k hk1 hk2 => ?_⟩
+    have hkOld : k < es.length := hEsLen ▸ hk1
+    have hOld := (List.forall₂_iff_get.mp ht.sends).2 k hkOld hk2
+    have hRecK : StrictRechecked cNew.s4 cNew.s6 cNew.addrs es[k] (es'[k]'hk1) := by
+      simpa only [es', List.getElem_ofFn] using hgRec k hkOld
+    exact hOld.recheck hOkNew hBoot hRecK
+  exact ⟨_, es', met', hQCall, rfl, hView', hSends'⟩
+
 /-- Per-row `Socket.check_source` update on a live `RetainedRow`: rechecks all
 entries via `check_sources_loop_spec` and `RetainedSendOf.recheck` without any
 `QueueSourcesCompatible` hypothesis. -/
@@ -41,48 +95,13 @@ theorem socket_check_source_retained_live {mem : memory.Memory UM U P Rows Addr}
       sock'.wait_v6 = sock.wait_v6 ∧ sock'.tx.len = sock.tx.len ∧
       RetainedRow mem cNew q ups j sock' pending := by
   obtain ⟨es, met, pay, ht⟩ := hRow.tx
-  obtain ⟨t', met', hCheck⟩ :=
-    check_sources_loop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.AddressListInst hM cNew.s4 cNew.s6 ad cNew.addrs reads sock.tx.start sock.tx.len (Slice.len met)
-      (by rw [slice_len_val]; exact ht.view.entries) (by rw [slice_len_val]; exact ht.view.room)
-      (by rw [slice_len_val]; exact ht.view.start) (by rw [slice_len_val]; exact ht.view.fitsM)
-      es ht.view.len.symm sock.tx.len.val 0#usize sock.tx.meta met (by simp) (by scalar_tac) ht.view.hmeta
-      (by rw [slice_len_val]) (fun k hk _ => by rw [slice_len_val]; exact ht.view.slots k hk)
-  have hex : ∀ k (hk : k < es.length), ∃ m', met'.val[(sock.tx.start.val + k) % met.length]? = some m' ∧
-      StrictRechecked cNew.s4 cNew.s6 cNew.addrs es[k] m' := fun k hk => by
-    have := hCheck.after k hk (Nat.zero_le _); rwa [slice_len_val] at this
-  choose gM hgSlot hgRec using hex
-  let es' := List.ofFn (fun i : Fin es.length => gM i.val i.isLt)
-  have hEsLen : es'.length = es.length := by simp [es']
-  have hLayout : UdpRing.Layout pay.length sock.tx.tail.val (es'.map UdpQueue.run) := by
-    have hRuns : es'.map UdpQueue.run = es.map UdpQueue.run := by
-      apply List.ext_getElem (by simp [hEsLen])
-      intro k hk1 _; simp only [List.getElem_map, es', List.getElem_ofFn]
-      have ⟨hR, _⟩ := hgRec k (by simpa [hEsLen] using hk1); unfold UdpQueue.run; rw [hR]
-    rw [hRuns]; exact ht.view.layout
-  have hView' : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      { sock.tx with «meta» := t' } es' met' pay :=
-    ⟨hCheck.metas, ht.view.hpay, hCheck.length ▸ ht.view.entries, (by rw [hEsLen]; exact ht.view.len),
-      hCheck.length ▸ ht.view.room, hCheck.length ▸ ht.view.start,
-      (fun k hk => by rw [hCheck.length]; simp only [es', List.getElem_ofFn]; exact hgSlot k (hEsLen ▸ hk)),
-      hLayout, ht.view.fitsP, hCheck.length ▸ ht.view.fitsM⟩
-  have hQCall : Queue.check_sources mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
-      mem.AddressListInst sock.tx cNew.s4 cNew.s6 ad = ok { sock.tx with «meta» := t' } := by
-    unfold Queue.check_sources; simp only [ht.view.hmeta, bind_ok, hCheck.call]
-  have hSends' : List.Forall₂ (RetainedSendOf cNew q.host.ports q.host.bootstrap pay.val) es' pending := by
-    rw [List.forall₂_iff_get]
-    refine ⟨hEsLen.trans (List.Forall₂.length_eq ht.sends), fun k hk1 hk2 => ?_⟩
-    have hkOld : k < es.length := hEsLen ▸ hk1
-    have hOld := (List.forall₂_iff_get.mp ht.sends).2 k hkOld hk2
-    have hRecK : StrictRechecked cNew.s4 cNew.s6 cNew.addrs es[k] (es'[k]'hk1) := by
-      simpa only [es', List.getElem_ofFn] using hgRec k hkOld
-    exact hOld.recheck hOkNew hBoot hRecK
+  obtain ⟨tx', es', met', hQCall, hLength, hView', hSends'⟩ :=
+    ht.check_sources hM hOkNew hBoot ad reads
   obtain ⟨esR, metR, payR, hrq⟩ := hRow.rx
   have build : ∀ (sOut : Socket U P),
       sOut.port = sock.port → sOut.address = sock.address → sOut.remote = sock.remote →
       sOut.rx = sock.rx → sOut.deferred = sock.deferred → sOut.bootstrap = sock.bootstrap →
-      sOut.wait_v6 = sock.wait_v6 → sOut.tx = { sock.tx with «meta» := t' } →
+      sOut.wait_v6 = sock.wait_v6 → sOut.tx = tx' →
       sOut.port = sock.port ∧ sOut.address = sock.address ∧ sOut.remote = sock.remote ∧
       sOut.rx = sock.rx ∧ sOut.deferred = sock.deferred ∧ sOut.bootstrap = sock.bootstrap ∧
       sOut.wait_v6 = sock.wait_v6 ∧ sOut.tx.len = sock.tx.len ∧
@@ -91,7 +110,7 @@ theorem socket_check_source_retained_live {mem : memory.Memory UM U P Rows Addr}
     have hpo : portOfSock sOut = portOfSock sock := by simp [portOfSock, hp, ha, hr]
     have hent : heldOfEntry sOut payR.val = heldOfEntry sock payR.val := by
       funext m; simp [heldOfEntry, hpo, hp]
-    exact ⟨hp, ha, hr, hrx, hd, hb, hw, by rw [htxEq],
+    exact ⟨hp, ha, hr, hrx, hd, hb, hw, htxEq ▸ hLength,
       ⟨by rw [hRow.handle, hp, hpo],
        ⟨esR, metR, payR, ⟨by rw [hrx]; exact hrq.view, hCap ▸ hrq.cap, hrq.datagrams,
          fun e => hrq.unbound (by rw [← hp]; exact e),
@@ -103,7 +122,7 @@ theorem socket_check_source_retained_live {mem : memory.Memory UM U P Rows Addr}
         address := none,
         checked4 := UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs (.V4 (Array.repeat 4#usize 0#u8)),
         checked6 := UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs (.V6 (Array.repeat 16#usize 0#u8)),
-        tx := { sock.tx with «meta» := t' } }
+        tx := tx' }
     exact ⟨sOut, by unfold Socket.check_source; simp [ha, UdpEffect.check_eq reads, hQCall, sOut],
       by simpa [ha] using build sOut rfl ha.symm rfl rfl rfl rfl rfl rfl⟩
   · rcases a' with o | o
@@ -111,14 +130,14 @@ theorem socket_check_source_retained_live {mem : memory.Memory UM U P Rows Addr}
         { sock with
           checked4 := UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs (.V4 o),
           checked6 := .Unchecked,
-          tx := { sock.tx with «meta» := t' } }
+          tx := tx' }
       exact ⟨sOut, by unfold Socket.check_source; simp [ha, UdpEffect.check_eq reads, hQCall, sOut],
         by simpa [ha] using build sOut rfl rfl rfl rfl rfl rfl rfl rfl⟩
     · let sOut : Socket U P :=
         { sock with
           checked4 := .Unchecked,
           checked6 := UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs (.V6 o),
-          tx := { sock.tx with «meta» := t' } }
+          tx := tx' }
       exact ⟨sOut, by unfold Socket.check_source; simp [ha, UdpEffect.check_eq reads, hQCall, sOut],
         by simpa [ha] using build sOut rfl rfl rfl rfl rfl rfl rfl rfl⟩
 
