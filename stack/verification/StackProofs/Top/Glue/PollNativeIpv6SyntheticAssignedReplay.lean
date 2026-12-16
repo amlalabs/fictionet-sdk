@@ -1,8 +1,9 @@
-import StackProofs.Top.Glue.PollNativeIpv6ConfigureContrast
+import StackProofs.Top.Glue.PollNativeIpv6ConfigureLinkCapacity
 
 open Aeneas Aeneas.Std Result fictionet_layer_ip fictionet_stack
 open IpLayerSix IpLayerSend IpLayerQueue IpLayerWire IpLayerReconfig
-open StackEffect.Tx (ipMem)
+open StackEffect.Tx (ipMem linkMem)
+open LinkLayerBareIp (OwnAssignedFacts)
 open FictionetSpec.Ip.Host
 
 set_option autoImplicit false
@@ -207,7 +208,43 @@ theorem native_five_ipv6_synthetic_assigned_after_configure {R MB : Usize}
   rw [held, assigned, List.length_map, List.length_map] at lengths
   exact (by decide : entries.length.min 4 ≠ entries.length) (by simpa using lengths)
 
+/-- At 1500 octets, the fresh native stack accepts all five configured CIDRs,
+and the reached Link owns the first four. A fresh fifth native Link request
+returns the identical state. The five Assigned inputs below are synthetic
+direct calls to IP. After them, IP records five assigned entries and holds the
+first four, which refutes the uncapped IPv6 address relation. -/
+theorem native_high_mtu_configure_then_synthetic_five_assigned
+    (sources : fictionet_layer_link.Sources) (now : U64) :
+    ∃ (cold configured : Stack 7172#usize 6000#usize) (after : StackDriven.IpState 7172#usize 6000#usize),
+      Stack.new 7172#usize 6000#usize .Ip (Array.repeat 6#usize 0#u8) 1500#usize sources now =
+        ok (some cold) ∧
+      NativeIpv6OnlyConfigure cold configured fiveStaticIpv6Table 5#usize ∧
+      nativeLinkOwnAddresses configured.link = [2#u128, 3#u128, 4#u128, 5#u128] ∧
+      (∀ i < configured.link.nd.own_len.val, ∀ entry, configured.link.nd.own.val[i]? = some entry →
+        OwnAssignedFacts entry) ∧
+      fictionet_layer_link.discovery.Link.request linkMem configured.link cold.last_now
+        (.Install 6#u128 false none none) = ok configured.link ∧
+      (syntheticFiveIpv6Entries.map (·.address)).foldlM
+        (fun ip address => Ip.address6 (ipMem 7172#usize 6000#usize) ip now (.Assigned address))
+        configured.ip = ok after ∧
+      after.host.config.mtu = 1500#usize ∧
+      assignedFrom after.host.six 0 = syntheticFiveIpv6Entries ∧
+      liveAddrs6 after = syntheticFiveIpv6Entries.take 4 ∧
+      ¬ ∃ q, SixRel after.host.six (liveAddrs6 after) after.host.config.gateway6 q := by
+  obtain ⟨cold, configured, started, configuredNative, owned, ownedAssigned, fifth⟩ :=
+    native_1500_configure_five_static_ipv6 sources now
+  have fresh := native_contrast_fresh_stack sources now 1500#usize (by decide) started
+  have sameTable : fiveStaticIpv6Table = syntheticFiveIpv6Table := rfl
+  have config : NativeIpv6OnlyConfigure cold configured syntheticFiveIpv6Table 5#usize := by
+    rw [← sameTable]
+    exact configuredNative
+  obtain ⟨after, run, assigned, held, mtu, noSixRel⟩ :=
+    native_five_ipv6_synthetic_assigned_after_configure now config fresh.capacity
+  exact ⟨cold, configured, after, started, configuredNative, owned, ownedAssigned, fifth, run,
+    mtu.trans fresh.ipMtu, assigned, held, noSixRel⟩
+
 #print axioms native_synthetic_assigned_replay
 #print axioms native_five_ipv6_synthetic_assigned_after_configure
+#print axioms native_high_mtu_configure_then_synthetic_five_assigned
 
 end StackGlue.Poll
