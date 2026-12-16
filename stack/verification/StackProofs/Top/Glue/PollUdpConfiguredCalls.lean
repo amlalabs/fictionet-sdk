@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollUdpConfiguredPull
 import StackProofs.Top.Driven.Rel
 import UdpLayer.Step.Arrive
 import UdpLayer.Step.Bind
+import UdpLayer.Step.BindAt
 import UdpLayer.Step.Close
 import UdpLayer.Step.Boot
 import UdpLayer.Step.Query
@@ -171,27 +172,25 @@ theorem udpConfiguredStableRel_arrive {mem : memory.Memory UM U P Rows Addr}
     ⟨q', tagged, by simpa only [List.append_assoc] using refused⟩,
     udpConfiguredForm_at _ _ _ _, refused.onTime rows lf.send_facts _ _⟩
 
-/-- `ToUdp.Bind` on `UdpConfiguredStable` under live host addresses and ephemeral draw. -/
-theorem UdpConfiguredStable.bind {mem : memory.Memory UM U P Rows Addr}
+private theorem UdpConfiguredStable.keep_bind_step {mem : memory.Memory UM U P Rows Addr}
     {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
     {s : UdpState} {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
     {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     (st : UdpConfiguredStable mem c₀ facts₀ n s l h q tagged)
-    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsOk (uRowsCall mem)) (lf : LayerFactsOf c₀ facts₀)
-    (now : U64) (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8) :
-    ∃ answer next q' es,
-      Udp.call mem s now (.Bind req) out = ok (answer, next, out) ∧
-      UdpConfiguredStable mem c₀ facts₀ n next (l ++ es)
-        (h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (answer, out)))]) q' tagged ∧
+    {req : fictionet_interface_datagrams_with_ports.BindRequest} {out : Slice U8}
+    {answer : Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize Msg)}
+    {next : UdpState} {g : Nat → List Udp.Host.Taken}
+    (canonical : ∀ i : Usize, g i.val = (pendingAtRow i tagged).map Udp.Host.PendingSend.taken)
+    (step : BindStep mem (cfgWithLive c₀ q.live) s q.res.udp (ups (projectUdpHistory h)) n
+      g req out answer next) :
+    ∃ q' es, UdpConfiguredStable mem c₀ facts₀ n next (l ++ es)
+      (h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (answer, out)))]) q' tagged ∧
       q'.live = q.live := by
   let c := cfgWithLive c₀ q.live
   let fLive := effectiveConfigFacts facts₀ c₀ q.live
   have lfLive := layerFactsOf_effective lf q.live
-  obtain ⟨g, canonical, rowView⟩ := st.body.row_witness
-  obtain ⟨answer, next, native⟩ :=
-    bind_sim_from_rows mem metaLaw rows st.body.sim.config.cfg_ok st.body.sim now rowView req out
-  obtain ⟨reply, host, result, keptQueues⟩ := native.after
+  obtain ⟨reply, host, result, keptQueues⟩ := step
   let selection := ephemeralDrawOf c.ephemeralKey q.res.udp.ephemeralBinds q.res.udp.host.ports (bindOf req)
   let command : Udp.Host.Event Msg :=
     .bind (hostAddressesOf c) ephemeralFacts selection (bindOf req) (some c.slotCount)
@@ -230,7 +229,7 @@ theorem UdpConfiguredStable.bind {mem : memory.Memory UM U P Rows Addr}
     rw [projectUdpHistory_append, ups_append]; exact result.sim
   have slot' : afterRes.ReportSlotSound :=
     st.slotSound.ordinary hResStep (fun _ impossible => by dsimp only [event] at impossible; cases impossible)
-  refine ⟨answer, next, q', [.pull (.base (.ordinary event))], native.returns, ?_, rfl⟩
+  refine ⟨q', [.pull (.base (.ordinary event))], ?_, rfl⟩
   rcases keptQueues with sameRows | ⟨i, old, new, readOld, read, wait, length, nextRows⟩
   · have frame : SameSendQueues mem s.rows next.rows := by rw [sameRows]; exact SameSendQueues.refl rows s.rows
     exact st.same_send_queues frame rfl hRun' hKept' sim' st.body.agrees rfl slot'
@@ -260,6 +259,48 @@ theorem UdpConfiguredStable.bind {mem : memory.Memory UM U P Rows Addr}
         obtain rfl := Option.some.inj (Library.ok_inj slot.symm)
         rw [length] at empty; rw [wait]; exact st.body.emptyReady i old inside readOld empty
       · rw [ite_eq_right selected] at slot; exact st.body.emptyReady j sock inside slot empty
+
+/-- `ToUdp.Bind` on `UdpConfiguredStable` under live host addresses and ephemeral draw. -/
+theorem UdpConfiguredStable.bind {mem : memory.Memory UM U P Rows Addr}
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
+    {s : UdpState} {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
+    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (st : UdpConfiguredStable mem c₀ facts₀ n s l h q tagged)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (rows : RowsOk (uRowsCall mem)) (lf : LayerFactsOf c₀ facts₀)
+    (now : U64) (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8) :
+    ∃ answer next q' es,
+      Udp.call mem s now (.Bind req) out = ok (answer, next, out) ∧
+      UdpConfiguredStable mem c₀ facts₀ n next (l ++ es)
+        (h ++ [.above (.call (.inl (.Bind req, out))), .up (.answer (.inl (answer, out)))]) q' tagged ∧
+      q'.live = q.live := by
+  obtain ⟨g, canonical, rowView⟩ := st.body.row_witness
+  obtain ⟨answer, next, native⟩ :=
+    bind_sim_from_rows mem metaLaw rows st.body.sim.config.cfg_ok st.body.sim now rowView req out
+  obtain ⟨q', es, kept, liveEq⟩ := st.keep_bind_step rows lf canonical native.after
+  exact ⟨answer, next, q', es, native.returns, kept, liveEq⟩
+
+/-- A bind on the native selected row uses the same configured call history,
+including the effective address configuration and the actual ephemeral draw. -/
+theorem UdpConfiguredStable.bind_at {mem : memory.Memory UM U P Rows Addr}
+    {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
+    {s : UdpState} {l : List UdpConfiguredEvent} {h : List UdpPullHistoryItem}
+    {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
+    (st : UdpConfiguredStable mem c₀ facts₀ n s l h q tagged)
+    (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (rows : RowsOk (uRowsCall mem)) (lf : LayerFactsOf c₀ facts₀)
+    {slot : Usize} (free : Free (uRowsCall mem) s.rows slot)
+    (req : fictionet_interface_datagrams_with_ports.BindRequest) (out : Slice U8) :
+    ∃ answer next q' es, Udp.bind_at mem s slot req = ok (answer, next) ∧
+      UdpConfiguredStable mem c₀ facts₀ n next (l ++ es)
+        (h ++ [.above (.call (.inl (.Bind req, out))),
+          .up (.answer (.inl (some (.Bound answer (boundHandle slot answer)), out)))]) q' tagged ∧
+      q'.live = q.live := by
+  obtain ⟨g, canonical, rowView⟩ := st.body.row_witness
+  obtain ⟨answer, next, native⟩ :=
+    bind_at_sim_from_rows mem metaLaw rows st.body.sim.config.cfg_ok st.body.sim rowView free req out
+  obtain ⟨q', es, kept, liveEq⟩ := st.keep_bind_step rows lf canonical native.after
+  exact ⟨answer, next, q', es, native.returns, kept, liveEq⟩
 
 /-- `ToUdp.Close` on `UdpConfiguredStable`. -/
 theorem UdpConfiguredStable.close {mem : memory.Memory UM U P Rows Addr}
@@ -677,6 +718,7 @@ end ConfiguredCalls
 #print axioms UdpConfiguredStable.arrive
 #print axioms udpConfiguredStableRel_arrive
 #print axioms UdpConfiguredStable.bind
+#print axioms UdpConfiguredStable.bind_at
 #print axioms UdpConfiguredStable.close
 #print axioms UdpConfiguredStable.query
 #print axioms UdpConfiguredStable.receive
