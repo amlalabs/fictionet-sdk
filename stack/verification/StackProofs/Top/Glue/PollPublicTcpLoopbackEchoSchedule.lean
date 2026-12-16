@@ -66,19 +66,28 @@ private theorem choose_start (host : AppVecTcpHost) (r0 r1 : LoopbackTcpRow)
   | none => decide
   | some _ => change (2#usize : Usize) < 3#usize; decide
 
-private theorem walk_quiet (host : AppVecTcpHost) (count start cursor next step : Usize)
+private theorem walk_skip (host nextHost : AppVecTcpHost) (count start cursor next step : Usize)
     (startIn : start.val < count.val) (cursorIn : cursor.val < count.val)
-    (call : Tcp.offer vecTcpMemory host cursor 0#u64 = ok (none, host))
+    (call : Tcp.offer vecTcpMemory host cursor 0#u64 = ok (none, nextHost))
     (increment : cursor + 1#usize = ok next) (advance : (if next = count then 0#usize else next) = step) :
     Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 host count start cursor =
-      if step = start then ok (none, { host with prepared := .Nothing })
-      else Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 host count start step := by
+      if step = start then ok (none, { nextHost with prepared := .Nothing })
+      else Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 nextHost count start step := by
   rw [TcpEffect.Tcp.choose_len_loop1_eq vecTcpMemory 0#u64 host count start cursor startIn cursorIn]
   apply bindPairOk call
   apply bindOneOk increment
   apply bindOneOk (a := step)
   · split <;> simp_all
   · rfl
+
+private theorem walk_quiet (host : AppVecTcpHost) (count start cursor next step : Usize)
+    (startIn : start.val < count.val) (cursorIn : cursor.val < count.val)
+    (call : Tcp.offer vecTcpMemory host cursor 0#u64 = ok (none, host))
+    (increment : cursor + 1#usize = ok next) (advance : (if next = count then 0#usize else next) = step) :
+    Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 host count start cursor =
+      if step = start then ok (none, { host with prepared := .Nothing })
+      else Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 host count start step :=
+  walk_skip host host count start cursor next step startIn cursorIn call increment advance
 
 private theorem walk_chosen (host chosen : AppVecTcpHost) (count start cursor len : Usize)
     (startIn : start.val < count.val) (cursorIn : cursor.val < count.val)
@@ -274,6 +283,46 @@ theorem loopback_choose_server_after_ack (host chosen : AppVecTcpHost) (server c
     (selected : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (some 20#usize, chosen)) :
     Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 20#usize, chosen) :=
   choose_server_after_ack host chosen server client extra rows owed deferred turn clientQuiet spareQuiet 20#usize selected
+
+/-- If the first examination only clears row one's output marker, native
+prepare continues with exactly the same result as the already quiet host. -/
+theorem loopback_prepare_with_client_skip (host quietHost : AppVecTcpHost)
+    (server client quietClient : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (quietRows : quietHost.rows = loopbackTcpRowsOf server quietClient extra)
+    (owed : host.owed_len = 0#usize) (quietOwed : quietHost.owed_len = 0#usize)
+    (deferred : host.deferred_mask = 0#u8) (quietDeferred : quietHost.deferred_mask = 0#u8)
+    (turn : host.turn = 1#usize) (quietTurn : quietHost.turn = 1#usize)
+    (skip : Tcp.offer vecTcpMemory host 1#usize 0#u64 = ok (none, quietHost))
+    (quiet : Tcp.offer vecTcpMemory quietHost 1#usize 0#u64 = ok (none, quietHost)) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory quietHost 0#u64 := by
+  have inside : 1#usize < scanCount extra := by
+    cases extra
+    · decide
+    · change (1#usize : Usize) < 3#usize
+      decide
+  have choose : Tcp.choose_len vecTcpMemory host 0#u64 = Tcp.choose_len vecTcpMemory quietHost 0#u64 := by
+    rw [choose_start_at host server client extra rows owed deferred 1#usize turn inside,
+      choose_start_at quietHost server quietClient extra quietRows quietOwed quietDeferred 1#usize quietTurn inside]
+    cases extra
+    · change Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 host 2#usize 1#usize 1#usize =
+        Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 quietHost 2#usize 1#usize 1#usize
+      have increment := StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl
+      rw [walk_skip host quietHost 2#usize 1#usize 1#usize 2#usize 0#usize (by decide) (by decide)
+          skip increment (by decide),
+        walk_quiet quietHost 2#usize 1#usize 1#usize 2#usize 0#usize (by decide) (by decide)
+          quiet increment (by decide)]
+    · change Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 host 3#usize 1#usize 1#usize =
+        Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 quietHost 3#usize 1#usize 1#usize
+      have increment := StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl
+      rw [walk_skip host quietHost 3#usize 1#usize 1#usize 2#usize 2#usize (by decide) (by decide)
+          skip increment (by decide),
+        walk_quiet quietHost 3#usize 1#usize 1#usize 2#usize 2#usize (by decide) (by decide)
+          quiet increment (by decide)]
+  rw [Tcp.layer_prepare_eq, Tcp.layer_prepare_eq, choose]
+
+#print axioms loopback_prepare_with_client_skip
 
 #print axioms loopback_choose_server_after_ack
 
