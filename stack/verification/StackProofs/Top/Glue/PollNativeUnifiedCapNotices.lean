@@ -19,19 +19,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- Dropping the IPv6 route cache entries keeps the IPv4 Redirect and every IPv4 path. -/
-theorem routedPathsInv_strip6 {c c' : Config} {r4 : List routes.Route4}
-    {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
-    (gateway : c'.gateway4 = c.gateway4) (mtu : c'.mtu = c.mtu)
-    (inv : ConfiguredPaths c redir paths) : ConfiguredPaths c' redir (strip6 paths) := by
-  have ipv4 : ∀ e ∈ (strip6 paths).routes, e ∈ paths.routes ∧ e.key.ipv6 = false :=
-    fun e he => ⟨(List.mem_filter.mp he).1, by simpa using (List.mem_filter.mp he).2⟩
-  exact {
-    failed := inv.failed, learned := by rw [mtu]; exact inv.learned
-    entries6 := fun e he v6 => by rw [(ipv4 e he).2] at v6; cases v6
-    entries4 := fun e he v4 => by rw [gateway]; exact inv.entries4 e (ipv4 e he).1 v4
-    inForce := fun rs rd rt rg hr => by rw [strip6_route _ _ rfl]; exact inv.inForce rs rd rt rg hr }
-
 theorem noStaleRoute4_strip6 {r4 : List routes.Route4}
     {redir : Option (U32 × U32 × U8 × U32)} {paths : HostPaths}
     (fresh : r4 = [] ∨ NoStaleRoute4 redir paths) :
@@ -169,7 +156,7 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
         icmpSizeMtu := by show c.mtu.val ≤ I.size.val; rw [hsize]; exact old.icmpSizeMtu
         icmpSizeMax := by show I.size.val ≤ 65535; rw [hsize]; exact old.icmpSizeMax
         owedWire := hOwedWire'
-        paths := routedPathsInv_strip6 (c := c) rfl rfl old.paths
+        paths := ConfiguredPaths.strip6 (c := c) rfl rfl old.paths
         ringFrozen := by show q.ring = I.count.val; rw [hcount]; exact old.ringFrozen
         sixLen := by show (shadowSixOf e6' _ _ _).len.val ≤ 8; rw [shadowSixOf_len hLe8]; exact hLe8
         six := shadowSixOf_sixRel hLe8 (gatewayOf_eq six1)

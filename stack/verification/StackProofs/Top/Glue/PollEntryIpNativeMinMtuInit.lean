@@ -264,7 +264,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       paths := by
         have hRedir : redirOf s.host = none := by rw [hsEq]; rfl
         rw [hRedir]
-        exact pathsInv_initial cfg q₀.paths
+        exact ConfiguredPaths.of_pathsInv <| pathsInv_initial cfg q₀.paths
           (initialWholeState_initial (slots := s.reasm.count.val) (ring := s.host.icmp.count.val)
             (by rw [hsEq]; show 0 < ip0.reasm.count.val; rw [hr0, hnew0.count_eq, hneed_sl]; exact hslots_pos)
             (by rw [hsEq]; show 0 < owed.count.val; rw [rI.countEq, hneed_msg]; exact hmsg_pos)).1
@@ -329,14 +329,14 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       sixLen := by rw [hsEq]; show NO_CONFIGURED6.len.val ≤ 8; unfold NO_CONFIGURED6; decide
       six := by
         rw [hsEq]
-        exact IpLayerSix.sixRel_held6 (addrs6 := initEmptySlice Cidr6) (gw := 0#u128)
+        refine ConfiguredSix.of_sixRel_held (IpLayerSix.sixRel_held6 (addrs6 := initEmptySlice Cidr6) (gw := 0#u128)
           (by decide)
           (by unfold NO_CONFIGURED6; rfl)
           (by unfold NO_CONFIGURED6; rfl)
           (by unfold NO_CONFIGURED6; rfl)
           (by unfold NO_CONFIGURED6; rfl)
           (by unfold NO_CONFIGURED6; rfl)
-          (by unfold NO_CONFIGURED6; rfl)
+          (by unfold NO_CONFIGURED6; rfl)) (Nat.zero_le _)
       sixValid := by
         intro e h
         rw [hsEq] at h

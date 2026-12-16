@@ -176,35 +176,7 @@ theorem ConfiguredPaths.firstHop4_evict (c : Config) (e4 : List Cidr4) (e6 : Lis
       (h.pathsInv (.inr router)) src dst tos other y found
     exact ⟨first, st', after, .of_pathsInv kept⟩
 
-private theorem route6_filter (paths : HostPaths) {k : PathKey} (v6 : k.ipv6 = true) :
-    ({ paths with routes := paths.routes.filter fun e => e.key.ipv6 } : HostPaths).route k = paths.route k := by
-  unfold HostPaths.route
-  rw [List.find?_filter]
-  congr 1; funext e
-  by_cases same : e.key = k
-  · simp [same, v6]
-  · simp [same]
-
-/-- No IPv6 path reads an IPv4 entry. -/
-private theorem firstHop6_filter (cfg : HostConfig) (paths : HostPaths) {k : PathKey} (v6 : k.ipv6 = true)
-    (hop : List UInt8) :
-    FirstHop cfg { paths with routes := paths.routes.filter fun e => e.key.ipv6 } k hop ↔
-      FirstHop cfg paths k hop := by
-  constructor
-  · intro first
-    cases first with
-    | onLink here => exact .onLink here
-    | cached e remote found kept legal => exact .cached e remote (route6_filter paths v6 ▸ found) kept legal
-    | byDefault _ remote none listed kept legal =>
-      exact .byDefault _ remote (fun e found => none e (route6_filter paths v6 ▸ found)) listed kept legal
-  · intro first
-    cases first with
-    | onLink here => exact .onLink here
-    | cached e remote found kept legal => exact .cached e remote ((route6_filter paths v6).trans found) kept legal
-    | byDefault _ remote none listed kept legal =>
-      exact .byDefault _ remote (fun e found => none e ((route6_filter paths v6).symm.trans found)) listed kept legal
-
-/-- The same for an IPv6 path: its first hop is the one the native lookup gives. -/
+/-- The same for an IPv6 path: `firstHop6` with the cache after the send. -/
 theorem ConfiguredPaths.firstHop6_of (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (h : ConfiguredPaths c redir st) (src : List UInt8) (dst : U128) (tos : Nat) :
@@ -214,17 +186,12 @@ theorem ConfiguredPaths.firstHop6_of (c : Config) (e4 : List Cidr4) (e6 : List C
         ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st ⟨true, src, natBytes 16 dst.val, tos⟩
           (natBytes 16 y.val) st' ∧ ConfiguredPaths c redir st'
     | none => ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨true, src, natBytes 16 dst.val, tos⟩ hop := by
-  have only6 : PathsInv c none { st with routes := st.routes.filter fun e => e.key.ipv6 } :=
-    ⟨h.failed, h.learned, fun e inside => ⟨h.entries6 e (List.mem_filter.mp inside).1,
-      fun v4 => by rw [(List.mem_filter.mp inside).2] at v4; cases v4⟩, fun _ _ _ _ none => nomatch none⟩
-  have old := firstHop6_of_hop6 c e4 e6 g4 g6 none _ only6 src dst tos
+  have first := h.firstHop6 e4 e6 g4 g6 src dst tos
   cases found : hop6Of c.gateway6 e6 dst with
   | none =>
-    rw [found] at old
-    exact fun ⟨hop, first⟩ => old ⟨hop, (firstHop6_filter _ st rfl hop).mpr first⟩
+    rw [found] at first; exact first
   | some y =>
-    rw [found] at old
-    have first := (firstHop6_filter _ st (k := ⟨true, src, natBytes 16 dst.val, tos⟩) rfl _).mp old.1
+    rw [found] at first
     cases here : direct (hostOf c e4 e6 g4 g6) true src (natBytes 16 dst.val) with
     | true =>
       exact ⟨first, st, CacheAfterSendFields.spec
