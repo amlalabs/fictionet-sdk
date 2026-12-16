@@ -14,17 +14,6 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
-/-- The send ring, flight, SACK scoreboard and RTT state read by the native
-sequence advancement on the server. -/
-structure BareIpLoopbackServerAckStorage (row : LoopbackTcpRow) : Prop where
-  ring : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
-  flight : RowFlightWf (runsLaw vecTcpStorageLaws) row
-  sacked : TcpLayerSackInv.RunsInv (runsLaw vecTcpStorageLaws) row.sacked
-    (row.incarnation.send.una.val + 1) row.incarnation.send.max.val
-  congestion : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
-  rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
-  rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
-
 /-- The row whose ACK advances after the prediction path records the incoming
 window field. Preserve the window maximum already installed by SYN opening. -/
 def loopbackServerAckAdvanceInput (row : LoopbackTcpRow) (window : U16) : LoopbackTcpRow :=

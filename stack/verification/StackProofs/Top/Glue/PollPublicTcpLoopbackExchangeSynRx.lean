@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeDecode
+import TcpLayer.Lemmas.Close.Arrive.Spec.Frames
+import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.FindFor
@@ -26,7 +28,7 @@ Proves:
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
-open StackEffect.StorageSliceVec
+open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 
@@ -160,7 +162,17 @@ private theorem loopback_armed_listen_timers (row : LoopbackTcpRow)
   unfold TcpEffect.wakeOf conn.Timers.NONE TcpEffect.lesser
   simp
 
-theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
+/-- Storage initialized by the server's native receipt of the opening SYN. -/
+structure LoopbackSynRcvdStorage (row : LoopbackTcpRow) : Prop where
+  ring : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
+  flight : ∀ iss una top textBound,
+    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top textBound
+  sacked : ∀ lo hi, TcpLayerSackInv.RunsInv (runsLaw vecTcpStorageLaws) row.sacked lo hi
+  congestionMss : row.incarnation.congestion.mss.val ≤ 65535
+  rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
+  rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
+
+theorem bare_ip_loopback_tcp_syn_rx_with_storage
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
@@ -184,7 +196,8 @@ theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
           { synTx.hostAfter with
             rows := loopbackTwoTcpRows serverSynRcvd synTx.rowAfter }) ∧
       LoopbackSynRcvdReadyFields serverSynRcvd serverPort clientPort cliIss64 cliNext64 cliEdge64 ∧
-      serverSynRcvd.early.len = 0#usize ∧ serverSynRcvd.incarnation.last_keep_alive = seq.FAR := by
+      serverSynRcvd.early.len = 0#usize ∧ serverSynRcvd.incarnation.last_keep_alive = seq.FAR ∧
+      LoopbackSynRcvdStorage serverSynRcvd := by
   let net := fictionet_proto_tcp.segment.Network.V4
     bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   let ends : conn.Ends := { network := net, local_port := serverPort, remote_port := clientPort }
@@ -207,7 +220,8 @@ theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
       opened.listenRow.reports.pending = false ∧
       opened.listenRow.incarnation.retrans.negative_advice_owed = false ∧
       opened.listenRow.now = 0#u64 ∧
-      opened.listenRow.incarnation.last_keep_alive = seq.FAR := by
+      opened.listenRow.incarnation.last_keep_alive = seq.FAR ∧
+      opened.listenRow.send_buffer.storage = loopbackTcpBuf := by
     obtain ⟨rowL0, hPass, hEq⟩ := opened.openPassiveRow
     rw [TcpEffect.open_passive_eq, TcpEffect.open_passive_refusal_eq, TcpEffect.openPassiveRefusal,
       f.closedState] at hPass
@@ -221,7 +235,7 @@ theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
     exact ⟨rfl, f.closedRecvBuf, f.closedNextRtt, f.closedReset, f.closedResend,
       hClosedUrg, rfl, rfl, rfl, rfl, f.closedPending,
       by unfold TcpEffect.passiveRow TcpEffect.passiveInitialState TcpEffect.settingsReset conn.RetransLimits.DEFAULT; rfl,
-      f.closedNow, hClosedKeepAlive⟩
+      f.closedNow, hClosedKeepAlive, f.closedSendBuf⟩
   have hHostClk : synTx.hostAfter.clock = 0#u64 := by
     rw [synTx.hostAfterEq]; exact opened.hostClock
   have hHostCookies : synTx.hostAfter.cookies = none := by
@@ -459,8 +473,11 @@ theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
     simp only [hCast1460, Option.isSome, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
     unfold seq.FAR core.num.U64.MAX U64.rMax conn.MIN_SEND_MSS
     decide
-  obtain ⟨cgAgree, hCgAgree, hCgAgreeRec⟩ := loopback_congestion_opened_ok 1460#u64
-    irsR.incarnation.send.iss (TcpEffect.agreeRepair decoded.options.sack_permitted) (by decide)
+  have hIrsIss : irsR.incarnation.send.iss = seq.CYCLE := rfl
+  obtain ⟨cgAgree, hCgAgree, hCgAgreeWf, _, _, _, hCgAgreeRec, _⟩ :=
+    TcpLayerTopCloseArriveSpec.congestion_opened_ok 1460#u64 irsR.incarnation.send.iss
+      (TcpEffect.agreeRepair decoded.options.sack_permitted) (by decide)
+      (by rw [hIrsIss]) (by rw [hIrsIss, seq.LIMIT_val]; unfold seq.CYCLE; decide)
   let preAgree := TcpEffect.agreePreRefresh irsR 1460#u64 decoded.options.window_scale
     seg.stamps decoded.options.sack_permitted 0#u8 false 1460#u64 cgAgree
   obtain ⟨mAgree, hRefrAgree⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut preAgree
@@ -618,7 +635,7 @@ theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
     · exact Or.inr ⟨rfl, by change core.convert.num.FromU64U16.from seg.window ≠ 0#u64; rw [hWin8192]; decide⟩
     · rfl
     · rfl
-  refine ⟨serverSynRcvd, cliIss64, cliNext64, cliEdge64, hCliIssEq, hCliNextEq, hCliEdgeVal, hTakeMtu, ?_, rfl, ?_⟩
+  refine ⟨serverSynRcvd, cliIss64, cliNext64, cliEdge64, hCliIssEq, hCliNextEq, hCliEdgeVal, hTakeMtu, ?_, rfl, ?_, ?_⟩
   · exact {
       state := rfl
       ends := rfl
@@ -664,7 +681,76 @@ theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
       reportsPending := hListenFields.2.2.2.2.2.2.2.2.2.2.1
       changed := rfl }
   · change opened.listenRow.incarnation.last_keep_alive = seq.FAR
-    exact hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2
+    exact hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  · have hCfg : seated.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT := hListenFields.2.2.1
+    have hCfgValid : (RttProofs.config fictionet_core.rtt.TcpConfig.DEFAULT).Valid := by
+      simp [RttProofs.config, fictionet_core.rtt.TcpConfig.DEFAULT, RttSpec.Tcp.Config.Valid]
+    have hCfgFits : (RttProofs.config fictionet_core.rtt.TcpConfig.DEFAULT).Representable := by
+      simp [RttProofs.config, fictionet_core.rtt.TcpConfig.DEFAULT,
+        RttSpec.Tcp.Config.Representable, RttSpec.clockLimit]
+    have hRttBound : (RttProofs.tcp rtt0).Bounded := by
+      have hSpec := RttProofs.tcp_new_spec _ hCfgValid
+      rw [hCfg] at hRtt0
+      rw [hRtt0] at hSpec
+      obtain ⟨v, hv, hvEq⟩ := Library.ok_of_spec hSpec
+      cases Result.ok_injective hv
+      rw [hvEq]
+      exact RttSpec.FiniteTcp.initial_bounded _ hCfgFits
+    refine ⟨?_, ?_, ?_, ?_, ?_, hRttBound⟩
+    · change RingWf (bufLaw vecTcpStorageLaws) sendBuf0
+      unfold RingWf
+      have hBuf : sendBuf0.storage = loopbackTcpBuf := hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+      have hCap : ((bufLaw vecTcpStorageLaws).view sendBuf0.storage).length = 8192 := by
+        have hView : (bufLaw vecTcpStorageLaws).view sendBuf0.storage = sendBuf0.storage.slice :=
+          (Result.ok_injective ((bufLaw vecTcpStorageLaws).as_ref sendBuf0.storage)).symm
+        rw [hView, hBuf]; exact loopback_tcp_buf_len
+      rw [hCap]
+      change 8192 ≤ Usize.max / 2 ∧ 0 ≤ 8192 ∧ (8192 > 0 → 0 < 8192) ∧
+        (8192 = 0 → 0 = 0 ∧ 0 = 0)
+      scalar_tac
+    · intro iss una top textBound
+      change FlightWf (runsLaw vecTcpStorageLaws) clrFl iss una top textBound
+      rw [TcpEffect.flight_clear_eq] at hClrFl
+      rw [← Result.ok_injective hClrFl]
+      exact FlightWf.of_clear (runsLaw vecTcpStorageLaws) seated.flight iss una top textBound
+    · intro lo hi
+      change TcpLayerSackInv.RunsInv (runsLaw vecTcpStorageLaws) sacked0 lo hi
+      exact TcpLayerSackInv.runs_clear_inv (runsLaw vecTcpStorageLaws) seated.sacked sacked0 lo hi
+        (TcpEffect.runs_clear_eq eRef eMut seated.sacked)
+    · change (TcpEffect.agreeCongestion irsR cgAgree 1460#u64).mss.val ≤ 65535
+      unfold TcpEffect.agreeCongestion
+      split <;> exact hCgAgreeWf.1
+    · change (RttProofs.config seated.next_rtt_config).Valid
+      rwa [hCfg]
+
+theorem bare_ip_loopback_tcp_syn_rx_with_ack_guards
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {serverPort clientPort : U16}
+    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
+    (synTx : BareIpLoopbackSynTxOutcome opened)
+    (hPortsNe : serverPort ≠ clientPort)
+    (synBytes : Slice U8) (hLen32 : synBytes.length = 32)
+    (hEnc : TcpSegmentRfc.tb synBytes.val =
+      TcpProtoSpec.WireRoundTrip.encode
+        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
+        (loopbackSynSpec serverPort clientPort synTx.iss32)) :
+    ∃ (serverSynRcvd : LoopbackTcpRow) (cliIss64 cliNext64 cliEdge64 : U64),
+      cliIss64.val = seq.CYCLE.val + synTx.iss32.val ∧
+      cliNext64.val = cliIss64.val + 1 ∧
+      cliEdge64.val = cliNext64.val + 8192 ∧
+      Tcp.take_with_mtu vecTcpMemory synTx.hostAfter
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) synBytes
+        .Taken false 0#u64 1500#u32 =
+        ok (.Row 0#usize,
+          { synTx.hostAfter with
+            rows := loopbackTwoTcpRows serverSynRcvd synTx.rowAfter }) ∧
+      LoopbackSynRcvdReadyFields serverSynRcvd serverPort clientPort cliIss64 cliNext64 cliEdge64 ∧
+      serverSynRcvd.early.len = 0#usize ∧ serverSynRcvd.incarnation.last_keep_alive = seq.FAR := by
+  obtain ⟨row, iss, next, edge, hIss, hNext, hEdge, hTake, hReady, hEarly, hKeep, _⟩ :=
+    bare_ip_loopback_tcp_syn_rx_with_storage opened synTx hPortsNe synBytes hLen32 hEnc
+  exact ⟨row, iss, next, edge, hIss, hNext, hEdge, hTake, hReady, hEarly, hKeep⟩
 
 /-- Concrete TCP SYN arrival on the loopback host after the first poll: `Tcp.take_with_mtu`
 delivers the 32-byte client SYN to server `row 0`, transitioning it from `Listen`
@@ -697,6 +783,7 @@ theorem bare_ip_loopback_tcp_syn_rx
     bare_ip_loopback_tcp_syn_rx_with_ack_guards opened synTx hPortsNe synBytes hLen32 hEnc
   exact ⟨row, iss, next, edge, hIss, hNext, hEdge, hTake, hReady⟩
 
+#print axioms bare_ip_loopback_tcp_syn_rx_with_storage
 #print axioms bare_ip_loopback_tcp_syn_rx_with_ack_guards
 
 #print axioms loopback_find_for_syn

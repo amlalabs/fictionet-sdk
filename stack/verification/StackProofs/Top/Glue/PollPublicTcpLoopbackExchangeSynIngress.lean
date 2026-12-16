@@ -219,7 +219,7 @@ structure BareIpLoopbackPoll2SynAckOutcome
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
         (loopbackSynAckSpec serverPort clientPort synAckTx.srvIss32 synAckTx.cliAck32)
 
-theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
+theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
@@ -230,7 +230,8 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
     ∃ p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1,
       BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter p2.synAckTx.srvNext64 ∧
       p2.synAckTx.serverAfter.early.len = 0#usize ∧
-      p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR := by
+      p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR ∧
+      BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter := by
   have hDropLen : (p1.synFrame.val.drop 20).length = 32 := by
     rw [List.length_drop]; have hFL : p1.synFrame.val.length = 52 := p1.frameLen; omega
   have hDropLe : (p1.synFrame.val.drop 20).length ≤ Usize.max := by
@@ -246,8 +247,8 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
     rw [hSynSliceVal, ipv4_encodes_drop20_eq_payload p1.synFrame p1.ipDatagram p1.ipv4Encodes p1.ipIhl,
       p1.ipPayloadSyn]
   obtain ⟨serverSynRcvd, cliIss64, cliNext64, cliEdge64, hCliIss, hCliNext, hCliEdge,
-      hTakeMtu, hReady, hEarly, hKeepAlive⟩ :=
-    bare_ip_loopback_tcp_syn_rx_with_ack_guards opened p1.synTx hPortsNe synSlice hSynSliceLen hSynSliceEnc
+      hTakeMtu, hReady, hEarly, hKeepAlive, hStorage⟩ :=
+    bare_ip_loopback_tcp_syn_rx_with_storage opened p1.synTx hPortsNe synSlice hSynSliceLen hSynSliceEnc
   let hostRx : AppVecTcpHost :=
     { p1.synTx.hostAfter with rows := loopbackTwoTcpRows serverSynRcvd p1.synTx.rowAfter }
   have hMtu1500 : p1.ss1.tcp.host.device_mtu = 1500#u32 := by
@@ -276,7 +277,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
     rw [p1.synTx.hostAfterEq]; exact opened.hostReportsOwed
   have hPull := bare_ip_loopback_pull_phase_quiet p1.iface1 ssRx p1.quiet1
     hHostRxRep p1.ss1UdpSendErr p1.ss1UdpCount
-  obtain ⟨synAckTx, hServer⟩ := bare_ip_loopback_tcp_syn_ack_tx_with_server_fields opened p1.synTx
+  obtain ⟨synAckTx, hServer, hAfterStorage⟩ := bare_ip_loopback_tcp_syn_ack_tx_with_storage opened p1.synTx
     serverSynRcvd cliIss64 cliNext64 cliEdge64 hCliIss hCliNext hCliEdge hReady
   have hEgress := bare_ip_loopback_egress_one_tcp_frame p1.iface1
     { ssRx with udp_quiet := true } synAckTx.hostPrep synAckTx.hostAfter
@@ -343,7 +344,23 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
     ipTos := hTos2, ipId := hId2, ipDf := hDf2, ipMf := hMf2, ipFragOff := hOff2,
     ipTtl := hTtl2, ipProto := hPr2, ipSrc := hSrc2, ipDst := hDst2, ipOptions := hOpts2,
     ipPayloadSynAck := hPay2 }, hServer, hServer.earlyLen.trans hEarly,
-    hServer.lastKeepAlive.trans hKeepAlive⟩
+    hServer.lastKeepAlive.trans hKeepAlive, hAfterStorage hStorage⟩
+
+theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {serverPort clientPort : U16}
+    (hPortsNe : serverPort ≠ clientPort)
+    {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
+    (p1 : BareIpLoopbackPoll1SynOutcome opened) :
+    ∃ p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1,
+      BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter p2.synAckTx.srvNext64 ∧
+      p2.synAckTx.serverAfter.early.len = 0#usize ∧
+      p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR := by
+  obtain ⟨p2, hFields, hEarly, hKeep, _⟩ :=
+    bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage hPortsNe p1
+  exact ⟨p2, hFields, hEarly, hKeep⟩
 
 theorem bare_ip_loopback_tcp_poll2_syn_ack_with_server_fields
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
@@ -424,6 +441,7 @@ theorem bare_ip_loopback_tcp_syn_crossing_concrete
 #print axioms bare_ip_loopback_tcp_poll2_syn_ack
 #print axioms bare_ip_loopback_tcp_poll2_syn_ack_with_server_fields
 #print axioms bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_guards
+#print axioms bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
 #print axioms BareIpLoopbackTcpSynCrossingWitness
 #print axioms bare_ip_loopback_tcp_syn_crossing
 #print axioms bare_ip_loopback_tcp_syn_crossing_concrete
