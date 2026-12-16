@@ -182,8 +182,11 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
       Queue.front metaRead metaWrite payloadRead payloadWrite rowA.tx = ok (some m) ∧
       Queue.front_run metaRead metaWrite payloadRead payloadWrite rowA.tx = ok payloadRun ∧
       payloadRun.val = data.val ∧ payloadRun.val ≠ [] ∧
-      rowB.rx.len = 0#usize ∧ rowB.tx.len = 0#usize := by
-  obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, _, emptyRxB, emptyTxA, emptyTxB,
+      rowA.rx.len = 0#usize ∧ rowB.rx.len = 0#usize ∧ rowB.tx.len = 0#usize ∧
+      s₅.udp.entries = s₂.udp.entries ∧
+      sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₅.udp a = ok (.Ok 0#usize) ∧
+      sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₅.udp b = ok (.Ok 1#usize) := by
+  obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, emptyRxA, emptyRxB, emptyTxA, emptyTxB,
     addrA, checkedA, txStart, txTail, metaSize, paySize, entries, payload4Max, lookupA⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
   let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
@@ -203,6 +206,23 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     change (s₄.udp.udp.rows.slice.set_opt 0#usize (some rowA')).val = _
     rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, rows]
     rfl
+  have keptEntries : s₅.udp.entries = s₂.udp.entries := by
+    apply congrArg alloc.vec.Vec.mk
+    apply Slice.ext
+    change (s₄.udp.entries.slice.set_opt 0#usize
+      (some { e with pending := { e.pending with len := core.num.Usize.MAX } })).val =
+      s₂.udp.entries.slice.val
+    have noPending : e.pending.len = core.num.Usize.MAX := by
+      unfold e sockets.UdpEntry.EMPTY sockets.udp.Pending.NONE
+      rfl
+    rw [Slice.set_opt_val_eq, CodecMeaning.set_opt_some, entries, pair.entries, ← noPending]
+    rfl
+  have sameLookup (h : sockets.UdpHandle) :
+      sockets.udp.UdpSockets.row_of udpMemory s₅.udp h =
+        sockets.udp.UdpSockets.row_of udpMemory s₂.udp h := by
+    unfold sockets.udp.UdpSockets.row_of
+    rw [keptEntries]
+  obtain ⟨_, _, firstLookup, secondLookup⟩ := standard_owned_udp_pair_lookup pair
   have bytes : data.val ≠ [] := by
     intro empty
     change 0 < data.val.length at nonempty
@@ -213,7 +233,8 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
   exact ⟨s₃, s₄, s₅, rowA', rowB, _, meta', pay', payloadRun, bindA, bindB,
     send_owned s₄ a data _ next run, afterRows, atA, atB, queued.view,
     rfl, rfl, rfl, UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite queued.view,
-    reads, exactBytes, exactBytes ▸ bytes, emptyRxB, emptyTxB⟩
+    reads, exactBytes, exactBytes ▸ bytes, emptyRxA, emptyRxB, emptyTxB, keptEntries,
+    (sameLookup a).trans firstLookup, (sameLookup b).trans secondLookup⟩
 
 #print axioms ownedUdpSend
 #print axioms standard_owned_udp_pair_send
