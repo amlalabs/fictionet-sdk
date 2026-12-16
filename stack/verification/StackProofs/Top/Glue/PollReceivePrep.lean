@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollRelation
 import StackProofs.Top.Glue.PollReceivePrepBootstrap
 import StackProofs.Top.Glue.PollReceivePrepPull
 import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import FictionetStack.Groups.Stack_clamped_now
 import FictionetStack.Groups.Stack_configure_loop0
 import FictionetStack.Groups.Stack_set_acquiring4
@@ -178,45 +179,35 @@ theorem stack_configure_return_fields
         out.turn = before.turn ∧ out.last_now = before.last_now ∧
         out.link_due.val = min out.link.due.val out.link.arp_due.val ∧
         facade.has_aux_flag out.config_gen = ok false) := by
-  unfold Stack.configure at hcfg
-  obtain ⟨len4, _, hcfg⟩ := Library.bind_ok_inv hcfg
-  obtain ⟨len6, _, hcfg⟩ := Library.bind_ok_inv hcfg
-  obtain ⟨s0, _, hcfg⟩ := Library.bind_ok_inv hcfg
-  obtain ⟨s1, _, hcfg⟩ := Library.bind_ok_inv hcfg
-  obtain ⟨b, _, hcfg⟩ := Library.bind_ok_inv hcfg
-  cases b with
+  cases applied with
   | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcfg
-    obtain ⟨rfl, rfl⟩ := hcfg
-    exact ⟨fun _ => rfl, fun h => by cases h⟩
+    exact ⟨fun _ => stack_configure_native_refused hcfg, fun impossible => by cases impossible⟩
   | true =>
-    simp only [↓reduceIte] at hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨_, _, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨self1, hcop, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨self2, hsync, hcfg⟩ := Library.bind_ok_inv hcfg
-    simp only [ok.injEq, Prod.mk.injEq] at hcfg
-    obtain ⟨rfl, rfl⟩ := hcfg
-    obtain ⟨_, _, ht, hnow, _, haux⟩ := copied_preserves_layers hcop
-    rw [StackEffect.sync_link_due_eq] at hsync
-    refine ⟨(fun h => by cases h), fun _ => ?_⟩
-    by_cases hlt : self1.link.due < self1.link.arp_due
-    · rw [ite_eq_left hlt, ok.injEq] at hsync
-      subst hsync
-      have hltv : self1.link.due.val < self1.link.arp_due.val := hlt
-      exact ⟨ht, hnow, by show self1.link.due.val = min self1.link.due.val self1.link.arp_due.val; omega, haux⟩
-    · rw [ite_eq_right hlt, ok.injEq] at hsync
-      subst hsync
-      have hge : ¬ (self1.link.due.val < self1.link.arp_due.val) := hlt
-      exact ⟨ht, hnow, by show self1.link.arp_due.val = min self1.link.due.val self1.link.arp_due.val; omega, haux⟩
+    obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
+    obtain ⟨_, _, clockEq, turnEq⟩ := stages.returned_layers
+    obtain ⟨_, _, _, _, _, clean⟩ := copied_preserves_layers stages.copy
+    have deadline := stages.deadline
+    rw [StackEffect.sync_link_due_eq] at deadline
+    refine ⟨(fun impossible => by cases impossible), fun _ => ⟨turnEq, clockEq, ?_⟩⟩
+    by_cases earlier : stages.copied.link.due < stages.copied.link.arp_due
+    · rw [ite_eq_left earlier] at deadline
+      have returned := (Library.ok_inj deadline).symm
+      have dueEq := congrArg Stack.link_due returned
+      have linkEq := congrArg Stack.link returned
+      have genEq := congrArg Stack.config_gen returned
+      have value : stages.copied.link.due.val < stages.copied.link.arp_due.val := earlier
+      refine ⟨?_, genEq ▸ clean⟩
+      rw [dueEq, linkEq]
+      exact (Nat.min_eq_left (Nat.le_of_lt value)).symm
+    · rw [ite_eq_right earlier] at deadline
+      have returned := (Library.ok_inj deadline).symm
+      have dueEq := congrArg Stack.link_due returned
+      have linkEq := congrArg Stack.link returned
+      have genEq := congrArg Stack.config_gen returned
+      have value : ¬ stages.copied.link.due.val < stages.copied.link.arp_due.val := earlier
+      refine ⟨?_, genEq ▸ clean⟩
+      rw [dueEq, linkEq]
+      exact (Nat.min_eq_right (Nat.le_of_not_gt value)).symm
 
 /-- `InterfaceOf.routes_due` clears `changed`, applies `Stack.configure`,
 frames `Poll.Related` to the configured `(link, ip)` (pure stutter when
