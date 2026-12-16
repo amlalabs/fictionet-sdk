@@ -34,9 +34,31 @@ def loopbackEchoOptionsWriteback
     (server client : LoopbackTcpRow) : LoopbackEchoTcpSockets :=
   loopbackEchoOptionsWritebackOf before slot entry server client none
 
+/-- The server handle and receive name in the reached entry table. -/
+structure LoopbackEchoServerName (ts : LoopbackEchoTcpSockets) (handle : sockets.TcpHandle)
+    (generation : U64) : Prop where
+  row : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ts handle = ok (.Ok 0#usize)
+  recvName : sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory ts 0#usize =
+    ok (.Ok { row := 0#usize, generation })
+
+private theorem recv_name_entry (ts : LoopbackEchoTcpSockets) (entry : sockets.TcpEntry)
+    (generation : U64) (found : ts.entries.slice.val[0]? = some entry)
+    (opened : entry.opened = some generation) :
+    sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory ts 0#usize =
+      ok (.Ok { row := 0#usize, generation }) := by
+  unfold sockets.tcp_data.TcpSockets.recv_name sockets.tcp.TcpSockets.name_at
+  have read : vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries =
+      ok ts.entries.slice := rfl
+  rw [read, Std.bind_ok]
+  have get : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
+      ts.entries.slice 0#usize = ok (some entry) := by
+    change ok ts.entries.slice.val[0]? = _
+    rw [found]
+  simp only [get, Std.bind_ok, opened]
+
 /-- Execute both native setting changes, preserving any third listener row
 and the tail of the native handle table. -/
-theorem loopback_echo_set_options_pair_of_rows
+theorem loopback_echo_set_options_pair_of_rows_with_server_name
     (before : LoopbackEchoTcpSockets) (serverHandle clientHandle : sockets.TcpHandle)
     (s c : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (serverEntry clientEntry : sockets.TcpEntry) (otherEntries : List sockets.TcpEntry)
@@ -62,7 +84,7 @@ theorem loopback_echo_set_options_pair_of_rows
     sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet clientHandle loopbackEchoTcpOptions =
       ok (.Ok (), bothSet) ∧
     sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet clientHandle = ok (.Ok 1#usize) ∧
-    sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet serverHandle = ok (.Ok 0#usize) := by
+    LoopbackEchoServerName bothSet serverHandle server.generation := by
   let server := { s with settings.ack_delay_ms := 0#u64 }
   let client := { c with settings.ack_delay_ms := 0#u64 }
   let serverEntry' := { serverEntry with settings := sockets.tcp.Settings.OPENED }
@@ -115,11 +137,46 @@ theorem loopback_echo_set_options_pair_of_rows
   have finalServer : bothSet.entries.slice.val[0]? = some serverEntry' := by rw [finalTable]; rfl
   exact ⟨serverRun, clientRun,
     row_of_named_entry bothSet clientHandle 1#usize clientEntry' castClient finalClient clientTag,
-    row_of_named_entry bothSet serverHandle 0#usize serverEntry' castServer finalServer serverTag⟩
+    row_of_named_entry bothSet serverHandle 0#usize serverEntry' castServer finalServer serverTag,
+    recv_name_entry bothSet serverEntry' s.generation finalServer serverOpened⟩
+
+theorem loopback_echo_set_options_pair_of_rows
+    (before : LoopbackEchoTcpSockets) (serverHandle clientHandle : sockets.TcpHandle)
+    (s c : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (serverEntry clientEntry : sockets.TcpEntry) (otherEntries : List sockets.TcpEntry)
+    (table : before.entries.slice.val = [serverEntry, clientEntry] ++ otherEntries)
+    (rows : before.host.rows = loopbackTcpRowsOf s c extra)
+    (castServer : UScalar.cast .Usize serverHandle.row = 0#usize)
+    (castClient : UScalar.cast .Usize clientHandle.row = 1#usize)
+    (serverTag : serverEntry.tag = serverHandle.tag) (clientTag : clientEntry.tag = clientHandle.tag)
+    (serverOpened : serverEntry.opened = some s.generation)
+    (clientOpened : clientEntry.opened = some c.generation)
+    (serverSettings : serverEntry.settings = sockets.tcp.Settings.NEW)
+    (clientSettings : clientEntry.settings = sockets.tcp.Settings.NEW)
+    (serverLive : s.incarnation.state ≠ .Closed) (clientLive : c.incarnation.state ≠ .Closed)
+    (serverOwned : s.orphaned = false) (clientOwned : c.orphaned = false)
+    (now : before.now = 0#u64) (clock : before.host.clock = 0#u64)
+    (serverNow : s.now = 0#u64) (clientNow : c.now = 0#u64) :
+    let server := { s with settings.ack_delay_ms := 0#u64 }
+    let client := { c with settings.ack_delay_ms := 0#u64 }
+    let serverSet := loopbackEchoOptionsWritebackOf before 0#usize serverEntry server c extra
+    let bothSet := loopbackEchoOptionsWritebackOf serverSet 1#usize clientEntry server client extra
+    sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before serverHandle loopbackEchoTcpOptions =
+      ok (.Ok (), serverSet) ∧
+    sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet clientHandle loopbackEchoTcpOptions =
+      ok (.Ok (), bothSet) ∧
+    sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet clientHandle = ok (.Ok 1#usize) ∧
+    sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet serverHandle = ok (.Ok 0#usize) := by
+  obtain ⟨setServer, setClient, client, server⟩ :=
+    loopback_echo_set_options_pair_of_rows_with_server_name before serverHandle clientHandle s c extra
+      serverEntry clientEntry otherEntries table rows castServer castClient serverTag clientTag
+      serverOpened clientOpened serverSettings clientSettings serverLive clientLive serverOwned
+      clientOwned now clock serverNow clientNow
+  exact ⟨setServer, setClient, client, server.row⟩
 
 /-- Apply the two native options calls to the exact established sockets
 returned by the fourth poll, preserving both named slots. -/
-theorem bare_ip_loopback_tcp_echo_options_pair
+theorem bare_ip_loopback_tcp_echo_options_pair_with_server_name
     (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3) :
     ∃ serverEntry clientEntry : sockets.TcpEntry,
       let before := p4.polled.ss4.tcp
@@ -133,7 +190,7 @@ theorem bare_ip_loopback_tcp_echo_options_pair
       sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
         ok (.Ok (), bothSet) ∧
       sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet f.client = ok (.Ok 1#usize) ∧
-      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet f.server = ok (.Ok 0#usize) := by
+      LoopbackEchoServerName bothSet f.server server.generation := by
   obtain ⟨serverEntry, clientEntry, entries, serverTag, _, _⟩ := opened.tcpEntries
   obtain ⟨serverOpened, clientOpened, serverSettings, clientSettings, clientTag⟩ :=
     opened.tcpEntrySettings serverEntry clientEntry entries
@@ -154,7 +211,7 @@ theorem bare_ip_loopback_tcp_echo_options_pair
     rw [p4.polled.tcpHost]
     exact p4.hostClock
   exact ⟨serverEntry, clientEntry, table,
-    loopback_echo_set_options_pair_of_rows before f.server f.client p4.server p3.ackTx.clientQuiet
+    loopback_echo_set_options_pair_of_rows_with_server_name before f.server f.client p4.server p3.ackTx.clientQuiet
       none serverEntry clientEntry [] (by simpa using table) p4.rows castServer castClient
       (by rw [serverTag, f.serverEq]) (by rw [clientTag, f.clientEq])
       (serverOpened.trans (congrArg some p4.serverQuiet.generation.symm))
@@ -163,6 +220,25 @@ theorem bare_ip_loopback_tcp_echo_options_pair
       (by rw [p3.ackTx.clientFields.state]; intro closed; cases closed)
       p4.serverQuiet.owned p3.ackTx.clientFields.owned p4.polled.tcpNow clock
       p4.serverQuiet.now p3.ackTx.clientFields.now⟩
+
+theorem bare_ip_loopback_tcp_echo_options_pair
+    (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3) :
+    ∃ serverEntry clientEntry : sockets.TcpEntry,
+      let before := p4.polled.ss4.tcp
+      let server := { p4.server with settings.ack_delay_ms := 0#u64 }
+      let client := { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
+      let serverSet := loopbackEchoOptionsWriteback before 0#usize serverEntry server p3.ackTx.clientQuiet
+      let bothSet := loopbackEchoOptionsWriteback serverSet 1#usize clientEntry server client
+      before.entries.slice.val = [serverEntry, clientEntry] ∧
+      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before f.server loopbackEchoTcpOptions =
+        ok (.Ok (), serverSet) ∧
+      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
+        ok (.Ok (), bothSet) ∧
+      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet f.client = ok (.Ok 1#usize) ∧
+      sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory bothSet f.server = ok (.Ok 0#usize) := by
+  obtain ⟨a, b, entries, serverCall, clientCall, client, server⟩ :=
+    bare_ip_loopback_tcp_echo_options_pair_with_server_name p3 p4
+  exact ⟨a, b, entries, serverCall, clientCall, client, server.row⟩
 
 #print axioms loopback_echo_set_options_pair_of_rows
 #print axioms bare_ip_loopback_tcp_echo_options_pair

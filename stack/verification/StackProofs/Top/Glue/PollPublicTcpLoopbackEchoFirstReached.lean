@@ -99,7 +99,7 @@ theorem loopback_echo_initial_client_fields
 
 /-- The first public echo poll uses the actual established pair and both
 native zero-delay options calls. No native queue or poll answer is assumed. -/
-theorem bare_ip_loopback_tcp_echo_first_after_established
+theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
     (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3) :
     ∃ serverEntry clientEntry : sockets.TcpEntry,
       let before := p4.polled.ss4
@@ -111,10 +111,11 @@ theorem bare_ip_loopback_tcp_echo_first_after_established
         ok (.Ok (), serverSet) ∧
       sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
         ok (.Ok (), bothSet) ∧
+      LoopbackEchoServerName bothSet f.server server.generation ∧
       Nonempty (LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
         server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64) := by
-  obtain ⟨serverEntry, clientEntry, _, serverRun, clientRun, clientLookup, _⟩ :=
-    bare_ip_loopback_tcp_echo_options_pair p3 p4
+  obtain ⟨serverEntry, clientEntry, _, serverRun, clientRun, clientLookup, serverName⟩ :=
+    bare_ip_loopback_tcp_echo_options_pair_with_server_name p3 p4
   let before := p4.polled.ss4
   let server := { p4.server with settings.ack_delay_ms := 0#u64 }
   let client := { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
@@ -177,7 +178,25 @@ theorem bare_ip_loopback_tcp_echo_first_after_established
     (by change before.tcp.host.device_mtu = _; rw [establishedClock]; exact p4.hostMtu)
     row.sendBufOrigin row.sendBufLen cap earlier timeWait idle rto p4.serverQuiet.wake p4.serverQuiet.owes
     (by intro spare impossible; cases impossible)
-  exact ⟨serverEntry, clientEntry, serverRun, clientRun, next⟩
+  exact ⟨serverEntry, clientEntry, serverRun, clientRun, serverName, next⟩
+
+theorem bare_ip_loopback_tcp_echo_first_after_established
+    (p3 : BareIpLoopbackPoll3AckOutcome p2) (p4 : BareIpLoopbackTcpEstablishedOutcome p3) :
+    ∃ serverEntry clientEntry : sockets.TcpEntry,
+      let before := p4.polled.ss4
+      let server := { p4.server with settings.ack_delay_ms := 0#u64 }
+      let client := { p3.ackTx.clientQuiet with settings.ack_delay_ms := 0#u64 }
+      let serverSet := loopbackEchoOptionsWriteback before.tcp 0#usize serverEntry server p3.ackTx.clientQuiet
+      let bothSet := loopbackEchoOptionsWriteback serverSet 1#usize clientEntry server client
+      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before.tcp f.server loopbackEchoTcpOptions =
+        ok (.Ok (), serverSet) ∧
+      sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory serverSet f.client loopbackEchoTcpOptions =
+        ok (.Ok (), bothSet) ∧
+      Nonempty (LoopbackTcpEchoFirstPoll p3.iface3 { before with tcp := bothSet } f.client
+        server client none clientPort serverPort p2.cliNext64 p2.synAckTx.srvNext64) := by
+  obtain ⟨a, b, serverRun, clientRun, _, next⟩ :=
+    bare_ip_loopback_tcp_echo_first_after_established_with_server_name p3 p4
+  exact ⟨a, b, serverRun, clientRun, next⟩
 
 #print axioms loopback_echo_initial_client_fields
 #print axioms bare_ip_loopback_tcp_echo_first_after_established
