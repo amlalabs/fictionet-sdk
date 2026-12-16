@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
-import StackProofs.Top.Glue.PollUdpRetainedReachabilityAudit
 import FictionetLayerUdp.Groups.Udp_bind_loop0
 import UdpLayer.Effect.BindAt
 
