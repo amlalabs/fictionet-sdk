@@ -138,6 +138,8 @@ structure NativePrepareStagesPost
   moves_now : E ≠ [] → s3.host.now = callNow now
   not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
   o_nil_if_owed_nil : st2.q.owed = [] → o = none
+  owed_of_left : LeftOwed (ipMem R MB) s.host (callNow now) → st1.q.owed ≠ []
+  some_of_owed : s.deferred_at = core.num.U64.MAX → s.retry = none → st2.q.owed ≠ [] → o.isSome
   owed_extra : ∃ extra, st2.q.owed = st1.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280
   head_fit : ∀ f rest, st1.q.owed = f :: rest →
     ∃ (q1 : icmp.Icmp (IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
@@ -284,7 +286,7 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
   have hc_red : redirOf h0c = redirOf s.host := by rw [hc_shape]; exact h0r_red
   -- Stage 5: conditional `Host.settle_owed`.
   obtain ⟨h1, st1, es_drop, hset_ok, hinv1, hrun_d, hsil_d, hst1_meta, h1_pm6, h1_hp6, h1_pme,
-      h1_pmax, h1_cfg, h1_red, h1_or, h1_ge, hdrop_now, h1_head_fit⟩ :
+      h1_pmax, h1_cfg, h1_red, h1_or, h1_ge, hdrop_now, h1_head_fit, h1_owed_of_left⟩ :
       ∃ h1 st1 es_drop,
         (if h0c.icmp.len != 0#usize then Host.settle_owed (ipMem R MB) h0c (callNow now) else ok h0c) = ok h1 ∧
         IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1 } st1.q ∧
@@ -301,18 +303,56 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
           (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref h1.pmtu6 = ok entries ∧
           core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
             entries { «end» := owedCount h1 } = ok active ∧
-          IpHeadFitsAt (ipMem R MB) h1.icmp active h1.payload_max.2 (callNow now) h1.config.path_mtu_expiry_ms.2) := by
+          IpHeadFitsAt (ipMem R MB) h1.icmp active h1.payload_max.2 (callNow now) h1.config.path_mtu_expiry_ms.2) ∧
+        (LeftOwed (ipMem R MB) s.host (callNow now) → st1.q.owed ≠ []) := by
+    obtain ⟨P⟩ := ipNativeEvolvedInv_settle_owed (callNow now) (callNow now).val hinvc hqa_aged
+    have hmax_c : core.cmp.impls.OrdU64.max (callNow now) h0c.now = callNow now :=
+      UScalar.eq_of_val_eq (by rw [core.cmp.impls.OrdU64.max_val]; omega)
+    have hmax_s : core.cmp.impls.OrdU64.max (callNow now) s.host.now = callNow now :=
+      UScalar.eq_of_val_eq (by rw [core.cmp.impls.OrdU64.max_val]; exact Nat.max_eq_left (by omega))
+    have owedOfLeft (left : LeftOwed (ipMem R MB) s.host (callNow now)) : P.state.owed ≠ [] := by
+      obtain ⟨entries, active, head, ring, readEntries, readActive, front, positive⟩ := left
+      have sameEntries : h0c.pmtu6 = s.host.pmtu6 := by rw [hc_shape]; exact h0r_pm6
+      have sameCount : owedCount h0c = owedCount s.host := by
+        unfold owedCount
+        rw [hc_shape]
+        change (if h0r.has_pmtu6 then h0r.path_mtu_entries.2 else 0#usize) = _
+        rw [h0r_pme, h0r_hp6]
+      have sameRing : h0c.icmp = s.host.icmp := by rw [hc_shape]; exact h0r_icmp
+      have sameMax : h0c.payload_max = s.host.payload_max := by rw [hc_shape]; exact h0r_pmax
+      have sameConfig : h0c.config = s.host.config := by rw [hc_shape]; exact h0r_cfg
+      have pEntries := P.entries_read
+      change (ipMem R MB).coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref h0c.pmtu6 = ok P.entries at pEntries
+      rw [sameEntries, readEntries] at pEntries
+      have entriesEq := Result.ok_injective pEntries
+      have pActive := P.active_read
+      change core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice Pmtu6)
+        P.entries { «end» := owedCount h0c } = ok P.active at pActive
+      rw [← entriesEq, sameCount, readActive] at pActive
+      have activeEq := Result.ok_injective pActive
+      obtain ⟨pHead, pFront⟩ := P.frontRun
+      change icmp.Icmp.front_fitting (ipMem R MB) h0c.icmp P.active h0c.payload_max.2
+        (core.cmp.impls.OrdU64.max (callNow now) h0c.now, h0c.config.path_mtu_expiry_ms.2) =
+          ok (pHead, P.ring) at pFront
+      rw [hmax_s] at front
+      rw [sameRing, ← activeEq, sameMax, sameConfig, hmax_c, front] at pFront
+      have sameRing' : ring = P.ring := congrArg Prod.snd (Result.ok_injective pFront)
+      intro empty
+      have len := P.inv.owed.frames_len
+      change P.state.owed.length = P.ring.len.val at len
+      rw [empty, List.length_nil, ← sameRing'] at len
+      omega
     by_cases hlen0 : h0c.icmp.len = 0#usize
     · have hqnil : st_a.q.owed = [] := by
         have := hinvc.owed.frames_len; rw [hlen0] at this; exact List.eq_nil_of_length_eq_zero (by simpa using this)
       exact ⟨h0c, st_a, [], by simp [hlen0], hinvc, .nil rfl, (fun _ h => nomatch h),
         ⟨hqa_shape.1, hqa_shape.2.1, hqa_shape.2.2.1, hqa_shape.2.2.2.1, rfl⟩,
         rfl, rfl, rfl, rfl, rfl, hc_red, hc_or, le_rfl, (fun h => absurd rfl h),
-        fun hne => absurd hqnil hne⟩
+        fun hne => absurd hqnil hne, fun left => by
+          have drops := P.settled.owedEq
+          rw [hqnil] at drops
+          exact absurd (List.append_eq_nil_iff.mp drops.symm).2 (owedOfLeft left)⟩
     · have hne0 : (h0c.icmp.len != 0#usize) = true := by simp [hlen0]
-      obtain ⟨P⟩ := ipNativeEvolvedInv_settle_owed (callNow now) (callNow now).val hinvc hqa_aged
-      have hmax_c : core.cmp.impls.OrdU64.max (callNow now) h0c.now = callNow now :=
-        UScalar.eq_of_val_eq (by rw [core.cmp.impls.OrdU64.max_val]; omega)
       have hclk_or : P.clock = s.host.now ∨ P.clock = callNow now := by
         by_cases hd : P.drops = []
         · rw [P.none_dropped hd]; exact hc_or
@@ -337,7 +377,7 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
         (fun hne => by
           have hd : P.drops ≠ [] := fun h0 => hne (by simp [h0])
           exact UScalar.eq_of_val_eq (by rw [P.now_eq hd, hmin]; exact Nat.max_eq_left hc_le)),
-        fun _ => ⟨P.entries, P.active, P.entries_read, P.active_read, hpf⟩⟩
+        fun _ => ⟨P.entries, P.active, P.entries_read, P.active_read, hpf⟩, owedOfLeft⟩
   have h1_le : h1.now.val ≤ (callNow now).val := h1_or.elim (fun h1' => by rw [h1']; omega) (fun h1' => by rw [h1'])
   have hHost1 : st1.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
@@ -594,6 +634,26 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
     moves_now := fun hne => by rw [hs3_host]; exact hE_moves_now hne
     not_due := h2_ndue
     o_nil_if_owed_nil := fun hq0 => ho_empty (hnil_o hq0)
+    owed_of_left := h1_owed_of_left
+    some_of_owed := by
+      intro openTime openRetry nonempty
+      have openTime2 := h2_def.trans openTime
+      have openRetry2 := h2_ret.trans openRetry
+      have nb : s2.deferred_at ≠ eff2 := by
+        intro eq
+        have value := congrArg (fun t : U64 => t.val) (openTime2.symm.trans eq)
+        change core.num.U64.MAX.val = eff2.val at value
+        rw [hmax64] at value
+        have maxEq : eff2.val = max (callNow now).val s2.host.now.val := core.cmp.impls.OrdU64.max_val _ _
+        have s2Lt := hinv2.nowBelowMax
+        omega
+      obtain ⟨frame, rest, head⟩ := List.exists_cons_of_ne_nil nonempty
+      obtain ⟨hd, eq, _⟩ := hcons_o frame rest head
+      have run : (ipTakes R MB).LayerInst.prepare s now = ok (some hd, s2) := by
+        simpa only [eq, openRetry2, eff2, nb, ↓reduceIte] using hprep_body
+      have output : o = some hd := (Prod.mk.inj (Result.ok_injective (hprep.symm.trans run))).1
+      rw [output]
+      rfl
     owed_extra := h2_extra
     head_fit := fun f rest hq1 => by
       obtain ⟨entries, active, hEnt, hAct, hFits1⟩ := h1_head_fit (by simp [hq1])
