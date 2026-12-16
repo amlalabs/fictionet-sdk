@@ -152,8 +152,7 @@ structure IpConfiguredSendInv
   groups6Take : s.host.groups6.val.take s.host.groups6_len.val = g6
   cache : IpSendRouteCache c e4 e6 r4 r6 s
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
-  redirGateway : s.host.redirect4_set = true →
-    bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
+  redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
   reasm : ∃ reasmCfg : HostConfig,
     (∀ k, FictionetSpec.Ip.Host.timeout reasmCfg k =
       FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
@@ -169,7 +168,7 @@ structure IpConfiguredSendInv
   limit4 : s.host.limit4.tokens.val ≤ 10
   limitLeNow : s.host.limit.last.val ≤ s.host.now.val
   nowBelowMax : s.host.now.val < U64.max
-  paths : PathsInv c (redirOf s.host) q.paths
+  paths : ConfiguredPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
   ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
   ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
@@ -194,7 +193,7 @@ structure IpConfiguredSendInv
   pmtu4 : Pmtu4Related (ipMem R MB) s.host q.aged q.pmtu4
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   sixLen : s.host.six.len.val ≤ 8
-  six : SixRel s.host.six e6 c.gateway6 q.six
+  six : ConfiguredSix s.host.six e6 c.gateway6 (min 4 s.host.address_limits.2.val) q.six
   sixValid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
     e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   holdNone : s.reasm.holding = s.reasm.count
@@ -227,7 +226,7 @@ theorem of_configured (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
   last4Redir := h.last4Redir; redirGateway := h.redirGateway; reasm := h.reasm
   owed := h.owed; icmpCountHalf := h.icmpCountHalf
   icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
-  owedWire := h.owedWire; owedOk6 := fun _ => h.owedOk6
+  owedWire := h.owedWire; owedOk6 := h.owedOk6
   limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
   paths := h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
   ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
@@ -247,32 +246,22 @@ theorem of_ipInv (h : IpInv (ipMem R MB) c e4 e6 g4 g6 s q) :
 /-- Every post-`Stack.configure` state embeds unconditionally into
 `IpConfiguredSendInv` (since `Stack.configure` clears both `last4` and `last6`). -/
 theorem of_post_commit
-    {before out : Stack R MB} {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize}
-    {routing : Routing}
+    {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
+    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
     (hPrev : IpConfiguredInv c e4 e6 r4 r6 g4 g6 before.ip q)
+    (stages : NativeStackConfigureStages before addrs4 addrs4_len addrs6 addrs6_len routing out)
     (post : IpConfiguredPostCommit before addrs6 addrs6_len routing out)
-    (hOwedOut : Owes (ipMem R MB) out.ip.host.icmp
-      (q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) []))) :
+    (hOwedOut : Owes (ipMem R MB) out.ip.host.icmp (stages.rechecked q.owed)) :
     let c' : Config :=
       { c with gateway4 := routing.gateway4, gateway6 := IpLayerSix.gatewayOf out.ip.host.six }
-    let q' : Whole.State :=
-      { q with
-        paths := { q.paths with routes := [] }
-        owed := q.owed.filterMap (IpLayerDropTo.revalidate_frame6 (liveGateway6 out.ip) [])
-        pmtu4 := ⟨q.pmtu4.count, fun _ => none, fun _ => none, fun _ => false⟩
-        six := ⟨configuredOf out.ip.host.six, [], routerOf out.ip.host.six.gateway,
-          routerOf out.ip.host.six.router⟩ }
-    IpConfiguredSendInv c' (liveAddrs4 out.ip) [] (liveRoutes4 out.ip) (liveRoutes6 out.ip)
-      g4 g6 out.ip q' :=
-  of_configured (ipConfiguredInv_of_post_commit hPrev post hOwedOut)
+    IpConfiguredSendInv c' (liveAddrs4 out.ip) (liveAddrs6 out.ip) (liveRoutes4 out.ip) (liveRoutes6 out.ip)
+      g4 g6 out.ip (configuredState q out.ip (stages.rechecked q.owed)) :=
+  of_configured (ipConfiguredInv_of_post_commit hPrev stages post hOwedOut)
     (fun _ => by rw [post.last4Cleared]) (fun _ => by rw [post.last6Cleared.1])
 
-/-- Project back to `IpConfiguredInv` whenever `r6 = []` (or both
-`last6` is empty and surviving IPv6 owed frames satisfy `OwedFrameOk`). -/
+/-- Project back to `IpConfiguredInv` whenever `r6 = []` or `last6` is empty. -/
 theorem to_ipConfiguredInv (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
-    (hL6 : r6 = [] ∨ s.host.last6.2.2 = none)
-    (hOwed6 : r6 = [] ∨ ∀ f ∈ q.owed, f.nextHop.length ≠ 4 →
-      OwedFrameOk c e4 e6 g4 g6 (redirOf s.host) f) :
+    (hL6 : r6 = [] ∨ s.host.last6.2.2 = none) :
     IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q where
   memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
   addr4 := h.addr4; addr6 := h.addr6
@@ -288,10 +277,7 @@ theorem to_ipConfiguredInv (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
   reasm := h.reasm; owed := h.owed; icmpCountHalf := h.icmpCountHalf
   icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
   owedWire := h.owedWire
-  owedOk6 := fun f hf hne => by
-    rcases hOwed6 with hr6 | hok
-    · exact h.owedOk6 hr6 f hf hne
-    · exact hok f hf hne
+  owedOk6 := h.owedOk6
   limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
   paths := h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
   ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
@@ -660,9 +646,7 @@ theorem ipConfiguredSendInv_age
     pmax := ⟨hinv.pmax.payload4, hinv.pmax.payload6, hinv.pmax.mtu6_eq,
       hinv.pmax.mtu6_floor, hinv.pmax.mtu6_le⟩
     agedLe := by_now
-    paths := by
-      obtain ⟨failed, shape, routes, redirect⟩ := hinv.paths
-      exact ⟨failed, fun e he => shape e (List.mem_of_mem_filter he), routes, redirect⟩
+    paths := { hinv.paths with learned := fun e he => hinv.paths.learned e (List.mem_of_mem_filter he) }
     pmtu := ⟨entries6, view6, count6, by
       change q.paths.paths.filter keep6 = _
       rw [paths6]; exact (IpLayerPmtu.pmtuPaths_held6_age after _).symm, table6⟩
