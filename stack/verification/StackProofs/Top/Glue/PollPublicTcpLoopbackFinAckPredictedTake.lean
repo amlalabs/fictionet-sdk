@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedSteps
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuietReadback
 import TcpLayer.Lemmas.Calls.TakePredictedStateAckBadSum
 import TcpLayer.Effect.Tcp.TakePredicted
 
@@ -32,7 +32,7 @@ structure LoopbackFinAckPredictionReads (row : LoopbackTcpRow) : Prop where
 
 /-- The native predicted ACK accepts the exact first FIN's acknowledgment,
 advances all one byte of sequence flight and writes the FinWait2 client. -/
-theorem loopback_native_predict_client_fin_ack
+theorem loopback_native_predict_client_fin_ack_with_quiet
     (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
     (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
     (selected : tcpRows.row_mut host.rows slot = ok (some row, put))
@@ -50,6 +50,7 @@ theorem loopback_native_predict_client_fin_ack
       after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = row.incarnation.send.max ∧
       after.incarnation.send.next = row.incarnation.send.max ∧ after.incarnation.send.fin = row.incarnation.send.fin ∧
       after.send_buffer.len = 0#usize ∧
+      (LoopbackFinQuietAckInput row → LoopbackFinWaitTwoAckReadback row after) ∧
       let out : LoopbackTcpRow := { after with owes := true }
       Tcp.take_predicted_state_ack vecTcpMemory host slot bytes 0#u64 =
         ok (some (.Row slot), { host with rows := put (some out), reports_owed := host.reports_owed || out.reports.pending }) := by
@@ -145,7 +146,16 @@ theorem loopback_native_predict_client_fin_ack
   have afterStamps : after.incarnation.agreed.stamps = .Off := by rw [agreed]; exact reads.stamps
   have selectedAgain : tcpRows.row_mut host.rows slot = ok (some row, put) := selected
   let out : LoopbackTcpRow := { after with owes := true }
-  refine ⟨after, nowState, una, next, fin, afterEmpty, ?_⟩
+  have readback (before : LoopbackFinQuietAckInput row) : LoopbackFinWaitTwoAckReadback row after := by
+    obtain ⟨exactZ, exactY, exactAfter, runZ, runY, runAfter, fields⟩ :=
+      loopback_native_first_fin_ack_quiet row wire.seg state ready before empty seqRun offeredValue
+    have sameZ := Result.ok_injective (runZ.symm.trans advance)
+    subst exactZ
+    have sameY := Result.ok_injective (runY.symm.trans window)
+    subst exactY
+    have sameAfter := (Prod.mk.inj (Result.ok_injective (runAfter.symm.trans moved))).2
+    exact sameAfter ▸ fields
+  refine ⟨after, nowState, una, next, fin, afterEmpty, readback, ?_⟩
   have blockLen : (5#usize : Usize) * 4#usize = ok 20#usize := loopback_echo_header_size
   rw [lenEq] at h20
   rw [TcpEffect.Tcp.take_predicted_state_ack_eq]
@@ -196,6 +206,33 @@ theorem loopback_native_predict_client_fin_ack
     cases after.reports.pending <;> simp <;>
     erw [← fin.trans ready.fin, ← afterStamps, ← hr, ← hk]
 
+theorem loopback_native_predict_client_fin_ack
+    (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
+    (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
+    (selected : tcpRows.row_mut host.rows slot = ok (some row, put))
+    (clientPort serverPort : U16)
+    (ends : row.incarnation.ends =
+      { network := loopbackFinalAckNet, local_port := clientPort, remote_port := serverPort })
+    (state : row.incarnation.state = .FinWait1) (ready : LoopbackFinAdvancingAckReady row)
+    (reads : LoopbackFinAckPredictionReads row) (empty : row.send_buffer.len = 0#usize)
+    (bytes : Slice U8) (pos ack : U32)
+    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack 8185#u16)
+    (seqWire : seq.wire row.incarnation.recv.next = ok pos)
+    (seqLift : seq.lift_seq row.incarnation.recv.next pos = ok row.incarnation.recv.next)
+    (ackLift : seq.lift_seq row.incarnation.send.una ack = ok row.incarnation.send.max) :
+    ∃ after : LoopbackTcpRow,
+      after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = row.incarnation.send.max ∧
+      after.incarnation.send.next = row.incarnation.send.max ∧ after.incarnation.send.fin = row.incarnation.send.fin ∧
+      after.send_buffer.len = 0#usize ∧
+      let out : LoopbackTcpRow := { after with owes := true }
+      Tcp.take_predicted_state_ack vecTcpMemory host slot bytes 0#u64 =
+        ok (some (.Row slot), { host with rows := put (some out), reports_owed := host.reports_owed || out.reports.pending }) := by
+  obtain ⟨after, stateAfter, una, next, fin, length, _, run⟩ :=
+    loopback_native_predict_client_fin_ack_with_quiet host row slot put selected clientPort serverPort ends
+      state ready reads empty bytes pos ack wire seqWire seqLift ackLift
+  exact ⟨after, stateAfter, una, next, fin, length, run⟩
+
+#print axioms loopback_native_predict_client_fin_ack_with_quiet
 #print axioms loopback_native_predict_client_fin_ack
 
 end StackGlue.Poll

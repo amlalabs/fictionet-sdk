@@ -186,6 +186,82 @@ theorem advance_una_hot_fields {row after : conn.Conn B E} {ack : U64} {stamps :
   exact advance_una_inner_hot_fields iR iM eR eM (row := ready) (after := after) (ack := ack) (stamps := stamps)
     native clear notFast
 
+private theorem handshake_keeps_iw_clear {row entered : conn.Conn B E}
+    {issNext ack : U64} {buf : ring.Ring B} {flightResult : Bool × flight.Flight E}
+    (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf entered)
+    (past : row.incarnation.send.iss.val + 1 < ack.val)
+    (clear : row.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0) :
+    entered.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0 := by
+  have notFirst {next : U64} (add : row.incarnation.send.iss + 1#u64 = ok next) : ack ≠ next := by
+    have room : row.incarnation.send.iss.val + (1#u64).val ≤ U64.max := by
+      have bound := ack.hBounds
+      rw [U64.max_eq]
+      change ack.val < 2 ^ 64 at bound
+      change row.incarnation.send.iss.val + 1 ≤ _
+      omega
+    obtain ⟨actual, run, value⟩ := Library.ok_of_spec
+      (U64.add_spec (x := row.incarnation.send.iss) (y := 1#u64) room)
+    have equal := Result.ok_injective (add.symm.trans run)
+    intro same
+    have v := congrArg UScalar.val (same.trans equal)
+    rw [value] at v
+    change ack.val = row.incarnation.send.iss.val + 1 at v
+    omega
+  cases edge with
+  | past_edge _ => exact clear
+  | left_edge _ run =>
+    cases (left_handshake_edge_effect iR iM eR eM _ _ _ _).mp run with
+    | begin_data _ _ _ add | keep_rtt _ add =>
+      change (leftHandshakeMask row.incarnation.cold_mask _).val &&& conn.COLD_IW.val = 0
+      rw [leftHandshakeMask_iw_bit]
+      simp [notFirst add]
+
+private theorem hot_iw_at_congestion {row entered after : conn.Conn B E}
+    {issNext ack acked : U64} {buf : ring.Ring B} {flightResult : Bool × flight.Flight E}
+    {stamps : Option (U32 × U32)}
+    (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf entered)
+    (cong : AdvanceUnaCongestion iR iM eR eM row entered ack acked stamps false after)
+    (mask : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8)
+    (nonFast : row.incarnation.congestion.recovery ≠ .Fast)
+    (past : row.incarnation.send.iss.val + 1 < ack.val)
+    (clear : row.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0) :
+    after.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0 := by
+  obtain ⟨bits, recovery⟩ := handshake_preserves_hot_inputs iR iM eR eM edge
+  have enteredMask : entered.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.val_and, bits _ (by rw [conn.COLD_RX_eq, conn.COLD_LIMITED_eq, conn.COLD_IW_eq]; decide)]
+    exact congrArg UScalar.val mask
+  have kept := congestion_preserves_hot_mask iR iM eR eM cong enteredMask (by rwa [recovery])
+  rw [kept.1]
+  exact handshake_keeps_iw_clear iR iM eR eM edge past clear
+
+/-- A hot ACK beyond ISS+1 cannot re-enable the initial-window bit after
+native FIN close clears it. -/
+theorem advance_una_inner_hot_iw_stays_clear {row after : conn.Conn B E} {ack : U64}
+    {stamps : Option (U32 × U32)}
+    (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps false = ok after)
+    (mask : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8)
+    (nonFast : row.incarnation.congestion.recovery ≠ .Fast)
+    (past : row.incarnation.send.iss.val + 1 < ack.val)
+    (clear : row.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0) :
+    after.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0 := by
+  cases (advance_una_inner_effect iR iM eR eM row ack stamps false after).mp run with
+  | all_acked _ _ _ _ _ _ edge cong _ timer =>
+    have kept := hot_iw_at_congestion iR iM eR eM edge cong mask nonFast past clear
+    cases timer with
+    | disarm _ set | hold_rearm _ _ _ _ set =>
+      rw [(timer_preserves_hot_fields iR iM eR eM set).1]
+      exact kept
+    | hold_keep => exact kept
+  | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
+    have kept := hot_iw_at_congestion iR iM eR eM edge cong mask nonFast past clear
+    cases timer with
+    | rearm _ set =>
+      have next := (timer_preserves_hot_fields iR iM eR eM set).1
+      cases idle <;> exact next ▸ kept
+    | hold_keep => cases idle <;> exact kept
+
+#print axioms advance_una_inner_hot_iw_stays_clear
 #print axioms advance_una_inner_hot_fields_with_recovery
 #print axioms advance_una_inner_hot_recovery_none
 #print axioms advance_una_inner_hot_fields
