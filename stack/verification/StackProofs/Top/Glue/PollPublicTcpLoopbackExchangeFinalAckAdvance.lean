@@ -51,6 +51,7 @@ structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64)
   twAtFar : after.incarnation.tw_at_far = before.incarnation.tw_at_far
   retransmit : before.incarnation.send.max = ack → before.incarnation.ecn.timer_hold = false →
     after.incarnation.timers.retransmit = seq.FAR
+  reset : after.reset = before.reset
 
 /-- Advance the native server's SND.UNA from ISS through the SYN. Its one
 acknowledged sequence number belongs to the SYN and consumes zero send bytes. -/
@@ -114,7 +115,7 @@ theorem loopback_server_advance_final_ack_with_readback
     sameClock, _, _, _, hEnds, hTxBase, hTxMax, hAgreed, ackTimer, timeWaitTimer, persistTimer,
     idleTimer, wake, hIss, hUna, next, hMax, hWindow, hWl1, hWl2, _, hFin,
     sendRing, _, hLen, _, hRecv, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _,
+    _, _, sameReset, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, hReports, _, _, _,
     _, _, _, twAtFar, _⟩
   have hLength : advanced.send_buffer.len.val = row.send_buffer.len.val := by
@@ -145,7 +146,7 @@ theorem loopback_server_advance_final_ack_with_readback
     have sameGen : advanced.generation = row.generation :=
       UScalar.eq_of_val_eq (congrArg Prod.fst waiter)
     refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
-      sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_⟩
+      sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_, sameReset⟩
     intro max holdOff
     rw [← sameRow]
     exact stops max.symm holdOff

@@ -195,7 +195,8 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
       recvBufStart := (congrArg ring.Ring.start data.recvBuffer).trans fields.recvBufStart
       recvBufStorage := (congrArg ring.Ring.storage data.recvBuffer).trans fields.recvBufStorage
       recvBufLen := (congrArg ring.Ring.len data.recvBuffer).trans fields.recvBufLen
-      earlyLen := (congrArg assemble.Runs.len data.early).trans early }
+      earlyLen := (congrArg assemble.Runs.len data.early).trans early
+      ordinary := quiet.ordinary }
     · rw [data.sendWindow, wire.segWindow]
       rfl
     · rw [data.recv]

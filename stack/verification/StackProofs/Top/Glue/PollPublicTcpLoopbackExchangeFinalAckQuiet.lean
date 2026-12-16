@@ -99,6 +99,22 @@ private theorem advance_ack_keeps_no_resend (before after : LoopbackTcpRow) (ack
 
 open TcpLayerTopInv
 
+/-- Native send and timing fields after the final ACK opens the server. -/
+structure LoopbackFinalAckOrdinaryOutput (row : LoopbackTcpRow) : Prop where
+  nextNotIss : row.incarnation.send.next ≠ row.incarnation.send.iss
+  nextUna : row.incarnation.send.next = row.incarnation.send.una
+  sendEmpty : row.send_buffer.len = 0#usize
+  sendFin : row.incarnation.send.fin = .None
+  keepAlive : row.incarnation.keep_alive_owed = .No
+  resend : row.incarnation.resend = .No
+  retryEnd : row.flight.retry_end = 0#u64
+  reset : row.reset = .None
+  ackTimer : row.incarnation.timers.ack = seq.FAR
+  persistTimer : row.incarnation.timers.persist = seq.FAR
+  wake : row.incarnation.timers.wake = seq.FAR
+  receiveShift : row.incarnation.agreed.receive_shift = 0#u8
+  sendMss : row.incarnation.agreed.send_mss = 1460#u64
+
 /-- The established server presents no work to native egress at the reached clock. -/
 structure LoopbackFinalAckServerQuiet (row : LoopbackTcpRow) : Prop where
   wake : row.incarnation.timers.wake > 0#u64
@@ -109,6 +125,7 @@ structure LoopbackFinalAckServerQuiet (row : LoopbackTcpRow) : Prop where
   generation : row.generation = 1#u64
   owned : row.orphaned = false
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
+  ordinary : LoopbackFinalAckOrdinaryOutput row
 
 /-- A reached final ACK leaves no wake deadline or outstanding keep-alive
 history for the established server. -/
@@ -132,6 +149,7 @@ structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort client
   recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
   recvBufLen : row.recv_buffer.len = 0#usize
   earlyLen : row.early.len = 0#usize
+  ordinary : LoopbackFinalAckOrdinaryOutput row
 
 private theorem final_ack_open_keeps_output_fields
     (before opened : LoopbackTcpRow) (seq32 : U32) (window : U16) (ack : U64)
@@ -147,11 +165,12 @@ private theorem final_ack_open_keeps_output_fields
     opened.incarnation.send.next = before.incarnation.send.next ∧
     opened.now = before.now ∧ opened.generation = before.generation ∧
     opened.orphaned = before.orphaned ∧
-    opened.incarnation.last_keep_alive = before.incarnation.last_keep_alive := by
+    opened.incarnation.last_keep_alive = before.incarnation.last_keep_alive ∧
+    opened.incarnation.agreed = before.incarnation.agreed ∧ opened.reset = before.reset := by
   cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before seq32 window ack opened).mp openCall with
   | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
       obtain ⟨_, rfl⟩ := refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open fictionet_core TcpLayerTopDataGeneralPredictedAckState TcpLayerTopInv
 
@@ -184,7 +203,7 @@ theorem loopback_final_ack_server_quiet_with_timer_frame
       (owedAfter advanced unsent).incarnation.timers.wake = seq.FAR ∧
       (owedAfter advanced unsent).incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive := by
   obtain ⟨openResend, openRecovery, openEcn, openAck, openKeep, openTw, openTimers, openFlight,
-    openOwes, openNext, openNow, openGen, openOrphaned, openKeepAlive⟩ := final_ack_open_keeps_output_fields _ _ _ _ _ openedCall
+    openOwes, openNext, openNow, openGen, openOrphaned, openKeepAlive, openAgreed, openReset⟩ := final_ack_open_keeps_output_fields _ _ _ _ _ openedCall
   have timers : opening.incarnation.timers =
       { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 } :=
     openTimers.trans fields.timers
@@ -280,11 +299,23 @@ theorem loopback_final_ack_server_quiet_with_timer_frame
     rw [readback.ackOwed, openAck, fields.ackOwed, readback.keepAliveOwed, openKeep,
       fields.keepAliveOwed, zeroUnsent, fin, noResend]
     simp [distinct]
+  have sameFlight : advanced.flight = opening.flight :=
+    congrArg Prod.snd (Result.ok_injective (flightAck.symm.trans idleFlight))
+  have agreed := readback.agreed.trans openAgreed
+  have ordinary : LoopbackFinalAckOrdinaryOutput advanced :=
+    { nextNotIss := distinct, nextUna := currentNext.trans readback.flight.una.symm,
+      sendEmpty := empty, sendFin := fin, keepAlive := readback.keepAliveOwed.trans (openKeep.trans fields.keepAliveOwed),
+      resend := noResend, retryEnd := by rw [sameFlight]; exact aff,
+      reset := readback.reset.trans (openReset.trans fields.reset),
+      ackTimer := by rw [readback.ackTimer, timers]; simp [conn.Timers.NONE, seq.FAR],
+      persistTimer := by rw [readback.persistTimer, timers]; simp [conn.Timers.NONE, seq.FAR],
+      wake := exactWake, receiveShift := (congrArg conn.Agreed.receive_shift agreed).trans fields.receiveShift,
+      sendMss := (congrArg conn.Agreed.send_mss agreed).trans fields.sendMss }
   rw [owedAfter, ite_eq_right (by rw [more]; decide)]
   exact ⟨⟨wakePositive, readback.twAtFar.trans (openTw.trans pre.afterTwAtFar), noOwes, liveIw,
     readback.now.trans (openNow.trans fields.now),
     readback.generation.trans (openGen.trans fields.generation),
-    readback.orphaned.trans (openOrphaned.trans fields.owned), readback.sendRing⟩,
+    readback.orphaned.trans (openOrphaned.trans fields.owned), readback.sendRing, ordinary⟩,
     exactWake, retainedKeepAlive⟩
 
 theorem loopback_final_ack_server_quiet_from_fields
