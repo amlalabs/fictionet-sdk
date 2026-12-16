@@ -121,7 +121,6 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
     have hNowMax : s.host.now.val < U64.max := atSt.inv.shadowInv.nowBelowMax
     rw [hclk]; omega
   have hmtu0 : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by rw [atSt.cfgBase]
   have hunf := atSt.unfinished
   have hInvSh : IpEvolvedInv c e4 e6 [] [] st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6) :=
     atSt.inv.shadowInv.toEvolved (Or.inl h576c)
@@ -167,7 +166,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
       (by simpa using atSt.runs) atSt.inv atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx)
       (Or.inl ⟨atSt.aged, by simpa using atSt.now_eq⟩)
     exact ⟨rfl,
-      cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0 htimeout0
+      cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0
         (Or.inl rfl) (routes4NoBcastTie_nil e4) now (Or.inl ⟨rfl, rfl⟩) hfits),
       controlOnly_of_capAt h576 atSt hctrl6, es',
       by rw [hs'_eq]; exact ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩

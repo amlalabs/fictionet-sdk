@@ -249,7 +249,6 @@ theorem v4_frag_finish_evolved
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
-    (hgw_cond : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
     {cfg : HostConfig} (hto : ∀ k0, timeout cfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     (eff : U64) (t : Nat) (heff_val : eff.val = t) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
@@ -324,7 +323,7 @@ theorem v4_frag_finish_evolved
     obtain ⟨z_fin, hfin_c, hreasm_c⟩ :=
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     have hstep_h := hstep1_held ⟨_, z_fin, hfin_c⟩
-    obtain ⟨a', s', hreas⟩ := v4_reassembled_evolved hinv_q1 (by simpa [host_eff, redirOf] using hns) hgw_cond
+    obtain ⟨a', s', hreas⟩ := v4_reassembled_evolved hinv_q1 (by simpa [host_eff, redirOf] using hns)
       (hredir4.imp id (fun hr => Or.inr hr))
       hto hrinv_c eff t atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
       (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self)

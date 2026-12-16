@@ -36,7 +36,7 @@ private def ipTupleOw (s : StackDriven.IpState R MB) :=
 private theorem ip_expire_loop_evolved
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (htie : Routes4NoBcastTie e4 r4) (eff : U64) :
     ∀ (fuel : Nat) (s : StackDriven.IpState R MB) (q : Whole.State) (atIdx : Usize),
       s.reasm.count.val - atIdx.val ≤ fuel →
@@ -71,7 +71,7 @@ private theorem ip_expire_loop_evolved
       cases b with
       | false =>
         obtain ⟨s1, q1, hloop1, hinv1, hicmp1, hdef1, hret1, hnow1⟩ :=
-          ip_expire_loop_evolved hmtu0 htimeout0 htie eff fuel s q nxt
+          ip_expire_loop_evolved hmtu0 htie eff fuel s q nxt
             (by omega) (by omega) hinv hinv6 hunf hns heff_ge heff_lt
         refine ⟨s1, q1, ?_, hinv1, hicmp1, hdef1, hret1, hnow1⟩
         rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte]
@@ -93,7 +93,7 @@ private theorem ip_expire_loop_evolved
             s_m.host.now.val ≤ eff.val := by
           cases hver : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
-            obtain ⟨h1, r1, owe, _, hend⟩ := end_slot4_evolved hinv hmtu0 htimeout0 hns htie hto hreasm atIdx eff
+            obtain ⟨h1, r1, owe, _, hend⟩ := end_slot4_evolved hinv hmtu0 hns htie hto hreasm atIdx eff
               heff_ge heff_lt hlt ss bs hexp_post.slots_ref hexp_post.memory_ref hvl hsl_act hver r_ent
               hentry.mem (hunf _ hentry.mem) hexp_r hentry.slot_matches
             have hicmp_le : s.host.icmp.len.val ≤ h1.icmp.len.val := by
@@ -120,7 +120,7 @@ private theorem ip_expire_loop_evolved
               by rw [hred_eq]; exact hns, hend.count, hicmp_le, rfl, rfl, by rw [hend.core.now_eq]⟩
         obtain ⟨s_m, q_m, hend_ok, hinv_m, hinv6_m, hunf_m, hns_m, hcnt_m, hicmp_m, hdef_m, hret_m, hnow_m⟩ := hstep_slot
         obtain ⟨s1, q1, hloop1, hinv1, hicmp1, hdef1, hret1, hnow1⟩ :=
-          ip_expire_loop_evolved hmtu0 htimeout0 htie eff fuel s_m q_m nxt
+          ip_expire_loop_evolved hmtu0 htie eff fuel s_m q_m nxt
             (by rw [hcnt_m]; omega) (by rw [hcnt_m]; omega)
             hinv_m hinv6_m hunf_m hns_m hnow_m heff_lt
         refine ⟨s1, q1, ?_, hinv1, le_trans hicmp_m hicmp1, hdef1.trans hdef_m, hret1.trans hret_m, hnow1⟩
@@ -136,7 +136,7 @@ private theorem ip_prepare_from_leftOwed_evolved
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (htie : Routes4NoBcastTie e4 r4)
     (now : U64) (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
@@ -388,7 +388,7 @@ private theorem ip_prepare_from_leftOwed_evolved
         have hinv6_2 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.state.reasm := by rw [st.stateEq]; exact hinv6
         have hunf_2 : ∀ e ∈ st.state.reasm, ¬ ∃ n z, Finished e.2 n z := by rw [st.stateEq]; exact hunf
         obtain ⟨self1, q_e, hloop, hinv_e, hicmp_e, hdef_e, hret_e, hnow_e⟩ :=
-          ip_expire_loop_evolved hmtu0 htimeout0 htie eff s.reasm.count.val { s with host := h2 } st.state 0#usize
+          ip_expire_loop_evolved hmtu0 htie eff s.reasm.count.val { s with host := h2 } st.state 0#usize
             (by simp) (Nat.zero_le _) st.inv hinv6_2 hunf_2 hns2 heff_ge heff_lt
         refine ⟨self1, q_e, ?_, hinv_e, lt_of_lt_of_le h2_pos hicmp_e, hdef_e, hret_e, le_trans hnow_e heff_le⟩
         unfold Ip.expire; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]; rfl
@@ -474,21 +474,21 @@ theorem ip_owes_of_fits_evolved
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (htie : Routes4NoBcastTie e4 r4)
     (now : U64) (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
     (hfits : LeftOwed (StackEffect.Tx.ipMem R MB) s.host (callNow now)) :
     Machines.Calls.OwesPrepare (IpTakesOw R MB) s now ∨
     Machines.Calls.HeldBack (IpTakesOw R MB) s now := by
-  obtain ⟨o, s1, hprep, _⟩ := ip_prepare_from_leftOwed_evolved hinv hinv6 hunf hmtu0 htimeout0 hns htie now hmono hfits
+  obtain ⟨o, s1, hprep, _⟩ := ip_prepare_from_leftOwed_evolved hinv hinv6 hunf hmtu0 hns htie now hmono hfits
   cases o with
   | some hd => exact Or.inl ⟨hd, s1, hprep⟩
   | none =>
     right
     refine ⟨{ s with deferred_at := core.num.U64.MAX, retry := none }, IpEffect.ip_unblocked_effect (StackEffect.Tx.ipMem R MB) s, ?_⟩
     obtain ⟨o2, s2, hprep2, hsome2⟩ := ip_prepare_from_leftOwed_evolved
-      (hinv.with_retry core.num.U64.MAX none) hinv6 hunf hmtu0 htimeout0 hns htie now hmono hfits
+      (hinv.with_retry core.num.U64.MAX none) hinv6 hunf hmtu0 hns htie now hmono hfits
     cases o2 with
     | none => exact absurd (hsome2 rfl rfl) (by decide)
     | some hd2 => exact ⟨hd2, s2, hprep2⟩

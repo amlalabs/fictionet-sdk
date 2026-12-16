@@ -67,9 +67,8 @@ theorem v4_arrive_evolved
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (hmtu0 : c.mtu = c₀.mtu)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
-    (hgw_cond : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
     (htie : Routes4NoBcastTie e4 r4)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
@@ -129,7 +128,7 @@ theorem v4_arrive_evolved
           have hmf_f : h.more_fragments = false := hmf.trans hmf0
           have hfo_0 : h.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (hfo.trans hfo0)
           simp [hmf_f, hfo_0] at hfrag
-        obtain ⟨a, s', hfp⟩ := v4_fragment_evolved hinv hinv6 hunf hmtu0 htimeout0 hns hgw_cond hredir4 htie
+        obtain ⟨a, s', hfp⟩ := v4_fragment_evolved hinv hinv6 hunf hmtu0 hns hredir4 htie
           now t ht ht_lt link p h hot hwf hclean haddr hnwh hhl htl htos hid hfo hmf hpr hsrc hdst
         refine ⟨a, s', {
           run := by
@@ -149,7 +148,7 @@ theorem v4_arrive_evolved
             · rw [h224]; decide
             · exact (hinv.cfgOk.groups4_ok h.destination hmem).1
           exact ⟨h1, hclsD, h2, h3, h4⟩
-        obtain ⟨a, h', hdp⟩ := v4_deliver_evolved hinv hns hgw_cond now t link p h ac hot
+        obtain ⟨a, h', hdp⟩ := v4_deliver_evolved hinv hns now t link p h ac hot
           hwf hclean hwh hmean_ex hhl htl httl hpr hsrc hdst hac_not hac_acq haddr hours hbc hmc'
         have hlim' : h'.limit.last = s.host.limit.last := by
           obtain ⟨_, _, _, _, hcase⟩ := hdp.outcome

@@ -58,7 +58,6 @@ theorem v4_handle_redirect_evolved
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
-    (hgw_cond : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (hstage1 : r4 = [] ∨ q.owed = [] ∨ s.host.redirect4_set = false)
     (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
     (link : StackBoundary.LinkCast)
@@ -70,7 +69,7 @@ theorem v4_handle_redirect_evolved
     (ht5 : byteAt (payload4 w) 0 = 5) (t : Nat) :
     ∃ h' act st' owed' sg4, V4RedirectEvolvedPost c e4 e6 r4 r6 g4 g6 s q t w link sender msg h' act st' owed' sg4 := by
   obtain ⟨h', action, paths, owed, gateway, post⟩ :=
-    native_v4_handle_redirect hinv.toNative hns hgw_cond hstage1 w hw hwh hclean hp1 link haddr
+    native_v4_handle_redirect hinv.toNative hns hstage1 w hw hwh hclean hp1 link haddr
       d_m hdm hdm_pay sender hsender msg hmsg h8 hcv ht5 t
   have mtu : 576 ≤ c.mtu.val ∨ e6 ≠ [] := by
     by_cases noV6 : e6 = []

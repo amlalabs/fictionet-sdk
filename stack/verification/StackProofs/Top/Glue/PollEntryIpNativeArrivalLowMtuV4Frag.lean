@@ -123,7 +123,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
       have := (ipNativeEvolvedRuns_specInv hrunInit).2 e.1 e.2 n z he hf
       rw [atSt.inv.heldNone] at this; simp at this
     obtain ⟨a, s', hfp⟩ := v4_fragment_native atSt.inv atSt.v6_entries hunf hmtu0 htimeout0
-      ready.noStale4 ready.redirGw4 ready.noRedir4 ready.noBcastTie4 (callNow now) t ht ht_lt link p hdr
+      ready.noStale4 ready.noRedir4 ready.noBcastTie4 (callNow now) t ht ht_lt link p hdr
       hot hwf hclean addressed fragmented hhl htl htos hid hfo hmf hpr hsrc hdst
     have harr : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
       change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive

@@ -28,7 +28,6 @@ theorem native_v4_deliver_redirect
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
-    (hgw : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (now : U64) (normalized : callNow now = now) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some h))
@@ -132,7 +131,7 @@ theorem native_v4_deliver_redirect
       rw [beforeRedirect.owed.frames_len, ring]; exact hzero)
     obtain ⟨d, meaning, payload⟩ := hmean_ex
     obtain ⟨host', action, paths, owed, sg, redirected⟩ :=
-      native_v4_handle_redirect beforeRedirect noStale' hgw (Or.inr (Or.inl emptyOwed))
+      native_v4_handle_redirect beforeRedirect noStale' (Or.inr (Or.inl emptyOwed))
         (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d meaning payload
         h.source hsrc msg hmsg_w h8m hcv ht5 t
     have redirectRun : redirectK host = ok (.Done, host') := by

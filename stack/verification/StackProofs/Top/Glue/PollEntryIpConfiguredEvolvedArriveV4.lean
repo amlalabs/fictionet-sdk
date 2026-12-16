@@ -203,7 +203,6 @@ theorem ipEvolvedAt_arrive_v4
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (hgw_cond : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
     (htie : Routes4NoBcastTie e4 r4)
     (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val) :
@@ -215,10 +214,9 @@ theorem ipEvolvedAt_arrive_v4
   have ht : t = max (callNow now).val s.host.now.val := by rw [hclk, callNow_val]
   have ht_lt : t < U64.max := by rw [hclk]; have := atSt.inv.nowBelowMax; omega
   have hmtu0 : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by rw [atSt.cfgBase]
   have hunf := atSt.unfinished
-  obtain ⟨a, s', harr4⟩ := v4_arrive_evolved atSt.inv atSt.v6_entries hunf hmtu0 htimeout0
-    hns hgw_cond hredir4 htie (callNow now) t ht ht_lt link p
+  obtain ⟨a, s', harr4⟩ := v4_arrive_evolved atSt.inv atSt.v6_entries hunf hmtu0
+    hns hredir4 htie (callNow now) t ht ht_lt link p
   have harr : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
     change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       (StackEffect.Tx.ipMem R MB) s now (.Packet (.Ipv4 p link)) = ok (a, s')
@@ -629,7 +627,7 @@ theorem ipEvolvedAt_arrive_v4
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrunPre hinv' hinv6_0 hkeptOff hnow_aged.1 hAtPre hnow_aged.2
       exact ⟨hl.arrival_done,
-        ip_owes_of_fits_evolved atSt.inv atSt.v6_entries hunf hmtu0 htimeout0 hns htie now hmono hl.left_owed,
+        ip_owes_of_fits_evolved atSt.inv atSt.v6_entries hunf hmtu0 hns htie now hmono hl.left_owed,
         controlOnly_of_evolvedAt atSt hl.icmp_protocol,
         es', ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
 

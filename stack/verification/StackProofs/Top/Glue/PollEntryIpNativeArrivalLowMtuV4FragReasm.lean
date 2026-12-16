@@ -126,7 +126,6 @@ theorem v4_reassembled_native
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
-    (hgw_cond : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (hstage1 : r4 = [] ∨ q.owed = [] ∨ s.host.redirect4_set = false)
     {rCfg : HostConfig}
     (hto : ∀ k0, timeout rCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
@@ -561,7 +560,7 @@ theorem v4_reassembled_native
               by_cases hk5 : kind = 5#u8
               · have ht5 : byteAt (payload4 (wire unit1.val)) 0 = 5 := by rw [hbt0, hk5]; rfl
                 obtain ⟨h', act, st', owed', sg4, hred⟩ :=
-                  native_v4_handle_redirect hinv_drop hns hgw_cond hstage1
+                  native_v4_handle_redirect hinv_drop hns hstage1
                     (wire unit1.val) hwf1 hrejoin.whole hclean1 hp1v (castOf sl.cast) haddr1
                     d_m hdm hdm_pay h1.source hsrc1 msg hmsg_w h8m hcv ht5 t
                 have hrun_red : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by

@@ -88,7 +88,6 @@ theorem v4_fragment_native
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
-    (hgw_cond : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
     (htie : Routes4NoBcastTie e4 r4)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
@@ -626,7 +625,7 @@ theorem v4_fragment_native
               hkeep.wf hkeep.count hkeep.data_max hkeep.earliest hkeep.slots_ref hkeep.memory_ref
               hkeep.slots_len hkeep.memory_len (hkeep.others_kept hkeep.slots_len)
               (fun h5 => ⟨(hkeep.slot h5).1, (hkeep.slot h5).2.1, (hkeep.slot h5).2.2, hmatch5_m h5⟩) hkeep.other_bytes
-          obtain ⟨a', s', hfin_run, hfin_lim, hfin_body⟩ := v4_frag_finish_native hinv hinv6 hns_s hgw_cond hredir4_s hto_m
+          obtain ⟨a', s', hfin_run, hfin_lim, hfin_body⟩ := v4_frag_finish_native hinv hinv6 hns_s hredir4_s hto_m
             eff t heff_val hexp.now_le heff_lt link p key rfl k ⟨_, _, _, _, rfl⟩ r_new atIdx r5
             (by rw [hkeep.count]; exact hat_lt0) (hkeep.count.trans hslot_post.count)
             (hkeep.data_max.trans hslot_post.data_max) (hkeep.holding.trans hslot_post.holding)
@@ -658,7 +657,7 @@ theorem v4_fragment_native
               (hearl3.trans (hmark.earliest_eq.trans hends.earliest_eq)) hsl3.slots_ref hsl3.memory_ref
               hss3_len hbs3l (fun i hi hne => by simp only [hss3_set, List.getElem_set_ne (Ne.symm hne)])
               (fun h3 => ⟨by simp [hss3_set, hgath0], by simp [hss3_set], by simp [hss3_set, hkey0], hmatch3 h3⟩) hbs3_ot
-          obtain ⟨a', s', hfin_run, hfin_lim, hfin_body⟩ := v4_frag_finish_native hinv hinv6 hns_s hgw_cond hredir4_s hto_m
+          obtain ⟨a', s', hfin_run, hfin_lim, hfin_body⟩ := v4_frag_finish_native hinv hinv6 hns_s hredir4_s hto_m
             eff t heff_val hexp.now_le heff_lt link p key rfl k ⟨_, _, _, _, rfl⟩ r_new atIdx r3
             (by rw [hcnt3, hmark.count_eq, hends.count_eq]; exact hat_lt0)
             (hcnt3.trans (hmark.count_eq.trans (hends.count_eq.trans hslot_post.count)))

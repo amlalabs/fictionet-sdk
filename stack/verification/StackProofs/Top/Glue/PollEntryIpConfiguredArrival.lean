@@ -72,7 +72,7 @@ theorem ipEvolvedRel_arrive_v4
     (ready : IpEvolvedArriveReady c e4 r4 r6 s st now) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) :=
   ipEvolvedAt_arrive_v4 now p link atSt
-    ready.noStale4 ready.redirGw4 ready.noRedir4 ready.noBcastTie4 ready.monoRoutes
+    ready.noStale4 ready.noRedir4 ready.noBcastTie4 ready.monoRoutes
 
 /-- Exact `IpEvolvedArrives` for an IPv6 packet `.Packet (.Ipv6 p mc)` at
 `IpEvolvedRel` under `IpEvolvedArriveReady`. -/

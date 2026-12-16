@@ -164,7 +164,6 @@ theorem ipEvolvedAt_arrive_v6
   have hclk : t = max (min now.val (U64.max - 1)) s.host.now.val := ipEvolvedRfc_clock_eq atSt now
   have ht_lt : t < U64.max := by rw [hclk]; have := atSt.inv.nowBelowMax; omega
   have hmtu0 : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by rw [atSt.cfgBase]
   let lc : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
   have hcast6 : cast6 mc = ok lc := by unfold cast6; dsimp only [lc]; cases mc <;> rfl
   have hlc_ne : (IpLayerV4.castOf lc != .unicast) = mc := by dsimp only [lc]; cases mc <;> simp [IpLayerV4.castOf, bne]
@@ -224,7 +223,7 @@ theorem ipEvolvedAt_arrive_v6
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
     exact ⟨rfl,
-      ip_owes_of_fits_evolved atSt.inv atSt.v6_entries atSt.unfinished hmtu0 htimeout0 hns htie now hmono (hleft0 hfits),
+      ip_owes_of_fits_evolved atSt.inv atSt.v6_entries atSt.unfinished hmtu0 hns htie now hmono (hleft0 hfits),
       controlOnly_of_evolvedAt atSt hctrl6, es', by rw [hs'_eq0]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
   · -- Branch 2: Normal arrival (`pre` + `ev` + optional `AgedRun6`/`SilentStep6Evolved` or `Held` or `Up`)
     left

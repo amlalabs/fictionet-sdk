@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Refused
+import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import IpLayer.Lemmas.Host.BroadcastHop4
 
 /-! Evolved IPv4 static-route first-hop bridge (`NoStaleRoute4`,
@@ -95,7 +96,7 @@ private theorem redirOf_bcast_false
   split_ifs at hred with hs
   injection hred with hp
   have hrg : s.host.redirect4_gw = rg := congrArg (fun x => x.2.2.2) hp
-  exact ⟨hs, hrg ▸ (hinv.redirGateway hs).2⟩
+  exact ⟨hs, hrg ▸ hinv.redirGateway hs⟩
 
 private theorem hop4WithStatic_split_some
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -186,7 +187,7 @@ theorem firstHopWithStatic_of_firstHop4Static
       ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ (natBytes 4 nh.val) := by
   rcases hns with rfl | hns_ok
   · rw [firstHopWithStatic_v4_nil_iff _ _ _ _ _ rfl]
-    exact (firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos (natBytes 4 nh.val)).mpr
+    exact (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 _ _ hinv.paths src dst tos (natBytes 4 nh.val)).mpr
       ⟨nh, firstHop4Static_nil_iff.mp hfh, rfl⟩
   · obtain ⟨sg, hlpm, hhop⟩ := hfh
     rw [lpm4_toSpecRoute4_eq] at hlpm
@@ -195,7 +196,7 @@ theorem firstHopWithStatic_of_firstHop4Static
         direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
       unfold direct; simp only [Bool.false_eq_true, ↓reduceIte]; exact direct4_indep c e4 e6 g4 g6 _ _
     have hnot_rep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) q.paths false g := by
-      intro g hr; unfold Replaceable at hr; rw [hinv.paths.1] at hr; simp at hr
+      intro g hr; unfold Replaceable at hr; rw [hinv.paths.failed] at hr; simp at hr
     cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
     | true =>
       rw [hop4WithStatic_eq_fallback, hdir] at hhop
@@ -207,7 +208,7 @@ theorem firstHopWithStatic_of_firstHop4Static
       rcases hop4WithStatic_split_some hinv hdir hhop with ⟨rg, hred, hrg_eq⟩ | ⟨hmiss, hfb⟩
       · subst nh
         have hnb := (redirOf_bcast_false hinv hred).2
-        have hfound := (hinv.paths.2.2.2 src dst tos rg hred).2
+        have hfound := hinv.paths.inForce src dst tos rg hred
         have hleg := legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg hnb
         exact .cached ⟨k, natBytes 4 rg.val⟩ hrem hfound (hnot_rep _) hleg
       · have hno_ent : ∀ e, q.paths.route k = some e → Replaceable (hostOf c e4 e6 g4 g6) q.paths false e.gateway := by
@@ -255,7 +256,7 @@ theorem not_firstHopWithStatic_of_noHop4Static
   rintro ⟨hop, hfh⟩
   rcases hns with rfl | hns_ok
   · rw [firstHopWithStatic_v4_nil_iff _ _ _ _ _ rfl] at hfh
-    obtain ⟨y, hy, _⟩ := (firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos hop).mp hfh
+    obtain ⟨y, hy, _⟩ := (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 _ _ hinv.paths src dst tos hop).mp hfh
     have hnone := noHop4Static_nil_iff.mp hno
     rw [hnone] at hy; cases hy
   · obtain ⟨sg, hlpm, hhop⟩ := hno
@@ -325,8 +326,7 @@ theorem not_firstHopWithStatic_of_noHop4Static
 theorem hop4WithStatic_of_firstHop_hostConfigWithStatic
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {paths : HostPaths}
-    (consistent : PathsInv c (redirOf s.host) paths)
-    (usable : RedirUsable e4 c (redirOf s.host))
+    (consistent : ConfiguredPaths c (redirOf s.host) paths)
     (sg : Option U32) (hns : sg = none ∨ NoStaleRoute4 (redirOf s.host) paths)
     (src dst : U32) (tos : U8) (hop : List UInt8) :
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) paths
@@ -338,7 +338,7 @@ theorem hop4WithStatic_of_firstHop_hostConfigWithStatic
         hop4For c e4 (redirOf s.host) src dst tos := by
       unfold hop4WithStatic hop4For; rfl
     rw [hcfg0, hhop0]
-    exact (firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) paths consistent src dst tos hop).mp
+    exact (ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 _ _ consistent src dst tos hop).mp
   · let cfg' := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     have hdir_cfg' : direct cfg' false (natBytes 4 src.val) (natBytes 4 dst.val) =
@@ -346,7 +346,7 @@ theorem hop4WithStatic_of_firstHop_hostConfigWithStatic
       unfold direct cfg' hostConfigWithStatic; simp only [Bool.false_eq_true, ↓reduceIte]
       exact direct4_indep c e4 e6 g4 g6 _ _
     have hnot_rep : ∀ g, ¬ Replaceable cfg' paths false g := by
-      intro g hr; unfold Replaceable at hr; rw [consistent.1] at hr; simp at hr
+      intro g hr; unfold Replaceable at hr; rw [consistent.failed] at hr; simp at hr
     have hleg_eq : ∀ g, LinkBroadcastLegal cfg' k g ↔ LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := by
       intro g; rfl
     intro hfh
@@ -356,6 +356,8 @@ theorem hop4WithStatic_of_firstHop_hostConfigWithStatic
       exact ⟨dst, by rw [hop4WithStatic_eq_fallback, here]; simp, rfl⟩
     | cached e remote found _ legal =>
       rw [hdir_cfg'] at remote
+      have hrem_h : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
+        unfold direct; simp only [Bool.false_eq_true, ↓reduceIte]; rw [direct4_indep]; exact remote
       have hmem : e ∈ paths.routes := by unfold HostPaths.route at found; exact List.mem_of_find?_eq_some found
       have hkey : e.key = k := by unfold HostPaths.route at found; simpa using List.find?_some found
       obtain ⟨rs, rd, rt, rg, hred, hk, hgw⟩ := hns_ok e hmem (by rw [hkey])
@@ -367,7 +369,7 @@ theorem hop4WithStatic_of_firstHop_hostConfigWithStatic
       have hrd : rd = dst := UScalar.eq_of_val_eq (natBytes4_inj _ _ (u32_lt _) (u32_lt _) h2).symm
       have hrt : rt = tos := UScalar.eq_of_val_eq h3.symm
       subst hrs hrd hrt
-      have hnb := (usable _ _ _ _ hred).2
+      have hnb := not_bcastHop4_of_legal c e4 e6 g4 g6 k rfl hrem_h rg (hgw ▸ (hleg_eq _).mp legal)
       exact ⟨rg, by rw [hop4WithStatic_eq_fallback, remote, hred]; simp [gatewayHop4, hnb], hgw⟩
     | byDefault _ remote noEntry listed _ legal =>
       rw [hdir_cfg'] at remote
@@ -375,7 +377,7 @@ theorem hop4WithStatic_of_firstHop_hostConfigWithStatic
         unfold direct; simp only [Bool.false_eq_true, ↓reduceIte]; rw [direct4_indep]; exact remote
       have hmiss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos) := by
         intro rs rd rt rg hred ⟨rfl, rfl, rfl⟩
-        exact hnot_rep _ (noEntry _ (consistent.2.2.2 rs rd rt rg hred).2)
+        exact hnot_rep _ (noEntry _ (consistent.inForce rs rd rt rg hred))
       have hred_fall : ∀ y, fallbackHop4 c e4 sg = some y →
           hop4WithStatic c e4 (redirOf s.host) sg src dst tos = some y := by
         intro y hy; rw [hop4WithStatic_eq_fallback, remote]; simp only [Bool.false_eq_true, ↓reduceIte]
@@ -420,7 +422,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic
         hop4For c e4 (redirOf s.host) src dst tos := by
       unfold hop4WithStatic hop4For; rfl
     rw [hcfg0, hhop0]
-    exact firstHop4_iff_hop4For c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths src dst tos hop
+    exact ConfiguredPaths.firstHop4_iff c e4 e6 g4 g6 _ _ hinv.paths src dst tos hop
   · let cfg' := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none
     let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
     have hdir_cfg' : direct cfg' false (natBytes 4 src.val) (natBytes 4 dst.val) =
@@ -428,14 +430,11 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic
       unfold direct cfg' hostConfigWithStatic; simp only [Bool.false_eq_true, ↓reduceIte]
       exact direct4_indep c e4 e6 g4 g6 _ _
     have hnot_rep : ∀ g, ¬ Replaceable cfg' q.paths false g := by
-      intro g hr; unfold Replaceable at hr; rw [hinv.paths.1] at hr; simp at hr
+      intro g hr; unfold Replaceable at hr; rw [hinv.paths.failed] at hr; simp at hr
     have hleg_eq : ∀ g, LinkBroadcastLegal cfg' k g ↔ LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := by
       intro g; rfl
     constructor
     · exact hop4WithStatic_of_firstHop_hostConfigWithStatic hinv.paths
-        (fun _ _ _ _ redirect => by
-          obtain ⟨enabled, usable⟩ := redirOf_bcast_false hinv redirect
-          exact ⟨(hinv.redirGateway enabled).1, usable⟩)
         sg (Or.inr hns_ok) src dst tos hop
     · rintro ⟨y, hhop, rfl⟩
       cases hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
@@ -448,7 +447,7 @@ theorem firstHop_hostConfigWithStatic_iff_hop4WithStatic
         rcases hop4WithStatic_split_some hinv hdir hhop with ⟨rg, hred, hrg_eq⟩ | ⟨hmiss, hfb⟩
         · subst y
           have hnb := (redirOf_bcast_false hinv hred).2
-          exact .cached ⟨k, natBytes 4 rg.val⟩ hrem (hinv.paths.2.2.2 src dst tos rg hred).2 (hnot_rep _)
+          exact .cached ⟨k, natBytes 4 rg.val⟩ hrem (hinv.paths.inForce src dst tos rg hred) (hnot_rep _)
             ((hleg_eq _).mpr (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg hnb))
         · have hno_ent : ∀ e, q.paths.route k = some e → Replaceable cfg' q.paths false e.gateway := by
             intro e he; rw [route_none_of_noStaleRoute4 hns_ok src dst tos hmiss] at he; cases he

@@ -40,7 +40,7 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_of_lt_576
     (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 atSt.inv mtu now ready.monoRoutes)
   intro header cast taken info _
   obtain ⟨host, state, pre, host', settled, run, result⟩ :=
-    native_v4_deliver_redirect atSt.inv ready.noStale4 ready.redirGw4 (callNow now) (callNow_callNow now) atSt.aged
+    native_v4_deliver_redirect atSt.inv ready.noStale4 (callNow now) (callNow_callNow now) atSt.aged
       link p header taken info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp))
       info.meaning length valid redirect cast

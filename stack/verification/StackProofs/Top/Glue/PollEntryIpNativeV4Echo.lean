@@ -355,17 +355,8 @@ theorem native_v4_echo
             unfold key4Datagram; rw [hreply.header_src, hreply.header_dst, hreply.header_tos]; rfl
           rw [hk_eq]
           rintro ⟨hop, hfh⟩
-          have usable : RedirUsable e4 c (redirOf s.host) := by
-            intro rs rd rt rg redirect
-            unfold redirOf at redirect
-            split at redirect
-            · injection redirect with same
-              have gateway : s.host.redirect4_gw = rg := congrArg (fun entry => entry.2.2.2) same
-              rw [← gateway]
-              exact hinv.redirGateway (by assumption)
-            · contradiction
           obtain ⟨y, hy, _⟩ := hop4WithStatic_of_firstHop_hostConfigWithStatic
-            hinv.paths usable sg hns_sg h.destination h.source 0#u8 hop hfh
+            hinv.paths sg hns_sg h.destination h.source 0#u8 hop hfh
           rw [← hhop_n] at hy
           cases hy
         refine ⟨h', {

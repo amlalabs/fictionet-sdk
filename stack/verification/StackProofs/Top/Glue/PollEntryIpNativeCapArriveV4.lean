@@ -139,12 +139,11 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
     have hNowMax : s.host.now.val < U64.max := atSt.inv.shadowInv.nowBelowMax
     rw [hclk]; omega
   have hmtu0 : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by rw [atSt.cfgBase]
   have hunf := atSt.unfinished
   have hInvSh : IpEvolvedInv c e4 e6 [] [] st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6) :=
     atSt.inv.shadowInv.toEvolved (Or.inl h576c)
-  obtain ⟨a, sSh', harr4⟩ := v4_arrive_evolved hInvSh atSt.v6_entries hunf hmtu0 htimeout0
-    (Or.inl rfl) (Or.inl rfl) (Or.inl rfl) (routes4NoBcastTie_nil e4) (callNow now) t ht ht_lt link p
+  obtain ⟨a, sSh', harr4⟩ := v4_arrive_evolved hInvSh atSt.v6_entries hunf hmtu0
+    (Or.inl rfl) (Or.inl rfl) (routes4NoBcastTie_nil e4) (callNow now) t ht ht_lt link p
   obtain ⟨s', hv4Real, hSix', hLim', hShEq'⟩ :=
     sixLim_transport (f := fun s0 => v4.arrive mem s0 (callNow now) link p)
       (fun s0 x lim => v4_arrive_sixLim mem s0 (callNow now) link p x lim) harr4.run
@@ -649,7 +648,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrunPre hInvCap0 hinv6_0 hkeptOff
         (le_of_eq hnow_aged.1.symm) hAtPre hsync0
       exact ⟨hl.arrival_done,
-        cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0 htimeout0
+        cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0
           (Or.inl rfl) (routes4NoBcastTie_nil e4) now (Or.inl ⟨rfl, rfl⟩) hl.left_owed),
         controlOnly_of_capAt h576 atSt hl.icmp_protocol,
         es', ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩

@@ -154,7 +154,6 @@ theorem v4_deliver_evolved
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
-    (hgw_cond : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (hot : v4.taken_ingress p = ok (some h))
@@ -499,7 +498,7 @@ theorem v4_deliver_evolved
             have hnsx1 : r4 = [] ∨ NoStaleRoute4 (redirOf hx1) qx.paths := by rw [hredx1, hredx, hqx]; exact hns
             have hqx_owed_nil : qx.owed = [] := List.eq_nil_of_length_eq_zero (by rw [hinvx1.owed.frames_len, hicmpx1]; exact hlenx)
             obtain ⟨h', act, st', owed', sg4, hred⟩ :=
-              v4_handle_redirect_evolved hinvx1 hnsx1 hgw_cond (Or.inr (Or.inl hqx_owed_nil))
+              v4_handle_redirect_evolved hinvx1 hnsx1 (Or.inr (Or.inl hqx_owed_nil))
                 (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d_m hdm hdm_pay h.source hsrc msg hmsg_w h8m hcv ht5 t
             exact ⟨h', sg4, .icmp4 t (wire p.val) (castOf link) .none act [], { qx with paths := st', owed := owed' },
               by dsimp only [redirK]; rw [htick_assoc hx _, hts, bind_tc_ok, hred.run, bind_ok],
