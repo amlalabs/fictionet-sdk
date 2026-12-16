@@ -24,11 +24,13 @@ private theorem settle_suffix {history : List ColdWildcardOccurrenceAction}
     {earlier : List ColdWildcardLedgerEntry} (remaining : List ColdWildcardLedgerEntry)
     (headed : preparedAtHead remaining) (past : ColdWildcardOccurrenceRun history (earlier ++ remaining)) :
     ∃ moves, moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
+      moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
       ColdWildcardOccurrenceRun (history ++ moves) (earlier ++ remaining.map settleEntry) := by
   induction remaining generalizing earlier history with
-  | nil => exact ⟨[], rfl, by simpa using past⟩
+  | nil => exact ⟨[], rfl, rfl, by simpa using past⟩
   | cons entry rest ih =>
       have step : ∃ ms, ms.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
+          ms.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
           ColdWildcardOccurrenceRun (history ++ ms) ((earlier ++ [settleEntry entry]) ++ rest) := by
         by_cases ready : ∃ source, entry.disposition = .queued 0 (.prepared source)
         · obtain ⟨source, ready⟩ := ready
@@ -41,7 +43,7 @@ private theorem settle_suffix {history : List ColdWildcardOccurrenceAction}
                 ⟨entry.occurrence, .queued 0 .syncedHeld⟩ = (earlier ++ [settleEntry entry]) ++ rest := by
             rw [List.set_append_right _ _ (by simp)]
             simp [settleEntry, ready, List.append_assoc]
-          exact ⟨[.move earlier.length none false], rfl, write ▸ .step past (.move identity (.settle source))⟩
+          exact ⟨[.move earlier.length none false], rfl, rfl, write ▸ .step past (.move identity (.settle source))⟩
         · have unchanged : settleEntry entry = entry := by
             cases h : entry.disposition with
             | queued pos phase =>
@@ -51,11 +53,12 @@ private theorem settle_suffix {history : List ColdWildcardOccurrenceAction}
                     exact (ready ⟨source, zero ▸ h⟩).elim
                 | _ => simp [settleEntry, h]
             | _ => simp [settleEntry, h]
-          exact ⟨[], rfl, by simpa [unchanged, List.append_assoc] using past⟩
-      obtain ⟨ms, erased, next⟩ := step
-      obtain ⟨more, silent, final⟩ := ih
+          exact ⟨[], rfl, rfl, by simpa [unchanged, List.append_assoc] using past⟩
+      obtain ⟨ms, erased, openOnly, next⟩ := step
+      obtain ⟨more, silent, nonterminal, final⟩ := ih
         (fun e he => headed e (List.mem_cons_of_mem _ he)) next
-      exact ⟨ms ++ more, by simp [erased, silent], by simpa [List.append_assoc] using final⟩
+      exact ⟨ms ++ more, by simp [erased, silent], by simp [openOnly, nonterminal],
+        by simpa [List.append_assoc] using final⟩
 
 private theorem settle_alignment {ledger : List ColdWildcardLedgerEntry}
     {tracked : List ColdWildcardTracked} {owed : Option (ColdWildcardOccurrence × SendRefusal)}
@@ -126,6 +129,24 @@ private theorem actual_prepared_head {mem : memory.Memory UM U P Rows Addr}
   obtain ⟨_, _, table⟩ := queued
   exact (table.body.queuedPhase _ belongs).1
 
+theorem ColdWildcardOccurrenceRun.settle_aligned
+    {mem : memory.Memory UM U P Rows Addr}
+    {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {before : UdpState}
+    {ordinary : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem}
+    {history : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
+    {tracked : List ColdWildcardTracked} {owed : Option (ColdWildcardOccurrence × SendRefusal)}
+    (past : ColdWildcardOccurrenceRun history ledger)
+    (aligned : ColdWildcardLedgerAlignment ledger tracked owed)
+    (queued : ColdWildcardManyRel mem cfg facts n before ordinary pulls tracked owed
+      (history.filterMap ColdWildcardOccurrenceAction.erase)) :
+    ∃ moves next, moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
+      moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
+      ColdWildcardOccurrenceRun (history ++ moves) next ∧
+      ColdWildcardLedgerAlignment next (tracked.map (·.settled)) owed := by
+  obtain ⟨moves, quiet, nonterminal, settled⟩ := settle_suffix (earlier := []) ledger
+    (actual_prepared_head aligned queued) (by simpa using past)
+  exact ⟨moves, ledger.map settleEntry, quiet, nonterminal, by simpa using settled, settle_alignment aligned⟩
+
 /-- A literal `udpPrepare` selects a held wildcard at the native chosen
 head. Any prior prepared phases settle without changing their occurrence
 identities or FIFO positions. -/
@@ -155,7 +176,7 @@ theorem coldWildcardOccurrence_prepare_held_aligned
   intro source
   obtain ⟨rfl, _, built, _, _, reached⟩ :=
     coldWildcardMany_prepare_selected_of_run storage queued held native selected
-  obtain ⟨moves, silent, settled⟩ := settle_suffix (earlier := []) ledger
+  obtain ⟨moves, silent, _, settled⟩ := settle_suffix (earlier := []) ledger
     (actual_prepared_head aligned queued) (by simpa using past)
   have settledRun : ColdWildcardOccurrenceRun (history ++ moves) (ledger.map settleEntry) := by
     simpa using settled
@@ -200,7 +221,7 @@ theorem coldWildcardOccurrence_prepare_unchecked_aligned
   intro source
   obtain ⟨rfl, _, fallback, built, _, _, reached⟩ :=
     coldWildcardMany_prepare_unchecked_of_run storage queued native selected
-  obtain ⟨moves, silent, settled⟩ := settle_suffix (earlier := []) ledger
+  obtain ⟨moves, silent, _, settled⟩ := settle_suffix (earlier := []) ledger
     (actual_prepared_head aligned queued) (by simpa using past)
   have settledRun : ColdWildcardOccurrenceRun (history ++ moves) (ledger.map settleEntry) := by
     simpa using settled
@@ -244,7 +265,7 @@ theorem coldWildcardOccurrence_prepare_unchecked_unsent_aligned
   intro source
   obtain ⟨rfl, _, refused, _, _, reached⟩ :=
     coldWildcardMany_prepare_unsent_of_run storage queued native selected unsent
-  obtain ⟨settlements, quiet, settled⟩ := settle_suffix (earlier := []) ledger
+  obtain ⟨settlements, quiet, _, settled⟩ := settle_suffix (earlier := []) ledger
     (actual_prepared_head aligned queued) (by simpa using past)
   let stable := ledger.map settleEntry
   have settledRun : ColdWildcardOccurrenceRun (history ++ settlements) stable := by simpa [stable] using settled

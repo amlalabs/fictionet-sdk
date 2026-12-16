@@ -139,10 +139,68 @@ theorem OwedOriginHistory.origin_of_mem
   obtain ⟨prior, event, later, localIndex, chain, ordinal, created⟩ := owedMade_at_event log stored
   exact ⟨prior, event, later, localIndex, frame, chain, ordinal, created, bytes⟩
 
+/-- Read a transition on the selected origin history, with its actual
+prefix state and the suffix to the same final state. -/
+theorem OwedOriginHistory.step_of_split
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {sent pending : List OwedWireOrigin}
+    (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending)
+    {prior later : List IpNativeRoutedEv} {event : IpNativeRoutedEv}
+    (split : log = prior ++ event :: later) :
+    ∃ pre post priorSent priorPending,
+      OwedOriginHistory c₀ e4₀ g4 g6 six₀ prior pre priorSent priorPending ∧
+      IpNativeRoutedStep c₀ g4 g6 pre event post ∧
+      Machines.Rfc.Runs (· = post) (IpNativeRoutedStep c₀ g4 g6) later state := by
+  induction history generalizing prior later with
+  | start _ =>
+    have length := congrArg List.length split
+    simp at length
+  | @snoc earlier before after last sent waiting _ _ priorRun step _ _ _ ih =>
+    cases later using List.reverseRecOn with
+    | nil =>
+      obtain ⟨priorEq, lastEq⟩ := List.append_inj' split (by rfl)
+      subst prior
+      have same := List.singleton_inj.mp lastEq
+      subst event
+      exact ⟨before, after, sent, waiting, priorRun, step, .nil rfl⟩
+    | append_singleton residual appended =>
+      have split' : earlier ++ [last] = (prior ++ event :: residual) ++ [appended] := by
+        simpa only [List.append_assoc, List.cons_append] using split
+      obtain ⟨priorEq, lastEq⟩ := List.append_inj' split' (by rfl)
+      obtain ⟨pre, post, priorSent, priorPending, reached, creates, finishes⟩ := ih priorEq
+      have same := List.singleton_inj.mp lastEq
+      subst appended
+      exact ⟨pre, post, priorSent, priorPending, reached, creates, .snoc finishes step⟩
+
+/-- Project both the exact creation occurrence and its actual selected routed
+step from the origin history. -/
+theorem OwedOriginHistory.creation_step
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {state : IpEvolvedState}
+    {sent pending : List OwedWireOrigin}
+    (history : OwedOriginHistory c₀ e4₀ g4 g6 six₀ log state sent pending)
+    {entry : OwedWireOrigin} (member : entry ∈ sent ++ pending) :
+    ∃ prior event later localIndex frame pre post priorSent priorPending,
+      log = prior ++ event :: later ∧
+      entry.2 = (prior.flatMap owedMade).length + localIndex ∧
+      (owedMade event)[localIndex]? = some frame ∧ owedWire frame = entry.1 ∧
+      OwedOriginHistory c₀ e4₀ g4 g6 six₀ prior pre priorSent priorPending ∧
+      IpNativeRoutedStep c₀ g4 g6 pre event post ∧
+      Machines.Rfc.Runs (· = post) (IpNativeRoutedStep c₀ g4 g6) later state := by
+  obtain ⟨prior, event, later, localIndex, frame, split, ordinal, created, wire⟩ :=
+    history.origin_of_mem member
+  obtain ⟨pre, post, priorSent, priorPending, earlier, creates, finishes⟩ :=
+    history.step_of_split split
+  exact ⟨prior, event, later, localIndex, frame, pre, post, priorSent, priorPending,
+    split, ordinal, created, wire, earlier, creates, finishes⟩
+
 #print axioms OwedOriginHistory.wire_readback
 #print axioms ipNativeRoutedRuns_owed_origins
 #print axioms OwedOriginHistory.selection
 #print axioms OwedOriginHistory.distinct
 #print axioms OwedOriginHistory.origin_of_mem
+#print axioms OwedOriginHistory.step_of_split
+#print axioms OwedOriginHistory.creation_step
 
 end StackGlue.Poll

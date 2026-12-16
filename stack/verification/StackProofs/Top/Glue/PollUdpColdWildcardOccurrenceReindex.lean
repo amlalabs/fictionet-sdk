@@ -47,7 +47,7 @@ private theorem ColdWildcardOccurrenceRun.reindex_suffix (gone : Usize → Nat)
                 rw [phase]
                 exact .reindex position (position - gone first.occurrence.slot) check))
             exact ⟨[action], rfl, replace ▸ after⟩
-        | owes _ | owesSize _ | sent _ _ | refused _ _ =>
+        | owes _ | owesSize _ | sent _ _ | refused _ _ | doesNotFit =>
             have unchanged : shifted = first := by simp [shifted, ColdWildcardLedgerEntry.reindex, phase]
             exact ⟨[], rfl, by simpa [unchanged, List.append_assoc] using run⟩
       obtain ⟨stepMoves, silent, firstMoved⟩ := payload
