@@ -49,7 +49,8 @@ theorem bare_ip_loopback_owned_send_and_sync
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
-    (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
+    (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
+    (initialTcpMtu : U32 := 1500#u32) :
     ∃ (fresh s : iface.InterfaceOf 7172#usize 6000#usize) (ss s₁ s₂ s₃ s₄ queued synced : AppVecSockets)
       (a b : sockets.UdpHandle) (rowA rowB : Row) (m : Meta) (met : Slice Meta) (pay read : Slice U8),
       iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
@@ -58,7 +59,7 @@ theorem bare_ip_loopback_owned_send_and_sync
       s.cx.addressing = bareIpLoopbackAddressing ∧ s.cx.device_ip_mtu = 1500#u32 ∧
       s.stack.sources = (bareIpLoopbackCidr.address, 0#u128) ∧
       s.stack.sizes = (1480#usize, 1460#usize) ∧ s.stack.link.medium = .Ip ∧
-      StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss ∧ StandardOwnedUdpPair ss s₁ s₂ a b ∧
+      StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧ StandardOwnedUdpPair ss s₁ s₂ a b ∧
       ownedUdpBind s₂ a portA = ok (.Ok (), s₃) ∧
       ownedUdpBind s₃ b portB = ok (.Ok (), s₄) ∧
       ownedUdpSend s₄ a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued) ∧
@@ -109,6 +110,7 @@ theorem bare_ip_loopback_owned_send_and_sync
           s stamp ⟨[], none⟩ { synced with udp_quiet := false } = ok (.Sent, next, ⟨[frame], none⟩, out) ∧
         out.udp.udp.rows.slice.val = [sender, rowB] ∧ sender.tx.len = 0#usize ∧ sender.rx = rowA.rx ∧
         out.udp.entries = synced.udp.entries ∧ final.udp = out.udp ∧ final.config_gen = next.stack.config_gen ∧
+        final.tcp.host.device_mtu = s.cx.device_ip_mtu ∧
         next = { s with stack := { s.stack with turn := .First, ip := { s.stack.ip with
           host := { s.stack.ip.host with
             now := max (Machines.callNow s.stack.last_now) s.stack.ip.host.now
@@ -143,7 +145,7 @@ theorem bare_ip_loopback_owned_send_and_sync
   obtain ⟨fresh, s, makeIface, configure, addressing, mtu, source, medium, _, _, _, limits,
     now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady, turn, lower, receiveLimit, linkDueCurrent⟩ :=
     bare_ip_loopback_interface_configure sources ports stamp
-  obtain ⟨ss, start⟩ := standard_owned_socket_constructor id tcpKey udpKey
+  obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey initialTcpMtu
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
   have destination : core.num.U32.from_be_bytes bareIpLoopbackOctets ≠ 0#u32 := by
     unfold bareIpLoopbackOctets
@@ -257,6 +259,9 @@ theorem bare_ip_loopback_owned_send_and_sync
     touched := false
     called := false
     reported := false } }
+  have finalMtu : final.tcp.host.device_mtu = s.cx.device_ip_mtu := by
+    change synced.tcp.host.device_mtu = s.cx.device_ip_mtu
+    rw [syncedTcp]
   have nextCount : afterSend.stack.ip.host.v4_len = 1#usize := by
     rw [nextFrame]
     exact ipReady.addressCount
@@ -397,7 +402,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     sameOctets ▸ bytes, idle.generation, now, unchanged, ⟨raw, generation⟩, syncedGen, maintenance,
     pollRun, turn, lower, lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false, sizedIdle, due, input,
     tcpStep, ⟨afterSend, sent, final, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
-      rfl, genPreserved, nextFrame, pollRun.trans complete,
+      rfl, genPreserved, finalMtu, nextFrame, pollRun.trans complete,
       entireFrame, framing, ihl, ipLength.trans (congrArg UScalar.val frameSize).symm, df, mf, offset,
       proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp, ⟨d, ipTake, ipPacket, startBound, endBound, endpoints, isUnicast, unicastSrc,
         specificDst, linkCast, reply, readied, secondComplete, observe⟩⟩⟩
@@ -412,20 +417,23 @@ theorem bare_ip_loopback_owned_send_and_sync
   · rw [txB, emptySendB]
 
 /-- The complete owned loopback exchange through the public socket and
-interface calls at the standard 1500-byte device MTU. -/
+interface calls at the standard 1500-byte device MTU. An unset TCP host MTU
+follows the builder order and is synchronized by the first poll. -/
 theorem bare_ip_loopback_owned_udp_exchange
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)
-    (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
+    (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452)
+    (initialTcpMtu : U32 := 1500#u32) :
     ∃ (fresh configured polled : iface.InterfaceOf 7172#usize 6000#usize)
       (ss one two firstBound bothBound queued sent received : AppVecSockets)
       (a b : sockets.UdpHandle) (frame : Slice U8),
       iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
         ok (some fresh, ⟨[], none⟩) ∧
       iface.InterfaceOf.configure fresh bareIpLoopbackAddressing = ok (true, configured) ∧
-      StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss ∧
+      StandardOwnedSocketStart id tcpKey udpKey initialTcpMtu ss ∧
+      (initialTcpMtu = 0#u32 → StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss) ∧
       sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory ss = ok (.Ok a, one) ∧
       sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory one = ok (.Ok b, two) ∧
       a ≠ b ∧
@@ -434,6 +442,7 @@ theorem bare_ip_loopback_owned_udp_exchange
       ownedUdpSend bothBound a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued) ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
         ok (.SocketStateChanged, polled, ⟨[frame], none⟩, sent) ∧
+      sent.tcp.host.device_mtu = configured.cx.device_ip_mtu ∧
       iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory polled stamp ⟨[frame], none⟩ sent =
         ok (.SocketStateChanged, polled, ⟨[], none⟩, received) ∧
       (∀ output, ownedUdpRecv queued a output = ok (.Err .WouldBlock, queued, output) ∧
@@ -447,12 +456,14 @@ theorem bare_ip_loopback_owned_udp_exchange
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wireRun⟩ :=
     bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB nonzeroA nonzeroB
-      differentPorts data nonempty fits
-  obtain ⟨polled, _, sent, _, frame, _, _, _, _, _, _, _, _, _, pollSend,
+      differentPorts data nonempty fits initialTcpMtu
+  obtain ⟨polled, _, sent, _, frame, _,
+    _, _, _, _, _, _, _, sentMtu, _, pollSend,
     _, _, _, _, _, _, _, _, _, _, _, _, _, receiveRun⟩ := wireRun
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, received, pollReceive, read⟩ := receiveRun
   exact ⟨fresh, configured, polled, ss, one, two, firstBound, bothBound, queued, sent, received, a, b, frame,
-    make, configure, start, pair.first, pair.second, pair.distinct, bindA, bindB, send, pollSend, pollReceive,
+    make, configure, start, fun mtu => (mtu ▸ start).before_sync, pair.first, pair.second, pair.distinct,
+    bindA, bindB, send, pollSend, sentMtu, pollReceive,
     missing, read⟩
 
 #print axioms bareIpLoopbackOctets

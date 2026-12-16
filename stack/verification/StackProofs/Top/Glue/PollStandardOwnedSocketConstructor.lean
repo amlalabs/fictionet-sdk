@@ -410,7 +410,7 @@ private theorem owned_udp_constructor (key : Array U8 32#usize) :
     ∃ udp, Udp.new udpMem udpCfg (udpHost key) udpArenas = ok (some udp) ∧
       udpRows.count udp.rows = ok 2#usize ∧ udp.rows = udpArenas.rows ∧
       udp.source4 = 0#u32 ∧ udp.source6 = 0#u128 ∧
-      udp.send_error = none ∧ udp.deferred_at = core.num.U64.MAX := by
+      udp.send_error = none ∧ udp.deferred_at = core.num.U64.MAX ∧ udp.addresses = emptyAddresses := by
   have noGroups : any_group udpMem.AddressListInst emptyAddresses = ok false := by
     rw [UdpEffect.any_group_eq no_addresses_read]
     unfold UdpEffect.anyGroupOf emptyAddresses fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE
@@ -450,7 +450,7 @@ private theorem owned_udp_constructor (key : Array U8 32#usize) :
   simp only [notShort, ↓reduceIte, udp_queues_fit, udp_reset, Std.bind_ok, boot]
   change (∃ udp, (do let i ← source4_of udpMem.AddressListInst 0#u32 emptyAddresses; _) = ok (some udp) ∧ _)
   rw [source, Std.bind_ok]
-  exact ⟨_, rfl, udp_count, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, rfl, udp_count, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Udp
 
@@ -632,14 +632,14 @@ def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
     ss.udp.udp.rows = udpArenas.rows ∧ ss.udp.udp.source4 = 0#u32 ∧
     ss.udp.udp.source6 = 0#u128 ∧ ss.udp.payload4_max = core.num.Usize.MAX ∧ OwnedSocketIdle ss
 
-/-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
-theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :
-    ∃ ss, StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss := by
+/-- The standard owned allocations construct a socket set at the given TCP device MTU. -/
+theorem standard_owned_socket_constructor_at_mtu (id : U32) (tcpKey udpKey : Array U8 32#usize)
+    (mtu : U32) : ∃ ss, StandardOwnedSocketStart id tcpKey udpKey mtu ss := by
   obtain ⟨row, tcp, makeTcp, tcpCount, tcpIdle, tcpReports⟩ := owned_tcp_constructor tcpKey
-  obtain ⟨udp, makeUdp, udpCount, nativeRows, source4, source6, udpError, udpDeferred⟩ :=
+  obtain ⟨udp, makeUdp, udpCount, nativeRows, source4, source6, udpError, udpDeferred, _⟩ :=
     owned_udp_constructor udpKey
-  let sized : AppVecTcpHost := { tcp with device_mtu := 1500#u32 }
-  have sizeCall : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp 1500#u32 =
+  let sized : AppVecTcpHost := { tcp with device_mtu := mtu }
+  have sizeCall : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp mtu =
       ok sized := rfl
   obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries, nativeUdp, payload4Max,
     nativeTcp, generation, pending, room⟩ :=
@@ -651,6 +651,53 @@ theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 3
       nativeTcp ▸ (show sized.reports_owed = false from tcpReports),
       nativeUdp ▸ udpDeferred, nativeUdp ▸ udpError, generation,
       nativeTcp ▸ (show OwnedTcpIdle sized from ⟨tcpIdle.row, tcpIdle.count, tcpIdle.owed, tcpIdle.deferred, tcpIdle.prepared⟩), ⟨pending, room⟩⟩⟩
+
+/-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
+theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :
+    ∃ ss, StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss :=
+  standard_owned_socket_constructor_at_mtu id tcpKey udpKey 1500#u32
+
+/-- The cookie-free standard owned builder passes the fresh transports directly
+to the socket-set constructor. TCP and UDP have their original unsynced state. -/
+def StandardOwnedSocketStartBeforeSync (id : U32) (tcpKey udpKey : Array U8 32#usize)
+    (ss : AppVecSockets) : Prop :=
+  ∃ (row : Row) (tcp : AppVecTcpHost) (udp : AppVecUdpState),
+    fictionet_layer_tcp.Tcp.new vecTcpMemory tcpCfg { rows := oneRow row, owed := owed } tcpKey =
+      ok (some tcp) ∧
+    fictionet_layer_udp.Udp.new udpMem udpCfg (udpHost udpKey) udpArenas = ok (some udp) ∧
+    sockets.SocketSet.new vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
+      id (tcp, tcpEntries) (udp, udpEntries) socketCapacities = ok (.Ok ss) ∧
+    ss.tcp.host = tcp ∧ ss.udp.udp = udp ∧ tcp.device_mtu = 0#u32 ∧
+    udp.source4 = 0#u32 ∧ udp.source6 = 0#u128 ∧ udp.addresses = emptyAddresses ∧
+    ss.udp.payload4_max = core.num.Usize.MAX ∧ ss.udp.payload6_max = core.num.Usize.MAX ∧
+    ss.tcp.count = 0#usize ∧ ss.udp.count = 0#usize ∧ OwnedSocketIdle ss
+
+/-- Installing zero as the device MTU on a fresh TCP host leaves the host
+identical to the value passed directly to the socket-set constructor. -/
+theorem StandardOwnedSocketStart.before_sync {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {ss : AppVecSockets} (start : StandardOwnedSocketStart id tcpKey udpKey 0#u32 ss) :
+    StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss := by
+  obtain ⟨row, tcp, sized, udp, makeTcp, _, sizeCall, makeUdp, made, _, _, _, _, _, _, _,
+    source4, source6, _, idle⟩ := start
+  obtain ⟨_, _, _, _, mtu, _⟩ := TcpLayerTopStart.tcp_new_inv_keyed_with_planning_flight
+    vecTcpMemory vecTcpStorageLaws.buf vecTcpStorageLaws.runs vecTcpStorageLaws.rows
+    vecTcpStorageLaws.owed tcpCfg _ tcpKey tcp makeTcp none 0#u32 (Or.inl rfl)
+  have same : { tcp with device_mtu := 0#u32 } = tcp := by rw [← mtu]
+  have put := Library.ok_inj sizeCall
+  change { tcp with device_mtu := 0#u32 } = sized at put
+  rw [same] at put
+  subst sized
+  have fields := socket_set_new_fields made
+  obtain ⟨initial, other, _, _, _, _, _, _, addresses⟩ := owned_udp_constructor udpKey
+  have udpEq : udp = initial := Option.some.inj (Library.ok_inj (makeUdp.symm.trans other))
+  exact ⟨row, tcp, udp, makeTcp, makeUdp, made, fields.tcpHostEq, fields.udpLayerEq,
+    mtu, fields.udpLayerEq ▸ source4, fields.udpLayerEq ▸ source6, udpEq ▸ addresses,
+    fields.udpPayload4Max, fields.udpPayload6Max, fields.tcpCount, fields.udpCount, idle⟩
+
+theorem standard_owned_socket_constructor_before_sync (id : U32) (tcpKey udpKey : Array U8 32#usize) :
+    ∃ ss, StandardOwnedSocketStartBeforeSync id tcpKey udpKey ss := by
+  obtain ⟨ss, start⟩ := standard_owned_socket_constructor_at_mtu id tcpKey udpKey 0#u32
+  exact ⟨ss, start.before_sync⟩
 
 /-- The standard interface and owned socket set both construct successfully under
 the same device MTU, with the interface's capability and address checks explicit. -/
@@ -693,6 +740,7 @@ theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#
 #print axioms standard_owned_udp_initial_rows
 #print axioms StandardOwnedSocketStart
 #print axioms standard_owned_socket_constructor
+#print axioms standard_owned_socket_constructor_before_sync
 #print axioms standard_owned_interface_and_sockets
 
 end StackGlue.Poll
