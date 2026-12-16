@@ -85,19 +85,31 @@ def Udp.unsendable
     | none => ok (self, false, false, false)
     | some m =>
       do
+      let fits1 ← fits_family m.remote m.len self.size4_max self.size6_max
       let b ← unspecified_source memoryMemoryInst m self.bootstrap
       let (b1, b2, b3) ←
         if b
-        then
-          do
-          let fits1 ←
-            fits_family m.remote m.len self.size4_max self.size6_max
-          ok (false, false, fits1)
+        then ok (false, false, fits1)
         else
           do
-          let b4 ← Udp.held_source memoryMemoryInst self m
-          let b5 ← Udp.awaits_source memoryMemoryInst self m
-          ok (b4, b5, false)
+          let (e, withdrawn) ←
+            match m.entry with
+            | Entry.Outbound _ sc _ _ _ =>
+              do
+              let b4 ←
+                match sc with
+                | SourceCheck.Unchecked => ok false
+                | SourceCheck.Held => ok false
+                | SourceCheck.Unspecified => ok false
+                | SourceCheck.Revoked => ok false
+                | SourceCheck.Withdrawn => ok true
+              ok (m.entry, b4)
+            | Entry.Datagram _ _ _ => ok (m.entry, false)
+          let b4 ←
+            Udp.held_source memoryMemoryInst self { m with entry := e }
+          let b5 ←
+            Udp.awaits_source memoryMemoryInst self { m with entry := e }
+          ok (b4, b5, fits1 && withdrawn)
       ok (self, b1, b2, b3)
   if waits
   then

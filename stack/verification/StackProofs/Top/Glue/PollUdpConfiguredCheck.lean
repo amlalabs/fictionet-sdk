@@ -17,123 +17,7 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 private abbrev uRowsCheck (mem : memory.Memory UM U P Rows Addr) := mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-def StrictRechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (m m' : Meta) : Prop :=
-  m' = { m with entry := m'.entry } ∧
-  match m.entry with
-  | .Outbound sp sc tos hl df =>
-      match sc with
-      | .Unspecified | .Revoked => m'.entry = m.entry
-      | .Unchecked | .Held => ∃ sc', m'.entry = .Outbound sp sc' tos hl df ∧
-        (same_family m.local m.remote = ok true → UdpEffect.checkOf s4 s6 a m.local = sc')
-  | .Datagram _ _ _ => m'.entry = m.entry
-
-private theorem check_sources_loop_strict {M AD : Type}
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (inst : memory.AddressList AD) (hM : Lawful refM mutM)
-    (s4 : U32) (s6 : U128) (ad : AD) (a : UdpEffect.AddressLists) (reads : UdpEffect.ReadsAs inst ad a)
-    (start len entries : Usize) (hent : 0 < entries.val) (hlen : len.val ≤ entries.val)
-    (hst : start.val < entries.val) (hfit : entries.val + entries.val ≤ Usize.max)
-    (es : List Meta) (hes : es.length = len.val) :
-    ∀ (k : Nat) (seen : Usize) (t : M) (met : Slice Meta), len.val - seen.val = k →
-      seen.val ≤ len.val → refM.as_ref t = ok met → met.length = entries.val →
-      (∀ j (hj : j < es.length), seen.val ≤ j → met.val[(start.val + j) % entries.val]? = some es[j]) →
-      ∃ t' met',
-        Queue.check_sources_loop refM mutM inst t start len s4 s6 ad entries seen = ok t' ∧
-        refM.as_ref t' = ok met' ∧ met'.length = met.length ∧
-        (∀ j, j < seen.val → met'.val[(start.val + j) % entries.val]? = met.val[(start.val + j) % entries.val]?) ∧
-        (∀ j (hj : j < es.length), seen.val ≤ j →
-          ∃ m', met'.val[(start.val + j) % entries.val]? = some m' ∧ StrictRechecked s4 s6 a es[j] m') := by
-  intro k; induction k with
-  | zero =>
-    intro seen t met hk hle hm _ _
-    refine ⟨t, met, ?_, hm, rfl, fun _ _ => rfl, fun j _ hj' => by omega⟩
-    unfold Queue.check_sources_loop; have : ¬ seen < len := by scalar_tac
-    simp [this]
-  | succ k ih =>
-    intro seen t met hk hle hm hml hslots
-    have hlt : seen.val < len.val := by omega
-    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := start) (y := seen) (by scalar_tac))
-    obtain ⟨slot, hslot, hslotv⟩ := wrap_slot_spec i2 entries hent
-    have hslotlt : slot.val < met.length := by rw [hslotv, hml]; exact Nat.mod_lt _ hent
-    have hsl : slot.val = (start.val + seen.val) % entries.val := by rw [hslotv, hi2v]
-    have hseen : seen.val < es.length := by omega
-    have hmeq : met.val[slot.val]'hslotlt = es[seen.val] := by
-      have := hslots seen.val hseen (le_refl _); rw [← hsl, List.getElem?_eq_getElem hslotlt, Option.some.injEq] at this; exact this
-    obtain ⟨m, hmi, hmv⟩ := ok_of_spec (Slice.index_usize_spec met slot hslotlt)
-    obtain ⟨seen1, hseen1, hseen1v⟩ := ok_of_spec (Usize.add_spec (x := seen) (y := 1#usize) (by scalar_tac))
-    have hseen1' : seen1.val = seen.val + 1 := by rw [hseen1v]; rfl
-    have hm_es : m = es[seen.val] := by rw [hmv, ← hmeq]
-    have hother : ∀ j, j < es.length → j ≠ seen.val → (start.val + j) % entries.val ≠ slot.val := fun j hj hne => by
-      rw [hsl]; rcases Nat.lt_or_gt_of_ne hne with h | h
-      · exact UdpQueue.mod_ne h (by omega)
-      · exact fun e => UdpQueue.mod_ne h (by omega) e.symm
-    cases hent' : m.entry with
-    | Datagram _ _ _ =>
-      obtain ⟨t', met', hloop, hmt', hml', hkeep, hnew⟩ := ih seen1 t met (by omega) (by omega) hm hml (fun j hj hj' => hslots j hj (by omega))
-      refine ⟨t', met', ?_, hmt', hml', fun j hj => hkeep j (by omega), fun j hj hj' => ?_⟩
-      · unfold Queue.check_sources_loop; have hc : seen < len := by scalar_tac
-        simp only [hc, ↓reduceIte, hi2, bind_ok, hslot, hm, hmi, hent', hseen1]; exact hloop
-      · by_cases hjs : j = seen.val
-        · subst hjs; refine ⟨es[seen.val], by rw [hkeep seen.val (by omega)]; exact hslots seen.val hseen (le_refl _),
-            rfl, by rw [← hm_es, hent']⟩
-        · exact hnew j hj (by omega)
-    | Outbound sp sc tos hl df =>
-      have keepBranch (hUR : sc = .Unspecified ∨ sc = .Revoked) :
-          ∃ t' met',
-            Queue.check_sources_loop refM mutM inst t start len s4 s6 ad entries seen = ok t' ∧
-            refM.as_ref t' = ok met' ∧ met'.length = met.length ∧
-            (∀ j, j < seen.val → met'.val[(start.val + j) % entries.val]? = met.val[(start.val + j) % entries.val]?) ∧
-            (∀ j (hj : j < es.length), seen.val ≤ j →
-              ∃ m', met'.val[(start.val + j) % entries.val]? = some m' ∧ StrictRechecked s4 s6 a es[j] m') := by
-        obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
-        set s2 := met.set slot m with hs2
-        have hs2l : s2.length = met.length := by rw [hs2]; simp
-        have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
-        have hs2v : ∀ j (hj : j < es.length), seen1.val ≤ j → s2.val[(start.val + j) % entries.val]? = some es[j] := fun j hj hj' => by
-          rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm (hother j hj (by omega)))]; exact hslots j hj (by omega)
-        obtain ⟨t', met', hloop, hmt', hml', hkeep, hnew⟩ := ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
-        have hmm : ({ m with entry := Entry.Outbound sp sc tos hl df } : Meta) = m := by rw [← hent']
-        refine ⟨t', met', ?_, hmt', by rw [hml', hs2l], fun j hj => by
-          rw [hkeep j (by omega), hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm (hother j (by omega) (by omega)))],
-          fun j hj hj' => ?_⟩
-        · unfold Queue.check_sources_loop; have hc : seen < len := by scalar_tac
-          rcases hUR with rfl | rfl <;> (simp [hc, hi2, hslot, hm, hmi, hent', hmut, hseen1, Slice.index_mut_usize, hmm]; exact hloop)
-        · by_cases hjs : j = seen.val
-          · subst hjs; refine ⟨m, by rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
-              List.getElem?_set_self (by simpa using hslotlt)], by rw [hm_es], ?_⟩
-            rw [← hm_es, hent']; rcases hUR with rfl | rfl <;> rfl
-          · exact hnew j hj (by omega)
-      cases sc with
-      | Unspecified => exact keepBranch (Or.inl rfl)
-      | Revoked => exact keepBranch (Or.inr rfl)
-      | Unchecked | Held =>
-        obtain ⟨fam, hfam⟩ := same_family_total m.local m.remote
-        obtain ⟨sc', hsc'⟩ : ∃ sc', (if fam then check inst s4 s6 ad m.local else ok SourceCheck.Unchecked) = ok sc' := by
-          cases fam
-          · exact ⟨_, rfl⟩
-          · exact ⟨UdpEffect.checkOf s4 s6 a m.local, by rw [UdpEffect.check_eq reads]; rfl⟩
-        obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
-        set m' : Meta := { m with entry := .Outbound sp sc' tos hl df } with hm'def
-        set s2 := met.set slot m' with hs2
-        have hs2l : s2.length = met.length := by rw [hs2]; simp
-        have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
-        have hs2v : ∀ j (hj : j < es.length), seen1.val ≤ j → s2.val[(start.val + j) % entries.val]? = some es[j] := fun j hj hj' => by
-          rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm (hother j hj (by omega)))]; exact hslots j hj (by omega)
-        obtain ⟨t', met', hloop, hmt', hml', hkeep, hnew⟩ := ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
-        refine ⟨t', met', ?_, hmt', by rw [hml', hs2l], fun j hj => by
-          rw [hkeep j (by omega), hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm (hother j (by omega) (by omega)))],
-          fun j hj hj' => ?_⟩
-        · unfold Queue.check_sources_loop; have hc : seen < len := by scalar_tac
-          simp [hc, hi2, hslot, hm, hmi, hent', hfam, hsc', hmut, hseen1, Slice.index_mut_usize]; exact hloop
-        · by_cases hjs : j = seen.val
-          · subst hjs
-            refine ⟨m', by rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
-              List.getElem?_set_self (by simpa using hslotlt)], by rw [hm'def, hm_es], ?_⟩
-            rw [← hm_es, hent']
-            refine ⟨sc', by rw [hm'def], fun hsf => ?_⟩
-            have hfTrue : fam = true := Library.ok_inj (hfam.symm.trans hsf)
-            subst hfTrue; simp only [↓reduceIte, UdpEffect.check_eq reads] at hsc'; exact Library.ok_inj hsc'
-          · exact hnew j hj (by omega)
+abbrev StrictRechecked := UdpQueue.QueueRechecked
 
 private theorem toAddress_v4_inj {x y : Std.Array U8 4#usize} (h : toAddress (.V4 x) = toAddress (.V4 y)) : x = y := by
   unfold toAddress at h; exact Std.Array.ext _ _ (octs_inj (Udp.Host.Address.v4.inj h))
@@ -213,12 +97,14 @@ private theorem sendOf_of_strictRechecked {cOld cNew : Cfg} {pay : List U8} {m m
   rcases ho.source with hcs | hbs | hrv
   · have hnu := hcs.specified; have hnr := hcs.not_revoked
     have hEnt' : ∃ sc', m'.entry = .Outbound o.srcPort sc' o.tos o.ttl o.df ∧
-        (same_family m.local m.remote = ok true → UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m.local = sc') := by
+        (same_family m.local m.remote = ok true →
+          recheckOf m.local o.check (UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m.local) = sc') := by
       cases hsc : o.check with
       | Unspecified => exact absurd hsc hnu
       | Revoked => exact absurd hsc hnr
       | Unchecked => simpa [hsc] using hEnt
       | Held => simpa [hsc] using hEnt
+      | Withdrawn => simpa [hsc] using hEnt
     obtain ⟨sc', hEnt', hChk⟩ := hEnt'
     have hsf : same_family m.local m.remote = ok true := by
       rcases hcs.held with h5 | ⟨hoth, -⟩
@@ -235,7 +121,7 @@ private theorem sendOf_of_strictRechecked {cOld cNew : Cfg} {pay : List U8} {m m
       · rw [hNotZero] at hZero; cases hZero
       · exact hGood
     obtain ⟨hResNew, hHeldNew, hSrcOkOrOther⟩ := checkedSource_of_hostAddr hOkNew hsf hHostNew.1
-    have hScHeld : sc' = .Held := (hChk hsf).symm.trans hHeldNew
+    have hScHeld : sc' = .Held := by rw [← hChk hsf, hHeldNew, recheckOf_held]
     have hCheckedNew : CheckedSource cNew { m with entry := m'.entry } sc' :=
       ⟨(by rw [hScHeld]; intro h; cases h), (by rw [hScHeld]; intro h; cases h), hResNew,
         hSrcOkOrOther.imp id (fun hoth => ⟨hoth, hScHeld⟩)⟩
@@ -294,13 +180,17 @@ private theorem check_source_row_reconfig {mem : memory.Memory UM U P Rows Addr}
         mem.AddressListInst s cNew.s4 cNew.s6 ad = ok s' ∧
       CheckSourceOut mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst cNew s s' g := by
   obtain ⟨es, met, pay, ht⟩ := htx
-  obtain ⟨t', met', hloop, hmt', hml', _, hafter⟩ :=
-    check_sources_loop_strict mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+  obtain ⟨t', met', hCheck⟩ :=
+    check_sources_loop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.AddressListInst hM cNew.s4 cNew.s6 ad cNew.addrs reads s.tx.start s.tx.len (Slice.len met)
       (by rw [slice_len_val]; exact ht.view.entries) (by rw [slice_len_val]; exact ht.view.room)
       (by rw [slice_len_val]; exact ht.view.start) (by rw [slice_len_val]; exact ht.view.fitsM)
       es ht.view.len.symm s.tx.len.val 0#usize s.tx.meta met (by simp) (by scalar_tac) ht.view.hmeta
       (by rw [slice_len_val]) (fun j hj _ => by rw [slice_len_val]; exact ht.view.slots j hj)
+  have hloop := hCheck.call
+  have hmt' := hCheck.metas
+  have hml' := hCheck.length
+  have hafter := hCheck.after
   have hex : ∀ j (hj : j < es.length), ∃ m', met'.val[(s.tx.start.val + j) % met.length]? = some m' ∧
       StrictRechecked cNew.s4 cNew.s6 cNew.addrs es[j] m' := fun j hj => by
     have := hafter j hj (Nat.zero_le _); rwa [slice_len_val] at this

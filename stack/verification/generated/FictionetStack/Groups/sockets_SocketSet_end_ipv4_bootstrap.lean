@@ -80,6 +80,8 @@ def sockets.SocketSet.end_ipv4_bootstrap
           ok (fictionet_layer_udp.SourceCheck.Unspecified, true)
         | fictionet_layer_udp.SourceCheck.Revoked =>
           ok (fictionet_layer_udp.SourceCheck.Revoked, false)
+        | fictionet_layer_udp.SourceCheck.Withdrawn =>
+          ok (fictionet_layer_udp.SourceCheck.Withdrawn, false)
       if b
       then
         let s1 :=

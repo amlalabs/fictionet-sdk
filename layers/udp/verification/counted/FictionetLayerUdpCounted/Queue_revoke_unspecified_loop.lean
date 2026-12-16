@@ -69,6 +69,10 @@ def Queue.revoke_unspecified_loop
         let seen1 ← _root_.Counted.lift (seen + 1#usize)
         Queue.revoke_unspecified_loop coreconvertAsRefMSliceMetaInst
           coreconvertAsMutMSliceMetaInst t i i1 port entries seen1
+      | SourceCheck.Withdrawn =>
+        let seen1 ← _root_.Counted.lift (seen + 1#usize)
+        Queue.revoke_unspecified_loop coreconvertAsRefMSliceMetaInst
+          coreconvertAsMutMSliceMetaInst t i i1 port entries seen1
     | Entry.Datagram _ _ _ =>
       let seen1 ← _root_.Counted.lift (seen + 1#usize)
       Queue.revoke_unspecified_loop coreconvertAsRefMSliceMetaInst

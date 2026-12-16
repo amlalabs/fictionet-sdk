@@ -60,6 +60,7 @@ def Udp.boots
           ok (core.option.Option.is_some o)
         else ok false
       | SourceCheck.Revoked => ok false
+      | SourceCheck.Withdrawn => ok false
     | Entry.Datagram _ _ _ => ok false
   else ok false
 

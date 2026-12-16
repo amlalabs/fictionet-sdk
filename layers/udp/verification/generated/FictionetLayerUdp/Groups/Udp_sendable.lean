@@ -45,6 +45,7 @@ def Udp.sendable
       | SourceCheck.Held => ok true
       | SourceCheck.Unspecified => ok false
       | SourceCheck.Revoked => ok false
+      | SourceCheck.Withdrawn => ok false
     | Entry.Datagram _ _ _ => ok false
   if checked
   then fits_family m.remote m.len self.size4_max self.size6_max

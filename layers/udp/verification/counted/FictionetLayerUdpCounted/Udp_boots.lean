@@ -44,6 +44,7 @@ def Udp.boots
           _root_.Counted.C.pure (core.option.Option.is_some o)
         else _root_.Counted.C.pure false
       | SourceCheck.Revoked => _root_.Counted.C.pure false
+      | SourceCheck.Withdrawn => _root_.Counted.C.pure false
     | Entry.Datagram _ _ _ => _root_.Counted.C.pure false
   else _root_.Counted.C.pure false
 

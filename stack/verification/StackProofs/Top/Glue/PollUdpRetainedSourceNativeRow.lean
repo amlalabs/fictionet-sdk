@@ -158,6 +158,35 @@ theorem source_ok_false_of_not_mem_hostAddressesOf {c : Cfg}
     | V4 _ => unfold source_ok; rfl
     | V6 _ => unfold source_ok; simp [lift, hne0, hneS6, UdpEffect.group6_eq]
 
+/-- A source accepted by the ordinary send path is named and its native
+enqueue marks it as held. -/
+theorem accepted_named_source_check {c : Cfg} {loc dst : fictionet_core.addresses.Address}
+    {A : Udp.IpAddrs} (hCfg : CfgOk c) (hSource : SourceFacts c loc dst A) :
+    namedSource loc = true ∧ UdpEffect.checkOf c.s4 c.s6 c.addrs loc = .Held := by
+  refine ⟨?_, (checkOf_held_iff_mem_hostAddressesOf hCfg hSource.not_zero).mpr hSource.host⟩
+  have hHost := hSource.host
+  have hGroup := hSource.not_group
+  obtain ⟨g, hRun, hg⟩ := group_spec loc
+  rw [hGroup] at hg
+  subst g
+  cases loc with
+  | V4 a =>
+    have hn : core.num.U32.from_be_bytes a ≠ 0#u32 := by
+      rcases (mem_hostAddressesOf_v4 c a).mp hHost with ⟨hn, hEq⟩ | ⟨hn, _⟩
+      · rw [hEq]
+        exact hn
+      · exact hn
+    simp only [lift, bind_ok, UdpEffect.group4_eq, Result.ok.injEq] at hRun
+    simp [namedSource, hn, hRun]
+  | V6 a =>
+    have hn : core.num.U128.from_be_bytes a ≠ 0#u128 := by
+      rcases (mem_hostAddressesOf_v6 c a).mp hHost with ⟨hn, hEq⟩ | ⟨hn, _⟩
+      · rw [hEq]
+        exact hn
+      · exact hn
+    simp only [lift, bind_ok, UdpEffect.group6_eq, Result.ok.injEq] at hRun
+    simp [namedSource, hn, hRun]
+
 /-- Pointwise current-source classification of a queued send entry `m'` after
 `Udp.check_sources` against target configuration `cNew`, keeping both bootstrap
 modes explicit and preserving historical addresses for implicit-source requests
@@ -191,11 +220,12 @@ inductive RetainedSendStatus (cOld cNew : Cfg) (m' : Meta) (ps : Udp.Host.Pendin
       (hResolved : resolved m'.local cNew.s4 cNew.s6 = ok m'.local)
       (hNotEnded : ps.taken.ended = false)
   | ordinaryLost (o : Outbound)
-      (hEntry : m'.entry = .Outbound o.srcPort .Unchecked o.tos o.ttl o.df)
+      (hEntry : m'.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df)
       (hNonzero : (toAddress m'.local).zero = false)
       (hFam : same_family m'.local m'.remote = ok true)
       (hAbsent : toAddress m'.local ∉ hostAddressesOf cNew)
-      (hCheck : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m'.local = .Unchecked)
+      (hCheck : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m'.local = .Unchecked ∧
+        (o.check = .Unchecked ∨ o.check = .Withdrawn))
       (hSourceOk : source_ok m'.local m'.remote cNew.s4 cNew.s6 = ok false)
       (hNotEnded : ps.taken.ended = false)
 
@@ -226,6 +256,19 @@ structure RetainedSendEntry (cOld cNew : Cfg) (pay : List U8) (m m' : Meta)
   fits : m'.len.val + 8 ≤ Udp.maxLength
   ended : ps.taken.ended = revokedEntry m'
   status : RetainedSendStatus cOld cNew m' ps
+
+/-- The exact refresh pass marks a previously accepted named source when its
+address disappears, keeping the other fields of the same pending send. -/
+theorem RetainedSendEntry.withdrawn {cOld cNew : Cfg} {pay : List U8} {m m' : Meta}
+    {ps : Udp.Host.PendingSend} (h : RetainedSendEntry cOld cNew pay m m' ps)
+    {o : Outbound} (hEntry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df)
+    (hTag : o.check = .Held ∨ o.check = .Withdrawn)
+    (hNamed : namedSource m.local = true)
+    (hFamily : same_family m.local m.remote = ok true)
+    (hAbsent : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m'.local = .Unchecked) :
+    m'.entry = .Outbound o.srcPort .Withdrawn o.tos o.ttl o.df := by
+  rw [h.localEq] at hAbsent
+  exact h.strict.withdrawn hEntry hTag hNamed hFamily hAbsent
 
 /-- Per-row socket readback across `Socket.check_source` without assuming target
 queue-source compatibility. -/
@@ -318,27 +361,6 @@ private theorem checkedSource_of_hostAddr' {cNew : Cfg} (hOk : CfgOk cNew)
         · exact absurd hSame hEq
         · exact hIn
 
-private theorem strictRechecked_to_sameBut {s4 : U32} {s6 : U128} {a : UdpEffect.AddressLists}
-    {m m' : Meta} (h : StrictRechecked s4 s6 a m m') : SameBut s4 s6 a m m' := by
-  unfold StrictRechecked at h
-  obtain ⟨h1, h2⟩ := h
-  refine ⟨h1, ?_⟩
-  cases hEnt : m.entry with
-  | Datagram _ _ _ => rw [hEnt] at h2; exact Or.inl h2
-  | Outbound sp sc tos hl df =>
-    rw [hEnt] at h2
-    cases sc with
-    | Unspecified => exact Or.inl h2
-    | Revoked => exact Or.inl h2
-    | Unchecked =>
-      obtain ⟨sc', hEnt', hChk⟩ := h2
-      right; refine ⟨⟨sp, .Unchecked, tos, hl, df⟩, sc', ?_⟩
-      exact ⟨hEnt, (by intro hc; cases hc), (by intro hc; cases hc), hEnt', hChk⟩
-    | Held =>
-      obtain ⟨sc', hEnt', hChk⟩ := h2
-      right; refine ⟨⟨sp, .Held, tos, hl, df⟩, sc', ?_⟩
-      exact ⟨hEnt, (by intro hc; cases hc), (by intro hc; cases hc), hEnt', hChk⟩
-
 /-- Build a complete `RetainedSendEntry` from `StrictRechecked` and historical
 `SendOf cOld` without assuming `QueueSourcesCompatible` at `cNew`. -/
 theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
@@ -347,9 +369,9 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
     (hRec : StrictRechecked cNew.s4 cNew.s6 cNew.addrs m m')
     (hSend : SendOf cOld pay m ps.taken) :
     RetainedSendEntry cOld cNew pay m m' ps := by
-  have hSame := strictRechecked_to_sameBut hRec
+  have hSame := hRec.sameBut
   have hRec' := hRec
-  unfold StrictRechecked at hRec'
+  unfold StrictRechecked UdpQueue.QueueRechecked at hRec'
   obtain ⟨hRest, hEnt⟩ := hRec'
   have hLoc : m'.local = m.local := by rw [hRest]
   have hRem : m'.remote = m.remote := by rw [hRest]
@@ -362,11 +384,11 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
   rcases ho.source with hcs | hbs | hrv
   · have hEnt' : ∃ sc', m'.entry = .Outbound o.srcPort sc' o.tos o.ttl o.df ∧
         (same_family m.local m.remote = ok true →
-          UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m.local = sc') := by
+          recheckOf m.local o.check (UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m.local) = sc') := by
       cases hsc : o.check with
       | Unspecified => exact absurd hsc hcs.specified
       | Revoked => exact absurd hsc hcs.not_revoked
-      | Unchecked | Held => simpa [hsc] using hEnt
+      | Unchecked | Held | Withdrawn => simpa [hsc] using hEnt
     obtain ⟨sc', hM'Ent, hChk⟩ := hEnt'
     have hsf : same_family m.local m.remote = ok true := by
       rcases hcs.held with h5 | ⟨hoth, -⟩
@@ -377,14 +399,18 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
     have hNotZero : (toAddress m.local).zero = false := hSF.not_zero
     have hNotEnded : ps.taken.ended = false := by
       rw [hSend.ended]; exact (revokedEntry_false ho.entry hcs.not_revoked).symm
-    have hScEq : sc' = UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m.local := (hChk hsf).symm
-    have hScNeRev : sc' ≠ .Revoked := by rw [hScEq]; exact check_not_revoked _ _ _ _
+    have hScEq : sc' =
+        recheckOf m.local o.check (UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m.local) :=
+      (hChk hsf).symm
+    have hScNeRev : sc' ≠ .Revoked := by
+      rw [hScEq]
+      exact recheckOf_not_revoked _ _ _ (check_not_revoked _ _ _ _)
     have hEnded' : ps.taken.ended = revokedEntry m' := by
       rw [hNotEnded]; exact revokedEntry_false hM'Ent hScNeRev
     have hStatus : RetainedSendStatus cOld cNew m' ps := by
       by_cases hMem : toAddress m.local ∈ hostAddressesOf cNew
       · obtain ⟨hResNew, hHeldNew, hSrcOrOth⟩ := checkedSource_of_hostAddr' hOkNew hsf hNotZero hMem
-        have hScHeld : sc' = .Held := hScEq.trans hHeldNew
+        have hScHeld : sc' = .Held := by rw [hScEq, hHeldNew, recheckOf_held]
         have hM'Held : m'.entry = .Outbound o.srcPort .Held o.tos o.ttl o.df := by rw [hM'Ent, hScHeld]
         have hChkNew : CheckedSource cNew m' .Held :=
           ⟨(by intro h; cases h), (by intro h; cases h), by rw [hLoc]; exact hResNew,
@@ -414,12 +440,12 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
               (by rw [hLoc]; exact hDef) hChkNew (by rw [hLoc]; exact hResNew) hNotEnded
       · have hUnchk : UdpEffect.checkOf cNew.s4 cNew.s6 cNew.addrs m.local = .Unchecked :=
           (checkOf_unchecked_iff_not_mem_hostAddressesOf hOkNew hNotZero).mpr hMem
-        have hScUnchk : sc' = .Unchecked := hScEq.trans hUnchk
-        have hM'Unchk : m'.entry = .Outbound o.srcPort .Unchecked o.tos o.ttl o.df := by
-          rw [hM'Ent, hScUnchk]
-        exact .ordinaryLost { o with check := .Unchecked } hM'Unchk
+        have hTag : sc' = .Unchecked ∨ sc' = .Withdrawn := by
+          rw [hScEq, hUnchk]
+          exact recheckOf_unchecked _ _
+        exact .ordinaryLost { o with check := sc' } hM'Ent
           (by rw [hLoc]; exact hNotZero) (by rw [hLoc, hRem]; exact hsf)
-          (by rw [hLoc]; exact hMem) (by rw [hLoc]; exact hUnchk)
+          (by rw [hLoc]; exact hMem) ⟨by rw [hLoc]; exact hUnchk, hTag⟩
           (by rw [hLoc, hRem]; exact source_ok_false_of_not_mem_hostAddressesOf hNotZero hMem) hNotEnded
     exact ⟨hSame, hRec, hSend, hLoc, hRem, hPort, hOff, hLen,
       ⟨{ o with check := sc' }, hM'Ent, ho.src_port, ho.tos, ho.ttl, ho.df⟩,
@@ -452,115 +478,6 @@ theorem retainedSendEntry_of_strictRechecked {cOld cNew : Cfg} {pay : List U8}
       hSend.destination, hSend.dst_port, hSend.data, hSend.no_options, hSend.reported, hSend.fits,
       hSend.ended, .bootstrapRevoked o (hrv.revoked ▸ ho.entry) hRevNew hEnded⟩
 
-private theorem check_sources_loop_strict_view {M AD : Type}
-    (refM : core.convert.AsRef M (Slice Meta)) (mutM : core.convert.AsMut M (Slice Meta))
-    (inst : memory.AddressList AD) (hM : Lawful refM mutM)
-    (s4 : U32) (s6 : U128) (ad : AD) (a : UdpEffect.AddressLists) (reads : UdpEffect.ReadsAs inst ad a)
-    (start len entries : Usize) (hent : 0 < entries.val) (hlen : len.val ≤ entries.val)
-    (hst : start.val < entries.val) (hfit : entries.val + entries.val ≤ Usize.max)
-    (es : List Meta) (hes : es.length = len.val) :
-    ∀ (k : Nat) (seen : Usize) (t : M) (met : Slice Meta), len.val - seen.val = k →
-      seen.val ≤ len.val → refM.as_ref t = ok met → met.length = entries.val →
-      (∀ j (hj : j < es.length), seen.val ≤ j → met.val[(start.val + j) % entries.val]? = some es[j]) →
-      ∃ t' met',
-        Queue.check_sources_loop refM mutM inst t start len s4 s6 ad entries seen = ok t' ∧
-        refM.as_ref t' = ok met' ∧ met'.length = met.length ∧
-        (∀ j, j < seen.val → met'.val[(start.val + j) % entries.val]? = met.val[(start.val + j) % entries.val]?) ∧
-        (∀ j (hj : j < es.length), seen.val ≤ j →
-          ∃ m', met'.val[(start.val + j) % entries.val]? = some m' ∧ StrictRechecked s4 s6 a es[j] m') := by
-  intro k; induction k with
-  | zero =>
-    intro seen t met hk hle hm _ _
-    refine ⟨t, met, ?_, hm, rfl, fun _ _ => rfl, fun j _ hj' => by omega⟩
-    unfold Queue.check_sources_loop; have : ¬ seen < len := by scalar_tac
-    simp [this]
-  | succ k ih =>
-    intro seen t met hk hle hm hml hslots
-    have hlt : seen.val < len.val := by omega
-    obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := start) (y := seen) (by scalar_tac))
-    obtain ⟨slot, hslot, hslotv⟩ := wrap_slot_spec i2 entries hent
-    have hslotlt : slot.val < met.length := by rw [hslotv, hml]; exact Nat.mod_lt _ hent
-    have hsl : slot.val = (start.val + seen.val) % entries.val := by rw [hslotv, hi2v]
-    have hseen : seen.val < es.length := by omega
-    have hmeq : met.val[slot.val]'hslotlt = es[seen.val] := by
-      have := hslots seen.val hseen (le_refl _)
-      rw [← hsl, List.getElem?_eq_getElem hslotlt, Option.some.injEq] at this; exact this
-    obtain ⟨m, hmi, hmv⟩ := ok_of_spec (Slice.index_usize_spec met slot hslotlt)
-    obtain ⟨seen1, hseen1, hseen1v⟩ := ok_of_spec (Usize.add_spec (x := seen) (y := 1#usize) (by scalar_tac))
-    have hseen1' : seen1.val = seen.val + 1 := by rw [hseen1v]; rfl
-    have hm_es : m = es[seen.val] := by rw [hmv, ← hmeq]
-    have hother : ∀ j, j < es.length → j ≠ seen.val → (start.val + j) % entries.val ≠ slot.val := fun j hj hne => by
-      rw [hsl]; rcases Nat.lt_or_gt_of_ne hne with h | h
-      · exact UdpQueue.mod_ne h (by omega)
-      · exact fun e => UdpQueue.mod_ne h (by omega) e.symm
-    cases hent' : m.entry with
-    | Datagram _ _ _ =>
-      obtain ⟨t', met', hloop, hmt', hml', hkeep, hnew⟩ := ih seen1 t met (by omega) (by omega) hm hml (fun j hj hj' => hslots j hj (by omega))
-      refine ⟨t', met', ?_, hmt', hml', fun j hj => hkeep j (by omega), fun j hj hj' => ?_⟩
-      · unfold Queue.check_sources_loop; have hc : seen < len := by scalar_tac
-        simp only [hc, ↓reduceIte, hi2, bind_ok, hslot, hm, hmi, hent', hseen1]; exact hloop
-      · by_cases hjs : j = seen.val
-        · subst hjs; refine ⟨es[seen.val], by rw [hkeep seen.val (by omega)]; exact hslots seen.val hseen (le_refl _),
-            rfl, by rw [← hm_es, hent']⟩
-        · exact hnew j hj (by omega)
-    | Outbound sp sc tos hl df =>
-      have keepBranch (hUR : sc = .Unspecified ∨ sc = .Revoked) :
-          ∃ t' met',
-            Queue.check_sources_loop refM mutM inst t start len s4 s6 ad entries seen = ok t' ∧
-            refM.as_ref t' = ok met' ∧ met'.length = met.length ∧
-            (∀ j, j < seen.val → met'.val[(start.val + j) % entries.val]? = met.val[(start.val + j) % entries.val]?) ∧
-            (∀ j (hj : j < es.length), seen.val ≤ j →
-              ∃ m', met'.val[(start.val + j) % entries.val]? = some m' ∧ StrictRechecked s4 s6 a es[j] m') := by
-        obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
-        set s2 := met.set slot m with hs2
-        have hs2l : s2.length = met.length := by rw [hs2]; simp
-        have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
-        have hs2v : ∀ j (hj : j < es.length), seen1.val ≤ j → s2.val[(start.val + j) % entries.val]? = some es[j] := fun j hj hj' => by
-          rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm (hother j hj (by omega)))]; exact hslots j hj (by omega)
-        obtain ⟨t', met', hloop, hmt', hml', hkeep, hnew⟩ := ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
-        have hmm : ({ m with entry := Entry.Outbound sp sc tos hl df } : Meta) = m := by rw [← hent']
-        refine ⟨t', met', ?_, hmt', by rw [hml', hs2l], fun j hj => by
-          rw [hkeep j (by omega), hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm (hother j (by omega) (by omega)))],
-          fun j hj hj' => ?_⟩
-        · unfold Queue.check_sources_loop; have hc : seen < len := by scalar_tac
-          rcases hUR with rfl | rfl <;> (simp [hc, hi2, hslot, hm, hmi, hent', hmut, hseen1, Slice.index_mut_usize, hmm]; exact hloop)
-        · by_cases hjs : j = seen.val
-          · subst hjs; refine ⟨m, by rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
-              List.getElem?_set_self (by simpa using hslotlt)], by rw [hm_es], ?_⟩
-            rw [← hm_es, hent']; rcases hUR with rfl | rfl <;> rfl
-          · exact hnew j hj (by omega)
-      cases sc with
-      | Unspecified => exact keepBranch (Or.inl rfl)
-      | Revoked => exact keepBranch (Or.inr rfl)
-      | Unchecked | Held =>
-        obtain ⟨fam, hfam⟩ := same_family_total m.local m.remote
-        obtain ⟨sc', hsc'⟩ : ∃ sc', (if fam then check inst s4 s6 ad m.local else ok SourceCheck.Unchecked) = ok sc' := by
-          cases fam
-          · exact ⟨_, rfl⟩
-          · exact ⟨UdpEffect.checkOf s4 s6 a m.local, by rw [UdpEffect.check_eq reads]; rfl⟩
-        obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
-        set m' : Meta := { m with entry := .Outbound sp sc' tos hl df } with hm'def
-        set s2 := met.set slot m' with hs2
-        have hs2l : s2.length = met.length := by rw [hs2]; simp
-        have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
-        have hs2v : ∀ j (hj : j < es.length), seen1.val ≤ j → s2.val[(start.val + j) % entries.val]? = some es[j] := fun j hj hj' => by
-          rw [hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm (hother j hj (by omega)))]; exact hslots j hj (by omega)
-        obtain ⟨t', met', hloop, hmt', hml', hkeep, hnew⟩ := ih seen1 (back s2) s2 (by omega) (by omega) hm2 (by rw [hs2l, hml]) hs2v
-        refine ⟨t', met', ?_, hmt', by rw [hml', hs2l], fun j hj => by
-          rw [hkeep j (by omega), hs2, Slice.set_val_eq, List.getElem?_set_ne (Ne.symm (hother j (by omega) (by omega)))],
-          fun j hj hj' => ?_⟩
-        · unfold Queue.check_sources_loop; have hc : seen < len := by scalar_tac
-          simp [hc, hi2, hslot, hm, hmi, hent', hfam, hsc', hmut, hseen1, Slice.index_mut_usize]; exact hloop
-        · by_cases hjs : j = seen.val
-          · subst hjs
-            refine ⟨m', by rw [hkeep seen.val (by omega), hs2, Slice.set_val_eq, ← hsl,
-              List.getElem?_set_self (by simpa using hslotlt)], by rw [hm'def, hm_es], ?_⟩
-            rw [← hm_es, hent']
-            refine ⟨sc', by rw [hm'def], fun hsf => ?_⟩
-            have hfTrue : fam = true := Library.ok_inj (hfam.symm.trans hsf)
-            subst hfTrue; simp only [↓reduceIte, UdpEffect.check_eq reads] at hsc'; exact Library.ok_inj hsc'
-          · exact hnew j hj (by omega)
-
 /-- Per-row `Socket.check_source` readback producing `RetainedRowReceipt`
 (both `SameBut` and `StrictRechecked`, positional metadata/payload readback,
 and pointwise `RetainedSendStatus`) without `QueueSourcesCompatible`. -/
@@ -578,13 +495,17 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
         mem.AddressListInst sock cNew.s4 cNew.s6 ad = ok sock' ∧
       RetainedRowReceipt mem cOld cNew q ups j sock sock' pending := by
   obtain ⟨es, met, pay, ht⟩ := hRow.tx
-  obtain ⟨t', met', hloop, hmt', hml', _, hafter⟩ :=
-    check_sources_loop_strict_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+  obtain ⟨t', met', hCheck⟩ :=
+    check_sources_loop_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.AddressListInst hM cNew.s4 cNew.s6 ad cNew.addrs reads sock.tx.start sock.tx.len (Slice.len met)
       (by rw [slice_len_val]; exact ht.view.entries) (by rw [slice_len_val]; exact ht.view.room)
       (by rw [slice_len_val]; exact ht.view.start) (by rw [slice_len_val]; exact ht.view.fitsM)
       es ht.view.len.symm sock.tx.len.val 0#usize sock.tx.meta met (by simp) (by scalar_tac) ht.view.hmeta
       (by rw [slice_len_val]) (fun k hk _ => by rw [slice_len_val]; exact ht.view.slots k hk)
+  have hloop := hCheck.call
+  have hmt' := hCheck.metas
+  have hml' := hCheck.length
+  have hafter := hCheck.after
   have hex : ∀ k (hk : k < es.length), ∃ m', met'.val[(sock.tx.start.val + k) % met.length]? = some m' ∧
       StrictRechecked cNew.s4 cNew.s6 cNew.addrs es[k] m' := fun k hk => by
     have := hafter k hk (Nat.zero_le _); rwa [slice_len_val] at this
@@ -598,7 +519,7 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
     refine ⟨hEsLen.symm, fun k hk1 _ => ?_⟩
     simp only [List.get_eq_getElem, es', List.getElem_ofFn]; exact hgRec k hk1
   have hSameBut : List.Forall₂ (SameBut cNew.s4 cNew.s6 cNew.addrs) es es' :=
-    hStrict.imp (fun _ _ h => strictRechecked_to_sameBut h)
+    hStrict.imp (fun _ _ h => UdpQueue.QueueRechecked.sameBut h)
   have hLayout : UdpRing.Layout pay.length sock.tx.tail.val (es'.map UdpQueue.run) := by
     have hRuns : es'.map UdpQueue.run = es.map UdpQueue.run := by
       apply List.ext_getElem (by simp [hEsLen])
@@ -679,6 +600,8 @@ theorem socket_check_source_retained_row {mem : memory.Memory UM U P Rows Addr}
 end RetainedSourceRowReadback
 
 #print axioms holdsOf_iff_mem_hostAddressesOf
+#print axioms accepted_named_source_check
+#print axioms RetainedSendEntry.withdrawn
 #print axioms checkOf_held_iff_mem_hostAddressesOf
 #print axioms checkOf_unchecked_iff_not_mem_hostAddressesOf
 #print axioms source_ok_false_of_not_mem_hostAddressesOf

@@ -12,9 +12,8 @@ result:
    projects to existing `Ev.send` when the default matches.
 2. Fitting send whose committed ordinary source was withdrawn: emits
    `SourceNotLocal`, never transmits from the withdrawn address (or any
-   reselected address), pairs explicitly with current native `prepare = none`
-   and `pull = DoesNotFit` until the native repair lands, and includes the
-   exact `udpPullReading.up` seam for the repaired `SourceNotLocal` pull.
+   reselected address), and gives the exact native `prepare` and `pull`
+   outcomes with `udpPullReading.up` for the recorded withdrawal.
 3. True size failure across all five `RetainedSendStatus` cases: remains
    `DoesNotFit` in both `retainedUdpForm`, projected `udpConfiguredForm`, and
    current native `pull`.
@@ -337,10 +336,8 @@ to the same FIFO occurrence `(at_, ps)`:
    `RetainedUdpEvent.retainedRefuse`, preserving every other socket's FIFO queue;
 2. Never transmits from the withdrawn address (or any reselected address) in
    `RetainedSendAllowed`, `RetainedUdpEvent.step`, or native `udpPrepare`;
-3. Forbids semantic `DoesNotFit` while pairing explicitly with the current
-   native `udpPull` dequeue/recheck result (`DoesNotFit` until the Rust
-   `Udp::unsendable` repair lands), plus the `udpPullReading.up` alignment
-   for the repaired `SourceNotLocal` pull;
+3. Proves the native `udpPull` dequeue and recheck with the precise refusal.
+   The withdrawal tag gives `SourceNotLocal` and its `udpPullReading.up` alignment;
 4. Explicit-source sends project directly to existing `Ev.failSend .sourceNotLocal`. -/
 theorem retained_completion_withdrawn_source
     (mem : memory.Memory UM U P Rows Addr)
@@ -356,7 +353,8 @@ theorem retained_completion_withdrawn_source
     (h : RetainedSelectedHead mem cOld (cfgWithLive c₀ (some lvNew)) s0 s n at_ now sock m' rest met pay ps)
     (hHead : (pendingAtRow at_ tagged).head? = some ps)
     (hNotFailed : ps.resolution.isFailed = false)
-    {o : Outbound} (hEnt : m'.entry = .Outbound o.srcPort .Unchecked o.tos o.ttl o.df)
+    {o : Outbound} (hEnt : m'.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df)
+    (hTag : o.check = .Unchecked ∨ o.check = .Withdrawn)
     (hNz : (toAddress m'.local).zero = false)
     (hAbsent : toAddress m'.local ∉ hostAddressesOf (cfgWithLive c₀ (some lvNew)))
     (hCheck : UdpEffect.checkOf (cfgWithLive c₀ (some lvNew)).s4 (cfgWithLive c₀ (some lvNew)).s6
@@ -391,11 +389,12 @@ theorem retained_completion_withdrawn_source
       ¬ RetainedSendAllowed fNow ps.taken (.refused .doesNotFit) ∧
       udpPrepare mem s0 now = ok (none, { s with chosen := core.num.Usize.MAX }) ∧
       (∃ sPull sPop t',
-        udpPull mem s0 now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull) ∧
+        udpPull mem s0 now = ok (answerOf false (withdrawnOf m'.entry), sPull) ∧
         Udp.refuse mem s at_ = ok sPop ∧ Rechecked mem sPop at_ t' ∧
         sPull = { sPop with rows := t' }) ∧
-      udpPullReading.up (.answer (.inr (.Up (.Sent (.Refused .SourceNotLocal)))))
-        (.inl (.result (.send (.refused .sourceNotLocal)))) ∧
+      (o.check = .Withdrawn →
+        udpPullReading.up (.answer (.inr (answerOf false (withdrawnOf m'.entry))))
+          (.inl (.result (.send (.refused .sourceNotLocal))))) ∧
       (ps.request.source = some src →
         RetainedEventProjects (.retainedRefuse fNow ps.request (some src) false .sourceNotLocal) ∧
         UdpConfiguredEvent.step facts₀ c₀ qCfg
@@ -403,7 +402,9 @@ theorem retained_completion_withdrawn_source
   intro cNew src fNow qCfg
   obtain ⟨_, ent⟩ := h.entry
   have hNotEnded : ps.taken.ended = false := by
-    rw [ent.ended, revokedEntry, hEnt]
+    rcases hTag with hUnchecked | hWithdrawn
+    · rw [ent.ended, revokedEntry, hEnt, hUnchecked]
+    · rw [ent.ended, revokedEntry, hEnt, hWithdrawn]
   have hLost : src ∉ fNow.hostAddresses := hAbsent
   have hAllow : RetainedSendAllowed fNow ps.taken (.refused .sourceNotLocal) :=
     retainedSendAllowed_refuses_ordinary_lost_sourceNotLocal (t := ps.taken) ent.reported hNz hLost
@@ -427,14 +428,15 @@ theorem retained_completion_withdrawn_source
       by simp [List.map_append], ?_⟩
     simp only [qCfg, List.map_append, List.map_map, Function.comp_def]
   obtain ⟨hPrepNone, sPull, hPull, sPop, t', hDrop, hRecheck, hPullEq⟩ :=
-    retained_ordinaryLost_outcomes mem hM hRows h hEnt hNz hCheck hSrcOk
+    retained_unavailable_named_outcomes mem hM hRows h hEnt hTag hNz hCheck hSrcOk hFits
   refine ⟨pre, post, hTagged, hEarlier, fun _ => pendingAtRow_drop_head hTagged hEarlier,
     hAllow, hStep, rfl, rfl,
     retainedSendAllowed_never_sends_withdrawn_any ent.reported hNz hLost,
     fun out q' => retainedUdpEvent_step_forbids_withdrawn_send hNz hLost,
     retainedSendAllowed_forbids_doesNotFit_when_fits hModelFits,
-    hPrepNone, ⟨sPull, sPop, t', hPull, hDrop, hRecheck, hPullEq⟩,
-    udpPullReading_up_sourceNotLocal, fun hExp => ?_⟩
+    hPrepNone, ⟨sPull, sPop, t', by simpa using hPull, hDrop, hRecheck, hPullEq⟩,
+    (fun hWithdrawn => by simpa [hEnt, hWithdrawn, withdrawnOf, answerOf] using
+      udpPullReading_up_sourceNotLocal), fun hExp => ?_⟩
   have hProj : RetainedEventProjects (.retainedRefuse fNow ps.request (some src) false .sourceNotLocal) := by
     have hp := retainedRefuse_explicit_projects ent.reported hExp hAllow
     rw [hNotEnded] at hp; exact hp
@@ -589,7 +591,10 @@ theorem retained_refresh_select_and_complete
                 (.retainedRefuse fNow ps.request (some (toAddress m'.local)) false .sourceNotLocal) qAfter ∧
               (∀ out rep, ¬ RetainedSendAllowed fNow ps.taken (.sent out rep)) ∧
               udpPrepare mem s' now = ok (none, { s1 with chosen := core.num.Usize.MAX }) ∧
-              ∃ sPull, udpPull mem s' now = ok (.Up (.Sent (.Refused .DoesNotFit)), sPull)) ∧
+              (∃ sPull, udpPull mem s' now = ok (answerOf false (withdrawnOf m'.entry), sPull)) ∧
+              (withdrawnOf m'.entry = true →
+                udpPullReading.up (.answer (.inr (answerOf false (withdrawnOf m'.entry))))
+                  (.inl (.result (.send (.refused .sourceNotLocal)))))) ∧
             (fits = true → ps.resolution.isFailed = false →
               toAddress m'.local ∈ hostAddressesOf (cfgWithLive c₀ (some lvNew)) →
               (toAddress m'.local).zero = false →
@@ -637,11 +642,14 @@ theorem retained_refresh_select_and_complete
       · rw [hR.boot.zero] at hNz; cases hNz
       · exact (hAbs hMem).elim
       · exact (hAbs hMem).elim
-      · obtain ⟨pre', post', hTag', hEar', _, hAllow, hStep, _, _, hNoSend, _, _, hPrep, ⟨sPull, _, _, hPull, _⟩, _⟩ :=
+      · obtain ⟨pre', post', hTag', hEar', _, hAllow, hStep, _, _, hNoSend, _, _, hPrep, ⟨sPull, _, _, hPull, _⟩, hRead, _⟩ :=
           retained_completion_withdrawn_source mem hM hRows pres.receipt hHead hFirst hNotFail
-            hEnt hNz hAbs hChk hSrcOk hFits
+            hEnt hChk.2 hNz hAbs hChk.1 hSrcOk hFits
         rcases split_tagged_unique (hTag'.symm.trans hTag) hEar hEar' with ⟨rfl, rfl⟩
-        exact ⟨hAllow, hStep, hNoSend, hPrep, sPull, hPull⟩
+        refine ⟨hAllow, hStep, hNoSend, hPrep, ⟨sPull, hPull⟩, fun hWithdrawal => ?_⟩
+        rcases hChk.2 with hUnchecked | hWithdrawn
+        · simp [hEnt, hUnchecked, withdrawnOf] at hWithdrawal
+        · exact hRead hWithdrawn
     · intro hT hNotFail hMem hNz fAccept out hAcc hWire
       subst hT
       obtain ⟨_, ent⟩ := hHead.entry

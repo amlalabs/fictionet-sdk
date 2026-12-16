@@ -18,9 +18,13 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+def withdrawnOf : Entry → Bool
+  | .Outbound _ .Withdrawn _ _ _ => true
+  | _ => false
+
 /-- What `unsendable` reads of the first datagram on the socket at `at`:
 whether its source is held, whether it waits for an address, and whether it
-goes from the unspecified address but fits (`notLocal`). -/
+fits after source withdrawal or bootstrap revocation (`notLocal`). -/
 inductive Verdict (s : Udp X M P R AD) (at_ : Usize) : Bool → Bool → Bool → Prop
   /-- No datagram is queued there. -/
   | empty (first : Udp.first_copy mem s at_ = ok none) : Verdict s at_ false false false
@@ -32,12 +36,13 @@ inductive Verdict (s : Udp X M P R AD) (at_ : Usize) : Bool → Bool → Bool �
       Verdict s at_ false false fits
   /-- The datagram names a source: whether the host holds it, and whether it
   waits for an address. -/
-  | specified {m : Meta} {held waits : Bool}
+  | specified {m : Meta} {held waits fits : Bool}
       (first : Udp.first_copy mem s at_ = ok (some m))
       (unspec : unspecified_source mem m s.bootstrap = ok false)
       (hheld : Udp.held_source mem s m = ok held)
-      (hwaits : Udp.awaits_source mem s m = ok waits) :
-      Verdict s at_ held waits false
+      (hwaits : Udp.awaits_source mem s m = ok waits)
+      (fit : fits_family m.remote m.len s.size4_max s.size6_max = ok fits) :
+      Verdict s at_ held waits (fits && withdrawnOf m.entry)
 
 /-- The layer after the datagram is dropped, or kept when its source is held. -/
 inductive Dropped (s : Udp X M P R AD) (at_ : Usize) : Bool → Udp X M P R AD → Prop
@@ -99,13 +104,36 @@ theorem unsendable_of_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
   cases h with
   | deferred verdict defer =>
     unfold Udp.unsendable
-    cases verdict
-    simp [*]
+    cases verdict with
+    | specified first unspec hheld hwaits fit =>
+      rename_i m fits
+      cases he : m.entry with
+      | Outbound _ sc _ _ _ =>
+        cases sc <;> simp [first, unspec, fit, he] <;> rw [← he] <;>
+          simp [hheld, hwaits, defer]
+      | Datagram =>
+        simp [first, unspec, fit, he]
+        rw [← he]
+        simp [hheld, hwaits, defer]
   | checked verdict drop recheck =>
-    rename_i held notLocal s2 t
     unfold Udp.unsendable
-    cases held <;> cases notLocal <;> cases verdict <;> cases drop <;> cases recheck <;>
-      simp [*, answerOf]
+    cases verdict with
+    | empty first =>
+      cases drop
+      cases recheck <;> simp [*, answerOf]
+    | unspecified first unspec fit =>
+      cases drop
+      cases recheck <;> simp [*, answerOf] <;> split <;> rfl
+    | specified first unspec hheld hwaits fit =>
+      rename_i m fits
+      cases he : m.entry with
+      | Outbound _ sc _ _ _ =>
+        cases sc <;> simp [first, unspec, fit, he, withdrawnOf] <;> rw [← he] <;>
+          cases drop <;> cases recheck <;> simp [*, -he, answerOf] <;> split <;> rfl
+      | Datagram =>
+        simp [first, unspec, fit, he, withdrawnOf]
+        rw [← he]
+        cases drop <;> cases recheck <;> simp [*, -he, answerOf]
 
 /-- `unsendable`'s answer is one of its runs. -/
 theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
@@ -120,22 +148,29 @@ theorem unsendable_to_run {s s' : Udp X M P R AD} {at_ : Usize} {now : U64}
     rcases o with _ | m
     · simp only [Result.ok.injEq] at hx
       exact ⟨_, _, _, { verdict := .empty hf, carried := hx.symm }⟩
-    · obtain ⟨b, hu, hx⟩ := Library.bind_ok_inv hx
+    · obtain ⟨fits, hfit, hx⟩ := Library.bind_ok_inv hx
+      obtain ⟨b, hu, hx⟩ := Library.bind_ok_inv hx
       obtain ⟨y, hy, hx⟩ := Library.bind_ok_inv hx
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte] at hy
-        obtain ⟨held, hh, hy⟩ := Library.bind_ok_inv hy
-        obtain ⟨waits, hw, hy⟩ := Library.bind_ok_inv hy
-        simp only [Result.ok.injEq] at hy
+        have hRead : (do
+            let held ← Udp.held_source mem s m
+            let waits ← Udp.awaits_source mem s m
+            ok (held, waits, fits && withdrawnOf m.entry)) = ok y := by
+          cases he : m.entry with
+          | Outbound _ sc _ _ _ =>
+            cases sc <;> simp [he, withdrawnOf] at hy ⊢ <;> simpa only [← he] using hy
+          | Datagram =>
+            simp [he, withdrawnOf] at hy ⊢
+            simpa only [← he] using hy
+        obtain ⟨held, hh, hRead⟩ := Library.bind_ok_inv hRead
+        obtain ⟨waits, hw, hRead⟩ := Library.bind_ok_inv hRead
+        have hy := Library.ok_inj hRead
+        subst y
+        exact ⟨_, _, _, ⟨.specified hf hu hh hw hfit, by simpa using hx.symm⟩⟩
+      · simp only [↓reduceIte, Result.ok.injEq] at hy
         subst hy
-        simp at hx
-        exact ⟨_, _, _, { verdict := .specified hf hu hh hw, carried := hx.symm }⟩
-      · simp only [↓reduceIte] at hy
-        obtain ⟨fits, hfit, hy⟩ := Library.bind_ok_inv hy
-        simp only [Result.ok.injEq] at hy
-        subst hy
-        simp at hx
-        exact ⟨_, _, _, { verdict := .unspecified hf hu hfit, carried := hx.symm }⟩
+        exact ⟨_, _, _, ⟨.unspecified hf hu hfit, by simpa using hx.symm⟩⟩
   have hv := hread.verdict
   obtain rfl := hread.carried
   simp at h

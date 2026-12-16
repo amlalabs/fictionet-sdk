@@ -549,7 +549,7 @@ theorem pull_sim_from_rows
           have hun : Udp.unsendable mem s1 at' now =
               ok (.Up (.Sent (.Refused .DoesNotFit)), { s2 with rows := back2 (some sock'') }) := by
             exact (unsendable_effect mem _ _ _ _ _).mpr
-              (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld haw) (.dropped href) (.some hrm2 hck'))
+              (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst) hus hheld haw hf0) (.dropped href) (.some hrm2 hck'))
           set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
           have consumed : ConsumedSend mem c s1 { s2 with rows := back2 (some sock'') }
               q q_next ups n g req rep false (fun _ => .None) := by

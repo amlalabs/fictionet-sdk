@@ -35,6 +35,7 @@ def Udp.held_source
     | SourceCheck.Held => _root_.Counted.C.pure true
     | SourceCheck.Unspecified => _root_.Counted.C.pure false
     | SourceCheck.Revoked => _root_.Counted.C.pure false
+    | SourceCheck.Withdrawn => _root_.Counted.C.pure false
   let b2 ← fits_family m.remote m.len self.size4_max self.size6_max
   _root_.Counted.C.pure ((b && b1) && b2)
 

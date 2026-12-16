@@ -103,6 +103,7 @@ def Queue.check_sources_loop
         | SourceCheck.Held => _root_.Counted.C.pure false
         | SourceCheck.Unspecified => _root_.Counted.C.pure true
         | SourceCheck.Revoked => _root_.Counted.C.pure true
+        | SourceCheck.Withdrawn => _root_.Counted.C.pure false
       let sc ←
         if b
         then _root_.Counted.C.pure source
@@ -110,7 +111,38 @@ def Queue.check_sources_loop
           counted_do
           let b1 ← same_family m.local m.remote
           if b1
-          then check memoryAddressListInst source4 source6 addresses m.local
+          then
+            let checked ←
+              check memoryAddressListInst source4 source6 addresses m.local
+            let was_held ←
+              match source with
+              | SourceCheck.Unchecked => _root_.Counted.C.pure false
+              | SourceCheck.Held => _root_.Counted.C.pure true
+              | SourceCheck.Unspecified => _root_.Counted.C.pure false
+              | SourceCheck.Revoked => _root_.Counted.C.pure false
+              | SourceCheck.Withdrawn => _root_.Counted.C.pure true
+            let named_unicast ←
+              match m.local with
+              | fictionet_core.addresses.Address.V4 a =>
+                counted_do
+                let address ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
+                let b2 ← group4 address
+                _root_.Counted.C.pure ((address != 0#u32) && (¬ b2))
+              | fictionet_core.addresses.Address.V6 a =>
+                counted_do
+                let address ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
+                let b2 ← group6 address
+                _root_.Counted.C.pure ((address != 0#u128) && (¬ b2))
+            let b2 ←
+              match checked with
+              | SourceCheck.Unchecked => _root_.Counted.C.pure true
+              | SourceCheck.Held => _root_.Counted.C.pure false
+              | SourceCheck.Unspecified => _root_.Counted.C.pure false
+              | SourceCheck.Revoked => _root_.Counted.C.pure false
+              | SourceCheck.Withdrawn => _root_.Counted.C.pure false
+            if (b2 && was_held) && named_unicast
+            then _root_.Counted.C.pure SourceCheck.Withdrawn
+            else _root_.Counted.C.pure checked
           else _root_.Counted.C.pure SourceCheck.Unchecked
       let (s1, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutMSliceMetaInst.as_mut t)
       let (m1, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 slot)
@@ -238,6 +270,8 @@ theorem Queue.check_sources_loop.up
   have := @fictionet_layer_udp.Counted.wrap_slot.up
   have := @fictionet_layer_udp.Counted.same_family.up
   have := @fictionet_layer_udp.Counted.check.up
+  have := @fictionet_layer_udp.Counted.group4.up
+  have := @fictionet_layer_udp.Counted.group6.up
   apply (up_iff_okThen _ _).mpr
   revert t seen
   apply fictionet_layer_udp.Queue.check_sources_loop.fixpoint_induct (motive := fun countedF => ∀ t seen,
@@ -263,6 +297,8 @@ theorem Queue.check_sources_loop.down
   have := @fictionet_layer_udp.Counted.wrap_slot.down
   have := @fictionet_layer_udp.Counted.same_family.down
   have := @fictionet_layer_udp.Counted.check.down
+  have := @fictionet_layer_udp.Counted.group4.down
+  have := @fictionet_layer_udp.Counted.group6.down
   apply (down_iff_okThen _ _).mpr
   revert t seen
   apply Queue.check_sources_loop.fixpoint_induct (motive := fun countedG => ∀ t seen,

@@ -52,9 +52,9 @@ theorem retained_selectedHead_fits_rfc
   rw [hb, Result.ok.injEq]
   exact hbFit
 
-/-- The native pull of a fitting lost-source head reports `DoesNotFit`.
-The RFC forbids that exact refusal for this pending request under the
-current configuration's send facts. -/
+/-- For a fitting head without evidence of an accepted source, native pull
+reports `DoesNotFit`. The RFC's size rule forbids that refusal for the
+pending request under the current configuration's send facts. -/
 theorem retained_selectedHead_lost_refusal_boundary
     (h : RetainedSelectedHead mem cOld cNew s0 s n at_ now sock m' rest met pay ps)
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -129,7 +129,8 @@ theorem retained_selectedHead_unfit_refusal_replay
     | ordinaryHeldImplicitDrift o hEnt =>
         exact retained_ordinaryHeld_unfit_outcomes mem hM hRows h hEnt hUnfit
     | ordinaryLost o hEnt hNz _ _ hCheck hSource _ =>
-        exact retained_ordinaryLost_outcomes mem hM hRows h hEnt hNz hCheck hSource
+        simpa [answerOf] using
+          retained_unavailable_named_outcomes mem hM hRows h hEnt hCheck.2 hNz hCheck.1 hSource hUnfit
   · have hModelUnfit : ¬ Udp.Host.SendFits
         (sendFactsOf cNew q.host.ports q.host.bootstrap ps.request) ps.request := by
       intro hFit

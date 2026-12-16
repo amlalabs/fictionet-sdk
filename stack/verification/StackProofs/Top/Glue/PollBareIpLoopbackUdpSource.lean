@@ -128,6 +128,8 @@ private theorem check_one_queue (q : OwnedQueue) (ad : UdpAddresses)
     apply thenOk indexRun
     rw [entry]
     simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, family, checkHeld]
+    simp only [localAddr, lift, Std.bind_ok, UdpEffect.group4_eq, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     apply thenOk asMut
     apply thenOk indexMut
     exact thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) (by rw [← one]; exact done)

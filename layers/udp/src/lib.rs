@@ -519,7 +519,23 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                     source: if matches!(source, SourceCheck::Unspecified | SourceCheck::Revoked) {
                         source
                     } else if same_family(&m.local, &m.remote) {
-                        check(source4, source6, addresses, &m.local)
+                        let checked = check(source4, source6, addresses, &m.local);
+                        let was_held = matches!(source, SourceCheck::Held | SourceCheck::Withdrawn);
+                        let named_unicast = match m.local {
+                            Address::V4(a) => {
+                                let address = u32::from_be_bytes(a);
+                                (address != 0) & !group4(address)
+                            }
+                            Address::V6(a) => {
+                                let address = u128::from_be_bytes(a);
+                                (address != 0) & !group6(address)
+                            }
+                        };
+                        if matches!(checked, SourceCheck::Unchecked) & was_held & named_unicast {
+                            SourceCheck::Withdrawn
+                        } else {
+                            checked
+                        }
                     } else {
                         SourceCheck::Unchecked
                     },
@@ -581,6 +597,8 @@ pub enum SourceCheck {
     /// when the permission is given again: `pull` refuses it
     /// (`SourceNotLocal`).
     Revoked,
+    /// A queued datagram's named source was held and is no longer local.
+    Withdrawn,
 }
 
 /// Whether a socket may send from the unspecified IPv4 address while the
@@ -2042,21 +2060,32 @@ impl<M: Memory> Udp<M> {
     /// fits, it goes at the next `prepare`; when it only waits for an
     /// interface address (`awaits_source`), the socket is deferred at `now`
     /// and the datagram goes once the address is assigned; otherwise it is
-    /// dropped and refused: `SourceNotLocal` for one from the unspecified
-    /// address whose socket no longer holds the bootstrap permission
-    /// (`SourceCheck::Unspecified`) and that fits, else `DoesNotFit`. Either way the socket's sources are checked
-    /// again (`Socket::check_source`), the first datagram's among them, so
+    /// dropped and refused. A fitting datagram reports `SourceNotLocal`
+    /// when its named source was lost or its bootstrap permission ended.
+    /// The socket's sources are checked again (`Socket::check_source`),
+    /// the first datagram's among them, so
     /// the next send from a checked one never looks it up.
     #[cold]
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
         let (held, waits, not_local) = match self.first_copy(at) {
             Some(m) => {
+                let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                 if unspecified_source(&m, &self.bootstrap) {
-                    let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                     (false, false, fits)
                 } else {
-                    (self.held_source(&m), self.awaits_source(&m), false)
+                    let withdrawn = matches!(
+                        m.entry,
+                        Entry::Outbound {
+                            source: SourceCheck::Withdrawn,
+                            ..
+                        }
+                    );
+                    (
+                        self.held_source(&m),
+                        self.awaits_source(&m),
+                        fits & withdrawn,
+                    )
                 }
             }
             None => (false, false, false),

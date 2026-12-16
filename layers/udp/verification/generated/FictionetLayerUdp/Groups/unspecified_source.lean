@@ -41,6 +41,7 @@ def unspecified_source
       | SourceCheck.Held => ok false
       | SourceCheck.Unspecified => ok true
       | SourceCheck.Revoked => ok true
+      | SourceCheck.Withdrawn => ok false
     | Entry.Datagram _ _ _ => ok false
   if b
   then BootstrapMode.acquiring memoryMemoryInst mode

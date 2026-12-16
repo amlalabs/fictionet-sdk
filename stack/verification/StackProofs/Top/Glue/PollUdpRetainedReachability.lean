@@ -57,7 +57,8 @@ def RetainedSendStatus.IsOrdinaryHeldImplicitDrift {cOld cNew : Cfg} {m' : Meta}
 is no longer in `hostAddressesOf cNew`. -/
 def RetainedSendStatus.IsOrdinaryLost {cOld cNew : Cfg} {m' : Meta}
     {ps : Udp.Host.PendingSend} (_ : RetainedSendStatus cOld cNew m' ps) : Prop :=
-  ∃ o : Outbound, m'.entry = .Outbound o.srcPort .Unchecked o.tos o.ttl o.df ∧
+  ∃ o : Outbound, (m'.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df ∧
+    (o.check = .Unchecked ∨ o.check = .Withdrawn)) ∧
     (toAddress m'.local).zero = false ∧
     toAddress m'.local ∉ hostAddressesOf cNew
 
@@ -121,12 +122,12 @@ theorem RetainedSendEntry.compat_iff_no_drift_or_lost {cOld cNew : Cfg} {pay : L
   · rintro ⟨hNoDrift, hNoLost⟩
     rcases ent.status with
       ⟨o, hE, hB, _⟩ | ⟨o, hE, hR, _⟩ | ⟨o, hE, _, _, hMem, _, hSrc, _⟩ |
-      ⟨o, hE, hNz, _, hNone, _, hMem, hDrift, _, _, _⟩ | ⟨o, hE, hNz, _, hAbs, _, _, _⟩
+      ⟨o, hE, hNz, _, hNone, _, hMem, hDrift, _, _, _⟩ | ⟨o, hE, hNz, _, hAbs, hCheck, _, _⟩
     · exact ⟨toAddress m'.local, ent.reported, Or.inl ⟨hB.asked, hB.v4, hB.zero⟩⟩
     · exact ⟨toAddress m'.local, ent.reported, Or.inl ⟨hR.boot.asked, hR.boot.v4, hR.boot.zero⟩⟩
     · exact ⟨toAddress m'.local, ent.reported, Or.inr ⟨hMem, hSrc⟩⟩
     · exact (hNoDrift ⟨o, hE, hNz, hNone, hMem, hDrift⟩).elim
-    · exact (hNoLost ⟨o, hE, hNz, hAbs⟩).elim
+    · exact (hNoLost ⟨o, ⟨hE, hCheck.2⟩, hNz, hAbs⟩).elim
 
 /-- Exhaustive positive characterization when drift and loss are excluded: the
 entry is either `bootstrapActive`, `bootstrapRevoked`, or `ordinaryHeldCurrent`. -/
@@ -138,12 +139,12 @@ theorem RetainedSendEntry.compatible_tripartition {cOld cNew : Cfg} {pay : List 
     ent.status.IsBootstrapActive ∨ ent.status.IsBootstrapRevoked ∨ ent.status.IsOrdinaryHeldCurrent := by
   rcases ent.status with
     ⟨o, hE, hB, hNE⟩ | ⟨o, hE, hR, hEnd⟩ | ⟨o, hE, hNz, _, hMem, _, hSrc, _⟩ |
-    ⟨o, hE, hNz, _, hNone, _, hMem, hDrift, _, _, _⟩ | ⟨o, hE, hNz, _, hAbs, _, _, _⟩
+    ⟨o, hE, hNz, _, hNone, _, hMem, hDrift, _, _, _⟩ | ⟨o, hE, hNz, _, hAbs, hCheck, _, _⟩
   · exact Or.inl ⟨o, hE, hB, hNE⟩
   · exact Or.inr (Or.inl ⟨o, hE, hR, hEnd⟩)
   · exact Or.inr (Or.inr ⟨o, hE, hNz, hMem, hSrc⟩)
   · exact (hNoDrift ⟨o, hE, hNz, hNone, hMem, hDrift⟩).elim
-  · exact (hNoLost ⟨o, hE, hNz, hAbs⟩).elim
+  · exact (hNoLost ⟨o, ⟨hE, hCheck.2⟩, hNz, hAbs⟩).elim
 
 /-- Table-wide exclusion predicate on a `RetainedCheckSourcesReceipt`: every
 surviving entry across every populated row below `n` excludes both

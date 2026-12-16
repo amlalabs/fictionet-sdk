@@ -813,14 +813,19 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
     assert_eq!(u.rows[h].checked4, SourceCheck::Unchecked);
     let entry = from_other(&u);
     assert!(u.rows[h].tx.push(other, you, 4000, entry, b"after"));
-    for _ in 0..2 {
+    for (data, expected, remaining) in [
+        (b"before".as_slice(), UdpSendRefusal::SourceNotLocal, 1),
+        (b"after".as_slice(), UdpSendRefusal::DoesNotFit, 0),
+    ] {
+        let queue = &u.rows[h].tx;
+        let queued = queue.front().expect("the next datagram remains queued");
+        assert_eq!(queue.data(queued), data);
         assert!(u.prepare(0).is_none());
         assert!(matches!(
             u.pull(0),
-            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                UdpSendRefusal::DoesNotFit
-            )))
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(reason))) if reason == expected
         ));
+        assert_eq!(u.rows[h].tx.len, remaining);
     }
     assert_eq!(u.rows[h].tx.len, 0);
     assert!(u.prepare(0).is_none());

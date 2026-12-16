@@ -32,6 +32,7 @@ def Udp.sendable
       | SourceCheck.Held => _root_.Counted.C.pure true
       | SourceCheck.Unspecified => _root_.Counted.C.pure false
       | SourceCheck.Revoked => _root_.Counted.C.pure false
+      | SourceCheck.Withdrawn => _root_.Counted.C.pure false
     | Entry.Datagram _ _ _ => _root_.Counted.C.pure false
   if checked
   then fits_family m.remote m.len self.size4_max self.size6_max

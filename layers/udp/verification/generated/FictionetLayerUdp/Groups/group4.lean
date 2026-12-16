@@ -119,6 +119,7 @@ def Queue.check_sources_loop
         | SourceCheck.Held => ok false
         | SourceCheck.Unspecified => ok true
         | SourceCheck.Revoked => ok true
+        | SourceCheck.Withdrawn => ok false
       let sc ←
         if b
         then ok source
@@ -126,7 +127,38 @@ def Queue.check_sources_loop
           do
           let b1 ← same_family m.local m.remote
           if b1
-          then check memoryAddressListInst source4 source6 addresses m.local
+          then
+            let checked ←
+              check memoryAddressListInst source4 source6 addresses m.local
+            let was_held ←
+              match source with
+              | SourceCheck.Unchecked => ok false
+              | SourceCheck.Held => ok true
+              | SourceCheck.Unspecified => ok false
+              | SourceCheck.Revoked => ok false
+              | SourceCheck.Withdrawn => ok true
+            let named_unicast ←
+              match m.local with
+              | fictionet_core.addresses.Address.V4 a =>
+                do
+                let address ← lift (core.num.U32.from_be_bytes a)
+                let b2 ← group4 address
+                ok ((address != 0#u32) && (¬ b2))
+              | fictionet_core.addresses.Address.V6 a =>
+                do
+                let address ← lift (core.num.U128.from_be_bytes a)
+                let b2 ← group6 address
+                ok ((address != 0#u128) && (¬ b2))
+            let b2 ←
+              match checked with
+              | SourceCheck.Unchecked => ok true
+              | SourceCheck.Held => ok false
+              | SourceCheck.Unspecified => ok false
+              | SourceCheck.Revoked => ok false
+              | SourceCheck.Withdrawn => ok false
+            if (b2 && was_held) && named_unicast
+            then ok SourceCheck.Withdrawn
+            else ok checked
           else ok SourceCheck.Unchecked
       let (s1, as_mut_back) ← coreconvertAsMutMSliceMetaInst.as_mut t
       let (m1, index_mut_back) ← Slice.index_mut_usize s1 slot

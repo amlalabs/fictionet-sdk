@@ -215,6 +215,7 @@ theorem boots_spec (b : Bootstrap)
           · rw [hm] at hr; simp only [portOfEntry] at hr; simp [bootstrap_send_eq, hbs, hr]
           · rw [hans.some_iff]; simp [BootsNow, hbs, hacq, bootOf]
       · exact ⟨false, by simp, by simp [bootOf]⟩
+      · rw [hm] at hu; simp [unspecOf] at hu
     · rw [hm] at hu; simp [unspecOf] at hu
 
 /-- What `sendable_unspecified` answers once the memory's bound has a value. -/

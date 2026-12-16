@@ -187,6 +187,8 @@ private theorem check_sources_single_outbound
     have hChk : check borrowUdpMem.AddressListInst bareIpLoopbackCidr.address 0#u128 addrs m.local =
         ok .Held := by rw [hLoc]; exact borrow_check_wildcard4_loopback addrs
     rw [hSameFam, Std.bind_ok, ite_eq_left rfl, hChk, Std.bind_ok]
+    simp only [hLoc, lift, Std.bind_ok, UdpEffect.group4_eq,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte]
     apply thenOk (a := (met, id)) rfl
     apply thenOk hIdxMut
     apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
