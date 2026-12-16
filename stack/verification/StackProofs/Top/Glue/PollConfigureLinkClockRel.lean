@@ -17,6 +17,15 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+private theorem linkClockRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed} {clock target : U64}
+    {link : StackDriven.LinkState} {events : List LinkConfigEv}
+    (request : fictionet_interface_packets.Address4Request)
+    (rel : LinkClockRel c₀ link target events h₁ ∧ link.now = clock) :
+    ∃ next more, Link.address4 StackEffect.Tx.linkMem link request = ok next ∧
+      (LinkClockRel c₀ next target (events ++ more) h₁ ∧ next.now = clock) ∧ linkRequests6 more = [] := by
+  obtain ⟨next, run, same, after⟩ := rel.1.address4_step request
+  exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩
+
 /-- Replay `Stack.configure_loop0` under `LinkClockRel c₀` with zero clock premise. -/
 theorem configure_loop0_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
     {link : StackDriven.LinkState} {targetClock : U64} {t : _}
@@ -25,41 +34,9 @@ theorem configure_loop0_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ (unpackLoop0 t) targetClock (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by
-  have hMain : ∀ link t, Stack.configure_loop0 link = ok t →
-      ∀ g₁, LinkClockRel c₀ link targetClock g₁ h₁ →
-        ∃ es₁, LinkClockRel c₀ (unpackLoop0 t) targetClock (g₁ ++ es₁) h₁ ∧
-          (unpackLoop0 t).now = link.now := by
-    refine Stack.configure_loop0.fixpoint_induct
-      (motive := fun f => ∀ link t, f link = ok t →
-        ∀ g₁, LinkClockRel c₀ link targetClock g₁ h₁ →
-          ∃ es₁, LinkClockRel c₀ (unpackLoop0 t) targetClock (g₁ ++ es₁) h₁ ∧
-            (unpackLoop0 t).now = link.now)
-      (Loop.answers_admissible1 fun link t =>
-        ∀ g₁, LinkClockRel c₀ link targetClock g₁ h₁ →
-          ∃ es₁, LinkClockRel c₀ (unpackLoop0 t) targetClock (g₁ ++ es₁) h₁ ∧
-            (unpackLoop0 t).now = link.now) ?_
-    intro rec ih link t h g₁ hrel
-    dsimp only at h
-    by_cases hpos : link.addresses_len > 0#usize
-    · simp only [hpos, ↓reduceIte] at h
-      obtain ⟨held, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1', hrun1, hnow1, hrel1⟩ := LinkClockRel.address4_step hrel (.Withdraw held)
-      cases Library.ok_inj (ha4.symm.trans hrun1)
-      obtain ⟨es2, hrel2, hnow2⟩ := ih link1 t h _ hrel1
-      refine ⟨[.directAddress4 (readAddress4Request (.Withdraw held))] ++ es2, ?_, hnow2.trans hnow1⟩
-      simpa [List.append_assoc] using hrel2
-    · simp only [hpos, ↓reduceIte, ok.injEq] at h
-      subst h
-      have hEq : unpackLoop0 (link.medium, link.receive_limit, link.device_mtu, link.address,
-          link.addresses, link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity,
-          link.broadcasts_len, link.neighbours, link.neighbours_used, link.neighbour_hint,
-          link.keep_ms, link.unreachable_ms, link.resolution_serial, link.nd, link.owed,
-          link.owed_start, link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-          link.upward_notices, link.now, link.due, link.arp_due, link.deferred,
-          link.last_deferral, link.prior_deferral) = link := by cases link; rfl
-      exact ⟨[], by rw [hEq]; simpa using hrel, by rw [hEq]⟩
-  exact hMain link t run g₁ hrel
+  obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop0_calls run).replay
+    (Rel := fun s l => LinkClockRel c₀ s targetClock l h₁ ∧ s.now = link.now) linkClockRel_address4 ⟨hrel, rfl⟩
+  exact ⟨es₁, rel, clock⟩
 
 /-- Replay the Link half of `Stack.configure_loop1` under `LinkClockRel c₀` with zero clock premise. -/
 theorem configure_loop1_preserves_linkClockRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
@@ -70,38 +47,18 @@ theorem configure_loop1_preserves_linkClockRel {R MB : Usize} {c₀ : _root_.Lin
     (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok (host', link', bcasts', cnt'))
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ link' targetClock (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
-  have hMain : ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok r →
-      ∀ g₁, LinkClockRel c₀ link targetClock g₁ h₁ →
-        ∃ es₁, LinkClockRel c₀ r.2.1 targetClock (g₁ ++ es₁) h₁ ∧ r.2.1.now = link.now := by
-    refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-      (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-        f host link bcasts cnt i = ok r →
-        ∀ g₁, LinkClockRel c₀ link targetClock g₁ h₁ →
-          ∃ es₁, LinkClockRel c₀ r.2.1 targetClock (g₁ ++ es₁) h₁ ∧ r.2.1.now = link.now)
-      (Loop.answers_admissible5 fun (_ : StackHost R MB) (link : StackDriven.LinkState) _ _ _
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize) =>
-        ∀ g₁, LinkClockRel c₀ link targetClock g₁ h₁ →
-          ∃ es₁, LinkClockRel c₀ r.2.1 targetClock (g₁ ++ es₁) h₁ ∧ r.2.1.now = link.now) ?_
-    intro rec ih host link bcasts cnt i r h g₁ hrel
-    dsimp only at h
-    by_cases hlt : i < len4
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨added, host1⟩, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-      obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1', hrun1, hnow1, hrel1⟩ := LinkClockRel.address4_step hrel (.Install cidr1.address)
-      cases Library.ok_inj (ha4.symm.trans hrun1)
-      obtain ⟨es2, hrel2, hnow2⟩ := ih host2 link1 bcasts1 cnt1 i1 r h _ hrel1
-      refine ⟨[.directAddress4 (readAddress4Request (.Install cidr1.address))] ++ es2, ?_, hnow2.trans hnow1⟩
-      simpa [List.append_assoc] using hrel2
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h
-      subst h; exact ⟨[], by simpa using hrel, rfl⟩
-  exact hMain host link bcasts cnt i (host', link', bcasts', cnt') run g₁ hrel
+  obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop1_calls run).replay
+    (Rel := fun s l => LinkClockRel c₀ s targetClock l h₁ ∧ s.now = link.now) linkClockRel_address4 ⟨hrel, rfl⟩
+  exact ⟨es₁, rel, clock⟩
+
+/-- Time passes with no call: `LinkClockRel` moves to a later clock. -/
+theorem LinkClockRel.later {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
+    {targetClock later : U64} {l : List LinkConfigEv} {h : LinkCrossed}
+    (rel : LinkClockRel c₀ s targetClock l h) (hle : targetClock.val ≤ later.val) :
+    ∃ ticks : List _root_.Link.Calls.Ev, LinkClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h := by
+  obtain ⟨cs, body⟩ := rel
+  obtain ⟨ticks, cs', after⟩ := LinkConfigRel.tick_to ⟨cs, body.at_target⟩ hle
+  exact ⟨ticks, cs', ⟨Nat.le_trans body.clock_le hle, after⟩⟩
 
 /-- The withdrawals keep `LinkClockRel` at the same clock. -/
 theorem ConfigureWithdrawals.linkClockRel {c₀ : _root_.Link.Calls.Config}
@@ -111,7 +68,13 @@ theorem ConfigureWithdrawals.linkClockRel {c₀ : _root_.Link.Calls.Config}
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ out targetClock (g₁ ++ es₁) h₁ ∧ out.now = link.now ∧
       linkRequests6 es₁ = withdrawals6 targetClock gone := by
-  sorry
+  obtain ⟨es₁, ⟨rel, clock⟩, requests⟩ := calls.replay
+    (Rel := fun s l => LinkClockRel c₀ s targetClock l h₁ ∧ s.now = link.now)
+    (fun address rel => by
+      obtain ⟨next, _, _, run, same, after⟩ := rel.1.request6_withdraw_step (reqNow := now) address
+      exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
+    ⟨hrel, rfl⟩
+  exact ⟨es₁, rel, clock, requests⟩
 
 /-- The installs keep `LinkClockRel`. The clock moves to `now` only where an
 address was missing; with every address held the relation and its history stay. -/
@@ -123,14 +86,24 @@ theorem ConfigureInstalls.linkClockRel {c₀ : _root_.Link.Calls.Config}
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ out (if added = [] then targetClock else now) (g₁ ++ es₁) h₁ ∧
       out.now = link.now ∧ linkRequests6 es₁ = installs6 now added ∧ (added = [] → es₁ = []) := by
-  sorry
-
-/-- Time passes with no call: `LinkClockRel` moves to a later clock. -/
-theorem LinkClockRel.later {c₀ : _root_.Link.Calls.Config} {s : StackDriven.LinkState}
-    {targetClock later : U64} {l : List LinkConfigEv} {h : LinkCrossed}
-    (rel : LinkClockRel c₀ s targetClock l h) (hle : targetClock.val ≤ later.val) :
-    ∃ ticks : List _root_.Link.Calls.Ev, LinkClockRel c₀ s later (l ++ ticks.map LinkConfigEv.normal) h := by
-  sorry
+  by_cases skipped : added = []
+  · subst skipped
+    rw [calls.none_added]
+    exact ⟨[], by simpa using hrel, rfl, rfl, fun _ => rfl⟩
+  · simp only [skipped, ↓reduceIte, false_or] at hMono ⊢
+    obtain ⟨ticks, late⟩ := hrel.later hMono
+    obtain ⟨more, ⟨rel, clock⟩, requests⟩ := calls.replay (time := now)
+      (Rel := fun s l => LinkClockRel c₀ s now l h₁ ∧ s.now = link.now)
+      (fun address rel => by
+        obtain ⟨next, _, _, waits, run, same, after⟩ :=
+          rel.1.request6_step (Nat.le_refl _) (.Install address false none none)
+        refine ⟨next, waits.map LinkConfigEv.normal ++ [_], run,
+          ⟨by simpa [List.append_assoc] using after, same.trans rel.2⟩, ?_⟩
+        rw [linkRequests6_append, linkRequests6_normal]
+        rfl)
+      ⟨late, rfl⟩
+    exact ⟨ticks.map LinkConfigEv.normal ++ more, by simpa [List.append_assoc] using rel, clock,
+      by simpa using requests, fun empty => empty.elim⟩
 
 /-- Replay `Stack.configure_loop2`, the withdrawals, with no clock premise. -/
 theorem configure_loop2_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
@@ -140,7 +113,9 @@ theorem configure_loop2_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ (unpackLoop3 t) targetClock (g₁ ++ es₁) h₁ ∧
       (unpackLoop3 t).now = link.now := by
-  sorry
+  obtain ⟨gone, calls⟩ := configure_loop2_calls run
+  obtain ⟨es₁, rel, clock, _⟩ := calls.linkClockRel hrel
+  exact ⟨es₁, rel, clock⟩
 
 /-- Replay `Stack.configure_loop3`, the installs of the missing addresses,
 read at `now` where any address was asked for. -/
@@ -153,25 +128,18 @@ theorem configure_loop3_preserves_linkClockRel {c₀ : _root_.Link.Calls.Config}
     (hrel : LinkClockRel c₀ link targetClock g₁ h₁) :
     ∃ es₁, LinkClockRel c₀ link' (if len6.val ≤ j.val then targetClock else now) (g₁ ++ es₁) h₁ ∧
       link'.now = link.now := by
-  sorry
-
-private theorem address_count_zero_iff {n len : Usize} (h : address_count n = ok len) :
-    len.val ≤ (0#usize : Usize).val ↔ n = 0#usize := by
-  unfold address_count at h
-  obtain ⟨m, hm, h⟩ := Library.bind_ok_inv h
-  have hmVal : m.val = 8 := by
-    unfold IFACE_MAX_ADDR_COUNT fictionet_layer_ip.ADDRESSES at hm
-    obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
-    cases Library.ok_inj (hv.symm.trans hm); simpa using hvv
-  by_cases hlt : n < m
-  · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h
-    have h0 : (0#usize : Usize).val = 0 := rfl
-    exact ⟨fun hle => UScalar.eq_of_val_eq (by omega),
-      fun hn => by subst hn; exact Nat.le_refl _⟩
-  · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h
-    have h0 : (0#usize : Usize).val = 0 := rfl
-    have hge : m.val ≤ n.val := by have : ¬ (n.val < m.val) := hlt; omega
-    exact ⟨fun hle => by exfalso; omega, fun hn => by subst hn; exfalso; omega⟩
+  obtain ⟨added, calls⟩ := configure_loop3_calls run
+  obtain ⟨es₁, rel, clock, _⟩ := calls.linkClockRel (hMono.imp_left calls.none_asked) hrel
+  by_cases nothing : len6.val ≤ j.val
+  · simp only [calls.none_asked nothing, ↓reduceIte] at rel
+    exact ⟨es₁, by simpa only [nothing, ↓reduceIte] using rel, clock⟩
+  · simp only [nothing, ↓reduceIte]
+    by_cases skipped : added = []
+    · simp only [skipped, ↓reduceIte] at rel
+      obtain ⟨ticks, late⟩ := rel.later (hMono.resolve_left nothing)
+      exact ⟨es₁ ++ ticks.map LinkConfigEv.normal, by simpa [List.append_assoc] using late, clock⟩
+    · simp only [skipped, ↓reduceIte] at rel
+      exact ⟨es₁, rel, clock⟩
 
 /-- Weakest monotonic Link clock guard for `Stack.configure`. -/
 def CombinedLinkMonotonicGuard {R MB : Usize} (self : Stack R MB) (addrs6Len : Usize) : Prop :=
@@ -193,7 +161,22 @@ theorem NativeStackConfigureStages.LinkCalls.linkClockRel {R MB : Usize}
       linkRequests6 es₁ = withdrawals6 self.link.now gone ++ installs6 self.last_now added ∧
       out.link.now = self.link.now ∧ out.link.medium = self.link.medium ∧
       (added = [] → LinkConfigRel c₀ out.link (g₁ ++ es₁) h₁) := by
-  sorry
+  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now)
+    (Rel := fun s l => LinkClockRel c₀ s self.link.now l h₁ ∧ s.now = self.link.now)
+    linkClockRel_address4
+    (fun addresses rel => by
+      obtain ⟨next, run, same, after⟩ := rel.1.set_ipv4_broadcasts_step addresses
+      exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
+    (fun address rel => by
+      obtain ⟨next, _, _, run, same, after⟩ := rel.1.request6_withdraw_step (reqNow := self.last_now) address
+      exact ⟨next, _, run, ⟨after, same.trans rel.2⟩, rfl⟩)
+    ⟨LinkClockRel.of_linkConfigRel hrel, rfl⟩
+  obtain ⟨two, rel, _, installed, _⟩ := calls.installs.linkClockRel hMono rel
+  rw [← stages.returned_layers.1, List.append_assoc] at rel
+  refine ⟨one ++ two, rel, by rw [linkRequests6_append, withdrawn, installed],
+    stages.linkStable.2.1, stages.linkStable.1, fun skipped => ?_⟩
+  rw [ite_eq_left skipped] at rel
+  exact rel.to_linkConfigRel stages.linkStable.2.1
 
 /-- Replay the full 5-stage Link half of `Stack.configure self ... = ok (true, out)`
 from `LinkConfigRel` under ONLY `CombinedLinkMonotonicGuard` (zero dummy clock advance). -/
@@ -210,6 +193,32 @@ theorem stack_configure_link_preserves_linkClockRel {R MB : Usize}
       LinkClockRel c₀ out.link targetClock (g₁ ++ es₁) h₁ ∧
       out.link.now = self.link.now ∧ out.link.medium = self.link.medium ∧
       (addrs6Len = 0#usize → LinkConfigRel c₀ out.link (g₁ ++ es₁) h₁) := by
-  sorry
+  intro targetClock
+  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
+  obtain ⟨gone, added, calls⟩ := stages.linkCalls
+  obtain ⟨es₁, rel, _, clock, medium, same⟩ := calls.linkClockRel (hMono.imp_left calls.none_asked) hrel
+  by_cases nothing : addrs6Len = 0#usize
+  · have skipped := calls.none_asked nothing
+    simp only [targetClock, nothing, ↓reduceIte]
+    rw [ite_eq_left skipped] at rel
+    exact ⟨es₁, rel, clock, medium, fun _ => same skipped⟩
+  · simp only [targetClock, nothing, ↓reduceIte]
+    by_cases skipped : added = []
+    · rw [ite_eq_left skipped] at rel
+      obtain ⟨ticks, late⟩ := rel.later (hMono.resolve_left nothing)
+      exact ⟨es₁ ++ ticks.map LinkConfigEv.normal, by simpa [List.append_assoc] using late, clock, medium,
+        False.elim⟩
+    · rw [ite_eq_right skipped] at rel
+      exact ⟨es₁, rel, clock, medium, False.elim⟩
+
+#print axioms LinkClockRel.later
+#print axioms configure_loop0_preserves_linkClockRel
+#print axioms configure_loop1_preserves_linkClockRel
+#print axioms ConfigureWithdrawals.linkClockRel
+#print axioms ConfigureInstalls.linkClockRel
+#print axioms configure_loop2_preserves_linkClockRel
+#print axioms configure_loop3_preserves_linkClockRel
+#print axioms NativeStackConfigureStages.LinkCalls.linkClockRel
+#print axioms stack_configure_link_preserves_linkClockRel
 
 end StackGlue.Poll

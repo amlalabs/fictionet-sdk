@@ -17,46 +17,24 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+private theorem disabledV6EthConfigRel_address4 {c₀ : _root_.Link.Calls.Config} {h₁ : LinkCrossed}
+    {clock : U64} {link : StackDriven.LinkState} {events : List LinkConfigEv}
+    (request : fictionet_interface_packets.Address4Request)
+    (rel : DisabledV6EthConfigRel c₀ link events h₁ ∧ link.now = clock) :
+    ∃ next more, Link.address4 StackEffect.Tx.linkMem link request = ok next ∧
+      (DisabledV6EthConfigRel c₀ next (events ++ more) h₁ ∧ next.now = clock) ∧ linkRequests6 more = [] := by
+  obtain ⟨next, run, after⟩ := rel.1.address4_step request
+  exact ⟨next, _, run, ⟨after, (link_address4_native_frame run).2.1.trans rel.2⟩, rfl⟩
+
 theorem configure_loop0_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
     {link : StackDriven.LinkState} {t : _} {g₁ : List LinkConfigEv} {h₁ : LinkCrossed}
     (run : Stack.configure_loop0 link = ok t)
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧
       (unpackLoop0 t).now = link.now := by
-  have hMain : ∀ link t, Stack.configure_loop0 link = ok t →
-      ∀ g₁, DisabledV6EthConfigRel c₀ link g₁ h₁ →
-        ∃ es₁, DisabledV6EthConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧ (unpackLoop0 t).now = link.now := by
-    refine Stack.configure_loop0.fixpoint_induct
-      (motive := fun f => ∀ link t, f link = ok t →
-        ∀ g₁, DisabledV6EthConfigRel c₀ link g₁ h₁ →
-          ∃ es₁, DisabledV6EthConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧ (unpackLoop0 t).now = link.now)
-      (Loop.answers_admissible1 fun link t =>
-        ∀ g₁, DisabledV6EthConfigRel c₀ link g₁ h₁ →
-          ∃ es₁, DisabledV6EthConfigRel c₀ (unpackLoop0 t) (g₁ ++ es₁) h₁ ∧ (unpackLoop0 t).now = link.now)
-      ?_
-    intro rec ih link t h g₁ hrel
-    dsimp only at h
-    by_cases hpos : link.addresses_len > 0#usize
-    · simp only [hpos, ↓reduceIte] at h
-      obtain ⟨held, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1', hrun1, hrel1⟩ := DisabledV6EthConfigRel.address4_step hrel (.Withdraw held)
-      cases Library.ok_inj (ha4.symm.trans hrun1)
-      have hnow1 : link1.now = link.now := (link_address4_native_frame ha4).2.1
-      obtain ⟨es2, hrel2, hnow2⟩ := ih link1 t h _ hrel1
-      refine ⟨[.directAddress4 (readAddress4Request (.Withdraw held))] ++ es2, ?_, hnow2.trans hnow1⟩
-      simpa [List.append_assoc] using hrel2
-    · simp only [hpos, ↓reduceIte, ok.injEq] at h
-      subst h
-      have hEq : unpackLoop0 (link.medium, link.receive_limit, link.device_mtu, link.address,
-          link.addresses, link.addresses_len, link.ipv4_broadcasts, link.broadcasts_capacity,
-          link.broadcasts_len, link.neighbours, link.neighbours_used, link.neighbour_hint,
-          link.keep_ms, link.unreachable_ms, link.resolution_serial, link.nd, link.owed,
-          link.owed_start, link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-          link.upward_notices, link.now, link.due, link.arp_due, link.deferred,
-          link.last_deferral, link.prior_deferral) = link := by cases link; rfl
-      exact ⟨[], by rw [hEq]; simpa using hrel, by rw [hEq]⟩
-  exact hMain link t run g₁ hrel
+  obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop0_calls run).replay
+    (Rel := fun s l => DisabledV6EthConfigRel c₀ s l h₁ ∧ s.now = link.now) disabledV6EthConfigRel_address4 ⟨hrel, rfl⟩
+  exact ⟨es₁, rel, clock⟩
 
 theorem configure_loop1_preserves_disabledV6EthConfigRel {R MB : Usize} {c₀ : _root_.Link.Calls.Config}
     {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
@@ -67,41 +45,9 @@ theorem configure_loop1_preserves_disabledV6EthConfigRel {R MB : Usize} {c₀ : 
       ok (host', link', bcasts', cnt'))
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link'.now = link.now := by
-  have hMain : ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok r →
-      ∀ g₁, DisabledV6EthConfigRel c₀ link g₁ h₁ →
-        ∃ es₁, DisabledV6EthConfigRel c₀ r.2.1 (g₁ ++ es₁) h₁ ∧ r.2.1.now = link.now := by
-    refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-      (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-        f host link bcasts cnt i = ok r →
-        ∀ g₁, DisabledV6EthConfigRel c₀ link g₁ h₁ →
-          ∃ es₁, DisabledV6EthConfigRel c₀ r.2.1 (g₁ ++ es₁) h₁ ∧ r.2.1.now = link.now)
-      (Loop.answers_admissible5 fun (_ : StackHost R MB) (link : StackDriven.LinkState) _ _ _
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize) =>
-        ∀ g₁, DisabledV6EthConfigRel c₀ link g₁ h₁ →
-          ∃ es₁, DisabledV6EthConfigRel c₀ r.2.1 (g₁ ++ es₁) h₁ ∧ r.2.1.now = link.now)
-      ?_
-    intro rec ih host link bcasts cnt i r h g₁ hrel
-    dsimp only at h
-    by_cases hlt : i < len4
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨added, host1⟩, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-      obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨link1', hrun1, hrel1⟩ := DisabledV6EthConfigRel.address4_step hrel (.Install cidr1.address)
-      cases Library.ok_inj (ha4.symm.trans hrun1)
-      have hnow1 : link1.now = link.now := (link_address4_native_frame ha4).2.1
-      obtain ⟨es2, hrel2, hnow2⟩ := ih host2 link1 bcasts1 cnt1 i1 r h _ hrel1
-      refine ⟨[.directAddress4 (readAddress4Request (.Install cidr1.address))] ++ es2, ?_, hnow2.trans hnow1⟩
-      simpa [List.append_assoc] using hrel2
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h
-      subst h
-      exact ⟨[], by simpa using hrel, rfl⟩
-  exact hMain host link bcasts cnt i (host', link', bcasts', cnt') run g₁ hrel
+  obtain ⟨es₁, ⟨rel, clock⟩, _⟩ := (configure_loop1_calls run).replay
+    (Rel := fun s l => DisabledV6EthConfigRel c₀ s l h₁ ∧ s.now = link.now) disabledV6EthConfigRel_address4 ⟨hrel, rfl⟩
+  exact ⟨es₁, rel, clock⟩
 
 /-- The withdrawals keep the relation, one request event for each. -/
 theorem ConfigureWithdrawals.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
@@ -110,7 +56,14 @@ theorem ConfigureWithdrawals.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Co
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out = link ∧ gone = [] ∧
       linkRequests6 es₁ = withdrawals6 link.now gone := by
-  sorry
+  obtain ⟨_, body⟩ := id hrel
+  have empty : ¬ at_ < link.nd.own_len := by
+    rw [body.inv.nd_empty.own_len_zero]
+    intro less
+    exact Nat.not_lt_zero _ less
+  cases calls with
+  | done _ => exact ⟨[], by simpa using hrel, rfl, rfl, rfl⟩
+  | kept more | withdrawn more => exact absurd more empty
 
 /-- The installs keep the relation, one request event for each, at any clock. -/
 theorem ConfigureInstalls.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
@@ -119,7 +72,14 @@ theorem ConfigureInstalls.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Confi
     (calls : ConfigureInstalls addrs6 now len6 link j added out) (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out = link ∧
       linkRequests6 es₁ = installs6 link.now added := by
-  sorry
+  obtain ⟨es₁, ⟨rel, same⟩, requests⟩ := calls.replay (time := link.now)
+    (Rel := fun s l => DisabledV6EthConfigRel c₀ s l h₁ ∧ s = link)
+    (fun address rel => by
+      obtain ⟨rel, rfl⟩ := rel
+      obtain ⟨run, after⟩ := rel.request6_step now (.Install address false none none)
+      exact ⟨_, _, run, ⟨after, rfl⟩, rfl⟩)
+    ⟨hrel, rfl⟩
+  exact ⟨es₁, rel, same, requests⟩
 
 /-- Replay `Stack.configure_loop2`, the withdrawals, on the returned tuple. -/
 theorem configure_loop2_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
@@ -128,7 +88,9 @@ theorem configure_loop2_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Cal
     (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t)
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     unpackLoop3 t = link ∧ DisabledV6EthConfigRel c₀ (unpackLoop3 t) g₁ h₁ := by
-  sorry
+  obtain ⟨gone, calls⟩ := configure_loop2_calls run
+  obtain ⟨_, _, same, _⟩ := calls.disabledV6EthConfigRel hrel
+  exact ⟨same, by rw [same]; exact hrel⟩
 
 /-- Replay `Stack.configure_loop3`, the installs of the missing addresses. -/
 theorem configure_loop3_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Config}
@@ -137,7 +99,9 @@ theorem configure_loop3_preserves_disabledV6EthConfigRel {c₀ : _root_.Link.Cal
     (run : Stack.configure_loop3 addrs6 now len6 link j = ok link')
     (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ link' (g₁ ++ es₁) h₁ ∧ link' = link := by
-  sorry
+  obtain ⟨added, calls⟩ := configure_loop3_calls run
+  obtain ⟨es₁, rel, same, _⟩ := calls.disabledV6EthConfigRel hrel
+  exact ⟨es₁, rel, same⟩
 
 /-- The whole Link half of one accepted configuration, with its IPv6 calls. -/
 theorem NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel {R MB : Usize}
@@ -150,7 +114,23 @@ theorem NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel {R MB : Usiz
     ∃ es₁, DisabledV6EthConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
       linkRequests6 es₁ = withdrawals6 self.link.now gone ++ installs6 self.link.now added ∧
       out.link.now = self.link.now ∧ gone = [] := by
-  sorry
+  obtain ⟨_, body⟩ := id hrel
+  obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now)
+    (Rel := fun s l => DisabledV6EthConfigRel c₀ s l h₁ ∧ s.now = self.link.now)
+    disabledV6EthConfigRel_address4
+    (fun addresses rel => by
+      obtain ⟨next, run, after⟩ := rel.1.set_ipv4_broadcasts_step addresses
+      exact ⟨next, _, run, ⟨after, (set_ipv4_broadcasts_keeps run).1.2.1.trans rel.2⟩, rfl⟩)
+    (fun address rel => by
+      obtain ⟨run, after⟩ := rel.1.request6_step self.last_now (.Withdraw address)
+      exact ⟨_, _, run, ⟨after, rel.2⟩, by rw [rel.2]; rfl⟩)
+    ⟨hrel, rfl⟩
+  obtain ⟨two, after, same, installed⟩ := calls.installs.disabledV6EthConfigRel rel
+  rw [clock] at installed
+  refine ⟨one ++ two, ?_, by rw [linkRequests6_append, withdrawn, installed], stages.linkStable.2.1,
+    calls.none_held body.inv.nd_empty.own_len_zero⟩
+  rw [stages.returned_layers.1]
+  simpa [List.append_assoc] using after
 
 /-- **Unconditional** 5-stage Link replay of native `Stack.configure` into
 `DisabledV6EthConfigRel c₀`: requires zero clock-alignment premise, preserves
@@ -165,6 +145,20 @@ theorem stack_configure_link_preserves_disabledV6EthConfigRel {R MB : Usize}
     ∃ es₁, DisabledV6EthConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
       out.link.now = self.link.now ∧ out.link.medium = .Ethernet ∧
       out.link.device_mtu = self.link.device_mtu ∧ out.link.device_mtu.val < 1280 := by
-  sorry
+  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
+  obtain ⟨gone, added, calls⟩ := stages.linkCalls
+  obtain ⟨es₁, after, _, clock, _⟩ := calls.disabledV6EthConfigRel hrel
+  have hrb0 := disabledV6EthConfigRel_readback hrel
+  have hrb := disabledV6EthConfigRel_readback after
+  exact ⟨es₁, after, clock, hrb.1, UScalar.eq_of_val_eq (by rw [← hrb.2.2.1, hrb0.2.2.1]), hrb.2.1⟩
+
+#print axioms configure_loop0_preserves_disabledV6EthConfigRel
+#print axioms configure_loop1_preserves_disabledV6EthConfigRel
+#print axioms ConfigureWithdrawals.disabledV6EthConfigRel
+#print axioms ConfigureInstalls.disabledV6EthConfigRel
+#print axioms configure_loop2_preserves_disabledV6EthConfigRel
+#print axioms configure_loop3_preserves_disabledV6EthConfigRel
+#print axioms NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel
+#print axioms stack_configure_link_preserves_disabledV6EthConfigRel
 
 end StackGlue.Poll

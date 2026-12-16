@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+import StackProofs.Effect.AddressCount
 
 /-! # The IPv6 Link calls of one `Stack.configure`
 
@@ -62,6 +63,13 @@ inductive ConfigureInstalls (addrs6 : Array Cidr6 8#usize) (now : U64) (len6 : U
       (rest : ConfigureInstalls addrs6 now len6 after next added out) :
       ConfigureInstalls addrs6 now len6 link j (cidr.address :: added) out
 
+/-- A run of IPv4 address requests on the Link, in order. -/
+inductive LinkAddress4Run : StackDriven.LinkState → StackDriven.LinkState → Prop
+  | done (link : StackDriven.LinkState) : LinkAddress4Run link link
+  | call {link next out : StackDriven.LinkState} {request : fictionet_interface_packets.Address4Request}
+      (run : Link.address4 linkMem link request = ok next) (rest : LinkAddress4Run next out) :
+      LinkAddress4Run link out
+
 variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
   {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
 
@@ -73,6 +81,51 @@ structure NativeStackConfigureStages.LinkCalls
     stages.linkWithdrawn
   installs : ConfigureInstalls v6 before.last_now stages.len6 stages.linkWithdrawn 0#usize added
     stages.linkInstalled
+
+theorem configure_loop0_calls {link : StackDriven.LinkState} {t : _}
+    (run : Stack.configure_loop0 link = ok t) : LinkAddress4Run link (unpackLoop0 t) := by
+  revert run
+  refine Stack.configure_loop0.fixpoint_induct
+    (motive := fun f => ∀ (link : StackDriven.LinkState) t, f link = ok t → LinkAddress4Run link (unpackLoop0 t))
+    (Loop.answers_admissible1 fun (link : StackDriven.LinkState) t => LinkAddress4Run link (unpackLoop0 t))
+    ?_ link t
+  intro rec ih link t h
+  dsimp only at h
+  by_cases more : link.addresses_len > 0#usize
+  · simp only [more, ↓reduceIte] at h
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
+    exact .call call (ih next t h)
+  · simp only [more, ↓reduceIte, ok.injEq] at h
+    subst h
+    exact .done link
+
+theorem configure_loop1_calls {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
+    {host host' : StackHost R MB} {link link' : StackDriven.LinkState}
+    {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
+    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok (host', link', bcasts', cnt')) :
+    LinkAddress4Run link link' := by
+  revert run
+  refine Stack.configure_loop1.fixpoint_induct addrs4 len4
+    (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
+      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
+      f host link bcasts cnt i = ok r → LinkAddress4Run link r.2.1)
+    (Loop.answers_admissible5 fun (_ : StackHost R MB) (link : StackDriven.LinkState) _ _ _
+      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize) => LinkAddress4Run link r.2.1)
+    ?_ host link bcasts cnt i (host', link', bcasts', cnt')
+  intro rec ih host link bcasts cnt i r h
+  dsimp only at h
+  by_cases more : i < len4
+  · simp only [more, ↓reduceIte] at h
+    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨_, _⟩, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨host1, bcasts1, cnt1, _⟩, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
+    obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
+    exact .call call (ih host1 next bcasts1 cnt1 i1 r h)
+  · simp only [more, ↓reduceIte, ok.injEq] at h
+    subst h
+    exact .done link
 
 theorem configure_loop2_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link : StackDriven.LinkState} {t : _}
@@ -155,6 +208,77 @@ theorem ConfigureInstalls.none_asked {addrs6 : Array Cidr6 8#usize} {now : U64} 
   | done _ => rfl
   | held more | installed more => have : j.val < len6.val := more; omega
 
+/-- With every address held, the Link comes back as it was. -/
+theorem ConfigureInstalls.none_added {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
+    {link out : StackDriven.LinkState} (installs : ConfigureInstalls addrs6 now len6 link j [] out) :
+    out = link := by
+  generalize none : ([] : List U128) = added at installs
+  induction installs with
+  | done _ => rfl
+  | held _ _ _ _ _ _ ih => exact ih none
+  | installed => cases none
+
+/-- A configuration that asks for no address installs none. -/
+theorem NativeStackConfigureStages.LinkCalls.none_asked
+    {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
+    (calls : stages.LinkCalls gone added) (empty : n6 = 0#usize) : added = [] := by
+  refine calls.installs.none_asked ?_
+  have count := StackEffect.address_count_val stages.length6
+  subst empty
+  simp [count]
+
+/-- The IPv4 stages leave the IPv6 address rows alone. -/
+theorem NativeStackConfigureStages.rows_before_withdrawals
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    stages.withBroadcasts.nd.own = before.link.nd.own ∧
+      stages.withBroadcasts.nd.own_len = before.link.nd.own_len := by
+  obtain ⟨_, run, cleared⟩ := stages.clearV4
+  have clear := configure_loop0_keeps run
+  have install4 := configure_loop1_keeps stages.address4
+  rw [(set_ipv4_broadcasts_keeps stages.setBroadcasts).2.2.2.1]
+  exact ⟨install4.2.1.trans (by rw [cleared]; exact clear.2.2.1),
+    install4.2.2.1.trans (by rw [cleared]; exact clear.2.2.2.1)⟩
+
+/-- Past the last row, nothing is withdrawn. -/
+theorem ConfigureWithdrawals.none_left {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
+    {link out : StackDriven.LinkState} {gone : List U128}
+    (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (stop : ¬ at_ < link.nd.own_len) :
+    gone = [] := by
+  cases calls with
+  | done _ => rfl
+  | kept more | withdrawn more => exact absurd more stop
+
+/-- A Link that holds no IPv6 address has none to withdraw. -/
+theorem NativeStackConfigureStages.LinkCalls.none_held
+    {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
+    (calls : stages.LinkCalls gone added) (empty : before.link.nd.own_len = 0#usize) : gone = [] := by
+  have stop : ¬ (0#usize : Usize) < stages.withBroadcasts.nd.own_len := by
+    rw [stages.rows_before_withdrawals.2, empty]
+    exact Nat.not_lt_zero _
+  exact calls.withdrawals.none_left stop
+
+/-- The medium, clock and deferrals of the Link through the whole call. -/
+theorem NativeStackConfigureStages.linkStable
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    LinkConfigStable before.link out.link := by
+  obtain ⟨_, clear, cleared⟩ := stages.clearV4
+  obtain ⟨_, withdraw, withdrawn⟩ := stages.withdraw6
+  have first : LinkConfigStable before.link stages.linkCleared := cleared ▸ (configure_loop0_keeps clear).1
+  have fourth : LinkConfigStable stages.withBroadcasts stages.linkWithdrawn :=
+    withdrawn ▸ (configure_loop2_keeps withdraw).1
+  rw [stages.returned_layers.1]
+  exact first.trans <| (configure_loop1_keeps stages.address4).1.trans <|
+    (set_ipv4_broadcasts_keeps stages.setBroadcasts).1.trans <|
+    fourth.trans (configure_loop3_keeps stages.install6).1
+
+#print axioms configure_loop0_calls
+#print axioms configure_loop1_calls
+#print axioms ConfigureInstalls.none_added
+#print axioms NativeStackConfigureStages.LinkCalls.none_asked
+#print axioms NativeStackConfigureStages.rows_before_withdrawals
+#print axioms ConfigureWithdrawals.none_left
+#print axioms NativeStackConfigureStages.LinkCalls.none_held
+#print axioms NativeStackConfigureStages.linkStable
 #print axioms configure_loop2_calls
 #print axioms configure_loop3_calls
 #print axioms NativeStackConfigureStages.linkCalls
