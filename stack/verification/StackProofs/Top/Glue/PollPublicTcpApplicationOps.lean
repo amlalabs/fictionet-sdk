@@ -510,7 +510,7 @@ queued (`send.fin = .Queued`, `orphaned = false`): calls `TcpHostCall.Release`
 (receiving `.Taken`), marks `row.orphaned := true`, sets `entries[at_]` to
 `Use.Leaving` with `tag = 0#u64` and preserved `generation`, sets
 `pending := true`, invalidates `handle`, and preserves every other row. -/
-theorem socketSet_release_tcp_closeWait_queued_spec
+theorem socketSet_release_tcp_closeWait_queued_with_writeback
     (storage : TcpStorageLaws TcpMem)
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -545,7 +545,9 @@ theorem socketSet_release_tcp_closeWait_queued_spec
       (∃ e', es'[at_]? = some e' ∧ e'.tag = 0#u64 ∧ e'.state = .Leaving ∧ e'.generation = e.generation) ∧
       (∀ j, j ≠ at_ → es'[j]? = es[j]?) ∧
       sockets.tcp.TcpSockets.row_of tcp ss'.tcp handle = ok (.Err ()) ∧
-      sockets.tcp.TcpSockets.status tcp ss'.tcp handle = ok (.Err ()) := by
+      sockets.tcp.TcpSockets.status tcp ss'.tcp handle = ok (.Err ()) ∧
+      ss'.tcp.input = true ∧ ss'.tcp.due_at = 0#u64 ∧ ss'.tcp.now = ss.tcp.now ∧
+      es' = es.set_opt at_ (some { e with tag := 0#u64, state := .Leaving, opened := none, room := 0#usize }) := by
   obtain ⟨o, put, get, rowMut⟩ := storage.rows.1 ss.tcp.host.rows at_
   have eqRow := Library.ok_inj (get.symm.trans rowRead)
   subst o
@@ -635,7 +637,51 @@ theorem socketSet_release_tcp_closeWait_queued_spec
     hRef', hLen',
     ⟨e', slice_set_opt_some_getElem?_self es at_ e' hi, rfl, rfl, rfl⟩,
     fun j hNe => slice_set_opt_some_getElem?_ne es at_ j e' (Ne.symm hNe),
-    hInvalid.2.2.2.1, hInvalid.2.2.2.2⟩
+    hInvalid.2.2.2.1, hInvalid.2.2.2.2, rfl, rfl, rfl, rfl⟩
+
+/-- The queued-FIN release with its native row, metadata and refusal readbacks. -/
+theorem socketSet_release_tcp_closeWait_queued_spec
+    (storage : TcpStorageLaws TcpMem)
+    (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+      tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    {ss : Socks} {handle : sockets.TcpHandle} {at_ : Usize}
+    {es : Slice sockets.TcpEntry} {e : sockets.TcpEntry} {row : conn.Conn B G}
+    (hNz : handle.tag ≠ 0#u64)
+    (lookup : sockets.tcp.TcpSockets.row_of tcp ss.tcp handle = ok (.Ok at_))
+    (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es)
+    (hAt : es[at_]? = some e)
+    (hOpened : e.opened = some row.generation)
+    (rowRead : layer.Rows.row TcpRows ss.tcp.host.rows at_ = ok (some row))
+    (hCw : row.incarnation.state = .CloseWait)
+    (hNotOrph : row.orphaned = false)
+    (hFinQ : row.incarnation.send.fin = .Queued)
+    (hClk : ss.tcp.now ≤ ss.tcp.host.clock)
+    (hRowNow : ss.tcp.host.clock ≤ row.now) :
+    ∃ ss' nextRow es',
+      sockets.SocketSet.release_tcp tcp udp ss handle = ok (.Ok (), ss') ∧
+      nextRow = { row with orphaned := true } ∧
+      layer.Rows.row TcpRows ss'.tcp.host.rows at_ = ok (some nextRow) ∧
+      layer.Rows.count TcpRows ss'.tcp.host.rows = layer.Rows.count TcpRows ss.tcp.host.rows ∧
+      (∀ i, i ≠ at_ → layer.Rows.row TcpRows ss'.tcp.host.rows i = layer.Rows.row TcpRows ss.tcp.host.rows i) ∧
+      ss'.udp = ss.udp ∧ ss'.tcp.set = ss.tcp.set ∧
+      ss'.tcp.count = core.num.Usize.saturating_sub ss.tcp.count 1#usize ∧
+      ss'.tcp.pending = true ∧ ss'.tcp.touched = true ∧ ss'.tcp.called = true ∧
+      ss'.config_gen = ss.config_gen ∧ ss'.tcp.room_given = ss.tcp.room_given ∧
+      (∀ r' : C, (∃ put', layer.Rows.row_mut TcpRows ss.tcp.host.rows at_ = ok (some row, put') ∧
+        put' (some nextRow) = r') →
+        ss'.tcp.host = { ss.tcp.host with rows := r', reports_owed := ss.tcp.host.reports_owed || nextRow.reports.pending }) ∧
+      tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss'.tcp.entries = ok es' ∧
+      es'.length = es.length ∧
+      (∃ e', es'[at_]? = some e' ∧ e'.tag = 0#u64 ∧ e'.state = .Leaving ∧ e'.generation = e.generation) ∧
+      (∀ j, j ≠ at_ → es'[j]? = es[j]?) ∧
+      sockets.tcp.TcpSockets.row_of tcp ss'.tcp handle = ok (.Err ()) ∧
+      sockets.tcp.TcpSockets.status tcp ss'.tcp handle = ok (.Err ()) := by
+  obtain ⟨after, next, entries, run, row, selected, rows, others, udp, set, count, pending, touched,
+    called, config, room, host, readEntries, length, leaving, otherEntries, stale, status, _⟩ :=
+    socketSet_release_tcp_closeWait_queued_with_writeback storage entriesLaw hNz lookup hRef hAt
+      hOpened rowRead hCw hNotOrph hFinQ hClk hRowNow
+  exact ⟨after, next, entries, run, row, selected, rows, others, udp, set, count, pending, touched,
+    called, config, room, host, readEntries, length, leaving, otherEntries, stale, status⟩
 
 /-- Direct `Tcp.settle` specification for a settled `Closed` row with no pending
 reports, no reset, and no prepared slot on `at_`: returns `true`, resets row
