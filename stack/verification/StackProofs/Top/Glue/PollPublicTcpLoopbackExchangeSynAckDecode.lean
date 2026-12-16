@@ -4,9 +4,9 @@ import RttProofs
 
 /-! # Bare-IP loopback TCP SYN-ACK decode, sequence lift, and row lookup helpers
 
-Provides reusable primitives for Poll #3 (client SYN-ACK reception) and Poll #4:
+Provides reusable primitives for the third poll (client SYN-ACK reception) and the fourth poll:
 1. `loopback_syn_ack_decode_and_seg`: decodes the 32-byte loopback SYN-ACK
-   emitted by Poll #2 and extracts `arrive.Seg` plus byte-13 SYN flag.
+   emitted by the second poll and extracts `arrive.Seg` plus byte-13 SYN flag.
 2. `loopback_lift_seq_succ`: lifts `(base32 + 1) mod 2^32` relative to
    `base = CYCLE + base32` to `base + 1`.
 3. `loopback_find_for_syn_ack`: `Tcp.find_for` on the two-row loopback table
@@ -63,7 +63,7 @@ theorem loopback_u8_eq_of_flags_ofNat_eq {a b : U8}
       Nat.testBit_lt_two_pow (by have : (2 : Nat) ^ 8 ≤ 2 ^ (n + 8) := Nat.pow_le_pow_right (by omega) (by omega); omega)]
 
 /-- Decoded SYN-ACK segment, `arrive.Seg`, and byte-13 SYN flag witness for the
-32-byte loopback SYN-ACK emitted by Poll #2. -/
+32-byte loopback SYN-ACK emitted by the second poll. -/
 theorem loopback_syn_ack_decode_and_seg (serverPort clientPort : U16) (srvIss32 cliAck32 : U32)
     (synAckBytes : Slice U8) (hLen32 : synAckBytes.length = 32)
     (hEnc : TcpSegmentRfc.tb synAckBytes.val =
@@ -305,7 +305,7 @@ theorem loopback_lift_seq_succ (base succ64 : U64) (base32 ack32 : U32)
   have h1 : (1#u64 : U64).val = 1 := rfl
   rw [h1, Nat.mod_eq_of_lt (by omega)]
 
-/-- On the two-row loopback table after Poll #2 (`row 0` in `SynReceived` on
+/-- On the two-row loopback table after the second poll (`row 0` in `SynReceived` on
 `serverPort`, `row 1` in `SynSent` on `clientPort`), `Tcp.find_for` skips
 `row 0` and hits `row 1` for an incoming segment from `serverPort` to `clientPort`. -/
 theorem loopback_find_for_syn_ack (host : AppVecTcpHost) (r0 r1 : LoopbackTcpRow)
