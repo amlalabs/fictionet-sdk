@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Flight
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckOpen
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
 
@@ -59,6 +60,41 @@ structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64)
   ecn : after.incarnation.ecn = before.incarnation.ecn
   sackedLen : after.sacked.len = 0#usize
   issFloor : seq.CYCLE.val ≤ after.incarnation.send.iss.val
+
+/-- The SYN consumed sequence space but left no packet-group flight.
+The native advancing ACK retains that same empty native table. It is valid
+at the bounds of the subsequent data send as well. -/
+theorem LoopbackAckAdvanceReadback.emptyFlight
+    {before after : LoopbackTcpRow} {ack : U64}
+    (readback : LoopbackAckAdvanceReadback before after ack)
+    (wf : RowFlightWf (runsLaw vecTcpStorageLaws) before)
+    (top : before.incarnation.send.max = ack)
+    (syn : ack.val = before.incarnation.send.iss.val + 1)
+    (noRetry : before.flight.retry_end = 0#u64) :
+    ∀ iss una maxBound textBound,
+      FlightWf (runsLaw vecTcpStorageLaws) after.flight iss una maxBound textBound := by
+  have empty : before.flight.len.val = 0 := by
+    by_contra hasGroups
+    have first : 0 < before.flight.len.val := Nat.pos_of_ne_zero hasGroups
+    have starts := wf.groups_past_iss 0 first
+    change before.incarnation.send.iss.val <
+      (flightGroupAt (runsLaw vecTcpStorageLaws) before.flight 0).1 at starts
+    have ends := wf.groups_wf 0 first
+    unfold PacketGroupWf at ends
+    have width := ends.2.2.1
+    have limit := ends.2.2.2.2.1
+    change (flightGroupAt (runsLaw vecTcpStorageLaws) before.flight 0).2.1 ≤
+      before.incarnation.send.max.val at limit
+    rw [top, syn] at limit
+    omega
+  obtain ⟨_, _, _, _, acknowledged, _⟩ := readback.flight.updates
+  have idle := TcpLayerTopHandshakeSynRecvGoFlight.acknowledge_idle eRef eMut before.flight ack noRetry
+  have flightEq : after.flight = before.flight :=
+    congrArg Prod.snd (Result.ok_injective (acknowledged.symm.trans idle))
+  intro iss una maxBound textBound
+  rw [flightEq]
+  exact FlightWf.of_empty wf.cap empty (wf.empty_tail empty)
+    (congrArg UScalar.val noRetry) wf.fin_storage iss una maxBound textBound
 
 /-- Advance the native server's SND.UNA from ISS through the SYN. Its one
 acknowledged sequence number belongs to the SYN and consumes zero send bytes. -/
@@ -226,6 +262,7 @@ theorem loopback_server_advance_final_ack
     loopback_server_advance_final_ack_with_window row window ack state fin una top succ cycle limit cold storage
   exact ⟨advanced, run, established, advancedUna, advancedMax, recv, length⟩
 
+#print axioms LoopbackAckAdvanceReadback.emptyFlight
 #print axioms loopback_server_advance_final_ack_with_readback
 #print axioms loopback_server_advance_final_ack_with_window
 #print axioms loopback_server_advance_final_ack
