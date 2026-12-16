@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollUdpColdWildcardManyPublicPullTransport
-import StackProofs.Top.Glue.PollUdpColdWildcardManySync
+import StackProofs.Top.Glue.PollUdpColdWildcardManySyncOwing
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicPullPhase
 import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 
@@ -18,30 +18,31 @@ local notation "Memory" => udp.fictionet_layer_udpmemoryMemoryInst
 
 variable {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 
-private theorem coldWildcardMany_second_sync
+/-- Exact slow sync from either indexed stage, including a previously owed report. -/
+theorem coldWildcardMany_sync_sockets_of_run
     (storage : UdpStorageLaws Memory)
     (addresses : UdpAddressesLawful udp) (hSendFacts : facts₀.sendFacts = sendFactsOf c₀)
     {final : iface.InterfaceOf R MB} {before after : Socks} {history : ColdWildcardEgressHistory}
     (valid : StackUdpSourcesValid final.stack)
-    (count : before.udp.count = n)
-    (state : ColdWildcardManyRel Memory c₀ facts₀ n before.udp.udp history.events.ordinary
-      history.events.pulls history.tracked none history.events.wildcards)
+    (initial : history.At udp c₀ facts₀ n before)
     (native : iface.InterfaceOf.sync_sockets_slow tcp udp final before = ok after) :
     history.Reaches udp c₀ facts₀ n after := by
-  obtain ⟨q, tagged, st⟩ := state
-  have phases : ∀ t ∈ history.tracked.map ColdWildcardTracked.settled, t.phase = .unchecked ∨ t.phase = .syncedHeld := by
-    intro t member
+  obtain ⟨count, rel⟩ := initial
+  obtain ⟨q, tagged, st⟩ := rel.elim (fun ⟨q, tagged, st⟩ => ⟨q, tagged, st.toOwing⟩) id
+  have phases : before.udp.udp.send_error = none → ∀ t ∈ history.tracked.map ColdWildcardTracked.settled, t.phase = .unchecked ∨ t.phase = .syncedHeld := by
+    intro _ t member
     obtain ⟨old, oldMember, rfl⟩ := List.mem_map.mp member
     have permitted := st.body.queuedPhase old oldMember
     cases ph : old.phase with
     | unchecked => exact .inl (by simp [ColdWildcardTracked.settled, ph])
     | syncedHeld | prepared => exact .inr (by simp [ColdWildcardTracked.settled, ph])
     | pendingUnsentRefusal => simp [ColdWildcardTracked.QueuedPhase, ph] at permitted
-  have settled : ColdWildcardManyRel Memory c₀ facts₀ n before.udp.udp history.events.ordinary
-      history.events.pulls (history.tracked.map ColdWildcardTracked.settled) none history.events.wildcards :=
-    ⟨q, tagged, { st with body := st.body.settled }⟩
-  obtain ⟨pre, post, esPre, esPost, oldAddrs, sync⟩ :=
-    coldWildcardMany_sync_sockets_slow storage addresses hSendFacts valid phases settled native
+  have settled : ColdWildcardManyOwingState Memory c₀ facts₀ n before.udp.udp history.events.ordinary
+      history.events.pulls q tagged (history.tracked.map ColdWildcardTracked.settled) history.refusal :=
+    { st with body := st.body.settled }
+  obtain ⟨pre, post, esPre, esPost, oldAddrs, sync, _⟩ :=
+    coldWildcardManyOwing_sync_sockets_slow (wcLog := history.events.wildcards)
+      storage addresses hSendFacts valid phases settled native
   have named : after.udp.count = n := by rw [sync.ret.fields]; exact count
   let added : ColdWildcardEgressEvents :=
     ⟨esPre ++ [.configured (.configure
@@ -49,8 +50,8 @@ private theorem coldWildcardMany_second_sync
        z4 := final.stack.sizes.1, z6 := final.stack.sizes.2})] ++
       esPost ++ [.refresh (udpSyncLive final.stack)],
      pullHistoryOfReports (coldWildcardOrdinaryReports
-       (coldWildcardOwed before.udp.udp none ++ coldWildcardDropReports (pre ++ post))),
-     coldWildcardSyncEvents (udpSyncLive final.stack) before.udp.udp none (pre ++ post)
+       (coldWildcardOwed before.udp.udp history.refusal ++ coldWildcardDropReports (pre ++ post))),
+     coldWildcardSyncEvents (udpSyncLive final.stack) before.udp.udp history.refusal (pre ++ post)
        (history.tracked.map ColdWildcardTracked.settled)⟩
   refine ⟨⟨history.events.append added,
     coldWildcardSynced (udpSyncLive final.stack) (pre ++ post) (history.tracked.map ColdWildcardTracked.settled), none⟩,
@@ -101,10 +102,11 @@ theorem coldWildcardMany_public_pull_phase_of_run
   have afterSync : hPull.Reaches udp c₀ facts₀ n after := by
     cases sync with
     | unchanged | current _ => exact ColdWildcardEgressHistory.reaches_self pulledLive
-    | changed _ step => exact coldWildcardMany_second_sync storage addresses hSendFacts valid' count statePull step
+    | changed _ step => exact coldWildcardMany_sync_sockets_of_run storage addresses hSendFacts valid' pulledLive step
   obtain ⟨last, esSync, live, lastEq⟩ := afterSync
   exact ⟨last, (esLink.append esPull).append esSync, live, by rw [lastEq, pullEq, linkEq]; simp only [ColdWildcardEgressEvents.append_assoc]⟩
 
+#print axioms coldWildcardMany_sync_sockets_of_run
 #print axioms coldWildcardMany_public_pull_phase_of_run
 
 end StackGlue.Poll
