@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicEmptyRoutesClosedSixOps
+import StackProofs.Top.Glue.PollNativeSixFitOps
 
 /-! # Non-arrival IP emit/transmit operation leaves for `SameSixFit` -/
 
@@ -312,11 +312,6 @@ theorem ip_release_keeps_six_fit {R MB : Usize}
 
 end NonArrivalSixFitEmit
 
-#print axioms sixFitAddressing_of_n6_zero
-#print axioms sixFitAddressing_of_ge_1280
-#print axioms emptySixFitContext_of_iface_new
-#print axioms sixFit_initial_of_iface_new
-#print axioms stack_configure_true_six_fit
 #print axioms ip_apply6_keeps_six_fit
 #print axioms ip_expire_keeps_six_fit
 #print axioms ip_prepare_keeps_six_fit

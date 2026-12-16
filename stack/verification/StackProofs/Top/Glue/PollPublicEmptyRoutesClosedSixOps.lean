@@ -154,4 +154,10 @@ theorem stack_configure_true_six_fit {R MB : Usize}
 
 end SixFitPredicates
 
+#print axioms sixFitAddressing_of_n6_zero
+#print axioms sixFitAddressing_of_ge_1280
+#print axioms emptySixFitContext_of_iface_new
+#print axioms sixFit_initial_of_iface_new
+#print axioms stack_configure_true_six_fit
+
 end StackGlue.Poll
