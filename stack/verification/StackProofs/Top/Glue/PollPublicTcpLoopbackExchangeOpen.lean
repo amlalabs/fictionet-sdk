@@ -94,6 +94,9 @@ structure BareIpLoopbackTcpOpenedState
   tcpReported : ssConnect.tcp.reported = false
   tcpPending : ssConnect.tcp.pending = false
   tcpRoomGiven : ssConnect.tcp.room_given = false
+  tcpEntries : ∃ first second : sockets.TcpEntry,
+    ssConnect.tcp.entries.slice.val = [first, second] ∧
+    first.tag = f.tag ∧ first.state = .Named ∧ second.state = .Named
   openPassiveRow : ∃ rowL0,
     fictionet_layer_tcp.user.Conn.open_passive
         vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -647,7 +650,7 @@ theorem bare_ip_loopback_tcp_open_pair
     hostDeviceMtu := hHostLMtu,
     tcpCount := f.tcpCount, tcpNow := rfl, tcpDueAt := rfl, tcpInput := rfl, tcpTouched := rfl,
     tcpCalled := rfl, tcpReported := f.tcpReported, tcpPending := f.tcpPending,
-    tcpRoomGiven := f.tcpRoomGiven,
+    tcpRoomGiven := f.tcpRoomGiven, tcpEntries := ⟨eL0, eC1, hEntriesCVal, rfl, rfl, rfl⟩,
     openPassiveRow := ⟨rowL0, hOpenPass, rfl⟩,
     openActiveRow := ⟨rowC0, hOpenActCall, rfl⟩,
     omitPollServerRecv := fun buf =>
