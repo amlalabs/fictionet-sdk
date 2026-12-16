@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpen
 import StackProofs.Effect.Stack.Configure
+import StackProofs.Effect.Stack.FreshIp
 
 /-! # Quiet bare-IP loopback stack invariant for poll execution
 
@@ -412,7 +413,7 @@ theorem bare_ip_loopback_configured_interface_quiet
          s.link.upward_notices, s.link.now, s.link.due, s.link.arp_due, s.link.deferred,
          s.link.last_deferral, s.link.prior_deferral) := by
       rw [StackEffect.configure_loop0_eq, hLink0Eq, hLinkFields.2.2.2.1]; simp
-    have hc3 : Stack.configure_loop3 bareIpLoopbackAddressing.v6 s.last_now 0#usize link1 0#usize = ok
+    have hc2 : Stack.configure_loop2 bareIpLoopbackAddressing.v6 s.last_now 0#usize link1 0#usize = ok
         (link1.medium, link1.receive_limit, link1.device_mtu, link1.address, link1.addresses,
          link1.addresses_len, link1.ipv4_broadcasts, link1.broadcasts_capacity, link1.broadcasts_len,
          link1.neighbours, link1.neighbours_used, link1.neighbour_hint, link1.keep_ms,
@@ -425,9 +426,9 @@ theorem bare_ip_loopback_configured_interface_quiet
          link1.nd.ns_unheld, link1.nd.dest_next, link1.owed, link1.owed_start, link1.owed_len,
          link1.owed_up, link1.owed_up_start, link1.owed_up_len, link1.upward_notices, link1.now,
          link1.due, link1.arp_due, link1.deferred, link1.last_deferral, link1.prior_deferral) := by
-      rw [StackEffect.configure_loop3_eq]; simp [link1, hLinkFields.2.2.2.2.2.2.1]
-    have hc2 : Stack.configure_loop2 bareIpLoopbackAddressing.v6 s.last_now 0#usize link1 0#usize = ok link1 := by
-      rw [StackEffect.configure_loop2_eq]; simp
+      rw [StackEffect.configure_loop2_eq]; simp [link1, hLinkFields.2.2.2.2.2.2.1]
+    have hc3 : Stack.configure_loop3 bareIpLoopbackAddressing.v6 s.last_now 0#usize link1 0#usize = ok link1 := by
+      rw [StackEffect.configure_loop3_eq]; simp
     have hSync : Stack.sync_link_due out = ok next := by
       rw [StackEffect.sync_link_due_eq]; dsimp only [next]; split <;> rfl
     obtain ⟨v4, hPfx, hVal⟩ := Library.bind_ok_inv (bare_ip_loopback_address_valid R0 MB0)
@@ -435,6 +436,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     refine thenOk (address_count_small _ (by decide)) (thenOk (address_count_small _ (by decide)) ?_)
     refine thenOk (by rwa [n4] at hPfx) (thenOk (empty_slice_prefix _) (thenOk hVal ?_))
     simp only [↓reduceIte]
+    refine thenOk (take_redirect4_unset s.ip s.last_now hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1) ?_
     refine thenOk hc0 ?_
     rw [hostReset, show s.link = link0 from hLink0Eq]
     have inst1 := installed; rw [n4] at inst1
@@ -442,7 +444,9 @@ theorem bare_ip_loopback_configured_interface_quiet
     refine thenOk (empty_slice_prefix broadcasts) (thenOk noBcast (thenOk hc2 (thenOk hc3 ?_)))
     rw [gw]
     exact thenOk emptyRt (thenOk (IpEffect.configured_of_run _ _ _ applyConfig)
-      (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl)))))
+      (thenOk rfl (thenOk (revalidate_empty_owed configuredIp s.last_now .V4
+        (by rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.1))
+      (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl)))))))
   let cx1 := { before.cx with addressing := bareIpLoopbackAddressing }
   have hIface1Eq : after =
       { before with cx := cx1, changed := false, stack := next } := by
@@ -468,7 +472,7 @@ theorem bare_ip_loopback_configured_interface_quiet
     linkReceiveLimit := by rw [hStEq]; change out.link.receive_limit = _; rw [copyLink]; exact hLinkFields.2.2.1
     linkDeviceMtu := by rw [hStEq]; change out.link.device_mtu = _; rw [copyLink]; exact hLinkFields.2.1
     ipHostNow := by rw [hStEq]; change out.ip.host.now = _; rw [copyIp]; change configuredIp.host.now = _; rw [applyConfig.outEq]; exact hIp0Fields.1
-    ipHasPmtu4 := by rw [hStEq]; change out.ip.host.has_pmtu4 = _; rw [copyIp]; change configuredIp.host.has_pmtu4 = _; rw [applyConfig.outEq]; rfl
+    ipHasPmtu4 := by rw [hStEq]; change out.ip.host.has_pmtu4 = _; rw [copyIp]; change configuredIp.host.has_pmtu4 = _; rw [applyConfig.outEq]; exact hIp0Fields.2.1
     ipHasPmtu6 := by rw [hStEq]; change out.ip.host.has_pmtu6 = _; rw [copyIp]; change configuredIp.host.has_pmtu6 = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.1
     ipIdent4Wake := by rw [hStEq]; change out.ip.host.ident4_wake = _; rw [copyIp]; change configuredIp.host.ident4_wake = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.1
     ipIcmpLen := by rw [hStEq]; change out.ip.host.icmp.len = _; rw [copyIp]; change configuredIp.host.icmp.len = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.1

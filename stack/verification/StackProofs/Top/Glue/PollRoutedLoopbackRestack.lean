@@ -152,6 +152,8 @@ theorem routed_loopback_restack (r0 r1 r0' r1' : routes.Route4) (s : Stack R0 MB
     identRetry := ready.identRetry
     reassembly := ready.reassembly
     resolution := ready.resolution
+    noPmtu4 := ready.noPmtu4
+    noRedirect := ready.noRedirect
     noPmtu6 := ready.noPmtu6
     clockBound := ready.clockBound
     host6Empty := ready.v6Len
