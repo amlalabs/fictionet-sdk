@@ -157,10 +157,43 @@ theorem loopback_three_choose_quiet_from_spare
   apply thenOk (a := 2#usize) (by rw [ite_eq_right (by decide)])
   rw [ite_eq_left rfl]
 
+/-- The quiet scan starting from slot 1 examines the original closed spare
+before returning to slot 0, preserving the full table. -/
+theorem loopback_three_choose_quiet_from_one
+    (host : AppVecTcpHost) (r0 r1 spare : LoopbackTcpRow)
+    (rows : host.rows = loopbackThreeTcpRows r0 r1 spare)
+    (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
+    (turn : host.turn = 1#usize)
+    (closed : spare.incarnation.state = .Closed) (owes : spare.owes = false)
+    (wake : spare.incarnation.timers.wake = seq.FAR)
+    (server : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (none, host))
+    (client : Tcp.offer vecTcpMemory host 1#usize 0#u64 = ok (none, host)) :
+    Tcp.choose_len vecTcpMemory host 0#u64 = ok (none, { host with prepared := .Nothing }) := by
+  rw [choose_len_three_start host r0 r1 spare rows owed deferred 1#usize turn (by decide),
+    TcpEffect.Tcp.choose_len_loop1_eq vecTcpMemory 0#u64 host 3#usize 1#usize 1#usize
+      (by decide) (by decide)]
+  apply thenOk2 client
+  apply thenOk (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl)
+  apply thenOk (a := 2#usize) (by rw [ite_eq_right (by decide)])
+  rw [ite_eq_right (by decide : ¬ (2#usize : Usize) = 1#usize),
+    TcpEffect.Tcp.choose_len_loop1_eq vecTcpMemory 0#u64 host 3#usize 1#usize 2#usize
+      (by decide) (by decide)]
+  apply thenOk2 (loopback_three_spare_quiet host r0 r1 spare rows closed owes wake 0#u64)
+  apply thenOk (StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl)
+  apply thenOk (a := 0#usize) (by rw [ite_eq_left rfl])
+  rw [ite_eq_right (by decide : ¬ (0#usize : Usize) = 1#usize),
+    TcpEffect.Tcp.choose_len_loop1_eq vecTcpMemory 0#u64 host 3#usize 1#usize 0#usize
+      (by decide) (by decide)]
+  apply thenOk2 server
+  apply thenOk (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl)
+  apply thenOk (a := 1#usize) (by rw [ite_eq_right (by decide)])
+  rw [ite_eq_left rfl]
+
 #print axioms loopback_three_spare_quiet
 #print axioms loopback_three_choose_client_from_zero
 #print axioms loopback_three_choose_server_from_spare
 #print axioms loopback_three_choose_client_from_one
 #print axioms loopback_three_choose_quiet_from_spare
+#print axioms loopback_three_choose_quiet_from_one
 
 end StackGlue.Poll
