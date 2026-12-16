@@ -202,8 +202,66 @@ theorem standard_owned_interface_and_udp_pair
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
   exact ⟨s, ss, s₁, s₂, a, b, makesInterface, mtu, start, pair⟩
 
+private theorem owned_udp_lookup (ss : AppVecSockets) (n : Usize) (h : sockets.UdpHandle)
+    (small : n = 0#usize ∨ n = 1#usize)
+    (row : (UScalar.cast .U32 n : U32) = h.row)
+    (read : ss.udp.entries.slice.val[n.val]? = some (namedEntry h.tag)) :
+    sockets.SocketSet.udp_at vecTcpSocketsMemory udpMemory ss n = ok (some h) ∧
+    sockets.udp.UdpSockets.row_of udpMemory ss.udp h = ok (.Ok n) := by
+  have entries : udpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref ss.udp.entries =
+      ok ss.udp.entries.slice := rfl
+  have get : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice sockets.UdpEntry)
+      ss.udp.entries.slice n = ok (some (namedEntry h.tag)) := by
+    change ok ss.udp.entries.slice.val[n.val]? = _
+    rw [read]
+  have reverse : (UScalar.cast .Usize h.row : Usize) = n := by
+    apply UScalar.eq_of_val_eq
+    rw [U32.cast_Usize_val_eq, ← row, UScalar.cast_val_eq]
+    rcases small with rfl | rfl <;> decide
+  have named : (namedEntry h.tag).state = .Named := rfl
+  have tag : (namedEntry h.tag).tag = h.tag := rfl
+  constructor
+  · unfold sockets.SocketSet.udp_at sockets.udp.UdpSockets.handle_at
+    apply thenOk entries
+    apply thenOk get
+    apply thenOk (row_number n small)
+    simp only [named, tag, row]
+  · unfold sockets.udp.UdpSockets.row_of
+    have cast : (lift (UScalar.cast .Usize h.row) : Result Usize) = ok n := by rw [reverse]; simp [lift]
+    apply thenOk cast
+    apply thenOk entries
+    apply thenOk get
+    simp only [tag, ↓reduceIte]
+
+/-- The public indexed lookup recovers each returned handle, and the
+lookup used by UDP socket calls resolves each handle to its own row. -/
+theorem standard_owned_udp_pair_lookup {ss s₁ s₂ : AppVecSockets} {a b : sockets.UdpHandle}
+    (pair : StandardOwnedUdpPair ss s₁ s₂ a b) :
+    sockets.SocketSet.udp_at vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s₂ 0#usize = ok (some a) ∧
+    sockets.SocketSet.udp_at vecTcpSocketsMemory (vecUdpSocketsMemory .Off) s₂ 1#usize = ok (some b) ∧
+    sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₂.udp a = ok (.Ok 0#usize) ∧
+    sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₂.udp b = ok (.Ok 1#usize) := by
+  have firstCast : (UScalar.cast .U32 0#usize : U32) = a.row := by
+    rw [pair.firstRow]
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq]
+    decide
+  have secondCast : (UScalar.cast .U32 1#usize : U32) = b.row := by
+    rw [pair.secondRow]
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq]
+    decide
+  obtain ⟨first, firstRow⟩ := owned_udp_lookup s₂ 0#usize a (Or.inl rfl) firstCast (by
+    rw [pair.entries]
+    rfl)
+  obtain ⟨second, secondRow⟩ := owned_udp_lookup s₂ 1#usize b (Or.inr rfl) secondCast (by
+    rw [pair.entries]
+    rfl)
+  exact ⟨first, second, firstRow, secondRow⟩
+
 #print axioms StandardOwnedUdpPair
 #print axioms standard_owned_add_udp_pair
 #print axioms standard_owned_interface_and_udp_pair
+#print axioms standard_owned_udp_pair_lookup
 
 end StackGlue.Poll
