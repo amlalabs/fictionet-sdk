@@ -37,7 +37,8 @@ private theorem runs_append_routed
   | nil hi => subst hi; simpa using h1
   | snoc _ hs ih => rw [← List.append_assoc]; exact ih.snoc hs
 
-private theorem runs_normal_to_routed
+/-- Embed normal host events in the routed history. -/
+theorem runs_native_normal_to_routed
     {c₀ : Config} {g4 : List U32} {g6 : List U128}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {st : IpEvolvedState} {es : List Whole.Ev} {q' : Whole.State}
@@ -361,7 +362,7 @@ theorem ipNativeRoutedAt_prepare_stages
             paths := { ({ st_a.q with paths := { st_a.q.paths with routes := [] } } : Whole.State).paths with
               routes := st_a.q.paths.routes } } = st_a.q := by cases st_a.q; cases ‹HostPaths›; rfl
         rwa [hqa_id] at hlift
-      have hrun_nat := runs_normal_to_routed hHost_a hrun_rest (by
+      have hrun_nat := runs_native_normal_to_routed hHost_a hrun_rest (by
         intro e he; obtain ⟨f, _, rfl⟩ := List.mem_map.mp he; simp [Whole.Ev.Reconfig])
       have hinv1_r : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { h0c with icmp := P.ring, now := P.clock } } q_restored := by
         have hnow_inv := hinvc.with_now hclk_ge hclk_lt
