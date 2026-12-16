@@ -23,7 +23,7 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
-theorem loopback_echo_six_bytes_sent
+theorem loopback_echo_six_bytes_sent_with_timers
     {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
     (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
     (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
@@ -37,7 +37,10 @@ theorem loopback_echo_six_bytes_sent
       sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
       sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
       sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
-      conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 := by
+      conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 ∧
+      sent.incarnation.timers.retransmit =
+        (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
+      sent.owes = decide (endSeq = row.incarnation.send.iss) := by
   let queued := { row with owes := true, send_buffer := tx }
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
@@ -229,10 +232,124 @@ theorem loopback_echo_six_bytes_sent
       by rw [send]; exact preUna, state.trans eqState, flight, buffer, owes, last, ack, persist, ?_⟩
     exact unsentOf s (by rw [send]; exact preNext) (by rw [send]; exact preUna)
       (by rw [buffer, len])
-  unfold sentFinalRow
-  split <;> dsimp only [sent9] <;> split <;>
-    exact fields _ rfl rfl rfl rfl ackFar persistFar rfl karnBuffer
+  have beforeRetransmit : pre.incarnation.timers.retransmit = seq.FAR := by
+    change karn.incarnation.timers.retransmit = _
+    rw [karnInc]
+    exact est.timersIdle.1
+  have preHold : mid.incarnation.ecn.timer_hold = row.incarnation.ecn.timer_hold := by
+    change karn.incarnation.ecn.timer_hold = _
+    rw [karnInc]
+  have firstHandoff : mid.incarnation.retrans.first_handoff = row.incarnation.retrans.first_handoff := by
+    change karn.incarnation.retrans.first_handoff = _
+    rw [karnInc]
+  have rtoSame : rto = rtoMs row := by
+    unfold rto rtoMs
+    have old : pre.incarnation.rtt = row.incarnation.rtt := by
+      change karn.incarnation.rtt = _
+      rw [karnInc]
+    rw [old]
+  have rtoLe : ¬ rto > seq.FAR := by
+    intro gt
+    have val := rtoMs_val pre
+    change seq.FAR.val < (rtoMs pre).val at gt
+    rw [val] at gt
+    exact not_lt_of_ge (Nat.min_le_right _ _) gt
+  have sameTime : core.num.U64.saturating_add 0#u64 rto = rto := by
+    apply UScalar.eq_of_val_eq
+    rw [Library.u64_saturating_add_val]
+    have zero : (0#u64).val = 0 := rfl
+    rw [zero, Nat.zero_add, Nat.min_eq_right]
+    have bound := rto.hBounds
+    change rto.val < 2 ^ UScalarTy.U64.numBits at bound
+    simp only [UScalarTy.numBits] at bound
+    rw [U64.max_eq]
+    omega
+  have retransTimer : sent6.incarnation.timers.retransmit =
+      (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) := by
+    change (sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged).retransAt = _
+    have sameTimeRow : core.num.U64.saturating_add 0#u64 (rtoMs row) = rtoMs row := rtoSame ▸ sameTime
+    have rtoLeRow : ¬ seq.FAR.val < (rtoMs row).val := rtoSame ▸ rtoLe
+    unfold sentArmFields
+    dsimp only [plan]
+    rw [beforeRetransmit, openMax, preUna, firstHandoff, preHold]
+    cases row.incarnation.retrans.first_handoff <;>
+      cases row.incarnation.ecn.timer_hold <;>
+      simp [endNe, sameTimeRow, rtoLeRow, rtoSame]
+  have sent9Fields : sent9.incarnation.send = pre.incarnation.send ∧
+      sent9.incarnation.state = pre.incarnation.state ∧ sent9.incarnation.ack_owed = false ∧
+      sent9.incarnation.last_send = 0#u64 ∧ sent9.incarnation.timers.ack = seq.FAR ∧
+      sent9.incarnation.timers.persist = seq.FAR ∧ sent9.flight = row.flight ∧ sent9.send_buffer = tx ∧
+      sent9.incarnation.timers.retransmit = sent6.incarnation.timers.retransmit := by
+    dsimp only [sent9]
+    split <;> exact ⟨rfl, rfl, rfl, rfl, ackFar, persistFar, rfl, karnBuffer, rfl⟩
+  obtain ⟨send9, state9, ackOwed9, last9, ack9, persist9, flight9, buffer9, retrans9⟩ := sent9Fields
+  have controls : sent9.incarnation.resend = .No ∧ sent9.incarnation.keep_alive_owed = .No ∧
+      sent9.reset = .None ∧ sent9.incarnation.send.fin = .None ∧
+      sent9.incarnation.send.iss = row.incarnation.send.iss ∧ sent9.owes = true := by
+    have karnControls : karn.incarnation.resend = .No ∧ karn.incarnation.keep_alive_owed = .No ∧
+        karn.reset = .None ∧ karn.incarnation.send.fin = .None ∧
+        karn.incarnation.send.iss = row.incarnation.send.iss ∧ karn.owes = true := by
+      rcases karnFields with eq | eq <;> rw [eq] <;>
+        exact ⟨est.resend, est.keepAliveOwed, est.reset, est.sendFin, rfl, rfl⟩
+    dsimp only [sent9]
+    split <;> exact karnControls
+  obtain ⟨resend, keepAlive, reset, fin, iss, owesTrue⟩ := controls
+  have retry : sent9.flight.retry_end = 0#u64 := by rw [flight9, est.noPathRetry]
+  have next9 : sent9.incarnation.send.next = endSeq := by rw [send9]; exact preNext
+  have clears : sentClearsOwes sent9 false = decide (endSeq ≠ row.incarnation.send.iss) := by
+    unfold sentClearsOwes finUnsent
+    by_cases hit : endSeq = row.incarnation.send.iss
+    · simp [ackOwed9, retry, resend, keepAlive, reset, fin, iss, next9, hit]
+    · simp [ackOwed9, retry, resend, keepAlive, reset, fin, iss, next9, hit]
+  have owed : (sentFinalRow sent9 false).owes = decide (endSeq = row.incarnation.send.iss) := by
+    unfold sentFinalRow
+    rw [clears]
+    by_cases endsAtIss : endSeq = row.incarnation.send.iss
+    · simp [endsAtIss, owesTrue]
+    · simp [endsAtIss]
+  have common :
+      (sentFinalRow sent9 false).incarnation.send.next = endSeq ∧
+      (sentFinalRow sent9 false).incarnation.send.max = endSeq ∧
+      (sentFinalRow sent9 false).incarnation.send.una = sendSeq ∧
+      (sentFinalRow sent9 false).incarnation.state = .Established ∧
+      (sentFinalRow sent9 false).flight = row.flight ∧ (sentFinalRow sent9 false).send_buffer = tx ∧
+      (sentFinalRow sent9 false).incarnation.ack_owed = false ∧
+      (sentFinalRow sent9 false).incarnation.last_send = 0#u64 ∧
+      (sentFinalRow sent9 false).incarnation.timers.ack = seq.FAR ∧
+      (sentFinalRow sent9 false).incarnation.timers.persist = seq.FAR ∧
+      conn.Conn.unsent bRef bMut eRef eMut (sentFinalRow sent9 false) = ok 0#u64 := by
+    unfold sentFinalRow
+    split <;> exact fields _ send9 state9 ackOwed9 last9 ack9 persist9 flight9 buffer9
+  have sentRetrans : (sentFinalRow sent9 false).incarnation.timers.retransmit =
+      (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) := by
+    unfold sentFinalRow
+    split <;> exact retrans9.trans retransTimer
+  obtain ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent⟩ := common
+  exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed⟩
 
+/-- A fresh short send advances SND.NXT and SND.MAX by six. The native
+small-text branch retains the flight table, and the payload stays queued until
+acknowledgment. The reached row settles its post-send timers. -/
+theorem loopback_echo_six_bytes_sent
+    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+    (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    ∃ endSeq sent,
+      output.Conn.sent bRef bMut eRef eMut queued built 0#u64 = ok sent ∧
+      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
+      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
+      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
+      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
+      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
+      conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 := by
+  obtain ⟨endSeq, sent, native, endVal, next, max, una, state, flight, buffer,
+    owed, last, ack, persist, unsent, _, _⟩ := loopback_echo_six_bytes_sent_with_timers est tx len
+  exact ⟨endSeq, sent, native, endVal, next, max, una, state, flight, buffer, owed, last, ack, persist, unsent⟩
+
+#print axioms loopback_echo_six_bytes_sent_with_timers
 #print axioms loopback_echo_six_bytes_sent
 
 end StackGlue.Poll
