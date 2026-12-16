@@ -1,0 +1,121 @@
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryRechecked
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryState
+
+/-! # One row's queue after a native source check -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue Machines Machines.Calls Machines.Storage
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+theorem ExplicitUdpTracked.rechecked_of_checked {c : Cfg} (ok_ : CfgOk c) {t : ExplicitUdpTracked}
+    {after : SourceCheck} (checked : ExplicitChecked c t.occ t.check after) :
+    (t.rechecked c.s4 c.s6 c.addrs).check = after := by
+  change recheckOf t.occ.source t.check (UdpEffect.checkOf c.s4 c.s6 c.addrs t.occ.source) = after
+  rcases checked with ⟨host, rfl⟩ | ⟨absent, rfl⟩
+  · rw [(checkOf_held_iff_mem_hostAddressesOf ok_ t.occ.nonzero).mpr host, recheckOf_held]
+  · rw [(checkOf_unchecked_iff_not_mem_hostAddressesOf ok_ t.occ.nonzero).mpr absent]
+
+/-- The check a native run writes is true of the host it was made at. -/
+theorem PublicSourceEntry.rechecked_phase {c c' : Cfg} (ok_ : CfgOk c') {chosen chosen' : Usize}
+    {err err' : Option fictionet_interface_datagrams.SendRefusal} {e : PublicSourceEntry}
+    (phase : e.QueuedPhase c chosen err) : (e.rechecked c'.s4 c'.s6 c'.addrs).QueuedPhase c' chosen' err' := by
+  cases e with
+  | wildcard t => exact t.rechecked_queuedPhase c' chosen' err'
+  | named t =>
+    change ExplicitUdpTracked.QueuedPhase (t.rechecked c'.s4 c'.s6 c'.addrs) c'
+    have named : NamedCheck t.check := ExplicitUdpTracked.QueuedPhase.named phase
+    unfold ExplicitUdpTracked.QueuedPhase
+    by_cases host : toAddress t.occ.source ∈ hostAddressesOf c'
+    · rw [t.rechecked_of_checked ok_ (.inl ⟨host, rfl⟩)]; exact host
+    · rw [t.rechecked_of_checked ok_ (.inr ⟨host, rfl⟩)]
+      have split_ : recheckOf t.occ.source t.check .Unchecked = .Unchecked ∨
+          recheckOf t.occ.source t.check .Unchecked = .Withdrawn := by
+        rcases named with eq | eq | eq <;> rw [eq] <;> simp only [recheckOf]
+        · simp
+        all_goals split <;> simp
+      rcases split_ with eq | eq <;> rw [eq]
+      · trivial
+      · exact host
+
+theorem PublicSourceEntry.Match.recheck {c c' : Cfg} (ok_ : CfgOk c') {chosen : Usize}
+    {err : Option fictionet_interface_datagrams.SendRefusal} {e : PublicSourceEntry} {pay : List U8} {m m' : Meta}
+    (phase : e.QueuedPhase c chosen err) (entry : e.Match pay m)
+    (checked : QueueRechecked c'.s4 c'.s6 c'.addrs m m') : (e.rechecked c'.s4 c'.s6 c'.addrs).Match pay m' := by
+  cases e with
+  | wildcard t =>
+    obtain ⟨check, queued, entry⟩ := entry
+    have old : check = .Unchecked ∨ check = .Held := by
+      cases h : t.phase <;> rw [h] at queued <;> cases queued <;> simp
+    exact ⟨_, t.rechecked_check c'.s4 c'.s6, (entry.recheck old checked).1⟩
+  | named t =>
+    obtain ⟨after, moved, entry⟩ :=
+      ExplicitUdpEntry.recheck ok_ (ExplicitUdpTracked.QueuedPhase.named phase) entry checked
+    change ExplicitUdpEntry t.occ (t.rechecked c'.s4 c'.s6 c'.addrs).check pay m'
+    rw [t.rechecked_of_checked ok_ moved]; exact entry
+
+@[simp] theorem PublicSourceEntry.rechecked_slot (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
+    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).slot = e.slot := by cases e <;> rfl
+
+@[simp] theorem PublicSourceEntry.rechecked_pos (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
+    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).pos = e.pos := by cases e <;> rfl
+
+/-- The datagram is the same, whatever its check. -/
+@[simp] theorem PublicSourceEntry.rechecked_occ (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
+    (e : PublicSourceEntry) : (e.rechecked s4 s6 a).occ = e.occ := by cases e <;> rfl
+
+theorem publicSourceAt_rechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
+    (entries : List PublicSourceEntry) (i : Usize) (k : Nat) :
+    publicSourceAt (entries.map (·.rechecked s4 s6 a)) i k = publicSourceAt entries i k := by
+  simp [publicSourceAt, Function.comp_def]
+
+theorem publicOrdinaryFrom_forall₂ {r : Meta → Meta → Prop} {es es' : List Meta}
+    (related : List.Forall₂ r es es') (entries : List PublicSourceEntry) (i : Usize) (k : Nat) :
+    List.Forall₂ r (publicOrdinaryFrom entries i k es) (publicOrdinaryFrom entries i k es') := by
+  induction related generalizing k with
+  | nil => exact .nil
+  | cons head _ ih =>
+    have tail := ih (k + 1)
+    unfold publicOrdinaryFrom at tail ⊢
+    simp only [List.zipIdx_cons, List.filter_cons]
+    split
+    · exact .cons head tail
+    · exact tail
+
+theorem PublicSourceTxQueue.recheck {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c c' : Cfg}
+    {ports boots : List Udp.Host.ReceivePort} {entries : List PublicSourceEntry} {i : Usize}
+    {q q' : Queue U P} {pending : List Udp.Host.PendingSend} {es es' : List Meta}
+    {met met' : Slice Meta} {pay : Slice U8} {chosen : Usize}
+    {err : Option fictionet_interface_datagrams.SendRefusal}
+    (ok_ : CfgOk c') (boot : c'.boot = c.boot) (cap : c'.cap = c.cap)
+    (phases : ∀ e ∈ entries, e.QueuedPhase c chosen err)
+    (before : PublicSourceTxQueue mem c ports boots entries i q pending es met pay)
+    (view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst q' es' met' pay)
+    (checked : List.Forall₂ (QueueRechecked c'.s4 c'.s6 c'.addrs) es es') :
+    PublicSourceTxQueue mem c' ports boots (entries.map (·.rechecked c'.s4 c'.s6 c'.addrs)) i q' pending
+      es' met' pay := by
+  refine ⟨view, cap ▸ before.cap, fun e' he' at_ => ?_, ?_⟩
+  · obtain ⟨e, he, rfl⟩ := List.mem_map.mp he'
+    rw [PublicSourceEntry.rechecked_slot] at at_
+    obtain ⟨m, get, entry⟩ := before.tracked e he at_
+    obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp get
+    obtain ⟨length, all⟩ := List.forall₂_iff_get.mp checked
+    have lt' : e.pos < es'.length := length ▸ lt
+    have step : QueueRechecked c'.s4 c'.s6 c'.addrs m es'[e.pos] := by
+      have := all e.pos lt lt'
+      rwa [List.get_eq_getElem, List.get_eq_getElem, eq] at this
+    exact ⟨es'[e.pos], by rw [PublicSourceEntry.rechecked_pos]; exact List.getElem?_eq_getElem lt',
+      entry.recheck ok_ (phases e he) step⟩
+  · rw [publicOrdinaryFrom_congr fun j _ _ => publicSourceAt_rechecked _ _ _ entries i j]
+    have aligned := publicOrdinaryFrom_forall₂ checked entries i 0
+    rw [List.forall₂_iff_get]
+    refine ⟨aligned.length_eq.symm.trans before.ordinary.length_eq, fun k new pend => ?_⟩
+    have old := aligned.length_eq ▸ new
+    exact ((List.forall₂_iff_get.mp before.ordinary).2 k old pend).recheck ok_ boot
+      ((List.forall₂_iff_get.mp aligned).2 k old new)
+
+#print axioms PublicSourceTxQueue.recheck
+
+end StackGlue.Poll
