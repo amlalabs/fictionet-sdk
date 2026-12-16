@@ -90,6 +90,18 @@ structure LoopbackTcpFourthClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppV
   entries : socketsAfter.tcp.entries = ss.tcp.entries
   count : socketsAfter.tcp.count = ss.tcp.count
   pending : socketsAfter.tcp.pending = ss.tcp.pending
+  tcpSet : socketsAfter.tcp.set = ss.tcp.set
+  room : socketsAfter.tcp.room_given = false
+  now : ifcAfter.now = loopbackZeroInstant
+  changed : ifcAfter.changed = false
+  config : socketsAfter.config_gen = ifcAfter.stack.config_gen
+  hostClock : socketsAfter.tcp.host.clock = 0#u64
+  cookie : socketsAfter.tcp.host.cookie_sent_at = ss.tcp.host.cookie_sent_at
+  owed : socketsAfter.tcp.host.owed_len = 0#usize
+  deferred : socketsAfter.tcp.host.deferred_mask = 0#u8
+  prepared : socketsAfter.tcp.host.prepared = .Nothing
+  reports : socketsAfter.tcp.host.reports_owed = false
+  udp : socketsAfter.udp = ss.udp
   seqWire : seq.wire receiver.incarnation.send.max = ok sequence
   ackWire : seq.wire receiver.incarnation.recv.next = ok acknowledgment
   frameLength : frame.length = 40
@@ -223,7 +235,10 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
     true true .SocketStateChanged quietBefore now unchanged synced receive pulling egress
   exact ⟨{
     ifcAfter, socketsAfter, frame, datagram := d, sequence, acknowledgment, poll, quiet := afterQuiet
-    rows := rfl, hostTurn := rfl, entries := rfl, count := rfl, pending := rfl, seqWire, ackWire
+    rows := rfl, hostTurn := rfl, entries := rfl, count := rfl, pending := rfl
+    tcpSet := rfl, room, now, changed := unchanged, config := synced
+    hostClock := clock, cookie := rfl, owed, deferred, prepared := rfl, reports, udp := rfl
+    seqWire, ackWire
     frameLength := frameLen, ipv4 := encoding, ihl, total, tos, mf, offset := off, protocol := proto
     source, destination := dest, payload }⟩
 
