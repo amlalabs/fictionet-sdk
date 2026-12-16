@@ -28,7 +28,8 @@ theorem loopback_echo_server_receive_fields
     idle := data.idle
     sendUna := una
     sendMax := max
-    sendWindow := data.sendWindow
+    sendWindow := congrArg UScalar.val data.sendWindow
+    windowPos := by decide
     sendFin := data.sendFin
     recvNextEq := recv
     recvEdge := ?_
