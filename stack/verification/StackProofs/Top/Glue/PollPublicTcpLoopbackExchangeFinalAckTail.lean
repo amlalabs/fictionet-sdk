@@ -205,6 +205,13 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     have finalRecovery := TcpEffect.advance_una_inner_hot_recovery_none bRef bMut eRef eMut
       advanceInner rxLimited noFast
     have timers := openedTimers.trans fields.timers
+    obtain ⟨openedRtt, openedConfig⟩ :=
+      loopback_server_ack_of_syn_retains_rtt _ _ _ _ _ exactOpenCall
+    have originalRto : opening.incarnation.rtt.rto = 1000#u128 := by
+      rw [openedRtt]
+      exact fields.rttInitial
+    have rtoRange := readback.rtoRange seg noStamps (openedConfig.trans fields.rttConfigDefault)
+      (by rw [originalRto]; decide) (by rw [originalRto]; decide)
     have openedRetry : opening.flight.retry_end = 0#u64 := by rw [openFlight, fields.flightRetryEnd]
     have flight := readback.emptyFlight (openStorage storage).flight top
       (by rw [iss, pre.srvNextVal]) openedRetry
@@ -230,6 +237,10 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       congestionWf := readback.congestionWf
       rttConfig := readback.rttConfig
       rttBounded := readback.rttBounded
+      rtoPositive := by
+        change 0 < (TcpEffect.rtoMs advanced).val
+        rw [TcpEffect.rtoMs_val_of_bounded advanced rtoRange.2]
+        exact Nat.lt_of_lt_of_le (by decide) rtoRange.1
       sackedLen := readback.sackedLen
       emptyFlight := flight }⟩
   have nativeData : LoopbackFinalAckNativeDataFrame pre.serverAfter advanced seg.window := by
@@ -252,9 +263,9 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
           nativeData.sendWindow, nativeData.sendFin⟩,
           fun w => (advancedReply w).1, fun w => by
             obtain ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
-              hold, cold, recovery, cong, rconfig, rtt, sack, flight⟩ := (advancedReply w).2
+              hold, cold, recovery, cong, rconfig, rtt, rto, sack, flight⟩ := (advancedReply w).2
             exact ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
-              hold, cold, recovery, cong, rconfig, rtt, sack, flight⟩⟩
+              hold, cold, recovery, cong, rconfig, rtt, rto, sack, flight⟩⟩
       · exact ⟨nativeData, fun w => (advancedReply w).1, fun w => (advancedReply w).2⟩⟩
   all_goals unfold owedAfter; split
   all_goals first
