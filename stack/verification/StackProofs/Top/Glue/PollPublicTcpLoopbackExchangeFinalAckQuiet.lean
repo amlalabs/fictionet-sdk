@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckOpen
 import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckAdvance
 import TcpLayer.Lemmas.AckStage.Retx
@@ -138,21 +139,21 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
 
 /-- Read the exact final ACK evolution to show that the native server owes
 no further output and has no timer due at the current clock. -/
-theorem loopback_final_ack_server_quiet
-    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
-    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
-      p2.synAckTx.srvNext64)
+theorem loopback_final_ack_server_quiet_from_fields
+    (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
+    (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
+      pre.srvNext64)
     (opening advanced : LoopbackTcpRow) (window : U16) (unsent : U64)
-    (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut p2.synAckTx.serverAfter
-      p2.synAckTx.cliAck32 window p2.synAckTx.srvNext64 = ok opening)
+    (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut pre.serverAfter
+      pre.cliAck32 window pre.srvNext64 = ok opening)
     (advanceCall : arrive.Conn.advance_una bRef bMut eRef eMut
-      (loopbackServerAckAdvanceInput opening window) p2.synAckTx.srvNext64 none = ok advanced)
-    (readback : LoopbackAckAdvanceReadback opening advanced p2.synAckTx.srvNext64)
+      (loopbackServerAckAdvanceInput opening window) pre.srvNext64 none = ok advanced)
+    (readback : LoopbackAckAdvanceReadback opening advanced pre.srvNext64)
     (len : advanced.send_buffer.len.val = 0)
     (fin : advanced.incarnation.send.fin = .None)
-    (max : opening.incarnation.send.max = p2.synAckTx.srvNext64)
-    (iss : advanced.incarnation.send.iss = p2.synAckTx.srvIss64)
-    (oldUna : opening.incarnation.send.una = p2.synAckTx.srvIss64)
+    (max : opening.incarnation.send.max = pre.srvNext64)
+    (iss : advanced.incarnation.send.iss = pre.srvIss64)
+    (oldUna : opening.incarnation.send.una = pre.srvIss64)
     (unsentCall : conn.Conn.unsent bRef bMut eRef eMut advanced = ok unsent) :
     LoopbackFinalAckServerQuiet (owedAfter advanced unsent) := by
   obtain ⟨openResend, openRecovery, openEcn, openAck, openKeep, openTw, openTimers, openFlight,
@@ -163,11 +164,11 @@ theorem loopback_final_ack_server_quiet
   have aff : opening.flight.retry_end = 0#u64 := by rw [openFlight, fields.flightRetryEnd]
   obtain ⟨_, pending, _, _, flightAck, owed⟩ := readback.flight.updates
   have idleFlight := TcpLayerTopHandshakeSynRecvGoFlight.acknowledge_idle eRef eMut
-    opening.flight p2.synAckTx.srvNext64 aff
+    opening.flight pre.srvNext64 aff
   have noPending : pending = false := congrArg Prod.fst
     (Result.ok_injective (flightAck.symm.trans idleFlight))
   have noOwes : advanced.owes = false := by
-    rw [owed, noPending, openOwes, p2.synAckTx.afterOwes]
+    rw [owed, noPending, openOwes, pre.afterOwes]
     rfl
   have noHold : opening.incarnation.ecn.timer_hold = false := by
     rw [openEcn, fields.noTimerHold]
@@ -188,19 +189,19 @@ theorem loopback_final_ack_server_quiet
   let before : LoopbackTcpRow :=
     { loopbackServerAckAdvanceInput opening window with recovery_exit := none }
   have advanceInner : arrive.Conn.advance_una_inner bRef bMut eRef eMut before
-      p2.synAckTx.srvNext64 none false = ok advanced := by
+      pre.srvNext64 none false = ok advanced := by
     rw [TcpEffect.advance_una_eq] at advanceCall
     exact advanceCall
   have liveIw : (advanced.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val := by
     obtain ⟨_, _, _, _, sets⟩ :=
       TcpLayerTopAckStageGate.advance_una_inner_gate bRef bMut eRef eMut before advanced
-        p2.synAckTx.srvNext64 none false advanceInner
+        pre.srvNext64 none false advanceInner
     apply sets
-    · change opening.incarnation.send.una.val < p2.synAckTx.srvNext64.val
-      rw [oldUna, p2.synAckTx.srvNextVal]
+    · change opening.incarnation.send.una.val < pre.srvNext64.val
+      rw [oldUna, pre.srvNextVal]
       omega
-    · change p2.synAckTx.srvNext64.val = opening.incarnation.send.iss.val + 1
-      rw [← readback.flight.iss, iss, p2.synAckTx.srvNextVal]
+    · change pre.srvNext64.val = opening.incarnation.send.iss.val + 1
+      rw [← readback.flight.iss, iss, pre.srvNextVal]
   have beforeResend : before.incarnation.resend = .No := openResend.trans fields.resend
   have openedRecovery : opening.incarnation.congestion.recovery = .None :=
     (congrArg congestion.Congestion.recovery openRecovery).trans fields.recovery
@@ -209,23 +210,23 @@ theorem loopback_final_ack_server_quiet
     rw [openedRecovery]
     decide
   have noResend : advanced.incarnation.resend = .No :=
-    advance_ack_keeps_no_resend before advanced p2.synAckTx.srvNext64 none
+    advance_ack_keeps_no_resend before advanced pre.srvNext64 none
       beforeResend beforeNotFast advanceInner
-  have currentNext : advanced.incarnation.send.next = p2.synAckTx.srvNext64 := by
+  have currentNext : advanced.incarnation.send.next = pre.srvNext64 := by
     calc
       advanced.incarnation.send.next =
-        (if opening.incarnation.send.next < p2.synAckTx.srvNext64 then
-          p2.synAckTx.srvNext64 else opening.incarnation.send.next) := readback.sendNext
-      _ = p2.synAckTx.srvNext64 := by
-        have next : opening.incarnation.send.next = p2.synAckTx.srvNext64 :=
-          openNext.trans p2.synAckTx.afterNext
+        (if opening.incarnation.send.next < pre.srvNext64 then
+          pre.srvNext64 else opening.incarnation.send.next) := readback.sendNext
+      _ = pre.srvNext64 := by
+        have next : opening.incarnation.send.next = pre.srvNext64 :=
+          openNext.trans pre.afterNext
         rw [next]
         split <;> rfl
   have distinct : advanced.incarnation.send.next ≠ advanced.incarnation.send.iss := by
     rw [currentNext, iss]
     intro same
     have value := congrArg UScalar.val same
-    rw [p2.synAckTx.srvNextVal] at value
+    rw [pre.srvNextVal] at value
     omega
   have empty : advanced.send_buffer.len = 0#usize := UScalar.eq_of_val_eq len
   have castZero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
@@ -242,10 +243,30 @@ theorem loopback_final_ack_server_quiet
       fields.keepAliveOwed, zeroUnsent, fin, noResend]
     simp [distinct]
   rw [owedAfter, ite_eq_right (by rw [more]; decide)]
-  exact ⟨wakePositive, readback.twAtFar.trans (openTw.trans p2.synAckTx.afterTwAtFar), noOwes, liveIw,
+  exact ⟨wakePositive, readback.twAtFar.trans (openTw.trans pre.afterTwAtFar), noOwes, liveIw,
     readback.now.trans (openNow.trans fields.now),
     readback.generation.trans (openGen.trans fields.generation),
     readback.orphaned.trans (openOrphaned.trans fields.owned), readback.sendRing⟩
+
+theorem loopback_final_ack_server_quiet
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
+    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
+      p2.synAckTx.srvNext64)
+    (opening advanced : LoopbackTcpRow) (window : U16) (unsent : U64)
+    (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut p2.synAckTx.serverAfter
+      p2.synAckTx.cliAck32 window p2.synAckTx.srvNext64 = ok opening)
+    (advanceCall : arrive.Conn.advance_una bRef bMut eRef eMut
+      (loopbackServerAckAdvanceInput opening window) p2.synAckTx.srvNext64 none = ok advanced)
+    (readback : LoopbackAckAdvanceReadback opening advanced p2.synAckTx.srvNext64)
+    (len : advanced.send_buffer.len.val = 0)
+    (fin : advanced.incarnation.send.fin = .None)
+    (max : opening.incarnation.send.max = p2.synAckTx.srvNext64)
+    (iss : advanced.incarnation.send.iss = p2.synAckTx.srvIss64)
+    (oldUna : opening.incarnation.send.una = p2.synAckTx.srvIss64)
+    (unsentCall : conn.Conn.unsent bRef bMut eRef eMut advanced = ok unsent) :
+    LoopbackFinalAckServerQuiet (owedAfter advanced unsent) :=
+  loopback_final_ack_server_quiet_from_fields p2.finalAckPredecessor fields opening advanced window
+    unsent openedCall advanceCall readback len fin max iss oldUna unsentCall
 
 #print axioms loopback_final_ack_server_quiet
 
