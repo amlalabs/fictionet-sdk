@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePureAck
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePureAckSent
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckRx
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
@@ -69,9 +69,9 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
   {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
   {p1 : BareIpLoopbackPoll1SynOutcome opened}
 
-/-- Construct the row-level ACK plan, build and write for the actual client
-returned by the native take of the second poll's SYN-ACK frame. -/
-theorem bare_ip_loopback_client_pure_ack
+/-- Preserve the received client's checked fields and the exact built
+window with its native ACK plan and write. -/
+theorem bare_ip_loopback_client_pure_ack_with_fields
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
     (bytes out : Slice U8) (payload : bytes.val = p2.synAckFrame.val.drop 20)
     (outLength : out.length = 20) :
@@ -89,7 +89,10 @@ theorem bare_ip_loopback_client_pure_ack
       seg.header.seq = UInt32.ofNat p1.synTx.next64.val ∧
       seg.header.ack = UInt32.ofNat p2.synAckTx.srvNext64.val ∧
       seg.header.flags.ack = true ∧ seg.header.flags.syn = false ∧
-      seg.header.flags.fin = false ∧ seg.data = [] := by
+      seg.header.flags.fin = false ∧ seg.data = [] ∧ built.window = 8192#u16 ∧
+      ∃ recvEdge : U64, recvEdge.val = p2.synAckTx.srvNext64.val + 8192 ∧
+        LoopbackClientEstabFields client serverPort clientPort p1.synTx.iss64 p1.synTx.next64
+          p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 recvEdge := by
   have receivedLen : bytes.length = 32 := by
     change bytes.val.length = 32
     rw [payload, List.length_drop]
@@ -131,15 +134,92 @@ theorem bare_ip_loopback_client_pure_ack
         ok client.incarnation.tx_max_len
     rw [ends, fields.txMaxLen]
     exact ⟨fields.txBaseSum, rfl⟩
-  obtain ⟨built, written, seg, _, _, build, write, length, decoded, seq, ack, flags⟩ :=
-    loopback_native_pure_ack_write client 8192#u16 out (loopback_established_ack_window fields edgeEq)
+  have expectedWindow := loopback_established_ack_window fields edgeEq
+  obtain ⟨built, written, seg, _, _, build, write, length, decoded, seq, ack,
+    ackSet, synClear, finClear, noData⟩ :=
+    loopback_native_pure_ack_write client 8192#u16 out expectedWindow
       fields.coldTxClear fields.stamps netEq checksum outLength
   rw [netEq] at decoded
   rw [max] at seq
   rw [recv] at ack
+  have builtWindow : built.window = 8192#u16 :=
+    Result.ok_injective ((TcpEffect.build_window bRef bMut eRef eMut build).symm.trans expectedWindow)
   exact ⟨host, client, built, written, seg, actualTake, clientRow, serverRow, plan,
-    build, write, length, decoded, seq, ack, flags⟩
+    build, write, length, decoded, seq, ack, ackSet, synClear, finClear, noData, builtWindow,
+    edge, edgeEq, fields⟩
 
+/-- Construct the row-level ACK plan, build and write for the actual client
+returned by the native take of the second poll's SYN-ACK frame. -/
+theorem bare_ip_loopback_client_pure_ack
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
+    (bytes out : Slice U8) (payload : bytes.val = p2.synAckFrame.val.drop 20)
+    (outLength : out.length = 20) :
+    ∃ (host : AppVecTcpHost) (client : LoopbackTcpRow) (built : output.Built)
+      (written : Slice U8) (seg : TcpProtoSpec.Segment),
+      Tcp.take_with_mtu vecTcpMemory p2.ss2.tcp.host loopbackNet bytes .Taken false
+        0#u64 1500#u32 = ok (.Row 1#usize, host) ∧
+      tcpRows.row host.rows 1#usize = ok (some client) ∧
+      tcpRows.row host.rows 0#usize = ok (some p2.synAckTx.serverAfter) ∧
+      output.Conn.plan bRef bMut eRef eMut client = ok (.Segment (TcpEffect.ackPlan client)) ∧
+      output.Conn.build bRef bMut eRef eMut client (TcpEffect.ackPlan client) = ok (some built) ∧
+      output.Conn.write bRef bMut eRef eMut client built out = ok (true, written) ∧
+      written.length = 20 ∧ TcpProtoSpec.decode (TcpSegmentRfc.netOf loopbackNet)
+        (TcpSegmentRfc.tb written.val) = .ok seg ∧
+      seg.header.seq = UInt32.ofNat p1.synTx.next64.val ∧
+      seg.header.ack = UInt32.ofNat p2.synAckTx.srvNext64.val ∧
+      seg.header.flags.ack = true ∧ seg.header.flags.syn = false ∧
+      seg.header.flags.fin = false ∧ seg.data = [] := by
+  obtain ⟨host, client, built, written, seg, take, clientRow, serverRow, plan, build, write,
+    length, decode, seq, ack, ackSet, synClear, finClear, noData, _⟩ :=
+    bare_ip_loopback_client_pure_ack_with_fields p2 bytes out payload outLength
+  exact ⟨host, client, built, written, seg, take, clientRow, serverRow, plan, build,
+    write, length, decode, seq, ack, ackSet, synClear, finClear, noData⟩
+
+/-- The ACK written by the actual reached client is recorded as sent on
+that same row, with its advertised window and exact decoded wire outcome. -/
+theorem bare_ip_loopback_client_pure_ack_sent
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
+    (bytes out : Slice U8) (payload : bytes.val = p2.synAckFrame.val.drop 20)
+    (outLength : out.length = 20) :
+    ∃ (host : AppVecTcpHost) (client : LoopbackTcpRow) (built : output.Built)
+      (written : Slice U8) (seg : TcpProtoSpec.Segment),
+      Tcp.take_with_mtu vecTcpMemory p2.ss2.tcp.host loopbackNet bytes .Taken false
+        0#u64 1500#u32 = ok (.Row 1#usize, host) ∧
+      tcpRows.row host.rows 1#usize = ok (some client) ∧
+      tcpRows.row host.rows 0#usize = ok (some p2.synAckTx.serverAfter) ∧
+      output.Conn.plan bRef bMut eRef eMut client = ok (.Segment (TcpEffect.ackPlan client)) ∧
+      output.Conn.build bRef bMut eRef eMut client (TcpEffect.ackPlan client) = ok (some built) ∧
+      output.Conn.write bRef bMut eRef eMut client built out = ok (true, written) ∧
+      built.window = 8192#u16 ∧
+      output.Conn.sent bRef bMut eRef eMut client built 0#u64 = ok (loopbackPureAckSentRow client) ∧
+      written.length = 20 ∧ TcpProtoSpec.decode (TcpSegmentRfc.netOf loopbackNet)
+        (TcpSegmentRfc.tb written.val) = .ok seg ∧
+      seg.header.seq = UInt32.ofNat p1.synTx.next64.val ∧
+      seg.header.ack = UInt32.ofNat p2.synAckTx.srvNext64.val ∧
+      seg.header.flags.ack = true ∧ seg.header.flags.syn = false ∧
+      seg.header.flags.fin = false ∧ seg.data = [] := by
+  obtain ⟨host, client, built, written, seg, take, clientRow, serverRow, plan, build, write,
+    length, decode, seq, ack, ackSet, synClear, finClear, noData, window, edge, edgeEq, fields⟩ :=
+    bare_ip_loopback_client_pure_ack_with_fields p2 bytes out payload outLength
+  have past : client.incarnation.send.next ≠ client.incarnation.send.iss := by
+    rw [fields.sendNext, fields.sendIss]
+    intro same
+    have value := congrArg UScalar.val same
+    rw [p1.synTx.nextVal] at value
+    omega
+  have windowEdge : client.incarnation.recv.edge.val = client.incarnation.recv.next.val + built.window.val := by
+    rw [fields.recvEdge, fields.recvNext, window]
+    exact edgeEq
+  have sent := loopback_native_pure_ack_sent client built 0#u64
+    (TcpEffect.build_plan bRef bMut eRef eMut build) (fields.sendNext.trans fields.sendUna.symm)
+    past fields.sendBufLen fields.sendFin fields.keepAliveOwed fields.resend fields.retryEnd fields.reset
+    fields.idle (by rw [fields.timers]; unfold conn.Timers.NONE; rfl)
+    (by rw [fields.timers]; unfold conn.Timers.NONE; rfl) fields.receiveShift windowEdge
+  exact ⟨host, client, built, written, seg, take, clientRow, serverRow, plan,
+    build, write, window, sent, length, decode, seq, ack, ackSet, synClear, finClear, noData⟩
+
+#print axioms bare_ip_loopback_client_pure_ack_with_fields
 #print axioms bare_ip_loopback_client_pure_ack
+#print axioms bare_ip_loopback_client_pure_ack_sent
 
 end StackGlue.Poll
