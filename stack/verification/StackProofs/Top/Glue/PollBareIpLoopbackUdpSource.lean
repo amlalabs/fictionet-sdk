@@ -239,8 +239,9 @@ theorem bare_ip_loopback_udp_check_sources
       rowA'.checked4 = .Held ∧ rowB'.checked4 = .Held ∧
       rowA'.rx = rowA.rx ∧ rowB'.rx = rowB.rx ∧
       rowB'.tx = rowB.tx ∧ rowA'.tx.payload = rowA.tx.payload ∧
-      UdpQueue.View metaRead payloadRead rowA'.tx
-        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay := by
+      (UdpQueue.View metaRead payloadRead rowA'.tx
+        [{ m with entry := .Outbound port .Held tos hopLimit df }] met' pay) ∧
+      u.deferred_at = ss.udp.udp.deferred_at := by
   let u := ss.udp.udp
   let ad := u.addresses
   obtain ⟨a', met', checkedA, flagA, keptRxA, keptBytes, queued⟩ :=
@@ -286,7 +287,7 @@ theorem bare_ip_loopback_udp_check_sources
     rw [src4]
     simp [UdpEffect.source4Of, show bareIpLoopbackCidr.address ≠ 0#u32 by unfold bareIpLoopbackCidr; decide]
   let next : AppVecUdpState := { u with rows := second, source4 := bareIpLoopbackCidr.address }
-  refine ⟨next, a', b', met', ?_, secondRows, rfl, flagA, rfl, keptRxA, rfl, rfl, keptBytes, queued⟩
+  refine ⟨next, a', b', met', ?_, secondRows, rfl, flagA, rfl, keptRxA, rfl, rfl, keptBytes, queued, rfl⟩
   unfold Udp.check_sources
   apply thenOk source
   apply thenOk count
