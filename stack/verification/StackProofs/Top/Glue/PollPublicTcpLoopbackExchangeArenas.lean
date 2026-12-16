@@ -213,7 +213,9 @@ private theorem reset_closed_row_facts (row : LoopbackTcpRow)
       next.early.rows = loopbackTcpRuns ∧
       next.sacked.rows = loopbackTcpRuns ∧
       next.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
-      next.incarnation.resend = .No := by
+      next.incarnation.resend = .No ∧
+      next.send_buffer.start = 0#usize ∧
+      next.send_buffer.len = 0#usize := by
   have hiw : congestion.initial_window conn.DEFAULT_MSS_V4 = ok 2144#u64 := by
     rw [conn.DEFAULT_MSS_V4_eq]
     unfold congestion.initial_window
@@ -229,7 +231,7 @@ private theorem reset_closed_row_facts (row : LoopbackTcpRow)
   simp only [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq, hcg, hrtt, Std.bind_ok,
     TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
   exact ⟨_, rfl, rfl, hPendEmpty, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rxBuf, txBuf, earlyRuns,
-    sackRuns, rfl, rfl⟩
+    sackRuns, rfl, rfl, rfl, rfl⟩
 
 private theorem tcp_reset_two (row next : LoopbackTcpRow)
     (hReset : conn.Conn.reset_closed_in_place bRef bMut eRef eMut row = ok next) :
@@ -330,7 +332,7 @@ theorem owned_tcp_two_row_constructor (key : Array U8 32#usize) :
       closedRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
       closedRow.incarnation.resend = .No := by
   obtain ⟨row, _, rx, tx, early, sacked, hRx0, hTx0, hEa0, hSk0⟩ := initial_closed_row
-  obtain ⟨next, hReset, hSt, hPend, hRst, hOrph, hOwes, hChg, hGen, hNow, hRxLen, hRxB, hTxB, hEaR, hSkR, hNextRtt, hResend⟩ :=
+  obtain ⟨next, hReset, hSt, hPend, hRst, hOrph, hOwes, hChg, hGen, hNow, hRxLen, hRxB, hTxB, hEaR, hSkR, hNextRtt, hResend, _, _⟩ :=
     reset_closed_row_facts row hRx0 hTx0 hEa0 hSk0
   have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
     change 8192 ≤ TcpEffect.maxHalf.val
@@ -358,6 +360,158 @@ theorem owned_tcp_two_row_constructor (key : Array U8 32#usize) :
     tcp_layout_fits_two row rx tx early sacked, tcp_reset_two row next hReset]
   exact ⟨_, rfl, row_count_two next next, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     hSt, hPend, hRst, hOrph, hOwes, hChg, hGen, hNow, hRxLen, hRxB, hTxB, hEaR, hSkR, hNextRtt, hResend⟩
+
+/-- The three-slot fixture changes only the number of connection rows. -/
+def loopbackTcpThreeConfig : memory.Config :=
+  { loopbackTcpConfig with connections := 3#usize }
+
+/-- The three actual connection-row places in the owned fixture. -/
+def loopbackThreeTcpRows (server client spare : LoopbackTcpRow) : alloc.vec.Vec LoopbackTcpRow :=
+  vecOf [server, client, spare] (by scalar_tac)
+
+private theorem row_count_three (r0 r1 r2 : LoopbackTcpRow) :
+    tcpRows.count (loopbackThreeTcpRows r0 r1 r2) = ok 3#usize :=
+  vector_count _
+
+private theorem tcp_reset_three (row next : LoopbackTcpRow)
+    (hReset : conn.Conn.reset_closed_in_place bRef bMut eRef eMut row = ok next) :
+    memory.reset_rows bRef bMut eRef eMut tcpRows (loopbackThreeTcpRows row row row) =
+      ok (loopbackThreeTcpRows next next next) := by
+  let zero := loopbackThreeTcpRows row row row
+  let one := loopbackThreeTcpRows next row row
+  let two := loopbackThreeTcpRows next next row
+  have mutRead (current : alloc.vec.Vec LoopbackTcpRow) (i : Usize)
+      (read : current.slice.val[i.val]? = some row) :
+      tcpRows.row_mut current i =
+        ok (some row, fun x => alloc.vec.Vec.mk (current.slice.set_opt i x)) := by
+    have same : tcpRows.row_mut current i =
+        ok (current.slice.val[i.val]?, fun x => alloc.vec.Vec.mk (current.slice.set_opt i x)) :=
+      vector_row_mut current i
+    rwa [read] at same
+  have resetAt (current result : alloc.vec.Vec LoopbackTcpRow) (i : Usize)
+      (write : alloc.vec.Vec.mk (current.slice.set_opt i (some next)) = result) :
+      (do let fresh ← conn.Conn.reset_closed_in_place bRef bMut eRef eMut row
+          ok (alloc.vec.Vec.mk (current.slice.set_opt i (some fresh)))) = ok result :=
+    thenOk hReset (congrArg ok write)
+  unfold memory.reset_rows
+  rw [row_count_three, Std.bind_ok]
+  change memory.reset_rows_loop bRef bMut eRef eMut tcpRows zero 3#usize 0#usize = _
+  rw [memory.reset_rows_loop, ite_eq_left (by decide : (0#usize : Usize) < 3#usize)]
+  refine thenOk (mutRead zero 0#usize rfl) ?_
+  refine thenOk (resetAt zero one 0#usize rfl) ?_
+  rw [StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok, memory.reset_rows_loop,
+    ite_eq_left (by decide : (1#usize : Usize) < 3#usize)]
+  refine thenOk (mutRead one 1#usize rfl) ?_
+  refine thenOk (resetAt one two 1#usize rfl) ?_
+  rw [StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok, memory.reset_rows_loop,
+    ite_eq_left (by decide : (2#usize : Usize) < 3#usize)]
+  refine thenOk (mutRead two 2#usize rfl) ?_
+  refine thenOk (resetAt two (loopbackThreeTcpRows next next next) 2#usize rfl) ?_
+  rw [StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl, Std.bind_ok, memory.reset_rows_loop,
+    ite_eq_right (lt_irrefl _)]
+
+private theorem tcp_layout_fits_three (row : LoopbackTcpRow)
+    (rx : ring.Ring.capacity bRef bMut row.recv_buffer = ok 8192#usize)
+    (tx : ring.Ring.capacity bRef bMut row.send_buffer = ok 8192#usize)
+    (early : assemble.Runs.capacity eRef eMut row.early = ok 8#usize)
+    (sacked : assemble.Runs.capacity eRef eMut row.sacked = ok 8#usize) :
+    memory.buffers_fit bRef bMut eRef eMut tcpRows (loopbackThreeTcpRows row row row)
+      (TcpEffect.layoutOf loopbackTcpThreeConfig) = ok true := by
+  have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
+    change 8192 ≤ TcpEffect.maxHalf.val
+    rw [TcpEffect.maxHalf_val]
+    scalar_tac
+  have fits : memory.row_fits bRef bMut eRef eMut row (TcpEffect.layoutOf loopbackTcpThreeConfig) =
+      ok true := by
+    apply (TcpEffect.row_fits_effect _ _ _ _ _ _ _).2
+    exact .runs ⟨rx, tx⟩ ⟨le_rfl, half, le_rfl, half⟩
+      ⟨TcpEffect.shift_for_eq _, TcpEffect.shift_for_eq _⟩ early sacked rfl
+  let rows := loopbackThreeTcpRows row row row
+  have read (i : Usize) (lookup : rows.slice.val[i.val]? = some row) :
+      tcpRows.row rows i = ok (some row) := by
+    have eq : tcpRows.row rows i = ok rows.slice.val[i.val]? := vector_row rows i
+    rwa [lookup] at eq
+  unfold memory.buffers_fit
+  rw [row_count_three, Std.bind_ok]
+  change memory.buffers_fit_loop bRef bMut eRef eMut tcpRows rows
+    (TcpEffect.layoutOf loopbackTcpThreeConfig) 3#usize 0#usize = _
+  rw [memory.buffers_fit_loop, ite_eq_left (by decide : (0#usize : Usize) < 3#usize)]
+  refine thenOk (read 0#usize rfl) ?_
+  refine thenOk fits ?_
+  simp only [↓reduceIte, StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl, Std.bind_ok]
+  rw [memory.buffers_fit_loop, ite_eq_left (by decide : (1#usize : Usize) < 3#usize)]
+  refine thenOk (read 1#usize rfl) ?_
+  refine thenOk fits ?_
+  simp only [↓reduceIte, StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl, Std.bind_ok]
+  rw [memory.buffers_fit_loop, ite_eq_left (by decide : (2#usize : Usize) < 3#usize)]
+  refine thenOk (read 2#usize rfl) ?_
+  refine thenOk fits ?_
+  simp only [↓reduceIte, StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl, Std.bind_ok]
+  rw [memory.buffers_fit_loop, ite_eq_right (lt_irrefl _)]
+
+/-- Constructive three-row owned `Vec` TCP host constructor with exact initial
+host and row readbacks. -/
+theorem owned_tcp_three_row_constructor (key : Array U8 32#usize) :
+    ∃ (row closedRow : LoopbackTcpRow) (tcp : AppVecTcpHost),
+      Tcp.new vecTcpMemory loopbackTcpThreeConfig
+        { rows := loopbackThreeTcpRows row row row, owed := loopbackTcpOwed } key = ok (some tcp) ∧
+      tcpRows.count tcp.rows = ok 3#usize ∧
+      tcp.rows = loopbackThreeTcpRows closedRow closedRow closedRow ∧
+      tcp.generation = 0#u64 ∧
+      tcp.clock = 0#u64 ∧
+      tcp.owed_len = 0#usize ∧
+      tcp.prepared = .Nothing ∧
+      tcp.turn = 0#usize ∧
+      tcp.key = key ∧
+      tcp.cookies = none ∧
+      tcp.deferred_mask = 0#u8 ∧
+      tcp.reports_owed = false ∧
+      closedRow.incarnation.state = .Closed ∧
+      closedRow.reports.pending = false ∧
+      closedRow.reset = .None ∧
+      closedRow.orphaned = false ∧
+      closedRow.owes = false ∧
+      closedRow.changed = false ∧
+      closedRow.generation = 0#u64 ∧
+      closedRow.now = 0#u64 ∧
+      closedRow.recv_buffer.len = 0#usize ∧
+      closedRow.recv_buffer.storage = loopbackTcpBuf ∧
+      closedRow.send_buffer.storage = loopbackTcpBuf ∧
+      closedRow.early.rows = loopbackTcpRuns ∧
+      closedRow.sacked.rows = loopbackTcpRuns ∧
+      closedRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
+      closedRow.incarnation.resend = .No ∧
+      closedRow.send_buffer.start = 0#usize ∧
+      closedRow.send_buffer.len = 0#usize := by
+  obtain ⟨row, _, rx, tx, early, sacked, hRx0, hTx0, hEa0, hSk0⟩ := initial_closed_row
+  obtain ⟨next, hReset, hSt, hPend, hRst, hOrph, hOwes, hChg, hGen, hNow, hRxLen, hRxB, hTxB, hEaR, hSkR, hNextRtt, hResend, hSendStart, hSendLen⟩ :=
+    reset_closed_row_facts row hRx0 hTx0 hEa0 hSk0
+  have half : (8192#usize : Usize) ≤ TcpEffect.maxHalf := by
+    change 8192 ≤ TcpEffect.maxHalf.val
+    rw [TcpEffect.maxHalf_val]
+    scalar_tac
+  have owedHalf : (4#usize : Usize) ≤ TcpEffect.maxHalf := by
+    change 4 ≤ TcpEffect.maxHalf.val
+    rw [TcpEffect.maxHalf_val]
+    scalar_tac
+  have owedRead : vecTcpMemory.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref loopbackTcpOwed =
+      ok loopbackTcpOwed.slice := rfl
+  have owedSize : loopbackTcpOwed.slice.len = 4#usize := rfl
+  have cfgRx : loopbackTcpThreeConfig.receive_bytes = 8192#usize := rfl
+  have cfgTx : loopbackTcpThreeConfig.send_bytes = 8192#usize := rfl
+  have needRows : (TcpEffect.layoutOf loopbackTcpThreeConfig).rows = 3#usize := rfl
+  have needOwed : (TcpEffect.layoutOf loopbackTcpThreeConfig).owed = 4#usize := rfl
+  refine ⟨row, next, ?_⟩
+  rw [TcpEffect.Tcp.new_eq, TcpEffect.max_half_eq, Std.bind_ok]
+  simp only [cfgRx, cfgTx, not_lt_of_ge half, decide_false, Bool.or_self, Bool.false_eq_true,
+    ↓reduceIte]
+  rw [TcpEffect.layout_eq, Std.bind_ok, row_count_three, Std.bind_ok]
+  simp only [needRows, lt_irrefl, ↓reduceIte, owedRead, Std.bind_ok, owedSize, needOwed,
+    show (4#usize : Usize) ≠ 0#usize by decide, not_lt_of_ge owedHalf,
+    decide_false, Bool.or_self, Bool.false_eq_true,
+    tcp_layout_fits_three row rx tx early sacked, tcp_reset_three row next hReset]
+  exact ⟨_, rfl, row_count_three next next next, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+    hSt, hPend, hRst, hOrph, hOwes, hChg, hGen, hNow, hRxLen, hRxB, hTxB, hEaR, hSkR, hNextRtt, hResend, hSendStart, hSendLen⟩
 
 end TwoRowTcp
 
@@ -539,6 +693,7 @@ end TwoRowUdp
 #print axioms loopbackUdpHostCfg
 #print axioms loopbackUdpArenas
 #print axioms owned_tcp_two_row_constructor
+#print axioms owned_tcp_three_row_constructor
 #print axioms owned_udp_two_row_constructor
 
 end StackGlue.Poll
