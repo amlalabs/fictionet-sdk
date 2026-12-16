@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV4
+import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Fragment
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
 import StackProofs.Top.Glue.PollNativeUnifiedIpCalls
 import StackProofs.Top.Glue.PollNativeUnifiedIpNoticeFailure
@@ -27,14 +29,6 @@ theorem ipNativeUnifiedRel_arrive
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six} {ctor : Whole.State → Prop} {deviceMtu : U32}
     (mtu : c₀.mtu.val = deviceMtu.val)
-    (v4 : ∀ {s l h} (now : U64) p link,
-      IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      s.host.now.val ≤ callTime now →
-      IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)))
-    (v6 : ∀ {s l h} (now : U64) p mc,
-      IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      s.host.now.val ≤ callTime now →
-      IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)))
     {s l h} (now : U64) (b : ToIp (Slice U8))
     (rel : IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h)
     (clock : s.host.now.val ≤ callTime now) (evidence : linkSixNoticeMtuOk deviceMtu b) :
@@ -42,8 +36,10 @@ theorem ipNativeUnifiedRel_arrive
   cases b with
   | Packet input =>
     cases input with
-    | Ipv4 p link => exact v4 now p link rel clock
-    | Ipv6 p mc => exact v6 now p mc rel clock
+    | Ipv4 p link =>
+      obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
+      exact ipNativeUnifiedAt_arrive_v4 atSt now p link clock
+    | Ipv6 p mc => exact rel.arrive_v6 now p mc clock
     | Failure f => exact ipNativeUnifiedRel_notice_failure now f rel
   | Unreachable u => exact ipNativeUnifiedRel_notice_unreachable now u rel
   | Parameters p => exact ipNativeUnifiedRel_notice_parameters now p rel
@@ -55,17 +51,14 @@ the notice evidence supplied by the configured link. -/
 theorem ipNativeUnifiedRel_admittedClockSpec
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop) (deviceMtu : U32)
-    (arrive : ∀ {s l h} (now : U64) (b : ToIp (Slice U8)),
-      IpNativeUnifiedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
-      s.host.now.val ≤ callTime now → linkSixNoticeMtuOk deviceMtu b →
-      IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b) :
+    (mtu : c₀.mtu.val = deviceMtu.val) :
     IpAdmittedClockSpec R MB (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
       RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
       (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor)
       (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
       (some (linkSixNoticeMtuOk deviceMtu)) (some (fun s => Last6Fresh (liveRoutes6 s) s)) where
   kept := fun rel => rel.kept
-  arriveAt := fun now b rel clock evidence => arrive now b rel clock evidence
+  arriveAt := fun now b rel clock evidence => ipNativeUnifiedRel_arrive mtu now b rel clock evidence
   call := fun now q adm rel => ipNativeUnifiedRel_call_spec now q rel adm
   pull := fun now rel => ipNativeUnifiedRel_pull_spec now rel
   headerDecision := fun rq rel => by

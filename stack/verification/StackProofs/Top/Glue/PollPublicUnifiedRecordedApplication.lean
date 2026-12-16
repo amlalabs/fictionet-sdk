@@ -92,12 +92,6 @@ theorem admitted_cold_recorded_routed_application_of_unified_seed
     (cold : BuilderColdStart driver tcp udp address linkSources ports dev dev' now
       id tcpCfg tcpArenas tcpKey cookieKey tcp₀ tcp₁ tcpEntries
       udpCfg udpHost udpArenas udpState udpEntries caps s ss)
-    (ipOps : ∀ cfg six ctor, cfg.mtu.val = s.cx.device_ip_mtu.val →
-      IpAdmittedClockSpec R MB (ipNativeRoutedRfc cfg [] [] [] six) RfcFormIpReading.ipReading
-        RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
-        (IpNativeUnifiedRel cfg [] [] [] six ctor)
-        (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
-        (some (linkSixNoticeMtuOk s.cx.device_ip_mtu)) (some (fun ip => Last6Fresh (liveRoutes6 ip) ip)))
     (startup : NativeMixedDeferredCalls driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ ready)
     (startupShape : startup.IsTcpStartup)
     (first : iface.InterfaceOf.poll driver tcp udp ready.ifaceState firstTime ready.dev ready.sockets =
@@ -157,7 +151,7 @@ theorem admitted_cold_recorded_routed_application_of_unified_seed
   exact admitted_cold_recorded_routed_application_of_retained_new tcpLaws udpLaws udpAddresses tcpEntriesLaw tcpBufInj entries
     cold retained
     (fun mtu => configuredLinkRelForMedium_hands_six_notice_mtu _ mtu)
-    (ipOps cfg six ctor cfgMtu) start ipNativeUnifiedBoundaryWitness
+    (ipNativeUnifiedRel_admittedClockSpec cfg [] [] [] six ctor s.cx.device_ip_mtu cfgMtu) start ipNativeUnifiedBoundaryWitness
     (by intro _ _ _ _ _ _ _ _ live handed endpoints; exact live.v6_transport_from_below handed endpoints)
     (fun active => .evolved (.normal (.setAcquiring4 active)))
     (ipNativeUnifiedRel_acquireStep cfg [] [] [] six ctor) ipNativeUnifiedRel_configureStep
@@ -193,12 +187,6 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
     (onDevice : fictionet_layer_tcp.Tcp.set_device_mtu TcpMem tcp₁ s.cx.device_ip_mtu = ok tcpHost)
     (startUdp : fictionet_layer_udp.Udp.new UdpMem udpCfg udpHost udpArenas = ok (some udpState))
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps = ok (.Ok ss))
-    (ipOps : ∀ cfg six ctor, cfg.mtu.val = s.cx.device_ip_mtu.val →
-      IpAdmittedClockSpec R MB (ipNativeRoutedRfc cfg [] [] [] six) RfcFormIpReading.ipReading
-        RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
-        (IpNativeUnifiedRel cfg [] [] [] six ctor)
-        (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true
-        (some (linkSixNoticeMtuOk s.cx.device_ip_mtu)) (some (fun ip => Last6Fresh (liveRoutes6 ip) ip)))
     (calls : NativeMixedDeferredCalls driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ tailOut)
     (finalPoll : iface.InterfaceOf.poll driver tcp udp tailOut.ifaceState finalTime tailOut.dev tailOut.sockets =
       ok (finalAnswer, out.toTuple)) :
@@ -252,7 +240,7 @@ theorem admitted_warm_recorded_routed_application_of_unified_seed
   exact admitted_warm_recorded_routed_application_of_retained_new tcpLaws udpLaws udpAddresses tcpEntriesLaw tcpBufInj entries
     ifaceNew startTcp installed onDevice startUdp sockNew retained
     (fun mtu => configuredLinkRelForMedium_hands_six_notice_mtu _ mtu)
-    (ipOps cfg six ctor cfgMtu) start ipNativeUnifiedBoundaryWitness
+    (ipNativeUnifiedRel_admittedClockSpec cfg [] [] [] six ctor s.cx.device_ip_mtu cfgMtu) start ipNativeUnifiedBoundaryWitness
     (by intro _ _ _ _ _ _ _ _ live handed endpoints; exact live.v6_transport_from_below handed endpoints)
     (fun active => .evolved (.normal (.setAcquiring4 active)))
     (ipNativeUnifiedRel_acquireStep cfg [] [] [] six ctor) ipNativeUnifiedRel_configureStep
