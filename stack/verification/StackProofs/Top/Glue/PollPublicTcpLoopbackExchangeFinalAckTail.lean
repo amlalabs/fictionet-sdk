@@ -43,6 +43,7 @@ structure LoopbackFinalAckEstablishedDataFrame (before after : LoopbackTcpRow)
     (window : U16) extends LoopbackFinalAckNativeDataFrame before after window where
   hotMask : window = 8192#u16 → after.incarnation.cold_mask.val &&& 19 = 0
   reply : window = 8192#u16 → LoopbackFinalAckReplyFields after
+  reports : after.reports = before.reports
 
 private theorem final_ack_open_data_frame (before opened : LoopbackTcpRow)
     (wireSeq : U32) (window : U16) (ack : U64)
@@ -257,18 +258,20 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     nativeOpening, advance, takeWindow, afterAck, unsentRun, rfl, ?_, ?_, ?_, ?_, ?_, ?last⟩
   all_goals rw [noTimestamp]
   case last =>
-    exact ⟨noOutput.1, noOutput.2.1, noOutput.2.2, by
-      unfold owedAfter
-      split
-      · exact ⟨⟨nativeData.recv, nativeData.recvBuffer, nativeData.early, nativeData.idle,
-          nativeData.ends, nativeData.agreed, nativeData.txBase, nativeData.txMax,
-          nativeData.sendWindow, nativeData.sendFin⟩,
-          fun w => (advancedReply w).1, fun w => by
-            obtain ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
-              hold, cold, recovery, cong, rconfig, rtt, sameConfig, range, rto, sack, flight⟩ := (advancedReply w).2
-            exact ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
-              hold, cold, recovery, cong, rconfig, rtt, sameConfig, range, rto, sack, flight⟩⟩
-      · exact ⟨nativeData, fun w => (advancedReply w).1, fun w => (advancedReply w).2⟩⟩
+    refine ⟨noOutput.1, noOutput.2.1, noOutput.2.2, ?_⟩
+    unfold owedAfter
+    split
+    · exact ⟨⟨nativeData.recv, nativeData.recvBuffer, nativeData.early, nativeData.idle,
+        nativeData.ends, nativeData.agreed, nativeData.txBase, nativeData.txMax,
+        nativeData.sendWindow, nativeData.sendFin⟩,
+        fun w => (advancedReply w).1, fun w => by
+          obtain ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
+            hold, cold, recovery, cong, rconfig, rtt, sameConfig, range, rto, sack, flight⟩ := (advancedReply w).2
+          exact ⟨start, buf, timer, cwnd, count, issBound, floor, below, timeWait, idleTimer,
+            hold, cold, recovery, cong, rconfig, rtt, sameConfig, range, rto, sack, flight⟩,
+        advReports.trans openReports⟩
+    · exact ⟨nativeData, fun w => (advancedReply w).1, fun w => (advancedReply w).2,
+        advReports.trans openReports⟩
   all_goals unfold owedAfter; split
   all_goals first
     | exact advState

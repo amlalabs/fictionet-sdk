@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckReady
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAfterEcho
+import TcpLayer.Effect.Conn.ReportsEmpty
+import TcpLayer.Effect.Conn.IcmpReportNone
 
 /-! # The actual echo and first peer FIN give the released server input -/
 
@@ -125,6 +127,20 @@ theorem LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin
     rw [reports]
     exact inactive.abandoned
 
+/-- The actual opened, echoed, and released server has no report to drain
+before the final ACK queues its native Normal close report. -/
+theorem LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin_actual
+    {ifc : iface.InterfaceOf 7172#usize 6000#usize} {ss : AppVecSockets} {packet : Slice U8}
+    {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {handle : sockets.TcpHandle}
+    {out : Slice U8} {serverPort clientPort : U16} {serverSeq serverEnd clientNext : U64}
+    {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra handle out serverEnd}
+    (two : LoopbackTcpEchoFirstTwoClose echo)
+    (original : LoopbackEchoServerFinalAckFields sent serverPort clientPort serverSeq serverEnd clientNext) :
+    LoopbackLastAckBeforeFin (loopbackServerReleasedRow (loopbackPureAckSentRow two.receiver)) := by
+  apply two.released_server_last_ack_before_fin original
+  constructor <;> simp only [original.reports, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq]
+
+#print axioms LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin_actual
 #print axioms LoopbackTcpEchoFirstTwoClose.released_server_last_ack_before_fin
 
 end StackGlue.Poll

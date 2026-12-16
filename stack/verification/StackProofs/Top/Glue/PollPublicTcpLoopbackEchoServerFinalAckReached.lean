@@ -87,7 +87,8 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     rttConfig := ?_
     rtt := ?_
     emptyFlight := by rw [third.sentFlight]; exact ordinary.reply.emptyFlight
-    noFar := before.twAtFar.trans quiet.twAtFar }
+    noFar := before.twAtFar.trans quiet.twAtFar
+    reports := before.reports.trans ordinary.reports }
   · rw [before.sendIss]
     exact ordinary.reply.issFloor
   · rw [before.sendIss, ← sendSeq]

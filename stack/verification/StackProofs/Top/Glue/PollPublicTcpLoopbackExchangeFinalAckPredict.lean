@@ -197,6 +197,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
       recvBufLen := (congrArg ring.Ring.len data.recvBuffer).trans fields.recvBufLen
       earlyLen := (congrArg assemble.Runs.len data.early).trans early
       reportsPending := noReport
+      reports := data.reports.trans pre.afterReports
       recvFin := by rw [data.recv]; exact fields.recvFin
       hotMask := data.hotMask wire.segWindow
       reply := data.reply wire.segWindow

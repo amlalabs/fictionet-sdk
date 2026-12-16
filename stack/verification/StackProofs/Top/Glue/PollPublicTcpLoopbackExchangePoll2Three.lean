@@ -30,6 +30,7 @@ structure BareIpLoopbackThreePoll2Outcome
       {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) where
   serverSynRcvd : LoopbackTcpRow
+  serverReports : serverSynRcvd.reports = conn.Reports.EMPTY
   serverInputHot : serverSynRcvd.incarnation.cold_mask.val &&& 19 = 0
   serverColdTx : TcpLayerTopInv.coldTx serverSynRcvd = false
   serverColdRx : TcpLayerTopInv.coldRx serverSynRcvd = false
@@ -107,8 +108,8 @@ theorem bare_ip_loopback_three_tcp_poll2
       p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR ∧
       BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter := by
   obtain ⟨serverSynRcvd, cliIss64, cliNext64, cliEdge64, hRecv, hCliIss, hCliNext, hCliEdge,
-      hReady, hEarly, hKeepAlive, hStorage, hHot⟩ :=
-    bare_ip_loopback_three_tcp_syn_ingress_with_mask p1 portsDistinct
+      hReady, hEarly, hKeepAlive, hStorage, hHot, hReports⟩ :=
+    bare_ip_loopback_three_tcp_syn_ingress_with_mask_and_reports p1 portsDistinct
   let hostRx : AppVecTcpHost :=
     { p1.ss1.tcp.host with rows := loopbackThreeTcpRows serverSynRcvd p1.synTx.rowAfter f.closedRow }
   let ssRx : AppVecSockets :=
@@ -184,7 +185,7 @@ theorem bare_ip_loopback_three_tcp_poll2
       true true .SocketStateChanged p1.quiet1 p1.iface1Now p1.iface1Changed p1.ss1ConfigGen
       hRecv hPull hFin
   exact ⟨{
-    serverSynRcvd, serverInputHot := hHot,
+    serverSynRcvd, serverReports := hReports.trans f.closed_reports, serverInputHot := hHot,
     serverColdTx := hReady.nativeColdTx, serverColdRx := hReady.nativeColdRx,
     cliIss64, cliNext64, cliEdge64,
     cliIssVal := hCliIss, cliNextVal := hCliNext, cliEdgeVal := hCliEdge,

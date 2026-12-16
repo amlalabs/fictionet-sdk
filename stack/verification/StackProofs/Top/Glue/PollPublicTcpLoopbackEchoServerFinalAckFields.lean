@@ -77,6 +77,7 @@ structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
   rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
   emptyFlight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
   noFar : row.incarnation.tw_at_far = false
+  reports : row.reports = conn.Reports.EMPTY
 
 /-- Row-local facts returned by the native advancing ACK after the echo. -/
 structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop where

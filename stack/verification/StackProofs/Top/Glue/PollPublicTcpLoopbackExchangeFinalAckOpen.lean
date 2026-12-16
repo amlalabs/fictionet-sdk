@@ -64,6 +64,7 @@ structure LoopbackFinalAckServerPredecessor (serverPort clientPort : U16) where
   afterOwes : serverAfter.owes = false
   afterTwAtFar : serverAfter.incarnation.tw_at_far = false
   afterReportsPending : serverAfter.reports.pending = false
+  afterReports : serverAfter.reports = conn.Reports.EMPTY
   afterWake : serverAfter.incarnation.timers.wake = 1000#u64
   beforeHot : serverBefore.incarnation.cold_mask.val &&& 19 = 0
   beforeColdTx : TcpLayerTopInv.coldTx serverBefore = false
@@ -78,7 +79,7 @@ def BareIpLoopbackPoll2SynAckOutcome.finalAckPredecessor
     p2.synAckTx.srvIssVal, p2.synAckTx.srvNextVal, p2.synAckTx.afterState, p2.synAckTx.afterEnds,
     p2.synAckTx.afterIss, p2.synAckTx.afterUna, p2.synAckTx.afterMax, p2.synAckTx.afterNext,
     p2.synAckTx.afterRecvNext, p2.synAckTx.afterOwes, p2.synAckTx.afterTwAtFar,
-    p2.synAckTx.afterReportsPending, p2.synAckTx.afterWake,
+    p2.synAckTx.afterReportsPending, p2.synAckTx.afterReports.trans p2.serverReports, p2.synAckTx.afterWake,
     p2.serverInputHot, p2.serverColdTx, p2.serverColdRx⟩
 
 /-- Open the exact server row emitted by the second poll using the sequence

@@ -107,6 +107,7 @@ structure BareIpLoopbackSynAckTxOutcome
   afterTwAtFar : serverAfter.incarnation.tw_at_far = false
   afterReset : serverAfter.reset = .None
   afterReportsPending : serverAfter.reports.pending = false
+  afterReports : serverAfter.reports = serverSynRcvd.reports
   prepareQuiet :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
@@ -170,6 +171,7 @@ structure BareIpLoopbackNativeSynAckTxOutcome
   afterTwAtFar : serverAfter.incarnation.tw_at_far = false
   afterReset : serverAfter.reset = .None
   afterReportsPending : serverAfter.reports.pending = false
+  afterReports : serverAfter.reports = serverSynRcvd.reports
   prepareQuiet :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
@@ -728,6 +730,9 @@ theorem bare_ip_loopback_native_syn_ack_tx
     afterTwAtFar := hAfterTwEq,
     afterReset := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.reset = _; rw [hSeatedEq]; exact hR.reset),
     afterReportsPending := by unfold serverAfter TcpEffect.sentFinalRow; split <;> (change serverSeated.reports.pending = _; rw [hSeatedEq]; exact hR.reportsPending),
+    afterReports := by
+      unfold serverAfter TcpEffect.sentFinalRow
+      split <;> (change serverSeated.reports = _; rw [hSeatedEq])
     prepareQuiet := hPrepQuiet }, ?_⟩
   have seatedTx : TcpLayerTopInv.coldTx serverSeated = TcpLayerTopInv.coldTx serverSynRcvd := by
     rw [hSeatedEq]
@@ -919,7 +924,7 @@ theorem bare_ip_loopback_tcp_syn_ack_tx_with_storage
     tx.hostPrep, tx.hostAfter, tx.synAckBuilt, tx.srvIssVal, tx.srvNextVal, tx.cliAckWire, tx.cliAckVal,
     tx.prepareSynAck, tx.hostPrepEq, tx.emitSynAck, tx.hostAfterEq, tx.afterState, tx.afterEnds,
     tx.afterIss, tx.afterUna, tx.afterNext, tx.afterMax, tx.afterRecvNext, tx.afterRecvEdge,
-    tx.afterOwes, tx.afterWake, tx.afterTwAtFar, tx.afterReset, tx.afterReportsPending, tx.prepareQuiet⟩,
+    tx.afterOwes, tx.afterWake, tx.afterTwAtFar, tx.afterReset, tx.afterReportsPending, tx.afterReports, tx.prepareQuiet⟩,
     fields, storage⟩
 
 theorem bare_ip_loopback_tcp_syn_ack_tx_with_server_fields

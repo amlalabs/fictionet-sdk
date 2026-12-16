@@ -165,6 +165,7 @@ structure BareIpLoopbackPoll2SynAckOutcome
     {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackPoll1SynOutcome opened) where
   serverSynRcvd : LoopbackTcpRow
+  serverReports : serverSynRcvd.reports = conn.Reports.EMPTY
   serverInputHot : serverSynRcvd.incarnation.cold_mask.val &&& 19 = 0
   serverColdTx : TcpLayerTopInv.coldTx serverSynRcvd = false
   serverColdRx : TcpLayerTopInv.coldRx serverSynRcvd = false
@@ -252,8 +253,8 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
       p1.ipPayloadSyn]
   obtain ⟨_, urgent, _, keepAlive⟩ := loopback_fixture_tcp_extra_with_keep_alive f
   obtain ⟨serverSynRcvd, cliIss64, cliNext64, cliEdge64, hCliIss, hCliNext, hCliEdge,
-      hTakeMtu, hReady, hEarly, hKeepAlive, hStorage, hHot⟩ :=
-    bare_ip_loopback_tcp_syn_rx_in_table_with_mask p1.synTx.hostAfter opened.listenRow
+      hTakeMtu, hReady, hEarly, hKeepAlive, hStorage, hHot, hReports⟩ :=
+    bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports p1.synTx.hostAfter opened.listenRow
       p1.synTx.rowAfter f.closedRow none serverPort clientPort p1.synTx.iss32
       (by rw [p1.synTx.hostAfterEq]; rfl)
       (by rw [p1.synTx.hostAfterEq]; exact opened.hostClock)
@@ -340,7 +341,7 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
     apply thenOk3 hPull
     exact hFin
   exact ⟨{
-    serverSynRcvd, serverInputHot := hHot f.closedMask,
+    serverSynRcvd, serverReports := hReports.trans f.closed_reports, serverInputHot := hHot f.closedMask,
     serverColdTx := hReady.nativeColdTx, serverColdRx := hReady.nativeColdRx,
     cliIss64, cliNext64, cliEdge64,
     cliIssVal := hCliIss, cliNextVal := hCliNext, cliEdgeVal := hCliEdge,
