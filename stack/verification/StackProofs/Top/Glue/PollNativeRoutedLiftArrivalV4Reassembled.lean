@@ -158,4 +158,94 @@ theorem ipNativeRoutedAt_reassembled_redirect_history
     (fun key entry member _ => atSt.gathering.sound key entry member) reached.runsInit
     reached.inv.heldNone (fun frame member => by rw [← mtu]; exact reached.inv.owedWire frame member) timed⟩
 
+/-- The silent native completion closes the same held history, preserving
+the returned reassembly table without adding a new input observation. -/
+theorem ipNativeRoutedAt_reassembled_silent_history
+    {c₀ : Config} {e4₀ : List Cidr4} {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s s' : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
+    {now : U64} {atIdx : Usize} {k : Key} {w : List UInt8} {link : StackBoundary.LinkCast}
+    (atSt : IpNativeRoutedReassemblyAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
+    (post : RoutedReassembledRedirectPost c e4 e6 r4 r6 g4 g6 s { st.q with held := none }
+      now s.host.now.val atIdx k s')
+    (sameHost : s'.host = s.host)
+    (completed : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q (.completeReasm4 k w link .none)
+      { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }) :
+    let ev := IpNativeRoutedEv.evolved (.normal (.completeReasm4 k w link .none))
+    let next := { st with q := { st.q with
+      reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
+      held := none } }
+    let rfc := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+    let t := s.host.now.val
+    IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ [ev]) h next ∧
+    rfc.At t [ev] ∧ OnTime rfc l [ev] t t := by
+  dsimp only
+  let ev := IpNativeRoutedEv.evolved (.normal (.completeReasm4 k w link .none))
+  let rest := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
+  let next := { st with q := { st.q with reasm := rest, held := none } }
+  let rfc := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
+  let t := s.host.now.val
+  have actualInv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next.q := by
+    rcases post.outcome with ⟨_, _, _, _, inv, _⟩ | ⟨_, _, _, _, _, _, _, _, redirect, _, _⟩
+    · exact inv
+    · have final := redirect.inv
+      obtain ⟨cfg, timeoutEq, reasm⟩ := final.reasm
+      have count : s'.reasm.count = s.reasm.count :=
+        UScalar.eq_of_val_eq (final.slotsFrozen.symm.trans atSt.gathering.slotsFrozen)
+      have dataMax : s'.reasm.data_max = s.reasm.data_max :=
+        UScalar.eq_of_val_eq (Option.some.inj (final.reassemblyData4.symm.trans atSt.gathering.reassemblyData4))
+      have holding : s'.reasm.holding = s.reasm.holding :=
+        final.holdNone.trans (count.trans atSt.gathering.holdNone.symm)
+      rw [post.state_fields, sameHost]
+      exact atSt.gathering.with_reasm_eq timeoutEq s'.reasm rest reasm count dataMax holding
+        (fun key entry member => atSt.gathering.sound key entry (List.mem_filter.mp member).1)
+        (fun src dst protocol id entry member =>
+          atSt.gathering.v4Live src dst protocol id entry (List.mem_filter.mp member).1)
+  have step : IpNativeRoutedStep c₀ g4 g6 st ev next := by
+    refine ⟨next.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+    change Whole.Step (st.hostConfig c₀ g4 g6) ipChoices st.q _ next.q
+    have cfg : st.hostConfig c₀ g4 g6 = hostOf c e4 e6 g4 g6 := by
+      unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
+      rw [atSt.addrs4Eq]
+      exact hostsOfConfig_now atSt.cfgBase atSt.gathering.six
+    rw [cfg]
+    exact completed
+  have runs := atSt.runs.snoc step
+  have startToInit (state : IpEvolvedState) (start : ipEvolvedStart c₀ e4₀ six₀ ctor state) :
+      ipEvolvedStart c₀ e4₀ six₀ (fun _ => True) state :=
+    ⟨start.1, start.2.1, start.2.2.1, start.2.2.2.1, start.2.2.2.2.1, start.2.2.2.2.2.1, trivial⟩
+  have prefixInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ l st := runs_start_imp startToInit atSt.runs
+  have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) next := runs_start_imp startToInit runs
+  have observations : Kept rfc RfcFormIpReading.ipReading (l ++ [ev]) h := by
+    have kept := kept_native_routed_append (xs := []) init atSt.kept
+      (by simp [ev, ipNativeRoutedBelow, ipEvolvedBelow, tookBelow, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [ev, ipNativeRoutedAbove, ipEvolvedAbove, tookAbove, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [ev, ipNativeRoutedUp, ipEvolvedUp, ups, Whole.whole, Machines.Rfc.ofSteps])
+      (by simp [ev, ipNativeRoutedDown, ipEvolvedDown, downs, Whole.whole, Machines.Rfc.ofSteps])
+    simpa only [List.append_nil] using kept
+  have timed : rfc.At t [ev] := by
+    intro e member time when
+    rw [List.mem_singleton] at member
+    subst e
+    cases when
+  have latest : s'.host.now.val = rfc.latest (l ++ [ev]) := by
+    rw [sameHost, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, ← atSt.now_eq, Nat.max_zero]
+  have reached : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ [ev]) h next :=
+    { cfgBase := atSt.cfgBase
+      addrs4Eq := atSt.addrs4Eq
+      routes4Eq := atSt.routes4Eq
+      routes6Eq := atSt.routes6Eq
+      runs := runs
+      inv := actualInv
+      clean6 := atSt.clean6
+      v6_entries := reasmV6Inv_filter atSt.v6_entries _
+      kept := observations
+      now_eq := latest
+      aged := by rw [sameHost]; exact atSt.aged }
+  have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
+  exact ⟨reached, timed, ipNativeRouted_onTime_of_runs prefixInit
+    (fun key entry member _ => atSt.gathering.sound key entry member) init
+    reached.inv.heldNone (fun frame member => by rw [← mtu]; exact reached.inv.owedWire frame member) timed⟩
+
 end StackGlue.Poll
