@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftHeader
 /-! The actual clock-free header decision on the unified native relation. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
-open fictionet_interface_datagrams fictionet_interface_packets IpLayerTop
+open fictionet_interface_datagrams fictionet_interface_packets IpLayerTop IpLayerSend
 open FictionetSpec.Ip FictionetSpec.Ip.Host
 open Machines Machines.Calls
 open StackEffect.Tx (ipMem)
@@ -60,7 +60,33 @@ theorem ipNativeUnifiedRel_want
     ipNativeUnifiedRel_want_of_header now rq rel ⟨o, s, decision⟩
   exact ⟨s', es, wanted, reached, atTime, onTime⟩
 
+/-- A native Later decision keeps the sender busy and retains its finite wake
+across every quiet preparation. -/
+theorem ipNativeUnifiedRel_header_later
+    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
+    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv}
+    {rq : IpSend U32 Unit}
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
+    (later : Host.header_for (ipMem R MB) s.host rq = ok .Later) :
+    let m := ipTakes R MB
+    ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' →
+      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
+        ∃ waiting, m.LayerInst.header s' rq = ok (.Later, waiting)) →
+      Busy m s' now ∧ ∀ s'', m.LayerInst.prepare s' now = ok (none, s'') →
+        ∃ w, m.LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max := by
+  intro m now s' wanted _
+  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
+  have inv := atSt.inv.shadowRouted
+  obtain ⟨armed, wake, wakeRun, finite⟩ :=
+    header_spec_later (ipMem R MB) s rq later inv.owed now s' wanted
+  have sameClock := ip_want_keeps_now wanted
+  refine ⟨Or.inl ⟨wake, wakeRun, finite⟩, fun s'' quiet => ?_⟩
+  exact ipNative_prepare_none_wake_finite_of_armed (by rw [sameClock]; exact inv.nowBelowMax)
+    (by rw [sameClock]; simpa [Machines.callTime] using armed) quiet
+
 #print axioms ipNativeUnifiedRel_header_decision
 #print axioms ipNativeUnifiedRel_want
+#print axioms ipNativeUnifiedRel_header_later
 
 end StackGlue.Poll

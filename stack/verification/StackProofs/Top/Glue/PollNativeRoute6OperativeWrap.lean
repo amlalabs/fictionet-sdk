@@ -80,7 +80,7 @@ theorem ipNativeEvolvedStep_routedWrap6_preserves_route_lookup
 
 /-! ### Direct IPv6 argument extraction on `IpNativeEvolvedInv` from `Last6Fresh` -/
 
-private theorem ipNative_header6_now_arguments_of_fresh
+theorem ipNative_header6_now_arguments_of_fresh
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
