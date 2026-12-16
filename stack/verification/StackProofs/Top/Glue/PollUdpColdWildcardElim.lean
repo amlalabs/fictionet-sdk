@@ -162,7 +162,7 @@ theorem coldWildcardAdmission_prepare_select_source
       tailsReady := b0.tailsReady, tagPresent := b0.tagPresent, emptyReady := b0.emptyReady }
   exact ⟨hNeZero, len, hLenVal, hPrep, ⟨q0, tagged0, ⟨st0.run, st0.kept, Or.inl hNoErr, hBodyPrep, st0.slotSound⟩⟩⟩
 
-/-- Elimination #2: actual native `Udp.emit` from `.prepared resolvedAddr`
+/-- The actual native `Udp.emit` from `.prepared resolvedAddr`
 pops the tracked cold wildcard (IPv4 or IPv6), emits exact `Udp.Encodes` at the
 reached nonzero source `resolvedAddr` with `wireOut.val.drop 8 = occ.payload`,
 advances `turn := occ.slot + 1`, clears `chosen := Usize.MAX`, preserves every
@@ -343,7 +343,7 @@ theorem coldWildcardAdmission_emit_enters_retained
   exact ⟨u', wireOut, hEmit, hWLen, hWDrop, hEnc, rfl, hTurnVal, hOtherRows,
     ⟨q0, tagged0, ⟨st0.run, st0.kept, Or.inl hNoErr, hRetBody, st0.slotSound⟩⟩⟩
 
-/-- Elimination #3 (step 1): from `.prepared resolvedAddr`, actual native
+/-- From `.prepared resolvedAddr`, actual native
 `Udp.unsent` pops the tracked cold wildcard, sets `send_error = some why` at
 `occ.slot`, advances `turn := occ.slot + 1`, and enters `.pendingUnsentRefusal why`. -/
 theorem coldWildcardAdmission_unsent_to_pending
@@ -439,7 +439,7 @@ theorem coldWildcardAdmission_unsent_to_pending
       tagPresent := hRet.tagPresent, emptyReady := hRet.emptyReady }
   exact ⟨hChosenRef, rfl, rfl, ⟨q0, tagged0, ⟨st0.run, st0.kept, Or.inr (ne_unfit b0.slotLt), hBodyPend, st0.slotSound⟩⟩⟩
 
-/-- Elimination #3 (step 2): from `.pendingUnsentRefusal why`, actual native
+/-- From `.pendingUnsentRefusal why`, actual native
 `Udp.pull` drains `send_error`, reports exact `.IpResult (some occ.slot) (.Refused why)`,
 and hands the table cleanly into `RetainedUdpSyncRel` (and `RetainedUdpBundleRel`
 whenever `u'.send_error = none`). -/
