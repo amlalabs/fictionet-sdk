@@ -370,7 +370,8 @@ theorem builder_cold_first_poll_reduces_to_device_mtu
   rw [← builder_first_poll_eq_with_device_mtu s timestamp dev ss s.cx.device_ip_mtu hColdGen hMarked]
   exact returned
 
-private theorem socketSet_new_with_tcp_mtu
+/-- Proof-side MTU installation commutes with construction of the socket set. -/
+theorem socketSet_new_with_tcp_mtu
     {id : U32} {tcpHost : fictionet_layer_tcp.Tcp TM B G C O}
     {tcpEntries : TE} {udpState : fictionet_layer_udp.Udp UM U P Rows Addr}
     {udpEntries : UE} {caps : sockets.Capacities} {ss : Socks} (mtu : U32)

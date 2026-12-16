@@ -78,6 +78,22 @@ structure ColdBuilderTcpLive
   ctxMtu : s.cx.device_ip_mtu = deviceMtu
   shadowLive : Live bundle linkLaws initial deviceMtu allowTcp s (withTcpMtu ss deviceMtu) control joinedShadow
 
+/-- Adding a TCP handle leaves both transport hosts and the socket
+configuration generation intact. -/
+theorem socketSet_add_tcp_keeps_hosts_and_generation
+    {ss ss' : Socks} {res : core.result.Result sockets.TcpHandle sockets.Full}
+    (run : sockets.SocketSet.add_tcp tcp udp ss = ok (res, ss')) :
+    ss'.tcp.host = ss.tcp.host ∧ ss'.udp = ss.udp ∧ ss'.config_gen = ss.config_gen := by
+  unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at run
+  obtain ⟨⟨_, _⟩, hadd, run⟩ := Library.bind_ok_inv run
+  simp only [Std.uncurry_apply_pair] at run
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+  obtain ⟨_, _, hadd⟩ := Library.bind_ok_inv hadd
+  obtain ⟨⟨_, _, _⟩, _, hadd⟩ := Library.bind_ok_inv hadd
+  simp only [Std.uncurry_apply_pair] at hadd
+  obtain ⟨_, rfl⟩ := Library.ok_pair_inj hadd
+  exact ⟨rfl, rfl, rfl⟩
+
 /-- `SocketSet.add_tcp` preserves `ColdBuilderTcpLive` for both `Ok h` and
 `Err Full`, leaving `ss.tcp.host`, `ss.udp`, and `ss.config_gen` untouched. -/
 theorem builder_pre_poll_add_tcp_receipt
@@ -89,16 +105,7 @@ theorem builder_pre_poll_add_tcp_receipt
     (run : sockets.SocketSet.add_tcp tcp udp ss = ok (res, ss')) :
     ss'.tcp.host = ss.tcp.host ∧ ss'.udp = ss.udp ∧ ss'.config_gen = ss.config_gen ∧
     ColdBuilderTcpLive bundle linkLaws initial allowTcp s ss' control joinedShadow := by
-  have hFrame : ss'.tcp.host = ss.tcp.host ∧ ss'.udp = ss.udp ∧ ss'.config_gen = ss.config_gen := by
-    unfold sockets.SocketSet.add_tcp sockets.tcp.TcpSockets.add at run
-    obtain ⟨⟨_, _⟩, hadd, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨_, _, hadd⟩ := Library.bind_ok_inv hadd
-    obtain ⟨⟨_, _, _⟩, _, hadd⟩ := Library.bind_ok_inv hadd
-    simp only [Std.uncurry_apply_pair] at hadd
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj hadd
-    exact ⟨rfl, rfl, rfl⟩
+  have hFrame := socketSet_add_tcp_keeps_hosts_and_generation run
   refine ⟨hFrame.1, hFrame.2.1, hFrame.2.2, ?_⟩
   have hShadow : Live bundle linkLaws initial deviceMtu allowTcp s
       (withTcpMtu ss' deviceMtu) control joinedShadow := by
@@ -309,6 +316,7 @@ theorem builder_pre_poll_tcp_send_slice_after_connect_receipt (law : RowsLawful 
 
 end PrePollTcpReceipts
 
+#print axioms socketSet_add_tcp_keeps_hosts_and_generation
 #print axioms builder_pre_poll_add_tcp_receipt
 #print axioms builder_pre_poll_listen_receipt
 #print axioms builder_pre_poll_connect_early_refused_receipt
