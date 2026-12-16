@@ -2,7 +2,7 @@ import IpLayer.Top.Rfc.AcquisitionCompletion
 
 /-! Extend the ordinary IP reading across steps that do not complete acquisition. -/
 
-open Aeneas Aeneas.Std
+open Aeneas Aeneas.Std fictionet_layer_ip
 open Machines Machines.Calls FictionetSpec.Ip.Host IpLayerHost RfcFormIpReading
 
 set_option autoImplicit false
@@ -156,5 +156,51 @@ theorem kept_ipCompletion_lift_step {hosts : Whole.Hosts}
     exact appendReads extended.up (liftIpTold_matches up)
   · rw [downs_append, Rfc.madeDown, List.flatMap_append, liftIpEvent_downs]
     exact appendReads extended.down down
+
+section Replay
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+theorem ipRelHosts_kept
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {log : List Whole.Ev} {calls : List IpEv}
+    (live : IpRelHosts mem hosts c₀ e4 g4 g6 ct ip log calls) :
+    Kept (Whole.whole hosts ipChoices) ipReading log calls := by
+  obtain ⟨_, _, _, _, related⟩ := live
+  exact related.kept
+
+theorem ipRfcWithCompletion_clock (hosts : Whole.Hosts) (log : List Whole.Ev) (now : U64) :
+    (ipRfcWithCompletion hosts ipChoices).clock log now =
+      (Whole.whole hosts ipChoices).clock log now := by
+  simp only [Rfc.clock, ipRfcWithCompletion_latest]
+
+/-- Exact extension when the suffix takes no upper acquisition command.
+The native readback rules out those events without an extra premise about its log. -/
+theorem ipRelWithCompletion_replay
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {ip written : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {log events : List Whole.Ev} {calls : List IpEvWithCompletion} {step : List IpEv}
+    (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls)
+    (reached : IpRelHosts mem hosts c₀ e4 g4 g6 ct written (log ++ events)
+      (calls.filterMap forgetIpUnitEvent ++ step))
+    (ordinary : ∀ enabled, .setAcquiring4 enabled ∉
+      tookAbove ipReading (calls.filterMap forgetIpUnitEvent) step) :
+    IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written (log ++ events)
+      (calls ++ step.map liftIpEvent) := by
+  have before := ipRelHosts_kept live.1
+  have after := ipRelHosts_kept reached
+  have noAcquisition : ∀ enabled, .setAcquiring4 enabled ∉ events := by
+    intro enabled member
+    apply ordinary enabled
+    rw [← (before.step after).2.1]
+    exact List.mem_flatMap.mpr ⟨.setAcquiring4 enabled, member, by simp [Whole.whole, Rfc.ofSteps]⟩
+  refine ⟨?_, kept_ipCompletion_lift_step live.2 before after noAcquisition⟩
+  rw [forgetIpUnitEvent_append_lift]
+  exact reached
+
+end Replay
 
 end IpLayerTop
