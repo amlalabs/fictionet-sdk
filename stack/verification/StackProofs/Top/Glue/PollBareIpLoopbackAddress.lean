@@ -27,7 +27,8 @@ private theorem addr4_head : Slice.index_usize addr4Slice 0#usize = ok bareIpLoo
   have correct : x = bareIpLoopbackCidr := get
   rwa [correct] at read
 
-private theorem addr4_first_byte : (bareIpLoopbackCidr.address >>> 24#i32 : Result U32) = ok 192#u32 := by
+theorem bare_ip_loopback_addr4_first_byte :
+    (bareIpLoopbackCidr.address >>> 24#i32 : Result U32) = ok 192#u32 := by
   obtain ⟨x, run, value, _⟩ := Library.ok_of_spec
     (U32.ShiftRight_IScalar_spec bareIpLoopbackCidr.address 24#i32 (by decide) (by decide))
   have exactByte : x = 192#u32 := UScalar.eq_of_val_eq (value.trans (by decide))
@@ -52,7 +53,7 @@ private theorem addr4_valid (R MB : Usize) :
   have first : Ip.addrs_valid_loop0 addr4Slice true 0#usize = ok true := by
     rw [Ip.addrs_valid_loop0]
     simp only [addr4_size, show (0#usize : Usize) < 1#usize by decide, decide_true, Bool.and_true,
-      ↓reduceIte, addr4_head, Std.bind_ok, addr4_first_byte,
+      ↓reduceIte, addr4_head, Std.bind_ok, bare_ip_loopback_addr4_first_byte,
       show ¬ bareIpLoopbackCidr.prefix > 32#u8 by decide,
       show (192#u32 : U32) ≠ 0#u32 by decide, show (192#u32 : U32) ≠ 127#u32 by decide,
       show ¬ (192#u32 : U32) ≥ 224#u32 by decide, decide_false, Bool.or_self, Bool.false_eq_true,

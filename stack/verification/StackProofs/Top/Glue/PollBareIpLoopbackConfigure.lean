@@ -67,6 +67,15 @@ private structure FreshBareIpStack (s : Stack R0 MB0) : Prop where
   sixGateway : s.ip.host.six.gateway = 0#u128
   sixRouter : s.ip.host.six.router = 0#u128
 
+/-- The IPv4 send state installed by configuration on the bare-IP loopback. -/
+structure BareIpLoopbackIpv4Ready (h : StackHost R0 MB0) : Prop where
+  addressCount : h.v4_len = 1#usize
+  address : h.v4.val[0]? = some bareIpLoopbackCidr
+  config : h.config = initStackIpConfig 1500#usize true
+  lastRoute : h.last4 = (0#u32, none)
+  noPmtu : h.has_pmtu4 = false
+  payloadLimit : h.payload_max.1 = 1480#u32
+
 private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (time : time.Instant)
     (make : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ time =
@@ -154,7 +163,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       next.sizes = (1480#usize, 1460#usize) ∧
       (∃ raw : U64, next.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ∧
       next.link.owed_up_len = 0#usize ∧ next.last_now < next.link_due ∧
-      next.ip.host.six.changes = next.generation := by
+      next.ip.host.six.changes = next.generation ∧ BareIpLoopbackIpv4Ready next.ip.host := by
   have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
   have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
   have routing : bareIpLoopbackAddressing.routing = Routing.NONE := by
@@ -204,6 +213,31 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     change configuredIp.host.v6_len = _; rw [applyConfig.outEq]; exact fresh.host6Empty
   have head : beforeCopy.ip.host.v4.val[0]? = some bareIpLoopbackCidr := by
     change configuredIp.host.v4.val[0]? = _; rw [applyConfig.outEq]; exact hostHead
+  have ipReady : BareIpLoopbackIpv4Ready beforeCopy.ip.host := by
+    have payloadCall : payload_limits 1500#usize = ok (1480#u32, 1460#u32) := by
+      obtain ⟨lim, run, read4, read6⟩ := Library.ok_of_spec
+        (IpLayerHost.payload_limits_spec 1500#usize (by decide) (by decide))
+      have val4 : lim.1 = 1480#u32 := UScalar.eq_of_val_eq read4
+      have val6 : lim.2 = 1460#u32 := UScalar.eq_of_val_eq read6
+      exact run.trans (congrArg ok (Prod.ext val4 val6))
+    have limit := applyConfig.payload4Call
+    change payload_limits s.ip.host.config.mtu = _ at limit
+    have mtu : s.ip.host.config.mtu = 1500#usize := by rw [fresh.config]; rfl
+    rw [mtu, payloadCall] at limit
+    have p4 := congrArg Prod.fst (Result.ok_injective limit).symm
+    refine ⟨one, head, ?_, ?_, ?_, ?_⟩
+    · change configuredIp.host.config = _
+      rw [applyConfig.outEq]
+      exact fresh.config
+    · change configuredIp.host.last4 = _
+      rw [applyConfig.outEq]
+      rfl
+    · change configuredIp.host.has_pmtu4 = _
+      rw [applyConfig.outEq]
+      rfl
+    · change configuredIp.host.payload_max.1 = _
+      rw [applyConfig.outEq]
+      exact p4
   obtain ⟨out, copied, source4, copiedAddresses, _, _, copyIp, copyLink, _, copyNow, copiedSizes,
     sixCurrent, generation⟩ :=
     bare_ip_loopback_copy_address beforeCopy one sixEmpty head
@@ -247,7 +281,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) bareIpLoopbackAddressing.v4
       { «end» := 1#usize } = ok v4 := by
     rwa [n4] at addressPrefix
-  refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [StackEffect.configure_eq, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
@@ -303,6 +337,9 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     simpa only [next, due, arpDue, lt_irrefl, ↓reduceIte] using notDue
   · dsimp only [next]
     split <;> exact sixCurrent.symm
+  · have ready : BareIpLoopbackIpv4Ready out.ip.host := by rw [copyIp]; exact ipReady
+    dsimp only [next]
+    split <;> exact ready
 
 /-- The bare-IP loopback's actual public constructor and configuration
 install its single local IPv4 source for subsequent UDP synchronization. -/
@@ -321,15 +358,15 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
       next.now = stamp ∧ next.changed = false ∧
       (∃ raw : U64, next.stack.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ∧
       next.stack.link.owed_up_len = 0#usize ∧ next.stack.last_now < next.stack.link_due ∧
-      next.stack.ip.host.six.changes = next.stack.generation := by
+      next.stack.ip.host.six.changes = next.stack.generation ∧ BareIpLoopbackIpv4Ready next.stack.ip.host := by
   obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
   obtain ⟨stack, setup, localSource, medium, one, head, copiedHead, limits, generation,
-    noNotices, notDue, sixCurrent⟩ :=
+    noNotices, notDue, sixCurrent, ready⟩ :=
     bare_ip_loopback_stack_configure s.stack (bare_ip_loopback_fresh s sources ports stamp make mtu)
   refine ⟨s, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack },
     make, ?_, rfl, mtu, localSource, medium, one, head, copiedHead, limits,
     (iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp s make).nowEq, rfl, generation,
-    noNotices, notDue, sixCurrent⟩
+    noNotices, notDue, sixCurrent, ready⟩
   unfold iface.InterfaceOf.configure
   exact thenOk setup rfl
 
