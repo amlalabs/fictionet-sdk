@@ -100,6 +100,31 @@ theorem applyIpRoutesCall_keeps_ipEgressMtu
     IpEgressMtu mtu after := by
   have frame := applyIpRoutesCall_preserves_aux bounds liveOwed run
   cases call with
+  | takeRedirect4 now =>
+    unfold applyIpRoutesCall Host.take_redirect4 at run
+    obtain ⟨⟨_, _⟩, took, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    split at took
+    · obtain ⟨_, _, took⟩ := Library.bind_ok_inv took
+      cases Library.ok_inj took
+      exact start.of_preserved_fields frame rfl
+    · cases Library.ok_inj took
+      exact start
+  | keepRedirect4 now learned =>
+    obtain ⟨next, kept, same⟩ := keep_redirect4_answers bounds now learned
+    simp only [applyIpRoutesCall, kept, Std.bind_ok] at run
+    cases Library.ok_inj run
+    rcases same with rfl | ⟨_, rfl⟩
+    · exact start
+    · exact start.of_preserved_fields frame rfl
+  | recheckOwedV4 now =>
+    unfold applyIpRoutesCall at run
+    obtain ⟨next, recheck, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    have same := (IpLayerDropTo.native_revalidate_owed_of_run (StackEffect.Tx.ipMem R MB)
+      bounds.memLaws now .V4 owed liveOwed bounds.icmpCountHalf recheck).2.1
+    have payload := congrArg fictionet_layer_ip.Host.payload_max same
+    exact start.of_preserved_fields frame payload
   | clearAddrs4 =>
     cases Library.ok_inj run
     exact start.of_preserved_fields frame rfl
@@ -143,7 +168,7 @@ theorem ipConfigRel_egressMtu_routesStep
   intro ip log history call state
   obtain ⟨q, owed, body⟩ := state.1
   obtain ⟨after, events, native, related⟩ :=
-    applyIpRoutesCall_ipRoutesStep_unconditional hosts ctor ip log history call state.1
+    applyIpRoutesCall_ipRoutesStep hosts ctor ip log history call state.1
   exact ⟨after, events, native, related,
     applyIpRoutesCall_keeps_ipEgressMtu body.bounds body.live_owed state.2 native⟩
 

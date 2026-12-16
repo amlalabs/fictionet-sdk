@@ -87,7 +87,8 @@ theorem IpConfigRel.takeRedirect4_step {hosts : Whole.Hosts} {ctor : Whole.State
       b.mtu6Ge, b.mtu6Le, b.icmpCountHalf⟩) (fun frames owes => ⟨frames, owes⟩)⟩
 
 /-- Putting a Redirect back answers, and writes only the Redirect's own fields. -/
-theorem keep_redirect4_answers {ip : StackDriven.IpState R MB} (bounds : IpLiveBounds ip) (now : U64)
+theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState R MB}
+    (bounds : IpLiveBounds ip floor) (now : U64)
     (learned : Option Redirect4) :
     ∃ after, Host.keep_redirect4 (StackEffect.Tx.ipMem R MB) ip.host now learned = ok after ∧
       (after = ip.host ∨ ∃ r : Redirect4, after = { ip.host with
@@ -106,7 +107,10 @@ theorem keep_redirect4_answers {ip : StackDriven.IpState R MB} (bounds : IpLiveB
       (StackEffect.Tx.ipMem R MB) ip.host.config _ [] [] [] ip.host _ read fits rfl r.gateway)
     obtain ⟨wide, hWide, _⟩ := Library.ok_of_spec
       (broadcast_hop4_spec (StackEffect.Tx.ipMem R MB) ip.host _ read fits r.gateway)
-    obtain ⟨_, _, hop⟩ := ip_next_hop4_live_lookup bounds r.source r.destination r.tos now
+    obtain ⟨_, _, routed⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem R MB) ip.host _
+      ip.host.routes4.to_slice read fits rfl r.source r.destination r.tos now
+    obtain ⟨next, hop, -⟩ := Library.ok_of_spec routed
+    clear routed
     unfold Host.keep_redirect4
     simp only [hSends, hNear, hWide, hop, bind_ok]
     cases sends
@@ -116,7 +120,6 @@ theorem keep_redirect4_answers {ip : StackDriven.IpState R MB} (bounds : IpLiveB
     cases wide
     swap
     · exact ⟨ip.host, by simp, .inl rfl⟩
-    generalize hop4WithStatic _ _ _ _ _ _ _ = next
     by_cases same : r.router = next
     · refine ⟨_, ?_, .inr ⟨r, rfl⟩⟩
       rw [← same]

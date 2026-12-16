@@ -416,13 +416,13 @@ theorem ipConfigPollRel_acquireStep (R MB : Usize)
     using rel'
 
 /-- Unconditional `IpRoutesStep` for all 6 `applyIpRoutesCall` constructors on
-`IpConfigPollRel` (reusing `applyIpRoutesCall_ipRoutesStep_unconditional`). -/
+`IpConfigPollRel` (reusing `applyIpRoutesCall_ipRoutesStep`). -/
 theorem ipConfigPollRel_ipRoutesStep_unconditional (R MB : Usize)
     (hosts : Whole.Hosts) (ctor : Whole.State → Prop) :
     IpRoutesStep (applyIpRoutesCall (R := R) (MB := MB)) (fun _ => none)
       (IpConfigPollRel (R := R) (MB := MB) hosts ctor) := by
   intro ip g₂ h₂ ic rel
-  exact applyIpRoutesCall_ipRoutesStep_unconditional hosts ctor ip g₂
+  exact applyIpRoutesCall_ipRoutesStep hosts ctor ip g₂
     (h₂.map pollIpEvToControl) ic rel
 
 /-- Lift full-commit `stack_configure_post_commit_fields` directly onto
