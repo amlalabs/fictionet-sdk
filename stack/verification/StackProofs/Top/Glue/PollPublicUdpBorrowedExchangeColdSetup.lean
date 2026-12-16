@@ -67,6 +67,7 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
     {tcpHost : AppBorrowTcpHost} {udpState : AppBorrowUdpState} {ss : AppBorrowSockets}
     (start : StandardBorrowedSocketStartBeforeSync id tcpKey udpKey tcpHost udpState ss)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
+    (distinctPorts : portA ≠ portB)
     (ip : Array U8 4#usize) (remoteValid : core.num.U32.from_be_bytes ip ≠ 0#u32)
     (data out : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
     ∃ (hA hB : sockets.UdpHandle) (s₁ s₂ s₃ s₄ s₅ : AppBorrowSockets)
@@ -228,14 +229,6 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       rw [start.udpRows]; exact mkSlice2_set_opt_0 concreteEmptySocket concreteEmptySocket rowA0
     have hRun : sockets.udp_calls.UdpSockets.bind borrowUdpSockMem s₂.udp hA { address := none, port := portA } =
         ok (.Ok (), s₃.udp) := by
-      unfold sockets.udp_calls.UdpSockets.bind
-      apply thenOk (hRowOfA ss.udp.udp)
-      simp only [nonzeroA, ↓reduceIte]
-      apply thenOk hM0
-      change (if concreteEmptySocket.port != 0#u16 then _ else _) = _
-      have hPort0 : (concreteEmptySocket.port != 0#u16) = false := by decide
-      rw [hPort0]; simp only [Bool.false_eq_true, ↓reduceIte]
-      apply thenOk (hBindRow portA nonzeroA).1
       have hChk : Socket.check_source bMetaRead bMetaWrite bPayRead bPayWrite borrowUdpMem.AddressListInst
           { concreteEmptySocket with port := portA } s₂.udp.udp.source4 s₂.udp.udp.source6 s₂.udp.udp.addresses =
           ok rowA0 := by
@@ -244,10 +237,28 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
           ok rowA0
         rw [start.udpSource4, start.udpSource6]
         exact (hBindRow portA nonzeroA).2
-      apply thenOk hChk
-      change ok ((core.result.Result.Ok () : core.result.Result Unit sockets.udp.BindError),
-        { s₂.udp with udp := { s₂.udp.udp with rows := s₂.udp.udp.rows.set_opt 0#usize (some rowA0) } }) = _
-      rw [hSetR0]
+      have values : s₂.udp.udp.rows = mkSlice [concreteEmptySocket, concreteEmptySocket] (by simp) := by
+        change ss.udp.udp.rows = _
+        rw [start.udpRows]
+        rfl
+      have count : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count s₂.udp.udp.rows = ok 2#usize := by
+        rw [values]
+        exact borrow_rows_count2 concreteEmptySocket concreteEmptySocket
+      have row0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₂.udp.udp.rows 0#usize = ok (some concreteEmptySocket) := by
+        rw [values]
+        exact borrow_rows_get0 concreteEmptySocket concreteEmptySocket
+      have row1 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₂.udp.udp.rows 1#usize = ok (some concreteEmptySocket) := by
+        rw [values]
+        exact borrow_rows_get1 concreteEmptySocket concreteEmptySocket
+      have apart : Udp.port_overlaps borrowUdpMem s₂.udp.udp ⟨none, portA, none⟩ = ok false := by
+        simpa [concreteEmptySocket] using
+          (udp_two_rows_wildcard_overlap borrowUdpMem count row0 row1
+            (show concreteEmptySocket.port = 0#u16 from rfl) (Or.inr rfl)
+            (port := portA))
+      have bound := udpSockets_checked_wildcard_fixed_bind (udp := borrowUdpSockMem)
+        (hRowOfA ss.udp.udp) row0 rfl nonzeroA apart hM0 (hBindRow portA nonzeroA).1 hChk
+      rw [hSetR0] at bound
+      exact bound
     unfold borrowedUdpBind
     exact thenOk (a := (s₂.udp, fun udp => { s₂ with udp })) rfl (thenOk hRun rfl)
   have hBindB : borrowedUdpBind s₃ hB portB = ok (.Ok (), s₄) := by
@@ -259,14 +270,6 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       mkSlice2_set_opt_1 rowA0 concreteEmptySocket rowB0
     have hRun : sockets.udp_calls.UdpSockets.bind borrowUdpSockMem s₃.udp hB { address := none, port := portB } =
         ok (.Ok (), s₄.udp) := by
-      unfold sockets.udp_calls.UdpSockets.bind
-      apply thenOk (hRowOfB _)
-      simp only [nonzeroB, ↓reduceIte]
-      apply thenOk hM1
-      change (if concreteEmptySocket.port != 0#u16 then _ else _) = _
-      have hPort0 : (concreteEmptySocket.port != 0#u16) = false := by decide
-      rw [hPort0]; simp only [Bool.false_eq_true, ↓reduceIte]
-      apply thenOk (hBindRow portB nonzeroB).1
       have hChk : Socket.check_source bMetaRead bMetaWrite bPayRead bPayWrite borrowUdpMem.AddressListInst
           { concreteEmptySocket with port := portB } s₃.udp.udp.source4 s₃.udp.udp.source6 s₃.udp.udp.addresses =
           ok rowB0 := by
@@ -275,10 +278,25 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
           ok rowB0
         rw [start.udpSource4, start.udpSource6]
         exact (hBindRow portB nonzeroB).2
-      apply thenOk hChk
-      change ok ((core.result.Result.Ok () : core.result.Result Unit sockets.udp.BindError),
-        { s₃.udp with udp := { s₃.udp.udp with rows := s₃.udp.udp.rows.set_opt 1#usize (some rowB0) } }) = _
-      rw [hSetR1]
+      have values : s₃.udp.udp.rows = mkSlice [rowA0, concreteEmptySocket] (by simp) := rfl
+      have count : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.count s₃.udp.udp.rows = ok 2#usize := by
+        rw [values]
+        exact borrow_rows_count2 rowA0 concreteEmptySocket
+      have row0 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₃.udp.udp.rows 0#usize = ok (some rowA0) := by
+        rw [values]
+        exact borrow_rows_get0 rowA0 concreteEmptySocket
+      have row1 : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s₃.udp.udp.rows 1#usize = ok (some concreteEmptySocket) := by
+        rw [values]
+        exact borrow_rows_get1 rowA0 concreteEmptySocket
+      have apart : Udp.port_overlaps borrowUdpMem s₃.udp.udp ⟨none, portB, none⟩ = ok false := by
+        simpa [rowA0, concreteEmptySocket, distinctPorts] using
+          (udp_two_rows_wildcard_overlap borrowUdpMem count row0 row1
+            (show concreteEmptySocket.port = 0#u16 from rfl) (Or.inl ⟨rfl, rfl⟩)
+            (port := portB))
+      have bound := udpSockets_checked_wildcard_fixed_bind (udp := borrowUdpSockMem)
+        (hRowOfB _) row1 rfl nonzeroB apart hM1 (hBindRow portB nonzeroB).1 hChk
+      rw [hSetR1] at bound
+      exact bound
     unfold borrowedUdpBind
     exact thenOk (a := (s₃.udp, fun udp => { s₃ with udp })) rfl (thenOk hRun rfl)
   -- Cold lower-layer `Udp.call .Send` always refuses with `DoesNotFit` on `s₄.udp.udp`.
