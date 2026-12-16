@@ -20,7 +20,8 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 /-- The fresh data planner consumes the exact native plan and build results
 on the same selected row. At time zero it keeps the row and does not enter
 idle restart or the retransmission branch. -/
-theorem loopback_echo_six_bytes_plan_row
+theorem loopback_echo_six_bytes_plan_row_window
+    (window : U16)
     (row : LoopbackTcpRow) (sendSeq : U64) (key : Array U8 32#usize) (previous : output.Built)
     (state : row.incarnation.state = .Established) (now : row.now = 0#u64)
     (sendMax : row.incarnation.send.max = sendSeq)
@@ -28,12 +29,12 @@ theorem loopback_echo_six_bytes_plan_row
       ok (.Segment { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }))
     (buildRun : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
       output.Conn.build bRef bMut eRef eMut row plan =
-        ok (some { plan := plan, header := 20#usize, window := 8192#u16 })) :
+        ok (some { plan := plan, header := 20#usize, window := window })) :
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    let built : output.Built := { plan := plan, header := 20#usize, window := window }
     plan_row bRef bMut eRef eMut row key previous 0#u64 = ok (1#u8, row, built) := by
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-  let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+  let built : output.Built := { plan := plan, header := 20#usize, window := window }
   change plan_row bRef bMut eRef eMut row key previous 0#u64 = ok (1#u8, row, built)
   have syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false := by
     unfold user.Conn.syn_unsent
@@ -65,9 +66,25 @@ theorem loopback_echo_six_bytes_plan_row
   have eta : ({ row with now := row.now } : LoopbackTcpRow) = row := by cases row; rfl
   rw [eta, buildNative, Std.bind_ok]
 
+/-- The original full receive-window specialization. -/
+theorem loopback_echo_six_bytes_plan_row
+    (row : LoopbackTcpRow) (sendSeq : U64) (key : Array U8 32#usize) (previous : output.Built)
+    (state : row.incarnation.state = .Established) (now : row.now = 0#u64)
+    (sendMax : row.incarnation.send.max = sendSeq)
+    (planRun : output.Conn.plan bRef bMut eRef eMut row =
+      ok (.Segment { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }))
+    (buildRun : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+      output.Conn.build bRef bMut eRef eMut row plan =
+        ok (some { plan := plan, header := 20#usize, window := 8192#u16 })) :
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    plan_row bRef bMut eRef eMut row key previous 0#u64 = ok (1#u8, row, built) :=
+  loopback_echo_six_bytes_plan_row_window 8192#u16 row sendSeq key previous state now sendMax planRun buildRun
+
 /-- The actual offer from the selected row picks the prepared six-byte
 segment; the native row writeback restores the exact rows of the reached host. -/
-theorem loopback_echo_six_bytes_prepare_row
+theorem loopback_echo_six_bytes_prepare_row_window
+    (window : U16)
     (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize) (sendSeq : U64)
     (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
     (borrow : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut host.rows slot =
@@ -76,14 +93,14 @@ theorem loopback_echo_six_bytes_prepare_row
     (clock : host.clock = 0#u64) (state : row.incarnation.state = .Established)
     (wake : row.incarnation.timers.wake = seq.FAR) (reset : row.reset = .None) (owes : row.owes = true)
     (planned : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-      let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+      let built : output.Built := { plan := plan, header := 20#usize, window := window }
       plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, built)) :
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    let built : output.Built := { plan := plan, header := 20#usize, window := window }
     Tcp.offer vecTcpMemory host slot 0#u64 =
       ok (some 26#usize, { host with prepared := .Row slot, built := built }) := by
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-  let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+  let built : output.Built := { plan := plan, header := 20#usize, window := window }
   have wakeInactive : TcpLayerTier1.offerWakeActive row = false := by
     simp [TcpLayerTier1.offerWakeActive, wake, state]
   have eta : ({ row with owes := true, reset := .None } : LoopbackTcpRow) = row := by
@@ -113,7 +130,27 @@ theorem loopback_echo_six_bytes_prepare_row
     Bool.false_eq_true]
   rw [length, Std.bind_ok, restore]
 
+/-- The original full receive-window specialization. -/
+theorem loopback_echo_six_bytes_prepare_row
+    (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize) (sendSeq : U64)
+    (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
+    (borrow : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut host.rows slot =
+      ok (some row, put))
+    (restore : put (some row) = host.rows)
+    (clock : host.clock = 0#u64) (state : row.incarnation.state = .Established)
+    (wake : row.incarnation.timers.wake = seq.FAR) (reset : row.reset = .None) (owes : row.owes = true)
+    (planned : let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+      let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+      plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, built)) :
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    Tcp.offer vecTcpMemory host slot 0#u64 =
+      ok (some 26#usize, { host with prepared := .Row slot, built := built }) :=
+  loopback_echo_six_bytes_prepare_row_window 8192#u16 host row slot sendSeq put borrow restore clock state wake reset owes planned
+
+#print axioms loopback_echo_six_bytes_plan_row_window
 #print axioms loopback_echo_six_bytes_plan_row
+#print axioms loopback_echo_six_bytes_prepare_row_window
 #print axioms loopback_echo_six_bytes_prepare_row
 
 end StackGlue.Poll

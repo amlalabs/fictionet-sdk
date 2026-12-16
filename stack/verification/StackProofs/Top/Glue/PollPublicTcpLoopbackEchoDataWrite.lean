@@ -19,11 +19,16 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- The six-byte loopback data segment, with its exact native wire fields. -/
-def loopbackEchoDataOutgoing (localPort remotePort : U16) (pos ack : U32) :
+def loopbackEchoDataOutgoingWindow (localPort remotePort : U16) (pos ack : U32) (window : U16) :
     fictionet_proto_tcp.segment.Outgoing :=
   { source_port := localPort, destination_port := remotePort,
     sequence := pos, acknowledgment := ack, flags := arrive.ACK ||| arrive.PSH,
-    window := 8192#u16, urgent := 0#u16, options := TcpLayerSegmentOut.estSummary none }
+    window := window, urgent := 0#u16, options := TcpLayerSegmentOut.estSummary none }
+
+/-- The original first data segment advertises the entire receive buffer. -/
+def loopbackEchoDataOutgoing (localPort remotePort : U16) (pos ack : U32) :
+    fictionet_proto_tcp.segment.Outgoing :=
+  loopbackEchoDataOutgoingWindow localPort remotePort pos ack 8192#u16
 
 private theorem echo_prefix_of_ring
     (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
@@ -48,8 +53,9 @@ private theorem echo_prefix_of_ring
 
 /-- The actual native writer uses all six queued octets, returning the exact
 26-byte TCP encoding for the reached endpoints and wire sequence numbers. -/
-theorem loopback_echo_six_bytes_write_fast
+theorem loopback_echo_six_bytes_write_window
     {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (window : U16)
     (endsRead : row.incarnation.ends =
       { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
         local_port := localPort, remote_port := remotePort })
@@ -67,20 +73,20 @@ theorem loopback_echo_six_bytes_write_fast
     (out : Slice U8) (outLen : out.length = 26) :
     let queued := { row with owes := true, send_buffer := tx }
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    let built : output.Built := { plan := plan, header := 20#usize, window := window }
     ∃ pos ack out',
       seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
       output.Conn.write bRef bMut eRef eMut queued built out = ok (true, out') ∧ out'.length = 26 ∧
       TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-        (TcpSegmentRfc.segOf (loopbackEchoDataOutgoing localPort remotePort pos ack) [] loopbackEchoPayload.val) := by
+        (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow localPort remotePort pos ack window) [] loopbackEchoPayload.val) := by
   let queued := { row with owes := true, send_buffer := tx }
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-  let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+  let built : output.Built := { plan := plan, header := 20#usize, window := window }
   let net := fictionet_proto_tcp.segment.Network.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   obtain ⟨pos, posWire, _⟩ := TcpEffect.wire_exists sendSeq
   obtain ⟨ack, ackWire, _⟩ := TcpEffect.wire_exists recvNext
-  let outgoing := loopbackEchoDataOutgoing localPort remotePort pos ack
+  let outgoing := loopbackEchoDataOutgoingWindow localPort remotePort pos ack window
   obtain ⟨⟨hdr, putHdr⟩, sliceHdr, _, hdrLen, putHdrVal⟩ := Library.ok_of_spec
     (core.slice.index.SliceIndexRangeToUsizeSlice.index_mut.step_spec { «end» := 20#usize } out
       (by simp [outLen]))
@@ -107,12 +113,12 @@ theorem loopback_echo_six_bytes_write_fast
     exact Library.ok_inj (maxRun.symm.trans concrete)
   obtain ⟨sum, hdr', beginHdr, hdr'Len⟩ :=
     TcpLayerSegmentOut.begin_established_total row.incarnation.tx_base_sum row.incarnation.tx_max_len
-      localPort remotePort pos ack (arrive.ACK ||| arrive.PSH) 8192#u16 none hdr 6#usize
+      localPort remotePort pos ack (arrive.ACK ||| arrive.PSH) window none hdr 6#usize
       baseBound (by rw [maxField]; decide) hdrLen20 (by rw [hdrLen20, maxField]; decide)
   have hdr'Len20 : hdr'.length = 20 := hdr'Len.trans hdrLen20
   obtain ⟨_, hdr'Val, holds⟩ := TcpLayerSegmentOut.begin_established_spec net
     row.incarnation.tx_base_sum pc row.incarnation.tx_max_len localPort remotePort pos ack
-    (arrive.ACK ||| arrive.PSH) 8192#u16 none hdr 6#usize sum hdr' pcRun base maxRun beginHdr
+    (arrive.ACK ||| arrive.PSH) window none hdr 6#usize sum hdr' pcRun base maxRun beginHdr
   have hdrExact : hdr'.val = TcpSegmentRfc.hdrR outgoing [] 20 := by
     rw [hdr'Val, hdrLen20]
     rfl
@@ -222,7 +228,7 @@ theorem loopback_echo_six_bytes_write_fast
         (.off stampsOff) posWire sliceHdr ?_
       change fictionet_proto_tcp.segment.begin_established row.incarnation.tx_base_sum
         row.incarnation.tx_max_len row.incarnation.ends.local_port row.incarnation.ends.remote_port pos ack
-        (arrive.ACK ||| arrive.PSH) 8192#u16 none hdr (TcpEffect.writeText built) =
+        (arrive.ACK ||| arrive.PSH) window none hdr (TcpEffect.writeText built) =
           ok (some sum, hdr')
       rw [ends, cast]
       exact beginHdr
@@ -233,11 +239,42 @@ theorem loopback_echo_six_bytes_write_fast
       exact copy
   · rw [out'Val, sealedVal, sealHdrEq, hdrExact, checkVal, payloadExact]
     have encoded := TcpSegmentRfc.encode_eq net outgoing [] [] loopbackEchoPayload.val rfl
-      (by simp [outgoing, loopbackEchoDataOutgoing, TcpLayerSegmentOut.estSummary])
-      (by simp [outgoing, loopbackEchoDataOutgoing, TcpLayerSegmentOut.estSummary_optBytesR_none]) 20
-      (by simp [outgoing, loopbackEchoDataOutgoing, TcpLayerSegmentOut.estSummary_optBytesR_none])
+      (by simp [outgoing, loopbackEchoDataOutgoingWindow, TcpLayerSegmentOut.estSummary])
+      (by simp [outgoing, loopbackEchoDataOutgoingWindow, TcpLayerSegmentOut.estSummary_optBytesR_none]) 20
+      (by simp [outgoing, loopbackEchoDataOutgoingWindow, TcpLayerSegmentOut.estSummary_optBytesR_none])
     have payloadLen : loopbackEchoPayload.val.length = 6 := loopbackEchoPayload_len
     simpa [net, outgoing, TcpSegmentRfc.hdrR, hdrLen20, hdrExact, payloadExact, payloadLen] using encoded
+
+/-- The actual native writer uses all six queued octets, returning the exact
+26-byte TCP encoding for the reached endpoints and wire sequence numbers. -/
+theorem loopback_echo_six_bytes_write_fast
+    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (endsRead : row.incarnation.ends =
+      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
+        local_port := localPort, remote_port := remotePort })
+    (baseRead : ∃ pc, fictionet_proto_tcp.segment.pseudo_const row.incarnation.ends.network = ok pc ∧
+      row.incarnation.tx_base_sum.val = pc.val + localPort.val + remotePort.val)
+    (maxRead : fictionet_proto_tcp.segment.max_segment_len row.incarnation.ends.network =
+      ok row.incarnation.tx_max_len)
+    (sendUna : row.incarnation.send.una = sendSeq) (recvNextEq : row.incarnation.recv.next = recvNext)
+    (stampsOff : row.incarnation.agreed.stamps = .Off)
+    (txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
+    (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
+    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
+    (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
+    (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
+    (out : Slice U8) (outLen : out.length = 26) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    ∃ pos ack out',
+      seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
+      output.Conn.write bRef bMut eRef eMut queued built out = ok (true, out') ∧ out'.length = 26 ∧
+      TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
+        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
+        (TcpSegmentRfc.segOf (loopbackEchoDataOutgoing localPort remotePort pos ack) [] loopbackEchoPayload.val) :=
+  loopback_echo_six_bytes_write_window 8192#u16 endsRead baseRead maxRead sendUna recvNextEq stampsOff
+    txWarm tx start len capacity wf bytes out outLen
 
 /-- The actual native writer uses all six queued octets, returning the exact
 26-byte TCP encoding for the reached endpoints and wire sequence numbers. -/
@@ -262,6 +299,7 @@ theorem loopback_echo_six_bytes_write
     est.recvNextEq est.stampsOff (by rw [est.coldMask, conn.COLD_TX_eq]; decide)
     tx start len capacity wf bytes out outLen
 
+#print axioms loopback_echo_six_bytes_write_window
 #print axioms loopback_echo_six_bytes_write_fast
 #print axioms loopback_echo_six_bytes_write
 

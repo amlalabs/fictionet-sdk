@@ -22,13 +22,14 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- The established row fields consumed by the native send bookkeeping. -/
-structure LoopbackTcpEchoSentFields (row : LoopbackTcpRow) (sendSeq recvNext : U64) : Prop where
+structure LoopbackTcpEchoSentFields (row : LoopbackTcpRow) (sendSeq recvNext : U64)
+    (window : U16 := 8192#u16) : Prop where
   seqBound : sendSeq.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val
   sendNext : row.incarnation.send.next = sendSeq
   sendMax : row.incarnation.send.max = sendSeq
   sendUna : row.incarnation.send.una = sendSeq
   recvNextEq : row.incarnation.recv.next = recvNext
-  recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192
+  recvEdge : row.incarnation.recv.edge.val = recvNext.val + window.val
   receiveShift : row.incarnation.agreed.receive_shift = 0#u8
   resend : row.incarnation.resend = .No
   idle : row.incarnation.idle = .Off
@@ -43,9 +44,9 @@ structure LoopbackTcpEchoSentFields (row : LoopbackTcpRow) (sendSeq recvNext : U
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
-theorem loopback_echo_six_bytes_sent_exact
+theorem loopback_echo_six_bytes_sent_window
     {row : LoopbackTcpRow} {sendSeq recvNext : U64}
-    (est : LoopbackTcpEchoSentFields row sendSeq recvNext)
+    (window : U16) (est : LoopbackTcpEchoSentFields row sendSeq recvNext window)
     (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
       (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
       (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
@@ -53,7 +54,7 @@ theorem loopback_echo_six_bytes_sent_exact
     (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
     let queued := { row with owes := true, send_buffer := tx }
     let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    let built : output.Built := { plan := plan, header := 20#usize, window := window }
     ∃ endSeq sent,
       output.Conn.sent bRef bMut eRef eMut queued built 0#u64 = ok sent ∧
       endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
@@ -67,7 +68,7 @@ theorem loopback_echo_six_bytes_sent_exact
       sent.owes = decide (endSeq = row.incarnation.send.iss) := by
   let queued := { row with owes := true, send_buffer := tx }
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
-  let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+  let built : output.Built := { plan := plan, header := 20#usize, window := window }
   have val6 : (6#u64).val = 6 := rfl
   have sendBound := est.seqBound
   obtain ⟨endSeq, endRun, endVal⟩ := Library.ok_of_spec
@@ -105,32 +106,38 @@ theorem loopback_echo_six_bytes_sent_exact
   have preNext : pre.incarnation.send.next = endSeq := nextSent
   have preMax : pre.incarnation.send.max = endSeq := maxSent
   have preUna : pre.incarnation.send.una = sendSeq := karnUna
-  have shift : core.convert.num.FromU64U16.from 8192#u16 <<< pre.incarnation.agreed.receive_shift =
-      ok 8192#u64 := by
+  let advertised := UScalar.cast .U64 window
+  have advertisedVal : advertised.val = window.val := by
+    unfold advertised
+    rw [UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (lt_trans window.hBounds (by decide))
+  have shift : core.convert.num.FromU64U16.from window <<< pre.incarnation.agreed.receive_shift =
+      ok advertised := by
     have scale : pre.incarnation.agreed.receive_shift = 0#u8 := by
       change karn.incarnation.agreed.receive_shift = 0#u8
       rw [karnInc]
       exact est.receiveShift
-    have cast : core.convert.num.FromU64U16.from 8192#u16 = 8192#u64 :=
-      UScalar.eq_of_val_eq (by change (UScalar.cast .U64 8192#u16).val = 8192; rw [UScalar.cast_val_eq]; decide)
+    have cast : core.convert.num.FromU64U16.from window = advertised := rfl
     rw [cast, scale]
     obtain ⟨v, run, val, _⟩ := Library.ok_of_spec
-      (UScalar.ShiftLeft_spec 8192#u64 0#u8 (UScalar.size .U64) (by decide) rfl)
-    rwa [show v = 8192#u64 from UScalar.eq_of_val_eq (by
+      (UScalar.ShiftLeft_spec advertised 0#u8 (UScalar.size .U64) (by decide) rfl)
+    rwa [show v = advertised from UScalar.eq_of_val_eq (by
+      have zero : (0#u8 : U8).val = 0 := rfl
+      rw [val, zero, Nat.shiftLeft_zero]
       have size : UScalar.size .U64 = 2 ^ 64 := by simp only [UScalar.size, UScalarTy.numBits]
-      rw [val, size]; decide)] at run
-  have receiveEdge : pre.incarnation.recv.next + 8192#u64 = ok pre.incarnation.recv.edge := by
-    change karn.incarnation.recv.next + 8192#u64 = ok karn.incarnation.recv.edge
+      rw [size]
+      exact Nat.mod_eq_of_lt advertised.hBounds)] at run
+  have receiveEdge : pre.incarnation.recv.next + advertised = ok pre.incarnation.recv.edge := by
+    change karn.incarnation.recv.next + advertised = ok karn.incarnation.recv.edge
     rw [karnRecvNext, karnRecvEdge]
     have edge := est.recvEdge
-    have valRoom : (8192#u64).val = 8192 := rfl
     have edgeMax := row.incarnation.recv.edge.hBounds
     obtain ⟨result, run, val⟩ := Library.ok_of_spec
-      (U64.add_spec (x := recvNext) (y := 8192#u64) (by
+      (U64.add_spec (x := recvNext) (y := advertised) (by
         change row.incarnation.recv.edge.val < 2 ^ UScalarTy.U64.numBits at edgeMax
-        rw [U64.max_eq]; simp only [UScalarTy.numBits] at edgeMax; omega))
-    rwa [show result = row.incarnation.recv.edge from UScalar.eq_of_val_eq (by rw [val, edge, valRoom])] at run
-  have offered : arrive.Conn.offered bRef bMut eRef eMut pre 8192#u16 = ok pre := by
+        rw [U64.max_eq, advertisedVal]; simp only [UScalarTy.numBits] at edgeMax; omega))
+    rwa [show result = row.incarnation.recv.edge from UScalar.eq_of_val_eq (by rw [val, edge, advertisedVal])] at run
+  have offered : arrive.Conn.offered bRef bMut eRef eMut pre window = ok pre := by
     have maxEdge : seq.max64 pre.incarnation.recv.edge pre.incarnation.recv.edge =
         ok pre.incarnation.recv.edge := by rw [max64_eq]; simp [greater]
     have eq : { pre with incarnation := { pre.incarnation with
@@ -138,7 +145,7 @@ theorem loopback_echo_six_bytes_sent_exact
       have recvEq : { pre.incarnation.recv with edge := pre.incarnation.recv.edge } =
           pre.incarnation.recv := by cases pre.incarnation.recv; rfl
       rw [recvEq]
-    have native := (offered_effect bRef bMut eRef eMut pre 8192#u16 _).2
+    have native := (offered_effect bRef bMut eRef eMut pre window _).2
       (.offered shift receiveEdge maxEdge)
     rwa [eq] at native
   let largest := greater pre.incarnation.send_cold.largest_flight_segment 6#u64
@@ -235,7 +242,7 @@ theorem loopback_echo_six_bytes_sent_exact
   have nativeTail : SentTailRun bRef bMut eRef eMut sent6 0#u64 false changed (sentFinalRow sent9 false) :=
     .mk noUnsent (.no_arm noPersist) (.off rfl) settleRun (.no_unsent (by decide))
   have noSynFin : sentSynFin plan = 0#u8 := by unfold sentSynFin; dsimp only [plan]; unfold arrive.SYN arrive.FIN arrive.ACK arrive.PSH; decide
-  have ackRun : SentAckRun bRef bMut eRef eMut karn plan 8192#u16 endSeq
+  have ackRun : SentAckRun bRef bMut eRef eMut karn plan window endSeq
       queued.incarnation.send.max queued.flight false pre (sentAckTimerChanged karn false) := by
     refine .ack ?_ ?_ offered
     · dsimp only [plan]
@@ -396,6 +403,31 @@ theorem loopback_echo_six_bytes_sent_exact
   obtain ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent⟩ := common
   exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed⟩
 
+/-- The original full receive-window specialization. -/
+theorem loopback_echo_six_bytes_sent_exact
+    {row : LoopbackTcpRow} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEchoSentFields row sendSeq recvNext)
+    (initial : (row.incarnation.cold_mask &&& sentColdPayloadMask) ≠ 0#u8 →
+      (row.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
+      (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
+      row.incarnation.congestion.cwnd ≥ 1460#u64)
+    (tx : ring.Ring (alloc.vec.Vec U8)) (len : tx.len = 6#usize) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    ∃ endSeq sent,
+      output.Conn.sent bRef bMut eRef eMut queued built 0#u64 = ok sent ∧
+      endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
+      sent.incarnation.send.max = endSeq ∧ sent.incarnation.send.una = sendSeq ∧
+      sent.incarnation.state = .Established ∧ sent.flight = row.flight ∧ sent.send_buffer = tx ∧
+      sent.incarnation.ack_owed = false ∧ sent.incarnation.last_send = 0#u64 ∧
+      sent.incarnation.timers.ack = seq.FAR ∧ sent.incarnation.timers.persist = seq.FAR ∧
+      conn.Conn.unsent bRef bMut eRef eMut sent = ok 0#u64 ∧
+      sent.incarnation.timers.retransmit =
+        (if row.incarnation.ecn.timer_hold then seq.FAR else rtoMs row) ∧
+      sent.owes = decide (endSeq = row.incarnation.send.iss) :=
+  loopback_echo_six_bytes_sent_window 8192#u16 est initial tx len
+
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
@@ -451,6 +483,7 @@ theorem loopback_echo_six_bytes_sent
     owed, last, ack, persist, unsent, _, _⟩ := loopback_echo_six_bytes_sent_with_timers est tx len
   exact ⟨endSeq, sent, native, endVal, next, max, una, state, flight, buffer, owed, last, ack, persist, unsent⟩
 
+#print axioms loopback_echo_six_bytes_sent_window
 #print axioms loopback_echo_six_bytes_sent_exact
 #print axioms loopback_echo_six_bytes_sent_with_timers
 #print axioms loopback_echo_six_bytes_sent
