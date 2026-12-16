@@ -142,7 +142,9 @@ theorem PublicRouteSequence.of_poll_sequence
   unchanged route-table limits, exact effective route lengths capped by both
   requested length and native capacity, exact installed IPv4/IPv6 static route
   slices, default IPv4/IPv6 routers, and installed IPv6 addresses (supporting
-  configurations that install IPv6 addresses alongside static routes);
+  configurations that install IPv6 addresses alongside static routes), the learned
+  IPv4 Redirect if it still stands (`IpCommit.stands`) and none else, every learned
+  IPv4 path MTU as it was, and no route looked up before;
 - on refused `configure` (`applied = false`): the real `InterfaceOf.configure`
   equality, full native state equality `after = before`, and unchanged
   installed IPv4/IPv6 routes;
@@ -174,13 +176,14 @@ inductive PublicRouteStepObservation
       (sixAddrsEq : after.ifaceState.stack.ip.host.six.addresses.val.take
           after.ifaceState.stack.ip.host.six.len.val =
         addressing.v6.val.take after.ifaceState.stack.ip.host.six.len.val)
-      (redirect4Cleared : after.ifaceState.stack.ip.host.redirect4_set = false ∧
-        after.ifaceState.stack.ip.host.redirect4_gw = 0#u32)
+      (redirect4Eq : IpLayerHost.redirOf after.ifaceState.stack.ip.host =
+        (commitOf before.ifaceState.stack after.ifaceState.stack).redirect
+          before.ifaceState.stack.ip.host.config (routing4Of before.ifaceState.stack.ip))
       (last4Cleared : after.ifaceState.stack.ip.host.last4 = (0#u32, none))
       (last6Cleared : after.ifaceState.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
         after.ifaceState.stack.ip.host.last6_until = core.num.U64.MAX)
-      (pmtu4Cleared : after.ifaceState.stack.ip.host.has_pmtu4 = false ∧
-        ∀ row ∈ after.ifaceState.stack.ip.host.pmtu4.val, row = NO_PMTU4) :
+      (pmtu4Kept : after.ifaceState.stack.ip.host.has_pmtu4 = before.ifaceState.stack.ip.host.has_pmtu4 ∧
+        after.ifaceState.stack.ip.host.pmtu4 = before.ifaceState.stack.ip.host.pmtu4) :
       PublicRouteStepObservation driver tcp udp before (.configure addressing true) after
   | configureRefused {before after : State} (addressing : iface.Addressing)
       (ran : iface.InterfaceOf.configure before.ifaceState addressing = ok (false, after.ifaceState))
@@ -227,13 +230,14 @@ inductive PublicRouteStepObservationExactTx
       (sixAddrsEq : after.ifaceState.stack.ip.host.six.addresses.val.take
           after.ifaceState.stack.ip.host.six.len.val =
         addressing.v6.val.take after.ifaceState.stack.ip.host.six.len.val)
-      (redirect4Cleared : after.ifaceState.stack.ip.host.redirect4_set = false ∧
-        after.ifaceState.stack.ip.host.redirect4_gw = 0#u32)
+      (redirect4Eq : IpLayerHost.redirOf after.ifaceState.stack.ip.host =
+        (commitOf before.ifaceState.stack after.ifaceState.stack).redirect
+          before.ifaceState.stack.ip.host.config (routing4Of before.ifaceState.stack.ip))
       (last4Cleared : after.ifaceState.stack.ip.host.last4 = (0#u32, none))
       (last6Cleared : after.ifaceState.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
         after.ifaceState.stack.ip.host.last6_until = core.num.U64.MAX)
-      (pmtu4Cleared : after.ifaceState.stack.ip.host.has_pmtu4 = false ∧
-        ∀ row ∈ after.ifaceState.stack.ip.host.pmtu4.val, row = NO_PMTU4) :
+      (pmtu4Kept : after.ifaceState.stack.ip.host.has_pmtu4 = before.ifaceState.stack.ip.host.has_pmtu4 ∧
+        after.ifaceState.stack.ip.host.pmtu4 = before.ifaceState.stack.ip.host.pmtu4) :
       PublicRouteStepObservationExactTx driver tcp udp before (.configure addressing true) after
   | configureRefused {before after : State} (addressing : iface.Addressing)
       (ran : iface.InterfaceOf.configure before.ifaceState addressing = ok (false, after.ifaceState))
@@ -261,8 +265,8 @@ theorem PublicRouteStepObservation.toExactTx
     (exactTx : ∀ t, ExactTxGrant driver t) :
     PublicRouteStepObservationExactTx driver tcp udp before act after := by
   cases obs with
-  | configureAccepted addr ran devEq sockEq cxEq chg lim l4 l6 r4 r6 gw4 gw6 s6l s6a red4 l4c l6c p4c =>
-    exact .configureAccepted addr ran devEq sockEq cxEq chg lim l4 l6 r4 r6 gw4 gw6 s6l s6a red4 l4c l6c p4c
+  | configureAccepted addr ran devEq sockEq cxEq chg lim l4 l6 r4 r6 gw4 gw6 s6l s6a red4 l4c l6c p4k =>
+    exact .configureAccepted addr ran devEq sockEq cxEq chg lim l4 l6 r4 r6 gw4 gw6 s6l s6a red4 l4c l6c p4k
   | configureRefused addr ran stEq r4 r6 =>
     exact .configureRefused addr ran stEq r4 r6
   | poll ts ans ran pObs _ cxEq chg same r4 r6 =>
@@ -387,7 +391,7 @@ theorem publicRouteStepObservation_of_configure_true
           cx := { before.ifaceState.cx with addressing }
           stack := stack
           changed := false } := (Library.ok_pair_inj hCfg).2.symm
-    obtain ⟨post, _⟩ := stack_configure_native_readback bounds owed wrote
+    obtain ⟨post, stages, _⟩ := stack_configure_native_readback bounds owed wrote
     have hObs : PublicRouteStepObservation driver tcp udp before (.configure addressing true) after :=
       .configureAccepted addressing ran devEq sockEq
         (by rw [hIfaceEq])
@@ -401,10 +405,10 @@ theorem publicRouteStepObservation_of_configure_true
         (by rw [hIfaceEq]; exact post.sixGatewayEq)
         (by rw [hIfaceEq]; exact post.sixLenEq)
         (by rw [hIfaceEq]; exact post.sixAddrsEq)
-        (by rw [hIfaceEq]; exact post.redirect4Cleared)
+        (by rw [hIfaceEq]; exact commit_redirect_native stages bounds.toLiveBounds post rfl)
         (by rw [hIfaceEq]; exact post.last4Cleared)
         (by rw [hIfaceEq]; exact post.last6Cleared)
-        (by rw [hIfaceEq]; exact post.pmtu4Cleared)
+        (by rw [hIfaceEq]; exact post.pmtu4Kept)
     have hInst : InstalledContextRoutes after.ifaceState := by
       refine ⟨?_, ?_, ?_, ?_⟩
       · rw [hIfaceEq]; exact post.routes4LenEq.trans (by rw [post.aux.routeLimitsEq]; rfl)
