@@ -156,14 +156,16 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
         · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, eh₂, eh₁, eil, el, c]
         · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, stable₂, stable₁, eil, el, c]
 
-theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+theorem chain_want_of_header_decision {headerUp : Option (U → Prop)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+    (header : ∀ {u h} (rq : Rq'), I₂ u h →
+      ∃ offer after, up.LayerInst.header u rq = ok (offer, after) ∧ I₂ after h)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (rq : Rq')
     (inv : ChainInv lo up I₁ I₂ s H) :
     ∃ s', (chainT up lo tells learns).LayerInst.want s now rq = ok s' ∧ ChainInv lo up I₁ I₂ s' H := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := inv
-  obtain ⟨o₂, prepared₂, eh₂, ih₂, -⟩ := hu.header rq i₂
+  obtain ⟨o₂, prepared₂, eh₂, ih₂⟩ := header rq i₂
   cases o₂ with
   | Later =>
     obtain ⟨s₂, ew, j₂⟩ := hu.want now hok rq ih₂
@@ -179,8 +181,19 @@ theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL ok
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.want, eh₂, ew], h₁, h₂, j₁, ih₂, lk, eb, ev,
       ed, eu, ea, eh, dk⟩
 
-theorem chain_wake (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
+theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
     (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+    {s : layer.Chain L U Rq' Rq N}
+    {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (rq : Rq')
+    (inv : ChainInv lo up I₁ I₂ s H) :
+    ∃ s', (chainT up lo tells learns).LayerInst.want s now rq = ok s' ∧ ChainInv lo up I₁ I₂ s' H :=
+  chain_want_of_header_decision hl hu
+    (fun rq related =>
+      let ⟨offer, after, ran, live, _⟩ := hu.header rq related
+      ⟨offer, after, ran, live⟩) now hok rq inv
+
+theorem chain_wake {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (inv : ChainInv lo up I₁ I₂ s H) :
     ∃ w, (chainT up lo tells learns).LayerInst.wake s = ok w := by
@@ -434,10 +447,10 @@ theorem chain_resolution_step {X : Prop} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A
       rcases hx' with hx' | hx' <;> simp [hx']
     all_goals simp [lk.up, lk.down, lk.failed, eb, ev, ed, eu, ea, dk.lower, dk.upper, dk.failed]
 
-theorem chain_prepare (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
+theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
     (res : JoinResolution lo up I₁ I₂ okT)
     (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (ht : okT now)
     (inv : ChainInv lo up I₁ I₂ s H) :
@@ -764,10 +777,10 @@ theorem JoinLessons.of_stutter
 `Chain::refused` gives it to the upper layer, which handed the record up.
 So a chain is a lower layer like any other, and chains nest on either
 side. -/
-theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM backU okT valid)
+theorem chain_answers {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : JoinLessons lo up tells learns I₁ I₂ backM backU okT valid)
     (res : JoinResolution lo up I₁ I₂ okT)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
-    (ha : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
+    (ha : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     (hau : Answers up backU I₂ okT okU) (hand : HandsOff I₁ okU) :
     Answers (chainT up lo tells learns) backU (ChainInv lo up I₁ I₂) okT okL where
   refused := by

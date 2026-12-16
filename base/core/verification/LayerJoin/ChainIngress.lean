@@ -120,6 +120,12 @@ def HandsOff {S Bl Ab Rq Ur Rd Rf Q A N : Type}
     (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (ok : Ab → Prop) : Prop :=
   ∀ s h x, Inv s h → Ev.up (.record x) ∈ h → ok x
 
+theorem withArrivalEvidence_map {S : Type} {ev : Option (S → Prop)} {s : S} {P Q : Prop}
+    (imp : P → Q) (before : withArrivalEvidence ev s P) : withArrivalEvidence ev s Q := by
+  cases ev with
+  | none => exact imp before
+  | some _ => exact fun evidence => imp (before evidence)
+
 /-- Every call of `m` and its API returns, and from a state `Inv` relates
 to what crossed `h`, it brings the layer to a state `Inv` relates to `h`
 grown by what the call passed; a record from below is taken, or left only
@@ -138,7 +144,8 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
     (sized : Rq → Nat → Prop := fun _ _ => True)
     (sizedDown : Rd → Nat → Prop := fun _ _ => True)
     (okT : U64 → Prop := fun _ => True) (inside : S → U64 → Prop := fun _ _ => False)
-    (arrivalOk : Bl → Prop := fun _ => True) : Prop where
+    (arrivalOk : Bl → Prop := fun _ => True)
+    (headerEvidence : Option (S → Prop) := none) : Prop where
   arrive : ∀ {s h} (now : U64), okT now → ∀ (b : Bl), arrivalOk b → Inv s h →
     ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
       ((∃ ls : List (Told Ab A N),
@@ -149,7 +156,7 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
     ∃ p s', m.pull s now = ok (p, s') ∧ Inv s' (h ++ pulled p)
   call : ∀ {s h} (now : U64), okT now → ∀ (q : Q), api.admits s q → Inv s h →
     ∃ x s', api.call s now q = ok (x, s') ∧ Inv s' (h ++ [.above (.call q), .up (.answer x)])
-  header : ∀ {s h} (rq : Rq), Inv s h → ∃ o prepared,
+  header : ∀ {s h} (rq : Rq), Inv s h → withArrivalEvidence headerEvidence s (∃ o prepared,
     m.LayerInst.header s rq = ok (o, prepared) ∧ Inv prepared h ∧
     m.LayerInst.header prepared rq = ok (o, prepared) ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
@@ -164,7 +171,7 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
         Inv prepared (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f,
           .up (.never g)])) ∧
     ∀ f, o = .Never f → ∀ (now : U64), okT now →
-      Inv prepared (h ++ [.above (.request rq), .up (.never f)])
+      Inv prepared (h ++ [.above (.request rq), .up (.never f)]))
   want : ∀ {s h} (now : U64), okT now → ∀ (rq : Rq), Inv s h →
     ∃ s', m.LayerInst.want s now rq = ok s' ∧ Inv s' h
   prepare : ∀ {s h} (now : U64), okT now → Inv s h → ∃ o s' h',
@@ -709,8 +716,8 @@ theorem chain_heldOn {s : layer.Chain L U Rq' Rq N}
 /-- The unit the lower layer of a chain holds, handed to the upper layer by
 `held_through`: the chain's invariant holds after it, with the arrival taken
 and every record the upper layer handed up from that unit let go (`lost`). -/
-theorem chain_held (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU) (hand : HandsOff I₁ okU)
+theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp) (hand : HandsOff I₁ okU)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {s₁ : L} (now : U64) (hok : okT now) (b : Bl)
@@ -776,9 +783,9 @@ theorem chain_held (lessons : HeldLessons lo up tells learns I₁ I₂ backM bac
       · simp [layer.held_through, et, rel, eo, e₂, er]
       all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, answer, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
-theorem chain_arrive (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL) (ha : Answers lo backM I₁ okT okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU) (hand : HandsOff I₁ okU)
+theorem chain_arrive {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
+    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp) (hand : HandsOff I₁ okU)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (b : Bl) (okb : okL b)
     (inv : ChainInv lo up I₁ I₂ s H) :
@@ -857,10 +864,10 @@ theorem chain_arrive (lessons : HeldLessons lo up tells learns I₁ I₂ backM b
 the upper layer, which takes it, refuses it (the lower layer answers),
 holds it (and lets it go) or hands up its own record; when the lower layer
 owes none, the upper layer's own. -/
-theorem chain_pull (lessons : Lessons tells learns I₁ I₂ okT valid)
+theorem chain_pull {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : Lessons tells learns I₁ I₂ okT valid)
     (res : JoinResolution lo up I₁ I₂ okT)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL) (ha : Answers lo backM I₁ okT okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU) (hand : HandsOff I₁ okU)
+    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp) (hand : HandsOff I₁ okU)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now)
     (inv : ChainInv lo up I₁ I₂ s H) :
@@ -931,7 +938,7 @@ theorem chain_pull (lessons : Lessons tells learns I₁ I₂ okT valid)
       · simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂]
       all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, pulled, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
-theorem chain_call (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+theorem chain_call {headerUp : Option (U → Prop)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (q : Q')
     (ha : api₂.admits s.upper q) (inv : ChainInv lo up I₁ I₂ s H) :

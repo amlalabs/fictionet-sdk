@@ -416,13 +416,14 @@ private theorem heldThen_on_at_ceiling
     obtain ⟨k', ek, s'', es', er, r'', -⟩ := kr why hw
     exact ⟨k', ek, s'', er, ⟨_, r''⟩, hT.symm ▸ ip_release_clock_le er hsT le_rfl⟩
 
-/-- Instantiate standard `Machines.Calls.Lawful` on the literal native `ipTakes R MB`
-at `okT := fun now => now = T` for any capped tick `T.val < U64.max`. -/
-theorem IpAdmittedClockSpec.lawfulAt
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+/-- Native IP prefix operations at the clock ceiling. The full header
+protocol is reserved for the reached egress state. -/
+theorem IpAdmittedClockSpec.lawfulAtWithoutHeader
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev headerGuard)
     (T : U64) (hCap : T.val < U64.max) :
     Lawful (ipTakes R MB) (ipApi (ipMem R MB)) bound back backUp (IpRelAtCeiling Rel T)
-      sized sizedDown (fun now => now = T) (fun _ _ => False) (evidenceOk ev) := by
+      sized sizedDown (fun now => now = T) (fun _ _ => False) (evidenceOk ev) (some (fun _ => False)) := by
   have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rintro s h now hnow b okb ⟨⟨l, rel⟩, hclk⟩
@@ -446,23 +447,7 @@ theorem IpAdmittedClockSpec.lawfulAt
     subst now
     obtain ⟨x, s', es, e, r', -⟩ := spec.call T q adm rel
     exact ⟨x, s', e, ⟨_, r'⟩, hT.symm ▸ ip_api_call_clock_le e (hT ▸ hclk) le_rfl⟩
-  · rintro s h rq ⟨⟨l, rel⟩, hclk⟩
-    obtain ⟨o, prepared, e, relP, stable, k, -, kn⟩ := spec.header rq rel
-    have hpEq : prepared = s := ip_header_keeps_ip e
-    have hclkP : prepared.host.now.val ≤ callTime T := hpEq ▸ hclk
-    refine ⟨o, prepared, e, ⟨⟨l, relP⟩, hclkP⟩, stable, fun hd ho => ?_, fun f ho now _ => ?_⟩
-    · obtain ⟨bd, bl, kwrap, ku⟩ := k hd ho
-      refine ⟨bd, bl, fun now hnow out hl hsz => ?_, fun f selected => ?_⟩
-      · subst now
-        obtain ⟨s', out', es, ew, l', d', sd', r', -⟩ := kwrap T hclkP out hl hsz
-        exact ⟨s', out', ew, l', d', sd', ⟨_, r'⟩,
-          hT.symm ▸ ip_wrap_clock_le ew (hT ▸ hclkP) le_rfl⟩
-      · obtain ⟨g, eg, kg⟩ := ku f selected
-        refine ⟨g, eg, fun now _ => ?_⟩
-        obtain ⟨es, r', -⟩ := kg now
-        exact ⟨⟨_, r'⟩, hclkP⟩
-    · obtain ⟨es, r', -⟩ := kn f ho now
-      exact ⟨⟨_, r'⟩, hclkP⟩
+  · exact fun _ _ impossible => impossible.elim
   · rintro s h now hnow rq ⟨⟨l, rel⟩, hclk⟩
     subst now
     obtain ⟨s', es, e, r', -⟩ := spec.want T rq rel
@@ -489,10 +474,39 @@ theorem IpAdmittedClockSpec.lawfulAt
     obtain ⟨w, e, -⟩ := spec.wake rel
     exact ⟨w, e⟩
 
+/-- Instantiate standard `Machines.Calls.Lawful` on the literal native `ipTakes R MB`
+at `okT := fun now => now = T` for any capped tick `T.val < U64.max`. -/
+theorem IpAdmittedClockSpec.lawfulAt
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    (T : U64) (hCap : T.val < U64.max) :
+    Lawful (ipTakes R MB) (ipApi (ipMem R MB)) bound back backUp (IpRelAtCeiling Rel T)
+      sized sizedDown (fun now => now = T) (fun _ _ => False) (evidenceOk ev) := by
+  have ops := spec.lawfulAtWithoutHeader T hCap
+  have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap
+  refine ⟨ops.arrive, ops.pull, ops.call, ?_, ops.want, ops.prepare, ops.unblocked, ops.wake⟩
+  rintro s h rq ⟨⟨l, rel⟩, hclk⟩
+  obtain ⟨o, prepared, e, relP, stable, k, -, kn⟩ := spec.header rq rel
+  have hpEq : prepared = s := ip_header_keeps_ip e
+  have hclkP : prepared.host.now.val ≤ callTime T := hpEq ▸ hclk
+  refine ⟨o, prepared, e, ⟨⟨l, relP⟩, hclkP⟩, stable, fun hd ho => ?_, fun f ho now _ => ?_⟩
+  · obtain ⟨bd, bl, kwrap, ku⟩ := k hd ho
+    refine ⟨bd, bl, fun now hnow out hl hsz => ?_, fun f selected => ?_⟩
+    · subst now
+      obtain ⟨s', out', es, ew, l', d', sd', r', -⟩ := kwrap T hclkP out hl hsz
+      exact ⟨s', out', ew, l', d', sd', ⟨_, r'⟩,
+        hT.symm ▸ ip_wrap_clock_le ew (hT ▸ hclkP) le_rfl⟩
+    · obtain ⟨g, eg, kg⟩ := ku f selected
+      refine ⟨g, eg, fun now _ => ?_⟩
+      obtain ⟨es, r', -⟩ := kg now
+      exact ⟨⟨_, r'⟩, hclkP⟩
+  · obtain ⟨es, r', -⟩ := kn f ho now
+    exact ⟨⟨_, r'⟩, hclkP⟩
+
 /-- Instantiate standard `Machines.Calls.Answers` on the literal native `ipTakes R MB`
 at `okT := fun now => now = T` for any capped tick `T.val < U64.max`. -/
 theorem IpAdmittedClockSpec.answersAt
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev)
+    {headerGuard : Option (StackDriven.IpState R MB → Prop)}
+    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev headerGuard)
     (T : U64) (hCap : T.val < U64.max) :
     Answers (ipTakes R MB) backUp (IpRelAtCeiling Rel T) (fun now => now = T) (evidenceOk ev) := by
   have hT : callTime T = T.val := callTime_eq_val_of_lt_max hCap
@@ -576,6 +590,7 @@ end OkTWeakening
 #print axioms IpAdmittedClockSpec.wrap_at
 #print axioms IpAdmittedClockSpec.of_meetsRfc
 #print axioms ipEvolvedRel_admittedClockSpec
+#print axioms IpAdmittedClockSpec.lawfulAtWithoutHeader
 #print axioms IpAdmittedClockSpec.lawfulAt
 #print axioms IpAdmittedClockSpec.answersAt
 #print axioms Lawful.weaken_okT

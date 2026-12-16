@@ -584,9 +584,48 @@ theorem AdmittedClockJoinedBundle.networkLawfulAt (bundle : Bundle) (T : U64) (h
     (fun s prepared rq hd ⟨_, ⟨l, rel⟩, _⟩ h => bundle.p₂ s prepared rq hd ⟨l, _, rel⟩ h)
     (Nat.le_trans (Nat.le_add_right _ _) bundle.hb) bundle.hand₁
 
+/-- Link and IP can replay the prefix and lower sends with exact histories.
+Lower preparation uses the Link header law. Network want uses only the IP
+header decision, which is total at the ceiling. -/
+theorem AdmittedClockJoinedBundle.networkLawfulAtWithoutHeader
+    (bundle : BundleAt headerGuard) (T : U64) (hCap : T.val < U64.max) :
+    Lawful (networkTakes R MB) (chainApi (ipApi (ipMem R MB))) (b₁ + b₂)
+      (fun _ _ => True) (pairBack bk₂)
+      (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ T))
+      sz₂ sz₁d (fun now => now = T)
+      (ChainInside linkTakes (ipTakes R MB) (fun _ _ => False) (fun _ _ => False))
+      (fun _ => True) (some (fun _ => False)) := by
+  let tell := StackHeadlineJoin.linkTold
+  let learn := StackHeadlineJoin.ipLearns (ipMem R MB)
+  let lessons := StackHeadlineJoin.link_ip_lessons (ipMem R MB) (okT := fun now => now = T)
+    (I₁ := fun s h => ∃ l, Rel₁ s l h) (I₂ := IpRelAtCeiling Rel₂ T)
+    (backM := bk₁) (backU := pairBack bk₂)
+  let link := Lawful.weaken_okT (okT' := fun now => now = T) (fun _ _ => trivial) bundle.m₁.lawful
+  let linkAnswers := Answers.weaken_okT (okT' := fun now => now = T) (fun _ _ => trivial) bundle.m₁.answers
+  let ip := bundle.m₂.lawfulAtWithoutHeader T hCap
+  have decision : ∀ {s h} (rq : IpSend U32 Unit), IpRelAtCeiling Rel₂ T s h →
+      ∃ offer prepared, (ipTakes R MB).LayerInst.header s rq = ok (offer, prepared) ∧
+        IpRelAtCeiling Rel₂ T prepared h := by
+    rintro s h rq ⟨⟨log, rel⟩, ceiling⟩
+    obtain ⟨offer, prepared, ran, kept, _, _⟩ := bundle.m₂.header_decision rq rel
+    exact ⟨offer, prepared, ran, ⟨log, kept⟩, ip_header_keeps_ip ran ▸ ceiling⟩
+  refine ⟨chain_arrive lessons.toHeldLessons link linkAnswers ip bundle.hand₁,
+    chain_pull lessons.toHeldLessons.toLessons (bundle.innerResAt T) link linkAnswers ip bundle.hand₁,
+    chain_call ip, fun _ _ impossible => impossible.elim,
+    chain_want_of_header_decision (tells := tell) (learns := learn) link ip decision,
+    chain_prepare (tells := tell) (learns := learn) (bundle.innerJoinCallsAt T) (bundle.innerResAt T)
+      link ip (Nat.le_trans (Nat.le_add_right _ _) bundle.hb), ?_, chain_wake link ip⟩
+  rintro s h ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩
+  obtain ⟨next, ran, kept⟩ := ip.unblocked i₂
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+    (ipMem R MB) s.upper = ok next at ran
+  exact ⟨{ s with upper := next },
+    by simp [layer.Chain.Insts.Fictionet_coreLayerLayer.unblocked, ran],
+    h₁, h₂, i₁, kept, lk, eb, ev, ed, eu, ea, eh, dk⟩
+
 /-- Instantiated inner Link-IP `Answers` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_answers` verbatim on the unmodified native `networkTakes R MB`. -/
-theorem AdmittedClockJoinedBundle.networkAnswersAt (bundle : Bundle) (T : U64) (hCap : T.val < U64.max) :
+theorem AdmittedClockJoinedBundle.networkAnswersAt (bundle : BundleAt headerGuard) (T : U64) (hCap : T.val < U64.max) :
     Answers (networkTakes R MB) (pairBack bk₂)
       (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ T))
       (fun now => now = T) :=
@@ -595,7 +634,7 @@ theorem AdmittedClockJoinedBundle.networkAnswersAt (bundle : Bundle) (T : U64) (
     (bundle.innerResAt T)
     (Lawful.weaken_okT (fun _ _ => trivial) bundle.m₁.lawful)
     (Answers.weaken_okT (fun _ _ => trivial) bundle.m₁.answers)
-    (bundle.m₂.lawfulAt T hCap) (bundle.m₂.answersAt T hCap) bundle.hand₁
+    (bundle.m₂.lawfulAtWithoutHeader T hCap) (bundle.m₂.answersAt T hCap) bundle.hand₁
 
 /-- Instantiated outer four-layer `Lawful` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_lawful` and `LayerJoin.pair_lawful` verbatim on the unmodified native stack. -/
@@ -630,7 +669,7 @@ theorem AdmittedClockJoinedBundle.outerLawfulAt (bundle : Bundle) (T : U64) (hCa
 
 /-- Instantiated outer four-layer `Answers` at `okT := fun now => now = T`, reusing
 `LayerJoin.chain_answers` and `LayerJoin.pair_answers` verbatim on the unmodified native stack. -/
-theorem AdmittedClockJoinedBundle.outerAnswersAt (bundle : Bundle) (T : U64) (hCap : T.val < U64.max) :
+theorem AdmittedClockJoinedBundle.outerAnswersAt (bundle : BundleAt headerGuard) (T : U64) (hCap : T.val < U64.max) :
     Answers
       (chainT (transportsTakes Tcp Udp) (networkTakes R MB) (networkTold R MB) (transportsLearns Tcp Udp))
       (pairBackUp (fun _ _ => True) (fun _ _ => True))
@@ -639,7 +678,7 @@ theorem AdmittedClockJoinedBundle.outerAnswersAt (bundle : Bundle) (T : U64) (hC
           (ChainInv linkTakes (ipTakes R MB) (fun s h => ∃ l, Rel₁ s l h) (IpRelAtCeiling Rel₂ T)))
         (PairInv ipUpRouted (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)))
       (fun now => now = T) :=
-  let hC := bundle.networkLawfulAt T hCap
+  let hC := bundle.networkLawfulAtWithoutHeader T hCap
   let haC := bundle.networkAnswersAt T hCap
   let hP := pair_lawful (num := ipUpRouted)
     (Lawful.weaken_okT (fun _ _ => trivial) bundle.m₃.lawful)
@@ -678,6 +717,7 @@ end AdmittedBundleLaws
 #print axioms AdmittedClockJoinedBundle.outerJoinLessonsAt
 #print axioms AdmittedClockJoinedBundle.outerResAt
 #print axioms AdmittedClockJoinedBundle.networkLawfulAt
+#print axioms AdmittedClockJoinedBundle.networkLawfulAtWithoutHeader
 #print axioms AdmittedClockJoinedBundle.networkAnswersAt
 #print axioms AdmittedClockJoinedBundle.outerLawfulAt
 #print axioms AdmittedClockJoinedBundle.outerAnswersAt
