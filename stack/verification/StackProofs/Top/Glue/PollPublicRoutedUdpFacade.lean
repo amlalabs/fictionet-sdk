@@ -84,9 +84,9 @@ theorem NativeUdpFacadeCall.rows_of_run
   | takeIcmpError handle answer ran =>
     obtain ⟨sameUdp, _, reached⟩ := udpSockets_take_icmp_error_preserves_tableInv entries table tag ran
     exact ⟨reached, sameUdp ▸ UdpRowsExtEq.refl _ _⟩
-  | bindRefused handle endpoint error ran =>
-    obtain ⟨reached, _, _, _, _, sameRows⟩ := udpSockets_bind_retained_outcome laws.rows table tag ran
-    exact ⟨reached, sameRows⟩
+  | bindRefused _ _ _ ran unchanged =>
+    have reached := (udpSockets_bind_preserves_tableInv laws.rows table tag ran).1
+    exact ⟨reached, unchanged ▸ UdpRowsExtEq.refl _ _⟩
   | sendSliceRefused handle data destination error ran =>
     obtain ⟨reached, _, _, _, _, sameRows⟩ := udpSockets_send_slice_retained_outcome laws entries table tag ran
     exact ⟨reached, sameRows⟩

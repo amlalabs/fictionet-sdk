@@ -74,8 +74,7 @@ theorem NativeUdpFacadeCall.udp_eq
   cases call with
   | setOptions _ _ _ ran => exact udpSockets_set_options_udp_eq ran
   | takeIcmpError _ _ ran => exact udpSockets_take_icmp_error_udp_eq ran
-  | bindRefused _ _ _ ran =>
-    exact (nativeUdpFacadeRefusal_bind (after := returned) laws.rows same tag ran rfl rfl rfl).udpEq
+  | bindRefused _ _ _ _ unchanged => exact unchanged
   | sendSliceRefused _ _ _ _ ran =>
     exact (nativeUdpFacadeRefusal_send_slice (after := returned) laws.rows same entries tag ran
       rfl rfl rfl).udpEq
