@@ -78,4 +78,54 @@ theorem LoopbackTcpEchoAcceptedRelease.reversePlan
 
 #print axioms LoopbackTcpEchoAcceptedRelease.reversePlan
 
+/-- The original native arena supplies the accepted handle's allocation
+generation and the exact live count after releasing it. -/
+structure LoopbackTcpReleasedFixturePlan
+    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
+    {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
+    {two : LoopbackTcpEchoFirstTwoClose echo} {server : sockets.TcpHandle}
+    (released : LoopbackTcpEchoAcceptedRelease two server) (spareEntry : Option sockets.TcpEntry) where
+  plan : LoopbackTcpReleasedFinPlan released spareEntry
+  generationFits : released.entry.generation < core.num.U32.MAX
+  tagOf : sockets.tag_of echo.fifth.socketsAfter.tcp.set released.entry.generation = ok server.tag
+  serverSlot : server.row = 0#u32
+  clientSlot : client.row = 1#u32
+  count : released.release.released.tcp.count.val = 1 + spareEntry.toList.length
+
+/-- Combine the native original option-table identities with the exact
+received and released sockets. -/
+theorem LoopbackTcpEchoAcceptedRelease.fixturePlan
+    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {sent : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    {client : sockets.TcpHandle} {out : Slice U8} {serverEnd : U64}
+    {echo : LoopbackTcpEchoFourthFifth ifc ss packet sent extra client out serverEnd}
+    {two : LoopbackTcpEchoFirstTwoClose echo} {server : sockets.TcpHandle}
+    (released : LoopbackTcpEchoAcceptedRelease two server)
+    (serverEntry clientEntry : sockets.TcpEntry) (spareEntry : Option sockets.TcpEntry)
+    (entries : echo.fifth.socketsAfter.tcp.entries.val = loopbackEntriesList serverEntry clientEntry spareEntry)
+    (count : echo.fifth.socketsAfter.tcp.count.val = 2 + spareEntry.toList.length)
+    (generationFits : serverEntry.generation < core.num.U32.MAX)
+    (tagOf : sockets.tag_of echo.fifth.socketsAfter.tcp.set serverEntry.generation = ok server.tag)
+    (serverSlot : server.row = 0#u32) (clientSlot : client.row = 1#u32)
+    (clientNamed : clientEntry.state = .Named) (clientTag : client.tag = clientEntry.tag)
+    (spareShape : extra.isSome = spareEntry.isSome)
+    (spareLive : ∀ e, spareEntry = some e → e.state ≠ .Leaving) :
+    Nonempty (LoopbackTcpReleasedFixturePlan released spareEntry) := by
+  have entry : echo.fifth.socketsAfter.tcp.entries.val[0]? = some serverEntry := by
+    rw [entries]
+    cases spareEntry <;> rfl
+  have same := Option.some.inj (entry.symm.trans released.entryBefore)
+  obtain ⟨plan⟩ := released.reversePlan serverEntry clientEntry spareEntry entries
+    clientNamed clientTag spareShape spareLive
+  have liveCount : released.release.released.tcp.count.val = 1 + spareEntry.toList.length := by
+    rw [released.release.count, two.second.count, two.first.count,
+      Library.usize_saturating_sub_val, count]
+    change 2 + spareEntry.toList.length - 1 = 1 + spareEntry.toList.length
+    omega
+  exact ⟨⟨plan, same ▸ generationFits, same ▸ tagOf, serverSlot, clientSlot, liveCount⟩⟩
+
+#print axioms LoopbackTcpEchoAcceptedRelease.fixturePlan
+
 end StackGlue.Poll
