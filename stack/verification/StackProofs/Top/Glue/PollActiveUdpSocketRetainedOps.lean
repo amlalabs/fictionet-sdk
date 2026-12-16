@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicUdpLifecycleLayerMatch
+import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
+import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseSend
 import StackProofs.Top.Glue.PollUdpRetainedMixedStable
 
@@ -397,14 +398,75 @@ theorem ends_of_classify
           · cases hEq
           · exact ⟨hBound, hRemP, rfl, .explicitSource hBound hLoc hNot hSc⟩
 
-/-- Native `UdpSockets.bind` indexed by its exact return value `res`:
-- On any error (`InvalidHandle`, `Unaddressable`, `InvalidState`), proves
-  row-extensional stutter `UdpRowsExtEq`, preserving `UdpSocketTableInv`,
-  `RetainedTableAccepted`, `UdpConfiguredStable`, and `RetainedUdpStable`.
-- On `Ok ()`, proves `UdpSocketTableInv`, preserves `RetainedTableAccepted` and
-  all rows `j ≠ slot` verbatim (since `Socket.bind` + `check_source` leave
-  `tx` untouched), and matches `Udp.call .Bind` whenever slot-selection
-  admissibility holds. -/
+private theorem udp_bind_row_retained_readback
+    {mem : memory.Memory UM U P Rows Addr}
+    (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {before after : UdpState} {slot : Usize} {row : Socket U P}
+    {req : fictionet_interface_datagrams_with_ports.BindRequest}
+    {answer : fictionet_interface_datagrams_with_ports.ReceivePort}
+    (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before.rows slot = ok (some row))
+    (written : BindRowRun mem before slot req (.Bound answer) after) :
+    ∃ final,
+      mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after.rows slot = ok (some final) ∧
+      final.port = req.port ∧ final.address = req.address ∧
+      Queue.check_sources mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst
+        mem.AddressListInst row.tx before.source4 before.source6 before.addresses = ok final.tx ∧
+      (∀ cNow q n tagged, final.tx = row.tx → RetainedTableAccepted mem cNow q n before tagged →
+        RetainedTableAccepted mem cNow q n after tagged) := by
+  cases written with
+  | @wrote back old mid final _ writable bound checked =>
+      obtain ⟨_, _, readOf, writeOf⟩ := rows.1 before.rows slot
+      rw [read] at readOf
+      rw [writable] at writeOf
+      obtain rfl := Library.ok_inj readOf
+      have oldEq := Option.some.inj (Library.ok_pair_inj writeOf).1
+      subst old
+      unfold Socket.bind at bound
+      by_cases zero : req.port = 0#u16
+      · simp only [zero, ↓reduceIte] at bound
+        cases (Library.ok_pair_inj bound).1
+      · simp only [zero, ↓reduceIte] at bound
+        obtain ⟨_, _, bound⟩ := Library.bind_ok_inv bound
+        obtain ⟨_, rfl⟩ := Library.ok_pair_inj bound
+        unfold Socket.check_source at checked
+        obtain ⟨⟨found, _, _⟩, classified, checked⟩ := Library.bind_ok_inv checked
+        obtain ⟨_, checkedQueue, checked⟩ := Library.bind_ok_inv checked
+        have output := Library.ok_inj checked
+        have sameAddress : found = req.address := by
+          cases address : req.address with
+          | none =>
+              rw [address] at classified
+              dsimp only at classified
+              obtain ⟨_, _, classified⟩ := Library.bind_ok_inv classified
+              obtain ⟨_, _, classified⟩ := Library.bind_ok_inv classified
+              exact (Prod.mk.inj (Library.ok_inj classified)).1.symm
+          | some a =>
+              rw [address] at classified
+              dsimp only at classified
+              obtain ⟨⟨_, _⟩, _, classified⟩ := Library.bind_ok_inv classified
+              exact (Prod.mk.inj (Library.ok_inj classified)).1.symm
+        obtain ⟨_, values⟩ := rows.2.1 before.rows slot row back writable final
+        refine ⟨final, by rw [values slot]; simp, ?_, ?_, ?_, ?_⟩
+        · rw [← output]
+        · rw [← output]
+          exact sameAddress
+        · rw [← output]
+          exact checkedQueue
+        intro cNow q n tagged tx accepted j sock inside readAfter
+        rw [values j] at readAfter
+        by_cases selected : j = slot
+        · subst j
+          simp only [↓reduceIte] at readAfter
+          obtain rfl := Option.some.inj (Library.ok_inj readAfter.symm)
+          rw [tx]
+          exact accepted slot row inside read
+        · simp only [selected, ↓reduceIte] at readAfter
+          exact accepted j sock inside readAfter
+
+/-- Native checked bind preserves the table. A refusal is either a real
+stutter or an exhausted ephemeral draw with unchanged rows. Success records
+the actual allocated port and the exact native source recheck. -/
 theorem udpSockets_bind_retained_outcome
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
@@ -416,13 +478,23 @@ theorem udpSockets_bind_retained_outcome
     us'.entries = us.entries ∧ us'.count = us.count ∧
     us'.udp.too_big = us.udp.too_big ∧ us'.udp.chosen = us.udp.chosen ∧
     match res with
-    | .Err _ => UdpRowsExtEq (udpMemOf udp) us.udp us'.udp
+    | .Err err =>
+        UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∨
+        (err = sockets.udp.BindError.Unaddressable ∧ loc.port = 0#u16 ∧
+          us'.udp = drewPort us.udp ∧
+          UdpRowsExtEq (udpMemOf udp) (drewPort us.udp) us'.udp)
     | .Ok () =>
       ∃ (slot : Usize) (row row' : Socket U P),
         sockets.udp.UdpSockets.row_of udp us h = ok (core.result.Result.Ok slot) ∧
         (udpRowsOf udp).row us.udp.rows slot = ok (some row) ∧
         (udpRowsOf udp).row us'.udp.rows slot = ok (some row') ∧
-        row.port = 0#u16 ∧ row'.port = loc.port ∧ row'.address = loc.address ∧
+        row.port = 0#u16 ∧ row'.address = loc.address ∧
+        ((loc.port ≠ 0#u16 ∧ row'.port = loc.port ∧ us'.udp.ephemeral_binds = us.udp.ephemeral_binds) ∨
+          (loc.port = 0#u16 ∧ EPHEMERAL_MIN.val ≤ row'.port.val ∧
+            us'.udp.ephemeral_binds = (drewPort us.udp).ephemeral_binds ∧
+            ∃ draw, ephemeral_draw us.udp.ephemeral_key us.udp.ephemeral_binds = ok draw ∧
+              Udp.select_ephemeral (udpMemOf udp) (drewPort us.udp) loc.address none draw =
+                ok (some row'.port))) ∧
         Queue.check_sources
           (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
           (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
@@ -439,81 +511,42 @@ theorem udpSockets_bind_retained_outcome
   obtain ⟨inv', hEnt, hCnt, hTB, hCh⟩ :=
     udpSockets_bind_preserves_tableInv udpRows inv hNz hBind
   refine ⟨inv', hEnt, hCnt, hTB, hCh, ?_⟩
-  unfold sockets.udp_calls.UdpSockets.bind at hBind
-  obtain ⟨r, hRowOf, hBind⟩ := Library.bind_ok_inv hBind
-  cases r with
-  | Err _ =>
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-    exact UdpRowsExtEq.refl (udpMemOf udp) us.udp
-  | Ok slot =>
-    dsimp only at hBind
-    by_cases hP0 : loc.port = 0#u16
-    · simp only [hP0, ↓reduceIte] at hBind
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-      exact UdpRowsExtEq.refl (udpMemOf udp) us.udp
-    · simp only [hP0, ↓reduceIte] at hBind
-      obtain ⟨oRow, rowBack, hRead, hRowMut⟩ := udpRows.1 us.udp.rows slot
-      rw [hRowMut, Std.bind_ok] at hBind
-      cases oRow with
-      | none =>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-        dsimp only
-        rw [udpRows.2.2.2 us.udp.rows slot rowBack hRowMut]
-        exact UdpRowsExtEq.refl (udpMemOf udp) us.udp
-      | some row =>
-        simp only [uncurry_apply_pair] at hBind
-        by_cases hRp : row.port = 0#u16
-        · have hNotNe : (row.port != 0#u16) = false := by simp [hRp]
-          simp only [hNotNe, Bool.false_eq_true, ↓reduceIte] at hBind
-          obtain ⟨⟨bo, row1⟩, hSockBind, hBind⟩ := Library.bind_ok_inv hBind
-          unfold Socket.bind at hSockBind
-          simp only [hP0, ↓reduceIte] at hSockBind
-          obtain ⟨rp, _, hSockBind⟩ := Library.bind_ok_inv hSockBind
-          have hSbEq := Prod.mk.inj (Library.ok_inj hSockBind)
-          obtain ⟨hBoEq, hR1Eq⟩ := hSbEq
-          subst hBoEq; subst hR1Eq
-          simp only [uncurry_apply_pair] at hBind
-          obtain ⟨row2, hCheck, hBind⟩ := Library.bind_ok_inv hBind
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-          have hCheckFields : row2.port = loc.port ∧ row2.address = loc.address ∧
-              Queue.check_sources
-                (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
-                (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
-                (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
-                (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-                (udpMemOf udp).AddressListInst
-                row.tx us.udp.source4 us.udp.source6 us.udp.addresses = ok row2.tx := by
-            unfold Socket.check_source at hCheck
-            obtain ⟨⟨oAddr, _, _⟩, hC1, hC2⟩ := Library.bind_ok_inv hCheck
-            obtain ⟨qChk, hQChk, hRet⟩ := Library.bind_ok_inv hC2
-            obtain rfl := Library.ok_inj hRet
-            have hAddrEq : oAddr = loc.address := by
-              cases hLA : loc.address with
-              | none =>
-                rw [hLA] at hC1; dsimp only at hC1
-                obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1
-                obtain ⟨_, _, hC1⟩ := Library.bind_ok_inv hC1
-                exact (Prod.mk.inj (Library.ok_inj hC1)).1.symm
-              | some a =>
-                rw [hLA] at hC1; dsimp only at hC1
-                obtain ⟨⟨_, _⟩, _, hC1⟩ := Library.bind_ok_inv hC1
-                exact (Prod.mk.inj (Library.ok_inj hC1)).1.symm
-            exact ⟨rfl, hAddrEq, hQChk⟩
-          obtain ⟨hc, hr⟩ := udpRows.2.1 us.udp.rows slot row rowBack hRowMut row2
-          refine ⟨slot, row, row2, hRowOf, hRead, by rw [hr slot]; simp, hRp,
-            hCheckFields.1, hCheckFields.2.1, hCheckFields.2.2, hc,
-            fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte], fun cNow q n tagged hTxEq hAcc => ?_⟩
-          intro j sj hj hRj
-          rw [hr j] at hRj
-          by_cases hjs : j = slot
-          · subst hjs; simp only [↓reduceIte] at hRj
-            obtain rfl := Option.some.inj (Library.ok_inj hRj.symm)
-            rw [hTxEq]; exact hAcc j row hj hRead
-          · simp only [hjs, ↓reduceIte] at hRj; exact hAcc j sj hj hRj
-        · have hNe : (row.port != 0#u16) = true := by simp [hRp]
-          simp only [hNe, ↓reduceIte] at hBind
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hBind)
-          exact UdpRowsExtEq.of_row_write_same udpRows hRead hRowMut
+  cases res with
+  | Err error =>
+      rcases udpSockets_checked_bind_refused_state udpRows hBind with rfl | ⟨err, port, rfl⟩
+      · exact .inl (UdpRowsExtEq.refl _ _)
+      · exact .inr ⟨err, port, rfl, UdpRowsExtEq.refl _ _⟩
+  | Ok value =>
+      cases value
+      dsimp only
+      have wrap := udpSockets_checked_bind_of_run hBind
+      generalize eq : (core.result.Result.Ok () : core.result.Result Unit sockets.udp.BindError) = res at wrap
+      cases wrap with
+      | invalidHandle | missingRow | occupiedRow => cases eq
+      | checked slot row outcome final lookup read free layer =>
+          cases outcome with
+          | Refused reason => cases reason <;> cases eq
+          | Bound answer =>
+              have laws := udpRowsOkOfLawful (mem := udpMemOf udp) udpRows
+              have frame := bind_at_frame laws layer
+              cases (bind_at_effect (udpMemOf udp) _ _ _ _ _).mp layer with
+              | named _ _ _ fixed _ write =>
+                  obtain ⟨row', readAfter, port, address, queue, table⟩ :=
+                    udp_bind_row_retained_readback udpRows read write
+                  cases write with
+                  | wrote _ _ _ =>
+                      exact ⟨slot, row, row', lookup, read, readAfter, free, address,
+                        .inl ⟨fixed, port, rfl⟩, queue, frame.count, frame.others, table⟩
+              | @drawn _ _ chosen _ _ _ _ _ zero draw select write =>
+                  obtain ⟨row', readAfter, port, address, queue, table⟩ :=
+                    udp_bind_row_retained_readback udpRows (before := drewPort us.udp) read write
+                  change row'.port = chosen at port
+                  have minimum := udp_selected_ephemeral_min select
+                  rw [← port] at minimum select
+                  cases write with
+                  | wrote _ _ _ =>
+                      exact ⟨slot, row, row', lookup, read, readAfter, free, address,
+                        .inr ⟨zero, minimum, rfl, _, draw, select⟩, queue, frame.count, frame.others, table⟩
 
 private theorem queue_push_false_unchanged
     {M P : Type} {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}

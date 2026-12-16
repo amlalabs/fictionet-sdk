@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
 import StackProofs.Top.Glue.PollUdpRetainedReachabilityAudit
-import FictionetLayerUdp.Groups.Udp_bind_loop0
+import FictionetLayerUdp
 
 /-! # Layer-call equivalence for `close`, `remove_udp`, `recv`, `recv_slice`, and `send_slice` source audit
 
