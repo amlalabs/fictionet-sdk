@@ -164,6 +164,71 @@ theorem bare_ip_loopback_tcp_echo_server_application
     txWf := txWf
     txPayload := txPayload }⟩
 
+/-- The server's exact receive, ACK and consume leave the native reply planner
+with the same initial-window state and the retained 8186-byte right edge. -/
+theorem loopback_echo_server_reply_fields
+    {server : LoopbackTcpRow} {serverPort clientPort : U16} {serverSeq clientSeq : U64}
+    (fields : LoopbackTcpEchoInitialFields server serverPort clientPort serverSeq clientSeq)
+    (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64)
+    (rxCap : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192)
+    (advance : next.val = clientSeq.val + 6) :
+    LoopbackTcpEchoInitialFields
+      (loopbackEchoClearedReceive (loopbackPureAckSentRow (loopbackEchoReceivedRow server rx next line)))
+      serverPort clientPort serverSeq next 8186#u16 := by
+  have edge : server.incarnation.recv.edge.val = next.val + 8186 := by
+    have prior : server.incarnation.recv.edge.val = clientSeq.val + 8192 := fields.sent.recvEdge
+    omega
+  have cap : rx.storage.val.length = 8192 := by
+    have native := (bufLaw vecTcpStorageLaws).as_ref rx.storage
+    change ok rx.storage.slice = ok ((bufLaw vecTcpStorageLaws).view rx.storage) at native
+    rw [← Library.ok_inj native] at rxCap
+    exact rxCap
+  exact ⟨⟨fields.sent.seqBound, fields.sent.sendNext, fields.sent.sendMax, fields.sent.sendUna,
+      rfl, edge, fields.sent.receiveShift, fields.sent.resend, fields.sent.idle, fields.sent.persistFar,
+      fields.sent.retransFar, fields.sent.state, fields.sent.keepAliveOwed, fields.sent.reset, fields.sent.sendFin,
+      fields.sent.noPathRetry⟩,
+    fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, cap, rfl, fields.stampsOff,
+    fields.sendWindow, fields.sendMss, fields.cwnd, fields.issBound, fields.nextNeIss, fields.txWarm,
+    fields.initial, fields.countZero⟩
+
+/-- Start the actual server application sequence on the exact reached public ACK
+result. The socket lookup and owned name are carried across the same entry table. -/
+theorem bare_ip_loopback_tcp_echo_server_application_after_ack
+    {ifc : iface.InterfaceOf (7172#usize) (6000#usize)} {ss : AppVecSockets} {pkt : Slice U8}
+    {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    {serverPort clientPort : U16} {serverSeq clientSeq : U64}
+    (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64)
+    (prev : LoopbackTcpEchoAckPoll ifc ss pkt false (loopbackEchoReceivedRow server rx next line) client extra)
+    (hAccepted : sockets.TcpHandle) (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length)
+    (fields : LoopbackTcpEchoInitialFields server serverPort clientPort serverSeq clientSeq)
+    (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hAccepted = ok (.Ok 0#usize))
+    (named : sockets.tcp_data.TcpSockets.recv_name vecTcpSocketsMemory ss.tcp 0#usize =
+      ok (.Ok { row := 0#usize, generation := server.generation }))
+    (owned : server.orphaned = false)
+    (txOrigin : server.send_buffer.start = 0#usize) (txEmpty : server.send_buffer.len = 0#usize)
+    (txCap : server.send_buffer.storage.val.length = 8192)
+    (rxOrigin : rx.start = 0#usize) (rxLen : rx.len = 6#usize)
+    (rxCap : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192)
+    (rxWf : RingWf (bufLaw vecTcpStorageLaws) rx)
+    (rxBytes : ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val)
+    (early : server.early.len = 0#usize) (cold : server.incarnation.cold_mask &&& conn.COLD_RX = 0#u8)
+    (advance : next.val = clientSeq.val + 6) :
+    Nonempty (LoopbackTcpEchoServerApplication prev.socketsAfter hAccepted
+      (loopbackPureAckSentRow (loopbackEchoReceivedRow server rx next line)) client extra scratch) := by
+  have edge : server.incarnation.recv.edge.val = next.val + 8186 := by
+    have prior : server.incarnation.recv.edge.val = clientSeq.val + 8192 := fields.sent.recvEdge
+    omega
+  have bound : server.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val := by
+    rw [fields.sent.sendUna]
+    exact fields.sent.seqBound
+  exact bare_ip_loopback_tcp_echo_server_application prev.socketsAfter hAccepted
+    (loopbackPureAckSentRow (loopbackEchoReceivedRow server rx next line)) client extra scratch scratchFits prev.rows
+    (row_of_of_same_entries prev.readback.tcpEntries lookup) (recv_name_of_same_entries prev.readback.tcpEntries named)
+    prev.readback.room prev.clock prev.readback.tcpNow fields.now owned fields.sent.state fields.sent.sendFin
+    txOrigin txEmpty txCap bound rxOrigin rxLen rxCap rxWf rxBytes early cold edge
+
+#print axioms loopback_echo_server_reply_fields
+#print axioms bare_ip_loopback_tcp_echo_server_application_after_ack
 #print axioms bare_ip_loopback_tcp_echo_server_application
 
 end StackGlue.Poll
