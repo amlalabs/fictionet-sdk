@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryLinkConfigReplay
+import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 import LinkLayer.Step.DisabledV6Eth
 
 /-! # Evolving IPv6-disabled Ethernet Link configuration relation and direct route steps

@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryLinkConfigReplay
+import StackProofs.Top.Glue.PollEntryLinkConfigDirect
 
 /-! # Pure native Link clock-commutation and `request6` field laws (Lane 16a part 1)
 

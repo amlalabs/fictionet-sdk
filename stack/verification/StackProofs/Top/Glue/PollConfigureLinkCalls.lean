@@ -1,0 +1,163 @@
+import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+
+/-! # The IPv6 Link calls of one `Stack.configure`
+
+`configure_loop2` walks the addresses the Link holds and withdraws each one
+left out of the request. `configure_loop3` walks the request, asks `own_place`
+for each address, and installs only one the Link does not hold. The two
+relations below list the calls made, in order, on the values the native
+loops pass on. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
+open StackEffect.Tx (linkMem)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- The IPv6 address rows the Link holds, in their order. -/
+def heldOwn (link : StackDriven.LinkState) : List nd.Own :=
+  link.nd.own.val.take link.nd.own_len.val
+
+/-- The IPv6 addresses the configuration asks for, in their order. -/
+def asked6 (addrs6 : Array Cidr6 8#usize) (len6 : Usize) : List U128 :=
+  (addrs6.val.take len6.val).map Cidr6.address
+
+/-- The run of `configure_loop2` from place `at_`, with the addresses it withdrew. -/
+inductive ConfigureWithdrawals (addrs6 : Array Cidr6 8#usize) (now : U64) (len6 : Usize) :
+    StackDriven.LinkState → Usize → List U128 → StackDriven.LinkState → Prop
+  | done {link : StackDriven.LinkState} {at_ : Usize} (last : ¬ at_ < link.nd.own_len) :
+      ConfigureWithdrawals addrs6 now len6 link at_ [] link
+  | kept {link out : StackDriven.LinkState} {at_ next : Usize} {own : nd.Own} {gone : List U128}
+      (more : at_ < link.nd.own_len) (read : Array.index_usize link.nd.own at_ = ok own)
+      (wanted : contains_addr6 addrs6 len6 own.address = ok true) (step : at_ + 1#usize = ok next)
+      (rest : ConfigureWithdrawals addrs6 now len6 link next gone out) :
+      ConfigureWithdrawals addrs6 now len6 link at_ gone out
+  | withdrawn {link next out : StackDriven.LinkState} {at_ : Usize} {own : nd.Own} {gone : List U128}
+      (more : at_ < link.nd.own_len) (read : Array.index_usize link.nd.own at_ = ok own)
+      (unwanted : contains_addr6 addrs6 len6 own.address = ok false)
+      (call : discovery.Link.request linkMem link now (.Withdraw own.address) = ok next)
+      (rest : ConfigureWithdrawals addrs6 now len6 next at_ gone out) :
+      ConfigureWithdrawals addrs6 now len6 link at_ (own.address :: gone) out
+
+/-- The run of `configure_loop3` from place `j`, with the addresses it installed.
+An address the Link holds makes no call and leaves the same Link. -/
+inductive ConfigureInstalls (addrs6 : Array Cidr6 8#usize) (now : U64) (len6 : Usize) :
+    StackDriven.LinkState → Usize → List U128 → StackDriven.LinkState → Prop
+  | done {link : StackDriven.LinkState} {j : Usize} (last : ¬ j < len6) :
+      ConfigureInstalls addrs6 now len6 link j [] link
+  | held {link out : StackDriven.LinkState} {j next slot : Usize} {cidr : Cidr6} {added : List U128}
+      (more : j < len6) (read : Array.index_usize addrs6 j = ok cidr)
+      (place : nd.Nd.own_place linkMem link.nd cidr.address = ok slot) (found : slot ≠ link.nd.own_len)
+      (step : j + 1#usize = ok next)
+      (rest : ConfigureInstalls addrs6 now len6 link next added out) :
+      ConfigureInstalls addrs6 now len6 link j added out
+  | installed {link after out : StackDriven.LinkState} {j next : Usize} {cidr : Cidr6} {added : List U128}
+      (more : j < len6) (read : Array.index_usize addrs6 j = ok cidr)
+      (missing : nd.Nd.own_place linkMem link.nd cidr.address = ok link.nd.own_len)
+      (call : discovery.Link.request linkMem link now (.Install cidr.address false none none) = ok after)
+      (step : j + 1#usize = ok next)
+      (rest : ConfigureInstalls addrs6 now len6 after next added out) :
+      ConfigureInstalls addrs6 now len6 link j (cidr.address :: added) out
+
+variable {R MB : Usize} {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+  {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+
+/-- The withdrawals and installs of one accepted configuration, between its
+own intermediate Links. -/
+structure NativeStackConfigureStages.LinkCalls
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) (gone added : List U128) : Prop where
+  withdrawals : ConfigureWithdrawals v6 before.last_now stages.len6 stages.withBroadcasts 0#usize gone
+    stages.linkWithdrawn
+  installs : ConfigureInstalls v6 before.last_now stages.len6 stages.linkWithdrawn 0#usize added
+    stages.linkInstalled
+
+theorem configure_loop2_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
+    {link : StackDriven.LinkState} {t : _}
+    (run : Stack.configure_loop2 addrs6 now len6 link at_ = ok t) :
+    ∃ gone, ConfigureWithdrawals addrs6 now len6 link at_ gone (unpackLoop3 t) := by
+  revert run
+  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
+    (motive := fun f => ∀ link at_ t, f link at_ = ok t →
+      ∃ gone, ConfigureWithdrawals addrs6 now len6 link at_ gone (unpackLoop3 t))
+    (Loop.answers_admissible2 fun link at_ t =>
+      ∃ gone, ConfigureWithdrawals addrs6 now len6 link at_ gone (unpackLoop3 t))
+    ?_ link at_ t
+  intro rec ih link at_ t h
+  dsimp only at h
+  by_cases more : at_ < link.nd.own_len
+  · simp only [more, ↓reduceIte] at h
+    obtain ⟨own, read, h⟩ := Library.bind_ok_inv h
+    obtain ⟨wanted, asked, h⟩ := Library.bind_ok_inv h
+    cases wanted with
+    | true =>
+      simp only [↓reduceIte] at h
+      obtain ⟨next, step, h⟩ := Library.bind_ok_inv h
+      obtain ⟨gone, rest⟩ := ih link next t h
+      exact ⟨gone, .kept more read asked step rest⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
+      obtain ⟨gone, rest⟩ := ih next at_ t h
+      exact ⟨_, .withdrawn more read asked call rest⟩
+  · simp only [more, ↓reduceIte, ok.injEq] at h
+    subst h
+    exact ⟨[], .done more⟩
+
+theorem configure_loop3_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
+    {link out : StackDriven.LinkState}
+    (run : Stack.configure_loop3 addrs6 now len6 link j = ok out) :
+    ∃ added, ConfigureInstalls addrs6 now len6 link j added out := by
+  revert run
+  refine Stack.configure_loop3.fixpoint_induct addrs6 now len6
+    (motive := fun f => ∀ link j out, f link j = ok out →
+      ∃ added, ConfigureInstalls addrs6 now len6 link j added out)
+    (Loop.answers_admissible2 fun link j out =>
+      ∃ added, ConfigureInstalls addrs6 now len6 link j added out)
+    ?_ link j out
+  intro rec ih link j out h
+  dsimp only at h
+  by_cases more : j < len6
+  · simp only [more, ↓reduceIte] at h
+    obtain ⟨cidr, read, h⟩ := Library.bind_ok_inv h
+    obtain ⟨slot, place, h⟩ := Library.bind_ok_inv h
+    obtain ⟨after, call, h⟩ := Library.bind_ok_inv h
+    obtain ⟨next, step, h⟩ := Library.bind_ok_inv h
+    obtain ⟨added, rest⟩ := ih after next out h
+    by_cases missing : slot = link.nd.own_len
+    · subst missing
+      simp only [↓reduceIte] at call
+      exact ⟨_, .installed more read place call step rest⟩
+    · simp only [missing, ↓reduceIte, ok.injEq] at call
+      subst call
+      exact ⟨added, .held more read place missing step rest⟩
+  · simp only [more, ↓reduceIte, ok.injEq] at h
+    subst h
+    exact ⟨[], .done more⟩
+
+/-- Every accepted configuration has its lists of withdrawals and installs. -/
+theorem NativeStackConfigureStages.linkCalls
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    ∃ gone added, stages.LinkCalls gone added := by
+  obtain ⟨native, run, same⟩ := stages.withdraw6
+  obtain ⟨gone, withdrawals⟩ := configure_loop2_calls run
+  obtain ⟨added, installs⟩ := configure_loop3_calls stages.install6
+  exact ⟨gone, added, same ▸ withdrawals, installs⟩
+
+/-- With no address asked for, nothing is installed. -/
+theorem ConfigureInstalls.none_asked {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
+    {link out : StackDriven.LinkState} {added : List U128}
+    (installs : ConfigureInstalls addrs6 now len6 link j added out) (empty : len6.val ≤ j.val) :
+    added = [] := by
+  cases installs with
+  | done _ => rfl
+  | held more | installed more => have : j.val < len6.val := more; omega
+
+#print axioms configure_loop2_calls
+#print axioms configure_loop3_calls
+#print axioms NativeStackConfigureStages.linkCalls
+#print axioms ConfigureInstalls.none_asked
+
+end StackGlue.Poll
