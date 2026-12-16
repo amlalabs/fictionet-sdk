@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapOrdinals
 import StackProofs.Top.Glue.PollPublicUdpLifecycleCloseTransmit
+import StackProofs.Top.Glue.PollUdpPublicResolvingSourceBootstrapPhase
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
 open UdpQueue UdpEffect Machines.Storage StackEffect.StorageSliceVec
@@ -97,7 +98,59 @@ theorem bootstrapUdp_close_keeps_ordinals
   obtain ⟨occupied', ⟨slot, entries, entry, row, closed⟩⟩ := udpSockets_close_outcome rows entriesLaw occupied minted run
   exact ⟨occupied', closed.bootstrap_table table, aligned, slot, entries, entry, row, closed⟩
 
+
+/-- Closing this native handle removes only the holder at the selected row. -/
+theorem UdpCloseOutcome.bootstrap_holds_iff
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} {handle : sockets.UdpHandle}
+    {slot : Usize} {entries : Slice sockets.UdpEntry} {entry : sockets.UdpEntry} {row : Option (Socket U P)}
+    (closed : UdpCloseOutcome udp before after handle slot entries entry row) (port : U16) (i : Usize) :
+    UdpHolds (udpMemOf udp) after.udp port i ↔ i ≠ slot ∧ UdpHolds (udpMemOf udp) before.udp port i := by
+  constructor
+  · rintro ⟨found, read, samePort, holding⟩
+    change (udpRowsOf udp).row after.udp.rows i = _ at read
+    rw [closed.rows] at read
+    by_cases here : i = slot
+    · subst i
+      rw [ite_eq_left rfl] at read
+      cases row with
+      | none => cases Library.ok_inj read
+      | some old =>
+        obtain rfl := Option.some.inj (Library.ok_inj read).symm
+        cases (closeRowBootstrapFields old).1.symm.trans holding
+    · exact ⟨here, found, by simpa [here] using read, samePort, holding⟩
+  · rintro ⟨there, found, read, samePort, holding⟩
+    refine ⟨found, ?_, samePort, holding⟩
+    change (udpRowsOf udp).row after.udp.rows i = _
+    rw [closed.rows, ite_eq_right there]
+    exact read
+
+/-- The stored native check stays. A permission can end at close, and a revoked
+entry stays revoked. -/
+theorem UdpCloseOutcome.bootstrap_phase
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {before after : UdpSocks} {handle : sockets.UdpHandle}
+    {slot : Usize} {entries : Slice sockets.UdpEntry} {entry : sockets.UdpEntry} {row : Option (Socket U P)}
+    (closed : UdpCloseOutcome udp before after handle slot entries entry row) (t : BootstrapUdpTracked) :
+    (t.InPhase (udpMemOf udp) after.udp .permitted ↔
+      t.check = .Unspecified ∧ ∃ i, i ≠ slot ∧ UdpHolds (udpMemOf udp) before.udp t.occ.srcPort i) ∧
+    (t.InPhase (udpMemOf udp) after.udp .ended ↔
+      t.check = .Unspecified ∧ ∀ i, UdpHolds (udpMemOf udp) before.udp t.occ.srcPort i → i = slot) ∧
+    (t.InPhase (udpMemOf udp) after.udp .revoked ↔ t.InPhase (udpMemOf udp) before.udp .revoked) := by
+  refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, Iff.rfl⟩
+  · rintro ⟨check, i, holding⟩
+    exact ⟨check, i, (closed.bootstrap_holds_iff _ _).mp holding⟩
+  · rintro ⟨check, i, before⟩
+    exact ⟨check, i, (closed.bootstrap_holds_iff _ _).mpr before⟩
+  · rintro ⟨check, noHolder⟩
+    refine ⟨check, fun i holds => ?_⟩
+    by_contra apart
+    exact noHolder i ((closed.bootstrap_holds_iff _ _).mpr ⟨apart, holds⟩)
+  · rintro ⟨check, onlyClosed⟩
+    refine ⟨check, fun i holds => ?_⟩
+    obtain ⟨apart, prior⟩ := (closed.bootstrap_holds_iff _ _).mp holds
+    exact apart (onlyClosed i prior)
+
 #print axioms UdpCloseOutcome.bootstrap_table
 #print axioms bootstrapUdp_close_keeps_ordinals
+#print axioms UdpCloseOutcome.bootstrap_phase
 
 end StackGlue.Poll
