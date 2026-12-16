@@ -68,6 +68,26 @@ theorem native_interface_set_addressing_of_run
     after = { before with cx := { before.cx with addressing := requested }, changed := true } :=
   (Library.ok_inj run).symm
 
+/-- An accepted explicit or deferred configure installs the ordered, clipped
+static routes from the exact addressing now recorded in the context. -/
+theorem NativeInterfaceConfigureRun.installed_routes
+    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing} {deferred : Bool}
+    (step : NativeInterfaceConfigureRun before after requested deferred true) :
+    after.stack.ip.host.routes4_len.val =
+      min after.cx.addressing.routing.routes4_len.val (min 8 after.stack.ip.host.route_limits.1.val) ∧
+    after.stack.ip.host.routes6_len.val =
+      min after.cx.addressing.routing.routes6_len.val (min 8 after.stack.ip.host.route_limits.2.val) ∧
+    after.stack.ip.host.routes4.val.take after.stack.ip.host.routes4_len.val =
+      after.cx.addressing.routing.routes4.val.take after.stack.ip.host.routes4_len.val ∧
+    after.stack.ip.host.routes6.val.take after.stack.ip.host.routes6_len.val =
+      after.cx.addressing.routing.routes6.val.take after.stack.ip.host.routes6_len.val := by
+  obtain ⟨stages⟩ := Stack_configure_native_stages step.native
+  obtain ⟨v4Len, v6Len, v4Table, v6Table, limits⟩ := stages.returned_static_routes
+  have addressing := congrArg (fun state : iface.InterfaceOf R MB => state.cx.addressing) step.returned
+  change after.cx.addressing = requested at addressing
+  rw [addressing, limits]
+  exact ⟨v4Len, v6Len, v4Table, v6Table⟩
+
 /-- Ordered owed packet occurrences at the actual public configuration return.
 A refused configuration retains the original queue. An accepted configuration
 carries the real IPv4 intermediate list and the returned IPv6 survivors. -/

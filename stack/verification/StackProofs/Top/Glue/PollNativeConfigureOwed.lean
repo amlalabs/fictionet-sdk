@@ -179,6 +179,74 @@ theorem NativeStackConfigureStages.keeps_learned_mtu {before out : Stack R MB}
     v6Frame.trans (recheckFrame.trans (keptFrame.trans
       (configuredFrame.trans (routeFrame.trans (addressFrame.trans tookFrame)))))
 
+private def nativeStaticRouteFields (host : StackDifftest.StackHost R MB) :=
+  (host.routes4, host.routes4_len, host.routes6, host.routes6_len, host.route_limits)
+
+theorem NativeStackConfigureStages.returned_static_routes {before out : Stack R MB}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize}
+    {routing : Routing} (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    out.ip.host.routes4_len.val = min routing.routes4_len.val (min 8 before.ip.host.route_limits.1.val) ∧
+    out.ip.host.routes6_len.val = min routing.routes6_len.val (min 8 before.ip.host.route_limits.2.val) ∧
+    out.ip.host.routes4.val.take out.ip.host.routes4_len.val =
+      routing.routes4.val.take out.ip.host.routes4_len.val ∧
+    out.ip.host.routes6.val.take out.ip.host.routes6_len.val =
+      routing.routes6.val.take out.ip.host.routes6_len.val ∧
+    out.ip.host.route_limits = before.ip.host.route_limits := by
+  have took := native_configure_take_redirect4_readback
+    (before := before) (after := { before with ip := { before.ip with host := stages.hostTaken } })
+    stages.takeRedirect
+  have takenLimits : stages.hostTaken.route_limits = before.ip.host.route_limits := by
+    rcases took with ⟨_, _, hostEq⟩ | ⟨_, hostEq, _⟩
+    · have projected := congrArg (fun host : StackDifftest.StackHost R MB => host.route_limits) hostEq
+      exact projected
+    · have projected := congrArg (fun host : StackDifftest.StackHost R MB => host.route_limits) hostEq
+      exact projected
+  have addresses := configure_loop1_address_frame v4 stages.len4 stages.len4.val _ _ _ _ 0#usize
+    (by simp) stages.address4
+  have addressLimits := congrArg (fun host : StackDifftest.StackHost R MB => host.route_limits) addresses
+  let routeInput := { stages.hostV4 with config := { stages.hostV4.config with gateway4 := routing.gateway4 } }
+  obtain ⟨route4, len4, route6, len6, installed, limits4, limits6, prefix4, prefix6⟩ :=
+    StackEffect.install_routes_readback routeInput routing
+  have routeEq := Library.ok_inj (stages.routes.symm.trans installed)
+  obtain ⟨_, _, configured⟩ := native_configured_readback
+    (before := { before with ip := { before.ip with host := stages.routed } })
+    (after := { before with ip := stages.configured }) stages.configureIp
+  have configureRoutes : nativeStaticRouteFields stages.configured.host =
+      nativeStaticRouteFields stages.routed :=
+    congrArg (fun ip : StackEffect.StackIp R MB => nativeStaticRouteFields ip.host) configured
+  have kept := native_configure_keep_redirect4_readback
+    (before := { before with ip := stages.configured })
+    (after := { before with ip := { before.ip with host := stages.keptRedirect } }) stages.keepRedirect
+  have keptRoutes : nativeStaticRouteFields stages.keptRedirect = nativeStaticRouteFields stages.configured.host := by
+    rcases kept with unchanged | ⟨_, _, _, _, _, _, updated⟩
+    · have projected := congrArg nativeStaticRouteFields unchanged
+      exact projected
+    · have projected := congrArg nativeStaticRouteFields updated
+      exact projected
+  have rechecked := native_revalidate_owed_host_frame
+    (before := { before with ip := { before.ip with host := stages.keptRedirect } })
+    (after := { before with ip := { before.ip with host := stages.recheckedV4 } }) stages.recheckV4
+  have recheckRoutes := congrArg nativeStaticRouteFields rechecked
+  have configuredV6 := native_configure6_field_frame (ipMem R MB) before.last_now
+    stages.valid6 routing.gateway6 stages.configure6
+  have v6Routes : nativeStaticRouteFields stages.configuredV6.host =
+      nativeStaticRouteFields stages.recheckedV4 :=
+    congrArg (fun ip : StackEffect.StackIp R MB => nativeStaticRouteFields ip.host) configuredV6
+  have finalFields := v6Routes.trans (recheckRoutes.trans (keptRoutes.trans configureRoutes))
+  rw [← stages.returned_layers.2.1, routeEq] at finalFields
+  change (out.ip.host.routes4, out.ip.host.routes4_len, out.ip.host.routes6,
+    out.ip.host.routes6_len, out.ip.host.route_limits) =
+      (route4, len4, route6, len6, stages.hostV4.route_limits) at finalFields
+  simp only [Prod.mk.injEq] at finalFields
+  obtain ⟨r4, n4, r6, n6, limits⟩ := finalFields
+  have routeLimits : stages.hostV4.route_limits = before.ip.host.route_limits :=
+    addressLimits.trans takenLimits
+  change len4.val = min routing.routes4_len.val (min 8 stages.hostV4.route_limits.1.val) at limits4
+  change len6.val = min routing.routes6_len.val (min 8 stages.hostV4.route_limits.2.val) at limits6
+  rw [routeLimits] at limits4 limits6
+  rw [r4, n4, r6, n6, limits]
+  exact ⟨limits4, limits6, prefix4, prefix6, routeLimits⟩
+
 /-- A successful Stack.configure rechecks the original owed messages through
 IPv4 and then IPv6 on the same actual return. The ring retains the original IDs
 in the surviving FIFO order. -/
