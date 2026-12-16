@@ -55,6 +55,7 @@ structure LoopbackTcpServerCloseRelease (ss : AppVecSockets)
   otherEntries : ∀ slot : Usize, slot ≠ 0#usize →
     released.tcp.entries.val[slot.val]? = ss.tcp.entries.val[slot.val]?
   entryLength : released.tcp.entries.val.length = ss.tcp.entries.val.length
+  tcpSet : released.tcp.set = ss.tcp.set
   count : released.tcp.count = core.num.Usize.saturating_sub ss.tcp.count 1#usize
   pending : released.tcp.pending = true
   input : released.tcp.input = true
@@ -112,7 +113,7 @@ theorem loopback_native_server_close_release_after_second
   have rowClockBound : closed.tcp.host.clock ≤ queued.now := by
     change before.tcp.host.clock ≤ receiver.now
     rw [second.clock, rowNow]
-  obtain ⟨released, releasedRow, outEntries, release, rowEq, _, _, _, udp, _, count, pending, touched,
+  obtain ⟨released, releasedRow, outEntries, release, rowEq, _, _, _, udp, tcpSet, count, pending, touched,
     called, config, room, host, view, length, _, others, stale, _, input, dueAt, tcpNow, entriesEq⟩ :=
     socketSet_release_tcp_closeWait_queued_with_writeback (tcp := vecTcpSocketsMemory) (udp := udpSockMem) (row := queued)
       vecTcpStorageLaws law tagNonzero closedLookup rfl afterCloseAt opened rowRead rfl owned rfl clockBound rowClockBound
@@ -137,7 +138,7 @@ theorem loopback_native_server_close_release_after_second
     leaving := ?_
     otherEntries := ?_
     entryLength := ?_
-    count, pending, input, touched, called, dueAt
+    tcpSet, count, pending, input, touched, called, dueAt
     tcpNow := tcpNow.trans second.tcpNow
     room := room.trans second.room
     config, udp, stale := loopbackStaleHandleRefusals_of_row_of_err stale }⟩

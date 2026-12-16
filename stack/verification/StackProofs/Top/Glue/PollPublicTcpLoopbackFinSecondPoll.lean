@@ -36,6 +36,7 @@ structure LoopbackTcpSecondClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppV
   rows : socketsAfter.tcp.host.rows = loopbackTcpRowsOf (loopbackPureAckSentRow receiver) client extra
   hostTurn : socketsAfter.tcp.host.turn = 1#usize
   entries : socketsAfter.tcp.entries = ss.tcp.entries
+  tcpSet : socketsAfter.tcp.set = ss.tcp.set
   count : socketsAfter.tcp.count = ss.tcp.count
   clock : socketsAfter.tcp.host.clock = 0#u64
   tcpNow : socketsAfter.tcp.now = 0#u64
@@ -167,7 +168,7 @@ theorem bare_ip_loopback_tcp_second_close_poll
     true true .SocketStateChanged first.quiet now unchanged synced receive pull egress
   exact ⟨{
     ifcAfter, socketsAfter, frame, datagram := arp, sequence, acknowledgment, poll, quiet := afterQuiet
-    rows := rfl, hostTurn := rfl, entries := rfl, count := rfl
+    rows := rfl, hostTurn := rfl, entries := rfl, tcpSet := rfl, count := rfl
     clock, tcpNow := rfl, cookie := rfl, mtu := rfl
     owed := first.owed, deferred := first.deferred, prepared := rfl, reports
     pending := first.pending, room := first.room, now, changed := unchanged, config := synced, udp := rfl

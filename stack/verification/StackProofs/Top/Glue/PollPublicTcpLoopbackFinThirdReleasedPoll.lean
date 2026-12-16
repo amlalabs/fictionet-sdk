@@ -33,6 +33,7 @@ structure LoopbackTcpThirdReleasedPoll (ifc : iface.InterfaceOf R0 MB0) (ss : Ap
   quiet : BareIpLoopbackStackQuiet ifcAfter.stack
   rows : socketsAfter.tcp.host.rows = loopbackTcpRowsOf sent client extra
   entries : socketsAfter.tcp.entries = ss.tcp.entries
+  tcpSet : socketsAfter.tcp.set = ss.tcp.set
   count : socketsAfter.tcp.count = ss.tcp.count
   turn : socketsAfter.tcp.host.turn = 1#usize
   clock : socketsAfter.tcp.host.clock = 0#u64
@@ -189,7 +190,7 @@ theorem bare_ip_loopback_tcp_third_released_poll
       (release.config.trans second.config) receive pull egress
   exact ⟨{
     ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
-    poll, quiet, rows := rfl, entries := rfl, count := rfl, turn := rfl
+    poll, quiet, rows := rfl, entries := rfl, tcpSet := rfl, count := rfl, turn := rfl
     clock := planningClock, tcpNow := rfl, cookie, mtu, owed, deferred, prepared := rfl
     reports := planningReports, pending := rfl, room := release.room
     now := second.now, changed := second.changed, config := release.config.trans second.config, udp := rfl
