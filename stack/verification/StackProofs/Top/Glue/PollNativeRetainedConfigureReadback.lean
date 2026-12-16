@@ -118,4 +118,25 @@ theorem native_configure_keep_redirect4_readback {R MB : Usize} {before after : 
       · exact .inl (Result.ok_injective run).symm
     · exact .inl (Result.ok_injective run).symm
 
+/-- One native family pass writes only its ICMP ring, even when it drops
+or reroutes queued packets. In particular it leaves the stored clock unchanged. -/
+theorem native_revalidate_owed_host_frame {R MB : Usize} {before after : Stack R MB}
+    {now : U64} {family : reasm.Version}
+    (run : Host.revalidate_owed (IpMem R MB) before.ip.host now family = ok after.ip.host) :
+    after.ip.host = { before.ip.host with icmp := after.ip.host.icmp } := by
+  unfold Host.revalidate_owed at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
+  have hostEq := (Result.ok_injective run).symm
+  rw [hostEq]
+
+theorem native_revalidated_owed_hop_other_family {R MB : Usize}
+    (stack : Stack R MB) (slot : Usize) (now : U64)
+    (family : reasm.Version) (old : fictionet_core.addresses.Address)
+    (other : match family, old with
+      | .V4, .V6 _ | .V6, .V4 _ => True
+      | _, _ => False) :
+    Host.revalidated_owed_hop (IpMem R MB) stack.ip.host family slot old now = ok (some old) := by
+  cases family <;> cases old <;> first | exact rfl | exact other.elim
+
 end StackGlue.Poll
