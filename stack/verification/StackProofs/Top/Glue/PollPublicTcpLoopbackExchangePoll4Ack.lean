@@ -67,6 +67,7 @@ structure BareIpLoopbackPoll4AckOutcome
       loopbackZeroInstant ⟨[p3.ackFrame], none⟩ p3.ss3 =
       ok (.SocketStateChanged, p3.iface3, ⟨[], none⟩, ss4)
   tcpHost : ss4.tcp.host = ackedHost
+  tcpSet : ss4.tcp.set = p3.ss3.tcp.set
   tcpEntries : ss4.tcp.entries = p3.ss3.tcp.entries
   udp : ss4.udp = p3.ss3.udp
   configGen : ss4.config_gen = p3.ss3.config_gen
@@ -130,7 +131,7 @@ theorem bare_ip_loopback_tcp_poll4_after_ack
       ⟨[p3.ackFrame], none⟩ ⟨[], none⟩ ⟨[], none⟩ p3.ss3 receivedSockets pulledSockets finalSockets
       true true .SocketStateChanged p3.quiet3 p3.iface3Now p3.iface3Changed p3.ss3ConfigGen
       received pulled finished
-  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl, p3.ss3TcpPending, p3.ss3TcpRoomGiven⟩
+  exact ⟨finalSockets, poll, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, p3.ss3TcpPending, p3.ss3TcpRoomGiven⟩
 
 /-- The two actual established rows and final public poll are tied to
 the exact predecessor which emitted the final ACK. -/

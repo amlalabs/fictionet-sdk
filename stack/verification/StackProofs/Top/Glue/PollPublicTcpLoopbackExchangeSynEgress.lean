@@ -450,6 +450,7 @@ structure BareIpLoopbackPoll1SynOutcome
   ss1UdpCount : ss1.udp.count = 0#usize
   ss1UdpSendErr : ss1.udp.udp.send_error = none
   ss1UdpDeferredAt : ss1.udp.udp.deferred_at = core.num.U64.MAX
+  ss1TcpSet : ss1.tcp.set = opened.ssConnect.tcp.set
   ss1TcpEntries : ss1.tcp.entries = opened.ssConnect.tcp.entries
   frameLen : synFrame.length = 52
   ipv4Encodes : FictionetSpec.Ip.Ipv4Encodes ipDatagram (wireBytes synFrame.val)
@@ -575,6 +576,7 @@ theorem bare_ip_loopback_tcp_poll1_syn_egress
     ss1TcpRoomGiven := opened.tcpRoomGiven,
     ss1TcpCount := opened.tcpCount,
     ss1UdpCount := hUdpCnt0, ss1UdpSendErr := hSyncedUdpErr, ss1UdpDeferredAt := hSyncedUdpDef,
+    ss1TcpSet := rfl,
     ss1TcpEntries := rfl,
     frameLen := hFLen, ipv4Encodes := hEnc, ipIhl := hIhl, ipTotalLen := hTot, ipTos := hTos,
     ipId := hId, ipDf := hDf, ipMf := hMf, ipFragOff := hOff, ipTtl := hTtl, ipProto := hPr,

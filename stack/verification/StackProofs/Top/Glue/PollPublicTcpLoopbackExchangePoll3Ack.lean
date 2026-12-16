@@ -319,6 +319,7 @@ structure BareIpLoopbackPoll3AckOutcome
   ss3UdpCount : ss3.udp.count = 0#usize
   ss3UdpSendErr : ss3.udp.udp.send_error = none
   ss3UdpDeferredAt : ss3.udp.udp.deferred_at = core.num.U64.MAX
+  ss3TcpSet : ss3.tcp.set = opened.ssConnect.tcp.set
   ss3TcpEntries : ss3.tcp.entries = opened.ssConnect.tcp.entries
   frameLen : ackFrame.length = 40
   ipv4Encodes : FictionetSpec.Ip.Ipv4Encodes ipDatagram (wireBytes ackFrame.val)
@@ -461,6 +462,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     ss3TcpPending := p2.ss2TcpPending, ss3TcpRoomGiven := p2.ss2TcpRoomGiven,
     ss3TcpCount := p2.ss2TcpCount, ss3UdpCount := p2.ss2UdpCount,
     ss3UdpSendErr := p2.ss2UdpSendErr, ss3UdpDeferredAt := p2.ss2UdpDeferredAt,
+    ss3TcpSet := p2.ss2TcpSet,
     ss3TcpEntries := p2.ss2TcpEntries,
     frameLen := hFLen, ipv4Encodes := hEnc3, ipIhl := hIhl3, ipTotalLen := hTot3,
     ipTos := hTos3, ipId := hId3, ipDf := hDf3, ipMf := hMf3, ipFragOff := hOff3,

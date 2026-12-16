@@ -70,6 +70,7 @@ structure BareIpLoopbackThreePoll2Outcome
   ss2UdpCount : ss2.udp.count = 0#usize
   ss2UdpSendErr : ss2.udp.udp.send_error = none
   ss2UdpDeferredAt : ss2.udp.udp.deferred_at = core.num.U64.MAX
+  ss2TcpSet : ss2.tcp.set = opened.ssConnect.tcp.set
   ss2TcpEntries : ss2.tcp.entries = opened.ssConnect.tcp.entries
   frameLen : synAckFrame.length = 52
   ipv4Encodes : FictionetSpec.Ip.Ipv4Encodes ipDatagram (wireBytes synAckFrame.val)
@@ -199,6 +200,7 @@ theorem bare_ip_loopback_three_tcp_poll2
     ss2TcpPending := p1.ss1TcpPending, ss2TcpRoomGiven := p1.ss1TcpRoomGiven,
     ss2TcpCount := p1.ss1TcpCount, ss2UdpCount := p1.ss1UdpCount,
     ss2UdpSendErr := p1.ss1UdpSendErr, ss2UdpDeferredAt := p1.ss1UdpDeferredAt,
+    ss2TcpSet := p1.ss1TcpSet,
     ss2TcpEntries := p1.ss1TcpEntries,
     frameLen := hFLen, ipv4Encodes := hEnc2, ipIhl := hIhl2, ipTotalLen := hTot2,
     ipTos := hTos2, ipId := hId2, ipDf := hDf2, ipMf := hMf2, ipFragOff := hOff2,
