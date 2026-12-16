@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollLinkPullBranch
 import CoreProofs.Lemmas.Loop.Admissible
 import TcpLayer.Lemmas.Close.Pull
 import UdpLayer.Effect.Unsendable
@@ -729,36 +730,6 @@ theorem udp_pull_all_to_run
       cases Library.ok_inj h
       exact hheads s res hloop
   exact ⟨hrun, udp_pull_run_keeps_too_big (udpMem udp) hrun⟩
-
-/-- `Link.pull` never answers `Pulled.Taken`. -/
-theorem link_pull_ne_taken {l l' : StackEffect.DrainLink} {now : U64} {p : _}
-    (h : StackEffect.linkPull l now = ok (p, l')) : p ≠ .Taken := by
-  unfold StackEffect.linkPull
-    fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at h
-  split at h
-  · cases (Library.ok_pair_inj h).1; intro hc; cases hc
-  · unfold fictionet_layer_link.Link.pull_owed at h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    split at h
-    · cases (Library.ok_pair_inj h).1; intro hc; cases hc
-    · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨item, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-      cases item with
-      | Address _ | Parameters _ => cases (Library.ok_pair_inj h).1; intro hc; cases hc
-      | Unreachable _ _ =>
-        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        cases (Library.ok_pair_inj h).1; intro hc; cases hc
-      | Unreachable4 _ =>
-        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-        cases (Library.ok_pair_inj h).1; intro hc; cases hc
 
 #print axioms tcp_pull_nothing_reports_false
 #print axioms tcp_pull_keeps_too_big

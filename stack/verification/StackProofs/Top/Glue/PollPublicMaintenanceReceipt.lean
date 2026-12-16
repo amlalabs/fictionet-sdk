@@ -1,7 +1,7 @@
 import FictionetStack.Groups.Upper_unblocked_default
 import StackProofs.Effect.Stack.SyncLinkDue
-import StackProofs.Top.Glue.PollEntryPrefixPullRuns
-import StackProofs.Top.Glue.PollReceivePrep
+import StackProofs.Top.Glue.PollLinkPullBranch
+import StackProofs.Top.Glue.PollClockClamp
 
 /-! # What one public `poll_maintenance` call does, in order
 
