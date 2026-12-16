@@ -157,9 +157,10 @@ theorem PublicMixedDeferredObservation.appliedRoutesStep
 
 theorem public_mixed_deferred_observation_of_step
     {before after : State} {deviceMtu : U32} {frames : List StackBoundary.Frame}
+    {pollAdmission : State → time.Instant → Prop}
     (bounds : IpNativeLiveBounds before.ifaceState.stack.ip)
     (owed : Owes (ipMem R MB) before.ifaceState.stack.ip.host.icmp frames)
-    (ran : PublicRoutedMixedStep driver tcp udp deviceMtu before after) :
+    (ran : PublicRoutedMixedStep.WithPollAdmission driver tcp udp deviceMtu pollAdmission before after) :
     PublicMixedDeferredObservation driver tcp udp before after := by
   have ofIfaceEq (same : after.ifaceState = before.ifaceState) (devEq : after.dev = before.dev) :
       PublicMixedDeferredObservation driver tcp udp before after :=
