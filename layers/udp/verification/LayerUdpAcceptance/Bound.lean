@@ -4,6 +4,7 @@ import UdpLayer.Effect.SocketReceivePort
 import UdpLayer.Record.Build.BindRequest
 import UdpLayer.Record.Build.ReceivePort
 import UdpLayer.Effect.QueueFront
+import UdpLayer.Effect.BindAt
 
 /-! # RFC acceptance of the UDP layer: binding port 53
 
@@ -62,31 +63,28 @@ theorem init_bind53 :
     unfold Socket.check_source
     simp only [sock53Bound, h4, h6, hq, bind_ok]
     rfl
-  have hloop1 : Udp.bind_loop0 memOne (some sock0) 167772161#u32 0#u128 noAddrs 53#u16 1#usize 0#usize
-      1#usize = ok (.Bound (UdpBuild.receivePort 53#u16), some 0#usize, some sock53Top) := by
-    rw [Udp.bind_loop0]
+  have hscan : Udp.find_free_row memOne initLayer = ok (some 0#usize) := by
+    unfold Udp.find_free_row
+    rw [show memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count initLayer.rows = ok 1#usize from rfl,
+      bind_ok, Udp.find_free_row_loop]
+    rw [show memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row initLayer.rows 0#usize =
+      ok (some sock0) from rfl]
+    simp [sock0]
+  have hapart : Udp.port_overlaps memOne initLayer (UdpBuild.bindRequest 53#u16) = ok false := by
+    unfold Udp.port_overlaps
+    rw [show memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count initLayer.rows = ok 1#usize from rfl,
+      bind_ok, Udp.port_overlaps_loop]
+    rw [show memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row initLayer.rows 0#usize =
+      ok (some sock0) from rfl]
+    simp only [hlt01, ↓reduceIte, bind_ok, sock0, bne_self_eq_false, Bool.false_eq_true, h01]
+    rw [Udp.port_overlaps_loop]
     simp only [hnlt11, ↓reduceIte]
-    dsimp only [memOne]
-    rw [show oneRow.row_mut (some sock0) 0#usize = ok (some sock0, fun o => o) from rfl]
-    simp [hsb, hck]
-  have hloop0 : Udp.bind_loop0 memOne (some sock0) 167772161#u32 0#u128 noAddrs 53#u16 1#usize
-      core.num.Usize.MAX 0#usize =
-      ok (.Bound (UdpBuild.receivePort 53#u16), some 0#usize, some sock53Top) := by
-    rw [Udp.bind_loop0]
-    simp only [hlt01, ↓reduceIte]
-    have hr0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.row (some sock0) 0#usize = ok (some sock0) := rfl
-    have hp0 : sock0.port = 0#u16 := rfl
-    rw [hr0]
-    simp only [bind_ok, hp0, ↓reduceIte, h01, hloop1]
   have hbind : Udp.bind memOne initLayer (UdpBuild.bindRequest 53#u16) =
-      ok (.Bound (.Bound (UdpBuild.receivePort 53#u16)) (some 0#usize), bound53Layer) := by
-    unfold Udp.bind
-    have hc0 : memOne.fictionet_corelayerRowsSelf_RowsSocketInst.count initLayer.rows = ok 1#usize := rfl
-    simp only [h53ne0, ↓reduceIte, hc0, bind_ok]
-    rw [show initLayer.rows = some sock0 from rfl, show initLayer.source4 = 167772161#u32 from rfl,
-      show initLayer.source6 = 0#u128 from rfl, show initLayer.addresses = noAddrs from rfl, hloop0]
-    simp only [bind_ok]
-    rfl
+      ok (.Bound (.Bound (UdpBuild.receivePort 53#u16)) (some 0#usize), bound53Layer) :=
+    (UdpLayerSim.bind_effect memOne _ _ _ _).mpr (.first hscan
+      ((UdpLayerSim.bind_at_effect memOne _ _ _ _ _).mpr
+        (.named (sock := sock0) rfl rfl rfl h53ne0 hapart
+          (.wrote (back := fun o => o) rfl hsb hck))))
   unfold Udp.call
   dsimp only
   rw [hbind]

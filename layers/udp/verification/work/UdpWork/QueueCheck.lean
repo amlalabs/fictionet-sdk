@@ -6,7 +6,7 @@ import CoreProofs.Lemmas.Loop.For
 /-! # The work of checking a queue's sources
 
 `Queue.check_sources` looks each queued datagram's source up in the host's
-address lists: at most `A + 12` steps for each of its `len` entries, `A`
+address lists: at most `A + 13` steps for each of its `len` entries, `A`
 bounding the lists. `Socket.check_source` does that for its send queue and
 looks its own address up. -/
 
@@ -26,7 +26,7 @@ theorem Queue.check_sources_loop_rounds_le {M : Type _} {T2 : Type _}
     (hA6 : ∀ s, memoryAddressListInst.ipv6 addresses = ok s → (Slice.len s).val ≤ A) :
     Bounded (Queue.check_sources_loop coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
         memoryAddressListInst t i i1 source4 source6 addresses entries seen) ((i1.val - seen.val) *
-        (A + 12)) := by
+        (A + 13)) := by
   generalize hk : i1.val - seen.val = k
   induction k using Nat.strong_induction_on generalizing t seen with
   | _ k ih =>
@@ -35,10 +35,10 @@ theorem Queue.check_sources_loop_rounds_le {M : Type _} {T2 : Type _}
   bound_ite
   · rename_i h
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next seen i1 (by scalar_tac)
-    have hstep := Counted.mul_step (A + 12) hnxtv (by scalar_tac : seen.val < i1.val)
+    have hstep := Counted.mul_step (A + 13) hnxtv (by scalar_tac : seen.val < i1.val)
     have IH : ∀ t, Bounded (Queue.check_sources_loop coreconvertAsRefMSliceMetaInst
         coreconvertAsMutMSliceMetaInst memoryAddressListInst t i i1 source4 source6 addresses
-        entries nxt) ((i1.val - nxt.val) * (A + 12)) :=
+        entries nxt) ((i1.val - nxt.val) * (A + 13)) :=
       fun t => ih _ (by scalar_tac) t nxt rfl
     clear ih
     bound_done
@@ -56,8 +56,8 @@ theorem Queue.check_sources.work_le {M : Type _} {P : Type _} {T2 : Type _}
     (hE : self.len.val ≤ E) :
     Bounded (Queue.check_sources coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
         coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst memoryAddressListInst self
-        source4 source6 addresses) (E * (A + 12) + 2) := by
-  have hm := Nat.mul_le_mul_right (A + 12) hE
+        source4 source6 addresses) (E * (A + 13) + 2) := by
+  have hm := Nat.mul_le_mul_right (A + 13) hE
   have h0 : (0#usize : Usize).val = 0 := by simp
   unfold Queue.check_sources
   bound_walk

@@ -209,40 +209,4 @@ theorem check_source_row
       tx := ⟨es', met', pay, { view := v', cap := ht.cap, sends := forall₂_sendOf_sameBut hsb ht.sends }⟩ }⟩
 
 
-theorem udp_bind_some_ne_zero
-    (s : Udp X M P R AD)
-    (addr : Option fictionet_core.addresses.Address) (port : U16)
-    (ra : fictionet_core.addresses.Address) (rp : U16)
-    (hrp0 : rp ≠ 0#u16) :
-    Udp.bind mem s (UdpBuild.bindRequest port (address := addr) (remote := some (ra, rp))) =
-      (match addr with
-      | none =>
-        if port = 0#u16 then Udp.bind_ephemeral mem s (UdpBuild.bindRequest port (remote := some (ra, rp)))
-        else do
-          let count ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows
-          let (bo, o, t) ← Udp.bind_loop2 mem s.rows s.source4 s.source6 s.addresses port ra rp count
-            core.num.Usize.MAX 0#usize
-          ok (.Bound bo o, { s with rows := t })
-      | some a => do
-        let b ← Udp.own mem s a
-        if b then
-          let b1 ← same_family a ra
-          if b1 then
-            if port = 0#u16 then Udp.bind_ephemeral mem s (UdpBuild.bindRequest port (address := some a) (remote := some (ra, rp)))
-            else do
-              let count ← mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows
-              let (bo, o, t) ← Udp.bind_loop3 mem s.rows s.source4 s.source6 s.addresses a port ra rp
-                count core.num.Usize.MAX 0#usize
-              ok (.Bound bo o, { s with rows := t })
-          else
-            ok (.Bound (.Refused .FamilyMismatch) none, s)
-        else
-          ok (.Bound (.Refused .NotLocal) none, s)) := by
-  rcases rp with ⟨⟨⟨n, hn⟩⟩⟩
-  cases n with
-  | zero =>
-    exfalso; exact hrp0 (UScalar.eq_of_val_eq rfl)
-  | succ k =>
-    cases addr <;> (unfold Udp.bind; rfl)
-
 end UdpLayerSim

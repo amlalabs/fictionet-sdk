@@ -28,7 +28,7 @@ theorem Udp.check_sources_loop_rounds_le {M : Type _} {Clause0_Meta : Type _} {C
     (hE : ∀ j s, «at».val ≤ j.val → memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row
         t j = ok (some s) → s.tx.len.val ≤ E) :
     Bounded (Udp.check_sources_loop memoryMemoryInst t i i1 t1 count «at») ((count.val - «at».val)
-        * (2 * A + 22 + E * (A + 12))) := by
+        * (2 * A + 22 + E * (A + 13))) := by
   revert hE
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing t «at» with
@@ -39,13 +39,13 @@ theorem Udp.check_sources_loop_rounds_le {M : Type _} {Clause0_Meta : Type _} {C
   bound_ite
   · rename_i h
     obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next «at» count (by scalar_tac)
-    have hstep := Counted.mul_step (2 * A + 22 + E * (A + 12)) hnxtv (by scalar_tac : «at».val <
+    have hstep := Counted.mul_step (2 * A + 22 + E * (A + 13)) hnxtv (by scalar_tac : «at».val <
         count.val)
     have IH : ∀ t', (∀ j s, nxt.val ≤ j.val →
         memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t' j = ok (some s) →
         s.tx.len.val ≤ E) →
         Bounded (Udp.check_sources_loop memoryMemoryInst t' i i1 t1 count nxt)
-          ((count.val - nxt.val) * (2 * A + 22 + E * (A + 12))) :=
+          ((count.val - nxt.val) * (2 * A + 22 + E * (A + 13))) :=
       fun t' h' => ih _ (by scalar_tac) t' nxt rfl h'
     have hrow : ∀ s back, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t
         «at» = ok (some s, back) → s.tx.len.val ≤ E := by
@@ -93,7 +93,7 @@ theorem Udp.check_sources.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Pay
     (hA6 : ∀ s, memoryMemoryInst.AddressListInst.ipv6 self.addresses = ok s → (Slice.len s).val ≤ A)
     (hE : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok
         (some s) → s.tx.len.val ≤ E) :
-    Bounded (Udp.check_sources memoryMemoryInst self) (n.val * (2 * A + 22 + E * (A + 12)) + 2 * A
+    Bounded (Udp.check_sources memoryMemoryInst self) (n.val * (2 * A + 22 + E * (A + 13)) + 2 * A
         + 4) := by
   have hE0 : ∀ j s, (0#usize : Usize).val ≤ j.val →
       memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok (some s) →
