@@ -58,6 +58,23 @@ local notation "Bundle" =>
     r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial
     (some (fun s => Last6Fresh (liveRoutes6 s) s))
 
+/-- Moving the selected transport preserves the exact IP and link states;
+the actual native cursor supplies the readiness used by the joined header. -/
+theorem selected_transport_at_reached_clock {bundle : Bundle}
+    {tick : U64} {point : Point} (turn : layer.Turn)
+    (live : AdmittedStableEgressPoint bundle tick point)
+    (ready : IpPollClockReady point.concrete.ifaceState.stack) :
+    OuterChainInvAtIpFreshClock bundle point.concrete.ifaceState.stack.last_now
+      (point.chooseTransport turn).joined := by
+  have source : OuterChainInvAtIpCeiling bundle point.concrete.ifaceState.stack.last_now point.joined :=
+    live.2.2.1.symm ▸ live.2.2.2
+  have sameIp : point.joined.lower.upper = point.concrete.ifaceState.stack.ip :=
+    congrArg (fun j : Layers => j.lower.upper) live.1.2
+  have reached := OuterChainInvAtIpFreshClock.of_ceiling source
+    (by simpa only [sameIp] using ready.toIpEgressClockReadyAt)
+  obtain ⟨hist, link, transport, lower, upper, exactFrame⟩ := reached
+  exact ⟨hist, link, transport, lower, upper, exactFrame⟩
+
 /-- The emitted native slice and its recorded outgoing unit agree at a
 cursor from which the actual IPv6 header can be replayed. -/
 theorem scheduled_upper_send_at_reached_clock
@@ -138,16 +155,7 @@ theorem admitted_transport_sent_at_reached_clock
       point.joined selected.joined :=
     (choose_transport_reaches .start point.concrete.ifaceState.stack.last_now turn).withTransportIdleCalls
   have actualCap := Nat.lt_of_le_of_lt live.2.1.lastNowLeMax max_instant_lt_u64_max
-  have selectedHistory : OuterChainInvAtIpFreshClock bundle selected.concrete.ifaceState.stack.last_now
-      selected.joined := by
-    have source : OuterChainInvAtIpCeiling bundle point.concrete.ifaceState.stack.last_now point.joined :=
-      live.2.2.1.symm ▸ live.2.2.2
-    have sameIp : point.joined.lower.upper = point.concrete.ifaceState.stack.ip :=
-      congrArg (fun j : Layers => j.lower.upper) live.1.2
-    have reached := OuterChainInvAtIpFreshClock.of_ceiling source
-      (by simpa only [sameIp] using ready.toIpEgressClockReadyAt)
-    obtain ⟨hist, link, transport, lower, upper, exactFrame⟩ := reached
-    exact ⟨hist, link, transport, lower, upper, exactFrame⟩
+  have selectedHistory := selected_transport_at_reached_clock turn live ready
   have inputHistory := live.2.2.2
   obtain ⟨_, _, _, ⟨_, ⟨_, _, ⟨_, linkLive⟩, ⟨⟨_, ipLive⟩, _⟩, _⟩, _⟩, _, _⟩ := inputHistory
   rw [congrArg (fun j : Layers => j.lower.lower) live.1.2] at linkLive
