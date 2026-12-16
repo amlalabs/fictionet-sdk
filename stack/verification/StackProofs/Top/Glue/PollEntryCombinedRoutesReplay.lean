@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryCombinedRoutesSpec
+import StackProofs.Top.Glue.PollEntryCombinedNativeConfigureReplay
 
 /-! # Combined Link + IP route replay through `chain_routes_schedule_reach` and addressed-config prefix (Lane 14b)
 
@@ -43,7 +44,7 @@ abbrev CombinedEffectiveRoutes {R MB : Usize} (beforeIp afterIp : StackDriven.Ip
   liveGateway4 afterIp = routing.gateway4 ∧
   liveRoutes4 afterIp = routing.routes4.val.take (min routing.routes4_len.val (min 8 beforeIp.host.route_limits.1.val)) ∧
   liveRoutes6 afterIp = routing.routes6.val.take (min routing.routes6_len.val (min 8 beforeIp.host.route_limits.2.val)) ∧
-  liveAddrs6 afterIp = [] ∧ afterIp.host.six.gateway = routing.gateway6
+  liveAddrs6 afterIp = installedSix afterIp.host.six (min 4 afterIp.host.address_limits.2.val) ∧ afterIp.host.six.gateway = routing.gateway6
 
 /-- Real post-configuration report-path replay bundle on `(link, ip)` at `now`. -/
 abbrev CombinedPostReports {R MB : Usize} (c₀ : _root_.Link.Calls.Config) (hosts : Whole.Hosts) (ctor : Whole.State → Prop)
@@ -196,7 +197,7 @@ local notation "NetInvG" => Unlessoned ci ai
 local notation "OuterInvG" => ChainInv netTakes transTakes NetInvG upperInv
 
 /-- Instantiates `PollEntryRoutesSpec.chain_routes_schedule_reach` simultaneously with
-both evolving models across all 6 IP stages via `CombinedIpCall allowNonemptyR6`. -/
+both evolving models across the native IP stages via `CombinedIpCall allowNonemptyR6`. -/
 theorem chain_routes_schedule_reach_combined
     (lowerLaws : Lawful netTakes lowerApi lowerBound back backMid NetInvG sizedMid sizedDown (fun _ => True) lowerInside)
     (upperLaws : Lawful transTakes upperApi upperBound backMid backUp upperInv sizedUp sizedMid (fun _ => True) upperInside upperArrival)
@@ -238,7 +239,7 @@ theorem chain_outer_stack_configure_combined_step
   obtain ⟨-, hLinkStable, hIpStable, -, -⟩ := stack_configure_factor hcfg
   have inv1 := chain_outer_stack_configure_link_step hLinkEq inv hcfg hGuard.1
   have inv2 := chain_outer_stack_configure_ip_step
-    (state := { state with lower := { state.lower with lower := out.link } }) hIpEq hcfg hGuard.2 inv1
+    (state := { state with lower := { state.lower with lower := out.link } }) hIpEq hcfg inv1
   exact ⟨inv2, hLinkStable, hIpStable⟩
 
 end ScheduleReach
@@ -259,190 +260,12 @@ local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
 local notation "DirReach" =>
   PollReach tcp udp (chainRoutesApiOf applyDirectLinkConfig applyIp api) initial
 
-private theorem direct_link_call_reaches {current : Layers}
-    {link' : StackDriven.LinkState} {dc : DirectLinkConfigCall}
-    (prior : DirReach current) (write : applyDirectLinkConfig current.lower.lower dc = ok link') :
-    DirReach { current with lower := { current.lower with lower := link' } } :=
-  Reach.call (now := 0#u64) (q := .inr (.inl dc)) (x := .inr ()) prior trivial
-    (chainRoutesApiOf.call_link write)
-
-private theorem direct_ip_call_reaches {current : Layers}
-    {ip' : StackDriven.IpState R MB} {ic : IC}
-    (prior : DirReach current) (write : applyIp current.lower.upper ic = ok ip') :
-    DirReach { current with lower := { current.lower with upper := ip' } } :=
-  Reach.call (now := 0#u64) (q := .inr (.inr ic)) (x := .inr ()) prior trivial
-    (chainRoutesApiOf.call_ip write)
-
-private theorem configure_loop0_reaches_direct
-    {link : StackDriven.LinkState} {t : _} {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop0 link = ok t)
-    (prior : DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
-    DirReach ⟨⟨unpackLoop0 t, ip, netPend⟩, upper, outerPend⟩ := by
-  revert prior run
-  refine Stack.configure_loop0.fixpoint_induct
-    (motive := fun f => ∀ link t, f link = ok t →
-      DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-      DirReach ⟨⟨unpackLoop0 t, ip, netPend⟩, upper, outerPend⟩)
-    (Loop.answers_admissible1 _) ?_ link t
-  intro rec ih link t h hReach; dsimp only at h
-  by_cases hpos : link.addresses_len > 0#usize
-  · simp only [hpos, ↓reduceIte] at h
-    obtain ⟨held, _, h⟩ := Library.bind_ok_inv h; obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h
-    exact ih link1 t h (direct_link_call_reaches (dc := .address4 (.Withdraw held)) hReach ha4)
-  · simp only [hpos, ↓reduceIte, ok.injEq] at h; subst h; exact hReach
-
-private theorem configure_loop1_reaches_direct
-    (mkAdd4 : Cidr4 → IC) (hAdd4 : ∀ ip cidr, applyIp ip (mkAdd4 cidr) = applyIpRoutesCall ip (.add4 cidr))
-    {addrs4 : Array Cidr4 8#usize} {len4 : Usize} {host host' : StackHost R MB}
-    {link link' : StackDriven.LinkState} {bcasts bcasts' : Array U32 4#usize}
-    {cnt cnt' i : Usize} {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok (host', link', bcasts', cnt'))
-    (hHost : ip.host = host) (prior : DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
-    DirReach ⟨⟨link', { ip with host := host' }, netPend⟩, upper, outerPend⟩ := by
-  have hMain : ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-      (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-      Stack.configure_loop1 addrs4 len4 host link bcasts cnt i = ok r →
-      ∀ (ip : StackDriven.IpState R MB), ip.host = host →
-      DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-      DirReach ⟨⟨r.2.1, { ip with host := r.1 }, netPend⟩, upper, outerPend⟩ := by
-    refine Stack.configure_loop1.fixpoint_induct addrs4 len4
-      (motive := fun f => ∀ (host : StackHost R MB) (link : StackDriven.LinkState) bcasts cnt i
-        (r : StackHost R MB × StackDriven.LinkState × Array U32 4#usize × Usize),
-        f host link bcasts cnt i = ok r → ∀ (ip : StackDriven.IpState R MB), ip.host = host →
-        DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-        DirReach ⟨⟨r.2.1, { ip with host := r.1 }, netPend⟩, upper, outerPend⟩)
-      (Loop.answers_admissible5 _) ?_
-    intro rec ih host link bcasts cnt i r h ip hH hReach; dsimp only at h
-    by_cases hlt : i < len4
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨added, host1⟩, hadd, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨host2, bcasts1, cnt1, cidr1⟩, hbr, h⟩ := Library.bind_ok_inv h
-      have hh2 : host2 = host1 := by
-        cases added with
-        | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at hbr
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm
-        | true =>
-          simp only [↓reduceIte] at hbr; obtain ⟨⟨h0, _, _⟩, hsub, hbr⟩ := Library.bind_ok_inv hbr
-          have hh0 : h0 = host1 := by
-            split at hsub
-            · obtain ⟨_, _, hsub⟩ := Library.bind_ok_inv hsub; obtain ⟨⟨_, _⟩, _, hsub⟩ := Library.bind_ok_inv hsub
-              exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-            · exact (Prod.mk.inj (Result.ok_injective hsub)).1.symm
-          exact (Prod.mk.inj (Result.ok_injective hbr)).1.symm.trans hh0
-      obtain ⟨link1, ha4, h⟩ := Library.bind_ok_inv h; obtain ⟨i1, _, h⟩ := Library.bind_ok_inv h
-      have hIpStep : applyIp ip (mkAdd4 cidr) = ok { ip with host := host1 } := by
-        rw [hAdd4]; simp only [applyIpRoutesCall, hH, hadd, Std.bind_ok]; rfl
-      exact ih host2 link1 bcasts1 cnt1 i1 r h { ip with host := host1 } hh2.symm
-        (direct_link_call_reaches (dc := .address4 (.Install cidr1.address))
-          (direct_ip_call_reaches (ic := mkAdd4 cidr) hReach hIpStep) ha4)
-    · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h
-      have hEq : { ip with host := host } = ip := by cases ip; simp only [← hH]
-      simpa only [hEq] using hReach
-  exact hMain host link bcasts cnt i (host', link', bcasts', cnt') run ip hHost prior
-
-private theorem configure_loop2_reaches_direct
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link link' : StackDriven.LinkState} {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop2 addrs6 now len6 link j = ok link')
-    (hClock : len6.val ≤ j.val ∨ now = link.now)
-    (prior : DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
-    DirReach ⟨⟨link', ip, netPend⟩, upper, outerPend⟩ := by
-  revert prior hClock run
-  refine Stack.configure_loop2.fixpoint_induct addrs6 now len6
-    (motive := fun f => ∀ (link : StackDriven.LinkState) (j : Usize) (link' : StackDriven.LinkState),
-      f link j = ok link' → (len6.val ≤ j.val ∨ now = link.now) →
-      DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-      DirReach ⟨⟨link', ip, netPend⟩, upper, outerPend⟩)
-    (Loop.answers_admissible2 _) ?_ link j link'
-  intro rec ih link j link' h hC hReach; dsimp only at h
-  by_cases hlt : j < len6
-  · simp only [hlt, ↓reduceIte] at h
-    have hNow : now = link.now := hC.resolve_left (by intro hle; have : j.val < len6.val := hlt; omega)
-    obtain ⟨cidr, _, h⟩ := Library.bind_ok_inv h; obtain ⟨link1, hreq, h⟩ := Library.bind_ok_inv h
-    obtain ⟨j1, _, h⟩ := Library.bind_ok_inv h
-    have hreqDir : applyDirectLinkConfig link (.request6 (.Install cidr.address false none none)) = ok link1 := by
-      simpa only [applyDirectLinkConfig, hNow] using hreq
-    exact ih link1 j1 link' h (Or.inr (hNow.trans (request6_keeps hreq).1.2.1.symm))
-      (direct_link_call_reaches (dc := .request6 (.Install cidr.address false none none)) hReach hreqDir)
-  · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h; exact hReach
-
-private theorem configure_loop3_reaches_direct
-    {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
-    {link : StackDriven.LinkState} {t : _} {ip : StackDriven.IpState R MB}
-    (run : Stack.configure_loop3 addrs6 now len6 link at_ = ok t)
-    (prior : DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩) :
-    DirReach ⟨⟨unpackLoop3 t, ip, netPend⟩, upper, outerPend⟩ := by
-  revert prior run
-  refine Stack.configure_loop3.fixpoint_induct addrs6 now len6
-    (motive := fun f => ∀ link at_ t, f link at_ = ok t →
-      DirReach ⟨⟨link, ip, netPend⟩, upper, outerPend⟩ →
-      DirReach ⟨⟨unpackLoop3 t, ip, netPend⟩, upper, outerPend⟩)
-    (Loop.answers_admissible2 _) ?_ link at_ t
-  intro rec ih link at_ t h hReach; dsimp only at h
-  by_cases hlt : at_ < link.nd.own_len
-  · simp only [hlt, ↓reduceIte] at h
-    obtain ⟨held, _, h⟩ := Library.bind_ok_inv h; obtain ⟨b, _, h⟩ := Library.bind_ok_inv h
-    cases b with
-    | true =>
-      simp only [↓reduceIte] at h; obtain ⟨at1, _, h⟩ := Library.bind_ok_inv h; exact ih link at1 t h hReach
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨link1, hreq, h⟩ := Library.bind_ok_inv h
-      rw [request6_withdraw_ignores_now link now link.now held.address] at hreq
-      exact ih link1 at_ t h (direct_link_call_reaches (dc := .request6 (.Withdraw held.address)) hReach hreq)
-  · simp only [hlt, ↓reduceIte, ok.injEq] at h; subst h; exact hReach
-
-private theorem stack_configure_reaches_stages1_to_8_of
-    (mkClear : IC) (hClear : ∀ ip, applyIp ip mkClear = applyIpRoutesCall ip .clearAddrs4)
-    (mkAdd4 : Cidr4 → IC) (hAdd4 : ∀ ip c, applyIp ip (mkAdd4 c) = applyIpRoutesCall ip (.add4 c))
-    (mkGw4 : U32 → IC) (hGw4 : ∀ ip g, applyIp ip (mkGw4 g) = applyIpRoutesCall ip (.setRouter4 g))
-    {joined : Layers} {s : iface.InterfaceOf R MB} {next : Stack R MB} {ss : Socks} {control : Control}
-    (mkInst : IC) (hInstEq : ∀ ip, applyIp ip mkInst = applyIpRoutesCall ip (.installRoutes s.cx.addressing.routing))
-    (mkConf : IC) (hConf : ∀ ip, applyIp ip mkConf = applyIpRoutesCall ip .configured)
-    (prior : DirReach joined) (related : Related s ss control joined)
-    (hcfg : Stack.configure s.stack s.cx.addressing.v4 s.cx.addressing.n4
-      s.cx.addressing.v6 s.cx.addressing.n6 s.cx.addressing.routing = ok (true, next))
-    (hClock : CombinedLinkClockGuard s.stack s.cx.addressing.n6) :
-    ∃ (ip1 : StackDriven.IpState R MB) (s6Slice : Slice Cidr6),
-      DirReach ⟨⟨next.link, ip1, control.networkPending⟩, joined.upper, control.transportPending⟩ ∧
-      Ip.configure6 (StackEffect.Tx.ipMem R MB) ip1 s.stack.last_now s6Slice
-        s.cx.addressing.routing.gateway6 = ok next.ip ∧
-      next.link.medium = s.stack.link.medium ∧ next.turn = s.stack.turn := by
-  obtain ⟨⟨steps⟩, hLinkStable, -, hTurnEq, -⟩ := stack_configure_factor hcfg
-  rcases steps with ⟨len4, len6, _, s6Slice, link0, host1, link1, bcasts1, cnt1, bcastSlice,
-    link2, link3, link4, host2, ip1, ip2, _, _, hLen6, _, _, _, ⟨t0, hLoop0, hLink0Eq⟩, hLoop1, _,
-    hBcast, hLoop2, ⟨t3, hLoop3, hLink4Eq⟩, hRoutes, hConfigured, hConfigure6, _, _, hLinkEq, hIpEq⟩
-  have hJoinedEq : joined = joinedView s ss control := related; subst hJoinedEq
-  have r0 := hLink0Eq ▸ configure_loop0_reaches_direct hLoop0 prior
-  have rClear := direct_ip_call_reaches (ic := mkClear) r0 (by rw [hClear]; rfl)
-  have r1 := configure_loop1_reaches_direct mkAdd4 hAdd4 hLoop1 rfl rClear
-  have rBcast := direct_link_call_reaches (dc := .setIpv4Broadcasts bcastSlice) r1 hBcast
-  have hLoop1' : Stack.configure_loop1 s.cx.addressing.v4 len4
-      { s.stack.ip.host with v4_len := 0#usize } (unpackLoop0 t0) (Array.repeat 4#usize 0#u32)
-      0#usize 0#usize = ok (host1, link1, bcasts1, cnt1) := by rw [← hLink0Eq]; exact hLoop1
-  have hClock2 := combined_configure_establishes_loop2_clock hLen6 hLoop0 hLoop1' hBcast hClock
-  have r2 := configure_loop2_reaches_direct hLoop2 hClock2 rBcast
-  have r3 := hLink4Eq ▸ configure_loop3_reaches_direct hLoop3 r2
-  let host1Gw : StackHost R MB :=
-    { host1 with config := { host1.config with gateway4 := s.cx.addressing.routing.gateway4 } }
-  have rGw4 : DirReach ⟨⟨link4, { s.stack.ip with host := host1Gw }, control.networkPending⟩,
-      (joinedView s ss control).upper, control.transportPending⟩ :=
-    direct_ip_call_reaches (ic := mkGw4 s.cx.addressing.routing.gateway4) r3 (by rw [hGw4]; rfl)
-  have rRoutes : DirReach ⟨⟨link4, { s.stack.ip with host := host2 }, control.networkPending⟩,
-      (joinedView s ss control).upper, control.transportPending⟩ :=
-    direct_ip_call_reaches (ic := mkInst) rGw4
-      (by rw [hInstEq]; simp only [applyIpRoutesCall, host1Gw, hRoutes, Std.bind_ok])
-  have rConf := direct_ip_call_reaches (ic := mkConf) rRoutes (by rw [hConf]; exact hConfigured)
-  exact ⟨ip1, s6Slice, by rw [hLinkEq]; exact rConf, by rw [hIpEq]; exact hConfigure6, hLinkStable.1, hTurnEq⟩
-
-/-- Replays stages 1–8 of `Stack.configure` in native order into `DirectLinkConfigCall` +
-`DirectIpV4ConfigCall` under ONLY `CombinedLinkClockGuard`, with explicit stage-9 residual. -/
+/-- Replays the native Link and IPv4 configuration calls in order up to the
+explicit `Ip.configure6` residual. -/
 theorem stack_configure_direct_reaches_stages1_to_8
     {joined : Layers} {s : iface.InterfaceOf R MB} {next : Stack R MB} {ss : Socks} {control : Control}
     (prior : PollReach tcp udp
-      (chainRoutesApiOf applyDirectLinkConfig (applyDirectIpV4Config (R := R) (MB := MB)) api)
+      (chainRoutesApiOf applyDirectLinkConfig (applyIpRoutesCall (R := R) (MB := MB)) api)
       initial joined)
     (related : Related s ss control joined)
     (hcfg : Stack.configure s.stack s.cx.addressing.v4 s.cx.addressing.n4
@@ -450,18 +273,22 @@ theorem stack_configure_direct_reaches_stages1_to_8
     (hClock : CombinedLinkClockGuard s.stack s.cx.addressing.n6) :
     ∃ (ip1 : StackDriven.IpState R MB) (s6Slice : Slice Cidr6),
       PollReach tcp udp
-        (chainRoutesApiOf applyDirectLinkConfig (applyDirectIpV4Config (R := R) (MB := MB)) api)
+        (chainRoutesApiOf applyDirectLinkConfig (applyIpRoutesCall (R := R) (MB := MB)) api)
         initial ⟨⟨next.link, ip1, control.networkPending⟩, joined.upper, control.transportPending⟩ ∧
       Ip.configure6 (StackEffect.Tx.ipMem R MB) ip1 s.stack.last_now s6Slice
         s.cx.addressing.routing.gateway6 = ok next.ip ∧
       next.link.medium = s.stack.link.medium ∧ next.turn = s.stack.turn :=
-  stack_configure_reaches_stages1_to_8_of DirectIpV4ConfigCall.clearAddrs4 (fun _ => rfl)
-    DirectIpV4ConfigCall.add4 (fun _ _ => rfl) DirectIpV4ConfigCall.setRouter4 (fun _ _ => rfl)
-    (DirectIpV4ConfigCall.installRoutes s.cx.addressing.routing) (fun _ => rfl)
-    DirectIpV4ConfigCall.configured (fun _ => rfl) prior related hcfg hClock
+  stack_configure_reaches_before_configure6_of
+    IpRoutesCall.takeRedirect4 (fun _ _ => rfl)
+    IpRoutesCall.keepRedirect4 (fun _ _ _ => rfl)
+    IpRoutesCall.recheckOwedV4 (fun _ _ => rfl)
+    IpRoutesCall.clearAddrs4 (fun _ => rfl)
+    IpRoutesCall.add4 (fun _ _ => rfl) IpRoutesCall.setRouter4 (fun _ _ => rfl)
+    (IpRoutesCall.installRoutes s.cx.addressing.routing) (fun _ => rfl)
+    IpRoutesCall.configured (fun _ => rfl) prior related hcfg hClock
 
-/-- Replays all 9 native stages (including `.configure6`) of `Stack.configure` in exact
-native order into `chainRoutesApiOf applyDirectLinkConfig (applyCombinedIpCall allowNonemptyR6) api`. -/
+/-- Replays the full native configuration sequence into the combined route API,
+including the last IPv6 configure call. -/
 theorem stack_configure_combined_reaches_all_9_stages
     {allowNonemptyR6 : Bool} {joined : Layers}
     {s : iface.InterfaceOf R MB} {next : Stack R MB} {ss : Socks} {control : Control}
@@ -478,14 +305,17 @@ theorem stack_configure_combined_reaches_all_9_stages
       initial (joinedView { s with changed := false, stack := next } ss control) ∧
       next.link.medium = s.stack.link.medium := by
   obtain ⟨ip1, s6Slice, r8, hConf6, hMed, hTurn⟩ :=
-    stack_configure_reaches_stages1_to_8_of
+    stack_configure_reaches_before_configure6_of
+      (CombinedIpCall.takeRedirect4 (allowNonemptyR6 := allowNonemptyR6)) (fun _ _ => rfl)
+      (CombinedIpCall.keepRedirect4 (allowNonemptyR6 := allowNonemptyR6)) (fun _ _ _ => rfl)
+      (CombinedIpCall.recheckOwedV4 (allowNonemptyR6 := allowNonemptyR6)) (fun _ _ => rfl)
       (CombinedIpCall.clearAddrs4 (allowNonemptyR6 := allowNonemptyR6)) (fun _ => rfl)
       (CombinedIpCall.add4 (allowNonemptyR6 := allowNonemptyR6)) (fun _ _ => rfl)
       (CombinedIpCall.setRouter4 (allowNonemptyR6 := allowNonemptyR6)) (fun _ _ => rfl)
       (CombinedIpCall.installRoutes s.cx.addressing.routing hr6) (fun _ => rfl)
       (CombinedIpCall.configured (allowNonemptyR6 := allowNonemptyR6)) (fun _ => rfl)
       prior related hcfg hClock
-  have r9 := direct_ip_call_reaches
+  have r9 := direct_ip_route_call_reaches
     (ic := CombinedIpCall.configure6 (allowNonemptyR6 := allowNonemptyR6)
       s.stack.last_now s6Slice s.cx.addressing.routing.gateway6) r8 hConf6
   have hViewEq :
