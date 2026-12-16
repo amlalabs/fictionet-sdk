@@ -63,7 +63,7 @@ theorem UdpRowsExtEq.of_row_write_same {mem : memory.Memory UM U P Rows Addr}
   · subst hj; simp only [↓reduceIte, hRead]
   · simp only [hj, ↓reduceIte]
 
-private theorem udpSlotCount_of_ext {mem : memory.Memory UM U P Rows Addr}
+theorem udpSlotCount_of_ext {mem : memory.Memory UM U P Rows Addr}
     {r r' : Rows}
     (hC : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count r' =
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count r)
