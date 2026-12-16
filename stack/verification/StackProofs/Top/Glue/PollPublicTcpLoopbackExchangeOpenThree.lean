@@ -41,6 +41,8 @@ structure BareIpLoopbackTcpThreeOpenedState
     ⟨loopbackIpv4Addr, serverPort⟩ ⟨some loopbackIpv4Addr, clientPort⟩ =
     ok (.Ok (), ssConnect, f.iface1.cx)
   rowsEq : ssConnect.tcp.host.rows = loopbackThreeTcpRows listenRow synSentRow f.closedRow
+  tcpListenSet : ssListen.tcp.set = id
+  tcpSet : ssConnect.tcp.set = id
   udpEq : ssConnect.udp = f.ss2.udp
   configGenEq : ssConnect.config_gen = 0#u64
   rowOfServer : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ssConnect.tcp f.server = ok (.Ok 0#usize)
@@ -84,6 +86,9 @@ structure BareIpLoopbackTcpThreeOpenedState
   tcpEntries : ∃ first second : sockets.TcpEntry,
     ssConnect.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY] ∧
     first.tag = f.tag ∧ first.state = .Named ∧ second.state = .Named
+  tcpEntryGenerations : ∀ first second : sockets.TcpEntry,
+    ssConnect.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY] →
+    first.generation = 1#u32 ∧ second.generation = 1#u32
   tcpEntrySettings : ∀ first second : sockets.TcpEntry,
     ssConnect.tcp.entries.slice.val = [first, second, sockets.TcpEntry.EMPTY] →
     first.opened = some 1#u64 ∧ second.opened = some 2#u64 ∧
@@ -589,7 +594,7 @@ theorem bare_ip_loopback_tcp_open_three
   exact ⟨{
     ssListen, ssConnect, listenRow, synSentRow,
     listenCall := hListenCall, connectCall := hConnectCall,
-    rowsEq := rfl, udpEq := rfl, configGenEq := f.configGen,
+    rowsEq := rfl, tcpListenSet := f.tcpSet, tcpSet := f.tcpSet, udpEq := rfl, configGenEq := f.configGen,
     rowOfServer := hRowOfSConn, rowOfClient := hRowOfCConn,
     serverState := hRowL0State, serverPortEq := hRowL0Port,
     serverGen := hRowL0Gen, serverBound := hRowL0Bound, serverAckDelay := rfl,
@@ -609,6 +614,11 @@ theorem bare_ip_loopback_tcp_open_three
     tcpCount := f.tcpCount, tcpNow := rfl, tcpDueAt := rfl, tcpInput := rfl, tcpTouched := rfl,
     tcpCalled := rfl, tcpReported := f.tcpReported, tcpPending := f.tcpPending,
     tcpRoomGiven := f.tcpRoomGiven, tcpEntries := ⟨eL0, eC1, hEntriesCVal, rfl, rfl, rfl⟩,
+    tcpEntryGenerations := by
+      intro first second entries
+      have same := entries.symm.trans hEntriesCVal
+      rw [(List.cons.inj same).1, (List.cons.inj (List.cons.inj same).2).1]
+      exact ⟨rfl, rfl⟩,
     tcpEntrySettings := by
       intro first second entries
       have same := entries.symm.trans hEntriesCVal
