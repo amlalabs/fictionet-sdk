@@ -150,6 +150,31 @@ structure LoopbackFinPeerAckFields (row : LoopbackTcpRow) : Prop where
   checksum : TcpLayerTopInv.TxChecksumAndMtuOk row
   now : row.now = 0#u64
 
+structure LoopbackFinAckNativeFields (row : LoopbackTcpRow) : Prop where
+  owes : row.owes = true
+  past : row.incarnation.send.next ≠ row.incarnation.send.iss
+  drained : row.incarnation.send.next = row.incarnation.send.una
+  empty : row.send_buffer.len = 0#usize
+  fin : TcpEffect.finUnsent row = false
+  keepAlive : row.incarnation.keep_alive_owed = .No
+  resend : row.incarnation.resend = .No
+  retry : row.flight.retry_end = 0#u64
+  reset : row.reset = .None
+  idle : row.incarnation.idle = .Off
+  ackTimer : row.incarnation.timers.ack = seq.FAR
+  persistTimer : row.incarnation.timers.persist = seq.FAR
+  wake : 0#u64 < row.incarnation.timers.wake
+  receiveShift : row.incarnation.agreed.receive_shift = 0#u8
+  edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8185
+  recvCap : row.recv_buffer.storage.val.length = 8192
+  recvLen : row.recv_buffer.len = 0#usize
+  sendMss : row.incarnation.agreed.send_mss = 1460#u64
+  coldClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  stamps : row.incarnation.agreed.stamps = .Off
+  network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
+  checksum : TcpLayerTopInv.TxChecksumAndMtuOk row
+  now : row.now = 0#u64
+
 private def peerFinAckBuilt (row : LoopbackTcpRow) : output.Built :=
   { plan := ackPlan row, header := 20#usize, window := 8185#u16 }
 
@@ -157,18 +182,15 @@ private def peerFinAckBuilt (row : LoopbackTcpRow) : output.Built :=
 def loopbackPeerFinAckPrepared (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize) : AppVecTcpHost :=
   { host with prepared := .Row slot, built := peerFinAckBuilt row }
 
-private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) (fields : LoopbackFinPeerAckFields row)
+private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow)
+    (syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false)
+    (plan : output.Conn.plan bRef bMut eRef eMut row = ok (.Segment (ackPlan row)))
+    (now : row.now = 0#u64)
     (build : output.Conn.build bRef bMut eRef eMut row (ackPlan row) = ok (some (peerFinAckBuilt row))) :
     plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, peerFinAckBuilt row) := by
-  have syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false := by
-    unfold user.Conn.syn_unsent
-    rw [fields.state]
-    cases row.incarnation.isn <;> simp
-  have plan := loopback_native_close_wait_ack_plan row fields.state fields.ackOwed fields.past fields.drained
-    fields.empty fields.fin fields.keepAlive fields.resend fields.retry
   have zero : ¬ (ackPlan row).text > 0#u64 := by change ¬ (0#u64 : U64) < 0#u64; decide
   have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max := lt_irrefl _
-  have sameTime : ¬ (0#u64 : U64) > row.now := by rw [fields.now]; exact lt_irrefl _
+  have sameTime : ¬ (0#u64 : U64) > row.now := by rw [now]; exact lt_irrefl _
   rw [plan_row_eq, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
     plan, Std.bind_ok]
   dsimp only
@@ -177,7 +199,7 @@ private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) 
   rw [eta, build, Std.bind_ok]
 
 private theorem select_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
-    (fields : LoopbackFinPeerAckFields row) (clock : host.clock = 0#u64)
+    (fields : LoopbackFinAckNativeFields row) (clock : host.clock = 0#u64)
     (lookup : host.rows.slice.val[slot.val]? = some row)
     (planned : plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, peerFinAckBuilt row)) :
     Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 20#usize, loopbackPeerFinAckPrepared host row slot) := by
@@ -205,8 +227,11 @@ private theorem select_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow
 
 /-- Prepare and emit the exact reached row's 20-byte pure ACK with native
 round-robin writeback. The same native selected row determines all wire bytes. -/
-theorem loopback_peer_fin_ack_host (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot next : Usize)
-    (fields : LoopbackFinPeerAckFields row) (clock : host.clock = 0#u64)
+theorem loopback_fin_ack_host_with_plan (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot next : Usize)
+    (fields : LoopbackFinAckNativeFields row)
+    (syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false)
+    (plan : output.Conn.plan bRef bMut eRef eMut row = ok (.Segment (ackPlan row)))
+    (clock : host.clock = 0#u64)
     (lookup : host.rows.slice.val[slot.val]? = some row) (increment : slot + 1#usize = ok next)
     (choose : Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 20#usize, loopbackPeerFinAckPrepared host row slot) →
       Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 20#usize, loopbackPeerFinAckPrepared host row slot)) :
@@ -228,13 +253,13 @@ theorem loopback_peer_fin_ack_host (host : AppVecTcpHost) (row : LoopbackTcpRow)
   have window := loopback_fin_peer_receive_window_field_8185 row arrive.ACK fields.recvCap fields.recvLen
     fields.edge fields.sendMss fields.receiveShift (by unfold arrive.ACK arrive.SYN; decide)
   have build := loopback_native_pure_ack_build row 8185#u16 window fields.coldClear fields.stamps
-  have selected := select_peer_fin_ack host row slot fields clock lookup (plan_peer_fin_ack host row fields build)
+  have selected := select_peer_fin_ack host row slot fields clock lookup (plan_peer_fin_ack host row syn plan fields.now build)
   have request : send_of_with row.incarnation.ends.network 20#usize 0#u8 none = ok loopbackHdr20IpSend := by
     rw [fields.network]
     simpa [loopbackAckIpSend, loopbackSynIpSend, loopbackHdr20IpSend, PROTOCOL_eq] using loopback_send_of_with_ack
   have prepare := loopback_echo_host_prepare_request host chosen row slot 20#usize loopbackHdr20IpSend
     (choose selected) rfl lookup fields.coldClear request
-  have sent := loopback_native_pure_ack_sent row (peerFinAckBuilt row) 0#u64 rfl fields.drained fields.past
+  have sent := loopback_native_pure_ack_sent_with_fin_state row (peerFinAckBuilt row) 0#u64 rfl fields.drained fields.past
     fields.empty fields.fin fields.keepAlive fields.resend fields.retry fields.reset fields.idle fields.ackTimer
     fields.persistTimer fields.receiveShift fields.edge
   obtain ⟨sequence, seqWire, _⟩ := TcpEffect.wire_exists row.incarnation.send.max
@@ -253,8 +278,44 @@ theorem loopback_peer_fin_ack_host (host : AppVecTcpHost) (row : LoopbackTcpRow)
   exact ⟨out', loopback_echo_six_bytes_host_emit chosen row (loopbackPureAckSentRow row) slot next out out'
     clock rfl lookup fields.now write sent increment, writtenLen, encoded⟩
 
+/-- Prepare and emit the exact reached row's 20-byte pure ACK with native
+round-robin writeback. The same native selected row determines all wire bytes. -/
+theorem loopback_peer_fin_ack_host (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot next : Usize)
+    (fields : LoopbackFinPeerAckFields row) (clock : host.clock = 0#u64)
+    (lookup : host.rows.slice.val[slot.val]? = some row) (increment : slot + 1#usize = ok next)
+    (choose : Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 20#usize, loopbackPeerFinAckPrepared host row slot) →
+      Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 20#usize, loopbackPeerFinAckPrepared host row slot)) :
+    ∃ sequence acknowledgment,
+      seq.wire row.incarnation.send.max = ok sequence ∧ seq.wire row.incarnation.recv.next = ok acknowledgment ∧
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+        ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize },
+          loopbackPeerFinAckPrepared host row slot) ∧
+      ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
+        let chosen := loopbackPeerFinAckPrepared host row slot
+        let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some (loopbackPureAckSentRow row)))
+        let turn := if next < rows.slice.len then next else 0#usize
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+          ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
+        out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
+          (TcpSegmentRfc.netOf row.incarnation.ends.network)
+          (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing row sequence acknowledgment 8185#u16) [] []) := by
+  have syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false := by
+    unfold user.Conn.syn_unsent
+    rw [fields.state]
+    cases row.incarnation.isn <;> simp
+  have plan := loopback_native_close_wait_ack_plan row fields.state fields.ackOwed fields.past fields.drained
+    fields.empty fields.fin fields.keepAlive fields.resend fields.retry
+  have candidate : LoopbackFinAckNativeFields row :=
+    ⟨fields.owes, fields.past, fields.drained, fields.empty,
+      by simp [TcpEffect.finUnsent, fields.fin], fields.keepAlive, fields.resend, fields.retry, fields.reset,
+      fields.idle, fields.ackTimer, fields.persistTimer, fields.wake, fields.receiveShift, fields.edge,
+      fields.recvCap, fields.recvLen, fields.sendMss, fields.coldClear, fields.stamps, fields.network,
+      fields.checksum, fields.now⟩
+  exact loopback_fin_ack_host_with_plan host row slot next candidate syn plan clock lookup increment choose
+
 #print axioms loopback_fin_peer_receive_window_field_8185
 #print axioms loopback_native_close_wait_ack_plan
+#print axioms loopback_fin_ack_host_with_plan
 #print axioms loopback_peer_fin_ack_host
 
 end StackGlue.Poll

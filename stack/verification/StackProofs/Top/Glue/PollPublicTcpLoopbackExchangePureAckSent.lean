@@ -28,13 +28,13 @@ def loopbackPureAckSentRow (row : LoopbackTcpRow) : LoopbackTcpRow :=
 /-- Exact native send bookkeeping for the same zero-length SND.MAX ACK
 selected by the planner. The already advertised window edge, send and
 receive sequence positions, timers, flight, and queues are preserved. -/
-theorem loopback_native_pure_ack_sent
+theorem loopback_native_pure_ack_sent_with_fin_state
     (row : LoopbackTcpRow) (built : output.Built) (now : U64)
     (planEq : built.plan = TcpEffect.ackPlan row)
     (drained : row.incarnation.send.next = row.incarnation.send.una)
     (past : row.incarnation.send.next ≠ row.incarnation.send.iss)
     (empty : row.send_buffer.len = 0#usize)
-    (fin : row.incarnation.send.fin = .None)
+    (fin : TcpEffect.finUnsent row = false)
     (keepAlive : row.incarnation.keep_alive_owed = .No)
     (resend : row.incarnation.resend = .No)
     (retry : row.flight.retry_end = 0#u64)
@@ -122,8 +122,9 @@ theorem loopback_native_pure_ack_sent
   have persistSame : TcpEffect.sentPersistNoArmChanged (ackBookkept row) 0#u64 false = false := by
     simp [TcpEffect.sentPersistNoArmChanged, ackBookkept, persistTimer]
   have clears : TcpEffect.sentClearsOwes (ackBookkept row) false = true := by
-    simp [TcpEffect.sentClearsOwes, ackBookkept, retry, resend, keepAlive, reset, past,
-      TcpEffect.finUnsent, fin]
+    have kept : TcpEffect.finUnsent (ackBookkept row) = false := fin
+    rw [TcpEffect.sentClearsOwes, kept]
+    simp [ackBookkept, retry, resend, keepAlive, reset, past]
   have final : TcpEffect.sentFinalRow (ackBookkept row) false = loopbackPureAckSentRow row := by
     simp [TcpEffect.sentFinalRow, clears, loopbackPureAckSentRow]
   rw [← final, TcpEffect.sent_effect]
@@ -137,6 +138,30 @@ theorem loopback_native_pure_ack_sent
   refine .mk unsent (.no_arm noPersist) ?_ (.unchanged persistSame) (.no_unsent (by decide))
   rw [persistEq]
   exact .off rfl
+
+/-- Exact native send bookkeeping for the same zero-length SND.MAX ACK
+selected by the planner. The already advertised window edge, send and
+receive sequence positions, timers, flight, and queues are preserved. -/
+theorem loopback_native_pure_ack_sent
+    (row : LoopbackTcpRow) (built : output.Built) (now : U64)
+    (planEq : built.plan = TcpEffect.ackPlan row)
+    (drained : row.incarnation.send.next = row.incarnation.send.una)
+    (past : row.incarnation.send.next ≠ row.incarnation.send.iss)
+    (empty : row.send_buffer.len = 0#usize)
+    (fin : row.incarnation.send.fin = .None)
+    (keepAlive : row.incarnation.keep_alive_owed = .No)
+    (resend : row.incarnation.resend = .No)
+    (retry : row.flight.retry_end = 0#u64)
+    (reset : row.reset = .None)
+    (idle : row.incarnation.idle = .Off)
+    (ackTimer : row.incarnation.timers.ack = seq.FAR)
+    (persistTimer : row.incarnation.timers.persist = seq.FAR)
+    (receiveShift : row.incarnation.agreed.receive_shift = 0#u8)
+    (edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + built.window.val) :
+    output.Conn.sent bRef bMut eRef eMut row built now = ok (loopbackPureAckSentRow row) := by
+  have noFin : TcpEffect.finUnsent row = false := by simp [TcpEffect.finUnsent, fin]
+  exact loopback_native_pure_ack_sent_with_fin_state row built now planEq drained past empty noFin
+    keepAlive resend retry reset idle ackTimer persistTimer receiveShift edge
 
 /-- One native row-level execution from the selected pure ACK plan through
 writing its bytes and recording that exact built segment as sent. -/
@@ -190,6 +215,7 @@ theorem loopback_native_pure_ack_write_and_sent
       reset idle ackTimer persistTimer receiveShift builtEdge,
     length, decode, seq, ack, flags⟩
 
+#print axioms loopback_native_pure_ack_sent_with_fin_state
 #print axioms loopback_native_pure_ack_sent
 #print axioms loopback_native_pure_ack_write_and_sent
 
