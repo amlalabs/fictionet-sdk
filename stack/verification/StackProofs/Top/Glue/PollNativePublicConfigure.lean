@@ -1,0 +1,105 @@
+import FictionetStack.Groups.iface_InterfaceOf_configure
+import FictionetStack.Groups.iface_InterfaceOf_set_addressing
+import StackProofs.Top.Glue.PollNativeConfigureOwed
+
+/-! Literal public addressing transitions and the owed queue at their actual returns. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_stack fictionet_layer_ip IpLayerWire IpLayerQueue IpLayerDropTo
+open StackEffect.Tx (ipMem)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- Explicit configure and the deferred routes-due stage share the exact
+Stack call. A deferred refusal clears the pending bit, while an explicit
+refusal preserves the original Interface. -/
+structure NativeInterfaceConfigureRun (before after : iface.InterfaceOf R MB)
+    (requested : iface.Addressing) (deferred accepted : Bool) : Prop where
+  native :
+    Stack.configure before.stack requested.v4 requested.n4 requested.v6 requested.n6
+      requested.routing = ok (accepted, after.stack)
+  returned : after =
+    if accepted then
+      { before with stack := after.stack, cx := { before.cx with addressing := requested }, changed := false }
+    else if deferred then { before with changed := false }
+    else before
+
+theorem native_interface_configure_of_run
+    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing} {accepted : Bool}
+    (run : iface.InterfaceOf.configure before requested = ok (accepted, after)) :
+    NativeInterfaceConfigureRun before after requested false accepted := by
+  unfold iface.InterfaceOf.configure at run
+  obtain ⟨⟨answer, stack⟩, configured, run⟩ := Library.bind_ok_inv run
+  cases answer with
+  | false =>
+    have sameStack := stack_configure_native_refused configured
+    subst stack
+    obtain ⟨answerEq, afterEq⟩ := Library.ok_pair_inj run
+    subst accepted after
+    exact ⟨configured, rfl⟩
+  | true =>
+    obtain ⟨answerEq, afterEq⟩ := Library.ok_pair_inj run
+    subst accepted after
+    exact ⟨configured, rfl⟩
+
+theorem native_interface_routes_due_of_run
+    {before after : iface.InterfaceOf R MB}
+    (run : iface.InterfaceOf.routes_due before = ok after) :
+    ∃ accepted, NativeInterfaceConfigureRun before after before.cx.addressing true accepted := by
+  unfold iface.InterfaceOf.routes_due at run
+  obtain ⟨⟨accepted, stack⟩, configured, run⟩ := Library.bind_ok_inv run
+  obtain rfl := (Library.ok_inj run).symm
+  cases accepted with
+  | false =>
+    have sameStack := stack_configure_native_refused configured
+    subst stack
+    exact ⟨false, configured, rfl⟩
+  | true => exact ⟨true, configured, rfl⟩
+
+/-- A request alone changes the context and pending bit. It leaves the
+previous installed stack in place until an actual successful configure. -/
+theorem native_interface_set_addressing_of_run
+    {before after : iface.InterfaceOf R MB} {requested : iface.Addressing}
+    (run : iface.InterfaceOf.set_addressing before requested = ok after) :
+    after = { before with cx := { before.cx with addressing := requested }, changed := true } :=
+  (Library.ok_inj run).symm
+
+/-- Ordered owed packet occurrences at the actual public configuration return.
+A refused configuration retains the original queue. An accepted configuration
+carries the real IPv4 intermediate list and the returned IPv6 survivors. -/
+theorem NativeInterfaceConfigureRun.owed
+    {Id : Type} {before after : iface.InterfaceOf R MB} {requested : iface.Addressing}
+    {deferred accepted : Bool} (step : NativeInterfaceConfigureRun before after requested deferred accepted)
+    (laws : MemLaws (ipMem R MB)) (pending : List (Id × StackBoundary.Frame))
+    (owed : Owes (ipMem R MB) before.stack.ip.host.icmp (pending.map Prod.snd))
+    (countBound : before.stack.ip.host.icmp.count.val + before.stack.ip.host.icmp.count.val ≤ Usize.max) :
+    ∃ survivors, Owes (ipMem R MB) after.stack.ip.host.icmp (survivors.map Prod.snd) ∧
+      if accepted then
+        ∃ stages : NativeStackConfigureStages before.stack requested.v4 requested.n4
+            requested.v6 requested.n6 requested.routing after.stack,
+        let afterV4 := nativeOwedSurvivors
+          (nativeObservedHop (ipMem R MB) stages.keptRedirect .V4
+            (core.cmp.impls.OrdU64.max before.stack.last_now stages.keptRedirect.now)) pending
+        Owes (ipMem R MB) stages.recheckedV4.icmp (afterV4.map Prod.snd) ∧
+        ((stages.recheckedV4.icmp.len = 0#usize ∧ survivors = afterV4) ∨
+          ∃ routed rechecked : StackDifftest.StackHost R MB,
+            routed.icmp = stages.recheckedV4.icmp ∧ routed.icmp.len ≠ 0#usize ∧
+            Host.revalidate_owed (ipMem R MB) routed before.stack.last_now .V6 = ok rechecked ∧
+            after.stack.ip.host.icmp = rechecked.icmp ∧
+            survivors = nativeOwedSurvivors (nativeObservedHop (ipMem R MB) routed .V6
+              (core.cmp.impls.OrdU64.max before.stack.last_now routed.now)) afterV4)
+      else survivors = pending := by
+  cases accepted with
+  | false =>
+    have unchanged := stack_configure_native_refused step.native
+    exact ⟨pending, by rw [unchanged]; exact owed, rfl⟩
+  | true =>
+    obtain ⟨stages, survivors, afterV4, afterV6, readback⟩ :=
+      stack_configure_owed_occurrences_of_run laws pending owed countBound step.native
+    exact ⟨survivors, afterV6, stages, afterV4, readback⟩
+
+end StackGlue.Poll
