@@ -212,19 +212,25 @@ def loopbackZeroInstant : time.Instant := { micros := 0#i64 }
 theorem loopback_zero_instant_ms : microsToMsVal loopbackZeroInstant.micros = 0 := by
   decide
 
-/-- Extract the full quiet stack invariant for `f.iface1` from the fixture's
-actual `InterfaceOf.new` and `InterfaceOf.configure` runs. -/
-theorem bare_ip_loopback_configured_quiet
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
-    (f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey)
+/-- Read the quiet stack facts directly from the native IPv4 loopback
+interface construction, independently of the size of its socket arena. -/
+theorem bare_ip_loopback_configured_interface_quiet
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (stamp : time.Instant) (before after : iface.InterfaceOf 7172#usize 6000#usize)
+    (newCall : iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports
+      ⟨[], none⟩ stamp = ok (some before, ⟨[], none⟩))
+    (configureCall : iface.InterfaceOf.configure before bareIpLoopbackAddressing = ok (true, after))
+    (deviceMtu : after.cx.device_ip_mtu = 1500#u32)
+    (mediumIp : after.stack.link.medium = .Ip)
+    (sources4 : after.stack.sources = (bareIpLoopbackCidr.address, 0#u128))
+    (stackSizes : after.stack.sizes = (1480#usize, 1460#usize))
+    (v4Head : after.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
+    (v4Len : after.stack.ip.host.v4_len = 1#usize)
     (hZeroMs : microsToMsVal stamp.micros = 0) :
-    BareIpLoopbackStackQuiet f.iface1.stack ∧
-    f.iface1.now = stamp ∧
-    f.iface1.changed = false := by
-  have hInit := iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp f.iface0 f.ifaceNew
-  have hLastNow0 : f.iface0.stack.last_now = 0#u64 := by
-    have hNew := f.ifaceNew
+    BareIpLoopbackStackQuiet after.stack ∧ after.now = stamp ∧ after.changed = false := by
+  have hInit := iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp before newCall
+  have hLastNow0 : before.stack.last_now = 0#u64 := by
+    have hNew := newCall
     unfold iface.InterfaceOf.new at hNew
     obtain ⟨caps0, _, h⟩ := Library.bind_ok_inv hNew
     obtain ⟨⟨med0, addr0, _⟩, _, h⟩ := Library.bind_ok_inv h
@@ -240,7 +246,7 @@ theorem bare_ip_loopback_configured_quiet
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       have hSome := (Prod.mk.inj (Result.ok_injective h)).1
-      have hStEq : f.iface0.stack = st1 :=
+      have hStEq : before.stack = st1 :=
         congrArg iface.InterfaceOf.stack (Option.some.inj hSome).symm
       rw [hStEq]
       have hMicros : facade.micros_to_ms stamp.micros = ok initMs := by
@@ -257,8 +263,8 @@ theorem bare_ip_loopback_configured_quiet
     linkNew, _, linkZero, _, mtuVal, limitsRead, _, ipNew, cfgRun, ipEq, _, _⟩ := hInit.readback
   have capEq : caps = ⟨.Ip, 1500#usize, true⟩ := (Result.ok_injective capRead).symm
   subst caps
-  have hMtu0 : f.iface0.cx.device_ip_mtu = 1500#u32 := by
-    have hCfg := f.ifaceCfg
+  have hMtu0 : before.cx.device_ip_mtu = 1500#u32 := by
+    have hCfg := configureCall
     unfold iface.InterfaceOf.configure at hCfg
     obtain ⟨⟨b, sCfg⟩, _, hCfg⟩ := Library.bind_ok_inv hCfg
     dsimp only at hCfg
@@ -266,14 +272,14 @@ theorem bare_ip_loopback_configured_quiet
     | false => cases (Prod.mk.inj (Result.ok_injective hCfg)).1
     | true =>
       have hEq := congrArg (fun x => x.2.cx.device_ip_mtu) (Result.ok_injective hCfg)
-      rw [← f.deviceMtu, ← hEq]
+      rw [← deviceMtu, ← hEq]
   have nEq : n = 1500#usize := UScalar.eq_of_val_eq (mtuVal.symm.trans (congrArg UScalar.val hMtu0))
   subst n
   obtain ⟨_, linkCall⟩ := linkOf
   have medEq : medium = .Ip := (congrArg Prod.fst (Result.ok_injective linkCall)).symm
-  have hLink0Eq : f.iface0.stack.link = link0 := linkZero hLastNow0
+  have hLink0Eq : before.stack.link = link0 := linkZero hLastNow0
   have hNb : link0.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR :=
-    (link_new_initial_fields arenas medium mac sources f.iface0.cx.device_ip_mtu link0 linkNew).2.2.2.2.2.1
+    (link_new_initial_fields arenas medium mac sources before.cx.device_ip_mtu link0 linkNew).2.2.2.2.2.1
   have hLinkFields :
       link0.medium = .Ip ∧ link0.device_mtu = 1500#u32 ∧
       link0.receive_limit = core.num.Usize.MAX ∧
@@ -282,39 +288,39 @@ theorem bare_ip_loopback_configured_quiet
       link0.owed_len = 0#usize ∧ link0.owed_up_len = 0#usize ∧
       link0.now = 0#u64 ∧ link0.due = core.num.U64.MAX ∧ link0.arp_due = core.num.U64.MAX := by
     match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
-        arenas medium mac sources f.iface0.cx.device_ip_mtu (some link0) linkNew with
+        arenas medium mac sources before.cx.device_ip_mtu (some link0) linkNew with
     | .created (ndCall := hnd) (fields := lf) .. =>
       obtain ⟨_, ndRun⟩ := LinkEffect.nd_new_to_run linkMem sources.nd sources.dad
         arenas.own arenas.neighbours6 arenas.routers6 arenas.destinations6
-        f.iface0.cx.device_ip_mtu _ hnd
+        before.cx.device_ip_mtu _ hnd
       exact ⟨lf.mediumEq.trans medEq, lf.deviceMtuEq.trans hMtu0, lf.receiveLimitEq,
         lf.addressesLenEq, lf.broadcastsLenEq, lf.neighboursUsedEq,
         by rw [lf.ndEq]; exact ndRun.ownLenEq, lf.owedLenEq, lf.owedUpLenEq,
         lf.nowEq, lf.dueEq, lf.arpDueEq⟩
   obtain ⟨_, cfgWitness⟩ := IpEffect.configured_to_run (ipMem R0 MB0) ip0 ipCfg cfgRun
   have hIp0Fields :
-      f.iface0.stack.ip.host.now = 0#u64 ∧
-      f.iface0.stack.ip.host.has_pmtu4 = false ∧
-      f.iface0.stack.ip.host.has_pmtu6 = false ∧
-      f.iface0.stack.ip.host.ident4_wake = 0#u64 ∧
-      f.iface0.stack.ip.host.icmp.len = 0#usize ∧
-      f.iface0.stack.ip.host.routes4_len = 0#usize ∧
-      f.iface0.stack.ip.host.routes6_len = 0#usize ∧
-      f.iface0.stack.ip.host.v4_len = 0#usize ∧
-      f.iface0.stack.ip.host.v6_len = 0#usize ∧
-      f.iface0.stack.ip.host.address_limits.1 = 4#usize ∧
-      f.iface0.stack.ip.host.link_mtu6 = 0#u32 ∧
-      f.iface0.stack.ip.host.last4 = (0#u32, none) ∧
-      f.iface0.stack.ip.host.last4_until = core.num.U64.MAX ∧
-      f.iface0.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
-      f.iface0.stack.ip.host.last6_until = core.num.U64.MAX ∧
-      f.iface0.stack.ip.host.six.len = 0#usize ∧
-      f.iface0.stack.ip.host.six.gateway = 0#u128 ∧
-      f.iface0.stack.ip.host.six.router = 0#u128 ∧
-      f.iface0.stack.ip.host.redirect4_set = false ∧
-      f.iface0.stack.ip.host.want_wake = core.num.U64.MAX ∧
-      f.iface0.stack.ip.reasm.earliest = core.num.U64.MAX ∧
-      f.iface0.stack.ip.host.config = initStackIpConfig 1500#usize true := by
+      before.stack.ip.host.now = 0#u64 ∧
+      before.stack.ip.host.has_pmtu4 = false ∧
+      before.stack.ip.host.has_pmtu6 = false ∧
+      before.stack.ip.host.ident4_wake = 0#u64 ∧
+      before.stack.ip.host.icmp.len = 0#usize ∧
+      before.stack.ip.host.routes4_len = 0#usize ∧
+      before.stack.ip.host.routes6_len = 0#usize ∧
+      before.stack.ip.host.v4_len = 0#usize ∧
+      before.stack.ip.host.v6_len = 0#usize ∧
+      before.stack.ip.host.address_limits.1 = 4#usize ∧
+      before.stack.ip.host.link_mtu6 = 0#u32 ∧
+      before.stack.ip.host.last4 = (0#u32, none) ∧
+      before.stack.ip.host.last4_until = core.num.U64.MAX ∧
+      before.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
+      before.stack.ip.host.last6_until = core.num.U64.MAX ∧
+      before.stack.ip.host.six.len = 0#usize ∧
+      before.stack.ip.host.six.gateway = 0#u128 ∧
+      before.stack.ip.host.six.router = 0#u128 ∧
+      before.stack.ip.host.redirect4_set = false ∧
+      before.stack.ip.host.want_wake = core.num.U64.MAX ∧
+      before.stack.ip.reasm.earliest = core.num.U64.MAX ∧
+      before.stack.ip.host.config = initStackIpConfig 1500#usize true := by
     obtain ⟨_, _, hLim⟩ := Library.bind_ok_inv limitsRead
     obtain ⟨_, _, hLim⟩ := Library.bind_ok_inv hLim
     have hLim4 : limits.addresses4 = 4#usize := by
@@ -333,7 +339,7 @@ theorem bare_ip_loopback_configured_quiet
       rw [ipEq, cfgWitness.outEq, hostEq, host.outEq]
       simp [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
         initStackIpConfig, lay.addresses4Eq, hLim4, hReasmEarliest]
-  let s := f.iface0.stack
+  let s := before.stack
   let broadcasts := Array.repeat 4#usize 0#u32
   obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
     bare_ip_loopback_install_address s.ip.host link0 broadcasts hIp0Fields.2.2.2.2.2.2.2.1
@@ -437,21 +443,21 @@ theorem bare_ip_loopback_configured_quiet
     rw [gw]
     exact thenOk emptyRt (thenOk (IpEffect.configured_of_run _ _ _ applyConfig)
       (thenOk (empty_slice_prefix _) (thenOk ip6 (thenOk copied (thenOk hSync rfl)))))
-  let cx1 := { f.iface0.cx with addressing := bareIpLoopbackAddressing }
-  have hIface1Eq : f.iface1 =
-      { f.iface0 with cx := cx1, changed := false, stack := next } := by
-    have hCall : iface.InterfaceOf.configure f.iface0 bareIpLoopbackAddressing =
-        ok (true, { f.iface0 with cx := cx1, changed := false, stack := next }) := by
+  let cx1 := { before.cx with addressing := bareIpLoopbackAddressing }
+  have hIface1Eq : after =
+      { before with cx := cx1, changed := false, stack := next } := by
+    have hCall : iface.InterfaceOf.configure before bareIpLoopbackAddressing =
+        ok (true, { before with cx := cx1, changed := false, stack := next }) := by
       unfold iface.InterfaceOf.configure; exact thenOk hCfgRun rfl
-    exact congrArg Prod.snd (Result.ok_injective (f.ifaceCfg.symm.trans hCall))
+    exact congrArg Prod.snd (Result.ok_injective (configureCall.symm.trans hCall))
   have hDueMax : out.link.due = core.num.U64.MAX ∧ out.link.arp_due = core.num.U64.MAX := by
     rw [copyLink]; exact ⟨hLinkFields.2.2.2.2.2.2.2.2.2.2.1, rfl⟩
   have hNextEq : next = { out with link_due := core.num.U64.MAX } := by
     dsimp only [next]; rw [hDueMax.1, hDueMax.2]; split <;> rfl
-  have hStEq : f.iface1.stack = { out with link_due := core.num.U64.MAX } := by
+  have hStEq : after.stack = { out with link_due := core.num.U64.MAX } := by
     rw [hIface1Eq, hNextEq]
   refine ⟨{
-    medium := f.mediumIp
+    medium := mediumIp
     lastNow := by rw [hStEq]; change out.last_now = _; rw [copyNow]; exact hLastNow0
     linkOwedLen := by rw [hStEq]; change out.link.owed_len = _; rw [copyLink]; exact hLinkFields.2.2.2.2.2.2.2.1
     linkOwedUpLen := by rw [hStEq]; change out.link.owed_up_len = _; rw [copyLink]; exact hLinkFields.2.2.2.2.2.2.2.2.1
@@ -468,8 +474,8 @@ theorem bare_ip_loopback_configured_quiet
     ipIcmpLen := by rw [hStEq]; change out.ip.host.icmp.len = _; rw [copyIp]; change configuredIp.host.icmp.len = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.1
     ipRoutes4Len := by rw [hStEq]; change out.ip.host.routes4_len = _; rw [copyIp]; change configuredIp.host.routes4_len = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.1
     ipRoutes6Len := by rw [hStEq]; change out.ip.host.routes6_len = _; rw [copyIp]; change configuredIp.host.routes6_len = _; rw [applyConfig.outEq]; exact hIp0Fields.2.2.2.2.2.2.1
-    ipV4Len := f.v4Len
-    ipV4Head := f.v4Head
+    ipV4Len := v4Len
+    ipV4Head := v4Head
     ipV6Len := by rw [hStEq]; change out.ip.host.v6_len = _; rw [copyIp]; exact hSixEmpty
     ipPayloadMax4 := by rw [hStEq]; change out.ip.host.payload_max.1 = _; rw [copyIp]; change configuredIp.host.payload_max.1 = _; rw [applyConfig.outEq]; exact hP4Max
     ipHopLimit := by rw [hStEq]; change out.ip.host.config.hop_limit = _; rw [copyIp]; change configuredIp.host.config.hop_limit = _; rw [applyConfig.outEq]; change s.ip.host.config.hop_limit = _; rw [hIp0Fields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2]; rfl
@@ -480,14 +486,26 @@ theorem bare_ip_loopback_configured_quiet
     ipSixSync := by rw [hStEq]; change out.ip.host.six.changes = out.generation; rw [copyIp, hCopyGen]
     configGenNz := by rw [hStEq]; exact hCopyCfgNz
     configGenNoAux := by rw [hStEq]; exact hCopyCfgNoAux
-    sourcesEq := f.sources4
-    sizesEq := f.stackSizes
+    sourcesEq := sources4
+    sizesEq := stackSizes
     last4Ok := Or.inl (by rw [hStEq]; change out.ip.host.last4 = _; rw [copyIp]; change configuredIp.host.last4 = _; rw [applyConfig.outEq]; rfl)
   }, by rw [hIface1Eq]; exact hInit.nowEq, by rw [hIface1Eq]⟩
+
+theorem bare_ip_loopback_configured_quiet
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    (f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey)
+    (hZeroMs : microsToMsVal stamp.micros = 0) :
+    BareIpLoopbackStackQuiet f.iface1.stack ∧
+    f.iface1.now = stamp ∧
+    f.iface1.changed = false :=
+  bare_ip_loopback_configured_interface_quiet sources ports stamp f.iface0 f.iface1
+    f.ifaceNew f.ifaceCfg f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len hZeroMs
 
 #print axioms BareIpLoopbackStackQuiet
 #print axioms tcp_loopback_aux_gen_set_false_of_clear
 #print axioms tcp_loopback_has_aux_flag_false_of_clear
 #print axioms bare_ip_loopback_configured_quiet
+#print axioms bare_ip_loopback_configured_interface_quiet
 
 end StackGlue.Poll
