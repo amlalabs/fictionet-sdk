@@ -36,6 +36,67 @@ private theorem loopback_lift_wire (next : U64) (q : U32)
   simpa only [hPos] using hLift
 
 /-- Open the exact server row emitted by the second poll using the sequence
+numbers of the final ACK. The subsequent native ACK advancement reads this
+row's unchanged SYN flight, Karn sample, and retransmit timer. -/
+theorem bare_ip_loopback_tcp_server_ack_of_syn_with_storage
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
+    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
+      p2.synAckTx.srvNext64)
+    (window : U16) :
+    ∃ row : LoopbackTcpRow,
+      arrive.Conn.ack_of_syn
+        vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
+        vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
+        vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
+        vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
+        p2.synAckTx.serverAfter p2.synAckTx.cliAck32 window p2.synAckTx.srvNext64 = ok row ∧
+      row.incarnation.state = .Established ∧
+      row.incarnation.send.una = p2.synAckTx.srvIss64 ∧
+      row.incarnation.send.max = p2.synAckTx.srvNext64 ∧
+      row.incarnation.recv.next = p2.cliNext64 ∧
+      row.incarnation.send.wl1 = p2.cliNext64 ∧
+      row.incarnation.send.wl2 = p2.synAckTx.srvNext64 ∧
+      row.incarnation.send.window = core.convert.num.FromU64U16.from window ∧
+      row.incarnation.karn = p2.synAckTx.serverAfter.incarnation.karn ∧
+      row.incarnation.timers = p2.synAckTx.serverAfter.incarnation.timers ∧
+      row.send_buffer = p2.synAckTx.serverAfter.send_buffer ∧
+      row.flight = p2.synAckTx.serverAfter.flight ∧
+      TcpLayerTopInv.ColdMaskSound row ∧
+      row.incarnation.send.iss = p2.synAckTx.srvIss64 ∧
+      row.incarnation.send.next = p2.synAckTx.srvNext64 ∧
+      row.incarnation.send.fin = .None ∧
+      row.reports = p2.synAckTx.serverAfter.reports ∧
+      (BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter → BareIpLoopbackServerAckStorage row) := by
+  have hCycle : seq.CYCLE.val = 2 ^ 32 := by unfold seq.CYCLE; decide
+  have hClientBound : p1.synTx.iss32.val < 2 ^ 32 := p1.synTx.iss32.hBounds
+  have hPos : seq.lift_seq p2.synAckTx.serverAfter.incarnation.recv.next
+      p2.synAckTx.cliAck32 = ok p2.cliNext64 := by
+    rw [p2.synAckTx.afterRecvNext]
+    exact loopback_lift_wire p2.cliNext64 p2.synAckTx.cliAck32
+      (by rw [p2.cliNextVal, p2.cliIssVal, hCycle]; omega)
+      (by rw [p2.cliNextVal, p2.cliIssVal, hCycle]; omega)
+      p2.synAckTx.cliAckWire
+  let wnd := core.convert.num.FromU64U16.from window
+  have hWnd : (wnd <<< p2.synAckTx.serverAfter.incarnation.agreed.send_shift) = ok wnd := by
+    rw [fields.sendShift]
+    obtain ⟨u, hShift, hVal⟩ := Library.ok_of_spec (U64.ShiftLeft_spec wnd 0#u8 (by decide))
+    rwa [show u = wnd from UScalar.eq_of_val_eq (by simpa using hVal.1)] at hShift
+  obtain ⟨_, _, _, _, hOpen, _, _, hCold⟩ :=
+    TcpLayerTopCloseArriveAckOfSynSpec.ack_of_syn_syn_recv_spec
+      vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
+      vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
+      vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
+      vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst p2.synAckTx.serverAfter
+      p2.synAckTx.cliAck32 window p2.synAckTx.srvNext64 wnd p2.cliNext64
+      p2.synAckTx.afterState hPos hWnd
+  refine ⟨_, hOpen, ?_, p2.synAckTx.afterUna, p2.synAckTx.afterMax, p2.synAckTx.afterRecvNext,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, hCold, p2.synAckTx.afterIss, p2.synAckTx.afterNext,
+    fields.sendFin, rfl, ?_⟩
+  · rw [fields.sendFin]
+  · intro h
+    exact ⟨h.ring, h.flight, h.sacked, h.congestion, h.rttConfig, h.rtt⟩
+
+/-- Open the exact server row emitted by the second poll using the sequence
 numbers of the final ACK. The subsequent native ACK advancement uses this
 row's unchanged SYN flight, Karn sample, and retransmit timer. -/
 theorem bare_ip_loopback_tcp_server_ack_of_syn
@@ -62,31 +123,9 @@ theorem bare_ip_loopback_tcp_server_ack_of_syn
       row.send_buffer = p2.synAckTx.serverAfter.send_buffer ∧
       row.flight = p2.synAckTx.serverAfter.flight ∧
       TcpLayerTopInv.ColdMaskSound row := by
-  have hCycle : seq.CYCLE.val = 2 ^ 32 := by unfold seq.CYCLE; decide
-  have hClientBound : p1.synTx.iss32.val < 2 ^ 32 := p1.synTx.iss32.hBounds
-  have hPos : seq.lift_seq p2.synAckTx.serverAfter.incarnation.recv.next
-      p2.synAckTx.cliAck32 = ok p2.cliNext64 := by
-    rw [p2.synAckTx.afterRecvNext]
-    exact loopback_lift_wire p2.cliNext64 p2.synAckTx.cliAck32
-      (by rw [p2.cliNextVal, p2.cliIssVal, hCycle]; omega)
-      (by rw [p2.cliNextVal, p2.cliIssVal, hCycle]; omega)
-      p2.synAckTx.cliAckWire
-  let wnd := core.convert.num.FromU64U16.from window
-  have hWnd : (wnd <<< p2.synAckTx.serverAfter.incarnation.agreed.send_shift) = ok wnd := by
-    rw [fields.sendShift]
-    obtain ⟨u, hShift, hVal⟩ := Library.ok_of_spec (U64.ShiftLeft_spec wnd 0#u8 (by decide))
-    rwa [show u = wnd from UScalar.eq_of_val_eq (by simpa using hVal.1)] at hShift
-  obtain ⟨_, _, _, _, hOpen, _, _, hCold⟩ :=
-    TcpLayerTopCloseArriveAckOfSynSpec.ack_of_syn_syn_recv_spec
-      vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
-      vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
-      vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
-      vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst p2.synAckTx.serverAfter
-      p2.synAckTx.cliAck32 window p2.synAckTx.srvNext64 wnd p2.cliNext64
-      p2.synAckTx.afterState hPos hWnd
-  refine ⟨_, hOpen, ?_, p2.synAckTx.afterUna, p2.synAckTx.afterMax, p2.synAckTx.afterRecvNext,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, hCold⟩
-  rw [fields.sendFin]
+  obtain ⟨row, run, state, una, max, recv, wl1, wl2, win, karn, timers, send, flight, cold, _⟩ :=
+    bare_ip_loopback_tcp_server_ack_of_syn_with_storage p2 fields window
+  exact ⟨row, run, state, una, max, recv, wl1, wl2, win, karn, timers, send, flight, cold⟩
 
 /-- The native prediction tail opens the reached server on the decoded final
 ACK using the receiver's next sequence and a full acknowledgment of its SYN. -/
@@ -134,5 +173,6 @@ theorem bare_ip_loopback_tcp_server_ack_opened
 
 #print axioms bare_ip_loopback_tcp_server_ack_opened
 #print axioms bare_ip_loopback_tcp_server_ack_of_syn
+#print axioms bare_ip_loopback_tcp_server_ack_of_syn_with_storage
 
 end StackGlue.Poll
