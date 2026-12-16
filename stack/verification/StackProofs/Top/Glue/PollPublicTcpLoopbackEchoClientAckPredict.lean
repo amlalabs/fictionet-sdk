@@ -94,7 +94,7 @@ def loopbackClientAckInput (pre : LoopbackTcpRow) : LoopbackTcpRow :=
         max_window := if 8186#u64 > pre.incarnation.send.max_window then 8186#u64
           else pre.incarnation.send.max_window } } }
 
-private theorem client_reply_cold_mask (row : LoopbackTcpRow) (ack wl1 wl2 : U64)
+theorem loopback_echo_ack_cold_mask (row : LoopbackTcpRow) (ack wl1 wl2 : U64)
     (stamps : row.incarnation.agreed.stamps = .Off) (window : row.incarnation.send.window = 8192#u64)
     (cold : ColdMaskSound row) :
     ColdMaskSound { row with incarnation := { row.incarnation with
@@ -403,7 +403,7 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
       change pre.incarnation.congestion.recovery ≠ .Fast
       rw [cf.congNone]
       decide
-    have cold : ColdMaskSound finished := client_reply_cold_mask adv endSeq wl1 wl2 advStamps advWin advCold
+    have cold : ColdMaskSound finished := loopback_echo_ack_cold_mask adv endSeq wl1 wl2 advStamps advWin advCold
     have recovery : adv.incarnation.congestion.recovery = .None :=
       TcpEffect.advance_una_inner_hot_recovery_none bRef bMut eRef eMut (row := c) advInner cf.coldHot noFast
     refine {

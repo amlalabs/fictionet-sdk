@@ -242,7 +242,8 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (r
   have kept : LoopbackFinOpenReadback row returned := by
     refine ⟨⟨arrival.timers, arrival.idle, arrival.resend, arrival.keepAlive, arrival.flight,
       arrival.ends, arrival.now, arrival.checksum, arrival.coldClear, arrival.limited,
-      arrival.rtt⟩, ?_, ?_⟩
+      arrival.rtt, arrival.rttConfig, arrival.congestion, arrival.cc, arrival.sacked, arrival.early,
+      arrival.lastKeepAlive, arrival.noFar, arrival.cold⟩, ?_, ?_⟩
     · exact (congrArg conn.Sending.iss send).trans rfl
     · exact (congrArg conn.Sending.fin send).trans rfl
   exact ⟨returned, step, ⟨state, next, fin, ackOwed, rfl, edge,

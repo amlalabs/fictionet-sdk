@@ -85,7 +85,9 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     sacked := ?_
     congestion := ?_
     rttConfig := ?_
-    rtt := ?_ }
+    rtt := ?_
+    emptyFlight := by rw [third.sentFlight]; exact ordinary.reply.emptyFlight
+    noFar := before.twAtFar.trans quiet.twAtFar }
   · rw [before.sendIss]
     exact ordinary.reply.issFloor
   · rw [before.sendIss, ← sendSeq]

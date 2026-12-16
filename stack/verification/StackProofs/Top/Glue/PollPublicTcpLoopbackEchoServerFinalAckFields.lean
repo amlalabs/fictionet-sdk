@@ -75,6 +75,8 @@ structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
   congestion : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
   rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
   rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
+  emptyFlight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
+  noFar : row.incarnation.tw_at_far = false
 
 /-- Row-local facts returned by the native advancing ACK after the echo. -/
 structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop where
@@ -106,5 +108,14 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop w
   txBaseSum : after.incarnation.tx_base_sum = before.incarnation.tx_base_sum
   txMaxLen : after.incarnation.tx_max_len = before.incarnation.tx_max_len
   warm : before.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 → coldTx after = false
+  cold : ColdMaskSound after
+  sendRing : RingWf (bufLaw vecTcpStorageLaws) after.send_buffer
+  emptyFlight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) after.flight iss una top text
+  sackedEmpty : after.sacked.len = 0#usize
+  congestion : CongestionWf after.incarnation.congestion after.incarnation.cc.cubic
+  rttConfig : (RttProofs.config after.incarnation.rtt_config).Valid
+  rtt : (RttProofs.tcp after.incarnation.rtt).Bounded
+  early : after.early.len = 0#usize
+  noFar : after.incarnation.tw_at_far = false
 
 end StackGlue.Poll

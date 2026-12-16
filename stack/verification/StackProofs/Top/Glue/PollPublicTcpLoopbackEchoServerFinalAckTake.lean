@@ -189,8 +189,8 @@ theorem loopback_echo_server_predict_final_ack_with_readback
     (by scalar_tac)
   obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, advCold, _, _,
       advNow, _, _, _, advEnds, advTxBase, advTxMax, advAgreed, advAckT, advTwT, advPersistT, advIdleT,
-      advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, _, _, advLen, _, advRecv,
-      _, _, _, _, _, _, _, _, advReset, _, _, _, _, _, _, _, advGeneration, advSettings, _, _, _, _, _, _, advReports, _⟩ :=
+      advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, advRing, _, advLen, _, advRecv,
+      advCongestion, advRtt, advConfig, _, _, _, _, _, advReset, _, _, _, _, _, _, _, advGeneration, advSettings, _, _, _, _, _, _, advReports, _, _, _, _, _, _, advFar, _, advSacked, _⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
       sf.cold sf.sendRing sf.sentSegments sf.sacked sf.issCycle issHi unaGe unaLt ackLe maxLim
@@ -299,6 +299,14 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       sf.congestion sf.rttConfig sf.rtt usizeRoom
   have ownerEq := Result.ok_injective (advInner.symm.trans ownerRun)
   have ownership : adv.orphaned = pre.orphaned := ownerEq ▸ owner
+  have sackLen : adv.sacked.len = 0#usize := by
+    have bounds := TcpLayerSackInv.runsInv_to_sliceRunsOk advSacked
+    have max : c.incarnation.send.max.val = endSeq.val := congrArg UScalar.val sf.sendMax
+    rw [max] at bounds
+    apply UScalar.eq_of_val_eq
+    by_contra nonzero
+    obtain ⟨_, _, _⟩ := bounds.bounds 0 (Nat.pos_of_ne_zero nonzero)
+    omega
   refine ⟨_, rfl, rfl, rfl, advMax.trans sf.sendMax, rfl, advLenZero, storage.1, advRecv, control.1,
     advWakeLater, ?_⟩
   · refine {
@@ -327,7 +335,18 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       rtoPositive := ?_
       txBaseSum := advTxBase
       txMaxLen := advTxMax
-      warm := ?_ }
+      warm := ?_
+      cold := loopback_echo_ack_cold_mask adv endSeq wl1 wl2 advStamps advWin advCold
+      sendRing := advRing
+      emptyFlight := by change ∀ iss una top text, FlightWf _ adv.flight iss una top text
+                        rw [control.2]; exact sf.emptyFlight
+      sackedEmpty := sackLen
+      congestion := advCongestion
+      rttConfig := by change (RttProofs.config adv.incarnation.rtt_config).Valid
+                      rw [advConfig]; exact sf.rttConfig
+      rtt := advRtt
+      early := (congrArg assemble.Runs.len storage.2).trans sf.earlyLen
+      noFar := advFar.trans sf.noFar }
     · change { adv.incarnation.agreed with stamps := .Off } = pre.incarnation.agreed
       have copied : { adv.incarnation.agreed with stamps := .Off } = adv.incarnation.agreed := by
         rw [← advStamps]

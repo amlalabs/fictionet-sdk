@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackFinWire
 import TcpLayer.Effect.Arrive.ArriveFin
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
+import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 
 /-! # Native readback of the first established FIN's preserved send state -/
 
@@ -31,6 +32,14 @@ structure LoopbackFinArrivalReadback (before after : LoopbackTcpRow) : Prop wher
   limited : after.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
     before.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
   rtt : after.incarnation.rtt = before.incarnation.rtt
+  rttConfig : after.incarnation.rtt_config = before.incarnation.rtt_config
+  congestion : after.incarnation.congestion = before.incarnation.congestion
+  cc : after.incarnation.cc = before.incarnation.cc
+  sacked : after.sacked = before.sacked
+  early : after.early.len = 0#usize
+  lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
+  noFar : after.incarnation.tw_at_far = before.incarnation.tw_at_far
+  cold : TcpLayerTopInv.ColdMaskSound after
 
 private theorem shifted_rx_disjoint (cold : Bool) (shifted : U8) (mask : Nat)
     (shift : UScalar.cast_fromBool .U8 cold <<< 1#i32 = ok shifted)
@@ -112,7 +121,16 @@ theorem loopback_fin_arrival_readback (before after : LoopbackTcpRow)
     rw [UScalar.val_or, UScalar.val_or, Nat.and_or_distrib_right, Nat.and_or_distrib_right,
       tx, shifted_rx_disjoint _ _ _ shift (by rw [conn.COLD_LIMITED_val]; decide),
       UScalar.val_and, Nat.and_assoc, kept, Nat.zero_or, Nat.zero_or]
-  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, ?_, limited, rfl⟩
+  have sound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bRef bMut eRef eMut received updated
+    refreshRun).2
+  have tx : TcpLayerTopInv.coldTx closed = TcpLayerTopInv.coldTx updated := by
+    unfold TcpLayerTopInv.coldTx conn.Conn.state
+    dsimp only [closed]
+    rw [show updated.incarnation.state = .Established from established]
+  have cold : TcpLayerTopInv.ColdMaskSound closed :=
+    ⟨fun active => sound.1 (tx ▸ active), fun active => sound.2 active⟩
+  refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, ?_, limited, rfl,
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, cold⟩
   intro beforeHot
   have hot : TcpLayerTopInv.coldTx received = false := by
     unfold TcpLayerTopInv.coldTx at beforeHot ⊢
