@@ -1,3 +1,4 @@
+import FictionetStack.Groups.iface_InterfaceOf_set_addressing
 import StackProofs.Top.Glue.PollAddressedTransportReplay
 import StackProofs.Top.Glue.PollEntryAcquireReplay
 import StackProofs.Top.Glue.PollEntrySocketSyncRows
@@ -67,6 +68,29 @@ theorem advance_time_keeps_context
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2
+    rfl
+
+/-- A deferred addressing update records the requested context and clears the
+pending change when applied. If native configuration refuses it, the installed
+stack is preserved while the context still holds the request. -/
+theorem set_addressing_routes_due_iff
+    (before after : iface.InterfaceOf R MB) (addressing : iface.Addressing) :
+    (do
+      let pending ← iface.InterfaceOf.set_addressing before addressing
+      iface.InterfaceOf.routes_due pending) = ok after ↔
+    ∃ (applied : Bool) (stack : Stack R MB),
+      Stack.configure before.stack addressing.v4 addressing.n4 addressing.v6 addressing.n6
+        addressing.routing = ok (applied, stack) ∧
+      after = { before with cx := { before.cx with addressing }, changed := false, stack } ∧
+      (applied = false → stack = before.stack) := by
+  simp only [iface.InterfaceOf.set_addressing, Std.bind_ok, iface.InterfaceOf.routes_due]
+  constructor
+  · intro run
+    obtain ⟨⟨applied, stack⟩, configured, returned⟩ := Library.bind_ok_inv run
+    exact ⟨applied, stack, configured, (Library.ok_inj returned).symm,
+      (stack_configure_return_fields configured).1⟩
+  · rintro ⟨applied, stack, configured, rfl, _⟩
+    rw [configured, Std.bind_ok]
     rfl
 
 theorem routes_due_keeps_context {before after : iface.InterfaceOf R MB}
@@ -784,6 +808,7 @@ theorem public_poll_history_of_addressed_config
     with_addressed_config_api reach (closingRelated input point invariant) sweep same
   exact ⟨final, recordedSweep, kept⟩
 
+#print axioms set_addressing_routes_due_iff
 #print axioms with_addressed_config_api
 #print axioms scheduled_upper_send_of_addressed_config
 #print axioms scheduled_upper_retry_of_addressed_config_by_rows
