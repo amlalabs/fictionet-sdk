@@ -168,6 +168,62 @@ private theorem staged_receive_frame_with_device
 
 /-- Public native receive preserves the same exact Link frame correspondence
 when the first arrival must normalize the staged Link clock. -/
+theorem coldWildcardMany_public_receive_device_frames
+    (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
+    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize}
+    (layerFacts : LayerFactsOf cfg facts)
+    (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
+    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
+      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
+    (ipMtu : ipCfg.mtu.val = mtu.val)
+    {isIp acquiring : Bool} {driver : device.Device D}
+    {start final : iface.InterfaceOf R MB} {tick : time.Instant} {d d' : D}
+    {before after : Socks} {received : Bool} {target : U64}
+    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
+    {history : ColdWildcardEgressHistory}
+    (medium : acquiring = false → (isIp = true → start.stack.link.medium = .Ip) ∧
+      (isIp = false → start.stack.link.medium = .Ethernet))
+    (lower : ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor start.stack target ll lh il ih ∨
+      ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor start.stack ll lh il ih)
+    (udpLive : history.At udp cfg facts n before)
+    (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring driver tcp udp start tick d before =
+      ok (received, final, d', after)) :
+    ∃ frames le lhe ie ihe es hs, RxDeviceTrace driver tick d frames d' ∧ received = !frames.isEmpty ∧
+      (ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor final.stack target
+        (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∨
+        ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor final.stack
+          (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe)) ∧
+      ({history with events := history.events.append ⟨es, hs, []⟩} : ColdWildcardEgressHistory).At
+        udp cfg facts n after ∧ linkDeviceFrames lhe = frames.map (fun frame => .received frame.val) := by
+  let Lower : Stack R MB → List E → List PollLinkEv → List IpNativeRoutedEv → List IpEv → Prop :=
+    fun stack ll lh il ih =>
+      ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor stack target ll lh il ih ∨
+      ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor stack ll lh il ih
+  obtain ⟨count, state⟩ := udpLive
+  have named := (receive_frames_keeps_udp_count entries medium run).trans count
+  rcases state with normal | owing
+  · obtain ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', socket', ownFrames⟩ :=
+      indexed_receive_link_device_frames_of_deliver (Lower := Lower)
+        (Rel := fun ss l h => ColdWildcardManyRel udp.fictionet_layer_udpmemoryMemoryInst
+          cfg facts n ss.udp.udp l h history.tracked history.refusal history.events.wildcards)
+        (staged_receive_frame_with_device (target := target) pack laws hands ipMtu
+          (coldWildcardMany_socketUdpIngress tcp udp storage entries layerFacts))
+        medium lower normal run
+    refine ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', ⟨named, Or.inl ?_⟩, ownFrames⟩
+    simpa only [ColdWildcardEgressEvents.append, List.append_nil] using socket'
+  · obtain ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', socket', ownFrames⟩ :=
+      indexed_receive_link_device_frames_of_deliver (Lower := Lower)
+        (Rel := fun ss l h => ∃ q tagged, ColdWildcardManyOwingState udp.fictionet_layer_udpmemoryMemoryInst
+          cfg facts n ss.udp.udp l h q tagged history.tracked history.refusal)
+        (staged_receive_frame_with_device (target := target) pack laws hands ipMtu
+          (coldWildcardManyOwing_socketUdpIngress tcp udp storage entries layerFacts))
+        medium lower owing run
+    exact ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', ⟨named, Or.inr socket'⟩, ownFrames⟩
+
+/-- Public native receive preserves the same exact Link frame correspondence
+when the first arrival must normalize the staged Link clock. -/
 theorem coldWildcardMany_staged_public_receive_device_frames
     (storage : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
@@ -195,31 +251,9 @@ theorem coldWildcardMany_staged_public_receive_device_frames
         ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor final.stack
           (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe)) ∧
       ({history with events := history.events.append ⟨es, hs, []⟩} : ColdWildcardEgressHistory).At
-        udp cfg facts n after ∧ linkDeviceFrames lhe = frames.map (fun frame => .received frame.val) := by
-  let Lower : Stack R MB → List E → List PollLinkEv → List IpNativeRoutedEv → List IpEv → Prop :=
-    fun stack ll lh il ih =>
-      ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor stack target ll lh il ih ∨
-      ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor stack ll lh il ih
-  obtain ⟨count, state⟩ := udpLive
-  have named := (receive_frames_keeps_udp_count entries medium run).trans count
-  rcases state with normal | owing
-  · obtain ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', socket', ownFrames⟩ :=
-      indexed_receive_link_device_frames_of_deliver (Lower := Lower)
-        (Rel := fun ss l h => ColdWildcardManyRel udp.fictionet_layer_udpmemoryMemoryInst
-          cfg facts n ss.udp.udp l h history.tracked history.refusal history.events.wildcards)
-        (staged_receive_frame_with_device (target := target) pack laws hands ipMtu
-          (coldWildcardMany_socketUdpIngress tcp udp storage entries layerFacts))
-        medium (Or.inl lower) normal run
-    refine ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', ⟨named, Or.inl ?_⟩, ownFrames⟩
-    simpa only [ColdWildcardEgressEvents.append, List.append_nil] using socket'
-  · obtain ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', socket', ownFrames⟩ :=
-      indexed_receive_link_device_frames_of_deliver (Lower := Lower)
-        (Rel := fun ss l h => ∃ q tagged, ColdWildcardManyOwingState udp.fictionet_layer_udpmemoryMemoryInst
-          cfg facts n ss.udp.udp l h q tagged history.tracked history.refusal)
-        (staged_receive_frame_with_device (target := target) pack laws hands ipMtu
-          (coldWildcardManyOwing_socketUdpIngress tcp udp storage entries layerFacts))
-        medium (Or.inl lower) owing run
-    exact ⟨frames, le, lhe, ie, ihe, es, hs, trace, flag, lower', ⟨named, Or.inr socket'⟩, ownFrames⟩
+        udp cfg facts n after ∧ linkDeviceFrames lhe = frames.map (fun frame => .received frame.val) :=
+  coldWildcardMany_public_receive_device_frames storage entries layerFacts pack laws hands ipMtu
+    medium (Or.inl lower) udpLive run
 
 #print axioms linkDeviceFrames_append
 #print axioms LinkFrameCrossed.device_frame
