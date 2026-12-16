@@ -225,13 +225,14 @@ theorem loopback_echo_prepare_after_ack (host : AppVecTcpHost) (server client : 
 
 /-- From the server's preceding ACK turn, the quiet client and optional spare
 are examined before choosing the server's queued echo reply. -/
-theorem loopback_echo_choose_reply (host chosen : AppVecTcpHost) (server client : LoopbackTcpRow)
+private theorem choose_server_after_ack (host chosen : AppVecTcpHost) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) (rows : host.rows = loopbackTcpRowsOf server client extra)
     (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8) (turn : host.turn = 1#usize)
     (clientQuiet : Tcp.offer vecTcpMemory host 1#usize 0#u64 = ok (none, host))
     (spareQuiet : extra.isSome = true → Tcp.offer vecTcpMemory host 2#usize 0#u64 = ok (none, host))
-    (reply : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (some 26#usize, chosen)) :
-    Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 26#usize, chosen) := by
+    (length : Usize)
+    (reply : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (some length, chosen)) :
+    Tcp.choose_len vecTcpMemory host 0#u64 = ok (some length, chosen) := by
   have inside : 1#usize < scanCount extra := by
     cases extra with
     | none => decide
@@ -242,14 +243,39 @@ theorem loopback_echo_choose_reply (host chosen : AppVecTcpHost) (server client 
     change Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 host 2#usize 1#usize 1#usize = _
     rw [walk_quiet host 2#usize 1#usize 1#usize 2#usize 0#usize (by decide) (by decide)
       clientQuiet (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) (by decide), ite_eq_right (by decide)]
-    exact walk_chosen host chosen 2#usize 1#usize 0#usize 26#usize (by decide) (by decide) reply
+    exact walk_chosen host chosen 2#usize 1#usize 0#usize length (by decide) (by decide) reply
   | some spare =>
     change Tcp.chooseLenWalk₁ vecTcpMemory 0#u64 host 3#usize 1#usize 1#usize = _
     rw [walk_quiet host 3#usize 1#usize 1#usize 2#usize 2#usize (by decide) (by decide)
       clientQuiet (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) (by decide), ite_eq_right (by decide),
       walk_quiet host 3#usize 1#usize 2#usize 3#usize 0#usize (by decide) (by decide)
         (spareQuiet rfl) (StackDifftest.usize_add_eq 2#usize 1#usize 3#usize rfl) (by decide), ite_eq_right (by decide)]
-    exact walk_chosen host chosen 3#usize 1#usize 0#usize 26#usize (by decide) (by decide) reply
+    exact walk_chosen host chosen 3#usize 1#usize 0#usize length (by decide) (by decide) reply
+
+/-- From the server's preceding ACK turn, the quiet client and optional spare
+are examined before choosing the server's queued echo reply. -/
+theorem loopback_echo_choose_reply (host chosen : AppVecTcpHost) (server client : LoopbackTcpRow)
+    (extra : Option LoopbackTcpRow) (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8) (turn : host.turn = 1#usize)
+    (clientQuiet : Tcp.offer vecTcpMemory host 1#usize 0#u64 = ok (none, host))
+    (spareQuiet : extra.isSome = true → Tcp.offer vecTcpMemory host 2#usize 0#u64 = ok (none, host))
+    (reply : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (some 26#usize, chosen)) :
+    Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 26#usize, chosen) :=
+  choose_server_after_ack host chosen server client extra rows owed deferred turn clientQuiet spareQuiet 26#usize reply
+
+/-- At the turn left by the server ACK, skip the quiet client and any
+listener to select the server's native FIN. -/
+theorem loopback_choose_server_after_ack (host chosen : AppVecTcpHost) (server client : LoopbackTcpRow)
+    (extra : Option LoopbackTcpRow) (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
+    (turn : host.turn = 1#usize)
+    (clientQuiet : Tcp.offer vecTcpMemory host 1#usize 0#u64 = ok (none, host))
+    (spareQuiet : extra.isSome = true → Tcp.offer vecTcpMemory host 2#usize 0#u64 = ok (none, host))
+    (selected : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (some 20#usize, chosen)) :
+    Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 20#usize, chosen) :=
+  choose_server_after_ack host chosen server client extra rows owed deferred turn clientQuiet spareQuiet 20#usize selected
+
+#print axioms loopback_choose_server_after_ack
 
 #print axioms loopback_echo_choose_reply
 #print axioms loopback_echo_choose_ack

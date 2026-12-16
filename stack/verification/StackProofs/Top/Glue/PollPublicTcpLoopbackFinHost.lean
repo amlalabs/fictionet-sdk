@@ -43,34 +43,53 @@ structure LoopbackFinReady (row : LoopbackTcpRow) : Prop where
   wake : 0#u64 < row.incarnation.timers.wake
   owes : row.owes = true
 
-private def finBuilt (row : LoopbackTcpRow) : output.Built :=
-  { plan := loopbackFinPlan row, header := 20#usize, window := 8186#u16 }
+def loopbackFinBuiltWindow (row : LoopbackTcpRow) (window : U16) : output.Built :=
+  { plan := loopbackFinPlan row, header := 20#usize, window }
+
+private abbrev finBuilt (row : LoopbackTcpRow) := loopbackFinBuiltWindow row 8186#u16
 
 /-- The actual selected slot and built 20-byte FIN segment. -/
+def loopbackFinPreparedWindow (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize) (window : U16) :
+    AppVecTcpHost :=
+  { host with prepared := .Row slot, built := loopbackFinBuiltWindow row window }
+
 def loopbackFinPrepared (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize) : AppVecTcpHost :=
-  { host with prepared := .Row slot, built := finBuilt row }
+  loopbackFinPreparedWindow host row slot 8186#u16
+
+structure LoopbackFinCandidateFields (row : LoopbackTcpRow) (window : U16) : Prop where
+  state : row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .CloseWait
+  queued : row.incarnation.send.fin = .Queued
+  sendEmpty : row.send_buffer.len = 0#usize
+  drainedMax : row.incarnation.send.max = row.incarnation.send.next
+  pastIss : row.incarnation.send.iss < row.incarnation.send.next
+  resend : row.incarnation.resend = .No
+  noPathRetry : row.flight.retry_end = 0#u64
+  reset : row.reset = .None
+  coldClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  planWarm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8
+  windowField : output.Conn.window_field bRef bMut eRef eMut row (arrive.ACK ||| arrive.FIN) = ok window
+  stamps : row.incarnation.agreed.stamps = .Off
+  now : row.now = 0#u64
+  wake : 0#u64 < row.incarnation.timers.wake
+  owes : row.owes = true
 
 private theorem clear_tx {row : LoopbackTcpRow} (fields : LoopbackFinReady row) :
     row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := by
   rw [fields.warm, conn.COLD_TX_eq]
   decide
 
-private theorem plan_fin_row (host : AppVecTcpHost) (row : LoopbackTcpRow) (fields : LoopbackFinReady row) :
-    plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, finBuilt row) := by
+private theorem plan_fin_row (host : AppVecTcpHost) (row : LoopbackTcpRow) {window : U16} (fields : LoopbackFinCandidateFields row window) :
+    plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, loopbackFinBuiltWindow row window) := by
   have syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false := by
     unfold user.Conn.syn_unsent
     rcases fields.state with h | h <;> rw [h] <;> cases row.incarnation.isn <;> simp
-  have warm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8 := by
-    rw [fields.warm, TcpEffect.planNewColdMask_eq]
-    decide
   have plan : output.Conn.plan bRef bMut eRef eMut row =
       ok (.Segment (loopbackFinPlan row)) :=
-    loopback_native_fin_plan row fields.state fields.queued fields.sendEmpty warm
+    loopback_native_fin_plan row fields.state fields.queued fields.sendEmpty fields.planWarm
       (ne_of_gt fields.pastIss) fields.resend fields.noPathRetry
   have build : output.Conn.build bRef bMut eRef eMut row (loopbackFinPlan row) =
-      ok (some (finBuilt row)) :=
-    loopback_native_fin_build row fields.recvCapacity fields.recvEmpty fields.recvEdge fields.sendMss
-      fields.receiveShift fields.stamps (clear_tx fields)
+      ok (some (loopbackFinBuiltWindow row window)) :=
+    loopback_native_fin_build_window row window fields.windowField fields.stamps fields.coldClear
   have zero : ¬ (loopbackFinPlan row).text > 0#u64 := by change ¬ (0#u64 : U64) < 0#u64; decide
   have fresh : ¬ (loopbackFinPlan row).seq < row.incarnation.send.max := by
     rw [fields.drainedMax]
@@ -85,21 +104,21 @@ private theorem plan_fin_row (host : AppVecTcpHost) (row : LoopbackTcpRow) (fiel
 
 /-- The selected reached row offers the exact FIN even when it has a finite
 wake scheduled after the current zero instant. -/
-theorem loopback_native_fin_offer (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
-    (fields : LoopbackFinReady row) (clock : host.clock = 0#u64)
+theorem loopback_native_fin_candidate (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
+    {window : U16} (fields : LoopbackFinCandidateFields row window) (clock : host.clock = 0#u64)
     (lookup : host.rows.slice.val[slot.val]? = some row) :
-    Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 20#usize, loopbackFinPrepared host row slot) := by
+    Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 20#usize, loopbackFinPreparedWindow host row slot window) := by
   let put := fun next => alloc.vec.Vec.mk (host.rows.slice.set_opt slot next)
   have mutableRow : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut host.rows slot =
       ok (some row, put) := (loopback_vec_row_mut host.rows slot).trans (congrArg (fun found => ok (found, put)) lookup)
   have restore : put (some row) = host.rows := loopback_restore_tcp_row host.rows slot row lookup
   have etaOwes : ({ row with owes := true, reset := .None } : LoopbackTcpRow) = row := by
     rw [← fields.reset, ← fields.owes]
-  have length : output.Built.length (finBuilt row) = ok 20#usize := by
+  have length : output.Built.length (loopbackFinBuiltWindow row window) = ok 20#usize := by
     unfold output.Built.length
     have cast : UScalar.cast .Usize (0#u64 : U64) = 0#usize :=
       UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; rfl)
-    simp only [finBuilt, loopbackFinPlan, lift, Std.bind_ok, cast]
+    simp only [loopbackFinBuiltWindow, loopbackFinPlan, lift, Std.bind_ok, cast]
     exact StackDifftest.usize_add_eq 20#usize 0#usize 20#usize rfl
   have planOnce : (1#u8 : U8) ≠ PLAN_AGAIN := by unfold PLAN_AGAIN; decide
   have planned := plan_fin_row host row fields
@@ -111,7 +130,26 @@ theorem loopback_native_fin_offer (host : AppVecTcpHost) (row : LoopbackTcpRow) 
       show ¬ (0#u64 : U64) > 0#u64 by decide, future, Std.bind_ok, Std.uncurry_apply_pair] <;>
     rw [etaOwes, planned, Std.bind_ok, Std.uncurry_apply_pair] <;>
     simp only [planOnce, ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true] <;>
-    rw [length, Std.bind_ok, restore, loopbackFinPrepared, clock]
+    rw [length, Std.bind_ok, restore, loopbackFinPreparedWindow, clock]
+
+/-- The original first-close FIN has the exact retained 8186 native window. -/
+theorem loopback_native_fin_offer (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
+    (fields : LoopbackFinReady row) (clock : host.clock = 0#u64)
+    (lookup : host.rows.slice.val[slot.val]? = some row) :
+    Tcp.offer vecTcpMemory host slot 0#u64 = ok (some 20#usize, loopbackFinPrepared host row slot) := by
+  have notSyn : (arrive.ACK ||| arrive.FIN) &&& arrive.SYN = 0#u8 := by
+    rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
+    decide
+  have planWarm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8 := by
+    rw [fields.warm, TcpEffect.planNewColdMask_eq]
+    decide
+  have candidate : LoopbackFinCandidateFields row 8186#u16 :=
+    ⟨fields.state, fields.queued, fields.sendEmpty, fields.drainedMax, fields.pastIss, fields.resend,
+      fields.noPathRetry, fields.reset, clear_tx fields, planWarm,
+      loopback_echo_receive_window_field_8186 row _ fields.recvCapacity (Or.inl fields.recvEmpty)
+        fields.recvEdge fields.sendMss fields.receiveShift notSyn,
+      fields.stamps, fields.now, fields.wake, fields.owes⟩
+  exact loopback_native_fin_candidate host row slot candidate clock lookup
 
 /-- The native client FIN replaces row 1 in the exact two- or three-row
 table and leaves the original server and optional listener unchanged. -/
@@ -232,6 +270,7 @@ theorem loopback_native_client_fin_host (host : AppVecTcpHost) (server client : 
   exact ⟨sent, sequence, acknowledgment, seqWire, ackWire, fin, owns, prepare, emit⟩
 
 #print axioms loopback_native_client_fin_host_with_wake
+#print axioms loopback_native_fin_candidate
 #print axioms loopback_native_fin_offer
 #print axioms loopback_native_client_fin_host
 
