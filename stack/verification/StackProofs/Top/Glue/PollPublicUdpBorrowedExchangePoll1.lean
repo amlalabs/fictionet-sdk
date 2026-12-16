@@ -135,7 +135,11 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
       Udp.Encodes
         { addrs := .v4 (wire borrowedBareIpLoopbackOctets.val)
             (wire borrowedBareIpLoopbackOctets.val) (by decide) (by decide) }
-        ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) := by
+        ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) ∧
+      ∃ scratch : Slice U8, scratch.length = 8 + data.length ∧
+        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit borrowUdpMem
+          { sPull.udp.udp with chosen := 0#usize } iface1.stack.last_now scratch =
+          ok (s₆.udp.udp, udpOut) := by
   let rowA' : BorrowRow := { concreteEmptySocket with port := portA, checked4 := .Held, tx := qTx' }
   let rowB' : BorrowRow := { concreteEmptySocket with port := portB, checked4 := .Held }
   have hTxPos : 0 < rowA'.tx.len.val := by
@@ -299,7 +303,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
   obtain ⟨buf, put, _, hTxDev, hBufLen', _, _, _⟩ := bare_ip_loopback_round_trip iface1.now dummyFrame
   rw [hDummyLen] at hTxDev hBufLen'
   obtain ⟨pkt, udpOut, qTxEmpty, hostNow, d, hEmitIp, hQEmptyLen, hPktLen, hUdpOutLen,
-    hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto, hSrc, hDst, hOpts, hPay, hUdpEnc⟩ :=
+    hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto, hSrc, hDst, hOpts, hPay, hUdpEnc, hNativeEmit⟩ :=
     borrow_emit_udp_ip_loopback st1 uChosen rowA' rowB' m met' pay data buf portA portB
       payLen udpLen total hUdpRows rfl hUdpSrc4 hUdpBoot hView' hLoc hRem hPort hEnt hOct
       hFit hUdpLen8 hTotal28 hBufLen' hV4Len hV4Head hHop hLast4 hRedir hR4 hPmtu4
@@ -466,7 +470,7 @@ theorem borrow_poll1_finish_cycle {R MB : Usize}
     rfl, rfl, hTcpDue0, rfl, hTcpPend, rfl, rfl, rfl, rfl, rfl, rfl,
     hUdpSE, hUdpDef, rfl, hQEmptyLen, rfl,
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
-    hSrc, hDst, hOpts, hPay, hUdpEnc⟩
+    hSrc, hDst, hOpts, hPay, hUdpEnc, hNativeEmit⟩
 
 /-- Exact post-Poll-1 state readback carried into Poll 2 (ingress). -/
 structure Poll1EgressOut (iface1 iface2 : iface.InterfaceOf R0 MB0)
@@ -618,7 +622,7 @@ theorem borrowed_udp_loopback_poll1_egress
     hGen6, hTcpHost6, hDue6, hIn6, hPend6, hCall6, hRep6, hRg6, hEnt6, hCnt6, hSet6,
     hSE6, hDef6, hTurn6, hQEmptyLen, hRows6,
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
-    hSrc, hDst, hOpts, hPay, hUdpEnc⟩ :=
+    hSrc, hDst, hOpts, hPay, hUdpEnc, _⟩ :=
     borrow_poll1_finish_cycle iface1 sPull qTx' m met' pay data portA portB
       cfg.linkOwedLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq cfg.ipV4Len cfg.ipV4Head
       (by rw [cfg.ipConfig]; rfl) cfg.ipLast4 cfg.ipRedirect4 cfg.ipRoutes4Len cfg.ipRoutes6Len

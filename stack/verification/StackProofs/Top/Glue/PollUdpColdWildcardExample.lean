@@ -155,7 +155,8 @@ theorem borrowed_cold_wildcard_admission_continuation_example
       RetainedUdpBundleRel borrowUdpMemEx c₀ facts₀ 2#usize uAfterEmit lSync hSync ∧
       ∃ iface2 s₆ pkt udpOut d,
         s₆.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
-        Poll1EgressOut iface1 iface2 s₅ s₆ pkt udpOut data portA portB d := by
+        Poll1EgressOut iface1 iface2 s₅ s₆ pkt udpOut data portA portB d ∧
+        RetainedUdpBundleRel borrowUdpMemEx c₀ facts₀ 2#usize s₆.udp.udp lSync hSync := by
   obtain ⟨iface0, iface1, cfg⟩ := bare_ip_loopback_configured sources ports stamp
   obtain ⟨tcpHost, udpState, ss, start⟩ := standard_borrowed_socket_start_before_sync id tcpKey udpKey
   have hRemoteValid : core.num.U32.from_be_bytes borrowedBareIpLoopbackOctets ≠ 0#u32 := by
@@ -512,11 +513,19 @@ theorem borrowed_cold_wildcard_admission_continuation_example
   rw [hOccFam, hSyncS4, hOccRem, hOccSrc, hOccDst, hOccPay] at hWEnc
   simp only [coldWildcardEmittedAddrs, hToBe] at hWEnc
   obtain ⟨iface2, sameSync, s₆, pkt, udpOut, d, sameRun,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, publicPoll⟩ :=
+    _, _, _, _, _, _, _, _, _, _, _, _, _, publicMtu, publicPoll, nativeEmit⟩ :=
     borrowed_udp_cold_poll1_egress cfg start hTcp5 hGen0 hUdpCount hUdp5
       hView5 hLoc5 hRem5 hPort5 hEnt5 hOct5 fits
   have hSame : sameSync = sSync := Library.ok_inj (sameRun.symm.trans hSyncRun)
   subst sameSync
+  obtain ⟨scratch, hScratchLen, hNativeEmit⟩ := nativeEmit
+  obtain ⟨emitted, frame, hActualEmit, _, _, _, _, _, _, hActualRetained⟩ :=
+    coldWildcardAdmission_emit_enters_retained storage.rows (now := iface1.stack.last_now)
+      hWcPrep (by rw [hOccSlot]; scalar_tac) hLenBound (by rw [hOccPay]; exact hScratchLen)
+  rw [hOccSlot] at hActualEmit
+  have hSameEmitted : emitted = s₆.udp.udp :=
+    congrArg Prod.fst (Library.ok_inj (hActualEmit.symm.trans hNativeEmit))
+  subst emitted
   refine ⟨iface0, iface1, tcpHost, udpState, ss, s₁, s₂, s₃, s₄, s₅, sSync,
     hA, hB, c₀, facts₀, l₄, l₄ ++ esSync, h₄, h₄ ++ pullHistoryOfReports (preRep ++ postRep),
     occ, preRep, postRep, addrs', uPre, uSized, uDrained, uChecked, tMtu,
@@ -527,7 +536,7 @@ theorem borrowed_cold_wildcard_admission_continuation_example
     hWc5Raw, hNotAcc5,
     hReceipt, hSyncMtuEq, hSyncS4, hWcSync,
     hNeZero, hLenVal, hPrep, hEmit, hWLen, hWDrop, hWEnc, hRetAfterEmit,
-    iface2, s₆, pkt, udpOut, d, publicPoll⟩
+    iface2, s₆, pkt, udpOut, d, publicMtu, publicPoll, hActualRetained⟩
 
 end ColdWildcardBorrowedExample
 

@@ -431,7 +431,10 @@ theorem borrow_emit_udp_ip_loopback
       d.header.dst.toNat = bareIpLoopbackCidr.address.val ∧
       d.header.options = [] ∧ d.payload = wire udpOut.val ∧
       Udp.Encodes { addrs := udpAddrs }
-        ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) := by
+        ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) ∧
+      ∃ scratch : Slice U8, scratch.length = 8 + data.length ∧
+        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit borrowUdpMem
+          u st.last_now scratch = ok (u', udpOut) := by
   intro req plan udpAddrs
   have hFitM : m.offset.val + m.len.val ≤ pay.length := by
     rcases view.layout with ⟨u', w', hs⟩
@@ -682,7 +685,7 @@ theorem borrow_emit_udp_ip_loopback
   refine ⟨pkt0, bcs.out2, qTxEmpty, hostNow, d, hEmitRun, rfl,
     hPkt0Len28, hOut2Len, hPkt0Drop.trans hOut1Drop20, hEnc, hIhl, by omega, hDf, hMf, hFrag,
     hTtl, by simpa [outgoing, PROTOCOL] using hProto, hSrc, hDst, hOpts,
-    hPay.trans hOut1Drop20, hBcsEnc⟩
+    hPay.trans hOut1Drop20, hBcsEnc, sUdp, hSUdpLen.trans hUdpLen, hUdpEmit⟩
 
 #print axioms borrow_advance_time_same
 #print axioms borrow_tcp_prepare_empty

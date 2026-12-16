@@ -145,7 +145,11 @@ theorem borrowed_udp_cold_poll1_egress
             ⟨portA.val, portB.val, octs data.val⟩
             (octs wireOut.val)) ∧
       s₆.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
-      Poll1EgressOut iface1 iface2 s₅ s₆ pkt udpOut data portA portB d := by
+      Poll1EgressOut iface1 iface2 s₅ s₆ pkt udpOut data portA portB d ∧
+      ∃ scratch : Slice U8, scratch.length = 8 + data.length ∧
+        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit borrowUdpMem
+          { sSync.udp.udp with chosen := 0#usize } iface1.stack.last_now scratch =
+          ok (s₆.udp.udp, udpOut) := by
   intro mSynced
   have hMLen : mPre.len.val = data.length := by
     have hO : (UdpQueue.octetsOf pay.val mPre).length = data.val.length := congrArg List.length hOct
@@ -238,7 +242,7 @@ theorem borrowed_udp_cold_poll1_egress
     hGen6, hTcpHost6, hDue6, hIn6, hPend6, hCall6, hRep6, hRg6, hEnt6, hCnt6, hSet6,
     hSE6, hDef6, hTurn6, hQEmptyLen, hRows6,
     hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto,
-    hSrc, hDst, hOpts, hPay, hUdpEnc⟩ :=
+    hSrc, hDst, hOpts, hPay, hUdpEnc, hNativeEmit⟩ :=
     borrow_poll1_finish_cycle iface1 sPull qTx' mSynced met' pay data portA portB
       cfg.linkOwedLen cfg.stackLinkDue cfg.lastNowLeMax cfg.turnEq cfg.ipV4Len cfg.ipV4Head
       (by rw [cfg.ipConfig]; rfl) cfg.ipLast4 cfg.ipRedirect4 cfg.ipRoutes4Len cfg.ipRoutes6Len
@@ -317,7 +321,7 @@ theorem borrowed_udp_cold_poll1_egress
       hEnt6.trans hSyncEnt, hCnt6.trans hSyncCnt, hSet6.trans hSyncSet,
       hSE6, hDef6, hTurn6, ⟨qTxEmpty, hQEmptyLen, hRows6⟩,
       hPktLen, hUdpOutLen, hDrop20, hIpEnc, hIhl, hTot, hDf, hMf, hFrag, hTtl, hProto, hSrc, hDst,
-      hOpts, hPay, hUdpEnc⟩⟩
+      hOpts, hPay, hUdpEnc⟩, hNativeEmit⟩
 
 /-- Complete end-to-end cold builder-order borrowed `&mut [T]` bare-IP loopback
 UDP exchange for arbitrary `(id, tcpKey, udpKey)`, any nonempty payload
@@ -434,7 +438,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
       borrowedBareIpLoopbackOctets hRemoteValid data out nonempty fits
   obtain ⟨iface2, sSync, s₆, pkt, udpOut, d,
     hSyncRun, hSyncMtuEq, hSyncMtu1500, hSyncSrc4, hSyncS4, hSyncS6, hSyncPay4, hSyncPay6,
-    hMSyncLoc, hMSyncEnt, hRefutes, hResolved, hNeLocal, _, hMtu6, p1⟩ :=
+    hMSyncLoc, hMSyncEnt, hRefutes, hResolved, hNeLocal, _, hMtu6, p1, _⟩ :=
     borrowed_udp_cold_poll1_egress cfg start hTcp5 hGen0 hUdpCnt5 hUdp5
       hView5 hLoc5 hRem5 hPort5 hEnt5 hOct5 fits
   have hUdpDrop8 : udpOut.val.drop 8 = data.val := by
