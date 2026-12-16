@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollBuilderPrePollTcp
 import StackProofs.Top.Glue.PollPublicUdpLifecycleSequence
 import StackProofs.Top.Glue.PollPublicUdpLifecycleHandles
 import StackProofs.Top.Glue.PollPublicUdpLifecycleOps
+import StackProofs.Top.Glue.PollPublicUdpLifecycleAddLimits
 import StackProofs.Top.Glue.PollPublicUdpCheckedBindEphemeral
 import UdpLayer.Effect.Own
 import UdpLayer.Lemmas.Rfc.Copy
@@ -110,15 +111,7 @@ theorem builder_pre_poll_add_udp_receipt
   obtain ⟨hUdpEq, hTcpEq, hGenEq, hInv', _⟩ := socketSet_add_udp_spec entriesLaw tableInv run
   have hPay : ss'.udp.payload4_max = ss.udp.payload4_max ∧
       ss'.udp.payload6_max = ss.udp.payload6_max := by
-    unfold sockets.SocketSet.add_udp sockets.udp.UdpSockets.add at run
-    obtain ⟨⟨_, _⟩, hAdd, run⟩ := Library.bind_ok_inv run
-    simp only [Std.uncurry_apply_pair] at run
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨_, _, hAdd⟩ := Library.bind_ok_inv hAdd
-    obtain ⟨⟨_, _, _⟩, _, hAdd⟩ := Library.bind_ok_inv hAdd
-    simp only [Std.uncurry_apply_pair] at hAdd
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj hAdd
-    exact ⟨rfl, rfl⟩
+    exact socketSet_add_udp_keeps_limits entriesLaw tableInv run
   have hReady : PrefixUdp.socketReady udp ss' := hInv'.toSocketReady (_tcp := tcp)
   have hEqSocks : withTcpMtu ss' deviceMtu =
       { withTcpMtu ss deviceMtu with udp := ss'.udp } := by
