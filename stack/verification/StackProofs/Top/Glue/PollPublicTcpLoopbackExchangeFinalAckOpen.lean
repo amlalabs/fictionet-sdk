@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynIngress
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
 import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Facts
 
@@ -88,6 +88,51 @@ theorem bare_ip_loopback_tcp_server_ack_of_syn
     rfl, rfl, rfl, rfl, rfl, rfl, rfl, hCold⟩
   rw [fields.sendFin]
 
+/-- The native prediction tail opens the reached server on the decoded final
+ACK using the receiver's next sequence and a full acknowledgment of its SYN. -/
+theorem bare_ip_loopback_tcp_server_ack_opened
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
+    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
+      p2.synAckTx.srvNext64)
+    (seg : arrive.Seg)
+    (seqEq : seg.seq = p2.synAckTx.cliAck32)
+    (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat p2.synAckTx.srvNext64.val) :
+    seq.lift_seq p2.synAckTx.serverAfter.incarnation.send.una seg.ack = ok p2.synAckTx.srvNext64 ∧
+    ∃ row : LoopbackTcpRow,
+      TcpEffect.ArriveAckWithOpened
+        vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
+        vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
+        vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
+        vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
+        p2.synAckTx.serverAfter seg p2.synAckTx.srvNext64 row ∧
+      row.incarnation.state = .Established ∧
+      row.incarnation.send.una = p2.synAckTx.srvIss64 ∧
+      row.incarnation.send.max = p2.synAckTx.srvNext64 ∧
+      row.incarnation.recv.next = p2.cliNext64 ∧
+      row.incarnation.karn = p2.synAckTx.serverAfter.incarnation.karn ∧
+      row.incarnation.timers = p2.synAckTx.serverAfter.incarnation.timers ∧
+      row.send_buffer = p2.synAckTx.serverAfter.send_buffer ∧
+      row.flight = p2.synAckTx.serverAfter.flight ∧
+      TcpLayerTopInv.ColdMaskSound row := by
+  have hAckVal : seg.ack.val = (p2.synAckTx.srvIss32.val + 1) % 2 ^ 32 := by
+    have hVal := congrArg UInt32.toNat ackEq
+    rw [UInt32.toNat_ofNat_of_lt' (by exact seg.ack.hBounds), UInt32.toNat_ofNat',
+      p2.synAckTx.srvNextVal, p2.synAckTx.srvIssVal] at hVal
+    have hCycle : seq.CYCLE.val = 2 ^ 32 := by unfold seq.CYCLE; decide
+    rwa [hCycle, Nat.add_assoc, Nat.add_mod_left] at hVal
+  have hLift : seq.lift_seq p2.synAckTx.serverAfter.incarnation.send.una seg.ack =
+      ok p2.synAckTx.srvNext64 := by
+    rw [p2.synAckTx.afterUna]
+    exact loopback_lift_seq_succ _ _ _ _ p2.synAckTx.srvIssVal hAckVal p2.synAckTx.srvNextVal
+  have hDue : TcpEffect.AckOfSynDue p2.synAckTx.serverAfter p2.synAckTx.srvNext64 :=
+    ⟨Or.inl p2.synAckTx.afterState, by rw [p2.synAckTx.afterUna, p2.synAckTx.srvNextVal]; omega⟩
+  obtain ⟨row, hCall, hState, hUna, hMax, hRecv, _, _, _, hKarn, hTimers, hBuf, hFlight, hCold⟩ :=
+    bare_ip_loopback_tcp_server_ack_of_syn p2 fields seg.window
+  rw [← seqEq] at hCall
+  exact ⟨hLift, row, .ackOfSyn hDue hCall, hState, hUna, hMax, hRecv, hKarn, hTimers, hBuf,
+    hFlight, hCold⟩
+
+#print axioms bare_ip_loopback_tcp_server_ack_opened
 #print axioms bare_ip_loopback_tcp_server_ack_of_syn
 
 end StackGlue.Poll
