@@ -142,6 +142,15 @@ private theorem bind_owned (ss : AppVecSockets) (h : sockets.UdpHandle) (port : 
   unfold ownedUdpBind
   exact thenOk (a := (ss.udp, fun udp => { ss with udp })) rfl (thenOk call rfl)
 
+/-- The queues and peer filter of a newly bound owned receive row. -/
+structure OwnedUdpReceiveSpace (row : Row) : Prop where
+  start : row.rx.start = 0#usize
+  empty : row.rx.len = 0#usize
+  tail : row.rx.tail = 0#usize
+  entries : row.rx.meta.slice.length = 2
+  payload : row.rx.payload.slice.length = 1452
+  remote : row.remote = none
+
 /-- Both named UDP sockets from the standard owned constructor can bind
 distinct nonzero ports. The two row readbacks identify the bound ports and
 their empty receive and transmit queues. -/
@@ -163,8 +172,9 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
       rowA.tx.meta.slice.length = 2 ∧ rowA.tx.payload.slice.length = 1452 ∧
       s₄.udp.entries = s₂.udp.entries ∧ s₄.udp.payload4_max = core.num.Usize.MAX ∧
       sockets.udp.UdpSockets.row_of udpMemory s₄.udp a = ok (.Ok 0#usize) ∧
-      rowB.address = none ∧ OwnedSocketIdle s₄ ∧ s₄.udp.count = 2#usize := by
-  obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, payload4Max⟩ := standard_owned_udp_initial_rows start
+      rowB.address = none ∧ OwnedSocketIdle s₄ ∧ s₄.udp.count = 2#usize ∧
+      rowA.remote = none ∧ OwnedUdpReceiveSpace rowB := by
+  obtain ⟨row, initial, free, rx, tx, txStart, txTail, metaSize, payloadSize, src4, src6, payload4Max, rxIsTx⟩ := standard_owned_udp_initial_rows start
   obtain ⟨_, _, lookupA, lookupB⟩ := standard_owned_udp_pair_lookup pair
   let first := setRow s₂.udp 0#usize (boundRow row portA)
   let second := setRow first 1#usize (boundRow row portB)
@@ -189,7 +199,8 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
     txStart, txTail, metaSize, payloadSize, rfl, pair.payload4Max.trans payload4Max, lookupA, rfl,
     ⟨pair.idle.tcpDeferred, pair.idle.tcpReports, pair.idle.udpDeferred, pair.idle.udpError,
       pair.idle.generation, pair.idle.tcpIdle, pair.idle.tcpFacade⟩,
-    pair.count⟩
+    pair.count, rfl, ⟨rxIsTx.symm ▸ txStart, rx, rxIsTx.symm ▸ txTail,
+      rxIsTx.symm ▸ metaSize, rxIsTx.symm ▸ payloadSize, rfl⟩⟩
 
 #print axioms ownedUdpBind
 #print axioms standard_owned_udp_pair_bind

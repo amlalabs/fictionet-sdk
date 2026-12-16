@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollBareIpLoopbackReceiveFinish
 import StackProofs.Top.Glue.PollBareIpLoopbackIngress
 import StackProofs.Top.Glue.PollBareIpLoopbackEgress
 import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
@@ -26,10 +27,23 @@ private abbrev payloadWrite := mem.coreconvertAsMutSelf_PayloadSliceU8Inst
 /-- The IPv4 destination passed to the public send on the bare-IP fixture. -/
 def bareIpLoopbackOctets : Array U8 4#usize := core.num.U32.to_be_bytes bareIpLoopbackCidr.address
 
+private theorem frame_fits_usize (frame : Slice U8) : frame.len ≤ core.num.Usize.MAX := by
+  change frame.len.val ≤ Usize.max
+  have bound := frame.len.hBounds
+  scalar_tac
+
+private theorem sync_link_due_after_ip {R MB : Usize} (s : Stack R MB) (ip : StackEffect.StackIp R MB)
+    (turn : layer.Turn) (fixed : Stack.sync_link_due s = ok s) :
+    Stack.sync_link_due { s with ip, turn } = ok { s with ip, turn } := by
+  rw [StackEffect.sync_link_due_eq] at fixed ⊢
+  by_cases early : s.link.due < s.link.arp_due
+  all_goals
+    simp only [early, ↓reduceIte] at fixed ⊢
+    exact congrArg (fun st : Stack R MB => ok { st with ip, turn }) (Result.ok_injective fixed)
+
 /-- Starting at the public constructors and configuration, two named owned
-sockets can bind, enqueue a nonempty datagram, and run the actual socket
-synchronization and maintenance. The frame cycle receives the exact datagram
-queued for transmission, and receive on either socket before delivery blocks. -/
+sockets bind and enqueue a datagram. Two actual polls send and receive the
+exact frame, and the destination handle reads the original payload. -/
 theorem bare_ip_loopback_owned_send_and_sync
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
@@ -118,9 +132,16 @@ theorem bare_ip_loopback_owned_send_and_sync
           d.packet = frame ∧ d.start = 20#u32 ∧ d.end = UScalar.cast .U32 frame.len ∧
           d.endpoints = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address ∧
           d.delivery = .Unicast ∧ d.source_class = .Unicast ∧ d.specific = .Destination ∧
-          d.link = .Unicast ∧ d.reply_allowed = true)) := by
+          d.link = .Unicast ∧ d.reply_allowed = true ∧
+          ∃ readied : AppVecSockets,
+            iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory next stamp ⟨[frame], none⟩ final =
+              ok (.SocketStateChanged, next, ⟨[], none⟩, readied) ∧
+            ∀ dstBuffer : Slice U8, data.length ≤ dstBuffer.length →
+              OwnedUdpReceiveObserved readied b dstBuffer
+                ⟨⟨.V4 bareIpLoopbackOctets, portA⟩, some (.V4 bareIpLoopbackOctets)⟩ data.val ∧
+              ownedUdpRecv readied a dstBuffer = ok (.Err .WouldBlock, readied, dstBuffer))) := by
   obtain ⟨fresh, s, makeIface, configure, addressing, mtu, source, medium, _, _, _, limits,
-    now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady, turn, lower⟩ :=
+    now, unchanged, ⟨raw, generation⟩, noNotices, linkLater, sixCurrent, ipReady, turn, lower, receiveLimit, linkDueCurrent⟩ :=
     bare_ip_loopback_interface_configure sources ports stamp
   obtain ⟨ss, start⟩ := standard_owned_socket_constructor id tcpKey udpKey
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair start
@@ -131,7 +152,7 @@ theorem bare_ip_loopback_owned_send_and_sync
     decide
   obtain ⟨s₃, s₄, queued, aRow, bRow, m, met, pay, original, bindA, bindB, send,
       rows, atA, atB, view, loc, remote, toPort, _, frontRead, octets, bytes, emptyA, emptyB,
-      emptySendB, entries, lookupA, lookupB, wildA, wildB, outbound, len, idle, count⟩ :=
+      emptySendB, entries, lookupA, lookupB, wildA, wildB, outbound, len, idle, count, originalRemoteA, originalSpaceB⟩ :=
     standard_owned_udp_pair_send start pair portA portB nonzeroA nonzeroB differentPorts
       bareIpLoopbackOctets destination data nonempty fits
   have bootOff : facade.has_aux_flag queued.config_gen = ok false := by
@@ -195,7 +216,7 @@ theorem bare_ip_loopback_owned_send_and_sync
   obtain ⟨total, totalLength, plan⟩ :=
     bare_ip_loopback_udp_plan s.stack synced.udp.udp ipReady packetLen lengthFits prepare
   have frameLength : total.val = 28 + data.length := by rw [totalLength, packetLength]; omega
-  obtain ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries, sentGen, sentUdp, nextFrame,
+  obtain ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentRow, sentEntries, sentGen, sentUdp, nextFrame,
     frameSize, framing, ihl, ipLength, df, mf, offset, proto, src, dst, packetBytes, frameBytes, udpWire⟩ :=
     bare_ip_loopback_udp_step_sent s { synced with udp_quiet := false } stamp rowA rowB held met' pay
       packetLen total ipReady plan syncedRows syncedView source4 portA rfl loc remote packetSize
@@ -253,10 +274,117 @@ theorem bare_ip_loopback_owned_send_and_sync
     rfl
   have receivedByIp := bare_ip_loopback_ipv4_arrive afterSend.stack.ip (Machines.callNow afterSend.stack.last_now)
     frame packet nextCount nextHead nextLoopback framing ihl mf offset isUdp src dst
+  obtain ⟨d, ipTake, ipPacket, startBound, endBound, endpoints, isUnicast, unicastSrc, specificDst, linkCast, reply⟩ :=
+    receivedByIp
   have genPreserved : final.config_gen = afterSend.stack.config_gen := by
     change sent.config_gen = afterSend.stack.config_gen
     rw [nextFrame]
     exact sentGen.trans syncedGen
+  have space : OwnedUdpReceiveSpace rowB := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [rxB]; exact originalSpaceB.start
+    · rw [rxB]; exact originalSpaceB.empty
+    · rw [rxB]; exact originalSpaceB.tail
+    · rw [rxB]; exact originalSpaceB.entries
+    · rw [rxB]; exact originalSpaceB.payload
+    · rw [frameB]; exact originalSpaceB.remote
+  have frameBounds : 20 ≤ frame.length ∧ frame.length ≤ 65535 := by rw [entireFrame]; omega
+  have udpWireFrame : Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
+      (octs (frame.val.drop 20)) := packetBytes ▸ validUdp
+  have senderPort : sender.port = portA := by
+    rw [sentRow, frameA]; exact atA
+  have receiverPort : rowB.port = portB := by rw [frameB]; exact atB
+  have senderWild : sender.address = none := by rw [sentRow, frameA]
+  have receiverWild : rowB.address = none := by rw [frameB]
+  have senderRemote : sender.remote = none := by rw [sentRow, frameA]; exact originalRemoteA
+  obtain ⟨receivedUdp, receiver, receivedMeta, receivedHeaders, receivedPayload, takeUdp,
+    udpAfter, deliveredRows, recvFrame, receivedView, localAddr, remoteAddr, remotePort, options, payload⟩ :=
+    bare_ip_loopback_take_udp final.udp.udp sender rowB d frame data portA portB sentRows
+      senderPort receiverPort differentPorts nonzeroB senderWild receiverWild senderRemote space fits
+      ipPacket startBound endBound frameBounds endpoints specificDst unicastSrc udpWireFrame
+  let delivered : AppVecSockets := { final with udp := { final.udp with udp := receivedUdp } }
+  have receiveFits : frame.len ≤ afterSend.stack.link.receive_limit := by
+    rw [nextFrame]
+    change frame.len ≤ s.stack.link.receive_limit
+    rw [receiveLimit]
+    exact frame_fits_usize frame
+  have dueCurrent : Stack.sync_link_due afterSend.stack = ok afterSend.stack := by
+    rw [nextFrame]
+    exact sync_link_due_after_ip s.stack _ .First linkDueCurrent
+  have deliveredByStack : Stack.deliver_frame_ip (socketUpper vecTcpSocketsMemory udpMemory) afterSend.stack
+      final frame = ok (afterSend.stack, delivered) :=
+    bare_ip_loopback_deliver_udp afterSend.stack final frame packet d receivedUdp framing ihl receiveFits
+      dueCurrent ipTake specificDst takeUdp
+  have afterNow : afterSend.now = stamp := by rw [nextFrame]; exact now
+  have afterChanged : afterSend.changed = false := by rw [nextFrame]; exact unchanged
+  have afterMedium : afterSend.stack.link.medium = .Ip := by rw [nextFrame]; exact medium
+  have nextPoll := bare_ip_loopback_poll_after_send afterSend final delivered afterSend.stack stamp frame
+    afterNow afterChanged afterMedium genPreserved deliveredByStack
+  have afterLower : BareIpLoopbackLowerIdle afterSend.stack := by
+    rw [nextFrame]
+    exact ⟨lower.linkOwed, lower.linkLater, lower.linkClock, lower.noIdentificationRetry,
+      lower.icmpEmpty, lower.routes4Empty, lower.routes6Empty, lower.reassemblyLater,
+      lower.resolutionLater, lower.noPmtu4, lower.noPmtu6⟩
+  have afterNotices : afterSend.stack.link.owed_up_len = 0#usize := by rw [nextFrame]; exact noNotices
+  have afterSix : afterSend.stack.ip.host.six.changes = afterSend.stack.generation := by
+    rw [nextFrame]; exact sixCurrent
+  have afterTurn : afterSend.stack.turn = .First := by rw [nextFrame]
+  have receiveEmpty : receiver.tx.len = 0#usize := by rw [recvFrame]; exact empty
+  have receiveNoError : delivered.udp.udp.send_error = none := by
+    change receivedUdp.send_error = none
+    rw [udpAfter, sentUdp]
+    exact noError
+  have receiveNoReports : delivered.tcp.host.reports_owed = false := reports.trans idle.tcpReports
+  have pulled := bare_ip_loopback_pull_after_receive afterSend delivered sender receiver deliveredRows
+    drained receiveEmpty receiveNoError receiveNoReports afterNotices afterLower.linkLater afterSix
+  have receivePending : delivered.tcp.pending = false := by
+    change synced.tcp.pending = false
+    rw [syncedTcp]
+    exact idle.tcpFacade.1
+  have receiveRoom : delivered.tcp.room_given = false := by
+    change synced.tcp.room_given = false
+    rw [syncedTcp]
+    exact idle.tcpFacade.2
+  let readied : AppVecSockets := { delivered with udp_quiet := true, tcp := { delivered.tcp with
+    now := afterSend.stack.last_now
+    due_at := fictionet_layer_tcp.seq.FAR
+    input := false
+    touched := false
+    called := false
+    reported := false } }
+  have secondComplete : iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
+      afterSend stamp ⟨[frame], none⟩ final = ok (.SocketStateChanged, afterSend, ⟨[], none⟩, readied) := by
+    rw [nextPoll]
+    simp only [pulled, Std.bind_ok, Std.uncurry_apply_pair]
+    exact bare_ip_loopback_finish_after_receive afterSend { delivered with udp_quiet := true } stamp afterLower
+      afterTurn sizedIdle due rfl receivePending receiveRoom
+  have handleRead (h : sockets.UdpHandle) :
+      sockets.udp.UdpSockets.row_of udpMemory readied.udp h =
+        sockets.udp.UdpSockets.row_of udpMemory queued.udp h := by
+    unfold sockets.udp.UdpSockets.row_of
+    have association : readied.udp.entries = queued.udp.entries := sentEntries.trans kept
+    rw [association]
+  have senderEmpty : sender.rx.len = 0#usize := by rw [sentRx, rxA]; exact emptyA
+  have recvRead : readied.udp.udp.rows.slice.val[(1#usize : Usize).val]? = some receiver := by
+    change receivedUdp.rows.slice.val[(1#usize : Usize).val]? = some receiver
+    rw [deliveredRows]; rfl
+  have otherRead : readied.udp.udp.rows.slice.val[(0#usize : Usize).val]? = some sender := by
+    change receivedUdp.rows.slice.val[(0#usize : Usize).val]? = some sender
+    rw [deliveredRows]; rfl
+  have optionless : ∃ sourceAddr check, receivedMeta.entry = .Datagram sourceAddr check 0#usize := by
+    obtain ⟨check, entry⟩ := options
+    exact ⟨_, check, entry⟩
+  have nonemptyData : data.val ≠ [] := octets ▸ bytes
+  have observe (buffer : Slice U8) (room : data.length ≤ buffer.length) :
+      OwnedUdpReceiveObserved readied b buffer
+          ⟨⟨.V4 bareIpLoopbackOctets, portA⟩, some (.V4 bareIpLoopbackOctets)⟩ data.val ∧
+      ownedUdpRecv readied a buffer = ok (.Err .WouldBlock, readied, buffer) := by
+    have positive := owned_udp_recv_observed readied b 1#usize receiver receivedMeta []
+      receivedHeaders receivedPayload buffer ((handleRead b).trans lookupB) recvRead receivedView optionless
+      (by rw [payload]; exact nonemptyData) (by rw [payload]; exact room)
+    rw [localAddr, remoteAddr, remotePort, payload] at positive
+    exact ⟨positive, owned_udp_recv_empty readied a 0#usize sender buffer
+      ((handleRead a).trans lookupA) otherRead senderEmpty⟩
   have pollRun := bare_ip_loopback_first_poll s queued synced stamp now unchanged medium idle.generation
     ⟨raw, generation⟩ sync
   simp only [maintenance, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
@@ -271,7 +399,8 @@ theorem bare_ip_loopback_owned_send_and_sync
     tcpStep, ⟨afterSend, sent, final, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
       rfl, genPreserved, nextFrame, pollRun.trans complete,
       entireFrame, framing, ihl, ipLength.trans (congrArg UScalar.val frameSize).symm, df, mf, offset,
-      proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp, receivedByIp⟩⟩
+      proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp, ⟨d, ipTake, ipPacket, startBound, endBound, endpoints, isUnicast, unicastSrc,
+        specificDst, linkCast, reply, readied, secondComplete, observe⟩⟩⟩
   · exact congrArg Udp.source6 native
   · exact congrArg Udp.addresses native
   · exact congrArg Udp.size4_max native
@@ -282,7 +411,52 @@ theorem bare_ip_loopback_owned_send_and_sync
   · rw [rxB, emptyB]
   · rw [txB, emptySendB]
 
+/-- The complete owned loopback exchange through the public socket and
+interface calls at the standard 1500-byte device MTU. -/
+theorem bare_ip_loopback_owned_udp_exchange
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (id : U32) (tcpKey udpKey : Array U8 32#usize)
+    (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
+    (differentPorts : portA ≠ portB)
+    (data : Slice U8) (nonempty : 0 < data.length) (fits : data.length ≤ 1452) :
+    ∃ (fresh configured polled : iface.InterfaceOf 7172#usize 6000#usize)
+      (ss one two firstBound bothBound queued sent received : AppVecSockets)
+      (a b : sockets.UdpHandle) (frame : Slice U8),
+      iface.InterfaceOf.new 7172#usize 6000#usize bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+        ok (some fresh, ⟨[], none⟩) ∧
+      iface.InterfaceOf.configure fresh bareIpLoopbackAddressing = ok (true, configured) ∧
+      StandardOwnedSocketStart id tcpKey udpKey 1500#u32 ss ∧
+      sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory ss = ok (.Ok a, one) ∧
+      sockets.SocketSet.add_udp vecTcpSocketsMemory udpMemory one = ok (.Ok b, two) ∧
+      a ≠ b ∧
+      ownedUdpBind two a portA = ok (.Ok (), firstBound) ∧
+      ownedUdpBind firstBound b portB = ok (.Ok (), bothBound) ∧
+      ownedUdpSend bothBound a data ⟨⟨.V4 bareIpLoopbackOctets, portB⟩, none⟩ = ok (.Ok (), queued) ∧
+      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory configured stamp ⟨[], none⟩ queued =
+        ok (.SocketStateChanged, polled, ⟨[frame], none⟩, sent) ∧
+      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory polled stamp ⟨[frame], none⟩ sent =
+        ok (.SocketStateChanged, polled, ⟨[], none⟩, received) ∧
+      (∀ output, ownedUdpRecv queued a output = ok (.Err .WouldBlock, queued, output) ∧
+        ownedUdpRecv queued b output = ok (.Err .WouldBlock, queued, output)) ∧
+      ∀ output : Slice U8, data.length ≤ output.length →
+        OwnedUdpReceiveObserved received b output
+          ⟨⟨.V4 bareIpLoopbackOctets, portA⟩, some (.V4 bareIpLoopbackOctets)⟩ data.val ∧
+        ownedUdpRecv received a output = ok (.Err .WouldBlock, received, output) := by
+  obtain ⟨fresh, configured, ss, one, two, firstBound, bothBound, queued, _, a, b, _, _, _, _, _, _,
+    make, configure, _, _, _, _, _, start, pair, bindA, bindB, send, missing,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wireRun⟩ :=
+    bare_ip_loopback_owned_send_and_sync sources ports stamp id tcpKey udpKey portA portB nonzeroA nonzeroB
+      differentPorts data nonempty fits
+  obtain ⟨polled, _, sent, _, frame, _, _, _, _, _, _, _, _, _, pollSend,
+    _, _, _, _, _, _, _, _, _, _, _, _, _, receiveRun⟩ := wireRun
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, received, pollReceive, read⟩ := receiveRun
+  exact ⟨fresh, configured, polled, ss, one, two, firstBound, bothBound, queued, sent, received, a, b, frame,
+    make, configure, start, pair.first, pair.second, pair.distinct, bindA, bindB, send, pollSend, pollReceive,
+    missing, read⟩
+
 #print axioms bareIpLoopbackOctets
 #print axioms bare_ip_loopback_owned_send_and_sync
+#print axioms bare_ip_loopback_owned_udp_exchange
 
 end StackGlue.Poll

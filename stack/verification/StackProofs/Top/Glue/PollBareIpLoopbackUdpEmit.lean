@@ -42,6 +42,7 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
       Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem u now out =
         ok (u', wire) ∧
       u'.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a'.rx = a.rx ∧
+      a' = { a with tx := a'.tx } ∧
       u' = { u with rows := u'.rows, chosen := core.num.Usize.MAX, turn := 1#usize } ∧
       wire.length = len.val ∧
       wire.val.drop 8 = UdpQueue.octetsOf pay.val m ∧
@@ -112,7 +113,7 @@ theorem bare_ip_loopback_udp_emit (u : AppVecUdpState) (a b : Row)
       ⟨sourcePort.val, m.port.val, octs (UdpQueue.octetsOf pay.val m)⟩ (octs encoded.out2.val) := by
     rw [← bodyBytes]
     exact wire.encodes
-  refine ⟨u', a', encoded.out2, ?_, updatedRows, UScalar.eq_of_val_eq after.len, rfl, rfl,
+  refine ⟨u', a', encoded.out2, ?_, updatedRows, UScalar.eq_of_val_eq after.len, rfl, rfl, rfl,
     frameLength, frameData, correct⟩
   unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   rw [chosen]

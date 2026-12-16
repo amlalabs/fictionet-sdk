@@ -682,13 +682,13 @@ theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#
       row.tx.start = 0#usize ∧ row.tx.tail = 0#usize ∧
       row.tx.meta.slice.length = 2 ∧ row.tx.payload.slice.length = 1452 ∧
       ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧
-      ss.udp.payload4_max = core.num.Usize.MAX := by
+      ss.udp.payload4_max = core.num.Usize.MAX ∧ row.rx = row.tx := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows, source4, source6, payload4Max, _⟩ := start
   have payloadSize : emptyUdpRow.tx.payload.slice.length = 1452 := by
     have length := vecOf_length (List.replicate 1452 0#u8) (by rw [List.length_replicate]; scalar_tac)
     simpa only [emptyUdpRow, queue, List.length_replicate] using length
   exact ⟨emptyUdpRow, by rw [rows]; rfl, rfl, rfl, rfl, rfl, rfl, rfl, payloadSize,
-    source4, source6, payload4Max⟩
+    source4, source6, payload4Max, rfl⟩
 
 #print axioms standard_owned_udp_initial_rows
 #print axioms StandardOwnedSocketStart

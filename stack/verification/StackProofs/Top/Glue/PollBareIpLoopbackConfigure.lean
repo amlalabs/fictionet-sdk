@@ -46,6 +46,7 @@ private structure FreshBareIpStack (s : Stack R0 MB0) : Prop where
   deviceMtu : s.link.device_mtu = 1500#u32
   noNotices : s.link.owed_up_len = 0#usize
   linkOwed : s.link.owed_len = 0#usize
+  receiveLimit : s.link.receive_limit = core.num.Usize.MAX
   linkClock : Machines.callNow s.last_now ≤ s.link.now
   turn : s.turn = .First
   identRetry : s.ip.host.ident4_wake = 0#u64
@@ -105,10 +106,11 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     exact (congrArg Prod.fst (Result.ok_injective linkCall)).symm
   obtain ⟨linkMedium, linkMtu, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, linkDue, _⟩ :=
     link_new_initial_fields arenas medium mac sources s.cx.device_ip_mtu link linkNew
-  have queues : link.owed_up_len = 0#usize ∧ link.owed_len = 0#usize := by
+  have queues : link.owed_up_len = 0#usize ∧ link.owed_len = 0#usize ∧
+      link.receive_limit = core.num.Usize.MAX := by
     match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
         arenas medium mac sources s.cx.device_ip_mtu (some link) linkNew with
-    | .created (fields := fields) .. => exact ⟨fields.owedUpLenEq, fields.owedLenEq⟩
+    | .created (fields := fields) .. => exact ⟨fields.owedUpLenEq, fields.owedLenEq, fields.receiveLimitEq⟩
   obtain ⟨_, configured⟩ := IpEffect.configured_to_run (ipMem R0 MB0) ip0 ipCfg cfgRun
   have fields : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize ∧
       s.stack.ip.host.address_limits.1 = 4#usize ∧ s.stack.ip.host.link_mtu6 = 0#u32 ∧
@@ -150,7 +152,8 @@ private theorem bare_ip_loopback_fresh (s : iface.InterfaceOf R0 MB0)
     medium := by rw [linkEq]; exact linkMedium.trans mediumEq
     deviceMtu := by rw [linkEq]; exact linkMtu.trans mtu
     noNotices := by rw [linkEq]; exact queues.1
-    linkOwed := by rw [linkEq]; exact queues.2
+    linkOwed := by rw [linkEq]; exact queues.2.1
+    receiveLimit := by rw [linkEq]; exact queues.2.2
     linkClock := by
       rw [linkEq]
       change Machines.callNow s.stack.last_now ≤ LinkEffect.advancedNow link.now s.stack.last_now
@@ -197,7 +200,8 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (∃ raw : U64, next.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ∧
       next.link.owed_up_len = 0#usize ∧ next.last_now < next.link_due ∧
       next.ip.host.six.changes = next.generation ∧ BareIpLoopbackIpv4Ready next.ip.host ∧
-      next.turn = .First ∧ BareIpLoopbackLowerIdle next := by
+      next.turn = .First ∧ BareIpLoopbackLowerIdle next ∧
+      next.link.receive_limit = core.num.Usize.MAX ∧ Stack.sync_link_due next = ok next := by
   have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
   have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
   have routing : bareIpLoopbackAddressing.routing = Routing.NONE := by
@@ -328,7 +332,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) bareIpLoopbackAddressing.v4
       { «end» := 1#usize } = ok v4 := by
     rwa [n4] at addressPrefix
-  refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, nextLater, ?_, ?_, ?_, ?_⟩
+  refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, nextLater, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [StackEffect.configure_eq, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
@@ -412,6 +416,12 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       simp [next, due, arpDue]
     rw [same]
     exact lowers _ upperClock
+  · have limit : out.link.receive_limit = core.num.Usize.MAX := by
+      rw [copyLink]; exact fresh.receiveLimit
+    dsimp only [next]
+    split <;> exact limit
+  · rw [StackEffect.sync_link_due_eq]
+    simp [next, due, arpDue]
 
 /-- The bare-IP loopback's actual public constructor and configuration
 install its single local IPv4 source for subsequent UDP synchronization. -/
@@ -431,15 +441,16 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
       (∃ raw : U64, next.stack.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ∧
       next.stack.link.owed_up_len = 0#usize ∧ next.stack.last_now < next.stack.link_due ∧
       next.stack.ip.host.six.changes = next.stack.generation ∧ BareIpLoopbackIpv4Ready next.stack.ip.host ∧
-      next.stack.turn = .First ∧ BareIpLoopbackLowerIdle next.stack := by
+      next.stack.turn = .First ∧ BareIpLoopbackLowerIdle next.stack ∧
+      next.stack.link.receive_limit = core.num.Usize.MAX ∧ Stack.sync_link_due next.stack = ok next.stack := by
   obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
   obtain ⟨stack, setup, localSource, medium, one, head, copiedHead, limits, generation,
-    noNotices, notDue, sixCurrent, ready, turn, lower⟩ :=
+    noNotices, notDue, sixCurrent, ready, turn, lower, limit, linkDueCurrent⟩ :=
     bare_ip_loopback_stack_configure s.stack (bare_ip_loopback_fresh s sources ports stamp make mtu)
   refine ⟨s, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack },
     make, ?_, rfl, mtu, localSource, medium, one, head, copiedHead, limits,
     (iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp s make).nowEq, rfl, generation,
-    noNotices, notDue, sixCurrent, ready, turn, lower⟩
+    noNotices, notDue, sixCurrent, ready, turn, lower, limit, linkDueCurrent⟩
   unfold iface.InterfaceOf.configure
   exact thenOk setup rfl
 

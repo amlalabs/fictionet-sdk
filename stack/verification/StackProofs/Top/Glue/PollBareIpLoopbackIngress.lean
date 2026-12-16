@@ -181,4 +181,30 @@ theorem bare_ip_loopback_ipv4_arrive {R MB : Usize} (ip : StackEffect.StackIp R 
   simp [v4.arrive, parse, hs, hd, classified, whole, v4.deliver, pr,
     show (17#u8 : U8) ≠ v4.ICMP by unfold v4.ICMP; decide, size, packet_prefix_all, datagram]
 
+/-- The first octet of the emitted IPv4 header selects native IPv4 delivery. -/
+theorem bare_ip_loopback_ipv4_first_byte (frame : Slice U8) (packet : Ipv4Datagram)
+    (encoded : Ipv4Encodes packet (wire frame.val)) (ihl : packet.header.ihl.toNat = 5) :
+    Slice.index_usize frame 0#usize = ok 69#u8 := by
+  have form : WellFormed4 (wire frame.val) :=
+    (wellFormed4_iff _).mpr
+      ⟨encoded.1 .truncated, encoded.1 .badVersion, encoded.1 .badIhl,
+        encoded.1 .badChecksum, encoded.1 .badTotalLength⟩
+  have five : v4Ihl (wire frame.val) = 5 := (wire_ihl encoded.2.2.2.2).symm.trans ihl
+  cases values : frame.val with
+  | nil =>
+    have len := form.1
+    simp [wire, values] at len
+  | cons first rest =>
+    have version := form.2.1
+    rw [values] at version five
+    have high : first.val / 16 = 4 := by
+      simpa [wire, FictionetSpec.Ip.byteAt] using version
+    have low : first.val % 16 = 5 := by
+      simpa [wire, v4Ihl, FictionetSpec.Ip.byteAt] using five
+    have byte : first = 69#u8 := by
+      apply UScalar.eq_of_val_eq
+      change first.val = 69
+      omega
+    simp [Slice.index_usize, Slice.getElem?_Usize_eq, values, byte]
+
 end StackGlue.Poll

@@ -71,7 +71,7 @@ theorem bare_ip_loopback_udp_step_sent
     ∃ (next : iface.InterfaceOf R0 MB0) (out : AppVecSockets) (a' : Row) (frame : Slice U8) (packet : Ipv4Datagram),
       iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, out) ∧
-      out.udp.udp.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a'.rx = a.rx ∧
+      out.udp.udp.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a'.rx = a.rx ∧ a' = { a with tx := a'.tx } ∧
       out.udp.entries = ss.udp.entries ∧ out.config_gen = ss.config_gen ∧
       out.udp.udp = { ss.udp.udp with rows := out.udp.udp.rows, chosen := core.num.Usize.MAX, turn := 1#usize } ∧
       next = { s with stack := { s.stack with turn := .First, ip := { s.stack.ip with
@@ -102,7 +102,7 @@ theorem bare_ip_loopback_udp_step_sent
     have exactLength : payload.length = total.val - 20 := windowSpec.length
     omega
   let pre : AppVecUdpState := { ss.udp.udp with chosen := 0#usize }
-  obtain ⟨afterUdp, a', udpWire, emit, afterRows, empty, emptyRx, udpFrame, udpSize, udpData, udpEncoded⟩ :=
+  obtain ⟨afterUdp, a', udpWire, emit, afterRows, empty, emptyRx, socketFrame, udpFrame, udpSize, udpData, udpEncoded⟩ :=
     bare_ip_loopback_udp_emit pre a b m met pay payload len s.stack.last_now rows rfl view source
       srcPort none .Want held localAddr remote length room fits
   let mid := putPayload udpWire
@@ -145,7 +145,7 @@ theorem bare_ip_loopback_udp_step_sent
     apply thenOk lent
     exact thenOk serialized (thenOk (send frame) rfl)
   have delivered : packet.payload = octs (frame.val.drop 20) := by rw [packetData, wireData]
-  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, emptyRx, rfl, rfl, udpFrame, ?_,
+  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, emptyRx, socketFrame, rfl, rfl, udpFrame, ?_,
     ipBytes, encoded, ihl, ipLength.trans midLength, df, mf, off, proto, src, dst, delivered, ?_, ?_⟩
   · unfold iface.egress.InterfaceOf.udp_step
     exact thenOk plan (thenOk sent rfl)

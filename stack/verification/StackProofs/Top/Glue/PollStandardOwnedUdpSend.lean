@@ -26,7 +26,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 
 private abbrev wildcardAddress : addresses.Address := .V4 (Array.repeat 4#usize 0#u8)
 
-private theorem empty_queue_view (q : TxQueue) (len : q.len = 0#usize)
+theorem owned_udp_empty_queue_view (q : TxQueue) (len : q.len = 0#usize)
     (start : q.start = 0#usize) (tail : q.tail = 0#usize)
     (metaSize : q.meta.slice.length = 2) (payloadSize : q.payload.slice.length = 1452) :
     UdpQueue.View metaRead payloadRead q [] q.meta.slice q.payload.slice := by
@@ -188,16 +188,17 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
       sockets.udp.UdpSockets.row_of (vecUdpSocketsMemory .Off) s₅.udp b = ok (.Ok 1#usize) ∧
       rowA.address = none ∧ rowB.address = none ∧
       m.entry = .Outbound portA .Unchecked 0#u8 none .Want ∧
-      m.len = data.len ∧ OwnedSocketIdle s₅ ∧ s₅.udp.count = 2#usize := by
+      m.len = data.len ∧ OwnedSocketIdle s₅ ∧ s₅.udp.count = 2#usize ∧
+      rowA.remote = none ∧ OwnedUdpReceiveSpace rowB := by
   obtain ⟨s₃, s₄, rowA, rowB, bindA, bindB, rows, atA, atB, _, emptyRxA, emptyRxB, emptyTxA, emptyTxB,
-    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, payload4Max, lookupA, addrB, idle, count⟩ :=
+    addrA, checkedA, txStart, txTail, metaSize, paySize, entries, payload4Max, lookupA, addrB, idle, count, remoteA, spaceB⟩ :=
     standard_owned_udp_pair_bind start pair portA portB nonzeroA nonzeroB differentPorts
   let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
   have firstEntry : s₄.udp.entries.slice.val[0]? = some e := by rw [entries, pair.entries]; rfl
   have firstRow : s₄.udp.udp.rows.slice.val[0]? = some rowA := by rw [rows]; rfl
   let outbound := Entry.Outbound rowA.port .Unchecked 0#u8 e.hop_limit e.df_mode
   obtain ⟨q', at', meta', pay', push, queued⟩ := push_nonempty rowA.tx
-    (empty_queue_view rowA.tx emptyTxA txStart txTail metaSize paySize)
+    (owned_udp_empty_queue_view rowA.tx emptyTxA txStart txTail metaSize paySize)
     paySize (.V4 ip) portB outbound data fits
   let next := afterSend s₄.udp rowA e q'
   let s₅ : AppVecSockets := { s₄ with udp := next }
@@ -239,7 +240,7 @@ theorem standard_owned_udp_pair_send {id : U32} {tcpKey udpKey : Array U8 32#usi
     reads, exactBytes, exactBytes ▸ bytes, emptyRxA, emptyRxB, emptyTxB, keptEntries,
     (sameLookup a).trans firstLookup, (sameLookup b).trans secondLookup, addrA, addrB,
     (by change outbound = _; unfold outbound e sockets.UdpEntry.EMPTY; rw [atA]), rfl,
-    ⟨idle.tcpDeferred, idle.tcpReports, idle.udpDeferred, idle.udpError, idle.generation, idle.tcpIdle, idle.tcpFacade⟩, count⟩
+    ⟨idle.tcpDeferred, idle.tcpReports, idle.udpDeferred, idle.udpError, idle.generation, idle.tcpIdle, idle.tcpFacade⟩, count, remoteA, spaceB⟩
 
 #print axioms ownedUdpSend
 #print axioms standard_owned_udp_pair_send
