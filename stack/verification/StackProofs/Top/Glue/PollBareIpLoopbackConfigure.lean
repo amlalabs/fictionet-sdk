@@ -141,7 +141,8 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       next.sources = (bareIpLoopbackCidr.address, 0#u128) ∧ next.link.medium = .Ip ∧
       next.ip.host.v4_len = 1#usize ∧ next.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
       next.addresses.v4.val[0]? = some bareIpLoopbackCidr.address ∧
-      next.sizes = (1480#usize, 1460#usize) := by
+      next.sizes = (1480#usize, 1460#usize) ∧
+      (∃ raw : U64, next.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) := by
   have n4 : bareIpLoopbackAddressing.n4 = 1#usize := rfl
   have n6 : bareIpLoopbackAddressing.n6 = 0#usize := by unfold bareIpLoopbackAddressing iface.Addressing.NONE; rfl
   have routing : bareIpLoopbackAddressing.routing = Routing.NONE := by
@@ -191,7 +192,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
     change configuredIp.host.v6_len = _; rw [applyConfig.outEq]; exact fresh.host6Empty
   have head : beforeCopy.ip.host.v4.val[0]? = some bareIpLoopbackCidr := by
     change configuredIp.host.v4.val[0]? = _; rw [applyConfig.outEq]; exact hostHead
-  obtain ⟨out, copied, source4, copiedAddresses, _, _, copyIp, copyLink, _, _, copiedSizes⟩ :=
+  obtain ⟨out, copied, source4, copiedAddresses, _, _, copyIp, copyLink, _, _, copiedSizes, generation⟩ :=
     bare_ip_loopback_copy_address beforeCopy one sixEmpty head
   let next := if out.link.due < out.link.arp_due then { out with link_due := out.link.due }
     else { out with link_due := out.link.arp_due }
@@ -233,7 +234,7 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
       (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) bareIpLoopbackAddressing.v4
       { «end» := 1#usize } = ok v4 := by
     rwa [n4] at addressPrefix
-  refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨next, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [StackEffect.configure_eq, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
@@ -276,6 +277,8 @@ private theorem bare_ip_loopback_stack_configure (s : Stack R0 MB0) (fresh : Fre
         rfl
     dsimp only [next]
     split <;> exact limits
+  · dsimp only [next]
+    split <;> exact generation
 
 /-- The bare-IP loopback's actual public constructor and configuration
 install its single local IPv4 source for subsequent UDP synchronization. -/
@@ -290,12 +293,15 @@ theorem bare_ip_loopback_interface_configure (sources : fictionet_layer_link.Sou
       next.stack.ip.host.v4_len = 1#usize ∧
       next.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
       next.stack.addresses.v4.val[0]? = some bareIpLoopbackCidr.address ∧
-      next.stack.sizes = (1480#usize, 1460#usize) := by
+      next.stack.sizes = (1480#usize, 1460#usize) ∧
+      next.now = stamp ∧ next.changed = false ∧
+      (∃ raw : U64, next.stack.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) := by
   obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
-  obtain ⟨stack, setup, localSource, medium, one, head, copiedHead, limits⟩ :=
+  obtain ⟨stack, setup, localSource, medium, one, head, copiedHead, limits, generation⟩ :=
     bare_ip_loopback_stack_configure s.stack (bare_ip_loopback_fresh s sources ports stamp make mtu)
   refine ⟨s, { s with cx := { s.cx with addressing := bareIpLoopbackAddressing }, changed := false, stack },
-    make, ?_, rfl, mtu, localSource, medium, one, head, copiedHead, limits⟩
+    make, ?_, rfl, mtu, localSource, medium, one, head, copiedHead, limits,
+    (iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp s make).nowEq, rfl, generation⟩
   unfold iface.InterfaceOf.configure
   exact thenOk setup rfl
 

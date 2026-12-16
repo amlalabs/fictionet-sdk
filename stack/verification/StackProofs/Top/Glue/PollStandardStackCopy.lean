@@ -84,6 +84,14 @@ private theorem read_empty_addresses {R MB : Usize} (s : Stack R MB)
       omega
   simp [Stack.all_addresses, read 0#usize 4 rfl, fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE]
 
+private theorem aux_bit : AUX_GEN_BIT = ok (9223372036854775808#u64) := by
+  unfold AUX_GEN_BIT
+  obtain ⟨z, run, val, _⟩ := Library.ok_of_spec
+    (U64.ShiftLeft_IScalar_spec (x := 1#u64) (y := 63#i32) (by decide) (by decide))
+  have eq : z = 9223372036854775808#u64 := UScalar.eq_of_val_eq (by
+    simpa [U64.size, U64.numBits, IScalar.toNat] using val)
+  rwa [eq] at run
+
 /-- A configured stack with successful native address reads can copy its
 source addresses and limits for the socket layers. -/
 theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
@@ -96,7 +104,8 @@ theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
       s'.sizes =
         (core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v4.HEADER,
          if s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU then 0#usize
-         else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) := by
+         else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) ∧
+      (∃ raw : U64, s'.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) := by
   rcases sources with ⟨v4, v6⟩
   obtain ⟨s', run, post⟩ := StackDifftest.ok_of_spec (show Stack.copied s ⦃ s' =>
       s'.sources = (v4, v6) ∧ s'.addresses = addresses ∧ s'.ip = s.ip ∧ s'.link = s.link ∧
@@ -104,13 +113,14 @@ theorem stack_copied_of_address_reads {R MB : Usize} (s : Stack R MB)
       s'.sizes =
         (core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v4.HEADER,
          if s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU then 0#usize
-         else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) ⦄ by
+         else core.num.Usize.saturating_sub s.ip.host.config.mtu fictionet_layer_ip.v6.HEADER) ∧
+      (∃ raw : U64, s'.config_gen = (raw ||| 1#u64) &&& ~~~9223372036854775808#u64) ⦄ by
     unfold Stack.copied
     rw [fictionet_layer_ip.Host.configured6, Std.bind_ok, first, Std.bind_ok, all, Std.bind_ok]
-    simp only [lift, Std.bind_ok, AUX_GEN_BIT, LinkEffect.ipv6_disabled_eq]
+    simp only [lift, Std.bind_ok, aux_bit, LinkEffect.ipv6_disabled_eq]
     by_cases cut : s.link.device_mtu < fictionet_layer_link.nd.MIN_LINK_MTU <;>
       simp only [cut, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] <;>
-      (repeat' step))
+      (repeat' step) <;> exact ⟨_, rfl⟩)
   exact ⟨s', run, post⟩
 
 /-- Copy the configured stack state after constructing it with empty address lists. -/

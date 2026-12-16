@@ -80,7 +80,8 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
         addresses := s.stack.addresses
         size4_max := 1480#usize
         size6_max := 1460#usize } ∧
-      facade.has_aux_flag out.config_gen = ok false := by
+      facade.has_aux_flag out.config_gen = ok false ∧
+      facade.aux_gen_set s.stack.config_gen false = ok out.config_gen := by
   let seed := seededSockets s ss
   let sized := sizedSockets seed
   have sizeCall : sockets.udp.UdpSockets.set_sizes udpMemory seed.udp
@@ -109,7 +110,7 @@ theorem bare_ip_loopback_sync_sockets_slow {R MB : Usize} (s : iface.InterfaceOf
       size6_max := 1460#usize } := by
     simpa only [out, ready, base, sized, sizedSockets, seed, seededSockets, sources] using udpFrame
   refine ⟨out, a', b', met', ?_, checkedRows, usedSource, rfl, rfl, rfl, flagA, flagB,
-    rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag⟩
+    rxA, rxB, txB, bytes, queued, frameA, frameB, udpFrame', auxFlag, genCall⟩
   unfold iface.InterfaceOf.sync_sockets_slow
   have readSource : Stack.impl.sources s.stack = ok (bareIpLoopbackCidr.address, 0#u128) :=
     congrArg ok sources
