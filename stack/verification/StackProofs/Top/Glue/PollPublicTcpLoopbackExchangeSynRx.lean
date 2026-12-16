@@ -154,6 +154,9 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   nativeColdTx : TcpLayerTopInv.coldTx row = false
   nativeColdRx : TcpLayerTopInv.coldRx row = false
   r1Clear : row.incarnation.retrans.r1_advised = false
+  cwnd : row.incarnation.congestion.cwnd.val = 4380
+  sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
+  iwSentZero : row.incarnation.send_cold.iw_sent = 0#u64
 
 private theorem loopback_armed_listen_timers (row : LoopbackTcpRow)
     (hSet : row.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 })
@@ -508,7 +511,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask
     unfold seq.FAR core.num.U64.MAX U64.rMax conn.MIN_SEND_MSS
     decide
   have hIrsIss : irsR.incarnation.send.iss = seq.CYCLE := rfl
-  obtain ⟨cgAgree, hCgAgree, hCgAgreeWf, _, _, _, hCgAgreeRec, _⟩ :=
+  obtain ⟨cgAgree, hCgAgree, hCgAgreeWf, _, _, _, hCgAgreeRec, _, _, hCwndOpen⟩ :=
     TcpLayerTopCloseArriveSpec.congestion_opened_ok 1460#u64 irsR.incarnation.send.iss
       (TcpEffect.agreeRepair decoded.options.sack_permitted) (by decide)
       (by rw [hIrsIss]) (by rw [hIrsIss, seq.LIMIT_val]; unfold seq.CYCLE; decide)
@@ -791,7 +794,18 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask
       changed := rfl
       nativeColdTx := nativeTx
       nativeColdRx := nativeRx
-      r1Clear := rfl }
+      r1Clear := rfl
+      cwnd := by
+        change (TcpEffect.agreeCongestion irsR cgAgree 1460#u64).cwnd.val = 4380
+        unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
+        change (if match listenRow.incarnation.state, cg0.recovery with
+          | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).cwnd.val = 4380
+        rw [serverState]
+        change cgAgree.cwnd.val = 4380
+        rw [hCwndOpen]
+        rfl
+      sendBufStorage := hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+      iwSentZero := by change conn.SendCold.EMPTY.iw_sent = _; unfold conn.SendCold.EMPTY; rfl }
   · change listenRow.incarnation.last_keep_alive = seq.FAR
     exact hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   · have hCfg : seated.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT := hListenFields.2.2.1

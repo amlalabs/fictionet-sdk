@@ -127,6 +127,15 @@ structure LoopbackFinalAckServerQuiet (row : LoopbackTcpRow) : Prop where
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
   ordinary : LoopbackFinalAckOrdinaryOutput row
 
+/-- Native storage and initial send limit retained after the final ACK. -/
+structure LoopbackFinalAckReplyFields (row : LoopbackTcpRow) : Prop where
+  sendStart : row.send_buffer.start = 0#usize
+  sendStorage : row.send_buffer.storage = loopbackTcpBuf
+  retransmitFar : row.incarnation.timers.retransmit = seq.FAR
+  cwnd : 1460 ≤ row.incarnation.congestion.cwnd.val
+  iwSent : row.incarnation.send_cold.iw_sent = 0#u64
+  issBound : row.incarnation.send.iss.val < U64.max
+
 /-- A reached final ACK leaves no wake deadline or outstanding keep-alive
 history for the established server. -/
 structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort clientPort : U16) : Prop where
@@ -150,6 +159,7 @@ structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort client
   recvBufLen : row.recv_buffer.len = 0#usize
   earlyLen : row.early.len = 0#usize
   hotMask : row.incarnation.cold_mask.val &&& 19 = 0
+  reply : LoopbackFinalAckReplyFields row
   ordinary : LoopbackFinalAckOrdinaryOutput row
 
 private theorem final_ack_open_keeps_output_fields

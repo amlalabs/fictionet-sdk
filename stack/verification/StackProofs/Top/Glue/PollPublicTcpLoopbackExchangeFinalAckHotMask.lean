@@ -70,20 +70,31 @@ theorem loopback_server_ack_of_syn_hot_mask
 
 /-- The native progressing final ACK keeps the exact hot mask projection from
 the opened row, while its initial-window marker can still change. -/
+theorem loopback_server_advance_final_ack_hot_fields
+    (opening advanced : LoopbackTcpRow) (window : U16) (ack : U64) (stamps : Option (U32 × U32))
+    (hot : opening.incarnation.cold_mask.val &&& 19 = 0)
+    (noFast : opening.incarnation.congestion.recovery ≠ .Fast)
+    (run : arrive.Conn.advance_una bRef bMut eRef eMut (loopbackServerAckAdvanceInput opening window)
+      ack stamps = ok advanced) :
+    advanced.incarnation.cold_mask.val &&& 19 = 0 ∧
+      (opening.incarnation.congestion.cwnd.val ≤ 1073725440 →
+        opening.incarnation.congestion.cwnd.val ≤ advanced.incarnation.congestion.cwnd.val) := by
+  have rxAndLimited :
+      (opening.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.val_and, UScalar.val_or, conn.COLD_RX_val, conn.COLD_LIMITED_val]
+    exact loopback_hot_mask_projection hot 18 (by decide)
+  obtain ⟨keeps, grows⟩ := TcpEffect.advance_una_hot_fields bRef bMut eRef eMut run rxAndLimited noFast
+  exact ⟨(keeps 19 (by rw [conn.COLD_IW_val]; decide)).trans hot, grows⟩
+
 theorem loopback_server_advance_final_ack_hot_mask
     (opening advanced : LoopbackTcpRow) (window : U16) (ack : U64) (stamps : Option (U32 × U32))
     (hot : opening.incarnation.cold_mask.val &&& 19 = 0)
     (noFast : opening.incarnation.congestion.recovery ≠ .Fast)
     (run : arrive.Conn.advance_una bRef bMut eRef eMut (loopbackServerAckAdvanceInput opening window)
       ack stamps = ok advanced) :
-    advanced.incarnation.cold_mask.val &&& 19 = 0 := by
-  have rxAndLimited :
-      (opening.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED)) = 0#u8 := by
-    apply UScalar.eq_of_val_eq
-    rw [UScalar.val_and, UScalar.val_or, conn.COLD_RX_val, conn.COLD_LIMITED_val]
-    exact loopback_hot_mask_projection hot 18 (by decide)
-  obtain ⟨keeps, _⟩ := TcpEffect.advance_una_hot_fields bRef bMut eRef eMut run rxAndLimited noFast
-  exact (keeps 19 (by rw [conn.COLD_IW_val]; decide)).trans hot
+    advanced.incarnation.cold_mask.val &&& 19 = 0 :=
+  (loopback_server_advance_final_ack_hot_fields opening advanced window ack stamps hot noFast run).1
 
 #print axioms loopback_server_ack_of_syn_hot_mask
 #print axioms loopback_server_advance_final_ack_hot_mask

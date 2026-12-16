@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckQuiet
 import TcpLayer.Lemmas.Data.Take.Predicted.Row.AckStateTail
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
-import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckHotMask
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckSendCount
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_layer_tcp
@@ -42,13 +42,15 @@ structure LoopbackFinalAckNativeDataFrame (before after : LoopbackTcpRow) (windo
 structure LoopbackFinalAckEstablishedDataFrame (before after : LoopbackTcpRow)
     (window : U16) extends LoopbackFinalAckNativeDataFrame before after window where
   hotMask : window = 8192#u16 → after.incarnation.cold_mask.val &&& 19 = 0
+  reply : window = 8192#u16 → LoopbackFinalAckReplyFields after
 
 private theorem final_ack_open_data_frame (before opened : LoopbackTcpRow)
     (wireSeq : U32) (window : U16) (ack : U64)
     (call : arrive.Conn.ack_of_syn bRef bMut eRef eMut before wireSeq window ack = ok opened)
     (shift : before.incarnation.agreed.send_shift = 0#u8)
     (fin : before.incarnation.send.fin = .None) :
-    LoopbackFinalAckNativeDataFrame before opened window := by
+    LoopbackFinalAckNativeDataFrame before opened window ∧
+      opened.incarnation.send_cold.iw_sent = before.incarnation.send_cold.iw_sent := by
   let wnd := core.convert.num.FromU64U16.from window
   have nativeShift : (wnd <<< before.incarnation.agreed.send_shift) = ok wnd := by
     rw [shift]
@@ -57,7 +59,8 @@ private theorem final_ack_open_data_frame (before opened : LoopbackTcpRow)
   cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before wireSeq window ack opened).mp call with
   | established _ _ readShift _ refresh | finWait1 _ _ readShift _ refresh | other _ readShift _ refresh =>
     obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Result.ok_injective (readShift.symm.trans nativeShift), fin⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+      Result.ok_injective (readShift.symm.trans nativeShift), fin⟩, rfl⟩
 
 private theorem loopback_ack_window_kept (row : LoopbackTcpRow)
     (position priorUna ack window : U64) (h1 : row.incarnation.send.wl1 = position)
@@ -149,7 +152,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
   have noOutput :=
     loopback_final_ack_server_quiet_with_timer_frame pre fields opening advanced seg.window unsent exactOpenCall
       advance readback empty advFin top (advIss.trans iss) una unsentRun
-  have openedData := final_ack_open_data_frame _ _ pre.cliAck32 seg.window pre.srvNext64 exactOpenCall
+  obtain ⟨openedData, openedCount⟩ := final_ack_open_data_frame _ _ pre.cliAck32 seg.window pre.srvNext64 exactOpenCall
     fields.sendShift fields.sendFin
   let input : LoopbackTcpRow := { loopbackServerAckAdvanceInput opening seg.window with recovery_exit := none }
   have advanceInner : arrive.Conn.advance_una_inner bRef bMut eRef eMut input pre.srvNext64 seg.stamps false =
@@ -159,8 +162,24 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     exact advance
   have stores := TcpLayerArrive.una_step_receive_storage bRef bMut eRef eMut input seg pre.srvNext64
     true (fun _ => false) false false advanced (by simpa only [ite_true] using advanceInner)
-  have advancedHot (window : seg.window = 8192#u16) :
-      advanced.incarnation.cold_mask.val &&& 19 = 0 := by
+  have advancedSendBuffer :
+      advanced.send_buffer = { pre.serverAfter.send_buffer with start := 0#usize, len := 0#usize } := by
+    obtain ⟨consumed, _, _, buffer, _, _⟩ := readback.flight.updates
+    cases buffer with
+    | clear _ clear =>
+      rw [TcpEffect.ring_clear_eq] at clear
+      rw [← Result.ok_injective clear, openBuffer]
+    | consume small _ =>
+      rw [openBuffer, fields.sendBufLen] at small
+      exact False.elim (Nat.not_lt_zero _ small)
+  have openedHold : opening.incarnation.ecn.timer_hold = false := by
+    cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut pre.serverAfter pre.cliAck32
+      seg.window pre.srvNext64 opening).mp exactOpenCall with
+    | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
+      obtain ⟨_, rfl⟩ := TcpLayerArrive.refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
+      exact fields.noTimerHold
+  have advancedReply (window : seg.window = 8192#u16) :
+      advanced.incarnation.cold_mask.val &&& 19 = 0 ∧ LoopbackFinalAckReplyFields advanced := by
     have openedRun := exactOpenCall
     rw [window] at openedRun
     obtain ⟨hot, cong⟩ :=
@@ -171,8 +190,25 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     have noFast : opening.incarnation.congestion.recovery ≠ .Fast := by
       rw [cong, fields.recovery]
       decide
-    exact loopback_server_advance_final_ack_hot_mask opening advanced seg.window pre.srvNext64
-      none hot noFast advance
+    obtain ⟨kept, grows⟩ := loopback_server_advance_final_ack_hot_fields opening advanced seg.window
+      pre.srvNext64 none hot noFast advance
+    have cwndEq : opening.incarnation.congestion.cwnd.val = 4380 := by rw [cong, fields.cwnd]
+    have bound : opening.incarnation.congestion.cwnd.val ≤ 1073725440 := by rw [cwndEq]; decide
+    have cwnd := grows bound
+    rw [cwndEq] at cwnd
+    have count := loopback_advance_una_inner_keeps_iw_sent advanceInner hot noFast
+    exact ⟨kept, {
+      sendStart := by rw [advancedSendBuffer]
+      sendStorage := by rw [advancedSendBuffer]; exact fields.sendBufStorage
+      retransmitFar := readback.retransmit top openedHold
+      cwnd := Nat.le_trans (by decide) cwnd
+      iwSent := count.trans (openedCount.trans fields.iwSentZero)
+      issBound := by
+        rw [advIss, iss, pre.srvIssVal, seq.CYCLE_val]
+        have wire := pre.srvIss32.hBounds
+        change pre.srvIss32.val < 4294967296 at wire
+        have max : U64.max = 18446744073709551615 := by scalar_tac
+        omega }⟩
   have nativeData : LoopbackFinalAckNativeDataFrame pre.serverAfter advanced seg.window := by
     exact ⟨advRecv.trans openedData.recv, stores.1.trans openedData.recvBuffer,
       stores.2.trans openedData.early, readback.idle.trans openedData.idle,
@@ -190,8 +226,11 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       split
       · exact ⟨⟨nativeData.recv, nativeData.recvBuffer, nativeData.early, nativeData.idle,
           nativeData.ends, nativeData.agreed, nativeData.txBase, nativeData.txMax,
-          nativeData.sendWindow, nativeData.sendFin⟩, advancedHot⟩
-      · exact ⟨nativeData, advancedHot⟩⟩
+          nativeData.sendWindow, nativeData.sendFin⟩,
+          fun w => (advancedReply w).1, fun w => by
+            obtain ⟨start, storage, timer, cwnd, count, iss⟩ := (advancedReply w).2
+            exact ⟨start, storage, timer, cwnd, count, iss⟩⟩
+      · exact ⟨nativeData, fun w => (advancedReply w).1, fun w => (advancedReply w).2⟩⟩
   all_goals unfold owedAfter; split
   all_goals first
     | exact advState
