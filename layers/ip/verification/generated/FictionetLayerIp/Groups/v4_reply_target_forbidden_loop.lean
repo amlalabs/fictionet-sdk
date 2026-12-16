@@ -9,6 +9,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v4_broadcast_of
+public import FictionetLayerIp.Groups.Host_holds4_loop
 public import FictionetLayerIp.Groups.v4_ICMP
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -111,23 +112,27 @@ def v4.echo
     if b
     then ok host
     else
-      let slot ←
-        lift (core.num.Usize.saturating_sub host.icmp.size v4.HEADER)
-      let (i2, _) := host.payload_max
-      let max ← lift (UScalar.cast .Usize i2)
-      let most ← if max < slot
-                   then ok max
-                   else ok slot
-      let room ← lift (core.num.Usize.saturating_sub most 8#usize)
-      let i3 := Slice.len data
-      let data1 ←
-        if i3 > room
-        then
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
-            { «end» := room }
-        else ok data
-      v4.send memoryMemoryInst host (h.destination, h.source)
-        (fictionet_proto_ip.icmp.Message.V4EchoReply request) data1
+      let b1 ← Host.sends_from4 memoryMemoryInst host h.destination
+      if b1
+      then
+        let slot ←
+          lift (core.num.Usize.saturating_sub host.icmp.size v4.HEADER)
+        let (i2, _) := host.payload_max
+        let max ← lift (UScalar.cast .Usize i2)
+        let most ← if max < slot
+                     then ok max
+                     else ok slot
+        let room ← lift (core.num.Usize.saturating_sub most 8#usize)
+        let i3 := Slice.len data
+        let data1 ←
+          if i3 > room
+          then
+            core.slice.index.Slice.index
+              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
+              { «end» := room }
+          else ok data
+        v4.send memoryMemoryInst host (h.destination, h.source)
+          (fictionet_proto_ip.icmp.Message.V4EchoReply request) data1
+      else ok host
 
 end fictionet_layer_ip

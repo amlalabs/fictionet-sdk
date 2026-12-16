@@ -268,3 +268,79 @@ fn a_reply_from_an_any_ip_address_stays_while_the_host_takes_it() {
         }
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Expired {
+    Nothing,
+    /// The route that makes the site's address the host's.
+    Site,
+    /// The route to the sender.
+    Sender,
+}
+
+/// An Echo Request that comes in the first poll after a route expired is
+/// answered only from an address the host sends from at that poll, and only
+/// over a route that lives then.
+fn reply_after_expiry<TM: TcpMemory, UM: UdpMemory>(
+    mut h: Host<TM, UM>,
+    family: Family,
+    to_site: bool,
+    expired: Expired,
+) {
+    let (site, prefix) = match family {
+        V4 => (IpAddress::v4(198, 51, 100, 5), 24),
+        V6 => (IpAddress::v6(0x2001, 0xdba, 0, 0, 0, 0, 0, 5), 32),
+    };
+    let to = if to_site { site } else { near(family, A) };
+    let end = Some(Instant::from_millis(3100));
+    h.net.iface_mut().set_any_ip(true);
+    h.addresses(&[cidr(family, A)]);
+    let mut ours = route(family, A);
+    ours.cidr = fictionet_net::wire::IpCidr::new(site, prefix).unwrap();
+    let mut back = route(family, R1);
+    match expired {
+        Expired::Nothing => {}
+        Expired::Site => ours.expires_at = end,
+        Expired::Sender => back.expires_at = end,
+    }
+    h.routes(&[back, ours]);
+    h.run(3000);
+    h.arrives(echo(family, (R1, far(family)), to, 0));
+    h.run(5);
+    assert_eq!(left(&h), [(Kind::Reply, to, R1)], "before the expiry");
+    let first = h.sent.pop().unwrap().packet;
+    h.sent.clear();
+    h.now = 3200;
+    h.arrives(echo(family, (R1, far(family)), to, 0));
+    h.run(5);
+    let goes = match expired {
+        Expired::Nothing => true,
+        Expired::Site => !to_site,
+        Expired::Sender => false,
+    };
+    let expected = if goes {
+        vec![(Kind::Reply, to, R1)]
+    } else {
+        vec![]
+    };
+    assert_eq!(
+        left(&h),
+        expected,
+        "{family:?} to_site={to_site} {expired:?}"
+    );
+    if goes {
+        // The same octets as before, so the same TTL and TOS.
+        assert_eq!(h.sent[0].packet, first, "{family:?} {expired:?}");
+    }
+}
+
+#[test]
+fn a_reply_is_made_only_from_an_address_the_host_sends_from_then() {
+    for family in [V4, V6] {
+        for to_site in [true, false] {
+            for expired in [Expired::Nothing, Expired::Site, Expired::Sender] {
+                both!(reply_after_expiry(family, to_site, expired));
+            }
+        }
+    }
+}

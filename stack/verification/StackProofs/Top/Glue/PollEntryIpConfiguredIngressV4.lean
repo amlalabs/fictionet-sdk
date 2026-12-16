@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredV4Wire
 import IpLayer.Lemmas.V4.Deliver.V4Deliver
 import IpLayer.Lemmas.V4.Refused
 import IpLayer.Lemmas.Reroute
+import IpLayer.Lemmas.Host.SendsFrom4
 
 /-! Configured IPv4 timeout, refusal, and echo specs directly on
 `IpConfiguredInv` with nonempty live static routes (`r4`, `r6`),
@@ -563,6 +564,14 @@ theorem v4_echo_configured
       refine ⟨s.host, [], ?_, rfl, by simpa using hinv, Or.inl rfl⟩
       unfold v4.echo; rw [hs24, bind_ok]; simp only [hs0, ↓reduceIte, hi1, bind_ok, hdata, hbforb]
     | false =>
+      obtain ⟨admitted, hsource⟩ := IpLayerSendsFrom.sends_from4_total (StackEffect.Tx.ipMem R MB) s.host
+        hs4 hs4le (table := s.host.routes4.to_slice) rfl h.destination
+      cases admitted with
+      | false =>
+        refine ⟨s.host, [], ?_, rfl, by simpa using hinv, Or.inl rfl⟩
+        unfold v4.echo; rw [hs24, bind_ok]
+        simp only [hs0, ↓reduceIte, hi1, bind_ok, hdata, hbforb, Bool.false_eq_true, hsource]
+      | true =>
       let slotU : Usize := core.num.Usize.saturating_sub s.host.icmp.size v4.HEADER
       have hslot_val : slotU.val = s.host.icmp.size.val - 20 := by rw [CodecMeaning.usize_sat_sub_val, hhdr4]; rfl
       let maxU : Usize := UScalar.cast .Usize s.host.payload_max.1
@@ -603,7 +612,7 @@ theorem v4_echo_configured
       have hrun : v4.echo (StackEffect.Tx.ipMem R MB) s.host h req p = ok h' := by
         unfold v4.echo
         rw [hs24, bind_ok]
-        simp only [hs0, ↓reduceIte, hi1, bind_ok, hdata, hbforb, Bool.false_eq_true, lift]
+        simp only [hs0, ↓reduceIte, hi1, bind_ok, hdata, hbforb, Bool.false_eq_true, hsource, lift]
         cases hpm : s.host.payload_max with
         | mk p4 p6 =>
           have hmost_op' : (if (UScalar.cast .Usize p4 : Usize) < slotU then ok (UScalar.cast .Usize p4 : Usize) else ok slotU) = ok mostU := by

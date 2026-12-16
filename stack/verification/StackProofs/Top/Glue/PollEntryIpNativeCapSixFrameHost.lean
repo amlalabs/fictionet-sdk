@@ -485,13 +485,18 @@ theorem v4_report_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   unfold v4.report
   frame_steps [v4_host_addressed4_sixLim, v4_source_for_error4_sixLim, ← v4_send_sixLim]
 
+theorem host_sends_from4_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (address : U32)
+    (x : Configured6) (lim : Usize × Usize) :
+    Host.sends_from4 mem (withSixLimHost h x lim) address = Host.sends_from4 mem h address := rfl
+
 theorem v4_echo_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hdr : fictionet_proto_ip.ipv4.Header)
     (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8) (x : Configured6) (lim : Usize × Usize) :
     v4.echo mem (withSixLimHost h x lim) hdr req p =
       Std.bind (v4.echo mem h hdr req p) (fun r => ok (withSixLimHost r x lim)) := by
   unfold v4.echo
-  frame_steps [v4_send_sixLim]
+  frame_steps [host_sends_from4_sixLim, v4_send_sixLim]
 
 theorem v4_handle_redirect_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (sender : U32) (msg : Slice U8)

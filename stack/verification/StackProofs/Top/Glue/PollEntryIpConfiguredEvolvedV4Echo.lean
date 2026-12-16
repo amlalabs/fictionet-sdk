@@ -281,8 +281,9 @@ theorem v4_echo_evolved
         have : (65563 : Nat) ≤ Usize.max := by clear * -; scalar_tac
         omega)
     have hdir_run : IpEffect.directEchoReply mem s.host h req data = ok h' := by
+      have hsource := IpLayerSendsFrom.sends_from4_local mem s.host hs4 hs4le hs4eq hloc_d
       unfold IpEffect.directEchoReply; rw [hbforb, bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, hsource, lift, bind_ok]
       cases hpm : s.host.payload_max with
       | mk p4 p6 =>
         have hmost_op' : (if (UScalar.cast .Usize p4 : Usize) < slotU then ok (UScalar.cast .Usize p4 : Usize) else ok slotU) = ok mostU := by

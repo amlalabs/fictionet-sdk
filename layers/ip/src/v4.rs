@@ -795,6 +795,13 @@ fn echo<M: Memory>(host: &mut Host<M>, h: &V4, request: Echo, p: &[u8]) {
     if reply_target_forbidden(host, h.source) {
         return;
     }
+    // The clock has moved since the request was taken: the route that gave
+    // its destination to the host under `any_ip` may have expired by now
+    // (RFC 1122 3.2.1.3: "the IP source address MUST be one of its own IP
+    // addresses").
+    if !host.sends_from4(h.destination) {
+        return;
+    }
     // RFC 1122 3.2.2.6: "if sending the Echo Reply requires intentional
     // fragmentation that is not implemented, the datagram MUST be
     // truncated to maximum transmission size ... and sent". This host does
