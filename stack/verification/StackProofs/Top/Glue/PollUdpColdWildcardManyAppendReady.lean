@@ -128,6 +128,49 @@ section ColdWildcardManyAppendReady
 variable {UM UE U P Rows Addr : Type}
 local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 
+/-- The physical enqueue of an ordinary ready native send, independently of
+which upper-boundary reading records it. -/
+theorem ColdWildcardManyBody.send_slice_ready_queued
+    {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (storage : UdpStorageLaws (udpMemOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {cfg : Cfg} {n : Usize}
+    {us us' : UdpSocks} {up : List Up'}
+    {q : Udp.Host.RunWithResolution} {tagged : List (Usize × Udp.Host.PendingSend)}
+    {tracked : List ColdWildcardTracked}
+    {refusal : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    {handle : sockets.UdpHandle} {data : Slice U8} {to_ : sockets.udp.UdpTo}
+    {slot : Usize} {row : Socket U P} {entry : sockets.UdpEntry}
+    {loc : addresses.Address} {sc : SourceCheck} {packet : Udp.Host.PendingSend}
+    (body : ColdWildcardManyBody (udpMemOf udp) cfg us.udp q up n tagged tracked refusal)
+    (table : UdpSocketTableInv udp us) (tag : handle.tag ≠ 0#u64)
+    (input : UdpReadySendInput udp us handle data to_ slot row entry loc sc)
+    (ready : OrdinaryReadySend cfg q.udp.host.ports q.udp.host.bootstrap row to_ entry loc sc data packet)
+    (native : sockets.udp_calls.UdpSockets.send_slice udp us handle data to_ = ok (.Ok (), us')) :
+    ∃ tx' es met met' pay pay' at',
+      UdpReadySendWriteback udp us us' data to_ slot row entry loc sc tx' ∧
+      ColdWildcardManyReadyAppend (udpMemOf udp) cfg q.udp.host.ports q.udp.host.bootstrap
+        tracked slot row.tx tx' (pendingAtRow slot tagged) packet data.val
+        es met met' pay pay' (udpReadySendMeta row to_ entry loc sc data at') ∧
+      ColdWildcardManyBody (udpMemOf udp) cfg us'.udp
+        { q with udp := { q.udp with sending := q.udp.sending ++ [packet.taken] }, pending := q.pending ++ [packet] }
+        up n (tagged ++ [(slot, packet)]) tracked refusal := by
+  obtain ⟨tx', w⟩ := udpSockets_send_slice_ready_writeback storage entriesLaw table tag input native
+  have slotLt : slot.val < n.val := by
+    by_contra hPast
+    have absent := storage.rows.2.2.1 _ _ slot body.count (Nat.le_of_not_lt hPast)
+    cases Library.ok_inj (absent.symm.trans input.rowAt)
+  obtain ⟨es, met, pay, queue⟩ := (body.fifo slot row slotLt input.rowAt).tx
+  obtain ⟨at', met', pay', payLength, view, keeps, reads, sent⟩ :=
+    w.appended storage ready queue.view
+  have appended := queue.append_ready view payLength keeps reads sent
+  have next := body.append_ready slotLt input.rowAt w.rowCount w.rowAt w.rowOther
+    ready.resolution appended
+  refine ⟨tx', es, met, met', pay, pay', at', w, appended, ?_⟩
+  rw [w.udpFrame]
+  exact next
+
 /-- The state form: the caller names the ordinary run `q` and its tagged sends.
 `packet` is the last tagged send, on the chosen row. -/
 theorem coldWildcardManyTable_append_ready_from_send_slice
@@ -157,21 +200,12 @@ theorem coldWildcardManyTable_append_ready_from_send_slice
       ColdWildcardManyTableState (udpMemOf udp) c₀ facts₀ n us'.udp
         (l ++ [nativeReadyTake facts₀ c₀ q packet]) (h ++ hs) (readyEnqueued q packet)
         (tagged ++ [(slot, packet)]) tracked refusal wcLog := by
-  obtain ⟨tx', w⟩ := udpSockets_send_slice_ready_writeback storage entriesLaw inv hNz input hSend
-  have slotLt : slot.val < n.val := by
-    by_contra hPast
-    have absent := storage.rows.2.2.1 _ _ slot st.body.count (Nat.le_of_not_lt hPast)
-    cases Library.ok_inj (absent.symm.trans input.rowAt)
-  obtain ⟨es, met, pay, queue⟩ := (st.body.fifo slot row slotLt input.rowAt).tx
-  obtain ⟨at', met', pay', payLength, view, keeps, reads, sent⟩ :=
-    w.appended storage accepted.ready queue.view
-  have append := queue.append_ready view payLength keeps reads sent
+  obtain ⟨tx', es, met, met', pay, pay', at', w, append, body⟩ :=
+    st.body.send_slice_ready_queued storage entriesLaw inv hNz input accepted.ready hSend
   have runs := Rfc.Runs.snoc st.run
     (nativeReadyTake_step st.body.agrees accepted.ready.resolution accepted.fresh accepted.allowed)
-  have body := (st.body.append_ready slotLt input.rowAt w.rowCount w.rowAt w.rowOther
-    accepted.ready.resolution append).with_ups accepted.history.handles
   refine ⟨tx', es, met, met', pay, pay', at', w, append, runs, accepted.history.kept st.kept runs,
-    by rw [w.udpFrame]; exact st.notUnfit, by rw [w.udpFrame]; exact body, ?_⟩
+    by rw [w.udpFrame]; exact st.notUnfit, body.with_ups accepted.history.handles, ?_⟩
   intro hErr p hp
   rcases List.mem_append.mp hp with old | new
   · exact st.slotSound hErr p old
@@ -219,6 +253,7 @@ theorem coldWildcardMany_append_ready_from_send_slice
 end ColdWildcardManyAppendReady
 
 #print axioms OrdinaryReadyHistory.handles
+#print axioms ColdWildcardManyBody.send_slice_ready_queued
 #print axioms coldWildcardManyTable_append_ready_from_send_slice
 #print axioms coldWildcardMany_append_ready_from_send_slice
 
