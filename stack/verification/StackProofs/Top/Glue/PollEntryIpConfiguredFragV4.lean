@@ -52,7 +52,6 @@ theorem v4_fragment_configured
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (hredir_gw : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (now : U64) (hnow_lt : now.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
@@ -540,7 +539,7 @@ theorem v4_fragment_configured
               hkeep.wf hkeep.count hkeep.data_max hkeep.earliest hkeep.slots_ref hkeep.memory_ref
               hkeep.slots_len hkeep.memory_len (hkeep.others_kept hkeep.slots_len)
               (fun h5 => ⟨(hkeep.slot h5).1, (hkeep.slot h5).2.1, (hkeep.slot h5).2.2, hmatch5_m h5⟩) hkeep.other_bytes
-          obtain ⟨a', s', hfin_run, hfin_lim, hfin_now, hfin_out⟩ := v4_frag_finish_configured hinv hredir_gw hto_m
+          obtain ⟨a', s', hfin_run, hfin_lim, hfin_now, hfin_out⟩ := v4_frag_finish_configured hinv hto_m
             eff hexp.now_le heff_lt key rfl k r_new atIdx r5 (by rw [hkeep.count]; exact hat_lt0)
             (hkeep.count.trans hslot_post.count) (hkeep.data_max.trans hslot_post.data_max)
             (hkeep.holding.trans hslot_post.holding) qrRest hrest_sub hrinv5 (fun ssc bsc hssc hbsc => by
@@ -635,7 +634,7 @@ theorem v4_fragment_configured
               (hearl3.trans (hmark.earliest_eq.trans hends.earliest_eq)) hsl3.slots_ref hsl3.memory_ref
               hss3_len hbs3l (fun i hi hne => by simp only [hss3_set, List.getElem_set_ne (Ne.symm hne)])
               (fun h3 => ⟨by simp [hss3_set, hgath0], by simp [hss3_set], by simp [hss3_set, hkey0], hmatch3 h3⟩) hbs3_ot
-          obtain ⟨a', s', hfin_run, hfin_lim, hfin_now, hfin_out⟩ := v4_frag_finish_configured hinv hredir_gw hto_m
+          obtain ⟨a', s', hfin_run, hfin_lim, hfin_now, hfin_out⟩ := v4_frag_finish_configured hinv hto_m
             eff hexp.now_le heff_lt key rfl k r_new atIdx r3 (by rw [hcnt3, hmark.count_eq, hends.count_eq]; exact hat_lt0)
             (hcnt3.trans (hmark.count_eq.trans (hends.count_eq.trans hslot_post.count)))
             (hdm3.trans (hmark.data_max_eq.trans (hends.data_max_eq.trans hslot_post.data_max)))

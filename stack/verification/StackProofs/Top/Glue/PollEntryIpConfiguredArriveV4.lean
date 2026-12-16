@@ -70,14 +70,12 @@ structure V4DeliverConfiguredPost
             QuotedUp c e4 e6 g4 g6 (wire p.val) ((payload4 (wire p.val)).drop 8) u pr spec te))
 
 /-- Native `v4.deliver` directly on `IpConfiguredInv` with live `r4` and
-arbitrary `now : U64` (requires `r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false)`
-only so an accepted ICMPv4 Redirect preserves `PathsInv` and `redirGateway`). -/
+arbitrary `now : U64`, with or without a default router. -/
 theorem v4_deliver_configured
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (hredir_gw : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
     (hot : v4.taken_ingress p = ok (some h))
@@ -348,11 +346,11 @@ theorem v4_deliver_configured
             rw [hred.now_kept, hnow3_eq, heffx_max]; omega
           have hlim4 : h4.limit.last = s.host.limit.last := by
             rw [hred.limit_last, hlim3_eq]; exact hlimx
-          rcases hred.outcome with ⟨_, _, hinv4⟩ | ⟨qsrc, qdst, qtos, gw, _, _, _, _, _, _, hinv4_fn⟩
+          rcases hred.outcome with ⟨_, _, hinv4⟩ | ⟨qsrc, qdst, qtos, gw, _, _, _, _, _, _, hinv4⟩
           · exact ⟨h4, qx, hk_run, hlim4, hnow4, hrx, hsx, hex, hinv4⟩
           · exact ⟨h4, { qx with
               paths := { qx.paths with routes := [⟨⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩, natBytes 4 gw.val⟩] }
-              owed := owed4 }, hk_run, hlim4, hnow4, hrx, hsx, hex, hinv4_fn hredir_gw⟩
+              owed := owed4 }, hk_run, hlim4, hnow4, hrx, hsx, hex, hinv4⟩
         · rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, bind_ok]
           rw [ite_eq_right_of_eq_false _ _ (eq_false hk8), ite_eq_left_of_eq_true _ _ (eq_true hk5)]
       · by_cases hoth : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = true
@@ -416,7 +414,6 @@ theorem v4_arrive_nonfrag_configured
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (hredir_gw : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (hwhole : ∀ h, v4.taken_ingress p = ok (some h) →
       (h.more_fragments || (h.fragment_offset != 0#u16)) = false) :
@@ -460,7 +457,7 @@ theorem v4_arrive_nonfrag_configured
       have hwh : Whole4 (wire p.val) := by
         simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hfrag_f
         exact ⟨by rw [← hmf, hfrag_f.1], by rw [← hfo, hfrag_f.2]; rfl⟩
-      obtain ⟨a, h', hdeliv⟩ := v4_deliver_configured hinv hredir_gw now link p h ac hot
+      obtain ⟨a, h', hdeliv⟩ := v4_deliver_configured hinv now link p h ac hot
         hwf hwh hhl htl htos httl hpr hsrc hdst hac_not hac_acq haddr hours hbc
       have harr : v4.arrive mem s now link p = ok (a, { s with host := h' }) := by
         have hdeliv_run : v4.deliver mem s.host now h { cast := ac, link := link } p = ok (a, h') := hdeliv.run

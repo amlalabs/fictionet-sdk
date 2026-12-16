@@ -28,7 +28,6 @@ theorem v4_arrive_configured
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (hredir_gw : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (now : U64) (hnow_lt : now.val < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
     ∃ a s',
@@ -72,7 +71,7 @@ theorem v4_arrive_configured
           have h1 : h.more_fragments = false := hmf.trans hmf0
           have h2 : h.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (hfo.trans hfo0)
           simp [h1, h2] at hfrag
-        obtain ⟨a, s', hfp⟩ := v4_fragment_configured hinv hredir_gw now hnow_lt link p h hot
+        obtain ⟨a, s', hfp⟩ := v4_fragment_configured hinv now hnow_lt link p h hot
           hwf haddr hnwh hhl htl htos hid hfo hmf hpr hsrc hdst
         have harr : v4.arrive mem s now link p = ok (a, s') := by
           have hfp_run : v4.fragment mem s now link p = ok (a, s') := hfp.run
@@ -86,7 +85,7 @@ theorem v4_arrive_configured
         have hwh : Whole4 (wire p.val) := by
           simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hfrag_f
           exact ⟨by rw [← hmf, hfrag_f.1], by rw [← hfo, hfrag_f.2]; rfl⟩
-        obtain ⟨a, h', hdeliv⟩ := v4_deliver_configured hinv hredir_gw now link p h ac hot
+        obtain ⟨a, h', hdeliv⟩ := v4_deliver_configured hinv now link p h ac hot
           hwf hwh hhl htl htos httl hpr hsrc hdst hac_not hac_acq haddr hours hbc
         have harr : v4.arrive mem s now link p = ok (a, { s with host := h' }) := by
           have hdeliv_run : v4.deliver mem s.host now h { cast := ac, link := link } p = ok (a, h') := hdeliv.run

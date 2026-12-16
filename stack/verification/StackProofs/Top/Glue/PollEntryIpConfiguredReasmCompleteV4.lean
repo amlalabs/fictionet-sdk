@@ -62,7 +62,6 @@ theorem v4_reassembled_configured
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (hredir_gw : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     {reasmCfg : HostConfig}
     (hto : ∀ k0, timeout reasmCfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     (hreasm : ReasmInv (StackEffect.Tx.ipMem R MB) reasmCfg s.reasm q.reasm)
@@ -382,12 +381,12 @@ theorem v4_reassembled_configured
                   simp only [hp1, ↓reduceIte, hac, hcn_f, Bool.false_eq_true, bind_ok, hmsg_op, hcsum_op, hgood, hkind, hcode, hb3,
                     hecho_f]
                   simp only [hk5, ↓reduceIte, hrun_red, bind_ok, hfree_post.ok_eq]
-                rcases hred.outcome with ⟨_, _, hinv'⟩ | ⟨qsrc, qdst, qtos, gw, _, _, _, _, _, _, hinv'_fn⟩
+                rcases hred.outcome with ⟨_, _, hinv'⟩ | ⟨qsrc, qdst, qtos, gw, _, _, _, _, _, _, hinv'⟩
                 · exact hdone h' { q with reasm := qrRest } hrun hred.limit_last hred.now_kept rfl rfl rfl hinv.heldNone hinv'
                 · exact hdone h' { q with
                     reasm := qrRest
                     paths := { q.paths with routes := [⟨⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩, natBytes 4 gw.val⟩] }
-                    owed := owed' } hrun hred.limit_last hred.now_kept rfl rfl rfl hinv.heldNone (hinv'_fn hredir_gw)
+                    owed := owed' } hrun hred.limit_last hred.now_kept rfl rfl rfl hinv.heldNone hinv'
               · exact hdone s.host { q with reasm := qrRest }
                   (by rw [hprefix_none, hot, bind_ok]; dsimp only
                       simp only [hp1, ↓reduceIte, hac, hcn_f, Bool.false_eq_true, bind_ok, hmsg_op, hcsum_op, hgood, hkind, hcode, hb3,

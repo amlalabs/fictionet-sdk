@@ -286,7 +286,6 @@ theorem v4_frag_finish_configured
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (hredir_gw : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     {cfg : HostConfig} (hto : ∀ k0, timeout cfg k0 = timeout (hostOf c e4 e6 g4 g6) k0)
     (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (key : reasm.Key) (hkv4 : key.version = .V4) (k : FictionetSpec.Ip.Host.Key)
@@ -346,7 +345,7 @@ theorem v4_frag_finish_configured
       have := hslc.memory_fit; simp only [Slice.length] at this; exact Nat.le_trans (Nat.mul_le_mul_right _ hat_lt) this
     obtain ⟨z_fin, hfin_c, hreasm_c⟩ :=
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
-    obtain ⟨a', s', hreas⟩ := v4_reassembled_configured hinv_q1 hredir_gw hto hrinv_c eff atIdx hat_lt ssc bsc
+    obtain ⟨a', s', hreas⟩ := v4_reassembled_configured hinv_q1 hto hrinv_c eff atIdx hat_lt ssc bsc
       hslc.slots_ref hslc.memory_ref hvlc hgath_c (by rw [hkey_c, hkv4]) k r_new z_fin
       (List.mem_append_right _ List.mem_cons_self) hmatch_c htot_ne_c hfin_c hreasm_c
     refine ⟨a', s', by
