@@ -33,6 +33,8 @@ structure LoopbackTcpFirstClosePoll (ifc : iface.InterfaceOf R0 MB0)
       ok (.SocketStateChanged, ifcAfter, ⟨[frame], none⟩, socketsAfter)
   rows : socketsAfter.tcp.host.rows = loopbackTcpRowsOf server sent extra
   entries : socketsAfter.tcp.entries = closed.tcp.entries
+  otherEntry : ∀ slot : Usize, slot ≠ 1#usize →
+    socketsAfter.tcp.entries.val[slot.val]? = ss.tcp.entries.val[slot.val]?
   count : socketsAfter.tcp.count = ss.tcp.count
   pending : socketsAfter.tcp.pending = false
   room : socketsAfter.tcp.room_given = false
@@ -152,7 +154,10 @@ theorem bare_ip_loopback_tcp_first_close_poll_operative
     (bare_ip_loopback_receive_empty ifc closed) pull egress
   exact ⟨{
     closed, ifcAfter := after, socketsAfter, sent, frame, datagram := d, sequence, acknowledgment
-    close, poll, rows := rfl, entries := rfl, count := rfl, pending, room, quiet, prepared := rfl
+    close, poll, rows := rfl, entries := rfl
+    otherEntry := fun slot other =>
+      slice_set_opt_some_getElem?_ne ss.tcp.entries.slice 1#usize slot { entry with room := 0#usize } other.symm
+    count := rfl, pending, room, quiet, prepared := rfl
     owed, deferred, mtu := rfl, clock, cookie := rfl, turn := rfl
     reports, now, changed := unchanged, config := synced, udp := rfl
     sentFin := fin, sentOwes, sentWake := wake

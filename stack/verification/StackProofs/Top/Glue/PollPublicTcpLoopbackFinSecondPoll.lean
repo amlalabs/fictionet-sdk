@@ -37,6 +37,20 @@ structure LoopbackTcpSecondClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppV
   hostTurn : socketsAfter.tcp.host.turn = 1#usize
   entries : socketsAfter.tcp.entries = ss.tcp.entries
   count : socketsAfter.tcp.count = ss.tcp.count
+  clock : socketsAfter.tcp.host.clock = 0#u64
+  tcpNow : socketsAfter.tcp.now = 0#u64
+  cookie : socketsAfter.tcp.host.cookie_sent_at = ss.tcp.host.cookie_sent_at
+  mtu : socketsAfter.tcp.host.device_mtu = ss.tcp.host.device_mtu
+  owed : socketsAfter.tcp.host.owed_len = 0#usize
+  deferred : socketsAfter.tcp.host.deferred_mask = 0#u8
+  prepared : socketsAfter.tcp.host.prepared = .Nothing
+  reports : socketsAfter.tcp.host.reports_owed = false
+  pending : socketsAfter.tcp.pending = false
+  room : socketsAfter.tcp.room_given = false
+  now : ifcAfter.now = loopbackZeroInstant
+  changed : ifcAfter.changed = false
+  config : socketsAfter.config_gen = ifcAfter.stack.config_gen
+  udp : socketsAfter.udp = ss.udp
   seqWire : seq.wire receiver.incarnation.send.max = ok sequence
   ackWire : seq.wire receiver.incarnation.recv.next = ok acknowledgment
   packetLength : frame.length = 40
@@ -153,7 +167,11 @@ theorem bare_ip_loopback_tcp_second_close_poll
     true true .SocketStateChanged first.quiet now unchanged synced receive pull egress
   exact ⟨{
     ifcAfter, socketsAfter, frame, datagram := arp, sequence, acknowledgment, poll, quiet := afterQuiet
-    rows := rfl, hostTurn := rfl, entries := rfl, count := rfl, seqWire, ackWire
+    rows := rfl, hostTurn := rfl, entries := rfl, count := rfl
+    clock, tcpNow := rfl, cookie := rfl, mtu := rfl
+    owed := first.owed, deferred := first.deferred, prepared := rfl, reports
+    pending := first.pending, room := first.room, now, changed := unchanged, config := synced, udp := rfl
+    seqWire, ackWire
     packetLength := frameLen, ipv4 := encoding, ihl, total, tos, mf, offset := off, protocol := proto
     source, destination := dest, payload }⟩
 
