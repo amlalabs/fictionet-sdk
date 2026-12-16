@@ -52,12 +52,14 @@ private theorem occurrence_sync_fold {mem : memory.Memory UM U P Rows Addr}
       ColdWildcardOccurrenceRun (past ++ moves) next ∧ ColdWildcardLedgerSizeSettled next ∧
       (∀ r ∈ receipts, trackerIndex original r.id = r.removal.index ∧
         original[r.id]? = some ⟨r.tracked.occ, .queued r.tracked.pos r.tracked.phase⟩ ∧
+        tracked[r.removal.index]? = some r.tracked ∧ r.answer = r.removal.drain.answer r.tracked.occ.slot ∧
         next[r.id]? = some ⟨r.tracked.occ, .refused
           (coldWildcardSyncLedgerReason r.removal.drain (udpSlotLimit limits r.tracked.occ.remote)) r.answer⟩) ∧
-      (∀ id, (∀ r ∈ remaining, trackerIndex original id ≠ r.index) → next[id]? = ledger[id]?) := by
+      (∀ id, (∀ r ∈ remaining, trackerIndex original id ≠ r.index) → next[id]? = ledger[id]?) ∧
+      (∀ id, id ∉ receipts.map (·.id) → next[id]? = ledger[id]?) := by
   induction remaining generalizing past ledger with
   | nil =>
-      refine ⟨[], [], ledger, rfl, rfl, rfl, rfl, ?_, noSize, by simp, by simp⟩
+      refine ⟨[], [], ledger, rfl, rfl, rfl, rfl, ?_, noSize, by simp, by simp, by simp⟩
       simpa using prior
   | cons first rest ih =>
       have listed := actual first List.mem_cons_self
@@ -79,11 +81,11 @@ private theorem occurrence_sync_fold {mem : memory.Memory UM U P Rows Addr}
         have unequal : id ≠ other := fun same => tailDiff r member (rank.symm.trans (same ▸ rankOther))
         rw [List.getElem?_set_ne unequal]
         exact preserved r (List.mem_cons_of_mem _ member) other picked rankOther readOld packet
-      obtain ⟨laterReceipts, shifts, next, inOrder, reported, projected, terminals, extended, noTransient, proof, untouched⟩ :=
+      obtain ⟨laterReceipts, shifts, next, inOrder, reported, projected, terminals, extended, noTransient, proof, untouched, exactFrame⟩ :=
         ih (fun r member => actual r (List.mem_cons_of_mem _ member))
           (List.nodup_cons.mp distinct).2 recorded clear still
       let r : ColdWildcardOccurrenceSyncReceipt := ⟨first, t, id, drop.report⟩
-      refine ⟨r :: laterReceipts, moves ++ shifts, next, ?_, ?_, ?_, ?_, ?_, noTransient, ?_, ?_⟩
+      refine ⟨r :: laterReceipts, moves ++ shifts, next, ?_, ?_, ?_, ?_, ?_, noTransient, ?_, ?_, ?_⟩
       · simp [r, inOrder]
       · simp [r, coldWildcardRemovedReports, here, answer, reported]
       · simp [r, ColdWildcardOccurrenceSyncReceipt.events, List.filterMap_append, events, projected]
@@ -96,12 +98,46 @@ private theorem occurrence_sync_fold {mem : memory.Memory UM U P Rows Addr}
             change ((original.take id).filterMap ColdWildcardLedgerEntry.tracked).length ≠ other.index
             rw [rank]
             exact tailDiff other member)
-          exact ⟨rank, originalRead, keeps.trans (List.getElem?_set_self (List.getElem?_eq_some_iff.mp atId).1)⟩
+          exact ⟨rank, originalRead, here, answer, keeps.trans (List.getElem?_set_self (List.getElem?_eq_some_iff.mp atId).1)⟩
         · exact proof target member
       · intro other never
         have preserved := untouched other (fun r member => never r (List.mem_cons_of_mem _ member))
         have unequal : id ≠ other := fun same => never first List.mem_cons_self (same ▸ rank)
         exact preserved.trans (List.getElem?_set_ne unequal)
+      · intro other absent
+        have unequal : id ≠ other := fun same => absent (List.mem_cons.mpr (.inl same.symm))
+        exact (exactFrame other (fun listed => absent (List.mem_cons_of_mem _ listed))).trans
+          (List.getElem?_set_ne unequal)
+
+/-- Native removal replay with an exact frame by changed ledger identifier.
+This remembers untracked entries even when their projected prefix rank happens
+to equal the native tracker rank of a removed entry. -/
+theorem ColdWildcardResolvingReports.occurrence_removals_with_frame
+    {mem : memory.Memory UM U P Rows Addr}
+    {now : U64} {limits : Usize × Usize} {u uPre uSized uDrained final : UdpState} {live : UdpLiveCfg}
+    {owed : List (Ab × Option ColdWildcardOccurrence)} {pre post : List ColdWildcardManyDrop}
+    {tracked : List ColdWildcardTracked} {lookups : ColdWildcardLookups}
+    (receipt : ColdWildcardResolvingReports mem now limits u uPre uSized uDrained final live owed pre post tracked lookups)
+    {past : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
+    {report : Option (ColdWildcardOccurrence × fictionet_interface_datagrams.SendRefusal)}
+    (prior : ColdWildcardOccurrenceRun past ledger) (noSize : ColdWildcardLedgerSizeSettled ledger)
+    (aligned : ColdWildcardLedgerAlignment ledger tracked report) :
+    let removed := coldWildcardSyncRemoved tracked pre post
+    ∃ (receipts : List ColdWildcardOccurrenceSyncReceipt)
+        (moves : List ColdWildcardOccurrenceAction) (next : List ColdWildcardLedgerEntry),
+      receipts.map (·.removal) = removed ∧
+      receipts.map (fun r => (r.answer, r.tracked.occ)) = coldWildcardRemovedReports tracked removed ∧
+      moves.filterMap ColdWildcardOccurrenceAction.erase = receipts.flatMap (·.events live) ∧
+      moves.filterMap ColdWildcardOccurrenceAction.terminalId = receipts.map (·.id) ∧
+      ColdWildcardOccurrenceRun (past ++ moves) next ∧ ColdWildcardLedgerSizeSettled next ∧
+      (∀ r ∈ receipts, trackerIndex ledger r.id = r.removal.index ∧
+        ledger[r.id]? = some ⟨r.tracked.occ, .queued r.tracked.pos r.tracked.phase⟩ ∧
+        tracked[r.removal.index]? = some r.tracked ∧ r.answer = r.removal.drain.answer r.tracked.occ.slot ∧
+        next[r.id]? = some ⟨r.tracked.occ, .refused
+          (coldWildcardSyncLedgerReason r.removal.drain (udpSlotLimit limits r.tracked.occ.remote)) r.answer⟩) ∧
+      (∀ id, (∀ r ∈ removed, trackerIndex ledger id ≠ r.index) → next[id]? = ledger[id]?) ∧
+      (∀ id, id ∉ receipts.map (·.id) → next[id]? = ledger[id]?) :=
+  occurrence_sync_fold receipt aligned _ (fun _ h => h) receipt.once prior noSize (fun _ _ _ _ _ _ read => read)
 
 /-- Follow the chronological distinct removal indices from lane 150. A queue
 position is read from the original ledger, not from a payload match or a
@@ -129,9 +165,14 @@ theorem ColdWildcardResolvingReports.occurrence_removals
         ledger[r.id]? = some ⟨r.tracked.occ, .queued r.tracked.pos r.tracked.phase⟩ ∧
         next[r.id]? = some ⟨r.tracked.occ, .refused
           (coldWildcardSyncLedgerReason r.removal.drain (udpSlotLimit limits r.tracked.occ.remote)) r.answer⟩) ∧
-      (∀ id, (∀ r ∈ removed, trackerIndex ledger id ≠ r.index) → next[id]? = ledger[id]?) :=
-  occurrence_sync_fold receipt aligned _ (fun _ h => h) receipt.once prior noSize (fun _ _ _ _ _ _ read => read)
+      (∀ id, (∀ r ∈ removed, trackerIndex ledger id ≠ r.index) → next[id]? = ledger[id]?) := by
+  obtain ⟨receipts, moves, next, order, answers, events, terminals, replay, settled, states, oldFrame, _⟩ :=
+    receipt.occurrence_removals_with_frame prior noSize aligned
+  exact ⟨receipts, moves, next, order, answers, events, terminals, replay, settled, fun r listed => by
+    obtain ⟨rank, originalRead, _, _, after⟩ := states r listed
+    exact ⟨rank, originalRead, after⟩, oldFrame⟩
 
 #print axioms ColdWildcardResolvingReports.occurrence_removals
+#print axioms ColdWildcardResolvingReports.occurrence_removals_with_frame
 
 end StackGlue.Poll
