@@ -116,6 +116,7 @@ structure LoopbackFinSentReadback (before after : LoopbackTcpRow) : Prop where
   una : after.incarnation.send.una = before.incarnation.send.una
   fin : after.incarnation.send.fin = .Sent before.incarnation.send.next
   flightCall : flight.Flight.record_fin eRef eMut before.flight 20#u64 false = ok after.flight
+  retry : after.flight.retry_end = before.flight.retry_end
   r1 : after.incarnation.retrans.r1_advised = before.incarnation.retrans.r1_advised ∨
     after.incarnation.retrans.r1_advised = false
   ackTimer : after.incarnation.timers.ack = seq.FAR
@@ -442,6 +443,10 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
         change flight.Flight.record_fin eRef eMut row.flight 20#u64 false = ok sent9.flight
         rw [flight9, karnFlight]
         exact flightRun
+      retry := by
+        change sent9.flight.retry_end = row.flight.retry_end
+        rw [flight9, karnFlight]
+        exact retryEnd
       r1 := ?_
       ackTimer := ackTimer9
       persist := ?_

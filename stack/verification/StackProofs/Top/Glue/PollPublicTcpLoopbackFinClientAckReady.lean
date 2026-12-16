@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoFourthFifthReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckPredictedTake
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckQuietReadback
 import TcpLayer.Lemmas.Flight.FinHistory
 
 /-! The actual first FIN sender holds the native advancing-ACK inputs. -/
@@ -59,6 +60,7 @@ private theorem cold_sound_first_fin {before sent : LoopbackTcpRow}
 structure LoopbackFirstFinClientAckFields (sent : LoopbackTcpRow) : Prop where
   advancing : LoopbackFinAdvancingAckReady sent
   prediction : LoopbackFinAckPredictionReads sent
+  quietInput : LoopbackFinQuietAckInput sent
   empty : sent.send_buffer.len = 0#usize
   owned : sent.orphaned = false
   reportsPending : sent.reports.pending = false
@@ -110,11 +112,33 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
     rw [Result.ok_injective (record.symm.trans frame.flightCall)] at valid
     exact valid
   have sackLen : first.sent.sacked.len = 0#usize := by rw [frame.row]; exact native.sackedEmpty
+  have mask : first.sent.incarnation.cold_mask = queued.incarnation.cold_mask := by
+    have kept := congrArg (fun row : LoopbackTcpRow => row.incarnation.cold_mask) frame.row
+    exact kept
+  have nativeWarm : first.sent.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    rw [mask, UScalar.val_and, TcpEffect.planNewColdMask_eq]
+    change (echo.receiver.incarnation.cold_mask &&& ~~~conn.COLD_IW).val &&& 25 = 0
+    rw [UScalar.val_and, Nat.and_assoc, show (~~~conn.COLD_IW : U8).val &&& 25 = 17 by rw [conn.COLD_IW_eq]; decide]
+    exact echo.receiverHot
+  have noHold : first.sent.incarnation.ecn.timer_hold = false := by
+    have warm := congrArg UScalar.val nativeWarm
+    rw [UScalar.val_and, TcpEffect.planNewColdMask_eq] at warm
+    change first.sent.incarnation.cold_mask.val &&& 25 = 0 at warm
+    have tx : first.sent.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 := by
+      rw [conn.COLD_TX_val]
+      have keep : first.sent.incarnation.cold_mask.val &&& 25 &&& 1 =
+          first.sent.incarnation.cold_mask.val &&& 1 := by
+        rw [Nat.and_assoc, show (25 : Nat) &&& 1 = 1 by decide]
+      rw [← keep, warm, Nat.zero_and]
+    apply Bool.eq_false_of_not_eq_true
+    intro hold
+    have nativeTx : coldTx first.sent = true := by
+      change first.sent.ecn.timer_hold = true at hold
+      simp [coldTx, hold, Bool.or_assoc]
+    exact cold.1 nativeTx tx
   have hotRx : first.sent.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8 := by
     apply UScalar.eq_of_val_eq
-    have mask : first.sent.incarnation.cold_mask = queued.incarnation.cold_mask := by
-      have kept := congrArg (fun row : LoopbackTcpRow => row.incarnation.cold_mask) frame.row
-      exact kept
     rw [mask, UScalar.val_and, UScalar.val_or]
     rw [client_close_mask client (conn.COLD_RX.val ||| conn.COLD_LIMITED.val)
       (by rw [conn.COLD_IW_eq, conn.COLD_RX_val, conn.COLD_LIMITED_val]; decide)]
@@ -168,6 +192,26 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
       stamps := by rw [frame.row]; exact fields.stamps
       shift := by rw [frame.row]; exact native.sendShift
       now := by rw [frame.row]; exact fields.now }
+    quietInput := {
+      window := by rw [frame.row]; exact native.sendWindow
+      warm := nativeWarm
+      hotRx
+      nonFast := by rw [frame.row]; change echo.receiver.incarnation.congestion.recovery ≠ .Fast
+                    rw [native.recovery]; decide
+      owned := by rw [frame.row]; exact echo.receiverOwned
+      noReports := by rw [frame.row]; exact echo.receiverNoReports
+      reset := by rw [frame.row]; exact fields.reset
+      resend := by rw [frame.row]; exact fields.resend
+      keepAlive := by rw [frame.row]; exact fields.keepAlive
+      retry := frame.retry.trans fields.retry
+      noHold
+      ackOwed := by rw [frame.row]
+      ackTimer := frame.ackTimer
+      persist := frame.persist
+      timeWait := frame.timeWait.trans echo.receiverTimeWait
+      idleTimer := frame.idleTimer.trans echo.receiverIdleTimer
+      wake := first.sentWake
+      idle := by rw [frame.row]; exact fields.idle }
     empty := by rw [frame.row]; exact fields.empty
     owned := by rw [frame.row]; exact echo.receiverOwned
     reportsPending := by rw [frame.row]; exact echo.receiverNoReports
