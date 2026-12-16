@@ -65,7 +65,7 @@ def NativeMixedDeferredCalls.polls {deviceMtu : U32} {before after : State}
 /-- A recorded public poll exposes the native receive, the actual egress loop,
 the emitted frames written back to the device, the closing sweep and the
 returned answer. Other calls carry no poll claim. -/
-def NativeCallRecord.PollGrant {deviceMtu : U32} : NativeCallRecord R MB driver tcp udp deviceMtu → Prop
+def NativeCallRecord.PollObserved {deviceMtu : U32} : NativeCallRecord R MB driver tcp udp deviceMtu → Prop
   | .mixed (before := before) (after := after) call =>
     match call with
     | .poll timestamp answer _ =>
@@ -122,9 +122,9 @@ theorem NativeMixedDeferredCalls.Observations.split {deviceMtu : U32} {before mi
 
 /-- Every recorded public poll in every trace carries its native poll
 observation, read off the recorded native run. -/
-theorem NativeMixedDeferredCalls.pollGrants {deviceMtu : U32} {before after : State}
+theorem NativeMixedDeferredCalls.pollsObserved {deviceMtu : U32} {before after : State}
     (calls : NativeMixedDeferredCalls driver tcp udp deviceMtu before after) :
-    ∀ record ∈ calls.records, record.PollGrant := by
+    ∀ record ∈ calls.records, record.PollObserved := by
   induction calls with
   | nil => intro record mem; cases mem
   | mixed call _ ih =>
@@ -381,7 +381,7 @@ end JoinedHistoryStaging
 #print axioms NativeMixedDeferredCalls.records_append
 #print axioms NativeMixedDeferredCalls.polls_append
 #print axioms NativeMixedDeferredCalls.Observations.split
-#print axioms NativeMixedDeferredCalls.pollGrants
+#print axioms NativeMixedDeferredCalls.pollsObserved
 #print axioms poll_sequence_recorded
 #print axioms JoinedHistorySegment.append_projections
 #print axioms joined_history_segment_of_recorded_calls
