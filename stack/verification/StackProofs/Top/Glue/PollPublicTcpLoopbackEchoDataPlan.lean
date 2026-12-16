@@ -4,6 +4,10 @@ import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanNewText
 import TcpLayer.Effect.Output.SendableUnsent
+import TcpLayer.Effect.Output.Build
+import TcpLayer.Effect.Output.WindowField
+import TcpLayer.Effect.Output.NeedsFullHeader
+import TcpLayer.Effect.Arrive.Offered
 
 /-! # Native warm data plan for the loopback echo -/
 
@@ -98,6 +102,80 @@ theorem loopback_echo_six_bytes_plan
       (.fresh est.sendIssNe est.resend (Or.inl retry) fresh)
   exact (TcpEffect.plan_effect bRef bMut eRef eMut _ _).2 (.opened (Or.inl est.state) openPlan)
 
+/-- Build the exact header and full advertised window for the planned data.
+The reached receive ring is still empty and has space for 8192 bytes. -/
+theorem loopback_echo_six_bytes_build
+    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+    (tx : ring.Ring (alloc.vec.Vec U8)) :
+    let queued := { row with owes := true, send_buffer := tx }
+    let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+    let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+    output.Conn.build bRef bMut eRef eMut queued plan = ok (some built) := by
+  let queued := { row with owes := true, send_buffer := tx }
+  let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+  let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
+  have offered : conn.Conn.window_offered bRef bMut eRef eMut queued = ok 8192#u64 := by
+    have buf : queued.recv_buffer = row.recv_buffer := rfl
+    have read : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
+    have cap : row.recv_buffer.storage.slice.len = 8192#usize :=
+      UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact est.recvBufCap)
+    have room : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := by
+      unfold ring.Ring.room
+      rw [read, Std.bind_ok, cap, est.recvBufLen]
+      obtain ⟨v, run, val⟩ := Library.ok_of_spec
+        (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by scalar_tac))
+      rwa [show v = 8192#usize from UScalar.eq_of_val_eq (by simpa using val)] at run
+    have kept : core.num.U64.saturating_sub queued.incarnation.recv.edge queued.incarnation.recv.next =
+        8192#u64 := UScalar.eq_of_val_eq (by
+      rw [Library.u64_saturating_sub_val]
+      change row.incarnation.recv.edge.val - row.incarnation.recv.next.val = (8192#u64).val
+      rw [est.recvEdge, est.recvNextEq]
+      have val : (8192#u64).val = 8192 := rfl
+      omega)
+    have cast : UScalar.cast .U64 8192#usize = 8192#u64 := UScalar.eq_of_val_eq (by scalar_tac)
+    simp only [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq,
+      TcpEffect.sub0_eq, Std.bind_ok, buf, room, kept, cast, ↓reduceIte]
+  have shift : (8192#u64 >>> 0#u8 : Result U64) = ok 8192#u64 := by
+    obtain ⟨v, run, val, _⟩ := Library.ok_of_spec (U64.ShiftRight_spec 8192#u64 0#u8 (by decide))
+    rwa [show v = 8192#u64 from UScalar.eq_of_val_eq (by simpa using val)] at run
+  have windowField : output.Conn.window_field bRef bMut eRef eMut queued plan.flags = ok 8192#u16 := by
+    have cast : UScalar.cast .U16 8192#u64 = 8192#u16 :=
+      UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
+    have scale : queued.incarnation.agreed.receive_shift = 0#u8 := est.receiveShift
+    rw [← cast]
+    refine (TcpEffect.window_field_effect bRef bMut eRef eMut _ _ _).2
+      (.scaled (by dsimp only [plan]; unfold arrive.ACK arrive.PSH arrive.SYN; decide)
+        offered (by rw [scale]; exact shift) (by rw [TcpEffect.min64_eq]; rfl))
+  have fastHeader : output.Conn.needs_full_header bRef bMut eRef eMut queued plan = ok false := by
+    have cold : queued.incarnation.cold_mask = 0#u8 := est.coldMask
+    rw [TcpEffect.needs_full_header_val, cold]
+    dsimp only [plan]
+    unfold arrive.ACK arrive.PSH arrive.SYN
+    rw [conn.COLD_TX_eq]
+    rfl
+  have stamps : queued.incarnation.agreed.stamps = .Off := est.stampsOff
+  have fastBuilt : output.Built.mk plan
+      (TcpEffect.buildFastHeader queued.incarnation.agreed.stamps) 8192#u16 = built := by
+    rw [stamps]
+    rfl
+  change output.Conn.build bRef bMut eRef eMut queued plan = ok (some built)
+  rw [← fastBuilt]
+  refine (TcpEffect.build_effect bRef bMut eRef eMut _ _ _).2
+    (.fast windowField fastHeader ?_)
+  have cast : UScalar.cast .Usize (6#u64 : U64) = 6#usize := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_eq]
+    change 6 % 2 ^ UScalarTy.Usize.numBits = 6
+    apply Nat.mod_eq_of_lt
+    rcases System.Platform.numBits_eq with width | width <;> simp [UScalarTy.numBits, width]
+  rw [stamps]
+  dsimp only [plan]
+  rw [cast]
+  unfold TcpEffect.buildFastCap
+  decide
+
 #print axioms loopback_echo_six_bytes_plan
+#print axioms loopback_echo_six_bytes_build
 
 end StackGlue.Poll
