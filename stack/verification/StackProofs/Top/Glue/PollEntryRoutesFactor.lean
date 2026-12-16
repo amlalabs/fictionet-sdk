@@ -1,8 +1,8 @@
 import StackProofs.Top.Glue.PollEntryRoutesLinkFactor
-import IpLayer.Effect.Configured
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
+import StackProofs.Top.Glue.PollNativeRetainedConfigureReadback
 
-/-! Unconditional IP-layer preservation and complete 9-stage native
-factorization of `Stack.configure`. -/
+/-! Field preservation through the ordered native stages of `Stack.configure`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
@@ -155,9 +155,10 @@ theorem ip_configured_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
     ip'.host.routes4_len = ip.host.routes4_len ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
     ip'.host.config = ip.host.config ∧ ip'.host.icmp = ip.host.icmp ∧
     ip'.host.six = ip.host.six := by
-  obtain ⟨_, hr⟩ := IpEffect.configured_to_run (StackEffect.Tx.ipMem R MB) ip ip' run
-  rw [hr.outEq]
-  exact ⟨.refl ip, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  unfold Ip.configured at run
+  iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  cases Result.ok_injective run
+  exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private def unpackHold6 {R MB : Usize}
     (t : Config × Array Cidr4 4#usize × Usize × Array Cidr6 4#usize × Usize ×
@@ -283,7 +284,7 @@ theorem ip_configure6_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
       h2.routes4_len = h1.routes4_len ∧ h2.routes6_len = h1.routes6_len ∧
       h2.config.gateway4 = h1.config.gateway4 := by
     split at hh2
-    · unfold Host.revalidate_owed6 at hh2
+    · unfold Host.revalidate_owed at hh2
       obtain ⟨_, _, hh2⟩ := Library.bind_ok_inv hh2
       obtain ⟨⟨_, _, _, _, _, _⟩, _, hh2⟩ := Library.bind_ok_inv hh2
       cases Result.ok_injective hh2
@@ -298,58 +299,11 @@ theorem ip_configure6_keeps {R MB : Usize} {ip ip' : StackDriven.IpState R MB}
     kh2.2.2.2.2.2.1.trans (kh1.2.2.2.2.2.1.trans kh0.2.2.2.2.2.1),
     kh2.2.2.2.2.2.2.trans (congrArg Config.gateway4 (kh1.2.2.2.2.2.2.trans kh0.2.2.2.2.2.2))⟩
 
-/-- Complete 9-stage native witness of `Stack.configure ... = ok (true, out)`. -/
-structure StackConfigureSteps {R MB : Usize}
-    (self : Stack R MB) (addrs4 : Array Cidr4 8#usize) (addrs4_len : Usize)
-    (addrs6 : Array Cidr6 8#usize) (addrs6_len : Usize) (routing : Routing)
-    (out : Stack R MB) where
-  len4 : Usize
-  len6 : Usize
-  s4Slice : Slice Cidr4
-  s6Slice : Slice Cidr6
-  link0 : StackDriven.LinkState
-  host1 : StackHost R MB
-  link1 : StackDriven.LinkState
-  broadcasts1 : Array U32 4#usize
-  broadcastCount : Usize
-  bcastSlice : Slice U32
-  link2 : StackDriven.LinkState
-  link3 : StackDriven.LinkState
-  link4 : StackDriven.LinkState
-  host2 : StackHost R MB
-  ip1 : StackDriven.IpState R MB
-  ip2 : StackDriven.IpState R MB
-  self1 : Stack R MB
-  hLen4 : address_count addrs4_len = ok len4
-  hLen6 : address_count addrs6_len = ok len6
-  hS4 : core.array.Array.index (core.ops.index.IndexSlice
-    (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) addrs4 { «end» := len4 } = ok s4Slice
-  hS6 : core.array.Array.index (core.ops.index.IndexSlice
-    (core.slice.index.SliceIndexRangeToUsizeSlice Cidr6)) addrs6 { «end» := len6 } = ok s6Slice
-  hValid : Ip.addrs_valid (StackEffect.Tx.ipMem R MB) s4Slice s6Slice = ok true
-  hLoop0 : ∃ t0, Stack.configure_loop0 self.link = ok t0 ∧ link0 = unpackLoop0 t0
-  hLoop1 : Stack.configure_loop1 addrs4 len4 { self.ip.host with v4_len := 0#usize }
-    link0 (Array.repeat 4#usize 0#u32) 0#usize 0#usize =
-    ok (host1, link1, broadcasts1, broadcastCount)
-  hBcastSlice : core.array.Array.index (core.ops.index.IndexSlice
-    (core.slice.index.SliceIndexRangeToUsizeSlice U32)) broadcasts1 { «end» := broadcastCount } =
-    ok bcastSlice
-  hBcast : Link.set_ipv4_broadcasts StackEffect.Tx.linkMem link1 bcastSlice = ok link2
-  hLoop2 : Stack.configure_loop2 addrs6 self.last_now len6 link2 0#usize = ok link3
-  hLoop3 : ∃ t3, Stack.configure_loop3 addrs6 self.last_now len6 link3 0#usize = ok t3 ∧
-    link4 = unpackLoop3 t3
-  hRoutes : install_routes
-    { host1 with config := { host1.config with gateway4 := routing.gateway4 } } routing = ok host2
-  hConfigured : Ip.configured (StackEffect.Tx.ipMem R MB) { self.ip with host := host2 } = ok ip1
-  hConfigure6 : Ip.configure6 (StackEffect.Tx.ipMem R MB) ip1 self.last_now s6Slice
-    routing.gateway6 = ok ip2
-  hCopied : Stack.copied { self with link := link4, ip := ip2 } = ok self1
-  hSyncDue : Stack.sync_link_due self1 = ok out
-  hLinkEq : out.link = link4
-  hIpEq : out.ip = ip2
+/-- The native stages of an accepted configuration, in their execution order. -/
+abbrev StackConfigureSteps := @NativeStackConfigureStages
 
-/-- Exact 9-stage native factorization of `Stack.configure ... = ok (true, out)`
-together with unconditional medium, clock, deferral, and failure-queue preservation. -/
+/-- The actual native configuration stages together with the link and IP fields,
+turn, and clock preserved across the successful call. -/
 theorem stack_configure_factor {R MB : Usize}
     {self out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
     {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : Routing}
@@ -357,62 +311,56 @@ theorem stack_configure_factor {R MB : Usize}
     Nonempty (StackConfigureSteps self addrs4 addrs4_len addrs6 addrs6_len routing out) ∧
     LinkConfigStable self.link out.link ∧ IpConfigStable self.ip out.ip ∧
     out.turn = self.turn ∧ out.last_now = self.last_now := by
-  unfold Stack.configure at hcfg
-  obtain ⟨len4, hLen4, hcfg⟩ := Library.bind_ok_inv hcfg
-  obtain ⟨len6, hLen6, hcfg⟩ := Library.bind_ok_inv hcfg
-  obtain ⟨s4Slice, hS4, hcfg⟩ := Library.bind_ok_inv hcfg
-  obtain ⟨s6Slice, hS6, hcfg⟩ := Library.bind_ok_inv hcfg
-  obtain ⟨valid, hValid, hcfg⟩ := Library.bind_ok_inv hcfg
-  cases valid with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hcfg
-    cases hcfg.1
-  | true =>
-    simp only [↓reduceIte] at hcfg
-    obtain ⟨t0, hLoop0, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨⟨host1, link1, broadcasts1, broadcastCount⟩, hLoop1, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨bcastSlice, hBcastSlice, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨link2, hBcast, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨link3, hLoop2, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨t3, hLoop3, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨host2, hRoutes, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨ip1, hConfigured, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨s6Slice', hS6', hcfg⟩ := Library.bind_ok_inv hcfg
-    rw [hS6, ok.injEq] at hS6'; subst hS6'
-    obtain ⟨ip2, hConfigure6, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨self1, hCopied, hcfg⟩ := Library.bind_ok_inv hcfg
-    obtain ⟨self2, hSyncDue, hcfg⟩ := Library.bind_ok_inv hcfg
-    have hOutEq : self2 = out := (Prod.mk.inj (Result.ok_injective hcfg)).2
-    subst self2
-    obtain ⟨hlCop, hipCop, hTurnCop, hNowCop, _, _⟩ := copied_preserves_layers hCopied
-    have hSyncEq : out.link = self1.link ∧ out.ip = self1.ip ∧
-        out.turn = self1.turn ∧ out.last_now = self1.last_now := by
-      rw [StackEffect.sync_link_due_eq] at hSyncDue
-      split at hSyncDue <;> (cases Result.ok_injective hSyncDue; exact ⟨rfl, rfl, rfl, rfl⟩)
-    have hLinkEq : out.link = unpackLoop3 t3 := hSyncEq.1.trans hlCop
-    have hIpEq : out.ip = ip2 := hSyncEq.2.1.trans hipCop
-    have hLinkStable : LinkConfigStable self.link out.link := by
-      rw [hLinkEq]
-      exact (configure_loop0_keeps hLoop0).1.trans <|
-        (configure_loop1_keeps hLoop1).1.trans <|
-        (set_ipv4_broadcasts_keeps hBcast).1.trans <|
-        (configure_loop2_keeps hLoop2).1.trans (configure_loop3_keeps hLoop3).1
-    have hIpStable : IpConfigStable self.ip out.ip := by
-      rw [hIpEq]
-      have k1 := configure_loop1_keeps hLoop1
-      have kR := install_routes_keeps hRoutes
-      have kC := ip_configured_keeps hConfigured
-      have k6 := ip_configure6_keeps hConfigure6
-      have k12 : IpConfigStable self.ip { self.ip with host := host2 } :=
-        ⟨rfl, rfl, rfl, rfl, kR.1.trans k1.2.2.2.2.2.2.1, kR.2.1.trans k1.2.2.2.2.2.2.2.1⟩
-      exact k12.trans (kC.1.trans k6.1)
-    exact ⟨⟨{
-      len4, len6, s4Slice, s6Slice, link0 := unpackLoop0 t0, host1, link1, broadcasts1,
-      broadcastCount, bcastSlice, link2, link3, link4 := unpackLoop3 t3, host2, ip1, ip2, self1,
-      hLen4, hLen6, hS4, hS6, hValid, hLoop0 := ⟨t0, hLoop0, rfl⟩, hLoop1, hBcastSlice, hBcast,
-      hLoop2, hLoop3 := ⟨t3, hLoop3, rfl⟩, hRoutes, hConfigured, hConfigure6, hCopied, hSyncDue,
-      hLinkEq, hIpEq }⟩,
-      hLinkStable, hIpStable, hSyncEq.2.2.1.trans hTurnCop, hSyncEq.2.2.2.trans hNowCop⟩
+  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
+  obtain ⟨linkEq, ipEq, clockEq, turnEq⟩ := stages.returned_layers
+  obtain ⟨cleared, clear, clearedEq⟩ := stages.clearV4
+  obtain ⟨withdrawn, withdraw, withdrawnEq⟩ := stages.withdraw6
+  have clearStable : LinkConfigStable self.link stages.linkCleared := by
+    rw [clearedEq]
+    exact (configure_loop0_keeps clear).1
+  have withdrawStable : LinkConfigStable stages.withBroadcasts stages.linkWithdrawn := by
+    rw [withdrawnEq]
+    exact (configure_loop2_keeps withdraw).1
+  have linkStable : LinkConfigStable self.link out.link := by
+    rw [linkEq]
+    exact clearStable.trans <| (configure_loop1_keeps stages.address4).1.trans <|
+      (set_ipv4_broadcasts_keeps stages.setBroadcasts).1.trans <|
+      withdrawStable.trans (configure_loop3_keeps stages.install6).1
+  have take := native_configure_take_redirect4_readback
+    (before := self) (after := { self with ip := { self.ip with host := stages.hostTaken } }) stages.takeRedirect
+  have takenStable : stages.hostTaken.now = self.ip.host.now ∧
+      stages.hostTaken.acquiring4 = self.ip.host.acquiring4 := by
+    rcases take with ⟨_, _, same⟩ | ⟨_, same, _⟩ <;>
+      (have nowEq := congrArg Host.now same
+       have acqEq := congrArg Host.acquiring4 same
+       exact ⟨nowEq, acqEq⟩)
+  have v4 := configure_loop1_keeps stages.address4
+  have routes := install_routes_keeps stages.routes
+  have routedStable : IpConfigStable self.ip { self.ip with host := stages.routed } :=
+    ⟨rfl, rfl, rfl, rfl, routes.1.trans (v4.2.2.2.2.2.2.1.trans takenStable.1),
+      routes.2.1.trans (v4.2.2.2.2.2.2.2.1.trans takenStable.2)⟩
+  have configuredStable := (ip_configured_keeps stages.configureIp).1
+  have keep := native_configure_keep_redirect4_readback
+    (before := { self with ip := stages.configured })
+    (after := { self with ip := { stages.configured with host := stages.keptRedirect } }) stages.keepRedirect
+  have keptStable : IpConfigStable stages.configured { stages.configured with host := stages.keptRedirect } := by
+    rcases keep with same | ⟨_, _, _, _, _, _, same⟩ <;>
+      (have nowEq := congrArg Host.now same
+       have acqEq := congrArg Host.acquiring4 same
+       exact ⟨rfl, rfl, rfl, rfl, nowEq, acqEq⟩)
+  have recheck := native_revalidate_owed_host_frame
+    (before := { self with ip := { stages.configured with host := stages.keptRedirect } })
+    (after := { self with ip := { stages.configured with host := stages.recheckedV4 } }) stages.recheckV4
+  have recheckedStable : IpConfigStable { stages.configured with host := stages.keptRedirect }
+      { stages.configured with host := stages.recheckedV4 } := by
+    have nowEq := congrArg Host.now recheck
+    have acqEq := congrArg Host.acquiring4 recheck
+    exact ⟨rfl, rfl, rfl, rfl, nowEq, acqEq⟩
+  have ipStable : IpConfigStable self.ip out.ip := by
+    rw [ipEq]
+    exact routedStable.trans <| configuredStable.trans <| keptStable.trans <|
+      recheckedStable.trans (ip_configure6_keeps stages.configure6).1
+  exact ⟨⟨stages⟩, linkStable, ipStable, turnEq, clockEq⟩
 
 #print axioms install_routes_keeps
 #print axioms ip_configured_keeps
