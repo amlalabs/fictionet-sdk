@@ -22,8 +22,8 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-/-- The correspondence for each exact native step result. A TCP step can
-change UDP state through the lower stack, so it supplies its own receipt. -/
+/-- The correspondence at each exact native step result, used to build
+ordered evidence through both finite transport turn runs. -/
 structure ColdWildcardEgressTransportLaws
     (driver : device.Device D) (now : time.Instant)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
