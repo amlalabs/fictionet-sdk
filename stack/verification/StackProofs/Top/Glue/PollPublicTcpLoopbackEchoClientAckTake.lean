@@ -25,7 +25,7 @@ private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnIns
 
 /-- The native take of the server's pure advancing ACK on client row 1, with
 the written row's receive fields for the server's next six-byte data. -/
-theorem loopback_echo_client_take_ack
+theorem loopback_echo_client_take_ack_with_reply_fields
     {serverPort clientPort : U16} {clientSeq endSeq serverSeq : U64}
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (cf : LoopbackEchoClientAckRowFields client clientPort serverPort clientSeq endSeq serverSeq)
@@ -48,13 +48,14 @@ theorem loopback_echo_client_take_ack
       clientAcked.owes = false ∧ 0#u64 < clientAcked.incarnation.timers.wake ∧
       clientAcked.incarnation.send.una = endSeq ∧ clientAcked.incarnation.send.next = endSeq ∧
       clientAcked.incarnation.send.max = endSeq ∧ clientAcked.send_buffer.len = 0#usize ∧
-      LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort endSeq serverSeq 8186#u16 := by
+      LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort endSeq serverSeq 8186#u16 ∧
+      (LoopbackEchoClientReplyBeforeAck client → LoopbackEchoClientReplyAfterAck clientAcked) := by
   let net : fictionet_proto_tcp.segment.Network :=
     .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   obtain ⟨put, selected, putEq⟩ := loopbackTcpRowsOf_row_mut1 server client extra
   rw [← rows] at selected
-  obtain ⟨acked, predicted, receive, next, sendLen, _, _, owes, wake⟩ :=
-    loopback_echo_client_predict_ack client cf host 1#usize put selected bytes pos ack wire
+  obtain ⟨acked, predicted, receive, next, sendLen, _, _, owes, wake, reply⟩ :=
+    loopback_echo_client_predict_ack_with_reply_fields client cf host 1#usize put selected bytes pos ack wire
       posWire ackWire
   obtain ⟨n, count⟩ : ∃ n, tcpRows.count host.rows = ok n := by
     rw [rows]; exact ⟨_, loopbackTcpRowsOf_count _ _ _⟩
@@ -70,7 +71,7 @@ theorem loopback_echo_client_take_ack
     net serverPort clientPort 1#usize (.Row 1#usize)
   have result := TcpLayerFlow.afterPredicted_flows filed
   refine ⟨acked, host'.flows, ?_, ?_, owes, wake, receive.sendUna, next, receive.sendMax,
-    sendLen, receive⟩
+    sendLen, receive, reply⟩
   rotate_left
   · intro i found
     have after := filed
@@ -103,6 +104,38 @@ theorem loopback_echo_client_take_ack
   simp only [predicted, Std.bind_ok, Std.uncurry_apply_pair]
   rw [filed, Std.bind_ok, result]
   simp only [written, putEq]
+
+/-- Project the original native row-1 take. -/
+theorem loopback_echo_client_take_ack
+    {serverPort clientPort : U16} {clientSeq endSeq serverSeq : U64}
+    (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (cf : LoopbackEchoClientAckRowFields client clientPort serverPort clientSeq endSeq serverSeq)
+    (serverLocal : server.incarnation.ends.local_port = serverPort)
+    (portsNe : serverPort ≠ clientPort)
+    (listen : ∀ r, extra = some r → r.incarnation.state = .Listen)
+    (host : AppVecTcpHost) (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (clock : host.clock = 0#u64) (cookie : host.cookie_sent_at = none)
+    (bytes : Slice U8) (pos ack : U32)
+    (posWire : seq.wire serverSeq = ok pos) (ackWire : seq.wire endSeq = ok ack)
+    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack 8186#u16) :
+    ∃ (clientAcked : LoopbackTcpRow) (flows : _),
+      Tcp.take_with_mtu vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+          bytes .Taken false 0#u64 host.device_mtu =
+        ok (.Row 1#usize, { host with
+          rows := loopbackTcpRowsOf server clientAcked extra
+          flows := flows }) ∧
+      (∀ i, Tcp.find_filed vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+          serverPort clientPort = ok (some i) → flows = host.flows) ∧
+      clientAcked.owes = false ∧ 0#u64 < clientAcked.incarnation.timers.wake ∧
+      clientAcked.incarnation.send.una = endSeq ∧ clientAcked.incarnation.send.next = endSeq ∧
+      clientAcked.incarnation.send.max = endSeq ∧ clientAcked.send_buffer.len = 0#usize ∧
+      LoopbackEchoReceiveRowFieldsAt clientAcked clientPort serverPort endSeq serverSeq 8186#u16 := by
+  obtain ⟨acked, flows, take, same, owes, wake, una, next, max, empty, receive, _⟩ :=
+    loopback_echo_client_take_ack_with_reply_fields server client extra cf serverLocal
+      portsNe listen host rows clock cookie bytes pos ack posWire ackWire wire
+  exact ⟨acked, flows, take, same, owes, wake, una, next, max, empty, receive⟩
+
+#print axioms loopback_echo_client_take_ack_with_reply_fields
 
 #print axioms loopback_echo_client_take_ack
 

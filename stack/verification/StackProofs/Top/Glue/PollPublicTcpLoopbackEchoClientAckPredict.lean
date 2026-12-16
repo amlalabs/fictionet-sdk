@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Arrive.AdvanceUnaHotFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientAckFields
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckWire
 import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
@@ -92,7 +93,7 @@ def loopbackClientAckInput (pre : LoopbackTcpRow) : LoopbackTcpRow :=
         max_window := if 8186#u64 > pre.incarnation.send.max_window then 8186#u64
           else pre.incarnation.send.max_window } } }
 
-theorem loopback_echo_client_predict_ack
+theorem loopback_echo_client_predict_ack_with_reply_fields
     {localPort remotePort : U16} {sendSeq endSeq recvNext : U64} (pre : LoopbackTcpRow)
     (cf : LoopbackEchoClientAckRowFields pre localPort remotePort sendSeq endSeq recvNext)
     (host : AppVecTcpHost) (at_ : Usize) (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
@@ -107,7 +108,8 @@ theorem loopback_echo_client_predict_ack
       LoopbackEchoReceiveRowFieldsAt acked localPort remotePort endSeq recvNext 8186#u16 ∧
       acked.incarnation.send.next = endSeq ∧ acked.send_buffer.len = 0#usize ∧
       acked.incarnation.ack_owed = false ∧ acked.incarnation.resend = .No ∧
-      acked.owes = false ∧ 0#u64 < acked.incarnation.timers.wake := by
+      acked.owes = false ∧ 0#u64 < acked.incarnation.timers.wake ∧
+      (LoopbackEchoClientReplyBeforeAck pre → LoopbackEchoClientReplyAfterAck acked) := by
   let net : fictionet_proto_tcp.segment.Network :=
     .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   have size := wire.size
@@ -242,7 +244,7 @@ theorem loopback_echo_client_predict_ack
   obtain ⟨adv, advInner, advState, advFlight, advAckOwed, _, _, advIdle, advKeepOwed, _, _, _, _, _,
       advNow, _, _, _, advEnds, advTxBase, advTxMax, advAgreed, advAckT, advTwT, advPersistT, advIdleT,
       advWake, advIss, advUna, advNext, advMax, advWindow, _, _, _, advFin, _, _, advLen, _, advRecv,
-      _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, advSettings, _⟩ :=
+      _, _, _, _, _, _, _, _, advReset, _, _, _, _, _, _, _, _, advSettings, _⟩ :=
     TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec bRef bMut eRef eMut
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
       cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
@@ -303,38 +305,99 @@ theorem loopback_echo_client_predict_ack
     (fun _ => false) false false adv (by simp only [↓reduceIte, wire.segStamps]; exact advInner)
   have keepAlive := TcpLayerTopDataGeneralPredictedRxw.advance_una_keeps_keep_alive bRef bMut eRef eMut
     _ _ _ _ advRun
-  have advOwes : adv.owes = false := by
+  have control : adv.owes = false ∧ adv.flight = pre.flight := by
     obtain ⟨_, pending, _, _, acknowledged, owes⟩ := advFlight.updates
     have idleRetry : flight.Flight.acknowledge eRef eMut c.flight endSeq = ok (false, c.flight) := by
       change flight.Flight.acknowledge eRef eMut pre.flight endSeq = ok (false, pre.flight)
       unfold flight.Flight.acknowledge flight.Flight.has_retry
       simp only [cf.noPathRetry, bne_self_eq_false, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
     rw [idleRetry] at acknowledged
-    cases (Prod.mk.inj (Library.ok_inj acknowledged)).1
-    rw [owes]; exact cf.owes
-  have advWakeLater : 0#u64 < adv.incarnation.timers.wake := by
+    have same := Prod.mk.inj (Library.ok_inj acknowledged)
+    cases same.1
+    exact ⟨owes.trans cf.owes, same.2.symm⟩
+  have far : adv.incarnation.timers.retransmit = seq.FAR := by
+    obtain ⟨row, rowRun, _, _, _, retransmit, _⟩ :=
+      TcpLayerTopCloseArriveUnaSpec.advance_una_inner_keeps_recovery_point bRef bMut eRef eMut
+        (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
+        cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
+        cf.congestion cf.rttConfig cf.rtt usizeRoom
+    have same := Result.ok_injective (advInner.symm.trans rowRun)
+    rw [same]
+    exact retransmit (by change endSeq = pre.incarnation.send.max; rw [cf.sendMax]) cf.timerHold
+  have wake : adv.incarnation.timers.wake = seq.FAR ∨
+      adv.incarnation.timers = pre.incarnation.timers := by
     rcases advWake with wake | same
-    · obtain ⟨row, rowRun, _, _, _, retransmit, _⟩ :=
-        TcpLayerTopCloseArriveUnaSpec.advance_una_inner_keeps_recovery_point bRef bMut eRef eMut
-          (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
-          cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
-          cf.congestion cf.rttConfig cf.rtt
-          usizeRoom
-      rw [advInner] at rowRun
-      cases Library.ok_inj rowRun
-      have far := retransmit (by change endSeq = pre.incarnation.send.max; rw [cf.sendMax])
-        cf.timerHold
+    · left
       have a : adv.incarnation.timers.ack = seq.FAR := advAckT.trans cf.ackTimer
       have t : adv.incarnation.timers.time_wait = seq.FAR := advTwT.trans cf.timeWaitTimer
       have q : adv.incarnation.timers.persist = seq.FAR := advPersistT.trans cf.persistTimer
       have i : adv.incarnation.timers.idle = seq.FAR := advIdleT.trans cf.idleTimer
-      rw [far, a, t, q, i] at wake
-      have farVal : seq.FAR.val = 18446744073709551615 := by unfold seq.FAR; rfl
-      rw [farVal, Nat.min_self, Nat.min_self, Nat.min_self, Nat.min_self] at wake
-      change (0#u64 : U64).val < adv.incarnation.timers.wake.val
-      rw [wake]; decide
-    · rw [same]; exact cf.wakeLater
-  refine ⟨_, rfl, ?_, rfl, advLenZero, rfl, rfl, advOwes, advWakeLater⟩
+      rw [far, a, t, q, i, Nat.min_self, Nat.min_self, Nat.min_self, Nat.min_self] at wake
+      exact UScalar.eq_of_val_eq wake
+    · exact Or.inr same
+  have advWakeLater : 0#u64 < adv.incarnation.timers.wake := by
+    rcases wake with farWake | same
+    · rw [farWake, show seq.FAR = 18446744073709551615#u64 by unfold seq.FAR; rfl]
+      decide
+    · rw [same]
+      exact cf.wakeLater
+  have reply (before : LoopbackEchoClientReplyBeforeAck pre) :
+      let finished := { adv with incarnation := { adv.incarnation with
+        ack_owed := false, resend := .No, keep_alive_owed := .No,
+        agreed := { adv.incarnation.agreed with stamps := .Off },
+        send := { adv.incarnation.send with una := endSeq, next := endSeq, window := 8186#u64, wl1, wl2 } } }
+      LoopbackEchoClientReplyAfterAck finished := by
+    have wakeFar : adv.incarnation.timers.wake = seq.FAR := by
+      rcases wake with known | same
+      · exact known
+      · exfalso
+        apply before.retransmitActive
+        rw [← same]
+        exact far
+    have kept := (TcpEffect.advance_una_inner_hot_fields bRef bMut eRef eMut advInner cf.coldHot
+      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [cf.congNone]; decide)).1
+    obtain ⟨ownerRow, ownerRun, _, owner⟩ :=
+      TcpLayerTopCloseArriveUnaSpec.advance_una_inner_host_frame bRef bMut eRef eMut
+        (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) c endSeq none false
+        cf.cold cf.sendRing cf.flight cf.sacked cf.issCycle issHi unaGe unaLt ackLe maxLim
+        cf.congestion cf.rttConfig cf.rtt usizeRoom
+    have ownerEq := Result.ok_injective (advInner.symm.trans ownerRun)
+    refine {
+      past := issNe
+      drained := rfl
+      empty := advLenZero
+      keepAlive := rfl
+      resend := rfl
+      retry := by change adv.flight.retry_end = _; rw [control.2]; exact cf.noPathRetry
+      reset := advReset.trans before.reset
+      ackTimer := advAckT.trans cf.ackTimer
+      persistTimer := advPersistT.trans cf.persistTimer
+      wake := wakeFar
+      receiveShift := by change adv.incarnation.agreed.receive_shift = _; rw [advAgreed]; exact before.receiveShift
+      sendMss := by change adv.incarnation.agreed.send_mss = _; rw [advAgreed]; exact before.sendMss
+      coldTxClear := ?_
+      coldRxClear := ?_
+      owned := by change adv.orphaned = false; rw [ownerEq, owner]; exact before.owned }
+    · apply UScalar.eq_of_val_eq
+      change (adv.incarnation.cold_mask &&& conn.COLD_TX).val = _
+      rw [UScalar.val_and]
+      have clear := congrArg UScalar.val before.coldTxClear
+      rw [UScalar.val_and] at clear
+      exact (kept conn.COLD_TX.val (by rw [conn.COLD_TX_val, conn.COLD_IW_val]; decide)).trans clear
+    · apply UScalar.eq_of_val_eq
+      change (adv.incarnation.cold_mask &&& conn.COLD_RX).val = _
+      rw [UScalar.val_and]
+      have clear := congrArg UScalar.val cf.coldHot
+      rw [UScalar.val_and, UScalar.val_or, conn.COLD_RX_val, conn.COLD_LIMITED_val] at clear
+      change pre.incarnation.cold_mask.val &&& 18 = 0 at clear
+      have rx : pre.incarnation.cold_mask.val &&& conn.COLD_RX.val = 0 := by
+        rw [conn.COLD_RX_val]
+        have slice : pre.incarnation.cold_mask.val &&& 18 &&& 2 =
+            pre.incarnation.cold_mask.val &&& 2 := by
+          rw [Nat.and_assoc, show (18 : Nat) &&& 2 = 2 by decide]
+        rw [← slice, clear, Nat.zero_and]
+      exact (kept conn.COLD_RX.val (by rw [conn.COLD_RX_val, conn.COLD_IW_val]; decide)).trans rx
+  refine ⟨_, rfl, ?_, rfl, advLenZero, rfl, rfl, control.1, advWakeLater, reply⟩
   exact {
     state := advState.trans cf.state
     now := advNow.trans cf.now
@@ -368,5 +431,28 @@ theorem loopback_echo_client_predict_ack
   case lit =>
     unfold loopbackClientAckInput
     rw [← cf.state, ← cf.idle, ← cf.keepAliveFar, ← cf.sendFin, ← cf.stampsOff]
+
+/-- Project the original native client predicted ACK result. -/
+theorem loopback_echo_client_predict_ack
+    {localPort remotePort : U16} {sendSeq endSeq recvNext : U64} (pre : LoopbackTcpRow)
+    (cf : LoopbackEchoClientAckRowFields pre localPort remotePort sendSeq endSeq recvNext)
+    (host : AppVecTcpHost) (at_ : Usize) (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
+    (selected : tcpRows.row_mut host.rows at_ = ok (some pre, put))
+    (bytes : Slice U8) (pos ack : U32)
+    (wire : LoopbackFinalAckWireFields bytes localPort remotePort pos ack 8186#u16)
+    (posWire : seq.wire recvNext = ok pos) (ackWire : seq.wire endSeq = ok ack) :
+    ∃ acked : LoopbackTcpRow,
+      Tcp.take_predicted vecTcpMemory host at_ bytes pos ack wire.offsetFlagsWindowWord
+          wire.checksumWord 5#usize 20#usize arrive.ACK 8186#u16 0#u64 =
+        ok (some (.Row at_), { host with rows := put (some acked) }) ∧
+      LoopbackEchoReceiveRowFieldsAt acked localPort remotePort endSeq recvNext 8186#u16 ∧
+      acked.incarnation.send.next = endSeq ∧ acked.send_buffer.len = 0#usize ∧
+      acked.incarnation.ack_owed = false ∧ acked.incarnation.resend = .No ∧
+      acked.owes = false ∧ 0#u64 < acked.incarnation.timers.wake := by
+  obtain ⟨acked, take, fields, next, empty, ackOwed, resend, owes, wake, _⟩ :=
+    loopback_echo_client_predict_ack_with_reply_fields pre cf host at_ put selected bytes pos ack wire posWire ackWire
+  exact ⟨acked, take, fields, next, empty, ackOwed, resend, owes, wake⟩
+
+#print axioms loopback_echo_client_predict_ack_with_reply_fields
 
 end StackGlue.Poll

@@ -73,4 +73,31 @@ structure LoopbackEchoClientAckRowFields (row : LoopbackTcpRow)
   rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
   rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
 
+/-- Facts on the actually sent client row needed for its later pure reply ACK. -/
+structure LoopbackEchoClientReplyBeforeAck (row : LoopbackTcpRow) : Prop where
+  retransmitActive : row.incarnation.timers.retransmit ≠ seq.FAR
+  coldTxClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  receiveShift : row.incarnation.agreed.receive_shift = 0#u8
+  sendMss : row.incarnation.agreed.send_mss = 1460#u64
+  reset : row.reset = .None
+  owned : row.orphaned = false
+
+/-- Exact native bookkeeping after the server ACK drains the sent request. -/
+structure LoopbackEchoClientReplyAfterAck (row : LoopbackTcpRow) : Prop where
+  past : row.incarnation.send.next ≠ row.incarnation.send.iss
+  drained : row.incarnation.send.next = row.incarnation.send.una
+  empty : row.send_buffer.len = 0#usize
+  keepAlive : row.incarnation.keep_alive_owed = .No
+  resend : row.incarnation.resend = .No
+  retry : row.flight.retry_end = 0#u64
+  reset : row.reset = .None
+  ackTimer : row.incarnation.timers.ack = seq.FAR
+  persistTimer : row.incarnation.timers.persist = seq.FAR
+  wake : row.incarnation.timers.wake = seq.FAR
+  receiveShift : row.incarnation.agreed.receive_shift = 0#u8
+  sendMss : row.incarnation.agreed.send_mss = 1460#u64
+  coldTxClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
+  coldRxClear : row.incarnation.cold_mask &&& conn.COLD_RX = 0#u8
+  owned : row.orphaned = false
+
 end StackGlue.Poll
