@@ -204,7 +204,6 @@ theorem ipNativeCapEvolvedRel_notice_parameters
     obtain ⟨s2, post⟩ := apply6_static_trunc_spec
       { s with host := { host with six := six1 } } (callNow now) r6
       hinv1.shadowInv.memLaws hinv1.sixLen hinv1.sixValid hinv1.shadowInv.routes6Take
-      ((congrArg Config.any_ip hinv1.shadowInv.cfgEq).trans hinv1.shadowInv.anyIpOff)
       q'.owed hinv1.shadowInv.owed hinv1.shadowInv.icmpCountHalf
     have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 := by
       unfold Ip.router6; have hb : (host.six.router != p_.router) = true := by simpa using hsame
@@ -285,7 +284,6 @@ private theorem ipNativeCapEvolvedAt_address_changed
     atSt.inv.shadowInv.memLaws (by rw [hlen]; exact atSt.inv.sixLen)
     (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact atSt.inv.sixValid)
     atSt.inv.shadowInv.routes6Take
-    ((congrArg Config.any_ip atSt.inv.shadowInv.cfgEq).trans atSt.inv.shadowInv.anyIpOff)
     st.q.owed atSt.inv.shadowInv.owed atSt.inv.shadowInv.icmpCountHalf
   have h6 := hRun s2 post.run
   let rep := RfcFormIpReading.ipAddressReportOf r_

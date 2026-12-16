@@ -84,7 +84,6 @@ theorem ipNativeUnifiedRel_notice_parameters
     obtain ⟨s2, post⟩ := apply6_static_trunc_spec
       { s with host := { host with six := six1 } } (callNow now) r6
       inv1.shadowRouted.memLaws inv1.sixLen inv1.sixValid inv1.shadowRouted.routes6Take
-      ((congrArg Config.any_ip inv1.shadowRouted.cfgEq).trans inv1.shadowRouted.anyIpOff)
       q'.owed inv1.shadowRouted.owed inv1.shadowRouted.icmpCountHalf
     have router : Ip.router6 (ipMem R MB) { s with host := host } (callNow now) p_.router = ok s2 := by
       unfold Ip.router6
