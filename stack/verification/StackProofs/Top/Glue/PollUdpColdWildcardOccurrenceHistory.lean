@@ -187,7 +187,7 @@ private theorem ColdWildcardOccurrenceMove.source_open
     before.terminal = false := by
   cases move <;> rfl
 
-private theorem ColdWildcardOccurrenceStep.keeps_terminal
+theorem ColdWildcardOccurrenceStep.keeps_terminal
     {before after : List ColdWildcardLedgerEntry} {action : ColdWildcardOccurrenceAction}
     (step : ColdWildcardOccurrenceStep before action after)
     {id : Nat} {entry : ColdWildcardLedgerEntry}

@@ -100,6 +100,26 @@ private theorem continue_after_head (cfg : Cfg) (slot : Usize)
   obtain ⟨moves, quiet, nonterminal, reached⟩ := apply_after_head cfg slot (earlier := []) ledger (by simpa using past)
   exact ⟨moves, quiet, nonterminal, by simpa using reached, aligned_after_head cfg slot aligned⟩
 
+/-- Follow the real after-head check while retaining readback of every
+already completed ledger entry at its original identifier. -/
+theorem ColdWildcardOccurrenceRun.after_quiet_head (cfg : Cfg) (slot : Usize)
+    {history : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
+    {tracked : List ColdWildcardTracked} (past : ColdWildcardOccurrenceRun history ledger)
+    (aligned : ColdWildcardLedgerAlignment ledger tracked none) :
+    ∃ moves next, moves.filterMap ColdWildcardOccurrenceAction.erase = [] ∧
+      moves.filterMap ColdWildcardOccurrenceAction.terminalId = [] ∧
+      ColdWildcardOccurrenceRun (history ++ moves) next ∧
+      ColdWildcardLedgerAlignment next (tracked.map (·.afterHead cfg slot)) none ∧
+      (∀ (id : Nat) (entry : ColdWildcardLedgerEntry),
+        ledger[id]? = some entry → entry.disposition.terminal = true → next[id]? = some entry) := by
+  obtain ⟨moves, silent, noTerminal, reached, next⟩ := continue_after_head cfg slot past aligned
+  refine ⟨moves, _, silent, noTerminal, reached, next, ?_⟩
+  intro id entry read closed
+  rw [List.getElem?_map, read]
+  by_cases same : entry.occurrence.slot = slot
+  · cases h : entry.disposition <;> simp_all [afterHead, ColdWildcardDisposition.terminal]
+  · simp [afterHead, same]
+
 /-- All literal quiet pull outcomes extend the occurrence ledger. Only the
 native wildcard size rejection contributes a wildcard terminal ID; ordinary
 size and source refusals remain in the retained ordinary history. -/
