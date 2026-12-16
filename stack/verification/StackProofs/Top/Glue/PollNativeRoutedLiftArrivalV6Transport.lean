@@ -21,29 +21,22 @@ variable {R MB : Usize}
 private theorem transportBind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (run : x = ok a) (rest : f a = r) : (do let y ← x; f y) = r := by rw [run, bind_ok, rest]
 
-/-- Native IPv6 arrival passes the exact trimmed ordinary transport
-datagram up without changing IP after the route clock prelude. -/
-theorem native_v6_arrive_transport_routed
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (p : Slice U8) (mc : Bool)
-    (header : fictionet_proto_ip.ipv6.Packet) (pr : U8) (offset : Usize)
-    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))
-    (tail : header.tail = .Upper pr offset) (bound : header.end.val ≤ U32.max)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
-    (transport : pr.val ≠ 58) :
-    let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
-    ∃ u record, v6.arrive (ipMem R MB) s now link p = ok (.Up u, s) ∧
-      V6TransportPost { c with mtu := 1280#usize } e4 e6 g4 g6 header pr offset link p u record ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) mc (.transport pr.val record)) q := by
-  dsimp only
-  let cfg := hostOf c e4 e6 g4 g6
-  let c1280 : Config := { c with mtu := 1280#usize }
-  let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
-  let mem := ipMem R MB
-  have cfgOk : ConfigOk c1280 e4 e6 g4 g6 := inv.cfgOk.toConfigOkWithMtu1280
+/-- A successful native IPv6 decode gives the exact walked terminal, fixed
+header endpoints, packet limit and well-formed input. -/
+theorem native_v6_decode_ok_readback (p : Slice U8) (header : fictionet_proto_ip.ipv6.Packet)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
+      ok (.Ok header)) :
+    WellFormed6 (wire p.val) ∧
+    header.end.val = limit6 (wire p.val) ∧ header.end.val ≤ p.length ∧
+    header.source.val = v6Src (wire p.val) ∧ header.destination.val = v6Dst (wire p.val) ∧
+    ¬ (v6PayloadLength (wire p.val) = 0 ∧ v6NextHeader (wire p.val) = nhHopByHop ∧
+      v6ValidJumboField (wire p.val) = none) ∧
+    (ipv6Walk Ipv6Walk.C (wire p.val)).result =
+      .ok (match header.tail with
+           | .Upper pr at_ => .upper pr.val at_.val
+           | .Ipsec pr at_ => .ipsec pr.val at_.val
+           | .NoNext at_ => .noNext at_.val
+           | .Fragment at_ => .fragmentData (at_.val + 8)) := by
   obtain ⟨dec, ran, info⟩ := ok_of_spec (Ipv6Walk.ipv6_packet_decode p)
   rw [decode, ok.injEq] at ran
   subst dec
@@ -56,7 +49,6 @@ theorem native_v6_arrive_transport_routed
           40 + v6PacketPayloadLength (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) ∧
         v6Version (List.map (fun x : U8 => UInt8.ofBitVec x.bv) p.val) = 6) := hc
     rw [ite_eq_right hneg] at hmean; cases hmean
-  have h40p : 40 ≤ p.length := by simpa [wire_length] using hcond.1
   have hend_w : header.end.val = 40 + v6PacketPayloadLength (wire p.val) := hend_eq
   have hsrc_w : header.source.val = v6Src (wire p.val) := hsrc_eq
   have hdst_w : header.destination.val = v6Dst (wire p.val) := hdst_eq
@@ -98,10 +90,37 @@ theorem native_v6_arrive_transport_routed
       change (match (ipv6Walk Ipv6Walk.C (wire p.val)).result with | Except.ok _ => _ | Except.error _ => none) = some m at hmean
       rw [hw] at hmean; simp only [Option.some.injEq] at hmean; have ht0 : m.tail = t0 := by rw [← hmean]
       rw [← ht0, hmtail]; rfl
+  exact ⟨⟨hcond.1, hcond.2.2, hcond.2.1⟩, hend_w, hend_le, hsrc_w, hdst_w, hno_mj, hcw_ok⟩
+
+/-- Native IPv6 arrival passes the exact trimmed ordinary transport
+datagram up without changing IP after the route clock prelude. -/
+theorem native_v6_arrive_transport_routed
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {r4 : List routes.Route4} {r6 : List routes.Route6}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (p : Slice U8) (mc : Bool)
+    (header : fictionet_proto_ip.ipv6.Packet) (pr : U8) (offset : Usize)
+    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok header))
+    (tail : header.tail = .Upper pr offset) (bound : header.end.val ≤ U32.max)
+    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
+    (transport : pr.val ≠ 58) :
+    let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
+    ∃ u record, v6.arrive (ipMem R MB) s now link p = ok (.Up u, s) ∧
+      V6TransportPost { c with mtu := 1280#usize } e4 e6 g4 g6 header pr offset link p u record ∧
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv6 (wire p.val) mc (.transport pr.val record)) q := by
+  dsimp only
+  let cfg := hostOf c e4 e6 g4 g6
+  let c1280 : Config := { c with mtu := 1280#usize }
+  let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
+  let mem := ipMem R MB
+  have cfgOk : ConfigOk c1280 e4 e6 g4 g6 := inv.cfgOk.toConfigOkWithMtu1280
+  obtain ⟨wf, limit, hend_le, hsrc_w, hdst_w, hno_mj, hcw_ok⟩ :=
+    native_v6_decode_ok_readback p header decode
+  have h40p : 40 ≤ p.length := by simpa [wire_length] using wf.1
   have walk : (ipv6Walk Ipv6Walk.C (wire p.val)).result = .ok (.upper pr.val offset.val) := by
     rw [tail] at hcw_ok
     exact hcw_ok
-  have limit : header.end.val = limit6 (wire p.val) := hend_w
   have bounds := chainUpperAt_bounds _ _ _ _ _
     (chainUpperAt_of_walkChain_upper (v6PacketPayloadLength (wire p.val))
       (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true
@@ -110,18 +129,19 @@ theorem native_v6_arrive_transport_routed
     have dataLen : (v6Payload (wire p.val)).length = v6PacketPayloadLength (wire p.val) := by
       unfold v6Payload slice
       simp only [List.length_take, List.length_drop]
-      have := hcond.2.1
+      have fit : 40 + v6PacketPayloadLength (wire p.val) ≤ (wire p.val).length := wf.2.2
       omega
     have := bounds.2
     rw [dataLen] at this
+    change header.end.val = 40 + v6PacketPayloadLength (wire p.val) at limit
     omega
   have addressed1280 : Addressed6 (hostOf c1280 e4 e6 g4 g6) (wire p.val) :=
     (hostOf_with_mtu_addressed6 c 1280#usize e4 e6 g4 g6 (wire p.val)).mpr addressed
   have accepted : Accepted6 cfg (wire p.val) pr.val offset.val :=
-    ⟨⟨hcond.1, hcond.2.2, hcond.2.1⟩, addressed,
-      (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) hcond.2.1 hno_mj).upper _ _ walk⟩
+    ⟨wf, addressed,
+      (walkChain_to_walkFrom c e4 e6 g4 g6 (wire p.val) wf.2.2 hno_mj).upper _ _ walk⟩
   obtain ⟨u, record, delivered⟩ :=
-    v6_transport_spec c1280 e4 e6 g4 g6 cfgOk header pr offset link p h40p hcond.2.2
+    v6_transport_spec c1280 e4 e6 g4 g6 cfgOk header pr offset link p h40p wf.2.1
       bounds.1 offsetBound hend_le bound limit hsrc_w hdst_w hno_mj walk addressed1280
       ((accepted6_with_mtu_iff c 1280#usize e4 e6 g4 g6 (wire p.val) pr.val offset.val).mpr accepted) transport
   have recv : Recv6 cfg (wire p.val) mc (.transport pr.val record) :=
@@ -154,8 +174,8 @@ theorem native_v6_arrive_transport_routed
   obtain ⟨ours, destinationRun, oursEq⟩ := ok_of_spec
     (for_us6_native_addr_groups inv.addr6 (by rw [inv.cfgEq]; exact inv.anyIpOff) inv.groups6Len inv.groups6Take
       (fun g member => (inv.cfgOk.groups6_ok g member).1) header.destination)
-  rw [addressed6_iff c1280 e4 e6 g4 g6 cfgOk (wire p.val), source6_eq _ hcond.1,
-    destination6_eq _ hcond.1, ← hsrc_w, ← hdst_w] at addressed1280
+  rw [addressed6_iff c1280 e4 e6 g4 g6 cfgOk (wire p.val), source6_eq _ wf.1,
+    destination6_eq _ wf.1, ← hsrc_w, ← hdst_w] at addressed1280
   have validTrue : valid = true := validIff.mpr addressed1280.1
   have oursTrue : ours = true := oursEq.trans addressed1280.2
   refine ⟨u, record, ?_, delivered, ⟨Or.inl ⟨recv, noIcmp⟩, rfl⟩⟩
