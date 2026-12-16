@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollUdpPublicPollTcpTurn
+import StackProofs.Top.Glue.PollAdmittedClockNativeConcrete
 import StackProofs.Top.Glue.PollUdpPublicEgressRetry
 import StackProofs.Top.Glue.PollUdpPublicEgressSent
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllRun
@@ -130,6 +131,27 @@ theorem public_resolving_turn_udp_full
 
 /-- Every actual TCP branch advances the physical network and keeps the
 resolving UDP state at the returned socket set. -/
+private theorem resolving_turn_tcp
+    {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
+    {went : iface.Went} {lh : List PollLinkEv}
+    (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev
+      start.sockets = ok (went, s', dev', set'))
+    (live : AtTurn start lh)
+    (station : isIp = false → start.ifaceState.stack.link.medium = .Ethernet ∧
+      LinkLayerArp.LinkCoherent start.ifaceState.stack.link) :
+    EgressLinkDeviceReached driver now AtTurn start ⟨s', dev', set'⟩ lh := by
+  have keeps {before after : Sockets} (eq : after.udp = before.udp) :=
+    ColdWildcardResolvingHistory.reaches_of_udp_eq (udp := udp) (c₀ := c₀) (facts := facts)
+      (n := n) (history := history) eq
+  cases went with
+  | Nothing => exact PublicPollEgressAt.tcp_step_nothing_at_turn keeps run live
+  | Full => exact PublicPollEgressAt.tcp_step_full_preserves_history keeps run live
+  | Retry => exact PublicPollEgressAt.tcp_step_retry_aligned keeps run live
+  | Sent =>
+    cases isIp with
+    | false => exact PublicPollEgressAt.tcp_step_ethernet_sent keeps run live (station rfl).1 (station rfl).2
+    | true => exact PublicPollEgressAt.tcp_step_ip_sent keeps run live
+
 theorem public_resolving_turn_tcp
     {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
     {went : iface.Went} {lh : List PollLinkEv}
@@ -138,18 +160,8 @@ theorem public_resolving_turn_tcp
     (live : AtTurn start lh)
     (medium : isIp = false → start.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent start.ifaceState.stack.link) :
-    EgressLinkDeviceReached driver now AtTurn start ⟨s', dev', set'⟩ lh := by
-  have keeps {before after : Sockets} (eq : after.udp = before.udp) :=
-    ColdWildcardResolvingHistory.reaches_of_udp_eq (udp := udp) (c₀ := c₀) (facts := facts)
-      (n := n) (history := history) eq
-  cases went with
-  | Nothing => exact PublicPollEgressAt.tcp_step_nothing_at_turn keeps run live
-  | Full => exact PublicPollEgressAt.tcp_step_full keeps run live coherent
-  | Retry => exact PublicPollEgressAt.tcp_step_retry_aligned keeps run live
-  | Sent =>
-    cases isIp with
-    | false => exact PublicPollEgressAt.tcp_step_ethernet_sent keeps run live (medium rfl) coherent
-    | true => exact PublicPollEgressAt.tcp_step_ip_sent keeps run live
+    EgressLinkDeviceReached driver now AtTurn start ⟨s', dev', set'⟩ lh :=
+  resolving_turn_tcp run live (fun ethernet => ⟨medium ethernet, coherent⟩)
 
 /-- Read the literal reports from the same reached native pull and retain the
 interface/device history at the same returned socket set. -/
@@ -174,10 +186,10 @@ theorem public_resolving_egress_sweep
 
 /-- Assemble the native scheduler's resolving turn laws from the literal UDP
 sent receipt and the Link facts of each reached turn. -/
-theorem public_resolving_native_link_device_calls_of_sent
+private theorem resolving_native_link_device_calls_of_sent
     (storage : UdpStorageLaws (udpMemOf udp)) (factsRead : LayerFactsOf c₀ facts)
     (linkFacts : ∀ {state : State} {lh : List PollLinkEv}, AtTurn state lh →
-      (isIp = false → state.ifaceState.stack.link.medium = .Ethernet) ∧
+      isIp = false → state.ifaceState.stack.link.medium = .Ethernet ∧
         LinkLayerArp.LinkCoherent state.ifaceState.stack.link)
     (udpSent : ∀ {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets} {lh : List PollLinkEv},
       iface.egress.InterfaceOf.udp_step isIp driver tcp udp start.ifaceState now start.dev
@@ -195,9 +207,8 @@ theorem public_resolving_native_link_device_calls_of_sent
         {result : iface.Went} {log : List PollLinkEv}
         (step : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets =
           ok (result, s', dev', set')) (_ : result ≠ .Nothing) (reached : AtTurn s log) :
-        EgressLinkDeviceReached driver now AtTurn s ⟨s', dev', set'⟩ log := by
-      obtain ⟨medium, coherent⟩ := linkFacts reached
-      exact public_resolving_turn_tcp step reached medium coherent
+        EgressLinkDeviceReached driver now AtTurn s ⟨s', dev', set'⟩ log :=
+      resolving_turn_tcp step reached (linkFacts reached)
     have udpStep {s : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
         {result : iface.Went} {log : List PollLinkEv}
         (step : iface.egress.InterfaceOf.udp_step isIp driver tcp udp s.ifaceState now s.dev s.sockets =
@@ -214,24 +225,68 @@ theorem public_resolving_native_link_device_calls_of_sent
   pull _ run := public_resolving_egress_pull storage factsRead run
   sweep := public_resolving_egress_sweep
 
-/-- Use the actual sent step, its physical frame and its indexed UDP return
-in the native scheduler law. The Link reader applies at each reached turn. -/
-theorem public_resolving_native_link_device_calls
+theorem public_resolving_native_link_device_calls_of_sent
     (storage : UdpStorageLaws (udpMemOf udp)) (factsRead : LayerFactsOf c₀ facts)
     (linkFacts : ∀ {state : State} {lh : List PollLinkEv}, AtTurn state lh →
       (isIp = false → state.ifaceState.stack.link.medium = .Ethernet) ∧
+        LinkLayerArp.LinkCoherent state.ifaceState.stack.link)
+    (udpSent : ∀ {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets} {lh : List PollLinkEv},
+      iface.egress.InterfaceOf.udp_step isIp driver tcp udp start.ifaceState now start.dev
+        start.sockets = ok (.Sent, s', dev', set') → AtTurn start lh →
+      EgressLinkDeviceReached driver now AtTurn start ⟨s', dev', set'⟩ lh) :
+    EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp Live Ready :=
+  resolving_native_link_device_calls_of_sent storage factsRead
+    (fun reached ethernet => ⟨(linkFacts reached).1 ethernet, (linkFacts reached).2⟩) udpSent
+
+/-- Use the actual sent step, its physical frame and its indexed UDP return
+in the native scheduler law. The Link reader applies at each reached turn. -/
+private theorem resolving_native_link_device_calls
+    (storage : UdpStorageLaws (udpMemOf udp)) (factsRead : LayerFactsOf c₀ facts)
+    (linkFacts : ∀ {state : State} {lh : List PollLinkEv}, AtTurn state lh →
+      isIp = false → state.ifaceState.stack.link.medium = .Ethernet ∧
         LinkLayerArp.LinkCoherent state.ifaceState.stack.link) :
     EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp Live Ready := by
-  apply public_resolving_native_link_device_calls_of_sent storage factsRead linkFacts
+  apply resolving_native_link_device_calls_of_sent storage factsRead linkFacts
   intro start s' dev' set' lh run reached
-  obtain ⟨medium, coherent⟩ := linkFacts reached
   have lower : PublicSendLowerAt isIp pack ipCfg e4 g4 g6 six ctor ll il ih start lh :=
-    ⟨reached.2.2, reached.1.ready, reached.2.1, reached.1.sources, fun ethernet => ⟨medium ethernet, coherent⟩⟩
+    ⟨reached.2.2, reached.1.ready, reached.2.1, reached.1.sources, linkFacts reached⟩
   obtain ⟨added, ops, final, device⟩ :=
     PublicSendLowerAt.udp_step_sent_indexed storage factsRead.send_facts run ⟨lower, reached.1.udpHistory⟩
   exact ⟨added, ops, udp_turn_to_ready ⟨final.1.lower, final.1.ready, final.1.cache,
     final.1.sources, final.2⟩, device⟩
 
+theorem public_resolving_native_link_device_calls
+    (storage : UdpStorageLaws (udpMemOf udp)) (factsRead : LayerFactsOf c₀ facts)
+    (linkFacts : ∀ {state : State} {lh : List PollLinkEv}, AtTurn state lh →
+      (isIp = false → state.ifaceState.stack.link.medium = .Ethernet) ∧
+        LinkLayerArp.LinkCoherent state.ifaceState.stack.link) :
+    EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp Live Ready :=
+  resolving_native_link_device_calls storage factsRead
+    (fun reached ethernet => ⟨(linkFacts reached).1 ethernet, (linkFacts reached).2⟩)
+
+/-- The constructor-selected Link relation supplies its station facts at each
+reached Ethernet turn. The bare-IP turn follows its native device path. -/
+theorem public_resolving_native_link_device_calls_of_configured_link
+    {cfg : _root_.Link.Calls.Config} {medium : fictionet_layer_link.Medium}
+    (pack : LinkBundlePack linkBase mtu LinkConfigEv) (laws : LinkStagedClockLaws R MB pack.Rel₁)
+    {linkLog : List LinkConfigEv}
+    (rel : pack.Rel₁ = configuredLinkRelForMedium cfg mtu medium)
+    (selectedMedium : isIp = isIpMediumBool medium)
+    (storage : UdpStorageLaws (udpMemOf udp)) (factsRead : LayerFactsOf c₀ facts) :
+    EgressNativeLinkDeviceTurnLaws driver now tcp udp isIp
+      (PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor (history.Reaches udp c₀ facts n) linkLog il ih)
+      (IndexedPublicTransportReady (ipCfg := ipCfg) (e4 := e4) (g4 := g4) (g6 := g6)
+        (six := six) (ctor := ctor) pack linkLog il ih) := by
+  apply resolving_native_link_device_calls storage factsRead
+  intro state lh reached ethernet
+  obtain ⟨_, le, _, _, lower⟩ := reached.2
+  have link := lower.link
+  rw [rel] at link
+  obtain ⟨fixed, coherent⟩ := configuredLinkRelForMedium_media link
+  have actual := fixed.trans ((medium_of_isIpMediumBool selectedMedium).2.1 ethernet)
+  exact ⟨actual, coherent actual⟩
+
+#print axioms public_resolving_native_link_device_calls_of_configured_link
 #print axioms public_resolving_native_link_device_calls
 #print axioms public_resolving_native_link_device_calls_of_sent
 #print axioms public_resolving_turn_udp_retry

@@ -183,6 +183,51 @@ theorem IndexedPublicPollEgressAt.transport_turn_of_steps
 /-- The first continued lower drain gives an aligned Link history. On device
 denial the actual TCP offer leaves that history and IP intact, with the
 driver's literal return and the new neighbour hint. -/
+theorem PublicPollEgressAt.tcp_step_full_preserves_history
+    (keeps : ∀ {before after : Sockets}, after.udp = before.udp →
+      socketHistory before → socketHistory after)
+    {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
+    {lh : List PollLinkEv}
+    (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev
+      start.sockets = ok (.Full, s', dev', set')) (atStart : AlignedWith[socketHistory] start lh) :
+    EgressLinkDeviceReached driver now (AlignedWith[socketHistory]) start ⟨s', dev', set'⟩ lh := by
+  obtain ⟨cacheFresh, le, ie, ihe, lower⟩ := atStart.2
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, outcome, _, _, _, _, clock, ip, due, _, hint, _, sockets⟩ :=
+    tcp_step_full_frame_and_tx_trace isIp driver tcp udp run
+  have reached : pack.Rel₁ s'.stack.link (ll ++ le) lh ∧ StackUdpSourcesValid s'.stack := by
+    cases tcp_step_full_operations isIp driver tcp udp run with
+    | bareIp _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        _ _ _ _ _ _ _ _ stateWrite _ =>
+      exact ⟨by rw [stateWrite]; exact lower.link,
+        atStart.1.sources.of_cache_eq (by rw [stateWrite]) (by rw [stateWrite])⟩
+    | ethernet _ _ _ _ linkNext _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        sendTo _ header _ hintWrite _ _ _ _ _ _ _ _ _ _ _ stateWrite _ =>
+      obtain ⟨_, _, ran, reached, _⟩ := pack.m₁.header _ lower.link
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj (header.symm.trans ran)
+      exact ⟨by rw [stateWrite]; exact reached,
+        atStart.1.sources.of_cache_eq (by rw [stateWrite]) (by rw [stateWrite])⟩
+  have device : LinkDeviceTransmitTrace driver now start.dev dev' [] [] := by
+    cases outcome with
+    | denied transmit unavailable => exact ⟨.denied transmit unavailable (.nil _), rfl⟩
+  have aligned : ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor s'.stack
+      (ll ++ le) lh (il ++ ie) (ih ++ ihe) :=
+    ⟨reached.1, ip.symm ▸ lower.ip, by rw [ip, clock]; exact lower.clock⟩
+  have fresh : IpLast6FreshAtPollClock s'.stack := by
+    unfold IpLast6FreshAtPollClock
+    rw [ip, clock]
+    exact cacheFresh
+  have ready : LowerStackReady s'.stack := by
+    refine ⟨?_, ?_, ?_⟩
+    · rw [due, hint]; exact atStart.1.ready.linkDue
+    · rw [hint, clock]; exact atStart.1.ready.linkClock
+    · rw [ip, clock]; exact atStart.1.ready.ipClock
+  refine ⟨[], [], ?_, device⟩
+  simp only [List.append_nil]
+  exact ⟨⟨⟨start.ifaceState.stack.last_now, le, ie, ihe, Or.inr aligned⟩, ready,
+    reached.2,
+    keeps (by rw [sockets]) atStart.1.udpHistory⟩,
+    fresh, le, ie, ihe, aligned⟩
+
 theorem PublicPollEgressAt.tcp_step_full
     (keeps : ∀ {before after : Sockets}, after.udp = before.udp →
       socketHistory before → socketHistory after)
@@ -332,6 +377,7 @@ theorem PublicPollEgressAt.tcp_step_retry_aligned
 
 #print axioms PublicPollEgressAt.transport_turn_with_readiness
 #print axioms PublicPollEgressAt.tcp_step_full
+#print axioms PublicPollEgressAt.tcp_step_full_preserves_history
 #print axioms PublicPollEgressAt.tcp_step_ip_sent
 #print axioms PublicPollEgressAt.tcp_step_ethernet_sent
 #print axioms PublicPollEgressAt.tcp_step_retry_aligned
