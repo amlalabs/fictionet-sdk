@@ -563,7 +563,7 @@ theorem with_owed_sub (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     icmpSizeMtu := by show c.mtu.val ≤ icmp'.size.val; rw [hsz]; exact hinv.icmpSizeMtu
     icmpSizeMax := by show icmp'.size.val ≤ 65535; rw [hsz]; exact hinv.icmpSizeMax
     owedWire := fun f hf => hinv.owedWire f (hsub f hf)
-    owedOk6 := fun f hf hne => hinv.owedOk6 f (hsub f hf) hne
+    owedOk6 := fun routes f hf hne => hinv.owedOk6 routes f (hsub f hf) hne
     ringFrozen := by show q.ring = icmp'.count.val; rw [hcnt]; exact hinv.ringFrozen }
 
 /-- Push a new IPv4 owed frame (`nextHop.length = 4`, within `c.mtu`, `tos = 0`)
@@ -590,9 +590,9 @@ theorem with_owed_push4 (hinv : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
       rcases List.mem_append.mp hg with hg | hg
       · exact hinv.owedWire g hg
       · simp only [List.mem_singleton] at hg; subst hg; exact hwire
-    owedOk6 := fun g hg hne => by
+    owedOk6 := fun routes g hg hne => by
       rcases List.mem_append.mp hg with hg | hg
-      · exact hinv.owedOk6 g hg hne
+      · exact hinv.owedOk6 routes g hg hne
       · simp only [List.mem_singleton] at hg; subst hg; exact absurd hv4 hne
     ringFrozen := by show q.ring = icmp'.count.val; rw [hcnt]; exact hinv.ringFrozen }
 
