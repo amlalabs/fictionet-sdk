@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinHost
+import StackProofs.Top.Glue.PollPublicTcpLoopbackFinSent
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinPeerAck
 
 /-! # Native server FIN after acknowledging the first close frame -/
@@ -53,7 +54,7 @@ private theorem reverse_fin_window_field (row : LoopbackTcpRow) (ready : Loopbac
 
 /-- The server is selected after the quiet client and optional listener. The
 native send moves CloseWait to LastAck and writes the 8185-window FIN|ACK. -/
-theorem loopback_native_reverse_fin_host
+theorem loopback_native_reverse_fin_host_with_readback
     (host : AppVecTcpHost) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (ready : LoopbackReverseFinReady server) (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (turn : host.turn = 1#usize)
@@ -76,6 +77,7 @@ theorem loopback_native_reverse_fin_host
       (server.incarnation.timers.retransmit = seq.FAR →
         0#u64 < server.incarnation.timers.time_wait → 0#u64 < server.incarnation.timers.idle →
         0#u64 < rtoMs server → 0#u64 < sent.incarnation.timers.wake) ∧
+      LoopbackFinSentReadback server sent ∧
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
@@ -112,8 +114,8 @@ theorem loopback_native_reverse_fin_host
   have prepare := loopback_echo_host_prepare_request host chosen server 0#usize 20#usize loopbackHdr20IpSend
     choose rfl serverAt ready.coldClear request
   obtain ⟨_, sent, send, endVal, next, max, una, fin, status, noOwes, _, _, recvNext, recvEdge, sendRing,
-    recvRing, generation, ownership, _, positiveWake⟩ :=
-    loopback_native_fin_sent_with_wake server 8185#u16 (Or.inr ready.state) ready.empty ready.drainedUna
+    recvRing, generation, ownership, _, positiveWake, readback⟩ :=
+    loopback_native_fin_sent_with_frame server 8185#u16 (Or.inr ready.state) ready.empty ready.drainedUna
       ready.drainedMax ready.seqBound ready.pastIss ready.resend ready.noPathRetry ready.keepAlive ready.reset
       ready.idle ready.coldClear ready.shift ready.edge
   rw [ready.state] at status
@@ -126,7 +128,7 @@ theorem loopback_native_reverse_fin_host
     positiveWake retrans timeWait idleTimer ready.wake rto
   refine ⟨sent, sequence, acknowledgment, seqWire, ackWire, status,
     (congrArg UScalar.val next).trans endVal, max.trans next.symm, una, fin, noOwes, recvNext,
-    recvEdge, sendRing, recvRing, generation, ownership, wakeAfter, prepare, ?_⟩
+    recvEdge, sendRing, recvRing, generation, ownership, wakeAfter, readback, prepare, ?_⟩
   intro out outLen
   obtain ⟨built, out', _, _, _, build, write, writtenLen, _, _, _, _, _, _, _, seq', ack', seqRun, ackRun,
     encoded⟩ := loopback_native_fin_write_window server out 8185#u16 window ready.coldClear ready.stamps
@@ -148,6 +150,46 @@ theorem loopback_native_reverse_fin_host
   rw [table] at emit
   cases extra <;> exact emit
 
+theorem loopback_native_reverse_fin_host
+    (host : AppVecTcpHost) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (ready : LoopbackReverseFinReady server) (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (clock : host.clock = 0#u64) (turn : host.turn = 1#usize)
+    (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
+    (clientWake : 0#u64 < client.incarnation.timers.wake) (clientQuiet : client.owes = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    let chosen := loopbackFinPreparedWindow host server 0#usize 8185#u16
+    ∃ (sent : LoopbackTcpRow) (sequence acknowledgment : U32),
+      seq.wire server.incarnation.send.next = ok sequence ∧
+      seq.wire server.incarnation.recv.next = ok acknowledgment ∧
+      sent.incarnation.state = .LastAck ∧
+      sent.incarnation.send.next.val = server.incarnation.send.next.val + 1 ∧
+      sent.incarnation.send.max = sent.incarnation.send.next ∧
+      sent.incarnation.send.una = server.incarnation.send.una ∧
+      sent.incarnation.send.fin = .Sent server.incarnation.send.next ∧ sent.owes = false ∧
+      sent.incarnation.recv.next = server.incarnation.recv.next ∧
+      sent.incarnation.recv.edge = server.incarnation.recv.edge ∧
+      sent.send_buffer = server.send_buffer ∧ sent.recv_buffer = server.recv_buffer ∧
+      sent.generation = server.generation ∧ sent.orphaned = server.orphaned ∧
+      (server.incarnation.timers.retransmit = seq.FAR →
+        0#u64 < server.incarnation.timers.time_wait → 0#u64 < server.incarnation.timers.idle →
+        0#u64 < rtoMs server → 0#u64 < sent.incarnation.timers.wake) ∧
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+        ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
+      ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+          ok ({ chosen with rows := loopbackTcpRowsOf sent client extra,
+                            turn := 1#usize, prepared := .Nothing }, out') ∧
+        out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
+          (TcpSegmentRfc.netOf server.incarnation.ends.network)
+          (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow server sequence acknowledgment 8185#u16) [] []) := by
+  obtain ⟨sent, sequence, acknowledgment, seqWire, ackWire, state, next, max, una, fin,
+    owes, recvNext, recvEdge, sendRing, recvRing, generation, ownership, positiveWake, _, prepare, emit⟩ :=
+    loopback_native_reverse_fin_host_with_readback host server client extra ready rows clock turn
+      owed deferred clientWake clientQuiet spareQuiet
+  exact ⟨sent, sequence, acknowledgment, seqWire, ackWire, state, next, max, una, fin,
+    owes, recvNext, recvEdge, sendRing, recvRing, generation, ownership, positiveWake, prepare, emit⟩
+
+#print axioms loopback_native_reverse_fin_host_with_readback
 #print axioms loopback_native_reverse_fin_host
 
 end StackGlue.Poll

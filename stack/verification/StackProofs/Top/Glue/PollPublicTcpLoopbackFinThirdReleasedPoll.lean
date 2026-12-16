@@ -89,7 +89,7 @@ theorem loopback_reverse_fin_ready_after_release {server : LoopbackTcpRow}
 
 /-- Consume the actual second ACK on the released socket set, emit the
 queued server FIN and keep the live LastAck entry pending through finish. -/
-theorem bare_ip_loopback_tcp_third_released_poll
+theorem bare_ip_loopback_tcp_third_released_poll_with_readback
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
     {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (second : LoopbackTcpSecondClosePoll ifc ss packet receiver client extra)
@@ -124,13 +124,14 @@ theorem bare_ip_loopback_tcp_third_released_poll
     (idleTimer : 0#u64 < receiver.incarnation.timers.idle)
     (rto : 0#u64 < rtoMs receiver)
     (udpErr : release.released.udp.udp.send_error = none) (udpCount : release.released.udp.count = 0#usize) :
-    Nonempty (LoopbackTcpThirdReleasedPoll second.ifcAfter release.released second.frame
-      (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) clientAfter extra) := by
+    ∃ result : LoopbackTcpThirdReleasedPoll second.ifcAfter release.released second.frame
+        (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) clientAfter extra,
+      LoopbackFinSentReadback (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) result.sent := by
   let queued := loopbackServerReleasedRow (loopbackPureAckSentRow receiver)
   have ready := loopback_reverse_fin_ready_after_release readyBeforeRelease
   obtain ⟨sent, sequence, acknowledgment, seqWire, ackWire, sentState, sentNext, sentMax, sentUna, sentFin,
-    sentOwes, recvNext, recvEdge, _, _, generation, ownership, wakeFrom, prepare, emit⟩ :=
-    loopback_native_reverse_fin_host planningHost queued clientAfter extra ready rows planningClock turn
+    sentOwes, recvNext, recvEdge, _, _, generation, ownership, wakeFrom, readback, prepare, emit⟩ :=
+    loopback_native_reverse_fin_host_with_readback planningHost queued clientAfter extra ready rows planningClock turn
       owed deferred clientWake clientQuiet spareQuiet
   have wake : 0#u64 < sent.incarnation.timers.wake := wakeFrom retrans timeWait idleTimer rto
   let chosen := loopbackFinPreparedWindow planningHost queued 0#usize 8185#u16
@@ -197,8 +198,52 @@ theorem bare_ip_loopback_tcp_third_released_poll
     sentState, sentFin, sentNext, sentMax, sentUna, sentRecvNext := recvNext, sentRecvEdge := recvEdge,
     sentOwes, sentWake := wake, sentGeneration := generation, sentOwnership := ownership, seqWire, ackWire,
     frameLength := length, ipv4 := encoded, ihl, total, tos, mf, offset := off, protocol := proto,
-    source := src, destination := dst, payload }⟩
+    source := src, destination := dst, payload }, readback⟩
 
+theorem bare_ip_loopback_tcp_third_released_poll
+    {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {packet : Slice U8}
+    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    (second : LoopbackTcpSecondClosePoll ifc ss packet receiver client extra)
+    {handle : sockets.TcpHandle} {entry clientEntry : sockets.TcpEntry} {extraEntry : Option sockets.TcpEntry}
+    (release : LoopbackTcpServerCloseRelease second.socketsAfter handle entry
+      (loopbackPureAckSentRow receiver) client extra)
+    (entries : release.released.tcp.entries.val =
+      loopbackEntriesList (loopbackServerLeavingEntry entry) clientEntry extraEntry)
+    (shape : extra.isSome = extraEntry.isSome)
+    (clientEntryLive : clientEntry.state ≠ .Leaving)
+    (spareEntryLive : ∀ e, extraEntry = some e → e.state ≠ .Leaving)
+    (readyBeforeRelease : LoopbackReverseFinReady (loopbackServerCloseRow (loopbackPureAckSentRow receiver)))
+    (receivedHost : AppVecTcpHost) (clientAfter : LoopbackTcpRow)
+    (receive : iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
+      vecTcpSocketsMemory udpSockMem second.ifcAfter loopbackZeroInstant ⟨[second.frame], none⟩ release.released =
+      ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets release.released receivedHost))
+    (planningHost : AppVecTcpHost)
+    (prepareEq :
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory receivedHost 0#u64 =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory planningHost 0#u64)
+    (rows : planningHost.rows =
+      loopbackTcpRowsOf (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) clientAfter extra)
+    (planningClock : planningHost.clock = 0#u64) (turn : planningHost.turn = 1#usize)
+    (owed : planningHost.owed_len = 0#usize) (deferred : planningHost.deferred_mask = 0#u8)
+    (reports : receivedHost.reports_owed = false) (planningReports : planningHost.reports_owed = false)
+    (cookie : planningHost.cookie_sent_at = release.released.tcp.host.cookie_sent_at)
+    (mtu : planningHost.device_mtu = release.released.tcp.host.device_mtu)
+    (clientWake : 0#u64 < clientAfter.incarnation.timers.wake) (clientQuiet : clientAfter.owes = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (retrans : receiver.incarnation.timers.retransmit = seq.FAR)
+    (timeWait : 0#u64 < receiver.incarnation.timers.time_wait)
+    (idleTimer : 0#u64 < receiver.incarnation.timers.idle)
+    (rto : 0#u64 < rtoMs receiver)
+    (udpErr : release.released.udp.udp.send_error = none) (udpCount : release.released.udp.count = 0#usize) :
+    Nonempty (LoopbackTcpThirdReleasedPoll second.ifcAfter release.released second.frame
+      (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) clientAfter extra) := by
+  obtain ⟨result, _⟩ := bare_ip_loopback_tcp_third_released_poll_with_readback second release entries shape
+    clientEntryLive spareEntryLive readyBeforeRelease receivedHost clientAfter receive planningHost prepareEq
+    rows planningClock turn owed deferred reports planningReports cookie mtu clientWake clientQuiet
+    spareQuiet retrans timeWait idleTimer rto udpErr udpCount
+  exact ⟨result⟩
+
+#print axioms bare_ip_loopback_tcp_third_released_poll_with_readback
 #print axioms loopback_reverse_fin_ready_after_release
 #print axioms bare_ip_loopback_tcp_third_released_poll
 
