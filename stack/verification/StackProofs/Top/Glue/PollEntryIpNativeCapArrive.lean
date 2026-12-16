@@ -44,8 +44,8 @@ theorem ipNativeEmptyRoutesCapRel_iff_of_lt_1280
       IpNativeEmptyRoutesRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h ∧
         assignedFrom s.host.six 0 = [] :=
   ⟨fun rel => ⟨rel.toEmptyRoutesRel, rel.2.2 hLt⟩,
-    fun ⟨⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩, none⟩ =>
-      ⟨⟨c, e4, e6, r4, r6, st, atSt.toCap⟩, hEmpty, fun _ => none⟩⟩
+    fun ⟨⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩, unassigned⟩ =>
+      ⟨⟨c, e4, e6, r4, r6, st, atSt.toCap⟩, hEmpty, fun _ => unassigned⟩⟩
 
 private theorem cap_empty_of_ge_1280
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -168,13 +168,13 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
     | Address r =>
       exact ipNativeCapEvolvedRel_notice_address now r h1280 ⟨c, e4, e6, [], [], st, atSt⟩
   · have hLt : c₀.mtu.val < 1280 := by omega
-    obtain ⟨⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩, none⟩ :=
+    obtain ⟨⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty⟩, unassigned⟩ :=
       (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mp rel
     have cap : ∀ {s₁ l₁ h₁}, IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ →
         IpNativeEmptyRoutes s₁ → s₁.host.six = s.host.six →
         IpNativeEmptyRoutesCapRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s₁ l₁ h₁ :=
-      fun rel' empty six => (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mpr ⟨⟨rel', empty⟩, by rw [six]; exact none⟩
-    have other : match b with | .Address _ | .Parameters _ => False | _ => True := by
+      fun rel' empty six => (ipNativeEmptyRoutesCapRel_iff_of_lt_1280 hLt).mpr ⟨⟨rel', empty⟩, by rw [six]; exact unassigned⟩
+    have other : match (generalizing := false) b with | .Address _ | .Parameters _ => False | _ => True := by
       cases b with
       | Parameters _ | Address _ =>
         have hGe : 1280 ≤ deviceMtu.val := hEv
