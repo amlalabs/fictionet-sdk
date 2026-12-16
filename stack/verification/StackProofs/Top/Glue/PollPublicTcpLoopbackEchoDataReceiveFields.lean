@@ -112,40 +112,40 @@ theorem loopback_echo_data_wire_fields (srcPort dstPort : U16) (pos ack : U32) (
   have source : d.fields.source_port = srcPort := by
     have eq := congrArg (fun h => h.srcPort.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' srcPort.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.source_port.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have destination : d.fields.destination_port = dstPort := by
     have eq := congrArg (fun h => h.dstPort.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' dstPort.hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.destination_port.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have sequence : d.fields.sequence = pos := by
     have eq := congrArg (fun h => h.seq.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt32.toNat_ofNat_of_lt' pos.hBounds,
       UInt32.toNat_ofNat_of_lt' d.fields.sequence.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have acknowledgment : d.fields.acknowledgment = ack := by
     have eq := congrArg (fun h => h.ack.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt32.toNat_ofNat_of_lt' ack.hBounds,
       UInt32.toNat_ofNat_of_lt' d.fields.acknowledgment.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
   have flags : d.fields.flags = arrive.ACK ||| arrive.PSH := by
     have eq := congrArg TcpProtoSpec.Header.flags header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     exact loopback_u8_eq_of_flags_ofNat_eq eq.symm
   have window : d.fields.window = 8192#u16 := by
     have eq := congrArg (fun h => h.window.toNat) header
     simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame,
-      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
+      spec, loopbackEchoDataSpec, loopbackEchoDataOutgoing, loopbackEchoDataOutgoingWindow, TcpSegmentRfc.segOf, TcpSegmentRfc.hdr0] at eq
     rw [UInt16.toNat_ofNat_of_lt' (8192#u16 : U16).hBounds,
       UInt16.toNat_ofNat_of_lt' d.fields.window.hBounds] at eq
     exact UScalar.eq_of_val_eq eq.symm
