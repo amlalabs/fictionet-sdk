@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 /-- Feed back the exact second poll's SYN-ACK into public frame ingress.
 The native result updates only the client row and preserves the server and
 original closed spare. -/
-theorem bare_ip_loopback_three_tcp_syn_ack_ingress
+theorem bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
@@ -37,7 +37,9 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress
         ⟨[p2.synAckFrame], none⟩ p2.ss2 = ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
       srvEdge64.val = p2.synAckTx.srvNext64.val + 8192 ∧
       LoopbackClientEstabFields client serverPort clientPort
-        p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 := by
+        p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 ∧
+      client.incarnation.cold_mask.val &&& 18 =
+        p1.synTx.rowAfter.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
   have payloadLen : (p2.synAckFrame.val.drop 20).length = 32 := by
     rw [List.length_drop]
     have frameLen : p2.synAckFrame.val.length = 52 := p2.frameLen
@@ -68,8 +70,8 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress
     change p1.ss1.tcp.host.key = tcpKey
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostKey
-  obtain ⟨client, srvEdge64, advice, edge, take, fields⟩ :=
-    bare_ip_loopback_tcp_syn_ack_rx_in_table p2.ss2.tcp.host p2.synAckTx.serverAfter
+  obtain ⟨client, srvEdge64, advice, edge, take, fields, mask⟩ :=
+    bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask p2.ss2.tcp.host p2.synAckTx.serverAfter
       p1.synTx.rowAfter (some f.closedRow) tcpKey serverPort clientPort portsDistinct
       p1.synTx.iss32 p2.synAckTx.cliAck32 p2.synAckTx.srvIss32
       p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64
@@ -81,7 +83,7 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress
     change p1.ss1.tcp.host.device_mtu = 1500#u32
     rw [p1.ss1TcpHost, p1.synTx.hostAfterEq]
     exact opened.hostDeviceMtu
-  refine ⟨client, srvEdge64, advice, ?_, edge, fields⟩
+  refine ⟨client, srvEdge64, advice, ?_, edge, fields, mask⟩
   apply bare_ip_loopback_receive_one_tcp_frame p2.iface2 p2.ss2 p2.synAckFrame p2.ipDatagram
     (.Row 1#usize) _ p2.quiet2
     (by rw [p2.ss2TcpCount]; decide)
@@ -95,6 +97,36 @@ theorem bare_ip_loopback_three_tcp_syn_ack_ingress
   rw [exactBytes, mtu]
   exact take
 
+/-- Project the original public ingress result. -/
+theorem bare_ip_loopback_three_tcp_syn_ack_ingress
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
+    {p1 : BareIpLoopbackThreePoll1Outcome opened}
+    (p2 : BareIpLoopbackThreePoll2Outcome p1) (portsDistinct : serverPort ≠ clientPort)
+    (clientFields : LoopbackClientSynSentAfterTxFields p1.synTx.rowAfter serverPort clientPort
+      p1.synTx.iss64 p1.synTx.next64) :
+    ∃ (client : LoopbackTcpRow) (srvEdge64 : U64) (advice : Bool),
+      let hostRx : AppVecTcpHost :=
+        { p2.ss2.tcp.host with
+          rows := loopbackThreeTcpRows p2.synAckTx.serverAfter client f.closedRow
+          advice_owed := advice }
+      let ssRx : AppVecSockets :=
+        { p2.ss2 with
+          tcp := { p2.ss2.tcp with host := hostRx, due_at := 0#u64, input := true, touched := true },
+          arrived_changed := true }
+      iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice
+        vecTcpSocketsMemory (vecUdpSocketsMemory .Off) p2.iface2 loopbackZeroInstant
+        ⟨[p2.synAckFrame], none⟩ p2.ss2 = ok (true, p2.iface2, ⟨[], none⟩, ssRx) ∧
+      srvEdge64.val = p2.synAckTx.srvNext64.val + 8192 ∧
+      LoopbackClientEstabFields client serverPort clientPort
+        p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 := by
+  obtain ⟨client, edge, advice, arrived, edgeValue, fields, _⟩ :=
+    bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask p2 portsDistinct clientFields
+  exact ⟨client, edge, advice, arrived, edgeValue, fields⟩
+
+#print axioms bare_ip_loopback_three_tcp_syn_ack_ingress_and_mask
 #print axioms bare_ip_loopback_three_tcp_syn_ack_ingress
 
 end StackGlue.Poll

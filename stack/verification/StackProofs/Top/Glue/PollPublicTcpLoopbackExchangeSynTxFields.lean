@@ -1,3 +1,6 @@
+import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
+import TcpLayer.Inv.TopInv.RowDefs.FlightWf
+import TcpLayer.Effect.Flight.Clear
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynAckDecode
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll1Three
 
@@ -10,7 +13,7 @@ exact forward `Tcp.prepare` and `output.Conn.sent` results via determinism
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
-open StackEffect.StorageSliceVec
+open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 
@@ -62,6 +65,11 @@ structure LoopbackClientSynSentAfterTxFields (row : LoopbackTcpRow)
   urgentActive : row.incarnation.send_cold.urgent_active = false
   recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
   recvBufLen : row.recv_buffer.len = 0#usize
+  recvUrgent : row.incarnation.recv_cold.urgent_signaled = false
+  recvBufOrigin : row.recv_buffer.start = 0#usize
+  emptyFlight : ∀ iss una maxBound textBound,
+    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una maxBound textBound
+  sackedLen : row.sacked.len = 0#usize
   sendBufLen : row.send_buffer.len = 0#usize
   sendBufOrigin : row.send_buffer.start = 0#usize
   sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
@@ -81,7 +89,7 @@ structure LoopbackClientSynSentAfterTxFields (row : LoopbackTcpRow)
 
 /-- The selected connection's after-SYN fields follow from the actual open,
 seat and sent calls irrespective of the scheduler's table capacity. -/
-theorem loopback_native_syn_tx_row_after_fields
+theorem loopback_native_syn_tx_row_after_fields_and_mask
     {serverPort clientPort : U16} {tcpKey : Array U8 32#usize}
     {host : AppVecTcpHost} {serverRow source closedRow : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (synTx : BareIpLoopbackNativeSynTxOutcome host serverRow extra serverPort clientPort)
@@ -96,7 +104,9 @@ theorem loopback_native_syn_tx_row_after_fields
       source = { rowC0 with settings := { rowC0.settings with ack_delay_ms := 10#u64 } })
     (native : LoopbackClientSynTxRun source synTx.rowSeated synTx.rowAfter tcpKey synTx.iss64 synTx.synBuilt) :
     LoopbackClientSynSentAfterTxFields synTx.rowAfter serverPort clientPort
-      synTx.iss64 synTx.next64 := by
+      synTx.iss64 synTx.next64 ∧
+      synTx.rowAfter.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+        closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
   have hOpenFields :
       source.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 } ∧
       source.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
@@ -110,7 +120,13 @@ theorem loopback_native_syn_tx_row_after_fields
           (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) = ok pc ∧
         source.incarnation.tx_base_sum.val = pc.val + clientPort.val + serverPort.val) ∧
       source.incarnation.tx_max_len = 65515#usize ∧
-      source.send_buffer.start = 0#usize ∧ source.send_buffer.storage = loopbackTcpBuf := by
+      source.send_buffer.start = 0#usize ∧ source.send_buffer.storage = loopbackTcpBuf ∧
+      source.recv_buffer.start = 0#usize ∧
+      (∀ iss una maxBound textBound,
+        FlightWf (runsLaw vecTcpStorageLaws) source.flight iss una maxBound textBound) ∧
+      source.sacked.len = 0#usize ∧ source.incarnation.recv_cold.urgent_signaled = false ∧
+      source.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+        closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
     obtain ⟨rowC0, hAct, hEq⟩ := openActive
     have hRun := TcpEffect.open_active_with_mtu_to_run bRef bMut eRef eMut hAct
     cases hRun with
@@ -209,7 +225,7 @@ theorem loopback_native_syn_tx_row_after_fields
           unfold fictionet_proto_tcp.segment.max_segment_len at hMl
           exact (Result.ok_injective hMl).symm
         rw [hEq, hRefrEq]
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨ps, hPs, ?_⟩, ?_, ?_, ?_⟩
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨ps, hPs, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · change { started.settings with ack_delay_ms := 10#u64 } = _
           rw [hStartEq, hIdleEq, hSettleEq]
           exact congrArg (fun s => { s with ack_delay_ms := 10#u64 }) hSeatedSet
@@ -237,8 +253,59 @@ theorem loopback_native_syn_tx_row_after_fields
           change sendBuffer.storage = _
           rw [clearedSend]
           exact seatedSendStorage
+        · change started.recv_buffer.start = _
+          rw [hStartEq, hIdleEq, hSettleEq]
+          change recvBuffer.start = _
+          have clearRecv : ring.Ring.clear bRef bMut seated.recv_buffer =
+              ok { seated.recv_buffer with start := 0#usize, len := 0#usize } := rfl
+          rw [Result.ok_injective (hClrRx.symm.trans clearRecv)]
+        · intro iss una maxBound textBound
+          change FlightWf _ started.flight _ _ _ _
+          rw [hStartEq, hIdleEq, hSettleEq]
+          change FlightWf _ clearedFlight _ _ _ _
+          rw [TcpEffect.flight_clear_eq] at hClrFl
+          rw [← Result.ok_injective hClrFl]
+          exact FlightWf.of_clear _ _ _ _ _ _
+        · change started.sacked.len = _
+          rw [hStartEq, hIdleEq, hSettleEq]
+          change sacked0.len = _
+          rw [TcpEffect.runs_clear_eq] at hClrSk
+          obtain rfl := Result.ok_injective hClrSk
+          rfl
+        · change started.incarnation.recv_cold.urgent_signaled = false
+          rw [hStartEq, hIdleEq, hSettleEq]
+          change conn.RecvCold.EMPTY.urgent_signaled = false
+          unfold conn.RecvCold.EMPTY
+          rfl
+        · have limitedRefr (a b : LoopbackTcpRow)
+              (run : conn.Conn.refresh_cold_mask bRef bMut eRef eMut a = ok b) :
+              b.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+                a.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
+            obtain ⟨mask, out⟩ := TcpLayerTier1.refresh_cold_mask_result bRef bMut eRef eMut _ _ run
+            rw [out]
+            exact TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bRef bMut eRef eMut a mask
+              (run.trans (congrArg ok out))
+          have final := limitedRefr _ _ hRefr
+          rw [hRefrEq] at final
+          change _ = started.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val at final
+          change _ = closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val
+          rw [final, limitedRefr _ _ hRefr0, hIdleEq, hSettleEq]
+          change ((seated.incarnation.cold_mask &&& (~~~ conn.COLD_DEFERRED)).val &&&
+            conn.COLD_LIMITED.val) = _
+          rw [UScalar.val_and, Nat.and_assoc,
+            show (~~~ conn.COLD_DEFERRED).val &&& conn.COLD_LIMITED.val = conn.COLD_LIMITED.val by
+              unfold conn.COLD_DEFERRED conn.COLD_LIMITED
+              decide]
+          have seatedMask : seated.incarnation.cold_mask = closedRow.incarnation.cold_mask := by
+            unfold user.Conn.seat_iss at hSeat
+            obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
+            split at hSeat
+            · obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
+              obtain rfl := Result.ok_injective (by simpa [lift] using hSeat); rfl
+            · obtain rfl := Result.ok_injective hSeat; rfl
+          rw [seatedMask]
   obtain ⟨hOpenSet, hOpenRttCfg, hOpenRttBnd, hOpenSendCold, hOpenAgreedEcn, hOpenEarly0,
-    hOpenCongRec, hOpenTxBase, hOpenTxMax, sendOrigin, sendStorage⟩ := hOpenFields
+    hOpenCongRec, hOpenTxBase, hOpenTxMax, sendOrigin, sendStorage, recvOrigin, emptyFlight, sackedLen, recvUrgent, limitedMask⟩ := hOpenFields
   have hOpenPathMss : source.incarnation.send_cold.path_mss = seq.FAR := by
     rw [hOpenSendCold]; unfold conn.SendCold.EMPTY; rfl
   obtain ⟨iss32', iss64', rowSeated', hSeat, _, _, _, -, -, hSeatedEq'⟩ :=
@@ -378,7 +445,7 @@ theorem loopback_native_syn_tx_row_after_fields
       split <;> (change TcpEffect.sentNextSeq self4 synPlan' next64' = next64'
                  unfold TcpEffect.sentNextSeq; simp [synPlan', hNextNe, hGtN])
     exact h2.symm.trans h1
-  exact {
+  refine ⟨{
     state := synTx.afterState
     ends := synTx.afterEnds
     isn := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.isn = _; rw [hSeatedEq'])
@@ -420,6 +487,19 @@ theorem loopback_native_syn_tx_row_after_fields
     urgentActive := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.send_cold.urgent_active = _; rw [hSeatedSC]; exact hS.urgentActive)
     recvBufStorage := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.recv_buffer.storage = _; rw [hSeatedEq']; exact hS.recvBufStorage)
     recvBufLen := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.recv_buffer.len = _; rw [hSeatedEq']; exact hS.recvBufLen)
+    recvUrgent := by
+      rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
+      split <;> (change rowSeated'.incarnation.recv_cold.urgent_signaled = _; rw [hSeatedEq']; exact recvUrgent)
+    recvBufOrigin := by
+      rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
+      split <;> (change rowSeated'.recv_buffer.start = _; rw [hSeatedEq']; exact recvOrigin)
+    emptyFlight := by
+      intro iss una maxBound textBound
+      rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
+      split <;> (change FlightWf _ rowSeated'.flight _ _ _ _; rw [hSeatedEq']; exact emptyFlight _ _ _ _)
+    sackedLen := by
+      rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
+      split <;> (change rowSeated'.sacked.len = _; rw [hSeatedEq']; exact sackedLen)
     sendBufLen := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.send_buffer.len = _; rw [hSeatedEq']; exact hS.sendBufLen)
     sendBufOrigin := by
       rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
@@ -436,10 +516,32 @@ theorem loopback_native_syn_tx_row_after_fields
     reset := synTx.afterReset
     reportsPending := synTx.afterReportsPending
     txBaseSum := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change ∃ pc, _ ∧ rowSeated'.incarnation.tx_base_sum.val = _; rw [hSeatedEq']; exact hOpenTxBase)
-    txMaxLen := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.tx_max_len = _; rw [hSeatedEq']; exact hOpenTxMax) }
+    txMaxLen := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.tx_max_len = _; rw [hSeatedEq']; exact hOpenTxMax) }, ?_⟩
+  rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
+  split <;> (change rowSeated'.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val = _; rw [hSeatedEq']; exact limitedMask)
+
+/-- Project the original native row field result. -/
+theorem loopback_native_syn_tx_row_after_fields
+    {serverPort clientPort : U16} {tcpKey : Array U8 32#usize}
+    {host : AppVecTcpHost} {serverRow source closedRow : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    (synTx : BareIpLoopbackNativeSynTxOutcome host serverRow extra serverPort clientPort)
+    (hS : LoopbackSynSentReadyFields source serverPort clientPort)
+    (closedNextRtt : closedRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+    (closedSendStorage : closedRow.send_buffer.storage = loopbackTcpBuf)
+    (clientGen : source.generation = 2#u64) (clientOwned : source.orphaned = false)
+    (openActive : ∃ rowC0, user.Conn.open_active_with_mtu bRef bMut eRef eMut closedRow
+      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
+        local_port := clientPort, remote_port := serverPort }
+      0#u64 2#u64 1500#u32 = ok (.Ok (), rowC0) ∧
+      source = { rowC0 with settings := { rowC0.settings with ack_delay_ms := 10#u64 } })
+    (native : LoopbackClientSynTxRun source synTx.rowSeated synTx.rowAfter tcpKey synTx.iss64 synTx.synBuilt) :
+    LoopbackClientSynSentAfterTxFields synTx.rowAfter serverPort clientPort
+      synTx.iss64 synTx.next64 :=
+  (loopback_native_syn_tx_row_after_fields_and_mask synTx hS closedNextRtt closedSendStorage
+    clientGen clientOwned openActive native).1
 
 /-- Read the same native row fields from the original two-row public result. -/
-theorem loopback_syn_tx_row_after_fields
+theorem loopback_syn_tx_row_after_fields_and_mask
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
@@ -447,7 +549,9 @@ theorem loopback_syn_tx_row_after_fields
     (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
     (synTx : BareIpLoopbackSynTxOutcome opened) :
     LoopbackClientSynSentAfterTxFields synTx.rowAfter serverPort clientPort
-      synTx.iss64 synTx.next64 := by
+      synTx.iss64 synTx.next64 ∧
+      synTx.rowAfter.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+        f.closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
   let tx : BareIpLoopbackNativeSynTxOutcome opened.ssConnect.tcp.host opened.listenRow
       none serverPort clientPort :=
     ⟨synTx.iss32, synTx.iss64, synTx.next64, synTx.rowSeated, synTx.rowAfter,
@@ -457,18 +561,32 @@ theorem loopback_syn_tx_row_after_fields
       synTx.afterMax, synTx.afterOwes, synTx.afterWake, synTx.afterTwAtFar, synTx.afterReset,
       synTx.afterReportsPending, synTx.prepareQuiet,
       ⟨opened.synSentRow, opened.rowsEq, by rw [opened.hostKey]; exact synTx.rowRun⟩⟩
-  exact loopback_native_syn_tx_row_after_fields tx (loopback_syn_sent_row_ready_fields opened)
+  exact loopback_native_syn_tx_row_after_fields_and_mask tx (loopback_syn_sent_row_ready_fields opened)
     f.closedNextRtt f.closedSendBuf opened.clientGen opened.clientOwned opened.openActiveRow synTx.rowRun
 
+/-- Project the original native row field result. -/
+theorem loopback_syn_tx_row_after_fields
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey}
+    {serverPort clientPort : U16}
+    (opened : BareIpLoopbackTcpOpenedState f serverPort clientPort)
+    (synTx : BareIpLoopbackSynTxOutcome opened) :
+    LoopbackClientSynSentAfterTxFields synTx.rowAfter serverPort clientPort
+      synTx.iss64 synTx.next64 :=
+  (loopback_syn_tx_row_after_fields_and_mask opened synTx).1
+
 /-- Read the exact native row receipt of the first public three-row poll. -/
-theorem loopback_three_syn_tx_row_after_fields
+theorem loopback_three_syn_tx_row_after_fields_and_mask
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
     {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
     {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
     (p1 : BareIpLoopbackThreePoll1Outcome opened) :
     LoopbackClientSynSentAfterTxFields p1.synTx.rowAfter serverPort clientPort
-      p1.synTx.iss64 p1.synTx.next64 := by
+      p1.synTx.iss64 p1.synTx.next64 ∧
+      p1.synTx.rowAfter.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val =
+        f.closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
   obtain ⟨ready, _⟩ :=
     loopback_syn_sent_row_ready_fields_from_open f.closedRow opened.synSentRow serverPort clientPort
       f.closedRecvBuf f.closedNextRtt f.closedReset f.closedResend opened.clientState
@@ -480,8 +598,19 @@ theorem loopback_three_syn_tx_row_after_fields
       (rows.symm.trans opened.rowsEq)
     exact Option.some.inj same
   rw [sameRow, opened.hostKey] at native
-  exact loopback_native_syn_tx_row_after_fields p1.synTx ready f.closedNextRtt f.closedSendBuf
+  exact loopback_native_syn_tx_row_after_fields_and_mask p1.synTx ready f.closedNextRtt f.closedSendBuf
     opened.clientGen opened.clientOwned opened.openActiveRow native
+
+/-- Project the original native row field result. -/
+theorem loopback_three_syn_tx_row_after_fields
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpThreeFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {serverPort clientPort : U16} {opened : BareIpLoopbackTcpThreeOpenedState f serverPort clientPort}
+    (p1 : BareIpLoopbackThreePoll1Outcome opened) :
+    LoopbackClientSynSentAfterTxFields p1.synTx.rowAfter serverPort clientPort
+      p1.synTx.iss64 p1.synTx.next64 :=
+  (loopback_three_syn_tx_row_after_fields_and_mask p1).1
 
 /-- When the 8192-byte receive ring is empty and `RCV.NXT = RCV.EDGE` well below
 `seq.LIMIT`, `conn.Conn.window_offered` returns `8192#u64`. -/
@@ -532,6 +661,9 @@ theorem loopback_window_offered_8192_at_eq (row : LoopbackTcpRow)
   rw [hSh, Std.bind_ok, hLim, Std.bind_ok]
   simp [hNotNear]
 
+#print axioms loopback_native_syn_tx_row_after_fields_and_mask
+#print axioms loopback_syn_tx_row_after_fields_and_mask
+#print axioms loopback_three_syn_tx_row_after_fields_and_mask
 #print axioms LoopbackClientSynSentAfterTxFields
 #print axioms loopback_native_syn_tx_row_after_fields
 #print axioms loopback_syn_tx_row_after_fields

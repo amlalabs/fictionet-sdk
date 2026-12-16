@@ -98,6 +98,7 @@ structure BareIpLoopbackAckTxOutcome
       turn := 0#usize
       prepared := .Nothing
       built := ackBuilt }
+  clientMask : clientQuiet.incarnation.cold_mask = clientEstab.incarnation.cold_mask
   clientFields : LoopbackClientQuietEstabFields clientQuiet serverPort clientPort
     p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64
   prepareQuiet :
@@ -138,8 +139,8 @@ theorem bare_ip_loopback_tcp_ack_tx
       apply UScalar.eq_of_val_eq
       rw [p2.cliNextVal, p2.cliIssVal, p1.synTx.nextVal, p1.synTx.issVal]
     rw [← hEqNext]; exact p2.synAckTx.cliAckWire
-  obtain ⟨srvAck32, clientQuiet, hSrvAckWire, hSrvAckVal, hPlan, hBuild, hWrite, hSent, hQuietF⟩ :=
-    loopback_conn_ack_tx clientEstab serverPort clientPort
+  obtain ⟨srvAck32, clientQuiet, hSrvAckWire, hSrvAckVal, hPlan, hBuild, hWrite, hSent, hQuietF, clientMask⟩ :=
+    loopback_conn_ack_tx_and_mask clientEstab serverPort clientPort
       p1.synTx.iss32 p2.synAckTx.cliAck32 p2.synAckTx.srvIss32
       p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64
       hE p1.synTx.issVal p1.synTx.nextVal hCliAckWire
@@ -274,7 +275,7 @@ theorem bare_ip_loopback_tcp_ack_tx
     srvAck32, clientQuiet, hostPrep, hostAfter, ackBuilt,
     srvAckWire := hSrvAckWire, srvAckVal := hSrvAckVal,
     prepareAck := hPrep, hostPrepEq := rfl, emitAck := hEmit, hostAfterEq := rfl,
-    clientFields := hQuietF, prepareQuiet := hPrepQuiet }⟩
+    clientMask, clientFields := hQuietF, prepareQuiet := hPrepQuiet }⟩
 
 /-- Result bundle for the third poll: bare-IP loopback SYN-ACK delivery into
 client `row 1` (`SynSent -> Established`) followed by exact 40-byte IPv4+TCP
@@ -288,6 +289,7 @@ structure BareIpLoopbackPoll3AckOutcome
     {p1 : BareIpLoopbackPoll1SynOutcome opened}
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) where
   clientEstab : LoopbackTcpRow
+  clientAckMask : clientEstab.incarnation.cold_mask.val &&& 18 = 0
   srvEdge64 : U64
   adv : Bool
   srvEdgeVal : srvEdge64.val = p2.synAckTx.srvNext64.val + 8192
@@ -365,8 +367,10 @@ theorem bare_ip_loopback_tcp_poll3_ack
         (loopbackSynAckSpec serverPort clientPort p2.synAckTx.srvIss32 p2.synAckTx.cliAck32) := by
     rw [hSliceVal, ipv4_encodes_drop20_eq_payload p2.synAckFrame p2.ipDatagram p2.ipv4Encodes p2.ipIhl,
       p2.ipPayloadSynAck]
-  obtain ⟨clientEstab, srvEdge64, adv, hSrvEdgeVal, hTakeMtu, hEstabFields⟩ :=
-    bare_ip_loopback_tcp_syn_ack_rx hPortsNe p2 synAckSlice hSliceLen hSliceEnc
+  obtain ⟨clientEstab, srvEdge64, adv, hSrvEdgeVal, hTakeMtu, hEstabFields, receiveMask⟩ :=
+    bare_ip_loopback_tcp_syn_ack_rx_and_mask hPortsNe p2 synAckSlice hSliceLen hSliceEnc
+  have clientAckMask : clientEstab.incarnation.cold_mask.val &&& 18 = 0 := by
+    rw [receiveMask, (loopback_syn_tx_row_after_fields_and_mask opened p1.synTx).2, f.closedMask, show (0#u8 : U8).val = 0 from rfl, Nat.zero_and]
   let hostRx : AppVecTcpHost :=
     { p2.synAckTx.hostAfter with
       rows := loopbackTwoTcpRows p2.synAckTx.serverAfter clientEstab
@@ -447,7 +451,7 @@ theorem bare_ip_loopback_tcp_poll3_ack
     apply thenOk3 hPull
     exact hFin
   exact ⟨{
-    clientEstab, srvEdge64, adv, srvEdgeVal := hSrvEdgeVal,
+    clientEstab, clientAckMask, srvEdge64, adv, srvEdgeVal := hSrvEdgeVal,
     ackTx, iface3, ackFrame, ss3, ipDatagram := d3,
     poll3 := hPoll3, quiet3 := hQuiet3,
     iface3Now := p2.iface2Now, iface3Changed := p2.iface2Changed,

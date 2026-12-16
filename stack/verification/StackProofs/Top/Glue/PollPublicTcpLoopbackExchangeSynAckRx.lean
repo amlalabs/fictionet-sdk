@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
+import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.OfferWindowRoom
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTxFields
@@ -25,7 +27,7 @@ Proves:
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
-open StackEffect.StorageSliceVec
+open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 
@@ -75,6 +77,18 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   urgentActive : row.incarnation.send_cold.urgent_active = false
   recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
   recvBufLen : row.recv_buffer.len = 0#usize
+  recvBufOrigin : row.recv_buffer.start = 0#usize
+  emptyFlight : ∀ iss una maxBound textBound,
+    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una maxBound textBound
+  sackedLen : row.sacked.len = 0#usize
+  coldSound : ColdMaskSound row
+  congestionWf : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
+  congestionRecovery : row.incarnation.congestion.recovery = .None
+  issFloor : seq.CYCLE.val ≤ cliIss64.val
+  issBelow : cliIss64.val < cliNext64.val
+  sendAckBound : cliNext64.val + 6 ≤ seq.LIMIT.val
+  recvEdgeValue : srvEdge64.val = srvNext64.val + 8192
+  recvBound : srvNext64.val < 2 ^ 61
   sendBufLen : row.send_buffer.len = 0#usize
   sendBufOrigin : row.send_buffer.start = 0#usize
   sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
@@ -155,7 +169,7 @@ private theorem loopback_send_mss_1460 (row : LoopbackTcpRow)
 
 /-- Row-level bare-IP loopback SYN-ACK reception (`SynSent -> Established`),
 reusable across both 2-row and 3-row socket tables. -/
-theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8 32#usize)
+theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey : Array U8 32#usize)
     (serverPort clientPort : U16) (cliIss32 cliAck32 srvIss32 : U32)
     (cliIss64 cliNext64 srvIss64 srvNext64 : U64)
     (hC : LoopbackClientSynSentAfterTxFields clientRow serverPort clientPort cliIss64 cliNext64)
@@ -181,7 +195,9 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) serverPort clientPort
         false twFlag 0#u64 1500#u32 = ok (.None, clientEstab) ∧
       LoopbackClientEstabFields clientEstab serverPort clientPort
-        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 := by
+        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 ∧
+      clientEstab.incarnation.cold_mask.val &&& 18 =
+        clientRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
   have hLift : seq.lift_seq cliIss64 cliAck32 = ok cliNext64 :=
     loopback_lift_seq_succ cliIss64 cliNext64 cliIss32 cliAck32 hCliIssVal hCliAckVal hCliNextVal
   have hIssLtNext : cliIss64 < cliNext64 := by change cliIss64.val < cliNext64.val; omega
@@ -441,6 +457,29 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
   have hWinVal8192 : core.convert.num.FromU64U16.from seg.window = 8192#u64 := by
     rw [hSegWin]
     exact UScalar.eq_of_val_eq (by change (UScalar.cast .U64 8192#u16).val = 8192; rw [UScalar.cast_val_eq]; decide)
+  have coldSound : ColdMaskSound clientEstab :=
+    (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bRef bMut eRef eMut
+      preRefr5 afterRefr5 hRefr5).2
+  have reachedCongestion :
+      clientEstab.incarnation.congestion.mss = 1460#u64 ∧
+      clientEstab.incarnation.congestion.recover = cliIss64 ∧
+      clientEstab.incarnation.congestion.recovery = .None := by
+    dsimp only [clientEstab, preOffer, self5, afterRefr5, preRefr5, TcpEffect.synAckedPreRefresh,
+      sampledRow, TcpEffect.observed, unkarnRow, TcpEffect.unkarned, roundedRow,
+      TcpEffect.rounded, postBegin, synAckedIn, TcpEffect.synSentSynAckedInput,
+      self4, self2, preAgree, TcpEffect.agreePreRefresh]
+    rw [TcpEffect.Congestion.hySampled_frame, TcpEffect.Congestion.hyRound_mss,
+      TcpEffect.Congestion.hyRound_recover, TcpEffect.Congestion.hyRound_recovery]
+    have agreement : TcpEffect.agreeCongestion agreeIn cgAgree 1460#u64 = cgAgree := by
+      unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
+      change (if match clientRow.incarnation.state, clientRow.incarnation.congestion.recovery with
+        | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree) = cgAgree
+      rw [hC.state, hC.congRecovery]
+      rfl
+    rw [agreement]
+    obtain ⟨_, _, hOpened⟩ := TcpEffect.Congestion.opened_state hCgAgree
+    rw [hOpened]
+    exact ⟨rfl, rfl, rfl⟩
   have hColdZero : (clientEstab.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 := by
     refine loopback_refresh_cold_mask_estab_cold_tx_zero preRefr5 afterRefr5 hRefr5 ?_
       hC.settings hC.ecn hC.agreedEcn (by change TcpEffect.agreeStamps false seg.stamps = .Off; rfl)
@@ -504,6 +543,52 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     intro bit
     rw [Nat.testBit_and, Nat.testBit_or]
     cases conn.COLD_IW.val.testBit bit <;> simp
+  have hRxQuiet : coldRx preRefr5 = false := by
+    unfold coldRx
+    change (((((((((clientRow.incarnation.send_cold.urgent_active ||
+      (clientRow.incarnation.send_cold.prev_loss_end != 0#u64)) ||
+      (match clientEstab.incarnation.congestion.recovery with | .Fast => true | _ => false)) ||
+      (0 < clientRow.sacked.len.val)) || clientRow.reopen.from_tw) || false) ||
+      clientRow.incarnation.ecn.timer_hold) ||
+      (match clientRow.incarnation.agreed.ecn with | .On => true | .Off => false)) ||
+      (match clientRow.settings.algorithm with | .Reno => false | .Cubic => true)) ||
+      clientRow.incarnation.recv_cold.urgent_signaled) = false
+    rw [hC.sendCold, reachedCongestion.2.2, hC.sackedLen, hC.reopenFromTw, hC.ecn,
+      hC.agreedEcn, hC.settings, hC.recvUrgent]
+    unfold conn.SendCold.EMPTY conn.EcnState.OFF conn.Settings.DEFAULT
+    decide
+  have preAgreeLimited := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of
+    bRef bMut eRef eMut preAgree mAgree hRefrAgree
+  have secondRefreshLimited := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of
+    bRef bMut eRef eMut self2 m4 hRefr4
+  change m4.val &&& conn.COLD_LIMITED.val = mAgree.val &&& conn.COLD_LIMITED.val at secondRefreshLimited
+  have receivedMask :
+      clientEstab.incarnation.cold_mask.val &&& 18 =
+        clientRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
+    obtain ⟨shift, shiftRun, run, _, _⟩ :=
+      TcpLayerTopTimersTickRow.refresh_cold_mask_eval bRef bMut eRef eMut preRefr5
+    have zeroShift : (UScalar.cast_fromBool .U8 false) <<< 1#i32 = ok 0#u8 := rfl
+    rw [hRxQuiet, zeroShift] at shiftRun
+    have shiftZero : shift = 0#u8 := (Result.ok_injective shiftRun).symm
+    rw [shiftZero] at run
+    have same := congrArg (fun r : LoopbackTcpRow => r.incarnation.cold_mask)
+      (Result.ok_injective (hRefr5.symm.trans run))
+    change m5 = ((UScalar.cast_fromBool .U8 (coldTx preRefr5) ||| 0#u8) |||
+      (preRefr5.incarnation.cold_mask &&& ((conn.COLD_DEFERRED ||| conn.COLD_IW) ||| conn.COLD_LIMITED))) at same
+    change m5.val &&& 18 = _
+    rw [same]
+    simp only [UScalar.val_or, UScalar.val_and, Nat.and_or_distrib_right]
+    have txBit : (UScalar.cast_fromBool .U8 (coldTx preRefr5)).val &&& 18 = 0 := by
+      cases coldTx preRefr5 <;> decide
+    have zeroBit : (0#u8 : U8).val &&& 18 = 0 := rfl
+    rw [txBit, zeroBit, Nat.zero_or, Nat.zero_or, Nat.and_assoc]
+    rw [show ((conn.COLD_DEFERRED.val ||| conn.COLD_IW.val) ||| conn.COLD_LIMITED.val) &&& 18 =
+      conn.COLD_LIMITED.val by rw [conn.COLD_DEFERRED_val, conn.COLD_IW_val, conn.COLD_LIMITED_val]; decide]
+    change (m4 ||| conn.COLD_IW).val &&& conn.COLD_LIMITED.val = _
+    rw [UScalar.val_or, Nat.and_or_distrib_right,
+      show conn.COLD_IW.val &&& conn.COLD_LIMITED.val = 0 by rw [conn.COLD_IW_val, conn.COLD_LIMITED_val]; decide,
+      Nat.or_zero, secondRefreshLimited, preAgreeLimited]
+    rfl
   have hSendNextEq : (if clientRow.incarnation.send.next < cliNext64 then cliNext64 else clientRow.incarnation.send.next) = cliNext64 := by
     rw [hC.sendNext, ite_eq_right (lt_irrefl _)]
   refine ⟨clientEstab, srvEdge64, hSrvEdgeVal, hArriveRow, {
@@ -520,6 +605,30 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     receiveShift := hShiftZero, sendMss := rfl, receiveMss := rfl,
     ecn := hC.ecn, urgentActive := hC.urgentActive, recvBufStorage := hC.recvBufStorage,
     recvBufLen := hC.recvBufLen, sendBufLen := hC.sendBufLen,
+    recvBufOrigin := hC.recvBufOrigin, emptyFlight := hC.emptyFlight, sackedLen := hC.sackedLen,
+    coldSound := coldSound, congestionRecovery := reachedCongestion.2.2,
+    congestionWf := by
+      unfold CongestionWf
+      rw [reachedCongestion.1, reachedCongestion.2.1, hCliIssVal, seq.LIMIT_val]
+      have bound := cliIss32.hBounds
+      change cliIss32.val < 2 ^ 32 at bound
+      rw [seq.CYCLE_val]
+      change 1460 ≤ 65535 ∧ 4294967296 ≤ 4294967296 + cliIss32.val ∧ _
+      omega
+    issFloor := by omega
+    issBelow := by omega
+    sendAckBound := by
+      have bound := cliIss32.hBounds
+      change cliIss32.val < 2 ^ 32 at bound
+      rw [seq.CYCLE_val] at hCliIssVal
+      rw [seq.LIMIT_val]
+      omega
+    recvEdgeValue := hSrvEdgeVal
+    recvBound := by
+      have bound := srvIss32.hBounds
+      change srvIss32.val < 2 ^ 32 at bound
+      rw [seq.CYCLE_val] at hSrvIssVal
+      omega
     sendBufOrigin := hC.sendBufOrigin, sendBufStorage := hC.sendBufStorage,
     initialWndSent := by
       change clientRow.incarnation.send_cold.iw_sent = _
@@ -530,11 +639,46 @@ theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8
     retryEnd := hC.retryEnd, resend := hC.resend, keepAliveOwed := hC.keepAliveOwed,
     reset := hC.reset, reportsPending := hC.reportsPending, initialWindow := initialWindow, coldTxClear := hColdZero,
     rttConfig := hC.rttConfig, rttBounded := hRtt2Bnd, settings := hC.settings, changed := rfl,
-    txBaseSum := hC.txBaseSum, txMaxLen := hC.txMaxLen }⟩
+    txBaseSum := hC.txBaseSum, txMaxLen := hC.txMaxLen }, receivedMask⟩
+
+/-- Project the original handshake result. -/
+theorem loopback_conn_syn_ack_rx (clientRow : LoopbackTcpRow) (tcpKey : Array U8 32#usize)
+    (serverPort clientPort : U16) (cliIss32 cliAck32 srvIss32 : U32)
+    (cliIss64 cliNext64 srvIss64 srvNext64 : U64)
+    (hC : LoopbackClientSynSentAfterTxFields clientRow serverPort clientPort cliIss64 cliNext64)
+    (hCliIssVal : cliIss64.val = seq.CYCLE.val + cliIss32.val)
+    (hCliNextVal : cliNext64.val = cliIss64.val + 1)
+    (hCliAckVal : cliAck32.val = (cliIss32.val + 1) % 2 ^ 32)
+    (hSrvIssVal : srvIss64.val = seq.CYCLE.val + srvIss32.val)
+    (hSrvNextVal : srvNext64.val = srvIss64.val + 1)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (synAckBytes : Slice U8)
+    (hMss : decoded.options.mss = some 1460#u16)
+    (hWs : decoded.options.window_scale = some 0#u8)
+    (hSack : decoded.options.sack_permitted = .Yes)
+    (hSegSeq : seg.seq = srvIss32)
+    (hSegAck : seg.ack = cliAck32)
+    (hSegFlags : seg.flags = (arrive.SYN ||| arrive.ACK))
+    (hSegWin : seg.window = 8192#u16)
+    (hSegText : seg.text = 0#usize)
+    (hSegStamps : seg.stamps = none)
+    (twFlag : Bool) :
+    ∃ (clientEstab : LoopbackTcpRow) (srvEdge64 : U64),
+      srvEdge64.val = srvNext64.val + 8192 ∧
+      arrive_row_with_mtu bRef bMut eRef eMut clientRow tcpKey decoded seg synAckBytes
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) serverPort clientPort
+        false twFlag 0#u64 1500#u32 = ok (.None, clientEstab) ∧
+      LoopbackClientEstabFields clientEstab serverPort clientPort
+        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 := by
+  obtain ⟨client, edge, edgeValue, arrived, fields, _⟩ :=
+    loopback_conn_syn_ack_rx_and_mask clientRow tcpKey serverPort clientPort
+      cliIss32 cliAck32 srvIss32 cliIss64 cliNext64 srvIss64 srvNext64 hC
+      hCliIssVal hCliNextVal hCliAckVal hSrvIssVal hSrvNextVal decoded seg synAckBytes
+      hMss hWs hSack hSegSeq hSegAck hSegFlags hSegWin hSegText hSegStamps twFlag
+  exact ⟨client, edge, edgeValue, arrived, fields⟩
 
 /-- Take the native SYN-ACK into the reached active client while preserving
 the server row and any closed spare. -/
-theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
+theorem bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
     (host : AppVecTcpHost) (serverRow clientRow : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (tcpKey : Array U8 32#usize) (serverPort clientPort : U16) (hPortsNe : serverPort ≠ clientPort)
     (cliIss32 cliAck32 srvIss32 : U32) (cliIss64 cliNext64 srvIss64 srvNext64 : U64)
@@ -565,7 +709,9 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
             rows := loopbackSynTable serverRow clientEstab extra
             advice_owed := adv }) ∧
       LoopbackClientEstabFields clientEstab serverPort clientPort
-        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 := by
+        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 ∧
+      clientEstab.incarnation.cold_mask.val &&& 18 =
+        clientRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
   let net := fictionet_proto_tcp.segment.Network.V4
     bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   obtain ⟨decoded, seg, b13, hDec, hSrc, hDst, -, -, -, -, -,
@@ -700,8 +846,8 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
       hostTicked.rows 1#usize =
       ok (some clientRow, fun v =>
         alloc.vec.Vec.mk (hostTicked.rows.slice.set_opt 1#usize v)) := hMut1
-  obtain ⟨clientEstab, srvEdge64, hSrvEdgeVal, hArriveRow0, hEstabFields⟩ :=
-    loopback_conn_syn_ack_rx clientRow tcpKey serverPort clientPort
+  obtain ⟨clientEstab, srvEdge64, hSrvEdgeVal, hArriveRow0, hEstabFields, receivedMask⟩ :=
+    loopback_conn_syn_ack_rx_and_mask clientRow tcpKey serverPort clientPort
       cliIss32 cliAck32 srvIss32
       cliIss64 cliNext64 srvIss64 srvNext64
       hC cliIssVal cliNextVal cliAckVal
@@ -750,8 +896,88 @@ theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
     simp only [lift, Std.bind_ok]
     rw [ite_eq_right hB13Syn]
     exact hTakeGen
-  exact ⟨clientEstab, srvEdge64, hostTicked.advice_owed, hSrvEdgeVal, hTakeMtu, hEstabFields⟩
+  exact ⟨clientEstab, srvEdge64, hostTicked.advice_owed, hSrvEdgeVal, hTakeMtu, hEstabFields, receivedMask⟩
 
+/-- Project the original handshake result. -/
+theorem bare_ip_loopback_tcp_syn_ack_rx_in_table
+    (host : AppVecTcpHost) (serverRow clientRow : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (tcpKey : Array U8 32#usize) (serverPort clientPort : U16) (hPortsNe : serverPort ≠ clientPort)
+    (cliIss32 cliAck32 srvIss32 : U32) (cliIss64 cliNext64 srvIss64 srvNext64 : U64)
+    (cliIssVal : cliIss64.val = seq.CYCLE.val + cliIss32.val)
+    (cliNextVal : cliNext64.val = cliIss64.val + 1)
+    (cliAckVal : cliAck32.val = (cliIss32.val + 1) % 2 ^ 32)
+    (srvIssVal : srvIss64.val = seq.CYCLE.val + srvIss32.val)
+    (srvNextVal : srvNext64.val = srvIss64.val + 1)
+    (hHostRows : host.rows = loopbackSynTable serverRow clientRow extra)
+    (hHostClk : host.clock = 0#u64) (hHostCookies : host.cookies = none) (hHostKey : host.key = tcpKey)
+    (serverState : serverRow.incarnation.state = .SynReceived)
+    (serverEnds : serverRow.incarnation.ends =
+      { network := .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address,
+        local_port := serverPort, remote_port := clientPort })
+    (hC : LoopbackClientSynSentAfterTxFields clientRow serverPort clientPort cliIss64 cliNext64)
+    (synAckBytes : Slice U8) (hLen32 : synAckBytes.length = 32)
+    (hEnc : TcpSegmentRfc.tb synAckBytes.val =
+      TcpProtoSpec.WireRoundTrip.encode
+        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
+        (loopbackSynAckSpec serverPort clientPort srvIss32 cliAck32)) :
+    ∃ (clientEstab : LoopbackTcpRow) (srvEdge64 : U64) (adv : Bool),
+      srvEdge64.val = srvNext64.val + 8192 ∧
+      Tcp.take_with_mtu vecTcpMemory host
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) synAckBytes
+        .Taken false 0#u64 1500#u32 =
+        ok (.Row 1#usize,
+          { host with
+            rows := loopbackSynTable serverRow clientEstab extra
+            advice_owed := adv }) ∧
+      LoopbackClientEstabFields clientEstab serverPort clientPort
+        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 := by
+  obtain ⟨client, edge, advice, edgeValue, take, fields, _⟩ :=
+    bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask host serverRow clientRow extra tcpKey
+      serverPort clientPort hPortsNe cliIss32 cliAck32 srvIss32 cliIss64 cliNext64 srvIss64 srvNext64
+      cliIssVal cliNextVal cliAckVal srvIssVal srvNextVal hHostRows hHostClk hHostCookies hHostKey
+      serverState serverEnds hC synAckBytes hLen32 hEnc
+  exact ⟨client, edge, advice, edgeValue, take, fields⟩
+
+theorem bare_ip_loopback_tcp_syn_ack_rx_and_mask
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {f : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey}
+    {serverPort clientPort : U16}
+    (hPortsNe : serverPort ≠ clientPort)
+    {opened : BareIpLoopbackTcpOpenedState f serverPort clientPort}
+    {p1 : BareIpLoopbackPoll1SynOutcome opened}
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
+    (synAckBytes : Slice U8) (hLen32 : synAckBytes.length = 32)
+    (hEnc : TcpSegmentRfc.tb synAckBytes.val =
+      TcpProtoSpec.WireRoundTrip.encode
+        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
+        (loopbackSynAckSpec serverPort clientPort p2.synAckTx.srvIss32 p2.synAckTx.cliAck32)) :
+    ∃ (clientEstab : LoopbackTcpRow) (srvEdge64 : U64) (adv : Bool),
+      srvEdge64.val = p2.synAckTx.srvNext64.val + 8192 ∧
+      Tcp.take_with_mtu vecTcpMemory p2.synAckTx.hostAfter
+        (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) synAckBytes
+        .Taken false 0#u64 1500#u32 =
+        ok (.Row 1#usize,
+          { p2.synAckTx.hostAfter with
+            rows := loopbackTwoTcpRows p2.synAckTx.serverAfter clientEstab
+            advice_owed := adv }) ∧
+      LoopbackClientEstabFields clientEstab serverPort clientPort
+        p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 ∧
+      clientEstab.incarnation.cold_mask.val &&& 18 =
+        p1.synTx.rowAfter.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val := by
+  exact bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask p2.synAckTx.hostAfter p2.synAckTx.serverAfter
+    p1.synTx.rowAfter none tcpKey serverPort clientPort hPortsNe
+    p1.synTx.iss32 p2.synAckTx.cliAck32 p2.synAckTx.srvIss32
+    p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64
+    p1.synTx.issVal p1.synTx.nextVal p2.synAckTx.cliAckVal p2.synAckTx.srvIssVal p2.synAckTx.srvNextVal
+    (by rw [p2.synAckTx.hostAfterEq]; rfl)
+    (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostClock)
+    (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostCookies)
+    (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostKey)
+    p2.synAckTx.afterState p2.synAckTx.afterEnds (loopback_syn_tx_row_after_fields opened p1.synTx)
+    synAckBytes hLen32 hEnc
+
+/-- Project the original handshake result. -/
 theorem bare_ip_loopback_tcp_syn_ack_rx
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
     {id : U32} {tcpKey udpKey : Array U8 32#usize}
@@ -777,18 +1003,13 @@ theorem bare_ip_loopback_tcp_syn_ack_rx
             advice_owed := adv }) ∧
       LoopbackClientEstabFields clientEstab serverPort clientPort
         p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64 := by
-  exact bare_ip_loopback_tcp_syn_ack_rx_in_table p2.synAckTx.hostAfter p2.synAckTx.serverAfter
-    p1.synTx.rowAfter none tcpKey serverPort clientPort hPortsNe
-    p1.synTx.iss32 p2.synAckTx.cliAck32 p2.synAckTx.srvIss32
-    p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64
-    p1.synTx.issVal p1.synTx.nextVal p2.synAckTx.cliAckVal p2.synAckTx.srvIssVal p2.synAckTx.srvNextVal
-    (by rw [p2.synAckTx.hostAfterEq]; rfl)
-    (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostClock)
-    (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostCookies)
-    (by rw [p2.synAckTx.hostAfterEq, p1.synTx.hostAfterEq]; exact opened.hostKey)
-    p2.synAckTx.afterState p2.synAckTx.afterEnds (loopback_syn_tx_row_after_fields opened p1.synTx)
-    synAckBytes hLen32 hEnc
+  obtain ⟨client, edge, advice, edgeValue, take, fields, _⟩ :=
+    bare_ip_loopback_tcp_syn_ack_rx_and_mask hPortsNe p2 synAckBytes hLen32 hEnc
+  exact ⟨client, edge, advice, edgeValue, take, fields⟩
 
+#print axioms loopback_conn_syn_ack_rx_and_mask
+#print axioms bare_ip_loopback_tcp_syn_ack_rx_in_table_and_mask
+#print axioms bare_ip_loopback_tcp_syn_ack_rx_and_mask
 #print axioms LoopbackClientEstabFields
 #print axioms loopback_conn_syn_ack_rx
 #print axioms bare_ip_loopback_tcp_syn_ack_rx

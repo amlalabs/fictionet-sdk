@@ -1,3 +1,4 @@
+import TcpLayer.Inv.TopInv.RowDefs.ColdMask
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataPlan
 import TcpLayer.Effect.Output.Sent
 import TcpLayer.Effect.Output.SentCold
@@ -67,7 +68,15 @@ structure LoopbackTcpEchoSentPreserved (before after : LoopbackTcpRow) : Prop wh
   sendFin : after.incarnation.send.fin = before.incarnation.send.fin
   rtt : after.incarnation.rtt = before.incarnation.rtt
   congestion : after.incarnation.congestion = before.incarnation.congestion
+  rttConfig : after.incarnation.rtt_config = before.incarnation.rtt_config
+  timerHold : after.incarnation.ecn.timer_hold = before.incarnation.ecn.timer_hold
+  timeWait : after.incarnation.timers.time_wait = before.incarnation.timers.time_wait
+  idleTimer : after.incarnation.timers.idle = before.incarnation.timers.idle
+  coldMask : after.incarnation.cold_mask = before.incarnation.cold_mask
+  postColdSound : TcpLayerTopInv.ColdMaskSound before → TcpLayerTopInv.ColdMaskSound after
 
+set_option maxHeartbeats 400000 in
+set_option maxRecDepth 1024 in
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
@@ -471,7 +480,55 @@ theorem loopback_echo_six_bytes_sent_window_readback
   have karnPreserved : LoopbackTcpEchoSentPreserved row karn := by
     rcases karnFields with eq | eq <;> rw [eq] <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+        rfl, rfl, rfl, rfl, rfl, fun sound => sound⟩
+  have armR1 : sent6.incarnation.retrans.r1_advised = karn.incarnation.retrans.r1_advised ∨
+      sent6.incarnation.retrans.r1_advised = false := by
+    let arm := sentArmFields queued pre mid plan endSeq 0#u64 rto midChanged
+    change arm.retrans.r1_advised = mid.incarnation.retrans.r1_advised ∨
+      arm.retrans.r1_advised = false
+    unfold arm sentArmFields
+    dsimp only
+    split
+    · cases mid.incarnation.retrans.first_handoff with
+      | None =>
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        split
+        · exact Or.inr rfl
+        · exact Or.inl rfl
+      | Deferred =>
+        simp only [↓reduceIte]
+        exact Or.inl True.intro
+    · split
+      · split <;> exact Or.inl rfl
+      · exact Or.inl rfl
+  have cold6 : TcpLayerTopInv.ColdMaskSound row → TcpLayerTopInv.ColdMaskSound sent6 := by
+    intro initialSound
+    have sound := karnPreserved.postColdSound initialSound
+    constructor
+    · exact sound.1
+    · intro rx
+      apply sound.2
+      let before := karn.incarnation.retrans.r1_advised
+      let after := sent6.incarnation.retrans.r1_advised
+      let rxAt := fun advised : Bool =>
+        (((((((((karn.incarnation.send_cold.urgent_active ||
+          (karn.incarnation.send_cold.prev_loss_end != 0#u64)) ||
+          (match karn.incarnation.congestion.recovery with | .Fast => true | _ => false)) ||
+          (0 < karn.sacked.len.val)) || karn.reopen.from_tw) || advised) ||
+          karn.incarnation.ecn.timer_hold) ||
+          (match karn.incarnation.agreed.ecn with | .On => true | .Off => false)) ||
+          (match karn.settings.algorithm with | .Reno => false | .Cubic => true)) ||
+          karn.incarnation.recv_cold.urgent_signaled)
+      change rxAt before = true
+      change rxAt after = true at rx
+      change after = before ∨ after = false at armR1
+      rcases armR1 with same | off
+      · rwa [same] at rx
+      · rw [off] at rx
+        cases before
+        · exact rx
+        · simp only [rxAt, Bool.or_true, Bool.true_or]
   have preserved : LoopbackTcpEchoSentPreserved row (sentFinalRow sent9 false) := by
     unfold sentFinalRow
     split <;> (dsimp only [sent9]; split) <;>
@@ -480,7 +537,9 @@ theorem loopback_echo_six_bytes_sent_window_readback
         karnPreserved.receiveNext, karnPreserved.receiveEdge, karnPreserved.receiveFin, karnPreserved.receiveRing,
         karnPreserved.early, karnPreserved.sacked, karnPreserved.sendIss, karnPreserved.sendWindow,
         karnPreserved.lastKeepAlive, karnPreserved.idle, karnPreserved.resend, karnPreserved.reset,
-        karnPreserved.keepAliveOwed, karnPreserved.sendFin, karnPreserved.rtt, karnPreserved.congestion⟩
+        karnPreserved.keepAliveOwed, karnPreserved.sendFin, karnPreserved.rtt, karnPreserved.congestion,
+        karnPreserved.rttConfig, karnPreserved.timerHold, karnPreserved.timeWait,
+        karnPreserved.idleTimer, karnPreserved.coldMask, cold6⟩
   exact ⟨next, max, una, state, flight, buffer, ackOwed, last, ack, persist, unsent, sentRetrans, owed,
     reachedWake, preserved⟩
 
@@ -569,6 +628,8 @@ theorem loopback_echo_six_bytes_sent_exact
       sent.owes = decide (endSeq = row.incarnation.send.iss) :=
   loopback_echo_six_bytes_sent_window 8192#u16 est initial tx len
 
+set_option maxHeartbeats 400000 in
+set_option maxRecDepth 1024 in
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/
@@ -602,6 +663,8 @@ theorem loopback_echo_six_bytes_sent_with_timers
   rw [conn.COLD_TX_eq, conn.COLD_IW_eq, conn.COLD_LIMITED_eq]
   decide
 
+set_option maxHeartbeats 400000 in
+set_option maxRecDepth 1024 in
 /-- A fresh short send advances SND.NXT and SND.MAX by six. The native
 small-text branch retains the flight table, and the payload stays queued until
 acknowledgment. The reached row settles its post-send timers. -/

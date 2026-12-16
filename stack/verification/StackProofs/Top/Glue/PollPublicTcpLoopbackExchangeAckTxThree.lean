@@ -80,6 +80,7 @@ structure BareIpLoopbackThreeAckTxOutcome
       turn := 2#usize
       prepared := .Nothing
       built := ackBuilt }
+  clientMask : clientQuiet.incarnation.cold_mask = clientEstab.incarnation.cold_mask
   clientFields : LoopbackClientQuietEstabFields clientQuiet serverPort clientPort
     p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64
   prepareQuiet :
@@ -128,8 +129,8 @@ theorem bare_ip_loopback_three_tcp_ack_tx
       apply UScalar.eq_of_val_eq
       rw [p2.cliNextVal, p2.cliIssVal, p1.synTx.nextVal, p1.synTx.issVal]
     rw [← hEqNext]; exact p2.synAckTx.cliAckWire
-  obtain ⟨srvAck32, clientQuiet, hSrvAckWire, hSrvAckVal, hPlan, hBuild, hWrite, hSent, hQuietF⟩ :=
-    loopback_conn_ack_tx clientEstab serverPort clientPort
+  obtain ⟨srvAck32, clientQuiet, hSrvAckWire, hSrvAckVal, hPlan, hBuild, hWrite, hSent, hQuietF, clientMask⟩ :=
+    loopback_conn_ack_tx_and_mask clientEstab serverPort clientPort
       p1.synTx.iss32 p2.synAckTx.cliAck32 p2.synAckTx.srvIss32
       p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64
       hE p1.synTx.issVal p1.synTx.nextVal hCliAckWire
@@ -265,7 +266,7 @@ theorem bare_ip_loopback_three_tcp_ack_tx
     srvAck32, clientQuiet, hostPrep, hostAfter, ackBuilt,
     srvAckWire := hSrvAckWire, srvAckVal := hSrvAckVal,
     prepareAck := hPrep, hostPrepEq := rfl, emitAck := hEmit, hostAfterEq := rfl,
-    clientFields := hQuietF, prepareQuiet := hPrepQuiet }⟩
+    clientMask, clientFields := hQuietF, prepareQuiet := hPrepQuiet }⟩
 
 #print axioms bare_ip_loopback_three_tcp_ack_tx
 

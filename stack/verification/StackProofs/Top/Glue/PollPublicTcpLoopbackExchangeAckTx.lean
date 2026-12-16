@@ -23,7 +23,7 @@ together with `loopback_send_of_with_ack` and `loopback_choose_len_two_turn1_pic
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_tcp
-open StackEffect.StorageSliceVec
+open StackEffect.StorageSliceVec TcpLayerTopInv
 
 set_option autoImplicit false
 
@@ -95,6 +95,22 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   reset : row.reset = .None
   reportsPending : row.reports.pending = false
   recvBufLen : row.recv_buffer.len = 0#usize
+  recvBufOrigin : row.recv_buffer.start = 0#usize
+  emptyFlight : ∀ iss una maxBound textBound,
+    FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una maxBound textBound
+  sackedLen : row.sacked.len = 0#usize
+  coldSound : ColdMaskSound row
+  congestionWf : CongestionWf row.incarnation.congestion row.incarnation.cc.cubic
+  congestionRecovery : row.incarnation.congestion.recovery = .None
+  issFloor : seq.CYCLE.val ≤ cliIss64.val
+  issBelow : cliIss64.val < cliNext64.val
+  sendAckBound : cliNext64.val + 6 ≤ seq.LIMIT.val
+  recvEdgeValue : srvEdge64.val = srvNext64.val + 8192
+  recvBound : srvNext64.val < 2 ^ 61
+  sendShift : row.incarnation.agreed.send_shift = 0#u8
+  noTimerHold : row.incarnation.ecn.timer_hold = false
+  rttConfig : (RttProofs.config row.incarnation.rtt_config).Valid
+  rttBounded : (RttProofs.tcp row.incarnation.rtt).Bounded
   sendBufLen : row.send_buffer.len = 0#usize
   sendBufOrigin : row.send_buffer.start = 0#usize
   sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
@@ -189,7 +205,7 @@ theorem loopback_choose_len_two_turn1_pick1 (h h1 : AppVecTcpHost)
 /-- Row-level bare-IP loopback client 20-byte bare ACK plan, build, RFC wire
 serialization, and post-send update, reusable across two-row and three-row
 socket tables. -/
-theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
+theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     (serverPort clientPort : U16) (cliIss32 cliAck32 srvIss32 : U32)
     (cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 : U64)
     (hE : LoopbackClientEstabFields clientEstab serverPort clientPort
@@ -217,7 +233,8 @@ theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
               (loopbackAckSpec serverPort clientPort cliAck32 srvAck32)) ∧
       output.Conn.sent bRef bMut eRef eMut clientEstab ackBuilt 0#u64 = ok clientQuiet ∧
       LoopbackClientQuietEstabFields clientQuiet serverPort clientPort
-        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 := by
+        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 ∧
+      clientQuiet.incarnation.cold_mask = clientEstab.incarnation.cold_mask := by
   let net := fictionet_proto_tcp.segment.Network.V4
     bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   have hSrvAckWire0 : ∃ srvAck32 : U32, seq.wire srvNext64 = ok srvAck32 ∧
@@ -489,7 +506,7 @@ theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
     simp [hAckO, hNxtNe, hRet0, hResNo, hKaNo, hRstN, hFinU]
   have hQuietEq : clientQuiet = { self8 with owes := false } := by
     unfold clientQuiet TcpEffect.sentFinalRow; simp [hClearsOwes]
-  refine ⟨srvAck32, clientQuiet, hSrvAckWire, hSrvAckVal, hPlan, hBuild, hWrite, hSent, ?_⟩
+  refine ⟨srvAck32, clientQuiet, hSrvAckWire, hSrvAckVal, hPlan, hBuild, hWrite, hSent, ?_, by rw [hQuietEq]⟩
   rw [hQuietEq]
   exact {
     state := hE.state, ends := hE.ends, sendIss := hE.sendIss, sendUna := hE.sendUna,
@@ -502,10 +519,61 @@ theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
     sendMss := hE.sendMss, stamps := hE.stamps, initialWndSent := hE.initialWndSent,
     cwnd := hE.cwnd, rtoFloor := hE.rtoFloor, keepAliveFar := hE.keepAliveFar, txBaseSum := hE.txBaseSum,
     txMaxLen := hE.txMaxLen,
+    recvBufOrigin := hE.recvBufOrigin, emptyFlight := hE.emptyFlight, sackedLen := hE.sackedLen,
+    coldSound := hE.coldSound, congestionWf := hE.congestionWf, congestionRecovery := hE.congestionRecovery,
+    issFloor := hE.issFloor, issBelow := hE.issBelow, sendAckBound := hE.sendAckBound,
+    recvEdgeValue := hE.recvEdgeValue, recvBound := hE.recvBound, sendShift := hE.sendShift,
+    noTimerHold := by
+      change clientEstab.incarnation.ecn.timer_hold = false
+      rw [hE.ecn]
+      unfold conn.EcnState.OFF
+      rfl
+    rttConfig := by
+      change (RttProofs.config clientEstab.incarnation.rtt_config).Valid
+      rw [hE.rttConfig]
+      exact loopback_rtt_default_valid
+    rttBounded := hE.rttBounded,
     earlyLen := hE.earlyLen, initialWindow := hE.initialWindow, coldTxClear := hE.coldTxClear,
     idle := hE.idle, resend := hE.resend, retryEnd := hE.retryEnd,
     keepAliveOwed := hE.keepAliveOwed, settings := hE.settings }
 
+/-- Project the original native bare ACK result. -/
+theorem loopback_conn_ack_tx (clientEstab : LoopbackTcpRow)
+    (serverPort clientPort : U16) (cliIss32 cliAck32 srvIss32 : U32)
+    (cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 : U64)
+    (hE : LoopbackClientEstabFields clientEstab serverPort clientPort
+      cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64)
+    (hCliIssVal : cliIss64.val = seq.CYCLE.val + cliIss32.val)
+    (hCliNextVal : cliNext64.val = cliIss64.val + 1)
+    (hCliAckWire : seq.wire cliNext64 = ok cliAck32)
+    (hSrvIssVal : srvIss64.val = seq.CYCLE.val + srvIss32.val)
+    (hSrvNextVal : srvNext64.val = srvIss64.val + 1)
+    (hSrvEdgeVal : srvEdge64.val = srvNext64.val + 8192) :
+    ∃ (srvAck32 : U32) (clientQuiet : LoopbackTcpRow),
+      let ackPlan : output.Plan := { seq := cliNext64, text := 0#u64, flags := arrive.ACK }
+      let ackBuilt : output.Built := { plan := ackPlan, header := 20#usize, window := 8192#u16 }
+      seq.wire srvNext64 = ok srvAck32 ∧
+      srvAck32.val = (srvIss32.val + 1) % 2 ^ 32 ∧
+      output.Conn.plan bRef bMut eRef eMut clientEstab = ok (.Segment ackPlan) ∧
+      output.Conn.build bRef bMut eRef eMut clientEstab ackPlan = ok (some ackBuilt) ∧
+      (∀ out : Slice U8, out.length = 20 →
+        ∃ out' : Slice U8,
+          output.Conn.write bRef bMut eRef eMut clientEstab ackBuilt out = ok (true, out') ∧
+          out'.length = 20 ∧
+          TcpSegmentRfc.tb out'.val =
+            TcpProtoSpec.WireRoundTrip.encode
+              (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
+              (loopbackAckSpec serverPort clientPort cliAck32 srvAck32)) ∧
+      output.Conn.sent bRef bMut eRef eMut clientEstab ackBuilt 0#u64 = ok clientQuiet ∧
+      LoopbackClientQuietEstabFields clientQuiet serverPort clientPort
+        cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 := by
+  obtain ⟨serverAck, client, wire, value, plan, build, write, sent, fields, _⟩ :=
+    loopback_conn_ack_tx_and_mask clientEstab serverPort clientPort cliIss32 cliAck32 srvIss32
+      cliIss64 cliNext64 srvIss64 srvNext64 srvEdge64 hE hCliIssVal hCliNextVal
+      hCliAckWire hSrvIssVal hSrvNextVal hSrvEdgeVal
+  exact ⟨serverAck, client, wire, value, plan, build, write, sent, fields⟩
+
+#print axioms loopback_conn_ack_tx_and_mask
 #print axioms loopbackAckOutgoing
 #print axioms loopbackAckSpec
 #print axioms loopbackAckIpSend
