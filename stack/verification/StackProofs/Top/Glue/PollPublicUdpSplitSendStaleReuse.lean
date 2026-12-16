@@ -57,6 +57,24 @@ theorem udpSplit_close_refuses_stale {udp : sockets.UdpMemory UM UE U P Rows Add
 
 /-- The same handle is refused both before and after the actual native
 same-slot reallocation, while the fresh generation names that returned row. -/
+theorem udpSplit_occupied_reuse_refuses_stale
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (rows : RowsLawful (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {before closed added : Sockets} {old fresh : sockets.UdpHandle} {capacity : Usize}
+    (table : UdpSocketOccupiedTable udp before.udp capacity) (minted : old.tag ≠ 0#u64)
+    (release : sockets.SocketSet.remove_udp tcp udp before old = ok (.Ok (), closed))
+    (allocate : sockets.SocketSet.add_udp tcp udp closed = ok (.Ok fresh, added)) (row : fresh.row = old.row) :
+    UdpSplitStaleHandle udp closed.udp old ∧ UdpSplitStaleHandle udp added.udp old ∧
+    fresh.tag ≠ 0#u64 ∧ fresh.tag ≠ old.tag ∧
+    sockets.udp.UdpSockets.row_of udp added.udp fresh = ok (.Ok (UScalar.cast .Usize fresh.row)) := by
+  obtain ⟨live, distinct, rejectedClose, rejectedReuse, nowNamed⟩ :=
+    socketSet_occupied_reuse_generation_rejects_stale rows entriesLaw table minted release allocate row
+  exact ⟨UdpSplitStaleHandle.of_lookup rejectedClose, UdpSplitStaleHandle.of_lookup rejectedReuse,
+    live, distinct, nowNamed⟩
+
+/-- The split-send stale generation receipt for the legacy table invariant. -/
 theorem udpSplit_reuse_refuses_stale
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (rows : RowsLawful (udpRowsOf udp))
@@ -69,13 +87,12 @@ theorem udpSplit_reuse_refuses_stale
     UdpSplitStaleHandle udp closed.udp old ∧ UdpSplitStaleHandle udp added.udp old ∧
     fresh.tag ≠ 0#u64 ∧ fresh.tag ≠ old.tag ∧
     sockets.udp.UdpSockets.row_of udp added.udp fresh = ok (.Ok (UScalar.cast .Usize fresh.row)) := by
-  obtain ⟨live, distinct, rejectedClose, rejectedReuse, nowNamed⟩ :=
-    socketSet_reuse_generation_rejects_stale rows entriesLaw table minted release allocate row
-  exact ⟨UdpSplitStaleHandle.of_lookup rejectedClose, UdpSplitStaleHandle.of_lookup rejectedReuse,
-    live, distinct, nowNamed⟩
+  obtain ⟨_, occupied⟩ := table.to_occupied
+  exact udpSplit_occupied_reuse_refuses_stale rows entriesLaw occupied minted release allocate row
 
 #print axioms UdpSplitStaleHandle.of_lookup
 #print axioms udpSplit_close_refuses_stale
+#print axioms udpSplit_occupied_reuse_refuses_stale
 #print axioms udpSplit_reuse_refuses_stale
 
 end StackGlue.Poll

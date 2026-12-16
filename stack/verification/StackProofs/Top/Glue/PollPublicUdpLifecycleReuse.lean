@@ -85,13 +85,13 @@ theorem UdpNativeClose.retains_generation
 subsequently re-allocating the same slot via `add_udp` produces a strictly newer
 generation, a distinct nonzero tag `h₂.tag ≠ h₁.tag`, rejects stale `h₁`, and
 resolves fresh `h₂` to the reused slot. -/
-theorem socketSet_reuse_generation_rejects_stale
+theorem socketSet_occupied_reuse_generation_rejects_stale
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
     (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
-    {ss₀ ss₁ ss₂ : Socks} {h₁ h₂ : sockets.UdpHandle}
-    (inv₀ : UdpSocketTableInv udp ss₀.udp) (hNz₁ : h₁.tag ≠ 0#u64)
+    {ss₀ ss₁ ss₂ : Socks} {h₁ h₂ : sockets.UdpHandle} {capacity : Usize}
+    (beforeTable : UdpSocketOccupiedTable udp ss₀.udp capacity) (hNz₁ : h₁.tag ≠ 0#u64)
     (hRem : sockets.SocketSet.remove_udp tcp udp ss₀ h₁ = ok (.Ok (), ss₁))
     (hAdd : sockets.SocketSet.add_udp tcp udp ss₁ = ok (.Ok h₂, ss₂))
     (hSameRow : h₂.row = h₁.row) :
@@ -100,7 +100,6 @@ theorem socketSet_reuse_generation_rejects_stale
     sockets.udp.UdpSockets.row_of udp ss₁.udp h₁ = ok (.Err ()) ∧
     sockets.udp.UdpSockets.row_of udp ss₂.udp h₁ = ok (.Err ()) ∧
     sockets.udp.UdpSockets.row_of udp ss₂.udp h₂ = ok (.Ok (UScalar.cast .Usize h₂.row)) := by
-  obtain ⟨capacity, beforeTable⟩ := inv₀.to_occupied
   obtain ⟨closed, midTable, _⟩ := socketSet_remove_udp_native_exact udpRows entriesLaw beforeTable hNz₁ hRem
   obtain ⟨_, midEntries, original, retired, _, midRead, _, wasRetired, keepGeneration, priorTag, stale⟩ :=
     closed.retains_generation beforeTable hNz₁
@@ -132,8 +131,28 @@ theorem socketSet_reuse_generation_rejects_stale
     simp only [lift, finalRead, Std.bind_ok, core.slice.Slice.get, allocated, udpMintedEntry, ↓reduceIte]
   exact ⟨freshNonzero, tagNe, stale, rejected, named⟩
 
+/-- The same-slot stale generation receipt for the legacy table invariant. -/
+theorem socketSet_reuse_generation_rejects_stale
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    (udpRows : RowsLawful (udpRowsOf udp))
+    (entriesLaw : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
+    {ss₀ ss₁ ss₂ : Socks} {h₁ h₂ : sockets.UdpHandle}
+    (inv₀ : UdpSocketTableInv udp ss₀.udp) (hNz₁ : h₁.tag ≠ 0#u64)
+    (hRem : sockets.SocketSet.remove_udp tcp udp ss₀ h₁ = ok (.Ok (), ss₁))
+    (hAdd : sockets.SocketSet.add_udp tcp udp ss₁ = ok (.Ok h₂, ss₂))
+    (hSameRow : h₂.row = h₁.row) :
+    h₂.tag ≠ 0#u64 ∧
+    h₂.tag ≠ h₁.tag ∧
+    sockets.udp.UdpSockets.row_of udp ss₁.udp h₁ = ok (.Err ()) ∧
+    sockets.udp.UdpSockets.row_of udp ss₂.udp h₁ = ok (.Err ()) ∧
+    sockets.udp.UdpSockets.row_of udp ss₂.udp h₂ = ok (.Ok (UScalar.cast .Usize h₂.row)) := by
+  obtain ⟨_, beforeTable⟩ := inv₀.to_occupied
+  exact socketSet_occupied_reuse_generation_rejects_stale udpRows entriesLaw beforeTable hNz₁ hRem hAdd hSameRow
+
 #print axioms row_u32_cast_back
 #print axioms UdpNativeClose.retains_generation
+#print axioms socketSet_occupied_reuse_generation_rejects_stale
 #print axioms socketSet_reuse_generation_rejects_stale
 
 end StackGlue.Poll
