@@ -26,6 +26,10 @@ private theorem vecOf_len {α : Type} (xs : List α) (bound : xs.length ≤ Usiz
     (vecOf xs bound).slice.len.val = xs.length := by
   simp [vecOf, alloc.vec.Vec.from, Slice.len]
 
+private theorem vecOf_length {α : Type} (xs : List α) (bound : xs.length ≤ Usize.max) :
+    (vecOf xs bound).slice.length = xs.length := by
+  simp [vecOf, alloc.vec.Vec.from, Slice.length]
+
 private theorem vec_read {α : Type} (v : alloc.vec.Vec α) :
     (alloc.vec.Vec.Insts.CoreConvertAsRefSlice α).as_ref v = ok v.slice := rfl
 
@@ -498,7 +502,7 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
       sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize ∧
       ss.udp.set = id ∧
       ss.udp.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] ∧
-      ss.udp.udp = udp := by
+      ss.udp.udp = udp ∧ ss.udp.payload4_max = core.num.Usize.MAX := by
   let t : OwnedTcpSockets := {
     set := id, host := tcp, entries := tcpEntries, count := 0#usize,
     receive_bytes := socketCapacities.tcp_receive, send_bytes := socketCapacities.tcp_send,
@@ -516,7 +520,7 @@ private theorem owned_socket_new (id : U32) (tcp : AppVecTcpHost) (udp : AppVecU
       socketCapacities.udp_entries socketCapacities.udp_payload = ok u := rfl
   have tcpRowsCall := owned_tcp_rows t tcpCount
   have udpRowsCall : sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) u = ok 2#usize := udpCount
-  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl⟩
+  refine ⟨ss, ?_, rfl, rfl, tcpRowsCall, udpRowsCall, rfl, rfl, rfl, rfl⟩
   unfold sockets.SocketSet.new
   apply thenOk tcpNew
   apply thenOk udpNew
@@ -554,7 +558,8 @@ def StandardOwnedSocketStart (id : U32) (tcpKey udpKey : Array U8 32#usize)
     sockets.udp.UdpSockets.rows (vecUdpSocketsMemory .Off) ss.udp = ok 2#usize ∧
     ss.udp.set = id ∧
     ss.udp.entries.slice.val = [sockets.UdpEntry.EMPTY, sockets.UdpEntry.EMPTY] ∧
-    ss.udp.udp.rows = udpArenas.rows ∧ ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128
+    ss.udp.udp.rows = udpArenas.rows ∧ ss.udp.udp.source4 = 0#u32 ∧
+    ss.udp.udp.source6 = 0#u128 ∧ ss.udp.payload4_max = core.num.Usize.MAX
 
 /-- The standard owned TCP and UDP allocations construct a socket set at MTU 1500. -/
 theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 32#usize) :
@@ -564,11 +569,11 @@ theorem standard_owned_socket_constructor (id : U32) (tcpKey udpKey : Array U8 3
   let sized : AppVecTcpHost := { tcp with device_mtu := 1500#u32 }
   have sizeCall : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp 1500#u32 =
       ok sized := rfl
-  obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries, nativeUdp⟩ :=
+  obtain ⟨ss, made, noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries, nativeUdp, payload4Max⟩ :=
     owned_socket_new id sized udp tcpCount udpCount
   exact ⟨ss, row, tcp, sized, udp, makeTcp, rfl, sizeCall, makeUdp, made,
     noTcp, noUdp, tcpRowsRead, udpRowsRead, setId, freeEntries,
-    nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6⟩
+    nativeUdp ▸ nativeRows, nativeUdp ▸ source4, nativeUdp ▸ source6, payload4Max⟩
 
 /-- The standard interface and owned socket set both construct successfully under
 the same device MTU, with the interface's capability and address checks explicit. -/
@@ -597,9 +602,16 @@ theorem standard_owned_udp_initial_rows {id : U32} {tcpKey udpKey : Array U8 32#
     (start : StandardOwnedSocketStart id tcpKey udpKey mtu ss) :
     ∃ row, ss.udp.udp.rows.slice.val = [row, row] ∧ row.port = 0#u16 ∧
       row.rx.len = 0#usize ∧ row.tx.len = 0#usize ∧
-      ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows, source4, source6⟩ := start
-  exact ⟨emptyUdpRow, by rw [rows]; rfl, rfl, rfl, rfl, source4, source6⟩
+      row.tx.start = 0#usize ∧ row.tx.tail = 0#usize ∧
+      row.tx.meta.slice.length = 2 ∧ row.tx.payload.slice.length = 1452 ∧
+      ss.udp.udp.source4 = 0#u32 ∧ ss.udp.udp.source6 = 0#u128 ∧
+      ss.udp.payload4_max = core.num.Usize.MAX := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rows, source4, source6, payload4Max⟩ := start
+  have payloadSize : emptyUdpRow.tx.payload.slice.length = 1452 := by
+    have length := vecOf_length (List.replicate 1452 0#u8) (by rw [List.length_replicate]; scalar_tac)
+    simpa only [emptyUdpRow, queue, List.length_replicate] using length
+  exact ⟨emptyUdpRow, by rw [rows]; rfl, rfl, rfl, rfl, rfl, rfl, rfl, payloadSize,
+    source4, source6, payload4Max⟩
 
 #print axioms standard_owned_udp_initial_rows
 #print axioms StandardOwnedSocketStart
