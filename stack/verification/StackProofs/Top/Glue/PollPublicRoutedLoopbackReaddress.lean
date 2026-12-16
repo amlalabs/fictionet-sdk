@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollRoutedLoopbackFirstPoll
+import StackProofs.Top.Glue.PollRoutedLoopbackReaddressReadback
 import StackProofs.Top.Glue.PollRoutedLoopbackRestack
 import StackProofs.Top.Glue.PollRoutedLoopbackGeneration
 
@@ -102,44 +102,56 @@ private theorem addresses_ext (a b : fictionet_layer_udp.memory.Addresses (Array
   · exact Std.Array.ext _ _ v4
   · exact Std.Array.ext _ _ v6
 
-/-- From the reached tie state, the actual `set_addressing` with the reversed
-rows and the next actual poll at the reached clock: `routes_due` installs
-`[198.51.100.0/24 via 203.0.113.3, 198.51.100.0/24 via 203.0.113.1]`, the
-native next hop for `198.51.100.7` moves from `203.0.113.1` to
-`203.0.113.3`, the default gateway stays, and the rest of the interface and
-the socket set stay. -/
-theorem routed_loopback_readdress_tie
+/-- The equal-prefix replacement: the reached first poll, the actual
+`set_addressing` with the reversed rows, the next actual poll at the same
+clock, the native hops and generations before and after it, and everything
+the two keep. -/
+def RoutedReaddressTie (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32)
+    (fresh configured restaged reconfigured : iface.InterfaceOf R0 MB0) (ss out out' : AppVecSockets) : Prop :=
+  RoutedFirstPoll routedRowWide routedRowTwin sources ports stamp id tcpKey udpKey initialTcpMtu
+    fresh configured ss out ∧
+  RoutedHops [routedRowWide, routedRowTwin] routedHopWide (routedPolled configured).stack.ip.host ∧
+  iface.InterfaceOf.set_addressing (routedPolled configured)
+    (routedLoopbackAddressing routedRowTwin routedRowWide) = ok restaged ∧
+  restaged.changed = true ∧ restaged.stack = (routedPolled configured).stack ∧
+  iface.InterfaceOf.routes_due restaged = ok reconfigured ∧
+  iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
+      restaged stamp ⟨[], none⟩ out = ok (.None, reconfigured, ⟨[], none⟩, out') ∧
+  reconfigured.stack.ip.host.routes4_len = 2#usize ∧
+  reconfigured.stack.ip.host.routes4.val.take 2 = [routedRowTwin, routedRowWide] ∧
+  RoutedHops [routedRowTwin, routedRowWide] routedHopTwin reconfigured.stack.ip.host ∧
+  reconfigured.stack.ip.host.now = (routedPolled configured).stack.ip.host.now ∧
+  reconfigured.changed = false ∧ reconfigured.now = stamp ∧
+  reconfigured.cx = { configured.cx with addressing := routedLoopbackAddressing routedRowTwin routedRowWide } ∧
+  reconfigured.stack.last_now = configured.stack.last_now ∧ reconfigured.stack.turn = configured.stack.turn ∧
+  reconfigured.stack.sources = configured.stack.sources ∧ reconfigured.stack.sizes = configured.stack.sizes ∧
+  reconfigured.stack.link = { configured.stack.link with addresses := reconfigured.stack.link.addresses } ∧
+  reconfigured.stack.link.addresses.val[0]? = some bareIpLoopbackCidr.address ∧
+  reconfigured.stack.ip.reasm = configured.stack.ip.reasm ∧
+  reconfigured.stack.ip.host.v4_len = 1#usize ∧
+  reconfigured.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
+  reconfigured.stack.ip.host.config = configured.stack.ip.host.config ∧
+  reconfigured.stack.ip.host.payload_max = configured.stack.ip.host.payload_max ∧
+  reconfigured.stack.config_gen ≠ configured.stack.config_gen ∧
+  facade.aux_gen_set reconfigured.stack.config_gen false = ok out'.config_gen ∧
+  out'.udp.entries = out.udp.entries ∧ out'.udp.udp.rows = out.udp.udp.rows ∧
+  out'.tcp.host = out.tcp.host
+
+/-- The replacement with the returned interface and socket set ready for
+further calls: the configured readbacks for the reversed rows, the settled
+and synchronized socket set with its unused UDP storage, and the one
+generation both now carry. -/
+theorem routed_loopback_readdress_tie_settled
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
     (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32) :
     ∃ (fresh configured restaged reconfigured : iface.InterfaceOf R0 MB0) (ss out out' : AppVecSockets),
-      RoutedFirstPoll routedRowWide routedRowTwin sources ports stamp id tcpKey udpKey initialTcpMtu
-        fresh configured ss out ∧
-      RoutedHops [routedRowWide, routedRowTwin] routedHopWide (routedPolled configured).stack.ip.host ∧
-      iface.InterfaceOf.set_addressing (routedPolled configured)
-        (routedLoopbackAddressing routedRowTwin routedRowWide) = ok restaged ∧
-      restaged.changed = true ∧ restaged.stack = (routedPolled configured).stack ∧
-      iface.InterfaceOf.routes_due restaged = ok reconfigured ∧
-      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
-          restaged stamp ⟨[], none⟩ out = ok (.None, reconfigured, ⟨[], none⟩, out') ∧
-      reconfigured.stack.ip.host.routes4_len = 2#usize ∧
-      reconfigured.stack.ip.host.routes4.val.take 2 = [routedRowTwin, routedRowWide] ∧
-      RoutedHops [routedRowTwin, routedRowWide] routedHopTwin reconfigured.stack.ip.host ∧
-      reconfigured.stack.ip.host.now = (routedPolled configured).stack.ip.host.now ∧
-      reconfigured.changed = false ∧ reconfigured.now = stamp ∧
-      reconfigured.cx = { configured.cx with addressing := routedLoopbackAddressing routedRowTwin routedRowWide } ∧
-      reconfigured.stack.last_now = configured.stack.last_now ∧ reconfigured.stack.turn = configured.stack.turn ∧
-      reconfigured.stack.sources = configured.stack.sources ∧ reconfigured.stack.sizes = configured.stack.sizes ∧
-      reconfigured.stack.link = { configured.stack.link with addresses := reconfigured.stack.link.addresses } ∧
-      reconfigured.stack.link.addresses.val[0]? = some bareIpLoopbackCidr.address ∧
-      reconfigured.stack.ip.reasm = configured.stack.ip.reasm ∧
-      reconfigured.stack.ip.host.v4_len = 1#usize ∧
-      reconfigured.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
-      reconfigured.stack.ip.host.config = configured.stack.ip.host.config ∧
-      reconfigured.stack.ip.host.payload_max = configured.stack.ip.host.payload_max ∧
-      reconfigured.stack.config_gen ≠ configured.stack.config_gen ∧
-      facade.aux_gen_set reconfigured.stack.config_gen false = ok out'.config_gen ∧
-      out'.udp.entries = out.udp.entries ∧ out'.udp.udp.rows = out.udp.udp.rows ∧
-      out'.tcp.host = out.tcp.host := by
+      RoutedReaddressTie sources ports stamp id tcpKey udpKey initialTcpMtu
+        fresh configured restaged reconfigured ss out out' ∧
+      RoutedLoopbackReady routedRowTwin routedRowWide reconfigured.stack ∧
+      routedPolled reconfigured = reconfigured ∧ RoutedSettledSockets out' ∧
+      RoutedSyncedSockets out' ∧ RoutedUnusedUdp out' ∧
+      out'.config_gen = reconfigured.stack.config_gen := by
   obtain ⟨fresh, configured, ss, out, first, ready, restack, settled⟩ :=
     routed_first_poll_ready routedRowWide routedRowTwin sources ports stamp id tcpKey udpKey initialTcpMtu
   have first' := first
@@ -187,21 +199,73 @@ theorem routed_loopback_readdress_tie
     · rw [configs]
     · rw [configs]
     · rw [uGeneration, tGeneration, ← ready'.sixCurrent, frameChanges, ← ready.sixCurrent]
-  obtain ⟨out', pollRun, _, genCall, entries, rows, host⟩ :=
-    routed_readdress_poll restaged reconfigured routedRowTwin routedRowWide out stamp now rfl medium dueRun
+  obtain ⟨out', pollRun, settled', genCall, entries, rows, host, synced, count⟩ :=
+    routed_readdress_poll_synced restaged reconfigured routedRowTwin routedRowWide out stamp now rfl medium dueRun
       ready' mtu settled (by rw [outGen]; exact Ne.symm moved)
   rw [polledSame] at pollRun
-  refine ⟨fresh, configured, restaged, reconfigured, ss, out, out', first,
+  have unused := routed_first_poll_unused_udp first ready
+  have unused' : RoutedUnusedUdp out' :=
+    ⟨by rw [entries]; exact unused.entries, count.trans unused.count, by rw [rows]; exact unused.rows⟩
+  have sameGen : out'.config_gen = reconfigured.stack.config_gen := by
+    obtain ⟨raw', generation'⟩ := ready'.generation
+    have gen : reconfigured.stack.config_gen = (raw' ||| 1#u64) &&& ~~~9223372036854775808#u64 := generation'
+    rw [gen, aux_gen_set_masked] at genCall
+    rw [gen]
+    exact (Library.ok_inj genCall).symm
+  refine ⟨fresh, configured, restaged, reconfigured, ss, out, out', ⟨first,
     hops_of_ready routedRowWide routedRowTwin routedHopWide (by decide) (Or.inl rfl) (Or.inr (Or.inr rfl))
       routed_tie_order (routed_static_hop _ (Or.inl rfl)) configured ready,
     setRun, rfl, rfl, dueRun, pollRun, ready'.routes4Len, ready'.routes4, hopsAfter, frameIpNow, rfl, now, rfl,
     frameNow, ready'.turn.trans ready.turn.symm, ready'.sources.trans ready.sources.symm,
     ready'.sizes.trans ready.sizes.symm, ?_, restack'.linkHead, frameReasm, ready'.v4Len, ready'.v4Head,
     ready'.config.trans ready.config.symm, framePayload.trans restack.payload.symm, moved, genCall, entries,
-    rows, host⟩
+    rows, host⟩, ready', polledSame, settled', synced, unused', sameGen⟩
   change next.link = { configured.stack.link with addresses := next.link.addresses }
   rw [frameLink]
 
+/-- From the reached tie state, the actual `set_addressing` with the reversed
+rows and the next actual poll at the reached clock: `routes_due` installs
+`[198.51.100.0/24 via 203.0.113.3, 198.51.100.0/24 via 203.0.113.1]`, the
+native next hop for `198.51.100.7` moves from `203.0.113.1` to
+`203.0.113.3`, the default gateway stays, and the rest of the interface and
+the socket set stay. -/
+theorem routed_loopback_readdress_tie
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant)
+    (id : U32) (tcpKey udpKey : Array U8 32#usize) (initialTcpMtu : U32) :
+    ∃ (fresh configured restaged reconfigured : iface.InterfaceOf R0 MB0) (ss out out' : AppVecSockets),
+      RoutedFirstPoll routedRowWide routedRowTwin sources ports stamp id tcpKey udpKey initialTcpMtu
+        fresh configured ss out ∧
+      RoutedHops [routedRowWide, routedRowTwin] routedHopWide (routedPolled configured).stack.ip.host ∧
+      iface.InterfaceOf.set_addressing (routedPolled configured)
+        (routedLoopbackAddressing routedRowTwin routedRowWide) = ok restaged ∧
+      restaged.changed = true ∧ restaged.stack = (routedPolled configured).stack ∧
+      iface.InterfaceOf.routes_due restaged = ok reconfigured ∧
+      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off)
+          restaged stamp ⟨[], none⟩ out = ok (.None, reconfigured, ⟨[], none⟩, out') ∧
+      reconfigured.stack.ip.host.routes4_len = 2#usize ∧
+      reconfigured.stack.ip.host.routes4.val.take 2 = [routedRowTwin, routedRowWide] ∧
+      RoutedHops [routedRowTwin, routedRowWide] routedHopTwin reconfigured.stack.ip.host ∧
+      reconfigured.stack.ip.host.now = (routedPolled configured).stack.ip.host.now ∧
+      reconfigured.changed = false ∧ reconfigured.now = stamp ∧
+      reconfigured.cx = { configured.cx with addressing := routedLoopbackAddressing routedRowTwin routedRowWide } ∧
+      reconfigured.stack.last_now = configured.stack.last_now ∧ reconfigured.stack.turn = configured.stack.turn ∧
+      reconfigured.stack.sources = configured.stack.sources ∧ reconfigured.stack.sizes = configured.stack.sizes ∧
+      reconfigured.stack.link = { configured.stack.link with addresses := reconfigured.stack.link.addresses } ∧
+      reconfigured.stack.link.addresses.val[0]? = some bareIpLoopbackCidr.address ∧
+      reconfigured.stack.ip.reasm = configured.stack.ip.reasm ∧
+      reconfigured.stack.ip.host.v4_len = 1#usize ∧
+      reconfigured.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr ∧
+      reconfigured.stack.ip.host.config = configured.stack.ip.host.config ∧
+      reconfigured.stack.ip.host.payload_max = configured.stack.ip.host.payload_max ∧
+      reconfigured.stack.config_gen ≠ configured.stack.config_gen ∧
+      facade.aux_gen_set reconfigured.stack.config_gen false = ok out'.config_gen ∧
+      out'.udp.entries = out.udp.entries ∧ out'.udp.udp.rows = out.udp.udp.rows ∧
+      out'.tcp.host = out.tcp.host := by
+  obtain ⟨fresh, configured, restaged, reconfigured, ss, out, out', tie, _⟩ :=
+    routed_loopback_readdress_tie_settled sources ports stamp id tcpKey udpKey initialTcpMtu
+  exact ⟨fresh, configured, restaged, reconfigured, ss, out, out', tie⟩
+
+#print axioms routed_loopback_readdress_tie_settled
 #print axioms routed_loopback_readdress_tie
 
 end StackGlue.Poll

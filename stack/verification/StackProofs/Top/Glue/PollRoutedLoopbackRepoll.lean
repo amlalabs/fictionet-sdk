@@ -47,6 +47,18 @@ structure RoutedSettledSockets (ss : AppVecSockets) : Prop where
   reported : ss.tcp.reported = false
   mtu : ss.tcp.host.device_mtu = 1500#u32
 
+/-- What the slow synchronization of the routed loopback installs in the
+socket set and the poll leaves there: the IPv4 source, both sizes, the IPv4
+payload limit, and a TCP turn that is due with no new input. -/
+structure RoutedSyncedSockets (ss : AppVecSockets) : Prop where
+  source4 : ss.udp.udp.source4 = bareIpLoopbackCidr.address
+  source6 : ss.udp.udp.source6 = 0#u128
+  size4 : ss.udp.udp.size4_max = 1480#usize
+  size6 : ss.udp.udp.size6_max = 1460#usize
+  payload4 : ss.udp.payload4_max = 1472#usize
+  due : ss.tcp.due_at = 0#u64
+  input : ss.tcp.input = false
+
 private theorem bv_and_not_and_self (a b : BitVec 64) : (a &&& ~~~b) &&& b = 0#64 := by
   ext i hi; cases hb : b[i] <;> simp [hb]
 
@@ -79,8 +91,9 @@ private theorem empty_receive (s : iface.InterfaceOf R0 MB0) (ss : AppVecSockets
     udpSockMem stamp s ⟨[], none⟩ ss false _).mpr (.stop rfl)
 
 /-- The actual poll of a changed routed loopback interface at its clock, on a
-settled socket set whose generation the new configuration changes. -/
-theorem routed_readdress_poll (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
+settled socket set whose generation the new configuration changes, with the
+synchronized fields it leaves in the socket set. -/
+theorem routed_readdress_poll_synced (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
     (ss : AppVecSockets) (stamp : time.Instant)
     (clock : s.now = stamp) (changed : s.changed = true) (medium : s.stack.link.medium = .Ip)
     (due : iface.InterfaceOf.routes_due s = ok reconfigured)
@@ -91,7 +104,8 @@ theorem routed_readdress_poll (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1
         ok (.None, routedPolled reconfigured, ⟨[], none⟩, out) ∧
       RoutedSettledSockets out ∧
       facade.aux_gen_set reconfigured.stack.config_gen false = ok out.config_gen ∧
-      out.udp.entries = ss.udp.entries ∧ out.udp.udp.rows = ss.udp.udp.rows ∧ out.tcp.host = ss.tcp.host := by
+      out.udp.entries = ss.udp.entries ∧ out.udp.udp.rows = ss.udp.udp.rows ∧ out.tcp.host = ss.tcp.host ∧
+      RoutedSyncedSockets out ∧ out.udp.count = ss.udp.count := by
   have isIp : Stack.is_ip_medium s.stack = ok true := by
     unfold Stack.is_ip_medium
     rw [medium]
@@ -142,7 +156,8 @@ theorem routed_readdress_poll (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1
   have hostSame : out.tcp.host = ss.tcp.host := by
     change ({ ss.tcp.host with device_mtu := reconfigured.cx.device_ip_mtu } : AppVecTcpHost) = _
     rw [sameMtu]
-  refine ⟨out, ?_, ?_, genCall, rfl, vec_ext _ _ (rowsVal.trans rowsNow.symm), hostSame⟩
+  refine ⟨out, ?_, ?_, genCall, rfl, vec_ext _ _ (rowsVal.trans rowsNow.symm), hostSame,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
   · unfold iface.InterfaceOf.poll
     apply thenOk isIp
     change iface.InterfaceOf.poll_medium true bareIpLoopbackDevice vecTcpSocketsMemory
@@ -173,6 +188,25 @@ theorem routed_readdress_poll (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1
       reported := rfl
       mtu := by rw [hostSame]; exact settled.mtu }
 
+/-- The actual poll of a changed routed loopback interface at its clock, on a
+settled socket set whose generation the new configuration changes. -/
+theorem routed_readdress_poll (s reconfigured : iface.InterfaceOf R0 MB0) (r0 r1 : routes.Route4)
+    (ss : AppVecSockets) (stamp : time.Instant)
+    (clock : s.now = stamp) (changed : s.changed = true) (medium : s.stack.link.medium = .Ip)
+    (due : iface.InterfaceOf.routes_due s = ok reconfigured)
+    (ready : RoutedLoopbackReady r0 r1 reconfigured.stack) (mtu : reconfigured.cx.device_ip_mtu = 1500#u32)
+    (settled : RoutedSettledSockets ss) (moved : ss.config_gen ≠ reconfigured.stack.config_gen) :
+    ∃ out : AppVecSockets,
+      iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem s stamp ⟨[], none⟩ ss =
+        ok (.None, routedPolled reconfigured, ⟨[], none⟩, out) ∧
+      RoutedSettledSockets out ∧
+      facade.aux_gen_set reconfigured.stack.config_gen false = ok out.config_gen ∧
+      out.udp.entries = ss.udp.entries ∧ out.udp.udp.rows = ss.udp.udp.rows ∧ out.tcp.host = ss.tcp.host := by
+  obtain ⟨out, run, settled', gen, entries, rows, host, _⟩ :=
+    routed_readdress_poll_synced s reconfigured r0 r1 ss stamp clock changed medium due ready mtu settled moved
+  exact ⟨out, run, settled', gen, entries, rows, host⟩
+
+#print axioms routed_readdress_poll_synced
 #print axioms routed_readdress_poll
 
 end StackGlue.Poll
