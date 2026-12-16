@@ -21,6 +21,7 @@ structure UdpMarkedClosing (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (before mid : UdpSocks) (slot : Usize) (entries : Slice sockets.UdpEntry)
     (entry : sockets.UdpEntry) (oldRow : Option (Socket U P)) : Prop where
   priorRow : (udpRowsOf udp).row before.udp.rows slot = ok oldRow
+  priorEntries : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok entries
   fields : mid = { before with udp := { before.udp with rows := mid.udp.rows }, entries := mid.entries }
   entriesRead : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref mid.entries =
     ok (entries.set_opt slot (some (udpClosingEntry entry)))
@@ -82,7 +83,7 @@ theorem udpSockets_remove_exact
   have markedRow : (udpRowsOf udp).row mid.udp.rows slot = ok (oldRow.map UdpQueue.closed) := by
     rw [rowWrite.2, ite_eq_left rfl]
   obtain rfl := Library.ok_inj (reclaimRead.symm.trans markedRow)
-  exact ⟨mid, oldRow, ⟨rowRead, rfl, midEntries, rowWrite.1, rowWrite.2⟩, midRun, returned⟩
+  exact ⟨mid, oldRow, ⟨rowRead, entriesRead, rfl, midEntries, rowWrite.1, rowWrite.2⟩, midRun, returned⟩
 
 theorem UdpMarkedClosing.preserves_occupancy
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
