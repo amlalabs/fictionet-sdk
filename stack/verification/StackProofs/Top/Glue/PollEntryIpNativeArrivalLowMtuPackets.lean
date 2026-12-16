@@ -44,6 +44,37 @@ theorem ipNativeLowMtuPacketObligation
     IpNativeLowMtuPacketObligation R MB c₀ e4₀ g4 g6 six₀ ctor :=
   ipNativeLowMtuPacketObligation_of_v4_fragment ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
 
+/-- The routed IP clock specification across the native MTU range. Arrival
+uses the live-route clock and IPv6 fit laws, including for low-MTU packets.
+Header and prepare use the native route and path cache laws. -/
+theorem ipNativeEvolvedRel_admittedClockSpec_full_range
+    {R MB : Usize} (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (six₀ : Whole.Six) (ctor : Whole.State → Prop)
+    (routes : IpNativeHighMtuLiveRouteObligations R MB c₀ e4₀ g4 g6 six₀ ctor) :
+    IpAdmittedClockSpec R MB (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
+      RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp
+      (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor)
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true none := by
+  apply ipNativeEvolvedRel_admittedClockSpec c₀ e4₀ g4 g6 six₀ ctor
+  refine { arrive := ?_, header := ?_, prepare := ?_ }
+  · intro s l h now b related clock
+    have fit : match b with | .Parameters _ | .Address _ => SixFitBounds s | _ => True := by
+      cases b with
+      | Parameters _ | Address _ => exact routes.sixFit related
+      | Packet _ | Unreachable _ => trivial
+    obtain ⟨c, e4, e6, r4, r6, state, relatedAt⟩ := related
+    exact ipNativeEvolvedRel_arrive_full_range now b relatedAt
+      (routes.arriveReady now relatedAt clock) fit (fun _ => ipNativeLowMtuPacketObligation)
+  · intro s l h request related
+    exact ipNativeEvolvedRel_header_of_static_obligation request related (routes.headerStatic request related)
+  · intro s l h now related clock
+    obtain ⟨c, e4, e6, r4, r6, state, relatedAt⟩ := related
+    obtain ⟨out, next, events, prepared, clean, atClock, someOut, noOut⟩ :=
+      ipNativeEvolvedCleanRel_prepare_spec now
+        ⟨c, e4, e6, r4, r6, state, relatedAt, routes.prepareClean relatedAt⟩ clock
+    exact ⟨out, next, events, prepared, clean.toNative, atClock, someOut, noOut⟩
+
+#print axioms ipNativeEvolvedRel_admittedClockSpec_full_range
 #print axioms ipNativeLowMtuPacketObligation
 #print axioms ipNativeLowMtuPacketObligation_of_v4_fragment
 
