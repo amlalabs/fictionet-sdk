@@ -1,0 +1,108 @@
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Suffix
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHeld
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4IcmpFull
+import IpLayer.Lemmas.Redirect
+
+/-! What the upper layer may do with a native IPv4 delivery: hand a datagram
+or an error back, or take, drop or refuse a held datagram. Each call is read
+as a suffix of routed events. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip
+open IpLayerWire IpLayerHost IpLayerTop IpLayerV4 IpLayerV6 IpLayerReassemble
+open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
+open Machines Machines.Calls
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+abbrev V4Up := fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
+  (fictionet_interface_datagrams.Errored (Slice U8))
+abbrev V4Why := fictionet_core.layer.PairRefusal V4Up
+  (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))
+
+/-- The upper answer an event log shows for one refusal. -/
+def V4RefusalRead (why : V4Why) (above : List Whole.FromTransport) : Prop :=
+  ∀ h : List IpEv, tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] = above
+
+section
+
+variable {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+  {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+  {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State}
+
+/-- A call that returns an upper delivery to IP, read as a routed suffix. -/
+structure RoutedV4Returned (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
+    (st : IpEvolvedState) (before t : Nat) (q : Whole.State) (above : List Whole.FromTransport) (up : List Whole.Up)
+    (s' : StackDriven.IpState R MB) (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
+  suffix : RoutedV4Suffix c₀ g4 g6 { st with q := q } before t es s'.host.now.val q'
+  obs : RoutedV4Obs c₀ es [] above up
+  ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s' q'
+
+/-- The upper layer hands a delivered IPv4 datagram back. -/
+theorem routed_v4_refused_datagram
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (which : Refused) (why : V4Why)
+    (nonempty : 0 < dg.packet.length) (version : byteAt (wire dg.packet.val) 0 / 16 = 4)
+    (reads : refusal_of why = ok (some (dg, which))) :
+    ∃ s' es q', (ipTakes R MB).refused s now why = ok s' ∧
+      RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.now.val (max (callTime now) s.host.now.val) q
+        [.handBack (wire dg.packet.val) (castOf dg.link)
+          (match which with | .Protocol => .noTransport | .Port => .noPort)] [] s' es q' := by
+  obtain ⟨eff, _, tick⟩ := host_tick_val (ipMem R MB) s.host now
+  have tickRun := tick.run
+  have effVal := tick.eff_val
+  have tickHost := tick.host_eq; subst tickHost
+  have atCall : eff.val = max (callTime now) s.host.now.val := by rw [effVal, callTime]; omega
+  have later : s.host.now.val ≤ eff.val := by omega
+  have bounded : eff.val < U64.max := by have := ready.inv.nowBelowMax; rw [atCall, callTime]; omega
+  obtain ⟨host', owe, refused⟩ := native_v4_refused_routed (ready.inv.with_now later bounded) eff dg.link dg.packet which
+  obtain ⟨b0, ver, nonEmptyRun, first, shift, verVal⟩ := ip_refused_version_ev dg.packet nonempty
+  have ipv4 : ver ≠ 6#u8 := by intro ipv6; rw [version, ipv6] at verVal; cases verVal
+  have clock : host'.now.val = eff.val := congrArg (fun n : U64 => n.val) refused.now_kept
+  let s' := { s with host := host' }
+  let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
+  have step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+      (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) { q with owed := q.owed ++ owe } := by
+    cases which <;> exact refused.step
+  have ordinary : ¬ (Whole.Ev.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe).Reconfig := by
+    simp [Whole.Ev.Reconfig]
+  have one := RoutedV4Suffix.at_clock (st := { st with q := q }) (n0 := s.host.now.val) (t := eff.val)
+    (base.normal ready.inv.six ordinary step) ordinary rfl
+  rw [← clock] at one
+  obtain ⟨tail, q', suffix, tailObs, ready'⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
+    ready.v6_entries (by rw [v4_refused_keeps_redirect refused.run]; exact ready.noStale) ready.clean6 (Or.inr rfl)
+  refine ⟨s', [.evolved (.normal (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe))] ++ tail, q',
+    ip_refused_step_ev s now eff _ host' why dg which b0 ver reads tickRun nonEmptyRun first shift
+    (by simp only [ipv4, ↓reduceIte]; exact refused.run), ?_, ?_, ready'⟩
+  · rw [← atCall, ← clock]; simpa only [clock] using suffix
+  · exact (RoutedV4Obs.one rfl (by cases which <;> rfl) rfl rfl).quiet tailObs
+
+/-- The upper layer hands a delivered ICMP error back. -/
+theorem routed_v4_refused_error
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 g4 g6 s q) (now : U64) (t : Nat)
+    (pr : U8) (err : fictionet_interface_datagrams.Errored (Slice U8)) :
+    (ipTakes R MB).refused s now (.Neither (.Upward (.Error pr err))) = ok s ∧
+      RoutedV4Returned c₀ c e4 e6 r4 r6 g4 g6 st s.host.now.val t q
+        [.errorBack pr.val (RfcFormIpReading.ipErrorOf err)] [] s
+        [.evolved (.normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf err)))] q := by
+  have ordinary : ¬ (Whole.Ev.errorBack pr.val (RfcFormIpReading.ipErrorOf err)).Reconfig := by
+    simp [Whole.Ev.Reconfig]
+  refine ⟨?_, .untimed (st := { st with q := q }) (base.normal ready.inv.six ordinary rfl) ordinary rfl,
+    .one rfl rfl rfl rfl, ready⟩
+  dsimp only [ipTakes]
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+  simp [refusal_of]
+
+end
+
+#print axioms routed_v4_refused_datagram
+#print axioms routed_v4_refused_error
+
+end StackGlue.Poll

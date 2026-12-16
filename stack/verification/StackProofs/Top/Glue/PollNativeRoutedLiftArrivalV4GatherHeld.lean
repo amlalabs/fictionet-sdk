@@ -1,3 +1,4 @@
+import IpLayer.Top.Join.RefusedOwedOnly
 import StackProofs.Top.Glue.PollNativeRoutedLiftRefusedV4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHeldSpec
 
@@ -18,6 +19,15 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {R MB : Usize}
+
+/-- Native IPv4 refusal leaves the installed Redirect unchanged. -/
+theorem v4_refused_keeps_redirect {h h' : StackHost R MB} {now : U64}
+    {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {why : Refused}
+    (run : v4.refused (ipMem R MB) h now cast p why = ok h') : redirOf h' = redirOf h := by
+  have frame := IpLayerTop.v4_refused_owed (ipMem R MB) h now cast p why
+  rw [run, Std.bind_ok, ok.injEq] at frame
+  rw [frame]
+  rfl
 
 /-- Held-datagram invariant for a completed IPv4 reassembly directly on
 `IpNativeRoutedInv` across all `68..65535` device MTUs. -/
@@ -106,7 +116,7 @@ theorem v4_held_routed_release
     ∃ s' owe,
       (ipTakes R MB).HoldsInst.release s now refused = ok s' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' { qRel with owed := qRel.owed ++ owe } ∧
-      s'.host.limit.last = s.host.limit.last ∧
+      s'.host.limit.last = s.host.limit.last ∧ redirOf s'.host = redirOf s.host ∧
       ((refused = none ∨ refused = some none) → s'.host = s.host ∧ owe = []) ∧
       (∀ which, refused = some (some which) →
         s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
@@ -155,12 +165,12 @@ theorem v4_held_routed_release
         rw [hmatch, bind_ok, hrel_post.ok_eq, bind_ok]
   cases refused with
   | none =>
-    exact ⟨{ s with reasm := r' }, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl,
+    exact ⟨{ s with reasm := r' }, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl, rfl,
       fun _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩
   | some o =>
     cases o with
     | none =>
-      exact ⟨{ s with reasm := r' }, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl,
+      exact ⟨{ s with reasm := r' }, [], hrel_run s.host rfl, by simpa using hinv_rel, rfl, rfl,
         fun _ => ⟨rfl, rfl⟩, fun _ h => by cases h⟩
     | some which =>
       obtain ⟨eff, h1, htp⟩ := host_tick_val mem s.host now
@@ -175,11 +185,12 @@ theorem v4_held_routed_release
       have hmatch : (do let (now1, h1) ← Host.tick mem s.host now; v4.refused mem h1 now1 hd.cast hd.unit which) = ok h' := by
         rw [htp.run, bind_ok]; exact href.run
       have hnow_h' : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [href.now_kept]; exact heff_val
-      refine ⟨{ s with host := h', reasm := r' }, owe, hrel_run h' hmatch, href.inv, href.limit_last,
+      refine ⟨{ s with host := h', reasm := r' }, owe, hrel_run h' hmatch, href.inv, href.limit_last, (v4_refused_keeps_redirect href.run).trans rfl,
         (fun h => by rcases h with h | h <;> cases h), fun w hw => ?_⟩
       injection hw with hw; injection hw with hw; subst hw
       exact ⟨hnow_h', by cases which <;> simpa [href.now_kept] using href.step⟩
 
+#print axioms v4_refused_keeps_redirect
 #print axioms v4_held_routed_held
 #print axioms v4_held_routed_release
 
