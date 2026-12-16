@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollBareIpLoopbackEgress
 import StackProofs.Top.Glue.PollBareIpLoopbackSocketSync
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import StackProofs.Top.Glue.PollBareIpLoopbackTransmit
@@ -87,12 +88,19 @@ theorem bare_ip_loopback_owned_send_and_sync
       iface.egress.InterfaceOf.tcp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ { synced with udp_quiet := false } =
         ok (.Nothing, s, ⟨[], none⟩, { synced with udp_quiet := false }) ∧
-      (∃ (next : iface.InterfaceOf 7172#usize 6000#usize) (out : AppVecSockets)
+      (∃ (next : iface.InterfaceOf 7172#usize 6000#usize) (out final : AppVecSockets)
           (sender : Row) (frame : Slice U8) (packet : Ipv4Datagram),
         iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           s stamp ⟨[], none⟩ { synced with udp_quiet := false } = ok (.Sent, next, ⟨[frame], none⟩, out) ∧
         out.udp.udp.rows.slice.val = [sender, rowB] ∧ sender.tx.len = 0#usize ∧ sender.rx = rowA.rx ∧
-        out.udp.entries = synced.udp.entries ∧ frame.length = 28 + data.length ∧
+        out.udp.entries = synced.udp.entries ∧ final.udp = out.udp ∧ final.config_gen = next.stack.config_gen ∧
+        next = { s with stack := { s.stack with turn := .First, ip := { s.stack.ip with
+          host := { s.stack.ip.host with
+            now := max (Machines.callNow s.stack.last_now) s.stack.ip.host.now
+            last4 := (bareIpLoopbackCidr.address, some bareIpLoopbackCidr.address)
+            last4_until := core.num.U64.MAX } } } } ∧
+        iface.InterfaceOf.poll bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ queued =
+          ok (.SocketStateChanged, next, ⟨[frame], none⟩, final) ∧ frame.length = 28 + data.length ∧
         Ipv4Encodes packet (octs frame.val) ∧ packet.header.ihl.toNat = 5 ∧
         packet.header.totalLength.toNat = frame.length ∧ packet.header.df = true ∧
         packet.header.mf = false ∧ packet.header.fragmentOffset.toNat = 0 ∧
@@ -179,7 +187,7 @@ theorem bare_ip_loopback_owned_send_and_sync
   obtain ⟨total, totalLength, plan⟩ :=
     bare_ip_loopback_udp_plan s.stack synced.udp.udp ipReady packetLen lengthFits prepare
   have frameLength : total.val = 28 + data.length := by rw [totalLength, packetLength]; omega
-  obtain ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
+  obtain ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries, sentGen, sentUdp, nextFrame,
     frameSize, framing, ihl, ipLength, df, mf, offset, proto, src, dst, packetBytes, frameBytes, udpWire⟩ :=
     bare_ip_loopback_udp_step_sent s { synced with udp_quiet := false } stamp rowA rowB held met' pay
       packetLen total ipReady plan syncedRows syncedView source4 portA rfl loc remote packetSize
@@ -201,6 +209,29 @@ theorem bare_ip_loopback_owned_send_and_sync
     simpa only using tcp_step_nothing_eq (driver := bareIpLoopbackDevice) (tcpMem := vecTcpSocketsMemory)
       (udpMem := udpMemory) true s { synced with udp_quiet := false } stamp ⟨[], none⟩
       synced.tcp.host (sizedIdle.prepare s.stack.last_now)
+  have waiting : sockets.udp.UdpSockets.waiting udpMemory synced.udp = ok true :=
+    bare_ip_loopback_udp_waiting synced rowA rowB syncedRows names (by
+      change 0 < rowA.tx.len.val
+      simp [syncedView.len])
+  have udpQuietStep := bare_ip_loopback_empty_udp_step afterSend sent stamp ⟨[frame], none⟩ sender rowB
+    sentRows drained empty (by rw [sentUdp]; exact noDeferred) (by rw [sentUdp])
+  have due : synced.tcp.due_at = 0#u64 := by rw [syncedTcp]
+  have input : synced.tcp.input = true := by rw [syncedTcp]
+  have egress := bare_ip_loopback_egress_sends_one s afterSend { synced with udp_quiet := false }
+    sent stamp frame lower turn sizedIdle due input noError waiting sentStep udpQuietStep
+  have complete := bare_ip_loopback_finish_sent s afterSend { synced with udp_quiet := false }
+    sent stamp frame (by change synced.tcp.pending = false; rw [syncedTcp]; exact idle.tcpFacade.1)
+    (by change synced.tcp.room_given = false; rw [syncedTcp]; exact idle.tcpFacade.2) egress
+  let final : AppVecSockets := { sent with tcp := { synced.tcp with
+    now := s.stack.last_now
+    input := false
+    touched := false
+    called := false
+    reported := false } }
+  have genPreserved : final.config_gen = afterSend.stack.config_gen := by
+    change sent.config_gen = afterSend.stack.config_gen
+    rw [nextFrame]
+    exact sentGen.trans syncedGen
   have pollRun := bare_ip_loopback_first_poll s queued synced stamp now unchanged medium idle.generation
     ⟨raw, generation⟩ sync
   simp only [maintenance, Std.bind_ok, Std.uncurry_apply_pair] at pollRun
@@ -211,7 +242,9 @@ theorem bare_ip_loopback_owned_send_and_sync
     loc, remote, toPort, len, ⟨packetLen, total, rfl, packetLength, frameLength, prepare, plan⟩,
     syncedView, heldRead, sameOctets.trans octets,
     sameOctets ▸ bytes, idle.generation, now, unchanged, ⟨raw, generation⟩, syncedGen, maintenance,
-    pollRun, turn, lower, lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false, sizedIdle, by rw [syncedTcp], by rw [syncedTcp], tcpStep, ⟨afterSend, sent, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
+    pollRun, turn, lower, lower.drain bareIpLoopbackDevice s stamp ⟨[], none⟩ false, sizedIdle, due, input,
+    tcpStep, ⟨afterSend, sent, final, sender, frame, packet, sentStep, sentRows, drained, sentRx, sentEntries,
+      rfl, genPreserved, nextFrame, pollRun.trans complete,
       entireFrame, framing, ihl, ipLength.trans (congrArg UScalar.val frameSize).symm, df, mf, offset,
       proto, src, dst, packetBytes, frameBytes.trans bodyOfHeld, validUdp⟩⟩
   · exact congrArg Udp.source6 native

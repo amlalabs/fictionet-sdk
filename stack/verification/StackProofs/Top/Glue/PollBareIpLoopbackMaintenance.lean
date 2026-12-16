@@ -49,7 +49,7 @@ theorem bare_ip_loopback_next_sender (u : AppVecUdpState) (a b : Row)
     · exact thenOk rfl (by rw [show u.turn = 1#usize from UScalar.eq_of_val_eq one]; exact scan1)
   · exact thenOk rfl scan0
 
-private theorem udp_waiting (ss : AppVecSockets) (a b : Row)
+theorem bare_ip_loopback_udp_waiting (ss : AppVecSockets) (a b : Row)
     (rows : ss.udp.udp.rows.slice.val = [a, b])
     (count : ss.udp.count ≠ 0#usize) (sendA : a.tx.len > 0#usize) :
     sockets.udp.UdpSockets.waiting udpMemory ss.udp = ok true := by
@@ -127,7 +127,7 @@ theorem bare_ip_loopback_pull_phase {R MB : Usize} (s : iface.InterfaceOf R MB) 
   have sendA : a.tx.len > 0#usize := by
     change 0 < a.tx.len.val
     simp [view.len]
-  have waiting := udp_waiting ss a b rows count sendA
+  have waiting := bare_ip_loopback_udp_waiting ss a b rows count sendA
   have udpPull := kept_by_udp_pull ss a b m s.stack.last_now rows sendA emptyB
     (UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view) entry fit noError idle
   have tcpPull : sockets.tcp.TcpSockets.pull_reports vecTcpSocketsMemory ss.tcp s.stack.last_now =

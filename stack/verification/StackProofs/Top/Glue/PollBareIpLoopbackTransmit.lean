@@ -72,7 +72,13 @@ theorem bare_ip_loopback_udp_step_sent
       iface.egress.InterfaceOf.udp_step true bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, out) ∧
       out.udp.udp.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a'.rx = a.rx ∧
-      out.udp.entries = ss.udp.entries ∧ frame.len = total ∧
+      out.udp.entries = ss.udp.entries ∧ out.config_gen = ss.config_gen ∧
+      out.udp.udp = { ss.udp.udp with rows := out.udp.udp.rows, chosen := core.num.Usize.MAX, turn := 1#usize } ∧
+      next = { s with stack := { s.stack with turn := .First, ip := { s.stack.ip with
+          host := { s.stack.ip.host with
+            now := max (Machines.callNow s.stack.last_now) s.stack.ip.host.now
+            last4 := (bareIpLoopbackCidr.address, some bareIpLoopbackCidr.address)
+            last4_until := core.num.U64.MAX } } } } ∧ frame.len = total ∧
       Ipv4Encodes packet (octs frame.val) ∧ packet.header.ihl.toNat = 5 ∧
       packet.header.totalLength.toNat = total.val ∧ packet.header.df = true ∧
       packet.header.mf = false ∧ packet.header.fragmentOffset.toNat = 0 ∧
@@ -96,7 +102,7 @@ theorem bare_ip_loopback_udp_step_sent
     have exactLength : payload.length = total.val - 20 := windowSpec.length
     omega
   let pre : AppVecUdpState := { ss.udp.udp with chosen := 0#usize }
-  obtain ⟨afterUdp, a', udpWire, emit, afterRows, empty, emptyRx, _, udpSize, udpData, udpEncoded⟩ :=
+  obtain ⟨afterUdp, a', udpWire, emit, afterRows, empty, emptyRx, udpFrame, udpSize, udpData, udpEncoded⟩ :=
     bare_ip_loopback_udp_emit pre a b m met pay payload len s.stack.last_now rows rfl view source
       srcPort none .Want held localAddr remote length room fits
   let mid := putPayload udpWire
@@ -115,7 +121,7 @@ theorem bare_ip_loopback_udp_step_sent
     apply List.drop_left'
     rw [List.length_take, Nat.min_eq_left (le_trans (by omega) enough)]
   have wrapRoom : 20 ≤ mid.length ∧ mid.length ≤ 65535 := by omega
-  obtain ⟨ip', frame, packet, wrap, _, packetSize, wireData, encoded, ihl, ipLength, df, mf, off, _, proto,
+  obtain ⟨ip', frame, packet, wrap, ipFrame, packetSize, wireData, encoded, ihl, ipLength, df, mf, off, _, proto,
     src, dst, packetData⟩ := bare_ip_loopback_ipv4_wrap s.stack.ip ready s.stack.last_now len mid wrapRoom
   have frameBody := wireData.trans midBody
   have ipBytes : frame.len = total := UScalar.eq_of_val_eq (packetSize.trans midLength)
@@ -139,10 +145,11 @@ theorem bare_ip_loopback_udp_step_sent
     apply thenOk lent
     exact thenOk serialized (thenOk (send frame) rfl)
   have delivered : packet.payload = octs (frame.val.drop 20) := by rw [packetData, wireData]
-  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, emptyRx, rfl,
+  refine ⟨{ s with stack := stack' }, out, a', frame, packet, ?_, afterRows, empty, emptyRx, rfl, rfl, udpFrame, ?_,
     ipBytes, encoded, ihl, ipLength.trans midLength, df, mf, off, proto, src, dst, delivered, ?_, ?_⟩
   · unfold iface.egress.InterfaceOf.udp_step
     exact thenOk plan (thenOk sent rfl)
+  · simp only [stack' , ipFrame]
   · rw [frameBody]
     exact udpData
   · rw [delivered, frameBody]

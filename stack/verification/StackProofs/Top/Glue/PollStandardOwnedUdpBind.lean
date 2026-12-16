@@ -188,7 +188,7 @@ theorem standard_owned_udp_pair_bind {id : U32} {tcpKey udpKey : Array U8 32#usi
     secondValues, rfl, rfl, differentPorts, rx, rx, tx, tx, rfl, rfl,
     txStart, txTail, metaSize, payloadSize, rfl, pair.payload4Max.trans payload4Max, lookupA, rfl,
     ⟨pair.idle.tcpDeferred, pair.idle.tcpReports, pair.idle.udpDeferred, pair.idle.udpError,
-      pair.idle.generation, pair.idle.tcpIdle⟩,
+      pair.idle.generation, pair.idle.tcpIdle, pair.idle.tcpFacade⟩,
     pair.count⟩
 
 #print axioms ownedUdpBind
