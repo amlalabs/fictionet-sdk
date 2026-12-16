@@ -14,11 +14,10 @@ inductive ColdWildcardDisposition where
   | owesSize (limit : U32)
   | sent (source : addresses.Address) (wire : List U8)
   | refused (reason : fictionet_interface_datagrams.SendRefusal) (report : Ab)
-  | discarded
 
 def ColdWildcardDisposition.terminal : ColdWildcardDisposition → Bool
   | .queued .. | .owes _ | .owesSize _ => false
-  | .sent .. | .refused .. | .discarded => true
+  | .sent .. | .refused .. => true
 
 structure ColdWildcardLedgerEntry where
   occurrence : ColdWildcardOccurrence
@@ -144,6 +143,38 @@ theorem ColdWildcardOccurrenceRun.accepted_ids
           rw [List.filterMap_append]
           simp [List.filterMap_cons, ColdWildcardOccurrenceAction.acceptedId, ih]
 
+theorem ColdWildcardOccurrenceRun.accepted_occurrence
+    {events : List ColdWildcardOccurrenceAction} {ledger : List ColdWildcardLedgerEntry}
+    (run : ColdWildcardOccurrenceRun events ledger) {id : Nat} {entry : ColdWildcardLedgerEntry}
+    (index : ledger[id]? = some entry) :
+    ∃ position, .accept id entry.occurrence position ∈ events := by
+  induction run generalizing id entry with
+  | start => simp at index
+  | @step history before action after _ step ih =>
+      cases step with
+      | accept occ pos =>
+          by_cases old : id < before.length
+          · rw [List.getElem?_append_left old] at index
+            obtain ⟨position, accepted⟩ := ih index
+            exact ⟨position, List.mem_append_left _ accepted⟩
+          · have inside := (List.getElem?_eq_some_iff.mp index).1
+            have exactId : id = before.length := by simp at inside; omega
+            subst id
+            rw [List.getElem?_append_right (by simp)] at index
+            simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at index
+            subst entry
+            exact ⟨pos, List.mem_append_right _ List.mem_cons_self⟩
+      | @move changed prior _ next found _ =>
+          by_cases same : id = changed
+          · subst changed
+            rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp found).1] at index
+            obtain rfl := Option.some.inj index
+            obtain ⟨position, accepted⟩ := ih found
+            exact ⟨position, List.mem_append_left _ accepted⟩
+          · rw [List.getElem?_set_ne (Ne.symm same)] at index
+            obtain ⟨position, accepted⟩ := ih index
+            exact ⟨position, List.mem_append_left _ accepted⟩
+
 private theorem ColdWildcardOccurrenceMove.source_open
     {occ : ColdWildcardOccurrence} {before after : ColdWildcardDisposition}
     {event : Option ColdWildcardEvent} (move : ColdWildcardOccurrenceMove occ before event after) :
@@ -247,6 +278,7 @@ theorem ColdWildcardOccurrenceRun.terminal_ids
 
 #print axioms ColdWildcardOccurrenceStep.keeps_occurrence
 #print axioms ColdWildcardOccurrenceRun.accepted_ids
+#print axioms ColdWildcardOccurrenceRun.accepted_occurrence
 #print axioms ColdWildcardOccurrenceRun.terminal_ids
 
 end StackGlue.Poll

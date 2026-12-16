@@ -18,6 +18,33 @@ local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpTakes" mem =>
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
 
+theorem coldWildcardOccurrence_preparedSource_owned
+    {mem : memory.Memory UM U P Rows Addr}
+    {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {before : UdpState}
+    {ordinary : List RetainedUdpEvent} {pulls : List UdpPullHistoryItem} {wcLog : List ColdWildcardEvent}
+    {older newer : List ColdWildcardTracked} {occ : ColdWildcardOccurrence} {source : addresses.Address}
+    {owed : Option (ColdWildcardOccurrence × SendRefusal)}
+    (queued : ColdWildcardManyRel mem cfg facts n before ordinary pulls
+      (older ++ ⟨occ, 0, .prepared source⟩ :: newer) owed wcLog) :
+    Udp.own mem before source = ok true := by
+  obtain ⟨q, tagged, body⟩ := queued
+  obtain ⟨_, _, _, fallback, sourceEq⟩ :=
+    body.body.queuedPhase ⟨occ, 0, .prepared source⟩ (List.mem_append_right _ List.mem_cons_self)
+  rw [UdpEffect.own_eq mem before body.body.config.addresses source, sourceEq,
+    body.body.config.source4, body.body.config.source6]
+  cases family : occ.family with
+  | v4 =>
+      simp only [coldWildcardFallbackOk, family, Bool.and_eq_true] at fallback
+      have nz : (cfgWithLive cfg q.live).s4 ≠ 0#u32 := of_decide_eq_true fallback.1
+      have nzNat : (cfgWithLive cfg q.live).s4.val ≠ 0 := by scalar_tac
+      simp [coldWildcardResolvedAddr, UdpEffect.holdsOf, nzNat, fallback.2]
+  | v6 =>
+      simp only [coldWildcardFallbackOk, family, Bool.and_eq_true] at fallback
+      have nz : (cfgWithLive cfg q.live).s6 ≠ 0#u128 := of_decide_eq_true fallback.1
+      have nzNat : (cfgWithLive cfg q.live).s6.val ≠ 0 := by scalar_tac
+      simp [coldWildcardResolvedAddr, UdpEffect.holdsOf, AddressOctets.u128_from_to,
+        nzNat, fallback.2]
+
 /-- Consume the identity attached to the selected queue head, using the
 actual emitted octets and the reached held-source check. -/
 theorem coldWildcardOccurrence_emit_prepared_of_run
@@ -82,7 +109,7 @@ theorem coldWildcardOccurrence_owe_prepared_of_run
   refine ⟨.step past (.move identity (.owed _ _ _)), ?_⟩
   simpa [List.filterMap_append, ColdWildcardOccurrenceAction.erase] using next
 
-/-- Only the actual native pull of the owed row/reason can close this
+/-- Only the actual native pull of the owed row/reason can resolve this
 occurrence with a matched IP refusal report. -/
 theorem coldWildcardOccurrence_report_of_run
     {mem : memory.Memory UM U P Rows Addr} (storage : UdpStorageLaws mem)
@@ -109,6 +136,7 @@ theorem coldWildcardOccurrence_report_of_run
   rw [openReport.2] at answer
   exact ⟨answer, .step past (.move identity (.report _))⟩
 
+#print axioms coldWildcardOccurrence_preparedSource_owned
 #print axioms coldWildcardOccurrence_emit_prepared_of_run
 #print axioms coldWildcardOccurrence_owe_prepared_of_run
 #print axioms coldWildcardOccurrence_report_of_run
