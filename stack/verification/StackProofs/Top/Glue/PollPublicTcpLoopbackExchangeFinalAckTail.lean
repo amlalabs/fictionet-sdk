@@ -40,7 +40,7 @@ private theorem loopback_ack_window_kept (row : LoopbackTcpRow)
 /-- Construct the native prediction tail on the reached server following
 checksum acceptance of the final ACK. The result is the row written by the
 prediction branch, including its native readiness update. -/
-theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
+theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
     (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
       pre.srvNext64)
@@ -66,7 +66,9 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
       finalRow.incarnation.send.una = pre.srvNext64 ∧
       finalRow.incarnation.send.max = pre.srvNext64 ∧
       finalRow.incarnation.recv.next = pre.cliNext64 ∧
-      finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow := by
+      finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow ∧
+      finalRow.incarnation.timers.wake = seq.FAR ∧
+      finalRow.incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive := by
   obtain ⟨lifted, _⟩ := bare_ip_loopback_tcp_server_ack_opened_from_fields pre fields seg seqEq ackEq
   obtain ⟨opening, openCall, state, una, top, recv, wl1, wl2, sendWindow, _, _, openBuffer, _, cold,
     iss, _, fin, openReports, openStorage⟩ :=
@@ -107,8 +109,8 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
   have empty : advanced.send_buffer.len.val = 0 := by
     rw [advLen, openBuffer, fields.sendBufLen]
     rfl
-  have noOutput : LoopbackFinalAckServerQuiet (owedAfter advanced unsent) :=
-    loopback_final_ack_server_quiet_from_fields pre fields opening advanced seg.window unsent exactOpenCall
+  have noOutput :=
+    loopback_final_ack_server_quiet_with_timer_frame pre fields opening advanced seg.window unsent exactOpenCall
       advance readback empty advFin top (advIss.trans iss) una unsentRun
   rw [← noStamps] at advance
   rw [← noTimestamp] at unsentRun
@@ -123,6 +125,40 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
     | exact advMax
     | exact advRecvNext
     | rw [advReports, openReports]; exact pre.afterReportsPending
+
+theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields
+    (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
+    (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
+      pre.srvNext64)
+    (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
+    (seg : arrive.Seg)
+    (seqEq : seg.seq = pre.cliAck32)
+    (ackEq : UInt32.ofNat seg.ack.val = UInt32.ofNat pre.srvNext64.val)
+    (noStamps : seg.stamps = none) :
+    ∃ (opening advanced finalRow : LoopbackTcpRow) (unsent : U64),
+      seq.lift_seq pre.serverAfter.incarnation.send.una seg.ack =
+        ok pre.srvNext64 ∧
+      TcpEffect.ArriveAckWithOpened bRef bMut eRef eMut pre.serverAfter seg
+        pre.srvNext64 opening ∧
+      arrive.Conn.advance_una bRef bMut eRef eMut (loopbackServerAckAdvanceInput opening seg.window)
+        pre.srvNext64 seg.stamps = ok advanced ∧
+      arrive.Conn.take_window bRef bMut eRef eMut advanced advanced.incarnation.recv.next
+        opening.incarnation.send.una pre.srvNext64
+        (core.convert.num.FromU64U16.from seg.window) = ok advanced ∧
+      arrive.Conn.after_ack bRef bMut eRef eMut advanced = ok (.Go, advanced) ∧
+      conn.Conn.unsent bRef bMut eRef eMut (tsAfter advanced seg.stamps) = ok unsent ∧
+      finalRow = owedAfter (tsAfter advanced seg.stamps) unsent ∧
+      finalRow.incarnation.state = .Established ∧
+      finalRow.incarnation.send.una = pre.srvNext64 ∧
+      finalRow.incarnation.send.max = pre.srvNext64 ∧
+      finalRow.incarnation.recv.next = pre.cliNext64 ∧
+      finalRow.reports.pending = false ∧ LoopbackFinalAckServerQuiet finalRow := by
+  obtain ⟨opening, advanced, finalRow, unsent, lifted, openRun, advance, window, after, unsentRun,
+      finalEq, state, una, max, recv, noReport, quiet, _, _⟩ :=
+    bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields storage seg seqEq ackEq noStamps
+  exact ⟨opening, advanced, finalRow, unsent, lifted, openRun, advance, window, after, unsentRun,
+    finalEq, state, una, max, recv, noReport, quiet⟩
+
 theorem bare_ip_loopback_tcp_server_final_ack_tail_quiet
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter

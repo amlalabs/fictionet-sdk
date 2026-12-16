@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Predicted.Rxw.Keeps
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckOpen
 import TcpLayer.Lemmas.AckStage.Gate.AdvanceUnaInnerGate
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeFinalAckAdvance
@@ -109,6 +110,12 @@ structure LoopbackFinalAckServerQuiet (row : LoopbackTcpRow) : Prop where
   owned : row.orphaned = false
   sendRing : RingWf (bufLaw vecTcpStorageLaws) row.send_buffer
 
+/-- A reached final ACK leaves no wake deadline or outstanding keep-alive
+history for the established server. -/
+structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) : Prop where
+  wakeFar : row.incarnation.timers.wake = seq.FAR
+  lastKeepAliveFar : row.incarnation.last_keep_alive = seq.FAR
+
 private theorem final_ack_open_keeps_output_fields
     (before opened : LoopbackTcpRow) (seq32 : U32) (window : U16) (ack : U64)
     (openCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut before seq32 window ack = ok opened) :
@@ -122,11 +129,12 @@ private theorem final_ack_open_keeps_output_fields
     opened.flight = before.flight ∧ opened.owes = before.owes ∧
     opened.incarnation.send.next = before.incarnation.send.next ∧
     opened.now = before.now ∧ opened.generation = before.generation ∧
-    opened.orphaned = before.orphaned := by
+    opened.orphaned = before.orphaned ∧
+    opened.incarnation.last_keep_alive = before.incarnation.last_keep_alive := by
   cases (TcpEffect.ack_of_syn_effect bRef bMut eRef eMut before seq32 window ack opened).mp openCall with
   | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
       obtain ⟨_, rfl⟩ := refresh_cold_mask_only_mask bRef bMut eRef eMut _ _ refresh
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open fictionet_core TcpLayerTopDataGeneralPredictedAckState TcpLayerTopInv
 
@@ -139,7 +147,7 @@ variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
 
 /-- Read the exact final ACK evolution to show that the native server owes
 no further output and has no timer due at the current clock. -/
-theorem loopback_final_ack_server_quiet_from_fields
+theorem loopback_final_ack_server_quiet_with_timer_frame
     (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
       pre.srvNext64)
@@ -155,9 +163,11 @@ theorem loopback_final_ack_server_quiet_from_fields
     (iss : advanced.incarnation.send.iss = pre.srvIss64)
     (oldUna : opening.incarnation.send.una = pre.srvIss64)
     (unsentCall : conn.Conn.unsent bRef bMut eRef eMut advanced = ok unsent) :
-    LoopbackFinalAckServerQuiet (owedAfter advanced unsent) := by
+    LoopbackFinalAckServerQuiet (owedAfter advanced unsent) ∧
+      (owedAfter advanced unsent).incarnation.timers.wake = seq.FAR ∧
+      (owedAfter advanced unsent).incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive := by
   obtain ⟨openResend, openRecovery, openEcn, openAck, openKeep, openTw, openTimers, openFlight,
-    openOwes, openNext, openNow, openGen, openOrphaned⟩ := final_ack_open_keeps_output_fields _ _ _ _ _ openedCall
+    openOwes, openNext, openNow, openGen, openOrphaned, openKeepAlive⟩ := final_ack_open_keeps_output_fields _ _ _ _ _ openedCall
   have timers : opening.incarnation.timers =
       { conn.Timers.NONE with retransmit := 1000#u64, wake := 1000#u64 } :=
     openTimers.trans fields.timers
@@ -173,25 +183,36 @@ theorem loopback_final_ack_server_quiet_from_fields
   have noHold : opening.incarnation.ecn.timer_hold = false := by
     rw [openEcn, fields.noTimerHold]
   have retransmit := readback.retransmit max noHold
-  have wakePositive : advanced.incarnation.timers.wake > 0#u64 := by
+  have exactWake : advanced.incarnation.timers.wake = seq.FAR := by
     rcases readback.wake with wake | equal
-    · have noAck := readback.ackTimer
+    · apply UScalar.eq_of_val_eq
+      have noAck := readback.ackTimer
       have noTw := readback.timeWaitTimer
       have noPersist := readback.persistTimer
       have noIdle := readback.idleTimer
       rw [timers] at noAck noTw noPersist noIdle
-      change 0 < advanced.incarnation.timers.wake.val
       rw [wake, retransmit, noAck, noTw, noPersist, noIdle]
-      unfold conn.Timers.NONE seq.FAR
-      decide
-    · rw [equal, timers]
-      decide
+      unfold conn.Timers.NONE
+      simp
+    · have impossible : (seq.FAR : U64) = 1000#u64 := by
+        rw [← retransmit, equal, timers]
+      exact ((by unfold seq.FAR; decide : (seq.FAR : U64) ≠ 1000#u64) impossible).elim
+  have wakePositive : advanced.incarnation.timers.wake > 0#u64 := by
+    rw [exactWake]
+    unfold seq.FAR
+    decide
   let before : LoopbackTcpRow :=
     { loopbackServerAckAdvanceInput opening window with recovery_exit := none }
   have advanceInner : arrive.Conn.advance_una_inner bRef bMut eRef eMut before
       pre.srvNext64 none false = ok advanced := by
     rw [TcpEffect.advance_una_eq] at advanceCall
     exact advanceCall
+  have retainedKeepAlive : advanced.incarnation.last_keep_alive = pre.serverAfter.incarnation.last_keep_alive := by
+    have preserved := TcpLayerTopDataGeneralPredictedRxw.advance_una_inner_full_keeps
+      bRef bMut eRef eMut before advanced pre.srvNext64 none false advanceInner
+    have preserved_keep := preserved.2.2.2.2.2.2.2.2
+    change advanced.incarnation.last_keep_alive = opening.incarnation.last_keep_alive at preserved_keep
+    exact preserved_keep.trans openKeepAlive
   have liveIw : (advanced.incarnation.cold_mask.val &&& conn.COLD_IW.val) = conn.COLD_IW.val := by
     obtain ⟨_, _, _, _, sets⟩ :=
       TcpLayerTopAckStageGate.advance_una_inner_gate bRef bMut eRef eMut before advanced
@@ -243,10 +264,31 @@ theorem loopback_final_ack_server_quiet_from_fields
       fields.keepAliveOwed, zeroUnsent, fin, noResend]
     simp [distinct]
   rw [owedAfter, ite_eq_right (by rw [more]; decide)]
-  exact ⟨wakePositive, readback.twAtFar.trans (openTw.trans pre.afterTwAtFar), noOwes, liveIw,
+  exact ⟨⟨wakePositive, readback.twAtFar.trans (openTw.trans pre.afterTwAtFar), noOwes, liveIw,
     readback.now.trans (openNow.trans fields.now),
     readback.generation.trans (openGen.trans fields.generation),
-    readback.orphaned.trans (openOrphaned.trans fields.owned), readback.sendRing⟩
+    readback.orphaned.trans (openOrphaned.trans fields.owned), readback.sendRing⟩,
+    exactWake, retainedKeepAlive⟩
+
+theorem loopback_final_ack_server_quiet_from_fields
+    (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
+    (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
+      pre.srvNext64)
+    (opening advanced : LoopbackTcpRow) (window : U16) (unsent : U64)
+    (openedCall : arrive.Conn.ack_of_syn bRef bMut eRef eMut pre.serverAfter
+      pre.cliAck32 window pre.srvNext64 = ok opening)
+    (advanceCall : arrive.Conn.advance_una bRef bMut eRef eMut
+      (loopbackServerAckAdvanceInput opening window) pre.srvNext64 none = ok advanced)
+    (readback : LoopbackAckAdvanceReadback opening advanced pre.srvNext64)
+    (len : advanced.send_buffer.len.val = 0)
+    (fin : advanced.incarnation.send.fin = .None)
+    (max : opening.incarnation.send.max = pre.srvNext64)
+    (iss : advanced.incarnation.send.iss = pre.srvIss64)
+    (oldUna : opening.incarnation.send.una = pre.srvIss64)
+    (unsentCall : conn.Conn.unsent bRef bMut eRef eMut advanced = ok unsent) :
+    LoopbackFinalAckServerQuiet (owedAfter advanced unsent) :=
+  (loopback_final_ack_server_quiet_with_timer_frame pre fields opening advanced window unsent
+    openedCall advanceCall readback len fin max iss oldUna unsentCall).1
 
 theorem loopback_final_ack_server_quiet
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
@@ -269,5 +311,6 @@ theorem loopback_final_ack_server_quiet
     unsent openedCall advanceCall readback len fin max iss oldUna unsentCall
 
 #print axioms loopback_final_ack_server_quiet
+#print axioms loopback_final_ack_server_quiet_with_timer_frame
 
 end StackGlue.Poll

@@ -138,7 +138,7 @@ structure BareIpLoopbackThreeTcpEstablishedOutcome (p3 : BareIpLoopbackThreePoll
 
 /-- The fourth public poll executes the actual emitted final ACK on the
 reached host, completes native egress, and returns both established rows. -/
-theorem bare_ip_loopback_three_tcp_poll4
+theorem bare_ip_loopback_three_tcp_poll4_with_timers
     (p3 : BareIpLoopbackThreePoll3Outcome p2)
     (portsDistinct : serverPort ≠ clientPort)
     (closedWake : f.closedRow.incarnation.timers.wake = seq.FAR)
@@ -147,13 +147,13 @@ theorem bare_ip_loopback_three_tcp_poll4
     (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
     (early : p2.synAckTx.serverAfter.early.len = 0#usize)
     (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR) :
-    Nonempty (BareIpLoopbackThreeTcpEstablishedOutcome p3) := by
+    ∃ result : BareIpLoopbackThreeTcpEstablishedOutcome p3, LoopbackFinalAckServerTimers result.server := by
   have fits : (p3.ackFrame.val.drop 20).length ≤ Usize.max :=
     by rw [List.length_drop]; exact Nat.le_trans (Nat.sub_le _ _) p3.ackFrame.length_ineq
   let bytes : Slice U8 := Slice.from (p3.ackFrame.val.drop 20) fits
   have payload : bytes.val = p3.ackFrame.val.drop 20 := Slice.from_val _ _
-  obtain ⟨host, server, take, shape, state, una, max, recv, _, quiet⟩ :=
-    bare_ip_loopback_three_tcp_take_final_ack_quiet p2 p3 portsDistinct fields storage early keepAlive bytes payload
+  obtain ⟨host, server, take, shape, state, una, max, recv, _, quiet, timers⟩ :=
+    bare_ip_loopback_three_tcp_take_final_ack_with_timers p2 p3 portsDistinct fields storage early keepAlive bytes payload
   have rows : host.rows = loopbackThreeTcpRows server p3.ackTx.clientQuiet f.closedRow :=
     congrArg (fun h : AppVecTcpHost => h.rows) shape
   have clock : host.clock = 0#u64 := by
@@ -217,8 +217,22 @@ theorem bare_ip_loopback_three_tcp_poll4
   have prepare := bare_ip_loopback_three_tcp_prepare_quiet p3 server host rows clock owed deferred turn
     prepared quiet closedWake
   obtain ⟨polled⟩ := bare_ip_loopback_three_tcp_poll4_after_ack p3 bytes host payload take noReports prepare
-  exact ⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, generation, owed, deferred, prepared, noReports⟩
+  exact ⟨⟨host, server, polled, (by rw [polled.tcpHost]; exact rows), state, una, max, recv, quiet, clock, turn, generation, owed, deferred, prepared, noReports⟩, timers⟩
+
+theorem bare_ip_loopback_three_tcp_poll4
+    (p3 : BareIpLoopbackThreePoll3Outcome p2)
+    (portsDistinct : serverPort ≠ clientPort)
+    (closedWake : f.closedRow.incarnation.timers.wake = seq.FAR)
+    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
+      p2.synAckTx.srvNext64)
+    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
+    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR) :
+    Nonempty (BareIpLoopbackThreeTcpEstablishedOutcome p3) := by
+  obtain ⟨result, _⟩ := bare_ip_loopback_three_tcp_poll4_with_timers p3 portsDistinct closedWake fields storage early keepAlive
+  exact ⟨result⟩
 
 #print axioms bare_ip_loopback_three_tcp_poll4
+#print axioms bare_ip_loopback_three_tcp_poll4_with_timers
 
 end StackGlue.Poll

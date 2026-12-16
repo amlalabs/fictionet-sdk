@@ -152,6 +152,66 @@ private theorem ack_header_size : (5#usize * 4#usize : Result Usize) = ok 20#usi
     (Usize.mul_spec (x := 5#usize) (y := 4#usize) (by scalar_tac))
   rwa [show n = 20#usize from UScalar.eq_of_val_eq (by simpa using val)] at run
 
+theorem loopback_tcp_take_final_ack_with_timers
+    (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
+    (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
+      pre.srvNext64)
+    (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
+    (early : pre.serverAfter.early.len = 0#usize)
+    (keepAlive : pre.serverAfter.incarnation.last_keep_alive = seq.FAR)
+    (host : AppVecTcpHost) (client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (rows : host.rows = loopbackSynTable pre.serverAfter client extra)
+    (closed : ∀ spare, extra = some spare → spare.incarnation.state = .Closed)
+    (clock : host.clock = 0#u64)
+    (distinct : pre.serverAfter.incarnation.ends ≠ client.incarnation.ends)
+    (bytes : Slice U8) (ackWire : U32)
+    (wire : LoopbackFinalAckWireFields bytes serverPort clientPort pre.cliAck32 ackWire)
+    (ackEq : UInt32.ofNat ackWire.val = UInt32.ofNat pre.srvNext64.val) :
+    ∃ (host' : AppVecTcpHost) (server : LoopbackTcpRow),
+      Tcp.take vecTcpMemory host loopbackFinalAckNet bytes .Taken 0#u64 =
+        ok (.Row 0#usize, host') ∧
+      host' = { host with rows := loopbackSynTable server client extra, flows := host'.flows } ∧
+      server.incarnation.state = .Established ∧
+      server.incarnation.send.una = pre.srvNext64 ∧
+      server.incarnation.send.max = pre.srvNext64 ∧
+      server.incarnation.recv.next = pre.cliNext64 ∧
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧
+      LoopbackFinalAckServerTimers server := by
+  let slots := if extra.isSome then (3#usize : Usize) else 2#usize
+  have count : tcpRows.count host.rows = ok slots := by
+    rw [rows]
+    exact loopback_syn_table_count _ _ _
+  have chosen := ack_find_server host pre.serverAfter client extra rows pre.afterState
+    pre.afterEnds
+  obtain ⟨server, predicted, state, una, max, recv, idle, quiet, timers⟩ :=
+    bare_ip_loopback_tcp_predict_final_ack_with_timers pre fields storage early keepAlive host client extra rows
+      bytes ackWire wire ackEq
+  let written : AppVecTcpHost := { host with rows := loopbackSynTable server client extra }
+  obtain ⟨host', filed⟩ := TcpLayerFlow.afterPredicted_ok vecTcpStorageLaws.rows count written
+    loopbackFinalAckNet clientPort serverPort 0#usize (.Row 0#usize)
+  have result := TcpLayerFlow.afterPredicted_flows filed
+  refine ⟨host', server, ?_, result, state, una, max, recv, idle, quiet, timers⟩
+  have hSize : Slice.len bytes = 20#usize :=
+    UScalar.eq_of_val_eq (by rw [Slice.len_val, wire.size]; rfl)
+  have long : (20#usize : Usize) ≤ 20#usize := le_refl _
+  have pureAck : arrive.ACK &&&
+      (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR |||
+        arrive.ACK) = arrive.ACK := by
+    unfold arrive.ACK arrive.SYN arrive.RST arrive.FIN arrive.URG arrive.ECE arrive.CWR
+    decide
+  have dispatch := ack_predict_dispatch extra rows pre.afterState fields.sendFin fields.idle
+    bytes pre.cliAck32 ackWire wire.offsetFlagsWindowWord wire.checksumWord
+  rw [TcpLayerFlow.take_by_find_for vecTcpStorageLaws.rows ⟨slots, count⟩ loopbackFinalAckNet
+    (fun sp dp => ack_table_one_connection extra rows distinct sp dp closed)]
+  unfold TcpLayerFlow.takeWith TcpLayerFlow.takeAfterClock
+  simp only [loopback_step_clock_zero host clock, Std.bind_ok, lift, hSize, long, ↓reduceIte,
+    wire.ports, wire.sourceShift, wire.source, wire.destination, wire.sequence, wire.acknowledgment,
+    wire.flagsWindow, wire.offsetShift, wire.flagsShift, wire.offset, wire.flags, wire.window,
+    wire.sum, ack_header_size, pureAck, Bool.true_or, Bool.and_true, Bool.true_and, decide_true]
+  unfold TcpLayerFlow.scanPredicted
+  simp only [chosen, Std.bind_ok, Std.uncurry_apply_pair, Prod.casesOn, dispatch, predicted]
+  exact (by rw [filed, Std.bind_ok])
+
 theorem loopback_tcp_take_final_ack_in_table
     (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
@@ -176,42 +236,12 @@ theorem loopback_tcp_take_final_ack_in_table
       server.incarnation.send.max = pre.srvNext64 ∧
       server.incarnation.recv.next = pre.cliNext64 ∧
       server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
-  let slots := if extra.isSome then (3#usize : Usize) else 2#usize
-  have count : tcpRows.count host.rows = ok slots := by
-    rw [rows]
-    exact loopback_syn_table_count _ _ _
-  have chosen := ack_find_server host pre.serverAfter client extra rows pre.afterState
-    pre.afterEnds
-  obtain ⟨server, predicted, state, una, max, recv, idle, quiet⟩ :=
-    bare_ip_loopback_tcp_predict_final_ack_quiet_in_table pre fields storage early keepAlive host client extra rows
-      bytes ackWire wire ackEq
-  let written : AppVecTcpHost := { host with rows := loopbackSynTable server client extra }
-  obtain ⟨host', filed⟩ := TcpLayerFlow.afterPredicted_ok vecTcpStorageLaws.rows count written
-    loopbackFinalAckNet clientPort serverPort 0#usize (.Row 0#usize)
-  have result := TcpLayerFlow.afterPredicted_flows filed
-  refine ⟨host', server, ?_, result, state, una, max, recv, idle, quiet⟩
-  have hSize : Slice.len bytes = 20#usize :=
-    UScalar.eq_of_val_eq (by rw [Slice.len_val, wire.size]; rfl)
-  have long : (20#usize : Usize) ≤ 20#usize := le_refl _
-  have pureAck : arrive.ACK &&&
-      (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR |||
-        arrive.ACK) = arrive.ACK := by
-    unfold arrive.ACK arrive.SYN arrive.RST arrive.FIN arrive.URG arrive.ECE arrive.CWR
-    decide
-  have dispatch := ack_predict_dispatch extra rows pre.afterState fields.sendFin fields.idle
-    bytes pre.cliAck32 ackWire wire.offsetFlagsWindowWord wire.checksumWord
-  rw [TcpLayerFlow.take_by_find_for vecTcpStorageLaws.rows ⟨slots, count⟩ loopbackFinalAckNet
-    (fun sp dp => ack_table_one_connection extra rows distinct sp dp closed)]
-  unfold TcpLayerFlow.takeWith TcpLayerFlow.takeAfterClock
-  simp only [loopback_step_clock_zero host clock, Std.bind_ok, lift, hSize, long, ↓reduceIte,
-    wire.ports, wire.sourceShift, wire.source, wire.destination, wire.sequence, wire.acknowledgment,
-    wire.flagsWindow, wire.offsetShift, wire.flagsShift, wire.offset, wire.flags, wire.window,
-    wire.sum, ack_header_size, pureAck, Bool.true_or, Bool.and_true, Bool.true_and, decide_true]
-  unfold TcpLayerFlow.scanPredicted
-  simp only [chosen, Std.bind_ok, Std.uncurry_apply_pair, Prod.casesOn, dispatch, predicted]
-  exact (by rw [filed, Std.bind_ok])
+  obtain ⟨after, server, native, shape, state, una, max, recv, noReport, quiet, _⟩ :=
+    loopback_tcp_take_final_ack_with_timers pre fields storage early keepAlive host client extra
+      rows closed clock distinct bytes ackWire wire ackEq
+  exact ⟨after, server, native, shape, state, una, max, recv, noReport, quiet⟩
 
-private theorem ack_take_core
+private theorem ack_take_core_with_timers
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
@@ -233,14 +263,14 @@ private theorem ack_take_core
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
       server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server :=
-  loopback_tcp_take_final_ack_in_table p2.finalAckPredecessor fields storage early keepAlive
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧ LoopbackFinalAckServerTimers server :=
+  loopback_tcp_take_final_ack_with_timers p2.finalAckPredecessor fields storage early keepAlive
     host client none rows (by intro spare impossible; cases impossible) clock distinct bytes ackWire wire ackEq
 
 /-- The native TCP receive call consumes the exact ACK queued by the actual
 third poll, at that poll's reached TCP host and device MTU. The result writes
 only the server row, with the usual native flow-table filing and cookie scratch. -/
-theorem bare_ip_loopback_tcp_take_final_ack_quiet
+theorem bare_ip_loopback_tcp_take_final_ack_with_timers
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) (p3 : BareIpLoopbackPoll3AckOutcome p2)
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
       p2.synAckTx.srvNext64)
@@ -259,7 +289,7 @@ theorem bare_ip_loopback_tcp_take_final_ack_quiet
       server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
       server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
       server.incarnation.recv.next = p2.cliNext64 ∧
-      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧ LoopbackFinalAckServerTimers server := by
   let oldHost := p3.ss3.tcp.host
   let client := p3.ackTx.clientQuiet
   have oldRows : oldHost.rows = loopbackTwoTcpRows p2.synAckTx.serverAfter client := by
@@ -306,21 +336,21 @@ theorem bare_ip_loopback_tcp_take_final_ack_quiet
   change ∃ host server, Tcp.take_with_mtu vecTcpMemory oldHost loopbackFinalAckNet bytes .Taken false
       0#u64 oldHost.device_mtu = ok (.Row 0#usize, host) ∧ _
   by_cases cookie : oldHost.cookie_sent_at = none
-  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport, quiet⟩ :=
-      ack_take_core p2 fields storage early keepAlive oldHost client oldRows oldClock distinct bytes
+  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport, quiet, timers⟩ :=
+      ack_take_core_with_timers p2 fields storage early keepAlive oldHost client oldRows oldClock distinct bytes
         p3.ackTx.srvAck32 wire ackEq
-    refine ⟨host, server, ?_, ?_, established, una, max, recv, noReport, quiet⟩
+    refine ⟨host, server, ?_, ?_, established, una, max, recv, noReport, quiet, timers⟩
     · rw [TcpEffect.Tcp.take_with_mtu_no_cookie _ _ _ _ _ _ _ _ long wire.byteFlags noSyn cookie,
         TcpLayerTakeWithCe.take_with_ce_eq]
       exact run
     · have hScratch := congrArg (fun tcp : AppVecTcpHost => tcp.cookie_ack_mtu) shape
       nth_rw 1 [shape]
       rw [show host.cookie_ack_mtu = oldHost.cookie_ack_mtu from hScratch]
-  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport, quiet⟩ :=
-      ack_take_core p2 fields storage early keepAlive scratch client oldRows oldClock distinct bytes
+  · obtain ⟨host, server, run, shape, established, una, max, recv, noReport, quiet, timers⟩ :=
+      ack_take_core_with_timers p2 fields storage early keepAlive scratch client oldRows oldClock distinct bytes
         p3.ackTx.srvAck32 wire ackEq
     let cleared : AppVecTcpHost := { host with cookie_ack_mtu := 0#u32 }
-    refine ⟨cleared, server, ?_, ?_, established, una, max, recv, noReport, quiet⟩
+    refine ⟨cleared, server, ?_, ?_, established, una, max, recv, noReport, quiet, timers⟩
     · rw [mtu, TcpEffect.Tcp.take_with_mtu_eq, TcpEffect.Tcp.take_cookie_ack_eq]
       have ackFlag : arrive.ACK &&& (arrive.ACK ||| arrive.RST) = arrive.ACK := by
         unfold arrive.ACK arrive.RST
@@ -336,6 +366,30 @@ theorem bare_ip_loopback_tcp_take_final_ack_quiet
           run, Std.bind_ok, Std.uncurry_apply_pair])
     · dsimp only [cleared]
       rw [shape]
+
+theorem bare_ip_loopback_tcp_take_final_ack_quiet
+    (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1) (p3 : BareIpLoopbackPoll3AckOutcome p2)
+    (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
+      p2.synAckTx.srvNext64)
+    (storage : BareIpLoopbackServerAckStorage p2.synAckTx.serverAfter)
+    (early : p2.synAckTx.serverAfter.early.len = 0#usize)
+    (keepAlive : p2.synAckTx.serverAfter.incarnation.last_keep_alive = seq.FAR)
+    (bytes : Slice U8) (payload : bytes.val = p3.ackFrame.val.drop 20) :
+    ∃ (host : AppVecTcpHost) (server : LoopbackTcpRow),
+      Tcp.take_with_mtu vecTcpMemory p3.ss3.tcp.host loopbackFinalAckNet bytes .Taken false
+        0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, host) ∧
+      host = { p3.ss3.tcp.host with
+        rows := loopbackTwoTcpRows server p3.ackTx.clientQuiet
+        flows := host.flows
+        cookie_ack_mtu := host.cookie_ack_mtu } ∧
+      server.incarnation.state = .Established ∧
+      server.incarnation.send.una = p2.synAckTx.srvNext64 ∧
+      server.incarnation.send.max = p2.synAckTx.srvNext64 ∧
+      server.incarnation.recv.next = p2.cliNext64 ∧
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
+  obtain ⟨host, server, take, shape, state, una, max, recv, noReport, quiet, _⟩ :=
+    bare_ip_loopback_tcp_take_final_ack_with_timers p2 p3 fields storage early keepAlive bytes payload
+  exact ⟨host, server, take, shape, state, una, max, recv, noReport, quiet⟩
 
 /-- The native TCP receive call consumes the exact ACK queued by the actual
 third poll, at that poll's reached TCP host and device MTU. The result writes
@@ -365,6 +419,7 @@ theorem bare_ip_loopback_tcp_take_final_ack
   exact ⟨host, server, run, shape, state, una, max, recv, noReport⟩
 
 #print axioms loopback_tcp_take_final_ack_in_table
+#print axioms bare_ip_loopback_tcp_take_final_ack_with_timers
 #print axioms bare_ip_loopback_tcp_take_final_ack_quiet
 #print axioms bare_ip_loopback_tcp_take_final_ack
 

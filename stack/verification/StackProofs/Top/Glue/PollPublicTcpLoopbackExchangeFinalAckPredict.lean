@@ -102,7 +102,7 @@ private theorem final_ack_native_checksum {bytes : Slice U8} {clientSeq serverAc
 /-- The native TCP state-prediction core consumes the exact final ACK on the
 server slot of the reached pair, writes the established row, and preserves the
 client slot. -/
-theorem bare_ip_loopback_tcp_predict_final_ack_quiet_in_table
+theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
     (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
     (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
       pre.srvNext64)
@@ -121,7 +121,8 @@ theorem bare_ip_loopback_tcp_predict_final_ack_quiet_in_table
       server.incarnation.send.una = pre.srvNext64 ∧
       server.incarnation.send.max = pre.srvNext64 ∧
       server.incarnation.recv.next = pre.cliNext64 ∧
-      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server ∧
+      LoopbackFinalAckServerTimers server := by
   let row := pre.serverAfter
   let back := fun next : Option LoopbackTcpRow =>
     alloc.vec.Vec.mk ((loopbackSynTable row client extra).slice.set_opt 0#usize next)
@@ -129,7 +130,8 @@ theorem bare_ip_loopback_tcp_predict_final_ack_quiet_in_table
     rw [rows, loopback_vec_row_mut]
     cases extra <;> rfl
   obtain ⟨opening, advanced, finalRow, u, lifted, openRun, advance, wnd, after, unsent, finalEq,
-    state, una, max, recv, noReport, quiet⟩ := bare_ip_loopback_tcp_server_final_ack_tail_quiet_from_fields pre fields
+    state, una, max, recv, noReport, quiet, wakeFar, retainedKeepAlive⟩ :=
+    bare_ip_loopback_tcp_server_final_ack_tail_timer_frame pre fields
       storage wire.seg wire.segSequence (by rw [wire.segAck]; exact ackEq) wire.segStamps
   have hClock : ({ row with now := if (0#u64 : U64) > row.now then 0#u64 else row.now } :
       LoopbackTcpRow) = row := by
@@ -177,7 +179,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_quiet_in_table
     rw [← fields.stamps]
   have hLift : seq.lift_seq row.incarnation.send.una ackWire = ok pre.srvNext64 := by
     rwa [wire.segAck] at lifted
-  refine ⟨finalRow, ?_, state, una, max, recv, noReport, quiet⟩
+  refine ⟨finalRow, ?_, state, una, max, recv, noReport, quiet, wakeFar, retainedKeepAlive.trans keepAlive⟩
   have finalHost : nextHost = { host with rows := loopbackSynTable finalRow client extra } := by
     rw [nextEq, noReport, Bool.or_false]
     cases extra <;> rfl
@@ -225,6 +227,32 @@ theorem bare_ip_loopback_tcp_predict_final_ack_quiet_in_table
   simp only [rState, rIdle, wire.segWindow, wire.segStamps, rEnds, rTw, rKeep, Bool.true_or,
     ↓reduceIte, lift, Std.bind_ok, Std.uncurry_apply_pair] at tail
   convert tail using 30
+
+theorem bare_ip_loopback_tcp_predict_final_ack_quiet_in_table
+    (pre : LoopbackFinalAckServerPredecessor serverPort clientPort)
+    (fields : BareIpLoopbackServerSynAckFields pre.serverBefore pre.serverAfter
+      pre.srvNext64)
+    (storage : BareIpLoopbackServerAckStorage pre.serverAfter)
+    (early : pre.serverAfter.early.len = 0#usize)
+    (keepAlive : pre.serverAfter.incarnation.last_keep_alive = seq.FAR)
+    (host : AppVecTcpHost) (client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (rows : host.rows = loopbackSynTable pre.serverAfter client extra)
+    (bytes : Slice U8) (ackWire : U32)
+    (wire : LoopbackFinalAckWireFields bytes serverPort clientPort pre.cliAck32 ackWire)
+    (ackEq : UInt32.ofNat ackWire.val = UInt32.ofNat pre.srvNext64.val) :
+    ∃ server : LoopbackTcpRow,
+      Tcp.take_predicted_state_ack vecTcpMemory host 0#usize bytes 0#u64 =
+        ok (some (.Row 0#usize), { host with rows := loopbackSynTable server client extra }) ∧
+      server.incarnation.state = .Established ∧
+      server.incarnation.send.una = pre.srvNext64 ∧
+      server.incarnation.send.max = pre.srvNext64 ∧
+      server.incarnation.recv.next = pre.cliNext64 ∧
+      server.reports.pending = false ∧ LoopbackFinalAckServerQuiet server := by
+  obtain ⟨server, native, state, una, max, recv, noReport, quiet, _⟩ :=
+    bare_ip_loopback_tcp_predict_final_ack_with_timers pre fields storage early keepAlive host client
+      extra rows bytes ackWire wire ackEq
+  exact ⟨server, native, state, una, max, recv, noReport, quiet⟩
+
 theorem bare_ip_loopback_tcp_predict_final_ack_quiet
     (p2 : BareIpLoopbackPoll2SynAckOutcome hPortsNe p1)
     (fields : BareIpLoopbackServerSynAckFields p2.serverSynRcvd p2.synAckTx.serverAfter
