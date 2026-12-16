@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 import StackProofs.Top.Glue.PollNativeEgressClockFresh
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollNativeRoute6OperativeHeader
@@ -39,11 +40,11 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 /-! ## Section 1: Configuration cache clear and strict `< U64.max` clock bound -/
 
-private theorem host_revalidate_owed6_keeps_last6
-    {h h' : StackIpHost R MB} {now : U64}
-    (hr : Host.revalidate_owed6 (ipMem R MB) h now = ok h') :
+private theorem host_revalidate_owed_keeps_last6
+    {h h' : StackIpHost R MB} {now : U64} {family : reasm.Version}
+    (hr : Host.revalidate_owed (ipMem R MB) h now family = ok h') :
     h'.last6 = h.last6 ∧ h'.last6_until = h.last6_until := by
-  unfold Host.revalidate_owed6 at hr
+  unfold Host.revalidate_owed at hr
   obtain ⟨_, -, hr⟩ := Library.bind_ok_inv hr
   obtain ⟨⟨_, _, _, _, _, _⟩, -, hr⟩ := Library.bind_ok_inv hr
   cases Library.ok_inj hr; exact ⟨rfl, rfl⟩
@@ -63,7 +64,7 @@ theorem ip_configure6_clears_last6
   obtain ⟨_, -, hc⟩ := Library.bind_ok_inv hc
   cases Library.ok_inj hc
   split at hh3
-  · exact host_revalidate_owed6_keeps_last6 hh3
+  · exact host_revalidate_owed_keeps_last6 hh3
   · cases Library.ok_inj hh3; exact ⟨rfl, rfl⟩
 
 /-- An applied `Stack.configure` unconditionally clears the IPv6 route cache,
@@ -85,26 +86,9 @@ theorem stack_configure_true_clears_last6
   obtain ⟨hReady', hNow'⟩ := stack_configure_keeps_ready hCfg hReady
   have hCleared : st'.ip.host.last6 = (0#u128, 0#u128, none) ∧
       st'.ip.host.last6_until = core.num.U64.MAX := by
-    unfold Stack.configure at hCfg
-    iterate 4 obtain ⟨_, -, hCfg⟩ := Library.bind_ok_inv hCfg
-    obtain ⟨b, -, hCfg⟩ := Library.bind_ok_inv hCfg
-    cases b with
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hCfg; cases hCfg.1
-    | true =>
-      simp only [↓reduceIte] at hCfg
-      obtain ⟨_, -, hCfg⟩ := Library.bind_ok_inv hCfg
-      obtain ⟨⟨_, _, _, _⟩, -, hCfg⟩ := Library.bind_ok_inv hCfg; simp only [uncurry_apply_pair] at hCfg
-      iterate 7 obtain ⟨_, -, hCfg⟩ := Library.bind_ok_inv hCfg
-      obtain ⟨_, hconf6, hCfg⟩ := Library.bind_ok_inv hCfg
-      obtain ⟨st1, hcop, hCfg⟩ := Library.bind_ok_inv hCfg
-      obtain ⟨st2, hsync, hCfg⟩ := Library.bind_ok_inv hCfg
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj hCfg
-      obtain ⟨_, hcI, _, _, _, _⟩ := copied_preserves_layers hcop
-      have hsI : st2.ip = st1.ip := by
-        rw [StackEffect.sync_link_due_eq] at hsync
-        split at hsync <;> (cases Library.ok_inj hsync; rfl)
-      rw [hsI, hcI]; exact ip_configure6_clears_last6 hconf6
+    obtain ⟨stages⟩ := Stack_configure_native_stages hCfg
+    rw [stages.returned_layers.2.1]
+    exact ip_configure6_clears_last6 stages.configure6
   exact ⟨hReady', hNow', hCleared.1, hCleared.2,
     fun _ => Or.inl (by rw [hCleared.1]), fun _ hsome => (hsome (by rw [hCleared.1])).elim⟩
 
