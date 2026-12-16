@@ -100,7 +100,17 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
       borrowedUdpRecv s₅ hA out = ok (.Err .WouldBlock, s₅, out) ∧
       borrowedUdpRecv s₅ hB out = ok (.Err .WouldBlock, s₅, out) ∧
       (∀ dest, ¬ BorrowedUdpReceiveObserved s₅ hA out dest data.val) ∧
-      (∀ dest, ¬ BorrowedUdpReceiveObserved s₅ hB out dest data.val) := by
+      (∀ dest, ¬ BorrowedUdpReceiveObserved s₅ hB out dest data.val) ∧
+      s₂.udp.udp = ss.udp.udp ∧
+      s₃.udp.udp = { ss.udp.udp with rows := (mkSlice
+        [{ concreteEmptySocket with port := portA, checked4 := .Unchecked, checked6 := .Unchecked },
+         concreteEmptySocket] (by simp)) } ∧
+      s₄.udp.udp = { ss.udp.udp with rows := (mkSlice
+        [{ concreteEmptySocket with port := portA, checked4 := .Unchecked, checked6 := .Unchecked },
+         { concreteEmptySocket with port := portB, checked4 := .Unchecked, checked6 := .Unchecked }] (by simp)) } ∧
+      sockets.udp.UdpSockets.row_of borrowUdpSockMem s₂.udp hA = ok (.Ok 0#usize) ∧
+      sockets.udp.UdpSockets.row_of borrowUdpSockMem s₃.udp hB = ok (.Ok 1#usize) ∧
+      sockets.udp.UdpSockets.row_of borrowUdpSockMem s₄.udp hA = ok (.Ok 0#usize) := by
   obtain ⟨t1, ht1⟩ := tag_of_exists id 1#u32
   have hNz1 : t1 ≠ 0#u64 := tag_of_ne_zero ht1 (by decide)
   have hR0 := concrete_row_u32_zero
@@ -392,7 +402,8 @@ theorem standard_borrowed_cold_udp_pair_send_without_poll
     borrowed_udp_recv_empty s₅ hA 0#usize rowA1 out hLookupA hReadA rfl,
     borrowed_udp_recv_empty s₅ hB 1#usize rowB0 out hLookupB hReadB rfl,
     fun dest => borrowed_udp_empty_no_observation s₅ hA 0#usize rowA1 out dest data.val hLookupA hReadA rfl,
-    fun dest => borrowed_udp_empty_no_observation s₅ hB 1#usize rowB0 out dest data.val hLookupB hReadB rfl⟩
+    (fun dest => borrowed_udp_empty_no_observation s₅ hB 1#usize rowB0 out dest data.val hLookupB hReadB rfl),
+    rfl, rfl, rfl, hRowOfA _, hRowOfB _, hRowOfA _⟩
 
 end BorrowedColdPairSetup
 

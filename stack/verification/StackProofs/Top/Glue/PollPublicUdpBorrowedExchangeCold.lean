@@ -76,7 +76,7 @@ private theorem cold_row_of_same_table (s₁ s₂ : AppBorrowSockets) (h : socke
   rw [hEnt]
   exact hRow
 
-private theorem borrowed_udp_cold_poll1_egress
+theorem borrowed_udp_cold_poll1_egress
     {s0 iface1 : iface.InterfaceOf R0 MB0}
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {stamp : time.Instant}
     (cfg : BareIpLoopbackConfigured s0 iface1 sources ports stamp)
@@ -429,7 +429,7 @@ theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange
     hAdd1, hAdd2, hBind1, hBind2, hSend, hColdCallSend,
     _, _, _, _, hNe, hTcp5, hGen0, _, _, hUdpCnt5, _, _, _, hUdp5,
     hView5, hLoc5, hRem5, hPort5, hEnt5, hOct5,
-    hRowA5, hRowB5, hRecvA5, hRecvB5, hNoObsA5, hNoObsB5⟩ :=
+    hRowA5, hRowB5, hRecvA5, hRecvB5, hNoObsA5, hNoObsB5, _⟩ :=
     standard_borrowed_cold_udp_pair_send_without_poll start portA portB nonzeroA nonzeroB
       borrowedBareIpLoopbackOctets hRemoteValid data out nonempty fits
   obtain ⟨iface2, sSync, s₆, pkt, udpOut, d,
