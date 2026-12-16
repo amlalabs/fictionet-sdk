@@ -290,6 +290,13 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
     ⟨.Nothing, _, [], pull_spec (ipMem R MB) _ now,
       ⟨⟨by simpa [Machines.Calls.pulled] using rel.1.1, rel.1.2⟩, rel.2.1, rel.2.2⟩,
       (fun _ hmem => by cases hmem), (fun hrec => by simpa using hrec), (fun _ h => by cases h)⟩
+  headerDecision := fun rq rel => by
+    obtain ⟨o, header, _⟩ := ipNativeEvolvedRel_header_of_empty_routes rq rel.1.1 rel.1.2.1 rel.1.2.2
+    have decision := layer_header_of_host header
+    refine ⟨o, _, decision, rel, decision, fun hd isReady => ?_⟩
+    subst o
+    obtain ⟨bound, least, _⟩ := IpLayerPads.header_shape (ipMem R MB) _ rq hd header
+    exact ⟨bound.trans (by decide), by rw [least]; exact Nat.zero_le _⟩
   header := fun rq rel => by
     obtain ⟨o, header, ready, later, never⟩ :=
       ipNativeEvolvedRel_header_of_empty_routes rq rel.1.1 rel.1.2.1 rel.1.2.2
