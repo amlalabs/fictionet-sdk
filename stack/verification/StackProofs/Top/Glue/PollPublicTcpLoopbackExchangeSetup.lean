@@ -540,16 +540,17 @@ structure BareIpLoopbackTcpThreeFixture
 interface (`192.0.2.1/32`, MTU 1500) with server and client handles added.
 The third TCP row is allocated and reset by `Tcp.new`, and its native socket
 entry remains free after both `add_tcp` calls. -/
-theorem bare_ip_loopback_tcp_three_fixture
+theorem bare_ip_loopback_tcp_three_fixture_with_wake
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
     (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
-    Nonempty (BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey) := by
+    ∃ f : BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey,
+      f.closedRow.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
   obtain ⟨s0, s1, hNew, hCfg, hAddr, hMtu, hSrc4, hMed, hV4Len, hV4Head, hAddrHead, hSizes, _⟩ :=
     bare_ip_loopback_interface_configure sources ports stamp
   obtain ⟨row, closedRow, tcp0, hTcpNew, hTcpCnt, hTcpRows, hGen, hClk, hOwed, hPrep,
     hTurn, hKey, hCook, hDefMask, hRepOwed,
-    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, hSendStart, hSendLen⟩ :=
-    owned_tcp_three_row_constructor tcpKey
+    hSt, hPend, hRst, hOrph, hOwes, hChg, hRowGen, hRowNow, hRowRxLen, hRxBuf, hTxBuf, _, _, hNextRtt, hResend, hSendStart, hSendLen, hWake⟩ :=
+    owned_tcp_three_row_constructor_with_wake tcpKey
   obtain ⟨udp0, hUdpNew, hUdpCnt, hUdpRows, hUdpErr, hUdpDef, _, _⟩ := owned_udp_two_row_constructor udpKey
   let tcp1 : AppVecTcpHost := { tcp0 with device_mtu := 1500#u32 }
   have hTcpMtu : fictionet_layer_tcp.Tcp.set_device_mtu vecTcpMemory tcp0 1500#u32 = ok tcp1 := rfl
@@ -686,7 +687,15 @@ theorem bare_ip_loopback_tcp_three_fixture
     closedNow := hRowNow, closedRxLen := hRowRxLen, closedRecvBuf := hRxBuf, closedSendBuf := hTxBuf,
     closedSendStart := hSendStart, closedSendLen := hSendLen,
     closedNextRtt := hNextRtt, closedResend := hResend,
-    udpSendErr := hUdpErr, udpDeferredAt := hUdpDef, udpRowsEq := hUdpRows }⟩
+    udpSendErr := hUdpErr, udpDeferredAt := hUdpDef, udpRowsEq := hUdpRows }, hWake⟩
+
+/-- Construct the native three-slot socket set and add both loopback endpoints. -/
+theorem bare_ip_loopback_tcp_three_fixture
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
+    Nonempty (BareIpLoopbackTcpThreeFixture sources ports stamp id tcpKey udpKey) := by
+  obtain ⟨f, _⟩ := bare_ip_loopback_tcp_three_fixture_with_wake sources ports stamp id tcpKey udpKey
+  exact ⟨f⟩
 
 #print axioms loopbackTcpEntriesTwo
 #print axioms loopbackUdpEntriesTwo
@@ -695,5 +704,6 @@ theorem bare_ip_loopback_tcp_three_fixture
 #print axioms BareIpLoopbackTcpPairFixture
 #print axioms bare_ip_loopback_tcp_pair_fixture
 #print axioms bare_ip_loopback_tcp_three_fixture
+#print axioms bare_ip_loopback_tcp_three_fixture_with_wake
 
 end StackGlue.Poll
