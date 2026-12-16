@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNativePublicConfigure
+import StackProofs.Top.Glue.PollNativeInstalledRouteAdvance
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 
 /-! The installed route decision at the actual standalone maintenance return. -/
@@ -42,6 +42,23 @@ theorem PublicMaintenanceRun.route_application
     rw [clock.1] at native
     exact .inr ⟨rfl, accepted, native⟩
 
+theorem PublicMaintenanceRun.installed_routes_after_decision
+    {before timed configured after : iface.InterfaceOf R MB} {timestamp : time.Instant}
+    {records : List MaintenanceRecord} {lower : Stack R MB} {changed : Bool}
+    {applied : iface.Addressing}
+    (stages : PublicMaintenanceRun before timestamp timed configured records lower changed after)
+    (installed : InstalledRoutesFrom before applied) :
+    (timed.changed = false ∧ configured = timed ∧ InstalledRoutesFrom configured applied) ∨
+    (timed.changed = true ∧ ∃ accepted,
+      NativeInterfaceConfigureRun timed configured before.cx.addressing true accepted ∧
+      InstalledRoutesFrom configured (if accepted then before.cx.addressing else applied)) := by
+  have timedInstalled : InstalledRoutesFrom timed applied := by
+    cases stages.clock <;> exact installed
+  rcases stages.route_application.2.2.2.2 with ⟨unchanged, same⟩ | ⟨pending, accepted, native⟩
+  · exact .inl ⟨unchanged, same, same ▸ timedInstalled⟩
+  · exact .inr ⟨pending, accepted, native, native.advance_installed_routes timedInstalled⟩
+
 #print axioms PublicMaintenanceRun.route_application
+#print axioms PublicMaintenanceRun.installed_routes_after_decision
 
 end StackGlue.Poll
