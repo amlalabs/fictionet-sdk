@@ -52,6 +52,13 @@ structure LoopbackAckAdvanceReadback (before after : LoopbackTcpRow) (ack : U64)
   retransmit : before.incarnation.send.max = ack → before.incarnation.ecn.timer_hold = false →
     after.incarnation.timers.retransmit = seq.FAR
   reset : after.reset = before.reset
+  coldSound : ColdMaskSound after
+  congestionWf : CongestionWf after.incarnation.congestion after.incarnation.cc.cubic
+  rttConfig : (RttProofs.config after.incarnation.rtt_config).Valid
+  rttBounded : (RttProofs.tcp after.incarnation.rtt).Bounded
+  ecn : after.incarnation.ecn = before.incarnation.ecn
+  sackedLen : after.sacked.len = 0#usize
+  issFloor : seq.CYCLE.val ≤ after.incarnation.send.iss.val
 
 /-- Advance the native server's SND.UNA from ISS through the SYN. Its one
 acknowledged sequence number belongs to the SYN and consumes zero send bytes. -/
@@ -111,13 +118,23 @@ theorem loopback_server_advance_final_ack_with_readback
       (bufLaw vecTcpStorageLaws) (runsLaw vecTcpStorageLaws) before ack none false
       cold storage.ring storage.flight storage.sacked cycle issHi unaGe unaLt hAckLe hMaxLimit
       storage.congestion storage.rttConfig storage.rtt hRoom
-  rcases post with ⟨flight, ackOwed, _, _, hIdle, keepAliveOwed, _, _, _, _, _,
+  rcases post with ⟨flight, ackOwed, _, _, hIdle, keepAliveOwed, _, _, maskSound, _, _,
     sameClock, _, _, _, hEnds, hTxBase, hTxMax, hAgreed, ackTimer, timeWaitTimer, persistTimer,
     idleTimer, wake, hIss, hUna, next, hMax, hWindow, hWl1, hWl2, _, hFin,
-    sendRing, _, hLen, _, hRecv, _, _, _, _, _, _,
+    sendRing, _, hLen, _, hRecv, congestionWf, rttBounded, rttConfig, _, _, _,
     _, _, sameReset, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, hReports, _, _, _,
-    _, _, _, twAtFar, _⟩
+    _, _, _, _, _, _, _, hReports, _, ecn, _,
+    _, _, _, twAtFar, _, sacked, _⟩
+  have sackEmpty : advanced.sacked.len = 0#usize := by
+    have bounds := TcpLayerSackInv.runsInv_to_sliceRunsOk sacked
+    have upper : before.incarnation.send.max.val = ack.val := congrArg UScalar.val top
+    rw [upper] at bounds
+    have empty : advanced.sacked.len.val = 0 := by
+      by_contra nonempty
+      have index : 0 < advanced.sacked.len.val := Nat.pos_of_ne_zero nonempty
+      obtain ⟨left, width, right⟩ := bounds.bounds 0 index
+      omega
+    exact UScalar.eq_of_val_eq empty
   have hLength : advanced.send_buffer.len.val = row.send_buffer.len.val := by
     exact (congrArg (fun n : Nat => advanced.send_buffer.len.val = before.send_buffer.len.val - n)
       room).mp hLen
@@ -146,7 +163,11 @@ theorem loopback_server_advance_final_ack_with_readback
     have sameGen : advanced.generation = row.generation :=
       UScalar.eq_of_val_eq (congrArg Prod.fst waiter)
     refine ⟨⟨hIss, hUna, hMax, hFin, ⟨consumed, pending, amount, originalBuffer, acknowledged, owes⟩⟩,
-      sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_, sameReset⟩
+      sameClock, sameGen, hostRowEq ▸ hostOrphaned, sendRing, hIdle, hEnds, hTxBase, hTxMax, hAgreed, next, ackOwed, keepAliveOwed, ackTimer, timeWaitTimer, persistTimer, idleTimer, wake, twAtFar, ?_, sameReset, maskSound, congestionWf,
+      ?_, rttBounded, ecn, sackEmpty, by rw [hIss]; exact cycle⟩
+    swap
+    · rw [rttConfig]
+      exact storage.rttConfig
     intro max holdOff
     rw [← sameRow]
     exact stops max.symm holdOff
@@ -205,6 +226,7 @@ theorem loopback_server_advance_final_ack
     loopback_server_advance_final_ack_with_window row window ack state fin una top succ cycle limit cold storage
   exact ⟨advanced, run, established, advancedUna, advancedMax, recv, length⟩
 
+#print axioms loopback_server_advance_final_ack_with_readback
 #print axioms loopback_server_advance_final_ack_with_window
 #print axioms loopback_server_advance_final_ack
 

@@ -55,6 +55,9 @@ structure LoopbackTcpEchoThirdPoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVec
   sentTxWf : RingWf (bufLaw vecTcpStorageLaws) sent.send_buffer
   txPayload : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val
   sentPreserved : LoopbackTcpEchoSentPreserved server sent
+  sentAckOwed : sent.incarnation.ack_owed = false
+  sentAckTimer : sent.incarnation.timers.ack = seq.FAR
+  sentPersist : sent.incarnation.timers.persist = seq.FAR
   sentRetransmit : sent.incarnation.timers.retransmit =
     (if server.incarnation.ecn.timer_hold then seq.FAR else rtoMs server)
   sentQuiet : 0#u64 < sent.incarnation.timers.wake ∧ sent.owes = false
@@ -142,7 +145,7 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     (by unfold arrive.ACK arrive.PSH arrive.SYN; decide)
   have build := loopback_echo_six_bytes_build_window 8186#u16 serverSeq fields.stampsOff fields.txWarm tx window
   obtain ⟨endSeq, sent, pos, acknowledgment, prep, posWire, ackWire, endVal, sentNext, sentMax, sentUna, sentState,
-      sentFlight, sentRing, _, _, _, _, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
+      sentFlight, sentRing, ackOwed, _, ackTimer, persist, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
     loopback_echo_initial_data_host_readback hostRx server 0#usize 1#usize serverPort clientPort serverSeq clientSeq
       8186#u16 fields tx apps.txOrigin apps.txLen apps.txCapacity apps.txWf apps.txPayload build clock
       (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) lookup choose
@@ -257,6 +260,9 @@ theorem bare_ip_loopback_tcp_echo_third_poll_from_take
     sentTxWf := sentRing.symm ▸ apps.txWf
     txPayload := apps.txPayload
     sentPreserved := preserved
+    sentAckOwed := ackOwed
+    sentAckTimer := ackTimer
+    sentPersist := persist
     sentRetransmit := sentRetrans
     sentQuiet := ⟨awake, clears⟩
     dataFrame := ⟨frameLen, ipEncoding, ihl, total, tos, mf, offset, proto, source, dest⟩
