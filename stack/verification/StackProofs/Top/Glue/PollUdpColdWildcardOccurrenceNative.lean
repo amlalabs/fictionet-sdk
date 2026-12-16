@@ -18,6 +18,28 @@ local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpTakes" mem =>
   Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
 
+theorem coldWildcardOccurrence_source_owned
+    {mem : memory.Memory UM U P Rows Addr} {cfg : Cfg} {before : UdpState}
+    (model : SimConfig mem cfg before.source4 before.source6 before.size4_max before.size6_max
+      before.addresses before.send_error before.send_error_at)
+    (occ : ColdWildcardOccurrence)
+    (fallback : coldWildcardFallbackOk occ.family before.source4 before.source6 = true) :
+    Udp.own mem before (coldWildcardResolvedAddr occ.family before.source4 before.source6) = ok true := by
+  rw [UdpEffect.own_eq mem before model.addresses, model.source4, model.source6]
+  rw [model.source4, model.source6] at fallback
+  cases family : occ.family with
+  | v4 =>
+      simp only [coldWildcardFallbackOk, family, Bool.and_eq_true] at fallback
+      have nz : cfg.s4 ≠ 0#u32 := of_decide_eq_true fallback.1
+      have nzNat : cfg.s4.val ≠ 0 := by scalar_tac
+      simp [coldWildcardResolvedAddr, UdpEffect.holdsOf, nzNat, fallback.2]
+  | v6 =>
+      simp only [coldWildcardFallbackOk, family, Bool.and_eq_true] at fallback
+      have nz : cfg.s6 ≠ 0#u128 := of_decide_eq_true fallback.1
+      have nzNat : cfg.s6.val ≠ 0 := by scalar_tac
+      simp [coldWildcardResolvedAddr, UdpEffect.holdsOf, AddressOctets.u128_from_to,
+        nzNat, fallback.2]
+
 theorem coldWildcardOccurrence_preparedSource_owned
     {mem : memory.Memory UM U P Rows Addr}
     {cfg : Cfg} {facts : Udp.Host.Facts} {n : Usize} {before : UdpState}
@@ -30,20 +52,10 @@ theorem coldWildcardOccurrence_preparedSource_owned
   obtain ⟨q, tagged, body⟩ := queued
   obtain ⟨_, _, _, fallback, sourceEq⟩ :=
     body.body.queuedPhase ⟨occ, 0, .prepared source⟩ (List.mem_append_right _ List.mem_cons_self)
-  rw [UdpEffect.own_eq mem before body.body.config.addresses source, sourceEq,
-    body.body.config.source4, body.body.config.source6]
-  cases family : occ.family with
-  | v4 =>
-      simp only [coldWildcardFallbackOk, family, Bool.and_eq_true] at fallback
-      have nz : (cfgWithLive cfg q.live).s4 ≠ 0#u32 := of_decide_eq_true fallback.1
-      have nzNat : (cfgWithLive cfg q.live).s4.val ≠ 0 := by scalar_tac
-      simp [coldWildcardResolvedAddr, UdpEffect.holdsOf, nzNat, fallback.2]
-  | v6 =>
-      simp only [coldWildcardFallbackOk, family, Bool.and_eq_true] at fallback
-      have nz : (cfgWithLive cfg q.live).s6 ≠ 0#u128 := of_decide_eq_true fallback.1
-      have nzNat : (cfgWithLive cfg q.live).s6.val ≠ 0 := by scalar_tac
-      simp [coldWildcardResolvedAddr, UdpEffect.holdsOf, AddressOctets.u128_from_to,
-        nzNat, fallback.2]
+  rw [sourceEq, ← body.body.config.source4, ← body.body.config.source6]
+  exact coldWildcardOccurrence_source_owned body.body.config occ (by
+    rw [body.body.config.source4, body.body.config.source6]
+    exact fallback)
 
 /-- Consume the identity attached to the selected queue head, using the
 actual emitted octets and the reached held-source check. -/
