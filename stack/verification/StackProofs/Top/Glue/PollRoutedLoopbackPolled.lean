@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicRoutedNonemptyExampleSetup
+import StackProofs.Top.Glue.PollRoutedLoopbackHops
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Effect.Tx.PrepareIp
 

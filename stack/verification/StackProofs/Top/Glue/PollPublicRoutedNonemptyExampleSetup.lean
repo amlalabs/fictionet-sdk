@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollBareIpLoopbackConfigure
 import StackProofs.Effect.Stack.InstallRoutes
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
+import StackProofs.Top.Glue.PollRoutedLoopbackFresh
 
 /-! # Routed bare-IP loopback fixture: builder and configure with static routes
 
@@ -10,9 +11,9 @@ static route rows and a default gateway `203.0.113.254`. The rows used by the
 examples all cover the peer `198.51.100.7`: `198.51.100.0/24` via
 `203.0.113.1`, `198.51.100.0/25` via `203.0.113.2` and `198.51.100.0/24` via
 `203.0.113.3`. The configure readback holds for any two rows: the native
-`install_routes` installs them in order without inspecting them. The last
-section evaluates the ordered route match and the next-hop selection rule on
-the example rows. -/
+`install_routes` installs them in order without inspecting them.
+`PollRoutedLoopbackHops` evaluates the ordered route match and the next-hop
+selection rule on the example rows. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open StackEffect.Tx (ipMem linkMem)
@@ -89,153 +90,6 @@ private theorem empty_prefix {α : Type} {n : Usize} (a : Array α n) :
   rw [value.1]
   simp [initEmptySlice, List.slice]
 
-/-- The readbacks of the freshly built bare-IP loopback stack that configure uses. -/
-structure RoutedFreshStack (s : Stack R0 MB0) : Prop where
-  medium : s.link.medium = .Ip
-  deviceMtu : s.link.device_mtu = 1500#u32
-  noNotices : s.link.owed_up_len = 0#usize
-  linkOwed : s.link.owed_len = 0#usize
-  receiveLimit : s.link.receive_limit = core.num.Usize.MAX
-  linkClock : Machines.callNow s.last_now ≤ s.link.now
-  turn : s.turn = .First
-  identRetry : s.ip.host.ident4_wake = 0#u64
-  reassembly : s.ip.reasm.earliest = core.num.U64.MAX
-  resolution : s.ip.host.want_wake = core.num.U64.MAX
-  noPmtu6 : s.ip.host.has_pmtu6 = false
-  idleLink : s.link.due = core.num.U64.MAX
-  clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
-  linkEmpty : s.link.addresses_len = 0#usize
-  noBroadcasts : s.link.broadcasts_len = 0#usize
-  neighbours : s.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR
-  neighboursUsed : s.link.neighbours_used = 0#usize
-  ndEmpty : s.link.nd.own_len = 0#usize
-  host4Empty : s.ip.host.v4_len = 0#usize
-  host6Empty : s.ip.host.v6_len = 0#usize
-  addressLimit : s.ip.host.address_limits.1 = 4#usize
-  routeLimit : s.ip.host.route_limits.1 = 8#usize
-  config : s.ip.host.config = initStackIpConfig 1500#usize true
-  linkMtu6 : s.ip.host.link_mtu6 = 0#u32
-  icmpEmpty : s.ip.host.icmp.len = 0#usize
-  routes4Empty : s.ip.host.routes4_len = 0#usize
-  routes6Empty : s.ip.host.routes6_len = 0#usize
-  last4 : s.ip.host.last4 = (0#u32, none)
-  last4Until : s.ip.host.last4_until = core.num.U64.MAX
-  last6 : s.ip.host.last6 = (0#u128, 0#u128, none)
-  last6Until : s.ip.host.last6_until = core.num.U64.MAX
-  sixEmpty : s.ip.host.six.len = 0#usize
-  sixGateway : s.ip.host.six.gateway = 0#u128
-  sixRouter : s.ip.host.six.router = 0#u128
-
-/-- The freshly built bare-IP loopback interface at MTU 1500 has those readbacks. -/
-theorem routed_loopback_fresh (s : iface.InterfaceOf R0 MB0)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (time : time.Instant)
-    (make : iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ time =
-      ok (some s, ⟨[], none⟩))
-    (mtu : s.cx.device_ip_mtu = 1500#u32) : RoutedFreshStack s.stack := by
-  have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ time s make
-  obtain ⟨caps, medium, mac, n, arenas, link, limits, ip0, ipCfg, capRead, linkOf, _,
-    linkNew, linkEq, _, _, mtuVal, limitsRead, _, ipNew, cfgRun, ipEq, cfgEq, _⟩ := made.readback
-  have capEq : caps = ⟨.Ip, 1500#usize, true⟩ := (Result.ok_injective capRead).symm
-  subst caps
-  have nEq : n = 1500#usize := by
-    apply UScalar.eq_of_val_eq
-    exact mtuVal.symm.trans (congrArg UScalar.val mtu)
-  subst n
-  obtain ⟨_, linkCall⟩ := linkOf
-  have mediumEq : medium = .Ip := by
-    exact (congrArg Prod.fst (Result.ok_injective linkCall)).symm
-  obtain ⟨linkMedium, linkMtu, _, noAddrs, noBroadcasts, noNeighbours, noUsed, noOwn, _, linkDue, _⟩ :=
-    link_new_initial_fields arenas medium mac sources s.cx.device_ip_mtu link linkNew
-  have queues : link.owed_up_len = 0#usize ∧ link.owed_len = 0#usize ∧
-      link.receive_limit = core.num.Usize.MAX := by
-    match LinkEffect.link_new_to_run linkMem fictionet_layer_link.memory.Config.DEFAULT
-        arenas medium mac sources s.cx.device_ip_mtu (some link) linkNew with
-    | .created (fields := fields) .. => exact ⟨fields.owedUpLenEq, fields.owedLenEq, fields.receiveLimitEq⟩
-  obtain ⟨_, configured⟩ := IpEffect.configured_to_run (ipMem R0 MB0) ip0 ipCfg cfgRun
-  have fields : s.stack.ip.host.v4_len = 0#usize ∧ s.stack.ip.host.v6_len = 0#usize ∧
-      s.stack.ip.host.address_limits.1 = 4#usize ∧ s.stack.ip.host.route_limits.1 = 8#usize ∧
-      s.stack.ip.host.link_mtu6 = 0#u32 ∧
-      s.stack.ip.host.icmp.len = 0#usize ∧ s.stack.ip.host.routes4_len = 0#usize ∧
-      s.stack.ip.host.routes6_len = 0#usize ∧ s.stack.ip.host.six.len = 0#usize ∧
-      s.stack.ip.host.six.gateway = 0#u128 ∧ s.stack.ip.host.six.router = 0#u128 ∧
-      s.stack.ip.host.ident4_wake = 0#u64 ∧ s.stack.ip.host.want_wake = core.num.U64.MAX ∧
-      s.stack.ip.host.has_pmtu6 = false ∧ s.stack.ip.reasm.earliest = core.num.U64.MAX := by
-    obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsRead
-    obtain ⟨_, _, limitsCall⟩ := Library.bind_ok_inv limitsCall
-    have limit4 : limits.addresses4 = 4#usize := by
-      unfold memory.Limits.new at limitsCall
-      rw [← Result.ok_injective limitsCall]
-      unfold ADDRESSES
-      rfl
-    have limitRoutes : limits.routes4 = 8#usize := by
-      unfold memory.Limits.new at limitsCall
-      rw [← Result.ok_injective limitsCall]
-      unfold routes.ROUTES
-      rfl
-    cases (IpEffect.ip_new_effect (ipMem R0 MB0) _ _ _ _).mp ipNew with
-    | created _ layoutCall _ icmpNew hostNew reasmNew hostEq reasmEq =>
-      obtain ⟨_, layout⟩ := IpEffect.layout_to_run _ _ layoutCall
-      obtain ⟨_, host⟩ := (IpEffect.host_new_effect (ipMem R0 MB0) _ _ _ _ _ _ _ _).mp hostNew
-      obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (ipMem R0 MB0) _ _ _ _).mp icmpNew
-      rw [ipEq, configured.outEq, hostEq, host.outEq]
-      have reasmWake : ip0.reasm.earliest = core.num.U64.MAX := by
-        rw [reasmEq]
-        unfold reasm.Reassembly.new at reasmNew
-        obtain ⟨⟨_, _⟩, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
-        obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
-        obtain ⟨_, _, reasmNew⟩ := Library.bind_ok_inv reasmNew
-        rw [← Result.ok_injective reasmNew]
-      simpa [IpEffect.clearedHost, IpEffect.hostNewState, owed.lenEq, NO_CONFIGURED6,
-        initStackIpConfig, layout.addresses4Eq, limit4, layout.routes4Eq, limitRoutes] using reasmWake
-  obtain ⟨has4, has6, cap4, routeCap, mtu6, quietIcmp, r4, r6, sixLen, sixGw, sixRouter, identRetry, resolution, noPmtu6, reassembly⟩ := fields
-  have cleared : s.stack.ip.host.last4 = (0#u32, none) ∧
-      s.stack.ip.host.last4_until = core.num.U64.MAX ∧
-      s.stack.ip.host.last6 = (0#u128, 0#u128, none) ∧
-      s.stack.ip.host.last6_until = core.num.U64.MAX := by
-    rw [ipEq, configured.outEq]
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  exact {
-    medium := by rw [linkEq]; exact linkMedium.trans mediumEq
-    deviceMtu := by rw [linkEq]; exact linkMtu.trans mtu
-    noNotices := by rw [linkEq]; exact queues.1
-    linkOwed := by rw [linkEq]; exact queues.2.1
-    receiveLimit := by rw [linkEq]; exact queues.2.2
-    linkClock := by
-      rw [linkEq]
-      change Machines.callNow s.stack.last_now ≤ LinkEffect.advancedNow link.now s.stack.last_now
-      unfold LinkEffect.advancedNow
-      split
-      · exact le_rfl
-      · exact le_of_not_gt ‹_›
-    turn := made.turnFirst
-    identRetry := identRetry
-    reassembly := reassembly
-    resolution := resolution
-    noPmtu6 := noPmtu6
-    idleLink := by rw [linkEq]; exact linkDue
-    clockBound := made.ifaceInvariants.lastNowLeMax
-    linkEmpty := by rw [linkEq]; exact noAddrs
-    noBroadcasts := by rw [linkEq]; exact noBroadcasts
-    neighbours := by rw [linkEq]; exact noNeighbours
-    neighboursUsed := by rw [linkEq]; exact noUsed
-    ndEmpty := by rw [linkEq]; exact noOwn
-    host4Empty := has4
-    host6Empty := has6
-    addressLimit := cap4
-    routeLimit := routeCap
-    config := cfgEq
-    linkMtu6 := mtu6
-    icmpEmpty := quietIcmp
-    routes4Empty := r4
-    routes6Empty := r6
-    last4 := cleared.1
-    last4Until := cleared.2.1
-    last6 := cleared.2.2.1
-    last6Until := cleared.2.2.2
-    sixEmpty := sixLen
-    sixGateway := sixGw
-    sixRouter := sixRouter }
-
 /-- The configured routed loopback stack: the readbacks the first poll and the
 next-hop selection use. -/
 structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop where
@@ -272,29 +126,109 @@ structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : Stack R0 MB0) : Prop 
   last4Until : s.ip.host.last4_until = core.num.U64.MAX
   last6Until : s.ip.host.last6_until = core.num.U64.MAX
 
-private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Stack R0 MB0)
-    (fresh : RoutedFreshStack s) :
-    ∃ next, Stack.configure s (routedLoopbackAddressing r0 r1).v4 (routedLoopbackAddressing r0 r1).n4
+/-- The link and host readbacks of the configured routed stack that a second
+`Stack.configure` reads: the one link address, the idle ARP and link clocks,
+the empty neighbour, broadcast and IPv6 tables, and the host's limits. -/
+structure RoutedRestackReady (s : Stack R0 MB0) : Prop where
+  linkCount : s.link.addresses_len = 1#usize
+  linkHead : s.link.addresses.val[0]? = some bareIpLoopbackCidr.address
+  arpDue : s.link.arp_due = core.num.U64.MAX
+  linkIdle : s.link.due = core.num.U64.MAX
+  deviceMtu : s.link.device_mtu = 1500#u32
+  noBroadcasts : s.link.broadcasts_len = 0#usize
+  neighbours : s.link.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR
+  neighboursUsed : s.link.neighbours_used = 0#usize
+  ndEmpty : s.link.nd.own_len = 0#usize
+  addressLimit : s.ip.host.address_limits.1 = 4#usize
+  routeLimit : s.ip.host.route_limits.1 = 8#usize
+  linkMtu6 : s.ip.host.link_mtu6 = 0#u32
+  sixEmpty : s.ip.host.six.len = 0#usize
+  sixGateway : s.ip.host.six.gateway = 0#u128
+  sixRouter : s.ip.host.six.router = 0#u128
+  addresses4 : s.addresses.v4.val = [bareIpLoopbackCidr.address, 0#u32, 0#u32, 0#u32]
+  addresses6 : s.addresses.v6.val = [0#u128, 0#u128, 0#u128, 0#u128]
+  anyIp : s.addresses.any_ip = s.ip.host.config.any_ip
+  payload : s.ip.host.payload_max = (1480#u32, 1460#u32)
+  /-- The `Stack.copied` run that computed the generation: its input has this
+  stack's host configuration and its output this stack's copied fields. -/
+  copiedFrom : ∃ t t' : Stack R0 MB0, t.ip.host.config = s.ip.host.config ∧ Stack.copied t = ok t' ∧
+    t'.config_gen = s.config_gen ∧ t'.sources = s.sources ∧ t'.sizes = s.sizes ∧
+    t'.addresses = s.addresses ∧ t'.generation = s.generation
+
+/-- The stack and link-after-withdrawal readbacks one routed `Stack.configure`
+uses: `configure_loop0` has withdrawn every link IPv4 address and left the
+link `link0`; the host's other tables are empty or at their limits. -/
+structure RoutedConfigureInput (s : Stack R0 MB0) (link0 : LinkLayerState.ArrayLink) : Prop where
+  loop0 : Stack.configure_loop0 s.link = ok
+      (link0.medium, link0.receive_limit, link0.device_mtu, link0.address, link0.addresses,
+       link0.addresses_len, link0.ipv4_broadcasts, link0.broadcasts_capacity, link0.broadcasts_len,
+       link0.neighbours, link0.neighbours_used, link0.neighbour_hint, link0.keep_ms,
+       link0.unreachable_ms, link0.resolution_serial, link0.nd, link0.owed, link0.owed_start,
+       link0.owed_len, link0.owed_up, link0.owed_up_start, link0.owed_up_len,
+       link0.upward_notices, link0.now, link0.due, link0.arp_due, link0.deferred,
+       link0.last_deferral, link0.prior_deferral)
+  medium : link0.medium = .Ip
+  deviceMtu : link0.device_mtu = 1500#u32
+  noNotices : link0.owed_up_len = 0#usize
+  linkOwed : link0.owed_len = 0#usize
+  receiveLimit : link0.receive_limit = core.num.Usize.MAX
+  linkClock : Machines.callNow s.last_now ≤ link0.now
+  idleLink : link0.due = core.num.U64.MAX
+  linkEmpty : link0.addresses_len = 0#usize
+  noBroadcasts : link0.broadcasts_len = 0#usize
+  neighbours : link0.neighbours.val = List.replicate 8 fictionet_layer_link.NO_NEIGHBOUR
+  neighboursUsed : link0.neighbours_used = 0#usize
+  ndEmpty : link0.nd.own_len = 0#usize
+  turn : s.turn = .First
+  identRetry : s.ip.host.ident4_wake = 0#u64
+  reassembly : s.ip.reasm.earliest = core.num.U64.MAX
+  resolution : s.ip.host.want_wake = core.num.U64.MAX
+  noPmtu6 : s.ip.host.has_pmtu6 = false
+  clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
+  host6Empty : s.ip.host.v6_len = 0#usize
+  addressLimit : s.ip.host.address_limits.1 = 4#usize
+  routeLimit : s.ip.host.route_limits.1 = 8#usize
+  config : ({ s.ip.host.config with gateway4 := routedDefault4 } : Config) =
+    { initStackIpConfig 1500#usize true with gateway4 := routedDefault4 }
+  linkMtu6 : s.ip.host.link_mtu6 = 0#u32
+  icmpEmpty : s.ip.host.icmp.len = 0#usize
+  sixEmpty : s.ip.host.six.len = 0#usize
+  sixGateway : s.ip.host.six.gateway = 0#u128
+  sixRouter : s.ip.host.six.router = 0#u128
+
+/-- One routed `Stack.configure` from any stack whose link `configure_loop0`
+empties: the configured readbacks, the readbacks a further configure reads,
+and the parts it leaves: the link apart from its IPv4 addresses and ARP
+deadline, the clock, the reassembly state and the IP clock. -/
+theorem routed_loopback_stack_configure_from (r0 r1 : routes.Route4) (s : Stack R0 MB0)
+    (link0 : LinkLayerState.ArrayLink) (input : RoutedConfigureInput s link0) :
+    ∃ next linkPlaces, Stack.configure s (routedLoopbackAddressing r0 r1).v4 (routedLoopbackAddressing r0 r1).n4
       (routedLoopbackAddressing r0 r1).v6 (routedLoopbackAddressing r0 r1).n6
       (routedLoopbackAddressing r0 r1).routing = ok (true, next) ∧
-      RoutedLoopbackReady r0 r1 next := by
+      RoutedLoopbackReady r0 r1 next ∧ RoutedRestackReady next ∧
+      next.link = { link0 with addresses := linkPlaces, addresses_len := 1#usize, arp_due := core.num.U64.MAX } ∧
+      next.last_now = s.last_now ∧ next.ip.reasm = s.ip.reasm ∧ next.ip.host.now = s.ip.host.now ∧
+      next.ip.host.payload_max = (1480#u32, 1460#u32) ∧
+      next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 := by
+  have mtuIn : s.ip.host.config.mtu = 1500#usize := congrArg (fun c : Config => c.mtu) input.config
+  have gateway6In : s.ip.host.config.gateway6 = 0#u128 :=
+    congrArg (fun c : Config => c.gateway6) input.config
   have n4 : (routedLoopbackAddressing r0 r1).n4 = 1#usize := rfl
   have n6 : (routedLoopbackAddressing r0 r1).n6 = 0#usize := by
     unfold routedLoopbackAddressing bareIpLoopbackAddressing iface.Addressing.NONE; rfl
   have routing : (routedLoopbackAddressing r0 r1).routing = routedLoopbackRouting r0 r1 := rfl
-  have hostReset : ({ s.ip.host with v4_len := 0#usize } : StackHost R0 MB0) = s.ip.host := by
-    rw [← fresh.host4Empty]
   let broadcasts := Array.repeat 4#usize 0#u32
-  obtain ⟨hostPlaces, linkPlaces, installed, hostHead, _⟩ :=
-    bare_ip_loopback_install_address s.ip.host s.link broadcasts fresh.host4Empty
-      (by rw [fresh.addressLimit]; decide) fresh.linkEmpty fresh.neighbours
+  obtain ⟨hostPlaces, linkPlaces, installed, hostHead, linkHead⟩ :=
+    bare_ip_loopback_install_address { s.ip.host with v4_len := 0#usize } link0 broadcasts rfl
+      (by change 0#usize < s.ip.host.address_limits.1; rw [input.addressLimit]; decide)
+      input.linkEmpty input.neighbours
   let h : StackHost R0 MB0 := { s.ip.host with v4 := hostPlaces, v4_len := 1#usize }
-  let link : LinkLayerState.ArrayLink := { s.link with
+  let link : LinkLayerState.ArrayLink := { link0 with
     addresses := linkPlaces
     addresses_len := 1#usize
     arp_due := core.num.U64.MAX }
-  have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh link fresh.noBroadcasts fresh.neighbours
-    fresh.neighboursUsed rfl (initEmptySlice U32) rfl
+  have noBroadcastChange := set_ipv4_broadcasts_noop_on_fresh link input.noBroadcasts input.neighbours
+    input.neighboursUsed rfl (initEmptySlice U32) rfl
   let hG : StackHost R0 MB0 := { h with config := { h.config with gateway4 := routedDefault4 } }
   obtain ⟨table4, count4, table6, count6, installRun, count4Val, count6Val, prefix4, _⟩ :=
     StackEffect.install_routes_readback hG (routedLoopbackRouting r0 r1)
@@ -302,7 +236,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     apply UScalar.eq_of_val_eq
     rw [count4Val]
     change min 2 (min 8 s.ip.host.route_limits.1.val) = 2
-    rw [fresh.routeLimit]
+    rw [input.routeLimit]
     rfl
   have count6Zero : count6 = 0#usize := by
     apply UScalar.eq_of_val_eq
@@ -312,22 +246,22 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
   let hR : StackHost R0 MB0 :=
     StackEffect.withRoutes6 (StackEffect.withRoutes4 hG table4 2#usize) table6 0#usize
   let ip : StackEffect.StackIp R0 MB0 := { s.ip with host := hR }
-  obtain ⟨_, configuredIp, applyConfig⟩ := standard_ip_configured ip
-    (by change s.ip.host.config.mtu = _; rw [fresh.config]; rfl) fresh.linkMtu6
+  obtain ⟨cw, configuredIp, applyConfig⟩ := standard_ip_configured ip
+    mtuIn input.linkMtu6
   have configuredRun := IpEffect.configured_of_run _ _ _ applyConfig
   have ip6 : Ip.configure6 (ipMem R0 MB0) configuredIp s.last_now (initEmptySlice Cidr6)
       (routedLoopbackRouting r0 r1).gateway6 =
       ok { configuredIp with host := { configuredIp.host with six := { configuredIp.host.six with
         changes := core.num.U64.wrapping_add configuredIp.host.six.changes 1#u64 } } } := by
     apply ip_configure6_empty_on_empty
-    · rw [applyConfig.outEq]; exact fresh.host6Empty
-    · rw [applyConfig.outEq]; exact fresh.icmpEmpty
-    · rw [applyConfig.outEq]; change s.ip.host.config.gateway6 = _; rw [fresh.config]; rfl
+    · rw [applyConfig.outEq]; exact input.host6Empty
+    · rw [applyConfig.outEq]; exact input.icmpEmpty
+    · rw [applyConfig.outEq]; exact gateway6In
     · rw [applyConfig.outEq]; rfl
     · rw [applyConfig.outEq]; rfl
-    · rw [applyConfig.outEq]; exact fresh.sixEmpty
-    · rw [applyConfig.outEq]; exact fresh.sixGateway
-    · rw [applyConfig.outEq]; exact fresh.sixRouter
+    · rw [applyConfig.outEq]; exact input.sixEmpty
+    · rw [applyConfig.outEq]; exact input.sixGateway
+    · rw [applyConfig.outEq]; exact input.sixRouter
   let ip6Out : StackEffect.StackIp R0 MB0 := { configuredIp with host := { configuredIp.host with six :=
     { configuredIp.host.six with changes := core.num.U64.wrapping_add configuredIp.host.six.changes 1#u64 } } }
   let beforeCopy : Stack R0 MB0 := { s with ip := ip6Out, link }
@@ -338,7 +272,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     rw [applyConfig.outEq]
     rfl
   have one : beforeCopy.ip.host.v4_len = 1#usize := by rw [hostOut]; rfl
-  have sixEmpty : beforeCopy.ip.host.v6_len = 0#usize := by rw [hostOut]; exact fresh.host6Empty
+  have sixEmpty : beforeCopy.ip.host.v6_len = 0#usize := by rw [hostOut]; exact input.host6Empty
   have head : beforeCopy.ip.host.v4.val[0]? = some bareIpLoopbackCidr := by rw [hostOut]; exact hostHead
   have payloadCall : payload_limits 1500#usize = ok (1480#u32, 1460#u32) := by
     obtain ⟨lim, run, read4, read6⟩ := Library.ok_of_spec
@@ -349,21 +283,21 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
   have payload4 : beforeCopy.ip.host.payload_max.1 = 1480#u32 := by
     have limit := applyConfig.payload4Call
     change payload_limits s.ip.host.config.mtu = _ at limit
-    have mtu : s.ip.host.config.mtu = 1500#usize := by rw [fresh.config]; rfl
+    have mtu : s.ip.host.config.mtu = 1500#usize := mtuIn
     rw [mtu, payloadCall] at limit
     have p4 := congrArg Prod.fst (Result.ok_injective limit).symm
     change configuredIp.host.payload_max.1 = _
     rw [applyConfig.outEq]
     exact p4
-  obtain ⟨out, copied, source4, copiedAddresses, _, _, copyIp, copyLink, copyTurn, copyNow, copiedSizes,
+  obtain ⟨out, copied, source4, copiedAddresses, copiedAddresses6, copiedAny, copyIp, copyLink, copyTurn, copyNow, copiedSizes,
     sixCurrent, generation⟩ :=
     bare_ip_loopback_copy_address beforeCopy one sixEmpty head
   let next := if out.link.due < out.link.arp_due then { out with link_due := out.link.due }
     else { out with link_due := out.link.arp_due }
   have upperClock : out.last_now < core.num.U64.MAX := by
     rw [copyNow]
-    exact lt_of_le_of_lt fresh.clockBound (by unfold facade.MAX_INSTANT_MS core.num.U64.MAX; decide)
-  have due : out.link.due = core.num.U64.MAX := by rw [copyLink]; exact fresh.idleLink
+    exact lt_of_le_of_lt input.clockBound (by unfold facade.MAX_INSTANT_MS core.num.U64.MAX; decide)
+  have due : out.link.due = core.num.U64.MAX := by rw [copyLink]; exact input.idleLink
   have arpDue : out.link.arp_due = core.num.U64.MAX := by rw [copyLink]
   have same : next = { out with link_due := core.num.U64.MAX } := by
     simp [next, due, arpDue]
@@ -371,15 +305,6 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     rw [StackEffect.sync_link_due_eq]
     dsimp only [next]
     split <;> rfl
-  have hc0 : Stack.configure_loop0 s.link = ok
-      (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
-       s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
-       s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
-       s.link.unreachable_ms, s.link.resolution_serial, s.link.nd, s.link.owed, s.link.owed_start,
-       s.link.owed_len, s.link.owed_up, s.link.owed_up_start, s.link.owed_up_len,
-       s.link.upward_notices, s.link.now, s.link.due, s.link.arp_due, s.link.deferred,
-       s.link.last_deferral, s.link.prior_deferral) := by
-    rw [StackEffect.configure_loop0_eq]; simp [fresh.linkEmpty]
   have hc3 : Stack.configure_loop3 (routedLoopbackAddressing r0 r1).v6
       s.last_now 0#usize link 0#usize = ok
       (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses,
@@ -394,7 +319,7 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
        link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
        link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now,
        link.due, link.arp_due, link.deferred, link.last_deferral, link.prior_deferral) := by
-    rw [StackEffect.configure_loop3_eq]; simp [link, fresh.ndEmpty]
+    rw [StackEffect.configure_loop3_eq]; simp [link, input.ndEmpty]
   have hc2 : Stack.configure_loop2 (routedLoopbackAddressing r0 r1).v6
       s.last_now 0#usize link 0#usize = ok link := by
     rw [StackEffect.configure_loop2_eq]
@@ -404,13 +329,71 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
   have addresses4 : core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) (routedLoopbackAddressing r0 r1).v4
       { «end» := 1#usize } = ok v4 := addressPrefix
-  refine ⟨next, ?_, ?_⟩
+  have frameLink : next.link = link := by rw [same]; change out.link = _; rw [copyLink]
+  have frameNow : next.last_now = s.last_now := by rw [same]; change out.last_now = _; rw [copyNow]
+  have frameReasm : next.ip.reasm = s.ip.reasm := by
+    rw [same]; change out.ip.reasm = _
+    rw [copyIp]; change configuredIp.reasm = _
+    rw [applyConfig.outEq]
+  have frameIpNow : next.ip.host.now = s.ip.host.now := by
+    rw [same]; change out.ip.host.now = _
+    have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
+    rw [ipOut, hostOut]; rfl
+  have framePayload : next.ip.host.payload_max = (1480#u32, 1460#u32) := by
+    rw [same]; change out.ip.host.payload_max = _
+    have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
+    rw [ipOut]
+    have limit := applyConfig.payload4Call
+    change payload_limits s.ip.host.config.mtu = _ at limit
+    rw [mtuIn, payloadCall] at limit
+    have p4 : cw.p4 = 1480#u32 := (congrArg Prod.fst (Result.ok_injective limit)).symm
+    have m6 := applyConfig.mtu6Call
+    unfold Host.mtu6 at m6
+    have zero : (IpEffect.clearedHost ip.host (cw.back cw.cleared)).link_mtu6 = 0#u32 := input.linkMtu6
+    rw [ite_eq_left_of_eq_true _ _ (eq_true zero)] at m6
+    have m6v : cw.mtu6 = 1500#usize := (Result.ok_injective m6).symm.trans mtuIn
+    have l6 := applyConfig.payload6Call
+    rw [m6v, payloadCall] at l6
+    have p6 : cw.p6 = 1460#u32 := (congrArg Prod.snd (Result.ok_injective l6)).symm
+    change configuredIp.host.payload_max = _
+    rw [applyConfig.outEq]
+    change (cw.p4, cw.p6) = _
+    rw [p4, p6]
+  have frameChanges : next.ip.host.six.changes = core.num.U64.wrapping_add s.ip.host.six.changes 1#u64 := by
+    rw [same]; change out.ip.host.six.changes = _
+    have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
+    rw [ipOut, hostOut]; rfl
+  have restack : RoutedRestackReady next := by
+    rw [same]
+    have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
+    exact {
+      linkCount := by change out.link.addresses_len = _; rw [copyLink]
+      linkHead := by change out.link.addresses.val[0]? = _; rw [copyLink]; exact linkHead
+      arpDue := by change out.link.arp_due = _; rw [copyLink]
+      linkIdle := due
+      deviceMtu := by change out.link.device_mtu = _; rw [copyLink]; exact input.deviceMtu
+      noBroadcasts := by change out.link.broadcasts_len = _; rw [copyLink]; exact input.noBroadcasts
+      neighbours := by change out.link.neighbours.val = _; rw [copyLink]; exact input.neighbours
+      neighboursUsed := by change out.link.neighbours_used = _; rw [copyLink]; exact input.neighboursUsed
+      ndEmpty := by change out.link.nd.own_len = _; rw [copyLink]; exact input.ndEmpty
+      addressLimit := by change out.ip.host.address_limits.1 = _; rw [ipOut, hostOut]; exact input.addressLimit
+      routeLimit := by change out.ip.host.route_limits.1 = _; rw [ipOut, hostOut]; exact input.routeLimit
+      linkMtu6 := by change out.ip.host.link_mtu6 = _; rw [ipOut, hostOut]; exact input.linkMtu6
+      sixEmpty := by change out.ip.host.six.len = _; rw [ipOut, hostOut]; exact input.sixEmpty
+      sixGateway := by change out.ip.host.six.gateway = _; rw [ipOut, hostOut]; exact input.sixGateway
+      sixRouter := by change out.ip.host.six.router = _; rw [ipOut, hostOut]; exact input.sixRouter
+      addresses4 := copiedAddresses
+      addresses6 := copiedAddresses6
+      anyIp := by change out.addresses.any_ip = out.ip.host.config.any_ip; rw [copiedAny, copyIp]
+      copiedFrom := ⟨beforeCopy, out, by rw [copyIp], copied, rfl, rfl, rfl, rfl, rfl⟩
+      payload := by rw [← same]; exact framePayload }
+  refine ⟨next, linkPlaces, ?_, ?_, restack, frameLink, frameNow, frameReasm, frameIpNow, framePayload,
+    frameChanges⟩
   · rw [StackEffect.configure_eq, n4, n6, routing]
     refine thenOk (count_within _ (by decide)) (thenOk (count_within _ (by decide)) ?_)
     refine thenOk addresses4 (thenOk (empty_prefix _) (thenOk addressValid ?_))
     simp only [↓reduceIte]
-    refine thenOk hc0 ?_
-    rw [hostReset]
+    refine thenOk input.loop0 ?_
     refine thenOk installed ?_
     refine thenOk (empty_prefix broadcasts) (thenOk noBroadcastChange (thenOk hc2 (thenOk hc3 ?_)))
     exact thenOk installRun (thenOk configuredRun
@@ -418,13 +401,13 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
   rw [same]
   have ipOut : out.ip.host = beforeCopy.ip.host := by rw [copyIp]
   have ipMtu : beforeCopy.ip.host.config.mtu = 1500#usize := by
-    rw [hostOut]; change s.ip.host.config.mtu = _; rw [fresh.config]; rfl
+    rw [hostOut]; exact mtuIn
   have enabled : ¬ 1500#u32 < fictionet_layer_link.nd.MIN_LINK_MTU := by
     unfold fictionet_layer_link.nd.MIN_LINK_MTU
     decide
-  have deviceMtu : beforeCopy.link.device_mtu = 1500#u32 := fresh.deviceMtu
+  have deviceMtu : beforeCopy.link.device_mtu = 1500#u32 := input.deviceMtu
   exact {
-    medium := by change out.link.medium = _; rw [copyLink]; exact fresh.medium
+    medium := by change out.link.medium = _; rw [copyLink]; exact input.medium
     sources := source4
     addresses := by change out.addresses.v4.val[0]? = _; rw [copiedAddresses]; rfl
     sizes := by
@@ -441,33 +424,32 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
         unfold fictionet_layer_ip.v6.HEADER fictionet_proto_ip.ipv6.HEADER
         rfl
     generation := generation
-    noNotices := by change out.link.owed_up_len = _; rw [copyLink]; exact fresh.noNotices
-    linkOwed := by change out.link.owed_len = _; rw [copyLink]; exact fresh.linkOwed
+    noNotices := by change out.link.owed_up_len = _; rw [copyLink]; exact input.noNotices
+    linkOwed := by change out.link.owed_len = _; rw [copyLink]; exact input.linkOwed
     linkLater := upperClock
-    linkClock := by change Machines.callNow out.last_now ≤ out.link.now; rw [copyLink, copyNow]; exact fresh.linkClock
-    receiveLimit := by change out.link.receive_limit = _; rw [copyLink]; exact fresh.receiveLimit
+    linkClock := by change Machines.callNow out.last_now ≤ out.link.now; rw [copyLink, copyNow]; exact input.linkClock
+    receiveLimit := by change out.link.receive_limit = _; rw [copyLink]; exact input.receiveLimit
     linkDue := by
       rw [StackEffect.sync_link_due_eq]
       simp [due, arpDue]
     sixCurrent := sixCurrent.symm
-    turn := by change out.turn = _; rw [copyTurn]; exact fresh.turn
-    clockBound := by change out.last_now ≤ _; rw [copyNow]; exact fresh.clockBound
-    identRetry := by change out.ip.host.ident4_wake = _; rw [ipOut, hostOut]; exact fresh.identRetry
-    icmpEmpty := by change out.ip.host.icmp.len = _; rw [ipOut, hostOut]; exact fresh.icmpEmpty
+    turn := by change out.turn = _; rw [copyTurn]; exact input.turn
+    clockBound := by change out.last_now ≤ _; rw [copyNow]; exact input.clockBound
+    identRetry := by change out.ip.host.ident4_wake = _; rw [ipOut, hostOut]; exact input.identRetry
+    icmpEmpty := by change out.ip.host.icmp.len = _; rw [ipOut, hostOut]; exact input.icmpEmpty
     reassembly := by
       change out.ip.reasm.earliest = _
       rw [copyIp]; change configuredIp.reasm.earliest = _
-      rw [applyConfig.outEq]; exact fresh.reassembly
-    resolution := by change out.ip.host.want_wake = _; rw [ipOut, hostOut]; exact fresh.resolution
+      rw [applyConfig.outEq]; exact input.reassembly
+    resolution := by change out.ip.host.want_wake = _; rw [ipOut, hostOut]; exact input.resolution
     noPmtu4 := by change out.ip.host.has_pmtu4 = _; rw [ipOut, hostOut]; rfl
-    noPmtu6 := by change out.ip.host.has_pmtu6 = _; rw [ipOut, hostOut]; exact fresh.noPmtu6
+    noPmtu6 := by change out.ip.host.has_pmtu6 = _; rw [ipOut, hostOut]; exact input.noPmtu6
     v4Len := by change out.ip.host.v4_len = _; rw [ipOut]; exact one
     v4Head := by change out.ip.host.v4.val[0]? = _; rw [ipOut]; exact head
     v6Len := by change out.ip.host.v6_len = _; rw [ipOut]; exact sixEmpty
     config := by
       change out.ip.host.config = _; rw [ipOut, hostOut]
-      change ({ s.ip.host.config with gateway4 := routedDefault4 } : Config) = _
-      rw [fresh.config]
+      exact input.config
     payloadLimit := by change out.ip.host.payload_max.1 = _; rw [ipOut]; exact payload4
     routes4Len := by change out.ip.host.routes4_len = _; rw [ipOut, hostOut]; rfl
     routes4 := by
@@ -481,6 +463,53 @@ private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Sta
     last4Until := by change out.ip.host.last4_until = _; rw [ipOut, hostOut]; rfl
     last6Until := by change out.ip.host.last6_until = _; rw [ipOut, hostOut]; rfl }
 
+private theorem routed_loopback_stack_configure (r0 r1 : routes.Route4) (s : Stack R0 MB0)
+    (fresh : RoutedFreshStack s) :
+    ∃ next, Stack.configure s (routedLoopbackAddressing r0 r1).v4 (routedLoopbackAddressing r0 r1).n4
+      (routedLoopbackAddressing r0 r1).v6 (routedLoopbackAddressing r0 r1).n6
+      (routedLoopbackAddressing r0 r1).routing = ok (true, next) ∧
+      RoutedLoopbackReady r0 r1 next ∧ RoutedRestackReady next := by
+  have loop0 : Stack.configure_loop0 s.link = ok
+      (s.link.medium, s.link.receive_limit, s.link.device_mtu, s.link.address, s.link.addresses,
+       s.link.addresses_len, s.link.ipv4_broadcasts, s.link.broadcasts_capacity, s.link.broadcasts_len,
+       s.link.neighbours, s.link.neighbours_used, s.link.neighbour_hint, s.link.keep_ms,
+       s.link.unreachable_ms, s.link.resolution_serial, s.link.nd, s.link.owed, s.link.owed_start,
+       s.link.owed_len, s.link.owed_up, s.link.owed_up_start, s.link.owed_up_len,
+       s.link.upward_notices, s.link.now, s.link.due, s.link.arp_due, s.link.deferred,
+       s.link.last_deferral, s.link.prior_deferral) := by
+    rw [StackEffect.configure_loop0_eq]; simp [fresh.linkEmpty]
+  have input : RoutedConfigureInput s s.link := {
+    loop0 := loop0
+    medium := fresh.medium
+    deviceMtu := fresh.deviceMtu
+    noNotices := fresh.noNotices
+    linkOwed := fresh.linkOwed
+    receiveLimit := fresh.receiveLimit
+    linkClock := fresh.linkClock
+    idleLink := fresh.idleLink
+    linkEmpty := fresh.linkEmpty
+    noBroadcasts := fresh.noBroadcasts
+    neighbours := fresh.neighbours
+    neighboursUsed := fresh.neighboursUsed
+    ndEmpty := fresh.ndEmpty
+    turn := fresh.turn
+    identRetry := fresh.identRetry
+    reassembly := fresh.reassembly
+    resolution := fresh.resolution
+    noPmtu6 := fresh.noPmtu6
+    clockBound := fresh.clockBound
+    host6Empty := fresh.host6Empty
+    addressLimit := fresh.addressLimit
+    routeLimit := fresh.routeLimit
+    config := by rw [fresh.config]
+    linkMtu6 := fresh.linkMtu6
+    icmpEmpty := fresh.icmpEmpty
+    sixEmpty := fresh.sixEmpty
+    sixGateway := fresh.sixGateway
+    sixRouter := fresh.sixRouter }
+  obtain ⟨next, _, run, ready, restack, _⟩ := routed_loopback_stack_configure_from r0 r1 s s.link input
+  exact ⟨next, run, ready, restack⟩
+
 /-- The bare-IP loopback's actual public constructor and configuration install
 the loopback address, the default gateway and the two static rows in order. -/
 theorem routed_loopback_interface_configure (r0 r1 : routes.Route4)
@@ -493,7 +522,7 @@ theorem routed_loopback_interface_configure (r0 r1 : routes.Route4)
       configured.now = stamp ∧ configured.changed = false ∧
       RoutedLoopbackReady r0 r1 configured.stack := by
   obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
-  obtain ⟨stack, setup, ready⟩ :=
+  obtain ⟨stack, setup, ready, _⟩ :=
     routed_loopback_stack_configure r0 r1 s.stack (routed_loopback_fresh s sources ports stamp make mtu)
   refine ⟨s, { s with cx := { s.cx with addressing := routedLoopbackAddressing r0 r1 }, changed := false, stack },
     make, ?_, rfl, mtu,
@@ -501,104 +530,27 @@ theorem routed_loopback_interface_configure (r0 r1 : routes.Route4)
   unfold iface.InterfaceOf.configure
   exact thenOk setup rfl
 
+/-- The same constructor and configuration, with the readbacks a second
+configure of the reached stack reads. -/
+theorem routed_loopback_interface_configure_restack (r0 r1 : routes.Route4)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (stamp : time.Instant) :
+    ∃ (fresh configured : iface.InterfaceOf R0 MB0),
+      iface.InterfaceOf.new R0 MB0 bareIpLoopbackDevice none sources ports ⟨[], none⟩ stamp =
+        ok (some fresh, ⟨[], none⟩) ∧
+      iface.InterfaceOf.configure fresh (routedLoopbackAddressing r0 r1) = ok (true, configured) ∧
+      configured.cx.addressing = routedLoopbackAddressing r0 r1 ∧ configured.cx.device_ip_mtu = 1500#u32 ∧
+      configured.now = stamp ∧ configured.changed = false ∧
+      RoutedLoopbackReady r0 r1 configured.stack ∧ RoutedRestackReady configured.stack := by
+  obtain ⟨s, make, mtu⟩ := bare_ip_loopback_interface sources ports stamp
+  obtain ⟨stack, setup, ready, restack⟩ :=
+    routed_loopback_stack_configure r0 r1 s.stack (routed_loopback_fresh s sources ports stamp make mtu)
+  refine ⟨s, { s with cx := { s.cx with addressing := routedLoopbackAddressing r0 r1 }, changed := false, stack },
+    make, ?_, rfl, mtu,
+    (iface_new_initial_facts bareIpLoopbackDevice none sources ports _ _ stamp s make).nowEq, rfl, ready, restack⟩
+  unfold iface.InterfaceOf.configure
+  exact thenOk setup rfl
+
+#print axioms routed_loopback_interface_configure_restack
 #print axioms routed_loopback_interface_configure
-
-section Hops
-
-open IpLayerWire IpLayerHost FictionetSpec.Ip FictionetSpec.Ip.Host
-
-/-- The host configuration the routed configure installs. -/
-def routedHopConfig : Config := { initStackIpConfig 1500#usize true with gateway4 := routedDefault4 }
-
-theorem routed_not_direct (c : Config) (dst : U32) (which : dst = routedPeer4 ∨ dst = routedOffTable4) :
-    direct4 (hostOf c [bareIpLoopbackCidr] [] [] [])
-      (natBytes 4 bareIpLoopbackCidr.address.val) (natBytes 4 dst.val) = false := by
-  rcases which with rfl | rfl <;>
-  · unfold direct4 connected4 sameNet4 broadcastTo4 hostOf RfcFormIpReading.ipHostOf
-    dsimp only [bareIpLoopbackCidr, routedPeer4, routedOffTable4]
-    decide
-
-theorem routed_static_hop (g : U32)
-    (which : g = routedHopWide ∨ g = routedHopNarrow ∨ g = routedHopTwin) :
-    hop4WithStatic routedHopConfig [bareIpLoopbackCidr] none (some g) bareIpLoopbackCidr.address
-      routedPeer4 0#u8 = some g := by
-  unfold hop4WithStatic
-  rw [routed_not_direct _ _ (Or.inl rfl)]
-  rcases which with rfl | rfl | rfl <;> decide
-
-theorem routed_default_hop :
-    hop4WithStatic routedHopConfig [bareIpLoopbackCidr] none none bareIpLoopbackCidr.address
-      routedOffTable4 0#u8 = some routedDefault4 := by
-  unfold hop4WithStatic
-  rw [routed_not_direct _ _ (Or.inr rfl)]
-  decide
-
-theorem routed_row_matches (row : routes.Route4) (now : Nat) (early : now < 18446744073709551615)
-    (which : row = routedRowWide ∨ row = routedRowNarrow ∨ row = routedRowTwin) :
-    routeMatches4 now routedPeer4.bv (toSpecRoute4 row) := by
-  rcases which with rfl | rfl | rfl <;>
-  · refine ⟨early, ?_, ?_, ?_⟩
-    · simp [toSpecRoute4, routedRowWide, routedRowNarrow, routedRowTwin]
-    · simp only [toSpecRoute4, routedRowWide, routedRowNarrow, routedRowTwin, routedHopWide, routedHopNarrow,
-        routedHopTwin]
-      decide
-    · simp only [toSpecRoute4, routedRowWide, routedRowNarrow, routedRowTwin, routedPrefix4, routedPeer4]
-      decide
-
-theorem routed_off_table (r0 r1 : routes.Route4) (now : Nat)
-    (which0 : r0 = routedRowWide ∨ r0 = routedRowNarrow ∨ r0 = routedRowTwin)
-    (which1 : r1 = routedRowWide ∨ r1 = routedRowNarrow ∨ r1 = routedRowTwin) :
-    OrderedRoute4Match [r0, r1] routedOffTable4.bv now none := by
-  intro r member
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-  have which : r = routedRowWide ∨ r = routedRowNarrow ∨ r = routedRowTwin := by
-    rcases member with rfl | rfl
-    · exact which0
-    · exact which1
-  intro matched
-  have masked := matched.2.2.2
-  revert masked
-  rcases which with rfl | rfl | rfl <;>
-  · simp only [toSpecRoute4, routedRowWide, routedRowNarrow, routedRowTwin, routedPrefix4, routedOffTable4]
-    decide
-
-/-- `[/24 via .1, /25 via .2]`: the later, longer row wins. -/
-theorem routed_overlap_order (now : Nat) (early : now < 18446744073709551615) :
-    OrderedRoute4Match [routedRowWide, routedRowNarrow] routedPeer4.bv now (some routedHopNarrow) := by
-  refine ⟨1, routedRowNarrow, ⟨by simp, rfl, routed_row_matches _ now early (Or.inr (Or.inl rfl)), ?_, ?_⟩, rfl⟩
-  · intro j bound _
-    match j with
-    | 0 => simp [routedRowWide, routedRowNarrow]
-    | 1 => simp [routedRowNarrow]
-    | n + 2 => simp at bound
-  · intro j bound _
-    match j with
-    | 0 => simp [routedRowWide, routedRowNarrow]
-
-/-- `[/24 via .1, /24 via .3]`: equal prefixes, the earlier row wins. -/
-theorem routed_tie_order (now : Nat) (early : now < 18446744073709551615) :
-    OrderedRoute4Match [routedRowWide, routedRowTwin] routedPeer4.bv now (some routedHopWide) := by
-  refine ⟨0, routedRowWide, ⟨by simp, rfl, routed_row_matches _ now early (Or.inl rfl), ?_, ?_⟩, rfl⟩
-  · intro j bound _
-    match j with
-    | 0 => simp [routedRowWide]
-    | 1 => simp [routedRowWide, routedRowTwin]
-    | n + 2 => simp at bound
-  · intro j bound
-    omega
-
-/-- `[/24 via .3, /24 via .1]`: the same tie reversed, the earlier row wins. -/
-theorem routed_tie_reversed_order (now : Nat) (early : now < 18446744073709551615) :
-    OrderedRoute4Match [routedRowTwin, routedRowWide] routedPeer4.bv now (some routedHopTwin) := by
-  refine ⟨0, routedRowTwin, ⟨by simp, rfl, routed_row_matches _ now early (Or.inr (Or.inr rfl)), ?_, ?_⟩, rfl⟩
-  · intro j bound _
-    match j with
-    | 0 => simp [routedRowTwin]
-    | 1 => simp [routedRowWide, routedRowTwin]
-    | n + 2 => simp at bound
-  · intro j bound
-    omega
-
-end Hops
 
 end StackGlue.Poll
