@@ -27,7 +27,21 @@ variable {g4 : List U32} {g6 : List U128} {six : Whole.Six} {ctor : Whole.State 
 
 /-- One actual native state carries all of the lower histories and its
 current indexed sockets. The incoming histories stay fixed across the fold. -/
-structure IndexedPublicPollEgressAt
+structure PublicPollEgressAt
+    (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
+    (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
+    (g4 : List U32) (g6 : List U128) (six : Whole.Six) (ctor : Whole.State → Prop)
+    (socketHistory : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop)
+    (ll : List E) (il : List IpNativeRoutedEv) (ih : List IpEv)
+    (state : State) (linkHistory : List PollLinkEv) : Prop where
+  lower : ∃ target le ie ihe, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor
+    state.ifaceState.stack target (ll ++ le) linkHistory (il ++ ie) (ih ++ ihe)
+  ready : LowerStackReady state.ifaceState.stack
+  sources : StackUdpSourcesValid state.ifaceState.stack
+  udpHistory : socketHistory state.sockets
+
+/-- The ordinary or owing indexed socket history at the same native state. -/
+abbrev IndexedPublicPollEgressAt
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (pack : LinkBundlePack linkBase mtu E) (laws : LinkStagedClockLaws R MB pack.Rel₁)
     (ipCfg : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
@@ -35,12 +49,9 @@ structure IndexedPublicPollEgressAt
     (c₀ : Cfg) (facts : Udp.Host.Facts) (n : Usize)
     (history : ColdWildcardEgressHistory)
     (ll : List E) (il : List IpNativeRoutedEv) (ih : List IpEv)
-    (state : State) (linkHistory : List PollLinkEv) : Prop where
-  lower : ∃ target le ie ihe, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor
-    state.ifaceState.stack target (ll ++ le) linkHistory (il ++ ie) (ih ++ ihe)
-  ready : LowerStackReady state.ifaceState.stack
-  sources : StackUdpSourcesValid state.ifaceState.stack
-  udpHistory : history.Reaches udp c₀ facts n state.sockets
+    (state : State) (linkHistory : List PollLinkEv) : Prop :=
+  PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor (history.Reaches udp c₀ facts n)
+    ll il ih state linkHistory
 
 /-- A continued lower drain gives both the checked native route cache and
 the aligned lower relation at the actual stack used by transport. -/
@@ -52,6 +63,19 @@ def IndexedPublicTransportReady
     ∃ le ie ihe, ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor stack
       (ll ++ le) lh (il ++ ie) (ih ++ ihe)
 
+theorem PublicPollEgressAt.transport_routes
+    {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
+    {socketHistory : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop}
+    {ll : List E} {il : List IpNativeRoutedEv} {ih : List IpEv}
+    {state : State} {linkHistory : List PollLinkEv}
+    (live : PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor socketHistory ll il ih
+      state linkHistory) :
+    ∃ target le ie ihe, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor
+      state.ifaceState.stack target (ll ++ le) linkHistory (il ++ ie) (ih ++ ihe) ∧
+      NativeTransportRouteHistory ipCfg e4 g4 g6 six ctor (il ++ ie) := by
+  obtain ⟨target, le, ie, ihe, reached⟩ := live.lower
+  exact ⟨target, le, ie, ihe, reached, reached.ip.transport_route_history⟩
+
 theorem IndexedPublicPollEgressAt.transport_routes
     {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
     {c₀ : Cfg} {facts : Udp.Host.Facts} {n : Usize} {history : ColdWildcardEgressHistory}
@@ -61,9 +85,8 @@ theorem IndexedPublicPollEgressAt.transport_routes
       state linkHistory) :
     ∃ target le ie ihe, ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor
       state.ifaceState.stack target (ll ++ le) linkHistory (il ++ ie) (ih ++ ihe) ∧
-      NativeTransportRouteHistory ipCfg e4 g4 g6 six ctor (il ++ ie) := by
-  obtain ⟨target, le, ie, ihe, reached⟩ := live.lower
-  exact ⟨target, le, ie, ihe, reached, reached.ip.transport_route_history⟩
+      NativeTransportRouteHistory ipCfg e4 g4 g6 six ctor (il ++ ie) :=
+  PublicPollEgressAt.transport_routes live
 
 private theorem FirstSyncToEgress.keeps_lower_ready
     {cfg : iface.InterfaceOf R MB} {tick : time.Instant} {dev : D}
@@ -120,12 +143,12 @@ theorem IndexedPublicPollEgressAt.sweep
 
 /-- Dispatch a literal lower write from either admitted Link clock state.
 The same device receipt carries the same reached IP/Link histories. -/
-theorem IndexedPublicPollEgressAt.lower_step
+theorem PublicPollEgressAt.lower_step
     {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
-    {c₀ : Cfg} {facts : Udp.Host.Facts} {n : Usize} {history : ColdWildcardEgressHistory}
+    {socketHistory : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop}
     {ll : List E} {il : List IpNativeRoutedEv} {ih : List IpEv} {now : time.Instant} :
     EgressLowerLinkDeviceStep (TM := TM) (TE := TE) (B := B) (G := G) (C := C) (O := O) driver now
-      (IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih) := by
+      (PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor socketHistory ll il ih) := by
   intro base before after dev dev' set went linkHistory ran live
   obtain ⟨⟨target, le, ie, ihe, lower⟩, ready, valid, socketHistory⟩ := live
   have extract :
@@ -144,16 +167,24 @@ theorem IndexedPublicPollEgressAt.lower_step
     reached.ready, valid.of_cache_eq sourceFields addressFields, socketHistory⟩, device⟩
   simpa only [List.append_assoc] using reached.lower
 
-private theorem IndexedPublicPollEgressAt.lower_drain_aligned
+theorem IndexedPublicPollEgressAt.lower_step
     {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
     {c₀ : Cfg} {facts : Udp.Host.Facts} {n : Usize} {history : ColdWildcardEgressHistory}
+    {ll : List E} {il : List IpNativeRoutedEv} {ih : List IpEv} {now : time.Instant} :
+    EgressLowerLinkDeviceStep (TM := TM) (TE := TE) (B := B) (G := G) (C := C) (O := O) driver now
+      (IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih) :=
+  PublicPollEgressAt.lower_step
+
+theorem PublicPollEgressAt.lower_drain_aligned
+    {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
+    {socketHistory : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop}
     {ll : List E} {il : List IpNativeRoutedEv} {ih : List IpEv} {now : time.Instant}
     {start : State} {stack : Stack R MB} {dev : D} {prior continues changed : Bool} {linkHistory : List PollLinkEv}
     (run : LowerDrain driver now start.ifaceState.stack start.dev prior stack dev continues changed)
-    (live : IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih
+    (live : PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor socketHistory ll il ih
       start linkHistory) :
     EgressLinkDeviceReached driver now
-      (fun state lh => IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih
+      (fun state lh => PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor socketHistory ll il ih
         state lh ∧ (continues = true → IndexedPublicTransportReady (ipCfg := ipCfg) (e4 := e4)
           (g4 := g4) (g6 := g6) (six := six) (ctor := ctor) pack ll il ih state.ifaceState.stack lh))
       start {start with ifaceState := {start.ifaceState with stack}, dev} linkHistory := by
@@ -177,6 +208,21 @@ private theorem IndexedPublicPollEgressAt.lower_drain_aligned
   exact ⟨lhe', ops, ⟨⟨⟨target, le ++ le', ie ++ ie', ihe ++ ihe', Or.inr aligned⟩,
     reached.ready, valid.of_cache_eq sourceFields addressFields, socketHistory⟩,
     fun continues => ⟨fresh continues, _, _, _, aligned⟩⟩, device⟩
+
+private theorem IndexedPublicPollEgressAt.lower_drain_aligned
+    {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}
+    {c₀ : Cfg} {facts : Udp.Host.Facts} {n : Usize} {history : ColdWildcardEgressHistory}
+    {ll : List E} {il : List IpNativeRoutedEv} {ih : List IpEv} {now : time.Instant}
+    {start : State} {stack : Stack R MB} {dev : D} {prior continues changed : Bool} {linkHistory : List PollLinkEv}
+    (run : LowerDrain driver now start.ifaceState.stack start.dev prior stack dev continues changed)
+    (live : IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih
+      start linkHistory) :
+    EgressLinkDeviceReached driver now
+      (fun state lh => IndexedPublicPollEgressAt udp pack laws ipCfg e4 g4 g6 six ctor c₀ facts n history ll il ih
+        state lh ∧ (continues = true → IndexedPublicTransportReady (ipCfg := ipCfg) (e4 := e4)
+          (g4 := g4) (g6 := g6) (six := six) (ctor := ctor) pack ll il ih state.ifaceState.stack lh))
+      start {start with ifaceState := {start.ifaceState with stack}, dev} linkHistory :=
+  PublicPollEgressAt.lower_drain_aligned run live
 
 private theorem IndexedPublicPollEgressAt.lower_drain
     {pack : LinkBundlePack linkBase mtu E} {laws : LinkStagedClockLaws R MB pack.Rel₁}

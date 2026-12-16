@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollUdpPublicPollDeviceHistory
 import StackProofs.Top.Glue.PollLinkDeviceFramesEgressTurns
 import StackProofs.Top.Glue.PollTcpEgressSpecCore
+import StackProofs.Top.Glue.PollTcpPublicEgressRetry
 import StackProofs.Top.Glue.PollEgressLinkClockLeaves
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLower
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerUnsent
@@ -34,6 +35,25 @@ local notation "Aligned" => (fun (s : State) lh => Live s lh ∧
   IndexedPublicTransportReady (ipCfg := ipCfg) (e4 := e4) (g4 := g4) (g6 := g6)
     (six := six) (ctor := ctor) pack ll il ih (iface.InterfaceOf.stack (EgressState.ifaceState s)) lh)
 
+local notation "LiveWith[" socketHistory "]" =>
+  PublicPollEgressAt pack laws ipCfg e4 g4 g6 six ctor socketHistory ll il ih
+local notation "ReadyWith[" socketHistory ", " ready "]" => (fun (s : State) lh =>
+  LiveWith[socketHistory] s lh ∧ ready (iface.InterfaceOf.stack (EgressState.ifaceState s)) lh)
+local notation "AlignedWith[" socketHistory "]" =>
+  ReadyWith[socketHistory, IndexedPublicTransportReady (ipCfg := ipCfg) (e4 := e4) (g4 := g4) (g6 := g6)
+    (six := six) (ctor := ctor) pack ll il ih]
+
+variable {socketHistory : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → Prop}
+
+private theorem PublicPollEgressAt.of_stack_udp_eq
+    (keeps : ∀ {before after : Sockets}, after.udp = before.udp → socketHistory before → socketHistory after)
+    {before after : State} {lh : List PollLinkEv}
+    (live : LiveWith[socketHistory] before lh)
+    (stack : after.ifaceState.stack = before.ifaceState.stack)
+    (udpEq : after.sockets.udp = before.sockets.udp) : LiveWith[socketHistory] after lh :=
+  ⟨by simpa only [stack] using live.lower, stack.symm ▸ live.ready,
+    stack.symm ▸ live.sources, keeps udpEq live.udpHistory⟩
+
 private theorem reached_of_udp_eq {before after : Sockets}
     (reached : history.Reaches udp c₀ facts n before) (udpEq : after.udp = before.udp) :
     history.Reaches udp c₀ facts n after := by
@@ -55,15 +75,26 @@ theorem IndexedPublicPollEgressAt.of_stack_udp_eq
 local notation "AtTurn[" ready "]" => (fun (s : State) lh =>
   Live s lh ∧ ready (iface.InterfaceOf.stack (EgressState.ifaceState s)) lh)
 
+theorem PublicPollEgressAt.tcp_step_nothing_at_turn
+    {ready : Stack R MB → List PollLinkEv → Prop}
+    (keeps : ∀ {before after : Sockets}, after.udp = before.udp →
+      socketHistory before → socketHistory after)
+    {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
+    {lh : List PollLinkEv}
+    (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev
+      start.sockets = ok (.Nothing, s', dev', set')) (atStart : ReadyWith[socketHistory, ready] start lh) :
+    EgressLinkDeviceReached driver now (ReadyWith[socketHistory, ready]) start ⟨s', dev', set'⟩ lh := by
+  obtain ⟨rfl, rfl, _, _, rfl⟩ := tcp_step_nothing_inv run
+  exact EgressLinkDeviceReached.withoutFrames rfl ⟨PublicPollEgressAt.of_stack_udp_eq keeps atStart.1 rfl rfl, atStart.2⟩
+
 theorem IndexedPublicPollEgressAt.tcp_step_nothing_at_turn
     {ready : Stack R MB → List PollLinkEv → Prop}
     {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
     {lh : List PollLinkEv}
     (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev
       start.sockets = ok (.Nothing, s', dev', set')) (atStart : AtTurn[ready] start lh) :
-    EgressLinkDeviceReached driver now (AtTurn[ready]) start ⟨s', dev', set'⟩ lh := by
-  obtain ⟨rfl, rfl, _, _, rfl⟩ := tcp_step_nothing_inv run
-  exact EgressLinkDeviceReached.withoutFrames rfl ⟨atStart.1.of_stack_udp_eq rfl rfl, atStart.2⟩
+    EgressLinkDeviceReached driver now (AtTurn[ready]) start ⟨s', dev', set'⟩ lh :=
+  PublicPollEgressAt.tcp_step_nothing_at_turn (fun eq h => reached_of_udp_eq h eq) run atStart
 
 /-- Native idle TCP prepare updates the literal TCP host with no writes to the
 driver. The same reached stack, route clock, and indexed UDP history remain. -/
@@ -78,6 +109,37 @@ theorem IndexedPublicPollEgressAt.tcp_step_nothing
 
 /-- Native TCP wake and completion preserve any turn readiness that reads
 only the actual stack and Link history. Fold the native step receipts. -/
+theorem PublicPollEgressAt.transport_turn_with_readiness
+    {ready : Stack R MB → List PollLinkEv → Prop}
+    (keeps : ∀ {before after : Sockets}, after.udp = before.udp →
+      socketHistory before → socketHistory after)
+    (tcpStep : ∀ {start : State} {s' : iface.InterfaceOf R MB} {dev' : D}
+      {set' : Sockets} {went : iface.Went} {lh : List PollLinkEv},
+      iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets =
+        ok (went, s', dev', set') → went ≠ .Nothing → ReadyWith[socketHistory, ready] start lh →
+      EgressLinkDeviceReached driver now (ReadyWith[socketHistory, ready]) start ⟨s', dev', set'⟩ lh)
+    (udpStep : ∀ {start : State} {s' : iface.InterfaceOf R MB} {dev' : D}
+      {set' : Sockets} {went : iface.Went} {lh : List PollLinkEv},
+      iface.egress.InterfaceOf.udp_step isIp driver tcp udp start.ifaceState now start.dev start.sockets =
+        ok (went, s', dev', set') → ReadyWith[socketHistory, ready] start lh →
+      EgressLinkDeviceReached driver now (ReadyWith[socketHistory, ready]) start ⟨s', dev', set'⟩ lh)
+    {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
+    {tcpDue udpMay changed marked : Bool} {went : iface.Went} {lh : List PollLinkEv}
+    (run : iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
+      start.sockets (tcpDue, udpMay) changed = ok (went, s', dev', set', marked))
+    (atStart : ReadyWith[socketHistory, ready] start lh) :
+    EgressLinkDeviceReached driver now (ReadyWith[socketHistory, ready]) start ⟨s', dev', set'⟩ lh := by
+  have turns : EgressTransportLinkDeviceLaws driver now tcp udp isIp (ReadyWith[socketHistory, ready]) :=
+    { tcpStep := fun {start s' dev' set' went lh} step live => by
+        by_cases idle : went = .Nothing
+        · subst went
+          exact PublicPollEgressAt.tcp_step_nothing_at_turn keeps step live
+        · exact tcpStep step idle live
+      udpStep := udpStep
+      tcpWake := fun _ _ live => ⟨PublicPollEgressAt.of_stack_udp_eq keeps live.1 rfl rfl, live.2⟩
+      tcpDone := fun _ live => ⟨PublicPollEgressAt.of_stack_udp_eq keeps live.1 rfl rfl, live.2⟩ }
+  exact turns.turn run atStart
+
 theorem IndexedPublicPollEgressAt.transport_turn_with_readiness
     {ready : Stack R MB → List PollLinkEv → Prop}
     (tcpStep : ∀ {start : State} {s' : iface.InterfaceOf R MB} {dev' : D}
@@ -95,17 +157,8 @@ theorem IndexedPublicPollEgressAt.transport_turn_with_readiness
     (run : iface.egress.InterfaceOf.turn isIp driver tcp udp start.ifaceState now start.dev
       start.sockets (tcpDue, udpMay) changed = ok (went, s', dev', set', marked))
     (atStart : AtTurn[ready] start lh) :
-    EgressLinkDeviceReached driver now (AtTurn[ready]) start ⟨s', dev', set'⟩ lh := by
-  have turns : EgressTransportLinkDeviceLaws driver now tcp udp isIp (AtTurn[ready]) :=
-    { tcpStep := fun {start s' dev' set' went lh} step live => by
-        by_cases idle : went = .Nothing
-        · subst went
-          exact IndexedPublicPollEgressAt.tcp_step_nothing_at_turn step live
-        · exact tcpStep step idle live
-      udpStep := udpStep
-      tcpWake := fun _ _ live => ⟨live.1.of_stack_udp_eq rfl rfl, live.2⟩
-      tcpDone := fun _ live => ⟨live.1.of_stack_udp_eq rfl rfl, live.2⟩ }
-  exact turns.turn run atStart
+    EgressLinkDeviceReached driver now (AtTurn[ready]) start ⟨s', dev', set'⟩ lh :=
+  PublicPollEgressAt.transport_turn_with_readiness (fun eq h => reached_of_udp_eq h eq) tcpStep udpStep run atStart
 
 theorem IndexedPublicPollEgressAt.transport_turn_of_steps
     (tcpStep : ∀ {start : State} {s' : iface.InterfaceOf R MB} {dev' : D}
@@ -130,13 +183,15 @@ theorem IndexedPublicPollEgressAt.transport_turn_of_steps
 /-- The first continued lower drain gives an aligned Link history. On device
 denial the actual TCP offer leaves that history and IP intact, with the
 driver's literal return and the new neighbour hint. -/
-theorem IndexedPublicPollEgressAt.tcp_step_full
+theorem PublicPollEgressAt.tcp_step_full
+    (keeps : ∀ {before after : Sockets}, after.udp = before.udp →
+      socketHistory before → socketHistory after)
     {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
     {lh : List PollLinkEv}
     (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev
-      start.sockets = ok (.Full, s', dev', set')) (atStart : Aligned start lh)
+      start.sockets = ok (.Full, s', dev', set')) (atStart : AlignedWith[socketHistory] start lh)
     (coherent : LinkLayerArp.LinkCoherent start.ifaceState.stack.link) :
-    EgressLinkDeviceReached driver now Aligned start ⟨s', dev', set'⟩ lh := by
+    EgressLinkDeviceReached driver now (AlignedWith[socketHistory]) start ⟨s', dev', set'⟩ lh := by
   obtain ⟨cacheFresh, le, ie, ihe, lower⟩ := atStart.2
   have full := tcp_step_full_lower_of_run isIp driver tcp udp pack run lower.link coherent
   have aligned : ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor s'.stack
@@ -157,17 +212,28 @@ theorem IndexedPublicPollEgressAt.tcp_step_full
   simp only [List.append_nil]
   exact ⟨⟨⟨start.ifaceState.stack.last_now, le, ie, ihe, Or.inr aligned⟩, ready,
     atStart.1.sources.of_cache_eq (by rw [full.interface]) (by rw [full.interface]),
-    reached_of_udp_eq atStart.1.udpHistory (by rw [full.sockets])⟩,
+    keeps (by rw [full.sockets]) atStart.1.udpHistory⟩,
     fresh, le, ie, ihe, aligned⟩
+
+theorem IndexedPublicPollEgressAt.tcp_step_full
+    {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
+    {lh : List PollLinkEv}
+    (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev
+      start.sockets = ok (.Full, s', dev', set')) (atStart : Aligned start lh)
+    (coherent : LinkLayerArp.LinkCoherent start.ifaceState.stack.link) :
+    EgressLinkDeviceReached driver now Aligned start ⟨s', dev', set'⟩ lh :=
+  PublicPollEgressAt.tcp_step_full (fun eq h => reached_of_udp_eq h eq) run atStart coherent
 
 /-- Extend the same device and routed IP histories with the native bare-IP TCP
 send. The appended event is the one proved for this requested segment. -/
-theorem IndexedPublicPollEgressAt.tcp_step_ip_sent
+theorem PublicPollEgressAt.tcp_step_ip_sent
+    (keeps : ∀ {before after : Sockets}, after.udp = before.udp →
+      socketHistory before → socketHistory after)
     {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
     {lh : List PollLinkEv}
     (run : iface.egress.InterfaceOf.tcp_step true driver tcp udp start.ifaceState now start.dev
-      start.sockets = ok (.Sent, s', dev', set')) (atStart : Aligned start lh) :
-    EgressLinkDeviceReached driver now Aligned start ⟨s', dev', set'⟩ lh := by
+      start.sockets = ok (.Sent, s', dev', set')) (atStart : AlignedWith[socketHistory] start lh) :
+    EgressLinkDeviceReached driver now (AlignedWith[socketHistory]) start ⟨s', dev', set'⟩ lh := by
   obtain ⟨cacheFresh, le, ie, ihe, lower⟩ := atStart.2
   obtain ⟨v, event, age, sent, link, due, clock, network, fresh, device⟩ :=
     tcp_step_ip_sent_lower_of_run driver tcp udp run lower.ip lower.clock cacheFresh
@@ -185,19 +251,29 @@ theorem IndexedPublicPollEgressAt.tcp_step_ip_sent
   simp only [List.append_nil]
   exact ⟨⟨⟨s'.stack.last_now, le, ie ++ [event, age], ihe ++ ipEvents, Or.inr aligned⟩, ready,
     atStart.1.sources.of_cache_eq (by rw [sent.interface]) (by rw [sent.interface]),
-    reached_of_udp_eq atStart.1.udpHistory (by rw [sent.sockets])⟩,
+    keeps (by rw [sent.sockets]) atStart.1.udpHistory⟩,
     fresh, le, ie ++ [event, age], ihe ++ ipEvents, aligned⟩
+
+theorem IndexedPublicPollEgressAt.tcp_step_ip_sent
+    {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
+    {lh : List PollLinkEv}
+    (run : iface.egress.InterfaceOf.tcp_step true driver tcp udp start.ifaceState now start.dev
+      start.sockets = ok (.Sent, s', dev', set')) (atStart : Aligned start lh) :
+    EgressLinkDeviceReached driver now Aligned start ⟨s', dev', set'⟩ lh :=
+  PublicPollEgressAt.tcp_step_ip_sent (fun eq h => reached_of_udp_eq h eq) run atStart
 
 /-- The native Ethernet send appends this segment's IP event and age,
 Link packet/frame events, and the matching device write. -/
-theorem IndexedPublicPollEgressAt.tcp_step_ethernet_sent
+theorem PublicPollEgressAt.tcp_step_ethernet_sent
+    (keeps : ∀ {before after : Sockets}, after.udp = before.udp →
+      socketHistory before → socketHistory after)
     {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
     {lh : List PollLinkEv}
     (run : iface.egress.InterfaceOf.tcp_step false driver tcp udp start.ifaceState now start.dev
-      start.sockets = ok (.Sent, s', dev', set')) (atStart : Aligned start lh)
+      start.sockets = ok (.Sent, s', dev', set')) (atStart : AlignedWith[socketHistory] start lh)
     (medium : start.ifaceState.stack.link.medium = .Ethernet)
     (coherent : LinkLayerArp.LinkCoherent start.ifaceState.stack.link) :
-    EgressLinkDeviceReached driver now Aligned start ⟨s', dev', set'⟩ lh := by
+    EgressLinkDeviceReached driver now (AlignedWith[socketHistory]) start ⟨s', dev', set'⟩ lh := by
   obtain ⟨cacheFresh, le, ie, ihe, lower⟩ := atStart.2
   obtain ⟨v, le', event, age, op, sent, crossed, network, fresh, _, _, device⟩ :=
     tcp_step_ethernet_sent_lower_of_run driver tcp udp pack run lower.link medium coherent
@@ -221,9 +297,44 @@ theorem IndexedPublicPollEgressAt.tcp_step_ethernet_sent
   exact ⟨v.linkHistory, [.throughLink op], ⟨⟨⟨s'.stack.last_now, le ++ le', ie ++ [event, age],
     ihe ++ ipEvents, Or.inr aligned⟩, ready,
     atStart.1.sources.of_cache_eq (by rw [sent.written.stack]) (by rw [sent.written.stack]),
-    reached_of_udp_eq atStart.1.udpHistory (by rw [sent.sockets])⟩,
+    keeps (by rw [sent.sockets]) atStart.1.udpHistory⟩,
     fresh, le ++ le', ie ++ [event, age], ihe ++ ipEvents, aligned⟩, device⟩
 
+theorem IndexedPublicPollEgressAt.tcp_step_ethernet_sent
+    {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets}
+    {lh : List PollLinkEv}
+    (run : iface.egress.InterfaceOf.tcp_step false driver tcp udp start.ifaceState now start.dev
+      start.sockets = ok (.Sent, s', dev', set')) (atStart : Aligned start lh)
+    (medium : start.ifaceState.stack.link.medium = .Ethernet)
+    (coherent : LinkLayerArp.LinkCoherent start.ifaceState.stack.link) :
+    EgressLinkDeviceReached driver now Aligned start ⟨s', dev', set'⟩ lh :=
+  PublicPollEgressAt.tcp_step_ethernet_sent (fun eq h => reached_of_udp_eq h eq) run atStart medium coherent
+
+/-- The native TCP retry appends only the actual Link wake action; its
+device does not write a frame and UDP sees the same sockets. -/
+theorem PublicPollEgressAt.tcp_step_retry_aligned
+    (keeps : ∀ {before after : Sockets}, after.udp = before.udp →
+      socketHistory before → socketHistory after)
+    {start : State} {s' : iface.InterfaceOf R MB} {dev' : D} {set' : Sockets} {lh : List PollLinkEv}
+    (run : iface.egress.InterfaceOf.tcp_step isIp driver tcp udp start.ifaceState now start.dev
+      start.sockets = ok (.Retry, s', dev', set')) (atStart : AlignedWith[socketHistory] start lh) :
+    EgressLinkDeviceReached driver now (AlignedWith[socketHistory]) start ⟨s', dev', set'⟩ lh := by
+  obtain ⟨cache, le, ie, ihe, lower⟩ := atStart.2
+  obtain ⟨_, _, le', _, _, returned, next, _, socks, _, device⟩ :=
+    tcp_step_retry_lower_of_run run lower atStart.1.ready atStart.1.sources cache
+  have aligned : ColdWildcardIngressLower pack ipCfg e4 g4 g6 six ctor s'.stack
+      (ll ++ (le ++ le')) lh (il ++ ie) (ih ++ ihe) := by
+    simpa only [List.append_assoc] using next
+  refine ⟨[], [], ?_, device⟩
+  simp only [List.append_nil]
+  exact ⟨⟨⟨s'.stack.last_now, le ++ le', ie, ihe, Or.inr aligned⟩, returned.ready, returned.sources,
+    keeps (by rw [socks]) atStart.1.udpHistory⟩, returned.cache, _, _, _, aligned⟩
+
+#print axioms PublicPollEgressAt.transport_turn_with_readiness
+#print axioms PublicPollEgressAt.tcp_step_full
+#print axioms PublicPollEgressAt.tcp_step_ip_sent
+#print axioms PublicPollEgressAt.tcp_step_ethernet_sent
+#print axioms PublicPollEgressAt.tcp_step_retry_aligned
 #print axioms IndexedPublicPollEgressAt.of_stack_udp_eq
 #print axioms IndexedPublicPollEgressAt.tcp_step_nothing
 #print axioms IndexedPublicPollEgressAt.transport_turn_of_steps
