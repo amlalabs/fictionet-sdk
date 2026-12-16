@@ -49,7 +49,7 @@ private theorem thenOk4 {α β γ δ ε : Type} {run : Result (α × β × γ ×
     (do let (x, y, z, w) ← run; f x y z w) = target := by
   rw [first, Std.bind_ok]; exact rest
 
-private theorem borrow_poll1_finish_cycle {R MB : Usize}
+theorem borrow_poll1_finish_cycle {R MB : Usize}
     (iface1 : iface.InterfaceOf R MB) (sPull : AppBorrowSockets)
     (qTx' : Queue (Slice Meta) (Slice U8)) (m : Meta) (met' : Slice Meta) (pay data : Slice U8)
     (portA portB : U16)
