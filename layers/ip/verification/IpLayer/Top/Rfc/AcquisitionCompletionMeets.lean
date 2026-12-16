@@ -96,7 +96,17 @@ theorem ip_meets_rfc_with_acquisition
       Machines.Calls.MeetsRfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
-        (IpLayerTop.ipTotalApi mem)
+        { call := fun state now request =>
+            match request with
+            | .maxSizes q => do
+              let sizes ← Ip.max_sizes4 mem state now q
+              ok (.inl (.sizes sizes), state)
+            | .pathTooBig report => do
+              let next ← Ip.path_too_big mem state now report
+              ok (.inl .taken, next)
+            | .acquiring enabled => do
+              let next ← Ip.set_acquiring4 mem state enabled
+              ok (.inr (), next) }
         (RfcFormIpReading.ipRfcWithCompletion
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
