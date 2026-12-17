@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.TimeConstructors
 import StackProofs.Top.Glue.PollPublicReassemblyTimeoutReachedModel
 
 /-! # The stored reassembly timeout reads back as a duration
@@ -44,12 +45,8 @@ theorem ReassemblyTimeoutReached.read_returns {changes : List ReassemblyTimeoutC
       (do let stack ← iface.InterfaceOf.impl.stack i
           let ms ← Stack.reassembly_timeout_ms stack
           time.Duration.from_millis ms) = ok read := by
-  have bound := reached.stored_fits fits
-  obtain ⟨micros, product, value⟩ := Library.ok_of_spec
-    (U64.mul_spec (x := i.stack.ip.host.config.reassembly_timeout_ms) (y := 1000#u64)
-      (by unfold TimeoutFits at bound; scalar_tac))
-  refine ⟨{ micros }, by simpa using value, ?_⟩
-  simp only [iface.InterfaceOf.impl.stack, Stack.reassembly_timeout_ms, Std.bind_ok,
-    time.Duration.from_millis, product]
+  obtain ⟨read, run, value⟩ := StackTime.duration_from_millis_whole (reached.stored_fits fits)
+  refine ⟨read, value, ?_⟩
+  simp only [iface.InterfaceOf.impl.stack, Stack.reassembly_timeout_ms, Std.bind_ok, run]
 
 end StackGlue.Poll

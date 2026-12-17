@@ -4,6 +4,7 @@ import CallTime
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Glue.PollNativeIpCompletes
 import StackProofs.Lemmas.StackMemory
+import StackProofs.Lemmas.TimeConstructors
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.ResCap.Helpers
 
@@ -46,11 +47,9 @@ theorem interface_reassembly_timeout (i : iface.InterfaceOf R MB) (timeout : tim
       (do let stack ← iface.InterfaceOf.impl.stack (withReassemblyTimeout i ms)
           let ms ← Stack.reassembly_timeout_ms stack
           time.Duration.from_millis ms) = ok read := by
-  obtain ⟨micros, product, value⟩ := Library.ok_of_spec
-    (U64.mul_spec (x := ms) (y := 1000#u64) (by scalar_tac))
-  refine ⟨{ micros }, by simpa [stored] using value, ?_⟩
-  simp only [iface.InterfaceOf.impl.stack, Stack.reassembly_timeout_ms, bind_ok,
-    time.Duration.from_millis, product]
+  obtain ⟨read, run, value⟩ := StackTime.duration_from_millis_whole (millis := ms) (by scalar_tac)
+  refine ⟨read, by rw [value, stored], ?_⟩
+  simp only [iface.InterfaceOf.impl.stack, Stack.reassembly_timeout_ms, bind_ok, run]
 
 private theorem wake_deferred_keeps (ip : StackEffect.StackIp R MB) (ms : U64)
     (retry : Option layer.Retry) :

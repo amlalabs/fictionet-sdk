@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.TimeConstructors
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpState
 import FictionetStack.Groups.sockets_tcp_TcpSockets_options
 import FictionetStack.Groups.time_Duration_total_millis
@@ -68,22 +69,13 @@ private theorem millis_or_far_fits {d : Option time.Duration} {ms : U64}
   | none => exact .inl (Library.ok_inj run).symm
   | some d => exact .inr (total_millis_fits run)
 
-private theorem from_millis_ok {ms : U64} (fits : ms.val * 1000 ≤ U64.max) :
-    ∃ d, time.Duration.from_millis ms = ok d ∧ d.micros.val = ms.val * 1000 := by
-  have whole : (1000#u64 : U64).val = 1000 := rfl
-  obtain ⟨p, eq, value⟩ := Library.ok_of_spec (U64.mul_spec (x := ms) (y := 1000#u64) (by rw [whole]; exact fits))
-  exact ⟨⟨p⟩, by unfold time.Duration.from_millis; rw [eq, Std.bind_ok], by rw [← whole]; exact value⟩
-
-private theorem from_millis_val {ms : U64} {d : time.Duration} (run : time.Duration.from_millis ms = ok d) :
-    d.micros.val = ms.val * 1000 := by
-  unfold time.Duration.from_millis at run
-  obtain ⟨p, eq, rest⟩ := Library.bind_ok_inv run
-  obtain rfl := Library.ok_inj rest
-  have := UScalar.mul_equiv ms 1000#u64
-  rw [show UScalar.mul ms 1000#u64 = ok p from eq] at this
-  exact this.2.1
+private theorem from_millis_val {ms : U64} {d : time.Duration} (fits : ms.val * 1000 ≤ U64.max)
+    (run : time.Duration.from_millis ms = ok d) : d.micros.val = ms.val * 1000 := by
+  obtain ⟨made, eq, value⟩ := StackTime.duration_from_millis_whole fits
+  rw [← Library.ok_inj (eq.symm.trans run), value]
 
 private theorem duration_or_none_read {ms : U64} {span : Option time.Duration}
+    (fits : TcpSpanFits sockets.tcp.FAR ms)
     (run : sockets.tcp.duration_or_none ms = ok span) : TcpSpanRead sockets.tcp.FAR ms span := by
   unfold sockets.tcp.duration_or_none at run
   by_cases far : ms = sockets.tcp.FAR
@@ -91,14 +83,14 @@ private theorem duration_or_none_read {ms : U64} {span : Option time.Duration}
     exact .inl ⟨far, (Library.ok_inj run).symm⟩
   · rw [ite_eq_right far] at run
     obtain ⟨d, made, rest⟩ := Library.bind_ok_inv run
-    exact .inr ⟨d, far, (Library.ok_inj rest).symm, from_millis_val made⟩
+    exact .inr ⟨d, far, (Library.ok_inj rest).symm, from_millis_val (fits.resolve_left far) made⟩
 
-private theorem duration_or_none_ok {ms : U64} (fits : TcpSpanFits sockets.tcp.FAR ms) :
+private theorem duration_or_none_ok (ms : U64) :
     ∃ span, sockets.tcp.duration_or_none ms = ok span := by
   unfold sockets.tcp.duration_or_none
   by_cases far : ms = sockets.tcp.FAR
   · exact ⟨none, ite_eq_left far⟩
-  · obtain ⟨d, made, _⟩ := from_millis_ok (fits.resolve_left far)
+  · obtain ⟨d, made, _⟩ := StackTime.duration_from_millis ms
     exact ⟨some d, (ite_eq_right far).trans (by rw [made, Std.bind_ok])⟩
 
 /-- The settings read for a selected entry. -/
@@ -145,10 +137,11 @@ theorem tcpSettingsFit_given {settings : sockets.tcp.Settings} {options : socket
       exact Nat.le_of_not_lt long
   scalar_tac
 
-/-- `options` from a literal call. -/
+/-- `options` from a literal call, when the settings it selects fit. -/
 theorem TcpOptionsObserved.of_run
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst) {table : TcpSocks} {handle : sockets.TcpHandle} {answer}
+    (fits : ∀ slot entry, TcpSocketAt tcp table handle slot entry → TcpSettingsFit entry.settings)
     (ran : sockets.tcp.TcpSockets.options tcp table handle = ok answer) :
     TcpOptionsObserved tcp table handle answer := by
   rcases tcpSocketAt_or_refused entriesLaw table handle with refused | ⟨slot, entry, at_⟩
@@ -160,14 +153,17 @@ theorem TcpOptionsObserved.of_run
     obtain ⟨timeout, timeoutRun, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨keep, keepRun, ran⟩ := Library.bind_ok_inv ran
     obtain rfl := Library.ok_inj ran
-    refine .settings slot entry _ at_ ⟨duration_or_none_read timeoutRun, duration_or_none_read keepRun, ?_,
+    have fit := fits slot entry at_
+    refine .settings slot entry _ at_ ⟨duration_or_none_read fit.timeout timeoutRun,
+      duration_or_none_read fit.keep_alive keepRun, ?_,
       rfl, rfl, rfl, rfl, rfl⟩
     by_cases zero : entry.settings.ack_delay_ms = 0#u64
     · rw [ite_eq_left zero] at delayRun
       exact .inl ⟨zero, (Library.ok_inj delayRun).symm⟩
     · rw [ite_eq_right zero] at delayRun
       obtain ⟨d, made, rest⟩ := Library.bind_ok_inv delayRun
-      exact .inr ⟨d, zero, (Library.ok_inj rest).symm, from_millis_val made⟩
+      exact .inr ⟨d, zero, (Library.ok_inj rest).symm,
+        from_millis_val (fit.ack_delay.resolve_left zero) made⟩
 
 /-- `options` returns for every handle, when the settings it selects fit. -/
 theorem tcpSockets_options_returns
@@ -179,27 +175,28 @@ theorem tcpSockets_options_returns
   have returns : ∃ answer, sockets.tcp.TcpSockets.options tcp table handle = ok answer := by
     rcases tcpSocketAt_or_refused entriesLaw table handle with refused | ⟨slot, entry, at_⟩
     · exact ⟨_, options_refused refused⟩
-    · have fit := fits slot entry at_
-      obtain ⟨timeout, timeoutRun⟩ := duration_or_none_ok fit.timeout
-      obtain ⟨keep, keepRun⟩ := duration_or_none_ok fit.keep_alive
+    · obtain ⟨timeout, timeoutRun⟩ := duration_or_none_ok entry.settings.user_timeout_ms
+      obtain ⟨keep, keepRun⟩ := duration_or_none_ok entry.settings.keep_alive_ms
       unfold sockets.tcp.TcpSockets.options
       simp only [at_.selected, core.result.Result.Insts.CoreOpsTry.branch, settings_at_selected at_, Std.bind_ok,
         timeoutRun, keepRun]
       by_cases zero : entry.settings.ack_delay_ms = 0#u64
       · exact ⟨_, by rw [ite_eq_left zero, Std.bind_ok]⟩
-      · obtain ⟨d, made, _⟩ := from_millis_ok (fit.ack_delay.resolve_left zero)
+      · obtain ⟨d, made, _⟩ := StackTime.duration_from_millis entry.settings.ack_delay_ms
         exact ⟨_, by rw [ite_eq_right zero, made, Std.bind_ok, Std.bind_ok]⟩
   obtain ⟨answer, ran⟩ := returns
-  exact ⟨answer, ran, .of_run entriesLaw ran⟩
+  exact ⟨answer, ran, .of_run entriesLaw fits ran⟩
 
 theorem vecTcpSockets_options_of_run {table} {handle : sockets.TcpHandle} {answer}
+    (fits : ∀ slot entry, TcpSocketAt vecTcpSocketsMemory table handle slot entry → TcpSettingsFit entry.settings)
     (ran : sockets.tcp.TcpSockets.options vecTcpSocketsMemory table handle = ok answer) :
     TcpOptionsObserved vecTcpSocketsMemory table handle answer :=
-  .of_run vecTcpEntriesLawful ran
+  .of_run vecTcpEntriesLawful fits ran
 
 theorem borrowTcpSockets_options_of_run {table} {handle : sockets.TcpHandle} {answer}
+    (fits : ∀ slot entry, TcpSocketAt borrowTcpSocketsMemory table handle slot entry → TcpSettingsFit entry.settings)
     (ran : sockets.tcp.TcpSockets.options borrowTcpSocketsMemory table handle = ok answer) :
     TcpOptionsObserved borrowTcpSocketsMemory table handle answer :=
-  .of_run borrowTcpEntriesLawful ran
+  .of_run borrowTcpEntriesLawful fits ran
 
 end StackGlue.Poll
