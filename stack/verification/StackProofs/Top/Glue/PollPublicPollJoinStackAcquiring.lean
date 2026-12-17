@@ -40,7 +40,8 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
   obtain ⟨mode, fields⟩ := ip_set_acquiring4_host (ip := before.ifaceState.stack.ip) native
   generalize (match before.ifaceState.stack.link.medium with | .Ethernet => active | .Ip => false) = mark at reached
   have alone : LowerAlone [] [.above (.call (.acquiring mark))] := ⟨⟨rfl, rfl⟩, rfl, rfl⟩
-  obtain ⟨point, goesOn, owed⟩ := at_.lower.owed.quiet (more := [.evolved (.normal (.setAcquiring4 mark))]) called
+  obtain ⟨point, goesOn, owed⟩ := at_.lower.owed.quiet (more := [.evolved (.normal (.setAcquiring4 mark))])
+    (by exact trivial) called
     (by rw [fields]; exact fun family => .refl family _) (.inl (by rw [fields])) (.inl (by rw [fields]; rfl))
     (by rw [fields]) (by rw [fields]) (by rw [fields]) rfl
   refine .lower_alone (owed := point) goesOn (applied := m.applied) (target := m.linkTarget) (le := [])

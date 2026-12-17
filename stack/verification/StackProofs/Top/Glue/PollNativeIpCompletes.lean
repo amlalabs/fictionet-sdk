@@ -114,6 +114,9 @@ structure Completes4 (ip middle : StackEffect.StackIp R MB) (now : U64)
     UScalar.cast .Usize header.fragment_offset * 8#usize = ok start ∧
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) packet
       { start := header.header_len, «end» := header.total_len } = ok data ∧
+    (∃ eights, core.num.Usize.is_multiple_of (Slice.len data) 8#usize = ok eights ∧
+      (header.more_fragments = true → eights = true)) ∧
+    start.val + data.length ≤ ip.reasm.data_max.val ∧
     start + Slice.len data = ok stop ∧
     (if now > ip.host.now then ok now else ok ip.host.now) = ok clock ∧
     Ip.expire_key (ipMem R MB) ip (key4 header) clock = ok expired ∧
@@ -144,17 +147,5 @@ def Unit6 (gathered : StackReasm R MB) (slot : Usize) (cast : fictionet_interfac
     fictionet_proto_ip.ipv6.ecn unit = ok ecn ∧ reasm.ecn_of found.ecn ecn = ok code ∧
     fictionet_proto_ip.ipv6.rejoin unit found.field found.next code = ok (true, joined) ∧
     reasm.Reassembly.unit (ipMem R MB) (back joined) slot = ok whole
-
-/-- `Ip::expire` from `gathered` at slot `at_` comes to `there` at slot `slot`: each slot before
-was asked, and one whose time was over was freed. -/
-inductive ExpireReaches (now : U64) : StackReasm R MB → Usize → StackReasm R MB → Usize → Prop
-  | here (gathered : StackReasm R MB) (slot : Usize) : ExpireReaches now gathered slot gathered slot
-  | kept {gathered there : StackReasm R MB} {at_ next slot : Usize} (active : at_ < gathered.count)
-      (live : reasm.Reassembly.expired (ipMem R MB) gathered at_ now = ok false) (step : at_ + 1#usize = ok next)
-      (rest : ExpireReaches now gathered next there slot) : ExpireReaches now gathered at_ there slot
-  | ended {gathered freed there : StackReasm R MB} {at_ next slot : Usize} (active : at_ < gathered.count)
-      (over : reasm.Reassembly.expired (ipMem R MB) gathered at_ now = ok true)
-      (free : reasm.Reassembly.free (ipMem R MB) gathered at_ = ok freed) (step : at_ + 1#usize = ok next)
-      (rest : ExpireReaches now freed next there slot) : ExpireReaches now gathered at_ there slot
 
 end StackGlue.Poll

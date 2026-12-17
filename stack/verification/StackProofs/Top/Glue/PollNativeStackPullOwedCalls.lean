@@ -36,10 +36,8 @@ private theorem keep_notice_book {clock : U64} {notice : NativeIpNotice R MB}
   obtain ⟨last, first⟩ := arrive.call (.arrive calls.arrive) here
   have sameHost := ip_take_failed_v6_keeps_now calls.takeFailed6
   have there : last.At notice.after.host := sameHost.symm ▸ first.here
-  have quiet : IpOwedRun ⟨.takeFailed6 notice.failure, clock, notice.delivered, notice.after⟩
-      notice.delivered.host last notice.after.host last := by
-    rw [sameHost]
-    exact .refl _ _
+  have quiet : (⟨.takeFailed6 notice.failure, clock, notice.delivered, notice.after⟩ : IpCallAt R MB).Goes last last :=
+    ⟨[], rfl, by rw [sameHost]; exact .refl _ _⟩
   exact ⟨last, ⟨first, .mk (.takeFailed6 calls.takeFailed6) quiet there⟩, there⟩
 
 theorem NativeNoticeBookRun.owedCalls {clock : U64} {records : List (NativeIpNotice R MB)}

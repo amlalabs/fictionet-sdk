@@ -21,16 +21,17 @@ variable {R MB : Usize} {call : IpCallAt R MB} {host done : StackDifftest.StackH
   {ip after : StackDriven.IpState R MB}
 
 theorem IpOwedKept.refused4 {now : U64} {cast : fictionet_interface_packets.LinkCast} {packet : Slice U8}
-    {why : Refused} (of : Refusing call cast packet why)
+    {why : Refused} (of : Refusing call host now cast packet why)
     (run : v4.refused (ipMem R MB) host now cast packet why = ok done) : IpOwedKept call host done :=
   IpAdmissionMade.kept (writing := .refused4 now cast packet why) of run fun reads => made_v4_refused ipMem_laws reads run
 
 theorem IpOwedKept.refused6 {now : U64} {cast : fictionet_interface_packets.LinkCast} {packet : Slice U8}
-    {why : Refused} (of : Refusing call cast packet why)
+    {why : Refused} (of : Refusing call host now cast packet why)
     (run : v6.refused (ipMem R MB) host now cast packet why = ok done) : IpOwedKept call host done :=
   IpAdmissionMade.kept (writing := .refused6 now cast packet why) of run fun reads => made_v6_refused ipMem_laws reads run
 
-theorem IpOwedKept.refused {now : U64} {why : _} (op : call.op = .refused why) (cut : IpClocksCut call.clock) (time : call.clock now)
+theorem IpOwedKept.refused {now : U64} {why : _} (op : call.op = .refused why) (mine : ip = call.before)
+    (asked : now = call.now) (cut : IpClocksCut call.clock) (time : call.clock now)
     (run : (ipTakes R MB).refused ip now why = ok after) : IpOwedKept call ip.host after.host := by
   dsimp only [ipTakes] at run
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at run
@@ -46,13 +47,13 @@ theorem IpOwedKept.refused {now : U64} {why : _} (op : call.op = .refused why) (
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     split at run
     · obtain ⟨_, refused, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact .refused6 (.inl ⟨why, datagram, op, reading, rfl, rfl⟩) refused
+      cases Library.ok_inj run; exact .refused6 ⟨mine ▸ asked ▸ ticked, .inl ⟨why, datagram, op, reading, rfl, rfl⟩⟩ refused
     · obtain ⟨_, refused, run⟩ := Library.bind_ok_inv run
-      cases Library.ok_inj run; exact .refused4 (.inl ⟨why, datagram, op, reading, rfl, rfl⟩) refused
+      cases Library.ok_inj run; exact .refused4 ⟨mine ▸ asked ▸ ticked, .inl ⟨why, datagram, op, reading, rfl, rfl⟩⟩ refused
 
 /-- `release`: the held datagram is let go, and refused if the layer above says so. -/
 theorem IpOwedKept.release {now : U64} {why : Option (Option Refused)} (op : call.op = .release why)
-    (mine : ip = call.before) (cut : IpClocksCut call.clock) (time : call.clock now)
+    (mine : ip = call.before) (asked : now = call.now) (cut : IpClocksCut call.clock) (time : call.clock now)
     (run : (ipTakes R MB).HoldsInst.release ip now why = ok after) : IpOwedKept call ip.host after.host := by
   dsimp only [ipTakes] at run
   unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release at run
@@ -70,8 +71,8 @@ theorem IpOwedKept.release {now : U64} {why : Option (Option Refused)} (op : cal
       refine (IpOwedQuiet.tick cut time ticked).kept.trans ?_
       rw [mine] at finding reading
       cases family : slot.key.version <;> simp only [family] at told
-      · exact .refused4 (.inr ⟨slot, op, finding, reading, rfl⟩) told
-      · exact .refused6 (.inr ⟨slot, op, finding, reading, rfl⟩) told
+      · exact .refused4 ⟨mine ▸ asked ▸ ticked, .inr ⟨slot, op, finding, reading, rfl⟩⟩ told
+      · exact .refused6 ⟨mine ▸ asked ▸ ticked, .inr ⟨slot, op, finding, reading, rfl⟩⟩ told
   · cases Library.ok_inj told; exact .refl _ _
 
 section Stack
@@ -109,7 +110,7 @@ theorem IpOwedKept.join4 {group : U32} {joined : Bool}
   split at run
   · obtain ⟨⟨_, _⟩, reported, run⟩ := Library.bind_ok_inv run
     rw [← (Library.ok_pair_inj run).2]
-    exact IpAdmissionMade.kept (writing := .igmpReport group) ⟨_, op⟩ ⟨_, reported⟩ fun reads => made_igmp_report ipMem_laws reads reported
+    exact IpAdmissionMade.kept (writing := .igmpReport group) ⟨_, _, op, mine ▸ listed⟩ ⟨_, reported⟩ fun reads => made_igmp_report ipMem_laws reads reported
   · rw [← (Library.ok_pair_inj run).2]; exact .refl _ _
 
 theorem IpOwedKept.leave4 {group : U32} {left : Bool}
@@ -122,7 +123,7 @@ theorem IpOwedKept.leave4 {group : U32} {left : Bool}
   split at run
   · obtain ⟨⟨_, _⟩, reported, run⟩ := Library.bind_ok_inv run
     rw [← (Library.ok_pair_inj run).2]
-    exact IpAdmissionMade.kept (writing := .igmpLeave group) ⟨_, op⟩ ⟨_, reported⟩ fun reads => made_igmp_leave ipMem_laws reads reported
+    exact IpAdmissionMade.kept (writing := .igmpLeave group) ⟨_, _, op, mine ▸ listed⟩ ⟨_, reported⟩ fun reads => made_igmp_leave ipMem_laws reads reported
   · rw [← (Library.ok_pair_inj run).2]; exact .refl _ _
 
 theorem IpOwedKept.join6 {group : U128} {joined : Bool}
@@ -135,7 +136,7 @@ theorem IpOwedKept.join6 {group : U128} {joined : Bool}
   split at run
   · obtain ⟨⟨_, _⟩, reported, run⟩ := Library.bind_ok_inv run
     rw [← (Library.ok_pair_inj run).2]
-    exact IpAdmissionMade.kept (writing := .mldReport group true) ⟨_, op⟩ ⟨_, reported⟩ fun reads => made_mld_report ipMem_laws reads reported
+    exact IpAdmissionMade.kept (writing := .mldReport group true) ⟨_, _, op, mine ▸ listed⟩ ⟨_, reported⟩ fun reads => made_mld_report ipMem_laws reads reported
   · rw [← (Library.ok_pair_inj run).2]; exact .refl _ _
 
 theorem IpOwedKept.leave6 {group : U128} {left : Bool}
@@ -148,26 +149,29 @@ theorem IpOwedKept.leave6 {group : U128} {left : Bool}
   split at run
   · obtain ⟨⟨_, _⟩, reported, run⟩ := Library.bind_ok_inv run
     rw [← (Library.ok_pair_inj run).2]
-    exact IpAdmissionMade.kept (writing := .mldReport group false) ⟨_, op⟩ ⟨_, reported⟩ fun reads => made_mld_report ipMem_laws reads reported
+    exact IpAdmissionMade.kept (writing := .mldReport group false) ⟨_, _, op, mine ▸ listed⟩ ⟨_, reported⟩ fun reads => made_mld_report ipMem_laws reads reported
   · rw [← (Library.ok_pair_inj run).2]; exact .refl _ _
 
 /-- A change of the settings that leaves `any_ip` and both default routers. -/
 private theorem IpOwedKept.config (host : StackDifftest.StackHost R MB) {config : Config}
+    (plain : call.op.Plain) (mine : host = call.before.host)
     (ends : { host with config := config } = call.after.host)
     (any : config.any_ip = host.config.any_ip) (gateway4 : config.gateway4 = host.config.gateway4)
     (gateway6 : config.gateway6 = host.config.gateway6) : IpOwedKept call host { host with config } :=
-  IpOwedQuiet.kept ⟨ends ▸ .returned host, rfl, rfl, rfl, fun family => by
+  IpOwedQuiet.kept ⟨by subst mine; rw [ends]; exact .whole plain, rfl, rfl, rfl, fun family => by
     cases family
     · exact ⟨any.symm, rfl, rfl, gateway4.symm⟩
     · exact ⟨any.symm, rfl, rfl, gateway6.symm⟩, .inl rfl, .inl rfl⟩
 
-theorem IpOwedKept.loopback {on : Bool} (ends : next.ip.host = call.after.host) (run : Stack.set_loopback before on = ok next) :
+theorem IpOwedKept.loopback {on : Bool} (plain : call.op.Plain) (mine : before.ip.host = call.before.host)
+    (ends : next.ip.host = call.after.host) (run : Stack.set_loopback before on = ok next) :
     IpOwedKept call before.ip.host next.ip.host := by
-  cases Library.ok_inj run; exact .config _ ends rfl rfl rfl
+  cases Library.ok_inj run; exact .config _ plain mine ends rfl rfl rfl
 
-theorem IpOwedKept.reassembly_timeout {time : U64} (ends : next.ip.host = call.after.host) (run : Stack.set_reassembly_timeout_ms before time = ok next) :
+theorem IpOwedKept.reassembly_timeout {time : U64} (plain : call.op.Plain)
+    (mine : before.ip.host = call.before.host) (ends : next.ip.host = call.after.host) (run : Stack.set_reassembly_timeout_ms before time = ok next) :
     IpOwedKept call before.ip.host next.ip.host := by
-  cases Library.ok_inj run; exact .config _ ends rfl rfl rfl
+  cases Library.ok_inj run; exact .config _ plain mine ends rfl rfl rfl
 
 end Stack
 

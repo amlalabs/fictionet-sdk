@@ -20,8 +20,9 @@ variable {R MB : Usize} {call : IpCallAt R MB} {host middle after : StackDifftes
 
 /-- What the host's reading allows can be used in the proof of a step. -/
 theorem IpOwedKept.withReads
-    (kept : IpAdmissionReads (ipMem R MB) host (ipAdmissionView host) → IpOwedKept call host after) :
-    IpOwedKept call host after :=
+    {checks : List IpOwedCheck}
+    (kept : IpAdmissionReads (ipMem R MB) host (ipAdmissionView host) → IpOwedKept call host after checks) :
+    IpOwedKept call host after checks :=
   fun book here time => kept here.reads book here time
 
 /-- Every IPv6 address that the host sends from before, it sends from after. -/
@@ -105,6 +106,7 @@ theorem EchoOwn6.still {packet : Slice U8} (own : EchoOwn6 host packet) (moved :
 
 /-- `v6::deliver`: an Echo is answered, the rest goes up or is dropped. -/
 theorem IpOwedKept.deliver6 (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now) (fresh : IpFresh6 host now)
+    {entered : StackEffect.StackIp R MB} (enters : Entered6 call now entered) (mine : host = entered.host)
     {header : fictionet_proto_ip.ipv6.Packet} {link : fictionet_interface_packets.LinkCast}
     {packet : Slice U8} {group : Bool} {said : _} (op : call.op = .arrive (.Packet (.Ipv6 packet group)) said)
     (own : EchoOwn6 host packet) {answer : _}
@@ -125,20 +127,24 @@ theorem IpOwedKept.deliver6 (cut : IpClocksCut call.clock) {now : U64} (time : c
   swap
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     exact .last run (.refl _ _)
-  have answered {start : StackDifftest.StackHost R MB} {clock : U64} (own : EchoOwn6 start packet)
+  have answered {settled start : StackDifftest.StackHost R MB} {clock : U64} (own : EchoOwn6 start packet)
+      (settles : Settled (fun host => host.icmp.len >= host.icmp.count) host now settled)
+      (ticked : Host.tick (ipMem R MB) settled now = ok (clock, start))
       (run : v6.icmp (ipMem R MB) start clock false packet = ok (answer, after)) : IpOwedKept call start after :=
-    IpAdmissionMade.kept (writing := .echo6 clock false packet) ⟨rfl, group, said, op⟩ ⟨_, run⟩ fun reads => made_v6_icmp_own ipMem_laws reads own run
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+    IpAdmissionMade.kept (writing := .echo6 clock false packet) ⟨rfl, ⟨now, entered, settled, enters, mine ▸ settles, ticked⟩, group, said, op⟩ ⟨_, run⟩ fun reads => made_v6_icmp_own ipMem_laws reads own run
+  rcases branch_inv run with ⟨full, run⟩ | ⟨free, run⟩
   · obtain ⟨settled, settling, run⟩ := Library.bind_ok_inv run
     have moved := IpMoved6.settle fresh settling
-    refine (IpOwedKept.settle (.inr (.inl ⟨packet, group, said, op⟩)) cut time settling).trans ?_
-    rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+    refine (IpOwedKept.settle (mine ▸ .arrive6 ⟨packet, group, said, op⟩ enters) cut time settling).trans ?_
+    rcases branch_inv run with ⟨_, run⟩ | ⟨freed, run⟩
     · exact .last run (.refl _ _)
     obtain ⟨⟨clock, _⟩, ticked, run⟩ := Library.bind_ok_inv run
     exact (IpOwedQuiet.tick cut time ticked).kept.trans
-      (answered (clock := clock) (own.still (moved.trans (.tick moved.fresh ticked)).still) run)
+      (answered (clock := clock) (own.still (moved.trans (.tick moved.fresh ticked)).still)
+        (.inl ⟨full, settling, freed⟩) ticked run)
   · obtain ⟨⟨clock, _⟩, ticked, run⟩ := Library.bind_ok_inv run
-    exact (IpOwedQuiet.tick cut time ticked).kept.trans (answered (clock := clock) (own.still (IpMoved6.tick fresh ticked).still) run)
+    exact (IpOwedQuiet.tick cut time ticked).kept.trans (answered (clock := clock) (own.still (IpMoved6.tick fresh ticked).still)
+      (.inr ⟨free, rfl⟩) ticked run)
 
 /-- An IPv6 Parameter Problem, or none. -/
 theorem IpOwedKept.parameter6 {now : U64} {link : fictionet_interface_packets.LinkCast} {packet : Slice U8}
@@ -156,7 +162,7 @@ def WholeNamed6 (ip : StackEffect.StackIp R MB) (slot : Usize) (destination : U1
       whole = ok (.Ok header) → header.destination = destination
 
 /-- `v6::reassembled`: the whole packet is held for its transport, or answered here. -/
-theorem IpOwedKept.reassembled6 {now : U64} {slot : Usize} {destination : U128}
+theorem IpOwedKept.reassembled6 {now : U64} {slot : Usize} {destination : U128} (clocked : now = ip.host.now)
     (joins : ∀ cast packet, Unit6 ip.reasm slot cast packet → Joined6 call ip.host cast packet)
     (named : WholeNamed6 ip slot destination)
     (own : v6.multicast destination = ok false → (ipAdmissionView ip.host).sends6 destination = true) {answer : _}
@@ -191,7 +197,7 @@ theorem IpOwedKept.reassembled6 {now : U64} {slot : Usize} {destination : U128}
     obtain ⟨problem, posing, answered⟩ := Library.bind_ok_inv answered
     cases problem with
     | none => exact nothing answered
-    | some problem => exact .parameter6 ⟨.inr joined6, refusal, parse, posing⟩ answered
+    | some problem => exact .parameter6 ⟨.inr ⟨joined6, clocked⟩, refusal, parse, posing⟩ answered
   | Ok header =>
     have goes : header.destination = destination :=
       named found unit back code joined packet header finding reading joining packing parse

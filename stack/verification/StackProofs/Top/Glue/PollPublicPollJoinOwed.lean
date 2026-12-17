@@ -28,7 +28,7 @@ theorem IpOwedBook.At.quiet {R MB : Usize} {book : IpOwedBook} {host after : Sta
 /-- A native call that leaves the ring and every setting leaves the book of the owed messages. -/
 theorem PublicOwedAt.quiet {ip after : StackDriven.IpState p.R p.MB} {l more : List IpNativeRoutedEv}
     {point : IpOwedPoint p.R p.MB} {op : IpOp} {now : U64} (owed : PublicOwedAt ip l point)
-    (native : IpNativeCall op now ip after)
+    (plain : op.Plain) (native : IpNativeCall op now ip after)
     (settings : ∀ family, (ipAdmissionView ip.host).SameSettings family (ipAdmissionView after.host))
     (moved : after.host.now = ip.host.now ∨ IpCallClock now ip.host.now after.host.now)
     (redirect : IpLayerHost.redirOf after.host = IpLayerHost.redirOf ip.host ∨ IpLayerHost.redirOf after.host = none)
@@ -38,7 +38,8 @@ theorem PublicOwedAt.quiet {ip after : StackDriven.IpState p.R p.MB} {l more : L
   obtain ⟨at_, book⟩ := point
   obtain ⟨rfl, here, sent⟩ := owed
   have still := here.quiet settings ring len4 len6
-  refine ⟨⟨after, book⟩, ⟨_, .call (call := ⟨op, now, _, after⟩) ⟨native, .one (.quiet (.returned _) settings moved redirect) still.ring, still⟩ (.none _ _)⟩, rfl, still, ?_⟩
+  refine ⟨⟨after, book⟩, ⟨_, .call (call := ⟨op, now, _, after⟩) ⟨native, ⟨[], IpOp.Plain.checks plain,
+    .one (.quiet (.whole plain) settings moved redirect) still.ring⟩, still⟩ (.none _ _)⟩, rfl, still, ?_⟩
   change book.sent = (l ++ more).flatMap ipOwedOutputsOf
   rw [List.flatMap_append, show more.flatMap ipOwedOutputsOf = [] from silent, List.append_nil]
   exact sent
@@ -46,12 +47,12 @@ theorem PublicOwedAt.quiet {ip after : StackDriven.IpState p.R p.MB} {l more : L
 /-- A call that leaves the whole host. -/
 theorem PublicOwedOutputs.sameHost {m : PublicModel p} {ip after : StackDriven.IpState p.R p.MB}
     {l : List IpNativeRoutedEv} {op : IpOp} {now : U64} (owed : PublicOwedOutputs m ip l)
-    (native : IpNativeCall op now ip after)
-    (host : after.host = ip.host) : PublicOwedOutputs m after l := by
-  obtain ⟨point, goesOn, at_⟩ := owed
-  obtain ⟨next, more, done⟩ := at_.quiet (more := []) native (by rw [host]; exact fun family => .refl family _)
-    (.inl (by rw [host])) (.inl (by rw [host])) (by rw [host]) (by rw [host]) (by rw [host]) rfl
-  exact ⟨next, goesOn.trans more, by rwa [List.append_nil] at done⟩
+    (native : IpNativeCall op now ip after) (host : after.host = ip.host)
+    (none : (⟨op, now, ip, after⟩ : IpCallAt p.R p.MB).Checks [] := by exact rfl) : PublicOwedOutputs m after l := by
+  obtain ⟨⟨_, book⟩, goesOn, rfl, here, sent⟩ := owed
+  have there : book.At after.host := by rw [host]; exact here
+  exact ⟨⟨after, book⟩, goesOn.trans ⟨_, .call (call := ⟨op, now, _, after⟩)
+    ⟨native, ⟨[], none, by rw [host]; exact .refl _ _⟩, there⟩ (.none _ _)⟩, rfl, there, sent⟩
 
 /-- `deferred_for` starts with the write of `deferred`. Made again, that write changes nothing. -/
 theorem ip_deferred_for_after_deferred {R MB : Usize} {ip after : StackDriven.IpState R MB} {now : U64}

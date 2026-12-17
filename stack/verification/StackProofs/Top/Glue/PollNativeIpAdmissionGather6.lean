@@ -169,12 +169,15 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut call.clock) {now : U64} (time : ca
       · rw [same]; exact fresh
   obtain ⟨stop, stopping, run⟩ := Library.bind_ok_inv run
   obtain ⟨expired, expiring, run⟩ := Library.bind_ok_inv run
-  refine (IpOwedKept.expire_key cut first (by obtain ⟨_, _, _, rfl⟩ := entered; rfl)
-    (.inr ⟨packet, group, said, header, at_, fragment, op, parse, finding, rfl⟩) expiring).trans ?_
+  have settles : call.op.Settles := .inr (.inl ⟨packet, group, said, op⟩)
+  have same : ip.reasm = call.before.reasm := by obtain ⟨_, _, _, rfl⟩ := entered; rfl
+  refine (IpOwedKept.expire_key settles cut first (fun _ _ finds active over cutting => by
+    rw [same] at finds active over ⊢
+    exact .arrived6 op entered parse finding choice finds active over cutting) expiring).trans ?_
   obtain ⟨⟨slot, opened⟩, opening, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨some, run⟩
   · exact .lastIp run (.refl _ _)
-  have moved := (IpOwedQuiet.clock (call := call) expired.host first).kept
+  have moved := (IpOwedQuiet.clock (call := call) settles expired.host first).kept
   obtain ⟨⟨fits, placed⟩, placing, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, overlaps, run⟩ := Library.bind_ok_inv run
   cases fits with
@@ -220,7 +223,7 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut call.clock) {now : U64} (time : ca
         header at_ slot := ⟨fragment, expired, opened, placed, ended, marked, kept, clock, start, stop, after, data, code,
       finding, starting, aftering, slicing, fits, stopping, choice, ⟨expiring, opening⟩, some, placing, ending, coding,
       marking, keeping, completing, rfl⟩
-    refine moved.trans (.reassembled6 (now := clock) (fun cast unit unit6 => ⟨packet, group, said, now, ip, link, header, at_, _, slot,
+    refine moved.trans (.reassembled6 (now := clock) rfl (fun cast unit unit6 => ⟨packet, group, said, now, ip, link, header, at_, _, slot,
       op, entered, framed, parse, tail, path, unit6, rfl⟩) (whole _ slot path) ?_ run)
     intro unicast
     have still : SendsStill6 ip.host { expired.host with now := clock } := by
@@ -308,22 +311,22 @@ theorem IpOwedKept.arrive6 (cut : IpClocksCut call.clock) {now : U64} (time : ca
     case h_4 at_ tail => exact .gather6 cut time fresh entered op framed parse tail own (fun middle slot => whole header at_ middle slot parse tail) run
     all_goals
       obtain ⟨⟨_, other⟩, delivered, run⟩ := Library.bind_ok_inv run
-      exact .lastIp run (.deliver6 cut time fresh op echo delivered)
+      exact .lastIp run (.deliver6 cut time fresh entered rfl op echo delivered)
   | Err refusal =>
     obtain ⟨problem, posing, run⟩ := Library.bind_ok_inv last
     cases problem with
     | none => exact .lastIp run (.refl _ _)
     | some problem =>
-    rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+    rcases branch_inv run with ⟨full, run⟩ | ⟨free, run⟩
     · obtain ⟨settled, settling, run⟩ := Library.bind_ok_inv run
-      refine (IpOwedKept.settle (.inr (.inl ⟨packet, group, said, op⟩)) cut time settling).trans ?_
-      rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+      refine (IpOwedKept.settle (.arrive6 ⟨packet, group, said, op⟩ entered) cut time settling).trans ?_
+      rcases branch_inv run with ⟨_, run⟩ | ⟨freed, run⟩
       · exact .lastIp run (.refl _ _)
       obtain ⟨⟨_, _⟩, ticked, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
-      exact (IpOwedQuiet.tick cut time ticked).kept.trans (.lastIp run (.parameter6 ⟨.inl ⟨group, said, op, framed⟩, refusal, parse, posing⟩ told))
+      exact (IpOwedQuiet.tick cut time ticked).kept.trans (.lastIp run (.parameter6 ⟨.inl ⟨⟨now, ip, _, entered, .inl ⟨full, settling, freed⟩, ticked⟩, group, said, op, framed⟩, refusal, parse, posing⟩ told))
     · obtain ⟨⟨_, _⟩, ticked, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
-      exact (IpOwedQuiet.tick cut time ticked).kept.trans (.lastIp run (.parameter6 ⟨.inl ⟨group, said, op, framed⟩, refusal, parse, posing⟩ told))
+      exact (IpOwedQuiet.tick cut time ticked).kept.trans (.lastIp run (.parameter6 ⟨.inl ⟨⟨now, ip, _, entered, .inr ⟨free, rfl⟩, ticked⟩, group, said, op, framed⟩, refusal, parse, posing⟩ told))
 
 end StackGlue.Poll

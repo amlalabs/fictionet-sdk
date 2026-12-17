@@ -101,7 +101,7 @@ theorem IpOwedKept.revalidate {now : U64} {family : reasm.Version}
     (settings : ∀ other, other ≠ family → (ipAdmissionView host).SameSettings other (ipAdmissionView changed))
     (fits4 : changed.v4_len.val ≤ 4) (fits6 : changed.v6_len.val ≤ 4)
     (run : Host.revalidate_owed (ipMem R MB) changed now family = ok after) :
-    IpOwedKept call host after := by
+    IpOwedKept call host after [.family family] := by
   intro book here now_
   have owed : Owes (ipMem R MB) changed.icmp ((book.pending.map fun entry => (entry, entry.frame)).map Prod.snd) := by
     rw [same, List.map_map]; exact here.ring
@@ -124,7 +124,8 @@ theorem IpOwedKept.revalidate_none {now : U64} {family : reasm.Version}
     (moved : call.clock host.now → call.clock after.now) (same : after.icmp = host.icmp)
     (none : after.icmp.len = 0#usize)
     (settings : ∀ other, other ≠ family → (ipAdmissionView host).SameSettings other (ipAdmissionView after))
-    (fits4 : after.v4_len.val ≤ 4) (fits6 : after.v6_len.val ≤ 4) : IpOwedKept call host after := by
+    (fits4 : after.v4_len.val ≤ 4) (fits6 : after.v6_len.val ≤ 4) :
+    IpOwedKept call host after [.family family] := by
   intro book here now_
   have empty : book.pending = [] := by
     have len := here.ring.frames_len

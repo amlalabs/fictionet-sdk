@@ -108,9 +108,11 @@ private theorem hold6_fits {deprecated : Bool} (fits : host.v6_len.val ≤ 4)
 configured ones that the link allows; every owed IPv6 message is checked again. -/
 theorem IpOwedKept.apply6 {now : U64}
     (asked : fictionet_core.layer.call_time call.now = ok now) (starts : ReportStart call ip.host) {six : Configured6}
-    (report : SixReported ip.host.six call.op six) (ends : done.host = call.after.host)
+    (report : SixReported ip.host.six call.op six true) (ends : done.host = call.after.host)
     (run : Ip.apply6 (ipMem R MB) { ip with host := { ip.host with six := six } } now = ok done) :
-    IpOwedKept call ip.host done.host := by
+    IpOwedKept call ip.host done.host [.family .V6] := by
+  refine fun book here_ => (?_ : IpOwedKept call ip.host done.host [.family .V6]) book here_
+  have fits4_ := here_.fits4
   unfold Ip.apply6 at run
   obtain ⟨preferred, prefers, run⟩ := Library.bind_ok_inv run
   obtain ⟨installed, installs, run⟩ := Library.bind_ok_inv run
@@ -121,14 +123,18 @@ theorem IpOwedKept.apply6 {now : U64}
   have chosen : gateway = if installed.six.gateway != 0#u128 then installed.six.gateway else installed.six.router := by
     split at choice <;> rename_i is <;> rw [← Library.ok_inj choice] <;> simp only [is, ↓reduceIte, Bool.false_eq_true]
   obtain ⟨checked, checking, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨changes, counting, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   have frame : installed = { ip.host with six := six, v6 := installed.v6, v6_len := installed.v6_len } := by
     rw [second, first]
-  refine IpOwedKept.trans (middle := checked) ?_
-    (IpOwedQuiet.returned (host := checked) ends rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).kept
-  intro book here now_
-  have fits4 : installed.v4_len.val ≤ 4 := by rw [frame]; exact here.fits4
+  have counted {changed : StackDifftest.StackHost R MB} (last : IpOwedRecheck call .V6 ip.host changed checked now) :
+      IpOwedKept call checked { checked with six := { checked.six with changes := changes } } :=
+    have same : { checked with six := { checked.six with changes := changes } } = call.after.host := ends
+    have stage : IpOwedPause call checked { checked with six := { checked.six with changes := changes } } :=
+      same.symm ▸ .counted last (Library.ok_inj counting) same
+    (IpOwedQuiet.of_fields stage (.inl rfl) (.inl rfl)
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).kept
+  have fits4 : installed.v4_len.val ≤ 4 := by rw [frame]; exact fits4_
   let changed : StackDifftest.StackHost R MB := { installed with
     config := { installed.config with gateway6 := gateway }
     last6 := (0#u128, 0#u128, none)
@@ -145,11 +151,11 @@ theorem IpOwedKept.apply6 {now : U64}
   have clock : changed.now = ip.host.now := by simp only [changed]; rw [frame]
   have moved (here : call.clock ip.host.now) : call.clock changed.now := by rw [clock]; exact here
   rcases branch_inv checking with ⟨_, checking⟩ | ⟨empty, checking⟩
-  · exact IpOwedKept.revalidate (changed := changed) (.reported starts asked report applied (.inl checking)) moved ring
-      settings fits4 fits checking book here now_
+  · exact IpOwedKept.andThen (IpOwedKept.revalidate (changed := changed) (.reported starts asked report applied (.inl checking)) moved ring
+      settings fits4 fits checking) (counted (.reported starts asked report applied (.inl checking)))
   · have none : changed.icmp.len = 0#usize := UScalar.eq_of_val_eq (by simpa using empty)
     cases Library.ok_inj checking
-    exact IpOwedKept.revalidate_none (after := changed) (.reported starts asked report applied (.inr ⟨none, rfl⟩))
-      moved ring none settings fits4 fits book here now_
+    exact IpOwedKept.andThen (IpOwedKept.revalidate_none (after := changed) (.reported starts asked report applied (.inr ⟨none, rfl⟩))
+      moved ring none settings fits4 fits) (counted (.reported starts asked report applied (.inr ⟨none, rfl⟩)))
 
 end StackGlue.Poll

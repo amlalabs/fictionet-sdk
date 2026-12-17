@@ -20,12 +20,17 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- One step of the run of `call`, with the run before it and the run after it. -/
-structure IpOwedWithin (call : IpCallAt R MB) (start finish : StackDifftest.StackHost R MB) (book next : IpOwedBook)
-    (host after : StackDifftest.StackHost R MB) (here there : IpOwedBook) : Prop where
-  before : IpOwedRun call start book host here
-  step : IpOwedStep call host here after there
-  rest : IpOwedRun call after there finish next
+/-- One step of a run that makes the checks `checks`, with the run before it and the run after it. -/
+structure IpOwedPart (call : IpCallAt R MB) (checks : List IpOwedCheck) (start finish : StackDifftest.StackHost R MB)
+    (book next : IpOwedBook) (host after : StackDifftest.StackHost R MB) (here there : IpOwedBook) : Prop where
+  parts : ∃ earlier now later, checks = earlier ++ (now ++ later) ∧ IpOwedRun call start book host here earlier ∧
+    IpOwedStep call host here after there now ∧ IpOwedRun call after there finish next later
+
+/-- One step of the run of `call`, with the run before it and the run after it. The whole run makes
+every check and Redirect of the call, in the native order, and no other. -/
+def IpOwedWithin (call : IpCallAt R MB) (start finish : StackDifftest.StackHost R MB) (book next : IpOwedBook)
+    (host after : StackDifftest.StackHost R MB) (here there : IpOwedBook) : Prop :=
+  ∃ checks, call.Checks checks ∧ IpOwedPart call checks start finish book next host after here there
 
 /-- That step made the message of `entry`, and gave it its number. Its writer ran on the host the
 call had then, at the clock the entry has, and the ring the literal run returned is the ring before
@@ -60,6 +65,7 @@ private theorem Same.madeAt {one two : IpOwedEntry} (same : Same one two) {call 
   rwa [← id, ← writer, ← at_, ← frame]
 
 variable {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB} {book next : IpOwedBook}
+  {checks : List IpOwedCheck}
 
 /-- Each message after a step is one from before, or new and made by it. -/
 private def Made (call : IpCallAt R MB) (host after : StackDifftest.StackHost R MB) (book next : IpOwedBook) : Prop :=
@@ -83,7 +89,7 @@ private theorem redirect_same {view : IpAdmissionView} {clock : U64} {gives : Ip
   unfold IpOwedEntry.redirect
   split <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
-private theorem IpOwedStep.births_made (step : IpOwedStep call host book after next) : Made call host after book next := by
+private theorem IpOwedStep.births_made (step : IpOwedStep call host book after next checks) : Made call host after book next := by
   have kept {left : List IpOwedLeft} {pending : List IpOwedEntry} {births : Nat} {entry : IpOwedEntry}
       (here : entry ∈ (IpOwedBook.mk births left pending).entries) : (∃ gone ∈ left, gone.entry = entry) ∨ entry ∈ pending :=
     (List.mem_append.mp here).imp List.mem_map.mp id
@@ -91,7 +97,7 @@ private theorem IpOwedStep.births_made (step : IpOwedStep call host book after n
     List.mem_append_left _ (List.mem_map.mpr ⟨gone, here, rfl⟩)
   have inPending {entry : IpOwedEntry} (here : entry ∈ book.pending) : entry ∈ book.entries := List.mem_append_right _ here
   cases step with
-  | quiet => exact made_of_old rfl fun entry here => ⟨entry, here, .refl _⟩
+  | quiet | ignored => exact made_of_old rfl fun entry here => ⟨entry, here, .refl _⟩
   | @made _ _ writing frame of ran held appended settings passes =>
     refine ⟨Nat.le_succ _, fun entry here => ?_⟩
     rcases kept here with ⟨gone, at_, rfl⟩ | here
@@ -116,7 +122,7 @@ private theorem IpOwedStep.births_made (step : IpOwedStep call host book after n
     · exact ⟨_, inLeft at_, .refl _⟩
     · obtain ⟨old, at_, rfl⟩ := List.mem_map.mp here
       exact ⟨old, inPending at_, redirect_same old⟩
-  | sent oldest | unsent _ oldest =>
+  | sent oldest | unsent _ _ oldest =>
     refine made_of_old rfl fun entry here => ?_
     rcases kept here with ⟨gone, at_, rfl⟩ | here
     · rcases List.mem_append.mp at_ with at_ | at_
@@ -124,7 +130,7 @@ private theorem IpOwedStep.births_made (step : IpOwedStep call host book after n
       · obtain rfl := List.mem_singleton.mp at_
         exact ⟨_, inPending (by rw [oldest]; exact List.mem_cons_self ..), .refl _⟩
     · exact ⟨_, inPending (by rw [oldest]; exact List.mem_cons_of_mem _ here), .refl _⟩
-  | outgrown _ _ lost rest pending =>
+  | outgrown _ _ _ lost rest pending =>
     refine made_of_old rfl fun entry here => ?_
     rcases kept here with ⟨gone, at_, rfl⟩ | here
     · rcases List.mem_append.mp at_ with at_ | at_
@@ -141,10 +147,19 @@ private theorem IpOwedStep.births_made (step : IpOwedStep call host book after n
         exact ⟨old, inPending (List.mem_filter.mp was).1, .refl _⟩
     · exact ⟨_, inPending (List.mem_filter.mp here).1, .refl _⟩
 
+/-- A part of the rest of a run is a part of the run. -/
+private theorem IpOwedPart.behind {middle host' after' : StackDifftest.StackHost R MB} {between here there : IpOwedBook}
+    {more : List IpOwedCheck} (part : IpOwedPart call more middle after between next host' after' here there)
+    (first : IpOwedStep call host book middle between checks)
+    (ring : Owes (ipMem R MB) middle.icmp (between.pending.map (·.frame))) :
+    IpOwedPart call (checks ++ more) host after book next host' after' here there := by
+  obtain ⟨earlier, now, later, rfl, before, step, rest⟩ := part
+  exact ⟨checks ++ earlier, now, later, by rw [List.append_assoc], .step first ring before, step, rest⟩
+
 /-- A run of one call: each message after it is one from before, or one step within it made it. -/
-private theorem IpOwedRun.made (run : IpOwedRun call host book after next) : book.births ≤ next.births ∧
+private theorem IpOwedRun.made (run : IpOwedRun call host book after next checks) : book.births ≤ next.births ∧
     ∀ entry ∈ next.entries, (∃ old ∈ book.entries, Same old entry) ∨ ∃ at_ to_ here there,
-      IpOwedWithin call host after book next at_ to_ here there ∧ entry.MadeAt call at_ to_ here there := by
+      IpOwedPart call checks host after book next at_ to_ here there ∧ entry.MadeAt call at_ to_ here there := by
   induction run with
   | refl => exact ⟨le_rfl, fun entry here => .inl ⟨entry, here, .refl _⟩⟩
   | step first ring rest ih =>
@@ -154,21 +169,21 @@ private theorem IpOwedRun.made (run : IpOwedRun call host book after next) : boo
     rcases two entry here with ⟨old, at_, same⟩ | ⟨_, _, _, _, within, made⟩
     · rcases one old at_ with ⟨older, at_, was⟩ | made
       · exact .inl ⟨older, at_, was.trans same⟩
-      · exact .inr ⟨_, _, _, _, ⟨.refl _ _, first, rest⟩, same.madeAt made⟩
-    · exact .inr ⟨_, _, _, _, ⟨.step first ring within.before, within.step, within.rest⟩, made⟩
+      · exact .inr ⟨_, _, _, _, ⟨[], _, _, rfl, .refl _ _, first, rest⟩, same.madeAt made⟩
+    · exact .inr ⟨_, _, _, _, within.behind first ring, made⟩
 
 /-- A run of one call: each message that left stands in the book at the place where one step within
 the call put it, and left by that call. -/
-private theorem IpOwedRun.left_at (run : IpOwedRun call host book after next) :
+private theorem IpOwedRun.left_at (run : IpOwedRun call host book after next checks) :
     book.left.length ≤ next.left.length ∧ (∀ (k : Nat) (gone : IpOwedLeft), book.left[k]? = some gone → next.left[k]? = some gone) ∧
     ∀ (k : Nat) (gone : IpOwedLeft), next.left[k]? = some gone → book.left.length ≤ k → ∃ at_ to_ here there,
-      IpOwedWithin call host after book next at_ to_ here there ∧
+      IpOwedPart call checks host after book next at_ to_ here there ∧
         here.left.length ≤ k ∧ there.left[k]? = some gone ∧ gone.By call := by
   induction run with
   | refl host book =>
     exact ⟨le_rfl, fun _ _ => id, fun k gone here past => by
       rw [List.getElem?_eq_none past] at here; cases here⟩
-  | @step _ _ _ book middle _ first ring rest ih =>
+  | @step _ _ _ book middle _ _ _ first ring rest ih =>
     obtain ⟨more, is_, each⟩ := first.left_by
     obtain ⟨longer, keeps, all⟩ := ih
     have length : book.left.length ≤ middle.left.length := by rw [is_, List.length_append]; omega
@@ -179,11 +194,30 @@ private theorem IpOwedRun.left_at (run : IpOwedRun call host book after next) :
     by_cases inside : k < middle.left.length
     · obtain ⟨gone', was⟩ : ∃ gone', middle.left[k]? = some gone' := ⟨_, List.getElem?_eq_getElem inside⟩
       obtain rfl := Option.some.inj ((keeps k gone' was).symm.trans here)
-      refine ⟨_, _, _, _, ⟨.refl _ _, first, rest⟩, past, was, each _ ?_⟩
+      refine ⟨_, _, _, _, ⟨[], _, _, rfl, .refl _ _, first, rest⟩, past, was, each _ ?_⟩
       rw [is_, List.getElem?_append_right past] at was
       exact List.mem_of_getElem? was
     · obtain ⟨_, _, _, _, within, begin_, there, by_⟩ := all k gone here (not_lt.mp inside)
-      exact ⟨_, _, _, _, ⟨.step first ring within.before, within.step, within.rest⟩, begin_, there, by_⟩
+      exact ⟨_, _, _, _, within.behind first ring, begin_, there, by_⟩
+
+private theorem IpCallAt.Goes.made (goes : call.Goes book next) : book.births ≤ next.births ∧
+    ∀ entry ∈ next.entries, (∃ old ∈ book.entries, Same old entry) ∨ ∃ at_ to_ here there,
+      IpOwedWithin call call.before.host call.after.host book next at_ to_ here there ∧
+        entry.MadeAt call at_ to_ here there := by
+  obtain ⟨checks, all, run⟩ := goes
+  exact ⟨run.made.1, fun entry here => (run.made.2 entry here).imp id fun ⟨a, b, c, d, part, made⟩ =>
+    ⟨a, b, c, d, ⟨checks, all, part⟩, made⟩⟩
+
+private theorem IpCallAt.Goes.left_at (goes : call.Goes book next) :
+    book.left.length ≤ next.left.length ∧
+      (∀ (k : Nat) (gone : IpOwedLeft), book.left[k]? = some gone → next.left[k]? = some gone) ∧
+      ∀ (k : Nat) (gone : IpOwedLeft), next.left[k]? = some gone → book.left.length ≤ k → ∃ at_ to_ here there,
+        IpOwedWithin call call.before.host call.after.host book next at_ to_ here there ∧
+          here.left.length ≤ k ∧ there.left[k]? = some gone ∧ gone.By call := by
+  obtain ⟨checks, all, run⟩ := goes
+  exact ⟨run.left_at.1, run.left_at.2.1, fun k gone here past =>
+    let ⟨a, b, c, d, part, rest⟩ := run.left_at.2.2 k gone here past
+    ⟨a, b, c, d, ⟨checks, all, part⟩, rest⟩⟩
 
 /-- One call of a run, with the book before it and the book after it. -/
 structure IpOwedRow (R MB : Usize) where
@@ -273,8 +307,9 @@ theorem IpOwedRows.made (run : IpOwedRows rows ip book last next) (here : book.A
     have below := List.mem_range.mp (here.names.mem_iff.mp named)
     rw [same.1] at below
     omega
-  · have low := within.before.made.1
-    have high := within.rest.made.1
+  · obtain ⟨_, _, _, _, _, _, before, _, rest⟩ := id within
+    have low := before.made.1
+    have high := rest.made.1
     have id := made.1
     have one := made.2.1
     refine ⟨index, row, ⟨read, by simp only; omega, by simp only; omega, fun j other there a b =>
@@ -309,8 +344,9 @@ theorem IpOwedRows.left (run : IpOwedRows rows ip book last next) :
         exact ⟨index + 1, row, at_, found⟩
   intro k gone here past
   obtain ⟨index, row, read, host, after, was, is_, within, begin_, there, by_⟩ := whole.2 k gone here past
-  have low := within.before.left_at.1
-  have high := within.rest.left_at.1
+  obtain ⟨_, _, _, _, _, _, before, _, rest⟩ := id within
+  have low := before.left_at.1
+  have high := rest.left_at.1
   have inside := (List.getElem?_eq_some_iff.mp there).1
   exact ⟨index, row, ⟨read, by simp only; omega, by simp only; omega, fun j other at_ a b =>
     single _ _ _ _ _ at_ read a b (by omega) (by omega)⟩, host, after, was, is_, within, begin_, there, by_⟩

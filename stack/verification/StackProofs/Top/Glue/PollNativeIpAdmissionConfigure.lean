@@ -49,7 +49,11 @@ theorem native_configure6_recheck_stages {before after : StackEffect.StackIp R M
     {addresses : Slice Cidr6} {gateway : U128}
     (run : Ip.configure6 (ipMem R MB) before now addresses gateway = ok after) :
     ∃ stages : Configure6OwedStages before after now addresses gateway,
-      NativeConfigure6Recheck before after now stages.routed := by
+      NativeConfigure6Recheck before after now stages.routed ∧
+      ∃ checked, (Host.revalidate_owed (ipMem R MB) stages.routed now .V6 = ok checked ∨
+          (stages.routed.icmp.len = 0#usize ∧ checked = stages.routed)) ∧
+        after.host = { checked with six := { checked.six with
+          changes := core.num.U64.wrapping_add checked.six.changes 1#u64 } } := by
   unfold Ip.configure6 at run
   obtain ⟨⟨six, places⟩, copy, run⟩ := Library.bind_ok_inv run
   unfold Ip.apply6 at run
@@ -62,7 +66,7 @@ theorem native_configure6_recheck_stages {before after : StackEffect.StackIp R M
   have chosen : gateway6 = if installed.six.gateway != 0#u128 then installed.six.gateway else installed.six.router := by
     split at choice <;> rename_i is <;> rw [← Library.ok_inj choice] <;> simp only [is, ↓reduceIte, Bool.false_eq_true]
   obtain ⟨rechecked, recheck, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, returned⟩ := Library.bind_ok_inv run
+  obtain ⟨_, counting, returned⟩ := Library.bind_ok_inv run
   have afterEq := (Library.ok_inj returned).symm
   let routed : StackDifftest.StackHost R MB := { installed with
     config := { installed.config with gateway6 := gateway6 },
@@ -108,14 +112,23 @@ theorem native_configure6_recheck_stages {before after : StackEffect.StackIp R M
         rw [← ring] at ran
         rw [route] at ran
         exact ran }
-  rw [route] at facts
-  exact ⟨stages, facts⟩
+  have last : Host.revalidate_owed (ipMem R MB) routed now .V6 = ok rechecked ∨
+      (routed.icmp.len = 0#usize ∧ rechecked = routed) := by
+    split at recheck
+    · exact .inl recheck
+    · rename_i empty
+      exact .inr ⟨UScalar.eq_of_val_eq (by simpa using empty), (Library.ok_inj recheck).symm⟩
+  have counted : after.host = { rechecked with six := { rechecked.six with
+      changes := core.num.U64.wrapping_add rechecked.six.changes 1#u64 } } := by
+    rw [afterEq, ← Library.ok_inj counting]
+  rw [route] at facts last
+  exact ⟨stages, facts, rechecked, last, counted⟩
 
 theorem native_configure6_recheck {before after : StackEffect.StackIp R MB} {now : U64}
     {addresses : Slice Cidr6} {gateway : U128}
     (run : Ip.configure6 (ipMem R MB) before now addresses gateway = ok after) :
     ∃ routed, NativeConfigure6Recheck before after now routed := by
-  obtain ⟨stages, facts⟩ := native_configure6_recheck_stages run
+  obtain ⟨stages, facts, _⟩ := native_configure6_recheck_stages run
   exact ⟨stages.routed, facts⟩
 
 

@@ -53,18 +53,20 @@ theorem IpOwedKept.lower_progress (run : (ipTakes R MB).LayerInst.lower_progress
   · cases Library.ok_inj (same.symm.trans run); exact .refl _ _
   · cases Library.ok_inj (cleared.symm.trans run); exact .refl _ _
 
-theorem IpOwedKept.acquiring {enabled : Bool} (ends : after.host = call.after.host)
+theorem IpOwedKept.acquiring {enabled : Bool} (plain : call.op.Plain) (mine : ip.host = call.before.host)
+    (ends : after.host = call.after.host)
     (run : Ip.set_acquiring4 (ipMem R MB) ip enabled = ok after) :
     IpOwedKept call ip.host after.host := by
   unfold Ip.set_acquiring4 at run
   split at run <;> cases Library.ok_inj run <;>
-    exact IpOwedQuiet.kept (.returned (host := ip.host) ends rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+    exact IpOwedQuiet.kept (.whole (host := ip.host) plain mine ends rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
 
 /-- `want`: the host only notes when the sender can try again. -/
-theorem IpOwedKept.want {now : U64} {request : IpSend U32 Unit} (ends : after.host = call.after.host)
+theorem IpOwedKept.want {now : U64} {request : IpSend U32 Unit} (plain : call.op.Plain)
+    (mine : ip.host = call.before.host) (ends : after.host = call.after.host)
     (run : (ipLayer R MB).want ip now request = ok after) : IpOwedKept call ip.host after.host := by
   obtain ⟨_, _, rfl⟩ := ip_want_wake_fields run
-  exact IpOwedQuiet.kept (.returned (host := ip.host) ends rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+  exact IpOwedQuiet.kept (.whole (host := ip.host) plain mine ends rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
 
 theorem IpOwedKept.unblocked (run : (ipTakes R MB).LayerInst.unblocked ip = ok after) :
     IpOwedKept call ip.host after.host := by
@@ -179,11 +181,11 @@ theorem ip_wrap_redirect {now : U64} {request : IpSend U32 Unit} {out written : 
 
 /-- `wrap`: the clock, and the routes it remembers. A learned Redirect may be forgotten. -/
 theorem IpOwedKept.wrap {now : U64} {request : IpSend U32 Unit} {out written : Slice U8}
-    (ends : after.host = call.after.host)
+    (plain : call.op.Plain) (mine : ip.host = call.before.host) (ends : after.host = call.after.host)
     (cut : IpClocksCut call.clock) (time : call.clock now) (late : ip.host.now.val ≤ Machines.callTime now)
     (run : (ipLayer R MB).wrap ip now request out = ok (after, written)) : IpOwedKept call ip.host after.host := by
   have fields := ip_wrap_fields_preserved run
-  refine (IpOwedQuiet.of_fields (ends ▸ .returned ip.host) ?_ ?_ fields.icmp fields.v4 fields.v4_len fields.v6 fields.v6_len fields.routes4
+  refine (IpOwedQuiet.of_fields (mine ▸ ends ▸ .whole plain) ?_ ?_ fields.icmp fields.v4 fields.v4_len fields.v6 fields.v6_len fields.routes4
     fields.routes4_len fields.routes6 fields.routes6_len fields.config).kept
   · refine .inr (cut now time _ ?_)
     rw [Machines.call_time_eq, fields.now_eq fun _ => by rw [Machines.callNow_val]; exact late]
@@ -199,17 +201,25 @@ theorem IpOwedKept.wrap {now : U64} {request : IpSend U32 Unit} {out written : S
     | true => exact .inl (by rw [forgets set])
 
 /-- A path report told to IP: the clock and the path limits. -/
-theorem IpOwedKept.path_too_big {now : U64} {report : TooBig} (ends : after.host = call.after.host) (cut : IpClocksCut call.clock) (time : call.clock now)
+theorem IpOwedKept.path_too_big {now : U64} {report : TooBig} (plain : call.op.Plain)
+    (mine : ip.host = call.before.host) (ends : after.host = call.after.host) (cut : IpClocksCut call.clock) (time : call.clock now)
     (run : Ip.path_too_big (ipMem R MB) ip now report = ok after) : IpOwedKept call ip.host after.host := by
   unfold Ip.path_too_big at run
   obtain ⟨⟨clock, moved⟩, ticked, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
-  refine (IpOwedQuiet.tick cut time ticked).kept.trans ?_
+  have quiet := IpOwedQuiet.tick (call := call) cut time ticked
+  have frame : moved = { ip.host with now := moved.now } := by
+    unfold Host.tick at ticked
+    obtain ⟨_, _, ticked⟩ := Library.bind_ok_inv ticked
+    split at ticked <;> rw [← (Library.ok_pair_inj ticked).2]
   have paths {next : StackDifftest.StackHost R MB} (same : withPaths moved (hostPaths next) = next)
       (ends : next = call.after.host) :
-      IpOwedKept call moved next := by
-    rw [← same] at ends ⊢
-    exact IpOwedQuiet.kept (.returned (host := moved) ends rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl)
+      IpOwedKept call ip.host next := by
+    have whole : IpOwedPause call ip.host next := mine ▸ ends ▸ .whole plain
+    rw [← same] at whole ⊢
+    exact IpOwedQuiet.kept (.of_fields whole quiet.moved quiet.redirect quiet.ring (by rw [frame])
+      (by rw [frame]) (by rw [frame]) (by rw [frame]) (by rw [frame]) (by rw [frame])
+      (by rw [frame]) (by rw [frame]) (by rw [frame]))
   cases toward : report.destination with
   | V4 _ =>
     simp only [toward] at run
@@ -229,6 +239,6 @@ theorem IpOwedKept.path_too_big {now : U64} {report : TooBig} (ends : after.host
       have only_ := too_big6_paths_only (ipMem R MB) moved clock to_ report.mtu
       rw [lowered, Std.bind_ok, ok.injEq] at only_
       exact paths only_.symm ends
-    · cases Library.ok_inj run; exact .refl _ _
+    · cases Library.ok_inj run; exact quiet.kept
 
 end StackGlue.Poll

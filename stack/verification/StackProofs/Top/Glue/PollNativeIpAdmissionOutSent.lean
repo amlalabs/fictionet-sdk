@@ -34,7 +34,7 @@ theorem IpOwedBook.At.first_left {book : IpOwedBook} (here : book.At host) {entr
 
 /-- `unsent`: the oldest message can never go. With nothing owed, nothing changes. -/
 theorem IpOwedKept.unsent {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
-    (op : call.op = .unsent why) (run : (ipTakes R MB).LayerInst.unsent ip now why = ok after) : IpOwedKept call ip.host after.host := by
+    (op : call.op = .unsent why) (mine : ip = call.before) (run : (ipTakes R MB).LayerInst.unsent ip now why = ok after) : IpOwedKept call ip.host after.host := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem R MB) ip now why = _ at run
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at run
   obtain ⟨ring, popped, run⟩ := Library.bind_ok_inv run
@@ -52,7 +52,7 @@ theorem IpOwedKept.unsent {now : U64} {why : fictionet_interface_datagrams.SendR
     obtain ⟨_, post⟩ := pop_spec (ipMem R MB) ip.host.icmp entry.frame (rest.map (·.frame))
       (by have ring := here.ring; rwa [oldest] at ring)
     cases Library.ok_inj (post.run.symm.trans popped)
-    exact (IpOwedStep.unsent op oldest popped).kept (here.first_left oldest _ post.count_eq post.owes) time
+    exact (IpOwedStep.unsent op (by rw [mine]) oldest popped).kept (here.first_left oldest _ post.count_eq post.owes) time
       (book.sent_append fun one listed sent => by rw [List.mem_singleton.mp listed] at sent; cases sent)
 
 /-- `emit`, given room for the message `front` offers: that message goes out, the oldest one, at
@@ -86,8 +86,8 @@ theorem IpOwedBook.At.emit {now : U64} {book : IpOwedBook} (here : book.At ip.ho
   obtain ⟨_, _, post⟩ := pop_into_spec (ipMem R MB) moved.icmp entry.frame (rest.map (·.frame)) out
     (by have owed := there.ring; rwa [oldest] at owed) (size.trans length)
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (post.run.symm.trans popped)
-  refine ⟨entry, rest, _, rfl, ⟨called, .step (.quiet quiet.stage quiet.settings quiet.moved quiet.redirect) there.ring
-    (.one (.sent oldest rfl popped post.out_wire) post.owes), there.first_left oldest .sent post.count_eq post.owes⟩, ?_,
+  refine ⟨entry, rest, _, rfl, ⟨called, ⟨[], rfl, .step (.quiet quiet.stage quiet.settings quiet.moved quiet.redirect) there.ring
+    (.one (.sent oldest rfl ⟨_, ticked⟩ popped post.out_wire) post.owes)⟩, there.first_left oldest .sent post.count_eq post.owes⟩, ?_,
     post.out_wire, hop, tos⟩
   simp only [IpOwedBook.sent, List.filterMap_append, List.filterMap_cons, List.filterMap_nil]
 

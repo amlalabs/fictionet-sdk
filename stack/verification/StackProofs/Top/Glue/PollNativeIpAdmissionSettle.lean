@@ -74,20 +74,24 @@ variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.Stack
 
 /-- `Host::settle_owed`: the oldest messages that outgrew their path are gone, and the clock
 moves when one is. -/
-theorem IpOwedKept.settle (op : call.op.Settles) (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now)
+theorem IpOwedKept.settle {now : U64} (place : Settling call host now) (cut : IpClocksCut call.clock) (time : call.clock now)
     (run : Host.settle_owed (StackEffect.Tx.ipMem R MB) host now = ok after) :
     IpOwedKept call host after := by
   unfold Host.settle_owed at run
   obtain ⟨⟨entries, count⟩, counted, run⟩ := Library.bind_ok_inv run
+  have amount : count = if host.has_pmtu6 then host.path_mtu_entries.2 else 0#usize := by
+    split at counted <;> rename_i is <;> rw [← (Library.ok_pair_inj counted).2] <;> simp [is]
   have kept : entries = host.path_mtu_entries := by
     split at counted
     · exact (Library.ok_pair_inj counted).1.symm
     · exact (Library.ok_pair_inj counted).1.symm
   subst kept
   simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, all, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj all
+  obtain ⟨limits, paths, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, later, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj later
   obtain ⟨⟨head, ring⟩, fitted, run⟩ := Library.bind_ok_inv run
   intro book here now_
   have ran := fitted
@@ -110,7 +114,7 @@ theorem IpOwedKept.settle (op : call.op.Settles) (cut : IpClocksCut call.clock) 
     (fun entry listed => here.decided entry (by rw [split]; exact List.mem_append_right _ listed))
     (fun entry listed => here.current entry (by rw [split]; exact List.mem_append_right _ listed))
     here.fits4 here.fits6 count owed
-  have first := IpOwedStep.outgrown (call := call) (book := book) op ran lost rest split owed six
+  have first := IpOwedStep.outgrown (call := call) (book := book) place (amount ▸ paths) ran lost rest split owed six
   have unsent : (IpOwedBook.mk book.births (book.left ++ lost.map (⟨·, .outgrown, host.now, ipAdmissionView host⟩)) rest).sent =
       book.sent := book.sent_append fun one listed sent => by
     obtain ⟨entry, _, rfl⟩ := List.mem_map.mp listed

@@ -34,8 +34,7 @@ private theorem notice_owed {now : U64} {link next : DrainLink} {ip taken read :
     change (ipTakes R MB).LayerInst.take_failed_v6 after = _ at failed
     rw [← (Library.ok_pair_inj ((IpEffect.ip_take_failed_v6_effect (StackEffect.Tx.ipMem R MB) after).symm.trans failed)).2]
   refine first.call (now := now) (.takeFailed6 failed) ?_
-  unfold IpCallKeeps
-  rw [host]; exact .refl _ _
+  exact .same host rfl
 
 theorem MaintenanceDrain.owed {now : U64} {link last : DrainLink} {ip final : DrainIp R MB}
     {records : List MaintenanceRecord} (run : MaintenanceDrain now link ip records last final)

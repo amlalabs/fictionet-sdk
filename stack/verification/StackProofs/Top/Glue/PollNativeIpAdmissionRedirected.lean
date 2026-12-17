@@ -104,7 +104,8 @@ private theorem newHop4 {view : IpAdmissionView} {clock : U64} {frame : StackBou
     implies_true, and_true]
 
 /-- The end of `handle_redirect`, once the Redirect is taken. -/
-theorem IpOwedKept.redirect_taken (op : call.op.Datagram4) {source destination gateway : U32} {tos : U8} {back : Option U32}
+theorem IpOwedKept.redirect_taken {sender : U32} {message : Slice U8} (of : Redirected call host sender message)
+    (learns : redirectLearned host sender message = ok true) {source destination gateway : U32} {tos : U8} {back : Option U32}
     {first second : icmp.Icmp (fictionet_stack.IpArena R MB) _ _ _ _ _ _ _ _ _ _}
     (direct : Host.is_direct4 (ipMem R MB) host source destination = ok false)
     (plain : v4.broadcast_hop4 (ipMem R MB) host gateway = ok false)
@@ -117,7 +118,6 @@ theorem IpOwedKept.redirect_taken (op : call.op.Datagram4) {source destination g
       | none => ok host.icmp
       | some hop => icmp.Icmp.reroute4 (ipMem R MB) host.icmp host.redirect4_src host.redirect4_dst
           host.redirect4_tos hop) = ok first)
-    {sender : U32} {message : Slice U8}
     (ran : v4.handle_redirect (ipMem R MB) host sender message = ok { host with
       last4 := (0#u32, none), icmp := second, last4_until := core.num.U64.MAX,
       redirect4_src := source, redirect4_dst := destination, redirect4_tos := tos,
@@ -126,7 +126,7 @@ theorem IpOwedKept.redirect_taken (op : call.op.Datagram4) {source destination g
     IpOwedKept call host { host with
       last4 := (0#u32, none), icmp := second, last4_until := core.num.U64.MAX,
       redirect4_src := source, redirect4_dst := destination, redirect4_tos := tos,
-      redirect4_set := true, redirect4_gw := gateway } := by
+      redirect4_set := true, redirect4_gw := gateway } [.redirect sender message] := by
   have former : ∀ hop, back = some hop →
       ¬ (host.redirect4_src = source ∧ host.redirect4_dst = destination ∧ host.redirect4_tos = tos) ∧
       Host.next_hop4_for_at (ipMem R MB) { host with redirect4_set := false } host.redirect4_src
@@ -247,7 +247,7 @@ theorem IpOwedKept.redirect_taken (op : call.op.Datagram4) {source destination g
   have ids : (book.pending.map (IpOwedEntry.redirect (ipAdmissionView after) after.now
       (redirectGives path old gateway back))).map (·.id) = book.pending.map (·.id) := by
     rw [List.map_map]; exact List.map_congr_left fun entry _ => same entry
-  refine (IpOwedStep.redirected op ran settings rfl asked valid).kept ⟨here.fits4, here.fits6, ?_, ?_, ?_, ?_, ?_,
+  refine (IpOwedStep.redirected of learns ran settings rfl asked valid).kept ⟨here.fits4, here.fits6, ?_, ?_, ?_, ?_, ?_,
     here.decidedLeft, ?_, here.currentSent⟩ time rfl
   · rw [(ring (ipAdmissionView after) after.now).2]; exact here.count
   · rw [List.map_map]; exact (ring (ipAdmissionView after) after.now).1
@@ -291,54 +291,89 @@ theorem IpOwedKept.redirect_taken (op : call.op.Datagram4) {source destination g
     rw [(newHop4 four route).1]
     exact source
 
-/-- `v4::handle_redirect`, for any message: nothing changes, or the Redirect is taken. -/
-theorem IpOwedKept.redirect (op : call.op.Datagram4) {sender : U32} {message : Slice U8}
-    (run : v4.handle_redirect (ipMem R MB) host sender message = ok after) : IpOwedKept call host after := by
-  have nothing (run : ok host = ok after) : IpOwedKept call host after := by
-    rw [← Library.ok_inj run]; exact .refl _ host
+/-- `v4::handle_redirect`, for the Redirect this call decodes: the Redirect is learned, or it is
+not one the host learns from. -/
+theorem IpOwedKept.redirect {sender : U32} {message : Slice U8} (of : Redirected call host sender message)
+    (run : v4.handle_redirect (ipMem R MB) host sender message = ok after) :
+    IpOwedKept call host after [.redirect sender message] := by
+  have nothing (ignores : redirectLearned host sender message = ok false) (same : ok host = ok after) :
+      IpOwedKept call host after [.redirect sender message] := by
+    cases Library.ok_inj same
+    exact fun book here time => (IpOwedStep.ignored of ignores run).kept here time rfl
   have ran := run
+  have tell : ∀ answer, redirectLearned host sender message = ok answer →
+      redirectLearned host sender message = ok answer := fun _ told => told
+  conv at tell => enter [answer, 1, 1]; unfold redirectLearned
   unfold v4.handle_redirect at run
   dsimp only at run
-  split at run
-  · exact nothing run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · exact nothing run
-  iterate 12 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · exact nothing run
-  obtain ⟨near, _, run⟩ := Library.bind_ok_inv run
+  rcases branch_inv run with ⟨is, run⟩ | ⟨is, run⟩
+  · exact nothing (tell _ (by rw [ite_eq_left is])) run
+  rw [ite_eq_right is] at tell
+  obtain ⟨_, code, run⟩ := Library.bind_ok_inv run
+  rw [code, bind_ok] at tell
+  rcases branch_inv run with ⟨is, run⟩ | ⟨is, run⟩
+  · exact nothing (tell _ (by rw [ite_eq_left is])) run
+  rw [ite_eq_right is] at tell
+  iterate 8
+    obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
+    rw [read, bind_ok] at tell
+  obtain ⟨words, read, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, again, run⟩ := Library.bind_ok_inv run
+  cases Library.ok_inj (read.symm.trans again)
+  simp only [read, bind_ok] at tell
+  iterate 2
+    obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
+    rw [read, bind_ok] at tell
+  rcases branch_inv run with ⟨is, run⟩ | ⟨is, run⟩
+  · exact nothing (tell _ (by rw [ite_eq_left is])) run
+  rw [ite_eq_right is] at tell
+  obtain ⟨near, read, run⟩ := Library.bind_ok_inv run
+  rw [read, bind_ok] at tell
   cases near with
-  | false => exact nothing run
+  | false => exact nothing (tell _ (by simp)) run
   | true =>
+  simp only [↓reduceIte] at tell run
   obtain ⟨broadcast, plain, run⟩ := Library.bind_ok_inv run
+  rw [plain, bind_ok] at tell
   cases broadcast with
-  | true => exact nothing run
+  | true => exact nothing (tell _ rfl) run
   | false =>
-  iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨source, _, run⟩ := Library.bind_ok_inv run
-  iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨destination, _, run⟩ := Library.bind_ok_inv run
+  simp only [Bool.false_eq_true, ↓reduceIte] at tell run
+  iterate 5
+    obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
+    rw [read, bind_ok] at tell
+  obtain ⟨source, read, run⟩ := Library.bind_ok_inv run
+  rw [read, bind_ok] at tell
+  iterate 4
+    obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
+    rw [read, bind_ok] at tell
+  obtain ⟨destination, read, run⟩ := Library.bind_ok_inv run
+  rw [read, bind_ok] at tell
   obtain ⟨near, direct, run⟩ := Library.bind_ok_inv run
+  rw [direct, bind_ok] at tell
   cases near with
-  | true => exact nothing run
+  | true => exact nothing (tell _ rfl) run
   | false =>
-  obtain ⟨hop, _, run⟩ := Library.bind_ok_inv run
+  simp only [Bool.false_eq_true, ↓reduceIte] at tell run
+  obtain ⟨hop, read, run⟩ := Library.bind_ok_inv run
+  rw [read, bind_ok] at tell
   cases hop with
-  | none => exact nothing run
+  | none => exact nothing (tell _ rfl) run
   | some hop =>
-  dsimp only [Bool.false_eq_true, ↓reduceIte] at run
-  split at run
-  · exact nothing run
+  dsimp only at tell run
+  rcases branch_inv run with ⟨is, run⟩ | ⟨is, run⟩
+  · exact nothing (tell _ (by simpa using is)) run
+  have same : hop = sender := UScalar.eq_of_val_eq (by simpa using is)
+  have learns := tell true (by rw [same]; simp)
   obtain ⟨first, restored, run⟩ := Library.bind_ok_inv run
   obtain ⟨second, taken, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
   split at restored
   · rename_i replaced
     obtain ⟨back, former, restored⟩ := Library.bind_ok_inv restored
-    refine .redirect_taken op (back := back) direct plain (by rw [ite_eq_left replaced]; exact former) ?_ ran taken
+    refine .redirect_taken of learns (back := back) direct plain (by rw [ite_eq_left replaced]; exact former) ?_ ran taken
     cases back <;> exact restored
   · rename_i kept
-    exact .redirect_taken op (back := none) direct plain (by rw [ite_eq_right kept]) restored ran taken
+    exact .redirect_taken of learns (back := none) direct plain (by rw [ite_eq_right kept]) restored ran taken
 
 end StackGlue.Poll
