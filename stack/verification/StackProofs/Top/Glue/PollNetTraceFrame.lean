@@ -14,12 +14,12 @@ variable {p : PublicProfile} {before after : p.State} {model : PublicModel p}
 
 /-- A call that shows nothing: the same model, and a device nobody called. -/
 theorem PublicCall.Valid.quiet (call : PublicCall p before after) (device : call.DeviceCalls [])
-    (ip : call.IpCalls []) :
+    (ip : call.IpSteps []) :
     call.Valid p model model [] :=
-  ⟨.refl model, device, ⟨[], ip, .none _ _⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here)⟩
+  ⟨.refl model, device, ⟨[], ip, .none _⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here)⟩
 
 theorem PublicCall.Steps.quiet {call : PublicCall p before after} (device : call.DeviceCalls [])
-    (reached : PublicReached p after model) (ip : call.IpCalls [] := by exact rfl) : call.Steps model :=
+    (reached : PublicReached p after model) (ip : call.IpSteps [] := by exact rfl) : call.Steps model :=
   ⟨model, [], .quiet call device ip, reached⟩
 
 /-- The UDP part reads the UDP table alone. -/

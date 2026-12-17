@@ -18,7 +18,7 @@ theorem PublicCall.removeUdp_steps {p : PublicProfile} {before : p.State} {model
   obtain ⟨close, rest⟩ := socketSet_remove_udp_closes ran
   obtain ⟨us, rfl⟩ : ∃ us, next = { before.sockets with udp := us } := ⟨_, rest⟩
   obtain ⟨after, seen, valid, there⟩ := PublicCall.closeUdp_steps reached (minted := minted) close
-  exact ⟨after, seen, ⟨valid.follows, valid.device, valid.ipCalls, valid.frames, valid.bypass, valid.read, valid.overLimit⟩, there⟩
+  exact ⟨after, seen, ⟨valid.follows, valid.device, valid.ipSteps, valid.frames, valid.bypass, valid.read, valid.overLimit⟩, there⟩
 
 #print axioms PublicCall.removeUdp_steps
 

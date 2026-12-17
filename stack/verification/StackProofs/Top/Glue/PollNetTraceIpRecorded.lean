@@ -1,0 +1,323 @@
+import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderCall
+import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
+import StackProofs.Top.Glue.PollNetTraceIpPollsRan
+
+/-! # The recording device does not change the steps of IP
+
+The recording device answers as the plain one and writes down each call. So a poll on it makes
+the very list of steps of IP that the same poll makes on the plain device. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+open private lent_recorded from StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderStep
+open private tcp_leg_recorded udp_leg_recorded from StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderTurn
+open private receive_run release_run nothing_run frame_run receive_frames_recorded from StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
+
+theorem PublicRecordedRun.from {D : Type} {driver : device.Device D} {now : time.Instant} {dev next : D}
+    {again : List (PublicDeviceEntry D) → List (PublicDeviceEntry D) → Prop}
+    (run : PublicRecordedRun driver now dev next again) (l : List (PublicDeviceEntry D)) : ∃ after, again l after :=
+  let ⟨_, _, _, _, all⟩ := run
+  ⟨_, all l⟩
+
+variable {p : PublicProfile} {now : time.Instant} {isIp : Bool}
+
+local notation "Entries" => List (PublicDeviceEntry p.D)
+
+theorem lowerStepCalls_recorded {s : Stack p.R p.MB} {dev : p.D} {calls : List (IpCallAt p.R p.MB)}
+    (made : lowerStepCalls p.driver now s dev = ok calls) (l : Entries) :
+    lowerStepCalls (recordingDevice p.driver) now s (dev, l) = ok calls := by
+  unfold lowerStepCalls at made ⊢
+  obtain ⟨first, prepared, made⟩ := Library.bind_ok_inv made
+  obtain ⟨⟨plan, ready⟩, planned, made⟩ := Library.bind_ok_inv made
+  rw [prepared, bind_ok, planned, bind_ok]
+  simp only [uncurry_apply_pair] at made ⊢
+  cases plan with
+  | none => exact made
+  | some step =>
+    obtain ⟨size, sized, made⟩ := Library.bind_ok_inv made
+    obtain ⟨⟨room, _⟩, lent, made⟩ := Library.bind_ok_inv made
+    dsimp only
+    rw [sized, bind_ok]
+    rcases lent_recorded lent with ⟨_, _, _, _, rfl, _, all⟩ | ⟨_, _, _, _, rfl, _, all⟩
+    · rw [all l, bind_ok]; exact made
+    · obtain ⟨_, again, _⟩ := all l
+      rw [again, bind_ok]; exact made
+
+theorem tcpStepCalls_recorded {s : Stack p.R p.MB} {dev : p.D} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
+    {calls : List (IpCallAt p.R p.MB)} (made : tcpStepCalls p.driver p.tcp isIp now s dev host = ok calls) (l : Entries) :
+    tcpStepCalls (recordingDevice p.driver) p.tcp isIp now s (dev, l) host = ok calls := by
+  unfold tcpStepCalls at made ⊢
+  obtain ⟨⟨offered, _⟩, prepared, made⟩ := Library.bind_ok_inv made
+  simp only [uncurry_apply_pair] at made
+  obtain ⟨ask, asked, made⟩ := Library.bind_ok_inv made
+  rw [prepared, bind_ok]
+  simp only [uncurry_apply_pair, asked, bind_ok]
+  cases isIp with
+  | true =>
+    simp only [↓reduceIte] at made ⊢
+    obtain ⟨⟨step, ready, unit⟩, planned, made⟩ := Library.bind_ok_inv made
+    simp only [uncurry_apply_pair, planned, bind_ok] at made ⊢
+    cases step with
+    | Emit plan =>
+      obtain ⟨⟨room, _⟩, lent, made⟩ := Library.bind_ok_inv made
+      dsimp only
+      rcases lent_recorded lent with ⟨_, _, _, _, rfl, _, all⟩ | ⟨_, _, _, _, rfl, _, all⟩
+      · rw [all l, bind_ok]; exact made
+      · obtain ⟨_, again, _⟩ := all l
+        rw [again, bind_ok]; exact made
+    | _ => exact made
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at made ⊢
+    obtain ⟨⟨step, ready, unit⟩, planned, made⟩ := Library.bind_ok_inv made
+    simp only [uncurry_apply_pair, planned, bind_ok] at made ⊢
+    cases step with
+    | Emit plan =>
+      obtain ⟨⟨room, _⟩, lent, made⟩ := Library.bind_ok_inv made
+      dsimp only
+      rcases lent_recorded lent with ⟨_, _, _, _, rfl, _, all⟩ | ⟨_, _, _, _, rfl, _, all⟩
+      · rw [all l, bind_ok]; exact made
+      · obtain ⟨_, again, _⟩ := all l
+        rw [again, bind_ok]; exact made
+    | _ => exact made
+
+theorem udpStepCalls_recorded {s : Stack p.R p.MB} {dev : p.D} {host : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
+    {calls : List (IpCallAt p.R p.MB)} (made : udpStepCalls p.driver p.udp isIp now s dev host = ok calls) (l : Entries) :
+    udpStepCalls (recordingDevice p.driver) p.udp isIp now s (dev, l) host = ok calls := by
+  unfold udpStepCalls at made ⊢
+  obtain ⟨⟨offered, _⟩, prepared, made⟩ := Library.bind_ok_inv made
+  rw [prepared, bind_ok]
+  simp only [uncurry_apply_pair] at made ⊢
+  cases isIp with
+  | true =>
+    simp only [↓reduceIte] at made ⊢
+    obtain ⟨ask, asked, made⟩ := Library.bind_ok_inv made
+    obtain ⟨⟨step, ready, unit⟩, planned, made⟩ := Library.bind_ok_inv made
+    simp only [uncurry_apply_pair, asked, planned, bind_ok] at made ⊢
+    cases step with
+    | Emit plan =>
+      obtain ⟨⟨room, _⟩, lent, made⟩ := Library.bind_ok_inv made
+      dsimp only
+      rcases lent_recorded lent with ⟨_, _, _, _, rfl, _, all⟩ | ⟨_, _, _, _, rfl, _, all⟩
+      · rw [all l, bind_ok]; exact made
+      · obtain ⟨_, again, _⟩ := all l
+        rw [again, bind_ok]; exact made
+    | _ => exact made
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at made ⊢
+    obtain ⟨ask, asked, made⟩ := Library.bind_ok_inv made
+    obtain ⟨⟨step, ready, unit⟩, planned, made⟩ := Library.bind_ok_inv made
+    simp only [uncurry_apply_pair, asked, planned, bind_ok] at made ⊢
+    cases step with
+    | Emit plan =>
+      obtain ⟨⟨room, _⟩, lent, made⟩ := Library.bind_ok_inv made
+      dsimp only
+      rcases lent_recorded lent with ⟨_, _, _, _, rfl, _, all⟩ | ⟨_, _, _, _, rfl, _, all⟩
+      · rw [all l, bind_ok]; exact made
+      · obtain ⟨_, again, _⟩ := all l
+        rw [again, bind_ok]; exact made
+    | _ => exact made
+
+theorem LowerSteps.recorded {s : Stack p.R p.MB} {dev : p.D} {steps : List (IpStepMade p.R p.MB)}
+    (made : LowerSteps p now s dev steps) (l : Entries) : LowerSteps p.recording now s (dev, l) steps := by
+  induction made generalizing l with
+  | last ran ends made =>
+    obtain ⟨_, again⟩ := (lower_step_run ran).from l
+    exact .last again ends (lowerStepCalls_recorded made l)
+  | sent ran made _ ih =>
+    obtain ⟨after, again⟩ := (lower_step_run ran).from l
+    exact .sent again (lowerStepCalls_recorded made l) (ih after)
+
+theorem TcpTurnSteps.recorded {may : Bool} {s : p.State} {steps : List (IpStepMade p.R p.MB)}
+    (made : TcpTurnSteps p isIp now may s steps) (l : Entries) :
+    TcpTurnSteps p.recording isIp now may (PublicProfile.withEntries s l) steps := by
+  induction made generalizing l with
+  | @last s after _ _ ran made ends =>
+    obtain ⟨_, _, _, all⟩ := tcp_step_recorded ran
+    exact .last (after := PublicProfile.withEntries after _) (all l) (tcpStepCalls_recorded made l) ends
+  | @sent s after wake _ _ ran made idle due alone _ ih =>
+    obtain ⟨entries, _, _, all⟩ := tcp_step_recorded ran
+    refine .sent (after := PublicProfile.withEntries after (l ++ entries)) (all l) (tcpStepCalls_recorded made l) idle due alone ?_
+    have next := ih (l ++ entries)
+    by_cases none_ : wake = 0#u64
+    · rw [ite_eq_left none_] at next ⊢; exact next
+    · rw [ite_eq_right none_] at next ⊢; exact next
+
+theorem UdpTurnSteps.recorded {due : Bool} {s : p.State} {steps : List (IpStepMade p.R p.MB)}
+    (made : UdpTurnSteps p isIp now due s steps) (l : Entries) :
+    UdpTurnSteps p.recording isIp now due (PublicProfile.withEntries s l) steps := by
+  induction made generalizing l with
+  | @last s after _ _ ran made ends =>
+    obtain ⟨_, _, _, all⟩ := udp_step_recorded ran
+    exact .last (after := PublicProfile.withEntries after _) (all l) (udpStepCalls_recorded made l) ends
+  | @sent s after _ _ ran made alone _ ih =>
+    obtain ⟨entries, _, _, all⟩ := udp_step_recorded ran
+    exact .sent (after := PublicProfile.withEntries after (l ++ entries)) (all l) (udpStepCalls_recorded made l) alone
+      (ih (l ++ entries))
+
+theorem StepsWhen.imp {R MB : Usize} {asked : Prop} {a b : List (IpStepMade R MB) → Prop} {steps : List (IpStepMade R MB)}
+    (x : StepsWhen asked a steps) (so : a steps → b steps) : StepsWhen asked b steps := ⟨fun h => so (x.1 h), x.2⟩
+
+theorem TurnSteps.recorded {due may changed : Bool} {s : p.State} {steps : List (IpStepMade p.R p.MB)}
+    (made : TurnSteps p isIp now due may changed s steps) (l : Entries) :
+    TurnSteps p.recording isIp now due may changed (PublicProfile.withEntries s l) steps := by
+  cases made with
+  | @tcpFirst mid _ _ _ _ order ran tcp udp =>
+    obtain ⟨after, again⟩ := (tcp_leg_recorded ran).from l
+    exact .tcpFirst (mid := PublicProfile.withEntries mid after) order again (tcp.imp (·.recorded l)) (udp.imp (·.recorded after))
+  | @udpFirst mid _ _ _ _ order ran udp tcp =>
+    obtain ⟨after, again⟩ := (udp_leg_recorded ran).from l
+    exact .udpFirst (mid := PublicProfile.withEntries mid after) order again (udp.imp (·.recorded l)) (tcp.imp (·.recorded after))
+
+variable {udpEmpty tcpIdle : Bool}
+
+theorem RoundSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB)}
+    (made : RoundSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
+    RoundSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
+  cases made with
+  | idle due => exact .idle due
+  | @turn due waits marked went after turn lower asks active ran made waited =>
+    obtain ⟨list, again⟩ := (turn_recorded ran).from l
+    exact .turn (after := PublicProfile.withEntries after list) asks active again (made.recorded l) (waited.imp (·.recorded list))
+
+theorem RoundsSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB)}
+    (made : RoundsSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
+    RoundsSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
+  induction made generalizing l with
+  | @stop start out _ _ _ _ done made =>
+    obtain ⟨after, again⟩ := (egress_round_recorded done).from l
+    exact .stop (out := PublicProfile.withEntries out after) again (made.recorded l)
+  | @next start mid _ _ _ _ advanced made _ ih =>
+    obtain ⟨after, again⟩ := (egress_round_recorded advanced).from l
+    exact .next (mid := PublicProfile.withEntries mid after) again (made.recorded l) (ih after)
+
+theorem PhaseSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB)}
+    (made : PhaseSteps p isIp udpEmpty tcpIdle now s before steps) (l : Entries) :
+    PhaseSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) before steps := by
+  cases made with
+  | full drained made =>
+    obtain ⟨_, again⟩ := (lower_drain_recorded drained).from l
+    exact .full again (made.recorded l)
+  | ready drained made then_ =>
+    obtain ⟨after, again⟩ := (lower_drain_recorded drained).from l
+    exact .ready again (made.recorded l) (then_.recorded after)
+
+private theorem phase_call_recorded {start out : p.State} {set : p.Sockets} {changed resume : Bool}
+    (phase : iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle p.driver p.tcp p.udp start.ifaceState now
+      start.dev set true = ok ((changed, resume), out.toTuple)) (l : Entries) :
+    ∃ after, iface.egress.InterfaceOf.egress_until_blocked isIp udpEmpty tcpIdle (recordingDevice p.driver) p.tcp p.udp
+      start.ifaceState now (start.dev, l) set true = ok ((changed, resume), (PublicProfile.withEntries out after).toTuple) := by
+  obtain ⟨after, again⟩ := (until_blocked_recorded (egress_phase_to_run (start := start.withSockets set) phase)).from l
+  exact ⟨after, egress_phase_of_run again⟩
+
+theorem ResumeSteps.recorded {s : p.State} {steps : List (IpStepMade p.R p.MB)}
+    (made : ResumeSteps p isIp udpEmpty tcpIdle now s steps) (l : Entries) :
+    ResumeSteps p.recording isIp udpEmpty tcpIdle now (PublicProfile.withEntries s l) steps := by
+  induction made generalizing l with
+  | @stop start finish set _ _ pulled phase made =>
+    obtain ⟨after, again⟩ := phase_call_recorded phase l
+    exact .stop (finish := PublicProfile.withEntries finish after) pulled again (made.recorded l)
+  | @again start mid set _ _ _ pulled phase made _ ih =>
+    obtain ⟨after, again⟩ := phase_call_recorded phase l
+    exact .again (mid := PublicProfile.withEntries mid after) pulled again (made.recorded l) (ih after)
+
+theorem EgressSteps.recorded {s : p.State} {before : Bool} {steps : List (IpStepMade p.R p.MB)}
+    (made : EgressSteps p isIp udpEmpty now s before steps) (l : Entries) :
+    EgressSteps p.recording isIp udpEmpty now (PublicProfile.withEntries s l) before steps := by
+  obtain ⟨idle, mid, changed, resume, first, rest, choice, run, a, b, rfl⟩ := made
+  obtain ⟨after, again⟩ := (until_blocked_recorded run).from l
+  exact ⟨idle, PublicProfile.withEntries mid after, changed, resume, first, rest, choice, again, a.recorded l,
+    b.imp (·.recorded after), rfl⟩
+
+theorem FrameSteps.recorded {acquiring : Bool} {s : p.State} {steps : List (IpStepMade p.R p.MB)}
+    (made : FrameSteps p isIp acquiring now s steps) (l : Entries) :
+    FrameSteps p.recording isIp acquiring now (PublicProfile.withEntries s l) steps := by
+  induction made generalizing l with
+  | stop none_ => exact .stop (receive_run none_ l)
+  | frame taken made delivered release _ ih =>
+    exact .frame (receive_run taken l) made delivered (release_run release _) (ih _)
+
+theorem ReceiveSteps.recorded {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {acquiring : Bool}
+    {input : PollEgressInput p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
+    {steps : List (IpStepMade p.R p.MB)} (made : ReceiveSteps p cfg eff dev first acquiring input steps) (l : Entries) :
+    ∃ after, ReceiveSteps p.recording cfg eff (dev, l) first acquiring (input.recorded after) steps := by
+  cases made with
+  | @regular _ _ _ rx _ _ _ _ medium ran taken pulled pull =>
+    obtain ⟨after, again⟩ := (receive_frames_recorded ran).from l
+    exact ⟨after, .regular (rx := PublicProfile.withEntries rx after) medium again (taken.recorded l) pulled pull⟩
+  | @acquiring _ _ _ _ _ _ _ _ _ _ _ _ rx _ _ _ firstPull first_ prepare enter ran taken leave lastPull last_ medium =>
+    obtain ⟨after, again⟩ := (receive_frames_recorded ran).from l
+    exact ⟨after, .acquiring (rx := PublicProfile.withEntries rx after) firstPull first_ prepare enter again (taken.recorded l)
+      leave lastPull last_ medium⟩
+
+private theorem entry_sockets_recorded {cfg : p.Iface} {before first : p.Sockets} {acquiring : Bool}
+    (entry : EntrySockets p cfg before acquiring first) : EntrySockets p.recording cfg before acquiring first := by
+  cases entry with
+  | matched same => exact .matched same
+  | regular other boot sync => exact .regular other boot sync
+  | acquiring other boot prepare => exact .acquiring other boot prepare
+
+theorem PollSteps.recorded {s : p.State} {timestamp : time.Instant} {steps : List (IpStepMade p.R p.MB)}
+    (made : PollSteps p s timestamp steps) (l : Entries) :
+    PollSteps p.recording (PublicProfile.withEntries s l) timestamp steps := by
+  obtain ⟨eff, timed, cfg, acquiring, first, input, routes, receive, egress, advance, owed, entry, before, a, b, c, rfl⟩ := made
+  obtain ⟨after, again⟩ := (poll_before_egress_recorded before).from l
+  obtain ⟨_, _, _, _, _, _, advance', owed', entry', b', _⟩ := poll_before_egress_steps (p := p.recording)
+    (start := PublicProfile.withEntries s l) (input := input.recorded after) again
+  obtain ⟨list, listed⟩ := b.recorded l
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (advance.symm.trans advance')
+  obtain rfl := Library.ok_inj (owed.symm.trans owed')
+  have sockets_ := entry_sockets_recorded entry
+  obtain ⟨rfl, rfl⟩ := sockets_.one entry'
+  obtain ⟨same, rfl⟩ := listed.one b'
+  exact ⟨eff, timed, cfg, _, _, input.recorded after, routes, _, egress, advance, owed, sockets_, again, a, b', c.recorded after, rfl⟩
+
+theorem PollEgressSteps.recorded {s : p.State} {timestamp : time.Instant} {steps : List (IpStepMade p.R p.MB)}
+    (made : PollEgressSteps p s timestamp steps) (l : Entries) :
+    PollEgressSteps p.recording (PublicProfile.withEntries s l) timestamp steps := by
+  obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, answer, out, acquiring, first, routes, pull, egress, run,
+    sockets_, a, b, c, rfl⟩ := made
+  obtain ⟨after, again⟩ := (egress_loop_recorded run.loop).from l
+  exact ⟨eff, timed, cfg, synced, isIp, PublicProfile.withEntries entry l, PublicProfile.withEntries mid after, changed, swept,
+    answer, PublicProfile.withEntries out after, acquiring, first, routes, pull, egress,
+    { run with
+      device := congrArg (·, l) run.device
+      loop := again
+      final := by
+        have same := run.final
+        cases out; cases mid; cases same; rfl }, entry_sockets_recorded sockets_, a, b, c.recorded l, rfl⟩
+
+theorem SingleFrameSteps.recorded {acquiring active : Bool} {eff : time.Instant} {ready : p.State}
+    {steps : List (IpStepMade p.R p.MB)} (made : SingleFrameSteps p acquiring active eff ready steps) (l : Entries) :
+    SingleFrameSteps p.recording acquiring active eff (PublicProfile.withEntries ready l) steps := by
+  cases made with
+  | empty none_ => exact .empty (receive_run none_ l)
+  | frame taken enter made deliver leave pulled => exact .frame (receive_run taken l) enter made deliver leave pulled
+
+theorem PollIngressSingleSteps.recorded {s : p.State} {timestamp : time.Instant} {steps : List (IpStepMade p.R p.MB)}
+    (made : PollIngressSingleSteps p s timestamp steps) (l : Entries) :
+    PollIngressSingleSteps p.recording (PublicProfile.withEntries s l) timestamp steps := by
+  obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, answer, out, first, routes, pull, single, run, sockets_, a, b, c,
+    rfl⟩ := made
+  obtain ⟨after, received⟩ : ∃ after, IngressSingleReceive (recordingDevice p.driver) p.tcp p.udp acquiring active eff
+      (PublicProfile.withEntries ready l) frame answer (PublicProfile.withEntries out after) := by
+    cases run.receive with
+    | empty receive =>
+      obtain ⟨after, again⟩ := (nothing_run receive).from l
+      exact ⟨after, .empty (ready := PublicProfile.withEntries ready l) again⟩
+    | frame receive total enter deliver leave release pull finish totalAfter =>
+      obtain ⟨after, _, taken, released⟩ := (frame_run receive release).from l
+      exact ⟨after, .frame (ready := PublicProfile.withEntries ready l) taken total enter deliver leave released pull finish
+        totalAfter⟩
+  exact ⟨eff, timed, cfg, acquiring, active, PublicProfile.withEntries ready l, frame, answer, PublicProfile.withEntries out after,
+    first, routes, pull, single, ⟨run.advance, run.routes, run.entry, congrArg (·, l) run.device, received⟩,
+    entry_sockets_recorded sockets_, a, b, c.recorded l, rfl⟩
+
+#print axioms PollSteps.recorded
+#print axioms PollEgressSteps.recorded
+#print axioms PollIngressSingleSteps.recorded
+
+end StackGlue.Poll

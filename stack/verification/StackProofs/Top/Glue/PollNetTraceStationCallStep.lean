@@ -111,12 +111,12 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
 /-- A call that makes no call of IP and takes no device may show one event of the Link rule. -/
 theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}
     (individual : _root_.Link.Eth.isGroup (macOf address) = false) (call : PublicCall p before after)
-    (device : call.DeviceCalls []) (ip : call.IpCalls []) :
+    (device : call.DeviceCalls []) (ip : call.IpSteps []) :
     call.Valid p model (model.withStation address individual) [.linkStep (setAddressEv address individual)] := by
   constructor
   case follows => constructor <;> first | exact IpOwedPoint.GoesOn.refl _ | rfl | exact (List.append_nil _).symm
   case device => exact device
-  case ipCalls => exact ⟨[], ip, .none _ _⟩
+  case ipSteps => exact ⟨[], ip, .none _⟩
   case frames => rfl
   case bypass => intro _ held; cases List.mem_singleton.mp held
   all_goals exact fun _ held => nomatch held

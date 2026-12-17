@@ -87,7 +87,7 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
         (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
         model.udp.lookups model.udp.refusal)
     (passes : UdpFinishNothing items := by intro _ here; cases here) :
-    ∃ after seen, (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpCalls [] →
+    ∃ after seen, (∀ {state : p.State} (call : PublicCall p before state), call.DeviceCalls [] → call.IpSteps [] →
         call.Valid p model after seen) ∧ PublicReached p (before.withUdp next) after := by
   let items' : PublicUdpLog := items.map fun item => .model (PublicUdpHistoryItem.layerEvent item)
   let history : PublicSourceHistory := { model.udp with
@@ -112,7 +112,7 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history }, udpRanSeen run items, fun call device ip =>
-    ⟨?_, none_ ▸ device, ⟨[], ip, .none _ _⟩, ?_, ?_, ?_, ?_⟩,
+    ⟨?_, none_ ▸ device, ⟨[], ip, .none _⟩, ?_, ?_, ?_, ?_⟩,
     ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
       ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩, ?_, reached.synced⟩⟩
@@ -151,7 +151,7 @@ theorem PublicCall.Steps.udpRan {next : p.UdpTable} {call : PublicCall p before 
         (model.udp.log.model ++ items.map PublicUdpHistoryItem.layerEvent) q' tagged model.udp.entries
         model.udp.lookups model.udp.refusal)
     (passes : UdpFinishNothing items := by intro _ here; cases here)
-    (ip : call.IpCalls [] := by exact rfl) :
+    (ip : call.IpSteps [] := by exact rfl) :
     call.Steps model := by
   obtain ⟨after, seen, valid, there⟩ := PublicReached.udpRan reached host table rooms slot moved passes
   exact ⟨after, seen, valid call device ip, there⟩

@@ -1,46 +1,14 @@
-import StackProofs.Top.Glue.PollPublicPollJoinSteps
-import StackProofs.Top.Glue.PollLinkDeviceFramesEgressTurns
+import StackProofs.Top.Glue.PollPublicPollJoinMade
 
-/-! # Native steps that write frames, one after the other, and the transport turn -/
+/-! # One turn of the transports, from the laws of their steps -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open Machines Machines.Calls
 
 set_option autoImplicit false
 
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
-
-theorem PublicPollRan.weaken {a b : p.State} {m : PublicModel p} {d d' : List (PublicDeviceEvent p.D) → Prop}
-    {e e' : PublicModel p → Prop} (ran : PublicPollRan p a b m d e) (device : ∀ x, d x → d' x)
-    (extra : ∀ next, next.base = m.base → PublicPollAt p b next → e next → e' next) : PublicPollRan p a b m d' e' := by
-  obtain ⟨next, seen, follows, took, frames, bypass, read, over, limit, at_, here⟩ := ran
-  exact ⟨next, seen, follows, device _ took, frames, bypass, read, over, limit, at_, extra next follows.base at_ here⟩
-
-/-- Steps that write frames, at one clock of the poll. -/
-abbrev PublicSent (p : PublicProfile) (now : time.Instant) (a b : p.State) (m : PublicModel p)
-    (extra : PublicModel p → Prop) : Prop := PublicPollRan p a b m (PublicDeviceSent p now a b) extra
-
-theorem PublicNoDevice.sent {now : time.Instant} {a b : p.State} {events : List (PublicDeviceEvent p.D)}
-    (none_ : PublicNoDevice a b events) : PublicDeviceSent p now a b events :=
-  ⟨[], by rw [none_.2]; exact .nil _, none_.1⟩
-
-theorem PublicSent.then {now : time.Instant} {a b c : p.State} {m : PublicModel p} {e₁ e₂ : PublicModel p → Prop}
-    (first : PublicSent p now a b m e₁)
-    (next : ∀ m', m'.base = m.base → PublicPollAt p b m' → e₁ m' → PublicSent p now b c m' e₂) :
-    PublicSent p now a c m e₂ := by
-  have first' := first.weaken (fun _ h => h) (e' := fun n => n.base = m.base ∧ e₁ n) fun _ base _ h => ⟨base, h⟩
-  refine PublicPollRan.then first' (fun m' at_ h => next m' h.1 at_ h.2) ?_
-  rintro x y ⟨w₁, t₁, rfl⟩ ⟨w₂, t₂, rfl⟩
-  exact ⟨w₁ ++ w₂, by rw [List.map_append]; exact t₁.append t₂, by rw [List.map_append]⟩
-
-theorem PublicSent.quiet {now : time.Instant} {a b : p.State} {m : PublicModel p} {e : PublicModel p → Prop}
-    (ran : PublicPollRan p a b m (PublicNoDevice a b) e) : PublicSent p now a b m e :=
-  ran.weaken (fun _ h => h.sent) fun _ _ _ h => h
-
-theorem PublicSent.still {now : time.Instant} {a : p.State} {m : PublicModel p} {e : PublicModel p → Prop}
-    (at_ : PublicPollAt p a m) (extra : e m) : PublicSent p now a a m e := .quiet (.still at_ extra)
 
 /-- The TCP table around the layer may change at any time: its clock, its wake and the
 marks of a turn. -/
@@ -56,9 +24,10 @@ theorem PublicPollAt.tcpFacade {state : p.State} {m : PublicModel p} (at_ : Publ
 /-- A write of that table alone. -/
 theorem PublicPollAt.tcpFacade_ran {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
     {next : p.TcpTable} (host : next.host = state.sockets.tcp.host) {e : PublicModel p → Prop} (extra : e m) :
-    PublicPollRan p state (state.withTcp next) m (PublicNoDevice state (state.withTcp next)) e :=
-  ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
-    at_.tcpFacade host, extra⟩
+    PublicQuiet p state (state.withTcp next) m (PublicNoSteps p) e :=
+  PublicPollRan.madeNone
+    ⟨m, [], .refl m, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here),
+      rfl, at_.tcpFacade host, extra, rfl, rfl⟩
 
 /-- What holds at a transport turn, besides the state. -/
 structure PublicAtTurn (p : PublicProfile) (isIp : Bool) (state : p.State) (m : PublicModel p) : Prop where
@@ -75,65 +44,210 @@ theorem public_egress_done_host {before after : p.TcpTable} {active : Bool}
   · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
     rw [← Library.ok_inj done]
 
-section Turn
+variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp : Bool} {m : PublicModel p}
 
-/-- A Link event for each frame written through Link. The turn's fold asks for a Link
-history; it is not the one of the model. -/
-private def sentEvents (writes : List (DeviceTransmitFrame p.D)) : List PollLinkEv :=
-  writes.filterMap fun
-    | .throughLink op => some (.down (.unit () op.emitted.val))
-    | .fromIp _ => none
+include laws
 
-private theorem sentEvents_frames (writes : List (DeviceTransmitFrame p.D)) :
-    linkDeviceFrames (sentEvents writes) = writes.filterMap DeviceTransmitFrame.linkFrame := by
-  unfold linkDeviceFrames sentEvents
-  rw [List.filterMap_filterMap]
-  exact List.filterMap_congr fun write _ => by cases write <;> rfl
+/-- One step of TCP, with its one step of IP. -/
+private theorem tcp_one {a b : p.State} {went : iface.Went}
+    (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
+      ok (went, b.toTuple)) (at_ : PublicPollAt p a m) (turn : PublicAtTurn p isIp a m) :
+    ∃ calls, tcpStepCalls p.driver p.tcp isIp now a.ifaceState.stack a.dev a.sockets.tcp.host = ok calls ∧
+      PublicSent p now a b m (· = [⟨.tcp, calls⟩]) (PublicAtTurn p isIp b) := by
+  obtain ⟨calls, made, chain⟩ := tcpStepCalls_ran ran
+  obtain ⟨cap, _, _⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
+  refine ⟨calls, made, PublicPollRan.still_ (steps := [⟨.tcp, calls⟩]) at_ ?_ (by rw [ipCallsOf_one]; exact chain)
+    (by rw [ipCallsOf_one]; exact asks_still cap chain (tcpStepCalls_asks made) at_.lower.ready.ipClock) rfl
+    fun _ _ h => ⟨h.synced, h.ready, h.medium⟩⟩
+  exact (laws.tcpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready).weaken
+    (fun _ h => h) fun next base _ h => ⟨⟨h.1.1, h.1.2, by rw [base]; exact turn.medium⟩, h.2.1⟩
 
-private def Since (p : PublicProfile) (now : time.Instant) (isIp : Bool) (start : p.State) (m : PublicModel p)
-    (s : p.State) (_ : List PollLinkEv) : Prop := PublicSent p now start s m (PublicAtTurn p isIp s)
+private theorem udp_one {a b : p.State} {went : iface.Went}
+    (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
+      ok (went, b.toTuple)) (at_ : PublicPollAt p a m) (turn : PublicAtTurn p isIp a m) :
+    ∃ calls, udpStepCalls p.driver p.udp isIp now a.ifaceState.stack a.dev a.sockets.udp.udp = ok calls ∧
+      PublicSent p now a b m (· = [⟨.udp, calls⟩]) (PublicAtTurn p isIp b) := by
+  obtain ⟨calls, made, chain⟩ := udpStepCalls_ran ran
+  obtain ⟨cap, _, _⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
+  refine ⟨calls, made, PublicPollRan.still_ (steps := [⟨.udp, calls⟩]) at_ ?_ (by rw [ipCallsOf_one]; exact chain)
+    (by rw [ipCallsOf_one]; exact asks_still cap chain (udpStepCalls_asks made) at_.lower.ready.ipClock) rfl
+    fun _ _ h => ⟨h.synced, h.ready, h.medium⟩⟩
+  exact (laws.udpStep (turn.medium.trans (by rw [at_.lower.medium])) ran m at_ turn.synced turn.ready).weaken
+    (fun _ h => h) fun next base _ h => ⟨⟨h.1.1, h.1.2, by rw [base]; exact turn.medium⟩, h.2.1⟩
 
-private theorem reached {now : time.Instant} {isIp : Bool} {start a b : p.State} {m : PublicModel p}
-    {h : List PollLinkEv} (before : Since p now isIp start m a h)
-    (step : ∀ m', PublicPollAt p a m' → PublicAtTurn p isIp a m' → PublicSent p now a b m' (PublicAtTurn p isIp b)) :
-    EgressLinkDeviceReached p.driver now (Since p now isIp start m) a b h := by
-  have whole := PublicSent.then before fun m' _ at_ turn => step m' at_ turn
-  obtain ⟨m', _, _, _, _, _, _, _, _, at_, turn⟩ := before
-  obtain ⟨_, _, _, ⟨writes, trace, _⟩, _⟩ := step m' at_ turn
-  exact ⟨sentEvents writes, writes, whole, ⟨trace, sentEvents_frames writes⟩⟩
+omit laws in
+/-- A write of TCP's table around the layer, at a turn. -/
+private theorem facade_turn {a : p.State} {next : p.TcpTable} (host : next.host = a.sockets.tcp.host)
+    (at_ : PublicPollAt p a m) (turn : PublicAtTurn p isIp a m) :
+    PublicSent p now a (a.withTcp next) m (PublicNoSteps p) (PublicAtTurn p isIp (a.withTcp next)) :=
+  .quiet (at_.tcpFacade_ran host
+    ⟨by have := turn.synced; unfold PublicSynced at *; rw [← this]; exact congrArg (·.device_mtu) host, turn.ready, turn.medium⟩)
 
-/-- One native transport turn: any number of steps of both transports. -/
-theorem public_turn_sent (laws : PublicPollStepLaws p) {start after : p.State} {now : time.Instant}
-    {isIp due waits changed marked : Bool} {went : iface.Went} {m : PublicModel p}
+private theorem tcp_run_sent {udpMay sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
+    {went : iface.Went} (run : TcpTurnRun isIp p.driver p.tcp p.udp now udpMay s dev set sent s' dev' set' finalSent went)
+    (at_ : PublicPollAt p ⟨s, dev, set⟩ m) (turn : PublicAtTurn p isIp ⟨s, dev, set⟩ m) :
+    PublicSent p now ⟨s, dev, set⟩ ⟨s', dev', set'⟩ m (TcpTurnSteps p isIp now udpMay ⟨s, dev, set⟩)
+      (PublicAtTurn p isIp ⟨s', dev', set'⟩) := by
+  induction run generalizing m with
+  | @stop s s' dev dev' set set' _ _ unsent step =>
+    obtain ⟨_, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
+    exact ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made (.inl unsent)
+  | @sentIdle s s' dev dev' set set' _ wake step idle some_ later =>
+    obtain ⟨_, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
+    have listed : PublicSent p now ⟨s, dev, set⟩ ⟨s', dev', set'⟩ m (TcpTurnSteps p isIp now udpMay ⟨s, dev, set⟩)
+        (PublicAtTurn p isIp ⟨s', dev', set'⟩) := ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made
+          (.inr (.inr ⟨_, idle, some_, later⟩))
+    exact listed.thenNone fun _ _ at_ turn => facade_turn (a := ⟨s', dev', set'⟩) (next := { set'.tcp with due_at := wake }) rfl at_ turn
+  | @sentYieldWake s s' dev dev' set set' _ wake step _ _ _ yield =>
+    obtain ⟨_, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
+    have listed : PublicSent p now ⟨s, dev, set⟩ ⟨s', dev', set'⟩ m (TcpTurnSteps p isIp now udpMay ⟨s, dev, set⟩)
+        (PublicAtTurn p isIp ⟨s', dev', set'⟩) := ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made
+          (.inr (.inl yield))
+    exact listed.thenNone fun _ _ at_ turn => facade_turn (a := ⟨s', dev', set'⟩) (next := { set'.tcp with due_at := wake }) rfl at_ turn
+  | @sentYield s s' dev dev' set set' _ step _ yield =>
+    obtain ⟨_, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
+    exact ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made (.inr (.inl yield))
+  | @sentMoreWake s mid _ dev midDev _ set midSet _ _ _ wake _ step idle some_ due alone _ ih =>
+    obtain ⟨calls, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨mid, midDev, midSet⟩) step at_ turn
+    refine (ran.thenNone fun _ _ at_ turn => facade_turn (a := ⟨mid, midDev, midSet⟩)
+      (next := { midSet.tcp with due_at := wake }) rfl at_ turn).then (fun _ _ at_ turn => ih at_ turn) ?_
+    rintro _ _ rfl then_
+    exact .sent (after := ⟨mid, midDev, midSet⟩) step made idle (.inr due) alone (by rw [ite_eq_right some_]; exact then_)
+  | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step idle alone _ ih =>
+    obtain ⟨calls, made, ran⟩ := tcp_one laws (a := ⟨s, dev, set⟩) (b := ⟨mid, midDev, midSet⟩) step at_ turn
+    refine ran.then (fun _ _ at_ turn => ih at_ turn) ?_
+    rintro _ _ rfl then_
+    exact .sent (after := ⟨mid, midDev, midSet⟩) step made idle (.inl rfl) alone (by rw [ite_eq_left rfl]; exact then_)
+
+private theorem udp_run_sent {tcpDue sent finalSent : Bool} {s s' : p.Iface} {dev dev' : p.D} {set set' : p.Sockets}
+    {went : iface.Went} (run : UdpTurnRun isIp p.driver p.tcp p.udp now tcpDue s dev set sent s' dev' set' finalSent went)
+    (at_ : PublicPollAt p ⟨s, dev, set⟩ m) (turn : PublicAtTurn p isIp ⟨s, dev, set⟩ m) :
+    PublicSent p now ⟨s, dev, set⟩ ⟨s', dev', set'⟩ m (UdpTurnSteps p isIp now tcpDue ⟨s, dev, set⟩)
+      (PublicAtTurn p isIp ⟨s', dev', set'⟩) := by
+  induction run generalizing m with
+  | @stop s s' dev dev' set set' _ _ unsent step =>
+    obtain ⟨_, made, ran⟩ := udp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
+    exact ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made (.inl unsent)
+  | @sentYield s s' dev dev' set set' _ step yield =>
+    obtain ⟨_, made, ran⟩ := udp_one laws (a := ⟨s, dev, set⟩) (b := ⟨s', dev', set'⟩) step at_ turn
+    exact ran.map fun _ h => h ▸ .last (after := ⟨s', dev', set'⟩) step made (.inr yield)
+  | @sentMore s mid _ dev midDev _ set midSet _ _ _ _ step alone _ ih =>
+    obtain ⟨calls, made, ran⟩ := udp_one laws (a := ⟨s, dev, set⟩) (b := ⟨mid, midDev, midSet⟩) step at_ turn
+    refine ran.then (fun _ _ at_ turn => ih at_ turn) ?_
+    rintro _ _ rfl then_
+    exact .sent (after := ⟨mid, midDev, midSet⟩) step made alone then_
+
+private theorem tcp_turn_sent {udpMay changed changed' : Bool} {s s' : p.State} {went : iface.Went}
+    (run : iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =
+      ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (at_ : PublicPollAt p s m) (turn : PublicAtTurn p isIp s m) :
+    PublicSent p now s s' m (TcpTurnSteps p isIp now udpMay s) (PublicAtTurn p isIp s') := by
+  obtain ⟨set, _, table, run, done, out, _⟩ := tcp_turn_to_run run
+  have state : (⟨s'.ifaceState, s'.dev, set⟩ : p.State).withTcp table = s' := by
+    cases s'; cases out; rfl
+  have whole := (tcp_run_sent laws run at_ turn).thenNone fun _ _ at_ turn =>
+    facade_turn (next := table) (public_egress_done_host done) at_ turn
+  rw [state] at whole
+  exact whole
+
+private theorem udp_turn_sent {tcpDue changed changed' : Bool} {s s' : p.State} {went : iface.Went}
+    (run : iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets tcpDue changed =
+      ok (went, s'.ifaceState, s'.dev, s'.sockets, changed')) (at_ : PublicPollAt p s m) (turn : PublicAtTurn p isIp s m) :
+    PublicSent p now s s' m (UdpTurnSteps p isIp now tcpDue s) (PublicAtTurn p isIp s') := by
+  obtain ⟨_, run, _⟩ := udp_turn_to_run run
+  exact udp_run_sent laws run at_ turn
+
+/-- **One native turn of the transports**: any number of steps of both, and the list of them. -/
+theorem public_turn_sent {start after : p.State} {due may changed marked : Bool} {went : iface.Went}
     (run : iface.egress.InterfaceOf.turn isIp p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
-      (due, waits) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked))
+      (due, may) changed = ok (went, after.ifaceState, after.dev, after.sockets, marked))
     (at_ : PublicPollAt p start m) (turn : PublicAtTurn p isIp start m) :
-    PublicSent p now start after m (PublicAtTurn p isIp after) := by
-  have medium {a : p.State} {m' : PublicModel p} (at_ : PublicPollAt p a m') (turn : PublicAtTurn p isIp a m') :
-      isIp = isIpMediumBool a.ifaceState.stack.link.medium := turn.medium.trans (by rw [at_.lower.medium])
-  have step {a b : p.State} {m' : PublicModel p} (turn : PublicAtTurn p isIp a m')
-      (ran : PublicPollRan p a b m' (PublicDeviceSent p now a b)
-        (fun next => PublicSynced p b next ∧ PublicTurnReady p b next)) :
-      PublicSent p now a b m' (PublicAtTurn p isIp b) :=
-    ran.weaken (fun _ h => h) fun next base _ h => ⟨h.1, h.2, by rw [base]; exact turn.medium⟩
-  have folded : EgressTransportLinkDeviceLaws p.driver now p.tcp p.udp isIp (Since p now isIp start m) := {
-    tcpStep := fun ran before => reached before fun _ at_ turn =>
-      step turn (laws.tcpStep (after := ⟨_, _, _⟩) (medium at_ turn) ran _ at_ turn.synced turn.ready).first
-    udpStep := fun ran before => reached before fun _ at_ turn =>
-      step turn (laws.udpStep (after := ⟨_, _, _⟩) (medium at_ turn) ran _ at_ turn.synced turn.ready).first
-    tcpWake := fun {a wake _} _ _ before => PublicSent.then before fun _ _ at_ turn =>
-      .quiet (at_.tcpFacade_ran (next := { a.sockets.tcp with due_at := wake }) rfl
-        ⟨turn.synced, turn.ready, turn.medium⟩)
-    tcpDone := fun done before => PublicSent.then before fun _ _ at_ turn => by
-      have host := public_egress_done_host done
-      exact .quiet (at_.tcpFacade_ran host
-        ⟨by unfold PublicSynced at *; rw [← turn.synced]; exact congrArg _ host, turn.ready, turn.medium⟩) }
-  have whole := folded.turn (s' := after.ifaceState) (dev' := after.dev) (set' := after.sockets) run
-    (history := []) (PublicSent.still at_ turn)
-  obtain ⟨_, _, out, _⟩ := whole
-  exact out
-
-end Turn
+    PublicSent p now start after m (TurnSteps p isIp now due may changed start) (PublicAtTurn p isIp after) := by
+  unfold iface.egress.InterfaceOf.turn at run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨first, order, run⟩ := Library.bind_ok_inv run
+  cases first with
+  | true =>
+    simp only [↓reduceIte] at run
+    obtain ⟨⟨i, d, set, ch, went₁⟩, one, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨half, ranA⟩ :
+        (if due then iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
+          may changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) = ok (went₁, i, d, set, ch) ∧
+        PublicSent p now start ⟨i, d, set⟩ m (StepsWhen (due = true) (TcpTurnSteps p isIp now may start))
+          (PublicAtTurn p isIp ⟨i, d, set⟩) := by
+      cases due with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at one ⊢
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := one
+        exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, (PublicSent.still at_ turn).map fun _ h => ⟨nofun, fun _ => h⟩⟩
+      | true =>
+        simp only [↓reduceIte] at one ⊢
+        obtain ⟨⟨_, _, _, _, _⟩, ran, one⟩ := Library.bind_ok_inv one
+        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at one
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := one
+        exact ⟨ran, (tcp_turn_sent laws (s' := ⟨_, _, _⟩) ran at_ turn).map fun _ h =>
+          ⟨fun _ => h, fun no => (no trivial).elim⟩⟩
+    refine ranA.then (made₂ := StepsWhen (went₁ = .Nothing ∧ may = true) (UdpTurnSteps p isIp now false ⟨i, d, set⟩))
+      (fun m' _ at_ turn => ?_) fun _ _ a b => .tcpFirst (mid := ⟨i, d, set⟩) order half a b
+    have stays (no : ¬ (went₁ = .Nothing ∧ may = true)) (same : (⟨i, d, set⟩ : p.State) = after) :
+        PublicSent p now ⟨i, d, set⟩ after m'
+          (StepsWhen (went₁ = .Nothing ∧ may = true) (UdpTurnSteps p isIp now false ⟨i, d, set⟩)) (PublicAtTurn p isIp after) :=
+      same ▸ (PublicSent.still at_ turn).map fun _ h => ⟨fun yes => (no yes).elim, fun _ => h⟩
+    cases went₁ with
+    | Nothing =>
+      cases may with
+      | true =>
+        simp only [↓reduceIte] at run
+        exact (udp_turn_sent laws (s := ⟨i, d, set⟩) run at_ turn).map fun _ h => ⟨fun _ => h, fun no => (no ⟨rfl, rfl⟩).elim⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
+        obtain ⟨_, rfl, rfl, rfl, _⟩ := run
+        exact stays (by exact nofun) rfl
+    | Sent | Retry | Full =>
+      simp only [ok.injEq, Prod.mk.injEq] at run
+      obtain ⟨_, rfl, rfl, rfl, _⟩ := run
+      exact stays (by exact nofun) rfl
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    obtain ⟨⟨i, d, set, ch, went₁⟩, one, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨half, ranA⟩ :
+        (if may then iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp start.ifaceState now start.dev start.sockets
+          due changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) = ok (went₁, i, d, set, ch) ∧
+        PublicSent p now start ⟨i, d, set⟩ m (StepsWhen (may = true) (UdpTurnSteps p isIp now due start))
+          (PublicAtTurn p isIp ⟨i, d, set⟩) := by
+      cases may with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at one ⊢
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := one
+        exact ⟨⟨rfl, rfl, rfl, rfl, rfl⟩, (PublicSent.still at_ turn).map fun _ h => ⟨nofun, fun _ => h⟩⟩
+      | true =>
+        simp only [↓reduceIte] at one ⊢
+        obtain ⟨⟨_, _, _, _, _⟩, ran, one⟩ := Library.bind_ok_inv one
+        simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at one
+        obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := one
+        exact ⟨ran, (udp_turn_sent laws (s' := ⟨_, _, _⟩) ran at_ turn).map fun _ h =>
+          ⟨fun _ => h, fun no => (no trivial).elim⟩⟩
+    refine ranA.then (made₂ := StepsWhen (went₁ = .Nothing ∧ due = true) (TcpTurnSteps p isIp now false ⟨i, d, set⟩))
+      (fun m' _ at_ turn => ?_) fun _ _ a b => .udpFirst (mid := ⟨i, d, set⟩) order half a b
+    have stays (no : ¬ (went₁ = .Nothing ∧ due = true)) (same : (⟨i, d, set⟩ : p.State) = after) :
+        PublicSent p now ⟨i, d, set⟩ after m'
+          (StepsWhen (went₁ = .Nothing ∧ due = true) (TcpTurnSteps p isIp now false ⟨i, d, set⟩)) (PublicAtTurn p isIp after) :=
+      same ▸ (PublicSent.still at_ turn).map fun _ h => ⟨fun yes => (no yes).elim, fun _ => h⟩
+    cases went₁ with
+    | Nothing =>
+      cases due with
+      | true =>
+        simp only [↓reduceIte] at run
+        exact (tcp_turn_sent laws (s := ⟨i, d, set⟩) run at_ turn).map fun _ h => ⟨fun _ => h, fun no => (no ⟨rfl, rfl⟩).elim⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at run
+        obtain ⟨_, rfl, rfl, rfl, _⟩ := run
+        exact stays (by exact nofun) rfl
+    | Sent | Retry | Full =>
+      simp only [ok.injEq, Prod.mk.injEq] at run
+      obtain ⟨_, rfl, rfl, rfl, _⟩ := run
+      exact stays (by exact nofun) rfl
 
 #print axioms public_turn_sent
 

@@ -115,14 +115,14 @@ theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before 
     (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
       (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
     (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
-    (ip : call.IpCalls [] := by exact rfl) :
+    (ip : call.IpSteps [] := by exact rfl) :
     call.Steps model := by
   obtain ⟨steps, live⟩ := ran.related reached.tcp
   obtain ⟨linkSteps, links, ipSteps, ips, udpSteps, udps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) steps calls
   refine ⟨{ model with
       tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls },
-    tcpRanSeen steps calls, ⟨?_, none_ ▸ device, ⟨[], ip, .none _ _⟩, ?_, ?_, ?_, ?_⟩, ⟨?_, live, ?_, ?_, ?_⟩⟩
+    tcpRanSeen steps calls, ⟨?_, none_ ▸ device, ⟨[], ip, .none _⟩, ?_, ?_, ?_, ?_⟩, ⟨?_, live, ?_, ?_, ?_⟩⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
       IpOwedPoint.GoesOn.refl]

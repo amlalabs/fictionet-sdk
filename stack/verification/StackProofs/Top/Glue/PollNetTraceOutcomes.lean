@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceReplay
+import StackProofs.Top.Glue.PollNetTraceOwedCalls
 
 /-! # What a whole trace says of its datagrams, control messages and frames
 
@@ -45,8 +46,17 @@ structure UdpAcceptedOutcomes (state : p.State) (initial final : PublicModel p) 
 /-- Each control message IP made has a number, by when it was made, and is once among those
 that left or once among those still owed, in order, in the book at the end. It left sent,
 or for a reason the book names, and kept the octets and the class it was made with. The ones sent are, in
-order, those IP's whole log sends. -/
-structure OwedControlOutcomes (initial final : PublicModel p) (seen : List (PublicObservation p)) : Prop where
+order, those IP's whole log sends.
+
+All this came of the native calls of IP that the trace made, as they stand in its one list of
+steps: every message made since the start was appended by the literal run of its writer in one
+of these calls, and every one that left since, left by one of them, with that call's reason. -/
+structure OwedControlOutcomes {first last : p.State} (calls : PublicTrace p first last) (initial final : PublicModel p)
+    (seen : List (PublicObservation p)) : Prop where
+  byCalls : ∃ steps, calls.IpSteps steps ∧ (∀ other, calls.IpSteps other → other = steps) ∧
+    IpStepsRan steps initial.owed final.owed ∧
+    (∀ entry ∈ final.owed.book.entries, initial.owed.book.births ≤ entry.id → ∃ call ∈ ipCallsOf steps, entry.MadeBy call) ∧
+    ∃ more, final.owed.book.left = initial.owed.book.left ++ more ∧ ∀ gone ∈ more, ∃ call ∈ ipCallsOf steps, gone.By call
   once : (final.owed.book.left.map (·.entry.id) ++ final.owed.book.pending.map (·.id)).Perm
     (List.range final.owed.book.births)
   order : (final.owed.book.pending.map (·.id)).Pairwise (· < ·)
@@ -90,9 +100,13 @@ theorem UdpAcceptedOutcomes.of_reached {state : p.State} {initial final : Public
     exact ⟨crossed, below, reads⟩
   ledger := reached.udp.ledger
 
-theorem OwedControlOutcomes.of_reached {state : p.State} {initial final : PublicModel p}
-    {seen : List (PublicObservation p)} (follows : initial.Follows seen final)
-    (reached : PublicReached p state final) : p.OwedControlOutcomes initial final seen where
+theorem OwedControlOutcomes.of_replay {first last : p.State} {calls : PublicTrace p first last} {initial final : PublicModel p}
+    {seen : List (PublicObservation p)} (replay : PublicReplay p calls initial final seen) (start : PublicReached p first initial)
+    (reached : PublicReached p last final) : p.OwedControlOutcomes calls initial final seen where
+  byCalls := by
+    obtain ⟨steps, made, ran⟩ := replay.ipSteps
+    exact ⟨steps, made, fun _ other => other.one made, ran,
+      ran.book.made_by (by rw [start.lower.owed.layer]; exact start.lower.owed.here), ran.book.left_by⟩
   once := reached.lower.owed.here.names
   order := reached.lower.owed.here.order
   kept entry here := by
@@ -102,11 +116,11 @@ theorem OwedControlOutcomes.of_reached {state : p.State} {initial final : Public
         exact reached.lower.owed.here.decidedLeft gone at_
       · exact reached.lower.owed.here.decided entry pending
     exact ⟨decided.bytes, decided.tos⟩
-  sent := by rw [← follows.ipLog]; exact reached.lower.owed.sent
+  sent := by rw [← replay.follows.ipLog]; exact reached.lower.owed.sent
 
 #print axioms OwedOutputsValid.of_reached
 #print axioms TransportRoutesValid.of_reached
 #print axioms UdpAcceptedOutcomes.of_reached
-#print axioms OwedControlOutcomes.of_reached
+#print axioms OwedControlOutcomes.of_replay
 
 end StackGlue.Poll.PublicProfile

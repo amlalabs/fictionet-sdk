@@ -32,7 +32,7 @@ theorem PublicReached.configure_steps {before : p.State} {model : PublicModel p}
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
   exact ⟨_, configurationSeen link ip, {
     follows := model.configured_follows _ target link ip ⟨_, calls⟩
-    device := device, ipCalls := ⟨_, rfl, calls⟩, frames := frames
+    device := device, ipSteps := ⟨_, rfl, .own calls (by exact nofun)⟩, frames := frames
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }, after⟩

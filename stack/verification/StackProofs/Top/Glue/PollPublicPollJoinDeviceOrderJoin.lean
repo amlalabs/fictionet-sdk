@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinLaws
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderRead
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
 import StackProofs.Top.Glue.PollPublicPollJoinSingle
+import StackProofs.Top.Glue.PollNetTraceIpRecorded
 
 /-! # A public call shows every device call it made
 
@@ -51,11 +52,11 @@ private theorem valid_plain {before after : p.State} {one two : List (PublicDevi
     {m : PublicModel p} {next : PublicModel p.recording} {seen : List (PublicObservation p.recording)}
     (valid : again.Valid p.recording m.recording next seen) {events : List (PublicDeviceEvent p.D)}
     (device : call.DeviceCalls events) (same : PublicObservation.device (seen.map PublicObservation.plain) = events)
-    (polls : ∀ calls, call.IpCalls calls) :
+    (polls : ∀ steps, again.IpSteps steps → call.IpSteps steps) :
     call.Valid p m next.plain (seen.map PublicObservation.plain) where
   follows := valid.follows.plain
   device := same ▸ device
-  ipCalls := valid.ipCalls.imp fun _ made => ⟨polls _, made.2⟩
+  ipSteps := valid.ipSteps.imp fun _ made => ⟨polls _ made.1, made.2⟩
   frames := by rw [plain_links, plain_deviceLinkFrames]; exact valid.frames
   bypass := by
     intro op here
@@ -95,7 +96,9 @@ theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (rea
     rw [PublicObservation.plain_device, events, List.map_append, List.map_map, List.map_map, List.map_map]
     rfl
   have validPlain := valid_plain (call := .poll timestamp answer next ran) valid
-    ⟨input, frames, writes.map DeviceTransmitFrame.plain, prepared, rxNative, txNative, rfl⟩ seenDevice fun _ => trivial
+    ⟨input, frames, writes.map DeviceTransmitFrame.plain, prepared, rxNative, txNative, rfl⟩ seenDevice fun _ there => by
+      obtain ⟨_, own, _⟩ := poll_steps ran
+      exact (own.recorded []).one there ▸ own
   obtain ⟨tick, timed, _, _, advance, _, _, path⟩ :=
     pollBeforeEgress_first_socket_phase p.driver p.tcp p.udp prepared
   have time : input.now = tick := by cases path <;> rfl
@@ -148,7 +151,9 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
     rw [PublicObservation.plain_device, events, List.map_map, List.map_map]
     rfl
   have validPlain := valid_plain (call := .pollEgress timestamp answer next ran) valid
-    ⟨eff, timed, writes.map DeviceTransmitFrame.plain, advance, txNative, rfl⟩ seenDevice fun _ => trivial
+    ⟨eff, timed, writes.map DeviceTransmitFrame.plain, advance, txNative, rfl⟩ seenDevice fun _ there => by
+      obtain ⟨_, own, _⟩ := poll_egress_steps ran
+      exact (own.recorded []).one there ▸ own
   refine ⟨model.plain, _, whole, calls, ⟨validPlain, again, order, order.run, ?_,
     fun call here => ⟨timed, by rw [times call here]; exact advance⟩, fun _ _ _ here => (none_ _ _ _ here).elim⟩,
     there.plain⟩
@@ -179,7 +184,9 @@ theorem PublicCall.pollIngressSingle_ordered {before next : p.State} {m : Public
     rw [PublicObservation.plain_device, events, List.map_map]
     rfl
   have validPlain := valid_plain (call := .pollIngressSingle timestamp answer next ran) valid
-    ⟨eff, timed, cfg, acquiring, active, ready, frame, native, rfl⟩ seenDevice fun _ => trivial
+    ⟨eff, timed, cfg, acquiring, active, ready, frame, native, rfl⟩ seenDevice fun _ there => by
+      obtain ⟨_, own, _⟩ := poll_ingress_single_steps ran
+      exact (own.recorded []).one there ▸ own
   refine ⟨model.plain, _, whole, _, ⟨validPlain, again, order, order.run, ?_, ?_, ?_⟩, there.plain⟩
   · rw [physical_of_events validPlain, seenDevice]
     cases frame <;> rfl

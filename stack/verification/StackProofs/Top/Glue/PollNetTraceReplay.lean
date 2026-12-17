@@ -2,6 +2,8 @@ import StackProofs.Top.Glue.PollNetTraceCall
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollDeviceGrantTrace
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
+import StackProofs.Top.Glue.PollNetTraceIpSteps
+import StackProofs.Top.Glue.PollNetTraceIpBook
 
 /-! # Finite traces of public calls, and their replay in the model -/
 
@@ -61,31 +63,6 @@ def PublicCall.DeviceCalls {p : PublicProfile} {before after : p.State} (call : 
       events = frame.toList.map .received
   | _ => events = []
 
-/-- The native calls of IP the call made, each with the clock it was given and the IP layer
-before and after it. A setter of the stack is one call of IP, at the stack's last clock. A
-poll makes as many as it needs: the list is a chain of literal calls from the IP layer
-before it to the one after, and which step of the poll made each is not said. Any other
-call makes none, so IP is then the very same. -/
-def PublicCall.IpCalls {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
-    (calls : List (IpCallAt p.R p.MB)) : Prop :=
-  match call with
-  | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. => True
-  | .configure asked answer .. => calls =
-      [⟨.configure asked.v4 asked.n4 asked.v6 asked.n6 asked.routing answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
-  | .setAnyIp on .. => calls =
-      [⟨.setAnyIp on, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
-  | .setReassemblyTimeout ms .. => calls =
-      [⟨.setReassembly ms, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
-  | .joinGroup4 group answer .. => calls =
-      [⟨.join4 group answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
-  | .joinGroup6 group answer .. => calls =
-      [⟨.join6 group answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
-  | .leaveGroup4 group answer .. => calls =
-      [⟨.leave4 group answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
-  | .leaveGroup6 group answer .. => calls =
-      [⟨.leave6 group answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
-  | _ => calls = []
-
 open PublicObservation in
 /-- What the call showed: the model moved by exactly that, the device events are those of
 this native run, Link counts the same frames, and the receive limit chose between the
@@ -94,8 +71,8 @@ structure PublicCall.Valid (p : PublicProfile) {before after : p.State} (call : 
     (start next : PublicModel p) (seen : List (PublicObservation p)) : Prop where
   follows : start.Follows seen next
   device : call.DeviceCalls (device seen)
-  /-- The book of the control messages went on by exactly those calls of IP. -/
-  ipCalls : ∃ calls, call.IpCalls calls ∧ IpOwedCalls calls start.owed.ip start.owed.book next.owed.ip next.owed.book
+  /-- The calls of IP, under the steps that made them. -/
+  ipSteps : ∃ steps, call.IpSteps steps ∧ IpStepsRan steps start.owed next.owed
   frames : linkDeviceFrames (links seen) = deviceLinkFrames seen
   /-- Only a transport on bare IP writes past the native Link. -/
   bypass : ∀ op, .transmitted (.fromIp op) ∈ seen → before.ifaceState.stack.link.medium = .Ip
@@ -131,6 +108,33 @@ theorem PublicReplay.frames {p : PublicProfile} {before after : p.State} {calls 
   | nil => rfl
   | cons step _ ih => simp only [PublicObservation.links_append, linkDeviceFrames_append,
       PublicObservation.deviceLinkFrames_append, step.frames, ih]
+
+/-- The steps of a whole trace that can call IP: those of its first call, then those of the rest. -/
+def PublicTrace.IpSteps {p : PublicProfile} : {before after : p.State} → PublicTrace p before after →
+    List (IpStepMade p.R p.MB) → Prop
+  | _, _, .nil _, steps => steps = []
+  | _, _, .cons call rest, steps => ∃ first later, call.IpSteps first ∧ rest.IpSteps later ∧ steps = first ++ later
+
+/-- A trace has one list of them. -/
+theorem PublicTrace.IpSteps.one {p : PublicProfile} {before after : p.State} {calls : PublicTrace p before after}
+    {a b : List (IpStepMade p.R p.MB)} (x : calls.IpSteps a) (y : calls.IpSteps b) : a = b := by
+  induction calls generalizing a b with
+  | nil => exact Eq.trans x (Eq.symm y)
+  | cons call rest ih =>
+    obtain ⟨_, _, first, later, rfl⟩ := x
+    obtain ⟨_, _, first', later', rfl⟩ := y
+    rw [first.one first', ih later later']
+
+/-- The book of the owed messages went on by the calls of the trace's own list. -/
+theorem PublicReplay.ipSteps {p : PublicProfile} {before after : p.State} {calls : PublicTrace p before after}
+    {start final : PublicModel p} {seen : List (PublicObservation p)} (replay : PublicReplay p calls start final seen) :
+    ∃ steps, calls.IpSteps steps ∧ IpStepsRan steps start.owed final.owed := by
+  induction replay with
+  | nil _ model => exact ⟨[], rfl, .none _⟩
+  | cons step _ ih =>
+    obtain ⟨first, made, ran⟩ := step.ipSteps
+    obtain ⟨later, made', ran'⟩ := ih
+    exact ⟨first ++ later, ⟨first, later, made, made', rfl⟩, ran.trans ran'⟩
 
 /-- Laws for the calls give the replay of every finite sequence of them. -/
 theorem public_trace_replays {p : PublicProfile}

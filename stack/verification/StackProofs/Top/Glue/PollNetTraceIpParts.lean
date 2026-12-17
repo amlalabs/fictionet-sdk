@@ -1,0 +1,157 @@
+import StackProofs.Top.Glue.PollNetTraceIpReceive
+import StackProofs.Top.Glue.PollNetTraceIpLower
+import StackProofs.Top.Glue.PollNetTraceIpTransport
+import StackProofs.Top.Glue.PollNetTraceProfile
+import StackProofs.Top.Glue.PollReceiveLoopRefine
+import StackProofs.Top.Glue.PollInitialIface
+import StackProofs.Top.Glue.PollPublicIngressSingleRun
+import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
+
+/-! # Which step of a poll made which call of IP
+
+A poll is a run of native steps. Those that can call IP are listed here in the order the code
+takes them, each with the calls it made, none left out: a step that made no call is there
+with an empty list. The other steps of a poll (its clock, the syncs of the sockets, their
+sweeps and the pulls of the transports alone) never call IP. Every relation below is over the
+literal native equations, so a native run has one such list. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- A step that can call IP. -/
+inductive IpStepKind where
+  /-- A public call that is one call of IP. -/
+  | own
+  /-- The `configure` an interface owes. -/
+  | routes
+  | acquiring (on : Bool)
+  | frame (octets : Slice U8)
+  | pull
+  | lower
+  | tcp
+  | udp
+
+/-- A step, and the calls of IP it made, in order. -/
+structure IpStepMade (R MB : Usize) where
+  kind : IpStepKind
+  calls : List (IpCallAt R MB)
+
+/-- Every call of the steps, in order. -/
+def ipCallsOf {R MB : Usize} (steps : List (IpStepMade R MB)) : List (IpCallAt R MB) := steps.flatMap (·.calls)
+
+/-- The steps made when `asked` holds, and none when it does not. -/
+def StepsWhen {R MB : Usize} (asked : Prop) (made : List (IpStepMade R MB) → Prop) (steps : List (IpStepMade R MB)) : Prop :=
+  (asked → made steps) ∧ (¬ asked → steps = [])
+
+variable (p : PublicProfile)
+
+local notation "Steps" => List (IpStepMade p.R p.MB)
+
+/-- One call of the stack on IP as a whole, at the stack's last clock. -/
+def stackCall {R MB : Usize} (op : IpOp) (before after : Stack R MB) : IpCallAt R MB :=
+  ⟨op, before.last_now, before.ip, after.ip⟩
+
+/-- The configure, when the interface was marked, with the settings it owes and IP's answer. -/
+def RoutesSteps (timed cfg : p.Iface) (steps : Steps) : Prop :=
+  if timed.changed then
+    ∃ accepted, Stack.configure timed.stack timed.cx.addressing.v4 timed.cx.addressing.n4 timed.cx.addressing.v6
+        timed.cx.addressing.n6 timed.cx.addressing.routing = ok (accepted, cfg.stack) ∧
+      steps = [⟨.routes, [stackCall (.configure timed.cx.addressing.v4 timed.cx.addressing.n4 timed.cx.addressing.v6
+        timed.cx.addressing.n6 timed.cx.addressing.routing accepted) timed.stack cfg.stack]⟩]
+  else steps = []
+
+/-- `Stack.set_acquiring4`: IP is told so on Ethernet, and on bare IP that no address is acquired,
+whatever was asked. -/
+def acquiringStep (on : Bool) (before after : Stack p.R p.MB) : IpStepMade p.R p.MB :=
+  ⟨.acquiring on, [stackCall (.acquiring (on && !isIpMediumBool before.link.medium)) before after]⟩
+
+/-- A pull of Link, with the sockets as they were when it began. -/
+def PullSteps (s : Stack p.R p.MB) (set : p.Sockets) (steps : Steps) : Prop :=
+  ∃ calls, PullCalls (socketUpper p.tcp p.udp) s set calls ∧ steps = [⟨.pull, calls⟩]
+
+/-- The receive loop: a step for each frame the device gave, delivered by the loop's own branch:
+the general one while an address is acquired, else the one of the medium. Each makes the calls
+of `frameCalls` (`branchFrameCalls_eq`). -/
+inductive FrameSteps (isIp acquiring : Bool) (now : time.Instant) : p.State → Steps → Prop
+  | stop {s : p.State} {dev : p.D} (none_ : p.driver.receive s.dev now = ok (none, dev)) : FrameSteps isIp acquiring now s []
+  | frame {s : p.State} {frame : Slice U8} {lent released : p.D} {stack : Stack p.R p.MB} {set : p.Sockets}
+      {calls : List (IpCallAt p.R p.MB)} {rest : Steps}
+      (taken : p.driver.receive s.dev now = ok (some frame, lent))
+      (made : frameCalls (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame = ok calls)
+      (delivered : deliverForBranch isIp acquiring p.tcp p.udp s.ifaceState.stack s.sockets frame = ok (stack, set))
+      (release : p.driver.release lent = ok released)
+      (then_ : FrameSteps isIp acquiring now ⟨{ s.ifaceState with stack }, released, set⟩ rest) :
+      FrameSteps isIp acquiring now s (⟨.frame frame, calls⟩ :: rest)
+
+/-- The lower drain, from its first lower step: another after each one that sent a frame, up to the
+one that did not. -/
+inductive LowerSteps (now : time.Instant) : Stack p.R p.MB → p.D → Steps → Prop
+  | last {s after : Stack p.R p.MB} {dev dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.R p.MB)}
+      (ran : iface.egress.InterfaceOf.lower_step p.driver s now dev = ok (went, after, dev')) (ends : went ≠ .Sent)
+      (made : lowerStepCalls p.driver now s dev = ok calls) : LowerSteps now s dev [⟨.lower, calls⟩]
+  | sent {s after : Stack p.R p.MB} {dev dev' : p.D} {calls : List (IpCallAt p.R p.MB)} {rest : Steps}
+      (ran : iface.egress.InterfaceOf.lower_step p.driver s now dev = ok (.Sent, after, dev'))
+      (made : lowerStepCalls p.driver now s dev = ok calls) (then_ : LowerSteps now after dev' rest) :
+      LowerSteps now s dev (⟨.lower, calls⟩ :: rest)
+
+variable (isIp : Bool)
+
+/-- TCP's part of a turn: steps for as long as each sent, TCP is due at once, and UDP does
+not wait for the turn. -/
+inductive TcpTurnSteps (now : time.Instant) (udpMay : Bool) : p.State → Steps → Prop
+  | last {s after : p.State} {went : iface.Went} {calls : List (IpCallAt p.R p.MB)}
+      (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+        ok (went, after.toTuple))
+      (made : tcpStepCalls p.driver p.tcp isIp now s.ifaceState.stack s.dev s.sockets.tcp.host = ok calls)
+      (ends : went ≠ .Sent ∨ udpMay = true ∨ ∃ wake, fictionet_layer_tcp.Tcp.single_row_idle_wake
+        p.tcp.fictionet_layer_tcpmemoryMemoryInst after.sockets.tcp.host = ok wake ∧ wake ≠ 0#u64 ∧
+          wake > after.sockets.tcp.now) : TcpTurnSteps now udpMay s [⟨.tcp, calls⟩]
+  | sent {s after : p.State} {wake : U64} {calls : List (IpCallAt p.R p.MB)} {rest : Steps}
+      (ran : iface.egress.InterfaceOf.tcp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+        ok (.Sent, after.toTuple))
+      (made : tcpStepCalls p.driver p.tcp isIp now s.ifaceState.stack s.dev s.sockets.tcp.host = ok calls)
+      (idle : fictionet_layer_tcp.Tcp.single_row_idle_wake p.tcp.fictionet_layer_tcpmemoryMemoryInst
+        after.sockets.tcp.host = ok wake)
+      (due : wake = 0#u64 ∨ ¬ wake > after.sockets.tcp.now) (alone : udpMay = false)
+      (then_ : TcpTurnSteps now udpMay (if wake = 0#u64 then after
+        else after.withTcp { after.sockets.tcp with due_at := wake }) rest) :
+      TcpTurnSteps now udpMay s (⟨.tcp, calls⟩ :: rest)
+
+/-- UDP's part of a turn: steps for as long as each sent and TCP does not wait for the turn. -/
+inductive UdpTurnSteps (now : time.Instant) (tcpDue : Bool) : p.State → Steps → Prop
+  | last {s after : p.State} {went : iface.Went} {calls : List (IpCallAt p.R p.MB)}
+      (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+        ok (went, after.toTuple))
+      (made : udpStepCalls p.driver p.udp isIp now s.ifaceState.stack s.dev s.sockets.udp.udp = ok calls)
+      (ends : went ≠ .Sent ∨ tcpDue = true) : UdpTurnSteps now tcpDue s [⟨.udp, calls⟩]
+  | sent {s after : p.State} {calls : List (IpCallAt p.R p.MB)} {rest : Steps}
+      (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
+        ok (.Sent, after.toTuple))
+      (made : udpStepCalls p.driver p.udp isIp now s.ifaceState.stack s.dev s.sockets.udp.udp = ok calls)
+      (alone : tcpDue = false) (then_ : UdpTurnSteps now tcpDue after rest) :
+      UdpTurnSteps now tcpDue s (⟨.udp, calls⟩ :: rest)
+
+/-- A turn: the transport whose turn it is, if it has something due, and then the other one
+if it has and the first had nothing more. -/
+inductive TurnSteps (now : time.Instant) (due may changed : Bool) (start : p.State) : Steps → Prop
+  | tcpFirst {mid : p.State} {went : iface.Went} {first second : Steps} {marked : Bool}
+      (order : tx.Stack.tcp_first start.ifaceState.stack = ok true)
+      (ran : (if due then iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp start.ifaceState now start.dev
+        start.sockets may changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) =
+          ok (went, mid.ifaceState, mid.dev, mid.sockets, marked))
+      (tcp : StepsWhen (due = true) (TcpTurnSteps p isIp now may start) first)
+      (udp : StepsWhen (went = .Nothing ∧ may = true) (UdpTurnSteps p isIp now false mid) second) :
+      TurnSteps now due may changed start (first ++ second)
+  | udpFirst {mid : p.State} {went : iface.Went} {first second : Steps} {marked : Bool}
+      (order : tx.Stack.tcp_first start.ifaceState.stack = ok false)
+      (ran : (if may then iface.egress.InterfaceOf.udp_turn isIp p.driver p.tcp p.udp start.ifaceState now start.dev
+        start.sockets due changed else ok (.Nothing, start.ifaceState, start.dev, start.sockets, changed)) =
+          ok (went, mid.ifaceState, mid.dev, mid.sockets, marked))
+      (udp : StepsWhen (may = true) (UdpTurnSteps p isIp now due start) first)
+      (tcp : StepsWhen (went = .Nothing ∧ due = true) (TcpTurnSteps p isIp now false mid) second) :
+      TurnSteps now due may changed start (first ++ second)
+
+end StackGlue.Poll

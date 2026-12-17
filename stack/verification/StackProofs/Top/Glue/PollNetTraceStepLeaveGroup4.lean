@@ -13,7 +13,7 @@ theorem PublicCall.leaveGroup4_steps {p : PublicProfile} {before : p.State} {mod
       (ran : Stack.leave_group4 before.ifaceState.stack group = ok (answer, next)) :
     (PublicCall.leaveGroup4 (p := p) (before := before) group answer next ran : PublicCall p before
     (before.withStack next)).Steps model :=
-  reached.grouped (call := .leave4 group) ran (.leave4 ran) (.leave4 ran) rfl rfl
+  reached.grouped (call := .leave4 group) ran (.leave4 ran) (.leave4 ran) rfl rfl (by exact nofun)
 
 #print axioms PublicCall.leaveGroup4_steps
 

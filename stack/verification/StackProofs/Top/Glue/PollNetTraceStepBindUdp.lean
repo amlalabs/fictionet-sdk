@@ -370,7 +370,7 @@ private theorem selectedBindItems_quiet (slot : Usize) (req : BindRequest) (answ
 may update a source check but keeps the same accepted datagram at that index. -/
 private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model) {next : p.UdpTable}
-    (call : PublicCall p before (before.withUdp next)) (deviceCall : call.DeviceCalls []) (ipCall : call.IpCalls [])
+    (call : PublicCall p before (before.withUdp next)) (deviceCall : call.DeviceCalls []) (ipCall : call.IpSteps [])
     {run : List RetainedUdpEvent} {items : List UdpPullHistoryItem}
     (host : UdpHostItems items) {history : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry}
     (runEq : history.ordinary = model.udp.ordinary ++ run)
@@ -382,7 +382,7 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, noDevice, read, over⟩ :=
     udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history, accepted := accepted }, udpRanSeen run items,
-    ⟨?_, noDevice ▸ deviceCall, ⟨[], ipCall, .none _ _⟩, ?_, ?_, ?_, ?_⟩,
+    ⟨?_, noDevice ▸ deviceCall, ⟨[], ipCall, .none _⟩, ?_, ?_, ?_, ?_⟩,
     ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,

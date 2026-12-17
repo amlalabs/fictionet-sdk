@@ -67,7 +67,7 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
     constructor
     case follows => exact follows_link model later events
     case device => exact none_ _ fun _ => rfl
-    case ipCalls => exact ⟨[], rfl, .none _ _⟩
+    case ipSteps => exact ⟨[], rfl, .none _⟩
     case frames =>
       exact (congrArg linkDeviceFrames (none_ _ fun _ => rfl)).trans (none_ _ fun _ => rfl).symm
     case bypass => intro _ found; obtain ⟨_, _, other⟩ := List.mem_map.mp found; cases other

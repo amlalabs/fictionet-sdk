@@ -68,7 +68,7 @@ theorem PublicCall.Steps.udpTaken {handle : sockets.UdpHandle} {slot : Usize} {r
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (head : UdpHeadFound p.udp before.sockets.udp handle slot row back m rest met pay)
     (popped : UdpHeadPopped p.udp row rx' rest met pay)
-    (ip : call.IpCalls [] := by exact rfl) : call.Steps model := by
+    (ip : call.IpSteps [] := by exact rfl) : call.Steps model := by
   have received := reached.udp.carrier.rows.received p.storage.udpLayer head popped
   obtain ⟨run, run', copied, record, _⟩ := received.recorded
   refine .udpRan (ip := ip) (passes := received_finish_nothing slot) device reached (run := (udpReceivedEvents slot row m pay run run' copied).ordinary)
@@ -96,7 +96,7 @@ theorem PublicCall.Steps.udpSameRows {next : p.UdpTable} {call : PublicCall p be
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (facade : next = { before.sockets.udp with udp := next.udp })
     (same_ : UdpRowsExtEq p.udp.fictionet_layer_udpmemoryMemoryInst before.sockets.udp.udp next.udp)
-    (ip : call.IpCalls [] := by exact rfl) :
+    (ip : call.IpSteps [] := by exact rfl) :
     call.Steps model := by
   have rows := udpRowsOkOfLawful p.storage.udpLayer.rows
   refine .udpRan (ip := ip) device reached (run := []) (items := []) (fun _ here => nomatch here)
@@ -111,7 +111,7 @@ theorem PublicCall.Steps.udpNothing {next : p.UdpTable} {handle : sockets.UdpHan
     {why : sockets.udp.UdpRecvError} {call : PublicCall p before (before.withUdp next)}
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     (none_ : UdpNoHead p.udp before.sockets.udp handle why next)
-    (ip : call.IpCalls [] := by exact rfl) : call.Steps model := by
+    (ip : call.IpSteps [] := by exact rfl) : call.Steps model := by
   cases none_ with
   | stale | missing => exact .quiet device reached ip
   | empty _ read access =>

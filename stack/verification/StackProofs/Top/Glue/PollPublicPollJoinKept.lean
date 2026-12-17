@@ -50,6 +50,12 @@ structure PublicBookStill (m next : PublicModel p) : Prop where
 /-- IP sent no message it owed. -/
 def PublicSentStill (m next : PublicModel p) : Prop := ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog
 
+theorem PublicPollRan.weaken {a b : p.State} {m : PublicModel p} {d d' : List (PublicDeviceEvent p.D) → Prop}
+    {e e' : PublicModel p → Prop} (ran : PublicPollRan p a b m d e) (device : ∀ x, d x → d' x)
+    (extra : ∀ next, next.base = m.base → PublicPollAt p b next → e next → e' next) : PublicPollRan p a b m d' e' := by
+  obtain ⟨next, seen, follows, took, frames, bypass, read, over, limit, at_, here⟩ := ran
+  exact ⟨next, seen, follows, device _ took, frames, bypass, read, over, limit, at_, extra next follows.base at_ here⟩
+
 /-- IP sent no message it owed, and no transport gave it a unit. -/
 structure PublicNoneSent (m next : PublicModel p) : Prop where
   sent : PublicSentStill m next

@@ -113,7 +113,7 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
         model.udp.entries model.udp.lookups model.udp.refusal →
       ∃ run added queue, UdpSendAccepted p.udp.fictionet_layer_udpmemoryMemoryInst model.base.udpCfg
         model.base.udpFacts model.base.udpRows next.udp model.udp s pos tagged run added queue)
-    (ip : call.IpCalls [] := by exact rfl) :
+    (ip : call.IpSteps [] := by exact rfl) :
     call.Steps model := by
   obtain ⟨⟨⟨logged, _⟩, _, _, _⟩, ⟨q, tagged, st, ordinals⟩, ledger, _⟩ := reached.udp
   obtain ⟨run, added, queue, events, _, _, holds, q', st'⟩ := accepted q tagged st
@@ -139,7 +139,7 @@ theorem PublicCall.Steps.udpAccepted {next : p.UdpTable} {call : PublicCall p be
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     seen_others (p := p) run added
   refine ⟨{ model with udp := history, accepted := model.accepted ++ [publicUdpOrdinalBirth s pos queue] },
-    udpSendSeen run added, ⟨?_, none_ ▸ device, ⟨[], ip, .none _ _⟩, ?_, ?_, ?_, ?_⟩,
+    udpSendSeen run added, ⟨?_, none_ ▸ device, ⟨[], ip, .none _⟩, ?_, ?_, ?_, ?_⟩,
     ⟨{ reached.lower with }, reached.tcp,
       ⟨rows.carrier table aligned.source_positions, ⟨q', _, st', aligned⟩,
         ledger.imp fun _ held => ⟨held.1.born s pos queue holds, (held.2.kept slot).born _⟩, rooms⟩, ?_, reached.synced⟩⟩

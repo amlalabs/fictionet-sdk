@@ -23,7 +23,7 @@ inductive NetStationLaw (p : PublicProfile) (before : p.State) (model : PublicMo
       (ethernet : before.ifaceState.stack.link.medium = .Ethernet) (allowed : StationAddressAllowed address)
       (ran : Stack.set_ethernet_addr before.ifaceState.stack address = ok (true, native))
       (state : before.withStack native = EgressState.withStation before address)
-      (valid : ∀ {after : p.State} (call : PublicCall p before after), call.DeviceCalls [] → call.IpCalls [] → call.Valid p model
+      (valid : ∀ {after : p.State} (call : PublicCall p before after), call.DeviceCalls [] → call.IpSteps [] → call.Valid p model
         (model.withStation address allowed.individual) [.linkStep (setAddressEv address allowed.individual)])
       (reached : PublicReached p (before.withStack native) (model.withStation address allowed.individual)) :
       NetStationLaw p before model hardware (.ethernet address) (.Ok ()) (before.withStack native) (.ethernet address)
