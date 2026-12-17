@@ -210,15 +210,9 @@ theorem slotInv_planned_nothing
         -- (RFC 3168 section 6.1.2); the hold itself serves it.
         cases held : row.ecn.timer_hold
         case true => exact Or.inr (Or.inr (Or.inl (Or.inr held)))
-        have buffered : 0 < row.send_buffer.len.val := by
-          by_contra hz
-          have empty : row.send_buffer.len = 0#usize :=
-            UScalar.eq_of_val_eq (show row.send_buffer.len.val = 0 by omega)
-          exact plan_nothing_excludes_queued_fin mem reads h live queued empty same held nothing
-        exact (persistProgress inc live four (nextUna four same) buffered).imp id
-          (fun armed => Or.inr (QueuedOutputTimer.of_persist armed))
-      fin_queued_ready := fun inc ha queued same empty notHeld =>
-        (plan_nothing_excludes_queued_fin mem reads h (hback inc ha) queued empty same notHeld nothing).elim
+        exact (plan_nothing_excludes_queued_fin mem h live queued same nothing).elim
+      fin_queued_ready := fun inc ha queued same _ _ =>
+        (plan_nothing_excludes_queued_fin mem h (hback inc ha) queued same nothing).elim
       unsent_progress := fun inc ha four _ buffered same =>
         (persistProgress inc (hback inc ha) four (nextUna four same) buffered).imp id
           QueuedOutputTimer.of_persist

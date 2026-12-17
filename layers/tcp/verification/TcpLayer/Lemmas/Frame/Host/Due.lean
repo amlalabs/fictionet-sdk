@@ -169,7 +169,7 @@ structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn R
     row'.send.una = row'.send.max →
     row'.send_buffer.len = 0#usize →
     row'.ecn.timer_hold = false →
-    RowReadyOrDeferred row'
+    RowReadyOrDeferred row' ∨ row'.send.window = 0#u64
   unsent_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
     row'.state ≠ .SynSent →

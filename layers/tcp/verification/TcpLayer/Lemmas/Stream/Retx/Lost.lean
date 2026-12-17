@@ -360,13 +360,15 @@ theorem plan_lost_below_edge {B E : Type}
         refine ⟨rfl, rfl, fun hf => absurd hf (by dsimp only; rw [hbase]; decide)⟩
       | .sent (finAt := at0) (endSeq := j) (is_sent := hf) (end_ok := hj) =>
         refine ⟨rfl, rfl, fun hbit => ?_⟩
-        by_cases heq : j = at0
-        · exact ⟨at0, hf, by rw [← heq, TcpLayerArrive.add_ok hs text j hj]⟩
-        · exfalso
-          have hfalse : decide (j = at0) = false := decide_eq_false heq
+        cases hfg : decide (j = at0) && TcpEffect.finFits c at0 with
+        | true =>
+          have heq : j = at0 := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hfg).1
+          exact ⟨at0, hf, by rw [← heq, TcpLayerArrive.add_ok hs text j hj]⟩
+        | false =>
+          exfalso
           dsimp only at hbit
           unfold TcpEffect.planAgainFlags at hbit
-          rw [hfalse, hbase] at hbit
+          rw [hfg, hbase] at hbit
           cases hbit
     obtain ⟨pseq, ptext, pfin⟩ := planned
     rw [pseq, ptext]

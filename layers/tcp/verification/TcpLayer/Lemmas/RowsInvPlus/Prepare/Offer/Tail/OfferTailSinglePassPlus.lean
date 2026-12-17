@@ -310,7 +310,7 @@ theorem offer_tail_single_pass_plus
           (fun _ matched => hRmi (bufLaw laws) (runsLaw laws) matched)
           (fun invariant =>
             TcpLayerTopTimersTickFrame.slotInv_host
-              (TcpLayerTopTimersOfferRow.slotInv_held mem nextRows.1 invariant nextSlot noReset hp
+              (TcpLayerTopTimersOfferRow.slotInv_held mem nextReads nextRows.1 invariant nextSlot noReset hp
                 hSettled hFloor hArmed hWake
                 (fun _ matched => hRmi (bufLaw laws) (runsLaw laws) matched)
                 (by rw [nextClock]; exact inputs.rto))

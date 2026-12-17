@@ -105,15 +105,15 @@ private theorem plan_again_fin {B E : Type}
       cases hfin0
     | .sent (finAt := at0) (endSeq := endSeq) is_sent end_ok =>
       intro hfin0
-      have hdec : decide (endSeq = at0) = true := by
+      have hgoes : (decide (endSeq = at0) && TcpEffect.finFits c at0) = true := by
         by_contra hf
-        have hbf : decide (endSeq = at0) = false := Bool.eq_false_iff.mpr hf
+        have hbf : (decide (endSeq = at0) && TcpEffect.finFits c at0) = false := Bool.eq_false_iff.mpr hf
         dsimp only [TcpEffect.planAgainFlags] at hfin0
         rw [hbf] at hfin0
         dsimp only at hfin0
         rw [hbase0] at hfin0
         cases hfin0
-      have heq : endSeq = at0 := of_decide_eq_true hdec
+      have heq : endSeq = at0 := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hgoes).1
       subst heq
       have hv := TcpLayerScoreboard.add_ok _ _ _ end_ok
       exact ⟨endSeq, is_sent, rfl, rfl, hv.symm⟩

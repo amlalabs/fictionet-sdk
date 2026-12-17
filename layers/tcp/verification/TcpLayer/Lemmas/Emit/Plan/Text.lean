@@ -183,7 +183,7 @@ theorem tail_fits (c c1 : conn.Conn B E) (u : U64) (pl : output.Plan) (b2 : Bool
     exact fits_of_zero iR iM eR eM c _ rfl
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     split at h
-    · split at h <;> simp at h
+    · rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
     · rename_i p
       have e := ok_inj h; simp only [output.Planned.Segment.injEq] at e; subst e
       exact fits_of_zero iR iM eR eM c _ (plan_ack_text iR iM eR eM c1 _ ho)

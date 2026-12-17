@@ -20,6 +20,9 @@ def Waits (row : conn.Conn B E) : Prop :=
   0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∨
     TcpEffect.finUnsent row = true
 
+instance (row : conn.Conn B E) : Decidable (Waits row) :=
+  inferInstanceAs (Decidable (_ ∨ _))
+
 /-- The native answer, when `unsent` has its value, is `Waits`. -/
 theorem waitsWith_iff {row : conn.Conn B E} {unsent : U64}
     (value : unsent.val = row.send_buffer.len.val -

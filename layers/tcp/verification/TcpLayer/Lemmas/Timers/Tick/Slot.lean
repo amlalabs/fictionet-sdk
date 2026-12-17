@@ -177,7 +177,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
-    RowReadyOrDeferred row
+    RowReadyOrDeferred row ∨ row.send.window = 0#u64
   unsent_progress : ∀ inc, ActiveAt deviceMtu laws cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →

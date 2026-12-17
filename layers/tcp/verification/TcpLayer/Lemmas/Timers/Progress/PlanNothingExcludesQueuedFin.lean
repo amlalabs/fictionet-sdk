@@ -206,45 +206,24 @@ theorem plan_held_no_reply
 
 #print axioms plan_held_no_reply
 
-/-- Actual row invariants exclude a Nothing plan when a queued FIN is ready. -/
-theorem plan_nothing_excludes_queued_fin
+/-- A queued FIN with everything before it acknowledged, in a synchronized
+state: the row is not in fast recovery. -/
+theorem queued_fin_alone_not_fast
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {reports advice : Bool}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
     (active : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc)
-    (queued : row.send.fin = conn.Fin.Queued) (empty : row.send_buffer.len = 0#usize)
-    (noOutstanding : row.send.una = row.send.max) (notHeld : row.ecn.timer_hold = false)
-    (nothing : planOf mem row = ok output.Planned.Nothing) : False := by
+    (queued : row.send.fin = conn.Fin.Queued) (noOutstanding : row.send.una = row.send.max)
+    (listening : row.state ≠ .Listen) (synSent : row.state ≠ .SynSent) (synReceived : row.state ≠ .SynReceived) :
+    row.congestion.recovery ≠ congestion.Recovery.Fast := by
+  intro cap
   obtain ⟨notClosed, last, matched⟩ := active
-  by_cases listening : row.state = .Listen
-  · have finNone := (invariant.pre_sync_clean.2.1 listening).1
-    rw [queued] at finNone
-    cases finNone
   have four : HasFourTuple row.state := by
     cases state : row.state <;> first | exact False.elim (notClosed state) | exact False.elim (listening state) | trivial
   have bounds := invariant.slot_wf.connected
   obtain ⟨_, issLe, unaNext, nextMax, _, _, _, maxWindow, _⟩ := bounds four
-  by_cases synSent : row.state = .SynSent
-  · have sameIss := (invariant.syn_una_iss_sync four).1 (Or.inl synSent)
-    have nextIss : row.send.next = row.send.iss := by
-      apply UScalar.eq_of_val_eq
-      have huna := congrArg UScalar.val noOutstanding
-      have hiss := congrArg UScalar.val sameIss
-      omega
-    change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-    rw [TcpEffect.plan_of_synSent _ _ _ _ synSent, TcpEffect.plan_syn_at_iss _ _ _ _ _ nextIss,
-      bind_ok, TcpEffect.segment_or_nothing_eq] at nothing
-    cases ok_inj nothing
-  by_cases synReceived : row.state = .SynReceived
-  · change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-    rw [TcpEffect.plan_of_synReceived _ _ _ _ synReceived] at nothing
-    cases (TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mp nothing with
-    | syn initial _ _ =>
-      rw [TcpEffect.plan_syn_received_at_iss _ _ _ _ initial] at nothing
-      cases ok_inj nothing
-    | ack _ noFin _ _ => exact noFin queued empty
   have finSeq : ourFinSeq inc.proto = none := (matched.fin_sent_iff four).2 (Or.inr queued)
   by_cases timeWaitState : row.state = .TimeWait
   · have acked := (matched.state_sync four).2.2.2
@@ -271,26 +250,61 @@ theorem plan_nothing_excludes_queued_fin
   obtain ⟨net, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc member
   have clean := TcpLayerTopTimersTickEcnShape.cong_clean_of_row matched issLe noOutstanding maxWindow trace four establishedHere
   obtain ⟨_, _, _, _, _, fastRel, _⟩ := matched.cong_sync four establishedHere
-  have openRun : output.Conn.plan_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok output.Planned.Nothing := by
-    change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-    cases (TcpEffect.plan_effect _ _ _ _ _ _).mp nothing with
-    | ack state _ _ =>
-      rcases state with state | state | state
-      · exact False.elim (notClosed state)
-      · exact False.elim (listening state)
-      · exact False.elim (timeWaitState state)
-    | syn state _ _ => exact False.elim (synSent state)
-    | synReceived state _ => exact False.elim (synReceived state)
-    | opened _ run => exact run
-  have cap := (plan_open_empty_fin_nothing_cap mem row queued empty openRun).resolve_left
-    (by rw [notHeld]; decide)
   rcases fastRel.mp cap with recovery | episode
   · rw [clean.2.1] at recovery
     cases recovery
   · rw [clean.2.2] at episode
     cases episode
+
+#print axioms queued_fin_alone_not_fast
+
+/-- Actual row invariants exclude a Nothing plan while a queued FIN waits with
+everything before it acknowledged: the plan sends the FIN or holds it. -/
+theorem plan_nothing_excludes_queued_fin
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
+    {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {reports advice : Bool}
+    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (active : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc)
+    (queued : row.send.fin = conn.Fin.Queued)
+    (noOutstanding : row.send.una = row.send.max)
+    (nothing : planOf mem row = ok output.Planned.Nothing) : False := by
+  obtain ⟨notClosed, last, matched⟩ := active
+  by_cases listening : row.state = .Listen
+  · have finNone := (invariant.pre_sync_clean.2.1 listening).1
+    rw [queued] at finNone
+    cases finNone
+  have four : HasFourTuple row.state := by
+    cases state : row.state <;> first | exact False.elim (notClosed state) | exact False.elim (listening state) | trivial
+  have bounds := invariant.slot_wf.connected
+  obtain ⟨_, issLe, unaNext, nextMax, _⟩ := bounds four
+  have nextIss (same : row.send.una = row.send.iss) : row.send.next = row.send.iss := by
+    apply UScalar.eq_of_val_eq
+    have huna := congrArg UScalar.val noOutstanding
+    have hiss := congrArg UScalar.val same
+    omega
+  by_cases synSent : row.state = .SynSent
+  · exact plan_nothing_not_initial_syn mem row nothing (Or.inl synSent)
+      (nextIss ((invariant.syn_una_iss_sync four).1 (Or.inl synSent)))
+  by_cases synReceived : row.state = .SynReceived
+  · exact plan_nothing_not_initial_syn mem row nothing (Or.inr synReceived)
+      (nextIss ((invariant.syn_una_iss_sync four).1 (Or.inr synReceived)))
+  by_cases timeWaitState : row.state = .TimeWait
+  · have acked := (matched.state_sync four).2.2.2
+    have finSeq : ourFinSeq inc.proto = none := (matched.fin_sent_iff four).2 (Or.inr queued)
+    simp only [timeWaitState] at acked
+    simp only [ourFinAcked, finSeq] at acked
+    cases acked
+  change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
+  cases (TcpEffect.plan_effect _ _ _ _ _ _).mp nothing with
+  | ack state _ _ =>
+    rcases state with state | state | state
+    · exact notClosed state
+    · exact listening state
+    · exact timeWaitState state
+  | syn state _ _ => exact synSent state
+  | synReceived state _ => exact synReceived state
+  | opened _ run => exact plan_open_queued_fin_not_nothing mem row queued run
 
 #print axioms plan_nothing_excludes_queued_fin
 
@@ -491,25 +505,59 @@ theorem slotInv_denied_ack_selected
 
 #print axioms slotInv_denied_ack_selected
 
-/-- The actual held-row write cannot have a queued empty FIN: Held requires
-buffered data, which the hold operation preserves. -/
+/-- A held row with a queued FIN, nothing before it and no ECN hold: the peer's
+window is zero. The FIN waits there for the persist timer. -/
 theorem held_fin_queued_ready
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
-    (held : planOf mem row = ok output.Planned.Held) (persist wake : U64) :
-    let after := { row with
-      owes := false
-      incarnation.timers := { row.timers with persist := persist, wake := wake } }
-    ∀ inc, ActiveAt deviceMtu laws cs l i after inc →
-      after.send.fin = conn.Fin.Queued → after.send.una = after.send.max →
-      after.send_buffer.len = 0#usize → after.ecn.timer_hold = false → RowReadyOrDeferred after := by
-  dsimp only
-  intro inc active queued same empty _
-  have positive := TcpLayerTopTimersPlan.plan_held_buffer_positive mem laws config key rows slot held
-  rw [empty] at positive
-  exact (Nat.lt_irrefl 0 positive).elim
+    {clock : U64} {reports advice : Bool}
+    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clock reports advice i row)
+    (held : planOf mem row = ok output.Planned.Held)
+    {inc : Inc Msg} (active : ActiveAt deviceMtu laws cs l i row inc)
+    (queued : row.send.fin = conn.Fin.Queued) (same : row.send.una = row.send.max)
+    (empty : row.send_buffer.len = 0#usize) (notHeld : row.ecn.timer_hold = false) :
+    row.send.window = 0#u64 := by
+  have opened : row.state ≠ .Listen ∧ row.state ≠ .SynSent ∧ row.state ≠ .SynReceived ∧
+      HasFourTuple row.state := by
+    have planning := held
+    change output.Conn.plan _ _ _ _ row = ok output.Planned.Held at planning
+    cases (TcpEffect.plan_effect _ _ _ _ _ _).mp planning with
+    | ack _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
+    | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
+    | synReceived _ run =>
+      cases (TcpEffect.plan_syn_received_effect _ _ _ _ _ _).mp run with
+      | syn _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
+      | ack _ _ _ run => exact absurd run TcpEffect.segment_or_nothing_not_held
+    | opened state _ =>
+      rcases state with e | e | e | e | e | e <;> change row.state = _ at e <;> rw [e] <;>
+        exact ⟨nofun, nofun, nofun, trivial⟩
+  obtain ⟨notListen, notSyn, notSynReceived, four⟩ := opened
+  have bounds := invariant.slot_wf.connected
+  obtain ⟨_, issLe, unaNext, nextMax, _⟩ := bounds four
+  have nextUna : row.send.next = row.send.una := by
+    have : row.send.una.val = row.send.max.val := congrArg UScalar.val same
+    exact UScalar.eq_of_val_eq (by omega)
+  rcases TcpLayerTopTimersPlan.plan_held_waits mem laws config key rows slot held with text | ⟨_, why⟩
+  · rw [empty] at text
+    exact (Nat.lt_irrefl 0 text).elim
+  rcases why with hold | fast | waits
+  · exact absurd (notHeld.symm.trans hold) (by decide)
+  · exact absurd fast (queued_fin_alone_not_fast mem reads invariant active queued same notListen notSyn notSynReceived)
+  · by_contra opened
+    have due : TcpEffect.finDue row = true := by
+      simp only [TcpEffect.finDue, bne_iff_ne.mpr opened, Bool.true_or]
+    have fits : TcpEffect.finFits row (core.num.U64.saturating_add row.incarnation.send.next 0#u64) = true := by
+      refine TcpEffect.finFits_una (UScalar.eq_of_val_eq ?_)
+      rw [Library.u64_saturating_add_val]
+      have small := row.incarnation.send.next.hBounds
+      have : row.incarnation.send.next.val = row.incarnation.send.una.val := congrArg UScalar.val nextUna
+      scalar_tac
+    have fin : row.incarnation.send.fin = .Queued := queued
+    simp only [TcpEffect.finGoesValue, fin, due, fits, decide_true, Bool.and_self] at waits
+    cases waits
 
 #print axioms held_fin_queued_ready
 

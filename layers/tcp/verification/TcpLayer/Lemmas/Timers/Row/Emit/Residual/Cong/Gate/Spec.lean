@@ -93,13 +93,16 @@ private theorem plan_again_fin {B E : Type}
     · rewrite [arrive.ACK_eq, arrive.PSH_eq]; decide
     · rewrite [arrive.ACK_eq]; decide
   | .sent (finAt := finAt) (endSeq := endSeq) (is_sent := hsent) (end_ok := hend) =>
-    by_cases heq : endSeq = finAt
-    · have hv := TcpLayerScoreboard.add_ok _ _ _ hend
+    cases hfg : (decide (endSeq = finAt) && TcpEffect.finFits c finAt) with
+    | true =>
+      have heq : endSeq = finAt := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hfg).1
+      have hv := TcpLayerScoreboard.add_ok _ _ _ hend
       exact ⟨finAt, hsent, rfl, rfl, hv.symm.trans (congrArg UScalar.val heq)⟩
-    · exfalso
-      have hfl : TcpEffect.planAgainFlags (decide (endSeq = finAt)) text =
+    | false =>
+      exfalso
+      have hfl : TcpEffect.planAgainFlags (decide (endSeq = finAt) && TcpEffect.finFits c finAt) text =
           TcpEffect.planAgainBaseFlags text := by
-        simp [TcpEffect.planAgainFlags, heq]
+        rw [hfg]; rfl
       dsimp only at hfin
       rw [hfl] at hfin
       revert hfin

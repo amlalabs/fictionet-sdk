@@ -106,6 +106,11 @@ theorem finUnsent_queued {B E : Type} (row : conn.Conn B E)
   unfold finUnsent
   rw [queued]
 
+/-- A queued FIN waits, with or without text before it. -/
+theorem waitsWith_of_queued {B E : Type} {row : conn.Conn B E} {unsent : U64}
+    (queued : row.incarnation.send.fin = .Queued) : waitsWith row unsent = true := by
+  rw [waitsWith, finUnsent_queued row queued, Bool.or_true]
+
 /-- A FIN still to go was queued or sent. -/
 theorem fin_ne_none_of_finUnsent {B E : Type} (row : conn.Conn B E)
     (unsent : finUnsent row = true) : row.incarnation.send.fin ≠ .None := by

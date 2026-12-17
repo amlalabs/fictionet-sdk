@@ -95,15 +95,18 @@ private theorem plan_again_flag_facts {B E : Type}
     exact ⟨hbase.1, hbase.2.1, (fun hb => by rw [hbase.2.2.1] at hb; cases hb),
       (fun hb _ _ => by rw [hbase.2.2.1] at hb; cases hb), hbase.2.2.2⟩
   | .sent (finAt := finAt) (endSeq := endSeq) (is_sent := hs) (end_ok := hend) =>
-    by_cases heq : endSeq = finAt
-    · simp only [decide_eq_true heq, TcpEffect.planAgainFlags]
+    cases hfg : (decide (endSeq = finAt) && TcpEffect.finFits c finAt) with
+    | true =>
+      have heq : endSeq = finAt := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hfg).1
+      simp only [TcpEffect.planAgainFlags]
       have hsum : start.val + text.val = finAt.val :=
         (add_ok start text endSeq hend).symm.trans (congrArg UScalar.val heq)
       exact ⟨or_bit2_false hbase.1 fin_bit2_false, or_bit_false hbase.2.1 fin_bit1_false,
         (fun _ => ⟨finAt, hs⟩),
         (fun _ at0 hs0 => by rw [hs] at hs0; cases hs0; exact hsum),
         or_bit_true_left hbase.2.2.2⟩
-    · simp only [decide_eq_false heq, TcpEffect.planAgainFlags]
+    | false =>
+      simp only [TcpEffect.planAgainFlags]
       exact ⟨hbase.1, hbase.2.1, (fun hb => by rw [hbase.2.2.1] at hb; cases hb),
         (fun hb _ _ => by rw [hbase.2.2.1] at hb; cases hb), hbase.2.2.2⟩
 
@@ -557,10 +560,12 @@ private theorem psh_again {B E : Type}
   match (TcpEffect.plan_again_effect bR bM eR eM c start text p).mp h with
   | .not_sent .. => exact hbase
   | .sent (finAt := finAt) (endSeq := endSeq) .. =>
-    by_cases heq : endSeq = finAt
-    · simp only [decide_eq_true heq, TcpEffect.planAgainFlags]
+    cases (decide (endSeq = finAt) && TcpEffect.finFits c finAt) with
+    | true =>
+      simp only [TcpEffect.planAgainFlags]
       exact fun hp => or_bit_true_left (hbase hp)
-    · simp only [decide_eq_false heq, TcpEffect.planAgainFlags]
+    | false =>
+      simp only [TcpEffect.planAgainFlags]
       exact hbase
 
 theorem psh_limited_transmit {B E : Type}

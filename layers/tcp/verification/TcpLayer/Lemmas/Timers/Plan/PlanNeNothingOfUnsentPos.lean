@@ -307,17 +307,19 @@ theorem zero_output_tail_not_held (row : conn.Conn B E)
   · obtain ⟨ack, _, run⟩ := bind_ok_inv run
     cases ack <;> cases ok_inj run
 
-theorem plan_ecn_hold_zero_not_held (row : conn.Conn B E)
-    (run : output.Conn.plan_ecn_hold iR iM eR eM row 0#u64 = ok output.Planned.Held) : False := by
+theorem plan_ecn_hold_zero_held (row : conn.Conn B E)
+    (run : output.Conn.plan_ecn_hold iR iM eR eM row 0#u64 = ok output.Planned.Held) :
+    TcpEffect.finUnsent row = true := by
   have htail : ∀ {out}, TcpEffect.PlanEcnHoldTail iR iM eR eM row 0#u64 out →
-      out = output.Planned.Held → False := by
+      out = output.Planned.Held → TcpEffect.finUnsent row = true := by
     intro out ht heq
     cases ht with
     | bare_fin => cases heq
     | keep_alive => cases heq
     | ack => cases heq
     | no_ack =>
-      simp only [show ¬ ((0#u64 : U64) > 0#u64) by decide, ↓reduceIte] at heq
+      by_contra fin
+      rw [TcpEffect.waitsWith_eq_false.mpr ⟨rfl, Bool.eq_false_iff.mpr fin⟩] at heq
       cases heq
   cases (TcpEffect.plan_ecn_hold_effect iR iM eR eM row 0#u64 output.Planned.Held).mp run with
   | zero_text _ _ _ _ _ _ _ _ tail_run => exact htail tail_run rfl
@@ -412,7 +414,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
         | persist => cases heq
         | keep_alive => cases heq
         | ack => cases heq
-        | no_ack => simp only [hu_gt, ↓reduceIte] at heq; cases heq
+        | no_ack => rw [TcpEffect.waitsWith_of_pos hu_gt] at heq; cases heq
       exact hsub ((TcpEffect.plan_new_text_effect iR iM eR eM c2 u text output.Planned.Nothing).mp h) rfl
     have tx_ne : ∀ (c2 : conn.Conn B E) (counted : Bool),
         output.Conn.plan_new_tx iR iM eR eM c2 u counted = ok output.Planned.Nothing → False := by
@@ -425,7 +427,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
         | persist_probe => cases heq
         | keep_alive => cases heq
         | ack => cases heq
-        | no_ack => simp only [hu_gt, ↓reduceIte] at heq; cases heq
+        | no_ack => rw [TcpEffect.waitsWith_of_pos hu_gt] at heq; cases heq
       have hecn : output.Conn.plan_ecn_hold iR iM eR eM c2 u = ok output.Planned.Nothing → False := by
         intro he
         have hecn_tail : ∀ {out}, TcpEffect.PlanEcnHoldTail iR iM eR eM c2 u out →
@@ -435,7 +437,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
           | bare_fin => cases heq
           | keep_alive => cases heq
           | ack => cases heq
-          | no_ack => simp only [hu_gt, ↓reduceIte] at heq; cases heq
+          | no_ack => rw [TcpEffect.waitsWith_of_pos hu_gt] at heq; cases heq
         cases (TcpEffect.plan_ecn_hold_effect iR iM eR eM c2 u output.Planned.Nothing).mp he with
         | zero_text _ _ _ _ _ _ _ _ tail_run => exact hecn_tail tail_run rfl
         | no_room _ _ _ _ tail_run => exact hecn_tail tail_run rfl

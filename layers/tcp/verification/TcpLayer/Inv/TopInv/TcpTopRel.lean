@@ -498,12 +498,14 @@ structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow
     RowReadyOrDeferred row ∨
     row.send.una.val < row.send.max.val ∨
     QueuedOutputTimer row s.clock
+  /-- A queued FIN with nothing before it is owed, unless the peer's window is zero:
+  there it waits for the persist timer (`fin_queued_progress`). -/
   fin_queued_ready : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
-    RowReadyOrDeferred row
+    RowReadyOrDeferred row ∨ row.send.window = 0#u64
   unsent_progress : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →
