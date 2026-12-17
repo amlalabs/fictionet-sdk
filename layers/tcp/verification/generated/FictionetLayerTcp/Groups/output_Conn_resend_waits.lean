@@ -1293,61 +1293,30 @@ def output.Conn.sent
   let unsent ←
     conn.Conn.unsent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self6
-  let (i30, i31, i32, i33, i34, i35, timer_changed2) ←
-    if self6.incarnation.send.max != self6.incarnation.send.una
-    then
-      do
-      let (i36, b8) ←
-        if self6.incarnation.timers.persist != seq.FAR
-        then ok (seq.FAR, true)
-        else ok (self6.incarnation.timers.persist, timer_changed1)
-      ok (self6.incarnation.timers.retransmit, i36,
-        self6.incarnation.timers.time_wait, self6.incarnation.timers.ack,
-        self6.incarnation.timers.idle, self6.incarnation.timers.wake, b8)
+  let waits ←
+    if unsent > 0#u64
+    then ok true
     else
-      if unsent = 0#u64
+      output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self6
+  let (i30, timer_changed2) ←
+    if (¬ waits) || (self6.incarnation.send.max != self6.incarnation.send.una)
+    then
+      if self6.incarnation.timers.persist != seq.FAR
+      then ok (seq.FAR, true)
+      else ok (self6.incarnation.timers.persist, timer_changed1)
+    else
+      if self6.incarnation.timers.persist = seq.FAR
       then
         do
-        let b8 ←
-          output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+        let i31 ←
+          output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self6
-        let (i36, b9) ←
-          if b8
-          then
-            if self6.incarnation.timers.persist = seq.FAR
-            then
-              do
-              let i37 ←
-                output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                  coreconvertAsMutESliceRunInst self6
-              let i38 ← lift (core.num.U64.saturating_add now i37)
-              ok (i38, true)
-            else ok (self6.incarnation.timers.persist, timer_changed1)
-          else
-            if self6.incarnation.timers.persist != seq.FAR
-            then ok (seq.FAR, true)
-            else ok (self6.incarnation.timers.persist, timer_changed1)
-        ok (self6.incarnation.timers.retransmit, i36,
-          self6.incarnation.timers.time_wait, self6.incarnation.timers.ack,
-          self6.incarnation.timers.idle, self6.incarnation.timers.wake, b9)
-      else
-        do
-        let (i36, b8) ←
-          if self6.incarnation.timers.persist = seq.FAR
-          then
-            do
-            let i37 ←
-              output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
-                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-                coreconvertAsMutESliceRunInst self6
-            let i38 ← lift (core.num.U64.saturating_add now i37)
-            ok (i38, true)
-          else ok (self6.incarnation.timers.persist, timer_changed1)
-        ok (self6.incarnation.timers.retransmit, i36,
-          self6.incarnation.timers.time_wait, self6.incarnation.timers.ack,
-          self6.incarnation.timers.idle, self6.incarnation.timers.wake, b8)
+        let i32 ← lift (core.num.U64.saturating_add now i31)
+        ok (i32, true)
+      else ok (self6.incarnation.timers.persist, timer_changed1)
   let self7 ←
     if idle
     then
@@ -1361,15 +1330,7 @@ def output.Conn.sent
               {
                 self6.incarnation
                   with
-                  timers :=
-                    {
-                      retransmit := i30,
-                      persist := i31,
-                      time_wait := i32,
-                      ack := i33,
-                      idle := i34,
-                      wake := i35
-                    }
+                  timers := { self6.incarnation.timers with persist := i30 }
               }
         }
     else
@@ -1381,15 +1342,7 @@ def output.Conn.sent
               {
                 self6.incarnation
                   with
-                  timers :=
-                    {
-                      retransmit := i30,
-                      persist := i31,
-                      time_wait := i32,
-                      ack := i33,
-                      idle := i34,
-                      wake := i35
-                    }
+                  timers := { self6.incarnation.timers with persist := i30 }
               }
         }
   let self8 ←
