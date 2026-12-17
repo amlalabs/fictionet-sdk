@@ -47,6 +47,17 @@ theorem Waits.of_text {row : conn.Conn B E}
 theorem Waits.of_queued {row : conn.Conn B E} (queued : row.incarnation.send.fin = .Queued) :
     Waits row := .inr (TcpEffect.finUnsent_queued row queued)
 
+/-- An acknowledged FIN is not still to go. -/
+theorem finUnsent_acked {row : conn.Conn B E} {at_ : U64}
+    (sent : row.incarnation.send.fin = .Sent at_) (acked : at_.val < row.incarnation.send.una.val)
+    (ordered : row.incarnation.send.una.val ≤ row.incarnation.send.next.val) :
+    TcpEffect.finUnsent row = false := by
+  unfold TcpEffect.finUnsent
+  rw [sent]
+  exact decide_eq_false fun before => by
+    have : row.incarnation.send.next.val ≤ at_.val := before
+    omega
+
 /-- `Waits` reads the octets held, SND.UNA, SND.NXT and the FIN. -/
 theorem Waits.of_frame {before after : conn.Conn B E} (waits : Waits before)
     (len : after.send_buffer.len = before.send_buffer.len)

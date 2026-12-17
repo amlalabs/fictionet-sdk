@@ -295,16 +295,18 @@ theorem plan_nothing_excludes_queued_fin
     simp only [timeWaitState] at acked
     simp only [ourFinAcked, finSeq] at acked
     cases acked
-  change output.Conn.plan _ _ _ _ row = ok output.Planned.Nothing at nothing
-  cases (TcpEffect.plan_effect _ _ _ _ _ _).mp nothing with
-  | ack state _ _ =>
-    rcases state with state | state | state
-    · exact notClosed state
-    · exact listening state
-    · exact timeWaitState state
-  | syn state _ _ => exact synSent state
-  | synReceived state _ => exact synReceived state
-  | opened _ run => exact plan_open_queued_fin_not_nothing mem row queued run
+  obtain ⟨unsent, read, _⟩ := TcpLayerTopTimersPlan.unsent_total
+    mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
+  refine TcpLayerTopTimersPlan.plan_ne_nothing_of_waits _ _ _ _ row unsent ?_ read
+    (TcpEffect.waitsWith_of_queued queued) nothing
+  cases state : row.incarnation.state <;> first
+    | exact (notClosed state).elim
+    | exact (listening state).elim
+    | exact (synSent state).elim
+    | exact (synReceived state).elim
+    | exact (timeWaitState state).elim
+    | simp
 
 #print axioms plan_nothing_excludes_queued_fin
 
@@ -334,7 +336,8 @@ theorem plan_nothing_no_buffered
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
   have positive : 0 < unsent.val := by simpa [value, same] using buffered
-  exact TcpLayerTopTimersPlan.plan_ne_nothing_of_unsent_pos _ _ _ _ row unsent openState read positive nothing
+  exact TcpLayerTopTimersPlan.plan_ne_nothing_of_waits _ _ _ _ row unsent openState read
+    (TcpEffect.waitsWith_of_pos positive) nothing
 
 theorem row_matches_planner_writeback
     {lwB : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst

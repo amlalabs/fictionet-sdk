@@ -76,7 +76,10 @@ structure QuietRowWf {Bf Rn : Type}
   send_mss_le : HasFourTuple row.incarnation.state →
     row.incarnation.agreed.send_mss.val +
       (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0) + 20 ≤ 65515
-  tw_buf_zero : row.incarnation.state = .TimeWait → row.send_buffer.len = 0#usize
+  /-- Nothing is left to go in TIME-WAIT: no text, and the FIN was acknowledged. -/
+  tw_sent : row.incarnation.state = .TimeWait →
+    row.send_buffer.len = 0#usize ∧
+      ∃ at_, row.incarnation.send.fin = .Sent at_ ∧ at_.val < row.incarnation.send.una.val
   native_limits : HasFourTuple row.incarnation.state →
     row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 ∧
     row.incarnation.congestion.mss.val ≤ 65535 ∧
@@ -96,7 +99,7 @@ theorem quietRowWf_mono {Bf Rn : Type}
       obtain ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, a10, a11, a12, a13⟩ := hwf.burst.ft hft
       exact ⟨a1, a2, a2', a3, a4, a4', a5, a6, a7, a8, a9, le_trans a10 hle, a11, a12, a13⟩,
     le_trans hwf.burst.now_le hle, hwf.burst.rto_cap⟩,
-   hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact, hwf.send_mss_le, hwf.tw_buf_zero,
+   hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact, hwf.send_mss_le, hwf.tw_sent,
    hwf.native_limits⟩
 
 theorem idle_due_false_gt {B E : Type}
@@ -566,15 +569,15 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
       rcases h5 with hp_gt | hpers
       · rw [hrp_f.2.2.1, hweq1]; omega
       · exfalso
-        obtain ⟨_, _, hopen_st, u, hu, hu_pos⟩ := hpers
+        obtain ⟨_, _, hopen_st, u, hu, waits⟩ := hpers
         have hrp_eq : row_p = row1 := hrp_f.2.2.2.2.2.2
           (by rcases hopen_st with h | h | h | h | h | h <;> rw [h] <;> intro hc <;> cases hc)
           (by rcases hopen_st with h | h | h | h | h | h <;> rw [h] <;> intro hc <;> cases hc)
         rw [hrp_eq] at hp
-        exact TcpLayerTopTimersPlan.plan_ne_nothing_of_unsent_pos
+        exact TcpLayerTopTimersPlan.plan_ne_nothing_of_waits
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          row1 u hopen_st hu hu_pos hp
+          row1 u hopen_st hu waits hp
     refine ⟨rfl,
       fun hlt => by dsimp only; exact hwake_not_pers hlt,
       fun hne => by dsimp only at hne ⊢; rw [hrp_f.2.2.1] at hne ⊢; exact hack1 hne⟩
@@ -634,7 +637,7 @@ theorem walkRow_preserves_quiet_wf
     by_cases deferred : ((r.incarnation.cold_mask &&& conn.COLD_DEFERRED) != 0#u8) = true
     · simp only [deferred, ↓reduceIte] at burst ⊢
       exact ⟨burst, hwf.live_no_reset, hwf.tw_only, hwf.wake_eq, hwf.idle_exact,
-        hwf.send_mss_le, hwf.tw_buf_zero, hwf.native_limits⟩
+        hwf.send_mss_le, hwf.tw_sent, hwf.native_limits⟩
     · simpa only [deferred, Bool.false_eq_true, ↓reduceIte] using hwf
 
 end QuietHost

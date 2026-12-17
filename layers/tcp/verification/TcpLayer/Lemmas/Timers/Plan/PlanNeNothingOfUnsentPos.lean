@@ -386,26 +386,25 @@ theorem plan_new_tx_ack_owed (row : conn.Conn B E) (u : U64) (counted : Bool)
 
 end AckNotNothing
 
-/-- When `row` is in an open state (`Established`..`LastAck`) and `unsent > 0`,
-`output.Conn.plan` NEVER returns `Planned.Nothing` (it returns `Segment` or `Held`). -/
-theorem plan_ne_nothing_of_unsent_pos {B E : Type}
+/-- When `row` is in an open state (`Established`..`LastAck`) and text or the FIN is
+still to go, `output.Conn.plan` NEVER returns `Planned.Nothing` (it returns `Segment`
+or `Held`). -/
+theorem plan_ne_nothing_of_waits {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (u : U64)
     (hst : row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 ∨
       row.incarnation.state = .CloseWait ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck)
-    (hu : conn.Conn.unsent iR iM eR eM row = ok u) (hu_pos : 0 < u.val)
+    (hu : conn.Conn.unsent iR iM eR eM row = ok u) (waits : TcpEffect.waitsWith row u = true)
     (hplan : output.Conn.plan iR iM eR eM row = ok output.Planned.Nothing) :
     False := by
-  have hu_ne : u ≠ 0#u64 := by intro h0; rw [h0] at hu_pos; exact Nat.lt_irrefl 0 hu_pos
-  have hu_gt : u > 0#u64 := hu_pos
   have hnew_ne : ∀ (c1 : conn.Conn B E),
-      conn.Conn.unsent iR iM eR eM c1 = ok u →
+      conn.Conn.unsent iR iM eR eM c1 = ok u → TcpEffect.waitsWith c1 u = true →
       output.Conn.plan_new iR iM eR eM c1 = ok output.Planned.Nothing → False := by
-    intro c1 hu1 h
-    have text_ne : ∀ (c2 : conn.Conn B E) (text : U64),
+    intro c1 hu1 waits h
+    have text_ne : ∀ (c2 : conn.Conn B E) (text : U64), TcpEffect.waitsWith c2 u = true →
         output.Conn.plan_new_text iR iM eR eM c2 u text = ok output.Planned.Nothing → False := by
-      intro c2 text h
+      intro c2 text waits h
       have hsub : ∀ {out}, TcpEffect.PlanNewTextRun iR iM eR eM c2 u text out →
           out = output.Planned.Nothing → False := by
         intro out ht heq
@@ -414,11 +413,11 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
         | persist => cases heq
         | keep_alive => cases heq
         | ack => cases heq
-        | no_ack => rw [TcpEffect.waitsWith_of_pos hu_gt] at heq; cases heq
+        | no_ack => rw [waits] at heq; cases heq
       exact hsub ((TcpEffect.plan_new_text_effect iR iM eR eM c2 u text output.Planned.Nothing).mp h) rfl
-    have tx_ne : ∀ (c2 : conn.Conn B E) (counted : Bool),
+    have tx_ne : ∀ (c2 : conn.Conn B E) (counted : Bool), TcpEffect.waitsWith c2 u = true →
         output.Conn.plan_new_tx iR iM eR eM c2 u counted = ok output.Planned.Nothing → False := by
-      intro c2 counted h
+      intro c2 counted waits h
       have htail : ∀ {mss tsRoom epHolds out},
           TcpEffect.PlanNewTxTail iR iM eR eM c2 u mss tsRoom epHolds out →
           out = output.Planned.Nothing → False := by
@@ -427,7 +426,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
         | persist_probe => cases heq
         | keep_alive => cases heq
         | ack => cases heq
-        | no_ack => rw [TcpEffect.waitsWith_of_pos hu_gt] at heq; cases heq
+        | no_ack => rw [waits] at heq; cases heq
       have hecn : output.Conn.plan_ecn_hold iR iM eR eM c2 u = ok output.Planned.Nothing → False := by
         intro he
         have hecn_tail : ∀ {out}, TcpEffect.PlanEcnHoldTail iR iM eR eM c2 u out →
@@ -437,7 +436,7 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
           | bare_fin => cases heq
           | keep_alive => cases heq
           | ack => cases heq
-          | no_ack => rw [TcpEffect.waitsWith_of_pos hu_gt] at heq; cases heq
+          | no_ack => rw [waits] at heq; cases heq
         cases (TcpEffect.plan_ecn_hold_effect iR iM eR eM c2 u output.Planned.Nothing).mp he with
         | zero_text _ _ _ _ _ _ _ _ tail_run => exact hecn_tail tail_run rfl
         | no_room _ _ _ _ tail_run => exact hecn_tail tail_run rfl
@@ -450,25 +449,28 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
       match (TcpEffect.plan_new_cold_effect iR iM eR eM c1 u output.Planned.Nothing).mp h with
       | .initial (initial_ok := hinit) .. =>
         match (TcpEffect.plan_new_initial_effect iR iM eR eM c1 u output.Planned.Nothing).mp hinit with
-        | .cold_tx (tx_ok := htx) .. => exact tx_ne c1 true htx
-        | .hot_pos (text := text) (text_ok := htxt) .. => exact text_ne c1 text htxt
-        | .hot_zero (text_ok := htxt) .. => exact text_ne c1 0#u64 htxt
-      | .tx (tx_ok := htx) .. => exact tx_ne c1 false htx
+        | .cold_tx (tx_ok := htx) .. => exact tx_ne c1 true waits htx
+        | .hot_pos (text := text) (text_ok := htxt) .. => exact text_ne c1 text waits htxt
+        | .hot_zero (text_ok := htxt) .. => exact text_ne c1 0#u64 waits htxt
+      | .tx (tx_ok := htx) .. => exact tx_ne c1 false waits htx
     match (TcpEffect.plan_new_effect iR iM eR eM c1 output.Planned.Nothing).mp h with
-    | .ack_only (unsent_zero := hz) .. =>
+    | .ack_only (unsent_zero := hz) (no_fin := none) .. =>
       rw [hz] at hu1
-      exact hu_ne (ok_inj hu1).symm
+      obtain rfl := ok_inj hu1
+      rw [TcpEffect.waitsWith_of_fin_none none] at waits
+      exact absurd waits (by decide)
     | .cold (unsent := u1) (unsent_ok := hu') (cold_ok := hcold) .. =>
       rw [hu'] at hu1
       rw [show u1 = u from ok_inj hu1] at hcold
       exact cold_ne hcold
-    | .warm_zero (unsent_zero := hz) .. =>
+    | .warm_zero (unsent_zero := hz) (text_ok := htxt) .. =>
       rw [hz] at hu1
-      exact hu_ne (ok_inj hu1).symm
+      obtain rfl := ok_inj hu1
+      exact text_ne c1 0#u64 waits htxt
     | .warm_pos (unsent := u1) (text := text) (unsent_ok := hu') (text_ok := htxt) .. =>
       rw [hu'] at hu1
       rw [show u1 = u from ok_inj hu1] at htxt
-      exact text_ne c1 text htxt
+      exact text_ne c1 text waits htxt
   have opened : TcpEffect.Opened row.incarnation.state := by
     rcases hst with h | h | h | h | h | h <;> simp [TcpEffect.Opened, h]
   rw [TcpEffect.plan_of_opened _ _ _ _ opened] at hplan
@@ -477,11 +479,11 @@ theorem plan_ne_nothing_of_unsent_pos {B E : Type}
     rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ hni] at ho
     obtain rfl := ok_inj ho
     rw [TcpEffect.segment_or_nothing_eq] at hopen; cases ok_inj hopen
-  | fresh _ _ _ hopen => exact hnew_ne row hu hopen
+  | fresh _ _ _ hopen => exact hnew_ne row hu waits hopen
   | owed _ _ hopen =>
     cases (TcpEffect.plan_owed_effect iR iM eR eM row output.Planned.Nothing).mp hopen with
-    | none _ hnew => exact hnew_ne row hu hnew
+    | none _ hnew => exact hnew_ne row hu waits hnew
 
-#print axioms plan_ne_nothing_of_unsent_pos
+#print axioms plan_ne_nothing_of_waits
 
 end TcpLayerTopTimersPlan

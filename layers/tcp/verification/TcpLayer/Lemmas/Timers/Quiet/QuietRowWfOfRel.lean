@@ -52,13 +52,14 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
-private theorem timeWait_buf_zero_of_rel
+private theorem timeWait_sent_of_rel
     {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (htw : row.incarnation.state = .TimeWait) :
-    row.send_buffer.len = 0#usize := by
+    row.send_buffer.len = 0#usize ∧
+      ∃ at_, row.incarnation.send.fin = .Sent at_ ∧ at_.val < row.incarnation.send.una.val := by
   obtain ⟨cs, reads, rows, notBefore, _⟩ := hRel.witness
   have fourTuple : HasFourTuple row.incarnation.state := by rw [htw]; trivial
   have facts := (rows.slot_wf i row hslot).connected fourTuple
@@ -69,8 +70,9 @@ private theorem timeWait_buf_zero_of_rel
     rw [htw]
     intro closed
     cases closed
-  exact (TcpLayerTopCloseArriveCommon.timeWait_send_clean
-    reads rows notBefore active htw).2.2.1
+  obtain ⟨_, _, empty, _, _, _, _, _, at_, sent, _, acked⟩ :=
+    TcpLayerTopCloseArriveCommon.timeWait_send_facts reads rows notBefore active htw
+  exact ⟨empty, at_, sent, acked⟩
 
 /-- The device MSS is at most 65495 octets for a device MTU of 0 or one a link carries. -/
 theorem deviceMss_le_of_range (network : fictionet_proto_tcp.segment.Network) {mtu : U32}
@@ -100,7 +102,7 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
     ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
       by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
-    fun hft => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
+    fun hft => ?_, fun htw => timeWait_sent_of_rel hRel hslot htw, ?_⟩
   · -- `device_mss_sync`: the send MSS and the Timestamps option fit the device MSS, at most
     -- 65495 octets for a device MTU in the relation's range.
     obtain ⟨_, _, matched, _⟩ := (hwf.connected hft).matched

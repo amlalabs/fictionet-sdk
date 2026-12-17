@@ -105,7 +105,7 @@ theorem tick_body_burst_le {B E : Type}
               let b3 ← seq.reached self2.incarnation.timers.ack now
               let (b4, i1) ← if b3 then ok (true, seq.FAR) else ok (self2.incarnation.ack_owed, self2.incarnation.timers.ack)
               let b5 ← seq.reached self2.incarnation.timers.persist now
-              let i2 ← conn.Conn.unsent iR iM eR eM { self2 with incarnation.ack_owed := b4, incarnation.timers := { self2.incarnation.timers with ack := i1 } }
+              let b8 ← output.Conn.waits iR iM eR eM { self2 with incarnation.ack_owed := b4, incarnation.timers := { self2.incarnation.timers with ack := i1 } }
               let (s, b6) ← match self2.incarnation.state with
                 | conn.State.Closed => ok (conn.State.Closed, false)
                 | conn.State.Listen => ok (conn.State.Listen, false)
@@ -118,7 +118,7 @@ theorem tick_body_burst_le {B E : Type}
                 | conn.State.Closing => ok (conn.State.Closing, false)
                 | conn.State.LastAck => ok (conn.State.LastAck, false)
                 | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-              let i3 ← if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
+              let i3 ← if b5 && (((¬ b8) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
                 then ok seq.FAR else ok self2.incarnation.timers.persist
               let t ← conn.Timers.settle { self2.incarnation.timers with persist := i3, ack := i1 }
               ok { self2 with incarnation.state := s, incarnation.ack_owed := b4, incarnation.timers := t }) = ok row') :

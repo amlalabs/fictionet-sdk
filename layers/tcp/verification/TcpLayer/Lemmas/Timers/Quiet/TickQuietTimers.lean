@@ -52,6 +52,29 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopTimersQuiet
 
 open Classical in
+/-- A step that keeps the send variables keeps SND.NXT at or past SND.UNA. -/
+private theorem sender_kept {P : Prop} {send after : conn.Sending} (same : after = send)
+    (ordered : P → send.una.val ≤ send.next.val) :
+    after.fin = send.fin ∧ after.una = send.una ∧ (P → send.una.val ≤ after.next.val) := by
+  subst same
+  exact ⟨rfl, rfl, ordered⟩
+
+/-- So does one that takes SND.NXT back to SND.UNA, or to ISS while SND.UNA is ISS. -/
+private theorem sender_rewound {P : Prop} {send marked : conn.Sending} {next : U64}
+    (same : marked = send)
+    (rewound : next = if decide (send.una = send.iss) = true then send.iss else send.una) :
+    ({ marked with next := next } : conn.Sending).fin = send.fin ∧
+      ({ marked with next := next } : conn.Sending).una = send.una ∧
+      (P → send.una.val ≤ ({ marked with next := next } : conn.Sending).next.val) := by
+  subst same
+  refine ⟨rfl, rfl, fun _ => ?_⟩
+  dsimp only
+  rw [rewound]
+  split
+  · rename_i atIss
+    exact le_of_eq (congrArg UScalar.val (of_decide_eq_true atIss))
+  · exact le_refl _
+
 /-- After `output.Conn.tick row now = ok row1`:
 - `timers.ack` is always strictly `> now` unless `timers.ack = seq.FAR` (even at `now = seq.FAR`),
 - when `now < seq.FAR`, all four non-persist timers (`retransmit`, `ack`, `time_wait`, `idle`) are
@@ -203,6 +226,7 @@ theorem tick_quiet_timers {B E : Type}
         · rfl
         · subst same
           rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+      have ordered := (hwf_now.burst.ft hft).2.2.2.1
       have hs2_struct :
           (self2.incarnation.timers = conn.Timers.NONE ∧ (self2.incarnation.state = .Closed ∨ (self2.incarnation.state = .Listen ∧ self2.reset = row.reset))) ∨
           (self2.incarnation.state = .TimeWait ∧ self2.reset = row.reset ∧
@@ -214,6 +238,10 @@ theorem tick_quiet_timers {B E : Type}
            self2.incarnation.agreed = row.incarnation.agreed) ∨
           (self2.incarnation.state = row.incarnation.state ∧ self2.owes = true ∧ self2.reset = row.reset ∧
            self2.now = i_now ∧ self2.incarnation.agreed = row.incarnation.agreed ∧ self2.send_buffer = row.send_buffer ∧
+           (self2.incarnation.send.fin = row.incarnation.send.fin ∧
+             self2.incarnation.send.una = row.incarnation.send.una ∧
+             (row.state ≠ .SynSent ∧ row.state ≠ .SynReceived →
+               row.incarnation.send.una.val ≤ self2.incarnation.send.next.val)) ∧
            1000 ≤ self2.incarnation.rtt.rto.val ∧
            self2.incarnation.timers.time_wait = row.incarnation.timers.time_wait ∧
            (now.val < seq.FAR.val → now.val < self1.incarnation.timers.idle.val →
@@ -223,7 +251,7 @@ theorem tick_quiet_timers {B E : Type}
         | .not_due (retrans_not_due := hb2) =>
           right; right
           exact ⟨hidle_basic.1, hidle_basic.2.2.1, hidle_basic.2.2.2.1, hidle_basic.2.1,
-            hidle_basic.2.2.2.2.2.2.2.1, idleBuffer,
+            hidle_basic.2.2.2.2.2.2.2.1, idleBuffer, sender_kept hidle_basic.2.2.2.2.1 ordered,
             by rw [hidle_basic.2.2.2.2.2.1]; exact hrto,
             hidle_basic.2.2.2.2.2.2.2.2.2.2.1, fun _ h => h,
             fun hlt => (hnot_reached self1.incarnation.timers.retransmit hb2).2 hlt⟩
@@ -233,7 +261,7 @@ theorem tick_quiet_timers {B E : Type}
           obtain rfl := ok_inj (hready.symm.trans refreshed)
           right; right
           exact ⟨hidle_basic.1, hidle_basic.2.2.1, hidle_basic.2.2.2.1, hidle_basic.2.1,
-            hidle_basic.2.2.2.2.2.2.2.1, idleBuffer,
+            hidle_basic.2.2.2.2.2.2.2.1, idleBuffer, sender_kept hidle_basic.2.2.2.2.1 ordered,
             by rw [hidle_basic.2.2.2.2.2.1]; exact hrto,
             hidle_basic.2.2.2.2.2.2.2.2.2.2.1, fun _ h => h,
             fun hlt => hlt⟩
@@ -245,7 +273,7 @@ theorem tick_quiet_timers {B E : Type}
           obtain rfl := ok_inj (hready.symm.trans refreshed)
           right; right
           exact ⟨hidle_basic.1, hidle_basic.2.2.1, hidle_basic.2.2.2.1, hidle_basic.2.1,
-            hidle_basic.2.2.2.2.2.2.2.1, idleBuffer,
+            hidle_basic.2.2.2.2.2.2.2.1, idleBuffer, sender_kept hidle_basic.2.2.2.2.1 ordered,
             by rw [hidle_basic.2.2.2.2.2.1]; exact hrto,
             hidle_basic.2.2.2.2.2.2.2.2.2.2.1, fun _ h => h,
             fun hlt => (hnot_reached _ hdue).2 hlt⟩
@@ -330,6 +358,10 @@ theorem tick_quiet_timers {B E : Type}
                   split <;> simp [TcpLayerTopTimersTickRto.clearLimitedTransmit]
                 obtain ⟨markedState, markedReset, markedReopen, markedNow, markedOwes, markedAgreed,
                   markedBuffer, markedTimers⟩ := markedFrame
+                have markedSend : marked.incarnation.send = row.incarnation.send := by
+                  refine Eq.trans ?_ (hidle_basic.2.2.2.2.1 : ready.incarnation.send = row.incarnation.send)
+                  unfold marked
+                  split <;> simp [TcpLayerTopTimersTickRto.clearLimitedTransmit]
                 by_cases hit : TcpLayerTopTimersTickReturnRun.R2Hit ready now
                 · obtain ⟨listen, close⟩ := closing hit
                   by_cases passive : ready.incarnation.state = .SynReceived ∧
@@ -364,11 +396,11 @@ theorem tick_quiet_timers {B E : Type}
                   have tw := (congrArg conn.Timers.time_wait markedTimers).trans
                     hidle_basic.2.2.2.2.2.2.2.2.2.2.1
                   rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
-                    ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, _, deadlineValue,
+                    ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, rewound, deadlineValue,
                       _, _, _, _, shape, _⟩
                   · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ackOwed, ackAt, ka, ut, idle, wake, hko, -, arm, shape⟩
                     · rw [shape]
-                      exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                      exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, sender_kept markedSend ordered, rttFloor, tw,
                         fun _ h => by
                           change now.val < marked.timers.idle.val
                           rw [idleDeadline]; exact h,
@@ -406,10 +438,11 @@ theorem tick_quiet_timers {B E : Type}
                         rw [← idleDeadline]
                         exact idleLater
                       rw [shape] at dueLater ⊢
-                      exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                      exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, sender_kept markedSend ordered, rttFloor, tw,
                         dueLater, later deadline rtt deadlineValue rttFloor⟩)
                   · rw [shape]
-                    exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                    exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer,
+                      sender_rewound markedSend (by rw [← (hidle_basic.2.2.2.2.1 : ready.incarnation.send = row.incarnation.send)]; exact rewound), rttFloor, tw,
                       fun _ h => by
                           change now.val < marked.timers.idle.val
                           rw [idleDeadline]; exact h,
@@ -472,6 +505,10 @@ theorem tick_quiet_timers {B E : Type}
                 split <;> simp [TcpLayerTopTimersTickRto.clearLimitedTransmit]
               obtain ⟨markedState, markedReset, markedReopen, markedNow, markedOwes, markedAgreed,
                 markedBuffer, markedTimers⟩ := markedFrame
+              have markedSend : marked.incarnation.send = row.incarnation.send := by
+                refine Eq.trans ?_ (hidle_basic.2.2.2.2.1 : self1.incarnation.send = row.incarnation.send)
+                unfold marked
+                split <;> simp [TcpLayerTopTimersTickRto.clearLimitedTransmit]
               by_cases hit : TcpLayerTopTimersTickReturnRun.R2Hit self1 now
               · obtain ⟨listen, close⟩ := closing hit
                 by_cases passive : self1.incarnation.state = .SynReceived ∧
@@ -506,11 +543,11 @@ theorem tick_quiet_timers {B E : Type}
                 have tw := (congrArg conn.Timers.time_wait markedTimers).trans
                   hidle_basic.2.2.2.2.2.2.2.2.2.2.1
                 rcases backoff with ⟨_, rtt, deadline, _, doubled, rttFloor, _, _, deadlineValue, shape⟩ |
-                  ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, _, deadlineValue,
+                  ⟨_, _, _, rtt, _, _, _, _, _, _, _, deadline, _, _, _, _, rttFloor, _, _, rewound, deadlineValue,
                     _, _, _, _, shape, _⟩
                 · rcases shape with ⟨_, shape⟩ | ⟨_, ko, ackOwed, ackAt, ka, ut, idle, wake, hko, -, arm, shape⟩
                   · rw [shape]
-                    exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                    exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, sender_kept markedSend ordered, rttFloor, tw,
                       fun _ h => by
                         change now.val < marked.timers.idle.val
                         rw [idleDeadline]; exact h,
@@ -548,10 +585,11 @@ theorem tick_quiet_timers {B E : Type}
                       rw [← idleDeadline]
                       exact idleLater
                     rw [shape] at dueLater ⊢
-                    exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                    exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, sender_kept markedSend ordered, rttFloor, tw,
                       dueLater, later deadline rtt deadlineValue rttFloor⟩)
                 · rw [shape]
-                  exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer, rttFloor, tw,
+                  exact Or.inr (Or.inr ⟨state, work, reset, clock, agreed, buffer,
+                    sender_rewound markedSend (by rw [← (hidle_basic.2.2.2.2.1 : self1.incarnation.send = row.incarnation.send)]; exact rewound), rttFloor, tw,
                     fun _ h => by
                         change now.val < marked.timers.idle.val
                         rw [idleDeadline]; exact h,
@@ -559,7 +597,7 @@ theorem tick_quiet_timers {B E : Type}
       dsimp only [TcpEffect.tickTailRow]
       refine ⟨by rw [ht_eq]; exact hack_gt, fun hnow_lt => ?_, ?_, ?_, ?_, by rw [ht_wake, ht_eq]⟩
       · rcases hs2_struct with ⟨hnone2, _⟩ | ⟨_, _, _, _, hret_f, hack_f, hpers_f, hid_f, htw_gt, _⟩ |
-            ⟨hst2, how2, hrst2, _, _, hbuf2, _, htw2_eq, hid2_eq, hret_gt⟩
+            ⟨hst2, how2, hrst2, _, _, hbuf2, hsend2, _, htw2_eq, hid2_eq, hret_gt⟩
         · have hi1_far : i1 = seq.FAR := by
             cases b3 with
             | true => rfl
@@ -628,8 +666,8 @@ theorem tick_quiet_timers {B E : Type}
                   dsimp [i3]; unfold TcpEffect.tickPersistTimer; simp
                 rw [hi3_eq] at hi3_gt
                 exact absurd ((hnot_reached self2.incarnation.timers.persist hb5).2 hnow_lt) hi3_gt
-            have hcond_f : (((decide (i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)) = false := by
-              cases hc : ((decide (i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6) with
+            have hcond_f : (((!TcpEffect.waitsWith self2 i2 || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)) = false := by
+              cases hc : ((!TcpEffect.waitsWith self2 i2 || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6) with
               | false => rfl
               | true =>
                 have hi3_eq : i3 = seq.FAR := by
@@ -638,22 +676,28 @@ theorem tick_quiet_timers {B E : Type}
                   simp only [hb5_t, Bool.true_and, hc, ↓reduceIte]
                 rw [hi3_eq] at hi3_gt
                 exact absurd hnow_lt hi3_gt
-            have hi2_pos : 0 < i2.val := by
-              simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hcond_f
-              by_contra h0; apply hcond_f.1.1; apply UScalar.eq_of_val_eq
-              have : (0#u64).val = 0 := rfl; omega
+            have hi2_waits : TcpEffect.waitsWith self2 i2 = true := by
+              simp only [Bool.or_eq_false_iff, Bool.not_eq_false'] at hcond_f
+              exact hcond_f.1.1
             have hb6_f : b6 = false := by
               simp only [Bool.or_eq_false_iff] at hcond_f; exact hcond_f.2
             have hne_tw : row.incarnation.state ≠ .TimeWait := by
               intro htw
-              have hbz := hwf_now.tw_buf_zero htw
+              obtain ⟨hbz, at_, finSent, acked⟩ := hwf_now.tw_sent htw
+              have ordered2 := hsend2.2.2 ⟨by change row.incarnation.state ≠ _; rw [htw]; decide,
+                by change row.incarnation.state ≠ _; rw [htw]; decide⟩
               rewrite [conn.Conn.unsent_eq] at hi2
               obtain ⟨_, _, hi2⟩ := bind_ok_inv hi2
               simp only [lift, bind_ok] at hi2
               have hv := sub0_val hi2
               rw [hbuf2, hbz] at hv
               have h0 : (UScalar.cast UScalarTy.U64 0#usize).val = 0 := by simp [UScalar.cast_val_eq]
-              rw [h0] at hv; omega
+              rw [h0] at hv
+              have none : TcpEffect.waitsWith self2 i2 = false :=
+                TcpEffect.waitsWith_eq_false.mpr ⟨UScalar.eq_of_val_eq (by show i2.val = 0; omega),
+                  TcpLayerTopTimersWaits.finUnsent_acked (hsend2.1.trans finSent)
+                    (by rw [hsend2.2.1]; exact acked) (by rw [hsend2.2.1]; exact ordered2)⟩
+              rw [none] at hi2_waits; cases hi2_waits
             have hopen_st : s = .Established ∨ s = .FinWait1 ∨ s = .FinWait2 ∨
                 s = .CloseWait ∨ s = .Closing ∨ s = .LastAck := by
               rw [hs_b6.1, hst2]
@@ -661,9 +705,9 @@ theorem tick_quiet_timers {B E : Type}
               cases hst : row.incarnation.state <;> simp [HasFourTuple, hst] at hft hb6_f hne_tw ⊢
             have hreset_none : self2.reset = conn.Reset.None := by
               rw [hrst2]; exact hwf_now.live_no_reset (by intro hcl; simp [HasFourTuple, hcl] at hft)
-            exact ⟨how2, hreset_none, hopen_st, i2, hi2, hi2_pos⟩
+            exact ⟨how2, hreset_none, hopen_st, i2, hi2, hi2_waits⟩
       · intro hft'
-        rcases hs2_struct with ⟨_, hcl2 | ⟨hli2, _⟩⟩ | ⟨_, _, hrto2, _, _, _, _, _, _⟩ | ⟨_, _, _, _, _, _, hrto2, _, _, _⟩
+        rcases hs2_struct with ⟨_, hcl2 | ⟨hli2, _⟩⟩ | ⟨_, _, hrto2, _, _, _, _, _, _⟩ | ⟨_, _, _, _, _, _, _, hrto2, _, _, _⟩
         · rw [hcl2] at hft'; simp [HasFourTuple] at hft'
         · rw [hli2] at hft'; simp [HasFourTuple] at hft'
         · exact hrto2

@@ -407,7 +407,7 @@ def RowTickedQuiet {B E : Type}
       (row1.owes = true ∧ row1.reset = conn.Reset.None ∧
         (row1.incarnation.state = .Established ∨ row1.incarnation.state = .FinWait1 ∨ row1.incarnation.state = .FinWait2 ∨
           row1.incarnation.state = .CloseWait ∨ row1.incarnation.state = .Closing ∨ row1.incarnation.state = .LastAck) ∧
-        ∃ u, conn.Conn.unsent bR bM eR eM row1 = ok u ∧ 0 < u.val))) ∧
+        ∃ u, conn.Conn.unsent bR bM eR eM row1 = ok u ∧ TcpEffect.waitsWith row1 u = true))) ∧
   (HasFourTuple row1.incarnation.state → 1000 ≤ row1.incarnation.rtt.rto.val) ∧
   (HasFourTuple row1.incarnation.state →
     row1.incarnation.agreed.send_mss.val +
