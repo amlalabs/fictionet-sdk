@@ -32,7 +32,7 @@ abbrev SentTup (B E : Type) : Type :=
     U64 × U64 × U64 × U64 × U64 × U64 × conn.Sending ×
     conn.Receiving × congestion.Congestion × U64 × fictionet_core.rtt.Tcp × Option U64 × fictionet_core.rtt.TcpConfig ×
     conn.Opened × conn.Isn × U8 × conn.Answered × Bool ×
-    U64 × U64 × U64 × U64 × U64 × U64 × Option fictionet_interface_datagrams.IcmpMessage ×
+    U64 × U64 × U64 × U64 × U64 × U64 × Option user.CallError × Option fictionet_interface_datagrams.IcmpMessage ×
     conn.RetransLimits × conn.KarnRtt × conn.ChallengeLimit × conn.EcnState ×
     conn.SendCold × conn.RecvCold × conn.Cc × U64 × Option conn.RecoveryExit × conn.Settings ×
     fictionet_core.rtt.TcpConfig ×
@@ -51,7 +51,7 @@ abbrev sentTupOfConn {B E : Type} (c : conn.Conn B E) (tc : Bool) : SentTup B E 
    c.incarnation.isn, c.incarnation.probes_unanswered, c.incarnation.probe_answered,
    c.incarnation.tw_at_far, c.incarnation.last_heard, c.incarnation.keep_alive_from,
    c.incarnation.last_keep_alive, c.incarnation.outstanding_since, c.incarnation.keep_alive_at,
-   c.incarnation.user_timeout_at, c.incarnation.soft_error, c.incarnation.retrans,
+   c.incarnation.user_timeout_at, c.incarnation.ended, c.incarnation.soft_error, c.incarnation.retrans,
    c.incarnation.karn, c.incarnation.challenge, c.incarnation.ecn, c.incarnation.send_cold,
    c.incarnation.recv_cold, c.incarnation.cc, c.incarnation.isn_chosen_at, c.recovery_exit,
    c.settings, c.next_rtt_config, c.orphaned, c.owes, c.changed, c.now, c.bound, c.listener_port, c.reset, c.generation, c.reports, c.reopen,
@@ -62,7 +62,7 @@ private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × B
     lastRxAckWindow, lastAckSent, lastSend, ends, txBaseSum, txMaxLen, agreed,
     retransmit, persist, timeWait, ack, idleTimer, wake, send,
     recv, congestion, waitV6, rtt, minRtt, rttConfig, opened, isn, probesUnanswered, probeAnswered, twAtFar,
-    lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, softError,
+    lastHeard, keepAliveFrom, lastKeepAlive, outstandingSince, keepAliveAt, userTimeoutAt, ended, softError,
     retrans, karn, challenge, ecn, sendCold, recvCold, cc, isnChosenAt, recoveryExit, settings,
     nextRttConfig, orphaned, owes, changed, now, bound, listenerPort, reset, generation, reports, reopen, sacked, flight, sendBuffer,
     recvBuffer, early, timerChanged) =>
@@ -77,7 +77,7 @@ private abbrev sentRowAndTimer {B E : Type} : SentTup B E → conn.Conn B E × B
             probes_unanswered := probesUnanswered, probe_answered := probeAnswered,
             last_heard := lastHeard, keep_alive_from := keepAliveFrom, last_keep_alive := lastKeepAlive,
             outstanding_since := outstandingSince,
-            keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, soft_error := softError,
+            keep_alive_at := keepAliveAt, user_timeout_at := userTimeoutAt, ended, soft_error := softError,
             retrans, karn, challenge, ecn, send_cold := sendCold, recv_cold := recvCold, cc, tw_at_far := twAtFar,
             isn_chosen_at := isnChosenAt },
           recovery_exit := recoveryExit, settings, next_rtt_config := nextRttConfig, orphaned, owes, changed, now, bound, listener_port := listenerPort, reset, generation, reports, reopen, sacked,

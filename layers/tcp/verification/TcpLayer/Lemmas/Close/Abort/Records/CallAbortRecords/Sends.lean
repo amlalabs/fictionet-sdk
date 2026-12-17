@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.RowsInvKeep
@@ -38,7 +39,7 @@ theorem call_abort_r1_cold_and_slot_wf
     {r r1 : conn.Conn Bf Rn} {X : U64}
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslI : SlotSome mem s nm.row r)
-    (hr1_eq : r1 = { TcpLayerTopCloseSpec.closedRow { ({ r with now := X } : conn.Conn Bf Rn) with reset := r1.reset } with
+    (hr1_eq : r1 = { TcpLayerTopCloseSpec.abortedRow { ({ r with now := X } : conn.Conn Bf Rn) with reset := r1.reset } with
       send_buffer := { r.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { r.recv_buffer with start := 0#usize, len := 0#usize },
       early := { r.early with len := 0#usize, dropped := 0#u64 } }) :
@@ -122,7 +123,7 @@ theorem call_abort_sends_host_queue
     (hslI : SlotSome mem s nm.row r)
     (hlive_nr : r.reset = conn.Reset.None)
     (hb_eq : b = s.reports_owed)
-    (hr1_eq : r1 = { TcpLayerTopCloseSpec.closedRow { ({ r with now := X } : conn.Conn Bf Rn) with reset := r1.reset } with
+    (hr1_eq : r1 = { TcpLayerTopCloseSpec.abortedRow { ({ r with now := X } : conn.Conn Bf Rn) with reset := r1.reset } with
       send_buffer := { r.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { r.recv_buffer with start := 0#usize, len := 0#usize },
       early := { r.early with len := 0#usize, dropped := 0#u64 } })
@@ -257,7 +258,7 @@ theorem call_abort_sends_finish
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t_rows j =
         if j = nm.row then ok (some r1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hb_eq : b = s.reports_owed)
-    (hr1_eq : r1 = { TcpLayerTopCloseSpec.closedRow { ({ r with now := X } : conn.Conn Bf Rn) with reset := r1.reset } with
+    (hr1_eq : r1 = { TcpLayerTopCloseSpec.abortedRow { ({ r with now := X } : conn.Conn Bf Rn) with reset := r1.reset } with
       send_buffer := { r.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { r.recv_buffer with start := 0#usize, len := 0#usize },
       early := { r.early with len := 0#usize, dropped := 0#u64 } })
@@ -277,7 +278,7 @@ theorem call_abort_sends_finish
     (hinc3_agreed : inc3.agreed = inc.agreed)
     (hinc2_proto : inc2.proto = inc.proto ++ [.sent tx])
     (hinc3_proto : inc3.proto = inc2.proto ++ [.closed ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) .abort])
-    (hend3 : ended inc3.proto = true)
+    (hend3 : ended inc3.proto = true) (gone3 : gaveUp inc3 = true)
     (hno3_inc3 : NoPendingEndpointObligations tcpEndpointConfig inc3.agreed (entries inc3.log) inc3.start.isReopened (inc3.own.any Ev.isRebuilt))
     (htx_time : tx.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hno_wc_es : NoWireClose ([x1, x2, x3].map (HostEv.conn (slotRecordId nm.row r))))
@@ -538,6 +539,11 @@ theorem call_abort_sends_finish
     exact TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hcnt1
       (fun j hj => (hrowsI j).trans (ite_eq_right hj)) hslI
       ((hrowsI nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
+      (fun _ => by
+        rw [show slotRecordId nm.row r1 = slotRecordId nm.row r by rw [hr1_eq]; rfl, hcs'_nm]
+        exact RowEnd.of_dropped gone3 (by rw [hr1_eq]) (by rw [hr1_eq])
+          (by rw [hr1_eq]; exact hm.release_orphaned.2)
+          (TcpLayerTopTimersTickCloseEnd.nextStart_closed hinc3_proto (by decide) (by decide)))
   refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR3, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     rw [List.mem_singleton] at he; subst he; cases ht0; rfl

@@ -534,12 +534,13 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     rw [TcpLayerTopCloseHelpers.entries_extendLast_entry]
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) ++ [.sent txA more] = _
     rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]; simp; rfl
-  obtain ⟨relB, atB, -, csB, readsB, rowsB, nbB, dueB, csB_other, onTimeB⟩ := close_rel_of_records (notHandOff := by decide)
+  obtain ⟨relB, atB, -, csB, readsB, rowsB, nbB, dueB, csB_other, onTimeB⟩ := TcpLayerTopTimersTickCloseRel.tick_close_rel_of_cs (notHandOff := by decide)
     (adv := false) (fresh := false) (expired := false) (cause := .abort) (r := .aborted)
     (crRow := .Aborted) (row1 := resetRow replyRow cm)
     relA readsA rowsA notBeforeA dueA rfl midSlot mutMid fourTuple rfl rfl rfl rfl rfl
     (Or.inr (Or.inl ⟨rfl, rfl⟩)) rfl rfl rfl rfl rfl rfl (Bool.or_false _).symm
     (by intro same; cases same) (fun _ same => by cases same)
+    ⟨rfl, rfl, rfl, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
     (fun cs0 hold0 cs' l' => reset_slot_inv hold0 fourTuple replyReset
       (fun same => by simp at same) (fun same => (Bool.or_eq_false_iff.1 same).1) sound deferred)
     (by
@@ -595,7 +596,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId at_ replyRow) (endsToPair replyRow.ends))
   have csB_other_base : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog (l ++ prelude)) → csB n = cs n := by
     intro n hn _
-    exact (csB_other n hn).trans (ite_eq_right hn)
+    exact (csB_other.off n hn).trans (ite_eq_right hn)
   refine ⟨at_, after, es, take,
     by simpa only [es, List.append_assoc, List.singleton_append] using related,
     ?_, ?_,
@@ -605,8 +606,11 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     by simpa only [es, List.append_assoc, List.singleton_append] using nbFinalInv,
     by simpa only [es, List.append_assoc, List.singleton_append] using dueFinalInv,
     fun holdBase => recordsInv_of_closed_or_listen holdBase rows (by rw [afterRows]; exact count)
-      (fun j ne => by rw [afterRows]; exact other j ne) csB_other_base slot
-      (by rw [afterRows]; exact atRow) (Or.inl rfl)⟩
+      (fun j ne => by rw [afterRows]; exact other j ne) csB_other_base
+      (fun n hn => .inl ((csB_other.off n hn).trans (ite_eq_right hn))) slot
+      (by rw [afterRows]; exact atRow) (Or.inl rfl)
+      (fun _ => csB_other.ends _ (TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate
+        (TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) mutMid) midSlot))⟩
   · intro e member te recorded
     rcases List.mem_cons.mp member with rfl | inner
     · exact atA _ (List.mem_singleton_self _) te recorded

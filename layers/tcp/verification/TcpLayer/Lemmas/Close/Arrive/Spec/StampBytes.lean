@@ -93,6 +93,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           incarnation.rtt_config := c.next_rtt_config,
           incarnation.min_rtt_sample := none,
           incarnation.isn := conn.Isn.Due,
+          incarnation.ended := none,
           incarnation.soft_error := none,
           incarnation.idle := TcpLayerSettleIdle.idleOf c.settings,
           incarnation.retrans := { c.incarnation.retrans with
@@ -165,6 +166,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.rtt_config := c.next_rtt_config,
     incarnation.min_rtt_sample := none,
     incarnation.isn := conn.Isn.Due,
+    incarnation.ended := none,
     incarnation.soft_error := none,
     incarnation.idle := TcpLayerSettleIdle.idleOf c.settings,
     incarnation.retrans := { c.incarnation.retrans with

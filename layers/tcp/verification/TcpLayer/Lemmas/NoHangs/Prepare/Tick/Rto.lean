@@ -69,7 +69,7 @@ theorem retransmit_timeout_weight {B E : Type}
       unfold rowWeight; rw [tickingAt_false, liveBit_of_ne (by rw [syn]; intro h; cases h)]; omega
     have hlisten : row1.incarnation.state = .Listen := by rw [hrow1]
     refine ⟨by omega, fun _ => SeatReady.of_state ⟨(by rw [hlisten]; intro h; cases h), (by rw [hlisten]; intro h; cases h)⟩⟩
-  | close clear _ _ _ _ _ _ _ _ closeRow =>
+  | close clear _ _ _ _ _ _ _ closeRow =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     obtain ⟨c1, _, _, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
     have c1' : probeAnsBit row' ≤ probeAnsBit row := c1

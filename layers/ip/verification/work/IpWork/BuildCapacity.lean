@@ -2,7 +2,6 @@ import IpWork.Build
 import IpWork.BuildAddrs
 import IpWork.BuildGroupStorage
 import IpWork.New
-import IpWork.Configured
 
 /-! # Initialization work from actual arena capacities
 
@@ -57,16 +56,17 @@ theorem Ip.build_capacity_work
   have hNew := Ip.new.work memoryMemoryInst config limits arenas
     (h0 arenas.addresses4) (h1 arenas.addresses6) (h2 arenas.routes4) (h3 arenas.routes6)
     (h4 arenas.path_mtu4) (h5 arenas.path_mtu6) (h6 arenas.messages) (h7 arenas.slots)
-  have hRefresh : ∀ st, Bounded (Ip.configured memoryMemoryInst st) (3 + N + 2 * payload_limits.cost + Host.mtu6.cost) :=
-    fun st => Ip.configured.work memoryMemoryInst st (h4 st.host.pmtu4)
+  have hRefresh : Ip.configured.cost ≤ 3 + N + 2 * payload_limits.cost + Host.mtu6.cost := by
+    unfold Ip.configured.cost payload_limits.cost Host.mtu6.cost
+    omega
   have hRound0 : ∀ host x, Bounded (Host.add4 memoryMemoryInst host x) (3 + N * (2 + N * 2)) :=
     fun host x => Host.add4.work memoryMemoryInst host x N (h0 host.v4)
   have hRound1 := Host.add6.work memoryMemoryInst
   have hRound2 := Host.join_group4_storage_le memoryMemoryInst
   have hRound3 := Host.join_group6_storage_le memoryMemoryInst
   have composed := Ip.build_work_from_calls memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6
-    (1 + memory.limits_valid.cost + memory.layout.cost + memory.Arenas.fit.cost + (3 + N) + (17 + 6 * N + icmp.Limit.new.cost + payload_limits.cost) + (3 + N + limits.slots.val * (4 + limits.data_max.val))) (3 + N + 2 * payload_limits.cost + Host.mtu6.cost) (3 + N * (2 + N * 2)) 4 (13 + multicast.is_reportable_group4.cost) (13 + multicast.is_reportable_group6.cost)
-    hNew hRefresh hRound0 hRound1 hRound2 hRound3
+    (1 + memory.limits_valid.cost + memory.layout.cost + memory.Arenas.fit.cost + (3 + N) + (17 + 6 * N + icmp.Limit.new.cost + payload_limits.cost) + (3 + N + limits.slots.val * (4 + limits.data_max.val))) (3 + N * (2 + N * 2)) 4 (13 + multicast.is_reportable_group4.cost) (13 + multicast.is_reportable_group6.cost)
+    hNew hRound0 hRound1 hRound2 hRound3
   apply Bounded.mono composed
   cost_norm
   scalar_tac

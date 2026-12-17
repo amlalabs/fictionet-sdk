@@ -166,7 +166,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         hsent hlt hlen0 unaNext hne
       rw [noArm] at canArm
       cases canArm
-    have hRec0 := (hRec at_ row hslot).last inc lastInc
+    have hRec0 := (hRec.records at_ row hslot).last inc lastInc
     have fresh : deferredRtoOrigin inc.agreed (entries inc.log) = none :=
       (hRec0.1.handoff_sync four unaMax).2 freshHo
     obtain ⟨_, _, _, _, _, hKept_after, hR_after, pending, _, _, _⟩ :=
@@ -656,7 +656,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hRec_after : RecordsInv deviceMtu laws s'' cs' := by
       refine recordsInv_step hRec hcnt'' hother''
         (fun n hn => by dsimp only [cs']; unfold TcpLayerTopTimersTickReads.csAppend; exact ite_eq_right hn)
-        hslot hat_s'' ?_
+        hslot hat_s'' ?_ (fun _ => .of_four hmarked_four)
       intro hold_lr
       rw [hnm_marked]
       have hcs'_nm : cs' nm = pre ++ [inc2] := by
@@ -693,6 +693,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rw [← hEffClk]
       apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step
         (sized := sized_of_quiet (fun e he => by rw [List.mem_singleton] at he; rw [he, sameEvent]; rfl))
+        (quiet := fun e he => by rw [List.mem_singleton] at he; rw [he, sameEvent]; rfl)
         hRel_mid.clock_inv hR_mid hRows_mid hClk_after hQ_after hR_mid_ev hRows_after
         (by rw [hs''_clk]) (by rw [hs''_clk])
         (TcpLayerTopFrameHost.active_before hStep (hmarked_state ▸ hlive))

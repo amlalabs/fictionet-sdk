@@ -1,4 +1,4 @@
-import TcpProtoSpec.Endpoint.ApplicationReports
+import TcpProtoSpec.Endpoint.ReceiveAfterEnd
 
 namespace TcpProtoSpec
 
@@ -260,9 +260,16 @@ error and not service it, by the RFC's text for each call.
   `SendAfterCloseOk`), a second CLOSE (§3.10.4), and a RECEIVE after the
   peer's FIN when either all received data has been delivered (drained
   CLOSE-WAIT) or the local side has also closed (CLOSING, LAST-ACK,
-  TIME-WAIT; §3.10.3).
+  TIME-WAIT; §3.10.3). After the end too, however the connection ended
+  (§3.6, MUST-12: it closed normally).
 * "connection does not exist": any call but OPEN before the connection
-  was opened or after it ended (§§3.10.2 to 3.10.6, CLOSED STATE).
+  was opened or after it ended (§§3.10.2 to 3.10.6, CLOSED STATE). A RECEIVE
+  after the end gets it only when nothing is left to say (`NothingLeft`):
+  octets acknowledged and not yet read are given first (§3.6.1), and then
+  how the connection ended.
+* "connection reset", "connection refused", "connection aborted due to user
+  timeout": a RECEIVE after the last octet of a connection that ended so,
+  without the peer's FIN, the same one every time (`EndReportOk`).
 * "connection already exists": an OPEN while the connection is open, in
   any state but CLOSED and LISTEN (§3.10.1, SYN-SENT to TIME-WAIT).
 * "remote socket unspecified": in LISTEN, whose remote socket a passive
@@ -306,9 +313,12 @@ def RefusedOk (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened
       | .insufficientResources, .receive .. => live ∧ (peerFinSeq a (proj pe.1)).isNone = true
       | .connectionClosing, .send .. | .connectionClosing, .close => live ∧ closeCalled
       | .connectionClosing, .receive .. =>
-        live ∧ (peerFinSeq a (proj pe.1)).isSome = true ∧
-        (receivedStream pe.1).length = rcvdData a (proj pe.1)
+        (live ∨ heldAfterEnd pe.1 = true) ∧ (peerFinSeq a (proj pe.1)).isSome = true ∧
+        allReceived a pe.1
+      | .connectionReset, .receive .. | .connectionRefused, .receive ..
+      | .connectionTimedOut, .receive .. => EndReportOk a pe.1 e
       | .connectionDoesNotExist, .openActive .. | .connectionDoesNotExist, .openPassive .. => False
+      | .connectionDoesNotExist, .receive .. => ¬ live ∧ NothingLeft a pe.1
       | .connectionDoesNotExist, _ => ¬ live
       | .connectionAlreadyExists, .openActive .. => live ∧ listening pe.1 = false
       | .connectionAlreadyExists, .openPassive .. => live ∧ listening pe.1 = false
@@ -371,9 +381,10 @@ def RefusedOk (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened
 /-- RFC 9293 §§3.10.1–3.10.6: accepted `.user` calls must occur only in states
 where the RFC permits servicing them rather than returning an error (OPEN on a
 non-live connection, or active OPEN on LISTEN; SEND only while live, before
-CLOSE, and not in LISTEN; RECEIVE only while live, and after peer FIN only in
-CLOSE-WAIT while unread data remains; CLOSE only while live and not in
-CLOSING/LAST-ACK/TIME-WAIT; ABORT/STATUS only while live). -/
+CLOSE, and not in LISTEN; RECEIVE while live, and after peer FIN only while
+unread data remains, or after the end while the application holds the
+connection and unread data remains (`heldAfterEnd`); CLOSE only while live and
+not in CLOSING/LAST-ACK/TIME-WAIT; ABORT/STATUS only while live). -/
 def UserCallsStateOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool := false) : Prop :=
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .user _ c =>
@@ -384,8 +395,9 @@ def UserCallsStateOk (a : Agreed) (tr : List (Entry Message)) (reopened : Bool :
       | .openPassive .. => ¬ live
       | .send .. => live ∧ ¬ closeCalled ∧ listening pe.1 = false
       | .receive _ =>
-        live ∧ ((peerFinSeq a (proj pe.1)).isNone = true ∨
-          (receivedStream pe.1).length < rcvdData a (proj pe.1))
+        (live ∧ ((peerFinSeq a (proj pe.1)).isNone = true ∨
+          (receivedStream pe.1).length < rcvdData a (proj pe.1))) ∨
+        (heldAfterEnd pe.1 = true ∧ (receivedStream pe.1).length < rcvdData a (proj pe.1))
       | .close => live ∧ ¬ (closeCalled ∧ (peerFinSeq a (proj pe.1)).isSome = true)
       | .abort | .status => live
       | _ => True

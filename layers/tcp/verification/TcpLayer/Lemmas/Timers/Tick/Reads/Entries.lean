@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -641,7 +642,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
   obtain ⟨_, ⟨owed, oldOwed⟩, ⟨reports, oldReports⟩, ordered, icmp, _, pathOk⟩ := kept.allowed
   refine ⟨⟨_, records⟩, ⟨owed, ?_⟩, ⟨reports, ?_⟩, ?_, ?_,
     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append pathOk (by intro ev member; obtain rfl := List.mem_singleton.mp member; rfl)⟩
+      pathAndReceiveOk_append pathOk (by intro ev member; obtain rfl := List.mem_singleton.mp member; rfl)⟩
   · unfold owedState at oldOwed ⊢
     rw [owedFrom_append, oldOwed]
     rfl

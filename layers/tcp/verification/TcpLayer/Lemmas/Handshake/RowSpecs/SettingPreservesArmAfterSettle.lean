@@ -354,6 +354,7 @@ structure SettingPreserves {B E : Type} (c c' : conn.Conn B E) : Prop where
   last_keep_alive : c'.last_keep_alive = c.last_keep_alive
   next_rtt_config : c'.next_rtt_config = c.next_rtt_config
   orphaned : c'.orphaned = c.orphaned
+  ended : c'.incarnation.ended = c.incarnation.ended
   /-- A status or setting call keeps the listener port (`open_passive` alone sets it). -/
   listener_port : c'.listener_port = c.listener_port := by first | rfl | assumption
   /-- A setting keeps the flight table. -/
@@ -375,6 +376,7 @@ theorem settingPreserves_refl {B E : Type} (c : conn.Conn B E) : SettingPreserve
   last_keep_alive := rfl
   next_rtt_config := rfl
   orphaned := rfl
+  ended := rfl
   flight := rfl
 
 theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
@@ -440,6 +442,7 @@ theorem settingPreserves_trans {B E : Type} {c1 c2 c3 : conn.Conn B E}
   last_keep_alive := h23.last_keep_alive.trans h12.last_keep_alive
   next_rtt_config := h23.next_rtt_config.trans h12.next_rtt_config
   orphaned := h23.orphaned.trans h12.orphaned
+  ended := h23.ended.trans h12.ended
   flight := h23.flight.trans h12.flight
 
 theorem setting_preserves_start_keeping {B E : Type}

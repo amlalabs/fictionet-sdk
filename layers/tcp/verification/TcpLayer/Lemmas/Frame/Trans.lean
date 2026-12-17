@@ -268,15 +268,16 @@ variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
 
-/-- `ack_owed_read` on a log whose last protocol event is an arrival: the arrival leaves ACK
-credit (RFC 5681 section 4.2). -/
+/-- `ack_owed_read` on a log whose last protocol event is an arrival: an arrival whose reply the
+pacing did not withhold leaves ACK credit (RFC 5681 section 4.2). -/
 theorem ackOwedRead_of_received {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    {p : List Event} {x : Rx} (hp : inc.proto = p ++ [.received x]) :
+    {p : List Event} {x : Rx} (hp : inc.proto = p ++ [.received x])
+    (answered : x.replyWithheld = false) :
     Fld.ack_owed_read.holds deviceMtu lwB lwE l nm row inc := by
   intro _ _ _ h0 _
   rw [hp] at h0
-  have := ackAllowance_snoc_received_pos inc.agreed p x
+  have := ackAllowance_snoc_received_pos inc.agreed p x answered
   omega
 
 /-- The row-only frame: a step that changes only the parts in `changed` and

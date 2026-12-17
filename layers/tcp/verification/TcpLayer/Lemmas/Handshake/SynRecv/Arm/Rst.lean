@@ -313,7 +313,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
     hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack
     (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2) hnc hq hxt hb hfits
-    hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff hn (Nat.le_of_eq (by rw [h4clk])) hts hece rfl
+    hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced]) hrecv eff hn (Nat.le_of_eq (by rw [h4clk])) hts hece rfl
     hipf
     (by rw [h4clk]; exact F.eff_eq) h4start hcap4 hlen4 hroom hold4 hnew4 hitem
     h4key h4turn h4rep h4adv h4dm h4da

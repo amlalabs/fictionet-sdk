@@ -240,10 +240,11 @@ theorem synRecv_go_ecn_native
     obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, keep, -, -, -, -, hfinal⟩ :=
       TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot
         hseg hrst hsyn hack ownFin hverd hrfin hnoKept hbytes hgo hrun
-    have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-      rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-      · rw [received]
-      · rw [outside]
+    have hc' : c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes } :=
+      TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
     obtain ⟨hc5s, -, -, h5rt, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
         (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b

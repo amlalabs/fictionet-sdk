@@ -336,7 +336,11 @@ structure RxDecision where
   /-- The ACK throttling mechanism of RFC 5961 §7 withheld the challenge ACK
   this arrival would otherwise get (`ChallengeOk`). The endpoint rule
   `ChallengeThrottleOk` allows it only once the configured number of
-  challenge ACKs went out within the configured interval. -/
+  challenge ACKs went out within the configured interval.
+
+  On a segment processed under the zero-window allowance: the reply it would
+  get was withheld by the pacing of `LocalConfig.invalidAckPaceMs`
+  (`ActionOk`, `Rx.replyWithheld`). -/
   throttled : Bool := false
   /-- The challenge ACK was withheld by the host-wide throttle of RFC 5961 §7
   ("The system administrator can configure the number of challenge ACKs

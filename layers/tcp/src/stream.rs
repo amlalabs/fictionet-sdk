@@ -4,8 +4,10 @@
 //!
 //! A name is a local connection name ([`TcpName`], RFC 9293 3.9.1.1): the row
 //! and the OPEN count it was named at. A name from an earlier OPEN of the
-//! row, or a row that has returned to CLOSED (after peer RST, ABORT, R2
-//! timeout, or 2 MSL), names no stream (MUST-41), so it shows nothing.
+//! row names no stream (MUST-41), so it shows nothing. A row that has
+//! returned to CLOSED (after peer RST, R2 timeout, or 2 MSL) still gives the
+//! octets it received in order, until they are read, the name is released or
+//! the row opens again; it shows nothing else.
 
 use fictionet_core::layer::Rows;
 use fictionet_interface_streams::tcp::{TcpError, TcpName, TcpState, TcpStatus};
@@ -16,20 +18,13 @@ use crate::memory::Memory;
 use crate::{Tcp, tcp_error_of, tcp_status_of};
 
 impl<M: Memory> Tcp<M> {
-    /// The row `slot` names, if it still holds that live (non-CLOSED)
-    /// connection.
+    /// The row `slot` names, if it still holds that connection, CLOSED or
+    /// not.
     #[inline]
     fn named(&self, slot: &TcpName) -> Option<&Conn<M::Buffer, M::Runs>> {
         match self.rows.row(slot.row) {
-            Some(row) => {
-                let st = row.incarnation.state;
-                if matches!(st, State::Closed) | (!row.matches_name(slot.generation)) {
-                    None
-                } else {
-                    Some(row)
-                }
-            }
-            None => None,
+            Some(row) if row.matches_name(slot.generation) => Some(row),
+            _ => None,
         }
     }
 
@@ -53,15 +48,27 @@ impl<M: Memory> Tcp<M> {
 
 impl<M: Memory> Tcp<M> {
     /// The octets ready to read on the connection `name` names, where
-    /// they lie, in the one or two runs of the receive buffer; none when
-    /// it names no live connection. RECEIVE (`ReceiveRead`) says how many
-    /// of them the caller read. It changes nothing.
+    /// they lie, in the one or two runs of the receive buffer, also once it
+    /// is CLOSED; none when it names no connection. RECEIVE (`ReceiveRead`)
+    /// says how many of them the caller read. It changes nothing.
     #[inline]
     #[must_use]
     pub fn readable(&self, name: TcpName) -> (&[u8], &[u8]) {
         match self.named(&name) {
             Some(row) => ready_of(row),
             None => (&[], &[]),
+        }
+    }
+
+    /// Why a read of the connection `name` names is refused, as
+    /// [`Self::read_recv_at`] answers it; `None` when octets are ready or the
+    /// connection is open to receive. It changes nothing.
+    #[must_use]
+    pub fn read_refusal(&self, name: TcpName) -> Option<TcpError> {
+        match self.named(&name) {
+            Some(row) if row.recv_buffer.len > 0 => None,
+            Some(row) => read_empty_at(row),
+            None => Some(TcpError::ConnectionDoesNotExist),
         }
     }
 
@@ -91,16 +98,21 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Whether row `at` holds a live connection with unread octets.
+    /// The octets row `at` holds unread, CLOSED or not.
+    #[inline]
+    #[must_use]
+    pub fn row_unread(&self, at: usize) -> usize {
+        match self.rows.row(at) {
+            Some(row) => row.recv_buffer.len,
+            None => 0,
+        }
+    }
+
+    /// Whether row `at` holds unread octets.
     #[inline]
     #[must_use]
     pub fn row_ready(&self, at: usize) -> bool {
-        match self.rows.row(at) {
-            Some(row) => {
-                (row.recv_buffer.len > 0) && !matches!(row.incarnation.state, State::Closed)
-            }
-            None => false,
-        }
+        self.row_unread(at) > 0
     }
 
     /// The state of row `at`, or `None` in CLOSED.
@@ -126,18 +138,17 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Whether row `at` holds a live connection that may receive or has unread
+    /// Whether row `at` holds a connection that may receive or has unread
     /// octets.
     #[inline]
     #[must_use]
     pub fn row_may_recv(&self, at: usize) -> bool {
         match self.rows.row(at) {
             Some(row) => {
-                !matches!(row.incarnation.state, State::Closed)
-                    & (matches!(
-                        row.incarnation.state,
-                        State::Established | State::FinWait1 | State::FinWait2
-                    ) | (row.recv_buffer.len > 0))
+                matches!(
+                    row.incarnation.state,
+                    State::Established | State::FinWait1 | State::FinWait2
+                ) | (row.recv_buffer.len > 0)
             }
             None => false,
         }
@@ -192,9 +203,11 @@ impl<M: Memory> Tcp<M> {
     ///
     /// # Errors
     ///
-    /// `ConnectionClosing` once the peer closed and all octets were read,
-    /// `ConnectionDoesNotExist` when the connection cannot receive yet or is
-    /// closed.
+    /// Once all octets were read, `ConnectionClosing` after the peer closed
+    /// and else why the connection ended (`ConnectionReset`,
+    /// `ConnectionRefused`, `ConnectionTimedOut`); `ConnectionDoesNotExist`
+    /// when the connection cannot receive yet, or after CLOSE or ABORT
+    /// deleted it.
     #[allow(
         clippy::inline_always,
         reason = "keeps receive fast path inline in caller loops without call overhead"
@@ -204,7 +217,7 @@ impl<M: Memory> Tcp<M> {
         let Some(row) = self.rows.row_mut(at) else {
             return Err(TcpError::ConnectionDoesNotExist);
         };
-        if matches!(row.incarnation.state, State::Closed) | row.orphaned {
+        if row.orphaned {
             return Err(TcpError::ConnectionDoesNotExist);
         }
         if (row.recv_buffer.len > 0) & !out.is_empty() {
@@ -276,27 +289,24 @@ impl<M: Memory> Tcp<M> {
     }
 }
 
-/// Empty-buffer result for `read_recv_at`: `None` when open to receive (`Ok(0)`),
-/// `Some(ConnectionClosing)` after peer FIN or closing states, else
-/// `Some(ConnectionDoesNotExist)`.
+/// Empty-buffer result for `read_recv_at`: the end (`Conn::receive_end`),
+/// `ConnectionDoesNotExist` before the connection is open, else `None`
+/// (`Ok(0)`).
 #[cold]
 #[inline(never)]
-const fn read_empty_at<B, E>(row: &Conn<B, E>) -> Option<TcpError> {
-    if row.incarnation.recv.fin
-        | matches!(
-            row.incarnation.state,
-            State::Closing | State::LastAck | State::TimeWait
-        )
-    {
-        return Some(TcpError::ConnectionClosing);
+const fn read_empty_at<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>>(
+    row: &Conn<B, E>,
+) -> Option<TcpError> {
+    if let Some(e) = row.receive_end() {
+        return Some(tcp_error_of(e));
     }
     if matches!(
         row.incarnation.state,
-        State::Established | State::FinWait1 | State::FinWait2
+        State::Listen | State::SynSent | State::SynReceived
     ) {
-        None
-    } else {
         Some(TcpError::ConnectionDoesNotExist)
+    } else {
+        None
     }
 }
 

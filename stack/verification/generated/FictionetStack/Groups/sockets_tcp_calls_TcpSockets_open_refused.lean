@@ -58,6 +58,9 @@ def sockets.tcp_calls.TcpSockets.open_refused
       ok false
     | fictionet_interface_streams.tcp.TcpError.InvalidRemote => ok false
     | fictionet_interface_streams.tcp.TcpError.InsufficientResources => ok true
+    | fictionet_interface_streams.tcp.TcpError.ConnectionReset => ok false
+    | fictionet_interface_streams.tcp.TcpError.ConnectionRefused => ok false
+    | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut => ok false
     | fictionet_interface_streams.tcp.TcpError.PortInUse => ok false
   if b
   then
@@ -218,6 +221,12 @@ def sockets.tcp_calls.TcpSockets.retry_ephemeral_loop
           | fictionet_interface_streams.tcp.TcpError.InvalidRemote => ok false
           | fictionet_interface_streams.tcp.TcpError.InsufficientResources =>
             ok false
+          | fictionet_interface_streams.tcp.TcpError.ConnectionReset =>
+            ok false
+          | fictionet_interface_streams.tcp.TcpError.ConnectionRefused =>
+            ok false
+          | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
+            ok false
           | fictionet_interface_streams.tcp.TcpError.PortInUse => ok false
         ok (self1, r, b1)
     if b
@@ -287,6 +296,11 @@ def sockets.tcp_calls.TcpSockets.open_active
       ok (r, self1)
     | fictionet_interface_streams.tcp.TcpError.InvalidRemote => ok (r, self1)
     | fictionet_interface_streams.tcp.TcpError.InsufficientResources =>
+      ok (r, self1)
+    | fictionet_interface_streams.tcp.TcpError.ConnectionReset => ok (r, self1)
+    | fictionet_interface_streams.tcp.TcpError.ConnectionRefused =>
+      ok (r, self1)
+    | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
       ok (r, self1)
     | fictionet_interface_streams.tcp.TcpError.PortInUse => ok (r, self1)
 

@@ -349,7 +349,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws)
       env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega)
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
-  obtain ⟨owner, releaseHistory⟩ := TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack
+  obtain ⟨⟨owner, _⟩, releaseHistory⟩ := TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack
     env hmatch0 hft hgo view (l' := l') (nm' := slotRecordId at_ c')
     (inc' := inc') (by rw [hinc', TcpLayerTopDataGeneralGoLog.procInc_entries])
   have hiss_max : c.send.iss.val < c.send.max.val :=

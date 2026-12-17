@@ -1,0 +1,62 @@
+import StackProofs.Top.Glue.PollPublicPollJoinSteps
+import StackProofs.Top.Glue.PollUdpPublicPollResolvingPrefixLower
+import StackProofs.Top.Glue.PollPublicMaintenanceFields
+import StackProofs.Top.Glue.PollPublicRouteLifecycleIpOps
+
+/-! # The clock step of a public poll
+
+`advance_time` writes the clock alone, so the model stays as it is. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- A step that shows nothing: what holds after it holds at the model before it. -/
+theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p} {extra : PublicModel p → Prop}
+    (dev : after.dev = before.dev)
+    (limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
+    (at_ : PublicPollAt p after m) (holds : extra m) :
+    PublicPollRan p before after m (PublicNoDevice before after) extra :=
+  ⟨m, [], .refl m, ⟨rfl, dev⟩, rfl, by simp, by simp [PublicObservation.framesRead],
+    by simp [PublicObservation.framesOverLimit], limit, at_, holds⟩
+
+/-- The clock step does not read the receive limit. -/
+theorem MaintenanceClock.unlimited {R MB : Usize} {before timed : iface.InterfaceOf R MB} {timestamp : time.Instant}
+    (clock : MaintenanceClock before timestamp timed) :
+    MaintenanceClock { before with stack := unlimitedStack before.stack } timestamp
+      { timed with stack := unlimitedStack timed.stack } := by
+  cases clock with
+  | same eq => exact .same eq
+  | clamped moved clamp => exact .clamped (before := { before with stack := unlimitedStack before.stack }) moved clamp
+
+theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
+  intro before timestamp eff timed advance m at_
+  have stack := iface_advance_time_stack advance
+  obtain ⟨ready, _, _⟩ := advance_time_keeps_ready advance at_.lower.ready
+  obtain ⟨_, _, maxTime, timeRead⟩ :=
+    (maintenanceClock_iff.mp ⟨_, advance⟩).times at_.lower.maxTime at_.lower.timeRead
+  have cx : timed.cx = before.ifaceState.cx := by
+    cases maintenanceClock_iff.mp ⟨_, advance⟩ <;> rfl
+  have lower : PublicLowerReached p timed m := by
+    refine { at_.lower with ready, maxTime, timeRead, lower := ?_, sources := ?_, anyIpCopied := ?_, owed := ?_, medium := ?_, marked := ?_, deviceMtu := ?_, installed := ?_ }
+    · obtain ⟨_, advanced⟩ := maintenanceClock_iff.mpr (maintenanceClock_iff.mp ⟨_, advance⟩).unlimited
+      exact ColdWildcardLowerAt.advance_time
+        (before := { before.ifaceState with stack := unlimitedStack before.ifaceState.stack })
+        at_.lower.lower ⟨at_.lower.ready.linkDue, at_.lower.ready.linkClock, at_.lower.ready.ipClock⟩ advanced
+    · rw [stack]; exact ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩
+    · rw [stack]; exact at_.lower.anyIpCopied
+    · rw [stack]; exact at_.lower.medium
+    · rw [stack]; exact at_.lower.marked
+    · rw [cx]; exact at_.lower.deviceMtu
+    · exact at_.lower.installed.of_same (by rw [stack]; exact .refl _)
+    · rw [stack]; exact at_.lower.owed
+  exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack])
+    ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩ ⟨rfl, rfl⟩
+
+#print axioms public_clock_law
+
+end StackGlue.Poll

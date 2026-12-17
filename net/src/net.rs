@@ -27,17 +27,21 @@
 //!
 //! [`TcpListener`], [`TcpStream`], [`UdpSocket`] and [`BootstrapSocket`]
 //! each name one socket the network owns. They are move-only and carry no
-//! lifetime. Each carries the network's identity and its row's generation:
-//! a handle whose socket was closed, or that belongs to another network, is
-//! refused with [`Error::InvalidHandle`] and never reaches another socket.
+//! lifetime. Each is a place in its own network's table with the row's
+//! generation: a handle whose socket was closed is refused with
+//! [`Error::InvalidHandle`] and never reaches the row's next socket. Using a
+//! handle on another network is the program's mistake, as in smoltcp: it
+//! names whatever socket has that place there.
 //!
 //! **A socket stays open until `net.close(handle)`.** Dropping a handle
 //! does not close its socket; the compiler warns on a handle left unused.
 //! [`Net::close`] takes the handle: a stream closes gracefully, its FIN
 //! sent after the queued data at a later poll, and its row is free once
-//! the connection has closed, which takes further polls; a listener or a
-//! UDP socket is removed at once. [`Net::abort`] resets a stream. A
-//! refused close gives the handle back in [`SocketError`].
+//! the connection has closed, which takes further polls; a listener is
+//! removed at once. A UDP socket's port is free at once; the datagrams it
+//! queued go at the following polls, and its row is free once each has gone
+//! or been refused, at once when there are none. [`Net::abort`] resets a
+//! stream. A refused close gives the handle back in [`SocketError`].
 //!
 //! Dropping the `Net` drops every socket with it and sends nothing: no FIN
 //! and no reset leave, so a peer learns of it only by its own timeouts.
@@ -48,7 +52,7 @@
 //! Every call returns [`Error`] (or [`SocketError`], which `?` turns into
 //! `Error`). `Error` prints a short sentence with `{}` and is a
 //! [`core::error::Error`]. [`UdpMetadata`], [`IpEndpoint`] and
-//! [`IpAddress`](crate::wire::IpAddress) print with `{}`; the stack's own `Endpoint` (the ends in
+//! [`IpAddress`] print with `{}`; the stack's own `Endpoint` (the ends in
 //! a `TcpStatus`) prints as one with `IpEndpoint::from(e)`.
 //!
 //! # Questions every port asks
@@ -56,20 +60,29 @@
 //! - **An empty receive.** On an open connection with nothing ready, TCP
 //!   `recv` and `peek_slice` give `Ok(0)` and `peek` an empty slice; the
 //!   in-place `recv_with` and `fill_buf` give `Err(WouldBlock)`. Before the
-//!   handshake is done (SYN-SENT) and after the connection is gone they
-//!   give `Err(InvalidState)`; once the peer closed and every octet was
-//!   read, `Err(Finished)`. UDP `recv_from`, `recv_from_with` and `peek`
-//!   give `Err(WouldBlock)` when no datagram waits.
+//!   handshake is done (SYN-SENT) they give `Err(InvalidState)`. UDP
+//!   `recv_from`, `recv_from_with` and `peek` give `Err(WouldBlock)` when no
+//!   datagram waits.
+//! - **The end of a connection.** What was received in order stays readable
+//!   until it is read or the handle is given up, also once `status()?.state`
+//!   is [`State::Closed`]. After it every read gives the end, the same each
+//!   time: `Err(Finished)` when the peer closed its side, else `Err(Reset)`,
+//!   `Err(Refused)` or `Err(TimedOut)`. Linux's `recv` gives such an error
+//!   once and then 0.
 //! - **When a connection is open.** `status()?.may_send` turns true when
 //!   the handshake is done (`state` is then [`State::Established`]), as in
 //!   smoltcp; `can_send` adds that the send buffer has room.
 //! - **A refused or failed connect.** `connect` only queues the SYN. A
 //!   reset from the peer leaves `status()?.state` at [`State::Closed`]
-//!   with `may_send` never set; an ICMP error is in `take_error()`, and
-//!   with a user timeout set (`options.timeout`) the connection closes
-//!   when it runs out. The handle stays valid: close it.
-//! - **Port 0.** `connect(remote, 0)` takes an ephemeral local port;
-//!   `listen(0)` and `bind_udp(0)` are refused with `Unaddressable`.
+//!   with `may_send` never set, and a read gives `Err(Refused)`; an ICMP
+//!   error is in `take_error()`, and with a user timeout set
+//!   (`options.timeout`) the connection closes when it runs out
+//!   (`Err(TimedOut)`). The handle stays valid: close it.
+//! - **Port 0.** `connect(remote, 0)` and `bind_udp(0)` take an ephemeral
+//!   local port; `listen(0)` is refused with `Unaddressable`.
+//! - **A UDP port in use.** A second `bind_udp` on a port another socket
+//!   holds for the address is `InUse`, and one to an address the interface
+//!   does not hold `NotLocal`, as Linux answers.
 //! - **Short writes.** TCP `send` queues what fits and gives the count,
 //!   zero when the buffer is full. `send_queue` in the status counts octets
 //!   sent and not yet acknowledged as well as those not yet sent.
@@ -98,9 +111,7 @@
 //!     // The listener, one connection, and the client: three rows.
 //!     let mut net = Net::builder(config).tcp(3, 4096, 4096).build(&mut device, Instant::ZERO)?;
 //!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
-//!     net.iface_mut().update_ip_addrs(|a| {
-//!         let _ = a.push(address);
-//!     })?;
+//!     net.set_ip_addrs(&[address])?;
 //!
 //!     let mut listener = net.listen(7)?;
 //!     let mut conns: Vec<TcpStream> = Vec::new();
@@ -312,8 +323,9 @@ use fictionet_stack::sockets::{
 };
 
 pub use builder::Builder;
-pub use config::{Config, DRAWN_IDS};
+pub use config::Config;
 pub use error::{Error, SocketError};
+use handles::private::Here;
 pub use handles::{
     BootstrapSocket, BoundUdp, Socket, TcpListener, TcpSocket, TcpStream, UdpSocket,
 };
@@ -321,16 +333,18 @@ pub use limits::Limits;
 pub use view::{Listener, Tcp, Udp, UdpMetadata};
 
 use crate::iface::{
-    BorrowTcp, BorrowUdp, InterfaceOf, PollResult, STANDARD_MESSAGES, STANDARD_REASSEMBLY,
-    UdpPortSource,
+    BorrowTcp, BorrowUdp, InterfaceOf, PollIngressSingleResult, PollResult, Route,
+    STANDARD_MESSAGES, STANDARD_REASSEMBLY, UdpPortSource,
 };
 #[cfg(feature = "alloc")]
 use crate::iface::{OwnedTcp, OwnedUdp};
 use crate::phy::Device;
-use crate::socket::tcp::{State, TcpOptions};
+use crate::socket::tcp::{RecvError, State, TcpOptions};
 use crate::socket::udp::UdpOptions;
 use crate::time::{Duration, Instant};
-use crate::wire::{IpEndpoint, IpListenEndpoint};
+use crate::wire::{
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, IpListenEndpoint, Ipv4Address,
+};
 
 /// The interface and every socket: one network. It owns the sockets; the
 /// program holds handles to them.
@@ -342,8 +356,6 @@ pub struct Net<
 > {
     iface: InterfaceOf<R, MB>,
     sockets: SocketSet<TM, UM>,
-    /// The set's identity, as its handles carry it.
-    id: u32,
 }
 
 /// A network on memory it owns: [`Builder::build`].
@@ -369,23 +381,22 @@ impl BorrowedNet<'_> {
     }
 }
 
-/// The interface of `config` on `device`, the UDP port source and the
-/// set's identity, checked against `limits`.
+/// The interface of `config` on `device`, and the UDP port source,
+/// checked against `limits`.
 fn interface<D: Device + ?Sized, const R: usize, const MB: usize>(
     config: Config,
     limits: &Limits,
     device: &mut D,
     now: Instant,
-) -> Result<(InterfaceOf<R, MB>, UdpPortSource, u32), Error> {
-    let (config, ports, id) = config.interface();
+) -> Result<(InterfaceOf<R, MB>, UdpPortSource), Error> {
+    let (config, ports) = config.interface();
     let ports = match ports {
         Some(p) => p,
         // No UDP socket draws a port.
         None if limits.udp.sockets == 0 => UdpPortSource::new([0; 32]),
         None => return Err(Error::NoUdpPorts),
     };
-    let id = config::set_id(id)?;
-    Ok((InterfaceOf::new(config, device, now)?, ports, id))
+    Ok((InterfaceOf::new(config, device, now)?, ports))
 }
 
 /// The limited broadcast address a bootstrap send goes to, from 0.0.0.0.
@@ -417,22 +428,159 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         self.iface.poll_delay(now, &self.sockets)
     }
 
-    /// The interface: its addresses, routes, groups and settings.
+    /// Takes at most one frame `device` received, and sends none.
+    pub fn poll_ingress_single<D: Device + ?Sized>(
+        &mut self,
+        now: Instant,
+        device: &mut D,
+    ) -> PollIngressSingleResult {
+        self.iface
+            .poll_ingress_single(now, device, &mut self.sockets)
+    }
+
+    /// Sends every frame owed, and receives none.
+    pub fn poll_egress<D: Device + ?Sized>(&mut self, now: Instant, device: &mut D) -> PollResult {
+        self.iface.poll_egress(now, device, &mut self.sockets)
+    }
+
+    /// Runs the interface's maintenance at `now` and nothing else: moves
+    /// the clock, applies the routes set, and takes what the link owes IP.
+    pub fn poll_maintenance(&mut self, now: Instant) {
+        self.iface.poll_maintenance(now);
+    }
+
+    /// The hardware address.
     #[must_use]
-    pub const fn iface(&self) -> &InterfaceOf<R, MB> {
-        &self.iface
+    pub const fn hardware_addr(&self) -> HardwareAddress {
+        self.iface.hardware_addr()
     }
 
-    /// The interface, to change: `update_ip_addrs`, `update_routes`,
-    /// `set_hardware_addr` and the rest.
-    pub const fn iface_mut(&mut self) -> &mut InterfaceOf<R, MB> {
-        &mut self.iface
+    /// Changes the hardware address.
+    ///
+    /// # Errors
+    ///
+    /// `HardwareAddress`, with nothing changed, for an address of another
+    /// medium, or on Ethernet an all-zero or multicast one.
+    pub fn set_hardware_addr(&mut self, addr: HardwareAddress) -> Result<(), Error> {
+        Ok(self.iface.set_hardware_addr(addr)?)
     }
 
-    /// The interface and the stack's socket set: the partial polls
-    /// (`poll_egress` and the others) and the set's own calls. A socket the
-    /// set's calls remove leaves its handle refused here.
-    pub const fn split(&mut self) -> (&mut InterfaceOf<R, MB>, &mut SocketSet<TM, UM>) {
+    /// The addresses.
+    #[must_use]
+    pub fn ip_addrs(&self) -> &[IpCidr] {
+        self.iface.ip_addrs()
+    }
+
+    /// Replaces the addresses with `cidrs`.
+    ///
+    /// # Errors
+    ///
+    /// `Address`, with the addresses as they were, for more than
+    /// [`IFACE_MAX_ADDR_COUNT`](crate::iface::IFACE_MAX_ADDR_COUNT), or an
+    /// address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
+    /// sections 2.5 and 2.7): an IPv4 address in 0/8, 127/8 or 224/4 and
+    /// above, or a directed broadcast of the list; an IPv6 multicast, `::`
+    /// or `::1` address.
+    pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), Error> {
+        Ok(self.iface.set_ip_addrs(cidrs)?)
+    }
+
+    /// The routes.
+    #[must_use]
+    pub fn routes(&self) -> &[Route] {
+        self.iface.routes()
+    }
+
+    /// Replaces the routes with `routes`; the change takes effect at the
+    /// next poll.
+    ///
+    /// # Errors
+    ///
+    /// `RouteTableFull`, with the routes as they were, for more than
+    /// [`IFACE_MAX_ROUTE_COUNT`](crate::iface::IFACE_MAX_ROUTE_COUNT).
+    pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), Error> {
+        Ok(self.iface.set_routes(routes)?)
+    }
+
+    /// The source for `destination`: an address on its network, else the
+    /// best of its family (RFC 6724 for IPv6).
+    #[must_use]
+    pub fn source_address(&self, destination: IpAddress) -> Option<IpAddress> {
+        self.iface.get_source_address(&destination)
+    }
+
+    /// Joins an IPv4 or IPv6 multicast group (`IGMPv2` RFC 2236 / `MLDv2` RFC
+    /// 3810) and queues the membership report; whether it joined now.
+    pub fn join_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+        self.iface.join_multicast_group(addr)
+    }
+
+    /// Leaves a multicast group the interface joined; whether it had.
+    pub fn leave_multicast_group(&mut self, addr: impl Into<IpAddress>) -> bool {
+        self.iface.leave_multicast_group(addr)
+    }
+
+    /// Whether the interface joined the multicast group `addr`.
+    #[must_use]
+    pub fn has_multicast_group(&self, addr: impl Into<IpAddress>) -> bool {
+        self.iface.has_multicast_group(addr)
+    }
+
+    /// Turns `any_ip` on or off: with it on, the interface takes a unicast
+    /// packet for an address it does not hold when the longest-prefix route
+    /// to that address goes through one of its own addresses. It is
+    /// outside the RFC host model (RFC 1122 section 3.2.1.3).
+    pub fn set_any_ip(&mut self, any_ip: bool) {
+        self.iface.set_any_ip(any_ip);
+    }
+
+    /// Whether `any_ip` is on.
+    #[must_use]
+    pub const fn any_ip(&self) -> bool {
+        self.iface.any_ip()
+    }
+
+    /// The longest frame the interface takes, link header included and the
+    /// Ethernet FCS left out.
+    #[must_use]
+    pub const fn receive_limit(&self) -> usize {
+        self.iface.receive_limit()
+    }
+
+    /// Sets the longest frame the interface takes.
+    pub const fn set_receive_limit(&mut self, limit: usize) {
+        self.iface.set_receive_limit(limit);
+    }
+
+    /// The packet reassembly timeout.
+    #[must_use]
+    pub const fn reassembly_timeout(&self) -> Duration {
+        self.iface.reassembly_timeout()
+    }
+
+    /// Sets the packet reassembly timeout.
+    pub const fn set_reassembly_timeout(&mut self, timeout: Duration) {
+        self.iface.set_reassembly_timeout(timeout);
+    }
+
+    /// Learns that the neighbour `address` is at `link` (RFC 826's merge,
+    /// as for an ARP packet from it): a DHCP server's reply to the address
+    /// it gives a client that cannot answer ARP for it yet (RFC 2131
+    /// section 4.1).
+    pub fn learn_neighbour4(&mut self, address: Ipv4Address, link: EthernetAddress) {
+        self.iface.learn_neighbour4(address, link);
+    }
+
+    /// The receive and send message size limits IP gives a UDP datagram
+    /// between `local` and `remote`, UDP header included.
+    #[must_use]
+    pub fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress, tos: u8) -> (usize, usize) {
+        self.iface.udp_max_sizes(local, remote, tos)
+    }
+
+    /// The interface and the socket set, for this crate's tests of the set.
+    #[cfg(test)]
+    pub(crate) const fn split(&mut self) -> (&mut InterfaceOf<R, MB>, &mut SocketSet<TM, UM>) {
         (&mut self.iface, &mut self.sockets)
     }
 
@@ -472,7 +620,6 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         };
         match opened {
             Ok(options) => Ok(TcpListener {
-                net: self.id,
                 row: Some(h),
                 local,
                 options,
@@ -520,7 +667,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// # Errors
     ///
     /// `Full` when no row is free, `Unaddressable` for an unspecified,
-    /// broadcast or unreachable remote; the row is free again then.
+    /// broadcast or unreachable remote, as an IPv6 one is on a link whose
+    /// MTU is under 1280 (RFC 8200 section 5); the row is free again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn connect(
         &mut self,
@@ -573,12 +721,16 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     }
 
     /// A UDP socket bound to `local`: a port, `(address, port)` or an
-    /// endpoint. It holds one UDP row.
+    /// endpoint; port 0 takes an ephemeral one (RFC 6056). It holds one UDP
+    /// row.
     ///
     /// # Errors
     ///
-    /// `Full` when no row is free, `Unaddressable` for port 0; the row is
-    /// free again then.
+    /// `Full` when no row is free (a closed socket keeps its row while its
+    /// datagrams wait to go: see [`Self::close`]), `InUse` when another
+    /// socket holds the port for the address, `NotLocal` for an address the
+    /// interface does not hold, `Unaddressable` when no ephemeral port is
+    /// free; the row is free again then.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn bind_udp(&mut self, local: impl Into<IpListenEndpoint>) -> Result<UdpSocket, Error> {
         self.bind_udp_with(local, |_| {})
@@ -596,6 +748,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         local: impl Into<IpListenEndpoint>,
         change: impl FnOnce(&mut UdpOptions),
     ) -> Result<UdpSocket, Error> {
+        self.iface.core().sync_sockets(&mut self.sockets);
         let h = self.sockets.add_udp()?;
         let udp = self.sockets.udp_mut();
         let opened = match udp.options(h) {
@@ -621,20 +774,20 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// While the listener's row is in LISTEN or SYN-RECEIVED this gives
     /// `Ok(None)`; a handshake the peer reset puts the same row back in
-    /// LISTEN. Once the connection is past the handshake (whatever came
-    /// after it) the row is handed over as the [`TcpStream`], and the
-    /// listener listens again on a fresh row, with the same settings: now,
-    /// or at a later call when no row is free (`Ok(None)` until then).
+    /// LISTEN. Once the connection is past the handshake the row is handed
+    /// over as the [`TcpStream`], also when the peer has closed or reset it
+    /// since: what it sent is read first, then the end, as on Linux. Only a
+    /// connection that timed out with nothing unread is not handed over.
+    /// The listener listens again on a fresh row, with the same settings:
+    /// now, or at a later call when no row is free (`Ok(None)` until then).
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for another network's listener.
+    /// `InvalidHandle` when the listener's row names no live socket of this
+    /// network.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn accept(&mut self, listener: &mut TcpListener) -> Result<Option<TcpStream>, Error> {
         let Some(h) = listener.row else {
-            if listener.net != self.id {
-                return Err(Error::InvalidHandle);
-            }
             listener.row = match self.listen_fresh(listener.local, &listener.options) {
                 Ok(fresh) => Some(fresh),
                 Err(Error::Full) => None,
@@ -644,7 +797,14 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         };
         match self.sockets.tcp().status(h)?.state {
             State::Listen | State::SynReceived => Ok(None),
-            State::Closed => {
+            // Nothing to hand over: no octets, and no end that only a
+            // finished handshake has (a timeout may have ended one).
+            State::Closed
+                if matches!(
+                    self.sockets.tcp().peek(h, 1),
+                    Err(RecvError::InvalidState | RecvError::Refused | RecvError::TimedOut)
+                ) =>
+            {
                 self.sockets.tcp_mut().listen(h, listener.local)?;
                 Ok(None)
             }
@@ -657,7 +817,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     }
 
     /// The connection `stream`, to read: its status, settings and ready
-    /// octets. Each call refuses a stale or foreign handle with
+    /// octets. Each call refuses a stale handle with
     /// `InvalidHandle`.
     #[inline]
     pub const fn tcp(&self, stream: &TcpStream) -> Tcp<&TcpSockets<TM>> {
@@ -673,28 +833,27 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
 
     /// The UDP socket `socket`, a [`UdpSocket`] or a [`BootstrapSocket`],
     /// to read: its status, settings and the oldest datagram. Each call
-    /// refuses a stale or foreign handle with `InvalidHandle`.
+    /// refuses a stale handle with `InvalidHandle`.
     #[inline]
     pub fn udp(&self, socket: &impl BoundUdp) -> Udp<&UdpSockets<UM>> {
-        Udp::new(self.sockets.udp(), socket.handle())
+        Udp::new(self.sockets.udp(), socket.handle(Here(())))
     }
 
     /// The UDP socket `socket`, for every call: the reads of [`Self::udp`],
     /// and sends, receives and settings.
     #[inline]
     pub fn udp_mut(&mut self, socket: &impl BoundUdp) -> Udp<&mut UdpSockets<UM>> {
-        Udp::new(self.sockets.udp_mut(), socket.handle())
+        Udp::new(self.sockets.udp_mut(), socket.handle(Here(())))
     }
 
     /// The listener `listener`, to read: the status of the row it listens
-    /// on, and its settings. Each call refuses another network's listener
-    /// with `InvalidHandle`.
+    /// on, and its settings.
     #[inline]
     pub const fn listener<'a>(
         &'a self,
         listener: &'a TcpListener,
     ) -> Listener<&'a TcpListener, &'a TcpSockets<TM>> {
-        Listener::new(listener, self.sockets.tcp(), self.id)
+        Listener::new(listener, self.sockets.tcp())
     }
 
     /// The listener `listener`, for every call: the reads of
@@ -704,20 +863,32 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         &'a mut self,
         listener: &'a mut TcpListener,
     ) -> Listener<&'a mut TcpListener, &'a mut TcpSockets<TM>> {
-        Listener::new(listener, self.sockets.tcp_mut(), self.id)
+        Listener::new(listener, self.sockets.tcp_mut())
     }
 
     /// Closes the socket and gives its handle up. A stream closes
     /// gracefully: the FIN goes after the queued data at a later poll, and
     /// its row is free once the connection has closed, which takes further
-    /// polls. A listener or UDP socket is removed at once.
+    /// polls. A listener is removed at once.
+    ///
+    /// A UDP socket's port is free at once, and what it received and had not
+    /// been read is gone. The datagrams it queued are not sent here and not
+    /// dropped: the following polls send them in order, after the neighbor's
+    /// address is known as for an open socket. Its row is free once each has
+    /// gone or been refused (at once when there are none), so until then
+    /// [`Self::bind_udp`] may answer `Full`: give [`Limits::udp`] a row more
+    /// when a program closes a socket and opens the next before it polls. No
+    /// one is told of a datagram refused after the close, or of an ICMP
+    /// error about one. A datagram [`Self::send_broadcast`] queued from
+    /// 0.0.0.0 is refused once its [`BootstrapSocket`] is closed: poll
+    /// before closing it.
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle, which comes back in
+    /// `InvalidHandle` for a stale handle, which comes back in
     /// [`SocketError`].
     pub fn close<S: Socket>(&mut self, socket: S) -> Result<(), SocketError<S>> {
-        match socket.give_up(self.id, &mut self.sockets) {
+        match socket.give_up(Here(()), &mut self.sockets) {
             Ok(()) => Ok(()),
             Err(error) => Err(SocketError::new(socket, error)),
         }
@@ -729,10 +900,10 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle, which comes back in
+    /// `InvalidHandle` for a stale handle, which comes back in
     /// [`SocketError`].
     pub fn abort<S: TcpSocket>(&mut self, socket: S) -> Result<(), SocketError<S>> {
-        match socket.reset(self.id, &mut self.sockets) {
+        match socket.reset(Here(()), &mut self.sockets) {
             Ok(()) => Ok(()),
             Err(error) => Err(SocketError::new(socket, error)),
         }
@@ -765,7 +936,7 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle, which comes back in
+    /// `InvalidHandle` for a stale handle, which comes back in
     /// [`SocketError`].
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn end_bootstrap(

@@ -65,6 +65,8 @@ open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
+variable {settled : Nat → Nat → Prop}
+
 /-- The new native reset guard justifies backpressure only for the listener
 selected by the RFC dispatch and with the offer read from that record. -/
 theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag} {Message Secret : Type}
@@ -86,7 +88,7 @@ theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag
     (offer : row.offer_timestamps = tsForNewAt cs (toHostLog log) nm)
     (localAddress : incoming.s.ip.localAddress = incoming.destination)
     (accepted : incoming.Accepted) (initial : incoming.seg.isInitialSyn = true) :
-    (HostCalls.form Message cfgOf secret tolPpm cfg cookies).controlOnly log
+    (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).controlOnly log
       (.host (.segment incoming.source incoming.destination incoming.s)) := by
   have evaluation := TcpLayerTier1.listen_syn_would_owe_reset_decoded mem host slot row d incoming.seg
     sg _ selected state offer stamps options flags

@@ -8,8 +8,8 @@ public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.v6_MTU_MIN
-public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
+public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.v6_cut
 public import FictionetLayerIp.Groups.v6_Report6
 public import FictionetLayerIp.Groups.v6_ICMP6

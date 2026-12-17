@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -41,6 +42,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopTimersTickCloseRecords
 open TcpLayerTopInv
 open TcpLayerTopTimersTickFrame
 open TcpLayerTickRowForTake
@@ -151,7 +153,7 @@ theorem tick_row_out_return_listen_of_run_with_timing {s s' : Tcp M Bf Rn Rw Ow}
           HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
           RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
           NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
-          (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+          ClosedRecords laws s' at_ row cs cs' ∧
           OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have hp := fun hft hsyn => syn_probe_not_answered hRel hslot hft hsyn
   have hrun' : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -197,7 +199,7 @@ theorem tick_row_out_return_listen_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : L
           HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
           RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
           NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
-          (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+          ClosedRecords laws s' at_ row cs cs' ∧
           OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   obtain ⟨o, back, hread, hmut⟩ := laws.rows.1 s.rows at_
   have hs := hslot

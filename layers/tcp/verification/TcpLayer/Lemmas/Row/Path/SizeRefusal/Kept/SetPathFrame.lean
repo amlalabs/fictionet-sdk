@@ -127,12 +127,13 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
   have rows2 := TcpLayerTopFrameHostRows.rowsInv_after step hR rows hR' clock2' rowChecks pairs
     live (fun _ => rfl) (fun _ _ _ member => by simp [toHostLog] at member)
   -- the records
-  have oldRecords := (records at_ r slot).last inc last
+  have oldRecords := (records.records at_ r slot).last inc last
   have records2 : RecordsInv deviceMtu laws s2 cs :=
     TcpLayerTopRowsInvPlus.recordsInv_after step records
       ⟨RowRecovery.sendFields oldRecords.1 fields, RowReads.sendFields oldRecords.2.1 fields, pathCong,
         RowSackCong.sendFields oldRecords.2.2.2 fields⟩
       (orphanDeadlineStep_sendFields fields) (fun old => RowRetry.sendFields old fields)
+      (fun _ => .of_open live)
   -- the deadlines
   have notBeforeChecks : TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws s2 cs (L ++ []) at_
       (fields.row r) inc :=

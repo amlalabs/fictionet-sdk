@@ -254,6 +254,7 @@ def ListenSynAcceptFacts (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf 
     cs (slotRecordId at_ row) = init ++ [inc] ∧
     cs' (slotRecordId at_ row) = init ++ [inc'] ∧
     (∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n) ∧
+    (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n ∨ cs' n = []) ∧
     (∀ e ∈ entries inc.log, ListenEntryOk row.bound e) ∧
     inc.proto = [] ∧ entries inc'.log = entries inc.log ++ [.received rx more] ∧
     inc'.proto = [.received rx] ∧

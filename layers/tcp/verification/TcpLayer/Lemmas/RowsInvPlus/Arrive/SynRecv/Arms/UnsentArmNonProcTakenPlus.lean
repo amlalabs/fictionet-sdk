@@ -316,7 +316,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp M Bf Rn Rw Ow) with
         reports_owed := (refusedRow { row with now := eff } m rs').reports.pending || s2.reports_owed })
     hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm rfl
-    hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx])
+    hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
     (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn rfl
@@ -328,10 +328,11 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     uenv.challenge_le rfl rfl rfl rfl
-    (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.recv_ring)
+    hwf.recv_ring
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+    ⟨rfl, rfl, rfl, rfl⟩ (fun _ read => by rw [uenv.rcv] at read; cases read; rfl)
   exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 /-! ## An <RST> that resets the actively opened sent row -/
@@ -408,7 +409,7 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp M Bf Rn Rw Ow) with
         reports_owed := (refusedRow { row with now := eff } m rs').reports.pending || s2.reports_owed })
     hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm rfl
-    hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx])
+    hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
     (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn rfl
@@ -420,10 +421,11 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (fun h0 => hRel.host_queue.advice_owed_sound h0 at_ row hslot)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     env.challenge_le rfl rfl rfl rfl
-    (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.recv_ring)
+    hwf.recv_ring
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
+    ⟨rfl, rfl, rfl, rfl⟩ (fun _ read => by rw [env.rcv] at read; cases read; rfl)
   exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 set_option linter.unusedSimpArgs false in
@@ -644,7 +646,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
     hrel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hnetR rfl hack
     (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2) hnc hq hxt hb hfits
-    hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff (row.ack_owed || row.owes)
+    hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced]) hrecv eff (row.ack_owed || row.owes)
     hn (Nat.le_of_eq (by rw [h4clk])) (fun h0 => by rw [h0, Bool.or_true]) hts hece rfl
     hipf
     (by rw [h4clk]; exact F.eff_eq) h4start hcap4 hlen4 hroom hold4 hnew4 hitem

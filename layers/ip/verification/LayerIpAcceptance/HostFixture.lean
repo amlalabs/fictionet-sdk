@@ -554,12 +554,10 @@ theorem ip_starts_net_default :
   obtain ⟨c6, hc6⟩ := hheld
   have hconf : ∃ ip5, Ip.configured testMem { ip2 with host := { ip2.host with six := c6 } } = ok ip5 := by
     unfold Ip.configured
-    obtain ⟨cache, fill, _⟩ := fill_exists PathMtu4.Insts.CoreCloneClone ip2.host.pmtu4 NO_PMTU4 (fun _ => rfl)
-    simp only [testMem, idAsMut, bind_ok, uncurry_apply_pair, fill]
     rw [hcfg2, hpm, bind_ok]
     unfold Host.mtu6
     rcases pm with ⟨p4, p6⟩
-    simp only [hlink2, ↓reduceIte, bind_ok, hpm]
+    simp only [hlink2, ↓reduceIte, bind_ok, hcfg2, hpm, uncurry_apply_pair]
     exact ⟨_, rfl⟩
   obtain ⟨ip5, hip5⟩ := hconf
   have hrest : (do

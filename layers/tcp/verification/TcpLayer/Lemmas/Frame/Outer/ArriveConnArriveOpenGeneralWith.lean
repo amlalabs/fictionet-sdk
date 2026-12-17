@@ -37,8 +37,8 @@ theorem arrive_Conn_arrive_open_general_with_out
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (sack_len : Std.U8)
     (ce : Bool)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes sack sack_len ce) Prod.snd := by
+    {b : conn.Bound} {l : Option Std.U16} (h : Has b l none self) :
+    Out b l none (arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes sack sack_len ce) Prod.snd := by
   unfold arrive.Conn.arrive_open_general_with
   outer_run [arrive_Conn_arrive_reset_out, arrive_Conn_retry_passive_syn_out, conn_Conn_invalid_ack_paced_out, arrive_Conn_crossing_syn_ack_arrived_out, arrive_Conn_time_wait_again_out, arrive_Conn_arrive_open_syn_out, arrive_Conn_ack_before_syn_ack_out, arrive_Conn_arrive_ack_with_out, alive_Conn_heard_out, arrive_Conn_note_timestamp_out, conn_Conn_refresh_cold_mask_out, arrive_Conn_arrive_text_out]
 

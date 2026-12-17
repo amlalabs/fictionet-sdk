@@ -176,7 +176,7 @@ theorem challengeArrivalOk_openRx {B E M : Type}
       | true => cases noAck
     exact available.symm.trans notSent
   · have hthf : throttled = false := Bool.eq_false_iff.mpr hth
-    simp [ChallengeArrivalOk, openRxWithThrottle, openRx, hthf]
+    simp [ChallengeArrivalOk, openRxWithThrottle, openRx, hthf, TcpLayerTopDataGeneralRx.rxReplyPaced]
 
 /-- `take_general` always finds the send-side marks of a reset it might owe. -/
 theorem resetMarks_exists {B E : Type}

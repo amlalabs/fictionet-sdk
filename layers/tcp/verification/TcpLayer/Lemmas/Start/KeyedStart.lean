@@ -80,7 +80,7 @@ theorem tcp_new_inv_plus_keyed (mem : memory.Memory M Bf Rn Rw Ow)
     (s₂ : Tcp M Bf Rn Rw Ow) (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
     (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
     TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s₂ [] [] := by
-  obtain ⟨H, -, noKey, noSent, -⟩ :=
+  obtain ⟨H, -, noKey, noSent, -, settled⟩ :=
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
       cookieKey deviceMtu range
   have put : s₂ = { s₁ with device_mtu := deviceMtu } := by
@@ -89,7 +89,7 @@ theorem tcp_new_inv_plus_keyed (mem : memory.Memory M Bf Rn Rw Ow)
   rw [put, installs_eq installed noKey noSent]
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue,
-    ⟨cs, reads, ⟨rows, recordsInv_of_empty rows⟩, notBefore, due⟩, H.no_wire_close,
+    ⟨cs, reads, ⟨rows, recordsInv_of_empty rows settled⟩, notBefore, due⟩, H.no_wire_close,
     H.no_rtt_cleared, H.open_first⟩
 
 #print axioms tcp_new_inv_plus_keyed

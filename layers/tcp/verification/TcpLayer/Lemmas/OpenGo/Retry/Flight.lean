@@ -116,7 +116,7 @@ theorem go_tail_flight (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     have frame := step.frame
     unfold TailFrame at frame
     have flight6 : c6.flight = c2.flight := by rw [frame, shape]
-    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact flight6
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact flight6
 
 #print axioms go_tail_flight
 

@@ -44,7 +44,7 @@ use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, Tcp
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
     Limits as IpLimits, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6,
-    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
+    PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS, Version,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -236,6 +236,7 @@ fn configure_layers(
     if !IpLayer::addrs_valid(addrs4, addrs6) {
         return false;
     }
+    let redirect = ip.host.take_redirect4(now);
     ip.host.v4_len = 0;
     while link.addresses_len > 0 {
         let held = link.addresses[0];
@@ -250,17 +251,6 @@ fn configure_layers(
         link.address4(Address4Request::Install(cidr.address));
     }
     link.set_ipv4_broadcasts(&broadcasts);
-    for cidr in addrs6 {
-        link.request(
-            now,
-            AddressRequest::Install {
-                address: cidr.address,
-                anycast: false,
-                preferred_lifetime: None,
-                valid_lifetime: None,
-            },
-        );
-    }
     let mut at = 0;
     while at < link.nd.own_len {
         let held = link.nd.own[at].address;
@@ -268,6 +258,19 @@ fn configure_layers(
             at += 1;
         } else {
             link.request(now, AddressRequest::Withdraw(held));
+        }
+    }
+    for cidr in addrs6 {
+        if link.nd.own_place(cidr.address) == link.nd.own_len {
+            link.request(
+                now,
+                AddressRequest::Install {
+                    address: cidr.address,
+                    anycast: false,
+                    preferred_lifetime: None,
+                    valid_lifetime: None,
+                },
+            );
         }
     }
     ip.host.config.gateway4 = routing.gateway4;
@@ -280,6 +283,8 @@ fn configure_layers(
         let _ = ip.host.add_route6(*r);
     }
     ip.configured();
+    ip.host.keep_redirect4(now, redirect);
+    ip.host.revalidate_owed(now, Version::V4);
     ip.configure6(now, addrs6, routing.gateway6);
     true
 }

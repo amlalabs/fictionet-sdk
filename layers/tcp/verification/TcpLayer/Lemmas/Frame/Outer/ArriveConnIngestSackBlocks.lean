@@ -25,8 +25,8 @@ theorem arrive_Conn_ingest_sack_blocks_out
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (sack_len : Std.U8)
     (inspect_new : Bool)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) Prod.snd := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.ingest_sack_blocks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self sack sack_len inspect_new) Prod.snd := by
   unfold arrive.Conn.ingest_sack_blocks
   outer_run [arrive_Conn_ep_round_check_out, conn_Conn_refresh_cold_mask_out]
 

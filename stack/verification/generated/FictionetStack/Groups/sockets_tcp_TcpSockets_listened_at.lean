@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.stream_Tcp_row_can_send
 public import FictionetLayerTcp.Groups.stream_Tcp_row_may_recv
 public import FictionetLayerTcp.Groups.stream_Tcp_row_may_send
-public import FictionetLayerTcp.Groups.stream_Tcp_row_ready
+public import FictionetLayerTcp.Groups.stream_Tcp_row_unread
 public import FictionetLayerTcp.Groups.stream_Tcp_status
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
@@ -94,9 +94,14 @@ def sockets.tcp.TcpSockets.status_at
         fictionet_layer_tcp.stream.Tcp.status
           TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «name»
       ok (self, st1)
-  let (state1, recv_queue, send_queue, «local», remote) ←
+  let (self2, state1, recv_queue, send_queue, «local», remote) ←
     match st with
-    | none => ok (state, 0#usize, 0#usize, none, none)
+    | none =>
+      do
+      let i ←
+        fictionet_layer_tcp.stream.Tcp.row_unread
+          TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host «at»
+      ok (self1, state, i, 0#usize, none, none)
     | some s =>
       do
       let b ←
@@ -120,7 +125,7 @@ def sockets.tcp.TcpSockets.status_at
             sockets.Endpoint), some
             ({ address := s.remote_address, port := s.remote_port } :
             sockets.Endpoint))
-      ok (state, s.ready, s.queued, o1, o2)
+      ok (self1, state, s.ready, s.queued, o1, o2)
   let b ←
     match state1 with
     | sockets.tcp.State.Closed => ok true
@@ -162,18 +167,18 @@ def sockets.tcp.TcpSockets.status_at
     | sockets.tcp.State.TimeWait => ok true
   let b3 ←
     fictionet_layer_tcp.stream.Tcp.row_may_send
-      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host «at»
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host «at»
   let b4 ←
     fictionet_layer_tcp.stream.Tcp.row_may_recv
-      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host «at»
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host «at»
   let b5 ←
     fictionet_layer_tcp.stream.Tcp.row_can_send
-      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host «at»
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host «at»
   let b6 ←
     fictionet_layer_tcp.stream.Tcp.row_ready
-      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host «at»
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host «at»
   let le ←
-    sockets.tcp.TcpSockets.listened_at TcpMemoryInst self1 «at» state1
+    sockets.tcp.TcpSockets.listened_at TcpMemoryInst self2 «at» state1
   ok
     {
       state := state1,
@@ -184,8 +189,8 @@ def sockets.tcp.TcpSockets.status_at
       may_recv := b4,
       can_send := b5,
       can_recv := b6,
-      recv_capacity := self1.receive_bytes,
-      send_capacity := self1.send_bytes,
+      recv_capacity := self2.receive_bytes,
+      send_capacity := self2.send_bytes,
       recv_queue,
       send_queue,
       «local»,

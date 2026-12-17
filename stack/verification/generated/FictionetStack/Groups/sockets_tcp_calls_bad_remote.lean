@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
+public import FictionetLayerLink.Groups.nd_MIN_LINK_MTU
 public import FictionetLayerTcp.Groups.Tcp_set_device_mtu
 public import FictionetStack.Groups.Routing
 public import FictionetStack.Groups.select_source4_loop
@@ -98,34 +99,40 @@ def sockets.tcp_calls.active_ends
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
           else ok (core.result.Result.Ok (a, «local».port = 0#u16))
   | fictionet_core.addresses.Address.V6 _ =>
-    match «local».address with
-    | none =>
-      let o ← iface.context.Context.source_for cx remote.address
-      match o with
+    let i ← iface.context.Context.impl.device_ip_mtu cx
+    if i < fictionet_layer_link.nd.MIN_LINK_MTU
+    then ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
+    else
+      match «local».address with
       | none =>
-        ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
+        let o ← iface.context.Context.source_for cx remote.address
+        match o with
+        | none =>
+          ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
+        | some a =>
+          let same ←
+            match a with
+            | fictionet_core.addresses.Address.V4 _ => ok false
+            | fictionet_core.addresses.Address.V6 _ => ok true
+          let b ← sockets.tcp_calls.bad_remote remote.address
+          if ((¬ same) || (remote.port = 0#u16)) || b
+          then
+            ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
+          else ok (core.result.Result.Ok (a, «local».port = 0#u16))
       | some a =>
-        let same ←
-          match a with
-          | fictionet_core.addresses.Address.V4 _ => ok false
-          | fictionet_core.addresses.Address.V6 _ => ok true
-        let b ← sockets.tcp_calls.bad_remote remote.address
-        if ((¬ same) || (remote.port = 0#u16)) || b
+        let b ← sockets.udp_calls.unspecified a
+        if b
         then ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
-        else ok (core.result.Result.Ok (a, «local».port = 0#u16))
-    | some a =>
-      let b ← sockets.udp_calls.unspecified a
-      if b
-      then ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
-      else
-        let same ←
-          match a with
-          | fictionet_core.addresses.Address.V4 _ => ok false
-          | fictionet_core.addresses.Address.V6 _ => ok true
-        let b1 ← sockets.tcp_calls.bad_remote remote.address
-        if ((¬ same) || (remote.port = 0#u16)) || b1
-        then ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
-        else ok (core.result.Result.Ok (a, «local».port = 0#u16))
+        else
+          let same ←
+            match a with
+            | fictionet_core.addresses.Address.V4 _ => ok false
+            | fictionet_core.addresses.Address.V6 _ => ok true
+          let b1 ← sockets.tcp_calls.bad_remote remote.address
+          if ((¬ same) || (remote.port = 0#u16)) || b1
+          then
+            ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable)
+          else ok (core.result.Result.Ok (a, «local».port = 0#u16))
 
 /-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::connect]:
     Source: 'stack/src/sockets/tcp_calls.rs'
@@ -229,6 +236,15 @@ def sockets.tcp_calls.TcpSockets.connect
               self2, cx1)
           | fictionet_interface_streams.tcp.TcpError.InsufficientResources =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.InvalidState,
+              self2, cx1)
+          | fictionet_interface_streams.tcp.TcpError.ConnectionReset =>
+            ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
+              self2, cx1)
+          | fictionet_interface_streams.tcp.TcpError.ConnectionRefused =>
+            ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
+              self2, cx1)
+          | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
+            ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,
               self2, cx1)
           | fictionet_interface_streams.tcp.TcpError.PortInUse =>
             ok (core.result.Result.Err sockets.tcp.ConnectError.Unaddressable,

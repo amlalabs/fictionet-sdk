@@ -88,117 +88,13 @@ theorem matches_remote_spec (rem : Option (fictionet_core.addresses.Address × U
       toAddress_octets', u16_val_inj]
     exact ⟨fun ⟨hp, ha⟩ => ⟨by rw [ha], hp⟩, fun ⟨ha, hp⟩ => ⟨hp, addrOcts_inj ha⟩⟩
 
-theorem own_spec
-    {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
-    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : UdpEffect.ReadsAs mem.AddressListInst s.addresses c.addrs)
-    (a : fictionet_core.addresses.Address) :
-    ∃ b, Udp.own mem s a = ok b ∧
-      (b = true ↔ toAddress a ∈ hostAddressesOf c) := by
-  cases a with
-  | V4 o =>
-    obtain ⟨g, hg, -⟩ := group4_spec c.s4
-    have hgi : UdpEffect.isGroup4 c.s4 = g := by
-      have h := UdpEffect.group4_eq c.s4
-      rw [hg] at h; exact (Library.ok_inj h).symm
-    have hhv := UdpEffect.any_heldTest4_iff c.addrs.v4.val (core.num.U32.from_be_bytes o)
-    refine ⟨UdpEffect.holdsOf c.s4 c.s6 c.addrs (.V4 o),
-      by rw [← hs4, ← hs6]; exact UdpEffect.own_eq mem s hA (.V4 o), ?_⟩
-    have hv4 : toAddress (.V4 o) ∈ (c.addrs.v4.val.filter (· != 0#u32)).map
-          (fun x => toAddress (.V4 (core.num.U32.to_be_bytes x))) ↔
-        core.num.U32.from_be_bytes o ≠ 0#u32 ∧ core.num.U32.from_be_bytes o ∈ c.addrs.v4.val := by
-      simp only [List.mem_map, List.mem_filter, bne_iff_ne, ne_eq, toAddress_inj_iff,
-        fictionet_core.addresses.Address.V4.injEq]
-      constructor
-      · rintro ⟨x, ⟨hx, hx0⟩, rfl⟩
-        rw [from_to_u32]; exact ⟨hx0, hx⟩
-      · rintro ⟨h0, hm⟩
-        exact ⟨_, ⟨hm, h0⟩, to_from_u32 o⟩
-    have hv6 : toAddress (.V4 o) ∉ (c.addrs.v6.val.filter (· != 0#u128)).map
-        (fun x => toAddress (.V6 (core.num.U128.to_be_bytes x))) := by
-      simp [toAddress_inj_iff]
-    unfold hostAddressesOf
-    simp only [UdpEffect.holdsOf, hcfg.no_any_ip, hgi, Bool.false_and, Bool.or_false,
-      Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true',
-      decide_eq_true_eq, List.mem_append, hhv, hv4]
-    constructor
-    · rintro (⟨⟨hne, -⟩, heq⟩ | hoth)
-      · left; left; left
-        simp only [hne, ↓reduceIte, List.mem_singleton]
-        rw [← heq, to_from_u32]
-      · left; right; exact hoth
-    · rintro (((h4 | h6) | hoth) | h6')
-      · left
-        by_cases h40 : c.s4 = 0#u32
-        · simp [h40] at h4
-        · simp only [h40, ↓reduceIte, List.mem_singleton] at h4
-          have hgf := hcfg.s4_not_group h40
-          rw [hg, Result.ok.injEq] at hgf
-          have ho : o = core.num.U32.to_be_bytes c.s4 := by
-            have := toAddress_inj h4; cases this; rfl
-          exact ⟨⟨h40, by rw [hgf]; simp⟩, by rw [ho, from_to_u32]⟩
-      · exfalso
-        by_cases h60 : c.s6 = 0#u128
-        · simp [h60] at h6
-        · simp only [h60, ↓reduceIte, List.mem_singleton] at h6
-          have := toAddress_inj h6; cases this
-      · right; exact hoth
-      · exact absurd h6' hv6
-  | V6 o =>
-    obtain ⟨g, hg, -⟩ := group6_spec c.s6
-    have hgi : UdpEffect.isGroup6 c.s6 = g := by
-      have h := UdpEffect.group6_eq c.s6
-      rw [hg] at h; exact (Library.ok_inj h).symm
-    have hhv := UdpEffect.any_heldTest6_iff c.addrs.v6.val (core.num.U128.from_be_bytes o)
-    refine ⟨UdpEffect.holdsOf c.s4 c.s6 c.addrs (.V6 o),
-      by rw [← hs4, ← hs6]; exact UdpEffect.own_eq mem s hA (.V6 o), ?_⟩
-    have hv6 : toAddress (.V6 o) ∈ (c.addrs.v6.val.filter (· != 0#u128)).map
-          (fun x => toAddress (.V6 (core.num.U128.to_be_bytes x))) ↔
-        core.num.U128.from_be_bytes o ≠ 0#u128 ∧ core.num.U128.from_be_bytes o ∈ c.addrs.v6.val := by
-      simp only [List.mem_map, List.mem_filter, bne_iff_ne, ne_eq, toAddress_inj_iff,
-        fictionet_core.addresses.Address.V6.injEq]
-      constructor
-      · rintro ⟨x, ⟨hx, hx0⟩, rfl⟩
-        rw [from_to_u128]; exact ⟨hx0, hx⟩
-      · rintro ⟨h0, hm⟩
-        exact ⟨_, ⟨hm, h0⟩, to_from_u128 o⟩
-    have hv4 : toAddress (.V6 o) ∉ (c.addrs.v4.val.filter (· != 0#u32)).map
-        (fun x => toAddress (.V4 (core.num.U32.to_be_bytes x))) := by
-      simp [toAddress_inj_iff]
-    unfold hostAddressesOf
-    simp only [UdpEffect.holdsOf, hcfg.no_any_ip, hgi, Bool.false_and, Bool.or_false,
-      Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq, Bool.not_eq_true',
-      decide_eq_true_eq, List.mem_append, hhv, hv6]
-    constructor
-    · rintro (⟨⟨hne, -⟩, heq⟩ | hoth)
-      · left; left; right
-        simp only [hne, ↓reduceIte, List.mem_singleton]
-        rw [← heq, to_from_u128]
-      · right; exact hoth
-    · rintro (((h4 | h6) | h4') | hoth)
-      · exfalso
-        by_cases h40 : c.s4 = 0#u32
-        · simp [h40] at h4
-        · simp only [h40, ↓reduceIte, List.mem_singleton] at h4
-          have := toAddress_inj h4; cases this
-      · left
-        by_cases h60 : c.s6 = 0#u128
-        · simp [h60] at h6
-        · simp only [h60, ↓reduceIte, List.mem_singleton] at h6
-          have hgf := hcfg.s6_not_group h60
-          rw [hg, Result.ok.injEq] at hgf
-          have ho : o = core.num.U128.to_be_bytes c.s6 := by
-            have := toAddress_inj h6; cases this; rfl
-          exact ⟨⟨h60, by rw [hgf]; simp⟩, by rw [ho, from_to_u128]⟩
-      · exact absurd h4' hv4
-      · right; exact hoth
-
-/-- An IPv4 address is one of the host's: the interface's, or a nonzero one
-among its other addresses. -/
-theorem mem_hostAddressesOf_v4 (c : Cfg) (o : Std.Array U8 4#usize) :
-    toAddress (.V4 o) ∈ hostAddressesOf c ↔
+/-- An IPv4 address is one `c` names: the interface's, or a nonzero one among
+the host's other addresses. -/
+theorem mem_listedAddressesOf_v4 (c : Cfg) (o : Std.Array U8 4#usize) :
+    toAddress (.V4 o) ∈ listedAddressesOf c ↔
       (c.s4 ≠ 0#u32 ∧ core.num.U32.from_be_bytes o = c.s4) ∨
       (core.num.U32.from_be_bytes o ≠ 0#u32 ∧ core.num.U32.from_be_bytes o ∈ c.addrs.v4.val) := by
-  unfold hostAddressesOf
+  unfold listedAddressesOf
   constructor
   · intro h
     simp only [List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq] at h
@@ -226,11 +122,11 @@ theorem mem_hostAddressesOf_v4 (c : Cfg) (o : Std.Array U8 4#usize) :
       exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hm, by simpa using h0⟩, by rw [to_from_u32]⟩
 
 /-- The same for IPv6. -/
-theorem mem_hostAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
-    toAddress (.V6 o) ∈ hostAddressesOf c ↔
+theorem mem_listedAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
+    toAddress (.V6 o) ∈ listedAddressesOf c ↔
       (c.s6 ≠ 0#u128 ∧ core.num.U128.from_be_bytes o = c.s6) ∨
       (core.num.U128.from_be_bytes o ≠ 0#u128 ∧ core.num.U128.from_be_bytes o ∈ c.addrs.v6.val) := by
-  unfold hostAddressesOf
+  unfold listedAddressesOf
   constructor
   · intro h
     simp only [List.mem_append, List.mem_map, List.mem_filter, bne_iff_ne, ne_eq] at h
@@ -256,6 +152,86 @@ theorem mem_hostAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
       rw [← he, to_from_u128]
     · refine List.mem_append_right _ ?_
       exact List.mem_map.2 ⟨_, List.mem_filter.2 ⟨hm, by simpa using h0⟩, by rw [to_from_u128]⟩
+
+/-- `everyUnicast` holds exactly the addresses that are not zero and not a
+group address. -/
+theorem mem_everyUnicast (a : fictionet_core.addresses.Address) : a ∈ everyUnicast () ↔ Unicast a := by
+  unfold everyUnicast
+  cases a with
+  | V4 o =>
+    simp only [List.mem_append, List.mem_map, List.mem_filter, List.mem_ofFn, Bool.and_eq_true, bne_iff_ne,
+      ne_eq, Bool.not_eq_true', fictionet_core.addresses.Address.V4.injEq, reduceCtorEq, and_false,
+      exists_false, or_false, Unicast]
+    constructor
+    · rintro ⟨x, ⟨-, h0, hg⟩, rfl⟩
+      rw [from_to_u32]; exact ⟨h0, hg⟩
+    · rintro ⟨h0, hg⟩
+      exact ⟨_, ⟨⟨(core.num.U32.from_be_bytes o).bv.toFin, rfl⟩, h0, hg⟩, to_from_u32 o⟩
+  | V6 o =>
+    simp only [List.mem_append, List.mem_map, List.mem_filter, List.mem_ofFn, Bool.and_eq_true, bne_iff_ne,
+      ne_eq, Bool.not_eq_true', fictionet_core.addresses.Address.V6.injEq, reduceCtorEq, and_false,
+      exists_false, false_or, Unicast]
+    constructor
+    · rintro ⟨x, ⟨-, h0, hg⟩, rfl⟩
+      rw [from_to_u128]; exact ⟨h0, hg⟩
+    · rintro ⟨h0, hg⟩
+      exact ⟨_, ⟨⟨(core.num.U128.from_be_bytes o).bv.toFin, rfl⟩, h0, hg⟩, to_from_u128 o⟩
+
+/-- The host's addresses are the ones `c` names, and with `any_ip` on in UDP's
+own copy every address that is not zero and not a group address. -/
+theorem mem_hostAddressesOf (c : Cfg) (a : fictionet_core.addresses.Address) :
+    toAddress a ∈ hostAddressesOf c ↔
+      toAddress a ∈ listedAddressesOf c ∨ c.addrs.any_ip = true ∧ Unicast a := by
+  cases h : c.addrs.any_ip
+  · simp [hostAddressesOf, h]
+  · simp [hostAddressesOf, h, toAddress_inj_iff, mem_everyUnicast]
+
+/-- An IPv4 address is one of the host's: the interface's, or a nonzero one
+that is among its other addresses or, with `any_ip` on, not a group address. -/
+theorem mem_hostAddressesOf_v4 (c : Cfg) (o : Std.Array U8 4#usize) :
+    toAddress (.V4 o) ∈ hostAddressesOf c ↔
+      (c.s4 ≠ 0#u32 ∧ core.num.U32.from_be_bytes o = c.s4) ∨
+      (core.num.U32.from_be_bytes o ≠ 0#u32 ∧ (core.num.U32.from_be_bytes o ∈ c.addrs.v4.val ∨
+        c.addrs.any_ip = true ∧ UdpEffect.isGroup4 (core.num.U32.from_be_bytes o) = false)) := by
+  rw [mem_hostAddressesOf, mem_listedAddressesOf_v4, Unicast]
+  tauto
+
+/-- The same for IPv6. -/
+theorem mem_hostAddressesOf_v6 (c : Cfg) (o : Std.Array U8 16#usize) :
+    toAddress (.V6 o) ∈ hostAddressesOf c ↔
+      (c.s6 ≠ 0#u128 ∧ core.num.U128.from_be_bytes o = c.s6) ∨
+      (core.num.U128.from_be_bytes o ≠ 0#u128 ∧ (core.num.U128.from_be_bytes o ∈ c.addrs.v6.val ∨
+        c.addrs.any_ip = true ∧ UdpEffect.isGroup6 (core.num.U128.from_be_bytes o) = false)) := by
+  rw [mem_hostAddressesOf, mem_listedAddressesOf_v6, Unicast]
+  tauto
+
+/-- `own` answers whether the address is one of the host's, as UDP's own copy
+of the addresses has them, with `any_ip` on in that copy or off. -/
+theorem own_spec
+    {c : Cfg} (hcfg : CfgOk c) {s : Udp X M P R AD}
+    (hs4 : s.source4 = c.s4) (hs6 : s.source6 = c.s6) (hA : UdpEffect.ReadsAs mem.AddressListInst s.addresses c.addrs)
+    (a : fictionet_core.addresses.Address) :
+    ∃ b, Udp.own mem s a = ok b ∧
+      (b = true ↔ toAddress a ∈ hostAddressesOf c) := by
+  refine ⟨UdpEffect.holdsOf c.s4 c.s6 c.addrs a,
+    by rw [← hs4, ← hs6]; exact UdpEffect.own_eq mem s hA a, ?_⟩
+  cases a with
+  | V4 o =>
+    have hg : c.s4 ≠ 0#u32 → UdpEffect.isGroup4 c.s4 = false := fun h => by
+      have := hcfg.s4_not_group h
+      rw [UdpEffect.group4_eq] at this; exact Library.ok_inj this
+    rw [mem_hostAddressesOf_v4]
+    simp only [UdpEffect.holdsOf, Bool.or_eq_true, UdpEffect.any_heldTest4_iff, Bool.and_eq_true,
+      bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.not_eq_true]
+    tauto
+  | V6 o =>
+    have hg : c.s6 ≠ 0#u128 → UdpEffect.isGroup6 c.s6 = false := fun h => by
+      have := hcfg.s6_not_group h
+      rw [UdpEffect.group6_eq] at this; exact Library.ok_inj this
+    rw [mem_hostAddressesOf_v6]
+    simp only [UdpEffect.holdsOf, Bool.or_eq_true, UdpEffect.any_heldTest6_iff, Bool.and_eq_true,
+      bne_iff_ne, ne_eq, decide_eq_true_eq, Bool.not_eq_true]
+    tauto
 
 theorem overlaps_refl (p : Udp.Host.ReceivePort) : p.Overlaps p :=
   UdpClause.overlaps_iff.2

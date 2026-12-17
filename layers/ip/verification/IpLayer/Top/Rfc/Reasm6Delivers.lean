@@ -63,16 +63,7 @@ theorem ip_meets_rfc
       Machines.Calls.MeetsRfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
-        ({ call := fun s now qy => match qy with
-             | .maxSizes q => do
-                 let x ← Ip.max_sizes4 mem s now q
-                 ok (RfcFormIpReading.IpAnswer.sizes x, s)
-             | .pathTooBig t => do
-                 let s' ← Ip.path_too_big mem s now t
-                 ok (RfcFormIpReading.IpAnswer.taken, s')
-           admits := fun _ _ => True } :
-        Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
-          RfcFormIpReading.IpAnswer)
+        (IpLayerTop.ipTransportApi mem)
         (FictionetSpec.Ip.Host.Whole.whole
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
@@ -102,7 +93,7 @@ theorem ip_meets_rfc
     ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩, ?_⟩
   exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half
 
-private theorem ipInv_with_changes
+theorem ipInv_with_changes
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
@@ -154,16 +145,7 @@ theorem ip_meets_rfc_with_changes
       Machines.Calls.MeetsRfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
-        ({ call := fun s now qy => match qy with
-             | .maxSizes q => do
-                 let x ← Ip.max_sizes4 mem s now q
-                 ok (RfcFormIpReading.IpAnswer.sizes x, s)
-             | .pathTooBig t => do
-                 let s' ← Ip.path_too_big mem s now t
-                 ok (RfcFormIpReading.IpAnswer.taken, s')
-           admits := fun _ _ => True } :
-        Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
-          RfcFormIpReading.IpAnswer)
+        (IpLayerTop.ipTransportApi mem)
         (FictionetSpec.Ip.Host.Whole.whole
           (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
@@ -323,7 +305,7 @@ theorem reasm4_delivers_rfc
     unfold slotDataBytes slotBase slotBytesNat; rw [hceil]
   have hres := IpLayerV4.reasm4_delivers_internal mem config addrs4.val addrs6.val g4' g6'
     s now atIdx s4 ss bs fs first last hdr
-    (by rw [hhost]; exact hinv0.cfgEq) hinv0.cfgOk
+    (by rw [hhost]; exact hinv0.cfgEq) hinv0.cfgOk hinv0.anyIpOff
     (by rw [hhost]; exact hs4) (by rw [hhost]; exact hs4le) (by rw [hhost]; exact hs4eq)
     (by rw [hhost]; exact hinv0.groups4Len) (by rw [hhost]; exact hinv0.groups4Take)
     hSl hRe hdm65 hdm_mod hhold_none hat hss hbs hcnt_le hblen hvl hv4 htot_ne htot_le

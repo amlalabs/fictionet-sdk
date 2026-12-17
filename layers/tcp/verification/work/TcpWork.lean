@@ -182,7 +182,7 @@ import TcpWork.Keeps.FlightFlightCancelRetry
 import TcpWork.Keeps.FlightFlightClearGroups
 import TcpWork.Keeps.FlightFlightClear
 import TcpWork.Keeps.ArriveConnCloseRow
-import TcpWork.Keeps.AliveConnDiscardAndClose
+import TcpWork.Keeps.AliveConnFlushAndClose
 import TcpWork.Keeps.AliveConnDeleteTimedOut
 import TcpWork.Keeps.ConnConnRefreshColdMask
 import TcpWork.Keeps.ConnConnClearLimitedTransmit

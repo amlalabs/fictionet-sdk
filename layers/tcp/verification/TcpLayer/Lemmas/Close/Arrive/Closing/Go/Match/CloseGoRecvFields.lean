@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Frame.ButKarn
 import TcpLayer.Inv.TopInv.RowsInv
@@ -32,10 +33,12 @@ import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
+import TcpLayer.Lemmas.Data.General.Go.Ack.OwedReplies
 import TcpLayer.Lemmas.Data.General.Go.Ack.Seq
 import TcpLayer.Lemmas.Data.General.Go.Adv.Row.AckAllowanceSyncReact
 import TcpLayer.Lemmas.Data.General.Go.Idle
 import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Data.General.Go.Reply
 import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
 import TcpLayer.Lemmas.Data.General.Go.Text.Spec.NeZeroOfFlag
 import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
@@ -101,7 +104,7 @@ reaction entries (`ReactEntry`).
 
 /-- The parts of the processed CLOSING or LAST-ACK row that are the old row's,
 and the ACK window the ACK stage records. -/
-structure CloseGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
+structure CloseGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (s : Segment) : Prop where
   state : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait
   iss : c'.send.iss = c.send.iss
   max : c'.send.max = c.send.max
@@ -125,7 +128,12 @@ structure CloseGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
   last_rx_ack_window : c'.last_rx_ack_window = sg.window
   recv_buffer : c'.recv_buffer = c.recv_buffer
   early : c'.early = c.early
-  recv_cold : c'.recv_cold = { c.recv_cold with ts_recent_at := c'.recv_cold.ts_recent_at }
+  /-- A reply outside the window moves the time of the last paced reply, unless it is withheld. -/
+  recv_cold : c'.recv_cold = { c.recv_cold with
+    ts_recent_at := c'.recv_cold.ts_recent_at
+    invalid_ack_at := TcpLayerGoReply.goReplyStamp c s }
+  /-- A withheld reply leaves the receive side as it was. -/
+  withheld : TcpLayerGoReply.goReplyPaced c s = true → TcpLayerGoReply.BareKept c c'
   /-- The row stays in CLOSING or LAST-ACK unless the ACK covers our FIN in
   CLOSING (RFC 9293 section 3.10.7.4: "enter the TIME-WAIT state"). -/
   stays : c'.state ≠ .TimeWait → c'.state = c.state
@@ -140,6 +148,7 @@ structure CloseGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) : Prop where
   /-- The ACK keeps the SMSS. -/
   mss : c'.congestion.mss = c.congestion.mss
   orphaned : c'.orphaned = c.orphaned
+  ended : c.incarnation.ended = none → c'.incarnation.ended = none
 
 /-- **What the processed CLOSING or LAST-ACK row keeps** (see `CloseGoKeep`),
 for any segment the ACK check takes: acceptable, or outside the window with
@@ -164,7 +173,7 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c')) :
-    CloseGoKeep c c' sg := by
+    CloseGoKeep c c' sg s := by
   obtain ⟨-, hst2, -, -, -, -, -, -, -, -, -, -, -, -, -, htm, hrecv2, hshape, hrc, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any lwB lwE env hst hrfin
       hseg hrst hsyn hack hverd hgo hrun
@@ -270,9 +279,17 @@ theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     hnagle.trans a_nagle, hidle.trans a_idle, hopened.trans a_opened, hkam.trans a_kam,
     hutm.trans a_utm, hgen, htos.trans a_tos, hhop.trans a_hop, hsettings.trans a_settings,
     hhas.trans a_has, hlast.trans a_last, hrb.trans storage.1, hea.trans storage.2,
-    by rw [hrc, a_rc], fun hne => ?_, fun htw => ?_, fun at' hf => ?_, fun htw => ?_, fun htw => ?_,
+    by rw [hrc, a_rc],
+    (TcpLayerGoReplyOpen.go_reply_open lwB lwE env (ce' := false) hseg
+      (hverd.imp_right fun ⟨h1, h2, h3⟩ => ⟨h1, rfl, h2, h3⟩) hrst hsyn hack hgo hrun
+      (by rw [hstate]; rcases hst2 with h | h | h | h <;> rw [h] <;> nofun)
+      (by rw [hstate]; rcases hst2 with h | h | h | h <;> rw [h] <;> nofun)).2.2,
+    fun hne => ?_, fun htw => ?_, fun at' hf => ?_, fun htw => ?_, fun htw => ?_,
     by rw [hshape]; exact ackRepair, by rw [hshape]; exact ackMss,
-    by rw [hshape]; exact inRangeFacts.orphaned_kept⟩
+    by rw [hshape]; exact inRangeFacts.orphaned_kept,
+    fun quiet => by
+      rw [show c'.incarnation.ended = c2.incarnation.ended by rw [hshape]]
+      exact TcpLayerOuter.ack_with_no_end quiet hgo⟩
   · rw [hstate] at hne ⊢; exact a_fin.2.1 hne
   · rw [hstate] at htw; exact a_fin.2.2.1 htw
   · have hu : c'.send.una.val = (if c.send.una.val < ack.val then ack.val else c.send.una.val) := by
@@ -730,7 +747,10 @@ theorem close_go_ack_allowance (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       (rxVerd c arv.segment = .outsideWindow ∧ rxRcvWnd c = 0 ∧
         ((arv.segment.header.seq = rxRcvNxt c ∧
             (arv.segment.header.flags.ack = true ∨ arv.segment.header.flags.urg = true)) ∨
-         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true)))) (hact : x.d.action = .process)
+         (arv.segment.header.seq = rxRcvNxt c + 1 ∧ arv.segment.header.flags.ack = true))))
+    (hxa : x.arrival = arv) (hact : x.d.action = .process)
+    (hacc : x.d.verdict = rxVerd c arv.segment)
+    (hxp : x.d.throttled = rxReplyPaced c x.seg .process)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
@@ -739,8 +759,19 @@ theorem close_go_ack_allowance (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
-  exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hm.butKarn hft hnss (cwndOnly_proj hes)
-    (proto_procInc inc x m es) rfl hact (by rw [k.recv]; omega)
+  refine TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hm.butKarn hft hnss (cwndOnly_proj hes)
+    (proto_procInc inc x m es) rfl hact (by rw [k.recv]; omega) (fun held => ?_)
+  have seg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
+  have passed : AcceptOrZeroWindow c x.seg false := by
+    rw [seg]; exact hverd.imp_right fun ⟨h1, h2, h3⟩ => ⟨h1, rfl, h2, h3⟩
+  have paced := TcpLayerOwedReplies.replyWithheld_eq hact (by rw [seg]; exact hacc) hxp passed
+  rw [held, seg] at paced
+  have synced : phase inc.agreed inc.proto = .synchronized := by
+    rw [hm.phase_eq]; unfold rowPhase; rcases hst with h | h | h <;> rw [h]
+  refine ⟨k.withheld paced.symm, fun owed => ?_⟩
+  rw [TcpLayerTopDataGeneralGoAdvRow.owedReplies_withheld (cwndOnly_proj hes) synced hm.not_ended
+    held]
+  exact owed
 
 #print axioms close_go_ack_allowance
 

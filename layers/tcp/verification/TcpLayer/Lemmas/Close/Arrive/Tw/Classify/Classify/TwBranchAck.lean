@@ -56,6 +56,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.TwOweTail
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -144,7 +145,7 @@ theorem tw_branch_ack
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
               c5 seg bytes = ok c6 ∧
-            c2 = twOweTail (twInWin row segSpec) c6))) :
+            c2 = twOweTail (twInWin row segSpec) seg c6))) :
     TwBranchResult deviceMtu config key row c1 c' now1 inc dg net bytes segSpec offers := by
   have hrst_s : segSpec.header.flags.rst = false := by rw [env.hfl_rst, hrst_f]
   have hts_c1 : ∀ act, act ≠ .process → c1.agreed.stamps = conn.Stamps.On →
@@ -207,26 +208,30 @@ theorem tw_branch_ack
             cases twInWin row segSpec <;> rfl
           have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto
               (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .dropSilent) = false := by
-            have hact_f : (RxAction.dropSilent == .process || RxAction.dropSilent == .reopen ||
+            have hact_p : (RxAction.dropSilent == .process) = false := rfl
+            have hact_f : (RxAction.dropSilent == .reopen ||
                 RxAction.dropSilent == .replyRst) = false := rfl
             have hinit_f : segSpec.isInitialSyn = false := env.hseg_isInitSyn_f hsyn_f
             unfold TcpProtoSpec.invalidAckPaceEligible
             dsimp only
             change (if !(phase inc.agreed inc.proto == Phase.synReceived || phase inc.agreed inc.proto == Phase.synchronized) then false
-              else if RxAction.dropSilent == .process || RxAction.dropSilent == .reopen || RxAction.dropSilent == .replyRst then false
+              else if RxAction.dropSilent == .process then _
+              else if RxAction.dropSilent == .reopen || RxAction.dropSilent == .replyRst then false
               else if segSpec.header.flags.rst then _
               else if twVerd row c1 seg segSpec == .dropMissingTs then false
               else if passiveSynRetry inc.agreed inc.proto _ then _
               else if timeWait inc.agreed inc.proto && segSpec.isInitialSyn && (tcpLocalConfigOf rb deviceMtu k).rfc6191 &&
                   !rfc6191Honor _ inc.agreed inc.proto segSpec &&
-                  RxAction.dropSilent == .dropSilent && !twChallengeSuppressed row c1 seg segSpec .dropSilent then false
+                  RxAction.dropSilent == .dropSilent &&
+                  !(twChallengeSuppressed row c1 seg segSpec .dropSilent ||
+                    twReplyPaced row c1 seg segSpec .dropSilent) then false
               else if twVerd row c1 seg segSpec == .rejectSendAck ||
                   (!twInWin row segSpec && !TcpProtoSpec.zeroWindowAllowed
                     (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .dropSilent)) then _
               else if segSpec.header.flags.syn then _
               else if !segSpec.header.flags.ack then false
               else _) = false
-            rw [env.hph_sync, hact_f, hrst_s, hvm, hinit_f, hvr, hnot_oow, hsyn_s, hack_s,
+            rw [env.hph_sync, hact_p, hact_f, hrst_s, hvm, hinit_f, hvr, hnot_oow, hsyn_s, hack_s,
               TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync]
             simp only [beq_self_eq_true, reduceCtorEq, Bool.or_true, Bool.true_or, Bool.false_or,
               Bool.not_true, Bool.not_false, Bool.and_false, Bool.false_and, Bool.true_and,
@@ -371,7 +376,9 @@ theorem tw_branch_ack
           (by rw [env.hc1_st]; trivial) (by rw [env.hc1_pres.now]; exact env.hnow1_lt_far)
           (by simp [twMkRx, env.hc1_pres.now])
           (fun rb k => by
-            have hact_f : (actCh == .process || actCh == .reopen || actCh == .replyRst) = false := by
+            have hact_p : (actCh == .process) = false := by
+              dsimp only [actCh]; cases sent <;> rfl
+            have hact_f : (actCh == .reopen || actCh == .replyRst) = false := by
               dsimp only [actCh]; cases sent <;> rfl
             have hnot_oow : (!twInWin row segSpec && !TcpProtoSpec.zeroWindowAllowed
                 (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh)) = false := by
@@ -386,26 +393,31 @@ theorem tw_branch_ack
               cases twInWin row segSpec <;> rfl
             have hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto
                 (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh) = true := by
-              have hdrop_th : (actCh == .dropSilent && !twChallengeSuppressed row c1 seg segSpec actCh) = false := by
+              have hdrop_th : (actCh == .dropSilent && !(twChallengeSuppressed row c1 seg segSpec actCh ||
+                  twReplyPaced row c1 seg segSpec actCh)) = false := by
                 cases hs : sent
                 · simp [actCh, hs, twChallengeSuppressed, hrst_s, hsyn_s, pawsAccepts, ← available]
                 · simp [actCh, hs]
               have hkill : ∀ offered : Bool, (timeWait inc.agreed inc.proto && segSpec.isInitialSyn &&
                   !rfc6191Honor offered inc.agreed inc.proto segSpec &&
                   (actCh == .dropSilent) &&
-                  !twChallengeSuppressed row c1 seg segSpec actCh) = false := by
+                  !(twChallengeSuppressed row c1 seg segSpec actCh ||
+                    twReplyPaced row c1 seg segSpec actCh)) = false := by
                 intro offered
                 rw [Bool.and_assoc _ (actCh == .dropSilent), hdrop_th, Bool.and_false]
               unfold TcpProtoSpec.invalidAckPaceEligible
               dsimp only
               change (if !(phase inc.agreed inc.proto == Phase.synReceived || phase inc.agreed inc.proto == Phase.synchronized) then false
-                else if actCh == .process || actCh == .reopen || actCh == .replyRst then false
+                else if actCh == .process then _
+                else if actCh == .reopen || actCh == .replyRst then false
                 else if segSpec.header.flags.rst then _
                 else if twVerd row c1 seg segSpec == .dropMissingTs then false
                 else if passiveSynRetry inc.agreed inc.proto _ then _
                 else if timeWait inc.agreed inc.proto && segSpec.isInitialSyn && (tcpLocalConfigOf rb deviceMtu k).rfc6191 &&
                     !rfc6191Honor _ inc.agreed inc.proto segSpec &&
-                    actCh == .dropSilent && !twChallengeSuppressed row c1 seg segSpec actCh then false
+                    actCh == .dropSilent &&
+                    !(twChallengeSuppressed row c1 seg segSpec actCh ||
+                      twReplyPaced row c1 seg segSpec actCh) then false
                 else if twVerd row c1 seg segSpec == .rejectSendAck ||
                     (!twInWin row segSpec && !TcpProtoSpec.zeroWindowAllowed
                       (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh)) then _
@@ -413,7 +425,7 @@ theorem tw_branch_ack
                   !relistens inc.agreed inc.proto &&
                     (tcpLocalConfigOf rb deviceMtu k).rfc5961Syn
                 else _) = true
-              rw [env.hph_sync, hact_f, hrst_s, hvm, hvr, hnot_oow, hsyn_s,
+              rw [env.hph_sync, hact_p, hact_f, hrst_s, hvm, hvr, hnot_oow, hsyn_s,
                 TcpLayerTopDataGeneralRxAction.passiveSynRetry_of_synchronized _ _ _ env.hph_sync]
               have hph_nsr : (Phase.synchronized == Phase.synReceived) = false := rfl
               simp only [tcpLocalConfigOf, relistens, env.hph_sync, hph_nsr, Bool.true_and,

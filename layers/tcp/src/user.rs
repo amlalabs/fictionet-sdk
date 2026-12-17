@@ -24,8 +24,9 @@ pub enum CallError {
     /// "error: connection does not exist" (sections 3.10.2 to 3.10.6,
     /// CLOSED STATE).
     ConnectionDoesNotExist,
-    /// "error: connection closing" (sections 3.10.2 and 3.10.4): a SEND
-    /// or CLOSE after CLOSE.
+    /// "error: connection closing" (sections 3.10.2 to 3.10.4): a SEND
+    /// or CLOSE after CLOSE, a RECEIVE once the peer's FIN was received and
+    /// every octet before it was read.
     ConnectionClosing,
     /// "error: connection already exists" (section 3.10.1): an OPEN on a
     /// connection in any state but CLOSED and LISTEN.
@@ -45,6 +46,16 @@ pub enum CallError {
     /// insufficient space to remember this buffer, simply return "error:
     /// insufficient resources"").
     InsufficientResources,
+    /// "connection reset" (section 3.10.7.4: "any outstanding RECEIVEs and
+    /// SEND should receive "reset" responses"): a RECEIVE on a connection
+    /// the peer reset, once every octet received in order was read.
+    ConnectionReset,
+    /// "connection refused" (section 3.10.7.4): the same, where a reset or a
+    /// hard ICMP error ended it before the handshake finished.
+    ConnectionRefused,
+    /// "error: connection aborted due to user timeout" (section 3.10.8) and
+    /// R2 (section 3.8.3 (c)): the same, where a timeout ended it.
+    ConnectionTimedOut,
     /// A local port already in use. No call of this layer answers it:
     /// several passive OPENs may listen on one local port and address
     /// (RFC 793 section 2.7, "several pending passive OPENs (recorded in
@@ -52,21 +63,6 @@ pub enum CallError {
     /// goes to the lowest row that listens and takes it.
     #[cfg(any(test, fictionet_model))]
     PortInUse,
-}
-
-/// What a RECEIVE finds (section 3.10.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Receive {
-    /// Octets are ready, or the call waits for them: in LISTEN, SYN-SENT
-    /// and SYN-RECEIVED it is "queued for processing after entering
-    /// ESTABLISHED state", and in the synchronized states before the
-    /// peer's FIN it waits for segments.
-    Ready,
-    /// "error: connection closing": the peer sent its FIN and every octet
-    /// before it was read (CLOSE-WAIT, CLOSING, LAST-ACK, TIME-WAIT).
-    Closing,
-    /// "error: connection does not exist" (CLOSED STATE).
-    DoesNotExist,
 }
 
 /// Whether `network`'s remote (destination) address is one no connection
@@ -201,6 +197,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     fn start_sending(&mut self) {
         self.seat_iss(0);
         self.incarnation.isn = Isn::Due;
+        self.incarnation.ended = None;
         self.incarnation.soft_error = None;
         self.incarnation.send.window = 0;
         self.incarnation.send.max_window = 0;
@@ -531,30 +528,43 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             >= crate::seq::LIMIT
     }
 
-    /// What a RECEIVE finds now (section 3.10.3, section 3.6).
+    /// The refusal of a RECEIVE (section 3.10.3), or `None` where octets are
+    /// ready or the call waits for them: in LISTEN, SYN-SENT and SYN-RECEIVED
+    /// it is "queued for processing after entering ESTABLISHED state", and in
+    /// the synchronized states before the peer's FIN it waits for segments.
     ///
-    /// In CLOSED, returns `DoesNotExist`. While unread octets are buffered in
-    /// any live state (including CLOSE-WAIT, CLOSING, LAST-ACK, and TIME-WAIT
-    /// after half-close, section 3.6), returns `Ready` so buffered text is never
-    /// dropped. Once drained after peer FIN (or in CLOSING/LAST-ACK/TIME-WAIT),
-    /// returns `Closing`.
+    /// Octets received in order are read in every state, CLOSED included
+    /// (section 3.6.1: "The normal TCP close sequence delivers buffered data
+    /// reliably in both directions"). `receive_end` answers after them.
     #[must_use]
-    pub(crate) const fn receive(&self) -> Receive {
-        if matches!(self.incarnation.state, State::Closed) {
-            return Receive::DoesNotExist;
-        }
+    pub(crate) const fn receive_refusal(&self) -> Option<CallError> {
         if self.recv_buffer.len > 0 {
-            return Receive::Ready;
+            return None;
         }
+        self.receive_end()
+    }
+
+    /// The end a RECEIVE meets after the last octet, `None` while more may
+    /// come: "error: connection closing" once the peer's FIN was received,
+    /// whatever ended the connection after it, else in CLOSED why the
+    /// connection ended (MUST-12), or that there is none.
+    #[must_use]
+    pub(crate) const fn receive_end(&self) -> Option<CallError> {
         if self.incarnation.recv.fin
             || matches!(
                 self.incarnation.state,
                 State::Closing | State::LastAck | State::TimeWait
             )
         {
-            return Receive::Closing;
+            return Some(CallError::ConnectionClosing);
         }
-        Receive::Ready
+        if !matches!(self.incarnation.state, State::Closed) {
+            return None;
+        }
+        match self.incarnation.ended {
+            Some(e) => Some(e),
+            None => Some(CallError::ConnectionDoesNotExist),
+        }
     }
 
     /// The octets ready to read, in the one or two runs they lie in.
@@ -732,10 +742,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// ABORT (section 3.10.5): the row CLOSED, its buffers flushed. In
-    /// SYN-RECEIVED, ESTABLISHED, FIN-WAIT-1, FIN-WAIT-2 and CLOSE-WAIT the
-    /// reset `<SEQ=SND.NXT><CTL=RST>` is owed, held by the row until the
-    /// host sends it.
+    /// ABORT (section 3.10.5): the row CLOSED, its buffers flushed, the
+    /// octets and the FIN received with them. In SYN-RECEIVED, ESTABLISHED,
+    /// FIN-WAIT-1, FIN-WAIT-2 and CLOSE-WAIT the reset
+    /// `<SEQ=SND.NXT><CTL=RST>` is owed, held by the row until the host
+    /// sends it.
     ///
     /// # Errors
     ///
@@ -761,6 +772,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.close_row();
         self.send_buffer.clear();
         self.recv_buffer.clear();
+        self.incarnation.recv.fin = false;
         self.early.clear();
         Ok(())
     }

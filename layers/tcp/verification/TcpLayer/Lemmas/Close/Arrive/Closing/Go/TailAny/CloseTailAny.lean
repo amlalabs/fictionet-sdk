@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Data.General.Go.Reply
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,7 +72,8 @@ timers as they were), or, for a FIN on a row in TIME-WAIT (eighth check: "Restar
 time-wait timeout"), TIME-WAIT re-entered at the row's clock: every timer off but the 2 MSL
 timer, at `min (now + 2 MSL) FAR`. Off that re-entry the delayed-ACK timer is `c2`'s. The cold
 mask stays sound with `c2`'s deferred bit, an ACK owed stays owed, our FIN queued or sent
-raises `owes`, and a segment outside the window leaves an ACK owed and raises `owes`. -/
+raises `owes`, and a segment outside the window leaves an ACK owed and raises `owes` unless the
+pacing withholds its reply (`goReplyPaced`); the time of the last paced reply is `goReplyStamp`. -/
 theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv deviceMtu lwB lwE c a p rs)
@@ -149,7 +151,9 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         tw_at_far := c'.incarnation.tw_at_far }
       owes := c'.owes
       changed := c'.changed } ∧
-     c'.recv_cold = { c2.recv_cold with ts_recent_at := c'.recv_cold.ts_recent_at } ∧
+     c'.recv_cold = { c2.recv_cold with
+       ts_recent_at := c'.recv_cold.ts_recent_at
+       invalid_ack_at := TcpLayerGoReply.goReplyStamp c s } ∧
      c'.ecn = { c2.ecn with ece_owed := c'.ecn.ece_owed } ∧
      c'.ecn.ece_owed =
       (if (rxInWin c s && ce && ecnB c2.agreed.ecn) = true then true
@@ -158,10 +162,10 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c2.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
      (c2.ack_owed = true → c'.ack_owed = true) ∧
      (c2.send.fin ≠ .None → c'.owes = true) ∧
-     (rxInWin c s = false → c'.ack_owed = true) ∧
+     (rxInWin c s = false → TcpLayerGoReply.goReplyPaced c s = false → c'.ack_owed = true) ∧
      (c2.ack_owed = true → c'.owes = true) ∧ (c2.owes = true → c'.owes = true) ∧
      (c2.send.next.val - c2.send.una.val < c2.send_buffer.len.val → c'.owes = true) ∧
-     (rxInWin c s = false → c'.owes = true)) := by
+     (rxInWin c s = false → TcpLayerGoReply.goReplyPaced c s = false → c'.owes = true)) := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim; rw [show seq.LIMIT.val = 2 ^ 62 by rewrite [seq.LIMIT_eq]; decide] at this
     exact this
@@ -259,6 +263,13 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
       c'.incarnation.tw_at_far = c6.incarnation.tw_at_far := by
     rw [hc']
     exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hopen' : c'.state ≠ .Closed ∧ c'.state ≠ .Listen := by
+    rw [show c'.state = c2.state by rw [hc']; exact k65.state.trans k52.state]
+    rcases hst2 with h | h | h | h <;> rw [h] <;>
+      exact ⟨nofun, nofun⟩
+  obtain ⟨hstamp, hraised, -⟩ := TcpLayerGoReplyOpen.go_reply_open lwB lwE env (ce' := false) hseg
+    (hverd.imp_right fun ⟨h1, h2, h3⟩ => ⟨h1, rfl, h2, h3⟩) hrst hsyn hack hgo hrun
+    hopen'.1 hopen'.2
   obtain ⟨kc, keepTailAliveOwed, keepTailAliveFrom, keepTailLastHeard, keepTailTimers,
     keepTailAliveAt, keepTailTimeoutAt, keepTailTwAtFar⟩ := tailKept
   have kept := kc.trans (k65.trans k52)
@@ -310,11 +321,11 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
         by rw [kka, h], by rw [kut, h], by rw [ktwf, h, n5]⟩
   · rw [hc']
     rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h] <;> rw [hc5s]
-  · have e : c'.recv_cold = c5.recv_cold := by
+  · have e : c'.recv_cold = { c5.recv_cold with
+        invalid_ack_at := c'.recv_cold.invalid_ack_at } := by
       rw [hc']
       rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
-    rw [e]
-    exact hcold5
+    rw [e, show c'.recv_cold.invalid_ack_at = _ from hstamp, hcold5]
   · have e : c'.ecn = c5.ecn := by
       rw [hc']
       rcases h6 with h | h | ⟨-, tm, h, -⟩ <;> rw [h]
@@ -360,13 +371,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     exact hf
   · -- a segment outside the window owes an ACK (RFC 9293 section 3.10.7.4, first check:
     -- "send an acknowledgment in reply")
-    intro hout
-    have hAcc : isAcc = rxInWin c s := by
-      obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-      rw [hW] at hW'
-      obtain rfl := TcpLayerArrive.ok_inj hW'
-      exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
-    exact (hout6 (hAcc.trans hout)).1
+    exact fun hout unpaced => (hraised hout unpaced).1
   · -- an ACK owed raises `owes`
     intro hak
     refine (hao6 ?_).2
@@ -390,13 +395,7 @@ theorem close_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     rw [e1, e2]
     exact hu
   · -- a segment outside the window raises `owes` with its ACK
-    intro hout
-    have hAcc : isAcc = rxInWin c s := by
-      obtain ⟨W', hW', hWv⟩ := TcpLayerArrive.receive_window_eq iR iM eR eM c
-      rw [hW] at hW'
-      obtain rfl := TcpLayerArrive.ok_inj hW'
-      exact acceptable_eq c hseg env.next_lo hB2 env.wnd_le L W isAcc hL hWv hacc
-    exact (hout6 (hAcc.trans hout)).2
+    exact fun hout unpaced => (hraised hout unpaced).2
 
 #print axioms close_tail_any
 

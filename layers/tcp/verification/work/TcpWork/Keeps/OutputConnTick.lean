@@ -2,7 +2,7 @@ import FictionetLayerTcpCounted.output_Conn_backoff_waiting_first
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
 import TcpWork.Keeps.ConnConnEndTimeWait
-import TcpWork.Keeps.AliveConnDiscardAndClose
+import TcpWork.Keeps.AliveConnFlushAndClose
 import TcpWork.Keeps.AliveConnIdleDue
 import TcpWork.Keeps.ConnConnRefreshColdMask
 import TcpWork.Keeps.OutputConnRetransmitTimeout

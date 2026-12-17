@@ -200,6 +200,7 @@ theorem step_status_or_setting_conn_plus
   have hRec' : RecordsInv deviceMtu laws s' cs' := by
     refine recordsInv_step (row' := row') hRec hcnt_eq (fun j hj => by rw [hrow_eq j]; simp [hj])
       (fun n hn => by simp [cs', nm, hn]) hslot (by rw [hrow_eq i]; simp) ?_
+      (fun _ => .of_open (by rw [hpres.state]; exact hne_cl))
     intro old
     have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
     rw [hid_eq]; rw [hcs_nm] at old; simp only [cs', ↓reduceIte]

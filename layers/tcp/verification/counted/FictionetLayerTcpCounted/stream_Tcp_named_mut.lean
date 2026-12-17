@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.stream_Tcp_named_mut
 public import FictionetLayerTcpCounted.conn_Conn_matches_name
-public import FictionetLayerTcpCounted.user_CallError
+public import FictionetLayerTcpCounted.user_Conn_close_refusal
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

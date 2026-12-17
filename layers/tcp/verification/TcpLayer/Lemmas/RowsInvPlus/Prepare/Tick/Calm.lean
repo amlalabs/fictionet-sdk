@@ -348,7 +348,13 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick'
   obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj htick')
   have hup := TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) (row1 := row1) hmut'
-  refine TcpLayerTopRowsInvPlusSteps.tick_row_out_calm_with_records_plus H rows.2 hslot ?_
+  refine TcpLayerTopRowsInvPlusSteps.tick_row_out_calm_with_records_plus H rows.2 hslot ?_ ?_
+  swap
+  · intro row' hslot' _
+    obtain ⟨_, _, _, hr'⟩ := hslot'
+    rw [← hs'_eq] at hr'
+    obtain rfl := Option.some.inj (ok_inj (hup.at_row.symm.trans hr'))
+    exact .of_four (by rw [hst]; exact hft)
   intro row' hslot' hold
   obtain ⟨_, _, _, hr'⟩ := hslot'
   rw [← hs'_eq] at hr'

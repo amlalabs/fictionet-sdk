@@ -69,7 +69,8 @@ impl Limits {
         self
     }
 
-    /// `sockets` UDP sockets, each queue holding `entries` datagrams in
+    /// `sockets` UDP sockets (a closed one counts until the datagrams it
+    /// queued have gone), each queue holding `entries` datagrams in
     /// `payload_bytes` octets.
     #[must_use]
     pub const fn udp(mut self, sockets: usize, entries: usize, payload_bytes: usize) -> Self {
@@ -88,15 +89,15 @@ impl Limits {
     /// As [`socket_layout`]: `InvalidConfig` for limits the layers refuse,
     /// `Overflow` when an arena's length does not fit a `usize`.
     pub const fn layout(&self) -> Result<SocketLayout, LayoutError> {
-        socket_layout(&self.config(0))
+        socket_layout(&self.config())
     }
 
-    /// These limits as the socket set's, under the identity `id`: for the
-    /// calls of [`crate::iface`].
+    /// These limits as the socket set's. The stack still gives each set a
+    /// number, and every set takes this one.
     #[must_use]
-    pub const fn config(&self, id: u32) -> SocketConfig {
+    pub(crate) const fn config(&self) -> SocketConfig {
         SocketConfig {
-            id,
+            id: 0,
             tcp: self.tcp,
             udp: self.udp,
         }

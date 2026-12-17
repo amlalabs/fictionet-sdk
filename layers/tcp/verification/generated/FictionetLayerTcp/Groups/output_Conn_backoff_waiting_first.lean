@@ -630,7 +630,7 @@ def output.Conn.tick
       if (self.orphaned && b1) && (b2 || ((now = seq.FAR) &&
         self.incarnation.tw_at_far))
       then
-        alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst
+        alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {

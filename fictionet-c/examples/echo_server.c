@@ -31,11 +31,10 @@
 
 #define MAX_CONNS 2
 
-static struct ring ring;
-/* The network's memory: static, sized once. fnet_layout says how much. */
-static uint8_t memory[1 << 20];
-
 int main(void) {
+    struct ring ring = {0};
+    /* The network's memory, sized once. fnet_layout says how much. */
+    uint8_t memory[1 << 20];
     struct wire wire = {.rx = &ring, .tx = &ring};
     fnet_device_t device = wire_device(&wire);
 

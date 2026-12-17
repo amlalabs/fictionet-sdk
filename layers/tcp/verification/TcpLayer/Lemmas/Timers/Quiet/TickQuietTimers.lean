@@ -146,7 +146,7 @@ theorem tick_quiet_timers {B E : Type}
     obtain rfl := ok_inj hb
     exact rowTickedQuiet_of_closed (by rw [shape]) (by rw [shape])
   | .fin_wait_2_deleted (delete_ok := deleted) .. =>
-    rw [TcpEffect.discard_and_close_eq] at deleted
+    rw [TcpEffect.flush_and_close_eq] at deleted
     obtain ⟨_, after, _, run, shape, _, _, _, _⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
     rw [run] at deleted

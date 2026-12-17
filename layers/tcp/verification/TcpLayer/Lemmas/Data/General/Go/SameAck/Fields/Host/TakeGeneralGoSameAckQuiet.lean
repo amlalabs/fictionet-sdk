@@ -70,6 +70,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.PacedSlice
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -441,6 +442,10 @@ theorem take_general_go_same_ack_quiet
   have hunack := go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
     timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+  have paced := TcpLayerGoPaced.paced_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+    timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
+    (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+    (x := x) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl) m (es := []) (fun _ h => by cases h)
   -- `retrans_timer_ge_lastSend` and `ack_allowance_sync` against the arrival alone, carried
   -- over the reaction (`react_frame`, `react_kept`)
   have hrtimer1 : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws)
@@ -459,6 +464,7 @@ theorem take_general_go_same_ack_quiet
     same_ack_ack_allowance_sync (x := x) hmatch0 hft (by rw [hest]; intro h; cases h)
       (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]) rfl (by rw [hx]; rfl)
       hunack
+      (by have h := paced.withheld; rwa [show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil] at h)
   have hest1 : established (procInc inc [Entry.received x m]).agreed
       (procInc inc [Entry.received x m]).proto = true := by
     show established inc.agreed _ = true
@@ -636,8 +642,12 @@ theorem take_general_go_same_ack_quiet
     hnoadv hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
     keepHold (open_fields (hsc := hsc) (by
       rw [hinc']
-      exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _
-        (fun e he => quietReact_react (quietReaction_quiet c c' _ _ e he))) hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
+      exact (TcpLayerGoPaced.paced_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+    timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
+    (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
+        (x := x) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl)
+        (by rw [hx]; rfl) m (fun e he => quietReact_react (quietReaction_quiet c c' _ _ e he))).ack_owed_read
+          _ _ hmatch0.ack_owed_read) hcong hecn howed halive hallow hretrans hkarn hrtimer hcubic (by
       intro _ hu _ _ _ _
       exfalso
       have h1 := congrArg UScalar.val hu

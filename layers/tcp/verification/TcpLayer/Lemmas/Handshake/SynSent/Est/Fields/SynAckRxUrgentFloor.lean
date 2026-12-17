@@ -230,23 +230,24 @@ theorem any_openCall_estBurst {M : Type} (tr : List (Entry M)) (x : Rx) (m : Rec
   rw [List.any_append]
   cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estBurst, Entry.openCall]
 
-/-- The ACK allowance after a received segment. -/
-theorem ackAllowance_snoc_rx (a : Agreed) (p : List Event) (x : Rx) :
+/-- The ACK allowance after a received segment whose reply is not withheld. -/
+theorem ackAllowance_snoc_rx (a : Agreed) (p : List Event) (x : Rx) (answered : x.replyWithheld = false) :
     ackAllowance a (p ++ [.received x]) =
       (if (ackAllowance a p).2 then 1 else (ackAllowance a p).1 + 1, false) := by
   unfold ackAllowance
   rw [TcpLayerTopHandshakeReclaim.withPrefix_snoc, List.foldl_append]
-  simp only [List.foldl_cons, List.foldl_nil]
+  simp only [List.foldl_cons, List.foldl_nil, answered, Bool.false_eq_true, ↓reduceIte]
   split <;> rfl
 
 /-- `ack_owed_read`: the `<SYN,ACK>` leaves ACK credit. -/
 theorem synAck_ack_owed_read {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
-    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat} :
+    {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
+    (answered : x.replyWithheld = false) :
     Fld.ack_owed_read.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
   intro _ _ _ h0
-  have := ackAllowance_snoc_received_pos a' inc.proto x
+  have := ackAllowance_snoc_received_pos a' inc.proto x answered
   omega
 
 /-- `ack_timer_unacked`: the delayed-ACK timer the SYN-SENT row left is off. -/

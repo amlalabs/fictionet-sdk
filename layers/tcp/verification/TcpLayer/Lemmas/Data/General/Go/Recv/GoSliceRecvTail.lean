@@ -40,6 +40,8 @@ import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Data.General.Rx.Bridge
 import TcpLayer.Lemmas.Data.Proc.Text.ArriveTextNofinOpenBytesSpec
 import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
+import TcpLayer.Lemmas.Data.General.Go.Reply
+import TcpLayer.Lemmas.Data.General.Rx.PacedLog
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
@@ -145,7 +147,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u })) ∧
       (rxInWin c arv.segment = false →
-        c' = { c6 with incarnation.ack_owed := true, owes := true }) := by
+        TcpLayerGoReply.AnsweredOutside c arv.segment c6 c') := by
   rcases hverd with hacc | ⟨hverd, -, hzw⟩
   · have hin := rxInWin_of_accept hacc
     obtain ⟨c5, c6, hc6, hkeep, hwindow, hx, hrep, hcl, hncl⟩ :=
@@ -241,12 +243,15 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     have hst6 : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by
       rw [frame6]; exact h5st
     rcases hst6.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-  obtain ⟨hrep, hc'eq, -, -, hacked, -⟩ := htail hcl6
-  obtain ⟨hao, hows⟩ := hacked hA
-  have hc' : c' = { c6 with incarnation.ack_owed := true, owes := true } := by
-    have h := hc'eq
-    rw [hao, hows] at h
-    exact h
+  have hls6 : c6.state ≠ .Listen := by
+    have hst6 : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by
+      rw [frame6]; exact h5st
+    rcases hst6.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+  obtain ⟨hrep, hc'eq, hkeptOwed, hfinOwes, -, hunsentOwes⟩ := htail hcl6
+  have hc' : TcpLayerGoReply.AnsweredOutside c arv.segment c6 c' :=
+    TcpLayerGoReplyOpen.go_answered_outside lwB lwE env hseg (ce' := false)
+      (Or.inr ⟨hverd, rfl, hzw⟩) hrst hsyn hack hgo hrun hcl6 hls6 hout hc'eq hkeptOwed hfinOwes
+      hunsentOwes
   refine ⟨c5, c6, hc6, hkeep, ⟨hseen, hwin, hset⟩, ?_, hrep,
     fun (h0 : rxInWin c arv.segment = true) => absurd (h0.symm.trans hout) (by decide),
     fun _ => hc'⟩
@@ -372,6 +377,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x :=
     actionOk_synced rb key inc.agreed inc.proto x env.phase env.time_wait hv1 hv2
       (Or.inr (Or.inr hzwx))
+      (TcpLayerPacedLog.throttled_process env.invalid_ack_sync env.clock_far rfl rb key)
       (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm (by simp [x, openRx]))
   exact recvOk_go rb key net env c.now.val bts arv hrecv rfl hdisc hv2 hrst hsyn hack ce hce
     hce_back (fun h0 => (hm.ecn_sync hft).2.2.1 h0 env.peer_syn) _ samp hact hrq (hsamp _)

@@ -2,7 +2,7 @@ import IpLayer.Step.DropTo
 
 /-! # The owed IPv6 messages after a reconfiguration
 
-`Host::revalidate_owed6` keeps the owed frames `revalidate_frame6` keeps, and those are the ones
+`Host::revalidate_owed` keeps the owed IPv6 frames `revalidate_frame6` keeps, and those are the ones
 `rfc/ip` keeps (`Whole.Revalidated6`, `revalidated6_filterMap`): an IPv4 frame stays, an IPv6 one
 from a source IP still holds (`sourceHeld6_iff`) goes to the first hop of its path, and any other
 is dropped. -/
@@ -142,7 +142,7 @@ theorem revalidated6_cons (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
       rw [hr]
       exact .drop6 family (Or.inl ipv6) tail
 
-/-- The owed frames `Host::revalidate_owed6` keeps are those `rfc/ip` revalidates
+/-- The owed frames `Host::revalidate_owed` keeps for IPv6 are those `rfc/ip` revalidates
 (`Whole.Revalidated6`). -/
 theorem revalidated6_filterMap (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32)
     (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st) :

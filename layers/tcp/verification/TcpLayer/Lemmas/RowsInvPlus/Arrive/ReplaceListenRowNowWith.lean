@@ -123,12 +123,15 @@ theorem recordsInv_gone_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (cs_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
+    (cs_rest : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n ∨ cs' n = [])
     (slot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (gone : ¬ HasFourTuple row'.state) :
+    (gone : ¬ HasFourTuple row'.state)
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by row_end_kept) :
     RecordsInv deviceMtu laws s' cs' :=
-  recordsInv_step_named hold hrows count other cs_other slot at_row
-    (fun _ => LastRecords.of_not_four gone)
+  recordsInv_step_named hold hrows count other cs_other cs_rest slot at_row
+    (fun _ => LastRecords.of_not_four gone) ends
 
 /-- Any slot step that leaves `row'.state = .Closed ∨ row'.state = .Listen` preserves `RecordsInv`. -/
 theorem recordsInv_of_closed_or_listen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -140,12 +143,15 @@ theorem recordsInv_of_closed_or_listen {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat 
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (cs_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
+    (cs_rest : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n ∨ cs' n = [])
     (slot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (hcl : row'.state = .Closed ∨ row'.state = .Listen) :
+    (hcl : row'.state = .Closed ∨ row'.state = .Listen)
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by row_end_kept) :
     RecordsInv deviceMtu laws s' cs' :=
-  recordsInv_gone_named hold hrows count other cs_other slot at_row
-    (by rcases hcl with h | h <;> rw [h] <;> exact id)
+  recordsInv_gone_named hold hrows count other cs_other cs_rest slot at_row
+    (by rcases hcl with h | h <;> rw [h] <;> exact id) ends
 
 /-! ## Witness preservation across non-connection host events and row-table equivalences -/
 
@@ -473,7 +479,7 @@ theorem recordsInv_synSent_drop {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Lis
       ok (some { row with now := eff, owes := ow }))
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
-    (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
+    (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
@@ -481,7 +487,9 @@ theorem recordsInv_synSent_drop {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Lis
     (hsnd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RecordsInv deviceMtu laws s' cs' := by
-  refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun old => ?_)
+  refine recordsInv_step_named hold hrows count other (fun n different _ => hcs'_other n different)
+    (fun n different => .inl (hcs'_other n different)) hslot at_row (fun old => ?_)
+    (fun _ => .of_four (by show HasFourTuple row.state; rw [hss]; trivial))
   have hid : slotRecordId at_ ({ row with now := eff, owes := ow } : conn.Conn Bf Rn) = slotRecordId at_ row := rfl
   rw [hid, hcs'_nm]; rw [hcs_nm] at old
   exact lastRecords_synSent_drop (flag := flag) eff ow old hss hle hact hag hlog hsnd

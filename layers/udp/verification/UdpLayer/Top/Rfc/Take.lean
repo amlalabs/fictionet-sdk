@@ -442,7 +442,7 @@ theorem take_rfc
           rw [← hoptsv, octs_length]
         obtain ⟨b, q', hpo⟩ := push_parts_spec mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst (Lawful.of_chain hM) (Lawful.of_chain hP) s.rx
           (UdpBuild.queueMeta dst src sport 0#usize 0#usize (.Datagram sp c (Slice.len opts))) opts s2 met pay hmet
-          hpay hroom.len_le hroom.front hroom.tail_le hroom.pay_fit hroom.meta_fit
+          hpay hroom.len_le hroom.front hroom.tail_le hroom.meta_fit
         have hpush := hpo.call
         have hfalse := hpo.full
         have htrue := hpo.queued

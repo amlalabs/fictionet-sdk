@@ -109,17 +109,15 @@ theorem seat_passive_binding_sync (h : SEAT) :
 
 theorem seat_release_orphaned (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .release_orphaned := by
-  intro hrel
+  obtain ⟨released, quiet⟩ := h.op.matched.release_orphaned
+  obtain ⟨end_, owner⟩ := h.acc.unended quiet
   have hlog : (seatInc inc p a r rm s sm).log =
       inc.log ++ [.rebuilt (.received r rm), .rebuilt (.sent s sm)] := by
     show inc.carried ++ (inc.own ++ _) = _
     rw [← List.append_assoc]; rfl
-  rw [hlog, releasedIn_rebuilt_rs,
-    TcpLayerLogReleased.releasedIn_false_of_noRelease
-      (fun e he t h' => by
-        have hok := (h.op.matched.listen_sync h.listening).2.2.2.2.1 e he
-        subst h'; simp [UserCall.isSetting] at hok)] at hrel
-  cases hrel
+  refine ⟨?_, end_⟩
+  rw [hlog, releasedIn_rebuilt_rs]
+  exact fun given => owner.trans (released given)
 
 /-- The listener row was opened passively. -/
 theorem Seat.rowPassive (h : SEAT) : row.opened = conn.Opened.Passive := by

@@ -234,7 +234,7 @@ theorem iface_reach_joined_real
         (I₁ := fun s h => ∃ l, Rel₁ s l h) (I := fun s h => ∃ l, Rel₂ s l h)
         (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
       (ipCalls link_want_retry) (linkIp_transports_calls ipMem tcpMem udpMem)
-      networkResolution transportResolution run start₁ start₂ start₃ ⟨q₀, tagged₀, start₄⟩
+      networkResolution transportResolution run.withScheduleCalls start₁ start₂ start₃ ⟨q₀, tagged₀, start₄⟩
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- **Headline theorem (the stack's own shape, TCP with no API).** As
@@ -584,7 +584,7 @@ theorem iface_reach_joined_open_api
     (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice)
   have openStart := TcpLayerTopJoin.OpenResolutionRel.start start₃ cleared
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit
-    (TcpLayerTopJoin.tcp_meets_open_resolution (laws := laws) (config := tcpCfg)
+    (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := tcpCfg)
       (key := tcpKey) (cookieKey := cookieKey) (deviceMtu := deviceMtu)) tcpReading_down_len
   have q₃ := StackTcpQuiet.tcp_learns_quiet_of (mem := tcpMem)
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)
@@ -641,7 +641,7 @@ theorem iface_reach_joined_open_api
         (I₁ := fun s h => ∃ l, Rel₁ s l h) (I := fun s h => ∃ l, Rel₂ s l h)
         (LearnsQuiet.pair q₃ q₄) (ip_told_rec (okT := fun _ => True) (valid := fun _ => True) m₂))
       (ipCalls link_want_retry) (linkIp_transports_calls ipMem tcpMem udpMem)
-      networkResolution transportResolution run start₁ start₂ openStart ⟨q₀, tagged₀, start₄⟩
+      networkResolution transportResolution run.withScheduleCalls start₁ start₂ openStart ⟨q₀, tagged₀, start₄⟩
   exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- **Headline theorem (the stack's own shape, open TCP API).** As
@@ -778,7 +778,7 @@ theorem stack_reach_joined_open_api
     (TcpLayerTop.RowsUntagged.of_new hTRows startTcp) installed).on_device onDevice)
   have openStart := TcpLayerTopJoin.OpenResolutionRel.start start₃ cleared
   have m₃ := meetsRfc_strengthen_sizedDown_noUnit
-    (TcpLayerTopJoin.tcp_meets_open_resolution (laws := laws) (config := tcpCfg)
+    (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := tcpCfg)
       (key := tcpKey) (cookieKey := cookieKey) (deviceMtu := deviceMtu)) tcpReading_down_len
   have q₃ := StackTcpQuiet.tcp_learns_quiet_of (mem := tcpMem)
     (I := fun state history => ∃ log, Rel₃ state log history) (valid := fun _ => True)

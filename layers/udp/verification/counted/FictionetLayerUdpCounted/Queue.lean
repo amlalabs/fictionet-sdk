@@ -37,15 +37,15 @@ def Queue.place
       let m ← _root_.Counted.lift (Slice.index_usize s1 self.start)
       if self.tail >= m.offset
       then
-        let i ← _root_.Counted.lift (self.tail + len)
-        if i <= capacity
+        let i ← _root_.Counted.lift (capacity - self.tail)
+        if len <= i
         then _root_.Counted.C.pure (some self.tail)
         else if len < m.offset
              then _root_.Counted.C.pure (some 0#usize)
              else _root_.Counted.C.pure none
       else
-        let i ← _root_.Counted.lift (self.tail + len)
-        if i < m.offset
+        let i ← _root_.Counted.lift (m.offset - self.tail)
+        if len < i
         then _root_.Counted.C.pure (some self.tail)
         else _root_.Counted.C.pure none
 

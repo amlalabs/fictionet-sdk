@@ -48,8 +48,8 @@ pub struct Cidr {
     pub prefix_len: u8,
 }
 
-/// `fnet_config_t`: a network's secret entropy sources, its hardware
-/// address and its identity. Draw each source from the platform's secure
+/// `fnet_config_t`: a network's secret entropy sources and its
+/// hardware address. Draw each source from the platform's secure
 /// randomness, separately.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -72,10 +72,6 @@ pub struct Config {
     pub has_udp_ports: u8,
     /// 1: SYN cookies on, with `cookie_key`.
     pub has_cookie_key: u8,
-    /// 1: `id` names the network; 0: one is drawn.
-    pub has_id: u8,
-    /// The network's identity, below 2^31, read when `has_id`.
-    pub id: u32,
 }
 
 /// `fnet_limits_t`: how many sockets a network holds and their buffers,
@@ -216,12 +212,12 @@ pub struct UdpStatus {
     pub recv_queue: usize,
 }
 
-/// A handle's three fields, for the record table.
+/// A handle's two fields, for the record table.
 pub(crate) trait Handle: Copy {
     /// The handle with these fields.
-    fn new(net: u32, index: u32, serial: u64) -> Self;
-    /// Its fields: the network's identity, the record and its serial.
-    fn fields(self) -> (u32, u32, u64);
+    fn new(index: u32, serial: u64) -> Self;
+    /// Its fields: the record and its serial.
+    fn fields(self) -> (u32, u64);
 }
 
 /// Declares a handle type: one per Rust handle type, all-zero when empty.
@@ -230,12 +226,12 @@ macro_rules! handle {
         $(#[$doc])*
         ///
         /// All zero is no socket: a close clears the caller's copy to it.
-        /// The fields are the binding's; a C program only copies them.
+        /// The fields are the binding's; a C program only copies them. It is
+        /// a place in its own network's table: using it on another network is
+        /// the program's mistake, and nothing checks for it.
         #[repr(C)]
         #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
         pub struct $name {
-            /// The network's identity.
-            pub net: u32,
             /// The record in the network's table.
             pub index: u32,
             /// The record's serial when the handle was made; never zero.
@@ -243,12 +239,12 @@ macro_rules! handle {
         }
 
         impl Handle for $name {
-            fn new(net: u32, index: u32, serial: u64) -> Self {
-                Self { net, index, serial }
+            fn new(index: u32, serial: u64) -> Self {
+                Self { index, serial }
             }
 
-            fn fields(self) -> (u32, u32, u64) {
-                (self.net, self.index, self.serial)
+            fn fields(self) -> (u32, u64) {
+                (self.index, self.serial)
             }
         }
     )*};

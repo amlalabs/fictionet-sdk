@@ -284,9 +284,9 @@ invariant.** Every call but the layer's own API (`Api.noCalls`, which a
 join never calls) appends no lesson event. -/
 theorem Lawful.unlessoned {api : Api S Q A} {bound : Nat} {back : Rf → Bl → Prop}
     {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {okT : U64 → Prop}
-    {inside : S → U64 → Prop} {okL : Bl → Prop}
-    (hl : Lawful m api bound back backUp Inv sized sizedDown okT inside okL) :
-    Lawful m api.noCalls bound back backUp (Unlessoned ci ai Inv) sized sizedDown okT inside okL where
+    {inside : S → U64 → Prop} {okL : Bl → Prop} {headerEvidence : Option (S → Prop)}
+    (hl : Lawful m api bound back backUp Inv sized sizedDown okT inside okL headerEvidence) :
+    Lawful m api.noCalls bound back backUp (Unlessoned ci ai Inv) sized sizedDown okT inside okL headerEvidence where
   arrive := by
     rintro s h now ht b okb ⟨h', i, rfl⟩
     obtain ⟨a, s', e, hb, k⟩ := hl.arrive now ht b okb i
@@ -304,7 +304,9 @@ theorem Lawful.unlessoned {api : Api S Q A} {bound : Nat} {back : Rf → Bl → 
     exact ha.elim
   header := by
     rintro s h rq ⟨h', i, rfl⟩
-    obtain ⟨o, prepared, e, i', e', k, kn⟩ := hl.header rq i
+    have decision := hl.header rq i
+    apply withArrivalEvidence_map _ decision
+    rintro ⟨o, prepared, e, i', e', k, kn⟩
     refine ⟨o, prepared, e, ⟨_, i', rfl⟩, e', fun hd ho => ?_,
       fun f hf now ht => ⟨_, kn f hf now ht, by simp⟩⟩
     obtain ⟨b1, b2, wrap, refusal⟩ := k hd ho

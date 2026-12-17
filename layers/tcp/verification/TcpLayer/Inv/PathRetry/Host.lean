@@ -31,7 +31,7 @@ theorem RecordsInv.retry {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
     RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log) :=
-  (records i row slot).retry four inc last
+  (records.records i row slot).retry four inc last
 
 /-- The path retry of a live row against its last log, from `RowsInvPlus`. -/
 theorem RowsInvPlus.retry {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

@@ -9,6 +9,7 @@ use crate::assemble::Run;
 use crate::conn::{Conn, Stamps, State};
 use crate::seq::lift_seq;
 use crate::seq::max64;
+use crate::user::CallError;
 
 /// Raw path reports include the network header. Direct carrier refusals
 /// bound the TCP segment alone.
@@ -220,14 +221,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// A hard error ending SYN-SENT or SYN-RECEIVED (RFC 1122 section
     /// 4.2.3.9): a passive SYN-RECEIVED row the user has not closed goes back
     /// to LISTEN (`returns_to_listen`, RFC 9293 section 3.10.7.4); any other
-    /// row is CLOSED with its buffers flushed.
+    /// row is CLOSED with its buffers flushed, as after a reset.
     pub(crate) const fn hard_icmp_close(&mut self) {
         if self.returns_to_listen() {
             self.passive_back_to_listen();
         } else {
+            self.incarnation.ended = Some(CallError::ConnectionRefused);
             self.close_row();
             self.send_buffer.clear();
-            self.recv_buffer.clear();
             self.early.clear();
         }
         self.refresh_cold_mask();

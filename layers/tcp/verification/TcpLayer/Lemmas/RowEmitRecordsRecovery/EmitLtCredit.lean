@@ -263,7 +263,7 @@ private theorem tup_iw (self5 : conn.Conn B E) (plan : output.Plan)
       rcases tup2 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
         _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
-        _, _, _, _, _, _, _, _, _, _, _, _, _⟩
+        _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
       simp only [uncurry_apply_pair] at run
       obtain ⟨⟨_, _, _, _, _⟩, _, run⟩ := bind_ok_inv run; simp only [uncurry_apply_pair] at run
       obtain rfl := ok_inj run

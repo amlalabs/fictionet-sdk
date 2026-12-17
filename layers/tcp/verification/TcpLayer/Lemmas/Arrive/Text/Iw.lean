@@ -316,7 +316,7 @@ theorem arrive_text_iw_buf (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Sl
   have ns3 : c3.incarnation.state ≠ .SynReceived := fun e => hns (h13.2 e)
   cases limit with
   | reset _ h =>
-    obtain ⟨cl, self1, _, _, _, _, hcl, -, -, -, -, hs2, rfl⟩ :=
+    obtain ⟨cl, self1, _, _, _, hcl, -, -, -, hs2, rfl⟩ :=
       TcpLayerReset.reset_closes iR iM eR eM ((TcpLayerReset.reset_effect iR iM eR eM _ _).mp h) ns3
     obtain ⟨m, rfl, -⟩ := refresh_gate_iw iR iM eR eM _ self1 hs2
     have closed := close_row_iw iR iM eR eM _ cl hcl

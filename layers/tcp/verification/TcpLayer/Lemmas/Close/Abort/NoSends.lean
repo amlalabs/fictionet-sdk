@@ -1,3 +1,5 @@
+import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -109,6 +111,8 @@ theorem call_abort_no_sends
     (hr1_rtt : r1.rtt_config = r.rtt_config)
     (hcm_r1 : ColdMaskSound r1)
     (hwf_r1 : ∀ cs' l', SlotWf laws config deviceMtu cs' l' nm.row r1)
+    (hr1_end : r1.recv_buffer.len = 0#usize ∧ r1.recv.fin = false ∧
+      r1.incarnation.ended = r.incarnation.ended)
     (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data) := by
   have hc := hrel.clock_inv
@@ -392,7 +396,7 @@ theorem call_abort_no_sends
     refine ⟨⟨⟨cs', hR2⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp_k (by simp [es]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]
       simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, x2, e1, e2, TcpProtoSpec.Ev.below]
     · rw [List.flatMap_append, hab_k, tookAbove_append]
@@ -849,6 +853,12 @@ theorem call_abort_no_sends
     exact TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hcnt1
       (fun j hj => (hrowsI j).trans (ite_eq_right hj)) hslI
       ((hrowsI nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
+      (fun _ => by
+        rw [show slotRecordId nm.row r1 = nmId from
+          TcpLayerTopCloseRowEnd.recordId_same hgen1, hcs'_nm]
+        exact RowEnd.of_dropped (by unfold gaveUp; rw [hinc2_ent]; simp [Entry.discards]) hr1_end.1 hr1_end.2.1
+          (hr1_end.2.2.trans hm.release_orphaned.2)
+          (TcpLayerTopTimersTickCloseEnd.nextStart_closed hinc2_proto (by decide) (by decide)))
   refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR2, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he

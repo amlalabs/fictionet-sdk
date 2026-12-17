@@ -715,6 +715,7 @@ theorem onTime_backoff_of_step
     (fun n named => (TcpLayerTopFrameHost.names_after step n).mp named) step.agreed_eq ?_
     (Or.inl ⟨⟨ext, protocol, noRx, timed⟩, owned⟩) noUnmatched
     (sized_of_quiet fun e member => CallsEv.sizeQuiet_of_below_nil (own e member).1)
+    (quiet := fun e member => CallsEv.receiveQuiet_of_above_nil (own e member).2)
   intro j row current active
   rcases TcpLayerTopFrameHost.active_after step rows j row current active with
     ⟨rfl, rfl, rfl⟩ | ⟨other, previous⟩

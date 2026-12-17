@@ -2,7 +2,7 @@ import TcpLayer.Effect.Tcp.New
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Top.CallForm.TopRel
 
-/-! The TCP constructor clears the resolution marker of every seated row. -/
+/-! The TCP constructor clears the resolution marker and the generation of every seated row. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -12,7 +12,7 @@ namespace TcpLayerTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-/-- Every present row has a cleared waiter after the constructor's
+/-- Every present row has no waiter and no generation after the constructor's
 in-place reset pass. This uses the row storage law only. -/
 theorem RowsUntagged.of_new
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -40,7 +40,12 @@ theorem RowsUntagged.of_new
     by_cases inside : i.val < count.val
     · obtain ⟨original, _, cleared⟩ := seated i inside row present
       have fields := TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ original row cleared
-      tauto
+      have generation : row.generation = 0#u64 ∧ row.orphaned = false := by
+        rw [conn.Conn.reset_closed_in_place_eq] at cleared
+        iterate 6 (obtain ⟨_, _, cleared⟩ := Library.bind_ok_inv cleared)
+        obtain rfl := Library.ok_inj cleared
+        exact ⟨rfl, rfl⟩
+      exact ⟨by tauto, generation⟩
     · have empty := rows.2.2.1 table count i countRead (Nat.le_of_not_gt inside)
       rw [empty] at present
       cases Library.ok_inj present

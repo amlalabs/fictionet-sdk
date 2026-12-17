@@ -1,0 +1,73 @@
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsSync
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpRan
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsRooms
+import StackProofs.Top.Glue.PollNetTraceSettings
+
+/-! # The law of `sync_sockets_slow`
+
+TCP gets the device MTU and may send again. UDP takes the interface's sources and
+sizes, and every datagram that cannot go any more is reported. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines Machines.Calls
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- TCP after the sync: the interface's device MTU, and what `unblocked` leaves. -/
+theorem PublicTcpReached.synced {s : p.Iface} {ss ss' : p.Sockets} {m : PublicModel p}
+    (tcp : PublicTcpReached p ss.tcp m) (mtu : s.cx.device_ip_mtu = m.base.mtu) {addrs' uPre uSized uDrained uChecked tMtu}
+    (steps : SyncSocketsSlowSteps p.tcp p.udp s ss ss' addrs' uPre uSized uDrained uChecked tMtu) :
+    ∃ more, TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+      m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu ss'.tcp.host (m.tcpLog ++ more) (m.tcpEvents ++ []) := by
+  unfold PublicTcpReached at tcp
+  have set_ := steps.setDeviceMtu
+  unfold fictionet_layer_tcp.Tcp.set_device_mtu at set_
+  obtain rfl := Library.ok_inj set_
+  rw [← mtu] at tcp ⊢
+  have pair := steps.unblocked .First .First
+  change (do
+    let t ← (tcpLayer p.tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked _
+    let u ← (udpLayer p.udp.fictionet_layer_udpmemoryMemoryInst).unblocked uChecked
+    ok (⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, .First, .First⟩ :
+      TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)) = _ at pair
+  obtain ⟨t, ran, pair⟩ := Library.bind_ok_inv pair
+  obtain ⟨_, _, pair⟩ := Library.bind_ok_inv pair
+  obtain rfl : t = ss'.tcp.host :=
+    congrArg (fun x : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr => x.first) (Library.ok_inj pair)
+  have lawful := MeetsRfc.lawful_since (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle
+    (laws := p.storage.tcpLayer) (config := m.base.tcpCfg) (key := m.base.tcpKey) (cookieKey := m.base.cookieKey)
+    (deviceMtu := s.cx.device_ip_mtu)) m.tcpLog m.tcpEvents
+  obtain ⟨host, again, more, after⟩ := lawful.unblocked (s := tcpAtMtu ss.tcp.host s.cx.device_ip_mtu) (h := [])
+    ⟨[], by simpa using tcp⟩
+  obtain rfl : host = ss'.tcp.host := Library.ok_inj (again.symm.trans ran)
+  exact ⟨more, after⟩
+
+theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
+  intro before next run m at_
+  obtain ⟨addrs', uPre, uSized, uDrained, uChecked, tMtu, steps⟩ := sync_sockets_slow_factor run
+  obtain ⟨_, live⟩ := at_.tcp.synced at_.lower.deviceMtu steps
+  have nothing {a b c : p.State} (first : b.dev = a.dev) (second : c.dev = b.dev) (x y : List (PublicDeviceEvent p.D))
+      (left : PublicNoDevice a b x) (right : PublicNoDevice b c y) : PublicNoDevice a c (x ++ y) :=
+    ⟨by rw [left.1, right.1]; rfl, second.trans first⟩
+  have mtu : next.tcp.host.device_mtu = m.base.mtu := by
+    obtain ⟨_, _, top, _⟩ := id live; exact top.clock_inv.device_mtu_eq
+  -- TCP first, then UDP, then the generation of the set.
+  have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) live
+  refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
+  obtain ⟨history, log, accepted, ends, owing, q, tagged, on⟩ := at₁.udpSince
+  obtain ⟨items, above, done⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
+  refine (at₁.udpStep (next := next.udp) synced₁ above (by simpa using done) ?_ ?_).then (fun m₂ at₂ ⟨synced₂, same₂⟩ => ?_)
+    (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
+  · exact (udpSyncSlow_aged p.storage.udpLayer run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
+  · exact (udpSyncSlow_aged p.storage.udpLayer run).rooms p.storage.udpEntries at₁.udp.rooms
+  · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
+      at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂⟩
+
+#print axioms public_slow_sync_law
+
+end StackGlue.Poll

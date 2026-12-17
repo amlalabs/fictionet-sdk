@@ -1,0 +1,78 @@
+import StackProofs.Top.Glue.PollEgressState
+import StackProofs.Lemmas.StackStorageSliceVec
+import TcpLayer.Inv.TopInv.OfFrame
+
+/-! # The network a public trace runs on
+
+`PublicProfile` names the native types and instances of one `Net`: its device, its
+two socket tables, and the laws of their storage. It says nothing of a call: what
+a call does is a law of its own (`PollNetTraceStep*`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines.Storage StackEffect.StorageSliceVec
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- What the storage of the two tables keeps. `setAddresses` is the native list of
+addresses UDP reads, written by the interface. -/
+structure PublicStorageLaws {TM UM TE UE B G C O U P Rows Addr : Type}
+    (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop where
+  tcpLayer : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst
+  tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
+    tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst
+  /-- A TCP buffer is its octets. -/
+  tcpBuffers : ∀ {a b : B} {octets : Slice U8},
+    tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref a = ok octets →
+    tcp.fictionet_layer_tcpmemoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref b = ok octets → a = b
+  udpLayer : UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst
+  udpEntries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
+    udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst
+  setAddresses : ∀ prev (next : StackEffect.StorageSliceVec.UdpAddresses) addrs, udp.set_addresses prev next = ok addrs →
+    UdpEffect.ReadsAs udp.fictionet_layer_udpmemoryMemoryInst.AddressListInst addrs ⟨next.v4.to_slice, next.v6.to_slice, next.any_ip⟩
+
+structure PublicProfile where
+  R : Usize
+  MB : Usize
+  (D TM UM TE UE B G C O U P Rows Addr : Type)
+  driver : device.Device D
+  tcp : sockets.TcpMemory TM TE B G C O
+  udp : sockets.UdpMemory UM UE U P Rows Addr
+  storage : PublicStorageLaws tcp udp
+
+namespace PublicProfile
+
+variable (p : PublicProfile)
+
+/-- The interface, the device and the two socket tables. -/
+abbrev State : Type := EgressState p.R p.MB p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr
+
+abbrev Sockets : Type := sockets.SocketSet p.TM p.UM p.TE p.B p.G p.C p.O p.UE p.U p.P p.Rows p.Addr
+abbrev Iface : Type := iface.InterfaceOf p.R p.MB
+abbrev TcpTable : Type := sockets.tcp.TcpSockets p.TM p.TE p.B p.G p.C p.O
+abbrev UdpTable : Type := sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows p.Addr
+
+end PublicProfile
+
+namespace EgressState
+
+variable {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+
+/-! What a call leaves. Each names the part the call returned; the rest is the
+state before it. -/
+
+abbrev withIface (s : State) (next : iface.InterfaceOf R MB) : State := { s with ifaceState := next }
+abbrev withStack (s : State) (next : Stack R MB) : State :=
+  { s with ifaceState := { s.ifaceState with stack := next } }
+abbrev withSockets (s : State) (next : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : State :=
+  { s with sockets := next }
+abbrev withTcp (s : State) (next : sockets.tcp.TcpSockets TM TE B G C O) : State :=
+  { s with sockets := { s.sockets with tcp := next } }
+abbrev withUdp (s : State) (next : sockets.udp.UdpSockets UM UE U P Rows Addr) : State :=
+  { s with sockets := { s.sockets with udp := next } }
+
+end EgressState
+
+end StackGlue.Poll

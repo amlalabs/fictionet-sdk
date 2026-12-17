@@ -13,6 +13,7 @@ import FictionetLayerIpCounted.v4_reply_target_forbidden_loop
 
 open Aeneas Aeneas.Std Result Counted
 
+counted_work fictionet_layer_ip.Counted.Host.sends_from4
 counted_work fictionet_layer_ip.Counted.v4.quoted
 counted_work fictionet_layer_ip.Counted.v4.datagram
 

@@ -141,7 +141,7 @@ theorem emitRecCtx_of
     hslot hslot'' hclk ready hfinOk hspan hnow hwr hsent hcore
     hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin hrel hprepare hselected
     (hRowsP.reads hslot (by rw [hcs_nm]; simp))
-    ((hRowsP.2 at_ row hslot).last inc (by rw [hcs_nm]; simp)).1
+    ((hRowsP.2.records at_ row hslot).last inc (by rw [hcs_nm]; simp)).1
     (hRowsP.sack hslot (by rw [hcs_nm]; simp)) htw_live
     (hRowsP.path hslot (by rw [hcs_nm]; simp))
     (TcpLayerPathRetry.RowsInvPlus.retry hRowsP hslot hft (by rw [hcs_nm]; simp))

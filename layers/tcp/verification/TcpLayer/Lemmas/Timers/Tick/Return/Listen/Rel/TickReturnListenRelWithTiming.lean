@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -41,6 +42,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopTimersTickCloseRecords
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopTimersTickFrame
@@ -136,7 +138,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
           HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
           RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
           NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
-          (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+          ClosedRecords laws s' at_ row cs cs' ∧
           OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have due := hdue.1
   have hop := hdue.2
@@ -211,7 +213,10 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
   exact ⟨_, hrel, hat, hown, rfl, rfl, rfl, listenOf rowI rs cm,
     (slot_cases hup0 hslot at_ _).2 (Or.inl ⟨rfl, rfl⟩), ⟨fun h0 => (by cases h0),
       fun h0 => (by cases h0)⟩, fun _ => rfl, rfl, postCs, postReads, postRows, postNb, postDue,
-    sameOther, timing⟩
+    ⟨sameOther, fun r present => by
+      rcases (slot_cases hup0 hslot at_ r).1 present with ⟨_, same⟩ | ⟨moved, _⟩
+      · exact RowEnd.of_listen (by rw [same]; rfl)
+      · exact (moved rfl).elim⟩, timing⟩
 
 #print axioms tick_return_listen_rel_with_timing
 

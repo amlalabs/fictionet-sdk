@@ -278,11 +278,11 @@ structure RowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) : Prop extends RowsBody mem laws config key cookieKey deviceMtu s cs l where
-  /-- Every name the host gave has a generation at most the host's, the
+  /-- Every name the host gave has a generation, at most the host's, the
   generation of the last name an OPEN gave: the next OPEN's name is new,
   whatever row is seated in its place. -/
   gen_mono : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
-    g.val ≤ s.generation.val
+    0 < g.val ∧ g.val ≤ s.generation.val
   /-- A handoff close is followed immediately by its recipient event. -/
   handOffs_complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)
   /-- The native floor is used only by the recipient incarnation selected

@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Timers.KeptJoinRingFw
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Timers.KeptJoinTimersFw
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.Wait.Ts
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync
+import TcpLayer.Lemmas.Data.General.Go.Bare
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.AfterAckEst
@@ -878,7 +879,9 @@ theorem fw1_iss_kept_adv_procRowOk
       (by rw [htk.congestion]; exact n_dup) (by rw [htk.congestion]; exact n_nf)
       (by rw [htk.send_cold, n_prev, hcong0I.prev_loss_zero])
       (fun _ => by rw [htk.congestion]; exact n_rec) g_has hlastw
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (hsc := by
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer
+      (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+      (hsc := by
       -- `stream_closed`: the burst after a log with no congestion state (`sc_burst_noCong`)
       dsimp only
       have hntw0 : c.state ≠ .TimeWait := by rw [hfw1]; intro h0; cases h0

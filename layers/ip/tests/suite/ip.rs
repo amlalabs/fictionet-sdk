@@ -592,7 +592,7 @@ fn revalidating_owed_ipv6_keeps_an_unspecified_source_mld_report() {
     );
     let before = l.host.icmp.first_bytes().to_vec();
 
-    l.host.revalidate_owed6(0);
+    l.host.revalidate_owed(0, fictionet_layer_ip::Version::V6);
 
     let ready = l.prepare(0).expect("the report is still owed");
     assert_eq!(
@@ -1831,6 +1831,27 @@ fn any_ip_answers_from_the_address_it_took() {
         l.header(&send(0xcb00_7109, YOU)),
         Sending::Never(SendRefusal::Arguments)
     ));
+}
+
+/// An address the host takes in is on its own network, as one it holds is:
+/// its route's router, the host itself, is no next hop.
+#[test]
+fn any_ip_reaches_an_address_it_takes_in_directly() {
+    let site = 0xc633_6405;
+    let mut l = layer_with(Config {
+        any_ip: true,
+        ..Config::new(1500)
+    });
+    assert!(l.host.add_route4(Route4 {
+        prefix: 0xc633_6400,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: u64::MAX,
+    }));
+    for own in [ME, site] {
+        let h = now(l.header(&send(own, own)));
+        assert_eq!(h.requested.next_hop, Address::v4(own));
+    }
 }
 
 #[test]

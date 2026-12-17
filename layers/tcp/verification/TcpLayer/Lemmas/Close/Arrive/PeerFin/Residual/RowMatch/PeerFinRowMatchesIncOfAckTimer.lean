@@ -180,6 +180,8 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    -- the arrival is accepted or carries a FIN: the pacing does not read it
+    (hbare : TcpLayerGoReply.emptyOutside c arv.segment = false)
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -325,6 +327,8 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    -- the arrival is accepted or carries a FIN: the pacing does not read it
+    (hbare : TcpLayerGoReply.emptyOutside c arv.segment = false)
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp

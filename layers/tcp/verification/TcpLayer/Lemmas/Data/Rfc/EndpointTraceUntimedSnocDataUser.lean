@@ -40,8 +40,9 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         | .openPassive .. => ¬ live
         | .send .. => live ∧ ¬ closing ∧ listening tr = false
         | .receive _ =>
-          live ∧ ((peerFinSeq a (proj tr)).isNone = true ∨
-            (receivedStream tr).length < rcvdData a (proj tr))
+          (live ∧ ((peerFinSeq a (proj tr)).isNone = true ∨
+            (receivedStream tr).length < rcvdData a (proj tr))) ∨
+          (heldAfterEnd tr = true ∧ (receivedStream tr).length < rcvdData a (proj tr))
         | .close => live ∧ ¬ (closing ∧ (peerFinSeq a (proj tr)).isSome = true)
         | .abort | .status => live
         | _ => True
@@ -68,9 +69,12 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
         | .insufficientResources, .receive .. => live ∧ (peerFinSeq a (proj tr)).isNone = true
         | .connectionClosing, .send .. | .connectionClosing, .close => live ∧ closing
         | .connectionClosing, .receive .. =>
-          live ∧ (peerFinSeq a (proj tr)).isSome = true ∧
-          (receivedStream tr).length = rcvdData a (proj tr)
+          (live ∨ heldAfterEnd tr = true) ∧ (peerFinSeq a (proj tr)).isSome = true ∧
+          allReceived a tr
+        | .connectionReset, .receive .. | .connectionRefused, .receive ..
+        | .connectionTimedOut, .receive .. => EndReportOk a tr err
         | .connectionDoesNotExist, .openActive .. | .connectionDoesNotExist, .openPassive .. => False
+        | .connectionDoesNotExist, .receive .. => ¬ live ∧ NothingLeft a tr
         | .connectionDoesNotExist, _ => ¬ live
         | .connectionAlreadyExists, .openActive .. => live ∧ listening tr = false
         | .connectionAlreadyExists, .openPassive .. => live ∧ listening tr = false

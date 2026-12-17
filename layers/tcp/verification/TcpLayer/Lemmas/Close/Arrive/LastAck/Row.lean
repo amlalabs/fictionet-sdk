@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -178,6 +179,12 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
       reports := hrep
       advice := fun hn => by show c2.retrans.negative_advice_owed = false; rw [h48]; exact hn
       recv_storage := by show c2.recv_buffer.storage = _; rw [hrecvBuf]
+      recv_buffer := hrecvBuf
+      recv_fin := congrArg (·.fin) h15
+      orphaned := inRangeFacts.orphaned_kept
+      ended := fun quiet => by
+        show c2.incarnation.ended = none
+        exact TcpLayerOuter.ack_with_no_end quiet hrun
       recv_window := by show c2.recv.edge.val - c2.recv.next.val ≤ _; rw [h15]; exact env.wnd_le
       slot_wf := fun cs l => by
         refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only

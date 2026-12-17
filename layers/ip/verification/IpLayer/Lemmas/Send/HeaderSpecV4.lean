@@ -57,10 +57,10 @@ theorem header_any_ip4_oversize
     (oversize : rq.payload > most4) :
     Host.header_any_ip4 mem h rq src dst = ok (.Never (.TooLarge most4)) := by
   cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp route with
-  | routed destinationTop notZero notLoopback found address header =>
+  | routed destinationTop notZero notLoopback found address header notBroadcast =>
     exact (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mpr
       (.routed destinationTop notZero notLoopback found address
-        (header4_oversize mem h rq src dst probe hd _ header most4 cap oversize))
+        (header4_oversize mem h rq src dst probe hd _ header most4 cap oversize) notBroadcast)
 
 /-- The IPv4 tail that gives a header for a probe of `probe` octets refuses a
 payload over the destination's path limit. -/
@@ -706,7 +706,7 @@ theorem header_spec_v4
       have hnh4at : Host.next_hop4_for_at mem s.host src32 dst32 rq.tos s.host.now =
           ok (hop4For c e4 (redirOf s.host) src32 dst32 rq.tos) := by
         obtain ⟨r, hr, hrv⟩ := ok_of_spec (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.routes4Empty
-          src32 dst32 rq.tos s.host.now)
+          src32 dst32 rq.tos s.host.now (.of_off mem (hcfg ▸ hinv.anyIpOff) _))
         rw [hcfg, hs4eq] at hrv; rw [hr, hrv]
       by_cases hs0 : src32.val / 2 ^ 24 = 0
       · have heq0 : s24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hs24v, hs0]; rfl)

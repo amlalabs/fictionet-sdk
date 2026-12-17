@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 
 /-! # The protocol log after an ACK's burst (`TcpLayerTopDataGeneralGoAckObs`)
 
@@ -265,25 +266,59 @@ theorem rto_sync_receive_react_no_sample {B E : Type}
 #print axioms rtoAfter_receive_react_no_sample
 #print axioms rto_sync_receive_react_no_sample
 
-/-- `ack_owed_read` after an arrival and its reaction: the arrival leaves ACK credit and the
-reaction sends and receives nothing (RFC 5681 section 4.2). -/
-theorem ackOwedRead_procInc {Bf Rn : Type}
+/-- `ack_owed_read` after an arrival and its reaction, which sends and receives nothing: an
+arrival whose reply is not withheld leaves ACK credit (RFC 5681 section 4.2). One whose reply
+the pacing withheld gives none, and leaves the ACK owed as it was on the row `before`. -/
+theorem ackOwedRead_procInc_of {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    (inc : Inc Msg) (x : Rx) (m : RecvMore) (es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEntry e) :
+    (inc : Inc Msg) (x : Rx) (m : RecvMore) (es : List (Entry Msg)) (hes : ∀ e ∈ es, ReactEntry e)
+    {before : conn.Conn Bf Rn}
+    (held : TcpLayerTopFrame.Fld.ack_owed_read.holds deviceMtu lwB lwE l nm before inc)
+    (four : HasFourTuple before.state) (notSent : before.state ≠ .SynSent)
+    (replies : x.replyWithheld = true →
+      (owedReplies inc.agreed (inc.proto ++ [.received x] ++ proj es)).any Reply.isAck = false →
+      (owedReplies inc.agreed inc.proto).any Reply.isAck = false)
+    (kept : x.replyWithheld = true → row.ack_owed = before.ack_owed) :
     TcpLayerTopFrame.Fld.ack_owed_read.holds deviceMtu lwB lwE l nm row
       (TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)) := by
-  intro _ _ _ h0 _
-  rw [proto_procInc] at h0
+  intro _ _ owed h0 noAck
+  rw [proto_procInc] at h0 noAck
+  change (ackAllowance inc.agreed (inc.proto ++ [.received x] ++ proj es)).1 = 0 at h0
+  change (owedReplies inc.agreed (inc.proto ++ [.received x] ++ proj es)).any Reply.isAck = false
+    at noAck
   have hcw := cwndOnly_proj hes
-  have := TcpLayerTopInv.ackAllowance_received_quiet_pos
-    (TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)).agreed
-    inc.proto (proj es) x (fun e he => by
-      obtain ⟨t, rfl⟩ := hcw e he
-      exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩)
-  omega
+  cases withheld : x.replyWithheld
+  · have := TcpLayerTopInv.ackAllowance_received_quiet_pos inc.agreed
+      inc.proto (proj es) x withheld (fun e he => by
+        obtain ⟨t, rfl⟩ := hcw e he
+        exact ⟨(fun _ h => by cases h), (fun _ h => by cases h)⟩)
+    omega
+  · have quiet : ∀ q, CwndOnly q → ackAllowance inc.agreed (inc.proto ++ [.received x] ++ q) =
+        ackAllowance inc.agreed inc.proto := by
+      intro q hq
+      induction q using List.reverseRecOn with
+      | nil =>
+        rw [List.append_nil]
+        unfold ackAllowance
+        rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        simp only [withheld, ↓reduceIte]
+      | append_singleton q e ih =>
+        have before := ih (fun e' h => hq e' (List.mem_append_left _ h))
+        obtain ⟨t, rfl⟩ := hq e (by simp)
+        rw [← List.append_assoc]
+        unfold ackAllowance at before ⊢
+        rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+        exact before
+    have since := held four notSent ((kept withheld).symm.trans owed)
+      (by rw [← quiet _ hcw]; exact h0) (replies withheld noAck)
+    rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
+    refine TcpLayerTopInv.readSinceAck_append (fun e member => ?_) since
+    rcases List.mem_cons.mp member with rfl | member
+    · rfl
+    · rcases hes e member with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
 
 /-- `ka_owed_rxs_due` after a `.process` arrival and its reaction: `alive_sync`
 forces `probes_unanswered = 0`, since `keepAlivesUnanswered` clears on `.received x`. -/

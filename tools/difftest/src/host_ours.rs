@@ -16,14 +16,12 @@
 // again; the host accepts after each poll and closes the listener then,
 // so the harness's socket is the connection and nothing listens after it.
 // Before the handshake is done the harness still sends on a listening
-// socket and closes it, which act on its connection in SYN-RECEIVED (RFC
-// 9293 sections 3.10.2 and 3.10.4: data queued to go once the connection
-// is established; FIN-WAIT-1). A listener has neither call: its settings
-// and abort are the network's (`Net::listener_mut`, `Net::abort`), but
-// these two, and the octets abandoned when such a connection goes back to
-// LISTEN, the host makes on the listener's row, through `Net::split`.
+// socket and closes it (RFC 9293 sections 3.10.2 and 3.10.4). A listener has
+// neither call, so the host holds both (`Early`) and makes them on the
+// connection once it is handed over. The TCP layer's own tests
+// (`connection_setup.rs`) make them in SYN-RECEIVED.
 
-use net::iface::TcpHandle;
+use net::iface::Route;
 use net::socket::udp::UdpStatus;
 use net::{Error, TcpListener, TcpStream, UdpMetadata, UdpSocket};
 
@@ -65,12 +63,23 @@ impl Opening {
     }
 }
 
+/// What the harness did on a connection still in SYN-RECEIVED.
+#[derive(Default)]
+struct Early {
+    /// The connection's remote end.
+    remote: Option<IpEndpoint>,
+    /// The octets sent.
+    data: Vec<u8>,
+    /// Whether it was closed.
+    closed: bool,
+}
+
 /// A socket of the host, as the harness numbers them.
 enum Socket {
     /// Made, neither listening nor connected (CLOSED): what it opens with.
     Unopened(Opening),
-    /// Listening for its one connection, on the set's row `row`.
-    Listening { listener: TcpListener, row: TcpHandle },
+    /// Listening for its one connection.
+    Listening { listener: TcpListener, early: Early },
     /// A connection.
     Stream(TcpStream),
     /// A listener closed or a connection aborted: CLOSED.
@@ -94,6 +103,9 @@ pub struct Host {
     now: Instant,
     device: Queue,
     handles: Vec<Socket>,
+    /// The octets each socket held for a connection that ended before its
+    /// handshake did, since the harness last asked.
+    abandoned: Vec<u64>,
     services: Services,
 }
 
@@ -123,17 +135,15 @@ fn network(
         .ip_arenas()
         .build(device, now)
         .expect("the device and the host's socket limits");
-    net.iface_mut()
-        .update_ip_addrs(|addrs| {
-            for (ip, prefix) in &config.addresses {
-                let _ = addrs.push(IpCidr::new(to_net(*ip), *prefix).expect("the prefix"));
-            }
-        })
+    let own: Vec<IpCidr> = config
+        .addresses
+        .iter()
+        .map(|(ip, prefix)| IpCidr::new(to_net(*ip), *prefix).expect("the prefix"))
+        .collect();
+    net.set_ip_addrs(&own)
         .expect("the addresses");
     if let Some(IpAddr::V4(router)) = config.router4 {
-        net.iface_mut().update_routes(|routes| {
-            let _ = routes.add_default_ipv4_route(router);
-        });
+        net.set_routes(&[Route::new_ipv4_gateway(router)]).unwrap();
     }
     net
 }
@@ -160,6 +170,7 @@ impl Host {
             now,
             device,
             handles: Vec::new(),
+            abandoned: Vec::new(),
             services: Services::new(config),
         }
     }
@@ -190,6 +201,7 @@ impl Host {
 
     fn add(&mut self, socket: Socket) -> usize {
         self.handles.push(socket);
+        self.abandoned.push(0);
         self.handles.len() - 1
     }
 
@@ -234,24 +246,42 @@ impl Host {
     /// harness's socket becomes the connection, and the listener closes.
     fn accept(&mut self) {
         for at in 0..self.handles.len() {
-            let Socket::Listening { listener, .. } = &self.handles[at] else {
+            let Socket::Listening { listener, early } = &mut self.handles[at] else {
                 continue;
             };
-            // A row in CLOSED stays so, as the harness's socket did;
-            // `accept` would listen on it again.
-            let state = self
+            let status = self
                 .net
                 .listener(listener)
                 .status()
-                .expect("the harness's listener is live")
-                .map(|s| s.state);
+                .expect("the harness's listener is live");
+            let state = status.map(|s| s.state);
+            let remote = status.and_then(|s| s.remote).map(IpEndpoint::from);
+            if early.remote.is_some()
+                && (early.remote != remote
+                    || matches!(state, None | Some(tcp::State::Listen | tcp::State::Closed)))
+            {
+                // The connection ended before its handshake did, and what
+                // was held for it goes with it. Closed, it leaves nothing
+                // listening.
+                let ended = core::mem::take(early);
+                self.abandoned[at] += ended.data.len() as u64;
+                if ended.closed {
+                    self.tcp_abort(at);
+                    continue;
+                }
+            }
+            // A row in CLOSED stays so, as the harness's socket did;
+            // `accept` would listen on it again.
             if matches!(
                 state,
                 None | Some(tcp::State::Listen | tcp::State::SynReceived | tcp::State::Closed)
             ) {
                 continue;
             }
-            let Socket::Listening { mut listener, .. } =
+            let Socket::Listening {
+                mut listener,
+                early,
+            } =
                 core::mem::replace(&mut self.handles[at], Socket::Gone)
             else {
                 unreachable!()
@@ -263,22 +293,17 @@ impl Host {
                 .expect("the handshake is done");
             net.close(listener)
                 .expect("the harness's listener is live");
+            let mut tcp = net.tcp_mut(&stream);
+            if !early.data.is_empty() {
+                // Refused when the peer reset the connection since.
+                let sent = tcp.send(&early.data).unwrap_or(0);
+                self.abandoned[at] += (early.data.len() - sent) as u64;
+            }
+            if early.closed {
+                let _ = tcp.shutdown();
+            }
             self.handles[at] = Socket::Stream(stream);
         }
-    }
-
-    /// The row of the listener now listening on `port`: the one row in
-    /// LISTEN there.
-    fn listening_row(&mut self, port: u16) -> TcpHandle {
-        let sockets = self.net.split().1;
-        (0..self.tcp_sockets)
-            .filter_map(|at| sockets.tcp_at(at))
-            .find(|h| {
-                sockets.tcp().status(*h).is_ok_and(|s| {
-                    s.state == tcp::State::Listen && s.listen.port == port
-                })
-            })
-            .expect("the listener's row")
     }
 
     /// The local ports of every UDP socket of the harness's.
@@ -348,8 +373,7 @@ impl Stack for Host {
         let _ = self.net.poll(now, &mut self.device);
         let ports = self.udp_ports();
         if self.services.poll(&mut self.net, now, &ports) {
-            let (iface, sockets) = self.net.split();
-            let _ = iface.poll_egress(now, &mut self.device, sockets);
+            let _ = self.net.poll_egress(now, &mut self.device);
         }
         self.accept();
         out.append(&mut self.device.tx);
@@ -381,8 +405,10 @@ impl Stack for Host {
             .net
             .listen_with(port, |o| opening.apply(o))
             .map_err(|e| format!("{e:?}"))?;
-        let row = self.listening_row(port);
-        self.handles[socket] = Socket::Listening { listener, row };
+        self.handles[socket] = Socket::Listening {
+            listener,
+            early: Early::default(),
+        };
         Ok(())
     }
 
@@ -405,14 +431,24 @@ impl Stack for Host {
     }
 
     fn tcp_send(&mut self, socket: usize, data: &[u8]) -> usize {
-        match &self.handles[socket] {
+        match &mut self.handles[socket] {
             Socket::Stream(s) => self.net.tcp_mut(s).send(data).unwrap_or(0),
-            Socket::Listening { row, .. } => {
-                // SEND in SYN-RECEIVED queues the data (RFC 9293 section
-                // 3.10.2); a listener has no send, so it is the row's.
-                let row = *row;
-                let sockets = self.net.split().1;
-                sockets.tcp_mut().send_slice(row, data).unwrap_or(0)
+            Socket::Listening { listener, early } => {
+                let status = self
+                    .net
+                    .listener(listener)
+                    .status()
+                    .expect("the harness's listener is live");
+                match status {
+                    Some(s) if s.state == tcp::State::SynReceived && !early.closed => {
+                        early.remote = s.remote.map(IpEndpoint::from);
+                        let room = self.tcp_bytes.1 - early.data.len();
+                        let n = data.len().min(room);
+                        early.data.extend_from_slice(&data[..n]);
+                        n
+                    }
+                    _ => 0,
+                }
             }
             Socket::Udp(_) => panic!("socket {socket} is a UDP socket"),
             Socket::Unopened(_) | Socket::Gone => 0,
@@ -440,23 +476,26 @@ impl Stack for Host {
                 let _ = self.net.tcp_mut(&s).shutdown();
                 self.handles[socket] = Socket::Stream(s);
             }
-            Socket::Listening { listener, row } => {
-                let state = self
+            Socket::Listening {
+                listener,
+                mut early,
+            } => {
+                let status = self
                     .net
                     .listener(&listener)
                     .status()
-                    .expect("the harness's listener is live")
-                    .map(|s| s.state);
-                if state == Some(tcp::State::SynReceived) {
-                    // CLOSE in SYN-RECEIVED (RFC 9293 section 3.10.4): the
-                    // connection goes on to FIN-WAIT-1 and the harness
-                    // watches it, so the close is the row's own and the
-                    // connection is handed over once past the handshake.
-                    let sockets = self.net.split().1;
-                    let _ = sockets.tcp_mut().close(row);
-                    self.handles[socket] = Socket::Listening { listener, row };
-                } else {
-                    let _ = self.net.close(listener);
+                    .expect("the harness's listener is live");
+                match status {
+                    // The harness watches the connection to its end, so it
+                    // is closed once it is handed over.
+                    Some(s) if s.state == tcp::State::SynReceived => {
+                        early.remote = s.remote.map(IpEndpoint::from);
+                        early.closed = true;
+                        self.handles[socket] = Socket::Listening { listener, early };
+                    }
+                    _ => {
+                        let _ = self.net.close(listener);
+                    }
                 }
             }
             other @ (Socket::Unopened(_) | Socket::Gone) => self.handles[socket] = other,
@@ -488,13 +527,16 @@ impl Stack for Host {
                 opening.settings.push(setting);
                 self.handles[socket] = Socket::Unopened(opening);
             }
-            Socket::Listening { mut listener, row } => {
+            Socket::Listening {
+                mut listener,
+                early,
+            } => {
                 let mut view = self.net.listener_mut(&mut listener);
                 let mut o = view.options().expect("the harness's listener is live");
                 set(&mut o, setting);
                 view.set_options(&o)
                     .expect("the harness's options are valid");
-                self.handles[socket] = Socket::Listening { listener, row };
+                self.handles[socket] = Socket::Listening { listener, early };
             }
             Socket::Stream(s) => {
                 let mut view = self.net.tcp_mut(&s);
@@ -516,21 +558,18 @@ impl Stack for Host {
     }
 
     fn tcp_send_queue(&self, socket: usize) -> usize {
+        if let Socket::Listening { early, .. } = &self.handles[socket] {
+            return early.data.len();
+        }
         self.tcp_status(socket).map_or(0, |s| s.send_queue)
     }
 
     fn tcp_abandoned(&mut self, socket: usize) -> u64 {
+        let held = core::mem::take(&mut self.abandoned[socket]);
         match &self.handles[socket] {
-            Socket::Stream(s) => self.net.tcp_mut(s).take_abandoned().unwrap_or(0),
-            Socket::Listening { row, .. } => {
-                // Octets sent in SYN-RECEIVED that a reset back to LISTEN
-                // abandoned: the row's count.
-                let row = *row;
-                let sockets = self.net.split().1;
-                sockets.tcp_mut().take_abandoned(row).unwrap_or(0)
-            }
+            Socket::Stream(s) => held + self.net.tcp_mut(s).take_abandoned().unwrap_or(0),
             Socket::Udp(_) => panic!("socket {socket} is a UDP socket"),
-            Socket::Unopened(_) | Socket::Gone => 0,
+            Socket::Listening { .. } | Socket::Unopened(_) | Socket::Gone => held,
         }
     }
 

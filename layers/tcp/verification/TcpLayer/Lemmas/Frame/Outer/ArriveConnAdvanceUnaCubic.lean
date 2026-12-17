@@ -23,8 +23,8 @@ theorem arrive_Conn_advance_una_cubic_out
     (ack : Std.U64)
     (acked : Std.U64)
     (next : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.advance_una_cubic coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack acked next) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.advance_una_cubic coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack acked next) id := by
   unfold arrive.Conn.advance_una_cubic
   outer_run []
 

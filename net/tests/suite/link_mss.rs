@@ -70,15 +70,11 @@ fn net<const R: usize, const MB: usize>(device: &mut Pipe, last: u8, v6: bool) -
         .ip_arenas()
         .build(device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                .unwrap();
-            if v6 {
-                a.push(IpCidr::new(v6_of(last), 64).unwrap()).unwrap();
-            }
-        })
-        .unwrap();
+    let own = [
+        IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap(),
+        IpCidr::new(v6_of(last), 64).unwrap(),
+    ];
+    net.set_ip_addrs(if v6 { &own } else { &own[..1] }).unwrap();
     net
 }
 

@@ -23,8 +23,8 @@ theorem arrive_Conn_note_urgent_out
     (self : conn.Conn B E)
     (seg : arrive.Seg)
     (base : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg base) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg base) id := by
   unfold arrive.Conn.note_urgent
   outer_run [conn_Conn_refresh_cold_mask_out]
 

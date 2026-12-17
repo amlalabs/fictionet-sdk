@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Inv.TopInv.RowDefs.RowEnd
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -89,10 +90,36 @@ structure LastRecords (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Every row in a slot has its records against its record. -/
+/-- Every row in a slot has its records against its record, and a CLOSED row says how the
+record's connection ended. -/
 def RecordsInv (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) : Prop :=
-  ∀ i row, SlotSome mem s i row → LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId i row))
+  ∀ i row, SlotSome mem s i row →
+    LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId i row)) ∧
+      RowEnd (bufLaw laws) row (cs (slotRecordId i row))
+
+section
+
+variable {deviceMtu : Aeneas.Std.U32} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+  {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+
+theorem RecordsInv.of
+    (records : ∀ i row, SlotSome mem s i row →
+      LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId i row)))
+    (ends : ∀ i row, SlotSome mem s i row → RowEnd (bufLaw laws) row (cs (slotRecordId i row))) :
+    RecordsInv deviceMtu laws s cs :=
+  fun i row slot => ⟨records i row slot, ends i row slot⟩
+
+theorem RecordsInv.records (h : RecordsInv deviceMtu laws s cs) (i : Usize) (row : conn.Conn Bf Rn)
+    (slot : SlotSome mem s i row) :
+    LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId i row)) :=
+  (h i row slot).1
+
+theorem RecordsInv.ends (h : RecordsInv deviceMtu laws s cs) (i : Usize) (row : conn.Conn Bf Rn)
+    (slot : SlotSome mem s i row) : RowEnd (bufLaw laws) row (cs (slotRecordId i row)) :=
+  (h i row slot).2
+
+end
 
 /-- `RowsInv` with the row records of every live row. -/
 def RowsInvPlus (mem : memory.Memory M Bf Rn Rw Ow)
@@ -131,26 +158,26 @@ theorem RowsInvPlus.recovery {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : RowRecovery row inc :=
-  ((h.2 i row slot).last inc last).1
+  ((h.2.records i row slot).last inc last).1
 
 theorem RowsInvPlus.reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : TcpLayerTopRowReads.RowReads deviceMtu row inc :=
-  ((h.2 i row slot).last inc last).2.1
+  ((h.2.records i row slot).last inc last).2.1
 
 theorem RowsInvPlus.path {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) : TcpLayerTopRowPath.RowPathCong deviceMtu row inc :=
-  ((h.2 i row slot).last inc last).2.2.1
+  ((h.2.records i row slot).last inc last).2.2.1
 
 theorem RowsInvPlus.sack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} (h : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) {inc : Inc Msg}
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
     TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc :=
-  ((h.2 i row slot).last inc last).2.2.2
+  ((h.2.records i row slot).last inc last).2.2.2
 
 /-- The plain relation of the carried one. -/
 theorem TcpTopInvPlus.toRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -376,16 +403,24 @@ theorem recordsInv_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     (hold : RecordsInv deviceMtu laws s cs) (hnew : RowRecords deviceMtu (runsLaw laws) row' inc2)
     (arming : OrphanDeadlineStep row row' inc inc2)
     (retry : RowRetry (runsLaw laws) row (init ++ [inc]) →
-      RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept) :
+      RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept)
+    (ends : RowEnd (bufLaw laws) row (init ++ [inc]) →
+      RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept) :
     RecordsInv deviceMtu laws s' cs' := by
-  intro i r0 slot
-  rcases TcpLayerTopFrameHost.slot_after H i r0 slot with ⟨rfl, rfl⟩ | ⟨hi, before⟩
-  · have old := hold _ row H.slot
+  refine .of ?_ ?_ <;> intro i r0 slot <;>
+    rcases TcpLayerTopFrameHost.slot_after H i r0 slot with ⟨rfl, rfl⟩ | ⟨hi, before⟩
+  · have old := hold.records _ row H.slot
     rw [H.cs_nm] at old
     rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm]
     exact old.of_snoc (fun _ => hnew) arming retry
   · rw [H.cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
-    exact hold i r0 before
+    exact hold.records i r0 before
+  · have old := hold.ends _ row H.slot
+    rw [H.cs_nm] at old
+    rw [TcpLayerTopFrameHost.recordId_eq H, H.cs'_nm]
+    exact ends old
+  · rw [H.cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
+    exact hold.ends i r0 before
 
 /-- A step that keeps every slot's row and the logs of their records keeps
 the records. -/
@@ -395,9 +430,9 @@ theorem recordsInv_of_same {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     (logs : ∀ i row, SlotSome mem s' i row →
       cs' (slotRecordId i row) = cs (slotRecordId i row)) :
     RecordsInv deviceMtu laws s' cs' := by
-  intro i row slot
-  rw [logs i row slot]
-  exact hold i row (slots i row slot)
+  refine .of ?_ ?_ <;> intro i row slot <;> rw [logs i row slot]
+  · exact hold.records i row (slots i row slot)
+  · exact hold.ends i row (slots i row slot)
 
 /-! ## The generic frame
 
@@ -410,7 +445,12 @@ no other record's logs; the changed row's records come from its old ones
 theorem RecordsInv.last {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (h : RecordsInv deviceMtu laws s cs) {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) :
     LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId i row)) :=
-  h i row slot
+  h.records i row slot
+
+theorem RecordsInv.row_end {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    (h : RecordsInv deviceMtu laws s cs) {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) :
+    RowEnd (bufLaw laws) row (cs (slotRecordId i row)) :=
+  h.ends i row slot
 
 /-- The row a slot holds is the one its read gives. -/
 theorem slotSome_eq_of_row {s : Tcp M Bf Rn Rw Ow} {i : Usize} {r row' : conn.Conn Bf Rn}
@@ -436,17 +476,25 @@ theorem recordsInv_step {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc M
     (hslot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hnew : LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
+      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row')))
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by row_end_kept) :
     RecordsInv deviceMtu laws s' cs' := by
-  intro i r0 slot
-  by_cases hi : i = at_
+  refine .of ?_ ?_ <;> intro i r0 slot <;> by_cases hi : i = at_
   · subst hi
     obtain rfl := slotSome_eq_of_row slot at_row
     exact hnew (hold.last hslot)
   · obtain ⟨n, hn, hlt, hr⟩ := slot
     rw [other i hi] at hr
     rw [cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
-    exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
+    exact hold.records i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
+  · subst hi
+    obtain rfl := slotSome_eq_of_row slot at_row
+    exact ends (hold.row_end hslot)
+  · obtain ⟨n, hn, hlt, hr⟩ := slot
+    rw [other i hi] at hr
+    rw [cs'_other _ (TcpLayerTopFrameHost.other_id_ne i r0 hi)]
+    exact hold.ends i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
 
 /-- The same rows (count and every read) keep the records under the same logs. -/
 theorem recordsInv_of_rows {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -456,10 +504,10 @@ theorem recordsInv_of_rows {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (rows : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
     RecordsInv deviceMtu laws s' cs := by
-  intro i r0 slot
+  refine recordsInv_of_same hold (fun i r0 slot => ?_) (fun _ _ _ => rfl)
   obtain ⟨n, hn, hlt, hr⟩ := slot
   rw [rows i] at hr
-  exact hold i r0 ⟨n, by rw [← count]; exact hn, hlt, hr⟩
+  exact ⟨n, by rw [← count]; exact hn, hlt, hr⟩
 
 /-- The same row table keeps the records under the same logs. -/
 theorem recordsInv_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -469,8 +517,7 @@ theorem recordsInv_of_rows_eq {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
 /-! ## Lifting a record tuple
 
 The step theorems end with "some `cs'` reads the grown log, `RowsInv`,
-`NotBeforeInv`, `DueInv`, and `cs'` agrees with `cs` off the changed record"
-(optionally with a further fact `Q cs'`). These lift that tuple to
+`NotBeforeInv`, `DueInv`, and `cs'` agrees with `cs` off the changed record". `lift_tuple` takes it to
 `RowsInvPlus` given `RecordsInv` of every such `cs'`. -/
 
 theorem lift_tuple {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
@@ -487,20 +534,6 @@ theorem lift_tuple {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l' : 
   obtain ⟨cs', reads, rows, notBefore, due, off⟩ := H
   exact ⟨cs', reads, ⟨rows, hrec cs' off⟩, notBefore, due, off⟩
 
-theorem lift_tuple_and {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l' : List (CallsEv Msg)} {nm : Nat} {Q : (Nat → List (Inc Msg)) → Prop}
-    (hrec : ∀ cs', (∀ n, n ≠ nm → cs' n = cs n) → Q cs' → RecordsInv deviceMtu laws s' cs')
-    (H : ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧
-      DueInv deviceMtu mem laws s' cs' l' ∧ (∀ n, n ≠ nm → cs' n = cs n) ∧ Q cs') :
-    ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
-      RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧
-      DueInv deviceMtu mem laws s' cs' l' ∧ (∀ n, n ≠ nm → cs' n = cs n) ∧ Q cs' := by
-  obtain ⟨cs', reads, rows, notBefore, due, off, q⟩ := H
-  exact ⟨cs', reads, ⟨rows, hrec cs' off q⟩, notBefore, due, off, q⟩
-
 /-- A step that leaves slot `at_` without a four-tuple (CLOSED or LISTEN) keeps
 the records of any `cs'` that agrees with `cs` off the slot's old record. -/
 theorem recordsInv_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -513,9 +546,12 @@ theorem recordsInv_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc M
     (hslot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (gone : ¬ HasFourTuple row'.state)
-    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
+    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by row_end_kept) :
     RecordsInv deviceMtu laws s' cs' :=
   recordsInv_step hold count other cs'_other hslot at_row (fun _ => LastRecords.of_not_four gone)
+    ends
 
 /-! ## Records steps -/
 
@@ -570,6 +606,5 @@ end
 #print axioms recordsInv_of_rows_eq
 #print axioms recordsInv_gone
 #print axioms lift_tuple
-#print axioms lift_tuple_and
 
 end TcpLayerTopRowsInvPlus

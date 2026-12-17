@@ -1,0 +1,124 @@
+import StackProofs.Top.Glue.PollConfigureLinkCalls
+import StackProofs.Top.Glue.PollEntryLinkConfigRfc
+
+/-! # Replaying the IPv6 Link calls of `Stack.configure` into a Link history
+
+A Link relation that follows one `Link.request` follows the withdrawals and
+the installs of a configuration, with one request event for each call made
+and none for an address the Link holds already. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
+open StackEffect.Tx (linkMem)
+open LinkLayerState
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- The IPv6 address requests of a Link history, with their times, in order. -/
+def linkRequests6 (events : List LinkConfigEv) : List (Nat × StackBoundary.AddressRequest) :=
+  events.filterMap fun
+    | .directRequest6 time request _ _ => some (time, request)
+    | _ => none
+
+/-- The withdrawals `gone` at `time`. -/
+def withdrawals6 (time : U64) (gone : List U128) : List (Nat × StackBoundary.AddressRequest) :=
+  gone.map fun address => (time.val, readAddressRequest (.Withdraw address))
+
+/-- The installs `added` at `time`. -/
+def installs6 (time : U64) (added : List U128) : List (Nat × StackBoundary.AddressRequest) :=
+  added.map fun address => (time.val, readAddressRequest (.Install address false none none))
+
+@[simp] theorem linkRequests6_append (one two : List LinkConfigEv) :
+    linkRequests6 (one ++ two) = linkRequests6 one ++ linkRequests6 two := by
+  simp [linkRequests6]
+
+@[simp] theorem linkRequests6_normal (events : List _root_.Link.Calls.Ev) :
+    linkRequests6 (events.map LinkConfigEv.normal) = [] := by
+  simp [linkRequests6]
+
+theorem LinkAddress4Run.replay {link out : StackDriven.LinkState}
+    {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
+    (one : ∀ {link events} (request : fictionet_interface_packets.Address4Request), Rel link events →
+      ∃ next more, Link.address4 linkMem link request = ok next ∧ Rel next (events ++ more) ∧
+        linkRequests6 more = [])
+    (calls : LinkAddress4Run link out) {events : List LinkConfigEv} (rel : Rel link events) :
+    ∃ more, Rel out (events ++ more) ∧ linkRequests6 more = [] := by
+  induction calls generalizing events with
+  | done _ => exact ⟨[], by simpa using rel, rfl⟩
+  | call run rest ih =>
+    obtain ⟨_, first, again, rel, request⟩ := one _ rel
+    cases Library.ok_inj (run.symm.trans again)
+    obtain ⟨more, rel, requests⟩ := ih rel
+    exact ⟨first ++ more, by simpa [List.append_assoc] using rel, by simp [request, requests]⟩
+
+theorem ConfigureWithdrawals.replay {addrs6 : Array Cidr6 8#usize} {now time : U64} {len6 at_ : Usize}
+    {link out : StackDriven.LinkState} {gone : List U128} {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
+    (one : ∀ {link events} (address : U128), Rel link events → ∃ next more,
+      discovery.Link.request linkMem link now (.Withdraw address) = ok next ∧ Rel next (events ++ more) ∧
+        linkRequests6 more = withdrawals6 time [address])
+    (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) {events : List LinkConfigEv}
+    (rel : Rel link events) :
+    ∃ more, Rel out (events ++ more) ∧ linkRequests6 more = withdrawals6 time gone := by
+  induction calls generalizing events with
+  | done _ => exact ⟨[], by simpa using rel, rfl⟩
+  | kept _ _ _ _ rest ih => exact ih rel
+  | withdrawn _ _ _ call rest ih =>
+    obtain ⟨_, first, again, rel, request⟩ := one _ rel
+    cases Library.ok_inj (call.symm.trans again)
+    obtain ⟨more, rel, requests⟩ := ih rel
+    refine ⟨first ++ more, by simpa [List.append_assoc] using rel, ?_⟩
+    rw [linkRequests6_append, request, requests]
+    rfl
+
+theorem ConfigureInstalls.replay {addrs6 : Array Cidr6 8#usize} {now time : U64} {len6 j : Usize}
+    {link out : StackDriven.LinkState} {added : List U128} {Rel : StackDriven.LinkState → List LinkConfigEv → Prop}
+    (one : ∀ {link events} (address : U128), Rel link events → ∃ next more,
+      discovery.Link.request linkMem link now (.Install address false none none) = ok next ∧
+        Rel next (events ++ more) ∧ linkRequests6 more = installs6 time [address])
+    (calls : ConfigureInstalls addrs6 now len6 link j added out) {events : List LinkConfigEv}
+    (rel : Rel link events) :
+    ∃ more, Rel out (events ++ more) ∧ linkRequests6 more = installs6 time added := by
+  induction calls generalizing events with
+  | done _ => exact ⟨[], by simpa using rel, rfl⟩
+  | held _ _ _ _ _ rest ih => exact ih rel
+  | installed _ _ _ call _ rest ih =>
+    obtain ⟨_, first, again, rel, request⟩ := one _ rel
+    cases Library.ok_inj (call.symm.trans again)
+    obtain ⟨more, rel, requests⟩ := ih rel
+    refine ⟨first ++ more, by simpa [List.append_assoc] using rel, ?_⟩
+    rw [linkRequests6_append, request, requests]
+    rfl
+
+/-- The stages up to the last withdrawal. The installs follow at the stack's clock. -/
+theorem NativeStackConfigureStages.LinkCalls.replay_withdrawn {R MB : Usize} {before out : Stack R MB}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    {stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out} {gone added : List U128}
+    {Rel : StackDriven.LinkState → List LinkConfigEv → Prop} {time : U64}
+    (address4 : ∀ {link events} (request : fictionet_interface_packets.Address4Request), Rel link events →
+      ∃ next more, Link.address4 linkMem link request = ok next ∧ Rel next (events ++ more) ∧
+        linkRequests6 more = [])
+    (broadcasts : ∀ {link events} (addresses : Slice U32), Rel link events →
+      ∃ next more, Link.set_ipv4_broadcasts linkMem link addresses = ok next ∧ Rel next (events ++ more) ∧
+        linkRequests6 more = [])
+    (withdraw : ∀ {link events} (address : U128), Rel link events → ∃ next more,
+      discovery.Link.request linkMem link before.last_now (.Withdraw address) = ok next ∧
+        Rel next (events ++ more) ∧ linkRequests6 more = withdrawals6 time [address])
+    (calls : stages.LinkCalls gone added) {events : List LinkConfigEv} (rel : Rel before.link events) :
+    ∃ more, Rel stages.linkWithdrawn (events ++ more) ∧ linkRequests6 more = withdrawals6 time gone := by
+  obtain ⟨_, clear, cleared⟩ := stages.clearV4
+  have clears : LinkAddress4Run before.link stages.linkCleared := cleared ▸ configure_loop0_calls clear
+  obtain ⟨one, rel, r1⟩ := clears.replay address4 rel
+  obtain ⟨two, rel, r2⟩ := (configure_loop1_calls stages.address4).replay address4 rel
+  obtain ⟨_, three, again, rel, r3⟩ := broadcasts stages.broadcastSlice rel
+  cases Library.ok_inj (stages.setBroadcasts.symm.trans again)
+  obtain ⟨four, rel, r4⟩ := calls.withdrawals.replay withdraw rel
+  exact ⟨one ++ two ++ three ++ four, by simpa [List.append_assoc] using rel, by simp [r1, r2, r3, r4]⟩
+
+#print axioms LinkAddress4Run.replay
+#print axioms NativeStackConfigureStages.LinkCalls.replay_withdrawn
+#print axioms ConfigureWithdrawals.replay
+#print axioms ConfigureInstalls.replay
+
+end StackGlue.Poll

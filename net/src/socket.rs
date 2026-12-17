@@ -1,5 +1,5 @@
-//! TCP and UDP sockets: the calls of the set's two tables, with this
-//! crate's wire types converted to the stack's at the call.
+//! What the calls on TCP and UDP sockets take and answer with, and the
+//! stack's addresses as this crate's wire types.
 
 use fictionet_stack::sockets::{Endpoint, ListenEndpoint, UdpTo};
 
@@ -10,7 +10,7 @@ use crate::wire::{IpAddress, IpEndpoint, IpListenEndpoint};
 pub mod tcp {
     pub use fictionet_stack::sockets::{
         Algorithm, ConnectError, ListenError, OptionsError, RecvError, SendError, State,
-        TcpOptions, TcpSockets, TcpStatus,
+        TcpOptions, TcpStatus,
     };
 }
 
@@ -19,7 +19,7 @@ pub mod udp {
     pub use fictionet_interface_datagrams::DfMode;
     pub use fictionet_stack::sockets::{
         BindError, BootstrapError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
-        UdpSockets, UdpStatus, UdpTo,
+        UdpStatus, UdpTo,
     };
 }
 

@@ -11,6 +11,7 @@ import StackProofs.Lemmas.IpLimits
 import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.Configure
 import StackProofs.Effect.Stack.ConfigureLoops
+import StackProofs.Effect.Stack.FreshIp
 import StackProofs.Effect.Stack.SyncLinkDue
 
 /-! # Configured stack constructor readback -/
@@ -228,7 +229,7 @@ private theorem ip_configure6_empty_on_fresh {R MB : Usize} (ip : ArrayIp R MB)
     rw [hv, Result.ok.injEq]
     exact UScalar.eq_of_val_eq (by simpa using hvv)
   have hloop : fictionet_layer_ip.Ip.configure6_loop (emptySlice fictionet_layer_ip.Cidr6)
-      ip.host.six 0#usize = ok (ip.host.six, 0#usize) := by
+      ip.host.six ip.host.six 0#usize = ok (ip.host.six, 0#usize) := by
     rw [fictionet_layer_ip.Ip.configure6_loop]
     have hlen0 : Slice.len (emptySlice fictionet_layer_ip.Cidr6) = 0#usize :=
       UScalar.eq_of_val_eq (by simp [emptySlice, Slice.len])
@@ -393,6 +394,8 @@ theorem stack_new_readback_parts {R MB : Usize}
              link.last_deferral, link.prior_deferral) := by
           rw [StackEffect.configure_loop0_eq]
           simp [hl_alen]
+        rw [StackGlue.Poll.take_redirect4_unset ip 0#u64 (StackGlue.Poll.ip_new_redirect_unset hipl), Std.bind_ok] at hconf
+        simp only [Std.uncurry_apply_pair] at hconf
         obtain ⟨⟨m0, rlim0, dmtu0, a0, a1, i0, a2, ibc0, ibl0, a3, nbu0, nbh0, i1, i_unr, serial0, n0, a4, i2, i3, a5, i4, i5, unot0, i6, i7, i8, d0, d1, d2⟩, hc0_call, hconf⟩ :=
           bind_eq_ok_elim hconf
         have hc1 : Stack.configure_loop1
@@ -426,15 +429,7 @@ theorem stack_new_readback_parts {R MB : Usize}
         rw [set_ipv4_broadcasts_noop_on_fresh link hl_bcast hl_nb hl_nbu hl_arp bcastSlice hbcast_empty,
           Result.ok.injEq] at hbcast_call
         subst hbcast_call
-        have hc2 : Stack.configure_loop2
-            (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#u64 0#usize link 0#usize =
-            ok link := by
-          rw [StackEffect.configure_loop2_eq]
-          simp
-        obtain ⟨link2, hc2_call, hconf⟩ := bind_eq_ok_elim hconf
-        rw [hc2, Result.ok.injEq] at hc2_call
-        subst hc2_call
-        have hc3 : Stack.configure_loop3
+        have hc3 : Stack.configure_loop2
             (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#u64 0#usize link 0#usize = ok
             (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses, link.addresses_len,
              link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
@@ -448,12 +443,24 @@ theorem stack_new_readback_parts {R MB : Usize}
              link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
              link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now, link.due,
              link.arp_due, link.deferred, link.last_deferral, link.prior_deferral) := by
-          rw [StackEffect.configure_loop3_eq]
+          rw [StackEffect.configure_loop2_eq]
           simp [hl_own]
         obtain ⟨⟨m1, rlim1, dmtu1, a6, a7, i9, a8, ibc1, ibl1, a9, nbu1, nbh1, i10, i10_unr, serial1, a10, i11, a11, a12, i12, i13, i14, i15,
                  i16, i17, l, i18, i19, i20, i21, i21_rt, i21_rn, a13, e, i22, i23, w1, w2, i24, a14, i25,
                  i26, a15, i27, i28, unot1, i29, i30, i31, d3, d4, d5⟩, hc3_call, hconf⟩ :=
           bind_eq_ok_elim hconf
+        rw [hc3, Result.ok.injEq] at hc3_call
+        rcases hc3_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        have hc2 : Stack.configure_loop3
+            (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6) 0#u64 0#usize link 0#usize =
+            ok link := by
+          rw [StackEffect.configure_loop3_eq]
+          simp
+        obtain ⟨link2, hc2_call, hconf⟩ := bind_eq_ok_elim hconf
+        rw [hc2, Result.ok.injEq] at hc2_call
+        subst hc2_call
         have hip_gw4_id :
             ({ ip with host := { ip.host with config := { ip.host.config with gateway4 := 0#u32 } } } :
               ArrayIp R MB) = ip := by
@@ -476,10 +483,6 @@ theorem stack_new_readback_parts {R MB : Usize}
         subst hinstall
         obtain ⟨ip_cfg, hip_configured, hconf⟩ := bind_eq_ok_elim hconf
         change fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok ip_cfg at hip_configured
-        rw [hc3, Result.ok.injEq] at hc3_call
-        rcases hc3_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         have hip_cfg_props :
             ip_cfg.host.v6_len = 0#usize ∧
             ip_cfg.host.icmp.len = 0#usize ∧
@@ -496,7 +499,8 @@ theorem stack_new_readback_parts {R MB : Usize}
         obtain ⟨hcfg_v6, hcfg_icmp, hcfg_c, hcfg_l6, hcfg_l6u, hcfg_slen, hcfg_sgw, hcfg_srt, hcfg_sch⟩ :=
           hip_cfg_props
         have hcfg_gw6 : ip_cfg.host.config.gateway6 = 0#u128 := by rw [hcfg_c]; rfl
-        simp only [Std.bind_ok] at hconf
+        simp only [fictionet_layer_ip.Host.keep_redirect4, Std.bind_ok] at hconf
+        rw [StackGlue.Poll.revalidate_empty_owed ip_cfg 0#u64 .V4 hcfg_icmp, Std.bind_ok] at hconf
         obtain ⟨ip_c6, hip_c6, hconf⟩ := bind_eq_ok_elim hconf
         have hnone6 : Routing.NONE.gateway6 = 0#u128 := by unfold Routing.NONE; rfl
         rw [hnone6] at hip_c6

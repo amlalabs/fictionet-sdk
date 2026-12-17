@@ -2,7 +2,7 @@ import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.User.QueueActiveReset
 
-/-! An abort closes the row, clears the buffers, and owes a reset in the states that send one. -/
+/-! An abort closes the row, clears the buffers and the FIN received, and owes a reset in the states that send one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,7 +43,9 @@ inductive AbortRun (row : conn.Conn B E) :
       (clearSend : ring.Ring.clear bufferRef bufferMut closed.send_buffer = ok sendBuffer)
       (clearReceive : ring.Ring.clear bufferRef bufferMut closed.recv_buffer = ok recvBuffer)
       (clearEarly : assemble.Runs.clear runsRef runsMut closed.early = ok early) :
-      AbortRun row (.Ok (), { closed with send_buffer := sendBuffer, recv_buffer := recvBuffer, early })
+      AbortRun row (.Ok (), { closed with
+        incarnation := { closed.incarnation with recv := { closed.incarnation.recv with fin := false } }
+        send_buffer := sendBuffer, recv_buffer := recvBuffer, early })
 
 theorem abort_eq (row : conn.Conn B E) :
   user.Conn.abort bufferRef bufferMut runsRef runsMut row =
@@ -58,7 +60,9 @@ theorem abort_eq (row : conn.Conn B E) :
           let sendBuffer ← ring.Ring.clear bufferRef bufferMut closed.send_buffer
           let recvBuffer ← ring.Ring.clear bufferRef bufferMut closed.recv_buffer
           let early ← assemble.Runs.clear runsRef runsMut closed.early
-          ok (.Ok (), { closed with send_buffer := sendBuffer, recv_buffer := recvBuffer, early })) := by
+          ok (.Ok (), { closed with
+        incarnation := { closed.incarnation with recv := { closed.incarnation.recv with fin := false } }
+        send_buffer := sendBuffer, recv_buffer := recvBuffer, early })) := by
     unfold user.Conn.abort abortPayload abortPrepared
     congr 1
     funext refusal

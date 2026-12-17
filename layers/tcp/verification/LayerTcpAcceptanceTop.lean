@@ -126,7 +126,7 @@ namespace TcpLayerAcceptance
     have hrec0 : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0 topEndpointCfg).Recoverable [] 0 :=
       TcpProtoSpec.HostCalls.recoverable_of_hostFinished TcpProtoSpec.HostForm.form_finished_nil rfl rfl List.Pairwise.nil
         (fun _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
-        (fun _ _ h => by cases h) 0
+        (fun _ _ h => by cases h) (fun _ _ _ _ h => by simp at h) 0
     have hclk0 : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0 topEndpointCfg).clock [] 0#u64 = 0 := rfl
     have hrec1 : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0 topEndpointCfg).Recoverable es1 0 := by
       rw [hclk0] at hon1
@@ -192,14 +192,15 @@ namespace TcpLayerAcceptance
         · exact hat1 e h1
         · exact hat2 e h2)
       hfin)
-  (pin := 11109471494965844649)
+  (pin := 8939512761519219446)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
 B2, B3, C1, C2, C3, C4 and the storage B1 checks pass. The remaining B1 items:
 the start state is built by two constructor answers (`Tcp.new`, then
 `Tcp.set_device_mtu`), the device MTU `range` premise, and the 4 phase
-hypotheses `p1..p4` to be discharged by Phases 1–4. -/
+hypotheses `p1..p4` to be discharged by Phases 1–4, and what a RECEIVE
+needs (`receive`). `tcp_meets_rfc_discharged` has all five. -/
 
 /--
 error: #stack_shape TcpLayerTopAssembly.tcp_meets_rfc_of_phases refused:
@@ -209,6 +210,7 @@ B1 (hypotheses): p1 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, ke
 B1 (hypotheses): p2 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key, deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase2Data mem ⋯ config key cookieKey deviceMtu
 B1 (hypotheses): p3 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key, deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase3Close mem ⋯ config key cookieKey deviceMtu
 B1 (hypotheses): p4 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key, deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase4Timers mem ⋯ config key cookieKey deviceMtu
+B1 (hypotheses): receive names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key, deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv fictionet_interface_datagrams.IcmpMessage)} {h : Lis …
 -/
 #guard_msgs in
 #stack_shape TcpLayerTopAssembly.tcp_meets_rfc_of_phases

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowEnd
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -346,7 +347,8 @@ theorem recordsInv_clear_deferred {s : Tcp M Bf Rn Rw Ow} {t' : Rw} {b : Bool}
   intro i row' hs
   obtain ⟨row, hrow, rfl⟩ := TcpLayerTopTimersDeferred.slot_back (b := b) hiff hs
   rw [TcpLayerTopTimersDeferred.walkRow_id]
-  exact walkRow_lastRecords b row (hold i row hrow)
+  exact ⟨walkRow_lastRecords b row (hold.records i row hrow),
+    TcpLayerTopTimersDeferred.rowEnd_walkRow (hold.ends i row hrow)⟩
 
 /-- `Tcp.clear_deferred` preserves `TcpTopRel`, `RowsInvPlus`, `NotBeforeInv`, and `DueInv`
 at the same witness `cs`. -/

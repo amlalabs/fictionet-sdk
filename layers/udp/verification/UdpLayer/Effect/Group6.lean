@@ -31,4 +31,12 @@ theorem group6_eq (a : U128) : group6 a = ok (isGroup6 a) := by
   exact ⟨fun h => by rw [← hzv, h]; rfl,
     fun h => UScalar.eq_of_val_eq (by rw [hzv]; exact h)⟩
 
+/-- The shift `group6` reads, and the group address it tells. -/
+theorem group6_shift (a : U128) : ∃ top, a >>> 120#i32 = ok top ∧
+    isGroup6 a = decide (top = 255#u128) := by
+  have run := group6_eq a
+  unfold group6 at run
+  obtain ⟨top, shifted, run⟩ := Library.bind_ok_inv run
+  exact ⟨top, shifted, (Library.ok_inj run).symm⟩
+
 end UdpEffect

@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpCalls.Bridge
 
 /-! A local failure grows the call trace and its report debts while
@@ -24,11 +25,13 @@ theorem pendingReports_resolution_failed (log : List (CallsEv Message))
   rw [pendingReports_append, before]
   rfl
 
+variable {settled : Nat → Nat → Prop}
+
 /-- A resolution callback leaves the endpoint and owed logs unchanged.
 Failure can coalesce new report debts. -/
 theorem allowed_resolution_snoc {log : List (CallsEv Message)} (resolution : ResolutionEvent)
-    (base : (form Message cfgOf secret tolPpm cfg cookies).Allowed log) :
-    (form Message cfgOf secret tolPpm cfg cookies).Allowed
+    (base : (form Message cfgOf secret tolPpm cfg cookies settled).Allowed log) :
+    (form Message cfgOf secret tolPpm cfg cookies settled).Allowed
       (log ++ [.resolution resolution]) := by
   let event : CallsEv Message := .resolution resolution
   obtain ⟨endpoint, ⟨owed, owedBefore⟩, ⟨pending, reports⟩, ordered, icmp, throttle, path⟩ := base
@@ -57,7 +60,7 @@ theorem allowed_resolution_snoc {log : List (CallsEv Message)} (resolution : Res
   · change HostChallengeThrottleOk cfgOf secret tolPpm cfg (log ++ [event]) cookies
     unfold HostChallengeThrottleOk at throttle ⊢
     rwa [hostSame]
-  · exact pathLimitOk_append path (by
+  · exact pathAndReceiveOk_append path (by
       intro x member
       obtain rfl := List.mem_singleton.mp member
       rfl)
@@ -66,10 +69,10 @@ theorem allowed_resolution_snoc {log : List (CallsEv Message)} (resolution : Res
 of each named TCP record. -/
 theorem allowed_resolution_failed {log : List (CallsEv Message)} {waits : Nat → Option Nat}
     {token : Nat} {names : List Nat}
-    (base : (form Message cfgOf secret tolPpm cfg cookies).Allowed log)
+    (base : (form Message cfgOf secret tolPpm cfg cookies settled).Allowed log)
     (trace : ResolutionTrace (resolutions log) waits)
     (valid : (ResolutionEvent.failed token names).valid waits) :
-    (formWithResolution Message cfgOf secret tolPpm cfg cookies).Allowed
+    (formWithResolution Message cfgOf secret tolPpm cfg cookies settled).Allowed
       (log ++ [.resolution (.failed token names)]) := by
   refine ⟨allowed_resolution_snoc (.failed token names) base,
     resolutionWaitStep waits (.failed token names), ?_⟩
@@ -77,8 +80,8 @@ theorem allowed_resolution_failed {log : List (CallsEv Message)} {waits : Nat �
   exact trace.snoc valid
 
 theorem resolution_latest (log : List (CallsEv Message)) :
-    (formWithResolution Message cfgOf secret tolPpm cfg cookies).latest log =
-      (form Message cfgOf secret tolPpm cfg cookies).latest log := by
+    (formWithResolution Message cfgOf secret tolPpm cfg cookies settled).latest log =
+      (form Message cfgOf secret tolPpm cfg cookies settled).latest log := by
   induction log with
   | nil => rfl
   | cons event history ih =>
@@ -86,15 +89,15 @@ theorem resolution_latest (log : List (CallsEv Message)) :
     rfl
 
 theorem resolution_clock (log : List (CallsEv Message)) (now : Aeneas.Std.U64) :
-    (formWithResolution Message cfgOf secret tolPpm cfg cookies).clock log now =
-      (form Message cfgOf secret tolPpm cfg cookies).clock log now := by
+    (formWithResolution Message cfgOf secret tolPpm cfg cookies settled).clock log now =
+      (form Message cfgOf secret tolPpm cfg cookies settled).clock log now := by
   rw [Rfc.clock, Rfc.clock, resolution_latest]
 
 /-- A finishing suffix cannot invent a wait or a failure. Both inputs
 must come from below. -/
 theorem resolutionTrace_own_suffix {log suffix : List (CallsEv Message)} {waits : Nat → Option Nat}
     (trace : ResolutionTrace (resolutions log) waits)
-    (own : ∀ e ∈ suffix, (form Message cfgOf secret tolPpm cfg cookies).Own e) :
+    (own : ∀ e ∈ suffix, (form Message cfgOf secret tolPpm cfg cookies settled).Own e) :
     ∃ after, ResolutionTrace (resolutions (log ++ suffix)) after := by
   induction suffix using List.reverseRecOn with
   | nil => exact ⟨waits, by simpa only [List.append_nil] using trace⟩
@@ -109,8 +112,8 @@ theorem resolutionTrace_own_suffix {log suffix : List (CallsEv Message)} {waits 
 
 theorem recoverable_with_resolution {log : List (CallsEv Message)} {t : Nat}
     {waits : Nat → Option Nat} (trace : ResolutionTrace (resolutions log) waits)
-    (before : (form Message cfgOf secret tolPpm cfg cookies).Recoverable log t) :
-    (formWithResolution Message cfgOf secret tolPpm cfg cookies).Recoverable log t := by
+    (before : (form Message cfgOf secret tolPpm cfg cookies settled).Recoverable log t) :
+    (formWithResolution Message cfgOf secret tolPpm cfg cookies settled).Recoverable log t := by
   obtain ⟨suffix, own, time, finished⟩ := before
   exact ⟨suffix, own, time, finished, resolutionTrace_own_suffix trace own⟩
 

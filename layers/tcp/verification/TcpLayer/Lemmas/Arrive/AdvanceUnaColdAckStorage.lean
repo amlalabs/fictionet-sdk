@@ -585,7 +585,7 @@ theorem arrive_fin_ack_owed (y d : conn.Conn B E)
 theorem reset_next (y d : conn.Conn B E) (hns : y.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.reset iR iM eR eM y = ok d) :
     d.incarnation.recv.next = y.incarnation.recv.next := by
-  obtain ⟨_, x, _, _, _, _, closeRow, -, -, -, -, refresh, rfl⟩ :=
+  obtain ⟨_, x, _, _, _, closeRow, -, -, -, refresh, rfl⟩ :=
     TcpLayerReset.reset_closes iR iM eR eM ((TcpLayerReset.reset_effect iR iM eR eM y d).mp h) hns
   obtain ⟨recv, -, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh
   rw [TcpLayerTopCloseSpec.close_row_spec iR iM eR eM] at closeRow

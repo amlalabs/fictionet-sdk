@@ -98,7 +98,7 @@ theorem idle_due_burst {B E : Type}
       obtain rfl := ok_inj (hq.symm.trans hq0)
       obtain rfl := ok_inj (hd.symm.trans hd0)
       unfold alive.Conn.delete_timed_out at hd
-      rw [TcpEffect.discard_and_close_eq] at hd
+      rw [TcpEffect.flush_and_close_eq] at hd
       obtain ⟨_, c2, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hd
       have hpa' : row'.incarnation.probe_answered = row.incarnation.probe_answered := by rw [hcl, hpa]
       have htw' : row'.reopen.from_tw = false := by
@@ -429,7 +429,7 @@ theorem idle_due_burst {B E : Type}
          a2.trans hka1_props.2.1, a1.trans hka1_props.1, ⟨a3.1.trans hka1_props.2.2.1.1, a3.2.trans hka1_props.2.2.1.2⟩,
          a12.trans hka1_props.2.2.2.2.1.1, a13.trans hka1_props.2.2.2.2.1.2.1,
          by rw [a14]; exact hka1_props.2.2.2.2.1.2.2, hidle_zero, (fun h0 => by omega), arm_idle_cache_bound iR iM eR eM _ _ harm⟩)⟩
-  | close _ hb2 _ timedOut _ _ _ _ _ hclose =>
+  | close _ hb2 _ timedOut _ _ _ _ hclose =>
     obtain ⟨c1, c2, _, _, _, _⟩ := close_row_ticking_zero iR iM eR eM now _ row' hclose
     have hdisj : timerReached row.incarnation.timers.idle now = 1 ∨ row.incarnation.state ≠ conn.State.Closed := by
       rcases timedOut with hb2t | far

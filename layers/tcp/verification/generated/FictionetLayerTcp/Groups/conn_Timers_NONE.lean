@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.conn_FirstHandoff
 public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_Timers
@@ -96,9 +97,9 @@ def arrive.Conn.close_row
         flight := f
     }
 
-/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::discard_and_close]:
+/-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::flush_and_close]:
     Source: 'layers/tcp/src/alive.rs' -/
-def alive.Conn.discard_and_close
+def alive.Conn.flush_and_close
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -110,19 +111,15 @@ def alive.Conn.discard_and_close
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send_buffer
   let r1 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.recv_buffer
-  let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.early
-  let r3 ←
+  let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.sacked
   arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
-    { self with sacked := r3, send_buffer := r, recv_buffer := r1, early := r2
-    }
+    { self with sacked := r2, send_buffer := r, early := r1 }
 
 /-- [fictionet_layer_tcp::alive::{fictionet_layer_tcp::conn::Conn<B, E>}::delete_timed_out]:
     Source: 'layers/tcp/src/alive.rs' -/
@@ -134,12 +131,18 @@ def alive.Conn.delete_timed_out
   assemble.Run)) (self : conn.Conn B E) (report : conn.CloseReport) :
   Result (conn.Conn B E)
   := do
-  alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst
+  alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
     {
       self
         with
+        incarnation :=
+          {
+            self.incarnation
+              with
+              ended := (some user.CallError.ConnectionTimedOut)
+          },
         reports := { self.reports with close := report, pending := true }
     }
 

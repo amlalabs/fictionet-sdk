@@ -45,14 +45,6 @@ theorem perm_flatMap_set {α : Type} (g : Nat → List α) (n k : Nat) (x : α) 
         exact List.Perm.append_left _ (List.perm_append_comm)
       exact h1.trans h2
 
-/-- A send queue `tx` reads as `es`, `met`, `pay` and has room for `data`. -/
-structure TxRoom (tx : Queue M P) (data : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :
-    Prop where
-  /-- The queue reads as `es`, `met`, `pay`. -/
-  view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx es met pay
-  /-- Its payload and `data` fit a `usize`. -/
-  room : pay.length + data.length ≤ Usize.max
-
 /-- A send queue `tx` reads as `es`, `met`, `pay` and cannot take `data`: it
 holds an entry or its payload is shorter than `data`. -/
 structure TxFull (tx : Queue M P) (data : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :
@@ -104,7 +96,8 @@ theorem queue_anywhere_loop_spec
     ∀ (k : Nat) (at' : Usize) (t : R), n.val - at'.val = k → at'.val ≤ n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n →
       (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
-        ∃ es met pay, TxRoom mem s.tx data es met pay) →
+        ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+          mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx es met pay) →
       ∃ t' b, QueueAnywhereOut mem dst loc dport e data n at' t t' b := by
   intro k
   induction k with
@@ -145,10 +138,8 @@ theorem queue_anywhere_loop_spec
         · subst e; rw [hro] at hs; simp at hs
         · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
           exact hfull' i s (by omega) hi2 hs
-    · obtain ⟨es, met, pay, hroom⟩ := hviews at' s0 (le_refl _) hltv hro
-      have hv := hroom.view
-      have hover := hroom.room
-      obtain ⟨b, q', hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv loc dst dport e data hover
+    · obtain ⟨es, met, pay, hv⟩ := hviews at' s0 (le_refl _) hltv hro
+      obtain ⟨b, q', hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv loc dst dport e data
       have hpush := hpo.call
       have hfalse := hpo.full
       have htrue := hpo.queued

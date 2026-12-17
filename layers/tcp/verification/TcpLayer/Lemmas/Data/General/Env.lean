@@ -105,7 +105,8 @@ theorem openEnv_of_slot
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
-    (htr : EnvTrace (bufLaw laws) row inc.agreed inc.proto) :
+    (htr : EnvTrace (bufLaw laws) row inc.agreed inc.proto)
+    (hfar : row.now.val < seq.FAR.val) :
     ∃ rs, OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row inc.agreed inc.proto rs := by
   obtain ⟨hft, hnss, hntw⟩ := four_of hst
   have hwf := hRows.slot_wf i row hslot
@@ -185,6 +186,7 @@ theorem openEnv_of_slot
           have h0 := TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hnil
           rw [hs_iss] at h0; cases h0
         | cons _ _ => rfl
-      invalid_ack_sync := hm.invalid_ack_sync hft }
+      invalid_ack_sync := hm.invalid_ack_sync hft
+      clock_far := hfar }
 
 end TcpLayerTopDataGeneralEnv

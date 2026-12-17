@@ -616,12 +616,8 @@ theorem go_slice_ts_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     · rcases h6st.takesText hest with e | e | e <;> rw [e] at h <;> cases h
     · rcases h6st.takesText hest with e | e | e <;> rw [e] at h <;> cases h
     · exact h.1
-  obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-    have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-    cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
-    · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
+  have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+  obtain ⟨ao, at_, ow, rfl⟩ := go_tail_any_row htail htailZ hcl6
   -- The fields of `c'`, against `c`.
   have hcagr : c6.agreed = c.agreed := by rw [heq]; exact h5agr
   have hcnow : c6.now = c.now := by rw [heq]; exact h5now

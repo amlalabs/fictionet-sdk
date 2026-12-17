@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Handshake.Cookie.Host2.Reads
 import TcpLayer.Lemmas.Handshake.Cookie.Inv.Clock
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
@@ -190,16 +191,17 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     · cases equal
     · cases equal
     · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
-  have pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ evs) (tcpCookieTags cookieKey) := by
-    refine pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2 ?_
-    intro event member
-    simp only [evs, openEvs, List.cons_append, List.nil_append, List.mem_cons] at member
-    rcases member with rfl | rfl | rfl | member
-    · rfl
-    · rfl
-    · rfl
-    · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
+    refine pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 ?_ ?_
+    all_goals
+      intro event member
+      simp only [evs, openEvs, List.cons_append, List.nil_append, List.mem_cons] at member
+      rcases member with rfl | rfl | rfl | member
+      · rfl
+      · rfl
+      · rfl
+      rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   have hall : R.Allowed (l ++ evs) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match

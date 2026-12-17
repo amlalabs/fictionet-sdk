@@ -105,7 +105,8 @@ pub struct TcpStatus {
     pub is_active: bool,
     /// The connection may queue octets to send.
     pub may_send: bool,
-    /// The connection may receive octets, or holds some unread.
+    /// The connection may receive octets, or holds some unread, as it may
+    /// once it is CLOSED.
     pub may_recv: bool,
     /// It may queue octets and the send buffer has room.
     pub can_send: bool,
@@ -203,6 +204,16 @@ pub enum RecvError {
     WouldBlock,
     /// The peer closed its side and every octet was read.
     Finished,
+    /// The peer reset the connection and every octet received before was
+    /// read (Linux's `ECONNRESET`).
+    Reset,
+    /// The connection was refused: a reset or a hard ICMP error ended it
+    /// before its handshake finished (Linux's `ECONNREFUSED`).
+    Refused,
+    /// The connection gave up, by the user timeout, the retransmission limit
+    /// or unanswered keep-alives, and every octet received before was read
+    /// (Linux's `ETIMEDOUT`).
+    TimedOut,
     /// More octets were said read than the current run holds.
     InvalidCount,
 }
@@ -742,7 +753,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
                 }),
             ),
             Some(s) => (s.ready, s.queued, None, None),
-            None => (0, 0, None, None),
+            None => (self.host.row_unread(at), 0, None, None),
         };
         TcpStatus {
             state,

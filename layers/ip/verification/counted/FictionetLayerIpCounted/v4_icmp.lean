@@ -6,7 +6,7 @@ public import FictionetLayerIpCounted.Host_set_now
 public import FictionetLayerIpCounted.Host_tick
 public import FictionetLayerIpCounted.v4_Arrived
 public import FictionetLayerIpCounted.v4_datagram
-public import FictionetLayerIpCounted.v4_on_arrival_net_loop
+public import FictionetLayerIpCounted.v4_handle_redirect
 public import FictionetLayerIpCounted.v4_reply_target_forbidden_loop
 public import FictionetLayerIpCounted.v4_source_routed_loop
 public import CoreProofs.Lemmas.CountedBound

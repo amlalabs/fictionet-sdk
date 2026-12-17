@@ -624,8 +624,10 @@ structure RowMatchesInc {Bf Rn : Type}
       awaitsAt nm (toHostLog l) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
     (listens inc.log = false → row.listener_port = none)
   /-- A record whose connection log has released its name (RELEASE) is on a released row:
-  only RELEASE sets `orphaned` (`release_application`), and only an OPEN clears it. -/
-  release_orphaned : releasedIn inc.log = true → row.orphaned = true
+  only RELEASE sets `orphaned` (`release_application`), and only an OPEN clears it. An open
+  row records no end: `ended` is written when the row closes. -/
+  release_orphaned : (releasedIn inc.log = true → row.orphaned = true) ∧
+    row.incarnation.ended = none
 
 section
 

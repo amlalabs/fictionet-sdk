@@ -94,13 +94,13 @@ theorem revalidate_frame6_owed_ok (c : Config) (e4 : List Cidr4)
     · simp only [revalidate_frame6, family, ipv6, ↓reduceIte, reduceCtorEq] at survives
 
 
-/-- `Host.revalidate_owed6` gives `updated`, which changes only the owed queue: same ring, size and start,
+/-- `Host.revalidate_owed` for IPv6 gives `updated`, which changes only the owed queue: same ring, size and start,
 owing the frames still valid against the host's IPv6 addresses and gateway. -/
 structure RevalidatedOwed6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (addresses : Slice Cidr6)
     (fs : List StackBoundary.Frame) (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  revalidate_eq : Host.revalidate_owed6 mem host now = ok updated
+  revalidate_eq : Host.revalidate_owed mem host now .V6 = ok updated
   icmp_only : updated = { host with icmp := updated.icmp }
   count_eq : updated.icmp.count = host.icmp.count
   size_eq : updated.icmp.size = host.icmp.size
@@ -115,6 +115,7 @@ theorem revalidate_owed6_spec
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
+    (anyOff : host.config.any_ip = false)
     (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), RevalidatedOwed6 mem host now addresses fs updated := by
@@ -131,11 +132,11 @@ theorem revalidate_owed6_spec
   let effectiveNow := core.cmp.impls.OrdU64.max now host.now
   obtain ⟨metadata, bytes, kept, hloopPost⟩ := revalidate_loop_spec mem laws
     addresses effectiveNow host.icmp.len.val host [] fs 0#usize 0#usize
-    (by simp) (by simp) initial countBound addressRead addressFits noStatic
+    (by simp) (by simp) initial countBound addressRead addressFits noStatic anyOff
   have loop := hloopPost.run; have stillOwed := hloopPost.owes
   refine ⟨{ host with icmp := { host.icmp with queue := metadata, bytes := bytes, len := kept } },
     { revalidate_eq := ?_, icmp_only := rfl, count_eq := rfl, size_eq := rfl, start_eq := rfl, owes := ?_ }⟩
-  · unfold Host.revalidate_owed6
+  · unfold Host.revalidate_owed
     simp only [lift, bind_ok]
     unfold revalidateLoop at loop
     rw [loop]

@@ -68,7 +68,7 @@ theorem bare_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       Link.fail_due_arp Mem (LinkEffect.advancedLink s now) (LinkEffect.advancedLink s now).now
       else ok (LinkEffect.advancedLink s now)) = ok (LinkEffect.advancedLink s now) := by
     split_ifs
-    · exact fail_due_arp_empty _ _ (fun row member => (ticked.nb_empty row member).1)
+    · exact fail_due_arp_idle _ _ (fun row member => (ticked.nb_idle row member).1)
     · rfl
   rw [scan, ok.injEq] at h3
   subst h3

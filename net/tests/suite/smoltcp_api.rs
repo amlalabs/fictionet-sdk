@@ -69,11 +69,7 @@ fn net(device: &mut Pipe, last: u8, cookie_key: Option<CookieKey>) -> OwnedNet {
         .limits(net_tcp_only(3, 4096))
         .build(device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                .unwrap()
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net
 }
@@ -409,8 +405,8 @@ fn two_ephemeral_clients_connect() {
     assert_eq!(w.ca(&c2).state, tcp::State::Established);
 }
 
-/// The peer's abort reaches the socket as smoltcp reports it: CLOSED, and
-/// reads and writes refused with `InvalidState`.
+/// The peer's abort reaches the socket: CLOSED, reads refused with the
+/// reset and writes with `InvalidState`.
 #[test]
 fn a_reset_from_the_peer_closes_the_socket() {
     let mut w = World::new();
@@ -425,7 +421,7 @@ fn a_reset_from_the_peer_closes_the_socket() {
     assert!(!w.ca(&c).may_send);
     assert!(!w.ca(&c).may_recv);
     let mut buf = [0u8; 4];
-    assert_eq!(w.a.tcp_mut(&c).recv(&mut buf), Err(Error::InvalidState));
+    assert_eq!(w.a.tcp_mut(&c).recv(&mut buf), Err(Error::Reset));
     assert_eq!(w.a.tcp_mut(&c).send(b"x"), Err(Error::InvalidState));
 }
 

@@ -111,6 +111,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.Bare
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: FIN-WAIT-2 to TIME-WAIT: ProcRowOk -/
 
@@ -678,7 +679,8 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks hgo hrun htaken (arv.ce && ecnOn c) [] none
-  have hmatch' := peerFin_rowMatchesInc_arm (hsc := by
+  have hmatch' := peerFin_rowMatchesInc_arm (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
+      (hsc := by
       -- `stream_closed`: the same-ACK quiet reaction (nothing outstanding: no SACK entry)
       dsimp only
       have hntw : c.state ≠ .TimeWait := by rw [hfw2]; intro h0; cases h0

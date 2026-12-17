@@ -20,8 +20,8 @@ theorem alive_Conn_forget_keep_alive_out
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (alive.Conn.forget_keep_alive coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (alive.Conn.forget_keep_alive coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
   unfold alive.Conn.forget_keep_alive
   outer_run []
 

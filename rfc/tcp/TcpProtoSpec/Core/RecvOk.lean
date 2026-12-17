@@ -262,6 +262,13 @@ def passiveSynRetry (a : Agreed) (p : List Event) (x : Rx) : Bool :=
     f.syn && !f.ack && !f.fin && !f.rst && !f.psh && !f.urg && x.seg.data.isEmpty &&
     (peerSyn p).any (fun syn => syn.seg.header.seq == x.seg.header.seq)
 
+/-- `x` occupies no sequence space and was processed under the zero-window
+allowance (RFC 9293 §3.10.7.4 first check): it is not acceptable, so a reply
+is owed, and only its ACK field was used. -/
+def zeroWindowEmptyAck (x : Rx) : Bool :=
+  x.d.action == .process && x.d.verdict == .outsideWindow &&
+    x.seg.data.isEmpty && !x.seg.header.flags.fin
+
 /-- Whether an arrival `x` after the connection log `p` enters a pacing-eligible
 invalid-ACK or challenge-ACK check under `LocalConfig.invalidAckPaceMs` (Linux
 `tcp_invalid_ratelimit`):
@@ -269,6 +276,8 @@ invalid-ACK or challenge-ACK check under `LocalConfig.invalidAckPaceMs` (Linux
 - PAWS-rejected or out-of-window segment without zero-window allowance that
   occupies no sequence space, or any `<SYN>` in a synchronized non-TIME-WAIT
   state (Linux `syn_challenge`),
+- segment processed under the zero-window allowance that occupies no sequence
+  space (`zeroWindowEmptyAck`),
 - acceptable `<SYN>` challenge attempt outside passive-open SYN-RECEIVED
   (RFC 5961 §4.2),
 - unacceptable `<ACK>` outside `[SND.UNA - MAX.SND.WND, SND.NXT]` once our SYN
@@ -284,7 +293,8 @@ def invalidAckPaceEligible (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
   let s := x.seg
   let f := s.header.flags
   if !(ph == .synReceived || ph == .synchronized) then false
-  else if x.d.action == .process || x.d.action == .reopen || x.d.action == .replyRst then false
+  else if x.d.action == .process then zeroWindowEmptyAck x
+  else if x.d.action == .reopen || x.d.action == .replyRst then false
   else if f.rst then
     if !rstEchoAccepted cfg a p x then false
     else cfg.rfc5961Rst && s.header.seq != x.d.rcvNxt &&
@@ -483,7 +493,9 @@ def ActionOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (
            relistens a p = false ∧ ChallengeOk cfg x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ f.syn = false ∧
            (s.header.seq = x.d.rcvNxt ∨ (f.ack = true ∧ s.header.seq = x.d.rcvNxt + 1)) ∧
-           SyncedActionOk cfg a p x x.d.action))
+           SyncedActionOk cfg a p x x.d.action ∧
+           -- Its reply is owed unless the pacing withholds it.
+           (zeroWindowEmptyAck x = true → x.d.throttled = invalidAckPaced cfg a p x.t)))
 
 /-- `ActionOk` reads the network only for its IP version (MMS_S, `pathLimit`). -/
 theorem actionOk_iff_of_version {n₁ n₂ : Network} (h : n₁.version = n₂.version)

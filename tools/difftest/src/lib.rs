@@ -46,6 +46,9 @@ pub mod scenarios;
 pub mod sendcases;
 pub mod stack;
 pub mod suite;
+pub mod tcp_late_read;
+pub mod udp_close;
+pub mod udp_short;
 pub mod vm;
 pub mod wire;
 
@@ -75,15 +78,9 @@ pub mod ours {
         .udp_ports(UdpPortSource::new(of(7)))
     }
 
-    /// The interface, configured for the largest device MTU a scenario
-    /// draws (9000): its arenas take every MTU the difftest runs.
-    type Interface = net::iface::InterfaceOf<
-        { net::iface::reassembly_arena(9000) },
-        { net::iface::message_arena(9000) },
-    >;
-
-    /// The network on that interface, its UDP sockets able to acquire an
-    /// IPv4 address (for the DHCP client).
+    /// The network, for the largest device MTU a scenario draws (9000): its
+    /// arenas take every MTU the difftest runs. Its UDP sockets may acquire
+    /// an IPv4 address (for the DHCP client).
     type HostNet = net::Net<
         net::iface::OwnedTcp,
         net::iface::OwnedUdp<true>,

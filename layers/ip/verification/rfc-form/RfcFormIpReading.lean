@@ -218,12 +218,12 @@ def ipHostChoices : Whole.Choices where
   transportValidatedPmtu := true
   pmtuLowerOnly6 := true
 
-/-- A call of `layers/ip`'s own API: a `GET_MAXSIZES` query (RFC 1122 3.4,
-`Ip::max_sizes4`), or a transport's report of a path it validated
-(`Ip::path_too_big`). -/
+/-- An input command recorded at IP's upper boundary. The interface sends the
+one-way acquisition setting; transports query sizes or report a validated path. -/
 inductive IpCall where
   | maxSizes (q : U32 × U32 × U8)
   | pathTooBig (t : fictionet_interface_datagrams.TooBig)
+  | acquiring (enabled : Bool)
 
 /-- The answer to an `IpCall`: the sizes, or that the report was taken. -/
 inductive IpAnswer where
@@ -579,6 +579,7 @@ def ipReading :
             .handBack (ipWire pu.datagram.packet.val) (ipCastOf pu.datagram.link) .noPort
     | .call (.maxSizes q) => .maxSizes ⟨false, natBytes 4 q.1.val, natBytes 4 q.2.1.val, q.2.2.val⟩
     | .call (.pathTooBig t) => .pathTooBig (ipReportOf t)
+    | .call (.acquiring enabled) => .setAcquiring4 enabled
   up := fun t u =>
     match t, u with
     | .record (.Upward (.Transport pr d)), .upward (.transport pr' r) =>

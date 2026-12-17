@@ -663,6 +663,8 @@ theorem arrive_reset_step_records
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row')
     (hnow' : row'.now.val ≤ s'.clock.val)
+    (keeps : TcpLayerTopCloseRowEnd.ResetKeeps row row')
+    (queued : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
@@ -699,7 +701,9 @@ theorem arrive_reset_step_records
     (congrArg (·.edge) hrecv_edge) (congrArg (·.next) hrecv_edge)
     hring_recv hring_send hrx_st htx_st hearly_rows hsacked_rows hearly_len hsacked_len
     hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes (hflight := hflight)
-  exact ⟨hRel', hAt', hOT', arrive_reset_recordsStep hs'_cnt hs'_other hslot hs'_at hstate hStepWit⟩
+  exact ⟨hRel', hAt', hOT', arrive_reset_recordsStep hs'_cnt hs'_other hslot hs'_at hstate hgen hStepWit
+    (TcpLayerTopCloseRowEnd.rowEnd_of_accepted_reset hR hRows hslot hft hcs_nm hmatch0 hrst queued
+      keeps hgen)⟩
 
 end CoreSteps
 

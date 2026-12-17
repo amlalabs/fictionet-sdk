@@ -214,7 +214,8 @@ theorem failed_records
   obtain ⟨old, slot, rfl⟩ := (slots i row).mp present
   by_cases matched : old.incarnation.wait_v6 = token
   · rw [TcpEffect.failIfWaiting, ite_eq_left matched, ← failureFields_row]
-    have prior := before i old slot
+    refine ⟨?_, (before.ends i old slot).of_kept rfl rfl rfl rfl id rfl⟩
+    have prior := before.records i old slot
     refine prior.of_kept (fun _ _ records => ?_) (fun deadline => deadline) (fun retry =>
       TcpLayerSizeRefusal.RowRetry.sendFields retry (failureFields old))
     obtain ⟨recovery, reads, path, sack⟩ := records

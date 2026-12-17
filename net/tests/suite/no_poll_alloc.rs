@@ -39,11 +39,7 @@ fn make_net<'a>(
     .build_in(memory.arenas(), dev, Instant::from_millis(0))
     .unwrap();
     if let Some(ip) = addr {
-        net.iface_mut()
-            .update_ip_addrs(|a| {
-                a.push(IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap())
-                    .unwrap();
-            })
+        net.set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap()])
             .unwrap();
     }
     net
@@ -217,9 +213,7 @@ fn ordinary_udp_bootstrap_exchange_allocates_nothing() {
             metadata.endpoint().addr,
             IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)
         );
-        server_net
-            .iface_mut()
-            .learn_neighbour4(offered_ip, client_mac);
+        server_net.learn_neighbour4(offered_ip, client_mac);
         server_net
             .udp_mut(&server)
             .send_to(b"offer", (IpAddress::Ipv4(offered_ip), 68))

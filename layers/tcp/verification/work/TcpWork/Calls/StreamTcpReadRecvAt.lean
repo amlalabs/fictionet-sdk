@@ -1,4 +1,4 @@
-import FictionetLayerTcpCounted.stream_read_empty_at
+import FictionetLayerTcpCounted.stream_copy_prefix
 import TcpWork.Calls.StreamCopyPrefix
 
 /-! # The work of `stream.Tcp.read_recv_at`

@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.user_CallError
+import FictionetLayerTcp.Groups.tcp_error_of
 
 /-! # `Tcp::host_abort`, the one place proofs read it
 

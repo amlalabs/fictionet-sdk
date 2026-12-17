@@ -361,7 +361,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
       clockAtMax oldClock quietAtClock far unaLimit textBound noAck noRst synSet
       (zeroAt nativeClock true)
       geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
-      (((baseRecords at_ row slot).last inc last).2.1.syn_sent state).stamps_off
+      (((baseRecords.records at_ row slot).last inc last).2.1.syn_sent state).stamps_off
   have sameReply : reply' = reply := by cases ok_inj (replyRun.symm.trans resetRun); rfl
   have endMatch : ends = row.ends :=
     ok_inj (endRead.symm.trans (ends_of_eq_row_ends reverseNetwork sourceEq.symm destEq.symm))

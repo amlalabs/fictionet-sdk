@@ -1,5 +1,5 @@
 //! The interface's settings, addresses and routes (`Config`, `IpAddrs`,
-//! `Route`, `RouteList`, `Routes`).
+//! `Route`, `RouteList`).
 
 #![deny(
     clippy::indexing_slicing,
@@ -13,7 +13,7 @@
     clippy::string_slice
 )]
 
-use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, PortSource};
+use fictionet_core::{CookieKey, IsnKey, PortSource};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, Route4, Route6};
 use fictionet_layer_link::Sources;
 use fictionet_stack::Routing;
@@ -25,111 +25,24 @@ use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 /// The most addresses an interface holds, as smoltcp's default.
 pub const IFACE_MAX_ADDR_COUNT: usize = fictionet_stack::IFACE_MAX_ADDR_COUNT;
 
-/// An interface's settings.
-///
-/// Each consumer of randomness has its own entropy source, moved into it
-/// alone: TCP's ISN key, TCP's ephemeral ports, Neighbor Discovery's
-/// times, duplicate address detection's nonces, the `DHCPv4` client and DNS.
-/// No secret is a function of a value another consumer publishes. Each host
-/// needs its own sources, kept secret. A simulation stays reproducible by
-/// giving each its own seed.
+/// An interface's settings, from [`Config`](crate::Config).
 #[derive(Debug)]
-#[non_exhaustive]
 pub struct Config {
     /// The hardware address.
     pub hardware_addr: HardwareAddress,
     /// The longest frame the interface takes, link header included and the
-    /// Ethernet FCS left out; longer frames are dropped. Defaults to no
-    /// limit beyond the protocol's own.
+    /// Ethernet FCS left out; longer frames are dropped.
     pub receive_limit: usize,
     /// The key of TCP's initial sequence numbers (RFC 6528).
     pub isn_key: IsnKey,
-    /// The secret key of TCP's SYN cookies (RFC 4987 section 3.6), separate
-    /// from [`Config::isn_key`]. `None` (the default): no cookies, and a SYN
-    /// to a port with no socket in LISTEN is reset. See
-    /// [`Config::with_cookie_key`].
+    /// The secret key of TCP's SYN cookies (RFC 4987 section 3.6). `None`:
+    /// no cookies.
     pub cookie_key: Option<CookieKey>,
     /// The source of TCP's ephemeral ports (RFC 6056).
     pub ports: PortSource,
     /// The sources of Neighbor Discovery's random times (RFC 4861) and of
     /// duplicate address detection's nonces (RFC 7527).
     pub link_sources: Sources,
-    /// The source of the `DHCPv4` client's transaction ids and jitter
-    /// (RFC 2131).
-    pub dhcp: DhcpSource,
-    /// The source of DNS query ids and source ports (RFC 5452 section 9.2).
-    pub dns: DnsSource,
-}
-
-impl Config {
-    /// Settings with `hardware_addr` and the entropy sources given. The
-    /// caller draws each one separately from its platform's randomness
-    /// (32 secret random octets each); none may be derived from another.
-    /// The stack reads no randomness of its own: the caller gives it all.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use fictionet_net::iface::{
-    ///     Config, DadSource, DhcpSource, DnsSource, IsnKey, LinkSources, NdSource, PortSource,
-    /// };
-    /// use fictionet_net::wire::HardwareAddress;
-    ///
-    /// // Each source is 32 secret octets the caller draws from its
-    /// // platform's randomness, separately for each. Fixed here, so the
-    /// // example repeats.
-    /// let config = Config::new(
-    ///     HardwareAddress::Ip,
-    ///     IsnKey::new([1; 32]),
-    ///     PortSource::new([2; 32]),
-    ///     LinkSources {
-    ///         nd: NdSource::new([3; 32]),
-    ///         dad: DadSource::new([6; 32]),
-    ///     },
-    ///     DhcpSource::new([4; 32]),
-    ///     DnsSource::new([5; 32]),
-    /// );
-    /// assert_eq!(config.hardware_addr, HardwareAddress::Ip);
-    /// ```
-    #[must_use]
-    pub const fn new(
-        hardware_addr: HardwareAddress,
-        isn_key: IsnKey,
-        ports: PortSource,
-        link_sources: Sources,
-        dhcp: DhcpSource,
-        dns: DnsSource,
-    ) -> Self {
-        Self {
-            hardware_addr,
-            receive_limit: usize::MAX,
-            isn_key,
-            cookie_key: None,
-            ports,
-            link_sources,
-            dhcp,
-            dns,
-        }
-    }
-
-    /// Turns on TCP SYN cookies with `key`, drawn from the platform's
-    /// randomness separately from every other source.
-    ///
-    /// A port then stays open between `listen` calls: a SYN that finds no
-    /// socket in LISTEN, on a port and address where a connection a socket
-    /// accepted is still open (TIME-WAIT included), gets a SYN,ACK with a
-    /// cookie, window 0 and only an MSS option, and takes no socket. The
-    /// client's next segment after a socket listens is seated in it; until
-    /// then the client's segments are dropped without a reply. A cookie is
-    /// good for 60 to 120 s. A SYN for a pair in TIME-WAIT gets no cookie.
-    /// A client that waits for the server to speak first is seated only if
-    /// a socket is in LISTEN when its ACK arrives. The module docs of
-    /// [`crate::iface`] list every limit.
-    #[must_use]
-    pub const fn with_cookie_key(mut self, key: CookieKey) -> Self {
-        self.cookie_key = Some(key);
-        self
-    }
 }
 
 /// The interface's addresses: a fixed list, as smoltcp's `heapless::Vec`.
@@ -161,21 +74,6 @@ impl IpAddrs {
         self.view[self.len] = cidr;
         self.len = self.len.saturating_add(1);
         Ok(())
-    }
-
-    /// Removes every address.
-    pub const fn clear(&mut self) {
-        *self = Self::new();
-    }
-
-    /// Removes and gives the last address.
-    #[allow(clippy::indexing_slicing)]
-    pub const fn pop(&mut self) -> Option<IpCidr> {
-        if self.len == 0 || self.len > IFACE_MAX_ADDR_COUNT {
-            return None;
-        }
-        self.len = self.len.saturating_sub(1);
-        Some(self.view[self.len])
     }
 
     /// Packs configured IPv4 and IPv6 addresses into fixed CIDR arrays for
@@ -224,14 +122,6 @@ impl core::ops::Deref for IpAddrs {
     fn deref(&self) -> &[IpCidr] {
         let len = self.len.min(self.view.len());
         self.view.get(..len).unwrap_or(&[])
-    }
-}
-
-impl core::ops::DerefMut for IpAddrs {
-    #[inline]
-    fn deref_mut(&mut self) -> &mut [IpCidr] {
-        let len = self.len.min(self.view.len());
-        self.view.get_mut(..len).unwrap_or(&mut [])
     }
 }
 
@@ -302,7 +192,7 @@ pub struct RouteList {
 }
 
 impl RouteList {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             len: 0,
             view: [Route::new_ipv4_gateway(Ipv4Address::UNSPECIFIED); IFACE_MAX_ROUTE_COUNT],
@@ -323,36 +213,6 @@ impl RouteList {
         self.len = self.len.saturating_add(1);
         Ok(())
     }
-
-    /// Removes and gives the route at `at`, moving the ones after it down;
-    /// `None`, with nothing removed, when `at` is past the end.
-    pub fn remove(&mut self, at: usize) -> Option<Route> {
-        if at >= self.len {
-            return None;
-        }
-        let &route = self.view.get(at)?;
-        let end = self.len.min(self.view.len());
-        if let Some(tail) = self.view.get_mut(at..end) {
-            tail.rotate_left(1);
-        }
-        self.len = self.len.saturating_sub(1);
-        Some(route)
-    }
-
-    /// Removes every route.
-    pub const fn clear(&mut self) {
-        self.len = 0;
-    }
-
-    /// Removes and gives the last route.
-    #[allow(clippy::indexing_slicing)]
-    pub const fn pop(&mut self) -> Option<Route> {
-        if self.len == 0 || self.len > IFACE_MAX_ROUTE_COUNT {
-            return None;
-        }
-        self.len = self.len.saturating_sub(1);
-        Some(self.view[self.len])
-    }
 }
 
 impl core::ops::Deref for RouteList {
@@ -364,118 +224,11 @@ impl core::ops::Deref for RouteList {
     }
 }
 
-impl core::ops::DerefMut for RouteList {
-    #[inline]
-    fn deref_mut(&mut self) -> &mut [Route] {
-        let len = self.len.min(self.view.len());
-        self.view.get_mut(..len).unwrap_or(&mut [])
-    }
-}
-
-/// The routing table, as smoltcp's: the default routes and the routes to
-/// other prefixes, searched by longest prefix and only until each expires.
-#[derive(Debug, Clone, Copy)]
-pub struct Routes {
-    pub(crate) storage: RouteList,
-    pub(crate) changed: bool,
-}
-
-impl Default for Routes {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// The route table is full.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RouteTableFull;
 
-impl core::fmt::Display for RouteTableFull {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("route table is full")
-    }
-}
-
-impl core::error::Error for RouteTableFull {}
-
-impl Routes {
-    /// An empty table.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            storage: RouteList::new(),
-            changed: false,
-        }
-    }
-
-    /// Changes the routes with `f`.
-    pub fn update<F: FnOnce(&mut RouteList)>(&mut self, f: F) {
-        f(&mut self.storage);
-        self.changed = true;
-    }
-
-    /// Sets the IPv4 default route through `gateway`; gives the one it
-    /// replaces.
-    ///
-    /// # Errors
-    ///
-    /// When the table is full.
-    pub fn add_default_ipv4_route(
-        &mut self,
-        gateway: Ipv4Address,
-    ) -> Result<Option<Route>, RouteTableFull> {
-        let old = self.remove_default_ipv4_route();
-        self.changed = true;
-        match self.storage.push(Route::new_ipv4_gateway(gateway)) {
-            Ok(()) => Ok(old),
-            Err(_) => Err(RouteTableFull),
-        }
-    }
-
-    /// Sets the IPv6 default route through `gateway`; gives the one it
-    /// replaces.
-    ///
-    /// # Errors
-    ///
-    /// When the table is full.
-    pub fn add_default_ipv6_route(
-        &mut self,
-        gateway: Ipv6Address,
-    ) -> Result<Option<Route>, RouteTableFull> {
-        let old = self.remove_default_ipv6_route();
-        self.changed = true;
-        match self.storage.push(Route::new_ipv6_gateway(gateway)) {
-            Ok(()) => Ok(old),
-            Err(_) => Err(RouteTableFull),
-        }
-    }
-
-    /// The IPv4 default route, if any.
-    #[must_use]
-    pub fn get_default_ipv4_route(&self) -> Option<Route> {
-        self.storage.iter().find(|r| r.is_ipv4_gateway()).copied()
-    }
-
-    /// The IPv6 default route, if any.
-    #[must_use]
-    pub fn get_default_ipv6_route(&self) -> Option<Route> {
-        self.storage.iter().find(|r| r.is_ipv6_gateway()).copied()
-    }
-
-    /// Removes the IPv4 default route; gives it.
-    pub fn remove_default_ipv4_route(&mut self) -> Option<Route> {
-        let at = self.storage.iter().position(Route::is_ipv4_gateway)?;
-        self.changed = true;
-        self.storage.remove(at)
-    }
-
-    /// Removes the IPv6 default route; gives it.
-    pub fn remove_default_ipv6_route(&mut self) -> Option<Route> {
-        let at = self.storage.iter().position(Route::is_ipv6_gateway)?;
-        self.changed = true;
-        self.storage.remove(at)
-    }
-
+impl RouteList {
     /// The routes as [`Stack::configure`] takes them. A default route that
     /// never expires and goes through a router other than one of `own`'s
     /// addresses is IP's default gateway (the first of each family); every
@@ -488,7 +241,7 @@ impl Routes {
     /// [`Stack::configure`]: fictionet_stack::Stack::configure
     pub(crate) fn routing(&self, own: &[IpCidr]) -> Routing {
         let mut routing = Routing::NONE;
-        for route in self.storage.iter() {
+        for route in self.iter() {
             let held = own.iter().any(|c| c.address() == route.via_router);
             let expires_at = match route.expires_at {
                 Some(t) => micros_to_ms(t.total_micros()).saturating_add(1),

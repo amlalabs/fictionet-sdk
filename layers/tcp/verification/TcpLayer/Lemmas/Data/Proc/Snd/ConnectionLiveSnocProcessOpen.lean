@@ -183,7 +183,7 @@ theorem ended_and_owed_snoc_process_open (a : Agreed) (p : List Event) (x : Rx)
 zero-window allowance of RFC 9293 section 3.10.7.4 first check: the ACK is
 processed, the text and FIN are not taken) owes the ACK of section 3.8.6.1
 (`demandedReply`): the owed replies gain `.ack RCV.NXT`, after the ones
-already owed. -/
+already owed, unless the pacing withheld it (`Rx.replyWithheld`). -/
 theorem ended_and_owed_snoc_process_outside (a : Agreed) (p : List Event) (x : Rx)
     (hact : x.d.action = .process)
     (hverd : x.d.verdict = .outsideWindow)
@@ -192,7 +192,8 @@ theorem ended_and_owed_snoc_process_outside (a : Agreed) (p : List Event) (x : R
     ended (p ++ [.received x]) = false ∧
     awaitingRstClose (p ++ [.received x]) = false ∧
     pendingAbort a (p ++ [.received x]) = false ∧
-    owedReplies a (p ++ [.received x]) = owedReplies a p ++ [.ack x.d.rcvNxt] := by
+    owedReplies a (p ++ [.received x]) =
+      owedReplies a p ++ (if x.replyWithheld then [] else [.ack x.d.rcvNxt]) := by
   refine ⟨?_, ?_, ?_, ?_⟩
   · unfold ended at hnot_ended ⊢
     rw [withPrefix_snoc, List.any_append, List.any_cons, List.any_nil]
@@ -204,9 +205,10 @@ theorem ended_and_owed_snoc_process_outside (a : Agreed) (p : List Event) (x : R
   · unfold owedReplies
     rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     change TcpProtoSpec.owedStep a (owedReplies a p) (p, .received x) =
-      owedReplies a p ++ [.ack x.d.rcvNxt]
+      owedReplies a p ++ (if x.replyWithheld then [] else [.ack x.d.rcvNxt])
     unfold TcpProtoSpec.owedStep demandedReply
-    simp [hact, hph, hverd, settleOwed_of_phase, queueDemand_ordinary]
+    cases withheld : x.replyWithheld <;>
+      simp [hact, hph, hverd, withheld, settleOwed_of_phase, queueDemand_ordinary]
 
 theorem state_flags_snoc_process_open_nofin (a : Agreed) (p : List Event) (x : Rx)
     (hno_syn : x.seg.header.flags.syn = false)

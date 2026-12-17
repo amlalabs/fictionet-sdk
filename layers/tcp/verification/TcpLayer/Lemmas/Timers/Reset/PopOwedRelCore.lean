@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -181,12 +182,16 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
       subst e
       cases owned.1
     · simpa only [HostChallengeThrottleOk, hhost_eq] using challenge_fin
-    · have prefixPath := pathLimitOk_prefix (l := l) (d := [ev] ++ ext) (by simpa [List.append_assoc] using path_fin)
-      have joined := pathLimitOk_append prefixPath (d := ev' :: ext) (by
+    · have prefixPath := pathAndReceiveOk_prefix (l := l) (d := [ev] ++ ext) (by simpa [List.append_assoc] using path_fin)
+      have joined := pathAndReceiveOk_append prefixPath (d := ev' :: ext) (by
         intro e mem
         rcases List.mem_cons.mp mem with rfl | tail
         · exact CallsEv.sizeQuiet_of_below_nil hown'.1
-        · exact CallsEv.sizeQuiet_of_below_nil (hex_own e tail).1)
+        · exact CallsEv.sizeQuiet_of_below_nil (hex_own e tail).1) (by
+        intro e mem
+        rcases List.mem_cons.mp mem with rfl | tail
+        · exact CallsEv.receiveQuiet_of_above_nil hown'.2
+        · exact CallsEv.receiveQuiet_of_above_nil (hex_own e tail).2)
       exact joined
 
 variable {M Bf Rn Rw Ow : Type}
@@ -525,7 +530,8 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
     (hrec_back : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
-        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l)) :
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
+    (quiet : ev.receiveQuiet = true := by rfl) :
     let s'' : Tcp M Bf Rn Rw Ow :=
       { stepped s now with
         owed_start := a, owed_len := d,
@@ -698,6 +704,7 @@ theorem pop_owed_rel_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h'
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
+      (fun x hx => by rw [List.mem_singleton.mp hx]; exact quiet)
   exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.no_wire_close, hsame.symm ▸ hRel.no_rtt_cleared,
     hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime⟩

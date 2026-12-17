@@ -675,7 +675,8 @@ theorem recordsInv_of_closeStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   intro i r' slot
   obtain ⟨r, slot0, hb⟩ := TcpLayerTopCloseFrame.slot_back hs slot
   obtain ⟨x, rfl, hx, -⟩ := TcpLayerTopCloseFrame.bumped_cases hb
-  exact lastRecords_of_bump x hx (hold i r slot0)
+  exact ⟨lastRecords_of_bump x hx (hold.records i r slot0),
+    (hold.ends i r slot0).of_kept rfl rfl rfl rfl id rfl⟩
 
 end
 

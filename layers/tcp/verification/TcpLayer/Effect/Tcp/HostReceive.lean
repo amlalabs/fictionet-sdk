@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.user_Receive
+import FictionetLayerTcp.Groups.user_Conn_receive_end
 
 /-! # `Tcp::host_receive`, the one place proofs read it
 
@@ -28,24 +28,27 @@ theorem Tcp.host_receive_eq
           fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
           { self with rows := t })
       | some row =>
-        let current ← conn.Conn.matches_name
-          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row «name».generation
-        if current then
+        let b ←
+          conn.Conn.matches_name
+            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+            «name».generation
+        if b
+        then
           let i ← if now > row.now
                     then ok now
                     else ok row.now
-          let r ←
-            user.Conn.receive
+          let o1 ←
+            user.Conn.receive_refusal
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               { row with now := i }
-          match r with
-          | user.Receive.Ready =>
+          match o1 with
+          | none =>
             let n ←
               if count < row.recv_buffer.len
               then ok count
@@ -60,15 +63,10 @@ theorem Tcp.host_receive_eq
             let t := row_mut_back (some row1)
             ok (fictionet_interface_streams.tcp.TcpHostAnswer.Received n,
               { self with rows := t })
-          | user.Receive.Closing =>
+          | some e =>
+            let te ← tcp_error_of e
             let t := row_mut_back (some { row with now := i })
-            ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-              fictionet_interface_streams.tcp.TcpError.ConnectionClosing,
-              { self with rows := t })
-          | user.Receive.DoesNotExist =>
-            let t := row_mut_back (some { row with now := i })
-            ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-              fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
+            ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
               { self with rows := t })
         else
           let t := row_mut_back o

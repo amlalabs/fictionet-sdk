@@ -30,28 +30,15 @@ def stream.Tcp.named
   | none => _root_.Counted.C.pure none
   | some row =>
     let b ←
-      match row.incarnation.state with
-      | conn.State.Closed => _root_.Counted.C.pure true
-      | conn.State.Listen => _root_.Counted.C.pure false
-      | conn.State.SynSent => _root_.Counted.C.pure false
-      | conn.State.SynReceived => _root_.Counted.C.pure false
-      | conn.State.Established => _root_.Counted.C.pure false
-      | conn.State.FinWait1 => _root_.Counted.C.pure false
-      | conn.State.FinWait2 => _root_.Counted.C.pure false
-      | conn.State.CloseWait => _root_.Counted.C.pure false
-      | conn.State.Closing => _root_.Counted.C.pure false
-      | conn.State.LastAck => _root_.Counted.C.pure false
-      | conn.State.TimeWait => _root_.Counted.C.pure false
-    let b1 ←
       conn.Conn.matches_name
         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
         slot.generation
-    if b || (¬ b1)
-    then _root_.Counted.C.pure none
-    else _root_.Counted.C.pure o
+    if b
+    then _root_.Counted.C.pure o
+    else _root_.Counted.C.pure none
 
 theorem stream.Tcp.named.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

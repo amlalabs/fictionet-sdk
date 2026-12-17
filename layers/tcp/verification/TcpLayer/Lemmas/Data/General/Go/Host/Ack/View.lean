@@ -78,7 +78,7 @@ open TcpLayerTopDataRunsMem (inBoard boardSeqs)
 /-- The fields of a row that the `Go` tail after the ACK check never writes. -/
 def ackView {B E : Type} (x : conn.Conn B E) :=
   ((x.sacked, x.send_buffer), x.send, x.ack_delay_ms, (x.challenge, x.settings.challenge_limit), x.congestion, x.cc, x.ends, x.tx_base_sum,
-    x.tx_max_len, x.rtt_config, x.timers.persist, x.timers.time_wait, x.incarnation.tw_at_far, x.state, x.ecn.timer_hold, x.orphaned, x.settings.fin_timeout_ms)
+    x.tx_max_len, x.rtt_config, x.timers.persist, x.timers.time_wait, x.incarnation.tw_at_far, x.state, x.ecn.timer_hold, (x.orphaned, x.incarnation.ended), x.settings.fin_timeout_ms)
 
 /-- The established pre-FIN receive tail keeps the ACK view, RTT state,
 clock, retransmission deadline, Karn marker, timestamp agreement, ISN and owed resend. -/
@@ -218,14 +218,12 @@ theorem go_slice_ack_view_with_retransmit {B E : Type}
     have resend : c6.incarnation.resend = c5.incarnation.resend := by rw [heq]
     dsimp only [view]
     rw [base, rtt, now, retransmit, state, karn, stamps, isn, resend]
-  obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-    have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-    cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
-    · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
-  have v7 : view { c6 with incarnation.ack_owed := ao, owes := ow } = view c6 := rfl
-  have retained : view { c6 with incarnation.ack_owed := ao, owes := ow } = view c2 := by
+  have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+  obtain ⟨ao, at_, ow, rfl⟩ := go_tail_any_row htail htailZ hcl6
+  have v7 : view { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } = view c6 := rfl
+  have retained : view { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } = view c2 := by
     rw [v7, v6, v5, v4, v3]
   obtain ⟨base, rest⟩ := Prod.mk.inj retained
   obtain ⟨rtt, rest⟩ := Prod.mk.inj rest

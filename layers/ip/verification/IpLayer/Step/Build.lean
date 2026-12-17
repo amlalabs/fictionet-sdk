@@ -332,6 +332,8 @@ theorem ip_build_spec
     (congrArg (fun (arena, _, _, _, _) => arena) stable).trans (by rw [hostEq, rH.outEq]; rfl)
   have keptArena6 : ip4.host.pmtu6 = wH.pmtu6Back wH.pmtu6Filled :=
     (congrArg (fun (_, arena, _, _, _) => arena) stable).trans (by rw [hostEq, rH.outEq]; rfl)
+  have keptFlag4 : ip4.host.has_pmtu4 = false :=
+    (congrArg (fun (_, _, _, learned, _) => learned) stable).trans (by rw [hostEq, rH.outEq]; rfl)
   have keptFlag6 : ip4.host.has_pmtu6 = false :=
     (congrArg (fun (_, _, _, _, learned) => learned) stable).trans (by rw [hostEq, rH.outEq]; rfl)
   obtain ⟨read4, back4, law4⟩ := hlaws.lawP4.fields_at arenas.path_mtu4
@@ -345,8 +347,9 @@ theorem ip_build_spec
   simp only [Result.ok.injEq, Prod.mk.injEq] at hmutCache4 hmutCache6
   obtain ⟨slice4, write4⟩ := hmutCache4
   obtain ⟨slice6, write6⟩ := hmutCache6
-  obtain ⟨cache4Init, fill4, size4⟩ := slice_fill_len PathMtu4.Insts.CoreCloneClone
-    (fun _ => rfl) cache4 NO_PMTU4
+  obtain ⟨cache4Init, fill4, size4, empty4⟩ := ok_of_spec
+    (core.slice.Slice.fill.spec PathMtu4.Insts.CoreCloneClone cache4 NO_PMTU4
+      (by change (ok NO_PMTU4 : Result PathMtu4) ⦃ e => e = NO_PMTU4 ⦄; simp))
   obtain ⟨cache6Init, fill6, size6, empty6⟩ := ok_of_spec
     (core.slice.Slice.fill.spec Pmtu6.Insts.CoreCloneClone cache6 NO_PMTU6
       (by change (ok NO_PMTU6 : Result Pmtu6) ⦃ e => e = NO_PMTU6 ⦄; simp))
@@ -363,21 +366,8 @@ theorem ip_build_spec
     post3.reasm_eq.trans (post2.reasm_eq.trans (post1.reasm_eq.trans post0.reasm_eq))
   -- `Ip.configured` sets the payload limits
   obtain ⟨wC, rC⟩ := (IpEffect.configured_effect mem { ip4 with host := { ip4.host with six } } _).mp configured
-  obtain ⟨prior4, configuredBack4, configured4⟩ := hlaws.lawP4.fields_at ip4.host.pmtu4
-  have configuredArena := rC.cacheMut.symm.trans configured4.mut_eq
-  simp only [Result.ok.injEq, Prod.mk.injEq] at configuredArena
-  obtain ⟨configuredRead, configuredWrite⟩ := configuredArena
-  have priorSize : prior4.length = cache4.length := by
-    have same := configured4.ref_eq
-    rw [keptArena4, law4.back_ref cache4Init size4, Result.ok.injEq] at same
-    rw [← same, size4]
-  obtain ⟨cleared4, clear4, clearedSize, empty4⟩ := ok_of_spec
-    (core.slice.Slice.fill.spec PathMtu4.Insts.CoreCloneClone prior4 NO_PMTU4
-      (by change (ok NO_PMTU4 : Result PathMtu4) ⦃ e => e = NO_PMTU4 ⦄; simp))
-  have clearedEq := rC.cacheFill
-  rw [configuredRead, clear4, Result.ok.injEq] at clearedEq
   obtain ⟨m6, hm6, hm6v⟩ :=
-    IpLayerPmtu.host_mtu6_spec mem (IpEffect.clearedHost ip4.host (wC.back wC.cleared))
+    IpLayerPmtu.host_mtu6_spec mem (IpEffect.clearedHost ip4.host)
   have hmtu6 : wC.mtu6.val = config.mtu.val := by
     have hcall := rC.mtu6Call.symm.trans hm6
     rw [Result.ok.injEq] at hcall
@@ -412,7 +402,7 @@ theorem ip_build_spec
     hostOf_groups_congr config addrs4.val addrs6.val g4' groups4.val g6' groups6.val hg4'_any hg6'_any
   have hcfgOk : ConfigOk config addrs4.val addrs6.val g4' g6' :=
     { mtu_ge := hmtu_lo, mtu_le := hmtu_hi, hop_limit_pos := hhop_pos,
-      reassembly_timeout_pos := hto_pos, any_ip_off := hany, addrs4_ok := hv4_ok,
+      reassembly_timeout_pos := hto_pos, addrs4_ok := hv4_ok,
       addrs6_ok := hv6_ok, groups4_ok := fun g hg => hgrp4_ok g ((mem_of_any_eq hg4'_any g).mp hg),
       groups6_ok := fun g hg => hgrp6_ok g ((mem_of_any_eq hg6'_any g).mp hg) }
   -- The reassembly table holds nothing
@@ -542,10 +532,10 @@ theorem ip_build_spec
           exact tableOk_none _ _
       pmtu4 := by
         simp only [initialWholeState]
-        refine ⟨cleared4, ?_, ?_, ?_, ?_⟩
-        · refine ⟨?_, ?_, by simp, ?_⟩
-          · rw [configuredWrite, ← clearedEq]; exact configured4.back_ref _ clearedSize
-          · rw [keptCounts, clearedSize, priorSize]; have := roomCache4; scalar_tac
+        refine ⟨cache4Init, ?_, ?_, ?_, ?_⟩
+        · refine ⟨?_, ?_, by simp [keptFlag4], ?_⟩
+          · rw [keptArena4]; exact law4.back_ref _ size4
+          · rw [keptCounts, size4]; have := roomCache4; scalar_tac
           · intro _ row present
             have inArena := List.mem_of_mem_take present
             rw [empty4, List.mem_replicate] at inArena

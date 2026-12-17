@@ -141,7 +141,8 @@ def IsPhase1Arrival (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- **Phase 2 (`Data`):**
 Synchronized non-FIN arrivals (`IsPhase2Arrival`: fast RX path + slow RX path,
-window/PAWS/SACK/ECN/Reno/NewReno/CUBIC) plus `Send` and `Receive` in `host_call`. -/
+window/PAWS/SACK/ECN/Reno/NewReno/CUBIC) plus `Send` in `host_call`. `Receive` is taken apart
+(`TcpLayerTopJoin.ReceiveMeets`): it reads the names the host gave. -/
 structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
@@ -153,10 +154,6 @@ structure Phase2Data (mem : memory.Memory M Bf Rn Rw Ow)
       (urgent : Bool) (data : Slice U8),
     TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     CallObl mem laws config key cookieKey deviceMtu s l h now (.SendWritten nm count urgent, data)
-  call_receive : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
-      (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-    CallObl mem laws config key cookieKey deviceMtu s l h now (.ReceiveRead nm count, data)
 
 /-- **Phase 3 (`Close`):**
 Closing-state & incoming-`<FIN>` arrivals (`IsPhase3Arrival`), `Close`,

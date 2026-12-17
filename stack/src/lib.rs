@@ -27,7 +27,7 @@ use fictionet_layer_ip::{
     Config as IpConfig, FREE, HEADER4, Ip, Limits as IpLimits, Memory as IpMemory, Message,
     NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
     PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
-    SLOTS, Slot, data_in, reassembly_bytes, reassembly_data,
+    SLOTS, Slot, Version, data_in, reassembly_bytes, reassembly_data,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -553,7 +553,10 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cold]
     #[inline(never)]
     pub fn set_any_ip(&mut self, any_ip: bool) {
-        self.ip.host.config.any_ip = any_ip;
+        let host = &mut self.ip.host;
+        host.config.any_ip = any_ip;
+        host.revalidate_owed(self.last_now, Version::V4);
+        host.revalidate_owed(self.last_now, Version::V6);
         self.copied();
     }
 
@@ -594,9 +597,14 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
 
     /// Applies IPv4/IPv6 interface addresses, default gateways and static
     /// routes to the link and IP layers at the stack's current monotonic
-    /// clock (`last_now`). Returns `false` and changes nothing if a host may
-    /// not hold the addresses (IP's rule, `Ip::addrs_valid`: RFC 1122
-    /// section 3.2.1.3, RFC 4291 sections 2.5 and 2.7).
+    /// clock (`last_now`), as the difference from what they hold: an address
+    /// held already keeps its state, a new IPv6 one is tested first, one left
+    /// out is withdrawn. A learned path MTU stays; a learned Redirect stays
+    /// while it stands (`Host::keep_redirect4`); an owed ICMP message stays
+    /// while the host may send from its source, by its new next hop
+    /// (`Host::revalidate_owed`). Returns `false` and changes nothing if a
+    /// host may not hold the addresses (IP's rule, `Ip::addrs_valid`: RFC
+    /// 1122 section 3.2.1.3, RFC 4291 sections 2.5 and 2.7).
     #[cold]
     #[inline(never)]
     #[must_use]
@@ -615,6 +623,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             return false;
         }
         let host = &mut self.ip.host;
+        let redirect = host.take_redirect4(now);
         host.v4_len = 0;
         let link = &mut self.link;
         while link.addresses_len > 0 {
@@ -640,20 +649,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         }
         link.set_ipv4_broadcasts(&broadcasts[..broadcast_count]);
 
-        let mut j = 0;
-        while j < len6 {
-            link.request(
-                now,
-                AddressRequest::Install {
-                    address: addrs6[j].address,
-                    anycast: false,
-                    preferred_lifetime: None,
-                    valid_lifetime: None,
-                },
-            );
-            j += 1;
-        }
-
+        // The addresses left out go first, so the new ones find their
+        // places. One the link holds already keeps its state, its test not
+        // started over.
         let mut at = 0;
         while at < link.nd.own_len {
             let held = link.nd.own[at].address;
@@ -663,9 +661,27 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 link.request(now, AddressRequest::Withdraw(held));
             }
         }
+        let mut j = 0;
+        while j < len6 {
+            let address = addrs6[j].address;
+            if link.nd.own_place(address) == link.nd.own_len {
+                link.request(
+                    now,
+                    AddressRequest::Install {
+                        address,
+                        anycast: false,
+                        preferred_lifetime: None,
+                        valid_lifetime: None,
+                    },
+                );
+            }
+            j += 1;
+        }
         host.config.gateway4 = routing.gateway4;
         install_routes(host, routing);
         self.ip.configured();
+        self.ip.host.keep_redirect4(now, redirect);
+        self.ip.host.revalidate_owed(now, Version::V4);
         self.ip.configure6(now, &addrs6[..len6], routing.gateway6);
         self.copied();
         self.sync_link_due();

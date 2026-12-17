@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
+import TcpLayer.Lemmas.Data.General.Rx.PacedLog
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.SynRecvGoProcRowOk.TailAndAlive
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -118,7 +120,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     (hawaits : awaitsAt nm (toHostLog (l ++ r)) = awaitsAt nm (toHostLog l))
     -- the fields still named
     (named : SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) nm c'
-      (procInc inc (.received x m :: es))) :
+      (procInc inc (.received x m :: es)))
+    (hclock : c.now.val < seq.FAR.val)
+    (hxp : x.d.throttled = rxReplyPaced c seg .process := by rfl) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) nm c' (procInc inc (.received x m :: es)) := by
   obtain ⟨port, bound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
   have hnu : ∀ e ∈ Entry.received x m :: es, ∀ t c0, e ≠ Entry.user t c0 := by
@@ -152,7 +156,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     hxt hes
   obtain ⟨hallow, hackunack⟩ := synRecv_go_ack_fields (l' := l ++ r) (nm' := nm) (x := x) (m := m)
     state wf hm hfin0 hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes
-    hgo hrun hact hes
+    hgo hrun hph hxseg hact hacc hes hxp
   obtain ⟨hrxurg, hrxfloor⟩ := synRecv_go_urgent_fields (l' := l ++ r) (nm' := nm) (m := m)
     state wf hm hph hfin0 hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept
     hbytes hgo hrun hxseg hurgp hact hnxt hes hest1
@@ -163,6 +167,10 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     have := k.una_gt; have := congrArg UScalar.val k.iss; have := congrArg UScalar.val hui
     exact ⟨by omega, k.una_le⟩
   have hft : HasFourTuple c.state := by rw [hst]; trivial
+  have withheldEq := TcpLayerTopHandshakeSynRecvGoTail.withheld_eq hxseg hact hacc hxp hverd
+  have hreply := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_reply state wf hlo hwnd hseg hrst hsyn
+    hack hverd hgo hrun (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> nofun)
+    (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> nofun)
   obtain ⟨-, hu1, -⟩ := synRecv_go_una_max k hui hsynmax
   have hlen := synRecv_go_send_len state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack
     hverd hrfin hnoKept hbytes hgo hrun (by unfold textStart; omega)
@@ -188,8 +196,8 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       cases p <;> try exact (hp (by decide)).elim
       case repair => exact k.repair
       case probeAt => exact hProbeAt
-      case recvColdInvalidAck => exact k.invalid_ack_at
       case orphaned => exact k.orphaned
+      case ended => exact (k.ended hm.release_orphaned.2).trans hm.release_orphaned.2.symm
       case listenerPort => exact port) ⟨rfl, rfl⟩
     [] (fun _ h => absurd h List.not_mem_nil) [] (fun _ h => absurd h List.not_mem_nil)
     true (fun _ => hacked) ?_
@@ -201,6 +209,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | release_orphaned =>
     exact TcpLayerTopFrame.release_orphaned_kept (l := l) (nm := nm) hm.release_orphaned
       (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu k.orphaned
+      ((k.ended hm.release_orphaned.2).trans hm.release_orphaned.2.symm)
   | orphan_release =>
     intro _ _ fin released
     have notTw : c.state ≠ .TimeWait := by rw [hst]; exact conn.State.noConfusion
@@ -265,7 +274,17 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | urgent_sync => exact hurgent
   | alive_sync => exact halive
   | ack_allowance_sync => exact hallow
-  | ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
+  | ack_owed_read =>
+    exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc_of (deviceMtu := deviceMtu) (l := l ++ r) (nm := nm) (before := c)
+      inc x m es hes hm.ack_owed_read hft (by rw [hst]; nofun)
+      (fun withheld noAck => by
+        cases owed : (owedReplies inc.agreed inc.proto).any Reply.isAck with
+        | false => rfl
+        | true =>
+          rw [synRecv_go_owed_ack_kept hph hact (Or.inr withheld)
+            (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes) owed] at noAck
+          cases noAck)
+      (fun withheld => (hreply.2 ((withheldEq).symm.trans withheld)).ack_owed)
   | ack_timer_unacked => exact hackunack
   | syn_probe_unanswered => exact logf.syn_probe_unanswered
   | tw_una_max => exact logf.tw_una_max
@@ -325,12 +344,14 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     have edge : c.recv.edge.val < seq.LIMIT.val := by omega
     obtain ⟨-, c3, c4, c5, c6, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin, run6, -,
       hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
         hlo (nxtEdge.trans_lt edge) hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn
         hack hverd hrfin hbytes hgo hrun h2 h2recv (fun _ => h2cms)
     have hc'early : c'.early = c6.early ∧ c'.recv_cold.early_last = c6.recv_cold.early_last ∧
         keptPeerFin c' = keptPeerFin c6 := by
-      rcases hfinal with ⟨_, _, _, e⟩ | ⟨_, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl, rfl⟩
+      rw [TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal]; exact ⟨rfl, rfl, rfl⟩
     have hnss : c.state ≠ .SynSent := by rw [hst]; exact nofun
     obtain ⟨rs1, hrs1, -, -, hkeptf, -, hsa, -⟩ := hm.rcv_sync hft hnss
     exact TcpLayerTopDataGeneralGoEarlyLast.earlyLastNewest_of_text (bufLaw laws) (runsLaw laws)
@@ -350,9 +371,13 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
         (procInc inc (.received x m :: es)).proto with
       | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
-    rw [hproto, TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x hact
-      (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h), k.invalid_ack_at]
-    exact hm.invalid_ack_sync hft rb' k'
+    rw [hproto, TcpLayerTopInv.invalidAckAt_append_nonReceived _ _ _ (proj es)
+      (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)]
+    refine invalidAckSync_snoc_received_proto (fun _ => hm.invalid_ack_sync hft) hft hclock hxt
+      (fun rb' key' => ?_) rb' k'
+    rw [TcpLayerPacedLog.eligible_process (Or.inl hph) hact, hreply.1,
+      TcpLayerTopHandshakeSynRecvGoTail.empty_eq hxseg hact hacc hverd]
+    rfl
   | stream_closed =>
     -- before the arrival the log was never established, so it holds no congestion state
     -- (`CongestionRecordsOk`); the reaction logs at most its first congestion record
@@ -636,7 +661,9 @@ theorem synRecv_go_procRowOk
     (fields : SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
       (procInc inc (.received x m :: es)))
-    (hecn_hold_clock : EcnHoldClock c' s'.clock) :
+    (hecn_hold_clock : EcnHoldClock c' s'.clock)
+    (hclock : c.now.val < seq.FAR.val)
+    (hxp : x.d.throttled = rxReplyPaced c seg .process := by rfl) :
     ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
       (procInc inc (.received x m :: es)) := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
@@ -651,7 +678,7 @@ theorem synRecv_go_procRowOk
     exact synRecv_go_rowMatchesInc htr state wf hm hkarn0 env hph hui hfin0 hshift old_smb old_reads
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
-      hrwnd hq htsv hinv hinw hxt hurgp hes hone hwire hnpo hawaits fields
+      hrwnd hq htsv hinv hinw hxt hurgp hes hone hwire hnpo hawaits fields hclock hxp
   obtain ⟨t_rto, t_persist, t_wake_p, t_tw, t_utv, t_idle_pos, t_idle_exact, t_wake, t_from_tw,
     t_kam, t_utm, t_iff, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, t_ps⟩ :=
     TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses (clk' := s'.clock) state wf
@@ -713,8 +740,15 @@ theorem synRecv_go_procRowOk
       timers_wake_eq := t_wake
       owed_conn_replies := fun hne => by
         have hverd0 := hverd
-        rcases hverd0 with h0 | ⟨h0, -, -⟩
-        · rcases old_owed (synRecv_go_owed_ne hph hact (hacc.trans h0) hes hne) with ready | held
+        have settled : (x.d.verdict = .accept ∨ x.replyWithheld = true) ∨
+            (rxVerd c seg = .outsideWindow ∧ x.replyWithheld = false) := by
+          rcases hverd0 with h0 | ⟨h0, -, -⟩
+          · exact Or.inl (Or.inl (hacc.trans h0))
+          · cases withheld : x.replyWithheld
+            · exact Or.inr ⟨h0, rfl⟩
+            · exact Or.inl (Or.inr rfl)
+        rcases settled with h0 | ⟨h0, answered⟩
+        · rcases old_owed (synRecv_go_owed_ne hph hact h0 hes hne) with ready | held
           · exact Or.inl (r_ready ready)
           · -- a held SYN,ACK has gone, so the acknowledgment of our SYN ends its debt: nothing
             -- is owed after the arrival
@@ -732,7 +766,7 @@ theorem synRecv_go_procRowOk
               (nm' := slotRecordId at_ c) (m := m) (es := es) state wf hm hui hshift hlo hwnd
               hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hes
             have hest := synRecv_go_established k hph hui (by rw [hxseg]; exact hsyn) hes hsnd'
-            exact hne (synRecv_go_owed_nil_of_sent hph hact (hacc.trans h0) hes hest sent held.1)
+            exact hne (synRecv_go_owed_nil_of_sent hph hact h0 hes hest sent held.1)
         · have hrej : rxPawsRej c seg = false := by
             cases h1 : rxPawsRej c seg
             · rfl
@@ -741,7 +775,8 @@ theorem synRecv_go_procRowOk
             cases h1 : rxInWin c seg
             · rfl
             · simp [rxVerd, hrej, h1] at h0
-          exact Or.inl (Or.inl (outsideOwes hout).2)
+          exact Or.inl (Or.inl (outsideOwes hout
+            ((TcpLayerTopHandshakeSynRecvGoTail.withheld_eq hxseg hact hacc hxp hverd).symm.trans answered)).2)
       active_open_syn_due := fun state next => Or.inl (r_syn_due state next)
       ack_deadline_armed := by rw [hid]; exact hreact
       unacked_rto_armed := fun t0 h => by

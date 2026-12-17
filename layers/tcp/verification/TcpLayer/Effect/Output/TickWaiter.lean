@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Alive.IdleDue
 import TcpLayer.Effect.Alive.KeepAliveDue
@@ -7,12 +8,13 @@ import TcpLayer.Effect.Arrive.ListenAgain
 import TcpLayer.Effect.Arrive.PassiveBackToListen
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.RefreshColdMask
+import TcpLayer.Effect.Conn.SendShut
 import TcpLayer.Effect.Output.BackoffWaitingFirst
 import TcpLayer.Effect.Output.Tick
 import TcpLayer.Effect.User.QueueActiveReset
 import TcpLayer.Effect.Output.RetransmitTimeout
 
-/-! The row's incarnation number and resolution marker survive a timer tick,
+/-! The row's generation, resolution marker and release survive a timer tick,
 including ticks that close the connection or return it to LISTEN. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -25,17 +27,14 @@ variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
-def waiter (row : conn.Conn B E) : Nat × U64 :=
-  (row.generation.val, row.incarnation.wait_v6)
-
 theorem close_row_waiter {row out : conn.Conn B E}
-    (run : arrive.Conn.close_row iR iM eR eM row = ok out) : waiter out = waiter row := by
+    (run : arrive.Conn.close_row iR iM eR eM row = ok out) : Keeps out row := by
   rw [close_row_eq] at run
   obtain rfl := Library.ok_inj run
-  rfl
+  keeps_row
 
 private theorem queue_active_reset_waiter {row out : conn.Conn B E}
-    (run : user.Conn.queue_active_reset iR iM eR eM row = ok out) : waiter out = waiter row := by
+    (run : user.Conn.queue_active_reset iR iM eR eM row = ok out) : Keeps out row := by
   rw [queue_active_reset_eq] at run
   simp only [lift, bind_ok] at run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
@@ -44,57 +43,62 @@ private theorem queue_active_reset_waiter {row out : conn.Conn B E}
   split at run
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj run
-    rfl
+    keeps_row
   · obtain rfl := Library.ok_inj run
-    rfl
+    keeps_row
 
 theorem arm_idle_waiter {row out : conn.Conn B E}
-    (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : waiter out = waiter row := by
+    (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : Keeps out row := by
   rw [arm_idle_eq] at run
   obtain rfl := Library.ok_inj run
-  rfl
+  keeps_row
 
 private theorem keep_alive_due_waiter {row : conn.Conn B E} {now : U64} {out : Bool × conn.Conn B E}
     (run : alive.Conn.keep_alive_due iR iM eR eM row now = ok out) :
-    waiter out.2 = waiter row := by
+    Keeps out.2 row := by
   cases (keep_alive_due_effect iR iM eR eM row now out).mp run with
   | abort _ _ _ queue delete =>
-    obtain ⟨_, _, _, _, _, _, _, _, close⟩ := (delete_timed_out_effect iR iM eR eM _ _ _).mp delete
+    obtain ⟨_, _, _, _, _, _, close⟩ := (delete_timed_out_effect iR iM eR eM _ _ _).mp delete
     have prior := queue_active_reset_waiter queue
     exact (close_row_waiter close).trans prior
-  | owed | owedAck | restart => rfl
+  | owed | owedAck | restart => keeps_row
 
 private theorem IdleDueRearm.waiter_eq {row : conn.Conn B E} {now : U64} {out : Bool × conn.Conn B E}
-    (run : IdleDueRearm iR iM eR eM row now out) : waiter out.2 = waiter row := by
+    (run : IdleDueRearm iR iM eR eM row now out) : Keeps out.2 row := by
   cases run with
   | keepAlive _ keep arm => exact (arm_idle_waiter arm).trans (keep_alive_due_waiter keep)
   | keepAliveClosed _ keep => exact keep_alive_due_waiter keep
   | noKeepAlive _ arm => exact arm_idle_waiter arm
 
 private theorem idle_due_waiter {row : conn.Conn B E} {now : U64} {out : Bool × conn.Conn B E}
-    (run : alive.Conn.idle_due iR iM eR eM row now = ok out) : waiter out.2 = waiter row := by
+    (run : alive.Conn.idle_due iR iM eR eM row now = ok out) : Keeps out.2 row := by
   cases (idle_due_effect iR iM eR eM row now out).mp run with
-  | quiet => rfl
+  | quiet => keeps_row
   | rearm _ _ _ _ arm | answered _ _ _ _ arm => exact arm.waiter_eq
-  | close _ _ _ _ _ _ _ _ _ close =>
+  | close _ _ _ _ _ _ _ _ close =>
     have kept := close_row_waiter close
     exact kept
 
 theorem refresh_cold_mask_waiter {row out : conn.Conn B E}
-    (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : waiter out = waiter row := by
+    (run : conn.Conn.refresh_cold_mask iR iM eR eM row = ok out) : Keeps out row := by
   obtain ⟨_, shaped⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM row
   obtain rfl := Library.ok_inj (run.symm.trans shaped)
-  rfl
+  keeps_row
 
 private theorem clear_limited_transmit_waiter {row out : conn.Conn B E}
-    (run : conn.Conn.clear_limited_transmit iR iM eR eM row = ok out) : waiter out = waiter row := by
+    (run : conn.Conn.clear_limited_transmit iR iM eR eM row = ok out) : Keeps out row := by
   rw [conn.Conn.clear_limited_transmit_eq] at run
   simp only [lift, bind_ok] at run
-  split at run <;> obtain rfl := Library.ok_inj run <;> rfl
+  split at run <;> obtain rfl := Library.ok_inj run <;> keeps_row
 
 theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
-    (run : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok out) :
-    waiter out = waiter row := by
+    (run : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok out)
+    (back : arrive.Conn.returns_to_listen iR iM eR eM row = ok true)
+    (live : row.incarnation.state ≠ .Closed) : Keeps out row := by
+  have noFin : row.incarnation.send.fin = .None := by
+    rw [TcpLayerReturnsToListen.returns_to_listen_eq] at back
+    exact ((TcpLayerReturnsToListen.returnsToListen_iff row).mp (Library.ok_inj back)).2
+  refine .of_unshut ?_ fun over => (over.resolve_left live).2 noFin
   cases (TcpLayerPassiveBackToListen.passive_back_to_listen_effect iR iM eR eM row out).mp run with
   | mk listen =>
     rw [listen_again_eq] at listen
@@ -104,14 +108,14 @@ theorem passive_back_to_listen_waiter {row out : conn.Conn B E}
 
 private theorem owe_keep_alive_waiter {row out : conn.Conn B E} {now : U64}
     (run : alive.Conn.owe_keep_alive iR iM eR eM row now = ok out) :
-    waiter out = waiter row := by
-  cases (owe_keep_alive_effect iR iM eR eM row now out).mp run <;> rfl
+    Keeps out row := by
+  cases (owe_keep_alive_effect iR iM eR eM row now out).mp run <;> keeps_row
 
 private theorem backoff_waiting_first_waiter {row out : conn.Conn B E} {now : U64} {syn : Bool}
     (run : output.Conn.backoff_waiting_first iR iM eR eM row now syn = ok out) :
-    waiter out = waiter row := by
+    Keeps out row := by
   cases (backoff_waiting_first_effect iR iM eR eM row now syn out).mp run with
-  | idle_off => rfl
+  | idle_off => keeps_row
   | idle_quiet _ _ _ arm _ =>
     have kept := arm_idle_waiter arm
     exact kept
@@ -121,12 +125,14 @@ private theorem backoff_waiting_first_waiter {row out : conn.Conn B E} {now : U6
 
 private theorem retransmit_timeout_waiter {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.retransmit_timeout iR iM eR eM row now = ok out) :
-    waiter out = waiter row := by
+    Keeps out row := by
   cases (TcpLayerRetransmitTimeout.retransmit_timeout_effect iR iM eR eM row now out).mp run with
-  | listen clear _ _ _ _ listen =>
+  | listen clear _ _ state back listen =>
     have prior := clear_limited_transmit_waiter clear
-    exact (passive_back_to_listen_waiter listen).trans prior
-  | close clear _ _ _ _ _ _ _ _ close =>
+    exact (passive_back_to_listen_waiter listen back (by
+      rw [show (TcpLayerRetransmitTimeout.advised _).incarnation.state = .SynReceived from state]
+      nofun)).trans prior
+  | close clear _ _ _ _ _ _ _ close =>
     have prior := clear_limited_transmit_waiter clear
     exact (close_row_waiter close).trans prior
   | waitingFirst clear _ _ _ backoff =>
@@ -137,9 +143,9 @@ private theorem retransmit_timeout_waiter {row out : conn.Conn B E} {now : U64}
     exact (refresh_cold_mask_waiter refresh).trans prior
 
 private theorem TickRetransRun.waiter_eq {row out : conn.Conn B E} {now : U64}
-    (run : TickRetransRun iR iM eR eM row now out) : waiter out = waiter row := by
+    (run : TickRetransRun iR iM eR eM row now out) : Keeps out row := by
   cases run with
-  | not_due => rfl
+  | not_due => keeps_row
   | timeout _ _ timeout => exact retransmit_timeout_waiter timeout
   | ecn_hold_none _ _ _ _ refresh | ecn_hold_deferred_wait _ _ _ _ _ refresh =>
     have kept := refresh_cold_mask_waiter refresh
@@ -150,14 +156,14 @@ private theorem TickRetransRun.waiter_eq {row out : conn.Conn B E} {now : U64}
 
 theorem tick_waiter {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.tick iR iM eR eM row now = ok out) :
-    waiter out = waiter row := by
+    Keeps out row := by
   cases tick_to_run iR iM eR eM run with
-  | quiet => rfl
+  | quiet => keeps_row
   | time_wait_close _ _ close =>
     have kept := close_row_waiter close
     exact kept
   | fin_wait_2_deleted _ _ _ delete =>
-    rw [discard_and_close_eq] at delete
+    rw [flush_and_close_eq] at delete
     have kept := close_row_waiter delete
     exact kept
   | idle_closed _ _ _ idle => exact idle_due_waiter idle

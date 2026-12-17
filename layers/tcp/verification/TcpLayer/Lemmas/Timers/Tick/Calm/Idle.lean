@@ -146,6 +146,7 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   timers_time_wait : row'.timers.time_wait = row.timers.time_wait
   tw_at_far : row'.tw_at_far = row.tw_at_far
   orphaned : row'.orphaned = row.orphaned
+  ended : row'.incarnation.ended = row.incarnation.ended
   congestion : row'.congestion = row.congestion
   rtt : row'.rtt = row.rtt
   rtt_config : row'.rtt_config = row.rtt_config
@@ -205,6 +206,7 @@ theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
         timers_time_wait := rfl
         tw_at_far := rfl
         orphaned := rfl
+        ended := rfl
         congestion := rfl
         rtt := rfl
         rtt_config := rfl

@@ -6,7 +6,9 @@ public import FictionetProtoIp.Groups.icmp_NextHopMtu
 public import FictionetProtoIp.Groups.ipv4_Header
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v4_is_icmp_error
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
@@ -102,5 +104,45 @@ def v4.report
             h.source) error s
         else ok { host with limit4 := l }
   else ok host
+
+/-- [fictionet_layer_ip::v4::refused]:
+    Source: 'layers/ip/src/v4.rs'
+    Visibility: public -/
+def v4.refused
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (host : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
+  (cast : fictionet_interface_packets.LinkCast) (p : Slice Std.U8)
+  (why : Refused) :
+  Result (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  := do
+  let o ← v4.taken p
+  match o with
+  | none => ok host
+  | some h =>
+    if h.protocol = v4.ICMP
+    then ok host
+    else
+      let code ←
+        match why with
+        | Refused.Protocol => ok 2#u8
+        | Refused.Port => ok 3#u8
+      let s ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+          { «end» := h.total_len }
+      v4.report memoryMemoryInst host now cast h s
+        (fictionet_proto_ip.icmp.Message.V4DestinationUnreachable code
+        fictionet_proto_ip.icmp.NextHopMtu.Unused)
 
 end fictionet_layer_ip

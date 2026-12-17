@@ -45,7 +45,8 @@ inductive TcpReportPrefix
       (tail : TcpReportPrefix tcp udp now turn holder mid rest out) :
       TcpReportPrefix tcp udp now turn holder s (notice :: rest) out
 
-private theorem pair_pulls_tcp_report
+/-- A TCP report is the next answer of the pair, before any UDP pull. -/
+theorem pair_pulls_tcp_report
     (tcp : fictionet_layer_tcp.memory.Memory T B G C O)
     (udp : fictionet_layer_udp.memory.Memory X U P D A) (now : U64) (turn holder : layer.Turn)
     {s : upper.Transports T X B G C O U P D A} {next : fictionet_layer_tcp.Tcp T B G C O} {notice : TcpNotice}

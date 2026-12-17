@@ -159,9 +159,9 @@ theorem synAck_text_ack_allowance_sync {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
-    (hunack : row.recv.unacknowledged.val ≤ 1) :
+    (hunack : row.recv.unacknowledged.val ≤ 1) (answered : x.replyWithheld = false) :
     Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
-  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, ackAllowance_snoc_rx]
+  simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, ackAllowance_snoc_rx _ _ _ answered]
   intro _ _
   refine ⟨?_, fun h => (by cases h), fun _ => Or.inl ?_⟩
   · split <;> omega

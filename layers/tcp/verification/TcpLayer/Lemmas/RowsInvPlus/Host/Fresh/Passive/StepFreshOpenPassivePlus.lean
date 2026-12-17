@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Handshake.Open.Unended
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -207,7 +209,7 @@ theorem step_fresh_open_passive_plus
       by rw [hrep_eq]; exact H.kept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append H.kept.allowed.2.2.2.2.1 (by simp [ev]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append H.kept.allowed.2.2.2.2.2.2 (by simp [ev, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      pathAndReceiveOk_append H.kept.allowed.2.2.2.2.2.2 (by simp [ev, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append]
       simp [ev, he, tg, xs, CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below, tookBelow]
@@ -322,8 +324,9 @@ theorem step_fresh_open_passive_plus
       simp [aw, hr'_bnd, hba_eq, la]
     case release_orphaned =>
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-      intro h
-      simp [releasedIn, hinc_log] at h
+      refine ⟨fun given => ?_, (TcpLayerTopHandshakeOpenMtu.open_passive_unended hop).1⟩
+      rw [show releasedIn inc.log = false by simp [releasedIn, hinc_log]] at given
+      cases given
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
@@ -373,7 +376,7 @@ theorem step_fresh_open_passive_plus
   have hRec' : RecordsInv deviceMtu laws s' cs' := fun j rj hsj => by
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj0⟩
     · simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte]
-      exact LastRecords.of_listen hr'_st
+      exact ⟨LastRecords.of_listen hr'_st, .of_listen hr'_st⟩
     · simp only [cs', hslot_ne_nm j rj hja hsj0, ↓reduceIte]
       exact hRec j rj hsj0
   have hht_le' : ∀ e ∈ toHostLog (l ++ [ev]), ∀ ta, e.time = some ta → ta ≤ r.latest (l ++ [ev]) := by
@@ -403,9 +406,11 @@ theorem step_fresh_open_passive_plus
       gen_mono := fun j g' hmem => by
         rw [hnames_eq, List.mem_append, List.mem_singleton] at hmem
         rcases hmem with hold | heq
-        · have := hrows.gen_mono j g' hold; show g'.val ≤ g.val; omega
+        · have := hrows.gen_mono j g' hold; show 0 < g'.val ∧ g'.val ≤ g.val; omega
         · have hinj := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-          exact (congrArg (·.val) (hinj.trans hr'_gen)).le
+          have same : g'.val = g.val := congrArg (·.val) (hinj.trans hr'_gen)
+          show 0 < g'.val ∧ g'.val ≤ g.val
+          omega
       rows := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact

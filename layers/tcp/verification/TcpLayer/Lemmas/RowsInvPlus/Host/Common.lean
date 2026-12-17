@@ -303,7 +303,8 @@ theorem callOblPlus_of_refused_rowsEquiv
     (heff : eff.val = max s.clock.val (callTime now))
     (hcall : (tcpHostApi mem).call s now (c, data) = ok ((.Refused te, []), s'))
     (heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s' { s with clock := eff })
-    (hmatch : tcpErrorMatches te err) :
+    (hmatch : tcpErrorMatches te err)
+    (other : ∀ nm n, c ≠ .ReceiveRead nm n := by intro _ _ h; cases h) :
     CallOblPlus mem laws config key cookieKey deviceMtu s l h now (c, data) := by
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data))
@@ -321,6 +322,14 @@ theorem callOblPlus_of_refused_rowsEquiv
     (by simp [ev, CallsEv.above, tookAbove, ask])
     hup_ev
     (by simp [ev, CallsEv.down, downs])
+    (by
+      cases c with
+      | ReceiveRead nm n => exact (other nm n rfl).elim
+      | Set nm setting =>
+        show CallsEv.receiveQuiet (.hostRefused t (.call (tcpNameId nm) (tcpSettingAsk setting)) err) = true
+        unfold tcpSettingAsk
+        split <;> first | rfl | (split <;> rfl)
+      | _ => rfl)
   have hRel' := TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv heq hRel1
   have hsame : toHostLog (l ++ [ev]) = toHostLog l := by rw [toHostLog_append]; simp [toHostLog, ev]
   have hclk : s.clock.val ≤ s'.clock.val := by

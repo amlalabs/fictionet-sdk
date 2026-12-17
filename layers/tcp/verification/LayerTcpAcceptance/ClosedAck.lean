@@ -24,14 +24,15 @@ def closedAckBelow : TcpProtoSpec.HostCalls.CallsBelow fictionet_interface_datag
 
 theorem closed_ack_not_finished {Secret : Type} {cfgOf : Secret → TcpProtoSpec.LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : TcpProtoSpec.EndpointConfig}
+    {settled : Nat → Nat → Prop}
     (l : List (TcpProtoSpec.HostCalls.CallsEv fictionet_interface_datagrams.IcmpMessage))
     (hdown_nil : l.flatMap TcpProtoSpec.HostCalls.CallsEv.down = [])
     (hab_nil : l.flatMap TcpProtoSpec.HostCalls.CallsEv.above = [])
     (hbel_one : l.flatMap TcpProtoSpec.HostCalls.CallsEv.below = [closedAckBelow])
     (hat : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm
-      cfg).At 0 l)
+      cfg none settled).At 0 l)
     (hfin : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm
-      cfg).Finished l) : False := by
+      cfg none settled).Finished l) : False := by
   unfold closedAckBelow at hbel_one
   obtain ⟨pre, e, post, hsplit, hfe, hpre_bel, -⟩ := flatMap_singleton_exists hbel_one
   obtain ⟨⟨cs, hreads, -⟩, hq0, -⟩ := hfin

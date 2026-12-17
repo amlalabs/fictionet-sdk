@@ -654,7 +654,8 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
     (listens inc.log = true → ∃ p, row.listener_port = some p ∧
       awaitsAt nm (toHostLog l) = some ⟨boundToAddr row.bound, UInt16.ofNat p.val, none⟩) ∧
     (listens inc.log = false → row.listener_port = none)
-  | .release_orphaned => releasedIn inc.log = true → row.orphaned = true
+  | .release_orphaned => (releasedIn inc.log = true → row.orphaned = true) ∧
+      row.incarnation.ended = none
 
 /-- `RowMatchesInc` holds exactly when each of its fields holds. -/
 theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)

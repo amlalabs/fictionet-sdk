@@ -9,7 +9,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
-public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.user_Conn_open_passive_refusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

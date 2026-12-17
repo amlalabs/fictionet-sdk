@@ -87,7 +87,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Step.Close.Abort.Records.CallAbortPlus
 import TcpLayer.Step.Close.Call.Records.CallClosePlus
-import TcpLayer.Step.Data.Recv.CallReceivePlus
+import TcpLayer.Top.Join.ReceiveMeets
 import TcpLayer.Step.Data.Send.CallSendPlus
 import TcpLayer.Step.Handshake.ArrivalRoute
 import TcpLayer.Step.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvProcArmTakenPlusOfGo
@@ -734,7 +734,8 @@ theorem arriveMatchedLeaves_of_producers
             unicast).2 (@TcpLayerTopOpenGoRowRecords.openGoRowRecords cookieKey deviceMtu) }
 
 /-- Direct `MeetsRfc` composition over `TcpTopInvPlus` from ONLY
-`ArriveMatchedLeaves` and `Phase4TimersPlus` — requiring **ZERO `RecordsPreserved`**! -/
+`ArriveMatchedLeaves` and `Phase4TimersPlus` — requiring **ZERO `RecordsPreserved`**!
+For every call but RECEIVE, which reads the names the host gave (`TcpLayerTopJoin.ReceiveMeets`). -/
 theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -772,7 +773,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
              | c => do
                let (ans, s') ← Tcp.host_call mem s now c
                ok ((ans, []), s')
-           admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q } :
+           admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q ∧ ¬ TcpLayerTopJoin.IsReceive q } :
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
@@ -803,13 +804,13 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         rcases q with ⟨c, data⟩
         cases c with
         | OpenActive row la lp ra rp =>
-          exact TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data hadm hRel
+          exact TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data hadm.1 hRel
         | OpenPassive row lp bound =>
           exact TcpLayerTopRowsInvPlusHost.call_open_passive_plus now row lp bound data hRel
         | SendWritten nm count urgent =>
           exact TcpLayerTopDataSend.call_send_plus now nm count urgent data hRel
         | ReceiveRead nm count =>
-          exact TcpLayerTopDataRecv.call_receive_plus now nm count data hRel
+          exact (hadm.2 ⟨nm, count, rfl⟩).elim
         | Close nm =>
           exact TcpLayerTopCloseCall.call_close_plus now nm data hRel
         | Release nm =>

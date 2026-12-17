@@ -772,7 +772,7 @@ theorem plain_unsent_core
     row after s'.built s'.clock (hRows.cold_mask_sound at_ row hslot) hsent
   obtain ⟨_, cursor⟩ := TcpLayerTopTimersBurstSent.sent_cursor _ _ _ _ _ _ _ _ hsent
   have hRec'' : RecordsInv deviceMtu laws s'' cs' :=
-    recordsInv_after_unsent rfl hStep hrm' hRowsP.2 hcore_after hpm_eq hcm_eq
+    recordsInv_after_unsent rfl hStep hrm' hRowsP.2 ready0.live hcore_after hpm_eq hcm_eq
       hstepP.recovery_after hstepP.reads_after
       (by
         show row.incarnation.send.max.val ≤ after.incarnation.send.max.val
@@ -794,7 +794,7 @@ theorem plain_unsent_core
         have bounds := hCR_e.slot_wf.connected hft_after
         TcpLayerPathRetry.RowRetry.after_emit_row hRows hslot hrm0
           (by
-            obtain ⟨_, reads, _, _⟩ := (hRowsP.2 at_ row hslot).last inc hlast_inc
+            obtain ⟨_, reads, _, _⟩ := (hRowsP.2.records at_ row hslot).last inc hlast_inc
             exact reads)
           C.plan.flags
           ready0 hfinOk0 hspan0 hsent

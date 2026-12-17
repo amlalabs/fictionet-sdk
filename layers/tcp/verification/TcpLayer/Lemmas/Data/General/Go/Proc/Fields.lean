@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.Ack.OwedReplies
 
 /-! # Fields of the advancing ACK's processed row (`TcpLayerTopDataGeneralGoProcFields`)
 
@@ -290,28 +291,14 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hiss_max : c.send.iss.val < c.send.max.val)
     (hact : x.d.action = .process) (hxv : x.d.verdict = rxVerd c x.seg)
     (hxn : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
-    (hes : ∀ e ∈ es, ReactEntry e) :
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hxp : x.d.throttled = TcpLayerTopDataGeneralRx.rxReplyPaced c x.seg .process := by rfl) :
     Fld.owed_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hphase : phase inc.agreed inc.proto = .synchronized := by
     rw [hm.phase_eq]; unfold rowPhase; rcases hest.1 with he | he <;> rw [he]
   -- accepted, the owed replies are kept; outside the window an ACK of RCV.NXT is owed
-  have howedAll : ∀ r ∈ TcpProtoSpec.owedReplies inc.agreed (inc.proto ++ [.received x]),
-      r ∈ TcpProtoSpec.owedReplies inc.agreed inc.proto ∨
-        (rxInWin c x.seg = false ∧ r = .ack x.d.rcvNxt) := by
-    rcases hverd with hacc | ⟨hout, -⟩
-    · obtain ⟨-, -, -, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open
-        inc.agreed inc.proto x hact (hxv.trans hacc) hphase hm.not_ended
-      intro r hr
-      rw [a4] at hr
-      exact Or.inl hr
-    · obtain ⟨-, -, -, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside
-        inc.agreed inc.proto x hact (hxv.trans hout) hphase hm.not_ended
-      intro r hr
-      rw [a4, List.mem_append, List.mem_singleton] at hr
-      rcases hr with hr | hr
-      · exact Or.inl hr
-      · exact Or.inr ⟨rxInWin_of_outside hout, hr⟩
+  have howedAll := TcpLayerOwedReplies.owed_processed (c := c) hphase hm.not_ended hact hxv hxp hverd
   obtain ⟨-, -, -, ⟨hmono, hcap, hedge'⟩, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail lwB lwE env hm
     hwf hruns hroom hle hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
   have harm : c.ack_owed = true → c'.ack_owed = true :=
@@ -323,12 +310,12 @@ theorem adv_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   rw [hagrI, TcpLayerTopDataGeneralGoAckObs.proto_procInc,
     TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws] at hr
-  rcases howedAll r hr with hr | ⟨hout, rfl⟩
+  rcases howedAll r hr with hr | ⟨hout, unpaced, rfl⟩
   swap
   · -- outside the window: the run owes the ACK, and the zero window keeps RCV.NXT
     have hao := (TcpLayerTopDataGeneralGo.go_slice_untaken_owed lwB lwE env hm hwf hruns hroom hle
       hedge hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd
-      hbytes hout).1
+      hbytes hout unpaced).1
     have hw0 : rxRcvWnd c = 0 := by
       rcases hverd with hacc | ⟨-, -, hw0, -⟩
       · rw [rxInWin_of_accept hacc] at hout; cases hout

@@ -18,12 +18,14 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Start.TcpNewInv
 import TcpLayer.Lemmas.Cookie.Tag
 import LayerDeferred
+import TcpLayer.Top.Join.NamesStart
+import TcpLayer.Top.Join.StrictMeets
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
-open TcpLayerTopInv TcpLayerTopStart
+open TcpLayerTopInv TcpLayerTopStart TcpLayerTopJoin
 
 set_option autoImplicit false
 
@@ -144,8 +146,10 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Given the 4 phase witnesses (`Phase1Handshake`, `Phase2Data`, `Phase3Close`,
 `Phase4Timers`), `Tcp` constructed by `Tcp.new`, given its cookie key and put
 on a device of IP MTU `deviceMtu` (`Tcp.set_device_mtu`), meets
-`TcpProtoSpec.HostCalls` (`tcpHostForm` at that MTU) in `Machines.Calls.MeetsRfc` with the exact `#stack_shape`
-Checks B1/B2/B3 & C1–C4 target statement! -/
+`TcpProtoSpec.HostCalls` (`tcpHostFormStrict` at that MTU: no name the host still holds is refused a
+RECEIVE) in `Machines.Calls.MeetsRfc` with the exact `#stack_shape`
+Checks B1/B2/B3 & C1–C4 target statement! RECEIVE is a premise of its own (`receive`), over the
+phases' relation with the names the host gave (`WithNames`). -/
 theorem tcp_meets_rfc_of_phases
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -169,7 +173,11 @@ theorem tcp_meets_rfc_of_phases
     (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
     (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
     (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
-    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu) :
+    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+    (receive : ReceiveMeets mem config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+      (WithNames mem (fun _ _ => False)
+        (TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu))
+      (TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)) :
     ∃ Rel,
       Rel s₂ [] [] ∧
       MeetsRfc
@@ -197,7 +205,7 @@ theorem tcp_meets_rfc_of_phases
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
-        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+        (TcpProtoSpec.HostCalls.tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
@@ -206,9 +214,12 @@ theorem tcp_meets_rfc_of_phases
         (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) := by
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  refine ⟨TcpTopRel mem laws config key cookieKey deviceMtu, (TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
-    start cookieKey deviceMtu installed s₂ onDevice range).toRel, ?_⟩
-  refine
+  refine ⟨WithNames mem (fun _ _ => False) (TcpTopRel mem laws config key cookieKey deviceMtu),
+    ⟨(TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
+      start cookieKey deviceMtu installed s₂ onDevice range).toRel,
+      .of_new hRows start installed onDevice⟩, ?_⟩
+  refine meets_strict (laws := laws) (admits := fun _ _ => True) id (fun _ _ _ _ still => still) ?_ receive
+  exact
     { kept := fun hRel => hRel.kept
       arrive := fun {s l h} now b hRel v6ev => by
         have hObl : ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
@@ -222,13 +233,13 @@ theorem tcp_meets_rfc_of_phases
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
         · obtain ⟨hdone, howes, hctl, hrest⟩ := h2
           exact ⟨a, s', ha, hh, Or.inr ⟨hdone, howes, hctl, hrest⟩⟩
-      call := fun now q _ hRel => by
+      call := fun now q admitted hRel => by
         rcases q with ⟨c, data⟩
         cases c with
         | OpenActive row la lp ra rp => exact p1.call_open_active now row la lp ra rp data hRel
         | OpenPassive row lp bound => exact p1.call_open_passive now row lp bound data hRel
         | SendWritten nm count urgent => exact p2.call_send now nm count urgent data hRel
-        | ReceiveRead nm count => exact p2.call_receive now nm count data hRel
+        | ReceiveRead nm count => exact (admitted.2 ⟨nm, count, rfl⟩).elim
         | Close nm => exact p3.call_close now nm data hRel
         | Release nm => exact p3.call_release now nm data hRel
         | Abort nm => exact p3.call_abort now nm data hRel

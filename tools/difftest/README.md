@@ -162,7 +162,15 @@ DNS clients are not built.
   set, each with different Linux settings. Only failing rows are printed.
 - `net`: UDP both ways (with fragments that reassemble to 1500 octets), UDP to
   a closed port (ICMP port unreachable), ICMP echo (with fragments), ARP and
-  ND toward a host that never answers (no flooding), the DHCP client against
+  ND toward a host that never answers (no flooding), a UDP socket closed
+  with a datagram waiting for its neighbor and its port bound again
+  (`udp-close`, Fictionet and Linux each on their own), a datagram read into
+  too short a buffer (`udp-short-buffer`: Linux cuts it short and loses the
+  rest, Fictionet refuses the read and keeps it, a difference on purpose,
+  since a call that fails changes nothing), a TCP connection read only
+  after both sides closed or after a reset (`tcp-read-after`: the octets
+  first; then Linux gives a reset once and 0 after it, Fictionet the same
+  end every time), the DHCP client against
   QEMU's user-mode DHCP server, and the DNS client through QEMU's DNS
   forwarder, judged by the response on the wire (needs network access).
 
@@ -196,8 +204,8 @@ DNS clients are not built.
   UDP must, must not or may deliver (RFC 768, 791, 1122, 4862, 5722,
   8200). What the scenario lets end otherwise (an abort, a forged RST, a
   hard ICMP error, a closed port, crossing SYNs, a user timeout under
-  loss, unread data at a CLOSE) is named with the RFC text that allows
-  it. A failure the run cannot attribute is put on the stack under test
+  loss) is named with the RFC text that allows it; octets acknowledged
+  and never given to the application have no such excuse (`acked-unread`). A failure the run cannot attribute is put on the stack under test
   when another stack against the same peer passes, and on the peer when
   every one fails or the peer broke a MUST; differences the RFC allows are
   listed by their rule. `--seed S --seeds 1` replays one seed with every

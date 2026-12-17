@@ -7,6 +7,8 @@ public import FictionetLayerUdpCounted.Udp_held_source
 public import FictionetLayerUdpCounted.Udp_refuse
 public import FictionetLayerUdpCounted.WaitV6
 public import FictionetLayerUdpCounted.fits
+public import FictionetLayerUdpCounted.same_family
+public import FictionetLayerUdpCounted.unspecified
 public import FictionetLayerUdpCounted.unspecified_source
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -66,19 +68,18 @@ def Udp.unsendable
     | none => _root_.Counted.C.pure (self, false, false, false)
     | some m =>
       counted_do
+      let fits1 ← fits_family m.remote m.len self.size4_max self.size6_max
       let b ← unspecified_source memoryMemoryInst m self.bootstrap
       let (b1, b2, b3) ←
         if b
-        then
-          counted_do
-          let fits1 ←
-            fits_family m.remote m.len self.size4_max self.size6_max
-          _root_.Counted.C.pure (false, false, fits1)
+        then _root_.Counted.C.pure (false, false, fits1)
         else
           counted_do
-          let b4 ← Udp.held_source memoryMemoryInst self m
-          let b5 ← Udp.awaits_source memoryMemoryInst self m
-          _root_.Counted.C.pure (b4, b5, false)
+          let b4 ← same_family m.local m.remote
+          let b5 ← unspecified m.local
+          let b6 ← Udp.held_source memoryMemoryInst self m
+          let b7 ← Udp.awaits_source memoryMemoryInst self m
+          _root_.Counted.C.pure (b6, b7, fits1 && (b4 && (¬ b5)))
       _root_.Counted.C.pure (self, b1, b2, b3)
   if waits
   then
@@ -163,8 +164,10 @@ theorem Udp.unsendable.up
   («at» : Std.Usize) (now : Std.U64)  :
     Up (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at» now) (Udp.unsendable memoryMemoryInst self «at» now) := by
   have := @fictionet_layer_udp.Counted.Udp.first_copy.up
-  have := @fictionet_layer_udp.Counted.unspecified_source.up
   have := @fictionet_layer_udp.Counted.fits_family.up
+  have := @fictionet_layer_udp.Counted.unspecified_source.up
+  have := @fictionet_layer_udp.Counted.same_family.up
+  have := @fictionet_layer_udp.Counted.unspecified.up
   have := @fictionet_layer_udp.Counted.Udp.held_source.up
   have := @fictionet_layer_udp.Counted.Udp.awaits_source.up
   have := @fictionet_layer_udp.Counted.Udp.deferred_chosen.up
@@ -181,8 +184,10 @@ theorem Udp.unsendable.down
   («at» : Std.Usize) (now : Std.U64)  :
     Down (fictionet_layer_udp.Udp.unsendable memoryMemoryInst self «at» now) (Udp.unsendable memoryMemoryInst self «at» now) := by
   have := @fictionet_layer_udp.Counted.Udp.first_copy.down
-  have := @fictionet_layer_udp.Counted.unspecified_source.down
   have := @fictionet_layer_udp.Counted.fits_family.down
+  have := @fictionet_layer_udp.Counted.unspecified_source.down
+  have := @fictionet_layer_udp.Counted.same_family.down
+  have := @fictionet_layer_udp.Counted.unspecified.down
   have := @fictionet_layer_udp.Counted.Udp.held_source.down
   have := @fictionet_layer_udp.Counted.Udp.awaits_source.down
   have := @fictionet_layer_udp.Counted.Udp.deferred_chosen.down

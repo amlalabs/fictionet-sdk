@@ -432,17 +432,19 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- The shared close path preserves the backing storage and the closed slot invariants. -/
+/-- The shared close path preserves the backing storage, the octets received in
+order and the closed slot invariants, whatever reason `ended` records. -/
 theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk now : U64} {ro ao : Bool} {at_ : Usize} {row row1 : conn.Conn Bf Rn}
-    {reports : conn.Reports}
+    {reports : conn.Reports} {ended : Option user.CallError}
     (reset : conn.Reset)
     (hold : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao at_ row)
     (live : HasFourTuple row.state)
     (rowEq : row1 = TcpLayerTopCloseSpec.closedRow (TcpEffect.discardedRow
-      { row with now := if row.now.val < now.val then now else row.now, reports := reports, reset := reset }
+      { row with
+        incarnation.ended := ended, now := if row.now.val < now.val then now else row.now,
+        reports := reports, reset := reset }
       { row.send_buffer with start := 0#usize, len := 0#usize }
-      { row.recv_buffer with start := 0#usize, len := 0#usize }
       { row.early with len := 0#usize, dropped := 0#u64 }
       { row.sacked with len := 0#usize, dropped := 0#u64 }))
     (clock : row1.now.val ≤ clk.val) :
@@ -460,7 +462,7 @@ theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (Ca
         (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]; exact Nat.zero_le _) (by rw [rowEq]; rfl)
         (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]))))
     (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
-    (by rw [rowEq]; exact ringWf_cleared hold.slot_wf.recv_ring)
+    (by rw [rowEq]; exact hold.slot_wf.recv_ring)
     (by rw [rowEq]; exact ringWf_cleared hold.slot_wf.send_ring)
     (by rw [rowEq]; exact runsInv_cleared _ _ _ _)
     (by rw [rowEq]; exact runsInv_cleared _ _ _ _)

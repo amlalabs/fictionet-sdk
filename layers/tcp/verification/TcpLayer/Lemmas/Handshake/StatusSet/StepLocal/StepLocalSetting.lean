@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpUniq
 import TcpLayer.Lemmas.Handshake.StatusSet.RowClausesOfSetting
 import FictionetLayerTcp
@@ -150,7 +151,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
         subst x
         exact fun eq => nomatch eq)
     · exact TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
-    · exact pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2
+    · exact pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2
         (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
   have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
@@ -200,7 +201,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
           cases p
           all_goals first
             | exact absurd (by decide) hp
-            | exact hnow_ge | exact hpres.state | exact hpres.ends | exact hpres.bound | exact hpres.listener_port | exact hpres.orphaned
+            | exact hnow_ge | exact hpres.state | exact hpres.ends | exact hpres.bound | exact hpres.listener_port | exact hpres.orphaned | exact hpres.ended
             | exact hpres.opened | exact congrArg conn.ReopenState.from_tw hpres.reopen
             | exact hpres.agreed | exact ⟨hwf.ecn_ece, hwf.ecn_cwr, hwf.ecn_red, hwf.ecn_th⟩
             | exact hpres.send_buffer | exact hpres.recv_buffer | exact hpres.early

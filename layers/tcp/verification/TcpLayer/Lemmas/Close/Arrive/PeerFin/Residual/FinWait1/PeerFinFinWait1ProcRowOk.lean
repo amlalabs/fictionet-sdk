@@ -143,6 +143,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.Bare
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -718,7 +719,8 @@ theorem peerFin_finWait1_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inr (Or.inl hfw1)) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks hgo hrun htaken (arv.ce && ecnOn c) [] samp
-  have hmatch' := peerFin_rowMatchesInc_arm (hsc := by
+  have hmatch' := peerFin_rowMatchesInc_arm (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
+      (hsc := by
       -- `stream_closed`: the pinned reaction (`sc_pin`) past our SYN; at SND.UNA = ISS the log
       -- has no congestion state (`sc_noCong_kept`)
       dsimp only

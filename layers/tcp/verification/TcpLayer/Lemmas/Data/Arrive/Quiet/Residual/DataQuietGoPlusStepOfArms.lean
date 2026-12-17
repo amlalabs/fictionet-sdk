@@ -1,4 +1,6 @@
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.DataQuietGoPlusStepOfArms.NoEceCut
+import TcpLayer.Lemmas.Data.General.Go.PacedSlice
+import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,6 +242,10 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
   have hunack := TcpLayerTopDataGeneralGoSameAck.go_slice_unack
     (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe
     (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+  have paced := TcpLayerGoPaced.paced_slice
+    (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe
+    (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
+    (x := x) rfl rfl rfl rfl rfl m (es := []) (fun _ h => by cases h)
   have hrtimer1 : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
@@ -257,6 +263,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
     TcpLayerTopDataGeneralGoSameAck.same_ack_ack_allowance_sync (x := x) hmatch0 hft
       (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
       (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]) rfl rfl hunack
+      (by have h := paced.withheld; rwa [show proj ([] : List (Entry Msg)) = [] from rfl, List.append_nil] at h)
   have hest1 : established (procInc inc [Entry.received x m]).agreed
       (procInc inc [Entry.received x m]).proto = true := by
     show established inc.agreed _ = true
@@ -390,7 +397,7 @@ theorem est_same_ack_third_procOut_from_row {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat
           (fun o ho => hkept o (by
             simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
             rcases ho with rfl | rfl | rfl <;> decide))
-          (TcpLayerTopFrame.ackOwedRead_of_received (p := inc.proto) (x := x) (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]))
+          (paced.ack_owed_read _ _ hmatch0.ack_owed_read)
       have hsc : Fld.stream_closed.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
@@ -563,8 +570,8 @@ theorem other_go_procOut_of_procRowOk
     show te ≤ c.now.val
     rw [hnow]; omega
   have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
-      inc.agreed (entries inc.log) x := by
-    constructor <;> intro impossible <;> cases impossible
+      inc.agreed (entries inc.log) x :=
+    TcpLayerPacedLog.challenge_process env.invalid_ack_sync env.clock_far rfl _ _
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     ⟨hingress, rfl, (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hR hRows inc.pair).mpr
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩

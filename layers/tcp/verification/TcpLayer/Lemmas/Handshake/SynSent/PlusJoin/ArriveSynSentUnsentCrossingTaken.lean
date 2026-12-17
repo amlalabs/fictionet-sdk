@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ArriveSynSentUnsentCrossingTaken.Rest
+import TcpLayer.Lemmas.Handshake.ReplyWithheld
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,7 +85,7 @@ theorem arrive_synSent_unsent_crossing_taken
   obtain ⟨maxIss, _, _, _⟩ := unsent_synSent_send_eqs rows slot state unsent
   obtain ⟨inc0, last0, matched0, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot fourRow
-  have fresh0 := ((baseRecords at_ row slot).last inc0 last0).2.1.syn_sent state
+  have fresh0 := ((baseRecords.records at_ row slot).last inc0 last0).2.1.syn_sent state
   obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
   obtain ⟨sg, segment, _, _, flags, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
@@ -141,7 +142,7 @@ theorem arrive_synSent_unsent_crossing_taken
     seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := ce)
       baseRel reads rows notBefore due slot state maxIss
       quietAtClock noAck noRst synSet hRed
-      (fun due inc hl => (((baseRecords at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
+      (fun due inc hl => (((baseRecords.records at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
         maxIss due).2.2.2.1)
       (by
         rw [nativeAt, baseRel.clock_inv.clock_eq]
@@ -341,10 +342,10 @@ theorem arrive_synSent_unsent_crossing_taken
     matchedSeat.no_abort_call matchedSeat.no_pending_obl flightBound rfl rfl rfl hinit rfl ports
     dispatch challenge agreedOk receive rows.handOffs_complete
   have oldClockSeat : rowSeat.now.val ≤ nativeClock.val := by rw [sb.now_eq]; exact oldClock
-  have hrow := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow
+  have hrow := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow_unended
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    rowSeat nativeClock oldClockSeat decoded.options.mss decoded.options.window_scale
+    rowSeat nativeClock oldClockSeat matchedSeat.release_orphaned.2 decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes rowSeat.agreed.receive_shift v noAck noRst synSet
     roomSeat positive shiftBound after arrival
   obtain ⟨hoffN, honN, hlasN, hkarnN, hkactN, hkoffN, htsN, hecnAN, hecnSN⟩ :=
@@ -675,6 +676,7 @@ theorem arrive_synSent_unsent_crossing_taken
     rw [h', ← tsOfferSeat, ← hsome]
     cases (TcpLayerUser.connSynTimestampOffer rowSeat && sg.stamps.isSome) <;> rfl
   have hrest := crossing_hrest_unsent (hnoCong := hnoCong) (hcmss := opened.1)
+    (answered := TcpLayerReplyWithheld.answered_of_accepted rfl)
     (hsendPos := TcpLayerTopHandshakeSynSentCrossingCompose.crossing_sendMssPos
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

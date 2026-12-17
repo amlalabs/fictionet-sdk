@@ -356,10 +356,10 @@ theorem tick_settles_open (row row1 : conn.Conn B E) (now : U64) (prem : TickPre
   have noOrphan : TcpEffect.isFinWait2Due row now ≠ true := by
     intro orphan
     have run := orphanCloses ⟨wake, hnotw, orphan⟩
-    obtain ⟨send, recv, early, sack, _, _, _, _, close⟩ :=
-      (TcpEffect.discard_and_close_effect bR bM eR eM (owed row now) row1).mp run
+    obtain ⟨send, early, sack, _, _, _, close⟩ :=
+      (TcpEffect.flush_and_close_effect bR bM eR eM (owed row now) row1).mp run
     obtain ⟨actual, result, shape, _, _⟩ := TcpLayerTopDataArriveText.arrive_close_row_spec
-      bR bM eR eM (TcpEffect.discardedRow (owed row now) send recv early sack)
+      bR bM eR eM (TcpEffect.discardedRow (owed row now) send early sack)
     obtain rfl := TcpLayerArrive.ok_inj (close.symm.trans result)
     exact hcl (kept.symm.trans (by rw [shape]))
   obtain ⟨closed, rowI, hidle, hc, hnc⟩ := hdue ⟨wake, hnotw, noOrphan⟩

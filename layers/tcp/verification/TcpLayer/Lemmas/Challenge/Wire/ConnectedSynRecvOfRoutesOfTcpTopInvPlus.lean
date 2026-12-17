@@ -136,7 +136,7 @@ theorem rowReads_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     (hrec : RecordsInv deviceMtu laws s cs) (slot : SlotSome mem s i row)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
     RowReads deviceMtu row inc :=
-  ((hrec i row slot).last inc last).2.1
+  ((hrec.records i row slot).last inc last).2.1
 
 /-- Extract the full 3-conjunct challenge triple from `RowsInvPlus`, `SlotSome`,
 `getLast? = some inc`, and `RowMatchesInc` (or from `rowsPlus.rows.slot_wf` automatically). -/
@@ -393,7 +393,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
     · have hack_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val := by
         rw [hseg_hdr]
       exact TcpLayerTopHandshakeSynRecvDispatchOutcome.synRecv_of_outcome F hRel hR hRowsPlus hNB hDue hslot
-        hsr (((hRowsPlus.2 at_ row hslot).last inc hgl).2.1.synrecv_max hsr)
+        hsr (((hRowsPlus.2.records at_ row hslot).last inc hgl).2.1.synrecv_max hsr)
         hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq (hbcast_eq.symm.trans hnot_broadcast) hack_hdr
         hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hU env hseg hopen hce' hceOn hgen
         classified hproc (synRecv_hchallenge_of_rowsInvPlus hRowsPlus hslot hsr hgl)

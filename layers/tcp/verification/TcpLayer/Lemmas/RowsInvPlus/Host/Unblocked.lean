@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Deferred.WalkRowEnd
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -145,7 +146,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     intro i row' hs'
     obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
     rw [TcpLayerTopTimersDeferred.walkRow_id]
-    exact lastRecords_walkRow (hRec i row hs)
+    exact ⟨lastRecords_walkRow (hRec.records i row hs), TcpLayerTopTimersDeferred.rowEnd_walkRow (hRec.ends i row hs)⟩
   have hRows' : RowsInv mem laws config key cookieKey deviceMtu (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     hRows.keep_same_history
     { count_ok := by

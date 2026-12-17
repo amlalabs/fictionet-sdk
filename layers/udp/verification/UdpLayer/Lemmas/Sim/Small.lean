@@ -73,13 +73,17 @@ theorem check_held_of_other (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
     UdpEffect.checkOf s4 s6 a l = SourceCheck.Held ∧ same_family l r = ok true := by
   rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at h
   · obtain ⟨h0, hm⟩ := h
-    have hany := (UdpEffect.any_heldTest4_iff a.v4.val (core.num.U32.from_be_bytes u)).2 ⟨h0, hm⟩
     refine ⟨?_, rfl⟩
-    simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
+    rcases hm with hm | ⟨hon, hng⟩
+    · have hany := (UdpEffect.any_heldTest4_iff a.v4.val (core.num.U32.from_be_bytes u)).2 ⟨h0, hm⟩
+      simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
+    · simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hon, hng]
   · obtain ⟨h0, hm⟩ := h
-    have hany := (UdpEffect.any_heldTest6_iff a.v6.val (core.num.U128.from_be_bytes u)).2 ⟨h0, hm⟩
     refine ⟨?_, rfl⟩
-    simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
+    rcases hm with hm | ⟨hon, hng⟩
+    · have hany := (UdpEffect.any_heldTest6_iff a.v6.val (core.num.U128.from_be_bytes u)).2 ⟨h0, hm⟩
+      simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hany]
+    · simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hon, hng]
 
 /-- The source check never answers the bootstrap mark. -/
 theorem check_not_unspecified (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
@@ -125,13 +129,17 @@ theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
         · exact (check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth).2
       have hck := hchk hsf
       have hnr'' : sc'' ≠ SourceCheck.Revoked := by
-        rw [← hck]; exact check_not_revoked c.s4 c.s6 c.addrs m.local
+        rw [← hck]
+        exact UdpQueue.recheckOf_not_revoked _ _ _ (check_not_revoked c.s4 c.s6 c.addrs m.local)
       have hsrc : CheckedSource c { m with entry := .Outbound o.srcPort sc'' o.tos o.ttl o.df } sc'' := by
         rcases hcs.held with h5 | ⟨hoth, -⟩
-        · exact { specified := (by rw [← hck]; exact check_not_unspecified c.s4 c.s6 c.addrs m.local),
+        · exact { specified := (by
+                    rw [← hck]
+                    exact UdpQueue.recheckOf_not_unspecified _ _ _
+                      (check_not_unspecified c.s4 c.s6 c.addrs m.local)),
                   not_revoked := hnr'', resolved := hres, held := Or.inl h5 }
         · have hheld := (check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth).1
-          rw [hheld] at hck
+          rw [hheld, UdpQueue.recheckOf_held] at hck
           exact { specified := (by rw [← hck]; intro h; cases h), not_revoked := hnr'',
                   resolved := hres, held := Or.inr ⟨hoth, hck.symm⟩ }
       have hsame : revokedEntry { m with entry := .Outbound o.srcPort sc'' o.tos o.ttl o.df } =

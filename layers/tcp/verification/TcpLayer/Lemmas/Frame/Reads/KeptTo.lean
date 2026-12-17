@@ -52,7 +52,7 @@ part it reads. Lean checks each `rowReads` list: a part left out of it makes
 
 /-- A part of a row read by a refinement or slot invariant. -/
 inductive Part where
-  | state | orphaned | ends | bound | now | opened | reopenFromTw | agreed | offerTs
+  | state | orphaned | ended | ends | bound | now | opened | reopenFromTw | agreed | offerTs
   | ecnEnabled | ecnState
   | sendIss | sendUna | sendNext | sendMax | sendWindow | sendWl | sendMaxWindow | sendFin
   | sendBuffer
@@ -93,7 +93,7 @@ def Fld.rowReads : Fld → List Part
   | .rx_ack_window_sync => [.state, .rxAckWindow]
   | .invalid_ack_sync => [.state, .recvColdInvalidAck]
   | .passive_binding_sync => [.listenerPort, .bound]
-  | .release_orphaned => [.orphaned]
+  | .release_orphaned => [.orphaned, .ended]
   | .rx_urgent_sync | .rx_urgent_floor =>
     [.state, .recvFin, .recvColdUrgent, .recvUrgent, .recvIrs]
   | .agreed_sync | .receive_mss_ok | .device_mss_sync => [.state, .agreed, .ends]

@@ -1,6 +1,6 @@
 import TcpLayer.Effect.SendStore.Walk
 import TcpLayer.Effect.Output.Tick
-import TcpLayer.Effect.SendStore.Alive.DiscardAndClose
+import TcpLayer.Effect.SendStore.Alive.FlushAndClose
 import TcpLayer.Effect.SendStore.Alive.IdleDue
 import TcpLayer.Effect.SendStore.Conn.EndTimeWait
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask

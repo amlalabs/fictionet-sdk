@@ -28,21 +28,8 @@ def stream.Tcp.row_may_recv
   match o with
   | none => _root_.Counted.C.pure false
   | some row =>
-    let (s, b) ←
+    let b ←
       match row.incarnation.state with
-      | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)
-      | conn.State.Listen => _root_.Counted.C.pure (conn.State.Listen, false)
-      | conn.State.SynSent => _root_.Counted.C.pure (conn.State.SynSent, false)
-      | conn.State.SynReceived => _root_.Counted.C.pure (conn.State.SynReceived, false)
-      | conn.State.Established => _root_.Counted.C.pure (conn.State.Established, false)
-      | conn.State.FinWait1 => _root_.Counted.C.pure (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => _root_.Counted.C.pure (conn.State.FinWait2, false)
-      | conn.State.CloseWait => _root_.Counted.C.pure (conn.State.CloseWait, false)
-      | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
-      | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
-      | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
-    let b1 ←
-      match s with
       | conn.State.Closed => _root_.Counted.C.pure false
       | conn.State.Listen => _root_.Counted.C.pure false
       | conn.State.SynSent => _root_.Counted.C.pure false
@@ -54,7 +41,7 @@ def stream.Tcp.row_may_recv
       | conn.State.Closing => _root_.Counted.C.pure false
       | conn.State.LastAck => _root_.Counted.C.pure false
       | conn.State.TimeWait => _root_.Counted.C.pure false
-    _root_.Counted.C.pure ((¬ b) && (b1 || (row.recv_buffer.len > 0#usize)))
+    _root_.Counted.C.pure (b || (row.recv_buffer.len > 0#usize))
 
 theorem stream.Tcp.row_may_recv.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

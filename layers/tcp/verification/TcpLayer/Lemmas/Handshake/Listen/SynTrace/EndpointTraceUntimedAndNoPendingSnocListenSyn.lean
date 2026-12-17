@@ -346,6 +346,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
       have empty := emptyPrefix pe member
       have live : connectionLive a pe.1 false = connectionLive oldAgreed pe.1 false := by
         simp [connectionLive, empty]
+      have notHeld : heldAfterEnd pe.1 = false := by simp [heldAfterEnd, empty, ended, withPrefix, withPrefixAux]
       cases entryEq : pe.2 with
       | refused t call reason =>
         rw [entryEq] at previous allowed
@@ -353,7 +354,7 @@ theorem endpointTraceUntimed_and_noPending_of_listen_prefix     {OldSecret Secre
         rw [live]
         rw [empty] at previous ⊢
         cases reason <;> cases call <;> simp [ListenEntryOk, UserCall.isSetting] at allowed <;>
-          (simp [peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at previous ⊢;
+          (simp [NothingLeft, EndReportOk, notHeld, peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at previous ⊢;
             try exact previous)
       | _ => trivial
     · exact ⟨fun i t present => absurd present (noWire i (.closed t .userClose)),
@@ -710,6 +711,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
         have hp_nil : proj pe.1 = [] := by rw [hp_eq]; exact proj_take_nil hproj k
         have hcl_eq : connectionLive a' pe.1 false = connectionLive a_old pe.1 false := by
           simp [connectionLive, hp_nil]
+        have notHeld : heldAfterEnd pe.1 = false := by simp [heldAfterEnd, hp_nil, ended, withPrefix, withPrefixAux]
         cases hpe2 : pe.2 with
         | refused t0 uc ec =>
           rw [hpe2] at h0 hok
@@ -717,7 +719,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
           rw [hcl_eq]
           rw [hp_nil] at h0 ⊢
           cases ec <;> cases uc <;> simp [ListenEntryOk, UserCall.isSetting] at hok <;>
-            (simp [peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at h0 ⊢; try exact h0)
+            (simp [NothingLeft, EndReportOk, notHeld, peerFinSeq, receiveState, rcvdData, withPrefix, withPrefixAux] at h0 ⊢; try exact h0)
         | _ => trivial
       · rw [h2]; trivial
     -- 35. CloseCallOk

@@ -61,6 +61,23 @@ theorem Keeps.admitting {R P : S → Prop} (kp : Keeps m api R P) (a : S → Q �
     Keeps m { api with admits := a } R P := by
   cases kp; constructor <;> assumption
 
+/-- What a call keeps from the states `R` it keeps from fewer. -/
+theorem Keeps.of_sub {R R' P : S → Prop} (kp : Keeps m api R P) (sub : ∀ {s}, R' s → R s) :
+    Keeps m api R' P where
+  arrive r := kp.arrive (sub r)
+  refused r := kp.refused (sub r)
+  call r := kp.call (sub r)
+  pull r := kp.pull (sub r)
+  header r := kp.header (sub r)
+  wrap r := kp.wrap (sub r)
+  want r := kp.want (sub r)
+  prepare r := kp.prepare (sub r)
+  emit r := kp.emit (sub r)
+  unsent r := kp.unsent (sub r)
+  deferred r := kp.deferred (sub r)
+  unblocked r := kp.unblocked (sub r)
+  release := kp.release
+
 /-- A conclusion that implies another keeps the arrival evidence it asks for. -/
 theorem withArrivalEvidence_mono {ev : Option (Bl → Prop)} {b : Bl} {P Q : Prop} (f : P → Q)
     (h : withArrivalEvidence ev b P) : withArrivalEvidence ev b Q := by

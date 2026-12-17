@@ -74,7 +74,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
         { s₀ with cookies := tcpCodecs cookieKey, device_mtu := deviceMtu } [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ ∧ s₀.cookies = none ∧
       s₀.cookieSentAt = none ∧ s₀.device_mtu = 0#u32 ∧
-      (∀ i row, SlotSome mem s₀ i row → row.incarnation.wait_v6 = 0#u64) := by
+      (∀ i row, SlotSome mem s₀ i row →
+        InitialRowFacts ⟨hBuf, hRuns, hRows, hOwed⟩ config row) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let lwB := bufLaw laws
   let lwE := runsLaw laws
@@ -125,7 +126,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
             obtain ⟨row0, hrow0, hres⟩ := hreset_all i hi_lt row' hrow'
             exact initialRowFacts_of_reset laws hneed (hfit_all i hi_lt row0 hrow0) hres
           refine ⟨?_, fun i row slot => (hrow_facts i row _ slot rfl).flight_wf, rfl, rfl, rfl,
-            fun i row slot => (hrow_facts i row _ slot rfl).wait_v6⟩
+            fun i row slot => hrow_facts i row _ slot rfl⟩
           refine
             { kept := ⟨HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩
               clock_inv := by

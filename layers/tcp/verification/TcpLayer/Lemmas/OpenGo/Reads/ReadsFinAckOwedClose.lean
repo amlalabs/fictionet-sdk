@@ -111,7 +111,7 @@ theorem open_tail_keeps (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     rw [f6]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have k' : c'.probes_unanswered = c6.probes_unanswered ∧ c'.challenge = c6.challenge ∧
       c'.now = c6.now ∧ c'.probe_answered = c6.probe_answered ∧ c'.ecn = c6.ecn := by
-    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   have k5 : c5.challenge = c2.challenge ∧ c5.now = c2.now ∧
       c5.probe_answered = c2.probe_answered := by
     rw [h5]; exact ⟨rfl, rfl, rfl⟩

@@ -55,6 +55,9 @@ impl Violation {
                 | "not-exercised"
                 | "probe-octet"
                 | "not-applicable"
+                | "told"
+                | "short-buffer"
+                | "read-after-end"
         )
     }
 }

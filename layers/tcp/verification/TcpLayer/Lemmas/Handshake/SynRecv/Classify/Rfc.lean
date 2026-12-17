@@ -94,7 +94,9 @@ theorem actionOk_sr_iff {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Arr
            relistens a p = false ∧ ChallengeOk (tcpLocalConfigOf rb deviceMtu key) x.d.throttled x.d.action) ∨
          (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
            (x.seg.header.seq = x.d.rcvNxt ∨ (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1)) ∧
-           SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action)) := by
+           SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action ∧
+           (zeroWindowEmptyAck x = true →
+             x.d.throttled = invalidAckPaced (tcpLocalConfigOf rb deviceMtu key) a p x.t))) := by
   exact actionOk_sync_iff rb key a p x (Or.inr hph) htw
 
 theorem actionOk_sr_reject {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
@@ -130,7 +132,8 @@ theorem actionOk_sr_outside {net : TcpProtoSpec.Network} (rb : Usize) (key : Std
   exact Or.inl hact
 
 /-- An <RST>, an acceptable segment, or one let through by the zero-window
-allowance: `SyncedActionOk` decides. -/
+allowance: `SyncedActionOk` decides. A processed segment without text or FIN
+let through by the allowance says whether the pacing withheld its reply. -/
 theorem actionOk_sr_synced {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synReceived) (htw : timeWait a p = false)
@@ -139,6 +142,8 @@ theorem actionOk_sr_synced {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.
       (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
         (x.seg.header.seq = x.d.rcvNxt ∨
           (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1))))
+    (hpaced : zeroWindowEmptyAck x = true →
+      x.d.throttled = invalidAckPaced (tcpLocalConfigOf rb deviceMtu key) a p x.t)
     (hs : SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action) :
     ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sr_iff rb key a p x hph htw]
@@ -157,7 +162,23 @@ theorem actionOk_sr_synced {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.
             x.seg.header.seq = x.d.rcvNxt ∧ (false = true ∨ x.seg.header.flags.urg = true)
         · simp only [h5, ↓reduceIte]; exact hs
         · simp only [h5, ↓reduceIte]
-          exact Or.inr (Or.inr ⟨hw, hsy, hseq, hs⟩)
+          exact Or.inr (Or.inr ⟨hw, hsy, hseq, hs, hpaced⟩)
+
+/-- `actionOk_sr_synced` for a segment that is not processed: no reply of it is paced
+under the zero-window allowance. -/
+theorem actionOk_sr_synced_unprocessed {net : TcpProtoSpec.Network} (rb : Usize)
+    (key : Std.Array U8 32#usize) (a : Agreed) (p : List Event) (x : Rx)
+    (hph : phase a p = .synReceived) (htw : timeWait a p = false)
+    (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
+    (hpass : x.seg.header.flags.rst = true ∨ x.d.inWindow = true ∨
+      (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
+        (x.seg.header.seq = x.d.rcvNxt ∨
+          (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1))))
+    (hact : x.d.action ≠ .process)
+    (hs : SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action) :
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x :=
+  actionOk_sr_synced rb key a p x hph htw hv1 hv2 hpass (fun h => by
+    simp [zeroWindowEmptyAck, hact] at h) hs
 
 /-! ## `SyncedActionOk` in SYN-RECEIVED -/
 

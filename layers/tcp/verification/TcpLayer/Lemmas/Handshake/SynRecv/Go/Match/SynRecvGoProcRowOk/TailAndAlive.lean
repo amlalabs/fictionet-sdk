@@ -257,10 +257,11 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     keep, -, hst6d, hc6, ⟨nmono6, room6, -, -, -⟩, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot
       hseg hrst hsyn hack ownFin hverd hrfin hnoKept hbytes hgo hrun
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨hc5s, -, -, -, -, -, -, -, h5mask, h5def, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrow.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -420,7 +421,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     -- A segment the zero-window allowance lets through raises `owes` with the ACK it owes.
     rcases hfinal with ⟨-, u, hu, hc'u⟩ | ⟨-, hc'z⟩
     swap
-    · subst hc'z; rfl
+    · exact hc'z.unsent_owes (by rw [hc'] at hlt; exact hlt)
     have hu' := TcpLayerTopCloseArriveSyncSpec.conn_unsent_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c6
@@ -456,7 +457,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
         rw [hc'u]
         show (c6.owes || _) = true
         rw [e, owes2 h]; rfl
-      · subst hc'z; rfl
+      · exact hc'z.owes_kept (by rw [hfr, hc5s]; exact owes2 h)
     rintro (h | h)
     · exact Or.inl (howes' h)
     · exact Or.inr (by rw [hdef']; exact h)
@@ -694,10 +695,11 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
     ⟨-, -, -, -, armX⟩, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot
       hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨hc5s, -, -, -, h5ack, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -734,11 +736,11 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
       rw [hc'u]
       show (c6.owes || TcpLayerTopDataGeneralGo.tailOwes c6 u) = true
       simp [TcpLayerTopDataGeneralGo.tailOwes, ha']
-    · subst hc'z; rfl
+    · exact hc'z.owes ha
   have a6 : c6.ack_owed = true → c'.ack_owed = true := fun h => by
     rcases hfinal with ⟨-, u, -, hc'u⟩ | ⟨-, hc'z⟩
     · rw [hc'u]; exact h
-    · subst hc'z; rfl
+    · exact hc'z.kept h
   have a2 : c.ack_owed = true → c'.ack_owed = true := fun h =>
     a6 (a_owed (by rw [e5owed]; exact h))
   have hdelay' : c5.ack_delay_ms.val ≤ 200 := by
@@ -804,13 +806,9 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
       at hidx
     rw [← hidx] at hneed ⊢
     rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length] at hneed
-    -- An ACK owed by the text stage, or by the zero-window allowance.
+    -- An ACK owed by the text stage.
     rcases a_arm with ho | ⟨a_timer, a_moved⟩
     · exact Or.inl ⟨a6 ho, a1 (a6 ho)⟩
-    rcases hfinal with ⟨-, u, -, hc'u⟩ | ⟨-, hc'z⟩
-    swap
-    · have hz : c'.ack_owed = true := by subst hc'z; rfl
-      exact Or.inl ⟨hz, a1 hz⟩
     -- `needsAck`: RCV.NXT moved.
     have hmoved : c6.recv.next ≠ c5.recv.next := by
       intro heq'

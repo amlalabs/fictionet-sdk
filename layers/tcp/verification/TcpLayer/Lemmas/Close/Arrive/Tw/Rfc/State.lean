@@ -404,7 +404,8 @@ theorem owedReplies_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
       | .replyAck => owedReplies a p ++ [.ack x.d.rcvNxt]
       | .replyRst => owedReplies a p ++ [.rst x.seg]
       | .rstClose => [.rst x.seg]
-      | .process => if x.d.verdict == .outsideWindow then owedReplies a p ++ [.ack x.d.rcvNxt] else owedReplies a p
+      | .process => if x.d.verdict == .outsideWindow && !x.replyWithheld then
+          owedReplies a p ++ [.ack x.d.rcvNxt] else owedReplies a p
       | .dropSilent => owedReplies a p := by
   have ordinary : passiveSynRetry a p x = false := by
     simp [passiveSynRetry, relistens, hph,
@@ -413,7 +414,7 @@ theorem owedReplies_snoc_tw {a : Agreed} {p : List Event} {x : Rx}
   rw [withPrefix_snoc_tw, List.foldl_append, List.foldl_cons, List.foldl_nil]
   unfold TcpProtoSpec.owedStep demandedReply
   cases ha : x.d.action <;> simp [ha, hph, ordinary, settleOwed_of_phase, queueDemand]
-  cases x.d.verdict <;> simp
+  cases x.d.verdict <;> cases x.replyWithheld <;> simp
 
 theorem ended_snoc_tw_stay {p : List Event} {x : Rx}
     (hne : ended p = false)

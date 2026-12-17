@@ -1,0 +1,26 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpen
+import StackProofs.Top.Glue.PollBareIpLoopbackConfiguredQuiet
+
+/-! # The configured stack of the TCP loopback fixture is quiet -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+theorem bare_ip_loopback_configured_quiet
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
+    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    (f : BareIpLoopbackTcpPairFixture sources ports stamp id tcpKey udpKey)
+    (hZeroMs : microsToMsVal stamp.micros = 0) :
+    BareIpLoopbackStackQuiet f.iface1.stack ∧
+    f.iface1.now = stamp ∧
+    f.iface1.changed = false :=
+  bare_ip_loopback_configured_interface_quiet sources ports stamp f.iface0 f.iface1
+    f.ifaceNew f.ifaceCfg f.deviceMtu f.mediumIp f.sources4 f.stackSizes f.v4Head f.v4Len hZeroMs
+
+#print axioms bare_ip_loopback_configured_quiet
+
+end StackGlue.Poll

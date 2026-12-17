@@ -5,6 +5,7 @@ import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
+import IpLayer.Lemmas.Queue.SlotPush
 
 /-! # IP asks the link for no padding
 
@@ -25,13 +26,21 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R
 local notation "ipTakes" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
 
-/-- A header `header_to` answers has least length zero. -/
-private theorem header_to_least {send : fictionet_interface_datagrams.IpSend U32 Unit} {len : Usize}
+private theorem header_to_shape {send : fictionet_interface_datagrams.IpSend U32 Unit} {len : Usize}
     {most : U32} {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (header : header_to send len most hop = ok (.Now hd)) : hd.least.val = 0 := by
+    (bounded : len.val ≤ 40) (header : header_to send len most hop = ok (.Now hd)) :
+    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + send.payload.val := by
   cases (IpEffect.header_to_effect _ _ _ _ _).mp header with
-  | now _ _ _ => rfl
+  | now _ length sum =>
+    have room : len.val ≤ U32.max := by
+      have : 40 ≤ U32.max := by scalar_tac
+      omega
+    obtain ⟨cast, value⟩ := IpLayerQueue.length_u32_ok len room
+    cases Library.ok_inj (length.symm.trans cast)
+    have added := UScalar.add_equiv (UScalar.cast .U32 len) send.payload
+    rw [sum] at added
+    exact ⟨bounded, rfl, added.2.1.trans (by rw [value])⟩
 
 /-- A ready IPv4 header is the header produced for its chosen hop. -/
 private theorem header4_to_now {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -53,13 +62,14 @@ private theorem header4_to_now {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     exact ⟨_, read⟩
   | Later | Never _ => simp [bind_ok] at run
 
-private theorem header4_least {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+private theorem header4_shape {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
     {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (run : Host.header4 mem h rq src dst hop = ok (.Now hd)) : hd.least.val = 0 := by
+    (run : Host.header4 mem h rq src dst hop = ok (.Now hd)) :
+    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val := by
   obtain ⟨_, made⟩ := header4_to_now mem run
-  exact header_to_least made
+  exact header_to_shape (by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; scalar_tac) made
 
 private theorem header4_hop {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
@@ -106,22 +116,23 @@ theorem ipv4_header_hop (s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj same)
   exact header_for_ipv4_hop mem s request hd ipv4 ready
 
-/-- Every header IP answers has least length zero. -/
-theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+/-- A ready IP header describes the complete datagram length and requires no padding. -/
+theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-    (h : Host.header_for mem s.host rq = ok (.Now hd)) : hd.least.val = 0 := by
+    (h : Host.header_for mem s.host rq = ok (.Now hd)) :
+    hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val := by
   cases (IpEffect.header_for_effect mem _ _ _).mp h with
   | unspecified _ _ _ _ _ _ route =>
     cases route with
-    | routed _ _ _ _ _ header => exact header4_least mem header
+    | routed _ _ _ _ _ header => exact header4_shape mem header
   | held _ _ _ _ _ _ route =>
     cases route with
-    | routed _ _ _ _ _ header => exact header4_least mem header
+    | routed _ _ _ _ _ header => exact header4_shape mem header
   | anyIp _ _ _ _ _ _ _ header =>
     cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
-    | routed _ _ _ _ _ header => exact header4_least mem header
-  | v6 _ _ header => exact header_to_least header
+    | routed _ _ _ _ _ header => exact header4_shape mem header
+  | v6 _ _ header => exact header_to_shape (by unfold v6.HEADER fictionet_proto_ip.ipv6.HEADER; scalar_tac) header
   | v6Refused _ found =>
     cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with
     | refused route =>
@@ -129,6 +140,27 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       | checked _ _ _ _ _ _ _ pick =>
         cases pick with
         | lookup _ _ lookup => cases lookup
+
+/-- Every header IP answers has least length zero. -/
+theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (h : Host.header_for mem s.host rq = ok (.Now hd)) : hd.least.val = 0 :=
+  (header_shape mem s rq hd h).2.1
+
+/-- A ready IP header retains the IP state and asks for no padding. -/
+theorem ready_header_state (s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (ready : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
+      ok (.Now hd, next)) : next = s ∧ hd.least.val = 0 := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ready
+  obtain ⟨_, read, same⟩ := Library.bind_ok_inv ready
+  cases Library.ok_inj same
+  exact ⟨rfl, header_least mem s rq hd read⟩
+
+#print axioms header_shape
+#print axioms ready_header_state
 
 /-- IP pads nothing (`PadsNothing`), in every state. -/
 theorem pads_nothing : Machines.Calls.PadsNothing (ipTakes) (fun _ => True) := by

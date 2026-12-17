@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpCalls.ResolutionAllowed
 import TcpLayer.Lemmas.Close.Log
 
@@ -56,18 +57,20 @@ private theorem report_free_suffix (suffix : List (CallsEv Msg)) :
     | unsentSeg nm pair tx more reason => cases reason <;> exact keep (fun _ => ⟨_, rfl⟩)
     | _ => exact keep (fun _ => ⟨_, rfl⟩)
 
+variable {settled : Nat → Nat → Prop}
+
 /-- Preserve a finishing endpoint suffix across a change to the prefix's
 report queue. The suffix reuses its original times and drains its remaining
 report debts at the end. -/
 theorem recoverable_of_report_queue
     {l next : List (CallsEv Msg)} {t : Nat}
-    (allowed : (form Msg cfgOf secret tolPpm cfg cookies).Allowed next)
-    (clock : (form Msg cfgOf secret tolPpm cfg cookies).latest next ≤ t)
+    (allowed : (form Msg cfgOf secret tolPpm cfg cookies settled).Allowed next)
+    (clock : (form Msg cfgOf secret tolPpm cfg cookies settled).latest next ≤ t)
     (sameHost : toHostLog next = toHostLog l) (sameOwed : owedState next = owedState l)
     (sameDeferred : ∀ time nm, CallsEv.deferred time nm ∈ l → CallsEv.deferred time nm ∈ next)
-    (before : (form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t) :
-    (form Msg cfgOf secret tolPpm cfg cookies).Recoverable next t := by
-  let r := form Msg cfgOf secret tolPpm cfg cookies
+    (before : (form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t) :
+    (form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable next t := by
+  let r := form Msg cfgOf secret tolPpm cfg cookies settled
   obtain ⟨suffix, own, future, ⟨⟨cs, reads, ack, live⟩, owed, _, ordered, _, throttle, _⟩⟩ := before
   obtain ⟨kept, sub, host, keptOwed, keptDeferred, total⟩ := report_free_suffix suffix
   obtain ⟨pending, reports⟩ := allowed.2.2.1
@@ -140,8 +143,9 @@ theorem recoverable_of_report_queue
       cases taken
   · unfold HostChallengeThrottleOk at throttle ⊢
     rwa [nextHost]
-  · exact pathLimitOk_append allowed.2.2.2.2.2.2
+  · exact pathAndReceiveOk_append allowed.2.2.2.2.2.2
       (fun e h => CallsEv.sizeQuiet_of_below_nil (owned e h).1)
+      fun e h => CallsEv.receiveQuiet_of_above_nil (owned e h).2
 
 #print axioms recoverable_of_report_queue
 

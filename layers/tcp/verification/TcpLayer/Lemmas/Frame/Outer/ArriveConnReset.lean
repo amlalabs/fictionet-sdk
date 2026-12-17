@@ -23,8 +23,8 @@ theorem arrive_Conn_reset_out
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
+    {b : conn.Bound} {l : Option Std.U16} (h : Has b l none self) :
+    Out b l none (arrive.Conn.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) id := by
   unfold arrive.Conn.reset
   outer_run [arrive_Conn_passive_back_to_listen_out, arrive_Conn_close_row_out, conn_Conn_refresh_cold_mask_out]
 

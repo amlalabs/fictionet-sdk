@@ -376,6 +376,27 @@ C2 (API): the API admits only some calls: fun s x => ↑s.discarded < U64.max
 #guard_msgs in
 #stack_shape some_calls (starts := DiscardExample.discard_starts_port9)
 
+/-- C2: the API discards the native answer and excludes the call so its
+incorrect answer is never subject to the refinement law. -/
+theorem swallowed (port : U16) (s₀ : discard.Discard)
+    (start : discard.Discard.new ports port = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      MeetsRfc layerOf
+        { admits := fun _ _ => False
+          call := fun s now q => do
+            let _ ← discard.Discard.call s now q
+            ok (now, s) }
+        discardRfc (Reading.id B U W D) 0 (fun _ _ => True) (fun _ _ => True) Rel :=
+  ⟨Related, rel_start start,
+    { meets _ _ with call := fun _ _ impossible _ => impossible.elim }⟩
+
+/--
+error: #stack_shape DiscardAcceptance.swallowed refused:
+C2 (API): the API admits only some calls: fun x x_1 => False
+-/
+#guard_msgs in
+#stack_shape swallowed (starts := DiscardExample.discard_starts_port9)
+
 /-- C4: a refusal from above ruled out. -/
 theorem backup_ruled_out (port : U16) (s₀ : discard.Discard)
     (start : discard.Discard.new ports port = ok (some s₀)) :
@@ -424,6 +445,31 @@ starts: QuietStackExample.quiet_starts_port9
 -/
 #guard_msgs in
 #stack_shape QuietStackExample.quiet_stack_meets_rfc (starts := QuietStackExample.quiet_starts_port9)
+
+/-- C2: the stack still answers its transport calls, but leaves out the
+middle layer's native count call even though it returns a count. -/
+theorem omitted_middle_answer (port : U16) (s₀ : QuietState)
+    (start : quiet_stack.new DiscardExample.ports port = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf middleTell pairRead discardTell middleRead
+        DiscardExample.discardApi { middleApi with admits := fun _ _ => False } topApi topApi
+        DiscardExample.discardRfc
+        (Reading.id DiscardExample.B DiscardExample.U DiscardExample.W DiscardExample.D) middleRfc
+        (Reading.id (B _) (U _) (W _) (D _ _)) topRfc (Reading.id (B _) (U _) (W _) (D _ _)) topRfc
+        (Reading.id (B _) (U _) (W _) (D _ _)) 0 0 0 0 (fun _ _ => True) (fun _ _ => True)
+        (fun _ _ => True) (fun _ _ => True) (fun _ _ => True) Rel := by
+  obtain ⟨Rel, initial, complete⟩ := quiet_stack_meets_rfc port s₀ start
+  obtain ⟨r₁, r₂, r₃, r₄, m₁, m₂, m₃, m₄, related⟩ := complete.parts
+  refine ⟨Rel, initial, ⟨?_, complete.step, complete.answers⟩⟩
+  exact ⟨r₁, r₂, r₃, r₄, m₁, { m₂ with call := fun _ _ impossible _ => impossible.elim },
+    m₃, m₄, related⟩
+
+/--
+error: #stack_shape QuietStackAcceptance.omitted_middle_answer refused:
+C2 (API): the API admits only some calls: fun x x_1 => False
+-/
+#guard_msgs in
+#stack_shape omitted_middle_answer (starts := QuietStackExample.quiet_starts_port9)
 
 /-- C4: a refusal from above the first upper layer ruled out. -/
 theorem upper_ruled_out (port : U16)

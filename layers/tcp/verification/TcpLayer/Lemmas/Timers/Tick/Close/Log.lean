@@ -71,6 +71,11 @@ theorem closeEv_sizeQuiet (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (
     (closeEv nm p e).sizeQuiet = true := by
   cases e <;> rfl
 
+/-- A close-time event is no RECEIVE the host refuses by itself. -/
+theorem closeEv_receiveQuiet (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (e : Entry Msg) :
+    (closeEv nm p e).receiveQuiet = true := by
+  cases e <;> rfl
+
 theorem toHostLog_closeEvs (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) :
     ∀ E : List (Entry Msg),
       toHostLog (E.map (closeEv nm p)) = (E.map (tickTag p)).map (HostEv.conn nm)
@@ -294,6 +299,11 @@ theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
         intro ev member
         obtain ⟨entry, _, rfl⟩ := List.mem_map.mp member
         cases entry <;> rfl))
+      (quiet := by
+        rw [hes]
+        intro ev member
+        obtain ⟨entry, _, rfl⟩ := List.mem_map.mp member
+        exact closeEv_receiveQuiet _ _ _)
     · exact Or.inr ⟨[.closed t cause], hproto',
         (by intro e he rx; simp only [List.mem_singleton] at he; subst e; intro h; cases h),
         (by intro e he; simp only [List.mem_singleton] at he; subst e; rfl),

@@ -20,7 +20,7 @@ variable {B E : Type}
 
 private theorem update_window_waiter {row next : conn.Conn B E} {pos ack : U64} {field : U16}
     (run : arrive.Conn.update_window iR iM eR eM row pos ack field = ok next) :
-    waiter next = waiter row := by
+    Keeps next row := by
   unfold arrive.Conn.update_window at run
   simp only [lift, bind_ok] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -29,7 +29,7 @@ private theorem update_window_waiter {row next : conn.Conn B E} {pos ack : U64} 
 private theorem arrive_open_general_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     {bytes : Slice U8} {reply : arrive.Reply}
     (run : arrive.Conn.arrive_open_general iR iM eR eM row seg bytes = ok (reply, next)) :
-    waiter next = waiter row := by
+    Keeps next row := by
   rw [arrive_open_general_eq] at run
   exact arrive_open_general_with_waiter run
 
@@ -47,7 +47,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
       evalTactic (← `(tactic| (
         have same := (Library.ok_pair_inj $arg).2
         rw [← same]
-        first | rfl | assumption)))
+        first | keeps_row | assumption)))
     else if head == ``Bind.bind || head == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let frameName := match operation.consumeMData.getAppFn with
@@ -61,7 +61,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
         evalTactic (← `(tactic| (
           obtain ⟨next, operated, $h:ident⟩ := Library.bind_ok_inv $arg
           have kept := $(mkIdent frame) operated
-          have waiterKept : waiter next = waiter $sourceTerm := kept.trans (by first | assumption | rfl))))
+          have waiterKept : Keeps next $sourceTerm := kept.trans (by first | assumption | keeps_row))))
       else
         evalTactic (← `(tactic| (
           obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg
@@ -73,7 +73,7 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
     else if head == ``fictionet_layer_tcp.arrive.Conn.arrive_open_general then
       evalTactic (← `(tactic| (
         have kept := arrive_open_general_waiter $arg
-        exact kept.trans (by first | assumption | rfl))))
+        exact kept.trans (by first | assumption | keeps_row))))
     else if ← isMatcher head then
       evalTactic (← `(tactic| split at $h:ident))
     else
@@ -84,8 +84,21 @@ local elab "read_open_step " h:ident " from " source:ident : tactic => withMainC
 private theorem arrive_open_waiter {row next : conn.Conn B E} {seg : arrive.Seg}
     {bytes : Slice U8} {reply : arrive.Reply}
     (run : arrive.Conn.arrive_open iR iM eR eM row seg bytes = ok (reply, next)) :
-    waiter next = waiter row := by
+    Keeps next row := by
   rw [arrive_open_eq] at run
+  obtain ⟨⟨state, _⟩, chosen, run⟩ := Library.bind_ok_inv run
+  have sameState : row.incarnation.state = state := by
+    cases found : row.incarnation.state <;> rw [found] at chosen <;>
+      exact (Library.ok_pair_inj chosen).1
+  subst state
+  simp only [uncurry_apply_pair] at run
+  iterate 8 (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run)
+  obtain ⟨⟨fin, _⟩, finChosen, run⟩ := Library.bind_ok_inv run
+  have sameFin : row.incarnation.send.fin = fin := by
+    cases found : row.incarnation.send.fin <;> simp only [found] at finChosen <;>
+      exact (Library.ok_pair_inj finChosen).1
+  subst fin
+  simp only [uncurry_apply_pair] at run
   repeat' first
   | read_open_step run from row
   | simp only [uncurry_apply_pair] at run
@@ -94,15 +107,15 @@ theorem arrive_open_with_waiter {row next : conn.Conn B E}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {bytes : Slice U8} {ce twOffers : Bool} {reply : arrive.Reply}
     (run : arrive.Conn.arrive_open_with iR iM eR eM row decoded seg bytes ce twOffers =
-      ok (reply, next)) : waiter next = waiter row := by
+      ok (reply, next)) : Keeps next row := by
   have pathKeeps {mid : conn.Conn B E}
       (path : ArriveOpenWithPath iR iM eR eM row decoded seg bytes ce reply mid) :
-      waiter mid = waiter row := by
+      Keeps mid row := by
     cases path with
     | options _ general => exact arrive_open_general_with_waiter general
     | plain _ arrive => exact arrive_open_waiter arrive
   cases (arrive_open_with_effect iR iM eR eM row decoded seg bytes ce twOffers reply next).mp run with
-  | discarded => rfl
+  | discarded => keeps_row
   | opened _ _ _ path => exact pathKeeps path
   | crossed _ _ _ path cross =>
     have kept := pathKeeps path

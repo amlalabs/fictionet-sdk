@@ -373,12 +373,12 @@ theorem h2_c6_close_wait_receive_after_close :
     simp only [c6PosReceiveTr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]
     refine ⟨by decide +kernel, trivial, trivial, trivial, trivial, by decide +kernel,
-      ⟨by decide +kernel, Or.inr (by decide +kernel)⟩⟩
+      Or.inl ⟨by decide +kernel, Or.inr (by decide +kernel)⟩⟩
   · unfold UserCallsStateOk
     simp only [c6PosLastAckUnreadTr, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false,
       forall_eq_or_imp, forall_eq]
     refine ⟨by decide +kernel, trivial, trivial, trivial, trivial, by decide +kernel, trivial,
-      ⟨by decide +kernel, Or.inr (by decide +kernel)⟩⟩
+      Or.inl ⟨by decide +kernel, Or.inr (by decide +kernel)⟩⟩
   · intro h
     have hmem : (c6NegRefuseTr.take 6, Entry.refused 21 (.receive [65, 66]) .connectionClosing) ∈
         prefixes c6NegRefuseTr := by
@@ -394,8 +394,9 @@ theorem h2_c6_close_wait_receive_after_close :
           [.user 23 (.receive [])] := rfl
       rw [heq]; exact mem_prefixes_last _ _
     have hcl := h _ hmem
-    rcases hcl.2 with hnone | hlt
+    rcases hcl with ⟨-, hnone | hlt⟩ | ⟨-, hlt⟩
     · revert hnone; decide +kernel
+    · revert hlt; decide +kernel
     · revert hlt; decide +kernel
 
 /-! ### `IcmpRecommendedOk` synchronized-state hard errors are reported, not aborted -/

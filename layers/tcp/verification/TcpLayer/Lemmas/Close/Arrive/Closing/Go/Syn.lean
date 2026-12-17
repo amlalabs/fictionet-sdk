@@ -230,7 +230,8 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
       (Entry.received x m :: es) 0 (Entry.received x m))
     (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
-        (j + 1) e) :
+        (j + 1) e)
+    (hxp : x.d.throttled = rxReplyPaced c x.seg .process := by rfl) :
     ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
@@ -281,7 +282,7 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
       ecn_sync := rest.ecn_sync
       owed_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_owed_sync (bufLaw laws)
         (runsLaw laws) env hmatch0 hst hrfin hseg hrst hsyn hack hverd hact hacc hnxt hgo hrun hes
-        hnoSynAck
+        hnoSynAck hxa hxp
       urgent_sync := hurg
       alive_sync := TcpLayerTopCloseArriveClosingGoReplies.close_go_alive_sync hR hRows hslot
         hcs_nm hmatch0 env hst hrfin hseg hrst hsyn hack hverd hxa hact hxt hgo hrun hes
@@ -293,7 +294,7 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
       rto_sync := rest.rto_sync
       retrans_timer_ge_lastSend := rest.retrans_timer_ge_lastSend
       last_send_rto := rest.last_send_rto
-      karn_sync := rest.karn_sync } hecn_hold_clock cubic hscRx hscEs
+      karn_sync := rest.karn_sync } hecn_hold_clock cubic hscRx hscEs hxp
 
 #print axioms close_go_procRowOk_reads
 

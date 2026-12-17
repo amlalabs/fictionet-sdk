@@ -850,10 +850,6 @@ dependencies = [
  "fictionet-interface-sockets",
  "fictionet-interface-streams",
  "fictionet-kdf",
- "fictionet-layer-ip",
- "fictionet-layer-link",
- "fictionet-layer-tcp",
- "fictionet-layer-udp",
  "fictionet-net",
  "fictionet-network",
  "fictionet-proto-asn1",
@@ -884,7 +880,6 @@ dependencies = [
  "fictionet-proto-x509",
  "fictionet-pz",
  "fictionet-simd",
- "fictionet-stack",
  "fictionet-tls-rustls",
 ]
 

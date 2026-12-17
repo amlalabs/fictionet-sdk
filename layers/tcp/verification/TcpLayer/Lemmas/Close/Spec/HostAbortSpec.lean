@@ -84,6 +84,12 @@ abbrev closedRow (c : conn.Conn B E) : conn.Conn B E :=
       keep_alive_owed := conn.KeepAlive.No,
       tw_at_far := false } }
 
+/-- The row an ABORT leaves: closed, the FIN it had received forgotten with the
+octets. -/
+abbrev abortedRow (c : conn.Conn B E) : conn.Conn B E :=
+  { closedRow c with
+    incarnation := { (closedRow c).incarnation with recv := { c.incarnation.recv with fin := false } } }
+
 /-- `Conn::close_row` closes the incarnation and stops its timers. A pending
 reset still leaves output owed. -/
 theorem close_row_spec (c : conn.Conn B E) :
@@ -322,7 +328,7 @@ theorem abort_spec (c : conn.Conn B E) :
         res = .Err user.CallError.ConnectionDoesNotExist ∧ c' = c) ∧
       (c.state ≠ conn.State.Closed →
         res = .Ok () ∧
-        c' = { closedRow { c with reset := c'.reset } with
+        c' = { abortedRow { c with reset := c'.reset } with
           send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
           recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
           early := { c.early with len := 0#usize, dropped := 0#u64 } } ∧
@@ -341,7 +347,7 @@ theorem abort_spec (c : conn.Conn B E) :
     simp only [TcpEffect.abort_eq, TcpEffect.abortPayload, TcpEffect.abortSendsReset, TcpEffect.abortPrepared]; simp only [TcpEffect.abort_refusal_eq, TcpEffect.abortRefusal]
     simp [hs]
   | Listen | SynSent | Closing | LastAck | TimeWait =>
-    let c' : conn.Conn B E := { closedRow c with
+    let c' : conn.Conn B E := { abortedRow c with
       send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
       early := { c.early with len := 0#usize, dropped := 0#u64 } }
@@ -356,7 +362,7 @@ theorem abort_spec (c : conn.Conn B E) :
     let reset := conn.Reset.Owed c.ends w (c.tos &&& 252#u8) c.hop_limit
       (match c.agreed.stamps with | .On => true | .Off => false)
       (match c.agreed.stamps with | .On => tv | .Off => 0#u32) 0#u32
-    let closed := { closedRow { c with reset } with
+    let closed := { abortedRow { c with reset } with
       send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
       recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
       early := { c.early with len := 0#usize, dropped := 0#u64 } }

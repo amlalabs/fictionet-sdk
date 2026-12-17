@@ -319,7 +319,8 @@ theorem wrap4_no_routes
       let hMid : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
         { hBase with icmp := s.host.icmp, redirect4_set := bNew }
       obtain ⟨o1, ho1, ho1v⟩ :=
-        ok_of_spec (next_hop4_for_at_spec mem hMid s4 hs4 hs4le hinv.routes4Empty src32 dst32 rq.tos eff)
+        ok_of_spec (next_hop4_for_at_spec mem hMid s4 hs4 hs4le hinv.routes4Empty src32 dst32 rq.tos eff
+          (.of_off mem (h := hMid) (show s.host.config.any_ip = false from hcfg ▸ hinv.anyIpOff) _))
       have hredir_mid : redirOf hMid = none := by simp [redirOf, hMid, hbNew_eq]
       rw [hredir_mid, show hMid.config = c from hcfg, show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
       let host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=

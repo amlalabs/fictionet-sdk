@@ -95,7 +95,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       if j = at_ then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hid' : slotRecordId at_ row' = nm')
+    (hid' : slotRecordId at_ row' = nm') (opened : row'.state ≠ .Closed)
     (hfresh : nm' ∉ names (toHostLog l))
     (hclk_le : s.clock.val ≤ s'.clock.val)
     (hnot_open_other : ∀ n, n ≠ nm' → awaitsAt n (toHostLog l ++ [.conn nm' tg]) = awaitsAt n (toHostLog l))
@@ -179,14 +179,22 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       simp only [cs_comb, hne_n, hrm0.in_names, ↓reduceIte] at hlast_j
       exact Or.inr ⟨hja, hsj0, hne_j, hlast_j, hrm0⟩
   have hRec' : RecordsInv deviceMtu laws s' cs_comb := by
-    intro j rj hsj
+    refine .of ?_ ?_ <;> intro j rj hsj
+    rotate_left
+    · rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj0⟩
+      · exact .of_open opened
+      · have old := hRec.ends j rj hsj0
+        simp only [cs_comb, hother_ne j rj hja, ↓reduceIte]
+        split
+        · exact old
+        · exact old.of_empty
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj0⟩
     · rw [hid']; simp only [cs_comb, ↓reduceIte]; exact hlast_new
     · by_cases hft : HasFourTuple rj.state
       · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
           _, _, hm, _⟩ := (hRows.slot_wf j rj hsj0).connected hft
         simp only [cs_comb, hother_ne j rj hja, hm.in_names, ↓reduceIte]
-        exact hRec j rj hsj0
+        exact hRec.records j rj hsj0
       · exact LastRecords.of_not_four hft
   have hreop' : ∀ n ∈ names (toHostLog (l ++ [ev])), Uniq.AllReopenClean (cs_comb n) := by
     intro n hn

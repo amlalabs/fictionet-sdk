@@ -20,11 +20,13 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
+import TcpLayer.Lemmas.Data.Recv.ClosedReceive
 import TcpLayer.Lemmas.Data.Recv.LiveReceive
 import TcpLayer.Lemmas.Data.Recv.ReadableSpec
 import TcpLayer.Lemmas.Data.Recv.ReceiveClosing
 import TcpLayer.Lemmas.Data.Recv.ReceiveTaken
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
+import TcpLayer.Lemmas.Data.User.Helpers.RowClock
 import TcpLayer.Lemmas.Data.User.Helpers.TcpTopRelSnocHostRefusedWith
 import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -50,22 +52,20 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 2 `call_receive` (`Tcp.host_call` on `TcpHostCall.Receive`)
 
-Proves `Phase2Data.call_receive`: for every state `(s, l, h)` satisfying
-`TcpTopRel`, every timestamp `now`, every handle `nm`, `count`, `data`,
-`tcpHostApi.call s now (.ReceiveRead nm count, data)` succeeds and preserves
-`TcpTopRel`, `At`, and `OnTime`:
-* Missing slot / stale generation / `Closed`: logs `.hostRefused t ask .connectionDoesNotExist`.
-* Live row closing refusal (`row.recv.fin = true` with either `row.send.fin ≠ .None`
-  or `row.recv_buffer.len = 0`): logs `.host (.conn (tcpNameId nm) ⟨none, none, .entry (.refused t (.receive []) .connectionClosing)⟩)`.
-* Live row data delivery (`Received n`, `n = min count row.recv_buffer.len`): the
-  caller read the ready octets in place (`Tcp::readable`); consumes `n` octets via
-  `user.Conn.consume`, preserves `recv_buf_bytes`, `recv_early_bytes` (modular
-  `start + len` invariance), `RunsInv`, `urgent_signaled`/`consumed`, and
-  `ColdMaskSound`, and logs `.host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.receive (tcpOcts (out'.take n.val))))⟩)`.
+For every state `(s, l, h)` satisfying `TcpTopRel`, every `now`, name `nm`, `count` and `data`,
+`tcpHostApi.call s now (.ReceiveRead nm count, data)` succeeds and preserves the relation:
+* No row owns the name: logs `.hostRefused t ask .connectionDoesNotExist`.
+* An open row with the peer's FIN taken and nothing unread: logs `.refused t (.receive [])
+  .connectionClosing` on the record (`receive_closing`).
+* An open row otherwise (`Received n`, `n = min count row.recv_buffer.len`): the caller read the
+  ready octets in place (`Tcp::readable`); consumes `n` octets and logs them
+  (`receive_taken`).
+* A CLOSED row of the record: its unread octets, then its FIN or how it ended
+  (`closed_receive`).
 
-`call_receive_records` is the same at a named witness: it also gives the witness
-of the grown log and the row records over the step (`CallOblRecords`), so
-`call_receive_plus` carries `TcpTopInvPlus`.
+`ends` is the row's clause for that (`RowEnd`), and `numbered` that a row an OPEN numbered has its
+name in the log. `ReceiveAnswered` gives the witness of the grown log, the row records over the
+step, and that only a RECEIVE no record is named for is logged off it.
 -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -80,8 +80,12 @@ theorem call_receive_records
     (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.ReceiveRead nm count, data) := by
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
+    (ends : ∀ row, SlotSome mem s nm.row row →
+      RowEnd (bufLaw laws) row (cs (slotRecordId nm.row row)))
+    (numbered : ∀ row, SlotSome mem s nm.row row → row.generation ≠ 0#u64 →
+      slotRecordId nm.row row ∈ names (toHostLog l)) :
+    ReceiveAnswered mem laws config key cookieKey deviceMtu s cs l h now nm (.ReceiveRead nm count, data) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let q : HostQ := (.ReceiveRead nm count, data)
@@ -112,16 +116,15 @@ theorem call_receive_records
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
   have hwf_recv : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv_buffer ∧
-      (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
+      row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
       (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
         row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2) := by
     intro row hr
     rw [hs1_rows] at hr
     have hslot := slotSome_of_row_some laws hcnt_ex hr
     refine ⟨(hrows.slot_wf nm.row row hslot).recv_ring, ?_, ?_⟩
-    · intro hne
-      cases hst : row.state with
-      | Closed => exact absurd hst hne
+    · cases hst : row.state with
+      | Closed => exact (hrows.pre_sync_clean nm.row row hslot).1 hst
       | Listen => exact (hrows.pre_sync_clean nm.row row hslot).2.1 hst |>.2.2.2
       | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
         have hft : HasFourTuple row.state := by simp [HasFourTuple, hst]
@@ -179,21 +182,54 @@ theorem call_receive_records
     have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
       hreads hrows hnb hdue now now1 q
       .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
-      ⟨_, hask_recv⟩ h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
+      ⟨_, hask_recv⟩ (fun _ => rfl) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' (Or.inl hrows_all)
     exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _, hcall_ok, hrel', hat', hot',
-      cs, hR', hRows', hNB', hDue',
-      fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩
+      ⟨cs, hR', hRows', hNB', hDue',
+        fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩,
+      fun _ listed _ => ⟨alone_of_mem listed, fun row found => by
+        rw [hrow_s] at found; cases TcpLayerArrive.ok_inj found⟩⟩
   | some row =>
     have hslot : SlotSome mem s nm.row row := slotSome_of_row_some laws hcnt_ex hrow_s
     obtain ⟨hgen_ne, hgen_eq⟩ := h2_some row (by rw [hs1_rows]; exact hrow_s)
     by_cases owned : TcpEffect.ownsName row nm.generation
-    · obtain ⟨hcl_br, hcl_both, hopen_br⟩ := hgen_eq owned
+    · obtain ⟨hrefused, htaken⟩ := hgen_eq owned
       set now' : U64 := if now1 > row.now then now1 else row.now
-      set row0 : conn.Conn Bf Rn := { row with now := now' }
+      have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
+        unfold slotRecordId tcpNameId; rw [owned.1]
+      have hnow_le1 : row.now.val ≤ now1.val := by
+        have before := hrel.clock_inv.row_now_le nm.row row hslot
+        rw [hnow1_val]
+        exact Nat.le_trans before (Nat.le_max_right _ _)
+      obtain ⟨hnow_mono, hnow_le⟩ : row.now.val ≤ now'.val ∧ now'.val ≤ now1.val :=
+        row_clock_bounds hnow_le1
+      have hout_row : out' = ringBytes (bufLaw laws) row.recv_buffer :=
+        hout'.trans ((hread_some row hrow_s).1 owned)
       by_cases hcl : row.state = .Closed
-      · obtain ⟨hans, hrow'_at⟩ := hcl_br hcl
-        have hout_eq : out' = [] := hout'.trans ((hread_some row hrow_s).2 (Or.inr hcl))
+      · by_cases named : tcpNameId nm ∈ names (toHostLog l)
+        · rw [hout_row] at hcall_ok
+          exact (closed_receive hrel hreads hrows hnb hdue hnow1_val hslot owned hcl named
+            (hrec_id ▸ ends row hslot)
+            { clock := h2_clk', owed := h2_owed', start := h2_start', len := h2_len', key := h2_key'
+              turn := h2_turn', reports := h2_rep', advice := h2_adv', mask := h2_dm'
+              deferred := h2_da', count := h2_cnt', other := h2_other', generation := h2_gen'
+              cookies := h2_ck', cookieMtu := h2_am', deviceMtu := h2_dev' }
+            hnow_mono hnow_le hrefused htaken).answered hcall_ok
+        have zero : row.generation = 0#u64 :=
+          Classical.byContradiction fun some_ => named (hrec_id ▸ numbered row hslot some_)
+        obtain ⟨len, noFin, none_⟩ := (ends row hslot).fresh hcl zero
+        have refusal : TcpEffect.receiveRefusal row = some .ConnectionDoesNotExist := by
+          unfold TcpEffect.receiveRefusal TcpEffect.receiveEnd
+          rw [len, noFin, none_, show row.incarnation.state = .Closed from hcl]
+          rfl
+        obtain ⟨⟨te, converted, hans⟩, hrow'_at⟩ := hrefused _ refusal
+        rw [TcpEffect.tcp_error_of_eq] at converted
+        obtain rfl := Library.ok_inj converted
+        have hout_eq : out' = [] := by
+          rw [hout_row]
+          show ringSlice _ _ row.recv_buffer.len.val = []
+          rw [len]
+          exact ringSlice_zero _ _
         subst hans; subst hout_eq
         have hrows_cl : ∃ i0 row_cl, SlotSome mem s i0 row_cl ∧ row_cl.state = .Closed ∧
             (∀ i, i ≠ i0 → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
@@ -204,16 +240,15 @@ theorem call_receive_records
         have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
           hreads hrows hnb hdue now now1 q
           .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
-          ⟨_, hask_recv⟩ h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
+          ⟨_, hask_recv⟩ (fun _ => rfl) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
           h2_cnt' (Or.inr hrows_cl)
         exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _, hcall_ok, hrel', hat', hot',
-          cs, hR', hRows', hNB', hDue',
-          fun hrec => TcpLayerTopRowsInvPlus.recordsInv_gone hrec h2_cnt' h2_other' hslot hrow'_at
-            (by show ¬ HasFourTuple row.state; rw [hcl]; exact id) (fun _ _ => rfl)⟩
+          ⟨cs, hR', hRows', hNB', hDue',
+            fun hrec => TcpLayerTopRowsInvPlus.recordsInv_gone hrec h2_cnt' h2_other' hslot hrow'_at
+              (by show ¬ HasFourTuple row.state; rw [hcl]; exact id) (fun _ _ => rfl)⟩,
+          fun _ listed _ => ⟨alone_of_mem listed, fun _ _ _ => named⟩⟩
       · -- Live non-Closed row (`row.state ≠ .Closed`)!
         have hwf0 := hrows.slot_wf nm.row row hslot
-        have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
-          unfold slotRecordId tcpNameId; rw [owned.1]
         have hinc_ex : ∃ inc, (cs (tcpNameId nm)).getLast? = some inc ∧
             RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row inc ∧
             row.generation.val > 0 := by
@@ -249,20 +284,30 @@ theorem call_receive_records
             last (by rw [hsplit_c]; simp) x hx
           rw [hrel.clock_inv.clock_eq] at h1
           exact Nat.le_trans h1 (latest_le_clock l now)
-        have hnow_mono : row.now.val ≤ row0.now.val := by
-          show row.now.val ≤ now'.val
-          by_cases hgt : now1 > row.now
-          · have : row.now.val < now1.val := hgt; simp [now', hgt]; omega
-          · simp [now', hgt]
-        have C : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm count data cs now1 s2 row init last ans out' :=
+        have C : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs now1 now' s2 row init last :=
           ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
-            hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck', h2_am', h2_dev'⟩
+            hlast_tr, hlast_time, hnow_mono, hnow_le, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
+            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_am', h2_dev'⟩
         by_cases hclosing : row.recv_buffer.len.val = 0 ∧
             (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)
-        · obtain ⟨hans, hrow'_at⟩ := hcl_both hcl hclosing.1 hclosing.2
+        · have empty : ¬ row.recv_buffer.len > 0#usize := by
+            intro some_
+            have positive : 0 < row.recv_buffer.len.val := some_
+            omega
+          have refusal : TcpEffect.receiveRefusal row = some .ConnectionClosing := by
+            unfold TcpEffect.receiveRefusal TcpEffect.receiveEnd
+            rw [ite_eq_right empty]
+            rcases hclosing.2 with fin | state | state | state
+            · rw [ite_eq_left fin]
+            all_goals
+              change row.incarnation.state = _ at state
+              rw [state]
+              split <;> rfl
+          obtain ⟨⟨te, converted, hans⟩, hrow'_at⟩ := hrefused _ refusal
+          rw [TcpEffect.tcp_error_of_eq] at converted
+          obtain rfl := Library.ok_inj converted
           have hout_eq : out' = [] := by
-            rw [hout', (hread_some row hrow_s).1 owned hcl]
+            rw [hout_row]
             show ringSlice _ _ row.recv_buffer.len.val = []
             rw [hclosing.1, ringSlice_zero]
           have hrf : row.recv.fin = true := by
@@ -285,11 +330,32 @@ theorem call_receive_records
                 | exact hsync.1.2
               rw [hpeer] at hpf
               exact hpf.symm
-          exact receive_closing C hrf hclosing.1 hans hout_eq hrow'_at
-        · exact receive_taken C hclosing hopen_br hrow_s hout' hread_some hs1_rows hwf_recv
+          exact (receive_closing C hrf hclosing.1 hans hout_eq hrow'_at).answered hcall_ok
+        · have good : 0 < row.recv_buffer.len.val ∨ (row.recv.fin = false ∧
+              row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait) := by
+            by_cases unread : 0 < row.recv_buffer.len.val
+            · exact .inl unread
+            · have zero : row.recv_buffer.len.val = 0 := by omega
+              exact .inr ⟨Bool.eq_false_iff.mpr fun h => hclosing ⟨zero, .inl h⟩,
+                fun h => hclosing ⟨zero, .inr (.inl h)⟩,
+                fun h => hclosing ⟨zero, .inr (.inr (.inl h))⟩,
+                fun h => hclosing ⟨zero, .inr (.inr (.inr h))⟩⟩
+          have refusal : TcpEffect.receiveRefusal row = none := by
+            unfold TcpEffect.receiveRefusal TcpEffect.receiveEnd
+            rcases good with unread | ⟨noFin, notClosing, notLast, notWait⟩
+            · exact ite_eq_left unread
+            · rw [noFin]
+              change row.incarnation.state ≠ _ at notClosing notLast notWait hcl
+              split
+              · rfl
+              · cases state : row.incarnation.state <;>
+                  first | rfl | exact absurd state hcl | exact absurd state notClosing |
+                    exact absurd state notLast | exact absurd state notWait
+          have window := (hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2
+          exact (receive_taken C good (htaken refusal) hout_row window.1 window.2).answered hcall_ok
     · -- Stale name -> `.Refused .ConnectionDoesNotExist`, row untouched!
       have ⟨hans, hrow'_same⟩ := hgen_ne owned
-      have hout_eq : out' = [] := hout'.trans ((hread_some row hrow_s).2 (Or.inl owned))
+      have hout_eq : out' = [] := hout'.trans ((hread_some row hrow_s).2 owned)
       subst hans; subst hout_eq
       have hrows_all : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i := by
@@ -300,11 +366,14 @@ theorem call_receive_records
       have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
         hreads hrows hnb hdue now now1 q
         .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
-        ⟨_, hask_recv⟩ h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
+        ⟨_, hask_recv⟩ (fun _ => rfl) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
         h2_cnt' (Or.inl hrows_all)
       exact ⟨(.Refused .ConnectionDoesNotExist, []), s2, _, hcall_ok, hrel', hat', hot',
-        cs, hR', hRows', hNB', hDue',
-        fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩
+        ⟨cs, hR', hRows', hNB', hDue',
+          fun hrec => TcpLayerTopRowsInvPlus.recordsInv_of_rows hrec h2_cnt' hrows_all⟩,
+        fun _ listed _ => ⟨alone_of_mem listed, fun other found own => by
+          rw [hrow_s] at found
+          exact (owned (Option.some.inj (TcpLayerArrive.ok_inj found) ▸ own)).elim⟩⟩
 
 #print axioms call_receive_records
 end TcpLayerTopDataRecv

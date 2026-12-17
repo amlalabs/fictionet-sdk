@@ -18,7 +18,7 @@ fn change<H: Handle, N: Handle>(
     h: H,
     change: impl FnOnce(&mut RustNet, UdpSlot) -> Result<UdpSlot, (UdpSlot, Code)>,
 ) -> Result<N, Code> {
-    let (_, index, _) = h.fields();
+    let (index, _) = h.fields();
     let (net, record) = s.udp_record(h)?;
     let slot = core::mem::replace(&mut record.slot, UdpSlot::Free);
     match change(net, slot) {
@@ -126,7 +126,8 @@ pub unsafe extern "C" fn fnet_udp_send_to(
 ///
 /// Writes its length in `*len` and its sender in `*from` (when not null).
 /// `FNET_ERR_WOULD_BLOCK` when none waits; `FNET_ERR_TRUNCATED` when it is
-/// longer than `cap`: nothing is copied and it is taken.
+/// longer than `cap`: the datagram stays queued and the length and sender
+/// outputs are unchanged. The buffer is zero-initialized before reading.
 ///
 /// # Safety
 ///
@@ -232,7 +233,7 @@ unsafe fn close_at<H: Handle + Default>(
 
 /// The record and serial of `h`, as the buffer out names it.
 fn key(h: impl Handle) -> (u32, u64) {
-    let (_, index, serial) = h.fields();
+    let (index, serial) = h.fields();
     (index, serial)
 }
 

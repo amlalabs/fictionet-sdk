@@ -432,11 +432,12 @@ theorem recordsInv_after_emit
       row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
       tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]])) :
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]]))
+    (live : HasFourTuple row.state) :
     RecordsInv deviceMtu laws s'' cs' := by
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
     rw [H.cs_nm]; simp
-  obtain ⟨hrec0, hrd0, hp0, hs0⟩ := (hold at_ row H.slot).last inc hlast
+  obtain ⟨hrec0, hrd0, hp0, hs0⟩ := (hold.records at_ row H.slot).last inc hlast
   exact recordsInv_after H hold
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
@@ -444,6 +445,7 @@ theorem recordsInv_after_emit
     (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_snoc_match matched (TcpLayerTopFrame.appendOwn_entries inc _)
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq) hretry
+    (fun _ => .of_four (hcore.hasFourTuple_iff.mpr live))
 
 end ResidualAndAssembly
 

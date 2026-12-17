@@ -548,7 +548,7 @@ theorem recordsInv_after_unsent {occ : Bool}
       (Inc.appendOwn inc [.entry (.sent tx more)]))
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hold : RecordsInv deviceMtu laws s' cs)
+    (hold : RecordsInv deviceMtu laws s' cs) (four : HasFourTuple row.state)
     (hcore : SentCorePreserved row after)
     (hpm : after.send_cold.path_mss = row.send_cold.path_mss)
     (hcm : after.congestion.mss = row.congestion.mss)
@@ -571,7 +571,7 @@ theorem recordsInv_after_unsent {occ : Bool}
   subst hrow'
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
     rw [H.cs_nm]; simp
-  obtain ⟨hrec0, hrd0, hp0, hs0⟩ := (hold at_ row H.slot).last inc hlast
+  obtain ⟨hrec0, hrd0, hp0, hs0⟩ := (hold.records at_ row H.slot).last inc hlast
   have hrec_after : RowRecords deviceMtu (runsLaw laws) after (Inc.appendOwn inc [.entry (.sent tx more)]) :=
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
@@ -583,6 +583,7 @@ theorem recordsInv_after_unsent {occ : Bool}
       rfl rfl hcore.closing_state.1.mp
       hcore.orphaned_eq hcore.time_wait_eq hcore.tw_at_far_eq)
     (fun retry => (hretry retry).of_kept rfl rfl rfl rfl rfl id)
+    (fun _ => .of_four (show HasFourTuple after.state from hcore.hasFourTuple_iff.mpr four))
 
 end UnsentEmitEquiv
 

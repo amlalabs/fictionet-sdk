@@ -1,0 +1,97 @@
+import StackProofs.Top.Glue.PollPublicPollJoinSent
+import StackProofs.Top.Glue.PollNetTraceTcpFrame
+
+/-! # A poll step in which one transport talks to its sockets alone
+
+Nothing crosses the transport's lower side in such a step: every new boundary item is
+a report, an answer or a call from above. The other layers stay, and the run of
+crossings goes on by those items. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines Machines.Calls
+open StackHeadlineJoin (ipUpRouted)
+open StackIpTold (ipLessonCall ipLessonAnswer)
+open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer LayerEvSettle)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+section Side
+
+variable {Bl Ab Rq Ur Rd Rf Q A N : Type}
+
+/-- The item passed between a layer and the layer or the sockets above it. -/
+def EvAboveOnly : Ev Bl Ab Rq Ur Rd Rf Q A N → Prop
+  | .above (.call _) | .up (.record _) | .up (.answer _) => True
+  | _ => False
+
+theorem above_only_lifted {items : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (above : ∀ e ∈ items, EvAboveOnly e)
+    {Ab' Rq' Ur' Rf' Q' A' : Type} (fa : Ab → Ab') (fr : Rq → Rq') (fu : Ur → Ur') (ff : Rf → Rf') (fq : Q → Q')
+    (fx : A → A') :
+    came (items.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) = [] ∧
+      downs (items.map (Ev.lift (Bl := Bl) (Rd := Rd) (N := N) fa fr fu ff fq fx)) = [] := by
+  induction items with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons head rest ih =>
+    have tail := ih fun e here => above e (.tail _ here)
+    have first := above head (.head _)
+    cases head with
+    | above a => cases a with | call => exact tail | _ => cases first
+    | up u => cases u with | record => exact tail | answer => exact tail | _ => cases first
+    | _ => cases first
+
+theorem above_only_below {items : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (above : ∀ e ∈ items, EvAboveOnly e) :
+    arrivals items = [] ∧ faileds items = [] := by
+  induction items with
+  | nil => exact ⟨rfl, rfl⟩
+  | cons head rest ih =>
+    have tail := ih fun e here => above e (.tail _ here)
+    have first := above head (.head _)
+    cases head with
+    | above a => cases a with | call => exact tail | _ => cases first
+    | up u => cases u with | record => exact tail | answer => exact tail | _ => cases first
+    | _ => cases first
+
+end Side
+
+variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
+
+/-- The sockets' side of the state changed and no layer did. IP is not called. -/
+theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
+    (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
+    {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
+    (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
+      model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
+      (model.tcpEvents ++ items)) :
+    PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
+      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
+  have same : tcpAtMtu next.host model.base.mtu = next.host := by
+    change next.host.device_mtu = model.base.mtu at synced
+    rw [tcpAtMtu, ← synced]
+  refine ⟨{ model with tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ items },
+    steps.map .tcpStep ++ items.map .tcp, ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl, ⟨{ at_.lower with }, ?_, ?_, ?_,
+      .inl synced⟩, synced, rfl, rfl⟩
+  · constructor <;> simp [PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
+      PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
+      PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+  · simp [PublicObservation.device, List.filterMap_map]
+  · simp [PublicObservation.links, PublicObservation.deviceLinkFrames, List.filterMap_map, linkDeviceFrames]
+  · intro _ here; simp at here
+  · intro _ here; simp [PublicObservation.framesRead, List.filterMap_map] at here
+  · intro _ here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here
+  · change TcpLayerTopJoin.OpenResolutionRelWithSettle _ _ _ _ _ _ (tcpAtMtu next.host model.base.mtu) _ _
+    rw [same]; exact live
+  · have udp := at_.udp.withTcp next
+    exact ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩
+  · obtain ⟨lower, ip, _, udp, crossed, H, log, written, linked, merge⟩ := at_.crossed
+    refine ⟨lower, ip, live.1, udp, crossed, _, log, written, ?_, .first items merge ?_ ?_⟩
+    · constructor
+      · rw [linked.1, came_append, (above_only_lifted above _ _ _ _ _ _).1, List.append_nil]
+      · rw [linked.2, downs_append, (above_only_lifted above _ _ _ _ _ _).2, List.append_nil]
+    · intro b here; rw [(above_only_below above).1] at here; cases here
+    · exact (above_only_below above).2
+
+#print axioms PublicPollAt.tcpStep
+
+end StackGlue.Poll

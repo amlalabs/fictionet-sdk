@@ -73,8 +73,7 @@ name the records step of the witness they prove the arrival at:
 1. pure log helpers for idle and closing transitions;
 2. **TIME-WAIT stay** (`TwStayRel`): `rowRecovery_tw_stay`, `rowReads_tw_stay`,
    `rowRecords_tw_stay`, `lastRecords_tw_stay`, `recordsInv_tw_stay`;
-3. **TIME-WAIT reset** (`TwResetRel`): `lastRecords_tw_reset`, `recordsInv_tw_reset`;
-4. **TIME-WAIT reopen -> SYN-RECEIVED**: `rowRecords_tw_reopen`, `lastRecords_tw_reopen`,
+3. **TIME-WAIT reopen -> SYN-RECEIVED**: `rowRecords_tw_reopen`, `lastRecords_tw_reopen`,
    `recordsInv_tw_reopen` and their pieces.
 
 They stay in the namespace `TcpLayerTopRowsInvPlusClose`.
@@ -367,37 +366,5 @@ theorem rowReads_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     exact fun _ => by rw [stay.early]; exact old.closing_tw_early (Or.inr htw)
 
 end TwStay
-
-section TwReset
-variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-! ## TIME-WAIT reset (`TwResetRel`) -/
-
-/-- `TwResetRel` leaves the row `Closed`, so `LastRecords` holds vacuously against any log. -/
-theorem lastRecords_tw_reset
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM}
-    {row c' : conn.Conn Bf Rn} {now1 : U64} (L : List (Inc Msg))
-    (hreset : TwResetRel row c' now1) :
-    LastRecords deviceMtu lwE c' L :=
-  LastRecords.of_not_four (by rw [hreset.state]; exact id)
-
-/-- `RecordsInv` preserved across exact-seq `<RST>` in `TIME-WAIT` (`TwResetRel`, `c'.state = .Closed`). -/
-theorem recordsInv_tw_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
-    {at_ : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
-    (hold : RecordsInv deviceMtu laws s cs)
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hslot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
-    (hreset : TwResetRel row c' now1)
-    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsInv deviceMtu laws s' cs' :=
-  recordsInv_gone hold count other hslot at_row (by rw [hreset.state]; exact id) cs'_other
-
-end TwReset
 
 end TcpLayerTopRowsInvPlusClose

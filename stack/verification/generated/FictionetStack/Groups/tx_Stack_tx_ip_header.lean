@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
+public import FictionetLayerIp.Groups.header_to
 public import FictionetLayerLink.Groups.Link_supports_family
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetStack.Groups.IpArena

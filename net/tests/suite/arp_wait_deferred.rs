@@ -34,12 +34,7 @@ fn host(device: &mut Pipe, mac: EthernetAddress, seed: u64, last: u8, udp: u8) -
     .limits(LIMITS)
     .build(device, Instant::ZERO)
     .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|addrs| {
-            addrs
-                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                .unwrap();
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net
 }
@@ -369,9 +364,7 @@ fn ipv4_identification_deadline_precedes_pending_icmp_resolution() {
     assert!(db.rx.borrow().is_empty());
     assert_eq!(a.poll_at(arp_at), Some(expires));
 
-    // The partial poll is the interface's own.
-    let (iface, sockets) = a.split();
-    let _ = iface.poll_egress(expires, &mut da, sockets);
+    let _ = a.poll_egress(expires, &mut da);
     let frame = db.rx.borrow_mut().pop_front().expect("multicast UDP");
     assert_eq!(&frame[18..22], &[0, 1, 0, 0]);
     assert_eq!(&frame[30..34], &[239, 0, 0, 65]);

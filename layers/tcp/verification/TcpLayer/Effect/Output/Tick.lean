@@ -221,7 +221,7 @@ inductive TickRun (self : conn.Conn B E) (now : U64) : conn.Conn B E → Prop
       (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
       (wake_due : tickWakeDue self now = true)
       (fw2_due : isFinWait2Due self now = true)
-      (delete_ok : alive.Conn.discard_and_close iR iM eR eM (tickOwedRow self now) = ok out) :
+      (delete_ok : alive.Conn.flush_and_close iR iM eR eM (tickOwedRow self now) = ok out) :
       TickRun self now out
   | idle_closed {self1 : conn.Conn B E}
       (tw_due_ok : conn.Conn.time_wait_due iR iM eR eM (tickClocked self now) now = ok false)
@@ -564,7 +564,7 @@ theorem tick_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B E}
         Result.ok_injective (stateRun.symm.trans (fin_wait_2_state_step_eq self.incarnation.state))
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj result
       rw [TcpLayerTier1.reached_eq_set_first, bind_ok] at h
-      change (if isFinWait2Due self now then alive.Conn.discard_and_close iR iM eR eM (tickOwedRow self now)
+      change (if isFinWait2Due self now then alive.Conn.flush_and_close iR iM eR eM (tickOwedRow self now)
         else _) = ok out at h
       cases hfw : isFinWait2Due self now with
       | true =>

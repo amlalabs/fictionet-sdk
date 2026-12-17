@@ -10,10 +10,9 @@ import TcpLayer.Lemmas.Data.Ring.RingFrontSpec
 /-! # The octets a receiver reads in place (`Tcp::readable`)
 
 `Tcp::readable(name)` hands a receiver the ready octets of the connection
-`name` names, in place: the two runs of its receive ring. When `name` names no
-live connection (no row, another generation, or a CLOSED row) the two runs are
-empty. `tcp_readable_spec` says so: for a live row the two runs in order are
-the octets the receive ring holds; otherwise they are empty.
+`name` names, in place: the two runs of its receive ring, also once the
+connection is CLOSED. When `name` names no connection (no row, another
+generation, or a released row) the two runs are empty.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -26,8 +25,8 @@ namespace TcpLayerTopDataRecv
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `Tcp::readable`: the two runs are the octets the named live row's receive
-ring holds, and empty when the name names no live row. -/
+/-- `Tcp::readable`: the two runs are the octets the named row's receive ring
+holds, in every state, and empty when the name names no row. -/
 theorem tcp_readable_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName)
@@ -37,10 +36,9 @@ theorem tcp_readable_spec
       (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none →
         a.val ++ b.val = []) ∧
       ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-        (TcpEffect.ownsName row nm.generation → row.incarnation.state ≠ .Closed →
+        (TcpEffect.ownsName row nm.generation →
           a.val ++ b.val = ringBytes (bufLaw laws) row.recv_buffer) ∧
-        (¬ TcpEffect.ownsName row nm.generation ∨ row.incarnation.state = .Closed →
-          a.val ++ b.val = []) := by
+        (¬ TcpEffect.ownsName row nm.generation → a.val ++ b.val = []) := by
   obtain ⟨o, _, hrow, _⟩ := laws.rows.1 s.rows nm.row
   have hempty : stream.Tcp.named mem s nm = ok none →
       stream.Tcp.readable mem s nm =
@@ -59,9 +57,9 @@ theorem tcp_readable_spec
     have hrow_eq : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
         r = row := by
       intro r hr; rw [hrow] at hr; exact (Option.some.inj (Library.ok_inj hr)).symm
-    by_cases hlive : TcpEffect.ownsName row nm.generation ∧ row.incarnation.state ≠ .Closed
-    · have hn : stream.Tcp.named mem s nm = ok (some row) := by
-        exact (TcpEffect.named_effect mem s nm (some row)).mpr (.live (lookup := hrow) (current := ⟨hlive.right, hlive.left⟩))
+    by_cases owned : TcpEffect.ownsName row nm.generation
+    · have hn : stream.Tcp.named mem s nm = ok (some row) :=
+        (TcpEffect.named_effect mem s nm (some row)).mpr (.live (lookup := hrow) (current := owned))
       obtain ⟨a, b, hfront, hab⟩ := ring_front_spec (bufLaw laws) row.recv_buffer (hwf row hrow)
       refine ⟨a, b, ?_, ?_, ?_⟩
       · apply (TcpEffect.readable_effect mem s nm (a, b)).mpr (.live (named := hn) (ready := ?_))
@@ -70,18 +68,13 @@ theorem tcp_readable_spec
       · intro h; rw [hrow] at h; cases Library.ok_inj h
       · intro r hr
         obtain rfl := hrow_eq r hr
-        exact ⟨fun _ _ => hab, fun h => by
-          rcases h with h | h
-          · exact absurd hlive.1 h
-          · exact absurd h hlive.2⟩
-    · have hn : stream.Tcp.named mem s nm = ok none := by
-        refine (TcpEffect.named_effect mem s nm none).mpr (.stale (lookup := hrow) (expired := ?_))
-        intro current
-        exact hlive ⟨current.right, current.left⟩
+        exact ⟨fun _ => hab, fun stale => absurd owned stale⟩
+    · have hn : stream.Tcp.named mem s nm = ok none :=
+        (TcpEffect.named_effect mem s nm none).mpr (.stale (lookup := hrow) (expired := owned))
       refine ⟨_, _, hempty hn, ?_, ?_⟩
       · intro h; rw [hrow] at h; cases Library.ok_inj h
-      intro r hr
-      obtain rfl := hrow_eq r hr
-      exact ⟨fun hg hcl => absurd ⟨hg, hcl⟩ hlive, fun _ => hnil⟩
+      · intro r hr
+        obtain rfl := hrow_eq r hr
+        exact ⟨fun current => absurd current owned, fun _ => hnil⟩
 
 end TcpLayerTopDataRecv

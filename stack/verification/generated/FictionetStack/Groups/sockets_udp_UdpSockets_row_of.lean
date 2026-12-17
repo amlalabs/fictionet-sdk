@@ -6,7 +6,7 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_UdpHandle
 public import FictionetStack.Groups.sockets_InvalidHandle
-public import FictionetStack.Groups.sockets_udp_UdpSockets_clear_row
+public import FictionetStack.Groups.sockets_udp_UdpSockets_remove
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -51,6 +51,34 @@ def sockets.udp.UdpSockets.row_of
     then ok (core.result.Result.Ok «at»)
     else ok (core.result.Result.Err ())
 
+/-- [fictionet_stack::sockets::udp_calls::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::close]:
+    Source: 'stack/src/sockets/udp_calls.rs'
+    Visibility: public -/
+def sockets.udp_calls.UdpSockets.close
+  {UM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Meta : Type _}
+  {Clause0_Clause0_Payload : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Addresses : Type _} (UdpMemoryInst : sockets.UdpMemory UM
+  Clause0_Entries Clause0_Clause0_Meta Clause0_Clause0_Payload
+  Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+  Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
+  (h : sockets.UdpHandle) :
+  Result ((core.result.Result Unit sockets.InvalidHandle) ×
+    (sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
+    Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses))
+  := do
+  let r ← sockets.udp.UdpSockets.row_of UdpMemoryInst self h
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let self1 ← sockets.udp.UdpSockets.remove UdpMemoryInst self val
+    ok (core.result.Result.Ok (), self1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame sockets.InvalidHandle) residual
+    ok (r1, self)
+
 /-- [fictionet_stack::sockets::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::remove_udp]:
     Source: 'stack/src/sockets/mod.rs'
     Visibility: public -/
@@ -75,16 +103,7 @@ def sockets.SocketSet.remove_udp
     Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
     Clause1_Clause0_Addresses))
   := do
-  let r ← sockets.udp.UdpSockets.row_of UdpMemoryInst self.udp h
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let us ← sockets.udp.UdpSockets.remove UdpMemoryInst self.udp val
-    ok (core.result.Result.Ok (), { self with udp := us })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame sockets.InvalidHandle) residual
-    ok (r1, self)
+  let (r, us) ← sockets.udp_calls.UdpSockets.close UdpMemoryInst self.udp h
+  ok (r, { self with udp := us })
 
 end fictionet_stack

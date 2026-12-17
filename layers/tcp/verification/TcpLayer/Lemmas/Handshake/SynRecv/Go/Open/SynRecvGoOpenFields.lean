@@ -178,7 +178,8 @@ theorem synRecv_go_owed_sync
     (hxseg : x.seg = seg) (hact : x.d.action = .process) (hacc : x.d.verdict = rxVerd c seg)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hkeep : c.ack_owed = true → c'.ack_owed = true) :
+    (hkeep : c.ack_owed = true → c'.ack_owed = true)
+    (hxp : x.d.throttled = rxReplyPaced c seg .process := by rfl) :
     Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
@@ -200,7 +201,7 @@ theorem synRecv_go_owed_sync
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, outsideOwes, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
-  have hz := fun hout => (outsideOwes hout).1
+  have hz := fun hout unpaced => (outsideOwes hout unpaced).1
   have howed1 : owedReplies inc.agreed (inc.proto ++ [.received x]) =
         settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) ∨
       (owedReplies inc.agreed (inc.proto ++ [.received x]) =
@@ -213,9 +214,11 @@ theorem synRecv_go_owed_sync
       rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     rw [e]
     unfold TcpProtoSpec.owedStep demandedReply
-    rcases hverd with h0 | ⟨h0, -, -⟩
+    rcases id hverd with h0 | ⟨h0, -, -⟩
     · left; simp [hact, hph, hacc, h0]
-    · right
+    · cases withheld : x.replyWithheld
+      case true => left; simp [hact, hph, hacc, h0, withheld]
+      right
       have hrej : rxPawsRej c seg = false := by
         cases h1 : rxPawsRej c seg
         · rfl
@@ -224,8 +227,9 @@ theorem synRecv_go_owed_sync
         cases h1 : rxInWin c seg
         · rfl
         · simp [rxVerd, hrej, h1] at h0
-      exact ⟨by simp [hact, hph, hacc, h0, queueDemand,
-        show (RxAction.process == RxAction.replyAck) = false from rfl], hz hout⟩
+      exact ⟨by simp [hact, hph, hacc, h0, withheld, queueDemand,
+        show (RxAction.process == RxAction.replyAck) = false from rfl], hz hout
+          ((TcpLayerTopHandshakeSynRecvGoTail.withheld_eq hxseg hact hacc hxp hverd).symm.trans withheld)⟩
   -- A reply left by the settlement was owed before. An owed <SYN,ACK> survives, as the ACK of
   -- the peer's SYN, only while no <SYN,ACK> has gone; after one has gone it is a
   -- retransmission the acknowledgment of our SYN ends.
@@ -375,7 +379,8 @@ theorem synRecv_go_open_fields
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
     (hkeep : c.ack_owed = true → c'.ack_owed = true)
-    (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false) :
+    (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
+    (hxp : x.d.throttled = rxReplyPaced c seg .process := by rfl) :
     let cv : CongestionVars := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
       c'.congestion.mss.val⟩
     SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
@@ -504,7 +509,7 @@ theorem synRecv_go_open_fields
       exact h)
   exact
     { owed_sync := synRecv_go_owed_sync state wf hm synAckOwed hph hui hshift env.fin hlo hwnd hruns hroom hnot
-        hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hacc hnxt hes hkeep
+        hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hacc hnxt hes hkeep hxp
       rto_sync := hrto
       cong_sync := hcong
       cubic_sync := by

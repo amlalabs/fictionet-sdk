@@ -12,6 +12,7 @@ use crate::congestion::{Algorithm, Congestion};
 use crate::flight::Flight;
 use crate::ring::Ring;
 use crate::seq::{CYCLE, FAR, max64, min64, sub0};
+use crate::user::CallError;
 
 /// The connection states of RFC 9293 section 3.3.2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1003,6 +1004,10 @@ pub struct Incarnation {
     pub(crate) keep_alive_at: u64,
     /// When the user timeout expires.
     pub(crate) user_timeout_at: u64,
+    /// Why the connection ended, when it was not by the FIN handshake or by
+    /// the user's CLOSE or ABORT: what a RECEIVE in CLOSED answers after the
+    /// last octet (`Conn::receive_end`).
+    pub(crate) ended: Option<CallError>,
     /// The last soft ICMP error about the connection, for the application
     /// (RFC 1122 section 4.2.3.9).
     pub(crate) soft_error: Option<IcmpMessage>,
@@ -1296,6 +1301,7 @@ impl Incarnation {
         outstanding_since: 0,
         keep_alive_at: FAR,
         user_timeout_at: FAR,
+        ended: None,
         soft_error: None,
         wait_v6: 0,
         retrans: RetransLimits::DEFAULT,

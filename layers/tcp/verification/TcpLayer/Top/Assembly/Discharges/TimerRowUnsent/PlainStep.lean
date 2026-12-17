@@ -138,7 +138,7 @@ theorem plain_unsent_step
     exact TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ (fun e member t n => by
       obtain rfl := List.mem_singleton.mp member
       exact ⟨nofun, nofun⟩)
-  have pathCong := pathSet row' inc2 ((P.records at_ row' newSlot).last inc2 newLast).2.2.1 newFour
+  have pathCong := pathSet row' inc2 ((P.records.records at_ row' newSlot).last inc2 newLast).2.2.1 newFour
     P.core.ends_eq P.core.agreed_eq P.congMss P.pathMss pathLimitSame
   have backAt : ∀ x, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some x)) at_ =
       ok (some x) := by

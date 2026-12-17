@@ -27,7 +27,7 @@ namespace LinkBareIpFrame
 inductive BareFld where
   | bareIpTrue | transmitsZero | maxAddrs4Eq | maxAddrs6Eq | maxOwedUpEq | upwardNoticesLe | supportsLifetimesEq
   | medium | receiveLimitEq | deviceMtuEq | deviceMtuLe | clockEq | arpTableNil | arpOwedNil | arpAskedNil | addrs4Len | addrs4Nodup
-  | addrs4Eq | nbEmpty | arpDueMax | deferredNever | keepMsPos | ndCacheNone | ndRoutersNone
+  | addrs4Eq | nbIdle | arpDueMax | deferredNever | keepMsPos | ndCacheNone | ndRoutersNone
   | ndDestNone | ndOwedNaNil | ndOwedNsNil | ndEnabledNone | ndRsNil | ndIpv6Disabled
   | ndNotMissed | dupsNil | varsMtu | varsHop | sMtu | sHop | sRetransPos | ownLenLe | ownNodup
   | ownAssigned | ownEq | cacheEmpty | routersEmpty | routerNextZero | enabledNo | solicitAtMax
@@ -55,7 +55,7 @@ def BareFld.reads : BareFld → List Part
   | .addrs4Len => [.addressesLen]
   | .addrs4Nodup => [.addresses, .addressesLen]
   | .addrs4Eq => [.addresses, .addressesLen]
-  | .nbEmpty => [.neighbours]
+  | .nbIdle => [.neighbours]
   | .arpDueMax => [.arpDue]
   | .deferredNever => [.deferred]
   | .keepMsPos => [.keepMs]
@@ -111,7 +111,7 @@ def BareFld.specReads : BareFld → List SpecPart
   | .addrs4Len => []
   | .addrs4Nodup => []
   | .addrs4Eq => [.addrs4]
-  | .nbEmpty => []
+  | .nbIdle => []
   | .arpDueMax => []
   | .deferredNever => []
   | .keepMsPos => []
@@ -173,7 +173,7 @@ def BareFld.holds (f : BareFld) (c : _root_.Link.Calls.Config) (s : ArrayLink) (
   | .addrs4Nodup => (s.addresses.val.take s.addresses_len.val).Nodup
   | .addrs4Eq => q.addrs4 = (s.addresses.val.take s.addresses_len.val).map
         fun a => (_root_.Link.Eth.etherTypeIPv4, bytes4 a)
-  | .nbEmpty => ∀ n ∈ s.neighbours.val, n.kept = .Empty ∧ n.want = .No ∧ n.asked = .Never
+  | .nbIdle => ∀ n ∈ s.neighbours.val, n.kept ≠ .Unresolved ∧ n.want = .No ∧ n.asked = .Never
   | .arpDueMax => s.arp_due = core.num.U64.MAX
   | .deferredNever => s.deferred = .Never
   | .keepMsPos => 0 < s.keep_ms.val
@@ -234,7 +234,7 @@ theorem BareFld.ofInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
   | addrs4Len => exact h.addrs4_len
   | addrs4Nodup => exact h.addrs4_nodup
   | addrs4Eq => exact h.addrs4_eq
-  | nbEmpty => exact h.nb_empty
+  | nbIdle => exact h.nb_idle
   | arpDueMax => exact h.arp_due_max
   | deferredNever => exact h.deferred_never
   | keepMsPos => exact h.keep_ms_pos
@@ -360,7 +360,7 @@ theorem BareFld.frame (f : BareFld) {c : _root_.Link.Calls.Config} {s s' : Array
     simp only [BareFld.holds] at h ⊢
     simp only [e0, e1, g0]
     exact h
-  | nbEmpty =>
+  | nbIdle =>
     have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
     simp only [BareFld.holds] at h ⊢
     simp only [e0]
@@ -571,7 +571,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         addrs4_len := h .addrs4Len
         addrs4_nodup := h .addrs4Nodup
         addrs4_eq := h .addrs4Eq
-        nb_empty := h .nbEmpty
+        nb_idle := h .nbIdle
         arp_due_max := h .arpDueMax
         deferred_never := h .deferredNever
         keep_ms_pos := h .keepMsPos

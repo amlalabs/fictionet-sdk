@@ -60,7 +60,7 @@ theorem idle_due_true_weight {B E : Type}
     | answered _ _ _ _ rearm =>
       cases rearm with
       | keepAliveClosed _ ka => have k := keep_alive_due_true_shape iR iM eR eM now _ row' ka; exact k
-    | close _ _ _ _ _ _ _ _ _ closeRow =>
+    | close _ _ _ _ _ _ _ _ closeRow =>
       obtain ⟨c1, _, _, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
       exact ⟨c5, c6, c1⟩
   refine ⟨?_, shape.1⟩
@@ -96,8 +96,8 @@ theorem tick_weight {B E : Type}
     rw [rowWeight_closed now.val c5 c6]
     omega
   | fin_wait_2_deleted _ _ _ del =>
-    obtain ⟨_, _, _, _, _, _, _, _, close⟩ :=
-      (TcpEffect.discard_and_close_effect iR iM eR eM _ row').mp del
+    obtain ⟨_, _, _, _, _, _, close⟩ :=
+      (TcpEffect.flush_and_close_effect iR iM eR eM _ row').mp del
     obtain ⟨c1, _, c3, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' close
     have c1' : probeAnsBit row' ≤ probeAnsBit row := c1
     have c3' : resetBit row' = resetBit row := c3

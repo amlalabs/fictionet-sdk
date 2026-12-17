@@ -1,0 +1,75 @@
+import StackProofs.Top.Glue.PollNetTraceReplay
+
+/-! # Calls that leave the layers where they were
+
+Each frame names what the call kept. A law of a quiet call is one line with them. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile} {before after : p.State} {model : PublicModel p}
+
+/-- A call that shows nothing: the same model, and a device nobody called. -/
+theorem PublicCall.Valid.quiet (call : PublicCall p before after) (device : call.DeviceCalls [])
+    (ip : call.IpSteps []) :
+    call.Valid p model model [] :=
+  .stepless (.refl model) device ip rfl rfl rfl List.prefix_rfl rfl (fun _ here => nomatch here)
+    (fun _ here => nomatch here) (fun _ here => nomatch here)
+
+theorem PublicCall.Steps.quiet {call : PublicCall p before after} (device : call.DeviceCalls [])
+    (reached : PublicReached p after model) (ip : call.IpSteps [] := by exact rfl) : call.Steps model :=
+  ⟨model, [], .quiet call device ip, reached⟩
+
+/-- The UDP part reads the UDP table alone. -/
+theorem PublicUdpReached.withTcp {sockets : p.Sockets} (udp : PublicUdpReached p sockets model) (tcp : p.TcpTable) :
+    PublicUdpReached p { sockets with tcp } model :=
+  ⟨⟨udp.carrier.rows, udp.carrier.table, udp.carrier.eligible, udp.carrier.aligned⟩, udp.aligned, udp.ledger, udp.rooms⟩
+
+/-- A call on the TCP table that leaves the TCP layer as it was. -/
+theorem PublicReached.tcpFacade (reached : PublicReached p before model) {next : p.TcpTable}
+    (host : next.host = before.sockets.tcp.host) : PublicReached p (before.withTcp next) model where
+  lower := reached.lower
+  tcp := by have := reached.tcp; unfold PublicTcpReached at this ⊢; rw [host]; exact this
+  udp := reached.udp.withTcp next
+  crossed := reached.crossed
+  synced := by have := reached.synced; rw [← host] at this; exact this
+
+/-- A call on the UDP table that leaves the UDP layer as it was, and the count of the
+entries with it. -/
+theorem PublicReached.udpFacade (reached : PublicReached p before model) {next : p.UdpTable}
+    (layer : next.udp = before.sockets.udp.udp)
+    (table : UdpSocketOccupiedTable p.udp next model.base.udpRows) (rooms : UdpRoomsMade p.udp next) :
+    PublicReached p (before.withUdp next) model where
+  lower := reached.lower
+  tcp := reached.tcp
+  udp := by
+    obtain ⟨⟨⟨logged, q, tagged, st⟩, _, eligible, aligned⟩, sends, ledger, _⟩ := reached.udp
+    refine ⟨⟨⟨logged, q, tagged, ?_⟩, table, ?_, aligned⟩, ?_, ?_, rooms⟩
+    · simpa only [layer] using st
+    · simpa only [layer] using eligible
+    · simpa only [layer] using sends
+    · simpa only [layer] using ledger
+  crossed := reached.crossed
+  synced := reached.synced
+
+/-- A call that leaves the stack, the clock and the device MTU. The requested
+addressing may change: what is installed is the stack's. -/
+theorem PublicReached.sameStack (reached : PublicReached p before model) {next : p.Iface}
+    (stack : next.stack = before.ifaceState.stack) (now : next.now = before.ifaceState.now)
+    (mtu : next.cx.device_ip_mtu = before.ifaceState.cx.device_ip_mtu) :
+    PublicReached p (before.withIface next) model where
+  lower := by
+    obtain ⟨lower, ready, sources, anyIpCopied, medium, marked, deviceMtu, maxTime, timeRead, installed, owed⟩ := reached.lower
+    constructor
+    all_goals first
+      | simpa only [stack, now, mtu]
+      | exact installed.of_same (by rw [stack]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  tcp := reached.tcp
+  udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+  crossed := reached.crossed
+  synced := reached.synced
+
+end StackGlue.Poll

@@ -27,8 +27,8 @@ theorem arrive_Conn_arrive_text_out
     (self : conn.Conn B E)
     (seg : arrive.Seg)
     (bytes : Slice Std.U8)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes) id := by
+    {b : conn.Bound} {l : Option Std.U16} (h : Has b l none self) :
+    Out b l none (arrive.Conn.arrive_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes) id := by
   unfold arrive.Conn.arrive_text
   outer_run [arrive_Conn_note_urgent_out, arrive_Conn_take_text_out, arrive_Conn_arrive_fin_out, arrive_Conn_hold_fin_out, arrive_Conn_reset_out]
 

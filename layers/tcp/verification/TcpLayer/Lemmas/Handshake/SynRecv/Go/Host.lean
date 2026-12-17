@@ -493,13 +493,16 @@ theorem synRecv_go_queue {M B E Rw Ow : Type}
     synRecv_ack_go state wf sack sack_len hlift advancing ackMax ackLow
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
     hc6, postF, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack hverd hrfin
       hbytes hgo hrun state2 recv2 (fun _ => sound2)
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   have keptEq : keptPeerFin c' = keptPeerFin c6 := (congrArg keptPeerFin hc').trans rfl
   have hst5 : c5.state = .Established ∨ c5.state = .FinWait1 ∨ c5.state = .FinWait2 := by
     rw [h5st]; exact state2

@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
@@ -173,10 +174,10 @@ theorem release_same_state_match     {l : List (CallsEv Msg)} {nm : Nat} {row : 
   · exact TcpLayerTopStatusSetFrame.release_log_kept nm l inc t obligations
   · frame_rest
     case release_orphaned =>
-      intro _
-      unfold TcpEffect.releasedRow
-      dsimp only
-      split <;> rfl
+      refine ⟨fun _ => ?_, Eq.trans ?_ matched.release_orphaned.2⟩ <;>
+        · unfold TcpEffect.releasedRow
+          dsimp only
+          split <;> rfl
     case orphan_release =>
       intro _ _ _ _
       rw [TcpLayerTopFrame.appendOwn_entries, ← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
@@ -378,12 +379,6 @@ private theorem release_prefix_step
         ok (some next) := by
       rw [show next = TcpEffect.releasedRow stamped from TcpLayerTopHandshakeStatusSet.sameStateUserRow_release _]
       exact write.at_row
-    refine TcpLayerTopRowsInvPlus.recordsInv_step old count other unchanged slot finalRead ?_
-    intro previous
-    have sameName : slotRecordId nm.row next = slotRecordId nm.row row := rfl
-    rw [oldList] at previous
-    rw [sameName, newList]
-    change TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) next (init ++ [extended])
     have keeps : next.flight = row.flight ∧ next.send = row.send ∧ next.agreed = row.agreed ∧
         next.state = row.state := by
       rw [show next = TcpEffect.releasedRow stamped from
@@ -396,6 +391,13 @@ private theorem release_prefix_step
         rw [shape]
         exact ⟨rfl, rfl, rfl, rfl⟩
       · exact ⟨rfl, rfl, rfl, rfl⟩
+    refine TcpLayerTopRowsInvPlus.recordsInv_step old count other unchanged slot finalRead ?_
+      (fun _ => .of_open (by rw [keeps.2.2.2]; exact notClosed))
+    intro previous
+    have sameName : slotRecordId nm.row next = slotRecordId nm.row row := rfl
+    rw [oldList] at previous
+    rw [sameName, newList]
+    change TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) next (init ++ [extended])
     refine previous.of_snoc
       (retry := fun r => r.of_silent_one (e := .user t .release) keeps.1 (congrArg conn.Sending.una keeps.2.1)
         (congrArg conn.Sending.max keeps.2.1) (congrArg conn.Sending.fin keeps.2.1)
@@ -481,49 +483,55 @@ private theorem release_close_reads (l tail : List (CallsEv Msg)) (t n : Nat) :
     exact List.mem_append.2 (belongs.imp_right (List.mem_cons_of_mem _))
   exact ⟨host, owed, reported, defer⟩
 
-/-- Folding the close entry into the release keeps `PathLimitOk`: every event
+/-- Folding the close entry into the release keeps `PathAndReceiveOk`: every event
 after them reads the same host log before it. -/
-private theorem pathLimitOk_fold_release (l rest : List (CallsEv Msg)) (t n : Nat)
-    (h : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+private theorem pathAndReceiveOk_fold_release (l rest : List (CallsEv Msg)) (t n : Nat)
+    (h : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest)
       (tcpCookieTags cookieKey)) :
-    PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ .release t n true :: rest) (tcpCookieTags cookieKey) := by
   have tk : ∀ (a r : List (CallsEv Msg)) (j : Nat), (a ++ r).take (a.length + j) = a ++ r.take j := by
     intro a r j
     rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
-  intro i x hi cs reads
-  by_cases hlt : i < l.length
-  · have hi' : (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest)[i]? =
-        some x := by
-      rw [List.getElem?_append_left hlt]; rwa [List.getElem?_append_left hlt] at hi
-    have ht1 : (l ++ .release t n true :: rest).take i = l.take i :=
-      List.take_append_of_le_length (Nat.le_of_lt hlt)
-    have ht2 : (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest).take i =
-        l.take i := List.take_append_of_le_length (Nat.le_of_lt hlt)
-    rw [ht1] at reads ⊢
-    have := h i x hi' cs (by rwa [ht2])
-    rwa [ht2] at this
-  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
-    cases k with
-    | zero =>
-      rw [Nat.add_zero, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hi
-      cases hi
-      trivial
-    | succ k =>
-      have hi' : (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest)[
-          l.length + (k + 2)]? = some x := by
-        rw [List.getElem?_append_right (by omega)]
-        rw [List.getElem?_append_right (by omega)] at hi
-        simpa [show l.length + (k + 1) - l.length = k + 1 by omega,
-          show l.length + (k + 2) - l.length = k + 2 by omega] using hi
-      have hostEq : toHostLog ((l ++ .release t n true :: rest).take (l.length + (k + 1))) =
-          toHostLog ((l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest).take
-            (l.length + (k + 2))) := by
-        rw [tk, tk]
-        simp [toHostLog_append, toHostLog]
-      rw [hostEq] at reads ⊢
-      exact h (l.length + (k + 2)) x hi' cs reads
+  have look : ∀ i x, (l ++ .release t n true :: rest)[i]? = some x → x = .release t n true ∨
+      ∃ j, (l ++ .release t n false :: .host (.conn n ⟨none, none, .entry (.user t .close)⟩) ::
+          rest)[j]? = some x ∧
+        toHostLog ((l ++ .release t n true :: rest).take i) =
+          toHostLog ((l ++ .release t n false ::
+            .host (.conn n ⟨none, none, .entry (.user t .close)⟩) :: rest).take j) := by
+    intro i x hi
+    by_cases hlt : i < l.length
+    · refine .inr ⟨i, ?_, ?_⟩
+      · rw [List.getElem?_append_left hlt]; rwa [List.getElem?_append_left hlt] at hi
+      · rw [List.take_append_of_le_length (Nat.le_of_lt hlt),
+          List.take_append_of_le_length (Nat.le_of_lt hlt)]
+    · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
+      cases k with
+      | zero =>
+        rw [Nat.add_zero, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self] at hi
+        exact .inl (Option.some.inj hi).symm
+      | succ k =>
+        refine .inr ⟨l.length + (k + 2), ?_, ?_⟩
+        · rw [List.getElem?_append_right (by omega)]
+          rw [List.getElem?_append_right (by omega)] at hi
+          simpa [show l.length + (k + 1) - l.length = k + 1 by omega,
+            show l.length + (k + 2) - l.length = k + 2 by omega] using hi
+        · rw [tk, tk]
+          simp [toHostLog_append, toHostLog]
+  refine ⟨?_, ?_⟩
+  · intro i x hi cs reads
+    rcases look i x hi with rfl | ⟨j, hj, host⟩
+    · trivial
+    · rw [host] at reads ⊢
+      exact h.1 j x hj cs reads
+  · intro i t' nm why hi
+    rcases look i _ hi with same | ⟨j, hj, host⟩
+    · cases same
+    · obtain ⟨told, given⟩ := h.2 j t' nm why hj
+      refine ⟨told, given.imp id fun up => ?_⟩
+      unfold NameGivenUp at up ⊢
+      rwa [host]
 
 /-- Folding the release and close entries also preserves the recovery continuation. -/
 private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : Nat)
@@ -586,7 +594,7 @@ private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : N
     simpa only [toHostLog_append, hostEq] using after
   · unfold HostChallengeThrottleOk at *
     rwa [hostAll]
-  · have folded := pathLimitOk_fold_release l (tail ++ extra) t n
+  · have folded := pathAndReceiveOk_fold_release l (tail ++ extra) t n
       (by simpa only [before, List.append_assoc, List.cons_append] using path)
     simpa only [final, List.append_assoc, List.cons_append] using folded
 
@@ -680,7 +688,7 @@ private theorem fold_release_close
     exact observed.kept ⟨by rwa [host], by rwa [owed], by rwa [reported], nd,
       unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1 noUnmatched,
       by unfold HostChallengeThrottleOk at *; rwa [host],
-      pathLimitOk_fold_release l tail t n path⟩
+      pathAndReceiveOk_fold_release l tail t n path⟩
   obtain ⟨records, reads, rows, nb, due, carry⟩ := recordStep
   obtain ⟨related, postReads, postRows, postNb, postDue⟩ :=
     TcpLayerTopCloseFrame.frame_with laws config staged reads rows nb due (step_same staged (Nat.le_refl _))

@@ -47,16 +47,14 @@ theorem ip_configured_with_loopback (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
   obtain ⟨witness, configured⟩ := IpEffect.configured_to_run mem ip out run
   apply IpEffect.configured_of_run (w := witness)
   refine {
-    cacheMut := configured.cacheMut
-    cacheFill := configured.cacheFill
     payload4Call := configured.payload4Call
     mtu6Call := ?_
     payload6Call := configured.payload6Call
     outEq := ?_ }
   · obtain ⟨before, readBefore, valueBefore⟩ := IpLayerPmtu.host_mtu6_spec mem
-      (IpEffect.clearedHost ip.host (witness.back witness.cleared))
+      (IpEffect.clearedHost ip.host)
     obtain ⟨after, readAfter, valueAfter⟩ := IpLayerPmtu.host_mtu6_spec mem
-      (IpEffect.clearedHost (withLoopback ip loopback).host (witness.back witness.cleared))
+      (IpEffect.clearedHost (withLoopback ip loopback).host)
     have beforeEq := Result.ok_injective (readBefore.symm.trans configured.mtu6Call)
     have same : after.val = before.val := valueAfter.trans valueBefore.symm
     rw [UScalar.eq_of_val_eq same, beforeEq] at readAfter

@@ -216,7 +216,7 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive F hRel hR hRows hNB hDue hslot hsr sendMax
       hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx]) (hrecvAll hrecv) (by exact hrow)
+        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced]) (hrecvAll hrecv) (by exact hrow)
   | replyRst hreply hrecv _ hrow hack hrst0 hrange hcross =>
     subst hreply
     subst hrow

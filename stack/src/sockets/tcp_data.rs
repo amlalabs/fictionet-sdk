@@ -3,7 +3,7 @@
 
 use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall, TcpName};
 
-use super::tcp::{RecvError, SendError, State, state_of};
+use super::tcp::{RecvError, SendError};
 use super::{TcpHandle, TcpMemory, TcpSockets};
 
 impl<TM: TcpMemory> TcpSockets<TM> {
@@ -29,20 +29,9 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     #[cold]
     #[inline(never)]
     fn recv_empty(&self, name: TcpName) -> Result<(), RecvError> {
-        let Some(st) = self.host.status(name) else {
-            return Err(RecvError::InvalidState);
-        };
-        let state = state_of(Some(st.state));
-        if st.closed_there | matches!(state, State::Closing | State::LastAck | State::TimeWait) {
-            return Err(RecvError::Finished);
-        }
-        if matches!(
-            state,
-            State::Established | State::FinWait1 | State::FinWait2
-        ) {
-            Ok(())
-        } else {
-            Err(RecvError::InvalidState)
+        match self.host.read_refusal(name) {
+            None => Ok(()),
+            Some(e) => Err(recv_error(e)),
         }
     }
 
@@ -121,8 +110,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     ///
     /// # Errors
     ///
-    /// `WouldBlock` when none is ready, `Finished` once the peer closed and
-    /// every octet was read, `InvalidState` with no open connection.
+    /// `WouldBlock` when none is ready, else as [`Self::recv_slice`].
     pub fn readable(&self, h: TcpHandle) -> Result<&[u8], RecvError> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
@@ -195,8 +183,10 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     ///
     /// # Errors
     ///
-    /// `Finished` once the peer closed and every octet was read,
-    /// `InvalidState` with no connection open to receive.
+    /// Once every octet was read, the end, each time: `Finished` when the
+    /// peer closed its side, else `Reset`, `Refused` or `TimedOut` as the
+    /// connection ended. `InvalidState` with no connection open to receive:
+    /// before the handshake is done, or after the socket's own abort.
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"
@@ -206,7 +196,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         let Ok(at) = self.row_of(h) else {
             return Err(RecvError::InvalidHandle);
         };
-        // The row is this socket's alone: a CLOSED row answers InvalidState.
+        // The row is this socket's alone, also once it is CLOSED.
         if !self.host.row_ready(at) {
             // Open to receive with nothing ready (ESTABLISHED, FIN-WAIT-1 or
             // FIN-WAIT-2, the peer's FIN not come): zero, as RECEIVE answers.
@@ -239,8 +229,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
                 }
                 Ok(count)
             }
-            Err(TcpError::ConnectionClosing) => Err(RecvError::Finished),
-            Err(_) => Err(RecvError::InvalidState),
+            Err(e) => Err(recv_error(e)),
         }
     }
 
@@ -284,5 +273,16 @@ impl<TM: TcpMemory> TcpSockets<TM> {
             return Ok(0);
         }
         Ok(super::tcp_calls::copy_runs(first, second, out))
+    }
+}
+
+/// TCP's refusal of a read, as its user reads it.
+const fn recv_error(e: TcpError) -> RecvError {
+    match e {
+        TcpError::ConnectionClosing => RecvError::Finished,
+        TcpError::ConnectionReset => RecvError::Reset,
+        TcpError::ConnectionRefused => RecvError::Refused,
+        TcpError::ConnectionTimedOut => RecvError::TimedOut,
+        _ => RecvError::InvalidState,
     }
 }

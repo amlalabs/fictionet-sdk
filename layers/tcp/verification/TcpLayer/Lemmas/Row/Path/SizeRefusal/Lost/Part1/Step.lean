@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Out
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Lost.Part1.Record
@@ -326,7 +327,7 @@ theorem lost_part1
     have := hf_i.iss_le_una
     exact UScalar.eq_of_val_eq (by omega)
   have newRecords : RowRecords deviceMtu (runsLaw laws) row1 next :=
-    size_row_records ((hRowsP.2 at_ row hslot).last inc hlast_inc) rowShape mssEq pathAfter
+    size_row_records ((hRowsP.2.records at_ row hslot).last inc hlast_inc) rowShape mssEq pathAfter
       cutWindow cutMssLe cutCwndLe cutPos cutFloor cutOneSegment hpre (fun present => by
         cases present)
   have orphanStep : OrphanDeadlineStep row row1 inc next :=
@@ -337,7 +338,7 @@ theorem lost_part1
       (sizeNext_entries_snoc inc t limit.val none)
       (fun e member => by simp [sizeCongestionTail] at member)
   have hRec1 : RecordsInv deviceMtu laws s1 cs1 :=
-    recordsInv_after step hRowsP.2 newRecords orphanStep retryStep
+    recordsInv_after step hRowsP.2 newRecords orphanStep retryStep (fun _ => .of_open selectedLive)
   -- the host queue
   have hslot1 : SlotSome mem s1 at_ row1 := TcpLayerTopFrameHost.slot_at step
   have owedLog := sizeCalls_owed nm inc.pair t limit.val tx more none (l ++ es)
@@ -368,7 +369,7 @@ theorem lost_part1
         unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
           (sizeCalls_not_unmatched nm inc.pair t limit.val tx more none),
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-        pathLimitOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
+        pathAndReceiveOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
     refine TcpLayerTopDataKept.kept_step rel'.kept allowed ?_ ?_ ?_ ?_
     · change es1.flatMap CallsEv.below = _
       rw [sizeCalls_below]

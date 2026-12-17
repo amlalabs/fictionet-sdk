@@ -36,8 +36,8 @@ structure AbortedOutcome (x r : conn.Conn B E) : Prop where
   pending : r.reports.pending = true
   /-- The send buffer is empty. -/
   send_empty : r.send_buffer.len = 0#usize
-  /-- The receive buffer is empty. -/
-  recv_empty : r.recv_buffer.len = 0#usize
+  /-- The octets received in order are kept. -/
+  recv_kept : r.recv_buffer = x.recv_buffer
   /-- The early segments are gone. -/
   early_empty : r.early.len = 0#usize
   /-- The SACKed ranges are gone. -/
@@ -50,21 +50,20 @@ structure AbortedOutcome (x r : conn.Conn B E) : Prop where
   r1_report : r.reports.r1 = x.reports.r1
 
 /-- `close_row` on the row an R2 close builds: CLOSED, `Aborted` reported,
-its buffers empty, the R1 marks kept. -/
-theorem aborted_marks (x r : conn.Conn B E) {sb rb : ring.Ring B} {ea sa : assemble.Runs E}
+its other queues empty, the octets received in order and the R1 marks kept. -/
+theorem aborted_marks (x r : conn.Conn B E) {sb : ring.Ring B} {ea sa : assemble.Runs E}
     (sendClear : ring.Ring.clear iR iM x.send_buffer = ok sb)
-    (recvClear : ring.Ring.clear iR iM x.recv_buffer = ok rb)
     (earlyClear : assemble.Runs.clear eR eM x.early = ok ea)
     (sackedClear : assemble.Runs.clear eR eM x.sacked = ok sa)
-    (run : arrive.Conn.close_row iR iM eR eM (aborted x sb rb ea sa) = ok r) :
+    (run : arrive.Conn.close_row iR iM eR eM (aborted x sb ea sa) = ok r) :
     AbortedOutcome x r := by
-  rw [TcpEffect.ring_clear_eq] at sendClear recvClear
+  rw [TcpEffect.ring_clear_eq] at sendClear
   rw [TcpEffect.runs_clear_eq] at earlyClear sackedClear
-  rw [← Library.ok_inj sendClear, ← Library.ok_inj recvClear, ← Library.ok_inj earlyClear,
+  rw [← Library.ok_inj sendClear, ← Library.ok_inj earlyClear,
     ← Library.ok_inj sackedClear] at run
   rw [TcpEffect.close_row_eq] at run
   rw [← Library.ok_inj run]
-  exact { closed := rfl, aborted := rfl, pending := rfl, send_empty := rfl, recv_empty := rfl,
+  exact { closed := rfl, aborted := rfl, pending := rfl, send_empty := rfl, recv_kept := rfl,
           early_empty := rfl, sacked_empty := rfl, r1_advised := rfl, advice_owed := rfl,
           r1_report := rfl }
 

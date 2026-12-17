@@ -3,7 +3,7 @@ import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 
 /-! # IP layer proofs: V4 Base
 
-This file: `reply_target_forbidden_loop_spec`, `reply_target_forbidden_spec`, `on_arrival_net_loop_spec`, `on_arrival_net_spec`, `firstHop4_iff_hop4For`, `specDest_choice`. -/
+This file: `reply_target_forbidden_loop_spec`, `reply_target_forbidden_spec`, `on_arrival_net_spec`, `firstHop4_iff_hop4For`, `specDest_choice`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost
@@ -138,60 +138,6 @@ theorem reply_target_forbidden_spec
       · omega
       · omega
 
-private theorem on_arrival_net_loop_spec (len : Usize) (gw : U32) (s : Slice Cidr4)
-    (hle : len.val ≤ s.length) :
-    ∀ (n : Nat) (k : Usize) (hit : Bool), len.val - k.val ≤ n →
-      v4.on_arrival_net_loop len gw s k hit ⦃ b =>
-        b = (hit || ((s.val.take len.val).drop k.val).any
-          (fun e => decide ((e.address.bv &&& maskOf e.«prefix».val) = (gw.bv &&& maskOf e.«prefix».val)))) ⦄ := by
-  intro n
-  induction n with
-  | zero =>
-    intro k hit hk
-    rw [v4.on_arrival_net_loop]
-    have hge : ¬ (k < len) := by scalar_tac
-    simp only [hge]
-    have hnil : (s.val.take len.val).drop k.val = [] := by
-      rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
-    simp [hnil]
-  | succ n ih =>
-    intro k hit hk
-    rw [v4.on_arrival_net_loop]
-    cases hit with
-    | true => simp [WP.spec_ok]
-    | false =>
-      by_cases hlt : k < len
-      · simp only [hlt, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
-        have hklt : k.val < s.length := by scalar_tac
-        have hkl : k.val < (s.val.take len.val).length := by
-          rw [List.length_take]; simp only [Slice.length] at hle; scalar_tac
-        have hdrop : (s.val.take len.val).drop k.val =
-            s.val[k.val] :: (s.val.take len.val).drop (k.val + 1) := by
-          rw [List.drop_eq_getElem_cons hkl, List.getElem_take]
-        step with Slice.index_usize_spec s k hklt as ⟨e, he⟩
-        step with mask4_spec e.«prefix» as ⟨m, hm⟩
-        simp only [lift, bind_ok]
-        have heq_iff : ((e.address &&& m) = (gw &&& m)) ↔
-            (e.address.bv &&& maskOf e.«prefix».val) = (gw.bv &&& maskOf e.«prefix».val) := by
-          constructor
-          · intro h; rw [← hm]; exact congrArg UScalar.bv h
-          · intro h; exact UScalar.eq_of_val_eq (by show (e.address &&& m).bv.toNat = (gw &&& m).bv.toNat; simpa [UScalar.bv_and, hm] using congrArg BitVec.toNat h)
-        let hit1 : Bool := decide ((e.address.bv &&& maskOf e.«prefix».val) = (gw.bv &&& maskOf e.«prefix».val))
-        have hite : (if (e.address &&& m) = (gw &&& m) then ok true else ok false) = ok hit1 := by
-          by_cases h1 : (e.address &&& m) = (gw &&& m)
-          · simp [h1, hit1, heq_iff.mp h1]
-          · simp [h1, hit1, mt heq_iff.mpr h1]
-        rw [hite, bind_ok]
-        step as ⟨at1, hat1⟩
-        apply WP.spec_mono (ih at1 hit1 (by omega))
-        intro b hb
-        rw [hb, hdrop, List.any_cons, ← he, hat1]
-        simp [hit1]
-      · simp only [hlt]
-        have hnil : (s.val.take len.val).drop k.val = [] := by
-          rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
-        simp [hnil]
-
 theorem on_arrival_net_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -202,12 +148,10 @@ theorem on_arrival_net_spec
     v4.on_arrival_net mem host gw ⦃ b =>
       b = false → ¬ ∃ l, (hostOf c e4 e6 g4 g6).local4 l = true ∧
         sameNet4 (hostOf c e4 e6 g4 g6) l (natBytes 4 gw.val) = true ⦄ := by
-  unfold v4.on_arrival_net
-  rw [hs4, bind_ok]
-  have hloop := on_arrival_net_loop_spec host.v4_len gw s4 hs4le host.v4_len.val 0#usize false (by simp)
-  apply WP.spec_mono hloop
+  apply WP.spec_mono (on_arrival_net_eq mem host s4 hs4 hs4le gw)
   intro b hb hbf
-  rw [hb, hs4eq, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, Bool.false_or] at hbf
+  rw [hb, hs4eq] at hbf
+  unfold onNet4 at hbf
   rintro ⟨l, hloc, hsame⟩
   rw [hostOf_local4, List.any_eq_true] at hloc
   obtain ⟨e, he, hle_eq⟩ := hloc

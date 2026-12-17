@@ -2,13 +2,15 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
+public import FictionetInterfaceStreams.Groups.tcp_TcpName
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
+public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.user_Conn_readable
-public import FictionetLayerTcp.Groups.user_Conn_consume_window_update
-public import FictionetLayerTcp.Groups.stream_copy_prefix
+public import FictionetLayerTcp.Groups.tcp_error_of
+public import FictionetLayerTcp.Groups.user_Conn_receive_end
+public import FictionetLayerTcp.Groups.stream_Tcp_named
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,149 +31,62 @@ namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::stream::read_empty_at]:
     Source: 'layers/tcp/src/stream.rs' -/
 def stream.read_empty_at
-  {B : Type _} {E : Type _} (row : conn.Conn B E) :
+  {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (row : conn.Conn B E) :
   Result (Option fictionet_interface_streams.tcp.TcpError)
   := do
-  let (s, b) ←
-    match row.incarnation.state with
-    | conn.State.Closed => ok (conn.State.Closed, false)
-    | conn.State.Listen => ok (conn.State.Listen, false)
-    | conn.State.SynSent => ok (conn.State.SynSent, false)
-    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-    | conn.State.Established => ok (conn.State.Established, false)
-    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-    | conn.State.Closing => ok (conn.State.Closing, true)
-    | conn.State.LastAck => ok (conn.State.LastAck, true)
-    | conn.State.TimeWait => ok (conn.State.TimeWait, true)
-  if row.incarnation.recv.fin || b
-  then ok (some fictionet_interface_streams.tcp.TcpError.ConnectionClosing)
-  else
-    let b1 ←
-      match s with
+  let o ←
+    user.Conn.receive_end coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+      coreconvertAsMutESliceRunInst row
+  match o with
+  | none =>
+    let b ←
+      match row.incarnation.state with
       | conn.State.Closed => ok false
-      | conn.State.Listen => ok false
-      | conn.State.SynSent => ok false
-      | conn.State.SynReceived => ok false
-      | conn.State.Established => ok true
-      | conn.State.FinWait1 => ok true
-      | conn.State.FinWait2 => ok true
+      | conn.State.Listen => ok true
+      | conn.State.SynSent => ok true
+      | conn.State.SynReceived => ok true
+      | conn.State.Established => ok false
+      | conn.State.FinWait1 => ok false
+      | conn.State.FinWait2 => ok false
       | conn.State.CloseWait => ok false
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
-    if b1
-    then ok none
-    else
+    if b
+    then
       ok (some fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
+    else ok none
+  | some e => let te ← tcp_error_of e
+              ok (some te)
 
-/-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::read_recv_at]:
+/-- [fictionet_layer_tcp::stream::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::read_refusal]:
     Source: 'layers/tcp/src/stream.rs'
     Visibility: public -/
-def stream.Tcp.read_recv_at
+def stream.Tcp.read_refusal
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (out : Slice Std.U8) :
-  Result ((core.result.Result (Std.Usize × Bool)
-    fictionet_interface_streams.tcp.TcpError) × (Tcp M Clause0_Buffer
-    Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+  («name» : fictionet_interface_streams.tcp.TcpName) :
+  Result (Option fictionet_interface_streams.tcp.TcpError)
   := do
-  let (o, row_mut_back) ←
-    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-      self.rows «at»
+  let o ← stream.Tcp.named memoryMemoryInst self «name»
   match o with
   | none =>
-    let t := row_mut_back none
-    ok (core.result.Result.Err
-      fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
-      { self with rows := t }, out)
+    ok (some fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist)
   | some row =>
-    let (s, b) ←
-      match row.incarnation.state with
-      | conn.State.Closed => ok (conn.State.Closed, true)
-      | conn.State.Listen => ok (conn.State.Listen, false)
-      | conn.State.SynSent => ok (conn.State.SynSent, false)
-      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-      | conn.State.Established => ok (conn.State.Established, false)
-      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-      | conn.State.Closing => ok (conn.State.Closing, false)
-      | conn.State.LastAck => ok (conn.State.LastAck, false)
-      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    if b || row.orphaned
-    then
-      let t :=
-        row_mut_back (some
-          { row with incarnation := { row.incarnation with state := s } })
-      ok (core.result.Result.Err
-        fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist,
-        { self with rows := t }, out)
+    if row.recv_buffer.len > 0#usize
+    then ok none
     else
-      let b1 ← core.slice.Slice.is_empty out
-      if (row.recv_buffer.len > 0#usize) && (¬ b1)
-      then
-        let (first, second) ←
-          stream.ready_of
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            { row with incarnation := { row.incarnation with state := s } }
-        let (taken, out1) ← stream.copy_prefix out first
-        let i := Slice.len first
-        let i1 := Slice.len out1
-        let b2 ← core.slice.Slice.is_empty second
-        let (out2, count) ←
-          if ((taken = i) && (taken < i1)) && (¬ b2)
-          then
-            do
-            let (s1, index_mut_back) ←
-              core.slice.index.Slice.index_mut
-                (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out1
-                { start := taken }
-            let (i2, s2) ← stream.copy_prefix s1 second
-            let count1 ← taken + i2
-            let out3 := index_mut_back s2
-            ok (out3, count1)
-          else ok (out1, taken)
-        let row1 ←
-          user.Conn.consume_nonempty
-            memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-            memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-            memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-            { row with incarnation := { row.incarnation with state := s } }
-            count
-        let t := row_mut_back (some row1)
-        ok (core.result.Result.Ok (count, row1.owes), { self with rows := t },
-          out2)
-      else
-        if row.recv_buffer.len > 0#usize
-        then
-          let t :=
-            row_mut_back (some
-              { row with incarnation := { row.incarnation with state := s } })
-          ok (core.result.Result.Ok (0#usize, false), { self with rows := t },
-            out)
-        else
-          let o1 ←
-            stream.read_empty_at
-              { row with incarnation := { row.incarnation with state := s } }
-          match o1 with
-          | none =>
-            let t :=
-              row_mut_back (some
-                { row with incarnation := { row.incarnation with state := s } })
-            ok (core.result.Result.Ok (0#usize, false),
-              { self with rows := t }, out)
-          | some e =>
-            let t :=
-              row_mut_back (some
-                { row with incarnation := { row.incarnation with state := s } })
-            ok (core.result.Result.Err e, { self with rows := t }, out)
+      stream.read_empty_at
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
 
 end fictionet_layer_tcp

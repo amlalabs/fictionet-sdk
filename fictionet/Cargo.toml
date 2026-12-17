@@ -56,10 +56,6 @@ fictionet-interface-frames = { path = "../interfaces/frames" }
 fictionet-interface-packets = { path = "../interfaces/packets" }
 fictionet-interface-sockets = { path = "../interfaces/sockets" }
 fictionet-interface-streams = { path = "../interfaces/streams" }
-fictionet-layer-ip = { path = "../layers/ip" }
-fictionet-layer-link = { path = "../layers/link" }
-fictionet-layer-tcp = { path = "../layers/tcp" }
-fictionet-layer-udp = { path = "../layers/udp" }
 fictionet-engine-dhcp = { path = "../engines/dhcp" }
 fictionet-engine-dns = { path = "../engines/dns" }
 fictionet-engine-http1 = { path = "../engines/http1" }
@@ -68,7 +64,6 @@ fictionet-engine-http3 = { path = "../engines/http3" }
 fictionet-engine-modbus = { path = "../engines/modbus" }
 fictionet-engine-mptcp = { path = "../engines/mptcp" }
 fictionet-engine-ssh = { path = "../engines/ssh" }
-fictionet-stack = { path = "../stack" }
 fictionet-net = { path = "../net" }
 fictionet-network = { path = "../wire" }
 fictionet-tls-rustls = { path = "../tls-rustls", optional = true }

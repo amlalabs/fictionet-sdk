@@ -107,6 +107,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.Bare
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -697,7 +698,8 @@ theorem peerFin_est_kept_adv_procRowOk
           TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt u ++ [Entry.congestion x.t cv] by
           simp [TcpLayerTopDataProcBurst.optCwnd]]
       exact hcong0 hent
-  have hmatch' := peerFin_rowMatchesInc (hsc := by
+  have hmatch' := peerFin_rowMatchesInc (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+      (hsc := by
       -- `stream_closed`: the pinned reaction of an advancing ACK (`sc_pin_adv`)
       dsimp only
       have hntwK : c.state ≠ .TimeWait := by rw [hest]; intro h0; cases h0

@@ -102,7 +102,7 @@ theorem tick_row_for_take_timeWait_live_step
       rw [clock] at quiet
       exact ⟨{ row with now := now1 }, quiet,
         { pres := TwPreserved.with_clock now1 row.owes htw
-          owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
+          owes_mono := id, ack_owed_mono := id, ack_owed_origin := Or.inl, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hwake0,
           timer_hold_imp := id, timer_hold_mono := id, cold_def_eq := rfl, cold_sound := id,

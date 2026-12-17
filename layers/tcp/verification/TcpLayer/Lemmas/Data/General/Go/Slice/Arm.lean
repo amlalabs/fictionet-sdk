@@ -397,13 +397,15 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
         (Or.inr ⟨by rw [h5recv]; exact hrfin, by rw [h5recv]; exact Nat.le_of_lt hedge⟩)
         hfin' hU5 hc6 h6st
       exact ⟨h6st, a3, a4, a5, a6⟩
-  obtain ⟨ao, ow, rfl, howes, hao⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } ∧
+  obtain ⟨ao, at_, ow, rfl, howes, hao⟩ : ∃ ao at_ ow, c' = { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } ∧
       (ao = true → ow = true) ∧ (c6.ack_owed = true → ao = true) := by
     have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq h6st).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6), fun _ => rfl, fun _ => rfl⟩
+    · obtain ⟨row, kept, -, owes⟩ := (htailZ (hA.trans hin)).2.1 hcl6
+      exact ⟨_, _, _, row, owes, fun h => (kept h).1⟩
     · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc', fun ha => by simp [tailOwes, ha], id⟩
+      exact ⟨c6.ack_owed, _, c6.owes || tailOwes c6 u, hc', fun ha => by simp [tailOwes, ha], id⟩
   refine ⟨h6st.trans h52, howes, fun hh => hao (a3 (by rw [e5ack]; exact hh)), ?_, a5, ?_⟩
   · rcases a4 with e | ⟨e1, e2, e3⟩
     · exact Or.inl (e.trans e5timer)
@@ -414,7 +416,8 @@ theorem go_slice_arm (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     · exact Or.inr (by rw [← e5timer]; exact e)
 
 /-- Outside the window (the zero-window allowance) the run leaves an ACK owed and `owes`
-raised (`aogw_go_tail_any`; the text stage keeps the state, `go_text_stage`). -/
+raised, unless the pacing withholds the reply (`go_reply_open`; the text stage keeps the
+state, `go_text_stage`). -/
 theorem go_slice_untaken_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
@@ -439,7 +442,8 @@ theorem go_slice_untaken_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (hgeometry : TailGeometry lwB lwE c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hout : rxInWin c arv.segment = false) :
+    (hout : rxInWin c arv.segment = false)
+    (unpaced : TcpLayerGoReply.goReplyPaced c arv.segment = false) :
     c'.ack_owed = true ∧ c'.owes = true := by
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst
@@ -465,8 +469,13 @@ theorem go_slice_untaken_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hcl6 : c6.state ≠ .Closed := by
     have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
     exact (h6st.takesText hest).ne_closed
-  rw [((htailZ hA).2.1 hcl6)]
-  exact ⟨rfl, rfl⟩
+  have hls6 : c6.state ≠ .Listen := by
+    have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
+    rcases h6st.takesText hest with e | e | e <;> rw [e] <;> nofun
+  obtain ⟨_, _, _, row⟩ := go_tail_any_row htail htailZ hcl6
+  have state : c'.state = c6.state := by rw [row]
+  exact (TcpLayerGoReplyOpen.go_reply_open lwB lwE env hseg hverd hrst hsyn hack hgo hrun
+    (by rw [state]; exact hcl6) (by rw [state]; exact hls6)).2.1 hout unpaced
 
 #print axioms go_slice_untaken_owed
 

@@ -1,5 +1,8 @@
 import RfcFormTcpCalls.ResolutionAllowed
 import TcpLayer.Top.Join.ResolutionFailed
+import TcpLayer.Top.Join.RowsKeptResolution
+import TcpLayer.Top.Join.StrictForm
+import TcpLayer.Top.Join.Waiters
 import TcpLayer.Top.Join.ResolutionRecoverable
 import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import LayerOnTime
@@ -98,30 +101,15 @@ theorem resolutions_of_ordinary
   rw [resolutions_append, List.map_append, List.filterMap_append, quiet, ← old] at current
   exact List.map_eq_nil_iff.mp (List.append_cancel_left current)
 
-def WaitersAccounted (s : Tcp M Bf Rn Rw Ow) (waits : Nat → Option Nat) : Prop :=
-  ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 ≠ 0#u64 →
-    waits (slotRecordId i row) = some row.incarnation.wait_v6.val
-
-theorem WaitersAccounted.empty {s : Tcp M Bf Rn Rw Ow}
-    (clear : ∀ i row, SlotSome mem s i row → row.incarnation.wait_v6 = 0#u64) :
-    WaitersAccounted (mem := mem) s (fun _ => none) :=
-  fun i row slot marked => (marked (clear i row slot)).elim
-
-theorem WaitersAccounted.of_same_rows {before after : Tcp M Bf Rn Rw Ow}
-    {waits : Nat → Option Nat} (same : after.rows = before.rows)
-    (accounted : WaitersAccounted (mem := mem) before waits) :
-    WaitersAccounted (mem := mem) after waits := by
-  intro i row present marked
-  apply accounted i row _ marked
-  simpa only [SlotSome, same] using present
+variable {settled : Nat → Nat → Prop}
 
 /-- A delivered failure is a local TCP input. Reports are pulled separately. -/
 theorem kept_resolution_failed {Secret : Type} {cfgOf : Secret → TcpProtoSpec.LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : TcpProtoSpec.EndpointConfig}
     {cookies : Option TcpProtoSpec.Cookie.Tag} {log : List (CallsEv Msg)} {h : List LayerEv}
     {token : Nat} {names : List Nat}
-    (kept : Kept (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg cookies) tcpReading log h) :
-    Kept (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg cookies) tcpReading
+    (kept : Kept (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled) tcpReading log h) :
+    Kept (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled) tcpReading
       (log ++ [.resolution (.failed token names)]) (h ++ [.failed token]) := by
   refine ⟨allowed_resolution_snoc _ kept.allowed, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, tookBelow_append, kept.below]
@@ -265,55 +253,88 @@ theorem failed_v6_keeps_open
   · rw [resolutions_append]; exact traceAfter
   · rw [resolutions_append]; exact agreesAfter
 
-/-- The open TCP call relation carries the native waiter markers and the
-RFC trace that authorizes reports for those markers. -/
-def OpenResolutionRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+/-- The open TCP relation over names settled as `settled` says: the host's invariant, the names
+it gave (`NamesOk`), and each native resolution marker beside a local RFC trace that authorizes
+reports for those markers. -/
+def OpenResolutionRelOf (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
-    (deviceMtu : U32) (s : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (h : List LayerEv) : Prop :=
-  TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h ∧
+    (deviceMtu : U32) (settled : Nat → Nat → Prop)
+    (s : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (h : List LayerEv) : Prop :=
+  TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h ∧ NamesOk mem settled s log ∧
     ∃ waits, ResolutionTrace (resolutions log) waits ∧ ResolutionHistoryAgrees (resolutions log) h ∧
       WaitersAccounted (mem := mem) s waits
 
+/-- The open TCP relation of a host that no row settled of: no name is settled. -/
+abbrev OpenResolutionRel (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (deviceMtu : U32) : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop :=
+  OpenResolutionRelOf mem laws config key cookieKey deviceMtu fun _ _ => False
+
 noncomputable def openResolutionForm (config : memory.Config) (deviceMtu : U32)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) :=
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (settled : Nat → Nat → Prop := fun _ _ => False) :=
   formWithResolution Msg (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-    (tcpCookieTags cookieKey)
+    (tcpCookieTags cookieKey) settled
+
+section
+
+variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+  {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {s next : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)} {h crossed : List LayerEv}
+
+theorem OpenResolutionRelOf.named
+    (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) :
+    WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s log h :=
+  ⟨related.1, related.2.1⟩
 
 theorem open_resolution_kept
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
-    (related : OpenResolutionRel mem laws config key cookieKey deviceMtu s log h) :
-    Kept (openResolutionForm config deviceMtu key cookieKey) tcpReading log h := by
-  obtain ⟨base, waits, trace, _, _⟩ := related
-  exact ⟨⟨base.kept.allowed, waits, trace⟩, base.kept.below, base.kept.above, base.kept.up, base.kept.down⟩
+    (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) :
+    Kept (openResolutionForm config deviceMtu key cookieKey settled) tcpReading log h := by
+  obtain ⟨base, named, waits, trace, _, _⟩ := related
+  have kept := kept_strict base.kept named.refused
+  exact ⟨⟨kept.allowed, waits, trace⟩, kept.below, kept.above, kept.up, kept.down⟩
 
-theorem OpenResolutionRel.of_ordinary
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {s next : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)} {h crossed : List LayerEv}
-    (before : OpenResolutionRel mem laws config key cookieKey deviceMtu s log h)
-    (after : TcpTopInvPlus mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed))
+theorem OpenResolutionRelOf.of_ordinary
+    (before : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
+    (after : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) next
+      (log ++ es) (h ++ crossed))
     (quiet : crossed.filterMap crossedResolution = [])
     (preserves : ∀ {waits}, WaitersAccounted (mem := mem) s waits →
       WaitersAccounted (mem := mem) next waits) :
-    OpenResolutionRel mem laws config key cookieKey deviceMtu next (log ++ es) (h ++ crossed) := by
-  obtain ⟨base, waits, trace, _, accounted⟩ := before
-  have noResolution := resolutions_of_ordinary base after quiet
-  refine ⟨after, waits, ?_, ResolutionHistoryAgrees.of_kept after, preserves accounted⟩
+    OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next (log ++ es) (h ++ crossed) := by
+  obtain ⟨base, _, waits, trace, _, accounted⟩ := before
+  have noResolution := resolutions_of_ordinary base after.1 quiet
+  refine ⟨after.1, after.2, waits, ?_, ResolutionHistoryAgrees.of_kept after.1, preserves accounted⟩
   simpa only [resolutions_append, noResolution, List.append_nil] using trace
 
-theorem OpenResolutionRel.onTime
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {s : Tcp M Bf Rn Rw Ow} {log es : List (CallsEv Msg)} {h : List LayerEv} {t t' : Nat}
-    (after : OpenResolutionRel mem laws config key cookieKey deviceMtu s (log ++ es) h)
-    (before : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+theorem OpenResolutionRelOf.onTime {t t' : Nat}
+    (after : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s (log ++ es) h)
+    (before : OnTime (tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled)
       log es t t') :
-    OnTime (openResolutionForm config deviceMtu key cookieKey) log es t t' := by
-  obtain ⟨_, waits, trace, _, _⟩ := after
+    OnTime (openResolutionForm config deviceMtu key cookieKey settled) log es t t' := by
+  obtain ⟨_, _, waits, trace, _, _⟩ := after
   rintro ⟨suffix, own, fromNow, finished, _⟩
   exact recoverable_with_resolution trace (before ⟨suffix, own, fromNow, finished⟩)
+
+end
+
+/-- Keep the open relation when the lower layer delivers a resolution failure. -/
+theorem OpenResolutionRelOf.failed
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {h : List LayerEv}
+    (lasting : Lasting settled) (now token : U64) (nonzero : token ≠ 0#u64)
+    (related : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h) :
+    ∃ next names, (tcpTakes mem).LayerInst.failed_v6 s now token = ok next ∧
+      OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled next
+        (log ++ [.resolution (.failed token.val names)]) (h ++ [.failed token.val]) := by
+  obtain ⟨base, named, waits, trace, agrees, accounted⟩ := related
+  obtain ⟨next, names, run, kept, afterTrace, crossing, written⟩ :=
+    failed_v6_keeps_open now token nonzero base trace agrees accounted
+  obtain ⟨_, _, rows, _⟩ := base.witness
+  obtain ⟨_, counted, _⟩ := rows.1.count_ok
+  exact ⟨next, names, run, kept, named.of_quiet lasting base.kept kept.kept (by simp [tookAbove])
+    ((RowsKept.refl s).of_failed laws counted run).holders (named.opened.of_hostless rfl), _, afterTrace, crossing, written⟩
 
 /-- The local failure records an untimed event and keeps the TCP log
 finishable at the same call. -/
@@ -322,46 +343,40 @@ theorem tcp_resolution_failed_within
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {g : List (CallsEv Msg)} {T : U64}
     {s : Tcp M Bf Rn Rw Ow} {h : List LayerEv}
     (token : U64) (nonzero : token ≠ 0#u64)
-    (related : Within (OpenResolutionRel mem laws config key cookieKey deviceMtu)
-      (openResolutionForm config deviceMtu key cookieKey) g T s h) :
+    (related : Within (OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled)
+      (openResolutionForm config deviceMtu key cookieKey settled) g T s h)
+    (lasting : Lasting settled := by exact fun _ _ _ _ still => still) :
     ∃ next, (tcpTakes mem).LayerInst.failed_v6 s T token = ok next ∧
-      Within (OpenResolutionRel mem laws config key cookieKey deviceMtu)
-        (openResolutionForm config deviceMtu key cookieKey) g T next (h ++ [.failed token.val]) := by
-  obtain ⟨log, ⟨base, waits, trace, agrees, accounted⟩, stamped⟩ := related
-  obtain ⟨next, names, run, kept, afterTrace, crossed, native⟩ :=
-    failed_v6_keeps_open T token nonzero base trace agrees accounted
+      Within (OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled)
+        (openResolutionForm config deviceMtu key cookieKey settled) g T next (h ++ [.failed token.val]) := by
+  obtain ⟨log, ready, stamped⟩ := related
+  obtain ⟨next, names, run, after⟩ := ready.failed lasting T token nonzero
   let event : CallsEv Msg := .resolution (.failed token.val names)
-  let after := log ++ [event]
-  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
-  let time := (openResolutionForm config deviceMtu key cookieKey).clock log T
+  let r := tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled
+  let time := (openResolutionForm config deviceMtu key cookieKey settled).clock log T
   have sameTime : time = r.clock log T := resolution_clock log T
-  have sameHost : toHostLog after = toHostLog log := by
+  have sameHost : toHostLog (log ++ [event]) = toHostLog log := by
     rw [toHostLog_append]
     exact List.append_nil _
-  have sameOwed : owedState after = owedState log := by
-    unfold owedState after
+  have sameOwed : owedState (log ++ [event]) = owedState log := by
+    unfold owedState
     rw [owedFrom_append]
     cases owedFrom OwedState.empty log <;> rfl
-  have latest : r.latest after = r.latest log := by
-    dsimp only [r, after]
-    rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single]
+  have latest : r.latest (log ++ [event]) = r.latest log := by
+    dsimp only [r]
+    rw [strict_latest, strict_latest, TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single]
     exact Nat.max_zero _
-  refine ⟨next, run, Within.grow (es := [event]) stamped
-    ⟨kept, _, afterTrace, crossed, native⟩ (fun _ member _ timed => ?_) ?_⟩
+  refine ⟨next, run, Within.grow (es := [event]) stamped after (fun _ member _ timed => ?_)
+    (after.onTime fun canFinish => ?_)⟩
   · obtain rfl := List.mem_singleton.mp member
     cases timed
-  · rintro ⟨suffix, own, fromNow, finished, _⟩
-    have canFinish : r.Recoverable log time := ⟨suffix, own, fromNow, finished⟩
-    have atTime : r.latest after ≤ time := by
+  · have atTime : r.latest (log ++ [event]) ≤ time := by
       rw [latest, sameTime]
       exact Nat.le_max_right _ _
-    have afterFinish := recoverable_of_report_queue kept.kept.allowed atTime sameHost sameOwed
-      (fun _ _ => List.mem_append_left _) canFinish
-    exact recoverable_with_resolution afterTrace afterFinish
+    exact recoverable_of_report_queue (kept_strict after.1.kept after.2.1.refused).allowed atTime sameHost
+      sameOwed (fun _ _ => List.mem_append_left _) canFinish
 
 #print axioms tcp_resolution_failed_within
-#print axioms failed_v6_keeps_open
-
-#print axioms failed_v6_extends_resolution_trace
+#print axioms OpenResolutionRelOf.failed
 
 end TcpLayerTopJoin

@@ -190,12 +190,10 @@ theorem arrive_open_with_ce_ece_rfc
     | .marked (refresh := refresh) .. =>
       obtain ⟨_, hm5⟩ := refresh_cold_mask_eq iR iM eR eM _ row4 refresh
       have e6 := arrive_text_ecn_eq iR iM eR eM row4 row5 seg bytes text
-      have e7 : (TcpEffect.answerOutside r.acceptable row5).incarnation.ecn = row5.incarnation.ecn := by
-        unfold TcpEffect.answerOutside
-        split
-        · rfl
-        · cases row5.incarnation.state <;> rfl
-      have keep : (TcpEffect.answerOutside r.acceptable row5).incarnation.ecn.ece_owed = true := by
+      have e7 : (TcpEffect.answerOutside r.acceptable r.length row5).incarnation.ecn = row5.incarnation.ecn := by
+        obtain ⟨_, _, answered⟩ := TcpEffect.answerOutside_frame r.acceptable r.length row5
+        rw [answered]
+      have keep : (TcpEffect.answerOutside r.acceptable r.length row5).incarnation.ecn.ece_owed = true := by
         rw [e7, e6, hm5]
       match owes with
       | .closed .. => exact keep

@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -13,6 +14,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -404,7 +406,7 @@ theorem call_close_early_subcase2a
     refine ⟨⟨⟨cs', hR3⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp (by simp [es]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]
       simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, x2, e1, e2, TcpProtoSpec.Ev.below]
     · rw [List.flatMap_append, hab_k, tookAbove_append]
@@ -913,6 +915,15 @@ theorem call_close_early_subcase2a
     TcpLayerTopRowsInvPlus.recordsInv_gone (row' := r1) hrec hset.1
       (fun j hj => (hset.2 j).trans (ite_eq_right hj)) hslI
       ((hset.2 nm.row).trans (ite_eq_left rfl)) (by rw [hst1]; exact id) hcs'_ne
+      (fun _ => by
+        rw [show slotRecordId nm.row r1 = nmId from
+          TcpLayerTopCloseRowEnd.recordId_same hgen1, hcs'_nm]
+        exact TcpLayerTopCloseRowEnd.rowEnd_of_slot_deleted (es := [.user t .close, .wire (.closed t .userClose), .report t .closing]) hreads hrows hslI hne_cl
+          hcs_eq hm rfl (by rw [hinc3_ent]; simp)
+          (TcpLayerTopCloseRowEnd.ended_snoc_closeRequested hm.not_ended) hinc3_proto
+          (by simp [proj, Entry.event?]) rfl (by simp) rfl (by rw [hr1_eq']) (by rw [hr1_eq'])
+          (by rw [hr1_eq']) hgen1 (by decide) (by decide)
+          (by rw [hr1_eq']; dsimp only; rw [hm.release_orphaned.2]; exact ⟨nofun, nofun, nofun⟩))
   refine ⟨(.Taken, []), s', es, hcall, hrel', ?_, ?_, cs', hR3, hrows', hnbdue.1, hnbdue.2, hrecs⟩
   · intro e he t0 ht0
     simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he

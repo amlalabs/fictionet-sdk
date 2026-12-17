@@ -58,80 +58,51 @@ theorem receive_taken
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {data : Slice U8}
-    {cs : Nat → List (Inc Msg)} {now1 : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
+    {cs : Nat → List (Inc Msg)} {now1 at_ : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {last : Inc Msg}
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out' : List U8}
-    (C : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm count data cs now1 s2 row init last ans out')
-    {s1 : Tcp M Bf Rn Rw Ow} {ra rb : Slice U8}
-    (hclosing : ¬ (row.recv_buffer.len.val = 0 ∧
-      (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)))
-    (hopen_br : row.state ≠ .Closed →
-      (0 < row.recv_buffer.len.val ∨
-        (row.recv.fin = false ∧ row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait)) →
-      ∃ n row', ans = .Received n ∧
-        n.val = min count.val row.recv_buffer.len.val ∧
-        user.Conn.consume
-          mem.coreconvertAsRefSelf_BufferSliceU8Inst
-          mem.coreconvertAsMutSelf_BufferSliceU8Inst
-          mem.coreconvertAsRefSelf_RunsSliceRunInst
-          mem.coreconvertAsMutSelf_RunsSliceRunInst
-          { row with now := if now1 > row.now then now1 else row.now } n = ok row' ∧
-        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
-    (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
-    (hout' : out' = ra.val ++ rb.val)
-    (hread_some : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-        (TcpEffect.ownsName row nm.generation → row.state ≠ .Closed →
-          ra.val ++ rb.val = ringBytes (bufLaw laws) row.recv_buffer) ∧
-        (¬ TcpEffect.ownsName row nm.generation ∨ row.state = .Closed →
-          ra.val ++ rb.val = []))
-    (hs1_rows : s1.rows = s.rows)
-    (hwf_recv : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.recv_buffer ∧
-      (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
-      (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
-        row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now
-      (.ReceiveRead nm count, data) := by
+    (C : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs now1 at_ s2 row init last)
+    (hgood : 0 < row.recv_buffer.len.val ∨
+      (row.recv.fin = false ∧ row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait))
+    (hready_br : ∃ n row', ans = .Received n ∧
+      n.val = min count.val row.recv_buffer.len.val ∧
+      user.Conn.consume
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst
+        { row with now := at_ } n = ok row' ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
+    (hout' : out' = ringBytes (bufLaw laws) row.recv_buffer)
+    (hwin_rx : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
+    (hsync_rx : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
+      row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2) :
+    ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm
+      (.ReceiveRead nm count, data) (ans, out') s2 := by
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
-    hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck', h2_am', h2_dev'⟩ := C
+    hlast_tr, hlast_time, hnow_mono, hnow_le, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
+    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_am', h2_dev'⟩ := C
   set t : Nat := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
-  set now' : U64 := if now1 > row.now then now1 else row.now
-  set row0 : conn.Conn Bf Rn := { row with now := now' }
+  set row0 : conn.Conn Bf Rn := { row with now := at_ }
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   have hpathOk := hrel.kept.allowed.2.2.2.2.2.2
   have hwf0 := hrows.slot_wf nm.row row hslot
   have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
-  have hgood : 0 < row.recv_buffer.len.val ∨
-      (row.recv.fin = false ∧ row.state ≠ .Closing ∧ row.state ≠ .LastAck ∧ row.state ≠ .TimeWait) := by
-    by_cases hpos : 0 < row.recv_buffer.len.val
-    · exact Or.inl hpos
-    · right
-      have hzero : row.recv_buffer.len.val = 0 := by omega
-      have hnone : ¬ (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait) :=
-        fun h => hclosing ⟨hzero, h⟩
-      exact ⟨Bool.eq_false_iff.mpr (fun h => hnone (Or.inl h)),
-        fun h => hnone (Or.inr (Or.inl h)),
-        fun h => hnone (Or.inr (Or.inr (Or.inl h))),
-        fun h => hnone (Or.inr (Or.inr (Or.inr h)))⟩
-  have hready_br := hopen_br hcl hgood
   have hready_cond : 0 < row.recv_buffer.len.val ∨ row.recv.fin = false :=
     hgood.imp_right And.left
   obtain ⟨n, row', hans, hnv, hcons, hrow'_at⟩ := hready_br
   have hout_take : out'.take n.val = (ringBytes (bufLaw laws) row.recv_buffer).take n.val := by
-    rw [hout', (hread_some row hrow_s).1 owned hcl]
+    rw [hout']
   subst hans
-  have hwin_rx : row0.recv.edge.val - row0.recv.next.val ≤ 1073741824 :=
-    (hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.1 hcl
   obtain ⟨row1, hcons1, hrow'_eq, hwf_rbuf', hst_rbuf', hlen_rbuf', hrb_drop', hdef', hlim', hiw',
     howes_mono, hack_mono, hwindow_credit, hack_syn⟩ :=
     user_consume_spec
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row0 n hwf0.recv_ring hwin_rx
-      (fun state => ((hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.2 state).1)
-      (fun state => ((hwf_recv row (by rw [hs1_rows]; exact hrow_s)).2.2 state).2)
+      (fun state => (hsync_rx state).1)
+      (fun state => (hsync_rx state).2)
   rw [hcons1] at hcons
   obtain rfl := TcpLayerArrive.ok_inj hcons
   obtain ⟨hcold', hstart_early, hurg0, hurg1, htsra', marker, hlast', hinv'⟩ :=
@@ -168,7 +139,7 @@ theorem receive_taken
   have hr_timers : row1.timers = row.timers := by rw [hrow'_eq]
   have hr_reset : row1.reset = row.reset := by rw [hrow'_eq]
   have hr_reports : row1.reports = row.reports := by rw [hrow'_eq]
-  have hr_now : row1.now = now' := by rw [hrow'_eq]
+  have hr_now : row1.now = at_ := by rw [hrow'_eq]
   have hr_send : row1.send = row.send := by rw [hrow'_eq]
   have hr_sbuf : row1.send_buffer = row.send_buffer := by rw [hrow'_eq]
   have hr_agreed : row1.agreed = row.agreed := by rw [hrow'_eq]
@@ -215,7 +186,7 @@ theorem receive_taken
               have : (peerSyn last.proto).isSome = true := by rw [hps0]; rfl
               cases h1 : established last.agreed last.proto <;> cases h2 : (ourFinSeq last.proto).isSome <;>
                 simp [h1, h2, this] at hph
-          exact ⟨hlive, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
+          exact Or.inl ⟨hlive, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
         · have hft : HasFourTuple row.state := by simp [HasFourTuple, hss]
           have hps : peerSyn last.proto = none := by
             have hph := hmatch0.phase_eq; unfold rowPhase at hph; rw [hss] at hph
@@ -228,13 +199,13 @@ theorem receive_taken
                 (simp only [hlt, ↓reduceIte] at hph;
                  cases h1 : established last.agreed last.proto <;> cases h2 : (ourFinSeq last.proto).isSome <;>
                    simp [h1, h2, this] at hph)
-          exact ⟨(hmatch0.live_sync hft).1, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
+          exact Or.inl ⟨(hmatch0.live_sync hft).1, Or.inl (by rw [peerFinSeq_none_of_peerSyn_none _ _ htr0.events_ok hps]; rfl)⟩
       · have hft : HasFourTuple row.state := by
           cases hst : row.state <;>
             first | exact absurd hst hcl | exact absurd (Or.inl hst) hpre | exact absurd (Or.inr hst) hpre | exact trivial
         have hne_ss : row.state ≠ .SynSent := fun h => hpre (Or.inr h)
         obtain ⟨_, _, _, _, _, hpf, _⟩ := hmatch0.rcv_sync hft hne_ss
-        refine ⟨(hmatch0.live_sync hft).1, ?_⟩
+        refine Or.inl ⟨(hmatch0.live_sync hft).1, ?_⟩
         cases hrf : row.recv.fin with
         | false =>
           left
@@ -565,7 +536,7 @@ theorem receive_taken
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reset hr_reports
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-      (by rw [hrow'_eq]) hr_now hdef'
+      (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le) hdef'
       howes_mono hack_mono
       (fun hel => by
         unfold IdleEligibleOrUserTimeoutActive at hel ⊢
@@ -748,6 +719,7 @@ theorem receive_taken
     intro hrec
     refine TcpLayerTopRowsInvPlus.recordsInv_step hrec h2_cnt' h2_other'
       (fun n hn => ite_eq_right (by rw [← hrec_id]; exact hn)) hslot hrow'_at ?_
+      (fun _ => .of_open (by rw [hr_state]; exact hcl))
     intro old
     have hid' : slotRecordId nm.row row1 = tcpNameId nm := by
       rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hr_gen]; exact hrec_id
@@ -801,11 +773,12 @@ theorem receive_taken
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
           (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
-  exact ⟨(.Received n, out'), s2, [ev], hcall_ok,
+  exact ⟨[ev],
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)), hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; simp [ent] at equal)),
       hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
-    _, hreads', hrows', hnb', hdue', hrecs⟩
+    ⟨_, hreads', hrows', hnb', hdue', hrecs⟩,
+      fun e listed loud => on_record e listed loud⟩
 
 #print axioms receive_taken
 end TcpLayerTopDataRecv

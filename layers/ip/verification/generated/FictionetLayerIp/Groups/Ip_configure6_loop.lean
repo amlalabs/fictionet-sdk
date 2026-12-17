@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.CONFIGURED6
 public import FictionetLayerIp.Groups.Configured6
+public import FictionetLayerIp.Groups.Configured6_reported_loop
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.Ip_apply6
 @[expose] public section
@@ -32,19 +33,21 @@ namespace fictionet_layer_ip
     Visibility: public -/
 @[rust_loop]
 def Ip.configure6_loop
-  (addresses : Slice Cidr6) (six : Configured6) («at» : Std.Usize) :
+  (addresses : Slice Cidr6) (old : Configured6) (six : Configured6)
+  («at» : Std.Usize) :
   Result (Configured6 × Std.Usize)
   := do
   let i := Slice.len addresses
   let i1 ← CONFIGURED6
   if («at» < i) && («at» < i1)
   then
-    let c ← Slice.index_usize addresses «at»
-    let a ← Array.update six.addresses «at» c
-    let a1 ← Array.update six.assigned «at» false
-    let a2 ← Array.update six.deprecated «at» false
+    let cidr ← Slice.index_usize addresses «at»
+    let (assigned, deprecated) ← Configured6.reported old cidr.address
+    let a ← Array.update six.addresses «at» cidr
+    let a1 ← Array.update six.assigned «at» assigned
+    let a2 ← Array.update six.deprecated «at» deprecated
     let at1 ← «at» + 1#usize
-    Ip.configure6_loop addresses
+    Ip.configure6_loop addresses old
       { six with addresses := a, assigned := a1, deprecated := a2 } at1
   else ok (six, «at»)
 partial_fixpoint
@@ -69,7 +72,8 @@ def Ip.configure6
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let (six, «at») ← Ip.configure6_loop addresses self.host.six 0#usize
+  let (six, «at») ←
+    Ip.configure6_loop addresses self.host.six self.host.six 0#usize
   Ip.apply6 memoryMemoryInst
     {
       self

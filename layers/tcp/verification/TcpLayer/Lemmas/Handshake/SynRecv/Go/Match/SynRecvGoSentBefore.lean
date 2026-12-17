@@ -92,6 +92,7 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   hop_limit : c'.hop_limit = c.hop_limit
   settings : c'.settings = c.settings
   orphaned : c'.orphaned = c.orphaned
+  ended : c.incarnation.ended = none → c'.incarnation.ended = none
   has_rx_ack_window : c'.has_rx_ack_window = true
   last_rx_ack_window : c'.last_rx_ack_window = sg.window
   /-- No negative-advice reply is raised or cleared by the ACK. -/
@@ -110,7 +111,6 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   /-- A peer FIN taken in FIN-WAIT-1 empties the held runs on entering CLOSING
   (`arrive_text_open_frame`). -/
   closing_early : c'.state = .Closing → c'.early.len = 0#usize
-  invalid_ack_at : c'.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at
 
 /-- The states the processed SYN-RECEIVED row can be in, with or without <FIN>:
 ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 (`SynRecvGoKeep.state`), or, after a taken
@@ -251,12 +251,13 @@ theorem synRecv_go_settings_reads {lwB : PoolProofs.Lawful bR bM}
 #print axioms synRecv_go_settings_reads
 
 /-- **The replies owed after the arrival are owed before it**: the acceptable
-segment processed in SYN-RECEIVED demands no new reply and settles what is owed
+segment, or one whose reply the pacing withheld, processed in SYN-RECEIVED demands no new reply and settles what is owed
 in place (`settleOwed` maps each owed reply to one), and the reaction's
 `cwndReduced` events owe nothing (`owedReplies_cwnd`). -/
 theorem synRecv_go_owed_ne {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hph : phase inc.agreed inc.proto = .synReceived)
-    (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hact : x.d.action = .process)
+    (hacc : x.d.verdict = .accept ∨ x.replyWithheld = true)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hne : owedReplies (procInc inc (Entry.received x m :: es)).agreed
       (procInc inc (Entry.received x m :: es)).proto ≠ []) :
@@ -269,7 +270,7 @@ theorem synRecv_go_owed_ne {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (E
     change TcpProtoSpec.owedStep inc.agreed (owedReplies inc.agreed inc.proto)
       (inc.proto, .received x) = settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto)
     unfold TcpProtoSpec.owedStep demandedReply
-    simp [hact, hph, hacc]
+    rcases hacc with hacc | hacc <;> simp [hact, hph, hacc]
   rw [show (procInc inc (Entry.received x m :: es)).agreed = inc.agreed from rfl,
     proto_procInc inc x m es,
     TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed1] at hne
@@ -281,13 +282,41 @@ theorem synRecv_go_owed_ne {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (E
 
 #print axioms synRecv_go_owed_ne
 
-/-- A SYN,ACK already sent and alone owed is owed no more after the acceptable segment that
+/-- **An ACK owed stays owed** past a processed arrival that demands no reply of its
+own: the settlement maps each owed reply to one, and an ACK to itself. -/
+theorem synRecv_go_owed_ack_kept {inc : Inc Msg} {x : Rx} {ws : List Event}
+    (hph : phase inc.agreed inc.proto = .synReceived) (hact : x.d.action = .process)
+    (hacc : x.d.verdict = .accept ∨ x.replyWithheld = true)
+    (hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly ws)
+    (owed : (owedReplies inc.agreed inc.proto).any Reply.isAck = true) :
+    (owedReplies inc.agreed (inc.proto ++ [.received x] ++ ws)).any Reply.isAck = true := by
+  have step : owedReplies inc.agreed (inc.proto ++ [.received x]) =
+      settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) := by
+    unfold owedReplies
+    rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    change TcpProtoSpec.owedStep inc.agreed (owedReplies inc.agreed inc.proto)
+      (inc.proto, .received x) = settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto)
+    unfold TcpProtoSpec.owedStep demandedReply
+    rcases hacc with hacc | hacc <;> simp [hact, hph, hacc]
+  rw [TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, step]
+  obtain ⟨r, mem, isAck⟩ := List.any_eq_true.mp owed
+  have notSyn : r ≠ .synAck := by rintro rfl; cases isAck
+  refine List.any_eq_true.mpr ⟨r, ?_, isAck⟩
+  unfold settleOwed
+  split
+  · split
+    · exact List.mem_filter.mpr ⟨mem, by simpa using notSyn⟩
+    · exact List.mem_map.mpr ⟨r, mem, by cases r <;> first | rfl | exact absurd rfl notSyn⟩
+  · exact mem
+
+/-- A SYN,ACK already sent and alone owed is owed no more after the segment without a reply that
 acknowledges our SYN (`settleOwed`: after a SYN,ACK has gone, the acknowledgment of our SYN
 ends its retransmission; RFC 9293 section 3.10.7.4). A row holding its SYN,ACK retry
 (`SynAckHeld`) owes nothing once established. -/
 theorem synRecv_go_owed_nil_of_sent {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hph : phase inc.agreed inc.proto = .synReceived)
-    (hact : x.d.action = .process) (hacc : x.d.verdict = .accept)
+    (hact : x.d.action = .process)
+    (hacc : x.d.verdict = .accept ∨ x.replyWithheld = true)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hest : established inc.agreed (inc.proto ++ [.received x]) = true)
     (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
@@ -302,7 +331,7 @@ theorem synRecv_go_owed_nil_of_sent {inc : Inc Msg} {x : Rx} {m : RecvMore} {es 
     change TcpProtoSpec.owedStep inc.agreed (owedReplies inc.agreed inc.proto)
       (inc.proto, .received x) = settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto)
     unfold TcpProtoSpec.owedStep demandedReply
-    simp [hact, hph, hacc]
+    rcases hacc with hacc | hacc <;> simp [hact, hph, hacc]
   rw [show (procInc inc (Entry.received x m :: es)).agreed = inc.agreed from rfl,
     proto_procInc inc x m es,
     TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed1, alone]
@@ -531,7 +560,7 @@ def synRecvGoChanged : List Part :=
     .retransLimits, .retransState, .userTimeoutMs, .keepAliveMs, .reportsEnabled, .tos, .hopLimit,
     .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .idle, .lastHeard,
     .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .settingsRead,
-    .crossing, .resend, .recvColdLast]
+    .crossing, .resend, .recvColdLast, .recvColdInvalidAck]
 
 end Match
 

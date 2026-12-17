@@ -38,9 +38,7 @@ fn main() -> Result<(), Error> {
         .tcp(3, 4096, 4096)
         .build(&mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
-    net.iface_mut().update_ip_addrs(|a| {
-        let _ = a.push(address);
-    })?;
+    net.set_ip_addrs(&[address])?;
 
     let mut listener = net.listen(7)?;
     let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
@@ -99,8 +97,8 @@ raw API calls to `fictionet-net` and ports one echo server from each.
   `socket-tcp-cubic`.
 - SYN cookies (RFC 4987), when you set a key with `Config::cookie_key`.
 - Sockets through typed, move-only handles (`TcpListener`, `TcpStream`,
-  `UdpSocket`). A handle of a closed socket, or of another network, is
-  refused with an error and never reaches another socket.
+  `UdpSocket`). A handle of a closed socket is refused with an error and
+  never reaches the row's next socket.
 - Fixed memory. `Net::builder` sets the number of sockets and their
   buffer sizes. `.build(..)` allocates once; `.build_in(..)` takes memory
   you declare with `net_storage!` and allocates nothing. No table grows
@@ -237,6 +235,15 @@ declarations and `native_decide`. Each library's release theorems are
 listed in `tools/lean/required/Required/`, and the build checks that each
 rests only on Lean's standard axioms.
 
+**The native public calls follow the network model.**
+[`public_net_trace_correspondence`](stack/verification/StackProofs/Top/Glue/PollNetTrace.lean)
+starts from the actual constructor state and follows any finite sequence
+of returned calls to the translated public interface, including the poll
+methods. It accounts for the final model state, ordered device frames,
+accepted UDP datagrams and owed control output. The release checks also
+cover owned and borrowed loopback exchanges and the TCP close, read,
+settlement and reuse traces.
+
 ### What the proofs assume
 
 - That Charon and Aeneas translate the Rust correctly, and that Lean is
@@ -255,13 +262,10 @@ rests only on Lean's standard axioms.
 
 ### What is not proved yet
 
-- That `poll` does what the join does. The `poll` your program calls
-  does not run the `Chain` and `Pair` joins: it calls `fictionet-stack`'s
-  own entrances, which fuse the layers' steps for speed, in the order
-  `net/src/iface.rs` sets. A proof that those calls do what the join does
-  is in progress and is not on `main`.
-- `fictionet-net` itself. It is not translated to Lean, so nothing about
-  its code is proved.
+- The outer `fictionet-net` Rust facade is outside the Lean translation.
+- Termination of an arbitrary device or an unbounded stream of incoming
+  frames. The public trace theorem covers finite sequences of calls that
+  return, including errors and refusals.
 - That the joined theorems are not empty. No acceptance file applies
   them yet.
 - DHCP and DNS. Their engine crates are translated and have proofs of

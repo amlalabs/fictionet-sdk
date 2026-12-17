@@ -66,6 +66,7 @@ section GoTail
 
 open TcpLayerArrive (ok_inj bind_ok_inv has_rst has_syn has_ack has_urg has_cwr paws_rejects_eq)
 open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass zeroWindowAllow)
+open TcpLayerReplyPaced (replyPaced replyStamp)
 
 /-- `aogw_go_tail_shape_full` without its CLOSED clause. -/
 theorem aogw_go_tail_shape {B E : Type}
@@ -96,11 +97,15 @@ theorem aogw_go_tail_shape {B E : Type}
         c5 = { c4 with incarnation.ecn := tailEcn c4 sg }) ∧
       arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6 ∧
       (c6.state ≠ .Closed → reply = .None ∧
-        c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } ∧
+        c' = { c6 with
+          incarnation.ack_owed := c'.incarnation.ack_owed
+          incarnation.recv_cold.invalid_ack_at := replyStamp isAcc L c6
+          owes := c'.owes } ∧
         (c6.incarnation.ack_owed = true →
           c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
         (c6.send.fin ≠ .None → c'.owes = true) ∧
-        (isAcc = false → c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+        (isAcc = false → replyPaced isAcc L c6 = false →
+          c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
         ((c6.owes = true ∨
             c6.send.next.val - c6.send.una.val < c6.send_buffer.len.val) → c'.owes = true)) := by
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail, -⟩ :=
@@ -109,10 +114,25 @@ theorem aogw_go_tail_shape {B E : Type}
 
 #print axioms aogw_go_tail_shape
 
+/-- A row left open with an ACK owed has `owes` raised. -/
+theorem go_owes_owed {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {row6 row' : conn.Conn B E} (owes : TcpEffect.GoOwes iR iM eR eM row6 row')
+    (live : row'.incarnation.state ≠ .Closed) (owed : row'.incarnation.ack_owed = true) :
+    row'.owes = true := by
+  rcases TcpLayerTopDataGeneralOpenBranch.go_owes_shape iR iM eR eM owes with
+    ⟨closed, rfl⟩ | ⟨-, u, -, rfl⟩
+  · exact absurd closed live
+  · have raised : row6.incarnation.ack_owed = true := owed
+    show (row6.owes || TcpEffect.moreOwed row6 u) = true
+    simp only [TcpEffect.moreOwed, raised, Bool.true_or, Bool.or_true]
+
 /-- `aogw_go_tail` for any verdict of the receive test (`aogw_go_tail_shape`'s stages, guarded
 by `isAcc`): an acceptable segment ends as `aogw_go_tail` reads it; one the zero-window allowance
-let through ends, unless the text closed the row, with no reply in the text stage's row with an
-ACK owed and `owes` raised. -/
+let through ends, unless the text closed the row, with no reply in the text stage's row with the
+time of the last paced reply set (`replyStamp`), and with an ACK owed and `owes` raised unless
+the reply is paced (`replyPaced`). -/
 theorem aogw_go_tail_any {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -145,7 +165,14 @@ theorem aogw_go_tail_any {B E : Type}
         (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u })) ∧
       (isAcc = false → reply = .None ∧
-        (c6.state ≠ .Closed → c' = { c6 with incarnation.ack_owed := true, owes := true }) ∧
+        (c6.state ≠ .Closed →
+          c' = { c6 with
+            incarnation.ack_owed := c'.incarnation.ack_owed
+            incarnation.recv_cold.invalid_ack_at := replyStamp false L c6
+            owes := c'.owes } ∧
+          (c6.incarnation.ack_owed = true → c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+          (replyPaced false L c6 = false → c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+          (c'.incarnation.ack_owed = true → c'.owes = true)) ∧
         (c6.state = .Closed → c' = c6)) := by
   obtain ⟨L, W, isAcc, c3, c4, c5, c6, hL, hW, hacc, hc3, hc4a, hc4b, hc5a, hc5b, hc6, htail,
     hclosed⟩ :=
@@ -183,14 +210,45 @@ theorem aogw_go_tail_any {B E : Type}
   · intro hA
     by_cases hcl : c6.state = .Closed
     · exact ⟨(hclosed hcl).1, fun h => absurd hcl h, fun _ => (hclosed hcl).2⟩
-    obtain ⟨hrep, hc'eq, -, -, hacked, -⟩ := htail hcl
-    obtain ⟨hao, hows⟩ := hacked hA
-    refine ⟨hrep, fun _ => ?_, fun h => absurd h hcl⟩
-    have e := hc'eq
-    rw [hao, hows] at e
-    exact e
+    obtain ⟨hrep, hc'eq, hkept, -, hacked, -⟩ := htail hcl
+    subst hA
+    refine ⟨hrep, fun _ => ⟨hc'eq, hkept, hacked rfl, fun owed => ?_⟩, fun h => absurd h hcl⟩
+    obtain ⟨-, _, _, tail⟩ := TcpLayerTopDataGeneralOpenBranch.aogw_go_run iR iM eR eM c sg bytes sack
+      sack_len ce reply c' c2 h hr hpass hsyn hya hgo
+    have live : c'.incarnation.state ≠ .Closed := by rw [hc'eq]; exact hcl
+    match tail with
+    | .run (owes := owes) .. => exact go_owes_owed owes live owed
 
 #print axioms aogw_go_tail_any
+
+/-- The row `aogw_go_tail_any` leaves on a row the text did not close: the text
+stage's row but for the ACK owed, the time of the last paced reply and `owes`. -/
+theorem go_tail_any_row {B E : Type}
+    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
+    {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
+    {isAcc : Bool} {L : U64} {reply : arrive.Reply} {c6 c' : conn.Conn B E}
+    (inside : isAcc = true → reply = .None ∧ (c6.state = .Closed → c' = c6) ∧
+      (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
+        c' = { c6 with owes := c6.owes || tailOwes c6 u }))
+    (outside : isAcc = false → reply = .None ∧
+      (c6.state ≠ .Closed →
+        c' = { c6 with
+          incarnation.ack_owed := c'.incarnation.ack_owed
+          incarnation.recv_cold.invalid_ack_at := replyStamp false L c6
+          owes := c'.owes } ∧
+        (c6.incarnation.ack_owed = true → c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+        (replyPaced false L c6 = false → c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+        (c'.incarnation.ack_owed = true → c'.owes = true)) ∧
+      (c6.state = .Closed → c' = c6))
+    (live : c6.state ≠ .Closed) :
+    ∃ owed at_ ow, c' = { c6 with
+      incarnation.ack_owed := owed
+      incarnation.recv_cold.invalid_ack_at := at_
+      owes := ow } := by
+  cases accepted : isAcc
+  · exact ⟨_, _, _, ((outside accepted).2.1 live).1⟩
+  · obtain ⟨u, -, row⟩ := (inside accepted).2.2 live
+    exact ⟨_, _, _, row⟩
 
 end GoTail
 end TcpLayerTopDataGeneralGo

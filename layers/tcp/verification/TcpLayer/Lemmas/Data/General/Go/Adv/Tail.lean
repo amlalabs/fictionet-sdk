@@ -101,19 +101,6 @@ structure OpenTailSettingsFrame {B E : Type} (c row : conn.Conn B E) : Prop wher
   user_settings : receiveSettings row = receiveSettings c
   repair : row.congestion.repair = c.congestion.repair
   mss : row.congestion.mss = c.congestion.mss
-  invalid_ack_at : row.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at
-
-private structure OpenTailSettingsBase {B E : Type} (c row : conn.Conn B E) : Prop where
-  agreed : row.agreed = c.agreed
-  generation : row.generation = c.generation
-  ends : row.ends = c.ends
-  reset : row.reset = c.reset
-  settings : row.settings = c.settings
-  syn_retry_limit : row.retrans.r2_syn_ms = c.retrans.r2_syn_ms
-  timestamp_offset : row.send_cold.ts_offset = c.send_cold.ts_offset
-  user_settings : receiveSettings row = receiveSettings c
-  repair : row.congestion.repair = c.congestion.repair
-  mss : row.congestion.mss = c.congestion.mss
 
 /-- The receive tail after `arrive_ack_with` answered `Go` with `c2`.
 The retained FIN case takes in-order text whose cap stops before the
@@ -297,7 +284,7 @@ theorem go_tail_keep {B E : Type}
     rw [h5recv, stageFin]
   have textFrame : c6.state = c5.state ∧ c6.rtt_config = c5.rtt_config ∧
       c6.agreed = c5.agreed ∧ IdleView c5 c6 ∧ sender c6 = sender c5 ∧
-      OpenTailSettingsBase c c6 ∧
+      OpenTailSettingsFrame c c6 ∧
       c6.timers.persist = c5.timers.persist ∧
       c6.timers.time_wait = c5.timers.time_wait ∧
       (c6.timers.wake.val = min c6.timers.retransmit.val
@@ -406,39 +393,15 @@ theorem go_tail_keep {B E : Type}
       dsimp only [sender, ackView]
       rw [per, tw]
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
-  have hia6 : c6.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at := by
-    have h2ia : c2.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at :=
-      congrArg (fun rc => rc.invalid_ack_at) (hin hrangeInside).recv_cold_kept
-    have h3ia : c3.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
-      (TcpEffect.heard_invalid_ack_at iR iM eR eM hc3).1
-    have h4ia : c4.incarnation.recv_cold.invalid_ack_at = c3.incarnation.recv_cold.invalid_ack_at := by
-      rcases stage_ts_any hc4a hc4b with h43e | ⟨_, _, hc4n⟩
-      · rw [h43e]
-      · exact (TcpEffect.note_timestamp_invalid_ack_at iR iM eR eM hc4n).1
-    have h5ia : c5.incarnation.recv_cold.invalid_ack_at = c4.incarnation.recv_cold.invalid_ack_at := by
-      rcases stage_ecn_any hc5a hc5b with ⟨_, _, _, hc5r⟩ | ⟨_, h54e⟩
-      · obtain ⟨_, hm5, _, _⟩ := TcpLayerTopCloseArriveSpec.refresh_cold_mask_spec iR iM eR eM
-          { c4 with incarnation.ecn := { tailEcn c4 sg with ece_owed := true } }
-        rw [hc5r] at hm5
-        obtain rfl := TcpLayerArrive.ok_inj hm5
-        rfl
-      · rw [h54e]
-    have hns5 : c5.incarnation.state ≠ .SynReceived := by
-      change c5.state ≠ .SynReceived
-      rcases h5st.takesText hest with e | e | e <;> intro h <;> rw [e] at h <;> cases h
-    exact (TcpEffect.arrive_text_invalid_ack_at iR iM eR eM hns5 hc6).trans
-      (h5ia.trans (h4ia.trans (h3ia.trans h2ia)))
-  obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-    have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq h6st).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-    cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
-    · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
-  have v : IdleView c3 { c6 with incarnation.ack_owed := ao, owes := ow } :=
+  have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq h6st).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+  obtain ⟨ao, at_, ow, rfl⟩ := go_tail_any_row htail htailZ hcl6
+  have v : IdleView c3 { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } :=
     ((h43.2.2.2.1.trans h54.2.2.2.1).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl⟩
-  have senderFinal : sender { c6 with incarnation.ack_owed := ao, owes := ow } = sender c2 :=
+  have senderFinal : sender { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } = sender c2 :=
     senderText.trans (h54.2.2.2.2.2.trans (h43.2.2.2.2.2.trans senderHeard))
   obtain ⟨view, retained⟩ := Prod.mk.inj senderFinal
   obtain ⟨karn, retainedWindow⟩ := Prod.mk.inj retained
@@ -454,7 +417,7 @@ theorem go_tail_keep {B E : Type}
     v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck,
     ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,
       rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset,
-      rowSettings.user_settings, rowSettings.repair, rowSettings.mss, hia6⟩, fun hoff => ?_,
+      rowSettings.user_settings, rowSettings.repair, rowSettings.mss⟩, fun hoff => ?_,
     (fun hon hka hut hnb hiss hos => ?_), hasAckWindow, lastAckWindow⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]
@@ -485,7 +448,8 @@ theorem go_tail_keep {B E : Type}
       v.keep_alive_from, v.last_heard⟩
   · obtain ⟨k1, k2, k3, hcl⟩ := heard_on_clauses (iR := iR) (iM := iM) (eR := eR) (eM := eM)
       (c2 := c2) (c3 := c3) hka hut hon hnb hiss hos hc3
-    have hki63 : ({ c6 with incarnation.ack_owed := ao, owes := ow } : conn.Conn B E).settings.keep_alive_intvl_ms =
+    have hki63 : ({ c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } : conn.Conn B E).settings.keep_alive_intvl_ms =
         c3.settings.keep_alive_intvl_ms := by
       show c6.settings.keep_alive_intvl_ms = c3.settings.keep_alive_intvl_ms
       rw [rowSettings.settings, ← (hin hrangeInside).settings_kept, hc3eq]
@@ -506,18 +470,22 @@ theorem orphan_release_after_open_ack {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (tail : ackView final = ackView c2) (log : entries inc'.log = entries inc.log ++ es) :
-    final.orphaned = c.orphaned ∧
+    (final.orphaned = c.orphaned ∧ final.incarnation.ended = c.incarnation.ended ∧
+      final.send.fin = c.send.fin) ∧
       TcpLayerTopFrame.Fld.orphan_release.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' final inc' := by
   obtain ⟨ownerAck, settingsAck, finAck⟩ := TcpLayerTopOpenGoRowRecords.ack_go_release_frame env run
   simp only [ackView, Prod.mk.injEq] at tail
-  obtain ⟨_, send, _, _, _, _, _, _, _, _, _, _, _, _, _, ownerTail, settingTail⟩ := tail
+  obtain ⟨_, send, _, _, _, _, _, _, _, _, _, _, _, _, _, ⟨ownerTail, endTail⟩, settingTail⟩ := tail
+  have quiet := matched.release_orphaned.2
+  have sameEnd : final.incarnation.ended = c.incarnation.ended :=
+    endTail.trans ((TcpLayerOuter.ack_with_no_end quiet run).trans quiet.symm)
   have notTw : c.state ≠ .TimeWait := by
     rcases env.state with state | state | state | state | state | state <;>
       rw [state] <;> exact conn.State.noConfusion
   have fin : final.send.fin = c.send.fin := by rw [send, finAck]
   have setting := settingTail.trans (congrArg conn.Settings.fin_timeout_ms settingsAck)
   have owner := ownerTail.trans ownerAck
-  refine ⟨owner, ?_⟩
+  refine ⟨⟨owner, sameEnd, fin⟩, ?_⟩
   intro _ _ hasFin released
   rw [log]
   exact (matched.orphan_release four notTw (fin ▸ hasFin) (owner ▸ released)).append

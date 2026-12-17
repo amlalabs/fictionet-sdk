@@ -135,6 +135,7 @@ public import FictionetStack.Groups.iface_InterfaceOf_context_ref
 public import FictionetStack.Groups.iface_InterfaceOf_addressing
 public import FictionetStack.Groups.iface_InterfaceOf_configure
 public import FictionetStack.Groups.iface_InterfaceOf_set_addressing
+public import FictionetStack.Groups.iface_InterfaceOf_sync_sockets
 public import FictionetStack.Groups.NoTransports
 public import FictionetStack.Groups.Upper_pull_default
 public import FictionetStack.Groups.Upper_too_big_taken_default
@@ -202,11 +203,12 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_entries_match_loop
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_new
 public import FictionetStack.Groups.sockets_Capacities
 public import FictionetStack.Groups.sockets_tag_of
+public import FictionetStack.Groups.sockets_udp_UdpSockets_leaving
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
-public import FictionetStack.Groups.sockets_udp_UdpSockets_clear_row
+public import FictionetStack.Groups.sockets_udp_UdpSockets_remove
 public import FictionetStack.Groups.sockets_udp_UdpSockets_row_of
 public import FictionetStack.Groups.sockets_SocketSet_impl_tcp
 public import FictionetStack.Groups.sockets_SocketSet_tcp_mut
@@ -263,7 +265,7 @@ public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_take_abandoned
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_send_name
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_room_at
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
-public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
+public import FictionetStack.Groups.sockets_tcp_data_recv_error
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_readable
@@ -290,7 +292,6 @@ public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_status_at
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_options
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_set_options
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_bind
-public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_close
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_icmp_error
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_outbound
 public import FictionetStack.Groups.sockets_udp_calls_ends_of

@@ -1,0 +1,44 @@
+import StackProofs.Top.Glue.PollNativeIpOp
+import RfcFormIpReading
+
+/-! # A list of native calls of IP, one after the other
+
+Listed is every call of a function that may write IP, also when it wrote nothing: an empty
+`take_failed_v6`, an idle `lower_progress`. A read of IP that cannot write it (`held`,
+`held_refused`, `wake`, `header_for`) is none. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_layer_ip
+open StackEffect.Tx (ipMem)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- Each call ran as it is named, and each starts from the very IP the one before it left. -/
+inductive IpCallsRan : List (IpCallAt R MB) → StackEffect.StackIp R MB → StackEffect.StackIp R MB → Prop
+  | none (ip : StackEffect.StackIp R MB) : IpCallsRan [] ip ip
+  | call {op : IpOp} {now : U64} {ip middle after : StackEffect.StackIp R MB} {rest : List (IpCallAt R MB)}
+      (ran : IpNativeCall op now ip middle) (then_ : IpCallsRan rest middle after) :
+      IpCallsRan (⟨op, now, ip, middle⟩ :: rest) ip after
+
+theorem IpCallsRan.one {op : IpOp} {now : U64} {ip after : StackEffect.StackIp R MB}
+    (ran : IpNativeCall op now ip after) : IpCallsRan [⟨op, now, ip, after⟩] ip after := .call ran (.none _)
+
+theorem IpCallsRan.trans {a b : List (IpCallAt R MB)} {ip middle after : StackEffect.StackIp R MB}
+    (first : IpCallsRan a ip middle) (then_ : IpCallsRan b middle after) : IpCallsRan (a ++ b) ip after := by
+  induction first with
+  | none => exact then_
+  | call ran _ ih => exact .call ran (ih then_)
+
+/-- The owed messages the calls sent: for each `emit` the message its ring offered, as written,
+with IP's clock after it. No other call sends one. -/
+def ipCallsSent (calls : List (IpCallAt R MB)) : List (Nat × StackBoundary.Frame) :=
+  calls.filterMap fun call => match call.op, (icmp.Icmp.front (ipMem R MB) call.before.host.icmp).match with
+    | .emit _ written, .ok (some found) => some (call.after.host.now.val,
+        ⟨RfcFormIpReading.ipAddrOf found.requested.next_hop, RfcFormIpReading.ipWire written.val, found.requested.tos.val⟩)
+    | _, _ => none
+
+end StackGlue.Poll

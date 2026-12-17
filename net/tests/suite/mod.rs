@@ -1,5 +1,6 @@
 mod any_ip;
 mod arp_wait_deferred;
+mod configure;
 mod entropy;
 mod ethernet_jumbo;
 mod facade;
@@ -19,11 +20,14 @@ mod stack_stress;
 mod support;
 mod tcp_close;
 mod tcp_endpoint_boundaries;
+mod tcp_read_after_end;
 mod typed_set;
 mod udp_path_mtu;
+mod udp_send_length;
 mod udp_services;
 mod udp_smoltcp;
 mod v6;
+mod v6_small_link;
 
 /// Network settings with `hardware` and every entropy source seeded from
 /// the test number `seed` and its place, and UDP ports

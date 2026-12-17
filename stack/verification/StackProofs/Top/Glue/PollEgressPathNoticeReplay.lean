@@ -1,0 +1,349 @@
+import StackProofs.Top.Glue.PollEgressPathNoticeSpec
+import StackProofs.Top.Glue.PollEgressFrame
+import StackProofs.Top.Glue.PollClosingRelated
+
+/-! Unconditional preservation of the TCP and UDP `too_big` option fields
+across native egress turn loops, rounds, resume phases, full `EgressLoopRun`,
+and the closing sweep (`finish_egress_poll`). -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines.Storage
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+variable {D TM UM TE UE B G C O U P Rows Addr : Type}
+
+local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
+
+private theorem tcp_egress_done_keeps_host
+    {tcp : sockets.TcpMemory TM TE B G C O}
+    {before after : sockets.tcp.TcpSockets TM TE B G C O} {sent : Bool}
+    (done : sockets.tcp.TcpSockets.egress_done tcp before sent = ok after) :
+    after.host = before.host := by
+  unfold sockets.tcp.TcpSockets.egress_done at done
+  split at done
+  · cases Library.ok_inj done; rfl
+  · obtain ⟨_, _, done⟩ := Library.bind_ok_inv done
+    cases Library.ok_inj done; rfl
+
+/-- Every returned `TcpTurnRun` preserves both `tcp.host.too_big` and
+`udp.udp.too_big` unconditionally. -/
+theorem tcp_turn_run_keeps_too_big {isIp udpMay : Bool}
+    {driver : device.Device D}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {ts : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {set set' : Sockets} {sent finalSent : Bool} {went : iface.Went}
+    (run : TcpTurnRun isIp driver tcp udp ts udpMay s dev set sent s' dev' set' finalSent went) :
+    set'.tcp.host.too_big = set.tcp.host.too_big ∧ set'.udp.udp.too_big = set.udp.udp.too_big := by
+  induction run with
+  | stop _ step | sentIdle step _ _ _ | sentYieldWake step _ _ _ _ | sentYield step _ _ =>
+    simpa only using tcp_step_keeps_too_big isIp driver tcp udp step
+  | sentMoreWake step _ _ _ _ _ ih | sentMore step _ _ _ ih =>
+    obtain ⟨ht1, hu1⟩ := tcp_step_keeps_too_big isIp driver tcp udp step
+    obtain ⟨ht2, hu2⟩ := ih
+    exact ⟨ht2.trans ht1, hu2.trans hu1⟩
+
+/-- Every returned `UdpTurnRun` preserves both `tcp.host.too_big` and
+`udp.udp.too_big` unconditionally. -/
+theorem udp_turn_run_keeps_too_big {isIp tcpDue : Bool}
+    {driver : device.Device D}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {ts : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {set set' : Sockets} {sent finalSent : Bool} {went : iface.Went}
+    (run : UdpTurnRun isIp driver tcp udp ts tcpDue s dev set sent s' dev' set' finalSent went) :
+    set'.tcp.host.too_big = set.tcp.host.too_big ∧ set'.udp.udp.too_big = set.udp.udp.too_big := by
+  induction run with
+  | stop _ step | sentYield step _ =>
+    exact udp_step_keeps_too_big isIp driver tcp udp step
+  | sentMore step _ _ ih =>
+    obtain ⟨ht1, hu1⟩ := udp_step_keeps_too_big isIp driver tcp udp step
+    obtain ⟨ht2, hu2⟩ := ih
+    exact ⟨ht2.trans ht1, hu2.trans hu1⟩
+
+/-- Every returned `InterfaceOf.turn` preserves both `tcp.host.too_big` and
+`udp.udp.too_big` unconditionally. -/
+theorem turn_keeps_too_big {isIp : Bool}
+    {driver : device.Device D}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {ts : time.Instant} {s s' : iface.InterfaceOf R MB} {dev dev' : D}
+    {set set' : Sockets} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
+    (hTurn : iface.egress.InterfaceOf.turn isIp driver tcp udp s ts dev set (tcpDue, udpMay) changed =
+      ok (went, s', dev', set', marked)) :
+    set'.tcp.host.too_big = set.tcp.host.too_big ∧ set'.udp.udp.too_big = set.udp.udp.too_big := by
+  unfold iface.egress.InterfaceOf.turn at hTurn
+  obtain ⟨firstTcp, _, hTurn⟩ := Library.bind_ok_inv hTurn
+  cases firstTcp with
+  | true =>
+    simp only [↓reduceIte] at hTurn
+    obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
+    simp only [Std.uncurry_apply_pair] at hTurn
+    have h1 : set1.tcp.host.too_big = set.tcp.host.too_big ∧
+        set1.udp.udp.too_big = set.udp.udp.too_big := by
+      cases tcpDue with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
+        obtain ⟨-, -, rfl, -⟩ := hFirst
+        exact ⟨rfl, rfl⟩
+      | true =>
+        simp only [↓reduceIte] at hFirst
+        obtain ⟨⟨_, _, _, set2, _⟩, hTcp, hFirst⟩ := Library.bind_ok_inv hFirst
+        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
+        obtain ⟨-, -, rfl, -⟩ := hFirst
+        obtain ⟨setMid, _, tcpDone, hRun, hDone, rfl, -⟩ := tcp_turn_to_run hTcp
+        have hHost := tcp_egress_done_keeps_host hDone
+        obtain ⟨ht, hu⟩ := tcp_turn_run_keeps_too_big hRun
+        exact ⟨by dsimp only; rw [hHost]; exact ht, hu⟩
+    cases w1 with
+    | Sent | Retry | Full =>
+      simp only [ok.injEq, Prod.mk.injEq] at hTurn
+      obtain ⟨-, -, -, rfl, -⟩ := hTurn
+      exact h1
+    | Nothing =>
+      cases udpMay with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTurn
+        obtain ⟨-, -, -, rfl, -⟩ := hTurn
+        exact h1
+      | true =>
+        simp only [↓reduceIte] at hTurn
+        obtain ⟨_, hRun, _⟩ := udp_turn_to_run hTurn
+        obtain ⟨ht2, hu2⟩ := udp_turn_run_keeps_too_big hRun
+        exact ⟨ht2.trans h1.1, hu2.trans h1.2⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at hTurn
+    obtain ⟨⟨s1, dev1, set1, _, w1⟩, hFirst, hTurn⟩ := Library.bind_ok_inv hTurn
+    simp only [Std.uncurry_apply_pair] at hTurn
+    have h1 : set1.tcp.host.too_big = set.tcp.host.too_big ∧
+        set1.udp.udp.too_big = set.udp.udp.too_big := by
+      cases udpMay with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hFirst
+        obtain ⟨-, -, rfl, -⟩ := hFirst
+        exact ⟨rfl, rfl⟩
+      | true =>
+        simp only [↓reduceIte] at hFirst
+        obtain ⟨⟨_, _, _, set2, _⟩, hUdp, hFirst⟩ := Library.bind_ok_inv hFirst
+        simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at hFirst
+        obtain ⟨-, -, rfl, -⟩ := hFirst
+        obtain ⟨_, hRun, _⟩ := udp_turn_to_run hUdp
+        exact udp_turn_run_keeps_too_big hRun
+    cases w1 with
+    | Sent | Retry | Full =>
+      simp only [ok.injEq, Prod.mk.injEq] at hTurn
+      obtain ⟨-, -, -, rfl, -⟩ := hTurn
+      exact h1
+    | Nothing =>
+      cases tcpDue with
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at hTurn
+        obtain ⟨-, -, -, rfl, -⟩ := hTurn
+        exact h1
+      | true =>
+        simp only [↓reduceIte] at hTurn
+        obtain ⟨setMid, _, tcpDone, hRun, hDone, rfl, -⟩ := tcp_turn_to_run hTurn
+        have hHost := tcp_egress_done_keeps_host hDone
+        obtain ⟨ht2, hu2⟩ := tcp_turn_run_keeps_too_big hRun
+        exact ⟨by dsimp only; rw [hHost]; exact ht2.trans h1.1, hu2.trans h1.2⟩
+
+/-- Every returned `egressRound` preserves both `tcp.host.too_big` and
+`udp.udp.too_big` unconditionally. -/
+theorem egress_round_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {s : State} {changed : Bool} {adv : EgressAdvance State}
+    (hRound : egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok adv) :
+    match adv with
+    | .next out _ =>
+      out.sockets.tcp.host.too_big = s.sockets.tcp.host.too_big ∧
+      out.sockets.udp.udp.too_big = s.sockets.udp.udp.too_big
+    | .stop out _ _ =>
+      out.sockets.tcp.host.too_big = s.sockets.tcp.host.too_big ∧
+      out.sockets.udp.udp.too_big = s.sockets.udp.udp.too_big := by
+  unfold egressRound egressRoundBody at hRound
+  obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
+  obtain ⟨due, _, hRound⟩ := Library.bind_ok_inv hRound
+  obtain ⟨⟨udpState, waits⟩, hWait, hRound⟩ := Library.bind_ok_inv hRound
+  simp only [Std.uncurry_apply_pair] at hRound
+  have hUdpEq : udpState = s.sockets.udp := by
+    cases udpEmpty with
+    | true =>
+      simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hWait
+      exact hWait.1.symm
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hWait
+      obtain ⟨_, _, hWait⟩ := Library.bind_ok_inv hWait
+      simp only [ok.injEq, Prod.mk.injEq] at hWait
+      exact hWait.1.symm
+  subst hUdpEq
+  by_cases hAct : (due || waits) = true
+  · rw [ite_eq_left hAct] at hRound
+    obtain ⟨⟨went, iface1, dev1, ss1, marked1⟩, hTurn, hRound⟩ := Library.bind_ok_inv hRound
+    simp only [Std.uncurry_apply_pair] at hRound
+    obtain ⟨ht1, hu1⟩ := turn_keeps_too_big hTurn
+    cases went with
+    | Sent | Nothing | Full =>
+      cases Library.ok_inj hRound
+      exact ⟨ht1, hu1⟩
+    | Retry =>
+      obtain ⟨⟨lower, st2, dev2⟩, _, hRound⟩ := Library.bind_ok_inv hRound
+      simp only [Std.uncurry_apply_pair] at hRound
+      cases lower with
+      | Retry | Nothing | Full =>
+        cases Library.ok_inj hRound
+        exact ⟨ht1, hu1⟩
+      | Sent =>
+        obtain ⟨⟨continues, iface3, dev3, marked3⟩, _, hRound⟩ := Library.bind_ok_inv hRound
+        simp only [Std.uncurry_apply_pair] at hRound
+        cases continues with
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at hRound
+          cases Library.ok_inj hRound
+          exact ⟨ht1, hu1⟩
+        | true =>
+          simp only [↓reduceIte] at hRound
+          obtain ⟨tcpFirst, _, hRound⟩ := Library.bind_ok_inv hRound
+          cases tcpFirst with
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at hRound
+            cases Library.ok_inj hRound
+            exact ⟨ht1, hu1⟩
+          | true =>
+            simp only [↓reduceIte] at hRound
+            obtain ⟨_, _, hRound⟩ := Library.bind_ok_inv hRound
+            obtain ⟨us, hPull, hRound⟩ := Library.bind_ok_inv hRound
+            cases Library.ok_inj hRound
+            exact ⟨ht1, (udp_pull_all_keeps_too_big udp hPull).trans hu1⟩
+  · rw [ite_eq_right hAct] at hRound
+    cases Library.ok_inj hRound
+    exact ⟨rfl, rfl⟩
+
+/-- Every finite round run preserves both `tcp.host.too_big` and
+`udp.udp.too_big` unconditionally. -/
+theorem until_run_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start out : State} {before changed resume : Bool}
+    (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed resume) :
+    out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
+    out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
+  induction run with
+  | stop ran => exact egress_round_keeps_too_big ran
+  | next ran _ ih =>
+    obtain ⟨ht1, hu1⟩ := egress_round_keeps_too_big ran
+    obtain ⟨ht2, hu2⟩ := ih
+    exact ⟨ht2.trans ht1, hu2.trans hu1⟩
+
+/-- Every returned `UntilBlockedRun` preserves both `tcp.host.too_big` and
+`udp.udp.too_big` unconditionally. -/
+theorem until_blocked_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start out : State} {before changed resume : Bool}
+    (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume) :
+    out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
+    out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
+  cases run with
+  | full _ => exact ⟨rfl, rfl⟩
+  | ready _ turns => simpa only using until_run_keeps_too_big turns
+
+/-- Every returned `ResumeRun` preserves both `tcp.host.too_big` and
+`udp.udp.too_big` unconditionally. -/
+theorem resume_run_keeps_too_big {isIp udpEmpty tcpIdle : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start out : State}
+    (run : ResumeRun driver now tcp udp isIp udpEmpty tcpIdle start out) :
+    out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
+    out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
+  induction run with
+  | @stop st _ ready _ pulled phase =>
+    obtain ⟨ht1, hu1⟩ := pullAfterRetry_keeps_too_big udp pulled
+    obtain ⟨ht2, hu2⟩ := until_blocked_keeps_too_big
+      (egress_phase_to_run (start := { st with sockets := ready }) phase)
+    exact ⟨ht2.trans ht1, hu2.trans hu1⟩
+  | @again st _ _ ready _ pulled phase _ ih =>
+    obtain ⟨ht1, hu1⟩ := pullAfterRetry_keeps_too_big udp pulled
+    obtain ⟨ht2, hu2⟩ := until_blocked_keeps_too_big
+      (egress_phase_to_run (start := { st with sockets := ready }) phase)
+    obtain ⟨ht3, hu3⟩ := ih
+    exact ⟨ht3.trans (ht2.trans ht1), hu3.trans (hu2.trans hu1)⟩
+
+/-- Every returned `EgressLoopRun` preserves both `tcp.host.too_big` and
+`udp.udp.too_big` unconditionally from actual egress entry to the pre-closing
+state. -/
+theorem egress_loop_keeps_too_big {isIp udpEmpty : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start out : State} {before changed : Bool}
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :
+    out.sockets.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
+    out.sockets.udp.udp.too_big = start.sockets.udp.udp.too_big := by
+  obtain ⟨_, _, resume, _, blocking, tail⟩ := run
+  obtain ⟨ht1, hu1⟩ := until_blocked_keeps_too_big blocking
+  cases resume with
+  | false =>
+    cases tail
+    exact ⟨ht1, hu1⟩
+  | true =>
+    obtain ⟨ht2, hu2⟩ := resume_run_keeps_too_big tail
+    exact ⟨ht2.trans ht1, hu2.trans hu1⟩
+
+/-- Empty TCP and UDP `too_big` notices at egress entry remain empty at the
+pre-closing state after any successful native egress loop. -/
+theorem egress_loop_keeps_empty_notices {isIp udpEmpty : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start out : State} {before changed : Bool}
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)
+    (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none) :
+    out.sockets.tcp.host.too_big = none ∧ out.sockets.udp.udp.too_big = none := by
+  obtain ⟨ht, hu⟩ := egress_loop_keeps_too_big run
+  exact ⟨ht.trans quiet.1, hu.trans quiet.2⟩
+
+/-- Composing any returned `EgressLoopRun` with the actual closing sweep
+(`finish_egress_poll`) preserves both `tcp.host.too_big` and `udp.udp.too_big`
+under `RowsLawful`. -/
+theorem egress_and_closing_keep_too_big {isIp udpEmpty : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start mid : State} {after : Sockets} {before changed swept : Bool}
+    (rowsLaw : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start mid before changed)
+    (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, after)) :
+    after.tcp.host.too_big = start.sockets.tcp.host.too_big ∧
+    after.udp.udp.too_big = start.sockets.udp.udp.too_big := by
+  obtain ⟨ht1, hu1⟩ := egress_loop_keeps_too_big run
+  obtain ⟨ht2, hUdpEq⟩ := finish_egress_poll_keeps_too_big rowsLaw sweep
+  exact ⟨ht2.trans ht1, (congrArg (fun u => u.udp.too_big) hUdpEq).trans hu1⟩
+
+/-- Empty TCP and UDP `too_big` notices at egress entry remain empty after the
+closing sweep under `RowsLawful`. -/
+theorem egress_and_closing_keep_empty_notices {isIp udpEmpty : Bool}
+    {driver : device.Device D} {now : time.Instant}
+    {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
+    {start mid : State} {after : Sockets} {before changed swept : Bool}
+    (rowsLaw : RowsLawful tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (run : EgressLoopRun driver now tcp udp isIp udpEmpty start mid before changed)
+    (sweep : sockets.upper.SocketSet.finish_egress_poll tcp udp mid.sockets = ok (swept, after))
+    (quiet : start.sockets.tcp.host.too_big = none ∧ start.sockets.udp.udp.too_big = none) :
+    after.tcp.host.too_big = none ∧ after.udp.udp.too_big = none := by
+  obtain ⟨ht, hu⟩ := egress_and_closing_keep_too_big rowsLaw run sweep
+  exact ⟨ht.trans quiet.1, hu.trans quiet.2⟩
+
+#print axioms tcp_turn_run_keeps_too_big
+#print axioms udp_turn_run_keeps_too_big
+#print axioms turn_keeps_too_big
+#print axioms egress_round_keeps_too_big
+#print axioms until_run_keeps_too_big
+#print axioms until_blocked_keeps_too_big
+#print axioms resume_run_keeps_too_big
+#print axioms egress_loop_keeps_too_big
+#print axioms egress_loop_keeps_empty_notices
+#print axioms egress_and_closing_keep_too_big
+#print axioms egress_and_closing_keep_empty_notices
+
+end StackGlue.Poll

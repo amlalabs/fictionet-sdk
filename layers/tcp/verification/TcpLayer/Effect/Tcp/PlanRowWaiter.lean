@@ -24,7 +24,18 @@ variable {B E : Type}
 
 theorem seat_syn_iss_waiter {row out : conn.Conn B E}
     {key : Array U8 32#usize} {now : U64}
-    (run : seat_syn_iss iR iM eR eM row key now = ok out) : waiter out = waiter row := by
+    (run : seat_syn_iss iR iM eR eM row key now = ok out) : Keeps out row := by
+  rw [seat_syn_iss_eq] at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨iss, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨seated, seat, run⟩ := Library.bind_ok_inv run
+  obtain rfl := Library.ok_inj run
+  cases (seat_iss_effect iR iM eR eM row iss seated).mp seat <;> keeps_row
+
+theorem seat_syn_iss_state {row out : conn.Conn B E}
+    {key : Array U8 32#usize} {now : U64}
+    (run : seat_syn_iss iR iM eR eM row key now = ok out) :
+    out.incarnation.state = row.incarnation.state := by
   rw [seat_syn_iss_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨iss, _, run⟩ := Library.bind_ok_inv run
@@ -34,23 +45,23 @@ theorem seat_syn_iss_waiter {row out : conn.Conn B E}
 
 private theorem restart_after_idle_waiter {row out : conn.Conn B E} {now : U64} {reduced : Bool}
     (run : output.Conn.restart_after_idle iR iM eR eM row now = ok (reduced, out)) :
-    waiter out = waiter row := by
+    Keeps out row := by
   obtain ⟨_, _, _, rfl⟩ := restart_after_idle_shape iR iM eR eM run
-  rfl
+  keeps_row
 
 private theorem retransmission_allowed_waiter {row : conn.Conn B E} {flags : U8}
     {now : U64} {out : Bool × conn.Conn B E}
     (run : arrive.Conn.retransmission_allowed iR iM eR eM row flags now = ok out) :
-    waiter out.2 = waiter row := by
+    Keeps out.2 row := by
   cases (retransmission_allowed_effect iR iM eR eM row flags now out).mp run with
-  | exempt => rfl
-  | checked _ _ check => cases (check_retrans_r1_r2_effect iR iM eR eM row now _).mp check <;> rfl
+  | exempt => keeps_row
+  | checked _ _ check => cases (check_retrans_r1_r2_effect iR iM eR eM row now _).mp check <;> keeps_row
 
 private theorem hold_waiter {row out : conn.Conn B E} {now : U64}
     (run : output.Conn.hold iR iM eR eM row now = ok out) :
-    waiter out = waiter row := by
+    Keeps out row := by
   cases (hold_effect iR iM eR eM row now out).mp run with
-  | mk arm _ _ => cases (arm_persist_effect iR iM eR eM row now _).mp arm <;> rfl
+  | mk arm _ _ => cases (arm_persist_effect iR iM eR eM row now _).mp arm <;> keeps_row
 
 open Lean Elab Tactic Meta in
 elab "plan_waiter_step " h:ident : tactic => withMainContext do
@@ -99,17 +110,17 @@ elab "plan_waiter_step " h:ident : tactic => withMainContext do
 theorem plan_row_waiter {row out : conn.Conn B E} {key : Array U8 32#usize}
     {built next : output.Built} {now : U64} {result : U8}
     (run : plan_row iR iM eR eM row key built now = ok (result, out, next)) :
-    waiter out = waiter row := by
+    Keeps out row := by
   rw [plan_row_eq] at run
   obtain ⟨want, _, seatRun⟩ := Library.bind_ok_inv run
   clear run
   obtain ⟨seated, seat, planRun⟩ := Library.bind_ok_inv seatRun
   clear seatRun
-  have seatedWaiter : waiter seated = waiter row := by
+  have seatedWaiter : Keeps seated row := by
     cases want
     · simp only [Bool.false_eq_true, ↓reduceIte] at seat
       obtain rfl := Library.ok_inj seat
-      rfl
+      keeps_row
     · exact seat_syn_iss_waiter seat
   obtain ⟨choice, _, run⟩ := Library.bind_ok_inv planRun
   clear planRun

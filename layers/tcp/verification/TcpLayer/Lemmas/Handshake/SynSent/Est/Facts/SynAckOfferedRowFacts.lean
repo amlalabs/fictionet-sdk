@@ -484,6 +484,7 @@ structure SynAckRowFacts {B E : Type}
   rtt_config : row.incarnation.rtt_config = c.incarnation.rtt_config
   next_rtt_config : row.next_rtt_config = c.next_rtt_config
   orphaned : row.orphaned = c.orphaned
+  ended : row.incarnation.ended = c.incarnation.ended
   resend : row.incarnation.resend = c.incarnation.resend
   last_send : row.incarnation.last_send = c.incarnation.last_send
   idle : row.incarnation.idle = c.incarnation.idle
@@ -689,22 +690,22 @@ theorem synAck_offered_rowFacts {B E : Type}
     b_ends, -, -, b_sbuf, b_gen, b_bound, b_reset, b_reports⟩ := base
   subst hackeq
   have b_listen : offered.listener_port = c.listener_port := by
-    have h0 : TcpLayerOuter.Has c.bound c.listener_port { c with owes := true } := ⟨rfl, rfl⟩
-    have h1 : TcpLayerOuter.Has c.bound c.listener_port heardRow :=
+    have h0 : TcpLayerOuter.Has c.bound c.listener_port none { c with owes := true } := ⟨rfl, rfl, fun _ h => nomatch h⟩
+    have h1 : TcpLayerOuter.Has c.bound c.listener_port none heardRow :=
       (TcpLayerOuter.alive_Conn_heard_out bR bM eR eM _ _ h0).run _ hheard
-    have h2 : TcpLayerOuter.Has c.bound c.listener_port agreedRow := by
+    have h2 : TcpLayerOuter.Has c.bound c.listener_port none agreedRow := by
       refine (TcpLayerOuter.arrive_Conn_agree_out bR bM eR eM _ _ _ _ _ _ ?_).run _ hagree
       exact ⟨h1.1, h1.2⟩
-    have h3 : TcpLayerOuter.Has c.bound c.listener_port masked := by
+    have h3 : TcpLayerOuter.Has c.bound c.listener_port none masked := by
       refine (TcpLayerOuter.conn_Conn_refresh_cold_mask_out bR bM eR eM _ ?_).run _ hmasked
       exact ⟨h2.1, h2.2⟩
-    have h4 : TcpLayerOuter.Has c.bound c.listener_port acked := by
+    have h4 : TcpLayerOuter.Has c.bound c.listener_port none acked := by
       refine (TcpLayerOuter.arrive_Conn_syn_acked_out bR bM eR eM _ _ ?_).run _ hacked
       exact ⟨h3.1, h3.2⟩
-    have h5 : TcpLayerOuter.Has c.bound c.listener_port offered := by
+    have h5 : TcpLayerOuter.Has c.bound c.listener_port none offered := by
       refine (TcpLayerOuter.arrive_Conn_offer_window_out bR bM eR eM _ ?_).run _ hoffered
       exact ⟨h4.1, h4.2⟩
-    exact h5.2
+    exact h5.2.1
   have hgt : c.incarnation.send.iss.val < ack1.val := by
     have := good
     simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at this
@@ -831,6 +832,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         rtt_config := rfl
         next_rtt_config := rfl
         orphaned := rfl
+        ended := rfl
         resend := rfl
         last_send := rfl
         idle := hi.symm
@@ -913,6 +915,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         rtt_config := rfl
         next_rtt_config := rfl
         orphaned := rfl
+        ended := rfl
         resend := rfl
         last_send := rfl
         idle := hi.symm

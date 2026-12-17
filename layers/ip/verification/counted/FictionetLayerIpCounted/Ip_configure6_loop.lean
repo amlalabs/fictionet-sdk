@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Ip_configure6_loop
 public import FictionetLayerIpCounted.CONFIGURED6
+public import FictionetLayerIpCounted.Configured6_reported_loop
 public import FictionetLayerIpCounted.Ip_apply6
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -16,7 +17,8 @@ set_option linter.unreachableTactic false
 namespace fictionet_layer_ip.Counted
 
 def Ip.configure6_loop
-  (addresses : Slice Cidr6) (six : Configured6) («at» : Std.Usize) :
+  (addresses : Slice Cidr6) (old : Configured6) (six : Configured6)
+  («at» : Std.Usize) :
   C (Configured6 × Std.Usize)
   := counted_do
   let i := Slice.len addresses
@@ -24,12 +26,13 @@ def Ip.configure6_loop
   if («at» < i) && («at» < i1)
   then
     _root_.Counted.tick.{0}
-    let c ← _root_.Counted.lift (Slice.index_usize addresses «at»)
-    let a ← _root_.Counted.lift (Array.update six.addresses «at» c)
-    let a1 ← _root_.Counted.lift (Array.update six.assigned «at» false)
-    let a2 ← _root_.Counted.lift (Array.update six.deprecated «at» false)
+    let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
+    let (assigned, deprecated) ← Configured6.reported old cidr.address
+    let a ← _root_.Counted.lift (Array.update six.addresses «at» cidr)
+    let a1 ← _root_.Counted.lift (Array.update six.assigned «at» assigned)
+    let a2 ← _root_.Counted.lift (Array.update six.deprecated «at» deprecated)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    Ip.configure6_loop addresses
+    Ip.configure6_loop addresses old
       { six with addresses := a, assigned := a1, deprecated := a2 } at1
   else _root_.Counted.C.pure (six, «at»)
 partial_fixpoint
@@ -52,7 +55,8 @@ def Ip.configure6
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (six, «at») ← Ip.configure6_loop addresses self.host.six 0#usize
+  let (six, «at») ←
+    Ip.configure6_loop addresses self.host.six self.host.six 0#usize
   Ip.apply6 memoryMemoryInst
     {
       self
@@ -61,13 +65,15 @@ def Ip.configure6
     } now
 
 theorem Ip.configure6_loop.up
-  (addresses : Slice Cidr6) (six : Configured6) («at» : Std.Usize)  :
-    Up (fictionet_layer_ip.Ip.configure6_loop addresses six «at») (Ip.configure6_loop addresses six «at») := by
+  (addresses : Slice Cidr6) (old : Configured6) (six : Configured6)
+  («at» : Std.Usize)  :
+    Up (fictionet_layer_ip.Ip.configure6_loop addresses old six «at») (Ip.configure6_loop addresses old six «at») := by
   have := @fictionet_layer_ip.Counted.CONFIGURED6.up
+  have := @fictionet_layer_ip.Counted.Configured6.reported.up
   apply (up_iff_okThen _ _).mpr
   revert six «at»
   apply fictionet_layer_ip.Ip.configure6_loop.fixpoint_induct (motive := fun countedF => ∀ six «at»,
-    OkThen (countedF six «at») (fun countedR => ∃ countedC, (Ip.configure6_loop addresses six «at»).run = ok (countedR, countedC)))
+    OkThen (countedF six «at») (fun countedR => ∃ countedC, (Ip.configure6_loop addresses old six «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -79,13 +85,15 @@ theorem Ip.configure6_loop.up
     count_walk
 
 theorem Ip.configure6_loop.down
-  (addresses : Slice Cidr6) (six : Configured6) («at» : Std.Usize)  :
-    Down (fictionet_layer_ip.Ip.configure6_loop addresses six «at») (Ip.configure6_loop addresses six «at») := by
+  (addresses : Slice Cidr6) (old : Configured6) (six : Configured6)
+  («at» : Std.Usize)  :
+    Down (fictionet_layer_ip.Ip.configure6_loop addresses old six «at») (Ip.configure6_loop addresses old six «at») := by
   have := @fictionet_layer_ip.Counted.CONFIGURED6.down
+  have := @fictionet_layer_ip.Counted.Configured6.reported.down
   apply (down_iff_okThen _ _).mpr
   revert six «at»
   apply Ip.configure6_loop.fixpoint_induct (motive := fun countedG => ∀ six «at»,
-    OkThen (countedG six «at»).run (fun countedP => fictionet_layer_ip.Ip.configure6_loop addresses six «at» = ok countedP.1))
+    OkThen (countedG six «at»).run (fun countedP => fictionet_layer_ip.Ip.configure6_loop addresses old six «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -97,9 +105,10 @@ theorem Ip.configure6_loop.down
     count_walk
 
 theorem Ip.configure6_loop.erase
-  (addresses : Slice Cidr6) (six : Configured6) («at» : Std.Usize)  :
-    Erases (fictionet_layer_ip.Ip.configure6_loop addresses six «at») (Ip.configure6_loop addresses six «at») :=
-  Erases.of (Ip.configure6_loop.up addresses six «at») (Ip.configure6_loop.down addresses six «at»)
+  (addresses : Slice Cidr6) (old : Configured6) (six : Configured6)
+  («at» : Std.Usize)  :
+    Erases (fictionet_layer_ip.Ip.configure6_loop addresses old six «at») (Ip.configure6_loop addresses old six «at») :=
+  Erases.of (Ip.configure6_loop.up addresses old six «at») (Ip.configure6_loop.down addresses old six «at»)
 
 theorem Ip.configure6.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

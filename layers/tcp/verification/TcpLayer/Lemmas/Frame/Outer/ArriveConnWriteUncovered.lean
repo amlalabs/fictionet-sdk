@@ -22,8 +22,8 @@ theorem arrive_Conn_write_uncovered_out
     (self : conn.Conn B E)
     (start_pos : Std.U64)
     (data : Slice Std.U8)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start_pos data) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.write_uncovered coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start_pos data) id := by
   unfold arrive.Conn.write_uncovered
   outer_run []
 

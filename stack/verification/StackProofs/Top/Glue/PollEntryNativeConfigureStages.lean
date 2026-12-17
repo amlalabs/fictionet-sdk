@@ -1,0 +1,219 @@
+import FictionetStack.Groups.Stack_configure_loop0
+import StackProofs.Effect.Tx.Memory
+import StackProofs.Lemmas.StackMemory
+import Library
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
+open StackEffect.Tx (ipMem linkMem)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+private abbrev ConfigureLink :=
+  Link memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize) (Array nd.Own 4#usize)
+    (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize) (Array nd.Dest6 8#usize)
+    (Array Owed 8#usize) (Array OwedUp 32#usize)
+
+private abbrev ConfigureHost (R MB : Usize) :=
+  Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
+    (Array routes.Route4 8#usize) (Array routes.Route6 8#usize) (Array reasm.Slot 4#usize)
+    (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB) (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)
+
+def unpackConfigureClearV4
+    (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
+      (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
+      U64 × U64 × U64 × (nd.Nd memory.Arrays (Array U32 4#usize) (Array Neighbour 8#usize)
+        (Array nd.Own 4#usize) (Array nd.Neighbour6 8#usize) (Array nd.Router6 2#usize)
+        (Array nd.Dest6 8#usize) (Array Owed 8#usize) (Array OwedUp 32#usize)) ×
+      (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
+      Usize × U64 × U64 × U64 × When × When × When) : ConfigureLink :=
+  match t with
+  | (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, i8, n, a4, i9, i10,
+     a5, i11, i12, i13, i14, i15, i16, w, w1, w2) =>
+    { medium := m, receive_limit := i, device_mtu := i1, address := a,
+      addresses := a1, addresses_len := i2, ipv4_broadcasts := a2,
+      broadcasts_capacity := i3, broadcasts_len := i4, neighbours := a3,
+      neighbours_used := i5, neighbour_hint := nh, keep_ms := i6,
+      unreachable_ms := i7, resolution_serial := i8, nd := n, owed := a4,
+      owed_start := i9, owed_len := i10, owed_up := a5, owed_up_start := i11,
+      owed_up_len := i12, upward_notices := i13, now := i14, due := i15,
+      arp_due := i16, deferred := w, last_deferral := w1, prior_deferral := w2 }
+
+/-- Read the Link state returned by the native IPv6 withdrawal loop. -/
+def unpackConfigureWithdrawals
+    (t : Medium × Usize × U32 × (Array U8 6#usize) × (Array U32 4#usize) × Usize ×
+      (Array U32 4#usize) × Usize × Usize × (Array Neighbour 8#usize) × Usize × NeighbourHint ×
+      U64 × U64 × U64 × (Array nd.Own 4#usize) × Usize × (Array nd.Neighbour6 8#usize) ×
+      (Array nd.Router6 2#usize) × U64 × U64 × U64 × U8 × U32 × U8 × U8 × U64 ×
+      (entropy.Stream entropy.ChaCha20) × (entropy.Stream entropy.ChaCha20) × U64 × U128 ×
+      Usize × (Array nd.Dest6 8#usize) × nd.Enabled × U64 × U64 × When × When × Usize ×
+      (Array Owed 8#usize) × Usize × Usize × (Array OwedUp 32#usize) × Usize × Usize ×
+      Usize × U64 × U64 × U64 × When × When × When) : ConfigureLink :=
+  match t with
+  | (m1, i17, i18, a6, a7, i19, a8, i20, i21, a9, i22, nh1, i23, i24, i25,
+     a10, i26, a11, a12, i27, i28, i29, i30, i31, i32, i33, i34, s3, s4, i35,
+     i36, i37, a13, e, i38, i39, w3, w4, i40, a14, i41, i42, a15, i43, i44,
+     i45, i46, i47, i48, w5, w6, w7) =>
+    { medium := m1, receive_limit := i17, device_mtu := i18, address := a6,
+      addresses := a7, addresses_len := i19, ipv4_broadcasts := a8,
+      broadcasts_capacity := i20, broadcasts_len := i21, neighbours := a9,
+      neighbours_used := i22, neighbour_hint := nh1, keep_ms := i23,
+      unreachable_ms := i24, resolution_serial := i25,
+      nd := nd.Nd.mk a10 i26 a11 a12 i27 i28 i29 i30 i31 i32 i33 i34 s3 s4 i35 i36 i37 a13 e i38
+        i39 w3 w4 i40,
+      owed := a14, owed_start := i41, owed_len := i42, owed_up := a15,
+      owed_up_start := i43, owed_up_len := i44, upward_notices := i45,
+      now := i46, due := i47, arp_due := i48, deferred := w5,
+      last_deferral := w6, prior_deferral := w7 }
+
+variable {R MB : Usize}
+
+/-- The actual native configuration stages and the values passed between
+them. The IPv6 withdrawal and installation are two distinct native calls. -/
+structure NativeStackConfigureStages (before : Stack R MB)
+    (v4 : Array Cidr4 8#usize) (n4 : Usize) (v6 : Array Cidr6 8#usize) (n6 : Usize)
+    (routing : Routing) (out : Stack R MB) where
+  len4 : Usize
+  len6 : Usize
+  valid4 : Slice Cidr4
+  valid6 : Slice Cidr6
+  redirect : Option Redirect4
+  hostTaken : ConfigureHost R MB
+  linkCleared : ConfigureLink
+  hostV4 : ConfigureHost R MB
+  linkV4 : ConfigureLink
+  broadcasts : Array U32 4#usize
+  broadcastCount : Usize
+  broadcastSlice : Slice U32
+  withBroadcasts : ConfigureLink
+  linkWithdrawn : ConfigureLink
+  linkInstalled : ConfigureLink
+  routed : ConfigureHost R MB
+  configured : StackEffect.StackIp R MB
+  keptRedirect : ConfigureHost R MB
+  recheckedV4 : ConfigureHost R MB
+  configuredV6 : StackEffect.StackIp R MB
+  copied : Stack R MB
+  length4 : address_count n4 = ok len4
+  length6 : address_count n6 = ok len6
+  prefix4 : core.array.Array.index (core.ops.index.IndexSlice
+    (core.slice.index.SliceIndexRangeToUsizeSlice Cidr4)) v4 { «end» := len4 } = ok valid4
+  prefix6 : core.array.Array.index (core.ops.index.IndexSlice
+    (core.slice.index.SliceIndexRangeToUsizeSlice Cidr6)) v6 { «end» := len6 } = ok valid6
+  valid : Ip.addrs_valid (ipMem R MB) valid4 valid6 = ok true
+  takeRedirect : Host.take_redirect4 (ipMem R MB) before.ip.host before.last_now = ok (redirect, hostTaken)
+  clearV4 : ∃ native, Stack.configure_loop0 before.link = ok native ∧ linkCleared = unpackConfigureClearV4 native
+  address4 : Stack.configure_loop1 v4 len4 { hostTaken with v4_len := 0#usize }
+    linkCleared (Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (hostV4, linkV4, broadcasts, broadcastCount)
+  broadcastPrefix : core.array.Array.index (core.ops.index.IndexSlice
+    (core.slice.index.SliceIndexRangeToUsizeSlice U32)) broadcasts { «end» := broadcastCount } = ok broadcastSlice
+  setBroadcasts : Link.set_ipv4_broadcasts linkMem linkV4 broadcastSlice = ok withBroadcasts
+  withdraw6 : ∃ native, Stack.configure_loop2 v6 before.last_now len6 withBroadcasts 0#usize = ok native ∧
+    linkWithdrawn = unpackConfigureWithdrawals native
+  install6 : Stack.configure_loop3 v6 before.last_now len6 linkWithdrawn 0#usize = ok linkInstalled
+  routes : install_routes { hostV4 with config := { hostV4.config with gateway4 := routing.gateway4 } }
+    routing = ok routed
+  configureIp : Ip.configured (ipMem R MB) { before.ip with host := routed } = ok configured
+  keepRedirect : Host.keep_redirect4 (ipMem R MB) configured.host before.last_now redirect = ok keptRedirect
+  recheckV4 : Host.revalidate_owed (ipMem R MB) keptRedirect before.last_now .V4 = ok recheckedV4
+  configure6 : Ip.configure6 (ipMem R MB) { configured with host := recheckedV4 }
+    before.last_now valid6 routing.gateway6 = ok configuredV6
+  copy : Stack.copied { before with link := linkInstalled, ip := configuredV6 } = ok copied
+  deadline : Stack.sync_link_due copied = ok out
+
+/-- The accepted native call produces the ordered stages at its actual
+input and output. -/
+theorem Stack_configure_native_stages {before out : Stack R MB}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    (ran : Stack.configure before v4 n4 v6 n6 routing = ok (true, out)) :
+    Nonempty (NativeStackConfigureStages before v4 n4 v6 n6 routing out) := by
+  unfold Stack.configure at ran
+  obtain ⟨len4, length4, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨len6, length6, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨valid4, prefix4, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨valid6, prefix6, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨valid, addressValid, ran⟩ := Library.bind_ok_inv ran
+  cases valid with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq, Prod.mk.injEq] at ran
+    cases ran.1
+  | true =>
+    simp only [↓reduceIte] at ran
+    obtain ⟨⟨redirect, hostTaken⟩, takeRedirect, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨cleared, clearV4, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨⟨hostV4, linkV4, broadcasts, broadcastCount⟩, address4, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨broadcastSlice, broadcastPrefix, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨withBroadcasts, setBroadcasts, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨withdrawn, withdraw6, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨linkInstalled, install6, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨routed, routes, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨configured, configureIp, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨keptRedirect, keepRedirect, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨recheckedV4, recheckV4, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨s6, samePrefix, ran⟩ := Library.bind_ok_inv ran
+    obtain rfl := Library.ok_inj (prefix6.symm.trans samePrefix)
+    obtain ⟨configuredV6, configure6, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨copied, copy, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨actual, deadline, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
+    exact ⟨{
+      len4, len6, valid4, valid6, redirect, hostTaken, linkCleared := unpackConfigureClearV4 cleared,
+      hostV4, linkV4, broadcasts, broadcastCount, broadcastSlice, withBroadcasts,
+      linkWithdrawn := unpackConfigureWithdrawals withdrawn, linkInstalled, routed, configured,
+      keptRedirect, recheckedV4, configuredV6, copied, length4, length6, prefix4, prefix6,
+      valid := addressValid, takeRedirect, clearV4 := ⟨cleared, clearV4, rfl⟩,
+      address4, broadcastPrefix, setBroadcasts, withdraw6 := ⟨withdrawn, withdraw6, rfl⟩,
+      install6, routes, configureIp, keepRedirect, recheckV4, configure6, copy, deadline }⟩
+
+/-- A native refusal did not enter the configuration stages. -/
+theorem stack_configure_native_refused {before out : Stack R MB}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    (ran : Stack.configure before v4 n4 v6 n6 routing = ok (false, out)) :
+    out = before := by
+  unfold Stack.configure at ran
+  iterate 4 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨valid, _, ran⟩ := Library.bind_ok_inv ran
+  cases valid with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at ran
+    exact (Library.ok_pair_inj ran).2.symm
+  | true =>
+    simp only [↓reduceIte] at ran
+    iterate 15 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    exact False.elim (by cases (Library.ok_pair_inj ran).1)
+
+/-- The final cache and deadline calls retain the actual installed layers
+and the input clock and lower turn. -/
+theorem NativeStackConfigureStages.returned_layers {before out : Stack R MB}
+    {v4 : Array Cidr4 8#usize} {n4 : Usize} {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing out) :
+    out.link = stages.linkInstalled ∧ out.ip = stages.configuredV6 ∧
+      out.last_now = before.last_now ∧ out.turn = before.turn := by
+  have copied : stages.copied.link = stages.linkInstalled ∧ stages.copied.ip = stages.configuredV6 ∧
+      stages.copied.last_now = before.last_now ∧ stages.copied.turn = before.turn := by
+    have ran := stages.copy
+    unfold Stack.copied at ran
+    iterate 25 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    rw [← Library.ok_inj ran]
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  have due := stages.deadline
+  unfold Stack.sync_link_due at due
+  have keeps : out.link = stages.copied.link ∧ out.ip = stages.copied.ip ∧
+      out.last_now = stages.copied.last_now ∧ out.turn = stages.copied.turn := by
+    split at due <;>
+      (have same := (Library.ok_inj due).symm
+       have linkEq := congrArg Stack.link same
+       have ipEq := congrArg Stack.ip same
+       have timeEq := congrArg Stack.last_now same
+       have turnEq := congrArg Stack.turn same
+       exact ⟨linkEq, ipEq, timeEq, turnEq⟩)
+  exact ⟨keeps.1.trans copied.1, keeps.2.1.trans copied.2.1,
+    keeps.2.2.1.trans copied.2.2.1, keeps.2.2.2.trans copied.2.2.2⟩
+
+#print axioms NativeStackConfigureStages.returned_layers
+#print axioms Stack_configure_native_stages
+#print axioms stack_configure_native_refused
+
+end StackGlue.Poll

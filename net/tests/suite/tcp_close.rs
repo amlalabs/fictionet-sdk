@@ -61,11 +61,7 @@ fn net(device: &mut Pipe, last: u8, connections: usize) -> OwnedNet {
         .limits(net_tcp_only(connections, 65535))
         .build(device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                .unwrap()
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net
 }
@@ -149,12 +145,11 @@ fn settle(a: &mut OwnedNet, da: &mut Pipe, b: &mut OwnedNet, db: &mut Pipe, now:
 }
 
 /// The server leaves 100 octets unread, closes in CLOSE-WAIT, and the ACK
-/// of its FIN ends the connection (LAST-ACK to CLOSED). In CLOSED a
-/// RECEIVE is refused (RFC 9293 section 3.10.3, CLOSED STATE: "error:
-/// connection does not exist"), so the socket must not answer that it can
-/// receive.
+/// of its FIN ends the connection (LAST-ACK to CLOSED). The octets stay
+/// readable (RFC 9293 section 3.6.1), and the status says so until they are
+/// read.
 #[test]
-fn closed_socket_with_unread_data_does_not_claim_it_can_receive() {
+fn closed_socket_gives_its_unread_data() {
     let mut w = World::new(Medium::Ip);
     w.now += 1;
     let client = w.client.take().unwrap();
@@ -170,50 +165,25 @@ fn closed_socket_with_unread_data_does_not_claim_it_can_receive() {
     w.settle();
     let status = w.b.tcp(&w.server).status().unwrap();
     assert_eq!(status.state, tcp::State::Closed);
+    assert!(status.can_recv & status.may_recv);
+    assert_eq!(status.recv_queue, 100);
     let mut sink = [0u8; 200];
     let read = w.b.tcp_mut(&w.server).recv(&mut sink);
-    assert_eq!(
-        status.can_recv,
-        read.is_ok(),
-        "can_recv {} but recv {:?}",
-        status.can_recv,
-        read
-    );
-    assert_eq!(
-        status.may_recv,
-        read.is_ok(),
-        "may_recv {} but recv {:?}",
-        status.may_recv,
-        read
-    );
+    assert_eq!(read, Ok(100));
+    assert_eq!(sink[..100], [7; 100]);
+    let status = w.b.tcp(&w.server).status().unwrap();
+    assert!(!status.can_recv & !status.may_recv);
+    assert_eq!(status.recv_queue, 0);
+    assert_eq!(w.b.tcp_mut(&w.server).recv(&mut sink), Err(Error::Finished));
 }
 
+/// `close` releases the stream and takes its handle: no call can name it
+/// after.
 #[test]
-fn release_tcp_sends_fin_and_frees_an_unopened_slot() {
+fn close_sends_the_fin() {
     let mut w = World::new(Medium::Ip);
-    // A row taken and never opened: the set's own calls, as `Net` opens
-    // every socket it adds.
-    let (_, sockets) = w.a.split();
-    let spare = sockets.add_tcp().unwrap();
-    let row = sockets.tcp_row(spare).unwrap();
-    sockets.release_tcp(spare).unwrap();
-    let again = sockets.add_tcp().unwrap();
-    assert_eq!(
-        sockets.tcp_row(again),
-        Ok(row),
-        "the unopened row is free at once"
-    );
-    assert_eq!(
-        sockets.tcp().status(again).unwrap().state,
-        tcp::State::Closed
-    );
-
-    // `close` releases the stream and takes its handle: no call can name
-    // it after.
     let client = w.client.take().unwrap();
     w.a.close(client).unwrap();
-    let (_, sockets) = w.a.split();
-    assert!(sockets.tcp().status(again).is_ok());
     w.settle();
     assert_eq!(
         w.b.tcp(&w.server).status().unwrap().state,

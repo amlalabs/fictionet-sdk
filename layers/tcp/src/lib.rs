@@ -90,7 +90,6 @@ pub(crate) use seq::{lift_seq, lt32, sub0};
 pub use user::CallError;
 #[cfg(not(fictionet_model))]
 pub(crate) use user::CallError;
-pub(crate) use user::Receive;
 pub use user::{EPHEMERAL_FIRST, ephemeral_port, invalid_remote, unspecified_remote};
 
 use fictionet_codec::checksum::Internet;
@@ -2935,15 +2934,14 @@ impl<M: Memory> Tcp<M> {
         if now > row.now {
             row.now = now;
         }
-        match row.receive() {
-            Receive::Ready => {
+        match row.receive_refusal() {
+            None => {
                 let avail = row.recv_buffer.len;
                 let n = if count < avail { count } else { avail };
                 row.consume(n);
                 TcpHostAnswer::Received(n)
             }
-            Receive::Closing => TcpHostAnswer::Refused(TcpError::ConnectionClosing),
-            Receive::DoesNotExist => TcpHostAnswer::Refused(TcpError::ConnectionDoesNotExist),
+            Some(e) => TcpHostAnswer::Refused(tcp_error_of(e)),
         }
     }
 
@@ -3145,6 +3143,9 @@ const fn tcp_error_of(e: CallError) -> TcpError {
         CallError::RemoteSocketUnspecified => TcpError::RemoteSocketUnspecified,
         CallError::InvalidRemote => TcpError::InvalidRemote,
         CallError::InsufficientResources => TcpError::InsufficientResources,
+        CallError::ConnectionReset => TcpError::ConnectionReset,
+        CallError::ConnectionRefused => TcpError::ConnectionRefused,
+        CallError::ConnectionTimedOut => TcpError::ConnectionTimedOut,
         #[cfg(any(test, fictionet_model))]
         CallError::PortInUse => TcpError::PortInUse,
     }

@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Arrive.FrameKeeps
 import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Effect.Arrive.AfterAck
 import TcpLayer.Effect.Arrive.TakeWindow
@@ -20,30 +21,32 @@ variable {B E : Type}
 
 theorem advance_una_waiter {row next : conn.Conn B E} {ack : U64} {stamps : Option (U32 × U32)}
     (run : arrive.Conn.advance_una iR iM eR eM row ack stamps = ok next) :
-    waiter next = waiter row := by
+    Keeps next row := by
   rw [advance_una_eq] at run
-  have kept := TcpLayerArrive.advance_una_inner_waiter iR iM eR eM
-    {row with recovery_exit := none} next ack stamps false run
+  have kept := advance_una_inner_keeps run
   exact kept
 
 theorem ack_of_syn_waiter {row next : conn.Conn B E} {seq : U32} {window : U16} {ack : U64}
     (run : arrive.Conn.ack_of_syn iR iM eR eM row seq window ack = ok next) :
-    waiter next = waiter row := by
+    Keeps next row := by
   cases (ack_of_syn_effect iR iM eR eM row seq window ack next).mp run with
-  | established _ _ _ _ refresh | finWait1 _ _ _ _ refresh | other _ _ _ refresh =>
+  | established state _ _ _ refresh | finWait1 state _ _ _ refresh =>
+    have kept := refresh_cold_mask_waiter refresh
+    exact kept.trans (Keeps.of_live rfl (by rw [state]; nofun) nofun rfl)
+  | other _ _ _ refresh =>
     have kept := refresh_cold_mask_waiter refresh
     exact kept
 
 theorem update_window_scaled_waiter {row next : conn.Conn B E} {pos ack window : U64}
     (run : arrive.Conn.update_window_scaled iR iM eR eM row pos ack window = ok next) :
-    waiter next = waiter row := by
+    Keeps next row := by
   rw [update_window_scaled_eq] at run
   obtain rfl := Library.ok_inj run
   rw [updateWindowScaled_frame]
-  rfl
+  keeps_row
 
 theorem zwp_acked_waiter {row next : conn.Conn B E}
-    (run : alive.Conn.zwp_acked iR iM eR eM row = ok next) : waiter next = waiter row := by
+    (run : alive.Conn.zwp_acked iR iM eR eM row = ok next) : Keeps next row := by
   cases (zwp_acked_effect iR iM eR eM row next).mp run with
   | beforeSyn _ refresh | afterSyn _ refresh =>
     have kept := refresh_cold_mask_waiter refresh
@@ -51,7 +54,7 @@ theorem zwp_acked_waiter {row next : conn.Conn B E}
 
 theorem take_window_waiter {row next : conn.Conn B E} {pos una ack window : U64}
     (run : arrive.Conn.take_window iR iM eR eM row pos una ack window = ok next) :
-    waiter next = waiter row := by
+    Keeps next row := by
   cases (take_window_effect iR iM eR eM row pos una ack window next).mp run with
   | matched advance _ _ | shrunk_nonzero advance _ _ _ _ =>
     have kept := update_window_scaled_waiter advance
@@ -61,40 +64,43 @@ theorem take_window_waiter {row next : conn.Conn B E} {pos una ack window : U64}
     exact (zwp_acked_waiter zwp).trans kept
 
 theorem text_taken_waiter {row next : conn.Conn B E}
-    (run : arrive.Conn.text_taken iR iM eR eM row = ok next) : waiter next = waiter row := by
+    (run : arrive.Conn.text_taken iR iM eR eM row = ok next) : Keeps next row := by
   rw [text_taken_eq] at run
   obtain rfl := Library.ok_inj run
   rw [textTaken_frame]
-  rfl
+  keeps_row
 
 theorem enter_time_wait_waiter {row next : conn.Conn B E} {now : U64}
-    (run : conn.Conn.enter_time_wait iR iM eR eM row now = ok next) : waiter next = waiter row := by
+    (run : conn.Conn.enter_time_wait iR iM eR eM row now = ok next)
+    (live : row.incarnation.state ≠ .Closed) : Keeps next row := by
   rw [conn.Conn.enter_time_wait_eq] at run
   simp only [lift, bind_ok] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
-  rfl
+  exact .of_live rfl live nofun rfl
 
 private theorem arm_fin_wait_2_waiter {row next : conn.Conn B E}
-    (run : alive.Conn.arm_fin_wait_2 iR iM eR eM row = ok next) : waiter next = waiter row := by
+    (run : alive.Conn.arm_fin_wait_2 iR iM eR eM row = ok next) : Keeps next row := by
   rw [arm_fin_wait_2_eq] at run
   obtain rfl := Library.ok_inj run
   unfold armedFinWait2
-  split <;> rfl
+  split <;> keeps_row
 
 theorem after_ack_waiter {row next : conn.Conn B E} {step : arrive.Step}
-    (run : arrive.Conn.after_ack iR iM eR eM row = ok (step, next)) : waiter next = waiter row := by
+    (run : arrive.Conn.after_ack iR iM eR eM row = ok (step, next)) : Keeps next row := by
   cases (after_ack_effect iR iM eR eM row _).mp run with
-  | unchanged => rfl
-  | fin_wait_1_idle_on _ _ arm _ idle =>
-    have kept := arm_fin_wait_2_waiter arm
+  | unchanged => keeps_row
+  | fin_wait_1_idle_on _ state arm _ idle =>
+    have kept := (arm_fin_wait_2_waiter arm).trans
+      (Keeps.of_live (row := row) rfl (by rw [state]; nofun) nofun rfl)
     exact (arm_idle_waiter idle).trans kept
-  | fin_wait_1_idle_off _ _ arm _ =>
-    have kept := arm_fin_wait_2_waiter arm
+  | fin_wait_1_idle_off _ state arm _ =>
+    have kept := (arm_fin_wait_2_waiter arm).trans
+      (Keeps.of_live (row := row) rfl (by rw [state]; nofun) nofun rfl)
     exact kept
-  | closing _ _ enter => exact enter_time_wait_waiter enter
+  | closing _ state enter => exact enter_time_wait_waiter enter (by rw [state]; nofun)
   | last_ack _ _ close =>
     have kept := close_row_waiter close
     exact kept

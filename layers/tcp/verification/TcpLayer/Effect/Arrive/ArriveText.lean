@@ -67,7 +67,7 @@ abbrev holdFinLoop {B E : Type}
       c.incarnation.probes_unanswered c.incarnation.probe_answered c.incarnation.tw_at_far
       c.incarnation.last_heard c.incarnation.keep_alive_from c.incarnation.last_keep_alive
       c.incarnation.outstanding_since c.incarnation.keep_alive_at
-      c.incarnation.user_timeout_at c.incarnation.soft_error
+      c.incarnation.user_timeout_at c.incarnation.ended c.incarnation.soft_error
       c.incarnation.retrans c.incarnation.karn c.incarnation.challenge
       c.incarnation.ecn c.incarnation.send_cold
       c.incarnation.recv_cold.consumed
@@ -910,7 +910,7 @@ theorem reset_invalid_ack_at {row row' : conn.Conn B E}
     (hns : row.incarnation.state ≠ .SynReceived)
     (h : arrive.Conn.reset iR iM eR eM row = ok row') :
     row'.incarnation.recv_cold.invalid_ack_at = row.incarnation.recv_cold.invalid_ack_at := by
-  obtain ⟨_, _, _, _, _, _, closeRow, _, _, _, _, refresh, rfl⟩ :=
+  obtain ⟨_, _, _, _, _, closeRow, _, _, _, refresh, rfl⟩ :=
     TcpLayerReset.reset_closes iR iM eR eM ((TcpLayerReset.reset_effect iR iM eR eM row row').mp h) hns
   have closed := close_row_invalid_ack_at iR iM eR eM closeRow
   have refreshed := refresh_cold_mask_invalid_ack_at iR iM eR eM refresh

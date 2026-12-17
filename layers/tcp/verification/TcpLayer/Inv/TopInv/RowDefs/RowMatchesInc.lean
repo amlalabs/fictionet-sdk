@@ -225,16 +225,19 @@ theorem invalidAckAt_append_nonReceived (cfg : LocalConfig) (a : Agreed)
       ih (p ++ [e]) (fun e' he' => hne e' (List.mem_cons_of_mem e he')),
       TcpProtoSpec.invalidAckAt_snoc_nonReceived cfg a p e (hne e (List.mem_cons_self ..))]
 
-/-- A processed arrival (`action = .process`) is never pacing-eligible. -/
+/-- A processed arrival (`action = .process`) is not pacing-eligible, except an empty segment
+past a closed window (`zeroWindowEmptyAck`). -/
 theorem invalidAckPaceEligible_of_process (cfg : LocalConfig) (a : Agreed) (p : List Event)
-    (x : Rx) (hproc : x.d.action = .process) :
+    (x : Rx) (hproc : x.d.action = .process) (taken : zeroWindowEmptyAck x = false) :
     TcpProtoSpec.invalidAckPaceEligible cfg a p x = false := by
   unfold TcpProtoSpec.invalidAckPaceEligible
-  simp [hproc]
+  simp [hproc, taken]
 
-/-- Appending a processed arrival and non-received reactions leaves `invalidAckAt` unchanged. -/
+/-- Appending a processed arrival, not an empty segment past a closed window, and
+non-received reactions leaves `invalidAckAt` unchanged. -/
 theorem invalidAckAt_append_process_nonReceived (cfg : LocalConfig) (a : Agreed)
     (p es : List Event) (x : Rx) (hproc : x.d.action = .process)
+    (taken : zeroWindowEmptyAck x = false)
     (hne : ∀ e ∈ es, ∀ y, e ≠ .received y) :
     TcpProtoSpec.invalidAckAt cfg a (p ++ [.received x] ++ es) = TcpProtoSpec.invalidAckAt cfg a p := by
   have h1 := invalidAckAt_append_nonReceived cfg a (p ++ [.received x]) es hne
@@ -243,7 +246,7 @@ theorem invalidAckAt_append_process_nonReceived (cfg : LocalConfig) (a : Agreed)
   | none => simp [TcpProtoSpec.invalidAckAt, hpace]
   | some pace =>
     rw [TcpProtoSpec.invalidAckAt_snoc cfg a pace hpace]
-    simp [TcpProtoSpec.invalidAckAtStep, invalidAckPaceEligible_of_process cfg a p x hproc]
+    simp [TcpProtoSpec.invalidAckAtStep, invalidAckPaceEligible_of_process cfg a p x hproc taken]
 
 end InvalidAckSyncHelpers
 

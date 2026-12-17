@@ -90,6 +90,7 @@ theorem listen_again_spec {B E : Type}
       arrive.Conn.listen_again bR bM eR eM row = ok row' ∧
       row' = { row with
         incarnation.state := conn.State.Listen,
+        incarnation.ended := none,
         incarnation.ack_owed := false,
         incarnation.keep_alive_owed := conn.KeepAlive.No,
         incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED,
@@ -121,6 +122,7 @@ theorem listen_again_spec {B E : Type}
     simpa [BitVec.toNat_and] using hnat
   refine ⟨rs, { row with
         incarnation.state := conn.State.Listen,
+        incarnation.ended := none,
         incarnation.ack_owed := false,
         incarnation.keep_alive_owed := conn.KeepAlive.No,
         incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED,
@@ -149,6 +151,7 @@ theorem passive_back_to_listen_spec {B E : Type}
       arrive.Conn.passive_back_to_listen bR bM eR eM row = ok row' ∧
       row' = { row with
         incarnation.state := conn.State.Listen,
+        incarnation.ended := none,
         incarnation.ack_owed := false,
         incarnation.keep_alive_owed := conn.KeepAlive.No,
         incarnation.cold_mask := row.incarnation.cold_mask &&& ~~~ conn.COLD_DEFERRED,

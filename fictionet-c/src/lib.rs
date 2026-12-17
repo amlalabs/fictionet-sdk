@@ -33,9 +33,10 @@
 //! - **Handles.** `fnet_tcp_listener_t`, `fnet_tcp_stream_t`, `fnet_udp_t`
 //!   and `fnet_bootstrap_t` are small structs passed by value, one type per
 //!   Rust handle type, so passing a listener where a stream is wanted does
-//!   not compile. A handle of a closed socket, a cleared handle, and a
-//!   handle of another network are refused with `FNET_ERR_INVALID_HANDLE`;
-//!   none ever reaches another socket.
+//!   not compile. A handle of a closed socket and a cleared handle are
+//!   refused with `FNET_ERR_INVALID_HANDLE`; neither ever reaches another
+//!   socket. A handle is a place in its own network's table: using it on
+//!   another network is the program's mistake, and nothing checks for it.
 //! - **Closing.** Rust's `net.close(handle)` takes the handle; in C,
 //!   `fnet_tcp_close(net, &stream)` (and `fnet_tcp_abort`,
 //!   `fnet_listener_close`, `fnet_udp_close`, `fnet_bootstrap_close`,
@@ -61,8 +62,8 @@
 //!
 //! Every call is `unsafe` in Rust's terms, as all C is. A C program keeps
 //! these rules, and the binding checks what it can (null pointers, a
-//! pointer that is not a live network, unknown enum values, stale and
-//! foreign handles):
+//! pointer that is not a live network, unknown enum values, stale
+//! handles):
 //!
 //! - every pointer is null or valid for its type (and length, where a
 //!   length goes with it) for the duration of the call;

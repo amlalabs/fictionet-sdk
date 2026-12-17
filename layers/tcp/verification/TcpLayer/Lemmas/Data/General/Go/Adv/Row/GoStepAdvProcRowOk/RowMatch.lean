@@ -92,6 +92,7 @@ import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Data.General.Go.Host.Slot.GoSliceFlight
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Data.General.Go.Paced
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -436,14 +437,17 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
       (c'.recv_cold.urgent_signaled = false →
         ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v →
           v ≤ (receivedStream (entries inc.log)).length) := by
-    obtain ⟨_, _, _, stage, _, textFacts, tailIn, tailOut⟩ :=
+    obtain ⟨_, textRow, _, stage, _, textFacts, tailIn, tailOut⟩ :=
       goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun
         hest.takesText hest.kept hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
     obtain ⟨-, -, -, -, hur, hlo, hsignal⟩ :=
-      go_slice_text_urgent (bufLaw laws) (runsLaw laws) (c' := c') (x := x) env hmatch0 hest.takesText hrfin
+      -- the urgent clauses do not read the time of the last paced reply
+      go_slice_text_urgent (bufLaw laws) (runsLaw laws) (x := x)
+        (c' := { c' with incarnation.recv_cold.invalid_ack_at :=
+          textRow.incarnation.recv_cold.invalid_ack_at }) env hmatch0 hest.takesText hrfin
         stage textFacts.2.2.2.2.2.2.1 (by subst hx; exact hseg) (by subst hx; exact hurgp) hact_x
         (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest.takesText env.peer_syn x) (by subst hx; rfl)
-        (fun _ => tail_any_frame tailIn tailOut)
+        (fun _ => by rw [tail_any_frame tailIn tailOut])
     exact ⟨hur, hlo, hsignal⟩
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
       rcvUpOffset inc.agreed (inc.proto ++ [.received x]) := by
@@ -453,7 +457,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
   have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
     rw [t_retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
-  obtain ⟨owner, release⟩ :=
+  obtain ⟨⟨owner, sameEnd, _⟩, release⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
       env hmatch0 hft hgo ackTail (by rw [hentries, List.append_assoc])
   have hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
@@ -466,13 +470,13 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         | exact (hp (by decide)).elim
         | exact (hps rfl).elim
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
-            k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, storageFrame.invalid_ack_at, hNagle, hCubic, hR2,
-            hReports, hTos, hHop, hOpened, hProbeAt, owner, hLport, Nat.le_refl]
+            k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, hNagle, hCubic, hR2,
+            hReports, hTos, hHop, hOpened, hProbeAt, owner, sameEnd, hLport, Nat.le_refl]
     have hlog : ∀ o ∈ advRowKept, o.Kept deviceMtu (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
       simp only [advRowKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-      rcases ho with rfl | rfl | rfl
+      rcases ho with rfl | rfl
       · intro n hn
         rw [hl', toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
         exact Or.inl hn
@@ -480,13 +484,12 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         change bytesSent (procInc inc (Entry.received x m :: es)).proto t = bytesSent inc.proto t
         rw [← hinc', hproto]
         exact o_bytes t
-      · intro rb' k'
-        change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed
-            (procInc inc (Entry.received x m :: es)).proto =
-          TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto
-        rw [← hinc', hproto]
-        exact TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x hact_x
-          (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)
+    have paced := TcpLayerGoPaced.paced_fields (bufLaw laws) (runsLaw laws) (x := x) env
+      hmatch0.not_ended (by rw [hx]; exact hseg) (by rw [hx]; exact hverd)
+      (by rw [hx]; exact hrst) (by rw [hx]; exact hsyn) (by rw [hx]; exact hack) hgo hrun
+      (by rcases ht' with e | e | e <;> rw [e] <;> nofun)
+      (by rcases ht' with e | e | e <;> rw [e] <;> nofun)
+      (by rw [hx]; rfl) hact_x (by rw [hx]; rfl) (by rw [hx]; rfl) m hes
     have hrest : ∀ f : Fld, f.Touched advRowChanged advRowKept = true →
         f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
       frame_rest
@@ -807,7 +810,10 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
           hproto hagreed hact_x
           (TcpLayerTopDataGeneralGoSameAck.go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0
             hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin
-            hverd hbytes)
+            hverd hbytes) paced.withheld
+      case invalid_ack_sync =>
+        rw [hinc']
+        exact paced.invalid_ack_sync _ _
       case sent_before =>
         exact hsb
       case rto_sync =>

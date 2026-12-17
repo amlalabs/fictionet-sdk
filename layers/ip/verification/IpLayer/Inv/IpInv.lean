@@ -205,6 +205,14 @@ structure IpInv0
   /-- The configured IPv6 addresses fit IP's address table. -/
   sixFit : SixFit mem s.host
 
+/-- The host does not accept every address (`anyIpOff`), read on the native config. -/
+theorem IpInv0.any_off
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) : s.host.config.any_ip = false :=
+  h.cfgEq ▸ h.anyIpOff
+
 /-- A held Redirect names no broadcast gateway, and the default gateway is none
 (`IpInv0.redirGateway`), read off `redirOf`. -/
 theorem IpInv0.redir_usable

@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.ReductionTail
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.TooBig.RowMatch
 import TcpLayer.Lemmas.Frame.DeviceMssSync
@@ -648,7 +649,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           (by cases current <;> simp [reductionTailCalls, reductionTailBatch,
             reductionTailTags, congestionTail]),
         hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2
+      pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2
         (by cases current <;> simp [reductionTailCalls, reductionTailBatch,
             reductionTailTags, congestionTail, CallsEv.sizeQuiet])⟩
     have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
@@ -808,8 +809,9 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨csNext, nextReads, postRows, postBefore, postDue, fun hold =>
         TcpLayerTopRowsInvPlus.recordsInv_after step
           (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq hold clockRows)
-          (tailRecords current establishedTail.mpr ((hold at_ row hslot).last incPath lastPath))
-          retainedDeadline retainedRetry⟩
+          (tailRecords current establishedTail.mpr ((hold.records at_ row hslot).last incPath lastPath))
+          retainedDeadline retainedRetry
+          (fun _ => .of_four (by rw [rowShape]; exact hft))⟩
     refine ⟨.Done, final, harr_of final reportRun, trivial, Or.inl
       ⟨reductionTailCalls reported current, ⟨postRel, cutStep⟩, atCalls, ?_,
         (fun impossible => by cases impossible),

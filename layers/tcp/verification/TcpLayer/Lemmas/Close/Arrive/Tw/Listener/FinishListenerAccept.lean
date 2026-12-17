@@ -674,7 +674,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     rw [shape]
     exact (TcpLayerArrive.listen_again_state _ _ _ _ _ _ restore :)
   exact recordsInv_gone old replaced.count replaced.other slot replaced.at_row
-    (by rw [state]; exact id) (fun _ _ => rfl)
+    (by rw [state]; exact id) (fun _ _ => rfl) (fun _ => .of_listen state)
 
 /-- A listener selected after the timeout resets a SYN with no send room. -/
 theorem finish_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}

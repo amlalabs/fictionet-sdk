@@ -11,8 +11,8 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_set_now
-public import FictionetLayerIp.Groups.Host_is_direct4_loop
-public import FictionetLayerIp.Groups.Host_next_hop6_v6
+public import FictionetLayerIp.Groups.Host_cache_hop4
+public import FictionetLayerIp.Groups.Host_next_hop6
 public import FictionetLayerIp.Groups.Host_identification_lifetime
 public import FictionetLayerIp.Groups.Host_send_df4
 public import FictionetLayerIp.Groups.reasm_Reassembly

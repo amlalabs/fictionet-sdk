@@ -1,7 +1,7 @@
 //! `Net` and its handles, on two networks joined by an in-memory IP link:
 //! every call, rollback of a refused open, the accept rules, consuming
-//! close and abort, stale and foreign handles, the bootstrap round trip,
-//! identities, and refusals as errors.
+//! close and abort, refused handles, a handle used on the wrong network,
+//! the bootstrap round trip, and refusals as errors.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;
@@ -9,8 +9,7 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_net::iface::{Arena, LinkSources, socket_layout};
-use fictionet_net::net::DRAWN_IDS;
+use fictionet_net::iface::{Arena, LinkSources};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -95,9 +94,7 @@ fn net_with(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
         .limits(limits)
         .build(device, Instant::ZERO)
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| a.push(address(last)).unwrap())
-        .unwrap();
+    net.set_ip_addrs(&[address(last)]).unwrap();
     net
 }
 
@@ -126,10 +123,18 @@ fn server_end(port: u16) -> IpEndpoint {
     IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), port)
 }
 
-/// TCP rows of `net` a new socket can take now.
-fn tcp_free(net: &mut OwnedNet, rows: usize) -> usize {
-    let (_, set) = net.split();
-    (0..rows).filter(|&at| set.tcp_at(at).is_none()).count()
+/// TCP rows of `net` a new socket can take now: as many as take a
+/// listener, each closed again.
+fn tcp_free(net: &mut OwnedNet) -> usize {
+    let mut open = Vec::new();
+    while let Ok(l) = net.listen(60_000 + open.len() as u16) {
+        open.push(l);
+    }
+    let free = open.len();
+    for l in open {
+        net.close(l).unwrap();
+    }
+    free
 }
 
 /// A connection from `a` to a listener on `b`'s `port`, accepted.
@@ -157,7 +162,6 @@ fn limits_default_to_the_layers_values() {
     assert_eq!(l.udp.payload_bytes, fictionet_layer_udp::MIN_RECEIVE_BUFFER);
     let t = Limits::new().tcp(2, 1000, 3000);
     assert_eq!(t.tcp.runs, fictionet_layer_tcp::runs_for(3000));
-    assert_eq!(t.layout(), socket_layout(&t.config(9)), "one sizing");
     assert!(Limits::new().udp(1, 0, 2048).layout().is_err());
 }
 
@@ -298,6 +302,7 @@ fn a_udp_exchange_through_every_call() {
     assert_eq!(d, b"two", "the datagram `None` gave up never went");
     assert_eq!(u.recv_from_with(|d, _| d.to_vec()).unwrap(), b"three");
     assert_eq!(u.recv_from(&mut [0; 2]), Err(Error::Truncated));
+    assert_eq!(u.recv_from_with(|d, _| d.len()), Ok(4), "it stayed");
     assert_eq!(u.recv_from_with(|d, _| d.len()), Err(Error::WouldBlock));
     assert_eq!(u.take_error().unwrap(), None);
     b.close(ub).unwrap();
@@ -313,24 +318,60 @@ fn a_refused_open_frees_its_row() {
             .err(),
         Some(Error::Unaddressable)
     );
-    assert_eq!(a.bind_udp(0).err(), Some(Error::Unaddressable));
     assert_eq!(
         a.listen_with(80, |o| o.hop_limit = Some(0)).err(),
         Some(Error::InvalidOption)
     );
-    assert_eq!(tcp_free(&mut a, 3), 3);
+    assert_eq!(tcp_free(&mut a), 3);
     let held: Vec<_> = (0..3).map(|i| a.listen(80 + i).unwrap()).collect();
     assert_eq!(a.listen(99).err(), Some(Error::Full));
     assert_eq!(a.connect(server_end(1), 0).err(), Some(Error::Full));
     for l in held {
         a.close(l).unwrap();
     }
-    assert_eq!(tcp_free(&mut a, 3), 3);
+    assert_eq!(tcp_free(&mut a), 3);
     let u: Vec<_> = (0..3).map(|i| a.bind_udp(53 + i).unwrap()).collect();
     assert_eq!(a.bind_udp(99).err(), Some(Error::Full));
     for s in u {
         a.close(s).unwrap();
     }
+}
+
+#[test]
+fn a_udp_port_is_bound_once_for_an_address() {
+    let (mut a, _da, _b, _db) = world();
+    let any = a.bind_udp(53).unwrap();
+    assert_eq!(a.bind_udp(53).err(), Some(Error::InUse));
+    let own = IpAddress::v4(10, 0, 0, 1);
+    assert_eq!(a.bind_udp((own, 53)).err(), Some(Error::InUse));
+    let other = a.bind_udp((own, 54)).unwrap();
+    assert_eq!(a.bind_udp(54).err(), Some(Error::InUse));
+    a.close(any).unwrap();
+    let again = a.bind_udp(53).unwrap();
+    a.close(again).unwrap();
+    a.close(other).unwrap();
+}
+
+#[test]
+fn a_udp_bind_names_an_address_the_interface_holds() {
+    // No poll yet: the bind reads the addresses the interface holds now.
+    let (mut a, _da, _b, _db) = world();
+    let foreign = IpAddress::v4(10, 0, 0, 9);
+    assert_eq!(a.bind_udp((foreign, 53)).err(), Some(Error::NotLocal));
+    let own = a.bind_udp((IpAddress::v4(10, 0, 0, 1), 53)).unwrap();
+    a.close(own).unwrap();
+}
+
+#[test]
+fn a_udp_bind_to_port_zero_takes_an_ephemeral_port() {
+    let (mut a, _da, _b, _db) = world();
+    let first = a.bind_udp(0).unwrap();
+    let second = a.bind_udp(0).unwrap();
+    let port = |s| a.udp(s).status().unwrap().endpoint.port;
+    let (p, q) = (port(&first), port(&second));
+    assert!(p >= 1024 && q >= 1024 && p != q, "{p} {q}");
+    a.close(first).unwrap();
+    a.close(second).unwrap();
 }
 
 #[test]
@@ -349,7 +390,7 @@ fn accept_waits_through_the_handshake_and_rearms_on_a_fresh_row() {
     let server = b.accept(&mut listener).unwrap().expect("handed over");
     // The listener listens again, on another row.
     assert!(b.listener(&listener).is_listening().unwrap());
-    assert_eq!(tcp_free(&mut b, 3), 1);
+    assert_eq!(tcp_free(&mut b), 1);
     let second = a.connect(server_end(80), 0).unwrap();
     settle(&mut a, &mut da, &mut b, &mut db, 2);
     let server2 = b.accept(&mut listener).unwrap().expect("second");
@@ -359,7 +400,7 @@ fn accept_waits_through_the_handshake_and_rearms_on_a_fresh_row() {
     let third = a.connect(server_end(80), 0).unwrap();
     settle(&mut a, &mut da, &mut b, &mut db, 3);
     let server3 = b.accept(&mut listener).unwrap().expect("third");
-    assert_eq!(tcp_free(&mut b, 3), 0);
+    assert_eq!(tcp_free(&mut b), 0);
     assert!(!b.listener(&listener).is_listening().unwrap());
     assert_eq!(b.accept(&mut listener), Ok(None));
     b.abort(server2).unwrap();
@@ -382,14 +423,14 @@ fn a_reset_handshake_listens_again_on_the_same_row() {
     let now = Instant::from_millis(1);
     a.poll(now, &mut da);
     b.poll(now, &mut db); // SYN-RECEIVED
-    let free_before = tcp_free(&mut b, 3);
+    let free_before = tcp_free(&mut b);
     // The client goes away; its network resets the SYN-ACK that finds no
     // socket.
     a.abort(client).unwrap();
     settle(&mut a, &mut da, &mut b, &mut db, 2);
     assert_eq!(b.accept(&mut listener), Ok(None));
     assert!(b.listener(&listener).is_listening().unwrap());
-    assert_eq!(tcp_free(&mut b, 3), free_before, "the same row");
+    assert_eq!(tcp_free(&mut b), free_before, "the same row");
     // And it still takes the next client.
     let client = a.connect(server_end(80), 0).unwrap();
     settle(&mut a, &mut da, &mut b, &mut db, 3);
@@ -454,14 +495,20 @@ fn a_refused_connect_shows_as_closed() {
 }
 
 #[test]
-fn stale_and_foreign_handles_are_refused_and_come_back() {
+fn a_handle_of_another_generation_is_refused_and_comes_back() {
     let (mut a, mut da, mut b, mut db) = world();
     let mut la = a.listen(80).unwrap();
     let ua = a.bind_udp(53).unwrap();
+    // Each first row of b has had a socket before, so a handle of a's, of
+    // the first generation, names none there.
+    let used = b.listen(80).unwrap();
+    b.close(used).unwrap();
+    let used = b.bind_udp(53).unwrap();
+    b.close(used).unwrap();
     let lb = b.listen(80).unwrap();
-    // Each network's call on the other's handle: refused, the socket kept.
+    let ub = b.bind_udp(53).unwrap();
     let Err(refused) = b.close(ua) else {
-        panic!("closed another network's socket")
+        panic!("closed a socket of another generation")
     };
     assert_eq!(refused.error(), Error::InvalidHandle);
     // It prints its error, and gives the socket back.
@@ -473,13 +520,13 @@ fn stale_and_foreign_handles_are_refused_and_come_back() {
         b.listener(&la).is_listening().err(),
         Some(Error::InvalidHandle)
     );
-    assert!(a.udp(&ua).status().is_ok(), "still a's");
+    assert_eq!(b.listener(&la).options().err(), Some(Error::InvalidHandle));
+    assert!(a.udp(&ua).status().is_ok(), "still open");
 
-    // Streams of a, aimed at b.
     let a_end = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
     let (client, server) = connect(&mut b, &mut db, &mut a, &mut da, &mut la, a_end);
     let Err(refused) = b.abort(server) else {
-        panic!("aborted another network's stream")
+        panic!("aborted a stream of another generation")
     };
     assert_eq!(refused.error(), Error::InvalidHandle);
     let server = refused.into_socket();
@@ -490,89 +537,52 @@ fn stale_and_foreign_handles_are_refused_and_come_back() {
     a.close(server).unwrap();
     a.close(la).unwrap();
     b.close(lb).unwrap();
+    b.close(ub).unwrap();
     a.close(ua).unwrap();
 }
 
+/// Nothing checks which network a handle is of. Used on another, it names
+/// the row of its place there: the socket in it, when the generations are
+/// the same.
 #[test]
-fn a_waiting_listener_of_another_network_is_refused() {
+fn a_handle_used_on_another_network_acts_on_the_row_of_its_place() {
+    let (mut d1, mut d2) = pipes();
+    let limits = Limits::new().udp(1, 2, 2048);
+    let mut x = net_with(&mut d1, 1, limits);
+    let mut y = net_with(&mut d2, 2, limits);
+    let of_y = y.bind_udp(53).unwrap();
+    assert_eq!(
+        x.udp(&of_y).status().err(),
+        Some(Error::InvalidHandle),
+        "no socket in that row of x"
+    );
+    let of_x = x.bind_udp(54).unwrap();
+    assert_eq!(x.udp(&of_y).status().unwrap().endpoint.port, 54, "x's own");
+    x.close(of_y).unwrap();
+    assert_eq!(
+        x.udp(&of_x).status().err(),
+        Some(Error::InvalidHandle),
+        "x's socket was closed"
+    );
+    assert_eq!(y.bind_udp(53).err(), Some(Error::Full), "y's was not");
+}
+
+/// The same for a listener. One waiting for a free row has no place yet, so
+/// another network's `accept` gives it one there.
+#[test]
+fn a_listener_used_on_another_network_listens_there() {
     let (mut a, mut da, mut b, mut db) = world();
     let mut l = b.listen(80).unwrap();
     // Take every row of b, so the listener waits with no row.
-    let (c1, s1) = connect(&mut a, &mut da, &mut b, &mut db, &mut l, server_end(80));
-    let (c2, s2) = connect(&mut a, &mut da, &mut b, &mut db, &mut l, server_end(80));
-    let c3 = a.connect(server_end(80), 0).unwrap();
-    settle(&mut a, &mut da, &mut b, &mut db, 2);
-    let s3 = b.accept(&mut l).unwrap().expect("third");
+    for _ in 0..3 {
+        let _ = connect(&mut a, &mut da, &mut b, &mut db, &mut l, server_end(80));
+    }
     assert!(!b.listener(&l).is_listening().unwrap(), "no row free");
-    assert_eq!(a.accept(&mut l).err(), Some(Error::InvalidHandle));
-    let Err(refused) = a.close(l) else {
-        panic!("closed another network's listener")
-    };
-    assert_eq!(refused.error(), Error::InvalidHandle);
-    let l = refused.into_socket();
-    b.close(l).unwrap();
-    for s in [s1, s2, s3] {
-        b.abort(s).unwrap();
-    }
-    for c in [c1, c2, c3] {
-        a.abort(c).unwrap();
-    }
-}
-
-#[test]
-fn a_rows_next_socket_is_not_named_by_the_old_handle() {
     let (mut d, _) = pipes();
-    let mut one = net_with(&mut d, 7, Limits::new().udp(1, 2, 2048));
-    let old = one.bind_udp(53).unwrap();
-    // Remove it through the set, keeping the handle.
-    let (_, set) = one.split();
-    let raw = set.udp_at(0).unwrap();
-    set.remove_udp(raw).unwrap();
-    let new = one.bind_udp(54).unwrap();
-    assert_ne!(old, new);
-    assert_eq!(one.udp(&old).status().err(), Some(Error::InvalidHandle));
-    assert!(one.close(old).is_err());
-    assert_eq!(one.udp(&new).status().unwrap().endpoint.port, 54, "kept");
-    one.close(new).unwrap();
-}
-
-#[test]
-fn two_networks_draw_distinct_identities() {
-    let (mut d1, mut d2) = pipes();
-    let limits = Limits::new().udp(1, 2, 2048);
-    let mut x = Net::builder(config(1))
-        .limits(limits)
-        .build(&mut d1, Instant::ZERO)
-        .unwrap();
-    let mut y = Net::builder(config(2))
-        .limits(limits)
-        .build(&mut d2, Instant::ZERO)
-        .unwrap();
-    let hx = x.bind_udp(53).unwrap();
-    let hy = y.bind_udp(53).unwrap();
-    assert_ne!(hx, hy, "same row, same generation: the identity differs");
-    assert!(x.udp(&hy).status().is_err());
-    assert!(y.udp(&hx).status().is_err());
-    let mut p = Net::builder(config(3).id(5))
-        .limits(limits)
-        .build(&mut d1, Instant::ZERO)
-        .unwrap();
-    let q = Net::builder(config(4).id(6))
-        .limits(limits)
-        .build(&mut d2, Instant::ZERO)
-        .unwrap();
-    let hp = p.bind_udp(53).unwrap();
-    assert!(q.udp(&hp).status().is_err());
-    assert_eq!(
-        Net::builder(config(5).id(DRAWN_IDS))
-            .limits(limits)
-            .build(&mut d1, Instant::ZERO)
-            .err(),
-        Some(Error::InvalidId)
-    );
-    for (n, h) in [(&mut x, hx), (&mut y, hy), (&mut p, hp)] {
-        n.close(h).unwrap();
-    }
+    let mut other = net_with(&mut d, 3, LIMITS);
+    assert!(other.accept(&mut l).unwrap().is_none());
+    assert!(other.listener(&l).is_listening().unwrap());
+    other.close(l).unwrap();
 }
 
 #[test]
@@ -599,13 +609,7 @@ fn ipv4_bootstrap_round_trip() {
         .build(&mut d, Instant::ZERO)
         .unwrap();
     let shared = net.bind_udp(68).unwrap();
-    let other = net.bind_udp(68).unwrap();
-    let Err(refused) = net.start_bootstrap(shared) else {
-        panic!("a shared port acquired")
-    };
-    assert_eq!(refused.error(), Error::PortShared);
-    let shared = refused.into_socket();
-    net.close(other).unwrap();
+    assert_eq!(net.bind_udp(68).err(), Some(Error::InUse));
     let boot = net.start_bootstrap(shared).unwrap();
     net.send_broadcast(&boot, 67, b"discover").unwrap();
     let r = net.send_broadcast_with(&boot, 67, 3, |room| {
@@ -664,15 +668,9 @@ fn refusals_are_errors_that_print() {
         Err(Error::Layout(_))
     ));
     let mut n = net_with(&mut d, 1, LIMITS);
-    let refused: Result<(), Error> = n
-        .iface_mut()
-        .update_ip_addrs(|x| {
-            x.clear();
-            let _ = x.push(IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8).unwrap());
-        })
-        .map_err(Error::from);
+    let refused = n.set_ip_addrs(&[IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8).unwrap()]);
     assert_eq!(refused, Err(Error::Address));
-    assert_eq!(n.iface().ip_addrs(), &[address(1)]);
+    assert_eq!(n.ip_addrs(), &[address(1)]);
     // Every error prints a sentence; `?` takes each into `Box<dyn Error>`.
     assert_eq!(
         Error::InvalidHandle.to_string(),
@@ -725,15 +723,13 @@ fn borrowed_networks_on_declared_storage_reuse_the_buffers() {
 }
 
 #[test]
-fn the_partial_polls_through_split() {
+fn the_partial_polls() {
     let (mut a, mut da, mut b, mut db) = world();
     let mut listener = b.listen(80).unwrap();
     let client = a.connect(server_end(80), 0).unwrap();
-    let (iface, sockets) = a.split();
-    iface.poll_egress(Instant::ZERO, &mut da, sockets);
+    a.poll_egress(Instant::ZERO, &mut da);
     assert_eq!(da.tx.borrow().len(), 1, "the SYN, sent");
-    let (iface, sockets) = b.split();
-    iface.poll_ingress_single(Instant::ZERO, &mut db, sockets);
+    b.poll_ingress_single(Instant::ZERO, &mut db);
     settle(&mut a, &mut da, &mut b, &mut db, 1);
     let server = b.accept(&mut listener).unwrap().expect("accepted");
     b.close(server).unwrap();
@@ -839,17 +835,6 @@ fn a_listener_view_reads_its_row_and_changes_its_settings() {
     let server = b.accept(&mut listener).unwrap().expect("accepted");
     assert_eq!(b.tcp(&server).options().unwrap().hop_limit, Some(7));
     assert_eq!(b.listener(&listener).options().unwrap().hop_limit, Some(7));
-
-    // Another network's listener is refused.
-    let other = a.listen(81).unwrap();
-    assert_eq!(
-        b.listener(&other).status().err(),
-        Some(Error::InvalidHandle)
-    );
-    assert_eq!(
-        b.listener(&other).options().err(),
-        Some(Error::InvalidHandle)
-    );
     assert_eq!(b.listener_mut(&mut listener).set_options(&o), Ok(()));
 }
 
@@ -862,7 +847,7 @@ fn abort_resets_the_connection_a_listener_was_taking() {
         b.listener(&listener).status().unwrap().map(|s| s.state),
         Some(State::SynReceived)
     );
-    let free = tcp_free(&mut b, 3);
+    let free = tcp_free(&mut b);
     b.abort(listener).unwrap();
     settle(&mut a, &mut da, &mut b, &mut db, 2);
     assert_eq!(a.tcp(&client).status().unwrap().state, State::Closed);
@@ -870,7 +855,7 @@ fn abort_resets_the_connection_a_listener_was_taking() {
         !a.tcp(&client).status().unwrap().may_send,
         "never connected"
     );
-    assert_eq!(tcp_free(&mut b, 3), free + 1);
+    assert_eq!(tcp_free(&mut b), free + 1);
 }
 
 #[test]
@@ -886,9 +871,9 @@ fn close_lets_the_connection_a_listener_was_taking_close() {
 
     // A listener with no connection under way frees its row at once.
     let listener = b.listen(81).unwrap();
-    let free = tcp_free(&mut b, 3);
+    let free = tcp_free(&mut b);
     b.close(listener).unwrap();
-    assert_eq!(tcp_free(&mut b, 3), free + 1);
+    assert_eq!(tcp_free(&mut b), free + 1);
 }
 
 #[test]
@@ -918,9 +903,7 @@ fn the_builder_makes_each_kind_of_network() {
         .limits(tuned)
         .build(&mut d, Instant::ZERO)
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| a.push(address(1)).unwrap())
-        .unwrap();
+    net.set_ip_addrs(&[address(1)]).unwrap();
     for _ in 0..3 {
         let _ = net.connect(server_end(80), 0).unwrap();
     }
@@ -938,21 +921,15 @@ fn ip_arenas_take_a_device_mtu_above_1500() {
         .tcp(1, 4096, 4096)
         .build(&mut d, Instant::ZERO)
         .unwrap();
-    standard
-        .iface_mut()
-        .update_ip_addrs(|a| a.push(address(1)).unwrap())
-        .unwrap();
+    standard.set_ip_addrs(&[address(1)]).unwrap();
     let mut jumbo = Net::builder(config(1))
         .tcp(1, 4096, 4096)
         .ip_arenas::<{ reassembly_arena(9000) }, { message_arena(9000) }>()
         .build(&mut d, Instant::ZERO)
         .unwrap();
-    jumbo
-        .iface_mut()
-        .update_ip_addrs(|a| a.push(address(1)).unwrap())
-        .unwrap();
-    let (_, one) = standard.iface().udp_max_sizes(local, remote, 0);
-    let (_, nine) = jumbo.iface().udp_max_sizes(local, remote, 0);
+    jumbo.set_ip_addrs(&[address(1)]).unwrap();
+    let (_, one) = standard.udp_max_sizes(local, remote, 0);
+    let (_, nine) = jumbo.udp_max_sizes(local, remote, 0);
     // The largest datagram IP sends whole: the link MTU less its header.
     assert_eq!((one, nine), (1500 - 20, 9000 - 20));
 }

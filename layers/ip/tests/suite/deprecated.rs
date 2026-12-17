@@ -137,3 +137,24 @@ fn a_deprecated_address_is_used_when_no_preferred_one_suits() {
     assert_eq!(l.host.source_for6(neighbour), Some(link_local.address));
     assert_eq!(l.host.source_for6(REMOTE), Some(OTHER.address));
 }
+
+/// An address configured again keeps what the link reported of it, and a
+/// new one beside it is tentative (RFC 4862 5.4).
+#[test]
+fn configuring_an_address_again_keeps_what_the_link_reported() {
+    let mut l = assigned(&[NEAR, OTHER]);
+    report(&mut l, AddressReport::Deprecated(NEAR.address));
+    let new = Cidr6 {
+        address: OTHER.address + 1,
+        prefix: 64,
+    };
+    l.configure6(0, &[new, NEAR, OTHER], 0);
+    assert_eq!(
+        l.host.addresses6(),
+        &[OTHER, NEAR],
+        "the preferred one first, the deprecated one behind, the new one not yet"
+    );
+    l.configure6(0, &[new, OTHER], 0);
+    l.configure6(0, &[new, NEAR, OTHER], 0);
+    assert_eq!(l.host.addresses6(), &[OTHER], "left out once, tested again");
+}

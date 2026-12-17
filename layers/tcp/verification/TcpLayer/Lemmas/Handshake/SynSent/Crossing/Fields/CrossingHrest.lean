@@ -234,7 +234,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (huna0 : row.send.una = row.send.iss) (hmax : row.send.max.val = row.send.iss.val + 1)
     (hnotSent : ∀ at', row.send.fin ≠ conn.Fin.Sent at')
     (hst' : row'.state = .SynReceived)
-    (hnp : NoProc inc.proto) (hact : x.d.action = .process)
+    (hnp : NoProc inc.proto) (hact : x.d.action = .process) (answered : x.replyWithheld = false)
     (hackf : x.seg.header.flags.ack = false) (hsyn : x.seg.isSyn = true)
     (hinit : x.seg.isInitialSyn = true) (hq : x.d.queued = [])
     (hrcv : receiveState a' (inc.proto ++ [.received x]) =
@@ -357,8 +357,8 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact crossing_syn_ack_peer_sync hnp hsyn hact (by rw [hrnext, ofNat_succ, hirs])
   · exact crossing_ecn_setup_syn_ack hnp hinit hact hecn
   · exact hAlive
-  · exact crossing_ack_allowance_sync hunack
-  · exact crossing_ack_owed_read
+  · exact crossing_ack_allowance_sync hunack answered
+  · exact crossing_ack_owed_read answered
   · exact crossing_ack_timer_unacked hackt
   · exact hRetrans
   · exact TcpLayerTopFrame.probeAt_far (by

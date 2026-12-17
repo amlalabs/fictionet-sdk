@@ -331,7 +331,7 @@ theorem prepare_sim
                   ok (.Up (.Sent (.Refused .DoesNotFit)),
                     ({ s0 with chosen := core.num.Usize.MAX, rows := back2 (some sock'') } : Udp X M P R AD)) := by
                 exact (unsendable_effect mem _ _ _ _ _).mpr
-                  (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst') hus hheld haw) (.dropped href) (.some hrm2 hck))
+                  (.checked (.specified ((first_copy_ok mem _ _ _).mpr hfirst') hus hheld haw hf0) (.dropped href) (.some hrm2 hck))
               have hpull' := hpull
               rw [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple] at hpull'
               dsimp only at hpull'

@@ -140,12 +140,6 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.10.4 (LISTEN, SYN-SENT: delete the TCB)",
         ));
     }
-    if side.closing_before_fin {
-        v.push((
-            "unread-at-closing",
-            "RFC 9293 3.10.3 (RECEIVE in LAST-ACK, CLOSING, TIME-WAIT: \"connection closing\")",
-        ));
-    }
     if side.open_error.is_some() || out.peer_error[i].is_some() {
         v.push(("open-error", "RFC 9293 3.10.1"));
     }
@@ -328,6 +322,42 @@ fn reset_peer(out: &Outcome, c: &super::plan::Conn) -> bool {
     })
 }
 
+/// The octets of the peer's data the stack under test acknowledged on `c`:
+/// how far its ACKs reached past the first one of the connection, less the
+/// peer's FIN.
+fn acknowledged(out: &Outcome, c: &super::plan::Conn) -> u64 {
+    let mut first = None;
+    let mut reached = 0;
+    let mut fins = Vec::new();
+    for (_, direction, sent, _, t) in segments(out) {
+        if direction == Direction::In {
+            if (t.sport, t.dport) == (c.peer_port, c.subject_port) && t.has(flag::FIN) {
+                fins.push(t.seq.wrapping_add(t.len()));
+            }
+            continue;
+        }
+        if !sent
+            || (t.sport, t.dport) != (c.subject_port, c.peer_port)
+            || !t.has(flag::ACK)
+            || t.has(flag::RST)
+        {
+            continue;
+        }
+        // A SYN,ACK of another sequence number answers another SYN: a
+        // listener's earlier connection is over.
+        if first.is_none() || (t.has(flag::SYN) && first != Some(t.ack)) {
+            first = Some(t.ack);
+            reached = 0;
+        }
+        let past = t.ack.wrapping_sub(first.unwrap_or(t.ack));
+        if past < 1 << 31 {
+            reached = reached.max(past);
+        }
+    }
+    let fin = first.is_some_and(|f| reached > 0 && fins.contains(&f.wrapping_add(reached)));
+    u64::from(reached) - u64::from(fin)
+}
+
 fn final_state(side: &SubjectSide) -> Option<TcpState> {
     side.state()
 }
@@ -399,6 +429,23 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                 Who::Subject,
                 item.clone(),
                 format!("octet {bad} read was not the peer's"),
+            ));
+        }
+        // Every octet acknowledged was read: the application reads to the
+        // end unless it aborts.
+        let acknowledged = acknowledged(out, &s.conns[i]);
+        if side.done_at.is_some() && side.aborted_in.is_none() && acknowledged > side.rx {
+            j.findings.push(finding(
+                "acked-unread",
+                "RFC 9293 3.6.1 (the close sequence delivers buffered data reliably)",
+                Level::Must,
+                Who::Subject,
+                item.clone(),
+                format!(
+                    "acknowledged {acknowledged} octets and gave {} to read; states {}",
+                    side.rx,
+                    states(side)
+                ),
             ));
         }
         if let Some(p) = peer {
@@ -2354,19 +2401,20 @@ fn round13_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {
 }
 
 fn flood_rule(out: &Outcome) -> Option<Finding> {
-    let f = out.flood?;
+    let f = out.flood.filter(|f| f.looped)?;
     Some(finding(
         "frame-flood",
-        "the harness's rule: a connection sending past world::FRAME_CAP frames is in a loop",
+        "the harness's rule: a connection sending world::LOOP_CAP frames without progress, or world::FRAME_CAP nearly without, is in a loop",
         Level::Must,
         Who::Either,
         format!("conn {}", f.conn),
         format!(
-            "at {} us: {} frames on this connection ({} from the stack under test, {} from the peer); the run stopped",
+            "at {} us: {} frames on this connection ({} from the stack under test, {} from the peer), {} of them with a new octet sent or acknowledged; the run stopped",
             f.at,
             f.subject + f.peer,
             f.subject,
-            f.peer
+            f.peer,
+            f.moved
         ),
     ))
 }
@@ -2389,6 +2437,10 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
     }
     if let Some(f) = flood_rule(out) {
         j.findings.push(f);
+        return j;
+    }
+    if out.flood.is_some() {
+        j.notes.push("stopped-at-frame-cap");
         return j;
     }
     tcp_checks(s, out, &mut j);

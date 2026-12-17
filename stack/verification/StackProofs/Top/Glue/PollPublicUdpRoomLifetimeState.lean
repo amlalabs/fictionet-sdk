@@ -1,0 +1,112 @@
+import StackProofs.Top.Glue.PollPublicUdpSplitSendCommit
+import StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancy
+
+/-! # A UDP reservation between `send_room` and `send_written`
+
+`send_room` gives a run of the send queue's octets and the entry keeps where the run
+is, how long it is, where the datagram goes and the source check found then. Other
+public calls may come before `send_written`. This file says what they may do to the
+row (`UdpRowAged`, `UdpTableAged`), when the room still stands (`UdpRoomLive`) and what
+the table says once it does not (`UdpRoomOver`).
+
+The source check in a room is the one made at `send_room`. Nothing here says that the
+host still has that address. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_udp
+open Machines.Storage StackEffect.StorageSliceVec
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+section Layer
+
+variable {UM U P Rows Addr : Type}
+
+/-- `Queue.pop` with the storage of `mem`. -/
+abbrev udpTxPop (mem : memory.Memory UM U P Rows Addr) (q : Queue U P) : Result (Queue U P) :=
+  Queue.pop mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst q
+
+/-- `Queue.place` with the storage of `mem`. -/
+abbrev udpTxPlace (mem : memory.Memory UM U P Rows Addr) (q : Queue U P) (len : Usize) : Result (Option Usize) :=
+  Queue.place mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst q len
+
+/-- `after` is `before` with other words in its entries: what an entry says of its source
+may differ, its addresses and its run do not. -/
+structure UdpTxReread (mem : memory.Memory UM U P Rows Addr) (before after : Queue U P) : Prop where
+  queue : after = { before with «meta» := after.meta }
+  entries : ∃ old new : Slice Meta, mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref before.meta = ok old ∧
+    mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref after.meta = ok new ∧ new.length = old.length ∧
+    ∀ (i : Nat) m, old.val[i]? = some m → ∃ entry, new.val[i]? = some { m with entry := entry }
+
+/-- What a send queue may become while no call sends on its socket: its oldest
+datagrams leave, one `Queue.pop` each, and source checks are read again. Nothing is
+added. -/
+inductive UdpTxAged (mem : memory.Memory UM U P Rows Addr) : Queue U P → Queue U P → Prop
+  | refl (q : Queue U P) : UdpTxAged mem q q
+  | popped {q mid next : Queue U P} (aged : UdpTxAged mem q mid) (ran : udpTxPop mem mid = ok next) :
+      UdpTxAged mem q next
+  | reread {q mid next : Queue U P} (aged : UdpTxAged mem q mid) (read : UdpTxReread mem mid next) :
+      UdpTxAged mem q next
+
+/-- What a row may become while no call sends on its socket, binds it or closes it. Its
+checks, its lookup, its deferral, its permission and its receive queue are free. -/
+structure UdpRowAged (mem : memory.Memory UM U P Rows Addr) (before after : Socket U P) : Prop where
+  port : after.port = before.port
+  address : after.address = before.address
+  remote : after.remote = before.remote
+  tx : UdpTxAged mem before.tx after.tx
+
+/-- Every row aged, and there are as many. -/
+structure UdpRowsAged (mem : memory.Memory UM U P Rows Addr) (before after : Rows) : Prop where
+  count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count after =
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.count before
+  some_ : ∀ i row, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok (some row) →
+    ∃ next, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok (some next) ∧ UdpRowAged mem row next
+  none_ : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before i = ok none →
+    mem.fictionet_corelayerRowsSelf_RowsSocketInst.row after i = ok none
+
+end Layer
+
+variable {UM UE U P Rows Addr : Type}
+local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
+local notation "memOf" udp => sockets.UdpMemory.fictionet_layer_udpmemoryMemoryInst udp
+local notation "entriesOf" udp => sockets.UdpMemory.coreconvertAsRefSelf_EntriesSliceUdpEntryInst udp
+
+/-- What a poll may write in an entry: an ICMP error, where a handle can read it. -/
+def UdpEntryAged (before after : sockets.UdpEntry) : Prop :=
+  after = before ∨ before.state = .Named ∧ ∃ icmp, after = { before with icmp := icmp }
+
+/-- What a poll or a sync may do to the socket table. Every entry keeps its tag, its
+generation, its settings and its reservation. -/
+structure UdpTableAged (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where
+  set : after.set = before.set
+  count : after.count = before.count
+  entries : ∀ old, (entriesOf udp).as_ref before.entries = ok old →
+    ∃ new, (entriesOf udp).as_ref after.entries = ok new ∧ new.length = old.length ∧
+      ∀ (i : Nat) e, old.val[i]? = some e → ∃ e', new.val[i]? = some e' ∧ UdpEntryAged e e'
+  rows : UdpRowsAged (memOf udp) before.udp.rows after.udp.rows
+
+/-- The room `send_room` gave `handle` still stands: the same room (`pending`) with the
+caller's octets (`written`) in it, on a bound row. Since the queue had that place free
+(`home`), it has only aged. -/
+structure UdpRoomLive (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks)
+    (handle : sockets.UdpHandle) (slot : Usize) (row : Socket U P) (pending : sockets.udp.Pending)
+    (written : Slice U8) : Prop where
+  stands : UdpRoomStands udp table handle slot row pending written
+  bound : row.port ≠ 0#u16
+  home : ∃ q es met pay,
+    UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst q es met pay ∧
+    udpTxPlace (memOf udp) q pending.len = ok (some pending.place) ∧ UdpTxAged (memOf udp) q row.tx
+
+/-- `handle` has no room: it is refused, or its entry has none. -/
+inductive UdpRoomOver (udp : sockets.UdpMemory UM UE U P Rows Addr) (table : UdpSocks)
+    (handle : sockets.UdpHandle) : Prop
+  | refused (row : sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ()))
+  | noRoom {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp table handle slot entry)
+      (none_ : entry.pending.len = core.num.Usize.MAX)
+
+end StackGlue.Poll

@@ -238,14 +238,13 @@ private theorem reset_syn_received_total (c : conn.Conn B E)
     have notBack : (TcpLayerStateRead.synReceived c.incarnation.state && false) = false := by simp
     let closed := TcpLayerTopCloseSpec.closedRow (TcpLayerReset.reported c)
     obtain ⟨sb, sendClear⟩ : ∃ sb, ring.Ring.clear bR bM closed.send_buffer = ok sb := ⟨_, rfl⟩
-    obtain ⟨rb, recvClear⟩ : ∃ rb, ring.Ring.clear bR bM closed.recv_buffer = ok rb := ⟨_, rfl⟩
     obtain ⟨ea, earlyClear⟩ : ∃ ea, assemble.Runs.clear eR eM closed.early = ok ea := ⟨_, rfl⟩
     obtain ⟨sa, sackedClear⟩ : ∃ sa, assemble.Runs.clear eR eM closed.sacked = ok sa := ⟨_, rfl⟩
     obtain ⟨_, refreshed, _⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
-      { closed with sacked := sa, send_buffer := sb, recv_buffer := rb, early := ea }
+      { closed with sacked := sa, send_buffer := sb, early := ea }
     exact ⟨_, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr
       (.close stays notBack
-        (TcpLayerTopCloseSpec.close_row_spec bR bM eR eM _) sendClear recvClear earlyClear
+        (TcpLayerTopCloseSpec.close_row_spec bR bM eR eM _) sendClear earlyClear
         sackedClear refreshed)⟩
   · have returns : arrive.Conn.returns_to_listen bR bM eR eM c = ok true := by
       rw [TcpLayerReturnsToListen.returns_to_listen_eq, back]

@@ -363,6 +363,30 @@ fn a_queue_wraps_and_refuses_when_full() {
     assert!(!q.push(a, b, 1, out(1), &[]), "four entries");
 }
 
+/// No length overflows the search for a place: not past the tail while the
+/// runs have not wrapped, nor between the tail and the oldest run after.
+#[test]
+fn a_queue_refuses_every_length_past_its_octets() {
+    let mut q: Queue<Vec<Meta>, Vec<u8>> = Queue::new(vec![Meta::EMPTY; 4], vec![0; 16]);
+    let (a, b) = (Address::v4(1), Address::v4(2));
+    let past = |q: &Queue<Vec<Meta>, Vec<u8>>| {
+        for len in (17..40).chain(usize::MAX - 40..=usize::MAX) {
+            assert_eq!(q.place(len), None, "{len}");
+        }
+    };
+    past(&q);
+    assert!(q.push(a, b, 1, out(1), &[1; 10]));
+    assert!(q.push(a, b, 1, out(1), &[2; 5]));
+    assert_eq!((q.place(1), q.place(2)), (Some(15), None));
+    past(&q);
+    q.pop();
+    assert_eq!((q.place(9), q.place(10)), (Some(0), None));
+    assert!(q.push(a, b, 1, out(1), &[3; 4]));
+    assert_eq!((q.place(5), q.place(6)), (Some(4), None), "wrapped");
+    past(&q);
+    assert_eq!(q.front_data(), &[2; 5]);
+}
+
 /// A change to IP's facts about a datagram.
 type Edit = fn(&mut Datagram<&[u8]>);
 
@@ -495,13 +519,15 @@ fn a_datagram_udp_may_not_send_is_dropped_and_the_next_goes() {
     );
     assert!(u.rows[0].tx.push(none, you, 4000, out(53), &[0; 29]));
     assert!(u.rows[0].tx.push(me, you, 4000, out(53), &[7; 28]));
-    for _ in 0..3 {
+    for expected in [
+        UdpSendRefusal::SourceNotLocal,
+        UdpSendRefusal::DoesNotFit,
+        UdpSendRefusal::DoesNotFit,
+    ] {
         assert!(u.prepare(0).is_none());
         assert!(matches!(
             u.pull(0),
-            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                UdpSendRefusal::DoesNotFit
-            )))
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(reason))) if reason == expected
         ));
     }
     let h = u.prepare(0).expect("the last one fits");
@@ -539,7 +565,7 @@ fn a_datagram_goes_from_any_host_address_and_not_from_a_foreign_one() {
     assert!(matches!(
         u.pull(0),
         Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-            UdpSendRefusal::DoesNotFit
+            UdpSendRefusal::SourceNotLocal
         )))
     ));
     let h = u.prepare(0).expect("the second address is the host's");
@@ -813,14 +839,19 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
     assert_eq!(u.rows[h].checked4, SourceCheck::Unchecked);
     let entry = from_other(&u);
     assert!(u.rows[h].tx.push(other, you, 4000, entry, b"after"));
-    for _ in 0..2 {
+    for (data, expected, remaining) in [
+        (b"before".as_slice(), UdpSendRefusal::SourceNotLocal, 1),
+        (b"after".as_slice(), UdpSendRefusal::SourceNotLocal, 0),
+    ] {
+        let queue = &u.rows[h].tx;
+        let queued = queue.front().expect("the next datagram remains queued");
+        assert_eq!(queue.data(queued), data);
         assert!(u.prepare(0).is_none());
         assert!(matches!(
             u.pull(0),
-            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-                UdpSendRefusal::DoesNotFit
-            )))
+            Pulled::Up(FromUdp::Sent(SendOutcome::Refused(reason))) if reason == expected
         ));
+        assert_eq!(u.rows[h].tx.len, remaining);
     }
     assert_eq!(u.rows[h].tx.len, 0);
     assert!(u.prepare(0).is_none());
@@ -1070,6 +1101,25 @@ fn bind_takes_a_free_socket_and_refuses_what_overlaps() {
         ),
         "no socket is free"
     );
+    // With no socket free, what is wrong with the request comes first.
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(req(54)), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::InUse),
+            handle: None
+        })
+    ));
+    let foreign = BindRequest {
+        address: Some(Address::v4(YOU)),
+        ..req(55)
+    };
+    assert!(matches!(
+        u.call(0, ToUdp::Bind(foreign), &mut out),
+        Some(FromUdp::Bound {
+            outcome: BindOutcome::Refused(BindRefusal::NotLocal),
+            handle: None
+        })
+    ));
     // Closing row 1 frees a slot for RFC 6056 ephemeral port selection (port 0).
     let _ = u.call(0, ToUdp::Close(1), &mut out);
     let Some(FromUdp::Bound {
@@ -2417,7 +2467,7 @@ fn a_datagram_goes_from_any_of_six_host_addresses() {
     assert!(matches!(
         u.pull(0),
         Pulled::Up(FromUdp::Sent(SendOutcome::Refused(
-            UdpSendRefusal::DoesNotFit
+            UdpSendRefusal::SourceNotLocal
         )))
     ));
     let h = u.prepare(0).expect("the sixth address is the host's");

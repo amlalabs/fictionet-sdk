@@ -20,6 +20,25 @@ namespace UdpLayerSim
 
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
+/-- A layer `Udp.new` builds has `any_ip` off: it refuses addresses that have
+it on. A later change of the host's addresses may turn it on. -/
+theorem new_any_ip_off
+    (config : memory.Config) (host : memory.HostConfig) (arenas : memory.Arenas X M P R AD)
+    (s₀ : Udp X M P R AD) (hnew : Udp.new mem config host arenas = ok (some s₀)) :
+    Udp.Host.readOr (mem.AddressListInst.any_ip arenas.addresses) false = false := by
+  unfold Udp.new at hnew
+  split at hnew; · simp at hnew
+  obtain ⟨_, -, hnew⟩ := bind_eq_ok hnew
+  split at hnew; · simp at hnew
+  obtain ⟨_, -, hnew⟩ := bind_eq_ok hnew
+  split at hnew; · simp at hnew
+  obtain ⟨_, -, hnew⟩ := bind_eq_ok hnew
+  obtain ⟨bi, hbi, hnew⟩ := bind_eq_ok hnew
+  rw [Udp.Host.readOr_ok _ hbi]
+  cases bi with
+  | true => simp at hnew
+  | false => rfl
+
 /-- Any layer constructed by `Udp.new mem config host arenas = ok (some s₀)`
 over lawful storage satisfies `CfgOk` and the initial simulation invariant `Sim`
 for `c` determined purely from `(config, host, arenas)` (never naming `s₀`). -/
@@ -104,7 +123,6 @@ theorem new_sim
   | false =>
   simp only [hg, Bool.false_eq_true, Bool.false_or, Bool.or_false, ↓reduceIte] at hnew
   set ad : UdpEffect.AddressLists := { v4 := v4, v6 := v6, any_ip := false } with haddef
-  have hany : ad.any_ip = false := rfl
   have hbgv := anyGroupOf_false ad hg
   have hadOf : ({ v4 := Udp.Host.readOr (mem.AddressListInst.ipv4 arenas.addresses) (Slice.new U32)
                   v6 := Udp.Host.readOr (mem.AddressListInst.ipv6 arenas.addresses) (Slice.new U128)
@@ -145,7 +163,7 @@ theorem new_sim
   have hcfgok : CfgOk c :=
     { min_receive_buffer := hmin_cap, s4_not_group := hi4ok, s6_not_group := hs6_ok,
       addrs4 := fun x hx => ⟨hbgv.1 x hx, fun h0 => hv4 h0 x hx⟩,
-      addrs6_not_group := hbgv.2, no_any_ip := hany }
+      addrs6_not_group := hbgv.2 }
   obtain ⟨need, hlay, hnew⟩ := bind_eq_ok hnew
   have hneed_fields : need.entries = config.entries ∧ need.payload_bytes = config.payload_bytes := by
     unfold memory.layout at hlay

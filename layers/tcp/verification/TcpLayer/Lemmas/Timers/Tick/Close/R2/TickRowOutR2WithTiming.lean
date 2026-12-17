@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -56,6 +57,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopTimersTickCloseRecords
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTickRowForTake
@@ -179,7 +181,7 @@ theorem tick_row_r2_rel_with_timing_cs
       RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       DueInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      ClosedRecords laws (raiseFlags row1 { s with rows := back (some row1) }) at_ row cs cs' ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   dsimp only [R2Hit] at hr2
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
@@ -329,12 +331,13 @@ theorem tick_row_r2_rel_with_timing_cs
       rw [hrowF, hIeq]; dsimp only
       cases row.retrans.r1_advised <;> cases row.settings.reports <;> simp)
     (fun h0 => by cases h0) (fun _ h0 => by cases h0)
+    ⟨by rw [hrowF, hIeq], by rw [hrowF, hIeq], by rw [hrowF, hIeq], Or.inl ⟨by rw [hrowF], rfl⟩⟩
     (fun cs0 hold cs' l' => by
       exact slotInv_closed (row0 := row) (row1 := row1) hold hft (by rw [hrowF]) hclk
         (fun h0 => (Bool.or_eq_false_iff.1 h0).1) (fun h0 => (Bool.or_eq_false_iff.1 h0).1)
         hcold
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
-        (by rw [hrowF, hIeq]; exact ringWf_cleared hold.slot_wf.recv_ring)
+        (by rw [hrowF, hIeq]; exact hold.slot_wf.recv_ring)
         (by rw [hrowF, hIeq]; exact ringWf_cleared hold.slot_wf.send_ring)
         (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
         (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
@@ -503,7 +506,7 @@ theorem tick_row_r2_rel_with_timing
       RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       DueInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      ClosedRecords laws (raiseFlags row1 { s with rows := back (some row1) }) at_ row cs cs' ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   refine tick_row_r2_rel_with_timing_cs hRel hR hRows oldNotBefore oldDue hnow hslot hmut hrun
     hwake hnut hret hmax hr2 (fun inc hlast => ?_) hnsr
@@ -564,7 +567,7 @@ theorem tick_row_r2_rel_with_reads
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨es, holds, atNow, own, gen, ends, state, events, cs', reads, rows, notBefore, due, other, _⟩ :=
     tick_row_r2_rel_with_timing hRel hR hRows oldNotBefore oldDue hnow hslot hmut hrun hwake hnut hret hmax hr2 retry hnsr
-  exact ⟨es, holds, atNow, own, gen, ends, state, events, cs', reads, rows, notBefore, due, other⟩
+  exact ⟨es, holds, atNow, own, gen, ends, state, events, cs', reads, rows, notBefore, due, other.off⟩
 
 theorem tick_row_r2_rel
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -632,7 +635,7 @@ theorem tick_row_out_r2_with_timing_cs
         RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws (s') cs' (l ++ es) ∧
         DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        ClosedRecords laws (s') at_ row cs cs' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue hRows oldNotBefore oldDue slot
   have live := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl wake)
@@ -692,7 +695,7 @@ theorem tick_row_out_r2_with_timing
         RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws (s') cs' (l ++ es) ∧
         DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        ClosedRecords laws (s') at_ row cs cs' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   refine tick_row_out_r2_with_timing_cs hR hRows oldNotBefore oldDue rel clock slot wake notIdle
     retransmit outstanding reached (fun inc hlast => ?_) direct tick

@@ -536,6 +536,15 @@ inductive CallError where
   call for an invalid remote IP address (e.g., a broadcast or multicast
   address) (MUST-46)." The RFC gives the error no wording. -/
   | invalidRemote
+  /-- "any outstanding RECEIVEs and SEND should receive "reset" responses"
+  (§3.10.7.4): a RECEIVE after the last octet of a connection that was reset. -/
+  | connectionReset
+  /-- "connection refused" (§3.10.7.4): the same, where the connection ended
+  before this side's SYN was acknowledged. -/
+  | connectionRefused
+  /-- "error: connection aborted due to user timeout" (§3.10.8): the same,
+  where a timeout ended the connection. -/
+  | connectionTimedOut
 deriving DecidableEq, Repr
 
 /- RFC 9293 §3.9.2, verbatim:

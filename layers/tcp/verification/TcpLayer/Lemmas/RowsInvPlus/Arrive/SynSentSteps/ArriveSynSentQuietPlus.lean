@@ -472,7 +472,7 @@ theorem arrive_synSent_quiet_taken_plus
             TcpEffect.echoesUnsentAt row nativeClock.val sg.stamps) = true
           rw [nativeAt]; exact reply.2.2 ack' lift')
         geometry.owed_cap_pos geometry.owed_cap_ok geometry.owed_start_lt room
-        (((baseRecords at_ row slot).last inc last).2.1.syn_sent state).stamps_off
+        (((baseRecords.records at_ row slot).last inc last).2.1.syn_sent state).stamps_off
     have endMatch : ends = row.ends :=
       ok_inj (endRead.symm.trans (ends_of_eq_row_ends reverseNetwork sourceEq.symm destEq.symm))
     have tosMatch : tos = row.tos &&& 252#u8 :=

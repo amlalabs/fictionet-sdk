@@ -203,6 +203,39 @@ theorem pathLimitOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     PathLimitOk cfgOf secret tolPpm cfg (l ++ d) cookies :=
   pathLimitOk_append_sized h fun x hx _ _ => sizeRefusalOk_of_quiet (hd x hx)
 
+/-- A call event that is no RECEIVE the host refused by itself. -/
+def CallsEv.receiveQuiet : CallsEv Message → Bool
+  | .hostRefused _ (.call _ .receive) _ => false
+  | _ => true
+
+/-- `HostReceiveRefusedOk` holds on when what is added refuses no RECEIVE. -/
+theorem hostReceiveRefusedOk_append {l d : List (CallsEv Message)}
+    {settled : Nat → Nat → Prop}
+    (h : HostReceiveRefusedOk l settled)
+    (hd : ∀ x ∈ d, x.receiveQuiet = true) :
+    HostReceiveRefusedOk (l ++ d) settled := by
+  intro i t nm why hi
+  by_cases hlt : i < l.length
+  · rw [List.getElem?_append_left hlt] at hi
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)]
+    exact h i t nm why hi
+  · rw [List.getElem?_append_right (by omega)] at hi
+    cases hd _ (List.mem_of_getElem? hi)
+
+/-- `HostReceiveRefusedOk` of a log holds of each prefix. -/
+theorem hostReceiveRefusedOk_prefix {l d : List (CallsEv Message)}
+    {settled : Nat → Nat → Prop}
+    (h : HostReceiveRefusedOk (l ++ d) settled) :
+    HostReceiveRefusedOk l settled := by
+  intro i t nm why hi
+  have hlt : i < l.length := (List.getElem?_eq_some_iff.mp hi).1
+  have := h i t nm why (by rw [List.getElem?_append_left hlt]; exact hi)
+  rwa [List.take_append_of_le_length (Nat.le_of_lt hlt)] at this
+
+theorem hostReceiveRefusedOk_nil {settled : Nat → Nat → Prop} :
+    HostReceiveRefusedOk (Message := Message) [] settled :=
+  fun i _ _ _ hi => by simp at hi
+
 /-- `PathLimitOk` of a log holds of each prefix. -/
 theorem pathLimitOk_prefix {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
@@ -350,18 +383,20 @@ section Bridge
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
+variable {settled : Nat → Nat → Prop}
+
 theorem controlOnly_of_listenSynNeedsReset {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (needsReset : listenSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst input) :
-    (form Message cfgOf secret tolPpm cfg cookies).controlOnly log (.host (.segment src dst input)) :=
+    (form Message cfgOf secret tolPpm cfg cookies settled).controlOnly log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inl needsReset)))⟩
 
 theorem controlOnly_of_synSentSynNeedsReset {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (needsReset : synSentSynNeedsReset (cfgOf secret).mmsSAtOpen cs (toHostLog log) src dst input) :
-    (form Message cfgOf secret tolPpm cfg cookies).controlOnly log (.host (.segment src dst input)) :=
+    (form Message cfgOf secret tolPpm cfg cookies settled).controlOnly log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inr needsReset)))⟩
 
 /-- Every `Allowed` log of `HostCalls.form` projects directly to an `Allowed`
@@ -474,7 +509,7 @@ theorem owedFrom_droppedReply_at_ceiling {st st' : OwedState} {log : List (Calls
 /-- Every `Allowed` log drops a queued reply only at the clock's ceiling:
 `∀ t, CallsEv.droppedReply t ∈ log → t = 2^64 - 2`. -/
 theorem allowed_droppedReply_at_ceiling {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
-    (h : (form Message cfgOf secret tolPpm cfg cookies).Allowed log) :
+    (h : (form Message cfgOf secret tolPpm cfg cookies settled).Allowed log) :
     ∀ t, CallsEv.droppedReply t ∈ log → t = 18446744073709551614 := by
   obtain ⟨-, ⟨st, hst⟩, -⟩ := h
   intro t hm
@@ -482,25 +517,25 @@ theorem allowed_droppedReply_at_ceiling {cookies : Option Cookie.Tag} {log : Lis
 
 /-- The empty log is `Allowed`. -/
 theorem form_allowed_nil {cookies : Option Cookie.Tag} :
-    (form Message cfgOf secret tolPpm cfg cookies).Allowed [] :=
+    (form Message cfgOf secret tolPpm cfg cookies settled).Allowed [] :=
   ⟨HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h,
-    pathLimitOk_of_quiet (by simp)⟩
+    pathLimitOk_of_quiet (by simp), hostReceiveRefusedOk_nil⟩
 
 /-- The empty log is `Finished`. -/
 theorem form_finished_nil {cookies : Option Cookie.Tag} :
-    (form Message cfgOf secret tolPpm cfg cookies).Finished [] := by
+    (form Message cfgOf secret tolPpm cfg cookies settled).Finished [] := by
   obtain ⟨cs, hreads, -, -⟩ := (HostForm.form_finished_nil :
     (HostForm.form Message cfgOf secret tolPpm cfg cookies).Finished [])
   exact ⟨⟨cs, hreads, fun _ hm => by simp [toHostLog, names] at hm,
     fun _ hm => by simp [toHostLog, names] at hm⟩, rfl, rfl, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h,
-    pathLimitOk_of_quiet (by simp)⟩
+    pathLimitOk_of_quiet (by simp), hostReceiveRefusedOk_nil⟩
 
 /-- The empty log is `Recoverable` from time 0, matching
 `Machines.Calls.OnTimeAt.start`. -/
 theorem tcp_recoverable_empty {cookies : Option Cookie.Tag} :
-    (form Message cfgOf secret tolPpm cfg cookies).Recoverable [] 0 := by
+    (form Message cfgOf secret tolPpm cfg cookies settled).Recoverable [] 0 := by
   refine ⟨[], ?_, ?_, form_finished_nil⟩
   · intro _ h; cases h
   · intro _ h; cases h
@@ -659,7 +694,7 @@ theorem drainReports_pendingReports (t : Nat) (prs : List (Nat × Report)) :
 
 theorem latest_ge_of_mem {l : List (CallsEv Message)} {e : CallsEv Message} {t : Nat}
     {cookies : Option Cookie.Tag} (he : e ∈ l) (ht : e.time = some t) :
-    t ≤ (form Message cfgOf secret tolPpm cfg cookies).latest l := by
+    t ≤ (form Message cfgOf secret tolPpm cfg cookies settled).latest l := by
   induction l with
   | nil => cases he
   | cons x xs ih =>
@@ -671,7 +706,7 @@ theorem latest_ge_of_mem {l : List (CallsEv Message)} {e : CallsEv Message} {t :
 /-- The latest time of a log does not depend on the cookie tag: the form
 reads each event's own time. -/
 theorem latest_any_tag {cookies : Option Cookie.Tag} (l : List (CallsEv Message)) :
-    (form Message cfgOf secret tolPpm cfg cookies).latest l =
+    (form Message cfgOf secret tolPpm cfg cookies settled).latest l =
       (form Message cfgOf secret tolPpm cfg).latest l := by
   induction l with
   | nil => rfl
@@ -682,7 +717,7 @@ theorem latest_any_tag {cookies : Option Cookie.Tag} (l : List (CallsEv Message)
 
 theorem nonDecreasing_append_const {cookies : Option Cookie.Tag} {l extra : List (CallsEv Message)} {t : Nat}
     (hnd : NonDecreasing l)
-    (ht : (form Message cfgOf secret tolPpm cfg cookies).latest l ≤ t)
+    (ht : (form Message cfgOf secret tolPpm cfg cookies settled).latest l ≤ t)
     (hex : ∀ e ∈ extra, e.time = some t) :
     NonDecreasing (l ++ extra) := by
   unfold NonDecreasing at hnd ⊢
@@ -713,9 +748,10 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
     (hst : owedState l = some st) (hprs : pendingReports l = some prs)
     (hnd : NonDecreasing l) (hicmp : UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies)
     (hch : HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies)
-    (hpath : PathLimitOk cfgOf secret tolPpm cfg l cookies) (t : Nat) :
-    (form Message cfgOf secret tolPpm cfg cookies).Recoverable l t := by
-  let t' := max t ((form Message cfgOf secret tolPpm cfg cookies).latest l)
+    (hpath : PathLimitOk cfgOf secret tolPpm cfg l cookies)
+    (hrecv : HostReceiveRefusedOk l settled) (t : Nat) :
+    (form Message cfgOf secret tolPpm cfg cookies settled).Recoverable l t := by
+  let t' := max t ((form Message cfgOf secret tolPpm cfg cookies settled).latest l)
   let dr := drainAll (Message := Message) t' st prs
   refine ⟨dr, drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
     t' st prs, ?_, ?_⟩
@@ -726,7 +762,7 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
     cases hta; exact Nat.le_max_left _ _
   have hlog_eq : toHostLog (l ++ dr) = toHostLog l := by
     rw [toHostLog_append, drainAll_toHostLog, List.append_nil]
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨cs, hreads, hack, hlive⟩ := hfin
       rw [hlog_eq]
       refine ⟨cs, hreads, ?_, ?_⟩
@@ -774,6 +810,10 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
       exact hch
     · exact pathLimitOk_append hpath fun x hx => CallsEv.sizeQuiet_of_below_nil
         (drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg) t' st prs x hx).1
+    · refine hostReceiveRefusedOk_append hrecv fun x hx => ?_
+      have hown := (drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
+        (cfg := cfg) t' st prs x hx).2
+      cases x <;> first | rfl | simp [form, CallsEv.above] at hown
 
 end Bridge
 

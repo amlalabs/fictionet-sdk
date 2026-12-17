@@ -1,0 +1,139 @@
+import StackProofs.Effect.Stack.DrainNotice
+import StackProofs.Effect.Tx.LinkIpChain
+import StackProofs.Lemmas.HeadlineBridges
+import StackProofs.Lemmas.StackMemory
+import StackProofs.Top.Driven.Rel
+
+/-! The native operations on the stack's IP layer, each with what it was given and what it
+answered. A run of the stack is, for IP, an ordered list of them. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_interface_datagrams fictionet_interface_packets
+open fictionet_layer_ip fictionet_stack
+open StackDriven (ipTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+/-- What an arrival hands up. -/
+abbrev IpArrivalAnswer := layer.Arrival (Up (Datagram (Slice U8)) (Errored (Slice U8))) Taken
+
+/-- A transport's refusal of what IP handed up. -/
+abbrev IpRefusal := layer.PairRefusal (Up (Datagram (Slice U8)) (Errored (Slice U8)))
+  (PortUnreachable (Datagram (Slice U8)))
+
+/-- One native operation on IP: its inputs and its answer. -/
+inductive IpOp where
+  | arrive (below : ToIp (Slice U8)) (answer : IpArrivalAnswer)
+  | refused (why : IpRefusal)
+  | pull (answer : layer.Pulled (Up (Datagram (Slice U8)) (Errored (Slice U8))))
+  | release (why : Option (Option Refused))
+  | header (request : IpSend U32 Unit) (answer : layer.Sending (Frame U32) SendRefusal)
+  | wrap (request : IpSend U32 Unit) (room written : Slice U8)
+  | want (request : IpSend U32 Unit)
+  | prepare (found : Option (layer.Header (Frame U32)))
+  | emit (room written : Slice U8)
+  | unsent (why : SendRefusal)
+  | deferred
+  | deferredFor (retry : layer.Retry)
+  | takeFailed6 (answer : Option U64)
+  | lowerProgress
+  | unblocked
+  | pathTooBig (lesson : TooBig)
+  | pathMtuClock
+  | acquiring (enabled : Bool)
+  | configure (v4 : Array Cidr4 8#usize) (n4 : Usize) (v6 : Array Cidr6 8#usize) (n6 : Usize)
+      (routing : Routing) (accepted : Bool)
+  | setAnyIp (on : Bool)
+  | setLoopback (on : Bool)
+  | setReassembly (time : U64)
+  | join4 (group : U32) (joined : Bool)
+  | leave4 (group : U32) (left : Bool)
+  | join6 (group : U128) (joined : Bool)
+  | leave6 (group : U128) (left : Bool)
+
+variable {R MB : Usize}
+
+/-- `IpNativeCall op now ip after`: the literal native call `op`, given the clock `now`, took the
+IP layer from `ip` to `after`. The stack's own setters have no clock of their own; they act at the
+stack's last one. -/
+inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp R MB → StackEffect.StackIp R MB → Prop
+  | arrive {now ip after below answer} (run : (ipTakes R MB).arrive ip now below = ok (answer, after)) :
+      IpNativeCall (.arrive below answer) now ip after
+  | refused {now ip after why} (run : (ipTakes R MB).refused ip now why = ok after) :
+      IpNativeCall (.refused why) now ip after
+  | pull {now ip after answer} (run : (ipTakes R MB).pull ip now = ok (answer, after)) :
+      IpNativeCall (.pull answer) now ip after
+  | release {now ip after why} (run : (ipTakes R MB).HoldsInst.release ip now why = ok after) :
+      IpNativeCall (.release why) now ip after
+  | header {now ip after request answer}
+      (run : (ipTakes R MB).LayerInst.header ip request = ok (answer, after)) :
+      IpNativeCall (.header request answer) now ip after
+  | wrap {now ip after request room written}
+      (run : (ipTakes R MB).LayerInst.wrap ip now request room = ok (after, written)) :
+      IpNativeCall (.wrap request room written) now ip after
+  | want {now ip after request} (run : (ipTakes R MB).LayerInst.want ip now request = ok after) :
+      IpNativeCall (.want request) now ip after
+  | prepare {now ip after found} (run : (ipTakes R MB).LayerInst.prepare ip now = ok (found, after)) :
+      IpNativeCall (.prepare found) now ip after
+  | emit {now ip after found room written}
+      (front : icmp.Icmp.front (StackEffect.Tx.ipMem R MB) ip.host.icmp = ok (some found))
+      (size : room.length = found.len.val)
+      (run : (ipTakes R MB).LayerInst.emit ip now room = ok (after, written)) :
+      IpNativeCall (.emit room written) now ip after
+  | unsent {now ip after why} (run : (ipTakes R MB).LayerInst.unsent ip now why = ok after) :
+      IpNativeCall (.unsent why) now ip after
+  | deferred {now ip after} (run : (ipTakes R MB).LayerInst.deferred ip now = ok after) :
+      IpNativeCall .deferred now ip after
+  | deferredFor {now ip after retry}
+      (run : (ipTakes R MB).LayerInst.deferred_for ip now retry = ok after) :
+      IpNativeCall (.deferredFor retry) now ip after
+  | takeFailed6 {now ip after answer}
+      (run : (ipTakes R MB).LayerInst.take_failed_v6 ip = ok (answer, after)) :
+      IpNativeCall (.takeFailed6 answer) now ip after
+  | lowerProgress {now ip after} (run : (ipTakes R MB).LayerInst.lower_progress ip = ok after) :
+      IpNativeCall .lowerProgress now ip after
+  | unblocked {now ip after} (run : (ipTakes R MB).LayerInst.unblocked ip = ok after) :
+      IpNativeCall .unblocked now ip after
+  | pathTooBig {now ip after lesson}
+      (run : Ip.path_too_big (StackEffect.Tx.ipMem R MB) ip now lesson = ok after) :
+      IpNativeCall (.pathTooBig lesson) now ip after
+  /-- The stack's own call, when a drain finds nothing to do. -/
+  | pathMtuClock {now : U64} {ip : StackEffect.StackIp R MB} {host : StackDifftest.StackHost R MB}
+      (run : Host.path_mtu_clock (StackEffect.Tx.ipMem R MB) ip.host now = ok host) :
+      IpNativeCall .pathMtuClock now ip { ip with host := host }
+  | acquiring {now ip after enabled}
+      (run : Ip.set_acquiring4 (StackEffect.Tx.ipMem R MB) ip enabled = ok after) :
+      IpNativeCall (.acquiring enabled) now ip after
+  | configure {before after : Stack R MB} {v4 n4 v6 n6 routing accepted}
+      (run : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, after)) :
+      IpNativeCall (.configure v4 n4 v6 n6 routing accepted) before.last_now before.ip after.ip
+  | setAnyIp {before after : Stack R MB} {on} (run : Stack.set_any_ip before on = ok after) :
+      IpNativeCall (.setAnyIp on) before.last_now before.ip after.ip
+  | setLoopback {before after : Stack R MB} {on} (run : Stack.set_loopback before on = ok after) :
+      IpNativeCall (.setLoopback on) before.last_now before.ip after.ip
+  | setReassembly {before after : Stack R MB} {time}
+      (run : Stack.set_reassembly_timeout_ms before time = ok after) :
+      IpNativeCall (.setReassembly time) before.last_now before.ip after.ip
+  | join4 {before after : Stack R MB} {group joined} (run : Stack.join_group4 before group = ok (joined, after)) :
+      IpNativeCall (.join4 group joined) before.last_now before.ip after.ip
+  | leave4 {before after : Stack R MB} {group left} (run : Stack.leave_group4 before group = ok (left, after)) :
+      IpNativeCall (.leave4 group left) before.last_now before.ip after.ip
+  | join6 {before after : Stack R MB} {group joined} (run : Stack.join_group6 before group = ok (joined, after)) :
+      IpNativeCall (.join6 group joined) before.last_now before.ip after.ip
+  | leave6 {before after : Stack R MB} {group left} (run : Stack.leave_group6 before group = ok (left, after)) :
+      IpNativeCall (.leave6 group left) before.last_now before.ip after.ip
+
+/-- One native call of a run: the operation, the clock it was given, and the IP layer before and
+after it. -/
+structure IpCallAt (R MB : Usize) where
+  op : IpOp
+  now : U64
+  before : StackEffect.StackIp R MB
+  after : StackEffect.StackIp R MB
+
+/-- The call is the literal one it names. -/
+def IpCallAt.Ran (call : IpCallAt R MB) : Prop := IpNativeCall call.op call.now call.before call.after
+
+end StackGlue.Poll

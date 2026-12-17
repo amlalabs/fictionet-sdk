@@ -378,9 +378,9 @@ theorem reasm_place_spec
       exact slotTotalOk_reach hok0 hnr hfit0
 
 /-- Block-table overlap implies RFC `Host.Overlap` (no false positives for `Overlaps.Refused`). -/
-theorem place_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Nat}
+theorem place_overlap_rfc {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {dataMax : Nat} {bs : Slice U8} {i : Nat}
     {sl : reasm.Slot} {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly}
-    (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
+    (hm : SlotMatches (life := life) cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
     (g : Fragment) (hstart8 : g.start % 8 = 0) (hpos : g.start < g.finish)
     (hfit : g.finish ≤ dataMax) (halign : dataMax % 8 = 0)
     (hblk : ∃ b, g.start / 8 ≤ b ∧ b < ceilDiv8 g.finish ∧
@@ -401,9 +401,9 @@ theorem place_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i 
 
 /-- No marked blocks in `[g.start / 8 .. ceilDiv8 g.finish)` implies `g` does not overlap
 any existing non-empty fragment in `q.fragments` (no false negatives for non-empty fragments). -/
-theorem place_no_overlap_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Nat}
+theorem place_no_overlap_rfc {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {dataMax : Nat} {bs : Slice U8} {i : Nat}
     {sl : reasm.Slot} {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly}
-    (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
+    (hm : SlotMatches (life := life) cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
     (g : Fragment) (hstart8 : g.start % 8 = 0) (hpos : g.start < g.finish)
     (halign : dataMax % 8 = 0)
     (hnone : ∀ b, g.start / 8 ≤ b → b < ceilDiv8 g.finish →
@@ -743,9 +743,9 @@ theorem reasm_complete_spec
 /-- Semantic bridge for `complete`: when a `Gathering` slot matching `(k, q)` reports
 complete, `Finished q sl.total.val z` and `Reassembles q.fragments sl.total.val` hold
 for the slot's data octets. -/
-theorem reasm_complete_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Nat}
+theorem reasm_complete_rfc {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {dataMax : Nat} {bs : Slice U8} {i : Nat}
     {sl : reasm.Slot} {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly}
-    (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
+    (hm : SlotMatches (life := life) cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
     (halign : dataMax % 8 = 0) (hblen : slotBase dataMax (i + 1) ≤ bs.val.length)
     (hhd : sl.head.val ≠ 0) (htot : sl.total ≠ reasm.UNKNOWN) (htot_le : sl.total.val ≤ dataMax)
     (hall : ∀ blk < ceilDiv8 sl.total.val, bs.val[slotBlocksOff dataMax i + blk]? = some 1#u8) :
@@ -813,9 +813,9 @@ theorem reasm_complete_rfc {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i
   exact ⟨z, hfin, hreasm⟩
 
 /-- The converse of `reasm_complete_rfc`: when `Reasm::complete` says no, the entry is not finished. -/
-theorem reasm_incomplete_unfinished {cfg : HostConfig} {dataMax : Nat} {bs : Slice U8} {i : Nat}
+theorem reasm_incomplete_unfinished {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {dataMax : Nat} {bs : Slice U8} {i : Nat}
     {sl : reasm.Slot} {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly}
-    (hm : SlotMatches cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
+    (hm : SlotMatches (life := life) cfg dataMax bs i sl k q) (hg : sl.phase = .Gathering)
     (halign : dataMax % 8 = 0) (htot_le : sl.total ≠ reasm.UNKNOWN → sl.total.val ≤ dataMax)
     (hnot : ¬ (sl.head.val ≠ 0 ∧ sl.total ≠ reasm.UNKNOWN ∧
       ∀ blk < ceilDiv8 sl.total.val, bs.val[slotBlocksOff dataMax i + blk]? = some 1#u8)) :

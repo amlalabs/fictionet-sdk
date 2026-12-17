@@ -341,7 +341,7 @@ theorem arrive_transport_listener_zero_mss_records
     ⟨related, cs, hreads', hrows_next, hnb_next, hdue_next, fun hold => ?_⟩, atTime, onTime⟩
   exact recordsInv_gone hold replaced.count replaced.other selected replaced.at_row
     (by change ¬ HasFourTuple listener.incarnation.state; rw [hlis_next]; exact id)
-    (fun _ _ => rfl)
+    (fun _ _ => rfl) (fun _ => .of_listen hlis_next)
 
 theorem arrive_transport_listener_zero_mss_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}

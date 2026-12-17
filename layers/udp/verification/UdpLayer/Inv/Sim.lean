@@ -4,6 +4,7 @@ import StorageLaws
 import LayerRfc
 import UdpLayer.Lemmas.Queue
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Inv.EveryUnicast
 
 /-! # The UDP layer's state read as `rfc/udp`'s host
 
@@ -237,9 +238,9 @@ structure Cfg where
 the RFC minimum receive buffer size (`Udp.Host.minReceiveBuffer false`,
 RFC 1122 3.3.2 / RFC 8200 5), and any configured interface address is not a
 group address (RFC 1122 3.2.1.3), nor any of the host's other addresses,
-the host holds no other IPv4 address while the interface has none, and the
-addresses do not carry `any_ip` (`Udp::new` refuses it): every address a
-datagram goes from is one the host holds. -/
+and the host lists no other IPv4 address while the interface has none. The
+addresses may carry `any_ip` or not: `Udp::new` refuses it, and a later
+change of the host's addresses may bring it. -/
 structure CfgOk (c : Cfg) : Prop where
   /-- Each receive queue holds at least the RFC minimum receive buffer size. -/
   min_receive_buffer : Udp.Host.minReceiveBuffer false ≤ c.cap
@@ -252,18 +253,39 @@ structure CfgOk (c : Cfg) : Prop where
   addrs4 : ∀ x ∈ c.addrs.v4.val, group4 x = ok false ∧ (c.s4 = 0#u32 → x = 0#u32)
   /-- Each other IPv6 address of the host is not a group address. -/
   addrs6_not_group : ∀ x ∈ c.addrs.v6.val, group6 x = ok false
-  /-- The addresses do not carry `any_ip`. -/
-  no_any_ip : c.addrs.any_ip = false
 
-/-- The host view configured for `c`: `GET_SRCADDR` returns `c.s4` or `c.s6`
-when nonzero; `GET_MAXSIZES` returns `(65515, c.z4)` for IPv4 and
-`(65535, c.z6)` for IPv6. -/
-def hostAddressesOf (c : Cfg) : List Udp.Host.Address :=
+/-- The addresses `c` names one by one: the interface's, and the host's
+other addresses that are not `0`. -/
+def listedAddressesOf (c : Cfg) : List Udp.Host.Address :=
   (if c.s4 = 0#u32 then [] else [toAddress (.V4 (core.num.U32.to_be_bytes c.s4))]) ++
   (if c.s6 = 0#u128 then [] else [toAddress (.V6 (core.num.U128.to_be_bytes c.s6))]) ++
   (c.addrs.v4.val.filter (· != 0#u32)).map (fun x => toAddress (.V4 (core.num.U32.to_be_bytes x))) ++
   (c.addrs.v6.val.filter (· != 0#u128)).map (fun x => toAddress (.V6 (core.num.U128.to_be_bytes x)))
 
+/-- The host's addresses as UDP has them in its own copy: those `c` names
+(`listedAddressesOf`), and with `any_ip` on in that copy every address that
+is not zero and not a group address (`everyUnicast`). -/
+def hostAddressesOf (c : Cfg) : List Udp.Host.Address :=
+  match c.addrs.any_ip with
+  | false => listedAddressesOf c
+  | true => listedAddressesOf c ++ (everyUnicast ()).map toAddress
+
+/-- With `any_ip` off the host's addresses are the ones `c` names. -/
+theorem hostAddressesOf_any_ip_off {c : Cfg} (off : c.addrs.any_ip = false) :
+    hostAddressesOf c = listedAddressesOf c := by
+  simp only [hostAddressesOf, off]
+
+/-- The addresses `c` names are the host's, with `any_ip` on or off. -/
+theorem listed_mem_hostAddressesOf {c : Cfg} {a : Udp.Host.Address} (h : a ∈ listedAddressesOf c) :
+    a ∈ hostAddressesOf c := by
+  unfold hostAddressesOf
+  split
+  · exact h
+  · exact List.mem_append_left _ h
+
+/-- The host view configured for `c`: `GET_SRCADDR` returns `c.s4` or `c.s6`
+when nonzero; `GET_MAXSIZES` returns `(65515, c.z4)` for IPv4 and
+`(65535, c.z6)` for IPv6. -/
 def hostViewOf (c : Cfg) : Udp.Host.HostView where
   addresses := hostAddressesOf c
   services :=

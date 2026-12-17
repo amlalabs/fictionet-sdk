@@ -68,6 +68,7 @@ theorem conn.Incarnation.EMPTY_eq
       outstanding_since := 0#u64,
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,
+      ended := none,
       soft_error := none,
       wait_v6 := 0#u64,
       retrans := conn.RetransLimits.DEFAULT,

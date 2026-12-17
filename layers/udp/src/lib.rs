@@ -257,15 +257,18 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             return if len <= capacity { Some(0) } else { None };
         }
         let head = self.meta.as_ref()[self.start].offset;
+        // `len` is the caller's, and any number: it is compared with the room
+        // and never added to the tail. The tail is at most the capacity.
+        //
         // Unwrapped when the tail is at or past the oldest run: a tail at
         // the oldest run's offset means every live run is empty.
         if self.tail >= head {
-            if self.tail + len <= capacity {
+            if len <= capacity - self.tail {
                 return Some(self.tail);
             }
             return if len < head { Some(0) } else { None };
         }
-        if self.tail + len < head {
+        if len < head - self.tail {
             Some(self.tail)
         } else {
             None
@@ -519,7 +522,25 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                     source: if matches!(source, SourceCheck::Unspecified | SourceCheck::Revoked) {
                         source
                     } else if same_family(&m.local, &m.remote) {
-                        check(source4, source6, addresses, &m.local)
+                        let checked = check(source4, source6, addresses, &m.local);
+                        let was_held = matches!(source, SourceCheck::Held | SourceCheck::Withdrawn);
+                        // `group4` and `group6` written out: a call here is
+                        // one more step for every queued datagram.
+                        let named_unicast = match m.local {
+                            Address::V4(a) => {
+                                let address = u32::from_be_bytes(a);
+                                (address != 0) & ((address >> 28) != 0xe) & (address != u32::MAX)
+                            }
+                            Address::V6(a) => {
+                                let address = u128::from_be_bytes(a);
+                                (address != 0) & ((address >> 120) != 0xff)
+                            }
+                        };
+                        if matches!(checked, SourceCheck::Unchecked) & was_held & named_unicast {
+                            SourceCheck::Withdrawn
+                        } else {
+                            checked
+                        }
                     } else {
                         SourceCheck::Unchecked
                     },
@@ -581,6 +602,8 @@ pub enum SourceCheck {
     /// when the permission is given again: `pull` refuses it
     /// (`SourceNotLocal`).
     Revoked,
+    /// A queued datagram's named source was held and is no longer local.
+    Withdrawn,
 }
 
 /// Whether a socket may send from the unspecified IPv4 address while the
@@ -2042,21 +2065,23 @@ impl<M: Memory> Udp<M> {
     /// fits, it goes at the next `prepare`; when it only waits for an
     /// interface address (`awaits_source`), the socket is deferred at `now`
     /// and the datagram goes once the address is assigned; otherwise it is
-    /// dropped and refused: `SourceNotLocal` for one from the unspecified
-    /// address whose socket no longer holds the bootstrap permission
-    /// (`SourceCheck::Unspecified`) and that fits, else `DoesNotFit`. Either way the socket's sources are checked
-    /// again (`Socket::check_source`), the first datagram's among them, so
-    /// the next send from a checked one never looks it up.
+    /// dropped and refused. A fitting datagram reports `SourceNotLocal`
+    /// when the host does not hold the source it names (RFC 1122 section
+    /// 3.3.4.2) or its bootstrap permission ended; one that does not fit
+    /// reports `DoesNotFit`. The socket's sources are checked again
+    /// (`Socket::check_source`), the first datagram's among them, so the
+    /// next send from a checked one never looks it up.
     #[cold]
     #[inline(never)]
     fn unsendable<'a>(&mut self, at: usize, now: u64) -> Pulled<ToUser<'a>> {
         let (held, waits, not_local) = match self.first_copy(at) {
             Some(m) => {
+                let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                 if unspecified_source(&m, &self.bootstrap) {
-                    let fits = fits_family(&m.remote, m.len, self.size4_max, self.size6_max);
                     (false, false, fits)
                 } else {
-                    (self.held_source(&m), self.awaits_source(&m), false)
+                    let named = same_family(&m.local, &m.remote) & !unspecified(&m.local);
+                    (self.held_source(&m), self.awaits_source(&m), fits & named)
                 }
             }
             None => (false, false, false),
@@ -2320,6 +2345,78 @@ impl<M: Memory> Udp<M> {
             outcome,
             handle: Some(free),
         }
+    }
+
+    /// Why `req` can be no receive port of this host, whatever is bound:
+    /// remote port zero (RFC 8085 5.1), a non-local address (RFC 1122
+    /// 4.1.5), or local and remote addresses of two families.
+    fn bind_invalid(&self, req: &BindRequest) -> Option<BindRefusal> {
+        if let Some((_, 0)) = req.remote {
+            return Some(BindRefusal::PortZero);
+        }
+        if let Some(a) = req.address {
+            if !self.own(&a) {
+                return Some(BindRefusal::NotLocal);
+            }
+            if let Some((ra, _)) = req.remote
+                && !same_family(&a, &ra)
+            {
+                return Some(BindRefusal::FamilyMismatch);
+            }
+        }
+        None
+    }
+
+    /// Makes the socket at `at` the receive port `req` and checks its
+    /// source (`Socket::bind`, `Socket::check_source`).
+    fn bind_row(&mut self, at: usize, req: &BindRequest) -> BindOutcome {
+        let Some(s) = self.rows.row_mut(at) else {
+            return BindOutcome::Refused(BindRefusal::TableFull);
+        };
+        let outcome = s.bind(req);
+        s.check_source(self.source4, self.source6, &self.addresses);
+        outcome
+    }
+
+    /// Creates the receive port `req` asks for on the unbound socket at
+    /// `at` (RFC 768 User Interface: "the creation of new receive ports").
+    /// When `req.port == 0`, selects an ephemeral port via RFC 6056 section
+    /// 3.3.1 (Algorithm 1) over the whole range `1024..=65535` (RFC 6056
+    /// section 3.2, 3.5), refusing with `BindRefusal::NoEphemeralPort` if none
+    /// is suitable. Refused for remote port zero (RFC 8085 5.1), for a
+    /// non-local address (RFC 1122 4.1.5), for mixed local/remote IP families
+    /// (`bind_invalid`), when there is no unbound socket at `at`
+    /// (`BindRefusal::TableFull`), and when an existing receive port overlaps
+    /// (`BindRefusal::InUse`).
+    pub fn bind_at(&mut self, at: usize, req: &BindRequest) -> BindOutcome {
+        if let Some(why) = self.bind_invalid(req) {
+            return BindOutcome::Refused(why);
+        }
+        let Some(s) = self.rows.row(at) else {
+            return BindOutcome::Refused(BindRefusal::TableFull);
+        };
+        if s.port != 0 {
+            return BindOutcome::Refused(BindRefusal::TableFull);
+        }
+        if req.port == 0 {
+            let rand = ephemeral_draw(&self.ephemeral_key, self.ephemeral_binds);
+            self.ephemeral_binds = self.ephemeral_binds.wrapping_add(1);
+            return match self.select_ephemeral(req.address, req.remote, rand) {
+                Some(port) => self.bind_row(
+                    at,
+                    &BindRequest {
+                        address: req.address,
+                        port,
+                        remote: req.remote,
+                    },
+                ),
+                None => BindOutcome::Refused(BindRefusal::NoEphemeralPort),
+            };
+        }
+        if self.port_overlaps(req) {
+            return BindOutcome::Refused(BindRefusal::InUse);
+        }
+        self.bind_row(at, req)
     }
 
     /// Resolves and validates the source address for a send request
@@ -2756,7 +2853,8 @@ impl<M: Memory> Layer for Udp<M> {
     /// while a SEND error awaits `pull`, when no non-deferred socket has a
     /// queued datagram, or when UDP may not send the next queued datagram
     /// as it stands (`sendable`) and it awaits `pull`, which lets it go
-    /// once its source is looked up or reports `SendRefusal::DoesNotFit`.
+    /// once its source is looked up or reports why it is refused
+    /// (`unsendable`).
     #[allow(
         clippy::inline_always,
         reason = "straight-line check keeps prepare inlined in the fused pass"

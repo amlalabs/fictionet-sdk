@@ -7,7 +7,9 @@ import TcpLayer.Lemmas.Row.StateRead
 
 `reset` takes a reset (RFC 9293 section 3.10.7.4, second check).
 A SYN-RECEIVED row that returns to LISTEN reports any octets SEND
-had queued. Other rows close with cleared buffers. Both outcomes
+had queued. Other rows close with cleared send and early
+buffers; the octets received in order stay for RECEIVE, and the row records
+why it ended (`endReason`). Both outcomes
 refresh the cold mask and mark the row changed.
 
 `reset_effect` states a run as `ResetRun`. It is the only proof that
@@ -32,9 +34,18 @@ SYN-RECEIVED ("signal the user "connection refused""), else `Aborted`. -/
 def closeReport (st : conn.State) : conn.CloseReport :=
   if synReceived st then .Refused else .Aborted
 
-/-- The row with its close report set, before it is closed. -/
+/-- What a RECEIVE after the last octet answers on a connection a reset
+ended: refused while this end's SYN was not acknowledged, else reset. -/
+def endReason (row : conn.Conn B E) : user.CallError :=
+  if row.incarnation.send.una > row.incarnation.send.iss then .ConnectionReset
+  else .ConnectionRefused
+
+/-- The row with its close report and the reason it ended set, before it is
+closed. -/
 def reported (row : conn.Conn B E) : conn.Conn B E :=
-  { row with reports := { row.reports with close := closeReport row.incarnation.state, pending := true } }
+  { row with
+    incarnation := { row.incarnation with ended := some (endReason row) },
+    reports := { row.reports with close := closeReport row.incarnation.state, pending := true } }
 
 /-- What a run of `reset` does. -/
 inductive ResetRun (row : conn.Conn B E) : conn.Conn B E → Prop
@@ -45,17 +56,16 @@ inductive ResetRun (row : conn.Conn B E) : conn.Conn B E → Prop
       (listen : arrive.Conn.passive_back_to_listen iR iM eR eM row = ok l)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM l = ok r) :
       ResetRun row { r with changed := true }
-  /-- Any other row: closed, its buffers cleared. -/
-  | close {back : Bool} {c r : conn.Conn B E} {sb rb : ring.Ring B} {ea sa : assemble.Runs E}
+  /-- Any other row: closed, its send and early buffers cleared. -/
+  | close {back : Bool} {c r : conn.Conn B E} {sb : ring.Ring B} {ea sa : assemble.Runs E}
       (stays : arrive.Conn.returns_to_listen iR iM eR eM row = ok back)
       (notBack : (synReceived row.incarnation.state && back) = false)
       (closeRow : arrive.Conn.close_row iR iM eR eM (reported row) = ok c)
       (sendClear : ring.Ring.clear iR iM c.send_buffer = ok sb)
-      (recvClear : ring.Ring.clear iR iM c.recv_buffer = ok rb)
       (earlyClear : assemble.Runs.clear eR eM c.early = ok ea)
       (sackedClear : assemble.Runs.clear eR eM c.sacked = ok sa)
       (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
-        { c with sacked := sa, send_buffer := sb, recv_buffer := rb, early := ea } = ok r) :
+        { c with sacked := sa, send_buffer := sb, early := ea } = ok r) :
       ResetRun row { r with changed := true }
 
 /-- The close report the translation picks from the flag it read. -/
@@ -65,6 +75,14 @@ private theorem report_of (b : Bool) (st : conn.State) (hb : b = synReceived st)
   subst hb
   unfold closeReport
   cases synReceived st <;> rfl
+
+/-- The end reason the translation picks from SND.UNA and ISS. -/
+private theorem endReason_of (row : conn.Conn B E) :
+    (if row.incarnation.send.una > row.incarnation.send.iss
+      then ok user.CallError.ConnectionReset else ok user.CallError.ConnectionRefused :
+      Result user.CallError) = ok (endReason row) := by
+  unfold endReason
+  split <;> rfl
 
 theorem reset_to_run {row r : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM row = ok r) :
     ResetRun iR iM eR eM row r := by
@@ -88,13 +106,14 @@ theorem reset_to_run {row r : conn.Conn B E} (h : arrive.Conn.reset iR iM eR eM 
     obtain ⟨cr, hcr, h8⟩ := Library.bind_ok_inv h7
     obtain rfl := Result.ok_injective
       ((report_of _ row.incarnation.state rfl).symm.trans hcr)
+    obtain ⟨ce, hce, h8⟩ := Library.bind_ok_inv h8
+    obtain rfl := Result.ok_injective ((endReason_of row).symm.trans hce)
     obtain ⟨c, hc, h9⟩ := Library.bind_ok_inv h8
     obtain ⟨sb, hsb, h10⟩ := Library.bind_ok_inv h9
-    obtain ⟨rb, hrb, h11⟩ := Library.bind_ok_inv h10
-    obtain ⟨ea, hea, h12⟩ := Library.bind_ok_inv h11
+    obtain ⟨ea, hea, h12⟩ := Library.bind_ok_inv h10
     obtain ⟨sa, hsa, h13⟩ := Library.bind_ok_inv h12
     obtain rfl := (Result.ok_injective h13).symm
-    exact .close hback goes hc hsb hrb hea hsa hr2
+    exact .close hback goes hc hsb hea hsa hr2
 
 theorem reset_of_run {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r) :
     arrive.Conn.reset iR iM eR eM row = ok r := by
@@ -107,14 +126,15 @@ theorem reset_of_run {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r) 
     have hg : (synReceived row.incarnation.state && true) = true := by simp [synRcvd, synReceived]
     simp only [hg, ↓reduceIte]
     exact Library.bind_eq_ok.mpr ⟨_, listen, Library.bind_eq_ok.mpr ⟨_, refresh, rfl⟩⟩
-  | close stays notBack closeRow sendClear recvClear earlyClear sackedClear refresh =>
+  | close stays notBack closeRow sendClear earlyClear sackedClear refresh =>
     refine Library.bind_eq_ok.mpr ⟨_, stays, ?_⟩
     simp only [notBack, Bool.false_eq_true, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, ?_, Library.bind_eq_ok.mpr ⟨_, refresh, rfl⟩⟩
     refine Library.bind_eq_ok.mpr ⟨_, flag_of row.incarnation.state, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, report_of _ row.incarnation.state rfl, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨_, endReason_of row, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, closeRow, ?_⟩
-    simp only [sendClear, recvClear, earlyClear, sackedClear, bind_ok]
+    simp only [sendClear, earlyClear, sackedClear, bind_ok]
 
 theorem reset_effect (row r : conn.Conn B E) :
     arrive.Conn.reset iR iM eR eM row = ok r ↔ ResetRun iR iM eR eM row r :=
@@ -125,18 +145,17 @@ theorem reset_effect (row r : conn.Conn B E) :
 /-- A reset of a row that is not SYN-RECEIVED closes it: the `close` outcome. -/
 theorem reset_closes {row r : conn.Conn B E} (run : ResetRun iR iM eR eM row r)
     (notSynRcvd : row.incarnation.state ≠ .SynReceived) :
-    ∃ (c x : conn.Conn B E) (sb rb : ring.Ring B) (ea sa : assemble.Runs E),
+    ∃ (c x : conn.Conn B E) (sb : ring.Ring B) (ea sa : assemble.Runs E),
       arrive.Conn.close_row iR iM eR eM (reported row) = ok c ∧
       ring.Ring.clear iR iM c.send_buffer = ok sb ∧
-      ring.Ring.clear iR iM c.recv_buffer = ok rb ∧
       assemble.Runs.clear eR eM c.early = ok ea ∧
       assemble.Runs.clear eR eM c.sacked = ok sa ∧
       conn.Conn.refresh_cold_mask iR iM eR eM
-        { c with sacked := sa, send_buffer := sb, recv_buffer := rb, early := ea } = ok x ∧
+        { c with sacked := sa, send_buffer := sb, early := ea } = ok x ∧
       r = { x with changed := true } := by
   cases run with
   | listen synRcvd => exact absurd synRcvd notSynRcvd
-  | close _ _ closeRow sendClear recvClear earlyClear sackedClear refresh =>
-    exact ⟨_, _, _, _, _, _, closeRow, sendClear, recvClear, earlyClear, sackedClear, refresh, rfl⟩
+  | close _ _ closeRow sendClear earlyClear sackedClear refresh =>
+    exact ⟨_, _, _, _, _, closeRow, sendClear, earlyClear, sackedClear, refresh, rfl⟩
 
 end TcpLayerReset

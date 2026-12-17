@@ -3,8 +3,8 @@ module
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetCoreCounted.layer_call_time
 public import FictionetInterfaceDatagramsCounted.DfMode
+public import FictionetLayerIpCounted.header_to
 public import FictionetLayerIpCounted.id4_Tuple
-public import FictionetLayerIpCounted.v4_Host_any_ip_ours4
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

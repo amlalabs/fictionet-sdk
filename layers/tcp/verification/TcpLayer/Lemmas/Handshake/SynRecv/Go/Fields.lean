@@ -76,7 +76,8 @@ namespace TcpLayerTopHandshakeSynRecvGoFields
 
 /-- The receive tail preserves the ACK stage send record and row generation,
 including when the segment carries a FIN. The final stage also raises
-the send-ready flag for our FIN and owes an ACK outside the receive window. -/
+the send-ready flag for our FIN and owes an ACK outside the receive window, unless the
+pacing withholds it. -/
 theorem synRecv_go_send {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config}
@@ -121,7 +122,8 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
           (((c2.state = .Established ∧ c'.state = .CloseWait) ∨
             (c2.state = .FinWait1 ∧ c'.state = .Closing)) ∧ c'.recv.fin = true)) ∧
       (c'.send.fin ≠ .None → c'.owes = true) ∧
-      (rxInWin c seg = false → c'.ack_owed = true ∧ c'.owes = true) ∧
+      (rxInWin c seg = false → TcpLayerGoReply.goReplyPaced c seg = false →
+        c'.ack_owed = true ∧ c'.owes = true) ∧
       c'.send_buffer = c2.send_buffer := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
@@ -221,14 +223,17 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
   -- The receive tail.
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5state, h5recv, -, -, -, -,
     frame, -, -, h6state, h6fin, -, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf (by rw [hacc]; exact hgo))
+        (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes
       (by rw [hacc]; exact hgo) hrun h2 k2.2.2.2.1 (fun _ => hcms2)
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [k2.2.2.2.1]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -269,14 +274,12 @@ theorem synRecv_go_send {M B E Rw Ow : Type}
       · exact absurd hf fin6
       · simp
       · simp
-    · subst outside
-      rfl
-  · intro outside
+    · exact outside.fin_owes fin6
+  · intro outside unpaced
     rcases hfinal with ⟨inside, -⟩ | ⟨-, ready⟩
     · rw [outside] at inside
       cases inside
-    · rw [ready]
-      exact ⟨rfl, rfl⟩
+    · exact ⟨ready.raised unpaced, ready.owes (ready.raised unpaced)⟩
 
 #print axioms synRecv_go_send
 

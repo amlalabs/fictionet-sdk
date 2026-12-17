@@ -1,12 +1,12 @@
 import RfcAcceptance
-import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
+import TcpLayer.Top.Assembly.Discharges.AnySettled
 import LayerTcpAcceptance.Discharged
 import LayerTcpAcceptance.Top
 import LayerTcpAcceptance.ClosedAck
 
 /-! # RFC acceptance: the release theorem of the TCP layer
 
-`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`, the theorem the
+`TcpLayerTopAssemblyDischarges.tcp_meets_rfc_any_settled`, the theorem the
 release states for the TCP layer: from the constructor's state, with only
 the storage laws assumed, the translated layer meets `rfc/tcp`
 (`TcpProtoSpec.HostCalls.tcpHostForm`) in the call form, with the host's full
@@ -32,18 +32,18 @@ local notation "topForm" =>
 on its own buffers, no cookie key, on a device of IP MTU 1500, meets every
 hypothesis of the release theorem, from the host its constructor answers. -/
 theorem borrow_meets_rfc :
-    type_of% (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged (cookieKey := none) borrowMem
+    type_of% (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_any_settled (cookieKey := none) borrowMem
       borrow_buf_lawful borrow_runs_lawful borrow_rows_lawful borrow_owed_lawful
       borrowConfig borrowArenas borrowKey borrowHost borrow_new borrowHost rfl
       1500#u32 { borrowHost with device_mtu := 1500#u32 } rfl (Or.inr ⟨by decide, by decide⟩)) :=
-  TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged (cookieKey := none) borrowMem
+  TcpLayerTopAssemblyDischarges.tcp_meets_rfc_any_settled (cookieKey := none) borrowMem
     borrow_buf_lawful borrow_runs_lawful borrow_rows_lawful borrow_owed_lawful
     borrowConfig borrowArenas borrowKey borrowHost borrow_new borrowHost rfl
     1500#u32 { borrowHost with device_mtu := 1500#u32 } rfl (Or.inr ⟨by decide, by decide⟩)
 
 #print axioms borrow_meets_rfc
 
-#rfc_acceptance TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged
+#rfc_acceptance TcpLayerTopAssemblyDischarges.tcp_meets_rfc_any_settled
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (conn.Conn (Slice U8) (Slice assemble.Run)),
     Slice Owed, none, borrowMem, borrow_buf_lawful, borrow_runs_lawful, borrow_rows_lawful,
     borrow_owed_lawful, borrowConfig, borrowArenas, borrowKey, borrowHost, borrow_new, borrowHost, rfl,
@@ -85,7 +85,7 @@ theorem borrow_meets_rfc :
     have hrec0 : (topForm).Recoverable [] 0 :=
       TcpProtoSpec.HostCalls.recoverable_of_hostFinished TcpProtoSpec.HostForm.form_finished_nil rfl rfl List.Pairwise.nil
         (fun _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
-        (fun _ _ h => by cases h) 0
+        (fun _ _ h => by cases h) TcpProtoSpec.HostCalls.hostReceiveRefusedOk_nil 0
     have hclk0 : (topForm).clock [] 0#u64 = 0 := rfl
     have hrec1 : (topForm).Recoverable es1 0 := by
       rw [hclk0] at hon1
@@ -150,7 +150,7 @@ theorem borrow_meets_rfc :
         · exact hat1 e h1
         · exact hat2 e h2)
       hfin)
-  (pin := 16760202635791179461)
+  (pin := 5357214004450244881)
 
 end TcpLayerAcceptance
 
@@ -162,7 +162,7 @@ device MTU's range is a hypothesis of its own, and the conclusion carries the
 this file if the shape report changes. -/
 
 /--
-error: #stack_shape TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged refused:
+error: #stack_shape TcpLayerTopAssemblyDischarges.tcp_meets_rfc_any_settled refused:
 B1 (hypotheses): start names [mem, config, arenas, key, s₀] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: Tcp.new mem config arenas key = ok (some s₀)
 B1 (hypotheses): installed names [cookieKey, mem, s₀, s₁] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: cookieKey.elim (s₁ = s₀) fun k => Tcp.set_cookie_key mem s₀ { seed := k } = ok s₁
 B1 (hypotheses): range names [deviceMtu] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: deviceMtu = 0#u32 ∨ 68 ≤ ↑deviceMtu ∧ ↑deviceMtu ≤ 65535
@@ -173,5 +173,5 @@ C1 (form): the conclusion is not `∃ Rel, Rel s₀ [] [] ∧ F …` with F one 
    antecedent: Tcp.seat mem s at_ row = ok (r, s')
 -/
 #guard_msgs in
-#stack_shape TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged
+#stack_shape TcpLayerTopAssemblyDischarges.tcp_meets_rfc_any_settled
   (starts := TcpLayerAcceptance.borrow_starts)

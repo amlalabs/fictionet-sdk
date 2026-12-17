@@ -33,9 +33,10 @@ that memory is handed in once.
   a server with one listener and four open connections needs five.
 - **Handles are checked.** `fnet_tcp_listener_t`, `fnet_tcp_stream_t`,
   `fnet_udp_t` and `fnet_bootstrap_t` are small structs passed by value.
-  A handle of a closed socket, a cleared one, or another network's is
-  refused with `FNET_ERR_INVALID_HANDLE`; it never reaches another socket,
-  where a stale `tcp_pcb *` in lwIP is a use after free.
+  A handle of a closed socket or a cleared one is refused with
+  `FNET_ERR_INVALID_HANDLE`; it never reaches another socket, where a stale
+  `tcp_pcb *` in lwIP is a use after free. Using a handle on another network
+  is the program's mistake, and nothing checks for it.
 - **Close clears the handle.** `fnet_tcp_close(net, &stream)` clears
   `stream`, so a second close is refused instead of freeing twice.
 - **A listener stays a listener.** `tcp_listen` returns a new pcb and
@@ -67,7 +68,7 @@ that memory is handed in once.
 | `tcp_sent` callback | after a poll, `fnet_tcp_status`: `send_queue` (octets not yet acknowledged or not yet sent) |
 | `tcp_recv` callback + `tcp_recved` | after a poll, `fnet_tcp_recv` (copies and takes), or `fnet_tcp_peek` then `fnet_tcp_consume`, or `fnet_tcp_fill_buf` then `fnet_tcp_consume` to read in place |
 | `tcp_recv` with `p == NULL` (the peer closed) | `FNET_ERR_FINISHED` from `fnet_tcp_recv` once every octet was read |
-| `tcp_err` callback | after a poll, `fnet_tcp_status`: `state` is `FNET_CLOSED` |
+| `tcp_err` callback | after a poll, `fnet_tcp_status`: `state` is `FNET_CLOSED`; once every octet was read, `fnet_tcp_recv` gives `FNET_ERR_RESET` (`ERR_RST`), `FNET_ERR_REFUSED` or `FNET_ERR_TIMED_OUT` (`ERR_ABRT`) |
 | `tcp_shutdown(pcb, 0, 1)` | `fnet_tcp_shutdown` (the handle stays valid) |
 | `tcp_close` | `fnet_tcp_close(net, &stream)` |
 | `tcp_abort` | `fnet_tcp_abort(net, &stream)` |
@@ -81,8 +82,8 @@ that memory is handed in once.
 | `lwip_strerr` | `fnet_error_message` |
 
 `FNET_FAMILY_NONE` in an endpoint's address is `IP_ADDR_ANY` for a
-listen or a bind. Port 0 takes an ephemeral port for `fnet_connect`; it is
-refused for `fnet_listen` and `fnet_bind_udp`.
+listen or a bind. Port 0 takes an ephemeral port for `fnet_connect` and
+`fnet_bind_udp`; it is refused for `fnet_listen`.
 
 ## In-place buffers
 

@@ -344,7 +344,7 @@ theorem arrive_synSent_synAck_past
   have recordsB := carry
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows recordsB slot state sent list matched
   have rowR : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row inc :=
-    (recordsB at_ row slot).last inc (by rw [list]; simp)
+    (recordsB.records at_ row slot).last inc (by rw [list]; simp)
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
   have htext65 : sg.text.val < 65535 := by rw [textEq]; omega

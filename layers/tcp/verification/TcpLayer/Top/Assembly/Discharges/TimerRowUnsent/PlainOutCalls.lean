@@ -114,11 +114,11 @@ theorem plain_out_calls
     rw [owedFrom_append, host0]
     rfl
   obtain ⟨prs, hprs', _⟩ := queueAfter.pending_reports_match
-  have pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+  have pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       L (tcpCookieTags cookieKey) →
-      PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (L ++ [ev]) (tcpCookieTags cookieKey) :=
-    fun old => pathLimitOk_snoc_read old sized
+    fun old => ⟨pathLimitOk_snoc_read old.1 sized, hostReceiveRefusedOk_append old.2 (by receive_quiet)⟩
   have hKept'' : Kept r tcpReading (L ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) := by
     have hhost2 : r.Allowed (L ++ [ev]) := by

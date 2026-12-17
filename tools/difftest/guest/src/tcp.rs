@@ -1,4 +1,5 @@
-//! The Linux side of a TCP scenario: `tcp listen` and `tcp connect`.
+//! The Linux side of a TCP scenario: `tcp listen` and `tcp connect`, and
+//! `tcp late`, which reads only once its connection is over.
 //!
 //! Options: `port`, `addr` (connect), `sport` (connect: the local port),
 //! `v6`, `mode`, `seed` (the stream this side checks or sends), `bytes`,
@@ -111,8 +112,8 @@ fn accept(listener: &TcpListener, deadline: Instant) -> io::Result<TcpStream> {
     }
 }
 
-/// `tcp listen`: answers `ready` once listening, then `done` at the end.
-pub fn listen(reply: &Reply, options: &Options) {
+/// A socket listening as `options` says.
+fn listener(options: &Options) -> io::Result<TcpListener> {
     let v6 = options.flag("v6");
     let port = options.number("port", 5000) as u16;
     let any = if v6 {
@@ -120,12 +121,44 @@ pub fn listen(reply: &Reply, options: &Options) {
     } else {
         IpAddr::from([0u8; 4])
     };
-    let listener = new_socket(v6, options).and_then(|fd| {
-        bind(fd.as_raw_fd(), &*address(any, port))?;
-        nix_listen(&fd, Backlog::new(16)?)?;
-        Ok(TcpListener::from(fd))
-    });
-    let listener = match listener {
+    let fd = new_socket(v6, options)?;
+    bind(fd.as_raw_fd(), &*address(any, port))?;
+    nix_listen(&fd, Backlog::new(16)?)?;
+    Ok(TcpListener::from(fd))
+}
+
+/// `tcp late`: accepts a connection, shuts its side down `close_ms` after
+/// (when given), and makes four reads `read_ms` after. Answers `ready` once
+/// listening, then `done err=A,B,C,D`, each the octets read or the error.
+pub fn late(reply: &Reply, options: &Options) {
+    let read = || -> io::Result<String> {
+        let listener = listener(options)?;
+        reply.send("ready");
+        let mut stream = accept(&listener, Instant::now() + timeout(options))?;
+        let since = Instant::now();
+        let wait = |key: &str| {
+            let at = since + Duration::from_millis(options.number(key, 0));
+            thread::sleep(at.saturating_duration_since(Instant::now()));
+        };
+        if options.text("close_ms").is_some() {
+            wait("close_ms");
+            stream.shutdown(Shutdown::Write)?;
+        }
+        wait("read_ms");
+        stream.set_nonblocking(true)?;
+        let reads = [(); 4].map(|()| match stream.read(&mut [0; 64]) {
+            Ok(n) => n.to_string(),
+            Err(e) => kind(&e),
+        });
+        Ok(reads.join(","))
+    };
+    let reads = read().unwrap_or_else(|e| kind(&e));
+    reply.send(&format!("done err={reads}"));
+}
+
+/// `tcp listen`: answers `ready` once listening, then `done` at the end.
+pub fn listen(reply: &Reply, options: &Options) {
+    let listener = match listener(options) {
         Ok(listener) => listener,
         Err(e) => return reply.send(&format!("done err={}", kind(&e))),
     };

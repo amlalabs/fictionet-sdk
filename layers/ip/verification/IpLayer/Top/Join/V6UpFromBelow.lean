@@ -123,28 +123,18 @@ theorem recv4_source_len {cfg : HostConfig} {p : List UInt8}
   obtain ⟨-, -, -, -, spec, interfaces, -, -, rfl⟩ := h
   exact received4_source_len cfg p link spec interfaces
 
-/-- **Every IPv6 datagram IP hands up came from an IPv6 packet from below.**
-In every history IP's RFC log keeps (`Kept`, which every state IP's relation
-relates has: `MeetsRfc.kept`), a datagram with IPv6 endpoints IP handed a
-transport has an IPv6 packet the link handed IP before it in the history. -/
-theorem kept_v6_transport_from_below {H : Whole.Hosts} {ch : Whole.Choices}
-    {l : List Whole.Ev} {h : List IpHistory}
-    (k : Machines.Calls.Kept (Whole.whole H ch) RfcFormIpReading.ipReading l h)
+/-- A native IPv6 transport record corresponds to a spec transport record with
+a sixteen-octet source. -/
+theorem read_v6_transport
+    {h : List IpHistory} {o : List Whole.Up}
+    (kept : List.Forall₂ RfcFormIpReading.ipReading.up (Machines.Calls.ups h) o)
     {pr : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     (handed : (Machines.Calls.Ev.up (.record (.Upward (.Transport pr dg))) : IpHistory) ∈ h)
     {a b : U128} (v6 : dg.endpoints = .V6 a b) :
-    ∃ bytes mc, (Machines.Calls.Ev.below
-      (fictionet_interface_packets.ToIp.Packet (.Ipv6 bytes mc)) : IpHistory) ∈ h := by
-  suffices took : ∃ e ∈ l, TakesV6 H ch e by
-    obtain ⟨e, he, p, g, hb⟩ := took
-    have hm : Whole.Below.input (.ipv6 p g) ∈ l.flatMap (Whole.whole H ch).below :=
-      List.mem_flatMap.mpr ⟨e, he, by rw [hb]; exact List.mem_singleton_self _⟩
-    rw [k.below] at hm
-    exact mem_tookBelow_ipv6 [] h hm
+    ∃ pr' d, Whole.Up.upward (.transport pr' d) ∈ o ∧ d.source.length = 16 := by
   have hup : Machines.Calls.Told.record (.Upward (.Transport pr dg)) ∈ Machines.Calls.ups h :=
     List.mem_filterMap.mpr ⟨_, handed, rfl⟩
-  obtain ⟨o, ho, rd⟩ := forall₂_left_mem k.up hup
-  obtain ⟨e, he, oe⟩ := List.mem_flatMap.mp ho
+  obtain ⟨o, ho, rd⟩ := forall₂_left_mem kept hup
   obtain ⟨pr', d, rfl, -, hread⟩ : ∃ pr' d, o = .upward (.transport pr' d) ∧ pr.val = pr' ∧
       (RfcFormIpReading.ipReadDg4 dg d ∨ RfcFormIpReading.ipReadDg6 dg d) := by
     rcases o with ((pr' | pr' | _) | _ | _ | _) <;> simp [RfcFormIpReading.ipReading] at rd
@@ -161,8 +151,15 @@ theorem kept_v6_transport_from_below {H : Whole.Hosts} {ch : Whole.Choices}
     simp only [RfcFormIpReading.ipDatagramWire, v6] at wire
     rw [hs, ← wire.1.2.1]
     simp [natBytes]
-  obtain ⟨q, hrun⟩ := k.allowed
-  obtain ⟨l0, q0, q1, r0, st, sub⟩ := runs_mem_step hrun e he
+  exact ⟨pr', d, ho, hsrc⟩
+
+/-- A step handing up an IPv6 datagram takes a packet below or uses a prior
+IPv6 reassembly entry. -/
+theorem hostStep_v6_transport_origin {H : Whole.Hosts} {ch : Whole.Choices}
+    {q0 q1 : Whole.State} {e : Whole.Ev} (st : Whole.HostStep H ch q0 e q1)
+    {pr' : Nat} {d : Received} (hsrc : d.source.length = 16)
+    (oe : Whole.Up.upward (.transport pr' d) ∈ (Whole.whole H ch).up e) :
+    TakesV6 H ch e ∨ ∃ kr ∈ q0.reasm, ∃ s d i, kr.1 = .v6 s d i := by
   cases e with
   | recv4 p link out =>
     cases out <;> simp [Whole.whole, Machines.Rfc.ofSteps] at oe
@@ -187,20 +184,45 @@ theorem kept_v6_transport_from_below {H : Whole.Hosts} {ch : Whole.Choices}
     obtain ⟨rfl, rfl⟩ := oe
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hr, -⟩ := (Whole.hostStep_iff id).1 st
     exact hr.elim
-  | recv6 p g out => exact ⟨_, he, p, g, rfl⟩
-  | icmp6 now p g out act owe => exact ⟨_, he, p, g, rfl⟩
+  | recv6 p g out => exact Or.inl ⟨p, g, rfl⟩
+  | icmp6 now p g out act owe => exact Or.inl ⟨p, g, rfl⟩
   | completeReasm6 kk full group out =>
     obtain ⟨r, -, -, -, -, hmem, hk, -⟩ := (Whole.hostStep_iff id).1 st
-    obtain ⟨e', he', took⟩ := runs_v6_key_took H ch r0 (kk, r) hmem hk
-    exact ⟨e', sub e' he', took⟩
+    exact Or.inr ⟨(kk, r), hmem, hk⟩
   | completeReasmIcmp6 now kk full group out act owe =>
     obtain ⟨r, -, -, -, -, hmem, hk, -⟩ := (Whole.hostStep_iff id).1 st
-    obtain ⟨e', he', took⟩ := runs_v6_key_took H ch r0 (kk, r) hmem hk
-    exact ⟨e', sub e' he', took⟩
+    exact Or.inr ⟨(kk, r), hmem, hk⟩
   | send4 _ _ _ _ _ u => cases u <;> simp [Whole.whole, Machines.Rfc.ofSteps] at oe
   | send6 _ _ _ u => cases u <;> simp [Whole.whole, Machines.Rfc.ofSteps] at oe
   | _ =>
     simp [Whole.whole, Machines.Rfc.ofSteps] at oe
+
+/-- **Every IPv6 datagram IP hands up came from an IPv6 packet from below.**
+In every history IP's RFC log keeps (`Kept`, which every state IP's relation
+relates has: `MeetsRfc.kept`), a datagram with IPv6 endpoints IP handed a
+transport has an IPv6 packet the link handed IP before it in the history. -/
+theorem kept_v6_transport_from_below {H : Whole.Hosts} {ch : Whole.Choices}
+    {l : List Whole.Ev} {h : List IpHistory}
+    (k : Machines.Calls.Kept (Whole.whole H ch) RfcFormIpReading.ipReading l h)
+    {pr : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
+    (handed : (Machines.Calls.Ev.up (.record (.Upward (.Transport pr dg))) : IpHistory) ∈ h)
+    {a b : U128} (v6 : dg.endpoints = .V6 a b) :
+    ∃ bytes mc, (Machines.Calls.Ev.below
+      (fictionet_interface_packets.ToIp.Packet (.Ipv6 bytes mc)) : IpHistory) ∈ h := by
+  suffices took : ∃ e ∈ l, TakesV6 H ch e by
+    obtain ⟨e, he, p, g, hb⟩ := took
+    have hm : Whole.Below.input (.ipv6 p g) ∈ l.flatMap (Whole.whole H ch).below :=
+      List.mem_flatMap.mpr ⟨e, he, by rw [hb]; exact List.mem_singleton_self _⟩
+    rw [k.below] at hm
+    exact mem_tookBelow_ipv6 [] h hm
+  obtain ⟨pr', d, ho, source⟩ := read_v6_transport k.up handed v6
+  obtain ⟨e, he, oe⟩ := List.mem_flatMap.mp ho
+  obtain ⟨q, hrun⟩ := k.allowed
+  obtain ⟨l0, q0, q1, r0, st, sub⟩ := runs_mem_step hrun e he
+  rcases hostStep_v6_transport_origin st source oe with took | ⟨kr, entry, key⟩
+  · exact ⟨e, he, took⟩
+  · obtain ⟨e', mem, took⟩ := runs_v6_key_took H ch r0 kr entry key
+    exact ⟨e', sub e' mem, took⟩
 
 /-- **The same, for every state a relation with IP's `kept` relates**
 (`ip_meets_rfc`'s relation is one: `MeetsRfc.kept`). -/
@@ -216,6 +238,8 @@ theorem ip_v6_transport_from_below {S : Type} {H : Whole.Hosts} {ch : Whole.Choi
       (fictionet_interface_packets.ToIp.Packet (.Ipv6 bytes mc)) : IpHistory) ∈ h :=
   kept_v6_transport_from_below (kept rel) handed v6
 
+#print axioms read_v6_transport
+#print axioms hostStep_v6_transport_origin
 #print axioms kept_v6_transport_from_below
 #print axioms ip_v6_transport_from_below
 

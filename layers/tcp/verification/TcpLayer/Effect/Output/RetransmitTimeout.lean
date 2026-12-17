@@ -135,8 +135,8 @@ def advised (c : conn.Conn B E) : conn.Conn B E :=
 
 /-- The row an R2 close hands to `close_row`: reported `Aborted`, its buffers
 the cleared ones. -/
-abbrev aborted (x : conn.Conn B E) (sb rb : ring.Ring B) (ea sa : assemble.Runs E) : conn.Conn B E :=
-  TcpEffect.timedOutRow x .Aborted sb rb ea sa
+abbrev aborted (x : conn.Conn B E) (sb : ring.Ring B) (ea sa : assemble.Runs E) : conn.Conn B E :=
+  TcpEffect.timedOutRow x .Aborted sb ea sa
 
 /-- Whether the row is in fast recovery. -/
 def inFast (c : conn.Conn B E) : Bool :=
@@ -305,7 +305,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
       (listen : arrive.Conn.passive_back_to_listen iR iM eR eM (advised c) = ok r) :
       RetransmitTimeoutRun row now r
   /-- R2 reached, any other row: closed `Aborted`, its buffers cleared. -/
-  | close {back : Bool} {c r : conn.Conn B E} {el : U64} {sb rb : ring.Ring B}
+  | close {back : Bool} {c r : conn.Conn B E} {el : U64} {sb : ring.Ring B}
       {ea sa : assemble.Runs E}
       (clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c)
       (elapsed : seq.sub0 now (since c) = ok el)
@@ -313,10 +313,9 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
       (stays : arrive.Conn.returns_to_listen iR iM eR eM (advised c) = ok back)
       (notBack : (synReceived c.incarnation.state && back) = false)
       (sendClear : ring.Ring.clear iR iM c.send_buffer = ok sb)
-      (recvClear : ring.Ring.clear iR iM c.recv_buffer = ok rb)
       (earlyClear : assemble.Runs.clear eR eM c.early = ok ea)
       (sackedClear : assemble.Runs.clear eR eM c.sacked = ok sa)
-      (closeRow : arrive.Conn.close_row iR iM eR eM (aborted (advised c) sb rb ea sa) = ok r) :
+      (closeRow : arrive.Conn.close_row iR iM eR eM (aborted (advised c) sb ea sa) = ok r) :
       RetransmitTimeoutRun row now r
   /-- R2 not reached, no data outstanding: the RTO backs off for the first
   segment still waiting. -/
@@ -619,9 +618,9 @@ theorem retransmit_timeout_to_run {row r : conn.Conn B E} {now : U64}
       exact .listen clear elapsed hR2 (synReceived_of hs) hback h
     · have notBack := Bool.eq_false_iff.mpr goes
       simp only [notBack, Bool.false_eq_true, ↓reduceIte] at h
-      obtain ⟨sb, rb, ea, sa, sendClear, recvClear, earlyClear, sackedClear, h⟩ :=
+      obtain ⟨sb, ea, sa, sendClear, earlyClear, sackedClear, h⟩ :=
         (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mp h
-      exact .close clear elapsed hR2 hback notBack sendClear recvClear earlyClear sackedClear h
+      exact .close clear elapsed hR2 hback notBack sendClear earlyClear sackedClear h
   · rename_i hR2
     have notR2 : r2Due c el = false := Bool.eq_false_iff.mpr hR2
     split at h
@@ -673,8 +672,8 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
       exact listen
     · rename_i hn
       exact absurd r2 hn
-  | @close bk c _ el sb rb ea sa clear elapsed r2 stays notBack
-      sendClear recvClear earlyClear sackedClear closeRow =>
+  | @close bk c _ el sb ea sa clear elapsed r2 stays notBack
+      sendClear earlyClear sackedClear closeRow =>
     simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
     refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
     simp only [bind_ok, count_read]
@@ -686,7 +685,7 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
       refine (congrArg (Aeneas.Std.bind · _) stays).trans ?_
       simp only [bind_ok, notBack, Bool.false_eq_true, ↓reduceIte]
       exact (TcpEffect.delete_timed_out_effect iR iM eR eM (advised c) .Aborted r).mpr
-        ⟨_, _, _, _, sendClear, recvClear, earlyClear, sackedClear, closeRow⟩
+        ⟨_, _, _, sendClear, earlyClear, sackedClear, closeRow⟩
     · rename_i hn
       exact absurd r2 hn
   | @waitingFirst c _ el clear elapsed notR2 _ backoff =>

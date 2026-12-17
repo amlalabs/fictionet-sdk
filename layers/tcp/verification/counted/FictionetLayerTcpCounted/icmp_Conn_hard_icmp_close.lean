@@ -43,17 +43,24 @@ def icmp.Conn.hard_icmp_close
       let self2 ←
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-          coreconvertAsMutESliceRunInst self
+          coreconvertAsMutESliceRunInst
+          {
+            self
+              with
+              incarnation :=
+                {
+                  self.incarnation
+                    with
+                    ended := (some user.CallError.ConnectionRefused)
+                }
+          }
       let r ←
         ring.Ring.clear coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self2.send_buffer
       let r1 ←
-        ring.Ring.clear coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self2.recv_buffer
-      let r2 ←
         assemble.Runs.clear coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self2.early
-      _root_.Counted.C.pure { self2 with send_buffer := r, recv_buffer := r1, early := r2 }
+      _root_.Counted.C.pure { self2 with send_buffer := r, early := r1 }
   conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst self1

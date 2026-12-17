@@ -159,7 +159,7 @@ theorem persistent_slot_kept {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     have hrel : releasedIn inc.log = false := by
       cases h : releasedIn inc.log with
       | false => rfl
-      | true => rw [hm.release_orphaned h] at horph; cases horph
+      | true => rw [hm.release_orphaned.1 h] at horph; cases horph
     have hopen : openedPassively (entries inc.log) = true := hli
     simp only [kept, List.mem_flatMap]
     refine ⟨nm, List.mem_eraseDups.mpr hnm, ?_⟩

@@ -90,33 +90,24 @@ fn network(device: &mut Pipe, hardware: HardwareAddress, seed: u8) -> OwnedNet {
 
 /// Gives `net` the address 10.0.0.`last`/24.
 fn address<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, last: u8) {
-    net.iface_mut()
-        .update_ip_addrs(|addrs| {
-            addrs
-                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                .unwrap();
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
 }
 
-/// The interface's `poll_egress`, through the network.
 fn egress<TM: TcpMemory, UM: UdpMemory>(
     net: &mut Net<TM, UM>,
     now: Instant,
     device: &mut Pipe,
 ) -> PollResult {
-    let (iface, sockets) = net.split();
-    iface.poll_egress(now, device, sockets)
+    net.poll_egress(now, device)
 }
 
-/// The interface's `poll_ingress_single`, through the network.
 fn ingress<TM: TcpMemory, UM: UdpMemory>(
     net: &mut Net<TM, UM>,
     now: Instant,
     device: &mut Pipe,
 ) -> PollIngressSingleResult {
-    let (iface, sockets) = net.split();
-    iface.poll_ingress_single(now, device, sockets)
+    net.poll_ingress_single(now, device)
 }
 
 #[test]
@@ -200,8 +191,7 @@ fn set_hardware_addr_updates_live_ethernet_frames() {
     let peer_mac = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x33]);
 
     let mut a = network(&mut da, HardwareAddress::Ethernet(initial_mac), 3);
-    a.iface_mut()
-        .set_hardware_addr(HardwareAddress::Ethernet(updated_mac))
+    a.set_hardware_addr(HardwareAddress::Ethernet(updated_mac))
         .unwrap();
     let mut b = network(&mut db, HardwareAddress::Ethernet(peer_mac), 4);
     address(&mut a, 1);

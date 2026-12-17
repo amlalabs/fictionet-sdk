@@ -166,7 +166,7 @@ The post-kept-tick `CLOSING` / `LAST-ACK` arrival (`closing_due_kept_plus`) and 
 due arrivals built on it (`closing_due_arrive_plus`, `lastAck_due_arrive_plus`). They sit after
 `TcpLayerTopRowsInvPlusArriveOpenData` so the kept arrival takes the state-generic records steps
 of every arm (`arrive_reset_step_with` with `arrive_reset_recordsStep`,
-`arrive_nonProcess_step_records`, `lastAck_close_step` with `lastAck_close_recordsStep`, and
+`arrive_nonProcess_step_records`, `lastAck_close_step` with `closed_recordsStep`, and
 `arrive_process_step_records_of_out` with `OpenGoRowRecords` on the processed row that stays).
 `closing_due_unicast_plus` gives the unicast arrival over the carried relation too; a tick that
 closes the row goes through `finish_open_after_closing_tick_plus`.
@@ -386,7 +386,7 @@ theorem closing_due_kept_plus
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((rows1.slot_wf i cT0 curSlot).connected h4t1).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
-  have hrec1 : RowRecords deviceMtu (runsLaw laws) cT0 inc := (rowsPlus1.2 i cT0 curSlot).last inc hlast
+  have hrec1 : RowRecords deviceMtu (runsLaw laws) cT0 inc := (rowsPlus1.2.records i cT0 curSlot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
     config.receive_bytes key hrec1.2.1 h4t1
   have hst6 : cT0.state = .Established ∨ cT0.state = .FinWait1 ∨ cT0.state = .FinWait2 ∨
@@ -398,6 +398,7 @@ theorem closing_due_kept_plus
   obtain ⟨rs, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot rows1 curSlot hst6 hmatch
     (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers rows1 reads1 curSlot hst6
       hlast hmatch hco)
+    (Nat.lt_of_le_of_lt (rel1.clock_inv.row_now_le i cT0 curSlot) rel1.clock_inv.clock_lt_far)
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem start net decoded.fields.source_port
     decoded.fields.destination_port i row hfind hslot h4tA
   rw [← hends1] at hdp_eq hsp_eq hnet_m
@@ -596,12 +597,14 @@ theorem closing_due_kept_plus
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
+      hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
     obtain ⟨⟨hR1, hAt, hOT⟩, stepR⟩ := H
     rw [hL1] at hR1 hAt hOT stepR
-    have recR := TcpLayerTopRowsInvPlusClose.arrive_reset_recordsStep (s' := afterR) hcount hotherF curSlot hrowF rfl stepR
+    have recR := TcpLayerTopRowsInvPlusClose.arrive_reset_recordsStep (s' := afterR) hcount hotherF curSlot hrowF rfl rfl stepR
+      (TcpLayerTopCloseRowEnd.rowEnd_of_accepted_reset reads1 rows1 curSlot h4t1 hcs_eq hmatch rfl
+        (fun rs' read => by rw [env.rcv] at read; cases read; rfl) ⟨rfl, rfl, rfl, rfl⟩ rfl)
     exact ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterR _ htake hR1 hAt hOT,
       fun _ => finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterR _ htake
         (TcpTopInvPlus.of_step hR1 recR rowsPlus1.2) hAt hOT⟩
@@ -949,8 +952,8 @@ theorem closing_due_kept_plus
             simp only [hclose.reports, Bool.true_or]
             rw [← hclk1]
           rw [hL1] at hat htime
-          have recL := TcpLayerTopRowsInvPlusClose.lastAck_close_recordsStep (s' := afterS) hcount hotherF curSlot hrowF
-            hclose tupleL
+          have recL := TcpLayerTopRowsInvPlusClose.closed_recordsStep (s' := afterS) hcount hotherF curSlot hrowF
+            hclose.state hclose.generation tupleL
           exact ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterT es htake (by rw [heq]; exact hrel') hat htime,
             fun _ => finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterT es htake
               (by rw [heq]; exact TcpTopInvPlus.of_step hrel' recL rowsPlus1.2) hat htime⟩

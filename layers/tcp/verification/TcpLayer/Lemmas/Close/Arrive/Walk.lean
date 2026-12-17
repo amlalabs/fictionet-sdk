@@ -208,11 +208,11 @@ theorem arrive_open_general_with_total_of_branches (c : conn.Conn B E)
       textTotal edit editState editRecv editBuffer editEarly editFin editSound
     -- What the row owes.
     obtain ⟨row', owes⟩ : ∃ row',
-        TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable final) row' := by
-      by_cases closed : (TcpEffect.answerOutside r.acceptable final).incarnation.state = .Closed
+        TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable r.length final) row' := by
+      by_cases closed : (TcpEffect.answerOutside r.acceptable r.length final).incarnation.state = .Closed
       · exact ⟨_, .closed closed⟩
       · obtain ⟨u, unpaid, _⟩ := conn_unsent_spec iR iM eR eM
-          (TcpEffect.answerOutside r.acceptable final)
+          (TcpEffect.answerOutside r.acceptable r.length final)
         exact ⟨_, .live closed unpaid⟩
     exact ⟨_, _, .go checks accepted hsyn hack hunsent run
       (.run heardRun stamp readCwr mark textRun owes)⟩

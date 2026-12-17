@@ -147,7 +147,12 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
       notBefore1 due1
     exact ⟨.Done, { s1 with rows := back (some row2) }, finish .Dropped _ took, trivial,
       Or.inl ⟨[.host he], ⟨rel', ⟨cs, reads1, rows', notBefore', due',
-        fun hold => recordsInv_replace_recv_buf hold count2 other slot atRow⟩⟩,
+        fun hold => recordsInv_replace_recv_buf hold count2 other slot atRow bufLive
+          (fun k lt => by
+            unfold ringByteAt
+            dsimp only
+            rw [bufStart, bufLen, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
+              bufBytes k lt])⟩⟩,
         atNow, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-- **A unicast segment that does not decode, carried.** The type of

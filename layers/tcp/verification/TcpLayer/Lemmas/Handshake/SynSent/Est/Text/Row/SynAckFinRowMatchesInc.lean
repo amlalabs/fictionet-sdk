@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckCongestionMss
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Handshake.ReplyWithheld
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -275,8 +276,8 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
   · exact frs _ (by decide) (by decide) (synAck_device_mss_sync h (hm.receive_mss_ok hft))
   · exact frs _ (by decide) (by decide) (TcpLayerTopFrame.smss_le_send_mss_of_eq (synAck_congestion_mss h))
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
-  · exact synAck_text_ack_allowance_sync hunack'
-  · exact synAck_ack_owed_read
+  · exact synAck_text_ack_allowance_sync hunack' (TcpLayerReplyWithheld.answered_of_taken htaken)
+  · exact synAck_ack_owed_read (TcpLayerReplyWithheld.answered_of_taken htaken)
   · exact synAck_text_ack_timer_unacked hackt'
   · exact frs _ (by decide) (by decide) (synAck_retrans_sync hunamax)
   · exact frs _ (by decide) (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)
@@ -619,8 +620,8 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
   · exact fr _ (by decide) (synAck_device_mss_sync h (hm.receive_mss_ok hft))
   · exact fr _ (by decide) (TcpLayerTopFrame.smss_le_send_mss_of_eq (synAck_congestion_mss h))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
-  · exact synAck_text_ack_allowance_sync hunack'
-  · exact synAck_ack_owed_read
+  · exact synAck_text_ack_allowance_sync hunack' (TcpLayerReplyWithheld.answered_of_taken htaken)
+  · exact synAck_ack_owed_read (TcpLayerReplyWithheld.answered_of_taken htaken)
   · exact synAck_text_ack_timer_unacked hackt'
   · exact fr _ (by decide) (synAck_retrans_sync hunamax)
   · exact fr _ (by decide) (TcpLayerTopFrame.probeAt_advance hm.probe_at_sync hft (by rw [hst]; intro h0; cases h0)

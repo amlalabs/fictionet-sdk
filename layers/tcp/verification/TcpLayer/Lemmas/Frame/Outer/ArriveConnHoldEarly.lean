@@ -27,8 +27,8 @@ theorem arrive_Conn_hold_early_out
     (text : Std.Usize)
     (bytes : Slice Std.U8)
     (position : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.hold_early coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self «at» text bytes position) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.hold_early coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self «at» text bytes position) id := by
   unfold arrive.Conn.hold_early
   outer_run [arrive_Conn_record_sack_recent_out, conn_Conn_refresh_cold_mask_out, arrive_Conn_write_uncovered_out]
 

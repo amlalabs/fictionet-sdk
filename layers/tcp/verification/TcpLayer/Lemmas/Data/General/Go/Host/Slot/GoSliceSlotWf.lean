@@ -499,14 +499,18 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
   -- The final row: the text stage's row with the ACK owed and `owes` the tail sets; outside the
   -- window both are raised.
-  obtain ⟨ao, ow, hc', howesAll⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } ∧
-      (ow = true ∨ ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  obtain ⟨ao, at_, ow, hc', howesAll⟩ : ∃ ao at_ ow, c' = { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } ∧
+      ((((c6.send.fin ≠ .None ∨ c6.send.next.val - c6.send.una.val < c6.send_buffer.len.val) →
+        ow = true) ∧ (c6.owes = true → ow = true)) ∨ ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧ ow = (c6.owes || tailOwes c6 u)) := by
     cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, hncl hin, Or.inl rfl⟩
+    · have left := hncl hin
+      exact ⟨_, _, _, left.row, Or.inl ⟨fun h => h.elim left.fin_owes left.unsent_owes,
+        left.owes_kept⟩⟩
     · obtain ⟨u, hu, hc'⟩ := (hcl hin).2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc', Or.inr ⟨u, hu, rfl⟩⟩
+      exact ⟨c6.ack_owed, _, c6.owes || tailOwes c6 u, hc', Or.inr ⟨u, hu, rfl⟩⟩
   have hdef : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
       (c.cold_mask.val &&& conn.COLD_DEFERRED.val) := by
     rw [hc']
@@ -537,12 +541,12 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
   · rcases hr with ho | hd
     · left; rw [howes]
       rcases howesAll with h | ⟨u, -, h⟩
-      · exact h
+      · exact h.2 (by rw [h6owes]; exact h5owes ho)
       · rw [h, h6owes, h5owes ho]; rfl
     · right; rw [hdef]; exact hd
   · rw [howes]
     rcases howesAll with h | ⟨u, -, h⟩
-    · exact h
+    · exact h.1 (Or.inl (by rw [← hsend]; exact hf))
     rw [h]; unfold tailOwes
     rw [hsend] at hf
     cases hfc : c6.send.fin with
@@ -550,7 +554,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     | _ => simp
   · rw [howes]
     rcases howesAll with h | ⟨u, hu, h⟩
-    · exact h
+    · exact h.1 (Or.inr (by rw [← hsend, ← hbuffer]; exact hlt))
     obtain ⟨u', hu', huv⟩ := TcpLayerTopDataFast.conn_unsent_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c6
@@ -743,13 +747,14 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
   simp only [stageRuns] at b_elen
   simp only [h5recv] at b_nge b_edge b_irs
   have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := h5st.trans_eq b_st
-  obtain ⟨ao, ow, hc'⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
+  obtain ⟨ao, at_, ow, hc'⟩ : ∃ ao at_ ow, c' = { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } := by
     have hcl6 : c6.state ≠ .Closed := by
       rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, htOut hin⟩
+    · exact ⟨_, _, _, (htOut hin).row⟩
     · obtain ⟨u, -, h⟩ := (htIn hin).2 hcl6
-      exact ⟨_, _, h⟩
+      exact ⟨_, _, _, h⟩
   have finalState : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c'.state := h6st.trans_eq (by rw [hc'])
   have e_recv : c'.recv = c6.recv := by rw [hc']
   have e_buffer : c'.recv_buffer = c6.recv_buffer := by rw [hc']

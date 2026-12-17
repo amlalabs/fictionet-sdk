@@ -1,0 +1,50 @@
+import StackProofs.Top.Glue.PollPublicPollJoinSocketsRan
+import StackProofs.Top.Glue.PollPublicPollJoinRun
+
+/-! # A poll step in which UDP talks to its sockets alone -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines Machines.Calls
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
+
+/-- The step of the model when UDP went on by items that stay above it. IP is not called. -/
+theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before model)
+    (synced : PublicSynced p before model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
+    (since : PublicUdpOn model next.udp items) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
+    (rooms : UdpRoomsMade p.udp next) :
+    PublicPollRan p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
+      (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last) := by
+  obtain ⟨history, log, accepted, ends, owing, q, tagged, ⟨ordinary, ran⟩, logged, crossing, ledger, owes, written,
+    lookups, st, ordinals⟩ := since
+  refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
+    ordinary.map .udpStep ++ log.map .udp ++ ends.map (fun e => .udpEnded e.1 e.2), ?_, ⟨?_, rfl⟩, ?_, ?_, ?_, ?_, rfl,
+    ⟨{ at_.lower with }, at_.tcp, ?_, ?_, .inl synced⟩, synced, rfl, rfl⟩
+  · constructor <;> simp [ran, logged, PublicObservation.linkSteps, PublicObservation.links, PublicObservation.ipSteps,
+      PublicObservation.ips, PublicObservation.tcpSteps, PublicObservation.tcps, PublicObservation.udpSteps,
+      PublicObservation.udps, PublicObservation.udpEnds, List.filterMap_map]
+  · simp [PublicObservation.device, List.filterMap_map]
+  · simp [PublicObservation.links, PublicObservation.deviceLinkFrames, List.filterMap_map, linkDeviceFrames]
+  · intro _ here; simp at here
+  · intro _ here; simp [PublicObservation.framesRead, List.filterMap_map] at here
+  · intro _ here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here
+  · have rows : history.OnRows p.udp model.base.udpCfg model.base.udpFacts model.base.udpRows
+        { before.sockets with udp := next } := ⟨lookups, q, tagged, st⟩
+    exact ⟨rows.carrier table ordinals.source_positions, ⟨q, tagged, st, ordinals⟩, ⟨owing, ledger, owes⟩, rooms⟩
+  · obtain ⟨lower, ip, tcp, _, crossed, H, old, before_, linked, merge⟩ := at_.crossed
+    refine ⟨lower, ip, tcp, st.kept, crossed ++ items, _, ?_, at_.endsRead logged ordinals before_ written, ?_, .second items merge ?_ ?_⟩
+    · change PublicUdpCrossing history.log _
+      rw [logged]; exact old.append crossing
+    · constructor
+      · rw [linked.1, came_append, (above_only_lifted above _ _ _ _ _ _).1, List.append_nil]
+      · rw [linked.2, downs_append, (above_only_lifted above _ _ _ _ _ _).2, List.append_nil]
+    · intro b here; rw [(above_only_below above).1] at here; cases here
+    · exact (above_only_below above).2
+
+#print axioms PublicPollAt.udpStep
+
+end StackGlue.Poll

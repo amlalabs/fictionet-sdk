@@ -346,11 +346,11 @@ fn return_to_listen_without_a_setting_keeps_nagle_on() {
     );
 }
 
-/// RFC 9293 3.10.3 CLOSED STATE: RECEIVE on a CLOSED row is refused
-/// by the host call, and a setting on a CLOSED row is refused too.
+/// RECEIVE on a CLOSED row gives what it holds, then the end (RFC 9293
+/// 3.6.1); a setting on a CLOSED row is refused.
 #[test]
-fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
-    use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
+fn a_closed_row_takes_a_receive_and_no_setting() {
+    use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer, TcpHostCall};
     use fictionet_layer_tcp::Bound;
     let mut a = make_host(1, 1);
     let mut b = make_host(1, 2);
@@ -364,16 +364,14 @@ fn receive_after_the_connection_ended_is_refused_on_every_call_path() {
     a.rows[0].close().unwrap();
     settle(&mut a, &mut b, 2);
     assert_eq!(a.rows[0].incarnation.state, State::Closed);
-    let got = a.host_call(
-        3,
-        TcpHostCall::ReceiveRead {
-            name: na,
-            count: 10,
-        },
-    );
-    assert!(
-        !matches!(got, TcpHostAnswer::Received(_)),
-        "RECEIVE on a CLOSED connection was taken via host_call"
+    let receive = TcpHostCall::ReceiveRead {
+        name: na,
+        count: 10,
+    };
+    assert_eq!(a.host_call(3, receive), TcpHostAnswer::Received(10));
+    assert_eq!(
+        a.host_call(3, receive),
+        TcpHostAnswer::Refused(TcpError::ConnectionClosing)
     );
     let set_closed = a.host_call(
         3,

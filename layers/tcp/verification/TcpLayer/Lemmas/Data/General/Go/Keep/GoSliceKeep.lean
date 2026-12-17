@@ -296,11 +296,7 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       h6idl, h6rt, rfl, rfl, rfl, rfl⟩
   have hcl6 : c6.state ≠ .Closed := by
     rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-  obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-    cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
-    · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
+  obtain ⟨ao, at_, ow, rfl⟩ := go_tail_any_row htail htailZ hcl6
   have e6 : c6.rtt_config = c5.rtt_config ∧ c6.send = c5.send ∧ c6.now = c5.now := by
     rw [heq]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨timer2, h2wake⟩ := htwk hne2 hne3
@@ -311,11 +307,13 @@ theorem go_slice_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
       · exact Or.inl waiting)
   refine ⟨?_, ?_, ?_, ?_, ?_, (by show c6.state = c.state; rw [heq]; exact h52.trans h2st), ?_, ?_, ?_, ?_⟩
   rotate_left 8
-  · have v : IdleView c3 { c6 with incarnation.ack_owed := ao, owes := ow } :=
+  · have v : IdleView c3 { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } :=
       ((h43.2.2.2.2.2.trans h54.2.2.2.2).trans v56).trans
         ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨v3rtt, v3ro, v3ret, v3os, v3id, v3kam, v3utm⟩ := v3
-    have vs : ({ c6 with incarnation.ack_owed := ao, owes := ow } : conn.Conn B E).send = c2.send := v.send.trans h3.2.1
+    have vs : ({ c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } : conn.Conn B E).send = c2.send := v.send.trans h3.2.1
     have buffer : c6.send_buffer = c.send_buffer := by
       rw [heq]
       change c5.send_buffer = c.send_buffer

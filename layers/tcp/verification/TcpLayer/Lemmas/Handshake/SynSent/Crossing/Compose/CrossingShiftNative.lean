@@ -715,7 +715,7 @@ theorem crossingSynSentExtra_of_records : (CrossingSynSentExtra cookieKey device
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _ _ _ records slot state
     _ list _
   exact TcpLayerTopRowsInvPlusAccept.crossingSynSentExtra_of_fresh
-    (((records at_ row slot).last inc (by rw [list]; simp)).2.1.syn_sent state)
+    (((records.records at_ row slot).last inc (by rw [list]; simp)).2.1.syn_sent state)
 
 #print axioms crossingSynSentExtra_of_records
 

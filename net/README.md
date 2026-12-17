@@ -3,9 +3,8 @@
 A TCP/IP stack written in Rust, with machine-checked proofs that it follows
 the RFCs.
 
-The interface and the `Device` trait follow smoltcp 0.14. Sockets live in a
-typed socket set on memory you hand in once, sized by limits you choose at
-run time. Applications run their DHCPv4 and DNS engines over ordinary UDP
+The calls and the `Device` trait follow smoltcp 0.14. A network owns its
+sockets, on memory you hand in once, sized by limits you choose at run time. Applications run their DHCPv4 and DNS engines over ordinary UDP
 sockets.
 
 It supports:
@@ -40,13 +39,12 @@ generator by itself. You give it each of these:
   separately from your system's secure random source. Don't reuse them
   across machines. `.cookie_key(..)` adds an optional key for SYN cookies
   (below). DHCP and DNS clients take their own secrets.
-- **Memory.** You set the limits of a socket set at run time and hand it
-  its memory once, when you make it. It allocates nothing after, and no
+- **Memory.** You set the limits of a network at run time and hand it its
+  memory once, when you make it. It allocates nothing after, and no
   table grows.
 
 The crate documentation (`cargo doc -p fictionet-net --open`) has a full
-example: two interfaces connected in memory, with a TCP server on one and a
-client on the other.
+example: a TCP server and a client on one network.
 
 ### `Net`
 
@@ -70,9 +68,11 @@ smoltcp and lwIP. The network owns the sockets; you hold handles.
   read through a shared borrow (status, settings, ready octets);
   `net.tcp_mut`, `net.udp_mut` and `net.listener_mut` give every call,
   smoltcp's zero-copy ones included.
-- `net.close(handle)` closes and gives the handle up (a stream's FIN goes
-  at a later poll); `net.abort(stream)` or `net.abort(listener)` resets. A socket stays open until
-  then; a handle of a closed socket or of another network is refused.
+- `net.close(handle)` closes and gives the handle up. Later polls send a
+  stream's FIN and settle datagrams already queued by a UDP socket.
+  `net.abort(stream)` or `net.abort(listener)` resets. A handle of a closed
+  socket is refused. Using a handle on another network is the program's
+  mistake, as in smoltcp.
 - `net.start_bootstrap(socket)` gives a `BootstrapSocket`, the one
   kind that sends from 0.0.0.0, for a DHCP client; `end_bootstrap`
   turns it back.
@@ -84,88 +84,34 @@ a connection is open, how a refused connect shows up and what dropping the
 network does, with an echo server. [`docs/porting.md`](docs/porting.md)
 maps smoltcp's and lwIP's calls and ports one program from each.
 
-### The socket set
+A `Net` lends neither its interface nor its sockets. The calls on the
+interface are its own: `set_ip_addrs`, `set_routes`, `set_hardware_addr`,
+`join_multicast_group` and the rest, and the partial polls
+`poll_ingress_single` and `poll_egress`.
 
-A `SocketConfig` holds a set's limits: its `id`, the TCP layer's
-`fictionet_layer_tcp::Config` (how many connections, the octets of each
-receive and send buffer, the run tables, the resets held) and the UDP
-layer's `fictionet_layer_udp::Config` (how many sockets, the datagrams and
-octets each queue holds). `socket_layout(&cfg)` gives the length of every
-arena those limits take. It is a `const fn`, so a program can size static
-memory with it.
-
-There are two ways to make a set:
-
-- `socket_set(&cfg, arenas, &iface, ports)` takes a `SocketArenas`: one
-  slice per arena (TCP rows, entries, octets, runs and resets; UDP rows,
-  entries, queue entries and octets), each at least as long as the layout
-  says. The set borrows them for its life. It needs no allocator.
-- `owned_socket_set(&cfg, &iface, ports)`, with the `alloc` feature,
-  allocates the same arenas once and owns them. The set has no lifetime.
-
-`ports` is the `UdpPortSource` of the set's UDP ephemeral ports, a secret
-32-byte value like the others. Give each set a distinct `id`: a handle
-carries its set's `id` and its row's generation, so a handle of another set
-or of a removed socket is refused, never taken for another socket.
-`iface.poll(now, &mut device, &mut sockets)` takes either kind of set.
-
-Sockets are named by typed handles:
-
-- `add_tcp()` and `add_udp()` give a `TcpHandle` or a `UdpHandle`, or
-  `Full` when no row is free. `remove_tcp(h)` aborts an open connection,
-  so the peer gets a reset; `release_tcp(h)` closes it as `close` does and
-  keeps the row until the connection has closed. Either way the handle
-  names nothing after. `remove_udp(h)` frees a UDP row.
-  `tcp_at(row)` and `udp_at(row)` give the handle in a row, to walk the
-  set.
-- The TCP calls are on `sockets.tcp_mut()` (or `sockets.tcp()` to read):
-  `listen(h, 80.into())`, `connect(h, iface.context(), remote.into(),
-  local.into())` (a local port of 0 takes an ephemeral port), `close`,
-  `abort`, `status(h)` (a copy of the state, the readiness answers, the
-  queue lengths and the ends), `options` and `set_options`,
-  `send_slice`, `recv_slice`, `peek` and `peek_slice`, `take_icmp_error`
-  and `take_abandoned`.
-- The UDP calls are on `sockets.udp_mut()` (or `sockets.udp()`):
-  `bind(h, 53.into())`, `close`, `status`, `options` and `set_options`,
-  `send_slice(h, data, &to)`, `recv` (the datagram in place and its
-  addresses), `recv_slice`, `peek`, `peek_slice` and `take_icmp_error`. A
-  `UdpTo` names a datagram's remote end and, when given, its local
-  address: `UdpTo::from(endpoint)`, or `socket::udp_to(remote, Some(local))`.
-- Both have in-place calls that copy nothing. TCP: `send_room(h)` lends
-  the free part of the send buffer and `send_written(h, n)` queues the
-  first `n` octets written there; `readable(h)` lends the octets ready to
-  read and `consume(h, n)` takes `n` of them. UDP: `send_room(h, len, &to)`
-  lends the place of one datagram, and `send_written(h)` queues it; until
-  then nothing is queued. A poll, or another call that changes the socket,
-  gives a lent room up.
-
-Each call answers with its own error: `InvalidHandle` for a handle that
-names no live socket of the set, `InvalidState` for a call the state does
-not take, `WouldBlock` when a buffer or queue has no room or nothing to
-read, `InvalidCount` for an in-place count the room did not hold, and
-`Finished` (TCP) once the peer closed and every octet was read.
-`permit_ipv4_bootstrap(h)` and `end_ipv4_bootstrap(h)` let a UDP socket
-send and receive before the interface has an IPv4 address, for a DHCPv4
-client.
+A datagram longer than the buffer given to `recv_from` stays queued: the call
+answers `Truncated` until it is read into a buffer that holds it (`peek`
+gives its length) or taken by `recv_from_with`. Linux cuts it short and loses
+the rest.
 
 ### Configuring the interface MTU
 
-`Interface` uses arenas sized for an IP MTU of up to 1500 octets. For a
-larger configured IP MTU, choose the arena sizes at compile time:
+A network's arenas are sized for an IP MTU of up to 1500 octets. For a
+larger one, choose the arena sizes at compile time:
 
-```rust
-use fictionet_net::iface::{Interface, InterfaceOf, message_arena, reassembly_arena};
+```rust,ignore
+use fictionet_net::iface::{message_arena, reassembly_arena};
 
 const IP_MTU: usize = 9000;
-type LargerInterface = InterfaceOf<{ reassembly_arena(IP_MTU) }, { message_arena(IP_MTU) }>;
+let net = Net::builder(config)
+    .tcp(4, 65536, 65536)
+    .ip_arenas::<{ reassembly_arena(IP_MTU) }, { message_arena(IP_MTU) }>()
+    .build(&mut device, now)?;
 ```
 
-Use `Interface::new(config, device, now)` for the standard interface, or
-`LargerInterface::new(config, device, now)` for the configured one. The
-facade clamps the device IP MTU to the capacity of its arenas (on Ethernet,
-the device IP MTU excludes the Ethernet header). This differs from the
-lower-level `Stack::new`, which returns `None` when its requested MTU
-exceeds that capacity. Arena storage is fixed when the interface is made.
+The network clamps the device IP MTU to the capacity of its arenas (on
+Ethernet, the device IP MTU excludes the Ethernet header). Arena storage is
+fixed when the network is made.
 
 ### A port that stays open between `listen` calls
 
@@ -184,8 +130,7 @@ that socket, which then opens its window; the client's data follows. Until
 then the client's segments are dropped without a reply.
 
 A connection keeps the port open from `listen` until it is closed (2 MSL
-after TIME-WAIT, a reset, or `abort`), its socket is removed from the set,
-or its socket connects out. TIME-WAIT counts as open.
+after TIME-WAIT, a reset, or `abort`), or its socket connects out. TIME-WAIT counts as open.
 
 Limits:
 
@@ -212,7 +157,7 @@ Limits:
 | Feature | On by default | What it does |
 |---|---|---|
 | `std` | yes | Uses the standard library. Turns on `alloc`. |
-| `alloc` | yes | Adds `owned_socket_set`, a set that allocates its arenas once, when it is made. |
+| `alloc` | yes | Adds `Builder::build`, which allocates a network's memory once, when it is made. |
 | `socket-tcp-cubic` | yes | Adds CUBIC congestion control (RFC 9438) next to Reno. |
 | `small` | no | Makes the code smaller by inlining less. |
 

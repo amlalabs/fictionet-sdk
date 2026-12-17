@@ -500,12 +500,10 @@ theorem general_crossing (c c1 : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     have ec4 : row4.incarnation.send_cold.crossing = c.incarnation.send_cold.crossing :=
       (congrArg Prod.fst e41).trans k1
     have e5 := arrive_text_cr iR iM eR eM _ _ _ _ hne4 text
-    have e6 : (TcpEffect.answerOutside r.acceptable row5).incarnation.send_cold.crossing =
+    have e6 : (TcpEffect.answerOutside r.acceptable r.length row5).incarnation.send_cold.crossing =
         row5.incarnation.send_cold.crossing := by
-      unfold TcpEffect.answerOutside
-      split
-      · rfl
-      · cases row5.incarnation.state <;> rfl
+      obtain ⟨_, _, answered⟩ := TcpEffect.answerOutside_frame r.acceptable r.length row5
+      rw [answered]
     have keep := e6.trans (e5.trans ec4)
     cases owes with
     | closed => exact keep

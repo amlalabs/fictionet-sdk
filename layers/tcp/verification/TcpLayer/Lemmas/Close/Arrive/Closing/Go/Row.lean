@@ -356,8 +356,8 @@ outside FIN-WAIT-1, CLOSING and LAST-ACK and never clears `owes` on a row it lea
 `arrive_ack_with_sync_total_spec`,
 and the tail keeps a raised `owes` and the deferred bit, `close_tail_any`),
 when text is not yet sent (SND.NXT - SND.UNA below the octets buffered), and
-on a segment outside the window, whose ACK the tail owes (RFC 9293 section
-3.10.7.4, first check). The row stays in CLOSE-WAIT and keeps its reports. -/
+on a segment outside the window, whose ACK the tail owes unless the pacing
+withholds it (RFC 9293 section 3.10.7.4, first check). The row stays in CLOSE-WAIT and keeps its reports. -/
 theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv deviceMtu lwB lwE c a p rs)
@@ -377,7 +377,8 @@ theorem closeWait_go_ready (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     c'.state = .CloseWait ∧ c2.state = .CloseWait ∧
     (RowReadyOrDeferred c → RowReadyOrDeferred c') ∧
     (c'.send.next.val - c'.send.una.val < c'.send_buffer.len.val → c'.owes = true) ∧
-    (rxInWin c s = false → c'.owes = true) ∧ c'.reports = c.reports := by
+    (rxInWin c s = false → TcpLayerGoReply.goReplyPaced c s = false → c'.owes = true) ∧
+    c'.reports = c.reports := by
   have hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := Or.inl hcw
   obtain ⟨-, -, k_st, -, -, -, -, -, k_send, -, -, -, -, -, -, -, -, hshape, -, -, -, -, hdef, -,
     -, -, -, howes, hunsent, hout⟩ :=

@@ -300,7 +300,7 @@ theorem reset_state (y d : conn.Conn B E) (h : arrive.Conn.reset iR iM eR eM y =
       Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM y).symm.trans back)
     refine refreshed.trans ((passive_back_to_listen_state iR iM eR eM _ _ listen).trans ?_)
     simp [synRcvd, TcpLayerStateRead.synReceived, returns]
-  | close stays notBack closeRow _ _ _ _ refresh =>
+  | close stays notBack closeRow _ _ _ refresh =>
     obtain ⟨-, refreshed, -⟩ := refresh_cold_mask_frame iR iM eR eM _ _ refresh
     have back := Library.ok_inj
       ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM y).symm.trans stays)

@@ -114,10 +114,6 @@ fn new_refuses_what_it_cannot_take() {
         make(&mut memory, &no_ports, &l, &dev).0,
         c(Code::NoUdpPorts)
     );
-    let mut bad_id = config(1);
-    bad_id.has_id = 1;
-    bad_id.id = 1 << 31;
-    assert_eq!(make(&mut memory, &bad_id, &l, &dev).0, c(Code::InvalidId));
     let mut bad_medium = dev;
     bad_medium.medium = 9;
     assert_eq!(
@@ -136,15 +132,6 @@ fn new_refuses_what_it_cannot_take() {
         make(&mut memory, &config(1), &l, &tiny_mtu).0,
         c(Code::Device)
     );
-    // A chosen identity works.
-    let mut named = config(1);
-    named.has_id = 1;
-    named.id = 7;
-    let (r, mut n) = make(&mut memory, &named, &l, &dev);
-    assert_eq!(r, OK);
-    unsafe {
-        assert_eq!(fnet_destroy(&raw mut n), OK);
-    }
 }
 
 #[test]
@@ -322,7 +309,7 @@ fn routes_and_groups() {
 
 #[test]
 fn every_code_has_a_message() {
-    for code in -29..=0 {
+    for code in c(Code::Busy)..=0 {
         let m = unsafe { CStr::from_ptr(fnet_error_message(code)) };
         assert!(!m.is_empty());
         assert_ne!(m, c"unknown error", "code {code}");

@@ -263,7 +263,7 @@ theorem openData_classified_step_records
   have hwf0 := slotWf_of_rowsInv hRows hslot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf at_ row0 hslot).connected h4t0).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
-  have hrec0 : RowRecords deviceMtu (runsLaw laws) row0 inc := (hRec at_ row0 hslot).last inc hlast
+  have hrec0 : RowRecords deviceMtu (runsLaw laws) row0 inc := (hRec.records at_ row0 hslot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
     config.receive_bytes key hrec0.2.1 h4t0
   have hst6 := open_data_state6 (st := row0.state) hopen
@@ -272,6 +272,7 @@ theorem openData_classified_step_records
   obtain ⟨rs, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows hslot hst6 hmatch
     (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers hRows hR hslot hst6
       hlast hmatch hco)
+    (Nat.lt_of_le_of_lt (hrel.clock_inv.row_now_le at_ row0 hslot) hrel.clock_inv.clock_lt_far)
   have hnet_m_sym : NetMatches net row0.ends.network := by
     cases h1 : net <;> cases h2 : row0.ends.network <;> rw [h1, h2] at hnet_m <;>
       unfold NetMatches at hnet_m ⊢ <;> first | exact False.elim hnet_m | exact ⟨hnet_m.2.symm, hnet_m.1.symm⟩
@@ -398,9 +399,10 @@ theorem openData_classified_step_records
       hclk_s' rfl rfl rfl rfl rfl rfl rfl rfl rfl ecount hother' hat'
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr0]; rfl)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hwf.challenge_le rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
+      hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change row0.now.val ≤ s.clock.val; rw [hnow_row, hclk_s])
+      ⟨rfl, rfl, rfl, rfl⟩ (fun _ read => by rw [env.rcv] at read; cases read; rfl)
     rw [hL] at hRel' hAt' hOT' hStep'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inl rfl, hRel', hAt', hOT', hStep'⟩
   | nonProc act throttled _ hact hrecvN hrowN hece_eq hchal_sync hreply hthrottle hinv_at =>

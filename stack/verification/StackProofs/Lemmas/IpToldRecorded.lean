@@ -20,9 +20,9 @@ namespace StackIpTold
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
-/-- IP's lesson calls: `pathTooBig`. -/
+/-- Inputs omitted from IP's projection to transport: lessons and acquisition. -/
 def ipLessonCall : RfcFormIpReading.IpCall → Bool
-  | .pathTooBig _ => true
+  | .pathTooBig _ | .acquiring _ => true
   | .maxSizes _ => false
 
 /-- IP's lesson answers: `taken`. -/
@@ -60,16 +60,7 @@ theorem ip_told_recorded {E B U W D : Type}
     (m : Machines.Calls.MeetsRfc
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem)
-      ({ call := fun s now qy => match qy with
-           | .maxSizes q => do
-               let x ← Ip.max_sizes4 mem s now q
-               ok (RfcFormIpReading.IpAnswer.sizes x, s)
-           | .pathTooBig t => do
-               let s' ← Ip.path_too_big mem s now t
-               ok (RfcFormIpReading.IpAnswer.taken, s')
-         admits := fun _ _ => True } :
-        Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
-          RfcFormIpReading.IpAnswer)
+      (IpLayerTop.ipTransportApi mem)
       r rd bound back backUp Rel sized sizedDown al ev)
     {okT : U64 → Prop} {valid : fictionet_interface_datagrams.TooBig → Prop} :
     ∀ {s h now x}, okT now →

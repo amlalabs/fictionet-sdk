@@ -64,6 +64,8 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.Ack.OwedReplies
+import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -406,7 +408,9 @@ theorem close_go_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hnoSynAck : Reply.synAck ∉ owedReplies inc.agreed inc.proto) :
+    (hnoSynAck : Reply.synAck ∉ owedReplies inc.agreed inc.proto)
+    (hxa : x.arrival = arv := by rfl)
+    (hxp : x.d.throttled = rxReplyPaced c x.seg .process := by rfl) :
     Fld.owed_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
@@ -422,27 +426,14 @@ theorem close_go_owed_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
   have hown : ∀ r, r ∈ owedReplies inc.agreed (inc.proto ++ [.received x]) →
       r ∈ owedReplies inc.agreed inc.proto ∨ (r = .ack x.d.rcvNxt ∧ c'.ack_owed = true) := by
     intro r hr
-    rcases hverd with h0 | ⟨h0, -, -⟩
-    · obtain ⟨-, -, -, howed⟩ :=
-        TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open inc.agreed inc.proto x
-          hact (hacc.trans h0) hphase hm.not_ended
-      rw [howed] at hr
-      exact Or.inl hr
-    · obtain ⟨-, -, -, howed⟩ :=
-        TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside inc.agreed inc.proto x
-          hact (hacc.trans h0) hphase hm.not_ended
-      rw [howed] at hr
-      rcases List.mem_append.mp hr with hr | hr
-      · exact Or.inl hr
-      · have hrej : rxPawsRej c arv.segment = false := by
-          cases h1 : rxPawsRej c arv.segment
-          · rfl
-          · simp [rxVerd, h1] at h0
-        have hout : rxInWin c arv.segment = false := by
-          cases h1 : rxInWin c arv.segment
-          · rfl
-          · simp [rxVerd, hrej, h1] at h0
-        exact Or.inr ⟨List.mem_singleton.mp hr, t_out hout⟩
+    have seg : x.seg = arv.segment := by show x.arrival.segment = _; rw [hxa]
+    rcases TcpLayerOwedReplies.owed_processed (c := c) (ce := false) hphase hm.not_ended hact
+      (by rw [seg]; exact hacc) hxp
+      (by rw [seg]; exact hverd.imp_right fun ⟨h1, h2, h3⟩ => ⟨h1, rfl, h2, h3⟩) r hr with
+      old | ⟨outside, unpaced, owed⟩
+    · exact Or.inl old
+    · rw [seg] at outside unpaced
+      exact Or.inr ⟨owed, t_out outside unpaced⟩
   have hws := cwndOnly_proj hes
   dsimp only [Fld.holds]
   intro _ r hr
@@ -770,8 +761,8 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
     show te ≤ c.now.val
     rw [hnow]; omega
   have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
-      inc.agreed (entries inc.log) x := by
-    constructor <;> intro impossible <;> cases impossible
+      inc.agreed (entries inc.log) x :=
+    TcpLayerPacedLog.challenge_process env.invalid_ack_sync env.clock_far rfl _ _
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     ⟨hingress, rfl, (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hR hRows inc.pair).mpr
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩

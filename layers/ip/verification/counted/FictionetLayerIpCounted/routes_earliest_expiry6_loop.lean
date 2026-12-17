@@ -2,9 +2,9 @@
 module
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 public import FictionetCoreCounted.layer_call_time
+public import FictionetLayerIpCounted.Host_cache_hop4
 public import FictionetLayerIpCounted.Host_identification_lifetime
-public import FictionetLayerIpCounted.Host_is_direct4_loop
-public import FictionetLayerIpCounted.Host_next_hop6_v6
+public import FictionetLayerIpCounted.Host_next_hop6
 public import FictionetLayerIpCounted.Host_send_df4
 public import FictionetLayerIpCounted.Host_set_now
 public import FictionetLayerIpCounted.id4_Tuple

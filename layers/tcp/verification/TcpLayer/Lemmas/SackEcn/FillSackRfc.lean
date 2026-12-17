@@ -456,7 +456,7 @@ theorem arrive_text_ecn_eq
       subst shape
       obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh
       exact kept
-    | close _ _ closeRow _ _ _ _ refresh =>
+    | close _ _ closeRow _ _ _ refresh =>
       rw [TcpLayerTopCloseSpec.close_row_spec iR iM eR eM] at closeRow
       obtain rfl := Library.ok_inj closeRow
       obtain ⟨_, rfl⟩ := refresh_cold_mask_eq iR iM eR eM _ _ refresh

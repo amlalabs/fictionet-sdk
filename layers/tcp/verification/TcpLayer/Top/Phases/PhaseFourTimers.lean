@@ -99,13 +99,11 @@ theorem phase_one_handshake
   call_set := fun now nm setting data rel =>
     TcpLayerTopHandshakeStatusSet.call_set_impl now nm setting data rel
 
-/-- Phase 2 from its arrivals. `Send` and `Receive` come from their checked
-producers. -/
+/-- Phase 2 from its arrivals. `Send` comes from its checked producer. -/
 theorem phase_two_data (dataArrive : DataArrive mem laws config key cookieKey deviceMtu) :
     Phase2Data mem laws config key cookieKey deviceMtu where
   arrive_data := dataArrive
   call_send := TcpLayerTopDataSend.call_send
-  call_receive := TcpLayerTopDataRecv.call_receive
 
 /-! ## Phase 3 -/
 

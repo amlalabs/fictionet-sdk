@@ -1,0 +1,216 @@
+import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressLowerState
+import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
+import StackProofs.Top.Glue.PollLowerPrepare
+
+/-! # The native branch of one lower preparation -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines Machines.Calls IpLayerTop
+open StackDriven.Prepare (linkTakes ipTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- `prepare_link` is Link's own preparation and the cached deadline. -/
+private theorem prepare_link_native {s mid : Stack R MB} {plan : Option tx.LinkPlan}
+    (run : tx.Stack.prepare_link s = ok (plan, mid)) :
+    ∃ next, linkTakes.LayerInst.prepare s.link s.last_now = ok (next, mid.link) ∧
+      plan = next.map (fun hd => { len := hd.len, frame_len := hd.len }) ∧
+      mid = { s with link := mid.link, link_due := mid.link_due } := by
+  unfold tx.Stack.prepare_link at run
+  obtain ⟨⟨next, link⟩, prepared, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨settled, sync, run⟩ := Library.bind_ok_inv run
+  have fields : settled.link = link ∧ settled = { s with link := settled.link, link_due := settled.link_due } := by
+    rw [StackEffect.sync_link_due_eq] at sync
+    split at sync <;> (cases Library.ok_inj sync; exact ⟨rfl, rfl⟩)
+  cases next with
+  | none =>
+    cases Library.ok_inj run
+    exact ⟨none, by rw [fields.1]; exact prepared, rfl, fields.2⟩
+  | some hd =>
+    have least := link_prepare_least_zero s.link link s.last_now hd prepared
+    have fits : ¬ hd.len < hd.least := by rw [least]; exact Nat.not_lt_zero _
+    simp only [fits, ↓reduceIte] at run
+    cases Library.ok_inj run
+    exact ⟨some hd, by rw [fields.1]; exact prepared, rfl, fields.2⟩
+
+/-- The IP half, once Link's own preparation had nothing. -/
+private theorem prepare_lower_ip_native {s from_ mid : Stack R MB} {plan : Option tx.LowerStep}
+    (idle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, from_.link))
+    (start : from_ = { s with link := from_.link, link_due := from_.link_due })
+    (run : tx.Stack.prepare_lower_ip from_ = ok (plan, mid)) :
+    (∃ linkCrossed ipCrossed, ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) ∧
+      mid = { s with link := mid.link, ip := mid.ip, link_due := mid.link_due } := by
+  have ipEq : from_.ip = s.ip := by rw [start]
+  have nowEq : from_.last_now = s.last_now := by rw [start]
+  have settle : ∀ {a b : Stack R MB} {link ip}, a = { s with link := a.link, ip := a.ip, link_due := a.link_due } →
+      Stack.sync_link_due { a with link, ip } = ok b →
+      b.link = link ∧ b.ip = ip ∧ b = { s with link := b.link, ip := b.ip, link_due := b.link_due } := by
+    intro a b link ip shape sync
+    rw [StackEffect.sync_link_due_eq] at sync
+    split at sync <;> (cases Library.ok_inj sync; rw [shape]; exact ⟨rfl, rfl, rfl⟩)
+  have shape : from_ = { s with link := from_.link, ip := from_.ip, link_due := from_.link_due } := by
+    rw [ipEq]; exact start
+  unfold tx.Stack.prepare_lower_ip tx.Stack.prepare_ip at run
+  obtain ⟨⟨step, after⟩, prepareIp, run⟩ := Library.bind_ok_inv run
+  simp only [uncurry_apply_pair] at run
+  obtain ⟨⟨unit, ip⟩, ipRun, prepareIp⟩ := Library.bind_ok_inv prepareIp
+  simp only [uncurry_apply_pair] at prepareIp
+  change (ipTakes R MB).LayerInst.prepare from_.ip from_.last_now = _ at ipRun
+  rw [ipEq, nowEq] at ipRun
+  cases unit with
+  | none =>
+    cases Library.ok_inj prepareIp
+    cases Library.ok_inj run
+    exact ⟨⟨_, _, .idle idle ipRun⟩, congrArg (fun x : Stack R MB => { x with ip }) start⟩
+  | some unit =>
+    obtain ⟨⟨sending, headed⟩, header, prepareIp⟩ := Library.bind_ok_inv prepareIp
+    simp only [uncurry_apply_pair] at prepareIp
+    change linkTakes.LayerInst.header from_.link unit.requested = _ at header
+    obtain ⟨⟨link₁, ip₁, result⟩, branch, prepareIp⟩ := Library.bind_ok_inv prepareIp
+    simp only [uncurry_apply_pair] at prepareIp
+    obtain ⟨settled, sync, prepareIp⟩ := Library.bind_ok_inv prepareIp
+    cases Library.ok_inj prepareIp
+    obtain ⟨linkEq, ipEq', afterShape⟩ := settle shape sync
+    have afterNow : after.last_now = s.last_now := by rw [afterShape]
+    cases sending with
+    | Now hd =>
+      obtain ⟨total, added, branch⟩ := Library.bind_ok_inv branch
+      obtain ⟨frameLen, chosen, branch⟩ := Library.bind_ok_inv branch
+      cases Library.ok_inj branch
+      cases Library.ok_inj run
+      have size : total.val = hd.len.val + unit.len.val := by
+        have sum := UScalar.add_equiv hd.len unit.len
+        rw [added] at sum
+        exact sum.2.1
+      have frameLenIs : (if total < hd.least then hd.least else total) = frameLen := by
+        split at chosen <;> rename_i h <;> simp only [h, ↓reduceIte] <;> exact Library.ok_inj chosen
+      subst frameLenIs
+      refine ⟨⟨_, _, .ip idle (by rw [ipEq']; exact ipRun) (by rw [linkEq]; exact header) size⟩, afterShape⟩
+    | Never why =>
+      obtain ⟨dropped, unsent, branch⟩ := Library.bind_ok_inv branch
+      cases Library.ok_inj branch
+      change (ipTakes R MB).LayerInst.unsent ip from_.last_now why = _ at unsent
+      rw [nowEq] at unsent
+      dsimp only at run
+      obtain ⟨⟨linkPlan, last⟩, again, run⟩ := Library.bind_ok_inv run
+      simp only [uncurry_apply_pair, bind_ok] at run
+      obtain ⟨next, second, planEq, lastShape⟩ := prepare_link_native again
+      rw [linkEq, afterNow] at second
+      have lastIp : last.ip = ip₁ := (congrArg (·.ip) lastShape).trans ipEq'
+      have whole := lastShape.trans
+        (congrArg (fun x : Stack R MB => { x with link := last.link, link_due := last.link_due }) afterShape)
+      have done : mid = last ∧ plan = next.map (fun hd => .Link { len := hd.len, frame_len := hd.len }) := by
+        subst planEq
+        cases next <;> (cases Library.ok_inj run; exact ⟨rfl, rfl⟩)
+      obtain ⟨rfl, rfl⟩ := done
+      refine ⟨⟨_, _, .refused idle ipRun header (by rw [lastIp]; exact unsent) second⟩, whole.trans ?_⟩
+      rw [congrArg (·.ip) lastShape]
+    | Later =>
+      obtain ⟨⟨first, waiting⟩, wanted, branch⟩ := Library.bind_ok_inv branch
+      cases Library.ok_inj branch
+      change linkTakes.LayerInst.want_retry headed from_.last_now unit.requested = _ at wanted
+      obtain ⟨first, rfl⟩ := StackDriven.Prepare.link_retry_some { from_ with link := headed } unit.requested wanted
+      rw [nowEq] at wanted
+      dsimp only at run
+      obtain ⟨⟨linkPlan, last⟩, again, run⟩ := Library.bind_ok_inv run
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨next, second, planEq, lastShape⟩ := prepare_link_native again
+      rw [linkEq, afterNow] at second
+      have lastIp : last.ip = ip := (congrArg (·.ip) lastShape).trans ipEq'
+      have lastNow : last.last_now = s.last_now := (congrArg (·.last_now) lastShape).trans afterNow
+      have whole := lastShape.trans
+        (congrArg (fun x : Stack R MB => { x with link := last.link, link_due := last.link_due }) afterShape)
+      obtain ⟨held, keep, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨same, retry⟩, choose, hold⟩ := Library.bind_ok_inv keep
+      clear keep
+      simp only [uncurry_apply_pair] at hold
+      have sameEq : same = last := by
+        split at choose
+        · obtain ⟨b, _, choose⟩ := Library.bind_ok_inv choose
+          cases b with
+          | true =>
+            simp only [↓reduceIte] at choose
+            obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
+            obtain ⟨_, _, choose⟩ := Library.bind_ok_inv choose
+            exact (Library.ok_pair_inj choose).1.symm
+          | false => exact (Library.ok_pair_inj choose).1.symm
+        · exact (Library.ok_pair_inj choose).1.symm
+      subst sameEq
+      obtain ⟨ip₂, kept, hold⟩ := Library.bind_ok_inv hold
+      cases Library.ok_inj hold
+      change (ipTakes R MB).LayerInst.deferred_for same.ip same.last_now retry = _ at kept
+      rw [lastIp, lastNow] at kept
+      have done : mid = { same with ip := ip₂ } ∧
+          plan = next.map (fun hd => .Link { len := hd.len, frame_len := hd.len }) := by
+        subst planEq
+        cases next <;> (cases Library.ok_inj run; exact ⟨rfl, rfl⟩)
+      obtain ⟨rfl, rfl⟩ := done
+      exact ⟨⟨_, _, .deferred idle ipRun header wanted second kept⟩,
+        congrArg (fun x : Stack R MB => { x with ip := ip₂ }) whole⟩
+
+/-- Link's preparation had nothing, and IP is asked or only its clock moves. -/
+private theorem prepare_after_link_native {s from_ mid : Stack R MB} {plan : Option tx.LowerStep}
+    (ready : LowerStackReady s)
+    (idle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, from_.link))
+    (start : from_ = { s with link := from_.link, link_due := from_.link_due })
+    (run : (do
+      let b ← tx.Stack.needs_ip_drain from_
+      if b then tx.Stack.prepare_lower_ip from_
+      else
+        let h ← fictionet_layer_ip.Host.path_mtu_clock (StackEffect.Tx.ipMem R MB) from_.ip.host from_.last_now
+        ok (none, { from_ with ip := { from_.ip with host := h } })) = ok (plan, mid)) :
+    (∃ linkCrossed ipCrossed, ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) ∧
+      mid = { s with link := mid.link, ip := mid.ip, link_due := mid.link_due } := by
+  obtain ⟨b, needs, run⟩ := Library.bind_ok_inv run
+  cases b with
+  | true => exact prepare_lower_ip_native idle start run
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    have ipEq : from_.ip = s.ip := by rw [start]
+    have nowEq : from_.last_now = s.last_now := by rw [start]
+    have skips := ip_prepare_when_stack_skips from_ needs (by rw [ipEq, nowEq]; exact ready.ipClock)
+    obtain ⟨host, clock, run⟩ := Library.bind_ok_inv run
+    rw [clock, bind_ok] at skips
+    rw [ipEq, nowEq] at skips
+    cases Library.ok_inj run
+    refine ⟨⟨_, _, .idle idle ?_⟩, ?_⟩
+    · rw [← ipEq] at skips ⊢
+      exact skips
+    · exact congrArg (fun x : Stack R MB => { x with ip := { from_.ip with host } }) start
+
+/-- Every returned `prepare_lower` took one of the branches, and changed only
+Link, IP and the cached Link deadline. -/
+theorem coldWildcardLowerPrepared_of_run {s mid : Stack R MB} {plan : Option tx.LowerStep}
+    (ready : LowerStackReady s) (run : tx.Stack.prepare_lower s = ok (plan, mid)) :
+    (∃ linkCrossed ipCrossed, ColdWildcardLowerPrepared s mid plan linkCrossed ipCrossed) ∧
+      mid = { s with link := mid.link, ip := mid.ip, link_due := mid.link_due } := by
+  unfold tx.Stack.prepare_lower at run
+  obtain ⟨b, needs, run⟩ := Library.bind_ok_inv run
+  cases b with
+  | true =>
+    simp only [↓reduceIte] at run
+    unfold tx.Stack.prepare_lower_link at run
+    obtain ⟨⟨linkPlan, from_⟩, first, run⟩ := Library.bind_ok_inv run
+    simp only [uncurry_apply_pair] at run
+    obtain ⟨next, prepared, rfl, start⟩ := prepare_link_native first
+    cases next with
+    | none => exact prepare_after_link_native ready prepared start run
+    | some hd =>
+      cases Library.ok_inj run
+      have ipEq : mid.ip = s.ip := congrArg (·.ip) start
+      exact ⟨⟨_, _, .link prepared ipEq⟩, by rw [ipEq]; exact start⟩
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run
+    have skips := StackDriven.Prepare.link_prepare_when_stack_skips s needs ready.linkDue ready.linkClock
+    rw [LinkEffect.advance_eq, bind_ok] at run
+    exact prepare_after_link_native (from_ := { s with link := LinkEffect.advancedLink s.link s.last_now })
+      ready skips rfl run
+
+#print axioms coldWildcardLowerPrepared_of_run
+
+end StackGlue.Poll

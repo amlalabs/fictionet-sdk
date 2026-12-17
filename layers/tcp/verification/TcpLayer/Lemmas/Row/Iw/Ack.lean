@@ -434,10 +434,11 @@ theorem synRecv_go_floor {M B E Rw Ow : Type}
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 k2recv (fun _ => cms2)
+      (TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf0 hgo)
   have keep := TcpLayerTopHandshakeSynRecvGoTail.tailKeep_of_tailFrame frame
   have e_final : c'.congestion = c6.congestion ∧ c'.send_cold = c6.send_cold ∧
       c'.cc.cubic = c6.cc.cubic := by
-    rcases hfinal with ⟨_, _, _, h⟩ | ⟨_, h⟩ <;> rw [h] <;> exact ⟨rfl, rfl, rfl⟩
+    rw [TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [k2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b

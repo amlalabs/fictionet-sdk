@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.user_CallError
+import FictionetLayerTcp.Groups.tcp_error_of
 
 /-! # `tcp_error_of`, the one place proofs read it
 
@@ -33,6 +33,12 @@ theorem tcp_error_of_eq
         ok fictionet_interface_streams.tcp.TcpError.InvalidRemote
       | user.CallError.InsufficientResources =>
         ok fictionet_interface_streams.tcp.TcpError.InsufficientResources
+      | user.CallError.ConnectionReset =>
+        ok fictionet_interface_streams.tcp.TcpError.ConnectionReset
+      | user.CallError.ConnectionRefused =>
+        ok fictionet_interface_streams.tcp.TcpError.ConnectionRefused
+      | user.CallError.ConnectionTimedOut =>
+        ok fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut
       | user.CallError.PortInUse =>
         ok fictionet_interface_streams.tcp.TcpError.PortInUse
       ) : Result fictionet_interface_streams.tcp.TcpError) := rfl

@@ -253,6 +253,8 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
     row'.retrans = conn.RetransLimits.DEFAULT ∧
     row'.incarnation.wait_v6 = 0#u64 ∧
+    row'.generation = 0#u64 ∧
+    (row'.recv.fin = false ∧ row'.incarnation.ended = none) ∧
     ColdMaskSound row' := by
   rewrite [conn.Conn.reset_closed_in_place_eq] at h
   obtain ⟨incarnation, incarnationRun, h⟩ := bind_ok_inv h
@@ -279,7 +281,8 @@ theorem reset_closed_in_place_spec {B E : Type}
   obtain rfl := ok_inj flightRun
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl,
+    ⟨by simp only [conn.Conn.recv, conn.Receiving.EMPTY_eq], rfl⟩, ?_⟩
   all_goals try solve
     | simp only [conn.Conn.ack_delay_ms, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
         conn.Conn.send, conn.Conn.recv, conn.Conn.rtt_config, conn.Conn.state, conn.Conn.cold_mask,
@@ -414,6 +417,9 @@ structure InitialRowFacts
   next_rtt_config : row'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
   retrans : row'.retrans = conn.RetransLimits.DEFAULT
   wait_v6 : row'.incarnation.wait_v6 = 0#u64
+  /-- No OPEN has numbered the row, and it keeps nothing of a connection. -/
+  unnumbered : row'.generation = 0#u64
+  empty : row'.recv_buffer.len = 0#usize ∧ row'.recv.fin = false ∧ row'.incarnation.ended = none
 
 /-- A row whose buffers fit `config`'s layout (`row_fits_spec`), cleared to
 CLOSED in place, is a fresh row of that configuration. -/
@@ -437,12 +443,12 @@ theorem initialRowFacts_of_reset
   obtain ⟨hrx_ge, hrx_le, htx_ge, htx_le, he_ge, hs_ge, hsh_eq⟩ := fits
   obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
     hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
-    he_st, he_l0, hs_st, hs_l0, flightCleared, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hnrc, hret, hwait, hcms⟩ :=
+    he_st, he_l0, hs_st, hs_l0, flightCleared, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hnrc, hret, hwait, hgen, hquiet, hcms⟩ :=
     reset_closed_in_place_spec _ _ _ _ row row' hres
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
     by rw [hrx_st, ← hneed_rx]; exact hsh_eq,
-    by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hnrc, hret, hwait⟩
+    by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hnrc, hret, hwait, hgen, hrx_l0, hquiet⟩
   · refine ⟨by rw [hrx_st]; exact hrx_le, by rw [hrx_l0]; exact Nat.zero_le _,
       fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
   · refine ⟨by rw [htx_st]; exact htx_le, by rw [htx_l0]; exact Nat.zero_le _,

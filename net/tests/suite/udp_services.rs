@@ -37,12 +37,7 @@ fn network(
     .build(device, Instant::ZERO)
     .unwrap();
     if let Some(ip) = ip {
-        net.iface_mut()
-            .update_ip_addrs(|addrs| {
-                addrs
-                    .push(IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap())
-                    .unwrap()
-            })
+        net.set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(ip), 24).unwrap()])
             .unwrap();
     }
     net
@@ -188,9 +183,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
             }
         );
         assert_eq!(dest.destination, OFFERED_IP.to_bits());
-        server_net
-            .iface_mut()
-            .learn_neighbour4(OFFERED_IP, CLIENT_MAC);
+        server_net.learn_neighbour4(OFFERED_IP, CLIENT_MAC);
         server_net
             .udp_mut(&server_handle)
             .send_to(&reply[..length], endpoint(OFFERED_IP, dest.port))
@@ -217,12 +210,7 @@ fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
     }
     assert_eq!(client.address(), Some(OFFERED_IP.to_bits()));
     client_net
-        .iface_mut()
-        .update_ip_addrs(|addrs| {
-            addrs
-                .push(IpCidr::new(IpAddress::Ipv4(OFFERED_IP), 24).unwrap())
-                .unwrap();
-        })
+        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(OFFERED_IP), 24).unwrap()])
         .unwrap();
     let _plain = client_net.end_bootstrap(client_handle).unwrap();
 }
@@ -237,12 +225,8 @@ fn dns_engines_query_an_authoritative_server_over_udp() {
     let mut server_net = network(&mut server_device, SERVER_MAC, 2, Some(SERVER_IP));
     let client_handle = client_net.bind_udp(49152).unwrap();
     let server_handle = server_net.bind_udp(53).unwrap();
-    client_net
-        .iface_mut()
-        .learn_neighbour4(SERVER_IP, SERVER_MAC);
-    server_net
-        .iface_mut()
-        .learn_neighbour4(CLIENT_IP, CLIENT_MAC);
+    client_net.learn_neighbour4(SERVER_IP, SERVER_MAC);
+    server_net.learn_neighbour4(CLIENT_IP, CLIENT_MAC);
 
     let limits = Limits {
         zones: 1,

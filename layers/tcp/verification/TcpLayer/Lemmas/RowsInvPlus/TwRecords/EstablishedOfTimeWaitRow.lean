@@ -401,6 +401,7 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
   have hid : slotRecordId at_ c' = slotRecordId at_ row :=
     recordId_of_generation stay.generation
   refine recordsInv_step hold count other hcs'_other hslot at_row (fun last => ?_)
+    (fun _ => .of_four (by rw [stay.state]; trivial))
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
   exact lastRecords_tw_stay last htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Close.Spec.ResetRecord
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -402,7 +403,7 @@ theorem synSent_drop_step_records
       howed_eq hsnd_eq hnoNewAck)
   refine ⟨cs', hR', hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_synSent_drop n' true hold hRows hs'_cnt hs'_other hslot hst hs'_at
-    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq
+    hcs_nm (ite_eq_left rfl) (fun n hn => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq
 
 /-- `SYN-SENT` acceptable-ACK reset arrival (`row' = resetRow ...`) upgraded with `RecordsStep`
 (discharging `RecordsInv` via `recordsInv_of_closed_or_listen`). -/
@@ -791,7 +792,6 @@ theorem synSent_reset_step_records
         closed_inc_ended := fun _ => ?_
         reopen_saved_sync := fun _ hftw => by cases hftw }
     · refine { hwf0 with
-        recv_ring := TcpLayerTopCloseHelpers.ringWf_clear hwf0.recv_ring
         send_ring := TcpLayerTopCloseHelpers.ringWf_clear hwf0.send_ring
         sack_board := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
         early_runs := TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _
@@ -850,7 +850,11 @@ theorem synSent_reset_step_records
       pending_reset_tracked := fun h0 => False.elim (h0 hnr) }
   refine ⟨cs2, hR2, hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_of_closed_or_listen hold hRows hs'_cnt hs'_other
-    (fun n hn _ => ite_eq_right hn) hslot hs'_at (Or.inl rfl)
+    (fun n hn _ => ite_eq_right hn) (fun n hn => .inl (ite_eq_right hn)) hslot hs'_at (Or.inl rfl)
+    (fun _ => by
+      rw [show cs2 (slotRecordId at_ rowReset) = init ++ [inc2] from ite_eq_left rfl]
+      exact TcpLayerTopCloseRowEnd.rowEnd_of_accepted_reset hR hRows hslot hft hcs_nm hmatch0 hrst
+        (fun rs read => by rw [hqd, read]; rfl) ⟨rfl, rfl, rfl, rfl⟩ rfl)
 
 end
 

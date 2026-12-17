@@ -497,7 +497,7 @@ theorem taken_not_rst {cfg : LocalConfig} {p : List Event} {x : Rx} (h : RecvOk 
                     · rcases hact with hact | ⟨-, hrf, -⟩ | ⟨-, -, -, hact⟩
                       · rw [hp] at hact; cases hact
                       · cases hrf
-                      · exact hs _ hact hp
+                      · exact hs _ hact.1 hp
 
 /-- Every SYN segment this side sent carries the ISS (§3.10.1, §3.10.7.2:
 "<SEQ=ISS><CTL=SYN>", "<SEQ=ISS><ACK=RCV.NXT><CTL=SYN,ACK>"). -/

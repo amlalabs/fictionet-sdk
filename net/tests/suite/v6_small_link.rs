@@ -1,0 +1,141 @@
+//! A connect to an IPv6 peer on a link too small for IPv6 is refused: "IPv6
+//! requires that every link in the Internet have an MTU of 1280 octets or
+//! greater" (RFC 8200 section 5). On owned and on borrowed memory.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_core::{DadSource, IsnKey, NdSource, PortSource};
+use fictionet_net::iface::LinkSources;
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::tcp::State;
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Config, Error, Limits, Net, net_storage};
+use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+
+const LIMITS: Limits = Limits::new().tcp(1, 512, 512);
+net_storage!(ram, LIMITS);
+
+/// A link of IP MTU `mtu` that takes every frame and brings none.
+struct Port {
+    medium: Medium,
+    mtu: usize,
+    frame: Vec<u8>,
+}
+
+impl Device for Port {
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        None
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {}
+    fn capabilities(&self) -> DeviceCapabilities {
+        let header = match self.medium {
+            Medium::Ethernet => 14,
+            Medium::Ip => 0,
+        };
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: self.mtu + header,
+            ..DeviceCapabilities::default()
+        }
+    }
+}
+
+fn config(medium: Medium) -> Config {
+    Config::new(
+        match medium {
+            Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
+            Medium::Ip => HardwareAddress::Ip,
+        },
+        IsnKey::new([1; 32]),
+        PortSource::new([2; 32]),
+        LinkSources {
+            nd: NdSource::new([3; 32]),
+            dad: DadSource::new([4; 32]),
+        },
+    )
+}
+
+/// Connects on a link of IP MTU `mtu`, with the IPv6 address configured on
+/// the interface (`held`) or not, and with it named as the source or not.
+fn connects<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize, held: bool) {
+    let ours = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
+    let peer = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 80);
+    let v4 = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap();
+    if held {
+        net.set_ip_addrs(&[v4, IpCidr::new(ours, 64).unwrap()])
+            .unwrap();
+    } else {
+        net.set_ip_addrs(&[v4]).unwrap();
+    }
+    let small = mtu < 1280;
+    // The set has one row: a refused connect gives it back.
+    for _ in 0..2 {
+        let named = net.connect(peer, (ours, 0));
+        assert_eq!(named.as_ref().err(), small.then_some(&Error::Unaddressable));
+        if let Ok(s) = named {
+            assert_eq!(net.tcp(&s).status().unwrap().state, State::SynSent);
+            net.abort(s).unwrap();
+        }
+        let unnamed = net.connect(peer, 0);
+        assert_eq!(
+            unnamed.as_ref().err(),
+            (small || !held).then_some(&Error::Unaddressable)
+        );
+        if let Ok(s) = unnamed {
+            net.abort(s).unwrap();
+        }
+    }
+    // IPv4 goes on such a link.
+    let four = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    assert!(net.connect(four, 0).is_ok());
+}
+
+fn on_each_memory(medium: Medium, mtu: usize) {
+    for held in [false, true] {
+        let mut port = Port {
+            medium,
+            mtu,
+            frame: Vec::new(),
+        };
+        let mut net = Net::builder(config(medium))
+            .limits(LIMITS)
+            .build(&mut port, Instant::ZERO)
+            .unwrap();
+        connects(&mut net, mtu, held);
+
+        let mut buffers = ram::Buffers::new();
+        let mut rows = ram::Rows::new();
+        let mut net = Net::builder(config(medium))
+            .limits(LIMITS)
+            .build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
+            .unwrap();
+        connects(&mut net, mtu, held);
+    }
+}
+
+macro_rules! links {
+    ($($name:ident: $medium:ident $mtu:literal;)*) => {$(
+        #[test]
+        fn $name() {
+            on_each_memory(Medium::$medium, $mtu);
+        }
+    )*};
+}
+
+links! {
+    bare_ip_68: Ip 68;
+    bare_ip_576: Ip 576;
+    bare_ip_1000: Ip 1000;
+    bare_ip_1279: Ip 1279;
+    bare_ip_1280: Ip 1280;
+    ethernet_68: Ethernet 68;
+    ethernet_576: Ethernet 576;
+    ethernet_1000: Ethernet 1000;
+    ethernet_1279: Ethernet 1279;
+    ethernet_1280: Ethernet 1280;
+}

@@ -169,8 +169,11 @@ theorem kept_of_other_fin {net : TcpProtoSpec.Network}
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
       env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hfin hverdG hfresh hnk hbytes hgo hrun h2st' h2recv hcms2
+      (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
   have h6fin : c6.recv.fin = true := by
-    rcases hfinal with ⟨-, u, -, h⟩ | ⟨-, h⟩ <;> rw [h] at htaken <;> exact htaken
+    rcases hfinal with ⟨-, u, -, h⟩ | ⟨-, left⟩
+    · rw [h] at htaken; exact htaken
+    · rw [left.row] at htaken; exact htaken
   have hf0 : c0.recv.fin = false := by
     have hp := hpost0
     dsimp only [TcpLayerTopDataProcText.ArriveTextOpenPost] at hp
@@ -281,12 +284,15 @@ theorem taken_of_kept {net : TcpProtoSpec.Network}
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
       env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hverdG hfresh hbytes hgo hrun h2st' h2recv (fun _ => hcms2)
+      (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
   obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (isAcc := rxInWin c arv.segment) (by rw [h2recv]; exact env.next_lim) a1 a2 a3 a4 a5
   have hcms5 : ColdMaskSound c5 := h5sound hcms2
   have h6fin : c6.recv.fin = false := by
-    rcases hfinal with ⟨-, u, -, h⟩ | ⟨-, h⟩ <;> rw [h] at hcf <;> exact hcf
+    rcases hfinal with ⟨-, u, -, h⟩ | ⟨-, left⟩
+    · rw [h] at hcf; exact hcf
+    · rw [left.row] at hcf; exact hcf
   have hmin : min c.recv.edge.val
       (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
@@ -436,11 +442,14 @@ theorem other_fin_empty {net : TcpProtoSpec.Network}
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any (bufLaw laws) (runsLaw laws)
         env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
         hrst hsyn hack hverdG hfresh hbytes hgo hrun h2st' h2recv (fun _ => hcms2)
+      (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
     obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
         (isAcc := rxInWin c arv.segment) (by rw [h2recv]; exact env.next_lim) a1 a2 a3 a4 a5
     have h6fin : c6.recv.fin = true := by
-      rcases hfinal with ⟨-, u, -, h⟩ | ⟨-, h⟩ <;> rw [h] at htaken <;> exact htaken
+      rcases hfinal with ⟨-, u, -, h⟩ | ⟨-, left⟩
+      · rw [h] at htaken; exact htaken
+      · rw [left.row] at htaken; exact htaken
     have hk5 : TcpLayerArrive.KeptFin c5 := by
       change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
         c5.recv_cold.early_fin.val < c5.recv.edge.val

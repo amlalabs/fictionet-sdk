@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Frame.BindingKept
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -202,7 +203,10 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
         ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v →
           v ≤ (receivedStream (entries inc.log)).length) ∧
       TcpLayerTopDataGeneralGo.TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6 ∧
-      c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+      c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes } := by
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hnss : c.state ≠ .SynSent := hest.ne_synSent
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
@@ -228,8 +232,8 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
     go_slice_text_urgent (bufLaw laws) (runsLaw laws) env hmatch0 hest.takesText hrfin hk
       hx.2.2.2.2.2.2.1 hseg hurgp rfl (TcpLayerTopDataGeneralGoTextOpen.phase_after_of_takesText hmatch0 hest.takesText env.peer_syn x) rfl (fun _ => hframe)
   have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
-      inc.agreed (entries inc.log) x := by
-    constructor <;> intro impossible <;> cases impossible
+      inc.agreed (entries inc.log) x :=
+    TcpLayerPacedLog.challenge_process env.invalid_ack_sync env.clock_far rfl _ _
   -- the crossed handshake's options: settled on an established log; at SND.UNA = ISS read off
   -- the row (`crossing_settlement_options`)
   have hcompat : CrossingAckCompatible inc.agreed inc.proto x := by
@@ -638,7 +642,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
         (hwf.connected hft).next_le_edge (by have := (hwf.connected hft).edge_lt_limit; omega)
         hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
     obtain ⟨port, bound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
-    obtain ⟨owner, -⟩ := TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack
+    obtain ⟨⟨owner, sameEnd, -⟩, -⟩ := TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack
       (l' := l') (nm' := slotRecordId at_ c') (inc' := inc') env hmatch0 hft hgo ackTail
       (TcpLayerTopDataGeneralGoLog.procInc_entries inc (Entry.received x m :: es))
     obtain ⟨-, -, -, -, -, -, -, -, -, t_gen, -⟩ := TcpLayerTopDataGeneralGoHost.go_slice_tail_owes_general
@@ -664,7 +668,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨TcpLayerTopFrame.passive_binding_sync_kept hmatch0.passive_binding_sync
         (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu port bound haw,
       TcpLayerTopFrame.release_orphaned_kept (l := l) (nm := slotRecordId at_ c) hmatch0.release_orphaned
-        (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu owner⟩
+        (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) hnu owner sameEnd⟩
   refine (TcpLayerTopDataGeneralGoAdvRow.goStep_adv_procRowOk (s' := s') (x := x) (inc' := inc')
     (l' := l') (es := es) (rest := rest)
     hR hRows hNB hDue (hrel.clock_inv.row_ecn_hold_clock at_ c hslot)

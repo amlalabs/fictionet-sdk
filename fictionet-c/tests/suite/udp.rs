@@ -2,8 +2,8 @@
 
 use std::ptr;
 
-use super::common::{Host, OK, Queue, any, c, endpoint, ipv4, limits, pair};
-use fictionet_c::types::{BootstrapSocket, Endpoint, UdpSocket, UdpStatus};
+use super::common::{Host, OK, Queue, Wire, any, c, endpoint, ipv4, limits, pair};
+use fictionet_c::types::{BootstrapSocket, Endpoint, FAMILY_IPV6, Ip, UdpSocket, UdpStatus};
 use fictionet_c::*;
 
 /// Polls both hosts until `done` holds.
@@ -61,8 +61,12 @@ const TO_B: Endpoint = endpoint(ipv4(10, 0, 0, 2), 7);
 fn send_and_receive() {
     let mut t = two();
     unsafe {
-        let r = fnet_bind_udp(t.b.net, &any(0), &mut UdpSocket::default());
-        assert_eq!(r, c(Code::Unaddressable));
+        let mut ephemeral = UdpSocket::default();
+        assert_eq!(fnet_bind_udp(t.b.net, &any(0), &raw mut ephemeral), OK);
+        let mut status = UdpStatus::default();
+        assert_eq!(fnet_udp_status(t.b.net, ephemeral, &raw mut status), OK);
+        assert!(status.endpoint.port >= 1024);
+        assert_eq!(fnet_udp_close(t.b.net, &raw mut ephemeral), OK);
         assert_eq!(
             fnet_udp_send_to(t.a.net, t.ua, b"ping".as_ptr(), 4, &TO_B),
             OK
@@ -143,27 +147,53 @@ fn reply_written_and_read_in_place() {
 }
 
 #[test]
-fn a_long_datagram_is_truncated_and_taken() {
+fn a_truncated_receive_keeps_the_datagram_and_metadata() {
     let mut t = two();
+    let payload = b"0123456789";
     unsafe {
-        let r = fnet_udp_send_to(t.a.net, t.ua, b"0123456789".as_ptr(), 10, &TO_B);
+        let r = fnet_udp_send_to(t.a.net, t.ua, payload.as_ptr(), payload.len(), &TO_B);
         assert_eq!(r, OK);
     }
     until(&mut t.a, &mut t.b, |_, b| waiting(b, t.ub));
-    let mut buf = [0u8; 4];
-    let mut n = 0;
+    let mut short = [0xa5; 4];
+    let mut n = 23;
+    let mut from = TO_B;
     unsafe {
-        let r = fnet_udp_recv_from(
-            t.b.net,
-            t.ub,
-            buf.as_mut_ptr(),
-            4,
-            &raw mut n,
-            ptr::null_mut(),
+        assert_eq!(
+            fnet_udp_recv_from(
+                t.b.net,
+                t.ub,
+                short.as_mut_ptr(),
+                short.len(),
+                &raw mut n,
+                &raw mut from,
+            ),
+            c(Code::Truncated)
         );
-        assert_eq!(r, c(Code::Truncated));
     }
-    assert!(!waiting(&t.b, t.ub), "the datagram was taken");
+    assert_eq!(short, [0; 4]);
+    assert_eq!(n, 23);
+    assert_eq!(from, TO_B);
+    assert!(waiting(&t.b, t.ub));
+    let mut out = [0x5a; 12];
+    unsafe {
+        assert_eq!(
+            fnet_udp_recv_from(
+                t.b.net,
+                t.ub,
+                out.as_mut_ptr(),
+                out.len(),
+                &raw mut n,
+                &raw mut from,
+            ),
+            OK
+        );
+    }
+    assert_eq!(n, payload.len());
+    assert_eq!(from, endpoint(ipv4(10, 0, 0, 1), 4000));
+    assert_eq!(&out[..n], payload);
+    assert_eq!(&out[n..], &[0; 2]);
+    assert!(!waiting(&t.b, t.ub));
 }
 
 #[test]
@@ -190,7 +220,6 @@ fn bootstrap_needs_a_port_alone() {
             c(Code::InvalidHandle)
         );
         let as_udp = UdpSocket {
-            net: boot.net,
             index: boot.index,
             serial: boot.serial,
         };
@@ -302,22 +331,50 @@ fn bootstrap_ends() {
     }
 }
 
+/// A length of -1 is the longest `size_t`. On a link too small for IPv6 no
+/// datagram size to an IPv6 address refuses it, so the queue does.
 #[test]
-fn foreign_handles_are_refused() {
-    let t = two();
-    let mut st = UdpStatus::default();
-    let mut moved = t.ua;
+fn a_length_of_minus_one_is_refused() {
+    let mut queue = Box::<Queue>::default();
+    let ends = ptr::from_mut(queue.as_mut());
+    let mut wire = Box::new(Wire::new(ends, ends));
+    wire.mtu = 1279;
+    let mut host = Host::new(wire, 1, &limits());
+    let mut u = UdpSocket::default();
+    let six = Ip {
+        family: FAMILY_IPV6,
+        bytes: [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
+    };
     unsafe {
+        assert_eq!(fnet_bind_udp(host.net, &any(7), &raw mut u), OK);
+        assert_eq!(host.poll(0), OK);
+        let here = endpoint(ipv4(10, 0, 0, 1), 7);
         assert_eq!(
-            fnet_udp_status(t.b.net, t.ua, &raw mut st),
-            c(Code::InvalidHandle)
+            fnet_udp_send_to(host.net, u, b"one".as_ptr(), 3, &raw const here),
+            OK
         );
-        assert_eq!(
-            fnet_udp_close(t.b.net, &raw mut moved),
-            c(Code::InvalidHandle)
-        );
-        assert_eq!(fnet_udp_status(t.a.net, t.ua, &raw mut st), OK, "untouched");
+        for len in [-1_isize, -2, -4] {
+            let mut room = ptr::null_mut();
+            let refused = fnet_udp_reserve(
+                host.net,
+                u,
+                len.cast_unsigned(),
+                &endpoint(six, 80),
+                &raw mut room,
+            );
+            assert_eq!(refused, c(Code::WouldBlock));
+            assert!(room.is_null());
+            assert_eq!(
+                fnet_udp_commit(host.net, u),
+                c(Code::InvalidCount),
+                "no room out"
+            );
+        }
     }
+    for ms in 1..4 {
+        assert_eq!(host.poll(ms), OK);
+    }
+    assert!(waiting(&host, u), "the datagram queued before still goes");
 }
 
 #[test]

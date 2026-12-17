@@ -164,6 +164,7 @@ theorem arrive_process_step_records
   have hid : slotRecordId at_ row' = slotRecordId at_ row := by
     unfold slotRecordId; rw [hgen]
   refine recordsInv_step hold hs'_cnt hs'_other hcs'_other hslot hs'_at (fun last => ?_)
+    (fun _ => .of_open hst'_cl)
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
   obtain ⟨records, deadline⟩ := hrecords last.snoc_last

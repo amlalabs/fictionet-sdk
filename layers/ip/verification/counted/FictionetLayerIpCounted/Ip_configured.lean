@@ -32,12 +32,7 @@ def Ip.configured
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let (s, as_mut_back) ←
-    _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
-      self.host.pmtu4)
-  let s1 ← _root_.Counted.fill PathMtu4.Insts.CoreCloneClone s NO_PMTU4
   let (i, _) ← payload_limits self.host.config.mtu
-  let t := as_mut_back s1
   let i1 ←
     Host.mtu6 memoryMemoryInst
       {
@@ -48,9 +43,7 @@ def Ip.configured
           last4_until := core.num.U64.MAX,
           last6_until := core.num.U64.MAX,
           redirect4_set := false,
-          redirect4_gw := 0#u32,
-          has_pmtu4 := false,
-          pmtu4 := t
+          redirect4_gw := 0#u32
       }
   let (_, i2) ← payload_limits i1
   _root_.Counted.C.pure
@@ -67,9 +60,7 @@ def Ip.configured
               last4_until := core.num.U64.MAX,
               last6_until := core.num.U64.MAX,
               redirect4_set := false,
-              redirect4_gw := 0#u32,
-              has_pmtu4 := false,
-              pmtu4 := t
+              redirect4_gw := 0#u32
           }
     }
 
@@ -125,3 +116,5 @@ theorem Ip.configured.erase
   Erases.of (Ip.configured.up memoryMemoryInst self) (Ip.configured.down memoryMemoryInst self)
 
 end fictionet_layer_ip.Counted
+
+counted_cost fictionet_layer_ip.Counted.Ip.configured

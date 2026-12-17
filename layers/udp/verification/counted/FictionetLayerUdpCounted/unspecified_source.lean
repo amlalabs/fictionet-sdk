@@ -30,6 +30,7 @@ def unspecified_source
       | SourceCheck.Held => _root_.Counted.C.pure false
       | SourceCheck.Unspecified => _root_.Counted.C.pure true
       | SourceCheck.Revoked => _root_.Counted.C.pure true
+      | SourceCheck.Withdrawn => _root_.Counted.C.pure false
     | Entry.Datagram _ _ _ => _root_.Counted.C.pure false
   if b
   then BootstrapMode.acquiring memoryMemoryInst mode

@@ -74,7 +74,8 @@ def passiveResetRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenS
   { reported with incarnation.cold_mask := m, changed := true }
 
 /-- The row `reset` makes of an actively opened `SYN-RECEIVED` row
-(`reset_syn_recv_spec`): CLOSED, buffers and flight table flushed, a "connection refused" report. -/
+(`reset_syn_recv_spec`): CLOSED, its send queues and flight table flushed, the
+octets received in order kept, a "connection refused" report. -/
 def refusedRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState) : conn.Conn B E :=
   { c with
     incarnation.state := .Closed
@@ -87,7 +88,7 @@ def refusedRow {B E : Type} (c : conn.Conn B E) (m : U8) (rs : conn.ReopenState)
     incarnation.send := { c.incarnation.send with fin := .None }
     incarnation.retrans.first_handoff := .None
     send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize }
-    recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize }
+    incarnation.ended := some (TcpLayerReset.endReason c)
     early := { c.early with len := 0#usize, dropped := 0#u64 }
     incarnation.keep_alive_at := seq.FAR
     incarnation.user_timeout_at := seq.FAR
@@ -198,7 +199,8 @@ theorem arrive_open_syn_active_run (c : conn.Conn B E) (sg : arrive.Seg)
     exact Or.inr ⟨rfl, rfl, aw, peer, ⟨ack, lift, lo, hi⟩, marked⟩
 
 /-- A native reset returns a passive row without queued FIN to LISTEN.
-Otherwise the reset closes the row, flushes its buffers and reports refusal. -/
+Otherwise the reset closes the row, flushes its send queues, keeps the octets
+received in order and reports refusal. -/
 theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.state = .SynReceived)
     (h : arrive.Conn.reset iR iM eR eM c = ok next) :
     TcpLayerTopInv.ColdMaskSound next ∧
@@ -225,24 +227,26 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
         by_cases hq : UScalar.cast .U64 c.send_buffer.len > 0#u64 <;>
           (simp only [hq, ↓reduceIte]; rfl), md.trans deferred, fromTw, floor⟩,
       fun stays' => by rw [← goes] at stays'; cases stays'⟩
-  | @close back cr r sb rb ea sa stays notBack closeRow sendClear recvClear
+  | @close back cr r sb ea sa stays notBack closeRow sendClear
       earlyClear sackedClear refresh =>
     have stays' : TcpLayerReturnsToListen.returnsToListen c = false := by
       rw [← back_of iR iM eR eM stays]
       simpa [TcpLayerStateRead.synReceived, state] using notBack
     have reportedRow : TcpLayerReset.reported c =
-        { c with reports := { c.reports with close := conn.CloseReport.Refused, pending := true } } := by
+        { c with
+          incarnation.ended := some (TcpLayerReset.endReason c)
+          reports := { c.reports with close := conn.CloseReport.Refused, pending := true } } := by
       unfold TcpLayerReset.reported TcpLayerReset.closeReport
       simp [TcpLayerStateRead.synReceived, state]
     rw [reportedRow] at closeRow
     obtain ⟨rs, initial, _, close, shape, deferred, floor, fromTw, _⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM
-        { c with reports := { c.reports with close := conn.CloseReport.Refused, pending := true } }
+        { c with
+          incarnation.ended := some (TcpLayerReset.endReason c)
+          reports := { c.reports with close := conn.CloseReport.Refused, pending := true } }
     obtain rfl : cr = initial := ok_inj (closeRow.symm.trans close)
     obtain rfl : sb = { cr.send_buffer with start := 0#usize, len := 0#usize } :=
       ok_inj (sendClear.symm.trans (TcpEffect.ring_clear_eq _ _ _))
-    obtain rfl : rb = { cr.recv_buffer with start := 0#usize, len := 0#usize } :=
-      ok_inj (recvClear.symm.trans (TcpEffect.ring_clear_eq _ _ _))
     obtain rfl : ea = { cr.early with len := 0#usize, dropped := 0#u64 } :=
       ok_inj (earlyClear.symm.trans (TcpEffect.runs_clear_eq _ _ _))
     obtain rfl : sa = { cr.sacked with len := 0#usize, dropped := 0#u64 } :=
@@ -251,7 +255,6 @@ theorem reset_syn_recv_spec (c next : conn.Conn B E) (state : c.incarnation.stat
       { cr with
         sacked := { cr.sacked with len := 0#usize, dropped := 0#u64 }
         send_buffer := { cr.send_buffer with start := 0#usize, len := 0#usize }
-        recv_buffer := { cr.recv_buffer with start := 0#usize, len := 0#usize }
         early := { cr.early with len := 0#usize, dropped := 0#u64 } }
     obtain rfl := ok_inj (refresh.symm.trans refresh')
     refine ⟨hs, fun goes => (Bool.false_ne_true (stays'.symm.trans goes)).elim, fun _ => ?_⟩

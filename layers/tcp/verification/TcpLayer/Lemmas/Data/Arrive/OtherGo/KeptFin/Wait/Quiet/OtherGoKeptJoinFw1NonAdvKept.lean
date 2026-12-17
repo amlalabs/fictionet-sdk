@@ -123,6 +123,7 @@ import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.Bare
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -716,7 +717,8 @@ theorem fw1_kept_quiet_procRowOk
         rw [hes_u, hrsq]
         exact h0
   obtain ⟨hcong', hecn'⟩ := hcong_ecn
-  have hmatch' := peerFin_rowMatchesInc_arm (hsc := by
+  have hmatch' := peerFin_rowMatchesInc_arm (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+      (hsc := by
       -- `stream_closed`: the kept join's reaction on an ACK of nothing new (`sc_kept`)
       dsimp only
       have hntwK : c.state ≠ .TimeWait := by rw [hfw1]; intro h0; cases h0

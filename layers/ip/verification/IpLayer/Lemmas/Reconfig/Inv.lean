@@ -97,7 +97,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case cfgOk =>
       have h := hinv.cfgOk
       refine { mtu_ge := ?_, mtu_le := h.mtu_le, hop_limit_pos := h.hop_limit_pos,
-               reassembly_timeout_pos := h.reassembly_timeout_pos, any_ip_off := h.any_ip_off,
+               reassembly_timeout_pos := h.reassembly_timeout_pos,
                addrs4_ok := h.addrs4_ok, addrs6_ok := ?_, groups4_ok := h.groups4_ok,
                groups6_ok := h.groups6_ok }
       · show (if assignedFrom six1 0 = [] then 576 else 1280) ≤ c.mtu.val

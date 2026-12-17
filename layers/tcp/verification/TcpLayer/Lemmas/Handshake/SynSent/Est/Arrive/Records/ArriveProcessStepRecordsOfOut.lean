@@ -303,7 +303,7 @@ theorem synSentFactsAt_of_ok
       (fun r inc => TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) r inc) :=
   fun {_} {_} {_} {_} {at_} {row} {_} {inc} rel reads rows recs slot st sn list matched =>
     have fs := facts rel reads rows recs slot st sn list matched
-    ⟨fs.1, fs.2, (recs at_ row slot).last inc (by rw [list]; simp)⟩
+    ⟨fs.1, fs.2, (recs.records at_ row slot).last inc (by rw [list]; simp)⟩
 
 #print axioms synSentFactsAt_of_ok
 

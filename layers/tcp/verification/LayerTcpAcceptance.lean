@@ -83,7 +83,7 @@ namespace TcpLayerAcceptance
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 14890195238789132928)
+  (pin := 5295973857458148966)
 
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
@@ -95,7 +95,7 @@ namespace TcpLayerAcceptance
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 14589716817809318730)
+  (pin := 11564320332758689225)
 
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
@@ -111,7 +111,7 @@ namespace TcpLayerAcceptance
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 6434408862902441659)
+  (pin := 17154911018471994183)
 
 /-! ## The arrival -/
 
@@ -150,7 +150,7 @@ namespace TcpLayerAcceptance
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 4301763492499774092)
+  (pin := 15169731796469876822)
 
 
 /-! ## The segment out -/
@@ -342,7 +342,7 @@ namespace TcpLayerAcceptance
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 16722539774497477953)
+  (pin := 17800411418955772672)
 
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
@@ -385,7 +385,7 @@ namespace TcpLayerAcceptance
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 6450501571471417996)
+  (pin := 17598509274987875440)
 
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/

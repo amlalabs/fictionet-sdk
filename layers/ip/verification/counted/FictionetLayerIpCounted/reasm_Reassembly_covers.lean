@@ -10,7 +10,7 @@ public import FictionetLayerIpCounted.reasm_Reassembly_oldest_loop
 public import FictionetLayerIpCounted.reasm_Reassembly_recount_loop
 public import FictionetLayerIpCounted.reasm_all_marked_tail_loop
 public import FictionetLayerIpCounted.reasm_same_key
-public import FictionetLayerIpCounted.v4_on_arrival_net_loop
+public import FictionetLayerIpCounted.v4_handle_redirect
 public import FictionetLayerIpCounted.v4_source_routed_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

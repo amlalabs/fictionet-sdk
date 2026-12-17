@@ -12,6 +12,7 @@ use super::tcp::{
 };
 use crate::iface::Context;
 use fictionet_core::Address;
+use fictionet_layer_link::nd::MIN_LINK_MTU;
 
 use super::{Endpoint, InvalidHandle, ListenEndpoint, TcpHandle, TcpMemory, TcpSockets};
 
@@ -180,7 +181,8 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// `InvalidState` when the socket has a connection or no row is free
     /// for the OPEN; `Unaddressable` for an unspecified remote address or
     /// port, a broadcast or multicast remote, an unspecified local address,
-    /// or a remote no local address reaches.
+    /// a remote no local address reaches, or an IPv6 remote on a link whose
+    /// MTU is under 1280 (RFC 8200 section 5).
     pub fn connect(
         &mut self,
         h: TcpHandle,
@@ -330,6 +332,10 @@ const fn active_ends(
     if let Address::V4(o) = remote.address
         && cx.directed_broadcast(u32::from_be_bytes(o))
     {
+        return Err(ConnectError::Unaddressable);
+    }
+    // No IPv6 on a link whose MTU is under 1280 (RFC 8200 section 5).
+    if matches!(remote.address, Address::V6(_)) && cx.device_ip_mtu() < MIN_LINK_MTU {
         return Err(ConnectError::Unaddressable);
     }
     let source = match local.address {

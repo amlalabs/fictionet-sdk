@@ -51,15 +51,15 @@ inductive Fld where
   deriving DecidableEq, Repr
 
 /-- Each field's exact statement in `SlotMatches cfg dataMax bs i sl k q`. -/
-def Fld.holds (cfg : HostConfig) (dataMax i : Nat) :
+def Fld.holds (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat} (dataMax i : Nat) :
     Fld → reasm.Slot → Key → FictionetSpec.Ip.Host.Reassembly → Slice U8 → Prop
   | .keyEq, sl, k, _, _ => k = keyOf sl.key
   | .keyCanon, sl, _, _, _ => KeyCanonical sl.key
   | .phaseMatch, sl, _, q, _ => (sl.phase = .Gathering ∧ q.abandoned = false) ∨
       (sl.phase = .Abandoned ∧ q.abandoned = true)
-  | .deadlineEq, sl, k, q, _ => sl.deadline.val = min U64.max (q.first + timeout cfg k)
+  | .deadlineEq, sl, k, q, _ => sl.deadline.val = min U64.max (q.first + life k)
   | .firstEq, sl, _, q, _ => sl.first.val = q.first
-  | .timeoutEq, sl, k, _, _ => sl.timeout_ms.val = timeout cfg k
+  | .timeoutEq, sl, k, _, _ => sl.timeout_ms.val = life k
   | .lastWitness, sl, _, q, _ => sl.phase = .Gathering → ∀ n, q.last = some n →
       ∃ f ∈ q.fragments, f.more = false ∧ f.finish = n
   | .gathering, sl, _, q, bs => sl.phase = .Gathering →
@@ -82,9 +82,9 @@ def Fld.reads : Fld → List MatchRead
 def Fld.Touched (f : Fld) (changed : List MatchRead) : Bool := touches f.reads changed
 
 
-theorem matches_iff (cfg : HostConfig) (dataMax : Nat) (bs : Slice U8) (i : Nat)
+theorem matches_iff (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat} (dataMax : Nat) (bs : Slice U8) (i : Nat)
     (sl : reasm.Slot) (k : Key) (q : FictionetSpec.Ip.Host.Reassembly) :
-    SlotMatches cfg dataMax bs i sl k q ↔ ∀ f : Fld, f.holds cfg dataMax i sl k q bs := by
+    SlotMatches (life := life) cfg dataMax bs i sl k q ↔ ∀ f : Fld, f.holds (life := life) cfg dataMax i sl k q bs := by
   constructor
   · intro h f
     cases f
@@ -109,12 +109,12 @@ theorem matches_iff (cfg : HostConfig) (dataMax : Nat) (bs : Slice U8) (i : Nat)
 
 section FieldFrame
 
-variable {cfg : HostConfig} {dataMax i : Nat} {sl sl' : reasm.Slot} {k k' : Key}
+variable {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {dataMax i : Nat} {sl sl' : reasm.Slot} {k k' : Key}
     {q q' : FictionetSpec.Ip.Host.Reassembly} {bs bs' : Slice U8}
 
 /-- A `SlotMatches` field holds after a step that keeps everything it reads. -/
 theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl k q bs sl' k' q' bs')
-    (h : f.holds cfg dataMax i sl k q bs) : f.holds cfg dataMax i sl' k' q' bs' := by
+    (h : f.holds (life := life) cfg dataMax i sl k q bs) : f.holds (life := life) cfg dataMax i sl' k' q' bs' := by
   cases f with
   | keyEq =>
     have hk : k' = k := ha .key (by simp [Fld.reads])
@@ -133,7 +133,7 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl k q bs sl' k' q' 
     have hdl : sl'.deadline = sl.deadline := ha (.slot .deadline) (by simp [Fld.reads])
     have hfi : q'.first = q.first := ha (.entry .first) (by simp [Fld.reads])
     have hk : k' = k := ha .key (by simp [Fld.reads])
-    show sl'.deadline.val = min U64.max (q'.first + timeout cfg k'); rw [hdl, hfi, hk]; exact h
+    show sl'.deadline.val = min U64.max (q'.first + life k'); rw [hdl, hfi, hk]; exact h
   | firstEq =>
     have hsf : sl'.first = sl.first := ha (.slot .first) (by simp [Fld.reads])
     have hfi : q'.first = q.first := ha (.entry .first) (by simp [Fld.reads])
@@ -141,7 +141,7 @@ theorem Fld.frame (f : Fld) (ha : ∀ p ∈ f.reads, p.Same sl k q bs sl' k' q' 
   | timeoutEq =>
     have hto : sl'.timeout_ms = sl.timeout_ms := ha (.slot .timeoutMs) (by simp [Fld.reads])
     have hk : k' = k := ha .key (by simp [Fld.reads])
-    show sl'.timeout_ms.val = timeout cfg k'; rw [hto, hk]; exact h
+    show sl'.timeout_ms.val = life k'; rw [hto, hk]; exact h
   | lastWitness =>
     have hph : sl'.phase = sl.phase := ha (.slot .phase) (by simp [Fld.reads])
     have hlast : q'.last = q.last := ha (.entry .last) (by simp [Fld.reads])
@@ -174,12 +174,12 @@ open SlotMatchesFrame
 
 /-- Frame theorem for `SlotMatches`: a step that changes only what is in `changed`
 keeps every field that reads none of it. -/
-theorem SlotMatches.frame {cfg : HostConfig} {dataMax i : Nat} {sl sl' : reasm.Slot}
+theorem SlotMatches.frame {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {dataMax i : Nat} {sl sl' : reasm.Slot}
     {k k' : Key} {q q' : FictionetSpec.Ip.Host.Reassembly} {bs bs' : Slice U8}
-    (h : SlotMatches cfg dataMax bs i sl k q) (changed : List MatchRead)
+    (h : SlotMatches (life := life) cfg dataMax bs i sl k q) (changed : List MatchRead)
     (same : ∀ p, p ∉ changed → p.Same sl k q bs sl' k' q' bs')
-    (rest : ∀ f : Fld, f.Touched changed = true → f.holds cfg dataMax i sl' k' q' bs') :
-    SlotMatches cfg dataMax bs' i sl' k' q' := by
+    (rest : ∀ f : Fld, f.Touched changed = true → f.holds (life := life) cfg dataMax i sl' k' q' bs') :
+    SlotMatches (life := life) cfg dataMax bs' i sl' k' q' := by
   refine (matches_iff cfg dataMax bs' i sl' k' q').2 fun f => ?_
   cases ht : f.Touched changed with
   | true => exact rest f ht

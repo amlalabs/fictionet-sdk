@@ -683,6 +683,32 @@ fn open_close_probes() -> Vec<Probe> {
                     judge: acks_rcv,
                     after: keep,
                 },
+            ],
+        },
+        // A connection of its own: these answers are 500 ms apart
+        // (RFC 5961 section 7; Linux tcp_invalid_ratelimit).
+        Probe {
+            name: "zero-window-ack-far-unacceptable",
+            role: Role::ListenHold,
+            steps: vec![
+                Step {
+                    label: "SYN",
+                    make: Some(|c| c.seg(flag::SYN, c.snd_nxt, 0, 0)),
+                    judge: syn_ack,
+                    after: learn_syn,
+                },
+                Step {
+                    label: "ACK",
+                    make: Some(|c| c.seg(flag::ACK, c.snd_nxt, c.rcv_nxt, 0)),
+                    judge: nothing,
+                    after: keep,
+                },
+                Step {
+                    label: "fill its window (64 KiB in 1000-octet segments)",
+                    make: None,
+                    judge: |_, _| Ok(()),
+                    after: keep,
+                },
                 Step {
                     label: "a pure ACK at RCV.NXT+1000 into the zero window",
                     make: Some(|c| c.seg(flag::ACK, c.snd_nxt.wrapping_add(1000), c.rcv_nxt, 0)),

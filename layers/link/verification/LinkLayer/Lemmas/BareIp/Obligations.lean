@@ -229,7 +229,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       split_ifs; exact bare_timers_noop inv1; rfl
     have arp : (if s1.now ≥ s1.arp_due then Link.fail_due_arp Mem s1 s1.now else ok s1) = ok s1 := by
       split_ifs
-      · exact fail_due_arp_empty s1 s1.now (fun n member => (inv1.nb_empty n member).1)
+      · exact fail_due_arp_idle s1 s1.now (fun n member => (inv1.nb_idle n member).1)
       · rfl
     rw [hadv, Std.bind_ok, htm, Std.bind_ok, arp, Std.bind_ok]
     have hclk_eq := bare_clock_eq_max hrun inv now

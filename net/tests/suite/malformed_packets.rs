@@ -144,14 +144,11 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         .acquiring()
         .build(&mut device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
-                .unwrap();
-            a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap())
-                .unwrap();
-        })
-        .unwrap();
+    net.set_ip_addrs(&[
+        IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap(),
+        IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap(),
+    ])
+    .unwrap();
     let listener = net.listen(80).unwrap();
     let _ = net.poll(Instant::from_millis(1), &mut device);
     tx.borrow_mut().clear();
@@ -383,14 +380,11 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             .acquiring()
             .build(&mut device, Instant::from_millis(0))
             .unwrap();
-        net.iface_mut()
-            .update_ip_addrs(|a| {
-                a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
-                    .unwrap();
-                a.push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap())
-                    .unwrap();
-            })
-            .unwrap();
+        net.set_ip_addrs(&[
+            IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap(),
+            IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 2), 64).unwrap(),
+        ])
+        .unwrap();
 
         let _listener = net.listen(80).unwrap();
         let _udp = net.bind_udp(5353).unwrap();
@@ -401,11 +395,9 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         for frame in malformed_corpus(medium) {
             rx.borrow_mut().push_back(frame.clone());
             let ts = Instant::from_millis(ms);
-            // The partial polls are the interface's own.
-            let (iface, sockets) = net.split();
-            iface.poll_maintenance(ts);
-            let _ = iface.poll_ingress_single(ts, &mut device, sockets);
-            let _ = iface.poll_egress(ts, &mut device, sockets);
+            net.poll_maintenance(ts);
+            let _ = net.poll_ingress_single(ts, &mut device);
+            let _ = net.poll_egress(ts, &mut device);
             let _ = net.poll_at(ts);
             let _ = net.poll_delay(ts);
 
@@ -427,7 +419,7 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             Instant::from_micros(i64::MAX),
         ] {
             rx.borrow_mut().push_back(vec![0x45; 20]);
-            net.iface_mut().poll_maintenance(extreme);
+            net.poll_maintenance(extreme);
             let _ = net.poll(extreme, &mut device);
             let _ = net.poll_at(extreme);
             let _ = net.poll_delay(extreme);

@@ -50,16 +50,7 @@ theorem ip_told_as_call {E B U W D : Type}
     (m : Machines.Calls.MeetsRfc
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem)
-      ({ call := fun s now qy => match qy with
-           | .maxSizes q => do
-               let x ← Ip.max_sizes4 mem s now q
-               ok (RfcFormIpReading.IpAnswer.sizes x, s)
-           | .pathTooBig t => do
-               let s' ← Ip.path_too_big mem s now t
-               ok (RfcFormIpReading.IpAnswer.taken, s')
-         admits := fun _ _ => True } :
-        Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
-          RfcFormIpReading.IpAnswer)
+      (IpLayerTop.ipTransportApi mem)
       r rd bound back backUp Rel sized sizedDown al ev)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List E} {h : List IpEv}
     (rel : Rel s l h) (now : U64) (t : fictionet_interface_datagrams.TooBig) :

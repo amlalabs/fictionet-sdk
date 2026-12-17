@@ -2,7 +2,7 @@
 //! calls and their counts, the UDP place, the layout, and a device that
 //! lends too little.
 
-use fictionet_net::iface::{Arena, InvalidHandle, LayoutError, SocketSet};
+use fictionet_net::iface::{Arena, LayoutError};
 use fictionet_net::phy::Device;
 use fictionet_net::socket::tcp::State;
 use fictionet_net::time::Instant;
@@ -27,11 +27,7 @@ fn net_in<'a>(
     .limits(limits)
     .build_in(memory.arenas(), device, Instant::from_millis(0))
     .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap())
-                .expect("room");
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap()])
         .unwrap();
     net
 }
@@ -75,69 +71,6 @@ fn accepted(
         *server = net.accept(listener).unwrap();
     }
     server.as_ref().is_some_and(|s| established(net, s))
-}
-
-/// The removal rules are the set's own (a handle names its row's
-/// generation), so this test reaches the set through `Net::split`.
-#[test]
-fn a_removed_socket_frees_its_only_row_and_its_handle_names_nothing() {
-    let (mut a, mut b) = links();
-    let (la, lb) = (net_limits(1, 0), net_limits(1, 0));
-    let (mut ma, mut mb) = (memory(&la), memory(&lb));
-    let mut na = net_in(&mut ma, &mut a, 1, la);
-    let mut nb = net_in(&mut mb, &mut b, 2, lb);
-    let server = {
-        let (_, sb) = nb.split();
-        let server = sb.add_tcp().unwrap();
-        assert!(sb.add_tcp().is_err(), "one row only");
-        sb.tcp_mut().listen(server, 80.into()).unwrap();
-        server
-    };
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
-    let client = na.connect(remote, 0).unwrap();
-    let in_set = |s: &mut SocketSet<'_>| {
-        s.tcp()
-            .status(server)
-            .is_ok_and(|st| st.state == State::Established)
-    };
-    let t = run((&mut na, &mut a), (&mut nb, &mut b), 0, |na, nb| {
-        established(na, &client) && in_set(nb.split().1)
-    });
-    let (_, sb) = nb.split();
-    sb.remove_tcp(server).unwrap();
-    assert!(matches!(sb.tcp().status(server), Err(InvalidHandle)));
-    assert_eq!(sb.remove_tcp(server), Err(InvalidHandle));
-    let reused = sb.add_tcp();
-    assert!(
-        reused.is_ok(),
-        "the reset went to the ring: the row is free at once"
-    );
-    run((&mut na, &mut a), (&mut nb, &mut b), t + 1, |na, _| {
-        na.tcp(&client)
-            .status()
-            .is_ok_and(|st| st.state == State::Closed)
-    });
-    let (_, sb) = nb.split();
-    let reused = sb.tcp_at(0).expect("the row is named again");
-    assert_ne!(reused, server, "a new generation");
-    assert!(matches!(sb.tcp().status(server), Err(InvalidHandle)));
-    assert!(sb.tcp().status(reused).is_ok());
-}
-
-#[test]
-fn a_handle_of_another_set_names_nothing() {
-    let (mut a, mut b) = links();
-    let (la, lb) = (net_limits(1, 1), net_limits(1, 1));
-    let (mut ma, mut mb) = (memory(&la), memory(&lb));
-    let mut na = net_in(&mut ma, &mut a, 1, la);
-    let mut nb = net_in(&mut mb, &mut b, 2, lb);
-    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 3), 80);
-    let ta = na.connect(remote, 0).unwrap();
-    let tb = nb.connect(remote, 0).unwrap();
-    assert_eq!(nb.tcp(&ta).status().err(), Some(Error::InvalidHandle));
-    assert!(nb.tcp(&tb).status().is_ok());
-    let ua = na.bind_udp(1000).unwrap();
-    assert_eq!(nb.udp(&ua).status().err(), Some(Error::InvalidHandle));
 }
 
 #[test]
@@ -233,7 +166,7 @@ fn a_placed_datagram_goes_only_once_written() {
 }
 
 #[test]
-fn a_refused_place_gives_up_the_one_before() {
+fn a_refused_place_keeps_the_one_before() {
     let (mut a, mut b) = links();
     let (la, lb) = (net_limits(0, 1), net_limits(0, 1));
     let (mut ma, mut mb) = (memory(&la), memory(&lb));
@@ -248,17 +181,16 @@ fn a_refused_place_gives_up_the_one_before() {
     assert!(u.reserve(1 << 20, to).is_err());
     assert_eq!(
         u.commit(),
-        Err(Error::InvalidCount),
-        "the refused send gave the earlier place up"
+        Ok(()),
+        "the refused call left the earlier place"
     );
     for ms in 0..50 {
         na.poll(Instant::from_millis(ms), &mut a);
         nb.poll(Instant::from_millis(ms), &mut b);
     }
-    assert_eq!(a.sent, 0);
     assert_eq!(
-        nb.udp_mut(&ub).recv_from_with(|_, _| ()),
-        Err(Error::WouldBlock)
+        nb.udp_mut(&ub).recv_from_with(|d, _| d.to_vec()).unwrap(),
+        b"old!"
     );
 }
 
@@ -326,11 +258,7 @@ fn a_warm_poll_allocates_nothing() {
         .limits(limits)
         .build_in(m.arenas(), &mut dev, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-                .unwrap();
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
         .unwrap();
     let mut listener = net.listen(80).unwrap();
     let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);

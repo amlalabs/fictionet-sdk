@@ -326,7 +326,8 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     update arrivalClock stampActual reportFlag (fun a => by rwa [adviceFlag])
     (by subst same; rfl) (by subst same; rfl) (by subst same; rfl) (by subst same; rfl)
     (by subst same; exact clear)
-    (Or.inl listening) nonempty reportStill lower (by rw [amount]) notClosed ?_ ?_ ?_
+    (Or.inl listening) nonempty reportStill lower (by rw [amount]) notClosed
+    (fun closed => nomatch listening.symm.trans closed) ?_ ?_ ?_
   · rwa [amount]
   · dsimp only
     rw [amount]

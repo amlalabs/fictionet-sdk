@@ -1,0 +1,69 @@
+import StackProofs.Top.Glue.PollConfiguredEvolvingBatchLaws
+import StackProofs.Top.Glue.PollNetTraceLinkStationModelSet
+import StackProofs.Top.Glue.PollNetTraceLinkStationModelReads
+
+/-! # The station address in the Link relation the constructor picked
+
+The constructor picks one Link relation, by medium and MTU. On Ethernet it is one of
+two, and a native configure can leave the Link's clock behind the stack's. A new
+station address extends each, and moves no clock. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open LinkLayerState
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {cfg : _root_.Link.Calls.Config} {mtu : U32} {link : StackDriven.LinkState}
+  {target : U64} {l : List LinkConfigEv} {h : List PollLinkEv}
+
+/-- At the Link's clock, with IPv6 and without. -/
+theorem configuredLinkRel_set_address (rel : configuredLinkRelForMedium cfg mtu .Ethernet link l h)
+    (address : Std.Array U8 6#usize) (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
+    configuredLinkRelForMedium cfg mtu .Ethernet (withStationAddress link address)
+      (l ++ [setAddressEv address individual]) h := by
+  unfold configuredLinkRelForMedium at rel ⊢
+  dsimp only at rel ⊢
+  by_cases ipv6 : 1280 ≤ mtu.val
+  · rw [ite_eq_left ipv6] at rel ⊢
+    exact LinkConfigRel.set_address_step rel address individual
+  · rw [ite_eq_right ipv6] at rel ⊢
+    exact DisabledV6EthConfigRel.set_address_step rel address individual
+
+/-- With the Link's clock behind the stack's. The target clock stays. -/
+theorem configuredLinkStage_set_address
+    (staged : (configuredLinkStagedClockLaws R MB cfg mtu .Ethernet).Stage link target l h)
+    (address : Std.Array U8 6#usize) (individual : _root_.Link.Eth.isGroup (macOf address) = false) :
+    (configuredLinkStagedClockLaws R MB cfg mtu .Ethernet).Stage (withStationAddress link address) target
+      (l ++ [setAddressEv address individual]) h := by
+  by_cases ipv6 : 1280 ≤ mtu.val
+  · rw [configuredLinkStage_ethernet ipv6] at staged ⊢
+    exact LinkClockRel.set_address_step staged address individual
+  · rw [configuredLinkStage_disabledV6 ipv6] at staged ⊢
+    exact ⟨staged.clock_le, DisabledV6EthConfigRel.set_address_step staged.at_target address individual⟩
+
+theorem configuredLinkRel_address_at (rel : configuredLinkRelForMedium cfg mtu .Ethernet link l h) :
+    LinkAddressAt cfg l link := by
+  unfold configuredLinkRelForMedium at rel
+  dsimp only at rel
+  split at rel
+  · exact LinkConfigRel.address_at rel
+  · exact DisabledV6EthConfigRel.address_at rel
+
+theorem configuredLinkStage_address_at
+    (staged : (configuredLinkStagedClockLaws R MB cfg mtu .Ethernet).Stage link target l h) :
+    LinkAddressAt cfg l link := by
+  by_cases ipv6 : 1280 ≤ mtu.val
+  · rw [configuredLinkStage_ethernet ipv6] at staged
+    exact LinkClockRel.address_at staged
+  · rw [configuredLinkStage_disabledV6 ipv6] at staged
+    have at_ := DisabledV6EthConfigRel.address_at staged.at_target
+    exact at_
+
+#print axioms configuredLinkRel_set_address
+#print axioms configuredLinkStage_set_address
+#print axioms configuredLinkRel_address_at
+#print axioms configuredLinkStage_address_at
+
+end StackGlue.Poll

@@ -8,7 +8,7 @@
 //!   does not hold never reaches UDP (RFC 1122 section 3.2.1.3: a host
 //!   discards a datagram not addressed to it); the test gives the interface
 //!   a second address and checks that a socket bound to the first does not
-//!   take a datagram to the second, and one bound to a port alone does.
+//!   take a datagram to the second.
 //! - `test_doesnt_accept_wrong_port`: the datagram for no socket is answered
 //!   with ICMP Port Unreachable (RFC 1122 section 4.1.3.1), which smoltcp's
 //!   socket test does not see.
@@ -24,6 +24,7 @@
 //!   bound when it is made (`bind_udp`): smoltcp's send before `bind` and
 //!   its second `bind` have no call here, and its `close` is `net.close`,
 //!   which gives the handle up.
+//!   Datagrams already queued for sending stay queued for later polls.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;
@@ -120,14 +121,11 @@ impl Host {
             .limits(limits)
             .build(&mut wire, Instant::from_millis(0))
             .unwrap();
-        net.iface_mut()
-            .update_ip_addrs(|a| {
-                for &address in addresses {
-                    a.push(IpCidr::new(IpAddress::Ipv4(address), 24).unwrap())
-                        .unwrap();
-                }
-            })
-            .unwrap();
+        let own: Vec<IpCidr> = addresses
+            .iter()
+            .map(|&a| IpCidr::new(IpAddress::Ipv4(a), 24).unwrap())
+            .collect();
+        net.set_ip_addrs(&own).unwrap();
         Self {
             net,
             wire,
@@ -229,22 +227,27 @@ fn remote_metadata_with_local() -> UdpMetadata {
     UdpMetadata::new(REMOTE_END, Some(IpAddress::Ipv4(LOCAL_ADDR)))
 }
 
+/// smoltcp refuses a bind to port 0 with `Unaddressable`; as on Linux, it
+/// takes an ephemeral port here (RFC 6056), and an address the interface
+/// does not hold is refused.
 #[test]
 fn test_bind_unaddressable() {
     let mut host = Host::new(&[LOCAL_ADDR], 0);
-    assert_eq!(host.bind(0), Err(Error::Unaddressable));
+    assert_eq!(host.bind(REMOTE_END).err(), Some(Error::NotLocal));
+    let socket = host.bind(0).unwrap();
+    assert!(host.status(&socket).endpoint.port >= 1024);
 }
 
 /// smoltcp's second `bind` of a bound socket is refused with
 /// `InvalidState`; a `Net` socket is bound once, when it is made, and has
 /// no call to bind it again. What stays: the bind is taken, and the
-/// refused port-0 bind of another socket leaves its row free.
+/// refused bind of another socket to that port leaves its row free.
 #[test]
 fn test_bind_twice() {
     let mut host = Host::new(&[LOCAL_ADDR], 0);
     let socket = host.bind(1);
     assert!(socket.is_ok());
-    assert_eq!(host.bind(0), Err(Error::Unaddressable));
+    assert_eq!(host.bind(1).err(), Some(Error::InUse));
     assert!(host.bind(2).is_ok());
 }
 
@@ -395,9 +398,10 @@ fn test_peek_truncated_slice() {
         host.net.udp_mut(&h).recv_from(&mut slice[..]),
         Err(Error::Truncated)
     );
+    // smoltcp's `recv_slice` drops the datagram here; ours leaves it.
     assert!(matches!(
         host.net.udp(&h).peek_slice(&mut slice[..]),
-        Err(Error::WouldBlock)
+        Err(Error::Truncated)
     ));
 }
 
@@ -429,14 +433,16 @@ fn test_doesnt_accept_wrong_port() {
     assert!(host.status(&h).can_recv);
 }
 
+/// smoltcp binds a second socket to the port of the first on every address;
+/// as on Linux that bind is refused here, so a datagram to the interface's
+/// other address finds no socket.
 #[test]
 fn test_doesnt_accept_wrong_ip() {
     let mut host = Host::new(&[LOCAL_ADDR, OTHER_ADDR], 1);
     let ip = host.bind(LOCAL_END).unwrap();
-    let port = host.bind(LOCAL_PORT).unwrap();
+    assert_eq!(host.bind(LOCAL_PORT).err(), Some(Error::InUse));
     host.deliver(OTHER_ADDR, LOCAL_PORT, PAYLOAD);
     assert!(!host.status(&ip).can_recv);
-    assert!(host.status(&port).can_recv);
 }
 
 #[test]
@@ -480,33 +486,6 @@ fn test_closing() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0][9], 1);
     assert_eq!((sent[0][20], sent[0][21]), (3, 3));
-}
-
-/// The set's own calls smoltcp's users make, reached through `net.split()`:
-/// add, find each socket by its row, remove and add again in the freed
-/// place, where the new handle is not the old one.
-#[test]
-fn test_socket_set_iterate_remove_readd() {
-    use fictionet_net::iface::InvalidHandle;
-    let mut host = Host::new(&[LOCAL_ADDR], 1);
-    let (_, set) = host.net.split();
-    let t = set.add_tcp().unwrap();
-    let u = set.add_udp().unwrap();
-    assert_eq!(set.tcp_at(0), Some(t));
-    assert_eq!(set.udp_at(0), Some(u));
-    assert_eq!(set.tcp_at(1), None);
-    assert_eq!(set.udp_at(1), None);
-    set.udp_mut().bind(u, 53.into()).unwrap();
-    set.tcp_mut().listen(t, 80.into()).unwrap();
-    assert!(set.tcp().status(t).unwrap().is_listening);
-    assert!(set.udp().status(u).unwrap().is_open);
-    set.remove_tcp(t).unwrap();
-    assert_eq!(set.tcp_at(0), None);
-    assert!(matches!(set.tcp().status(t), Err(InvalidHandle)));
-    let again = set.add_tcp().unwrap();
-    assert_eq!(set.tcp_row(again), Ok(0));
-    assert_ne!(again, t);
-    assert_eq!(set.tcp_at(0), Some(again));
 }
 
 /// `poll_at` and `poll_delay` are the layers' next deadline exactly: a
@@ -573,17 +552,19 @@ fn test_empty_datagram_behind_read_data() {
     );
 }
 
-/// `close` empties both buffers, as smoltcp's does: a datagram queued and
-/// not yet sent never goes after it. (`net.close` takes the handle, so the
-/// send queue of the closed socket has no status to read.)
+/// A datagram queued before close goes at the next poll. smoltcp drops it
+/// with the rest of the send buffer during close.
 #[test]
-fn test_close_drops_queued_datagrams() {
+fn test_close_keeps_queued_datagrams() {
     let mut host = Host::new(&[LOCAL_ADDR], 1);
     let h = host.bind(LOCAL_PORT).unwrap();
     assert_eq!(host.send_slice(&h, PAYLOAD, REMOTE_END), Ok(()));
     host.net.close(h).unwrap();
+    assert!(host.sent().is_empty(), "close sends nothing");
     host.poll();
-    assert!(host.sent().is_empty());
+    let sent = host.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(&sent[0][28..], PAYLOAD);
 }
 
 /// A socket bound to the interface's second address answers from it, as
@@ -651,12 +632,7 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
     assert_eq!(&sent[0][12..16], &OTHER_ADDR.octets());
 
     host.net
-        .iface_mut()
-        .update_ip_addrs(|a| {
-            a.clear();
-            a.push(IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24).unwrap())
-                .unwrap();
-        })
+        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24).unwrap()])
         .unwrap();
     assert_eq!(host.send_slice(&h, PAYLOAD, REMOTE_END), Ok(()));
     host.poll();

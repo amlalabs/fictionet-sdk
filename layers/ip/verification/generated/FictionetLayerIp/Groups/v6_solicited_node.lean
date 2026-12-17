@@ -19,8 +19,8 @@ public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
-public import FictionetLayerIp.Groups.Host_has_group6
 public import FictionetLayerIp.Groups.routes_is_unicast6
+public import FictionetLayerIp.Groups.Host_has_group6
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.v6_Problem
 public import FictionetLayerIp.Groups.v6_problem_of

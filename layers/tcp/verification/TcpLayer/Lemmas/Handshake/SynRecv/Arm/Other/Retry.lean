@@ -178,7 +178,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     (.inl (by rw [env.phase]; intro h0; cases h0)) hcs_nm hm (Or.inl rfl)
     (.inr ⟨rfl, env.una_iss, rfl, tracked⟩) hnc
     (fun rs' hrs' => by rw [env.rcv] at hrs'; obtain rfl := Option.some.inj hrs'; rfl)
-    hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, x, openRx])
+    hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, x, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
     (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn

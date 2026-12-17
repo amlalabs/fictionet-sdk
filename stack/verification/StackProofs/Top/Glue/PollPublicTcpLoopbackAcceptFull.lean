@@ -1,0 +1,81 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll4Ack
+import StackProofs.Top.Glue.PollPublicTcpLoopbackListenerHandoff
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackEffect.StorageSliceVec
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+private abbrev udpSockMem := vecUdpSocketsMemory .Off
+
+/-- Construct the public listener handoff on the full two-slot fixture.
+The accepting listener loses its original socket while the same live
+established handle is returned, and the entire reached stack remains intact. -/
+theorem bare_ip_loopback_tcp_accept_full_with_allocation
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (id : U32) (tcpKey udpKey : Array U8 32#usize)
+    (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
+    (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
+    (options : sockets.tcp.TcpOptions) :
+    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey,
+      ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
+        ∃ first : BareIpLoopbackPoll1SynOutcome opened,
+          ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
+            ∃ third : BareIpLoopbackPoll3AckOutcome second,
+              ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
+                let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
+                  ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
+                let listener : NetListenerState :=
+                  ⟨id, some fixture.server, ⟨none, serverPort⟩, options⟩
+                NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem listener before
+                  { listener with row := none } before (.ok (some fixture.server)) ∧
+                sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem before.sockets =
+                  ok (.Err (), before.sockets) := by
+  obtain ⟨fixture⟩ := bare_ip_loopback_tcp_pair_fixture sources ports loopbackZeroInstant id tcpKey udpKey
+  obtain ⟨opened⟩ := bare_ip_loopback_tcp_open_pair fixture serverPort clientPort serverNonzero clientNonzero
+  obtain ⟨first, second, third, ⟨established⟩⟩ := bare_ip_loopback_tcp_established opened distinct
+  obtain ⟨serverEntry, clientEntry, entries, tag, serverNamed, clientNamed⟩ := opened.tcpEntries
+  have reachedEntries : established.polled.ss4.tcp.entries.slice.val = [serverEntry, clientEntry] := by
+    rw [established.polled.tcpEntries, third.ss3TcpEntries]
+    exact entries
+  refine ⟨fixture, opened, first, second, third, established, ?_, ?_⟩
+  · apply bare_ip_loopback_tcp_listener_handoff_full bareIpLoopbackDevice _ _ fixture.server
+      established.server third.ackTx.clientQuiet serverEntry clientEntry rfl ?_ ?_
+      established.rows reachedEntries serverNamed clientNamed established.serverState established.serverQuiet.sendRing
+    · rw [fixture.serverEq]
+    · rw [tag, fixture.serverEq]
+  · exact loopback_add_tcp_full_of_two_named established.polled.ss4 established.server
+      third.ackTx.clientQuiet serverEntry clientEntry established.rows reachedEntries serverNamed clientNamed
+
+/-- Construct the public listener handoff on the full two-slot fixture.
+The accepting listener loses its original socket while the same live
+established handle is returned, and the entire reached stack remains intact. -/
+theorem bare_ip_loopback_tcp_accept_full
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
+    (id : U32) (tcpKey udpKey : Array U8 32#usize)
+    (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
+    (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort)
+    (options : sockets.tcp.TcpOptions) :
+    ∃ fixture : BareIpLoopbackTcpPairFixture sources ports loopbackZeroInstant id tcpKey udpKey,
+      ∃ opened : BareIpLoopbackTcpOpenedState fixture serverPort clientPort,
+        ∃ first : BareIpLoopbackPoll1SynOutcome opened,
+          ∃ second : BareIpLoopbackPoll2SynAckOutcome distinct first,
+            ∃ third : BareIpLoopbackPoll3AckOutcome second,
+              ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
+                let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
+                  ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
+                let listener : NetListenerState :=
+                  ⟨id, some fixture.server, ⟨none, serverPort⟩, options⟩
+                NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem listener before
+                  { listener with row := none } before (.ok (some fixture.server)) := by
+  obtain ⟨fixture, opened, first, second, third, established, accept, _⟩ :=
+    bare_ip_loopback_tcp_accept_full_with_allocation sources ports id tcpKey udpKey
+      serverPort clientPort serverNonzero clientNonzero distinct options
+  exact ⟨fixture, opened, first, second, third, established, accept⟩
+
+#print axioms bare_ip_loopback_tcp_accept_full_with_allocation
+#print axioms bare_ip_loopback_tcp_accept_full
+
+end StackGlue.Poll

@@ -567,7 +567,7 @@ theorem dueOfferPlus_of_plus_inputs
   intro s cs l h i row back now rel reads rows notBefore due slot mutable hDue hDef
   obtain ⟨ticked, planned, planBack, hCall, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
     offer_due_records_plus now rel reads rows notBefore due slot mutable hDue hDef
-      (rows.2 i row slot).orphan_deadline tickDeferred
+      (rows.2.records i row slot).orphan_deadline tickDeferred
   obtain ⟨esTick, hRel, hAtTick, _, cs', hReads', hRows', hNb', hDue', _, hOnTick⟩ := hRecords
   have hClock : ticked.clock = effNow s now := by
     simpa only using hFrame.clock

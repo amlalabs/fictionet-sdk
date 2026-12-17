@@ -12,6 +12,7 @@ use crate::conn::{
     Ecn, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State, floored_send_mss,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
+use crate::user::CallError;
 
 /// FIN.
 pub const FIN: u8 = 0x01;
@@ -476,7 +477,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// A reset taken (section 3.10.7.4, second check): back to LISTEN from a passive SYN-RECEIVED the user has not closed
     /// (`returns_to_listen`; the octets SEND queued there added to
-    /// `reports.abandoned`), else CLOSED with flushed buffers and
+    /// `reports.abandoned`), else CLOSED with flushed buffers, the octets
+    /// received in order kept for RECEIVE (`receive_refusal`), and
     /// `CloseReport::Refused` from any other SYN-RECEIVED ("the connection
     /// was refused; signal the user "connection refused"") or
     /// `CloseReport::Aborted` (MUST-12).
@@ -493,9 +495,15 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 CloseReport::Aborted
             };
             self.reports.pending = true;
+            // Refused while our SYN was not acknowledged.
+            self.incarnation.ended =
+                Some(if self.incarnation.send.una > self.incarnation.send.iss {
+                    CallError::ConnectionReset
+                } else {
+                    CallError::ConnectionRefused
+                });
             self.close_row();
             self.send_buffer.clear();
-            self.recv_buffer.clear();
             self.early.clear();
             self.sacked.clear();
         }
@@ -863,6 +871,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.flight.clear();
         self.recovery_exit = None;
         self.incarnation.state = State::Listen;
+        self.incarnation.ended = None;
         self.incarnation.retrans.first_handoff = crate::conn::FirstHandoff::None;
         self.send_buffer.clear();
         self.recv_buffer.clear();
@@ -1302,7 +1311,14 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.refresh_cold_mask();
         }
         self.arrive_text(seg, bytes);
-        if !is_acc && !matches!(self.incarnation.state, State::Closed) {
+        // The reply to a segment the zero-window allowance let through, paced
+        // as the other unacceptable segments: the ACKs of a peer whose probe
+        // was refused lie one past the window, and two full windows would
+        // answer each other's for ever.
+        if !is_acc
+            && !matches!(self.incarnation.state, State::Closed)
+            && !self.invalid_ack_paced(length)
+        {
             self.incarnation.ack_owed = true;
         }
         if !matches!(self.incarnation.state, State::Closed)

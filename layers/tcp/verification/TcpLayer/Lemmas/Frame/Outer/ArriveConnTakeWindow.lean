@@ -26,8 +26,8 @@ theorem arrive_Conn_take_window_out
     (una : Std.U64)
     (ack : Std.U64)
     (window : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.take_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position una ack window) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.take_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self position una ack window) id := by
   unfold arrive.Conn.take_window
   outer_run [arrive_Conn_update_window_scaled_out, alive_Conn_zwp_acked_out]
 

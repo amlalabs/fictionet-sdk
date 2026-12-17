@@ -151,7 +151,7 @@ theorem pathRoom_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     12 < row.send_cold.path_mss.val := by
   have four : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨inc, hlast, -, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot four
-  have hpath : RowPathCong deviceMtu row inc := ((records slot row hslot).last inc hlast).2.2.1
+  have hpath : RowPathCong deviceMtu row inc := ((records.records slot row hslot).last inc hlast).2.2.1
   exact hpath.path_floor12 four
 
 /-! ### `RowRecords` across a `SYN-SENT` reset reply (`[.received x m, .sent tx more]`) -/
@@ -671,7 +671,7 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
       ok (some { row with now := eff, owes := ow }))
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
-    (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
+    (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyRst)
     (hq : QuietRst tx)
@@ -681,7 +681,9 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
     (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more])
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RecordsInv deviceMtu laws s' cs' := by
-  refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun old => ?_)
+  refine recordsInv_step_named hold hrows count other (fun n different _ => hcs'_other n different)
+    (fun n different => .inl (hcs'_other n different)) hslot at_row (fun old => ?_)
+    (fun _ => .of_four (by show HasFourTuple row.state; rw [hss]; trivial))
   have hid : slotRecordId at_ ({ row with now := eff, owes := ow } : conn.Conn Bf Rn) =
       slotRecordId at_ row := rfl
   rw [hid, hcs'_nm]; rw [hcs_nm] at old

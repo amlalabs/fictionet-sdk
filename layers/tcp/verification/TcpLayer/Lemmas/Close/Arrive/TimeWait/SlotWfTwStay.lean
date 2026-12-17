@@ -261,13 +261,17 @@ theorem keepAlive_snoc_process (a : Agreed) (p : List Event) (x : Rx)
     rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
     simp [hp]
 
+/-- The credit after an arrival: one more, or one after an ACK; a withheld reply gives none. -/
 theorem ackAllowance_snoc_received (a : Agreed) (p : List Event) (x : Rx) :
     ackAllowance a (p ++ [.received x]) =
-      (if (ackAllowance a p).2 then 1 else (ackAllowance a p).1 + 1, false) := by
+      if x.replyWithheld then ackAllowance a p else
+        (if (ackAllowance a p).2 then 1 else (ackAllowance a p).1 + 1, false) := by
   unfold ackAllowance
   rw [TcpLayerTopDataRfcRx.withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
   dsimp only
-  split <;> simp_all
+  generalize List.foldl _ _ _ = credit
+  obtain ⟨count, sent⟩ := credit
+  cases x.replyWithheld <;> cases sent <;> rfl
 
 theorem tsState_isSome_snoc_tw (a : Agreed) (p : List Event) (x : Rx)
     (hps : (peerSyn p).isSome = true) (hs : (tsState a p).isSome = true) :
@@ -332,7 +336,7 @@ invariant gives. Each is an open item, named here and nowhere else:
 3. `ce_ignored`: the Rust sets ECN-Echo for a CE mark on a segment without ACK (dropped) or
    out of the window (RFC 3168 section 6.1.5), where the log takes no CE.
 4. `zero_window_ack`: a processed segment the zero-window allowance passes with no length
-   owes an ACK in the log, but the Go tail sets `ack_owed` only for a segment with length.
+   owes an ACK, unless the pacing withheld it.
 5. `ece_ecn_off`: no invariant says a row without ECN owes no ECN-Echo. -/
 structure TwStayOpen {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (inc : Inc Msg) (x : Rx) : Prop where
   probes_idle_off : x.d.action = .process → row.idle = conn.Idle.Off → row.probes_unanswered = 0#u8
@@ -341,7 +345,7 @@ structure TwStayOpen {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (inc : Inc Msg) (
       x.d.action = .process ∧ x.d.inWindow = false) →
     c'.ecn.ece_owed = true → eceOn (inc.proto ++ [.received x]) = true
   zero_window_ack : x.d.action = .process → x.d.verdict = .outsideWindow → x.seg.segLen = 0 →
-    c'.ack_owed = true
+    x.replyWithheld = false → c'.ack_owed = true
   ece_ecn_off : x.d.action = .process → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
 
 variable {M Bf Rn Rw Ow : Type}

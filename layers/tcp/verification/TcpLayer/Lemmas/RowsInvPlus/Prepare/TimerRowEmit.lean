@@ -536,8 +536,9 @@ theorem timer_row_emit_plus
   have hRec'' : RecordsInv deviceMtu laws s'' cs' := by
     have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
       rw [hStep.cs_nm]; simp
-    obtain ⟨recovery, reads, path, sack⟩ := (hRowsP.2 at_ row hStep.slot).last inc hlast
+    obtain ⟨recovery, reads, path, sack⟩ := (hRowsP.2.records at_ row hStep.slot).last inc hlast
     exact TcpLayerTopRowsInvPlus.recordsInv_after hStep hRowsP.2
+      (ends := fun _ => .of_four (hcore.hasFourTuple_iff.mpr ready0.live))
       ⟨hstepP.recovery_after recovery, hstepP.reads_after reads,
         TcpLayerTopTimersRowEmitInputs.rowPathCong_after_emit path hcore hpm_eq hcm_eq,
         TcpLayerTopTimersRowEmitInputs.rowSackCong_after_emit sack hcore (by

@@ -136,7 +136,9 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
   -- The receive tail, its text stage split over the FIN.
   obtain ⟨hreply, c3, c4, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, -, -, -,
     -, -, post0, -, hcase, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
       hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv h2cms
   obtain ⟨hc5s, -⟩ :=
@@ -150,10 +152,11 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
   obtain ⟨keep, hlen6, hst6⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.fin_tail_row (bufLaw laws) (runsLaw laws) hstate5 post0
       hcase edge5
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   have frame6 := keep.frame
   unfold TcpLayerTopCloseArriveTextSpec.TailFrame at frame6
   have k' : c'.reset = c2.reset ∧ c'.send = c2.send ∧ c'.retrans = c2.retrans ∧
@@ -412,14 +415,17 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     -- The receive tail.
     obtain ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, h5buf, -, -, -, post,
       hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf (by rw [hacc]; exact hgo))
+        (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
         edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes
         (by rw [hacc]; exact hgo) hrun h2.1 k2.2.2.2.2.2.2.2.2.2
-    have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-      rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-      · rw [received]
-      · rw [outside]
+    have hc' : c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes } :=
+      TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
     obtain ⟨hc5s, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
         (by rw [k2.2.2.2.2.2.2.2.2.2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b

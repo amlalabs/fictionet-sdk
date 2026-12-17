@@ -166,22 +166,20 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
   | listen clear _ _ synRcvd _ _ =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     exact absurd synRcvd hne_synr
-  | @close _ _ _ _ sb rb ea sa clear _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
+  | @close _ _ _ _ sb ea sa clear _ _ _ _ sendClear earlyClear sackedClear closeRow =>
     -- The second retry limit: the connection closes.
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨_, row', -, run, shape, -⟩ := TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM
       (TcpLayerRetransmitTimeout.aborted
-        (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) sb rb ea sa)
+        (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) sb ea sa)
     obtain rfl := Library.ok_inj (closeRow.symm.trans run)
     subst shape
     obtain ⟨rtx, hrtx, hrtx_st, -, -, hrtx_wf, -⟩ := ring_clear_spec lwB c.send_buffer hwf_tx
-    obtain ⟨rrx, hrrx, hrrx_st, -, -, hrrx_wf, -⟩ := ring_clear_spec lwB c.recv_buffer hwf_rx
     obtain rfl := Library.ok_inj (sendClear.symm.trans hrtx)
-    obtain rfl := Library.ok_inj (recvClear.symm.trans hrrx)
     rw [TcpEffect.runs_clear_eq] at earlyClear sackedClear
     obtain rfl := Library.ok_inj earlyClear
     obtain rfl := Library.ok_inj sackedClear
-    exact ⟨hrtx_wf, hrrx_wf, hrtx_st, hrrx_st, rfl, rfl, fun _ => rfl, Or.inl rfl, hrtt_cfg, hrtt_b,
+    exact ⟨hrtx_wf, hwf_rx, hrtx_st, rfl, rfl, rfl, fun _ => rfl, Or.inl rfl, hrtt_cfg, hrtt_b,
       rfl, rfl, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
   | waitingFirst clear _ _ hmu backoff =>
     -- Back off the RTO and rearm enabled idle deadlines.
@@ -470,10 +468,10 @@ theorem output_tick_spec {B E : Type}
     | true =>
       cases hfw2 : TcpEffect.isFinWait2Due c now with
       | true =>
-        obtain ⟨c', discard, frame, _⟩ := discard_and_close_spec (eR := eR) (eM := eM)
+        obtain ⟨c', discard, frame, _⟩ := flush_and_close_spec (eR := eR) (eM := eM)
           lwB (TcpEffect.tickOwedRow c now) hwf_tx hwf_rx
         exact ⟨c', TcpEffect.tick_of_run bR bM eR eM (.fin_wait_2_deleted htw_due hwake hfw2 discard),
-          frame.send_wf, frame.recv_wf, frame.send_storage, frame.recv_storage, frame.early_rows,
+          frame.send_wf, frame.recv_wf, frame.send_storage, congrArg ring.Ring.storage frame.recv_kept, frame.early_rows,
           frame.sacked_rows, by rw [frame.rtt_config]; exact hrtt_cfg,
           by rw [frame.rtt]; exact hrtt_b, frame.generation, frame.ends,
           (congrArg UScalar.val frame.now).trans hnow'v, Or.inl frame.state_closed⟩
@@ -488,7 +486,7 @@ theorem output_tick_spec {B E : Type}
           have htx1 := (hcl_t rfl).send_wf
           have hrx1 := (hcl_t rfl).recv_wf
           have htxst1 := (hcl_t rfl).send_storage
-          have hrxst1 := (hcl_t rfl).recv_storage
+          have hrxst1 := congrArg ring.Ring.storage (hcl_t rfl).recv_kept
           have he1 := (hcl_t rfl).early_rows
           have hs1 := (hcl_t rfl).sacked_rows
           have hrtt_c1 := (hcl_t rfl).rtt_config

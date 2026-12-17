@@ -99,6 +99,28 @@ theorem receiveDataOk_noProc (a a' : Agreed) {tr : List (Entry Message)}
   simpa only [rcvdData_noProc a a' h1, peerOctets_noProc a a' h1, acceptedBytes_noProc a a' h1]
     using this
 
+theorem allReceived_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    allReceived a tr ↔ allReceived a' tr := by
+  unfold allReceived; rw [rcvdData_noProc a a' h]
+
+theorem endsWith_noProc (a a' : Agreed) {p : List Event} (h : NoProc p) (e : CallError) :
+    endsWith a p e = endsWith a' p e := by
+  unfold endsWith
+  rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
+  refine exists_congr fun pe => and_congr_right fun hm => ?_
+  obtain ⟨q, ev⟩ := pe
+  simp only [sndState_agreed_noProc a a' q (noProc_mem_withPrefix h hm).1]
+
+theorem endReportOk_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr))
+    (e : CallError) : EndReportOk a tr e ↔ EndReportOk a' tr e := by
+  unfold EndReportOk
+  rw [allReceived_noProc a a' h, peerFinSeq_noProc a a' h, endsWith_noProc a a' h]
+
+theorem nothingLeft_noProc (a a' : Agreed) {tr : List (Entry Message)} (h : NoProc (proj tr)) :
+    NothingLeft a tr ↔ NothingLeft a' tr := by
+  unfold NothingLeft
+  simp only [allReceived_noProc a a' h, peerFinSeq_noProc a a' h, endsWith_noProc a a' h]
+
 theorem refusedOk_noProc (net : Network) (a a' : Agreed) {tr : List (Entry Message)}
     (reopened : Bool) (h : NoProc (proj tr)) (hR : RefusedOk net a tr reopened) :
     RefusedOk net a' tr reopened := by
@@ -107,8 +129,8 @@ theorem refusedOk_noProc (net : Network) (a a' : Agreed) {tr : List (Entry Messa
   obtain ⟨q, e⟩ := pe
   have h1 := (noProc_mem_prefixes h hm).1
   have := hR (q, e) hm
-  simpa only [connectionLive_noProc a a' h1, peerFinSeq_noProc a a' h1, rcvdData_noProc a a' h1]
-    using this
+  simpa only [connectionLive_noProc a a' h1, peerFinSeq_noProc a a' h1,
+    allReceived_noProc a a' h1, endReportOk_noProc a a' h1, nothingLeft_noProc a a' h1] using this
 
 theorem synRequiresOpenOk_noProc (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
     (h : NoProc (proj tr)) (hR : SynRequiresOpenOk a tr reopened) :

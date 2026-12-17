@@ -40,6 +40,7 @@ namespace TcpLayerTopFrame
 def Part.Same {Bf Rn : Type} : Part → conn.Conn Bf Rn → conn.Conn Bf Rn → Prop
   | .state, r, r' => r'.state = r.state
   | .orphaned, r, r' => r'.orphaned = r.orphaned
+  | .ended, r, r' => r'.incarnation.ended = r.incarnation.ended
   | .ends, r, r' => r'.ends = r.ends
   | .bound, r, r' => r'.bound = r.bound
   | .now, r, r' => r.now.val ≤ r'.now.val

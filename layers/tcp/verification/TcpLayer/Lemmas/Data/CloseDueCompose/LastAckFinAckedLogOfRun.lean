@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -255,9 +256,11 @@ theorem lastAck_finAckedLog_of_run
         (by have := (hwf0.connected h4t).una_le_next; have := (hwf0.connected h4t).next_le_max; omega)
         (hwf0.connected h4t).send_room.1 hmax_buf (hwf0.connected h4t).fin_sent }
   obtain ⟨ackState, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows0 hslot hst6 hrmi henv_tr
+    (Nat.lt_of_le_of_lt (rel.clock_inv.row_now_le i row hslot) rel.clock_inv.clock_lt_far)
   let row0 : conn.Conn Bf Rn := { row with now := now1 }
   have env0 : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row0 inc.agreed inc.proto ackState :=
     openEnv_now env hle
+      (by have := TcpLayerStepClock.callTime_lt_far now; have := rel.clock_inv.clock_lt_far; show now1.val < seq.FAR.val; omega)
   have hrmi0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row0 inc :=
     TcpLayerTopTimersTickRfc.rmi_now_bump hrmi hle
   -- Unpack `FinAckedRun` and get `final.state = .Closed` without requiring `quiet`
@@ -362,7 +365,8 @@ theorem lastAck_finAckedLog_of_run
     cases hrr
   obtain ⟨rsE, hlog⟩ := finAckedLog_of_recvOk config.receive_bytes key net0 dst0
     env0 hrmi0 state hiss_lt_una (Nat.le_trans huna_nxt hnxt_max) (span_of_room hflight) hev_inc hrecvx rfl
-    hsyn_a hnew hports htime hlocal hret (by simp [ChallengeArrivalOk, x, openRx])
+    hsyn_a hnew hports htime hlocal hret
+    (TcpLayerPacedLog.challenge_process env0.invalid_ack_sync env0.clock_far rfl config.receive_bytes key)
   exact ⟨x, rsE, rfl, rfl, rfl, rfl, hlog⟩
 
 end LastAckClosed

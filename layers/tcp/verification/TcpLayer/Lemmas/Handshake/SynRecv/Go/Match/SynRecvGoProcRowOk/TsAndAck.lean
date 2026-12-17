@@ -205,10 +205,11 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
   unfold TcpLayerTopCloseArriveFinTake.TailFrame at hfr
   have f6 : c6.recv.edge = c5.recv.edge ∧ c6.send_cold = c5.send_cold := by
     rw [hfr]; exact ⟨rfl, rfl⟩
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   -- `heard` keeps the timestamp fields.
   obtain ⟨c3', hc3', hc3eq, -⟩ := TcpLayerTopDataArriveAck.alive_heard_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -509,7 +510,10 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hact : x.d.action = .process) (hes : ∀ e ∈ es, ReactEntry e) :
+    (hph : phase inc.agreed inc.proto = .synReceived) (hxseg : x.seg = seg)
+    (hact : x.d.action = .process) (hacc : x.d.verdict = rxVerd c seg)
+    (hes : ∀ e ∈ es, ReactEntry e)
+    (hxp : x.d.throttled = rxReplyPaced c seg .process := by rfl) :
     Fld.ack_allowance_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) ∧
     Fld.ack_timer_unacked.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
@@ -528,10 +532,11 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, h5recv, -, -, -, -, -, -, -, ackT, hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot
       hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo hrun
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨-, -, -, -, h5ack, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -541,11 +546,20 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
   refine ⟨?_, ?_⟩
   · refine TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hm hft hnss
       (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
-      (TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es) rfl hact ?_
+      (TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es) rfl hact ?_ ?_
     rw [hc']
     change c6.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1
     rw [← h5recv]
     exact ackT.2.2.1
+    intro withheld
+    have paced := (TcpLayerTopHandshakeSynRecvGoTail.withheld_eq hxseg hact hacc hxp hverd).symm.trans withheld
+    have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0)
+      hverd hrfin hnoKept hbytes hgo hrun
+    exact ⟨(TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_reply state wf hlo hwnd hseg hrst hsyn hack
+        hverd hgo hrun (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> nofun)
+        (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> nofun)).2 paced,
+      synRecv_go_owed_ack_kept hph hact (Or.inr withheld)
+        (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)⟩
   · change HasFourTuple c'.state → c'.state ≠ .SynSent → c'.timers.ack ≠ seq.FAR →
       0 < c'.recv.unacknowledged.val
     intro _ _

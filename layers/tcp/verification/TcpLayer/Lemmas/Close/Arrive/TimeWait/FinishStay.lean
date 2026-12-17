@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -735,8 +736,13 @@ theorem finish_tw_stay
     simp only [es, List.mem_cons, List.mem_nil_iff, or_false] at member
     subst member
     rfl
-  have hPath' : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
-    pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs
+  have receiveEs : ∀ x ∈ es, x.receiveQuiet = true := by
+    intro ev member
+    simp only [es, List.mem_cons, List.mem_nil_iff, or_false] at member
+    subst member
+    rfl
+  have hPath' : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
+    pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs receiveEs
   -- `Kept`
   have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
@@ -800,7 +806,7 @@ theorem finish_tw_stay
     have haf_inc' := ack_and_fin_snoc_tw_stay (es := es)
       (hack_l nmId hrmi.in_names inc hinc_mem) (hlive_l i row inc hact) hrs hdone hxt
     refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_ hIcmp'
-      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) quietEs)
+      (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) quietEs receiveEs)
     · intro n hn c0 hc0
       by_cases hnn : n = nmId
       · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0
@@ -845,7 +851,7 @@ theorem finish_tw_stay
       rcases hstay.challenge_write with hsame | ⟨c0, hch0, _, hnow0, hwin, hcnt, hans⟩
       · exact Or.inl hsame
       · right
-        have hreads : TcpLayerTopRowReads.RowReads deviceMtu row inc := ((hold i row hslot).last inc hact.2.2.1).2.1
+        have hreads : TcpLayerTopRowReads.RowReads deviceMtu row inc := ((hold.records i row hslot).last inc hact.2.2.1).2.1
         obtain ⟨hw0, hc0⟩ := hreads.challenge_sync h4t
         have hch0' : c0.incarnation.challenge = row.incarnation.challenge := hch0
         have hw0' : c0.incarnation.challenge.window_ms.val ≤ c0.now.val := by

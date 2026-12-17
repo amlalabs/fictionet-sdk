@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Data.General.OpenBranch.GoReply
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -250,16 +251,19 @@ theorem receive_kept_fin_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
 #print axioms receive_kept_fin_hold
 
 /-- The end of `go_slice_recv_tail`'s run for either verdict: the text stage's row with the ACK
-owed and `owes` the tail set. -/
-theorem tail_any_frame {c6 c' : conn.Conn B E} {b : Bool}
+owed, the time of the last paced reply and `owes` the tail set. -/
+theorem tail_any_frame {c c6 c' : conn.Conn B E} {s : Segment} {b : Bool}
     (hin : b = true →
       (c6.state = .Closed → c' = c6) ∧
       (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }))
-    (hout : b = false → c' = { c6 with incarnation.ack_owed := true, owes := true }) :
-    c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+    (hout : b = false → TcpLayerGoReply.AnsweredOutside c s c6 c') :
+    c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } := by
   cases hb : b
-  · rw [hout hb]
+  · rw [(hout hb).row]
   · by_cases hcl : c6.state = .Closed
     · rw [(hin hb).1 hcl]
     · obtain ⟨u, -, h⟩ := (hin hb).2 hcl
@@ -359,7 +363,7 @@ theorem go_slice_keeps_no_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       · rw [(htailZ hA).2.2 hcl]
       · rw [(htail hA).2.1 hcl]
     · cases hA : isAcc
-      · rw [(htailZ hA).2.1 hcl]; rfl
+      · rw [((htailZ hA).2.1 hcl).1]; rfl
       · obtain ⟨u, -, h⟩ := (htail hA).2.2 hcl
         rw [h]; rfl
   rw [keptEq, none6]

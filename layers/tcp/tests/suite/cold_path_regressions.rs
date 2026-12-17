@@ -7606,6 +7606,27 @@ fn zero_length_ack_outside_a_zero_window_owes_ack() {
     let decoded = segment::decode(&send, &out[..len]).expect("valid ACK");
     assert_eq!(decoded.fields.flags, ACK);
     assert_eq!(decoded.fields.acknowledgment, wire(next));
+
+    // The next answer to a segment with no text comes 500 ms after it; its
+    // ACK field is read all the same, and text is answered every time.
+    let outside = wire(next).wrapping_add(1);
+    crate::common::row_send(&mut a, 0, b"abcd").expect("room");
+    assert!(crate::common::pull(&mut a, &mut out, 13).is_some());
+    let advance = build_seg(&net, 80, 19000, outside, wire(una + 4), ACK, 1024, &[]);
+    let probe = build_seg(&net, 80, 19000, wire(next), wire(una + 4), ACK, 1024, &[7]);
+    let mut answered = |segment: &[u8], now| {
+        // Each ACK offers the empty buffer's window: close it again.
+        a.rows[0].incarnation.recv.edge = next;
+        let _ = a.take(&net, segment, Syns::Taken, now);
+        assert_eq!(a.rows[0].incarnation.send.una, una + 4);
+        crate::common::pull(&mut a, &mut out, now).is_some()
+    };
+    for now in [13, 14, 511] {
+        assert!(!answered(&advance, now));
+    }
+    assert!(answered(&probe, 511) && answered(&probe, 511));
+    assert!(answered(&advance, 512));
+    assert!(!answered(&advance, 512));
 }
 
 #[test]

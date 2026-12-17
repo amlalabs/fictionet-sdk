@@ -137,6 +137,11 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     rw [hproto', TcpLayerTopDataRfcRx.rxs_snoc_received]
   have hle_self : le32 (UInt32.ofNat row.recv.next.val) (UInt32.ofNat row.recv.next.val) = true := by
     simp [le32]
+  have hkept_replies : x.replyWithheld = true →
+      owedReplies inc.agreed (inc.proto ++ [.received x]) = owedReplies inc.agreed inc.proto := by
+    intro held
+    rw [owedReplies_snoc_tw hph_sync, process_of_replyWithheld held]
+    simp [held]
   have hid : slotRecordId i c' = slotRecordId i row := by unfold slotRecordId; rw [hstay.generation]
   rw [hid] at hnm_in' ⊢
   refine TcpLayerTopFrame.rowMatchesInc_frame_extendLast hrmi (fun _ => hbounds)
@@ -146,7 +151,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         | exact absurd (by decide) hp
         | (show row.now.val ≤ c'.now.val; rw [hstay.now]; exact hnow_le)
         | (simp only [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer, hstay.state, htw,
-            hstay.ends, hstay.bound, hstay.listener_port, hstay.orphaned, hstay.agreed, hstay.recv, hstay.early, hstay.opened,
+            hstay.ends, hstay.bound, hstay.listener_port, hstay.orphaned, hstay.ended, hstay.agreed, hstay.recv, hstay.early, hstay.opened,
             hstay.reopen_from_tw, hstay.send_iss, hstay.send_una, hstay.send_next, hstay.send_max,
             hstay.send_fin, hstay.send_wl1, hstay.send_wl2, hstay.send_window, hstay.nagle,
             hstay.retrans, hstay.user_timeout_ms, hstay.keep_alive_ms, hstay.tos, hstay.hop_limit,
@@ -483,8 +488,8 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
       · simp only [List.mem_append, List.mem_singleton] at hr
         rcases hr with hr | rfl
         · exact hold hr
-        · have hv' : x.d.verdict = .outsideWindow := by simpa using hv
-          exact Or.inl (hnew (hstay.ack_owed_outside ha hv'))
+        · simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hv
+          exact Or.inl (hnew (hstay.ack_owed_outside ha hv.1 hv.2))
       · exact hold hr
   case path_room =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .path_room
@@ -551,17 +556,45 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     exact fun _ _ => by
         obtain ⟨k1, k2, k3⟩ := hrmi.ack_allowance_sync h4t hnsr
         rw [hag', hproto', ackAllowance_snoc_received, hstay.recv]
-        refine ⟨?_, fun h => by simp at h, fun _ => Or.inl (by dsimp only; split <;> omega)⟩
-        dsimp only
-        split
-        · next h => rw [k2 h]; simp
-        · omega
+        cases held : x.replyWithheld
+        · simp only [Bool.false_eq_true, ↓reduceIte]
+          refine ⟨?_, fun h => by simp at h, fun _ => Or.inl (by split <;> omega)⟩
+          split
+          · next h => rw [k2 h]; simp
+          · omega
+        · simp only [↓reduceIte]
+          refine ⟨k1, k2, fun owed => ?_⟩
+          have before : 0 < (ackAllowance inc.agreed inc.proto).1 ∨
+              (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
+              OfferOpens (bufLaw laws) row := by
+            rcases hstay.ack_owed_withheld held owed with old | armed
+            · exact k3 old
+            · exact Or.inl (Nat.lt_of_lt_of_le (hrmi.ack_timer_unacked h4t hnsr armed) k1)
+          rcases before with credit | reply | opens
+          · exact Or.inl credit
+          · refine Or.inr (Or.inl ?_)
+            rw [hkept_replies held]
+            exact reply
+          · refine Or.inr (Or.inr ?_)
+            unfold OfferOpens at opens ⊢
+            rw [hstay.recv, hstay.recv_buffer, hstay.agreed]
+            exact opens
   case ack_owed_read =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ack_owed_read
-    exact fun _ _ _ h0 _ => by
+    exact fun _ _ howedNow h0 hnoAck => by
         rw [hag', hproto'] at h0
-        have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
-        omega
+        cases held : x.replyWithheld
+        · have := ackAllowance_snoc_received_pos inc.agreed inc.proto x held
+          omega
+        · rw [ackAllowance_snoc_received, held] at h0
+          simp only [↓reduceIte] at h0
+          rw [hag', hproto', hkept_replies held] at hnoAck
+          rw [hent']
+          rcases hstay.ack_owed_withheld held howedNow with old | armed
+          · exact readSinceAck_append (by simp [AckSend]) (hrmi.ack_owed_read h4t hnsr old h0 hnoAck)
+          · have := hrmi.ack_timer_unacked h4t hnsr armed
+            have := (hrmi.ack_allowance_sync h4t hnsr).1
+            omega
   case ack_timer_unacked =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .ack_timer_unacked
     exact fun _ _ hne => by
@@ -781,6 +814,6 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ c' inc' .release_orphaned
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
     rw [TcpLayerLogReleased.releasedIn_of_entries_noUser hent'
-      (by intro e he t c h; subst h; simp at he), hstay.orphaned]
+      (by intro e he t c h; subst h; simp at he), hstay.orphaned, hstay.ended]
     exact hrmi.release_orphaned
 end TcpLayerTopCloseArriveTimeWait

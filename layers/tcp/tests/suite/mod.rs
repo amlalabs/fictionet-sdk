@@ -68,6 +68,7 @@ mod peer_fin_other_rtt;
 mod peerfin_zero_window_ce;
 mod r1_advice_reports_turned_on;
 mod r1_negative_advice;
+mod receive_after_end;
 mod receive_rfc_checks;
 mod recovery_round;
 mod recovery_round_fin_credit;

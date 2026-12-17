@@ -676,19 +676,27 @@ theorem arrive_text_untaken_twin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
 
 /-- The receive tail after the text stage leaves the receive variables: the processed row `c'` is
 the text stage's `c6` up to `owes` and the ACK owed (`aogw_go_tail_any`). -/
-theorem go_tail_recv {c6 c' : conn.Conn B E} {isAcc : Bool} {reply : arrive.Reply}
+theorem go_tail_recv {c6 c' : conn.Conn B E} {isAcc : Bool} {L : U64} {reply : arrive.Reply}
     (htail : isAcc = true → reply = .None ∧ (c6.state = .Closed → c' = c6) ∧
       (c6.state ≠ .Closed → ∃ u, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }))
     (htailZ : isAcc = false → reply = .None ∧
-      (c6.state ≠ .Closed → c' = { c6 with incarnation.ack_owed := true, owes := true }) ∧
+      (c6.state ≠ .Closed →
+        c' = { c6 with
+          incarnation.ack_owed := c'.incarnation.ack_owed
+          incarnation.recv_cold.invalid_ack_at := TcpLayerReplyPaced.replyStamp false L c6
+          owes := c'.owes } ∧
+        (c6.incarnation.ack_owed = true → c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+        (TcpLayerReplyPaced.replyPaced false L c6 = false →
+          c'.incarnation.ack_owed = true ∧ c'.owes = true) ∧
+        (c'.incarnation.ack_owed = true → c'.owes = true)) ∧
       (c6.state = .Closed → c' = c6)) :
     c'.recv = c6.recv := by
   cases isAcc
   · obtain ⟨-, h1, h2⟩ := htailZ rfl
     by_cases hc : c6.state = .Closed
     · rw [h2 hc]
-    · rw [h1 hc]
+    · rw [(h1 hc).1]
   · obtain ⟨-, h1, h2⟩ := htail rfl
     by_cases hc : c6.state = .Closed
     · rw [h1 hc]

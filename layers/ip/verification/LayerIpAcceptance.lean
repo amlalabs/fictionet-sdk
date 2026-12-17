@@ -1,6 +1,6 @@
 import RfcAcceptance
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
-import IpLayer.Top.Rfc.Reasm6Delivers
+import IpLayer.Top.Rfc.AcquisitionCompletionMeets
 import LayerIpAcceptance.HostFixture
 import LayerIpAcceptance.SendFixture
 import LayerIpAcceptanceRoutes
@@ -9,7 +9,7 @@ import LayerIpAcceptanceReassembly
 /-! # RFC acceptance: the whole IP layer
 
 The ECN fragment-combination check (`IpLayerReassemble.ecn_rfc`) and the
-whole-host IP layer check (`IpLayerTop.ip_meets_rfc`, `#stack_shape`, and
+whole-host IP layer check (`IpLayerTop.ip_meets_rfc_with_acquisition`, `#stack_shape`, and
 `#stack_shape_report`). Routing/send checks live in `LayerIpAcceptanceRoutes`
 and reassembly delivery checks in `LayerIpAcceptanceReassembly`. -/
 
@@ -33,7 +33,7 @@ namespace IpLayerAcceptance
     decide)
   (pin := 11064355756790669552)
 
-/-! ## Whole-host IP layer acceptance (`IpLayerTop.ip_meets_rfc`)
+/-! ## Whole-host IP layer acceptance (`IpLayerTop.ip_meets_rfc_with_acquisition`)
 
 Concrete slice-backed memory witness (`mtu = 1280`, `hop_limit = 64`,
 `192.0.2.1/24`, `2001:db8::1/64`, 2-slot × 1280-byte ICMP queue, 0 reassembly
@@ -55,7 +55,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
     · exact ih e h1
     · exact ⟨_, _, hstep⟩
 
-#rfc_acceptance IpLayerTop.ip_meets_rfc
+#rfc_acceptance IpLayerTop.ip_meets_rfc_with_acquisition
   (witness :=
     let s₀ := Classical.choose ip_starts_net_default
     let hs₀ := Classical.choose_spec ip_starts_net_default
@@ -138,13 +138,14 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
         have habv := hk.above
         rw [List.nil_append] at habv
         have hmem_a : FictionetSpec.Ip.Host.Whole.FromTransport.send req ∈
-            Machines.Calls.tookAbove RfcFormIpReading.ipReading []
+            Machines.Calls.tookAbove RfcFormIpReading.ipReadingWithCompletion []
               ([] ++ [.above (.unit testRq (zeroBuf.val.drop (20#usize).val)),
                 .down (.unit
                   { next_hop := .V4 (core.num.U32.to_be_bytes 3221225986#u32), bytes := 28#u32, tos := 0#u8 }
                   (Machines.Calls.pad (0#usize).val zeroBuf.val))]) :=
-          habv ▸ List.mem_flatMap.mpr ⟨_, he_in, by simp [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps]⟩
-        simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading] at hmem_a
+          habv ▸ List.mem_flatMap.mpr ⟨_, he_in, by
+            simp [RfcFormIpReading.ipRfcWithCompletion, FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps]⟩
+        simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReadingWithCompletion, RfcFormIpReading.ipReading] at hmem_a
         have hv6_t : req.ipv6 = true := hstep.1
         rw [hmem_a] at hv6_t
         simp [RfcFormIpReading.ipSendOf, testRq] at hv6_t
@@ -164,7 +165,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 11444424534309294287)
+  (pin := 18422157942721290611)
 
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
@@ -308,7 +309,7 @@ end IpLayerAcceptance
 /-! The shape of the top theorem (`#stack_shape`): accepted. -/
 
 /--
-info: #stack_shape IpLayerTop.ip_meets_rfc: accepted
+info: #stack_shape IpLayerTop.ip_meets_rfc_with_acquisition: accepted
 constructor: start, fictionet_layer_ip.Ip.build on [mem, config, limits, arenas, addrs4, addrs6, groups4, groups6] builds s₀
 form: Machines.Calls.MeetsRfc
 storage: hA4, Machines.Storage.SliceLawful
@@ -324,10 +325,10 @@ storage: hP6, Machines.Storage.SliceLawful
 starts: IpLayerAcceptance.ip_starts_net_default
 -/
 #guard_msgs in
-#stack_shape IpLayerTop.ip_meets_rfc (starts := IpLayerAcceptance.ip_starts_net_default)
+#stack_shape IpLayerTop.ip_meets_rfc_with_acquisition (starts := IpLayerAcceptance.ip_starts_net_default)
 
 /-! The report of checks C5, C6, C7 and of the readings' configuration (B3, E):
 `#stack_shape_report` (`RfcAcceptance.lean`, "The shape report").
 Report only: it prints what it reads and fails no build, so it has no
 `#guard_msgs`. -/
-#stack_shape_report IpLayerTop.ip_meets_rfc
+#stack_shape_report IpLayerTop.ip_meets_rfc_with_acquisition

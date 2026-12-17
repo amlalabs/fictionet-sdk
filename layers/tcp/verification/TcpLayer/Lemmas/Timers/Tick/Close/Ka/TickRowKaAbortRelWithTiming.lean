@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Effect.Tcp.TickRowForTake
@@ -66,6 +67,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopTimersTickCloseRecords
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTickRowForTake
@@ -144,7 +146,7 @@ theorem tick_row_ka_abort_rel_with_timing
       RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       DueInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      ClosedRecords laws (raiseFlags row1 { s with rows := back (some row1) }) at_ row cs cs' ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
   have hidle_exact :
@@ -615,7 +617,7 @@ theorem tick_row_ka_abort_rel_with_timing
   have hends1 : row1.ends = row.ends := by rw [hrow]
   have hid : slotRecordId at_ row1 = nm := by simp only [nm, slotRecordId, hgen1]
   have hslot1 : SlotInv laws config key cookieKey deviceMtu cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row1 := by
-    refine slotInv_after_discard (now := now)
+    refine slotInv_after_discard (now := now) (ended := some .ConnectionTimedOut)
       (reports := { row.reports with close := .Aborted, pending := true }) row1.reset hS hft ?_ ?_
     · conv_lhs => rw [hrow]
       rw [hclose_rep, ← hrs0, conn.ReopenState.NONE_eq]
@@ -859,7 +861,18 @@ theorem tick_row_ka_abort_rel_with_timing
   exact ⟨es, after,
     TcpLayerTopTimersTickShared.at_of_time_list _ (fun e he => (htime e he).trans (congrArg Option.some (congrArg UScalar.val hnow))),
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩,
-    hgen1, hends1, hst, cs', foundReads, foundRows, foundNotBefore, foundDue, other,
+    hgen1, hends1, hst, cs', foundReads, foundRows, foundNotBefore, foundDue,
+    ⟨other, fun r present => by
+      rcases (hcases at_ r).1 present with ⟨_, same⟩ | ⟨moved, _⟩
+      swap
+      · exact (moved rfl).elim
+      rw [same, hid, hcs'_nm]
+      exact TcpLayerTopCloseRowEnd.rowEnd_of_slot_deleted (es := E) (cause := .abort)
+        (p := inc.proto ++ [.sent tx]) hR hRows hslot hlive hcs hrmi rfl hent'
+        (TcpLayerTopCloseRowEnd.ended_snoc_sent hrmi.not_ended hrmi.not_awaiting_rst)
+        (by rw [hproto', List.append_assoc]; rfl) (by rw [hprojE]; simp) rfl (by simp [E])
+        (by simp [E, Entry.discards]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) hgen1
+        (by decide) (by decide) (by rw [hrow]; exact ⟨_, rfl, Or.inl rfl⟩)⟩,
     honTime after.clock_inv after.host_queue foundRows⟩
 
 #print axioms tick_row_ka_abort_rel_with_timing

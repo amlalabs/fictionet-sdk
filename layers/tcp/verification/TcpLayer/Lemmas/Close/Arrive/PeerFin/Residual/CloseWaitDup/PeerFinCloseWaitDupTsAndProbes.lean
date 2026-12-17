@@ -132,8 +132,13 @@ theorem peerFin_closeWait_dup_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Na
       exact Or.inl hr
     · obtain ⟨-, -, -, howed⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside
         inc.agreed inc.proto x hact hv env.phase hmatch0.not_ended
-      rw [howed, List.mem_append, List.mem_singleton, hrn] at hr
-      exact hr
+      rw [howed, List.mem_append] at hr
+      refine hr.imp_right fun added => ?_
+      cases held : x.replyWithheld
+      · rw [held] at added
+        exact (List.mem_singleton.mp added).trans (by rw [hrn])
+      · rw [held] at added
+        cases added
   rcases hr0 with hr | rfl
   · rcases hmatch0.owed_sync hft r hr with ⟨n, rfl, _, hle, hle2⟩ | ⟨rfl, _, hsendA⟩ | ⟨rfl, hsyn⟩
     · exact Or.inl ⟨n, rfl, hack_owed', by rw [hnext']; exact hle, by rw [hnext', hedge']; exact hle2⟩

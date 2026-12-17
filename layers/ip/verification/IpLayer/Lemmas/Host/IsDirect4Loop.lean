@@ -81,7 +81,6 @@ structure ConfigOk
   mtu_le : c.mtu.val ≤ 65535
   hop_limit_pos : 0 < c.hop_limit.val
   reassembly_timeout_pos : 0 < c.reassembly_timeout_ms.val
-  any_ip_off : c.any_ip = false
   /-- Every IPv4 address is a valid unicast address of its subnet. -/
   addrs4_ok : ∀ e ∈ e4, Addr4Ok e4 e
   /-- Every IPv6 address is a valid unicast address. -/
@@ -637,6 +636,40 @@ def isDirect4Loop (src dst : U32) (matchedSrc : Bool) : List Cidr4 → Bool
       then true
       else isDirect4Loop src dst true rest
     else isDirect4Loop src dst false rest
+
+theorem isDirect4Loop_eq (src dst : U32) :
+    ∀ (l : List Cidr4) (matched : Bool),
+      isDirect4Loop src dst matched l =
+        (l.any (fun e => decide (e.«prefix».val < 31) && decide (directed e = dst.bv)) ||
+          (!matched &&
+            match l.find? (fun e => decide (e.address = src)) with
+            | some e => decide ((e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val))
+            | none => false)) := by
+  intro l
+  induction l with
+  | nil => intro m; simp [isDirect4Loop]
+  | cons e rest ih =>
+    intro matched
+    unfold isDirect4Loop
+    simp only [List.any_cons, List.find?_cons]
+    by_cases hbc : decide (e.«prefix».val < 31) && decide (directed e = dst.bv)
+    · simp [hbc]
+    · simp only [hbc, Bool.false_eq_true, ↓reduceIte, Bool.false_or]
+      cases matched with
+      | true =>
+        simp only [↓reduceIte, Bool.not_true, Bool.false_and, Bool.or_false]
+        simpa using ih true
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
+        by_cases hsrc : e.address = src
+        · simp only [hsrc, ↓reduceIte, decide_true]
+          by_cases hsame : (e.address.bv &&& maskOf e.«prefix».val) = (dst.bv &&& maskOf e.«prefix».val)
+          · rw [hsrc] at hsame; simp [hsame]
+          · rw [hsrc] at hsame
+            simp only [hsame, ↓reduceIte, decide_false, Bool.or_false]
+            simpa using ih true
+        · simp only [hsrc, ↓reduceIte, decide_false]
+          simpa using ih false
 
 theorem is_direct4_loop_spec (len : Usize) (src dst : U32) (s : Slice Cidr4)
     (hle : len.val ≤ s.length) :

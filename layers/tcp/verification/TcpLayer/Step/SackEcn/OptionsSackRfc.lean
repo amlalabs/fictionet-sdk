@@ -232,14 +232,14 @@ theorem retransmit_timeout_clears_sack_rfc
       (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM
         (TcpLayerRetransmitTimeout.retransmitCancelled c)))
     exact Or.inl ⟨synRcvd, TcpLayerArrive.passive_back_to_listen_state iR iM eR eM _ _ listen⟩
-  | close clear _ _ _ _ sendClear recvClear earlyClear sackedClear closeRow =>
+  | close clear _ _ _ _ sendClear earlyClear sackedClear closeRow =>
     obtain rfl := Library.ok_inj
       (clear.symm.trans (TcpLayerTopTimersTickRto.clearLimitedTransmit_run iR iM eR eM
         (TcpLayerRetransmitTimeout.retransmitCancelled c)))
     have marks := TcpLayerRtoOutcomes.aborted_marks iR iM eR eM
       (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit
         (TcpLayerRetransmitTimeout.retransmitCancelled c)))
-      c' sendClear recvClear earlyClear sackedClear closeRow
+      c' sendClear earlyClear sackedClear closeRow
     exact Or.inr (Or.inl ⟨marks.sacked_empty, Or.inl ⟨marks.closed, marks.aborted⟩⟩)
   | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := Library.ok_inj

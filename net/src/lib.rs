@@ -7,12 +7,9 @@
 //! shape of smoltcp and lwIP. The [`net`] module says how to use it, with
 //! an echo server, and [`porting`] maps smoltcp's and lwIP's calls to it.
 //!
-//! Underneath it, an [`iface::Interface`] runs the stack on a [`phy::Device`]; a
-//! [`iface::SocketSet`] holds a TCP table and a UDP table on memory the
-//! caller hands in once, as typed arenas whose lengths
-//! [`iface::socket_layout`] computes from the limits the caller sets.
-//! Underneath are four layers, each its own crate: link, IP, TCP and UDP
-//! (`fictionet_layer_*`), joined by the stack's poll.
+//! A `Net` lends neither its interface nor its sockets: every call goes
+//! through it. Underneath are four layers, each its own crate: link, IP, TCP
+//! and UDP (`fictionet_layer_*`), joined by the stack's poll.
 //!
 //! # Example
 //!
@@ -42,9 +39,7 @@
 //!     let limits = Limits::new().tcp(3, 4096, 4096);
 //!     let mut net = Net::builder(config).limits(limits).build(&mut device, Instant::ZERO)?;
 //!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
-//!     net.iface_mut().update_ip_addrs(|a| {
-//!         let _ = a.push(address);
-//!     })?;
+//!     net.set_ip_addrs(&[address])?;
 //!
 //!     let mut listener = net.listen(7)?;
 //!     let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
@@ -74,146 +69,6 @@
 //! }
 //! ```
 //!
-//! # The interface and the socket set without `Net`
-//!
-//! The interface and the socket set on their own: two interfaces connected
-//! in memory, with a TCP server on one and a
-//! client on the other. You own every buffer, the clock and the random
-//! values: `poll` takes the current time, and [`iface::Config::new`]
-//! takes the secret random values, one for each use. Read each from your
-//! system's secure random source; the fixed values here only keep the
-//! example short.
-//!
-//! ```
-//! use std::cell::RefCell;
-//! use std::collections::VecDeque;
-//! use std::rc::Rc;
-//!
-//! use fictionet_net::iface::{
-//!     Config, DadSource, DhcpSource, DnsSource, Interface, IsnKey, LinkSources, NdSource,
-//!     PortSource, SocketArenas, SocketConfig, TcpEntry, UdpEntry, UdpPortSource, socket_layout,
-//!     socket_set, tcp_row, udp_row,
-//! };
-//! use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-//! use fictionet_net::time::Instant;
-//! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-//!
-//! // A device is a queue of frames each way. Here the frames are IP
-//! // packets passed in memory. The device lends the interface the bytes
-//! // of one frame at a time: one received, or one to fill and send.
-//! type Queue = Rc<RefCell<VecDeque<Vec<u8>>>>;
-//! struct Link { rx: Queue, tx: Queue, frame: Vec<u8> }
-//! impl Device for Link {
-//!     fn receive(&mut self, _: Instant) -> Option<&[u8]> {
-//!         self.frame = self.rx.borrow_mut().pop_front()?;
-//!         Some(&self.frame)
-//!     }
-//!     fn release(&mut self) {}
-//!     fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
-//!         self.frame = vec![0; len];
-//!         Some(&mut self.frame)
-//!     }
-//!     fn send(&mut self) {
-//!         let frame = std::mem::take(&mut self.frame);
-//!         self.tx.borrow_mut().push_back(frame);
-//!     }
-//!     fn capabilities(&self) -> DeviceCapabilities {
-//!         DeviceCapabilities { medium: Medium::Ip, max_transmission_unit: 1500, loopback: false }
-//!     }
-//! }
-//!
-//! fn interface(device: &mut Link, host: u8) -> Interface {
-//!     let secret = |use_: u8| [host ^ use_; 32]; // Use real randomness.
-//!     let config = Config::new(
-//!         HardwareAddress::Ip,
-//!         IsnKey::new(secret(1)),
-//!         PortSource::new(secret(2)),
-//!         LinkSources { nd: NdSource::new(secret(3)), dad: DadSource::new(secret(6)) },
-//!         DhcpSource::new(secret(4)),
-//!         DnsSource::new(secret(5)),
-//!     );
-//!     let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
-//!     iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap()).unwrap()).unwrap();
-//!     iface
-//! }
-//!
-//! // The limits, chosen at run time, and the memory they need.
-//! let tcp = fictionet_layer_tcp::Config {
-//!     connections: 1, receive_bytes: 4096, send_bytes: 4096,
-//!     runs: 4, early_runs: 4, resets: 4,
-//! };
-//! let udp = fictionet_layer_udp::Config { sockets: 0, entries: 1, payload_bytes: 1500 };
-//! let cfg = |id| SocketConfig { id, tcp, udp };
-//! let need = socket_layout(&cfg(0)).unwrap();
-//! struct Memory<'a> {
-//!     rows: Vec<fictionet_net::iface::TcpRow<'a>>, entries: Vec<TcpEntry>, bytes: Vec<u8>,
-//!     runs: Vec<fictionet_layer_tcp::Run>, owed: Vec<fictionet_layer_tcp::Owed>,
-//!     udp_rows: Vec<fictionet_net::iface::UdpRow<'a>>, udp_entries: Vec<UdpEntry>,
-//!     meta: Vec<fictionet_layer_udp::Meta>, udp_bytes: Vec<u8>,
-//! }
-//! let memory = || Memory {
-//!     rows: (0..need.tcp_rows).map(|_| tcp_row()).collect(),
-//!     entries: vec![TcpEntry::EMPTY; need.tcp_entries],
-//!     bytes: vec![0; need.tcp_bytes],
-//!     runs: vec![fictionet_layer_tcp::Run::EMPTY; need.tcp_runs],
-//!     owed: vec![fictionet_layer_tcp::NO_RESET; need.tcp_owed],
-//!     udp_rows: (0..need.udp_rows).map(|_| udp_row()).collect(),
-//!     udp_entries: vec![UdpEntry::EMPTY; need.udp_entries],
-//!     meta: vec![fictionet_layer_udp::Meta::EMPTY; need.udp_meta],
-//!     udp_bytes: vec![0; need.udp_bytes],
-//! };
-//! // The set borrows its memory for its whole life: `'a` on both.
-//! fn arenas<'a>(m: &'a mut Memory<'a>) -> SocketArenas<'a> {
-//!     SocketArenas {
-//!         tcp_rows: &mut m.rows, tcp_entries: &mut m.entries, tcp_bytes: &mut m.bytes,
-//!         tcp_runs: &mut m.runs, tcp_owed: &mut m.owed, udp_rows: &mut m.udp_rows,
-//!         udp_entries: &mut m.udp_entries, udp_meta: &mut m.meta, udp_bytes: &mut m.udp_bytes,
-//!     }
-//! }
-//!
-//! let (ab, ba): (Queue, Queue) = Default::default();
-//! let mut a = Link { rx: ba.clone(), tx: ab.clone(), frame: Vec::new() };
-//! let mut b = Link { rx: ab, tx: ba, frame: Vec::new() };
-//! let mut client_iface = interface(&mut a, 1);
-//! let mut server_iface = interface(&mut b, 2);
-//!
-//! let (mut client_memory, mut server_memory) = (memory(), memory());
-//! let mut server_sockets = socket_set(
-//!     &cfg(1), arenas(&mut server_memory), &server_iface, UdpPortSource::new([7; 32]),
-//! ).unwrap();
-//! let mut client_sockets = socket_set(
-//!     &cfg(2), arenas(&mut client_memory), &client_iface, UdpPortSource::new([8; 32]),
-//! ).unwrap();
-//!
-//! let server = server_sockets.add_tcp().unwrap();
-//! server_sockets.tcp_mut().listen(server, 80.into()).unwrap();
-//! let client = client_sockets.add_tcp().unwrap();
-//! let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
-//! client_sockets
-//!     .tcp_mut()
-//!     .connect(client, client_iface.context(), remote.into(), 0.into())
-//!     .unwrap();
-//!
-//! let (mut sent, mut received) = (false, Vec::new());
-//! for ms in 0..1000 {
-//!     let now = Instant::from_millis(ms);
-//!     client_iface.poll(now, &mut a, &mut client_sockets);
-//!     server_iface.poll(now, &mut b, &mut server_sockets);
-//!     let c = client_sockets.tcp_mut();
-//!     if c.status(client).unwrap().may_send && !sent {
-//!         sent = c.send_slice(client, b"hello") == Ok(5);
-//!     }
-//!     let mut buf = [0; 16];
-//!     if let Ok(n) = server_sockets.tcp_mut().recv_slice(server, &mut buf) {
-//!         received.extend_from_slice(&buf[..n]);
-//!     }
-//!     if received == b"hello" {
-//!         break;
-//!     }
-//! }
-//! assert_eq!(received, b"hello");
-//! ```
-
 //! # Joining layers
 //!
 //! The layers join only in an order that works, and the compiler rejects
@@ -298,11 +153,15 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+#[cfg(doctest)]
+mod closed;
 pub mod iface;
 pub mod net;
 pub mod phy;
 #[doc = include_str!("../docs/porting.md")]
 pub mod porting {}
+#[cfg(all(test, feature = "std"))]
+mod set_tests;
 pub mod socket;
 pub mod time;
 pub mod wire;

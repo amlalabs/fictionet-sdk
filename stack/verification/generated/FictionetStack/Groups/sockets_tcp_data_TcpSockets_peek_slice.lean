@@ -9,7 +9,7 @@ public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
 public import FictionetStack.Groups.sockets_tcp_RecvError
 public import FictionetStack.Groups.sockets_tcp_calls_copy_prefix
 public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
-public import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
+public import FictionetStack.Groups.sockets_tcp_data_recv_error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

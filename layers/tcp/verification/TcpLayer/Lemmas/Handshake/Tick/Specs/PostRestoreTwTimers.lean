@@ -237,7 +237,7 @@ theorem idle_due_syn_spec {B E : Type}
             incarnation.send := { c.send with fin := .None },
             incarnation.retrans.first_handoff := .None,
             send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-            recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+            incarnation.ended := some .ConnectionTimedOut,
             early := { c.early with len := 0#usize, dropped := 0#u64 },
             incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
             incarnation.tw_at_far := false,
@@ -285,7 +285,7 @@ theorem idle_due_syn_spec {B E : Type}
     exact Iff.rfl
   by_cases hut : UtDueSyn c now
   · refine ⟨true, _, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
-      (.close hel (TcpLayerTier1.reached_eq_ne_far _ _) (TcpLayerTier1.reached_eq_ne_far _ _) (dueIff.mpr hut) notAnswered rfl rfl rfl rfl ?_),
+      (.close hel (TcpLayerTier1.reached_eq_ne_far _ _) (TcpLayerTier1.reached_eq_ne_far _ _) (dueIff.mpr hut) notAnswered rfl rfl rfl ?_),
       fun _ => ⟨rfl, { from_tw := false, prev_max := seq.CYCLE }, rfl, rfl, rfl⟩,
       fun hn => absurd hut hn⟩
     have hrst' : c.reset = conn.Reset.None := hrst

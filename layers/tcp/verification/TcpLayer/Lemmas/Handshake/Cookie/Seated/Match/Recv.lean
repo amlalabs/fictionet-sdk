@@ -165,7 +165,7 @@ theorem seat_ack_allowance_sync (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ack_allowance_sync := by
   intro _ _
   have hal : ackAllowance (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto = (1, false) := by
-    rw [h.op.proto]; exact ackAllowance_rs a h.op.shape
+    rw [h.op.proto]; exact ackAllowance_rs a h.op.shape h.op.synAccepted
   rw [hal]
   refine ⟨?_, fun hf => absurd hf (by decide), fun _ => Or.inl (by decide)⟩
   show accepted.recv.unacknowledged.val ≤ 1
@@ -175,7 +175,7 @@ theorem seat_ack_owed_read (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ack_owed_read := by
   intro _ _ _ hz
   have hal : ackAllowance (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto = (1, false) := by
-    rw [h.op.proto]; exact ackAllowance_rs a h.op.shape
+    rw [h.op.proto]; exact ackAllowance_rs a h.op.shape h.op.synAccepted
   rw [hal] at hz; cases hz
 
 theorem seat_ack_timer_unacked (h : SEAT) :

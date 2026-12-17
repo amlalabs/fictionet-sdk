@@ -83,9 +83,11 @@ theorem recordsInv_of_slotUpdate {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
     (hslot : SlotSome mem s at_ row)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hnew : LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
+      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row')))
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by row_end_kept) :
     RecordsInv deviceMtu laws s' cs' :=
-  recordsInv_step hold hup.count hup.other cs'_other hslot hup.at_row hnew
+  recordsInv_step hold hup.count hup.other cs'_other hslot hup.at_row hnew ends
 
 /-- `recordsInv_step` over a `TickFrame` and the slot's row after it. -/
 theorem recordsInv_of_tickFrame {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -94,10 +96,12 @@ theorem recordsInv_of_tickFrame {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Lis
     (hslot : SlotSome mem s at_ row) (slot' : SlotSome mem s' at_ row')
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hnew : LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
+      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row')))
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by row_end_kept) :
     RecordsInv deviceMtu laws s' cs' := by
   obtain ⟨_, _, _, at_row⟩ := slot'
-  exact recordsInv_step hold frame.count frame.other cs'_other hslot at_row hnew
+  exact recordsInv_step hold frame.count frame.other cs'_other hslot at_row hnew ends
 
 /-- The same generation names the same record. -/
 theorem recordId_of_generation {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -125,14 +129,18 @@ theorem lift_update_same_last {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       exact read.of_frame rfl rfl rfl rfl)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by
-      retry_kept) :
+      retry_kept)
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs (slotRecordId at_ row)) := by row_end_kept) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l := by
   obtain ⟨rel, rows, notBefore, due⟩ := H
-  refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_⟩, notBefore, due⟩
-  intro old
-  rw [recordId_of_generation hgen]
-  exact old.of_kept hnew arming retry
+  refine ⟨rel, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot (fun _ _ => rfl) ?_ ?_⟩, notBefore, due⟩
+  · intro old
+    rw [recordId_of_generation hgen]
+    exact old.of_kept hnew arming retry
+  · rw [recordId_of_generation hgen]
+    exact ends
 
 theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -149,10 +157,12 @@ theorem lift_update_same {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
       exact read.of_frame rfl rfl rfl rfl)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by
-      retry_kept) :
+      retry_kept)
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs (slotRecordId at_ row)) := by row_end_kept) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l :=
-  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) arming retry
+  lift_update_same_last H hrec hslot hup hgen (fun inc _ => hnew inc) arming retry ends
 
 /-! ## One slot rewritten, its record's logs grown -/
 
@@ -169,13 +179,15 @@ theorem lift_update_records {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (hslot : SlotSome mem s at_ row)
     (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
     (hnew : LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
+      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row')))
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by row_end_kept) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l' h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧
       DueInv deviceMtu mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨rel, reads, rows, notBefore, due, off⟩ := H
-  exact ⟨rel, reads, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot off hnew⟩, notBefore, due, off⟩
+  exact ⟨rel, reads, ⟨rows, recordsInv_of_slotUpdate hrec hup hslot off hnew ends⟩, notBefore, due, off⟩
 
 /-- **Carried Frame B** (`rel_of_slot_update_log`). Call the plain theorem with
 `recordsFit := fun cs' => fit cs' ∧ LastRecords (runsLaw laws) row' (cs' (slotRecordId at_ row'))`:
@@ -195,7 +207,9 @@ theorem rel_of_slot_update_log_plus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
         (fit cs' ∧ LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row'))))
     (hrec : RecordsInv deviceMtu laws s cs)
     (hslot : SlotSome mem s at_ row)
-    (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row') :
+    (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
+    (ends : ∀ cs', fit cs' → RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by intro _ _; row_end_kept) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
@@ -206,7 +220,7 @@ theorem rel_of_slot_update_log_plus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧ fit cs' := by
   obtain ⟨rel, cs', reads, rows, notBefore, due, off, fitted, last⟩ := H
   exact ⟨rel, cs', reads,
-    ⟨rows, recordsInv_of_slotUpdate hrec hup hslot off (fun _ => last)⟩, notBefore, due, off,
+    ⟨rows, recordsInv_of_slotUpdate hrec hup hslot off (fun _ => last) (ends cs' fitted)⟩, notBefore, due, off,
     fitted⟩
 
 /-! ## The calm tick -/
@@ -223,14 +237,18 @@ theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     (hrec : RecordsInv deviceMtu laws s cs)
     (hslot : SlotSome mem s at_ row)
     (hnew : ∀ row', SlotSome mem s' at_ row' → LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords deviceMtu (runsLaw laws) row' (cs (slotRecordId at_ row'))) :
+      LastRecords deviceMtu (runsLaw laws) row' (cs (slotRecordId at_ row')))
+    (ends : ∀ row', SlotSome mem s' at_ row' →
+      RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs (slotRecordId at_ row'))) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l := by
   obtain ⟨out, rel, rows, notBefore, due⟩ := H
   obtain ⟨_, _, _, _, frame, _, row', slot', _⟩ := id out
   exact ⟨out, rel,
-    ⟨rows, recordsInv_of_tickFrame hrec frame hslot slot' (fun _ _ => rfl) (hnew row' slot')⟩,
+    ⟨rows, recordsInv_of_tickFrame hrec frame hslot slot' (fun _ _ => rfl) (hnew row' slot')
+      (ends row' slot')⟩,
     notBefore, due⟩
 
 /-! ## Row observation -/

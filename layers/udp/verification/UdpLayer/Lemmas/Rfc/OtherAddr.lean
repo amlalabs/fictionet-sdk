@@ -26,13 +26,27 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
   (refM : core.convert.AsRef M (Slice Meta)) (refP : core.convert.AsRef P (Slice U8)) (rowsI : fictionet_core.layer.Rows R (Socket M P))
 
 /-- A datagram from `l` to `r` goes from one of `ad`'s addresses, of the
-remote's family, never `0`. -/
+remote's family, never `0`: one of its lists, or any that is not a group
+address when `ad` has `any_ip` on. -/
 def OtherAddr (ad : UdpEffect.AddressLists) :
     fictionet_core.addresses.Address → fictionet_core.addresses.Address → Prop
-  | .V4 u, .V4 _ => core.num.U32.from_be_bytes u ≠ 0#u32 ∧ core.num.U32.from_be_bytes u ∈ ad.v4.val
+  | .V4 u, .V4 _ => core.num.U32.from_be_bytes u ≠ 0#u32 ∧
+      (core.num.U32.from_be_bytes u ∈ ad.v4.val ∨
+        ad.any_ip = true ∧ UdpEffect.isGroup4 (core.num.U32.from_be_bytes u) = false)
   | .V6 u, .V6 _ =>
-      core.num.U128.from_be_bytes u ≠ 0#u128 ∧ core.num.U128.from_be_bytes u ∈ ad.v6.val
+      core.num.U128.from_be_bytes u ≠ 0#u128 ∧
+        (core.num.U128.from_be_bytes u ∈ ad.v6.val ∨
+          ad.any_ip = true ∧ UdpEffect.isGroup6 (core.num.U128.from_be_bytes u) = false)
   | _, _ => False
+
+/-- With `any_ip` off, the other addresses are the listed ones. -/
+theorem otherAddr_any_ip_off {ad : UdpEffect.AddressLists} (off : ad.any_ip = false)
+    (l r : fictionet_core.addresses.Address) :
+    OtherAddr ad l r ↔ match l, r with
+      | .V4 u, .V4 _ => core.num.U32.from_be_bytes u ≠ 0#u32 ∧ core.num.U32.from_be_bytes u ∈ ad.v4.val
+      | .V6 u, .V6 _ => core.num.U128.from_be_bytes u ≠ 0#u128 ∧ core.num.U128.from_be_bytes u ∈ ad.v6.val
+      | _, _ => False := by
+  cases l <;> cases r <;> simp [OtherAddr, off]
 
 /-- Whether a queued entry's source was checked to be one of the host's
 addresses (`Entry::Outbound`'s `source`). -/
@@ -215,6 +229,7 @@ theorem boots_spec (b : Bootstrap)
           · rw [hm] at hr; simp only [portOfEntry] at hr; simp [bootstrap_send_eq, hbs, hr]
           · rw [hans.some_iff]; simp [BootsNow, hbs, hacq, bootOf]
       · exact ⟨false, by simp, by simp [bootOf]⟩
+      · rw [hm] at hu; simp [unspecOf] at hu
     · rw [hm] at hu; simp [unspecOf] at hu
 
 /-- What `sendable_unspecified` answers once the memory's bound has a value. -/

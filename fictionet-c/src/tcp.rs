@@ -236,9 +236,11 @@ pub unsafe extern "C" fn fnet_tcp_send(
 /// Copies ready octets into the `cap` at `buf`, takes them, and writes
 /// how many in `*received`: lwIP's `tcp_recv` callback and `tcp_recved`.
 ///
-/// Zero on an open connection with none ready. `FNET_ERR_FINISHED` once
-/// the peer closed and every octet was read; `FNET_ERR_INVALID_STATE`
-/// before the handshake is done or with the connection gone.
+/// Zero on an open connection with none ready. `FNET_ERR_INVALID_STATE`
+/// before the handshake is done. What was received in order stays readable
+/// after the connection ends. Once every octet was read, each call gives
+/// the end, the same each time: `FNET_ERR_FINISHED` when the peer closed,
+/// else `FNET_ERR_RESET`, `FNET_ERR_REFUSED` or `FNET_ERR_TIMED_OUT`.
 ///
 /// # Safety
 ///
@@ -445,7 +447,7 @@ unsafe fn end(net: *mut Net, stream: *mut TcpStream, reset: bool) -> i32 {
 
 /// The record and serial of `h`, as the buffer out names it.
 fn key(h: impl Handle) -> (u32, u64) {
-    let (_, index, serial) = h.fields();
+    let (index, serial) = h.fields();
     (index, serial)
 }
 
@@ -517,8 +519,8 @@ pub unsafe extern "C" fn fnet_tcp_commit(net: *mut Net, stream: TcpStream, n: us
 /// place; `fnet_tcp_consume` takes them.
 ///
 /// Until then every other call on the network but `fnet_cancel` gives
-/// `FNET_ERR_BUSY`. `FNET_ERR_WOULD_BLOCK` when none is ready,
-/// `FNET_ERR_FINISHED` once the peer closed and every octet was read.
+/// `FNET_ERR_BUSY`. `FNET_ERR_WOULD_BLOCK` when none is ready; once every
+/// octet was read, the end, as `fnet_tcp_recv` gives it.
 ///
 /// # Safety
 ///
@@ -587,7 +589,7 @@ pub unsafe extern "C" fn fnet_cancel(net: *mut Net) -> i32 {
     let state = unsafe { enter(net) };
     run(state, |s| {
         if let Out::TcpRoom(index, serial) = s.out {
-            let h = TcpStream::new(s.tag, index, serial);
+            let h = TcpStream::new(index, serial);
             let (net, st) = s.stream(h)?;
             net.tcp_mut(st).commit(0)?;
         }

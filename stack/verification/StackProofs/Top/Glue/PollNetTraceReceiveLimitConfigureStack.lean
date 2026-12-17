@@ -1,0 +1,153 @@
+import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureLoops
+
+/-! # `Stack.configure` under any receive limit
+
+The comparison stack is the actual one with its Link's receive limit at the maximum.
+Configured alike, it answers alike and returns the comparison of the returned stack,
+so every other field is the actual one. The actual Link keeps its limit. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+def unboundedStack (stack : Stack R MB) : Stack R MB :=
+  { stack with link := unboundedReceive stack.link }
+
+/-- The stack's copy of the IP addresses and sizes reads no receive limit. -/
+private theorem copied_unbounded (stack : Stack R MB) :
+    Stack.copied (unboundedStack stack) = (Stack.copied stack >>= fun out => ok (unboundedStack out)) := by
+  unfold Stack.copied
+  simp only [Std.bind_assoc, bind_tc_eq]
+  refine LinkMarkFree.bind_congr' fun _ => LinkMarkFree.bind_congr' fun ⟨v4, v6⟩ => ?_
+  iterate 4 refine LinkMarkFree.bind_congr' fun _ => ?_
+  simp only [Std.uncurry_apply_pair, Std.bind_assoc, Std.bind_ok]
+  repeat refine LinkMarkFree.bind_congr' fun _ => ?_
+  rfl
+
+private theorem sync_link_due_unbounded (stack : Stack R MB) :
+    Stack.sync_link_due (unboundedStack stack) = (Stack.sync_link_due stack >>= fun out => ok (unboundedStack out)) := by
+  unfold Stack.sync_link_due
+  simp only [show (unboundedStack stack).link.due = stack.link.due from rfl,
+    show (unboundedStack stack).link.arp_due = stack.link.arp_due from rfl]
+  split <;> (rw [bind_tc_eq, Std.bind_ok]; rfl)
+
+/-- Every Link call of an accepted configuration, in order, from the Link before it to
+the returned one: each IPv4 address held is withdrawn, each one asked for is
+installed, the broadcasts are set, the IPv6 addresses left out are withdrawn, and the
+new ones are installed. -/
+theorem NativeStackConfigureStages.linkCourse {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    (stages : NativeStackConfigureStages before v4 n4 v6 n6 routing after) {gone added : List U128}
+    (calls : stages.LinkCalls gone added) :
+    ∃ steps, ∃ gone4 : List U32, ConfigureLinkCourse before.last_now before.link steps after.link ∧
+      steps.map Prod.fst =
+        (gone4.map fun address => .address4 (.Withdraw address)) ++
+        ((asked4 v4 stages.len4 0#usize).map fun address => .address4 (.Install address)) ++
+        [.broadcasts stages.broadcastSlice] ++
+        (gone.map fun address => .request (.Withdraw address)) ++
+        (added.map fun address => .request (.Install address false none none)) := by
+  obtain ⟨_, clear, cleared⟩ := stages.clearV4
+  obtain ⟨steps0, gone4, course0, names0⟩ := configure_loop0_course before.last_now clear
+  obtain ⟨steps1, course1, names1⟩ := configure_loop1_course before.last_now stages.address4
+  obtain ⟨steps2, course2, names2⟩ := calls.withdrawals.course
+  obtain ⟨steps3, course3, names3⟩ := calls.installs.course
+  have bc : ConfigureLinkCourse before.last_now stages.linkV4 [(.broadcasts stages.broadcastSlice, stages.withBroadcasts)]
+      stages.withBroadcasts := .call (call := .broadcasts stages.broadcastSlice) stages.setBroadcasts (.done _)
+  rw [cleared] at course1
+  refine ⟨steps0 ++ steps1 ++ [(.broadcasts stages.broadcastSlice, stages.withBroadcasts)] ++ steps2 ++ steps3, gone4, ?_,
+    by simp only [List.map_append, names0, names1, names2, names3, List.map_cons, List.map_nil]⟩
+  rw [stages.returned_layers.1]
+  exact (((course0.append course1).append bc).append course2).append course3
+
+/-- An accepted configuration on the actual stack and on the comparison one: one list
+of calls, with the comparison of the actual Link at each return. -/
+theorem stack_configure_unbounded_course {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
+    (run : Stack.configure before v4 n4 v6 n6 routing = ok (true, after)) :
+    ∃ steps, ConfigureLinkCourse before.last_now before.link steps after.link ∧
+      ConfigureLinkCourse before.last_now (unboundedReceive before.link)
+        (steps.map fun step => (step.1, unboundedReceive step.2)) (unboundedReceive after.link) ∧
+      ∀ step ∈ steps, step.2.receive_limit = before.link.receive_limit := by
+  obtain ⟨stages⟩ := Stack_configure_native_stages run
+  obtain ⟨gone, added, calls⟩ := stages.linkCalls
+  obtain ⟨steps, _, course, _⟩ := stages.linkCourse calls
+  obtain ⟨same, each, _⟩ := course.unbounded
+  exact ⟨steps, course, same, each⟩
+
+/-- Accepted or refused. -/
+theorem stack_configure_unbounded {before after : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+    {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing} {accepted : Bool}
+    (run : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, after)) :
+    Stack.configure (unboundedStack before) v4 n4 v6 n6 routing = ok (accepted, unboundedStack after) ∧
+      after.link.receive_limit = before.link.receive_limit := by
+  have native := run
+  unfold Stack.configure at run ⊢
+  obtain ⟨len4, length4, run⟩ := Library.bind_ok_inv run
+  obtain ⟨len6, length6, run⟩ := Library.bind_ok_inv run
+  obtain ⟨valid4, prefix4, run⟩ := Library.bind_ok_inv run
+  obtain ⟨valid6, prefix6, run⟩ := Library.bind_ok_inv run
+  obtain ⟨valid, checked, run⟩ := Library.bind_ok_inv run
+  rw [length4, Std.bind_ok, length6, Std.bind_ok, prefix4, Std.bind_ok, prefix6, Std.bind_ok, checked, Std.bind_ok]
+  cases valid with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte] at run ⊢
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    exact ⟨rfl, rfl⟩
+  | true =>
+    simp only [↓reduceIte] at run ⊢
+    obtain ⟨⟨redirect, hostTaken⟩, takeRedirect, run⟩ := Library.bind_ok_inv run
+    obtain ⟨cleared, clearV4, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨hostV4, linkV4, broadcasts, count⟩, address4, run⟩ := Library.bind_ok_inv run
+    obtain ⟨broadcastSlice, broadcastPrefix, run⟩ := Library.bind_ok_inv run
+    obtain ⟨withBroadcasts, setBroadcasts, run⟩ := Library.bind_ok_inv run
+    obtain ⟨withdrawn, withdraw6, run⟩ := Library.bind_ok_inv run
+    obtain ⟨linkInstalled, install6, run⟩ := Library.bind_ok_inv run
+    obtain ⟨routed, routes, run⟩ := Library.bind_ok_inv run
+    obtain ⟨configured, configureIp, run⟩ := Library.bind_ok_inv run
+    obtain ⟨kept, keepRedirect, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rechecked, recheck, run⟩ := Library.bind_ok_inv run
+    obtain ⟨_, prefix6', run⟩ := Library.bind_ok_inv run
+    obtain rfl := Library.ok_inj (prefix6.symm.trans prefix6')
+    obtain ⟨configuredV6, configure6, run⟩ := Library.bind_ok_inv run
+    obtain ⟨copied, copy, run⟩ := Library.bind_ok_inv run
+    obtain ⟨due, deadline, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
+    obtain ⟨clear', limit0⟩ := loop0_row clearV4
+    obtain ⟨address4', limit1⟩ := configure_loop1_unbounded address4
+    obtain ⟨set', limit2⟩ := unboundedReceive_set_ipv4_broadcasts setBroadcasts
+    obtain ⟨withdraw6', limit3⟩ := loop2_row withdraw6
+    obtain ⟨install6', limit4⟩ := configure_loop3_unbounded install6
+    have copy' := copied_unbounded { before with link := linkInstalled, ip := configuredV6 }
+    rw [copy, bind_tc_eq, Std.bind_ok] at copy'
+    have due' := sync_link_due_unbounded copied
+    rw [deadline, bind_tc_eq, Std.bind_ok] at due'
+    constructor
+    · refine ReceiveLimit.bind_ran takeRedirect ?_
+      refine ReceiveLimit.bind_ran clear' ?_
+      refine ReceiveLimit.bind_ran address4' ?_
+      refine ReceiveLimit.bind_ran broadcastPrefix ?_
+      refine ReceiveLimit.bind_ran set' ?_
+      refine ReceiveLimit.bind_ran withdraw6' ?_
+      refine ReceiveLimit.bind_ran install6' ?_
+      refine ReceiveLimit.bind_ran routes ?_
+      refine ReceiveLimit.bind_ran configureIp ?_
+      refine ReceiveLimit.bind_ran keepRedirect ?_
+      refine ReceiveLimit.bind_ran recheck ?_
+      refine ReceiveLimit.bind_ran rfl ?_
+      refine ReceiveLimit.bind_ran configure6 ?_
+      refine ReceiveLimit.bind_ran copy' ?_
+      refine ReceiveLimit.bind_ran due' ?_
+      rfl
+    · obtain ⟨_, course, _⟩ := stack_configure_unbounded_course native
+      exact course.unbounded.2.2
+
+#print axioms stack_configure_unbounded
+#print axioms NativeStackConfigureStages.linkCourse
+#print axioms stack_configure_unbounded_course
+
+end StackGlue.Poll

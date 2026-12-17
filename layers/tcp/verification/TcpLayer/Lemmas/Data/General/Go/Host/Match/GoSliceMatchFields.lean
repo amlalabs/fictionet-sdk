@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Data.General.Go.Paced
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -290,11 +291,16 @@ theorem go_slice_match_fields
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
       hkf1 hrfin hgeometry hfin hverd hbytes
-  have finalInvalidAckAt := storageFrame.invalid_ack_at
+  have paced := TcpLayerGoPaced.paced_fields (bufLaw laws) (runsLaw laws) (x := x) env
+    hmatch0.not_ended (by rw [hx]; exact hseg) (by rw [hx]; exact hverd) (by rw [hx]; exact hrst)
+    (by rw [hx]; exact hsyn) (by rw [hx]; exact hack) hgo hrun
+    (by rw [t_st]; rcases hest with e | e | e <;> rw [e] <;> nofun)
+    (by rw [t_st]; rcases hest with e | e | e <;> rw [e] <;> nofun)
+    (by rw [hx]; rfl) hact (by rw [hx]; rfl) (by rw [hx]; rfl) m (es := []) (fun _ h => by cases h)
   -- the run keeps the row's listener port and bound address (only OPEN, the SYN-cookie seat and
   -- `reset_closed_in_place` write them)
   obtain ⟨finalListenerPort, finalBound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
-  obtain ⟨owner, release⟩ :=
+  obtain ⟨⟨owner, sameEnd, _⟩, release⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack (l' := l') (nm' := slotRecordId at_ c')
       env hmatch0 hft hgo ackTail hentries
   have finalProbeAt : c'.retrans.probe_at = c.retrans.probe_at := by
@@ -345,27 +351,20 @@ theorem go_slice_match_fields
         ([Entry.received x m].map Ev.entry) := by
       intro o ho
       simp only [goSliceKept, List.mem_cons, List.mem_nil_iff, or_false] at ho
-      rcases ho with rfl | rfl | rfl
+      rcases ho with rfl | rfl
       · intro n hn
         rw [hl', toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
         exact Or.inl hn
       · intro t
         change bytesSent (procInc inc [Entry.received x m]).proto t = bytesSent inc.proto t
         rw [← hinc', hproto, TcpLayerTopDataArriveRfcCore.bytesSent_snoc_rx]
-      · intro rb' k'
-        change TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed
-            (procInc inc [Entry.received x m]).proto =
-          TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto
-        rw [← hinc', hproto]
-        simpa using TcpLayerTopInv.invalidAckAt_append_process_nonReceived
-          (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto [] x hact (fun _ h => by cases h)
     have hid : slotRecordId at_ c' = slotRecordId at_ c := by
       unfold slotRecordId
       rw [t_gen]
     rw [hid, hinc']
     exact holds_of_untouched f hmatch0 (TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot)
       goSliceChanged (goSlice_parts_same t_st t_ends t_now t_agr t_iss t_max
-        t_fin_eq finalSettings owner finalRepair finalProbeAt finalInvalidAckAt finalListenerPort) goSliceKept hlog htouched
+        t_fin_eq finalSettings owner finalRepair finalProbeAt finalListenerPort sameEnd) goSliceKept hlog htouched
   by_cases hsmss : f = .smss_le_send_mss
   · subst f
     -- the steps before the text keep the SMSS (`StageKeep.mss`), and the text and the tail
@@ -801,10 +800,12 @@ theorem go_slice_match_fields
     rcases hest with e | e | e <;> rw [e] at state <;> cases state
   by_cases haor : f = .ack_owed_read
   · subst f
-    intro _ _ _ h0 _
-    rw [hagreed, hproto] at h0
-    have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
-    omega
+    rw [hinc']
+    exact paced.ack_owed_read l (slotRecordId at_ c) hmatch0.ack_owed_read
+  by_cases hiak : f = .invalid_ack_sync
+  · subst f
+    rw [hinc']
+    exact paced.invalid_ack_sync _ _
   by_cases hpat : f = .probe_at_sync
   · subst f
     change ProbeAtSync c' inc'.agreed inc'.proto
@@ -858,14 +859,14 @@ theorem go_slice_match_fields
       show releasedIn (inc.carried ++ (inc.own ++ [Entry.received x m].map Ev.entry)) = _
       rw [← List.append_assoc]
       exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
-    show releasedIn inc'.log = true → c'.orphaned = true
-    rw [hrel, owner]
+    show (releasedIn inc'.log = true → c'.orphaned = true) ∧ c'.incarnation.ended = none
+    rw [hrel, owner, sameEnd]
     exact hmatch0.release_orphaned
   exact (goSlice_fld_exhaust f htouched hts hack_timer hsnd hobl hcong_f hecn_f howed_f halive_f
     hallow_f hretrans_f hkarn_f hrtimer_f hr he hw ha hc hs hb hy hl hg hgs hfc hfs hph hv hba hst
     hwin hus huf hsent hwritten hbytes hlisten hsyn_sent hpassive hreopened hreopenLog hresumed hcarried
     hsyn_text hsyn_peer htw hno_syns hecn_syn hsyn_probe hroom hsyn_ws hag hrt
-    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro hsmss).elim
+    hset hsend_urgent hlast_rto hkept htw_retransmit hsettings_reads hcross hsrco hcubic hsyn_fin hefin hsyn_acks hsats hsse hsato hurx haor hsclosed hpat helnew same hka_rxs hpbs hro hsmss hiak).elim
 
 #print axioms go_slice_match_fields
 

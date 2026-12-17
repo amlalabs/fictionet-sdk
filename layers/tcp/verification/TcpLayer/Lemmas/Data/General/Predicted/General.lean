@@ -173,7 +173,7 @@ theorem general_go_closed_on {B E : Type}
   obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
     predicted_checks iR iM eR eM c seg L w p hns hflg hlen hpaws hw hacc hpos
   have hs2 : x2.incarnation.agreed.stamps = .On := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hon
-  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) x6 := by
+  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable r.length x6) x6 := by
     rw [accepts]
     exact .closed hcl
   exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack 0#u8 false .None x6).mpr
@@ -205,7 +205,7 @@ theorem general_go_closed_off {B E : Type}
   obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
     predicted_checks iR iM eR eM c seg L w p hns hflg hlen hpaws hw hacc hpos
   have hs2 : x2.incarnation.agreed.stamps = .Off := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hoff
-  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) x6 := by
+  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable r.length x6) x6 := by
     rw [accepts]
     exact .closed hcl
   exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack 0#u8 false .None x6).mpr
@@ -241,7 +241,7 @@ theorem general_go_open_on {B E : Type}
   obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
     predicted_checks iR iM eR eM c seg L w p hns hflg hlen hpaws hw hacc hpos
   have hs2 : x2.incarnation.agreed.stamps = .On := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hon
-  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) (Owing x6 u) := by
+  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable r.length x6) (Owing x6 u) := by
     rw [accepts]
     exact owing_of_live iR iM eR eM hst6 hfin6 hu
   exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack 0#u8 false .None
@@ -277,7 +277,7 @@ theorem general_go_open_off {B E : Type}
   obtain ⟨r, checks, accepted, noSyn, ack, sent, accepts⟩ :=
     predicted_checks iR iM eR eM c seg L w p hns hflg hlen hpaws hw hacc hpos
   have hs2 : x2.incarnation.agreed.stamps = .Off := by rw [show x2.incarnation.agreed = c.agreed from hag2]; exact hoff
-  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable x6) (Owing x6 u) := by
+  have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside r.acceptable r.length x6) (Owing x6 u) := by
     rw [accepts]
     exact owing_of_live iR iM eR eM hst6 hfin6 hu
   exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack 0#u8 false .None

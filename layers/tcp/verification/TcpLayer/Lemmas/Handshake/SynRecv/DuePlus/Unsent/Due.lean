@@ -217,9 +217,10 @@ theorem synRecv_unsent_due_tick_plus
         obtain ⟨_, _, _, hmInc⟩ :=
           TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last hRows hslot hft hlastInc
         obtain ⟨hnewRec, nextState⟩ := rowRecords_synRecv_ecn_release hinv hmInc
-          ((hRec slot row hslot).last inc hlastInc) hsr hmaxIss hecnBr hhf hrun0
+          ((hRec.records slot row hslot).last inc hlastInc) hsr hmaxIss hecnBr hhf hrun0
         have hrec' : RecordsInv deviceMtu laws after cs' := by
           refine recordsInv_of_tickFrame hRec frame hslot slot1 off ?_
+            (ends := fun _ => .of_four (by rw [nextState]; trivial))
           intro old
           rw [recordId_of_generation gen]
           rw [lastOld] at old
@@ -328,6 +329,7 @@ theorem synRecv_unsent_due_tick_plus
           rw [recordId_of_generation hgenEq]
           exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail
             (by split at hpers_s <;> simp [hpers_s]))
+        (ends := fun _ => .of_four (by rw [hstEq.trans hsr]; trivial))
     have state' : row1.state = .SynReceived := hstEq.trans hsr
     have closedFalse : closed = false := by
       cases closed with

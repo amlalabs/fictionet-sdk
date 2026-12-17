@@ -306,7 +306,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           reports_owed := (TcpLayerTopHandshakeSynRecvClassifyEnv.refusedRow { row with now := eff } m rs').reports.pending || s2.reports_owed })
       hRel hR hRows hNB hDue hslot hft (by rw [hsr]; exact conn.State.noConfusion)
       (by rw [env.phase]; intro h0; cases h0) hcs_nm hm rfl
-      hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx])
+      hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
       (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecv)
       (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
       F.owed F.owed_start F.owed_len F.key_eq F.turn rfl
@@ -316,7 +316,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       env.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.recv_ring)
+      hwf.recv_ring
       (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hm0 hcold
       (by show eff.val ≤ s2.clock.val; rw [F.clock2])
@@ -327,10 +327,10 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (arrOf srcA dstA segIn seg).arrival .toListen false rs.queued none
     exact TcpLayerTopHandshakeSynRecvArmListen.arm_toListen_passive_taken
       (x := x) F hRel hR hRows hNB hDue hslot hsr
-      (((hRowsPlus.2 at_ row hslot).last inc hlast).2.1.synrecv_max hsr)
+      (((hRowsPlus.2.records at_ row hslot).last inc hlast).2.1.synrecv_max hsr)
       hpassive hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen rfl rfl rfl rfl
-      (by simp [ChallengeArrivalOk, x, openRx]) (hrecvAll hrecv) hrow
+      (by simp [ChallengeArrivalOk, x, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced]) (hrecvAll hrecv) hrow
   | replyRst hreply hrecv _ hrow hack hrst0 hrange hcross =>
     subst hreply; subst hrow
     have hflags := hsegrel.flags
@@ -456,7 +456,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hRel hR hRows hNB hDue hslot hsr hcs_nm hm hnetI rfl hack
       (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2)
       hcross hq hxt hb hfits
-      hretRoute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff hn
+      hretRoute hdispatch (by simp [x, ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced]) hrecv eff hn
       (Nat.le_of_eq (by rw [h4clk])) hts hece rfl hipf (by rw [h4clk]; exact F.eff_eq)
       (startEq.trans F.owed_start) hcap4 hlen4 hroom hold4 hnew4 hitem
       (keyEq.trans F.key_eq) (turnEq.trans F.turn) h4rep (adviceEq.trans F.advice_owed)

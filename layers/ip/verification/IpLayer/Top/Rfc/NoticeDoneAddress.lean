@@ -163,7 +163,7 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
       { s with host := { s.host with six := six1 } } (callNow now)
       (by show six1.len.val ≤ 8; rw [hlen]; exact hinv.sixLen) hfit
-      s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
+      s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
     have h6 : Ip.address6 mem s (callNow now) r_ = ok s2 := by
       rw [hrun]; exact post.run
     obtain ⟨s', done, shape⟩ := reconfigured_done mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl

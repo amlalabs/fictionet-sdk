@@ -3,6 +3,7 @@ public import LayerJoin.Reach
 public import LayerJoin.Recorded
 public import LayerJoin.FromBelow
 public import LayerJoin.ResolutionLift
+public import LayerJoin.ChainIdle
 @[expose] public section
 
 /-! # The four-layer stack with the network layer's lessons recorded
@@ -346,7 +347,7 @@ theorem iface_reach_joined_recorded {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       (PairInv num (fun s h => ∃ l, Rel₃ s l h) (fun s h => ∃ l, Rel₄ s l h)) (fun _ => True))
     {s₀ s}
     (run : Reach (chainT (pairT num u₂ u₁) (chainT l₂ l₁ ti rix) t rx)
-      (chainApi (L := layer.Chain L L₂ Rq₀ Rq N) (pairApi a₃ a₄))
+      (chainScheduleApi (chainT l₂ l₁ ti rix) (pairT num u₂ u₁).LayerInst (chainApi (pairApi a₃ a₄)))
       (pairBackUp u₃ u₄) s₀ (pairSized sz₃ sz₄) s)
     (start₁ : Rel₁ s₀.lower.lower [] []) (start₂ : Rel₂ s₀.lower.upper [] [])
     (start₃ : Rel₃ s₀.upper.first [] []) (start₄ : Rel₄ s₀.upper.second [] []) :
@@ -366,7 +367,8 @@ theorem iface_reach_joined_recorded {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
   have ha := chain_answers join (res.unlessoned ci ai) hC.unlessoned haC.unlessoned hP haP hand.unlessoned
   obtain ⟨_, -, H, ⟨hC', ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩, rfl⟩,
       ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk, -, -, -, -, -, -⟩ :=
-    hc.reach ha run (h := []) ⟨[], [], ⟨[], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, Linked.nil, rfl, rfl,
+    chain_schedule_reach hC.unlessoned hP (res.unlessoned ci ai) hc ha run (history := [])
+      ⟨[], [], ⟨[], ⟨[], [], ⟨[], start₁⟩, ⟨[], start₂⟩, Linked.nil, rfl, rfl,
         rfl, rfl, rfl, Or.inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨[], [], ⟨[], start₃⟩, ⟨[], start₄⟩, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl,
         rfl, Or.inl rfl, KeepsDeferrals.nil⟩
   refine ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, rel₁, rel₂, rel₃, rel₄,

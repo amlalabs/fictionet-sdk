@@ -82,13 +82,16 @@ theorem synRecv_go_kept_none {M Rw Ow : Type}
   have recvLimit := nxtEdge.trans_lt edge
   obtain ⟨-, c3, c4, c5, c6, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin, hc6, -,
     hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
     change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
       c5.recv_cold.early_fin.val < c5.recv.edge.val)
@@ -183,13 +186,16 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
   have recvLimit := nxtEdge.trans_lt edge
   obtain ⟨-, c3, c4, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
     hcms5, run6, -, -, -, -, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
       hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv h2cms
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨-, hcold5, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -363,13 +369,16 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
       rw [← hst']; exact h3
     obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
       hc6, post, hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
         edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
-    have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-      rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-      · rw [received]
-      · rw [outside]
+    have hc' : c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes } :=
+      TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
     obtain ⟨-, hcold5, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
         (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -513,13 +522,16 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
   cases hfin : seg.header.flags.fin
   · obtain ⟨-, c3, c4, c5, c6, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin, hc6, post,
       hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
         edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
-    have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-      rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-      · rw [received]
-      · rw [outside]
+    have hc' : c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes } :=
+      TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
     have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
       change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
         c5.recv_cold.early_fin.val < c5.recv.edge.val)
@@ -583,13 +595,16 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
       · exact Or.inl m
   · obtain ⟨-, _, _, c5, c0, c6, -, -, -, -, -, h5st, h5recv, h5buf, -, h5fin, -, -, _,
       post, ⟨unheld, mark0⟩, tail, final⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
         hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv cms2
-    have hc' : c' = { c6 with incarnation.ack_owed := c'.ack_owed, owes := c'.owes } := by
-      rcases final with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-      · rw [received]
-      · rw [outside]
+    have hc' : c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes } :=
+      TcpLayerTopHandshakeSynRecvGoTail.final_row final
     have room5 : c5.recv.edge.val - c5.recv.next.val ≤
         ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
       rw [h5buf, h5recv]

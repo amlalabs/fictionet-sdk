@@ -273,6 +273,7 @@ structure SentCorePreserved {B E : Type} (c c1 : conn.Conn B E) : Prop where
   ends_eq : c1.incarnation.ends = c.incarnation.ends
   bound_eq : c1.bound = c.bound
   orphaned_eq : c1.orphaned = c.orphaned
+  ended_eq : c1.incarnation.ended = c.incarnation.ended
   reset_eq : c1.reset = c.reset
   reports_eq : c1.reports = c.reports
   now_eq : c1.now = c.now

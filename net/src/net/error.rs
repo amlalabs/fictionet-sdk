@@ -18,27 +18,35 @@ use crate::wire::PrefixTooLong;
 /// Why a call was refused. It prints a short sentence with `{}`, and is a
 /// [`core::error::Error`], so `?` takes it into `Box<dyn Error>` too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
 pub enum Error {
     /// Every row able to take a socket holds one.
     Full,
     /// The handle names no live socket of this network: its socket was
-    /// closed, or it is another network's.
+    /// closed.
     InvalidHandle,
     /// The socket's state does not take the call: a send on a connection
-    /// that sends no more, a receive before the handshake is done or after
-    /// the connection is gone.
+    /// that sends no more, a receive before the handshake is done.
     InvalidState,
     /// An address or port is unspecified or unreachable: port 0 for a
-    /// listen or bind, an unspecified or broadcast remote.
+    /// listen, an unspecified or broadcast remote.
     Unaddressable,
     /// Nothing to receive now, or no room to send now.
     WouldBlock,
     /// The peer closed its side and every octet was read.
     Finished,
+    /// The peer reset the connection and every octet received before was
+    /// read (Linux's `ECONNRESET`).
+    Reset,
+    /// The connection was refused: a reset or a hard ICMP error ended it
+    /// before its handshake finished (Linux's `ECONNREFUSED`).
+    Refused,
+    /// The connection gave up and every octet received before was read: the
+    /// user timeout, the retransmission limit or unanswered keep-alives
+    /// (Linux's `ETIMEDOUT`).
+    TimedOut,
     /// A count past the room reserved or the octets available.
     InvalidCount,
-    /// The datagram is longer than the buffer given; it was taken.
+    /// The datagram is longer than the buffer given; it stays in the queue.
     Truncated,
     /// The datagram is longer than the interface sends whole.
     TooLarge,
@@ -46,6 +54,12 @@ pub enum Error {
     InvalidOption,
     /// IPv4 bootstrap: another socket holds the port.
     PortShared,
+    /// A UDP bind to a port another socket holds for the address (Linux's
+    /// `EADDRINUSE`).
+    InUse,
+    /// A UDP bind to an address the interface does not hold (Linux's
+    /// `EADDRNOTAVAIL`).
+    NotLocal,
     /// IPv4 bootstrap: the socket is not bound.
     NotBound,
     /// IPv4 bootstrap: the socket is bound to an address or a remote.
@@ -76,13 +90,6 @@ pub enum Error {
     /// The limits hold UDP sockets and no UDP port source was given
     /// (`Config::udp_ports`).
     NoUdpPorts,
-    /// The identity given is not below `DRAWN_IDS`.
-    InvalidId,
-    /// The target has no 32-bit atomics: give the network an identity
-    /// (`Config::id`).
-    IdRequired,
-    /// Every identity this program may draw was drawn.
-    IdsExhausted,
 }
 
 impl core::fmt::Display for Error {
@@ -95,11 +102,16 @@ impl core::fmt::Display for Error {
             Self::Unaddressable => "an address or port is unspecified or unreachable",
             Self::WouldBlock => "nothing to do now: no data, or no room",
             Self::Finished => "the peer closed and every octet was read",
+            Self::Reset => "the peer reset the connection",
+            Self::Refused => "the connection was refused",
+            Self::TimedOut => "the connection timed out",
             Self::InvalidCount => "a count past the room or data given",
             Self::Truncated => "the datagram was longer than the buffer",
             Self::TooLarge => "the datagram is longer than the interface sends",
             Self::InvalidOption => "a setting out of range",
             Self::PortShared => "another socket holds the port",
+            Self::InUse => "the port is in use",
+            Self::NotLocal => "the interface does not hold the address",
             Self::NotBound => "the socket is not bound",
             Self::NotAnyIpv4 => "the socket is bound to an address or a remote",
             Self::NotAcquiring => "this network's UDP sockets may not acquire an address",
@@ -112,9 +124,6 @@ impl core::fmt::Display for Error {
             Self::RouteTableFull => "the route table is full",
             Self::PrefixTooLong => "a prefix longer than its addresses",
             Self::NoUdpPorts => "no UDP port source for the UDP sockets",
-            Self::InvalidId => "the identity given is not below DRAWN_IDS",
-            Self::IdRequired => "no identity given, and none can be drawn here",
-            Self::IdsExhausted => "every identity was drawn",
         };
         f.write_str(what)
     }
@@ -179,9 +188,9 @@ from_core! {
     ListenError { InvalidHandle, InvalidState, Unaddressable }
     ConnectError { InvalidHandle, InvalidState, Unaddressable }
     SendError { InvalidHandle, InvalidState, WouldBlock, InvalidCount }
-    RecvError { InvalidHandle, InvalidState, WouldBlock, Finished, InvalidCount }
+    RecvError { InvalidHandle, InvalidState, WouldBlock, Finished, Reset, Refused, TimedOut, InvalidCount }
     OptionsError { InvalidHandle, InvalidOption }
-    BindError { InvalidHandle, InvalidState, Unaddressable }
+    BindError { InvalidHandle, InvalidState, Unaddressable, InUse, NotLocal }
     UdpSendError { InvalidHandle, Unaddressable, WouldBlock, TooLarge, InvalidCount }
     UdpRecvError { InvalidHandle, WouldBlock, Truncated }
     UdpOptionsError { InvalidHandle, InvalidOption }

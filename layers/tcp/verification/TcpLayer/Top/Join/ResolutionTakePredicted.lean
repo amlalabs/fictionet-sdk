@@ -1,4 +1,4 @@
-import TcpLayer.Top.Join.ResolutionTrace
+import TcpLayer.Top.Join.RowsKeptHost
 import TcpLayer.Effect.Arrive.AckWaiter
 import TcpLayer.Effect.Tcp.TakePredicted
 import TcpLayer.Effect.Tcp.TakePredictedStateAck
@@ -17,7 +17,7 @@ set_option autoImplicit false
 namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {laws : TcpStorageLaws mem} {waits : Nat → Option Nat}
+  {laws : TcpStorageLaws mem} {origin : Tcp M Bf Rn Rw Ow}
 
 open Lean Elab Tactic Meta in
 /-- Follow the already successful operation at the head of the equation.
@@ -41,8 +41,10 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
            contradiction)
         | (have result := Library.ok_pair_inj $arg
            rw [← result.2]
-           refine WaitersAccounted.of_row_write (laws := $saveTerm) $markTerm $readTerm rfl (Or.inr ?_)
-           first | rfl | assumption)))
+           refine RowsKept.of_row_write $saveTerm $markTerm $readTerm rfl (.of_waiter ?_)
+           first | keeps_row | assumption |
+             (refine HolderKept.trans ?_ (by assumption)
+              exact Keeps.of_same rfl rfl (by assumption)))))
     else if headName == ``Bind.bind || headName == ``Aeneas.Std.bind then
       let operation := lhs.getArg! (lhs.getAppNumArgs - 2)
       let keep := match operation.getAppFn with
@@ -58,18 +60,43 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
           obtain ⟨_, step, $h:ident⟩ := Library.bind_ok_inv $arg
           split_pairs
           have kept := $(mkIdent frameName) step
-          have frame : waiter _ = waiter $sourceTerm := kept.trans (by first | assumption | rfl))))
+          have frame : Keeps _ $sourceTerm := kept.trans (by first | assumption | keeps_row))))
       else
         let opType ← inferType operation
-        if operation.isAppOf ``ite && opType.getAppArgs.any (·.isAppOf ``fictionet_layer_tcp.conn.Conn) then
+        if operation.isAppOf ``ite && (opType.find? (·.isConstOf ``fictionet_layer_tcp.conn.Sending)).isSome then
+          -- The answer to the ACK: the send side it writes back has the FIN it read.
+          let context ← getLCtx
+          let reads := (collectFVars {} operation).fvarIds.filterMap context.find?
+          let some read := reads.find? (·.type.isAppOf ``fictionet_layer_tcp.conn.Conn)
+            | throwError "the answer reads no row"
+          let readTerm ← Term.exprToSyntax read.toExpr
+          evalTactic (← `(tactic| (
+            obtain ⟨⟨_, _, _, _, sending, _, _, _⟩, chosen, $h:ident⟩ := Library.bind_ok_inv $arg
+            have sentFin : sending.fin = ($readTerm).incarnation.send.fin := by
+              clear $h:ident
+              rcases TcpLayerWalk.ite_cases chosen with ⟨_, chosen⟩ | ⟨_, chosen⟩
+              · obtain ⟨⟨_, _⟩, _, chosen⟩ := Library.bind_ok_inv chosen
+                obtain ⟨⟨_, _, _⟩, _, chosen⟩ := Library.bind_ok_inv chosen
+                obtain ⟨_, _, chosen⟩ := Library.bind_ok_inv chosen
+                obtain ⟨⟨_, _⟩, finRead, chosen⟩ := Library.bind_ok_inv chosen
+                obtain ⟨⟨_, _⟩, _, chosen⟩ := Library.bind_ok_inv chosen
+                obtain ⟨⟨_, _⟩, _, chosen⟩ := Library.bind_ok_inv chosen
+                obtain ⟨_, _, chosen⟩ := Library.bind_ok_inv chosen
+                have same := congrArg (·.2.2.2.2.1.fin) (Library.ok_inj chosen)
+                refine same.symm.trans ?_
+                cases found : ($readTerm).incarnation.send.fin <;> simp only [found] at finRead <;>
+                  exact (Library.ok_pair_inj finRead).1.symm
+              · obtain ⟨_, _, chosen⟩ := Library.bind_ok_inv chosen
+                exact (congrArg (·.2.2.2.2.1.fin) (Library.ok_inj chosen)).symm)))
+        else if operation.isAppOf ``ite && opType.getAppArgs.any (·.isAppOf ``fictionet_layer_tcp.conn.Conn) then
           evalTactic (← `(tactic| (
             obtain ⟨started, opened, $h:ident⟩ := Library.bind_ok_inv $arg
-            have frame : waiter started = waiter $sourceTerm := by
+            have frame : Keeps started $sourceTerm := by
               split at opened
               · have kept := ack_of_syn_waiter opened
                 exact kept
               · rw [← Library.ok_inj opened]
-                rfl)))
+                keeps_row)))
         else
           evalTactic (← `(tactic| (
             obtain ⟨_, _, $h:ident⟩ := Library.bind_ok_inv $arg
@@ -85,32 +112,30 @@ local elab "predict_step " h:ident " from " source:ident " using " mark:ident
   setGoals (← (← getGoals).mapM fun goal => goal.withContext do
     if (← getLCtx).contains decl.fvarId then goal.tryClear decl.fvarId else pure goal)
 
-private theorem WaitersAccounted.of_same_reads {before after : Tcp M Bf Rn Rw Ow}
-    (accounted : WaitersAccounted (mem := mem) before waits)
+private theorem RowsKept.of_same_reads {before after : Tcp M Bf Rn Rw Ow}
+    (held : RowsKept mem origin before)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count after.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows)
     (reads : ∀ i, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows i =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row before.rows i) :
-    WaitersAccounted (mem := mem) after waits := by
-  intro i row present marked
-  apply accounted i row _ marked
-  simpa only [SlotSome, count, reads] using present
+    RowsKept mem origin after :=
+  held.trans (.of_reads count fun i => .inl (reads i))
 
 include laws in
-theorem WaitersAccounted.of_take_predicted_state_ack
+theorem RowsKept.of_take_predicted_state_ack
     {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {bytes : Slice U8} {now : U64}
-    {out : Option Arrived} (accounted : WaitersAccounted (mem := mem) before waits)
+    {out : Option Arrived} (held : RowsKept mem origin before)
     (run : Tcp.take_predicted_state_ack mem before i bytes now = ok (out, after)) :
-    WaitersAccounted (mem := mem) after waits := by
+    RowsKept mem origin after := by
   cases out with
   | none =>
     rcases TcpLayerTakePredictedStateAckDeclined.take_predicted_state_ack_declined
         mem before i bytes now after run with same | ⟨entry, back, read, shape⟩
-    · exact accounted.of_same_rows (congrArg Tcp.rows same)
+    · exact held.of_same_rows (congrArg Tcp.rows same)
     · rw [shape]
       cases entry with
-      | none => exact accounted.of_same_rows (laws.keep_vacant_row before.rows i back read)
-      | some row => exact accounted.of_row_write (laws := laws) read rfl (Or.inr rfl)
+      | none => exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
+      | some row => exact held.of_row_write laws read rfl (.of_waiter (.refl _))
   | some answer =>
     rw [TcpEffect.Tcp.take_predicted_state_ack_eq] at run
     by_cases short : bytes.len < fictionet_proto_tcp.segment.FIXED_LEN
@@ -131,25 +156,31 @@ theorem WaitersAccounted.of_take_predicted_state_ack
     cases entry with
     | none =>
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact accounted.of_same_rows (laws.keep_vacant_row before.rows i back read)
+      exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
     | some row =>
       dsimp only at run
+      obtain ⟨⟨state, _⟩, chosen, run⟩ := Library.bind_ok_inv run
+      have sameState : row.incarnation.state = state := by
+        cases found : row.incarnation.state <;> simp only [found] at chosen <;>
+          exact (Library.ok_pair_inj chosen).1
+      subst state
+      simp only [uncurry_apply_pair] at run
       repeat' first
-      | predict_step run from row using accounted with laws at read
+      | predict_step run from row using held with laws at read
       | simp only [uncurry_apply_pair] at run
 
 include laws in
-theorem WaitersAccounted.of_take_predicted
+theorem RowsKept.of_take_predicted
     {before after : Tcp M Bf Rn Rw Ow} {i : Usize} {bytes : Slice U8} {seq ack w3 w4 : U32}
     {offset header : Usize} {flags : U8} {window : U16} {now : U64} {out : Option Arrived}
-    (accounted : WaitersAccounted (mem := mem) before waits)
+    (held : RowsKept mem origin before)
     (run : Tcp.take_predicted mem before i bytes seq ack w3 w4 offset header flags window now =
-      ok (out, after)) : WaitersAccounted (mem := mem) after waits := by
+      ok (out, after)) : RowsKept mem origin after := by
   cases out with
   | none =>
     obtain ⟨_, count, reads⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows
       mem laws.rows before i bytes seq ack w3 w4 offset header flags window now after run
-    exact accounted.of_same_reads count reads
+    exact held.of_same_reads count reads
   | some answer =>
     rw [TcpEffect.Tcp.take_predicted_eq] at run
     obtain ⟨⟨entry, back⟩, read, run⟩ := Library.bind_ok_inv run
@@ -157,16 +188,29 @@ theorem WaitersAccounted.of_take_predicted
     cases entry with
     | none =>
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-      exact accounted.of_same_rows (laws.keep_vacant_row before.rows i back read)
+      exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
     | some row =>
       dsimp only at run
+      obtain ⟨⟨state, _⟩, chosen, run⟩ := Library.bind_ok_inv run
+      have sameState : row.incarnation.state = state := by
+        cases found : row.incarnation.state <;> simp only [found] at chosen <;>
+          exact (Library.ok_pair_inj chosen).1
+      subst state
+      simp only [uncurry_apply_pair] at run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨fin, _⟩, finChosen, run⟩ := Library.bind_ok_inv run
+      have sameFin : row.incarnation.send.fin = fin := by
+        cases found : row.incarnation.send.fin <;> simp only [found] at finChosen <;>
+          exact (Library.ok_pair_inj finChosen).1
+      subst fin
+      simp only [uncurry_apply_pair] at run
       repeat' first
-      | predict_step run from row using accounted with laws at read
-      | apply WaitersAccounted.of_take_predicted_state_ack (laws := laws) (run := run)
-        exact accounted.of_row_write (laws := laws) read rfl (Or.inr rfl)
+      | predict_step run from row using held with laws at read
+      | apply RowsKept.of_take_predicted_state_ack (laws := laws) (run := run)
+        exact held.of_row_write laws read rfl (.of_waiter (.refl _))
       | simp only [uncurry_apply_pair] at run
 
-#print axioms WaitersAccounted.of_take_predicted_state_ack
-#print axioms WaitersAccounted.of_take_predicted
+#print axioms RowsKept.of_take_predicted_state_ack
+#print axioms RowsKept.of_take_predicted
 
 end TcpLayerTopJoin

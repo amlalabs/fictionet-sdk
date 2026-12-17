@@ -323,18 +323,36 @@ def arrive.Conn.arrive_open_general_with
                     | conn.State.Closing => _root_.Counted.C.pure (conn.State.Closing, false)
                     | conn.State.LastAck => _root_.Counted.C.pure (conn.State.LastAck, false)
                     | conn.State.TimeWait => _root_.Counted.C.pure (conn.State.TimeWait, false)
-                  let b10 ←
-                    if b9
-                    then _root_.Counted.C.pure self5.incarnation.ack_owed
-                    else _root_.Counted.C.pure true
-                  _root_.Counted.C.pure
-                    {
-                      self5
-                        with
-                        incarnation :=
-                          { self5.incarnation with state := s, ack_owed := b10
-                          }
-                    }
+                  if b9
+                  then
+                    _root_.Counted.C.pure
+                      {
+                        self5
+                          with
+                          incarnation := { self5.incarnation with state := s }
+                      }
+                  else
+                    let (b10, self7) ←
+                      conn.Conn.invalid_ack_paced coreconvertAsRefBSliceU8Inst
+                        coreconvertAsMutBSliceU8Inst
+                        coreconvertAsRefESliceRunInst
+                        coreconvertAsMutESliceRunInst
+                        {
+                          self5
+                            with
+                            incarnation :=
+                              { self5.incarnation with state := s }
+                        } length
+                    if b10
+                    then _root_.Counted.C.pure self7
+                    else
+                      _root_.Counted.C.pure
+                        {
+                          self7
+                            with
+                            incarnation :=
+                              { self7.incarnation with ack_owed := true }
+                        }
               let (s, b9) ←
                 match self6.incarnation.state with
                 | conn.State.Closed => _root_.Counted.C.pure (conn.State.Closed, true)

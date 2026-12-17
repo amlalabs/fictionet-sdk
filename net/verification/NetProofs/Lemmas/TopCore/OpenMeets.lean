@@ -145,7 +145,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (TcpLayerTop.RowsUntagged.of_new tRows tcpNew) installed).on_device onDevice
   have openStart := TcpLayerTopJoin.OpenResolutionRel.start start₃ cleared
   have m₃ := meetsRfc_sizedDown_of_down (szD := fun rq n => n = rq.payload.val)
-    (TcpLayerTopJoin.tcp_meets_open_resolution (laws := laws) (config := tcfg)
+    (TcpLayerTopJoin.tcp_meets_open_resolution (settled := fun _ _ => False) (laws := laws) (config := tcfg)
       (key := key) (cookieKey := cookieKey) (deviceMtu := UScalar.cast .U32 mtu))
     max_payload_le_usize_max_tcp tcpReading_unit_sized
   have q₃ := StackTcpQuiet.tcp_learns_quiet_of (mem := tmem) (I := fun s h => ∃ log, Rel₃ s log h)

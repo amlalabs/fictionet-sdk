@@ -1,6 +1,8 @@
+import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith.Run
 import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Arrive.RetryPassiveSyn
+import TcpLayer.Effect.Conn.InvalidAckPaced
 
 /-! # `Conn::arrive_open_general_with`, the one place proofs read it
 
@@ -40,280 +42,6 @@ namespace TcpEffect
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-
-/-- What the checks past `<RST>` read: whether this end's
-SYN,ACK has not gone yet, the segment's length, the PAWS verdict, the
-receive window, the acceptance test, the sequence number lifted to 64 bits,
-and the SYN, ACK and URG flags. -/
-structure OpenReads where
-  unsent : Bool
-  length : U64
-  paws : Bool
-  window : U64
-  acceptable : Bool
-  lifted : U64
-  syn : Bool
-  ack : Bool
-  urg : Bool
-
-/-- PAWS rejects the segment: `paws_rejects`, unless this end's SYN,ACK has
-not gone yet. -/
-def OpenReads.pawsHit (r : OpenReads) : Bool := r.paws && !r.unsent
-
-/-- The zero-window allowance of RFC 9293 §3.10.7.4, first check, at
-RCV.NXT `next`: with a shut window, a non-SYN ACK or URG at RCV.NXT, or an
-ACK at RCV.NXT + 1. -/
-def OpenReads.zeroWindow (r : OpenReads) (next : U64) : Bool :=
-  (decide (r.window = 0#u64) && !r.syn) &&
-    ((decide (r.lifted = next) && (r.ack || r.urg)) ||
-      (decide (r.lifted = core.num.U64.saturating_add next 1#u64) && r.ack))
-
-/-- The segment is turned away at RCV.NXT `next`: PAWS rejects it, or it is
-not acceptable and has no zero-window allowance. -/
-def OpenReads.rejected (r : OpenReads) (next : U64) : Bool :=
-  r.pawsHit || (!r.acceptable && !r.zeroWindow next)
-
-/-- The calls the checks past `<RST>` made on `row`, and
-what they answered (`r`). -/
-structure OpenChecks (row : conn.Conn B E) (seg : arrive.Seg) (r : OpenReads) : Prop where
-  readRst : arrive.has seg.flags arrive.RST = ok false
-  synAckUnsent : user.Conn.syn_ack_unsent iR iM eR eM row = ok r.unsent
-  segmentLength : arrive.segment_length seg = ok r.length
-  pawsRejects : arrive.Conn.paws_rejects iR iM eR eM row seg = ok r.paws
-  receiveWindow : conn.Conn.receive_window iR iM eR eM row = ok r.window
-  acceptable : arrive.acceptable row.incarnation.recv.next r.window seg.seq r.length =
-    ok r.acceptable
-  liftSeq : seq.lift_seq row.incarnation.recv.next seg.seq = ok r.lifted
-  readSyn : arrive.has seg.flags arrive.SYN = ok r.syn
-  readAck : arrive.has seg.flags arrive.ACK = ok r.ack
-  readUrg : arrive.has seg.flags arrive.URG = ok r.urg
-
-/-- The row after the ACK owed for an unacceptable segment: `ack_owed` and
-`owes` raised. -/
-def ackOwed (row : conn.Conn B E) : conn.Conn B E :=
-  { row with owes := true, incarnation.ack_owed := true }
-
-/-- Whether the row is in a synchronized non-TIME-WAIT state (`Established`
-through `LastAck`), so a `<SYN>` on the unacceptable path is paced as a
-zero-length challenge ACK. -/
-def isSyncedNonTw (s : conn.State) : Bool :=
-  match s with
-  | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck => true
-  | _ => false
-
-/-- The length passed to `invalid_ack_paced` on the unacceptable path: zero for
-a `<SYN>` in a synchronized non-TIME-WAIT state, otherwise the segment's
-sequence length. -/
-def OpenReads.pacedLength (r : OpenReads) (state : conn.State) : U64 :=
-  if r.syn && isSyncedNonTw state then 0#u64 else r.length
-
-/-- What an unacceptable segment does after the ACK it owes, on the row
-`row1`: a segment PAWS rejected stops there; any other may be a crossing
-SYN,ACK (`crossing_syn_ack_arrived`), then goes to `time_wait_again`. -/
-inductive Unacceptable (row1 : conn.Conn B E) (seg : arrive.Seg) (pawsHit : Bool) :
-    conn.Conn B E → Prop
-  /-- PAWS rejected the segment: nothing more. -/
-  | paws (hit : pawsHit = true) : Unacceptable row1 seg pawsHit row1
-  /-- A SYN,ACK outside the window: `crossing_syn_ack_arrived`, then
-  `time_wait_again`. -/
-  | crossing {row2 row' : conn.Conn B E} (miss : pawsHit = false)
-      (synAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) = arrive.SYN ||| arrive.ACK)
-      (crossed : arrive.Conn.crossing_syn_ack_arrived iR iM eR eM row1 seg = ok row2)
-      (timeWait : arrive.Conn.time_wait_again iR iM eR eM row2 seg.flags seg.seq seg.text =
-        ok row') :
-      Unacceptable row1 seg pawsHit row'
-  /-- Any other segment outside the window: `time_wait_again`. -/
-  | outside {row' : conn.Conn B E} (miss : pawsHit = false)
-      (notSynAck : seg.flags &&& (arrive.SYN ||| arrive.ACK) ≠ arrive.SYN ||| arrive.ACK)
-      (timeWait : arrive.Conn.time_wait_again iR iM eR eM row1 seg.flags seg.seq seg.text =
-        ok row') :
-      Unacceptable row1 seg pawsHit row'
-
-/-- What a `Step` other than `Go` answers. -/
-def stepReply : arrive.Step → arrive.Reply
-  | .Reset r => r
-  | _ => .None
-
-/-- The TSopt step of the `Go` tail on the row `row2`: an acceptable segment
-with Timestamps on is noted (`note_timestamp`); any other keeps the row. -/
-inductive GoStamp (row2 : conn.Conn B E) (seg : arrive.Seg) (acc : Bool) : conn.Conn B E → Prop
-  /-- Acceptable, Timestamps on: `note_timestamp`. -/
-  | noted {row3 : conn.Conn B E} (accepted : acc = true)
-      (on : row2.incarnation.agreed.stamps = .On)
-      (note : arrive.Conn.note_timestamp iR iM eR eM row2 seg = ok row3) :
-      GoStamp row2 seg acc row3
-  /-- Not acceptable, or Timestamps off: kept. -/
-  | kept (skip : acc = false ∨ row2.incarnation.agreed.stamps = .Off) : GoStamp row2 seg acc row2
-
-/-- The ECN state after `<CWR>` (`cwr`) on the row `row`: with ECN on, CWR
-clears `ece_owed`. -/
-def ecnCleared (row : conn.Conn B E) (cwr : Bool) : conn.EcnState :=
-  match row.incarnation.agreed.ecn with
-  | .On => if cwr then { row.incarnation.ecn with ece_owed := false } else row.incarnation.ecn
-  | .Off => row.incarnation.ecn
-
-/-- The ECN step of the `Go` tail on the row `row3`: an IP CE mark (`ce`) on
-an acceptable segment with ECN on sets `ece_owed` and refreshes the cold
-mask (`refresh_cold_mask`); otherwise CWR clears `ece_owed` when ECN is on
-(`ecnCleared`). -/
-inductive GoMark (row3 : conn.Conn B E) (ce acc cwr : Bool) : conn.Conn B E → Prop
-  /-- CE on an acceptable segment with ECN on: `ece_owed` set, `refresh_cold_mask`. -/
-  | marked {row4 : conn.Conn B E} (ce_ : ce = true) (accepted : acc = true)
-      (on : row3.incarnation.agreed.ecn = .On)
-      (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
-        { row3 with incarnation.ecn := { row3.incarnation.ecn with ece_owed := true } } = ok row4) :
-      GoMark row3 ce acc cwr row4
-  /-- No CE, not acceptable, or ECN off: CWR's clearing only. -/
-  | unmarked (skip : ce = false ∨ acc = false ∨ row3.incarnation.agreed.ecn = .Off) :
-      GoMark row3 ce acc cwr { row3 with incarnation.ecn := ecnCleared row3 cwr }
-
-/-- Without CWR the ECN step clears nothing. -/
-theorem ecnCleared_no_cwr (row : conn.Conn B E) : ecnCleared row false = row.incarnation.ecn := by
-  unfold ecnCleared
-  cases row.incarnation.agreed.ecn <;> rfl
-
-/-- After the text, on a segment that was not acceptable (it came in on the
-zero-window allowance), an ACK is owed unless the text closed the row. -/
-def answerOutside (acc : Bool) (row : conn.Conn B E) : conn.Conn B E :=
-  if acc then row
-  else match row.incarnation.state with
-    | .Closed => row
-    | _ => { row with incarnation.ack_owed := true }
-
-/-- Timestamps are on (`agreed.stamps`). -/
-def stampsOn (row : conn.Conn B E) : Bool :=
-  match row.incarnation.agreed.stamps with
-  | .Off => false
-  | .On => true
-
-/-- ECN is on (`agreed.ecn`). -/
-def ecnOn (row : conn.Conn B E) : Bool :=
-  match row.incarnation.agreed.ecn with
-  | .Off => false
-  | .On => true
-
-/-- The row is CLOSED. -/
-def isClosed (row : conn.Conn B E) : Bool :=
-  match row.incarnation.state with
-  | .Closed => true
-  | _ => false
-
-/-- A FIN is queued or sent. -/
-def finPending (row : conn.Conn B E) : Bool :=
-  match row.incarnation.send.fin with
-  | .None => false
-  | _ => true
-
-/-- A resend is owed. -/
-def resendOwed (row : conn.Conn B E) : Bool :=
-  match row.incarnation.resend with
-  | .No => false
-  | _ => true
-
-/-- A keep-alive is owed. -/
-def keepAliveOwed (row : conn.Conn B E) : Bool :=
-  match row.incarnation.keep_alive_owed with
-  | .Owed => true
-  | .No => false
-
-/-- Whether a row that is not CLOSED owes a segment at the end of the `Go`
-tail, with `u` octets unsent: an ACK owed, unsent octets, a FIN queued or
-sent, a resend owed, a keep-alive owed, or this end's SYN not sent. -/
-def moreOwed (row : conn.Conn B E) (u : U64) : Bool :=
-  row.incarnation.ack_owed || decide (u > 0#u64) || finPending row || resendOwed row ||
-    keepAliveOwed row || decide (row.incarnation.send.next = row.incarnation.send.iss)
-
-/-- The last step of the `Go` tail on the row `row6`: a CLOSED row is kept;
-any other raises `owes` when it owes a segment (`unsent`, `moreOwed`). -/
-inductive GoOwes (row6 : conn.Conn B E) : conn.Conn B E → Prop
-  /-- CLOSED: kept. -/
-  | closed (closed : row6.incarnation.state = .Closed) : GoOwes row6 row6
-  /-- Not CLOSED: `owes` raised when it owes a segment. -/
-  | live {u : U64} (live : row6.incarnation.state ≠ .Closed)
-      (unsent : conn.Conn.unsent iR iM eR eM row6 = ok u) :
-      GoOwes row6 (if moreOwed row6 u then { row6 with owes := true } else row6)
-
-/-- The `Go` tail on the row `row1` that `arrive_ack_with` left, for a
-segment that was acceptable when `acc`: `heard`, the TSopt step, `<CWR>`
-read, the ECN step, `arrive_text`, the ACK owed outside the window, then
-what the row owes. -/
-inductive GoTail (row1 : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (ce acc : Bool) :
-    conn.Conn B E → Prop
-  | run {cwr : Bool} {row2 row3 row4 row5 row' : conn.Conn B E}
-      (heard : alive.Conn.heard iR iM eR eM row1 row1.now = ok row2)
-      (stamp : GoStamp iR iM eR eM row2 seg acc row3)
-      (readCwr : arrive.has seg.flags arrive.CWR = ok cwr)
-      (mark : GoMark iR iM eR eM row3 ce acc cwr row4)
-      (text : arrive.Conn.arrive_text iR iM eR eM row4 seg bytes = ok row5)
-      (owes : GoOwes iR iM eR eM (answerOutside acc row5) row') :
-      GoTail row1 seg bytes ce acc row'
-
-/-- A run of `arrive_open_general_with` on `row`: the reply and the row it
-leaves. -/
-inductive ArriveOpenGeneralWithRun (row : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce : Bool) :
-    arrive.Reply → conn.Conn B E → Prop
-  /-- `<RST>`: `arrive_reset`. -/
-  | reset {row' : conn.Conn B E} (readRst : arrive.has seg.flags arrive.RST = ok true)
-      (reset : arrive.Conn.arrive_reset iR iM eR eM row seg.seq = ok row') :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
-  /-- A repeated passive SYN is handled with the shared ACK pacing clock; its reply is the
-  arrival's (`Advise` past R1). -/
-  | passiveRetry {r : OpenReads} {reply : arrive.Reply} {row' : conn.Conn B E}
-      (checks : OpenChecks iR iM eR eM row seg r)
-      (rejected : r.rejected row.incarnation.recv.next = true)
-      (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
-        ok (some reply, row')) :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce reply row'
-  /-- PAWS rejects the segment, or it is not acceptable and has no
-  zero-window allowance: `invalid_ack_paced`, an ACK owed unless paced
-  (`answer`), then `Unacceptable`. -/
-  | unacceptable {r : OpenReads} {paced : Bool} {row0 row1 row' : conn.Conn B E}
-      (checks : OpenChecks iR iM eR eM row seg r)
-      (rejected : r.rejected row.incarnation.recv.next = true)
-      (retry : arrive.Conn.retry_passive_syn iR iM eR eM row seg r.lifted r.pawsHit r.unsent =
-        ok (none, row))
-      (pacing : conn.Conn.invalid_ack_paced iR iM eR eM row
-        (r.pacedLength row.incarnation.state) = ok (paced, row0))
-      (answer : row1 = if paced then row0 else ackOwed row0)
-      (after : Unacceptable iR iM eR eM row1 seg r.pawsHit row') :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
-  /-- An accepted SYN: `arrive_open_syn`. -/
-  | syn {r : OpenReads} {row' : conn.Conn B E}
-      (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (syn : r.syn = true)
-      (openSyn : arrive.Conn.arrive_open_syn iR iM eR eM row seg = ok row') :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
-  /-- Accepted, no SYN, no `<ACK>`: dropped. -/
-  | noAck {r : OpenReads} (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (noSyn : r.syn = false)
-      (noAck : r.ack = false) :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row
-  /-- An ACK before this end's SYN,ACK has gone: `ack_before_syn_ack`. -/
-  | beforeSynAck {r : OpenReads} {reply : arrive.Reply} {row' : conn.Conn B E}
-      (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (noSyn : r.syn = false)
-      (ack : r.ack = true) (unsent : r.unsent = true)
-      (answer : arrive.Conn.ack_before_syn_ack iR iM eR eM row seg.ack = ok (reply, row')) :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce reply row'
-  /-- `arrive_ack_with` answered a `Step` other than `Go`: its reply, with
-  `owes` raised by `ack_owed`. -/
-  | stopped {r : OpenReads} {step : arrive.Step} {row1 : conn.Conn B E}
-      (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (noSyn : r.syn = false)
-      (ack : r.ack = true) (sent : r.unsent = false)
-      (ackWith : arrive.Conn.arrive_ack_with iR iM eR eM row seg sack sackLen = ok (step, row1))
-      (notGo : step ≠ .Go) :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce (stepReply step)
-        { row1 with owes := row1.incarnation.ack_owed || row1.owes }
-  /-- `arrive_ack_with` answered `Go`: the `Go` tail. -/
-  | go {r : OpenReads} {row1 row' : conn.Conn B E}
-      (checks : OpenChecks iR iM eR eM row seg r)
-      (accepted : r.rejected row.incarnation.recv.next = false) (noSyn : r.syn = false)
-      (ack : r.ack = true) (sent : r.unsent = false)
-      (ackWith : arrive.Conn.arrive_ack_with iR iM eR eM row seg sack sackLen = ok (.Go, row1))
-      (tail : GoTail iR iM eR eM row1 seg bytes ce r.acceptable row') :
-      ArriveOpenGeneralWithRun row seg bytes sack sackLen ce .None row'
 
 /-! ## The translation's matches and tests -/
 
@@ -364,6 +92,55 @@ private theorem state_read (row : conn.Conn B E) (s : conn.State) (b : Bool)
   unfold isClosed
   cases row.incarnation.state <;> intro h <;>
     exact Prod.mk.inj (Result.ok_injective h) |>.imp Eq.symm Eq.symm
+
+/-- The reply outside the window as the translation writes it. -/
+private theorem paced_answer_step (row : conn.Conn B E) (length : U64) :
+    (do
+      let (s, b9) ←
+        match row.incarnation.state with
+        | conn.State.Closed => ok (conn.State.Closed, true)
+        | conn.State.Listen => ok (conn.State.Listen, false)
+        | conn.State.SynSent => ok (conn.State.SynSent, false)
+        | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+        | conn.State.Established => ok (conn.State.Established, false)
+        | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+        | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+        | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+        | conn.State.Closing => ok (conn.State.Closing, false)
+        | conn.State.LastAck => ok (conn.State.LastAck, false)
+        | conn.State.TimeWait => ok (conn.State.TimeWait, false)
+      if b9 then ok { row with incarnation := { row.incarnation with state := s } }
+      else
+        let (b10, self7) ← conn.Conn.invalid_ack_paced iR iM eR eM
+          { row with incarnation := { row.incarnation with state := s } } length
+        if b10 then ok self7
+        else ok { self7 with incarnation := { self7.incarnation with ack_owed := true } }) =
+      ok (pacedAnswer row (invalidAckPacedRow row length)) := by
+  have read : (match row.incarnation.state with
+        | conn.State.Closed => (ok (conn.State.Closed, true) : Result (conn.State × Bool))
+        | conn.State.Listen => ok (conn.State.Listen, false)
+        | conn.State.SynSent => ok (conn.State.SynSent, false)
+        | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+        | conn.State.Established => ok (conn.State.Established, false)
+        | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+        | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+        | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+        | conn.State.Closing => ok (conn.State.Closing, false)
+        | conn.State.LastAck => ok (conn.State.LastAck, false)
+        | conn.State.TimeWait => ok (conn.State.TimeWait, false)) =
+      ok (row.incarnation.state, isClosed row) := by
+    unfold isClosed
+    cases row.incarnation.state <;> rfl
+  have eta : ({ row with incarnation := { row.incarnation with state := row.incarnation.state } } :
+    conn.Conn B E) = row := rfl
+  refine (congrArg (fun x => Std.bind x _) read).trans ?_
+  rw [bind_ok]
+  simp only [uncurry_apply_pair]
+  rw [eta, invalid_ack_paced_eq, bind_ok]
+  generalize invalidAckPacedRow row length = paced
+  obtain ⟨b, row7⟩ := paced
+  unfold pacedAnswer isClosed
+  cases row.incarnation.state <;> cases b <;> rfl
 
 private theorem fin_read (row : conn.Conn B E) (f : conn.Fin) (b : Bool)
     (h : (match row.incarnation.send.fin with
@@ -644,7 +421,7 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
           cases row3.incarnation.agreed.ecn <;> simp
   obtain ⟨row5, text, h⟩ := Library.bind_ok_inv h
   obtain ⟨row6, answerStep, h⟩ := Library.bind_ok_inv h
-  have answered : row6 = answerOutside acc row5 := by
+  have answered : row6 = answerOutside acc length row5 := by
     unfold answerOutside
     split at answerStep
     · rename_i accepted
@@ -652,48 +429,38 @@ theorem arrive_open_general_with_to_run {row row' : conn.Conn B E} {seg : arrive
       exact (Result.ok_injective answerStep).symm
     · rename_i rejected
       simp only [Bool.eq_false_iff.mpr rejected, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨⟨s1, b11⟩, readState, answerStep⟩ := Library.bind_ok_inv answerStep
-      obtain ⟨rfl, rfl⟩ := state_read row5 s1 b11 readState
-      simp only [uncurry_apply_pair] at answerStep
-      obtain ⟨b12, owed, answerStep⟩ := Library.bind_ok_inv answerStep
-      rw [← Result.ok_injective answerStep]
-      unfold isClosed at owed
-      cases hs : row5.incarnation.state <;>
-        (simp only [hs, ↓reduceIte, Bool.false_eq_true] at owed
-         rw [← Result.ok_injective owed])
-      -- CLOSED keeps the row.
-      dsimp only
-      rw [← hs]
+      exact (Result.ok_injective
+        ((paced_answer_step iR iM eR eM row5 length).symm.trans answerStep)).symm
   subst answered
   obtain ⟨⟨s1, b11⟩, readState, h⟩ := Library.bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := state_read (answerOutside acc row5) s1 b11 readState
+  obtain ⟨rfl, rfl⟩ := state_read (answerOutside acc length row5) s1 b11 readState
   simp only [uncurry_apply_pair] at h
   rcases ite_ok h with ⟨closed, h⟩ | ⟨open_, h⟩
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
-    have closed' : (answerOutside acc row5).incarnation.state = .Closed := by
+    have closed' : (answerOutside acc length row5).incarnation.state = .Closed := by
       unfold isClosed at closed
       revert closed
-      cases (answerOutside acc row5).incarnation.state <;> simp
+      cases (answerOutside acc length row5).incarnation.state <;> simp
     exact .go checks accepted noSyn isAck sent ackWith
       (.run heard stamp readCwr mark text (.closed closed'))
-  have live : (answerOutside acc row5).incarnation.state ≠ .Closed := by
+  have live : (answerOutside acc length row5).incarnation.state ≠ .Closed := by
     intro closed
     apply open_
     unfold isClosed
     rw [closed]
   obtain ⟨u, unsent, h⟩ := Library.bind_ok_inv h
   obtain ⟨⟨f, b12⟩, readFin, h⟩ := Library.bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := fin_read (answerOutside acc row5) f b12 readFin
+  obtain ⟨rfl, rfl⟩ := fin_read (answerOutside acc length row5) f b12 readFin
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨rs, b13⟩, readResend, h⟩ := Library.bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := resend_read (answerOutside acc row5) rs b13 readResend
+  obtain ⟨rfl, rfl⟩ := resend_read (answerOutside acc length row5) rs b13 readResend
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨ka, b14⟩, readKa, h⟩ := Library.bind_ok_inv h
-  obtain ⟨rfl, rfl⟩ := keep_alive_read (answerOutside acc row5) ka b14 readKa
+  obtain ⟨rfl, rfl⟩ := keep_alive_read (answerOutside acc length row5) ka b14 readKa
   simp only [uncurry_apply_pair] at h
   rw [more_owed_eq] at h
   have tail := GoTail.run (iR := iR) (iM := iM) (eR := eR) (eM := eM) (bytes := bytes)
-    heard stamp readCwr mark text (.live live unsent)
+    (length := length) heard stamp readCwr mark text (.live live unsent)
   rcases ite_ok h with ⟨more, h⟩ | ⟨quiet, h⟩
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective h)
     simp only [more, ↓reduceIte] at tail
@@ -872,34 +639,25 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
     rw [bind_ok, text, bind_ok]
     -- The ACK owed outside the window.
     refine (congrArg (fun x => Std.bind x _)
-      (?_ : _ = ok (answerOutside r.acceptable row5))).trans ?_
+      (?_ : _ = ok (answerOutside r.acceptable r.length row5))).trans ?_
     · unfold answerOutside
       cases r.acceptable
       · simp only [Bool.false_eq_true, ↓reduceIte]
-        refine (congrArg (fun x => Std.bind x _)
-          (?_ : _ = ok (row5.incarnation.state, isClosed row5))).trans ?_
-        · unfold isClosed; cases row5.incarnation.state <;> rfl
-        rw [bind_ok]
-        simp only [uncurry_apply_pair]
-        unfold isClosed
-        cases hs : row5.incarnation.state <;>
-          simp only [↓reduceIte, bind_ok, Bool.false_eq_true]
-        -- CLOSED keeps the row.
-        rw [← hs]
+        exact paced_answer_step iR iM eR eM row5 r.length
       · simp only [↓reduceIte]
     rw [bind_ok]
     -- What the row owes.
     match owes with
     | .closed (closed := closed) .. =>
       refine (congrArg (fun x => Std.bind x _)
-        (?_ : _ = ok ((answerOutside r.acceptable row5).incarnation.state, true))).trans ?_
+        (?_ : _ = ok ((answerOutside r.acceptable r.length row5).incarnation.state, true))).trans ?_
       · rw [closed]
       rw [bind_ok]
       simp only [uncurry_apply_pair, ↓reduceIte]
     | .live (u := u) (live := live) (unsent := unsent) .. =>
       refine (congrArg (fun x => Std.bind x _)
-        (?_ : _ = ok ((answerOutside r.acceptable row5).incarnation.state, false))).trans ?_
-      · cases hs : (answerOutside r.acceptable row5).incarnation.state <;>
+        (?_ : _ = ok ((answerOutside r.acceptable r.length row5).incarnation.state, false))).trans ?_
+      · cases hs : (answerOutside r.acceptable r.length row5).incarnation.state <;>
           first | exact absurd hs live | rfl
       rw [bind_ok]
       simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
@@ -907,28 +665,28 @@ theorem arrive_open_general_with_of_run {row row' : conn.Conn B E} {seg : arrive
       · exact unsent
       rw [bind_ok]
       refine (congrArg (fun x => Std.bind x _)
-        (?_ : _ = ok ((answerOutside r.acceptable row5).incarnation.send.fin,
-          !finPending (answerOutside r.acceptable row5)))).trans ?_
+        (?_ : _ = ok ((answerOutside r.acceptable r.length row5).incarnation.send.fin,
+          !finPending (answerOutside r.acceptable r.length row5)))).trans ?_
       · unfold finPending
-        cases (answerOutside r.acceptable row5).incarnation.send.fin <;> rfl
+        cases (answerOutside r.acceptable r.length row5).incarnation.send.fin <;> rfl
       rw [bind_ok]
       simp only [uncurry_apply_pair]
       refine (congrArg (fun x => Std.bind x _)
-        (?_ : _ = ok ((answerOutside r.acceptable row5).incarnation.resend,
-          !resendOwed (answerOutside r.acceptable row5)))).trans ?_
+        (?_ : _ = ok ((answerOutside r.acceptable r.length row5).incarnation.resend,
+          !resendOwed (answerOutside r.acceptable r.length row5)))).trans ?_
       · unfold resendOwed
-        cases (answerOutside r.acceptable row5).incarnation.resend <;> rfl
+        cases (answerOutside r.acceptable r.length row5).incarnation.resend <;> rfl
       rw [bind_ok]
       simp only [uncurry_apply_pair]
       refine (congrArg (fun x => Std.bind x _)
-        (?_ : _ = ok ((answerOutside r.acceptable row5).incarnation.keep_alive_owed,
-          keepAliveOwed (answerOutside r.acceptable row5)))).trans ?_
+        (?_ : _ = ok ((answerOutside r.acceptable r.length row5).incarnation.keep_alive_owed,
+          keepAliveOwed (answerOutside r.acceptable r.length row5)))).trans ?_
       · unfold keepAliveOwed
-        cases (answerOutside r.acceptable row5).incarnation.keep_alive_owed <;> rfl
+        cases (answerOutside r.acceptable r.length row5).incarnation.keep_alive_owed <;> rfl
       rw [bind_ok]
       simp only [uncurry_apply_pair]
       rw [more_owed_eq]
-      by_cases more : moreOwed (answerOutside r.acceptable row5) u = true
+      by_cases more : moreOwed (answerOutside r.acceptable r.length row5) u = true
       · rw [ite_eq_left more, ite_eq_left more]
       · rw [ite_eq_right more, ite_eq_right more]
 

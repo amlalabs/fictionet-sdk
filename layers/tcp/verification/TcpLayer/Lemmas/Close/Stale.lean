@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Close.Spec.HostCloseSpec
+import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
@@ -170,13 +171,14 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val (callTime now))
     (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
-    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why))) :
+    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why)))
+    (given : c = .receive → why = .connectionDoesNotExist := by nofun) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now q := by
   have hltT : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := Nat.le_max_right _ _
   have hk := kept_refused config.receive_bytes key
     (t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) q (ans, out') nm c why habove hup
-    hltT hrel.kept
+    hltT hrel.kept given
   have hne := neutral_hostRefused ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (.call nm c) why
   have hfr : TcpTopRel mem laws config key cookieKey deviceMtu s'
@@ -213,7 +215,9 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     subst he
     cases ht
     rfl
-  · exact onTime_neutral config.receive_bytes key hne rfl hltT
+  · exact TcpLayerTopDataKept.onTime_snoc_hostRefused now (.call nm c) why (by
+      rintro _ ⟨⟩
+      exact given rfl)
 
 /-- `host_call` on CLOSE: the host clock steps, then `host_close`. -/
 theorem api_close (s : Tcp M Bf Rn Rw Ow) (now : U64)
@@ -418,11 +422,12 @@ theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val (callTime now))
     (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
-    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why))) :
+    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why)))
+    (given : c = .receive → why = .connectionDoesNotExist := by nofun) :
     CallObl mem laws config key cookieKey deviceMtu s l h now q := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hclk nm c why habove
-    hup).toCallObl
+    hup given).toCallObl
 
 end TcpLayerTopCloseStale
 

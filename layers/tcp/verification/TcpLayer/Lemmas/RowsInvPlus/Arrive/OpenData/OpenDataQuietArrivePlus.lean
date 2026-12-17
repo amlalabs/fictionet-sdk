@@ -333,6 +333,11 @@ theorem openData_quiet_arrive_plus
     obtain ⟨rs0, env0⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows1b hslot1b hst6 hmatch0
       (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers hRows1b hR1 hslot1b hst6
         hlast0 hmatch0 hco0)
+      (by show now1.val < seq.FAR.val
+          have top := baseRel.clock_inv.call_max_lt_far effective
+          dsimp only [now1]
+          rw [TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow, effNow_val]
+          exact top)
     have hsyn_est := TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows hRows1b hslot1b
     have quietNow : TcpEffect.tickWakeDue row now1 ≠ true := by
       rw [hnow1_eq]; exact quiet

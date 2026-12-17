@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Ip_apply6
 public import FictionetLayerIpCounted.Host_hold6_loop
-public import FictionetLayerIpCounted.routes_lookup6_loop
+public import FictionetLayerIpCounted.Host_sends_from4
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -42,14 +42,14 @@ def Ip.apply6
   let host2 ←
     if host1.icmp.len != 0#usize
     then
-      Host.revalidate_owed6 memoryMemoryInst
+      Host.revalidate_owed memoryMemoryInst
         {
           host1
             with
             config := { host1.config with gateway6 := i },
             last6 := (0#u128, 0#u128, none),
             last6_until := core.num.U64.MAX
-        } now
+        } now reasm.Version.V6
     else
       _root_.Counted.C.pure
         {
@@ -78,7 +78,7 @@ theorem Ip.apply6.up
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
     Up (fictionet_layer_ip.Ip.apply6 memoryMemoryInst self now) (Ip.apply6 memoryMemoryInst self now) := by
   have := @fictionet_layer_ip.Counted.Host.hold6.up
-  have := @fictionet_layer_ip.Counted.Host.revalidate_owed6.up
+  have := @fictionet_layer_ip.Counted.Host.revalidate_owed.up
   unfold fictionet_layer_ip.Ip.apply6 Ip.apply6
   count_walk
 
@@ -96,7 +96,7 @@ theorem Ip.apply6.down
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
     Down (fictionet_layer_ip.Ip.apply6 memoryMemoryInst self now) (Ip.apply6 memoryMemoryInst self now) := by
   have := @fictionet_layer_ip.Counted.Host.hold6.down
-  have := @fictionet_layer_ip.Counted.Host.revalidate_owed6.down
+  have := @fictionet_layer_ip.Counted.Host.revalidate_owed.down
   unfold fictionet_layer_ip.Ip.apply6 Ip.apply6
   count_walk
 

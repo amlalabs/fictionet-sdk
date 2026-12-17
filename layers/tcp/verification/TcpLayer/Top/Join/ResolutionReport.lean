@@ -1,4 +1,4 @@
-import TcpLayer.Top.Join.ResolutionTrace
+import TcpLayer.Top.Join.RowsKeptHost
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.Icmp.Waiter
 
@@ -14,17 +14,17 @@ namespace TcpLayerTopJoin
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-theorem WaitersAccounted.of_report
+theorem RowsKept.of_report
     {laws : TcpStorageLaws mem} {before after : Tcp M Bf Rn Rw Ow}
-    {waits : Nat → Option Nat} {error : fictionet_interface_datagrams.Errored (Slice U8)}
-    (accounted : WaitersAccounted (mem := mem) before waits)
+    {origin : Tcp M Bf Rn Rw Ow} {error : fictionet_interface_datagrams.Errored (Slice U8)}
+    (held : RowsKept mem origin before)
     (run : Tcp.report mem before error = ok after) :
-    WaitersAccounted (mem := mem) after waits := by
+    RowsKept mem origin after := by
   rw [TcpEffect.Tcp.report_eq] at run
   have unchanged (same : ok {before with too_big := none} = ok after) :
-      WaitersAccounted (mem := mem) after waits := by
+      RowsKept mem origin after := by
     obtain rfl := Library.ok_inj same
-    exact accounted.of_same_rows rfl
+    exact held.of_same_rows rfl
   split at run
   · exact unchanged run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -68,24 +68,30 @@ theorem WaitersAccounted.of_report
     cases entry with
     | none =>
       obtain rfl := Library.ok_inj run
-      exact accounted.of_same_rows (laws.keep_vacant_row before.rows i back read)
+      exact held.of_same_rows (laws.keep_vacant_row before.rows i back read)
     | some row =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨_, described⟩, icmp, run⟩ := Library.bind_ok_inv run
+      obtain ⟨⟨effect, described⟩, icmp, run⟩ := Library.bind_ok_inv run
       simp only [uncurry_apply_pair] at run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨_, flag, run⟩ := Library.bind_ok_inv run
       obtain ⟨reported, closed, run⟩ := Library.bind_ok_inv run
-      have same : TcpEffect.waiter reported = TcpEffect.waiter row := by
+      have same : TcpEffect.Keeps reported row := by
         have prior := TcpEffect.icmp_error_with_quote_waiter icmp
         split at closed
-        · exact (TcpEffect.hard_icmp_close_waiter closed).trans prior
+        · rename_i aborts
+          have abort : effect = .Abort := by
+            cases effect with
+            | Abort => rfl
+            | Kept => rw [aborts] at flag; cases Library.ok_inj flag
+          subst abort
+          exact (TcpEffect.hard_icmp_close_waiter closed (TcpEffect.icmp_abort_live icmp)).trans prior
         · obtain rfl := Library.ok_inj closed
           exact prior
       split at run <;> obtain rfl := Library.ok_inj run <;>
-        exact accounted.of_row_write (laws := laws) read rfl (Or.inr same)
+        exact held.of_row_write laws read rfl (.of_waiter same)
 
-#print axioms WaitersAccounted.of_report
+#print axioms RowsKept.of_report
 
 end TcpLayerTopJoin
