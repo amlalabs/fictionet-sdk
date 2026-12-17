@@ -26,7 +26,7 @@ fn ours(network: IpAddress, prefix: u8) -> Route {
 
 /// `any_ip` on, the host's address, `routes`, and a socket on port 4000.
 fn start<TM: TcpMemory, UM: UdpMemory>(h: &mut Host<TM, UM>, routes: &[Route]) -> UdpSocket {
-    h.net.iface_mut().set_any_ip(true);
+    h.net.set_any_ip(true);
     h.addresses(&[cidr(V4, OWN)]);
     h.routes(routes);
     h.run(20);
@@ -78,7 +78,7 @@ fn no_send_from_a_broadcast<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, r
     let sent = send(&mut h, &u, SITE, near(V4, PEER)).expect("the socket goes on");
     assert_eq!((sent.src, sent.dst), (SITE, near(V4, PEER)));
     // It is no source with `any_ip` off either.
-    h.net.iface_mut().set_any_ip(false);
+    h.net.set_any_ip(false);
     assert!(send(&mut h, &u, broadcast, near(V4, PEER)).is_none());
 }
 

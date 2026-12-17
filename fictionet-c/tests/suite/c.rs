@@ -194,9 +194,7 @@ fn layouts(c: &mut String) {
             cookie_key,
             mac,
             has_udp_ports,
-            has_cookie_key,
-            has_id,
-            id
+            has_cookie_key
         }
     );
     layout!(
@@ -280,14 +278,10 @@ fn socket_layouts(c: &mut String) {
             recv_queue
         }
     );
-    layout!(c, "fnet_tcp_listener_t", TcpListener { net, index, serial });
-    layout!(c, "fnet_tcp_stream_t", TcpStream { net, index, serial });
-    layout!(c, "fnet_udp_t", UdpSocket { net, index, serial });
-    layout!(
-        c,
-        "fnet_bootstrap_t",
-        BootstrapSocket { net, index, serial }
-    );
+    layout!(c, "fnet_tcp_listener_t", TcpListener { index, serial });
+    layout!(c, "fnet_tcp_stream_t", TcpStream { index, serial });
+    layout!(c, "fnet_udp_t", UdpSocket { index, serial });
+    layout!(c, "fnet_bootstrap_t", BootstrapSocket { index, serial });
 }
 
 /// Static assertions of every constant's value.
@@ -300,11 +294,16 @@ fn constants(c: &mut String) {
         ("FNET_ERR_UNADDRESSABLE", Code::Unaddressable),
         ("FNET_ERR_WOULD_BLOCK", Code::WouldBlock),
         ("FNET_ERR_FINISHED", Code::Finished),
+        ("FNET_ERR_RESET", Code::Reset),
+        ("FNET_ERR_REFUSED", Code::Refused),
+        ("FNET_ERR_TIMED_OUT", Code::TimedOut),
         ("FNET_ERR_INVALID_COUNT", Code::InvalidCount),
         ("FNET_ERR_TRUNCATED", Code::Truncated),
         ("FNET_ERR_TOO_LARGE", Code::TooLarge),
         ("FNET_ERR_INVALID_OPTION", Code::InvalidOption),
         ("FNET_ERR_PORT_SHARED", Code::PortShared),
+        ("FNET_ERR_IN_USE", Code::InUse),
+        ("FNET_ERR_NOT_LOCAL", Code::NotLocal),
         ("FNET_ERR_NOT_BOUND", Code::NotBound),
         ("FNET_ERR_NOT_ANY_IPV4", Code::NotAnyIpv4),
         ("FNET_ERR_NOT_ACQUIRING", Code::NotAcquiring),
@@ -315,14 +314,10 @@ fn constants(c: &mut String) {
         ("FNET_ERR_ROUTE_TABLE_FULL", Code::RouteTableFull),
         ("FNET_ERR_PREFIX_TOO_LONG", Code::PrefixTooLong),
         ("FNET_ERR_NO_UDP_PORTS", Code::NoUdpPorts),
-        ("FNET_ERR_INVALID_ID", Code::InvalidId),
-        ("FNET_ERR_ID_REQUIRED", Code::IdRequired),
-        ("FNET_ERR_IDS_EXHAUSTED", Code::IdsExhausted),
         ("FNET_ERR_MEMORY", Code::Memory),
         ("FNET_ERR_NULL", Code::Null),
         ("FNET_ERR_ARGUMENT", Code::Argument),
         ("FNET_ERR_BUSY", Code::Busy),
-        ("FNET_ERR_OTHER", Code::Other),
     ];
     for (name, code) in codes {
         constant(c, name, i64::from(code as i32));

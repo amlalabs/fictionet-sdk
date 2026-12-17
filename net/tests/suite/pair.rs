@@ -64,11 +64,7 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
         .limits(net_sized(1, 65535, 1, 8, 8192))
         .build(device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                .unwrap()
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net
 }
@@ -390,9 +386,7 @@ fn idle_ethernet_tcp_slot_wakes_after_connect() {
         .connect(IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)), 10001)
         .unwrap();
     assert_eq!(world.a.poll_at(now), Some(now));
-    // The partial poll is the interface's own.
-    let (iface, sockets) = world.a.split();
-    iface.poll_egress(now, &mut world.da, sockets);
+    world.a.poll_egress(now, &mut world.da);
 
     let frames = world.db.rx.borrow();
     assert_eq!(frames.len(), 1);
@@ -660,8 +654,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     assert_eq!(eth46.len(), 46);
 
     w.da.rx.borrow_mut().push_back(eth46[..45].to_vec());
-    let (iface, sockets) = w.a.split();
-    let _ = iface.poll_ingress_single(ts, &mut w.da, sockets);
+    let _ = w.a.poll_ingress_single(ts, &mut w.da);
     assert!(
         w.a.udp_mut(&w.ua)
             .recv_from_with(|data, _| data.to_vec())
@@ -669,10 +662,9 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
         "truncated 45-byte IPv4 frame must not be padded or delivered"
     );
 
-    w.a.iface_mut().set_receive_limit(eth46.len() - 1);
+    w.a.set_receive_limit(eth46.len() - 1);
     w.da.rx.borrow_mut().push_back(eth46.clone());
-    let (iface, sockets) = w.a.split();
-    let _ = iface.poll_ingress_single(ts, &mut w.da, sockets);
+    let _ = w.a.poll_ingress_single(ts, &mut w.da);
     assert!(
         w.a.udp_mut(&w.ua)
             .recv_from_with(|data, _| data.to_vec())
@@ -680,29 +672,21 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     );
 
     // The link takes the frame padded to the 60-octet minimum.
-    w.a.iface_mut()
-        .set_receive_limit(fictionet_layer_link::MIN_FRAME);
+    w.a.set_receive_limit(fictionet_layer_link::MIN_FRAME);
     w.da.rx.borrow_mut().push_back(eth46);
-    let (iface, sockets) = w.a.split();
-    let _ = iface.poll_ingress_single(ts, &mut w.da, sockets);
+    let _ = w.a.poll_ingress_single(ts, &mut w.da);
     let got =
         w.a.udp_mut(&w.ua)
             .recv_from_with(|data, _| data.to_vec())
             .expect("complete 46-byte unpadded IPv4 UDP frame must be delivered");
     assert_eq!(got, payload);
-    w.a.iface_mut().set_receive_limit(usize::MAX);
+    w.a.set_receive_limit(usize::MAX);
 
     // 4. Blind-pad forgery check: configure 10.0.0.0/23 (valid host address in
     //    a /23), receive a 41-byte ARP request truncated from target 10.0.0.1
     //    (missing final octet). Blind zero-padding would synthesize 10.0.0.0
     //    and emit a forged ARP reply; strict length validation must drop it.
-    w.a.iface_mut()
-        .update_ip_addrs(|addrs| {
-            addrs.clear();
-            addrs
-                .push(IpCidr::new(IpAddress::v4(10, 0, 0, 0), 23).unwrap())
-                .unwrap();
-        })
+    w.a.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 0), 23).unwrap()])
         .unwrap();
     let mut arp41_for_10_0_0_1 = Vec::with_capacity(42);
     arp41_for_10_0_0_1.extend_from_slice(&[0xff; 6]);
@@ -726,13 +710,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     );
 
     // Restore 10.0.0.1/24 for remaining checks.
-    w.a.iface_mut()
-        .update_ip_addrs(|addrs| {
-            addrs.clear();
-            addrs
-                .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-                .unwrap();
-        })
+    w.a.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
         .unwrap();
 
     // 5. 802.1Q VLAN-tagged ARP, truncated or complete, is not this untagged
@@ -770,13 +748,11 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     //    - 54B IPv6 with NextHeader=59 (NoNextHeader), payload=0: valid complete frame
     //    - 56B IPv6 with NextHeader=0 (Hop-by-Hop), payload=0: truncated Jumbogram -> rejected
     //    - 59B IPv6 with NextHeader=58 (ICMPv6), payload=8: truncated -> rejected
-    w.a.iface_mut()
-        .update_ip_addrs(|addrs| {
-            addrs
-                .push(IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1), 64).unwrap())
-                .unwrap();
-        })
-        .unwrap();
+    w.a.set_ip_addrs(&[
+        IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap(),
+        IpCidr::new(IpAddress::v6(0xfe80, 0, 0, 0, 0, 0, 0, 1), 64).unwrap(),
+    ])
+    .unwrap();
     w.a.poll(Instant::from_millis(w.now), &mut w.da);
     w.a.poll(Instant::from_millis(w.now + 1000), &mut w.da);
     w.db.rx.borrow_mut().clear();
@@ -821,8 +797,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     let v6_no_next = make_v6(59, 0, &[]);
     assert_eq!(v6_no_next.len(), 54);
     w.da.rx.borrow_mut().push_back(v6_no_next);
-    let (iface, sockets) = w.a.split();
-    let res = iface.poll_ingress_single(t6, &mut w.da, sockets);
+    let res = w.a.poll_ingress_single(t6, &mut w.da);
     assert_eq!(
         res,
         fictionet_net::iface::PollIngressSingleResult::PacketProcessed
@@ -850,7 +825,7 @@ fn virtual_device_unpadded_short_frames_accepted_and_runts_rejected() {
     // 8. A frame may exceed the transmit MTU up to the receive limit, and no
     //    further.
     let frame_limit = w.da.capabilities().max_transmission_unit + 64;
-    w.a.iface_mut().set_receive_limit(frame_limit);
+    w.a.set_receive_limit(frame_limit);
     let mut frame = Vec::with_capacity(frame_limit);
     frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
     frame.extend_from_slice(&[0x02, 0x00, 0x00, 0x00, 0x00, 0x02]);

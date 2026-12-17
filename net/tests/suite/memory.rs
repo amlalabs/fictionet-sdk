@@ -186,11 +186,7 @@ pub fn net_at(
     .limits(limits)
     .build(device, Instant::from_millis(0))
     .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap())
-                .expect("room");
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, host), 24).unwrap()])
         .unwrap();
     net
 }

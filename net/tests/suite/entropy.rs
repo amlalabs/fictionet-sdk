@@ -100,11 +100,7 @@ fn first_syn(cfg: Config) -> (u16, u32) {
         .limits(net_tcp_only(1, 4096))
         .build(&mut device, Instant::ZERO)
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap())
-                .unwrap();
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap()])
         .unwrap();
     let remote = IpEndpoint::new(IpAddress::Ipv4(SERVER_IP), 80);
     let _client = net.connect(remote, 0).unwrap();
@@ -157,29 +153,4 @@ fn ephemeral_ports_do_not_determine_the_isn_key() {
         isn_a, isn_b,
         "port {port_a}: keys that differ in their last octet gave one ISN {isn_a:#010x}"
     );
-}
-
-/// The ISN key is secret, so the interface's debug output must not show
-/// it: neither the interface's nor that of the context its sockets read.
-#[test]
-fn debug_output_does_not_show_the_isn_key() {
-    let key = [0xa7; 32];
-    let mut device = QueueDevice {
-        rx: VecDeque::new(),
-        tx: VecDeque::new(),
-        frame: Vec::new(),
-    };
-    let mut net = Net::builder(sources([0x5a; 32], key))
-        .limits(net_tcp_only(1, 4096))
-        .build(&mut device, Instant::ZERO)
-        .unwrap();
-    let shown = [
-        format!("{:?}", net.iface()),
-        format!("{:#?}", net.iface()),
-        format!("{:?}", net.iface_mut().context()),
-        format!("{:#?}", net.iface_mut().context()),
-    ];
-    for text in shown {
-        assert!(!text.contains("167"), "the key's octets in {text}");
-    }
 }

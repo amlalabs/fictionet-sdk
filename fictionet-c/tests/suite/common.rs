@@ -131,8 +131,6 @@ pub const fn config(seed: u8) -> Config {
         mac: [2, 0, 0, 0, 0, seed],
         has_udp_ports: 1,
         has_cookie_key: 0,
-        has_id: 0,
-        id: 0,
     }
 }
 

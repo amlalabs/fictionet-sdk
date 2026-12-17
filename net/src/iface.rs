@@ -1,28 +1,20 @@
-//! The interface and its socket set.
+//! What a [`Net`](crate::Net) is made from and answers with: the entropy
+//! sources, routes, the element types of the arenas
+//! [`net_storage!`](crate::net_storage) declares, the arenas' sizes for a
+//! link MTU, and what a poll did.
 //!
-//! [`Interface`] holds the stack's interface ([`fictionet_stack::iface`])
-//! and its configuration in this crate's wire types; its `poll` is the
-//! stack's, which joins link, IP, TCP and UDP over the [`SocketSet`].
+//! The interface itself is the network's own. [`Net`](crate::Net) has the
+//! calls on it, and lends neither it nor its sockets.
 //!
-//! What a program sees:
-//! - The device lends frame bytes in place ([`Device`]): no tokens and no
-//!   closures.
-//! - A socket set holds a TCP table and a UDP table. Each socket is named by
-//!   a typed handle ([`TcpHandle`], [`UdpHandle`]) that carries the set's
-//!   identity and the row's generation, so a handle of a removed socket or
-//!   of another set is refused, never taken for another socket.
-//! - Every row, buffer and queue lives in memory the caller hands to
-//!   [`socket_set`] once, as typed arenas whose lengths
-//!   [`socket_layout`] computes from the limits the caller sets at run
-//!   time. The set allocates nothing after, and needs no `unsafe`.
 //! - An IPv6 address on Ethernet is tested for duplicates before it is used
 //!   (RFC 4862 section 5.4); frames shorter than Ethernet's minimum are
 //!   padded to 60 octets (RFC 894).
 //! - The IP reassembly and ICMP message arenas are sized for a link MTU
-//!   chosen at compile time ([`InterfaceOf`]; [`Interface`] is the one for
-//!   1500 octets).
+//!   chosen at compile time
+//!   ([`Builder::ip_arenas`](crate::net::Builder::ip_arenas)); the standard
+//!   ones are for 1500 octets.
 //! - There is no `random_seed`: each use of randomness has its own secret
-//!   source in [`Config`], drawn by the caller.
+//!   source in [`Config`](crate::Config), drawn by the caller.
 
 #![deny(
     clippy::indexing_slicing,
@@ -39,28 +31,26 @@
 mod arenas;
 #[cfg(feature = "alloc")]
 mod owned;
-pub(crate) mod types;
+mod types;
 
 use fictionet_core::Address;
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
-pub(crate) use arenas::set_on;
 pub use arenas::{
-    AcquiringSocketSet, Arena, BorrowTcp, BorrowUdp, Buf, InitError, Runs, SetOn, SocketArenas,
-    SocketSet, TcpRow, UdpRow, acquiring_socket_set, socket_set, tcp_row, udp_row,
+    Arena, BorrowTcp, BorrowUdp, Buf, Runs, SocketArenas, TcpRow, UdpRow, tcp_row, udp_row,
 };
+pub(crate) use arenas::{InitError, set_on};
 /// The element types of the TCP run and reset arenas, and the empty reset.
 pub use fictionet_layer_tcp::{NO_RESET, Owed as TcpOwed, Run as TcpRun};
 /// Why a UDP socket could not acquire the interface's IPv4 address.
 pub use fictionet_layer_udp::BootstrapRefusal;
 /// The element type of the UDP queue entry arena.
 pub use fictionet_layer_udp::Meta as UdpMeta;
-/// The interface's poll results and what the sockets read of it.
-pub use fictionet_stack::iface::{Context, PollIngressSingleResult, PollResult};
-/// The socket set's layout, handles and errors.
+/// What a poll did.
+pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
+/// The ends of a socket, the arenas' lengths and element types, and errors.
 pub use fictionet_stack::sockets::{
-    Endpoint, Full, InvalidHandle, LayoutError, ListenEndpoint, SocketConfig, SocketLayout,
-    TcpEntry, TcpHandle, UdpEntry, UdpHandle, socket_layout,
+    Endpoint, Full, InvalidHandle, LayoutError, ListenEndpoint, SocketLayout, TcpEntry, UdpEntry,
 };
 /// What an interface's arenas take: the octets of IP's reassembly and ICMP
 /// message arenas for a link MTU, the standard ones (for a 1500-octet link),
@@ -71,66 +61,37 @@ pub use fictionet_stack::{
 #[cfg(feature = "alloc")]
 pub(crate) use owned::owned_on;
 #[cfg(feature = "alloc")]
-pub use owned::{
-    AcquiringOwnedSocketSet, OwnedSetOn, OwnedSocketSet, OwnedTcp, OwnedTcpRow, OwnedUdp,
-    OwnedUdpRow, acquiring_owned_socket_set, owned_socket_set,
-};
+pub use owned::{OwnedTcp, OwnedTcpRow, OwnedUdp, OwnedUdpRow};
 
 use crate::phy::Device;
 use crate::time::{Duration, Instant};
 use crate::wire::{HardwareAddress, IpAddress, IpCidr, Ipv4Address, Ipv6Address};
 
-/// The entropy sources [`Config::new`] takes, one per consumer of
-/// randomness.
+/// The entropy sources, one per consumer of randomness.
 pub use fictionet_core::{
     CookieKey, DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource, UdpPortSource,
 };
 pub use fictionet_layer_link::Sources as LinkSources;
-pub use types::{
-    Config, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IpAddrs, Route, RouteList, RouteTableFull,
-    Routes,
-};
+pub(crate) use types::{Config, RouteTableFull};
+pub use types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
+use types::{IpAddrs, RouteList};
 
 /// The stack refused the device [`InterfaceOf::new`] was given: its IP MTU
 /// is below 68 octets or past what the link takes, or on Ethernet the
 /// hardware address is all-zero or multicast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DeviceRefused;
-
-impl core::fmt::Display for DeviceRefused {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("the stack refused the device")
-    }
-}
-
-impl core::error::Error for DeviceRefused {}
+pub(crate) struct DeviceRefused;
 
 /// [`InterfaceOf::set_hardware_addr`] refused the address: it is not of the
 /// interface's medium, or on Ethernet it is all-zero or multicast.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HardwareAddrRefused;
+pub(crate) struct HardwareAddrRefused;
 
-impl core::fmt::Display for HardwareAddrRefused {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("hardware address refused")
-    }
-}
-
-impl core::error::Error for HardwareAddrRefused {}
-
-/// [`InterfaceOf::update_ip_addrs`] refused the addresses: one is an
-/// address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
-/// sections 2.5 and 2.7).
+/// [`InterfaceOf::set_ip_addrs`] refused the addresses: one is an address
+/// a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291 sections 2.5
+/// and 2.7), or they are more than [`IFACE_MAX_ADDR_COUNT`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AddressRefused;
-
-impl core::fmt::Display for AddressRefused {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("an address a host may not hold")
-    }
-}
-
-impl core::error::Error for AddressRefused {}
+pub(crate) struct AddressRefused;
 
 /// A network interface on the stack.
 ///
@@ -139,19 +100,16 @@ impl core::error::Error for AddressRefused {}
 /// [`arena_mtu(R, MB)`][arena_mtu]. For a link of `mtu`, `R` is
 /// [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
 /// [`message_arena(mtu)`][message_arena].
-pub struct InterfaceOf<const R: usize, const MB: usize> {
+pub(crate) struct InterfaceOf<const R: usize, const MB: usize> {
     core: fictionet_stack::iface::InterfaceOf<R, MB>,
     hardware: HardwareAddress,
     addrs: IpAddrs,
-    routes: Routes,
+    routes: RouteList,
     /// The secret key of TCP's ISNs (RFC 6528 section 3), for the sets.
     pub(crate) tcp_key: [u8; 32],
     /// The secret key of TCP's SYN cookies, for the sets.
     pub(crate) cookie_key: Option<[u8; 32]>,
 }
-
-/// An interface for a 1500-octet link.
-pub type Interface = InterfaceOf<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
 
 impl<const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<R, MB> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -209,7 +167,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             core,
             hardware: config.hardware_addr,
             addrs: IpAddrs::new(),
-            routes: Routes::new(),
+            routes: RouteList::new(),
             tcp_key: config.isn_key.into_key(),
             cookie_key: match config.cookie_key {
                 Some(k) => Some(k.into_key()),
@@ -277,7 +235,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     }
 
     /// What the sockets read of the interface: a TCP `connect` takes it.
-    pub const fn context(&mut self) -> &mut Context {
+    pub const fn context(&mut self) -> &mut fictionet_stack::iface::Context {
         self.core.context()
     }
 
@@ -339,31 +297,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         &self.addrs
     }
 
-    /// The first IPv4 address.
-    #[must_use]
-    pub fn ipv4_addr(&self) -> Option<Ipv4Address> {
-        self.addrs.iter().find_map(|c| match c.address() {
-            IpAddress::Ipv4(a) => Some(a),
-            IpAddress::Ipv6(_) => None,
-        })
-    }
-
-    /// The first IPv6 address.
-    #[must_use]
-    pub fn ipv6_addr(&self) -> Option<Ipv6Address> {
-        self.addrs.iter().find_map(|c| match c.address() {
-            IpAddress::Ipv6(a) => Some(a),
-            IpAddress::Ipv4(_) => None,
-        })
-    }
-
-    /// Whether `addr` is one of the interface's addresses.
-    #[must_use]
-    pub fn has_ip_addr<T: Into<IpAddress>>(&self, addr: T) -> bool {
-        let addr = addr.into();
-        self.addrs.iter().any(|c| c.address() == addr)
-    }
-
     /// The source for `destination`: an address on its network, else the
     /// best of its family (RFC 6724 for IPv6).
     #[must_use]
@@ -374,18 +307,21 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             .map(ip_of)
     }
 
-    /// Changes the addresses with `f`.
+    /// Replaces the addresses with `cidrs`.
     ///
     /// # Errors
     ///
-    /// `AddressRefused`, with the addresses as they were, when `f` leaves an
-    /// address a host may not hold (RFC 1122 section 3.2.1.3, RFC 4291
-    /// sections 2.5 and 2.7): an IPv4 address in 0/8, 127/8 or 224/4 and
-    /// above, or a directed broadcast of the list; an IPv6 multicast, `::`
-    /// or `::1` address.
-    pub fn update_ip_addrs<F: FnOnce(&mut IpAddrs)>(&mut self, f: F) -> Result<(), AddressRefused> {
+    /// `AddressRefused`, with the addresses as they were, for more than
+    /// [`IFACE_MAX_ADDR_COUNT`], or an address a host may not hold.
+    pub fn set_ip_addrs(&mut self, cidrs: &[IpCidr]) -> Result<(), AddressRefused> {
+        let mut addrs = IpAddrs::new();
+        for &cidr in cidrs {
+            if addrs.push(cidr).is_err() {
+                return Err(AddressRefused);
+            }
+        }
         let before = self.addrs;
-        f(&mut self.addrs);
+        self.addrs = addrs;
         let addressing = self.addressing();
         if self.core.configure(&addressing) {
             Ok(())
@@ -397,16 +333,27 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
 
     /// The routes.
     #[must_use]
-    pub const fn routes(&self) -> &Routes {
+    pub fn routes(&self) -> &[Route] {
         &self.routes
     }
 
-    /// Changes the routes with `f`; the change takes effect at the next
-    /// poll.
-    pub fn update_routes<F: FnOnce(&mut Routes)>(&mut self, f: F) {
-        f(&mut self.routes);
+    /// Replaces the routes with `routes`, from the next poll on.
+    ///
+    /// # Errors
+    ///
+    /// `RouteTableFull`, with the routes as they were, for more than
+    /// [`IFACE_MAX_ROUTE_COUNT`].
+    pub fn set_routes(&mut self, routes: &[Route]) -> Result<(), RouteTableFull> {
+        let mut list = RouteList::new();
+        for &route in routes {
+            if list.push(route).is_err() {
+                return Err(RouteTableFull);
+            }
+        }
+        self.routes = list;
         let addressing = self.addressing();
         self.core.set_addressing(addressing);
+        Ok(())
     }
 
     /// The addresses and routes as the stack takes them.

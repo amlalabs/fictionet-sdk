@@ -38,9 +38,7 @@ fn main() -> Result<(), Error> {
         .tcp(3, 4096, 4096)
         .build(&mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
-    net.iface_mut().update_ip_addrs(|a| {
-        let _ = a.push(address);
-    })?;
+    net.set_ip_addrs(&[address])?;
 
     let mut listener = net.listen(7)?;
     let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
@@ -99,8 +97,8 @@ raw API calls to `fictionet-net` and ports one echo server from each.
   `socket-tcp-cubic`.
 - SYN cookies (RFC 4987), when you set a key with `Config::cookie_key`.
 - Sockets through typed, move-only handles (`TcpListener`, `TcpStream`,
-  `UdpSocket`). A handle of a closed socket, or of another network, is
-  refused with an error and never reaches another socket.
+  `UdpSocket`). A handle of a closed socket is refused with an error and
+  never reaches the row's next socket.
 - Fixed memory. `Net::builder` sets the number of sockets and their
   buffer sizes. `.build(..)` allocates once; `.build_in(..)` takes memory
   you declare with `net_storage!` and allocates nothing. No table grows

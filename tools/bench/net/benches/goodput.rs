@@ -1076,17 +1076,12 @@ mod ours {
     dev!(fictionet_net);
 
     fn net(device: &mut Dev, last: u8, limits: Limits) -> OwnedNet {
-        let config = net_config(HardwareAddress::Ip, u32::from(last));
+        let config = net_config(HardwareAddress::Ip);
         let mut net = Net::builder(config)
             .limits(limits)
             .build(device, Instant::from_millis(0))
             .unwrap();
-        net.iface_mut()
-            .update_ip_addrs(|addrs| {
-                addrs
-                    .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                    .unwrap();
-            })
+        net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
             .unwrap();
         net
     }

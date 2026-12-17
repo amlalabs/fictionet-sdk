@@ -5,11 +5,9 @@
 //!
 //! - [`proto`]: parsers and encoders, one module per protocol message family.
 //! - [`interfaces`]: the records two neighboring layers or engines exchange.
-//! - [`layers`]: link, IP, UDP and TCP.
-//! - [`engines`]: the protocol engines that run over the layers.
-//! - [`stack`]: the four layers joined into one host.
-//! - [`net`]: that host as an interface and a socket set on memory the
-//!   caller hands in once.
+//! - [`engines`]: the protocol engines that run over the sockets.
+//! - [`net`]: a host of link, IP, UDP and TCP and its sockets, as one
+//!   network.
 //! - [`wire`]: the wire between hosts.
 //! - [`codec`] (the codec building blocks and the byte parsers,
 //!   `codec::Parse`), [`crypto`], [`kdf`], [`pz`] and
@@ -20,9 +18,18 @@
 //! use fictionet::interfaces::{
 //!     byte_stream, datagrams, datagrams_with_ports, frames, packets, sockets, streams,
 //! };
-//! use fictionet::layers::{ip, link, tcp, udp};
 //! use fictionet::proto::{charsets, domain_names, httpsig, jose, json};
-//! use fictionet::{net, stack, wire};
+//! use fictionet::{net, wire};
+//! ```
+//!
+//! The stack and its layers are under [`net`], and not re-exported:
+//!
+//! ```compile_fail,E0432
+//! use fictionet::stack;
+//! ```
+//!
+//! ```compile_fail,E0432
+//! use fictionet::layers;
 //! ```
 #![no_std]
 
@@ -34,7 +41,6 @@ pub use fictionet_net as net;
 pub use fictionet_network as wire;
 pub use fictionet_pz as pz;
 pub use fictionet_simd as simd;
-pub use fictionet_stack as stack;
 
 /// Parsers and encoders, one module per protocol message family.
 pub mod proto {
@@ -75,14 +81,6 @@ pub mod interfaces {
     pub use fictionet_interface_packets as packets;
     pub use fictionet_interface_sockets as sockets;
     pub use fictionet_interface_streams as streams;
-}
-
-/// The network layers, one module per layer.
-pub mod layers {
-    pub use fictionet_layer_ip as ip;
-    pub use fictionet_layer_link as link;
-    pub use fictionet_layer_tcp as tcp;
-    pub use fictionet_layer_udp as udp;
 }
 
 /// The protocol engines, one module per engine.

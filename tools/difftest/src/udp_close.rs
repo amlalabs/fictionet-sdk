@@ -219,9 +219,7 @@ pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, 
         .limits(Limits::new().tcp(2, 4096, 4096).udp(2, 4, 2048))
         .build(&mut port, Moment::ZERO)?;
     let own = IpCidr::new(of(address), 24)?;
-    net.iface_mut().update_ip_addrs(|a| {
-        let _ = a.push(own);
-    })?;
+    net.set_ip_addrs(&[own])?;
     let mut now_ms = 0;
     while now_ms < 5000 {
         net.poll(Moment::from_millis(now_ms), &mut port);

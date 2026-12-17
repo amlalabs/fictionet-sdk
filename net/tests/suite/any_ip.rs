@@ -71,11 +71,7 @@ fn net(device: &mut Pipe, last: u8) -> OwnedNet {
         .limits(net_sized(1, 4096, 1, 4, 2048))
         .build(device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                .unwrap()
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap()])
         .unwrap();
     net
 }
@@ -119,20 +115,15 @@ fn serve_as_site(medium: Medium) {
         sent: n,
     };
     let mut guest = net(&mut dg, 1);
-    guest.iface_mut().update_routes(|r| {
-        r.add_default_ipv4_route(Ipv4Address::new(10, 0, 0, 2))
-            .unwrap();
-    });
+    guest
+        .set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2))])
+        .unwrap();
     let mut server = net(&mut ds, 2);
-    server.iface_mut().set_any_ip(true);
-    assert!(server.iface().any_ip());
-    server.iface_mut().update_routes(|r| {
-        r.update(|routes| {
-            routes
-                .push(Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2)))
-                .unwrap()
-        });
-    });
+    server.set_any_ip(true);
+    assert!(server.any_ip());
+    server
+        .set_routes(&[Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 2))])
+        .unwrap();
 
     let mut listener = server.listen_with(80, |o| o.ack_delay = None).unwrap();
     let client = guest

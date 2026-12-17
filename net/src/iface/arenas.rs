@@ -70,23 +70,14 @@ impl<'a, const ACQUIRE: bool> UdpMemory for BorrowUdp<'a, ACQUIRE> {
 pub type SetOn<'a, const ACQUIRE: bool> =
     fictionet_stack::sockets::SocketSet<BorrowTcp<'a>, BorrowUdp<'a, ACQUIRE>>;
 
-/// A socket set on memory borrowed for `'a`. No UDP socket acquires an
-/// IPv4 address (`permit_ipv4_bootstrap` refuses): for a program with no
-/// DHCP client.
-pub type SocketSet<'a> = SetOn<'a, false>;
-
-/// A socket set on memory borrowed for `'a` whose UDP sockets may acquire
-/// the interface's IPv4 address: for a program that runs a DHCP client.
-pub type AcquiringSocketSet<'a> = SetOn<'a, true>;
-
-/// A TCP row to fill a rows arena with before [`socket_set`] takes it: a
+/// A TCP row to fill a rows arena with before the network takes it: a
 /// CLOSED row on no buffers, which the constructor replaces.
 #[must_use]
 pub const fn tcp_row<'a>() -> TcpRow<'a> {
     Conn::closed(&mut [], &mut [], &mut [], &mut [])
 }
 
-/// A UDP row to fill a rows arena with before [`socket_set`] takes it: an
+/// A UDP row to fill a rows arena with before the network takes it: an
 /// unbound socket on no queues, which the constructor replaces.
 #[must_use]
 pub const fn udp_row<'a>() -> UdpRow<'a> {
@@ -280,37 +271,14 @@ fn udp_layer<'a, const ACQUIRE: bool>(
 }
 
 /// A socket set for `cfg` on `arenas`, for sockets on `iface`, its UDP
-/// ephemeral ports from `ports`. Each arena is cut to its layout's length.
+/// ephemeral ports from `ports`; its UDP sockets may acquire the
+/// interface's IPv4 address when `ACQUIRE`. Each arena is cut to its
+/// layout's length.
 ///
 /// # Errors
 ///
 /// `Layout` for a configuration with none, `TooSmall` for an arena shorter
 /// than its layout; nothing is written then.
-pub fn socket_set<'a, const R: usize, const MB: usize>(
-    cfg: &SocketConfig,
-    arenas: SocketArenas<'a>,
-    iface: &InterfaceOf<R, MB>,
-    ports: UdpPortSource,
-) -> Result<SocketSet<'a>, InitError> {
-    set_on(cfg, arenas, iface, ports)
-}
-
-/// The same as [`socket_set`], for a set whose UDP sockets may acquire the
-/// interface's IPv4 address.
-///
-/// # Errors
-///
-/// As [`socket_set`].
-pub fn acquiring_socket_set<'a, const R: usize, const MB: usize>(
-    cfg: &SocketConfig,
-    arenas: SocketArenas<'a>,
-    iface: &InterfaceOf<R, MB>,
-    ports: UdpPortSource,
-) -> Result<AcquiringSocketSet<'a>, InitError> {
-    set_on(cfg, arenas, iface, ports)
-}
-
-/// The set of either kind.
 pub fn set_on<'a, const R: usize, const MB: usize, const ACQUIRE: bool>(
     cfg: &SocketConfig,
     arenas: SocketArenas<'a>,

@@ -1,5 +1,5 @@
 //! TCP through the C calls: an echo over a loopback, handles that are
-//! stale, cleared, foreign or of another kind, and the buffer rule.
+//! stale, cleared, invented or of another kind, and the buffer rule.
 
 use std::ptr;
 
@@ -245,12 +245,10 @@ fn another_kind_is_refused() {
     let (mut listener, client, _, _) = connected(&mut h);
     // The same fields under another type: a C program would need a cast.
     let as_stream = TcpStream {
-        net: listener.net,
         index: listener.index,
         serial: listener.serial,
     };
     let mut as_listener = TcpListener {
-        net: client.net,
         index: client.index,
         serial: client.serial,
     };
@@ -278,20 +276,85 @@ fn another_kind_is_refused() {
     }
 }
 
+/// Nothing checks which network a handle is of. Used on another, it names
+/// the record of its place there, when the serials are the same.
 #[test]
-fn foreign_handles_are_refused() {
-    let (mut a, _qa) = Host::looped(1, &limits());
+fn a_handle_used_on_another_network_acts_on_the_record_of_its_place() {
+    let (a, _qa) = Host::looped(1, &limits());
     let (b, _qb) = Host::looped(2, &limits());
-    let (_, client, _, _) = connected(&mut a);
+    let to = endpoint(ipv4(10, 0, 0, 9), 9);
+    let connect = |h: &Host, out: &mut TcpStream| {
+        // SAFETY: the network is live, the pointers to live locals.
+        let r = unsafe {
+            fnet_connect(
+                h.net,
+                &raw const to,
+                ptr::null(),
+                ptr::null(),
+                &raw mut *out,
+            )
+        };
+        assert_eq!(r, OK);
+    };
+    let (mut of_a, mut of_b) = (TcpStream::default(), TcpStream::default());
     let mut st = TcpStatus::default();
-    let mut s = client;
+    connect(&a, &mut of_a);
     unsafe {
         assert_eq!(
-            fnet_tcp_status(b.net, client, &raw mut st),
+            fnet_tcp_status(b.net, of_a, &raw mut st),
+            c(Code::InvalidHandle),
+            "b has no socket in that record"
+        );
+        connect(&b, &mut of_b);
+        let mut moved = of_a;
+        assert_eq!(fnet_tcp_abort(b.net, &raw mut moved), OK);
+        assert_eq!(
+            fnet_tcp_status(b.net, of_b, &raw mut st),
+            c(Code::InvalidHandle),
+            "b's socket was reset"
+        );
+        assert_eq!(fnet_tcp_status(a.net, of_a, &raw mut st), OK, "a's was not");
+        // The record's next socket has another serial.
+        connect(&b, &mut of_b);
+        assert_eq!(
+            fnet_tcp_status(b.net, of_a, &raw mut st),
             c(Code::InvalidHandle)
         );
-        assert_eq!(fnet_tcp_close(b.net, &raw mut s), c(Code::InvalidHandle));
-        assert_eq!(fnet_tcp_status(a.net, client, &raw mut st), OK);
+    }
+}
+
+/// Fields a program made up name no socket: a record past the table, a
+/// free record, another serial, and all zero.
+#[test]
+fn invented_handles_are_refused() {
+    let (h, _q) = Host::looped(1, &limits());
+    let to = endpoint(ipv4(10, 0, 0, 9), 9);
+    let mut real = TcpStream::default();
+    let mut st = TcpStatus::default();
+    unsafe {
+        let r = fnet_connect(
+            h.net,
+            &raw const to,
+            ptr::null(),
+            ptr::null(),
+            &raw mut real,
+        );
+        assert_eq!(r, OK);
+        let made = |index, serial| TcpStream { index, serial };
+        for mut handle in [
+            made(0, 0),
+            made(real.index, 0),
+            made(real.index, real.serial + 1),
+            made(real.index, u64::MAX),
+            made(real.index + 1, real.serial),
+            made(u32::MAX, real.serial),
+        ] {
+            let r = fnet_tcp_status(h.net, handle, &raw mut st);
+            assert_eq!(r, c(Code::InvalidHandle), "{handle:?}");
+            let r = fnet_tcp_abort(h.net, &raw mut handle);
+            assert_eq!(r, c(Code::InvalidHandle), "{handle:?}");
+        }
+        assert_eq!(fnet_tcp_status(h.net, real, &raw mut st), OK, "untouched");
     }
 }
 

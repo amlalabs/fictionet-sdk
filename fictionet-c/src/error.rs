@@ -6,7 +6,7 @@ use fictionet_net::Error;
 
 /// Why a call was refused, as `fnet_err_t`: zero is success, every
 /// refusal is negative. The first group is Rust's [`Error`], variant for
-/// variant; the last five are the C boundary's own.
+/// variant; the last four are the C boundary's own.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Code {
@@ -16,7 +16,7 @@ pub enum Code {
     /// holds one.
     Full = -1,
     /// `FNET_ERR_INVALID_HANDLE`: the handle names no live socket of this
-    /// network: it was closed, cleared, or is another network's.
+    /// network: it was closed or cleared.
     InvalidHandle = -2,
     /// `FNET_ERR_INVALID_STATE`: the socket's state does not take the call.
     InvalidState = -3,
@@ -28,60 +28,68 @@ pub enum Code {
     WouldBlock = -5,
     /// `FNET_ERR_FINISHED`: the peer closed and every octet was read.
     Finished = -6,
+    /// `FNET_ERR_RESET`: the peer reset the connection, and every
+    /// octet received before was read.
+    Reset = -7,
+    /// `FNET_ERR_REFUSED`: the connection was refused: a reset or a hard
+    /// ICMP error ended it before its handshake finished.
+    Refused = -8,
+    /// `FNET_ERR_TIMED_OUT`: the connection gave up, and every octet
+    /// received before was read: the user timeout, the retransmission limit
+    /// or unanswered keep-alives.
+    TimedOut = -9,
     /// `FNET_ERR_INVALID_COUNT`: a count past the room or data given.
-    InvalidCount = -7,
+    InvalidCount = -10,
     /// `FNET_ERR_TRUNCATED`: the datagram was longer than the buffer and
     /// remains queued.
-    Truncated = -8,
+    Truncated = -11,
     /// `FNET_ERR_TOO_LARGE`: the datagram is longer than the interface
     /// sends.
-    TooLarge = -9,
+    TooLarge = -12,
     /// `FNET_ERR_INVALID_OPTION`: a setting out of range.
-    InvalidOption = -10,
+    InvalidOption = -13,
     /// `FNET_ERR_PORT_SHARED`: another socket holds the port.
-    PortShared = -11,
+    PortShared = -14,
+    /// `FNET_ERR_IN_USE`: a UDP bind to a port another socket holds for
+    /// the address.
+    InUse = -15,
+    /// `FNET_ERR_NOT_LOCAL`: a UDP bind to an address the interface does
+    /// not hold.
+    NotLocal = -16,
     /// `FNET_ERR_NOT_BOUND`: the socket is not bound.
-    NotBound = -12,
+    NotBound = -17,
     /// `FNET_ERR_NOT_ANY_IPV4`: the socket is bound to an address.
-    NotAnyIpv4 = -13,
+    NotAnyIpv4 = -18,
     /// `FNET_ERR_NOT_ACQUIRING`: this network's UDP sockets may not
     /// acquire an address.
-    NotAcquiring = -14,
+    NotAcquiring = -19,
     /// `FNET_ERR_LAYOUT`: the limits have no layout.
-    Layout = -15,
+    Layout = -20,
     /// `FNET_ERR_DEVICE`: the stack refused the device.
-    Device = -16,
+    Device = -21,
     /// `FNET_ERR_HARDWARE_ADDRESS`: the hardware address was refused.
-    HardwareAddress = -17,
+    HardwareAddress = -22,
     /// `FNET_ERR_ADDRESS`: an address a host may not hold.
-    Address = -18,
+    Address = -23,
     /// `FNET_ERR_ROUTE_TABLE_FULL`: the route table is full.
-    RouteTableFull = -19,
+    RouteTableFull = -24,
     /// `FNET_ERR_PREFIX_TOO_LONG`: a prefix longer than its addresses.
-    PrefixTooLong = -20,
+    PrefixTooLong = -25,
     /// `FNET_ERR_NO_UDP_PORTS`: UDP sockets and no UDP port source.
-    NoUdpPorts = -21,
-    /// `FNET_ERR_INVALID_ID`: the identity given is not below 2^31.
-    InvalidId = -22,
-    /// `FNET_ERR_ID_REQUIRED`: no identity given, and none can be drawn.
-    IdRequired = -23,
-    /// `FNET_ERR_IDS_EXHAUSTED`: every identity was drawn.
-    IdsExhausted = -24,
+    NoUdpPorts = -26,
     /// `FNET_ERR_MEMORY`: the memory given is shorter than `fnet_layout`
     /// said.
-    Memory = -25,
+    Memory = -27,
     /// `FNET_ERR_NULL`: a pointer the call needs is null.
-    Null = -26,
+    Null = -28,
     /// `FNET_ERR_ARGUMENT`: an argument out of range: an unknown family,
     /// medium or congestion control, a missing callback, or a pointer that
     /// is not a live network.
-    Argument = -27,
+    Argument = -29,
     /// `FNET_ERR_BUSY`: a buffer is out (`fnet_*_reserve`,
     /// `fnet_*_fill_buf`) and this is not the call that gives it back, or
     /// the network is inside `fnet_poll`.
-    Busy = -28,
-    /// `FNET_ERR_OTHER`: a refusal this binding does not name.
-    Other = -29,
+    Busy = -30,
 }
 
 impl Code {
@@ -96,11 +104,16 @@ impl Code {
             Self::Unaddressable => c"an address or port is unspecified or unreachable",
             Self::WouldBlock => c"nothing to do now: no data, or no room",
             Self::Finished => c"the peer closed and every octet was read",
+            Self::Reset => c"the peer reset the connection",
+            Self::Refused => c"the connection was refused",
+            Self::TimedOut => c"the connection timed out",
             Self::InvalidCount => c"a count past the room or data given",
             Self::Truncated => c"the datagram was longer than the buffer",
             Self::TooLarge => c"the datagram is longer than the interface sends",
             Self::InvalidOption => c"a setting out of range",
             Self::PortShared => c"another socket holds the port",
+            Self::InUse => c"the port is in use",
+            Self::NotLocal => c"the interface does not hold the address",
             Self::NotBound => c"the socket is not bound",
             Self::NotAnyIpv4 => c"the socket is bound to an address or a remote",
             Self::NotAcquiring => c"this network's UDP sockets may not acquire an address",
@@ -111,19 +124,15 @@ impl Code {
             Self::RouteTableFull => c"the route table is full",
             Self::PrefixTooLong => c"a prefix longer than its addresses",
             Self::NoUdpPorts => c"no UDP port source for the UDP sockets",
-            Self::InvalidId => c"the identity given is not below 2^31",
-            Self::IdRequired => c"no identity given, and none can be drawn here",
-            Self::IdsExhausted => c"every identity was drawn",
             Self::Memory => c"the memory is shorter than fnet_layout said",
             Self::Null => c"a pointer the call needs is null",
             Self::Argument => c"an argument out of range",
             Self::Busy => c"a buffer is out, or the network is polling",
-            Self::Other => c"refused",
         }
     }
 
     /// Every code, for the message lookup.
-    const ALL: [Self; 30] = [
+    const ALL: [Self; 31] = [
         Self::Ok,
         Self::Full,
         Self::InvalidHandle,
@@ -131,11 +140,16 @@ impl Code {
         Self::Unaddressable,
         Self::WouldBlock,
         Self::Finished,
+        Self::Reset,
+        Self::Refused,
+        Self::TimedOut,
         Self::InvalidCount,
         Self::Truncated,
         Self::TooLarge,
         Self::InvalidOption,
         Self::PortShared,
+        Self::InUse,
+        Self::NotLocal,
         Self::NotBound,
         Self::NotAnyIpv4,
         Self::NotAcquiring,
@@ -146,14 +160,10 @@ impl Code {
         Self::RouteTableFull,
         Self::PrefixTooLong,
         Self::NoUdpPorts,
-        Self::InvalidId,
-        Self::IdRequired,
-        Self::IdsExhausted,
         Self::Memory,
         Self::Null,
         Self::Argument,
         Self::Busy,
-        Self::Other,
     ];
 }
 
@@ -167,11 +177,16 @@ impl From<Error> for Code {
             Error::Unaddressable => Self::Unaddressable,
             Error::WouldBlock => Self::WouldBlock,
             Error::Finished => Self::Finished,
+            Error::Reset => Self::Reset,
+            Error::Refused => Self::Refused,
+            Error::TimedOut => Self::TimedOut,
             Error::InvalidCount => Self::InvalidCount,
             Error::Truncated => Self::Truncated,
             Error::TooLarge => Self::TooLarge,
             Error::InvalidOption => Self::InvalidOption,
             Error::PortShared => Self::PortShared,
+            Error::InUse => Self::InUse,
+            Error::NotLocal => Self::NotLocal,
             Error::NotBound => Self::NotBound,
             Error::NotAnyIpv4 => Self::NotAnyIpv4,
             Error::NotAcquiring => Self::NotAcquiring,
@@ -183,10 +198,6 @@ impl From<Error> for Code {
             Error::RouteTableFull => Self::RouteTableFull,
             Error::PrefixTooLong => Self::PrefixTooLong,
             Error::NoUdpPorts => Self::NoUdpPorts,
-            Error::InvalidId => Self::InvalidId,
-            Error::IdRequired => Self::IdRequired,
-            Error::IdsExhausted => Self::IdsExhausted,
-            _ => Self::Other,
         }
     }
 }

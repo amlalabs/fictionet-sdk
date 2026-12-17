@@ -87,8 +87,7 @@ fn net(device: &mut Pipe, last: u8, address: u128, limits: Limits) -> V6Net {
         .ip_arenas()
         .build(device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| a.push(IpCidr::new(v6(address), 64).unwrap()).unwrap())
+    net.set_ip_addrs(&[IpCidr::new(v6(address), 64).unwrap()])
         .unwrap();
     net
 }
@@ -551,9 +550,8 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
     let _client = connect(&mut w.a, IpEndpoint::from((v6(B), 80)), 10001);
     w.a.poll(Instant::from_millis(0), &mut w.da);
     w.log.borrow_mut().clear();
-    w.a.iface_mut().poll_maintenance(Instant::from_millis(1000));
-    let (iface, sockets) = w.a.split();
-    iface.poll_egress(Instant::from_millis(1000), &mut w.da, sockets);
+    w.a.poll_maintenance(Instant::from_millis(1000));
+    w.a.poll_egress(Instant::from_millis(1000), &mut w.da);
     assert!(
         w.log.borrow().iter().any(|f| is_ns_from_a_for(f, B)),
         "poll_maintenance(1000) + poll_egress(1000) must wake deferred IPv6 socket"
@@ -577,8 +575,7 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
         .send_to(b"onlink", IpEndpoint::from((v6(router_ip), 5001)))
         .unwrap();
     let t = Instant::from_millis(1500);
-    let (iface, sockets) = w2.a.split();
-    iface.poll_egress(t, &mut w2.da, sockets);
+    w2.a.poll_egress(t, &mut w2.da);
     w2.log.borrow_mut().clear();
 
     // Deliver a valid Router Advertisement from fe80::ff with SLLA 02:00:00:00:00:ff
@@ -600,14 +597,12 @@ fn split_poll_ingress_ra_and_maintenance_dad_wake_deferred_v6_socket() {
         ra,
     );
     w2.da.rx.borrow_mut().push_back(ra_frame);
-    let (iface, sockets) = w2.a.split();
-    iface.poll_ingress_single(t, &mut w2.da, sockets);
+    w2.a.poll_ingress_single(t, &mut w2.da);
     // Also enqueue an off-link datagram that depends on the RA's default router.
     w2.a.udp_mut(&uh)
         .send_to(b"ra!", IpEndpoint::from((off_link, 5001)))
         .unwrap();
-    let (iface, sockets) = w2.a.split();
-    iface.poll_egress(t, &mut w2.da, sockets);
+    w2.a.poll_egress(t, &mut w2.da);
     let udp_to_router = w2
         .log
         .borrow()
@@ -791,16 +786,16 @@ fn offer_router_mtu(w: &mut World, mtu: u32) {
 fn router_advertisement_mtu_above_interface_is_ignored() {
     let mut w = World::with_mtu(Medium::Ethernet, 1414);
     w.run(2000, 100);
-    let configured = w.a.iface().udp_max_sizes(v6(A), v6(B), 0);
+    let configured = w.a.udp_max_sizes(v6(A), v6(B), 0);
     assert_eq!(configured.1, 1360);
 
     offer_router_mtu(&mut w, 1280);
-    let reduced = w.a.iface().udp_max_sizes(v6(A), v6(B), 0);
+    let reduced = w.a.udp_max_sizes(v6(A), v6(B), 0);
     assert_eq!(reduced.1, 1240);
     offer_router_mtu(&mut w, 1500);
-    assert_eq!(w.a.iface().udp_max_sizes(v6(A), v6(B), 0), reduced);
+    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), reduced);
     offer_router_mtu(&mut w, 1400);
-    assert_eq!(w.a.iface().udp_max_sizes(v6(A), v6(B), 0), configured);
+    assert_eq!(w.a.udp_max_sizes(v6(A), v6(B), 0), configured);
 }
 
 #[test]
@@ -847,7 +842,7 @@ fn ethernet_refuses_queued_ipv6_datagrams_when_the_link_mtu_disables_ipv6() {
         // UDP queue may hold.
         let one = net_sized(0, 128, 1, 1, MIN);
         let mut w = World::with_limits(Medium::Ethernet, 1279 + 14, one, one);
-        w.a.iface_mut().set_any_ip(bind_address.is_some());
+        w.a.set_any_ip(bind_address.is_some());
         let local = match bind_address {
             Some(address) => IpListenEndpoint::from((address, 5000)),
             None => IpListenEndpoint::from(5000),

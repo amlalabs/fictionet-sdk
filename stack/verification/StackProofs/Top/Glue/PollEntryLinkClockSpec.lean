@@ -4,7 +4,7 @@ import LinkLayer.Step.Nd.Bridge.Arrive
 import LinkLayer.Top.Deps.Calls
 import FictionetStack.Groups.facade_MAX_INSTANT_MS
 
-/-! # Two-clock Link configuration relation and native recovery receipts (Lane 16a part 2)
+/-! # Two-clock Link configuration relation and native recovery receipts
 
 Imports `PollEntryLinkClockNative` (re-exporting the pure native `.now`-commutation
 laws, `BareIp`/`DisabledV6Eth` scope lemmas, and the `U64.max` unrecoverable trace)

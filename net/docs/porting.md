@@ -25,8 +25,9 @@ what prints with `{}`, and what dropping the network does.
   [`BootstrapSocket`](crate::BootstrapSocket) are distinct, move-only
   types. A listener hands each connection over as a stream
   (`net.accept`), as `tcp_accept` does, and keeps listening. A handle of a
-  closed socket, or of another network, is refused with `InvalidHandle`;
-  it never reaches another socket.
+  closed socket is refused with `InvalidHandle`; it never reaches the row's
+  next socket. Using a handle on another network is the program's mistake,
+  as with smoltcp's `SocketHandle`.
 - **Closing takes the handle.** `net.close(handle)` closes gracefully (the
   FIN goes after the data, at a later poll) and gives the handle up, as
   lwIP's `tcp_close`; `net.abort(stream)` resets, as `tcp_abort`. Both
@@ -66,9 +67,9 @@ what prints with `{}`, and what dropping the network does.
 | smoltcp | Fictionet |
 |---|---|
 | `Interface::new` + `SocketSet::new` | `Net::builder(config).tcp(n, rx, tx).udp(n, entries, bytes).build(&mut device, now)?` |
-| `iface.update_ip_addrs(f)` | `net.iface_mut().update_ip_addrs(f)?` (refuses an address a host may not hold) |
-| `iface.routes_mut()` | `net.iface_mut().update_routes(f)` |
-| `iface.join_multicast_group(a)` | `net.iface_mut().join_multicast_group(a)` |
+| `iface.update_ip_addrs(f)` | `net.set_ip_addrs(&[address])?` (the whole list; refuses an address a host may not hold) |
+| `iface.routes_mut()` | `net.set_routes(&[Route::new_ipv4_gateway(router)])?` (the whole list) |
+| `iface.join_multicast_group(a)` | `net.join_multicast_group(a)` |
 | `iface.poll(now, dev, &mut sockets)` | `net.poll(now, &mut dev)` |
 | `iface.poll_at` / `poll_delay` | `net.poll_at(now)` / `net.poll_delay(now)` |
 | `sockets.add(tcp::Socket::new(..))` then `listen(80)` | `net.listen(80)?` |
@@ -94,8 +95,8 @@ what prints with `{}`, and what dropping the network does.
 
 The zero-copy calls in two steps (`reserve` and `commit`, `fill_buf` and
 `consume`) are on the views. The partial polls
-(`poll_ingress_single`, `poll_egress`) are the interface's own:
-`let (iface, sockets) = net.split();`.
+are `net.poll_ingress_single(now, &mut device)` and
+`net.poll_egress(now, &mut device)`.
 
 ### Example: a smoltcp echo server
 
@@ -142,9 +143,7 @@ fn main() -> Result<(), Error> {
     // The listener, its connection, and the client.
     let mut net = Net::builder(config).tcp(3, 4096, 4096).build(&mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
-    net.iface_mut().update_ip_addrs(|a| {
-        let _ = a.push(address);
-    })?;
+    net.set_ip_addrs(&[address])?;
 
     let mut listener = net.listen(7)?;
     let mut conn = None;
@@ -198,7 +197,7 @@ fn main() -> Result<(), Error> {
 | lwIP | Fictionet |
 |---|---|
 | `netif_add`, `netif_set_up` | `Net::builder(config)..build(..)`, or `.build_in(..)` on static memory |
-| `netif_set_addr` | `net.iface_mut().update_ip_addrs(f)?` and `update_routes(f)` |
+| `netif_set_addr` | `net.set_ip_addrs(&[address])?` and `net.set_routes(&[route])?` |
 | the receive loop and `sys_check_timeouts()` | `net.poll(now, &mut device)`; sleep for `net.poll_delay(now)` |
 | `pbuf` | none: the device lends each frame's bytes in place, and the views lend the socket buffers in place (`send_with`, `recv_with`, `reserve`, `fill_buf`) |
 | `tcp_new` + `tcp_bind` + `tcp_listen` | `net.listen(port)?` |
@@ -216,7 +215,7 @@ fn main() -> Result<(), Error> {
 | `udp_recv` callback | after a poll, `net.udp_mut(&socket).recv_from(..)` or `recv_from_with(..)` |
 | `udp_remove` | `net.close(socket)?` |
 | `udp_connect`, `udp_disconnect` | none yet: pass the remote to each send, and check the sender of each datagram |
-| `igmp_joingroup`, `mld6_joingroup` | `net.iface_mut().join_multicast_group(a)` |
+| `igmp_joingroup`, `mld6_joingroup` | `net.join_multicast_group(a)` |
 | `dhcp_start`, `dns_gethostbyname` | A DHCP or DNS engine over a UDP socket, as above |
 | `autoip_start` | none yet |
 
@@ -266,9 +265,7 @@ fn main() -> Result<(), Error> {
     // The listener, two connections, and two clients.
     let mut net = Net::builder(config).tcp(5, 4096, 4096).build(&mut device, Instant::ZERO)?;
     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
-    net.iface_mut().update_ip_addrs(|a| {
-        let _ = a.push(address);
-    })?;
+    net.set_ip_addrs(&[address])?;
 
     // tcp_new, tcp_bind, tcp_listen.
     let mut listener = net.listen(7)?;

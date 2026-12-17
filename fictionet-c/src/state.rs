@@ -1,8 +1,7 @@
 //! A network as C holds it: the Rust [`Net`](fictionet_net::Net), the
 //! record table its C handles name, and the one buffer that may be out.
 //!
-//! A C handle names a record: the network's identity, the record's place
-//! and the serial the record had when the handle was made. A record holds
+//! A C handle names a record: the record's place and the serial the record had when the handle was made. A record holds
 //! the Rust handle itself (a `TcpListener`, a `TcpStream`, a `UdpSocket`
 //! or a `BootstrapSocket`), so every call goes through the Rust API and
 //! the Rust handle's own checks. A closed socket frees its record; a new
@@ -87,8 +86,6 @@ pub enum Out {
 /// The network and its records: what a call works on.
 pub struct State {
     pub(crate) net: RustNet,
-    /// The network's identity, as its C handles carry it.
-    pub(crate) tag: u32,
     /// The serial the next record filled takes; never zero.
     pub(crate) next: u64,
     pub(crate) tcp: &'static mut [Record<TcpSlot>],
@@ -111,15 +108,11 @@ pub struct Net {
 /// What `magic` holds while a network lives; `fnet_destroy` clears it.
 pub const MAGIC: u64 = 0x666e_6574_5f6e_6574;
 
-/// The record `h` names in `records`, if it is live: of this network,
-/// in the table, and its serial the handle's.
-fn find<S: Slot, H: Handle>(
-    tag: u32,
-    records: &mut [Record<S>],
-    h: H,
-) -> Result<&mut Record<S>, Code> {
-    let (net, index, serial) = h.fields();
-    if net != tag || serial == 0 {
+/// The record `h` names in `records`, if it is live: in the table, and its
+/// serial the handle's.
+fn find<S: Slot, H: Handle>(records: &mut [Record<S>], h: H) -> Result<&mut Record<S>, Code> {
+    let (index, serial) = h.fields();
+    if serial == 0 {
         return Err(Code::InvalidHandle);
     }
     match records.get_mut(index as usize) {
@@ -138,20 +131,14 @@ fn free<S: Slot>(records: &[Record<S>]) -> Result<usize, Code> {
 
 /// Puts `slot` in the free record `at` with a fresh serial: the handle
 /// that names it.
-fn fill<S, H: Handle>(
-    tag: u32,
-    next: &mut u64,
-    records: &mut [Record<S>],
-    at: usize,
-    slot: S,
-) -> H {
+fn fill<S, H: Handle>(next: &mut u64, records: &mut [Record<S>], at: usize, slot: S) -> H {
     let serial = *next;
     *next = next.checked_add(1).unwrap_or(1);
     if let Some(r) = records.get_mut(at) {
         r.serial = serial;
         r.slot = slot;
     }
-    H::new(tag, at as u32, serial)
+    H::new(at as u32, serial)
 }
 
 impl State {
@@ -167,12 +154,12 @@ impl State {
 
     /// Puts `slot` in the free TCP record `at`: its handle.
     pub fn fill_tcp<H: Handle>(&mut self, at: usize, slot: TcpSlot) -> H {
-        fill(self.tag, &mut self.next, self.tcp, at, slot)
+        fill(&mut self.next, self.tcp, at, slot)
     }
 
     /// Puts `slot` in the free UDP record `at`: its handle.
     pub fn fill_udp<H: Handle>(&mut self, at: usize, slot: UdpSlot) -> H {
-        fill(self.tag, &mut self.next, self.udp, at, slot)
+        fill(&mut self.next, self.udp, at, slot)
     }
 
     /// The live TCP record `h` names, with the network.
@@ -180,7 +167,7 @@ impl State {
         &mut self,
         h: H,
     ) -> Result<(&mut RustNet, &mut Record<TcpSlot>), Code> {
-        let r = find(self.tag, self.tcp, h)?;
+        let r = find(self.tcp, h)?;
         Ok((&mut self.net, r))
     }
 
@@ -189,7 +176,7 @@ impl State {
         &mut self,
         h: H,
     ) -> Result<(&mut RustNet, &mut Record<UdpSlot>), Code> {
-        let r = find(self.tag, self.udp, h)?;
+        let r = find(self.udp, h)?;
         Ok((&mut self.net, r))
     }
 

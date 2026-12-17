@@ -1,0 +1,195 @@
+//! A row and the handles that name it, and what the interface prints.
+
+use std::collections::VecDeque;
+use std::format;
+use std::vec::Vec;
+
+use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
+
+use crate::iface::{InvalidHandle, LinkSources};
+use crate::phy::{Device, DeviceCapabilities, Medium};
+use crate::socket::tcp::State;
+use crate::socket::udp::BindError;
+use crate::time::Instant;
+use crate::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use crate::{Config, Error, Net, OwnedNet};
+
+/// One end of a bare-IP link: the frames it received and the frames it
+/// sent.
+#[derive(Default)]
+struct Port {
+    rx: VecDeque<Vec<u8>>,
+    tx: VecDeque<Vec<u8>>,
+    frame: Vec<u8>,
+}
+
+impl Device for Port {
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.pop_front()?;
+        Some(&self.frame)
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = std::vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        self.tx.push_back(core::mem::take(&mut self.frame));
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            loopback: false,
+        }
+    }
+}
+
+/// A network at 10.0.0.`last` of `tcp` and `udp` rows, its ISN key `isn`.
+fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usize) -> OwnedNet {
+    let config = Config::new(
+        HardwareAddress::Ip,
+        IsnKey::new(isn),
+        PortSource::new([last ^ 1; 32]),
+        LinkSources {
+            nd: NdSource::new([last ^ 2; 32]),
+            dad: DadSource::new([last ^ 3; 32]),
+        },
+    )
+    .udp_ports(UdpPortSource::new([last ^ 4; 32]));
+    let mut net = Net::builder(config)
+        .tcp(tcp, 4096, 4096)
+        .udp(udp, 2, 2048)
+        .build(port, Instant::ZERO)
+        .unwrap();
+    let own = IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap();
+    net.set_ip_addrs(&[own]).unwrap();
+    net
+}
+
+/// Polls both at `ms` until the link is quiet.
+fn settle((a, pa): (&mut OwnedNet, &mut Port), (b, pb): (&mut OwnedNet, &mut Port), ms: i64) {
+    let now = Instant::from_millis(ms);
+    for _ in 0..64 {
+        a.poll(now, pa);
+        pb.rx.append(&mut pa.tx);
+        b.poll(now, pb);
+        pa.rx.append(&mut pb.tx);
+        if pa.rx.is_empty() {
+            return;
+        }
+    }
+    panic!("the link never went quiet");
+}
+
+#[test]
+fn a_rows_next_socket_is_not_named_by_the_old_handle() {
+    let mut one = net(&mut Port::default(), 7, [7; 32], 0, 1);
+    let old = one.bind_udp(53).unwrap();
+    // Remove it through the set, keeping the handle.
+    let (_, set) = one.split();
+    let raw = set.udp_at(0).unwrap();
+    set.remove_udp(raw).unwrap();
+    let new = one.bind_udp(54).unwrap();
+    assert_ne!(old, new);
+    assert_eq!(one.udp(&old).status().err(), Some(Error::InvalidHandle));
+    assert!(one.close(old).is_err());
+    assert_eq!(one.udp(&new).status().unwrap().endpoint.port, 54, "kept");
+    one.close(new).unwrap();
+}
+
+#[test]
+fn releasing_an_unopened_socket_frees_its_row_at_once() {
+    let mut n = net(&mut Port::default(), 1, [1; 32], 2, 0);
+    let (_, set) = n.split();
+    let spare = set.add_tcp().unwrap();
+    let row = set.tcp_row(spare).unwrap();
+    set.release_tcp(spare).unwrap();
+    let again = set.add_tcp().unwrap();
+    assert_eq!(set.tcp_row(again), Ok(row));
+    assert_eq!(set.tcp().status(again).unwrap().state, State::Closed);
+}
+
+#[test]
+fn a_removed_socket_frees_its_only_row_and_its_handle_names_nothing() {
+    let (mut pa, mut pb) = (Port::default(), Port::default());
+    let mut na = net(&mut pa, 1, [1; 32], 1, 0);
+    let mut nb = net(&mut pb, 2, [2; 32], 1, 0);
+    let (_, sb) = nb.split();
+    let server = sb.add_tcp().unwrap();
+    assert!(sb.add_tcp().is_err(), "one row only");
+    sb.tcp_mut().listen(server, 80.into()).unwrap();
+    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let client = na.connect(remote, 0).unwrap();
+    settle((&mut na, &mut pa), (&mut nb, &mut pb), 1);
+    let state = na.tcp(&client).status().unwrap().state;
+    assert_eq!(state, State::Established);
+    let (_, sb) = nb.split();
+    let state = sb.tcp().status(server).unwrap().state;
+    assert_eq!(state, State::Established);
+    sb.remove_tcp(server).unwrap();
+    assert!(matches!(sb.tcp().status(server), Err(InvalidHandle)));
+    assert_eq!(sb.remove_tcp(server), Err(InvalidHandle));
+    let reused = sb.add_tcp().expect("the reset went to the ring");
+    settle((&mut na, &mut pa), (&mut nb, &mut pb), 2);
+    assert_eq!(na.tcp(&client).status().unwrap().state, State::Closed);
+    let (_, sb) = nb.split();
+    assert_eq!(sb.tcp_at(0), Some(reused), "the row is named again");
+    assert_ne!(reused, server, "a new generation");
+    assert!(matches!(sb.tcp().status(server), Err(InvalidHandle)));
+    assert!(sb.tcp().status(reused).is_ok());
+}
+
+/// The bind updates the row named by the raw handle.
+#[test]
+fn a_bind_is_made_on_the_socket_named() {
+    let mut n = net(&mut Port::default(), 1, [1; 32], 0, 2);
+    let (iface, set) = n.split();
+    iface.core().sync_sockets(set);
+    let (first, second) = (set.add_udp().unwrap(), set.add_udp().unwrap());
+    assert_eq!(set.udp_mut().bind(second, 1.into()), Ok(()));
+    assert!(!set.udp().status(first).unwrap().is_open);
+    assert_eq!(set.udp_mut().bind(first, 1.into()), Err(BindError::InUse));
+    assert!(!set.udp().status(first).unwrap().is_open);
+    assert_eq!(set.udp_mut().bind(first, 2.into()), Ok(()));
+}
+
+/// Add, find each socket by its row, remove and add again in the freed
+/// place, where the new handle is not the old one.
+#[test]
+fn a_set_is_walked_by_its_rows() {
+    let mut n = net(&mut Port::default(), 1, [1; 32], 1, 1);
+    let (_, set) = n.split();
+    let t = set.add_tcp().unwrap();
+    let u = set.add_udp().unwrap();
+    assert_eq!((set.tcp_at(0), set.tcp_at(1)), (Some(t), None));
+    assert_eq!((set.udp_at(0), set.udp_at(1)), (Some(u), None));
+    set.udp_mut().bind(u, 53.into()).unwrap();
+    set.tcp_mut().listen(t, 80.into()).unwrap();
+    assert!(set.tcp().status(t).unwrap().is_listening);
+    assert!(set.udp().status(u).unwrap().is_open);
+    set.remove_tcp(t).unwrap();
+    assert_eq!(set.tcp_at(0), None);
+    assert!(matches!(set.tcp().status(t), Err(InvalidHandle)));
+    let again = set.add_tcp().unwrap();
+    assert_eq!(set.tcp_row(again), Ok(0));
+    assert_ne!(again, t);
+    assert_eq!(set.tcp_at(0), Some(again));
+}
+
+/// The ISN key is secret, so the interface's debug output must not show
+/// it: neither the interface's nor that of the context its sockets read.
+#[test]
+fn debug_output_does_not_show_the_isn_key() {
+    let mut n = net(&mut Port::default(), 1, [0xef; 32], 1, 0);
+    let (iface, _) = n.split();
+    let shown = [
+        format!("{iface:?}"),
+        format!("{iface:#?}"),
+        format!("{:?}", iface.context()),
+        format!("{:#?}", iface.context()),
+    ];
+    for text in shown {
+        assert!(!text.contains("239"), "the key's octets in {text}");
+    }
+}

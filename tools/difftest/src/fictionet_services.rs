@@ -86,15 +86,14 @@ impl Host {
 
     fn service_dhcp_lease(&mut self, socket: usize) -> Option<Lease> {
         let lease = self.services.dhcp.get_mut(socket)?.lease.take()?;
-        let iface = self.net.iface_mut();
-        iface.update_ip_addrs(|addrs| {
-            addrs.clear();
-            let _ = addrs.push(IpCidr::new(to_net(lease.address.0), lease.address.1).expect("the prefix"));
-        }).expect("the leased address");
+        let address = IpCidr::new(to_net(lease.address.0), lease.address.1).expect("the prefix");
+        self.net
+            .set_ip_addrs(&[address])
+            .expect("the leased address");
         if let Some(IpAddr::V4(router)) = lease.router {
-            iface.update_routes(|routes| {
-                let _ = routes.add_default_ipv4_route(router);
-            });
+            self.net
+                .set_routes(&[Route::new_ipv4_gateway(router)])
+                .expect("room for a route");
         }
         Some(lease)
     }
@@ -104,7 +103,7 @@ impl Host {
         let seed = service_seed(self.services.seed, at as u64, 5);
         self.services
             .dns
-            .push(Resolver::new(self.net.iface(), servers, seed));
+            .push(Resolver::new(&self.net, servers, seed));
         at
     }
 
@@ -405,13 +404,13 @@ struct Resolver {
 }
 
 impl Resolver {
-    fn new(iface: &Interface, servers: &[IpAddr], seed: [u8; 32]) -> Self {
+    fn new(net: &HostNet, servers: &[IpAddr], seed: [u8; 32]) -> Self {
         use dns_engine::{Address, Config, Endpoint};
 
         let mut unicast = [Address::ZERO; DNS_SOURCES];
         let mut local_endpoints = [Endpoint::ZERO; DNS_SOURCES];
         let mut count = 0;
-        for ip in iface.ip_addrs().iter().map(|cidr| from_net(cidr.address())) {
+        for ip in net.ip_addrs().iter().map(|cidr| from_net(cidr.address())) {
             if ip.is_unspecified() || ip.is_multicast() {
                 continue;
             }
@@ -444,8 +443,8 @@ impl Resolver {
         let mut sources = [Address::ZERO; DNS_SERVERS];
         for ((remote, source), addr) in remotes.iter_mut().zip(&mut sources).zip(servers) {
             *remote = dns_endpoint(*addr, 53);
-            *source = iface
-                .get_source_address(&to_net(*addr))
+            *source = net
+                .source_address(to_net(*addr))
                 .map_or(Address::ZERO, |source| dns_address(from_net(source)));
         }
         Self {

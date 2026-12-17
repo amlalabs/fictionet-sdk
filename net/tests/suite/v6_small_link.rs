@@ -65,15 +65,13 @@ fn config(medium: Medium) -> Config {
 fn connects<TM: TcpMemory, UM: UdpMemory>(net: &mut Net<TM, UM>, mtu: usize, held: bool) {
     let ours = IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 1);
     let peer = IpEndpoint::new(IpAddress::v6(0xfd00, 0, 0, 0, 0, 0, 0, 2), 80);
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-                .unwrap();
-            if held {
-                a.push(IpCidr::new(ours, 64).unwrap()).unwrap();
-            }
-        })
-        .unwrap();
+    let v4 = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap();
+    if held {
+        net.set_ip_addrs(&[v4, IpCidr::new(ours, 64).unwrap()])
+            .unwrap();
+    } else {
+        net.set_ip_addrs(&[v4]).unwrap();
+    }
     let small = mtu < 1280;
     // The set has one row: a refused connect gives it back.
     for _ in 0..2 {

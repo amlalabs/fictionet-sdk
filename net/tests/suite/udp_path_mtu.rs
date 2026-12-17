@@ -78,8 +78,7 @@ impl Host {
             rx: inbound.clone(),
             tx: outbound.clone(),
         };
-        // The UDP ports are drawn from the low octet of the address, as
-        // the set's identity once gave them.
+        // The UDP ports are drawn from the low octet of the address.
         let id = match address.address() {
             IpAddress::Ipv4(a) => a.to_bits(),
             IpAddress::Ipv6(a) => a.to_bits() as u32,
@@ -90,9 +89,7 @@ impl Host {
             .limits(net_sized(2, 4096, 1, 4, 8192))
             .build(&mut wire, Instant::from_millis(0))
             .unwrap();
-        net.iface_mut()
-            .update_ip_addrs(|a| a.push(address).unwrap())
-            .unwrap();
+        net.set_ip_addrs(&[address]).unwrap();
         let socket = net.bind_udp(PORT).unwrap();
         let mut host = Self {
             net,
@@ -169,12 +166,11 @@ impl Host {
 
     /// The interface's egress alone, at `now`.
     fn poll_egress(&mut self, now: Instant) {
-        let (iface, sockets) = self.net.split();
-        let _ = iface.poll_egress(now, &mut self.wire, sockets);
+        let _ = self.net.poll_egress(now, &mut self.wire);
     }
 
     fn udp_max_sizes(&self, local: IpAddress, remote: IpAddress) -> (usize, usize) {
-        self.net.iface().udp_max_sizes(local, remote, 0)
+        self.net.udp_max_sizes(local, remote, 0)
     }
 
     /// Sends `len` octets to `to` and returns the one packet that left.
@@ -316,14 +312,12 @@ fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
     let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24).unwrap());
     let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
     host.net
-        .iface_mut()
         .set_reassembly_timeout(Duration::from_millis(240_000));
     host.set_df_mode(DfMode::Dont);
     let first = host.send(to, 1);
     assert_eq!(&first[4..8], &[0, 1, 0, 0]);
 
     host.net
-        .iface_mut()
         .set_reassembly_timeout(Duration::from_millis(60_000));
     host.send_slice(&[7], to);
     let _ = host.net.poll(Instant::from_millis(130_000), &mut host.wire);

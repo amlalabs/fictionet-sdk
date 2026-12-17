@@ -80,12 +80,8 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
             .build(&mut peer_port, Instant::ZERO)
             .unwrap();
         let address = |last| IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap();
-        net.iface_mut()
-            .update_ip_addrs(|a| a.push(address(1)).unwrap())
-            .unwrap();
-        peer.iface_mut()
-            .update_ip_addrs(|a| a.push(address(2)).unwrap())
-            .unwrap();
+        net.set_ip_addrs(&[address(1)]).unwrap();
+        peer.set_ip_addrs(&[address(2)]).unwrap();
         Self {
             net,
             port,

@@ -252,15 +252,11 @@ pub mod ours {
         let mk = |d: &mut Pipe, last: u8| -> OwnedNet {
             let hw = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
             let limits = net_limits(1, 65535, 1, 8, 8192);
-            let mut n = Net::builder(net_config(hw, u32::from(last)))
+            let mut n = Net::builder(net_config(hw))
                 .limits(limits)
                 .build(d, Instant::from_millis(0))
                 .unwrap();
-            n.iface_mut()
-                .update_ip_addrs(|a| {
-                    a.push(IpCidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap())
-                        .unwrap()
-                })
+            n.set_ip_addrs(&[IpCidr::new(addr(v6, last), if v6 { 64 } else { 24 }).unwrap()])
                 .unwrap();
             n
         };

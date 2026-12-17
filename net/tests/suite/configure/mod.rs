@@ -388,11 +388,11 @@ impl<'a> Host<fictionet_net::iface::BorrowTcp<'a>, fictionet_net::iface::BorrowU
 
     fn borrowed_on(arenas: SocketArenas<'a>, bare: bool) -> Self {
         let mut wire = Wire::on(bare);
-        let net =
-            Net::builder(wire.config())
-                .limits(LIMITS)
-                .build_in(arenas, &mut wire, Instant::ZERO);
-        Self::on(net.unwrap(), wire)
+        let net = Net::builder(wire.config())
+            .limits(LIMITS)
+            .build_in(arenas, &mut wire, Instant::ZERO)
+            .unwrap();
+        Self::on(net, wire)
     }
 }
 
@@ -409,24 +409,11 @@ impl<TM: TcpMemory, UM: UdpMemory> Host<TM, UM> {
     }
 
     fn addresses(&mut self, list: &[IpCidr]) {
-        let set = |a: &mut fictionet_net::iface::IpAddrs| {
-            a.clear();
-            for c in list {
-                a.push(*c).unwrap();
-            }
-        };
-        self.net.iface_mut().update_ip_addrs(set).unwrap();
+        self.net.set_ip_addrs(list).unwrap();
     }
 
     fn routes(&mut self, list: &[Route]) {
-        self.net.iface_mut().update_routes(|r| {
-            r.update(|l| {
-                l.clear();
-                for route in list {
-                    l.push(*route).unwrap();
-                }
-            });
-        });
+        self.net.set_routes(list).unwrap();
     }
 
     fn arrives(&self, frame: Vec<u8>) {

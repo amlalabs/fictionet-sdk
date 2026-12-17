@@ -50,11 +50,7 @@ fn refused<TM: TcpMemory, UM: UdpMemory>(
     len: usize,
     refusal: Error,
 ) {
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-                .unwrap();
-        })
+    net.set_ip_addrs(&[IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap()])
         .unwrap();
     let u = net.bind_udp(7000).unwrap();
     net.poll(Instant::ZERO, port);

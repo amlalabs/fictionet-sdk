@@ -101,7 +101,7 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle.
+    /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn status(&self) -> Result<TcpStatus, Error> {
         self.table.status(self.h).map_err(Error::from)
@@ -111,7 +111,7 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle.
+    /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn options(&self) -> Result<TcpOptions, Error> {
         self.table.options(self.h).map_err(Error::from)
@@ -174,7 +174,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle.
+    /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn shutdown(&mut self) -> Result<(), Error> {
         self.table.close(self.h).map_err(Error::from)
@@ -184,7 +184,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle.
+    /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
         self.table.take_icmp_error(self.h).map_err(Error::from)
@@ -195,7 +195,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle.
+    /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn take_abandoned(&mut self) -> Result<u64, Error> {
         self.table.take_abandoned(self.h).map_err(Error::from)
@@ -322,7 +322,7 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle.
+    /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn status(&self) -> Result<UdpStatus, Error> {
         self.table.status(self.h).map_err(Error::from)
@@ -332,7 +332,7 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle.
+    /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn options(&self) -> Result<UdpOptions, Error> {
         self.table.options(self.h).map_err(Error::from)
@@ -384,7 +384,7 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for a stale or foreign handle.
+    /// `InvalidHandle` for a stale handle.
     #[inline]
     pub fn take_error(&mut self) -> Result<Option<IcmpMessage>, Error> {
         self.table.take_icmp_error(self.h).map_err(Error::from)
@@ -513,19 +513,15 @@ impl<UM: UdpMemory, T: DerefMut<Target = UdpSockets<UM>>> Udp<T> {
 pub struct Listener<L, T> {
     handle: L,
     table: T,
-    /// The network's identity.
-    net: u32,
 }
 
 impl<L, T> Listener<L, T> {
-    /// The listener `listener` of the network `net`, whose table is
-    /// `table`.
+    /// The listener `listener` of the network whose table is `table`.
     #[inline]
-    pub(super) const fn new(listener: L, table: T, net: u32) -> Self {
+    pub(super) const fn new(listener: L, table: T) -> Self {
         Self {
             handle: listener,
             table,
-            net,
         }
     }
 }
@@ -533,15 +529,6 @@ impl<L, T> Listener<L, T> {
 impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets<TM>>>
     Listener<L, T>
 {
-    /// The row it listens on, `None` while it waits for a free row.
-    fn row(&self) -> Result<Option<TcpHandle>, Error> {
-        if self.handle.net == self.net {
-            Ok(self.handle.row)
-        } else {
-            Err(Error::InvalidHandle)
-        }
-    }
-
     /// The status of the row it listens on, a copy made now: `state` is
     /// [`State::Listen`](crate::socket::tcp::State::Listen), or
     /// [`State::SynReceived`](crate::socket::tcp::State::SynReceived) while
@@ -549,10 +536,10 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for another network's listener.
+    /// `InvalidHandle` when the row names no live socket of this network.
     #[inline]
     pub fn status(&self) -> Result<Option<TcpStatus>, Error> {
-        match self.row()? {
+        match self.handle.row {
             Some(h) => Ok(Some(self.table.status(h)?)),
             None => Ok(None),
         }
@@ -563,7 +550,7 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for another network's listener.
+    /// `InvalidHandle` when the row names no live socket of this network.
     #[inline]
     pub fn is_listening(&self) -> Result<bool, Error> {
         Ok(self
@@ -575,10 +562,12 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for another network's listener.
+    /// `InvalidHandle` when the row names no live socket of this network.
     #[inline]
     pub fn options(&self) -> Result<TcpOptions, Error> {
-        self.row()?;
+        if let Some(h) = self.handle.row {
+            self.table.options(h)?;
+        }
         Ok(self.handle.options)
     }
 }
@@ -591,11 +580,11 @@ impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpS
     ///
     /// # Errors
     ///
-    /// `InvalidHandle` for another network's listener, `InvalidOption` for
-    /// a hop limit of zero; nothing changes then.
+    /// `InvalidHandle` when the row names no live socket of this network,
+    /// `InvalidOption` for a hop limit of zero; nothing changes then.
     #[inline]
     pub fn set_options(&mut self, options: &TcpOptions) -> Result<(), Error> {
-        match self.row()? {
+        match self.handle.row {
             Some(h) => self.table.set_options(h, options)?,
             None if matches!(options.hop_limit, Some(0)) => return Err(Error::InvalidOption),
             None => {}

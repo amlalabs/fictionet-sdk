@@ -121,16 +121,16 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
     /// # Errors
     ///
     /// `Device` for a device the stack refuses, `Layout` for limits with
-    /// no layout, `NoUdpPorts`, and the identity's errors.
+    /// no layout, and `NoUdpPorts`.
     #[cfg(feature = "alloc")]
     pub fn build<D: Device + ?Sized>(
         self,
         device: &mut D,
         now: Instant,
     ) -> Result<Net<OwnedTcp, OwnedUdp<ACQUIRE>, R, MB>, Error> {
-        let (iface, ports, id) = interface(self.config, &self.limits, device, now)?;
-        let sockets = owned_on(&self.limits.config(id), &iface, ports)?;
-        Ok(Net { iface, sockets, id })
+        let (iface, ports) = interface(self.config, &self.limits, device, now)?;
+        let sockets = owned_on(&self.limits.config(), &iface, ports)?;
+        Ok(Net { iface, sockets })
     }
 
     /// The network on `device`, at `now`, on `arenas`, each at least as
@@ -146,8 +146,8 @@ impl<const ACQUIRE: bool, const R: usize, const MB: usize> Builder<ACQUIRE, R, M
         device: &mut D,
         now: Instant,
     ) -> Result<Net<BorrowTcp<'a>, BorrowUdp<'a, ACQUIRE>, R, MB>, Error> {
-        let (iface, ports, id) = interface(self.config, &self.limits, device, now)?;
-        let sockets = set_on(&self.limits.config(id), arenas, &iface, ports)?;
-        Ok(Net { iface, sockets, id })
+        let (iface, ports) = interface(self.config, &self.limits, device, now)?;
+        let sockets = set_on(&self.limits.config(), arenas, &iface, ports)?;
+        Ok(Net { iface, sockets })
     }
 }

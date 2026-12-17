@@ -20,15 +20,11 @@ fn active_open(
         .limits(net_tcp_only(1, 64))
         .build(&mut device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|addrs| {
-            for &(addr, prefix) in addresses {
-                addrs
-                    .push(IpCidr::new(IpAddress::Ipv4(addr), prefix).unwrap())
-                    .unwrap();
-            }
-        })
-        .unwrap();
+    let own: Vec<IpCidr> = addresses
+        .iter()
+        .map(|&(addr, prefix)| IpCidr::new(IpAddress::Ipv4(addr), prefix).unwrap())
+        .collect();
+    net.set_ip_addrs(&own).unwrap();
     let remote = IpEndpoint::new(IpAddress::Ipv4(remote), 80);
     let local = IpListenEndpoint {
         addr: source.map(IpAddress::Ipv4),
@@ -42,10 +38,9 @@ fn active_open(
             Ok(())
         }
         Err(e) => {
-            // A refused open leaves nothing on the row: it is free again,
-            // with no local or remote end.
-            let (_, sockets) = net.split();
-            assert_eq!(sockets.tcp_at(0), None);
+            // A refused open leaves the one row free again.
+            let again = net.listen(80).unwrap();
+            net.close(again).unwrap();
             Err(e)
         }
     }
@@ -66,7 +61,7 @@ fn active_open_rejects_subnet_directed_broadcast() {
 fn active_open_rejects_broadcast_for_each_broadcast_prefix_length() {
     let local = Ipv4Address::new(10, 0, 0, 1);
     // Not /0: its directed broadcast is 255.255.255.255, so a host may not
-    // hold 10.0.0.1/0 and `update_ip_addrs` refuses it.
+    // hold 10.0.0.1/0 and `set_ip_addrs` refuses it.
     for prefix in 1..31 {
         let remote = Ipv4Address::from_bits(local.to_bits() | (u32::MAX >> prefix));
         assert_eq!(

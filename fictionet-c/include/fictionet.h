@@ -42,34 +42,35 @@ typedef int32_t fnet_err_t;
 
 #define FNET_OK 0
 #define FNET_ERR_FULL (-1)              /* no free socket row, or handle record */
-#define FNET_ERR_INVALID_HANDLE (-2)    /* closed, cleared, or another network's */
+#define FNET_ERR_INVALID_HANDLE (-2)    /* closed or cleared */
 #define FNET_ERR_INVALID_STATE (-3)     /* the socket's state does not take the call */
 #define FNET_ERR_UNADDRESSABLE (-4)     /* address or port unspecified or unreachable */
 #define FNET_ERR_WOULD_BLOCK (-5)       /* no data, no room, nothing to accept now */
 #define FNET_ERR_FINISHED (-6)          /* the peer closed and every octet was read */
-#define FNET_ERR_INVALID_COUNT (-7)     /* a count past the room or data given */
-#define FNET_ERR_TRUNCATED (-8)         /* datagram longer than the buffer; kept */
-#define FNET_ERR_TOO_LARGE (-9)         /* datagram longer than the interface sends */
-#define FNET_ERR_INVALID_OPTION (-10)   /* a setting out of range */
-#define FNET_ERR_PORT_SHARED (-11)      /* bootstrap: another socket holds the port */
-#define FNET_ERR_NOT_BOUND (-12)        /* bootstrap: the socket is not bound */
-#define FNET_ERR_NOT_ANY_IPV4 (-13)     /* bootstrap: bound to an address */
-#define FNET_ERR_NOT_ACQUIRING (-14)    /* bootstrap: not allowed on this network */
-#define FNET_ERR_LAYOUT (-15)           /* the limits have no layout */
-#define FNET_ERR_DEVICE (-16)           /* the stack refused the device */
-#define FNET_ERR_HARDWARE_ADDRESS (-17) /* the hardware address was refused */
-#define FNET_ERR_ADDRESS (-18)          /* an address a host may not hold */
-#define FNET_ERR_ROUTE_TABLE_FULL (-19) /* the route table is full */
-#define FNET_ERR_PREFIX_TOO_LONG (-20)  /* a prefix longer than its addresses */
-#define FNET_ERR_NO_UDP_PORTS (-21)     /* UDP sockets and no UDP port source */
-#define FNET_ERR_INVALID_ID (-22)       /* the identity given is not below 2^31 */
-#define FNET_ERR_ID_REQUIRED (-23)      /* no identity given, none can be drawn */
-#define FNET_ERR_IDS_EXHAUSTED (-24)    /* every identity was drawn */
-#define FNET_ERR_MEMORY (-25)           /* memory shorter than fnet_layout said */
-#define FNET_ERR_NULL (-26)             /* a pointer the call needs is NULL */
-#define FNET_ERR_ARGUMENT (-27)         /* unknown enum value, missing callback, or not a live network */
-#define FNET_ERR_BUSY (-28)             /* a buffer is out, or the network is polling */
-#define FNET_ERR_OTHER (-29)            /* a refusal this version does not name */
+#define FNET_ERR_RESET (-7)             /* the peer reset it, and every octet was read */
+#define FNET_ERR_REFUSED (-8)           /* ended before its handshake finished */
+#define FNET_ERR_TIMED_OUT (-9)         /* it gave up, and every octet was read */
+#define FNET_ERR_INVALID_COUNT (-10)    /* a count past the room or data given */
+#define FNET_ERR_TRUNCATED (-11)        /* datagram longer than the buffer; kept */
+#define FNET_ERR_TOO_LARGE (-12)        /* datagram longer than the interface sends */
+#define FNET_ERR_INVALID_OPTION (-13)   /* a setting out of range */
+#define FNET_ERR_PORT_SHARED (-14)      /* bootstrap: another socket holds the port */
+#define FNET_ERR_IN_USE (-15)           /* bind: another socket holds the port */
+#define FNET_ERR_NOT_LOCAL (-16)        /* bind: an address the interface does not hold */
+#define FNET_ERR_NOT_BOUND (-17)        /* bootstrap: the socket is not bound */
+#define FNET_ERR_NOT_ANY_IPV4 (-18)     /* bootstrap: bound to an address */
+#define FNET_ERR_NOT_ACQUIRING (-19)    /* bootstrap: not allowed on this network */
+#define FNET_ERR_LAYOUT (-20)           /* the limits have no layout */
+#define FNET_ERR_DEVICE (-21)           /* the stack refused the device */
+#define FNET_ERR_HARDWARE_ADDRESS (-22) /* the hardware address was refused */
+#define FNET_ERR_ADDRESS (-23)          /* an address a host may not hold */
+#define FNET_ERR_ROUTE_TABLE_FULL (-24) /* the route table is full */
+#define FNET_ERR_PREFIX_TOO_LONG (-25)  /* a prefix longer than its addresses */
+#define FNET_ERR_NO_UDP_PORTS (-26)     /* UDP sockets and no UDP port source */
+#define FNET_ERR_MEMORY (-27)           /* memory shorter than fnet_layout said */
+#define FNET_ERR_NULL (-28)             /* a pointer the call needs is NULL */
+#define FNET_ERR_ARGUMENT (-29)         /* unknown enum value, missing callback, or not a live network */
+#define FNET_ERR_BUSY (-30)             /* a buffer is out, or the network is polling */
 
 /* The sentence for an error code; static, never NULL. */
 const char *fnet_error_message(fnet_err_t code);
@@ -103,7 +104,7 @@ typedef struct {
 typedef struct fnet_net fnet_net_t;
 
 /* Secret entropy sources, each drawn separately from the platform's
- * secure randomness, the hardware address and the network's identity. */
+ * secure randomness, and the hardware address. */
 typedef struct {
     uint8_t isn_key[32];    /* TCP initial sequence numbers (RFC 6528) */
     uint8_t tcp_ports[32];  /* TCP ephemeral ports (RFC 6056) */
@@ -114,8 +115,6 @@ typedef struct {
     uint8_t mac[6];         /* read when the device's medium is Ethernet */
     uint8_t has_udp_ports;  /* 1: needed when the network has UDP sockets */
     uint8_t has_cookie_key; /* 1: SYN cookies on */
-    uint8_t has_id;         /* 1: id names the network; 0: one is drawn */
-    uint32_t id;            /* below 2^31; give networks whose handles may meet distinct ones */
 } fnet_config_t;
 
 /* How many sockets a network holds and their buffers, fixed at fnet_new.
@@ -189,14 +188,16 @@ fnet_err_t fnet_leave_multicast(fnet_net_t *net, const fnet_ip_t *group, uint8_t
 
 /* ---- Handles ----------------------------------------------------------
  * One type per kind, passed by value. All zero is no socket. A close
- * takes a pointer and clears the handle; a cleared handle, a copy of a
- * closed one, and another network's handle give FNET_ERR_INVALID_HANDLE
- * and never reach another socket. The fields are the library's. */
+ * takes a pointer and clears the handle; a cleared handle and a copy of a
+ * closed one give FNET_ERR_INVALID_HANDLE and never reach another socket.
+ * A handle is a place in its own network's table: using it on another
+ * network is the program's mistake, and nothing checks for it. The fields
+ * are the library's. */
 
-typedef struct { uint32_t net; uint32_t index; uint64_t serial; } fnet_tcp_listener_t;
-typedef struct { uint32_t net; uint32_t index; uint64_t serial; } fnet_tcp_stream_t;
-typedef struct { uint32_t net; uint32_t index; uint64_t serial; } fnet_udp_t;
-typedef struct { uint32_t net; uint32_t index; uint64_t serial; } fnet_bootstrap_t;
+typedef struct { uint32_t index; uint64_t serial; } fnet_tcp_listener_t;
+typedef struct { uint32_t index; uint64_t serial; } fnet_tcp_stream_t;
+typedef struct { uint32_t index; uint64_t serial; } fnet_udp_t;
+typedef struct { uint32_t index; uint64_t serial; } fnet_bootstrap_t;
 
 /* ---- TCP ------------------------------------------------------------- */
 
@@ -269,7 +270,10 @@ fnet_err_t fnet_connect(fnet_net_t *net, const fnet_endpoint_t *remote,
 fnet_err_t fnet_tcp_send(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_t *data,
                          size_t len, size_t *sent);
 /* tcp_recv + tcp_recved: copies and takes ready octets; *received is 0
- * with none ready. FNET_ERR_FINISHED: the peer closed and all was read. */
+ * with none ready. What came in order stays readable after the connection
+ * ends; once it was read, each call gives the end, the same each time:
+ * FNET_ERR_FINISHED (the peer closed), FNET_ERR_RESET, FNET_ERR_REFUSED or
+ * FNET_ERR_TIMED_OUT. */
 fnet_err_t fnet_tcp_recv(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf, size_t cap,
                          size_t *received);
 /* As fnet_tcp_recv, leaving the octets. */
@@ -302,7 +306,9 @@ typedef struct {
     size_t recv_queue;
 } fnet_udp_status_t;
 
-/* udp_new + udp_bind. local->addr family FNET_FAMILY_NONE: every address. */
+/* udp_new + udp_bind. local->addr family FNET_FAMILY_NONE: every address.
+ * Port 0 takes an ephemeral one. FNET_ERR_IN_USE: another socket holds the
+ * port; FNET_ERR_NOT_LOCAL: the interface does not hold the address. */
 fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local, fnet_udp_t *socket);
 /* udp_sendto: one datagram. */
 fnet_err_t fnet_udp_send_to(fnet_net_t *net, fnet_udp_t socket, const uint8_t *data, size_t len,

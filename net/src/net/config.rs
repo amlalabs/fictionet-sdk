@@ -1,15 +1,10 @@
-//! A net's settings and entropy sources, and the identity of its socket set.
+//! A net's settings and entropy sources.
 
-use fictionet_core::{CookieKey, DhcpSource, DnsSource, IsnKey, PortSource, UdpPortSource};
+use fictionet_core::{CookieKey, IsnKey, PortSource, UdpPortSource};
 use fictionet_layer_link::Sources;
 
-use super::Error;
 use crate::iface::Config as InterfaceConfig;
 use crate::wire::HardwareAddress;
-
-/// The first identity a [`Builder`](super::Builder) draws for a net
-/// given none: identities from here up are drawn, never chosen. [`Config::id`] takes one below it.
-pub const DRAWN_IDS: u32 = 1 << 31;
 
 /// A net's settings: its hardware address and secret entropy sources.
 ///
@@ -40,7 +35,6 @@ pub struct Config {
     pub(crate) udp_ports: Option<UdpPortSource>,
     pub(crate) cookie_key: Option<CookieKey>,
     pub(crate) receive_limit: usize,
-    pub(crate) id: Option<u32>,
 }
 
 impl Config {
@@ -62,7 +56,6 @@ impl Config {
             udp_ports: None,
             cookie_key: None,
             receive_limit: usize::MAX,
-            id: None,
         }
     }
 
@@ -74,8 +67,18 @@ impl Config {
         self
     }
 
-    /// Turns on TCP SYN cookies with `key`, as
-    /// [`InterfaceConfig::with_cookie_key`].
+    /// Turns on TCP SYN cookies with `key`, drawn from the platform's
+    /// randomness separately from every other source.
+    ///
+    /// A port then stays open between `listen` calls: a SYN that finds no
+    /// socket in LISTEN, on a port and address where a connection a socket
+    /// accepted is still open (TIME-WAIT included), gets a SYN,ACK with a
+    /// cookie, window 0 and only an MSS option, and takes no socket. The
+    /// client's next segment after a socket listens is seated in it; until
+    /// then the client's segments are dropped without a reply. A cookie is
+    /// good for 60 to 120 s. A SYN for a pair in TIME-WAIT gets no cookie.
+    /// A client that waits for the server to speak first is seated only if
+    /// a socket is in LISTEN when its ACK arrives.
     #[must_use]
     pub const fn cookie_key(mut self, key: CookieKey) -> Self {
         self.cookie_key = Some(key);
@@ -91,20 +94,8 @@ impl Config {
         self
     }
 
-    /// Names the socket set `id`, which must be below [`DRAWN_IDS`]: a
-    /// handle of one set is refused by another, so give each set whose
-    /// handles may meet another's a distinct one. Without it, a target
-    /// with 32-bit atomics draws one; a target without them needs one.
-    #[must_use]
-    pub const fn id(mut self, id: u32) -> Self {
-        self.id = Some(id);
-        self
-    }
-
-    /// The interface's settings. The interface reads neither the DHCP nor
-    /// the DNS source, so they are left zero: a DHCP or DNS client takes its
-    /// own.
-    pub(crate) const fn interface(self) -> (InterfaceConfig, Option<UdpPortSource>, Option<u32>) {
+    /// The interface's settings, and the UDP port source.
+    pub(crate) const fn interface(self) -> (InterfaceConfig, Option<UdpPortSource>) {
         let config = InterfaceConfig {
             hardware_addr: self.hardware,
             receive_limit: self.receive_limit,
@@ -112,37 +103,7 @@ impl Config {
             cookie_key: self.cookie_key,
             ports: self.ports,
             link_sources: self.link,
-            dhcp: DhcpSource::new([0; 32]),
-            dns: DnsSource::new([0; 32]),
         };
-        (config, self.udp_ports, self.id)
+        (config, self.udp_ports)
     }
-}
-
-/// The set's identity: the one given, or one drawn.
-pub(super) fn set_id(given: Option<u32>) -> Result<u32, Error> {
-    match given {
-        Some(id) if id < DRAWN_IDS => Ok(id),
-        Some(_) => Err(Error::InvalidId),
-        None => drawn_id(),
-    }
-}
-
-/// The next identity no constructor of this program drew: from
-/// [`DRAWN_IDS`] up, each once, never past `u32::MAX - 1`.
-#[cfg(target_has_atomic = "32")]
-fn drawn_id() -> Result<u32, Error> {
-    use core::sync::atomic::{AtomicU32, Ordering};
-    static NEXT: AtomicU32 = AtomicU32::new(DRAWN_IDS);
-    match NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1)) {
-        Ok(id) => Ok(id),
-        Err(_) => Err(Error::IdsExhausted),
-    }
-}
-
-/// Without 32-bit atomics no identity is drawn: [`Config::id`] names
-/// the set.
-#[cfg(not(target_has_atomic = "32"))]
-const fn drawn_id() -> Result<u32, Error> {
-    Err(Error::IdRequired)
 }

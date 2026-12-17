@@ -174,7 +174,7 @@ fn group(family: Family) -> IpAddress {
 /// it holds an address (RFC 3810 section 5.2.13), stays across a change.
 fn unspecified_report_stays<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, family: Family) {
     h.wire.full.set(true);
-    assert!(h.net.iface_mut().join_multicast_group(group(family)));
+    assert!(h.net.join_multicast_group(group(family)));
     h.run(5);
     h.addresses(&[cidr(family, A)]);
     h.routes(&[default_route(family, R1)]);
@@ -201,14 +201,14 @@ fn report_goes_with_its_address<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM
     for (kept, count) in [(A, 1), (B, 0)] {
         h.wire.full.set(true);
         h.sent.clear();
-        assert!(h.net.iface_mut().join_multicast_group(group(V4)));
+        assert!(h.net.join_multicast_group(group(V4)));
         h.run(5);
         h.addresses(&[cidr(V4, kept)]);
         h.run(5);
         h.wire.full.set(false);
         h.run(5);
         assert_eq!(reports(&h), count, "the host keeps .{kept}");
-        h.net.iface_mut().leave_multicast_group(group(V4));
+        h.net.leave_multicast_group(group(V4));
         h.addresses(&[cidr(V4, A), cidr(V4, B)]);
         h.run(5);
     }
@@ -234,7 +234,7 @@ fn any_ip_reply<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, family: Famil
         V4 => (IpAddress::v4(198, 51, 100, 5), 24),
         V6 => (IpAddress::v6(0x2001, 0xdba, 0, 0, 0, 0, 0, 5), 32),
     };
-    h.net.iface_mut().set_any_ip(true);
+    h.net.set_any_ip(true);
     h.addresses(&[cidr(family, A)]);
     let mut ours = route(family, A);
     ours.cidr = fictionet_net::wire::IpCidr::new(site, prefix).unwrap();
@@ -247,7 +247,7 @@ fn any_ip_reply<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, family: Famil
     if kept {
         h.addresses(&[cidr(family, A), cidr(family, B)]);
     } else {
-        h.net.iface_mut().set_any_ip(false);
+        h.net.set_any_ip(false);
     }
     h.run(5);
     h.wire.full.set(false);
@@ -293,7 +293,7 @@ fn reply_after_expiry<TM: TcpMemory, UM: UdpMemory>(
     };
     let to = if to_site { site } else { near(family, A) };
     let end = Some(Instant::from_millis(3100));
-    h.net.iface_mut().set_any_ip(true);
+    h.net.set_any_ip(true);
     h.addresses(&[cidr(family, A)]);
     let mut ours = route(family, A);
     ours.cidr = fictionet_net::wire::IpCidr::new(site, prefix).unwrap();

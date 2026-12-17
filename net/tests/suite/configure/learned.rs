@@ -35,10 +35,7 @@ fn send<TM: TcpMemory, UM: UdpMemory>(
 }
 
 fn limit<TM: TcpMemory, UM: UdpMemory>(h: &Host<TM, UM>, family: Family, own: u8) -> usize {
-    h.net
-        .iface()
-        .udp_max_sizes(near(family, own), far(family), 0)
-        .1
+    h.net.udp_max_sizes(near(family, own), far(family), 0).1
 }
 
 /// The router `R1` reports that `packet` does not fit a link of `mtu`.

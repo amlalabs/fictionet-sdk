@@ -18,12 +18,11 @@ use crate::wire::PrefixTooLong;
 /// Why a call was refused. It prints a short sentence with `{}`, and is a
 /// [`core::error::Error`], so `?` takes it into `Box<dyn Error>` too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
 pub enum Error {
     /// Every row able to take a socket holds one.
     Full,
     /// The handle names no live socket of this network: its socket was
-    /// closed, or it is another network's.
+    /// closed.
     InvalidHandle,
     /// The socket's state does not take the call: a send on a connection
     /// that sends no more, a receive before the handshake is done.
@@ -91,13 +90,6 @@ pub enum Error {
     /// The limits hold UDP sockets and no UDP port source was given
     /// (`Config::udp_ports`).
     NoUdpPorts,
-    /// The identity given is not below `DRAWN_IDS`.
-    InvalidId,
-    /// The target has no 32-bit atomics: give the network an identity
-    /// (`Config::id`).
-    IdRequired,
-    /// Every identity this program may draw was drawn.
-    IdsExhausted,
 }
 
 impl core::fmt::Display for Error {
@@ -132,9 +124,6 @@ impl core::fmt::Display for Error {
             Self::RouteTableFull => "the route table is full",
             Self::PrefixTooLong => "a prefix longer than its addresses",
             Self::NoUdpPorts => "no UDP port source for the UDP sockets",
-            Self::InvalidId => "the identity given is not below DRAWN_IDS",
-            Self::IdRequired => "no identity given, and none can be drawn here",
-            Self::IdsExhausted => "every identity was drawn",
         };
         f.write_str(what)
     }

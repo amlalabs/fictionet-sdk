@@ -121,14 +121,11 @@ impl Host {
             .limits(limits)
             .build(&mut wire, Instant::from_millis(0))
             .unwrap();
-        net.iface_mut()
-            .update_ip_addrs(|a| {
-                for &address in addresses {
-                    a.push(IpCidr::new(IpAddress::Ipv4(address), 24).unwrap())
-                        .unwrap();
-                }
-            })
-            .unwrap();
+        let own: Vec<IpCidr> = addresses
+            .iter()
+            .map(|&a| IpCidr::new(IpAddress::Ipv4(a), 24).unwrap())
+            .collect();
+        net.set_ip_addrs(&own).unwrap();
         Self {
             net,
             wire,
@@ -239,22 +236,6 @@ fn test_bind_unaddressable() {
     assert_eq!(host.bind(REMOTE_END).err(), Some(Error::NotLocal));
     let socket = host.bind(0).unwrap();
     assert!(host.status(&socket).endpoint.port >= 1024);
-}
-
-/// The bind updates the row named by the raw handle.
-#[test]
-fn a_bind_is_made_on_the_socket_named() {
-    use fictionet_net::socket::udp::BindError;
-
-    let mut host = Host::new(&[LOCAL_ADDR], 0);
-    let (iface, set) = host.net.split();
-    iface.core().sync_sockets(set);
-    let (first, second) = (set.add_udp().unwrap(), set.add_udp().unwrap());
-    assert_eq!(set.udp_mut().bind(second, 1.into()), Ok(()));
-    assert!(!set.udp().status(first).unwrap().is_open);
-    assert_eq!(set.udp_mut().bind(first, 1.into()), Err(BindError::InUse));
-    assert!(!set.udp().status(first).unwrap().is_open);
-    assert_eq!(set.udp_mut().bind(first, 2.into()), Ok(()));
 }
 
 /// smoltcp's second `bind` of a bound socket is refused with
@@ -507,33 +488,6 @@ fn test_closing() {
     assert_eq!((sent[0][20], sent[0][21]), (3, 3));
 }
 
-/// The set's own calls smoltcp's users make, reached through `net.split()`:
-/// add, find each socket by its row, remove and add again in the freed
-/// place, where the new handle is not the old one.
-#[test]
-fn test_socket_set_iterate_remove_readd() {
-    use fictionet_net::iface::InvalidHandle;
-    let mut host = Host::new(&[LOCAL_ADDR], 1);
-    let (_, set) = host.net.split();
-    let t = set.add_tcp().unwrap();
-    let u = set.add_udp().unwrap();
-    assert_eq!(set.tcp_at(0), Some(t));
-    assert_eq!(set.udp_at(0), Some(u));
-    assert_eq!(set.tcp_at(1), None);
-    assert_eq!(set.udp_at(1), None);
-    set.udp_mut().bind(u, 53.into()).unwrap();
-    set.tcp_mut().listen(t, 80.into()).unwrap();
-    assert!(set.tcp().status(t).unwrap().is_listening);
-    assert!(set.udp().status(u).unwrap().is_open);
-    set.remove_tcp(t).unwrap();
-    assert_eq!(set.tcp_at(0), None);
-    assert!(matches!(set.tcp().status(t), Err(InvalidHandle)));
-    let again = set.add_tcp().unwrap();
-    assert_eq!(set.tcp_row(again), Ok(0));
-    assert_ne!(again, t);
-    assert_eq!(set.tcp_at(0), Some(again));
-}
-
 /// `poll_at` and `poll_delay` are the layers' next deadline exactly: a
 /// SYN owed is due now; once it went, the retransmission timer's second
 /// (RFC 6298 section 2.1), counted from the poll that sent it.
@@ -678,12 +632,7 @@ fn test_removing_an_address_invalidates_a_socket_bound_to_it() {
     assert_eq!(&sent[0][12..16], &OTHER_ADDR.octets());
 
     host.net
-        .iface_mut()
-        .update_ip_addrs(|a| {
-            a.clear();
-            a.push(IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24).unwrap())
-                .unwrap();
-        })
+        .set_ip_addrs(&[IpCidr::new(IpAddress::Ipv4(LOCAL_ADDR), 24).unwrap()])
         .unwrap();
     assert_eq!(host.send_slice(&h, PAYLOAD, REMOTE_END), Ok(()));
     host.poll();

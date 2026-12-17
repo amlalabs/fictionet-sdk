@@ -3,12 +3,13 @@
 //! and loses the rest), and a refused `send_room` or `reserve` leaves an
 //! earlier reservation and its octets as they were. Each rule runs on owned
 //! and on borrowed memory, over IPv4 and over IPv6.
-#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use fictionet_net::iface::InvalidHandle;
-use fictionet_net::socket::udp::{UdpRecvError, UdpSendError, UdpTo};
-use fictionet_net::wire::{IpAddress, IpEndpoint};
-use fictionet_net::{Error, UdpSocket, net_storage};
+use std::vec::Vec;
+
+use crate::iface::InvalidHandle;
+use crate::socket::udp::{UdpRecvError, UdpSendError, UdpTo};
+use crate::wire::{IpAddress, IpEndpoint};
+use crate::{Error, UdpSocket, net_storage};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
 use super::udp_close::{Family, ONE, PEER_PORT, PORT, TWO, World, address, on_each};

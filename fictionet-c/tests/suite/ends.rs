@@ -1,0 +1,188 @@
+//! The codes that tell refusals apart: how a connection ended, read after
+//! the octets it left, and why a UDP bind was refused.
+
+use std::ffi::CStr;
+use std::ptr;
+
+use super::common::{Host, OK, Queue, any, c, endpoint, ipv4, limits, pair};
+use fictionet_c::types::{Endpoint, TcpListener, TcpOptions, TcpStatus, TcpStream, UdpSocket};
+use fictionet_c::*;
+
+/// What the peer sent before the connection ended.
+const DATA: &[u8] = b"unread";
+
+/// Our network, 10.0.0.1, and its peer, 10.0.0.2.
+struct World {
+    ours: Host,
+    peer: Host,
+    now: i64,
+    _queues: (Box<Queue>, Box<Queue>),
+}
+
+impl World {
+    fn new() -> Self {
+        let (ours, peer, ab, ba) = pair(&limits());
+        Self {
+            ours,
+            peer,
+            now: 0,
+            _queues: (ab, ba),
+        }
+    }
+
+    /// Polls both hosts for `ms` milliseconds.
+    fn run(&mut self, ms: i64) {
+        for _ in 0..ms {
+            self.now += 1;
+            assert_eq!(self.ours.poll(self.now), OK);
+            assert_eq!(self.peer.poll(self.now), OK);
+        }
+    }
+
+    /// A connection from our network to port 7 of the peer, over which the
+    /// peer sent [`DATA`]: our end, its octets unread, and the peer's.
+    fn with_unread(&mut self) -> (TcpStream, TcpStream) {
+        let mut listener = TcpListener::default();
+        let (mut stream, mut theirs) = (TcpStream::default(), TcpStream::default());
+        let to = endpoint(ipv4(10, 0, 0, 2), 7);
+        let mut sent = 0;
+        // SAFETY (each call in this file): the pointers are to live locals,
+        // and the networks are live.
+        unsafe {
+            let r = fnet_listen(self.peer.net, &any(7), ptr::null(), &raw mut listener);
+            assert_eq!(r, OK);
+        }
+        assert_eq!(connect(&self.ours, to, &mut stream), OK);
+        self.run(10);
+        unsafe {
+            let r = fnet_accept(self.peer.net, listener, &raw mut theirs);
+            assert_eq!(r, OK);
+            let len = DATA.len();
+            let r = fnet_tcp_send(self.peer.net, theirs, DATA.as_ptr(), len, &raw mut sent);
+            assert_eq!((r, sent), (OK, len));
+        }
+        self.run(300);
+        (stream, theirs)
+    }
+
+    /// Our `stream` is closed. It gives `data`, then `code` from every read,
+    /// the same each time.
+    fn reads(&self, stream: TcpStream, data: &[u8], code: Code) {
+        let net = self.ours.net;
+        let mut st = TcpStatus::default();
+        assert_eq!(unsafe { fnet_tcp_status(net, stream, &raw mut st) }, OK);
+        assert_eq!((st.state, st.recv_queue), (0, data.len()), "CLOSED");
+        let mut buf = [0; 16];
+        let mut n = 0;
+        // In two reads, with a look at the whole before each.
+        for part in data.chunks(4) {
+            unsafe {
+                let r = fnet_tcp_peek(net, stream, buf.as_mut_ptr(), 16, &raw mut n);
+                assert_eq!(r, OK);
+                assert!(data.ends_with(&buf[..n]) && n >= part.len());
+                let r = fnet_tcp_recv(net, stream, buf.as_mut_ptr(), part.len(), &raw mut n);
+                assert_eq!((r, &buf[..n]), (OK, part));
+            }
+        }
+        for _ in 0..3 {
+            let mut run = ptr::null();
+            unsafe {
+                let r = fnet_tcp_recv(net, stream, buf.as_mut_ptr(), 16, &raw mut n);
+                assert_eq!(r, c(code));
+                let r = fnet_tcp_peek(net, stream, buf.as_mut_ptr(), 16, &raw mut n);
+                assert_eq!(r, c(code));
+                let r = fnet_tcp_fill_buf(net, stream, &raw mut run, &raw mut n);
+                assert_eq!(r, c(code));
+            }
+        }
+    }
+}
+
+fn connect(h: &Host, to: Endpoint, stream: &mut TcpStream) -> i32 {
+    unsafe {
+        fnet_connect(
+            h.net,
+            &raw const to,
+            ptr::null(),
+            ptr::null(),
+            &raw mut *stream,
+        )
+    }
+}
+
+fn says(code: Code, text: &CStr) {
+    let m = unsafe { CStr::from_ptr(fnet_error_message(c(code))) };
+    assert_eq!(m, text);
+}
+
+#[test]
+fn a_reset_connection_gives_its_octets_then_reset() {
+    let mut w = World::new();
+    let (stream, mut theirs) = w.with_unread();
+    assert_eq!(unsafe { fnet_tcp_abort(w.peer.net, &raw mut theirs) }, OK);
+    w.run(10);
+    w.reads(stream, DATA, Code::Reset);
+    says(Code::Reset, c"the peer reset the connection");
+}
+
+#[test]
+fn a_timed_out_connection_gives_its_octets_then_timed_out() {
+    let mut w = World::new();
+    let (stream, _) = w.with_unread();
+    let net = w.ours.net;
+    let mut options = TcpOptions::default();
+    let mut sent = 0;
+    unsafe {
+        assert_eq!(fnet_tcp_options(net, stream, &raw mut options), OK);
+        options.timeout_us = 2_000_000;
+        assert_eq!(fnet_tcp_set_options(net, stream, &raw const options), OK);
+        let r = fnet_tcp_send(net, stream, b"lost".as_ptr(), 4, &raw mut sent);
+        assert_eq!((r, sent), (OK, 4));
+    }
+    // The peer is gone: it is polled no more, so nothing is answered.
+    for _ in 0..5000 {
+        w.now += 1;
+        assert_eq!(w.ours.poll(w.now), OK);
+    }
+    w.reads(stream, DATA, Code::TimedOut);
+    says(Code::TimedOut, c"the connection timed out");
+}
+
+/// A refused connection never finished its handshake, so it has no octets
+/// to give first.
+#[test]
+fn a_refused_connection_gives_refused() {
+    let mut w = World::new();
+    let mut stream = TcpStream::default();
+    // No socket of the peer listens on port 81.
+    let to = endpoint(ipv4(10, 0, 0, 2), 81);
+    assert_eq!(connect(&w.ours, to, &mut stream), OK);
+    let (mut buf, mut n) = ([0; 4], 0);
+    let r = unsafe { fnet_tcp_recv(w.ours.net, stream, buf.as_mut_ptr(), 4, &raw mut n) };
+    assert_eq!(r, c(Code::InvalidState), "before the handshake is done");
+    w.run(10);
+    w.reads(stream, b"", Code::Refused);
+    says(Code::Refused, c"the connection was refused");
+}
+
+#[test]
+fn a_bind_to_a_port_in_use_and_to_an_address_not_held() {
+    let (h, _q) = Host::looped(1, &limits());
+    let (mut held, mut other) = (UdpSocket::default(), UdpSocket::default());
+    let elsewhere = endpoint(ipv4(10, 0, 0, 9), 53);
+    unsafe {
+        assert_eq!(fnet_bind_udp(h.net, &any(53), &raw mut held), OK);
+        for _ in 0..2 {
+            let r = fnet_bind_udp(h.net, &any(53), &raw mut other);
+            assert_eq!(r, c(Code::InUse));
+            let r = fnet_bind_udp(h.net, &raw const elsewhere, &raw mut other);
+            assert_eq!(r, c(Code::NotLocal));
+        }
+        assert_eq!(other, UdpSocket::default(), "no socket was made");
+        // Closed, the port is free.
+        assert_eq!(fnet_udp_close(h.net, &raw mut held), OK);
+        assert_eq!(fnet_bind_udp(h.net, &any(53), &raw mut other), OK);
+    }
+    says(Code::InUse, c"the port is in use");
+    says(Code::NotLocal, c"the interface does not hold the address");
+}

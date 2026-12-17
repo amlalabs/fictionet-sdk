@@ -106,12 +106,11 @@ fn net(device: &mut Pipe, last: u8, limits: Limits) -> OwnedNet {
         .limits(limits)
         .build(device, Instant::from_millis(0))
         .unwrap();
-    net.iface_mut()
-        .update_ip_addrs(|a| {
-            a.push(IpCidr::new(v4(last), 24).unwrap()).unwrap();
-            a.push(IpCidr::new(v6(last), 64).unwrap()).unwrap();
-        })
-        .unwrap();
+    net.set_ip_addrs(&[
+        IpCidr::new(v4(last), 24).unwrap(),
+        IpCidr::new(v6(last), 64).unwrap(),
+    ])
+    .unwrap();
     net
 }
 

@@ -168,9 +168,7 @@ fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>
         .limits(LIMITS)
         .build(&mut wire, fictionet_net::time::Instant::ZERO)
         .unwrap();
-    peer.iface_mut()
-        .update_ip_addrs(|a| a.push(cidr(V6, PEER)).unwrap())
-        .unwrap();
+    peer.set_ip_addrs(&[cidr(V6, PEER)]).unwrap();
     h.peer = Some((peer, wire));
     start(&mut h);
     let mut listener = h.net.listen(80).unwrap();

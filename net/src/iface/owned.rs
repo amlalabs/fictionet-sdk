@@ -62,14 +62,6 @@ impl<const ACQUIRE: bool> UdpMemory for OwnedUdp<ACQUIRE> {
 pub type OwnedSetOn<const ACQUIRE: bool> =
     fictionet_stack::sockets::SocketSet<OwnedTcp, OwnedUdp<ACQUIRE>>;
 
-/// A socket set on memory it owns. No UDP socket acquires an IPv4 address:
-/// for a program with no DHCP client.
-pub type OwnedSocketSet = OwnedSetOn<false>;
-
-/// A socket set on memory it owns whose UDP sockets may acquire the
-/// interface's IPv4 address: for a program that runs a DHCP client.
-pub type AcquiringOwnedSocketSet = OwnedSetOn<true>;
-
 /// `n` places of `value`.
 fn places<T: Clone>(n: usize, value: T) -> Vec<T> {
     vec![value; n]
@@ -128,34 +120,12 @@ fn udp_layer<const ACQUIRE: bool>(
 }
 
 /// A socket set for `cfg` on memory it allocates now, for sockets on
-/// `iface`, its UDP ephemeral ports from `ports`.
+/// `iface`, its UDP ephemeral ports from `ports`; its UDP sockets may
+/// acquire the interface's IPv4 address when `ACQUIRE`.
 ///
 /// # Errors
 ///
 /// `Layout` for a configuration with none.
-pub fn owned_socket_set<const R: usize, const MB: usize>(
-    cfg: &SocketConfig,
-    iface: &InterfaceOf<R, MB>,
-    ports: UdpPortSource,
-) -> Result<OwnedSocketSet, InitError> {
-    owned_on(cfg, iface, ports)
-}
-
-/// The same as [`owned_socket_set`], for a set whose UDP sockets may
-/// acquire the interface's IPv4 address.
-///
-/// # Errors
-///
-/// As [`owned_socket_set`].
-pub fn acquiring_owned_socket_set<const R: usize, const MB: usize>(
-    cfg: &SocketConfig,
-    iface: &InterfaceOf<R, MB>,
-    ports: UdpPortSource,
-) -> Result<AcquiringOwnedSocketSet, InitError> {
-    owned_on(cfg, iface, ports)
-}
-
-/// The owned set of either kind.
 pub fn owned_on<const R: usize, const MB: usize, const ACQUIRE: bool>(
     cfg: &SocketConfig,
     iface: &InterfaceOf<R, MB>,

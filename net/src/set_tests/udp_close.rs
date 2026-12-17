@@ -3,20 +3,19 @@
 //! its handle and what it had received go at once. Each rule runs on owned
 //! and on borrowed memory, over IPv4 and over IPv6, on an Ethernet link
 //! whose peer is a second network.
-#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::collections::VecDeque;
+use std::vec;
+use std::vec::Vec;
 
+use crate::iface::{InvalidHandle, LinkSources};
+use crate::phy::{Device, DeviceCapabilities, Medium};
+use crate::socket::udp::{BindError, UdpRecvError, UdpSendError};
+use crate::time::Instant;
+use crate::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address};
+use crate::{Config, Error, Limits, Net, OwnedNet, UdpSocket, net_storage};
 use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
-use fictionet_net::iface::{InvalidHandle, LinkSources, UdpHandle};
-use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::udp::{BindError, UdpRecvError, UdpSendError};
-use fictionet_net::time::Instant;
-use fictionet_net::wire::{
-    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv6Address,
-};
-use fictionet_net::{Config, Error, Limits, Net, OwnedNet, UdpSocket, net_storage};
-use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+use fictionet_stack::sockets::{TcpMemory, UdpHandle, UdpMemory};
 
 /// Two UDP sockets of queues of four datagrams, and no TCP.
 pub(super) const TWO: Limits = Limits::new().udp(2, 4, 2048);
@@ -120,17 +119,9 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
             .limits(ONE)
             .build(&mut peer_port, Instant::ZERO)
             .unwrap();
-        net.iface_mut()
-            .update_ip_addrs(|a| {
-                a.push(IpCidr::new(address(family, 1), 24).unwrap())
-                    .unwrap()
-            })
+        net.set_ip_addrs(&[IpCidr::new(address(family, 1), 24).unwrap()])
             .unwrap();
-        peer.iface_mut()
-            .update_ip_addrs(|a| {
-                a.push(IpCidr::new(address(family, 2), 24).unwrap())
-                    .unwrap()
-            })
+        peer.set_ip_addrs(&[IpCidr::new(address(family, 2), 24).unwrap()])
             .unwrap();
         let peer_socket = peer.bind_udp(PEER_PORT);
         let mut w = Self {
@@ -229,25 +220,25 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
 macro_rules! on_each {
     ($limits:expr, $rule:ident) => {
         for family in [
-            crate::suite::udp_close::Family::V4,
-            crate::suite::udp_close::Family::V6,
+            crate::set_tests::udp_close::Family::V4,
+            crate::set_tests::udp_close::Family::V6,
         ] {
-            let mut port = crate::suite::udp_close::Port::default();
-            let net = fictionet_net::Net::builder(crate::suite::udp_close::config(1))
+            let mut port = crate::set_tests::udp_close::Port::default();
+            let net = crate::Net::builder(crate::set_tests::udp_close::config(1))
                 .limits($limits)
-                .build(&mut port, fictionet_net::time::Instant::ZERO)
+                .build(&mut port, crate::time::Instant::ZERO)
                 .unwrap();
-            $rule(crate::suite::udp_close::World::new(net, port, family));
+            $rule(crate::set_tests::udp_close::World::new(net, port, family));
 
             let mut buffers = ram::Buffers::new();
             let mut rows = ram::Rows::new();
-            let mut port = crate::suite::udp_close::Port::default();
+            let mut port = crate::set_tests::udp_close::Port::default();
             let arenas = rows.storage(&mut buffers);
-            let net = fictionet_net::Net::builder(crate::suite::udp_close::config(1))
+            let net = crate::Net::builder(crate::set_tests::udp_close::config(1))
                 .limits($limits)
-                .build_in(arenas, &mut port, fictionet_net::time::Instant::ZERO)
+                .build_in(arenas, &mut port, crate::time::Instant::ZERO)
                 .unwrap();
-            $rule(crate::suite::udp_close::World::new(net, port, family));
+            $rule(crate::set_tests::udp_close::World::new(net, port, family));
         }
     };
 }
@@ -368,13 +359,7 @@ fn a_later_refusal_frees_the_row<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
     w.net.close(s).unwrap();
     assert_eq!(w.net.bind_udp(PORT).err(), Some(Error::Full));
     let other = IpCidr::new(address(w.family, 3), 24).unwrap();
-    w.net
-        .iface_mut()
-        .update_ip_addrs(|a| {
-            a.clear();
-            a.push(other).unwrap();
-        })
-        .unwrap();
+    w.net.set_ip_addrs(&[other]).unwrap();
     w.run(100);
     let s = w.bind(PORT);
     assert_eq!(w.net.udp_mut(&s).take_error(), Ok(None));

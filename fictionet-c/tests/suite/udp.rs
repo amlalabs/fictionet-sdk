@@ -220,7 +220,6 @@ fn bootstrap_needs_a_port_alone() {
             c(Code::InvalidHandle)
         );
         let as_udp = UdpSocket {
-            net: boot.net,
             index: boot.index,
             serial: boot.serial,
         };
@@ -376,24 +375,6 @@ fn a_length_of_minus_one_is_refused() {
         assert_eq!(host.poll(ms), OK);
     }
     assert!(waiting(&host, u), "the datagram queued before still goes");
-}
-
-#[test]
-fn foreign_handles_are_refused() {
-    let t = two();
-    let mut st = UdpStatus::default();
-    let mut moved = t.ua;
-    unsafe {
-        assert_eq!(
-            fnet_udp_status(t.b.net, t.ua, &raw mut st),
-            c(Code::InvalidHandle)
-        );
-        assert_eq!(
-            fnet_udp_close(t.b.net, &raw mut moved),
-            c(Code::InvalidHandle)
-        );
-        assert_eq!(fnet_udp_status(t.a.net, t.ua, &raw mut st), OK, "untouched");
-    }
 }
 
 #[test]

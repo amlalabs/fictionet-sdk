@@ -3,13 +3,12 @@
 
 use fictionet_net::Config as RustConfig;
 use fictionet_net::Net as RustNet;
-use fictionet_net::iface::PollResult;
 use fictionet_net::iface::{
-    CookieKey, DadSource, IsnKey, LinkSources, NdSource, PortSource, UdpPortSource,
+    CookieKey, DadSource, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, IsnKey, LinkSources,
+    NdSource, PollResult, PortSource, Route, UdpPortSource,
 };
-use fictionet_net::net::DRAWN_IDS;
 use fictionet_net::time::Instant;
-use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress};
+use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, Ipv4Address};
 
 use crate::args::{Put, optional, put_optional, slice, value};
 use crate::device::Device;
@@ -18,25 +17,8 @@ use crate::memory::{Plan, cut};
 use crate::state::{MAGIC, Net, Out, State, enter, run};
 use crate::types::{Cidr, Config, Device as CDevice, FAMILY_IPV4, FAMILY_IPV6, Ip, Limits};
 
-/// The C identity of a network given none: from [`DRAWN_IDS`] up, each
-/// once, so it never equals one a program chose (those are below).
-#[cfg(target_has_atomic = "32")]
-fn draw_tag() -> Result<u32, Code> {
-    use core::sync::atomic::{AtomicU32, Ordering};
-    static NEXT: AtomicU32 = AtomicU32::new(DRAWN_IDS);
-    NEXT.try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
-        .map_err(|_| Code::IdsExhausted)
-}
-
-/// Without 32-bit atomics no identity is drawn: `fnet_config_t.id` names
-/// the network.
-#[cfg(not(target_has_atomic = "32"))]
-const fn draw_tag() -> Result<u32, Code> {
-    Err(Code::IdRequired)
-}
-
-/// The Rust settings of `c` on a device of `medium`, and the C identity.
-fn settings(c: &Config, ethernet: bool) -> Result<(RustConfig, u32), Code> {
+/// The Rust settings of `c` on a device of `medium`.
+const fn settings(c: &Config, ethernet: bool) -> RustConfig {
     let hardware = if ethernet {
         HardwareAddress::Ethernet(EthernetAddress(c.mac))
     } else {
@@ -57,16 +39,7 @@ fn settings(c: &Config, ethernet: bool) -> Result<(RustConfig, u32), Code> {
     if c.has_cookie_key != 0 {
         config = config.cookie_key(CookieKey::new(c.cookie_key));
     }
-    let tag = if c.has_id != 0 {
-        if c.id >= DRAWN_IDS {
-            return Err(Code::InvalidId);
-        }
-        config = config.id(c.id);
-        c.id
-    } else {
-        draw_tag()?
-    };
-    Ok((config, tag))
+    config
 }
 
 /// Writes in `*size` how many octets of memory `fnet_new` needs for
@@ -116,7 +89,7 @@ pub unsafe extern "C" fn fnet_new(
         // SAFETY: the caller's contract for `device`.
         let mut device = unsafe { Device::new(&device) }?;
         let ethernet = device.ethernet();
-        let (config, tag) = settings(&config, ethernet)?;
+        let config = settings(&config, ethernet);
         let plan = Plan::new(&limits)?;
         // SAFETY: the caller's contract for `memory`.
         let parts = unsafe { cut(memory, size, &plan) }?;
@@ -129,7 +102,6 @@ pub unsafe extern "C" fn fnet_new(
             polling: false,
             state: State {
                 net: rust,
-                tag,
                 next: 1,
                 tcp: parts.tcp,
                 udp: parts.udp,
@@ -251,26 +223,35 @@ pub unsafe extern "C" fn fnet_set_addresses(
     run(state, |s| {
         s.nothing_out()?;
         let cidrs = cidrs?;
-        let mut result = Ok(());
-        s.net
-            .iface_mut()
-            .update_ip_addrs(|a| {
-                let before = *a;
-                a.clear();
-                for c in cidrs {
-                    result = match c.rust() {
-                        Ok(cidr) => a.push(cidr).map_err(|_| Code::Full),
-                        Err(e) => Err(e),
-                    };
-                    if result.is_err() {
-                        *a = before;
-                        return;
-                    }
-                }
-            })
-            .map_err(|_| Code::Address)?;
-        result
+        let none = Route::new_ipv4_gateway(Ipv4Address::UNSPECIFIED).cidr;
+        let mut list = [none; IFACE_MAX_ADDR_COUNT];
+        let mut held = 0;
+        for c in cidrs {
+            let cidr = c.rust()?;
+            *list.get_mut(held).ok_or(Code::Full)? = cidr;
+            held += 1;
+        }
+        s.net.set_ip_addrs(&list[..held]).map_err(|_| Code::Address)
     })
+}
+
+/// Puts `route` in place of the default route `is_default` finds; `None`
+/// removes it.
+fn default_route(
+    s: &mut State,
+    is_default: fn(&Route) -> bool,
+    route: Option<Route>,
+) -> Result<(), Code> {
+    let mut list = [Route::new_ipv4_gateway(Ipv4Address::UNSPECIFIED); IFACE_MAX_ROUTE_COUNT];
+    let mut held = 0;
+    let kept = s.net.routes().iter().filter(|r| !is_default(r)).copied();
+    for r in kept.chain(route) {
+        *list.get_mut(held).ok_or(Code::RouteTableFull)? = r;
+        held += 1;
+    }
+    s.net
+        .set_routes(&list[..held])
+        .map_err(|_| Code::RouteTableFull)
 }
 
 /// Sets the default route of the router's family through `*router`
@@ -288,16 +269,14 @@ pub unsafe extern "C" fn fnet_set_default_route(net: *mut Net, router: *const Ip
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
-        let mut result = Ok(());
         match router?.required()? {
-            IpAddress::Ipv4(a) => s.net.iface_mut().update_routes(|r| {
-                result = r.add_default_ipv4_route(a).map(|_| ());
-            }),
-            IpAddress::Ipv6(a) => s.net.iface_mut().update_routes(|r| {
-                result = r.add_default_ipv6_route(a).map(|_| ());
-            }),
+            IpAddress::Ipv4(a) => {
+                default_route(s, Route::is_ipv4_gateway, Some(Route::new_ipv4_gateway(a)))
+            }
+            IpAddress::Ipv6(a) => {
+                default_route(s, Route::is_ipv6_gateway, Some(Route::new_ipv6_gateway(a)))
+            }
         }
-        result.map_err(|_| Code::RouteTableFull)
     })
 }
 
@@ -314,15 +293,10 @@ pub unsafe extern "C" fn fnet_remove_default_route(net: *mut Net, family: u8) ->
     run(state, |s| {
         s.nothing_out()?;
         match family {
-            FAMILY_IPV4 => s.net.iface_mut().update_routes(|r| {
-                let _ = r.remove_default_ipv4_route();
-            }),
-            FAMILY_IPV6 => s.net.iface_mut().update_routes(|r| {
-                let _ = r.remove_default_ipv6_route();
-            }),
-            _ => return Err(Code::Argument),
+            FAMILY_IPV4 => default_route(s, Route::is_ipv4_gateway, None),
+            FAMILY_IPV6 => default_route(s, Route::is_ipv6_gateway, None),
+            _ => Err(Code::Argument),
         }
-        Ok(())
     })
 }
 
@@ -345,7 +319,7 @@ pub unsafe extern "C" fn fnet_join_multicast(
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
-        let done = s.net.iface_mut().join_multicast_group(group?.required()?);
+        let done = s.net.join_multicast_group(group?.required()?);
         put_optional(joined.as_ref(), done.into());
         Ok(())
     })
@@ -370,7 +344,7 @@ pub unsafe extern "C" fn fnet_leave_multicast(
     let state = unsafe { enter(net) };
     run(state, |s| {
         s.nothing_out()?;
-        let done = s.net.iface_mut().leave_multicast_group(group?.required()?);
+        let done = s.net.leave_multicast_group(group?.required()?);
         put_optional(left.as_ref(), done.into());
         Ok(())
     })
