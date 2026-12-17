@@ -2,6 +2,7 @@ import FictionetStack
 import Library
 import CallTime
 import StackProofs.Effect.Tx.Memory
+import StackProofs.Top.Glue.PollNativeIpCompletes
 import StackProofs.Lemmas.StackMemory
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.ResCap.Helpers
@@ -86,13 +87,6 @@ theorem reassembly_timeout_identification (i : iface.InterfaceOf R MB) (ms : U64
     have : ¬ 120000 < ms.val := longer
     change 120000 = _
     omega
-
-/-- The stack's reassembly table. -/
-abbrev StackReasm (R MB : Usize) :=
-  reasm.Reassembly (IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
-    (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
-    (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
-    (Std.Array U8 MB) (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize)
 
 /-- The deadline a newly gathered datagram gets, from the timeout its caller passes. IPv4 passes
 the stored timeout, IPv6 the constant `v6.REASSEMBLY_MS`. -/
