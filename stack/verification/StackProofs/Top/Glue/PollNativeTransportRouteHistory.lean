@@ -58,11 +58,11 @@ theorem IpNativeRoutedStep.transport_route
   | evolved event =>
     cases event with
     | routedWrap4 inner lookup address selected redirect evicted =>
-      change IpEvolvedStep c₀ st (.routedWrap4 inner lookup address selected redirect evicted) next at step
+      replace step : IpEvolvedStep c₀ st (.routedWrap4 inner lookup address selected redirect evicted) next := step.1
       obtain ⟨_, _, req, _, _, _, _, rfl, clock, _, longest, _⟩ := step
       exact ⟨clock, longest⟩
     | routedWrap6 inner lookup address selected =>
-      change IpEvolvedStep c₀ st (.routedWrap6 inner lookup address selected) next at step
+      replace step : IpEvolvedStep c₀ st (.routedWrap6 inner lookup address selected) next := step.1
       obtain ⟨_, req, _, _, rfl, clock, _, longest, _⟩ := step
       exact ⟨clock, longest⟩
     | _ => trivial

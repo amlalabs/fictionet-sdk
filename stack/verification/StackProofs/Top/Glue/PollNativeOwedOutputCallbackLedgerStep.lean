@@ -138,7 +138,7 @@ theorem ipNativeRoutedStep_owed {c₀ : Config}
     (step : IpNativeRoutedStep c₀ st ev st') :
     ((owedSent ev ++ st'.q.owed).map owedWire).Sublist ((st.q.owed ++ owedMade ev).map owedWire) := by
   cases ev with
-  | evolved ev => exact ipEvolvedStep_owed step
+  | evolved ev => exact ipEvolvedStep_owed step.1
   | orderedExpire4 =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     simp [owedSent, owedMade]

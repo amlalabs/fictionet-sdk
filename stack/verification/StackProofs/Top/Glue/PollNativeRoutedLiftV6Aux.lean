@@ -109,7 +109,7 @@ theorem ipNativeRoutedInv_end_slot6 {times : IpTimes}
         errors6 := st.q.errors6 ++ (owe.map (fun _ => eff.val)).toList } := by
       exact (congrArg IpEvolvedState.q hstEq).symm
     subst hq1_eq
-    refine ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+    refine ⟨⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
     obtain ⟨r0, hm0, hk60, hto0, hunf0, hrep0, hqeq0⟩ := hhs
     exact ⟨r0, hm0, hk60, hto0, hunf0, hrep0, by

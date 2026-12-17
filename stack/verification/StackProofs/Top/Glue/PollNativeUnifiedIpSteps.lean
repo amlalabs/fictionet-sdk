@@ -31,11 +31,14 @@ theorem ipNativeRoutedStep_lift_six
         { st' with q := { st'.q with six := realSix } } := by
   have hHc := IpEvolvedState.hostConfig_withSix c₀ st realSix hHeld hDef
   cases ev with
-  | evolved e => exact ipNativeEvolvedStep_lift_six hPres hHeld hDef hStep
+  | evolved e =>
+    obtain ⟨six, lifted⟩ := ipNativeEvolvedStep_lift_six hPres hHeld hDef hStep.1
+    exact ⟨six, lifted, hStep.2⟩
   | orderedExpire4 now k owe =>
     obtain ⟨r, hmem, hk4, htime, hunf, hbody, rfl⟩ := hStep
     refine ⟨rfl, r, hmem, hk4, htime, hunf, ?_, rfl⟩
-    simpa only [hHc] using hbody
+    have quiet (z : Zero) := IpEvolvedState.quietEnd4_congr hHc rfl rfl rfl rfl rfl now z
+    simpa only [hHc, quiet] using hbody
   | routedRedirect4 now k p link act sg taken =>
     cases k with
     | none =>
@@ -53,11 +56,12 @@ theorem ipNativeRoutedStep_lift_six
     | set _ => cases hStep; exact ⟨rfl, rfl⟩
     | closed _ => obtain ⟨gone, rfl⟩ := hStep; exact ⟨rfl, gone, rfl⟩
     | own ev lookup address sg4 sg6 =>
-      obtain ⟨⟨k, about⟩, clock, taking, route4, route6, q', taken, rfl⟩ := hStep
+      obtain ⟨⟨k, about⟩, ⟨clock, names⟩, taking, route4, route6, q', taken, rfl⟩ := hStep
       have hFor : IpEvolvedState.hostConfigFor c₀ { st with q := { st.q with six := realSix } } ev =
           st.hostConfigFor c₀ ev := IpEvolvedState.hostConfigFor_congr hHc rfl rfl rfl ev
       obtain ⟨six, lifted⟩ := takenStep_lift_six taken realSix
-      refine ⟨six, ⟨k, about⟩, clock, ⟨taking.v4, fun a named => ?_, taking.source⟩, route4, route6,
+      refine ⟨six, ⟨k, about⟩,
+        ⟨clock, (IpEvolvedState.namesEnd4_congr hHc rfl rfl rfl rfl rfl ev lookup address sg4).mpr names⟩, ⟨taking.v4, fun a named => ?_, taking.source⟩, route4, route6,
         { q' with six := realSix }, by rw [hFor]; exact lifted, rfl⟩
       obtain ⟨takes, free⟩ := taking.v6 a named
       refine ⟨?_, by rw [hHc]; exact free⟩

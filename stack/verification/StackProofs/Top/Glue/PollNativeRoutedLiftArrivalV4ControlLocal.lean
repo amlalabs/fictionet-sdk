@@ -28,20 +28,22 @@ private theorem silent_suffix {times : IpTimes} (base : RoutedV4Base c₀ c e4 r
     (∀ e ∈ es, ¬ e.Reconfig ∧ ipNativeRoutedBelow c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedAbove c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedUp c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedDown c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedTime c₀ (.evolved (.normal e)) = some t) →
+    (∀ e ∈ es, timedKey4 e = none) →
     q'.six = st.q.six ∧
     RoutedV4Suffix c₀ st n0 t (es.map fun e => .evolved (.normal e)) (if es = [] then n0 else t) q' ∧
       RoutedV4Obs c₀ (es.map fun e => IpNativeRoutedEv.evolved (.normal e)) [] [] [] := by
   intro es runs
   induction runs with
-  | nil same => subst same; exact fun _ => ⟨rfl, .nil, .nil⟩
+  | nil same => subst same; exact fun _ _ => ⟨rfl, .nil, .nil⟩
   | @snoc pre q0 q1 e before step ih =>
-    intro all
-    obtain ⟨six, suffix, obs⟩ := ih fun x member => all x (List.mem_append_left _ member)
+    intro all other
+    obtain ⟨six, suffix, obs⟩ := ih (fun x member => all x (List.mem_append_left _ member))
+      fun x member => other x (List.mem_append_left _ member)
     obtain ⟨ordinary, below, above, up, down, time⟩ := all e (List.mem_append_right _ List.mem_cons_self)
     have nonempty : pre ++ [e] ≠ [] := by simp
     rw [List.map_append, List.map_singleton, ite_eq_right nonempty]
     refine ⟨(Whole.step_six step).trans six, suffix.append (.at_clock (st := { st with q := q0 })
-      (base.normal (by rw [six]; exact inv.six) ordinary step) ordinary time), obs.after (.one below above up down)⟩
+      (base.normal (by rw [six]; exact inv.six) ordinary step (other e (List.mem_append_right _ List.mem_cons_self))) ordinary time), obs.after (.one below above up down)⟩
 
 /-- The native settlement of owed control messages before an ICMP delivery. -/
 private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
@@ -65,6 +67,14 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
       · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop
         exact ⟨by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl, fun step => by
           obtain ⟨rest, _, _, _, eq⟩ := step; rw [eq]⟩
+  have other : ∀ e ∈ pre, timedKey4 e = none := by
+    intro e member
+    rcases settled.eventsShape with none | ⟨_, _, drops, _, shape⟩
+    · rw [none] at member; cases member
+    · rw [shape] at member
+      rcases List.mem_cons.mp member with rfl | drop
+      · rfl
+      · obtain ⟨frame, _, rfl⟩ := List.mem_map.mp drop; rfl
   have reasm : state.reasm = st.q.reasm := by
     have all : ∀ {es q'}, Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) es q' →
         (∀ e ∈ es, e ∈ pre) → q'.reasm = st.q.reasm := by
@@ -76,9 +86,9 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
         exact ((silent _ (inside _ (List.mem_append_right _ List.mem_cons_self))).2.2.2.2.2.2 step).trans
           (ih fun e member => inside e (List.mem_append_left _ member))
     exact all settled.runs fun _ member => member
-  obtain ⟨_, suffix, obs⟩ := silent_suffix (n0 := s.host.now.val) base ready.inv settled.runs fun e member =>
+  obtain ⟨_, suffix, obs⟩ := silent_suffix (n0 := s.host.now.val) base ready.inv settled.runs (fun e member =>
     ⟨(silent e member).1, (silent e member).2.1, (silent e member).2.2.1, (silent e member).2.2.2.1,
-      (silent e member).2.2.2.2.1, (silent e member).2.2.2.2.2.1⟩
+      (silent e member).2.2.2.2.1, (silent e member).2.2.2.2.2.1⟩) other
   have clock : host.now.val = if pre = [] then s.host.now.val else max now.val s.host.now.val := by
     by_cases empty : pre = []
     · rw [ite_eq_left empty, (settled.unchanged empty).1]

@@ -139,17 +139,17 @@ theorem ipNativeUnifiedAt_owed_emit
     related.inv.of_shadowStep (s' := s') (qSh' := afterSh.q) rfl rfl (hSix2.trans hSix1) (hShMatch.symm ▸ invSh')
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
   have first : state.q.owed = frame :: state.q.owed.tail := by
-    obtain ⟨rest, queue, _⟩ := step1Sh
+    obtain ⟨⟨rest, queue, _⟩, _⟩ := step1Sh
     change state.q.owed = frame :: rest at queue
     rw [queue]; rfl
   have left : after.q.owed = state.q.owed.tail := by
-    obtain ⟨_, ⟨_, _, aged⟩, stateEq⟩ := stepAgeSh
+    obtain ⟨⟨_, ⟨_, _, aged⟩, stateEq⟩, _⟩ := stepAgeSh
     change afterSh.q.owed = _
     rw [stateEq, aged]
     rfl
   refine ⟨frame, state.q.owed.tail, s', out', keep4, keep6, after, first, ran, sized.trans length, hdown,
     ?_, left, hAt, ?_⟩
-  · obtain ⟨_, _, stateEq⟩ := stepAgeSh
+  · obtain ⟨⟨_, _, stateEq⟩, _⟩ := stepAgeSh
     have hShape : afterSh = { stSh with q := afterSh.q } := by
       rw [stateEq]
     exact {

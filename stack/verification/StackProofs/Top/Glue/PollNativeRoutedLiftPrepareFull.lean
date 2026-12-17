@@ -274,8 +274,8 @@ theorem ipNativeRoutedAt_prepare_spec
       let es := E ++ [ageEv]
       let st_fin : IpEvolvedState := { st2 with q := q_fin }
       have hStepNat : IpNativeRoutedStep c₀ st2 ageEv st_fin :=
-        ⟨q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩
+        ⟨⟨q_fin, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+          change Whole.Step (st2.hostConfig c₀) ipChoices st2.q _ q_fin; rw [sp.hostConfig2]; exact hStepAge), rfl⟩, rfl⟩
       have hrun_fin : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) st_fin := by
         rw [show l ++ es = (l ++ E) ++ [ageEv] by simp [es, List.append_assoc]]
         exact sp.runs_E.snoc hStepNat

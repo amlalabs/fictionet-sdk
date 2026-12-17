@@ -132,6 +132,7 @@ theorem routed_v4_held_read
     arrivalEv4_step (hostQ rfl) ordinary (.inl (atClock.trans agedHere.symm))
       (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_])
       (by rw [quiet]; exact ⟨takingHeld.v4, takingHeld.v6, takingHeld.source⟩) (fun _ no => by cases no) (by rw [hostM] at stepC; exact stepC)
+      (timedKey4_of_up (H := .fixed (hostOf c e4 e6 st.groups4 st.groups6)) (ch := ipChoices) upW)
   have suffixC : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t [evC] t qRel := by
     rw [atClock]; exact .one (st := { st with q := q }) routedC ordinaryC timeC
   have obsC : RoutedV4Obs c₀ [evC] [] [] [up] := .one belowC aboveC upC downC

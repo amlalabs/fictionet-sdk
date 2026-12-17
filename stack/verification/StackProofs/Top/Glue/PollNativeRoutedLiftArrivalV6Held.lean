@@ -59,7 +59,7 @@ theorem ipNativeRouted_close
     have runsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ (es ++ [age])) { st with q := qa } := by
       rw [← List.append_assoc]
-      refine runs.snoc ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine runs.snoc ⟨⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
       change Whole.Step (st.hostConfig c₀) ipChoices st.q _ qa
       rw [host]; exact step
     have atA : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t (es ++ [age]) := by
@@ -166,16 +166,17 @@ theorem ipNativeRouted_held_onTime
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let H : Whole.Hosts := .fixed (hostOf c e4 e6 st.groups4 st.groups6)
-  obtain ⟨ev, _, step, showsBelow, showsAbove, _, _, time, _, _⟩ := held.completes H t
+  obtain ⟨ev, _, step, showsBelow, showsAbove, showsUp, _, time, _, _⟩ := held.completes H t
   let done : IpNativeRoutedEv := .evolved (.normal ev)
   obtain ⟨free, released⟩ := reasm_release_spec (ipMem R MB) held.rCfg s.reasm
     (st.q.reasm.filter (fun e => decide (e.1 ≠ held.k))) held.idx held.k held.heldInv
   have inv := held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
   have runs1 := runs.snoc (e := done) (q' := { st with q := { st.q with
       reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none } })
-    ⟨_, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 (by
+    ⟨⟨_, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 (by
       change Whole.Step (st.hostConfig c₀) ipChoices st.q ev _
-      rw [host]; exact takenStep_self.1 step), rfl⟩
+      rw [host]; exact takenStep_self.1 step), rfl⟩, by
+        show (timedKey4 ev).isSome = false; rw [timedKey4_of_up showsUp]; rfl⟩
   have last : r.At t [done] := by
     intro x mem tx when
     rw [List.mem_singleton.mp mem] at when
@@ -284,7 +285,8 @@ theorem ipNativeRouted_heldThen_v6
   let done : IpNativeRoutedEv := .evolved (.normal ev)
   have runs1 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [done]) { st with q := q1 } := by
-    refine runs.snoc ⟨q1, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 ?_, rfl⟩
+    refine runs.snoc ⟨⟨q1, (Whole.hostStep_iff (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) showsBelow)).2 ?_, rfl⟩, by
+        show (timedKey4 ev).isSome = false; rw [timedKey4_of_up showsUp]; rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q1
     rw [config (x := st.q) rfl]; exact takenStep_self.1 step
   have kept1 : Kept r RfcFormIpReading.ipReading (l ++ [done]) (h ++ [.up (.record held.u)]) := by
@@ -315,7 +317,7 @@ theorem ipNativeRouted_heldThen_v6
   · let gone : IpNativeRoutedEv := .evolved (.normal (.releaseHeld t held.k))
     have runsD : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
         (l ++ [gone]) { st with q := q1 } := by
-      refine runs.snoc ⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine runs.snoc ⟨⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
       change Whole.Step (st.hostConfig c₀) ipChoices st.q _ q1
       rw [config (x := st.q) rfl]
       exact ⟨held.heldEq, held.r, held.n, held.z, st.q.paths, st.q.pmtu4, held.memQ, held.finished,
@@ -362,8 +364,7 @@ theorem ipNativeRouted_heldThen_v6
             (l ++ [done, next]) { st with q := q2 } := by
           rw [show l ++ [done, next] = (l ++ [done]) ++ [next] by simp]
           refine runs1.snoc ?_
-          change IpNativeEvolvedStep c₀ { st with q := q1 } (.routed back6 t none sg6) { st with q := q2 }
-          refine ⟨by simp [back6, Whole.Ev.Reconfig], Or.inr rfl, (fun _ none => by cases none), ?_, q2, ?_, rfl⟩
+          refine ⟨⟨by simp [back6, Whole.Ev.Reconfig], Or.inr rfl, (fun _ none => by cases none), ?_, q2, ?_, rfl⟩, rfl⟩
           · intro gw chosen
             change ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t (some gw.bv)
             rw [routes6]; exact selected gw chosen
@@ -387,7 +388,7 @@ theorem ipNativeRouted_heldThen_v6
             have runs2 : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
                 (l ++ [done, next]) { st with q := q1 } := by
               rw [show l ++ [done, next] = (l ++ [done]) ++ [next] by simp]
-              exact runs1.snoc ⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 rfl, rfl⟩
+              exact runs1.snoc ⟨⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 rfl, rfl⟩, rfl⟩
             have kept2 : Kept r RfcFormIpReading.ipReading (l ++ [done, next])
                 (h ++ [.up (.record held.u), .above (.refusal (.Neither held.u))]) := by
               rw [show l ++ [done, next] = (l ++ [done]) ++ [next] by simp] at runs2 ⊢

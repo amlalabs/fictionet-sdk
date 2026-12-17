@@ -165,9 +165,9 @@ theorem ipNativeUnifiedRel_call_pathTooBig
   have hRunsP : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [eva, evp]) { st with q := q' } := by
     rw [show l ++ [eva, evp] = (l ++ [eva]) ++ [evp] by simp]
-    exact .snoc hRunsA ⟨q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsA ⟨⟨q', (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
       change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
-      rw [hHostA]; exact hStepP), rfl⟩
+      rw [hHostA]; exact hStepP), rfl⟩, rfl⟩
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP

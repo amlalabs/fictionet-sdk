@@ -116,7 +116,7 @@ theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
       encodes, inv'.sent4Ids.unique, ip_wrap_fields_preserved wrap, last6.1, last6.2, inv',
       noStale.imp id fun fresh => ?_, persistentPathsAfterWrap4_clean6, Or.inl ⟨rfl, same, paths⟩, ?_⟩
     · rw [paths, same]; exact fresh
-    · simpa only [IpNativeRoutedStep, length, nextHop, (addrOf_v4 hop).2, traffic] using step
+    · exact ⟨by simpa only [length, nextHop, (addrOf_v4 hop).2, traffic] using step, rfl⟩
   · have step := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) taking
       (rows.symm ▸ longest') (bound rs rd rt rg was) quiet (by rw [cfgEq]; exact replay) cleared
       (by rw [keyEq]; exact sendKept)
@@ -126,7 +126,7 @@ theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
       noStale.imp id fun fresh => ?_, persistentPathsAfterWrap4_clean6,
       Or.inr ⟨rfl, rs, rd, rt, rg, was, gone, quiet, paths, cleared⟩, ?_⟩
     · rw [paths, gone]; exact noStaleRoute4_redirectEvictedPaths (was ▸ fresh)
-    · simpa only [IpNativeRoutedStep, length, nextHop, (addrOf_v4 hop).2, traffic, was] using step
+    · exact ⟨by simpa only [length, nextHop, (addrOf_v4 hop).2, traffic, was] using step, rfl⟩
 
 #print axioms ipNativeRoutedInv_wrap4_of_header
 

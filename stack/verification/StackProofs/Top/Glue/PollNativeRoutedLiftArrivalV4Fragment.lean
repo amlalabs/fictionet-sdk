@@ -133,17 +133,19 @@ theorem routed_v4_fragment_arrival
         { hostOf c e4 e6 st.groups4 st.groups6 with timeout4 := limit } ipChoices q0 ev1 q1) :
       IpNativeRoutedStep c₀ { stK with q := q0 } (owned ev1) { stK with q := q1 } := by
     refine ownEv4_step (st := { stK with q := q0 }) (baseK.config (q := q0) inv1.six) timed
-      (.inl (ready.aged.symm.trans aged0.symm)) (takingW about) ?_
+      (.inl (ready.aged.symm.trans aged0.symm))
+      (fun _ _ _ is => by rw [is] at about; cases about) (takingW about) ?_
     have wide : hostJudging cM e4M e6 st.groups4 st.groups6 limit = hostConfigTaking
         { hostOf c e4 e6 st.groups4 st.groups6 with timeout4 := limit } (asTaken4 s.host w) := by
       unfold hostJudging; rw [hostM]; rfl
     rw [wide] at step; exact step
   have stepM {ev1 : Whole.Ev} {q1 : Whole.State} (ordinary : ¬ ev1.Reconfig) (about : arrivingDatagram ev1 = some w)
-      (step : TakenStep (hostOf cM e4M e6 st.groups4 st.groups6) (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q0 ev1 q1) :
+      (step : TakenStep (hostOf cM e4M e6 st.groups4 st.groups6) (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q0 ev1 q1)
+      (other : timedKey4 ev1 = none := by rfl) :
       IpNativeRoutedStep c₀ { stK with q := q0 } (named ev1) { stK with q := q1 } :=
     arrivalEv4_step (baseK.config (q := q0) inv1.six) ordinary (.inl (ready.aged.symm.trans aged0.symm))
       (fun none_ => by unfold asTaken4 at none_ ⊢; rw [none_]) (takingW about) (fun _ no => by cases no)
-      (by rw [hostM] at step; exact step)
+      (by rw [hostM] at step; exact step) other
   have input {ev1 : Whole.Ev} {q1 : Whole.State} (kind : Whole.Frag4Ev t (wire p.val) (castOf link) ev1)
       (step : Whole.Step (hostJudging cM e4M e6 st.groups4 st.groups6 limit) ipChoices q0 ev1 q1) :
       ∃ es, RoutedV4Suffix c₀ st s.host.now.val t es t q1 kept ∧

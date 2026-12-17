@@ -221,22 +221,23 @@ theorem arrivalEv4_step {ev : Whole.Ev} {t : U64} {address : TakenAddress} {sg4 
     (selected : ∀ gw, sg4 = some gw →
       ∃ dst, LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst t.val (some gw.bv))
     (step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
-        (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices q ev q') :
+        (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices q ev q')
+    (other : timedKey4 ev = none := by rfl) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev t address sg4) { st with q := q' } := by
   unfold arrivalEv4
   cases named : address.v4 with
   | some d =>
-    refine ⟨ordinary, clock, taking, selected, (fun _ no => by cases no), q', ?_, rfl⟩
+    refine ⟨⟨ordinary, clock, taking, selected, (fun _ no => by cases no), q', ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
     rw [host]; exact step
   | none =>
     rw [none_ named, hostConfigTaking_none, takenStep_self] at step
     cases sg4 with
     | none =>
-      refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
+      refine ⟨⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
       change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [host]; exact step
     | some gw =>
-      refine ⟨ordinary, clock, selected, (fun _ no => by cases no), q', ?_, rfl⟩
+      refine ⟨⟨ordinary, clock, selected, (fun _ no => by cases no), q', ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
       rw [host]; exact step
 
 /-- With `any_ip` off nothing is taken in. -/

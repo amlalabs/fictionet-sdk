@@ -534,18 +534,19 @@ theorem RoutedRun6.snoc {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g
     (routes : q'.paths.routes = q.paths.routes)
     (above : (Whole.whole H ipChoices).above ev = []) (up : (Whole.whole H ipChoices).up ev = [])
     (down : (Whole.whole H ipChoices).down ev = [])
-    (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some t) :
+    (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some t)
+    (other : timedKey4 ev = none := by rfl) :
     RoutedRun6 c₀ t st (es ++ [routedEv6 ev t sg6]) q' (below ++ (Whole.whole H ipChoices).below ev) := by
   have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
     rw [← host]; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [run.six]
   have next : IpNativeRoutedStep c₀ { st with q := q } (routedEv6 ev t sg6) { st with q := q' } := by
     cases sg6 with
     | none =>
-      refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
+      refine ⟨⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
       change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [here]; simpa [hostConfigWithStatic] using step
     | some gw =>
-      refine ⟨ordinary, Or.inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩
+      refine ⟨⟨ordinary, Or.inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
       rw [here]; exact step
   have reads : ipNativeRoutedBelow c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).below ev ∧
       ipNativeRoutedAbove c₀ (routedEv6 ev t sg6) = (Whole.whole H ipChoices).above ev ∧
@@ -579,19 +580,19 @@ theorem RoutedRun6.age {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4
     (steps : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag q')
     (silent : ∀ e ∈ ag, (Whole.whole H ipChoices).below e = [] ∧ (Whole.whole H ipChoices).above e = [] ∧
       (Whole.whole H ipChoices).up e = [] ∧ (Whole.whole H ipChoices).down e = [] ∧ (Whole.whole H ipChoices).time e = some t)
-    (routes : q'.paths.routes = q.paths.routes) :
+    (routes : q'.paths.routes = q.paths.routes) (other : ∀ e ∈ ag, timedKey4 e = none) :
     RoutedRun6 c₀ t st (es ++ ag.map (fun e => .evolved (.normal e))) q' below := by
   have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
     rw [← host]; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [run.six]
   have ordinary : ∀ e ∈ ag, ¬ e.Reconfig := fun e mem =>
     Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (silent e mem).1
   have six : q'.six = q.six := by
-    clear silent routes ordinary
+    clear silent routes ordinary other
     induction steps with
     | nil same => rw [same]
     | snoc _ step ih => exact (Whole.step_six step).trans ih
   exact {
-    runs := IpLayerTop.runs_append_list run.runs (runs_native_normal_to_routed here steps ordinary)
+    runs := IpLayerTop.runs_append_list run.runs (runs_native_normal_to_routed here steps ordinary other)
     below := by
       have quiet : (ag.map fun e => IpNativeRoutedEv.evolved (.normal e)).flatMap (ipNativeRoutedBelow c₀) = [] := by
         rw [List.flatMap_map]

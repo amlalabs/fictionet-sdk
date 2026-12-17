@@ -146,7 +146,7 @@ theorem ipNativeRoutedInv_wrap6_of_header {times : IpTimes}
   refine ⟨selected, s', out', hWrap, hwb.length_eq, by simpa only [hLenVal] using hwb.drop_eq,
     hNow', hFresh', hRedir, hInvAfter, ?_⟩
   rw [hLenVal]
-  exact step
+  exact ⟨step, rfl⟩
 
 #print axioms ipNativeRoutedInv_wrap6_of_header
 

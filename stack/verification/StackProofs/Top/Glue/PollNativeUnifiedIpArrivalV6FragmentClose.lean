@@ -71,7 +71,7 @@ theorem IpNativeUnifiedAt.close_v6_fragment
       rw [atSt.addrs4Eq]
       exact hostsOfConfig_now atSt.cfgBase inv.six
     have ageStep : IpNativeRoutedStep c₀ { st with q := q' } age { st with q := aged } := by
-      refine ⟨aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine ⟨⟨aged, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
       change Whole.Step (({ st with q := q' } : IpEvolvedState).hostConfig c₀) ipChoices q' _ aged
       rwa [config]
     have atTime : r.At t (es ++ [age]) := by

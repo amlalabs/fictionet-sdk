@@ -83,7 +83,8 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     (ev := .send6Unsent (r.clock l now) (RfcFormIpReading.ipRequestOf rq)
       (sendRefusalOf f) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)
     (clock := s.host.now) (address := senderOf c e4 e6 r4 r6 s.host.now rq) (sg4 := none) (sg6 := selected)
-  have step : IpNativeRoutedStep c₀ shadow ev shadow := refused6 (r.clock l now) (sendRefusalOf f)
+  have step : IpNativeRoutedStep c₀ shadow ev shadow :=
+    ⟨refused6 (r.clock l now) (sendRefusalOf f), IpEvolvedEv.byTimeout4_of_above (readAbove.trans rfl)⟩
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
     have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl
     exact .snoc initial step

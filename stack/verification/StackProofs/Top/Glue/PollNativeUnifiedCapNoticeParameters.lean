@@ -56,9 +56,9 @@ theorem ipNativeUnifiedRel_notice_parameters
       show (if p_.router = 0#u128 then none else some (natBytes 16 p_.router.val)) = routerOf host.six.router
       rw [same]; rfl
     have step : IpNativeRoutedStep c₀ st (.evolved (.normal (.linkMtu seen))) { st with q := q' } :=
-      ⟨q', Or.inl ⟨seenRouter, by
+      ⟨⟨q', Or.inl ⟨seenRouter, by
         dsimp only [q']
-        rw [show (st.hosts c₀).now st.q.six = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩, rfl⟩
+        rw [show (st.hosts c₀).now st.q.six = hostOf c e4 e6 st.groups4 st.groups6 from atSt.hostConfig_eq, hostOf_mtu6]⟩, rfl⟩, rfl⟩
     have runs := atSt.runs.snoc step
     exact atSt.notice_arrives (ev := .evolved (.normal (.linkMtu seen))) rfl
       (arrive_parameters now p_ params router lower)

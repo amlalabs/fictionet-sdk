@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
+import StackProofs.Top.Glue.PollEntryIpAgedRun6
 
 /-! # Gathering an IPv6 fragment for an address held, joined or taken in, on the live routes
 
@@ -67,19 +68,20 @@ theorem RoutedRun6.snoc_taking {now : U64} {st : IpEvolvedState} {es : List IpNa
     (routes : q'.paths.routes = q.paths.routes)
     (above : (Whole.whole H ipChoices).above ev = []) (up : (Whole.whole H ipChoices).up ev = [])
     (down : (Whole.whole H ipChoices).down ev = [])
-    (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some now.val) :
+    (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some now.val)
+    (other : timedKey4 ev = none := by rfl) :
     RoutedRun6 c₀ now.val st (es ++ [arrivalEv6 ev now address sg6]) q'
       (below ++ (Whole.whole H ipChoices).below ev) := by
   cases address with
   | none =>
     rw [hostConfigTaking_none, takenStep_self] at step
-    exact run.snoc host ev sg6 ordinary selected routed step routes above up down timed
+    exact run.snoc host ev sg6 ordinary selected routed step routes above up down timed other
   | some d =>
   have here : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6 := by
     rw [← host]; unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [run.six]
   have next : IpNativeRoutedStep c₀ { st with q := q } (arrivalEv6 ev now (some d) sg6) { st with q := q' } :=
     arrivalEv6_step here ordinary (.inl (aged rfl).symm) routed
-      (taken.of_same (st' := { st with q := q }) rfl rfl (congrArg Whole.Six.held run.six)).takes selected step
+      (taken.of_same (st' := { st with q := q }) rfl rfl (congrArg Whole.Six.held run.six)).takes selected step other
   have readBelow : ipNativeRoutedBelow c₀ (arrivalEv6 ev now (some d) sg6) = (Whole.whole H ipChoices).below ev :=
     (arrivalEv6_below ..).trans rfl
   have readAbove : ipNativeRoutedAbove c₀ (arrivalEv6 ev now (some d) sg6) = (Whole.whole H ipChoices).above ev :=
@@ -160,11 +162,12 @@ theorem native_v6_gather_routed_taking {times : IpTimes} {s : StackDriven.IpStat
       (step : TakenStep wide (hostOf c e4 e6 g4 g6) ipChoices (W x) ev (W y))
       (above : (Whole.whole H ipChoices).above ev = []) (up : (Whole.whole H ipChoices).up ev = [])
       (down : (Whole.whole H ipChoices).down ev = [])
-      (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some now.val) :
+      (timed : (Whole.whole H ipChoices).time ev = none ∨ (Whole.whole H ipChoices).time ev = some now.val)
+      (other : timedKey4 ev = none := by rfl) :
       RoutedRun6 c₀ now.val st (es ++ [arrivalEv6 ev now address none]) (W y)
         (shown ++ (Whole.whole H ipChoices).below ev) :=
     run.snoc_taking host taken agedX ev none ordinary (fun _ none => by cases none) (fun no => absurd rfl no)
-      (by rw [plain, plain]; exact step) rfl above up down timed
+      (by rw [plain, plain]; exact step) rfl above up down timed other
   obtain ⟨s1, q0, first, rest⟩ := body
   obtain ⟨pre, run0, routes0, aged0, start⟩ : ∃ pre, RoutedRun6 c₀ now.val st pre (W q0) [] ∧ q0.paths.routes = only6 ∧
       (address.isSome = true → q0.aged = now.val) ∧
@@ -194,18 +197,19 @@ theorem native_v6_gather_routed_taking {times : IpTimes} {s : StackDriven.IpStat
     have aged1 (some_ : address.isSome = true) : q1.aged = now.val :=
       (takenStep_aged_at (H := H) (asTaken step) (Or.inr timed)).elim (fun same => same.trans (aged0 some_)) id
     have run1 := append run0 aged0 ordinary (asTaken lifted) above up down (Or.inr timed)
+      (by rcases frag with rfl | ⟨_, rfl⟩ <;> rfl)
     rw [shows, List.nil_append] at run1
     rcases rest with ⟨rfl, kept, entries1⟩ | ⟨rfl, ag, qa, ends, sg6, q2, aged, ending, ordinary2, selected, step2,
         below2, above2, up2, down2, timed2, routed2, kept, entries2⟩ | ⟨rfl, ⟨held⟩⟩
     · exact ⟨.Done, _, _, _, actual, { run := run1, slot := slot, outcome := Or.inl ⟨rfl, restore kept, entries1, Or.inr time1⟩ }⟩
     · obtain ⟨agedRuns, routesA⟩ := agedRun6_withRoutes rs aged
-      have run2 := run1.age host agedRuns aged.silent (by exact rfl)
+      have run2 := run1.age host agedRuns aged.silent (by exact rfl) (agedRun6_timedKey4 aged)
       have agedA (some_ : address.isSome = true) : qa.aged = now.val :=
         (IpLayerRuns.runs_aged_at aged.runs (fun e mem => Or.inr (aged.silent e mem).2.2.2.2)).elim
           (fun same => same.trans (aged1 some_)) id
       have run3 := run2.snoc_taking (H := H) host taken agedA ends sg6 ordinary2 selected routed2
         (takenStep_end6_withRoutes (routes := rs) (routesA.trans (routes1.trans routes0)) step2 ending)
-        rfl above2 up2 down2 timed2
+        rfl above2 up2 down2 timed2 (by cases ends <;> first | rfl | exact ending.elim)
       rw [below2, List.append_nil] at run3
       exact ⟨.Done, _, _, _, actual, { run := run3, slot := slot, outcome := Or.inl ⟨rfl, restore kept, entries2, Or.inr time1⟩ }⟩
     · exact ⟨.Held, _, _, _, actual, { run := run1, slot := slot, outcome := Or.inr ⟨rfl, time1,

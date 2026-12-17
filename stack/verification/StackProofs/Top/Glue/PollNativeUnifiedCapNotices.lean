@@ -232,7 +232,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
   have hStep : IpNativeRoutedStep c₀ st ev st' := by
-    refine ⟨hHeld, hDef, ?_⟩
+    refine ⟨⟨hHeld, hDef, ?_⟩, by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
     · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl

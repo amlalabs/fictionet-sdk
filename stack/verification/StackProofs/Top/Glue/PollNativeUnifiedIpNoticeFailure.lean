@@ -29,7 +29,7 @@ theorem ipNativeUnifiedRel_notice_failure
       tos := f.tos.val, nextHop := RfcFormIpReading.ipAddrOf f.next_hop }
   let ev : IpNativeRoutedEv := .evolved (.normal (.linkFailure f'))
   have step : IpNativeRoutedStep c₀ st ev st :=
-    ⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ⟨st.q.paths, Or.inl rfl, rfl⟩, rfl⟩
+    ⟨⟨st.q, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ⟨st.q.paths, Or.inl rfl, rfl⟩, rfl⟩, rfl⟩
   have runs := atSt.runs.snoc step
   have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1,
@@ -96,7 +96,7 @@ theorem ipNativeUnifiedRel_notice_unreachable
     rw [ipAddrOf_eq]
     rfl
   have step : IpNativeRoutedStep c₀ st ev { st with q := q₁ } := by
-    refine ⟨q₁, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+    refine ⟨⟨q₁, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
     exact congrArg (fun owed => ({ st.q with owed } : Whole.State)) filtered
   have runs := atSt.runs.snoc step
   have runsInit : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) { st with q := q₁ } :=

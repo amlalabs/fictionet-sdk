@@ -69,11 +69,12 @@ with the address the host takes in for it. -/
 theorem ownEv4_step {cfg : HostConfig} {ev : Whole.Ev} {lookup : U64} {address : TakenAddress} {q' : Whole.State}
     (host : st.hostConfig c₀ = cfg) (about : timedKey4 ev = some k)
     (clock : lookup.val = st.q.aged ∨ ipEvolvedTime c₀ (.normal ev) = some lookup.val)
+    (fragment : ∀ now k owe, ev ≠ .expireReasm4 now k owe)
     (taking : st.Taking c₀ lookup address (arrivingDatagram ev))
     (step : TakenStep (hostConfigTaking { cfg with timeout4 := st.judgedBy c₀ k } address)
       { cfg with timeout4 := st.judgedBy c₀ k } ipChoices st.q ev q') :
     IpNativeRoutedStep c₀ st (.timed (.own ev lookup address none none)) { st with q := q' } := by
-  refine ⟨⟨k, about⟩, clock, taking, (fun _ no => by cases no), (fun _ no => by cases no), q', ?_, rfl⟩
+  refine ⟨⟨k, about⟩, ⟨clock, IpEvolvedState.namesEnd4_of_other fragment _ _ _⟩, taking, (fun _ no => by cases no), (fun _ no => by cases no), q', ?_, rfl⟩
   rw [IpEvolvedState.hostConfigFor_judged about, host]
   exact step
 

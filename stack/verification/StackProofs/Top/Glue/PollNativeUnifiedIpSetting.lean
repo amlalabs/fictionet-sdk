@@ -62,7 +62,7 @@ theorem IpNativeUnifiedAt.kept_setting
     (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest (l ++ [.evolved (.setting ev)]) =
       (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l := by
   have runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l ++ [.evolved (.setting ev)]) st' := .snoc atSt.runs step
+      (l ++ [.evolved (.setting ev)]) st' := .snoc atSt.runs ⟨step, rfl⟩
   have init : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.evolved (.setting ev)]) st' :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       runs

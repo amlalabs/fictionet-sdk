@@ -301,7 +301,7 @@ theorem ipNativeRoutedAt_refused_v6_datagram
   have hRunsR : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [evr]) st0 := by
     refine atSt.runs.snoc ?_
-    change IpNativeEvolvedStep c₀ st (.routed wholeEv eff.val none sg6) st0
+    refine ⟨?_, rfl⟩
     refine ⟨by simp [wholeEv, Whole.Ev.Reconfig], Or.inr rfl, (fun _ impossible => by cases impossible), ?_, q0, ?_, rfl⟩
     · intro gw selected
       rw [atSt.routes6Eq]
@@ -315,9 +315,9 @@ theorem ipNativeRoutedAt_refused_v6_datagram
   have hRunsA : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [evr, eva]) { st with q := qa } := by
     rw [show l ++ [evr, eva] = (l ++ [evr]) ++ [eva] by simp]
-    exact .snoc hRunsR ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc hRunsR ⟨⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
       change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
-      rw [hHost0]; exact hStepA), rfl⟩
+      rw [hHost0]; exact hStepA), rfl⟩, rfl⟩
   have hRunInitR : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [evr, eva]) { st with q := qa } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) hRunsA
   have hKeptR : Kept r RfcFormIpReading.ipReading (l ++ [evr, eva]) (h ++ [.above (.refusal why)]) :=

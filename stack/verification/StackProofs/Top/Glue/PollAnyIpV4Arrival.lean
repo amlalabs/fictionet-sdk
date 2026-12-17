@@ -29,14 +29,15 @@ theorem RoutedV4Base.arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s q) {ev : Whole.Ev} {p : List UInt8}
     (ordinary : ¬ ev.Reconfig) (long : 20 ≤ p.length) (about : ∀ d, arrivingDatagram ev = some d → d = p)
     (step : TakenStep (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host p)
-      (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q') :
+      (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q')
+    (other : timedKey4 ev = none := by rfl) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv4 ev s.host.now (takenFor4 s.host p) none)
       { st with q := q' } := by
   have host := base.config (q := q) ready.inv.six
   have anyIp : st.anyIp = c.any_ip := by rw [base.cfgBase]
   exact arrivalEv4_step host ordinary (.inl ready.aged.symm) takenFor4_named.2.1
     (takenFor4_taking ready.inv host anyIp base.addrs4Eq base.routes4Eq _ fun d is => ⟨about d is, long⟩)
-    (fun _ no => by cases no) step
+    (fun _ no => by cases no) step other
 
 #print axioms RoutedV4Base.arrival
 

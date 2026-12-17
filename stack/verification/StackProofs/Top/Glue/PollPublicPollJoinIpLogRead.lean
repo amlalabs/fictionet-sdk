@@ -126,6 +126,7 @@ theorem ipOwedOutputsOf_of_send {log : List IpNativeRoutedEv}
   obtain ⟨_, _, step⟩ := runs_step run ev listed
   cases ev with
   | evolved ev =>
+    replace step := step.1
     cases ev with
     | normal ev =>
       obtain ⟨_, step, _⟩ := step

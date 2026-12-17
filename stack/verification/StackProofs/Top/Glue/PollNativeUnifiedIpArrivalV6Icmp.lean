@@ -139,6 +139,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       runs_native_normal_to_routed (configAt prelude.inv)
         (by simpa only [callClock] using delivery.dropRuns)
         (by intro e member; obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; simp [Whole.Ev.Reconfig])
+        (by intro e member; obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; rfl)
     have appendDrops := runs_append_list prelude.run dropped
     have dropSix : q2.six = q1.six := by
       have same := congrArg Whole.State.six delivery.dropShape
@@ -149,7 +150,7 @@ theorem IpNativeUnifiedAt.arrive_v6_icmp
       exact hostsOfConfig_now atSt.cfgBase prelude.inv.six
     have agedRuns : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
         ((pre ++ dropEvents) ++ [age]) st3 := by
-      refine .snoc appendDrops ⟨q3, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine .snoc appendDrops ⟨⟨q3, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
       change Whole.Step (st2.hostConfig c₀) ipChoices q2 (.age t delivery.k4 delivery.k6) q3
       rw [cfg2]
       simpa only [callClock] using delivery.ageStep

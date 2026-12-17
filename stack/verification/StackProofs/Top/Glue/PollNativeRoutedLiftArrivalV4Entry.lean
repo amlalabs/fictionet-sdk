@@ -50,7 +50,7 @@ theorem ipNativeRoutedAt_arrive_v4_malformed_dispatch
         fun hc => decoded ⟨hc.right.left, hc.right.right.right.right, allowed⟩,
         fun hf => absurd ⟨hf.left, hf.right.left, allowed⟩ decoded⟩, rfl⟩
     · exact ⟨Or.inr ⟨allowed, rfl⟩, rfl⟩
-  refine ⟨run, _, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+  refine ⟨run, ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
   change Whole.Step (st.hostConfig c₀) ipChoices st.q _ st.q
   rw [atSt.hostConfig_eq]
   exact malformed

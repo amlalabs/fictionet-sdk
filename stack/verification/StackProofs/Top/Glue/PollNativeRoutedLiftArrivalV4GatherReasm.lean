@@ -40,6 +40,7 @@ structure V4ReassembledWholeRouted
   /-- The address taken in is one the stack takes in for a datagram `w` at its clock. -/
   address_ok : address = {} ∨ ∃ w, address = asTaken4 s.host w ∨ address = takenFor4 s.host w
   quiet : arrivingDatagram ev = none
+  other : timedKey4 ev = none
   step : TakenStep (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) address)
     (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices { q with held := some k } ev q'
   below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
@@ -104,7 +105,8 @@ theorem V4ReassembledWholeRouted.silent {times : IpTimes} {c₀ c : Config} {e4 
   have step := post.step
   rcases post.time_ok with ⟨_, rfl, rfl⟩ | timed
   · rw [hostConfigTaking_none, takenStep_self] at step
-    refine ⟨q', (Whole.hostStep_iff post.not_reconfig).2 ?_, rfl⟩
+    refine ⟨⟨q', (Whole.hostStep_iff post.not_reconfig).2 ?_, rfl⟩, by
+      show (timedKey4 ev).isSome = false; rw [post.other]; rfl⟩
     change Whole.Step (st.hostConfig c₀) ipChoices st.q ev q'
     rw [host, start]
     simpa [hostConfigWithStatic] using step
@@ -122,7 +124,7 @@ theorem V4ReassembledWholeRouted.silent {times : IpTimes} {c₀ c : Config} {e4 
         exact ⟨all.v4, all.v6, all.source⟩
     have native := arrivalEv4_step (st := st) (by rw [here]; exact host) post.not_reconfig
       (.inr (timed.trans (by rw [atTime]))) nothing taking
-      (fun gw chosen => by rw [routes4]; exact post.route_ok gw chosen) step
+      (fun gw chosen => by rw [routes4]; exact post.route_ok gw chosen) step post.other
     rw [here] at native; exact native
 
 /-- Postcondition of `v4.reassembled` directly on `IpNativeRoutedInv`. -/
@@ -448,7 +450,7 @@ theorem v4_reassembled_routed {times : IpTimes}
         run := hrun, limit_last := rfl, now_kept := rfl
         outcome := Or.inr (doneOf ({
           not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := fun _ h => by cases h
-          address_ok := .inl rfl, quiet := rfl
+          address_ok := .inl rfl, quiet := rfl, other := rfl
           step := by rw [hostConfigTaking_none, takenStep_self]; exact IpLayerRuns.step_completeReasm4_held hinv.heldNone hstep_n
           below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inl ⟨rfl, rfl, rfl⟩
           inv := hinv_drop, no_stale := id, sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted (times := times) c e4 e6 r4 r6 g4 g6 s _ q t k
@@ -471,7 +473,7 @@ theorem v4_reassembled_routed {times : IpTimes}
         run := hrun, limit_last := rfl, now_kept := rfl
         outcome := Or.inr (doneOf ({
           not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := fun _ h => by cases h
-          address_ok := .inr ⟨wire unit1.val, .inl rfl⟩, quiet := rfl
+          address_ok := .inr ⟨wire unit1.val, .inl rfl⟩, quiet := rfl, other := rfl
           step := by
             have step := IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
             rw [hostM] at step; exact step
@@ -636,7 +638,7 @@ theorem v4_reassembled_routed {times : IpTimes}
                   run := hrun_echo, limit_last := hecho_limit, now_kept := hecho_now
                   outcome := Or.inr (doneOf ({
                     not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := fun _ h => by cases h
-                    address_ok := .inl rfl, quiet := rfl
+                    address_ok := .inl rfl, quiet := rfl, other := rfl
                     step := by rw [hostConfigTaking_none, takenStep_self]; exact IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_b
                     below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inl ⟨rfl, rfl, rfl⟩
                     inv := hinv', no_stale := fun h => by rw [hred_h']; exact h
@@ -673,7 +675,7 @@ theorem v4_reassembled_routed {times : IpTimes}
                   run := hrun_echo, limit_last := hecho_limit, now_kept := hecho_now
                   outcome := Or.inr (doneOf ({
                       not_reconfig := by simp [Whole.Ev.Reconfig], route_ok := hrok
-                      address_ok := .inr ⟨wire unit1.val, .inr rfl⟩, quiet := rfl
+                      address_ok := .inr ⟨wire unit1.val, .inr rfl⟩, quiet := rfl, other := rfl
                       step := by exact IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inr rfl
                       inv := hinv', no_stale := fun h => by rw [hred_h']; exact h

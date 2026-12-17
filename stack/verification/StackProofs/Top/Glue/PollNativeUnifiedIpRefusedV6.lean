@@ -121,9 +121,9 @@ theorem IpNativeUnifiedAt.refused_v6_datagram
     simpa only [List.nil_append] using initial.snoc hStepR
   have run : Machines.Rfc.Runs (· = stSh) (IpNativeRoutedStep c₀)
       [evr, eva] { st with q := qa } := by
-    exact .snoc handBackRun ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
+    exact .snoc handBackRun ⟨⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
       change Whole.Step (st0.hostConfig c₀) ipChoices q0 _ qa
-      rw [hHost0]; exact hStepA), rfl⟩
+      rw [hHost0]; exact hStepA), rfl⟩, rfl⟩
   obtain ⟨s', actual, six, limits, shadow⟩ := sixLim_transport_state
     (f := fun ip => (ipTakes R MB).refused ip now why)
     (fun ip configured limits => ip_takes_refused_sixLim mem ip now why configured limits) hRefRun

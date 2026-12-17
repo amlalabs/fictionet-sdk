@@ -73,7 +73,7 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
     rcases prelude with ⟨rfl, _, rfl⟩ | ⟨k4, k6, rfl, _, _, _, step⟩
     · exact init
     · have native : IpNativeRoutedStep c₀ stSh (.evolved (.normal (.age (callNow now).val k4 k6))) st1 := by
-        refine ⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+        refine ⟨⟨q1, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
         change Whole.Step (stSh.hostConfig c₀) ipChoices qSh _ q1
         rw [configAt atSt.inv.shadowRouted]
         exact step

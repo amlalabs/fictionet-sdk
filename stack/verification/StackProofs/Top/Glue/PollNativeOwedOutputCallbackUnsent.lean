@@ -100,7 +100,7 @@ theorem ipNativeUnifiedAt_owed_unsent
       rfl
     exact h1.trans h2
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-  obtain ⟨rest, queue, _, _, stateEq⟩ := stepSh
+  obtain ⟨⟨rest, queue, _, _, stateEq⟩, _⟩ := stepSh
   change state.q.owed = frame :: rest at queue
   have hShape : nextSh = { stSh with q := nextSh.q } := by
     rw [stateEq]

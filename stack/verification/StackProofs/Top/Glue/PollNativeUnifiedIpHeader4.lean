@@ -79,7 +79,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4
   let ev : IpNativeRoutedEv := .evolved e
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
     have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl
-    exact .snoc initial step
+    exact .snoc initial ⟨step, IpEvolvedEv.byTimeout4_of_above above⟩
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
   have reached := atSt.of_routed_shadow_suffix (xs := xs) localRun
     (fun _ member => by obtain rfl := List.mem_singleton.mp member; exact six)

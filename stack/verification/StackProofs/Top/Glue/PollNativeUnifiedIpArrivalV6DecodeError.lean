@@ -158,6 +158,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
         intro event member
         obtain ⟨f, _, rfl⟩ := List.mem_map.mp member
         simp [Whole.Ev.Reconfig])
+        (by intro event member; obtain ⟨f, _, rfl⟩ := List.mem_map.mp member; rfl)
     have appendDrops := runs_append_list prelude.run dropped
     have sameTime : ipEvolvedTime c₀ (.normal rejectEvent) = some (callNow now).val :=
       congrArg some (callNow_val now).symm
@@ -183,7 +184,7 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
     have runs : Machines.Rfc.Runs (· = stSh)
         (IpNativeRoutedStep c₀) es { st with q := qa } := by
       rw [show es = ((pre ++ dropEvents) ++ [ev]) ++ [age] by simp [es, List.append_assoc]]
-      refine .snoc (.snoc appendDrops rejected) ⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine .snoc (.snoc appendDrops rejected) ⟨⟨qa, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
       change Whole.Step (st3.hostConfig c₀) ipChoices q3 _ qa
       rw [configAt inv']
       exact ageStep

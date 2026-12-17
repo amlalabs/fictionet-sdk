@@ -41,7 +41,7 @@ theorem IpNativeUnifiedAt.record_header_never
   let xs : List IpEv := [.above (.request rq), .up (.never why)]
   have localRun : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀) [ev] sh := by
     have initial : Machines.Rfc.Runs (· = sh) (IpNativeRoutedStep c₀) [] sh := .nil rfl
-    exact .snoc initial step
+    exact .snoc initial ⟨step, IpEvolvedEv.byTimeout4_of_above above⟩
   have timed : r.At (r.clock l now) [ev] := by
     intro event member t time
     rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time

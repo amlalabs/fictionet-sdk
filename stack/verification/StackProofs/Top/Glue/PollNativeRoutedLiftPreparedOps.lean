@@ -86,7 +86,7 @@ theorem ipNativeRoutedInv_prepared_emit {times : IpTimes}
     have hmtu : c.mtu = c₀.mtu := by rw [hcfgBase]
     have hwire := hinv.owedWire frame (by rw [queue]; simp)
     have step1 : IpNativeRoutedStep c₀ st (.evolved (.configuredOut effVal frame)) { st with q := q1 } :=
-      ⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, hfit6 frame rest queue, rfl⟩
+      ⟨⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, hfit6 frame rest queue, rfl⟩, rfl⟩
     have timed := hinv.with_now effGe effLt
     have inv1 : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q1 :=
       { timed with
@@ -102,7 +102,7 @@ theorem ipNativeRoutedInv_prepared_emit {times : IpTimes}
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase inv1.six
     have stepAge : IpNativeRoutedStep c₀ { st with q := q1 }
         (.evolved (.normal (.age effVal keep4 keep6))) { st with q := agedQ } := by
-      refine ⟨agedQ, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+      refine ⟨⟨agedQ, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
       change Whole.Step (({ st with q := q1 } : IpEvolvedState).hostConfig c₀) ipChoices q1 (.age effVal keep4 keep6) agedQ
       rw [sameCfg, ← heff]; exact ageStep
     have hdown : RfcFormIpReading.ipReading.down (.unit hd.requested out'.val) (.frame frame) := by
@@ -145,7 +145,7 @@ theorem ipNativeRoutedInv_prepared_unsent {times : IpTimes}
     have hmtu : c.mtu = c₀.mtu := by rw [hcfgBase]
     have hwire := hinv.owedWire frame (by rw [queue]; simp)
     have step : IpNativeRoutedStep c₀ st (.evolved (.configuredOutUnsent frame (RfcFormIpReading.ipSendRefusalOf why))) next :=
-      ⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, rfl⟩
+      ⟨⟨rest, queue, by simpa only [hmtu] using hwire.1, hwire.2, rfl⟩, rfl⟩
     have inv' : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 st.groups4 st.groups6 s' next.q :=
       { hinv with
         pmax := hinv.pmax.frame rfl rfl rfl, owed := pop.owes

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeStepSettings
-import StackProofs.Top.Glue.PollNativeRoutedLiftBase
+import StackProofs.Top.Glue.PollNativeRoutedEndOwes4
 import StackProofs.Top.Glue.PollEntryIpOpenedRuns
 
 /-! Pure run theory for `ipNativeRoutedRfc`:
@@ -41,21 +41,26 @@ theorem ipNativeRoutedRuns_snoc_inv {l : List IpNativeRoutedEv} {e : IpNativeRou
     obtain ⟨rfl, he⟩ := List.append_inj' hl (by simp)
     cases he; exact ⟨s0, h0, hs⟩
 
-/-- Unconditional embedding from `IpNativeEvolvedRuns` into `IpNativeRoutedRuns`. -/
+/-- A run of the older relation in which no event is about an IPv4 reassembly's timeout is one
+of the routed relation. -/
 theorem ipNativeEvolvedRuns_toRouted {ctor : Whole.State → Prop} {l : List IpEvolvedEv}
     {st : IpEvolvedState}
-    (h : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st) :
+    (h : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeEvolvedStep c₀) l st)
+    (other : ∀ e ∈ l, e.byTimeout4 = false) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l.map IpNativeRoutedEv.evolved) st := by
   induction h with
   | nil hi => exact .nil hi
-  | snoc _ hs ih => rw [List.map_append, List.map_singleton]; exact .snoc ih hs
+  | snoc _ hs ih =>
+    rw [List.map_append, List.map_singleton]
+    exact .snoc (ih fun e inside => other e (List.mem_append_left _ inside))
+      ⟨hs, other _ (List.mem_append_right _ (List.mem_singleton_self _))⟩
 
 theorem ipNativeRoutedStep_specInv {st st' : IpEvolvedState} {e : IpNativeRoutedEv}
     (hinv : IpLayerRuns.SpecInv st.q) (hs : IpNativeRoutedStep c₀ st e st') :
     IpLayerRuns.SpecInv st'.q := by
   cases e with
-  | evolved ev => exact ipNativeEvolvedStep_specInv hinv hs
+  | evolved ev => exact ipNativeEvolvedStep_specInv hinv hs.1
   | orderedExpire4 _ k _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
     exact IpLayerRuns.specInv_remove hinv k rfl rfl
@@ -117,8 +122,8 @@ theorem ipNativeRoutedStep_settings {st st' : IpEvolvedState} {e : IpNativeRoute
       st'.greatestTimeout4 = e.greatestTimeout4After st.greatestTimeout4 := by
   cases e with
   | evolved ev =>
-    obtain ⟨a, b, c, d, _, e⟩ := ipNativeEvolvedStep_settings hs
-    exact ⟨a, b, c, d, e, ipNativeEvolvedStep_greatest hs⟩
+    obtain ⟨a, b, c, d, _, e⟩ := ipNativeEvolvedStep_settings hs.1
+    exact ⟨a, b, c, d, e, ipNativeEvolvedStep_greatest hs.1⟩
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   | routedRedirect4 _ k =>
@@ -139,8 +144,8 @@ theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativ
     st'.SameSettings st := by
   cases e with
   | evolved ev =>
-    obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_keeps_settings timed hs
-    exact ⟨a, b, c, d, e, f, ipNativeEvolvedStep_greatest hs⟩
+    obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_keeps_settings timed hs.1
+    exact ⟨a, b, c, d, e, f, ipNativeEvolvedStep_greatest hs.1⟩
   | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | routedRedirect4 _ k =>
     cases k with
@@ -176,7 +181,7 @@ theorem ipNativeRoutedStep_lifetime {st st' : IpEvolvedState} {e : IpNativeRoute
     {r : Reassembly} (hs : IpNativeRoutedStep c₀ st e st') (hm : (k, r) ∈ st.q.reasm) :
     st'.lifetime k r.first = st.lifetime k r.first := by
   cases e with
-  | evolved ev => exact ipNativeEvolvedStep_lifetime hs k r.first
+  | evolved ev => exact ipNativeEvolvedStep_lifetime hs.1 k r.first
   | orderedExpire4 _ _ _ => obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; rfl
   | routedRedirect4 _ k =>
     cases k with
@@ -200,7 +205,7 @@ private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpN
     s1'.routes4 = s2'.routes4 ∧ s1'.routes6 = s2'.routes6 ∧
     s1'.q.reasm = s2'.q.reasm ∧ s1'.q.held = s2'.q.held ∧ s1'.q.six = s2'.q.six := by
   cases e with
-  | evolved ev => exact ipNativeEvolvedStep_det hpw hle hg4 hg6 hgw he4 hr4 hr6 hre hhe hsi h1 h2
+  | evolved ev => exact ipNativeEvolvedStep_det hpw hle hg4 hg6 hgw he4 hr4 hr6 hre hhe hsi h1.1 h2.1
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi⟩
@@ -232,7 +237,7 @@ private theorem ipNativeRoutedStep_kept_det {s1 s2 s1' s2' : IpEvolvedState} {e 
     (h1 : IpNativeRoutedStep c₀ s1 e s1') (h2 : IpNativeRoutedStep c₀ s2 e s2') : s1'.kept4 = s2'.kept4 := by
   cases e with
   | evolved ev =>
-    rw [(ipNativeEvolvedStep_settings h1).2.2.2.2.1, (ipNativeEvolvedStep_settings h2).2.2.2.2.1, hke]
+    rw [(ipNativeEvolvedStep_settings h1.1).2.2.2.2.1, (ipNativeEvolvedStep_settings h2.1).2.2.2.2.1, hke]
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2; exact hke
   | routedRedirect4 _ k =>
@@ -314,7 +319,7 @@ theorem ipNativeRoutedStep_opened {st st' : IpEvolvedState} {e : IpNativeRoutedE
     (∃ old, (k, old) ∈ st.q.reasm ∧ old.first = r.first ∧ (old = r ∨ st.q.held = none)) ∨
       ipNativeRoutedTime c₀ e = some r.first := by
   cases e with
-  | evolved ev => exact ipNativeEvolvedStep_opened hs hm
+  | evolved ev => exact ipNativeEvolvedStep_opened hs.1 hm
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact .inl ⟨r, (List.mem_filter.mp hm).1, rfl, .inl rfl⟩
   | routedRedirect4 _ k0 _ _ _ _ =>
@@ -414,42 +419,54 @@ private theorem drain_routed_reasm :
                           held := if st.q.held = some k then none else st.q.held } :=
             ⟨r, hmem, ⟨s, dst, id, hk⟩, by subst hk; exact le_refl _, hunf (k, r) hmem, trivial, by simp [Whole.State.owe]⟩
           exact ⟨.evolved (.normal (.expireReasm6 d k none)), _,
-            ⟨_, (Whole.hostStep_iff (by intro h; cases h)).2 hStep6, rfl⟩,
+            ⟨⟨_, (Whole.hostStep_iff (by intro h; cases h)).2 hStep6, rfl⟩, rfl⟩,
             ⟨rfl, rfl⟩, rfl, by simp [hk], by simp [hheld], howed⟩
         | v4 s dst pr id =>
-          set cfg := st.hostConfig c₀
-          by_cases hRep : ∃ z fs, r.zero = some z ∧ r.abandoned = false ∧
-              st.q.owed.length < st.q.ring ∧ cfg.local4 (destination4 z.header) = true ∧
-              OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths d z fs
-          · obtain ⟨z, fs, hz, hab, hring, hloc, hok⟩ := hRep
-            refine ⟨.orderedExpire4 d k fs, _,
-              ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem,
-                Or.inr ⟨z, hz, hab, hring, hloc, hok⟩, rfl⟩,
-              ⟨rfl, rfl⟩, rfl, by simp [hk], by simp [hheld], fun f hf => ?_⟩
-            rcases List.mem_append.mp hf with h1 | h2
-            · exact howed f h1
-            · obtain ⟨_, _, _, _, _, hfw⟩ := hok; exact ⟨(hfw f h2).1, (hfw f h2).2.1⟩
-          · have hSil : r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
-                ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
-                  Expire4NativeSilence c₀ z ∨
-                  ¬ ∃ fs, OrderedExpire4ReplyOk c₀ cfg st.routes4 st.routes6 st.q.paths d z fs) := by
-              cases hz : r.zero with
-              | none => exact Or.inl rfl
-              | some z =>
-                cases hab : r.abandoned with
-                | true => exact Or.inr (Or.inl rfl)
-                | false =>
-                  by_cases hring : st.q.ring ≤ st.q.owed.length
-                  · exact Or.inr (Or.inr (Or.inl hring))
-                  · cases hloc : cfg.local4 (destination4 z.header) with
-                    | false => exact Or.inr (Or.inr (Or.inr ⟨z, rfl, Or.inl hloc⟩))
-                    | true =>
-                      exact Or.inr (Or.inr (Or.inr ⟨z, rfl, Or.inr (Or.inr fun ⟨fs, hfs⟩ =>
-                        hRep ⟨z, fs, hz, hab, by omega, hloc, hfs⟩)⟩))
-            exact ⟨.orderedExpire4 d k [], _,
-              ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem,
-                Or.inl ⟨rfl, hSil⟩, rfl⟩,
-              ⟨rfl, rfl⟩, rfl, by simp [hk], by simp [hheld], by simpa using howed⟩
+          have alone : ∀ r', (k, r') ∈ st.q.reasm → r' = r := fun r' inside =>
+            pairwise_unique_val (ipNativeRoutedRuns_specInv hrun).1 inside hmem
+          have silent (quiet : r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
+              ∃ z, r.zero = some z ∧ st.QuietEnd4 c₀ d z) : ∃ ev st1,
+              IpNativeRoutedStep c₀ st ev st1 ∧ (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).Own ev ∧
+              ipNativeRoutedTime c₀ ev = some d ∧ st1.q.reasm = st.q.reasm.filter (fun p => decide (p.1 ≠ k)) ∧
+              st1.q.held = none ∧ (∀ f ∈ st1.q.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0) :=
+            ⟨.orderedExpire4 d k [], _,
+              ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem, Or.inl ⟨rfl, quiet⟩, rfl⟩,
+              ⟨rfl, rfl⟩, rfl, rfl, by simp [hheld], by simpa using howed⟩
+          rw [← hk]
+          cases hz : r.zero with
+          | none => exact silent (Or.inl hz)
+          | some z =>
+          cases hab : r.abandoned with
+          | true => exact silent (Or.inr (Or.inl hab))
+          | false =>
+          by_cases hring : st.q.ring ≤ st.q.owed.length
+          · exact silent (Or.inr (Or.inr (Or.inl hring)))
+          by_cases taken : ∃ at_ : U64, at_.val = d ∧ (st.takenFor4 c₀ at_ z.invoking).v4.isSome = true
+          · obtain ⟨at_, isD, taken⟩ := taken
+            by_cases reply : ∃ fs, TakenExpire4ReplyOk c₀ (st.hostConfig c₀) st.q.paths (st.takenFor4 c₀ at_ z.invoking)
+                (selectRoute4 st.routes4 (wireSource4 z.invoking) at_) z fs
+            · obtain ⟨fs, reply⟩ := reply
+              refine ⟨_, _, expire4_owes_step hmem alone ⟨s, dst, pr, id, hk⟩ (by rw [isD]) (hunf (k, r) hmem)
+                hz hab taken reply, ⟨rfl, rfl⟩, congrArg some isD, rfl, by simp [hheld], fun f inside => ?_⟩
+              rcases List.mem_append.mp inside with old | new
+              · exact howed f old
+              · obtain ⟨_, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
+            · exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inl ⟨at_, isD, taken, reply⟩))⟩)))
+          · have free : ∀ at_ : U64, at_.val = d → (st.takenFor4 c₀ at_ z.invoking).v4 = none := fun at_ isD =>
+              Option.not_isSome_iff_eq_none.mp fun some_ => taken ⟨at_, isD, some_⟩
+            cases hloc : (st.hostConfig c₀).local4 (destination4 z.header) with
+            | false => exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr ⟨free, Or.inl hloc⟩))⟩)))
+            | true =>
+              by_cases reply : ∃ fs, OrderedExpire4ReplyOk c₀ (st.hostConfig c₀) st.routes4 st.routes6 st.q.paths d z fs
+              · obtain ⟨fs, reply⟩ := reply
+                refine ⟨.orderedExpire4 d k fs, _,
+                  ⟨r, hmem, ⟨s, dst, pr, id, hk⟩, le_refl _, hunf (k, r) hmem,
+                    Or.inr ⟨z, hz, hab, by omega, hloc, reply⟩, rfl⟩,
+                  ⟨rfl, rfl⟩, rfl, rfl, by simp [hheld], fun f inside => ?_⟩
+                rcases List.mem_append.mp inside with old | new
+                · exact howed f old
+                · obtain ⟨_, _, _, _, _, sizes⟩ := reply; exact ⟨(sizes f new).1, (sizes f new).2.1⟩
+              · exact silent (Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr (Or.inr ⟨free, Or.inr reply⟩))⟩)))
       obtain ⟨ev, st1, hst1, hown1, htm1, hre1, hhe1, how1⟩ := hstepEx
       have hrun1 : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st1 := .snoc hrun hst1
       have hlog1 : RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ (l ++ [ev]) :=
@@ -503,10 +520,10 @@ private theorem drain_routed_owed :
           min (st.q.cfg6 cfg).mtu6 (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) <
             f.bytes.length
       · exact ⟨.evolved (.normal (.outTooBig T f)), { st with q := { st.q with owed := rest } },
-          ⟨_, (Whole.hostStep_iff (by intro h; cases h)).2 ⟨rest, hcons, hBig.1, hBig.2, rfl⟩, rfl⟩,
+          ⟨⟨_, (Whole.hostStep_iff (by intro h; cases h)).2 ⟨rest, hcons, hBig.1, hBig.2, rfl⟩, rfl⟩, rfl⟩,
           ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩
       · refine ⟨.evolved (.configuredOut T f), _,
-          ⟨rest, hcons, hfW.1, hfW.2, fun h6 => ?_, rfl⟩, ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩
+          ⟨⟨rest, hcons, hfW.1, hfW.2, fun h6 => ?_, rfl⟩, rfl⟩, ⟨rfl, rfl⟩, rfl, rfl, hre, hhe⟩
         have hle : f.bytes.length ≤ min (st.q.cfg6 cfg).mtu6
             (st.q.paths.sendLimit (st.q.cfg6 cfg) (Whole.key6 f.bytes)) := by
           by_contra hlt; exact hBig ⟨h6, by omega⟩
@@ -562,7 +579,7 @@ theorem ipNativeRouted_step_keeps_entry {st st' : IpEvolvedState} {e : IpNativeR
     | none => rfl
     | some te => exact absurd ⟨k, r, hmem, hun, lt_of_lt_of_le hlate (hfrom te time)⟩ (hnot te time)
   cases e with
-  | evolved ev => exact ipNativeEvolvedStep_untimed_keeps hinv hs hmem hun hsound untimed
+  | evolved ev => exact ipNativeEvolvedStep_untimed_keeps hinv hs.1 hmem hun hsound untimed
   | orderedExpire4 _ _ _ => cases untimed
   | routedRedirect4 => cases untimed
   | timed ev =>

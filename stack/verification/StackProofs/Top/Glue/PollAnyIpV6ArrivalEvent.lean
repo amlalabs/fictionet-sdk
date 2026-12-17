@@ -158,12 +158,13 @@ theorem arrivalEv6_step {ev : Whole.Ev} {t : U64} {address sg6 : Option U128}
     (selected : ∀ gw, sg6 = some gw →
       ∃ dst, LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst t.val (some gw.bv))
     (step : TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address })
-        none sg6) (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q ev q') :
+        none sg6) (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q ev q')
+    (other : timedKey4 ev = none := by rfl) :
     IpNativeRoutedStep c₀ { st with q := q } (arrivalEv6 ev t address sg6) { st with q := q' } := by
   cases address with
   | some d =>
-    refine ⟨ordinary, clock, ⟨(fun _ none => by cases none), fun a named => ?_, (fun none => by cases none)⟩,
-      (fun _ none => by cases none), selected, q', ?_, rfl⟩
+    refine ⟨⟨ordinary, clock, ⟨(fun _ none => by cases none), fun a named => ?_, (fun none => by cases none)⟩,
+      (fun _ none => by cases none), selected, q', ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
     · cases named
       rw [host]; exact taking d rfl
     · rw [host]; exact step
@@ -171,11 +172,11 @@ theorem arrivalEv6_step {ev : Whole.Ev} {t : U64} {address sg6 : Option U128}
     rw [hostConfigTaking_none, takenStep_self] at step
     cases sg6 with
     | none =>
-      refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
+      refine ⟨⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
       change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q ev q'
       rw [host]; exact step
     | some gw =>
-      refine ⟨ordinary, .inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩
+      refine ⟨⟨ordinary, .inr (routed (by simp)), (fun _ none => by cases none), selected, q', ?_, rfl⟩, by show (timedKey4 ev).isSome = false; rw [other]; rfl⟩
       rw [host]; exact step
 
 /-- At the clock `t` the state `st` takes in `address`, if it is one, and does not hold it. -/

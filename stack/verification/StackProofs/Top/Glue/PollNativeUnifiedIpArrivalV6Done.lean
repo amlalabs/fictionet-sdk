@@ -98,9 +98,10 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
     exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   have normal {q q' : Whole.State} {e : Whole.Ev}
       (six : q.six = q0.six) (ordinary : ¬ e.Reconfig)
-      (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q e q') :
+      (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q e q')
+      (other : timedKey4 e = none := by rfl) :
       IpNativeRoutedStep c₀ { st with q := q } (.evolved (.normal e)) { st with q := q' } := by
-    refine ⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩
+    refine ⟨⟨q', (Whole.hostStep_iff ordinary).2 ?_, rfl⟩, by show (timedKey4 e).isSome = false; rw [other]; rfl⟩
     change Whole.Step (({ st with q := q } : IpEvolvedState).hostConfig c₀) ipChoices q e q'
     rwa [config six]
   have agedNow : q1.aged = s1.host.now.val := by

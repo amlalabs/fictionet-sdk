@@ -65,7 +65,7 @@ theorem IpNativeUnifiedAt.wrap_v6
   let ageEv : IpNativeRoutedEv := .evolved (.normal (.age sSh'.host.now.val k4 k6))
   let es : List IpNativeRoutedEv := [ev, ageEv]
   have ageStep : IpNativeRoutedStep c₀ afterWrap ageEv { st with q := q₂ } := by
-    refine ⟨q₂, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
+    refine ⟨⟨q₂, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩, rfl⟩
     change Whole.Step (shadow.hostConfig c₀) ipChoices q₁ _ q₂
     rwa [view.host]
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) es { st with q := q₂ } := by

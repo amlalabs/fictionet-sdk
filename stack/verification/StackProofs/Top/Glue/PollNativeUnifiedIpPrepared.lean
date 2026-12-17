@@ -209,7 +209,7 @@ theorem ipNativeUnifiedRel_prepared_emit
     related.inv.of_shadowStep (s' := s') (qSh' := afterSh.q) rfl rfl (hSix2.trans hSix1) (hShMatch.symm ▸ invSh')
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
   refine ⟨s', out', [ev, ageEvent], ran, rfl, ⟨c, e4, e6, r4, r6, after, ?_⟩, hAt, ?_⟩
-  · obtain ⟨_, _, stateEq⟩ := stepAgeSh
+  · obtain ⟨⟨_, _, stateEq⟩, _⟩ := stepAgeSh
     have hShape : afterSh = { stSh with q := afterSh.q } := by
       rw [stateEq]
     exact {
@@ -308,7 +308,7 @@ theorem ipNativeUnifiedRel_prepared_unsent
       rfl
     exact h1.trans h2
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
-  obtain ⟨_, _, _, _, stateEq⟩ := stepSh
+  obtain ⟨⟨_, _, _, _, stateEq⟩, _⟩ := stepSh
   have hShape : nextSh = { stSh with q := nextSh.q } := by
     rw [stateEq]
   refine ⟨s', [ev], ran, hSix', ⟨c, e4, e6, r4, r6, next, {
