@@ -505,8 +505,6 @@ theorem plan_open_queued_fin_not_nothing (row : conn.Conn Bf Rn)
 
 #print axioms plan_open_queued_fin_not_nothing
 
-#print axioms plan_new_cold_zero_fin_nothing_cap
-
 /-- The text plan is still inside its idle window, or does not send text. -/
 def NoIdlePlanRestart (row : conn.Conn Bf Rn) (now : U64) (plan : output.Plan) : Prop :=
   plan.text > 0#u64 → ∃ idle rto : U64,

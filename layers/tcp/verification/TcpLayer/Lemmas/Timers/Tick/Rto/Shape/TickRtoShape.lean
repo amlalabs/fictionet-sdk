@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Waits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -285,7 +286,7 @@ structure TickRtoBackoffRun
     else values.ack_owed = values.retransmit_row.ack_owed ∧ values.ack_at = values.retransmit_row.timers.ack
   persist_settled :
     if (values.retransmit_row.timers.persist.val ≤ now.val ∧ values.retransmit_row.timers.persist.val < seq.FAR.val) ∧
-        (values.retransmit_row.send_buffer.len.val - (values.retransmit_row.send.next.val - values.retransmit_row.send.una.val) = 0 ∨
+        (¬ TcpLayerTopTimersWaits.Waits values.retransmit_row ∨
          values.retransmit_row.send.max ≠ values.retransmit_row.send.una ∨ values.retransmit_row.state = .SynSent ∨ values.retransmit_row.state = .SynReceived)
     then values.persist_at = seq.FAR
     else values.persist_at = values.retransmit_row.timers.persist
