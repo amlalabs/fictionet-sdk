@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 /-! # Row emit: a planned FIN has a place in the send window
 
 The FIN takes the sequence number after the segment's text (RFC 9293 section
-3.4), and "the range of new sequence numbers that may be emitted by a TCP
+3.4), and "The range of new sequence numbers that may be emitted by a TCP
 implementation lies between SND.NXT and SND.UNA + SND.WND - 1" (section 4).
 `plan_fin_place`: every segment `output.Conn.plan` plans with a FIN has that
 number before SND.UNA + SND.WND, or at SND.UNA, where it probes a zero window

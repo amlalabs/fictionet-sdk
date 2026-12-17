@@ -4,7 +4,7 @@ import TcpProtoSpec.EndpointSatisfiable
 /-!
 # The FIN's place in the peer's window: witnesses
 
-A FIN takes a sequence number (RFC 9293 §3.4), and "the range of new
+A FIN takes a sequence number (RFC 9293 §3.4), and "The range of new
 sequence numbers that may be emitted by a TCP implementation lies between
 SND.NXT and SND.UNA + SND.WND - 1" (§4, "send window"). The peer below offers
 ten octets, the right edge 1011.
