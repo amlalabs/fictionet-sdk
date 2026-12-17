@@ -161,7 +161,6 @@ theorem changedDue_after_emit
     dsimp only [conn.Conn.send] at hmx
     dsimp only [conn.Conn.timers, conn.Conn.rtt]
     have hp := hpost.persist_eq
-    dsimp only at hp
     rcases hp.2 ⟨waits, hmx⟩ with ⟨hkept, hne0, _⟩ | harm
     · exact Or.inl (by rwa [hkept])
     · by_cases hne_p : row'.incarnation.timers.persist ≠ seq.FAR

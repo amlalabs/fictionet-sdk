@@ -182,7 +182,6 @@ theorem changedNotBefore_after_emit
       omega
   · -- `persist_floor`
     have hp := hpost.persist_eq
-    dsimp only at hp
     dsimp only [conn.Conn.timers] at hne ⊢
     by_cases hclr : (¬ TcpLayerTopTimersWaits.Waits row' ∨
         row'.incarnation.send.max ≠ row'.incarnation.send.una)
@@ -207,7 +206,6 @@ theorem changedNotBefore_after_emit
         exact Nat.le_min.mpr ⟨(Nat.min_le_left _ _).trans (Nat.add_le_add_left hpd_ge _), Nat.min_le_right _ _⟩
   · -- `persist_at_una`
     have hp := hpost.persist_eq
-    dsimp only at hp
     dsimp only [conn.Conn.timers, conn.Conn.send] at hne ⊢
     left
     by_contra hne_nu

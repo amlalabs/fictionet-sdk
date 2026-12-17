@@ -54,8 +54,9 @@ theorem fin_place_of_ctx
     rw [this] at bit
     cases bit
   obtain ⟨source, same, -, planned⟩ := C.ready.plan_source (.inr occupies)
-  have sameSend : source.incarnation.send = row.incarnation.send :=
-    congrArg (fun c : conn.Conn Bf Rn => c.incarnation.send) same
+  have sameSend : source.incarnation.send = row.incarnation.send := by
+    have read := congrArg (fun c : conn.Conn Bf Rn => c.incarnation.send) same
+    exact read
   have limits := wf.send_window_limit
   have maxLimit := wf.max_lt_limit
   have unaNext := wf.una_le_next
