@@ -299,7 +299,7 @@ private theorem sentAfterTuple_of_runs {B E : Type}
       (moreText := moreText) (self8 := self8) (self9 := self9)
       hunsent hpersist harm hsettle hmore =>
     rw [hunsent, bind_ok]
-    have hpers_eq : (if (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una) then
+    have hpers_eq : (if (!TcpEffect.waitsWith self7 unsent) || (self7.incarnation.send.max != self7.incarnation.send.una) then
           if self7.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
           else ok (self7.incarnation.timers.persist, tc2)
         else if self7.incarnation.timers.persist = seq.FAR then do
@@ -312,7 +312,7 @@ private theorem sentAfterTuple_of_runs {B E : Type}
         obtain ⟨hc1, hc2⟩ := hpa
         simp only [hc1, Bool.false_eq_true, ↓reduceIte, hc2, hpMs, bind_ok]
       | no_arm hna =>
-        cases hc1 : decide (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una) with
+        cases hc1 : !TcpEffect.waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una) with
         | true =>
           by_cases hpf : self7.incarnation.timers.persist = seq.FAR <;>
             simp [hc1, hpf, bne_iff_ne, TcpEffect.sentPersistNoArm, TcpEffect.sentPersistNoArmChanged]

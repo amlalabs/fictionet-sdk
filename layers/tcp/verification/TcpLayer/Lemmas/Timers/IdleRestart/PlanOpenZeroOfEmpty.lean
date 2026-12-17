@@ -113,8 +113,7 @@ private theorem plan_new_text_zero_of_empty {B E : Type}
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; rw [← e]
       exact plan_text_zero_of_plan_ack bR bM eR eM row (some _) _ ho rfl
-    | .no_ack .. =>
-      simp at heq
+    | .no_ack .. => exact absurd heq TcpEffect.held_or_nothing_ne_segment
   exact go _ ((TcpEffect.plan_new_text_effect bR bM eR eM row 0#u64 0#u64 _).mp hrun) rfl
 
 private theorem plan_new_zero_of_empty {B E : Type}
@@ -148,7 +147,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
         | .ack (ack_ok := ho) .. =>
           have e := output.Planned.Segment.inj heq0; rw [← e]
           exact plan_text_zero_of_plan_ack bR bM eR eM r0 (some _) _ ho rfl
-        | .no_ack .. => simp at heq0
+        | .no_ack .. => exact absurd heq0 TcpEffect.held_or_nothing_ne_segment
       match run with
       | .data (can_send := hcan) .. => simp [TcpEffect.ecnHoldCanSend] at hcan
       | .zero_text (tail_run := htail) .. => exact goTail _ htail heq
@@ -165,7 +164,7 @@ private theorem plan_new_zero_of_empty {B E : Type}
       | .ack (ack_ok := ho) .. =>
         have e := output.Planned.Segment.inj heq; rw [← e]
         exact plan_text_zero_of_plan_ack bR bM eR eM r0 (some _) _ ho rfl
-      | .no_ack .. => simp at heq
+      | .no_ack .. => exact absurd heq TcpEffect.held_or_nothing_ne_segment
     have goTx : ∀ out, TcpEffect.PlanNewTxRun bR bM eR eM r0 0#u64 counted out →
         out = .Segment plan → plan.text = 0#u64 := by
       intro out run heq

@@ -184,15 +184,13 @@ theorem changedNotBefore_after_emit
     have hp := hpost.persist_eq
     dsimp only at hp
     dsimp only [conn.Conn.timers] at hne ⊢
-    by_cases hclr : (row'.send_buffer.len.val - (row'.incarnation.send.next.val - row'.incarnation.send.una.val) = 0 ∨
+    by_cases hclr : (¬ TcpLayerTopTimersWaits.Waits row' ∨
         row'.incarnation.send.max ≠ row'.incarnation.send.una)
     · exact absurd (hp.1 hclr) hne
-    · have hpos : 0 < row'.send_buffer.len.val - (row'.incarnation.send.next.val - row'.incarnation.send.una.val) ∧
+    · have hpos : TcpLayerTopTimersWaits.Waits row' ∧
           row'.incarnation.send.max = row'.incarnation.send.una := by
-        refine ⟨?_, Classical.not_not.mp (fun hne_nu => hclr (Or.inr hne_nu))⟩
-        have hnz : row'.send_buffer.len.val - (row'.incarnation.send.next.val - row'.incarnation.send.una.val) ≠ 0 :=
-          fun h0 => hclr (Or.inl h0)
-        omega
+        exact ⟨Classical.not_not.mp (fun none => hclr (Or.inl none)),
+          Classical.not_not.mp (fun hne_nu => hclr (Or.inr hne_nu))⟩
       rcases hp.2 hpos with ⟨hkept, hne0, _⟩ | harm
       · rw [hcore.now_eq, hkept]
         exact hNB.persist_floor at_ row inc hact0 hne0
@@ -202,7 +200,7 @@ theorem changedNotBefore_after_emit
         have hpd_ge : 1 ≤ TcpLayerTopTimersEmitRow.persistDelay row' := by
           unfold TcpLayerTopTimersEmitRow.persistDelay
           rw [hcore.rtt_eq]
-          have hsws : output.SWS_OVERRIDE_MS.val = 1000 := output.SWS_OVERRIDE_MS_val
+          have hsws : output.SWS_OVERRIDE_MS.val = 200 := output.SWS_OVERRIDE_MS_val
           have hrto : 1000 ≤ row.incarnation.rtt.rto.val := ready.rto_ge
           split <;> omega
         rw [harm]

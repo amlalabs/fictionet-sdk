@@ -187,7 +187,7 @@ theorem nh_quiet_tail {B E : Type}
     nh_close
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     cases o with
-    | none => rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
+    | none => rw [TcpEffect.held_or_nothing_eq] at h; exact absurd (ok_inj h) TcpEffect.held_or_nothing_ne_segment
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact planAck_nh bR bM eR eM c1 _ ho

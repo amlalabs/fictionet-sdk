@@ -228,9 +228,8 @@ theorem plan_again_fin_span (c : conn.Conn B E) (start text : U64) (pl : output.
     cases hd : (decide (i = at') && TcpEffect.finFits c at') with
     | true =>
       have heq : i = at' := of_decide_eq_true (Bool.and_eq_true _ _ |>.mp hd).1
-      have hbits : (TcpEffect.planAgainFlags (decide (i = at') && TcpEffect.finFits c at') text).val.testBit 1 = false := by
+      have hbits : (TcpEffect.planAgainFlags true text).val.testBit 1 = false := by
         unfold TcpEffect.planAgainFlags TcpEffect.planAgainBaseFlags
-        rw [hd]
         dsimp only
         split
         · exact (bits_fin _ (Or.inr rfl)).2
@@ -241,10 +240,10 @@ theorem plan_again_fin_span (c : conn.Conn B E) (start text : U64) (pl : output.
       refine ⟨fun _ => ⟨by rw [hc]; simp, hbits, hstart, by simp only; omega, fun hpos => htext hpos⟩,
         fun positive => ⟨hstart, htext positive, hbits⟩⟩
     | false =>
-      have hb0 : (TcpEffect.planAgainFlags (decide (i = at') && TcpEffect.finFits c at') text).val.testBit 0 = false := by
-        unfold TcpEffect.planAgainFlags; rw [hd]; exact hbase0
-      have hb1 : (TcpEffect.planAgainFlags (decide (i = at') && TcpEffect.finFits c at') text).val.testBit 1 = false := by
-        unfold TcpEffect.planAgainFlags; rw [hd]; exact hbase1
+      have hb0 : (TcpEffect.planAgainFlags false text).val.testBit 0 = false := by
+        unfold TcpEffect.planAgainFlags; exact hbase0
+      have hb1 : (TcpEffect.planAgainFlags false text).val.testBit 1 = false := by
+        unfold TcpEffect.planAgainFlags; exact hbase1
       exact ⟨finOk_of_bit0 c _ hb0, fun positive => ⟨hstart, htext positive, hb1⟩⟩
 
 theorem unsent_val (c : conn.Conn B E) (u : U64) (h : conn.Conn.unsent iR iM eR eM c = ok u) :

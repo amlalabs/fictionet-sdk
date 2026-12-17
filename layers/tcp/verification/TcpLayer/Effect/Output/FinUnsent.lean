@@ -71,6 +71,11 @@ theorem held_or_nothing_eq {B E : Type}
   · simp only [pos, ↓reduceIte, decide_false, Bool.false_or, fin_unsent_eq, bind_ok]
     cases finUnsent row <;> rfl
 
+/-- A planner that holds or rests sends no segment. -/
+theorem held_or_nothing_ne_segment {B E : Type} {row : conn.Conn B E} {unsent : U64} {p : output.Plan} :
+    (if waitsWith row unsent then output.Planned.Held else output.Planned.Nothing) ≠ .Segment p := by
+  cases waitsWith row unsent <;> exact fun h => by cases h
+
 /-- Unsent text waits. -/
 theorem waitsWith_of_pos {B E : Type} {row : conn.Conn B E} {unsent : U64} (pos : unsent > 0#u64) :
     waitsWith row unsent = true := by

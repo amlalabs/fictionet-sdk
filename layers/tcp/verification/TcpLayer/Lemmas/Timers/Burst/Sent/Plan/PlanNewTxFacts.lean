@@ -208,7 +208,7 @@ private theorem plan_keepalive_tail_facts {B E : Type}
       Or.inr hka'.2⟩
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     cases o with
-    | none => rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
+    | none => rw [TcpEffect.held_or_nothing_eq] at h; exact absurd (ok_inj h) TcpEffect.held_or_nothing_ne_segment
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       have hq := plan_ack_quiet iR iM eR eM c_ack p ho

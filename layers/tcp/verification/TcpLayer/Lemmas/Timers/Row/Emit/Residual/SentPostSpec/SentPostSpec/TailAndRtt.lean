@@ -256,7 +256,7 @@ theorem sentTailExec_of_run {B E : Type}
     unfold sentTailExec
     rw [unsent_ok, bind_ok]
     have hp_step :
-        (if (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una) then
+        (if (!TcpEffect.waitsWith self7 unsent) || (self7.incarnation.send.max != self7.incarnation.send.una) then
           if self7.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
           else ok (self7.incarnation.timers.persist, tc2)
         else
@@ -267,7 +267,7 @@ theorem sentTailExec_of_run {B E : Type}
       cases persist_run with
       | no_arm hna =>
         unfold TcpEffect.sentNeedsPersistArm TcpEffect.sentPersistNoArm TcpEffect.sentPersistNoArmChanged at *
-        cases hc1 : decide (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una) with
+        cases hc1 : !TcpEffect.waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una) with
         | true =>
           by_cases hpf : self7.incarnation.timers.persist = seq.FAR
           · simp [hc1, hpf]
@@ -277,8 +277,8 @@ theorem sentTailExec_of_run {B E : Type}
           simp [hc1, hpf]
       | arm hna hpms =>
         unfold TcpEffect.sentNeedsPersistArm at hna
-        have hc1 : (decide (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una)) = false := by
-          cases hb : decide (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una)
+        have hc1 : (!TcpEffect.waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una)) = false := by
+          cases hb : !TcpEffect.waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una)
           · rfl
           · simp [hb] at hna
         have hpf : self7.incarnation.timers.persist = seq.FAR := by simpa [hc1] using hna

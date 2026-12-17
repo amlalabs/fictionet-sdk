@@ -480,7 +480,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
       unacked_retransmit_armed := fun _ _ hlt => absurd hlt (Nat.lt_irrefl _)
       zwp_armed := fun inc _ ha _ _ => ⟨fun _ => Or.inl (rdOf inc ha), fun _ => Or.inl (rdOf inc ha)⟩
       fin_queued_progress := fun inc ha _ => Or.inl (rdOf inc ha)
-      fin_queued_ready := fun inc ha _ _ _ _ => rdOf inc ha
+      fin_queued_ready := fun inc ha _ _ _ _ => .inl (rdOf inc ha)
       unsent_progress := fun inc ha _ _ _ _ => Or.inl (rdOf inc ha)
       pending_reset_tracked := h.pending_reset_tracked
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }

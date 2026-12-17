@@ -241,8 +241,9 @@ theorem arrive_nonProcess_step_due
   · intro i r0 inc0 hact_i hfin huna hlen hfree
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
     · subst i; subst r0; subst inc0
-      exact hrow_rd_mono (hDue.fin_queued_ready at_ row inc hact0_at
-        (hs_fin.symm.trans hfin) (hs_una.symm.trans (huna.trans hs_max)) (hsendBuf ▸ hlen) (hecn_hold ▸ hfree))
+      exact (hDue.fin_queued_ready at_ row inc hact0_at
+        (hs_fin.symm.trans hfin) (hs_una.symm.trans (huna.trans hs_max)) (hsendBuf ▸ hlen)
+        (hecn_hold ▸ hfree)).imp hrow_rd_mono (fun shut => by rw [hsend]; exact shut)
     · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hlen hfree
   · intro i r0 inc0 hact_i hft_i hne_ss hpos heq
     rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩

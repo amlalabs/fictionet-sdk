@@ -333,7 +333,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     unacked_retransmit_armed := fun _ _ _ => retransmitArmed.imp id (fun b => Or.inl (Or.inl b))
     zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl owed, fun _ => Or.inl owed⟩
     fin_queued_progress := fun _ _ _ => Or.inl owed
-    fin_queued_ready := fun _ _ _ _ _ _ => owed
+    fin_queued_ready := fun _ _ _ _ _ _ => .inl owed
     unsent_progress := fun _ _ _ _ _ _ => Or.inl owed
     pending_reset_tracked := fun _ => ready
     pending_report_pullable := fun c activeAfter pending => by

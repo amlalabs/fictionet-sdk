@@ -101,7 +101,7 @@ theorem plan_ecn_hold_flag_facts {B E : Type}
           (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
       · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
         cases o with
-        | none => rw [TcpEffect.held_or_nothing_eq] at ht; split at ht <;> cases ok_inj ht
+        | none => rw [TcpEffect.held_or_nothing_eq] at ht; exact absurd (ok_inj ht) TcpEffect.held_or_nothing_ne_segment
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
@@ -199,7 +199,7 @@ private theorem room_ecn_hold {B E : Type}
         exact roomOk_zero rfl
       · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
         cases o with
-        | none => rw [TcpEffect.held_or_nothing_eq] at ht; split at ht <;> cases ok_inj ht
+        | none => rw [TcpEffect.held_or_nothing_eq] at ht; exact absurd (ok_inj ht) TcpEffect.held_or_nothing_ne_segment
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c _ ho).1
@@ -345,7 +345,7 @@ private theorem held_ecn_hold {B E : Type}
         exact (quiet_not_occ rfl ack_no_syn_fin occ).elim
       · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
         cases o with
-        | none => rw [TcpEffect.held_or_nothing_eq] at ht; split at ht <;> cases ok_inj ht
+        | none => rw [TcpEffect.held_or_nothing_eq] at ht; exact absurd (ok_inj ht) TcpEffect.held_or_nothing_ne_segment
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
@@ -471,7 +471,7 @@ private theorem psh_quiet_tail {B E : Type}
     exact pshOk_zero rfl
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     cases o with
-    | none => rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
+    | none => rw [TcpEffect.held_or_nothing_eq] at h; exact absurd (ok_inj h) TcpEffect.held_or_nothing_ne_segment
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c1 _ ho).1

@@ -170,9 +170,8 @@ structure SentPost {B E : Type}
     c1.incarnation.recv.unacknowledged = c.incarnation.recv.unacknowledged ∧
     c1.incarnation.recv.edge = c.incarnation.recv.edge
   persist_eq :
-    let u1 := c1.send_buffer.len.val - (c1.incarnation.send.next.val - c1.incarnation.send.una.val)
-    (u1 = 0 ∨ c1.incarnation.send.max ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
-    (0 < u1 ∧ c1.incarnation.send.max = c1.incarnation.send.una →
+    (¬ TcpLayerTopTimersWaits.Waits c1 ∨ c1.incarnation.send.max ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
+    (TcpLayerTopTimersWaits.Waits c1 ∧ c1.incarnation.send.max = c1.incarnation.send.una →
       (c1.incarnation.timers.persist = c.incarnation.timers.persist ∧ c.incarnation.timers.persist ≠ seq.FAR ∧
         b.plan.text = 0#u64) ∨
       c1.incarnation.timers.persist.val = min (now.val + TcpLayerTopTimersEmitRow.persistDelay c1) seq.FAR.val)
@@ -248,7 +247,7 @@ def sentTailExec {B E : Type}
     (self6 : conn.Conn B E) (tc1 : Bool) (now : U64) (idle : Bool) : Result (conn.Conn B E) := do
   let unsent ← conn.Conn.unsent bR bM eR eM self6
   let (i27, timer_changed2) ←
-    if (unsent = 0#u64) || (self6.incarnation.send.max != self6.incarnation.send.una) then
+    if (!TcpEffect.waitsWith self6 unsent) || (self6.incarnation.send.max != self6.incarnation.send.una) then
       if self6.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
       else ok (self6.incarnation.timers.persist, tc1)
     else
@@ -477,7 +476,7 @@ theorem sent_tail_preserves {B E : Type}
     c1.incarnation.timers.ack = self6.incarnation.timers.ack ∧
     ((¬ TcpLayerTopTimersWaits.Waits c1 ∨
         c1.send.max ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
-     (0 < c1.send_buffer.len.val - (c1.incarnation.send.next.val - c1.incarnation.send.una.val) ∧
+     (TcpLayerTopTimersWaits.Waits c1 ∧
         c1.incarnation.send.max = c1.incarnation.send.una →
         (c1.incarnation.timers.persist = c.incarnation.timers.persist ∧
           c.incarnation.timers.persist ≠ seq.FAR ∧ pl.text = 0#u64) ∨
@@ -511,34 +510,35 @@ theorem sent_tail_preserves {B E : Type}
     exact hu0v
   obtain ⟨⟨i27, tc2⟩, hi27, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
   have hi27_f :
-      (u6.val = 0 ∨ self6.incarnation.send.max ≠ self6.incarnation.send.una → i27 = seq.FAR) ∧
-      (0 < u6.val ∧ self6.incarnation.send.max = self6.incarnation.send.una →
+      (¬ TcpLayerTopTimersWaits.Waits self6 ∨ self6.incarnation.send.max ≠ self6.incarnation.send.una → i27 = seq.FAR) ∧
+      (TcpLayerTopTimersWaits.Waits self6 ∧ self6.incarnation.send.max = self6.incarnation.send.una →
         (i27 = c.incarnation.timers.persist ∧ c.incarnation.timers.persist ≠ seq.FAR ∧ pl.text = 0#u64) ∨
         i27.val = min (now.val + TcpLayerTopTimersEmitRow.persistDelay self6) seq.FAR.val) ∧
       (tc2 = false → i27 = self6.incarnation.timers.persist ∧ tc1 = false) := by
-    by_cases hclr : u6.val = 0 ∨ self6.incarnation.send.max ≠ self6.incarnation.send.una
-    · have hb : ((decide (u6 = 0#u64)) || (self6.incarnation.send.max != self6.incarnation.send.una)) = true := by
+    have hw := TcpLayerTopTimersWaits.waitsWith_iff hu6_val
+    by_cases hclr : ¬ TcpLayerTopTimersWaits.Waits self6 ∨ self6.incarnation.send.max ≠ self6.incarnation.send.una
+    · have hb : ((!TcpEffect.waitsWith self6 u6) || (self6.incarnation.send.max != self6.incarnation.send.una)) = true := by
         rcases hclr with h0 | hne
-        · have : u6 = 0#u64 := UScalar.eq_of_val_eq h0; simp [this]
+        · rw [(TcpLayerTopTimersWaits.waitsWith_false_iff hu6_val).mpr h0]; rfl
         · simp [hne]
       rw [ite_eq_left hb] at hi27
       split at hi27
       · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hi27)
-        exact ⟨fun _ => rfl, fun h => by rcases hclr with h0 | hne <;> [omega; exact absurd h.2 hne],
+        exact ⟨fun _ => rfl, fun h => by rcases hclr with h0 | hne <;> [exact absurd h.1 h0; exact absurd h.2 hne],
           fun hc => by cases hc⟩
       · rename_i hfar_p
         have hfp : self6.incarnation.timers.persist = seq.FAR := bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hfar_p)
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hi27)
-        exact ⟨fun _ => hfp, fun h => by rcases hclr with h0 | hne <;> [omega; exact absurd h.2 hne],
+        exact ⟨fun _ => hfp, fun h => by rcases hclr with h0 | hne <;> [exact absurd h.1 h0; exact absurd h.2 hne],
           fun ht => ⟨rfl, ht⟩⟩
-    · have hpos : 0 < u6.val ∧ self6.incarnation.send.max = self6.incarnation.send.una := by
+    · have hpos : TcpLayerTopTimersWaits.Waits self6 ∧ self6.incarnation.send.max = self6.incarnation.send.una := by
         constructor
-        · by_contra hc; exact hclr (Or.inl (by omega))
+        · by_contra hc; exact hclr (Or.inl hc)
         · by_contra hc; exact hclr (Or.inr hc)
-      have hb : ¬ (((decide (u6 = 0#u64)) || (self6.incarnation.send.max != self6.incarnation.send.una)) = true) := by
+      have hb : ¬ (((!TcpEffect.waitsWith self6 u6) || (self6.incarnation.send.max != self6.incarnation.send.una)) = true) := by
         intro ht
         rcases Bool.or_eq_true_iff.mp ht with h1 | h2
-        · have h0 : u6 = 0#u64 := of_decide_eq_true h1; rw [h0] at hpos; exact Nat.lt_irrefl 0 hpos.1
+        · rw [hw.mpr hpos.1] at h1; cases h1
         · exact (bne_iff_ne.mp h2) hpos.2
       rw [ite_eq_right hb] at hi27
       by_cases hpf : self6.incarnation.timers.persist = seq.FAR
@@ -640,7 +640,7 @@ theorem sent_tail_preserves {B E : Type}
   obtain ⟨hs8_eq, hs8_tr, hs8_tp, hs8_ttw, hs8_ta, hs8_ti, hs8_tw⟩ := hs8_f
   obtain ⟨⟨self9, more_text⟩, hs9, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
   have hs9_f : self9 = self8 ∧
-      (0 < u6.val ∧ self6.incarnation.send.next = self6.incarnation.send.una → more_text = true) := by
+      (TcpLayerTopTimersWaits.Waits self6 ∧ self6.incarnation.send.next = self6.incarnation.send.una → more_text = true) := by
     by_cases hu_gt : u6 > 0#u64
     · simp only [hu_gt, ↓reduceIte] at hs9
       obtain ⟨⟨n, b8⟩, hn, hs9⟩ := bind_ok_inv hs9; simp only [uncurry_apply_pair] at hs9
@@ -707,8 +707,9 @@ theorem sent_tail_preserves {B E : Type}
     by rw [hc1_inc, hs8_ttw, hs7_ttw],
     by rw [hc1_inc, hs8_ta, hs7_ta],
     ?_, ?_, ?_, fun hw0 => by rw [hc1_inc]; exact hs8_tw hw0, ?_⟩
-  · have hu1 : c1.send_buffer.len.val - (c1.incarnation.send.next.val - c1.incarnation.send.una.val) = u6.val := by
-      rw [hsb_eq1, hsnd_eq1, hu6_val]
+  · have hu1 : TcpLayerTopTimersWaits.Waits c1 ↔ TcpLayerTopTimersWaits.Waits self6 := by
+      unfold TcpLayerTopTimersWaits.Waits TcpEffect.finUnsent
+      rw [hsb_eq1, hsnd_eq1]
     have hpd : TcpLayerTopTimersEmitRow.persistDelay c1 = TcpLayerTopTimersEmitRow.persistDelay self6 := by
       unfold TcpLayerTopTimersEmitRow.persistDelay; rw [hrtt_eq1, hsnd_eq1]
     rw [hu1, hsnd_eq1, htp_eq1, hpd]

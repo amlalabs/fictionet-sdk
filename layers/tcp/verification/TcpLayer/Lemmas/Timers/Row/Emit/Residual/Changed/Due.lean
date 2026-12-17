@@ -154,28 +154,15 @@ theorem changedDue_after_emit
     rcases hr with ho | hd
     · exact Or.inl (how.trans ho)
     · exact Or.inr (by dsimp only [conn.Conn.cold_mask] at hd ⊢; rw [hcore.deferred_bit_eq]; exact hd)
-  have hpersist_or_sat :
-      0 < row'.send_buffer.len.val → row'.send.max = row'.send.una →
+  have persistServes :
+      TcpLayerTopTimersWaits.Waits row' → row'.send.max = row'.send.una →
       row'.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s''.clock.val + max 1000 row'.rtt.rto.val := by
-    intro hlen hmx
+    intro waits hmx
     dsimp only [conn.Conn.send] at hmx
     dsimp only [conn.Conn.timers, conn.Conn.rtt]
     have hp := hpost.persist_eq
     dsimp only at hp
-    have hbnd' : row'.incarnation.send.una.val ≤ row'.incarnation.send.next.val ∧
-        row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
-      refine ⟨?_, ?_⟩
-      · rw [hcore.send_una_eq, hcur.next_val]
-        have h1 : row.send.una.val ≤ row.send.next.val :=
-          ((hRows.slot_wf at_ row hslot).connected hft).una_le_next
-        split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
-      · rw [hcur.next_val, hcur.max_val]
-        have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
-        split <;> omega
-    have hu1 : 0 < row'.send_buffer.len.val - (row'.incarnation.send.next.val - row'.incarnation.send.una.val) := by
-      have := congrArg UScalar.val hmx
-      omega
-    rcases hp.2 ⟨hu1, hmx⟩ with ⟨hkept, hne0, _⟩ | harm
+    rcases hp.2 ⟨waits, hmx⟩ with ⟨hkept, hne0, _⟩ | harm
     · exact Or.inl (by rwa [hkept])
     · by_cases hne_p : row'.incarnation.timers.persist ≠ seq.FAR
       · exact Or.inl hne_p
@@ -186,6 +173,24 @@ theorem changedDue_after_emit
           unfold TcpLayerTopTimersEmitRow.persistDelay
           exact le_trans (Nat.min_le_left _ _) (Nat.le_max_right _ _)
         rw [hclk]; omega
+  have hpersist_or_sat :
+      0 < row'.send_buffer.len.val → row'.send.max = row'.send.una →
+      row'.timers.persist ≠ seq.FAR ∨ seq.FAR.val ≤ s''.clock.val + max 1000 row'.rtt.rto.val := by
+    intro hlen hmx
+    refine persistServes (.of_text ?_) hmx
+    dsimp only [conn.Conn.send] at hmx
+    have hbnd' : row'.incarnation.send.una.val ≤ row'.incarnation.send.next.val ∧
+        row'.incarnation.send.next.val ≤ row'.incarnation.send.max.val := by
+      refine ⟨?_, ?_⟩
+      · rw [hcore.send_una_eq, hcur.next_val]
+        have h1 : row.send.una.val ≤ row.send.next.val :=
+          ((hRows.slot_wf at_ row hslot).connected hft).una_le_next
+        split; exact h1; exact le_trans h1 (Nat.le_max_right _ _)
+      · rw [hcur.next_val, hcur.max_val]
+        have hnm : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := ready.next_max
+        split <;> omega
+    have := congrArg UScalar.val hmx
+    omega
   have hrto_armed_of_occ :
       (0 < s'.built.plan.text.val ∨ (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) →
       row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s''.clock := by
@@ -485,21 +490,9 @@ theorem changedDue_after_emit
           have hle : row'.incarnation.send.una.val ≤ row'.incarnation.send.max.val := by
             rw [hcore.send_una_eq, hcur.max_val]; exact le_trans ready.una_max (Nat.le_max_right _ _)
           omega)
-        by_cases hbuf0 : row'.send_buffer.len.val = 0
-        · have hum0 : row.send.una = row.send.max := UScalar.eq_of_val_eq (by
-            dsimp only [conn.Conn.send]
-            have h1 : row'.incarnation.send.una.val = row'.incarnation.send.max.val := congrArg UScalar.val hum'
-            rw [hcore.send_una_eq, hcur.max_val] at h1
-            have : row.incarnation.send.una.val ≤ row.incarnation.send.max.val := ready.una_max
-            omega)
-          have hbuf0_0 : row.send_buffer.len = 0#usize := UScalar.eq_of_val_eq (by
-            rw [← hcore.send_buffer_eq]; exact hbuf0)
-          cases hheld : row.ecn.timer_hold
-          · exact Or.inl (hready_of_owes how (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0_0 hheld))
-          · exact Or.inr (Or.inr (Or.inl (Or.inr (hpost.ecn_hold_kept.trans hheld))))
-        · rcases hpersist_or_sat (Nat.pos_of_ne_zero hbuf0) hum'.symm with h1 | h2
-          · exact Or.inr (Or.inr (Or.inl (Or.inl h1)))
-          · exact Or.inr (Or.inr (Or.inr h2))
+        rcases persistServes (.of_queued hfq') hum'.symm with h1 | h2
+        · exact Or.inr (Or.inr (Or.inl (Or.inl h1)))
+        · exact Or.inr (Or.inr (Or.inr h2))
     · exact Or.inr (Or.inr (Or.inr (by dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat)))
   · -- `fin_queued_ready`
     have how : row'.owes = row.owes :=
@@ -519,8 +512,9 @@ theorem changedDue_after_emit
       omega)
     have hbuf0 : row.send_buffer.len = 0#usize := by
       rw [← hcore.send_buffer_eq]; exact hbuf0'
-    exact hready_of_owes how (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0
-      (hpost.ecn_hold_kept.symm.trans hfree'))
+    exact (hDue.fin_queued_ready at_ row inc hact0 hfq0 hum0 hbuf0
+      (hpost.ecn_hold_kept.symm.trans hfree')).imp (hready_of_owes how)
+      (fun shut => by dsimp only [conn.Conn.send] at shut ⊢; rw [hcore.send_window_eq]; exact shut)
   · -- `unsent_progress`
     rcases hpersist_or_sat hbuf' hum'.symm with h1 | h2
     · exact Or.inr (Or.inl (Or.inl h1))

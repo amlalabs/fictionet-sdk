@@ -186,11 +186,11 @@ private theorem plan_new_text_zero_held (row : conn.Conn B E)
       out = output.Planned.Held → TcpEffect.finUnsent row = true ∧ FinHeldBack row := by
     intro out hrun heq
     match hrun with
-    | .no_ack (fin_ok := fin) (no_seg := none) .. =>
+    | .no_ack (fin_ok := fin) (no_seg := idle) .. =>
       rw [TcpEffect.fin_goes_eq] at fin
       refine ⟨held_waits_fin heq, .inr (.inr ?_)⟩
       rw [ok_inj fin]
-      exact (Bool.or_eq_false_iff.mp none).2
+      exact (Bool.or_eq_false_iff.mp idle).2
     | .segment .. | .persist .. | .keep_alive .. | .ack .. => cases heq
   exact haux _ ((TcpEffect.plan_new_text_effect iR iM eR eM row 0#u64 0#u64 output.Planned.Held).mp run) rfl
 

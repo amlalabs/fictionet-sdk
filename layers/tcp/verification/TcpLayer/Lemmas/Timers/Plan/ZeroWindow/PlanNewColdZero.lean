@@ -345,9 +345,7 @@ theorem plan_new_text_zero {r0 : conn.Conn B E} {u text : U64} {p : output.Plann
       cases hpl
       exact (zero_text_absurd (plan_ack_text ho _ rfl) hpos).elim
     | .no_ack .. =>
-      by_cases hu : u > 0#u64
-      · simp only [hu, ↓reduceIte] at hpl; cases hpl
-      · simp only [hu, ↓reduceIte] at hpl; cases hpl
+      exact absurd hpl TcpEffect.held_or_nothing_ne_segment
   exact go p ((TcpEffect.plan_new_text_effect iR iM eR eM r0 u text p).mp h) rfl
 
 theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
@@ -387,11 +385,8 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
           cases o with
           | none =>
             rw [TcpEffect.held_or_nothing_eq] at h
-            split at h
-            · rw [← ok_inj h] at hpl
-              cases hpl
-            · rw [← ok_inj h] at hpl
-              cases hpl
+            rw [← ok_inj h] at hpl
+            exact absurd hpl TcpEffect.held_or_nothing_ne_segment
           | some q =>
             have h' : ok (output.Planned.Segment q) = ok p := h
             rw [← ok_inj h'] at hpl
@@ -414,11 +409,8 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
         cases o with
         | none =>
           rw [TcpEffect.held_or_nothing_eq] at h
-          split at h
-          · rw [← ok_inj h] at hpl
-            cases hpl
-          · rw [← ok_inj h] at hpl
-            cases hpl
+          rw [← ok_inj h] at hpl
+          exact absurd hpl TcpEffect.held_or_nothing_ne_segment
         | some q =>
           have h' : ok (output.Planned.Segment q) = ok p := h
           rw [← ok_inj h'] at hpl
@@ -474,9 +466,7 @@ theorem plan_new_tx_zero {row : conn.Conn B E} {u : U64} {counted : Bool} {p : o
       cases hpl
       exact (zero_text_absurd (plan_ack_text ho _ rfl) hpos).elim
     | .no_ack .. =>
-      by_cases hu : u > 0#u64
-      · simp only [hu, ↓reduceIte] at hpl; cases hpl
-      · simp only [hu, ↓reduceIte] at hpl; cases hpl
+      exact absurd hpl TcpEffect.held_or_nothing_ne_segment
   have go : ∀ out, TcpEffect.PlanNewTxRun iR iM eR eM row u counted out → out = p →
       ZeroWinOk row p := by
     intro out run heq

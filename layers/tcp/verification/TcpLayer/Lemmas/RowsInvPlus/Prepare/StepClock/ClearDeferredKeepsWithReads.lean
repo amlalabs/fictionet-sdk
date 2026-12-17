@@ -553,7 +553,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         have hready := walkRow_ready b row
         obtain ⟨o, c, heq⟩ := walkRow_eq b row
         rw [heq] at hfin hum hlen hfree hready ⊢
-        exact hready (hdue.fin_queued_ready i row inc hrow hfin hum hlen hfree)
+        exact (hdue.fin_queued_ready i row inc hrow hfin hum hlen hfree).imp_left hready
       pending_reset_tracked := fun i row' hs hne => by
         obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
         rw [walkRow_reset] at hne

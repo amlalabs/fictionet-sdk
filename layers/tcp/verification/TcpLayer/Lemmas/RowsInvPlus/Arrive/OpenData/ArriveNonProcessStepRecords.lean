@@ -559,7 +559,7 @@ theorem arrive_nonProcess_step_records
         · exact Or.inr (Or.inr (Or.inl hp))
         · exact Or.inr (Or.inr (Or.inr (by change seq.FAR.val ≤ s'.clock.val + max 1000 row.rtt.rto.val; rw [hs'_clk]; omega)))
       fin_queued_ready := fun hfin huna hlen hfree =>
-        hrow_rd_mono (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree)
+        (hDue.fin_queued_ready at_ row inc hact0 hfin huna hlen hfree).imp_left hrow_rd_mono
       unsent_progress := fun hft_i hne_ss hpos heq => by
         rcases hDue.unsent_progress at_ row inc hact0 hft_i hne_ss hpos heq with hrd | hp | hsat
         · exact Or.inl (hrow_rd_mono hrd)

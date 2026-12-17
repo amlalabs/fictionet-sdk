@@ -383,7 +383,7 @@ def sentAfterTuple {B E : Type}
     else ok row
   let unsent ← conn.Conn.unsent iR iM eR eM cold
   let (persist, timerChanged) ←
-    if (unsent = 0#u64) || (cold.incarnation.send.max != cold.incarnation.send.una) then
+    if (!TcpEffect.waitsWith cold unsent) || (cold.incarnation.send.max != cold.incarnation.send.una) then
       if cold.incarnation.timers.persist != seq.FAR then ok (seq.FAR, true)
       else ok (cold.incarnation.timers.persist, timerChanged)
     else if cold.incarnation.timers.persist = seq.FAR then do

@@ -520,9 +520,10 @@ theorem step_status_or_setting_conn_plus
       fin_queued_ready := fun j rj c0 ha hq hum hbl hfree => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · rcases hDue.fin_queued_ready i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩
-              (hpres.send ▸ hq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl) (hstep.ecn_th ▸ hfree) with d1 | d2
-          · exact Or.inl (hpres.owes_mono d1)
-          · exact Or.inr (by rw [hpres.cold_deferred]; exact d2)
+              (hpres.send ▸ hq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl) (hstep.ecn_th ▸ hfree) with (d1 | d2) | shut
+          · exact .inl (Or.inl (hpres.owes_mono d1))
+          · exact .inl (Or.inr (by rw [hpres.cold_deferred]; exact d2))
+          · exact .inr (hpres.send ▸ shut)
         · exact hDue.fin_queued_ready j rj c0 ha0 hq hum hbl hfree
       fin_queued_progress := fun j rj c0 ha hq => by
         rw [hf_clk]

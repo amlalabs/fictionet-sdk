@@ -320,7 +320,7 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         h.unacked_retransmit_armed inc (hback inc ha) hlt
       zwp_armed := fun _ _ _ _ _ => ⟨fun _ => Or.inl hrd, fun _ => Or.inl hrd⟩
       fin_queued_progress := fun _ _ _ => Or.inl hrd
-      fin_queued_ready := fun _ _ _ _ _ _ => hrd
+      fin_queued_ready := fun _ _ _ _ _ _ => .inl hrd
       unsent_progress := fun _ _ _ _ _ _ => Or.inl hrd
       pending_reset_tracked := fun _ => rfl
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
