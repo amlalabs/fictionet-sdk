@@ -16,20 +16,18 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- IP wait preserves the state or updates the two wake fields within the
-identification lifetime. The actual header read determines the branch. -/
-theorem ip_want_of_header
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+/-- IP wait preserves the state or updates the two wake fields within the longest hold of
+an identification. The actual header read determines the branch. -/
+theorem ip_want_of_header_within
+    {s : StackDriven.IpState R MB} {q : Whole.State} {mdl most : Nat}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit)
-    (cfgEq : s.host.config = c)
     (clockBound : s.host.now.val < U64.max)
-    (identClock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl)
-    (deadlineBound : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl)
+    (identClock : IpLayerId4.TableAt s.host.ident4 s.host.now.val mdl most)
+    (deadlineBound : s.host.ident4_wake.val ≤ s.host.now.val + most)
     (pmtu4 : Pmtu4Related (ipMem R MB) s.host q.aged q.pmtu4)
     (hHeader : ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o) :
     ∃ s', (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
-      (s' = s ∨ ∃ (wake deadline : U64), deadline.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl ∧
+      (s' = s ∨ ∃ (wake deadline : U64), deadline.val ≤ s.host.now.val + most ∧
         s' = { s with host := { s.host with want_wake := wake, ident4_wake := deadline } }) := by
   obtain ⟨o, hhf⟩ := hHeader
   cases o with
@@ -42,7 +40,7 @@ theorem ip_want_of_header
   | Later =>
     let state (ww deadline : U64) : StackDriven.IpState R MB :=
       { s with host := { s.host with want_wake := ww, ident4_wake := deadline } }
-    let onTime (d : U64) := d.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
+    let onTime (d : U64) := d.val ≤ s.host.now.val + most
     suffices ∃ ww deadline, onTime deadline ∧
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
           (ipMem R MB) s now rq = ok (state ww deadline) by
@@ -95,12 +93,9 @@ theorem ip_want_of_header
           exact finishOk s.host.ident4_wake deadlineBound
         | some wake =>
           obtain ⟨entries, cache, _⟩ := pmtu4
-          obtain ⟨life, _, lifeVal⟩ := identification_lifetime_spec (StackEffect.Tx.ipMem R MB) s.host
-          rw [cfgEq] at lifeVal; change life.val = (hostOf c e4 e6 g4 g6).mdl at lifeVal
-          have wakeBound : onTime wake := by
-            unfold onTime; rw [← lifeVal]
-            exact IpLayerId4.wait_bound _ _ _ life (by simpa [U64.max_eq] using clockBound)
-              (by rw [lifeVal]; exact identClock) wait
+          have wakeBound : onTime wake :=
+            IpLayerId4.wait_bound _ _ _ 0#u64 (by simpa [U64.max_eq] using clockBound)
+              (identClock.widen (Nat.zero_le _) (Nat.le_refl _)) wait
           let choose (candidate : U64) :=
             if s.host.ident4_wake = 0#u64 then candidate
             else if candidate < s.host.ident4_wake then candidate else s.host.ident4_wake
@@ -142,6 +137,23 @@ theorem ip_want_of_header
           · simp only [bind_ok, uncurry_apply_pair, chooseOk, ← capacities]
             exact finishOk _ (chooseBound wake le_rfl)
 
+/-- `ip_want_of_header_within` for a host with one configured identification lifetime. -/
+theorem ip_want_of_header
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (_ : s.host.config = c)
+    (clockBound : s.host.now.val < U64.max)
+    (identClock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl)
+    (deadlineBound : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl)
+    (pmtu4 : Pmtu4Related (ipMem R MB) s.host q.aged q.pmtu4)
+    (hHeader : ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o) :
+    ∃ s', (ipTakes R MB).LayerInst.want s now rq = ok s' ∧
+      (s' = s ∨ ∃ (wake deadline : U64), deadline.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl ∧
+        s' = { s with host := { s.host with want_wake := wake, ident4_wake := deadline } }) :=
+  ip_want_of_header_within now rq clockBound identClock deadlineBound pmtu4 hHeader
+
+#print axioms ip_want_of_header_within
 #print axioms ip_want_of_header
 
 end StackGlue.Poll

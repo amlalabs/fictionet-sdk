@@ -23,7 +23,7 @@ variable {R MB : Usize}
 the `place` slice updates (`ss3`, `bs3`) with the updated `total`, `ecn`, and
 `reach` fields. -/
 theorem v4_frag_nonfirst_slotMatches
-    {mCfg : HostConfig}
+    {mCfg : HostConfig} {life : Key → Nat}
     {r0 : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
@@ -39,7 +39,7 @@ theorem v4_frag_nonfirst_slotMatches
     (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
     (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
     (hkv4 : key.version = .V4)
-    (hmatch0 : SlotMatches mCfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) k q_base)
+    (hmatch0 : SlotMatches (life := life) mCfg r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) k q_base)
     (hG0 : SlotGathering (destined4 mCfg) r0.data_max.val bs0 atIdx.val (ss0.val[atIdx.val]'hvl0) q_base)
     (hg_start : g.start = startU.val)
     (hfirst0 : ¬ (startU = 0#usize ∧ (ss0.val[atIdx.val]'hvl0).head = 0#usize))
@@ -69,7 +69,7 @@ theorem v4_frag_nonfirst_slotMatches
     (hecn'_nmix : ecn'.val &&& 9 ≠ 9)
     (hlw_new : ∀ n, r_new.last = some n → ∃ f ∈ r_new.fragments, f.more = false ∧ f.finish = n)
     (h3 : atIdx.val < ss3.val.length) :
-    SlotMatches mCfg r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'h3) k r_new := by
+    SlotMatches (life := life) mCfg r0.data_max.val bs3 atIdx.val (ss3.val[atIdx.val]'h3) k r_new := by
   subst hr_new
   have h3eq : ss3.val[atIdx.val]'h3 = { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach } := by
     simp only [hss3_set, List.getElem_set_self]

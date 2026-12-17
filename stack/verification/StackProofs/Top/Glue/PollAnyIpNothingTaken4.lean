@@ -69,11 +69,10 @@ theorem addressed4_none_taken (mem) (same : mem = ipMem R MB) {c' : Config}
   have settings : (ipAdmissionView host).config = c := config
   have loop : c'.loopback = c.loopback := by rw [like]
   have hops : c'.hop_limit = c.hop_limit := by rw [like]
-  have time : c'.reassembly_timeout_ms = c.reassembly_timeout_ms := by rw [like]
-  have run := addressed4_any_ip (mtu := c'.mtu) (e6 := e6) (g4 := g4) (g6 := g6) reads (by
+  have run := addressed4_any_ip (mtu := c'.mtu) (timeout := c'.reassembly_timeout_ms) (e6 := e6) (g4 := g4) (g6 := g6) reads (by
     rw [settings, held]
     exact { mtu_ge := valid.mtu_ge, mtu_le := valid.mtu_le, hop_limit_pos := hops ▸ valid.hop_limit_pos
-            reassembly_timeout_pos := time ▸ valid.reassembly_timeout_pos
+            reassembly_timeout_pos := valid.reassembly_timeout_pos
             addrs4_ok := valid.addrs4_ok, addrs6_ok := valid.addrs6_ok
             groups4_ok := valid.groups4_ok, groups6_ok := valid.groups6_ok })
     groupsLen groups source destination link

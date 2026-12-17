@@ -19,11 +19,11 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {s : StackDriven.IpState R MB} {q : Whole.State} {st : IpEvolvedState}
+  {s : StackDriven.IpState R MB} {q : Whole.State} {st : IpEvolvedState} {times : IpTimes}
 
 /-- The first hop of a frame the stack sends for a datagram whose destination it takes in: from that
 address, or from one it holds. -/
-theorem takenFor4_firstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+theorem takenFor4_firstHop (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths) {p : List UInt8} {d from_ to_ next : U32} {tos : U8}
     (named : (takenFor4 s.host p).v4 = some d) (asked : to_ = wireSource4 p)
     (source : from_ = d ∨ IsLocal4 e4 from_)
@@ -38,8 +38,18 @@ theorem takenFor4_firstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (fun none_ => by rw [none_]; rfl) from_ to_ tos hop
   have hop := (nextHop4_firstHop (view := ipAdmissionView s.host) (e6 := e6) (g4 := g4) (g6 := g6) (source := from_)
     (destination := to_) (tos := tos) (clock := s.host.now) (paths := q.paths) (hop := natBytes 4 next.val)
-    (by rw [config, held, listed]; exact plain from_ _)).mpr ⟨next, found, rfl⟩
+    (by
+      rw [config, held, listed]
+      exact (firstHop4_congr (cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) (selectRoute4 r4 to_ s.host.now) none)
+        (cfg' := hostConfigWithStatic (hostOf { c with reassembly_timeout_ms := times.stored } e4 e6 g4 g6)
+          (selectRoute4 r4 to_ s.host.now) none) rfl rfl rfl).trans (plain from_ _))).mpr ⟨next, found, rfl⟩
   rw [config, held, listed] at hop
+  -- no first hop reads the reassembly timeout
+  replace hop := (firstHop4_congr
+    (cfg := hostConfigTaking (hostConfigWithStatic (hostOf { c with reassembly_timeout_ms := times.stored } e4 e6 g4 g6)
+      (selectRoute4 r4 to_ s.host.now) none) ((ipAdmissionView s.host).takenFrom4 from_ to_))
+    (cfg' := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
+    (selectRoute4 r4 to_ s.host.now) none) ((ipAdmissionView s.host).takenFrom4 from_ to_)) rfl rfl rfl).mpr hop
   by_cases same : from_ = d
   · have whole : takenFor4 s.host p = (ipAdmissionView s.host).takenFrom4 from_ to_ := by
       rw [same, is, asked]
@@ -68,18 +78,51 @@ theorem takenFor4_firstHop (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     simp only [hostConfigTaking, other, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     try rfl
 
+/-- The host for the expiry of `k` goes by the timeout that reassembly was opened under. -/
+theorem hostConfigFor_expire {k : Key} {r : Reassembly} (entry : (k, r) ∈ st.q.reasm)
+    (alone : ∀ r', (k, r') ∈ st.q.reasm → r' = r) (now : Nat) (owe : List StackBoundary.Frame) :
+    st.hostConfigFor c₀ (.expireReasm4 now k owe) = { st.hostConfig c₀ with timeout4 := st.lifetime k r.first } := by
+  have found : st.q.reasm.find? (fun open_ => decide (open_.1 = k)) = some (k, r) := by
+    cases is : st.q.reasm.find? (fun open_ => decide (open_.1 = k)) with
+    | none => exact absurd rfl (of_decide_eq_false (Bool.eq_false_iff.mpr (List.find?_eq_none.mp is _ entry)))
+    | some other =>
+      have key : other.1 = k := by
+        have found := List.find?_some is; exact of_decide_eq_true found
+      have inside := List.mem_of_find?_eq_some is
+      obtain ⟨k', r'⟩ := other
+      obtain rfl : k' = k := key
+      rw [alone r' inside]
+  unfold IpEvolvedState.hostConfigFor timedKey4
+  simp only [Option.bind_some, found, Option.map_some]
+
+/-- The expiry of `k` by its own timeout is one timed event, with what the host takes in for it. -/
+theorem expire4_own_step {k : Key} {r : Reassembly} {now : U64} {owe : List StackBoundary.Frame} {address : TakenAddress}
+    {router : Option U32} {q' : Whole.State}
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (entry : (k, r) ∈ st.q.reasm)
+    (alone : ∀ r', (k, r') ∈ st.q.reasm → r' = r)
+    (taking : st.Taking c₀ now address none)
+    (selected : ∀ gw, router = some gw → ∃ dst, LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst now.val (some gw.bv))
+    (step : Whole.Step (hostConfigTaking (hostConfigWithStatic
+      { hostOf c e4 e6 g4 g6 with timeout4 := st.lifetime k r.first } router none) address) ipChoices st.q
+      (.expireReasm4 now.val k owe) q') :
+    IpNativeRoutedStep c₀ st (.timed (.own (.expireReasm4 now.val k owe) now address router none)) { st with q := q' } := by
+  refine ⟨⟨k, rfl⟩, .inr rfl, taking, selected, (fun _ no => by cases no), q', ?_, rfl⟩
+  rw [hostConfigFor_expire entry alone, host]
+  exact step
+
 /-- The reassembly `k`, open past its time with the fragment `z` in hand, whose destination `dstU` the
 stack takes in at its clock: the Time Exceeded `f` is one step of the wider host, to its first hop. -/
 theorem expire4_taken_step {k : Key} {r : Reassembly} {z : Zero} {dstU srcU from_ next : U32}
     {f : StackBoundary.Frame} {out : Ipv4Datagram} {quote : Slice U8}
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (anyIp : st.anyIp = c.any_ip)
     (addresses : st.addrs4 = e4) (routes : st.routes4 = r4)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (named : (takenFor4 s.host z.invoking).v4 = some dstU)
     (addressed : Addressed4 (hostTaking4 c e4 e6 g4 g6 s.host z.invoking) z.invoking .unicast)
     (entry : (k, r) ∈ st.q.reasm) (key : ∃ a b p i, k = .v4 a b p i)
-    (ended : r.first + timeout (hostOf c e4 e6 g4 g6) k ≤ s.host.now.val) (open_ : ¬ ∃ n z, Finished r n z)
+    (alone : ∀ r', (k, r') ∈ st.q.reasm → r' = r)
+    (ended : r.first + st.lifetime k r.first ≤ s.host.now.val) (open_ : ¬ ∃ n z, Finished r n z)
     (zero : r.zero = some z) (live : r.abandoned = false)
     (trusted : V4HeaderTrusted z.invoking) (first : v4FragmentOffset z.invoking = 0) (more : v4MF z.invoking = true)
     (single : z.linkGroup = false) (kept : destination4 z.header = destination4 z.invoking)
@@ -96,8 +139,8 @@ theorem expire4_taken_step {k : Key} {r : Reassembly} {z : Zero} {dstU srcU from
     (tos : out.header.tos.toNat = 0) (ttl : out.header.ttl.toNat = c.hop_limit.val)
     (icmp : out.header.protocol.toNat = 1) (from__ : out.header.src = from_.bv) (to_ : out.header.dst = srcU.bv)
     (payload : Icmp4Encodes (.timeExceeded 1 (wire quote.val)) out.payload) :
-    IpNativeRoutedStep c₀ st (arrivalEv4 (.expireReasm4 s.host.now.val k [f]) s.host.now (takenFor4 s.host z.invoking)
-        (selectRoute4 r4 srcU s.host.now))
+    IpNativeRoutedStep c₀ st (.timed (.own (.expireReasm4 s.host.now.val k [f]) s.host.now (takenFor4 s.host z.invoking)
+        (selectRoute4 r4 srcU s.host.now) none))
       { st with q := { st.q with
           owed := st.q.owed ++ [f], reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } } ∧
@@ -141,16 +184,19 @@ theorem expire4_taken_step {k : Key} {r : Reassembly} {z : Zero} {dstU srcU from
       hostOf, RfcFormIpReading.ipHostOf, min_self]
     exact short
   constructor
-  · refine arrivalEv4_step (st := st) (q := st.q) host (by simp [Whole.Ev.Reconfig]) (.inr rfl) takenFor4_named.2.1
+  · refine expire4_own_step host entry alone
       (takenFor4_taking inv host anyIp addresses routes none (fun _ no => by cases no)) (fun gw chosen => ?_) ?_
     · have longest := selectRoute4_longest_prefix s.host.routes4.to_slice s.host.routes4_len srcU s.host.now
       have listed : s.host.routes4.to_slice.val.take s.host.routes4_len.val = st.routes4 := by
         rw [routes]; simpa [liveRoutes4] using inv.routes4Take
       rw [listed, routes, chosen] at longest
       exact ⟨srcU.bv, by rw [routes]; exact longest⟩
-    · exact StepExpireReasm4Facts.step (cfg := wide) (ch := ipChoices) (r := r) {
+    · exact StepExpireReasm4Facts.step (ch := ipChoices) (r := r) {
         mem := entry, key_v4 := key
-        timed_out := by rw [hostConfigTaking_timeout, hostConfigWithStatic_timeout]; exact ended
+        timed_out := by
+          rw [hostConfigTaking_timeout, hostConfigWithStatic_timeout]
+          obtain ⟨_, _, _, _, rfl⟩ := key
+          exact ended
         unfinished := open_
         reply := Or.inr ⟨by simp, z, out, _, zero, live, fits, response⟩
         state_eq := rfl }
@@ -161,6 +207,8 @@ theorem expire4_taken_step {k : Key} {r : Reassembly} {z : Zero} {dstU srcU from
     exact takenFor4_firstHop inv noStale named (UScalar.eq_of_val_eq (congrArg BitVec.toNat srcWord).symm) which found
 
 #print axioms takenFor4_firstHop
+#print axioms hostConfigFor_expire
+#print axioms expire4_own_step
 #print axioms expire4_taken_step
 
 end StackGlue.Poll

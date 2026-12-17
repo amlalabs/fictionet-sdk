@@ -386,13 +386,13 @@ theorem slotGathering_weaken_destined {d₁ d₂ : List UInt8 → Bool}
       exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, himp _ a14, a15, a16⟩
 
 /-- Weakening `cfg` in `SlotMatches` when timeouts match and `destined4` widens. -/
-theorem slotMatches_weaken_cfg {cfg₁ cfg₂ : HostConfig}
+theorem slotMatches_weaken_cfg {cfg₁ cfg₂ : HostConfig} {life₁ life₂ : Key → Nat}
     {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot}
     {k : Key} {qr : FictionetSpec.Ip.Host.Reassembly}
-    (hTo : FictionetSpec.Ip.Host.timeout cfg₁ k = FictionetSpec.Ip.Host.timeout cfg₂ k)
+    (hTo : life₁ k = life₂ k)
     (hDest : ∀ a, destined4 cfg₁ a = true → destined4 cfg₂ a = true)
-    (h : SlotMatches cfg₁ dataMax bs i sl k qr) :
-    SlotMatches cfg₂ dataMax bs i sl k qr where
+    (h : SlotMatches (life := life₁) cfg₁ dataMax bs i sl k qr) :
+    SlotMatches (life := life₂) cfg₂ dataMax bs i sl k qr where
   keyEq := h.keyEq
   keyCanon := h.keyCanon
   phaseMatch := h.phaseMatch
@@ -403,16 +403,16 @@ theorem slotMatches_weaken_cfg {cfg₁ cfg₂ : HostConfig}
   gathering := fun hg => slotGathering_weaken_destined hDest (h.gathering hg)
 
 /-- Weakening `cfg` across an entire `ReasmInv` table preserves all legacy and live slots. -/
-theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig}
+theorem reasmInv_weaken_cfg {cfg₁ cfg₂ : HostConfig} {life₁ life₂ : Key → Nat}
     {r : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
       (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
     {qr : List (Key × FictionetSpec.Ip.Host.Reassembly)}
-    (hTo : ∀ k, FictionetSpec.Ip.Host.timeout cfg₁ k = FictionetSpec.Ip.Host.timeout cfg₂ k)
+    (hTo : ∀ k, life₁ k = life₂ k)
     (hDest : ∀ a, destined4 cfg₁ a = true → destined4 cfg₂ a = true)
-    (h : ReasmInv (StackEffect.Tx.ipMem R MB) cfg₁ r qr) :
-    ReasmInv (StackEffect.Tx.ipMem R MB) cfg₂ r qr where
+    (h : ReasmInv (life := life₁) (StackEffect.Tx.ipMem R MB) cfg₁ r qr) :
+    ReasmInv (life := life₂) (StackEffect.Tx.ipMem R MB) cfg₂ r qr where
   wf := h.wf
   pairwise := h.pairwise
   matchSlices := fun ss bs hss hbs => by

@@ -20,18 +20,18 @@ structure NativeV4EchoRoutedPost
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (w : List UInt8) (link : StackBoundary.LinkCast) (t : Nat)
-    (r : Result (IpHostEV4 R MB)) (h' : IpHostEV4 R MB) : Prop where
+    (r : Result (IpHostEV4 R MB)) (h' : IpHostEV4 R MB) (times : IpTimes := .steady c) : Prop where
   run : r = ok h'
   limit_last : h'.limit.last = s.host.limit.last
   now_kept : h'.now = s.host.now
   redirect_kept : redirOf h' = redirOf s.host
   outcome :
     (s.host.icmp.len.val = s.host.icmp.count.val ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q) ∨
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q) ∨
     (∃ act owe sg4,
       (∀ gw, sg4 = some gw → ∃ dst4, LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some gw.bv)) ∧
       Answer4 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) ipChoices t q.paths w link act owe q.paths ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe })
 
 private theorem native_local4_facts {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128} (config : NativeConfigOk c e4 e6 g4 g6)
@@ -50,11 +50,11 @@ private theorem native_local4_facts {c : Config} {e4 : List Cidr4} {e6 : List Ci
   · exact valid.not_directed other present prefixFit (by omega)
 
 /-- The native Echo Reply uses the actual device MTU and live IPv4 next hop. -/
-theorem native_v4_echo_routed
+theorem native_v4_echo_routed {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (h : fictionet_proto_ip.ipv4.Header) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (w : List UInt8) (hw_eq : w = wire p.val)
@@ -70,7 +70,7 @@ theorem native_v4_echo_routed
     (ht8 : byteAt (payload4 w) 0 = 8) (hc0 : byteAt (payload4 w) 1 = 0)
     (hmean_echo : icmp4Meaning (payload4 w) = some (.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)))
     (t : Nat) :
-    ∃ h', NativeV4EchoRoutedPost c e4 e6 r4 r6 g4 g6 s q w link t (v4.echo (StackEffect.Tx.ipMem R MB) s.host h req p) h' := by
+    ∃ h', NativeV4EchoRoutedPost (times := times) c e4 e6 r4 r6 g4 g6 s q w link t (v4.echo (StackEffect.Tx.ipMem R MB) s.host h req p) h' := by
   obtain ⟨_, _, viewAddrs, viewRoutes⟩ := hinv.reading
   have holds : (ipAdmissionView s.host).holds4 h.destination = true := by
     obtain ⟨e, inside, same_⟩ := hloc_d

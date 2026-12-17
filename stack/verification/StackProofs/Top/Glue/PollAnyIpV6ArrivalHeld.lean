@@ -44,7 +44,7 @@ theorem configOk_hostTaking6 (ok_ : NativeConfigOk c e4 e6 g4 g6) (p : Bytes) :
     takes6_unicast (by obtain ⟨rfl, takes, _⟩ := IpAdmissionView.taken_v6 named; exact takes)
 
 /-- What the wider host accepts of the packet, the host that holds the address accepts. -/
-theorem accepted6_held (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Bytes}
+theorem accepted6_held {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : Bytes}
     {protocol pos : Nat} :
     Accepted6 (hostTaking6 c e4 e6 g4 g6 s.host p) p protocol pos ↔
       Accepted6 (hostOf { c with mtu := 1280#usize, any_ip := false } e4
@@ -87,7 +87,7 @@ theorem accepted6_held (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : B
     · exact .inr (Bool.or_eq_true_iff.2 (.inr reported))
 
 /-- What the stack takes in for a packet is a unicast address, by a router it holds. -/
-theorem takenFor6_fits (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (p : Bytes) :
+theorem takenFor6_fits {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (p : Bytes) :
     (takenFor6 s.host p).Fits6 e6 where
   unicast := fun d named =>
     takes6_unicast (by obtain ⟨rfl, takes, _⟩ := IpAdmissionView.taken_v6 named; exact takes)

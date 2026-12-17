@@ -54,14 +54,14 @@ theorem commitOf_assignedFrom_nil {before out : Stack R MB} {gateway4 : U32} {q 
 /-- A configuration the native host accepts fits the state before it and keeps the
 invariant at the state the rule gives. `base` is `c` but for its two gateways. Nothing is
 asked of the Redirect, of the owed messages, or of the addresses before or after. -/
-theorem IpNativeEvolvedInv.commit
+theorem IpNativeEvolvedInv.commit {times : IpTimes}
     {before out : Stack R MB} {addrs4 : Array Cidr4 8#usize} {len4 : Usize}
     {addrs6 : Array Cidr6 8#usize} {len6 : Usize} {routing : Routing}
     {base c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
     (run : Stack.configure before addrs4 len4 addrs6 len6 routing = ok (true, out))
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 before.ip q)
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 before.ip q)
     (aged : q.aged = before.ip.host.now.val)
     (config : c = { base with gateway4 := c.gateway4, gateway6 := c.gateway6 }) :
     let change := commitOf before out
@@ -69,7 +69,7 @@ theorem IpNativeEvolvedInv.commit
     IpNativePostCommit before addrs6 len6 routing out ∧
     change.Fits c.gateway4 q ∧
     redirOf out.ip.host = change.redirect base ⟨c.gateway4, e4, r4⟩ ∧
-    IpNativeEvolvedInv { c with gateway4 := change.gateway4, gateway6 := change.gateway6 }
+    IpNativeEvolvedInv (times := times) { c with gateway4 := change.gateway4, gateway6 := change.gateway6 }
       change.addrs4 change.addrs6 change.routes4 change.routes6 g4 g6 out.ip q' := by
   intro change q'
   have routing4 : routing4Of before.ip = ⟨c.gateway4, e4, r4⟩ := by
@@ -79,16 +79,19 @@ theorem IpNativeEvolvedInv.commit
     have addrs : liveAddrs4 before.ip = e4 := by
       rw [← taken]; simp only [Array.val_to_slice, liveAddrs4]
     show (⟨before.ip.host.config.gateway4, liveAddrs4 before.ip, liveRoutes4 before.ip⟩ : IpRouting4) = _
-    rw [inv.cfgEq, addrs, inv.routes4Take]
-  obtain ⟨post, fits, redirect, _, owed⟩ := commit_native (base := base) run inv.nativeBounds.toLiveBounds
-    (by rw [inv.cfgEq]; exact config) inv.owed inv.paths inv.six.configured inv.six.router aged
+    rw [inv.stored, addrs, inv.routes4Take]
+  obtain ⟨post, fits, redirect, _, owed⟩ := commit_native
+    (base := { base with reassembly_timeout_ms := times.stored }) run inv.nativeBounds.toLiveBounds
+    (by rw [inv.stored, config]) inv.owed inv.paths inv.six.configured inv.six.router aged
   rw [routing4] at redirect owed
+  replace redirect : redirOf out.ip.host = change.redirect base ⟨c.gateway4, e4, r4⟩ := redirect
   have aux := post.aux
   have now : out.ip.host.now = before.ip.host.now := aux.stable.2.2.2.2.1
   have cfg : out.ip.host.config =
-      { c with gateway4 := change.gateway4, gateway6 := change.gateway6 } := by
-    show _ = { c with gateway4 := liveGateway4 out.ip, gateway6 := liveGateway6 out.ip }
-    rw [post.configEq, inv.cfgEq, post.gateway4Eq, post.gateway6Eq]
+      { c with gateway4 := change.gateway4, gateway6 := change.gateway6, reassembly_timeout_ms := times.stored } := by
+    show _ = { c with
+      gateway4 := liveGateway4 out.ip, gateway6 := liveGateway6 out.ip, reassembly_timeout_ms := times.stored }
+    rw [post.configEq, inv.stored, post.gateway4Eq, post.gateway6Eq]
   have mtu6 : (q'.cfg6 (hostOf { c with gateway4 := change.gateway4, gateway6 := change.gateway6 }
         change.addrs4 change.addrs6 g4 g6)).mtu6 = (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 := by
     dsimp only [q', IpCommit.state, Whole.State.cfg6, HostConfig.withLinkMtu6]
@@ -112,13 +115,13 @@ theorem IpNativeEvolvedInv.commit
       have some6 : e6 ≠ [] := by simpa using held
       simpa only [some6, ↓reduceIte] using old
   refine ⟨post, fits, redirect, { inv with
-    cfgEq := cfg
+    within := ⟨inv.within.least, inv.within.greatest, inv.within.life6⟩, stored := cfg
     cfgOk := { inv.cfgOk with
       mtu_ge := mtu
       addrs4_ok := post.v4Ok
       addrs6_ok := fun e inside => post.sixValid e (installed e inside) }
     pmax := {
-      payload4 := by rw [post.payloadMax4, inv.cfgEq]
+      payload4 := by rw [post.payloadMax4, inv.stored]
       payload6 := by rw [post.payloadMax6, mtu6, inv.pmax.mtu6_eq]
       mtu6_eq := by rw [mtu6, aux.hostMtu6Eq]; exact inv.pmax.mtu6_eq
       mtu6_floor := by rw [mtu6]; exact inv.pmax.mtu6_floor
@@ -137,11 +140,7 @@ theorem IpNativeEvolvedInv.commit
     last4Redir := fun _ => post.last4Cleared
     redirGateway := post.redirectGateway
     routeCache := .of_cleared post.last4Cleared post.last6Cleared.1
-    reasm := by
-      obtain ⟨old, timeout, entries⟩ := inv.reasm
-      refine ⟨old, fun k => ?_, ?_⟩
-      · rw [timeout]; cases k <;> rfl
-      · rw [aux.stable.1]; exact entries
+    slots := by rw [aux.stable.1]; exact inv.slots
     owed := owed
     icmpCountHalf := post.bounds.icmpCountHalf
     icmpSizeMtu := by rw [aux.icmpSizeEq]; exact inv.icmpSizeMtu

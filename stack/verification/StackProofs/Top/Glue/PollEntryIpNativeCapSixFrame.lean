@@ -585,16 +585,16 @@ theorem ip_takes_held_sixLim (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
 /-- Lift an `IpNativeEvolvedInv` post-state on `withShadowSix s' e6` back to
 `IpNativeCapInv` on `s'` whenever `host.six`, `host.address_limits`, and `q.six`
 are preserved. -/
-theorem IpNativeCapInv.of_shadowStep
+theorem IpNativeCapInv.of_shadowStep {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s s' : StackDriven.IpState R MB} {q qSh' : Whole.State}
-    (hOld : IpNativeCapInv c e4 e6 r4 r6 g4 g6 s q)
+    (hOld : IpNativeCapInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hSixEq : s'.host.six = s.host.six)
     (hLimEq : s'.host.address_limits = s.host.address_limits)
     (hQSixSh : qSh'.six = shadowQSixOf e6 s.host.six)
-    (hSh : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 (withShadowSix s' e6) qSh') :
-    IpNativeCapInv c e4 e6 r4 r6 g4 g6 s' { qSh' with six := q.six } where
+    (hSh : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 (withShadowSix s' e6) qSh') :
+    IpNativeCapInv (times := times) c e4 e6 r4 r6 g4 g6 s' { qSh' with six := q.six } where
   shadowInv := by
     have hEq : withShadowQSix { qSh' with six := q.six } s'.host.six e6 = qSh' := by
       unfold withShadowQSix; rw [hSixEq, ← hQSixSh]

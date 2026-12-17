@@ -33,7 +33,8 @@ structure V6EchoWholeEvolvedAnswered
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (at_ : Usize) (d : Slice U8)
     (h' : IpHostV6W R MB) (paths' : HostPaths) (act : Icmp6Action)
     (owe : List StackBoundary.Frame) (sg6 : Option U128)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)
+    (times : IpTimes := .steady c) : Prop where
   route_ok : ∀ gw, sg6 = some gw → ∃ dst6,
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)
   answer : Answer6 (q.cfg6 (hostConfigWithStatic wide none sg6)) ipChoices now.val
@@ -41,7 +42,7 @@ structure V6EchoWholeEvolvedAnswered
   upward : match act with
     | .toUpperLayer _ _ => RecvIcmp6 wide (wire d.val) .none true
     | _ => True
-  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, paths := paths' }
+  inv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe, paths := paths' }
 
 /-- Full postcondition of `v6.echo_whole` on `IpEvolvedInv`. -/
 structure V6EchoWholeEvolvedPost
@@ -50,25 +51,26 @@ structure V6EchoWholeEvolvedPost
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
     (h' : IpHostV6W R MB) (paths' : HostPaths)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)
+    (times : IpTimes := .steady c) : Prop where
   echo_whole_ok : v6.echo_whole (StackEffect.Tx.ipMem R MB) s.host h at_ d = ok h'
   core : HostSameCore s.host { h' with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
   routes4 : h'.routes4 = s.host.routes4
   routes6 : h'.routes6 = s.host.routes6
   last6_until : h'.last6_until = s.host.last6_until
   limit : h'.limit = s.host.limit
-  outcome : ((∃ act owe sg6, V6EchoWholeEvolvedAnswered c e4 e6 r4 r6 g4 g6 s q now at_ d h' paths' act owe sg6 wide) ∨
+  outcome : ((∃ act owe sg6, V6EchoWholeEvolvedAnswered (times := times) c e4 e6 r4 r6 g4 g6 s q now at_ d h' paths' act owe sg6 wide) ∨
        (s.host.icmp.len.val = s.host.icmp.count.val ∧ paths' = q.paths ∧
-          IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q))
+          IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q))
 
 /-- Native `v6.echo_whole` directly on `IpEvolvedInv` with arbitrary live static
 routes `r4`/`r6`. -/
-theorem v6_echo_whole_taking
+theorem v6_echo_whole_taking {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     {taken : TakenAddress} (router : taken.v6.isSome = true → e6 ≠ [])
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
     (h40 : 40 ≤ d.length) (h40_at : 40 ≤ at_.val)
@@ -79,7 +81,7 @@ theorem v6_echo_whole_taking
     (hrec_or_ptb : RecvIcmp6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.val) .none true ∨
       ∃ mtu q0, icmp6Meaning (slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)) =
         some (.packetTooBig mtu q0) ∧ mtu.toNat < ipv6MinMtu) :
-    ∃ h' paths', V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
+    ∃ h' paths', V6EchoWholeEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
       (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   let mem := StackEffect.Tx.ipMem R MB
   let m := slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)
@@ -103,7 +105,7 @@ theorem v6_echo_whole_taking
         (wire d.val) at_.val act [] q.sent6Frag q.paths true q.pmtu6Slots →
       (match act with | .toUpperLayer _ _ => RecvIcmp6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.val) .none true | _ => True) →
       v6.echo_whole mem s.host h at_ d = ok s.host →
-      ∃ h' paths', V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
+      ∃ h' paths', V6EchoWholeEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
     intro act hans hup hok
     exact ⟨s.host, q.paths,
@@ -146,7 +148,7 @@ theorem v6_echo_whole_taking
           Icmp6AllowedAction (protocolConfig6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) ipChoices.recognizes6 false
             (nodeAddresses (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) (addr6 (source6 (wire d.val))) dst6 m x act false true) →
         v6.echo_whole mem s.host h at_ d = ok s.host →
-        ∃ h' paths', V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
+        ∃ h' paths', V6EchoWholeEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
       intro x hx hptb_ge hact hok
       have hrec : RecvIcmp6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire d.val) .none true := by
@@ -308,11 +310,11 @@ theorem v6_echo_whole_taking
       exact absurd hmean (icmp6Meaning_ne_none_of_no_error _ _ m hno_err)
 
 /-- The same with nothing taken in. -/
-theorem v6_echo_whole_evolved
+theorem v6_echo_whole_evolved {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
     (h40 : 40 ≤ d.length) (h40_at : 40 ≤ at_.val)
@@ -323,8 +325,8 @@ theorem v6_echo_whole_evolved
     (hrec_or_ptb : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire d.val) .none true ∨
       ∃ mtu q0, icmp6Meaning (slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)) =
         some (.packetTooBig mtu q0) ∧ mtu.toNat < ipv6MinMtu) :
-    ∃ h' paths', V6EchoWholeEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths' := by
-  have law := @v6_echo_whole_taking R MB c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
+    ∃ h' paths', V6EchoWholeEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now h at_ d h' paths' := by
+  have law := @v6_echo_whole_taking R MB times c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
   simp only [hostConfigTaking_none] at law
   exact law hinv aged h at_ d h40 h40_at hle hend_le hend32 hlim hsrc hdst haddr hrec_or_ptb
 

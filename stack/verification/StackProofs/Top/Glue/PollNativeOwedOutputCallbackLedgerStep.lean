@@ -150,6 +150,11 @@ theorem ipNativeRoutedStep_owed {c₀ : Config}
     | some _ =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, moved, _, rfl⟩ := step
       simp [owedSent, owedMade, forall2_owedWire moved]
+  | timed ev =>
+    cases ev with
+    | set _ => cases step; simp [owedSent, owedMade, IpEvolvedState.setTimeout]
+    | closed _ => obtain ⟨_, rfl⟩ := step; simp [owedSent, owedMade, IpEvolvedState.forgetTimeout]
+    | own ev _ _ _ _ => obtain ⟨_, _, _, _, _, _, taken, rfl⟩ := step; exact takenStep_owed taken
 
 /-- Over a whole log: the messages sent, then the ones still owed, are among
 the messages made, in the order they were made. So each one made leaves at

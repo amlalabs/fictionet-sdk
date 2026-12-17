@@ -19,10 +19,10 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-theorem IpNativeEvolvedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
+theorem IpNativeEvolvedInv.with_now {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) {now' : U64}
     (hle : s.host.now.val ≤ now'.val) (hlt : now'.val < U64.max) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := now' } } q :=
   { h with
     pmax := h.pmax.frame rfl rfl rfl
     routeCache := h.routeCache.advance_now hle
@@ -33,12 +33,12 @@ theorem IpNativeEvolvedInv.with_now {c e4 e6 r4 r6 g4 g6 s q}
     sent4Ids := h.sent4Ids.advance hle
     agedLe := le_trans h.agedLe hle }
 
-theorem IpNativeEvolvedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
+theorem IpNativeEvolvedInv.age_step {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (t : Nat)
     (after : q.aged ≤ t) (by_now : t ≤ s.host.now.val) :
     ∃ keep4 keep6 qa,
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.age t keep4 keep6) qa ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s qa ∧
+      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s qa ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths },
                     aged := t } := by
   obtain ⟨entries4, view4, cache4, floor4, times4⟩ := h.pmtu4
@@ -50,7 +50,7 @@ theorem IpNativeEvolvedInv.age_step {c e4 e6 r4 r6 g4 g6 s q}
              paths := { q.paths with paths := q.paths.paths.filter keep6 }
              aged := t }
   have floor6 : 300000 ≤ s.host.config.path_mtu_expiry_ms.2.val := by
-    have := h.expiry6Min; rw [← h.cfgEq] at this; exact this
+    have := h.expiry6Min; rw [← h.expiryEq] at this; exact this
   have hAged : Whole.Aged q t keep4 keep6 qa :=
     ⟨fun i hdrop hsome => IpLayerPmtu.keep4At_dropped cache4 times4 i hdrop hsome,
      fun e he hdrop => IpLayerPmtu.keep6At_dropped floor6 _ 0 e (paths6 ▸ he) hdrop, rfl⟩
@@ -87,7 +87,7 @@ theorem ipNativePreparedFrameFits_of_mtu_le_1280
     IpNativePreparedFrameFits c₀ e4₀ g4 g6 six₀ ctor s l h := by
   intro c e4 e6 r4 r6 state related frame rest queue _
   have bound := (related.inv.owedWire frame (by rw [queue]; exact List.mem_cons_self)).1
-  have mtu : c.mtu.val ≤ 1280 := by rwa [related.inv.cfgEq] at small
+  have mtu : c.mtu.val ≤ 1280 := by rwa [related.inv.mtuEq] at small
   have fits := related.inv.paths.fitsCurrentLink6 (q := state.q) (k := Whole.key6 frame.bytes) rfl
     (le_min bound (bound.trans mtu)) related.inv.pmax.mtu6_floor related.inv.pmax.mtu6_le
   rw [show state.hostConfig c₀ = hostOf c e4 e6 state.groups4 state.groups6 by

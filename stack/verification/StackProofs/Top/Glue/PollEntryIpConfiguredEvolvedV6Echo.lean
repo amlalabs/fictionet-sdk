@@ -40,13 +40,14 @@ structure V6EchoEvolvedAnswered
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64) (p : Slice U8) (at_ : Usize)
     (hadFrag : Bool) (h' : IpHostV6E R MB) (act : Icmp6Action)
     (owe : List StackBoundary.Frame) (sg6 : Option U128)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)
+    (times : IpTimes := .steady c) : Prop where
   route_ok : ∀ gw, sg6 = some gw → ∃ dst6,
     LongestPrefixRoute6 (r6.map toSpecRoute6) dst6 s.host.now.val (some gw.bv)
   answer : Answer6 (q.cfg6 (hostConfigWithStatic wide none sg6)) ipChoices now.val
     q.paths q.sent6 q.sent6Frag (wire p.val) at_.val act owe q.sent6Frag q.paths hadFrag q.pmtu6Slots
   owe_shape : ((owe = [] ∧ ∀ pr msg, act ≠ .toUpperLayer pr msg) ∨ ∃ f, owe = [f] ∧ act = .reply f.bytes)
-  inv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+  inv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
 
 /-- Full postcondition of `v6.echo` on `IpEvolvedInv`. -/
 structure V6EchoEvolvedPost
@@ -55,22 +56,23 @@ structure V6EchoEvolvedPost
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (hadFrag : Bool) (h' : IpHostV6E R MB)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Prop where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)
+    (times : IpTimes := .steady c) : Prop where
   echo_ok : v6.echo (StackEffect.Tx.ipMem R MB) s.host h at_ req p = ok h'
   core : HostSameCore s.host h'
   routes4 : h'.routes4 = s.host.routes4
   routes6 : h'.routes6 = s.host.routes6
   last6_until : h'.last6_until = s.host.last6_until
   limit : h'.limit = s.host.limit
-  outcome : ((∃ act owe sg6, V6EchoEvolvedAnswered c e4 e6 r4 r6 g4 g6 s q now p at_ hadFrag h' act owe sg6 wide) ∨
-       (IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val))
+  outcome : ((∃ act owe sg6, V6EchoEvolvedAnswered (times := times) c e4 e6 r4 r6 g4 g6 s q now p at_ hadFrag h' act owe sg6 wide) ∨
+       (IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧ s.host.icmp.len.val = s.host.icmp.count.val))
 
-theorem v6_echo_taking
+theorem v6_echo_taking {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     {taken : TakenAddress} (router : taken.v6.isSome = true → e6 ≠ [])
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
@@ -85,7 +87,7 @@ theorem v6_echo_taking
       some (.echoRequest 0 (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
         ((slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).drop 8)))
     (hadFrag : Bool) :
-    ∃ h', V6EchoEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h'
+    ∃ h', V6EchoEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h'
       (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) := by
   let mem := StackEffect.Tx.ipMem R MB
   let m := slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)
@@ -410,11 +412,11 @@ theorem v6_echo_taking
           owe_shape := Or.inr ⟨f, rfl, rfl⟩, inv := hinv' }⟩ }⟩
 
 /-- The same with nothing taken in. -/
-theorem v6_echo_evolved
+theorem v6_echo_evolved {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (req : fictionet_proto_ip.icmp.Echo) (p : Slice U8)
     (h40 : 40 ≤ p.length) (h40_at : 40 ≤ at_.val)
@@ -429,8 +431,8 @@ theorem v6_echo_evolved
       some (.echoRequest 0 (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
         ((slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).drop 8)))
     (hadFrag : Bool) :
-    ∃ h', V6EchoEvolvedPost c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h' := by
-  have law := @v6_echo_taking R MB c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
+    ∃ h', V6EchoEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h' := by
+  have law := @v6_echo_taking R MB times c e4 e6 r4 r6 g4 g6 s q now {} (fun none => by cases none)
   simp only [hostConfigTaking_none] at law
   exact law hinv aged h at_ req p h40 h40_at hle hend_le hend32 hlim hsrc hdst haddr hmd_f hno_err
     hmean hadFrag

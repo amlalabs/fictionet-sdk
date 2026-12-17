@@ -23,7 +23,7 @@ structure UnifiedV6ArrivalPrelude
     (six₀ : Whole.Six) (s : StackDriven.IpState R MB) (l : List IpNativeRoutedEv)
     (st : IpEvolvedState) (now : U64) (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
     (pre : List IpNativeRoutedEv) : Prop where
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1
+  inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1
   reasm : q1.reasm = st.q.reasm
   routes : q1.paths.routes = st.q.paths.routes
   redirect : redirOf s1.host = redirOf s.host
@@ -63,7 +63,7 @@ theorem IpNativeUnifiedAt.v6_arrival_prelude
     native_v6_arrival_clock_prelude_routed now atSt.inv.shadowRouted atSt.aged (Or.inr admittedNow)
   let st1 := { st with q := q1 }
   have configAt {q' : Whole.State} {s' : StackDriven.IpState R MB}
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
+      (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
       ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]
@@ -134,7 +134,7 @@ theorem IpNativeUnifiedAt.arrive_routed_shadow_onTime
     (actual : (ipTakes R MB).arrive (withShadowSix s e6) now (.Packet packet) = ok (a, s'))
     (runs : Machines.Rfc.Runs (· = { st with q := withShadowQSix st.q s.host.six e6 }) (IpNativeRoutedStep c₀) es { st with q := q' })
     (preserves : ∀ e ∈ es, e.PreservesSix)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
+    (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q')
     (redir : redirOf s'.host = redirOf s.host)
     (routes : q'.paths.routes = st.q.paths.routes) (reasm : q'.reasm = st.q.reasm)
     (below : es.flatMap (ipNativeRoutedBelow c₀) = tookBelow RfcFormIpReading.ipReading h xs)

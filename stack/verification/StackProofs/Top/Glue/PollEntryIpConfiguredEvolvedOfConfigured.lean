@@ -20,12 +20,12 @@ theorem IpEvolvedInv.of_configuredInv
     (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
     (hrc : IpConfiguredRouteCache c e6 r4 r6 s) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
+  memLaws := h.memLaws; within := IpTimes.within_steady _; stored := h.cfgEq; cfgOk := h.cfgOk; pmax := h.pmax
   addr4 := h.addr4; addr6 := h.addr6
   groups4Len := h.groups4Len; groups4Take := h.groups4Take
   groups6Len := h.groups6Len; groups6Take := h.groups6Take
   last4 := h.last4; last4Redir := h.last4Redir; redirGateway := h.redirGateway
-  routeCache := hrc; reasm := h.reasm; owed := h.owed
+  routeCache := hrc; slots := .ofConfigured h.reasm; owed := h.owed
   icmpCountHalf := h.icmpCountHalf; icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
   owedWire := h.owedWire; limit := h.limit; limit4 := h.limit4
   limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax

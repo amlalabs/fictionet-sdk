@@ -107,7 +107,7 @@ private theorem ip_expire_loop_evolved
           | V6 =>
             obtain ⟨h1, r1, owe, _, hend⟩ := end_slot6_evolved s q hinv (reasmV6Inv_stored hinv6) atIdx eff
               heff_ge heff_lt hlt ss bs hexp_post.slots_ref hexp_post.memory_ref hvl hsl_act hver r_ent
-              hentry.mem hto hreasm hentry.slot_matches (hunf _ hentry.mem) hexp_r
+              hentry.mem ⟨fun k _ _ => hto k, fun _ _ _ => rfl⟩ hreasm hentry.slot_matches (hunf _ hentry.mem) hexp_r
             have hicmp_le : s.host.icmp.len.val ≤ h1.icmp.len.val := by
               have h1l := hend.inv.owed.frames_len; have h0l := hinv.owed.frames_len
               cases owe <;> simp [Whole.State.owe] at h1l <;> omega

@@ -49,14 +49,14 @@ theorem ipNativeUnifiedRel_want_of_header
     change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok hd
     rw [host_header_for_sixLim]; exact rawHeader
   obtain ⟨sSh', wantedSh, frame⟩ :=
-    ip_want_of_header (e4 := e4) (e6 := e6) (g4 := st.groups4) (g6 := st.groups6) (q := withShadowQSix st.q s.host.six e6)
-      now rq atSt.inv.shadowRouted.cfgEq atSt.inv.shadowRouted.nowBelowMax
+    ip_want_of_header_within (q := withShadowQSix st.q s.host.six e6)
+      now rq atSt.inv.shadowRouted.nowBelowMax
       atSt.inv.shadowRouted.ident4Clock atSt.inv.shadowRouted.ident4Deadline
       atSt.inv.shadowRouted.pmtu4 ⟨_, rawHeaderSh⟩
   obtain ⟨s', wanted, hSix', hLim', hShEq'⟩ :=
     sixLim_transport_state (f := fun s0 => (ipTakes R MB).LayerInst.want s0 now rq)
       (fun s0 x lim => ip_layer_want_sixLim (ipMem R MB) s0 now rq x lim) wantedSh
-  have hInvSh' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sSh' (withShadowQSix st.q s.host.six e6) := by
+  have hInvSh' : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sSh' (withShadowQSix st.q s.host.six e6) := by
     rcases frame with rfl | ⟨wake, deadline, bound, updated⟩
     · exact atSt.inv.shadowRouted
     · rw [updated]
@@ -75,7 +75,7 @@ theorem ipNativeUnifiedRel_want_of_header
     rcases frame with rfl | ⟨_, _, _, updated⟩
     · exact h1
     · rw [updated] at h1; exact h1
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' st.q :=
+  have hInvUni' : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' st.q :=
     atSt.inv.of_shadowStep (qSh' := withShadowQSix st.q s.host.six e6) hSix' hLim' rfl (hShEq'.symm ▸ hInvSh')
   exact ⟨s', [], wanted, hSix', by
       rw [List.append_nil]
@@ -205,7 +205,7 @@ theorem ipNativeUnifiedRel_prepared_emit
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
         unified_forall₂_snoc related.kept.down hdown
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' after.q :=
+  have hInvUni' : IpNativeUnifiedInv (times := state.times) c e4 e6 r4 r6 state.groups4 state.groups6 s' after.q :=
     related.inv.of_shadowStep (s' := s') (qSh' := afterSh.q) rfl rfl (hSix2.trans hSix1) (hShMatch.symm ▸ invSh')
   have hMtu : c.mtu = c₀.mtu := by rw [related.cfgBase]
   refine ⟨s', out', [ev, ageEvent], ran, rfl, ⟨c, e4, e6, r4, r6, after, ?_⟩, hAt, ?_⟩
@@ -219,7 +219,7 @@ theorem ipNativeUnifiedRel_prepared_emit
       routes4Eq := by show afterSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
       routes6Eq := by show afterSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
       runs := hRuns
-      inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 afterSh.groups4 afterSh.groups6 s' after.q
+      inv := by show IpNativeUnifiedInv (times := afterSh.times) c e4 e6 r4 r6 afterSh.groups4 afterSh.groups6 s' after.q
                 rw [hShape]; exact hInvUni'
       noStale4 := related.noStale4.imp id (fun hns e hm hv4 => hns e (hRoutesSh' ▸ hm) hv4)
       clean6 := related.clean6.of_same_routes hRoutesSh'
@@ -293,7 +293,7 @@ theorem ipNativeUnifiedRel_prepared_unsent
     · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
         List.filterMap_nil, r, ipNativeRoutedRfc, Machines.Rfc.ofSteps, ipNativeRoutedDown,
         ipEvolvedDown, ev, List.flatMap_append] using unified_forall₂_snoc related.kept.down hreq
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 state.groups4 state.groups6 s' next.q :=
+  have hInvUni' : IpNativeUnifiedInv (times := state.times) c e4 e6 r4 r6 state.groups4 state.groups6 s' next.q :=
     related.inv.of_shadowStep (s' := s') (qSh' := nextSh.q) hSix' hLim' hSixStep (hShEq'.symm ▸ invSh')
   have hNowEq : s'.host.now = s.host.now := (congrArg (·.host.now) hShEq').trans hNow'
   have hRedirEq : redirOf s'.host = redirOf s.host := by
@@ -318,7 +318,7 @@ theorem ipNativeUnifiedRel_prepared_unsent
     routes4Eq := by show nextSh.routes4 = r4; rw [hShape]; exact related.routes4Eq
     routes6Eq := by show nextSh.routes6 = r6; rw [hShape]; exact related.routes6Eq
     runs := hRuns
-    inv := by show IpNativeUnifiedInv c e4 e6 r4 r6 nextSh.groups4 nextSh.groups6 s' next.q
+    inv := by show IpNativeUnifiedInv (times := nextSh.times) c e4 e6 r4 r6 nextSh.groups4 nextSh.groups6 s' next.q
               rw [hShape]; exact hInvUni'
     noStale4 := related.noStale4.imp id (fun hns e hm hv4 => by
       rw [hRedirEq]; exact hns e (hRoutes' ▸ hm) hv4)

@@ -259,27 +259,27 @@ theorem v6_timed_out_eq_host_of_v6_len_zero
 /-- Update `s.reasm` and `q.reasm` inside `IpNativeEvolvedInv` when `count`,
 `data_max`, and `holding` are preserved and every surviving entry keeps `sound`
 and `v4Live`. -/
-theorem IpNativeEvolvedInv.with_reasm_eq
+theorem IpNativeEvolvedInv.with_reasm_eq {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    {rCfg : HostConfig}
-    (hto : ∀ k, timeout rCfg k = timeout (hostOf c e4 e6 g4 g6) k)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    {rCfg : HostConfig} {life : Key → Nat}
     (r1 : IpReasmLowV6 R MB) (qr1 : List (Key × Reassembly))
-    (hrinv : ReasmInv (ipMem R MB) rCfg r1 qr1)
+    (hto : ∀ k r, (k, r) ∈ qr1 → life k = times.life k r.first)
+    (hrinv : ReasmInv (life := life) (ipMem R MB) rCfg r1 qr1)
     (hcnt : r1.count = s.reasm.count) (hdm : r1.data_max = s.reasm.data_max)
     (hhold : r1.holding = s.reasm.holding)
     (hsound : ∀ k r, (k, r) ∈ qr1 → IpLayerRuns.Sound r)
     (hv4 : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ qr1 → r.abandoned = false) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } where
-  memLaws := hinv.memLaws; cfgEq := hinv.cfgEq; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } where
+  memLaws := hinv.memLaws; within := hinv.within; stored := hinv.stored; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
   addr4 := hinv.addr4; addr6 := hinv.addr6
   groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take
   groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
   last4 := hinv.last4; last4Redir := hinv.last4Redir; redirGateway := hinv.redirGateway
   routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-  reasm := ⟨rCfg, hto, hrinv⟩
+  slots := ⟨rCfg, life, hto, hrinv⟩
   owed := hinv.owed; icmpCountHalf := hinv.icmpCountHalf
   icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax
   owedWire := hinv.owedWire; limit := hinv.limit; limit4 := hinv.limit4

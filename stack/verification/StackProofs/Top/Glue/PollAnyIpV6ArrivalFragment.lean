@@ -23,7 +23,7 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : L
   {s : StackDriven.IpState R MB} {q : Whole.State}
 
 /-- A fragment that the wider host accepts goes on to gathering. -/
-theorem native_v6_arrive_gathers (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem native_v6_arrive_gathers {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
     (decode : fictionet_proto_ip.ipv6.decode

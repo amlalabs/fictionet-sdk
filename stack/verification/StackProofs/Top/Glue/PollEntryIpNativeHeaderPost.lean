@@ -59,7 +59,8 @@ structure IpNativeHeaderPost
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (rq : IpSend U32 Unit)
-    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
+    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal)
+    (times : IpTimes := .steady c) : Prop where
   header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
   layer_header_eq : (ipLayer R MB).header s rq = ok (o, s)
   now : ∀ hd, o = .Now hd →
@@ -105,7 +106,7 @@ structure IpNativeHeaderPost
                  ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩) ∧
              Last6Fresh r6 s' ∧
              q'.sent6 = q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))]) ∧
-        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
+        IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool),
       ∃ g, Machines.Calls.headerRefusal (ipLayer R MB) s hd.len selected f = ok g ∧
         sendRefusalOf g = sendRefusalOf f)
@@ -127,7 +128,8 @@ structure IpNativeHeaderRfcPost
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (rq : IpSend U32 Unit)
-    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
+    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal)
+    (times : IpTimes := .steady c) : Prop where
   header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
   now : ∀ hd, o = .Now hd →
     hd.len.val ≤ c.mtu.val ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
@@ -148,7 +150,7 @@ structure IpNativeHeaderRfcPost
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
         s'.host.now.val = t ∧
         q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
-        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
+        IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧ ¬ e.Reconfig ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧

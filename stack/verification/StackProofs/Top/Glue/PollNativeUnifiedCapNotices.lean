@@ -32,14 +32,14 @@ theorem routes6Clean_strip6 (r6 : List routes.Route6) (paths : HostPaths) :
 
 /-- Native `Host.link_parameters` on the unified invariant: it changes the IPv6
 link MTU and the IPv6 payload limit, and nothing else. -/
-theorem IpNativeUnifiedInv.link_parameters {c e4 e6 r4 r6 g4 g6 s q}
-    (inv : IpNativeUnifiedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeUnifiedInv.link_parameters {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (inv : IpNativeUnifiedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (p : fictionet_interface_packets.LinkParameters) :
     ∃ host, Host.link_parameters (ipMem R MB) s.host p = ok host ∧
       host.now = s.host.now ∧ host.six = s.host.six ∧ redirOf host = redirOf s.host ∧
-      IpNativeUnifiedInv c e4 e6 r4 r6 g4 g6 { s with host := host }
+      IpNativeUnifiedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host }
         { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p) } := by
-  have cfgEq : s.host.config = c := inv.shadowRouted.cfgEq
+  have cfgEq : s.host.config.mtu = c.mtu := inv.shadowRouted.mtuEq
   obtain ⟨lo, hi⟩ := nativeConfigOk_mtu4_ge_68 inv.shadowRouted.cfgOk
   obtain ⟨host, run, fields⟩ := host_link_parameters_spec_ge_68 (ipMem R MB) s.host p
     (by rw [cfgEq]; exact lo) (by rw [cfgEq]; exact hi)
@@ -75,8 +75,8 @@ theorem IpNativeUnifiedInv.link_parameters {c e4 e6 r4 r6 g4 g6 s q}
 assigned ones cut at the native capacity; IPv6 route cache entries go, and the
 owed ICMPv6 frames are checked against the new addresses. The IPv4 Redirect and
 the static routes stay. -/
-theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
-    (inv : IpNativeUnifiedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeUnifiedInv.reconfig_static {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (inv : IpNativeUnifiedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (six1 : Configured6) (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
     (hMtuOk : installedAssigned6 s six1 ≠ [] → 1280 ≤ c.mtu.val)
     (v : Whole.Six) (hconf : v.configured = configuredOf six1)
@@ -85,7 +85,7 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
     (post : Apply6StaticTruncPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
     let e6' := installedAssigned6 s six1
     redirOf s'.host = redirOf s.host ∧ assignedFrom s'.host.six 0 = assignedFrom six1 0 ∧
-    IpNativeUnifiedInv { c with gateway6 := gatewayOf six1 } e4 e6' r4 r6 g4 g6 s'
+    IpNativeUnifiedInv (times := times) { c with gateway6 := gatewayOf six1 } e4 e6' r4 r6 g4 g6 s'
       { q with
         six := { v with held := v.assigned.take (stackV6Cap s) }
         paths := strip6 q.paths
@@ -130,16 +130,14 @@ theorem IpNativeUnifiedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
   refine ⟨rfl, rfl, ?_⟩
   exact
     { shadowRouted := { old with
-        cfgEq := by
+        within := ⟨old.within.least, old.within.greatest, old.within.life6⟩, stored := by
           show { s.host.config with gateway6 := gatewayOf six1 } = _
-          rw [show s.host.config = c from old.cfgEq]
+          rw [show s.host.config = { c with reassembly_timeout_ms := times.stored } from old.stored]
         cfgOk := hCfgOk'
         pmax := { old.pmax with }
         addr6 := ⟨s6', hRef6, hLe6, hTake6⟩
         routeCache := ⟨old.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
-        reasm := by
-          obtain ⟨rCfg, hTo, hR⟩ := old.reasm
-          exact ⟨rCfg, fun k => by rw [hTo]; cases k <;> rfl, hR⟩
+        slots := old.slots
         owed := howes
         icmpCountHalf := by
           show I.count.val + I.count.val ≤ Usize.max; rw [hcount]; exact old.icmpCountHalf
@@ -188,7 +186,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
     {c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st now b}
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (s1 : StackDriven.IpState R MB) (q1 : Whole.State)
-    (inv1 : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1)
+    (inv1 : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1)
     (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = st.q.aged) (hreasm1 : q1.reasm = st.q.reasm)
     (hredir1 : redirOf s1.host = redirOf s.host) (hpaths1 : q1.paths = st.q.paths)
     (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
@@ -212,7 +210,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives
   obtain ⟨hRedir2, hAss2, inv2⟩ :=
     inv1.reconfig_static six1 haddr hlen hMtuOk v hconf hvgw hvrt (callNow now) post
   rw [post.recheck_view (c₀ := c₀) (st := st)
-    ((congrArg Config.any_ip inv1.shadowRouted.cfgEq).trans (congrArg Config.any_ip atSt.cfgBase))
+    ((congrArg Config.any_ip inv1.shadowRouted.stored).trans (congrArg Config.any_ip atSt.cfgBase))
     atSt.routes6Eq.symm (by rw [hnow1]; exact atSt.aged.symm)] at inv2
   obtain ⟨s3, hlower, hhost, inv3⟩ := inv2.lower_progress
   have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2

@@ -18,12 +18,12 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-theorem firstHop6_provisional_of_routed
+theorem firstHop6_provisional_of_routed {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {selected : Option U128}
     {src : List UInt8} {dst hop : U128} {tos : Nat}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (native : hop6Of (selected.getD c.gateway6) e6 dst = some hop) :
     FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
       (staticRoutePathView q.paths (redirOf s.host) true) ⟨true, src, natBytes 16 dst.val, tos⟩
@@ -53,12 +53,12 @@ theorem firstHop6_provisional_of_routed
 
 /-- The actual IPv6 wrap gives the typed selected-route event with unchanged
 persistent routes, an exact wire slice and the refreshed native readbacks. -/
-theorem ipNativeRoutedInv_wrap6_of_header
+theorem ipNativeRoutedInv_wrap6_of_header {times : IpTimes}
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st)
     (hFresh : Last6Fresh r6 s)
@@ -76,7 +76,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       Last6Fresh r6 s' ∧ redirOf s'.host = redirOf s.host ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after ∧
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' after ∧
       IpNativeRoutedStep c₀ st ev { st with q := after } := by
   set dst := core.num.U128.from_be_bytes da
   obtain ⟨sa, nh, args, hLenEq, hBytes40, hTos, hNextHop, hConf, hFit, hPay65⟩ :=
@@ -92,7 +92,7 @@ theorem ipNativeRoutedInv_wrap6_of_header
     ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let after : Whole.State :=
     { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
-  have hInvAfter : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after :=
+  have hInvAfter : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' after :=
     { hInv' with pmax := hInv'.pmax.frame rfl rfl rfl }
   have hFrameEq : frame = ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩ := by
     simp only [frame, hNextHop, hTos, (addrOf_v6 nh).2]

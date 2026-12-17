@@ -136,7 +136,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig
       sSh'.host.now = eff ∧
       Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices qaSh
         (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)) qSh' ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sSh' qSh' ∧
+      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sSh' qSh' ∧
       qSh'.paths.routes = qaSh.paths.routes ∧ qSh'.reasm = qaSh.reasm ∧ qSh'.aged = qaSh.aged ∧
       redirOf sSh'.host = redirOf sSh.host := by
     cases hdest : t.destination with
@@ -171,7 +171,7 @@ theorem ipNativeUnifiedRel_call_pathTooBig
   have hRunsInit' : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ [eva, evp]) { st with q := q' } :=
     runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩)
       hRunsP
-  have hInvUni' : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
+  have hInvUni' : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
     atSt.inv.of_shadowStep hSix' hLim' (hQpSix.trans hQaSix) (hShEq'.symm ▸ hInvSh')
   have hRoutesEq : q'.paths.routes = st.q.paths.routes := by
     show qSh'.paths.routes = st.q.paths.routes

@@ -23,11 +23,11 @@ section NativeArrivalLowMtuV6Gather
 variable {R MB : Usize}
 
 /-- Low-MTU (`c.mtu.val < 576`) `v6.gather` directly on `IpNativeEvolvedInv`. -/
-theorem v6_gather_native_of_lt_576
+theorem v6_gather_native_of_lt_576 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 576)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
@@ -39,7 +39,7 @@ theorem v6_gather_native_of_lt_576
     (h40 : 40 ≤ p.length) (hv6 : v6Version (wire p.val) = 6)
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
     (hsrc : h.source.val = v6Src (wire p.val)) (hdst : h.destination.val = v6Dst (wire p.val)) :
-    ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' := by
+    ∃ a s', V6GatherNativePost (times := times) c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' := by
   let mem := ipMem R MB
   have hdfp := decode_fragment_props c e4 e6 g4 g6 p h at_f hdec htail
   have h40_atf := hdfp.at_ge_40; have hatf8_le := hdfp.header_fits; have hend_le := hdfp.end_le
@@ -55,7 +55,7 @@ theorem v6_gather_native_of_lt_576
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' (.recv6 (wire p.val) (IpLayerV4.castOf cast != .unicast) .none) q' :=
     fun q' => ⟨Or.inl ⟨fun ⟨pr, pos, hacc, _⟩ => hnot_acc pr pos hacc, fun ⟨pos, hacc⟩ => hnot_acc 58 pos hacc⟩, rfl⟩
   have hdrop0 : v6.gather mem s now cast p h at_f = ok (.Done, s) →
-      ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' := fun hrun =>
+      ∃ a s', V6GatherNativePost (times := times) c e4 e6 r4 r6 g4 g6 s q now t cast p h at_f a s' := fun hrun =>
     ⟨.Done, s, {
       gather_ok := hrun
       arrival := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, Or.inl ⟨rfl, rfl, hstep_drop_all q⟩⟩ }⟩
@@ -143,7 +143,7 @@ theorem v6_gather_native_of_lt_576
     have heff_val : eff.val = t := by rw [ht]; dsimp only [eff]; split_ifs with hgt <;> scalar_tac
     have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val, ht]; exact Nat.le_max_right _ _
     have heff_lt : eff.val < U64.max := by rw [heff_val]; exact ht_lt
-    obtain ⟨_, _, hrm_o⟩ := hinv.reasm
+    obtain ⟨_, _, _, hrm_o⟩ := hinv.slots
     have hdm_b := hrm_o.wf.dataMaxBound
     obtain ⟨endU, hend_op, hend_val⟩ := ok_of_spec
       (UScalar.add_spec (x := startU) (y := Slice.len data) (by rw [UScalar.max_USize_eq]; show startU.val + data.length ≤ _; omega))
@@ -176,13 +176,14 @@ theorem v6_gather_native_of_lt_576
       · exact Or.inl h
       · exact Or.inr ⟨keyOf key, h1, h2, h3⟩
     have fin : (∃ a s', v6.gather mem s_o now cast p h at_f = ok (a, s') ∧
-          FragBody6Native c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s') →
-        ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' :=
+          FragBody6Native (times := times) c e4 e6 r4 r6 g4 g6 t eff cast p at_f h.field.val s q a s') →
+        ∃ a s', V6GatherNativePost (times := times) c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' :=
       fun ⟨a, s', hr, body⟩ => ⟨a, s', {
         gather_ok := hr
         arrival := ⟨s, q, pre, hpre_ok, hinv, hinv6, body⟩ }⟩
-    obtain ⟨rCfg, hto_r, hrm⟩ := hinv.reasm
-    have hto_r_key : timeout rCfg (keyOf key) = v6.REASSEMBLY_MS.val := (hto_r _).trans hto_eq
+    obtain ⟨rCfg, life, hto_r, hrm⟩ := hinv.slots.reads hinv.within
+    have hto_r_key : life (keyOf key) = v6.REASSEMBLY_MS.val :=
+      (hto_r.timeout6 ⟨_, _, _, hkey_eq⟩ (hostOf c e4 e6 g4 g6)).trans hto_eq
     obtain ⟨atIdx, r0, hslot_post⟩ :=
       v4_slot_for_spec mem rCfg s.reasm q.reasm key eff v6.REASSEMBLY_MS
         hrm hcanon hinv.holdNone hdm_pos hto_r_key
@@ -290,17 +291,17 @@ theorem v6_gather_native_of_lt_576
           (∀ i (hi : i < ssc.val.length), i ≠ atIdx.val → ssc.val[i]'hi = ss0.val[i]'(Nat.lt_of_lt_of_eq hi hsscl)) →
           (∀ (h_1 : atIdx.val < ssc.val.length),
             (ssc.val[atIdx.val]'h_1).phase.isActive = true ∧ (ssc.val[atIdx.val]'h_1).deadline = (ss0.val[atIdx.val]'hvl0).deadline ∧
-            (ssc.val[atIdx.val]'h_1).key = key ∧ SlotMatches rCfg r0.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'h_1) k r_next) →
+            (ssc.val[atIdx.val]'h_1).key = key ∧ SlotMatches (life := life) rCfg r0.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'h_1) k r_next) →
           (∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos → pos < slotBase r0.data_max.val (j + 1) →
             bsc.val[pos]? = bs0.val[pos]?) →
-          ReasmInv mem rCfg r_cur (qrRest ++ [(k, r_next)]) := fun r_cur ssc bsc hwf hc hd he hssc hbsc hsscl hbscl hos hatc hob =>
+          ReasmInv (life := life) mem rCfg r_cur (qrRest ++ [(k, r_next)]) := fun r_cur ssc bsc hwf hc hd he hssc hbsc hsscl hbscl hos hatc hob =>
         v6_gather_reasm_inv_cfg rCfg atIdx r0 r_cur qr0 qrRest key k r_next ss0 ssc bs0 bsc hat_lt0 hrinv0 hss0 hbs0
           hvl0 hgath0 hkey0 hcanon hkey_eq hmem_rest_iff hkr hqr1_pw hwf hc hd he hssc hbsc hsscl hbscl hos hatc hob
       have hdrop_fin : ∀ (r_d : IpReasmLowV6 R MB)
-          (hinv_d : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_d } { q with reasm := qrRest })
+          (hinv_d : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_eff, reasm := r_d } { q with reasm := qrRest })
           (hrun_d : v6.gather mem s_o now cast p h at_f = ok (.Done, { s with host := host_eff, reasm := r_d }))
           (hdrop_ev : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm6 k) { q with reasm := qrRest }),
-          ∃ a s', V6GatherNativePost c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := fun r_d hinv_d hrun_d hdrop_ev => by
+          ∃ a s', V6GatherNativePost (times := times) c e4 e6 r4 r6 g4 g6 s_o q_o now t cast p h at_f a s' := fun r_d hinv_d hrun_d hdrop_ev => by
         obtain ⟨ev1, q1x, hev1, hstep1x, hlift⟩ := hstep1_drop
         exact fin ⟨.Done, { s with host := host_eff, reasm := r_d }, hrun_d,
           Or.inr (Or.inl ⟨rfl, rfl, heff_val, q1x, ev1, hev1, hstep1x,

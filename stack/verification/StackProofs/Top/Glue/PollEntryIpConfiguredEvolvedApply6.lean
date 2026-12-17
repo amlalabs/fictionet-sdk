@@ -98,7 +98,7 @@ theorem ipEvolvedInv_reconfig_static
     { configured := hconf, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
       gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 }
   exact {
-    memLaws := hinv.memLaws, cfgEq := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]
+    memLaws := hinv.memLaws, within := IpTimes.within_steady _, stored := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]; rfl
     cfgOk := hCfgOk'
     pmax :=
       { payload4 := hinv.pmax.payload4
@@ -111,9 +111,7 @@ theorem ipEvolvedInv_reconfig_static
     groups6Len := hinv.groups6Len, groups6Take := hinv.groups6Take
     last4 := hinv.last4, last4Redir := hinv.last4Redir, redirGateway := hinv.redirGateway
     routeCache := ⟨hinv.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
-    reasm := by
-      obtain ⟨rCfg, hTo, hR⟩ := hinv.reasm
-      exact ⟨rCfg, fun k => by rw [hTo]; cases k <;> rfl, hR⟩
+    slots := hinv.slots
     owed := howes, icmpCountHalf := by rw [hcount]; exact hinv.icmpCountHalf
     icmpSizeMtu := by rw [hsize]; exact hinv.icmpSizeMtu
     icmpSizeMax := by rw [hsize]; exact hinv.icmpSizeMax

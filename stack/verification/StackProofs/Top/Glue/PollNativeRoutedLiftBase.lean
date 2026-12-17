@@ -7,6 +7,8 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
 import StackProofs.Top.Glue.PollIpv4StaticCacheObligations
 import StackProofs.Top.Glue.PollIpv6StaticCacheObligations
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
+import StackProofs.Top.Glue.PollEntryIpTimeoutRuns
+import StackProofs.Top.Glue.PollNativeIpTimeoutSet
 
 /-! Base routed-Redirect invariant lift on `IpNativeRoutedInv`:
 1. `ConfiguredPaths` counterparts for static-route path isolation, Redirect
@@ -156,35 +158,48 @@ where legacy `IpNativeEvolvedStep` cannot admit the native behavior:
 * `.routedRedirect4`: whole-datagram (`k = none`) or reassembled (`k = some k0`)
   IPv4 Redirect delivery over `hostConfigWithStatic`, admitting zero/broadcast
   default routers and nonempty owed-frame eviction rerouting across distinct static
-  routes. `taken` names the addresses it counts though the host only takes them in. -/
+  routes. `taken` names the addresses it counts though the host only takes them in;
+* `.timed`: the reassembly timeout is set, or a reassembly goes by the older one it was
+  opened under. -/
 inductive IpNativeRoutedEv : Type where
   | evolved (ev : IpEvolvedEv)
   | orderedExpire4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
   | routedRedirect4 (now : Nat) (k : Option Key) (p : List UInt8)
       (link : StackBoundary.LinkCast) (act : Icmp4Action) (sg : Option U32) (taken : RedirectTaking := {})
+  | timed (ev : IpTimedEv)
+
+/-- What a timed event reads and makes is what the same event of the evolved rule does. -/
+def IpTimedEv.plain : IpTimedEv → Option IpEvolvedEv
+  | .own ev lookup address sg4 sg6 => some (.taken ev lookup address sg4 sg6)
+  | .set _ | .closed _ => none
 
 def ipNativeRoutedBelow (c₀ : Config) : IpNativeRoutedEv → List Whole.Below
   | .evolved ev => ipEvolvedBelow c₀ ev
   | .orderedExpire4 .. => []
   | .routedRedirect4 _ none p link _ _ _ => [.input (.ipv4 p link)]
   | .routedRedirect4 _ (some _) _ _ _ _ _ => []
+  | .timed ev => ev.plain.elim [] (ipEvolvedBelow c₀)
 
 def ipNativeRoutedAbove (c₀ : Config) : IpNativeRoutedEv → List Whole.FromTransport
   | .evolved ev => ipEvolvedAbove c₀ ev
   | .orderedExpire4 .. | .routedRedirect4 .. => []
+  | .timed ev => ev.plain.elim [] (ipEvolvedAbove c₀)
 
 def ipNativeRoutedUp (c₀ : Config) : IpNativeRoutedEv → List Whole.Up
   | .evolved ev => ipEvolvedUp c₀ ev
   | .orderedExpire4 .. | .routedRedirect4 .. => []
+  | .timed ev => ev.plain.elim [] (ipEvolvedUp c₀)
 
 def ipNativeRoutedDown (c₀ : Config) : IpNativeRoutedEv → List Whole.Down
   | .evolved ev => ipEvolvedDown c₀ ev
   | .orderedExpire4 .. | .routedRedirect4 .. => []
+  | .timed ev => ev.plain.elim [] (ipEvolvedDown c₀)
 
 def ipNativeRoutedTime (c₀ : Config) : IpNativeRoutedEv → Option Nat
   | .evolved ev => ipEvolvedTime c₀ ev
   | .orderedExpire4 now _ _ => some now
   | .routedRedirect4 now .. => some now
+  | .timed ev => ev.plain.bind (ipEvolvedTime c₀)
 
 /-- Exact operative transition relation for routed native IP states.
 Reuses `IpNativeEvolvedStep` verbatim on every `.evolved` event. -/
@@ -194,7 +209,7 @@ def IpNativeRoutedStep (c₀ : Config)
   | .orderedExpire4 now k owe, st' =>
       let cfg := st.hostConfig c₀
       ∃ r, (k, r) ∈ st.q.reasm ∧ (∃ s d p i, k = .v4 s d p i) ∧
-        r.first + evolvedTimeout (st.settings c₀) k ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
+        r.first + st.lifetime k r.first ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧
         ((owe = [] ∧ (r.zero = none ∨ r.abandoned = true ∨ st.q.ring ≤ st.q.owed.length ∨
             ∃ z, r.zero = some z ∧ (cfg.local4 (destination4 z.header) = false ∨
               Expire4NativeSilence c₀ z ∨
@@ -237,6 +252,19 @@ def IpNativeRoutedStep (c₀ : Config)
           paths := paths', owed := owed'
           reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
+  | .timed (.set ms), st' => st' = st.setTimeout ms
+  | .timed (.closed k), st' => (∀ r, (k, r) ∉ st.q.reasm) ∧ st' = st.forgetTimeout k
+  | .timed (.own ev lookup address sg4 sg6), st' =>
+      (∃ k, timedKey4 ev = some k) ∧
+      (lookup.val = st.q.aged ∨ ipEvolvedTime c₀ (.normal ev) = some lookup.val) ∧
+      st.Taking c₀ lookup address (arrivingDatagram ev) ∧
+      (∀ gw, sg4 = some gw → ∃ dst4,
+        LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst4 lookup.val (some gw.bv)) ∧
+      (∀ gw, sg6 = some gw → ∃ dst6,
+        LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst6 lookup.val (some gw.bv)) ∧
+      ∃ q', TakenStep (hostConfigTaking (hostConfigWithStatic (st.hostConfigFor c₀ ev) sg4 sg6) address)
+          (hostConfigWithStatic (st.hostConfigFor c₀ ev) sg4 sg6) ipChoices st.q ev q' ∧
+        st' = { st with q := q' }
 
 abbrev IpNativeRoutedRuns (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (l : List IpNativeRoutedEv) (st : IpEvolvedState) : Prop :=
@@ -246,7 +274,7 @@ def RoutedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : L
     (six₀ : Whole.Six) (log : List IpNativeRoutedEv) : Prop :=
   ∀ pre e post st t, log = pre ++ e :: post →
     IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ pre st →
-    ipNativeRoutedTime c₀ e = some t → ¬ st.q.Overdue (st.hostConfig c₀) t
+    ipNativeRoutedTime c₀ e = some t → ¬ st.Overdue t
 
 /-- Routed native IP RFC over the exact same `Whole` boundary types and
 `RfcFormIpReading.ipReading` as `ipNativeEvolvedRfc`. -/
@@ -296,10 +324,10 @@ frame-level equivalent (`↔`) to legacy `IpNativeEvolvedStep.configuredExpire4`
 theorem ipNativeRoutedStep_orderedExpire4_iff_evolved_of_empty_r4
     {c₀ : Config}
     {st st' : IpEvolvedState} {now : Nat} {k : Key} {owe : List StackBoundary.Frame}
-    (hEmpty : st.routes4 = []) :
+    (hEmpty : st.routes4 = []) (own : ∀ first, st.lifetime k first = evolvedTimeout (st.settings c₀) k) :
     IpNativeRoutedStep c₀ st (.orderedExpire4 now k owe) st' ↔
       IpNativeEvolvedStep c₀ st (.configuredExpire4 now k owe) st' := by
-  simp only [IpNativeRoutedStep, IpNativeEvolvedStep, hEmpty, orderedExpire4ReplyOk_nil_iff]
+  simp only [IpNativeRoutedStep, IpNativeEvolvedStep, hEmpty, orderedExpire4ReplyOk_nil_iff, own]
 
 /-- Ordered expiry projects to the evolved step under the no-tie condition
 for the addresses of the exact reached host configuration. -/
@@ -308,10 +336,11 @@ theorem ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie_for_host
     {st st' : IpEvolvedState} {now : Nat} {k : Key} {owe : List StackBoundary.Frame}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hNoTie : Routes4NoBcastTie e4 st.routes4)
+    (own : ∀ first, st.lifetime k first = evolvedTimeout (st.settings c₀) k)
     (hStep : IpNativeRoutedStep c₀ st (.orderedExpire4 now k owe) st') :
     IpNativeEvolvedStep c₀ st (.configuredExpire4 now k owe) st' := by
   obtain ⟨r, hmem, hv4, hdue, hnfin, hbr, hst'⟩ := hStep
-  refine ⟨r, hmem, hv4, hdue, hnfin, ?_, hst'⟩
+  refine ⟨r, hmem, hv4, by rw [← own]; exact hdue, hnfin, ?_, hst'⟩
   rcases hbr with ⟨rfl, hsil⟩ | ⟨z, hz, hab, hroom, hloc, hord⟩
   · refine Or.inl ⟨rfl, ?_⟩
     rcases hsil with h1 | h2 | h3 | ⟨z, hz, h4 | h5 | h6⟩
@@ -333,9 +362,10 @@ theorem ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie
     {st st' : IpEvolvedState} {now : Nat} {k : Key} {owe : List StackBoundary.Frame}
     (hHost : st.hostConfig c₀ = hostOf c st.addrs4 e6 g4 g6)
     (hNoTie : Routes4NoBcastTie st.addrs4 st.routes4)
+    (own : ∀ first, st.lifetime k first = evolvedTimeout (st.settings c₀) k)
     (hStep : IpNativeRoutedStep c₀ st (.orderedExpire4 now k owe) st') :
     IpNativeEvolvedStep c₀ st (.configuredExpire4 now k owe) st' :=
-  ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie_for_host hHost hNoTie hStep
+  ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie_for_host hHost hNoTie own hStep
 
 /-- On the empty-route domain (`st.routes4 = []` and `st.routes6 = []`),
 whole-datagram `.routedRedirect4` projects directly to legacy
@@ -429,6 +459,13 @@ theorem ipNativeRoutedStep_preserves_routes6Clean
       obtain ⟨_, _, _, _, _, paths', owed', _, _, _, _, _, _, _, _, _, _, _, _, _, _, hv6, hst'⟩ := hStep
       rw [hst']; exact hClean.of_subset_routes fun e hm =>
         by cases h6 : e.key.ipv6 with | false => exact Or.inr rfl | true => exact Or.inl (hv6 e hm h6)
+  | timed ev =>
+    cases ev with
+    | set _ => cases hStep; exact hClean
+    | closed _ => obtain ⟨_, rfl⟩ := hStep; exact hClean
+    | own _ _ _ _ _ =>
+      obtain ⟨⟨_, about⟩, _, _, _, _, _, taken, rfl⟩ := hStep
+      exact hClean.of_same_routes (congrArg _ (takenStep_timed_paths about taken))
 
 /-- Along any `IpNativeRoutedRuns` whose `.evolved` steps satisfy
 `IpNativeRoutes6CacheCleanStep`, `IpNativeStaticRoutes6Clean` holds at the end. -/
@@ -468,7 +505,7 @@ structure IpNativeRoutedAt
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+  inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
   v6_entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm
   kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h
@@ -517,7 +554,7 @@ theorem ipNativeRoutedRel_start_of_iface_new {D : Type}
   refine ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, c, e4, e6, r4, r6, st,
     { cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
       runs := .nil hs
-      inv := atSt.inv
+      inv := atSt.inv.at_start hs (by rw [atSt.cfgBase])
       clean6 := by
         have : r6 = [] := atSt.routes6Eq.symm.trans hs.2.2.2.1
         rw [this]; exact IpNativeStaticRoutes6Clean.of_empty _

@@ -18,8 +18,8 @@ variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
   {rq : IpSend U32 Unit} {da : Array U8 16#usize} {hd : layer.Header (Frame U32)}
 
-theorem ipNative_header6_now_arguments_of_fresh {q : Whole.State}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+theorem ipNative_header6_now_arguments_of_fresh {times : IpTimes} {q : Whole.State}
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hFresh : Last6Fresh r6 s) (aged : q.aged = s.host.now.val)
     (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
@@ -92,9 +92,9 @@ theorem ipNative_header6_now_arguments_of_fresh {q : Whole.State}
 
 /-- An IPv6 send whose header was given and whose packet the link then refused is one event on the
 same state. The host reads only the IPv6 entries of the route cache: `entries` are those it has. -/
-theorem SendView.unsent6_step {st : IpEvolvedState} {entries : List RouteEntry}
+theorem SendView.unsent6_step {times : IpTimes} {st : IpEvolvedState} {entries : List RouteEntry}
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st)
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s
       { st.q with paths := { st.q.paths with routes := entries } })
     (first : ∀ {selected : Option U128} {dst hop : U128},
       LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val (selected.map UScalar.bv) →

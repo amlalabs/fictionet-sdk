@@ -32,16 +32,16 @@ private theorem routed_set_now_preserves_icmp_redir {h h' : StackHost R MB} {now
   split_ifs at hs <;> (simp only [bind_ok] at hs; have := Result.ok_injective hs; subst this; exact ⟨rfl, rfl, rfl⟩)
 
 /-- Exact `Host.tick` followed by conditional `Host.set_now` on `IpNativeRoutedInv`. -/
-theorem native_routed_tick_and_set_now4 {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem native_routed_tick_and_set_now4 {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
+    {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
     ∃ eff h',
       (do
         let (now1, h1) ← Host.tick (ipMem R MB) s.host now
         if h1.routes4_len != 0#usize then Host.set_now (ipMem R MB) h1 now1 else ok h1) = ok h' ∧
       h'.now = eff ∧ eff.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
       eff.val < U64.max ∧ s.host.now.val ≤ eff.val ∧ h'.limit = s.host.limit ∧ h'.config = s.host.config ∧
-      h'.icmp = s.host.icmp ∧ redirOf h' = redirOf s.host ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      h'.icmp = s.host.icmp ∧ redirOf h' = redirOf s.host ∧ IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   obtain ⟨eff, h1, htick⟩ := host_tick_val (ipMem R MB) s.host now; have hh1 := htick.host_eq; subst hh1
   have heff_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [htick.eff_val]; exact Nat.max_comm _ _
   have heff_ge : s.host.now.val ≤ eff.val := by rw [heff_val]; exact Nat.le_max_right _ _
@@ -53,7 +53,7 @@ theorem native_routed_tick_and_set_now4 {c : Config} {e4 : List Cidr4} {e6 : Lis
   · have hct_eff : callNow eff = eff := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
     obtain ⟨h2, hset, hnow2, hlim2, _, _, hinv2⟩ := hinv1.with_set_now eff (by rw [hct_eff])
     obtain ⟨hicmp2, hred2, _⟩ := routed_set_now_preserves_icmp_redir hset
-    refine ⟨eff, h2, ?_, hnow2.trans hct_eff, heff_val, heff_lt, heff_ge, hlim2, by rw [hinv2.cfgEq, hinv.cfgEq], hicmp2, hred2, hinv2⟩
+    refine ⟨eff, h2, ?_, hnow2.trans hct_eff, heff_val, heff_lt, heff_ge, hlim2, by rw [hinv2.stored, hinv.stored], hicmp2, hred2, hinv2⟩
     rw [htick.run, bind_ok]; change (if s.host.routes4_len != 0#usize then _ else _) = _
     simp only [show (s.host.routes4_len != 0#usize) = true by simpa using hr4, ↓reduceIte]; exact hset
 
@@ -65,15 +65,15 @@ private def clearSettleState (s : StackDriven.IpState R MB) : StackDriven.IpStat
 private def clearSettleWhole (q : Whole.State) : Whole.State :=
   { q with paths := { q.paths with routes := [] } }
 
-private theorem IpNativeRoutedInv.toNativeCleared {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+private theorem IpNativeRoutedInv.toNativeCleared {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 (clearSettleState s) (clearSettleWhole q) where
-  memLaws := hinv.memLaws; cfgEq := hinv.cfgEq; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl; addr4 := hinv.addr4; addr6 := hinv.addr6
+    {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 (clearSettleState s) (clearSettleWhole q) where
+  memLaws := hinv.memLaws; within := hinv.within; stored := hinv.stored; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl; addr4 := hinv.addr4; addr6 := hinv.addr6
   groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take; groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
   last4 := fun _ _ h => by simp [clearSettleState] at h
   last4Redir := fun _ => rfl; redirGateway := fun h => by simp [clearSettleState] at h
-  routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩; reasm := hinv.reasm; owed := hinv.owed
+  routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩; slots := hinv.slots; owed := hinv.owed
   icmpCountHalf := hinv.icmpCountHalf; icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax; owedWire := hinv.owedWire
   limit := hinv.limit; limit4 := hinv.limit4; limitLeNow := hinv.limitLeNow; nowBelowMax := hinv.nowBelowMax
   paths := ⟨hinv.paths.failed, hinv.paths.learned, (fun _ h => nomatch h), (fun _ h => nomatch h), (fun _ _ _ _ h => by simp [clearSettleState, redirOf] at h)⟩
@@ -111,7 +111,7 @@ structure RoutedArrivalSettlePost
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    (host : StackHost R MB) (state : Whole.State) (events : List Whole.Ev) : Prop where
+    (host : StackHost R MB) (state : Whole.State) (events : List Whole.Ev) (times : IpTimes := .steady c) : Prop where
   run : Host.settle_owed (ipMem R MB) s.host now = ok host
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) events state
   timed : ∀ ev ∈ events, (Whole.whole (hostsOfConfig c c.gateway4 e4 g4 g6 q.six) ipChoices).time ev =
@@ -121,7 +121,7 @@ structure RoutedArrivalSettlePost
   keepsSix : state.six = q.six
   keepsRedirect : redirOf host = redirOf s.host
   keepsLimit : host.limit = s.host.limit
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host } state
+  inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host } state
   aged : state.aged = host.now.val
   clock_ge : s.host.now.val ≤ host.now.val
   clock_le : host.now.val ≤ max now.val s.host.now.val
@@ -135,18 +135,18 @@ structure RoutedArrivalSettlePost
 
 /-- Replay `Host.settle_owed` directly on `IpNativeRoutedInv` for arbitrary routes,
 default router, and active Redirects. -/
-theorem native_settle_owed_for_routed_arrival {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem native_settle_owed_for_routed_arrival {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (normalized : callNow now = now) (aged : q.aged = s.host.now.val) :
-    ∃ host state events, RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state events := by
+    ∃ host state events, RoutedArrivalSettlePost (times := times) c e4 e6 r4 r6 g4 g6 s q now host state events := by
   let eff := core.cmp.impls.OrdU64.max now s.host.now
   have effVal : eff.val = max now.val s.host.now.val := core.cmp.impls.OrdU64.max_val now s.host.now
   have effGe : s.host.now.val ≤ eff.val := by rw [effVal]; exact Nat.le_max_right _ _
   have nowVal : min now.val (U64.max - 1) = now.val := by rw [← callNow_val, normalized]
   have effLt : eff.val < U64.max := by have := inv.nowBelowMax; omega
-  have advancedInv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff } } q :=
+  have advancedInv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff } } q :=
     inv.with_now effGe effLt
   obtain ⟨keep4, keep6, qa, age, agedInv, shape⟩ := advancedInv.age_step eff.val (aged ▸ effGe) (le_refl _)
   have sameMax : core.cmp.impls.OrdU64.max now eff = eff :=
@@ -196,7 +196,7 @@ theorem native_settle_owed_for_routed_arrival {c : Config} {e4 : List Cidr4} {e6
       rwa [qa_restore] at hlift
     have state'_eq : state' = { qa with owed := settled.state.owed } := by
       dsimp only [state']; rw [stateEq]; cases qa; cases ‹HostPaths›; dsimp [clearSettleWhole] at routesEq ⊢; simp [routesEq]
-    have inv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host } state' := by
+    have inv' : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host } state' := by
       have hsi := settled.inv
       have hring_cnt : settled.ring.count = s.host.icmp.count :=
         UScalar.eq_of_val_eq ((by rw [stateEq] at hsi; exact hsi.ringFrozen.symm : settled.ring.count.val = qa.ring).trans agedInv.ringFrozen)

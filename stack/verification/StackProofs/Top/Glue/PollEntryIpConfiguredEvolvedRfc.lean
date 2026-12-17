@@ -100,7 +100,7 @@ theorem IpEvolvedRel.of_ipRelHosts
     (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h) :
     IpEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h := by
   obtain ⟨c, e6, hgw, q, hAt⟩ := rel
-  refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
+  refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
     cfgBase := hgw, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
     runs := ipEvolved_runs_of_normal hH hAt.runs
     inv := IpEvolvedInv.of_ipInv hAt.inv

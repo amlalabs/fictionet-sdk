@@ -22,8 +22,8 @@ variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   {s : StackDriven.IpState R MB} {st : IpEvolvedState}
 
 /-- Silent timed specification events as one routed suffix. -/
-private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) {n0 t : Nat} {q' : Whole.State} :
+private theorem silent_suffix {times : IpTimes} (base : RoutedV4Base c₀ c e4 r4 r6 st)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) {n0 t : Nat} {q' : Whole.State} :
     ∀ {es : List Whole.Ev}, Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) es q' →
     (∀ e ∈ es, ¬ e.Reconfig ∧ ipNativeRoutedBelow c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedAbove c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedUp c₀ (.evolved (.normal e)) = [] ∧
@@ -44,12 +44,12 @@ private theorem silent_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
       (base.normal (by rw [six]; exact inv.six) ordinary step) ordinary time), obs.after (.one below above up down)⟩
 
 /-- The native settlement of owed control messages before an ICMP delivery. -/
-private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     {now : U64} {host : StackHost R MB} {state : Whole.State} {pre : List Whole.Ev} {t : Nat}
     (atCall : max now.val s.host.now.val = t)
-    (settled : RoutedArrivalSettlePost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q now host state pre) :
+    (settled : RoutedArrivalSettlePost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q now host state pre) :
     ∃ es, RoutedV4Suffix c₀ st s.host.now.val t es host.now.val state ∧ RoutedV4Obs c₀ es [] [] [] ∧
-      RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host } state := by
+      RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host } state := by
   subst atCall
   have silent : ∀ e ∈ pre, ¬ e.Reconfig ∧ ipNativeRoutedBelow c₀ (.evolved (.normal e)) = [] ∧
       ipNativeRoutedAbove c₀ (.evolved (.normal e)) = [] ∧ ipNativeRoutedUp c₀ (.evolved (.normal e)) = [] ∧
@@ -129,7 +129,7 @@ private theorem receive_unanswered {c : Config} {e4 : List Cidr4} {e6 : List Cid
 owed control message; or its reply is queued, from the address asked; or the route that took
 the address in has ended when the host would answer, and the host drops the request. -/
 theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
@@ -220,7 +220,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 /-- A whole Redirect to an address held, joined or taken in is answered on the live routes, or
 waits behind an owed control message. -/
 theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
@@ -257,7 +257,7 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 /-- Every other whole ICMP message, to an address held, joined or taken in, is observed and
 discarded, or hands its quoted error up. -/
 theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
@@ -286,7 +286,7 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       Whole.Step (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) address) ipChoices st.q
         (.icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) out action []) st.q ∧
       host'.now.val = max (callTime now) s.host.now.val ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host' } st.q ∧
+      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host' } st.q ∧
       ((a = .Done ∧ out = .none) ∨ ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧ ∃ pr err, u = .Upward (.Error pr err)) := by
     have host_ := base.config (q := st.q) ready.inv.six
     have taking := takenFor4_taking (p := wire p.val) ready.inv host_ (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq

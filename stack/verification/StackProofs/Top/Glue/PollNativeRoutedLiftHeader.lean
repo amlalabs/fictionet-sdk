@@ -134,7 +134,7 @@ theorem ipNativeRoutedRel_header_of_rfcPost
     {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {o}
     (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (hrfc : IpNativeRoutedHeaderRfcPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o) :
+    (hrfc : IpNativeRoutedHeaderRfcPost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o) :
     IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq := by
   dsimp only [IpNativeRoutedHeaderClause]
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -351,13 +351,13 @@ structure IpNativeRoutedStaticHeaderObligation
   routedV4 : ∀ da, rq.destination = .V4 da → liveRoutes4 s ≠ [] →
     (∀ c e4 e6 r4 r6 st o,
       IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeRoutedHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
+      IpNativeRoutedHeaderPost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
   routedV6 : ∀ da, rq.destination = .V6 da → (liveRoutes4 s ≠ [] ∨ liveRoutes6 s ≠ []) →
     Last6Fresh (liveRoutes6 s) s ∧
     (∀ c e4 e6 r4 r6 st o,
       IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st →
-      IpNativeRoutedHeaderPost c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
+      IpNativeRoutedHeaderPost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q rq o →
       IpNativeRoutedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq)
 
 /-- Full `68..65535` header clause on `IpNativeRoutedRel` discharging empty-route

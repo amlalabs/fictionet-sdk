@@ -26,7 +26,7 @@ theorem routed_v4_arrival
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
@@ -119,9 +119,9 @@ theorem IpNativeUnifiedAt.routedV4View
       (f := fun ip => (ipTakes R MB).HoldsInst.release ip now o)
       (fun ip configured limits => ip_release_sixLim (ipMem R MB) ip now o configured limits) run
     exact ⟨s', actual, six'.trans six, limits'.trans limits, shadow'⟩
-  close := fun {a b q l' h'} ⟨six, limits, shadow⟩ ready local6 runs kept latest => by
+  close := fun {a b q l' h' kept4} ⟨six, limits, shadow⟩ ready local6 runs kept latest => by
     subst shadow
-    exact ⟨c, e4, e6, r4, r6, { st with q := { q with six := st.q.six } }, {
+    exact ⟨c, e4, e6, r4, r6, { st with q := { q with six := st.q.six }, kept4 := kept4 }, {
       cfgBase := atSt.cfgBase, addrs4Eq := atSt.addrs4Eq, routes4Eq := atSt.routes4Eq, routes6Eq := atSt.routes6Eq
       runs := runs
       inv := atSt.inv.of_shadowStep six limits local6 ready.inv
@@ -135,7 +135,7 @@ theorem IpNativeUnifiedAt.routedV4View
 private theorem unified_local
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st) :
     RoutedV4Base c₀ c e4 r4 r6 st ∧
-    RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6) ∧
+    RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6) ∧
     ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z := by
   refine ⟨⟨atSt.cfgBase, atSt.addrs4Eq, atSt.routes4Eq, atSt.routes6Eq⟩,
     ⟨atSt.inv.shadowRouted, atSt.v6_entries, atSt.noStale4, atSt.clean6, atSt.aged⟩, ?_⟩

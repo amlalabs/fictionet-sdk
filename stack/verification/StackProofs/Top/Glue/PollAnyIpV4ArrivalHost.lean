@@ -64,15 +64,16 @@ theorem takenFor4_named {host : StackDifftest.StackHost R MB} {p : List UInt8} :
   · exact ⟨rfl, fun _ => rfl, fun _ no => by cases no⟩
 
 /-- The stack's reading under the routed invariant. -/
-theorem IpNativeEvolvedInv.reading (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
+theorem IpNativeEvolvedInv.reading {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
     IpAdmissionReads (ipMem R MB) s.host (ipAdmissionView s.host) ∧
-    (ipAdmissionView s.host).config = c ∧ (ipAdmissionView s.host).addresses4 = e4 ∧
+    (ipAdmissionView s.host).config = { c with reassembly_timeout_ms := times.stored } ∧
+    (ipAdmissionView s.host).addresses4 = e4 ∧
     (ipAdmissionView s.host).routes4 = r4 := by
   obtain ⟨addrs, read, fits, taken⟩ := inv.addr4
   obtain rfl : addrs = s.host.v4.to_slice := (Library.ok_inj read).symm
   obtain ⟨addrs6, read6, fits6, _⟩ := inv.addr6
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
-  exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
+  exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.stored,
     by simpa [ipAdmissionView] using taken, inv.routes4Take⟩
 
 /-- The native settings are valid IP settings with `any_ip` off, at an MTU both versions take. -/
@@ -89,7 +90,7 @@ theorem NativeConfigOk.asConfigOk (valid : NativeConfigOk c e4 e6 g4 g6) :
 
 open scoped Classical in
 /-- The native address class of a datagram is the RFC one at the wider host. -/
-theorem class4_words (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8} (long : 20 ≤ p.length)
+theorem class4_words {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8} (long : 20 ≤ p.length)
     {source destination : U32} (from_ : source.val = v4Src p) (to_ : destination.val = v4Dst p)
     (link : fictionet_interface_packets.LinkCast) :
     let cfg := hostTaking4 c e4 e6 g4 g6 s.host p
@@ -100,7 +101,7 @@ theorem class4_words (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Lis
       (cast = .Multicast ↔ Addressed4 cfg p (castOf link) ∧ IsGroup4 g4 destination ∧
         ¬ IsLocal4 e4 destination ∧ ¬ IsBcast4 e4 destination) := by
   obtain ⟨reads, config, held, _⟩ := inv.reading
-  have found := addressed4_taking (mtu := 1280#usize) (e6 := e6) (g4 := g4) (g6 := g6) reads
+  have found := addressed4_taking (mtu := 1280#usize) (timeout := c.reassembly_timeout_ms) (e6 := e6) (g4 := g4) (g6 := g6) reads
     (by rw [config, held]; exact inv.cfgOk.asConfigOk) inv.groups4Len inv.groups4Take long from_ to_ link
   rw [config, held] at found
   unfold hostTaking4 takenFor4
@@ -108,7 +109,7 @@ theorem class4_words (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Lis
   exact found
 
 /-- The native address class of a parsed datagram is the RFC one at the wider host. -/
-theorem class4_hostTaking4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
+theorem class4_hostTaking4 {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
     {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
     (link : fictionet_interface_packets.LinkCast) :
     let cfg := hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)
@@ -171,7 +172,7 @@ theorem arrivalEv4_reads (ev : Whole.Ev) (t : U64) (address : TakenAddress) (sg4
   cases address.v4 <;> cases sg4 <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- What the stack takes in for a datagram, the state of the relation may take in at its clock. -/
-theorem takenFor4_taking (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+theorem takenFor4_taking {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (host : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes : st.routes4 = r4)
     {p : List UInt8} (datagram : Option (List UInt8))
@@ -198,7 +199,7 @@ theorem takenFor4_taking (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     have loop : (hostOf c e4 e6 g4 g6).rejectOwnSource4 = !c.loopback := rfl
     rw [loop, Bool.and_eq_false_iff]
     rcases accepted with on | none_
-    · left; rw [inv.cfgEq] at on; rw [on]; rfl
+    · left; rw [inv.stored] at on; change c.loopback = true at on; rw [on]; rfl
     · right
       have word : (wireSource4 p).val = be32 p 12 := by
         show (BitVec.ofNat 32 (be32 p 12)).toNat = _
@@ -265,7 +266,7 @@ theorem takenFor4_unicast {host : StackDifftest.StackHost R MB} {p : List UInt8}
     · cases named
 
 /-- It is no broadcast address of the host's networks, and one host's. -/
-theorem takenFor4_single (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8} {d : U32}
+theorem takenFor4_single {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8} {d : U32}
     (named : (takenFor4 s.host p).v4 = some d) :
     ¬ IsBcast4 e4 d ∧ d.val / 268435456 < 14 ∧ d.val / 16777216 ≠ 0 ∧ d.val / 16777216 ≠ 127 := by
   obtain ⟨_, unicast, quiet⟩ := takenFor4_unicast named
@@ -281,7 +282,7 @@ theorem takenFor4_single (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p :
   · exact quiet.2 cidr inside (decide_eq_true ⟨short, same⟩)
 
 /-- A datagram the wider host accepts for an address taken in is natively the host's own. -/
-theorem class4_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
+theorem class4_taken {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
     {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
     {link : fictionet_interface_packets.LinkCast} {d : U32}
     (named : (takenFor4 s.host (wire p.val)).v4 = some d)
@@ -309,7 +310,7 @@ theorem class4_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Sli
   exact ⟨run, (ours.mp rfl).2.2⟩
 
 /-- A destination that is the wider host's own is unicast, whether held or taken in. -/
-theorem hostTaking4_local (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8}
+theorem hostTaking4_local {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8}
     (long : 20 ≤ p.length)
     (own : (hostTaking4 c e4 e6 g4 g6 s.host p).local4 (destination4 p) = true) :
     ¬ IsBcast4 e4 (wireDestination4 p) ∧ (wireDestination4 p).val / 2 ^ 28 < 14 ∧

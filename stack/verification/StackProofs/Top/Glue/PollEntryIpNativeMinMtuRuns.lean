@@ -51,7 +51,8 @@ theorem ipEvolvedRuns_toNative {ctor : Whole.State → Prop} {l : List IpEvolved
   | nil hi => exact .nil hi
   | snoc _ hs ih => exact .snoc ih (ipEvolvedStep_imp_native hs)
 
-private theorem native_step_to_evolved_of_non_expire4 {st st' : IpEvolvedState} {e : IpEvolvedEv}
+/-- But for the expiry of an IPv4 reassembly the native rule is the evolved one. -/
+theorem native_step_to_evolved_of_non_expire4 {st st' : IpEvolvedState} {e : IpEvolvedEv}
     (h : ∀ now k owe, e ≠ .configuredExpire4 now k owe)
     (hs : IpNativeEvolvedStep c₀ st e st') :
     IpEvolvedStep c₀ st e st' := by
@@ -110,7 +111,9 @@ theorem ipNativeEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState
       st.timeout4 = c₀.reassembly_timeout_ms ∧ st.kept4 = [] ∧
       st.leastTimeout4 = c₀.reassembly_timeout_ms := by
   induction h with
-  | nil hi => exact hi.1.2
+  | nil hi =>
+    obtain ⟨_, a, b, c, d, e, f, _⟩ := hi.1
+    exact ⟨a, b, c, d, e, f⟩
   | snoc _ hs ih =>
     obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_settings hs
     obtain ⟨a', b', c', d', e', f'⟩ := ih

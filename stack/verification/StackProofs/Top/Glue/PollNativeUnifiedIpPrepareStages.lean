@@ -36,12 +36,12 @@ structure UnifiedPrepareStagesPost
   same : st2.SameSettings st
   aged_nil : E = [] → st2.q.aged = st.q.aged
   hostConfig2 : st2.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6
-  inv3 : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s3 st2.q
+  inv3 : IpNativeUnifiedInv (times := st2.times) c e4 e6 r4 r6 st.groups4 st.groups6 s3 st2.q
   inv6_2 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st2.q.reasm
   redir_eq : redirOf s3.host = redirOf s.host
   now_or : s3.host.now = s.host.now ∨ s3.host.now = callNow now
   moves_now : E ≠ [] → s3.host.now = callNow now
-  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.first + timeout (hostOf c e4 e6 st.groups4 st.groups6) kr.1
+  not_due : ∀ kr ∈ st2.q.reasm, (callNow now).val < kr.2.first + st2.lifetime kr.1 kr.2.first
   o_nil_if_owed_nil : st2.q.owed = [] → o = none
   owed_of_left : LeftOwed (ipMem R MB) s.host (callNow now) → st1.q.owed ≠ []
   some_of_owed : s.deferred_at = core.num.U64.MAX → s.retry = none → st2.q.owed ≠ [] → o.isSome
@@ -65,7 +65,7 @@ theorem IpNativeRoutedEv.preservesSix_of_time_some
     (timed : ipNativeRoutedTime c₀ ev = some t) : ev.PreservesSix := by
   cases ev with
   | evolved e => exact IpEvolvedEv.preservesSix_of_time_some timed
-  | orderedExpire4 _ _ _ | routedRedirect4 => trivial
+  | orderedExpire4 _ _ _ | routedRedirect4 | timed _ => trivial
 
 /-- Run the routed native staging on the shadow and lift just its silent
 suffix to the same reached public state and the actual native IPv6 capacity. -/
@@ -107,8 +107,12 @@ theorem ipNativeUnifiedAt_prepare_stages
   have runReal : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor)
       (IpNativeRoutedStep c₀) (l ++ events) last :=
     ipNativeRouted_runs_append atSt.runs suffixReal
-  have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 post last.q :=
-    atSt.inv.of_shadowStep hSix hLim hSixLast (hShadow.symm ▸ sp.inv3)
+  have same : last.SameSettings st := by
+    obtain ⟨a, b, c, d, e, f, g⟩ := ipNativeRoutedRuns_same suffixReal
+      fun ev member => ⟨_, (sp.sil_E ev member).2.2.2.2⟩
+    exact ⟨a, b, c, d, e, f, g⟩
+  have inv : IpNativeUnifiedInv (times := last.times) c e4 e6 r4 r6 st.groups4 st.groups6 post last.q :=
+    (same.times.symm ▸ atSt.inv).of_shadowStep hSix hLim hSixLast (hShadow.symm ▸ sp.inv3)
   have hHost : last.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
     (IpEvolvedState.hostConfig_withSix c₀ lastSh st.q.six
       (hHeld.trans (congrArg Whole.Six.held hSixLast.symm))
@@ -123,10 +127,7 @@ theorem ipNativeUnifiedAt_prepare_stages
     sil_E := sp.sil_E
     meta_eq := ⟨sp.meta_eq.1, sp.meta_eq.2.1, sp.meta_eq.2.2.1, sp.meta_eq.2.2.2.1, rfl,
       sp.meta_eq.2.2.2.2.2⟩
-    same := by
-      obtain ⟨a, b, c, d, e, f⟩ := ipNativeRoutedRuns_same suffixReal
-        fun ev member => ⟨_, (sp.sil_E ev member).2.2.2.2⟩
-      exact ⟨a, b, c, d, e, f⟩
+    same := same
     aged_nil := sp.aged_nil
     hostConfig2 := hHost
     inv3 := inv

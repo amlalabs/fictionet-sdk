@@ -31,11 +31,11 @@ variable {R MB : Usize}
 
 /-- Helper projecting `IpNativeRoutedInv` to `IpNativeEvolvedInv` by clearing the
 Redirect slot and route cache when an operation is Redirect-blind. -/
-theorem IpNativeRoutedInv.toEvolvedCleared {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeRoutedInv.toEvolvedCleared {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6
       { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
       { q with paths := { q.paths with routes := [] } } :=
   { hinv with
@@ -65,12 +65,12 @@ theorem ipNativeRoutedInv_set_acquiring4
       acquiring4 := by cases enabled <;> rfl }⟩
 
 /-- `Ip.max_sizes4` on `IpNativeRoutedInv` (identical behavior, Redirect-blind). -/
-theorem ipNativeRoutedInv_max_sizes4
+theorem ipNativeRoutedInv_max_sizes4 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (query : U32 × U32 × U8)
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     ∃ ans : U32 × U32,
       Ip.max_sizes4 (ipMem R MB) s now query = ok ans ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -80,14 +80,14 @@ theorem ipNativeRoutedInv_max_sizes4
   unfold Ip.max_sizes4 at hrun ⊢; exact hrun
 
 /-- `Ip.wake` on `IpNativeRoutedInv` (Redirect-blind). -/
-theorem ipNativeRoutedInv_wake_native
+theorem ipNativeRoutedInv_wake_native {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
     ∃ w : U64, WakePost (ipMem R MB) s q w := by
   have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
-  obtain ⟨rcfg, _, hreasm⟩ := hinv.reasm
+  obtain ⟨rcfg, life, _, hreasm⟩ := hinv.slots
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec (ipMem R MB) rcfg s.reasm q.reasm hreasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect (ipMem R MB) s
@@ -121,22 +121,22 @@ theorem ipNativeRoutedInv_wake_native
 
 /-- IPv4 `Ip.path_too_big` on `IpNativeRoutedInv`, preserving active IPv4
 Redirect, static routes, `q.paths.routes`, and `IpNativeStaticRoutes6Clean`. -/
-theorem ipNativeRoutedInv_path_report_v4
+theorem ipNativeRoutedInv_path_report_v4 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 4#usize)
     (hd : t.destination = .V4 d)
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hnow : min now.val (U64.max - 1) ≤ s.host.now.val) :
     ∃ s' q', Ip.path_too_big (ipMem R MB) s now t = ok s' ∧ s'.host.now = s.host.now ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q' ∧
       q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
       redirOf s'.host = redirOf s.host := by
   have hrun := path_too_big_v4_unfold (ipMem R MB) s now t d hd hnow
-  have hcfg := hinv.cfgEq
+  have hcfg := hinv.stored
   obtain ⟨hmtuLo, hmtuHi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hexp4 : 600000 ≤ s.host.config.path_mtu_expiry_ms.1.val := by rw [hcfg]; exact hinv.expiry4Min
   have hpay : s.host.payload_max.1.val = s.host.config.mtu.val - 20 := by rw [hcfg]; exact hinv.pmax.payload4
@@ -196,26 +196,26 @@ theorem ipNativeRoutedInv_path_report_v4
 
 /-- IPv6 `Ip.path_too_big` on `IpNativeRoutedInv`, preserving active IPv4
 Redirect, static routes, `q.paths.routes`, and `IpNativeStaticRoutes6Clean`. -/
-theorem ipNativeRoutedInv_path_report_v6
+theorem ipNativeRoutedInv_path_report_v6 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64) (t : fictionet_interface_datagrams.TooBig) (d : Array U8 16#usize)
     (hd : t.destination = .V6 d)
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hnow : min now.val (U64.max - 1) ≤ s.host.now.val) :
     ∃ s' q', Ip.path_too_big (ipMem R MB) s now t = ok s' ∧ s'.host.now = s.host.now ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
         (.pathTooBig s.host.now.val (RfcFormIpReading.ipReportOf t)) q' ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q' ∧
       q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
       redirOf s'.host = redirOf s.host := by
   have hrun := path_too_big_v6_unfold (ipMem R MB) s now t d hd hnow
-  have hcfg := hinv.cfgEq
+  have hcfg := hinv.stored
   have hmtuLo := (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).1
   have hmtuHi := hinv.cfgOk.mtu_le
   have hexp6 : 0 < s.host.config.path_mtu_expiry_ms.2.val := by
-    have := hinv.expiry6Min; rw [← hcfg] at this; omega
+    have := hinv.expiry6Min; rw [← hinv.expiryEq] at this; omega
   have floor := hinv.pmax.mtu6_floor
   have bounded := hinv.pmax.mtu6_le
   have hmtu6 := hinv.pmax.mtu6_eq
@@ -281,7 +281,7 @@ theorem ipNativeRoutedInv_path_report_v6
       Ip.path_too_big (ipMem R MB) s now t = ok { s with host := s.host } →
       ∃ s' q', Ip.path_too_big (ipMem R MB) s now t = ok s' ∧ s'.host.now = s.host.now ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.pathTooBig s.host.now.val rep) q' ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧
+        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q' ∧
         q'.paths.routes = q.paths.routes ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
       redirOf s'.host = redirOf s.host :=
     fun hcase hok => ⟨{ s with host := s.host }, { q with paths := q.paths, pmtu4 := q.pmtu4 },
@@ -290,7 +290,7 @@ theorem ipNativeRoutedInv_path_report_v6
   · have hmtu_u : (UScalar.cast .Usize t.mtu : Usize).val = t.mtu.val := U32.cast_Usize_val_eq t.mtu
     have h1280_v : v6.MTU_MIN.val = 1280 := by unfold v6.MTU_MIN; rfl
     have hge_v : 1280 ≤ t.mtu.val := by have : v6.MTU_MIN.val ≤ (UScalar.cast .Usize t.mtu : Usize).val := hge; omega
-    have hmtu32 : s.host.config.mtu.val < 2 ^ 32 := by rw [hcfg]; omega
+    have hmtu32 : s.host.config.mtu.val < 2 ^ 32 := by rw [hinv.mtuEq]; omega
     have hmtu6Le : IpLayerPmtu.hostMtu6 s.host ≤ s.host.config.mtu.val := by rw [hcfg, ← hmtu6]; exact bounded
     obtain ⟨out, updated, htb_run, hframe, view', tbl', hlow, -, hkeep, -⟩ :=
       host_too_big6_spec (ipMem R MB) hinv.memLaws s.host dst t.mtu hmtu32 hmtu6Le
@@ -314,7 +314,7 @@ theorem ipNativeRoutedInv_path_report_v6
         unfold Whole.cachedTooBig6; rw [ite_eq_right (by omega), hrm]; exact hrecv
       have hx : x.mtu.val ≠ 0 ∧ s.host.now.val - x.too_big_at.val < expiry.val :=
         ⟨by show t.mtu.val ≠ 0; omega, by show s.host.now.val - s.host.now.val < expiry.val; omega⟩
-      have hinv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6
+      have hinv' : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6
           { s with host := { s.host with pmtu6 := p6, has_pmtu6 := b6 } }
           { q with paths := P, pmtu4 := q.pmtu4 } :=
         { hinv with
@@ -325,7 +325,7 @@ theorem ipNativeRoutedInv_path_report_v6
             show IpLayerPmtu.pmtuPaths (tH.set (IpLayerPmtu.slotOf q.pmtu6Slots k.destination) x) =
               IpLayerPmtu.pmtuPaths (IpLayerPmtu.held6 q.aged expiry (updated.val.take q.pmtu6Slots))
             rw [hslotOf, sameCount, htake, aged, held6_set _ _ _ hx],
-            by show IpLayerPmtu.TableOk c.mtu.val (updated.val.take q.pmtu6Slots); rw [sameCount, ← hcfg]; exact tbl'⟩ }
+            by show IpLayerPmtu.TableOk c.mtu.val (updated.val.take q.pmtu6Slots); rw [sameCount, ← hinv.mtuEq]; exact tbl'⟩ }
       exact ⟨_, _, hrun, rfl, ⟨P, q.pmtu4, hrep, rfl⟩, hinv', rfl, rfl, rfl, rfl⟩
     · have hcase : t.mtu.val < 1280 ∨ q.pmtu6Slots = 0 ∨ q.paths.estimate cfg k ≤ t.mtu.val := by
         by_cases hz : count = 0
@@ -343,28 +343,28 @@ theorem ipNativeRoutedInv_path_report_v6
     have hlt_v : t.mtu.val < 1280 := by have : ¬ v6.MTU_MIN.val ≤ (UScalar.cast .Usize t.mtu : Usize).val := hge; omega
     rw [ite_eq_right hge] at hrun; exact keep (Or.inl hlt_v) hrun
 
-theorem IpNativeRoutedInv.routes4_empty_iff
+theorem IpNativeRoutedInv.routes4_empty_iff {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.routes4_len = 0#usize ↔ r4 = [] :=
   h.toEvolvedCleared.routes4_empty_iff
 
-theorem IpNativeRoutedInv.routes6_empty_iff
+theorem IpNativeRoutedInv.routes6_empty_iff {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.routes6_len = 0#usize ↔ r6 = [] :=
   h.toEvolvedCleared.routes6_empty_iff
 
 /-- Exact live IPv4 next-hop lookup on `IpNativeRoutedInv`. -/
-theorem IpNativeRoutedInv.next_hop4_lookup
+theorem IpNativeRoutedInv.next_hop4_lookup {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8) (now : U64)
     (own : OwnSource4 (ipMem R MB) s.host src) :
     ∃ hopOpt : Option U32,
@@ -375,18 +375,18 @@ theorem IpNativeRoutedInv.next_hop4_lookup
     next_hop4_for_at_static_spec (ipMem R MB) s.host s4 s.host.routes4.to_slice
       hs4 hs4le rfl src dst tos now own
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
-  rw [h.cfgEq, hs4eq] at hres
+  rw [h.stored, hs4eq] at hres
   have hr4eq : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
     simpa only [Array.val_to_slice, liveRoutes4] using h.routes4Take
   rw [hr4eq] at hlpm
   exact ⟨res, ⟨sg, hlpm, hres⟩, hrun⟩
 
 /-- Exact live IPv6 next-hop lookup on `IpNativeRoutedInv`. -/
-theorem IpNativeRoutedInv.next_hop6_lookup
+theorem IpNativeRoutedInv.next_hop6_lookup {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (dst : U128) (now : U64) :
     ∃ hopOpt : Option U128,
       ConfiguredHop6 c e6 r6 now dst hopOpt ∧
@@ -397,18 +397,18 @@ theorem IpNativeRoutedInv.next_hop6_lookup
     next_hop6_at_static_spec (ipMem R MB) s.host s6 s.host.routes6.to_slice
       hs6 hs6le rfl dst now
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
-  rw [h.cfgEq, hs6eq] at hres
+  rw [h.stored, hs6eq] at hres
   have hr6eq : s.host.routes6.to_slice.val.take s.host.routes6_len.val = r6 := by
     simpa only [Array.val_to_slice, liveRoutes6] using h.routes6Take
   rw [hr6eq] at hlpm
   exact ⟨hop6Of (sg.getD c.gateway6) e6 dst, ⟨sg, hlpm, rfl⟩, by rw [hrun, hres]⟩
 
 /-- `Host.payload_max6` readback on `IpNativeRoutedInv`. -/
-theorem IpNativeRoutedInv.payload_max6_at
+theorem IpNativeRoutedInv.payload_max6_at {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
     ∃ r : U32, Host.payload_max6 (ipMem R MB) { s.host with now := T } d = ok r ∧
@@ -417,17 +417,17 @@ theorem IpNativeRoutedInv.payload_max6_at
   ip_payload_max6_of_readback (nativeConfigOk_mtu4_ge_68 h.cfgOk).1 h.pmax h.pmtu T aged d src tos
 
 /-- Monotonic `Host.set_now` preserves `IpNativeRoutedInv` and establishes `Last6Fresh r6`. -/
-theorem IpNativeRoutedInv.set_now_monotone
+theorem IpNativeRoutedInv.set_now_monotone {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (hMono : s.host.now.val ≤ Machines.callTime now) :
     ∃ h',
       Host.set_now (ipMem R MB) s.host (callNow now) = ok h' ∧
       h'.now = callNow now ∧ h'.now.val = Machines.callTime now ∧
       Last6Fresh r6 { s with host := h' } ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   have hcall_eq : callNow (callNow now) = callNow now := by
     apply UScalar.eq_of_val_eq; simp only [callNow_val, min_assoc, min_self]
   have hcall_val : (callNow now).val = Machines.callTime now := callNow_val now
@@ -476,11 +476,11 @@ theorem IpNativeRoutedInv.set_now_monotone
     sent4Ids := h.sent4Ids.advance hle, agedLe := h.agedLe.trans hle }⟩
 
 /-- Unconditional `Sending.Later` clause on `IpNativeRoutedInv`. -/
-theorem ipNativeRoutedInv_header_later_clause
+theorem ipNativeRoutedInv_header_later_clause {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hLater : Host.header_for (ipMem R MB) s.host rq = ok .Later) :
     let m := ipTakes R MB
     ∀ (now : U64) s'', m.LayerInst.want s now rq = ok s'' →
@@ -493,7 +493,7 @@ theorem ipNativeRoutedInv_header_later_clause
   obtain ⟨hArmed, w0, hWake0, hw0Ne⟩ :=
     header_spec_later (ipMem R MB) s rq hLater hinv.owed now s'' hWantLayer
   obtain ⟨s'', hWantSpec, hShape⟩ :=
-    ip_want_of_header now rq hinv.cfgEq hinv.nowBelowMax hinv.ident4Clock hinv.ident4Deadline
+    ip_want_of_header_within now rq hinv.nowBelowMax hinv.ident4Clock hinv.ident4Deadline
       hinv.pmtu4 ⟨.Later, hLater⟩
   cases Library.ok_inj (hWantSpec.symm.trans hWant)
   have hNowEq : s''.host.now = s.host.now := by rcases hShape with rfl | ⟨_, _, _, rfl⟩ <;> rfl

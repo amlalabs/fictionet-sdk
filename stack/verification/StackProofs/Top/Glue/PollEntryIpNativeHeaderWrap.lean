@@ -24,12 +24,12 @@ variable {R MB : Usize}
 /-- Exact native IPv4 `Ip.wrap` writeback on `IpNativeEvolvedInv` across the
 full `68..65535` link MTU range with arbitrary live static routes `r4`/`r6`
 and arbitrary call time `now : U64`. -/
-theorem ipNativeEvolvedInv_wrap4_exact
+theorem ipNativeEvolvedInv_wrap4_exact {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (entries : Slice PathMtu4) (cache : IpLayerPmtu.Pmtu4View (ipMem R MB) s.host entries)
     (floorHeld : Bool)
     (hfloor : floorHeld = IpLayerPmtu.floorHeld4 entries s.host.path_mtu_entries.1.val
@@ -42,11 +42,11 @@ theorem ipNativeEvolvedInv_wrap4_exact
       let eff := if callNow now > s.host.now then callNow now else s.host.now
       let tuple : id4.Tuple := ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
       if (sendOf rq []).df4 floorHeld then id = 0#u16 ∧ after = s.host.ident4
-      else ∃ (lifetime : U64) (issued : Nat),
+      else ∃ (lifetime held : U64) (issued : Nat),
         Host.identification_lifetime (ipMem R MB) s.host = ok lifetime ∧
-        lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
+        held.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         id4.Identifications.take s.host.ident4 tuple eff lifetime = ok (some id, after) ∧
-        IpLayerId4.Issue s.host.ident4 after tuple eff lifetime id issued)
+        IpLayerId4.Issue s.host.ident4 after tuple eff held id issued times.longestHold)
     (hw : fictionet_proto_ip.ipv4.write out
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,
@@ -70,11 +70,11 @@ theorem ipNativeEvolvedInv_wrap4_exact
       host_new.ident4_wake = s.host.ident4_wake ∧ host_new.six = s.host.six ∧
       host_new.acquiring4 = s.host.acquiring4 ∧ host_new.address_limits = s.host.address_limits ∧
       ((sendOf rq []).df4 floorHeld = true ∧ host_new.ident4 = s.host.ident4 ∨
-        ∃ (lifetime : U64) (issued : Nat),
-          lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
+        ∃ (held : U64) (issued : Nat),
+          held.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
           IpLayerId4.Issue s.host.ident4 host_new.ident4
             ⟨core.num.U32.from_be_bytes sa, core.num.U32.from_be_bytes da, rq.protocol⟩
-            host_new.now lifetime id issued) ∧
+            host_new.now held id issued times.longestHold) ∧
       (∀ d nh, host_new.last4 = (d, some nh) →
         host_new.redirect4_set = false ∧
         ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
@@ -86,7 +86,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
           redirOf host_new = none ∧ q.owed = [] ∧
           ¬ (rs = core.num.U32.from_be_bytes sa ∧ rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos))) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-  have hcfg := hinv.cfgEq
+  have hcfg := hinv.stored
   set src32 := core.num.U32.from_be_bytes sa
   set dst32 := core.num.U32.from_be_bytes da
   let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
@@ -141,7 +141,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
       simp only [sentHost, unchanged, ← hTable]
     · have mode : (sendOf rq []).df4 floorHeld = false := Bool.eq_false_iff.mpr atomic
       have allocation := hAllocation; simp only [mode, Bool.false_eq_true, ↓reduceIte] at allocation
-      obtain ⟨lifetime, _, lifetimeCall, _, take, _⟩ := allocation
+      obtain ⟨lifetime, _, _, lifetimeCall, _, take, _⟩ := allocation
       have lifeSame : Host.identification_lifetime (ipMem R MB) host = ok lifetime := by
         unfold Host.identification_lifetime at lifetimeCall ⊢; rwa [hConfig]
       have takeThis : id4.Identifications.take host.ident4 tuple host.now lifetime =
@@ -151,16 +151,16 @@ theorem ipNativeEvolvedInv_wrap4_exact
       have write := hw; rw [mode] at write; rw [write, bind_tc_ok]
   have identification (host : _) (hNow : host.now = eff) :
       (df = true ∧ (sentHost host).ident4 = s.host.ident4) ∨
-      ∃ (lifetime : U64) (issued : Nat),
-        lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
-        IpLayerId4.Issue s.host.ident4 (sentHost host).ident4 tuple host.now lifetime id issued := by
+      ∃ (held : U64) (issued : Nat),
+        held.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
+        IpLayerId4.Issue s.host.ident4 (sentHost host).ident4 tuple host.now held id issued times.longestHold := by
     by_cases atomic : df = true
     · have allocation := hAllocation; simp only [df] at atomic; simp only [atomic, ↓reduceIte] at allocation
       exact .inl ⟨atomic, allocation.2⟩
     · have mode : (sendOf rq []).df4 floorHeld = false := Bool.eq_false_iff.mpr atomic
       have allocation := hAllocation; simp only [mode, Bool.false_eq_true, ↓reduceIte] at allocation
-      obtain ⟨lifetime, count, _, lifeVal, _, issue⟩ := allocation
-      exact .inr ⟨lifetime, count, lifeVal, by rwa [hNow]⟩
+      obtain ⟨_, held, count, _, heldVal, _, issue⟩ := allocation
+      exact .inr ⟨held, count, heldVal, by rwa [hNow]⟩
   have hlast6_keep (host : Host (IpArena R MB) (Std.Array Cidr4 4#usize)
       (Std.Array Cidr6 4#usize) (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
       (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize)
@@ -258,7 +258,9 @@ theorem ipNativeEvolvedInv_wrap4_exact
         ok_of_spec (next_hop4_for_at_spec (ipMem R MB) hMid s4 hs4 hs4le hr4_0 src32 dst32 rq.tos eff
           (own_source4_of_any (host := hMid) ⟨s4, hs4, hs4le, hs4eq⟩ hsrc_held))
       have hredir_mid : redirOf hMid = none := by simp [redirOf, hMid, hbNew_eq]
-      rw [hredir_mid, show hMid.config = c from hcfg, show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
+      rw [hredir_mid, show hMid.config = { c with reassembly_timeout_ms := times.stored } from hcfg,
+        show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
+      change o1 = hop4For c e4 none src32 dst32 rq.tos at ho1v
       let host_new :=
         { hBase with last4 := (dst32, o1), icmp := s.host.icmp,
                      last4_until := core.num.U64.MAX, redirect4_set := bNew }
@@ -347,12 +349,12 @@ theorem ipNativeEvolvedInv_wrap4_exact
 full `68..65535` link MTU range with arbitrary live static routes `r4`/`r6`,
 under `r6 ≠ [] → s.host.now.val ≤ callTime now`. Preserves `IpNativeEvolvedInv`
 and refreshes `last6`/`last6_until` with `Last6Fresh r6`, retaining the IPv4 Redirect. -/
-theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
+theorem ipNativeEvolvedInv_wrap6_exact_with_redirect {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 16#usize} {now : U64} {out out' : Slice U8}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hMono6 : r6 ≠ [] → s.host.now.val ≤ Machines.callTime now)
     (hsrc_eq : rq.source = .V6 sa) (hdst_eq : rq.destination = .V6 da)
     (hw : fictionet_proto_ip.ipv6.write out
@@ -365,9 +367,9 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       host_new.icmp = s.host.icmp ∧
       redirOf host_new = redirOf s.host ∧
       Last6Fresh r6 { s with host := host_new } ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q := by
+      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_new } q := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
-  have hcfg := hinv.cfgEq
+  have hcfg := hinv.stored
   set src128 := core.num.U128.from_be_bytes sa
   set dst128 := core.num.U128.from_be_bytes da
   let eff : U64 := if callNow now > s.host.now then callNow now else s.host.now
@@ -379,7 +381,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
   have heff_lt : eff.val < U64.max := by
     have := hinv.nowBelowMax; rw [heff_val]; unfold Machines.callTime; omega
   let hBase := { s.host with config := s.host.config, now := eff }
-  have hinvBase : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hBase } q :=
+  have hinvBase : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := hBase } q :=
     hinv.with_now heff_ge heff_lt
   have hwrap_step : (ipLayer R MB).wrap s now rq out = (do
       let host1 ← if (s.host.routes6_len != 0#usize) = true then
@@ -412,7 +414,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       by_cases hne_l : ((hBase.last6.1 != src128) || (hBase.last6.2.1 != dst128)) = true
       · obtain ⟨o1, ho1, ho1v⟩ :=
           ok_of_spec (next_hop6_v6_spec (ipMem R MB) hBase s6 hs6 hs6le hr6z src128 dst128)
-        rw [show hBase.config = c from hcfg, show s6.val.take hBase.v6_len.val = e6 from hs6eq] at ho1v
+        rw [show hBase.config.gateway6 = c.gateway6 from by have set := congrArg (fun x => x.gateway6) hcfg; exact set, show s6.val.take hBase.v6_len.val = e6 from hs6eq] at ho1v
         refine ⟨(src128, dst128, o1), by simp [hne_l, ho1], fun src' dst' nh' heq' => ?_⟩
         injection heq' with hs' hrest'; injection hrest' with hd' hnh'
         subst hs'; subst hd'; rw [ho1v] at hnh'
@@ -498,7 +500,8 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
     have hr6take_1 : host1.routes6.to_slice.val.take host1.routes6_len.val = r6 := by
       rw [set_now_route_cache_eq] at hset1; cases Library.ok_inj hset1
       simpa only [Array.val_to_slice, liveRoutes6] using hinv.routes6Take
-    have hcfg1 : host1.config = c := hinv1.cfgEq
+    have hcfg1 : host1.config.gateway6 = c.gateway6 := by
+      have set := congrArg (fun x => x.gateway6) hinv1.stored; exact set
     let hop : Option U128 :=
       if e6.any (fun e => decide (e.address = src128)) then
         hop6Of ((selectRoute6 r6 dst128 host1.now).getD c.gateway6) e6 dst128
@@ -589,12 +592,12 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
 full `68..65535` link MTU range with arbitrary live static routes `r4`/`r6`,
 under `r6 ≠ [] → s.host.now.val ≤ callTime now`. Preserves `IpNativeEvolvedInv`
 and refreshes `last6`/`last6_until` with `Last6Fresh r6`. -/
-theorem ipNativeEvolvedInv_wrap6_exact
+theorem ipNativeEvolvedInv_wrap6_exact {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 16#usize} {now : U64} {out out' : Slice U8}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hMono6 : r6 ≠ [] → s.host.now.val ≤ Machines.callTime now)
     (hsrc_eq : rq.source = .V6 sa) (hdst_eq : rq.destination = .V6 da)
     (hw : fictionet_proto_ip.ipv6.write out
@@ -606,7 +609,7 @@ theorem ipNativeEvolvedInv_wrap6_exact
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
       host_new.icmp = s.host.icmp ∧
       Last6Fresh r6 { s with host := host_new } ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q := by
+      IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_new } q := by
   obtain ⟨host', wrapped, clock, icmp, _, fresh, inv⟩ :=
     ipNativeEvolvedInv_wrap6_exact_with_redirect hinv hMono6 hsrc_eq hdst_eq hw
   exact ⟨host', wrapped, clock, icmp, fresh, inv⟩

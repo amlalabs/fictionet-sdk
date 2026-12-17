@@ -61,12 +61,12 @@ theorem IpNativeUnifiedAt.record_header_never
       reached.runsInit atSt.inv.shadowRouted.heldNone
       (fun frame member => by rw [← atSt.mtu_eq_base]; exact atSt.inv.shadowRouted.owedWire frame member) timed⟩
 
-private theorem header_never_v6_event
+private theorem header_never_v6_event {times : IpTimes}
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {shadow : IpEvolvedState}
     {rq : IpSend U32 Unit} {why : SendRefusal} {da : Array U8 16#usize}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s shadow.q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s shadow.q)
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 shadow) (aged : shadow.q.aged = s.host.now.val)
     (fresh : Last6Fresh r6 s) (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :

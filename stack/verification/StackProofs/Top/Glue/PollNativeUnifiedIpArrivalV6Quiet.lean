@@ -38,7 +38,7 @@ theorem IpNativeUnifiedAt.arrive_v6_quiet
     exact Nat.max_eq_left admitted
   let st1 := { st with q := q1 }
   have configAt {q' : Whole.State} {s' : StackDriven.IpState R MB}
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
+      (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' q') :
       ({ st with q := q' } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
     rw [atSt.addrs4Eq]

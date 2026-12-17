@@ -28,9 +28,10 @@ structure V6HeldNative
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6) where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)
+    (times : IpTimes := .steady c)  where
   rCfg : HostConfig
-  rCfgTimeout : ∀ k, timeout rCfg k = timeout (hostOf c e4 e6 g4 g6) k
+  life : Key → Nat
   idx : Usize
   k : Key
   r : Reassembly
@@ -43,7 +44,7 @@ structure V6HeldNative
   u : fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8))
-  heldInv : ReasmHeldInv (ipMem R MB) rCfg s.reasm
+  heldInv : ReasmHeldInv (life := life) (ipMem R MB) rCfg s.reasm
     (q.reasm.filter (fun e => decide (e.1 ≠ k))) idx k
   idxLt : idx.val < s.reasm.count.val
   holdingEq : s.reasm.holding = idx
@@ -77,9 +78,9 @@ structure V6HeldNative
           (.toUpperLayer pr x) [] sent6Frag st true q0.pmtu6Slots) ∧
       Icmp6Reads (wire unit.val) pos x)
   inv_on_free : ∀ r_f : IpReasmLowV6 R MB,
-    ReasmInv (ipMem R MB) rCfg r_f (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
+    ReasmInv (life := life) (ipMem R MB) rCfg r_f (q.reasm.filter (fun e => decide (e.1 ≠ k))) →
     r_f.count = s.reasm.count → r_f.data_max = s.reasm.data_max → r_f.holding = r_f.count →
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_f }
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r_f }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)), held := none }
   reasm6Inv : ReasmV6Inv (hostOf c e4 e6 g4 g6) (q.reasm.filter (fun e => decide (e.1 ≠ k)))
 
@@ -88,7 +89,8 @@ reassembly on `IpNativeEvolvedInv`. -/
 structure SilentStep6Native
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (t : Nat)
-    (s' : StackDriven.IpState R MB) (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
+    (s' : StackDriven.IpState R MB) (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State)
+    (times : IpTimes := .steady c) : Prop where
   not_reconfig : ¬ ev.Reconfig
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
   below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
@@ -97,7 +99,7 @@ structure SilentStep6Native
   down : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
   time : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
     (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t
-  inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q2
+  inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q2
   table : ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm
   reasm6_end : ReasmEnd6 ev := by trivial
 
@@ -111,25 +113,26 @@ structure V6ReassembledNativePost
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken)
-    (s' : StackDriven.IpState R MB) : Prop where
+    (s' : StackDriven.IpState R MB)
+    (times : IpTimes := .steady c) : Prop where
   reassembled_ok : v6.reassembled (ipMem R MB) s now atIdx = ok (a, s')
   host_eq : s'.host = s.host
   outcome :
-    (a = .Held ∧ Nonempty (V6HeldNative c e4 e6 r4 r6 g4 g6 s' { q with held := some k })) ∨
+    (a = .Held ∧ Nonempty (V6HeldNative (times := times) c e4 e6 r4 r6 g4 g6 s' { q with held := some k })) ∨
     (a = .Done ∧ ∃ ag qa ev2 q2,
       AgedRun6 c e4 e6 g4 g6 now.val { q with held := some k } ag qa ∧
-      SilentStep6Native c e4 e6 r4 r6 g4 g6 now.val s' qa ev2 q2)
+      SilentStep6Native (times := times) c e4 e6 r4 r6 g4 g6 now.val s' qa ev2 q2)
 
 /-! ## Section 2: Low-MTU `v6.echo_whole` (always unchanged) -/
 
 /-- Low-MTU (`c.mtu.val < 1280`) `v6.echo_whole` specification: since every
 accepted destination is multicast, `v6.echo_whole` always returns `ok s.host`
 unchanged with a valid `Answer6` and zero owed frames. -/
-theorem v6_echo_whole_native_of_lt_1280
+theorem v6_echo_whole_native_of_lt_1280 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 1280)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize) (d : Slice U8)
     (h40 : 40 ≤ d.length)

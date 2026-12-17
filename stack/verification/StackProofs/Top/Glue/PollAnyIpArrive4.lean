@@ -49,9 +49,9 @@ host that takes in `arrivesFor4`, for one of its own addresses when it is for th
 a broadcast or multicast as for the host as it is. -/
 theorem addressed4_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {mtu : Usize}
+    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {mtu : Usize} {timeout : U64}
     (reads : IpAdmissionReads mem host view)
-    (valid : ConfigOk { view.config with mtu, any_ip := false } view.addresses4 e6 g4 g6)
+    (valid : ConfigOk { view.config with mtu, reassembly_timeout_ms := timeout, any_ip := false } view.addresses4 e6 g4 g6)
     (groupsLen : host.groups4_len.val ≤ 8) (groups : host.groups4.val.take host.groups4_len.val = g4)
     {w : List UInt8} (long : 20 ≤ w.length) {s d : U32} (source : s.val = v4Src w)
     (destination : d.val = v4Dst w) (link : fictionet_interface_packets.LinkCast) :
@@ -66,14 +66,15 @@ theorem addressed4_taking {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         ¬ IsLocal4 view.addresses4 d ∧ ¬ IsBcast4 view.addresses4 d) := by
   intro cfg
   obtain ⟨sourceIs, destinationIs⟩ := header_addresses long source destination
-  have spec := addressed4_iff_spec { view.config with mtu, any_ip := false } view.addresses4 e6 g4 g6 valid w long
+  have spec := addressed4_iff_spec
+    { view.config with mtu, reassembly_timeout_ms := timeout, any_ip := false } view.addresses4 e6 g4 g6 valid w long
     s d source destination link
   refine ⟨_, addressed4_any_ip reads valid groupsLen groups s d link, ?_⟩
   have local_ : (view.holds4 d = true) ↔ IsLocal4 view.addresses4 d := by
     simp only [IpAdmissionView.holds4, IsLocal4, List.any_eq_true, decide_eq_true_eq]
     exact ⟨fun ⟨e, m, h⟩ => ⟨e, m, by rw [h]⟩, fun ⟨e, m, h⟩ => ⟨e, m, UScalar.eq_of_val_eq h⟩⟩
   have same (cast : StackBoundary.LinkCast) :
-      Addressed4 (hostOf { view.config with mtu, any_ip := false } view.addresses4 e6 g4 g6) w cast =
+      Addressed4 (hostOf { view.config with mtu, reassembly_timeout_ms := timeout, any_ip := false } view.addresses4 e6 g4 g6) w cast =
         Addressed4 (hostOf view.config view.addresses4 e6 g4 g6) w cast := rfl
   simp only [same] at spec
   have broadcast_ : IsBcast4 view.addresses4 d ↔ d.val = 0 ∨ bcastHop4 view.addresses4 d = true := by

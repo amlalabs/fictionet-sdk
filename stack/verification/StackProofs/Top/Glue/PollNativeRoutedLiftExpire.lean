@@ -41,7 +41,7 @@ structure RoutedExpirePost
   sameMeta : st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧
     st'.routes4 = st.routes4 ∧ st'.routes6 = st.routes6 ∧ st'.q.six = st.q.six ∧
     st'.q.aged = st.q.aged ∧ st'.q.paths = st.q.paths
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' st'.q
+  inv : IpNativeRoutedInv (times := st'.times) c e4 e6 r4 r6 g4 g6 s' st'.q
   inv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm
   redir_eq : redirOf s'.host = redirOf s.host
   pmtu6_eq : s'.host.pmtu6 = s.host.pmtu6
@@ -53,7 +53,8 @@ structure RoutedExpirePost
   retry_eq : s'.retry = s.retry
   none_expired : es = [] → s' = s ∧ st' = st
   now_eq : es ≠ [] → s'.host.now = eff
-  not_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1
+  /-- No reassembly left open is past the timeout it was opened under. -/
+  not_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.first + st'.lifetime kr.1 kr.2.first
   owed_grows : ∃ extra, st'.q.owed = st.q.owed ++ extra ∧ ∀ f ∈ extra, f.bytes.length ≤ 1280
 
 private theorem ipNativeRoutedInv_expire_loop
@@ -65,7 +66,7 @@ private theorem ipNativeRoutedInv_expire_loop
       atIdx.val ≤ s.reasm.count.val → s.reasm.count.val - atIdx.val ≤ fuel →
       st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
       st.gateway4 = c.gateway4 → st.anyIp = c.any_ip → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 →
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q →
+      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 g4 g6 s st.q →
       ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm →
       (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) →
       (∀ kr ∈ st.q.reasm, ¬ ∃ n z, Finished kr.2 n z) →
@@ -82,7 +83,7 @@ private theorem ipNativeRoutedInv_expire_loop
           ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some eff.val) ∧
         (st'.gateway4 = st.gateway4 ∧ st'.addrs4 = st.addrs4 ∧ st'.routes4 = st.routes4 ∧
           st'.routes6 = st.routes6 ∧ st'.q.six = st.q.six ∧ st'.q.aged = st.q.aged ∧ st'.q.paths = st.q.paths) ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' st'.q ∧
+        IpNativeRoutedInv (times := st'.times) c e4 e6 r4 r6 g4 g6 s' st'.q ∧
         ReasmV6Inv (hostOf c e4 e6 g4 g6) st'.q.reasm ∧
         redirOf s'.host = redirOf s.host ∧
         s'.host.pmtu6 = s.host.pmtu6 ∧ s'.host.has_pmtu6 = s.host.has_pmtu6 ∧
@@ -108,7 +109,7 @@ private theorem ipNativeRoutedInv_expire_loop
     intro s st atIdx hle hdiff hHost hGw hAny hA4 hR4 hR6 hinv hinv6 hns hunf_all hnow_le heff_lt hscan
     by_cases hcond : atIdx < s.reasm.count
     · have hat_lt : atIdx.val < s.reasm.count.val := hcond
-      obtain ⟨rcfg, hrcfg_to, hreasm⟩ := hinv.reasm
+      obtain ⟨rcfg, life, hlife, hreasm⟩ := hinv.slots
       obtain ⟨ss, bs, hsl⟩ := hreasm.wf.memSlices
       have hss := hsl.slots_ref; have hbs := hsl.memory_ref
       obtain ⟨hvl, b, hexp_ok, hb_iff⟩ := reasm_expired_wf_spec (ipMem R MB) s.reasm atIdx eff hreasm.wf hat_lt ss hss
@@ -139,7 +140,7 @@ private theorem ipNativeRoutedInv_expire_loop
               ipNativeRoutedUp c₀ e = [] ∧ ipNativeRoutedDown c₀ e = [] ∧ ipNativeRoutedTime c₀ e = some eff.val) ∧
             (st1.gateway4 = st.gateway4 ∧ st1.addrs4 = st.addrs4 ∧ st1.routes4 = st.routes4 ∧
               st1.routes6 = st.routes6 ∧ st1.q.six = st.q.six ∧ st1.q.aged = st.q.aged ∧ st1.q.paths = st.q.paths) ∧
-            IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 st1.q ∧
+            IpNativeRoutedInv (times := st1.times) c e4 e6 r4 r6 g4 g6 s1 st1.q ∧
             ReasmV6Inv (hostOf c e4 e6 g4 g6) st1.q.reasm ∧
             redirOf s1.host = redirOf s.host ∧
             (∀ kr ∈ st1.q.reasm, ¬ ∃ n z, Finished kr.2 n z) ∧
@@ -171,14 +172,14 @@ private theorem ipNativeRoutedInv_expire_loop
           obtain ⟨hsl_act, hdue_sl⟩ := hb_iff.mp rfl
           obtain ⟨_, hact_q, _⟩ := hreasm.matchSlices ss bs hss hbs
           obtain ⟨r_ent, hentry⟩ := hact_q atIdx.val hat_lt hvl hsl_act
-          have hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val := by
-            rw [← hrcfg_to, ← hentry.2.firstEq, ← hentry.2.timeoutEq]; exact hdue_sl
+          have hexp_rfc : r_ent.first + st.lifetime (keyOf (ss.val[atIdx.val]'hvl).key) r_ent.first ≤ eff.val := by
+            rw [← show life _ = st.lifetime _ _ from hlife _ _ hentry.1, ← hentry.2.firstEq, ← hentry.2.timeoutEq]; exact hdue_sl
           have hunf_ent := hunf_all _ hentry.1
           cases hv : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
             obtain ⟨h1, r1, owe, ev, hp⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hMtu hAny hA4 hR4 hR6
               hinv hns atIdx eff hnow_le heff_lt hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1
-              hunf_ent hexp_rfc hrcfg_to hreasm hentry.2
+              hunf_ent hexp_rfc hlife hreasm hentry.2
             let q1 : Whole.State :=
               { st.q with
                 owed := st.q.owed ++ owe
@@ -194,10 +195,12 @@ private theorem ipNativeRoutedInv_expire_loop
               rfl, rfl, by simp [hp.now_eq], (fun h => nomatch h), (fun _ => hp.now_eq),
               hscan_after r1 hp.slots_free, ⟨owe, rfl, hp.owe_size⟩⟩
           | V6 =>
+            have hexp6 : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val := by
+              unfold keyOf at hexp_rfc ⊢; rw [hv] at hexp_rfc ⊢; exact hexp_rfc
             obtain ⟨h1, r1, owe, hrun6, hstep6, hinv6_r, hnow6, hcfg6, hred6, hpm6, hhp6, hpme6, hpmax6,
                 hcnt6, _, _, howe6, hsl6⟩ :=
               ipNativeRoutedInv_end_slot6 hHost hinv hinv6 atIdx eff hnow_le heff_lt
-                hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1 hunf_ent hexp_rfc hrcfg_to hreasm hentry.2
+                hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1 hunf_ent hexp6 hlife hreasm hentry.2
             let q1 : Whole.State :=
               { st.q.owe st.q.paths owe with
                 reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key))
@@ -280,7 +283,7 @@ theorem ipNativeRoutedInv_expire
     (hBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hA4 : st.addrs4 = e4) (hR4 : st.routes4 = r4) (hR6 : st.routes6 = r6)
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (hunf : ∀ kr ∈ st.q.reasm, ¬ ∃ n z, Finished kr.2 n z)
@@ -297,14 +300,14 @@ theorem ipNativeRoutedInv_expire
     unfold Ip.expire; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]
     cases s' with
     | mk h r d ret fv => cases r; rfl
-  obtain ⟨rcfg', hrcfg'_to, hreasm'⟩ := hinv'.reasm
+  obtain ⟨rcfg', life', hlife', hreasm'⟩ := hinv'.slots
   obtain ⟨ss', bs', hsl'⟩ := hreasm'.wf.memSlices
   obtain ⟨_, _, hqr_act'⟩ := hreasm'.matchSlices ss' bs' hsl'.slots_ref hsl'.memory_ref
-  have hnot_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 := by
+  have hnot_due : ∀ kr ∈ st'.q.reasm, eff.val < kr.2.first + st'.lifetime kr.1 kr.2.first := by
     intro kr hkr
     obtain ⟨i, hs⟩ := hqr_act' kr.1 kr.2 hkr
     have hlt := hscan' ss' hsl'.slots_ref i hs.lt_count hs.lt_len hs.active
-    rw [hs.slot_matches.firstEq, hs.slot_matches.timeoutEq, hrcfg'_to] at hlt; exact hlt
+    rw [hs.slot_matches.firstEq, hs.slot_matches.timeoutEq, hlife' _ _ hkr] at hlt; exact hlt
   exact ⟨s', st', es, {
     run := hexp_ok, runs := hruns, silent := hsil, sameMeta := hmeta, inv := hinv', inv6 := hinv6'
     redir_eq := hred', pmtu6_eq := hpm6', has_pmtu6_eq := hhp6', path_mtu_entries_eq := hpme'

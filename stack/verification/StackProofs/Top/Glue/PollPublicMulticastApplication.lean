@@ -37,7 +37,7 @@ theorem IpNativeUnifiedAt.multicastReady {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ 
   have bounds := atSt.inv.nativeBounds
   have routed := atSt.inv.shadowRouted
   have size : c.mtu.val ≤ s.host.icmp.size.val := routed.icmpSizeMtu
-  have config : s.host.config = c := routed.cfgEq
+  have config : s.host.config.mtu = c.mtu := routed.mtuEq
   have floor := bounds.mtuGe
   rw [config] at floor
   exact ⟨routed.groups4Len, routed.groups6Len, bounds.v4Len, bounds.v6Len, bounds.icmpCountHalf,

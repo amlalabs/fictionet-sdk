@@ -43,7 +43,7 @@ theorem IpNativeEvolvedInv.with_reasm_filter4
     (hhold : r1.holding = r1.count) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) } :=
-  hinv.with_reasm_eq hto r1 (q.reasm.filter (fun e => decide (e.1 ≠ k))) hr1 hcnt hdm
+  hinv.with_reasm_eq r1 (q.reasm.filter (fun e => decide (e.1 ≠ k))) (fun k _ _ => hto k) hr1 hcnt hdm
     (hhold.trans (hcnt.trans hinv.holdNone.symm))
     (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
     (fun s0 d0 p0 i0 r0 hm => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm).1)

@@ -18,13 +18,13 @@ variable {R MB : Usize}
 
 /-- If every local IPv4 address has `hop4WithStatic ... = none` at the ordered
 winner `sel`, then `OrderedExpire4ReplyOk` is impossible (ZERO `Routes4NoBcastTie`). -/
-theorem routed_no_orderedExpire4ReplyOk_of_all_none
+theorem routed_no_orderedExpire4ReplyOk_of_all_none {times : IpTimes}
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} {z : Zero} {srcU : U32}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = srcU.bv)
     (hall_none : ∀ e ∈ e4, ∃ sel,
@@ -71,14 +71,14 @@ theorem routed_no_orderedExpire4ReplyOk_of_all_none
 
 /-- Queued ICMPv4 Time Exceeded frame from `v4.send` on `IpNativeRoutedInv`
 satisfies `OrderedExpire4ReplyOk` under ONLY `r4 = [] ∨ NoStaleRoute4`. -/
-theorem routed_orderedExpire4ReplyOk_of_queued_te
+theorem routed_orderedExpire4ReplyOk_of_queued_te {times : IpTimes}
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} {z : Zero}
     {from_ dstU srcU nh : U32} {sel : Option U32} {f : StackBoundary.Frame} {out : Ipv4Datagram} {quote : Slice U8}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu) (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (hloc_f : IsLocal4 e4 from_) (hloc_d : IsLocal4 e4 dstU)
     (haddr_z : Addressed4 (hostOf { c with mtu := 1280#usize } e4 e6 g4 g6) z.invoking .unicast)

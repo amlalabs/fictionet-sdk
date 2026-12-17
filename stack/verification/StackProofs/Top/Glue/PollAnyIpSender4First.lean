@@ -31,12 +31,12 @@ theorem noStaleRoute4_staticRoutePathView
       exact ⟨rs, rd, rt, rg, rfl, by rw [← active]; exact ⟨rfl, rfl⟩⟩
 
 /-- The first hop in the view of the paths a wrap reads is the hop the host chose. -/
-theorem IpNativeEvolvedInv.sender_firstHop4
+theorem IpNativeEvolvedInv.sender_firstHop4 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Std.Array U8 4#usize}
     {selected : Option U32} {clock : U64}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (longest : LongestPrefixRoute4 (r4.map toSpecRoute4) (core.num.U32.from_be_bytes da).bv clock.val
       (selected.map UScalar.bv)) (hop : List UInt8) :

@@ -49,11 +49,11 @@ theorem NativeConfigOk.e6_nil_of_lt_1280
 
 /-- Whenever `c.mtu.val < 1280`, `IpNativeEvolvedInv` forces both `e6 = []` and
 `s.host.v6_len = 0#usize`. -/
-theorem IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280
+theorem IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (hlt : c.mtu.val < 1280) :
+    (h : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (hlt : c.mtu.val < 1280) :
     e6 = [] ∧ s.host.v6_len = 0#usize := by
   have he6 : e6 = [] := h.cfgOk.e6_nil_of_lt_1280 hlt
   obtain ⟨s6, _, hle, heq⟩ := h.addr6
@@ -67,11 +67,11 @@ theorem IpNativeEvolvedInv.e6_nil_and_v6_len_zero_of_lt_1280
 
 /-- Unconditional RFC 1122 reassembly buffer payload capacity `556 ≤ data_max`
 across the entire native `68..65535` range. -/
-theorem IpNativeEvolvedInv.data_max_ge_556
+theorem IpNativeEvolvedInv.data_max_ge_556 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
     556 ≤ s.reasm.data_max.val := by
   have := h.data_room_576; omega
 

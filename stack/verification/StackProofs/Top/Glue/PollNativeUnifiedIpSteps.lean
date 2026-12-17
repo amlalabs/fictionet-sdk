@@ -13,6 +13,7 @@ def IpNativeRoutedEv.PreservesSix : IpNativeRoutedEv → Prop
   | .evolved ev => ev.PreservesSix
   | .orderedExpire4 .. => True
   | .routedRedirect4 .. => True
+  | .timed .. => True
 
 /-- Lift a single `q.six`-preserving `IpNativeRoutedStep` across any `realSix`
 sharing `held` and `defaultRouter`. -/
@@ -47,6 +48,21 @@ theorem ipNativeRoutedStep_lift_six
       refine ⟨rfl, r, n, z, body, code, paths', owed', hmem, hkv4, hfin, ?_, hreasm, hecn,
         hfull, hlg, hp1, ?_, ?_, hsg, hans.withSix hHeld hHc, hrer.withSix hHc, hv6, rfl⟩
       all_goals rwa [hHc]
+  | timed ev =>
+    cases ev with
+    | set _ => cases hStep; exact ⟨rfl, rfl⟩
+    | closed _ => obtain ⟨gone, rfl⟩ := hStep; exact ⟨rfl, gone, rfl⟩
+    | own ev lookup address sg4 sg6 =>
+      obtain ⟨⟨k, about⟩, clock, taking, route4, route6, q', taken, rfl⟩ := hStep
+      have hFor : IpEvolvedState.hostConfigFor c₀ { st with q := { st.q with six := realSix } } ev =
+          st.hostConfigFor c₀ ev := IpEvolvedState.hostConfigFor_congr hHc rfl rfl rfl ev
+      obtain ⟨six, lifted⟩ := takenStep_lift_six taken realSix
+      refine ⟨six, ⟨k, about⟩, clock, ⟨taking.v4, fun a named => ?_, taking.source⟩, route4, route6,
+        { q' with six := realSix }, by rw [hFor]; exact lifted, rfl⟩
+      obtain ⟨takes, free⟩ := taking.v6 a named
+      refine ⟨?_, by rw [hHc]; exact free⟩
+      unfold IpEvolvedState.takes6 at takes ⊢
+      rw [hHeld]; exact takes
 
 /-- Lift a finite run of `q.six`-preserving `IpNativeRoutedStep` events across
 any `realSix` sharing `held` and `defaultRouter`. -/

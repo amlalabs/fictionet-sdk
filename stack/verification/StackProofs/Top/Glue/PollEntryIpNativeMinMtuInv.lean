@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import StackProofs.Top.Glue.PollEntryIpConfiguredMtu
+import StackProofs.Top.Glue.PollEntryIpTimes
 
 /-! # Native IP minimum MTU (`68..65535`) separation from reassembly capacity (`EMTU_R ≥ 576`)
 
@@ -128,7 +129,7 @@ theorem IpNativeLiveBounds.toLiveBounds {R MB : Usize} {ip : StackDriven.IpState
 link MTU floor (only `40 ≤ cfg.mtu.val` is needed for both headers). -/
 theorem IpPayloadFitsMtu.of_ge_68 {R MB : Usize}
     {ip : StackDriven.IpState R MB} {cfg e4 e6 g4 g6 q}
-    (cfgEq : ip.host.config = cfg) (floor : 68 ≤ cfg.mtu.val)
+    (cfgEq : ip.host.config.mtu = cfg.mtu) (floor : 68 ≤ cfg.mtu.val)
     (pmax : PayloadMax cfg e4 e6 g4 g6 ip q) :
     IpPayloadFitsMtu ip := by
   unfold IpPayloadFitsMtu
@@ -218,9 +219,10 @@ structure IpNativeEvolvedInv
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
+    (s : StackDriven.IpState R MB) (q : Whole.State) (times : IpTimes := .steady c) : Prop where
   memLaws : MemLaws (ipMem R MB)
-  cfgEq : s.host.config = c
+  stored : s.host.config = { c with reassembly_timeout_ms := times.stored }
+  within : times.Within c
   cfgOk : NativeConfigOk c e4 e6 g4 g6
   pmax : PayloadMax c e4 e6 g4 g6 s q
   addr4 : ∃ s4, (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4 ∧
@@ -238,10 +240,7 @@ structure IpNativeEvolvedInv
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
   redirGateway : s.host.redirect4_set = true → bcastHop4 e4 s.host.redirect4_gw = false
   routeCache : IpConfiguredRouteCache c e6 r4 r6 s
-  reasm : ∃ reasmCfg : HostConfig,
-    (∀ k, FictionetSpec.Ip.Host.timeout reasmCfg k =
-      FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
-    ReasmInv (ipMem R MB) reasmCfg s.reasm q.reasm
+  slots : times.Slots (ipMem R MB) s.reasm q.reasm
   owed : Owes (ipMem R MB) s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
   icmpSizeMtu : c.mtu.val ≤ s.host.icmp.size.val
@@ -253,8 +252,8 @@ structure IpNativeEvolvedInv
   nowBelowMax : s.host.now.val < U64.max
   paths : ConfiguredPaths c (redirOf s.host) q.paths
   ident4Valid : IpLayerId4.Valid s.host.ident4
-  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
-  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
+  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl times.longestHold
+  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + times.longestHold
   sent4Ids : Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
     (IpLayerId4.windows s.host.ident4) q.sent4
   heldNone : q.held = none
@@ -280,53 +279,76 @@ structure IpNativeEvolvedInv
     e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   holdNone : s.reasm.holding = s.reasm.count
 
-theorem IpEvolvedInv.toNative {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := configOk_toNative h.cfgOk; pmax := h.pmax
-  addr4 := h.addr4; addr6 := h.addr6
-  groups4Len := h.groups4Len; groups4Take := h.groups4Take
-  groups6Len := h.groups6Len; groups6Take := h.groups6Take
-  last4 := h.last4; last4Redir := h.last4Redir; redirGateway := h.redirGateway
-  routeCache := h.routeCache; reasm := h.reasm; owed := h.owed
-  icmpCountHalf := h.icmpCountHalf; icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
-  owedWire := h.owedWire; limit := h.limit; limit4 := h.limit4
-  limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax; paths := h.paths
-  ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock; ident4Deadline := h.ident4Deadline
-  sent4Ids := h.sent4Ids; heldNone := h.heldNone
-  routes4Len := h.routes4Len; routes4Take := h.routes4Take
-  routes6Len := h.routes6Len; routes6Take := h.routes6Take
-  expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
-  slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
-  reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
-  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
-  sixLen := h.sixLen; six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
+/-- With no setter call the stored configuration is the one the settings name. -/
+theorem IpNativeEvolvedInv.cfgEq {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) : s.host.config = c := h.stored
 
-theorem IpNativeEvolvedInv.toEvolved {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
-    (h576 : 576 ≤ c.mtu.val ∨ e6 ≠ []) :
-    IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q where
-  memLaws := h.memLaws; cfgEq := h.cfgEq; cfgOk := h.cfgOk.toConfigOk h576; pmax := h.pmax
-  addr4 := h.addr4; addr6 := h.addr6
-  groups4Len := h.groups4Len; groups4Take := h.groups4Take
-  groups6Len := h.groups6Len; groups6Take := h.groups6Take
-  last4 := h.last4; last4Redir := h.last4Redir; redirGateway := h.redirGateway
-  routeCache := h.routeCache; reasm := h.reasm; owed := h.owed
-  icmpCountHalf := h.icmpCountHalf; icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
-  owedWire := h.owedWire; limit := h.limit; limit4 := h.limit4
-  limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax; paths := h.paths
-  ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock; ident4Deadline := h.ident4Deadline
-  sent4Ids := h.sent4Ids; heldNone := h.heldNone
-  routes4Len := h.routes4Len; routes4Take := h.routes4Take
-  routes6Len := h.routes6Len; routes6Take := h.routes6Take
-  expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
-  slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
-  reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
-  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
-  sixLen := h.sixLen; six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
+/-- A setter call of the timeout changes nothing else of the configuration. -/
+theorem IpNativeEvolvedInv.mtuEq {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    s.host.config.mtu = c.mtu := by rw [h.stored]
 
-theorem IpNativeEvolvedInv.nativeBounds {c e4 e6 r4 r6 g4 g6 s q}
+theorem IpNativeEvolvedInv.expiryEq {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    s.host.config.path_mtu_expiry_ms = c.path_mtu_expiry_ms := by rw [h.stored]
+
+/-- Then the open reassemblies go by the configured timeouts. -/
+theorem IpNativeEvolvedInv.reasm {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    ∃ reasmCfg : HostConfig, (∀ k, FictionetSpec.Ip.Host.timeout reasmCfg k =
+      FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧ ReasmInv (ipMem R MB) reasmCfg s.reasm q.reasm := by
+  obtain ⟨cfg, same, inv⟩ := IpTimes.slots_steady.mp h.slots
+  exact ⟨cfg, fun k => (same k).trans (by cases k <;> rfl), inv⟩
+
+theorem IpEvolvedInv.toNative {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q where
+  memLaws := h.memLaws; stored := h.stored; within := h.within
+  cfgOk := configOk_toNative h.cfgOk; pmax := h.pmax
+  addr4 := h.addr4; addr6 := h.addr6
+  groups4Len := h.groups4Len; groups4Take := h.groups4Take
+  groups6Len := h.groups6Len; groups6Take := h.groups6Take
+  last4 := h.last4; last4Redir := h.last4Redir; redirGateway := h.redirGateway
+  routeCache := h.routeCache; slots := h.slots
+  owed := h.owed
+  icmpCountHalf := h.icmpCountHalf; icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
+  owedWire := h.owedWire; limit := h.limit; limit4 := h.limit4
+  limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax; paths := h.paths
+  ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock; ident4Deadline := h.ident4Deadline
+  sent4Ids := h.sent4Ids; heldNone := h.heldNone
+  routes4Len := h.routes4Len; routes4Take := h.routes4Take
+  routes6Len := h.routes6Len; routes6Take := h.routes6Take
+  expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
+  slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
+  reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
+  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
+  sixLen := h.sixLen; six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
+
+theorem IpNativeEvolvedInv.toEvolved {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (h576 : 576 ≤ c.mtu.val ∨ e6 ≠ []) :
+    IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q where
+  memLaws := h.memLaws; within := h.within; stored := h.stored; cfgOk := h.cfgOk.toConfigOk h576; pmax := h.pmax
+  addr4 := h.addr4; addr6 := h.addr6
+  groups4Len := h.groups4Len; groups4Take := h.groups4Take
+  groups6Len := h.groups6Len; groups6Take := h.groups6Take
+  last4 := h.last4; last4Redir := h.last4Redir; redirGateway := h.redirGateway
+  routeCache := h.routeCache; slots := h.slots; owed := h.owed
+  icmpCountHalf := h.icmpCountHalf; icmpSizeMtu := h.icmpSizeMtu; icmpSizeMax := h.icmpSizeMax
+  owedWire := h.owedWire; limit := h.limit; limit4 := h.limit4
+  limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax; paths := h.paths
+  ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock; ident4Deadline := h.ident4Deadline
+  sent4Ids := h.sent4Ids; heldNone := h.heldNone
+  routes4Len := h.routes4Len; routes4Take := h.routes4Take
+  routes6Len := h.routes6Len; routes6Take := h.routes6Take
+  expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
+  slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom
+  reassemblyData4 := h.reassemblyData4; sound := h.sound; v4Live := h.v4Live
+  pmtu := h.pmtu; pmtu4 := h.pmtu4; acquiring4 := h.acquiring4
+  sixLen := h.sixLen; six := h.six; sixValid := h.sixValid; holdNone := h.holdNone
+
+theorem IpNativeEvolvedInv.nativeBounds {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeLiveBounds s := by
   have hv4 : s.host.v4_len.val ≤ 4 := by
     obtain ⟨s4, hs4, hle, _⟩ := h.addr4
@@ -342,13 +364,13 @@ theorem IpNativeEvolvedInv.nativeBounds {c e4 e6 r4 r6 g4 g6 s q}
   have hMtu6Hi : IpLayerPmtu.hostMtu6 s.host ≤ 65535 := by
     rw [← h.pmax.mtu6_eq]; have := h.pmax.mtu6_le; omega
   exact ⟨h.memLaws, hv4, hv6, h.routes4Len, h.routes6Len, h.sixLen,
-    by rw [h.cfgEq]; exact hMtuLo, by rw [h.cfgEq]; exact hMtuHi,
+    by rw [h.mtuEq]; exact hMtuLo, by rw [h.mtuEq]; exact hMtuHi,
     hMtu6Lo, hMtu6Hi, h.icmpCountHalf⟩
 
 /-- Unconditional RFC 1122 section 3.3.2 reassembly capacity readback from
 `IpNativeEvolvedInv`: `data_max + 20 ≥ max 576 c.mtu.val`. -/
-theorem IpNativeEvolvedInv.data_room_576 {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+theorem IpNativeEvolvedInv.data_room_576 {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     max 576 c.mtu.val ≤ s.reasm.data_max.val + 20 := by
   have hr := h.dataRoom
   have hle := h.cfgOk.mtu_le
@@ -359,13 +381,13 @@ theorem IpNativeEvolvedInv.data_room_576 {c e4 e6 r4 r6 g4 g6 s q}
 /-- Unconditional native egress MTU & payload bounds from `IpNativeEvolvedInv`
 (no `576 ≤ mtu` premise). -/
 theorem IpEgressMtu.of_nativeInv {mtu : Usize} {ip : StackDriven.IpState R MB}
-    {c e4 e6 r4 r6 g4 g6 q}
-    (live : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 ip q)
+    {times : IpTimes} {c e4 e6 r4 r6 g4 g6 q}
+    (live : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 ip q)
     (fixed : ip.host.config.mtu = mtu) :
     IpEgressMtu mtu ip := by
   have floor := (nativeConfigOk_mtu4_ge_68 live.cfgOk).1
-  refine ⟨fixed, ?_, IpPayloadFitsMtu.of_ge_68 live.cfgEq floor live.pmax⟩
-  rw [← fixed, live.cfgEq, ← live.pmax.mtu6_eq]
+  refine ⟨fixed, ?_, IpPayloadFitsMtu.of_ge_68 live.mtuEq floor live.pmax⟩
+  rw [← fixed, live.mtuEq, ← live.pmax.mtu6_eq]
   exact live.pmax.mtu6_le
 
 end NativeEvolvedInv

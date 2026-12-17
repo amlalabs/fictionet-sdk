@@ -74,14 +74,14 @@ theorem routed_v6_fragment_heldThen
     (reached : callTime now ≤ s.host.now.val)
     {address : Option U128} (takenHere : TakenAt6 st (hostOf c e4 e6 st.groups4 st.groups6) e6 s.host.now address)
     (agedHere : address.isSome = true → st.q.aged = s.host.now.val)
-    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+    (held : RoutedV6Held (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
       (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) { v6 := address }))
     (close : ∀ {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv}
       {xs : List IpEv} {answer : Option (Option Refused)},
       (ipTakes R MB).HoldsInst.release s now answer = ok sF →
       Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := qF } →
       UnifiedFragmentSuffix c₀ h xs es →
-      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF → sF.host.now.val = s.host.now.val →
+      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sF qF → sF.host.now.val = s.host.now.val →
       redirOf sF.host = redirOf s.host →
       qF.reasm = st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)) →
       qF.paths.routes = st.q.paths.routes →
@@ -100,7 +100,7 @@ theorem routed_v6_fragment_heldThen
     (st.q.reasm.filter (fun e => decide (e.1 ≠ held.k))) held.idx held.k held.heldInv
   let q1 : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
   let s1 : StackDriven.IpState R MB := { s with reasm := free }
-  have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
+  have inv1 : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
     held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
   have config {x : Whole.State} (six : x.six = st.q.six) :
       ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
@@ -165,7 +165,7 @@ theorem routed_v6_fragment_heldThen
       {answer : Option (Option Refused)}
       (native : (ipTakes R MB).HoldsInst.release s now answer = ok sF)
       (runs : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) es { st with q := qF })
-      (obs : UnifiedFragmentSuffix c₀ h xs es) (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF)
+      (obs : UnifiedFragmentSuffix c₀ h xs es) (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sF qF)
       (nowF : sF.host.now.val = t) (redirect : redirOf sF.host = redirOf s.host)
       (reasm : qF.reasm = q1.reasm) (paths : qF.paths.routes = st.q.paths.routes)
       (timed : r.At t es) :
@@ -295,7 +295,7 @@ theorem routed_v6_fragment_heldThen
 
 /-- A held native packet can still complete at its exact arrival time.
 Only its local completion event is lifted back to the original Six. -/
-theorem routed_v6_fragment_onTime
+theorem routed_v6_fragment_onTime {times : IpTimes}
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : Whole.Six}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
@@ -310,7 +310,7 @@ theorem routed_v6_fragment_onTime
     {address : Option U128}
     (takenHere : TakenAt6 stSh (hostOf c e4 e6 stSh.groups4 stSh.groups6) e6 s.host.now address)
     (agedHere : address.isSome = true → stSh.q.aged = s.host.now.val)
-    (held : RoutedV6Held c e4 e6 r4 r6 stSh.groups4 stSh.groups6 s stSh.q
+    (held : RoutedV6Held (times := times) c e4 e6 r4 r6 stSh.groups4 stSh.groups6 s stSh.q
       (hostConfigTaking (hostOf c e4 e6 stSh.groups4 stSh.groups6) { v6 := address }))
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t receivedLog) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l receivedLog t t := by

@@ -37,7 +37,7 @@ structure IpNativeUnifiedAt
   routes4Eq : st.routes4 = r4
   routes6Eq : st.routes6 = r6
   runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) l st
-  inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
+  inv : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q
   noStale4 : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths
   clean6 : IpNativeStaticRoutes6Clean r6 st.q.paths
   lt1280NoV6 : c₀.mtu.val < 1280 → assignedFrom s.host.six 0 = []

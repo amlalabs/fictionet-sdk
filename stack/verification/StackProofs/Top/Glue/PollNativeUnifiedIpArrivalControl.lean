@@ -47,7 +47,7 @@ theorem IpNativeUnifiedAt.waiting_of_leftOwed
   by_cases openLink : s.deferred_at = core.num.U64.MAX ∧ s.retry = none
   · exact Or.inl (openOwes atSt rfl openLink.1 openLink.2)
   · let cleared := { s with deferred_at := core.num.U64.MAX, retry := none }
-    have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
+    have inv : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
       atSt.inv.with_retry _ _
     have related : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 cleared l h st :=
       { atSt with inv := inv }

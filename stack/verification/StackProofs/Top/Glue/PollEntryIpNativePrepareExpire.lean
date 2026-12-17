@@ -196,7 +196,7 @@ private theorem ipNativeEvolvedInv_expire_loop
               hscan_after r1 hp.slots_free, ⟨owe, rfl, hp.owe_size⟩⟩
           | V6 =>
             obtain ⟨h1, r1, owe, hp⟩ := ipNativeEvolvedInv_end_slot6 hHost hinv hinv6 atIdx eff hnow_le heff_lt
-              hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1 hunf_ent hexp_rfc hrcfg_to hreasm hentry.2
+              hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1 hunf_ent hexp_rfc (fun k _ _ => hrcfg_to k) hreasm hentry.2
             have hred1 : redirOf h1 = redirOf s.host := by
               unfold redirOf
               rw [hp.core.redirect4_set, hp.core.redirect4_src, hp.core.redirect4_dst,

@@ -27,11 +27,11 @@ private theorem echo_bind {α β : Type} {x : Result α} {a : α}
 /-- Native delivery of a validated Echo Request: it waits while a message is owed; or it is
 answered from the address asked; or the route that took that address in has ended, and
 nothing is sent. -/
-theorem native_v4_deliver_echo_routed
+theorem native_v4_deliver_echo_routed {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (now : U64) (normalized : callNow now = now) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -48,17 +48,17 @@ theorem native_v4_deliver_echo_routed
     (ht8 : byteAt (payload4 (wire p.val)) 0 = 8) (hc0 : byteAt (payload4 (wire p.val)) 1 = 0) :
     let t := max now.val s.host.now.val
     ∃ host state pre host',
-      RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
+      RoutedArrivalSettlePost (times := times) c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
       v4.deliver (ipMem R MB) s.host now h { cast := .Ours, link := link } p = ok (.Done, host') ∧
       ((host' = host ∧ LeftOwed (ipMem R MB) s.host now) ∨
         ∃ host1, host1.now.val = t ∧ host'.now = host1.now ∧ redirOf host' = redirOf host ∧
-          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } state ∧
+          IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host1 } state ∧
           ((host' = host1 ∧ (ipAdmissionView host1).sends4 h.destination = false) ∨
           ∃ action owe,
             Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
                 (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val))) ipChoices state
               (.icmp4 t (wire p.val) (castOf link) .none action owe) { state with owed := state.owed ++ owe } ∧
-            IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe })) := by
+            IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe })) := by
   let mem := ipMem R MB
   let t := max now.val s.host.now.val
   have hlen : (wire p.val).length = p.length := wire_length p.val
@@ -175,7 +175,7 @@ theorem native_v4_deliver_echo_routed
       rw [redirect]; exact noStale
     obtain ⟨d, meaning, payload⟩ := hmean_ex
     let s1 : StackDriven.IpState R MB := { s with host := host1 }
-    have before1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 state := beforeEcho
+    have before1 : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s1 state := beforeEcho
     obtain ⟨reads1, _⟩ := before1.reading
     have destFacts := hostTaking4_local hinv hwf.1 own
     rw [show wireDestination4 (wire p.val) = h.destination from word4_of hdst] at destFacts
@@ -188,7 +188,7 @@ theorem native_v4_deliver_echo_routed
               (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val)))
             ipChoices t state.paths (wire p.val) (castOf link) act owe state.paths ∧
           Addressed4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) (wire p.val) (castOf link) ∧
-          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe }) := by
+          IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe }) := by
       cases sends : (ipAdmissionView host1).sends4 h.destination with
       | false =>
         exact ⟨host1, native_v4_echo_silent (s := s1) reads1 h _ p (by

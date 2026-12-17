@@ -281,11 +281,11 @@ theorem hostConfigWithStatic_v4_eq
     simp [hostOf, RfcFormIpReading.ipHostOf, hostConfigWithStatic, hne]
 
 /-- Build an `IpEvolvedInv` from a `HostSameCore` update (`icmp`, `limit` only). -/
-theorem ipEvolvedInv_of_hostSameCore
+theorem ipEvolvedInv_of_hostSameCore {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q q' : Whole.State}
-    (h : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (h' : Host (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
       (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
       (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
@@ -300,7 +300,7 @@ theorem ipEvolvedInv_of_hostSameCore
     (howedWire' : ∀ f ∈ q'.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0)
     (hlim' : LimitInv h'.limit q'.errors6)
     (hlimNow' : h'.limit.last.val ≤ h'.now.val) :
-    IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q' := by
+    IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q' := by
   have hnow := hcore.now; have hcfg := hcore.config
   have hv4 := hcore.v4; have hv4l := hcore.v4_len
   have hv6 := hcore.v6; have hv6l := hcore.v6_len
@@ -344,7 +344,7 @@ theorem ipEvolvedInv_of_hostSameCore
       mtu6_le := by
         simp only [Whole.State.cfg6, HostConfig.withLinkMtu6, hqLm6]; exact h.pmax.mtu6_le }
   exact {
-    memLaws := h.memLaws, cfgEq := hcfg.trans h.cfgEq, cfgOk := h.cfgOk
+    memLaws := h.memLaws, within := h.within, stored := hcfg.trans h.stored, cfgOk := h.cfgOk
     pmax := hpmax'
     addr4 := by simpa only [hv4, hv4l] using h.addr4
     addr6 := by simpa only [hv6, hv6l] using h.addr6
@@ -357,7 +357,7 @@ theorem ipEvolvedInv_of_hostSameCore
     redirGateway := by simpa only [hredS, hredG] using h.redirGateway
     routeCache := ⟨by simpa only [hl4] using h.routeCache.last4_empty,
       by simpa only [hl6, hl6u, hnow] using h.routeCache.last6_valid⟩
-    reasm := by rw [hqReasm]; exact h.reasm
+    slots := by rw [hqReasm]; exact h.slots
     owed := howes'
     icmpCountHalf := by rw [hcnt']; exact h.icmpCountHalf
     icmpSizeMtu := by rw [hsz']; exact h.icmpSizeMtu
@@ -420,17 +420,17 @@ theorem IpEvolvedInv.reasm_merged
 /-- Native `Host.set_now` on `IpEvolvedInv` when `s.host.now.val ≤ (callNow now).val`:
 sets `host.now := callNow now`, invalidates expired `last6` (preserving `IpConfiguredRouteCache`
 and establishing `Last6Fresh`), and leaves all other fields untouched. -/
-theorem IpEvolvedInv.with_set_now
+theorem IpEvolvedInv.with_set_now {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (hle : s.host.now.val ≤ (callNow now).val) :
     ∃ h',
       Host.set_now (StackEffect.Tx.ipMem R MB) s.host now = ok h' ∧
       h'.now = callNow now ∧ h'.limit = s.host.limit ∧
       Last6Fresh r6 { s with host := h' } ∧
-      IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
+      IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
   have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
   have hlt : (callNow now).val < U64.max := by rw [callNow_val]; have := hinv.nowBelowMax; omega
   let p4 := if now >= s.host.last4_until then (0#u32, none) else s.host.last4

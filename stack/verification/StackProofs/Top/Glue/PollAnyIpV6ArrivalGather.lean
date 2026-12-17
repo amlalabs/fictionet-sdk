@@ -113,19 +113,20 @@ structure RoutedGather6Taking (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cid
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (address : Option U128)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState) (a : RoutedV6IcmpArrival) (s' : StackDriven.IpState R MB)
-    (es : List IpNativeRoutedEv) (q' : Whole.State) : Prop where
+    (es : List IpNativeRoutedEv) (q' : Whole.State)
+    (times : IpTimes := .steady c) : Prop where
   run : RoutedRun6 c₀ now.val st es q' [.input (.ipv6 (wire p.val) (castOf cast != .unicast))]
   slot : v4SlotOf s'.host = v4SlotOf s.host
   outcome :
-    (a = .Done ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
+    (a = .Done ∧ IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
       ((s' = s ∧ q' = st.q ∧ ∀ e ∈ es, ipNativeRoutedTime c₀ e = none) ∨ s'.host.now.val = now.val)) ∨
     (a = .Held ∧ s'.host.now.val = now.val ∧ (∃ e ∈ es, ipNativeRoutedTime c₀ e = some now.val) ∧
       (address.isSome = true → q'.aged = now.val) ∧
-      Nonempty (RoutedV6Held c e4 e6 r4 r6 g4 g6 s' q'
+      Nonempty (RoutedV6Held (times := times) c e4 e6 r4 r6 g4 g6 s' q'
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address })))
 
-theorem native_v6_gather_routed_taking {s : StackDriven.IpState R MB} {st : IpEvolvedState} {address : Option U128}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+theorem native_v6_gather_routed_taking {times : IpTimes} {s : StackDriven.IpState R MB} {st : IpEvolvedState} {address : Option U128}
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
     (entries : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
     (unfinished : ∀ e ∈ st.q.reasm, ¬ ∃ n z, Finished e.2 n z)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) (routes6 : st.routes6 = r6)
@@ -139,17 +140,17 @@ theorem native_v6_gather_routed_taking {s : StackDriven.IpState R MB} {st : IpEv
     (fragment : header.tail = .Fragment offset)
     (accepted : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }) (wire p.val)) :
     ∃ a s' es q', v6.gather (ipMem R MB) s now cast p header offset = ok (a, s') ∧
-      RoutedGather6Taking c₀ c e4 e6 r4 r6 g4 g6 address now cast p s st a s' es q' := by
+      RoutedGather6Taking (times := times) c₀ c e4 e6 r4 r6 g4 g6 address now cast p s st a s' es q' := by
   let rs := st.q.paths.routes
   let only6 := rs.filter (fun e => e.key.ipv6)
   let W := withRoutes rs
   let wide := hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := address }
   obtain ⟨a, s', cleared, body⟩ := cleared_gather6_taking taken.fits inv.toEvolvedV6Only entries unfinished now bounded
     admitted cast p header offset decode fragment accepted
-  obtain ⟨_, _, table⟩ := inv.reasm
+  obtain ⟨_, _, _, table⟩ := inv.slots
   obtain ⟨actual, slot⟩ := v6_gather_clearV4 table cleared
-  have restore {x : Whole.State} (checked : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' x) :
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 (restoreV4Ip s s') (W x) := inv.restore_v6 checked slot
+  have restore {x : Whole.State} (checked : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s' x) :
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 (restoreV4Ip s s') (W x) := inv.restore_v6 checked slot
   subst routes6
   have plain (cfg : HostConfig) : hostConfigWithStatic cfg none none = cfg := by simp [hostConfigWithStatic]
   let H : Whole.Hosts := .fixed (hostOf c e4 e6 g4 g6)

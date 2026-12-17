@@ -84,12 +84,12 @@ theorem ipConfiguredInv_with_reasm_update
 /-- Build `ReasmInv mem cfg` when only slot `atIdx` changed (same phase/deadline/key)
 and memory outside slot `atIdx` is unchanged. -/
 theorem reasm_inv_update_at
-    (cfg : HostConfig) (atIdx : Usize) (r0 r_cur : IpReasmF4 R MB)
+    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat} (atIdx : Usize) (r0 r_cur : IpReasmF4 R MB)
     (qr0 qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (key : reasm.Key) (k : FictionetSpec.Ip.Host.Key) (r_new : FictionetSpec.Ip.Host.Reassembly)
     (ss0 ssc : Slice reasm.Slot) (bs0 bsc : Slice U8)
     (hat_lt0 : atIdx.val < r0.count.val)
-    (hrinv0 : ReasmInv (StackEffect.Tx.ipMem R MB) cfg r0 qr0)
+    (hrinv0 : ReasmInv (life := life) (StackEffect.Tx.ipMem R MB) cfg r0 qr0)
     (hss0 : (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss0)
     (hbs0 : (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r0.memory = ok bs0)
     (hvl0 : atIdx.val < ss0.val.length)
@@ -111,10 +111,10 @@ theorem reasm_inv_update_at
       (ssc.val[atIdx.val]'h).phase = .Gathering ∧
       (ssc.val[atIdx.val]'h).deadline = (ss0.val[atIdx.val]'hvl0).deadline ∧
       (ssc.val[atIdx.val]'h).key = key ∧
-      SlotMatches cfg r0.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'h) k r_new)
+      SlotMatches (life := life) cfg r0.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'h) k r_new)
     (hother_b : ∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos →
       pos < slotBase r0.data_max.val (j + 1) → bsc.val[pos]? = bs0.val[pos]?) :
-    ReasmInv (StackEffect.Tx.ipMem R MB) cfg r_cur (qrRest ++ [(k, r_new)]) := by
+    ReasmInv (life := life) (StackEffect.Tx.ipMem R MB) cfg r_cur (qrRest ++ [(k, r_new)]) := by
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨ss0', bs0', hsl0⟩ := hrinv0.wf.memSlices
   have hs0' := hsl0.slots_ref; rw [hss0, Result.ok.injEq] at hs0'; subst ss0'

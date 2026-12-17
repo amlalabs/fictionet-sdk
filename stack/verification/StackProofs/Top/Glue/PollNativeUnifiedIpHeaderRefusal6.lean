@@ -18,9 +18,9 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem firstHop6_of_routed_header
+private theorem firstHop6_of_routed_header {times : IpTimes}
     {c e4 e6 r4 r6 g4 g6 s q selected src dst hop tos}
-    (inv : IpNativeRoutedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (clean : IpNativeStaticRoutes6Clean r6 q.paths)
     (longest : LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val (selected.map UScalar.bv))
     (native : hop6Of (selected.getD c.gateway6) e6 dst = some hop) :

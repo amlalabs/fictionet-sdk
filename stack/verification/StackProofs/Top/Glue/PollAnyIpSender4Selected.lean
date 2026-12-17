@@ -17,11 +17,11 @@ variable {R MB : Usize}
 
 /-- The native hop of an IPv4 send, from the last-route cache or the table, is
 the hop of the earliest longest-prefix row. -/
-theorem ipNativeRouted_hop4_selected
+theorem ipNativeRouted_hop4_selected {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {src dst top : U32} {tos : U8} {hop : Option U32}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (topValue : top.val = src.val / 2 ^ 24)
     (sourceOk : top ≠ 0#u32 → e4.any (fun e => e.address == src) = true ∨
       takenSender4 c e4 r4 s.host.now src = true)

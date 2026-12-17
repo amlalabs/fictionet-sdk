@@ -56,19 +56,20 @@ theorem senderHop4_none {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {
   · exact none_
 
 /-- The stack's reading under the native invariant. -/
-theorem IpNativeEvolvedInv.sender_reads (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
+theorem IpNativeEvolvedInv.sender_reads {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
     IpAdmissionReads (ipMem R MB) s.host (ipAdmissionView s.host) ∧
-    (ipAdmissionView s.host).config = c ∧ (ipAdmissionView s.host).addresses4 = e4 ∧
+    (ipAdmissionView s.host).config = { c with reassembly_timeout_ms := times.stored } ∧
+    (ipAdmissionView s.host).addresses4 = e4 ∧
     (ipAdmissionView s.host).routes4 = r4 := by
   obtain ⟨addrs, read, fits, taken⟩ := inv.addr4
   obtain rfl : addrs = s.host.v4.to_slice := (Library.ok_inj read).symm
   obtain ⟨addrs6, read6, fits6, _⟩ := inv.addr6
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
-  exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
+  exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.stored,
     by simpa [ipAdmissionView] using taken, inv.routes4Take⟩
 
 /-- What the host only takes in and sends from, read off its own answers. -/
-theorem IpNativeEvolvedInv.takenSender4_run (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (src : U32) :
+theorem IpNativeEvolvedInv.takenSender4_run {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (src : U32) :
     ∃ takes holds, v4.Host.any_ip_ours4 (ipMem R MB) s.host src = ok takes ∧
       Host.holds4 (ipMem R MB) s.host src = ok holds ∧
       v4.broadcast_hop4 (ipMem R MB) s.host src = ok (bcastHop4 e4 src) ∧
@@ -89,7 +90,7 @@ theorem IpNativeEvolvedInv.takenSender4_run (inv : IpNativeEvolvedInv c e4 e6 r4
     rfl
 
 /-- The native next hop from a source the host sends from, with the row its table scan selects. -/
-theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeEvolvedInv.sender_lookup4 {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (src dst : U32) (tos : U8)
     (own : takenSender4 c e4 r4 s.host.now src = true ∨ OwnSource4 (ipMem R MB) s.host src) :
     routes.lookup4 s.host.routes4.to_slice s.host.routes4_len dst s.host.now =
@@ -111,7 +112,9 @@ theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
   subst chosen
   rw [rows] at longest
   obtain ⟨hop, hopRun, hopIs⟩ := ok_of_spec hopSpec
-  rw [inv.cfgEq, entries] at hopIs
+  rw [inv.stored, entries] at hopIs
+  change hop = if takes && takenDirect4 e4 src dst then some dst else
+    hop4WithStatic c e4 (redirOf s.host) (selectRoute4 r4 dst s.host.now) src dst tos at hopIs
   have same : hop = senderHop4 c e4 r4 (redirOf s.host) s.host.now (selectRoute4 r4 dst s.host.now) src dst tos := by
     rw [hopIs]
     unfold senderHop4
@@ -133,7 +136,7 @@ theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
 
 /-- With an IPv4 static route nothing is cached, so the header from an address only taken in
 takes the way of a held one. -/
-theorem IpNativeEvolvedInv.header_taken4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {top : U32}
+theorem IpNativeEvolvedInv.header_taken4 {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {top : U32}
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (ttl : IpEffect.ttl4 s.host rq ≠ 0#u8)
     (shift : core.num.U32.from_be_bytes sa >>> 24#i32 = ok top) (assigned : top ≠ 0#u32)
@@ -169,7 +172,7 @@ theorem IpNativeEvolvedInv.header_taken4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6
 
 /-- An answer for an address taken in, other than a refusal of the arguments, took that way, and
 the host sends from that address. -/
-theorem IpNativeEvolvedInv.taken_of_anyIp (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {top src dst : U32}
+theorem IpNativeEvolvedInv.taken_of_anyIp {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {top src dst : U32}
     (holdsRun : Host.holds4 (ipMem R MB) s.host src = ok false)
     (oursRun : v4.Host.any_ip_ours4 (ipMem R MB) s.host src = ok true)
     {r : layer.Sending (Frame U32) SendRefusal}
@@ -193,7 +196,7 @@ theorem IpNativeEvolvedInv.taken_of_anyIp (inv : IpNativeEvolvedInv c e4 e6 r4 r
     exact ⟨is, .routed first notZero notLoopback (.lookup (.inr noCache) hop) made answer⟩
 
 /-- From an address the host neither holds nor sends from, the arguments are refused. -/
-theorem IpNativeEvolvedInv.header_unsent4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {top : U32}
+theorem IpNativeEvolvedInv.header_unsent4 {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {top : U32}
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (ttl : IpEffect.ttl4 s.host rq ≠ 0#u8)
     (shift : core.num.U32.from_be_bytes sa >>> 24#i32 = ok top) (assigned : top ≠ 0#u32)

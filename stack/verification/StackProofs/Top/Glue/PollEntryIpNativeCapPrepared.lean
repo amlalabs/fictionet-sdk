@@ -80,7 +80,8 @@ theorem IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} {e : IpEvolvedEv} 
   | setting _ => cases ht
   | configuredReconfig6 _ _ _ _ _ => cases ht
 
-private theorem takenStep_lift_six {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
+/-- A step for an address taken in neither reads nor writes the IPv6 table but for what it holds. -/
+theorem takenStep_lift_six {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
     (hStep : TakenStep wide cfg ipChoices q ev q') (realSix : Whole.Six) :
     q'.six = q.six ∧
       TakenStep wide cfg ipChoices { q with six := realSix } ev { q' with six := realSix } := by

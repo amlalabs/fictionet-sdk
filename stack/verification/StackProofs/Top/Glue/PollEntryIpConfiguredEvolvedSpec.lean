@@ -179,7 +179,7 @@ def ipEvolvedStart (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : Li
     (six₀ : Whole.Six) (ctor : Whole.State → Prop) (st : IpEvolvedState) : Prop :=
   (st.gateway4 = c₀.gateway4 ∧ st.anyIp = c₀.any_ip ∧ st.groups4 = g4 ∧ st.groups6 = g6 ∧
     st.timeout4 = c₀.reassembly_timeout_ms ∧ st.kept4 = [] ∧
-    st.leastTimeout4 = c₀.reassembly_timeout_ms) ∧
+    st.leastTimeout4 = c₀.reassembly_timeout_ms ∧ st.greatestTimeout4 = c₀.reassembly_timeout_ms) ∧
   st.addrs4 = e4₀ ∧ st.routes4 = [] ∧ st.routes6 = [] ∧
   Whole.State.Initial st.q ∧ st.q.six = six₀ ∧ ctor st.q
 

@@ -225,7 +225,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
     hDataRoom⟩
   exact
     { memLaws := hlaws
-      cfgEq := by rw [hsEq]; rfl
+      within := IpTimes.within_steady _, stored := by rw [hsEq]; rfl
       cfgOk := hcfgOk
       pmax := by
         refine { payload4 := by rw [hsEq]; exact hp4v.1, payload6 := ?_, mtu6_eq := ?_,
@@ -249,7 +249,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       last4Redir := fun h => by rw [hsEq] at h; cases h
       redirGateway := fun h => by rw [hsEq] at h; cases h
       routeCache := IpConfiguredRouteCache.of_cleared (by rw [hsEq]) (by rw [hsEq])
-      reasm := ⟨hostOf cfg [] [] [] [], fun _ => rfl, by
+      slots := IpTimes.Slots.ofConfigured <| ⟨hostOf cfg [] [] [] [], fun _ => rfl, by
         rw [hsEq]; show ReasmInv (ipMem R MB) _ ip0.reasm []; rw [hr0]; exact hnew0.inv⟩
       owed := by rw [hsEq]; exact howes0
       icmpCountHalf := by rw [hsEq]; show owed.count.val + owed.count.val ≤ Usize.max; rw [rI.countEq, hneed_msg]; exact hmsg_half

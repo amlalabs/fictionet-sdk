@@ -26,7 +26,7 @@ theorem arrivalEv4_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t :
 /-- A step of the host that counts what the stack takes in for `p` as its own is one event of the
 relation, at the clock the host stores. -/
 theorem RoutedV4Base.arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s q) {ev : Whole.Ev} {p : List UInt8}
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s q) {ev : Whole.Ev} {p : List UInt8}
     (ordinary : ¬ ev.Reconfig) (long : 20 ≤ p.length) (about : ∀ d, arrivingDatagram ev = some d → d = p)
     (step : TakenStep (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host p)
       (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q') :

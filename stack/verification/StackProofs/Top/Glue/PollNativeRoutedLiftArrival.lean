@@ -102,7 +102,7 @@ theorem ipNativeRoutedAt_waiting_of_leftOwed
   by_cases openLink : s.deferred_at = core.num.U64.MAX ∧ s.retry = none
   · exact Or.inl (openOwes atSt rfl openLink.1 openLink.2)
   · let cleared := { s with deferred_at := core.num.U64.MAX, retry := none }
-    have inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
+    have inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 cleared st.q :=
       { atSt.inv with pmax := atSt.inv.pmax.frame rfl rfl rfl
                       routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩ }
     have related : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 cleared l h st :=

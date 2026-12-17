@@ -5,9 +5,10 @@ import StackProofs.Top.Glue.PollAnyIpV4ErrorSource
 
 /-! Native `Ip.end_slot` specification on expired IPv4 reassembly slots over
 `IpNativeRoutedInv` across the full `68..65535` device MTU range, emitting
-exact `.orderedExpire4` / `.evolved (.normal (.expireReasm4 ...))` steps with
-ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, and ZERO `noRedir4`. With `any_ip` on and the
-fragment's destination taken in at the clock of the expiry the step is `.evolved (.taken ..)`.
+exact `.orderedExpire4` / `.timed (.own (.expireReasm4 ...) ..)` steps with
+ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, and ZERO `noRedir4`. Each reassembly ends by the
+timeout it was opened under, whatever was set since. The timed step names the address the host
+takes in for the fragment at the clock of the expiry, if there is one.
 Also the exact projection to `.evolved (.configuredExpire4 ...)` under `Routes4NoBcastTie`. -/
 
 open Aeneas Aeneas.Std Result
@@ -54,7 +55,7 @@ structure RoutedEndSlot4Post
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) } }
   silent : ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
     ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some eff.val
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
+  inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
         { st.q with owed := st.q.owed ++ owe,
                     reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) }
   count : r1.count = s.reasm.count
@@ -96,7 +97,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
     (hMtu : c.mtu = c₀.mtu)
     (hAny : st.anyIp = c.any_ip) (hA4 : st.addrs4 = e4)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (hinv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (atIdx : Usize) (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
     (hat : atIdx.val < s.reasm.count.val)
@@ -109,11 +110,11 @@ theorem ipNativeRoutedInv_end_slot4_ordered
     (r_ent : FictionetSpec.Ip.Host.Reassembly)
     (hmem : (keyOf (ss.val[atIdx.val]'hvl).key, r_ent) ∈ st.q.reasm)
     (hunf : ¬ ∃ n z, Finished r_ent n z)
-    (hexp_rfc : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
+    (hexp_rfc : r_ent.first + st.lifetime (keyOf (ss.val[atIdx.val]'hvl).key) r_ent.first ≤ eff.val)
     {rcfg : HostConfig}
-    (hrcfg_to : ∀ k, FictionetSpec.Ip.Host.timeout rcfg k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k)
-    (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
-    (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
+    {life : Key → Nat} (hown : ∀ k r, (k, r) ∈ st.q.reasm → life k = st.lifetime k r.first)
+    (hreasm : ReasmInv (life := life) (ipMem R MB) rcfg s.reasm st.q.reasm)
+    (hmatch : SlotMatches (life := life) rcfg s.reasm.data_max.val bs atIdx.val
       (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
     ∃ h1 r1 owe ev, RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev := by
   let q := st.q
@@ -123,8 +124,16 @@ theorem ipNativeRoutedInv_end_slot4_ordered
   let c576 : Config := { c with mtu := 1280#usize }
   have hok576 : ConfigOk c576 e4 e6 g4 g6 := hinv.cfgOk.toConfigOkWithMtu1280
   have hk_v4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by dsimp only [k]; unfold keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
-  have hexp_c0 : r_ent.first + evolvedTimeout (st.settings c₀) k ≤ eff.val := by
-    rw [← st.timeout_eq c₀ k, hHost]; exact hexp_rfc
+  have hexp_c0 : r_ent.first + st.lifetime k r_ent.first ≤ eff.val := hexp_rfc
+  have halone : ∀ r', (k, r') ∈ st.q.reasm → r' = r_ent := fun r' inside =>
+    pairwise_unique_val hreasm.pairwise inside hmem
+  -- the host that goes by the timeout this reassembly was opened under
+  let own : HostConfig := { hostOf c e4 e6 g4 g6 with timeout4 := st.lifetime k r_ent.first }
+  have hexp_own : r_ent.first + timeout own k ≤ eff.val := by
+    have reads : ∀ (key : Key) (limit : Nat), (∃ a b p i, key = .v4 a b p i) →
+        timeout { hostOf c e4 e6 g4 g6 with timeout4 := limit } key = limit := by
+      rintro _ _ ⟨_, _, _, _, rfl⟩; rfl
+    rw [show timeout own k = _ from reads k _ hk_v4]; exact hexp_c0
   have hheld_eq : (if q.held = some k then none else q.held) = q.held := by have hhn := hinv.heldNone; simp [q, hhn]
   obtain ⟨hvl_slot, hslot_ok⟩ := reasm_slot_spec (ipMem R MB) s.reasm atIdx hreasm.wf hat ss hss
   have hsl_slot_eq : ss.val[atIdx.val]'hvl_slot = sl := rfl; rw [hsl_slot_eq] at hslot_ok
@@ -152,14 +161,14 @@ theorem ipNativeRoutedInv_end_slot4_ordered
       ss'.val = ss.val.set atIdx.val { sl with phase := .Free } := by
     intro ss' h'; rw [hsl1.slots_ref, Result.ok.injEq] at h'; subst h'; exact hss1_set hvl
   have hmk_inv : ∀ (h1 : StackHost R MB) (q_mid : Whole.State),
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h1 } q_mid → q_mid.reasm = q.reasm →
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
+      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 g4 g6 { s with host := h1 } q_mid → q_mid.reasm = q.reasm →
+      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 } { q_mid with reasm := qr' } := by
     intro h1 q_mid hm hqm
     exact {
       hm with
       pmax := hm.pmax.frame rfl rfl rfl
       routeCache := ⟨hm.routeCache.last4_empty, hm.routeCache.last6_valid⟩
-      reasm := ⟨rcfg, hrcfg_to, hrinv1⟩
+      slots := ⟨rcfg, life, fun k0 r0 hm0 => hown k0 r0 (List.mem_filter.mp hm0).1, hrinv1⟩
       slotsFrozen := by show q_mid.slots = r1.count.val; rw [hfree_post.count_eq]; exact hm.slotsFrozen
       dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hm.dataRoom
       reassemblyData4 := by show q_mid.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; exact hm.reassemblyData4
@@ -182,12 +191,13 @@ theorem ipNativeRoutedInv_end_slot4_ordered
       simp only [hcond, ↓reduceIte, hv4_sl]
       cases hto : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff <;> simp [hfree_ok]
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte, hfree_ok, bind_ok]
-  have mkNormalStep : ∀ (hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.expireReasm4 eff.val k [])
+  have mkNormalStep : ∀ (hStep : Whole.Step own ipChoices q (.expireReasm4 eff.val k [])
         { q with owed := q.owed ++ [], reasm := qr' }),
-      IpNativeRoutedStep c₀ st (.evolved (.normal (.expireReasm4 eff.val k [])))
+      IpNativeRoutedStep c₀ st (.timed (.own (.expireReasm4 eff.val k []) eff {} none none))
         { st with q := { q with owed := q.owed ++ [], reasm := qr' } } := fun hStep =>
-    ⟨_, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 (by
-      change Whole.Step (st.hostConfig c₀) ipChoices q _ _; rw [hHost]; exact hStep), rfl⟩
+    expire4_own_step hHost hmem halone
+      ⟨fun _ no => (nomatch no), fun _ no => (nomatch no), fun no => (nomatch no)⟩ (fun _ no => (nomatch no))
+      (by rw [hostConfigTaking_none]; exact hStep)
   by_cases hsend : (b1 && (sl.head > 0#usize)) = true
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
     obtain ⟨hb1_t, hhd_pos⟩ := hsend
@@ -238,8 +248,8 @@ theorem ipNativeRoutedInv_end_slot4_ordered
             broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
         unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden
         left; right; right; right; right; right; left; simp only [hlg_t, ↓reduceIte]; rfl
-      exact mkSilent (.evolved (.normal (.expireReasm4 eff.val k []))) hto (mkNormalStep (StepExpireReasm4Facts.step {
-        mem := hmem, key_v4 := hk_v4, timed_out := hexp_rfc, unfinished := hunf
+      exact mkSilent (.timed (.own (.expireReasm4 eff.val k []) eff {} none none)) hto (mkNormalStep (StepExpireReasm4Facts.step (cfg := own) (ch := ipChoices) {
+        mem := hmem, key_v4 := hk_v4, timed_out := hexp_own, unfinished := hunf
         reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inl hsupp)⟩))⟩
         state_eq := by simp [q, qr', hheld_eq] })) ⟨rfl, rfl, rfl, rfl, rfl⟩
     | Unicast =>
@@ -470,8 +480,8 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                         · right; right; right; right; right; right; right; right; right; left
                           dsimp only; rw [hsrc_bv, show srcU.bv.toNat = srcU.val from rfl, broadcast4_hostOf_iff]
                           by_contra hnb; apply hvs_n; rintro (hge14 | h127 | hbc) <;> [omega; omega; exact hnb hbc]
-          exact mkSilent (.evolved (.normal (.expireReasm4 eff.val k []))) hto_sil (mkNormalStep (StepExpireReasm4Facts.step {
-            mem := hmem, key_v4 := hk_v4, timed_out := hexp_rfc, unfinished := hunf
+          exact mkSilent (.timed (.own (.expireReasm4 eff.val k []) eff {} none none)) hto_sil (mkNormalStep (StepExpireReasm4Facts.step (cfg := own) (ch := ipChoices) {
+            mem := hmem, key_v4 := hk_v4, timed_out := hexp_own, unfinished := hunf
             reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl hsupp⟩))⟩
             state_eq := by simp [q, qr', hheld_eq] })) ⟨rfl, rfl, rfl, rfl, rfl⟩
       · have hmay_t : (isOurs && (s24 != 0#u32)) = true := Bool.eq_true_of_not_eq_false hmay
@@ -492,7 +502,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
           rw [hquote_l, htot_val]; unfold v4HeaderLen at hhl_sl; omega
         have finish {from_ : U32} {hop : Option U32} {h1 : StackHost R MB} {owe : List StackBoundary.Frame}
             {ev : IpNativeRoutedEv}
-            (hsp : NativeV4IcmpSendHopPost c e4 e6 r4 r6 g4 g6 se q from_ srcU (.V4TimeExceeded 1#u8) quote
+            (hsp : NativeV4IcmpSendHopPost (times := st.times) c e4 e6 r4 r6 g4 g6 se q from_ srcU (.V4TimeExceeded 1#u8) quote
               (.timeExceeded 1 (wire quote.val)) hop h1 owe)
             (hto : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1)
             (hstep_ev : IpNativeRoutedStep c₀ st ev { st with q := { q with owed := q.owed ++ owe, reasm := qr' } })
@@ -603,12 +613,11 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                   by simp [q, qr', hheld_eq]⟩ ⟨rfl, rfl, rfl, rfl, rfl⟩ (fun _ h => nomatch h)
             · have hflen_le_mtu : f.bytes.length ≤ c.mtu.val := (hsp.inv.owedWire f (by simp)).1
               obtain ⟨step, first⟩ := expire4_taken_step (s := se) hHost hAny hA4 hR4Eq hinv_eff noStale named haddr_w hmem hk_v4
-                hexp_rfc hunf hz hr_nab htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
+                halone hexp_rfc hunf hz hr_nab htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
                 hno_icmp_err hquote_w_8 which_ hhop hfnh hflen_le_mtu hcar hwh htos_o httl_o hpr_o hsrc_o hdst_o hx_o
-              obtain ⟨below, above, up, down, time⟩ := arrivalEv4_reads (c₀ := c₀) (.expireReasm4 eff.val k [f]) eff address
-                (selectRoute4 r4 srcU eff)
-              refine finish hsp hto (ev := arrivalEv4 (.expireReasm4 eff.val k [f]) eff address (selectRoute4 r4 srcU eff)) ?_
-                ⟨below.trans rfl, above.trans rfl, up.trans rfl, down.trans rfl, time.trans rfl⟩ ?_
+              refine finish hsp hto
+                (ev := .timed (.own (.expireReasm4 eff.val k [f]) eff address (selectRoute4 r4 srcU eff) none)) ?_
+                ⟨rfl, rfl, rfl, rfl, rfl⟩ ?_
               · rw [hheld_eq] at step; exact step
               · intro f' member
                 obtain rfl := List.mem_singleton.mp member
@@ -647,10 +656,10 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                 ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
                   broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ := by
               left; left; exact ⟨by rw [hpr_inv, hicmp]; rfl, hlen_gt, by rw [hb_at]; exact hs6_err⟩
-            exact mkSilent (.evolved (.normal (.expireReasm4 eff.val k [])))
+            exact mkSilent (.timed (.own (.expireReasm4 eff.val k []) eff {} none none))
               (by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hicmp, hs6, hb2, bind_ok])
-              (mkNormalStep (StepExpireReasm4Facts.step {
-                mem := hmem, key_v4 := hk_v4, timed_out := hexp_rfc, unfinished := hunf
+              (mkNormalStep (StepExpireReasm4Facts.step (cfg := own) (ch := ipChoices) {
+                mem := hmem, key_v4 := hk_v4, timed_out := hexp_own, unfinished := hunf
                 reply := Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl (Or.inl hsupp)⟩))⟩
                 state_eq := by simp [q, qr', hheld_eq] })) ⟨rfl, rfl, rfl, rfl, rfl⟩
           | false =>
@@ -684,10 +693,10 @@ theorem ipNativeRoutedInv_end_slot4_ordered
         have hb1_t : b1 = true := by dsimp only [b1]; rw [hp]
         have hhd0 : sl.head.val = 0 := by simp only [hb1_t, Bool.true_and, decide_eq_false_iff_not] at hcond_f; scalar_tac
         exact Or.inl ((hmatch.gathering hp).head_zero_iff.mp hhd0)
-    exact ⟨{ s.host with now := eff }, r1, [], .evolved (.normal (.expireReasm4 eff.val k [])), {
+    exact ⟨{ s.host with now := eff }, r1, [], .timed (.own (.expireReasm4 eff.val k []) eff {} none none), {
       run := by rw [hend_body, ite_eq_right hsend]
-      step := mkNormalStep (StepExpireReasm4Facts.step {
-        mem := hmem, key_v4 := hk_v4, timed_out := hexp_rfc, unfinished := hunf
+      step := mkNormalStep (StepExpireReasm4Facts.step (cfg := own) (ch := ipChoices) {
+        mem := hmem, key_v4 := hk_v4, timed_out := hexp_own, unfinished := hunf
         reply := Or.inl ⟨rfl, hab_or_z0.imp id Or.inl⟩
         state_eq := by simp [q, qr', hheld_eq] })
       silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
@@ -713,6 +722,8 @@ theorem RoutedEndSlot4Post.toEvolvedStep_of_noBcastTie
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hR4Eq : st.routes4 = r4)
     (hNoTie : Routes4NoBcastTie e4 r4)
+    (own : ∀ first, st.lifetime (keyOf (ss.val[atIdx.val]'hvl).key) first =
+      evolvedTimeout (st.settings c₀) (keyOf (ss.val[atIdx.val]'hvl).key))
     (hEv : (∃ e, ev = .evolved e) ∨ ev = .orderedExpire4 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe) :
     ∃ e : IpEvolvedEv,
       IpNativeEvolvedStep c₀ st e
@@ -723,7 +734,7 @@ theorem RoutedEndSlot4Post.toEvolvedStep_of_noBcastTie
   · exact ⟨e, post.step⟩
   · have noTie : Routes4NoBcastTie e4 st.routes4 := by rwa [hR4Eq]
     exact ⟨.configuredExpire4 eff.val (keyOf (ss.val[atIdx.val]'hvl).key) owe,
-      ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie_for_host hHost noTie post.step⟩
+      ipNativeRoutedStep_orderedExpire4_to_evolved_of_noBcastTie_for_host hHost noTie own post.step⟩
 
 end RoutedLiftExpire4
 

@@ -319,7 +319,7 @@ theorem v4_reassembled_evolved
             have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn]
           rw [hq0]
           have hc_eq : r'.count = s.reasm.count := hc'.trans (hhold_post.count_eq.trans hcnt_m)
-          exact hinv.with_reasm_eq hto r' qrRest hr' hc_eq
+          exact hinv.with_reasm_eq r' qrRest (fun k _ _ => hto k) hr' hc_eq
             (hd'.trans (hhold_post.data_max_eq.trans hdm_m))
             (by rw [hh', hc_eq, hinv.holdNone])
             (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
@@ -339,7 +339,7 @@ theorem v4_reassembled_evolved
     have hd1 : r1.data_max = s.reasm.data_max := hfree_post.data_max_eq.trans hdm_m
     have hh1 : r1.holding = r1.count := by rw [hfree_post.holding_eq, hhold_m, hc1]; exact hinv.holdNone
     have hinv_drop : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest } :=
-      hinv.with_reasm_eq hto r1 qrRest hfree_post.inv hc1 hd1
+      hinv.with_reasm_eq r1 qrRest (fun k _ _ => hto k) hfree_post.inv hc1 hd1
         (by rw [hh1, hc1, hinv.holdNone])
         (fun k0 r0 hm => hinv.sound k0 r0 (List.mem_filter.mp hm).1)
         (fun a b c d r0 hm => hinv.v4Live a b c d r0 (List.mem_filter.mp hm).1)

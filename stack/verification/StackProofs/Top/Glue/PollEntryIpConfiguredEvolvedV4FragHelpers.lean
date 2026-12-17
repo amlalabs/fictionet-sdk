@@ -42,13 +42,13 @@ theorem ipEvolvedInv_with_reasm_update
     (hhold : r_cur.holding = r_cur.count)
     (hsound_new : IpLayerRuns.Sound r_new) (hnab_new : r_new.abandoned = false) :
     IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_cur } { q with reasm := rest ++ [(k, r_new)] } where
-  memLaws := hinv.memLaws; cfgEq := hinv.cfgEq; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
+  memLaws := hinv.memLaws; within := hinv.within; stored := hinv.stored; cfgOk := hinv.cfgOk; pmax := hinv.pmax.frame rfl rfl rfl
   addr4 := hinv.addr4; addr6 := hinv.addr6
   groups4Len := hinv.groups4Len; groups4Take := hinv.groups4Take
   groups6Len := hinv.groups6Len; groups6Take := hinv.groups6Take
   last4 := hinv.last4; last4Redir := hinv.last4Redir; redirGateway := hinv.redirGateway
   routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-  reasm := ⟨reasmCfg, hto, hr_cur⟩
+  slots := .ofConfigured ⟨reasmCfg, hto, hr_cur⟩
   owed := hinv.owed; icmpCountHalf := hinv.icmpCountHalf
   icmpSizeMtu := hinv.icmpSizeMtu; icmpSizeMax := hinv.icmpSizeMax
   owedWire := hinv.owedWire
@@ -145,13 +145,13 @@ theorem reasm_free_drop_evolved
           by rw [hdm_x, hssx_ne i hix hne]; exact hmt0⟩⟩
   have hinv_eff := hinv.with_now (now' := eff) heff_ge heff_lt
   refine ⟨r_f, hfree.ok_eq, {
-    memLaws := hinv_eff.memLaws, cfgEq := hinv_eff.cfgEq, cfgOk := hinv_eff.cfgOk, pmax := hinv_eff.pmax.frame rfl rfl rfl,
+    memLaws := hinv_eff.memLaws, within := hinv_eff.within, stored := hinv_eff.stored, cfgOk := hinv_eff.cfgOk, pmax := hinv_eff.pmax.frame rfl rfl rfl,
     addr4 := hinv_eff.addr4, addr6 := hinv_eff.addr6,
     groups4Len := hinv_eff.groups4Len, groups4Take := hinv_eff.groups4Take,
     groups6Len := hinv_eff.groups6Len, groups6Take := hinv_eff.groups6Take,
     last4 := hinv_eff.last4, last4Redir := hinv_eff.last4Redir,
     redirGateway := hinv_eff.redirGateway, routeCache := ⟨hinv_eff.routeCache.last4_empty, hinv_eff.routeCache.last6_valid⟩,
-    reasm := ⟨cfg, hto, hfree.inv⟩, owed := hinv_eff.owed,
+    slots := .ofConfigured ⟨cfg, hto, hfree.inv⟩, owed := hinv_eff.owed,
     icmpCountHalf := hinv_eff.icmpCountHalf, icmpSizeMtu := hinv_eff.icmpSizeMtu,
     icmpSizeMax := hinv_eff.icmpSizeMax, owedWire := hinv_eff.owedWire,
     limit := hinv_eff.limit, limit4 := hinv_eff.limit4, limitLeNow := hinv_eff.limitLeNow,

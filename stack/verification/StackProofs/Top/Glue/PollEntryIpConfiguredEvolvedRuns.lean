@@ -157,7 +157,9 @@ theorem ipEvolvedRuns_settings {l : List IpEvolvedEv} {st : IpEvolvedState}
       st.timeout4 = c₀.reassembly_timeout_ms ∧ st.kept4 = [] ∧
       st.leastTimeout4 = c₀.reassembly_timeout_ms := by
   induction h with
-  | nil hi => exact hi.1.2
+  | nil hi =>
+    obtain ⟨_, a, b, c, d, e, f, _⟩ := hi.1
+    exact ⟨a, b, c, d, e, f⟩
   | snoc _ hs ih =>
     obtain ⟨a, b, c, d, e, f⟩ := ipEvolvedStep_settings hs
     obtain ⟨a', b', c', d', e', f'⟩ := ih
@@ -705,9 +707,9 @@ theorem ipEvolved_runs_of_normal {H : Whole.Hosts} {ctor : Whole.State → Prop}
     (hrun : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ctor q₀)
       (Whole.HostStep H ipChoices) l q) :
     Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 H.six₀ ctor) (IpEvolvedStep c₀)
-      (l.map .normal) ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩ := by
+      (l.map .normal) ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩ := by
   induction hrun with
-  | nil hi => exact .nil ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hi.1.1, hi.1.2, hi.2⟩
+  | nil hi => exact .nil ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, hi.1.1, hi.1.2, hi.2⟩
   | @snoc l0 q0 q1 e _ hstep ih =>
     rw [List.map_append, List.map_singleton]
     refine .snoc ih ⟨q1, ?_, rfl⟩
@@ -749,7 +751,7 @@ theorem ipEvolved_kept_of_normal {H : Whole.Hosts} {l : List Whole.Ev} {h : List
     Kept (ipEvolvedRfc c₀ e4₀ g4 g6 H.six₀) RfcFormIpReading.ipReading (l.map .normal) h where
   allowed := by
     obtain ⟨q, hrun⟩ := hKept.allowed
-    exact ⟨⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩,
+    exact ⟨⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, [], c₀.reassembly_timeout_ms, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩,
       ipEvolved_runs_of_normal hH (runs_start_imp (fun _ hi => ⟨hi, trivial⟩) hrun)⟩
   below := by
     rw [flatMap_map_normal _ (Whole.whole H ipChoices).below (fun _ => rfl)]; exact hKept.below

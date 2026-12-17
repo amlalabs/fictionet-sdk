@@ -19,18 +19,18 @@ variable {R MB : Usize}
 
 /-- The actual conditional IPv6 route clock and local model age, with
 exact unchanged IPv6 assignment state and IPv4 route freshness readbacks. -/
-theorem native_v6_arrival_clock_prelude_routed
+theorem native_v6_arrival_clock_prelude_routed {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (now : U64)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
     (hMono : r6 = [] ∨ s.host.now.val ≤ (callNow now).val) :
     ∃ (s1 : StackDriven.IpState R MB) (q1 : Whole.State) (pre : List IpNativeRoutedEv),
       (if s.host.routes6_len != 0#usize then Host.set_now (ipMem R MB) s.host (callNow now) else ok s.host) = ok s1.host ∧
       s1 = { s with host := s1.host } ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q1 ∧
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s1 q1 ∧
       q1.reasm = q.reasm ∧ q1.paths.routes = q.paths.routes ∧
       q1.six = q.six ∧ redirOf s1.host = redirOf s.host ∧
       (pre = [] ∧ s1 = s ∧ q1 = q ∨

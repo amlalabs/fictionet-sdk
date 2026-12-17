@@ -96,12 +96,12 @@ theorem v6_parameter_clearV4
 
 /-- Native IPv6 Parameter Problem reporting uses the exact decoded error
 and preserves the original routed path table. -/
-theorem native_v6_parameter_routed_taking
+theorem native_v6_parameter_routed_taking {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (clock : now.val = s.host.now.val)
     (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (problem : v6.Problem) (err : Ipv6Error)
@@ -120,12 +120,12 @@ theorem native_v6_parameter_routed_taking
       TakenStep (hostConfigWithStatic (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) none sg6)
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices q
         (.reject6 now.val (wire p.val) (castOf cast != .unicast) err owe) next ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } next ∧
       host'.now = s.host.now ∧ redirOf host' = redirOf s.host := by
   by_cases normalMtu : 576 ≤ c.mtu.val
   · let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
     let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
-    have origV6 : IpEvolvedInv c e4 e6 r4 r6 g4 g6 sV6 qV6 :=
+    have origV6 : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 sV6 qV6 :=
       inv.toEvolvedV6Only.toEvolved (Or.inl normalMtu)
     obtain ⟨native, run, core, _, _, _, result⟩ :=
       v6_parameter_from sV6 qV6 now cast p problem err origV6 clock h40 version addressed decoded code pointer group
@@ -156,8 +156,8 @@ theorem native_v6_parameter_routed_taking
           exact noHop ⟨hop, (firstHop_v6_filter_iff (st := q.paths) (by rfl)).mpr found⟩
     have checked := nativeInv
     rw [qV6Eq] at checked
-    have kept : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next := {
-      memLaws := checked.memLaws, cfgEq := checked.cfgEq, cfgOk := inv.cfgOk
+    have kept : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } next := {
+      memLaws := checked.memLaws, within := checked.within, stored := checked.stored, cfgOk := inv.cfgOk
       pmax := checked.pmax.frame rfl rfl rfl, addr4 := checked.addr4, addr6 := checked.addr6
       groups4Len := checked.groups4Len, groups4Take := checked.groups4Take
       groups6Len := checked.groups6Len, groups6Take := checked.groups6Take
@@ -169,7 +169,7 @@ theorem native_v6_parameter_routed_taking
       routeCache := {
         last4_empty := inv.routeCache.last4_empty
         last6_valid := checked.routeCache.last6_valid }
-      reasm := checked.reasm, owed := checked.owed
+      slots := checked.slots, owed := checked.owed
       icmpCountHalf := checked.icmpCountHalf, icmpSizeMtu := checked.icmpSizeMtu, icmpSizeMax := checked.icmpSizeMax
       owedWire := checked.owedWire, limit := checked.limit, limit4 := checked.limit4
       limitLeNow := checked.limitLeNow, nowBelowMax := checked.nowBelowMax

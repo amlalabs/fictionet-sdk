@@ -67,7 +67,7 @@ theorem routed_v4_held_read
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState} {q : Whole.State} {t : Nat}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (held : V4HeldRouted c e4 e6 r4 r6 st.groups4 st.groups6 s q)
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (held : V4HeldRouted (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s q)
     (distinct : q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
     (v6 : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) q.reasm)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
@@ -78,7 +78,7 @@ theorem routed_v4_held_read
   have v6Rel : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) qRel.reasm := reasmV6Inv_filter v6 _
   obtain ⟨sRel, owe0, release0, inv0, _, _, same0, _⟩ := v4_held_routed_release held now none
   obtain ⟨host0, rfl⟩ := same0 (Or.inl rfl)
-  have invRel : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel qRel := by simpa [qRel] using inv0
+  have invRel : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sRel qRel := by simpa [qRel] using inv0
   have six : ConfiguredSix sRel.host.six e6 c.gateway6 _ q.six := invRel.six
   have clockRel : sRel.host.now.val = t := by rw [host0]; exact atClock
   let w := wire held.unit.val
@@ -149,7 +149,7 @@ theorem routed_v4_held_read
   have obsD : RoutedV4Obs c₀ [.evolved (.normal evD)] [] [.releaseHeld] [] := .one rfl rfl rfl rfl
   have closeRel {es : List IpNativeRoutedEv} {s' : StackDriven.IpState R MB} {owed : List StackBoundary.Frame}
       (suffix : RoutedV4Suffix c₀ { st with q := q } s.host.now.val t es s'.host.now.val { qRel with owed := owed })
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' { qRel with owed := owed })
+      (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' { qRel with owed := owed })
       (redirect : redirOf s'.host = redirOf s.host) (clock : s'.host.now.val = t) :=
     RoutedV4Suffix.close (base.at_state q) suffix inv v6Rel (by rw [redirect]; exact noStale) clean6 (Or.inr clock)
   have refuseWith (which : Refused) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (pr : U8)
@@ -212,7 +212,7 @@ theorem routed_v4_held_read
         | Error pr e =>
           obtain ⟨s', owe, release, inv, _, _, same, _⟩ := v4_held_routed_release held now (some none)
           obtain ⟨host, rfl⟩ := same (Or.inr rfl)
-          have inv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' qRel := by simpa [qRel] using inv
+          have inv' : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s' qRel := by simpa [qRel] using inv
           have clock : s'.host.now.val = t := by rw [host]; exact atClock
           let evE : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf e)
           have ordinaryE : ¬ evE.Reconfig := by simp [evE, Whole.Ev.Reconfig]

@@ -26,7 +26,7 @@ private theorem messageBind {α β : Type} {x : Result α} {a : α} {f : α → 
 
 /-- The whole arrival of an ICMPv6 message on the routed native state: with a ring that stays full
 nothing happens, and else it is one receipt of the wider host after the due reports and the clock. -/
-theorem native_v6_arrive_icmp (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem native_v6_arrive_icmp {times : IpTimes} (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (admitted : s.host.now.val ≤ callTime now) (p : Slice U8) (mc : Bool)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
     (decode : fictionet_proto_ip.ipv6.decode
@@ -36,7 +36,7 @@ theorem native_v6_arrive_icmp (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) 
     let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
     ∃ a next, v6.arrive (ipMem R MB) s now link p = ok (a, { s with host := next }) ∧
       ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
-      Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next
+      Nonempty { delivery : RoutedIcmpV6Delivery (times := times) c e4 e6 r4 r6 g4 g6 s q now link p a next
           (hostTaking6 c e4 e6 g4 g6 s.host (wire p.val)) //
         redirOf delivery.checked.host = redirOf s.host }) := by
   dsimp only

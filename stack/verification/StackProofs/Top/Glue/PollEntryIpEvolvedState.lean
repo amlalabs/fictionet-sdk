@@ -69,7 +69,8 @@ address, the multicast groups it has joined, the IPv4 reassembly timeout, and th
 A timeout set is for the reassemblies opened after it: one open already ends by the
 timeout it was opened under. `kept4` names those, by key and first clock, with their
 timeouts. An IPv4 identification is held by the timeout at the time it was used, so
-`leastTimeout4`, the smallest set so far, bounds every hold. -/
+`leastTimeout4` and `greatestTimeout4`, the smallest and the greatest set so far, bound every
+hold from both sides. -/
 structure IpEvolvedState where
   anyIp : Bool
   groups4 : List U32
@@ -77,6 +78,7 @@ structure IpEvolvedState where
   timeout4 : U64
   kept4 : List (Key × Nat × U64)
   leastTimeout4 : U64
+  greatestTimeout4 : U64
   gateway4 : U32
   addrs4 : List Cidr4
   routes4 : List routes.Route4
@@ -99,6 +101,21 @@ def IpEvolvedState.hostConfig (c₀ : Config) (st : IpEvolvedState) : HostConfig
 theorem IpEvolvedState.timeout_eq (c₀ : Config) (st : IpEvolvedState) (k : Key) :
     FictionetSpec.Ip.Host.timeout (st.hostConfig c₀) k = evolvedTimeout (st.settings c₀) k :=
   hostsOfConfig_timeout (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 st.q.six st.q.six k
+
+/-- The timeout the reassembly of `k` that began at `first` was opened under. -/
+def IpEvolvedState.timeoutOf (st : IpEvolvedState) (k : Key) (first : Nat) : U64 :=
+  ((st.kept4.find? fun old => decide (old.1 = k ∧ old.2.1 = first)).map (·.2.2)).getD st.timeout4
+
+/-- How long that reassembly may stay open, in milliseconds: an IPv4 one for its own
+timeout, an IPv6 one for sixty seconds (RFC 8200 4.5). -/
+def IpEvolvedState.lifetime (st : IpEvolvedState) (k : Key) (first : Nat) : Nat :=
+  match k with
+  | .v4 .. => (st.timeoutOf k first).val
+  | .v6 .. => 60000
+
+/-- An unfinished reassembly was due before `t`, each by its own timeout. -/
+def IpEvolvedState.Overdue (st : IpEvolvedState) (t : Nat) : Prop :=
+  ∃ k r, (k, r) ∈ st.q.reasm ∧ (¬ ∃ n z, Finished r n z) ∧ r.first + st.lifetime k r.first < t
 
 #print axioms hostsOfConfig_timeout
 #print axioms hostsOfConfig_now

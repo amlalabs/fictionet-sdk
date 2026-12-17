@@ -29,7 +29,8 @@ structure RoutedIcmpV6Post
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Type where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)
+    (times : IpTimes := .steady c) : Type where
   arrived : RoutedV6IcmpArrival
   host : StackHost R MB
   out : Upward
@@ -47,18 +48,18 @@ structure RoutedIcmpV6Post
     | .Done => out = .none
     | .Up u => ReadUp6 u (.upward out)
     | .Held | .Refused _ => False)
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host }
+  inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host }
     { q with owed := q.owed ++ owe, sent6Frag := fragments }
   clock : host.now = s.host.now
 
 /-- The actual whole ICMPv6 operation preserves the routed state across all
 supported native MTUs. The result carries the unchanged IPv4 Redirect. -/
-theorem native_v6_icmp_routed_taking
+theorem native_v6_icmp_routed_taking {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {taken6 : Option U128} (takes : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (aged : q.aged = s.host.now.val) (room : s.host.icmp.len.val < s.host.icmp.count.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
@@ -66,12 +67,12 @@ theorem native_v6_icmp_routed_taking
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val)) :
-    Nonempty { post : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p
+    Nonempty { post : RoutedIcmpV6Post (times := times) c e4 e6 r4 r6 g4 g6 s q now link p
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) //
       redirOf post.host = redirOf s.host } := by
   let sV6 : StackDriven.IpState R MB := { s with host := clearV4Host s.host }
   let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
-  have orig : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 sV6 qV6 := inv.toEvolvedV6Only
+  have orig : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 sV6 qV6 := inv.toEvolvedV6Only
   obtain ⟨wf, limit, endLe, source, destination, jumbo, walk0⟩ := native_v6_decode_ok_readback p header decode
   rw [tail] at walk0
   have walk : (ipv6Walk Ipv6Walk.C (wire p.val)).result = .ok (.upper 58 offset.val) := walk0
@@ -106,8 +107,8 @@ theorem native_v6_icmp_routed_taking
       rfl
     have checked := post.inv
     rw [shape] at checked
-    have kept : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } next := {
-      memLaws := checked.memLaws, cfgEq := checked.cfgEq, cfgOk := inv.cfgOk
+    have kept : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host' } next := {
+      memLaws := checked.memLaws, within := checked.within, stored := checked.stored, cfgOk := inv.cfgOk
       pmax := checked.pmax.frame rfl rfl rfl, addr4 := checked.addr4, addr6 := checked.addr6
       groups4Len := checked.groups4Len, groups4Take := checked.groups4Take
       groups6Len := checked.groups6Len, groups6Take := checked.groups6Take
@@ -119,7 +120,7 @@ theorem native_v6_icmp_routed_taking
       routeCache := {
         last4_empty := inv.routeCache.last4_empty
         last6_valid := checked.routeCache.last6_valid }
-      reasm := checked.reasm, owed := checked.owed
+      slots := checked.slots, owed := checked.owed
       icmpCountHalf := checked.icmpCountHalf, icmpSizeMtu := checked.icmpSizeMtu, icmpSizeMax := checked.icmpSizeMax
       owedWire := checked.owedWire, limit := checked.limit, limit4 := checked.limit4
       limitLeNow := checked.limitLeNow, nowBelowMax := checked.nowBelowMax

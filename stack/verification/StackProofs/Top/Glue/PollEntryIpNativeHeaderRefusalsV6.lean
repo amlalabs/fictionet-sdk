@@ -19,8 +19,8 @@ variable {R MB : Usize} {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r
   {rq : IpSend U32 Unit} {da : Std.Array U8 16#usize} {most6 : U32}
 
 /-- The host refuses an IPv6 send as too large only after its argument checks passed. -/
-theorem IpNativeEvolvedInv.tooLarge_arguments6 {q : Whole.State}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (destination : rq.destination = .V6 da)
+theorem IpNativeEvolvedInv.tooLarge_arguments6 {times : IpTimes} {q : Whole.State}
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (destination : rq.destination = .V6 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most6))) :
     ∃ sa, SendArguments6 c e6 r6 s.host.now rq sa da := by
   have route : ∃ hop, Host.route6_for (ipMem R MB) s.host rq (core.num.U128.from_be_bytes da) =
@@ -48,8 +48,8 @@ theorem IpNativeEvolvedInv.tooLarge_arguments6 {q : Whole.State}
 /-- Any IPv6 `.Never (.TooLarge most6)` answer from `Host.header_for` passes all IPv6 argument
 checks and therefore yields the `Ipv6Built` and oversize witness required by
 `SendResultUp6 ... .tooLarge`, at the host with the source among its own. -/
-theorem ipNative_header_tooLarge_v6_built {q : Whole.State} {sa : Std.Array U8 16#usize}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+theorem ipNative_header_tooLarge_v6_built {times : IpTimes} {q : Whole.State} {sa : Std.Array U8 16#usize}
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (destination : rq.destination = .V6 da) (source : rq.source = .V6 sa)
     (over : most6.val < rq.payload.val)
     (limit : most6.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
@@ -81,9 +81,9 @@ theorem ipNative_header_tooLarge_v6_built {q : Whole.State} {sa : Std.Array U8 1
 
 /-- A too-large IPv6 send is one untimed event on the same state. The host reads only the IPv6
 entries of the route cache: `entries` are any that answer as those of the state do. -/
-theorem SendView.tooLarge6_step {st : IpEvolvedState} {entries : List RouteEntry}
+theorem SendView.tooLarge6_step {times : IpTimes} {st : IpEvolvedState} {entries : List RouteEntry}
     (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st)
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s
       { st.q with paths := { st.q.paths with routes := entries } })
     (cache : ∀ {cfg : HostConfig} {k : PathKey} {hop : List UInt8}, k.ipv6 = true →
       FirstHop cfg { st.q.paths with routes := entries } k hop → FirstHop cfg st.q.paths k hop)

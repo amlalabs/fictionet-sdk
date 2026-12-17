@@ -35,15 +35,15 @@ theorem IpNativeUnifiedRel.want_keeps {c₀ : Config} {e4₀ : List Cidr4} {g4 :
     change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok answer
     rw [host_header_for_sixLim]; exact header
   obtain ⟨shadow, wantedSh, frame⟩ :=
-    ip_want_of_header (e4 := e4) (e6 := e6) (g4 := st.groups4) (g6 := st.groups6) (q := withShadowQSix st.q s.host.six e6)
-      now rq atSt.inv.shadowRouted.cfgEq atSt.inv.shadowRouted.nowBelowMax
+    ip_want_of_header_within (q := withShadowQSix st.q s.host.six e6)
+      now rq atSt.inv.shadowRouted.nowBelowMax
       atSt.inv.shadowRouted.ident4Clock atSt.inv.shadowRouted.ident4Deadline
       atSt.inv.shadowRouted.pmtu4 ⟨_, headerSh⟩
   obtain ⟨_, wanted', six, limit, same⟩ :=
     sixLim_transport_state (f := fun s0 => (StackDriven.Prepare.ipTakes R MB).LayerInst.want s0 now rq)
       (fun s0 x lim => ip_layer_want_sixLim (ipMem R MB) s0 now rq x lim) wantedSh
   cases Library.ok_inj (wanted'.symm.trans wanted)
-  have inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 shadow (withShadowQSix st.q s.host.six e6) := by
+  have inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 shadow (withShadowQSix st.q s.host.six e6) := by
     rcases frame with rfl | ⟨_, _, bound, updated⟩
     · exact atSt.inv.shadowRouted
     · rw [updated]

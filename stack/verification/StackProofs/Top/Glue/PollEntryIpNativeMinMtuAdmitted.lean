@@ -23,22 +23,22 @@ section NativeOrdinaryAndAdmitted
 
 variable {R MB : Usize}
 
-theorem IpNativeEvolvedInv.with_deferred {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (d : U64) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with deferred_at := d } q :=
+theorem IpNativeEvolvedInv.with_deferred {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (d : U64) :
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with deferred_at := d } q :=
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
-theorem IpNativeEvolvedInv.with_retry {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+theorem IpNativeEvolvedInv.with_retry {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (d : U64) (retry : Option (addresses.Address × layer.Retry)) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with deferred_at := d, retry := retry } q :=
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with deferred_at := d, retry := retry } q :=
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
-theorem IpNativeEvolvedInv.with_failed_v6 {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (tok : U64) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=
+theorem IpNativeEvolvedInv.with_failed_v6 {times : IpTimes} {c e4 e6 r4 r6 g4 g6 s q}
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) (tok : U64) :
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
@@ -394,16 +394,17 @@ theorem ipNativeEvolvedRel_lower_progress
   · exact ⟨s, kept, rel⟩
   · exact ⟨_, cleared, rel.with_retry _ _⟩
 
-theorem ipNativeEvolvedInv_earliest_le_first_timeout
+/-- The first due time IP keeps is not after that of any open reassembly, each by its own timeout. -/
+theorem ipNativeEvolvedInv_earliest_le_life
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
+    {s : StackDriven.IpState R MB} {q : Whole.State} {times : IpTimes}
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
     ∀ kr ∈ q.reasm,
-      s.reasm.earliest.val ≤ kr.2.first + FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) kr.1 ∧
+      s.reasm.earliest.val ≤ kr.2.first + times.life kr.1 kr.2.first ∧
       s.reasm.earliest.val < U64.max := by
   intro kr hkr
-  obtain ⟨rCfg, hTo, hReasm⟩ := hinv.reasm
+  obtain ⟨rCfg, life, hTo, hReasm⟩ := hinv.slots
   obtain ⟨ss, bs, hsl⟩ := hReasm.wf.memSlices
   obtain ⟨hearl, _, hqr_act⟩ := hReasm.matchSlices ss bs hsl.slots_ref hsl.memory_ref
   obtain ⟨i, hs⟩ := hqr_act kr.1 kr.2 hkr
@@ -425,9 +426,20 @@ theorem ipNativeEvolvedInv_earliest_le_first_timeout
       omega
   rw [hearl]
   have hfirst : (ss.val[i]'hs.lt_len).deadline.val ≤
-      kr.2.first + FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) kr.1 := by
-    rw [hdl, ← hTo]; exact Nat.min_le_right _ _
+      kr.2.first + times.life kr.1 kr.2.first := by
+    rw [hdl, ← hTo _ _ hkr]; exact Nat.min_le_right _ _
   exact ⟨by omega, by omega⟩
+
+theorem ipNativeEvolvedInv_earliest_le_first_timeout
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
+    ∀ kr ∈ q.reasm,
+      s.reasm.earliest.val ≤ kr.2.first + FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) kr.1 ∧
+      s.reasm.earliest.val < U64.max := fun kr inside =>
+  have le := ipNativeEvolvedInv_earliest_le_life hinv kr inside
+  ⟨le.1.trans (by cases kr.1 <;> exact le_refl _), le.2⟩
 
 theorem ipNativeEvolvedRel_wake_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -666,6 +678,7 @@ end NativeOrdinaryAndAdmitted
 #print axioms ipNativeEvolvedRel_pull_spec
 #print axioms ipNativeEvolvedRel_unblocked_spec
 #print axioms ipNativeEvolvedRel_lower_progress
+#print axioms ipNativeEvolvedInv_earliest_le_life
 #print axioms ipNativeEvolvedInv_earliest_le_first_timeout
 #print axioms ipNativeEvolvedRel_wake_spec
 #print axioms ipNativeEvolvedRel_want_of_header

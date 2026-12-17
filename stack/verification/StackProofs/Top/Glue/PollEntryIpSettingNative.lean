@@ -67,14 +67,19 @@ theorem stack_set_any_ip_kept {before out : Stack R MB} {on : Bool} {floor : Nat
   · rw [kept.1]; exact count6.trans count4
   · rw [kept.1]; exact size6.trans size4
 
+/-- The check of an owed message does not read the reassembly timeout. -/
+theorem IpAdmissionView.recheckBoth_timeout (view : IpAdmissionView) (timeout : U64) :
+    IpAdmissionView.recheckBoth { view with config := { view.config with reassembly_timeout_ms := timeout } } =
+      view.recheckBoth := rfl
+
 /-- `set_any_ip` is its event: the reading is the state's, and the messages owed after the
 call are those the event leaves. It holds for both values and from both values. -/
 theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : Config}
-    {st : IpEvolvedState} {e6 : List Cidr6} {room floor : Nat}
+    {st : IpEvolvedState} {e6 : List Cidr6} {room floor : Nat} {stored : U64}
     (run : Stack.set_any_ip before on = ok out)
     (bounds : IpLiveBounds before.ip floor)
     (config : before.ip.host.config = { st.settings c₀ with
-      gateway4 := st.gateway4, gateway6 := before.ip.host.config.gateway6 })
+      gateway4 := st.gateway4, gateway6 := before.ip.host.config.gateway6, reassembly_timeout_ms := stored })
     (addrs4 : liveAddrs4 before.ip = st.addrs4) (addrs6 : liveAddrs6 before.ip = e6)
     (routes4 : liveRoutes4 before.ip = st.routes4) (routes6 : liveRoutes6 before.ip = st.routes6)
     (owed : Owes (ipMem R MB) before.ip.host.icmp st.q.owed)
@@ -82,13 +87,15 @@ theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : 
     (six : ConfiguredSix before.ip.host.six e6 (liveGateway6 before.ip) room st.q.six)
     (clock : before.ip.host.now.val = st.q.aged) :
     AnyIpKept before out on ∧ (anyIpReadingOf before).Fits st ∧
-    ipAdmissionView out.ip.host = (anyIpReadingOf before).view c₀ st on ∧
+    ipAdmissionView out.ip.host = { (anyIpReadingOf before).view c₀ st on with
+      config := { ((anyIpReadingOf before).view c₀ st on).config with reassembly_timeout_ms := stored } } ∧
     Owes (ipMem R MB) out.ip.host.icmp ((anyIpReadingOf before).state c₀ st on).q.owed := by
   have kept := stack_set_any_ip_kept bounds owed run
   obtain ⟨_, _, left⟩ := stack_set_any_ip_admission bounds.memLaws bounds.v4Len bounds.v6Len
     (st.q.owed.map fun frame => ((), frame)) (by simpa [Function.comp_def] using owed)
     bounds.icmpCountHalf run
-  have view : ipAdmissionView out.ip.host = (anyIpReadingOf before).view c₀ st on := by
+  have view : ipAdmissionView out.ip.host = { (anyIpReadingOf before).view c₀ st on with
+      config := { ((anyIpReadingOf before).view c₀ st on).config with reassembly_timeout_ms := stored } } := by
     rw [kept.ip]
     show (⟨{ before.ip.host.config with any_ip := on }, liveAddrs4 before.ip, liveAddrs6 before.ip,
       liveRoutes4 before.ip, liveRoutes6 before.ip, redirOf before.ip.host, before.ip.host.now⟩ :
@@ -106,7 +113,7 @@ theorem stack_set_any_ip_native {before out : Stack R MB} {on : Bool} {c₀ c : 
       simp only at key gateway
       rw [key, gateway]
     · exact .inr (by rw [gateway, router4])
-  · rw [IpAdmissionView.survivors_frames, view, List.map_map] at left
+  · rw [IpAdmissionView.survivors_frames, view, IpAdmissionView.recheckBoth_timeout, List.map_map] at left
     show Owes (ipMem R MB) out.ip.host.icmp (st.q.owed.filterMap
       (((anyIpReadingOf before).view c₀ st on).recheckBoth
         (core.cmp.impls.OrdU64.max before.last_now before.ip.host.now)))
@@ -183,6 +190,7 @@ theorem stack_group_call_native {call : MulticastCall} {before out : Stack R MB}
     rw [← addrs4, MulticastCall.frameFrom_live]
     simp [this]
 
+#print axioms IpAdmissionView.recheckBoth_timeout
 #print axioms stack_set_any_ip_native
 #print axioms groupCallOf_born
 #print axioms stack_group_call_native

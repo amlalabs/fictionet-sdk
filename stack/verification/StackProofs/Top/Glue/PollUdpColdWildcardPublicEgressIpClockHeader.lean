@@ -105,7 +105,7 @@ theorem IpNativeUnifiedRel.lastRoute6_answers {s : Stack R MB}
   obtain ⟨addrs, read, bound, held⟩ := routed.addr6
   unfold Host.next_hop6
   rw [next_hop6_at_static_exact (ipMem R MB) s.ip.host addrs s.ip.host.routes6.to_slice read bound rfl]
-  have config : s.ip.host.config = c := routed.cfgEq
+  have config : s.ip.host.config = { c with reassembly_timeout_ms := st.times.stored } := routed.stored
   have held : addrs.val.take s.ip.host.v6_len.val = e6 := held
   rw [held, config, Array.val_to_slice]
   change ok ((hop6Of ((selectRoute6 (liveRoutes6 s.ip) destination s.ip.host.now).getD c.gateway6) e6

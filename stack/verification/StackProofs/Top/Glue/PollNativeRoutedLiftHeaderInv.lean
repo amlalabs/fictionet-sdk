@@ -29,11 +29,11 @@ variable {R MB : Usize}
 /-- Project `IpNativeRoutedInv` to `IpNativeEvolvedInv` by clearing the IPv4
 Redirect slot and dropping IPv4 route cache entries while keeping ALL IPv6
 route entries intact. -/
-theorem IpNativeRoutedInv.toEvolvedV6Only {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeRoutedInv.toEvolvedV6Only {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) :
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6
       { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
       { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } } :=
   { hinv with
@@ -99,7 +99,8 @@ structure IpNativeRoutedHeaderPost
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (rq : IpSend U32 Unit)
-    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
+    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal)
+    (times : IpTimes := .steady c) : Prop where
   header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
   layer_header_eq : (ipLayer R MB).header s rq = ok (o, s)
   now : ∀ hd, o = .Now hd →
@@ -144,7 +145,7 @@ structure IpNativeRoutedHeaderPost
                  ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩) ∧
              Last6Fresh r6 s' ∧
              q'.sent6 = q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))]) ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
+        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool),
       ∃ g, Machines.Calls.headerRefusal (ipLayer R MB) s hd.len selected f = ok g ∧
         sendRefusalOf g = sendRefusalOf f)
@@ -165,7 +166,8 @@ structure IpNativeRoutedHeaderRfcPost
     (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (rq : IpSend U32 Unit)
-    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
+    (o : layer.Sending (Frame U32) fictionet_interface_datagrams.SendRefusal)
+    (times : IpTimes := .steady c) : Prop where
   header_eq : Host.header_for (ipMem R MB) s.host rq = ok o
   now : ∀ hd, o = .Now hd →
     hd.len.val ≤ c.mtu.val ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
@@ -185,7 +187,7 @@ structure IpNativeRoutedHeaderRfcPost
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
         s'.host.now.val = t ∧ q'.reasm = q.reasm ∧ q'.aged = q.aged ∧
         (IpNativeStaticRoutes6Clean r6 q.paths → IpNativeStaticRoutes6Clean r6 q'.paths) ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q') ∧
+        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' q') ∧
     (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧ ¬ e.Reconfig ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
@@ -213,22 +215,22 @@ structure IpNativeRoutedHeaderRfcPost
 
 /-- Full native `68..65535` IPv4 `header` specification on `IpNativeRoutedInv`
 for arbitrary live static routes `r4`/`r6` and arbitrary `c.gateway4`. -/
-theorem ipNativeRoutedInv_header_v4
+theorem ipNativeRoutedInv_header_v4 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :
-    ∃ o, IpNativeRoutedHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := by
+    ∃ o, IpNativeRoutedHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hmtu_lo, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
-  have hcfg := hinv.cfgEq
+  have hcfg := hinv.stored
   let refusalFloor := q.paths.floorHeld (sendKey (sendOf rq []))
   have mkArg : ∀ (hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Never .Arguments))
       (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
         ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := refusalFloor)),
-      ∃ o, IpNativeRoutedHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := fun hhf hbad =>
+      ∃ o, IpNativeRoutedHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o := fun hhf hbad =>
     ⟨.Never .Arguments,
       { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
         now := fun _ h => (nomatch h), later := fun h => nomatch h
@@ -294,7 +296,7 @@ theorem ipNativeRoutedInv_header_v4
           IpEffect.Hop4 (ipMem R MB) s.host s24 src32 dst32 rq.tos hopOpt →
           (∀ r, IpEffect.Route4 (ipMem R MB) s.host rq s24 src32 dst32 r →
             Host.header_for (ipMem R MB) s.host rq = ok r) →
-          ∃ o, IpNativeRoutedHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := by
+          ∃ o, IpNativeRoutedHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o := by
         intro hsrc_ok hConfHop hhop hrun
         by_cases hdst0 : dst32.val / 2 ^ 24 = 0
         · have heq0 : d24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hd24v, hdst0]; rfl)
@@ -483,14 +485,14 @@ theorem ipNativeRoutedInv_header_v4
               · rw [hdg_src] at hs00; omega)
 
 /-- Full `68..65535` IPv4 `Whole.Step` header specification on `IpNativeRoutedInv` when `r4 = []`. -/
-theorem ipNativeRoutedInv_header_v4_rfc
+theorem ipNativeRoutedInv_header_v4_rfc {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    (hinv : IpNativeRoutedInv c e4 e6 [] r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 [] r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :
-    ∃ o, IpNativeRoutedHeaderRfcPost c e4 e6 [] r6 g4 g6 s q rq o := by
+    ∃ o, IpNativeRoutedHeaderRfcPost (times := times) c e4 e6 [] r6 g4 g6 s q rq o := by
   obtain ⟨o, hr⟩ := ipNativeEvolvedInv_header_v4_rfc hinv aged hdst_eq
   refine ⟨o, {
     header_eq := hr.header_eq
@@ -540,15 +542,15 @@ theorem ipNativeRoutedInv_header_v4_rfc
 
 /-- Full `68..65535` IPv6 `header` specification on `IpNativeRoutedInv` for
 arbitrary live static routes `r4`/`r6` under `Last6Fresh r6 s`. -/
-theorem ipNativeRoutedInv_header_v6
+theorem ipNativeRoutedInv_header_v6 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hFresh : Last6Fresh r6 s) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
-    ∃ o, IpNativeRoutedHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := by
+    ∃ o, IpNativeRoutedHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o := by
   let sV6 : StackDriven.IpState R MB := { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
   let qV6 : Whole.State := { q with paths := { q.paths with routes := q.paths.routes.filter (fun e => e.key.ipv6) } }
   have hFreshV6 : Last6Fresh r6 sV6 := hFresh
@@ -580,7 +582,7 @@ theorem ipNativeRoutedInv_header_v6
         obtain ⟨⟨host1, hl⟩, hstep1, hwrap0⟩ := Library.bind_ok_inv hwrap0
         have hhl : hl = rq.hop_limit.getD c.hop_limit := by
           cases hrl : rq.hop_limit with
-          | none => simp only [hrl, ok.injEq, Prod.mk.injEq] at hstep1; rw [← hstep1.2, hinv.cfgEq]; rfl
+          | none => simp only [hrl, ok.injEq, Prod.mk.injEq] at hstep1; rw [← hstep1.2, hinv.stored]; rfl
           | some x => simp only [hrl, ok.injEq, Prod.mk.injEq] at hstep1; rw [← hstep1.2]; rfl
         obtain ⟨host2, _, hwrap0⟩ := Library.bind_ok_inv hwrap0
         obtain ⟨⟨h3, out1⟩, hw6, hok⟩ := Library.bind_ok_inv hwrap0
@@ -608,7 +610,7 @@ theorem ipNativeRoutedInv_header_v6
       obtain ⟨host_new, hwrap, hnow_new, hicmp_n, hfresh_new, hinv_new⟩ :=
         ipNativeEvolvedInv_wrap6_exact hinv (by simpa only [hdst_eq] using hMono) hsrc_eq hdst_eq hw
       let q' : Whole.State := { q with sent6 := q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))] }
-      have hinv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
+      have hinv' : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
         { hinv_new with pmax := hinv_new.pmax.frame rfl rfl rfl }
       exact ⟨{ s with host := host_new }, out', q', hwrap, hlen, hdrop, hnow_new, by simp [hicmp_n],
         rfl, rfl, rfl, id, by simpa only [hdst_eq] using ⟨sa, hsrc_eq, hbuilt, hfit, hfresh_new, rfl⟩, hinv'⟩
@@ -620,11 +622,11 @@ theorem ipNativeRoutedInv_header_v6
 
 /-- Unconditional totality of `Host.header_for` on `IpNativeRoutedInv` across
 the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`. -/
-theorem ipNativeRoutedInv_header_totality
+theorem ipNativeRoutedInv_header_totality {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (rq : IpSend U32 Unit) :
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (rq : IpSend U32 Unit) :
     ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
   obtain ⟨_, _, qa, _, hinvA, hqaEq⟩ := hinv.age_step s.host.now.val hinv.agedLe le_rfl
   have hqa : qa.aged = s.host.now.val := by rw [hqaEq]

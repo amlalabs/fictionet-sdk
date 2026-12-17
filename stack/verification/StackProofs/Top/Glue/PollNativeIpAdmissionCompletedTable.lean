@@ -15,9 +15,11 @@ namespace StackGlue.Poll
 variable {R MB : Usize} {ip done : StackEffect.StackIp R MB}
 
 /-- The slots of IP's memory are a table in which the kept first fragment of each IPv6 key
-names the key's destination. No slot is held. -/
+names the key's destination, under some lifetimes that give an IPv6 key its sixty seconds.
+No slot is held. -/
 def ReasmNamed6 (ip : StackEffect.StackIp R MB) : Prop :=
-  ∃ cfg protocol table, ReasmInv (ipMem R MB) cfg ip.reasm table ∧ ReasmV6Stored protocol table ∧
+  ∃ cfg life protocol table, (∀ src dst id, life (.v6 src dst id) = 60000) ∧
+    ReasmInv (life := life) (ipMem R MB) cfg ip.reasm table ∧ ReasmV6Stored protocol table ∧
     ip.reasm.holding = ip.reasm.count
 
 /-- The end of a reassembly frees its slot. -/
@@ -40,13 +42,13 @@ theorem ReasmNamed6.expire_key (named : ReasmNamed6 ip) {key : reasm.Key} {now :
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨freed, freeing, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
-  obtain ⟨cfg, protocol, table, inv, stored, none⟩ := named
+  obtain ⟨cfg, life, protocol, table, six, inv, stored, none⟩ := named
   obtain ⟨slots, _, slices⟩ := inv.wf.memSlices
   have inside : at_.val < ip.reasm.count.val := inside
   obtain ⟨_, _, post⟩ := reasm_free_spec (ipMem R MB) cfg ip.reasm table at_ inv inside
     (by rw [none]; omega) slots slices.slots_ref
   cases Library.ok_inj (post.ok_eq.symm.trans freeing)
-  refine ⟨⟨cfg, protocol, _, post.inv, fun k r member => stored k r ?_,
+  refine ⟨⟨cfg, life, protocol, _, six, post.inv, fun k r member => stored k r ?_,
     by rw [post.holding_eq, post.count_eq]; exact none⟩, post.data_max_eq⟩
   split at member
   · exact (List.mem_filter.mp member).1
@@ -57,11 +59,11 @@ theorem ReasmNamed6.slot_for (named : ReasmNamed6 ip) {key : reasm.Key} (version
     (canonical : KeyCanonical key) {now : U64} (room : 0 < ip.reasm.data_max.val) {slot : Usize} {opened : StackReasm R MB}
     (run : v4.slot_for (ipMem R MB) ip.reasm key now v6.REASSEMBLY_MS = ok (slot, opened)) (some : slot ≠ opened.count) :
     SlotNamed6 opened slot key.destination 0 ∧ opened.data_max = ip.reasm.data_max := by
-  obtain ⟨cfg, protocol, table, inv, stored, none⟩ := named
+  obtain ⟨cfg, life, protocol, table, six, inv, stored, none⟩ := named
   have named : keyOf key = .v6 (natBytes 16 key.source.val) (natBytes 16 key.destination.val) key.id.val := by
     unfold keyOf; rw [version]
   obtain ⟨at_, _, post⟩ := v4_slot_for_spec (ipMem R MB) cfg ip.reasm table key now v6.REASSEMBLY_MS inv canonical none room
-    (by rw [named]; unfold timeout v6.REASSEMBLY_MS; rfl)
+    (by rw [named, six]; unfold v6.REASSEMBLY_MS; rfl)
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (post.run.symm.trans run))
   have inside : at_.val < ip.reasm.count.val := by
     have most := post.idx_le

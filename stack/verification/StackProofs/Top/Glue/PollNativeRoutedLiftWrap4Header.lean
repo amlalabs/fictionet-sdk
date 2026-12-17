@@ -21,12 +21,12 @@ variable {R MB : Usize}
 /-- The actual IPv4 wrap after an accepted header gives one typed selected-route
 event. The route is the one the header chose at its own clock, the Redirect is
 kept or cleared as native does, and every other native field is read back. -/
-theorem ipNativeRoutedInv_wrap4_of_header
+theorem ipNativeRoutedInv_wrap4_of_header {times : IpTimes}
     {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
@@ -53,7 +53,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
       Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl after.sent4 ∧
       IpWrapFieldsPreserved s s' now ∧
       s'.host.last6 = s.host.last6 ∧ s'.host.last6_until = s.host.last6_until ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' after ∧
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' after ∧
       (r4 = [] ∨ NoStaleRoute4 (redirOf s'.host) after.paths) ∧
       (IpNativeStaticRoutes6Clean r6 st.q.paths → IpNativeStaticRoutes6Clean r6 after.paths) ∧
       ((evicted = false ∧ redirOf s'.host = redirOf s.host ∧ after.paths = st.q.paths) ∨

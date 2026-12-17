@@ -31,7 +31,7 @@ theorem ipNativeRouted_close
     (cfgBase : c = { st.settings c₀ with gateway4 := st.gateway4, gateway6 := c.gateway6 })
     (addrs4 : st.addrs4 = e4) (routes4 : st.routes4 = r4) (routes6 : st.routes6 = r6)
     (runs : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) st)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (entries : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) st.q.reasm)
     (clean : IpNativeStaticRoutes6Clean r6 st.q.paths)
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading (l ++ es) (h ++ xs))
@@ -107,11 +107,11 @@ private theorem routed_held_refused_transport (s : StackDriven.IpState R MB)
 /-- What completing the held reassembly shows: one record up, at the native
 clock, and the model state once the key is gone. It is a step of the host that
 accepted the packet. -/
-theorem RoutedV6Held.completes
+theorem RoutedV6Held.completes {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {wide : HostConfig}
-    (held : RoutedV6Held c e4 e6 r4 r6 g4 g6 s q wide) (H : Whole.Hosts) (t : Nat) :
+    (held : RoutedV6Held (times := times) c e4 e6 r4 r6 g4 g6 s q wide) (H : Whole.Hosts) (t : Nat) :
     ∃ ev up,
       TakenStep wide (hostOf c e4 e6 g4 g6) ipChoices q ev
         { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none } ∧
@@ -161,7 +161,7 @@ theorem ipNativeRouted_held_onTime
     (sound : ∀ k r, (k, r) ∈ st0.q.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
     (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ (l ++ es) st)
     (mtu : c.mtu = c₀.mtu) (host : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6)
-    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (held : RoutedV6Held (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At t es) :
     OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l es t t := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
@@ -217,7 +217,7 @@ theorem ipNativeRouted_heldThen_v6
     (kept : Kept (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (now_eq : s.host.now.val = (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest l)
     (reached : callTime now ≤ s.host.now.val)
-    (held : RoutedV6Held c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) :
+    (held : RoutedV6Held (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) :
     HeldThen (ipTakes R MB) (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀)
       RfcFormIpReading.ipBackUp (IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now := by
   let mem := ipMem R MB
@@ -234,7 +234,7 @@ theorem ipNativeRouted_heldThen_v6
     (st.q.reasm.filter (fun e => decide (e.1 ≠ held.k))) held.idx held.k held.heldInv
   let q1 : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
   let s1 : StackDriven.IpState R MB := { s with reasm := free }
-  have inv1 : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
+  have inv1 : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 :=
     held.inv_on_free free released.inv released.count_eq released.data_max_eq released.holding_count
   have config {x : Whole.State} (six : x.six = st.q.six) :
       ({ st with q := x } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
@@ -269,7 +269,7 @@ theorem ipNativeRouted_heldThen_v6
     rw [held.holdingEq]; simp only [below, ↓reduceIte, slotRead, bind_ok, unitRead, released.ok_eq]; rfl
   have close {sF : StackDriven.IpState R MB} {qF : Whole.State} {es : List IpNativeRoutedEv} {xs : List IpEv}
       (runs' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀) (l ++ es) { st with q := qF })
-      (inv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 sF qF) (nowF : sF.host.now.val = t)
+      (inv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 sF qF) (nowF : sF.host.now.val = t)
       (reasm : qF.reasm = q1.reasm) (paths : qF.paths.routes = st.q.paths.routes)
       (kept' : Kept r RfcFormIpReading.ipReading (l ++ es) (h ++ xs)) (timed : r.At t es) :
       ∃ es', IpNativeRoutedRel c₀ e4₀ g4 g6 six₀ ctor sF (l ++ es') (h ++ xs) ∧

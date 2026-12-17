@@ -22,18 +22,19 @@ section RoutedReassembledV4Redirect
 
 variable {R MB : Usize}
 
-theorem IpNativeRoutedInv.with_reasm_eq {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeRoutedInv.with_reasm_eq {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    {rCfg : HostConfig} (hto : ∀ k, timeout rCfg k = timeout (hostOf c e4 e6 g4 g6) k)
-    (r1 : IpReasmLowV6 R MB) (qr1 : List (Key × Reassembly)) (hrinv : ReasmInv (ipMem R MB) rCfg r1 qr1)
+    {s : StackDriven.IpState R MB} {q : Whole.State} (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
+    {rCfg : HostConfig} {life : Key → Nat} (r1 : IpReasmLowV6 R MB) (qr1 : List (Key × Reassembly))
+    (own : ∀ k r, (k, r) ∈ qr1 → life k = times.life k r.first)
+    (hrinv : ReasmInv (life := life) (ipMem R MB) rCfg r1 qr1)
     (hcnt : r1.count = s.reasm.count) (hdm : r1.data_max = s.reasm.data_max) (hhold : r1.holding = s.reasm.holding)
     (hsound : ∀ k r, (k, r) ∈ qr1 → IpLayerRuns.Sound r)
     (hv4 : ∀ src dst proto id r, (Key.v4 src dst proto id, r) ∈ qr1 → r.abandoned = false) :
-    IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } :=
+    IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with reasm := r1 } { q with reasm := qr1 } :=
   { hinv with
     pmax := hinv.pmax.frame rfl rfl rfl, routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-    reasm := ⟨rCfg, hto, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
+    slots := ⟨rCfg, life, own, hrinv⟩, slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
     dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4
     sound := hsound, v4Live := hv4, holdNone := by show r1.holding = r1.count; rw [hhold, hcnt]; exact hinv.holdNone }

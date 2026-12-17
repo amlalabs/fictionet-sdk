@@ -17,20 +17,20 @@ variable {R MB : Usize}
 
 /-- The native invariant after `any_ip` is set and the owed messages are checked again: no
 other clause reads the setting. -/
-theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+theorem IpNativeEvolvedInv.with_any_ip {times : IpTimes} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (kept : out = { s with host := { s.host with
       config := { s.host.config with any_ip := on }, icmp := out.host.icmp } })
     (count : out.host.icmp.count = s.host.icmp.count) (size : out.host.icmp.size = s.host.icmp.size)
     (owes : Owes (ipMem R MB) out.host.icmp owed)
     (wire : ∀ f ∈ owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0) :
-    IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
+    IpNativeEvolvedInv (times := times) { c with any_ip := on } e4 e6 r4 r6 g4 g6 out { q with owed := owed } := by
   rw [kept]
   exact {
     memLaws := inv.memLaws
-    cfgEq := by show { s.host.config with any_ip := on } = _; rw [inv.cfgEq]
+    within := ⟨inv.within.least, inv.within.greatest, inv.within.life6⟩, stored := by show { s.host.config with any_ip := on } = _; rw [inv.stored]
     cfgOk := {
       mtu_ge := inv.cfgOk.mtu_ge, mtu_le := inv.cfgOk.mtu_le, hop_limit_pos := inv.cfgOk.hop_limit_pos
       reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
@@ -42,9 +42,7 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List
     groups6Len := inv.groups6Len, groups6Take := inv.groups6Take
     last4 := inv.last4, last4Redir := inv.last4Redir, redirGateway := inv.redirGateway
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    reasm := by
-      obtain ⟨old, timeout, entries⟩ := inv.reasm
-      exact ⟨old, fun k => by rw [timeout]; cases k <;> rfl, entries⟩
+    slots := inv.slots
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
@@ -80,17 +78,18 @@ theorem IpNativeUnifiedAt.any_ip_step
   intro reading
   have whole := atSt.inv.toRoutedInv
   obtain ⟨live4, live6⟩ := whole.live
-  have router : liveGateway6 before.ip = c.gateway6 := by rw [← whole.cfgEq]; rfl
+  have router : liveGateway6 before.ip = c.gateway6 := by
+    show before.ip.host.config.gateway6 = _; rw [whole.stored]
   have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
   obtain ⟨kept, fits, _, owes⟩ := stack_set_any_ip_native (on := on) run
-    whole.nativeBounds.toLiveBounds (by rw [whole.cfgEq]; exact atSt.cfgBase)
+    whole.nativeBounds.toLiveBounds (by rw [whole.stored, atSt.cfgBase])
     (live4.trans atSt.addrs4Eq.symm) live6 (whole.routes4Take.trans atSt.routes4Eq.symm)
     (whole.routes6Take.trans atSt.routes6Eq.symm) whole.owed whole.paths gateway
     (by rw [router]; exact whole.six) atSt.aged.symm
   have now : out.ip.host.now = before.ip.host.now := by rw [kept.ip]
   have six : out.ip.host.six = before.ip.host.six := by rw [kept.ip]
   have redirect : redirOf out.ip.host = redirOf before.ip.host := by rw [kept.ip]; rfl
-  have inv : IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
+  have inv : IpNativeEvolvedInv (times := st.times) { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
       (reading.state c₀ st on).q :=
     whole.with_any_ip kept.ip kept.count kept.size owes (fun f inside => by
       obtain ⟨old, inside, left⟩ := List.mem_filterMap.mp inside

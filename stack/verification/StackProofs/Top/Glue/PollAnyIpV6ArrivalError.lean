@@ -49,7 +49,7 @@ def nativeV6ParameterArrival
 
 /-- A packet that does not decode is dropped, or it is one the wider host accepts, with an error a
 Parameter Problem reports, and the host goes on to that report. -/
-theorem native_v6_arrive_wrong (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem native_v6_arrive_wrong {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (p : Slice U8) (mc : Bool) (refusal : fictionet_proto_ip.ipv6.Error)
     (decode : fictionet_proto_ip.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Err refusal)) :

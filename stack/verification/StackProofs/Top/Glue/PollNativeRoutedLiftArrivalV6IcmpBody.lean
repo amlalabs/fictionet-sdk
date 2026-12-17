@@ -28,7 +28,8 @@ structure RoutedIcmpV6Delivery
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (a : RoutedV6IcmpArrival) (next : StackHost R MB)
-    (wide : HostConfig := hostOf c e4 e6 g4 g6) : Type where
+    (wide : HostConfig := hostOf c e4 e6 g4 g6)
+    (times : IpTimes := .steady c) : Type where
   drops : List StackBoundary.Frame
   qDrop : Whole.State
   dropShape : qDrop = { q with owed := qDrop.owed }
@@ -44,17 +45,17 @@ structure RoutedIcmpV6Delivery
   ticked : StackDriven.IpState R MB
   tickClock : ticked.host.now = clock
   tickHost : ticked = { s with host := ticked.host }
-  checked : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 ticked qAge clock link p wide
+  checked : RoutedIcmpV6Post (times := times) c e4 e6 r4 r6 g4 g6 ticked qAge clock link p wide
   result : a = checked.arrived ∧ next = checked.host
 
 /-- Successful whole ICMPv6 takes the native tick and actual control call when
 space is available, and returns the same full ring when nothing can settle. -/
-theorem native_v6_deliver_icmp_routed_taking
+theorem native_v6_deliver_icmp_routed_taking {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {taken6 : Option U128} (fits : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (admitted : s.host.now.val ≤ callTime now)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
@@ -64,7 +65,7 @@ theorem native_v6_deliver_icmp_routed_taking
     (addressed : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) (wire p.val)) :
     ∃ a next, v6.deliver (ipMem R MB) s.host now header link false p = ok (a, next) ∧
       ((a = .Done ∧ next = s.host ∧ LeftOwed (ipMem R MB) s.host now) ∨
-      Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next
+      Nonempty { delivery : RoutedIcmpV6Delivery (times := times) c e4 e6 r4 r6 g4 g6 s q now link p a next
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) //
         redirOf delivery.checked.host = redirOf s.host }) := by
   let mem := ipMem R MB
@@ -77,7 +78,7 @@ theorem native_v6_deliver_icmp_routed_taking
     omega
   have isIcmp : (58#u8 : U8) = v6.ICMP6 := by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6; rfl
   have ready {host : StackHost R MB} {qs : Whole.State}
-      (stable : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host } qs)
+      (stable : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host } qs)
       (redir : redirOf host = redirOf s.host)
       (clock : host.now.val ≤ callTime now) (room : ¬ host.icmp.len ≥ host.icmp.count)
       (drops : List StackBoundary.Frame) (shape : qs = { q with owed := qs.owed })
@@ -86,7 +87,7 @@ theorem native_v6_deliver_icmp_routed_taking
       ∃ a next,
         (do let (time, ticked) ← Host.tick mem host now
             v6.icmp mem ticked time false p) = ok (a, next) ∧
-        Nonempty { delivery : RoutedIcmpV6Delivery c e4 e6 r4 r6 g4 g6 s q now link p a next
+        Nonempty { delivery : RoutedIcmpV6Delivery (times := times) c e4 e6 r4 r6 g4 g6 s q now link p a next
         (hostConfigTaking (hostOf c e4 e6 g4 g6) { v6 := taken6 }) //
         redirOf delivery.checked.host = redirOf s.host } := by
     obtain ⟨eff, _, tick⟩ := host_tick_val mem host now

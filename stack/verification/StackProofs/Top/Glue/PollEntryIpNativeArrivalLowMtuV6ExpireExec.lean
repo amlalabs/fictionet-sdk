@@ -80,7 +80,7 @@ private theorem end_slot4_native_exec
   have hmk : ∀ (h1 : StackHost R MB) (owe : List StackBoundary.Frame),
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1 } { q with owed := q.owed ++ owe } →
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 } { q with owed := q.owed ++ owe, reasm := qr' } :=
-    fun h1 owe hm => hm.with_reasm_eq hrcfg_to r1 qr' hrinv1 hfree_post.count_eq hfree_post.data_max_eq
+    fun h1 owe hm => hm.with_reasm_eq r1 qr' (fun k _ _ => hrcfg_to k) hrinv1 hfree_post.count_eq hfree_post.data_max_eq
       hfree_post.holding_eq (fun k0 r0 hm0 => hm.sound k0 r0 (List.mem_filter.mp hm0).1)
       (fun s0 d0 p0 i0 r0 hm0 => hm.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
   let b1 : Bool := match sl.phase with | .Free => false | .Gathering => true | .Abandoned => false | .Held => false
@@ -395,7 +395,7 @@ theorem ip_expire_loop_native_exec
                 q.reasm.filter (fun e => decide (e.1 ≠ keyOf (ss.val[atIdx.val]'hvl).key)) := by
               have : ss.val[atIdx.val]'hvl_f = ss.val[atIdx.val]'hvl := rfl; rw [this, hsl_act]; rfl
             have hrinv1 := hfree_post.inv; rw [hqr'_eq] at hrinv1
-            have hinv1 := hinv_eff.with_reasm_eq hto r1 _ hrinv1 hfree_post.count_eq hfree_post.data_max_eq
+            have hinv1 := hinv_eff.with_reasm_eq r1 _ (fun k _ _ => hto k) hrinv1 hfree_post.count_eq hfree_post.data_max_eq
               hfree_post.holding_eq (fun k0 r0 hm0 => hinv.sound k0 r0 (List.mem_filter.mp hm0).1)
               (fun s0 d0 p0 i0 r0 hm0 => hinv.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1)
             have hrun : Ip.end_slot mem s atIdx eff = ok { s with host := { s.host with now := eff }, reasm := r1 } := by

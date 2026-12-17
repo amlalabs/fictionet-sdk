@@ -45,7 +45,7 @@ private theorem v4_call {now : U64} {p : Slice U8} {link : fictionet_interface_p
 
 /-- The native address class of a parsed IPv4 packet for which nothing is taken in, and its
 meaning. -/
-theorem routed_v4_class (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q) {p : Slice U8}
+theorem routed_v4_class {times : IpTimes} (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s st.q) {p : Slice U8}
     {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
     (plain : takenFor4 s.host (wire p.val) = {})
     (link : fictionet_interface_packets.LinkCast) :
@@ -94,7 +94,7 @@ theorem routed_v4_whole_call {now : U64} {p : Slice U8} {link : fictionet_interf
   rfl
 
 /-- One untimed receive that leaves the native state in place. -/
-private theorem v4_receive_done (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+private theorem v4_receive_done (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q (.recv4 (wire p.val) (castOf link) .none) st.q) :
     RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st t now p link .Done s := by
@@ -102,7 +102,7 @@ private theorem v4_receive_done (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready 
   exact .done (.untimed (base.normal (q := st.q) ready.inv.six ordinary step) ordinary rfl) (.one rfl rfl rfl rfl) ready
 
 theorem routed_v4_malformed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (taken : v4.taken_ingress p = ok none) :
     (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (.Done, s) ∧
@@ -120,7 +120,7 @@ theorem routed_v4_malformed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 
 /-- An unaddressed packet is dropped, or delivered to an acquiring host. -/
 theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
@@ -134,7 +134,7 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   obtain ⟨cast, classRun, _, accepted, _⟩ := class4_hostTaking4 inv info link
   obtain rfl : cast = .Not := by by_contra other; exact outside (accepted.mp other)
   obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 st.groups4 st.groups6
-    addresses read bound same (by rw [inv.cfgEq]) inv.acquiring4 (callNow now) link p taken classRun unaddressed
+    addresses read bound same (by rw [inv.stored]) inv.acquiring4 (callNow now) link p taken classRun unaddressed
   refine ⟨a, s, v4_call arrival.run, ?_⟩
   rcases arrival.outcome with ⟨rfl, rfl⟩ | ⟨u, rfl, readUp, packet⟩
   · exact v4_receive_done base ready now p link t arrival.step
@@ -161,7 +161,7 @@ theorem routed_v4_unaddressed_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 /-- A whole addressed transport datagram goes up with the state in place, when nothing is taken
 in for it. -/
 theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
@@ -239,7 +239,7 @@ theorem routed_v4_transport_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
 
 /-- A whole transport datagram to an address only taken in goes up with the state in place. -/
 theorem routed_v4_transport_taken_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
-    (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast) (t : Nat)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header) {d : U32} (named : (takenFor4 s.host (wire p.val)).v4 = some d)

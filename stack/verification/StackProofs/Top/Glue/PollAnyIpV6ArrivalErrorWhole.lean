@@ -22,7 +22,7 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : L
 /-- The whole arrival of a packet that does not decode, on the routed native state: it is dropped, or
 the ring stays full and nothing is said, or the wider host rejects it. Its report is sent from an
 address held. -/
-theorem native_v6_arrive_wrong_whole (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64)
+theorem native_v6_arrive_wrong_whole {times : IpTimes} (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (now : U64)
     (admitted : s.host.now.val ≤ callTime now) (p : Slice U8) (mc : Bool)
     (refusal : fictionet_proto_ip.ipv6.Error)
     (decode : fictionet_proto_ip.ipv6.decode
@@ -45,7 +45,7 @@ theorem native_v6_arrive_wrong_whole (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g
           (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none sg6) ipChoices qs
           (.reject6 (callTime now) (wire p.val) (IpLayerV4.castOf link != .unicast)
             (Ipv6Walk.spec6 refusal) owe) next ∧
-        IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧
+        IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s' next ∧ s'.host.now.val = callTime now ∧
         redirOf s'.host = redirOf s.host) := by
   dsimp only
   rcases native_v6_arrive_wrong inv now p mc refusal decode with

@@ -141,9 +141,9 @@ private theorem addressed4_loop_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re 
 valid ones, as `ConfigOk` says of the same settings with `any_ip` off. -/
 theorem addressed4_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
-    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {mtu : Usize}
+    {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {mtu : Usize} {timeout : U64}
     (reads : IpAdmissionReads mem host view)
-    (valid : ConfigOk { view.config with mtu, any_ip := false } view.addresses4 e6 g4 g6)
+    (valid : ConfigOk { view.config with mtu, reassembly_timeout_ms := timeout, any_ip := false } view.addresses4 e6 g4 g6)
     (groupsLen : host.groups4_len.val ≤ 8) (groups : host.groups4.val.take host.groups4_len.val = g4)
     (source destination : U32) (link : fictionet_interface_packets.LinkCast) :
     v4.Host.addressed4 mem host source destination link = ok

@@ -47,7 +47,7 @@ theorem IpNativeUnifiedAt.arrive_v6_observed
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))) → Upward → Prop)
     (receive : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
-      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
+      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
       let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
       ∃ u out, readback s1.host u out ∧
         v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (u.elim .Done .Up, s1) ∧
@@ -202,7 +202,7 @@ theorem IpNativeUnifiedAt.arrive_v6_done
     (now : U64) (p : Slice U8) (mc : Bool)
     (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
     (done : ∀ {s1 : StackDriven.IpState R MB} {q1 : Whole.State},
-      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
+      IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s1 q1 →
       let link : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
       v6.arrive (ipMem R MB) s1 (callNow now) link p = ok (.Done, s1) ∧
       Whole.Step (hostTaking6 c e4 e6 st.groups4 st.groups6 s1.host (wire p.val)) ipChoices q1

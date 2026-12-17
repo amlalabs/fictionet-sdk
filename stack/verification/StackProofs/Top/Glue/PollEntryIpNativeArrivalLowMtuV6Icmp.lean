@@ -159,13 +159,13 @@ structure V6IcmpNativeLowOut
 /-- Low-MTU (`c.mtu.val < 1280`) `v6.icmp` specification directly on
 `IpNativeEvolvedInv`: since every accepted destination is multicast, Echo
 Requests are always silently discarded and `s.host` is never modified. -/
-theorem v6_icmp_native_of_lt_1280
+theorem v6_icmp_native_of_lt_1280 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     (s : StackDriven.IpState R MB) (q : Whole.State) (now : U64)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 1280)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)

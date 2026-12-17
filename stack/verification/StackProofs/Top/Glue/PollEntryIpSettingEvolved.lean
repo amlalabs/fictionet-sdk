@@ -44,9 +44,7 @@ theorem IpEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
     groups4Len := len4, groups4Take := take4, groups6Len := len6, groups6Take := take6
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    reasm := by
-      obtain ⟨old, timeout, entries⟩ := inv.reasm
-      exact ⟨old, fun k => by rw [timeout]; cases k <;> rfl, entries⟩
+    slots := inv.slots
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
@@ -198,7 +196,7 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
   rw [kept]
   exact {
     memLaws := inv.memLaws
-    cfgEq := by show { s.host.config with any_ip := on } = _; rw [inv.cfgEq]
+    within := IpTimes.within_steady _, stored := by show { s.host.config with any_ip := on } = _; rw [inv.cfgEq]; rfl
     cfgOk := {
       mtu_ge := inv.cfgOk.mtu_ge, mtu_le := inv.cfgOk.mtu_le, hop_limit_pos := inv.cfgOk.hop_limit_pos
       reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
@@ -210,9 +208,7 @@ theorem IpEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6
     groups6Len := inv.groups6Len, groups6Take := inv.groups6Take
     last4 := inv.last4, last4Redir := inv.last4Redir, redirGateway := inv.redirGateway
     routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩
-    reasm := by
-      obtain ⟨old, timeout, entries⟩ := inv.reasm
-      exact ⟨old, fun k => by rw [timeout]; cases k <;> rfl, entries⟩
+    slots := inv.slots
     owed := owes
     icmpCountHalf := by rw [count]; exact inv.icmpCountHalf
     icmpSizeMtu := by rw [size]; exact inv.icmpSizeMtu
@@ -253,7 +249,7 @@ theorem IpEvolvedAt.any_ip_step {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : 
   have router : liveGateway6 before.ip = c.gateway6 := by rw [← atSt.inv.cfgEq]; rfl
   have gateway : c.gateway4 = st.gateway4 := by rw [atSt.cfgBase]
   obtain ⟨kept, fits, _, owes⟩ := stack_set_any_ip_native (on := on) run atSt.inv.bounds
-    (by rw [atSt.inv.cfgEq]; exact atSt.cfgBase) (live4.trans atSt.addrs4Eq.symm) live6
+    (by rw [atSt.inv.cfgEq]; exact atSt.cfgBase) (stored := st.leastTimeout4) (live4.trans atSt.addrs4Eq.symm) live6
     (atSt.inv.routes4Take.trans atSt.routes4Eq.symm) (atSt.inv.routes6Take.trans atSt.routes6Eq.symm)
     atSt.inv.owed atSt.inv.paths gateway (by rw [router]; exact atSt.inv.six) atSt.aged.symm
   have now : out.ip.host.now = before.ip.host.now := by rw [kept.ip]

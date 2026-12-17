@@ -66,12 +66,12 @@ private theorem header4_now_readback
 /-- Everything `Ip.wrap` needs from the actual IPv4 header answer: legal arguments, a
 payload within the path limit, an identification ready to take, and the
 selected route row with the answered next hop. -/
-theorem ipNativeRouted_header4_now
+theorem ipNativeRouted_header4_now {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd)) :
     let src := core.num.U32.from_be_bytes sa
@@ -92,7 +92,7 @@ theorem ipNativeRouted_header4_now
     intro zero
     apply nonzero
     unfold IpEffect.ttl4
-    rw [inv.cfgEq]
+    rw [inv.stored]
     exact UScalar.eq_of_val_eq (by rw [zero]; rfl)
   have routed (sourceOk : s24 ≠ 0#u32 → e4.any (fun e => e.address == src) = true ∨
         takenSender4 c e4 r4 s.host.now src = true)

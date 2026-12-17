@@ -64,7 +64,7 @@ theorem ipNativeUnifiedRel_notice_unreachable
     rw [drop.run, bind_ok]
     cases hop : u.next_hop <;> simp [s₁, failed, hop, bind_ok]
   let q₁ : Whole.State := { st.q with owed := st.q.owed.filter (Keep u.next_hop) }
-  have shadow : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s₁ e6)
+  have shadow : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s₁ e6)
       (withShadowQSix q₁ s.host.six e6) := {
     old with
     pmax := old.pmax.frame rfl rfl rfl
@@ -87,7 +87,7 @@ theorem ipNativeUnifiedRel_notice_unreachable
       show st.q.ring = icmp.count.val
       rw [drop.count_eq]
       exact old.ringFrozen }
-  have inv : IpNativeUnifiedInv c e4 e6 r4 r6 st.groups4 st.groups6 s₁ q₁ :=
+  have inv : IpNativeUnifiedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s₁ q₁ :=
     atSt.inv.of_shadowStep (s' := s₁) (qSh' := withShadowQSix q₁ s.host.six e6) rfl rfl rfl shadow
   obtain ⟨s', lower, host, inv'⟩ := inv.lower_progress
   let ev : IpNativeRoutedEv := .evolved (.normal (.linkUnreachable (RfcFormIpReading.ipAddrOf u.next_hop)))

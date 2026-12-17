@@ -140,12 +140,12 @@ theorem ipNativeEvolvedRel_never_clause_of_step
 /-- Only `.Arguments`, `.NoRoute`, and `.TooLarge` can be returned as
 `Host.header_for = ok (.Never f)`. Both `.LocalNetwork` and
 `.AddressUnreachable6` are unreachable from `Host.header_for`. -/
-theorem ipNative_header_never_variant_cases
+theorem ipNative_header_never_variant_cases {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State} {rq : IpSend U32 Unit}
     {f : fictionet_interface_datagrams.SendRefusal}
-    (post : IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq (.Never f)) :
+    (post : IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq (.Never f)) :
     (f = .Arguments ∨ f = .NoRoute ∨ ∃ most, f = .TooLarge most) ∧
       f ≠ .LocalNetwork ∧ f ≠ .AddressUnreachable6 := by
   have refused := post.never f rfl
@@ -219,7 +219,7 @@ theorem ipNative_header_v4_arguments
       intro h0
       apply httl
       unfold IpEffect.ttl4
-      rw [hinv.cfgEq]
+      rw [hinv.stored]
       exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
     exact ⟨httl', Or.inl ⟨hs0, hi, by rw [hp]; unfold UDP; rfl, by rw [hsz]; rfl, by rw [hdm]; rfl⟩,
       hd0, hdlb⟩
@@ -247,7 +247,7 @@ theorem ipNative_header_v4_arguments
       intro h0
       apply httl
       unfold IpEffect.ttl4
-      rw [hinv.cfgEq]
+      rw [hinv.stored]
       exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
     exact ⟨httl', Or.inr ⟨hsne0, .inl hany⟩, hd0, hdlb⟩
   | anyIp hde hse httl hst htopne hholds hours hheader =>
@@ -263,7 +263,7 @@ theorem ipNative_header_v4_arguments
       intro h0
       apply httl
       unfold IpEffect.ttl4
-      rw [hinv.cfgEq]
+      rw [hinv.stored]
       exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
     exact ⟨httl', Or.inr ⟨fun h => htopne (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl)), .inr is⟩, hd0, hdlb⟩
   | v6 hde _ _ => rw [hdst_eq] at hde; cases hde

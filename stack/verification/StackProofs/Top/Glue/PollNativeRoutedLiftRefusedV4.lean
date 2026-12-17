@@ -25,24 +25,25 @@ structure NativeV4RefusedRoutedPost
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (q : Whole.State)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
-    (h' : IpHostEV4 R MB) (owe : List StackBoundary.Frame) : Prop where
+    (h' : IpHostEV4 R MB) (owe : List StackBoundary.Frame)
+    (times : IpTimes := .steady c) : Prop where
   run : v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h'
   step : Whole.Step (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
     (.handBack4 now.val (wire p.val) (castOf cast)
       (match why with | .Protocol => .noTransport | .Port => .noPort) owe)
     { q with owed := q.owed ++ owe }
-  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+  inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
   limit_last : h'.limit.last = s.host.limit.last
   now_kept : h'.now = s.host.now
 
 /-- With nothing taken in, the step is the configured host's. -/
-theorem NativeV4RefusedRoutedPost.plain
+theorem NativeV4RefusedRoutedPost.plain {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {now : U64} {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {why : Refused}
     {h' : IpHostEV4 R MB} {owe : List StackBoundary.Frame}
-    (post : NativeV4RefusedRoutedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe)
+    (post : NativeV4RefusedRoutedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe)
     (none_ : takenFor4 s.host (wire p.val) = {}) :
     Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
       (.handBack4 now.val (wire p.val) (castOf cast)
@@ -57,13 +58,13 @@ theorem NativeV4RefusedRoutedPost.plain
 /-- Unconditional native `v4.refused` on `IpNativeRoutedInv` with arbitrary live static
 routes `r4`/`r6`. Because `HandBack4` is independent of next-hop selection, every
 refusal step is a plain `.normal (.handBack4 ...)` step with zero route caveats. -/
-theorem native_v4_refused_routed
+theorem native_v4_refused_routed {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused) :
-    ∃ h' owe, NativeV4RefusedRoutedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe := by
+    ∃ h' owe, NativeV4RefusedRoutedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe := by
   let cfg := hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)
   have hB (x : U32) : broadcastTo4 cfg (natBytes 4 x.val) = true ↔ IsBcast4 e4 x :=
     broadcastTo4_hostOf_iff c e4 e6 g4 g6 x
@@ -77,9 +78,9 @@ theorem native_v4_refused_routed
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   have hnone : ∀ (h' : IpHostEV4 R MB),
       v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h' →
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q →
+      IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := h' } q →
       h'.limit.last = s.host.limit.last → h'.now = s.host.now →
-      ∃ h'' owe, NativeV4RefusedRoutedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h'' owe := fun h' hr hi hl hn =>
+      ∃ h'' owe, NativeV4RefusedRoutedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now cast p why h'' owe := fun h' hr hi hl hn =>
     ⟨h', [], { run := hr, step := ⟨Or.inl rfl, by simp⟩, inv := by simpa using hi, limit_last := hl, now_kept := hn }⟩
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_spec p)
   cases ot with
@@ -126,7 +127,7 @@ theorem native_v4_refused_routed
       rw [← hfo, this]
     obtain ⟨allowed, lim4', hlim4_ok, htok4'⟩ := limit_take_ok s.host.limit4 now hinv.limit4
     let host1 := { s.host with limit4 := lim4' }
-    have hinv1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } q :=
+    have hinv1 : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host1 } q :=
       { hinv with pmax := hinv.pmax.frame rfl rfl rfl
                   routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
                   limit4 := htok4' }

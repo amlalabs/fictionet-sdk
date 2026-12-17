@@ -30,6 +30,13 @@ private theorem routed_step_reasm_entry
     | some k0 =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := step
       exact fun _ held => Or.inl (List.mem_filter.mp held).1
+  | timed ev =>
+    cases ev with
+    | set _ => cases step; exact fun _ held => Or.inl held
+    | closed _ => obtain ⟨_, rfl⟩ := step; exact fun _ held => Or.inl held
+    | own _ _ _ _ _ =>
+      obtain ⟨⟨_, about⟩, _, _, _, _, _, taken, rfl⟩ := step
+      exact fun entry held => (takenStep_timed_entry about taken entry held).imp_right Or.inl
 
 private theorem routed_runs_v6_reasm_origin
     {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -57,6 +64,14 @@ private theorem routed_step_v6_transport_origin
     routedTakesV6 c ev ∨ ∃ kr ∈ s.q.reasm, ∃ a b i, kr.1 = .v6 a b i := by
   cases ev with
   | evolved e => exact ipNativeEvolvedStep_v6_transport_origin step source made
+  | timed ev =>
+    cases ev with
+    | own ev _ _ _ _ =>
+      obtain ⟨⟨_, about⟩, _⟩ := step
+      cases ev <;> first
+        | (change _ ∈ ([] : List Whole.Up) at made; cases made)
+        | cases about
+    | _ => cases made
   | _ => cases made
 
 private theorem routed_runs_v6_transport_origin

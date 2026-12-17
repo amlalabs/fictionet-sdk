@@ -33,16 +33,16 @@ variable {R MB : Usize}
 produces `IpNativeHeaderPost` for arbitrary live static routes `r4`/`r6` under
 `Last6Fresh r6 s`, plus `IpNativeHeaderRfcPost` (`Whole.Step` events) whenever
 `r6 = []`. -/
-theorem ipNativeEvolvedInv_header_v6_both
+theorem ipNativeEvolvedInv_header_v6_both {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hFresh : Last6Fresh r6 s) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
-    ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
-      (r6 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := by
+    ∃ o, IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o ∧
+      (r6 = [] → IpNativeHeaderRfcPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o) := by
   obtain ⟨hmtu_lo, _⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   set dst128 := core.num.U128.from_be_bytes da
   have hv6_send (pay : List UInt8) : (sendOf rq pay).ipv6 = true := by
@@ -61,8 +61,8 @@ theorem ipNativeEvolvedInv_header_v6_both
   have mkArg6 : ∀ (hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Never .Arguments))
       (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
         ¬ ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr),
-      ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
-        (r6 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := fun hhf hbad =>
+      ∃ o, IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o ∧
+        (r6 = [] → IpNativeHeaderRfcPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o) := fun hhf hbad =>
     ⟨.Never .Arguments,
       { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
         now := fun _ h => (nomatch h), later := fun h => nomatch h
@@ -381,7 +381,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                           ipNativeEvolvedInv_wrap6_exact hinv hMono6' hsrc_eq hdst_eq hwb.write_eq
                         let q' : Whole.State :=
                           { q with sent6 := q.sent6 ++ [(source6 (wire out'.val), destination6 (wire out'.val))] }
-                        have hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
+                        have hinv' : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
                           { hinv_new with pmax := hinv_new.pmax.frame rfl rfl rfl }
                         refine ⟨{ s with host := host_new }, out', q', hwrap, hwb.length_eq, hwb.drop_eq,
                           hnow_new, by simp [hicmp_n], rfl, rfl, rfl, ?_, hinv'⟩
@@ -464,7 +464,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                             obtain ⟨_, _, hw6⟩ := Library.bind_ok_inv hw6
                             obtain ⟨_, _, hw6⟩ := Library.bind_ok_inv hw6
                             cases (Prod.mk.inj (Library.ok_inj hw6)).1; rfl
-                          have hinv' : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
+                          have hinv' : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host_new } q' :=
                             { hinv_new with
                               pmax := hinv_new.pmax.frame rfl rfl rfl
                               paths := by rw [hredir_eq]; exact hpaths'
@@ -499,37 +499,37 @@ theorem ipNativeEvolvedInv_header_v6_both
 /-- Full native `68..65535` IPv6 `header` / `wrap` / `headerRefusal` / `Later` /
 `Never` specification on `IpNativeEvolvedInv` with arbitrary live static routes
 `r4`/`r6` under `Last6Fresh r6 s`. -/
-theorem ipNativeEvolvedInv_header_v6
+theorem ipNativeEvolvedInv_header_v6 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (hFresh : Last6Fresh r6 s) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
-    ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o :=
+    ∃ o, IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o :=
   let ⟨o, hp, _⟩ := ipNativeEvolvedInv_header_v6_both hinv hFresh aged hdst_eq
   ⟨o, hp⟩
 
 /-- Full native `68..65535` IPv6 `Whole.Step` header specification on
 `IpNativeEvolvedInv` when `r6 = []` (zero `Last6Fresh` premise). -/
-theorem ipNativeEvolvedInv_header_v6_rfc
+theorem ipNativeEvolvedInv_header_v6_rfc {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 [] g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 [] g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
-    ∃ o, IpNativeHeaderRfcPost c e4 e6 r4 [] g4 g6 s q rq o :=
+    ∃ o, IpNativeHeaderRfcPost (times := times) c e4 e6 r4 [] g4 g6 s q rq o :=
   let ⟨o, _, hr⟩ := ipNativeEvolvedInv_header_v6_both hinv (fun h => absurd rfl h) aged hdst_eq
   ⟨o, hr rfl⟩
 
-private theorem header_v6_total_native
+private theorem header_v6_total_native {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 16#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
     ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
   set dst128 := core.num.U128.from_be_bytes da
@@ -606,11 +606,11 @@ private theorem header_v6_total_native
 /-- Unconditional totality of `Host.header_for` on `IpNativeEvolvedInv` across
 the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`
 (zero `Last6Fresh` or `aged` precondition). -/
-theorem ipNativeEvolvedInv_header_totality
+theorem ipNativeEvolvedInv_header_totality {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (rq : IpSend U32 Unit) :
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (rq : IpSend U32 Unit) :
     ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
   obtain ⟨_, _, qa, _, hinvA, hqaEq⟩ :=
     hinv.age_step s.host.now.val hinv.agedLe le_rfl

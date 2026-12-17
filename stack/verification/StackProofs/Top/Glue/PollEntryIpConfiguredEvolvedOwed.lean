@@ -23,11 +23,11 @@ variable {R MB : Usize}
 private def v6FixedCfgEv : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
 
 /-- `Host.payload_max6` read at clock `T` under `IpEvolvedInv`. -/
-theorem payload_max6_at_evolved
+theorem payload_max6_at_evolved {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (T : U64) (aged : s.host.has_pmtu6 = true → q.aged = T.val)
     (d : U128) (src : List UInt8) (tos : Nat) :
     ∃ r : U32, Host.payload_max6 (StackEffect.Tx.ipMem R MB) { s.host with now := T } d = ok r ∧

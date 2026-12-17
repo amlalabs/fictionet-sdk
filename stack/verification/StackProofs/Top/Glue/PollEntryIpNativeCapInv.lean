@@ -196,17 +196,17 @@ structure IpNativeCapInv
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
     (g4 : List U32) (g6 : List U128)
-    (s : StackDriven.IpState R MB) (q : Whole.State) : Prop where
-  shadowInv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
+    (s : StackDriven.IpState R MB) (q : Whole.State) (times : IpTimes := .steady c) : Prop where
+  shadowInv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6
     (withShadowSix s e6) (withShadowQSix q s.host.six e6)
   sixLen : s.host.six.len.val ≤ 8
   sixValid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
     e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   six : SixCapRel (stackV6Cap s) s.host.six e6 c.gateway6 q.six
 
-theorem IpNativeEvolvedInv.e6_length_le_four
+theorem IpNativeEvolvedInv.e6_length_le_four {times : IpTimes}
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     e6.length ≤ 4 := by
   obtain ⟨s6, hs6, hle, htake⟩ := h.addr6
   have hs6Eq : s6 = s.host.v6.to_slice := Result.ok_injective hs6.symm
@@ -216,10 +216,10 @@ theorem IpNativeEvolvedInv.e6_length_le_four
   omega
 
 /-- The same invariant, read with the compact table of the addresses IP holds. -/
-theorem IpNativeEvolvedInv.toCap
+theorem IpNativeEvolvedInv.toCap {times : IpTimes}
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
-    IpNativeCapInv c e4 e6 r4 r6 g4 g6 s q := by
+    (h : IpNativeEvolvedInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    IpNativeCapInv (times := times) c e4 e6 r4 r6 g4 g6 s q := by
   have small : e6.length ≤ 8 := h.e6_length_le_four.trans (by omega)
   exact {
     shadowInv := { h with
@@ -234,50 +234,50 @@ theorem IpNativeEvolvedInv.toCap
         exact h.cfgOk.addrs6_ok e he }
     sixLen := h.sixLen, sixValid := h.sixValid, six := h.six }
 
-theorem IpNativeCapInv.toNativeInv
+theorem IpNativeCapInv.toNativeInv {times : IpTimes}
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeCapInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q :=
+    (h : IpNativeCapInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q :=
   { h.shadowInv with
     pmax := h.shadowInv.pmax.frame rfl rfl rfl
     routeCache := ⟨h.shadowInv.routeCache.last4_empty, h.shadowInv.routeCache.last6_valid⟩
     sixLen := h.sixLen, six := h.six, sixValid := h.sixValid }
 
-theorem IpNativeCapInv.with_retry
+theorem IpNativeCapInv.with_retry {times : IpTimes}
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeCapInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeCapInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (deferAt : U64) (retry : Option (addresses.Address × layer.Retry)) :
-    IpNativeCapInv c e4 e6 r4 r6 g4 g6 { s with deferred_at := deferAt, retry := retry } q :=
+    IpNativeCapInv (times := times) c e4 e6 r4 r6 g4 g6 { s with deferred_at := deferAt, retry := retry } q :=
   { shadowInv := h.shadowInv.with_retry deferAt retry
     sixLen := h.sixLen, sixValid := h.sixValid, six := h.six }
 
-theorem IpNativeCapInv.with_failed_v6
+theorem IpNativeCapInv.with_failed_v6 {times : IpTimes}
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeCapInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeCapInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (fv6 : U64) :
-    IpNativeCapInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := fv6 } q :=
+    IpNativeCapInv (times := times) c e4 e6 r4 r6 g4 g6 { s with failed_v6 := fv6 } q :=
   { shadowInv := h.shadowInv.with_failed_v6 fv6
     sixLen := h.sixLen, sixValid := h.sixValid, six := h.six }
 
-theorem IpNativeCapInv.lower_progress
+theorem IpNativeCapInv.lower_progress {times : IpTimes}
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeCapInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeCapInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
       (ipMem R MB) s = ok s' ∧ s'.host = s.host ∧
-      IpNativeCapInv c e4 e6 r4 r6 g4 g6 s' q := by
+      IpNativeCapInv (times := times) c e4 e6 r4 r6 g4 g6 s' q := by
   rcases IpEffect.ip_lower_progress_effect (ipMem R MB) s with kept | cleared
   · exact ⟨s, kept, rfl, h⟩
   · exact ⟨_, cleared, rfl, h.with_retry _ _⟩
 
-theorem IpNativeCapInv.nativeBounds
+theorem IpNativeCapInv.nativeBounds {times : IpTimes}
     {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeCapInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
+    (h : IpNativeCapInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeLiveBounds s :=
   { h.shadowInv.nativeBounds with sixLen := h.sixLen }
 
-theorem IpNativeCapInv.egressMtu
+theorem IpNativeCapInv.egressMtu {times : IpTimes}
     {mtu : Usize} {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeCapInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
+    (h : IpNativeCapInv (times := times) (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
     (hFixed : s.host.config.mtu = mtu) : IpEgressMtu mtu s :=
   let hSh := IpEgressMtu.of_nativeInv h.shadowInv hFixed
   ⟨hSh.device, hSh.ipv6, hSh.payload⟩
@@ -296,7 +296,7 @@ theorem ipNativeCapInv_link_parameters
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' ∧
       IpNativeCapInv c e4 e6 r4 r6 g4 g6 { s with host := host } q' := by
   intro seen q'
-  have hCfgEq : s.host.config = c := hinv.shadowInv.cfgEq
+  have hCfgEq : s.host.config = c := hinv.shadowInv.stored
   obtain ⟨lo, hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.shadowInv.cfgOk
   obtain ⟨host, run, fields⟩ := host_link_parameters_spec_ge_68 (ipMem R MB) s.host p
     (by rw [hCfgEq]; exact lo) (by rw [hCfgEq]; exact hi)
@@ -402,12 +402,12 @@ theorem ipNativeCapInv_reconfig_static
       { v with held := v.assigned.take (stackV6Cap s) } :=
     { configured := hconf, held := hHeldCap, held_assigned := rfl
       gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 }
-  have hCfgEq : s.host.config = c := hinv.shadowInv.cfgEq
+  have hCfgEq : s.host.config = c := hinv.shadowInv.stored
   obtain ⟨s6', hRef6, hLe6, _, hTake6⟩ := addrs
   exact
     { shadowInv :=
         { memLaws := hinv.shadowInv.memLaws
-          cfgEq := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hCfgEq]
+          within := IpTimes.within_steady _, stored := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hCfgEq]; rfl
           cfgOk := hCfgOk'
           pmax :=
             { payload4 := hinv.shadowInv.pmax.payload4
@@ -422,9 +422,7 @@ theorem ipNativeCapInv_reconfig_static
           last4 := hinv.shadowInv.last4, last4Redir := hinv.shadowInv.last4Redir
           redirGateway := hinv.shadowInv.redirGateway
           routeCache := ⟨hinv.shadowInv.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
-          reasm := by
-            obtain ⟨rCfg, hTo, hR⟩ := hinv.shadowInv.reasm
-            exact ⟨rCfg, fun k => by rw [hTo]; cases k <;> rfl, hR⟩
+          slots := hinv.shadowInv.slots
           owed := howes
           icmpCountHalf := by
             show I.count.val + I.count.val ≤ Usize.max; rw [hcount]; exact hinv.shadowInv.icmpCountHalf

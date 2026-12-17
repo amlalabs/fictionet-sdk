@@ -38,7 +38,7 @@ theorem acceptedAs4_exists (host : StackDifftest.StackHost R MB) (w : List UInt8
 def asTaken4 (host : StackDifftest.StackHost R MB) (w : List UInt8) : TakenAddress :=
   { v4 := (takenFor4 host w).v4 }
 
-theorem takenFor4_free (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8} {d : U32}
+theorem takenFor4_free {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8} {d : U32}
     (named : (takenFor4 s.host w).v4 = some d) : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 d.val) = false := by
   obtain ⟨_, _, free, _⟩ := takenFor4_named.2.2 d named
   rw [Bool.eq_false_iff, ne_eq, local4_hostOf_iff]
@@ -47,7 +47,7 @@ theorem takenFor4_free (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : L
   exact free cidr inside (decide_eq_true (UScalar.eq_of_val_eq value))
 
 /-- A state of the relation may take it in at the stack's clock, for an event in which no datagram arrives. -/
-theorem asTaken4_taking {c₀ : Config} {st : IpEvolvedState} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+theorem asTaken4_taking {times : IpTimes} {c₀ : Config} {st : IpEvolvedState} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (host : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes : st.routes4 = r4) (w : List UInt8) :
     ({ st with q := q } : IpEvolvedState).Taking c₀ s.host.now (asTaken4 s.host w) none :=
@@ -55,7 +55,7 @@ theorem asTaken4_taking {c₀ : Config} {st : IpEvolvedState} (inv : IpNativeEvo
   ⟨all.v4, fun _ no => (nomatch no), fun _ _ no => (nomatch no)⟩
 
 /-- That host is the configured one with the address taken in. -/
-theorem AcceptedAs4.host_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8}
+theorem AcceptedAs4.host_eq {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8}
     (as_ : AcceptedAs4 c e4 s.host w cM e4M) :
     hostOf cM e4M e6 g4 g6 = hostConfigTaking (hostOf c e4 e6 g4 g6) (asTaken4 s.host w) := by
   cases as_ with
@@ -64,7 +64,7 @@ theorem AcceptedAs4.host_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {
     rw [asTaken4, named]
     exact hostOf_withTaken4 (takenFor4_free inv named)
 
-theorem AcceptedAs4.config (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8}
+theorem AcceptedAs4.config {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8}
     (as_ : AcceptedAs4 c e4 s.host w cM e4M) : ConfigOk { cM with mtu := 1280#usize, any_ip := false } e4M e6 g4 g6 := by
   cases as_ with
   | configured _ => exact inv.cfgOk.asConfigOk
@@ -74,7 +74,7 @@ theorem AcceptedAs4.config (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w
     exact configOk_withTaken4 inv.cfgOk.asConfigOk unicast quiet
 
 /-- The native class of the datagram is the class of that host. -/
-theorem AcceptedAs4.class_ (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8} (long : 20 ≤ w.length)
+theorem AcceptedAs4.class_ {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) {w : List UInt8} (long : 20 ≤ w.length)
     (as_ : AcceptedAs4 c e4 s.host w cM e4M) (cast : fictionet_interface_packets.LinkCast) :
     V4Class s.host cM e4M e6 g4 g6 w cast := by
   intro source destination from_ to_
@@ -109,10 +109,10 @@ theorem AcceptedAs4.class_ (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {w
 
 /-- What `held` hands up for a datagram to an address taken in, read at a host that holds it alone,
 is what the host that holds it beside its own addresses receives. -/
-private theorem delivered_beside {d : U32} {cast : fictionet_interface_packets.LinkCast} {unit : Slice U8}
+private theorem delivered_beside {times : IpTimes} {d : U32} {cast : fictionet_interface_packets.LinkCast} {unit : Slice U8}
     {u : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))}
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (named : (takenFor4 s.host (wire unit.val)).v4 = some d)
+    (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (named : (takenFor4 s.host (wire unit.val)).v4 = some d)
     (whole : Whole4 (wire unit.val))
     (addressed : Addressed4 (hostOf (ownSources c) (withTaken4 e4 d) e6 g4 g6) (wire unit.val) (castOf cast))
     (alone : V4HeldDelivered (ownSources c) [⟨d, 32#u8⟩] e6 g4 g6 cast unit u) :
@@ -223,7 +223,7 @@ private theorem delivered_beside {d : U32} {cast : fictionet_interface_packets.L
             meant meaning meantPayload chosen chosenIs chosenOwn chosenTo eight kind⟩ }
 
 /-- Native `held` on a completed datagram, for the host that judges it now. -/
-theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
+theorem v4_held_accepted_spec {times : IpTimes} (inv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8) (whole : Whole4 (wire unit.val))
     (as_ : AcceptedAs4 c e4 s.host (wire unit.val) cM e4M) :
     ∃ ou, v4.held (ipMem R MB) s.host cast unit = ok ou ∧

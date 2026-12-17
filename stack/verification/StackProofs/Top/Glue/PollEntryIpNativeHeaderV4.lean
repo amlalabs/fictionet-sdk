@@ -29,26 +29,26 @@ variable {R MB : Usize}
 /-- Combined native `68..65535` IPv4 `header` specification on `IpNativeEvolvedInv`:
 produces `IpNativeHeaderPost` for arbitrary live static routes `r4`/`r6`, plus
 `IpNativeHeaderRfcPost` (`Whole.Step` events) whenever `r4 = []`. -/
-theorem ipNativeEvolvedInv_header_v4_both
+theorem ipNativeEvolvedInv_header_v4_both {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :
-    ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
-      (r4 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := by
+    ∃ o, IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o ∧
+      (r4 = [] → IpNativeHeaderRfcPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   obtain ⟨hmtu_lo, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
-  have hcfg := hinv.cfgEq
+  have hcfg := hinv.stored
   have huniq_cur : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl q.sent4 :=
     hinv.sent4Ids.unique
   let refusalFloor := q.paths.floorHeld (sendKey (sendOf rq []))
   have mkArg : ∀ (hhf : Host.header_for (ipMem R MB) s.host rq = ok (.Never .Arguments))
       (hbad : ∀ pay : List UInt8, pay.length = rq.payload.val →
         ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := refusalFloor)),
-      ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
-        (r4 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := fun hhf hbad =>
+      ∃ o, IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o ∧
+        (r4 = [] → IpNativeHeaderRfcPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o) := fun hhf hbad =>
     ⟨.Never .Arguments,
       { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
         now := fun _ h => (nomatch h), later := fun h => nomatch h
@@ -137,8 +137,8 @@ theorem ipNativeEvolvedInv_header_v4_both
           IpEffect.Hop4 (ipMem R MB) s.host s24 src32 dst32 rq.tos hopOpt →
           (∀ r, IpEffect.Route4 (ipMem R MB) s.host rq s24 src32 dst32 r →
             Host.header_for (ipMem R MB) s.host rq = ok r) →
-          ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
-            (r4 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := by
+          ∃ o, IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o ∧
+            (r4 = [] → IpNativeHeaderRfcPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o) := by
         intro hsrc_ok hConfHop hhop hrun
         by_cases hdst0 : dst32.val / 2 ^ 24 = 0
         · have heq0 : d24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hd24v, hdst0]; rfl)
@@ -540,27 +540,27 @@ theorem ipNativeEvolvedInv_header_v4_both
 /-- Full native `68..65535` IPv4 `header` / `wrap` / `headerRefusal` / `Later` /
 `Never` specification on `IpNativeEvolvedInv` with arbitrary live static routes
 `r4`/`r6` (zero `Last6Fresh` premise). -/
-theorem ipNativeEvolvedInv_header_v4
+theorem ipNativeEvolvedInv_header_v4 {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :
-    ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o :=
+    ∃ o, IpNativeHeaderPost (times := times) c e4 e6 r4 r6 g4 g6 s q rq o :=
   let ⟨o, hp, _⟩ := ipNativeEvolvedInv_header_v4_both hinv aged hdst_eq
   ⟨o, hp⟩
 
 /-- Full native `68..65535` IPv4 `Whole.Step` header specification on
 `IpNativeEvolvedInv` when `r4 = []`. -/
-theorem ipNativeEvolvedInv_header_v4_rfc
+theorem ipNativeEvolvedInv_header_v4_rfc {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    (hinv : IpNativeEvolvedInv c e4 e6 [] r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
+    (hinv : IpNativeEvolvedInv (times := times) c e4 e6 [] r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :
-    ∃ o, IpNativeHeaderRfcPost c e4 e6 [] r6 g4 g6 s q rq o :=
+    ∃ o, IpNativeHeaderRfcPost (times := times) c e4 e6 [] r6 g4 g6 s q rq o :=
   let ⟨o, _, hr⟩ := ipNativeEvolvedInv_header_v4_both hinv aged hdst_eq
   ⟨o, hr rfl⟩
 

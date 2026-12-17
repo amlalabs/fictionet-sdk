@@ -47,7 +47,7 @@ theorem IpEvolvedInv.with_reasm_filter4
   { hinv with
     pmax := hinv.pmax.frame rfl rfl rfl
     routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
-    reasm := ⟨reasmCfg, hto, hr1⟩
+    slots := .ofConfigured ⟨reasmCfg, hto, hr1⟩
     slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen
     dataRoom := by show FictionetSpec.Ip.Host.limit4 _ ≤ r1.data_max.val + 20; rw [hdm]; exact hinv.dataRoom
     reassemblyData4 := by show q.reassembly_data4 = some r1.data_max.val; rw [hdm]; exact hinv.reassemblyData4

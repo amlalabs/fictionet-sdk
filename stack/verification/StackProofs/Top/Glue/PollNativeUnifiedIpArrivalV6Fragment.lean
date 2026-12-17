@@ -238,7 +238,7 @@ theorem IpNativeUnifiedAt.arrive_v6_fragment
         intro e member stamp when
         exact (List.mem_append.mp member).elim
           (fun old => timed e old stamp when) (fun new => (atTime e new stamp when).trans heldNow)
-      have finalInv : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix last e6) qF := by rwa [lastShadow]
+      have finalInv : IpNativeRoutedInv (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix last e6) qF := by rwa [lastShadow]
       have latestFinal : r.latest (l ++ (receivedLog ++ tail)) ≤ last.host.now.val := by
         rw [finalClock, IpLayerTop.latest_append, ← atSt.now_eq]
         exact Nat.max_le.mpr ⟨admitted, latest_le_of_at r t _ allTime⟩

@@ -42,7 +42,7 @@ theorem ipNativeEvolvedInv_with_reasm_update
     (hhold : r_cur.holding = r_cur.count)
     (hsound_new : IpLayerRuns.Sound r_new) (hnab_new : r_new.abandoned = false) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with reasm := r_cur } { q with reasm := rest ++ [(k, r_new)] } :=
-  hinv.with_reasm_eq hto r_cur (rest ++ [(k, r_new)]) hr_cur hcnt hdm
+  hinv.with_reasm_eq r_cur (rest ++ [(k, r_new)]) (fun k _ _ => hto k) hr_cur hcnt hdm
     (hhold.trans (hcnt.trans hinv.holdNone.symm))
     (fun k0 r0 hm => by
       simp only [List.mem_append, List.mem_singleton] at hm
@@ -124,7 +124,7 @@ theorem reasm_free_drop_native
         exact ⟨i, by rw [hcnt_x]; exact hi, hix, hne, by rw [hssx_ne i hix hne]; exact hact,
           by rw [hdm_x, hssx_ne i hix hne]; exact hmt0⟩⟩
   have hinv_eff := hinv.with_now (now' := eff) heff_ge heff_lt
-  exact ⟨r_f, hfree.ok_eq, hinv_eff.with_reasm_eq hto r_f qrRest hfree.inv
+  exact ⟨r_f, hfree.ok_eq, hinv_eff.with_reasm_eq r_f qrRest (fun k _ _ => hto k) hfree.inv
     (hfree.count_eq.trans (hcnt_x.trans hcnt0))
     (hfree.data_max_eq.trans (hdm_x.trans hdm0))
     (hfree.holding_eq.trans (hhold_x.trans hhold0))

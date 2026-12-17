@@ -15,11 +15,11 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- Ordered static-route specification of `v4.source_for_error4` on `IpNativeRoutedInv`. -/
-theorem native_v4_source_for_error4_ordered_routed
+theorem native_v4_source_for_error4_ordered_routed {times : IpTimes}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (dst src : U32) (hloc_d : IsLocal4 e4 dst) :
     ∃ from_, v4.source_for_error4 (ipMem R MB) s.host dst src = ok from_ ∧
       IsLocal4 e4 from_ ∧

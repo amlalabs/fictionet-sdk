@@ -155,7 +155,7 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
       hm with
       pmax := hm.pmax.frame rfl rfl rfl
       routeCache := ⟨hm.routeCache.last4_empty, hm.routeCache.last6_valid⟩
-      reasm := ⟨rcfg, hrcfg_to, hrinv1⟩
+      slots := .ofConfigured ⟨rcfg, hrcfg_to, hrinv1⟩
       slotsFrozen := by show q_mid.slots = r1.count.val; rw [hfree_post.count_eq]; exact hm.slotsFrozen
       dataRoom := by show FictionetSpec.Ip.Host.limit4 (hostOf c e4 e6 g4 g6) ≤ r1.data_max.val + 20; rw [hfree_post.data_max_eq]; exact hm.dataRoom
       reassemblyData4 := by show q_mid.reassembly_data4 = some r1.data_max.val; rw [hfree_post.data_max_eq]; exact hm.reassemblyData4
