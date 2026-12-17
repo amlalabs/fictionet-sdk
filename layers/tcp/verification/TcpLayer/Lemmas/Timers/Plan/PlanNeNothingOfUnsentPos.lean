@@ -454,10 +454,10 @@ theorem plan_ne_nothing_of_waits {B E : Type}
         | .hot_zero (text_ok := htxt) .. => exact text_ne c1 0#u64 waits htxt
       | .tx (tx_ok := htx) .. => exact tx_ne c1 false waits htx
     match (TcpEffect.plan_new_effect iR iM eR eM c1 output.Planned.Nothing).mp h with
-    | .ack_only (unsent_zero := hz) (no_fin := none) .. =>
+    | .ack_only (unsent_zero := hz) (no_fin := absent) .. =>
       rw [hz] at hu1
       obtain rfl := ok_inj hu1
-      rw [TcpEffect.waitsWith_of_fin_none none] at waits
+      rw [TcpEffect.waitsWith_of_fin_none absent] at waits
       exact absurd waits (by decide)
     | .cold (unsent := u1) (unsent_ok := hu') (cold_ok := hcold) .. =>
       rw [hu'] at hu1
