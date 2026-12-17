@@ -383,7 +383,6 @@ theorem ipNativeCapInv_reconfig_static
     { mtu_ge := hMtuGe, mtu_le := hinv.shadowInv.cfgOk.mtu_le
       hop_limit_pos := hinv.shadowInv.cfgOk.hop_limit_pos
       reassembly_timeout_pos := hinv.shadowInv.cfgOk.reassembly_timeout_pos
-      any_ip_off := hinv.shadowInv.cfgOk.any_ip_off
       addrs4_ok := hinv.shadowInv.cfgOk.addrs4_ok
       addrs6_ok := fun e he => by
         have hm := mem_installedAssigned6 he
@@ -440,7 +439,7 @@ theorem ipNativeCapInv_reconfig_static
             rfl rfl hinv.shadowInv.paths
           ident4Valid := hinv.shadowInv.ident4Valid, ident4Clock := hinv.shadowInv.ident4Clock
           ident4Deadline := hinv.shadowInv.ident4Deadline, sent4Ids := hinv.shadowInv.sent4Ids
-          heldNone := hinv.shadowInv.heldNone, anyIpOff := hinv.shadowInv.anyIpOff
+          heldNone := hinv.shadowInv.heldNone
           routes4Len := hinv.shadowInv.routes4Len, routes4Take := hinv.shadowInv.routes4Take
           routes6Len := hinv.shadowInv.routes6Len, routes6Take := hinv.shadowInv.routes6Take
           expiry6Min := hinv.shadowInv.expiry6Min, expiry4Min := hinv.shadowInv.expiry4Min

@@ -249,7 +249,7 @@ theorem v4_held_accepted_spec (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
         unfold bcastHop4 at quiet ⊢
         rw [Bool.or_eq_false_iff] at quiet ⊢
         exact ⟨quiet.1, rfl⟩)
-    have nativeOne : NativeConfigOk cT [⟨d, 32#u8⟩] e6 g4 g6 := { inv.cfgOk with any_ip_off := rfl, addrs4_ok := oneOk.addrs4_ok }
+    have nativeOne : NativeConfigOk cT [⟨d, 32#u8⟩] e6 g4 g6 := { inv.cfgOk with addrs4_ok := oneOk.addrs4_ok }
     let alone : StackDifftest.StackHost R MB :=
       { s.host with
         config := cT, v4_len := 1#usize

@@ -33,7 +33,6 @@ theorem NativeConfigOk.toConfigOkWithMtu1280
     ConfigOk { c with mtu := 1280#usize } e4 e6 g4 g6 where
   hop_limit_pos := h.hop_limit_pos
   reassembly_timeout_pos := h.reassembly_timeout_pos
-  any_ip_off := h.any_ip_off
   mtu_ge := by show (if e6 = [] then 576 else 1280) ≤ (1280#usize : Usize).val; split <;> decide
   mtu_le := by show (1280#usize : Usize).val ≤ 65535; decide
   addrs4_ok := h.addrs4_ok

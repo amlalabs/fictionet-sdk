@@ -362,7 +362,7 @@ theorem build_post_commit_inv
       mtu_le := hPrev.cfgOk.mtu_le
       hop_limit_pos := hPrev.cfgOk.hop_limit_pos
       reassembly_timeout_pos := hPrev.cfgOk.reassembly_timeout_pos
-      any_ip_off := hPrev.cfgOk.any_ip_off, addrs4_ok := hV4Ok
+      addrs4_ok := hV4Ok
       addrs6_ok := fun e he => by
         rw [hHeld] at he
         exact hSixValid e (IpLayerReconfig.mem_assignedFrom (List.mem_of_mem_take he))

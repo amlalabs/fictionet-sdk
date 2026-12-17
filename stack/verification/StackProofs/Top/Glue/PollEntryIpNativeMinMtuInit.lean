@@ -210,7 +210,6 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       mtu_le := hMtuHi
       hop_limit_pos := by show 0 < (64#u8 : U8).val; decide
       reassembly_timeout_pos := by show 0 < (60000#u64 : U64).val; decide
-      any_ip_off := rfl
       addrs4_ok := fun _ h => nomatch h
       addrs6_ok := fun _ h => nomatch h
       groups4_ok := fun _ h => nomatch h
@@ -273,7 +272,6 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       ident4Deadline := by rw [hsEq]; exact Nat.zero_le _
       sent4Ids := Ipv4IdHistory.empty (by simp [hostOf, RfcFormIpReading.ipHostOf])
       heldNone := rfl
-      anyIpOff := rfl
       routes4Len := by rw [hsEq]; show (0#usize : Usize).val ≤ 8; decide
       routes4Take := by rw [hsEq]; show (wH.rt4Back wH.rt4Filled).val.take (0#usize : Usize).val = []; rfl
       routes6Len := by rw [hsEq]; show (0#usize : Usize).val ≤ 8; decide

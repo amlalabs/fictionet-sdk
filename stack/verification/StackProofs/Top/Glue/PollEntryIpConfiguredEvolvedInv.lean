@@ -123,7 +123,6 @@ structure IpEvolvedInv
   sent4Ids : Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
     (IpLayerId4.windows s.host.ident4) q.sent4
   heldNone : q.held = none
-  anyIpOff : c.any_ip = false
   routes4Len : s.host.routes4_len.val ≤ 8
   routes4Take : liveRoutes4 s = r4
   routes6Len : s.host.routes6_len.val ≤ 8
@@ -178,7 +177,6 @@ theorem IpEvolvedInv.of_ipInv
   limit := h.limit; limit4 := h.limit4; limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
   paths := .of_pathsInv h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
   ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
-  anyIpOff := h.anyIpOff
   routes4Len := by rw [h.routes4Empty]; decide
   routes4Take := by simp [liveRoutes4, h.routes4Empty]
   routes6Len := by rw [h.routes6Empty]; decide

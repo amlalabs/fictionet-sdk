@@ -106,7 +106,7 @@ theorem reasm4_delivers_internal
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (atIdx : Usize)
     (s4 : Slice Cidr4) (ss : Slice reasm.Slot) (bs : Slice U8)
     (fs : List Ipv4Datagram) (first last : Ipv4Datagram) (hdr : Bytes)
-    (hcfg : s.host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
+    (hcfg : s.host.config = c) (hok : ConfigOk c e4 e6 g4 g6) (hany : c.any_ip = false)
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok s4)
     (hs4le : s.host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take s.host.v4_len.val = e4)
     (hg4le : s.host.groups4_len.val ≤ 8) (hg4eq : s.host.groups4.val.take s.host.groups4_len.val = g4)
@@ -225,7 +225,7 @@ theorem reasm4_delivers_internal
   have hslots_m := hwb_m.slots_eq; have hcnt_m := hwb_m.count_eq
   have hhold_m := hwb_m.holding_eq; have hunit_m := hwb_m.unit_eq
   obtain ⟨ou, hheld_op, hheld_post⟩ :=
-    v4_held_spec mem c e4 e6 g4 g6 s.host hcfg hok hok.any_ip_off s4 hs4 hs4le hs4eq
+    v4_held_spec mem c e4 e6 g4 g6 s.host hcfg hok hany s4 hs4 hs4le hs4eq
       hg4le hg4eq sl.cast unit1 hwhole1
   obtain ⟨hacc1, hpr1_ne1, hup4⟩ := hdeliver ecn.val hecn_rfc.1
   rw [← hfull_eq] at hacc1 hpr1_ne1 hup4

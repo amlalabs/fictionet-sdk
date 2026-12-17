@@ -143,7 +143,7 @@ theorem ipNativeRoutedInv_end_slot6
     paths := by rw [hred1]; simpa [Whole.State.owe] using hinv.paths
     ident4Valid := hinv1.ident4Valid, ident4Clock := hinv1.ident4Clock
     ident4Deadline := hinv1.ident4Deadline, sent4Ids := hinv1.sent4Ids
-    heldNone := hinv1.heldNone, anyIpOff := hinv1.anyIpOff
+    heldNone := hinv1.heldNone
     routes4Len := hinv1.routes4Len, routes4Take := hinv1.routes4Take
     routes6Len := hinv1.routes6Len, routes6Take := hinv1.routes6Take
     expiry6Min := hinv1.expiry6Min, expiry4Min := hinv1.expiry4Min, agedLe := hinv1.agedLe

@@ -85,7 +85,7 @@ theorem ipEvolvedInv_reconfig_static
       have := hfit.mtu hl; rw [hinv.cfgEq] at this; exact this
   have hCfgOk' : ConfigOk { c with gateway6 := gatewayOf six1 } e4 (assignedFrom six1 0) g4 g6 :=
     { mtu_ge := hMtuGe, mtu_le := hinv.cfgOk.mtu_le, hop_limit_pos := hinv.cfgOk.hop_limit_pos,
-      reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos, any_ip_off := hinv.cfgOk.any_ip_off,
+      reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos,
       addrs4_ok := hinv.cfgOk.addrs4_ok,
       addrs6_ok := fun e he => by have := mem_assignedFrom he; rw [haddr, hlen] at this; exact hinv.sixValid e this,
       groups4_ok := hinv.cfgOk.groups4_ok, groups6_ok := hinv.cfgOk.groups6_ok }
@@ -122,7 +122,6 @@ theorem ipEvolvedInv_reconfig_static
     paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
     ident4Valid := hinv.ident4Valid, ident4Clock := hinv.ident4Clock
     ident4Deadline := hinv.ident4Deadline, sent4Ids := hinv.sent4Ids, heldNone := hinv.heldNone
-    anyIpOff := hinv.anyIpOff
     routes4Len := hinv.routes4Len, routes4Take := hinv.routes4Take
     routes6Len := hinv.routes6Len, routes6Take := hinv.routes6Take
     expiry6Min := hinv.expiry6Min, expiry4Min := hinv.expiry4Min, agedLe := hinv.agedLe

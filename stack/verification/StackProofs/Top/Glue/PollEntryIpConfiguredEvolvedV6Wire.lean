@@ -63,7 +63,7 @@ theorem v6_send_evolved_3
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
   have hok' : ConfigOk c' e4 e6 g4 g6 :=
     { mtu_ge := hinv.cfgOk.mtu_ge, mtu_le := hinv.cfgOk.mtu_le, hop_limit_pos := hinv.cfgOk.hop_limit_pos,
-      reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos, any_ip_off := hinv.cfgOk.any_ip_off,
+      reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos,
       addrs4_ok := hinv.cfgOk.addrs4_ok, addrs6_ok := hinv.cfgOk.addrs6_ok,
       groups4_ok := hinv.cfgOk.groups4_ok, groups6_ok := hinv.cfgOk.groups6_ok }
   obtain ⟨h2', owe, post⟩ := v6_send_spec_3 mem c' e4 e6 g4 g6 h_sh q
@@ -163,7 +163,7 @@ theorem v6_report_evolved_3
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
   have hok' : ConfigOk c' e4 e6 g4 g6 :=
     { mtu_ge := hinv.cfgOk.mtu_ge, mtu_le := hinv.cfgOk.mtu_le, hop_limit_pos := hinv.cfgOk.hop_limit_pos,
-      reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos, any_ip_off := hinv.cfgOk.any_ip_off,
+      reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos,
       addrs4_ok := hinv.cfgOk.addrs4_ok, addrs6_ok := hinv.cfgOk.addrs6_ok,
       groups4_ok := hinv.cfgOk.groups4_ok, groups6_ok := hinv.cfgOk.groups6_ok }
   obtain ⟨h2', owe, hrep2, hcore2, hlast2, howes2, hcnt2, hsz2, hlim2, hpost2⟩ :=

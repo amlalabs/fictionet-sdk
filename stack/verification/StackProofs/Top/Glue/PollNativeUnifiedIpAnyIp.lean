@@ -16,11 +16,10 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- The native invariant after `any_ip` is set and the owed messages are checked again: no
-other clause reads the setting. `clause` is for the clause `any_ip = false` alone. -/
+other clause reads the setting. -/
 theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s out : StackDriven.IpState R MB} {q : Whole.State} {owed : List StackBoundary.Frame} {on : Bool}
-    (clause : on = false)
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (kept : out = { s with host := { s.host with
       config := { s.host.config with any_ip := on }, icmp := out.host.icmp } })
@@ -35,7 +34,6 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List
     cfgOk := {
       mtu_ge := inv.cfgOk.mtu_ge, mtu_le := inv.cfgOk.mtu_le, hop_limit_pos := inv.cfgOk.hop_limit_pos
       reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
-      any_ip_off := clause
       addrs4_ok := inv.cfgOk.addrs4_ok, addrs6_ok := inv.cfgOk.addrs6_ok
       groups4_ok := inv.cfgOk.groups4_ok, groups6_ok := inv.cfgOk.groups6_ok }
     pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
@@ -56,7 +54,6 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List
     paths := ⟨inv.paths.failed, inv.paths.learned, inv.paths.entries6, inv.paths.entries4, inv.paths.inForce⟩
     ident4Valid := inv.ident4Valid, ident4Clock := inv.ident4Clock, ident4Deadline := inv.ident4Deadline
     sent4Ids := inv.sent4Ids, heldNone := inv.heldNone
-    anyIpOff := clause
     routes4Len := inv.routes4Len, routes4Take := inv.routes4Take
     routes6Len := inv.routes6Len, routes6Take := inv.routes6Take
     expiry6Min := inv.expiry6Min, expiry4Min := inv.expiry4Min, agedLe := inv.agedLe
@@ -75,7 +72,7 @@ theorem IpNativeEvolvedInv.with_any_ip {c : Config} {e4 : List Cidr4} {e6 : List
 /-- `set_any_ip` is the one event `.anyIp` of the relation the final trace reads. -/
 theorem IpNativeUnifiedAt.any_ip_step
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor l h st} {before out : Stack R MB} {on : Bool}
-    (clause : on = false) (run : Stack.set_any_ip before on = ok out)
+    (run : Stack.set_any_ip before on = ok out)
     (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     let reading := anyIpReadingOf before
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor { c with any_ip := on } e4 e6 r4 r6 out.ip
@@ -95,7 +92,7 @@ theorem IpNativeUnifiedAt.any_ip_step
   have redirect : redirOf out.ip.host = redirOf before.ip.host := by rw [kept.ip]; rfl
   have inv : IpNativeEvolvedInv { c with any_ip := on } e4 e6 r4 r6 st.groups4 st.groups6 out.ip
       (reading.state c₀ st on).q :=
-    whole.with_any_ip clause kept.ip kept.count kept.size owes (fun f inside => by
+    whole.with_any_ip kept.ip kept.count kept.size owes (fun f inside => by
       obtain ⟨old, inside, left⟩ := List.mem_filterMap.mp inside
       obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps left
       rw [bytes, tos]

@@ -127,7 +127,6 @@ theorem configOk_fits6 (ok_ : ConfigOk c e4 e6 g4 g6) {taken : TakenAddress}
     (fits : taken.Fits6 e6) : ConfigOk c e4 (withTaken6 e6 taken) g4 g6 where
   hop_limit_pos := ok_.hop_limit_pos
   reassembly_timeout_pos := ok_.reassembly_timeout_pos
-  any_ip_off := ok_.any_ip_off
   mtu_ge := by
     have least := ok_.mtu_ge
     by_cases none : e6 = []

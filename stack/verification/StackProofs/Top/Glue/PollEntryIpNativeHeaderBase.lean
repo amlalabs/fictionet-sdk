@@ -65,7 +65,6 @@ theorem ipv4_built_of_write_ge_68
       split_ifs <;> scalar_tac
     hop_limit_pos := hok.hop_limit_pos
     reassembly_timeout_pos := hok.reassembly_timeout_pos
-    any_ip_off := hok.any_ip_off
     addrs4_ok := hok.addrs4_ok
     addrs6_ok := hok.addrs6_ok
     groups4_ok := hok.groups4_ok

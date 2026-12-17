@@ -51,7 +51,7 @@ theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
   have base := inv.cfgOk.asConfigOk
   have valid : ConfigOk c1 one e6 g4 g6 := {
     mtu_ge := base.mtu_ge, mtu_le := base.mtu_le, hop_limit_pos := base.hop_limit_pos
-    reassembly_timeout_pos := base.reassembly_timeout_pos, any_ip_off := rfl
+    reassembly_timeout_pos := base.reassembly_timeout_pos
     addrs6_ok := base.addrs6_ok, groups4_ok := base.groups4_ok, groups6_ok := base.groups6_ok
     addrs4_ok := by
       intro cidr inside

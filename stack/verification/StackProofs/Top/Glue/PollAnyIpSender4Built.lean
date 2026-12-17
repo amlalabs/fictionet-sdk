@@ -97,7 +97,7 @@ theorem sender4_built_of_write
     rw [takenSender4_of_zero zero] at is; cases is
   have okAlone : NativeConfigOk c [⟨src, 32#u8⟩] e6 g4 g6 := {
     mtu_ge := hok.mtu_ge, mtu_le := hok.mtu_le, hop_limit_pos := hok.hop_limit_pos
-    reassembly_timeout_pos := hok.reassembly_timeout_pos, any_ip_off := hok.any_ip_off
+    reassembly_timeout_pos := hok.reassembly_timeout_pos
     addrs4_ok := fun e inside => by rw [List.mem_singleton.mp inside]; exact taken_addr_ok taken.unicast
     addrs6_ok := hok.addrs6_ok, groups4_ok := hok.groups4_ok, groups6_ok := hok.groups6_ok }
   obtain ⟨out', dg, written⟩ := ipv4_built_of_write_ge_68 c [⟨src, 32#u8⟩] e6 g4 g6 okAlone rq s d out clockMs

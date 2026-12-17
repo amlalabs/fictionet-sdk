@@ -574,7 +574,6 @@ theorem configured_restores_ipInv
       mtu_ge := by rw [hMtu]; exact hBase.cfgOk.mtu_ge, mtu_le := by rw [hMtu]; exact hBase.cfgOk.mtu_le
       hop_limit_pos := by rw [hCfg]; exact hBase.cfgOk.hop_limit_pos
       reassembly_timeout_pos := by rw [hTimeout]; exact hBase.cfgOk.reassembly_timeout_pos
-      any_ip_off := by rw [hCfg]; exact hBase.cfgOk.any_ip_off
       addrs4_ok := hV4Ok, addrs6_ok := hBase.cfgOk.addrs6_ok
       groups4_ok := hBase.cfgOk.groups4_ok, groups6_ok := hBase.cfgOk.groups6_ok }
     pmax := {

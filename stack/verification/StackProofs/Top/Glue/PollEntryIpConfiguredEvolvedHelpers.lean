@@ -371,7 +371,6 @@ theorem ipEvolvedInv_of_hostSameCore
     ident4Deadline := by rw [hidw, hnow]; exact h.ident4Deadline
     sent4Ids := by rw [hqSent4, hid, hnow]; exact h.sent4Ids
     heldNone := by rw [hqHeld]; exact h.heldNone
-    anyIpOff := h.anyIpOff
     routes4Len := by rw [hr4l]; exact h.routes4Len
     routes4Take := by show h'.routes4.val.take h'.routes4_len.val = r4; rw [hr4, hr4l]; exact h.routes4Take
     routes6Len := by rw [hr6l]; exact h.routes6Len

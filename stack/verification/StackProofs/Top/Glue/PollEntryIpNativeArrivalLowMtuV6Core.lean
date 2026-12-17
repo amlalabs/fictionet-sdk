@@ -286,7 +286,7 @@ theorem IpNativeEvolvedInv.with_reasm_eq
   limitLeNow := hinv.limitLeNow; nowBelowMax := hinv.nowBelowMax
   paths := hinv.paths; ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock
   ident4Deadline := hinv.ident4Deadline; sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone
-  anyIpOff := hinv.anyIpOff; routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take
+  routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take
   routes6Len := hinv.routes6Len; routes6Take := hinv.routes6Take
   expiry6Min := hinv.expiry6Min; expiry4Min := hinv.expiry4Min; agedLe := hinv.agedLe
   slotsFrozen := by show q.slots = r1.count.val; rw [hcnt]; exact hinv.slotsFrozen

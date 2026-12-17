@@ -173,7 +173,6 @@ theorem ipNativeEvolvedInv_end_slot6
       ident4Deadline := by rw [hcore.ident4_wake, hnow1]; exact hinv_eff.ident4Deadline
       sent4Ids := by rw [hcore.ident4, hnow1]; simpa [Whole.State.owe] using hinv_eff.sent4Ids
       heldNone := by exact hinv.heldNone
-      anyIpOff := hinv.anyIpOff
       routes4Len := by rw [hcore.routes4_len]; exact hinv.routes4Len
       routes4Take := by show h1.routes4.val.take h1.routes4_len.val = r4; rw [hroutes.1, hcore.routes4_len]; exact hinv.routes4Take
       routes6Len := by rw [hcore.routes6_len]; exact hinv.routes6Len

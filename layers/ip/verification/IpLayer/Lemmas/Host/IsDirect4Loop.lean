@@ -81,7 +81,6 @@ structure ConfigOk
   mtu_le : c.mtu.val ≤ 65535
   hop_limit_pos : 0 < c.hop_limit.val
   reassembly_timeout_pos : 0 < c.reassembly_timeout_ms.val
-  any_ip_off : c.any_ip = false
   /-- Every IPv4 address is a valid unicast address of its subnet. -/
   addrs4_ok : ∀ e ∈ e4, Addr4Ok e4 e
   /-- Every IPv6 address is a valid unicast address. -/

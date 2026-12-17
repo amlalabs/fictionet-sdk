@@ -24,7 +24,6 @@ theorem configOk_withTaken6 (ok_ : NativeConfigOk c e4 e6 g4 g6) {taken : TakenA
     ConfigOk { c with mtu := 1280#usize, any_ip := false } e4 (withTaken6 e6 taken) g4 g6 where
   hop_limit_pos := ok_.hop_limit_pos
   reassembly_timeout_pos := ok_.reassembly_timeout_pos
-  any_ip_off := rfl
   mtu_ge := by
     show (if withTaken6 e6 taken = [] then 576 else 1280) ≤ (1280#usize : Usize).val
     split <;> decide

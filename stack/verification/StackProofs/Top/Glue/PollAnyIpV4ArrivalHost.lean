@@ -82,7 +82,6 @@ theorem NativeConfigOk.asConfigOk (valid : NativeConfigOk c e4 e6 g4 g6) :
   mtu_le := by show (1280#usize : Usize).val ≤ 65535; decide
   hop_limit_pos := valid.hop_limit_pos
   reassembly_timeout_pos := valid.reassembly_timeout_pos
-  any_ip_off := rfl
   addrs4_ok := valid.addrs4_ok
   addrs6_ok := valid.addrs6_ok
   groups4_ok := valid.groups4_ok

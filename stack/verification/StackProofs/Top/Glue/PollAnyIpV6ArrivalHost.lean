@@ -99,7 +99,6 @@ theorem addressed6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
   have plain := addressed6_iff { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6
     { hop_limit_pos := inv.cfgOk.hop_limit_pos
       reassembly_timeout_pos := inv.cfgOk.reassembly_timeout_pos
-      any_ip_off := rfl
       mtu_ge := by show (if e6 = [] then 576 else 1280) ≤ (1280#usize : Usize).val; split <;> decide
       mtu_le := by show (1280#usize : Usize).val ≤ 65535; decide
       addrs4_ok := inv.cfgOk.addrs4_ok

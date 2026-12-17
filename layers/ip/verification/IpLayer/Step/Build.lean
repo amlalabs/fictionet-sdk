@@ -402,7 +402,7 @@ theorem ip_build_spec
     hostOf_groups_congr config addrs4.val addrs6.val g4' groups4.val g6' groups6.val hg4'_any hg6'_any
   have hcfgOk : ConfigOk config addrs4.val addrs6.val g4' g6' :=
     { mtu_ge := hmtu_lo, mtu_le := hmtu_hi, hop_limit_pos := hhop_pos,
-      reassembly_timeout_pos := hto_pos, any_ip_off := hany, addrs4_ok := hv4_ok,
+      reassembly_timeout_pos := hto_pos, addrs4_ok := hv4_ok,
       addrs6_ok := hv6_ok, groups4_ok := fun g hg => hgrp4_ok g ((mem_of_any_eq hg4'_any g).mp hg),
       groups6_ok := fun g hg => hgrp6_ok g ((mem_of_any_eq hg6'_any g).mp hg) }
   -- The reassembly table holds nothing

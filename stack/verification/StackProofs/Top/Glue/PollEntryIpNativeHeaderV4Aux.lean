@@ -223,7 +223,7 @@ theorem ipNativeEvolvedInv_wrap4_core
     ident4Deadline := by
       show host_new.ident4_wake.val ≤ host_new.now.val + (hostOf c e4 e6 g4 g6).mdl
       rw [hidw_n, hnow_eff]; exact hinv.ident4Deadline.trans (Nat.add_le_add_right hlater _)
-    sent4Ids := hsaved', heldNone := hinv.heldNone, anyIpOff := hinv.anyIpOff
+    sent4Ids := hsaved', heldNone := hinv.heldNone
     routes4Len := by show host_new.routes4_len.val ≤ 8; rw [hr4l_n]; exact hinv.routes4Len
     routes4Take := by show liveRoutes4 { s with host := host_new } = r4; simp only [liveRoutes4, hr4_n, hr4l_n]; exact hinv.routes4Take
     routes6Len := by show host_new.routes6_len.val ≤ 8; rw [hr6l_n]; exact hinv.routes6Len

@@ -126,7 +126,7 @@ theorem native_v6_icmp_routed_taking
       paths := by rw [redir]; exact inv.paths
       ident4Valid := checked.ident4Valid, ident4Clock := checked.ident4Clock
       ident4Deadline := checked.ident4Deadline, sent4Ids := checked.sent4Ids
-      heldNone := checked.heldNone, anyIpOff := checked.anyIpOff
+      heldNone := checked.heldNone
       routes4Len := checked.routes4Len, routes4Take := checked.routes4Take
       routes6Len := checked.routes6Len, routes6Take := checked.routes6Take
       expiry6Min := checked.expiry6Min, expiry4Min := checked.expiry4Min, agedLe := checked.agedLe

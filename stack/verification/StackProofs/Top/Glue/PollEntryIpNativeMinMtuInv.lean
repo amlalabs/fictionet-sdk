@@ -37,7 +37,6 @@ structure NativeConfigOk
   mtu_le : c.mtu.val ≤ 65535
   hop_limit_pos : 0 < c.hop_limit.val
   reassembly_timeout_pos : 0 < c.reassembly_timeout_ms.val
-  any_ip_off : c.any_ip = false
   addrs4_ok : ∀ e ∈ e4, Addr4Ok e4 e
   addrs6_ok : ∀ e ∈ e6, e.«prefix».val ≤ 128 ∧
     e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
@@ -51,7 +50,6 @@ theorem configOk_toNative {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
   mtu_le := h.mtu_le
   hop_limit_pos := h.hop_limit_pos
   reassembly_timeout_pos := h.reassembly_timeout_pos
-  any_ip_off := h.any_ip_off
   addrs4_ok := h.addrs4_ok
   addrs6_ok := h.addrs6_ok
   groups4_ok := h.groups4_ok
@@ -73,7 +71,6 @@ theorem NativeConfigOk.toConfigOk {c : Config} {e4 : List Cidr4} {e6 : List Cidr
   mtu_le := h.mtu_le
   hop_limit_pos := h.hop_limit_pos
   reassembly_timeout_pos := h.reassembly_timeout_pos
-  any_ip_off := h.any_ip_off
   addrs4_ok := h.addrs4_ok
   addrs6_ok := h.addrs6_ok
   groups4_ok := h.groups4_ok
@@ -261,7 +258,6 @@ structure IpNativeEvolvedInv
   sent4Ids : Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
     (IpLayerId4.windows s.host.ident4) q.sent4
   heldNone : q.held = none
-  anyIpOff : c.any_ip = false
   routes4Len : s.host.routes4_len.val ≤ 8
   routes4Take : liveRoutes4 s = r4
   routes6Len : s.host.routes6_len.val ≤ 8
@@ -297,7 +293,7 @@ theorem IpEvolvedInv.toNative {c e4 e6 r4 r6 g4 g6 s q}
   owedWire := h.owedWire; limit := h.limit; limit4 := h.limit4
   limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax; paths := h.paths
   ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock; ident4Deadline := h.ident4Deadline
-  sent4Ids := h.sent4Ids; heldNone := h.heldNone; anyIpOff := h.anyIpOff
+  sent4Ids := h.sent4Ids; heldNone := h.heldNone
   routes4Len := h.routes4Len; routes4Take := h.routes4Take
   routes6Len := h.routes6Len; routes6Take := h.routes6Take
   expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
@@ -320,7 +316,7 @@ theorem IpNativeEvolvedInv.toEvolved {c e4 e6 r4 r6 g4 g6 s q}
   owedWire := h.owedWire; limit := h.limit; limit4 := h.limit4
   limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax; paths := h.paths
   ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock; ident4Deadline := h.ident4Deadline
-  sent4Ids := h.sent4Ids; heldNone := h.heldNone; anyIpOff := h.anyIpOff
+  sent4Ids := h.sent4Ids; heldNone := h.heldNone
   routes4Len := h.routes4Len; routes4Take := h.routes4Take
   routes6Len := h.routes6Len; routes6Take := h.routes6Take
   expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe

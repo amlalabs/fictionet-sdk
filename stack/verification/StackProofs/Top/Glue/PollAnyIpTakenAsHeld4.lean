@@ -92,7 +92,7 @@ theorem configOk_withTaken4 (valid : ConfigOk c e4 e6 g4 g6) (unicast : unicastS
   rw [Bool.or_eq_false_iff, List.any_eq_false] at quiet
   exact {
     mtu_ge := valid.mtu_ge, mtu_le := valid.mtu_le, hop_limit_pos := valid.hop_limit_pos
-    reassembly_timeout_pos := valid.reassembly_timeout_pos, any_ip_off := rfl
+    reassembly_timeout_pos := valid.reassembly_timeout_pos
     addrs6_ok := valid.addrs6_ok, groups4_ok := valid.groups4_ok, groups6_ok := valid.groups6_ok
     addrs4_ok := by
       intro e inside

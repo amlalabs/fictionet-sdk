@@ -55,7 +55,6 @@ theorem ipEvolvedInv_with_reasm_update
   limit := hinv.limit; limit4 := hinv.limit4; limitLeNow := hinv.limitLeNow; nowBelowMax := hinv.nowBelowMax
   paths := hinv.paths; ident4Valid := hinv.ident4Valid; ident4Clock := hinv.ident4Clock
   ident4Deadline := hinv.ident4Deadline; sent4Ids := hinv.sent4Ids; heldNone := hinv.heldNone
-  anyIpOff := hinv.anyIpOff
   routes4Len := hinv.routes4Len; routes4Take := hinv.routes4Take
   routes6Len := hinv.routes6Len; routes6Take := hinv.routes6Take
   expiry6Min := hinv.expiry6Min; expiry4Min := hinv.expiry4Min; agedLe := hinv.agedLe
@@ -159,7 +158,7 @@ theorem reasm_free_drop_evolved
     nowBelowMax := hinv_eff.nowBelowMax, paths := hinv_eff.paths,
     ident4Valid := hinv_eff.ident4Valid, ident4Clock := hinv_eff.ident4Clock,
     ident4Deadline := hinv_eff.ident4Deadline, sent4Ids := hinv_eff.sent4Ids, heldNone := hinv_eff.heldNone,
-    anyIpOff := hinv_eff.anyIpOff, routes4Len := hinv_eff.routes4Len, routes4Take := hinv_eff.routes4Take,
+    routes4Len := hinv_eff.routes4Len, routes4Take := hinv_eff.routes4Take,
     routes6Len := hinv_eff.routes6Len, routes6Take := hinv_eff.routes6Take,
     expiry6Min := hinv_eff.expiry6Min, expiry4Min := hinv_eff.expiry4Min, agedLe := hinv_eff.agedLe,
     slotsFrozen := by show q.slots = r_f.count.val; rw [hfree.count_eq, hcnt_x, hcnt0]; exact hinv.slotsFrozen,

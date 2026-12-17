@@ -229,7 +229,7 @@ theorem native_v6_report_time_exceeded_3
     let model : StackHost R MB := { host with config := c', routes6_len := 0#usize }
     have hok' : ConfigOk c' e4 e6 g4 g6 := {
       hop_limit_pos := hok_full.hop_limit_pos, reassembly_timeout_pos := hok_full.reassembly_timeout_pos
-      any_ip_off := hok_full.any_ip_off, mtu_ge := hok_full.mtu_ge, mtu_le := hok_full.mtu_le
+      mtu_ge := hok_full.mtu_ge, mtu_le := hok_full.mtu_le
       addrs4_ok := hok_full.addrs4_ok, addrs6_ok := hok_full.addrs6_ok
       groups4_ok := hok_full.groups4_ok, groups6_ok := hok_full.groups6_ok }
     have hModEq : model = { host with config := { host.config with gateway6 := gw6' }, routes6_len := 0#usize } := by

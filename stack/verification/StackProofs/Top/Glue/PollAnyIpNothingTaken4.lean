@@ -73,7 +73,7 @@ theorem addressed4_none_taken (mem) (same : mem = ipMem R MB) {c' : Config}
   have run := addressed4_any_ip (mtu := c'.mtu) (e6 := e6) (g4 := g4) (g6 := g6) reads (by
     rw [settings, held]
     exact { mtu_ge := valid.mtu_ge, mtu_le := valid.mtu_le, hop_limit_pos := hops ▸ valid.hop_limit_pos
-            reassembly_timeout_pos := time ▸ valid.reassembly_timeout_pos, any_ip_off := rfl
+            reassembly_timeout_pos := time ▸ valid.reassembly_timeout_pos
             addrs4_ok := valid.addrs4_ok, addrs6_ok := valid.addrs6_ok
             groups4_ok := valid.groups4_ok, groups6_ok := valid.groups6_ok })
     groupsLen groups source destination link
@@ -111,7 +111,7 @@ theorem held_none_taken {host : StackHost R MB} {mtu : Usize}
       addr4 addr6 groupsLen groups source destination cast)
     have off : ConfigOk { ({ c with any_ip := false } : Config) with mtu } e4 e6 g4 g6 :=
       { mtu_ge := valid.mtu_ge, mtu_le := valid.mtu_le, hop_limit_pos := valid.hop_limit_pos
-        reassembly_timeout_pos := valid.reassembly_timeout_pos, any_ip_off := rfl
+        reassembly_timeout_pos := valid.reassembly_timeout_pos
         addrs4_ok := valid.addrs4_ok, addrs6_ok := valid.addrs6_ok
         groups4_ok := valid.groups4_ok, groups6_ok := valid.groups6_ok }
     obtain ⟨_, run', is'⟩ := ok_of_spec (addressed4_none_taken (c := { c with any_ip := false }) (ipMem R MB) rfl off
@@ -149,7 +149,7 @@ theorem v4_held_none_taken {host : StackHost R MB} (valid : ConfigOk c e4 e6 g4 
   obtain ⟨a, read, fits, taken⟩ := addr4
   have off : ConfigOk { c with any_ip := false } e4 e6 g4 g6 :=
     { mtu_ge := valid.mtu_ge, mtu_le := valid.mtu_le, hop_limit_pos := valid.hop_limit_pos
-      reassembly_timeout_pos := valid.reassembly_timeout_pos, any_ip_off := rfl
+      reassembly_timeout_pos := valid.reassembly_timeout_pos
       addrs4_ok := valid.addrs4_ok, addrs6_ok := valid.addrs6_ok
       groups4_ok := valid.groups4_ok, groups6_ok := valid.groups6_ok }
   obtain ⟨ou, run, post⟩ := v4_held_spec (ipMem R MB) { c with any_ip := false } e4 e6 g4 g6 (anyIpOff host)

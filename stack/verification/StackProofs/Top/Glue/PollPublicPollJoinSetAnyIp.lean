@@ -1,0 +1,112 @@
+import StackProofs.Top.Glue.PollPublicPollJoinGroups
+import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
+import StackProofs.Top.Glue.PollUdpAnyIpCopied
+
+/-! # The call that sets `any_ip`, on or off
+
+It is one event of IP's log and one native call in the book: the owed messages are checked
+again and none goes out. The stack copies IP's addresses and the setting again. Link, the
+transports and what passed between the layers stay. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Machines.Calls FictionetSpec.Ip.Host IpLayerTop
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile}
+
+/-- `set_any_ip` ends with a copy of the settings from an IP state that stays. -/
+theorem set_any_ip_copies {R MB : Usize} {before out : Stack R MB} {on : Bool}
+    (run : Stack.set_any_ip before on = ok out) :
+    ∃ last, Stack.copied { before with ip := { before.ip with host := last } } = ok out := by
+  unfold Stack.set_any_ip at run
+  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨last, _, run⟩ := Library.bind_ok_inv run
+  exact ⟨last, run⟩
+
+/-- The relation the trace reads takes it as one event. -/
+theorem ipNativeUnifiedRel_any_ip {R MB : Usize} {c₀ : fictionet_layer_ip.Config}
+    {e4₀ : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six}
+    {ctor : Whole.State → Prop} {l : List IpNativeRoutedEv} {h : List IpEv} {before out : Stack R MB} {on : Bool}
+    (live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) (run : Stack.set_any_ip before on = ok out) :
+    IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
+        (l ++ [.evolved (.setting (.anyIp on (anyIpReadingOf before)))]) h ∧ AnyIpKept before out on := by
+  obtain ⟨_, _, _, _, _, _, at_⟩ := live
+  have whole := at_.inv.toRoutedInv
+  exact ⟨⟨_, _, _, _, _, _, at_.any_ip_step run⟩,
+    stack_set_any_ip_kept whole.nativeBounds.toLiveBounds whole.owed run⟩
+
+theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
+    {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.stack on = ok out) :
+    ∃ ip owed, IpOwedCalls [⟨.setAnyIp on, before.stack.last_now, before.stack.ip, out.ip⟩]
+        m.owed.ip m.owed.book owed.ip owed.book ∧
+      PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget [] ip owed) := by
+  have live := at_.lower.ip
+  obtain ⟨next, kept⟩ := ipNativeUnifiedRel_any_ip (before := before.stack) live run
+  obtain ⟨owed, calls, book⟩ := at_.owed.called
+    (more := [.evolved (.setting (.anyIp on (anyIpReadingOf before.stack)))]) (.setAnyIp run) (.set_any_ip run) rfl
+  refine ⟨[.evolved (.setting (.anyIp on (anyIpReadingOf before.stack)))], owed, calls, ?_⟩
+  obtain ⟨last, copy⟩ := set_any_ip_copies run
+  obtain ⟨link, sameIp, _, clock, due, _⟩ := copied_preserves_layers copy
+  have sources : StackUdpSourcesValid out :=
+    IpNativeUnifiedRel.stack_copied_udpSourcesValid
+      (source := { before.stack with ip := { before.stack.ip with host := last } }) (sameIp ▸ next) copy
+  have copiedAny : (addressListsOf out.addresses).any_ip = out.ip.host.config.any_ip := by
+    rw [stack_copied_any_ip copy, sameIp]
+  have marked := stack_copied_config_gen_marked copy
+  have ip := kept.ip
+  generalize out.ip.host.icmp = ring at ip
+  have now : out.ip.host.now = before.stack.ip.host.now := by rw [ip]
+  refine ⟨?_, ⟨?_, ?_, ?_⟩, sources, copiedAny, ?_, marked, at_.deviceMtu, ?_, ?_, ?_, book⟩
+  · simp only [PublicModel.configured, List.append_nil]
+    rcases at_.lower with staged | aligned
+    · refine .inl ⟨?_, ?_, next, ?_⟩
+      · change m.base.linkClock.Stage { out.link with receive_limit := _ } _ _ _
+        rw [link]; exact staged.link
+      · change _ ≤ (Machines.callNow out.last_now).val
+        rw [clock]; exact staged.targetTime
+      · change out.ip.host.now.val ≤ Machines.callTime out.last_now
+        rw [now, clock]; exact staged.clock
+    · refine .inr ⟨?_, next, ?_⟩
+      · change m.base.link.Rel₁ { out.link with receive_limit := _ } _ _
+        rw [link]; exact aligned.link
+      · change out.ip.host.now.val ≤ Machines.callTime out.last_now
+        rw [now, clock]; exact aligned.clock
+  · dsimp only; rw [due, link]; exact at_.ready.linkDue
+  · change out.link.now ≤ _; rw [link, clock]; exact at_.ready.linkClock
+  · change out.ip.host.now ≤ _; rw [now, clock]; exact at_.ready.ipClock
+  · change out.link.medium = _; rw [link]; exact at_.medium
+  · change out.last_now ≤ _; rw [clock]; exact at_.maxTime
+  · change _ = ok out.last_now; rw [clock]; exact at_.timeRead
+  · have installed := at_.installed
+    unfold InstalledRoutesFrom InstalledContextRoutes at installed ⊢
+    simp only [PublicModel.configured] at installed ⊢
+    rw [ip]; exact installed
+
+theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
+    {out : Stack p.R p.MB} {on : Bool} (run : Stack.set_any_ip before.ifaceState.stack on = ok out)
+    {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
+    (one : made.IpSteps [⟨.own, [stackCall (.setAnyIp on) before.ifaceState.stack out]⟩]) : made.Steps m := by
+  obtain ⟨ip, owed, calls, lower⟩ := reached.lower.any_ip_set run
+  have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
+  have joined := lower.joined linked
+  obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
+  exact ⟨_, configurationSeen [] ip, {
+    follows := m.configured_follows _ _ [] ip ⟨_, calls⟩
+    device := quiet ▸ device, ipSteps := ⟨_, one, .own calls (by exact nofun)⟩, frames := frames
+    bypass := fun _ here => by simp [configurationSeen] at here
+    read := fun _ here => by rw [read] at here; cases here
+    overLimit := fun _ here => by rw [over] at here; cases here }, {
+    lower, tcp := reached.tcp
+    udp := ⟨reached.udp.carrier, reached.udp.aligned, reached.udp.ledger, reached.udp.rooms⟩
+    crossed := { lower := joined, ip := joined.upper, tcp := reached.crossed.tcp, udp := reached.crossed.udp
+                 upper := reached.crossed.upper }
+    synced := reached.synced }⟩
+
+#print axioms ipNativeUnifiedRel_any_ip
+#print axioms PublicLowerReached.any_ip_set
+#print axioms PublicReached.any_ip_set
+
+end StackGlue.Poll

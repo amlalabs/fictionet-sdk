@@ -89,7 +89,6 @@ theorem NativeConfigOk.liftConfigOk_576
   mtu_le := by show (576#usize : Usize).val ≤ 65535; decide
   hop_limit_pos := h.hop_limit_pos
   reassembly_timeout_pos := h.reassembly_timeout_pos
-  any_ip_off := h.any_ip_off
   addrs4_ok := h.addrs4_ok
   addrs6_ok := h.addrs6_ok
   groups4_ok := h.groups4_ok

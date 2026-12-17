@@ -31,7 +31,7 @@ theorem IpEvolvedInv.of_configuredInv
   limitLeNow := h.limitLeNow; nowBelowMax := h.nowBelowMax
   paths := h.paths; ident4Valid := h.ident4Valid; ident4Clock := h.ident4Clock
   ident4Deadline := h.ident4Deadline; sent4Ids := h.sent4Ids; heldNone := h.heldNone
-  anyIpOff := h.anyIpOff; routes4Len := h.routes4Len; routes4Take := h.routes4Take
+  routes4Len := h.routes4Len; routes4Take := h.routes4Take
   routes6Len := h.routes6Len; routes6Take := h.routes6Take
   expiry6Min := h.expiry6Min; expiry4Min := h.expiry4Min; agedLe := h.agedLe
   slotsFrozen := h.slotsFrozen; ringFrozen := h.ringFrozen; dataRoom := h.dataRoom

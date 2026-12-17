@@ -35,7 +35,7 @@ theorem v4_held_native_none_taken {host : StackHost R MB} (valid : NativeConfigO
   obtain ⟨a, read, fits, taken⟩ := addr4
   have off : NativeConfigOk { c with any_ip := false } e4 e6 g4 g6 :=
     { mtu_ge := valid.mtu_ge, mtu_le := valid.mtu_le, hop_limit_pos := valid.hop_limit_pos
-      reassembly_timeout_pos := valid.reassembly_timeout_pos, any_ip_off := rfl
+      reassembly_timeout_pos := valid.reassembly_timeout_pos
       addrs4_ok := valid.addrs4_ok, addrs6_ok := valid.addrs6_ok
       groups4_ok := valid.groups4_ok, groups6_ok := valid.groups6_ok }
   obtain ⟨ou, run, post⟩ := v4_held_native_spec { c with any_ip := false } e4 e6 g4 g6 (anyIpOff host)
