@@ -194,8 +194,8 @@ fn grow_cwnd(a: &mut Host, peer: u32, out: &mut [u8], now: &mut u64) {
 }
 
 /// The window is the largest there is and the queue fills it exactly: the
-/// text ends at SND.UNA + 65535 * 2^14 and the FIN one past it, 2^30 - 16383
-/// past SND.UNA, inside the ceiling.
+/// text ends at SND.UNA + 65535 * 2^14, and the FIN, which would lie one past
+/// the window, waits. The ACK of the text opens a place and it goes.
 #[test]
 fn fin_after_the_largest_window_stays_under_the_ceiling() {
     let (mut a, peer, mut out) = opened(CAP as usize);
@@ -210,17 +210,22 @@ fn fin_after_the_largest_window_stays_under_the_ceiling() {
     a.rows[0].close().unwrap();
     now += 1;
     let sent = drain(&mut a, now, &mut out);
-    let last = *sent.last().unwrap();
-    assert!(last.fin, "the FIN goes with or after the last text");
+    assert!(!sent.iter().any(|s| s.fin), "the window has no place left");
     let max = a.rows[0].incarnation.send.max;
-    assert_eq!(max - una, CAP + 1);
+    assert_eq!(max - una, CAP);
     assert!(max - una <= CEILING);
     assert_eq!(a.rows[0].incarnation.state, State::FinWait1);
+    let ack = from_peer(peer, max as u32, ACK, 65535, Summary::absent());
+    let _ = a.take(&DOWN, &ack, Syns::Taken, now);
+    let fin = drain(&mut a, now, &mut out);
+    assert_eq!(fin.len(), 1);
+    assert!(fin[0].fin);
+    assert_eq!(fin[0].seq, max as u32);
 }
 
 /// The window is filled to the largest there is, then the peer closes it
-/// without acknowledging anything: the FIN still goes, at SND.MAX, past the
-/// zero window, 2^30 - 16383 past SND.UNA.
+/// without acknowledging anything: the FIN, at SND.MAX, lies past the zero
+/// window and waits behind the text, whose retransmission timer runs.
 #[test]
 fn fin_past_a_closed_largest_window_stays_under_the_ceiling() {
     let (mut a, peer, mut out) = opened(CAP as usize);
@@ -240,18 +245,16 @@ fn fin_past_a_closed_largest_window_stays_under_the_ceiling() {
     let _ = a.take(&DOWN, &zero, Syns::Taken, now);
     assert_eq!(a.rows[0].incarnation.send.window, 0);
     a.rows[0].close().unwrap();
-    let fin = drain(&mut a, now, &mut out);
-    assert_eq!(fin.len(), 1);
-    assert!(fin[0].fin);
-    assert_eq!(fin[0].text, 0);
+    assert!(drain(&mut a, now, &mut out).is_empty());
     let max = a.rows[0].incarnation.send.max;
-    assert_eq!(max - una, CAP + 1);
-    assert!(max - una <= CEILING);
+    assert_eq!(max - una, CAP);
+    assert!(a.rows[0].incarnation.timers.retransmit < u64::MAX / 2);
 }
 
 /// A zero window with one octet queued and nothing outstanding: the
 /// persist timer sends it as a probe past the window (RFC 9293 section
-/// 3.8.6.1), then the FIN follows it, still into the zero window.
+/// 3.8.6.1). The FIN behind it waits, and is the next probe once the octet
+/// is acknowledged and the window is still zero.
 #[test]
 fn probe_then_fin_into_a_zero_window_stays_under_the_ceiling() {
     let (mut a, peer, mut out) = opened(CAP as usize);
@@ -274,10 +277,20 @@ fn probe_then_fin_into_a_zero_window_stays_under_the_ceiling() {
     let sent = drain(&mut a, now, &mut out);
     assert_eq!(sent[0].text, 1, "{sent:?}");
     assert_eq!(sent[0].seq, una as u32);
-    assert!(sent.iter().any(|s| s.fin), "{sent:?}");
+    assert_eq!(sent.len(), 1, "{sent:?}");
     let max = a.rows[0].incarnation.send.max;
-    assert_eq!(max - una, 2);
-    assert!(max - una <= CEILING);
+    assert_eq!(max - una, 1);
+    let taken = from_peer(peer, max as u32, ACK, 0, Summary::absent());
+    now += 1;
+    let _ = a.take(&DOWN, &taken, Syns::Taken, now);
+    assert!(drain(&mut a, now, &mut out).is_empty(), "not yet");
+    now = a.rows[0].incarnation.timers.persist;
+    assert!(now < u64::MAX / 2);
+    let sent = drain(&mut a, now, &mut out);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(sent[0].fin);
+    assert_eq!(sent[0].seq, max as u32);
+    assert_eq!(a.rows[0].incarnation.send.max - max, 1);
 }
 
 /// The window is filled to the largest there is with more queued, then the

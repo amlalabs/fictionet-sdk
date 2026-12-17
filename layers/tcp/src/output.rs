@@ -22,8 +22,9 @@ use crate::flight::Flight;
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
 
 /// The longest the sender's SWS override timeout runs, in milliseconds (RFC
-/// 9293 section 3.8.6.2.1: "in the range 0.1 - 1.0 seconds").
-pub const SWS_OVERRIDE_MS: u64 = 1_000;
+/// 9293 section 3.8.6.2.1: "in the range 0.1 - 1.0 seconds"): the floor of
+/// Linux's probe timer (`TCP_RTO_MIN`), which ends the same wait there.
+pub const SWS_OVERRIDE_MS: u64 = 200;
 
 /// The window scale this end offers: the receive buffer's capacity over
 /// 65535, rounded up to a power of two (RFC 7323 section 2.2).
@@ -99,8 +100,8 @@ impl Built {
 pub enum Planned {
     /// This segment.
     Segment(Plan),
-    /// Nothing now, with text held back (a zero window, or the sender's SWS
-    /// avoidance): the persist timer runs.
+    /// Nothing now, with text or the FIN held back (a zero window, or the
+    /// sender's SWS avoidance): the persist timer runs.
     Held,
     /// Nothing.
     Nothing,
@@ -225,17 +226,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         min64(min64(room, unsent), mss)
     }
 
+    /// Whether the peer's window has a place for the FIN at `at`: "The range
+    /// of new sequence numbers that may be emitted by a TCP implementation
+    /// lies between SND.NXT and SND.UNA + SND.WND - 1" (RFC 9293 section 4),
+    /// and the FIN takes a sequence number (section 3.4). At SND.UNA it has
+    /// one in a zero window too, as the probe (section 3.8.6.1).
+    #[inline]
+    const fn fin_fits(&self, at: u64) -> bool {
+        let s = &self.incarnation.send;
+        (at < s.una.saturating_add(s.window)) | (at == s.una)
+    }
+
     /// Whether the FIN goes on a segment at SND.NXT carrying `text`
-    /// octets: CLOSE was called, the text is the last, and the window has
-    /// room for it.
+    /// octets: CLOSE was called, the text is the last, and the window has a
+    /// place for the FIN after it. Into a zero window a first FIN is the
+    /// probe, and goes when the persist timer has run out.
     #[inline]
     const fn fin_goes(&self, text: u64, unsent: u64) -> bool {
-        let queued = match self.incarnation.send.fin {
+        let s = &self.incarnation.send;
+        let due = match s.fin {
             Fin::None => return false,
-            Fin::Queued => true,
-            Fin::Sent(at) => self.incarnation.send.next <= at,
+            Fin::Queued => (s.window != 0) | reached(self.incarnation.timers.persist, self.now),
+            Fin::Sent(at) => s.next <= at,
         };
-        queued & (text == unsent)
+        due & (text == unsent) & self.fin_fits(s.next.saturating_add(text))
     }
 
     /// Whether this end's FIN is still to go: queued by CLOSE, or sent and
@@ -247,6 +261,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             Fin::Queued => true,
             Fin::Sent(at) => self.incarnation.send.next <= at,
         }
+    }
+
+    /// Whether something is still to go from SND.NXT on: text, or the FIN.
+    #[inline]
+    const fn waits(&self) -> bool {
+        (self.unsent() > 0) || self.fin_unsent()
     }
 
     /// What a pull sends now, if anything.
@@ -266,13 +286,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Cold-path planner for `SYN-RECEIVED`: emits the `SYN,ACK` while unsent,
-    /// or sends the queued FIN when no data is pending (RFC 9293 §3.10.4),
-    /// else any owed ACK.
+    /// or sends the queued FIN when no data is pending (RFC 9293 §3.10.4) and
+    /// the window of the peer's SYN has a place for it after our SYN, else any
+    /// owed ACK.
     const fn plan_syn_received(&self) -> Planned {
         if self.incarnation.send.next == self.incarnation.send.iss {
             return segment_or_nothing(self.plan_syn(SYN | ACK));
         }
-        if matches!(self.incarnation.send.fin, Fin::Queued) && (self.send_buffer.len == 0) {
+        if matches!(self.incarnation.send.fin, Fin::Queued)
+            && (self.send_buffer.len == 0)
+            && self.fin_fits(self.incarnation.send.next)
+        {
             return Planned::Segment(Plan {
                 flags: FIN | ACK,
                 seq: self.incarnation.send.next,
@@ -318,8 +342,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// is not yet sent or is due again (section 3.10.4), and a fast
     /// retransmit before new text. When the persist timer has run out with
     /// text held, the text goes anyway: as much as fits, or one octet into
-    /// a zero window (sections 3.8.6.1 and 3.8.6.2.1, the override
-    /// timeout).
+    /// a zero window, or the FIN when it is all that is left (sections
+    /// 3.8.6.1 and 3.8.6.2.1, the override timeout).
     #[allow(
         clippy::inline_always,
         reason = "keeps the plan fused in the row's segment builder"
@@ -582,7 +606,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match self.plan_ack() {
             Some(p) => Planned::Segment(p),
             None => {
-                if unsent > 0 {
+                if (unsent > 0) || self.fin_unsent() {
                     Planned::Held
                 } else {
                     Planned::Nothing
@@ -818,7 +842,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match self.plan_ack() {
             Some(p) => Planned::Segment(p),
             None => {
-                if unsent > 0 {
+                if (unsent > 0) || self.fin_unsent() {
                     Planned::Held
                 } else {
                     Planned::Nothing
@@ -878,7 +902,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         match self.plan_ack() {
             Some(p) => Planned::Segment(p),
             None => {
-                if unsent > 0 {
+                if (unsent > 0) || self.fin_unsent() {
                     Planned::Held
                 } else {
                     Planned::Nothing
@@ -976,10 +1000,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// The segment of `text` octets from `start`, sent before; the FIN
-    /// with it when it is the last outstanding.
+    /// with it when it is the last outstanding and the window has a place
+    /// for it.
     const fn plan_again(&self, start: u64, text: u64) -> Plan {
         let fin = match self.incarnation.send.fin {
-            Fin::Sent(at) => start + text == at,
+            Fin::Sent(at) => (start + text == at) & self.fin_fits(at),
             _ => false,
         };
         let mut flags = ACK;
@@ -1688,7 +1713,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.sent_cold(plan, prev_max, end, now);
         }
         let unsent = self.unsent();
-        if (unsent == 0) | (self.incarnation.send.max != self.incarnation.send.una) {
+        if (self.incarnation.send.max != self.incarnation.send.una)
+            || ((unsent == 0) && !self.fin_unsent())
+        {
             if self.incarnation.timers.persist != FAR {
                 self.incarnation.timers.persist = FAR;
                 timer_changed = true;
@@ -1740,10 +1767,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// The persist timer runs while text waits with nothing unacknowledged
-    /// (SND.MAX = SND.UNA): on a zero window (section 3.8.6.1), or held
-    /// back by the sender's SWS avoidance (section 3.8.6.2.1, the override
-    /// timeout).
+    /// The persist timer runs while text or the FIN waits with nothing
+    /// unacknowledged (SND.MAX = SND.UNA): on a zero window (section
+    /// 3.8.6.1), or held back by the sender's SWS avoidance (section
+    /// 3.8.6.2.1, the override timeout).
     #[inline]
     const fn arm_persist(&mut self, now: u64) {
         if (self.incarnation.send.max != self.incarnation.send.una)
@@ -1752,7 +1779,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.timers.persist = FAR;
             return;
         }
-        if self.unsent() == 0 {
+        if !self.waits() {
             self.incarnation.timers.persist = FAR;
             return;
         }
@@ -1767,9 +1794,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// How long the persist timer runs: the RTO on a zero window (section
     /// 3.8.6.1), and with a nonzero one, text held back by the sender's SWS
-    /// avoidance, the override timeout, at most a second (section
-    /// 3.8.6.2.1: "The override timeout should be in the range 0.1 - 1.0
-    /// seconds").
+    /// avoidance, the override timeout (section 3.8.6.2.1: "The override
+    /// timeout should be in the range 0.1 - 1.0 seconds").
     #[inline]
     const fn persist_ms(&self) -> u64 {
         let rto = self.rto_ms();
@@ -1890,7 +1916,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.timers.ack = FAR;
         }
         if reached(self.incarnation.timers.persist, now)
-            & ((self.unsent() == 0)
+            & (!self.waits()
                 | (self.incarnation.send.max != self.incarnation.send.una)
                 | matches!(self.incarnation.state, State::SynSent | State::SynReceived))
         {
