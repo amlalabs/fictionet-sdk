@@ -1717,7 +1717,7 @@ spec SerialArithmetic SerialArithmetic.instDecidableValid 9076233473406060398
 spec SerialArithmetic SerialArithmetic.modulus 2549772936384884675
 spec SerialArithmetic SerialArithmetic.tcpBits 1210962411058730897
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.ActionOk 15100254040009489571
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.ActionOk 5612858304486138581
 spec TcpProtoSpec.Core.Config TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
@@ -1755,7 +1755,7 @@ spec TcpProtoSpec.Core.RecvState TcpProtoSpec.consumePositions 16190957052084726
 spec TcpProtoSpec.Core.Log TcpProtoSpec.crossingAckSeen 7556546613870554405
 spec TcpProtoSpec.Core.Log TcpProtoSpec.crossingSynAck 10202482658152296124
 spec TcpProtoSpec.Core.Log TcpProtoSpec.crossingSynAckTests 3414133672256721969
-spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.demandedReply 10308776563902207378
+spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.demandedReply 16220220798686846602
 spec TcpProtoSpec.Core.RecvAction TcpProtoSpec.effectiveRcvWnd 15840794545370819435
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.established 14708955726012238212
 spec TcpProtoSpec.Core.Log TcpProtoSpec.finSeqOf 942126693464344382
@@ -1772,7 +1772,7 @@ spec TcpWireSpec TcpProtoSpec.instDecidableEqSackBlock 17097656377204410499
 spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption 669092372576133098
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckAt 9171376639245310996
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckAtStep 2082217526494668476
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaceEligible 14301936222787302318
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaceEligible 17939659909883819277
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaced 3078728628032283171
 spec TcpProtoSpec.Core.Log TcpProtoSpec.isHandshakeSyn 4110666102355988034
 spec TcpProtoSpec.Core.Log TcpProtoSpec.keepAliveForm 552796911466544530
@@ -1831,6 +1831,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.windowScaleSeen 10414507098284211795
 spec TcpProtoSpec.Core.Log TcpProtoSpec.withPrefix 10223537236233863470
 spec TcpProtoSpec.Core.Log TcpProtoSpec.withPrefixAux 12171019215489957918
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.zeroWindowAllowed 6356133686652475474
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.zeroWindowEmptyAck 2516505709527320217
 spec SerialArithmetic SerialArithmetic.Comparison.casesOn 10364854609883108194
 spec SerialArithmetic SerialArithmetic.Comparison.ctorIdx 14666564094187856154
 spec SerialArithmetic SerialArithmetic.Comparison.equal 1861511009040481288
@@ -1950,6 +1951,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx.arrival 7268629411189940305
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx.bytes 14606060523597677109
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx.d 17978199743595833629
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx.mk 8357978593257104982
+spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.Rx.replyWithheld 12950416983486122568
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx.seg 7373772232802542133
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx.t 3368757011203059650
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx.taken 2155424021613299241

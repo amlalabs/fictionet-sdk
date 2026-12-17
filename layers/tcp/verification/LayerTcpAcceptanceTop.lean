@@ -192,7 +192,7 @@ namespace TcpLayerAcceptance
         · exact hat1 e h1
         · exact hat2 e h2)
       hfin)
-  (pin := 11109471494965844649)
+  (pin := 8939512761519219446)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
