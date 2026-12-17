@@ -475,7 +475,7 @@ theorem sent_tail_preserves {B E : Type}
     c1.incarnation.timers.time_wait = self6.incarnation.timers.time_wait ∧
     c1.incarnation.timers.ack = self6.incarnation.timers.ack ∧
     ((¬ TcpLayerTopTimersWaits.Waits c1 ∨
-        c1.send.max ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
+        c1.incarnation.send.max ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
      (TcpLayerTopTimersWaits.Waits c1 ∧
         c1.incarnation.send.max = c1.incarnation.send.una →
         (c1.incarnation.timers.persist = c.incarnation.timers.persist ∧
@@ -640,7 +640,7 @@ theorem sent_tail_preserves {B E : Type}
   obtain ⟨hs8_eq, hs8_tr, hs8_tp, hs8_ttw, hs8_ta, hs8_ti, hs8_tw⟩ := hs8_f
   obtain ⟨⟨self9, more_text⟩, hs9, htail⟩ := bind_ok_inv htail; simp only [uncurry_apply_pair] at htail
   have hs9_f : self9 = self8 ∧
-      (TcpLayerTopTimersWaits.Waits self6 ∧ self6.incarnation.send.next = self6.incarnation.send.una → more_text = true) := by
+      (0 < u6.val ∧ self6.incarnation.send.next = self6.incarnation.send.una → more_text = true) := by
     by_cases hu_gt : u6 > 0#u64
     · simp only [hu_gt, ↓reduceIte] at hs9
       obtain ⟨⟨n, b8⟩, hn, hs9⟩ := bind_ok_inv hs9; simp only [uncurry_apply_pair] at hs9
