@@ -51,7 +51,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
-open Classical in
 /-- A step that keeps the send variables keeps SND.NXT at or past SND.UNA. -/
 private theorem sender_kept {P : Prop} {send after : conn.Sending} (same : after = send)
     (ordered : P → send.una.val ≤ send.next.val) :
@@ -75,6 +74,7 @@ private theorem sender_rewound {P : Prop} {send marked : conn.Sending} {next : U
     exact le_of_eq (congrArg UScalar.val (of_decide_eq_true atIss))
   · exact le_refl _
 
+open Classical in
 /-- After `output.Conn.tick row now = ok row1`:
 - `timers.ack` is always strictly `> now` unless `timers.ack = seq.FAR` (even at `now = seq.FAR`),
 - when `now < seq.FAR`, all four non-persist timers (`retransmit`, `ack`, `time_wait`, `idle`) are

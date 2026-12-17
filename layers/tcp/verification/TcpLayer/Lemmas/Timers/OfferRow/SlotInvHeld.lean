@@ -456,6 +456,11 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     intro same
     have : row.send.una.val = row.send.max.val := congrArg UScalar.val same
     exact UScalar.eq_of_val_eq (by omega)
+  have textWaits (atUna : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) :
+      TcpLayerTopTimersWaits.Waits row := by
+    refine .of_text ?_
+    have : row.incarnation.send.next.val = row.incarnation.send.una.val := congrArg UScalar.val atUna
+    omega
   have retransmitProgress (outstanding : row.send.una.val < row.send.max.val) :
       RowReadyOrDeferred after ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock after s.clock := by
@@ -493,6 +498,12 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
       unfold TcpProtoSpec.peerAckWindow at zero
       rw [initial] at zero
       simp [TcpProtoSpec.SndState.init] at zero
+  have windowClosed (inc : Inc Msg) (active : ActiveAt deviceMtu laws cs l i row inc)
+      (queued : row.send.fin = conn.Fin.Queued) (same : row.send.una = row.send.max)
+      (empty : row.send_buffer.len = 0#usize) (free : row.ecn.timer_hold = false) :
+      row.send.window = 0#u64 :=
+    TcpLayerTopTimersProgress.held_fin_queued_ready mem (row := row) reads rows slot h held active
+      queued same empty free
   exact
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
@@ -553,11 +564,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
             -- The persist timer runs only with nothing in flight (SND.MAX = SND.UNA);
             -- after an RTO reset (SND.NXT = SND.UNA < SND.MAX) the retransmission timer serves.
             by_cases mx : row.send.max = row.send.una
-            · rcases pArmed ⟨mx, by
-                have e : row.send.next = row.send.una := same.symm
-                exact .of_text (by
-                  change 0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val)
-                  simpa [e] using buffered),
+            · rcases pArmed ⟨mx, textWaits same.symm buffered,
                 notBlockedOfZero (hback inc ha) zero⟩ with p | ⟨hh, far⟩ | near
               · exact Or.inr (Or.inl p)
               · exact Or.inr (Or.inr (Or.inr (h.row_ecn_hold_clock.rto_progress four notTimeWait hh far)))
@@ -577,15 +584,13 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
         · exact Or.inr (Or.inl outstanding)
         · have same : row.send.una = row.send.max := UScalar.eq_of_val_eq (by omega)
           exact (persistProgress same.symm (.of_queued queued)).imp id Or.inr
-      fin_queued_ready := fun inc ha queued same empty free => .inr
-        (TcpLayerTopTimersProgress.held_fin_queued_ready mem reads rows slot h held (hback inc ha)
-          queued same empty free)
-      unsent_progress := fun _ _ _ _ buffered same => persistProgress same.symm (.of_text (by
-        have e : row.send.next = row.send.una := nextUna same
-        change 0 < row.send_buffer.len.val - (row.send.next.val - row.send.una.val)
-        simpa [e] using buffered))
+      fin_queued_ready := fun inc ha queued same empty free =>
+        .inr (windowClosed inc (hback inc ha) queued same empty free)
+      unsent_progress := fun _ _ _ _ buffered same =>
+        persistProgress same.symm (textWaits (nextUna same) buffered)
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
+
 section OfferDischarge
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
