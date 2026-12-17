@@ -19,7 +19,7 @@ section RoutedArrivalV4Redirect
 
 variable {R MB : Usize}
 
-private theorem routed_bind {α β : Type} {x : Result α} {a : α}
+theorem routed_bind {α β : Type} {x : Result α} {a : α}
     {f : α → Result β} {r : Result β} (run : x = ok a) (rest : f a = r) :
     (do let value ← x; f value) = r := by
   rw [run, bind_ok, rest]
@@ -239,7 +239,7 @@ eviction, and `Whole.Step`. -/
 theorem native_v4_deliver_redirect_routed {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (off : c.any_ip = false)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (now : U64) (normalized : callNow now = now) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (h : fictionet_proto_ip.ipv4.Header)
@@ -327,7 +327,7 @@ theorem native_v4_deliver_redirect_routed {c : Config} {e4 : List Cidr4} {e6 : L
     have emptyOwed : state.owed = [] := List.eq_nil_of_length_eq_zero (by rw [beforeRedirect.owed.frames_len, ring]; exact hzero)
     obtain ⟨d, meaning, payload⟩ := hmean_ex
     obtain ⟨host', action, paths, owed, sg, redirected⟩ :=
-      native_v4_handle_redirect_routed beforeRedirect noStale' (wire p.val) hwf hwh hclean hp1v
+      native_v4_handle_redirect_routed beforeRedirect off noStale' (wire p.val) hwf hwh hclean hp1v
         (castOf link) haddr d meaning payload h.source hsrc msg hmsg_w h8m hcv ht5 t
     have redirectRun : redirectK host = ok (.Done, host') := by
       obtain ⟨_, _, tick⟩ := host_tick_val mem host now
@@ -371,14 +371,15 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_no_noRedir4_of_lt_576 {c₀ : Confi
     (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
-    (redirect : byteAt (payload4 (wire p.val)) 0 = 5) :
+    (redirect : byteAt (payload4 (wire p.val)) 0 = 5)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   have mtu : c.mtu.val < 1280 := by have same : c.mtu = c₀.mtu := (by rw [atSt.cfgBase]); rw [same]; omega
-  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 now p link atSt low addressed whole icmp _
-    (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 atSt.inv mtu now monoRoutes)
+  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4) now p link atSt low addressed whole icmp _
+    (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := plain4) atSt.inv mtu now monoRoutes)
   intro header cast taken info _
   obtain ⟨host, state, pre, host', settled, run, result⟩ :=
-    native_v4_deliver_redirect atSt.inv noStale4 (callNow now) (callNow_callNow now) atSt.aged
+    native_v4_deliver_redirect (plain4 := plain4) atSt.inv noStale4 (callNow now) (callNow_callNow now) atSt.aged
       link p header taken info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning length valid redirect cast
   refine ⟨host, state, pre, host', settled, run, ?_⟩

@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4RedirectKept
+import StackProofs.Top.Glue.PollAnyIpIcmp4
+import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 
 /-! Native arrival of whole IPv4 ICMP packets at a local routed state: the
 Echo Reply, the Redirect, and every message that takes neither handler. -/
@@ -87,73 +89,159 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st) (ready : 
     rw [settled.keepsRedirect, settled.keepsRoutes]
     exact ready.noStale, ready.clean6.of_same_routes settled.keepsRoutes, settled.aged⟩
 
-/-- A validated local Echo Request queues its reply on the live route, or waits
-behind an owed control message. -/
+/-- A datagram to an address the host no longer counts as its own gets no answer. -/
+private theorem receive_unanswered {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {q : Whole.State} {p : Slice U8} {header : fictionet_proto_ip.ipv4.Header} {link : StackBoundary.LinkCast}
+    (icmp : v4Protocol (wire p.val) = 1)
+    (taken : v4.taken_ingress p = ok (some header)) (info : TakenPost p header) (whole : Whole4 (wire p.val))
+    (free : (hostOf c e4 e6 g4 g6).local4 (destination4 (wire p.val)) = false)
+    (dest : ¬ IsBcast4 e4 header.destination ∧ header.destination.val / 2 ^ 28 < 14) :
+    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) link .none) q := by
+  have long : 20 ≤ (wire p.val).length := info.well_formed.1
+  have octets : destination4 (wire p.val) = natBytes 4 header.destination.val :=
+    slice4_word (by omega) info.destination_eq
+  have outside : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) link := by
+    intro addressed
+    have destined := addressed.1
+    unfold destined4 at destined
+    have far : broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 (wire p.val)) = false :=
+      Bool.eq_false_iff.mpr (by rw [ne_eq, octets, broadcastTo4_hostOf_iff]; exact dest.1)
+    have single : multicast4 (destination4 (wire p.val)) = false :=
+      Bool.eq_false_iff.mpr (by rw [ne_eq, octets, multicast4_natBytes]; have := dest.2; omega)
+    rw [free, far, single] at destined
+    simp at destined
+  -- A host that is acquiring its address would take UDP only.
+  have udp : ∀ {d}, ipv4Meaning (wire p.val) false ipChoices.timestampOption = some d →
+      d.header.protocol.toNat = 17 → False := by
+    intro d meaning is
+    unfold ipv4Meaning at meaning; dsimp only at meaning
+    split at meaning
+    · split at meaning
+      · cases meaning; simp [icmp] at is
+      · cases meaning
+    · cases meaning
+  exact ⟨Or.inl ⟨taken_source_route_allowed taken,
+    ⟨fun accepted => absurd accepted.left.right.right.left outside,
+      fun ⟨⟨_, _, _, meaning, takes⟩, _⟩ => udp meaning takes.2.2.1⟩,
+    fun accepted => absurd accepted.right.right.right.left outside, fun frag => absurd whole frag.2.2.2⟩, rfl⟩
+
+/-- A validated Echo Request to an address of the host, held or taken in. It waits behind an
+owed control message; or its reply is queued, from the address asked; or the route that took
+the address in has ended when the host would answer, and the host drops the request. -/
 theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
-    (plain : takenFor4 s.host (wire p.val) = {})
-    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
-    (localDest : IsLocal4 e4 header.destination) (unicast : link ≠ .Broadcast)
+    (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link))
+    (own : (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = true)
+    (unicast : link ≠ .Broadcast)
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
     (kind : byteAt (payload4 (wire p.val)) 0 = 8) (code : byteAt (payload4 (wire p.val)) 1 = 0) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   have atCall : max (callNow now).val s.host.now.val = max (callTime now) s.host.now.val := by rw [callNow_val, callTime]
-  obtain ⟨cast, classRun, _, accepted, ours, _⟩ := routed_v4_class ready.inv info plain link
-  obtain rfl : cast = .Ours := ours.mpr ⟨addressed, localDest, unicast⟩
+  obtain ⟨cast, classRun, _, accepted, ours, _⟩ := class4_hostTaking4 ready.inv info link
+  obtain rfl : cast = .Ours := ours.mpr ⟨addressed, own, unicast⟩
   obtain ⟨host, state, pre, host', settled, delivered, result⟩ :=
     native_v4_deliver_echo_routed ready.inv ready.noStale (callNow now) (callNow_callNow now) ready.aged link p header taken
-      info.well_formed whole info.clean addressed localDest info.header_len_eq info.total_len_eq info.source_eq
+      info.well_formed whole info.clean addressed own info.header_len_eq info.total_len_eq info.source_eq
       info.destination_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning
       length valid kind code
   refine ⟨.Done, _, routed_v4_whole_call taken info whole classRun (by simp) delivered, ?_⟩
   obtain ⟨es, suffix, obs, settledReady⟩ := settle_suffix (c₀ := c₀) base ready atCall settled
-  rcases result with ⟨rfl, left⟩ | ⟨sg, action, owe, selected, step, clock, inv⟩
+  rcases result with ⟨rfl, left⟩ | ⟨host1, atTime, nowSame, redirect, inv1, answered⟩
   · exact .waiting icmp left suffix obs settledReady
-  · rw [atCall] at selected step clock
-    have routed : IpNativeRoutedStep c₀ { st with q := state }
-        (.evolved (.routed (.icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) .none action owe)
-          (max (callTime now) s.host.now.val) sg none)) { st with q := { state with owed := state.owed ++ owe } } := by
-      refine ⟨by simp [Whole.Ev.Reconfig], Or.inr rfl, fun gw eq => ?_, (fun _ no => by cases no), _, ?_, rfl⟩
-      · rw [base.routes4Eq]; exact selected gw eq
-      · rw [base.config settledReady.inv.six]; exact step
-    have redirect : redirOf host' = redirOf host := by
-      rw [settled.keepsRedirect]
-      exact v4_deliver_keeps_redirect taken info (fun _ _ => by omega) delivered
+  rw [atCall] at atTime
+  have fresh : r4 = [] ∨ NoStaleRoute4 (redirOf host') state.paths := by rw [redirect]; exact settledReady.noStale
+  rcases answered with ⟨rfl, ended⟩ | ⟨action, owe, step, inv⟩
+  · -- The address is no longer the host's: the request is dropped, and the clock has moved.
+    have dest := hostTaking4_local ready.inv info.well_formed.1 own
+    rw [show wireDestination4 (wire p.val) = header.destination from word4_of info.destination_eq] at dest
+    have free : (hostOf c e4 e6 st.groups4 st.groups6).local4 (destination4 (wire p.val)) = false := by
+      have octets : destination4 (wire p.val) = natBytes 4 header.destination.val :=
+        slice4_word (by have : 20 ≤ (wire p.val).length := info.well_formed.1; omega) info.destination_eq
+      refine Bool.eq_false_iff.mpr fun held => ?_
+      rw [octets, local4_hostOf_iff] at held
+      obtain ⟨e, inside, same_⟩ := held
+      obtain ⟨_, _, addrs, _⟩ := inv1.reading
+      have holds : (ipAdmissionView host').holds4 header.destination = true := by
+        unfold IpAdmissionView.holds4
+        rw [show (ipAdmissionView host').addresses4 = e4 from addrs, List.any_eq_true]
+        exact ⟨e, inside, decide_eq_true (UScalar.eq_of_val_eq same_)⟩
+      unfold IpAdmissionView.sends4 at ended
+      rw [holds] at ended; cases ended
+    have dropped : RoutedV4Suffix c₀ { st with q := state } host.now.val (max (callTime now) s.host.now.val)
+        [.evolved (.normal (.recv4 (wire p.val) (castOf link) .none))] host.now.val state :=
+      .untimed (base.normal (q := state) settledReady.inv.six (by simp [Whole.Ev.Reconfig])
+        (receive_unanswered icmp taken info whole free ⟨dest.1, dest.2.1⟩)) (by intro no; cases no) rfl
+    obtain ⟨k4, k6, qa, age, agedInv, shape⟩ := inv1.age_step host'.now.val inv1.agedLe (le_refl _)
+    have routes : qa.paths.routes = state.paths.routes := by rw [shape]
+    have ageStep : IpNativeRoutedStep c₀ { st with q := state }
+        (.evolved (.normal (.age host'.now.val k4 k6))) { st with q := qa } :=
+      base.normal settledReady.inv.six (by simp [Whole.Ev.Reconfig]) age
+    have aged := RoutedV4Suffix.at_clock (st := { st with q := state }) (n0 := host.now.val)
+      (t := max (callTime now) s.host.now.val) ageStep (by intro no; cases no) (by rw [← atTime]; rfl)
+    have all := (suffix.append dropped).append aged
+    rw [← atTime] at all ⊢
+    refine .done all (((obs.after (.one rfl rfl rfl rfl))).quiet (.one rfl rfl rfl rfl))
+      ⟨agedInv, by rw [shape]; exact settledReady.v6_entries, fresh.imp id fun none_ => ?_,
+        settledReady.clean6.of_same_routes routes, by rw [shape]⟩
+    unfold NoStaleRoute4 at *
+    rw [routes]; exact none_
+  · have clock : host'.now.val = max (callTime now) s.host.now.val := by rw [nowSame]; exact atTime
+    let ev : Whole.Ev := .icmp4 (max (callNow now).val s.host.now.val) (wire p.val) (castOf link) .none action owe
+    have ordinary : ¬ ev.Reconfig := by simp [ev, Whole.Ev.Reconfig]
+    have host_ := base.config (q := state) settledReady.inv.six
+    have anyIp : st.anyIp = c.any_ip := by rw [base.cfgBase]
+    have timeOf : ipEvolvedTime c₀ (.normal ev) = some host1.now.val := by rw [atTime, ← atCall]; rfl
+    have routed := arrivalEv4_step (t := host1.now) (address := takenFor4 host1 (wire p.val))
+      (sg4 := selectRoute4 r4 header.source host1.now) host_ ordinary (.inr timeOf) takenFor4_named.2.1
+      (takenFor4_taking (s := { s with host := host1 }) inv1 host_ anyIp base.addrs4Eq base.routes4Eq
+        (arrivingDatagram ev) fun _ is => ⟨(Option.some.inj is).symm, info.well_formed.1⟩)
+      (fun gw is => by
+        have found := selectRoute4_longest_prefix host1.routes4.to_slice host1.routes4_len header.source host1.now
+        have table : host1.routes4.to_slice.val.take host1.routes4_len.val = r4 := by
+          rw [Array.val_to_slice]; exact inv1.routes4Take
+        rw [table, is] at found
+        rw [base.routes4Eq]
+        exact ⟨_, found⟩) step
+    have reads := arrivalEv4_reads (c₀ := c₀) ev host1.now (takenFor4 host1 (wire p.val))
+      (selectRoute4 r4 header.source host1.now)
+    have after := suffix.append (.at_clock (st := { st with q := state }) (n0 := host.now.val)
+      (t := max (callTime now) s.host.now.val) routed (arrivalEv4_preservesSix ordinary _ _ _)
+      (reads.2.2.2.2.trans (by rw [← atCall]; rfl)))
     obtain ⟨tail, q', closed, quiet, done⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) base
-      (by rw [clock]; exact suffix.append (.at_clock (st := { st with q := state }) routed trivial rfl))
-      inv settledReady.v6_entries (by rw [redirect]; exact settledReady.noStale) settledReady.clean6 (Or.inr clock)
-    exact .done closed ((obs.after (.one rfl rfl rfl rfl)).quiet quiet) done
+      (by rw [clock]; exact after) inv settledReady.v6_entries fresh settledReady.clean6 (Or.inr clock)
+    exact .done closed ((obs.after (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl)
+      (reads.2.2.2.1.trans rfl))).quiet quiet) done
 
-/-- A whole addressed Redirect is applied on the live routes, or waits behind
-an owed control message. -/
+/-- A whole Redirect to an address held, joined or taken in is answered on the live routes, or
+waits behind an owed control message. -/
 theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
-    (plain : takenFor4 s.host (wire p.val) = {})
-    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
     (kind : byteAt (payload4 (wire p.val)) 0 = 5) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   have atCall : max (callNow now).val s.host.now.val = max (callTime now) s.host.now.val := by rw [callNow_val, callTime]
-  obtain ⟨cast, classRun, _, accepted, _⟩ := routed_v4_class ready.inv info plain link
+  obtain ⟨cast, classRun, _, accepted, _⟩ := class4_hostTaking4 ready.inv info link
   obtain ⟨host, state, pre, host', settled, delivered, result⟩ :=
-    native_v4_deliver_redirect_routed_step (c₀ := c₀) (base.config (q := st.q) ready.inv.six) base.routes4Eq base.routes6Eq rfl
+    native_v4_deliver_redirect_taking (c₀ := c₀) (base.config (q := st.q) ready.inv.six) (by rw [base.cfgBase])
+      base.addrs4Eq base.routes4Eq
       ready.inv ready.noStale (callNow now) (callNow_callNow now) ready.aged link p header taken
       info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp))
       info.meaning length valid kind cast
   refine ⟨.Done, _, routed_v4_whole_call taken info whole classRun (accepted.mpr addressed) delivered, ?_⟩
   obtain ⟨es, suffix, obs, settledReady⟩ := settle_suffix (c₀ := c₀) base ready atCall settled
-  rcases result with ⟨rfl, left⟩ | ⟨_, _, sg, action, paths, owed, _, _, _, _, _, _, _, clock, inv, noStale, _, step⟩
+  rcases result with ⟨rfl, left⟩ | ⟨sg, action, paths, owed, taking, _, _, _, clock, inv, noStale, _, step⟩
   · exact .waiting icmp left suffix obs settledReady
   · rw [atCall] at clock step
     have clean6 : IpNativeStaticRoutes6Clean r6 paths := by
@@ -166,47 +254,102 @@ theorem routed_v4_redirect_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       inv settledReady.v6_entries noStale clean6 (Or.inr clock)
     exact .done closed ((obs.after (.one rfl rfl rfl rfl)).quiet quiet) done
 
-/-- Every other whole ICMP message is observed and discarded, or hands its
-quoted error up. -/
+/-- Every other whole ICMP message, to an address held, joined or taken in, is observed and
+discarded, or hands its quoted error up. -/
 theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (ready : RoutedV4Ready c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (header : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some header))
     (info : TakenPost p header)
-    (plain : takenFor4 s.host (wire p.val) = {})
-    (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
+    (addressed : Addressed4 (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)) (wire p.val) (castOf link))
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (other : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
       byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
       ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧
-        IsLocal4 e4 header.destination ∧ link ≠ .Broadcast)) :
+        (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = true ∧
+        link ≠ .Broadcast)) :
     ∃ a s', (ipTakes R MB).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
-  obtain ⟨cast, classRun, nonAcquiring, accepted, ours, broadcast, multicast⟩ := routed_v4_class ready.inv info plain link
   have callClock : callTime (callNow now) = callTime now := by
     simpa only [callNow_val, callTime] using congrArg (fun clock : U64 => clock.val) (callNow_callNow now)
-  obtain ⟨a, host', out, action, delivered, step, clock, inv, outcome⟩ :=
-    native_v4_deliver_icmp_without_echo_or_redirect_routed ready.inv (callNow now)
-      (max (callTime now) s.host.now.val) link p header cast taken
-      info.well_formed info.clean whole info.meaning info.header_len_eq info.total_len_eq info.ttl_eq info.protocol_eq
-      info.source_eq info.destination_eq (accepted.mpr addressed) nonAcquiring addressed ours broadcast multicast
-      (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) (by rw [callClock])
-      (fun checksum length => ⟨(other checksum length).1, fun ⟨echo, code, localCast⟩ =>
-        (other checksum length).2 ⟨echo, code, (ours.mp localCast).2⟩⟩)
-  refine ⟨a, _, routed_v4_whole_call taken info whole classRun (accepted.mpr addressed) delivered, ?_⟩
-  have ordinary : ¬ (Whole.Ev.icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) out action []).Reconfig := by
-    simp [Whole.Ev.Reconfig]
+  have protocol : header.protocol = 1#u8 := UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)
+  have octets : destination4 (wire p.val) = natBytes 4 header.destination.val :=
+    slice4_word (by have : 20 ≤ (wire p.val).length := info.well_formed.1; omega) info.destination_eq
+  -- One receipt of the host that takes in `address`, and the native call.
+  obtain ⟨cast, address, a, host', out, action, classRun, acceptedCast, delivered, empty, taking, step, clock, inv,
+      outcome⟩ : ∃ (cast : v4.Cast4) (address : TakenAddress) (a : _) (host' : StackHost R MB)
+        (out : FictionetSpec.Ip.Host.Upward) (action : Icmp4Action),
+      v4.Host.addressed4 (ipMem R MB) s.host header.source header.destination link = ok cast ∧ cast ≠ .Not ∧
+      v4.deliver (ipMem R MB) s.host (callNow now) header { cast := cast, link := link } p = ok (a, host') ∧
+      (address.v4 = none → address = {}) ∧
+      ({ st with q := st.q } : IpEvolvedState).Taking c₀ s.host.now address (some (wire p.val)) ∧
+      Whole.Step (hostConfigTaking (hostOf c e4 e6 st.groups4 st.groups6) address) ipChoices st.q
+        (.icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) out action []) st.q ∧
+      host'.now.val = max (callTime now) s.host.now.val ∧
+      IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host' } st.q ∧
+      ((a = .Done ∧ out = .none) ∨ ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧ ∃ pr err, u = .Upward (.Error pr err)) := by
+    have host_ := base.config (q := st.q) ready.inv.six
+    have taking := takenFor4_taking (p := wire p.val) ready.inv host_ (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq
+      (some (wire p.val)) fun _ is => ⟨(Option.some.inj is).symm, info.well_formed.1⟩
+    cases named : (takenFor4 s.host (wire p.val)).v4 with
+    | none =>
+      have plain := takenFor4_named.2.1 named
+      have atHost := addressed
+      unfold hostTaking4 at atHost
+      rw [plain, hostConfigTaking_none] at atHost
+      obtain ⟨cast, classRun, nonAcquiring, accepted, ours, broadcast, multicast⟩ := routed_v4_class ready.inv info plain link
+      obtain ⟨a, host', out, action, delivered, step, clock, inv, outcome⟩ :=
+        native_v4_deliver_icmp_without_echo_or_redirect_routed ready.inv (callNow now)
+          (max (callTime now) s.host.now.val) link p header cast taken
+          info.well_formed info.clean whole info.meaning info.header_len_eq info.total_len_eq info.ttl_eq info.protocol_eq
+          info.source_eq info.destination_eq (accepted.mpr atHost) nonAcquiring atHost ours broadcast multicast
+          protocol (by rw [callClock])
+          (fun checksum length => ⟨(other checksum length).1, fun ⟨echo, code, localCast⟩ =>
+            (other checksum length).2 ⟨echo, code, by
+              unfold hostTaking4
+              rw [plain, hostConfigTaking_none, octets, local4_hostOf_iff]; exact (ours.mp localCast).2.1,
+              (ours.mp localCast).2.2⟩⟩)
+      exact ⟨cast, {}, a, host', out, action, classRun, accepted.mpr atHost, delivered, fun _ => rfl,
+        ⟨fun _ no => (by cases no), fun _ no => (by cases no), fun no => (by cases no)⟩,
+        by rw [hostConfigTaking_none]; exact step, clock, inv, outcome⟩
+    | some d =>
+      obtain ⟨classRun, unicast⟩ := class4_taken ready.inv info named addressed
+      have own : (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) =
+          true := by
+        have to_ : header.destination = d := by
+          rw [(takenFor4_named.2.2 d named).1]; exact (word4_of info.destination_eq).symm
+        show ((hostOf c e4 e6 st.groups4 st.groups6).local4 _ || (takenFor4 s.host (wire p.val)).names4 _) = true
+        rw [octets, TakenAddress.names4, named, to_]; simp
+      obtain ⟨a, host', out, action, delivered, step, clock, inv, outcome⟩ :=
+        native_v4_deliver_icmp_taken ready.inv (callNow now) (max (callTime now) s.host.now.val) link p header taken info
+          named addressed whole protocol (by rw [callClock])
+          (fun checksum length => ⟨(other checksum length).1, fun ⟨echo, code⟩ =>
+            (other checksum length).2 ⟨echo, code, own, unicast⟩⟩)
+      exact ⟨.Ours, { v4 := some d }, a, host', out, action, classRun, by nofun, delivered, fun no => (by cases no),
+        ⟨fun a is => taking.v4 a (named.trans is), fun _ no => (by cases no),
+          fun _ => taking.source (by rw [named]; rfl)⟩, step, clock, inv, outcome⟩
+  refine ⟨a, _, routed_v4_whole_call taken info whole classRun acceptedCast delivered, ?_⟩
+  let ev : Whole.Ev := .icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) out action []
+  have ordinary : ¬ ev.Reconfig := by simp [ev, Whole.Ev.Reconfig]
   have redirect : redirOf host' = redirOf s.host :=
     v4_deliver_keeps_redirect taken info (fun checksum length => (other checksum length).1) delivered
+  have routed : IpNativeRoutedStep c₀ st (arrivalEv4 ev s.host.now address none) { st with q := st.q } :=
+    arrivalEv4_step (st := st) (q := st.q) (base.config (q := st.q) ready.inv.six) ordinary (.inl ready.aged.symm) empty
+      taking (fun _ no => by cases no) step
+  have reads := arrivalEv4_reads (c₀ := c₀) ev s.host.now address none
   obtain ⟨tail, q', closed, quiet, done⟩ := RoutedV4Suffix.close (s' := { s with host := host' }) (q := st.q) base
-    (by rw [clock]; exact .at_clock (n0 := s.host.now.val) (base.normal (q := st.q) ready.inv.six ordinary step) ordinary rfl)
+    (by rw [clock]; exact .at_clock (n0 := s.host.now.val) routed (arrivalEv4_preservesSix ordinary _ _ _)
+          (reads.2.2.2.2.trans rfl))
     inv ready.v6_entries (by rw [redirect]; exact ready.noStale) ready.clean6 (Or.inr clock)
+  have seen : RoutedV4Obs c₀ [arrivalEv4 ev s.host.now address none] [.input (.ipv4 (wire p.val) (castOf link))] []
+      (ipNativeRoutedUp c₀ (.evolved (.normal ev))) :=
+    .one (reads.1.trans rfl) (reads.2.1.trans rfl) reads.2.2.1 (reads.2.2.2.1.trans rfl)
   rcases outcome with ⟨rfl, rfl⟩ | ⟨u, rfl, readUp, error⟩
-  · exact .done closed (RoutedV4Obs.quiet (.one rfl rfl rfl rfl) quiet) done
+  · exact .done closed (RoutedV4Obs.quiet seen quiet) done
   · cases out with
     | none => obtain ⟨_, _, rfl⟩ := error; exact False.elim readUp
     | transport => obtain ⟨_, _, rfl⟩ := error; exact False.elim readUp
-    | error => exact .up closed (RoutedV4Obs.quiet (.one rfl rfl rfl rfl) quiet) done readUp (Or.inl error)
+    | error => exact .up closed (RoutedV4Obs.quiet seen quiet) done readUp (Or.inl error)
 
 #print axioms routed_v4_echo_arrival
 #print axioms routed_v4_redirect_arrival

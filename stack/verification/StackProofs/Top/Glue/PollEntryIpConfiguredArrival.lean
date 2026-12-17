@@ -48,6 +48,8 @@ structure IpEvolvedArriveReady
   monoRoutes : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val
   /-- No IPv6 address is only taken in. -/
   plain6 : c.any_ip = false ∨ r6 = []
+  /-- No IPv4 address is only taken in. -/
+  plain4 : c.any_ip = false ∨ r4 = []
 
 /-- When no live static routes are installed (`r4 = [] ∧ r6 = []`),
 `IpEvolvedArriveReady` holds unconditionally. -/
@@ -61,6 +63,7 @@ theorem IpEvolvedArriveReady.of_empty_routes
   noBcastTie4 := routes4NoBcastTie_nil e4
   monoRoutes := Or.inl ⟨rfl, rfl⟩
   plain6 := Or.inr rfl
+  plain4 := Or.inr rfl
 
 /-- Exact `IpEvolvedArrives` for an IPv4 packet `.Packet (.Ipv4 p link)` at
 `IpEvolvedRel` under `IpEvolvedArriveReady`. -/
@@ -74,7 +77,7 @@ theorem ipEvolvedRel_arrive_v4
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (ready : IpEvolvedArriveReady c e4 r4 r6 s st now) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) :=
-  ipEvolvedAt_arrive_v4 now p link atSt
+  ipEvolvedAt_arrive_v4 (plain4 := ready.plain4) now p link atSt
     ready.noStale4 ready.noRedir4 ready.noBcastTie4 ready.monoRoutes
 
 /-- Exact `IpEvolvedArrives` for an IPv6 packet `.Packet (.Ipv6 p mc)` at
@@ -89,7 +92,7 @@ theorem ipEvolvedRel_arrive_v6
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (ready : IpEvolvedArriveReady c e4 r4 r6 s st now) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) :=
-  ipEvolvedAt_arrive_v6 now p mc atSt ready.noStale4 ready.noBcastTie4 ready.monoRoutes ready.plain6
+  ipEvolvedAt_arrive_v6 (plain4 := ready.plain4) now p mc atSt ready.noStale4 ready.noBcastTie4 ready.monoRoutes ready.plain6
 
 /-- Predicate selecting ordinary (non-reconfiguring) arrivals: IPv4 packets,
 IPv6 packets, link failure notices, and link unreachable notices. -/
@@ -170,7 +173,8 @@ theorem ipEvolvedRel_refused
         (fictionet_interface_datagrams.Errored (Slice U8)))
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (hbu : RfcFormIpReading.ipBackUp why u) :
+    (hbu : RfcFormIpReading.ipBackUp why u)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s'' es',
       (StackDriven.Prepare.ipTakes R MB).refused s now why = ok s'' ∧
       IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
@@ -179,7 +183,7 @@ theorem ipEvolvedRel_refused
         ((ipEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now)
         ((ipEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) := by
   rcases hver with hv4 | htr6
-  · exact ipEvolvedRel_refused_v4 now u atSt hv4 herr_now hupward why hbu
+  · exact ipEvolvedRel_refused_v4 (plain4 := plain4) now u atSt hv4 herr_now hupward why hbu
   · exact ipEvolvedRel_refused_v6 now u atSt htr6 herr_now hupward why hbu
 
 end EvolvedArrivalTop

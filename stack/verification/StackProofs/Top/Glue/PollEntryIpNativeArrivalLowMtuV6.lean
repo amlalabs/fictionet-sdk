@@ -157,7 +157,7 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
       hrun0 hsound0 atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
     exact ⟨rfl,
-      ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 atSt.inv (by omega) now ready.monoRoutes (hleft0 hfits),
+      ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := ready.plain4) atSt.inv (by omega) now ready.monoRoutes (hleft0 hfits),
       es', controlOnly_of_nativeEvolvedAt atSt' (by rw [groups4, groups6]; exact hctrl6), by rw [hs'_eq0]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
   · -- Branch 2: Normal arrival (`pre` + `.normal ev` + optional `AgedRun6`/`SilentStep6Native`, `Up`, or `Held`)
     left

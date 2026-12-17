@@ -35,17 +35,17 @@ theorem ipNativeRoutedStep_lift_six
     obtain ⟨r, hmem, hk4, htime, hunf, hbody, rfl⟩ := hStep
     refine ⟨rfl, r, hmem, hk4, htime, hunf, ?_, rfl⟩
     simpa only [hHc] using hbody
-  | routedRedirect4 now k p link act sg =>
+  | routedRedirect4 now k p link act sg taken =>
     cases k with
     | none =>
       obtain ⟨hp1, hacc, hsr, hrecv, hsg, paths', owed', hans, hrer, hv6, rfl⟩ := hStep
-      refine ⟨rfl, hp1, ?_, hsr, ?_, hsg, paths', owed', ?_, ?_, hv6, rfl⟩
+      refine ⟨rfl, hp1, ?_, hsr, ?_, hsg, paths', owed', hans.withSix hHeld hHc, hrer.withSix hHc, hv6, rfl⟩
       all_goals rwa [hHc]
     | some k0 =>
       obtain ⟨r, n, z, body, code, paths', owed', hmem, hkv4, hfin, hfits, hreasm, hecn,
         hfull, hlg, hp1, hacc, hrecv, hsg, hans, hrer, hv6, rfl⟩ := hStep
       refine ⟨rfl, r, n, z, body, code, paths', owed', hmem, hkv4, hfin, ?_, hreasm, hecn,
-        hfull, hlg, hp1, ?_, ?_, hsg, ?_, ?_, hv6, rfl⟩
+        hfull, hlg, hp1, ?_, ?_, hsg, hans.withSix hHeld hHc, hrer.withSix hHc, hv6, rfl⟩
       all_goals rwa [hHc]
 
 /-- Lift a finite run of `q.six`-preserving `IpNativeRoutedStep` events across

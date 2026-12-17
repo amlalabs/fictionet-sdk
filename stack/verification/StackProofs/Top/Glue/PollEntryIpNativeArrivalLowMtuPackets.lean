@@ -33,7 +33,7 @@ theorem ipNativeLowMtuPacketObligation_of_v4_fragment
     · by_cases whole : Whole4 (wire p.val)
       · exact ipNativeEvolvedAt_arrive_v4_whole_of_lt_576 now p link atSt low ready addressed whole
       · exact fragment now p link atSt low ready addressed whole
-    · exact ipNativeEvolvedAt_arrive_v4_acquiring_or_drop now p link atSt low addressed
+    · exact ipNativeEvolvedAt_arrive_v4_acquiring_or_drop (plain4 := ready.plain4) now p link atSt low addressed
   v6MulticastAccepted := ipNativeEvolvedAt_arrive_v6_multicast_of_lt_576
 
 /-- All packet families admitted at low native MTUs satisfy the arrival
@@ -85,7 +85,8 @@ theorem ipNativeEvolvedRel_admittedClockSpec_full_range_with_header_guard
   · intro s l h now related clock
     obtain ⟨c, e4, e6, r4, r6, state, relatedAt⟩ := related
     obtain ⟨out, next, events, prepared, clean, atClock, someOut, noOut⟩ :=
-      ipNativeEvolvedCleanRel_prepare_spec now
+      ipNativeEvolvedCleanRel_prepare_spec (plain4 := by
+          rw [relatedAt.inv.cfgEq, relatedAt.inv.routes4Take]; exact (routes.arriveReady now relatedAt clock).plain4) now
         ⟨c, e4, e6, r4, r6, state, relatedAt, routes.prepareClean relatedAt⟩ clock
     exact ⟨out, next, events, prepared, clean.toNative, atClock, someOut, noOut⟩
 

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalSettle
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
 
@@ -88,7 +89,8 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
         (r4 := r4) (r6 := r6) (g4 := st.groups4) (g6 := st.groups6) (s := s) (q := st.q)
         (callNow now) link p header cast)
     (waiting : LeftOwed (ipMem R MB) s.host (callNow now) →
-      OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now) :
+      OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
   cases parsed with
@@ -106,9 +108,8 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
     obtain ⟨wellFormed, clean, _, meaning, head, total, _, _, _, more, offset, _, protocol, src, dst⟩ := info.1
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576 s.host
-        addresses read bound same atSt.inv.groups4Len atSt.inv.groups4Take
-        (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff) (by rw [atSt.inv.cfgEq])
+      (addressed4_none_taken (ipMem R MB) rfl cfg576 s.host rfl atSt.inv.cfgEq atSt.inv.routes4Take plain4 atSt.inv.addr4 atSt.inv.addr6
+        atSt.inv.groups4Len atSt.inv.groups4Take
         header.source header.destination link)
     have castSpec := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576
       (wire p.val) wellFormed.1 header.source header.destination src dst link

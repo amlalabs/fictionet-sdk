@@ -40,14 +40,14 @@ theorem ipNativeEvolvedAt_arrive_v4_whole_of_lt_576
             have same : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
             rw [same]
             omega
-          exact ipNativeEvolvedAt_arrive_v4_echo_of_lt_576 now p link atSt low ready.noStale4 addressed
+          exact ipNativeEvolvedAt_arrive_v4_echo_of_lt_576 (plain4 := ready.plain4) now p link atSt low ready.noStale4 addressed
             echo.2.2.1 echo.2.2.2 whole icmp checked.1 checked.2 echo.1 echo.2.1
-            (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 atSt.inv mtu now ready.monoRoutes)
-        · exact ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
+            (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := ready.plain4) atSt.inv mtu now ready.monoRoutes)
+        · exact ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576 (plain4 := ready.plain4)
             now p link atSt low addressed whole icmp (fun _ _ => ⟨redirect, echo⟩)
-    · exact ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
+    · exact ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576 (plain4 := ready.plain4)
         now p link atSt low addressed whole icmp (fun valid length => (checked ⟨valid, length⟩).elim)
-  · exact ipNativeEvolvedAt_arrive_v4_transport_of_lt_576 now p link atSt low addressed whole icmp
+  · exact ipNativeEvolvedAt_arrive_v4_transport_of_lt_576 (plain4 := ready.plain4) now p link atSt low addressed whole icmp
 
 #print axioms ipNativeEvolvedAt_arrive_v4_whole_of_lt_576
 

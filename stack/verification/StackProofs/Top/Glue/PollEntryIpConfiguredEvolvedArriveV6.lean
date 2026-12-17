@@ -156,7 +156,8 @@ theorem ipEvolvedAt_arrive_v6
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (htie : Routes4NoBcastTie e4 r4)
     (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
-    (plain6 : c.any_ip = false ∨ r6 = []) :
+    (plain6 : c.any_ip = false ∨ r6 = [])
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   let mem := StackEffect.Tx.ipMem R MB
   set r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -224,7 +225,7 @@ theorem ipEvolvedAt_arrive_v6
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
     exact ⟨rfl,
-      ip_owes_of_fits_evolved atSt.inv atSt.v6_entries atSt.unfinished hmtu0 hns htie now hmono (hleft0 hfits),
+      ip_owes_of_fits_evolved (plain4 := plain4) atSt.inv atSt.v6_entries atSt.unfinished hmtu0 hns htie now hmono (hleft0 hfits),
       es', controlOnly_of_evolvedAt atSt' (by rw [groups4, groups6]; exact hctrl6), by rw [hs'_eq0]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
   · -- Branch 2: Normal arrival (`pre` + `ev` + optional `AgedRun6`/`SilentStep6Evolved` or `Held` or `Up`)
     left

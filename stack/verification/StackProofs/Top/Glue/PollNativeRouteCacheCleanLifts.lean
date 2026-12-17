@@ -213,7 +213,8 @@ theorem ipNativeCleanRel_prepare_spec
     (now : U64)
     (atC : IpNativeCleanAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (clean4 : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (clock : s.host.now.val ≤ callTime now) :
+    (clock : s.host.now.val ≤ callTime now)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     let m := ipTakes R MB
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     let Rel := IpNativeCleanRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor
@@ -231,7 +232,8 @@ theorem ipNativeCleanRel_prepare_spec
               QuietEnd true m s' (r.Finished (l ++ es)))) := by
   have relBefore : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h := ⟨c, e4, e6, r4, r6, st, atC⟩
   obtain ⟨o, s', es, hPrep, hPost, hAt, hSome, hNone⟩ :=
-    ipNativeEvolvedCleanRel_prepare_spec now ⟨c, e4, e6, r4, r6, st, atC.atSt, clean4⟩ clock
+    ipNativeEvolvedCleanRel_prepare_spec (plain4 := by
+      rw [atC.atSt.inv.cfgEq, atC.atSt.inv.routes4Take]; exact plain4) now ⟨c, e4, e6, r4, r6, st, atC.atSt, clean4⟩ clock
   have hPost' : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ []) := by
     simpa using hPost.toNative
   have hLift : IpNativeCleanRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) h := by

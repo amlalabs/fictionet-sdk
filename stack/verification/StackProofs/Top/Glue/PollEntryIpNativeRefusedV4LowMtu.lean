@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeRefusedV4Unaddressed
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Step.V4.Refused
@@ -41,7 +42,8 @@ theorem native_v4_refused_of_lt_576
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (low : c.mtu.val < 576)
-    (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused) :
+    (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h' owe, NativeV4RefusedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe := by
   have cfg576 := hinv.cfgOk.liftConfigOk_576 low
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -75,9 +77,8 @@ theorem native_v4_refused_of_lt_576
       unfold v4.refused; rw [hot, bind_ok]; dsimp only
       simp only [hicmp_n, hp1, ↓reduceIte, bind_ok, hdslice]; cases why <;> simp [codeU, bind_ok]
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec (StackEffect.Tx.ipMem R MB) { c with mtu := 576#usize } e4 e6 g4 g6 cfg576 s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-        (by rw [hinv.cfgEq]) h.source h.destination cast)
+      (addressed4_none_taken (StackEffect.Tx.ipMem R MB) rfl cfg576 s.host rfl hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+        hinv.groups4Len hinv.groups4Take h.source h.destination cast)
     have haddr_iff := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 g4 g6 cfg576 (wire p.val) hwf.1 h.source h.destination hsrc hdst cast
     rw [← hac_eq] at haddr_iff
     obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ y => y.val = h.source.val / 2 ^ 24 ⦄ by
@@ -316,7 +317,8 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
     (hrefOf : refusal_of why = ok (some (dg, which)))
     (hAbv : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
       [.handBack (wire dg.packet.val) (IpLayerV4.castOf dg.link)
-        (match which with | .Protocol => .noTransport | .Port => .noPort)]) :
+        (match which with | .Protocol => .noTransport | .Port => .noPort)])
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s'' es',
       (ipTakes R MB).refused s now why = ok s'' ∧
       IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
@@ -336,7 +338,7 @@ private theorem ipNativeEvolvedAt_refused_v4_datagram_of_lt_576
   have heff_ge : s.host.now.val ≤ eff.val := by omega
   have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
   have hinvT := atSt.inv.with_now heff_ge (by have := atSt.inv.nowBelowMax; omega)
-  obtain ⟨host', owe, refused⟩ := native_v4_refused_of_lt_576 hinvT
+  obtain ⟨host', owe, refused⟩ := native_v4_refused_of_lt_576 (plain4 := plain4) hinvT
     (show c.mtu.val < 576 by rwa [hMtu]) eff dg.link dg.packet which
   let s' := { s with host := host' }
   let q0 := { st.q with owed := st.q.owed ++ owe }
@@ -420,7 +422,8 @@ theorem ipNativeEvolvedRel_refused_v4_of_lt_576
         (fictionet_interface_datagrams.Errored (Slice U8)))
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (hbu : RfcFormIpReading.ipBackUp why u) :
+    (hbu : RfcFormIpReading.ipBackUp why u)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s'' es',
       (ipTakes R MB).refused s now why = ok s'' ∧
       IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
@@ -435,7 +438,7 @@ theorem ipNativeEvolvedRel_refused_v4_of_lt_576
     cases up with
     | Transport pr dg =>
       obtain ⟨nonempty, version⟩ := htr pr dg rfl
-      exact ipNativeEvolvedAt_refused_v4_datagram_of_lt_576 now dg .Protocol
+      exact ipNativeEvolvedAt_refused_v4_datagram_of_lt_576 (plain4 := plain4) now dg .Protocol
         (.Neither (.Upward (.Transport pr dg))) atSt hlt nonempty version rfl
         (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
     | Error pr er =>
@@ -462,7 +465,7 @@ theorem ipNativeEvolvedRel_refused_v4_of_lt_576
         hAt', ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
           hRunInit' atSt.inv.heldNone (fun f hf => by rw [← hMtu]; exact atSt.inv.owedWire f hf) hAt'⟩
   · obtain ⟨nonempty, version⟩ := htr pr dg rfl
-    exact ipNativeEvolvedAt_refused_v4_datagram_of_lt_576 now dg .Port (.Refused ⟨dg⟩) atSt hlt
+    exact ipNativeEvolvedAt_refused_v4_datagram_of_lt_576 (plain4 := plain4) now dg .Port (.Refused ⟨dg⟩) atSt hlt
       nonempty version rfl
       (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
 

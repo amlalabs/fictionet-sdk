@@ -119,7 +119,8 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv}
     (now : U64)
     (rel : IpNativeEvolvedCleanRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (hClk : s.host.now.val ≤ callTime now) :
+    (hClk : s.host.now.val ≤ callTime now)
+    (plain4 : s.host.config.any_ip = false ∨ liveRoutes4 s = []) :
     let m := ipTakes R MB
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
@@ -145,7 +146,8 @@ theorem ipNativeEvolvedCleanRel_prepare_spec
     simp only [Machines.Rfc.clock, r, ← atSt.now_eq, ← hcall_eq]; omega
   have hnow_le_call : s.host.now.val ≤ (callNow now).val := by rw [hcall_eq]; exact hClk
   have hmax64 : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨o, s3, st1, st2, E, sp⟩ := ipNativeEvolvedCleanRel_prepare_stages now atSt hClean hClk
+  obtain ⟨o, s3, st1, st2, E, sp⟩ := ipNativeEvolvedCleanRel_prepare_stages (plain4 := by
+    rw [← atSt.inv.cfgEq, ← atSt.inv.routes4Take]; exact plain4) now atSt hClean hClk
   obtain ⟨es, st_fin, hAtFin, hCleanFin, hAt_es, hFinOwed, hFinReasm⟩ :
       ∃ es st_fin,
         IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s3 (l ++ es) h st_fin ∧
@@ -316,7 +318,7 @@ theorem ipNativeEvolvedRel_prepare_spec_of_routes4_empty
             r.Recoverable (l ++ es) (r.latest (l ++ es)) →
               QuietEnd true m s' (r.Finished (l ++ es)))) := by
   obtain ⟨o, s', es, hprep, hclean', hAt, hSome, hNone⟩ :=
-    ipNativeEvolvedCleanRel_prepare_spec now (IpNativeEvolvedCleanRel.of_routes4_empty rel hr4Empty) hClk
+    ipNativeEvolvedCleanRel_prepare_spec (plain4 := .inr (by simp [liveRoutes4, hr4Empty])) now (IpNativeEvolvedCleanRel.of_routes4_empty rel hr4Empty) hClk
   exact ⟨o, s', es, hprep, hclean'.toNative, hAt, hSome, hNone⟩
 
 end NativePrepare

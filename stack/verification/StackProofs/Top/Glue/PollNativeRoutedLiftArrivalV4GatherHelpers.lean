@@ -126,9 +126,10 @@ theorem reasm_free_drop_routed
     (fun s0 d0 p0 i0 r0' hm => hinv.v4Live s0 d0 p0 i0 r0' (hrest_sub _ hm))⟩
 
 /-- Body outcome of `v4.fragment` after `expire_key4_routed` has settled any
-expired slot for the fragment's key. -/
+expired slot for the fragment's key. `hostOf cM e4M ..` is the host that judged the fragment at the
+clock of its arrival. What it completes is judged again, at the call's clock `t`. -/
 def V4FragBodyRouted
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s s' : StackDriven.IpState R MB) (q : Whole.State) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -138,28 +139,28 @@ def V4FragBodyRouted
         (fictionet_interface_datagrams.Errored (Slice U8)))
       fictionet_interface_packets.Taken) : Prop :=
   (a = .Done ∧ s' = s ∧
-    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q) ∨
+    Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
     ∃ ev1 q1, Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1 ∧
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1 ∧
       ((IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q1 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
           q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
        (∃ ev2 q2, V4SilentRouted c₀ c e4 e6 r4 r6 g4 g6 s s' q1 q2 t ev2 ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q2.reasm ∧
           q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths))) ∨
   (a = .Held ∧ s'.host.now.val = t ∧
     ∃ ev1 q1, Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1 ∧
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1 ∧
       Nonempty (V4HeldRouted c e4 e6 r4 r6 g4 g6 s' q1) ∧
       ReasmV6Inv (hostOf c e4 e6 g4 g6) q1.reasm ∧
       q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6 ∧ q1.paths = q.paths ∧ redirOf s'.host = redirOf s.host) ∨
   (a = .Done ∧ s'.host.now.val = t ∧
-    ∃ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) q' ∧
+    ∃ q', Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) q' ∧
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s' q' ∧ ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm ∧
       q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6 ∧ q'.paths = q.paths ∧ redirOf s'.host = redirOf s.host)
 
 /-- Run `reasm.Reassembly.complete` and (when complete) `v4_reassembled_routed`. -/
 theorem v4_frag_finish_routed
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -183,9 +184,9 @@ theorem v4_frag_finish_routed
         SlotMatches cfg r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new)
     (ev0 : Whole.Ev) (hev0 : Whole.Frag4Ev t (wire p.val) (castOf link) ev0)
     (hstep1 : (¬ ∃ n z', Finished r_new n z') →
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)] })
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)] })
     (hstep1_held : (∃ n z', Finished r_new n z') →
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)], held := some k }) :
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)], held := some k }) :
     let host_eff := { s.host with now := eff }
     ∃ a s',
       (do
@@ -193,7 +194,7 @@ theorem v4_frag_finish_routed
         if b3 then v4.reassembled (ipMem R MB) { s with host := host_eff, reasm := r_cur } eff atIdx
         else ok (fictionet_core.layer.Arrival.Done, { s with host := host_eff, reasm := r_cur })) = ok (a, s') ∧
       s'.host.limit.last = s.host.limit.last ∧
-      V4FragBodyRouted c₀ c e4 e6 r4 r6 g4 g6 s s' q t link p a := by
+      V4FragBodyRouted c₀ c cM e4 e4M e6 r4 r6 g4 g6 s s' q t link p a := by
   let mem := ipMem R MB
   intro host_eff
   obtain ⟨ssc, bsc, hslc⟩ := hrinv_c.wf.memSlices
@@ -262,7 +263,7 @@ theorem v4_frag_finish_routed
 slot is freed and the reassembly is dropped via `.discardOverlap4` or
 `Frag4Ev` + `.dropReasm4 k`. -/
 theorem v4_frag_past_last_routed
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
@@ -302,23 +303,23 @@ theorem v4_frag_past_last_routed
       (false = true → True))
     (hstep1_drop : ¬ (piece4 (wire p.val)).PartialOverlap q_base.fragments → ∃ ev1 q1x,
       Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1x ∧
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1x ∧
       q1x.sent4 = q.sent4 ∧ q1x.errors6 = q.errors6 ∧ q1x.paths = q.paths ∧
       ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices
         { q with reasm := qrRest ++ [(Host.key4 (wire p.val),
           { q_base with
             fragments := q_base.fragments ++ [piece4 (wire p.val)],
             last := if (piece4 (wire p.val)).more then q_base.last else some (piece4 (wire p.val)).finish,
-            zero := match q_base.zero with | some z' => some z' | none => zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) (piece4 (wire p.val)) })] }
+            zero := match q_base.zero with | some z' => some z' | none => zeroIf4 (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link) (piece4 (wire p.val)) })] }
         (.dropReasm4 (Host.key4 (wire p.val))) q' →
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 (Host.key4 (wire p.val))) q')
     (discard_overlap : (piece4 (wire p.val)).PartialOverlap q_base.fragments →
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) { q with reasm := qrRest }) :
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q (.discardOverlap4 t (wire p.val) (castOf link)) { q with reasm := qrRest }) :
     ∃ r2, reasm.Reassembly.free (ipMem R MB) r1 atIdx = ok r2 ∧
-      V4FragBodyRouted c₀ c e4 e6 r4 r6 g4 g6 s { s with host := { s.host with now := eff }, reasm := r2 } q t link p .Done := by
+      V4FragBodyRouted c₀ c cM e4 e4M e6 r4 r6 g4 g6 s { s with host := { s.host with now := eff }, reasm := r2 } q t link p .Done := by
   let k := Host.key4 (wire p.val)
   let g := piece4 (wire p.val)
-  let z0 := zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) g
+  let z0 := zeroIf4 (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link) g
   let r_new : Reassembly :=
     { q_base with
       fragments := q_base.fragments ++ [g],
@@ -384,7 +385,7 @@ theorem v4_frag_past_last_routed
   · obtain ⟨ev1, q1x, hev1, hstep1x, hs4x, he6x, hpx, hdrop_lift⟩ := hstep1_drop overlap
     exact Or.inr (Or.inl ⟨rfl, heff_val, ev1, q1x, hev1, hstep1x,
       Or.inr ⟨.evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, {
-        step := fun st host _ _ start => by
+        step := fun st host _ _ _ _ start => by
           refine ⟨_, (Whole.hostStep_iff (by intro hr; cases hr)).2 ?_, rfl⟩
           change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
           rw [host, start]; exact hdrop_lift _ hdrop_ev

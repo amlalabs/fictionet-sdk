@@ -227,7 +227,8 @@ theorem ipNativeEvolvedRel_refused_of_ge_576
         (fictionet_interface_datagrams.Errored (Slice U8)))
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (hbu : RfcFormIpReading.ipBackUp why u) :
+    (hbu : RfcFormIpReading.ipBackUp why u)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s'' es',
       (ipTakes R MB).refused s now why = ok s'' ∧
       IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
@@ -237,7 +238,7 @@ theorem ipNativeEvolvedRel_refused_of_ge_576
         ((ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).clock l now) := by
   rw [ipNativeEvolvedRfc_eq_evolved_of_ge_96 (by omega),
       ipNativeEvolvedRel_eq_evolved_of_ge_576 h576]
-  exact ipEvolvedRel_refused now u (atSt.toEvolved (Or.inl h576)) hver herr_now hupward why hbu
+  exact ipEvolvedRel_refused (plain4 := plain4) now u (atSt.toEvolved (Or.inl h576)) hver herr_now hupward why hbu
 
 /-- Empty-route corollary for ordinary arrivals on `IpNativeEvolvedRel` across
 `576..65535`: discharges `IpEvolvedArriveReady` directly via
@@ -320,7 +321,8 @@ theorem ipNativeAdmittedOperations_of_ge_576
   prepare := fun {s l h} now rel hClk => by
     obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
     obtain ⟨o, s', es, hprep, hclean', hAt, hSome, hNone⟩ :=
-      ipNativeEvolvedCleanRel_prepare_spec now ⟨c, e4, e6, r4, r6, st, atSt, obs.prepareClean atSt⟩ hClk
+      ipNativeEvolvedCleanRel_prepare_spec (plain4 := by
+        rw [atSt.inv.cfgEq, atSt.inv.routes4Take]; exact (obs.arriveReady now atSt hClk).plain4) now ⟨c, e4, e6, r4, r6, st, atSt, obs.prepareClean atSt⟩ hClk
     exact ⟨o, s', es, hprep, hclean'.toNative, hAt, hSome, hNone⟩
 
 /-- Empty-route high-MTU (`576..65535`) assembly of `IpNativeAdmittedOperations`,

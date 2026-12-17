@@ -1,11 +1,14 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftSend4
 import StackProofs.Top.Glue.PollEntryIpNativePrepareExpire4
+import StackProofs.Top.Glue.PollAnyIpV4Expire
+import StackProofs.Top.Glue.PollAnyIpV4ErrorSource
 
 /-! Native `Ip.end_slot` specification on expired IPv4 reassembly slots over
 `IpNativeRoutedInv` across the full `68..65535` device MTU range, emitting
 exact `.orderedExpire4` / `.evolved (.normal (.expireReasm4 ...))` steps with
-ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, and ZERO `noRedir4`, plus exact
-projection to `.evolved (.configuredExpire4 ...)` under `Routes4NoBcastTie`. -/
+ZERO `Routes4NoBcastTie`, ZERO `redirGw4`, and ZERO `noRedir4`. With `any_ip` on and the
+fragment's destination taken in at the clock of the expiry the step is `.evolved (.taken ..)`.
+Also the exact projection to `.evolved (.configuredExpire4 ...)` under `Routes4NoBcastTie`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -72,6 +75,13 @@ structure RoutedEndSlot4Post
   icmp_count : h1.icmp.count = s.host.icmp.count
   icmp_len : h1.icmp.len.val ≤ s.host.icmp.len.val + 1
   owe_size : ∀ f ∈ owe, f.bytes.length ≤ 1280
+  /-- The error goes to the RFC first hop of the host, with the address it takes in, if any,
+  and the live static router. -/
+  hops : ∀ f ∈ owe, ∃ address router,
+    FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) router none) address) st.q.paths
+      (Whole.key4 f.bytes) f.nextHop ∧
+    (address = {} ∨ st.Taking c₀ eff address none) ∧
+    ∀ gw, router = some gw → ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst eff.val (some gw.bv)
   slots_free : ∀ ss1, (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r1.slots = ok ss1 →
         ss1.val = ss.val.set atIdx.val { ss.val[atIdx.val]'hvl with phase := .Free }
 
@@ -84,6 +94,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (hMtu : c.mtu = c₀.mtu)
+    (hAny : st.anyIp = c.any_ip) (hA4 : st.addrs4 = e4)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
@@ -216,7 +227,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
         last6_eq := rfl, last6_until_eq := rfl, pmtu6_eq := rfl, has_pmtu6_eq := rfl
         path_mtu_entries_eq := rfl, payload_max_eq := rfl, config_eq := rfl, redir_eq := rfl
         icmp_count := rfl, icmp_len := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega
-        owe_size := fun _ h => (nomatch h), slots_free := hslices }⟩
+        owe_size := fun _ h => (nomatch h), hops := fun _ h => (nomatch h), slots_free := hslices }⟩
     cases hcast : sl.cast with
     | Multicast | Broadcast =>
       have hto : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok { s.host with now := eff } := by
@@ -344,13 +355,13 @@ theorem ipNativeRoutedInv_end_slot4_ordered
         BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← hsrc_v4, Nat.mod_eq_of_lt (u32_lt srcU)]; rfl)
       have hdst_bv : BitVec.ofNat 32 (v4Dst z.invoking) = dstU.bv :=
         BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← hdst_v4, Nat.mod_eq_of_lt (u32_lt dstU)]; rfl)
-      obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-      obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-        (addressed4_spec (ipMem R MB) c576 e4 e6 g4 g6 hok576 { s.host with now := eff } s4 hs4 hs4le hs4eq
-          hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) srcU dstU .Unicast)
-      have haddr_iff := addressed4_iff_spec c576 e4 e6 g4 g6 hok576 z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
-      rw [← hac_eq] at haddr_iff
-      obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
+      let se : StackDriven.IpState R MB := { s with host := { s.host with now := eff } }
+      let address := takenFor4 se.host z.invoking
+      obtain ⟨ac, hac, hnacq, hne_w, hours, hbc_w, hmc_w⟩ :=
+        class4_words (s := se) hinv_eff htrust.1 hsrc_v4 hdst_v4 .Unicast
+      have hplain (none_ : address.v4 = none) : hostTaking4 c e4 e6 g4 g6 se.host z.invoking = hostOf c e4 e6 g4 g6 := by
+        show hostConfigTaking (hostOf c e4 e6 g4 g6) address = _
+        rw [show address = {} from takenFor4_named.2.1 none_, hostConfigTaking_none]
       obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show srcU >>> 24#i32 ⦃ r => r.val = srcU.val / 2 ^ 24 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
       let isOurs : Bool := cast4IsOursR ac
@@ -389,6 +400,18 @@ theorem ipNativeRoutedInv_end_slot4_ordered
               by simp [q, qr', hheld_eq]⟩ ⟨rfl, rfl, rfl, rfl, rfl⟩
         · have hloc_dst_t : (hostOf c576 e4 e6 g4 g6).local4 (destination4 z.invoking) = true := by
             rw [← hdst_hdr]; exact Bool.eq_true_of_not_eq_false hloc_dst
+          have hnone : address.v4 = none := by
+            refine Option.eq_none_iff_forall_ne_some.mpr fun d named => ?_
+            obtain ⟨is, _, free, _⟩ := takenFor4_named.2.2 d named
+            have word : d = dstU := is.trans (UScalar.eq_of_val_eq (congrArg BitVec.toNat hdst_bv))
+            rw [hdst_inv_u, show (hostOf c576 e4 e6 g4 g6).local4 (natBytes 4 dstU.val) = true ↔ _ from
+              local4_hostOf_iff c576 e4 e6 g4 g6 dstU] at hloc_dst_t
+            obtain ⟨cidr, inside, value⟩ := hloc_dst_t
+            rw [IpAdmissionView.holds4, hinv_eff.reading.2.2.1, List.any_eq_false] at free
+            exact free cidr inside (decide_eq_true (by rw [word]; exact UScalar.eq_of_val_eq value))
+          rw [hplain hnone] at hne_w hbc_w hmc_w
+          have hne_not : ac ≠ .Not ↔ Addressed4 (hostOf c576 e4 e6 g4 g6) z.invoking .unicast := hne_w
+          have hbc := hbc_w; have hmc := hmc_w
           have hsupp : Icmp4ErrorSuppressed false (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
               ⟨z.invoking, if z.linkGroup then .broadcast else .unicast,
                 broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 z.header)⟩ ∨
@@ -403,7 +426,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
                 rw [hne0, Bool.and_true] at hmay
                 cases hac_c : ac with
                 | Ours => simp [isOurs, cast4IsOursR, hac_c] at hmay
-                | Acquiring => exfalso; rw [hac_c] at hac_eq; revert hac_eq; split_ifs <;> intro h <;> cases h
+                | Acquiring => exact absurd hac_c hnacq
                 | Broadcast =>
                   obtain ⟨_, hbi, _⟩ := hbc.mp hac_c
                   rcases hbi with h1 | h2 | ⟨e, he, hp, hd⟩
@@ -457,9 +480,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
           have hio : isOurs = true := by simp [isOurs, cast4IsOursR, hac_ours]
           rw [hio] at hmay_t; simp only [Bool.true_and, bne_iff_ne] at hmay_t
           intro e; apply hmay_t; exact UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl)
-        obtain ⟨haddr_z, hloc_d, _⟩ := hours.mp hac_ours
-        have hloc_dst_t : (hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = true := by
-          rw [hdst_hdr, hdst_inv_u, local4_hostOf_iff]; exact hloc_d
+        obtain ⟨haddr_w, hloc_w, _⟩ := hours.mp hac_ours
         have hq_ok : (wire quote.val).length ≥ 20 ∧ v4Version (wire quote.val) = 4 ∧
             v4Ihl (wire quote.val) ≥ 5 ∧ (wire quote.val).length ≥ v4HeaderLen (wire quote.val) := by
           have hv4q : v4Version (wire quote.val) = 4 := by
@@ -469,45 +490,23 @@ theorem ipNativeRoutedInv_end_slot4_ordered
           refine ⟨by rw [wire_length]; exact hquote_len.1, hv4q, by rw [hihlq]; exact htrust.2.2.1, ?_⟩
           unfold v4HeaderLen; rw [hihlq, wire_length]; show quote.length ≥ v4Ihl z.invoking * 4
           rw [hquote_l, htot_val]; unfold v4HeaderLen at hhl_sl; omega
-        obtain ⟨from_, hfrom, hloc_f, hall_none⟩ := native_v4_source_for_error4_ordered_routed hinv_eff dstU srcU hloc_d
-        obtain ⟨h1, owe, hsp⟩ := native_v4_icmp_send_routed hinv_eff from_ srcU (.V4TimeExceeded 1#u8) quote
-          (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by omega)
-          (own_source4_of_held hinv_eff.addr4 hloc_f)
-        have htail_run : (do
-            let f0 ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
-            v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h1 := by
-          rw [hfrom, bind_ok, hsp.run]
-        have mkSent : (v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
-              icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false) →
-            v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1 →
-            ∃ h1' r1' owe' ev', RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev' := by
-          intro hno_icmp_err hto
-          have hstep_ev : IpNativeRoutedStep c₀ st (.orderedExpire4 eff.val k owe)
-              { st with q := { q with owed := q.owed ++ owe, reasm := qr' } } := by
-            refine ⟨r_ent, hmem, hk_v4, hexp_c0, hunf, ?_, by simp [q, qr', hheld_eq]⟩
-            rcases hsp.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |
-              ⟨sel, nh, f, out, rfl, hord, hhop, hfnh, hflen, hftos, hcar, hwh, htos_o, httl_o, hpr_o, hsrc_o, hdst_o, hx_o, _, _⟩
-            · left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl ?_)⟩))⟩
-              unfold Expire4NativeSilence; rw [← hMtu, ← hquote_w_8, wire_length]; exact hbig
-            · left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ?_)⟩))⟩
-              exact routed_no_orderedExpire4ReplyOk_of_all_none hHost hR4Eq hR6Eq hinv_eff noStale hsrc_bv (hall_none hnh_none)
-            · left; refine ⟨rfl, Or.inr (Or.inr (Or.inl ?_))⟩
-              dsimp only at hfull; have hlen_o := hinv.owed.frames_len; rw [hinv.ringFrozen, hlen_o]; omega
-            · right
-              have hlen_lt : q.owed.length < q.ring := by
-                have hlen1 : (q.owed ++ [f]).length = h1.icmp.len.val := hsp.inv.owed.frames_len
-                have h3 : h1.icmp.len.val ≤ h1.icmp.count.val := hsp.inv.owed.len_le
-                have hcnt : h1.icmp.count.val = s.host.icmp.count.val := congrArg UScalar.val hsp.icmp_count_eq
-                simp only [List.length_append, List.length_singleton] at hlen1; rw [hinv.ringFrozen, ← hcnt]; omega
-              have hflen_le_mtu : f.bytes.length ≤ c.mtu.val := (hsp.inv.owedWire f (by simp)).1
-              exact ⟨z, hz, hr_nab, hlen_lt, by rw [hHost]; exact hloc_dst_t,
-                routed_orderedExpire4ReplyOk_of_queued_te hHost hMtu hR4Eq hR6Eq hinv_eff noStale hloc_f hloc_d haddr_z
-                  htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
-                  hno_icmp_err hquote_w_8 hord hhop hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o
-                  hsrc_o hdst_o hx_o⟩
-          exact ⟨h1, r1, owe, .orderedExpire4 eff.val k owe, {
+        have finish {from_ : U32} {hop : Option U32} {h1 : StackHost R MB} {owe : List StackBoundary.Frame}
+            {ev : IpNativeRoutedEv}
+            (hsp : NativeV4IcmpSendHopPost c e4 e6 r4 r6 g4 g6 se q from_ srcU (.V4TimeExceeded 1#u8) quote
+              (.timeExceeded 1 (wire quote.val)) hop h1 owe)
+            (hto : v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1)
+            (hstep_ev : IpNativeRoutedStep c₀ st ev { st with q := { q with owed := q.owed ++ owe, reasm := qr' } })
+            (silent : ipNativeRoutedBelow c₀ ev = [] ∧ ipNativeRoutedAbove c₀ ev = [] ∧
+              ipNativeRoutedUp c₀ ev = [] ∧ ipNativeRoutedDown c₀ ev = [] ∧ ipNativeRoutedTime c₀ ev = some eff.val)
+            (hops : ∀ f ∈ owe, ∃ address router,
+              FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) router none) address) st.q.paths
+                (Whole.key4 f.bytes) f.nextHop ∧
+              (address = {} ∨ st.Taking c₀ eff address none) ∧
+              ∀ gw, router = some gw → ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst eff.val (some gw.bv)) :
+            ∃ h1' r1' owe' ev', RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev' :=
+          ⟨h1, r1, owe, ev, {
             run := by rw [hend_body]; simp only [show (b1 && (sl.head > 0#usize)) = true by simp [hgath, b1, hhd_pos], ↓reduceIte, hto, bind_ok]
-            step := hstep_ev, silent := ⟨rfl, rfl, rfl, rfl, rfl⟩
+            step := hstep_ev, silent := silent, hops := hops
             inv := hmk_inv h1 { q with owed := q.owed ++ owe } hsp.inv rfl
             count := hfree_post.count_eq, data_max := hfree_post.data_max_eq, holding := hfree_post.holding_eq
             now_eq := hsp.now_eq, limit_last := congrArg icmp.Limit.last hsp.limit_eq
@@ -519,6 +518,107 @@ theorem ipNativeRoutedInv_end_slot4_ordered
             icmp_count := hsp.icmp_count_eq, icmp_len := hsp.icmp_len_le
             owe_size := fun f hf => Nat.le_trans (hsp.owe_size f hf) (by omega)
             slots_free := hslices }⟩
+        obtain ⟨h1, htail_run, mkSent⟩ : ∃ h1,
+            (do
+              let f0 ← v4.source_for_error4 (ipMem R MB) { s.host with now := eff } dstU srcU
+              v4.send (ipMem R MB) { s.host with now := eff } (f0, srcU) (.V4TimeExceeded 1#u8) quote) = ok h1 ∧
+            ((v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
+                icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false) →
+              v4.timed_out (ipMem R MB) { s.host with now := eff } s.reasm atIdx eff = ok h1 →
+              ∃ h1' r1' owe' ev', RoutedEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1' r1' owe' ev') := by
+          cases named : address.v4 with
+          | none =>
+            rw [hplain named] at haddr_w hloc_w
+            have haddr_z : Addressed4 (hostOf c576 e4 e6 g4 g6) z.invoking .unicast := haddr_w
+            have hloc_d : IsLocal4 e4 dstU := by
+              rw [hdst_inv_u, local4_hostOf_iff] at hloc_w; exact hloc_w
+            obtain ⟨from_, hfrom, hloc_f, hall_none⟩ := native_v4_source_for_error4_ordered_routed hinv_eff dstU srcU hloc_d
+            obtain ⟨sel, _, hord, lookup⟩ := ipNativeRouted_next_hop4_at_ordered_lookup hinv_eff from_ srcU 0#u8 eff
+              (own_source4_of_held hinv_eff.addr4 hloc_f)
+            obtain ⟨h1, owe, hsp⟩ := native_v4_icmp_send_hop (s := se) hinv_eff from_ srcU (.V4TimeExceeded 1#u8) quote
+              (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by omega) lookup
+            refine ⟨h1, by rw [hfrom, bind_ok]; exact hsp.run, fun hno_icmp_err hto =>
+              finish (ev := .orderedExpire4 eff.val k owe) hsp hto ?_ ⟨rfl, rfl, rfl, rfl, rfl⟩ ?_⟩
+            · refine ⟨r_ent, hmem, hk_v4, hexp_c0, hunf, ?_, by simp [q, qr', hheld_eq]⟩
+              rcases hsp.outcome with ⟨rfl, hbig | hnh_none | hfull⟩ |
+                ⟨nh, f, out, rfl, hhop, hfnh, hflen, hftos, hcar, hwh, htos_o, httl_o, hpr_o, hsrc_o, hdst_o, hx_o, _, _⟩
+              · left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inl ?_)⟩))⟩
+                unfold Expire4NativeSilence; rw [← hMtu, ← hquote_w_8, wire_length]; exact hbig
+              · left; refine ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inr (Or.inr ?_)⟩))⟩
+                exact routed_no_orderedExpire4ReplyOk_of_all_none hHost hR4Eq hR6Eq hinv_eff noStale hsrc_bv (hall_none hnh_none)
+              · left; refine ⟨rfl, Or.inr (Or.inr (Or.inl ?_))⟩
+                change s.host.icmp.len.val = s.host.icmp.count.val at hfull; have hlen_o := hinv.owed.frames_len; rw [hinv.ringFrozen, hlen_o]; omega
+              · right
+                have hlen_lt : q.owed.length < q.ring := by
+                  have hlen1 : (q.owed ++ [f]).length = h1.icmp.len.val := hsp.inv.owed.frames_len
+                  have h3 : h1.icmp.len.val ≤ h1.icmp.count.val := hsp.inv.owed.len_le
+                  have hcnt : h1.icmp.count.val = s.host.icmp.count.val := congrArg UScalar.val hsp.icmp_count_eq
+                  simp only [List.length_append, List.length_singleton] at hlen1; rw [hinv.ringFrozen, ← hcnt]; omega
+                have hflen_le_mtu : f.bytes.length ≤ c.mtu.val := (hsp.inv.owedWire f (by simp)).1
+                exact ⟨z, hz, hr_nab, hlen_lt, by rw [hHost, hdst_hdr, hdst_inv_u, local4_hostOf_iff]; exact hloc_d,
+                  routed_orderedExpire4ReplyOk_of_queued_te hHost hMtu hR4Eq hR6Eq hinv_eff noStale hloc_f hloc_d haddr_z
+                    htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
+                    hno_icmp_err hquote_w_8 hord hhop hfnh hftos hflen_le_mtu hcar hwh htos_o httl_o hpr_o
+                    hsrc_o hdst_o hx_o⟩
+            · intro f member
+              rcases hsp.outcome with ⟨rfl, _⟩ | ⟨nh, f, out, rfl, hhop, hfnh, _, _, hcar, _, htos_o, _, _, hsrc_o, hdst_o, _⟩
+              · cases member
+              · obtain rfl := List.mem_singleton.mp member
+                refine ⟨{}, sel, ?_, .inl rfl, fun gw chosen => ⟨srcU.bv, by
+                  have longest := hord.toLongestPrefixRoute4; rw [chosen] at longest; exact longest⟩⟩
+                have hkey : Whole.key4 f.bytes = ⟨false, natBytes 4 from_.val, natBytes 4 srcU.val, (0#u8 : U8).val⟩ := by
+                  rw [key4_of_carries4 hcar]; unfold Whole.key4Datagram
+                  rw [hsrc_o, hdst_o, htos_o]; rfl
+                rw [hostConfigTaking_none, hkey, hfnh]
+                exact (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed hinv_eff.paths hinv_eff.redirUsable noStale sel
+                  (fun none_ => by
+                    cases sel with
+                    | none => rfl
+                    | some _ =>
+                      have longest := hord.toLongestPrefixRoute4
+                      rw [none_] at longest; obtain ⟨_, inside, _⟩ := longest; cases inside) _ _ _ _).mpr ⟨nh, hhop, rfl⟩
+          | some d =>
+            obtain ⟨is, _, free, _⟩ := takenFor4_named.2.2 d named
+            obtain rfl : d = dstU := is.trans (UScalar.eq_of_val_eq (congrArg BitVec.toNat hdst_bv))
+            obtain ⟨reads, config, held_, listed⟩ := hinv_eff.reading
+            obtain ⟨from_, hfrom, which⟩ := reads.source_for_error4_run dstU srcU
+            have which_ : from_ = dstU ∨ IsLocal4 e4 from_ := by
+              refine which.imp id fun holds => ?_
+              rw [IpAdmissionView.holds4, held_, List.any_eq_true] at holds
+              obtain ⟨cidr, inside, same⟩ := holds
+              exact ⟨cidr, inside, congrArg UScalar.val (of_decide_eq_true same)⟩
+            have hfar : (hostOf c e4 e6 g4 g6).local4 (destination4 z.header) = false := by
+              rw [hdst_hdr, hdst_inv_u, Bool.eq_false_iff, ne_eq, local4_hostOf_iff]
+              rintro ⟨cidr, inside, value⟩
+              rw [IpAdmissionView.holds4, held_, List.any_eq_false] at free
+              exact free cidr inside (decide_eq_true (UScalar.eq_of_val_eq value))
+            obtain ⟨h1, owe, hsp⟩ := native_v4_icmp_send_hop (s := se) hinv_eff from_ srcU (.V4TimeExceeded 1#u8) quote
+              (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by omega) (reads.next_hop4_run from_ srcU 0#u8 eff)
+            refine ⟨h1, by rw [hfrom, bind_ok]; exact hsp.run, fun hno_icmp_err hto => ?_⟩
+            rcases hsp.outcome with ⟨rfl, _⟩ |
+              ⟨nh, f, out, rfl, hhop, hfnh, hflen, hftos, hcar, hwh, htos_o, httl_o, hpr_o, hsrc_o, hdst_o, hx_o, _, _⟩
+            · exact finish hsp hto (ev := .orderedExpire4 eff.val k [])
+                ⟨r_ent, hmem, hk_v4, hexp_c0, hunf,
+                  Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr ⟨z, hz, Or.inl (by rw [hHost]; exact hfar)⟩))⟩,
+                  by simp [q, qr', hheld_eq]⟩ ⟨rfl, rfl, rfl, rfl, rfl⟩ (fun _ h => nomatch h)
+            · have hflen_le_mtu : f.bytes.length ≤ c.mtu.val := (hsp.inv.owedWire f (by simp)).1
+              obtain ⟨step, first⟩ := expire4_taken_step (s := se) hHost hAny hA4 hR4Eq hinv_eff noStale named haddr_w hmem hk_v4
+                hexp_rfc hunf hz hr_nab htrust hfo0 hmf1 hlg_f hdst_hdr hsrc_inv_u hdst_inv_u hsrc_bv hdst_bv hs24_nz
+                hno_icmp_err hquote_w_8 which_ hhop hfnh hflen_le_mtu hcar hwh htos_o httl_o hpr_o hsrc_o hdst_o hx_o
+              obtain ⟨below, above, up, down, time⟩ := arrivalEv4_reads (c₀ := c₀) (.expireReasm4 eff.val k [f]) eff address
+                (selectRoute4 r4 srcU eff)
+              refine finish hsp hto (ev := arrivalEv4 (.expireReasm4 eff.val k [f]) eff address (selectRoute4 r4 srcU eff)) ?_
+                ⟨below.trans rfl, above.trans rfl, up.trans rfl, down.trans rfl, time.trans rfl⟩ ?_
+              · rw [hheld_eq] at step; exact step
+              · intro f' member
+                obtain rfl := List.mem_singleton.mp member
+                refine ⟨address, selectRoute4 r4 srcU eff, first, .inr (takenFor4_taking (s := se) hinv_eff hHost hAny hA4 hR4Eq
+                  none (fun _ no => by cases no)), fun gw chosen => ⟨srcU.bv, ?_⟩⟩
+                have longest := selectRoute4_longest_prefix s.host.routes4.to_slice s.host.routes4_len srcU eff
+                have listed_ : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
+                  simpa [liveRoutes4] using hinv.routes4Take
+                rw [listed_, chosen] at longest
+                exact longest
         have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
         by_cases hicmp : sl.key.protocol = 1#u8
         · obtain ⟨s6, hs6, hs6v, hs6l⟩ := ok_of_spec
@@ -599,7 +699,7 @@ theorem ipNativeRoutedInv_end_slot4_ordered
       last6_eq := rfl, last6_until_eq := rfl, pmtu6_eq := rfl, has_pmtu6_eq := rfl
       path_mtu_entries_eq := rfl, payload_max_eq := rfl, config_eq := rfl, redir_eq := rfl
       icmp_count := rfl, icmp_len := by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega
-      owe_size := fun _ h => (nomatch h), slots_free := hslices }⟩
+      owe_size := fun _ h => (nomatch h), hops := fun _ h => (nomatch h), slots_free := hslices }⟩
 
 /-- Exact projection of `RoutedEndSlot4Post` to `.evolved (.configuredExpire4 ...)`
 whenever `Routes4NoBcastTie e4 r4` holds. -/

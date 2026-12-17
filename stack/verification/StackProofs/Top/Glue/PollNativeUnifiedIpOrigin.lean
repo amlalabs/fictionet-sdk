@@ -22,7 +22,7 @@ private theorem routed_step_reasm_entry
   | orderedExpire4 now k owe =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := step
     exact fun _ held => Or.inl (List.mem_filter.mp held).1
-  | routedRedirect4 now k p link act sg =>
+  | routedRedirect4 now k =>
     cases k with
     | none =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := step

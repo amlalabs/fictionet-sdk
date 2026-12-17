@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Held
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Expire
 import IpLayer.Lemmas.V4.Reasm.V4Reassembled
@@ -147,7 +148,8 @@ theorem v4_reassembled_evolved
     (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
     (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
     (hreasm_body : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
-      (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val))) :
+      (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val)))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ a s', V4ReassembledEvolvedPost c e4 e6 r4 r6 g4 g6 s q now t atIdx k a s' := by
   let mem := StackEffect.Tx.ipMem R MB
   let sl := ss.val[atIdx.val]'hvl
@@ -239,8 +241,8 @@ theorem v4_reassembled_evolved
   let r_mut := backU unit1
   obtain ⟨hwf_m, hslots_m, hcnt_m, hdm_m, hhold_m, _, hunit_m, bs_m, hbs_m, hbs_ml, _, hother_m⟩ :=
     hmut_post.write_back unit1 hrejoin.length_eq
-  obtain ⟨ou, hheld_op, hheld_post⟩ := v4_held_spec mem c e4 e6 g4 g6 s.host hinv.cfgEq hinv.cfgOk hinv.anyIpOff
-    s4 hs4 hs4le hs4eq hinv.groups4Len hinv.groups4Take sl.cast unit1 hrejoin.whole
+  obtain ⟨ou, hheld_op, hheld_post⟩ := v4_held_none_taken hinv.cfgOk hinv.cfgEq hinv.routes4Take plain4
+    hinv.addr4 hinv.addr6 hinv.groups4Len hinv.groups4Take sl.cast unit1 hrejoin.whole
   have hprefix := IpEffect.reassembled_eq mem s now atIdx hslot hmut_post.ok_eq hb1 hecn_op hrejoin.run
     (r_mut := r_mut) rfl hunit_m hheld_op
   have hother_match : ∀ ss1 bs1,
@@ -395,8 +397,8 @@ theorem v4_reassembled_evolved
       by_cases hp1 : h1.protocol = 1#u8
       · have hp1v : v4Protocol (wire unit1.val) = 1 := by rw [← hpr1, hp1]; rfl
         obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-          (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-            hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq])
+          (addressed4_none_taken mem rfl hinv.cfgOk s.host rfl hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+        hinv.groups4Len hinv.groups4Take
             h1.source h1.destination sl.cast)
         have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire unit1.val) hwf1.1
           h1.source h1.destination hsrc1 hdst1 sl.cast
@@ -489,7 +491,7 @@ theorem v4_reassembled_evolved
                 change (options4 (wire unit1.val)).any sourceRoute = false
                 rw [hrejoin.options_eq, hunit_app, options4_header_append _ _ (by omega) headerLen]
                 exact headerAllowed
-              obtain ⟨h', hecho_post⟩ := v4_echo_evolved hinv_drop hns h1 { identifier := idU, sequence := sqU } unit1
+              obtain ⟨h', hecho_post⟩ := v4_echo_evolved (plain4 := plain4) hinv_drop hns h1 { identifier := idU, sequence := sqU } unit1
                 (wire unit1.val) rfl hwf1 hrejoin.whole hclean1 hsr_ok hp1v (castOf sl.cast) haddr1 hloc_d
                 hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
               have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
@@ -554,7 +556,7 @@ theorem v4_reassembled_evolved
               by_cases hk5 : kind = 5#u8
               · have ht5 : byteAt (payload4 (wire unit1.val)) 0 = 5 := by rw [hbt0, hk5]; rfl
                 obtain ⟨h', act, st', owed', sg4, hred⟩ :=
-                  v4_handle_redirect_evolved hinv_drop hns hstage1
+                  v4_handle_redirect_evolved (plain4 := plain4) hinv_drop hns hstage1
                     (wire unit1.val) hwf1 hrejoin.whole hclean1 hp1v (castOf sl.cast) haddr1
                     d_m hdm hdm_pay h1.source hsrc1 msg hmsg_w h8m hcv ht5 t
                 have hrun_red : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by

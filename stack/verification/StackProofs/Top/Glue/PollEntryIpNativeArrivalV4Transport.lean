@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
 import StackProofs.Top.Glue.PollEntryIpNativeRefusedV4LowMtu
 
@@ -33,7 +34,8 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (low : c₀.mtu.val < 576)
     (addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
-    (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1) :
+    (whole : Whole4 (wire p.val)) (transport : v4Protocol (wire p.val) ≠ 1)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
   cases parsed with
@@ -47,9 +49,8 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
     obtain ⟨wellFormed, clean, _, _, head, total, tos, _, _, more, offset, _, protocol, src, dst⟩ :=
       info.1
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576 s.host
-        addresses read bound same atSt.inv.groups4Len atSt.inv.groups4Take
-        (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff) (by rw [atSt.inv.cfgEq])
+      (addressed4_none_taken (ipMem R MB) rfl cfg576 s.host rfl atSt.inv.cfgEq atSt.inv.routes4Take plain4 atSt.inv.addr4 atSt.inv.addr6
+        atSt.inv.groups4Len atSt.inv.groups4Take
         header.source header.destination link)
     have castSpec := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576
       (wire p.val) wellFormed.1 header.source header.destination src dst link
@@ -156,7 +157,7 @@ theorem ipNativeEvolvedAt_arrive_v4_transport_of_lt_576
     intro result sameUp why back
     have same : up = result := by injection sameUp
     subst result
-    exact ipNativeEvolvedRel_refused_v4_of_lt_576 now up arrived low
+    exact ipNativeEvolvedRel_refused_v4_of_lt_576 (plain4 := plain4) now up arrived low
       (fun _ _ eq => by
         change fictionet_interface_datagrams.Up.Upward (.Transport header.protocol dg) = _ at eq
         injection eq with transportEq

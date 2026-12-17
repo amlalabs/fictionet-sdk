@@ -169,7 +169,8 @@ theorem v4_deliver_evolved
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
     (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
     (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination)
-    (hmc : cast = .Multicast ↔ V4MulticastArrival c e4 e6 g4 g6 link p h) :
+    (hmc : cast = .Multicast ↔ V4MulticastArrival c e4 e6 g4 g6 link p h)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ a h', V4DeliverEvolvedPost c e4 e6 r4 r6 g4 g6 s q now t link p h cast a h' := by
   let mem := StackEffect.Tx.ipMem R MB
   have allowed := taken_source_route_allowed hot
@@ -380,7 +381,7 @@ theorem v4_deliver_evolved
               change effx.val = max (min now.val (U64.max - 1)) hx.now.val at heffx; omega
             have hnsx1 : r4 = [] ∨ NoStaleRoute4 (redirOf hx1) qx.paths := by
               rw [hredx1, hredx, hqx]; exact hns
-            obtain ⟨h', hecho_post⟩ := v4_echo_evolved hinvx1 hnsx1 h { identifier := idU, sequence := sqU } p
+            obtain ⟨h', hecho_post⟩ := v4_echo_evolved (plain4 := plain4) hinvx1 hnsx1 h { identifier := idU, sequence := sqU } p
               (wire p.val) rfl hwf hwh hclean allowed hp1v (castOf link) haddr hloc_d
               hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
             rcases hecho_post.outcome with ⟨hpos, _⟩ | ⟨act, owe, sg4, hrok, hans, hinv'⟩
@@ -498,7 +499,7 @@ theorem v4_deliver_evolved
             have hnsx1 : r4 = [] ∨ NoStaleRoute4 (redirOf hx1) qx.paths := by rw [hredx1, hredx, hqx]; exact hns
             have hqx_owed_nil : qx.owed = [] := List.eq_nil_of_length_eq_zero (by rw [hinvx1.owed.frames_len, hicmpx1]; exact hlenx)
             obtain ⟨h', act, st', owed', sg4, hred⟩ :=
-              v4_handle_redirect_evolved hinvx1 hnsx1 (Or.inr (Or.inl hqx_owed_nil))
+              v4_handle_redirect_evolved (plain4 := plain4) hinvx1 hnsx1 (Or.inr (Or.inl hqx_owed_nil))
                 (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d_m hdm hdm_pay h.source hsrc msg hmsg_w h8m hcv ht5 t
             exact ⟨h', sg4, .icmp4 t (wire p.val) (castOf link) .none act [], { qx with paths := st', owed := owed' },
               by dsimp only [redirK]; rw [htick_assoc hx _, hts, bind_tc_ok, hred.run, bind_ok],

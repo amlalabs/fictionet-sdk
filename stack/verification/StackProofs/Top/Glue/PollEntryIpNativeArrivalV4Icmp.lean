@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtu
 import StackProofs.Top.Glue.PollEntryIpNativeRefusedV4LowMtu
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
@@ -375,7 +376,8 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     (quiet : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
       byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
       ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧
-        (∃ e ∈ e4, e.address.val = v4Dst (wire p.val)) ∧ link ≠ .Broadcast)) :
+        (∃ e ∈ e4, e.address.val = v4Dst (wire p.val)) ∧ link ≠ .Broadcast))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
   cases parsed with
@@ -395,9 +397,8 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     obtain ⟨wellFormed, clean, _, meaning, head, total, _, _, _, more, offset, ttl, protocol, src, dst⟩ :=
       info.1
     obtain ⟨cast, classRun, castEq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576 s.host
-        addresses read bound same atSt.inv.groups4Len atSt.inv.groups4Take
-        (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff) (by rw [atSt.inv.cfgEq])
+      (addressed4_none_taken (ipMem R MB) rfl cfg576 s.host rfl atSt.inv.cfgEq atSt.inv.routes4Take plain4 atSt.inv.addr4 atSt.inv.addr6
+        atSt.inv.groups4Len atSt.inv.groups4Take
         header.source header.destination link)
     have castSpec := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 cfg576
       (wire p.val) wellFormed.1 header.source header.destination src dst link
@@ -509,7 +510,7 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
       · cases hu
       · have sameUp : up = u := by rw [eq] at hu; exact layer.Arrival.Up.inj hu
         subst u
-        exact ipNativeEvolvedRel_refused_v4_of_lt_576 now up arrived low
+        exact ipNativeEvolvedRel_refused_v4_of_lt_576 (plain4 := plain4) now up arrived low
           (fun _ _ transport => by rw [isError] at transport; cases transport)
           ⟨_, isError⟩ why back
 

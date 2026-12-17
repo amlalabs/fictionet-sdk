@@ -166,7 +166,8 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
     (now : U64)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hClean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
-    (hClk : s.host.now.val ≤ callTime now) :
+    (hClk : s.host.now.val ≤ callTime now)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ o s3 st1 st2 E,
       NativePrepareStagesPost c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l st now o s3 st1 st2 E := by
   have hinv := atSt.inv
@@ -436,7 +437,7 @@ theorem ipNativeEvolvedCleanRel_prepare_stages
         · rfl
         · congr 1; exact UScalar.eq_of_val_eq (by have : ¬ h1.now.val < (callNow now).val := hgt; omega)
       by_cases hdue : s.reasm.earliest ≤ callNow now
-      · obtain ⟨s2, st2, es2, hp⟩ := ipNativeEvolvedInv_expire (callNow now)
+      · obtain ⟨s2, st2, es2, hp⟩ := ipNativeEvolvedInv_expire (plain4 := plain4) (callNow now)
           (by rw [same1.settings c₀, hst1_meta.1]; exact atSt.cfgBase) hHost1
           (hst1_meta.2.1.trans atSt.addrs4Eq) (hst1_meta.2.2.1.trans atSt.routes4Eq) (hst1_meta.2.2.2.1.trans atSt.routes6Eq)
           hinv1 hinv6_1 hclean1 hunf1 h1_le hcall_lt

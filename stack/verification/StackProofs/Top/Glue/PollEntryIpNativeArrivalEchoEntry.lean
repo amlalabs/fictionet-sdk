@@ -34,9 +34,10 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
     (echo : byteAt (payload4 (wire p.val)) 0 = 8) (code : byteAt (payload4 (wire p.val)) 1 = 0)
     (waiting : LeftOwed (ipMem R MB) s.host (callNow now) →
-      OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now) :
+      OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
-  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 now p link atSt low addressed whole icmp _ waiting
+  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4) now p link atSt low addressed whole icmp _ waiting
   intro header cast taken info ours
   have localHeader : IsLocal4 e4 header.destination := by unfold IsLocal4; rw [info.destination_eq]; exact localDest
   rw [ours localHeader unicast]

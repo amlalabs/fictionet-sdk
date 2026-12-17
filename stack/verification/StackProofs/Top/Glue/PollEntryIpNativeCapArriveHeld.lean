@@ -71,7 +71,8 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
     (hSixValid : ∀ e ∈ s.host.six.addresses.val.take s.host.six.len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
     (hSixCap : SixCapRel (stackV6Cap s) s.host.six e6 c.gateway6 st.q.six)
-    (hd : V4HeldEvolved c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6)) :
+    (hd : V4HeldEvolved c e4 e6 r4 r6 st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     Machines.Calls.HeldThen (ipTakes R MB) (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀)
       RfcFormIpReading.ipBackUp (IpNativeCapEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now := by
   let mem := ipMem R MB
@@ -83,7 +84,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
   let qRel : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hflt : st.q.reasm.filter (fun e => !decide (e.1 = hd.k)) = st.q.reasm.filter (fun e => decide (e.1 ≠ hd.k)) := by
     congr 1
-  obtain ⟨sRelSh, owe0, hrel_noneSh, hinv_rel0, _, hsame0, _⟩ := v4_held_evolved_release hd now none
+  obtain ⟨sRelSh, owe0, hrel_noneSh, hinv_rel0, _, hsame0, _⟩ := v4_held_evolved_release (plain4 := plain4) hd now none
   obtain ⟨hsRel_hostSh, howe0_nil⟩ := hsame0 (Or.inl rfl)
   obtain ⟨sRel, hrel_none, hSixRel, hLimRel, hShRel⟩ :=
     sixLim_transport_state (f := fun s0 => (ipTakes R MB).HoldsInst.release s0 now none)
@@ -206,7 +207,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
             r.At (r.clock l now) es' ∧ Machines.Calls.OnTime r l es' (r.clock l now) (r.clock l now) := by
         intro pr dg which why' hu_eq habv_eq
         obtain ⟨hw_dg, hcast_dg⟩ := hd.transportEq pr dg hu_eq
-        obtain ⟨sRel2Sh, owe2, hrel_pSh, hinv_rel20, _, _, hrf_step⟩ := v4_held_evolved_release hd now (some (some which))
+        obtain ⟨sRel2Sh, owe2, hrel_pSh, hinv_rel20, _, _, hrf_step⟩ := v4_held_evolved_release (plain4 := plain4) hd now (some (some which))
         obtain ⟨sRel2, hrel_p, hSix2, hLim2, hSh2⟩ :=
           sixLim_transport_state (f := fun s0 => (ipTakes R MB).HoldsInst.release s0 now (some (some which)))
             (fun s0 x lim => ip_release_sixLim mem s0 now (some (some which)) x lim) hrel_pSh
@@ -270,7 +271,7 @@ theorem ipNativeCapEvolvedRel_heldThen_v4
         | Upward up =>
           cases up with
           | Error pr e =>
-            obtain ⟨sRel2Sh, owe2, hrel_snSh, hinv_rel20, _, hsame2, _⟩ := v4_held_evolved_release hd now (some none)
+            obtain ⟨sRel2Sh, owe2, hrel_snSh, hinv_rel20, _, hsame2, _⟩ := v4_held_evolved_release (plain4 := plain4) hd now (some none)
             obtain ⟨hsRel2_hostSh, howe2_nil⟩ := hsame2 (Or.inr rfl)
             obtain ⟨sRel2, hrel_sn, hSix2, hLim2, hSh2⟩ :=
               sixLim_transport_state (f := fun s0 => (ipTakes R MB).HoldsInst.release s0 now (some none))

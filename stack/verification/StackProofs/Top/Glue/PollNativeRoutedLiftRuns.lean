@@ -59,7 +59,7 @@ theorem ipNativeRoutedStep_specInv {st st' : IpEvolvedState} {e : IpNativeRouted
   | orderedExpire4 _ k _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
     exact IpLayerRuns.specInv_remove hinv k rfl rfl
-  | routedRedirect4 _ k _ _ _ _ =>
+  | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact hinv
     | some k0 =>
@@ -97,7 +97,7 @@ theorem ipNativeRoutedStep_settings {st st' : IpEvolvedState} {e : IpNativeRoute
   | evolved ev => exact ipNativeEvolvedStep_settings hs
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | routedRedirect4 _ k _ _ _ _ =>
+  | routedRedirect4 _ k =>
     cases k with
     | none => obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     | some _ =>
@@ -112,7 +112,7 @@ theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativ
   | evolved ev =>
     obtain ⟨a, b, c, d, e, f⟩ := ipNativeEvolvedStep_keeps_settings timed hs
     exact ⟨a, b, c, d, e, f⟩
-  | orderedExpire4 _ _ _ | routedRedirect4 _ _ _ _ _ _ =>
+  | orderedExpire4 _ _ _ | routedRedirect4 =>
     obtain ⟨a, b, c, d, e, f⟩ := ipNativeRoutedStep_settings hs
     exact ⟨a, b, c, d, e, f⟩
 
@@ -155,7 +155,7 @@ private theorem ipNativeRoutedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpN
   | orderedExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := h1; obtain ⟨_, _, _, _, _, _, rfl⟩ := h2
     exact ⟨hgw, he4, hr4, hr6, by simp [hre], by simp [hhe], hsi⟩
-  | routedRedirect4 _ k _ _ _ _ =>
+  | routedRedirect4 _ k =>
     cases k with
     | none =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := h1
@@ -207,7 +207,7 @@ theorem ipNativeRouted_overdue_mono {st st' : IpEvolvedState} {e : IpNativeRoute
     obtain ⟨k0, r0, hmem, hnfin, hlt⟩ := hov
     exact ⟨k0, r0, (List.mem_filter.mp hmem).1, hnfin, by
       rw [IpEvolvedState.timeout_eq] at hlt ⊢; exact hlt⟩
-  | routedRedirect4 _ k _ _ _ _ =>
+  | routedRedirect4 _ k =>
     cases k with
     | none =>
       obtain ⟨_, _, _, _, _, _, _, _, _, _, rfl⟩ := hs
@@ -449,7 +449,7 @@ theorem ipNativeRouted_step_keeps_entry {st st' : IpEvolvedState} {e : IpNativeR
   | orderedExpire4 now _ _ =>
     exfalso; have hle := hfrom now rfl
     exact hnot now rfl ⟨k, r, hmem, hun, by rw [IpEvolvedState.timeout_eq]; omega⟩
-  | routedRedirect4 now _ _ _ _ _ =>
+  | routedRedirect4 now =>
     exfalso; have hle := hfrom now rfl
     exact hnot now rfl ⟨k, r, hmem, hun, by rw [IpEvolvedState.timeout_eq]; omega⟩
 

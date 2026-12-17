@@ -194,7 +194,8 @@ theorem ipEvolvedRel_refused_v4
       (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (hbu : RfcFormIpReading.ipBackUp why u) :
+    (hbu : RfcFormIpReading.ipBackUp why u)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     let r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
     ∃ s'' es', (IpTakesEvolved R MB).refused s now why = ok s'' ∧
       IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
@@ -236,7 +237,7 @@ theorem ipEvolvedRel_refused_v4
       have hinv_t := atSt.inv.with_now (by rw [heff_val, hclk]; exact le_max_right _ _) (by have := atSt.inv.nowBelowMax; rw [heff_val, hclk]; omega)
       obtain ⟨b0, ver, hempty, hb0, hver, hverv⟩ := ip_refused_version_ev d.packet hpos
       have hver_ne6 : ver ≠ 6#u8 := fun h6 => by have : (6#u8).val = 6 := rfl; rw [h6, this] at hverv; omega
-      obtain ⟨h', owe, href⟩ := v4_refused_evolved hinv_t eff d.link d.packet .Protocol
+      obtain ⟨h', owe, href⟩ := v4_refused_evolved (plain4 := plain4) hinv_t eff d.link d.packet .Protocol
       have hrf_full := ip_refused_step_ev s now eff _ h' (.Neither (.Upward (.Transport pr d))) d .Protocol b0 ver rfl htp.run hempty hb0 hver
         (by simp only [hver_ne6, ↓reduceIte, href.run])
       let ev' : Whole.Ev := .handBack4 (r.clock l now) (wire d.packet.val) (castOf d.link) .noTransport owe
@@ -266,7 +267,7 @@ theorem ipEvolvedRel_refused_v4
     have hinv_t := atSt.inv.with_now (by rw [heff_val, hclk]; exact le_max_right _ _) (by have := atSt.inv.nowBelowMax; rw [heff_val, hclk]; omega)
     obtain ⟨b0, ver, hempty, hb0, hver, hverv⟩ := ip_refused_version_ev d.packet hpos
     have hver_ne6 : ver ≠ 6#u8 := fun h6 => by have : (6#u8).val = 6 := rfl; rw [h6, this] at hverv; omega
-    obtain ⟨h', owe, href⟩ := v4_refused_evolved hinv_t eff d.link d.packet .Port
+    obtain ⟨h', owe, href⟩ := v4_refused_evolved (plain4 := plain4) hinv_t eff d.link d.packet .Port
     have hrf_full := ip_refused_step_ev s now eff _ h' (.Refused ⟨d⟩) d .Port b0 ver rfl htp.run hempty hb0 hver
       (by simp only [hver_ne6, ↓reduceIte, href.run])
     let ev' : Whole.Ev := .handBack4 (r.clock l now) (wire d.packet.val) (castOf d.link) .noPort owe

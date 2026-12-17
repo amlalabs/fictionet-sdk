@@ -142,7 +142,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
   have hunf := atSt.unfinished
   have hInvSh : IpEvolvedInv c e4 e6 [] [] st.groups4 st.groups6 (withShadowSix s e6) (withShadowQSix st.q s.host.six e6) :=
     atSt.inv.shadowInv.toEvolved (Or.inl h576c)
-  obtain ⟨a, sSh', harr4⟩ := v4_arrive_evolved hInvSh atSt.v6_entries hunf hmtu0
+  obtain ⟨a, sSh', harr4⟩ := v4_arrive_evolved (plain4 := (.inr rfl)) hInvSh atSt.v6_entries hunf hmtu0
     (Or.inl rfl) (Or.inl rfl) (routes4NoBcastTie_nil e4) (callNow now) t ht ht_lt link p
   obtain ⟨s', hv4Real, hSix', hLim', hShEq'⟩ :=
     sixLim_transport (f := fun s0 => v4.arrive mem s0 (callNow now) link p)
@@ -204,7 +204,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
       refine ⟨es', (fun _ => by rw [hs'_eq]; exact ⟨c, e4, e6, [], [], st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), fun x hx why hbu => ?_⟩
       injection hx with hx; subst hx
       rw [hs'_eq]
-      obtain ⟨s'', es2, hrf, _, hrel', hAt2, hOn2⟩ := ipNativeCapEvolvedRel_refused_v4 now h576 u atSt' htr herr_now hupward why hbu
+      obtain ⟨s'', es2, hrf, _, hrel', hAt2, hOn2⟩ := ipNativeCapEvolvedRel_refused_v4 (plain4 := (.inr rfl)) now h576 u atSt' htr herr_now hupward why hbu
       exact ⟨s'', es2, hrf, hrel', hAt2, hOn2⟩
   · -- Case 2: Fragment handled by `v4_fragment_evolved`
     left
@@ -431,7 +431,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         have hhcQ1 : ({ st0 with q := q1 } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := atSt.hostConfig_eq
         exact .snoc (hrunInit1 : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ (pre ++ [.normal ev1])) { st0 with q := q1 })
           ⟨qRel, (Whole.hostStep_iff hnrC).2 (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhcQ1]; exact hstepC), rfl⟩
-      obtain ⟨_, _, _, hinvRel0, _, hsame0, _⟩ := v4_held_evolved_release hhd now none
+      obtain ⟨_, _, _, hinvRel0, _, hsame0, _⟩ := v4_held_evolved_release (plain4 := (.inr rfl)) hhd now none
       have howedRel : ∀ f ∈ qRel.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := fun f hf => by
         rw [← hmtu0]; exact hinvRel0.owedWire f (by simpa [(hsame0 (Or.inl rfl)).2] using hf)
       have hAtEvD : r.At t [evD] := fun x hx tx htx => by
@@ -453,7 +453,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
           cases q1Sh; simp only [q1, withShadowQSix, hSix']; simp only [Whole.State.mk.injEq, true_and]; exact hq1ShEq.symm
         rw [hShEq', hEqQ]; exact hhd
       refine ⟨pre ++ [.normal ev1], (fun h0 => absurd rfl h0), hAt1, hOn1, fun _ => ?_, (fun _ h0 => by cases h0)⟩
-      exact ipNativeCapEvolvedRel_heldThen_v4 (st := { st0 with q := q1 }) now h576
+      exact ipNativeCapEvolvedRel_heldThen_v4 (plain4 := (.inr rfl)) (st := { st0 with q := q1 }) now h576
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
         hrun1 hinv6_q1 hkept1 hnow1 (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _)
         (by rw [hSix']; exact atSt.inv.sixLen) (by rw [hSix']; exact atSt.inv.sixValid)
@@ -617,7 +617,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
             rw [hs'NowEq, h1]; have := callNow_val now; omega
         refine ⟨es', (fun _ => ⟨c, e4, e6, [], [], st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), fun x hx why hbu => ?_⟩
         injection hx with hx; subst hx
-        obtain ⟨s'', es2, hrf, _, hrel', hAt2, hOn2⟩ := ipNativeCapEvolvedRel_refused_v4 now h576 u atSt'
+        obtain ⟨s'', es2, hrf, _, hrel', hAt2, hOn2⟩ := ipNativeCapEvolvedRel_refused_v4 (plain4 := (.inr rfl)) now h576 u atSt'
           (fun pr d hu => ⟨by have := (htr pr d hu).1; omega, (htr pr d hu).2⟩) herr_now hupward why hbu
         exact ⟨s'', es2, hrf, hrel', hAt2, hOn2⟩
     · -- Subcase 3b: Control-only bailout (`V4DeliverLeftOwedEvolved`)
@@ -648,7 +648,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrunPre hInvCap0 hinv6_0 hkeptOff
         (le_of_eq hnow_aged.1.symm) hAtPre hsync0
       exact ⟨hl.arrival_done,
-        cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0
+        cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved (plain4 := (.inr rfl)) hInvSh atSt.v6_entries hunf hmtu0
           (Or.inl rfl) (routes4NoBcastTie_nil e4) now (Or.inl ⟨rfl, rfl⟩) hl.left_owed),
         es', controlOnly_of_capAt atSt' hl.icmp_protocol, ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩
 

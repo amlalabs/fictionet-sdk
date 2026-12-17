@@ -74,7 +74,8 @@ theorem ipEvolvedRel_heldThen_v4
     (hkept : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h)
     (hnow_eq : s.host.now.val = (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l)
     (hnow_ge : min now.val (U64.max - 1) ≤ s.host.now.val)
-    (hd : V4HeldEvolved c e4 e6 r4 r6 st.groups4 st.groups6 s st.q) :
+    (hd : V4HeldEvolved c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     Machines.Calls.HeldThen (IpTakesEvolved R MB) (ipEvolvedRfc c₀ e4₀ g4 g6 six₀)
       RfcFormIpReading.ipBackUp (IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) s l h now := by
   set r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -83,12 +84,12 @@ theorem ipEvolvedRel_heldThen_v4
   have hclk_eq : r.clock l now = s.host.now.val := by
     simp only [Machines.Rfc.clock, Machines.callTime, r, ← hnow_eq]; omega
   have hhc : st.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    obtain ⟨s0, _, _, hinv0, _, _, _⟩ := v4_held_evolved_release hd now none
+    obtain ⟨s0, _, _, hinv0, _, _, _⟩ := v4_held_evolved_release (plain4 := plain4) hd now none
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts; rw [haddrs4]; exact hostsOfConfig_now hcfgBase hinv0.six
   let qRel : Whole.State := { st.q with reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
   have hflt : st.q.reasm.filter (fun e => !decide (e.1 = hd.k)) = st.q.reasm.filter (fun e => decide (e.1 ≠ hd.k)) := by
     congr 1
-  obtain ⟨sRel, owe0, hrel_none, hinv_rel0, _, hsame0, _⟩ := v4_held_evolved_release hd now none
+  obtain ⟨sRel, owe0, hrel_none, hinv_rel0, _, hsame0, _⟩ := v4_held_evolved_release (plain4 := plain4) hd now none
   obtain ⟨hsRel_host, howe0_nil⟩ := hsame0 (Or.inl rfl)
   have hinv_rel : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel qRel := by simpa [howe0_nil, hflt] using hinv_rel0
   have hinv6_rel : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) qRel.reasm :=
@@ -184,7 +185,7 @@ theorem ipEvolvedRel_heldThen_v4
         | Upward up =>
           cases up with
           | Error pr e =>
-            obtain ⟨sRel2, owe2, hrel_sn, hinv_rel20, _, hsame2, _⟩ := v4_held_evolved_release hd now (some none)
+            obtain ⟨sRel2, owe2, hrel_sn, hinv_rel20, _, hsame2, _⟩ := v4_held_evolved_release (plain4 := plain4) hd now (some none)
             obtain ⟨hsRel2_host, howe2_nil⟩ := hsame2 (Or.inr rfl)
             have hinv_rel2 : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel2 qRel := by simpa [howe2_nil, hflt] using hinv_rel20
             let evE : IpEvolvedEv := .normal (.errorBack pr.val (RfcFormIpReading.ipErrorOf e))
@@ -218,7 +219,7 @@ theorem ipEvolvedRel_heldThen_v4
               by rw [hu] at atSt'; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
           | Transport pr dg =>
             obtain ⟨hw_dg, hcast_dg⟩ := hd.transportEq pr dg hu
-            obtain ⟨sRel2, owe2, hrel_p, hinv_rel20, _, _, hrf_step⟩ := v4_held_evolved_release hd now (some (some .Protocol))
+            obtain ⟨sRel2, owe2, hrel_p, hinv_rel20, _, _, hrf_step⟩ := v4_held_evolved_release (plain4 := plain4) hd now (some (some .Protocol))
             have hinv_rel2 : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel2 { qRel with owed := qRel.owed ++ owe2 } := by
               simpa [qRel, hflt] using hinv_rel20
             obtain ⟨hnow_rel2, hstep2⟩ := hrf_step .Protocol rfl
@@ -256,7 +257,7 @@ theorem ipEvolvedRel_heldThen_v4
             exact ⟨some .Protocol, ip_held_refused_proto s pr dg, sRel2, es', hrel_p,
               by rw [hu] at atSt'; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
       · obtain ⟨hw_dg, hcast_dg⟩ := hd.transportEq pr dg hu_eq
-        obtain ⟨sRel2, owe2, hrel_p, hinv_rel20, _, _, hrf_step⟩ := v4_held_evolved_release hd now (some (some .Port))
+        obtain ⟨sRel2, owe2, hrel_p, hinv_rel20, _, _, hrf_step⟩ := v4_held_evolved_release (plain4 := plain4) hd now (some (some .Port))
         have hinv_rel2 : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 sRel2 { qRel with owed := qRel.owed ++ owe2 } := by
           simpa [qRel, hflt] using hinv_rel20
         obtain ⟨hnow_rel2, hstep2⟩ := hrf_step .Port rfl

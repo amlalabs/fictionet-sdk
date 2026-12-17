@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Frag
 
 /-! Full evolved IPv4 arrival (`v4_arrive_evolved`) directly on `IpEvolvedInv`
@@ -72,7 +73,8 @@ theorem v4_arrive_evolved
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
     (htie : Routes4NoBcastTie e4 r4)
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
-    (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ a s', V4ArriveEvolvedPost c₀ c e4 e6 r4 r6 g4 g6 s q now t link p a s' := by
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -94,8 +96,8 @@ theorem v4_arrive_evolved
   | some h =>
     obtain ⟨hwf, hclean, _, hmean_ex, hhl, htl, htos, hid, _, hmf, hfo, httl, hpr, hsrc, hdst⟩ := htaken.left
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq])
+      (addressed4_none_taken mem rfl hinv.cfgOk s.host rfl hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+        hinv.groups4Len hinv.groups4Take
         h.source h.destination link)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hwf.1 h.source h.destination hsrc hdst link
     rw [← hac_eq] at haddr_iff
@@ -128,7 +130,7 @@ theorem v4_arrive_evolved
           have hmf_f : h.more_fragments = false := hmf.trans hmf0
           have hfo_0 : h.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (hfo.trans hfo0)
           simp [hmf_f, hfo_0] at hfrag
-        obtain ⟨a, s', hfp⟩ := v4_fragment_evolved hinv hinv6 hunf hmtu0 hns hredir4 htie
+        obtain ⟨a, s', hfp⟩ := v4_fragment_evolved (plain4 := plain4) hinv hinv6 hunf hmtu0 hns hredir4 htie
           now t ht ht_lt link p h hot hwf hclean haddr hnwh hhl htl htos hid hfo hmf hpr hsrc hdst
         refine ⟨a, s', {
           run := by
@@ -148,7 +150,7 @@ theorem v4_arrive_evolved
             · rw [h224]; decide
             · exact (hinv.cfgOk.groups4_ok h.destination hmem).1
           exact ⟨h1, hclsD, h2, h3, h4⟩
-        obtain ⟨a, h', hdp⟩ := v4_deliver_evolved hinv hns now t link p h ac hot
+        obtain ⟨a, h', hdp⟩ := v4_deliver_evolved (plain4 := plain4) hinv hns now t link p h ac hot
           hwf hclean hwh hmean_ex hhl htl httl hpr hsrc hdst hac_not hac_acq haddr hours hbc hmc'
         have hlim' : h'.limit.last = s.host.limit.last := by
           obtain ⟨_, _, _, _, hcase⟩ := hdp.outcome

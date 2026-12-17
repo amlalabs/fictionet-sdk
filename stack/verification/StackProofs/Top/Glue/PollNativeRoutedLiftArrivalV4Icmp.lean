@@ -20,11 +20,12 @@ variable {R MB : Usize}
 
 /-- Whole IPv4 ICMP delivery when the message takes neither the Echo Reply
 nor the Redirect handler. This includes malformed messages, discarded Echo
-Requests and quoted errors, with the exact receive step and native clock. -/
-theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
+Requests and quoted errors, with the exact receive step and native clock. The step is that of
+the configured host `cs`, `es`, which accepts the datagram, when the quote reads as it does there. -/
+theorem native_v4_deliver_icmp_quiet
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {s : StackDriven.IpState R MB} {q : Whole.State} {cs : Config} {es : List Cidr4}
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
@@ -33,29 +34,33 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
     (hmean_ex : ∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val))
     (hhl : h.header_len.val = v4HeaderLen (wire p.val))
     (htl : h.total_len.val = v4TotalLength (wire p.val))
-    (httl : h.ttl.val = v4Ttl (wire p.val))
     (hpr : h.protocol.val = v4Protocol (wire p.val))
-    (hsrc : h.source.val = v4Src (wire p.val))
     (hdst : h.destination.val = v4Dst (wire p.val))
     (hcast_ne : cast ≠ .Not) (hcast_acq : cast ≠ .Acquiring)
-    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
-    (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
-    (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination)
-    (hmc : cast = .Multicast ↔ V4MulticastArrival c e4 e6 g4 g6 link p h)
+    (haddr : Addressed4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link))
+    (hbc : cast = .Broadcast ↔ Addressed4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link) ∧ IsBcast4 es h.destination ∧ ¬ IsLocal4 es h.destination)
+    (hmc : cast = .Multicast ↔ V4MulticastArrival cs es e6 g4 g6 link p h)
     (icmp : h.protocol = 1#u8) (time : t = max (callTime now) s.host.now.val)
+    (quoting : 8 ≤ (payload4 (wire p.val)).length → ∀ host1 : StackHost R MB,
+      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } q →
+      v4.quoted (ipMem R MB) host1 h { cast := cast, link := link } p ⦃ r =>
+        match r with
+        | none => ∀ pr, deliveredQuotedProtocol4 ((payload4 (wire p.val)).drop 8) = some pr → pr = 1
+        | some up => ∃ pr spec te,
+            QuotedUp cs es e6 g4 g6 (wire p.val) ((payload4 (wire p.val)).drop 8) up pr spec te ⦄)
     (quiet : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
       byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
       ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧ cast = .Ours)) :
     ∃ a h', ∃ (out : FictionetSpec.Ip.Host.Upward), ∃ (act : Icmp4Action),
       v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (a, h') ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
+      Whole.Step (hostOf cs es e6 g4 g6) ipChoices q (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
       h'.now.val = t ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧
       ((a = .Done ∧ out = .none) ∨
         ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧
           ∃ pr err, u = .Upward (.Error pr err)) := by
   let mem := StackEffect.Tx.ipMem R MB
 
-  have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := ⟨hwf, hwh, haddr, hclean⟩
+  have hacc : Accepted4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link) := ⟨hwf, hwh, haddr, hclean⟩
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hp1 := icmp
@@ -175,7 +180,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
         · simp only [hk50, ↓reduceIte]; rfl
         · simp only [hk50, ↓reduceIte]; exact htick_bind _
   let w := wire p.val
-  let cfg := hostOf c e4 e6 g4 g6
+  let cfg := hostOf cs es e6 g4 g6
   have allowed := taken_source_route_allowed hot
   have receives (out : FictionetSpec.Ip.Host.Upward) (act : Icmp4Action)
       (recv : RecvIcmp4 cfg w (castOf link) out)
@@ -186,7 +191,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
       answer := answer, rerouted := rerouted_refl _ _ _
       state_eq := by cases q; simp [RfcFormIpReading.ipHostChoices] }
   by_cases hbad : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
-  · have hnia : ¬ IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := by
+  · have hnia : ¬ IcmpAccepted4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link) := by
       intro hia; obtain ⟨hcv, h8, _⟩ := hia.2.2 none; unfold control4 at hcv h8; rw [hmsg_wlen] at h8
       have hlt8_f : ¬ (Slice.len msg < 8#usize) := by change ¬ (msg.length < 8); omega
       have hcs0 : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr hcv)
@@ -210,10 +215,10 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
       rw [← hmsg_w, hcode_eq]; unfold byteAt wire
       simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
     obtain ⟨d_m, hdm, hdm_pay⟩ := hmean_ex
-    obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ := specDest_choice c e4 e6 g4 g6 (wire p.val) hwf.1 (castOf link) haddr d_m hdm
+    obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ := specDest_choice cs es e6 g4 g6 (wire p.val) hwf.1 (castOf link) haddr d_m hdm
     by_cases hk8 : kind = 8#u8
     · have ht8 : byteAt (payload4 (wire p.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
-      have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
+      have hri_none : RecvIcmp4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link) .none := by
         refine RecvIcmp4QuotedFields.none_of fun hq => ?_
         have heq4 := hq.error_quote
         rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
@@ -229,7 +234,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
         | Acquiring => exact absurd hcc hcast_acq
         | Broadcast | Multicast => simp [hk8]
         | Ours => have hcne : code ≠ 0#u8 := fun e => hcond8 ⟨e, hcc⟩; simp [hk8, hcne]
-      have hans := answer4_echo_discard c e4 e6 g4 g6 q t link p h cast hdst hcast_ne hcast_acq hbc hmc
+      have hans := answer4_echo_discard cs es e6 g4 g6 q t link p h cast hdst hcast_ne hcast_acq hbc hmc
         code hbt1 h8 d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c ht8 hcond8
       exact ⟨.Done, host1, .none, .discard, hdeliv_ok, receives .none .discard hri_none hans,
         hnow1_max, hinv1, Or.inl ⟨rfl, rfl⟩⟩
@@ -245,17 +250,13 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
           rcases hkerr with rfl | rfl | rfl <;> decide
         have heq4_some : errorQuote4 (icmp4Message (payload4 (wire p.val))) = some ((payload4 (wire p.val)).drop 8) := by
           unfold icmp4Message errorQuote4; rcases htk with h | h | h <;> simp [h]
-        obtain ⟨act, hans⟩ := answer4_of_error_kind c e4 e6 g4 g6 t q.paths (wire p.val) (castOf link)
+        obtain ⟨act, hans⟩ := answer4_of_error_kind cs es e6 g4 g6 t q.paths (wire p.val) (castOf link)
           d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c h8 htk
-        obtain ⟨s4_1, hs4_1, hs4le_1, hs4eq_1⟩ := hinv1.addr4
-        obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
-          (quoted_spec mem { c with mtu := 1280#usize } e4 e6 g4 g6 (hinv.cfgOk.toConfigOkWithMtu1280)
-            host1 s4_1 hs4_1 hs4le_1 hs4eq_1 h
-            { cast := cast, link := link } p (wire p.val) rfl hwf hhl htl httl hsrc hdst
-            h8 hcast_ne haddr hours hbc)
+        obtain ⟨ou, hou, hq_out⟩ := ok_of_spec (quoting h8 host1 hinv1)
+        have hou : v4.quoted mem host1 h { cast := cast, link := link } p = ok ou := hou
         cases ou with
         | none =>
-          have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
+          have hri_none : RecvIcmp4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link) .none := by
             refine RecvIcmp4QuotedFields.none_of fun hq => ?_
             have heq4 := hq.error_quote; have hqp0 := hq.quoted_protocol; have hup0 := hq.upper
             rw [heq4_some, Option.some.injEq] at heq4; rw [← heq4] at hqp0
@@ -270,11 +271,11 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
           receives .none act hri_none hans, hnow1_max, hinv1, Or.inl ⟨rfl, rfl⟩⟩
         | some u =>
           obtain ⟨pr, spec_e, te, hqu⟩ := hq_out
-          have hia : IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) := by
+          have hia : IcmpAccepted4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link) := by
             refine ⟨hacc, hp1v, fun _ => ⟨hcv, h8, Or.inl ⟨?_, ?_⟩⟩⟩
             · change icmpError4 (byteAt (payload4 (wire p.val)) 0) = true; rcases htk with e | e | e <;> simp [icmpError4, e]
             · change byteAt (payload4 (wire p.val)) 0 ≠ 4; omega
-          have hri_err : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)
+          have hri_err : RecvIcmp4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link)
               (.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))) :=
             RecvIcmp4ErrorFields.spec {
               accepted := hia, upper := by simp [hostOf, RfcFormIpReading.ipHostOf, hqu.not_icmp]
@@ -303,14 +304,64 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
         have hne8v : byteAt (payload4 (wire p.val)) 0 ≠ 8 := fun e => hk8 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
         have hne11v : byteAt (payload4 (wire p.val)) 0 ≠ 11 := fun e => hne11 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
         have hne12v : byteAt (payload4 (wire p.val)) 0 ≠ 12 := fun e => hne12 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
-        have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) .none := by
+        have hri_none : RecvIcmp4 (hostOf cs es e6 g4 g6) (wire p.val) (castOf link) .none := by
           refine RecvIcmp4QuotedFields.none_of fun hq => ?_
           have heq4 := hq.error_quote; rw [errorQuote4_icmp4Message_ne _ hne3v hne11v hne12v] at heq4; cases heq4
-        obtain ⟨act, hans⟩ := answer4_of_other_kind c e4 e6 g4 g6 q t link p h8 d_m hdm hdm_pay spec_c hspec_c
+        obtain ⟨act, hans⟩ := answer4_of_other_kind cs es e6 g4 g6 q t link p h8 d_m hdm hdm_pay spec_c hspec_c
           hown_c hdst_c hne3v hne5v hne8v hne11v hne12v
         exact ⟨.Done, host1, .none, act, by
             rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
             rw [hkind_op, bind_ok, hcode_op, bind_ok]; simp only [hk8, ↓reduceIte, hk5, hcond_t],
           receives .none act hri_none hans, hnow1_max, hinv1, Or.inl ⟨rfl, rfl⟩⟩
+
+/-- On the host as it is configured: whole IPv4 ICMP delivery when the message takes neither the Echo Reply
+nor the Redirect handler. This includes malformed messages, discarded Echo
+Requests and quoted errors, with the exact receive step and native clock. -/
+theorem native_v4_deliver_icmp_without_echo_or_redirect_routed
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
+    (hot : v4.taken_ingress p = ok (some h))
+    (hwf : WellFormed4 (wire p.val)) (hclean : Clean4 (wire p.val)) (hwh : Whole4 (wire p.val))
+    (hmean_ex : ∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val))
+    (hhl : h.header_len.val = v4HeaderLen (wire p.val))
+    (htl : h.total_len.val = v4TotalLength (wire p.val))
+    (httl : h.ttl.val = v4Ttl (wire p.val))
+    (hpr : h.protocol.val = v4Protocol (wire p.val))
+    (hsrc : h.source.val = v4Src (wire p.val))
+    (hdst : h.destination.val = v4Dst (wire p.val))
+    (hcast_ne : cast ≠ .Not) (hcast_acq : cast ≠ .Acquiring)
+    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
+    (hbc : cast = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) ∧ IsBcast4 e4 h.destination ∧ ¬ IsLocal4 e4 h.destination)
+    (hmc : cast = .Multicast ↔ V4MulticastArrival c e4 e6 g4 g6 link p h)
+    (icmp : h.protocol = 1#u8) (time : t = max (callTime now) s.host.now.val)
+    (quiet : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
+      byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
+      ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧ cast = .Ours)) :
+    ∃ a h', ∃ (out : FictionetSpec.Ip.Host.Upward), ∃ (act : Icmp4Action),
+      v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (a, h') ∧
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
+      h'.now.val = t ∧ IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q ∧
+      ((a = .Done ∧ out = .none) ∨
+        ∃ u, a = .Up u ∧ ReadUp4 u (.upward out) ∧
+          ∃ pr err, u = .Upward (.Error pr err)) :=
+  native_v4_deliver_icmp_quiet hinv now t link p h cast hot hwf hclean hwh hmean_ex hhl htl hpr hdst
+    hcast_ne hcast_acq haddr hbc hmc icmp time (fun h8 host1 inv1 => by
+      obtain ⟨s4, read, le, eq⟩ := inv1.addr4
+      obtain ⟨ou, run, meaning⟩ := ok_of_spec (quoted_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6
+        (hinv.cfgOk.toConfigOkWithMtu1280) host1 s4 read le eq h { cast := cast, link := link } p (wire p.val) rfl hwf
+        hhl htl httl hsrc hdst h8 hcast_ne haddr hours hbc)
+      rw [run, WP.spec_ok]
+      cases ou with
+      | none => exact meaning
+      | some up =>
+        obtain ⟨pr, spec, te, quoted⟩ := meaning
+        exact ⟨pr, spec, te, quoted.delivered, quoted.not_icmp, quoted.spec_dest, quoted.up_eq, quoted.read⟩) quiet
+
+#print axioms native_v4_deliver_icmp_quiet
 
 end StackGlue.Poll

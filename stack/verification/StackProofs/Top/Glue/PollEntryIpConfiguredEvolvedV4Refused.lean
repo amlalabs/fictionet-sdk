@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Wire
 import IpLayer.Step.V4.Refused
 
@@ -44,7 +45,8 @@ theorem v4_refused_evolved
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused) :
+    (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h' owe, V4RefusedEvolvedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
@@ -77,9 +79,8 @@ theorem v4_refused_evolved
       unfold v4.refused; rw [hot, bind_ok]; dsimp only
       simp only [hicmp_n, hp1, ↓reduceIte, bind_ok, hdslice]; cases why <;> simp [codeU, bind_ok]
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-        (by rw [hinv.cfgEq]) h.source h.destination cast)
+      (addressed4_none_taken (StackEffect.Tx.ipMem R MB) rfl hinv.cfgOk s.host rfl hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+        hinv.groups4Len hinv.groups4Take h.source h.destination cast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hwf.1 h.source h.destination hsrc hdst cast
     rw [← hac_eq] at haddr_iff
     obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ y => y.val = h.source.val / 2 ^ 24 ⦄ by
@@ -146,7 +147,7 @@ theorem v4_refused_evolved
         · unfold v4Version; rw [hb0]; exact hwf.2.1
         · unfold v4Ihl; rw [hb0]; exact hwf.2.2.1
         · unfold v4HeaderLen v4Ihl; rw [hb0, hlen_s1]; exact hhl_le_q
-      obtain ⟨h', hsend⟩ := v4_send_evolved hinv1 h.destination h.source
+      obtain ⟨h', hsend⟩ := v4_send_evolved (plain4 := plain4) hinv1 h.destination h.source
         (.V4DestinationUnreachable codeU .Unused) s1
         (.destinationUnreachable codeU.bv none (wire s1.val))
         ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩ hs1_qok (by

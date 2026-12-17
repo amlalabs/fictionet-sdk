@@ -66,10 +66,11 @@ theorem v4_handle_redirect_evolved
     (sender : U32) (hsender : sender.val = v4Src w)
     (msg : Slice U8) (hmsg : wire msg.val = payload4 w)
     (h8 : 8 ≤ msg.length) (hcv : ChecksumVerifies (payload4 w))
-    (ht5 : byteAt (payload4 w) 0 = 5) (t : Nat) :
+    (ht5 : byteAt (payload4 w) 0 = 5) (t : Nat)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h' act st' owed' sg4, V4RedirectEvolvedPost c e4 e6 r4 r6 g4 g6 s q t w link sender msg h' act st' owed' sg4 := by
   obtain ⟨h', action, paths, owed, gateway, post⟩ :=
-    native_v4_handle_redirect hinv.toNative hns hstage1 w hw hwh hclean hp1 link haddr
+    native_v4_handle_redirect (plain4 := plain4) hinv.toNative hns hstage1 w hw hwh hclean hp1 link haddr
       d_m hdm hdm_pay sender hsender msg hmsg h8 hcv ht5 t
   have mtu : 576 ≤ c.mtu.val ∨ e6 ≠ [] := by
     by_cases noV6 : e6 = []

@@ -23,17 +23,43 @@ section NativeLowMtuV4FragHeldSpec
 
 variable {R MB : Usize}
 
-/-- Native `v4.held` specification across all `68..65535` device MTUs using
-`NativeConfigOk.toConfigOkWithMtu1280` (since `v4.held` never reads `host.config.mtu`). -/
-theorem v4_held_native_spec
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (host : StackHost R MB) (hcfg : host.config = c) (hok : NativeConfigOk c e4 e6 g4 g6)
-    (hnoany : c.any_ip = false)
-    (s4 : Slice Cidr4) (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
+/-- How the datagram `w` stands to the host, as the configured host `hostOf c e4 ..` reads it. -/
+def V4Class (host : StackHost R MB) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (w : List UInt8) (cast : fictionet_interface_packets.LinkCast) : Prop :=
+  ∀ source destination : U32, source.val = v4Src w → destination.val = v4Dst w →
+    ∃ ac, v4.Host.addressed4 (ipMem R MB) host source destination cast = ok ac ∧ ac ≠ .Acquiring ∧
+      (ac ≠ .Not ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf cast)) ∧
+      (ac = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf cast) ∧ IsLocal4 e4 destination ∧ cast ≠ .Broadcast) ∧
+      (ac = .Broadcast ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf cast) ∧ IsBcast4 e4 destination ∧
+        ¬ IsLocal4 e4 destination) ∧
+      (ac = .Multicast ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf cast) ∧ IsGroup4 g4 destination ∧
+        ¬ IsLocal4 e4 destination ∧ ¬ IsBcast4 e4 destination)
+
+/-- With `any_ip` off it is the class of `addressed4_spec`. -/
+theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32}
+    {g6 : List U128} (hcfg : host.config = c) (hok : NativeConfigOk c e4 e6 g4 g6) (off : c.any_ip = false)
+    {s4 : Slice Cidr4} (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
+    {w : List UInt8} (long : 20 ≤ w.length) (cast : fictionet_interface_packets.LinkCast) :
+    V4Class host c e4 e6 g4 g6 w cast := by
+  intro source destination from_ to_
+  have valid := hok.toConfigOkWithMtu1280
+  obtain ⟨ac, run, is⟩ := ok_of_spec (addressed4_spec (ipMem R MB) _ e4 e6 g4 g6 valid host s4 hs4 hs4le hs4eq
+    hg4le hg4eq (by rw [hcfg]; exact off) (by rw [hcfg]) source destination cast)
+  have facts := addressed4_iff_spec _ e4 e6 g4 g6 valid w long source destination from_ to_ cast
+  rw [← is] at facts
+  exact ⟨ac, run, by rw [is]; split_ifs <;> cases cast <;> nofun, facts⟩
+
+/-- Native `v4.held` specification across all `68..65535` device MTUs using
+`NativeConfigOk.toConfigOkWithMtu1280` (since `v4.held` never reads `host.config.mtu`). -/
+theorem v4_held_class_spec
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (host : StackHost R MB) (hok : NativeConfigOk c e4 e6 g4 g6)
+    (s4 : Slice Cidr4) (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
+    (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8)
-    (hwh : Whole4 (wire unit.val)) :
+    (hwh : Whole4 (wire unit.val)) (class_ : 20 ≤ (wire unit.val).length → V4Class host c e4 e6 g4 g6 (wire unit.val) cast) :
     ∃ ou, v4.held (ipMem R MB) host cast unit = ok ou ∧
       match ou with
       | some u => V4HeldDelivered c e4 e6 g4 g6 cast unit u
@@ -59,17 +85,11 @@ theorem v4_held_native_spec
     have hpr := htk.protocol_eq
     have hsrc := htk.source_eq
     have hdst := htk.destination_eq
-    obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec mem c1280 e4 e6 g4 g6 hok1280 host s4 hs4 hs4le hs4eq hg4le hg4eq
-        (by rw [hcfg]; exact hnoany) (by rw [hcfg]) h.source h.destination cast)
-    have haddr_iff := addressed4_iff_spec c1280 e4 e6 g4 g6 hok1280 (wire unit.val) hwf.1 h.source h.destination hsrc hdst cast
-    rw [← hac_eq] at haddr_iff
-    obtain ⟨hne_not1280, hours1280, hbc1280, _⟩ := haddr_iff
+    obtain ⟨ac, hac, hac_acq, hne_not1280, hours1280, hbc1280, _⟩ := class_ hwf.1 h.source h.destination hsrc hdst
     have hmtu_addr := hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire unit.val) (castOf cast)
     by_cases hac_not : ac = .Not
     · exact ⟨none, by unfold v4.held; rw [hot, bind_ok]; dsimp only; rw [hac, bind_ok]; simp [hac_not],
         Or.inl (fun hacc => hne_not1280.mpr (hmtu_addr.mpr hacc.2.2.1) hac_not)⟩
-    have hac_acq : ac ≠ .Acquiring := by rw [hac_eq]; split_ifs <;> cases cast <;> nofun
     have haddr1280 : Addressed4 (hostOf c1280 e4 e6 g4 g6) (wire unit.val) (castOf cast) := hne_not1280.mp hac_not
     have haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := hmtu_addr.mp haddr1280
     have hacc : Accepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) := ⟨hwf, hwh, haddr, hclean⟩
@@ -248,6 +268,26 @@ theorem v4_held_native_spec
             received := rfl },
           ⟨v4Protocol (wire unit.val), received4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) spec_d ifaces, rfl, hrdg⟩⟩ }⟩
 
+/-- `v4_held_class_spec` with `any_ip` off. -/
+theorem v4_held_native_spec
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (host : StackHost R MB) (hcfg : host.config = c) (hok : NativeConfigOk c e4 e6 g4 g6)
+    (hnoany : c.any_ip = false)
+    (s4 : Slice Cidr4) (hs4 : (ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
+    (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
+    (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
+    (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8)
+    (hwh : Whole4 (wire unit.val)) :
+    ∃ ou, v4.held (ipMem R MB) host cast unit = ok ou ∧
+      match ou with
+      | some u => V4HeldDelivered c e4 e6 g4 g6 cast unit u
+      | none =>
+          (¬ Accepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast)) ∨
+          (v4Protocol (wire unit.val) = 1 ∧
+            RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) .none) := by
+  exact v4_held_class_spec c e4 e6 g4 g6 host hok s4 hs4 hs4le hs4eq cast unit hwh
+    fun long => v4Class_off hcfg hok hnoany hs4 hs4le hs4eq hg4le hg4eq long cast
+
 /-- Held-datagram invariant for a completed IPv4 reassembly directly on
 `IpNativeEvolvedInv` across all `68..65535` device MTUs. -/
 structure V4HeldNative
@@ -331,7 +371,8 @@ theorem v4_held_native_release_of_lt_576
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hd : V4HeldNative c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 576)
-    (now : U64) (refused : Option (Option Refused)) :
+    (now : U64) (refused : Option (Option Refused))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     let qRel : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
     ∃ s' owe,
       (ipTakes R MB).HoldsInst.release s now refused = ok s' ∧
@@ -401,7 +442,7 @@ theorem v4_held_native_release_of_lt_576
       have heff_lt : eff.val < U64.max := by rw [heff_val]; omega
       have hinv_t : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := { s.host with now := eff }, reasm := r' } qRel :=
         hinv_rel.with_now heff_ge heff_lt
-      obtain ⟨h', owe, href⟩ := native_v4_refused_of_lt_576 hinv_t hlt eff hd.cast hd.unit which
+      obtain ⟨h', owe, href⟩ := native_v4_refused_of_lt_576 (plain4 := plain4) hinv_t hlt eff hd.cast hd.unit which
       have hmatch : (do let (now1, h1) ← Host.tick mem s.host now; v4.refused mem h1 now1 hd.cast hd.unit which) = ok h' := by
         rw [htp.run, bind_ok]; exact href.run
       have hnow_h' : h'.now.val = max (min now.val (U64.max - 1)) s.host.now.val := by rw [href.now_kept]; exact heff_val

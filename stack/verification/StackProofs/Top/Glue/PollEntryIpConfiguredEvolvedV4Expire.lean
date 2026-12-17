@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Lemmas.V4.EndSlot
@@ -126,7 +127,8 @@ theorem v4_timed_out_evolved
     (hhead_pos : 0 < (ss.val[atIdx.val]'hvl).head.val)
     (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
     (k : Key) (r : Reassembly)
-    (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r) :
+    (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h' owe, V4TimedOutEvolvedPost c₀ c e4 e6 r4 r6 g4 g6 s q atIdx now r h' owe := by
   let mem := StackEffect.Tx.ipMem R MB
   let sl := ss.val[atIdx.val]'hvl
@@ -259,9 +261,8 @@ theorem v4_timed_out_evolved
       have hq_val : quote.val = buf2.val.take totU.val := by simpa [Array.val_to_slice, List.slice] using hquote_v
       rw [hq_val, hbuf2_take, wire_append, hs1_w, hs4_w, htot_val, List.take_add, hinv_take]
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-        (by rw [hinv.cfgEq]) srcU dstU .Unicast)
+      (addressed4_none_taken mem rfl hinv.cfgOk s.host rfl hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+        hinv.groups4Len hinv.groups4Take srcU dstU .Unicast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
@@ -381,8 +382,8 @@ theorem v4_timed_out_evolved
                 (hostOf c e4 e6 g4 g6).local4 (destination4 z'.header) = true ∧
                 Expire4ReplyOk c₀ (hostOf c e4 e6 g4 g6) r4 r6 q.paths s.host.now.val z' owe)) := by
         intro hno_icmp_err
-        obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ := ipEvolvedInv_source_for_error4 hinv dstU srcU hloc_d
-        obtain ⟨h', hsendp⟩ := v4_send_evolved hinv from_ srcU (.V4TimeExceeded 1#u8) quote
+        obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ := ipEvolvedInv_source_for_error4 (plain4 := plain4) hinv dstU srcU hloc_d
+        obtain ⟨h', hsendp⟩ := v4_send_evolved (plain4 := plain4) hinv from_ srcU (.V4TimeExceeded 1#u8) quote
           (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩ hq_ok (by rw [hquote_l, htot_val]; omega)
         have hrun_t : (do
             let f0 ← v4.source_for_error4 mem s.host dstU srcU

@@ -30,7 +30,8 @@ theorem ipNativeEvolvedAt_arrive_v4_acquiring_or_drop
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (low : c₀.mtu.val < 576)
-    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
+    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_ingress_spec p)
   cases parsed with
@@ -39,7 +40,7 @@ theorem ipNativeEvolvedAt_arrive_v4_acquiring_or_drop
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     have mtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
     obtain ⟨wellFormed, _, _, _, _, _, _, _, _, _, _, _, _, src, dst⟩ := info.left
-    have classification := ipNative_v4_unaddressed_classification atSt.inv
+    have classification := ipNative_v4_unaddressed_classification (plain4 := plain4) atSt.inv
       (show c.mtu.val < 576 by rwa [mtu]) wellFormed.1 src dst link unaddressed
     obtain ⟨addresses, read, bound, same⟩ := atSt.inv.addr4
     obtain ⟨a, out, arrival⟩ := unaddressed4_arrive_spec (ipMem R MB) s header st.q c e4 e6 st.groups4 st.groups6
@@ -125,14 +126,14 @@ theorem ipNativeEvolvedAt_arrive_v4_acquiring_or_drop
             obtain ⟨nonempty, version⟩ := packet proto dg rfl
             subst a
             rcases back with rfl | ⟨pr, d, same, rfl⟩
-            · exact ipNativeEvolvedAt_refused_v4_unaddressed now dg .Protocol
+            · exact ipNativeEvolvedAt_refused_v4_unaddressed (plain4 := plain4) now dg .Protocol
                 (.Neither (.Upward (.Transport proto dg))) arrived low nonempty version stillUnaddressed rfl
                 (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
             · have datagram : dg = d := by
                 injection same with transport
                 injection transport
               subst d
-              exact ipNativeEvolvedAt_refused_v4_unaddressed now dg .Port (.Refused ⟨dg⟩)
+              exact ipNativeEvolvedAt_refused_v4_unaddressed (plain4 := plain4) now dg .Port (.Refused ⟨dg⟩)
                 arrived low nonempty version stillUnaddressed rfl
                 (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
 

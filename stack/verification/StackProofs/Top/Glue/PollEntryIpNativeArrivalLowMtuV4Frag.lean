@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragGather
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHeld
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6
@@ -100,9 +101,8 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
     obtain ⟨s4, hs4, hs4le, hs4eq⟩ := atSt.inv.addr4
     obtain ⟨hwf, hclean, _, _, hhl, htl, htos, hid, _, hmf, hfo, _, hpr, hsrc, hdst⟩ := htaken.1
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 hok1280 s.host
-        s4 hs4 hs4le hs4eq atSt.inv.groups4Len atSt.inv.groups4Take
-        (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff) (by rw [atSt.inv.cfgEq])
+      (addressed4_none_taken (ipMem R MB) rfl hok1280 s.host rfl atSt.inv.cfgEq atSt.inv.routes4Take ready.plain4 atSt.inv.addr4 atSt.inv.addr6
+        atSt.inv.groups4Len atSt.inv.groups4Take
         hdr.source hdr.destination link)
     have haddr_iff := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 st.groups4 st.groups6 hok1280
       (wire p.val) hwf.1 hdr.source hdr.destination hsrc hdst link
@@ -121,7 +121,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
         runs_start_imp (fun _ hi => ⟨hi.1, hi.2.1, hi.2.2.1, hi.2.2.2.1, hi.2.2.2.2.1, hi.2.2.2.2.2.1, trivial⟩) atSt.runs
       have := (ipNativeEvolvedRuns_specInv hrunInit).2 e.1 e.2 n z he hf
       rw [atSt.inv.heldNone] at this; simp at this
-    obtain ⟨a, s', hfp⟩ := v4_fragment_native atSt.inv atSt.v6_entries hunf hmtu0
+    obtain ⟨a, s', hfp⟩ := v4_fragment_native (plain4 := ready.plain4) atSt.inv atSt.v6_entries hunf hmtu0
       ready.noStale4 ready.noRedir4 ready.noBcastTie4 (callNow now) t ht ht_lt link p hdr
       hot hwf hclean addressed fragmented hhl htl htos hid hfo hmf hpr hsrc hdst
     have harr : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
@@ -371,7 +371,7 @@ theorem ipNativeEvolvedAt_arrive_v4_fragment_of_lt_576
         ipNativeEvolved_onTime_of_own_drop (evD := evD) ⟨hbelC, habvC⟩ hAtEvD
           (ipNativeEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) hrunD rfl howedRel hAtD)
       refine ⟨pre ++ [.normal ev1], (fun h0 => absurd rfl h0), hAt1, hOn1, fun _ => ?_, (fun _ h0 => by cases h0)⟩
-      exact ipNativeEvolvedRel_heldThen_v4_of_lt_576 (st := { st0 with q := q1 }) now low
+      exact ipNativeEvolvedRel_heldThen_v4_of_lt_576 (plain4 := ready.plain4) (st := { st0 with q := q1 }) now low
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrun1 hinv6_q1 hkept1 hnow1
         (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd
     · -- Subcase 4: Overlap discard (`.discardOverlap4`)

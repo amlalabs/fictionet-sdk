@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Lemmas.V4.EndSlot
 
@@ -103,7 +104,8 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
     (hrcfg_to : ∀ k, FictionetSpec.Ip.Host.timeout rcfg k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
-      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
+      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h1 r1 owe ev, NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev := by
   let q := st.q
   let sl := ss.val[atIdx.val]'hvl
@@ -358,8 +360,8 @@ theorem ipNativeEvolvedInv_end_slot4_of_noBcastTie
         BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← hdst_v4, Nat.mod_eq_of_lt (u32_lt dstU)]; rfl)
       obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
       obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-        (addressed4_spec (ipMem R MB) c576 e4 e6 g4 g6 hok576 { s.host with now := eff } s4 hs4 hs4le hs4eq
-          hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) srcU dstU .Unicast)
+        (addressed4_none_taken (ipMem R MB) rfl hok576 { s.host with now := eff } rfl hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+        hinv.groups4Len hinv.groups4Take srcU dstU .Unicast)
       have haddr_iff := addressed4_iff_spec c576 e4 e6 g4 g6 hok576 z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
       rw [← hac_eq] at haddr_iff
       obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
@@ -667,9 +669,10 @@ theorem ipNativeEvolvedInv_end_slot4
     (hrcfg_to : ∀ k, FictionetSpec.Ip.Host.timeout rcfg k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm st.q.reasm)
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
-      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
+      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h1 r1 owe ev, NativeEndSlot4Post c₀ c e4 e6 r4 r6 g4 g6 s st atIdx eff ss hvl h1 r1 owe ev :=
-  ipNativeEvolvedInv_end_slot4_of_noBcastTie hHost hMtu hR4Eq hR6Eq hinv
+  ipNativeEvolvedInv_end_slot4_of_noBcastTie (plain4 := plain4) hHost hMtu hR4Eq hR6Eq hinv
     hClean.noStaleRoute4 hClean.toRoutes4NoBcastTie atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl
     hsl_act hv4 r_ent hmem hunf hexp_rfc hrcfg_to hreasm hmatch
 

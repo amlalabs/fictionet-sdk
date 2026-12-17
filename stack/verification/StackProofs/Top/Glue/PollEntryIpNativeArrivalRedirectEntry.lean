@@ -36,11 +36,11 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_of_lt_576
     have same : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
     rw [same]
     omega
-  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 now p link atSt low addressed whole icmp _
-    (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 atSt.inv mtu now ready.monoRoutes)
+  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := ready.plain4) now p link atSt low addressed whole icmp _
+    (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := ready.plain4) atSt.inv mtu now ready.monoRoutes)
   intro header cast taken info _
   obtain ⟨host, state, pre, host', settled, run, result⟩ :=
-    native_v4_deliver_redirect atSt.inv ready.noStale4 (callNow now) (callNow_callNow now) atSt.aged
+    native_v4_deliver_redirect (plain4 := ready.plain4) atSt.inv ready.noStale4 (callNow now) (callNow_callNow now) atSt.aged
       link p header taken info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp))
       info.meaning length valid redirect cast

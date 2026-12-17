@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Echo
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import IpLayer.Lemmas.Redirect
@@ -58,7 +59,8 @@ structure V4RedirectNativePost
 
 private theorem next_hop4_for_redirect {c e4 e6 r4 r6 g4 g6 s q}
     (inv : IpNativeEvolvedInv (R := R) (MB := MB) c e4 e6 r4 r6 g4 g6 s q)
-    (src dst : U32) (tos : U8) (now : U64) :
+    (src dst : U32) (tos : U8) (now : U64)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ sg : Option U32,
       LongestPrefixRoute4 (r4.map toSpecRoute4) dst.bv now.val (sg.map UScalar.bv) ∧
       Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) s.host src dst tos now =
@@ -66,7 +68,7 @@ private theorem next_hop4_for_redirect {c e4 e6 r4 r6 g4 g6 s q}
   obtain ⟨addrs, read, len, same⟩ := inv.addr4
   obtain ⟨sg, selected, spec⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem R MB) s.host
     addrs s.host.routes4.to_slice read len rfl src dst tos now
-    (.of_off _ (by rw [inv.cfgEq]; exact inv.anyIpOff) _)
+    (own_source4_none_taken inv.cfgEq inv.routes4Take plain4 inv.addr4 inv.addr6 _)
   obtain ⟨hop, run, exactHop⟩ := ok_of_spec spec
   rw [inv.cfgEq, same] at exactHop
   have routes : s.host.routes4.to_slice.val.take s.host.routes4_len.val = r4 := by
@@ -92,7 +94,8 @@ theorem native_v4_handle_redirect
     (sender : U32) (hsender : sender.val = v4Src w)
     (msg : Slice U8) (hmsg : wire msg.val = payload4 w)
     (h8 : 8 ≤ msg.length) (hcv : ChecksumVerifies (payload4 w))
-    (ht5 : byteAt (payload4 w) 0 = 5) (t : Nat) :
+    (ht5 : byteAt (payload4 w) 0 = 5) (t : Nat)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h' act st' owed' sg4, V4RedirectNativePost c e4 e6 r4 r6 g4 g6 s q t w link sender msg h' act st' owed' sg4 := by
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -359,7 +362,7 @@ theorem native_v4_handle_redirect
              unfold control4; exact ⟨hcv, by rw [hmlen]; exact h8, Or.inl ⟨by unfold icmpError4; rw [ht5]; rfl, by rw [ht5]; decide⟩⟩⟩)⟩⟩)
     have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
     obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst
-      (.of_off _ (by rw [hinv.cfgEq]; exact hinv.anyIpOff) _))
+      (own_source4_none_taken hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6 _))
     rw [hinv.cfgEq, hs4eq] at hbdir_eq
     have hstep_dir : v4.handle_redirect mem s.host sender msg =
         (if bdir then ok s.host
@@ -400,7 +403,7 @@ theorem native_v4_handle_redirect
       have hndir : direct4 (hostOf c e4 e6 g4 g6) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := hbdir_eq.symm
       have hndir0 : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
         rw [← direct4_indep c e4 e6 g4 g6]; exact hndir
-      obtain ⟨sg4, hsg4, hnh_at⟩ := next_hop4_for_redirect hinv qsrc qdst qtos s.host.now
+      obtain ⟨sg4, hsg4, hnh_at⟩ := next_hop4_for_redirect (plain4 := plain4) hinv qsrc qdst qtos s.host.now
       have hrok_sg : ∀ g, sg4 = some g → ∃ dst4, LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some g.bv) :=
         fun g hg => by subst hg; exact ⟨qdst.bv, hsg4⟩
       have hns_sg : sg4 = none ∨ NoStaleRoute4 (redirOf s.host) q.paths := by
@@ -471,7 +474,7 @@ theorem native_v4_handle_redirect
                   redirGateway := fun h => by cases h
                   routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩
                   paths := hinv.paths.configured (after := none) rfl }
-              obtain ⟨sg4_1, hsg4_1, hnh_1⟩ := next_hop4_for_redirect hinvNoR
+              obtain ⟨sg4_1, hsg4_1, hnh_1⟩ := next_hop4_for_redirect (plain4 := plain4) hinvNoR
                 s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now
               change Host.next_hop4_for_at mem hNoRedir s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now = _ at hnh_1
               cases ho1 : hop4WithStatic c e4 (redirOf hNoRedir) sg4_1

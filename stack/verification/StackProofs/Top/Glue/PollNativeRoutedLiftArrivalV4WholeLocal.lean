@@ -1,8 +1,9 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4View
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Transport
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Icmp
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Echo
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrival4
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeader
+import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 import StackProofs.Top.Glue.PollAnyIpV4ArrivalTransport
 
 /-! Native arrival of whole, malformed and unaddressed IPv4 packets at a local

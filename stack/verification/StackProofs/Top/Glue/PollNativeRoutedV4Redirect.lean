@@ -22,12 +22,12 @@ section RoutedV4Redirect
 
 variable {R MB : Usize}
 
-private theorem frameKey_of_onPath4_routed {f : StackBoundary.Frame} {k : PathKey}
+theorem frameKey_of_onPath4_routed {f : StackBoundary.Frame} {k : PathKey}
     (h : OnPath4 f k) : Whole.frameKey f = k := by
   unfold Whole.frameKey; have hne6 : byteAt f.bytes 0 / 16 ≠ 6 := by rw [h.2.1]; decide
   simp [hne6, h.2.2]
 
-private theorem slice_be32_ok (sl : Slice U8) {bs : List UInt8} (hw : wire sl.val = bs)
+theorem slice_be32_ok (sl : Slice U8) {bs : List UInt8} (hw : wire sl.val = bs)
     (i0 i1 i2 i3 : Usize) (off : Nat)
     (hi0 : i0.val = off) (hi1 : i1.val = off + 1) (hi2 : i2.val = off + 2) (hi3 : i3.val = off + 3)
     (hlen : off + 4 ≤ sl.length) :
@@ -48,7 +48,7 @@ private theorem slice_be32_ok (sl : Slice U8) {bs : List UInt8} (hw : wire sl.va
     List.getElem?_map, hg off (by omega), hg (off + 1) (by omega), hg (off + 2) (by omega), hg (off + 3) (by omega),
     Option.map_some, ← hb0v, ← hb1v, ← hb2v, ← hb3v]; rfl
 
-private theorem source4_eq_natBytes_of_be32 {bs : List UInt8} {u : U32}
+theorem source4_eq_natBytes_of_be32 {bs : List UInt8} {u : U32}
     (hlen : 16 ≤ bs.length) (hbe : u.val = be32 bs 12) :
     source4 bs = natBytes 4 u.val := by
   have h4 : (source4 bs).length = 4 := by simp [source4, slice]; omega
@@ -223,7 +223,7 @@ theorem native_v4_handle_redirect_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (off : c.any_ip = false)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (w : List UInt8) (hw : WellFormed4 w) (hwh : Whole4 w) (hclean : Clean4 w) (hp1 : v4Protocol w = 1)
     (link : StackBoundary.LinkCast) (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w link)
@@ -434,7 +434,7 @@ theorem native_v4_handle_redirect_routed
           have hnb := bcastHop4_false_of_legal hleg rfl hrem; rw [hnb] at hbb_eq; cases hbb_eq), fun _ => Or.inl rfl⟩ hnoerr⟩)
     have hgw_nb : bcastHop4 e4 gw = false := hbb_eq.symm
     obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst
-      (.of_off _ (by rw [hinv.cfgEq]; exact hinv.anyIpOff) _))
+      (.of_off _ (by rw [hinv.cfgEq]; exact off) _))
     rw [hinv.cfgEq, hs4eq] at hbdir_eq
     have hstep_dir : v4.handle_redirect mem s.host sender msg = if bdir then ok s.host else redirTail qsrc qdst qtos := by
       rw [hpre_eq, hbadq_f]; simp only [Bool.false_eq_true, ↓reduceIte, redirBody, hbon, hbb, hqtos, hs0, hs1, hs2, hs3,
@@ -455,7 +455,7 @@ theorem native_v4_handle_redirect_routed
       have hndir0 : direct4 (hostOf c e4 [] [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
         rw [← direct4_indep c e4 e6 g4 g6]; exact hbdir_eq.symm
       obtain ⟨sg4, hsg4, hnh_at⟩ := next_hop4_for_routed_host hinv.cfgEq hinv.addr4 hinv.routes4Take qsrc qdst qtos s.host.now
-        (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
+        (by rw [hinv.cfgEq]; exact off)
       have hrok_sg : ∀ g, sg4 = some g → ∃ dst4, LongestPrefixRoute4 (r4.map toSpecRoute4) dst4 s.host.now.val (some g.bv) :=
         fun g hg => by subst hg; exact ⟨qdst.bv, hsg4⟩
       have hfh_iff := firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed (e6 := e6) (g4 := g4) (g6 := g6)
@@ -501,7 +501,7 @@ theorem native_v4_handle_redirect_routed
             by_cases hrep : repCond = true
             · obtain ⟨sg1, hsg1, hnh1⟩ := next_hop4_for_routed_host (h := hNoRedir)
                 hinv.cfgEq hinv.addr4 hinv.routes4Take s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now
-                (show s.host.config.any_ip = false by rw [hinv.cfgEq]; exact hinv.anyIpOff)
+                (show s.host.config.any_ip = false by rw [hinv.cfgEq]; exact off)
               change Host.next_hop4_for_at mem hNoRedir _ _ _ _ = ok (hop4WithStatic c e4 none sg1 _ _ _) at hnh1
               have hst1 : redirStage1 mem s.host qsrc qdst qtos = (do
                   let o ← Host.next_hop4_for_at mem hNoRedir s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now

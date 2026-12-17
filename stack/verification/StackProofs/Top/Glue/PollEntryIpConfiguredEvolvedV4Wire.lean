@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
 import IpLayer.Lemmas.V4.Base.V4Send
@@ -42,7 +43,8 @@ theorem ipEvolvedInv_next_hop4_for_at
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (src dst : U32) (tos : U8) (now : U64) :
+    (src dst : U32) (tos : U8) (now : U64)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ sg : Option U32,
       LongestPrefixRoute4
         (r4.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
@@ -50,7 +52,7 @@ theorem ipEvolvedInv_next_hop4_for_at
       Host.next_hop4_for_at (StackEffect.Tx.ipMem R MB) s.host src dst tos now =
         ok (hop4WithStatic c e4 (redirOf s.host) sg src dst tos) := by
   obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup hinv.bounds src dst tos now
-    (.of_off _ (by rw [hinv.cfgEq]; exact hinv.anyIpOff) _)
+    (own_source4_none_taken hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6 _)
   rw [hinv.routes4Take] at hlpm
   rw [hinv.cfgEq, ipEvolvedInv_liveAddrs4 hinv] at hrun
   exact ⟨sg, hlpm, hrun⟩
@@ -60,7 +62,8 @@ theorem ipEvolvedInv_next_hop4_for
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (src dst : U32) (tos : U8) :
+    (src dst : U32) (tos : U8)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ sg : Option U32,
       LongestPrefixRoute4
         (r4.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
@@ -68,7 +71,7 @@ theorem ipEvolvedInv_next_hop4_for
       Host.next_hop4_for (StackEffect.Tx.ipMem R MB) s.host src dst tos =
         ok ((hop4WithStatic c e4 (redirOf s.host) sg src dst tos).map
           (fun gateway => .V4 (core.num.U32.to_be_bytes gateway))) := by
-  obtain ⟨sg, hlpm, hrun⟩ := ipEvolvedInv_next_hop4_for_at hinv src dst tos s.host.now
+  obtain ⟨sg, hlpm, hrun⟩ := ipEvolvedInv_next_hop4_for_at (plain4 := plain4) hinv src dst tos s.host.now
   refine ⟨sg, hlpm, ?_⟩
   unfold Host.next_hop4_for; rw [hrun, bind_ok]
   cases hop4WithStatic c e4 (redirOf s.host) sg src dst tos with
@@ -82,7 +85,8 @@ private theorem source_for_error4_loop_evolved
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     {s4 : Slice Cidr4}
     (hs4le : s.host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take s.host.v4_len.val = e4)
-    (dst src : U32) (hloc_d : IsLocal4 e4 dst) :
+    (dst src : U32) (hloc_d : IsLocal4 e4 dst)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∀ (n : Nat) (k : Usize), s.host.v4_len.val - k.val = n →
       ∃ from_,
         v4.source_for_error4_loop (StackEffect.Tx.ipMem R MB)
@@ -123,7 +127,7 @@ private theorem source_for_error4_loop_evolved
         rw [List.drop_eq_getElem_cons hkl, List.getElem_take, hc1v]
       have hc1_mem : c1 ∈ e4 := by
         rw [← hs4eq]; exact List.mem_of_mem_drop (by rw [hdrop]; exact List.mem_cons_self)
-      obtain ⟨sg, hlpm, hnh⟩ := ipEvolvedInv_next_hop4_for hinv c1.address src 0#u8
+      obtain ⟨sg, hlpm, hnh⟩ := ipEvolvedInv_next_hop4_for (plain4 := plain4) hinv c1.address src 0#u8
       cases hhop : hop4WithStatic c e4 (redirOf s.host) sg c1.address src 0#u8 with
       | some y =>
         rw [hhop, Option.map_some] at hnh
@@ -151,14 +155,15 @@ theorem ipEvolvedInv_source_for_error4
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (dst src : U32) (hloc_d : IsLocal4 e4 dst) :
+    (dst src : U32) (hloc_d : IsLocal4 e4 dst)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ from_,
       v4.source_for_error4 (StackEffect.Tx.ipMem R MB) s.host dst src = ok from_ ∧
       IsLocal4 e4 from_ ∧
       (Host.next_hop4_for (StackEffect.Tx.ipMem R MB) s.host from_ src 0#u8 = ok none →
         ∀ e ∈ e4, NoHop4Static c e4 r4 (redirOf s.host) s.host.now e.address src 0#u8) := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
-  obtain ⟨sg, _, hnh⟩ := ipEvolvedInv_next_hop4_for hinv dst src 0#u8
+  obtain ⟨sg, _, hnh⟩ := ipEvolvedInv_next_hop4_for (plain4 := plain4) hinv dst src 0#u8
   cases hhop : hop4WithStatic c e4 (redirOf s.host) sg dst src 0#u8 with
   | some y =>
     rw [hhop, Option.map_some] at hnh
@@ -168,7 +173,7 @@ theorem ipEvolvedInv_source_for_error4
   | none =>
     rw [hhop, Option.map_none] at hnh
     obtain ⟨from_, hloop, hloc_f, hall⟩ :=
-      source_for_error4_loop_evolved hinv hs4le hs4eq dst src hloc_d s.host.v4_len.val 0#usize (by simp)
+      source_for_error4_loop_evolved (plain4 := plain4) hinv hs4le hs4eq dst src hloc_d s.host.v4_len.val 0#usize (by simp)
     refine ⟨from_, ?_, hloc_f, fun hnone e he => hall hnone e (by simpa [hs4eq] using he)⟩
     unfold v4.source_for_error4; rw [hnh, bind_ok]
     simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
@@ -255,7 +260,8 @@ theorem v4_send_evolved
           (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
           v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
       | _ => True)
-    (hfit_u32 : 28 + data.length ≤ Usize.max) :
+    (hfit_u32 : 28 + data.length ≤ Usize.max)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h', V4SendEvolvedPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data x h' := by
   have hcfg : s.host.config = c := hinv.cfgEq
   obtain ⟨_, hmtu_hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
@@ -275,7 +281,7 @@ theorem v4_send_evolved
     unfold v4.send; refine sb hstep_len (sb hadd_len ?_); simp only [hgt_mtu, ↓reduceIte]
   · have hle_mtu : 28 + data.length ≤ c.mtu.val := by rw [hcfg] at hgt_mtu; scalar_tac
     have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
-    obtain ⟨sg, hlpm, hhop⟩ := ipEvolvedInv_next_hop4_for hinv from_ to_ 0#u8
+    obtain ⟨sg, hlpm, hhop⟩ := ipEvolvedInv_next_hop4_for (plain4 := plain4) hinv from_ to_ 0#u8
     cases hcase : hop4WithStatic c e4 (redirOf s.host) sg from_ to_ 0#u8 with
     | none =>
       rw [hcase, Option.map_none] at hhop

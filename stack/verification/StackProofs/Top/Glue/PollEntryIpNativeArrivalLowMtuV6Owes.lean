@@ -29,7 +29,8 @@ private theorem ip_prepare_from_leftOwed_native
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 1280)
     (now : U64) (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
-    (hfits : LeftOwed (ipMem R MB) s.host (callNow now)) :
+    (hfits : LeftOwed (ipMem R MB) s.host (callNow now))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ o s1,
       (ipTakes R MB).LayerInst.prepare s now = ok (o, s1) ∧
       (s.deferred_at = core.num.U64.MAX → s.retry = none → o.isSome = true) := by
@@ -250,7 +251,7 @@ private theorem ip_prepare_from_leftOwed_native
       by_cases hdue : s.reasm.earliest <= eff
       · simp only [hdue, ↓reduceIte]
         obtain ⟨self1, q_e, hloop, hinv_e, hicmp_e, hdef_e, hret_e, hnow_e⟩ :=
-          ip_expire_loop_native_exec hlt eff s.reasm.count.val { s with host := h2 } st.state 0#usize
+          ip_expire_loop_native_exec (plain4 := plain4) hlt eff s.reasm.count.val { s with host := h2 } st.state 0#usize
             (by simp) (Nat.zero_le _) st.inv heff_ge heff_lt
         refine ⟨self1, q_e, ?_, hinv_e, lt_of_lt_of_le h2_pos hicmp_e, hdef_e, hret_e, le_trans hnow_e heff_le⟩
         unfold Ip.expire; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]; rfl
@@ -328,10 +329,11 @@ theorem ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hlt : c.mtu.val < 1280)
     (now : U64) (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
-    (hfits : LeftOwed (ipMem R MB) s.host (callNow now)) :
+    (hfits : LeftOwed (ipMem R MB) s.host (callNow now))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     Machines.Calls.OwesPrepare (ipTakes R MB) s now ∨
     Machines.Calls.HeldBack (ipTakes R MB) s now := by
-  obtain ⟨o, s1, hprep, _⟩ := ip_prepare_from_leftOwed_native hinv hlt now hmono hfits
+  obtain ⟨o, s1, hprep, _⟩ := ip_prepare_from_leftOwed_native (plain4 := plain4) hinv hlt now hmono hfits
   cases o with
   | some hd => exact Or.inl ⟨hd, s1, hprep⟩
   | none =>
@@ -339,7 +341,7 @@ theorem ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280
     refine ⟨{ s with deferred_at := core.num.U64.MAX, retry := none },
       IpEffect.ip_unblocked_effect (ipMem R MB) s, ?_⟩
     obtain ⟨o2, s2, hprep2, hsome2⟩ :=
-      ip_prepare_from_leftOwed_native (hinv.with_retry core.num.U64.MAX none) hlt now hmono hfits
+      ip_prepare_from_leftOwed_native (plain4 := plain4) (hinv.with_retry core.num.U64.MAX none) hlt now hmono hfits
     cases o2 with
     | none => exact absurd (hsome2 rfl rfl) (by decide)
     | some hd2 => exact ⟨hd2, s2, hprep2⟩

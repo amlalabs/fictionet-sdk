@@ -21,24 +21,6 @@ variable {R MB : Usize} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : L
   {g6 : List U128} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {s : StackDriven.IpState R MB} {q : Whole.State}
 
-/-- What is known of an address taken in for a datagram: it is the datagram's destination, a
-unicast address, not held, and no broadcast address of the host. -/
-theorem takenFor4_unicast {host : StackDifftest.StackHost R MB} {p : List UInt8} {d : U32}
-    (named : (takenFor4 host p).v4 = some d) :
-    d = wireDestination4 p ∧ unicastSource4 d = true ∧
-      bcastHop4 (ipAdmissionView host).addresses4 d = false := by
-  obtain ⟨is, takes, _, _⟩ := takenFor4_named.2.2 d named
-  refine ⟨is, ?_, ?_⟩
-  · unfold IpAdmissionView.takes4 at takes
-    simp only [Bool.and_eq_true] at takes
-    exact takes.1.2
-  · unfold takenFor4 IpAdmissionView.arrivesFor4 at named
-    split at named
-    · rename_i open_
-      simp only [Bool.and_eq_true, Bool.not_eq_true'] at open_
-      rw [is]; exact open_.1
-    · cases named
-
 /-- The datagram handed up for an address taken in, read at the wider host. -/
 theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Slice U8}
     {header : fictionet_proto_ip.ipv4.Header} (info : TakenPost p header)
@@ -180,7 +162,6 @@ theorem native_datagram_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     rw [same]
     exact read
 
-#print axioms takenFor4_unicast
 #print axioms native_datagram_taken
 
 end StackGlue.Poll

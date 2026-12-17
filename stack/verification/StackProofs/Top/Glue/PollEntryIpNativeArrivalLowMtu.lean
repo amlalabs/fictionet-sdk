@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 
 /-! Low-MTU (`68..575`) exact native packet drops, explicit framing of the
@@ -101,7 +102,8 @@ theorem ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hlt : c₀.mtu.val < 576)
     (hNoAcq : s.host.acquiring4 = .No)
-    (hUnaddr : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)) :
+    (hUnaddr : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_ingress_spec p)
   cases ot with
@@ -113,9 +115,8 @@ theorem ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576
     obtain ⟨s4, hs4, hs4le, hs4eq⟩ := atSt.inv.addr4
     obtain ⟨hwf, _, _, _, _, _, _, _, _, _, _, _, _, hsrc, hdst⟩ := htaken.left
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 hCfg576 s.host s4 hs4 hs4le hs4eq
-        atSt.inv.groups4Len atSt.inv.groups4Take (by rw [atSt.inv.cfgEq]; exact atSt.inv.anyIpOff)
-        (by rw [atSt.inv.cfgEq]) hdr.source hdr.destination link)
+      (addressed4_none_taken (ipMem R MB) rfl hCfg576 s.host rfl atSt.inv.cfgEq atSt.inv.routes4Take plain4 atSt.inv.addr4 atSt.inv.addr6
+        atSt.inv.groups4Len atSt.inv.groups4Take hdr.source hdr.destination link)
     have haddr_iff := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 st.groups4 st.groups6 hCfg576
       (wire p.val) hwf.1 hdr.source hdr.destination hsrc hdst link
     rw [← hac_eq] at haddr_iff
@@ -436,7 +437,7 @@ theorem ipNativeEvolvedRel_arrive_full_range
         · exact (lowOb hlt).v4Addressed now p link atSt hlt ready hcase
         · have h1 : ¬ Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) := fun ha => hcase (Or.inl ha)
           have h2 : s.host.acquiring4 = .No := Classical.byContradiction fun hne => hcase (Or.inr hne)
-          exact ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576 now p link atSt hlt h2 h1
+          exact ipNativeEvolvedAt_arrive_v4_unaddressed_of_lt_576 (plain4 := ready.plain4) now p link atSt hlt h2 h1
       | Ipv6 p mc =>
         by_cases haddr : Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)
         · exact (lowOb hlt).v6MulticastAccepted now p mc atSt hlt ready haddr

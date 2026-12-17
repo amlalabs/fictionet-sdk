@@ -64,7 +64,7 @@ private theorem ipNativeRoutedInv_expire_loop
     ∀ (fuel : Nat) (s : StackDriven.IpState R MB) (st : IpEvolvedState) (atIdx : Usize),
       atIdx.val ≤ s.reasm.count.val → s.reasm.count.val - atIdx.val ≤ fuel →
       st.hostConfig c₀ = hostOf c e4 e6 g4 g6 →
-      st.gateway4 = c.gateway4 → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 →
+      st.gateway4 = c.gateway4 → st.anyIp = c.any_ip → st.addrs4 = e4 → st.routes4 = r4 → st.routes6 = r6 →
       IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q →
       ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm →
       (r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths) →
@@ -97,7 +97,7 @@ private theorem ipNativeRoutedInv_expire_loop
   intro fuel
   induction fuel with
   | zero =>
-    intro s st atIdx hle hdiff _ _ _ _ _ hinv hinv6 _ _ _ _ hscan
+    intro s st atIdx hle hdiff _ _ _ _ _ _ hinv hinv6 _ _ _ _ hscan
     have hcond : ¬ (atIdx < s.reasm.count) := by show ¬ (atIdx.val < s.reasm.count.val); omega
     have hat_eq : atIdx.val = s.reasm.count.val := by omega
     exact ⟨s, st, [], by rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte],
@@ -105,7 +105,7 @@ private theorem ipNativeRoutedInv_expire_loop
       hinv, hinv6, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩, fun h => absurd rfl h,
       fun ss hss j hj hjl hact => hscan ss hss j (by omega) hjl hact, ⟨[], by simp, fun _ h => nomatch h⟩⟩
   | succ fuel ih =>
-    intro s st atIdx hle hdiff hHost hGw hA4 hR4 hR6 hinv hinv6 hns hunf_all hnow_le heff_lt hscan
+    intro s st atIdx hle hdiff hHost hGw hAny hA4 hR4 hR6 hinv hinv6 hns hunf_all hnow_le heff_lt hscan
     by_cases hcond : atIdx < s.reasm.count
     · have hat_lt : atIdx.val < s.reasm.count.val := hcond
       obtain ⟨rcfg, hrcfg_to, hreasm⟩ := hinv.reasm
@@ -176,7 +176,7 @@ private theorem ipNativeRoutedInv_expire_loop
           have hunf_ent := hunf_all _ hentry.1
           cases hv : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
-            obtain ⟨h1, r1, owe, ev, hp⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hMtu hR4 hR6
+            obtain ⟨h1, r1, owe, ev, hp⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hMtu hAny hA4 hR4 hR6
               hinv hns atIdx eff hnow_le heff_lt hat_lt ss bs hss hbs hvl hsl_act hv r_ent hentry.1
               hunf_ent hexp_rfc hrcfg_to hreasm hentry.2
             let q1 : Whole.State :=
@@ -225,7 +225,8 @@ private theorem ipNativeRoutedInv_expire_loop
       obtain ⟨s2, st2, es2, hloop2, hruns2, hsil2, hmeta2, hinv2, hinv6_2, hred2,
           hpm6_2, hhp6_2, hpme_2, hpmax_2, hcfg_2, hdef2, hret2, hnil2, hcons2, hscan2, hextra2⟩ :=
         ih s1 st1 nextIdx (by rw [hcnt1, hnext_v]; omega) (by rw [hcnt1, hnext_v]; omega)
-          hHost1 (hmeta1.1.trans hGw) (hmeta1.2.1.trans hA4) (hmeta1.2.2.1.trans hR4) (hmeta1.2.2.2.1.trans hR6)
+          hHost1 (hmeta1.1.trans hGw) ((congrArg Config.any_ip ((ipNativeRoutedRuns_same hruns1 fun e he =>
+            ⟨_, (hsil1 e he).2.2.2.2⟩).settings c₀)).trans hAny) (hmeta1.2.1.trans hA4) (hmeta1.2.2.1.trans hR4) (hmeta1.2.2.2.1.trans hR6)
           hinv1 hinv6_1 hns1 hunf1 hnow1_le heff_lt (by rw [hnext_v]; exact hscan1)
       have hruns12 : Machines.Rfc.Runs (· = st) (IpNativeRoutedStep c₀) (es1 ++ es2) st2 := by
         have hlift : ∀ l2 st2', Machines.Rfc.Runs (· = st1) (IpNativeRoutedStep c₀) l2 st2' →
@@ -287,10 +288,11 @@ theorem ipNativeRoutedInv_expire
     ∃ s' st' es, RoutedExpirePost c₀ c e4 e6 r4 r6 g4 g6 s st eff s' st' es := by
   have hMtu : c.mtu = c₀.mtu := by rw [hBase]
   have hGw : st.gateway4 = c.gateway4 := by rw [hBase]
+  have hAny : st.anyIp = c.any_ip := by rw [hBase]
   obtain ⟨s', st', es, hloop, hruns, hsil, hmeta, hinv', hinv6', hred',
       hpm6', hhp6', hpme', hpmax', hcfg', hdef', hret', hnil', hcons', hscan', hextra'⟩ :=
     ipNativeRoutedInv_expire_loop hMtu eff s.reasm.count.val s st 0#usize
-      (by simp) (by simp) hHost hGw hA4 hR4 hR6 hinv hinv6 hns hunf heff_ge heff_lt (fun _ _ _ hj => by simp at hj)
+      (by simp) (by simp) hHost hGw hAny hA4 hR4 hR6 hinv hinv6 hns hunf heff_ge heff_lt (fun _ _ _ hj => by simp at hj)
   have hexp_ok : Ip.expire (ipMem R MB) s eff = ok s' := by
     unfold Ip.expire; rw [call_time_eq, bind_ok, callNow_of_lt heff_lt, hloop, bind_ok]
     cases s' with

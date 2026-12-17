@@ -46,6 +46,7 @@ structure ExpireKey4RoutedPost
   now_le : s1.host.now.val ≤ eff.val
   limit_last : s1.host.limit.last = s.host.limit.last
   sent4 : q0.sent4 = st.q.sent4
+  aged_eq : q0.aged = st.q.aged
   paths_eq : q0.paths = st.q.paths
   redir_eq : redirOf s1.host = redirOf s.host
   unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)
@@ -58,6 +59,7 @@ theorem expire_key4_routed
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (hAny : st.anyIp = c.any_ip) (hA4 : st.addrs4 = e4)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
@@ -88,7 +90,7 @@ theorem expire_key4_routed
           exact ek4_routed_bind hexp.ok_eq (by simp)
         pre_cases := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, v6_entries := hinv6
         count := rfl, data_max := rfl, holding := rfl, now_ge := le_refl _, now_le := heff_ge
-        limit_last := rfl, sent4 := rfl, paths_eq := rfl, redir_eq := rfl
+        limit_last := rfl, sent4 := rfl, aged_eq := rfl, paths_eq := rfl, redir_eq := rfl
         unexpired := fun r hr => by
           have hq_eq : r = r_ent := pairwise_unique_val hreasm.pairwise hr hmemq; subst hq_eq
           have h1 := hmatch.firstEq; have h2 := hmatch.timeoutEq; rw [hto (keyOf key)] at h2
@@ -103,7 +105,7 @@ theorem expire_key4_routed
           (keyOf (ss.val[idx.val]'hvl').key) r_ent := by simpa [hkey] using hmatch
       have hexp_r : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[idx.val]'hvl').key) ≤ eff.val := by
         have h1 := hmatch'.firstEq; have h2 := hmatch'.timeoutEq; rw [hto] at h2; omega
-      obtain ⟨h1, r1, owe, ev, hend⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hmtu0 hR4Eq hR6Eq hinv hns idx eff heff_ge heff_lt
+      obtain ⟨h1, r1, owe, ev, hend⟩ := ipNativeRoutedInv_end_slot4_ordered hHost hmtu0 hAny hA4 hR4Eq hR6Eq hinv hns idx eff heff_ge heff_lt
         hlt ss bs hfind.slots_ref hfind.memory_ref hvl' hsl_act hv4' r_ent
         (by rw [hkey]; exact hmemq) (hunf _ hmemq) hexp_r hto hreasm hmatch'
       let qr' := st.q.reasm.filter (fun p => decide (p.1 ≠ keyOf key))
@@ -120,7 +122,7 @@ theorem expire_key4_routed
         v6_entries := fun k0 r0 hm hk0 => hinv6 k0 r0 (List.mem_filter.mp hm).1 hk0
         count := hend.count, data_max := hend.data_max, holding := hend.holding
         now_ge := by rw [hend.now_eq]; exact heff_ge, now_le := by rw [hend.now_eq]
-        limit_last := hend.limit_last, sent4 := rfl, paths_eq := rfl, redir_eq := hend.redir_eq
+        limit_last := hend.limit_last, sent4 := rfl, aged_eq := rfl, paths_eq := rfl, redir_eq := hend.redir_eq
         unexpired := fun r hr => by simp only [qr', List.mem_filter, decide_eq_true_eq] at hr; exact absurd rfl hr.2
         reasm_subset := fun _ he => (List.mem_filter.mp he).1 }⟩
   · have hge : s.reasm.count.val ≤ idx.val := Nat.le_of_not_lt hlt
@@ -129,7 +131,7 @@ theorem expire_key4_routed
       run := by unfold Ip.expire_key; refine ek4_routed_bind hfind.ok_eq ?_; simp [hlt_f]
       pre_cases := Or.inl ⟨rfl, rfl, rfl⟩, inv := hinv, v6_entries := hinv6
       count := rfl, data_max := rfl, holding := rfl, now_ge := le_refl _, now_le := heff_ge
-      limit_last := rfl, sent4 := rfl, paths_eq := rfl, redir_eq := rfl
+      limit_last := rfl, sent4 := rfl, aged_eq := rfl, paths_eq := rfl, redir_eq := rfl
       unexpired := fun r hr => False.elim (hfind.missing (UScalar.eq_of_val_eq (Nat.le_antisymm hfind.le_count hge)) r hr)
       reasm_subset := fun _ h => h }⟩
 

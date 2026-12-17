@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrival4
+import StackProofs.Top.Glue.PollNativeRoutedLiftHeader
+import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 
 /-! Native IPv4 entry for a packet the parser rejects. -/
 

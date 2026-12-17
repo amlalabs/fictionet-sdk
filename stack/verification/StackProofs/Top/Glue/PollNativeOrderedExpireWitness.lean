@@ -398,7 +398,7 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {exp : U64}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c [orderWitnessCidr4] []
-      [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 s l h st)
+      [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] r6 s l h st) (off : c.any_ip = false)
     (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
     (hpaths : st.q.paths.routes = [])
     {rCfg : HostConfig}
@@ -438,7 +438,7 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
       [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] s st.q.paths :=
     ⟨fun _ _ m => by rw [hpaths] at m; cases m⟩
   obtain ⟨h1, r1, owe, ev, post⟩ :=
-    ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean atSt.inv hmtu0 htimeout0 hClean hto hreasm
+    ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean (plain4 := .inl off) atSt.inv hmtu0 htimeout0 hClean hto hreasm
       atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
   have hHost : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6 := by
     unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
@@ -481,7 +481,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
     {exp : U64}
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c [orderWitnessCidr4] []
-      [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 s l h st)
+      [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] r6 s l h st) (off : c.any_ip = false)
     (hmtu0 : c.mtu = c₀.mtu) (htimeout0 : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
     (hpaths : st.q.paths.routes = [])
     {rCfg : HostConfig}
@@ -528,7 +528,7 @@ theorem orderWitness_unicast_first_end_slot4_ordered
       [orderWitnessRowUnicast exp, orderWitnessRowBcast exp] s st.q.paths :=
     ⟨fun _ _ m => by rw [hpaths] at m; cases m⟩
   obtain ⟨h1, r1, owe, ev, post⟩ :=
-    ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean atSt.inv hmtu0 htimeout0 hClean hto hreasm
+    ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean (plain4 := .inl off) atSt.inv hmtu0 htimeout0 hClean hto hreasm
       atIdx eff heff_ge heff_lt hat ss bs hss hbs hvl hsl_act hv4 r_ent hmem hunf hexp hmatch
   refine ⟨h1, r1, owe, ev, post, fun hne => ?_⟩
   rcases post.ev_kind with rfl | ⟨rfl, _⟩

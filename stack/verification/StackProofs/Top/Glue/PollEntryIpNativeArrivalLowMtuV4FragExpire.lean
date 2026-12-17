@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHop
 
 /-! Native IPv4 reassembly timeout (`v4_timed_out_native`) across the full
@@ -79,7 +80,8 @@ theorem v4_timed_out_native
     (hhead_pos : 0 < (ss.val[atIdx.val]'hvl).head.val)
     (hv4 : (ss.val[atIdx.val]'hvl).key.version = .V4)
     (k : Key) (r : Reassembly)
-    (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r) :
+    (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl) k r)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h' owe, V4TimedOutNativePost c₀ c e4 e6 r4 r6 g4 g6 s q atIdx now r h' owe := by
   let mem := ipMem R MB
   let sl := ss.val[atIdx.val]'hvl
@@ -214,9 +216,8 @@ theorem v4_timed_out_native
       have hq_val : quote.val = buf2.val.take totU.val := by simpa [Array.val_to_slice, List.slice] using hquote_v
       rw [hq_val, hbuf2_take, wire_append, hs1_w, hs4_w, htot_val, List.take_add, hinv_take]
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec mem c1280 e4 e6 g4 g6 hok1280 s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-        (by rw [hinv.cfgEq]) srcU dstU .Unicast)
+      (addressed4_none_taken mem rfl hok1280 s.host rfl hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+        hinv.groups4Len hinv.groups4Take srcU dstU .Unicast)
     have haddr_iff := addressed4_iff_spec c1280 e4 e6 g4 g6 hok1280 z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours1280, _, _⟩ := haddr_iff

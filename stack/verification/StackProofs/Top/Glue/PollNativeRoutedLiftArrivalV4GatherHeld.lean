@@ -1,6 +1,7 @@
 import IpLayer.Top.Join.RefusedOwedOnly
 import StackProofs.Top.Glue.PollNativeRoutedLiftRefusedV4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV4FragHeldSpec
+import StackProofs.Top.Glue.PollAnyIpV4Held
 
 /-! A completed IPv4 reassembly held for the transport layer, on the routed
 native IP invariant with arbitrary static routes and Redirect state. -/
@@ -30,7 +31,8 @@ theorem v4_refused_keeps_redirect {h h' : StackHost R MB} {now : U64}
   rfl
 
 /-- Held-datagram invariant for a completed IPv4 reassembly directly on
-`IpNativeRoutedInv` across all `68..65535` device MTUs. -/
+`IpNativeRoutedInv` across all `68..65535` device MTUs. `judged` names the host that accepted
+it: the configured one, or the one that holds the address the stack takes in. -/
 structure V4HeldRouted
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
@@ -57,6 +59,9 @@ structure V4HeldRouted
     ∃ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).key.version = .V4 ∧ (ss.val[idx.val]'h).cast = cast
   unitOk : reasm.Reassembly.unit (ipMem R MB) s.reasm idx = ok unit
   heldOk : v4.held (ipMem R MB) s.host cast unit = ok (some u)
+  cM : Config
+  e4M : List Cidr4
+  judged : AcceptedAs4 c e4 s.host (wire unit.val) cM e4M
   memQ : (k, r) ∈ q.reasm
   heldEq : q.held = some k
   kV4 : ∃ sv dv pr i, k = .v4 sv dv pr i
@@ -69,13 +74,13 @@ structure V4HeldRouted
   whole : Whole4 (wire unit.val)
   outcome :
     (v4Protocol (wire unit.val) ≠ 1 ∧
-      ∃ out, Recv4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) out ∧
+      ∃ out, Recv4 (hostOf cM e4M e6 g4 g6) (wire unit.val) (castOf cast) out ∧
         ∃ pr d, out = .transport pr d ∧ ReadUp4 u (.upward (.transport pr d))) ∨
     (v4Protocol (wire unit.val) = 1 ∧
-      IcmpAccepted4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) ∧
-      ∃ out, RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit.val) (castOf cast) out ∧
+      IcmpAccepted4 (hostOf cM e4M e6 g4 g6) (wire unit.val) (castOf cast) ∧
+      ∃ out, RecvIcmp4 (hostOf cM e4M e6 g4 g6) (wire unit.val) (castOf cast) out ∧
         (∃ pr e, out = .error pr e ∧ ReadUp4 u (.upward (.error pr e))) ∧
-        ∀ t st, ∃ act, Answer4 (hostOf c e4 e6 g4 g6) ipChoices t st (wire unit.val) (castOf cast) act [] st)
+        ∀ t st, ∃ act, Answer4 (hostOf cM e4M e6 g4 g6) ipChoices t st (wire unit.val) (castOf cast) act [] st)
   transportEq : ∀ pr dg, u = .Upward (.Transport pr dg) →
     wire dg.packet.val = wire unit.val ∧ dg.link = cast
   invAfterRelease : ∀ r',
@@ -120,7 +125,7 @@ theorem v4_held_routed_release
       ((refused = none ∨ refused = some none) → s'.host = s.host ∧ owe = []) ∧
       (∀ which, refused = some (some which) →
         s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qRel
+        Whole.Step (hostTaking4 c e4 e6 g4 g6 { s.host with now := s'.host.now } (wire hd.unit.val)) ipChoices qRel
           (.handBack4 s'.host.now.val (wire hd.unit.val) (castOf hd.cast)
             (match which with | .Protocol => .noTransport | .Port => .noPort) owe)
           { qRel with owed := qRel.owed ++ owe }) := by
@@ -188,8 +193,7 @@ theorem v4_held_routed_release
       refine ⟨{ s with host := h', reasm := r' }, owe, hrel_run h' hmatch, href.inv, href.limit_last, (v4_refused_keeps_redirect href.run).trans rfl,
         (fun h => by rcases h with h | h <;> cases h), fun w hw => ?_⟩
       injection hw with hw; injection hw with hw; subst hw
-      have plain := href.plain (takenFor4_off (by rw [hinv_t.cfgEq]; exact hinv_t.anyIpOff) _)
-      exact ⟨hnow_h', by cases which <;> simpa [href.now_kept] using plain⟩
+      exact ⟨hnow_h', by rw [href.now_kept]; cases which <;> exact href.step⟩
 
 #print axioms v4_refused_keeps_redirect
 #print axioms v4_held_routed_held

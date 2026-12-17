@@ -86,7 +86,8 @@ theorem v4_echo_evolved
     (h8 : 8 ≤ (payload4 w).length) (hcv : ChecksumVerifies (payload4 w))
     (ht8 : byteAt (payload4 w) 0 = 8) (hc0 : byteAt (payload4 w) 1 = 0)
     (hmean_echo : icmp4Meaning (payload4 w) = some (.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)))
-    (t : Nat) :
+    (t : Nat)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h', V4EchoEvolvedPost c e4 e6 r4 r6 g4 g6 s q w link t (v4.echo (StackEffect.Tx.ipMem R MB) s.host h req p) h' := by
   let mem := StackEffect.Tx.ipMem R MB
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -275,7 +276,7 @@ theorem v4_echo_evolved
       · have hle' : data.length ≤ c.mtu.val - 28 := by
           have : ¬ (roomU.val < (Slice.len data).val) := hgt; change ¬ roomU.val < data.length at this; omega
         exact ⟨data, by simp only [hgt, ↓reduceIte], hle', by simp only [hle', ↓reduceIte]⟩
-    obtain ⟨h', hsend⟩ := v4_send_evolved hinv h.destination h.source (.V4EchoReply req) data1
+    obtain ⟨h', hsend⟩ := v4_send_evolved (plain4 := plain4) hinv h.destination h.source (.V4EchoReply req) data1
       (.echoReply 0 req.identifier.bv req.sequence.bv (wire data1.val)) rfl trivial (by
         have : data1.length ≤ 65535 := by omega
         have : (65563 : Nat) ≤ Usize.max := by clear * -; scalar_tac

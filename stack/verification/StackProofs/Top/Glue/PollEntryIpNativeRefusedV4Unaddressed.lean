@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 
 open Aeneas Aeneas.Std Result
@@ -26,14 +27,13 @@ theorem ipNative_v4_unaddressed_classification
     {p : List UInt8} (headerFits : 20 ≤ p.length) {src dst : U32}
     (srcEq : src.val = v4Src p) (dstEq : dst.val = v4Dst p)
     (link : fictionet_interface_packets.LinkCast)
-    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 g4 g6) p (castOf link)) :
+    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 g4 g6) p (castOf link))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     v4.Host.addressed4 (ipMem R MB) s.host src dst link = ok .Not := by
   have cfg576 := inv.cfgOk.liftConfigOk_576 low
-  obtain ⟨addresses, read, bound, same⟩ := inv.addr4
   obtain ⟨kind, ran, spec⟩ := ok_of_spec
-    (addressed4_spec (ipMem R MB) { c with mtu := 576#usize } e4 e6 g4 g6 cfg576 s.host addresses
-      read bound same inv.groups4Len inv.groups4Take (by rw [inv.cfgEq]; exact inv.anyIpOff)
-      (by rw [inv.cfgEq]) src dst link)
+    (addressed4_none_taken (ipMem R MB) rfl cfg576 s.host rfl inv.cfgEq inv.routes4Take plain4 inv.addr4 inv.addr6
+      inv.groups4Len inv.groups4Take src dst link)
   have classified := addressed4_iff_spec { c with mtu := 576#usize } e4 e6 g4 g6 cfg576 p
     headerFits src dst srcEq dstEq link
   rw [← spec] at classified
@@ -51,14 +51,15 @@ theorem ipNative_v4_refused_unaddressed
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (low : c.mtu.val < 576)
     (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
-    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) :
+    (unaddressed : ¬ Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     v4.refused (ipMem R MB) s.host now link p why = ok s.host := by
   obtain ⟨parsed, taken, info⟩ := ok_of_spec (taken_spec p)
   cases parsed with
   | none => unfold v4.refused; rw [taken, bind_ok]
   | some header =>
     obtain ⟨wellFormed, _, _, _, _, total, _, _, _, _, _, _, _, src, dst⟩ := info
-    have classified := ipNative_v4_unaddressed_classification inv low wellFormed.1 src dst link unaddressed
+    have classified := ipNative_v4_unaddressed_classification (plain4 := plain4) inv low wellFormed.1 src dst link unaddressed
     have suppress : v4.may_report4 header.source .Not link = ok false := by
       obtain ⟨top, shift, _⟩ := ok_of_spec
         (show header.source >>> 24#i32 ⦃ n => n.val = header.source.val / 2 ^ 24 ⦄ by
@@ -102,7 +103,8 @@ theorem ipNativeEvolvedAt_refused_v4_unaddressed
     (hrefOf : refusal_of why = ok (some (dg, which)))
     (hAbv : tookAbove RfcFormIpReading.ipReading h [.above (.refusal why)] =
       [.handBack (wire dg.packet.val) (IpLayerV4.castOf dg.link)
-        (match which with | .Protocol => .noTransport | .Port => .noPort)]) :
+        (match which with | .Protocol => .noTransport | .Port => .noPort)])
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s'' es',
       (ipTakes R MB).refused s now why = ok s'' ∧
       IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'' (l ++ es') (h ++ [.above (.refusal why)]) ∧
@@ -124,7 +126,7 @@ theorem ipNativeEvolvedAt_refused_v4_unaddressed
   have hinvT := atSt.inv.with_now heff_ge (by have := atSt.inv.nowBelowMax; omega)
   obtain ⟨k4, k6, qa, hStepA, hInvA, hShapeA⟩ :=
     hinvT.age_step eff.val (by rw [atSt.aged]; exact heff_ge) (le_refl _)
-  have silent := ipNative_v4_refused_unaddressed hinvT
+  have silent := ipNative_v4_refused_unaddressed (plain4 := plain4) hinvT
     (show c.mtu.val < 576 by rwa [hMtu]) eff dg.link dg.packet which unaddressed
   obtain ⟨b0, ver, nonEmptyRun, first, shift, verVal⟩ := ip_refused_version_ev dg.packet nonempty
   have ipv4 : ver ≠ 6#u8 := by

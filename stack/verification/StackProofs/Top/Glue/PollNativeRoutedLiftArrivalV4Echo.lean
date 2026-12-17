@@ -1,7 +1,9 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftV4Echo
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Drop
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 
-/-! Actual local IPv4 Echo Request on the reached routed IP state. -/
+/-! # A whole IPv4 Echo Request to an address of the host, held or taken in
+
+The clock moves before the answer, so the host asks again whether it sends from the address. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -22,8 +24,9 @@ private theorem echo_bind {α β : Type} {x : Result α} {a : α}
     (do let value ← x; f value) = r := by
   rw [run, bind_ok, rest]
 
-/-- Native delivery of a validated local Echo Request either proceeds after
-settlement or leaves the packet for a later call while a response is pending. -/
+/-- Native delivery of a validated Echo Request: it waits while a message is owed; or it is
+answered from the address asked; or the route that took that address in has ended, and
+nothing is sent. -/
 theorem native_v4_deliver_echo_routed
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -34,8 +37,8 @@ theorem native_v4_deliver_echo_routed
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header) (taken : v4.taken_ingress p = ok (some h))
     (hwf : WellFormed4 (wire p.val)) (hwh : Whole4 (wire p.val)) (hclean : Clean4 (wire p.val))
-    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
-    (hloc_d : IsLocal4 e4 h.destination)
+    (haddr : Addressed4 (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) (wire p.val) (castOf link))
+    (own : (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = true)
     (hhl : h.header_len.val = v4HeaderLen (wire p.val))
     (htl : h.total_len.val = v4TotalLength (wire p.val))
     (hsrc : h.source.val = v4Src (wire p.val)) (hdst : h.destination.val = v4Dst (wire p.val))
@@ -48,13 +51,14 @@ theorem native_v4_deliver_echo_routed
       RoutedArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
       v4.deliver (ipMem R MB) s.host now h { cast := .Ours, link := link } p = ok (.Done, host') ∧
       ((host' = host ∧ LeftOwed (ipMem R MB) s.host now) ∨
-        ∃ sg action owe,
-          (∀ gw, sg = some gw → ∃ dst,
-            LongestPrefixRoute4 (r4.map toSpecRoute4) dst t (some gw.bv)) ∧
-          Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) ipChoices state
-            (.icmp4 t (wire p.val) (castOf link) .none action owe) { state with owed := state.owed ++ owe } ∧
-          host'.now.val = t ∧
-          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe }) := by
+        ∃ host1, host1.now.val = t ∧ host'.now = host1.now ∧ redirOf host' = redirOf host ∧
+          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } state ∧
+          ((host' = host1 ∧ (ipAdmissionView host1).sends4 h.destination = false) ∨
+          ∃ action owe,
+            Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
+                (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val))) ipChoices state
+              (.icmp4 t (wire p.val) (castOf link) .none action owe) { state with owed := state.owed ++ owe } ∧
+            IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe })) := by
   let mem := ipMem R MB
   let t := max now.val s.host.now.val
   have hlen : (wire p.val).length = p.length := wire_length p.val
@@ -170,15 +174,42 @@ theorem native_v4_deliver_echo_routed
     have noStale' : r4 = [] ∨ NoStaleRoute4 (redirOf host1) state.paths := by
       rw [redirect]; exact noStale
     obtain ⟨d, meaning, payload⟩ := hmean_ex
-    obtain ⟨host', replied⟩ := native_v4_echo_routed beforeEcho noStale' h { identifier := idU, sequence := sqU } p
-      (wire p.val) rfl hwf hwh hclean (taken_source_route_allowed taken) hp1v (castOf link) haddr hloc_d
-      hhl htl hsrc hdst d meaning payload h8 hcv ht8 hc0 hmean_echo t
-    rcases replied.outcome with ⟨full, _⟩ | ⟨action, owe, sg, selected, answer, nextInv⟩
-    · have countPos := settled.inv.owed.count_pos
-      change 0 < host.icmp.count.val at countPos
-      change host1.icmp.len.val = host1.icmp.count.val at full
-      rw [ring, hzero] at full
-      exact (Nat.ne_of_gt countPos full.symm).elim
+    let s1 : StackDriven.IpState R MB := { s with host := host1 }
+    have before1 : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 state := beforeEcho
+    obtain ⟨reads1, _⟩ := before1.reading
+    have destFacts := hostTaking4_local hinv hwf.1 own
+    rw [show wireDestination4 (wire p.val) = h.destination from word4_of hdst] at destFacts
+    -- What the answer is, and that it is the native one.
+    obtain ⟨host', echoed, nowKept, redirKept, result⟩ : ∃ host',
+        v4.echo mem host1 h { identifier := idU, sequence := sqU } p = ok host' ∧ host'.now = host1.now ∧
+        redirOf host' = redirOf host1 ∧
+        ((host' = host1 ∧ (ipAdmissionView host1).sends4 h.destination = false) ∨
+        ∃ act owe, Answer4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
+              (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val)))
+            ipChoices t state.paths (wire p.val) (castOf link) act owe state.paths ∧
+          Addressed4 (hostTaking4 c e4 e6 g4 g6 host1 (wire p.val)) (wire p.val) (castOf link) ∧
+          IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { state with owed := state.owed ++ owe }) := by
+      cases sends : (ipAdmissionView host1).sends4 h.destination with
+      | false =>
+        exact ⟨host1, native_v4_echo_silent (s := s1) reads1 h _ p (by
+          have : (payload4 (wire p.val)).length = v4TotalLength (wire p.val) - v4HeaderLen (wire p.val) := by
+            unfold payload4 slice; simp only [List.length_take, List.length_drop]; unfold v4HeaderLen at *; omega
+          omega) (by omega) sends, rfl, rfl, .inl ⟨rfl, rfl⟩⟩
+      | true =>
+        obtain ⟨same_, addressed1⟩ := takenFor4_later (s1 := s1) hinv before1 hwf.1 hsrc hdst haddr own sends
+        obtain ⟨host', run, _, nowKept, redirKept, outcome⟩ := native_v4_echo_from (s := s1) before1 noStale' h
+          { identifier := idU, sequence := sqU } p (wire p.val) rfl hwf hwh hclean (taken_source_route_allowed taken)
+          hp1v (castOf link) sends (by rw [same_]; exact addressed1) destFacts hhl htl hsrc hdst d meaning payload h8
+          hcv ht8 hc0 hmean_echo t
+        rw [same_] at outcome
+        refine ⟨host', run, nowKept, redirKept, .inr ?_⟩
+        rcases outcome with ⟨full, _⟩ | ⟨act, owe, answer, inv⟩
+        · have countPos := settled.inv.owed.count_pos
+          change 0 < host.icmp.count.val at countPos
+          change host1.icmp.len.val = host1.icmp.count.val at full
+          rw [ring, hzero] at full
+          exact (Nat.ne_of_gt countPos full.symm).elim
+        · exact ⟨act, owe, answer, addressed1, inv⟩
     have echoRun : echoK host = ok (.Done, host') := by
       obtain ⟨clock0, host0, tick⟩ := host_tick_val mem host now
       have assoc : ∀ {β : Type} (f : StackHost R MB → Result β),
@@ -194,7 +225,7 @@ theorem native_v4_deliver_echo_routed
       rw [assoc, ticks, bind_tc_ok]
       simp only [hi2, hi3, hi5, hi6, lift, bind_ok]
       change (do let finish ← v4.echo mem host1 h { identifier := idU, sequence := sqU } p; ok (layer.Arrival.Done, finish)) = _
-      rw [replied.run, bind_tc_ok]
+      rw [echoed, bind_tc_ok]
     have run : v4.deliver mem s.host now h { cast := .Ours, link := link } p = ok (.Done, host') := by
       rw [deliveryPrefix]
       by_cases start : 0#usize < s.host.icmp.len
@@ -208,24 +239,22 @@ theorem native_v4_deliver_echo_routed
         simp only [start, ↓reduceIte]
         rw [← (settled.unchanged noEvents).1]
         exact echoRun
-    have recv : RecvIcmp4 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)
-        (wire p.val) (castOf link) .none := by
+    refine ⟨host, state, pre, host', settled, run, .inr ⟨host1, atTime, nowKept, redirKept.trans redirect, beforeEcho, ?_⟩⟩
+    refine result.imp_right fun ⟨act, owe, answer, addressed1, inv⟩ => ⟨act, owe, ?_, inv⟩
+    have recv : RecvIcmp4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6)
+        (selectRoute4 r4 h.source host1.now) none) (takenFor4 host1 (wire p.val))) (wire p.val) (castOf link) .none := by
       refine RecvIcmp4QuotedFields.none_of fun quoted => ?_
       have quote := quoted.error_quote
       rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at quote
       cases quote
-    refine ⟨host, state, pre, host', settled, run, Or.inr ⟨sg, action, owe, ?_, ?_, ?_, nextInv⟩⟩
-    · intro gw isGateway
-      change ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst t (some gw.bv)
-      rw [← atTime]
-      exact selected gw isGateway
-    · exact StepIcmp4Facts.step (paths := state.paths) (owed' := state.owed) {
-        icmp_protocol := hp1v
-        accepted := ⟨⟨hwf, hwh, haddr, hclean⟩, taken_source_route_allowed taken⟩
-        recv_icmp := recv
-        answer := answer
-        rerouted := rerouted_refl _ _ _
-        state_eq := by simp [RfcFormIpReading.ipHostChoices] }
-    · exact (congrArg (fun time : U64 => time.val) replied.now_kept).trans atTime
+    exact StepIcmp4Facts.step (paths := state.paths) (owed' := state.owed) {
+      icmp_protocol := hp1v
+      accepted := ⟨⟨hwf, hwh, addressed1, hclean⟩, taken_source_route_allowed taken⟩
+      recv_icmp := recv
+      answer := answer
+      rerouted := rerouted_refl _ _ _
+      state_eq := by simp [RfcFormIpReading.ipHostChoices] }
+
+#print axioms native_v4_deliver_echo_routed
 
 end StackGlue.Poll

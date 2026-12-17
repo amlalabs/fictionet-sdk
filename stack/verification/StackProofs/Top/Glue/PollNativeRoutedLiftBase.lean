@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpRedirectEvent
 import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeRoutedArrivalV4Redirect
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
@@ -153,20 +154,20 @@ where legacy `IpNativeEvolvedStep` cannot admit the native behavior:
 * `.orderedExpire4`: ordered IPv4 reassembly expiry (`OrderedExpire4ReplyOk`),
   admitting broadcast-tie silence when a broadcast row precedes a unicast row;
 * `.routedRedirect4`: whole-datagram (`k = none`) or reassembled (`k = some k0`)
-  IPv4 Redirect delivery over `hostConfigWithStatic` + `ReroutedWithStatic`,
-  admitting zero/broadcast default routers and nonempty owed-frame eviction
-  rerouting across distinct static routes. -/
+  IPv4 Redirect delivery over `hostConfigWithStatic`, admitting zero/broadcast
+  default routers and nonempty owed-frame eviction rerouting across distinct static
+  routes. `taken` names the addresses it counts though the host only takes them in. -/
 inductive IpNativeRoutedEv : Type where
   | evolved (ev : IpEvolvedEv)
   | orderedExpire4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
   | routedRedirect4 (now : Nat) (k : Option Key) (p : List UInt8)
-      (link : StackBoundary.LinkCast) (act : Icmp4Action) (sg : Option U32)
+      (link : StackBoundary.LinkCast) (act : Icmp4Action) (sg : Option U32) (taken : RedirectTaking := {})
 
 def ipNativeRoutedBelow (c₀ : Config) : IpNativeRoutedEv → List Whole.Below
   | .evolved ev => ipEvolvedBelow c₀ ev
   | .orderedExpire4 .. => []
-  | .routedRedirect4 _ none p link _ _ => [.input (.ipv4 p link)]
-  | .routedRedirect4 _ (some _) _ _ _ _ => []
+  | .routedRedirect4 _ none p link _ _ _ => [.input (.ipv4 p link)]
+  | .routedRedirect4 _ (some _) _ _ _ _ _ => []
 
 def ipNativeRoutedAbove (c₀ : Config) : IpNativeRoutedEv → List Whole.FromTransport
   | .evolved ev => ipEvolvedAbove c₀ ev
@@ -183,7 +184,7 @@ def ipNativeRoutedDown (c₀ : Config) : IpNativeRoutedEv → List Whole.Down
 def ipNativeRoutedTime (c₀ : Config) : IpNativeRoutedEv → Option Nat
   | .evolved ev => ipEvolvedTime c₀ ev
   | .orderedExpire4 now _ _ => some now
-  | .routedRedirect4 now _ _ _ _ _ => some now
+  | .routedRedirect4 now .. => some now
 
 /-- Exact operative transition relation for routed native IP states.
 Reuses `IpNativeEvolvedStep` verbatim on every `.evolved` event. -/
@@ -205,32 +206,32 @@ def IpNativeRoutedStep (c₀ : Config)
           owed := st.q.owed ++ owe
           reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k))
           held := if st.q.held = some k then none else st.q.held } }
-  | .routedRedirect4 now none p link act sg, st' =>
+  | .routedRedirect4 now none p link act sg taken, st' =>
       let cfg := st.hostConfig c₀
-      let cfgStatic := hostConfigWithStatic cfg sg none
+      let cfgAsked := hostConfigTaking (hostConfigWithStatic cfg sg none) taken.asked
       FictionetSpec.Ip.v4Protocol p = 1 ∧
-      Accepted4 cfgStatic p link ipChoices.timestampOption ∧ SourceRouteAllowed4 ipChoices p ∧
-      RecvIcmp4 cfgStatic p link .none ipChoices.timestampOption ∧
+      Accepted4 cfgAsked p link ipChoices.timestampOption ∧ SourceRouteAllowed4 ipChoices p ∧
+      RecvIcmp4 cfgAsked p link .none ipChoices.timestampOption ∧
       (∀ gw, sg = some gw → ∃ dst, LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst now (some gw.bv)) ∧
       ∃ paths' owed',
-        Answer4 cfgStatic ipChoices now st.q.paths p link act [] paths' ∧
-        ReroutedWithStatic cfg st.routes4 st.routes6 paths' now st.q.owed owed' ∧
+        RedirectAnswer4 c₀ st now p link act sg taken paths' ∧
+        RedirectRerouted4 c₀ st now paths' st.q.owed owed' ∧
         (∀ e ∈ paths'.routes, e.key.ipv6 = true → e ∈ st.q.paths.routes) ∧
         st' = { st with q := { st.q with paths := paths', owed := owed' } }
-  | .routedRedirect4 now (some k) p link act sg, st' =>
+  | .routedRedirect4 now (some k) p link act sg taken, st' =>
       let cfg := st.hostConfig c₀
-      let cfgStatic := hostConfigWithStatic cfg sg none
+      let cfgAsked := hostConfigTaking (hostConfigWithStatic cfg sg none) taken.asked
       ∃ r n z body code paths' owed',
         (k, r) ∈ st.q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧ Finished r n z ∧
         FitsReassembly4 cfg st.q.reassembly_data4 z.header.length n ∧
         Reassembles r.fragments n body ∧ ReassemblyEcn r.fragments code ∧
         p = reassembledEcn4 z.header n code ++ body ∧ (link != .unicast) = z.linkGroup ∧
         FictionetSpec.Ip.v4Protocol p = 1 ∧
-        Accepted4 cfgStatic p link ipChoices.timestampOption ∧
-        RecvIcmp4 cfgStatic p link .none ipChoices.timestampOption ∧
+        Accepted4 cfgAsked p link ipChoices.timestampOption ∧
+        RecvIcmp4 cfgAsked p link .none ipChoices.timestampOption ∧
         (∀ gw, sg = some gw → ∃ dst, LongestPrefixRoute4 (st.routes4.map toSpecRoute4) dst now (some gw.bv)) ∧
-        Answer4 cfgStatic ipChoices now st.q.paths p link act [] paths' ∧
-        ReroutedWithStatic cfg st.routes4 st.routes6 paths' now st.q.owed owed' ∧
+        RedirectAnswer4 c₀ st now p link act sg taken paths' ∧
+        RedirectRerouted4 c₀ st now paths' st.q.owed owed' ∧
         (∀ e ∈ paths'.routes, e.key.ipv6 = true → e ∈ st.q.paths.routes) ∧
         st' = { st with q := { st.q with
           paths := paths', owed := owed'
@@ -356,9 +357,10 @@ theorem ipNativeRoutedStep_routedRedirect4_whole_to_evolved_of_empty_r4
   subst hsg_none
   have hcfg_eq : hostConfigWithStatic (st.hostConfig c₀) none none = st.hostConfig c₀ := by
     simp [hostConfigWithStatic]
-  rw [hcfg_eq] at hacc hrecv hans
-  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' :=
-    (reroutedWithStatic_nil_iff _ _ _ _ _).mp (by rw [hEmpty4, hEmpty6] at hrer; exact hrer)
+  replace hans := hans.held
+  rw [hcfg_eq] at hans
+  rw [hcfg_eq, hostConfigTaking_none] at hacc hrecv
+  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes hEmpty4 hEmpty6
   refine ⟨rfl, { st.q with paths := paths', owed := owed' }, ?_, by rw [hst']⟩
   rw [Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])]
   exact StepIcmp4Facts.step (paths := paths') (owed' := owed') {
@@ -386,9 +388,10 @@ theorem ipNativeRoutedStep_routedRedirect4_reasm_to_evolved_of_empty_r4
   subst hsg_none
   have hcfg_eq : hostConfigWithStatic (st.hostConfig c₀) none none = st.hostConfig c₀ := by
     simp [hostConfigWithStatic]
-  rw [hcfg_eq] at hacc hrecv hans
-  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' :=
-    (reroutedWithStatic_nil_iff _ _ _ _ _).mp (by rw [hEmpty4, hEmpty6] at hrer; exact hrer)
+  replace hans := hans.held
+  rw [hcfg_eq] at hans
+  rw [hcfg_eq, hostConfigTaking_none] at hacc hrecv
+  have hrer0 : Whole.Rerouted (st.hostConfig c₀) paths' st.q.owed owed' := hrer.no_routes hEmpty4 hEmpty6
   refine ⟨rfl, { st.q with
     paths := paths', owed := owed'
     reasm := st.q.reasm.filter (fun e => decide (e.1 ≠ k))
@@ -416,7 +419,7 @@ theorem ipNativeRoutedStep_preserves_routes6Clean
   | evolved e => exact ipNativeEvolvedStep_preserves_routes6Clean hClean hStep (hEvolvedClean e rfl)
   | orderedExpire4 now k owe =>
     obtain ⟨_, _, _, _, _, _, hst'⟩ := hStep; rw [hst']; exact hClean
-  | routedRedirect4 now k p link act sg =>
+  | routedRedirect4 now k p link act sg taken =>
     cases k with
     | none =>
       obtain ⟨_, _, _, _, _, paths', owed', _, _, hv6, hst'⟩ := hStep

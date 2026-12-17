@@ -27,24 +27,25 @@ theorem IpNativeRoutedInv.reasm_merged
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (wide : HostConfig)
+    (same : ∀ k, FictionetSpec.Ip.Host.timeout wide k = FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) :
     ∃ mCfg : HostConfig,
       (∀ k, FictionetSpec.Ip.Host.timeout mCfg k =
         FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6) k) ∧
-      (∀ a, destined4 (hostOf c e4 e6 g4 g6) a = true → destined4 mCfg a = true) ∧
+      (∀ a, destined4 wide a = true → destined4 mCfg a = true) ∧
       ReasmInv (ipMem R MB) mCfg s.reasm q.reasm := by
   obtain ⟨rCfg, hTo, hR⟩ := hinv.reasm
-  let mCfg := mergeReasmCfg rCfg (hostOf c e4 e6 g4 g6)
-  refine ⟨mCfg, mergeReasmCfg_timeout rCfg _, destined4_mergeReasmCfg_right rCfg _, ?_⟩
+  let mCfg := mergeReasmCfg rCfg wide
+  refine ⟨mCfg, fun k => (mergeReasmCfg_timeout rCfg _ k).trans (same k), destined4_mergeReasmCfg_right rCfg _, ?_⟩
   exact reasmInv_weaken_cfg
-    (fun k => (hTo k).trans (mergeReasmCfg_timeout rCfg _ k).symm)
+    (fun k => ((hTo k).trans (same k).symm).trans (mergeReasmCfg_timeout rCfg _ k).symm)
     (destined4_mergeReasmCfg_left rCfg _) hR
 
 /-- Postcondition of `v4.fragment` on `IpNativeRoutedInv` across all `68..65535`
 device MTUs, bundling the optional silent IPv4 reassembly-expiry prefix (`pre`)
 and the exact body refinement. -/
 structure V4FragmentRoutedPost
-    (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (c₀ c cM : Config) (e4 e4M : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
     (s : StackDriven.IpState R MB) (st : IpEvolvedState)
     (now : U64) (t : Nat) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
@@ -65,19 +66,20 @@ structure V4FragmentRoutedPost
        s1.host.now.val = t)) ∧
     IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s1 q0 ∧
     ReasmV6Inv (hostOf c e4 e6 g4 g6) q0.reasm ∧
-    q0.sent4 = st.q.sent4 ∧ q0.paths = st.q.paths ∧
+    q0.sent4 = st.q.sent4 ∧ q0.aged = st.q.aged ∧ q0.paths = st.q.paths ∧
     redirOf s1.host = redirOf s.host ∧
-    V4FragBodyRouted c₀ c e4 e6 r4 r6 g4 g6 s1 s' q0 t link p a
+    V4FragBodyRouted c₀ c cM e4 e4M e6 r4 r6 g4 g6 s1 s' q0 t link p a
 
 /-- Native `v4.fragment` directly on `IpNativeRoutedInv` across all `68..65535`
 device MTUs with arbitrary live static routes `r4`/`r6`, preserving retained
 legacy IPv4 reassemblies and owed frames while emitting exact
 `IpNativeEvolvedStep` / `Whole.Step` witnesses. -/
 theorem v4_fragment_routed
-    {c₀ c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {c₀ c cM : Config} {e4 e4M : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {st : IpEvolvedState}
     (hHost : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
+    (hAny : st.anyIp = c.any_ip) (hA4 : st.addrs4 = e4)
     (hR4Eq : st.routes4 = r4) (hR6Eq : st.routes6 = r6)
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) st.q.reasm)
@@ -89,7 +91,8 @@ theorem v4_fragment_routed
     (h : fictionet_proto_ip.ipv4.Header)
     (hot : v4.taken_ingress p = ok (some h))
     (hwf : WellFormed4 (wire p.val)) (hclean : Clean4 (wire p.val))
-    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (hMto : ∀ k, timeout (hostOf cM e4M e6 g4 g6) k = timeout (hostOf c e4 e6 g4 g6) k)
+    (haddr : Addressed4 (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link))
     (hnwh : ¬ Whole4 (wire p.val))
     (hhl : h.header_len.val = v4HeaderLen (wire p.val))
     (htl : h.total_len.val = v4TotalLength (wire p.val))
@@ -100,13 +103,13 @@ theorem v4_fragment_routed
     (hpr : h.protocol.val = v4Protocol (wire p.val))
     (hsrc : h.source.val = v4Src (wire p.val))
     (hdst : h.destination.val = v4Dst (wire p.val)) :
-    ∃ a s', V4FragmentRoutedPost c₀ c e4 e6 r4 r6 g4 g6 s st now t link p a s' := by
+    ∃ a s', V4FragmentRoutedPost c₀ c cM e4 e4M e6 r4 r6 g4 g6 s st now t link p a s' := by
   let mem := ipMem R MB
   let q := st.q
   have allowed := taken_source_route_allowed hot
   have hstep_drop_frag : ∀ q' : Whole.State,
-      FragDrop4 (hostOf c e4 e6 g4 g6) q' (wire p.val) →
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' (.recv4 (wire p.val) (castOf link) .none) q' :=
+      FragDrop4 (hostOf cM e4M e6 g4 g6) q' (wire p.val) →
+      Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q' (.recv4 (wire p.val) (castOf link) .none) q' :=
     fun q' hd =>
       ⟨Or.inl ⟨allowed,
         ⟨fun hc => hnwh hc.left.right.left, fun hc => hnwh (acceptedAcquiring4_whole hc.left)⟩,
@@ -136,11 +139,11 @@ theorem v4_fragment_routed
   have hbmul_eq : bmul = true ↔ data.length % 8 = 0 :=
     Iff.of_eq (by simpa only [Slice.len_val, show (8#usize : Usize).val = 8 from rfl] using hbmul_iff)
   have hdrop0 : v4.fragment mem s now link p = ok (.Done, s) →
-      FragDrop4 (hostOf c e4 e6 g4 g6) q (wire p.val) →
-      ∃ a s', V4FragmentRoutedPost c₀ c e4 e6 r4 r6 g4 g6 s st now t link p a s' :=
+      FragDrop4 (hostOf cM e4M e6 g4 g6) q (wire p.val) →
+      ∃ a s', V4FragmentRoutedPost c₀ c cM e4 e4M e6 r4 r6 g4 g6 s st now t link p a s' :=
     fun hrun hfd => ⟨.Done, s, {
       run := hrun, not_refused := trivial, limit_last := rfl
-      after_pre := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, rfl, rfl,
+      after_pre := ⟨s, q, [], Or.inl ⟨rfl, rfl, rfl⟩, hinv, hinv6, rfl, rfl, rfl, rfl,
         Or.inl ⟨rfl, rfl, hstep_drop_frag q hfd⟩⟩ }⟩
   by_cases hbad_align : (h.more_fragments && (¬ bmul)) = true
   · refine hdrop0 (by
@@ -218,7 +221,7 @@ theorem v4_fragment_routed
     have hto_pos : 0 < c.reassembly_timeout_ms.val := hinv.cfgOk.toConfigOkWithMtu1280.reassembly_timeout_pos
     dsimp only; omega
   rename' s => s_o, q => q_o, hinv => hinv_o, hinv6 => hinv6_o
-  obtain ⟨s, q, pre, hexp⟩ := expire_key4_routed hHost hR4Eq hR6Eq hinv_o hinv6_o hunf hmtu0 hns key hcanon rfl eff heff_ge heff_lt
+  obtain ⟨s, q, pre, hexp⟩ := expire_key4_routed hHost hAny hA4 hR4Eq hR6Eq hinv_o hinv6_o hunf hmtu0 hns key hcanon rfl eff heff_ge heff_lt
   have hinv := hexp.inv
   have hinv6 := hexp.v6_entries
   have hns_s : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths := by
@@ -235,12 +238,12 @@ theorem v4_fragment_routed
   have fin : ∀ a s', v4.fragment mem s_o now link p = ok (a, s') →
       (match (generalizing := false) a with | .Refused _ => False | _ => True) →
       s'.host.limit.last = s.host.limit.last →
-      V4FragBodyRouted c₀ c e4 e6 r4 r6 g4 g6 s s' q t link p a →
-      ∃ a' s'', V4FragmentRoutedPost c₀ c e4 e6 r4 r6 g4 g6 s_o st now t link p a' s'' :=
+      V4FragBodyRouted c₀ c cM e4 e4M e6 r4 r6 g4 g6 s s' q t link p a →
+      ∃ a' s'', V4FragmentRoutedPost c₀ c cM e4 e4M e6 r4 r6 g4 g6 s_o st now t link p a' s'' :=
     fun a s' hrun hnr hlim hbody => ⟨a, s', {
       run := hrun, not_refused := hnr, limit_last := hlim.trans hexp.limit_last
-      after_pre := ⟨s, q, pre, hpre_ok, hinv, hinv6, hexp.sent4, hexp.paths_eq, hexp.redir_eq, hbody⟩ }⟩
-  obtain ⟨mCfg, hto_m, hweak_r, hrinv_s⟩ := hinv.reasm_merged
+      after_pre := ⟨s, q, pre, hpre_ok, hinv, hinv6, hexp.sent4, hexp.aged_eq, hexp.paths_eq, hexp.redir_eq, hbody⟩ }⟩
+  obtain ⟨mCfg, hto_m, hweak_r, hrinv_s⟩ := hinv.reasm_merged (hostOf cM e4M e6 g4 g6) hMto
   have hfit_dm : startU.val + data.length ≤ s.reasm.data_max.val := by rw [hexp.data_max]; exact hfit_dm_o
   have hto_m_key : timeout mCfg (keyOf key) = s.host.config.reassembly_timeout_ms.val := by
     rw [hto_m, hto_eq_o, hinv_o.cfgEq, hinv.cfgEq]
@@ -250,7 +253,7 @@ theorem v4_fragment_routed
     s.host.config.reassembly_timeout_ms hrinv_s hcanon hinv.holdNone hdm_pos hto_m_key
   by_cases hat_eq : atIdx = r0.count
   · obtain ⟨hr0_eq, hfull_case⟩ := hslot_post.no_slot (by rw [hat_eq, hslot_post.count])
-    have hfd : FragDrop4 (hostOf c e4 e6 g4 g6) q (wire p.val) := by
+    have hfd : FragDrop4 (hostOf cM e4M e6 g4 g6) q (wire p.val) := by
       right; right
       rcases hfull_case with ⟨q_ab, hq_mem, hq_ab⟩ | ⟨habsent, hle, hnil⟩
       · exfalso; rw [hkey_eq] at hq_mem
@@ -275,7 +278,7 @@ theorem v4_fragment_routed
     obtain ⟨hvl0, q_base, hgath0, hkey0, hmem0, hmatch0⟩ := hslot0 ss0 bs0 hsl0.slots_ref hsl0.memory_ref
     let k := Host.key4 (wire p.val)
     let g := piece4 (wire p.val)
-    let z0 := zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) g
+    let z0 := zeroIf4 (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link) g
     let qrRest := qr0.filter (fun e => decide (e.1 ≠ k))
     have hg_start : g.start = startU.val := hstart_eq.symm
     have hg_bytes : g.bytes = wire data.val := hdata_w.symm
@@ -293,14 +296,14 @@ theorem v4_fragment_routed
       have hc := hqr0_cases; rw [hkey_eq, heff_val] at hc; exact hc
     have hmem0' : (k, q_base) ∈ qr0 := by show (Host.key4 (wire p.val), q_base) ∈ qr0; rw [← hkey_eq]; exact hmem0
     obtain ⟨ev0, hev0, hstep1_un, hstep1_fin, discard_overlap, hrest_sub, hrest_ne⟩ :=
-      Whole.frag4_event (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) (link := castOf link) rfl
+      Whole.frag4_event (cfg := hostOf cM e4M e6 g4 g6) (ch := ipChoices) (link := castOf link) rfl
         hinv.heldNone hwf hclean allowed haddr hnwh haligned hunfq hinv.slotsFrozen qr0 q_base hmem0' hcases
         (fun qx hm => by
           have hfr := hexp.unexpired qx (by rw [hkey_eq]; exact hm)
-          rw [hkey_eq, heff_val] at hfr; exact hfr)
+          rw [hkey_eq, heff_val] at hfr; rw [hMto]; exact hfr)
     have hstep1_drop : ¬ g.PartialOverlap q_base.fragments → ∃ ev1 q1x,
         Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
-        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1x ∧
+        Whole.Step (hostOf cM e4M e6 g4 g6) ipChoices q ev1 q1x ∧
         q1x.sent4 = q.sent4 ∧ q1x.errors6 = q.errors6 ∧ q1x.paths = q.paths ∧
         ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q' := fun hdisj => by
@@ -466,7 +469,7 @@ theorem v4_fragment_routed
           exact fin .Done { s with host := host_eff, reasm := r3 } hrun3 trivial rfl
             (Or.inr (Or.inl ⟨rfl, heff_val, ev1, q1x, hev1, hstep1x,
               Or.inr ⟨.evolved (.normal (.dropReasm4 k)), { q with reasm := qrRest }, {
-                step := fun st host _ _ start => by
+                step := fun st host _ _ _ _ start => by
                   refine ⟨_, (Whole.hostStep_iff (by intro hr; cases hr)).2 ?_, rfl⟩
                   change Whole.Step (st.hostConfig c₀) ipChoices st.q _ _
                   rw [host, start]; exact hdrop_lift _ hdrop_ev
@@ -568,7 +571,7 @@ theorem v4_fragment_routed
           simpa [hmark.data_max_eq, hends.data_max_eq] using hbs3_ot0
         have hfrags_new : ∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
             (f.more = false → r_new.last = some f.finish) :=
-          v4_fragment_new_fragments c e4 e6 g4 g6 link p h startU hstart_eq data haligned
+          v4_fragment_new_fragments cM e4M e6 g4 g6 link p h startU hstart_eq data haligned
             endU hend_eq s hfit_dm atIdx r0 hslot_post.data_max ss0 hvl0 q_base hg_start hg_finish hg_more
             hg_ecn ss1 hG0.total_last hG0.fragments_ok hm0_iff
         have hreach_new : newReach.val = r_new.reach := by
@@ -586,13 +589,13 @@ theorem v4_fragment_routed
         · obtain ⟨hstart0, hhd0_u⟩ := hfirst0
           have hg_start0 : g.start = 0 := by rw [hg_start, hstart0]; rfl
           have hqbase_znone : q_base.zero = none := hG0.head_zero_iff.mp (by rw [hhd0_u]; rfl)
-          have hrnew_z : r_new.zero = some (zero4of (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)) := by
+          have hrnew_z : r_new.zero = some (zero4of (hostOf cM e4M e6 g4 g6) (wire p.val) (castOf link)) := by
             simp only [r_new, hqbase_znone, z0, zeroIf4, hg_start0, ↓reduceIte]
           have hmf_t : h.more_fragments = true := by
             by_contra hmf_f; apply hnwh
             exact ⟨by rw [← hmf]; exact Bool.eq_false_iff.mpr hmf_f,
               by rw [← hfo]; have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; omega⟩
-          obtain ⟨r5, ss5, bs4, hkeep⟩ := v4_fragment_keep_zero_spec mem c e4 e6 g4 g6 link p h hwf allowed haddr
+          obtain ⟨r5, ss5, bs4, hkeep⟩ := v4_fragment_keep_zero_spec mem cM e4M e6 g4 g6 link p h hwf allowed haddr
             hhl htl hhl_tl hmf hfo hpr hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v rfl rfl hcanon k hkey_eq
             r_new hrnew_z g (by rw [hg_ecn, htos]; rfl) (List.mem_append_right _ List.mem_cons_self)
             (by have := hstart_eq; rw [hstart0] at this; change 0 = 8 * _ at this; rw [hfo]; omega)
@@ -603,10 +606,10 @@ theorem v4_fragment_routed
             hsl3.slots_ref hsl3.memory_ref hss3_len hbs3l newTot ecn' newReach (by rw [hnr_val, hend_eq, hstart0]; simp)
             hss3_set hbs3_ot htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold hecn'_nmix
             (by rcases hmatch0.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩; exact hab; rw [hgath0] at hab; cases hab)
-            (by rw [hmatch0.deadlineEq, hto_m, hkey_eq]) hmatch0.firstEq (by rw [hmatch0.timeoutEq, hto_m, hkey_eq])
+            (by rw [hmatch0.deadlineEq, hto_m, hkey_eq, hMto]) hmatch0.firstEq (by rw [hmatch0.timeoutEq, hto_m, hkey_eq, hMto])
           have hmatch5_m : ∀ (h5 : atIdx.val < ss5.val.length),
               SlotMatches mCfg r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new := fun h5 =>
-            slotMatches_weaken_cfg (hto_m k).symm (fun d hd => hweak_r d hd) (hkeep.slot_matches h5)
+            slotMatches_weaken_cfg ((hMto k).trans (hto_m k).symm) (fun d hd => hweak_r d hd) (hkeep.slot_matches h5)
           have hrinv5 : ReasmInv mem mCfg r5 (qrRest ++ [(k, r_new)]) :=
             reasm_inv_update_at mCfg atIdx r0 r5 qr0 qrRest key k r_new ss0 ss5 bs0 bs4 hat_lt0 hrinv0
               hsl0.slots_ref hsl0.memory_ref hvl0 hgath0 hkey0 hkey_eq hmem_rest_iff hrest_ne hqr1_pw

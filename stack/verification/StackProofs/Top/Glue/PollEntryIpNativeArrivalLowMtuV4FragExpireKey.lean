@@ -80,7 +80,8 @@ theorem end_slot4_native
     (hunf : ¬ ∃ n z, Finished r_ent n z)
     (hexp : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[atIdx.val]'hvl).key) ≤ eff.val)
     (hmatch : SlotMatches rCfg s.reasm.data_max.val bs atIdx.val (ss.val[atIdx.val]'hvl)
-      (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
+      (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ h1 r1 owe ev, EndSlot4NativePost c₀ c e4 e6 r4 r6 g4 g6 s q atIdx eff (keyOf (ss.val[atIdx.val]'hvl).key) h1 r1 owe ev := by
   let mem := ipMem R MB
   let sl := ss.val[atIdx.val]'hvl
@@ -114,7 +115,7 @@ theorem end_slot4_native
   · simp only [Bool.and_eq_true, decide_eq_true_eq] at hsend
     obtain ⟨hb1_t, hhd_pos⟩ := hsend
     have hgath : sl.phase = .Gathering := by cases hp : sl.phase <;> simp [b1, hp] at hb1_t ⊢
-    obtain ⟨h1, owe, hto_post⟩ := v4_timed_out_native hinv_eff hmtu0 (by simpa [redirOf] using hns) htie
+    obtain ⟨h1, owe, hto_post⟩ := v4_timed_out_native (plain4 := plain4) hinv_eff hmtu0 (by simpa [redirOf] using hns) htie
       hreasm atIdx eff hat ss bs hss hbs hvl hgath (by scalar_tac) hv4 k r_ent hmatch
     have hinv1 := hto_post.inv.with_reasm_filter4 hto hrinv1 hfree_post.count_eq hfree_post.data_max_eq hhold1_cnt
     have hrun_end : Ip.end_slot mem s atIdx eff = ok { s with host := h1, reasm := r1 } := by
@@ -237,7 +238,8 @@ theorem expire_key4_native
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) q.paths)
     (htie : Routes4NoBcastTie e4 r4)
     (key : reasm.Key) (hcanon : KeyCanonical key) (hv4 : key.version = .V4)
-    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max) :
+    (eff : U64) (heff_ge : s.host.now.val ≤ eff.val) (heff_lt : eff.val < U64.max)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ s1 q0 pre, ExpireKey4NativePost c₀ c e4 e6 r4 r6 g4 g6 s q key eff s1 q0 pre := by
   let mem := ipMem R MB
   obtain ⟨rCfg, hto, hreasm⟩ := hinv.reasm
@@ -275,7 +277,7 @@ theorem expire_key4_native
           (keyOf (ss.val[idx.val]'hvl').key) r_ent := by simpa [hkey] using hmatch
       have hexp_r : r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[idx.val]'hvl').key) ≤ eff.val := by
         have h1 := hmatch'.firstEq; have h2 := hmatch'.timeoutEq; rw [hto] at h2; omega
-      obtain ⟨h1, r1, owe, ev, hend⟩ := end_slot4_native hinv hmtu0 hns htie hto hreasm idx eff heff_ge heff_lt
+      obtain ⟨h1, r1, owe, ev, hend⟩ := end_slot4_native (plain4 := plain4) hinv hmtu0 hns htie hto hreasm idx eff heff_ge heff_lt
         hlt ss bs hfind.slots_ref hfind.memory_ref hvl' hsl_act hv4' r_ent
         (by rw [hkey]; exact hmemq) (hunf _ hmemq) hexp_r hmatch'
       let qr' := q.reasm.filter (fun p => decide (p.1 ≠ keyOf key))

@@ -123,7 +123,7 @@ theorem ipNativeCleanRel_admittedClockSpec_with_header_guard
   prepareAt := fun {_ l h} now rel hclk => by
     obtain ⟨c, e4, e6, r4, r6, st, atC⟩ := rel
     obtain ⟨out, written, events, prepare, reached, atTime, ready, idle⟩ :=
-      ipNativeCleanRel_prepare_spec now atC (flows.prepareClean atC) hclk
+      ipNativeCleanRel_prepare_spec (plain4 := (flows.arriveReady now atC hclk).plain4) now atC (flows.prepareClean atC) hclk
     refine ⟨out, written, events, prepare, reached, atTime, ?_, idle⟩
     intro hd isSome
     subst out

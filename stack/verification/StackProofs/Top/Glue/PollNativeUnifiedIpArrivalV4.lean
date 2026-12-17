@@ -41,10 +41,6 @@ theorem routed_v4_arrival
         (wire p.val) (castOf link)
     swap
     · exact routed_v4_unaddressed_arrival base ready now p link _ header taken info addressed
-    have plain : takenFor4 s.host (wire p.val) = {} :=
-      takenFor4_off (by rw [ready.inv.cfgEq]; exact ready.inv.anyIpOff) _
-    unfold hostTaking4 at addressed
-    rw [plain, hostConfigTaking_none] at addressed
     by_cases whole : Whole4 (wire p.val)
     swap
     · refine routed_v4_fragment_arrival base ready unfinished now p link header taken ?_ addressed
@@ -55,18 +51,26 @@ theorem routed_v4_arrival
       exact whole ⟨info.more_fragments_eq.symm.trans quiet.1, by rw [← info.fragment_offset_eq, quiet.2]; rfl⟩
     by_cases icmp : v4Protocol (wire p.val) = 1
     swap
-    · exact routed_v4_transport_arrival base ready now p link _ header taken info plain addressed whole icmp
+    · cases named : (takenFor4 s.host (wire p.val)).v4 with
+      | some d => exact routed_v4_transport_taken_arrival base ready now p link _ header taken info named addressed whole icmp
+      | none =>
+        have plain := takenFor4_named.2.1 named
+        have atHost : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link) := by
+          unfold hostTaking4 at addressed
+          rw [plain, hostConfigTaking_none] at addressed; exact addressed
+        exact routed_v4_transport_arrival base ready now p link _ header taken info plain atHost whole icmp
     by_cases redirect : ChecksumVerifies (payload4 (wire p.val)) ∧ 8 ≤ (payload4 (wire p.val)).length ∧
         byteAt (payload4 (wire p.val)) 0 = 5
-    · exact routed_v4_redirect_arrival base ready now p link header taken info plain addressed whole icmp
+    · exact routed_v4_redirect_arrival base ready now p link header taken info addressed whole icmp
         redirect.1 redirect.2.1 redirect.2.2
     by_cases echo : ChecksumVerifies (payload4 (wire p.val)) ∧ 8 ≤ (payload4 (wire p.val)).length ∧
         byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧
-          IsLocal4 e4 header.destination ∧ link ≠ .Broadcast
-    · obtain ⟨checksum, length, kind, code, localDest, unicast⟩ := echo
-      exact routed_v4_echo_arrival base ready now p link header taken info plain addressed localDest unicast whole icmp
+          (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = true ∧
+          link ≠ .Broadcast
+    · obtain ⟨checksum, length, kind, code, own, unicast⟩ := echo
+      exact routed_v4_echo_arrival base ready now p link header taken info addressed own unicast whole icmp
         checksum length kind code
-    · exact routed_v4_icmp_arrival base ready now p link header taken info plain addressed whole icmp
+    · exact routed_v4_icmp_arrival base ready now p link header taken info addressed whole icmp
         fun checksum length => ⟨fun kind => redirect ⟨checksum, length, kind⟩,
           fun request => echo ⟨checksum, length, request⟩⟩
 

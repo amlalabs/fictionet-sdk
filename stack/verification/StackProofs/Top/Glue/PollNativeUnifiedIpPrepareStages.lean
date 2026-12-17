@@ -65,7 +65,7 @@ theorem IpNativeRoutedEv.preservesSix_of_time_some
     (timed : ipNativeRoutedTime c₀ ev = some t) : ev.PreservesSix := by
   cases ev with
   | evolved e => exact IpEvolvedEv.preservesSix_of_time_some timed
-  | orderedExpire4 _ _ _ | routedRedirect4 _ _ _ _ _ _ => trivial
+  | orderedExpire4 _ _ _ | routedRedirect4 => trivial
 
 /-- Run the routed native staging on the shadow and lift just its silent
 suffix to the same reached public state and the actual native IPv6 capacity. -/

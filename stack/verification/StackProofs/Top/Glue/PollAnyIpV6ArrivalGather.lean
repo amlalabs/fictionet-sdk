@@ -2,8 +2,7 @@ import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
 
 /-! # Gathering an IPv6 fragment for an address held, joined or taken in, on the live routes
 
-The run of the model is that of `native_v6_gather_routed`, with the address taken in named by each event
-that the accepting host makes. -/
+Each event that the accepting host makes names the address taken in. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -108,8 +107,8 @@ theorem RoutedRun6.snoc_taking {now : U64} {st : IpEvolvedState} {es : List IpNa
     routes := routes.trans run.routes
     six := (takenStep_six step).trans run.six }
 
-/-- `RoutedGather6` for a fragment whose destination is held, joined or is `address`, taken in at the
-clock `now`. What it completes is held for the host that accepted it. -/
+/-- Native gathering of a fragment whose destination is held, joined or is `address`, taken in at the
+clock `now`: the actual result, the model run that ends at it, and what it keeps. What it completes is held for the host that accepted it. -/
 structure RoutedGather6Taking (c₀ c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128) (address : Option U128)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8)

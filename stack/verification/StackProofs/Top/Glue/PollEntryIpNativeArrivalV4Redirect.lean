@@ -40,7 +40,8 @@ theorem native_v4_deliver_redirect
     (hmean_ex : ∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val))
     (h8 : 8 ≤ (payload4 (wire p.val)).length) (hcv : ChecksumVerifies (payload4 (wire p.val)))
     (ht5 : byteAt (payload4 (wire p.val)) 0 = 5)
-    (cast : v4.Cast4) :
+    (cast : v4.Cast4)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     let t := max now.val s.host.now.val
     ∃ host state pre host',
       NativeArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
@@ -131,7 +132,7 @@ theorem native_v4_deliver_redirect
       rw [beforeRedirect.owed.frames_len, ring]; exact hzero)
     obtain ⟨d, meaning, payload⟩ := hmean_ex
     obtain ⟨host', action, paths, owed, sg, redirected⟩ :=
-      native_v4_handle_redirect beforeRedirect noStale' (Or.inr (Or.inl emptyOwed))
+      native_v4_handle_redirect (plain4 := plain4) beforeRedirect noStale' (Or.inr (Or.inl emptyOwed))
         (wire p.val) hwf hwh hclean hp1v (castOf link) haddr d meaning payload
         h.source hsrc msg hmsg_w h8m hcv ht5 t
     have redirectRun : redirectK host = ok (.Done, host') := by

@@ -107,7 +107,8 @@ theorem v4_held_evolved_release
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (hd : V4HeldEvolved c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (refused : Option (Option Refused)) :
+    (now : U64) (refused : Option (Option Refused))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     let qRel : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ hd.k)), held := none }
     ∃ s' owe,
       (IpTakesEv4 R MB).HoldsInst.release s now refused = ok s' ∧
@@ -155,7 +156,7 @@ theorem v4_held_evolved_release
       have heff_lt : eff.val < U64.max := by omega
       have hinv1 : IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r' } qRel := by
         rw [htp.host_eq]; exact hinv_rel.with_now heff_ge heff_lt
-      obtain ⟨h2, owe, href⟩ := v4_refused_evolved hinv1 eff hd.cast hd.unit which
+      obtain ⟨h2, owe, href⟩ := v4_refused_evolved (plain4 := plain4) hinv1 eff hd.cast hd.unit which
       have hnow2 : h2.now = eff := by rw [href.now_kept, htp.host_eq]
       have hrun : (IpTakesEv4 R MB).HoldsInst.release s now (some (some which)) = ok { s with host := h2, reasm := r' } := by
         have hrr : v4.refused mem h1 eff hd.cast hd.unit which = ok h2 := href.run

@@ -166,7 +166,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
       (by simpa using atSt.runs) atSt.inv atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx)
       (Or.inl ⟨atSt.aged, by simpa using atSt.now_eq⟩)
     exact ⟨rfl,
-      cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0
+      cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved (plain4 := (.inr rfl)) hInvSh atSt.v6_entries hunf hmtu0
         (Or.inl rfl) (routes4NoBcastTie_nil e4) now (Or.inl ⟨rfl, rfl⟩) hfits),
       es', controlOnly_of_capAt atSt' (by rw [groups4, groups6]; exact hctrl6),
       by rw [hs'_eq]; exact ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩

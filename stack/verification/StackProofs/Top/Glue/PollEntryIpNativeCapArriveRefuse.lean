@@ -158,7 +158,8 @@ theorem ipNativeCapEvolvedRel_refused_v4
       (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
-    (hbu : RfcFormIpReading.ipBackUp why u) :
+    (hbu : RfcFormIpReading.ipBackUp why u)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     let r := ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀
     ∃ s'' es', (ipTakes R MB).refused s now why = ok s'' ∧
       s''.host.six = s.host.six ∧
@@ -196,7 +197,7 @@ theorem ipNativeCapEvolvedRel_refused_v4
         (by rw [heff_val, hclk]; omega)).toEvolved (Or.inl h576c)
     obtain ⟨b0, ver, hempty, hb0, hver, hverv⟩ := ip_refused_version_ev d.packet hpos
     have hver_ne6 : ver ≠ 6#u8 := fun h6 => by have : (6#u8).val = 6 := rfl; rw [h6, this] at hverv; omega
-    obtain ⟨hSh', owe, href⟩ := v4_refused_evolved hinv_t eff d.link d.packet which
+    obtain ⟨hSh', owe, href⟩ := v4_refused_evolved (plain4 := plain4) hinv_t eff d.link d.packet which
     have hrfSh : (ipTakes R MB).refused (withShadowSix s e6) now why' = ok { withShadowSix s e6 with host := hSh' } :=
       ip_refused_step_ev (withShadowSix s e6) now eff _ hSh' why' d which b0 ver href_why htp.run hempty hb0 hver
         (by simp only [hver_ne6, ↓reduceIte, href.run])

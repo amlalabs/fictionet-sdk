@@ -215,7 +215,8 @@ theorem v4_frag_finish_native
     (hstep1 : (¬ ∃ n z', Finished r_new n z') →
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)] })
     (hstep1_held : (∃ n z', Finished r_new n z') →
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)], held := some k }) :
+      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 { q with reasm := rest ++ [(k, r_new)], held := some k })
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     let host_eff := { s.host with now := eff }
     ∃ a s',
       (do
@@ -268,7 +269,7 @@ theorem v4_frag_finish_native
     obtain ⟨z_fin, hfin_c, hreasm_c⟩ :=
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     have hstep_h := hstep1_held ⟨_, z_fin, hfin_c⟩
-    obtain ⟨a', s', hreas⟩ := v4_reassembled_native hinv_q1 (by simpa [host_eff, redirOf] using hns)
+    obtain ⟨a', s', hreas⟩ := v4_reassembled_native (plain4 := plain4) hinv_q1 (by simpa [host_eff, redirOf] using hns)
       (hredir4.imp id (fun hr => Or.inr hr))
       hto hrinv_c eff t atIdx hat_lt ssc bsc hslc.slots_ref hslc.memory_ref hvlc hgath_c
       (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self)

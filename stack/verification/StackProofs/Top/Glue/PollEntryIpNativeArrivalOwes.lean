@@ -27,10 +27,11 @@ theorem ipNativeEvolvedAt_owes_of_fits
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (clean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
     (monotone : s.host.now.val ≤ callTime now)
-    (left : LeftOwed (ipMem R MB) s.host (callNow now)) :
+    (left : LeftOwed (ipMem R MB) s.host (callNow now))
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now := by
   obtain ⟨out, after, _, _, _, post⟩ :=
-    ipNativeEvolvedCleanRel_prepare_stages now atSt clean monotone
+    ipNativeEvolvedCleanRel_prepare_stages (plain4 := plain4) now atSt clean monotone
   cases out with
   | some head => exact Or.inl ⟨head, after, post.prep_ok⟩
   | none =>
@@ -42,7 +43,7 @@ theorem ipNativeEvolvedAt_owes_of_fits
     have cleanCleared : IpNativeStaticRoutes4Clean e4 r4 cleared st.q.paths :=
       clean.of_same_redir_routes rfl rfl
     obtain ⟨out, after, st1, st2, _, clearPost⟩ :=
-      ipNativeEvolvedCleanRel_prepare_stages now atCleared cleanCleared monotone
+      ipNativeEvolvedCleanRel_prepare_stages (plain4 := plain4) now atCleared cleanCleared monotone
     have survives : st1.q.owed ≠ [] := clearPost.owed_of_left left
     have remains : st2.q.owed ≠ [] := by
       obtain ⟨extra, shape, _⟩ := clearPost.owed_extra
@@ -69,9 +70,9 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576_empty_routes
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
     (echo : byteAt (payload4 (wire p.val)) 0 = 8) (code : byteAt (payload4 (wire p.val)) 1 = 0) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) :=
-  ipNativeEvolvedAt_arrive_v4_echo_of_lt_576 now p link atSt low (Or.inl rfl) addressed localDest unicast
+  ipNativeEvolvedAt_arrive_v4_echo_of_lt_576 (plain4 := (.inr rfl)) now p link atSt low (Or.inl rfl) addressed localDest unicast
     whole icmp valid length echo code
-    (ipNativeEvolvedAt_owes_of_fits now atSt (IpNativeStaticRoutes4Clean.of_empty e4 s st.q.paths) monotone)
+    (ipNativeEvolvedAt_owes_of_fits (plain4 := (.inr rfl)) now atSt (IpNativeStaticRoutes4Clean.of_empty e4 s st.q.paths) monotone)
 
 #print axioms ipNativeEvolvedAt_owes_of_fits
 #print axioms ipNativeEvolvedAt_arrive_v4_echo_of_lt_576_empty_routes

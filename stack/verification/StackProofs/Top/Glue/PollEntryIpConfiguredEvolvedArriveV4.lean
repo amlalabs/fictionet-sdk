@@ -205,7 +205,8 @@ theorem ipEvolvedAt_arrive_v4
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (hredir4 : r4 = [] ∨ s.host.redirect4_set = false)
     (htie : Routes4NoBcastTie e4 r4)
-    (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val) :
+    (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   set r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
   set m := StackDriven.Prepare.ipTakes R MB
@@ -215,7 +216,7 @@ theorem ipEvolvedAt_arrive_v4
   have ht_lt : t < U64.max := by rw [hclk]; have := atSt.inv.nowBelowMax; omega
   have hmtu0 : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
   have hunf := atSt.unfinished
-  obtain ⟨a, s', harr4⟩ := v4_arrive_evolved atSt.inv atSt.v6_entries hunf hmtu0
+  obtain ⟨a, s', harr4⟩ := v4_arrive_evolved (plain4 := plain4) atSt.inv atSt.v6_entries hunf hmtu0
     hns hredir4 htie (callNow now) t ht ht_lt link p
   have harr : m.arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
     change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
@@ -262,7 +263,7 @@ theorem ipEvolvedAt_arrive_v4
           · cases href.right
       refine ⟨es', (fun _ => by rw [hs_eq]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), fun x hx why hbu => ?_⟩
       injection hx with hx; subst hx; rw [hs_eq]
-      exact ipEvolvedRel_refused_v4 now u atSt' htr herr_now hupward why hbu
+      exact ipEvolvedRel_refused_v4 (plain4 := plain4) now u atSt' htr herr_now hupward why hbu
   · -- Case 2: Fragment handled by `v4_fragment_evolved`
     left
     obtain ⟨s1, q0, pre, hpre, hinv1, hinv6_1, _, _, _, hbody⟩ := hfp.after_pre
@@ -450,7 +451,7 @@ theorem ipEvolvedAt_arrive_v4
       have hrunD : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ ((pre ++ [.normal ev1]) ++ [evD])) { st0 with q := qRel } := by
         rw [← List.append_assoc]
         exact .snoc (runs_init_of_ctor hrun1) ⟨qRel, (Whole.hostStep_iff hnrC).2 (by change Whole.Step ({ st0 with q := q1 }.hostConfig c₀) _ _ _ _; rw [hhc1]; exact hstepC), rfl⟩
-      obtain ⟨sRel, owe0, _, hinvRel0, _, hsame0, _⟩ := v4_held_evolved_release hhd now none
+      obtain ⟨sRel, owe0, _, hinvRel0, _, hsame0, _⟩ := v4_held_evolved_release (plain4 := plain4) hhd now none
       have howedRel : ∀ f ∈ qRel.owed, f.bytes.length ≤ c₀.mtu.val ∧ f.tos = 0 := fun f hf => by
         rw [← hmtu0]; exact hinvRel0.owedWire f (by simpa [(hsame0 (Or.inl rfl)).2] using hf)
       have hAtEvD : r.At t [evD] := fun x hx tx htx => by
@@ -466,7 +467,7 @@ theorem ipEvolvedAt_arrive_v4
         ipEvolved_onTime_of_own_drop (evD := evD) ⟨hbelC, habvC⟩ hAtEvD
           (ipEvolved_onTime_of_runs atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm) hrunD rfl howedRel hAtD)
       refine ⟨pre ++ [.normal ev1], (fun h0 => absurd rfl h0), hAt1, hOn1, fun _ => ?_, (fun _ h0 => by cases h0)⟩
-      exact ipEvolvedRel_heldThen_v4 (st := { st0 with q := q1 }) now atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
+      exact ipEvolvedRel_heldThen_v4 (plain4 := plain4) (st := { st0 with q := q1 }) now atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
         hrun1 hinv6_q1 hkept1 hnow1 (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd
     · -- Subcase 2d: Overlap discard (`.discardOverlap4 t ...`)
       let evOv : IpEvolvedEv := .normal (.discardOverlap4 t (wire p.val) (castOf link))
@@ -609,7 +610,7 @@ theorem ipEvolvedAt_arrive_v4
           · rw [hs'_eq]; dsimp only; rw [hnw]; have := callNow_val now; omega
         refine ⟨es', (fun _ => ⟨c, e4, e6, r4, r6, st'', atSt'⟩), hAt', hOn', (fun h0 => by cases h0), fun x hx why hbu => ?_⟩
         injection hx with hx; subst hx
-        exact ipEvolvedRel_refused_v4 now u atSt' (fun pr d hu => ⟨by have := (htr pr d hu).1; omega, (htr pr d hu).2⟩) herr_now hupward why hbu
+        exact ipEvolvedRel_refused_v4 (plain4 := plain4) now u atSt' (fun pr d hu => ⟨by have := (htr pr d hu).1; omega, (htr pr d hu).2⟩) herr_now hupward why hbu
     · -- Subcase 3b: Control-only bailout (`V4DeliverLeftOwedEvolved`)
       right
       have hinv' : IpEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q0 := by rw [hs'_eq]; exact hl.inv
@@ -627,7 +628,7 @@ theorem ipEvolvedAt_arrive_v4
         atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
         atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq hrunPre hinv' hinv6_0 hkeptOff hnow_aged.1 hAtPre hnow_aged.2
       exact ⟨hl.arrival_done,
-        ip_owes_of_fits_evolved atSt.inv atSt.v6_entries hunf hmtu0 hns htie now hmono hl.left_owed,
+        ip_owes_of_fits_evolved (plain4 := plain4) atSt.inv atSt.v6_entries hunf hmtu0 hns htie now hmono hl.left_owed,
         es', controlOnly_of_evolvedAt atSt' hl.icmp_protocol, ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
 
 end EvolvedArriveV4

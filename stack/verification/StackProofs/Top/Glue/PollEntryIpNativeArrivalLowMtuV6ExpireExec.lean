@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNothingTaken4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Settle
 
 /-! Low-MTU execution-only `Ip.expire_loop` (`end_slot4_native_exec` and
@@ -48,7 +49,8 @@ private theorem end_slot4_native_exec
     (hrcfg_to : ∀ k, timeout rcfg k = timeout (hostOf c e4 e6 g4 g6) k)
     (hreasm : ReasmInv (ipMem R MB) rcfg s.reasm q.reasm)
     (hmatch : SlotMatches rcfg s.reasm.data_max.val bs atIdx.val
-      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent) :
+      (ss.val[atIdx.val]'hvl) (keyOf (ss.val[atIdx.val]'hvl).key) r_ent)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∃ (h1 : StackHost R MB) (r1 : IpReasmLowV6 R MB) (owe : List StackBoundary.Frame),
       Ip.end_slot (ipMem R MB) s atIdx eff = ok { s with host := h1, reasm := r1 } ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h1, reasm := r1 }
@@ -223,8 +225,8 @@ private theorem end_slot4_native_exec
         unfold destination4 at this; rw [beNat_slice4] at this; exact this.symm
       obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
       obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-        (addressed4_spec mem c576 e4 e6 g4 g6 hok576 { s.host with now := eff } s4 hs4 hs4le hs4eq
-          hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) srcU dstU .Unicast)
+        (addressed4_none_taken mem rfl hok576 { s.host with now := eff } rfl hinv.cfgEq hinv.routes4Take plain4 hinv.addr4 hinv.addr6
+        hinv.groups4Len hinv.groups4Take srcU dstU .Unicast)
       have haddr_iff := addressed4_iff_spec c576 e4 e6 g4 g6 hok576 z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
       rw [← hac_eq] at haddr_iff
       obtain ⟨s24, hs24, _⟩ := ok_of_spec (show srcU >>> 24#i32 ⦃ r => r.val = srcU.val / 2 ^ 24 ⦄ by
@@ -330,7 +332,8 @@ private theorem end_slot4_native_exec
 theorem ip_expire_loop_native_exec
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    (hlt : c.mtu.val < 1280) (eff : U64) :
+    (hlt : c.mtu.val < 1280) (eff : U64)
+    (plain4 : c.any_ip = false ∨ r4 = []) :
     ∀ (fuel : Nat) (s : StackDriven.IpState R MB) (q : Whole.State) (atIdx : Usize),
       s.reasm.count.val - atIdx.val ≤ fuel → atIdx.val ≤ s.reasm.count.val →
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q →
@@ -357,7 +360,7 @@ theorem ip_expire_loop_native_exec
       cases b with
       | false =>
         obtain ⟨s1, q1, hloop1, hinv1, hicmp1, hdef1, hret1, hnow1⟩ :=
-          ip_expire_loop_native_exec hlt eff fuel s q nxt (by omega) (by omega) hinv heff_ge heff_lt
+          ip_expire_loop_native_exec (plain4 := plain4) hlt eff fuel s q nxt (by omega) (by omega) hinv heff_ge heff_lt
         refine ⟨s1, q1, ?_, hinv1, hicmp1, hdef1, hret1, hnow1⟩
         rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte]
         exact v6_low_bind hexp_post.ok_eq (by simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]; exact v6_low_bind hnxt_op hloop1)
@@ -372,7 +375,7 @@ theorem ip_expire_loop_native_exec
           cases hver : (ss.val[atIdx.val]'hvl).key.version with
           | V4 =>
             obtain ⟨h1, r1, owe, hrun, hinv1, hcnt1, hicmp1, hnow1⟩ :=
-              end_slot4_native_exec hinv atIdx eff heff_ge heff_lt hat_lt ss bs hexp_post.slots_ref
+              end_slot4_native_exec (plain4 := plain4) hinv atIdx eff heff_ge heff_lt hat_lt ss bs hexp_post.slots_ref
                 hexp_post.memory_ref hvl hsl_act hver r_ent hentry.mem hto hreasm hentry.slot_matches
             exact ⟨{ s with host := h1, reasm := r1 }, _, hrun, hinv1, hcnt1, hicmp1, rfl, rfl, by rw [hnow1]⟩
           | V6 =>
@@ -412,7 +415,7 @@ theorem ip_expire_loop_native_exec
               hfree_post.count_eq, le_refl _, rfl, rfl, le_refl _⟩
         obtain ⟨s_m, q_m, hend_ok, hinv_m, hcnt_m, hicmp_m, hdef_m, hret_m, hnow_m⟩ := hstep_slot
         obtain ⟨s1, q1, hloop1, hinv1, hicmp1, hdef1, hret1, hnow1⟩ :=
-          ip_expire_loop_native_exec hlt eff fuel s_m q_m nxt (by rw [hcnt_m]; omega) (by rw [hcnt_m]; omega)
+          ip_expire_loop_native_exec (plain4 := plain4) hlt eff fuel s_m q_m nxt (by rw [hcnt_m]; omega) (by rw [hcnt_m]; omega)
             hinv_m hnow_m heff_lt
         refine ⟨s1, q1, ?_, hinv1, le_trans hicmp_m hicmp1, hdef1.trans hdef_m, hret1.trans hret_m, hnow1⟩
         rw [Ip.expire_loop]; simp only [hcond, ↓reduceIte]

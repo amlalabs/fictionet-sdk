@@ -412,7 +412,7 @@ private theorem trace_step_1
   have pf1 := trace_pkt_facts tracePkt1 traceRtrA traceGw1 traceDstA (Or.inl ⟨rfl, rfl, rfl, rfl⟩)
   obtain ⟨hdr1, htk1, htp1, hsrc1, hp1⟩ := trace_taken_of pf1
   obtain ⟨hs1, st1, _, h1, hset1, hdel1, hres1⟩ :=
-    native_v4_deliver_redirect_routed hinv0 hns0 0#u64 hnorm0 (by rw [hnow0, haged0]; rfl) .Unicast tracePkt1 hdr1 htk1
+    native_v4_deliver_redirect_routed hinv0 rfl hns0 0#u64 hnorm0 (by rw [hnow0, haged0]; rfl) .Unicast tracePkt1 hdr1 htk1
       pf1.wf pf1.whole pf1.clean pf1.addr htp1.header_len_eq htp1.total_len_eq htp1.source_eq htp1.protocol_eq hp1
       htp1.meaning pf1.len8 pf1.csum pf1.t5 .Ours
   have hst1_eq : hs1 = s0.host ∧ st1 = q0 := hset1.unchanged (by
@@ -464,7 +464,7 @@ private theorem trace_steps_1_to_3
   obtain ⟨hdr2, htk2, htp2, hsrc2, hp2⟩ := trace_taken_of pf2
   obtain ⟨hdr3, htk3, htp3, hsrc3, hp3⟩ := trace_taken_of pf3
   obtain ⟨_, st2, _, h2, _, hdel2, hres2⟩ :=
-    native_v4_deliver_redirect_routed hinv1' hns1 0#u64 hnorm0 (by rw [haged1, hnow1_z])
+    native_v4_deliver_redirect_routed hinv1' rfl hns1 0#u64 hnorm0 (by rw [haged1, hnow1_z])
       .Unicast tracePkt2 hdr2 htk2 pf2.wf pf2.whole pf2.clean pf2.addr htp2.header_len_eq htp2.total_len_eq
       htp2.source_eq htp2.protocol_eq hp2 htp2.meaning pf2.len8 pf2.csum pf2.t5 .Ours
   obtain ⟨host2a, msg2, _, _, paths2, owed2, _, hred2a, _, hmsg2, hred2, _, _, _, _, _, _⟩ :=
@@ -476,7 +476,7 @@ private theorem trace_steps_1_to_3
       have hhe := hacc2.lookup.hop_eq; rw [h2s, h2d, h2t, hred2a, hred1_eq, hsrc2, trace_hop4_redir1_dstA] at hhe
       exact (by decide : traceRtrA ≠ traceGw1) (Option.some.inj hhe)
   obtain ⟨hs3, st3, _, h3, hset3, hdel3, hres3⟩ :=
-    native_v4_deliver_redirect_routed hinv1' hns1 0#u64 hnorm0 (by rw [haged1, hnow1_z])
+    native_v4_deliver_redirect_routed hinv1' rfl hns1 0#u64 hnorm0 (by rw [haged1, hnow1_z])
       .Unicast tracePkt3 hdr3 htk3 pf3.wf pf3.whole pf3.clean pf3.addr htp3.header_len_eq htp3.total_len_eq
       htp3.source_eq htp3.protocol_eq hp3 htp3.meaning pf3.len8 pf3.csum pf3.t5 .Ours
   have hst3_eq : hs3 = h1 ∧ st3 = q1 := hset3.unchanged (by
@@ -555,7 +555,7 @@ theorem routed_redirect4_concrete_native_trace
   obtain ⟨hdr4, htk4, htp4, hsrc4, hp4⟩ := trace_taken_of pf4
   -- Step 4a: different-key eviction (keyA evicted, keyB -> 10.0.0.6) + independent Route A fallback
   obtain ⟨hs4, st4, _, h4, hset4, hdel4, hres4⟩ :=
-    native_v4_deliver_redirect_routed hinv3' hns3 0#u64 hnorm0 (by rw [haged3, hnow3_z])
+    native_v4_deliver_redirect_routed hinv3' rfl hns3 0#u64 hnorm0 (by rw [haged3, hnow3_z])
       .Unicast tracePkt4 hdr4 htk4 pf4.wf pf4.whole pf4.clean pf4.addr htp4.header_len_eq htp4.total_len_eq
       htp4.source_eq htp4.protocol_eq hp4 htp4.meaning pf4.len8 pf4.csum pf4.t5 .Ours
   have hst4_eq : hs4 = h3 ∧ st4 = q3 := hset4.unchanged (by
@@ -586,7 +586,7 @@ theorem routed_redirect4_concrete_native_trace
     obtain ⟨addrs, hread, hle, hsame⟩ := hinv3'.addr4
     obtain ⟨sgA, hlpmA, hspecA⟩ := next_hop4_for_at_static_spec (ipMem traceR traceMB) { h3 with redirect4_set := false } addrs
       h3.routes4.to_slice hread hle rfl traceSelf traceDstA 0#u8 h3.now
-      (.of_off _ (show h3.config.any_ip = false by rw [hinv3'.cfgEq]; exact hinv3'.anyIpOff) _)
+      (.of_off _ (show h3.config.any_ip = false by rw [hinv3'.cfgEq]; rfl) _)
     obtain ⟨hopA, hrunA, hexactA⟩ := ok_of_spec hspecA
     have htakeA : h3.routes4.to_slice.val.take h3.routes4_len.val = traceR4 := by simpa only [Array.val_to_slice, liveRoutes4] using hinv3'.routes4Take
     rw [htakeA] at hlpmA; have hsgA_eq := trace_lpm4_dstA _ (by rw [hnow3_z]; exact hzero_lt) _ hlpmA; subst hsgA_eq
@@ -615,7 +615,7 @@ theorem routed_redirect4_concrete_native_trace
   have h8m4 : 8 ≤ msg4.length := by have := pf4.len8; rw [← hmsg4, wire_length] at this; exact this
   obtain ⟨d4, hdm4, hdp4⟩ := htp4.meaning
   obtain ⟨h4Owed, _, st4O, owed4, _, hred4O⟩ :=
-    native_v4_handle_redirect_routed hinv3Owed hns3 (wire tracePkt4.val) pf4.wf pf4.whole pf4.clean pf4.proto
+    native_v4_handle_redirect_routed hinv3Owed rfl hns3 (wire tracePkt4.val) pf4.wf pf4.whole pf4.clean pf4.proto
       .unicast pf4.addr d4 hdm4 hdp4 traceRtrB pf4.src_eq.symm msg4 hmsg4 h8m4 pf4.csum pf4.t5 0
   obtain ⟨_, _, _, _, hacc4O⟩ := hred4O.outcome.resolve_left (fun ⟨_, _, _, hna⟩ => hna ⟨pf4.len28, by rw [pf4.code1]; decide,
     pf4.qlen20, pf4.qver4, pf4.qihl5, pf4.qhl_le, traceSelf, traceDstB, traceGw3, 0#u8,
@@ -655,7 +655,7 @@ theorem routed_redirect4_concrete_native_trace
   let s4Owed : StackDriven.IpState traceR traceMB := { s0 with host := { h4 with icmp := icmp5 } }
   have hns4 : traceR4 = [] ∨ NoStaleRoute4 (redirOf s4Owed.host) q4.paths := hred4.no_stale (by rw [hred4a, hst4_eq.2]; exact hns3)
   obtain ⟨hs5, st5, pre5, h5, hset5, hdel5, hres5⟩ :=
-    native_v4_deliver_redirect_routed hinv4Owed hns4 0#u64 hnorm0 (by change q4.aged = h4.now.val; rw [haged4, hnow4_z])
+    native_v4_deliver_redirect_routed hinv4Owed rfl hns4 0#u64 hnorm0 (by change q4.aged = h4.now.val; rw [haged4, hnow4_z])
       .Unicast tracePkt1 hdr1 htk1 pf1.wf pf1.whole pf1.clean pf1.addr htp1.header_len_eq htp1.total_len_eq
       htp1.source_eq htp1.protocol_eq hp1 htp1.meaning pf1.len8 pf1.csum pf1.t5 .Ours
   have hpre5_nil : pre5 = [] := by
