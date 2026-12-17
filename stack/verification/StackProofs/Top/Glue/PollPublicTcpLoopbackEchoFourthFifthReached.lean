@@ -339,7 +339,8 @@ theorem LoopbackTcpEchoFourthFifth.firstClose
     decide
   exact bare_ip_loopback_tcp_first_close_after_echo result.fourth clientHandle out result.app
     result.hostRx result.hostExact result.fifth result.clientLookup result.receiverFields
-    result.receiverOwned result.receiverNoReports result.receiverMax result.receiverSeqBound
+    result.receiverOwned result.receiverNoReports result.receiverMax
+    (by rw [result.receiverFinFields.sendWindow]; decide) result.receiverSeqBound
     result.receiverPastIss result.receiverHot result.receiverRetransmit
     (by rw [result.receiverTimeWait]; exact positive)
     (by rw [result.receiverIdleTimer]; exact positive) result.receiverRto result.serverWake

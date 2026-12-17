@@ -40,6 +40,7 @@ planner's remaining cold flags matter for the native output branch. -/
 theorem loopback_echo_client_operative_fin_ready
     (receiver : LoopbackTcpRow) (fields : LoopbackTcpEchoAckFields receiver)
     (drained : receiver.incarnation.send.max = receiver.incarnation.send.next)
+    (sendOpen : receiver.incarnation.send.window ≠ 0#u64)
     (seqBound : receiver.incarnation.send.next.val + 1 ≤ U64.max)
     (pastIss : receiver.incarnation.send.iss < receiver.incarnation.send.next)
     (hot : receiver.incarnation.cold_mask.val &&& 17 = 0) :
@@ -60,7 +61,7 @@ theorem loopback_echo_client_operative_fin_ready
     decide
   exact {
     state := Or.inl rfl, queued := rfl, sendEmpty := fields.empty
-    drainedUna := fields.drained.symm, drainedMax := drained, seqBound, pastIss
+    drainedUna := fields.drained.symm, drainedMax := drained, sendOpen, seqBound, pastIss
     resend := fields.resend, noPathRetry := fields.retry, keepAlive := fields.keepAlive
     reset := fields.reset, idle := fields.idle, planWarm := plan, receiveShift := fields.receiveShift
     recvEdge := fields.edge, recvEmpty := rfl, recvCapacity := fields.recvCap, sendMss := fields.sendMss
@@ -86,6 +87,7 @@ theorem bare_ip_loopback_tcp_first_close_after_echo
     (fields : LoopbackTcpEchoAckFields receiver)
     (owned : receiver.orphaned = false) (noReports : receiver.reports.pending = false)
     (drained : receiver.incarnation.send.max = receiver.incarnation.send.next)
+    (sendOpen : receiver.incarnation.send.window ≠ 0#u64)
     (seqBound : receiver.incarnation.send.next.val + 1 ≤ U64.max)
     (pastIss : receiver.incarnation.send.iss < receiver.incarnation.send.next)
     (hot : receiver.incarnation.cold_mask.val &&& 17 = 0)
@@ -103,7 +105,7 @@ theorem bare_ip_loopback_tcp_first_close_after_echo
   have entries := last.readback.tcpEntries.trans (app.entries.trans fourth.readback.tcpEntries)
   have lookupFinal := row_of_of_same_entries entries lookup
   obtain ⟨entry, atEntry⟩ := entry_of_loopback_client_lookup last.socketsAfter.tcp handle lookupFinal
-  have first := loopback_echo_client_operative_fin_ready receiver fields drained seqBound pastIss hot
+  have first := loopback_echo_client_operative_fin_ready receiver fields drained sendOpen seqBound pastIss hot
   have clock : last.socketsAfter.tcp.host.clock = 0#u64 := by
     rw [last.host]
     calc

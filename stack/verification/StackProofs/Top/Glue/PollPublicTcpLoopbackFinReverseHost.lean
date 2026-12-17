@@ -24,6 +24,7 @@ structure LoopbackReverseFinReady (row : LoopbackTcpRow) (window : U16 := 8185#u
   empty : row.send_buffer.len = 0#usize
   drainedUna : row.incarnation.send.una = row.incarnation.send.next
   drainedMax : row.incarnation.send.max = row.incarnation.send.next
+  sendOpen : row.incarnation.send.window ≠ 0#u64
   seqBound : row.incarnation.send.next.val + 1 ≤ U64.max
   pastIss : row.incarnation.send.iss < row.incarnation.send.next
   resend : row.incarnation.resend = .No
@@ -107,7 +108,8 @@ theorem loopback_native_reverse_fin_host_with_readback
         (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
   have field := reverse_fin_window_field server ready fits small
   have candidate : LoopbackFinCandidateFields server window :=
-    ⟨Or.inr ready.state, ready.queued, ready.empty, ready.drainedMax, ready.pastIss, ready.resend,
+    ⟨Or.inr ready.state, ready.queued, ready.empty, ready.drainedUna, ready.drainedMax,
+      ready.sendOpen, ready.pastIss, ready.resend,
       ready.noPathRetry, ready.reset, ready.coldClear, ready.planWarm, field, ready.stamps, ready.now,
       ready.wake, ready.owes⟩
   have selected := loopback_native_fin_candidate host server 0#usize candidate clock serverAt

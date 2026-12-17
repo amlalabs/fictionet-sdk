@@ -20,6 +20,7 @@ advertised receive window and the original native send state intact. -/
 theorem loopback_echo_client_ready_for_fin
     (receiver : LoopbackTcpRow) (fields : LoopbackTcpEchoAckFields receiver)
     (drained : receiver.incarnation.send.max = receiver.incarnation.send.next)
+    (sendOpen : receiver.incarnation.send.window ≠ 0#u64)
     (seqBound : receiver.incarnation.send.next.val + 1 ≤ U64.max)
     (pastIss : receiver.incarnation.send.iss < receiver.incarnation.send.next)
     (warm : receiver.incarnation.cold_mask &&& (~~~conn.COLD_IW) = 0#u8) :
@@ -31,7 +32,7 @@ theorem loopback_echo_client_ready_for_fin
     decide
   exact {
     state := Or.inl rfl, queued := rfl, sendEmpty := fields.empty
-    drainedUna := fields.drained.symm, drainedMax := drained, seqBound, pastIss
+    drainedUna := fields.drained.symm, drainedMax := drained, sendOpen, seqBound, pastIss
     resend := fields.resend, noPathRetry := fields.retry, keepAlive := fields.keepAlive
     reset := fields.reset, idle := fields.idle, warm, receiveShift := fields.receiveShift
     recvEdge := fields.edge, recvEmpty := rfl, recvCapacity := fields.recvCap, sendMss := fields.sendMss

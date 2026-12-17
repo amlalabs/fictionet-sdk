@@ -71,7 +71,7 @@ theorem peer_fin_runs : PeerFinRuns := by
       (by rw [t.clientSlot]; exact UScalar.eq_of_val_eq (by scalar_tac)) entryAt t.clientTag
   -- the close and the poll that sends the FIN
   obtain ⟨first⟩ := bare_ip_loopback_tcp_client_close_poll ss t.quiet t.rows t.room client a.clientEntry entryAt lookup
-    c.state c.owned a.clientFin.1 c.reports (c.fin_ready a.clientBound a.clientEmpty a.clientHot) t.clock t.tableNow
+    c.state c.owned a.clientFin.1 c.reports (c.fin_ready (by decide) a.clientBound a.clientEmpty a.clientHot) t.clock t.tableNow
     (.inr t.turn) t.owed t.deferred t.reportsOwed c.retransmitTimer (a.clientWaits ▸ far) (c.idleTimer ▸ far) c.rto
     s.wake s.owes spareQuiet t.pending t.ifaceNow t.unchanged t.config t.udpError t.udpCount
   have frame := first.sentReadback

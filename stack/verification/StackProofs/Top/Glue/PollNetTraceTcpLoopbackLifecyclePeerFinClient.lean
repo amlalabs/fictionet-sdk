@@ -31,7 +31,7 @@ private theorem hot_bit {bits : Nat} (mask : Nat)
 
 /-- The close of a settled client leaves a row whose FIN can go out at once. -/
 theorem RowBetween.fin_ready (r : RowBetween row .Established localPort remotePort una recvNext window 8186)
-    (bound : una.val < 2 ^ 34) (empty : row.recv_buffer.len = 0#usize)
+    (opens : 0 < window) (bound : una.val < 2 ^ 34) (empty : row.recv_buffer.len = 0#usize)
     (hot : row.incarnation.cold_mask.val &&& (conn.COLD_TX.val ||| conn.COLD_RX.val) = 0) :
     LoopbackFinOperativeReady (loopbackClientCloseRow row) where
   state := .inl rfl
@@ -39,6 +39,10 @@ theorem RowBetween.fin_ready (r : RowBetween row .Established localPort remotePo
   sendEmpty := r.sendEmpty
   drainedUna := r.sendUna.trans r.sendNext.symm
   drainedMax := r.sendMax.trans r.sendNext.symm
+  sendOpen := fun closed => by
+    have none : row.incarnation.send.window.val = 0 := congrArg UScalar.val closed
+    have := r.sendWindow
+    omega
   seqBound := by
     change row.incarnation.send.next.val + 1 ≤ U64.max
     rw [r.sendNext, U64.max_eq]

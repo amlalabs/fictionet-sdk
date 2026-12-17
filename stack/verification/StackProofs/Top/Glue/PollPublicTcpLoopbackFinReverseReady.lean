@@ -43,6 +43,10 @@ theorem loopback_reverse_fin_ready_after_peer_ack {before receiver : LoopbackTcp
     empty := fields.empty
     drainedUna := fields.drained.symm
     drainedMax := ?_
+    sendOpen := by
+      change receiver.incarnation.send.window ≠ 0#u64
+      rw [received.window]
+      decide
     seqBound := ?_
     pastIss := ?_
     resend := fields.resend

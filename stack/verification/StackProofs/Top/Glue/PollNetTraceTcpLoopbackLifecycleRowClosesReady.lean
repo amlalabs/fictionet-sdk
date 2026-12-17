@@ -25,6 +25,10 @@ theorem AfterFin.serverReady (a : AfterFin server client serverPort clientPort s
   empty := a.server.sendEmpty
   drainedUna := a.server.sendUna.trans a.server.sendNext.symm
   drainedMax := a.server.sendMax.trans a.server.sendNext.symm
+  sendOpen := fun closed => by
+    have none : a.serverRow.incarnation.send.window.val = 0 := congrArg UScalar.val closed
+    have := a.server.sendWindow
+    omega
   seqBound := by
     change a.serverRow.incarnation.send.next.val + 1 ≤ U64.max
     rw [a.server.sendNext, U64.max_eq]

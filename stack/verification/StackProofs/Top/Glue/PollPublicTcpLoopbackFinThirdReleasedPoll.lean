@@ -82,8 +82,8 @@ intact. The actual row represented by the premise has now become orphaned. -/
 theorem loopback_reverse_fin_ready_after_release {server : LoopbackTcpRow}
     (ready : LoopbackReverseFinReady (loopbackServerCloseRow server)) :
     LoopbackReverseFinReady (loopbackServerReleasedRow server) :=
-  ⟨ready.state, ready.queued, ready.empty, ready.drainedUna, ready.drainedMax, ready.seqBound,
-    ready.pastIss, ready.resend, ready.noPathRetry, ready.keepAlive, ready.reset, ready.idle,
+  ⟨ready.state, ready.queued, ready.empty, ready.drainedUna, ready.drainedMax, ready.sendOpen,
+    ready.seqBound, ready.pastIss, ready.resend, ready.noPathRetry, ready.keepAlive, ready.reset, ready.idle,
     ready.coldClear, ready.planWarm, ready.shift, ready.edge, ready.recvCap, ready.recvLen,
     ready.mss, ready.stamps, ready.network, ready.checksum, ready.now, ready.wake, ready.owes⟩
 

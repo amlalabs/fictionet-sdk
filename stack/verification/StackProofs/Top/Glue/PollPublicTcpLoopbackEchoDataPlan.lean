@@ -77,13 +77,9 @@ theorem loopback_echo_six_bytes_plan_warm {row : LoopbackTcpRow} {sendSeq : U64}
       queued.incarnation.agreed.send_mss = ok 6#u64 :=
     (TcpEffect.sendable_unsent_effect bRef bMut eRef eMut _ _ _ _).2 (.fast fast minCwnd minMss)
   have noFin : output.Conn.fin_goes bRef bMut eRef eMut queued 6#u64 6#u64 = ok false := by
-    unfold output.Conn.fin_goes
-    change (match row.incarnation.send.fin with
-      | .None => ok false
-      | .Queued => ok (true && decide ((6#u64 : U64) = 6#u64))
-      | .Sent at_ => ok (decide (row.incarnation.send.next ≤ at_) &&
-          decide ((6#u64 : U64) = 6#u64))) = _
-    rw [sendFin]
+    have noFinQueued : queued.incarnation.send.fin = .None := sendFin
+    rw [TcpEffect.fin_goes_eq]
+    simp only [TcpEffect.finGoesValue, noFinQueued, Bool.false_and]
   have planEq : ({
       seq := queued.incarnation.send.next, text := 6#u64,
       flags := TcpEffect.planNewTextFlags 6#u64 false } : output.Plan) = plan := by

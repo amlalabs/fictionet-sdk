@@ -23,6 +23,7 @@ structure LoopbackFinReady (row : LoopbackTcpRow) : Prop where
   sendEmpty : row.send_buffer.len = 0#usize
   drainedUna : row.incarnation.send.una = row.incarnation.send.next
   drainedMax : row.incarnation.send.max = row.incarnation.send.next
+  sendOpen : row.incarnation.send.window ≠ 0#u64
   seqBound : row.incarnation.send.next.val + 1 ≤ U64.max
   pastIss : row.incarnation.send.iss < row.incarnation.send.next
   resend : row.incarnation.resend = .No
@@ -50,6 +51,7 @@ structure LoopbackFinOperativeReady (row : LoopbackTcpRow) : Prop where
   sendEmpty : row.send_buffer.len = 0#usize
   drainedUna : row.incarnation.send.una = row.incarnation.send.next
   drainedMax : row.incarnation.send.max = row.incarnation.send.next
+  sendOpen : row.incarnation.send.window ≠ 0#u64
   seqBound : row.incarnation.send.next.val + 1 ≤ U64.max
   pastIss : row.incarnation.send.iss < row.incarnation.send.next
   resend : row.incarnation.resend = .No
@@ -79,6 +81,7 @@ theorem LoopbackFinReady.toOperative {row : LoopbackTcpRow} (fields : LoopbackFi
     sendEmpty := fields.sendEmpty
     drainedUna := fields.drainedUna
     drainedMax := fields.drainedMax
+    sendOpen := fields.sendOpen
     seqBound := fields.seqBound
     pastIss := fields.pastIss
     resend := fields.resend
@@ -116,7 +119,9 @@ structure LoopbackFinCandidateFields (row : LoopbackTcpRow) (window : U16) : Pro
   state : row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .CloseWait
   queued : row.incarnation.send.fin = .Queued
   sendEmpty : row.send_buffer.len = 0#usize
+  drainedUna : row.incarnation.send.una = row.incarnation.send.next
   drainedMax : row.incarnation.send.max = row.incarnation.send.next
+  sendOpen : row.incarnation.send.window ≠ 0#u64
   pastIss : row.incarnation.send.iss < row.incarnation.send.next
   resend : row.incarnation.resend = .No
   noPathRetry : row.flight.retry_end = 0#u64
@@ -141,8 +146,8 @@ private theorem plan_fin_row (host : AppVecTcpHost) (row : LoopbackTcpRow) {wind
     rcases fields.state with h | h <;> rw [h] <;> cases row.incarnation.isn <;> simp
   have plan : output.Conn.plan bRef bMut eRef eMut row =
       ok (.Segment (loopbackFinPlan row)) :=
-    loopback_native_fin_plan row fields.state fields.queued fields.sendEmpty fields.planWarm
-      (ne_of_gt fields.pastIss) fields.resend fields.noPathRetry
+    loopback_native_fin_plan row fields.state fields.queued fields.sendEmpty fields.drainedUna
+      fields.sendOpen fields.planWarm (ne_of_gt fields.pastIss) fields.resend fields.noPathRetry
   have build : output.Conn.build bRef bMut eRef eMut row (loopbackFinPlan row) =
       ok (some (loopbackFinBuiltWindow row window)) :=
     loopback_native_fin_build_window row window fields.windowField fields.stamps fields.coldClear
@@ -200,7 +205,8 @@ theorem loopback_native_fin_offer (host : AppVecTcpHost) (row : LoopbackTcpRow) 
     rw [fields.warm, TcpEffect.planNewColdMask_eq]
     decide
   have candidate : LoopbackFinCandidateFields row 8186#u16 :=
-    ⟨fields.state, fields.queued, fields.sendEmpty, fields.drainedMax, fields.pastIss, fields.resend,
+    ⟨fields.state, fields.queued, fields.sendEmpty, fields.drainedUna, fields.drainedMax,
+      fields.sendOpen, fields.pastIss, fields.resend,
       fields.noPathRetry, fields.reset, clear_tx fields, planWarm,
       loopback_echo_receive_window_field_8186 row _ fields.recvCapacity (Or.inl fields.recvEmpty)
         fields.recvEdge fields.sendMss fields.receiveShift notSyn,
@@ -256,7 +262,8 @@ theorem loopback_native_client_fin_host_of_choice (host : AppVecTcpHost) (server
     rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
     decide
   have candidate : LoopbackFinCandidateFields client 8186#u16 :=
-    ⟨fields.state, fields.queued, fields.sendEmpty, fields.drainedMax, fields.pastIss, fields.resend,
+    ⟨fields.state, fields.queued, fields.sendEmpty, fields.drainedUna, fields.drainedMax,
+      fields.sendOpen, fields.pastIss, fields.resend,
       fields.noPathRetry, fields.reset, coldClear, fields.planWarm,
       loopback_echo_receive_window_field_8186 client _ fields.recvCapacity (Or.inl fields.recvEmpty)
         fields.recvEdge fields.sendMss fields.receiveShift notSyn,
