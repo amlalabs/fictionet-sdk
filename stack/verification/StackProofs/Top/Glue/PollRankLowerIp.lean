@@ -1,11 +1,11 @@
 import IpLayer.Effect.Ip.Deferred
 import IpLayer.Effect.Ip.Unblocked
-import IpLayer.Step.NoHangs.Burst
 import StackProofs.Effect.Stack.SyncLinkDue
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Glue.LowerDrain
 import StackProofs.Top.Glue.PollEgressProgress
 import StackProofs.Top.Glue.PollLowerRun
+import StackProofs.Top.Glue.PollRankIpBurst
 import StackProofs.Top.Glue.PollRankLowerEmit
 
 /-! Concrete lower-drain rank and `EgressCalls.lower` discharge across Link
@@ -20,7 +20,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-! ## Combined lower-drain rank and IP live predicate -/
+/-! ## Combined lower-drain rank -/
 
 /-- Combined lower-drain rank: strictly decreases on every `.Sent` step of
 `InterfaceOf.lower_step` (direct Link emit, IP-retry Link emit + `lower_progress`,
@@ -29,78 +29,7 @@ noncomputable def lowerDrainRank {R MB : Usize} (s : Stack R MB) : Nat :=
   IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) s.ip +
     lowerLinkWork (lowerEffNow s.last_now s.link.now) s.link
 
-/-- IP live predicate matching `IpLayerTop.IpRelHosts` from `StackHeadlineJoin`. -/
-def IpLive {R MB : Usize}
-    (H : FictionetSpec.Ip.Host.Whole.Hosts)
-    (c₀ : fictionet_layer_ip.Config)
-    (e4 : List fictionet_layer_ip.Cidr4)
-    (g4 : List U32) (g6 : List U128)
-    (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
-    (ip : StackDriven.IpState R MB) : Prop :=
-  ∃ l h, IpLayerTop.IpRelHosts (StackEffect.Tx.ipMem R MB) H c₀ e4 g4 g6 ct ip l h
-
 /-! ## Core IP burst lemmas -/
-
-theorem ip_prepare_burst_le {R MB : Usize}
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {c₀ : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {ip ip' : StackDriven.IpState R MB} {now : U64}
-    {o : Option (layer.Header (fictionet_interface_packets.Frame U32))}
-    (live : IpLive H c₀ e4 g4 g6 ct ip)
-    (hprep : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      (StackEffect.Tx.ipMem R MB) ip now = ok (o, ip')) :
-    IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip' ≤
-      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip := by
-  obtain ⟨l, h, c, e6, _, q, hrq⟩ := live
-  obtain ⟨q1, ag, ds, es, hp⟩ :=
-    IpLayerExpire.ip_prepare_spec_at (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip q now
-      hrq.inv hrq.v6_entries (hrq.inv.unfinished hrq.runsInit) hprep
-  have hact := hp.active_eq
-  have howed := hp.owed_len_le
-  unfold IpLayerExpire.ipBurst
-  omega
-
-theorem ip_emit_after_prepare_burst_lt {R MB : Usize}
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {c₀ : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {ip ip1 ip2 : StackDriven.IpState R MB} {now : U64}
-    {hd : layer.Header (fictionet_interface_packets.Frame U32)}
-    {out out' : Slice U8}
-    (live : IpLive H c₀ e4 g4 g6 ct ip)
-    (hprep : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      (StackEffect.Tx.ipMem R MB) ip now = ok (some hd, ip1))
-    (hlen : out.length = hd.len.val)
-    (hemit : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-      (StackEffect.Tx.ipMem R MB) ip1 now out = ok (ip2, out')) :
-    IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip2 <
-      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip := by
-  obtain ⟨l, h, c, e6, _, q, hrq⟩ := live
-  exact IpLayerNoHangs.emit_burst_lt (StackEffect.Tx.ipMem R MB) hrq hprep hlen hemit
-
-theorem ip_unsent_after_prepare_burst_lt {R MB : Usize}
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {c₀ : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
-    {ip ip1 ip2 : StackDriven.IpState R MB} {now : U64}
-    {hd : layer.Header (fictionet_interface_packets.Frame U32)}
-    {why : fictionet_interface_datagrams.SendRefusal}
-    (live : IpLive H c₀ e4 g4 g6 ct ip)
-    (hprep : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      (StackEffect.Tx.ipMem R MB) ip now = ok (some hd, ip1))
-    (hunsent : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-      (StackEffect.Tx.ipMem R MB) ip1 now why = ok ip2) :
-    IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip2 <
-      IpLayerExpire.ipBurst (StackEffect.Tx.ipMem R MB) ip := by
-  obtain ⟨l, h, c, e6, _, q, hrq⟩ := live
-  exact IpLayerNoHangs.unsent_burst_lt (StackEffect.Tx.ipMem R MB) hrq hprep hunsent
 
 theorem ip_deferred_for_burst_eq {R MB : Usize}
     {ip ip' : StackDriven.IpState R MB} {now : U64} {retry : layer.Retry}
@@ -216,13 +145,7 @@ theorem prepare_link_spec {R MB : Usize} {s mid : Stack R MB} {o : Option tx.Lin
           exact ⟨hd, by rw [hL]; exact hprep, rfl, le_refl _⟩⟩
 
 theorem prepare_lower_ip_spec {R MB : Usize}
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {c₀ : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {s mid : Stack R MB} {step : tx.LowerStep}
-    (ipLive : IpLive H c₀ e4 g4 g6 ct s.ip)
     (h : tx.Stack.prepare_lower_ip s = ok (some step, mid)) :
     LowerPrepared s mid step := by
   unfold tx.Stack.prepare_lower_ip at h
@@ -313,7 +236,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
               exact ⟨rfl, rfl, ip_deferred_for_burst_eq hdef⟩
           cases Library.ok_inj h
           obtain ⟨hd, hlinkPrep, hplen, hpbounds⟩ := hs2Some plan rfl
-          have hipLe1 := ip_prepare_burst_le ipLive hipPrep
+          have hipLe1 := ip_prepare_burst_le hipPrep
           refine .link (lPre := s1.link) (hs3Frame.1.trans (hs2N.trans hs1N))
             (by rw [hs1L]; exact hwrEff)
             (by rw [hs1L, hwrRet, hhdrLe.retrans])
@@ -338,7 +261,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
         | some plan =>
           cases Library.ok_inj h
           obtain ⟨hd, hlinkPrep, hplen, hpbounds⟩ := hs2Some plan rfl
-          have hipLt := ip_unsent_after_prepare_burst_lt ipLive hipPrep hunsent
+          have hipLt := ip_unsent_after_prepare_burst_lt hipPrep hunsent
           refine .link (lPre := s1.link) (hs2N.trans hs1N)
             (by rw [hs1L, hhdrLe.now])
             (by rw [hs1L, hhdrLe.retrans])
@@ -348,13 +271,7 @@ theorem prepare_lower_ip_spec {R MB : Usize}
             hplen hpbounds
 
 theorem prepare_lower_spec {R MB : Usize}
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {c₀ : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {s mid : Stack R MB} {step : tx.LowerStep}
-    (ipLive : IpLive H c₀ e4 g4 g6 ct s.ip)
     (h : tx.Stack.prepare_lower s = ok (some step, mid)) :
     LowerPrepared s mid step := by
   unfold tx.Stack.prepare_lower at h
@@ -372,7 +289,7 @@ theorem prepare_lower_spec {R MB : Usize}
       cases b1 with
       | true =>
         rw [ite_eq_left rfl] at h
-        have hSub := prepare_lower_ip_spec (by rw [hs1I]; exact ipLive) h
+        have hSub := prepare_lower_ip_spec h
         cases hSub with
         | link hN hEff hRet hPre hIp hPrep hLen hBnd =>
           exact .link (hN.trans hs1N) (by rw [hs1N] at hEff; exact hEff.trans hs1Eff) (hRet.trans hs1Ret)
@@ -399,7 +316,7 @@ theorem prepare_lower_spec {R MB : Usize}
     | true =>
       rw [ite_eq_left rfl] at h
       have hSub := prepare_lower_ip_spec
-        (s := { s with link := LinkEffect.advancedLink s.link s.last_now }) ipLive h
+        (s := { s with link := LinkEffect.advancedLink s.link s.last_now }) h
       have hEffAdv : lowerEffNow s.last_now (LinkEffect.advancedLink s.link s.last_now).now =
           lowerEffNow s.last_now s.link.now :=
         lowerEffNow_idem s.last_now s.link.now

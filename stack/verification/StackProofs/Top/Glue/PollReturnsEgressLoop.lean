@@ -1,0 +1,167 @@
+import StackProofs.Top.Glue.PollEgressPhase
+import StackProofs.Top.Glue.PollReturnsEgressTurn
+import StackProofs.Top.Glue.PollReturnsUdpPull
+
+/-! # The egress loop returns
+
+A round that goes on leaves the transports less to do, and so does a phase that is taken again. The
+work of both is a number, so the loops end. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile} {b : PublicBase p} {Holds : p.D → Prop} {tick : U64}
+
+/-- UDP's reports, pulled between two rounds. -/
+private theorem InEgress.pull (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
+    ∃ next, sockets.udp.UdpSockets.pull_all p.udp s.sockets.udp s.ifaceState.stack.last_now = ok next ∧
+      InEgress b Holds tick (s.withUdp next) ∧ egressLeft b tick (s.withUdp next) ≤ egressLeft b tick s := by
+  obtain ⟨m, stands⟩ := live
+  obtain ⟨next, run, _⟩ := udp_pull_returns_tables p s.ifaceState.stack.last_now stands.reached.pollTables
+  have le := steps.udpPull stands.tick_small stands.reached.pollTables.udp run
+  obtain ⟨after, _, follows, _, _, _, _, _, _, there, synced, _⟩ :=
+    public_poll_step_laws p |>.udpPull run m stands.reached stands.synced
+  rw [stands.clock, stands.base] at le
+  exact ⟨next, run, ⟨after, follows.base.trans stands.base, there, synced, stands.holds, stands.clock⟩,
+    Nat.add_le_add_left le _⟩
+
+/-- **One round**: a turn of the transports, and after a retry the frames of Link and IP. -/
+theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+    (udpEmpty tcpIdle before : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ result,
+      egressRound (isIpMediumBool b.medium) udpEmpty tcpIdle p.driver now p.tcp p.udp s before = ok result ∧
+      match result with
+      | .next out _ => AtTurn b Holds tick out ∧ egressLeft b tick out < egressLeft b tick s
+      | .stop out _ resume => InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
+          (resume = true → egressLeft b tick out < egressLeft b tick s) := by
+  unfold egressRound egressRoundBody
+  simp only [Stack.impl.last_now, Std.bind_ok]
+  obtain ⟨due, asked⟩ : ∃ due, (if tcpIdle then ok false else sockets.tcp.TcpSockets.egress_due p.tcp
+      { s.sockets.tcp with now := s.ifaceState.stack.last_now } s.ifaceState.stack.last_now) = ok due := by
+    split
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  obtain ⟨waits, waiting⟩ : ∃ waits, (if udpEmpty then ok (s.sockets.udp, false) else do
+      let waiting ← if core.option.Option.is_none s.sockets.udp.udp.send_error then
+        sockets.udp.UdpSockets.waiting p.udp s.sockets.udp else ok false
+      ok (s.sockets.udp, waiting)) = ok (s.sockets.udp, waits) := by
+    obtain ⟨_, stands, _⟩ := at_
+    obtain ⟨waits, asked⟩ := udp_waiting_returns_tables p stands.reached.pollTables
+    split
+    · exact ⟨_, rfl⟩
+    · split
+      · rw [asked, Std.bind_ok]; exact ⟨_, rfl⟩
+      · rw [Std.bind_ok]; exact ⟨_, rfl⟩
+  have clocked := at_.facade (next := { s.sockets.tcp with now := s.ifaceState.stack.last_now }) rfl
+  have same : egressLeft b tick (s.withTcp { s.sockets.tcp with now := s.ifaceState.stack.last_now }) = egressLeft b tick s := rfl
+  simp only [asked, waiting, Std.bind_ok, Std.uncurry_apply_pair]
+  split
+  swap
+  · exact ⟨_, rfl, clocked.between, Nat.le_of_eq same, nofun⟩
+  obtain ⟨went, next, marked, turned, live, work⟩ := clocked.turn steps sends now due waits before
+  rw [same] at work
+  dsimp only [EgressState.withTcp] at turned
+  simp only [turned, Std.bind_ok, Std.uncurry_apply_pair]
+  cases went with
+  | Sent => exact ⟨_, rfl, live, work.2 (.inl rfl)⟩
+  | Nothing | Full => exact ⟨_, rfl, live.between, work.1, nofun⟩
+  | Retry =>
+    have fewer := work.2 (.inr rfl)
+    obtain ⟨low, stack, dev, lowered, live⟩ := live.between.lower_step sends now
+    simp only [lowered, Std.bind_ok, Std.uncurry_apply_pair]
+    cases low with
+    | Retry | Nothing => exact ⟨_, rfl, live, Nat.le_of_lt fewer, fun _ => fewer⟩
+    | Full => exact ⟨_, rfl, live, Nat.le_of_lt fewer, nofun⟩
+    | Sent =>
+      obtain ⟨stack', dev', continues, changed, drained, live, ready⟩ := live.drain sends now true
+      have ran := lower_drain_of_run (ifaceState := { next.ifaceState with stack }) drained
+      dsimp only at ran
+      simp only [ran, Std.bind_ok, Std.uncurry_apply_pair]
+      cases continues with
+      | false => exact ⟨_, rfl, live, Nat.le_of_lt fewer, nofun⟩
+      | true =>
+        obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first stack' = ok first := by
+          unfold tx.Stack.tcp_first; cases stack'.turn <;> exact ⟨_, rfl⟩
+        simp only [↓reduceIte, order, Std.bind_ok]
+        cases first with
+        | false =>
+          obtain ⟨m, stands⟩ := live
+          exact ⟨_, rfl, ⟨m, stands, ready rfl _ _ stands.reached⟩, fewer⟩
+        | true =>
+          obtain ⟨us, pulled, ⟨m, stands⟩, le⟩ := live.pull steps
+          dsimp only at pulled
+          simp only [↓reduceIte, pulled, Std.bind_ok]
+          exact ⟨_, rfl, ⟨m, stands, ready rfl _ _ stands.reached⟩, Nat.lt_of_le_of_lt le fewer⟩
+
+private theorem AtTurn.rounds (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+    (udpEmpty tcpIdle before : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ out changed resume,
+      UntilRun (egressRound (isIpMediumBool b.medium) udpEmpty tcpIdle p.driver now p.tcp p.udp) s before out changed resume ∧
+      InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
+      (resume = true → egressLeft b tick out < egressLeft b tick s) := by
+  induction left : egressLeft b tick s using Nat.strong_induction_on generalizing s before with
+  | _ n again =>
+  subst left
+  obtain ⟨result, run, after⟩ := at_.round steps sends now udpEmpty tcpIdle before
+  cases result with
+  | stop out changed resume => exact ⟨out, changed, resume, .stop run, after⟩
+  | next mid changed =>
+    obtain ⟨live, fewer⟩ := after
+    obtain ⟨out, marked, resume, rest, live', le, _⟩ := again _ fewer changed live rfl
+    exact ⟨out, marked, resume, .next run rest, live', by omega, fun _ => by omega⟩
+
+/-- A phase: the drain, and rounds until the egress is blocked. -/
+private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+    (udpEmpty tcpIdle before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ out changed resume,
+      UntilBlockedRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) udpEmpty tcpIdle s before out changed resume ∧
+      InEgress b Holds tick out ∧ egressLeft b tick out ≤ egressLeft b tick s ∧
+      (resume = true → egressLeft b tick out < egressLeft b tick s) := by
+  obtain ⟨stack, dev, continues, changed, drained, live, ready⟩ := live.drain sends now before
+  cases continues with
+  | false => exact ⟨_, changed, false, .full drained, live, Nat.le_refl _, nofun⟩
+  | true =>
+    obtain ⟨m, stands⟩ := live
+    obtain ⟨out, marked, resume, rounds, rest⟩ :=
+      AtTurn.rounds steps sends now udpEmpty tcpIdle changed ⟨m, stands, ready rfl _ _ stands.reached⟩
+    exact ⟨out, marked, resume, .ready drained rounds, rest⟩
+
+private theorem InEgress.pull_after_retry (steps : TransportSteps p) {s : p.State} (live : InEgress b Holds tick s) :
+    ∃ set, pullAfterRetry p.udp s = ok set ∧ InEgress b Holds tick (s.withSockets set) ∧
+      egressLeft b tick (s.withSockets set) ≤ egressLeft b tick s := by
+  unfold pullAfterRetry
+  obtain ⟨first, order⟩ : ∃ first, tx.Stack.tcp_first s.ifaceState.stack = ok first := by
+    unfold tx.Stack.tcp_first; cases s.ifaceState.stack.turn <;> exact ⟨_, rfl⟩
+  rw [order, Std.bind_ok]
+  cases first with
+  | false => exact ⟨_, rfl, live, Nat.le_refl _⟩
+  | true =>
+    obtain ⟨us, pulled, live, le⟩ := live.pull steps
+    simp only [↓reduceIte, Stack.impl.last_now, pulled, Std.bind_ok]
+    exact ⟨_, rfl, live, le⟩
+
+/-- **The egress loop returns**, and leaves a live state. -/
+theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+    (udpEmpty before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ changed out,
+      iface.egress.InterfaceOf.egress_loop (isIpMediumBool b.medium) p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets before
+        udpEmpty = ok (changed, EgressState.toTuple out) ∧ InEgress b Holds tick out := by
+  obtain ⟨idle, choice⟩ : ∃ idle, EgressQueueChoice p.tcp s udpEmpty idle := by
+    cases udpEmpty with
+    | true => exact ⟨false, rfl⟩
+    | false => exact ⟨!decide (s.ifaceState.stack.last_now ≥ s.sockets.tcp.due_at), s.ifaceState.stack.last_now, rfl, by
+        unfold sockets.tcp.TcpSockets.egress_due; rw [Bool.not_not]⟩
+  obtain ⟨mid, changed, resume, phase, live, _⟩ := live.phase steps sends now udpEmpty idle before
+  cases resume with
+  | false => exact ⟨changed, mid, egress_loop_iff.mpr ⟨idle, mid, false, choice, phase, rfl⟩, live⟩
+  | true =>
+    obtain ⟨out, resumed, live⟩ := ResumeRun.of_progress (below := Nat.lt) Nat.lt_wfRel.wf
+      (driver := p.driver) (now := now) (tcp := p.tcp) (udp := p.udp) (isIp := isIpMediumBool b.medium) (udpEmpty := udpEmpty)
+      (tcpIdle := idle) (InEgress b Holds tick) (egressLeft b tick) (fun start live => by
+        obtain ⟨set, pulled, live, le⟩ := live.pull_after_retry steps
+        obtain ⟨out, changed, resume, phase, live, _, less⟩ := live.phase steps sends now udpEmpty idle true
+        exact ⟨set, out, changed, resume, pulled, phase, live, fun on => Nat.lt_of_lt_of_le (less on) le⟩) live
+    exact ⟨changed, out, egress_loop_iff.mpr ⟨idle, mid, true, choice, phase, resumed⟩, live⟩
+
+#print axioms InEgress.loop
+
+end StackGlue.Poll

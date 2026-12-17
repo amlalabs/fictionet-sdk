@@ -1,0 +1,109 @@
+import StackProofs.Top.Glue.PollReturnsLive
+
+/-! # `poll_ingress_single` returns
+
+It asks the device for one frame. So it needs no count of the frames that wait. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile} {b : PublicBase p}
+
+/-- One frame, if the device has one, and what it brought settled. -/
+theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (device : DeviceReceives p.driver Holds waiting)
+    (premises : PollPremises p) (now : time.Instant) (acquiring : Bool) {s : p.State} (live : PollLive b s)
+    (holds : Holds s.dev) : ∃ answer next, iface.ingress.InterfaceOf.socket_ingress acquiring p.driver p.tcp p.udp
+      s.ifaceState now s.dev s.sockets = ok (answer, EgressState.toTuple next) := by
+  obtain ⟨ready, active, first, live⟩ : ∃ ready active, (if acquiring then do
+        let (active, set) ← iface.InterfaceOf.prepare_sockets_bootstrap p.tcp p.udp s.ifaceState s.sockets
+        ok (set, active)
+      else ok (s.sockets, false)) = ok (ready, active) ∧ PollLive b (s.withSockets ready) := by
+    cases acquiring with
+    | false => exact ⟨_, _, rfl, live⟩
+    | true =>
+      obtain ⟨active, next, run, live⟩ := live.entered.prepare premises
+      exact ⟨next, active, by simp only [↓reduceIte, run, Std.bind_ok, Std.uncurry_apply_pair], live⟩
+  obtain ⟨frame, lent, receive, _, more⟩ := device.receive now holds
+  unfold iface.ingress.InterfaceOf.socket_ingress
+  simp only [first, receive, Std.bind_ok, Std.uncurry_apply_pair]
+  cases frame with
+  | none => exact ⟨_, ⟨s.ifaceState, lent, ready⟩, rfl⟩
+  | some frame =>
+    obtain ⟨released, release, _⟩ := more (by exact nofun)
+    obtain ⟨total, counts⟩ := live.rx_total
+    have marked := live.arrivalMark false
+    obtain ⟨stack, set, delivers, live⟩ : ∃ stack set, (if acquiring then do
+          let s1 ← Stack.set_acquiring4 s.ifaceState.stack active
+          let (s2, set) ← Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s1
+            { ready with arrived_changed := false } frame
+          let s3 ← Stack.set_acquiring4 s2 false
+          ok (s3, set)
+        else Stack.deliver_frame (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp) s.ifaceState.stack
+          { ready with arrived_changed := false } frame) = ok (stack, set) ∧
+        PollLive b ⟨{ s.ifaceState with stack }, released, set⟩ := by
+      cases acquiring with
+      | false => exact marked.frame premises receive release
+      | true =>
+        obtain ⟨opened, opens, live⟩ := marked.acquiring active
+        obtain ⟨mid, set, deliver, live⟩ := live.frame premises receive release
+        obtain ⟨closed, closes, live⟩ := live.acquiring false
+        refine ⟨closed, set, ?_, live⟩
+        simp only [↓reduceIte, opens, Std.bind_ok]
+        erw [deliver]
+        simp only [Std.bind_ok, Std.uncurry_apply_pair, closes]
+    obtain ⟨_, final, pulled, pull, live⟩ := live.pull_phase premises
+    obtain ⟨swept, last, finish, live⟩ := live.finish final.stack.last_now
+    obtain ⟨total', counts'⟩ := live.rx_total
+    simp only [counts, delivers, release, pull, Stack.impl.last_now, finish, counts', Std.bind_ok, Std.uncurry_apply_pair]
+    split <;> exact ⟨_, ⟨final, released, last⟩, rfl⟩
+
+/-- **`poll_ingress_single` returns**, with a device whose `receive` and `release` do. -/
+theorem PublicReached.pollIngressSingle_returns {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
+    {Holds : p.D → Prop} {waiting : p.D → Nat} (device : DeviceReceives p.driver Holds waiting) (holds : Holds before.dev)
+    (premises : PollPremises p) (timestamp : time.Instant) :
+    (PublicAsk.pollIngressSingle timestamp : PublicAsk p).Returns before := by
+  obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
+  change ∃ answer next, iface.ingress.InterfaceOf.poll_ingress_single p.driver p.tcp p.udp before.ifaceState timestamp
+    before.dev before.sockets = ok (answer, EgressState.toTuple next)
+  unfold iface.ingress.InterfaceOf.poll_ingress_single Stack.impl.config_gen
+  simp only [clock, configured, Std.bind_ok, Std.uncurry_apply_pair]
+  split
+  · obtain ⟨has, reads⟩ := has_ipv4_bootstrap_returns before.sockets
+    simp only [reads, Std.bind_ok]
+    cases has with
+    | true =>
+      obtain ⟨_, first, prepares, live⟩ := entered.prepare premises
+      obtain ⟨_, next, set, pull, live⟩ := live.pull_phase premises
+      obtain ⟨answer, out, run⟩ := live.socket_ingress device premises eff true holds
+      unfold iface.ingress.InterfaceOf.acquisition_ingress
+      dsimp only [EgressState.withIface] at prepares pull
+      simp only [↓reduceIte, prepares, Std.bind_ok, Std.uncurry_apply_pair]
+      refine ⟨answer, out, ?_⟩
+      erw [pull]
+      simp only [Std.bind_ok, Std.uncurry_apply_pair]
+      exact run
+    | false =>
+      obtain ⟨first, syncs, live⟩ := entered.slow_sync premises
+      obtain ⟨_, next, set, pull, live⟩ := live.pull_phase premises
+      obtain ⟨answer, out, run⟩ := live.socket_ingress device premises eff false holds
+      dsimp only [EgressState.withIface] at syncs pull
+      simp only [Bool.false_eq_true, ↓reduceIte, syncs, Std.bind_ok]
+      refine ⟨answer, out, ?_⟩
+      erw [pull]
+      simp only [Std.bind_ok, Std.uncurry_apply_pair]
+      exact run
+  · rename_i same
+    have live := entered.matched (Classical.not_not.mp fun other => same (bne_iff_ne.mpr other))
+    obtain ⟨_, next, set, pull, live⟩ := live.pull_phase premises
+    obtain ⟨answer, out, run⟩ := live.socket_ingress device premises eff false holds
+    refine ⟨answer, out, ?_⟩
+    erw [pull]
+    simp only [Std.bind_ok, Std.uncurry_apply_pair]
+    exact run
+
+#print axioms PublicReached.pollIngressSingle_returns
+
+end StackGlue.Poll

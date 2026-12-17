@@ -187,11 +187,6 @@ theorem egress_calls_concrete
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool)
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {ipCfg : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     (hUdpMeta : Lawful udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst)
     (hUdpRows : RowsOk udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
@@ -199,7 +194,6 @@ theorem egress_calls_concrete
     (hSendFacts : udpFacts.sendFacts = sendFactsOf udpCfg)
     {live : State → Prop}
     (retransPos : ∀ s, live s → 0 < s.ifaceState.stack.link.nd.retrans_ms.val)
-    (liveIp : ∀ s, live s → IpLive H ipCfg e4 g4 g6 ct s.ifaceState.stack.ip)
     (liveUdp : ∀ s, live s →
       UdpLive udp.fictionet_layer_udpmemoryMemoryInst udpCfg udpRows s.sockets.udp.udp)
     (lowerStepOk : ∀ s, live s →
@@ -225,7 +219,7 @@ theorem egress_calls_concrete
       live { s with sockets := { s.sockets with udp := { s.sockets.udp with udp := out } } }) :
     EgressCalls driver now tcp udp isIp udpEmpty tcpIdle live :=
   egress_calls_of_split
-    { lowerDrain := egressCalls_lower_of_step_progress driver now retransPos liveIp lowerStepOk
+    { lowerDrain := egressCalls_lower_of_step_progress driver now retransPos lowerStepOk
       lowerStep := lowerStepOk
       setTcpNow := setTcpNow
       udpWaiting := fun s hs => udp_waiting_total_of_sim udp hUdpRows s.sockets.udp (liveUdp s hs)
@@ -244,11 +238,6 @@ theorem egress_loop_concrete
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) (tick : U64) (hTick : tick.val < U64.max)
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {ipCfg : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {tcpLaws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
     {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
     {tcpCookieKey : Option TcpCookieKey} {deviceMtu : U32}
@@ -262,7 +251,6 @@ theorem egress_loop_concrete
     (initial : live start)
     (liveClock : ∀ s, live s → s.ifaceState.stack.last_now = tick)
     (retransPos : ∀ s, live s → 0 < s.ifaceState.stack.link.nd.retrans_ms.val)
-    (liveIp : ∀ s, live s → IpLive H ipCfg e4 g4 g6 ct s.ifaceState.stack.ip)
     (liveTcp : ∀ s, live s →
       TcpLive tcp.fictionet_layer_tcpmemoryMemoryInst tcpLaws tcpCfg tcpKey tcpCookieKey deviceMtu
         s.sockets.tcp.host)
@@ -291,7 +279,7 @@ theorem egress_loop_concrete
       live { s with sockets := { s.sockets with udp := { s.sockets.udp with udp := out } } }) :
     ∃ out changed, EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed ∧ live out :=
   let calls := egress_calls_concrete driver now tcp udp isIp udpEmpty tcpIdle
-    hUdpMeta hUdpRows hSendFacts retransPos liveIp liveUdp
+    hUdpMeta hUdpRows hSendFacts retransPos liveUdp
     lowerStepOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
   egress_loop_of_ranked_progress before choice initial calls
     (poll_egress_rank_concrete driver now tcp udp isIp udpEmpty tcpIdle tick hTick
@@ -304,11 +292,6 @@ theorem public_poll_concrete
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
     {tcpIdle : Bool} {tick : U64} (hTick : tick.val < U64.max)
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {ipCfg : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {tcpLaws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst}
     {tcpCfg : fictionet_layer_tcp.memory.Config} {tcpKey : Std.Array U8 32#usize}
     {tcpCookieKey : Option TcpCookieKey} {deviceMtu : U32}
@@ -324,7 +307,6 @@ theorem public_poll_concrete
     (initial : live input.state)
     (liveClock : ∀ s, live s → s.ifaceState.stack.last_now = tick)
     (retransPos : ∀ s, live s → 0 < s.ifaceState.stack.link.nd.retrans_ms.val)
-    (liveIp : ∀ s, live s → IpLive H ipCfg e4 g4 g6 ct s.ifaceState.stack.ip)
     (liveTcp : ∀ s, live s →
       TcpLive tcp.fictionet_layer_tcpmemoryMemoryInst tcpLaws tcpCfg tcpKey tcpCookieKey deviceMtu
         s.sockets.tcp.host)
@@ -359,7 +341,7 @@ theorem public_poll_concrete
     ∃ out answer, iface.InterfaceOf.poll driver tcp udp
       start.ifaceState timestamp start.dev start.sockets = ok (answer, out.toTuple) ∧ live out :=
   let calls := egress_calls_concrete driver input.now tcp udp input.isIp input.udpEmpty tcpIdle
-    hUdpMeta hUdpRows hSendFacts retransPos liveIp liveUdp
+    hUdpMeta hUdpRows hSendFacts retransPos liveUdp
     lowerStepOk setTcpNow tcpTurnOk udpTurnOk udpPullFrame
   public_poll_of_ranked_progress prepared choice initial calls
     (poll_egress_rank_concrete driver input.now tcp udp input.isIp input.udpEmpty tcpIdle tick hTick

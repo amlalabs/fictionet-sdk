@@ -182,14 +182,8 @@ theorem lower_step_keeps_last_now
 theorem lower_step_sent_rank_lt
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {c₀ : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {s next : Stack R MB} {dev nextDev : D}
     (retransPos : 0 < s.link.nd.retrans_ms.val)
-    (ipLive : IpLive H c₀ e4 g4 g6 ct s.ip)
     (step : iface.egress.InterfaceOf.lower_step driver s now dev = ok (.Sent, next, nextDev)) :
     lowerDrainRank next < lowerDrainRank s := by
   unfold iface.egress.InterfaceOf.lower_step at step
@@ -199,7 +193,7 @@ theorem lower_step_sent_rank_lt
   | none =>
     cases Library.ok_inj step
   | some lowerStep =>
-    have hPrep := prepare_lower_spec ipLive hprep
+    have hPrep := prepare_lower_spec hprep
     change iface.egress.InterfaceOf.lower_send driver mid now dev lowerStep = _ at step
     unfold iface.egress.InterfaceOf.lower_send at step
     obtain ⟨len, hflen, step⟩ := Library.bind_ok_inv step
@@ -303,7 +297,7 @@ theorem lower_step_sent_rank_lt
         subst heq
         obtain ⟨hL, hI, hN⟩ := sync_link_due_frame hsync
         rw [hMidN] at hipEmit hwrap
-        have hIpLt := ip_emit_after_prepare_burst_lt ipLive hIpPrep hbodyLen hipEmit
+        have hIpLt := ip_emit_after_prepare_burst_lt hIpPrep hipEmit
         obtain ⟨hWrapLe, hWrapEff, _⟩ := link_wrap_work_le hwrap
         rw [hEffMid] at hWrapLe hWrapEff
         have hEffFinal : lowerEffNow s1.last_now s1.link.now = lowerEffNow s.last_now s.link.now := by
@@ -320,14 +314,8 @@ using well-founded induction on `lowerDrainRank`. -/
 theorem lower_drain_of_step_progress
     {R MB : Usize} {D : Type}
     (driver : device.Device D) (now : time.Instant)
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {c₀ : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {live : Stack R MB → D → Prop}
     (retransPos : ∀ s dev, live s dev → 0 < s.link.nd.retrans_ms.val)
-    (ipLive : ∀ s dev, live s dev → IpLive H c₀ e4 g4 g6 ct s.ip)
     (stepOk : ∀ s dev, live s dev →
       ∃ answer next nextDev,
         iface.egress.InterfaceOf.lower_step driver s now dev = ok (answer, next, nextDev) ∧
@@ -351,7 +339,7 @@ theorem lower_drain_of_step_progress
     | Sent =>
       have hlt : lowerDrainRank next < k := by
         rw [← hrank]
-        exact lower_step_sent_rank_lt driver now (retransPos s dev hlive) (ipLive s dev hlive) hstep
+        exact lower_step_sent_rank_lt driver now (retransPos s dev hlive) hstep
       obtain ⟨stack, dev', continues, changed, hrest, hfinal⟩ :=
         ih (lowerDrainRank next) hlt next nextDev true rfl hnext
       exact ⟨stack, dev', continues, changed, .sent hstep hrest, hfinal⟩
@@ -362,14 +350,8 @@ theorem lower_drain_of_step_progress
 theorem egressCalls_lower_of_step_progress
     {R MB : Usize} {D TM UM TE UE B G C O U P Rows Addr : Type}
     (driver : device.Device D) (now : time.Instant)
-    {H : FictionetSpec.Ip.Host.Whole.Hosts}
-    {c₀ : fictionet_layer_ip.Config}
-    {e4 : List fictionet_layer_ip.Cidr4}
-    {g4 : List U32} {g6 : List U128}
-    {ct : FictionetSpec.Ip.Host.Whole.State → Prop}
     {live : EgressState R MB D TM UM TE UE B G C O U P Rows Addr → Prop}
     (retransPos : ∀ st, live st → 0 < st.ifaceState.stack.link.nd.retrans_ms.val)
-    (ipLive : ∀ st, live st → IpLive H c₀ e4 g4 g6 ct st.ifaceState.stack.ip)
     (stepOk : ∀ st, live st →
       ∃ answer next nextDev,
         iface.egress.InterfaceOf.lower_step driver st.ifaceState.stack now st.dev =
@@ -383,7 +365,6 @@ theorem egressCalls_lower_of_step_progress
   lower_drain_of_step_progress driver now
     (live := fun s d => live { start with ifaceState := { start.ifaceState with stack := s }, dev := d })
     (fun _ _ h => retransPos _ h)
-    (fun _ _ h => ipLive _ h)
     (fun _ _ h => stepOk _ h)
     before initial
 

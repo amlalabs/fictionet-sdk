@@ -1,0 +1,114 @@
+import StackProofs.Top.Glue.PollReturnsAsk
+import StackProofs.Top.Glue.PollNetTraceStart
+import StackProofs.Top.Glue.PollNetTraceStepPollAt
+import StackProofs.Top.Glue.PollNetTraceStepPollDelay
+import StackProofs.Top.Glue.PollPublicReachedSettingsNeighbour
+
+/-! # `learn_neighbour4` returns on a table that a new interface has and every call keeps
+
+`NeighbourTableReady` says that the ARP table's hint and its used part are in order. On Ethernet
+Link's relation has it; on a bare IP link, where the table is not used, it does not say so. Each
+of the 68 calls keeps it on both. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open LinkLayerArp LinkEffect
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {p : PublicProfile} {before after : p.State}
+
+/-- Every public call is a step of the interface. -/
+private theorem PublicCall.interface_step (call : PublicCall p before after) :
+    InterfaceStep before.ifaceState after.ifaceState := by
+  cases call with
+  | poll _ _ _ ran => exact .poll ran
+  | pollIngressSingle _ _ _ ran => exact .poll_ingress_single ran
+  | pollEgress _ _ _ ran => exact .poll_egress ran
+  | pollMaintenance _ _ ran => exact .poll_maintenance ran
+  | configure _ _ _ ran => exact .configure ran
+  | learnNeighbour4 _ _ _ ran => exact .learn ran
+  | pollAt _ _ _ ran => obtain ⟨_, rfl⟩ := PollAtRead.of_run ran; exact .untouched (.refl _)
+  | pollDelay _ _ _ ran => obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran; exact .untouched (.refl _)
+  | setAddressing _ _ ran => cases Library.ok_inj ran; exact .untouched (.refl _)
+  | setAnyIp _ _ ran =>
+    unfold Stack.set_any_ip at ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    exact .untouched (by dsimp only [EgressState.withStack]; rw [(copied_preserves_layers ran).1]; exact .refl _)
+  | joinGroup4 _ _ _ ran =>
+    unfold Stack.join_group4 at ran
+    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    split at ran
+    · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+  | joinGroup6 _ _ _ ran =>
+    unfold Stack.join_group6 at ran
+    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    split at ran
+    · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+  | leaveGroup4 _ _ _ ran =>
+    unfold Stack.leave_group4 at ran
+    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    split at ran
+    · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+  | leaveGroup6 _ _ _ ran =>
+    unfold Stack.leave_group6 at ran
+    obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+    simp only [uncurry_apply_pair] at ran
+    split at ran
+    · obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
+      obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact .untouched (.refl _)
+  | setReceiveLimit _ _ ran =>
+    unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit at ran
+    rw [Std.bind_ok] at ran
+    cases Library.ok_inj ran
+    exact .untouched ⟨rfl, rfl, rfl⟩
+  | setReassemblyTimeout _ _ ran => cases Library.ok_inj ran; exact .untouched (.refl _)
+  | setHardwareAddr _ _ _ _ _ ran =>
+    cases ran with
+    | taken _ ran | declined _ ran =>
+      refine .untouched ?_
+      unfold Stack.set_ethernet_addr at ran
+      obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+      split at ran <;> (obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; exact ⟨rfl, rfl, rfl⟩)
+    | ip _ | refused _ => exact .untouched (.refl _)
+  | _ => exact .untouched (.refl _)
+
+/-- Every public call keeps the neighbour table. -/
+theorem PublicCall.keeps_neighbours (call : PublicCall p before after)
+    (ready : NeighbourTableReady before.ifaceState.stack.link) : NeighbourTableReady after.ifaceState.stack.link :=
+  call.interface_step.keeps_neighbour_ready ready
+
+/-- A new interface has it. -/
+theorem PublicNetStart.neighbours {state : p.State} (start : PublicNetStart p state) :
+    NeighbourTableReady state.ifaceState.stack.link := by
+  have fresh := iface_new_neighbour start.ifaceNew
+  have limited := start.limited
+  unfold Stack.set_receive_limit fictionet_layer_link.Link.set_receive_limit at limited
+  rw [Std.bind_ok] at limited
+  rw [← Library.ok_inj limited]
+  exact NeighbourTableReady.unchanged fresh ⟨rfl, rfl, rfl⟩
+
+theorem PublicAsk.learnNeighbour4_returns (ready : NeighbourTableReady before.ifaceState.stack.link) (address : U32)
+    (link : Std.Array U8 6#usize) : (PublicAsk.learnNeighbour4 address link : PublicAsk p).Returns before := by
+  obtain ⟨_, _, ran⟩ := neighbour_learn_returns ready before.ifaceState.stack.last_now address link
+  change ∃ next, Stack.learn_neighbour4 before.ifaceState.stack address link = ok next
+  unfold Stack.learn_neighbour4
+  exact ⟨_, by rw [ran, Std.bind_ok]; rfl⟩
+
+#print axioms PublicCall.keeps_neighbours
+#print axioms PublicNetStart.neighbours
+#print axioms PublicAsk.learnNeighbour4_returns
+
+end StackGlue.Poll

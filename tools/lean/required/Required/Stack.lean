@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollNetTraceLoopbackExchange
 import StackProofs.Top.Glue.PollNetTraceOwnedLoopbackExchange
 import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns
 import StackProofs.Top.Glue.PollPublicFullRangeEmptyRoutes
+import StackProofs.Top.Glue.PollReturnsLoopback
 import StackProofs.Top.HeadlineJoin
 import StackProofs.Top.HeadlineJoinConcrete
 
@@ -33,3 +34,7 @@ foundations alone (`RestsOnFoundations`). -/
   StackGlue.Poll.owned_loopback_exchange_device
   StackGlue.Poll.TcpLoopback.tcp_loopback_full_runs
   StackGlue.Poll.TcpLoopback.tcp_loopback_rearmed_runs
+
+#rests_on_foundations
+  StackGlue.Poll.public_net_calls_return
+  StackGlue.Poll.loopback_poll_returns
