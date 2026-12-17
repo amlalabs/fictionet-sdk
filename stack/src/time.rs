@@ -23,21 +23,23 @@ impl Instant {
         Self { micros }
     }
 
-    /// The moment `millis` milliseconds after the start.
+    /// The moment `millis` milliseconds after the start, or the nearest
+    /// moment the type holds.
     #[inline]
     #[must_use]
     pub const fn from_millis(millis: i64) -> Self {
         Self {
-            micros: millis * 1000,
+            micros: mul_i64(millis, 1000),
         }
     }
 
-    /// The moment `secs` seconds after the start.
+    /// The moment `secs` seconds after the start, or the nearest moment the
+    /// type holds.
     #[inline]
     #[must_use]
     pub const fn from_secs(secs: i64) -> Self {
         Self {
-            micros: secs * 1_000_000,
+            micros: mul_i64(secs, 1_000_000),
         }
     }
 
@@ -74,6 +76,15 @@ impl Instant {
     #[must_use]
     pub const fn total_micros(&self) -> i64 {
         self.micros
+    }
+}
+
+/// `a * b`, held at `i64::MIN` and `i64::MAX`.
+const fn mul_i64(a: i64, b: i64) -> i64 {
+    match a.checked_mul(b) {
+        Some(product) => product,
+        None if (a < 0) == (b < 0) => i64::MAX,
+        None => i64::MIN,
     }
 }
 
@@ -170,21 +181,21 @@ impl Duration {
         Self { micros }
     }
 
-    /// `millis` milliseconds.
+    /// `millis` milliseconds, or the longest span.
     #[inline]
     #[must_use]
     pub const fn from_millis(millis: u64) -> Self {
         Self {
-            micros: millis * 1000,
+            micros: mul_u64(millis, 1000),
         }
     }
 
-    /// `secs` seconds.
+    /// `secs` seconds, or the longest span.
     #[inline]
     #[must_use]
     pub const fn from_secs(secs: u64) -> Self {
         Self {
-            micros: secs * 1_000_000,
+            micros: mul_u64(secs, 1_000_000),
         }
     }
 
