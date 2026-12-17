@@ -474,7 +474,7 @@ private theorem plan_new_queued_fin_not_nothing (row : conn.Conn Bf Rn)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok .Nothing) : False := by
   match (TcpEffect.plan_new_effect _ _ _ _ row .Nothing).mp run with
-  | .ack_only (no_fin := none) .. => rw [queued] at none; cases none
+  | .ack_only (no_fin := absent) .. => rw [queued] at absent; cases absent
   | .cold (cold_ok := cold) .. =>
     match (TcpEffect.plan_new_cold_effect _ _ _ _ row _ .Nothing).mp cold with
     | .initial (initial_ok := initial) .. =>

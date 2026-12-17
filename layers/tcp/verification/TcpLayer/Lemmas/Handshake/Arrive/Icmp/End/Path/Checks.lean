@@ -595,9 +595,9 @@ theorem path_reduction_due_checks
     · exact Or.inr (Or.inl (by rw [rowShape]; exact flight))
     · exact Or.inr (Or.inr (Or.inl (by rw [rowShape]; exact timer)))
     · exact Or.inr (Or.inr (Or.inr (clockFloor saturated)))
-  · apply readyAfter
-    rw [rowShape] at queued matched hasData free
-    exact pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData free
+  · rw [rowShape] at queued matched hasData free
+    exact (pathDue.fin_queued_ready at_ row incPath oldActive queued matched hasData free).imp
+      readyAfter (fun shut => by rw [sendRead]; exact shut)
   · rw [rowShape] at four notSyn hasData matched
     rcases pathDue.unsent_progress at_ row incPath oldActive four notSyn hasData matched with
       ready | timer | saturated

@@ -611,9 +611,10 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩
             · rcases hdue.fin_queued_ready nm.row row c0 ha0
                 (hpres.send ▸ hfq) (hpres.send ▸ hum) (hpres.send_buffer ▸ hbl)
-                (hpres.ecn_hold ▸ hfree) with h1 | h2
-              · exact Or.inl (hpres.owes_mono h1)
-              · exact Or.inr (by rw [hpres.cold_deferred]; exact h2)
+                (hpres.ecn_hold ▸ hfree) with (h1 | h2) | shut
+              · exact .inl (Or.inl (hpres.owes_mono h1))
+              · exact .inl (Or.inr (by rw [hpres.cold_deferred]; exact h2))
+              · exact .inr (by rw [hpres.send]; exact shut)
             · exact hdue.fin_queued_ready j rj c0 ha0 hfq hum hbl hfree
           ack_deadline_armed := fun j rj c0 idx rx ha hidx hna hno_ack => by
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha0⟩ | ⟨-, ha0⟩

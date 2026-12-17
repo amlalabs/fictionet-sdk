@@ -144,7 +144,7 @@ theorem arrive_icmp_path_mtu_no_reduce_due
         · rcases hdue.fin_queued_ready at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hq huna hbuf hfree with (ho | hc) | shut
           · exact .inl (Or.inl (how ho))
           · exact .inl (Or.inr hc)
-      · exact .inr shut
+          · exact .inr shut
         · exact hdue.fin_queued_ready j rj c0 ha0 hq huna hbuf hfree
       unsent_progress := fun j rj c0 ha hft0 hns hlen huna => by
         rw [hf_clk]

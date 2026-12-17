@@ -123,6 +123,7 @@ theorem live_dataUser_step_invs
     (hr_una : row'.send.una = row.send.una)
     (hr_next : row'.send.next = row.send.next)
     (hr_max : row'.send.max = row.send.max)
+    (hr_window : row'.send.window = row.send.window)
     (hr_isn : row'.incarnation.isn = row.incarnation.isn)
     (hr_chosen : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at)
     (hr_fin : row'.send.fin = row.send.fin)
@@ -853,8 +854,9 @@ theorem live_dataUser_step_invs
           have hzero : (0#usize).val = 0 := by decide
           rw [hzero] at hempty_val ⊢
           omega
-        exact hr_rod (hdue.fin_queued_ready nm.row row last hact0 (hr_fin ▸ hfq)
-          (by rw [← hr_una, ← hr_max]; exact heq) hempty_old (by rw [← hr_hold]; exact hfree))
+        exact (hdue.fin_queued_ready nm.row row last hact0 (hr_fin ▸ hfq)
+          (by rw [← hr_una, ← hr_max]; exact heq) hempty_old (by rw [← hr_hold]; exact hfree)).imp
+          hr_rod (fun shut => by rw [hr_window]; exact shut)
       · exact hdue.fin_queued_ready i r0 inc' hact0 hfq heq hempty hfree
     · intro i r0 inc' hact hft hne hpos heq
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩

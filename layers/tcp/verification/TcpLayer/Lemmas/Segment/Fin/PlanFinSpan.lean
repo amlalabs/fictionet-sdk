@@ -75,8 +75,8 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       have ⟨howed, htu⟩ : c.incarnation.send.fin ≠ conn.Fin.None ∧ t = u := by
         cases hc : c.incarnation.send.fin with
         | None => simp [TcpEffect.finGoesValue, hc] at hfgv
-        | Queued => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.1.2⟩
-        | Sent at' => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.1.2⟩
+        | Queued => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.2.1⟩
+        | Sent at' => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.2.1⟩
       subst t
       refine ⟨?_, ?_⟩
       · intro _

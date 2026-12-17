@@ -57,7 +57,8 @@ theorem changedDue_of_procRowOk
   unacked_retransmit_armed := fun _ => hok.unacked_retransmit_armed
   zwp_armed := fun b _ => hok.zwp_armed b
   fin_queued_progress := fun _ => hok.fin_queued_progress
-  fin_queued_ready := fun _ => hok.fin_queued_ready
+  fin_queued_ready := fun _ queued same empty free =>
+    .inl (hok.fin_queued_ready queued same empty free)
   unsent_progress := fun _ => hok.unsent_progress
   pending_reset_tracked := hok.pending_reset_tracked
 

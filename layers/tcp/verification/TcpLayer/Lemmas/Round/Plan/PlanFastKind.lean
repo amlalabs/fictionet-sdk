@@ -123,9 +123,7 @@ theorem new_tx_kind (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
       obtain rfl := output.Planned.Segment.inj heq
       exact Or.inl (planQuiet_of_ack iR iM eR eM c _ hack)
     | .no_ack .. =>
-      by_cases hu : u > 0#u64
-      · simp only [hu, ↓reduceIte] at heq; cases heq
-      · simp only [hu, ↓reduceIte] at heq; cases heq
+      exact absurd heq TcpEffect.held_or_nothing_ne_segment
   have go : ∀ out, TcpEffect.PlanNewTxRun iR iM eR eM c u counted out →
       out = .Segment pl → NewPlanKind c pl := by
     intro out run heq

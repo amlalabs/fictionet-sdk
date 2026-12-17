@@ -252,9 +252,7 @@ theorem room_new_tx {B E : Type}
       obtain rfl := output.Planned.Segment.inj heq
       exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c _ ho).1
     | .no_ack .. =>
-      by_cases hu : u > 0#u64
-      · simp only [hu, ↓reduceIte] at heq; cases heq
-      · simp only [hu, ↓reduceIte] at heq; cases heq
+      exact absurd heq TcpEffect.held_or_nothing_ne_segment
   have text_le : ∀ {mss tsRoom text : U64},
       TcpEffect.PlanNewTxText bR bM eR eM c u counted mss tsRoom text →
       text.val ≤ tsRoom.val := by
@@ -506,9 +504,7 @@ private theorem psh_new_text {B E : Type}
       obtain rfl := output.Planned.Segment.inj heq
       exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c _ ho).1
     | .no_ack .. =>
-      by_cases hu : u > 0#u64
-      · simp only [hu, ↓reduceIte] at heq; cases heq
-      · simp only [hu, ↓reduceIte] at heq; cases heq
+      exact absurd heq TcpEffect.held_or_nothing_ne_segment
   exact go _ ((TcpEffect.plan_new_text_effect bR bM eR eM c u text (.Segment pl)).mp h) rfl
 
 private theorem psh_ecn_hold {B E : Type}
@@ -585,9 +581,7 @@ private theorem psh_new_tx {B E : Type}
       obtain rfl := output.Planned.Segment.inj heq
       exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c _ ho).1
     | .no_ack .. =>
-      by_cases hu : u > 0#u64
-      · simp only [hu, ↓reduceIte] at heq; cases heq
-      · simp only [hu, ↓reduceIte] at heq; cases heq
+      exact absurd heq TcpEffect.held_or_nothing_ne_segment
   have go : ∀ out, TcpEffect.PlanNewTxRun bR bM eR eM c u counted out →
       out = .Segment pl → PshOk pl := by
     intro out run heq
