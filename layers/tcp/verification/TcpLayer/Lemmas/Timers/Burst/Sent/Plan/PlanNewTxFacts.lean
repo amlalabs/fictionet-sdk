@@ -178,7 +178,11 @@ private theorem plan_keepalive_tail_facts {B E : Type}
       else do
         let o ← output.Conn.plan_ack iR iM eR eM c_ack
         match o with
-        | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+        | none =>
+          if u > 0#u64 then ok output.Planned.Held
+          else do
+            let waits ← output.Conn.fin_unsent iR iM eR eM c_ack
+            if waits then ok output.Planned.Held else ok output.Planned.Nothing
         | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) :
     (PlanFacts c pl ∧ PlanNew c pl) ∧ NonExtendingOrIdle c pl := by
   obtain ⟨b2, hb2, h⟩ := bind_ok_inv h
@@ -204,7 +208,7 @@ private theorem plan_keepalive_tail_facts {B E : Type}
       Or.inr hka'.2⟩
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     cases o with
-    | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
+    | none => rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       have hq := plan_ack_quiet iR iM eR eM c_ack p ho
@@ -261,7 +265,11 @@ private theorem plan_ecn_hold_facts {B E : Type}
           else do
             let o ← output.Conn.plan_ack iR iM eR eM c
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent iR iM eR eM c
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       (PlanFacts c pl ∧ PlanNew c pl) ∧ NonExtendingOrIdle c pl := by
     intro h0
@@ -382,7 +390,7 @@ theorem plan_new_tx_facts {B E : Type}
       change pl.seq.val + 0 ≤ c.incarnation.send.max.val
       exact facts.1.seq_le_max
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp [hu] at heq
+      split at heq <;> cases heq
   have goTx : ∀ out, TcpEffect.PlanNewTxRun iR iM eR eM c u counted out →
       out = .Segment pl →
       (PlanFacts c pl ∧ PlanNew c pl) ∧
@@ -570,7 +578,7 @@ theorem plan_new_text_facts {B E : Type}
       change pl.seq.val + 0 ≤ c.incarnation.send.max.val
       exact facts.1.seq_le_max
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp [hu] at heq
+      split at heq <;> cases heq
   exact haux _ ((TcpEffect.plan_new_text_effect iR iM eR eM c u text (.Segment pl)).mp h) rfl
 
 /-- If an initial-window plan reaches fresh sequence space after the segment gate, it

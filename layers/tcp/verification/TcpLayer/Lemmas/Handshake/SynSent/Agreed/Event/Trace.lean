@@ -146,10 +146,16 @@ theorem replyOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segm
   cases r <;> simp only [ReplyOk, phase_agreed a a' h, sndState_agreed_noProc a a' p h, rcvNxtOk_true a h,
     rcvNxtOk_true a' h]
 
+theorem finSends_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
+    finSends a p = finSends a' p := by
+  unfold finSends
+  refine List.filterMap_congr fun pe hpe => ?_
+  simp only [peerAckWindow_agreed a a' (noProc_append_left (noProc_of_mem_withPrefix h hpe))]
+
 theorem dataWindowOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s : Segment) :
     DataWindowOk a p s = DataWindowOk a' p s := by
-  unfold DataWindowOk
-  simp only [sndState_agreed_noProc a a' p h, peerAckWindow_agreed a a' h,
+  unfold DataWindowOk FinWindowOk
+  simp only [finSends_agreed a a' h, sndState_agreed_noProc a a' p h, peerAckWindow_agreed a a' h,
     sentBefore_agreed a a' h, origInWindow_agreed a a' h, sendCount_agreed a a' h,
     sndShiftNow_agreed a a' h]
 

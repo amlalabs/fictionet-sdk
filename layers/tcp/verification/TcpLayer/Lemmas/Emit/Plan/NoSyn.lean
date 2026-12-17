@@ -143,7 +143,7 @@ theorem plan_ecn_hold_no_syn (c : conn.Conn B E) (u : U64) (pl : output.Plan)
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_no_syn iR iM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   match (TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp h with
   | .data .. => exact noSyn_of_bit _ (bit1_with_fin _ _ bit1_ack_psh)
   | .zero_text (tail_run := ht) .. => exact tail ht rfl
@@ -166,7 +166,7 @@ theorem plan_new_tx_no_syn (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : 
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_no_syn iR iM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   have handle_tx : ∀ {out : output.Planned},
       TcpEffect.PlanNewTxRun iR iM eR eM c u counted out →
       out = .Segment pl → NoSynText pl := by
@@ -202,7 +202,7 @@ theorem plan_new_text_no_syn (c : conn.Conn B E) (u t : U64) (pl : output.Plan)
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_no_syn iR iM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   exact handle_text ((TcpEffect.plan_new_text_effect iR iM eR eM c u t (.Segment pl)).mp hs) rfl
 
 theorem plan_new_no_syn (c : conn.Conn B E) (pl : output.Plan)

@@ -72,7 +72,11 @@ theorem plan_ecn_hold_flag_facts {B E : Type}
           else do
             let o ← output.Conn.plan_ack bR bM eR eM c
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent bR bM eR eM c
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       pl.flags.val.testBit 2 = false ∧ pl.flags.val.testBit 1 = false ∧
       (pl.flags.val.testBit 0 = true → pl.seq = c.incarnation.send.next) ∧
@@ -97,7 +101,7 @@ theorem plan_ecn_hold_flag_facts {B E : Type}
           (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
       · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
         cases o with
-        | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
+        | none => rw [TcpEffect.held_or_nothing_eq] at ht; split at ht <;> cases ok_inj ht
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
@@ -175,7 +179,11 @@ private theorem room_ecn_hold {B E : Type}
           else do
             let o ← output.Conn.plan_ack bR bM eR eM c
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent bR bM eR eM c
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       RoomOk c pl := by
     intro ht
@@ -191,7 +199,7 @@ private theorem room_ecn_hold {B E : Type}
         exact roomOk_zero rfl
       · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
         cases o with
-        | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
+        | none => rw [TcpEffect.held_or_nothing_eq] at ht; split at ht <;> cases ok_inj ht
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           exact roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c _ ho).1
@@ -316,7 +324,11 @@ private theorem held_ecn_hold {B E : Type}
           else do
             let o ← output.Conn.plan_ack bR bM eR eM c
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent bR bM eR eM c
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       pl.seq.val < c.incarnation.send.max.val := by
     intro ht
@@ -333,7 +345,7 @@ private theorem held_ecn_hold {B E : Type}
         exact (quiet_not_occ rfl ack_no_syn_fin occ).elim
       · obtain ⟨o, ho, ht⟩ := bind_ok_inv ht
         cases o with
-        | none => by_cases hu : u > 0#u64 <;> simp [hu] at ht
+        | none => rw [TcpEffect.held_or_nothing_eq] at ht; split at ht <;> cases ok_inj ht
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj ht)
           exact (plan_ack_not_occ bR bM eR eM c _ ho occ).elim
@@ -446,7 +458,11 @@ private theorem psh_quiet_tail {B E : Type}
           else do
             let o ← output.Conn.plan_ack bR bM eR eM c1
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent bR bM eR eM c1
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) : PshOk pl := by
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
@@ -455,7 +471,7 @@ private theorem psh_quiet_tail {B E : Type}
     exact pshOk_zero rfl
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     cases o with
-    | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
+    | none => rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact pshOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c1 _ ho).1
@@ -516,7 +532,11 @@ private theorem psh_ecn_hold {B E : Type}
           else do
             let o ← output.Conn.plan_ack bR bM eR eM c
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent bR bM eR eM c
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       PshOk pl := by
     intro ht

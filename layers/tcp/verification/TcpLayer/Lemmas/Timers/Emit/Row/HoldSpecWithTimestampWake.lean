@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Waits
 import Endpoints
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -171,11 +172,11 @@ theorem arm_persist_spec {B E : Type}
       output.Conn.arm_persist bR bM eR eM row now =
         ok { row with incarnation.timers := { row.incarnation.timers with persist := p' } } ∧
       (row.incarnation.send.max ≠ row.incarnation.send.una ∨
-        row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 ∨
+        ¬ TcpLayerTopTimersWaits.Waits row ∨
         EcnHoldBlocksPersist row →
         p' = seq.FAR) ∧
       (row.incarnation.send.max = row.incarnation.send.una ∧
-        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
+        TcpLayerTopTimersWaits.Waits row ∧
         ¬ EcnHoldBlocksPersist row →
         (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR ∧
           row.incarnation.timers.persist.val ≤ now.val → p' = row.incarnation.timers.retransmit) ∧
@@ -198,12 +199,12 @@ theorem arm_persist_spec {B E : Type}
     have notHeld : ¬ EcnHoldBlocksPersist row := fun held => inactive (Or.inr held)
     have hb : TcpEffect.armPersistClearGuard row = false := Bool.eq_false_iff.mpr blocked
     obtain ⟨u, hu, huv⟩ := TcpLayerTopTimersPlan.unsent_total bR bM eR eM row
-    by_cases hu0 : row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0
-    · have hu_eq : u = 0#u64 := UScalar.eq_of_val_eq (by simpa [huv] using hu0)
-      rw [hu_eq] at hu
-      exact ⟨seq.FAR, (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr (.cleared_empty hb hu),
-        fun _ => rfl, fun h => by have positive := h.2.1; omega⟩
-    · have hu_ne : u ≠ 0#u64 := fun h => hu0 (by rw [← huv, h]; rfl)
+    by_cases hu0 : ¬ TcpLayerTopTimersWaits.Waits row
+    · exact ⟨seq.FAR, (TcpEffect.arm_persist_effect bR bM eR eM row now _).mpr
+          (.cleared_empty hb hu ((TcpLayerTopTimersWaits.waitsWith_false_iff huv).mpr hu0)),
+        fun _ => rfl, fun h => absurd h.2.1 hu0⟩
+    · have hu_ne : TcpEffect.waitsWith row u = true :=
+        (TcpLayerTopTimersWaits.waitsWith_iff huv).mpr (Classical.not_not.mp hu0)
       set due : Bool := decide (row.incarnation.timers.persist.val ≤ now.val ∧
         row.incarnation.timers.persist.val < seq.FAR.val)
       have hdue_ok : seq.reached row.incarnation.timers.persist now = ok due :=
@@ -292,7 +293,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
         (min row.incarnation.timers.ack.val (min row.incarnation.timers.time_wait.val (min p'.val row.incarnation.timers.idle.val))) ∧
       (p' ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p'.val) ∧
       (row.incarnation.send.max = row.incarnation.send.una ∧
-        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
+        TcpLayerTopTimersWaits.Waits row ∧
         ¬ EcnHoldBlocksPersist row →
         p' ≠ seq.FAR ∨
           (row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.retransmit = seq.FAR) ∨
@@ -321,7 +322,7 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
   have hp1_floor : p1 ≠ seq.FAR → ∃ t_arm, t_arm ≤ now.val ∧ min (t_arm + 1) seq.FAR.val ≤ p1.val := by
     intro hne
     by_cases hcond : row.incarnation.send.max = row.incarnation.send.una ∧
-        0 < row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) ∧
+        TcpLayerTopTimersWaits.Waits row ∧
         ¬ EcnHoldBlocksPersist row
     · by_cases hpf : row.incarnation.timers.persist = seq.FAR ∨ row.incarnation.timers.persist.val ≤ now.val
       · by_cases hd : row.incarnation.ecn.timer_hold = true ∧ row.incarnation.timers.persist ≠ seq.FAR
@@ -334,12 +335,12 @@ theorem hold_spec_with_timestamp_wake {B E : Type}
       · push Not at hpf
         rw [(hp1_on hcond).2.2 ⟨hpf.1, hpf.2⟩]; exact hprev_pers hpf.1
     · have hdisj : row.incarnation.send.max ≠ row.incarnation.send.una ∨
-          row.send_buffer.len.val - (row.incarnation.send.next.val - row.incarnation.send.una.val) = 0 ∨
+          ¬ TcpLayerTopTimersWaits.Waits row ∨
           EcnHoldBlocksPersist row := by
         by_cases h1 : row.incarnation.send.max = row.incarnation.send.una
         · by_cases hold : EcnHoldBlocksPersist row
           · exact Or.inr (Or.inr hold)
-          · exact Or.inr (Or.inl (by by_contra h2; exact hcond ⟨h1, by omega, hold⟩))
+          · exact Or.inr (Or.inl fun h2 => hcond ⟨h1, h2, hold⟩)
         · exact Or.inl h1
       exact absurd (hp1_off hdisj) hne
   set p2 : U64 := if (stOn && (decide (room = 0#u64) || decide (room < row1.incarnation.agreed.send_mss))) = true

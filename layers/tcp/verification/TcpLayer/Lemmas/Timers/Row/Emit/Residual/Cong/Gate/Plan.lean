@@ -130,7 +130,7 @@ theorem ecn_hold_quiet (c : conn.Conn B E) (u : U64) (pl : output.Plan)
       have e := output.Planned.Segment.inj heq; subst e
       exact planQuiet_of_ack iR iM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   match (TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp h with
   | .data (retransmitRoom := room) (room_ok := hroom) (can_send := hc) ..
   | .zero_text (retransmitRoom := room) (room_ok := hroom) (can_send := hc) .. =>
@@ -186,7 +186,7 @@ theorem new_tx_gate (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : output.
       exact Or.inl (planQuiet_of_ack iR iM eR eM c _ ho)
     | .no_ack .. =>
       exfalso
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   match (TcpEffect.plan_new_tx_effect iR iM eR eM c u counted (.Segment pl)).mp h with
   | .ecn_hold (ecn_ok := hecn) .. =>
     exact Or.inl (ecn_hold_quiet iR iM eR eM c u pl F.nxt F.fin_lt hecn)

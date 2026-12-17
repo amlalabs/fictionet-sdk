@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Waits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -290,7 +291,7 @@ theorem output_tick_spec {B E : Type}
                  then ack_owed' = true ∧ ack_t' = seq.FAR
                  else ack_owed' = row2.incarnation.ack_owed ∧ ack_t' = row2.incarnation.timers.ack) ∧
                 (if (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
-                    (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
+                    (¬ TcpLayerTopTimersWaits.Waits row2 ∨
                      row2.send.max ≠ row2.send.una ∨
                      row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
                  then persist_t' = seq.FAR
@@ -542,7 +543,7 @@ theorem output_tick_spec {B E : Type}
           if row2.incarnation.timers.ack.val ≤ now.val ∧ row2.incarnation.timers.ack.val < seq.FAR.val then seq.FAR else row2.incarnation.timers.ack
         set persist_t' : U64 :=
           if (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
-             (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
+             (¬ TcpLayerTopTimersWaits.Waits row2 ∨
               row2.send.max ≠ row2.send.una ∨
               row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
           then seq.FAR else row2.incarnation.timers.persist
@@ -563,19 +564,18 @@ theorem output_tick_spec {B E : Type}
         have hu' : conn.Conn.unsent bR bM eR eM (TcpEffect.tickAcked row2 ackDue) = ok u := by
           rw [htick_acked_eq]; exact hu
         have hpers_eq : TcpEffect.tickPersistTimer row2 persistDue u = persist_t' := by
-          have hu0 : (u = 0#u64) ↔ row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 := by
-            constructor
-            · intro h; rw [h] at huv; simpa using huv.symm
-            · intro h; apply UScalar.eq_of_val_eq; simpa [huv] using h
+          have hu0 : (!TcpEffect.waitsWith row2 u) = true ↔ ¬ TcpLayerTopTimersWaits.Waits row2 := by
+            rw [Bool.not_eq_true']
+            exact TcpLayerTopTimersWaits.waitsWith_false_iff huv
           have hsyn_iff : TcpEffect.tickSynState row2.incarnation.state = true ↔
               (row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived) := by
             unfold TcpEffect.tickSynState; cases row2.incarnation.state <;> simp
           unfold TcpEffect.tickPersistTimer
           by_cases hc : (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
-              (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
+              (¬ TcpLayerTopTimersWaits.Waits row2 ∨
                row2.send.max ≠ row2.send.una ∨
                row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
-          · have hb : (persistDue && (((decide (u = 0#u64) || (row2.send.max != row2.send.una)) ||
+          · have hb : (persistDue && (((!TcpEffect.waitsWith row2 u || (row2.send.max != row2.send.una)) ||
                 TcpEffect.tickSynState row2.incarnation.state))) = true := by
               simp only [persistDue, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq,
                 hu0, hsyn_iff]
@@ -588,7 +588,7 @@ theorem output_tick_spec {B E : Type}
             rw [ite_eq_left hb]
             dsimp only [persist_t']
             rw [ite_eq_left hc]
-          · have hb : ¬ ((persistDue && (((decide (u = 0#u64) || (row2.send.max != row2.send.una)) ||
+          · have hb : ¬ ((persistDue && (((!TcpEffect.waitsWith row2 u || (row2.send.max != row2.send.una)) ||
                 TcpEffect.tickSynState row2.incarnation.state))) = true) := by
               simp only [persistDue, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq,
                 hu0, hsyn_iff]
@@ -630,13 +630,13 @@ theorem output_tick_spec {B E : Type}
             simp [ack_owed', ack_t', h]
         have hpers_s :
             (if (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
-                (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
+                (¬ TcpLayerTopTimersWaits.Waits row2 ∨
                  row2.send.max ≠ row2.send.una ∨
                  row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
              then persist_t' = seq.FAR
              else persist_t' = row2.incarnation.timers.persist) := by
           by_cases h : (row2.incarnation.timers.persist.val ≤ now.val ∧ row2.incarnation.timers.persist.val < seq.FAR.val) ∧
-              (row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
+              (¬ TcpLayerTopTimersWaits.Waits row2 ∨
                row2.send.max ≠ row2.send.una ∨
                row2.incarnation.state = .SynSent ∨ row2.incarnation.state = .SynReceived)
           · rw [ite_eq_left h]; dsimp only [persist_t']; rw [ite_eq_left h]
@@ -660,7 +660,7 @@ theorem tick_tail_reached_persist_next_eq {B E : Type}
     (row after : conn.Conn B E) (now : U64) (ack : Bool) (ackAt persist wake : U64)
     (persistStep :
       if (row.incarnation.timers.persist.val ≤ now.val ∧ row.incarnation.timers.persist.val < seq.FAR.val) ∧
-          (row.send_buffer.len.val - (row.send.next.val - row.send.una.val) = 0 ∨
+          (¬ TcpLayerTopTimersWaits.Waits row ∨
            row.send.max ≠ row.send.una ∨ row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived)
       then persist = seq.FAR else persist = row.incarnation.timers.persist)
     (tail : after = { row with

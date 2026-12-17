@@ -386,12 +386,11 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
           have hack := plan_ack_text ho
           cases o with
           | none =>
-            have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-                ok p := h
-            split at h'
-            · rw [← ok_inj h'] at hpl
+            rw [TcpEffect.held_or_nothing_eq] at h
+            split at h
+            · rw [← ok_inj h] at hpl
               cases hpl
-            · rw [← ok_inj h'] at hpl
+            · rw [← ok_inj h] at hpl
               cases hpl
           | some q =>
             have h' : ok (output.Planned.Segment q) = ok p := h
@@ -414,12 +413,11 @@ theorem plan_ecn_hold_zero {row : conn.Conn B E} {u : U64} {p : output.Planned}
         have hack := plan_ack_text ho
         cases o with
         | none =>
-          have h' : (if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-              ok p := h
-          split at h'
-          · rw [← ok_inj h'] at hpl
+          rw [TcpEffect.held_or_nothing_eq] at h
+          split at h
+          · rw [← ok_inj h] at hpl
             cases hpl
-          · rw [← ok_inj h'] at hpl
+          · rw [← ok_inj h] at hpl
             cases hpl
         | some q =>
           have h' : ok (output.Planned.Segment q) = ok p := h

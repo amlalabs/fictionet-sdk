@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Waits
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -474,8 +475,8 @@ theorem sent_tail_preserves {B E : Type}
     c1.incarnation.timers.retransmit = self6.incarnation.timers.retransmit ∧
     c1.incarnation.timers.time_wait = self6.incarnation.timers.time_wait ∧
     c1.incarnation.timers.ack = self6.incarnation.timers.ack ∧
-    ((c1.send_buffer.len.val - (c1.incarnation.send.next.val - c1.incarnation.send.una.val) = 0 ∨
-        c1.incarnation.send.max ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
+    ((¬ TcpLayerTopTimersWaits.Waits c1 ∨
+        c1.send.max ≠ c1.incarnation.send.una → c1.incarnation.timers.persist = seq.FAR) ∧
      (0 < c1.send_buffer.len.val - (c1.incarnation.send.next.val - c1.incarnation.send.una.val) ∧
         c1.incarnation.send.max = c1.incarnation.send.una →
         (c1.incarnation.timers.persist = c.incarnation.timers.persist ∧

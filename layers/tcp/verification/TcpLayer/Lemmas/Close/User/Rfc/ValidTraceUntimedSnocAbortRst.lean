@@ -484,7 +484,7 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
     · intro y hy; simp [tx, abortRstTx] at hy
     · intro h; simp [hrst] at h
     · intro up hup; simp [tx, abortRstTx] at hup
-    · unfold DataWindowOk; simp [hdata]
+    · unfold DataWindowOk; simp [hrst]
     · intro h; simp [Segment.isEcnSetupSynAck, Segment.isSynAck, hsyn] at h
     · intro h; simp [tx, abortRstTx] at h
     · intro h; simp [hcwr] at h

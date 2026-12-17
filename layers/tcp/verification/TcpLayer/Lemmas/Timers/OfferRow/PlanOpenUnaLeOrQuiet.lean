@@ -361,7 +361,7 @@ private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (count
         have e := output.Planned.Segment.inj heq0; subst e
         exact Or.inr (plan_ack_quietAt bR bM eR eM r _ ho)
       | .no_ack .. =>
-        by_cases hu : u > 0#u64 <;> simp [hu] at heq0
+        split at heq0 <;> cases heq0
     match run with
     | .data (text_pos := htp) .. =>
       have e := output.Planned.Segment.inj heq; subst e
@@ -386,7 +386,7 @@ private theorem plan_new_tx_una_le_or_quiet (r : conn.Conn B E) (u : U64) (count
       have e := output.Planned.Segment.inj heq; subst e
       exact Or.inr (plan_ack_quietAt bR bM eR eM r _ ho)
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp [hu] at heq
+      split at heq <;> cases heq
   have go : ∀ out, TcpEffect.PlanNewTxRun bR bM eR eM r u counted out →
       out = .Segment plan → UnaLeHot r plan ∨ QuietAt r plan := by
     intro out run heq

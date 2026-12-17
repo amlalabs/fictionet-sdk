@@ -390,7 +390,7 @@ theorem plan_new_text_una_le_or_quiet (r : conn.Conn B E) (u txt : U64) (plan : 
     obtain rfl := output.Planned.Segment.inj hout
     exact Or.inr (plan_ack_quietAt bR bM eR eM r plan' ho)
   | .no_ack .. =>
-    by_cases hu : u > 0#u64 <;> simp [hu] at hout
+    split at hout <;> cases hout
 
 theorem plan_again_seq (r : conn.Conn B E) (start text : U64) (p : output.Plan)
     (h : output.Conn.plan_again bR bM eR eM r start text = ok p) : p.seq = start :=

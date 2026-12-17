@@ -147,7 +147,7 @@ theorem plan_ecn_hold_window (c : conn.Conn B E) (u : U64) (pl : output.Plan)
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_text iR iM eR eM _ _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   match (TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp h with
   | .data (mss := mss) (avail_ok := hi) (min1_ok := hi1) (min2_ok := htext) .. =>
     have hiv := TcpLayerSegmentOut.sendable_unsent_val iR iM eR eM c u mss _ hi
@@ -196,7 +196,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
       have e := output.Planned.Segment.inj heq; subst e
       exact Or.inl (plan_ack_zero iR iM eR eM c _ ho)
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   have handle_tx : ∀ (c' : conn.Conn B E) (u : U64) (counted : Bool),
       c' = c → output.Conn.plan_new_tx iR iM eR eM c' u counted = ok (.Segment pl) → PlanInWindow c pl := by
     intro c' u counted hceq hs
@@ -275,7 +275,7 @@ theorem plan_window (c : conn.Conn B E) (pl : output.Plan)
         have e := output.Planned.Segment.inj heq; subst e
         exact plan_ack_text iR iM eR eM c _ ho
       | .no_ack .. =>
-        by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+        split at heq <;> cases heq
     exact hrun ((TcpEffect.plan_new_text_effect iR iM eR eM c u t (.Segment pl)).mp hs) rfl
   have handle_cold : ∀ (c' : conn.Conn B E) (u : U64),
       c' = c → output.Conn.plan_new_cold iR iM eR eM c' u = ok (.Segment pl) → PlanInWindow c pl := by

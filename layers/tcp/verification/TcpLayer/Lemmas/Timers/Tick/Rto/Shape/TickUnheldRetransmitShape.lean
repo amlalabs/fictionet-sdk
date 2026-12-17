@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Waits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -261,7 +262,7 @@ theorem tick_unheld_retransmit_shape
        then ack = true ∧ ackAt = seq.FAR
        else ack = rtoRow.ack_owed ∧ ackAt = rtoRow.timers.ack) ∧
       (if (rtoRow.timers.persist.val ≤ now.val ∧ rtoRow.timers.persist.val < seq.FAR.val) ∧
-          (rtoRow.send_buffer.len.val - (rtoRow.send.next.val - rtoRow.send.una.val) = 0 ∨
+          (¬ TcpLayerTopTimersWaits.Waits rtoRow ∨
            rtoRow.send.max ≠ rtoRow.send.una ∨
            rtoRow.state = .SynSent ∨ rtoRow.state = .SynReceived)
        then persistAt = seq.FAR

@@ -175,7 +175,7 @@ theorem plan_new_text_flag_facts {B E : Type}
     exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
       (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
   | .no_ack .. =>
-    by_cases hu : u > 0#u64 <;> simp [hu] at hout
+    split at hout <;> cases hout
 
 theorem plan_resend_flag_facts {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

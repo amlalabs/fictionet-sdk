@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Timers.Waits
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -94,7 +95,7 @@ def Settled (r : conn.Conn B E) (now : U64) : Prop :=
   ¬ (r.timers.retransmit.val ≤ now.val ∧ r.timers.retransmit.val < seq.FAR.val) ∧
   ¬ (r.timers.ack.val ≤ now.val ∧ r.timers.ack.val < seq.FAR.val) ∧
   ((r.timers.persist.val ≤ now.val ∧ r.timers.persist.val < seq.FAR.val) →
-    ¬ (r.send_buffer.len.val - (r.send.next.val - r.send.una.val) = 0 ∨
+    ¬ (¬ TcpLayerTopTimersWaits.Waits r ∨
        r.send.max ≠ r.send.una ∨ r.state = .SynSent ∨ r.state = .SynReceived)) ∧
   r.timers.wake.val = min r.timers.retransmit.val
     (min r.timers.ack.val (min r.timers.time_wait.val
@@ -512,7 +513,7 @@ theorem tick_settles (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
       · rw [ite_eq_right reached] at hack
         exact hack.2 ▸ reached
     · change (pt'.val ≤ now.val ∧ pt'.val < seq.FAR.val) → _
-      let discard := row2.send_buffer.len.val - (row2.send.next.val - row2.send.una.val) = 0 ∨
+      let discard := ¬ TcpLayerTopTimersWaits.Waits row2 ∨
         row2.send.max ≠ row2.send.una ∨ row2.state = .SynSent ∨ row2.state = .SynReceived
       by_cases reached : (row2.timers.persist.val ≤ now.val ∧ row2.timers.persist.val < seq.FAR.val) ∧ discard
       · rw [ite_eq_left reached] at hper

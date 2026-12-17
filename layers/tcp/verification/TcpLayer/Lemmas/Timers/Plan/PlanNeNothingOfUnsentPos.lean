@@ -136,7 +136,11 @@ theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
             | none =>
               if unsent > 0#u64
               then ok output.Planned.Held
-              else ok output.Planned.Nothing
+              else
+                let waits ← output.Conn.fin_unsent iR iM eR eM self
+                if waits
+                then ok output.Planned.Held
+                else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)
     else
       let b ←
@@ -170,7 +174,11 @@ theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
           | none =>
             if unsent > 0#u64
             then ok output.Planned.Held
-            else ok output.Planned.Nothing
+            else
+              let waits ← output.Conn.fin_unsent iR iM eR eM self
+              if waits
+              then ok output.Planned.Held
+              else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)) := by
   rw [TcpEffect.plan_ecn_hold_eq]
   simp only [finSent_eq_finAlreadySent]

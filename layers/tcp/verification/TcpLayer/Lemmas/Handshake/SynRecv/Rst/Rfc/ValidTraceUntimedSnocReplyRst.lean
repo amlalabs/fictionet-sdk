@@ -478,7 +478,7 @@ theorem validTraceUntimed_snoc_rstTxWithTimestamp {Secret : Type}
     · intro y hy; exact hheld y hy
     · intro h; simp [hrst] at h
     · intro up hup; simp [tx, rstTx] at hup
-    · unfold DataWindowOk; simp [htxf.2.2.2.2.2]
+    · unfold DataWindowOk; simp [hrst]
     · intro h; simp [Segment.isEcnSetupSynAck, Segment.isSynAck, hsyn] at h
     · intro h; simp [tx, rstTx] at h
     · intro h; simp [hcwr] at h

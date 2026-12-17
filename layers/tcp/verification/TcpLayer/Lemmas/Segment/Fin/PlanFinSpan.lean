@@ -75,8 +75,8 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       have ⟨howed, htu⟩ : c.incarnation.send.fin ≠ conn.Fin.None ∧ t = u := by
         cases hc : c.incarnation.send.fin with
         | None => simp [TcpEffect.finGoesValue, hc] at hfgv
-        | Queued => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv⟩
-        | Sent at' => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.2⟩
+        | Queued => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.1.2⟩
+        | Sent at' => simp [TcpEffect.finGoesValue, hc] at hfgv; exact ⟨by simp, hfgv.1.2⟩
       subst t
       refine ⟨?_, ?_⟩
       · intro _
@@ -122,7 +122,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
       obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
       exact ⟨finOk_of_bit0 c _ bit0_ack, no_text_span c _ rfl⟩
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp [hu] at heq
+      split at heq <;> cases heq
   have handle_tx : ∀ (c' : conn.Conn B E) (u : U64) (counted : Bool),
       c' = c → u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) →
       output.Conn.plan_new_tx iR iM eR eM c' u counted = ok (.Segment pl) → FinOk c pl ∧ PlanTextSpan c pl := by
@@ -204,7 +204,7 @@ theorem plan_new_fin_span (c : conn.Conn B E) (pl : output.Plan)
         have e := output.Planned.Segment.inj heq; subst e
         exact plan_ack_fin_span iR iM eR eM c _ ho
       | .no_ack .. =>
-        by_cases hu : u > 0#u64 <;> simp [hu] at heq
+        split at heq <;> cases heq
     exact go _ ((TcpEffect.plan_new_text_effect iR iM eR eM c u t _).mp hs) rfl
   have handle_cold : ∀ (c' : conn.Conn B E) (u : U64),
       c' = c → u.val = c.send_buffer.len.val - (c.incarnation.send.next.val - c.incarnation.send.una.val) →

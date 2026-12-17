@@ -155,8 +155,8 @@ theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : output.Plan)
         unfold TcpEffect.finGoesValue at hf
         cases hc : c.incarnation.send.fin with
         | None => rw [hc] at hf; exact absurd hf (by simp)
-        | Queued => rw [hc] at hf; exact ⟨by simp, by simpa using hf⟩
-        | Sent at' => rw [hc] at hf; exact ⟨by simp, by simp at hf; exact hf.2⟩
+        | Queued => rw [hc] at hf; exact ⟨by simp, by simp at hf; exact hf.1.2⟩
+        | Sent at' => rw [hc] at hf; exact ⟨by simp, by simp at hf; exact hf.1.2⟩
       subst hu0
       refine ⟨howed, (bits_fin arrive.ACK (Or.inl rfl)).2, hN, ?_, ?_⟩
       · simp only; omega
@@ -168,7 +168,7 @@ theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : output.Plan)
       cases heq
       exact plan_ack_fin_span iR iM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp [hu] at heq
+      split at heq <;> cases heq
   have hrun := (TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp h
   generalize hout : (output.Planned.Segment pl) = out at hrun
   match hrun with
@@ -191,8 +191,8 @@ theorem plan_ecn_hold_fin_span (c : conn.Conn B E) (u : U64) (pl : output.Plan)
         unfold TcpEffect.finGoesValue at hf
         cases hc : c.incarnation.send.fin with
         | None => rw [hc] at hf; exact absurd hf (by simp)
-        | Queued => rw [hc] at hf; exact ⟨by simp, by simpa using hf⟩
-        | Sent at' => rw [hc] at hf; exact ⟨by simp, by simp at hf; exact hf.2⟩
+        | Queued => rw [hc] at hf; exact ⟨by simp, by simp at hf; exact hf.1.2⟩
+        | Sent at' => rw [hc] at hf; exact ⟨by simp, by simp at hf; exact hf.1.2⟩
       refine ⟨fun _ => ⟨howed, ?_, hN, by simp only [htu]; omega, by simp only [htu]; omega⟩,
         next_text_span c u t _ hN huv textBound ?_⟩
       · simp only [enabled, ↓reduceIte]; exact (bits_fin _ (Or.inr rfl)).2

@@ -84,7 +84,7 @@ private theorem plan_new_tx_flag_facts {B E : Type}
       exact ⟨ack_bit2_false, ack_bit1_false, (fun hb => by rw [ack_bit0_false] at hb; cases hb),
         (fun hb _ _ => by rw [ack_bit0_false] at hb; cases hb), ack_bit4_true⟩
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte, reduceCtorEq] at heq
+      split at heq <;> cases heq
   match (TcpEffect.plan_new_tx_effect bR bM eR eM c u counted (.Segment pl)).mp h with
   | .ecn_hold _ hecn => exact plan_ecn_hold_flag_facts bR bM eR eM c u pl hecn
   | .send (text := text) (fin := fin) _ _ _ _ _ _ _ hfg _ =>

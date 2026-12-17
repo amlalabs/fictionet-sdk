@@ -148,7 +148,7 @@ theorem ecn_hold_within (c : conn.Conn B E) (u : U64) (pl : output.Plan)
           exact Or.inl rfl
         · obtain ⟨o, ho, h⟩ := bind_ok_inv h
           cases o with
-          | none => by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at h <;> cases ok_inj h
+          | none => rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
           | some p =>
             obtain rfl := output.Planned.Segment.inj (ok_inj h)
             exact withinMax_of_quiet c p (planQuiet_of_ack iR iM eR eM c p ho)
@@ -165,7 +165,7 @@ theorem ecn_hold_within (c : conn.Conn B E) (u : U64) (pl : output.Plan)
         exact Or.inl rfl
       · obtain ⟨o, ho, h⟩ := bind_ok_inv h
         cases o with
-        | none => by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at h <;> cases ok_inj h
+        | none => rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
         | some p =>
           obtain rfl := output.Planned.Segment.inj (ok_inj h)
           exact withinMax_of_quiet c p (planQuiet_of_ack iR iM eR eM c p ho)

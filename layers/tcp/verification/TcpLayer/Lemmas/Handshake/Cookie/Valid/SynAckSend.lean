@@ -108,7 +108,7 @@ theorem sendOk_synAck (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     case dataWindow =>
       unfold DataWindowOk
       rw [hst]
-      simp [hka, hd]
+      simp [hka, hd, hf, Cookie.synAckOnly]
     case ecnSetup => intro h; simp [Segment.isEcnSetupSynAck, hf, Cookie.synAckOnly] at h
     case ect => intro h; rw [hect] at h; cases h
     case cwrProbe => intro h; rw [hf] at h; cases h
@@ -122,7 +122,9 @@ theorem sendOk_synAck (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
       intro _
       split
       · trivial
-      · intro i hi; rw [hd] at hi; cases hi
+      · refine ⟨fun i hi => ?_, fun fin => ?_⟩
+        · rw [hd] at hi; cases hi
+        · rw [hf] at fin; cases fin
   case pmtu =>
     intro _ h; rw [htsNow] at h; cases h
   case maxLen =>

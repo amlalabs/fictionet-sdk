@@ -170,7 +170,11 @@ theorem tail_fits (c c1 : conn.Conn B E) (u : U64) (pl : output.Plan) (b2 : Bool
           else do
             let o ← output.Conn.plan_ack iR iM eR eM c1
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent iR iM eR eM c1
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) :
     TextFits iR iM eR eM c pl := by
   split at h
@@ -201,7 +205,7 @@ theorem plan_ecn_hold_fits (c : conn.Conn B E) (u : U64) (pl : output.Plan)
       have e := output.Planned.Segment.inj heq; subst e
       exact fits_of_zero iR iM eR eM c _ (plan_ack_text iR iM eR eM c _ ho)
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   match (TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp h with
   | .data (mss := mss) (text := text) (mss_ok := hmss) (avail_ok := hi)
       (min1_ok := hi1) (min2_ok := htext) .. =>
@@ -242,7 +246,7 @@ theorem plan_new_tx_fits (c : conn.Conn B E) (u : U64) (counted : Bool) (pl : ou
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_fits iR iM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   have handle_tx : ∀ {out : output.Planned},
       TcpEffect.PlanNewTxRun iR iM eR eM c u counted out →
       out = .Segment pl → TextFits iR iM eR eM c pl := by
@@ -304,7 +308,7 @@ theorem plan_new_text_fits (c : conn.Conn B E) (u t : U64) (pl : output.Plan)
       have e := output.Planned.Segment.inj heq; subst e
       exact plan_ack_fits iR iM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp only [hu, ↓reduceIte] at heq <;> cases heq
+      split at heq <;> cases heq
   exact handle_text ((TcpEffect.plan_new_text_effect iR iM eR eM c u t (.Segment pl)).mp hs) rfl
 
 /-- **Every segment `plan` chooses carries at most `data_mss` octets of text.** -/

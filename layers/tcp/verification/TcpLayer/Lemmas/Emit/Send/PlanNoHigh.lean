@@ -174,7 +174,11 @@ theorem nh_quiet_tail {B E : Type}
           else do
             let o ← output.Conn.plan_ack bR bM eR eM c1
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent bR bM eR eM c1
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl)) : NoHigh pl := by
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   split at h
@@ -183,7 +187,7 @@ theorem nh_quiet_tail {B E : Type}
     nh_close
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     cases o with
-    | none => by_cases hu : u > 0#u64 <;> simp [hu] at h
+    | none => rw [TcpEffect.held_or_nothing_eq] at h; split at h <;> cases ok_inj h
     | some p =>
       obtain rfl := output.Planned.Segment.inj (ok_inj h)
       exact planAck_nh bR bM eR eM c1 _ ho
@@ -219,7 +223,7 @@ theorem nh_new_text {B E : Type}
       have e := output.Planned.Segment.inj heq; subst e
       exact planAck_nh bR bM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp [hu] at heq
+      split at heq <;> cases heq
   exact go _ ((TcpEffect.plan_new_text_effect bR bM eR eM c u text _).mp h) rfl
 
 theorem nh_ecn_hold {B E : Type}
@@ -243,7 +247,11 @@ theorem nh_ecn_hold {B E : Type}
           else do
             let o ← output.Conn.plan_ack bR bM eR eM c
             match o with
-            | none => if u > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+            | none =>
+              if u > 0#u64 then ok output.Planned.Held
+              else do
+                let waits ← output.Conn.fin_unsent bR bM eR eM c
+                if waits then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) = ok (.Segment pl) →
       NoHigh pl := by
     intro ht
@@ -292,7 +300,7 @@ theorem nh_new_tx {B E : Type}
       have e := output.Planned.Segment.inj heq; subst e
       exact planAck_nh bR bM eR eM c _ ho
     | .no_ack .. =>
-      by_cases hu : u > 0#u64 <;> simp [hu] at heq
+      split at heq <;> cases heq
   have go : ∀ out, TcpEffect.PlanNewTxRun bR bM eR eM c u counted out →
       out = .Segment pl → NoHigh pl := by
     intro out run heq
