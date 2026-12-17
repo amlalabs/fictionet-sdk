@@ -97,7 +97,7 @@ theorem PublicReached.withStation (reached : PublicReached p before model)
     case lower => exact lower
     case ready => exact ⟨due, linkClock, ipClock⟩
     case sources => cases sources; constructor <;> assumption
-    case installed => exact old.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl⟩
+    case installed => exact old.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     all_goals first
       | exact old.medium
       | exact old.marked

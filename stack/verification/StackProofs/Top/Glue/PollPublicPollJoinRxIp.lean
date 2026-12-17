@@ -146,21 +146,6 @@ theorem IpAdmittedClockSpec.header_since
   obtain ⟨o, prepared, e, r', -⟩ := spec.header_decision rq rel
   exact ⟨o, by rw [e, ip_header_keeps_ip e]⟩
 
-/-- A path report told to IP is a call in its history. -/
-theorem IpAdmittedClockSpec.told_since
-    (spec : IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev ready)
-    (cap : T.val < U64.max) {s : StackDriven.IpState R MB} {h : List PollIpEv}
-    (report : fictionet_interface_datagrams.TooBig) (at_ : IpSinceAt Rel l₀ h₀ T s h) :
-    ∃ s' q a, (ipTold (ipMem R MB)).told s T report = ok s' ∧
-      IpSinceAt Rel l₀ h₀ T s' (h ++ [.above (.call q), .up (.answer a)]) ∧
-      StackIpTold.ipLessonCall q = true ∧ StackIpTold.ipLessonAnswer a = true := by
-  obtain ⟨x, s', called, kept⟩ := (spec.lawful_since cap).call T rfl (.pathTooBig report) trivial at_
-  change (do let written ← fictionet_layer_ip.Ip.path_too_big (ipMem R MB) s T report; ok (.taken, written)) =
-    ok (x, s') at called
-  obtain ⟨w, told, same⟩ := Library.bind_ok_inv called
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
-  exact ⟨w, _, _, told, kept, rfl, rfl⟩
-
 /-- The other things IP's neighbors ask of it, with the history before in front. -/
 theorem IpBoundaryWitness.since (w : IpBoundaryWitness R MB Rel) :
     IpBoundaryWitness R MB (fun s l h => Rel s (l₀ ++ l) (h₀ ++ h)) where
@@ -197,7 +182,6 @@ theorem publicIpBoundary {p : PublicProfile} (m : PublicModel p) : IpBoundaryWit
 
 #print axioms IpAdmittedClockSpec.lawful_since
 #print axioms IpAdmittedClockSpec.answers_since
-#print axioms IpAdmittedClockSpec.told_since
 #print axioms publicIpBoundary
 
 end StackGlue.Poll

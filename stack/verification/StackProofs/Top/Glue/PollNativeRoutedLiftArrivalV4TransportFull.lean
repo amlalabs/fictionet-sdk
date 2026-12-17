@@ -82,7 +82,7 @@ theorem ipNativeRoutedAt_refused_v4_datagram
   let evr : IpNativeRoutedEv := .evolved (.normal (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe))
   have handBack : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices st.q
       (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) q0 := by
-    cases which <;> exact refused.step
+    cases which <;> exact (refused.plain (takenFor4_off (by rw [hinvT.cfgEq]; exact hinvT.anyIpOff) _))
   have hRunsR : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
       (l ++ [evr]) st0 := by
     refine atSt.runs.snoc ⟨q0, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩

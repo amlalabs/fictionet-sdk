@@ -51,7 +51,7 @@ theorem public_poll_clock_ran {before : p.State} {timestamp eff : time.Instant} 
     exact .still at_ trivial
   | true =>
     rw [marked] at routes
-    exact laws.routes (before := before.withIface timed) marked routes m' at_
+    exact (laws.routes (before := before.withIface timed) marked routes m' at_).alone
 
 /-- The sync a generation asks for, which calls IP not at all. After it, or without it, TCP
 has the device MTU. -/
@@ -83,7 +83,7 @@ theorem public_prepare_ran {state : p.State} {active : Bool} {next : p.Sockets}
   obtain ⟨needs, test, run⟩ := Library.bind_ok_inv run
   obtain ⟨mid, sync, refresh⟩ := Library.bind_ok_inv run
   exact (public_sync_ran laws test sync at_).then fun _ at_ synced =>
-    laws.bootstrapRead (before := state.withSockets mid) refresh _ at_ synced
+    (laws.bootstrapRead (before := state.withSockets mid) refresh _ at_ synced).first
 
 theorem public_first_sync_ran {state : p.State} {next : p.Sockets}
     (sync : FirstSocketSync p.tcp p.udp state.ifaceState state.sockets next) {m : PublicModel p}
@@ -98,7 +98,7 @@ theorem public_pull_phase_ran {state : p.State} {quiet : Bool} {next : p.Iface} 
     (run : iface.InterfaceOf.pull_phase p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set))
     {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
     PublicQuiet p state ⟨next, state.dev, set⟩ m (PublicSynced p ⟨next, state.dev, set⟩) :=
-  laws.pullPhase run m at_ synced
+  (laws.pullPhase run m at_ synced).first
 
 /-- The literal `pollBeforeEgress`: what it took from the device, and the state egress
 starts from. -/
@@ -139,16 +139,16 @@ theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instan
       finalSockets beforeRxIface rxIface finalIface rxDev acquiring cleared refresh firstPull prepare acquire rx clear
       lastPull _ =>
     have ready := ((entered.then fun _ at_ synced_ =>
-      laws.bootstrapRead (before := (start.withIface cfg).withSockets synced) refresh _ at_ synced_).then
+      (laws.bootstrapRead (before := (start.withIface cfg).withSockets synced) refresh _ at_ synced_).first).then
         fun _ at_ synced => public_pull_phase_ran laws (state := (start.withIface cfg).withSockets firstSockets)
           firstPull at_ synced).then fun _ at_ _ =>
         public_prepare_ran laws (state := ⟨beforeRxIface, start.dev, beforeRxSockets⟩) prepare at_
     have opened := ready.then fun _ at_ synced =>
-      laws.acquiring (before := ⟨beforeRxIface, start.dev, waiting⟩) acquire _ at_ synced
+      (laws.acquiring (before := ⟨beforeRxIface, start.dev, waiting⟩) acquire _ at_ synced).first
     refine quietFirst opened fun _ at_ synced => quietAfter (quietAfter
       (public_receive_frames_ran laws (before := ⟨{ beforeRxIface with stack := acquiring }, start.dev, waiting⟩)
         (after := ⟨rxIface, rxDev, rxSockets⟩) (fun off => by cases off) rx at_ synced)
-      fun _ at_ synced => laws.acquiring (before := ⟨rxIface, rxDev, rxSockets⟩) clear _ at_ synced)
+      fun _ at_ synced => (laws.acquiring (before := ⟨rxIface, rxDev, rxSockets⟩) clear _ at_ synced).first)
       fun _ at_ synced => ?_
     exact public_pull_phase_ran laws (state := ⟨{ rxIface with stack := cleared }, rxDev, rxSockets⟩) lastPull at_
       synced

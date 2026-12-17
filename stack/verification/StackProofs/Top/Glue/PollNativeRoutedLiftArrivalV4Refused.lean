@@ -68,21 +68,30 @@ theorem routed_v4_refused_datagram
   have clock : host'.now.val = eff.val := congrArg (fun n : U64 => n.val) refused.now_kept
   let s' := { s with host := host' }
   let hb : HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
-  have step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q
+  let ticked := ({ s.host with now := eff } : StackDifftest.StackHost R MB)
+  have step : Whole.Step (hostTaking4 c e4 e6 st.groups4 st.groups6 ticked (wire dg.packet.val)) ipChoices q
       (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe) { q with owed := q.owed ++ owe } := by
     cases which <;> exact refused.step
-  have ordinary : ¬ (Whole.Ev.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe).Reconfig := by
-    simp [Whole.Ev.Reconfig]
+  let hbEv : Whole.Ev := .handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe
+  let ev := arrivalEv4 hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
+  have ordinary : ¬ hbEv.Reconfig := by simp [hbEv, Whole.Ev.Reconfig]
+  have reads4 := arrivalEv4_reads (c₀ := c₀) hbEv eff (takenFor4 ticked (wire dg.packet.val)) none
+  have host := base.config (q := q) ready.inv.six
+  have native : IpNativeRoutedStep c₀ { st with q := q } ev { st with q := { q with owed := q.owed ++ owe } } :=
+    arrivalEv4_step host ordinary (.inr rfl) takenFor4_named.2.1
+      (takenFor4_taking (ready.inv.with_now later bounded) host (by rw [base.cfgBase]) base.addrs4Eq base.routes4Eq
+        none fun _ no => by cases no) (fun _ no => by cases no) step
   have one := RoutedV4Suffix.at_clock (st := { st with q := q }) (n0 := s.host.now.val) (t := eff.val)
-    (base.normal ready.inv.six ordinary step) ordinary rfl
+    native (arrivalEv4_preservesSix ordinary _ _ _) (reads4.2.2.2.2.trans rfl)
   rw [← clock] at one
   obtain ⟨tail, q', suffix, tailObs, ready'⟩ := RoutedV4Suffix.close (s' := s') (base.at_state q) one refused.inv
     ready.v6_entries (by rw [v4_refused_keeps_redirect refused.run]; exact ready.noStale) ready.clean6 (Or.inr rfl)
-  refine ⟨s', [.evolved (.normal (.handBack4 eff.val (wire dg.packet.val) (castOf dg.link) hb owe))] ++ tail, q',
+  refine ⟨s', [ev] ++ tail, q',
     ip_refused_step_ev s now eff _ host' why dg which b0 ver reads tickRun nonEmptyRun first shift
     (by simp only [ipv4, ↓reduceIte]; exact refused.run), ?_, ?_, ready'⟩
   · rw [← atCall, ← clock]; simpa only [clock] using suffix
-  · exact (RoutedV4Obs.one rfl (by cases which <;> rfl) rfl rfl).quiet tailObs
+  · exact (RoutedV4Obs.one (reads4.1.trans rfl) (reads4.2.1.trans (by cases which <;> rfl)) (reads4.2.2.1.trans rfl)
+      (reads4.2.2.2.1.trans rfl)).quiet tailObs
 
 /-- The upper layer hands a delivered ICMP error back. -/
 theorem routed_v4_refused_error

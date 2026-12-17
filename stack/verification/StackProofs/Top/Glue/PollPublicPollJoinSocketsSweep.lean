@@ -17,7 +17,7 @@ theorem PublicPollAt.tcpRan {before : p.State} {model : PublicModel p} {next : p
     (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
       before.sockets.tcp.host calls next.host) :
     PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (PublicSynced p (before.withTcp next)) := by
+      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
   have live := at_.tcp
   unfold PublicTcpReached at live
   have same : tcpAtMtu before.sockets.tcp.host model.base.mtu = before.sockets.tcp.host := by

@@ -1,0 +1,104 @@
+import StackProofs.Top.Glue.PollNetTraceIpOp
+import StackProofs.Top.Glue.PollLowerStep
+
+/-! # The calls of IP that one lower step makes
+
+Each definition follows the native function of its name, branch by branch, and lists the calls
+of IP in the order they run. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open fictionet_layer_ip
+open StackEffect.Tx (ipMem)
+open StackDriven.Prepare (ipTakes linkTakes)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {D : Type}
+
+local notation "Calls" => List (IpCallAt R MB)
+
+/-- The retry IP is told: Link's next time, when Link has nothing to send now and knows one. -/
+def lowerRetry (s : Stack R MB) (idle : Bool) (retry : layer.Retry) : Result layer.Retry := do
+  match idle, retry with
+  | true, .OnLowerProgress =>
+    let wake ← linkTakes.LayerInst.wake s.link
+    if wake > s.last_now then if wake != core.num.U64.MAX then ok (.At wake) else ok retry else ok retry
+  | _, _ => ok retry
+
+/-- `prepare_lower_ip`: IP's own next packet, and what IP is told when Link cannot send it. -/
+def lowerIpCalls (s : Stack R MB) : Result Calls := do
+  let (offered, prepared) ← (ipTakes R MB).LayerInst.prepare s.ip s.last_now
+  let first : IpCallAt R MB := ⟨.prepare offered, s.last_now, s.ip, prepared⟩
+  match offered with
+  | none => ok [first]
+  | some unit => do
+    let (sending, _) ← linkTakes.LayerInst.header s.link unit.requested
+    match sending with
+    | .Now _ => ok [first]
+    | .Never why => do
+      let after ← (ipTakes R MB).LayerInst.unsent prepared s.last_now why
+      ok [first, ⟨.unsent why, s.last_now, prepared, after⟩]
+    | .Later => do
+      let (step, waiting) ← tx.Stack.prepare_ip s
+      match step with
+      | some (.DrainLink (some retry)) => do
+        let (next, drained) ← tx.Stack.prepare_link waiting
+        let retry ← lowerRetry drained next.isNone retry
+        let after ← (ipTakes R MB).LayerInst.deferred_for drained.ip drained.last_now retry
+        ok [first, ⟨.deferredFor retry, drained.last_now, drained.ip, after⟩]
+      | _ => ok [first]
+
+/-- IP's turn in `prepare_lower`: its packet, or its clock alone when it has nothing to do. -/
+def lowerRestCalls (s : Stack R MB) : Result Calls := do
+  let due ← tx.Stack.needs_ip_drain s
+  if due then lowerIpCalls s
+  else do
+    let host ← Host.path_mtu_clock (ipMem R MB) s.ip.host s.last_now
+    ok [⟨.pathMtuClock, s.last_now, s.ip, { s.ip with host := host }⟩]
+
+/-- `prepare_lower`: Link first, and IP only when Link has no frame. -/
+def lowerPrepareCalls (s : Stack R MB) : Result Calls := do
+  let due ← tx.Stack.needs_link_drain s
+  if due then do
+    let (plan, next) ← tx.Stack.prepare_link s
+    match plan with
+    | none => lowerRestCalls next
+    | some _ => ok []
+  else do
+    let link ← fictionet_layer_link.Link.advance StackEffect.Tx.linkMem s.link s.last_now
+    lowerRestCalls { s with link := link }
+
+/-- `emit_lower`: IP hears of Link's frame, or writes its own packet. -/
+def lowerEmitCalls (s : Stack R MB) (step : tx.LowerStep) (out : Slice U8) : Result Calls := do
+  match step with
+  | .Link plan =>
+    if (plan.len <= plan.frame_len) && (plan.frame_len <= Slice.len out) then do
+      let after ← (ipTakes R MB).LayerInst.lower_progress s.ip
+      ok [⟨.lowerProgress, s.last_now, s.ip, after⟩]
+    else ok []
+  | .Ip plan =>
+    if ((plan.link_len <= plan.total) && (plan.total <= plan.frame_len)) && (plan.frame_len <= Slice.len out) then do
+      let (part, _) ← core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
+        { start := plan.link_len, «end» := plan.total }
+      let (after, written) ← (ipTakes R MB).LayerInst.emit s.ip s.last_now part
+      ok [⟨.emit part written, s.last_now, s.ip, after⟩]
+    else ok []
+
+/-- `lower_step`: the preparation, and the write when the device lends the octets. -/
+def lowerStepCalls (driver : device.Device D) (now : time.Instant) (s : Stack R MB) (dev : D) : Result Calls := do
+  let prepare ← lowerPrepareCalls s
+  let (plan, ready) ← tx.Stack.prepare_lower s
+  match plan with
+  | none => ok prepare
+  | some step => do
+    let size ← tx.LowerStep.frame_len step
+    let (room, _) ← iface.egress.lent driver dev now size
+    match room with
+    | none => ok prepare
+    | some out => do
+      let emit ← lowerEmitCalls ready step out
+      ok (prepare ++ emit)
+
+end StackGlue.Poll

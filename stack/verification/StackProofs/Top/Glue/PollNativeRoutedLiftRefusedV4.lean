@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpNativeRefusedV4Unaddressed
 import StackProofs.Top.Glue.PollNativeRoutedLiftSend4
+import StackProofs.Top.Glue.PollAnyIpV4Arrival
 import IpLayer.Step.V4.Refused
 
 open Aeneas Aeneas.Std Result
@@ -17,7 +18,8 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- Exact native transport refusal over the reached routed state, with the packet and
-any ICMP reply recorded in the host transition. -/
+any ICMP reply recorded in the host transition. The reply goes from the address the datagram
+asked for, held or only taken in. -/
 structure NativeV4RefusedRoutedPost
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (g4 : List U32) (g6 : List U128)
@@ -25,13 +27,32 @@ structure NativeV4RefusedRoutedPost
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused)
     (h' : IpHostEV4 R MB) (owe : List StackBoundary.Frame) : Prop where
   run : v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h'
-  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+  step : Whole.Step (hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)) ipChoices q
     (.handBack4 now.val (wire p.val) (castOf cast)
       (match why with | .Protocol => .noTransport | .Port => .noPort) owe)
     { q with owed := q.owed ++ owe }
   inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
   limit_last : h'.limit.last = s.host.limit.last
   now_kept : h'.now = s.host.now
+
+/-- With nothing taken in, the step is the configured host's. -/
+theorem NativeV4RefusedRoutedPost.plain
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    {now : U64} {cast : fictionet_interface_packets.LinkCast} {p : Slice U8} {why : Refused}
+    {h' : IpHostEV4 R MB} {owe : List StackBoundary.Frame}
+    (post : NativeV4RefusedRoutedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe)
+    (none_ : takenFor4 s.host (wire p.val) = {}) :
+    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
+      (.handBack4 now.val (wire p.val) (castOf cast)
+        (match why with | .Protocol => .noTransport | .Port => .noPort) owe)
+      { q with owed := q.owed ++ owe } := by
+  cases why <;>
+  · have step := post.step
+    unfold hostTaking4 at step
+    rw [none_, hostConfigTaking_none] at step
+    exact step
 
 /-- Unconditional native `v4.refused` on `IpNativeRoutedInv` with arbitrary live static
 routes `r4`/`r6`. Because `HandBack4` is independent of next-hop selection, every
@@ -43,7 +64,14 @@ theorem native_v4_refused_routed
     (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (now : U64) (cast : fictionet_interface_packets.LinkCast) (p : Slice U8) (why : Refused) :
     ∃ h' owe, NativeV4RefusedRoutedPost c e4 e6 r4 r6 g4 g6 s q now cast p why h' owe := by
-  have cfg1280 := hinv.cfgOk.toConfigOkWithMtu1280
+  let cfg := hostTaking4 c e4 e6 g4 g6 s.host (wire p.val)
+  have hB (x : U32) : broadcastTo4 cfg (natBytes 4 x.val) = true ↔ IsBcast4 e4 x :=
+    broadcastTo4_hostOf_iff c e4 e6 g4 g6 x
+  have hb4 (x : U32) : cfg.broadcast4 (natBytes 4 x.val) = true ↔
+      ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = x.val := broadcast4_hostOf_iff c e4 e6 g4 g6 x
+  have hV (x : U32) : validSource4 cfg (natBytes 4 x.val) = true ↔
+      ¬ (14 ≤ x.val / 268435456 ∨ x.val / 16777216 = 127 ∨
+        ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = x.val) := validSource4_hostOf_iff c e4 e6 g4 g6 x
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
   have hlen : (wire p.val).length = p.length := by simp [Slice.length]
   have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
@@ -57,6 +85,7 @@ theorem native_v4_refused_routed
   cases ot with
   | none => exact hnone s.host (by unfold v4.refused; rw [hot, bind_ok]) hinv rfl rfl
   | some h =>
+    have hinfo : TakenPost p h := htaken
     obtain ⟨hwf, hclean, _, _, hhl, htl, _, _, _, _, hfo, _, hpr, hsrc, hdst⟩ := htaken
     by_cases hp1 : h.protocol = 1#u8
     · exact hnone s.host (by unfold v4.refused; rw [hot, bind_ok]; simp [hicmp_n, hp1]) hinv rfl rfl
@@ -74,12 +103,7 @@ theorem native_v4_refused_routed
         v4.report (StackEffect.Tx.ipMem R MB) s.host now cast h dslice (.V4DestinationUnreachable codeU .Unused) := by
       unfold v4.refused; rw [hot, bind_ok]; dsimp only
       simp only [hicmp_n, hp1, ↓reduceIte, bind_ok, hdslice]; cases why <;> simp [codeU, bind_ok]
-    obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
-      (addressed4_spec (StackEffect.Tx.ipMem R MB) { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-        (by rw [hinv.cfgEq]) h.source h.destination cast)
-    have haddr_iff := addressed4_iff_spec { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 (wire p.val) hwf.1 h.source h.destination hsrc hdst cast
-    rw [← hac_eq] at haddr_iff
+    obtain ⟨ac, hac, _, _, hours, _, _⟩ := class4_hostTaking4 hinv hinfo cast
     obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show h.source >>> 24#i32 ⦃ y => y.val = h.source.val / 2 ^ 24 ⦄ by
       step as ⟨y, hy, _⟩; rw [hy, Nat.shiftRight_eq_div_pow])
     have hmay_eval : v4.may_report4 h.source ac cast = ok (mayReport4Bool ac cast s24) := by
@@ -89,9 +113,12 @@ theorem native_v4_refused_routed
     have hmay_t : mayReport4Bool ac cast s24 = true := Bool.eq_true_of_not_eq_false hmay
     obtain ⟨hac_ours, hcast_nb, hs24_nz⟩ := mayReport4Bool_elim ac cast s24 hmay_t
     have hs_nz24 : h.source.val / 2 ^ 24 ≠ 0 := by rw [← hs24v]; exact fun e => hs24_nz (UScalar.eq_of_val_eq e)
-    obtain ⟨addressed1280, hloc_d, _⟩ := haddr_iff.2.1.mp hac_ours
-    have haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf cast) :=
-      (hostOf_with_mtu_addressed4 c 1280#usize e4 e6 g4 g6 (wire p.val) (castOf cast)).mp addressed1280
+    obtain ⟨haddr, hown, _⟩ := hours.mp hac_ours
+    change Addressed4 cfg (wire p.val) (castOf cast) at haddr
+    change cfg.local4 (destination4 (wire p.val)) = true at hown
+    have hto : wireDestination4 (wire p.val) = h.destination := word4_of hdst
+    obtain ⟨hnb_d, hlt14_d, hne0_d, hne127_d⟩ := hostTaking4_local hinv hwf.1 hown
+    rw [hto] at hnb_d hlt14_d hne0_d hne127_d
     by_cases hfo_nz : h.fragment_offset != 0#u16
     · exact hnone s.host (by rw [href_step]; unfold v4.report; rw [hac, bind_ok, hmay_eval, bind_ok, hmay_t]; simp only [↓reduceIte, hfo_nz]) hinv rfl rfl
     have hfo_w : v4FragmentOffset (wire p.val) = 0 := by
@@ -149,21 +176,23 @@ theorem native_v4_refused_routed
         · unfold v4Version; rw [hb0]; exact hwf.2.1
         · unfold v4Ihl; rw [hb0]; exact hwf.2.2.1
         · unfold v4HeaderLen v4Ihl; rw [hb0, hlen_s1]; exact hhl_le_q
-      obtain ⟨h', owe, hsend⟩ := native_v4_icmp_send_routed hinv1 h.destination h.source
+      obtain ⟨hop, routed⟩ := next_hop4_for_at_total (ipMem R MB) host1 s4 s.host.routes4.to_slice hs4 hs4le rfl
+        h.destination h.source 0#u8 s.host.now
+      obtain ⟨h', owe, hsend⟩ := native_v4_icmp_send_hop hinv1 h.destination h.source
         (.V4DestinationUnreachable codeU .Unused) s1
         (.destinationUnreachable codeU.bv none (wire s1.val))
         (by exact ⟨by cases why <;> [exact Or.inl rfl; exact Or.inr rfl], rfl⟩)
         hs1_qok (by
           have h96 : (96 : Nat) ≤ Usize.max := by clear * -; scalar_tac
           rw [hs1_len, hqlen_val]; omega)
-        (own_source4_of_held hinv1.addr4 hloc_d)
+        routed
       have href_final : v4.refused (StackEffect.Tx.ipMem R MB) s.host now cast p why = ok h' := by
         rw [href_step, hrep_lim]; simp only [↓reduceIte, hi1, bind_ok, hqlen_eq, hs1]; exact hsend.run
       have hlim_last : h'.limit.last = s.host.limit.last := by rw [hsend.limit_eq]
       have hnow_kept : h'.now = s.host.now := by rw [hsend.now_eq]
       have hsendInv := hsend.inv
       rcases hsend.outcome with ⟨rfl, _⟩ |
-        ⟨_, _, f, out, rfl, _, _, _, _, _, hcar, hwhole_o, _, httl_o, hpr_o, hsrc_bv, hdst_bv, hx_o, _, _⟩
+        ⟨_, f, out, rfl, _, _, _, _, hcar, hwhole_o, _, httl_o, hpr_o, hsrc_bv, hdst_bv, hx_o, _, _⟩
       · exact hnone h' href_final (by simpa using hsendInv) hlim_last hnow_kept
       · have h20w : 20 ≤ (wire p.val).length := hwf.1
         have hdst_nb : destination4 (wire p.val) = natBytes 4 h.destination.val := by
@@ -193,9 +222,9 @@ theorem native_v4_refused_routed
               ihl_ge_5 := hdg.well_formed.fields.ihl_ge_5
               len_ge_header := by have := hdg.well_formed.fields.header_le_total; have := hdg.well_formed.fields.total_le_len; unfold v4HeaderLen; omega
               checksum_ok := hdg.well_formed.fields.checksum_ok }
-        have haddr_d : Addressed4 (hostOf c e4 e6 g4 g6) (datagram4 (wire p.val)) (castOf cast) := by
+        have haddr_d : Addressed4 cfg (datagram4 (wire p.val)) (castOf cast) := by
           unfold Addressed4 at haddr ⊢; rw [hdg.source_bytes, hdg.destination_bytes]; exact haddr
-        obtain ⟨d_orig, hdm_d, hacc_d⟩ := hostDelivery4_accept (hostOf c e4 e6 g4 g6) (datagram4 (wire p.val))
+        obtain ⟨d_orig, hdm_d, hacc_d⟩ := hostDelivery4_accept cfg (datagram4 (wire p.val))
           (castOf cast) hdg.well_formed haddr_d (hdg.clean hclean)
         simp only [Ipv4HostDelivery, ↓reduceIte] at hacc_d
         have hfo_orig : d_orig.header.fragmentOffset = 0 := by
@@ -205,14 +234,13 @@ theorem native_v4_refused_routed
             · cases hdm_d; exact BitVec.eq_of_toNat_eq (by simp [hdg.fragment_offset, hfo_w])
             · cases hdm_d
           · cases hdm_d
-        obtain ⟨hnb_d, hlt14_d, hne0_d, hne127_d⟩ := local4_facts { c with mtu := 1280#usize } e4 e6 g4 g6 cfg1280 h.destination hloc_d
         have hvs := Addressed4.valid_source haddr
-        rw [hsrc_nb, validSource4_hostOf_iff] at hvs
-        have hdst_b_f : broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 (wire p.val)) = false :=
-          Bool.eq_false_iff.mpr (by rw [ne_eq, hdst_nb, broadcastTo4_hostOf_iff]; exact hnb_d)
+        rw [hsrc_nb, hV] at hvs
+        have hdst_b_f : broadcastTo4 cfg (destination4 (wire p.val)) = false :=
+          Bool.eq_false_iff.mpr (by rw [ne_eq, hdst_nb, hB]; exact hnb_d)
         have hnsupp : ¬ Icmp4ErrorSuppressed false
-            (fun a => (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 a.toNat) = true)
-            ⟨datagram4 (wire p.val), castOf cast, broadcastTo4 (hostOf c e4 e6 g4 g6) (destination4 (wire p.val))⟩ := by
+            (fun a => cfg.broadcast4 (natBytes 4 a.toNat) = true)
+            ⟨datagram4 (wire p.val), castOf cast, broadcastTo4 cfg (destination4 (wire p.val))⟩ := by
           unfold Icmp4ErrorSuppressed Icmp4ErrorForbidden Ipv4Arrival.linkLayerBroadcast
           simp only [Bool.false_eq_true, false_and, or_false, hdst_b_f, hdg.protocol, hdg.fragment_offset, hfo_w, hdg.src, hdg.dst]
           have hdst_bv : (BitVec.ofNat 32 (v4Dst (wire p.val))).toNat = h.destination.val := by
@@ -229,7 +257,7 @@ theorem native_v4_refused_routed
           · exact hfnz rfl
           · unfold v4IsThisNetwork at h0s; rw [hsrc_bv] at h0s; omega
           · unfold v4IsLoopback at h127s; rw [hsrc_bv] at h127s; exact hvs (Or.inr (Or.inl h127s))
-          · rw [hsrc_bv, broadcast4_hostOf_iff] at hdir_s; exact hvs (Or.inr (Or.inr hdir_s))
+          · rw [hsrc_bv, hb4] at hdir_s; exact hvs (Or.inr (Or.inr hdir_s))
           · unfold v4IsLimitedBroadcast at hlims; rw [hsrc_bv] at hlims; exact hvs (Or.inl (by omega))
           · unfold v4IsMulticast at hmcs; rw [hsrc_bv] at hmcs; exact hvs (Or.inl (by omega))
           · unfold v4IsClassE at hces; rw [hsrc_bv] at hces; exact hvs (Or.inl (by omega))
@@ -237,22 +265,22 @@ theorem native_v4_refused_routed
           rw [hsrc_bv, UScalar.bv_toNat]
         have hdst_o : out.header.dst.toNat = h.source.val := by
           rw [hdst_bv, UScalar.bv_toNat]
-        have hown_src : (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress out.header.src := by
-          show (hostOf c e4 e6 g4 g6).local4 (natBytes 4 out.header.src.toNat) = true
-          rw [hsrc_o, local4_hostOf_iff]; exact hloc_d
-        have hndir_dst : ¬ (hostAddresses (hostOf c e4 e6 g4 g6)).directedBroadcast (BitVec.ofNat 32 (v4Dst (datagram4 (wire p.val)))) := by
+        have hown_src : (hostAddresses cfg).ownAddress out.header.src := by
+          show cfg.local4 (natBytes 4 out.header.src.toNat) = true
+          rw [hsrc_o, ← hdst_nb]; exact hown
+        have hndir_dst : ¬ (hostAddresses cfg).directedBroadcast (BitVec.ofNat 32 (v4Dst (datagram4 (wire p.val)))) := by
           rw [hdg.dst]
-          show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 (BitVec.ofNat 32 (v4Dst (wire p.val))).toNat) = true
-          rw [BitVec.toNat_ofNat, ← hdst, Nat.mod_eq_of_lt (u32_lt h.destination), broadcast4_hostOf_iff]
+          show ¬ cfg.broadcast4 (natBytes 4 (BitVec.ofNat 32 (v4Dst (wire p.val))).toNat) = true
+          rw [BitVec.toNat_ofNat, ← hdst, Nat.mod_eq_of_lt (u32_lt h.destination), hb4]
           intro h1; exact hnb_d (Or.inr (Or.inr h1))
-        have hmay_send : Ipv4HostMaySend (hostAddresses (hostOf c e4 e6 g4 g6)) false true false out :=
+        have hmay_send : Ipv4HostMaySend (hostAddresses cfg) false true false out :=
           Ipv4HostMaySendFields.spec
             { ttl_ne := by rw [httl_o]; have := hinv.cfgOk.hop_limit_pos; omega
               source_ok := Or.inl ⟨hown_src,
                 by unfold v4IsThisNetwork; rw [hsrc_o]; omega,
                 by unfold v4IsLimitedBroadcast; rw [hsrc_o]; intro e; exact hnb_d (Or.inl (by simpa using e)),
-                by show ¬ (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 out.header.src.toNat) = true
-                   rw [hsrc_o, broadcast4_hostOf_iff]; intro h1; exact hnb_d (Or.inr (Or.inr h1)),
+                by show ¬ cfg.broadcast4 (natBytes 4 out.header.src.toNat) = true
+                   rw [hsrc_o, hb4]; intro h1; exact hnb_d (Or.inr (Or.inr h1)),
                 by unfold v4IsMulticast; rw [hsrc_o]; omega⟩
               dest_not_this_network := by unfold v4IsThisNetwork; rw [hdst_o]; omega
               loopback_off_network := fun _ =>
@@ -268,8 +296,10 @@ theorem native_v4_refused_routed
           rw [wire_length, show s1.val.length = s1.length from rfl, hs1_len, hqlen_val,
             hdg.length_eq, hdg.header_len, hhl, hdslice_len, htl]
         have hcar_reply : Whole.Carries4Reply
-            (min (hostOf c e4 e6 g4 g6).mtu4 (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key4Datagram out))) out [f] :=
+            (min cfg.mtu4 (q.paths.sendLimit cfg (Whole.key4Datagram out))) out [f] :=
           Or.inl ⟨f, rfl, hcar, by
+            show f.bytes.length ≤ min (hostOf c e4 e6 g4 g6).mtu4
+              (q.paths.sendLimit (hostOf c e4 e6 g4 g6) (Whole.key4Datagram out))
             rw [sendLimit_hostOf c e4 e6 g4 g6 q.paths]
             simp only [show (Whole.key4Datagram out).ipv6 = false from rfl, Bool.false_eq_true, ↓reduceIte,
               hostOf, RfcFormIpReading.ipHostOf, min_self]
@@ -277,7 +307,7 @@ theorem native_v4_refused_routed
         cases why with
         | Protocol =>
           have herr_for : Icmp4ErrorFor
-              (errorContext4 (hostOf c e4 e6 g4 g6) (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noTransport ≠ .noTransport)))
+              (errorContext4 cfg (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noTransport ≠ .noTransport)))
               (datagram4 (wire p.val)) .protocolUnreachable (.destinationUnreachable codeU.bv none (wire s1.val)) :=
             ⟨⟨d_orig, hdm_d, hacc_d, hfo_orig⟩, by rw [hdg.protocol]; exact hp1v, by simp [errorContext4, hdg.protocol], wire s1.val, rfl⟩
           exact ⟨h', [f], {
@@ -287,7 +317,7 @@ theorem native_v4_refused_routed
             inv := hsendInv, limit_last := hlim_last, now_kept := hnow_kept }⟩
         | Port =>
           have herr_for : Icmp4ErrorFor
-              (errorContext4 (hostOf c e4 e6 g4 g6) (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noPort ≠ .noTransport)))
+              (errorContext4 cfg (fun n => decide (n ≠ v4Protocol (wire p.val) ∨ HandBack.noPort ≠ .noTransport)))
               (datagram4 (wire p.val)) .portUnreachable (.destinationUnreachable codeU.bv none (wire s1.val)) :=
             ⟨⟨d_orig, hdm_d, hacc_d, hfo_orig⟩, by simp [errorContext4], wire s1.val, rfl⟩
           exact ⟨h', [f], {

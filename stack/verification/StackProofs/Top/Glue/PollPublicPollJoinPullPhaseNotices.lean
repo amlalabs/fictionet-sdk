@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicPollJoinAnyIp
+import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollPublicPollJoinRxJoined
 import StackProofs.Top.Glue.PollPublicPollJoinUdpLawful
@@ -95,7 +95,7 @@ private theorem drain_table {now : U64} {link : StackEffect.DrainLink} {ip : Sta
 /-- Every native pull of Link before the transports' reports. -/
 theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained : Stack p.R p.MB}
     {heard : p.Sockets} (run : PullPhaseNotices p.tcp p.udp before.ifaceState.stack before.sockets drained heard) :
-    PublicSyncedStep p before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ := by
+    PublicSyncedStep p PublicSentStill before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ := by
   intro m at_ synced
   have table : UdpTableAged p.udp before.sockets.udp heard.udp := by
     cases run with
@@ -110,7 +110,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       unfold Stack.drain_link_up
       exact bind_ran ((StackEffect.drain_link_up_loop_iff ..).2 loop) (bind_ran deadline rfl)
   rcases native with ⟨rfl, rfl⟩ | native
-  · exact .still at_ synced
+  · exact .still at_ ⟨synced, rfl⟩
   obtain ⟨nativeFree, limit⟩ := drain_link_up_unlimited native
   have writes := drain_writes native
   obtain ⟨ready, clock⟩ := drain_link_up_keeps_ready (socketUpper p.tcp p.udp) native at_.lower.ready
@@ -121,20 +121,20 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
     Machines.callTime before.ifaceState.stack.last_now) ipClock initControl
   obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper p.tcp p.udp) native
   let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
-  have frame (synced : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m)
-      (settings : drained.ip.host.config.any_ip = before.ifaceState.stack.ip.host.config.any_ip) :
+  have routes := drain_link_up_keeps_installed_routes (socketUpper p.tcp p.udp) native
+  have frame (synced : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m) :
       PublicStepFrame before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m := {
       ready := ready
       sources := at_.lower.sources.of_cache_eq sources addresses
       anyIpCopied := by
         change (addressListsOf drained.addresses).any_ip = drained.ip.host.config.any_ip
-        rw [addresses, settings]; exact at_.lower.anyIpCopied
+        rw [addresses, routes.anyIp]; exact at_.lower.anyIpCopied
       medium := drain_link_up_keeps_medium native
       marked := by change StackConfigGenMarked drained.config_gen; rw [writes]; exact at_.lower.marked
       deviceMtu := rfl
       maxTime := by change drained.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
       timeRead := by change _ = ok drained.last_now; rw [clock]; exact at_.lower.timeRead
-      installed := at_.lower.installed.of_same (drain_link_up_keeps_installed_routes (socketUpper p.tcp p.udp) native)
+      installed := at_.lower.installed.of_same routes
       limit := limit
       table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
       rooms := at_.udp.rooms.aged p.storage.udpEntries table
@@ -143,20 +143,18 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       ok (unlimitedStack drained, heard)) :
       PublicPollRan p before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m
         (PublicNoDevice before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
-        (PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩) := by
+        (fun next => PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ next ∧
+          PublicSentStill m next) := by
     obtain ⟨H, after, quiet⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_.crossed.lower.linked
       (s := start) (control := initControl) rfl joined native'
     have kept : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m := by
       obtain ⟨_, _, _, ⟨_, _, ⟨_, _, _, top, _⟩, _⟩, _⟩ := after
       exact top.clock_inv.device_mtu_eq
-    have settings : drained.ip.host.config.any_ip = before.ifaceState.stack.ip.host.config.any_ip := by
-      obtain ⟨_, _, ⟨_, ⟨_, _, _, ⟨⟨_, ip, _⟩, _⟩, _⟩, _⟩, _⟩ := after
-      exact (ipNativeUnified_any_ip_off ip).trans at_.lower.any_ip_off.symm
     exact (PublicJoinedSince.ran (before := before) (control := initControl) (H := H) (shown := []) at_ after
-      (frame kept settings)
+      (frame kept)
       (fun _ no => nomatch no) (device := PublicNoDevice before _) ⟨rfl, rfl⟩ quiet.frames.symm (fun _ no => nomatch no)
       (.inl quiet.came)
-      (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) fun _ _ _ h => h.1
+      (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
   rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
   · exact whole nativeFree
   · rcases m.base.linkClock.pull_bridge staged reached with idle | advances
@@ -173,7 +171,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       have same_ : drained = before.ifaceState.stack := by
         rw [writes, link, due, show drained.ip = before.ifaceState.stack.ip from sameIp]
       subst same_
-      exact .still at_ synced
+      exact .still at_ ⟨synced, rfl⟩
     · exact whole (drain_link_up_of_first_pull_eq advances nativeFree)
 
 #print axioms public_notices_ran

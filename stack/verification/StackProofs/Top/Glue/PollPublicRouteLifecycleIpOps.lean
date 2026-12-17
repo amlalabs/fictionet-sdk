@@ -25,24 +25,30 @@ local macro "pop2" h:ident : tactic =>
 section InstalledRoutesPredicate
 
 /-- Two IP hosts have identical installed IPv4/IPv6 static route arrays,
-lengths, and route-table limits. -/
+lengths, and route-table limits, and the same `any_ip`: what a configuration and the setters
+decide, and no other call of IP changes. -/
 def SameInstalledRoutes {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
   h'.routes4 = h.routes4 ∧ h'.routes4_len = h.routes4_len ∧
   h'.routes6 = h.routes6 ∧ h'.routes6_len = h.routes6_len ∧
-  h'.route_limits = h.route_limits
+  h'.route_limits = h.route_limits ∧ h'.config.any_ip = h.config.any_ip
 
 theorem SameInstalledRoutes.refl {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (h : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     SameInstalledRoutes h h :=
-  ⟨rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem SameInstalledRoutes.trans {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {h₁ h₂ h₃ : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (h12 : SameInstalledRoutes h₁ h₂) (h23 : SameInstalledRoutes h₂ h₃) :
     SameInstalledRoutes h₁ h₃ :=
   ⟨h23.1.trans h12.1, h23.2.1.trans h12.2.1, h23.2.2.1.trans h12.2.2.1,
-    h23.2.2.2.1.trans h12.2.2.2.1, h23.2.2.2.2.trans h12.2.2.2.2⟩
+    h23.2.2.2.1.trans h12.2.2.2.1, h23.2.2.2.2.1.trans h12.2.2.2.2.1,
+    h23.2.2.2.2.2.trans h12.2.2.2.2.2⟩
+
+theorem SameInstalledRoutes.anyIp {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    {h h' : fictionet_layer_ip.Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    (same : SameInstalledRoutes h h') : h'.config.any_ip = h.config.any_ip := same.2.2.2.2.2
 
 theorem SameInstalledRoutes.liveRoutes4_eq {R MB : Usize}
     {s s' : StackDriven.IpState R MB}
@@ -119,8 +125,8 @@ theorem InstalledRoutesFrom.of_same {before after : iface.InterfaceOf R MB}
   unfold InstalledRoutesFrom InstalledContextRoutes at *
   simp only at h ⊢
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [keep.2.1, keep.2.2.2.2]; exact h.1
-  · rw [keep.2.2.2.1, keep.2.2.2.2]; exact h.2.1
+  · rw [keep.2.1, keep.2.2.2.2.1]; exact h.1
+  · rw [keep.2.2.2.1, keep.2.2.2.2.1]; exact h.2.1
   · rw [keep.1, keep.2.1]; exact h.2.2.1
   · rw [keep.2.2.1, keep.2.2.2.1]; exact h.2.2.2
 
@@ -134,7 +140,8 @@ theorem owed_only_keeps_installed_routes {R MB : Usize}
     (hx : x = ok h') : SameInstalledRoutes h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
   exact ⟨congrArg (·.routes4) hf, congrArg (·.routes4_len) hf,
-    congrArg (·.routes6) hf, congrArg (·.routes6_len) hf, congrArg (·.route_limits) hf⟩
+    congrArg (·.routes6) hf, congrArg (·.routes6_len) hf, congrArg (·.route_limits) hf,
+    congrArg (·.config.any_ip) hf⟩
 
 theorem paths_only_keeps_installed_routes {R MB : Usize}
     {h h' : StackIpHost R MB} {x : Result (StackIpHost R MB)}
@@ -142,7 +149,8 @@ theorem paths_only_keeps_installed_routes {R MB : Usize}
     (hx : x = ok h') : SameInstalledRoutes h h' := by
   rw [hx, Std.bind_ok, ok.injEq] at hf
   exact ⟨congrArg (·.routes4) hf, congrArg (·.routes4_len) hf,
-    congrArg (·.routes6) hf, congrArg (·.routes6_len) hf, congrArg (·.route_limits) hf⟩
+    congrArg (·.routes6) hf, congrArg (·.routes6_len) hf, congrArg (·.route_limits) hf,
+    congrArg (·.config.any_ip) hf⟩
 
 theorem host_tick_keeps_installed_routes {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
@@ -433,8 +441,23 @@ theorem ip_want_keeps_installed_routes {R MB : Usize}
       cases hdst : rq.destination with
       | V4 _ =>
         rw [hdst] at h; pop h; pop h; pop h
-        obtain ⟨⟨_, _, _⟩, -, h⟩ := Library.bind_ok_inv h
+        obtain ⟨⟨config, _, _⟩, chosen, h⟩ := Library.bind_ok_inv h
         simp only [Std.uncurry_apply_pair] at h
+        have kept : config = s.host.config := by
+          split at chosen
+          · cases Library.ok_inj chosen; rfl
+          · pop chosen
+            obtain ⟨⟨_, _⟩, inner, chosen⟩ := Library.bind_ok_inv chosen
+            simp only [Std.uncurry_apply_pair] at chosen
+            pop chosen
+            cases Library.ok_inj chosen
+            split at inner
+            · split at inner
+              · iterate 6 pop inner
+                cases Library.ok_inj inner; rfl
+              · cases Library.ok_inj inner; rfl
+            · cases Library.ok_inj inner; rfl
+        subst kept
         split at h
         · cases Library.ok_inj h; exact SameInstalledRoutes.refl _
         · pop h; split at h
@@ -459,7 +482,11 @@ theorem ip_wrap_keeps_installed_routes {R MB : Usize}
     SameInstalledRoutes s.host s'.host := by
   change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap (ipMem R MB) s now rq out = ok (s', out') at h
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap at h
-  pop h; pop h; pop2 h
+  pop h; pop h
+  obtain ⟨⟨config, _⟩, chosen, h⟩ := Library.bind_ok_inv h
+  simp only [Std.uncurry_apply_pair] at h
+  have kept : config = s.host.config := by split at chosen <;> (cases Library.ok_inj chosen; rfl)
+  subst kept
   cases hsrc : rq.source with
   | V4 _ =>
     rw [hsrc] at h

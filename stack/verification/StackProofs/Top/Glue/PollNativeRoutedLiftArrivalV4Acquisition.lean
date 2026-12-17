@@ -1,6 +1,6 @@
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4Whole
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4TransportFull
 
-/-! Whole IPv4 native arrival also covers the on-link acquisition receiver. -/
+/-! Native arrival of an unaddressed IPv4 packet at the on-link acquisition receiver. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -133,23 +133,5 @@ theorem ipNativeRoutedAt_arrive_v4_acquiring_or_drop
               exact ipNativeRoutedAt_refused_v4_datagram now dg .Port (.Refused ⟨dg⟩)
                 arrived nonempty version rfl
                 (by simp [tookAbove, RfcFormIpReading.ipReading, ipWire_eq_ev, ipCastOf_eq_ev])
-
-/-- Every whole IPv4 packet refines routed native arrival, including the
-actual IPv4 acquisition fallback and its upper refusal. -/
-theorem ipNativeRoutedAt_arrive_v4_whole_full
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : Whole.Six} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState R MB} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState}
-    (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
-    (atSt : IpNativeRoutedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
-    (clock : s.host.now.val ≤ callTime now)
-    (whole : Whole4 (wire p.val)) :
-    IpNativeRoutedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
-  classical
-  by_cases addressed : Addressed4 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) (castOf link)
-  · exact ipNativeRoutedAt_arrive_v4_whole_addressed now p link atSt noStale clock whole addressed
-  · exact ipNativeRoutedAt_arrive_v4_acquiring_or_drop now p link atSt addressed
 
 end StackGlue.Poll

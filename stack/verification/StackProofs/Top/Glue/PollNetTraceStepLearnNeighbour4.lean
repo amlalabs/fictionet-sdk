@@ -87,7 +87,7 @@ theorem PublicCall.learnNeighbour4_steps {before : p.State} {model : PublicModel
         lower := .inl ⟨after, by rw [whole.2]; exact inTime, ip, clock⟩
         ready := ⟨ready.linkDue, ready.linkClock, ready.ipClock⟩
         sources := { reached.lower.sources with }
-        installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl⟩ }
+        installed := reached.lower.installed.of_same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ }
       tcp := reached.tcp
       udp := { reached.udp with }
       crossed := { reached.crossed with

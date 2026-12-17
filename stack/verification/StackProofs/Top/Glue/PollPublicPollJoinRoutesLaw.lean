@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinRoutesCall
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 
@@ -16,10 +17,13 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   obtain ⟨_, run⟩ := native_interface_routes_due_of_run ran
   obtain ⟨target, link, ip, _, calls, after⟩ := PublicReached.configured reached run
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
-  exact ⟨_, configurationSeen link ip, m.configured_follows _ target link ip ⟨_, calls⟩, ⟨device, rfl⟩, frames,
+  refine ⟨_, configurationSeen link ip, m.configured_follows _ target link ip ⟨_, calls⟩, ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
-    (stack_configure_unbounded run.native).2, after, trivial⟩
+    (stack_configure_unbounded run.native).2, after, ?_⟩
+  have none_ := ipOwed_quiet (es := ip) (more := []) reached.lower.lower.ip (by rw [List.append_nil]; exact after.lower.lower.ip) rfl
+  change ipOwedOutputs (m.ipLog ++ ip) = _
+  rw [ipOwedOutputs_append, none_, List.append_nil]
 
 #print axioms public_routes_law
 

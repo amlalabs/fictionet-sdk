@@ -60,8 +60,8 @@ theorem InstalledContextRoutes.of_same
     (hCx : s'.cx = s.cx) :
     InstalledContextRoutes s' := by
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [hSame.2.1, hCx, hSame.2.2.2.2]; exact h.1
-  · rw [hSame.2.2.2.1, hCx, hSame.2.2.2.2]; exact h.2.1
+  · rw [hSame.2.1, hCx, hSame.2.2.2.2.1]; exact h.1
+  · rw [hSame.2.2.2.1, hCx, hSame.2.2.2.2.1]; exact h.2.1
   · rw [hSame.1, hCx, hSame.2.1]; exact h.2.2.1
   · rw [hSame.2.2.1, hCx, hSame.2.2.2.1]; exact h.2.2.2
 

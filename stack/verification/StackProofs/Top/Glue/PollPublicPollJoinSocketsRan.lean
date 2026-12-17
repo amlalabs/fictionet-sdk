@@ -58,14 +58,14 @@ end Side
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
 /-- The sockets' side of the state changed and no layer did. IP is not called. -/
-theorem PublicPollAt.tcpStep_alone {next : p.TcpTable} (at_ : PublicPollAt p before model)
+theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
     {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
     (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
       (model.tcpEvents ++ items)) :
     PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (fun last => PublicSynced p (before.withTcp next) last ∧ last.owed = model.owed) := by
+      (fun last => PublicSynced p (before.withTcp next) last ∧ PublicBookStill model last) := by
   have same : tcpAtMtu next.host model.base.mtu = next.host := by
     change next.host.device_mtu = model.base.mtu at synced
     rw [tcpAtMtu, ← synced]
@@ -91,16 +91,6 @@ theorem PublicPollAt.tcpStep_alone {next : p.TcpTable} (at_ : PublicPollAt p bef
       · rw [linked.2, downs_append, (above_only_lifted above _ _ _ _ _ _).2, List.append_nil]
     · intro b here; rw [(above_only_below above).1] at here; cases here
     · exact (above_only_below above).2
-
-theorem PublicPollAt.tcpStep {next : p.TcpTable} (at_ : PublicPollAt p before model)
-    (synced : PublicSynced p (before.withTcp next) model) {steps : List TcpLayerTopJoin.TcpSettleEv}
-    {items : List LayerEvSettle} (above : ∀ e ∈ items, EvAboveOnly e)
-    (live : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
-      model.base.tcpCfg model.base.tcpKey model.base.cookieKey model.base.mtu next.host (model.tcpLog ++ steps)
-      (model.tcpEvents ++ items)) :
-    PublicPollRan p before (before.withTcp next) model (PublicNoDevice before (before.withTcp next))
-      (PublicSynced p (before.withTcp next)) :=
-  (at_.tcpStep_alone synced above live).weaken (fun _ h => h) fun _ _ _ h => h.1
 
 #print axioms PublicPollAt.tcpStep
 

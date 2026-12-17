@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinTurnRan
 import StackProofs.Top.Glue.PollPublicPollJoinRun
 import StackProofs.Top.Glue.PollPublicPollJoinSent
-import StackProofs.Top.Glue.PollPublicPollJoinAnyIp
+import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsPoll
 
 /-! # The transport turn of a poll
@@ -28,7 +28,6 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     (joined : PublicJoinedSince m clock (publicView after control) H) :
     PublicStepFrame before after m ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by
   obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link⟩, ⟨⟨_, ip⟩, _⟩, _⟩, _⟩, ⟨_, _, ⟨_, tcp⟩, _⟩, _⟩ := joined
-  have anyIp : after.ifaceState.stack.ip.host.config.any_ip = false := ipNativeUnified_any_ip_off ip.1
   obtain ⟨_, limit, generation⟩ := PublicTurnStep.unlimited step
   have medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium := by
     rw [m.base.linkRel] at link
@@ -64,7 +63,7 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
       exact ⟨ready, sameNow, sameClock, udp_step_keeps_cache step, udp_step_keeps_installed_routes isIp p.driver p.tcp p.udp step⟩
   exact ⟨{ ready, medium, marked, limit, table, synced
            sources := at_.lower.sources.of_cache_eq sources addresses
-           anyIpCopied := by rw [addresses, at_.lower.anyIpCopied, at_.lower.any_ip_off, anyIp]
+           anyIpCopied := by rw [addresses, at_.lower.anyIpCopied, routes.anyIp]
            rooms
            deviceMtu := by rw [context]
            maxTime := by rw [sameClock]; exact at_.lower.maxTime
@@ -95,7 +94,7 @@ theorem public_transport_step (spec : PublicIpSpec p) (udpLaws : PublicUdpLawful
     (.inl (by rw [took]; rfl))
     (by intro taken here; simp [PublicObservation.framesRead, List.filterMap_map] at here)
     (by intro taken here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here)
-  exact ran.weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, fresh, h.2⟩
+  exact ran.weaken (fun _ h => h) fun _ _ _ h => ⟨⟨h.1, fresh, h.2.2⟩, h.2.1⟩
 
 theorem public_tcp_step_law (spec : PublicIpSpec p) (udpLaws : PublicUdpLawfulSince p) :
     PublicTcpStepLaw p :=

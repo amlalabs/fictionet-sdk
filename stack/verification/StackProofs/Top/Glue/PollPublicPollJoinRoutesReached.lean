@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinRoutesLower
 import StackProofs.Top.Glue.PollPublicConfigureReachedFields
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionBoth
-import StackProofs.Top.Glue.PollPublicPollJoinAnyIp
+import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollUdpAnyIpCopied
 
 /-! # What one native configuration adds to the model of a reached state

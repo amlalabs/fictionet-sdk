@@ -170,8 +170,8 @@ theorem arrivalEv4_preservesSix {ev : Whole.Ev} (ordinary : ¬ ev.Reconfig) (t :
 theorem takenFor4_taking (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (host : ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 g4 g6)
     (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (routes : st.routes4 = r4)
-    {p : List UInt8} (long : 20 ≤ p.length) (datagram : Option (List UInt8))
-    (about : ∀ d, datagram = some d → d = p) :
+    {p : List UInt8} (datagram : Option (List UInt8))
+    (about : ∀ d, datagram = some d → d = p ∧ 20 ≤ p.length) :
     ({ st with q := q } : IpEvolvedState).Taking c₀ s.host.now (takenFor4 s.host p) datagram := by
   obtain ⟨_, config, held, listed⟩ := inv.reading
   obtain ⟨no6, _, named⟩ := takenFor4_named (host := s.host) (p := p)
@@ -189,7 +189,9 @@ theorem takenFor4_taking (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
       (by rw [config]; exact anyIp.symm) (held.trans addresses.symm) (listed.trans routes.symm) d
   · obtain ⟨d4, is4⟩ := Option.isSome_iff_exists.mp some_
     obtain ⟨_, _, _, accepted⟩ := named d4 is4
-    rw [about d is, host]
+    obtain ⟨same, long⟩ := about d is
+    rw [same]
+    rw [host]
     have loop : (hostOf c e4 e6 g4 g6).rejectOwnSource4 = !c.loopback := rfl
     rw [loop, Bool.and_eq_false_iff]
     rcases accepted with on | none_
@@ -289,6 +291,54 @@ theorem class4_taken (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Sli
   subst isOurs
   exact ⟨run, (ours.mp rfl).2.2⟩
 
+/-- A destination that is the wider host's own is unicast, whether held or taken in. -/
+theorem hostTaking4_local (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : List UInt8}
+    (long : 20 ≤ p.length)
+    (own : (hostTaking4 c e4 e6 g4 g6 s.host p).local4 (destination4 p) = true) :
+    ¬ IsBcast4 e4 (wireDestination4 p) ∧ (wireDestination4 p).val / 2 ^ 28 < 14 ∧
+      (wireDestination4 p).val / 2 ^ 24 ≠ 0 ∧ (wireDestination4 p).val / 2 ^ 24 ≠ 127 := by
+  have word : (wireDestination4 p).val = be32 p 16 := by
+    show (BitVec.ofNat 32 (be32 p 16)).toNat = _
+    rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt]
+    rw [← beNat_slice4]
+    have small := beNat_lt (slice p 16 4) 0 4
+    simpa using small
+  have octets : destination4 p = natBytes 4 (wireDestination4 p).val := slice4_word (by omega) word
+  have either : (hostOf c e4 e6 g4 g6).local4 (destination4 p) = true ∨
+      (takenFor4 s.host p).names4 (destination4 p) = true := by
+    have both : ((hostOf c e4 e6 g4 g6).local4 (destination4 p) ||
+      (takenFor4 s.host p).names4 (destination4 p)) = true := own
+    simpa using both
+  rcases either with held | named
+  · rw [octets, local4_hostOf_iff] at held
+    exact local4_facts { c with mtu := 1280#usize, any_ip := false } e4 e6 g4 g6 inv.cfgOk.asConfigOk _ held
+  · obtain ⟨d, is⟩ : ∃ d, (takenFor4 s.host p).v4 = some d := by
+      cases none_ : (takenFor4 s.host p).v4 with
+      | some d => exact ⟨d, rfl⟩
+      | none => unfold TakenAddress.names4 at named; rw [none_] at named; cases named
+    obtain ⟨rfl, takes, _, _⟩ := takenFor4_named.2.2 d is
+    have unicast : unicastSource4 (wireDestination4 p) = true := by
+      unfold IpAdmissionView.takes4 at takes
+      simp only [Bool.and_eq_true] at takes
+      exact takes.1.2
+    simp only [unicastSource4, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at unicast
+    obtain ⟨⟨notZero, notLoop⟩, low⟩ := unicast
+    refine ⟨?_, low, notZero, notLoop⟩
+    obtain ⟨_, _, held, _⟩ := inv.reading
+    have quiet : bcastHop4 e4 (wireDestination4 p) = false := by
+      unfold takenFor4 IpAdmissionView.arrivesFor4 at is
+      split at is
+      · rename_i open_
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at open_
+        rw [← held]; exact open_.1
+      · cases is
+    unfold bcastHop4 at quiet
+    rw [Bool.or_eq_false_iff, List.any_eq_false] at quiet
+    rintro (top | zero | ⟨cidr, inside, short, same⟩)
+    · omega
+    · exact notZero (by rw [zero]; rfl)
+    · exact quiet.2 cidr inside (decide_eq_true ⟨short, same⟩)
+
 /-- A step of the host that counts what the stack takes in for `p` as its own is one event of the
 relation, at the clock the host stores. -/
 theorem RoutedV4Base.arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
@@ -301,10 +351,11 @@ theorem RoutedV4Base.arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
   have host := base.config (q := q) ready.inv.six
   have anyIp : st.anyIp = c.any_ip := by rw [base.cfgBase]
   exact arrivalEv4_step host ordinary (.inl ready.aged.symm) takenFor4_named.2.1
-    (takenFor4_taking ready.inv host anyIp base.addrs4Eq base.routes4Eq long _ about)
+    (takenFor4_taking ready.inv host anyIp base.addrs4Eq base.routes4Eq _ fun d is => ⟨about d is, long⟩)
     (fun _ no => by cases no) step
 
 #print axioms class4_taken
+#print axioms hostTaking4_local
 #print axioms RoutedV4Base.arrival
 #print axioms class4_hostTaking4
 #print axioms addressed4_wider

@@ -71,7 +71,7 @@ theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicP
           staged.ip⟩
       · exact ⟨_, .inl rfl, fun _ => rfl, aligned.link, aligned.ip⟩
   refine ⟨link, from_, native, [], [], ⟨[], ⟨[], [], ⟨[], by simpa using rel⟩,
-    ⟨⟨[], by simpa [PublicIpRel] using ⟨ip, m.owed, .refl _, at_.lower.owed⟩⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
+    ⟨⟨[], by simpa [IpOwedSent, PublicIpRel] using ⟨ip, m.owed, .refl _, at_.lower.owed⟩⟩, ready⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩, rfl⟩, ⟨[], [], ⟨[], ?_⟩, ?_, .nil⟩, Linked.nil, rfl, rfl, rfl, rfl, rfl, .inl rfl,
     KeepsDeferrals.nil⟩
   · have live := at_.tcp
@@ -187,9 +187,10 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
     (over : ∀ taken ∈ PublicObservation.framesOverLimit shown,
       before.ifaceState.stack.link.receive_limit.val < taken.length) :
     PublicPollRan p before after m device fun next => PublicSynced p after next ∧
+      ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ∧
       ColdWildcardIngressLower next.base.link next.base.ipCfg [] [] [] publicInitialSix next.base.ipStart
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents := by
-  obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩, ⟨⟨ipLog, ipRel, owed, goesOn, owedAt⟩, _⟩, inner, _, cameLink,
+  obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩, ⟨⟨ipLog, ⟨ipRel, owed, goesOn, owedAt⟩, sent⟩, _⟩, inner, _, cameLink,
     downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨tcp, udp, ⟨tcpLog, tcpRel⟩, udpSince, merged⟩, outer, _, cameNet, downNet,
     _⟩ := reached
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
@@ -240,7 +241,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,
         by rw [unlesson_append]; exact LinkedRecords.append wasLinked passed, Merge.append wasMerged merged⟩
     · exact .inl frame.synced
-  · exact ⟨linkRel, ipRel, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
+  · exact ⟨sent, linkRel, ipRel, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
 
 #print axioms PublicPollAt.joined
 #print axioms PublicJoinedSince.ran

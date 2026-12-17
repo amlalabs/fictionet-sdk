@@ -13,12 +13,12 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {before : p.State} {model : PublicModel p}
 
 /-- The step of the model when UDP went on by items that stay above it. IP is not called. -/
-theorem PublicPollAt.udpStep_alone {next : p.UdpTable} (at_ : PublicPollAt p before model)
+theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before model)
     (synced : PublicSynced p before model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
     (since : PublicUdpOn model next.udp items) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
     (rooms : UdpRoomsMade p.udp next) :
     PublicPollRan p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
-      (fun last => PublicSynced p (before.withUdp next) last ∧ last.owed = model.owed) := by
+      (fun last => PublicSynced p (before.withUdp next) last ∧ PublicBookStill model last) := by
   obtain ⟨history, log, accepted, ends, owing, q, tagged, ⟨ordinary, ran⟩, logged, crossing, ledger, owes, written,
     lookups, st, ordinals⟩ := since
   refine ⟨{ model with udp := history, accepted := accepted, ended := model.ended ++ ends },
@@ -44,14 +44,6 @@ theorem PublicPollAt.udpStep_alone {next : p.UdpTable} (at_ : PublicPollAt p bef
       · rw [linked.2, downs_append, (above_only_lifted above _ _ _ _ _ _).2, List.append_nil]
     · intro b here; rw [(above_only_below above).1] at here; cases here
     · exact (above_only_below above).2
-
-theorem PublicPollAt.udpStep {next : p.UdpTable} (at_ : PublicPollAt p before model)
-    (synced : PublicSynced p before model) {items : List PublicUdpHistoryItem} (above : ∀ e ∈ items, EvAboveOnly e)
-    (since : PublicUdpOn model next.udp items) (table : UdpSocketOccupiedTable p.udp next model.base.udpRows)
-    (rooms : UdpRoomsMade p.udp next) :
-    PublicPollRan p before (before.withUdp next) model (PublicNoDevice before (before.withUdp next))
-      (PublicSynced p (before.withUdp next)) :=
-  (at_.udpStep_alone synced above since table rooms).weaken (fun _ h => h) fun _ _ _ h => h.1
 
 #print axioms PublicPollAt.udpStep
 

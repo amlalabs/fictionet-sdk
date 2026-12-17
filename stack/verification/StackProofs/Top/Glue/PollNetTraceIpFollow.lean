@@ -1,0 +1,28 @@
+import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Top.Glue.PollNativeLowerFrame
+
+/-! # Reading a list of calls along a native run that returned -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize}
+
+/-- The goal takes the same call as the hypothesis, and goes on with its answer. -/
+macro "follow " h:ident : tactic => `(tactic|
+  (first
+    | rw [$h:ident]
+    | (dsimp only; rw [$h:ident])
+    | (have raw := $h; dsimp only at raw; rw [raw]; clear raw)
+    | (have raw := $h; dsimp only at raw ⊢; rw [raw]; clear raw)
+   try simp only [bind_ok, uncurry_apply_pair]))
+
+theorem stack_sync_link_due_keeps {a b : Stack R MB} (run : Stack.sync_link_due a = ok b) :
+    b.ip = a.ip ∧ b.last_now = a.last_now := by
+  rw [StackEffect.sync_link_due_eq] at run
+  split at run <;> (cases Library.ok_inj run; exact ⟨rfl, rfl⟩)
+
+end StackGlue.Poll

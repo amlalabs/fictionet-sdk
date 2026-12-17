@@ -26,6 +26,44 @@ variable {R MB : Usize}
 private theorem step_bindS4 {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
     (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by rw [hx, bind_ok, hf]
 
+/-- What `v4.send` leaves, from any source, when the host's next hop is `hop`. -/
+structure NativeV4IcmpSendHopPost
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (r4 : List routes.Route4) (r6 : List routes.Route6)
+    (g4 : List U32) (g6 : List U128)
+    (s : StackDriven.IpState R MB) (q : Whole.State)
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8) (meaning : Icmp4Message)
+    (hop : Option U32)
+    (h' : StackHost R MB) (owe : List StackBoundary.Frame) : Prop where
+  run : v4.send (ipMem R MB) s.host (from_, to_) msg data = ok h'
+  now_eq : h'.now = s.host.now
+  want_wake_eq : h'.want_wake = s.host.want_wake
+  ident4_wake_eq : h'.ident4_wake = s.host.ident4_wake
+  limit_eq : h'.limit = s.host.limit
+  last6_eq : h'.last6 = s.host.last6
+  last6_until_eq : h'.last6_until = s.host.last6_until
+  pmtu6_eq : h'.pmtu6 = s.host.pmtu6
+  has_pmtu6_eq : h'.has_pmtu6 = s.host.has_pmtu6
+  path_mtu_entries_eq : h'.path_mtu_entries = s.host.path_mtu_entries
+  payload_max_eq : h'.payload_max = s.host.payload_max
+  config_eq : h'.config = s.host.config
+  redir_eq : redirOf h' = redirOf s.host
+  icmp_count_eq : h'.icmp.count = s.host.icmp.count
+  icmp_len_le : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
+  owe_size : ∀ f ∈ owe, f.bytes.length ≤ 28 + data.length
+  inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with owed := q.owed ++ owe }
+  outcome :
+    (owe = [] ∧ (c.mtu.val < 28 + data.length ∨
+      Host.next_hop4_for_at (ipMem R MB) s.host from_ to_ 0#u8 s.host.now = ok none ∨
+      s.host.icmp.len.val = s.host.icmp.count.val)) ∨
+    (∃ nh f out, owe = [f] ∧ hop = some nh ∧
+      f.nextHop = natBytes 4 nh.val ∧ f.bytes.length = 28 + data.length ∧ f.tos = 0 ∧
+      Carries4 out f ∧ Ipv4Whole out ∧
+      out.header.tos.toNat = 0 ∧ out.header.ttl.toNat = c.hop_limit.val ∧
+      out.header.protocol.toNat = 1 ∧ out.header.src = from_.bv ∧ out.header.dst = to_.bv ∧
+      Icmp4Encodes meaning out.payload ∧ out.header.ihl.toNat = 5 ∧
+      out.header.totalLength.toNat = 28 + data.length)
+
 /-- Postcondition of `v4.send` on `IpNativeRoutedInv`, carrying exact
 `OrderedRoute4Match` and `hop4WithStatic` for the queued reply frame. -/
 structure NativeV4IcmpSendRoutedPost
@@ -66,9 +104,9 @@ structure NativeV4IcmpSendRoutedPost
       Icmp4Encodes meaning out.payload ∧ out.header.ihl.toNat = 5 ∧
       out.header.totalLength.toNat = 28 + data.length)
 
-/-- Exact native IPv4 ICMP transmit path (`v4.send`) over `IpNativeRoutedInv`
+/-- Native IPv4 ICMP transmit path (`v4.send`) from any source, over `IpNativeRoutedInv`
 for Echo Reply, Destination Unreachable, and Time Exceeded. -/
-theorem native_v4_icmp_send_routed
+theorem native_v4_icmp_send_hop
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
@@ -87,8 +125,9 @@ theorem native_v4_icmp_send_routed
             v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
       | _ => True)
     (hfit_u32 : 28 + data.length ≤ Usize.max)
-    (own : OwnSource4 (ipMem R MB) s.host from_) :
-    ∃ h' owe, NativeV4IcmpSendRoutedPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data meaning h' owe := by
+    {hop : Option U32}
+    (hnh_at : Host.next_hop4_for_at (ipMem R MB) s.host from_ to_ 0#u8 s.host.now = ok hop) :
+    ∃ h' owe, NativeV4IcmpSendHopPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data meaning hop h' owe := by
   obtain ⟨_, hmtu_hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   have hcfg := hinv.cfgEq
   have hhdr4 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
@@ -116,14 +155,13 @@ theorem native_v4_icmp_send_routed
       outcome := Or.inl ⟨rfl, Or.inl hbig⟩ }⟩
   · have hle_mtu : 28 + data.length ≤ c.mtu.val := by rw [hcfg] at hgt_mtu; scalar_tac
     have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
-    obtain ⟨sel, _, hord, hnh_at⟩ := ipNativeRouted_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now own
     have hnh : Host.next_hop4_for (ipMem R MB) s.host from_ to_ 0#u8 =
-        ok ((hop4WithStatic c e4 (redirOf s.host) sel from_ to_ 0#u8).map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
+        ok (hop.map fun gateway => .V4 (core.num.U32.to_be_bytes gateway)) := by
       unfold Host.next_hop4_for; rw [hnh_at, bind_ok]
-      cases hop4WithStatic c e4 (redirOf s.host) sel from_ to_ 0#u8 with
+      cases hop with
       | none => rfl
       | some nh => simp only [Option.map_some, (addrOf_v4 nh).1, bind_ok]
-    cases hhop : hop4WithStatic c e4 (redirOf s.host) sel from_ to_ 0#u8 with
+    cases hhop : hop with
     | none =>
       refine ⟨s.host, [], {
         run := by
@@ -312,7 +350,7 @@ theorem native_v4_icmp_send_routed
           icmp_len_le := by show icmp'.len.val ≤ s.host.icmp.len.val + 1; omega
           owe_size := fun g hg => by simp only [List.mem_singleton] at hg; subst hg; omega
           inv := hinv'
-          outcome := Or.inr ⟨sel, nh, f, dg, rfl, hord, hhop, rfl, hf_len, rfl,
+          outcome := Or.inr ⟨nh, f, dg, rfl, rfl, rfl, hf_len, rfl,
             ⟨hwr4.encodes, hwr4.tos_eq.symm⟩, ⟨hwr4.offset_zero, hwr4.mf_clear⟩,
             hwr4.tos_eq, hwr4.ttl_eq, hwr4.protocol_eq,
             BitVec.eq_of_toNat_eq hwr4.src_eq, BitVec.eq_of_toNat_eq hwr4.dst_eq, hx_eq,
@@ -338,6 +376,35 @@ theorem native_v4_icmp_send_routed
         refine step_bindS4 (by rw [hcfg]; unfold v4.ICMP; exact hw4) ?_
         refine Eq.trans (ite_eq_left_iff.mpr (fun h => absurd rfl h)) ?_
         exact step_bindS4 hpush rfl
+
+/-- Exact native IPv4 ICMP transmit path (`v4.send`) over `IpNativeRoutedInv`
+for Echo Reply, Destination Unreachable, and Time Exceeded. -/
+theorem native_v4_icmp_send_routed
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
+    {s : StackDriven.IpState R MB} {q : Whole.State}
+    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
+    (from_ to_ : U32) (msg : fictionet_proto_ip.icmp.Message) (data : Slice U8)
+    (meaning : Icmp4Message)
+    (message : match msg with
+      | .V4EchoReply e => meaning = .echoReply 0 e.identifier.bv e.sequence.bv (wire data.val)
+      | .V4DestinationUnreachable code .Unused => (code.val = 2 ∨ code.val = 3) ∧
+          meaning = .destinationUnreachable code.bv none (wire data.val)
+      | .V4TimeExceeded code => code.val = 1 ∧ meaning = .timeExceeded code.bv (wire data.val)
+      | _ => False)
+    (hquote_ok : match msg with
+      | .V4DestinationUnreachable _ _ | .V4TimeExceeded _ =>
+          (wire data.val).length ≥ 20 ∧ v4Version (wire data.val) = 4 ∧
+            v4Ihl (wire data.val) ≥ 5 ∧ (wire data.val).length ≥ v4HeaderLen (wire data.val)
+      | _ => True)
+    (hfit_u32 : 28 + data.length ≤ Usize.max)
+    (own : OwnSource4 (ipMem R MB) s.host from_) :
+    ∃ h' owe, NativeV4IcmpSendRoutedPost c e4 e6 r4 r6 g4 g6 s q from_ to_ msg data meaning h' owe := by
+  obtain ⟨sel, _, ordered, routed⟩ := ipNativeRouted_next_hop4_at_ordered_lookup hinv from_ to_ 0#u8 s.host.now own
+  obtain ⟨h', owe, sent⟩ := native_v4_icmp_send_hop hinv from_ to_ msg data meaning message hquote_ok hfit_u32 routed
+  refine ⟨h', owe, { sent with outcome := sent.outcome.imp_right ?_ }⟩
+  rintro ⟨nh, f, out, one, next, rest⟩
+  exact ⟨sel, nh, f, out, one, ordered, next, rest⟩
 
 end RoutedLiftSend4
 

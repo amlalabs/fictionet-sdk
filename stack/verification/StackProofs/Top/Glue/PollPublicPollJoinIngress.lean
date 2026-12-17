@@ -33,7 +33,7 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
         obtain ⟨bare, ether, _⟩ := medium_of_isIpMediumBool read
         exact ⟨bare, ether⟩]
       exact delivered
-    have one := (laws.frame (before := ⟨s, d, ss⟩) taken native released m at_ synced).weaken (fun _ h => h)
+    have one := (laws.frame (before := ⟨s, d, ss⟩) taken native released m at_ synced).first.weaken (fun _ h => h)
       (e' := fun next => next.base = m.base ∧ PublicSynced p ⟨{ s with stack }, d₂, ss₁⟩ next)
       fun _ base _ h => ⟨base, h⟩
     refine one.then (fun next at_ h => ih (fun plain => by rw [h.1]; exact medium plain) at_ h.2) ?_

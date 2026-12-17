@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
-import StackProofs.Top.Glue.PollPublicPollJoinAnyIp
+import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerIp
+import StackProofs.Top.Glue.PollPublicPollJoinStackLowerSent
 import StackProofs.Top.Glue.PollPublicPollJoinStackLowerLimit
 import StackProofs.Top.Glue.PollLinkDeviceFramesLower
 import StackProofs.Top.Glue.PollAdmittedClockNativeConcrete
@@ -70,7 +71,7 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
     rcases at_.lower.lower with staged | aligned
     · exact coldWildcardStaged_lower_step_device_transmit staged ready free
     · exact coldWildcardMany_lower_step_device_transmit aligned ready free
-  obtain ⟨ie', ip, point, goesOn, owed⟩ := crossed.ip_went spec ⟨at_.lower.lower.ip, m.owed, .refl _, at_.lower.owed⟩
+  obtain ⟨ie', ⟨ip, point, goesOn, owed⟩, outputs⟩ := crossed.ip_went spec ⟨at_.lower.lower.ip, m.owed, .refl _, at_.lower.owed⟩
     (at_.lower.lower.elim (·.clock) (·.clock))
   have written := returned.stack
   have clock : stack.last_now = before.ifaceState.stack.last_now := by
@@ -93,14 +94,17 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       ready := ⟨returned.ready.linkDue, returned.ready.linkClock, returned.ready.ipClock⟩
       sources := at_.lower.sources.of_cache_eq sources addresses
       anyIpCopied := (congrArg (fun lists => (addressListsOf lists).any_ip) addresses).trans
-        (at_.lower.anyIpCopied.trans (at_.lower.any_ip_off.trans (ipNativeUnified_any_ip_off ip).symm))
+        (at_.lower.anyIpCopied.trans (lower_step_keeps_installed_routes run).anyIp.symm)
       medium
       marked := by rw [gen]; exact at_.lower.marked
       maxTime := by rw [clock]; exact at_.lower.maxTime
       timeRead := by rw [clock]; exact at_.lower.timeRead
       installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
       owed }
-    crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit trivial
+    crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
+    (fun sent read => by
+      change ipOwedOutputs (m.ipLog ++ ie') = _
+      rw [ipOwedOutputs_append, outputs, crossed.sent ready read])
 
 #print axioms ColdWildcardLowerCrossed.alone
 #print axioms ColdWildcardLowerCrossed.device_frames

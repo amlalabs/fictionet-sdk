@@ -48,7 +48,7 @@ private theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now 
     {m : PublicModel p} (at_ : PublicPollAt p start m) (synced : PublicSynced p start m) :
     PublicSent p now start (mid.withSockets after) m (PublicSynced p (mid.withSockets after)) :=
   PublicSent.then (public_egress_loop_ran laws medium loop at_ synced) fun _ _ at_ synced =>
-    .quiet (laws.sweep sweep _ at_ synced)
+    .quiet (laws.sweep sweep _ at_ synced).first
 
 theorem PublicCall.poll_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
@@ -92,8 +92,8 @@ theorem PublicCall.pollEgress_joins {before : p.State} {model : PublicModel p} (
           synced_
     | @acquiring _ _ _ _ _ _ first pulled _ _ _ test sync refresh pull prepare =>
       exact ((((clocked.then fun _ at_ _ => public_sync_ran laws (state := before.withIface cfg) test sync at_).then
-        fun _ at_ synced_ => laws.bootstrapRead (before := (before.withIface cfg).withSockets synced) refresh _ at_
-          synced_).then fun _ at_ synced_ => public_pull_phase_ran laws
+        fun _ at_ synced_ => (laws.bootstrapRead (before := (before.withIface cfg).withSockets synced) refresh _ at_
+          synced_).first).then fun _ at_ synced_ => public_pull_phase_ran laws
             (state := (before.withIface cfg).withSockets first) pull at_ synced_).then fun _ at_ _ =>
               public_prepare_ran laws (state := ⟨iface, before.dev, pulled⟩) prepare at_)
   have sent {m : PublicModel p} (at_ : PublicPollAt p entry m) (synced : PublicSynced p entry m) :=
@@ -108,7 +108,7 @@ theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel
     (ran : iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok next) :
     (PublicCall.pollMaintenance (p := p) (before := before) timestamp next ran :
       PublicCall p before (before.withIface next)).Steps model :=
-  PublicPollRan.steps reached ((laws.maintenance ran model reached).weaken (fun _ h => h.1) fun _ _ _ h => h)
+  PublicPollRan.steps reached ((laws.maintenance ran model reached).weaken (fun _ h => h.1) fun _ _ _ _ => trivial)
 
 theorem PublicCall.syncSockets_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
     {next : p.Sockets}

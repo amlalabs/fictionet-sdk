@@ -38,14 +38,15 @@ private theorem v4_handle_redirect_keeps_installed_routes {R MB : Usize}
   have hEq : v4.handle_redirect (ipMem R MB) h sender msg =
       Std.bind (v4.handle_redirect (ipMem R MB) h sender msg)
         (fun r => ok { r with
-          routes4 := h.routes4, routes4_len := h.routes4_len,
+          config := h.config, routes4 := h.routes4, routes4_len := h.routes4_len,
           routes6 := h.routes6, routes6_len := h.routes6_len,
           route_limits := h.route_limits }) := by
     unfold v4.handle_redirect
     frame_steps
   rw [hr, Std.bind_ok, ok.injEq] at hEq
   exact ⟨congrArg (·.routes4) hEq, congrArg (·.routes4_len) hEq,
-    congrArg (·.routes6) hEq, congrArg (·.routes6_len) hEq, congrArg (·.route_limits) hEq⟩
+    congrArg (·.routes6) hEq, congrArg (·.routes6_len) hEq, congrArg (·.route_limits) hEq,
+    congrArg (·.config.any_ip) hEq⟩
 
 private theorem v6_echo_keeps_installed_routes {R MB : Usize}
     {h h' : StackIpHost R MB} {pkt : fictionet_proto_ip.ipv6.Packet}

@@ -20,20 +20,16 @@ theorem public_pull_phase_law {p : PublicProfile} (spec : PublicIpSpec p) : Publ
   intro before quiet next set run m at_ synced
   obtain ⟨drained, copied, heard, pulled, changed, calls⟩ := pull_phase_calls run
   obtain rfl := calls.returned
-  have quietly : ∀ {a b c : p.State}, PublicSyncedStep p a b → PublicSyncedStep p b c → PublicSyncedStep p a c :=
-    fun first second m at_ synced => (first m at_ synced).then (fun m' there synced => second m' there synced)
-      fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw [x, y]; rfl, e.trans d⟩
   have notices := public_notices_ran spec (before := before) calls.notices
   have reports := public_reports_ran (before := ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
     calls.reports
   have copy := public_copy_ran (before := ⟨{ before.ifaceState with stack := drained }, before.dev, pulled⟩) calls.copy
-  refine quietly notices (quietly reports (quietly copy ?_)) m at_ synced
+  refine PublicSyncedStep.then .trans notices (.then .trans reports.sent (.then .trans copy.sent ?_)) m at_ synced
   cases calls.sync with
-  | same | current => exact fun _ at_ synced => .still at_ synced
+  | same | current => exact fun _ at_ synced => .still at_ ⟨synced, rfl⟩
   | synced _ sync =>
-    exact fun m at_ _ =>
-      (public_slow_sync_law p (before := ⟨{ before.ifaceState with stack := copied }, before.dev, pulled⟩) sync m at_).weaken
-        (fun _ h => h) fun _ _ _ h => h.1
+    exact (show PublicSyncedStep p PublicBookStill _ _ from fun m at_ _ =>
+      public_slow_sync_law p (before := ⟨{ before.ifaceState with stack := copied }, before.dev, pulled⟩) sync m at_).sent
 
 #print axioms public_pull_phase_law
 

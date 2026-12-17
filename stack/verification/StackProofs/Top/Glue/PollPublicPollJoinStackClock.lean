@@ -52,10 +52,10 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     · rw [stack]; exact at_.lower.medium
     · rw [stack]; exact at_.lower.marked
     · rw [cx]; exact at_.lower.deviceMtu
-    · exact at_.lower.installed.of_same (by rw [stack]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩)
+    · exact at_.lower.installed.of_same (by rw [stack]; exact .refl _)
     · rw [stack]; exact at_.lower.owed
   exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack])
-    ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩ trivial
+    ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩ rfl
 
 #print axioms public_clock_law
 

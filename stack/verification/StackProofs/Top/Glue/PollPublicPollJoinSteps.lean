@@ -1,4 +1,5 @@
-import StackProofs.Top.Glue.PollPublicPollJoinState
+import StackProofs.Top.Glue.PollPublicPollJoinKept
+import StackProofs.Top.Glue.PollPublicPollJoinLowerSent
 import StackProofs.Top.Glue.PollPublicRun
 
 /-! # The laws of the native calls inside a poll
@@ -16,25 +17,26 @@ namespace StackGlue.Poll
 
 variable (p : PublicProfile)
 
-/-- A native call on the stack or the sockets that takes no device. -/
-abbrev PublicQuietStep (before after : p.State) : Prop :=
-  ∀ m, PublicPollAt p before m → PublicPollRan p before after m (PublicNoDevice before after)
+/-- A native call on the stack or the sockets that takes no device. `kept` is what it leaves of
+the messages IP owes: the book where it was, or at least nothing sent. -/
+abbrev PublicQuietStep (kept : PublicModel p → PublicModel p → Prop) (before after : p.State) : Prop :=
+  ∀ m, PublicPollAt p before m → PublicPollRan p before after m (PublicNoDevice before after) (kept m)
 
 /-- The same once TCP has the device MTU. It stays so. -/
-abbrev PublicSyncedStep (before after : p.State) : Prop :=
+abbrev PublicSyncedStep (kept : PublicModel p → PublicModel p → Prop) (before after : p.State) : Prop :=
   ∀ m, PublicPollAt p before m → PublicSynced p before m →
-    PublicPollRan p before after m (PublicNoDevice before after) (PublicSynced p after)
+    PublicPollRan p before after m (PublicNoDevice before after) fun next => PublicSynced p after next ∧ kept m next
 
 /-! Before egress -/
 
 def PublicClockLaw : Prop := ∀ {before : p.State} {timestamp eff : time.Instant} {timed : p.Iface},
   iface.InterfaceOf.advance_time before.ifaceState timestamp = ok (eff, timed) →
-    PublicQuietStep p before (before.withIface timed)
+    PublicQuietStep p PublicBookStill before (before.withIface timed)
 
 /-- The configure an interface owes, at the state the clock step left. -/
 def PublicRoutesLaw : Prop := ∀ {before : p.State} {next : p.Iface},
   before.ifaceState.changed = true → iface.InterfaceOf.routes_due before.ifaceState = ok next →
-    PublicQuietStep p before (before.withIface next)
+    PublicQuietStep p PublicSentStill before (before.withIface next)
 
 /-- It gives TCP the device MTU, and calls IP not at all. -/
 def PublicSlowSyncLaw : Prop := ∀ {before : p.State} {next : p.Sockets},
@@ -45,11 +47,11 @@ def PublicSlowSyncLaw : Prop := ∀ {before : p.State} {next : p.Sockets},
 
 def PublicBootstrapReadLaw : Prop := ∀ {before : p.State} {active : Bool} {next : p.Sockets},
   sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp before.sockets = ok (active, next) →
-    PublicSyncedStep p before (before.withSockets next)
+    PublicSyncedStep p PublicBookStill before (before.withSockets next)
 
 def PublicAcquiringLaw : Prop := ∀ {before : p.State} {active : Bool} {next : Stack p.R p.MB},
   Stack.set_acquiring4 before.ifaceState.stack active = ok next →
-    PublicSyncedStep p before (before.withStack next)
+    PublicSyncedStep p PublicSentStill before (before.withStack next)
 
 /-- One frame the device gave, delivered and released. A frame past the receive limit
 is shown as such and no layer reads it. On Ethernet it still moves Link's clock. -/
@@ -61,22 +63,25 @@ def PublicFrameLaw : Prop := ∀ {before : p.State} {now : time.Instant} {frame 
   ∀ m, PublicPollAt p before m → PublicSynced p before m →
     PublicPollRan p before ⟨{ before.ifaceState with stack }, released, set⟩ m
       (fun events => events = [.received frame])
-      (PublicSynced p ⟨{ before.ifaceState with stack }, released, set⟩)
+      (fun next => PublicSynced p ⟨{ before.ifaceState with stack }, released, set⟩ next ∧ PublicSentStill m next)
 
 /-- The notices Link owes, the reports both transports owe, and IP's addresses. -/
 def PublicPullPhaseLaw : Prop := ∀ {before : p.State} {quiet : Bool} {next : p.Iface} {set : p.Sockets},
   iface.InterfaceOf.pull_phase p.tcp p.udp before.ifaceState before.sockets = ok (quiet, next, set) →
-    PublicSyncedStep p before ⟨next, before.dev, set⟩
+    PublicSyncedStep p PublicSentStill before ⟨next, before.dev, set⟩
 
 /-! Egress -/
 
-/-- A frame IP or Link owed, or why none went. It asks nothing of the route cache. -/
+/-- A frame IP or Link owed, or why none went. It asks nothing of the route cache. The messages
+IP sends in it are those `lowerStepSent` reads off the native step. -/
 def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : time.Instant} {went : iface.Went}
   {stack : Stack p.R p.MB} {dev : p.D},
   iface.egress.InterfaceOf.lower_step p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) →
   ∀ m, PublicPollAt p before m →
     PublicPollRan p before ⟨{ before.ifaceState with stack }, dev, before.sockets⟩ m
       (PublicDeviceSent p now before ⟨{ before.ifaceState with stack }, dev, before.sockets⟩)
+      (fun next => ∀ sent, lowerStepSent p.driver now before.ifaceState.stack before.dev = ok sent →
+        ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ++ sent)
 
 /-- A drain that goes on leaves the route cache and Link at the clock of the stack. It
 starts with clocks that are not past it. -/
@@ -90,7 +95,7 @@ def PublicDrainReadyLaw : Prop := ∀ {before : p.State} {now : time.Instant} {s
 def PublicTransportStep (now : time.Instant) (before after : p.State) : Prop :=
   ∀ m, PublicPollAt p before m → PublicSynced p before m → PublicTurnReady p before m →
     PublicPollRan p before after m (PublicDeviceSent p now before after)
-      (fun next => PublicSynced p after next ∧ PublicTurnReady p after next)
+      (fun next => (PublicSynced p after next ∧ PublicTurnReady p after next) ∧ PublicSentStill m next)
 
 def PublicTcpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant} {went : iface.Went} {isIp : Bool},
   isIp = isIpMediumBool before.ifaceState.stack.link.medium →
@@ -105,21 +110,58 @@ def PublicUdpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant}
 /-- UDP's reports at the clock of the stack, whatever it owes. -/
 def PublicUdpPullLaw : Prop := ∀ {before : p.State} {next : p.UdpTable},
   sockets.udp.UdpSockets.pull_all p.udp before.sockets.udp before.ifaceState.stack.last_now = ok next →
-    PublicSyncedStep p before (before.withUdp next)
+    PublicSyncedStep p PublicBookStill before (before.withUdp next)
 
 def PublicSweepLaw : Prop := ∀ {before : p.State} {swept : Bool} {next : p.Sockets},
   sockets.upper.SocketSet.finish_egress_poll p.tcp p.udp before.sockets = ok (swept, next) →
-    PublicSyncedStep p before (before.withSockets next)
+    PublicSyncedStep p PublicBookStill before (before.withSockets next)
 
 /-- `poll_ingress_single` settles both tables at its end. -/
 def PublicFinishPollLaw : Prop := ∀ {before : p.State} {tick : U64} {swept : Bool} {next : p.Sockets},
   sockets.upper.SocketSet.finish_poll p.tcp p.udp before.sockets tick = ok (swept, next) →
-    PublicSyncedStep p before (before.withSockets next)
+    PublicSyncedStep p PublicBookStill before (before.withSockets next)
 
 /-- The stack's timers alone: what Link hands up goes to no transport. -/
 def PublicMaintenanceLaw : Prop := ∀ {before : p.State} {timestamp : time.Instant} {next : p.Iface},
   iface.InterfaceOf.poll_maintenance before.ifaceState timestamp = ok next →
-    PublicQuietStep p before (before.withIface next)
+    PublicQuietStep p PublicSentStill before (before.withIface next)
+
+theorem PublicQuietStep.sent {p : PublicProfile} {a b : p.State} (step : PublicQuietStep p PublicBookStill a b) :
+    PublicQuietStep p PublicSentStill a b := fun m at_ =>
+  let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, still⟩ := step m at_
+  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, still.sent at_ there⟩
+
+theorem PublicSyncedStep.sent {p : PublicProfile} {a b : p.State} (step : PublicSyncedStep p PublicBookStill a b) :
+    PublicSyncedStep p PublicSentStill a b := fun m at_ synced =>
+  let ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, done, still⟩ := step m at_ synced
+  ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, done, still.sent at_ there⟩
+
+/-- Two quiet steps, one after the other. -/
+theorem PublicQuietStep.then {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop}
+    (trans : ∀ {x y z}, kept x y → kept y z → kept x z) {a b c : p.State} (first : PublicQuietStep p kept a b)
+    (second : PublicQuietStep p kept b c) : PublicQuietStep p kept a c := fun m at_ => by
+  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, there, still₁⟩ := first m at_
+  refine PublicPollRan.then (d₁ := PublicNoDevice a b) (d₂ := PublicNoDevice b c) (e₁ := fun next => next = mid) ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁,
+    over₁, limit₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw [x, y]; rfl, e.trans d⟩
+  subst same
+  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, still⟩ := second m' at'
+  exact ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, trans still₁ still⟩
+
+theorem PublicSyncedStep.then {p : PublicProfile} {kept : PublicModel p → PublicModel p → Prop}
+    (trans : ∀ {x y z}, kept x y → kept y z → kept x z) {a b c : p.State} (first : PublicSyncedStep p kept a b)
+    (second : PublicSyncedStep p kept b c) : PublicSyncedStep p kept a c := fun m at_ synced => by
+  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, there, done, still₁⟩ := first m at_ synced
+  refine PublicPollRan.then (d₁ := PublicNoDevice a b) (d₂ := PublicNoDevice b c) (e₁ := fun next => next = mid) ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁,
+    over₁, limit₁, there, rfl⟩ (fun m' at' same => ?_) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw [x, y]; rfl, e.trans d⟩
+  subst same
+  obtain ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, done, still⟩ := second m' at' done
+  exact ⟨next, seen, follows, dev, frames, bypass, read, over, limit, there, done, trans still₁ still⟩
+
+theorem PublicBookStill.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicBookStill x y)
+    (b : PublicBookStill y z) : PublicBookStill x z := Eq.trans b a
+
+theorem PublicSentStill.trans {p : PublicProfile} {x y z : PublicModel p} (a : PublicSentStill x y)
+    (b : PublicSentStill y z) : PublicSentStill x z := Eq.trans b a
 
 /-- Every law the five calls need. -/
 structure PublicPollStepLaws : Prop where

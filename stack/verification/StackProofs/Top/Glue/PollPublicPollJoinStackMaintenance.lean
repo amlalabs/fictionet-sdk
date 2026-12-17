@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollPublicPollJoinAnyIp
+import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinStackClock
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollPublicPollJoinStackLimit
@@ -66,7 +66,7 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     {none_ : NoTransports}
     (run : Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper before.ifaceState.stack () =
       ok (changed, after, none_)) :
-    PublicQuietStep p before (before.withStack after) := by
+    PublicQuietStep p PublicSentStill before (before.withStack after) := by
   intro m at_
   have routes := stack_poll_maintenance_now_keeps_installed_routes _ run
   unfold Stack.poll_maintenance_now at run
@@ -140,14 +140,15 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     | true => rw [stack_copied_any_ip (copied rfl), sameIp]
     | false =>
       have addresses : lower.addresses = before.ifaceState.stack.addresses := by cases pulled <;> rfl
-      rw [kept rfl, addresses, at_.lower.anyIpCopied, at_.lower.any_ip_off, ← sameIp]
-      exact (ipNativeUnified_any_ip_off reached.ip).symm
+      refine (congrArg (fun s : Stack p.R p.MB => (addressListsOf s.addresses).any_ip) (kept rfl)).trans ?_
+      rw [addresses]; exact at_.lower.anyIpCopied.trans routes.anyIp.symm
   have lower' : PublicLowerReached p { before.ifaceState with stack := after }
       (m.lowerWent m.applied target le (maintenanceLinkEvents taken) ie ihe point) :=
     ⟨reached, ready, sources', anyIpCopied,
       medium.trans at_.lower.medium, marked, at_.lower.deviceMtu, maxTime,
       timeRead, at_.lower.installed.of_same routes, owed⟩
-  exact .lower_alone goesOn at_ lower' events.alone frames (syncLimit.trans pullLimit) trivial
+  exact .lower_alone goesOn at_ lower' events.alone frames (syncLimit.trans pullLimit)
+    (by unfold PublicSentStill; exact (ipOwedOutputs_append _ _).trans (by rw [silent, List.append_nil]))
 
 #print axioms MaintenanceIpEvents.alone
 #print axioms public_maintenance_pull_ran

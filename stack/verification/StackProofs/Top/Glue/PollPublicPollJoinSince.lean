@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollCursorFreshBundle
 import StackProofs.Top.Glue.PollNetTraceUdpEnds
+import StackProofs.Top.Glue.PollPublicPollJoinStill
 
 /-! # The joined layers from the state where a native step began
 
@@ -144,6 +145,10 @@ def PublicIpRel (m : PublicModel p) (ip : StackDriven.IpState p.R p.MB) (l : Lis
   IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart ip l h ∧
     PublicOwedOutputs m ip l
 
+/-- The same, where the log has sent no owed message since `m`. -/
+abbrev PublicIpKept (m : PublicModel p) : StackDriven.IpState p.R p.MB → List IpNativeRoutedEv → List IpEv → Prop :=
+  IpOwedSent (PublicIpRel m) (ipOwedOutputs m.ipLog)
+
 /-- The UDP host `u` went on from `m.udp`, and `h` passed since. `next` is its history now,
 `log` and `ends` are what was added. The rows may be in use or not. Each accepted datagram
 keeps its number, and `owing` is the one whose report the native slot alone holds. -/
@@ -202,7 +207,8 @@ def PublicUdpLawfulSince (p : PublicProfile) : Prop := ∀ m : PublicModel p,
     ∀ {u h}, PublicUdpOn m u h → PublicUdpOn m { u with too_big := none } h
 
 /-- The four layers of the joined state `s`, from the model `m` where the step began,
-with what passed between them since. `clock` is what the step has of IP's clock and
+with what passed between them since. No step that joins the transports calls IP's `prepare`, so IP is
+the one with no packet of its own, and its log sends no owed message. `clock` is what the step has of IP's clock and
 route cache: the ceiling for an arrival or a lower step, the fresh cache for a turn. `H` is
 what passed below Link and above TCP and UDP. -/
 def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB → Prop)
@@ -215,11 +221,11 @@ def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB 
       fictionet_interface_datagrams_with_ports.RecvError fictionet_interface_frames.Device
       fictionet_interface_frames.Device TcpLayerTopJoin.TcpSettleCall TcpLayerTopJoin.TcpSettleAnswer
       PublicUdpQuestion PublicUdpAnswer fictionet_interface_datagrams.SendRefusal)) : Prop :=
-  ChainInv (networkTakes p.R p.MB)
+  ChainInv (networkStill p.R p.MB)
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipTakes p.R p.MB) (LayerSince m.base.link.Rel₁ m.linkLog m.linkEvents)
-        (fun ip h => LayerSince (PublicIpRel m) m.ipLog m.ipEvents ip h ∧ clock ip)))
+      (ChainInv linkTakes (ipStill p.R p.MB) (LayerSince m.base.link.Rel₁ m.linkLog m.linkEvents)
+        (fun ip h => LayerSince (PublicIpKept m) m.ipLog m.ipEvents ip h ∧ clock ip)))
     (PairInv ipUpRouted
       (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)

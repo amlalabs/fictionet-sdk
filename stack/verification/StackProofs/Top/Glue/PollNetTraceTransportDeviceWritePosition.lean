@@ -292,7 +292,7 @@ private def StepPassed (m : PublicModel p) (T : U64) (turn : layer.Turn) (unit :
     (first : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O)
     (second : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr) : Prop :=
   ∃ L U tcp udp, Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipTakes p.R p.MB) (PublicLinkSince m) (PublicIpTurn m T)) lower L ∧
+      (ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m) (PublicIpTurn m T)) lower L ∧
     PublicTcpSince m first tcp ∧ PublicUdpOn m second udp ∧
     Merge (Bl := PollIpUp) ipUpRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL U tcp udp ∧
     LinkedRecords L U ∧ came L = [] ∧ framesOf L = frames ∧ writtenUnitsDown U = unit.toList ∧
@@ -319,7 +319,7 @@ private theorem passed_ran {before after : p.State} {m : PublicModel p} {T : U64
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents ∧
       PublicTurnUnit turn went calls m next unit := by
   obtain ⟨_, pairCrossed, tcp, udp, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩,
-    ⟨⟨ipLog, ipRel, owed, goesOn, owedAt⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
+    ⟨⟨ipLog, ⟨ipRel, owed, goesOn, owedAt⟩, sentNone⟩, _⟩, inner, _, cameLink, downLink, upIp, aboveIp, held, _⟩, rfl⟩,
     ⟨tcpLog, tcpRel⟩, udpSince, merged, outer, cameNet, framesNet, units, tcpUnits, udpUnits⟩ := passed
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
     logged, st, aligned⟩ := udpSince
@@ -394,11 +394,11 @@ private theorem step_start {state : p.State} {m : PublicModel p} (at_ : PublicPo
     (synced : PublicSynced p state m) (ready : PublicTurnReady p state m) {T : U64}
     (clock : IpEgressClockReadyAt T state.ifaceState.stack.ip) (control : Control) :
     Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipTakes p.R p.MB) (PublicLinkSince m) (PublicIpTurn m T))
+      (ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m) (PublicIpTurn m T))
       (publicView state control).lower [] ∧
     PublicTcpSince m state.sockets.tcp.host [] ∧ PublicUdpOn m state.sockets.udp.udp [] := by
   refine ⟨⟨[], ⟨[], [], ⟨[], by rw [List.append_nil, List.append_nil]; exact ready.2.link⟩,
-    ⟨⟨[], by simpa [PublicIpRel] using ⟨ready.2.ip, m.owed, .refl _, at_.lower.owed⟩⟩, clock⟩, Linked.nil, rfl,
+    ⟨⟨[], by simpa [IpOwedSent, PublicIpRel] using ⟨ready.2.ip, m.owed, .refl _, at_.lower.owed⟩⟩, clock⟩, Linked.nil, rfl,
     rfl, rfl, rfl, rfl, .inl rfl, KeepsDeferrals.nil⟩, rfl⟩, ⟨[], ?_⟩, at_.udpSince⟩
   have live := at_.tcp
   unfold PublicTcpReached at live
@@ -500,7 +500,7 @@ private theorem none_passed {m : PublicModel p} {T : U64} {turn : layer.Turn} {l
     {upper : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {L U}
     (numbers : upper.first_number = fictionet_layer_tcp.PROTOCOL ∧ upper.second_number = fictionet_layer_udp.PROTOCOL)
     (below : Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipTakes p.R p.MB) (PublicLinkSince m) (PublicIpTurn m T)) lower L)
+      (ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m) (PublicIpTurn m T)) lower L)
     (above : PairInv ipUpRouted (PublicTcpSince m) (PublicUdpOn m) upper U) (linked : LinkedRecords L U)
     (cameNone : came L = []) (downNone : downs L = []) (units : writtenUnitsDown U = []) :
     StepPassed m T turn none [] lower upper.first upper.second := by
@@ -522,7 +522,7 @@ private theorem unit_passed {m : PublicModel p} {T : U64} {turn : layer.Turn} {l
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {octets bytes : List U8}
     {device : fictionet_interface_frames.Device}
     (below : Unlessoned ipLessonCall ipLessonAnswer
-      (ChainInv linkTakes (ipTakes p.R p.MB) (PublicLinkSince m) (PublicIpTurn m T)) lower
+      (ChainInv linkTakes (ipStill p.R p.MB) (PublicLinkSince m) (PublicIpTurn m T)) lower
       [.above (.unit request octets), .down (.unit device bytes)])
     (tcpLive : PublicTcpSince m first (match turn with | .First => [.down (.unit request octets)] | .Second => []))
     (udpLive : PublicUdpOn m second (match turn with | .First => [] | .Second => [.down (.unit request octets)])) :

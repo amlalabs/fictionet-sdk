@@ -20,7 +20,7 @@ private theorem acquiring_if {state : p.State} {acquiring active : Bool} {next :
       ok next) {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
     PublicQuiet p state (state.withStack next) m (PublicSynced p (state.withStack next)) := by
   cases acquiring with
-  | true => exact laws.acquiring run m at_ synced
+  | true => exact (laws.acquiring run m at_ synced).first
   | false =>
     obtain rfl := Library.ok_inj run
     exact .still at_ synced
@@ -76,11 +76,11 @@ theorem PublicCall.pollIngressSingle_joins {before : p.State} {model : PublicMod
       ((acquiring_if laws (state := ⟨{ ready.ifaceState with stack := delivered }, released, arrived⟩) leave at_
         synced).then fun _ at_ synced => public_pull_phase_ran laws
           (state := ⟨{ ready.ifaceState with stack := cleared }, released, arrived⟩) pull at_ synced).then
-            fun _ at_ synced => laws.finishPoll (before := ⟨final, released, pulled⟩) finish _ at_ synced
+            fun _ at_ synced => (laws.finishPoll (before := ⟨final, released, pulled⟩) finish _ at_ synced).first
     refine PublicPollRan.steps reached (PublicPollRan.then first (d₂ := fun events => events = [.received taken])
       (fun _ at_ synced => PublicPollRan.then
         (laws.frame (before := ⟨{ ready.ifaceState with stack := opened }, ready.dev,
-          { ready.sockets with arrived_changed := false }⟩) receive deliver release _ at_ synced)
+          { ready.sockets with arrived_changed := false }⟩) receive deliver release _ at_ synced).first
         (fun _ at_ synced => later at_ synced) ?_) ?_)
     · rintro _ _ rfl ⟨rfl, _⟩; rfl
     · rintro _ _ ⟨rfl, _⟩ rfl

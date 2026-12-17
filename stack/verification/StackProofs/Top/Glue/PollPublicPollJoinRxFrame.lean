@@ -12,7 +12,7 @@ import StackProofs.Top.Glue.PollUdpSourceCacheIngress
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import StackProofs.Top.Glue.PollEntryPrefixPull
-import StackProofs.Top.Glue.PollPublicPollJoinAnyIp
+import StackProofs.Top.Glue.PollNetTraceSettings
 
 /-! # One received frame as a step of the model
 
@@ -64,7 +64,7 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
 private theorem PublicJoinedSince.at_rest {m : PublicModel p} {clock : StackDriven.IpState p.R p.MB → Prop}
     {state : p.State} {control : Control}
     (link : ∃ es, m.base.link.Rel₁ (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents)
-    (ip : PublicIpRel m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip)
+    (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip)
     (pair : PairInv ipUpRouted
       (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)
@@ -97,19 +97,18 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
     {frame : Slice U8} {stack : Stack p.R p.MB} {set : p.Sockets} {dev : p.D}
     (run : Stack.deliver_frame (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set))
     (limit : stack.link.receive_limit = before.ifaceState.stack.link.receive_limit)
-    (ip : ∃ l h, IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart stack.ip l h)
     (synced : PublicSynced p ⟨{ before.ifaceState with stack }, dev, set⟩ m) :
     PublicStepFrame before ⟨{ before.ifaceState with stack }, dev, set⟩ m := by
   obtain ⟨ready, clock⟩ := deliver_frame_keeps_ready (socketUpper p.tcp p.udp) run at_.lower.ready
   obtain ⟨sources, addresses⟩ := deliver_frame_keeps_udp_source_fields (socketUpper p.tcp p.udp) run
   have table := udpDeliverFrame_aged p.storage.udpLayer p.storage.udpEntries run
-  obtain ⟨_, _, ip⟩ := ip
   exact {
     ready
     sources := at_.lower.sources.of_cache_eq sources addresses
     anyIpCopied := by
       change (addressListsOf stack.addresses).any_ip = stack.ip.host.config.any_ip
-      rw [addresses, ipNativeUnified_any_ip_off ip, ← at_.lower.any_ip_off]; exact at_.lower.anyIpCopied
+      rw [addresses, (deliver_frame_keeps_installed_routes (socketUpper p.tcp p.udp) run).anyIp]
+      exact at_.lower.anyIpCopied
     medium := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.2
     marked := by
       change StackConfigGenMarked stack.config_gen
@@ -145,14 +144,11 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
     have kept : PublicSynced p after m := by
       obtain ⟨_, _, _, ⟨_, _, ⟨_, _, _, top, _⟩, _⟩, _⟩ := reached
       exact top.clock_inv.device_mtu_eq
-    have ip : ∃ l h, IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart stack.ip l h := by
-      obtain ⟨_, _, ⟨_, ⟨_, _, _, ⟨⟨_, ip, _⟩, _⟩, _⟩, _⟩, _⟩ := reached
-      exact ⟨_, _, ip⟩
     exact (PublicJoinedSince.ran (after := after) (shown := [.received frame])
-      (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit ip kept)
+      (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit kept)
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
-        (fun _ h => h) fun _ _ _ h => h.1
+        (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
   · have rested : PublicJoinedSince m (PublicAtMost p before.ifaceState.stack.last_now) (publicView after initControl) [] := by
       obtain ⟨link, from_, rel, ipRel⟩ : ∃ link, PublicLinkFrom m before link ∧
           m.base.link.Rel₁ link m.linkLog m.linkEvents ∧
@@ -167,7 +163,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
         (public_udp_lawful_since p)).unblocked (at_.transports synced initControl)
       obtain rfl := Library.ok_inj (heard.symm.trans
         (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
-      refine PublicJoinedSince.at_rest (over.linkWent at_.lower.medium from_ rel) ipNext ?_ ?_
+      refine PublicJoinedSince.at_rest (over.linkWent at_.lower.medium from_ rel) ⟨ipNext, rfl⟩ ?_ ?_
       · unfold PublicAtMost
         change stack.ip.host.now.val ≤ _
         rw [ip_unblocked_keeps_now over.ip]; exact ceiling
@@ -177,18 +173,15 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
     have kept : PublicSynced p after m := by
       obtain ⟨_, _, _, ⟨_, _, ⟨_, _, _, top, _⟩, _⟩, _⟩ := rested
       exact top.clock_inv.device_mtu_eq
-    have ip : ∃ l h, IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart stack.ip l h := by
-      obtain ⟨_, _, ⟨_, ⟨_, _, _, ⟨⟨_, ip, _⟩, _⟩, _⟩, _⟩, _⟩ := rested
-      exact ⟨_, _, ip⟩
     have limit : stack.link.receive_limit = before.ifaceState.stack.link.receive_limit := by
       rcases over.link with ⟨_, same_⟩ | ⟨_, same_⟩
       · rw [same_]
       · rw [same_]; rfl
     exact (PublicJoinedSince.ran (after := after) (shown := [.overLimit frame]) (H := [])
-      (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit ip kept)
+      (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit kept)
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)
       (by simp [PublicObservation.framesRead]) (by simpa [PublicObservation.framesOverLimit] using long)).weaken
-        (fun _ h => h) fun _ _ _ h => h.1
+        (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
 
 #print axioms public_frame_law
 

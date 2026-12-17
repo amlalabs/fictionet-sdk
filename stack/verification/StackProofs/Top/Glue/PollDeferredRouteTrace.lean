@@ -416,7 +416,7 @@ theorem deferred_accepted_persists_until_install
     by rw [hKeep.2.2.2.1]; exact commit.routes6LenEq,
     by rw [hKeep.liveRoutes4_eq, hKeep.2.1]; exact commit.liveRoutes4Eq,
     by rw [hKeep.liveRoutes6_eq, hKeep.2.2.2.1]; exact commit.liveRoutes6Eq,
-    by rw [hKeep.2.2.2.2]; exact commit.routeLimitsEq⟩
+    by rw [hKeep.2.2.2.2.1]; exact commit.routeLimitsEq⟩
 
 /-- After a refused deferred installation, any subsequent `PollSequence`
 preserves both the unchanged installed route table and the retained requested

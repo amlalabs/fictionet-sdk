@@ -188,7 +188,8 @@ theorem v4_held_routed_release
       refine ⟨{ s with host := h', reasm := r' }, owe, hrel_run h' hmatch, href.inv, href.limit_last, (v4_refused_keeps_redirect href.run).trans rfl,
         (fun h => by rcases h with h | h <;> cases h), fun w hw => ?_⟩
       injection hw with hw; injection hw with hw; subst hw
-      exact ⟨hnow_h', by cases which <;> simpa [href.now_kept] using href.step⟩
+      have plain := href.plain (takenFor4_off (by rw [hinv_t.cfgEq]; exact hinv_t.anyIpOff) _)
+      exact ⟨hnow_h', by cases which <;> simpa [href.now_kept] using plain⟩
 
 #print axioms v4_refused_keeps_redirect
 #print axioms v4_held_routed_held

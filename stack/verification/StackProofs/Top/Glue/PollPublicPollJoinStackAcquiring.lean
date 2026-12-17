@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinIpOwed
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollPullRoutes
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
@@ -42,7 +43,7 @@ theorem public_acquiring_law (p : PublicProfile) : PublicAcquiringLaw p := by
     (by rw [fields]; exact fun family => .refl family _) (.inl (by rw [fields])) (.inl (by rw [fields]; rfl))
     (by rw [fields]) (by rw [fields]) (by rw [fields]) rfl
   refine .lower_alone (owed := point) goesOn (applied := m.applied) (target := m.linkTarget) (le := [])
-    (ie := [.evolved (.normal (.setAcquiring4 mark))]) at_ ?_ alone rfl rfl synced
+    (ie := [.evolved (.normal (.setAcquiring4 mark))]) at_ ?_ alone rfl rfl ⟨synced, (ipOwedOutputs_append _ _).trans (List.append_nil _)⟩
   refine ⟨?_, ready, ⟨at_.lower.sources.1, at_.lower.sources.2, at_.lower.sources.3, at_.lower.sources.4⟩,
     at_.lower.anyIpCopied.trans (by rw [fields]), at_.lower.medium, at_.lower.marked, at_.lower.deviceMtu, at_.lower.maxTime,
     at_.lower.timeRead, at_.lower.installed.of_same routes, owed⟩

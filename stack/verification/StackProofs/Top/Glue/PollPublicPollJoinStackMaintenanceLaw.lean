@@ -12,10 +12,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private theorem quiet_then {p : PublicProfile} {a b c : p.State} (first : PublicQuietStep p a b)
-    (next : PublicQuietStep p b c) : PublicQuietStep p a c := fun m at_ =>
-  (first m at_).then (fun m' there _ => next m' there) fun _ _ ⟨x, d⟩ ⟨y, e⟩ => ⟨by rw [x, y]; rfl, e.trans d⟩
-
 theorem public_maintenance_law (p : PublicProfile) : PublicMaintenanceLaw p := by
   intro before timestamp next run
   unfold iface.InterfaceOf.poll_maintenance at run
@@ -23,13 +19,13 @@ theorem public_maintenance_law (p : PublicProfile) : PublicMaintenanceLaw p := b
   obtain ⟨configured, routes, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, stack, _⟩, pull, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
-  refine quiet_then (public_clock_law p advance) (quiet_then (b := before.withIface configured) ?_
+  refine PublicQuietStep.then .trans (PublicQuietStep.sent (public_clock_law p advance)) (.then .trans (b := before.withIface configured) ?_
     (public_maintenance_pull_ran (before := before.withIface configured) pull))
   split at routes
   · rename_i pending
     exact public_routes_law p (before := before.withIface timed) pending routes
   · cases Library.ok_inj routes
-    exact fun m at_ => .still at_ trivial
+    exact fun m at_ => .still at_ rfl
 
 #print axioms public_maintenance_law
 

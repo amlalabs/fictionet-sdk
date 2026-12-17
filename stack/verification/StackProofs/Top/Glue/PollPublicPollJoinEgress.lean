@@ -68,7 +68,7 @@ private theorem pull_quiet {start : p.State} {tick : U64} {next : p.UdpTable}
       PublicInLoop p isIp (start.withUdp next) next' → e next') :
     PublicSent p now start (start.withUdp next) m e := by
   obtain rfl := Library.ok_inj clock
-  exact .quiet ((laws.udpPull run m at_ here.synced).weaken (fun _ h => h) fun n base at_ synced =>
+  exact .quiet ((laws.udpPull run m at_ here.synced).first.weaken (fun _ h => h) fun n base at_ synced =>
     keeps n base at_ ⟨synced, by rw [base]; exact here.medium⟩)
 
 /-- One native round. It starts ready for a turn, and is ready again when it goes on. -/

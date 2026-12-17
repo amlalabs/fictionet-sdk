@@ -57,16 +57,16 @@ theorem public_slow_sync_law (p : PublicProfile) : PublicSlowSyncLaw p := by
   have mtu : next.tcp.host.device_mtu = m.base.mtu := by
     obtain ⟨_, _, top, _⟩ := id live; exact top.clock_inv.device_mtu_eq
   -- TCP first, then UDP, then the generation of the set.
-  have tcp := at_.tcpStep_alone (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) live
+  have tcp := at_.tcpStep (next := next.tcp) mtu (items := []) (fun _ no => nomatch no) live
   refine tcp.then (fun m₁ at₁ ⟨synced₁, same₁⟩ => ?_) (nothing (b := before.withTcp next.tcp) rfl rfl)
   obtain ⟨history, log, accepted, ends, owing, q, tagged, on⟩ := at₁.udpSince
   obtain ⟨items, above, done⟩ := on.synced (ss := before.sockets) at₁.lower.sourcesValid run
-  refine (at₁.udpStep_alone (next := next.udp) synced₁ above (by simpa using done) ?_ ?_).then (fun m₂ at₂ ⟨synced₂, same₂⟩ => ?_)
+  refine (at₁.udpStep (next := next.udp) synced₁ above (by simpa using done) ?_ ?_).then (fun m₂ at₂ ⟨synced₂, same₂⟩ => ?_)
     (nothing (b := (before.withTcp next.tcp).withUdp next.udp) rfl rfl)
   · exact (udpSyncSlow_aged p.storage.udpLayer run).steady.occupied at₁.udp.carrier.table p.storage.udpLayer.rows
   · exact (udpSyncSlow_aged p.storage.udpLayer run).rooms p.storage.udpEntries at₁.udp.rooms
   · refine ⟨m₂, [], .refl m₂, ⟨rfl, rfl⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here), rfl,
-      at₂.sameTables synced₂ rfl rfl, synced₂, same₂.trans same₁⟩
+      at₂.sameTables synced₂ rfl rfl, synced₂, same₁.trans same₂⟩
 
 #print axioms public_slow_sync_law
 

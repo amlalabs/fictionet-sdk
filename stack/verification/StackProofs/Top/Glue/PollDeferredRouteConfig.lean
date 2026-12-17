@@ -346,7 +346,7 @@ theorem public_poll_deferred_commit_outcome {driver : device.Device D}
       rw [hKeep.liveRoutes6_eq, post.routes6Eq, hKeep.2.2.2.1]
     have hLim : after.ifaceState.stack.ip.host.route_limits =
         before.ifaceState.stack.ip.host.route_limits := by
-      rw [hKeep.2.2.2.2, post.aux.routeLimitsEq, hIpT]
+      rw [hKeep.2.2.2.2.1, post.aux.routeLimitsEq, hIpT]
     left
     exact
       { wasChanged := hChanged

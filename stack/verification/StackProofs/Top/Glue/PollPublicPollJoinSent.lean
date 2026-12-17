@@ -118,9 +118,9 @@ theorem public_turn_sent (laws : PublicPollStepLaws p) {start after : p.State} {
     ran.weaken (fun _ h => h) fun next base _ h => ⟨h.1, h.2, by rw [base]; exact turn.medium⟩
   have folded : EgressTransportLinkDeviceLaws p.driver now p.tcp p.udp isIp (Since p now isIp start m) := {
     tcpStep := fun ran before => reached before fun _ at_ turn =>
-      step turn (laws.tcpStep (after := ⟨_, _, _⟩) (medium at_ turn) ran _ at_ turn.synced turn.ready)
+      step turn (laws.tcpStep (after := ⟨_, _, _⟩) (medium at_ turn) ran _ at_ turn.synced turn.ready).first
     udpStep := fun ran before => reached before fun _ at_ turn =>
-      step turn (laws.udpStep (after := ⟨_, _, _⟩) (medium at_ turn) ran _ at_ turn.synced turn.ready)
+      step turn (laws.udpStep (after := ⟨_, _, _⟩) (medium at_ turn) ran _ at_ turn.synced turn.ready).first
     tcpWake := fun {a wake _} _ _ before => PublicSent.then before fun _ _ at_ turn =>
       .quiet (at_.tcpFacade_ran (next := { a.sockets.tcp with due_at := wake }) rfl
         ⟨turn.synced, turn.ready, turn.medium⟩)
