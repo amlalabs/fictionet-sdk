@@ -21,6 +21,9 @@ ten octets, the right edge 1011.
   window rules. `fin_at_once_is_early`, `fin_after_the_timeout`: the timing
   rules of §3.8.6.1 reject it 3 ms after the window closed, and accept it one
   retransmission timeout after.
+* `fin_before_any_window_is_set`: after a CLOSE in SYN-RECEIVED an ACK of
+  nothing new can offer an edge and set no window. That edge does not bound
+  the FIN.
 -/
 
 namespace TcpProtoSpec.FinWindowWitnesses
@@ -188,5 +191,28 @@ theorem fin_after_the_timeout :
       cases hz'.symm.trans hz
       simp only [hq, List.reverse_nil, hr]
       decide +kernel
+
+/-! ## A FIN before any window is set -/
+
+/-- The peer's <SYN> at 5000 offers two places; our <SYN,ACK> takes the first
+and the FIN of a CLOSE in SYN-RECEIVED the second (§3.10.4). Then a segment
+from before the peer's <SYN> arrives in FIN-WAIT-1: it acknowledges nothing
+new, its window is zero, and its last octet is new to us. -/
+def closedEarly : List Event :=
+  [.received (rx 10 (wire rp lp 5000 0 2 2 mss1460 []) [.mss 1460] 5001),
+   .sent (tx 11 (wire lp rp 1000 5001 18 65535 mss1460 []) [.mss 1460]),
+   .sent (finAlone 12 1001),
+   .received (rx 13 (wire rp lp 4999 1000 16 0 [] [1, 2, 3]) [] 5001)]
+
+/-- The old segment is older than the peer's <SYN>, so it sets no window, but
+it offers the edge 1000. The FIN again at 1001 was inside the window of the
+<SYN> and passes; the edge alone would refuse it. -/
+theorem fin_before_any_window_is_set :
+    peerAckWindow agreed closedEarly = none ∧
+    maxOfferedEdge agreed closedEarly = some 1000 ∧
+    lt32 (finSeqOf (finAlone 1012 1001).seg) 1000 = false ∧
+    adoptedZero agreed closedEarly = false ∧
+    OfferedEdgeOk agreed closedEarly (finAlone 1012 1001).seg := by
+  decide +kernel
 
 end TcpProtoSpec.FinWindowWitnesses
