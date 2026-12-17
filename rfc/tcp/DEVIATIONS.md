@@ -572,6 +572,10 @@ Kinds:
   500 ms) so two endpoints that disagree on sequence or acknowledgment numbers
   cannot answer each other in an unbounded ACK loop while retransmitted data
   and FIN segments still draw immediate feedback.
+  For the empty segment past a closed window Linux paces the same answer: it
+  drops the segment as out of window and answers through `tcp_oow_rate_limited`
+  (6.12, by its source, not run). We still read that segment's ACK field, which
+  Linux does not. Owner's decision 2026-12-16.
 - **Goes away:** no.
 
 ## Octets received in order outlive a reset or a timeout
