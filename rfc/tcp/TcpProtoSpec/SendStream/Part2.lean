@@ -680,7 +680,7 @@ theorem hasIss_stream {V : Nat → UInt8 → Prop} {p : List Event} {s : UInt32}
           simpa using this
         unfold DataWindowOk at hdw
         simp only [hka, Bool.false_eq_true, ↓reduceIte] at hdw
-        have hw := hdw hrst (len - 1) (by rw [hlenv]; exact hlast)
+        have hw := (hdw hrst).1 (len - 1) (by rw [hlenv]; exact hlast)
         rw [hbase] at hw
         unfold peerAckWindow at hw
         cases hwnd : (sndState a p).wnd with

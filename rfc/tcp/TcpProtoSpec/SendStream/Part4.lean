@@ -150,7 +150,7 @@ theorem sndOctetsInv_step_sent {net : Network} {cfg : LocalConfig} {a : Agreed}
     have hdw := send_rules_data_window hsr
     unfold DataWindowOk at hdw
     simp only [show sndState a pre = st from rfl, hka_f, Bool.false_eq_true, ↓reduceIte] at hdw
-    have hdw' := hdw hrst_f
+    have hdw' := (hdw hrst_f).1
     have hseg_len_eq : t.seg.segLen =
         t.seg.data.length + (if t.seg.header.flags.syn then 1 else 0) +
           (if t.seg.header.flags.fin then 1 else 0) := by

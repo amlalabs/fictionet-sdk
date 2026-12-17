@@ -211,7 +211,7 @@ theorem snd_prefix_invariants {Secret : Type}
         have hdwo : DataWindowOk a xs t.seg :=
           TcpProtoSpec.SendStream.send_rules_data_window hsr
         simp only [DataWindowOk, hka_f', Bool.false_eq_true, ↓reduceIte] at hdwo
-        have hdwo' := hdwo hrst_f
+        have hdwo' := (hdwo hrst_f).1
         -- General `sentOctets` fold preservation (handles retransmits whose `e0 ≤ una` cleanly!).
         have hfold_ok : ∀ (una' nxt' : UInt32) (iss_ok : Bool),
             iss_ok = true →

@@ -483,7 +483,7 @@ theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     unfold streamSend at hs; simp only [Bool.and_eq_true, Bool.not_eq_true'] at hs; exact hs.1
   unfold DataWindowOk at hdw
   rw [hka] at hdw
-  have hwin := hdw hrst i (by rw [hdlen]; exact hi)
+  have hwin := (hdw hrst).1 i (by rw [hdlen]; exact hi)
   cases hpw : peerAckWindow inc.agreed inc.proto with
   | none =>
     rw [hpw] at hwin
