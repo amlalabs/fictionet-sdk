@@ -487,10 +487,10 @@ private theorem tickTail_to_run {self2 : conn.Conn B E} {now : U64} {out : conn.
   obtain ⟨waits, hwaits, h⟩ := Library.bind_ok_inv h
   obtain ⟨hunsent⟩ := (waits_effect iR iM eR eM _ _).mp hwaits
   rename_i unsent
-  change (do _) = _ at h
   rw [state_step_eq self2, bind_ok] at h
   simp only [uncurry_apply_pair] at h
-  rw [persist_step_eq self2 persistDue unsent, bind_ok] at h
+  rw [show waitsWith (tickAcked self2 ackDue) unsent = waitsWith self2 unsent from rfl,
+    persist_step_eq self2 persistDue unsent, bind_ok] at h
   obtain ⟨settled, hsettle, hret⟩ := Library.bind_ok_inv h
   have hout := Library.ok_inj hret
   subst hout
@@ -501,8 +501,8 @@ private theorem tickTail_of_run {self2 : conn.Conn B E} {now : U64} {out : conn.
     tickTailBranch iR iM eR eM self2 now = ok out := by
   dsimp only [tickTailBranch]
   match run with
-  | .mk (ack_due_ok := hack) (persist_due_ok := hpersist) (unsent_ok := hunsent)
-      (settle_ok := hsettle) =>
+  | .mk (ackDue := ackDue) (unsent := unsent) (ack_due_ok := hack) (persist_due_ok := hpersist)
+      (unsent_ok := hunsent) (settle_ok := hsettle) =>
     rw [hack, bind_ok]
     rw [ack_step_eq, bind_ok]
     simp only [uncurry_apply_pair]
@@ -510,7 +510,8 @@ private theorem tickTail_of_run {self2 : conn.Conn B E} {now : U64} {out : conn.
     rw [waits_of_unsent iR iM eR eM hunsent, bind_ok]
     rw [state_step_eq, bind_ok]
     simp only [uncurry_apply_pair]
-    rw [persist_step_eq, bind_ok]
+    rw [show waitsWith (tickAcked self2 ackDue) unsent = waitsWith self2 unsent from rfl,
+      persist_step_eq, bind_ok]
     rw [hsettle, bind_ok]
 
 /-- Evaluate the retransmission and remaining timers of a tick. -/

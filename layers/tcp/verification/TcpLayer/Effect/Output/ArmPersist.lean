@@ -87,12 +87,13 @@ theorem arm_persist_to_run {self : conn.Conn B E} {now : U64} {out : conn.Conn B
     simp only [hg', Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨w, hw, h1⟩ := Library.bind_ok_inv h
     obtain ⟨hu⟩ := (waits_effect iR iM eR eM self w).mp hw
-    cases hwaits : waitsWith self _ with
-    | false =>
+    rename_i u
+    rcases Bool.eq_false_or_eq_true (waitsWith self u) with hwaits | hwaits
+    case inr =>
       simp only [hwaits, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h1
       subst h1
       exact .cleared_empty hg hu hwaits
-    | true =>
+    case inl =>
       simp only [hwaits, ↓reduceIte] at h1
       obtain ⟨due, hdue, h2⟩ := Library.bind_ok_inv h1
       cases hhd : (self.incarnation.ecn.timer_hold && due) with
