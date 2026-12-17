@@ -8,6 +8,7 @@ public import FictionetLayerTcp.Groups.output_Plan
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.output_Conn_fin_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,9 +40,14 @@ def output.Conn.plan_again
     match self.incarnation.send.fin with
     | conn.Fin.None => ok false
     | conn.Fin.Queued => ok false
-    | conn.Fin.Sent «at» => do
-                              let i ← start + text
-                              ok (i = «at»)
+    | conn.Fin.Sent «at» =>
+      do
+      let i ← start + text
+      let b ←
+        output.Conn.fin_fits coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+          coreconvertAsMutESliceRunInst self «at»
+      ok ((i = «at») && b)
   let flags ←
     if text > 0#u64
     then ok (arrive.ACK ||| arrive.PSH)

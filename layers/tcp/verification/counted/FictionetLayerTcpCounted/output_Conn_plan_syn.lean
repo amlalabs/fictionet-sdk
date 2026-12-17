@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.output_Conn_plan_syn
 public import FictionetLayerTcpCounted.flight_Flight_has_retry
 public import FictionetLayerTcpCounted.output_Conn_data_mss
+public import FictionetLayerTcpCounted.output_Conn_fin_fits
 public import FictionetLayerTcpCounted.output_Conn_plan_ack
 public import FictionetLayerTcpCounted.output_Conn_stamp_held
 public import FictionetLayerTcpCounted.output_next_path_retry_hole_loop
@@ -134,9 +135,41 @@ def output.Conn.plan_syn_received
     then
       if self.send_buffer.len = 0#usize
       then
-        let i ← _root_.Counted.lift (lift (arrive.FIN ||| arrive.ACK))
-        _root_.Counted.C.pure (output.Planned.Segment
-          { seq := self.incarnation.send.next, text := 0#u64, flags := i })
+        let b1 ←
+          output.Conn.fin_fits coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send := { self.incarnation.send with fin := f }
+                  }
+            } self.incarnation.send.next
+        if b1
+        then
+          let i ← _root_.Counted.lift (lift (arrive.FIN ||| arrive.ACK))
+          _root_.Counted.C.pure (output.Planned.Segment
+            { seq := self.incarnation.send.next, text := 0#u64, flags := i })
+        else
+          let o ←
+            output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        send := { self.incarnation.send with fin := f }
+                    }
+              }
+          output.segment_or_nothing o
       else
         let o ←
           output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
@@ -318,6 +351,7 @@ theorem output.Conn.plan_syn_received.up
     Up (fictionet_layer_tcp.output.Conn.plan_syn_received coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (output.Conn.plan_syn_received coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_syn.up
   have := @fictionet_layer_tcp.Counted.output.segment_or_nothing.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.fin_fits.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.up
   unfold fictionet_layer_tcp.output.Conn.plan_syn_received output.Conn.plan_syn_received
   count_walk
@@ -331,6 +365,7 @@ theorem output.Conn.plan_syn_received.down
     Down (fictionet_layer_tcp.output.Conn.plan_syn_received coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (output.Conn.plan_syn_received coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_syn.down
   have := @fictionet_layer_tcp.Counted.output.segment_or_nothing.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.fin_fits.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.down
   unfold fictionet_layer_tcp.output.Conn.plan_syn_received output.Conn.plan_syn_received
   count_walk

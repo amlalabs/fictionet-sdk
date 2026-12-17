@@ -7,7 +7,7 @@ public import FictionetLayerTcpCounted.arrive_Conn_echoes_unsent
 public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.arrive_reset_for
 public import FictionetLayerTcpCounted.ends_of
-public import FictionetLayerTcpCounted.output_Conn_backoff_waiting_first
+public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.seq_lt32
 public import FictionetLayerTcpCounted.seq_reached
 public import FictionetLayerTcpCounted.seq_sub0

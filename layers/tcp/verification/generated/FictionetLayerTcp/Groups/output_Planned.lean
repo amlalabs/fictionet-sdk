@@ -11,9 +11,10 @@ public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
+public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
-public import FictionetLayerTcp.Groups.output_Conn_fin_goes
+public import FictionetLayerTcp.Groups.output_Conn_fin_fits
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 @[expose] public section
@@ -161,7 +162,24 @@ def output.Conn.plan_ecn_hold
           | none =>
             if unsent > 0#u64
             then ok output.Planned.Held
-            else ok output.Planned.Nothing
+            else
+              let b2 ←
+                output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            send := { self.incarnation.send with fin := f }
+                        }
+                  }
+              if b2
+              then ok output.Planned.Held
+              else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)
   else
     let b ←
@@ -213,7 +231,24 @@ def output.Conn.plan_ecn_hold
         | none =>
           if unsent > 0#u64
           then ok output.Planned.Held
-          else ok output.Planned.Nothing
+          else
+            let b2 ←
+              output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst
+                {
+                  self
+                    with
+                    incarnation :=
+                      {
+                        self.incarnation
+                          with
+                          send := { self.incarnation.send with fin := f }
+                      }
+                }
+            if b2
+            then ok output.Planned.Held
+            else ok output.Planned.Nothing
         | some p => ok (output.Planned.Segment p)
 
 end fictionet_layer_tcp

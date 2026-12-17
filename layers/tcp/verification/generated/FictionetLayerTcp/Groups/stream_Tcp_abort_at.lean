@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Conn_time_wait_due
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.seq_clock_at
-public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
+public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

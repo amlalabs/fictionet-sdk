@@ -12,6 +12,7 @@ public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.flight_Flight_has_retry
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
+public import FictionetLayerTcp.Groups.output_Conn_fin_fits
 public import FictionetLayerTcp.Groups.output_Planned
 public import FictionetLayerTcp.Groups.output_segment_or_nothing
 public import FictionetLayerTcp.Groups.output_Conn_stamp_held
@@ -152,9 +153,41 @@ def output.Conn.plan_syn_received
     then
       if self.send_buffer.len = 0#usize
       then
-        let i ← lift (arrive.FIN ||| arrive.ACK)
-        ok (output.Planned.Segment
-          { seq := self.incarnation.send.next, text := 0#u64, flags := i })
+        let b1 ←
+          output.Conn.fin_fits coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+            coreconvertAsMutESliceRunInst
+            {
+              self
+                with
+                incarnation :=
+                  {
+                    self.incarnation
+                      with
+                      send := { self.incarnation.send with fin := f }
+                  }
+            } self.incarnation.send.next
+        if b1
+        then
+          let i ← lift (arrive.FIN ||| arrive.ACK)
+          ok (output.Planned.Segment
+            { seq := self.incarnation.send.next, text := 0#u64, flags := i })
+        else
+          let o ←
+            output.Conn.plan_ack coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst
+              {
+                self
+                  with
+                  incarnation :=
+                    {
+                      self.incarnation
+                        with
+                        send := { self.incarnation.send with fin := f }
+                    }
+              }
+          output.segment_or_nothing o
       else
         let o ←
           output.Conn.plan_ack coreconvertAsRefBSliceU8Inst

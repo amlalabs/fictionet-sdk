@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcpCounted.conn_Conn_matches_name
 public import FictionetLayerTcpCounted.conn_Conn_time_wait_due
-public import FictionetLayerTcpCounted.output_Conn_backoff_waiting_first
+public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.user_Conn_abort_refusal
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

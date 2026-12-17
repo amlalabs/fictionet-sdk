@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.tick_if_not_deferred
 public import FictionetLayerTcpCounted.PLAN_AGAIN
 public import FictionetLayerTcpCounted.Tcp_offer_reset
 public import FictionetLayerTcpCounted.output_Built_length
-public import FictionetLayerTcpCounted.output_Conn_backoff_waiting_first
+public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

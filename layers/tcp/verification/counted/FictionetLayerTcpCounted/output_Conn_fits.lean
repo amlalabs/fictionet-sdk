@@ -3,7 +3,8 @@ module
 public import FictionetLayerTcp.Groups.output_Conn_fits
 public import FictionetLayerTcpCounted.output_Conn_data_mss_cold
 public import FictionetLayerTcpCounted.output_Conn_ep_repairing
-public import FictionetLayerTcpCounted.output_Conn_fin_goes
+public import FictionetLayerTcpCounted.output_Conn_fin_fits
+public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.output_Conn_plan_ack
 public import FictionetLayerTcpCounted.output_Conn_sendable_counted
 public import FictionetLayerTcpCounted.output_Conn_sendable_unsent
@@ -269,7 +270,30 @@ def output.Conn.plan_new_tx
             | none =>
               if unsent > 0#u64
               then _root_.Counted.C.pure output.Planned.Held
-              else _root_.Counted.C.pure output.Planned.Nothing
+              else
+                let b4 ←
+                  output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              send := s,
+                              congestion :=
+                                {
+                                  self.incarnation.congestion
+                                    with
+                                    recovery := r, repair := r1
+                                }
+                          }
+                    }
+                if b4
+                then _root_.Counted.C.pure output.Planned.Held
+                else _root_.Counted.C.pure output.Planned.Nothing
             | some p => _root_.Counted.C.pure (output.Planned.Segment p)
     else
       let b2 ← seq.reached self.incarnation.timers.persist self.now
@@ -332,7 +356,26 @@ def output.Conn.plan_new_tx
           | none =>
             if unsent > 0#u64
             then _root_.Counted.C.pure output.Planned.Held
-            else _root_.Counted.C.pure output.Planned.Nothing
+            else
+              let b4 ←
+                output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            congestion :=
+                              { self.incarnation.congestion with recovery := r
+                              }
+                        }
+                  }
+              if b4
+              then _root_.Counted.C.pure output.Planned.Held
+              else _root_.Counted.C.pure output.Planned.Nothing
           | some p => _root_.Counted.C.pure (output.Planned.Segment p)
 
 def output.Conn.plan_new_text
@@ -400,7 +443,14 @@ def output.Conn.plan_new_text
         | none =>
           if unsent > 0#u64
           then _root_.Counted.C.pure output.Planned.Held
-          else _root_.Counted.C.pure output.Planned.Nothing
+          else
+            let b2 ←
+              output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self
+            if b2
+            then _root_.Counted.C.pure output.Planned.Held
+            else _root_.Counted.C.pure output.Planned.Nothing
         | some p => _root_.Counted.C.pure (output.Planned.Segment p)
 
 def output.Conn.plan_new_initial
@@ -489,6 +539,7 @@ theorem output.Conn.plan_new_tx.up
   have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.output.Conn.fits.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.fin_unsent.up
   unfold fictionet_layer_tcp.output.Conn.plan_new_tx output.Conn.plan_new_tx
   count_walk
 
@@ -512,6 +563,7 @@ theorem output.Conn.plan_new_tx.down
   have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.output.Conn.fits.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.fin_unsent.down
   unfold fictionet_layer_tcp.output.Conn.plan_new_tx output.Conn.plan_new_tx
   count_walk
 
@@ -535,6 +587,7 @@ theorem output.Conn.plan_new_text.up
   have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.output.Conn.fits.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.fin_unsent.up
   unfold fictionet_layer_tcp.output.Conn.plan_new_text output.Conn.plan_new_text
   count_walk
 
@@ -549,6 +602,7 @@ theorem output.Conn.plan_new_text.down
   have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.output.Conn.fits.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_ack.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.fin_unsent.down
   unfold fictionet_layer_tcp.output.Conn.plan_new_text output.Conn.plan_new_text
   count_walk
 

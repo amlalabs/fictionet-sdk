@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
-public import FictionetLayerTcpCounted.conn_Conn_unsent
+public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.seq_reached
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -57,24 +57,12 @@ def output.Conn.arm_persist
             }
       }
   else
-    let i ←
-      conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+    let b ←
+      output.Conn.waits coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    if i = 0#u64
+    if b
     then
-      _root_.Counted.C.pure
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  timers := { self.incarnation.timers with persist := seq.FAR }
-              }
-        }
-    else
       let due ← seq.reached self.incarnation.timers.persist now
       if self.incarnation.ecn.timer_hold && due
       then
@@ -97,11 +85,11 @@ def output.Conn.arm_persist
       else
         if (self.incarnation.timers.persist = seq.FAR) || due
         then
-          let i1 ←
+          let i ←
             output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self
-          let i2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i1))
+          let i1 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i))
           _root_.Counted.C.pure
             {
               self
@@ -110,10 +98,22 @@ def output.Conn.arm_persist
                   {
                     self.incarnation
                       with
-                      timers := { self.incarnation.timers with persist := i2 }
+                      timers := { self.incarnation.timers with persist := i1 }
                   }
             }
         else _root_.Counted.C.pure self
+    else
+      _root_.Counted.C.pure
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  timers := { self.incarnation.timers with persist := seq.FAR }
+              }
+        }
 
 theorem output.Conn.persist_ms.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -153,7 +153,7 @@ theorem output.Conn.arm_persist.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64)  :
     Up (fictionet_layer_tcp.output.Conn.arm_persist coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) (output.Conn.arm_persist coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) := by
-  have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.up
+  have := @fictionet_layer_tcp.Counted.output.Conn.waits.up
   have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.output.Conn.persist_ms.up
   unfold fictionet_layer_tcp.output.Conn.arm_persist output.Conn.arm_persist
@@ -166,7 +166,7 @@ theorem output.Conn.arm_persist.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (now : Std.U64)  :
     Down (fictionet_layer_tcp.output.Conn.arm_persist coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) (output.Conn.arm_persist coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now) := by
-  have := @fictionet_layer_tcp.Counted.conn.Conn.unsent.down
+  have := @fictionet_layer_tcp.Counted.output.Conn.waits.down
   have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.output.Conn.persist_ms.down
   unfold fictionet_layer_tcp.output.Conn.arm_persist output.Conn.arm_persist

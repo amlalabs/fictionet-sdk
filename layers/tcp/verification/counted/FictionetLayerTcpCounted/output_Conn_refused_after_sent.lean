@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 public import FictionetLayerTcpCounted.Tcp_take_owed
 public import FictionetLayerTcpCounted.conn_Timers_settle
 public import FictionetLayerTcpCounted.icmp_Conn_lower_send_mss
-public import FictionetLayerTcpCounted.output_Conn_fin_unsent
+public import FictionetLayerTcpCounted.output_Conn_resend_waits
 public import FictionetLayerTcpCounted.seq_clock_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

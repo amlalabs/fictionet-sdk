@@ -4,7 +4,7 @@ public import FictionetLayerTcp.Groups.Tcp_take_owed
 public import FictionetLayerTcpCounted.Owed_wire_len
 public import FictionetLayerTcpCounted.after
 public import FictionetLayerTcpCounted.output_Conn_begin_syn
-public import FictionetLayerTcpCounted.output_Conn_fin_unsent
+public import FictionetLayerTcpCounted.output_Conn_resend_waits
 public import FictionetLayerTcpCounted.seq_clock_at
 public import FictionetProtoTcpCounted.segment_Permitted
 public import FictionetProtoTcpCounted.segment_seal

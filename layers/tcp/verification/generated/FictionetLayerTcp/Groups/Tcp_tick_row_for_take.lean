@@ -26,7 +26,7 @@ public import FictionetLayerTcp.Groups.syn_ignored
 public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
-public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
+public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 public import FictionetLayerTcp.Groups.seat_syn_iss
 public import FictionetLayerTcp.Groups.Tcp_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset

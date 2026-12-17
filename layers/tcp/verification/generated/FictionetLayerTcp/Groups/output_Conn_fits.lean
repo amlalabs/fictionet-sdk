@@ -13,9 +13,10 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_PSH
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.conn_COLD_TX
+public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
 public import FictionetLayerTcp.Groups.output_Conn_plan_ack
-public import FictionetLayerTcp.Groups.output_Conn_fin_goes
+public import FictionetLayerTcp.Groups.output_Conn_fin_fits
 public import FictionetLayerTcp.Groups.output_Conn_data_mss_cold
 public import FictionetLayerTcp.Groups.output_Conn_sendable_unsent
 public import FictionetLayerTcp.Groups.output_Planned
@@ -285,7 +286,30 @@ def output.Conn.plan_new_tx
             | none =>
               if unsent > 0#u64
               then ok output.Planned.Held
-              else ok output.Planned.Nothing
+              else
+                let b4 ←
+                  output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                    coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                    coreconvertAsMutESliceRunInst
+                    {
+                      self
+                        with
+                        incarnation :=
+                          {
+                            self.incarnation
+                              with
+                              send := s,
+                              congestion :=
+                                {
+                                  self.incarnation.congestion
+                                    with
+                                    recovery := r, repair := r1
+                                }
+                          }
+                    }
+                if b4
+                then ok output.Planned.Held
+                else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)
     else
       let b2 ← seq.reached self.incarnation.timers.persist self.now
@@ -348,7 +372,26 @@ def output.Conn.plan_new_tx
           | none =>
             if unsent > 0#u64
             then ok output.Planned.Held
-            else ok output.Planned.Nothing
+            else
+              let b4 ←
+                output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                  coreconvertAsMutESliceRunInst
+                  {
+                    self
+                      with
+                      incarnation :=
+                        {
+                          self.incarnation
+                            with
+                            congestion :=
+                              { self.incarnation.congestion with recovery := r
+                              }
+                        }
+                  }
+              if b4
+              then ok output.Planned.Held
+              else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_text]:
@@ -417,7 +460,14 @@ def output.Conn.plan_new_text
         | none =>
           if unsent > 0#u64
           then ok output.Planned.Held
-          else ok output.Planned.Nothing
+          else
+            let b2 ←
+              output.Conn.fin_unsent coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+                coreconvertAsMutESliceRunInst self
+            if b2
+            then ok output.Planned.Held
+            else ok output.Planned.Nothing
         | some p => ok (output.Planned.Segment p)
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::plan_new_initial]:

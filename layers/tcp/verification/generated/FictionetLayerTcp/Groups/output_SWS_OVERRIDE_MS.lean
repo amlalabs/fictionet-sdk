@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Conn_rto_ms
 public import FictionetLayerTcp.Groups.seq_reached
-public import FictionetLayerTcp.Groups.conn_Conn_unsent
+public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,7 +27,7 @@ namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::output::SWS_OVERRIDE_MS]
     Source: 'layers/tcp/src/output.rs'
     Visibility: public -/
-@[global_simps, irreducible] def output.SWS_OVERRIDE_MS : Std.U64 := 1000#u64
+@[global_simps, irreducible] def output.SWS_OVERRIDE_MS : Std.U64 := 200#u64
 
 /-- [fictionet_layer_tcp::output::{fictionet_layer_tcp::conn::Conn<B, E>}::persist_ms]:
     Source: 'layers/tcp/src/output.rs' -/
@@ -72,24 +72,12 @@ def output.Conn.arm_persist
             }
       }
   else
-    let i ←
-      conn.Conn.unsent coreconvertAsRefBSliceU8Inst
+    let b ←
+      output.Conn.waits coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst self
-    if i = 0#u64
+    if b
     then
-      ok
-        {
-          self
-            with
-            incarnation :=
-              {
-                self.incarnation
-                  with
-                  timers := { self.incarnation.timers with persist := seq.FAR }
-              }
-        }
-    else
       let due ← seq.reached self.incarnation.timers.persist now
       if self.incarnation.ecn.timer_hold && due
       then
@@ -112,11 +100,11 @@ def output.Conn.arm_persist
       else
         if (self.incarnation.timers.persist = seq.FAR) || due
         then
-          let i1 ←
+          let i ←
             output.Conn.persist_ms coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
               coreconvertAsMutESliceRunInst self
-          let i2 ← lift (core.num.U64.saturating_add now i1)
+          let i1 ← lift (core.num.U64.saturating_add now i)
           ok
             {
               self
@@ -125,9 +113,21 @@ def output.Conn.arm_persist
                   {
                     self.incarnation
                       with
-                      timers := { self.incarnation.timers with persist := i2 }
+                      timers := { self.incarnation.timers with persist := i1 }
                   }
             }
         else ok self
+    else
+      ok
+        {
+          self
+            with
+            incarnation :=
+              {
+                self.incarnation
+                  with
+                  timers := { self.incarnation.timers with persist := seq.FAR }
+              }
+        }
 
 end fictionet_layer_tcp

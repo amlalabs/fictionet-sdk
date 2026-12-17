@@ -14,7 +14,7 @@ public import FictionetLayerTcpCounted.conn_Conn_reset_tsval
 public import FictionetLayerTcpCounted.conn_Conn_tx_tos
 public import FictionetLayerTcpCounted.cookie_Tcp_cookie_of
 public import FictionetLayerTcpCounted.ends_of
-public import FictionetLayerTcpCounted.output_Conn_backoff_waiting_first
+public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.seat_syn_iss
 public import FictionetLayerTcpCounted.seq_reached
 public import FictionetLayerTcpCounted.syn_ignored
