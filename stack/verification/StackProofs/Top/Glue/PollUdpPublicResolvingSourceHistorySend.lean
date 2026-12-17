@@ -151,13 +151,9 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
     by_contra past
     cases Library.ok_inj (input.rowAt.symm.trans (rowsOk.past _ _ _ st.body.count (Nat.le_of_not_lt past)))
   obtain ⟨es, met, pay, queue⟩ := (st.body.fifo slot row slotLt input.rowAt).tx
-  have room : pay.length + data.length ≤ Usize.max := by
-    have := queue_push_room queue.view wrote.push
-    have := queue.view.fitsP
-    omega
   obtain ⟨taken, tx₁, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) queue.view loc to_.remote.address to_.remote.port
-    (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data room
+    (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans wrote.push))
   obtain ⟨at', met', pay', queued⟩ := out.queued rfl
   have w : UdpSendRowWritten (udpMemOf udp) set.udp.udp us'.udp slot row { row with tx := tx₁ } :=

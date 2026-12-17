@@ -31,7 +31,7 @@ theorem udpSockets_second_send_room_replaces_pending
     (first : UdpPendingRoomReceipt udp before staged h firstLen firstTo firstBytes)
     (inv : UdpSocketTableInv udp staged) (hNz : h.tag ≠ 0#u64)
     (run : sockets.udp_calls.UdpSockets.send_room udp staged h len to_ = ok (.Ok room, back))
-    (size : first.pay'.length + len.val ≤ Usize.max) (writtenLen : written.length = len.val) :
+    (writtenLen : written.length = len.val) :
     UdpSocketTableInv udp (back (.Ok written)) ∧
     ∃ second : UdpPendingRoomReceipt udp staged (back (.Ok written)) h len to_ written,
       second.slot = first.slot ∧ second.row = { first.row with tx := first.tx' } ∧
@@ -44,7 +44,7 @@ theorem udpSockets_second_send_room_replaces_pending
   obtain ⟨inv', _, _, _, outcome⟩ :=
     udpSockets_send_room_retained_outcome laws entriesLaw inv hNz run (.Ok written)
   obtain ⟨⟨second⟩, accepted⟩ := outcome first.slot _ _ _ _ first.rowOfAfter
-    first.rowAfter first.viewAfter size written (.inl ⟨rfl, writtenLen⟩)
+    first.rowAfter first.viewAfter written (.inl ⟨rfl, writtenLen⟩)
   have slotEq : second.slot = first.slot :=
     core.result.Result.Ok.inj (Library.ok_inj (second.rowOf.symm.trans first.rowOfAfter))
   have rowEq : second.row = { first.row with tx := first.tx' } := by

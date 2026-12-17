@@ -676,12 +676,10 @@ theorem standard_borrowed_udp_pair_send_without_poll
   -- Push nonempty `data` onto `rowA0.tx` (`concreteEmptyQueue`).
   let outbound := Entry.Outbound portA .Held 0#u8 none .Want
   have hPayLen : concreteEmptyQueue.payload.length = 1452 := concretePayloadSlice_length 0#u8 0#u8
-  have hSum : concreteEmptyQueue.payload.length + data.length ≤ Usize.max := by
-    rw [hPayLen]; have := usize_max_ge_6000; omega
   obtain ⟨okPush, qTx, hPushRun⟩ := UdpQueue.push_tx_view bMetaRead bMetaWrite bPayRead bPayWrite
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).metas)
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).payload)
-    borrow_empty_queue_view borrowWildcard (.V4 ip) portB outbound data hSum
+    borrow_empty_queue_view borrowWildcard (.V4 ip) portB outbound data
   have hPushTrue : okPush = true := by
     cases okPush
     · rcases (hPushRun.full rfl).2 with hImp | hTooLarge

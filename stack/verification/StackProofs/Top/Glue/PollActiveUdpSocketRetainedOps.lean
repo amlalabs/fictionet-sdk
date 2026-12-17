@@ -625,7 +625,6 @@ theorem udpSockets_send_slice_retained_outcome
         (∀ es met pay,
           View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
             (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay →
-          pay.length + data.length ≤ Usize.max →
           ∃ at' met' pay',
             PushTxQueued (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
               (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -701,11 +700,11 @@ theorem udpSockets_send_slice_retained_outcome
           obtain ⟨hBound, hRemP, hRemEq, hProv⟩ := ends_of_classify hEnds
           refine ⟨hPendClr, slot, row, loc, rem, sc, q, eSlot, hRowOf, hRead,
             by rw [hr slot]; simp, hc, fun j hj => by rw [hr j]; simp only [hj, ↓reduceIte],
-            hBound, hRemP, hRemEq, hProv, hPush, fun esQ met pay hV hOver => ?_⟩
+            hBound, hRemP, hRemEq, hProv, hPush, fun esQ met pay hV => ?_⟩
           have hLawM := Lawful.of_chain udpLaws.metas
           have hLawP := Lawful.of_chain udpLaws.payload
           obtain ⟨b2, q2, hOut⟩ := push_tx_view _ _ _ _ hLawM hLawP hV loc rem to_.remote.port
-            (.Outbound row.port sc 0#u8 eSlot.hop_limit eSlot.df_mode) data hOver
+            (.Outbound row.port sc 0#u8 eSlot.hop_limit eSlot.df_mode) data
           have hEq := Library.ok_inj (hOut.call.symm.trans hPush)
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj hEq
           exact hOut.queued rfl

@@ -77,13 +77,6 @@ structure ExplicitUdpOccurrence.SentAs (occ : ExplicitUdpOccurrence) (slot : Usi
   df : occ.df = entry.df_mode
   payload : occ.payload = data.val
 
-private theorem usize_add_val {x y z : Usize} (h : x + y = ok z) : z.val = x.val + y.val := by
-  change UScalar.add x y = ok z at h
-  unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
-  split_ifs at h
-  · simp [Result.ofOption] at h; rw [← h]; simp
-  · simp [Result.ofOption] at h
-
 /-- An accepted push fits the queue's octets. -/
 private theorem push_ok_data_le
     {refM : core.convert.AsRef U (Slice Meta)} {mutM : core.convert.AsMut U (Slice Meta)}
@@ -125,18 +118,14 @@ private theorem push_ok_data_le
           UdpRing.layout_bounds v.layout (run first)
             (List.mem_map.mpr ⟨first, hFirst ▸ List.getElem_mem hPos, rfl⟩)
         cases hDec with
-        | tail_ge_fits _ hAdd hFits =>
-          have hEnd := usize_add_val hAdd
-          have hLe : _ ≤ (Slice.len _).val := hFits
-          rw [hEnd, Slice.len_val, Slice.len_val] at hLe
+        | tail_ge_fits _ hFits =>
+          rw [Slice.len_val, Slice.len_val] at hFits
           omega
         | tail_ge_wrap _ _ _ hWrap =>
           have hLt : (Slice.len data).val < first.offset.val := hWrap
           rw [Slice.len_val] at hLt; omega
-        | tail_lt_fits _ hAdd hFits =>
-          have hEnd := usize_add_val hAdd
-          have hLt : _ < first.offset.val := hFits
-          rw [hEnd, Slice.len_val] at hLt
+        | tail_lt_fits _ hFits =>
+          rw [Slice.len_val] at hFits
           omega
 
 /-- An address with a nonzero octet reads as a nonzero number. -/
@@ -245,13 +234,9 @@ theorem udp_send_slice_explicit_unchecked_of_run
     ⟨slot₁, loc, to_.remote.address, row₁.port, to_.remote.port, entry.hop_limit, entry.df_mode,
       data.val, nonzero, family, srcPortNz, dstPortNz⟩
   refine ⟨entry, tx', occ, input, w, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, fun es met pay view => ?_⟩
-  have hRoom : pay.length + data.length ≤ Usize.max := by
-    have hLe := push_ok_data_le view w.push
-    have hMax := view.fitsP
-    omega
   obtain ⟨b, tx₂, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) view loc to_.remote.address to_.remote.port
-    (.Outbound row₁.port .Unchecked 0#u8 entry.hop_limit entry.df_mode) data hRoom
+    (.Outbound row₁.port .Unchecked 0#u8 entry.hop_limit entry.df_mode) data
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans w.push))
   obtain ⟨at', met', pay', queued⟩ := out.queued rfl
   exact ⟨at', met', pay', queued.pay_len,

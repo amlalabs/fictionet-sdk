@@ -178,25 +178,9 @@ theorem bootstrapUdp_send_slice {udp : sockets.UdpMemory UM UE U P Rows Addr} (s
   simp only [↓reduceIte] at ran
   obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
   obtain ⟨es, met, pay, view⟩ := table.views slot row read
-  have room : pay.length + data.length ≤ Usize.max := by
-    have placed := push
-    unfold Queue.push at placed
-    obtain ⟨⟨place, _⟩, reserve, placed⟩ := Library.bind_ok_inv placed
-    cases place with
-    | none => cases (Prod.mk.inj (Library.ok_inj placed)).1
-    | some place =>
-      unfold Queue.reserve at reserve
-      obtain ⟨place', at_, reserve⟩ := Library.bind_ok_inv reserve
-      cases place' with
-      | none => cases (Prod.mk.inj (Library.ok_inj reserve)).1
-      | some place' =>
-        have fits := (udpPlace_placement view at_).fits
-        have size := UdpLayerRfc.slice_len_val data
-        have most := view.fitsP
-        omega
   obtain ⟨taken, tx', out⟩ := push_tx_view _ _ _ _ (UdpLayerRfc.Lawful.of_chain storage.metas)
     (UdpLayerRfc.Lawful.of_chain storage.payload) view loc rem to_.remote.port
-    (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data room
+    (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (push.symm.trans out.call))
   obtain ⟨place, met', pay', queued⟩ := out.queued rfl
   have wrote := udpSplitRowWritten_of_back (udp := udp) laws mutable { row with tx := tx }

@@ -22,13 +22,6 @@ variable {M P : Type}
   {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
   {refP : core.convert.AsRef P (Slice U8)} {mutP : core.convert.AsMut P (Slice U8)}
 
-private theorem usize_add_ok_val_push {x y z : Usize} (h : x + y = ok z) : z.val = x.val + y.val := by
-  change UScalar.add x y = ok z at h
-  unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
-  split_ifs at h
-  · simp [Result.ofOption] at h; rw [← h]; simp
-  · simp [Result.ofOption] at h
-
 /-- An accepted push has room for its octets. -/
 theorem queue_push_room
     {q q' : Queue M P} {es : List Meta} {met : Slice Meta} {pay data : Slice U8}
@@ -76,18 +69,14 @@ theorem queue_push_room
             have hMem : run m ∈ es.map run := List.mem_map.mpr ⟨m, hSlot0 ▸ List.getElem_mem hPos, rfl⟩
             exact UdpRing.layout_bounds v.layout (run m) hMem
           cases hDec with
-          | tail_ge_fits _ hAdd hFits =>
-            have hEnd := usize_add_ok_val_push hAdd
-            have hLe : _ ≤ (Slice.len pay).val := hFits
-            rw [hEnd, Slice.len_val, Slice.len_val] at hLe
+          | tail_ge_fits _ hFits =>
+            rw [Slice.len_val, Slice.len_val] at hFits
             omega
           | tail_ge_wrap _ _ _ hWrap =>
             have hW : (Slice.len data).val < m.offset.val := hWrap
             rw [Slice.len_val] at hW; omega
-          | tail_lt_fits _ hAdd hFits =>
-            have hEnd := usize_add_ok_val_push hAdd
-            have hLt : _ < m.offset.val := hFits
-            rw [hEnd, Slice.len_val] at hLt
+          | tail_lt_fits _ hFits =>
+            rw [Slice.len_val] at hFits
             omega
 
 end Push

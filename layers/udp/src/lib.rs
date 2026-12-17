@@ -257,15 +257,18 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
             return if len <= capacity { Some(0) } else { None };
         }
         let head = self.meta.as_ref()[self.start].offset;
+        // `len` is the caller's, and any number: it is compared with the room
+        // and never added to the tail. The tail is at most the capacity.
+        //
         // Unwrapped when the tail is at or past the oldest run: a tail at
         // the oldest run's offset means every live run is empty.
         if self.tail >= head {
-            if self.tail + len <= capacity {
+            if len <= capacity - self.tail {
                 return Some(self.tail);
             }
             return if len < head { Some(0) } else { None };
         }
-        if self.tail + len < head {
+        if len < head - self.tail {
             Some(self.tail)
         } else {
             None

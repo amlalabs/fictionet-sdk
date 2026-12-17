@@ -96,7 +96,6 @@ theorem udpSockets_send_room_retained_outcome
         (udpRowsOf udp).row us.udp.rows slot = ok (some row) →
         View (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
           (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst row.tx es met pay →
-        pay.length + len.val ≤ Usize.max →
         ∀ (written : Slice U8),
           (w = core.result.Result.Ok written ∧ written.length = len.val) ∨
           ((∃ e, w = core.result.Result.Err e) ∧ written = s3) →
@@ -158,7 +157,7 @@ theorem udpSockets_send_room_retained_outcome
           obtain ⟨⟨s3, imb⟩, hIdxMut, hRoom⟩ := Library.bind_ok_inv hRoom
           obtain ⟨hResEq, hBackEq⟩ := Prod.mk.inj (Library.ok_inj hRoom)
           subst hResEq
-          intro s0 row0 esQ met pay hRo0 hR0 hV hOver written hW
+          intro s0 row0 esQ met pay hRo0 hR0 hV written hW
           rw [hRowOf] at hRo0
           have hS0 : s0 = slot := (core.result.Result.Ok.inj (Library.ok_inj hRo0)).symm
           subst s0
@@ -178,7 +177,7 @@ theorem udpSockets_send_room_retained_outcome
             (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
             (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
             (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-            row.tx len met pay hV.hmeta hV.hpay hV.room hHs (layout_tail hV.layout) hOver
+            row.tx len met pay hV.hmeta hV.hpay hV.room hHs (layout_tail hV.layout)
           rw [hPlace] at hPlaceSpec
           obtain rfl := Library.ok_inj hPlaceSpec
           have hPlaced : Placement row.tx len met pay place := hPo
@@ -301,7 +300,6 @@ theorem udpSockets_send_written_retained_outcome
     | .Err _ => UdpRowsExtEq (udpMemOf udp) us.udp us'.udp
     | .Ok () =>
       ∀ usBefore len to_ written (rec : UdpPendingRoomReceipt udp usBefore us h len to_ written),
-        rec.pay'.length + len.val ≤ Usize.max →
         ∃ (q' : Queue U P) (met' : Slice Meta) (mNew : Meta),
           (udpRowsOf udp).row us'.udp.rows rec.slot = ok (some { rec.row with tx := q' }) ∧
           (udpRowsOf udp).count us'.udp.rows = (udpRowsOf udp).count us.udp.rows ∧
@@ -390,7 +388,7 @@ theorem udpSockets_send_written_retained_outcome
             exact ⟨hPendNone, UdpRowsExtEq.of_row_write_same udpLaws.rows hRead hRowMut⟩
           | some atPos =>
             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj hWr)
-            refine ⟨hPendNone, fun usBefore len to_ written rec hOver => ?_⟩
+            refine ⟨hPendNone, fun usBefore len to_ written rec => ?_⟩
             have hSlotEq : rec.slot = slot := by
               have h1 := rec.rowOfAfter.symm.trans hRowOf
               exact core.result.Result.Ok.inj (Library.ok_inj h1)
@@ -438,7 +436,7 @@ theorem udpSockets_send_written_retained_outcome
               (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
               (udpMemOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
               (udpMemOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
-              rec.tx' len rec.met rec.pay' hV.hmeta hV.hpay hV.room hHs (layout_tail hV.layout) hOver
+              rec.tx' len rec.met rec.pay' hV.hmeta hV.hpay hV.room hHs (layout_tail hV.layout)
             have hPlSome : oP = some rec.place := by
               rw [hPendEq] at hPlace
               have h1 := hPlaceSpec.symm.trans hPlace

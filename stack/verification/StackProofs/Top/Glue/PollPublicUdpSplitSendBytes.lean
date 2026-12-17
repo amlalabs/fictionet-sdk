@@ -83,35 +83,8 @@ theorem udpPlace_placement {refM : core.convert.AsRef M (Slice Meta)} {mutM : co
     rw [hm', Option.some.injEq] at h0'
     have := UdpRing.layout_bounds view.layout (UdpQueue.run es[0]) (List.mem_map.2 ⟨_, List.getElem_mem _, rfl⟩)
     subst h0'; simp only [UdpQueue.run] at this; omega
-  have small : len.val ≤ pay.length := by
-    have size := UdpLayerRfc.slice_len_val pay
-    unfold Queue.place at found
-    simp only [view.hpay, view.hmeta, Std.bind_ok] at found
-    split at found
-    · cases Library.ok_inj found
-    · split at found
-      · split at found
-        · rename_i le; have : len.val ≤ (Slice.len pay).val := le; omega
-        · cases Library.ok_inj found
-      · rename_i notEmpty
-        have h0 : q.len.val ≠ 0 := fun e => notEmpty (UScalar.eq_of_val_eq (by simpa using e))
-        obtain ⟨inside, below⟩ := first h0
-        obtain ⟨m, hm, found⟩ := Library.bind_ok_inv found
-        obtain ⟨m', hm', isM⟩ := Library.ok_of_spec (Slice.index_usize_spec met q.start inside)
-        obtain rfl := Library.ok_inj (hm'.symm.trans hm)
-        have le := below m' (by rw [isM]; simp [List.getElem?_eq_getElem (show q.start.val < met.val.length from inside)])
-        split at found
-        all_goals
-          obtain ⟨i, hi, found⟩ := Library.bind_ok_inv found
-          have sum := Library.add_val hi
-          repeat' split at found
-        all_goals first
-          | (cases Library.ok_inj found; done)
-          | (rename_i c; have : i.val ≤ (Slice.len pay).val := c; omega)
-          | (rename_i c; have : len.val < m'.offset.val := c; omega)
-          | (rename_i c; have : i.val < m'.offset.val := c; omega)
   obtain ⟨o, hplace, placed⟩ := UdpLayerRfc.place_spec refM mutM refP mutP q len met pay view.hmeta view.hpay
-    view.room first (UdpQueue.layout_tail view.layout) (by have := view.fitsP; omega)
+    view.room first (UdpQueue.layout_tail view.layout)
   obtain rfl := Library.ok_inj (hplace.symm.trans found)
   exact placed
 

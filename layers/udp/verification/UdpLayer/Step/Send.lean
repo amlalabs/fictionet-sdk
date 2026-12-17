@@ -185,11 +185,6 @@ theorem send_sim_from_rows
         obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok req.destination (Slice.len req.data) s.size4_max s.size6_max
         rw [hbfit, Result.ok.injEq] at hb2
         exact hb2v hb2.symm
-      have hdata_le_half : req.data.length + req.data.length ≤ Usize.max := by
-        have hdl := slice_len_val req.data
-        have hmx : 4294967295 ≤ Usize.max := by scalar_tac
-        simp only [Udp.maxLength] at hsmall_req
-        omega
       obtain ⟨A, hsf⟩ := src_facts hcfg hsok hres
       have hA := hsf.same_ip
       have hmemA := hsf.host
@@ -207,9 +202,7 @@ theorem send_sim_from_rows
           (by simp) (by simp) hs.count
           (fun i si _ hi hsi => by
             obtain ⟨es, met, pay, htq⟩ := (hg i si hi hsi).tx
-            have hv := htq.view
-            have := hv.fitsP
-            exact ⟨es, met, pay, { view := hv, room := by omega }⟩)
+            exact ⟨es, met, pay, htq.view⟩)
       have hloop := hqa.loop
       have hcnt' := hqa.row_count
       have hbm := hqa.queued
@@ -322,9 +315,8 @@ theorem send_sim_from_rows
         have hv0 := htq0.view
         have hcap0 := htq0.cap
         have hfa0 := htq0.sends
-        have hover0 : pay0.length + req.data.length ≤ Usize.max := by have := hv0.fitsP; omega
         obtain ⟨b, q1, hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port
-            (.Outbound req.src_port sc tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)) req.data hover0
+            (.Outbound req.src_port sc tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)) req.data
         have hpush1 := hpo.call
         have htrue1 := hpo.queued
         rw [hpush, Result.ok.injEq, Prod.mk.injEq] at hpush1

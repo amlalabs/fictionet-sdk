@@ -105,10 +105,9 @@ private theorem push_empty (q : TxQueue)
         ok (true, q') ∧
       UdpQueue.PushTxQueued metaRead payloadRead [] q' wildcardAddress dest port outbound
         data q.payload.slice at' meta' pay' := by
-  have sum : q.payload.slice.length + data.length ≤ Usize.max := by rw [payloadSize]; scalar_tac
   obtain ⟨okPush, q', run⟩ := UdpQueue.push_tx_view metaRead metaWrite payloadRead payloadWrite
     (vecUdpLayerRfcLawfulMeta .Off) (vecUdpLayerRfcLawfulPayload .Off)
-    v wildcardAddress dest port outbound data sum
+    v wildcardAddress dest port outbound data
   have success : okPush = true := by
     cases okPush
     · rcases (run.full rfl).2 with impossible | tooLarge

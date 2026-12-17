@@ -494,11 +494,8 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
     obtain ho' := Library.ok_inj (acc.row.symm.trans hjs0)
     subst o'
     obtain ⟨es0, met0, pay0, hTx0⟩ := (st.body.fifo j s0 hjn hjs0).tx
-    have hover0 : pay0.length + req.data.length ≤ Usize.max := by
-      have := hTx0.view.fitsP; have hdl := slice_len_val req.data; have hmx : 4294967295 ≤ Usize.max := by scalar_tac
-      simp only [Udp.maxLength] at hsmall_req; omega
     let e : Entry := .Outbound req.src_port SourceCheck.Unspecified tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)
-    obtain ⟨b, q1, hpo⟩ := push_tx_view _ _ _ _ hM hP hTx0.view loc req.destination req.dst_port e req.data hover0
+    obtain ⟨b, q1, hpo⟩ := push_tx_view _ _ _ _ hM hP hTx0.view loc req.destination req.dst_port e req.data
     have hwrit := rows.law.write s.rows j s0 back acc.row_mut { s0 with tx := q1 }
     cases b with
     | false =>
@@ -603,9 +600,6 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
     | Ok loc =>
       obtain ⟨hssrc, hsok, hres⟩ := hrcm
       obtain ⟨A, hsf⟩ := src_facts hOk hsok hres
-      have hdata_le_half : req.data.length + req.data.length ≤ Usize.max := by
-        have hdl := slice_len_val req.data; have hmx : 4294967295 ≤ Usize.max := by scalar_tac
-        simp only [Udp.maxLength] at hsmall_req; omega
       obtain ⟨sc, hscv⟩ : ∃ sc, UdpEffect.checkOf c.s4 c.s6 c.addrs loc = sc := ⟨_, rfl⟩
       have hsc : check mem.AddressListInst s.source4 s.source6 s.addresses loc = ok sc := by
         rw [hs4, hs6, UdpEffect.check_eq hsA, hscv]
@@ -614,7 +608,7 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
         req.dst_port e req.data n n.val 0#usize s.rows (by simp) (by simp) st.body.count
         (fun i si _ hi hsi => by
           obtain ⟨es, met, pay, hTx⟩ := (st.body.fifo i si hi hsi).tx
-          have := hTx.view.fitsP; exact ⟨es, met, pay, ⟨hTx.view, by omega⟩⟩)
+          exact ⟨es, met, pay, hTx.view⟩)
       have hLoop := hqa.loop
       dsimp only [e] at hLoop
       cases bq with
@@ -659,8 +653,7 @@ theorem RetainedUdpBundleState.send {mem : memory.Memory UM U P Rows Addr}
           · cases h : req.tos <;> simp [hodef, htosdef, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [hodef, h, sendOf]
         obtain ⟨es0, met0, pay0, hTx0⟩ := (st.body.fifo j s0 hqat.lt hqat.row).tx
-        have hover0 : pay0.length + req.data.length ≤ Usize.max := by have := hTx0.view.fitsP; omega
-        obtain ⟨b, q1, hpo⟩ := push_tx_view _ _ _ _ hM hP hTx0.view loc req.destination req.dst_port e req.data hover0
+        obtain ⟨b, q1, hpo⟩ := push_tx_view _ _ _ _ hM hP hTx0.view loc req.destination req.dst_port e req.data
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hqat.push.symm.trans hpo.call))
         obtain ⟨at', met', pay', hpq⟩ := hpo.queued rfl
         have hAllow : ∃ o : Udp.Host.IpSend,

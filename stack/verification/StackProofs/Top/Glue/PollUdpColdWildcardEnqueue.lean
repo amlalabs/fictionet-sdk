@@ -36,13 +36,6 @@ local notation "UdpSocks" => sockets.udp.UdpSockets UM UE U P Rows Addr
 private abbrev uRowsEnq (mem : memory.Memory UM U P Rows Addr) :=
   mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
-private theorem usize_add_ok_val_wc {x y z : Usize} (h : x + y = ok z) : z.val = x.val + y.val := by
-  change UScalar.add x y = ok z at h
-  unfold UScalar.add UScalar.tryMk UScalar.tryMkOpt at h
-  split_ifs at h
-  · simp [Result.ofOption] at h; rw [← h]; simp
-  · simp [Result.ofOption] at h
-
 private theorem push_true_data_le_pay
     {M P' : Type}
     {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}
@@ -92,18 +85,14 @@ private theorem push_true_data_le_pay
             have hMem : run m ∈ es.map run := List.mem_map.mpr ⟨m, hSlot0 ▸ List.getElem_mem hPos, rfl⟩
             exact UdpRing.layout_bounds v.layout (run m) hMem
           cases hDec with
-          | tail_ge_fits _ hAdd hFits =>
-            have hEnd := usize_add_ok_val_wc hAdd
-            have hLe : _ ≤ (Slice.len pay).val := hFits
-            rw [hEnd, Slice.len_val, Slice.len_val] at hLe
+          | tail_ge_fits _ hFits =>
+            rw [Slice.len_val, Slice.len_val] at hFits
             omega
           | tail_ge_wrap _ _ _ hWrap =>
             have hW : (Slice.len data).val < m.offset.val := hWrap
             rw [Slice.len_val] at hW; omega
-          | tail_lt_fits _ hAdd hFits =>
-            have hEnd := usize_add_ok_val_wc hAdd
-            have hLt : _ < m.offset.val := hFits
-            rw [hEnd, Slice.len_val] at hLt
+          | tail_lt_fits _ hFits =>
+            rw [Slice.len_val] at hFits
             omega
 
 private theorem ends_of_wildcard_extract
@@ -260,8 +249,6 @@ theorem coldWildcardAdmission_of_send_slice
           · exact ⟨.v6, ⟨o, hR, hNz⟩, hL, hSc.trans (hUnchecked.2 o (hRemEq ▸ hR))⟩
         obtain ⟨fam, hFamMatch, rfl, rfl⟩ := hFamInfo
         have hDataLe : data.length ≤ pay0.length := push_true_data_le_pay hTx0.view hPushCall
-        have hHover : pay0.length + data.length ≤ Usize.max := by
-          have := hTx0.view.fitsP; omega
         obtain ⟨b2, q2, hPushOut⟩ := UdpQueue.push_tx_view
           (udpMemOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
           (udpMemOf udp).coreconvertAsMutSelf_MetaSliceMetaInst
@@ -270,7 +257,7 @@ theorem coldWildcardAdmission_of_send_slice
           (UdpLayerRfc.Lawful.of_chain storage.metas)
           (UdpLayerRfc.Lawful.of_chain storage.payload)
           hTx0.view (coldWildcardZeroAddr fam) rem to_.remote.port
-          (.Outbound row.port .Unchecked 0#u8 eSlot.hop_limit eSlot.df_mode) data hHover
+          (.Outbound row.port .Unchecked 0#u8 eSlot.hop_limit eSlot.df_mode) data
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hPushOut.call.symm.trans hPushCall))
         obtain ⟨at', met', pay', hQueued⟩ := hPushOut.queued rfl
         let mNew : Meta := UdpBuild.queueMeta (coldWildcardZeroAddr fam) rem to_.remote.port

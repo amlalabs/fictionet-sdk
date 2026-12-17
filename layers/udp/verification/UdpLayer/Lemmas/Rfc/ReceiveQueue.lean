@@ -70,7 +70,7 @@ theorem place_spec
     (hl : q.len.val ≤ met.length)
     (hs : q.len.val ≠ 0 → q.start.val < met.length ∧
       ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length)
-    (ht : q.tail.val ≤ pay.length) (hover : pay.length + len.val ≤ Usize.max) :
+    (ht : q.tail.val ≤ pay.length) :
     ∃ o, Queue.place refM mutM refP mutP q len = ok o ∧
       match o with
       | none => q.len.val ≠ 0 ∨ met.length = 0 ∨ pay.length < len.val
@@ -111,23 +111,20 @@ theorem place_spec
         intro m' hm'
         rw [List.getElem?_eq_getElem hst, Option.some.injEq] at hm'
         rw [hmeq]; exact hm'.symm
-      have hlen : len.val ≤ Usize.max := by scalar_tac
+      have inside : q.tail ≤ Slice.len pay := by show q.tail.val ≤ (Slice.len pay).val; omega
       by_cases h3 : q.tail ≥ m.offset
-      · obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
-        have h3' : m.offset.val ≤ q.tail.val := h3
-        by_cases h4 : i ≤ Slice.len pay
-        · have : i.val ≤ (Slice.len pay).val := h4
-          refine ⟨some q.tail,
-            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_fits h3 hi h4))), {
+      · have h3' : m.offset.val ≤ q.tail.val := h3
+        by_cases h4 : q.tail.val + len.val ≤ (Slice.len pay).val
+        · refine ⟨some q.tail,
+            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_fits h3 h4))), {
             fits := by omega, room := hlt,
             placed_empty := fun h => absurd h h0', placed_after := fun m' _ hm' => ?_ }⟩
           rw [hhead m' hm']
           exact Or.inr (Or.inl { nonempty := rfl, unwrapped := h3', fits := by omega, at_tail := rfl })
-        · have h4' : ¬ i.val ≤ (Slice.len pay).val := h4
-          by_cases h5 : len < m.offset
+        · by_cases h5 : len < m.offset
           · have : len.val < m.offset.val := h5
             refine ⟨some 0#usize,
-              UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_wrap h3 hi h4 h5))), {
+              UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_wrap h3 inside (by omega) h5))), {
               fits := by rw [z0]; omega, room := hlt,
               placed_empty := fun h => absurd h h0', placed_after := fun m' _ hm' => ?_ }⟩
             rw [hhead m' hm']
@@ -135,21 +132,19 @@ theorem place_spec
               nonempty := rfl, unwrapped := h3', past_end := by omega,
               before_first := this, at_zero := rfl }))
           · exact ⟨none,
-              UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_full h3 hi h4 h5))),
+              UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_ge_full h3 inside (by omega) h5))),
               Or.inl h0'⟩
-      · obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by scalar_tac))
-        have h3' : ¬ m.offset.val ≤ q.tail.val := h3
-        by_cases h4 : i < m.offset
-        · have : i.val < m.offset.val := h4
-          refine ⟨some q.tail,
-            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_lt_fits h3 hi h4))), {
+      · have h3' : ¬ m.offset.val ≤ q.tail.val := h3
+        by_cases h4 : q.tail.val + len.val < m.offset.val
+        · refine ⟨some q.tail,
+            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_lt_fits h3 h4))), {
             fits := by omega, room := hlt,
             placed_empty := fun h => absurd h h0', placed_after := fun m' _ hm' => ?_ }⟩
           rw [hhead m' hm']
           exact Or.inr (Or.inr (Or.inr
             { nonempty := rfl, wrapped := by omega, before_first := by omega, at_tail := rfl }))
         · exact ⟨none,
-            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_lt_full h3 hi h4))),
+            UdpEffect.queue_place_of_run (.mk hviews (.nonempty h1 h0 hmv (.tail_lt_full h3 (by omega)))),
             Or.inl h0'⟩
 
 theorem lawful_of {X T : Type} {r : core.convert.AsRef X (Slice T)}
@@ -328,7 +323,7 @@ theorem push_parts_spec
     (hl : q.len.val ≤ met.length)
     (hs : q.len.val ≠ 0 → q.start.val < met.length ∧
       ∀ m ∈ met.val[q.start.val]?, m.offset.val ≤ pay.length)
-    (ht : q.tail.val ≤ pay.length) (hover : pay.length + pay.length ≤ Usize.max)
+    (ht : q.tail.val ≤ pay.length)
     (hdouble : met.length + met.length ≤ Usize.max) :
     ∃ b q', PushPartsOut refM mutM refP mutP q m first second met pay b q' := by
   have hpl := slice_len_val pay
@@ -358,7 +353,6 @@ theorem push_parts_spec
       (some len) := .ok ha hc hb hlen
   have hlenf : len.val = first.length + second.length := by rw [hlenv, hfl, hsl]
   obtain ⟨o, ho, hom⟩ := place_spec refM mutM refP mutP q len met pay hm hp hl hs ht
-    (by have := hcv; have := hlenv; omega)
   have hpr := UdpEffect.queue_place_to_run ho
   rcases o with _ | at'
   · refine ⟨false, q, {

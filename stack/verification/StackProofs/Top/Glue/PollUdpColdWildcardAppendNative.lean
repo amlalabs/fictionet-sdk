@@ -248,12 +248,9 @@ theorem UdpReadySendWriteback.appended
       RetainedSendOf c ports boots pay'.val (udpReadySendMeta row to_ entry loc sc data at') packet := by
   have hFits : data.length + 8 ≤ 65535 := by
     simpa [udpReadySendMeta, UdpBuild.queueMeta, Udp.maxLength] using ready.sendOf.fits
-  have hRoom : pay.length + data.length ≤ Usize.max := by
-    have := view.fitsP
-    scalar_tac
   obtain ⟨b, tx₂, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) view loc to_.remote.address to_.remote.port
-    (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data hRoom
+    (.Outbound row.port sc 0#u8 entry.hop_limit entry.df_mode) data
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans w.push))
   obtain ⟨at', met', pay', queued⟩ := out.queued rfl
   refine ⟨at', met', pay', queued.pay_len, queued.view, queued.keeps, queued.reads,

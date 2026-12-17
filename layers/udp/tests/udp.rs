@@ -363,6 +363,30 @@ fn a_queue_wraps_and_refuses_when_full() {
     assert!(!q.push(a, b, 1, out(1), &[]), "four entries");
 }
 
+/// No length overflows the search for a place: not past the tail while the
+/// runs have not wrapped, nor between the tail and the oldest run after.
+#[test]
+fn a_queue_refuses_every_length_past_its_octets() {
+    let mut q: Queue<Vec<Meta>, Vec<u8>> = Queue::new(vec![Meta::EMPTY; 4], vec![0; 16]);
+    let (a, b) = (Address::v4(1), Address::v4(2));
+    let past = |q: &Queue<Vec<Meta>, Vec<u8>>| {
+        for len in (17..40).chain(usize::MAX - 40..=usize::MAX) {
+            assert_eq!(q.place(len), None, "{len}");
+        }
+    };
+    past(&q);
+    assert!(q.push(a, b, 1, out(1), &[1; 10]));
+    assert!(q.push(a, b, 1, out(1), &[2; 5]));
+    assert_eq!((q.place(1), q.place(2)), (Some(15), None));
+    past(&q);
+    q.pop();
+    assert_eq!((q.place(9), q.place(10)), (Some(0), None));
+    assert!(q.push(a, b, 1, out(1), &[3; 4]));
+    assert_eq!((q.place(5), q.place(6)), (Some(4), None), "wrapped");
+    past(&q);
+    assert_eq!(q.front_data(), &[2; 5]);
+}
+
 /// A change to IP's facts about a datagram.
 type Edit = fn(&mut Datagram<&[u8]>);
 

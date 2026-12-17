@@ -168,7 +168,7 @@ theorem push_view
     simp only [run] at this
     omega
   obtain ⟨b, q', hpo⟩ := push_parts_spec refM mutM refP mutP hM hP q m first
-    second met pay v.hmeta v.hpay v.room hs (layout_tail v.layout) v.fitsP v.fitsM
+    second met pay v.hmeta v.hpay v.room hs (layout_tail v.layout) v.fitsM
   refine ⟨b, q', { call := hpo.call, full := fun hb => ?_, queued := fun hb => ?_ }⟩
   · obtain ⟨rfl, h⟩ := hpo.full hb
     refine ⟨rfl, ?_⟩
@@ -383,8 +383,7 @@ theorem push_tx_view
     (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     (v : View refM refP q es met pay)
-    (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8)
-    (hover : pay.length + data.length ≤ Usize.max) :
+    (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8) :
     ∃ b q', PushTxOut refM mutM refP mutP q es pay loc rem port entry data b q' := by
   have hst := v.start
   have hs : q.len.val ≠ 0 → q.start.val < met.length ∧
@@ -401,7 +400,7 @@ theorem push_tx_view
     omega
   have hdl := slice_len_val data
   obtain ⟨o, hplace, hpo⟩ := place_spec refM mutM refP mutP q (Slice.len data) met pay
-    v.hmeta v.hpay v.room hs (layout_tail v.layout) (by rw [hdl]; exact hover)
+    v.hmeta v.hpay v.room hs (layout_tail v.layout)
   rcases o with _ | at'
   · refine ⟨false, q, { call := ?_, full := fun _ => ⟨rfl, ?_⟩, queued := (fun h => by cases h) }⟩
     · unfold Queue.push Queue.reserve

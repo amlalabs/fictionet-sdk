@@ -86,16 +86,14 @@ theorem UdpTxAged.view {q q' : Queue U P} {es : List Meta} {met : Slice Meta} {p
     obtain ⟨es'', met'', now, runs'⟩ := read.view mid
     exact ⟨gone, es'', met'', now, by rw [read.queue]; exact same_, runs'.trans runs⟩
 
-/-- `Queue.place` on a queue that holds a datagram, for a length its storage has. -/
+/-- `Queue.place` on a queue that holds a datagram, for any length. -/
 theorem udpTxPlace_eval {q : Queue U P} {e : Meta} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {len : Usize}
-    (view : ViewOf q (e :: es) met pay) (short : len.val ≤ pay.length) (free : q.len.val ≠ met.length) :
+    (view : ViewOf q (e :: es) met pay) (free : q.len.val ≠ met.length) :
     udpTxPlace mem q len = ok
       (if e.offset.val ≤ q.tail.val then
         (if q.tail.val + len.val ≤ pay.length then some q.tail else if len.val < e.offset.val then some 0#usize else none)
       else if q.tail.val + len.val < e.offset.val then some q.tail else none) := by
   have tail := UdpQueue.layout_tail view.layout
-  have fits := view.fitsP
-  obtain ⟨end_, add, value⟩ := Library.ok_of_spec (Usize.add_spec (x := q.tail) (y := len) (by omega))
   have sizeM := UdpLayerRfc.slice_len_val met
   have sizeP := UdpLayerRfc.slice_len_val pay
   have full : q.len ≠ Slice.len met := fun h => free (by rw [h, sizeM])
@@ -108,29 +106,24 @@ theorem udpTxPlace_eval {q : Queue U P} {e : Meta} {es : List Meta} {met : Slice
     rw [List.getElem?_eq_getElem view.start] at h0
     simp only [List.getElem_cons_zero, Option.some.injEq] at h0
     rw [at_]; exact congrArg ok h0
-  unfold udpTxPlace Queue.place
-  simp only [view.hpay, view.hmeta, Std.bind_ok, full, some_, ↓reduceIte, head, add]
-  have v : end_.val = q.tail.val + len.val := value
+  have inside : q.tail ≤ Slice.len pay := by show q.tail.val ≤ (Slice.len pay).val; omega
+  unfold udpTxPlace
+  apply UdpEffect.queue_place_of_run
+  refine .mk (.mk view.hpay view.hmeta) (.nonempty full some_ head ?_)
   by_cases ge : e.offset.val ≤ q.tail.val
-  · have ge' : q.tail ≥ e.offset := ge
-    simp only [ge', ge, ↓reduceIte]
-    by_cases fit : q.tail.val + len.val ≤ pay.length
-    · have fit' : end_ ≤ Slice.len pay := by show end_.val ≤ _; omega
-      simp only [fit', fit, ↓reduceIte]
-    · have fit' : ¬ end_ ≤ Slice.len pay := by show ¬ end_.val ≤ (Slice.len pay).val; omega
-      simp only [fit', fit, ↓reduceIte]
-      by_cases wrap : len.val < e.offset.val
-      · have wrap' : len < e.offset := wrap
-        simp only [wrap', wrap, ↓reduceIte]
-      · have wrap' : ¬ len < e.offset := wrap
-        simp only [wrap', wrap, ↓reduceIte]
-  · have ge' : ¬ q.tail ≥ e.offset := ge
-    simp only [ge', ge, ↓reduceIte]
-    by_cases fit : q.tail.val + len.val < e.offset.val
-    · have fit' : end_ < e.offset := by show end_.val < _; omega
-      simp only [fit', fit, ↓reduceIte]
-    · have fit' : ¬ end_ < e.offset := by show ¬ end_.val < e.offset.val; omega
-      simp only [fit', fit, ↓reduceIte]
+  · by_cases fit : q.tail.val + len.val ≤ pay.length
+    · simp only [ge, fit, ↓reduceIte]
+      exact .tail_ge_fits ge (by omega)
+    · by_cases wrap : len.val < e.offset.val
+      · simp only [ge, fit, wrap, ↓reduceIte]
+        exact .tail_ge_wrap ge inside (by omega) wrap
+      · simp only [ge, fit, wrap, ↓reduceIte]
+        exact .tail_ge_full ge inside (by omega) wrap
+  · by_cases fit : q.tail.val + len.val < e.offset.val
+    · simp only [ge, fit, ↓reduceIte]
+      exact .tail_lt_fits ge fit
+    · simp only [ge, fit, ↓reduceIte]
+      exact .tail_lt_full ge (by omega)
 
 /-- An empty queue puts every datagram its storage holds at octet 0. -/
 theorem udpTxPlace_empty {q : Queue U P} {met : Slice Meta} {pay : Slice U8} {len : Usize}
@@ -151,7 +144,7 @@ theorem udpTxPlace_empty {q : Queue U P} {met : Slice Meta} {pay : Slice U8} {le
 /-- One datagram fewer leaves the place, unless it was the last. -/
 theorem udpTxPlace_after_pop {q next : Queue U P} {e e' : Meta} {es : List Meta} {met : Slice Meta} {pay : Slice U8}
     {len place : Usize} (view : ViewOf q (e :: e' :: es) met pay) (later : ViewOf next (e' :: es) met pay)
-    (tail : next.tail = q.tail) (short : len.val ≤ pay.length)
+    (tail : next.tail = q.tail)
     (found : udpTxPlace mem q len = ok (some place)) : udpTxPlace mem next len = ok (some place) := by
   have roomy : q.len.val ≠ met.length := fun h => by
     have sizeM := UdpLayerRfc.slice_len_val met
@@ -160,8 +153,8 @@ theorem udpTxPlace_after_pop {q next : Queue U P} {e e' : Meta} {es : List Meta}
     simp [view.hpay, view.hmeta, this] at found
   have roomy' : next.len.val ≠ met.length := by
     have := view.len; have := later.len; have := view.room; simp at *; omega
-  rw [udpTxPlace_eval view short roomy] at found
-  rw [udpTxPlace_eval later short roomy', tail]
+  rw [udpTxPlace_eval view roomy] at found
+  rw [udpTxPlace_eval later roomy', tail]
   have found := Library.ok_inj found
   have bounds := UdpRing.layout_bounds view.layout
   have cap := bounds (UdpQueue.run e) (by simp)
@@ -249,7 +242,7 @@ theorem UdpTxAged.place {q q' : Queue U P} {es : List Meta} {met : Slice Meta} {
     | e :: e' :: rest, now, later =>
       rw [ite_eq_right (fun h => by cases (zero_iff now).1 h)] at ih
       rw [ite_eq_right (fun h => by cases (zero_iff later).1 h)]
-      refine udpTxPlace_after_pop now later ?_ short ih
+      refine udpTxPlace_after_pop now later ?_ ih
       cases (UdpQueue.pop_effect _ _ _ _ _ _).1 ran with
       | empty => rfl
       | last _ _ zero => cases (zero_iff later).1 zero
@@ -276,7 +269,7 @@ theorem UdpTxAged.place {q q' : Queue U P} {es : List Meta} {met : Slice Meta} {
         obtain ⟨old, new, readOld, readNew, size, _⟩ := read.entries
         obtain rfl := Library.ok_inj (now.hmeta.symm.trans readOld)
         obtain rfl := Library.ok_inj (later.hmeta.symm.trans readNew)
-        rw [udpTxPlace_eval now short roomy, udpTxPlace_eval later short (by rw [same_, size]; exact roomy)]
+        rw [udpTxPlace_eval now roomy, udpTxPlace_eval later (by rw [same_, size]; exact roomy)]
         have tail : next.tail = mid.tail := by rw [read.queue]
         have off : e'.offset = e.offset := by
           simp only [List.map_cons, List.cons.injEq, UdpQueue.run, Prod.mk.injEq] at runs

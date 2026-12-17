@@ -103,12 +103,8 @@ theorem udpQueue_push_pushed {mem : memory.Memory UM U P Rows Addr} (storage : U
     ∃ at' met' pay', UdpSendPushed mem q q' es met met' pay pay'
         (UdpBuild.queueMeta loc rem port at' (Slice.len data) entry) ∧
       octetsOf pay'.val (UdpBuild.queueMeta loc rem port at' (Slice.len data) entry) = data.val := by
-  have room : pay.length + data.length ≤ Usize.max := by
-    have := queue_push_room view push
-    have := view.fitsP
-    omega
   obtain ⟨taken, tx₁, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain storage.metas) (Lawful.of_chain storage.payload)
-    view loc rem port entry data room
+    view loc rem port entry data
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans push))
   obtain ⟨at', met', pay', queued⟩ := out.queued rfl
   exact ⟨at', met', pay', ⟨view, queued.view, queued.pay_len, queued.keeps⟩, queued.reads⟩

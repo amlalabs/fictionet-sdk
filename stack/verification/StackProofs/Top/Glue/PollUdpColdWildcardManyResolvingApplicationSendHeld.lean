@@ -113,13 +113,9 @@ theorem coldWildcardResolving_send_held_of_run {udp : sockets.UdpMemory UM UE U 
       remote := to_.remote.address, hop := entry.hop_limit, df := entry.df_mode, payload := data.val
       remoteOk := match_, srcPortNz := srcPort, dstPortNz := dstPort }
   obtain ⟨es, met, pay, view⟩ := initial.send_reads storage rowAt
-  have room : pay.length + data.length ≤ Usize.max := by
-    have := queue_push_room view wrote.push
-    have := view.fitsP
-    omega
   obtain ⟨taken, tx₁, out⟩ := push_tx_view _ _ _ _ (Lawful.of_chain storage.metas)
     (Lawful.of_chain storage.payload) view (coldWildcardZeroAddr family) to_.remote.address to_.remote.port
-    (.Outbound row₁.port .Held 0#u8 entry.hop_limit entry.df_mode) data room
+    (.Outbound row₁.port .Held 0#u8 entry.hop_limit entry.df_mode) data
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans wrote.push))
   obtain ⟨at', met', pay', queued⟩ := out.queued rfl
   have step := initial.wildcard_appended storage (t := ⟨occ, es.length, .syncedHeld⟩) wrote.socketCount

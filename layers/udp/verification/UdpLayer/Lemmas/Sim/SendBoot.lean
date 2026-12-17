@@ -124,14 +124,8 @@ theorem send_boot_sim
     obtain ⟨b2, hb2, hb2v⟩ := fits_family_ok req.destination (Slice.len req.data) s.size4_max s.size6_max
     rw [hbfit, Result.ok.injEq] at hb2
     exact hb2v hb2.symm
-  have hover0 : pay0.length + req.data.length ≤ Usize.max := by
-    have := hv0.fitsP
-    have hdl := slice_len_val req.data
-    have hmx : 4294967295 ≤ Usize.max := by scalar_tac
-    simp only [Udp.maxLength] at hsmall_req
-    omega
   set e : Entry := .Outbound req.src_port SourceCheck.Unspecified tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment) with hedef
-  obtain ⟨b, q1, hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port e req.data hover0
+  obtain ⟨b, q1, hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port e req.data
   have hpush := hpo.call
   have hfalse := hpo.full
   have htrue := hpo.queued

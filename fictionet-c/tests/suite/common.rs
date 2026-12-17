@@ -30,6 +30,8 @@ pub struct Queue {
 pub struct Wire {
     pub rx: *mut Queue,
     pub tx: *mut Queue,
+    /// The device's MTU.
+    pub mtu: usize,
     out: Vec<u8>,
     current: Vec<u8>,
     pub net: *mut Net,
@@ -43,6 +45,7 @@ impl Wire {
         Self {
             rx,
             tx,
+            mtu: 1500,
             out: Vec::new(),
             current: Vec::new(),
             net: ptr::null_mut(),
@@ -67,7 +70,7 @@ impl Wire {
             user: ptr::from_mut(self).cast(),
             medium: MEDIUM_IP,
             loopback: u8::from(self.rx == self.tx),
-            mtu: 1500,
+            mtu: self.mtu,
             receive: Some(receive),
             release: Some(release),
             transmit: Some(transmit),

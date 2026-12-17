@@ -25,6 +25,7 @@ mod typed_set;
 mod udp_close;
 mod udp_path_mtu;
 mod udp_refused;
+mod udp_send_length;
 mod udp_services;
 mod udp_smoltcp;
 mod v6;

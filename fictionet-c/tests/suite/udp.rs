@@ -2,8 +2,8 @@
 
 use std::ptr;
 
-use super::common::{Host, OK, Queue, any, c, endpoint, ipv4, limits, pair};
-use fictionet_c::types::{BootstrapSocket, Endpoint, UdpSocket, UdpStatus};
+use super::common::{Host, OK, Queue, Wire, any, c, endpoint, ipv4, limits, pair};
+use fictionet_c::types::{BootstrapSocket, Endpoint, FAMILY_IPV6, Ip, UdpSocket, UdpStatus};
 use fictionet_c::*;
 
 /// Polls both hosts until `done` holds.
@@ -330,6 +330,52 @@ fn bootstrap_ends() {
         assert_eq!(fnet_udp_status(host.net, socket, &raw mut st), OK);
         assert_eq!(st.endpoint.port, 68, "the binding is kept");
     }
+}
+
+/// A length of -1 is the longest `size_t`. On a link too small for IPv6 no
+/// datagram size to an IPv6 address refuses it, so the queue does.
+#[test]
+fn a_length_of_minus_one_is_refused() {
+    let mut queue = Box::<Queue>::default();
+    let ends = ptr::from_mut(queue.as_mut());
+    let mut wire = Box::new(Wire::new(ends, ends));
+    wire.mtu = 1279;
+    let mut host = Host::new(wire, 1, &limits());
+    let mut u = UdpSocket::default();
+    let six = Ip {
+        family: FAMILY_IPV6,
+        bytes: [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
+    };
+    unsafe {
+        assert_eq!(fnet_bind_udp(host.net, &any(7), &raw mut u), OK);
+        assert_eq!(host.poll(0), OK);
+        let here = endpoint(ipv4(10, 0, 0, 1), 7);
+        assert_eq!(
+            fnet_udp_send_to(host.net, u, b"one".as_ptr(), 3, &raw const here),
+            OK
+        );
+        for len in [-1_isize, -2, -4] {
+            let mut room = ptr::null_mut();
+            let refused = fnet_udp_reserve(
+                host.net,
+                u,
+                len.cast_unsigned(),
+                &endpoint(six, 80),
+                &raw mut room,
+            );
+            assert_eq!(refused, c(Code::WouldBlock));
+            assert!(room.is_null());
+            assert_eq!(
+                fnet_udp_commit(host.net, u),
+                c(Code::InvalidCount),
+                "no room out"
+            );
+        }
+    }
+    for ms in 1..4 {
+        assert_eq!(host.poll(ms), OK);
+    }
+    assert!(waiting(&host, u), "the datagram queued before still goes");
 }
 
 #[test]
