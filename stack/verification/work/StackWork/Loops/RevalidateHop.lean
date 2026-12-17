@@ -4,7 +4,7 @@ import IpWork.ReadV4
 import IpWork.ReadV6Helpers
 import IpWork.RouteCalls
 import IpWork.ScanCalls
-import FictionetLayerIpCounted.v4_on_arrival_net_loop
+import FictionetLayerIpCounted.Host_sends_from4
 
 /-! # Work of finding an owed message's next hop again
 
@@ -33,8 +33,8 @@ noncomputable def revalidateHopCost6 (n r : Nat) : Nat :=
 /-- One owed IPv4 message's hop, with `n` IPv4 addresses, `r` IPv4 routes and
 messages of at most `N` octets. -/
 noncomputable def revalidateHopCost4 (n r N : Nat) : Nat :=
-  icmp.Icmp.message_bytes.cost + routes.is_unicast4.cost +
-    fictionet_core.Counted.addresses.Address.v4.cost + 2230 + 20 * N + 8 * n + 4 * r
+  icmp.Icmp.message_bytes.cost + 2 * routes.is_unicast4.cost +
+    fictionet_core.Counted.addresses.Address.v4.cost + 2237 + 20 * N + 16 * n + 6 * r
 
 section
 variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
@@ -77,21 +77,22 @@ theorem Host.owed_hop4_work
   have sends := Host.sends_from4.work mem self
   have hops := fun src dst tos => Host.next_hop4_for_at.work mem self src dst tos now
   have hopsLe : ∀ src dst tos, Bounded (Host.next_hop4_for_at mem self src dst tos now)
-      (10 + 6 * self.v4_len.val + 2 * self.routes4_len.val) := fun src dst tos =>
+      (17 + routes.is_unicast4.cost + 10 * self.v4_len.val + 4 * self.routes4_len.val) := fun src dst tos =>
     (hops src dst tos).mono (by
       simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]; omega)
   have sendsLe : ∀ a, Bounded (Host.sends_from4 mem self a)
-      (10 + routes.is_unicast4.cost + 2 * self.v4_len.val + 2 * self.routes4_len.val) := fun a =>
+      (10 + routes.is_unicast4.cost + 6 * self.v4_len.val + 2 * self.routes4_len.val) := fun a =>
     (sends a).mono (by
       simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]; omega)
   clear sends hops
   unfold Host.owed_hop4 revalidateHopCost4
-  rw [show icmp.Icmp.message_bytes.cost + routes.is_unicast4.cost +
-      fictionet_core.Counted.addresses.Address.v4.cost + 2230 + 20 * N + 8 * self.v4_len.val +
-        4 * self.routes4_len.val =
-    1 + (icmp.Icmp.message_bytes.cost + ((2201 + 20 * N) + (28 + routes.is_unicast4.cost +
-      fictionet_core.Counted.addresses.Address.v4.cost + 8 * self.v4_len.val +
-        4 * self.routes4_len.val))) by omega]
+  generalize routes.is_unicast4.cost = u at hopsLe sendsLe ⊢
+  rw [show icmp.Icmp.message_bytes.cost + 2 * u +
+      fictionet_core.Counted.addresses.Address.v4.cost + 2237 + 20 * N + 16 * self.v4_len.val +
+        6 * self.routes4_len.val =
+    1 + (icmp.Icmp.message_bytes.cost + ((2201 + 20 * N) + (35 + 2 * u +
+      fictionet_core.Counted.addresses.Address.v4.cost + 16 * self.v4_len.val +
+        6 * self.routes4_len.val))) by omega]
   apply Bounded.bind_tick
   apply Bounded.bind_dep (icmp.Icmp.message_bytes.bounded mem self.icmp at_)
   intro octets c read
@@ -99,7 +100,29 @@ theorem Host.owed_hop4_work
     ((icmp.Icmp.message_bytes.erase mem self.icmp at_ octets).mpr ⟨c, read⟩)
   apply Bounded.bind ((v4.taken.work octets).mono (by omega))
   intro header
-  bound_done_split
+  have found : ∀ o : Option U32, Bounded (match o with
+      | none => Counted.C.pure none
+      | some hop => do
+        let a ← fictionet_core.Counted.addresses.Address.v4 hop
+        Counted.C.pure (some a)) fictionet_core.Counted.addresses.Address.v4.cost := by
+    intro o
+    cases o with
+    | none => exact Bounded.pure_le _ _
+    | some hop =>
+      exact (Bounded.bind (fictionet_core.Counted.addresses.Address.v4.bounded hop)
+        fun a => Bounded.pure_le _ 0).mono (Nat.le_refl _)
+  cases header with
+  | none => exact Bounded.pure_le _ _
+  | some h =>
+    have lookup := Bounded.bind (hopsLe h.source h.destination h.tos) found
+    have igmp : Bounded (if h.source = 0#u32 then Counted.C.pure (decide (h.protocol = igmp.PROTOCOL))
+        else Counted.C.pure false) 0 := Bounded.ite_same (fun _ => Bounded.pure_le _ 0) fun _ => Bounded.pure_le _ 0
+    refine (Bounded.bind igmp fun unspecified => ?_).mono (Nat.le_of_eq (Nat.zero_add _))
+    split
+    · exact lookup.mono (by omega)
+    · refine (Bounded.bind (sendsLe h.source) fun sent => Bounded.ite_same (fun _ => lookup)
+        fun _ => Bounded.pure_le _ _).mono ?_
+      omega
 
 /-- The hop of one owed message of `family`. -/
 noncomputable def revalidateHopCost (family : reasm.Version)
