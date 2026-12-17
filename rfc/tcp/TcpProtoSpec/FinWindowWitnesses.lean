@@ -4,10 +4,10 @@ import TcpProtoSpec.EndpointSatisfiable
 /-!
 # The FIN's place in the peer's window: witnesses
 
-A FIN takes a sequence number (RFC 9293 §3.4), and "The range of new
-sequence numbers that may be emitted by a TCP implementation lies between
-SND.NXT and SND.UNA + SND.WND - 1" (§4, "send window"). The peer below offers
-ten octets, the right edge 1011.
+A FIN takes a sequence number (RFC 9293 §3.4). RFC 9293 §4, send window:
+"The range of new sequence numbers that may be emitted by a TCP
+implementation lies between SND.NXT and SND.UNA + SND.WND - 1." The peer
+below offers ten octets, the right edge 1011.
 
 * `old_rule_took_the_fin_past_the_edge`: ten octets and the FIN on one
   segment, the FIN at 1011. The rule over data octets alone accepted it. Both
