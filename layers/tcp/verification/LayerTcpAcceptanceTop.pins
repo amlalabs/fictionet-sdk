@@ -105,7 +105,7 @@ spec TcpProtoSpec.Core.Trace TcpProtoSpec.ConnectionPortsOk 9356686229789845025
 spec TcpProtoSpec.Endpoint.RecoveryBounds TcpProtoSpec.CwndBoundOk 1606605396384590517
 spec TcpProtoSpec.Endpoint.RecoveryBounds TcpProtoSpec.CwndOctetOk 11497883345527256332
 spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.CwndReducedOk 13358693297543748338
-spec TcpProtoSpec.Core.SendRules TcpProtoSpec.DataWindowOk 14264918522175803934
+spec TcpProtoSpec.Core.SendRules TcpProtoSpec.DataWindowOk 17376802212101935232
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036
 spec TcpProtoSpec.Endpoint.Rto TcpProtoSpec.DeferredSend 14532794255796164594
 spec TcpProtoSpec.Core.Options TcpProtoSpec.DsackBlockOk 9575887845420521298
@@ -123,6 +123,7 @@ framework RfcFormTcp TcpProtoSpec.Ev 1568559247810524203
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Event 15509078916685722120
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.EventOk 4919872290363413733
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.FinAfterCloseOk 16612361662725692931
+spec TcpProtoSpec.Core.SendRules TcpProtoSpec.FinWindowOk 433216961888477834
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015
 framework RfcFormTcp TcpProtoSpec.Follows 16790645667338492829
 framework RfcFormTcp TcpProtoSpec.FromIp 8895476584270585153
@@ -156,7 +157,7 @@ spec TcpProtoSpec.Endpoint.RecoveryBounds TcpProtoSpec.LossRecoveryOk 9160426294
 spec TcpWireSpec TcpProtoSpec.Network 652923842222667294
 spec TcpProtoSpec.Endpoint.Finished TcpProtoSpec.NoPendingEndpointObligations 18395272017021309481
 spec TcpProtoSpec.Endpoint.ReceiveAfterEnd TcpProtoSpec.NothingLeft 12710685480359273230
-spec TcpProtoSpec.Core.SendRules TcpProtoSpec.OfferedEdgeOk 4336609935483562920
+spec TcpProtoSpec.Core.SendRules TcpProtoSpec.OfferedEdgeOk 2198589658356331786
 spec TcpProtoSpec.Endpoint.AbortAndOpen TcpProtoSpec.OpenOk 192058975952354454
 spec TcpProtoSpec.Endpoint.HostOpen TcpProtoSpec.OpenRefusal 1458877851913464940
 spec TcpWireSpec TcpProtoSpec.OptionChoice 389617844499309041
@@ -335,6 +336,7 @@ spec TcpProtoSpec.Core.SendState TcpProtoSpec.established 14708955726012238212
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.fastRetransmit 9055401896550133751
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.fastRetransmitLoss 17479522617095175312
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.fastRetransmitRecord 7570411036991729780
+spec TcpProtoSpec.Core.SendRules TcpProtoSpec.finSends 7541341036569742423
 spec TcpProtoSpec.Core.Log TcpProtoSpec.finSeqOf 942126693464344382
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.finWait2 17579472054334793825
 spec TcpProtoSpec.Endpoint.RecoveryBounds TcpProtoSpec.firstDataAcked 16193347386723248238
@@ -791,7 +793,6 @@ spec TcpProtoSpec.Cookie TcpProtoSpec.Cookie.synAckOnly 15370652930870165414
 spec TcpProtoSpec.Cookie TcpProtoSpec.Cookie.synOnly 8295343525267213359
 spec TcpProtoSpec.Cookie TcpProtoSpec.Cookie.token 5293260406356265433
 spec TcpProtoSpec.Cookie TcpProtoSpec.Cookie.tokenOf 13040215800434890857
-spec TcpProtoSpec.Core.SendRules TcpProtoSpec.DataWindowOk.match_1 2475657042135230583
 spec TcpWireSpec TcpProtoSpec.DecodeError.badChecksum 6734027980868373743
 spec TcpWireSpec TcpProtoSpec.DecodeError.casesOn 8033758125030028052
 spec TcpWireSpec TcpProtoSpec.DecodeError.ctorIdx 1729549406473412492
@@ -1576,6 +1577,8 @@ spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.fastRetransmitLoss._sparse
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.fastRetransmitLoss.match_1 4594900769756668422
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.fastRetransmitRecord._sparseCasesOn_1 11380267757619821289
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.fastRetransmitRecord.match_1 3968494047247242878
+spec TcpProtoSpec.Core.SendRules TcpProtoSpec.finSends.match_1 2475657042135230583
+spec TcpProtoSpec.Core.SendRules TcpProtoSpec.finSends.match_3 4311608082954892906
 spec TcpProtoSpec.Endpoint.RecoveryBounds TcpProtoSpec.firstDataAcked._sparseCasesOn_1 8187569421670042602
 spec TcpProtoSpec.Endpoint.RecoveryBounds TcpProtoSpec.firstDataAcked.match_1 694090120695956668
 spec TcpProtoSpec.Endpoint.LossDetection TcpProtoSpec.inRecovery._sparseCasesOn_1 4089172901693264618
