@@ -293,7 +293,7 @@ already matches `qrRest` (e.g., right after `unit_mut` in `v4::reassembled`/`v6:
 or inside `release`). -/
 theorem reasm_free_other_exc_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig)
+    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize)
@@ -320,12 +320,12 @@ theorem reasm_free_other_exc_spec
         (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
           (ss.val[i]'hilen).phase.isActive = true →
             ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-              SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+              SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
         (∀ k q, (k, q) ∈ qrRest →
           ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
             (ss.val[i]'hilen).phase.isActive = true ∧
-            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
-    ∃ r', FreeOtherPost mem cfg r qrRest idx r' := by
+            SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
+    ∃ r', FreeOtherPost (life := life) mem cfg r qrRest idx r' := by
   obtain ⟨ss, bs, hfs⟩ := FreeOtherSlicesExc.of hslices
   have hss := hfs.slots_ref
   have hbs := hfs.memory_ref
@@ -393,7 +393,7 @@ theorem reasm_free_other_exc_spec
 
 theorem reasm_free_other_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig)
+    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize)
@@ -420,12 +420,12 @@ theorem reasm_free_other_spec
         (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
           (ss.val[i]'hilen).phase.isActive = true →
             ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-              SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+              SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
         (∀ k q, (k, q) ∈ qrRest →
           ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
             (ss.val[i]'hilen).phase.isActive = true ∧
-            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
-    ∃ r', FreeOtherPost mem cfg r qrRest idx r' := by
+            SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
+    ∃ r', FreeOtherPost (life := life) mem cfg r qrRest idx r' := by
   obtain ⟨ss, bs, hfs⟩ := FreeOtherSlices.of hslices
   exact reasm_free_other_exc_spec mem cfg r qrRest idx hlaws hdm halign hhold_bound hidx hhold_ne hpw
     (FreeOtherSlicesExc.slices
@@ -438,17 +438,17 @@ theorem reasm_free_other_spec
 from `qr` (if active) or leaving `qr` unchanged (if already `Free`). -/
 theorem reasm_free_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig)
+    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize)
-    (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val)
+    (hinv : ReasmInv (life := life) mem cfg r qr) (hidx : idx.val < r.count.val)
     (hhold_ne : r.holding.val ≠ idx.val) :
     ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∃ (h : idx.val < ss.val.length) (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         let sl := ss.val[idx.val]'h
         let qr' := if sl.phase.isActive then qr.filter (fun e => decide (e.1 ≠ keyOf sl.key)) else qr
-        FreeOtherPost mem cfg r qr' idx r' := by
+        FreeOtherPost (life := life) mem cfg r qr' idx r' := by
   intro ss hss
   obtain ⟨ss0, bs, hsl0⟩ := hinv.wf.memSlices
   have hss0 := hsl0.slots_ref
@@ -623,10 +623,11 @@ structure AbandonEntryPost
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (k : FictionetSpec.Ip.Host.Key) (q : FictionetSpec.Ip.Host.Reassembly)
-    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
+    (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
   entry_mem : (k, q) ∈ qr
   ok_eq : reasm.Reassembly.abandon mem r idx = ok r'
-  inv : ReasmInv mem cfg r' (qr.filter (fun e => decide (e.1 ≠ k)) ++ [(k, { q with abandoned := true })])
+  inv : ReasmInv (life := life) mem cfg r' (qr.filter (fun e => decide (e.1 ≠ k)) ++ [(k, { q with abandoned := true })])
   count_eq : r'.count = r.count
   data_max_eq : r'.data_max = r.data_max
 
@@ -634,18 +635,18 @@ structure AbandonEntryPost
 `Abandoned` and updates its `qr` entry to `{ q with abandoned := true }`. -/
 theorem reasm_abandon_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig)
+    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize)
-    (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val)
+    (hinv : ReasmInv (life := life) mem cfg r qr) (hidx : idx.val < r.count.val)
     (hact : ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∀ (h : idx.val < ss.val.length), (ss.val[idx.val]'h).phase.isActive = true) :
     ∀ ss, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss →
       ∃ (h : idx.val < ss.val.length) (q : FictionetSpec.Ip.Host.Reassembly)
         (r' : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         let k := keyOf (ss.val[idx.val]'h).key
-        AbandonEntryPost mem cfg r qr idx k q r' := by
+        AbandonEntryPost (life := life) mem cfg r qr idx k q r' := by
   intro ss hss
   obtain ⟨ss0, bs, hsl0⟩ := hinv.wf.memSlices
   have hss0 := hsl0.slots_ref
@@ -687,7 +688,7 @@ theorem reasm_abandon_spec
       rw [hidx_act]; rfl
     symm
     exact minWake_set_same_wake _ idx.val abSl hlt_take hsame
-  have hab_match : SlotMatches cfg r.data_max.val bs idx.val abSl k { q with abandoned := true } :=
+  have hab_match : SlotMatches (life := life) cfg r.data_max.val bs idx.val abSl k { q with abandoned := true } :=
     hm_q.frame [.slot .phase, .entry .abandoned] (by reasm_same) (by
       reasm_rest
       case phaseMatch => exact Or.inr ⟨rfl, rfl⟩

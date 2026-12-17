@@ -20,19 +20,20 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 structure ExpiredAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) (b : Bool) : Prop where
+    (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) (b : Bool)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
   idx_lt : idx.val < ss.val.length
-  post : ExpiredPost mem cfg r qr idx now ss bs b (ss.val[idx.val]'idx_lt)
+  post : ExpiredPost (life := life) mem cfg r qr idx now ss bs b (ss.val[idx.val]'idx_lt)
 
 /-- `reasm_expired_spec`, read by name. -/
 theorem reasm_expired_at
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig)
+    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64)
-    (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val) :
-    ∃ (ss : Slice reasm.Slot) (bs : Slice U8) (b : Bool), ExpiredAt mem cfg r qr idx now ss bs b := by
+    (hinv : ReasmInv (life := life) mem cfg r qr) (hidx : idx.val < r.count.val) :
+    ∃ (ss : Slice reasm.Slot) (bs : Slice U8) (b : Bool), ExpiredAt (life := life) mem cfg r qr idx now ss bs b := by
   obtain ⟨ss, bs, h, b, post⟩ := reasm_expired_spec mem cfg r qr idx now hinv hidx
   exact ⟨ss, bs, b, { idx_lt := h, post := post }⟩
 

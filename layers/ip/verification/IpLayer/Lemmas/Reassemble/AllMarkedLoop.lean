@@ -195,14 +195,14 @@ theorem all_marked_spec (blocks : Slice U8) (hroom : blocks.length + 8 ≤ Usize
 
 /-! ### Frame preservation helpers for memory updates -/
 
-theorem slotMatches_of_mem_eq {cfg : HostConfig} {dataMax : Nat} {bs bs' : Slice U8}
+theorem slotMatches_of_mem_eq {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {dataMax : Nat} {bs bs' : Slice U8}
     {i : Nat} {sl : reasm.Slot} {k : FictionetSpec.Ip.Host.Key} {q : FictionetSpec.Ip.Host.Reassembly}
     (halign : dataMax % 8 = 0)
     (hlen : slotBase dataMax (i + 1) ≤ bs.val.length)
     (hlen' : bs'.val.length = bs.val.length)
     (heq : ∀ p, slotBase dataMax i ≤ p → p < slotBase dataMax (i + 1) → bs'.val[p]? = bs.val[p]?)
-    (hm : SlotMatches cfg dataMax bs i sl k q) :
-    SlotMatches cfg dataMax bs' i sl k q := by
+    (hm : SlotMatches (life := life) cfg dataMax bs i sl k q) :
+    SlotMatches (life := life) cfg dataMax bs' i sl k q := by
   have hblk : ∀ b < dataMax / 8,
       bs'.val[slotBlocksOff dataMax i + b]? = bs.val[slotBlocksOff dataMax i + b]? := by
     intro b hb
@@ -596,10 +596,11 @@ at `now`, as is the reassembly's earliest deadline. -/
 structure ExpiredEntry (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64) (bs : Slice U8) (sl : reasm.Slot)
-    (q : FictionetSpec.Ip.Host.Reassembly) : Prop where
+    (q : FictionetSpec.Ip.Host.Reassembly)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
   mem : (keyOf sl.key, q) ∈ qr
-  slot_matches : SlotMatches cfg r.data_max.val bs idx.val sl (keyOf sl.key) q
-  past_timeout : q.first + timeout cfg (keyOf sl.key) ≤ now.val
+  slot_matches : SlotMatches (life := life) cfg r.data_max.val bs idx.val sl (keyOf sl.key) q
+  past_timeout : q.first + life (keyOf sl.key) ≤ now.val
   earliest_le : r.earliest.val ≤ now.val
 
 /-- What `reasm.Reassembly.expired` finds of slot `idx` (read as `sl`) at `now`: `b` says whether the
@@ -608,30 +609,32 @@ structure ExpiredPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) (b : Bool) (sl : reasm.Slot) : Prop where
+    (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) (b : Bool) (sl : reasm.Slot)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   ok_eq : reasm.Reassembly.expired mem r idx now = ok b
   expired_iff : b = true ↔ sl.phase.isActive = true ∧ sl.first.val + sl.timeout_ms.val ≤ now.val
-  on_expired : b = true → ∃ q, ExpiredEntry cfg r qr idx now bs sl q
+  on_expired : b = true → ∃ q, ExpiredEntry (life := life) cfg r qr idx now bs sl q
 
 /-- Slot `idx` of the slot slice `ss` (octets `bs`) and what `reasm.Reassembly.expired` finds of it. -/
 structure ExpiredSlot
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
+    (idx : Usize) (now : U64) (ss : Slice reasm.Slot) (bs : Slice U8)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
   idx_lt : idx.val < ss.val.length
-  found : ∃ (b : Bool), ExpiredPost mem cfg r qr idx now ss bs b (ss.val[idx.val]'idx_lt)
+  found : ∃ (b : Bool), ExpiredPost (life := life) mem cfg r qr idx now ss bs b (ss.val[idx.val]'idx_lt)
 
 theorem reasm_expired_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (cfg : HostConfig)
+    (cfg : HostConfig) {life : FictionetSpec.Ip.Host.Key → Nat}
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
     (idx : Usize) (now : U64)
-    (hinv : ReasmInv mem cfg r qr) (hidx : idx.val < r.count.val) :
-    ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ExpiredSlot mem cfg r qr idx now ss bs := by
+    (hinv : ReasmInv (life := life) mem cfg r qr) (hidx : idx.val < r.count.val) :
+    ∃ (ss : Slice reasm.Slot) (bs : Slice U8), ExpiredSlot (life := life) mem cfg r qr idx now ss bs := by
   obtain ⟨ss, bs, hsl⟩ := hinv.wf.memSlices
   have hss := hsl.slots_ref
   have hbs := hsl.memory_ref
@@ -644,7 +647,7 @@ theorem reasm_expired_spec
   obtain ⟨hact, hle⟩ := hbiff.mp hb
   obtain ⟨q, hmem, hm⟩ := hact_qr idx.val hidx h hact
   have hdl := hm.deadlineEq
-  have hto : q.first + timeout cfg (keyOf (ss.val[idx.val]'h).key) ≤ now.val := by
+  have hto : q.first + life (keyOf (ss.val[idx.val]'h).key) ≤ now.val := by
     rw [← hm.firstEq, ← hm.timeoutEq]; exact hle
   have hdl_le : (ss.val[idx.val]'h).deadline.val ≤ now.val := by
     rw [hdl]; omega

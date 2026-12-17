@@ -26,31 +26,32 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host
 `(k, q)`. -/
 structure OtherSlotFor (cfg : HostConfig) (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss : Slice reasm.Slot) (bs : Slice U8) (idx : Usize) (k : FictionetSpec.Ip.Host.Key)
-    (q : FictionetSpec.Ip.Host.Reassembly) (i : Nat) : Prop where
+    (q : FictionetSpec.Ip.Host.Reassembly) (i : Nat)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
   lt_count : i < r.count.val
   lt_len : i < ss.val.length
   ne_idx : i ≠ idx.val
   active : (ss.val[i]'lt_len).phase.isActive = true
-  slot_matches : SlotMatches cfg r.data_max.val bs i (ss.val[i]'lt_len) k q
+  slot_matches : SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'lt_len) k q
 
 /-- An active slot other than `idx` for the entry `(k, q)`, read by name. -/
-theorem other_slot_for {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+theorem other_slot_for {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ss : Slice reasm.Slot} {bs : Slice U8} {idx : Usize} {k : FictionetSpec.Ip.Host.Key}
     {q : FictionetSpec.Ip.Host.Reassembly}
     (hview : ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
       (ss.val[i]'hilen).phase.isActive = true ∧
-      SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q) :
-    ∃ i, OtherSlotFor cfg r ss bs idx k q i := by
+      SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q) :
+    ∃ i, OtherSlotFor (life := life) cfg r ss bs idx k q i := by
   obtain ⟨i, x_lt_count, x_lt_len, x_ne_idx, x_active, x_slot_matches⟩ := hview
   exact ⟨i, x_lt_count, x_lt_len, x_ne_idx, x_active, x_slot_matches⟩
 
 /-- An active slot other than `idx` for the entry `(k, q)`, from its named facts. -/
-theorem OtherSlotFor.slot {cfg : HostConfig} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+theorem OtherSlotFor.slot {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat} {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {ss : Slice reasm.Slot} {bs : Slice U8} {idx : Usize} {k : FictionetSpec.Ip.Host.Key}
-    {q : FictionetSpec.Ip.Host.Reassembly} {i : Nat} (hview : OtherSlotFor cfg r ss bs idx k q i) :
+    {q : FictionetSpec.Ip.Host.Reassembly} {i : Nat} (hview : OtherSlotFor (life := life) cfg r ss bs idx k q i) :
     ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
       (ss.val[i]'hilen).phase.isActive = true ∧
-      SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q := by
+      SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q := by
   obtain ⟨x_lt_count, x_lt_len, x_ne_idx, x_active, x_slot_matches⟩ := hview
   exact ⟨i, x_lt_count, x_lt_len, x_ne_idx, x_active, x_slot_matches⟩
 
@@ -187,7 +188,8 @@ theorem FreeSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- The slot slice `ss` and octet slice `bs` that `free` reads of `r`, with slot `idx` allowed `SlotWfExc`, and the active slots other than `idx` matching `qrRest`. -/
 structure FreeOtherSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
+    (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   count_le : r.count.val ≤ ss.length
@@ -205,14 +207,14 @@ structure FreeOtherSlicesExc (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   active_matches : ∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
       (ss.val[i]'hilen).phase.isActive = true →
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-          SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q
+          SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q
   entry_slot : ∀ k q, (k, q) ∈ qrRest →
       ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
         (ss.val[i]'hilen).phase.isActive = true ∧
-        SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q
+        SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q
 
 /-- The premise of the `free` lemmas, read by name. -/
-theorem FreeOtherSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+theorem FreeOtherSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {idx : Usize}
     (hview : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
@@ -233,20 +235,20 @@ theorem FreeOtherSlicesExc.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
         (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
           (ss.val[i]'hilen).phase.isActive = true →
             ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-              SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+              SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
         (∀ k q, (k, q) ∈ qrRest →
           ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
             (ss.val[i]'hilen).phase.isActive = true ∧
-            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
-    ∃ ss bs, FreeOtherSlicesExc mem cfg r qrRest idx ss bs := by
+            SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
+    ∃ ss bs, FreeOtherSlicesExc (life := life) mem cfg r qrRest idx ss bs := by
   obtain ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩ := hview
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩
 
 /-- The premise of the `free` lemmas, from its named facts. -/
-theorem FreeOtherSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+theorem FreeOtherSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {idx : Usize}
-    {ss : Slice reasm.Slot} {bs : Slice U8} (hview : FreeOtherSlicesExc mem cfg r qrRest idx ss bs) :
+    {ss : Slice reasm.Slot} {bs : Slice U8} (hview : FreeOtherSlicesExc (life := life) mem cfg r qrRest idx ss bs) :
     ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
@@ -265,18 +267,19 @@ theorem FreeOtherSlicesExc.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
         (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
           (ss.val[i]'hilen).phase.isActive = true →
             ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-              SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+              SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
         (∀ k q, (k, q) ∈ qrRest →
           ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
             (ss.val[i]'hilen).phase.isActive = true ∧
-            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q) := by
+            SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q) := by
   obtain ⟨x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩ := hview
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩
 
 /-- The slot slice `ss` and octet slice `bs` that `free` reads of `r`, every slot `SlotWf`, and the active slots other than `idx` matching `qrRest`. -/
 structure FreeOtherSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
     (r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
-    (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8) : Prop where
+    (idx : Usize) (ss : Slice reasm.Slot) (bs : Slice U8)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout cfg) : Prop where
   slots_ref : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss
   memory_ref : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs
   count_le : r.count.val ≤ ss.length
@@ -294,14 +297,14 @@ structure FreeOtherSlices (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   active_matches : ∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
       (ss.val[i]'hilen).phase.isActive = true →
         ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-          SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q
+          SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q
   entry_slot : ∀ k q, (k, q) ∈ qrRest →
       ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
         (ss.val[i]'hilen).phase.isActive = true ∧
-        SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q
+        SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q
 
 /-- The premise of the `free` lemmas, read by name. -/
-theorem FreeOtherSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+theorem FreeOtherSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {idx : Usize}
     (hview : ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
@@ -322,20 +325,20 @@ theorem FreeOtherSlices.of {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
           (ss.val[i]'hilen).phase.isActive = true →
             ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-              SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+              SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
         (∀ k q, (k, q) ∈ qrRest →
           ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
             (ss.val[i]'hilen).phase.isActive = true ∧
-            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
-    ∃ ss bs, FreeOtherSlices mem cfg r qrRest idx ss bs := by
+            SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q)) :
+    ∃ ss bs, FreeOtherSlices (life := life) mem cfg r qrRest idx ss bs := by
   obtain ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩ := hview
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩
 
 /-- The premise of the `free` lemmas, from its named facts. -/
-theorem FreeOtherSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig}
+theorem FreeOtherSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {cfg : HostConfig} {life : FictionetSpec.Ip.Host.Key → Nat}
     {r : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {qrRest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     {idx : Usize}
-    {ss : Slice reasm.Slot} {bs : Slice U8} (hview : FreeOtherSlices mem cfg r qrRest idx ss bs) :
+    {ss : Slice reasm.Slot} {bs : Slice U8} (hview : FreeOtherSlices (life := life) mem cfg r qrRest idx ss bs) :
     ∃ (ss : Slice reasm.Slot) (bs : Slice U8),
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r.slots = ok ss ∧
       mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r.memory = ok bs ∧
@@ -354,11 +357,11 @@ theorem FreeOtherSlices.slices {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
         (∀ (i : Nat), i < r.count.val → ∀ (hilen : i < ss.val.length), i ≠ idx.val →
           (ss.val[i]'hilen).phase.isActive = true →
             ∃ q, (keyOf (ss.val[i]'hilen).key, q) ∈ qrRest ∧
-              SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
+              SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) (keyOf (ss.val[i]'hilen).key) q) ∧
         (∀ k q, (k, q) ∈ qrRest →
           ∃ (i : Nat), i < r.count.val ∧ ∃ (hilen : i < ss.val.length), i ≠ idx.val ∧
             (ss.val[i]'hilen).phase.isActive = true ∧
-            SlotMatches cfg r.data_max.val bs i (ss.val[i]'hilen) k q) := by
+            SlotMatches (life := life) cfg r.data_max.val bs i (ss.val[i]'hilen) k q) := by
   obtain ⟨x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩ := hview
   exact ⟨ss, bs, x_slots_ref, x_memory_ref, x_count_le, x_memory_fit, x_slot_wf, x_held_iff_other, x_keys_distinct, x_active_matches, x_entry_slot⟩
 

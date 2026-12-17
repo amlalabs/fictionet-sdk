@@ -249,7 +249,8 @@ structure KeepZero4Post
     (k : FictionetSpec.Ip.Host.Key) (r_new : FictionetSpec.Ip.Host.Reassembly)
     (atIdx : Usize) (r0 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ss0 : Slice reasm.Slot) (bs0 : Slice U8) (hvl0 : atIdx.val < ss0.val.length)
-    (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss5 : Slice reasm.Slot) (bs4 : Slice U8) :
+    (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss5 : Slice reasm.Slot) (bs4 : Slice U8)
+    (life : FictionetSpec.Ip.Host.Key → Nat := FictionetSpec.Ip.Host.timeout (hostOf c e4 e6 g4 g6)) :
     Prop where
   run : ∀ (a' : fictionet_core.layer.Arrival
         (fictionet_interface_datagrams.Up
@@ -309,13 +310,14 @@ structure KeepZero4Post
     pos < slotBase r0.data_max.val (j + 1) → bs4.val[pos]? = bs0.val[pos]?
   /-- Slot `atIdx` matches the reassembly `r_new` with its offset-zero fragment. -/
   slot_matches : ∀ (h5 : atIdx.val < ss5.val.length),
-    SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new
+    SlotMatches (life := life) (hostOf c e4 e6 g4 g6) r0.data_max.val bs4 atIdx.val (ss5.val[atIdx.val]'h5) k r_new
 
 /-- Offset-zero first-arrival step of `v4.fragment`: saves the IPv4 header via `keep_headers` and
 records `zero`, `cast`, and `zero_quote` in slot `atIdx`, preserving `ReasmWf` and `SlotMatches`. -/
-theorem v4_fragment_keep_zero_spec
+theorem v4_fragment_keep_zero_spec_at
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    {life : FictionetSpec.Ip.Host.Key → Nat}
 
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (h : fictionet_proto_ip.ipv4.Header)
@@ -380,11 +382,11 @@ theorem v4_fragment_keep_zero_spec
     (hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0)
     (hecn'_nmix : (ecn'.val &&& 9) ≠ 9)
     (hnot_ab : r_new.abandoned = false)
-    (hdl_eq : (ss0.val[atIdx.val]'hvl0).deadline.val = min U64.max (r_new.first + timeout (hostOf c e4 e6 g4 g6) k))
+    (hdl_eq : (ss0.val[atIdx.val]'hvl0).deadline.val = min U64.max (r_new.first + life k))
     (hfirst_eq : (ss0.val[atIdx.val]'hvl0).first.val = r_new.first)
-    (hto_eq0 : (ss0.val[atIdx.val]'hvl0).timeout_ms.val = timeout (hostOf c e4 e6 g4 g6) k) :
+    (hto_eq0 : (ss0.val[atIdx.val]'hvl0).timeout_ms.val = life k) :
     ∃ (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss5 : Slice reasm.Slot) (bs4 : Slice U8),
-      KeepZero4Post mem c e4 e6 g4 g6 link p h data key k r_new atIdx r0 r3 ss0 bs0 hvl0 r5 ss5 bs4 := by
+      KeepZero4Post (life := life) mem c e4 e6 g4 g6 link p h data key k r_new atIdx r0 r3 ss0 bs0 hvl0 r5 ss5 bs4 := by
   have hvl3 : atIdx.val < ss3.val.length := by simp only [Slice.length] at hss3_len; omega
   have hsl3_eq : ss3.val[atIdx.val]'hvl3 =
       { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach } := by
@@ -522,7 +524,7 @@ theorem v4_fragment_keep_zero_spec
             omega)] at hget1
         exact (Option.some.inj hget1).trans hgl
       exact hjeq.trans hsl_j
-  have hmatch5_sl5 : SlotMatches (hostOf c e4 e6 g4 g6) r0.data_max.val bs4 atIdx.val sl5 k r_new := by
+  have hmatch5_sl5 : SlotMatches (life := life) (hostOf c e4 e6 g4 g6) r0.data_max.val bs4 atIdx.val sl5 k r_new := by
     have hhead_bs4 : slotHeadBytes bs4 r0.data_max.val atIdx.val h.header_len.val = s2.val := by
       rw [← hs2l]; simpa [hdm3] using hbs4_head
     have hbs4_data_same : ∀ pos < r0.data_max.val,
@@ -669,6 +671,86 @@ theorem v4_fragment_keep_zero_spec
   · intro h5
     have hg5 : ss5.val[atIdx.val]'h5 = sl5 := by simp only [hss5_val, List.getElem_set_self]
     rw [hg5]; exact hmatch5_sl5
+
+/-- `v4_fragment_keep_zero_spec_at` at the timeouts of the configuration. -/
+theorem v4_fragment_keep_zero_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+
+    (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
+    (h : fictionet_proto_ip.ipv4.Header)
+    (hwf : WellFormed4 (wire p.val))
+    (allowed : SourceRouteAllowed4 ipChoices (wire p.val))
+    (haddr : Addressed4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link))
+    (hhl : h.header_len.val = v4HeaderLen (wire p.val))
+    (htl : h.total_len.val = v4TotalLength (wire p.val))
+    (hhl_tl : h.header_len.val ≤ h.total_len.val)
+    (hmf : h.more_fragments = v4MF (wire p.val))
+    (hfo : h.fragment_offset.val = v4FragmentOffset (wire p.val))
+    (hpr : h.protocol.val = v4Protocol (wire p.val))
+    (hsrc_nb : source4 (wire p.val) = natBytes 4 h.source.val)
+    (hdst_nb : destination4 (wire p.val) = natBytes 4 h.destination.val)
+    (data : Slice U8)
+    (hdata_len : data.length = h.total_len.val - h.header_len.val)
+    (hdata_w : wire data.val = payload4 (wire p.val))
+    (key : reasm.Key)
+    (hks_v : key.source.val = h.source.val) (hkd_v : key.destination.val = h.destination.val)
+    (hkv4 : key.version = .V4) (hkpr : key.protocol = h.protocol)
+    (hcanon : KeyCanonical key)
+    (k : FictionetSpec.Ip.Host.Key) (hkey_eq : keyOf key = k)
+    (r_new : FictionetSpec.Ip.Host.Reassembly)
+    (hrnew_z : r_new.zero = some (zero4of (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link)))
+    (g : Fragment)
+    (hg_ecn : g.ecn = byteAt (wire p.val) 1 % 4)
+    (hg_mem : g ∈ r_new.fragments)
+    (hfo0 : h.fragment_offset.val = 0)
+    (hmf_t : h.more_fragments = true)
+    (atIdx : Usize) (r0 r3 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (ss0 bs0 ss3 bs3 : Slice _)
+    (hdm_al : r0.data_max.val % 8 = 0)
+    (hvl0 : atIdx.val < ss0.val.length)
+    (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = .Gathering)
+    (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
+    (hhd0_u : (ss0.val[atIdx.val]'hvl0).head = 0#usize)
+    (hwf3 : ReasmWf mem r3)
+    (hat_lt3 : atIdx.val < r3.count.val)
+    (hcnt3 : r3.count = r0.count) (hdm3 : r3.data_max = r0.data_max) (hearl3 : r3.earliest = r0.earliest)
+    (hhold3 : r3.holding = r0.holding)
+    (hss3 : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots = ok ss3)
+    (hbs3 : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref r3.memory = ok bs3)
+    (hss3_len : ss3.length = ss0.length) (hbs3_len : bs3.length = bs0.length)
+    (newTot : Usize) (ecn' : U8) (newReach : Usize)
+    (hdata_le_nr : data.length ≤ newReach.val)
+    (hss3_set : ss3.val = ss0.val.set atIdx.val
+      { ss0.val[atIdx.val]'hvl0 with total := newTot, ecn := ecn', reach := newReach })
+    (hbs3_ot : ∀ j, j ≠ atIdx.val → ∀ pos, slotBase r0.data_max.val j ≤ pos →
+      pos < slotBase r0.data_max.val (j + 1) → bs3.val[pos]? = bs0.val[pos]?)
+    (htot1 : (newTot = reasm.UNKNOWN ∧ r_new.last = none) ∨ (newTot ≠ reasm.UNKNOWN ∧ r_new.last = some newTot.val))
+    (hreach_new : newReach.val = r_new.reach)
+    (hfrags_new : ∀ f ∈ r_new.fragments, Aligned f ∧ f.start % 8 = 0 ∧ f.finish ≤ r0.data_max.val ∧ f.ecn < 4 ∧
+      (f.more = false → r_new.last = some f.finish))
+    (hlw_new : ∀ n, r_new.last = some n → ∃ f ∈ r_new.fragments, f.more = false ∧ f.finish = n)
+    (hblks_new : ∀ b < r0.data_max.val / 8,
+      bs3.val[slotBlocksOff r0.data_max.val atIdx.val + b]? = some 1#u8 ↔
+        ∃ f ∈ r_new.fragments, f.start < f.finish ∧ f.start / 8 ≤ b ∧ b < ceilDiv8 f.finish)
+    (hdat_new : ∀ pos, (∃ f ∈ r_new.fragments, f.start ≤ pos ∧ pos < f.finish) →
+      ∃ f ∈ r_new.fragments, ∃ u : U8,
+        bs3.val[slotBase r0.data_max.val atIdx.val + 128 + pos]? = some u ∧
+        f.byteAt pos = some (UInt8.ofBitVec u.bv))
+    (hecn'_fold : ecn'.val = (r_new.fragments.map Fragment.ecn).foldl (fun acc x => acc ||| 2 ^ x) 0)
+    (hecn'_nmix : (ecn'.val &&& 9) ≠ 9)
+    (hnot_ab : r_new.abandoned = false)
+    (hdl_eq : (ss0.val[atIdx.val]'hvl0).deadline.val = min U64.max (r_new.first + timeout (hostOf c e4 e6 g4 g6) k))
+    (hfirst_eq : (ss0.val[atIdx.val]'hvl0).first.val = r_new.first)
+    (hto_eq0 : (ss0.val[atIdx.val]'hvl0).timeout_ms.val = timeout (hostOf c e4 e6 g4 g6) k) :
+    ∃ (r5 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ss5 : Slice reasm.Slot) (bs4 : Slice U8),
+      KeepZero4Post mem c e4 e6 g4 g6 link p h data key k r_new atIdx r0 r3 ss0 bs0 hvl0 r5 ss5 bs4 :=
+  v4_fragment_keep_zero_spec_at (life := timeout (hostOf c e4 e6 g4 g6)) mem c e4 e6 g4 g6 link p h hwf
+    allowed haddr hhl htl hhl_tl hmf hfo hpr hsrc_nb hdst_nb data hdata_len hdata_w key hks_v hkd_v hkv4
+    hkpr hcanon k hkey_eq r_new hrnew_z g hg_ecn hg_mem hfo0 hmf_t atIdx r0 r3 ss0 bs0 ss3 bs3 hdm_al hvl0
+    hgath0 hkey0 hhd0_u hwf3 hat_lt3 hcnt3 hdm3 hearl3 hhold3 hss3 hbs3 hss3_len hbs3_len newTot ecn'
+    newReach hdata_le_nr hss3_set hbs3_ot htot1 hreach_new hfrags_new hlw_new hblks_new hdat_new hecn'_fold
+    hecn'_nmix hnot_ab hdl_eq hfirst_eq hto_eq0
 
 /-- The fragment `p` is taken (`frag4` from `q` to `q1`, or `evictReasm4` when it takes the place of
 another reassembly): either `s'` keeps `IpInv` with `q1`, or a silent step from `q1` ends the
