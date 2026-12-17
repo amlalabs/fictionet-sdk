@@ -1,7 +1,7 @@
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Unsent.PrepareFrame.Sim
 import FictionetLayerTcp.Groups.output_Conn_data_mss
 import FictionetLayerTcp.Groups.output_Conn_ep_repairing
-import FictionetLayerTcp.Groups.output_Conn_fin_goes
+import FictionetLayerTcp.Groups.output_Conn_fin_fits
 import FictionetLayerTcp.Groups.output_Conn_fits
 import FictionetLayerTcp.Groups.output_Conn_needs_full_header
 import FictionetLayerTcp.Groups.output_Conn_plan_ack

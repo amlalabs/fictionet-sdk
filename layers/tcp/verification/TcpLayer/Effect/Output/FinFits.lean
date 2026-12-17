@@ -34,7 +34,7 @@ theorem fin_fits_eq (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.As
     (self : conn.Conn B E) (at_ : U64) :
     output.Conn.fin_fits iR iM eR eM self at_ = ok (finFits self at_) := by
   unfold output.Conn.fin_fits finFits
-  rfl
+  simp only [lift, bind_ok]
 
 /-- A place in the window: before its end, or at SND.UNA. -/
 theorem finFits_place {self : conn.Conn B E} {at_ : U64} (fits : finFits self at_ = true) :
