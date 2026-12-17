@@ -240,7 +240,7 @@ public import FictionetStack.Groups.sockets_tcp_MAX_ACK_DELAY_MS
 public import FictionetStack.Groups.sockets_tcp_EPHEMERAL_COUNT
 public import FictionetStack.Groups.sockets_tcp_Settings_Insts_CoreCloneClone_clone
 public import FictionetStack.Groups.time_Duration_total_millis
-public import FictionetStack.Groups.time_Duration_from_millis
+public import FictionetStack.Groups.time_mul_u64
 public import FictionetStack.Groups.sockets_tcp_ack_delay_ms
 public import FictionetStack.Groups.sockets_tcp_hop_limit_setting
 public import FictionetStack.Groups.sockets_tcp_next_ephemeral
@@ -305,12 +305,10 @@ public import FictionetStack.Groups.time_Instant_Insts_CoreCmpPartialEqInstant_e
 public import FictionetStack.Groups.time_Instant_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetStack.Groups.time_Instant_Insts_CoreCmpOrd_cmp
 public import FictionetStack.Groups.time_Instant_ZERO
-public import FictionetStack.Groups.time_Instant_from_millis
-public import FictionetStack.Groups.time_Instant_from_secs
+public import FictionetStack.Groups.time_mul_i64
 public import FictionetStack.Groups.time_Instant_total_millis
 public import FictionetStack.Groups.time_Instant_impl_micros
 public import FictionetStack.Groups.time_Instant_secs
-public import FictionetStack.Groups.time_mul_u64
 public import FictionetStack.Groups.time_Instant_Insts_CoreDefaultDefault_default
 public import FictionetStack.Groups.time_Duration_ZERO
 public import FictionetStack.Groups.time_offset_of

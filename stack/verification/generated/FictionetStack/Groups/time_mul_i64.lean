@@ -19,11 +19,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
+/-- [fictionet_stack::time::mul_i64]:
+    Source: 'stack/src/time.rs' -/
+def time.mul_i64 (a : Std.I64) (b : Std.I64) : Result Std.I64 := do
+  let o ← lift (I64.checked_mul a b)
+  match o with
+  | none =>
+    if (a < 0#i64) = (b < 0#i64)
+    then ok core.num.I64.MAX
+    else ok core.num.I64.MIN
+  | some product => ok product
+
+/-- [fictionet_stack::time::{fictionet_stack::time::Instant}::from_millis]:
+    Source: 'stack/src/time.rs'
+    Visibility: public -/
+def time.Instant.from_millis (millis : Std.I64) : Result time.Instant := do
+  let i ← time.mul_i64 millis 1000#i64
+  ok { micros := i }
+
 /-- [fictionet_stack::time::{fictionet_stack::time::Instant}::from_secs]:
     Source: 'stack/src/time.rs'
     Visibility: public -/
 def time.Instant.from_secs (secs : Std.I64) : Result time.Instant := do
-  let i ← secs * 1000000#i64
+  let i ← time.mul_i64 secs 1000000#i64
   ok { micros := i }
 
 end fictionet_stack
