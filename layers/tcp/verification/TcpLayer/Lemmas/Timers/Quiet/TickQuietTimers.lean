@@ -684,8 +684,8 @@ theorem tick_quiet_timers {B E : Type}
             have hne_tw : row.incarnation.state ≠ .TimeWait := by
               intro htw
               obtain ⟨hbz, at_, finSent, acked⟩ := hwf_now.tw_sent htw
-              have ordered2 := hsend2.2.2 ⟨by change row.incarnation.state ≠ _; rw [htw]; decide,
-                by change row.incarnation.state ≠ _; rw [htw]; decide⟩
+              have ordered2 := hsend2.2.2 ⟨by change row.incarnation.state ≠ _; rw [htw]; nofun,
+                by change row.incarnation.state ≠ _; rw [htw]; nofun⟩
               rewrite [conn.Conn.unsent_eq] at hi2
               obtain ⟨_, _, hi2⟩ := bind_ok_inv hi2
               simp only [lift, bind_ok] at hi2
