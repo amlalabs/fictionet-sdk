@@ -142,6 +142,10 @@ instance (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) :
   unfold PathMtuSendOk
   cases x.pathProbeLimit <;> infer_instance
 
+instance (a : Agreed) (p : List Event) (y : UInt32) : Decidable (FinWindowOk a p y) := by
+  unfold FinWindowOk
+  cases peerAckWindow a p <;> infer_instance
+
 instance (a : Agreed) (p : List Event) (s : Segment) : Decidable (DataWindowOk a p s) := by
   unfold DataWindowOk
   cases peerAckWindow a p <;> infer_instance

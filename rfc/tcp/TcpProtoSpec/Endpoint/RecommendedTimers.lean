@@ -425,6 +425,13 @@ def zeroSince (a : Agreed) (p : List Event) : Option Nat :=
   between successive probes (SHLD-30).
 -/
 
+/-- A FIN alone at SND.UNA into a window of zero (the effective window, as in
+`isProbe`): with all data acknowledged it is what is left to send, so it is
+the probe. -/
+def isFinProbe (a : Agreed) (p : List Event) (s : Segment) : Bool :=
+  s.header.flags.fin && !s.header.flags.rst && s.data.isEmpty &&
+    finSeqOf s == (sndState a p).una && adoptedZero a p
+
 /-- Zero-window probe timing (RFC 9293 §3.8.6.1): "The transmitting host
 SHOULD send the first zero-window probe when a zero window has existed for
 the retransmission timeout period (SHLD-29) (Section 3.8.1), and SHOULD
@@ -435,9 +442,10 @@ def ProbeTimingOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let p := proj pe.1
-      isProbe a p x.seg = true →
+      (isProbe a p x.seg || isFinProbe a p x.seg) = true →
       ∀ z, zeroSince a p = some z →
-        let probes := ((txs p).filter fun t => decide (z ≤ t.t) && !t.seg.data.isEmpty).map (·.t)
+        let probes := ((txs p).filter fun t => decide (z ≤ t.t) &&
+          (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t)
         match probes.reverse with
         | [] => (z : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ x.t
         | [_] => True
@@ -460,9 +468,10 @@ def ProbeTimingEffOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Messa
   ∀ pe ∈ prefixes tr, match pe.2 with
     | .sent x _ =>
       let p := proj pe.1
-      isEffProbe a p x.seg = true →
+      (isEffProbe a p x.seg || isFinProbe a p x.seg) = true →
       ∀ z, zeroSinceEff a p = some z →
-        let probes := ((txs p).filter fun t => decide (z ≤ t.t) && !t.seg.data.isEmpty).map (·.t)
+        let probes := ((txs p).filter fun t => decide (z ≤ t.t) &&
+          (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t)
         match probes.reverse with
         | [] => (z : Rat) + (rtoAfter cfg.rto a pe.1).rto ≤ x.t
         | [_] => True

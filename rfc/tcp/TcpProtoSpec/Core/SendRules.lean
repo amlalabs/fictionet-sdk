@@ -139,7 +139,44 @@ def peerInitialSynHas (tr : List Event) (p : Segment → Bool) : Bool :=
   Probing of zero (offered) windows MUST be supported (MUST-36).
 -/
 
-/-- Every data octet of `s` is within the peer's window (RFC 7323 §2.4):
+/-- The FINs this side sent, oldest first: whether the sequence number of
+each lay within the peer's window when it was sent. -/
+def finSends (a : Agreed) (p : List Event) : List Bool :=
+  (withPrefix p).filterMap fun pe =>
+    match pe.2 with
+    | .sent t =>
+      if t.seg.header.flags.fin && !t.seg.header.flags.rst then
+        some (match peerAckWindow a pe.1 with
+          | none => false
+          | some (ak, w) => decide ((finSeqOf t.seg - ak).toNat < w))
+      else none
+    | _ => none
+
+/-- The sequence number `y` of a FIN is within the peer's window. "The
+range of new sequence numbers that may be emitted by a TCP implementation
+lies between SND.NXT and SND.UNA + SND.WND - 1" (RFC 9293 §4, "send window"),
+and a FIN takes a sequence number (§3.4). The cases are those of a data octet
+(`DataWindowOk`): in the window; at SND.UNA into a zero window, where it is
+the probe; or sent again without regard to the window, when its original was
+in window and this is the first retransmission or it lies out of window by
+less than 2^Rcv.Wind.Shift (RFC 7323 §2.4 rules 4 and 5).
+
+Before a window has been set none bounds it: §3.10.4 forms the FIN of a
+CLOSE in SYN-RECEIVED, and §3.10.7.4 sets SND.WND with the ACK of the SYN. -/
+def FinWindowOk (a : Agreed) (p : List Event) (y : UInt32) : Prop :=
+  match peerAckWindow a p with
+  | none => True
+  | some (ak, w) =>
+    let off := (y - ak).toNat
+    let distance := if off < w then 0
+      else if lt32 y ak then (ak - y).toNat
+      else off - w + 1
+    off < w ∨ (w = 0 ∧ off = 0) ∨
+    ((finSends a p).head? = some true ∧
+      ((finSends a p).length = 1 ∨ distance < 2 ^ sndShiftNow a p))
+
+/-- Every data octet of `s`, and its FIN (`FinWindowOk`), is within the
+peer's window (RFC 7323 §2.4):
 
 * an initial transmission within the window of the most recent <ACK>
   (rule 3);
@@ -163,7 +200,7 @@ segment. Reset diagnostic text is outside stream flow control (§3.5.3). -/
 def DataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
   if keepAliveForm (sndState a p) s then True else
   s.header.flags.rst = false →
-  ∀ i < s.data.length,
+  (∀ i < s.data.length,
     let y := s.firstDataSeq + UInt32.ofNat i
     match peerAckWindow a p with
     | none => s.header.flags.syn = true
@@ -174,7 +211,8 @@ def DataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
         else off - w + 1
       off < w ∨ (w = 0 ∧ off = 0) ∨
       (sentBefore a p y = true ∧ OrigInWindow a p y ∧
-        (sendCount a p y = 1 ∨ distance < 2 ^ sndShiftNow a p))
+        (sendCount a p y = 1 ∨ distance < 2 ^ sndShiftNow a p))) ∧
+  (s.header.flags.fin = true → FinWindowOk a p (finSeqOf s))
 
 /-
 RFC 9293 §3.8.6, verbatim:
@@ -213,8 +251,8 @@ that passes the SND.WL1/SND.WL2 test. An ACK that advances SND.UNA on a
 segment that fails that test (SEG.SEQ < SND.WL1) moves SND.UNA and keeps
 SND.WND, so SND.UNA + SND.WND slides right by the octets acknowledged, to a
 point no segment of the peer offered. `OfferedEdgeOk` is the rule that
-catches it: every data octet sent lies before the highest right edge any
-processed, acceptable ACK of the peer offered so far.
+catches it: every data octet sent, and the FIN, lies before the highest right
+edge any processed, acceptable ACK of the peer offered so far.
 
 Which segments offer an edge: every processed segment with ACK whose SEG.ACK
 is acceptable for a window update (SND.UNA =< SEG.ACK =< SND.NXT,
@@ -363,7 +401,9 @@ def isEffProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
 /-- RFC 9293 §3.8, §3.8.6: every data octet of a sent segment lies before the
 highest right edge the peer has offered. The one exception is a zero-window
 probe on the effective window (§3.8.6.1, `isEffProbe`): one octet at
-SND.UNA while the effective width is 0. Retransmissions of octets before the
+SND.UNA while the effective width is 0. A FIN takes a sequence number (§3.4)
+and keeps the same rule: it lies before that edge, or at SND.UNA while the
+effective width is 0. Retransmissions of octets before the
 edge pass as any octet before it. Keep-alives and resets are exempt as in
 `DataWindowOk`. Before the peer offered any window there is no edge, and
 `DataWindowOk` alone governs (data only on a SYN). -/
@@ -373,8 +413,10 @@ def OfferedEdgeOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
   match maxOfferedEdge a p with
   | none => True
   | some e =>
-    ∀ i < s.data.length,
-      lt32 (s.firstDataSeq + UInt32.ofNat i) e = true ∨ isEffProbe a p s = true
+    (∀ i < s.data.length,
+      lt32 (s.firstDataSeq + UInt32.ofNat i) e = true ∨ isEffProbe a p s = true) ∧
+    (s.header.flags.fin = true →
+      lt32 (finSeqOf s) e = true ∨ (finSeqOf s = (sndState a p).una ∧ adoptedZero a p = true))
 
 /- RFC 9293 §3.4, verbatim:
 
