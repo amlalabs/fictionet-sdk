@@ -441,7 +441,8 @@ theorem bare_ip_loopback_native_syn_ack_tx
     congr 1; exact UScalar.eq_of_val_eq (by
       rw [Library.u64_saturating_sub_val]; have h0 : (0#u64 : U64).val = 0 := rfl; omega)
   have hNoPersist : TcpEffect.sentNeedsPersistArm self6 0#u64 = false := by
-    unfold TcpEffect.sentNeedsPersistArm; simp
+    refine TcpEffect.sentNeedsPersistArm_of_done (TcpEffect.finUnsent_none _ ?_)
+    change serverSeated.incarnation.send.fin = _; rw [hSeatedEq]; exact hR.sendFin
   let self8 : LoopbackTcpRow :=
     { self6 with incarnation := { self6.incarnation with
       timers := { self6.incarnation.timers with persist := TcpEffect.sentPersistNoArm self6 0#u64 } } }

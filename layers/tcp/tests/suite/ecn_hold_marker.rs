@@ -166,7 +166,7 @@ fn ece_hold_keeps_data_end_under_marker_until_expiry() {
             check_hold(&a, "send round");
         }
         let max = a.rows[0].incarnation.send.max;
-        // A 3 s round trip: the RTO passes the 1 s SWS override timeout.
+        // A 3 s round trip: the RTO passes the SWS override timeout.
         now += 3000;
         from_b(&mut a, &mut out, q, max, ACK | ECE, w, &[], now);
         check_hold(&a, "ECE ACK");

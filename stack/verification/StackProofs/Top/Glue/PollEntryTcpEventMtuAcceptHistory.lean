@@ -468,7 +468,7 @@ theorem mtu_listen_syn_notBefore_due {mem : memory.Memory M Bf Rn Rw Ow}
               (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by omega)⟩)
         fin_queued_ready := fun j rj c0 ha hq => by
           rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-          · exact fun _ _ _ => Or.inl hr'_owes
+          · exact fun _ _ _ => .inl (Or.inl hr'_owes)
           · exact hdue.fin_queued_ready j rj c0 ha0 hq
         ack_deadline_armed := fun j rj c0 idx rx0 ha hidx hna hno => by
           rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩

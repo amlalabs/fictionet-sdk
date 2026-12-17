@@ -449,8 +449,8 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
         (core.num.U64.saturating_sub self5.incarnation.send.next self5.incarnation.send.una) = 0#u64 :=
       UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val]; have h0 : (0#u64 : U64).val = 0 := rfl; omega)
     rw [hSat0]
-  have hNoPersist : TcpEffect.sentNeedsPersistArm self5 0#u64 = false := by
-    unfold TcpEffect.sentNeedsPersistArm; simp
+  have hNoPersist : TcpEffect.sentNeedsPersistArm self5 0#u64 = false :=
+    TcpEffect.sentNeedsPersistArm_of_done (TcpEffect.finUnsent_none _ hE.sendFin)
   let self8 : LoopbackTcpRow :=
     { self5 with incarnation := { self5.incarnation with
       timers := { self5.incarnation.timers with persist := TcpEffect.sentPersistNoArm self5 0#u64 } } }

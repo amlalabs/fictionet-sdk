@@ -359,7 +359,11 @@ theorem loopback_echo_six_bytes_sent_window_readback
     rw [n, u, b, TcpEffect.sub0_eq, Std.bind_ok, cast, lift, Std.bind_ok, TcpEffect.sub0_eq, delta, zero]
   have noUnsent : conn.Conn.unsent bRef bMut eRef eMut sent6 = ok 0#u64 :=
     unsentOf sent6 preNext preUna (by change karn.send_buffer.len = _; rw [karnBuffer, len])
-  have noPersist : sentNeedsPersistArm sent6 0#u64 = false := by simp [sentNeedsPersistArm]
+  have noPersist : sentNeedsPersistArm sent6 0#u64 = false := by
+    refine sentNeedsPersistArm_of_done (finUnsent_none _ ?_)
+    change karn.incarnation.send.fin = _
+    rw [karnInc]
+    exact est.sendFin
   let sent8 := { sent6 with incarnation := { sent6.incarnation with
     timers := { sent6.incarnation.timers with persist := sentPersistNoArm sent6 0#u64 } } }
   let changed3 := sentPersistNoArmChanged sent6 0#u64 changed

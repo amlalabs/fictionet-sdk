@@ -245,7 +245,7 @@ structure MtuDueInv (incMtu : Nat → Nat → U32) (mem : memory.Memory M Bf Rn 
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
-    RowReadyOrDeferred row
+    RowReadyOrDeferred row ∨ row.send.window = 0#u64
   unsent_progress : ∀ i row inc, MtuActiveRowInc incMtu mem laws s cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →

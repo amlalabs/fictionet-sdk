@@ -114,8 +114,8 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     congr 1
     apply UScalar.eq_of_val_eq
     simp [Library.u64_saturating_sub_val]
-  have noPersist : TcpEffect.sentNeedsPersistArm (ackBookkept row) 0#u64 = false := by
-    simp [TcpEffect.sentNeedsPersistArm]
+  have noPersist : TcpEffect.sentNeedsPersistArm (ackBookkept row) 0#u64 = false :=
+    TcpEffect.sentNeedsPersistArm_of_done fin
   have persistEq : TcpEffect.sentPersistNoArm (ackBookkept row) 0#u64 =
       (ackBookkept row).incarnation.timers.persist := by
     simp [TcpEffect.sentPersistNoArm, ackBookkept, persistTimer]

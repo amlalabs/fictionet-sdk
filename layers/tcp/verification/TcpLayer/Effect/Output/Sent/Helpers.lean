@@ -108,6 +108,11 @@ abbrev sentArmRow (self self5 selfMid : conn.Conn B E) (plan : output.Plan) (end
 /-- Whether the tail of `Conn::sent` arms the persist timer via `persist_ms`. -/
 def sentNeedsPersistArm (self7 : conn.Conn B E) (unsent : U64) : Bool :=
   (!(!waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una))) && decide (self7.incarnation.timers.persist = seq.FAR)
+/-- With no text left and the FIN gone or not asked for, the persist timer stays off. -/
+theorem sentNeedsPersistArm_of_done {self7 : conn.Conn B E} (done : finUnsent self7 = false) :
+    sentNeedsPersistArm self7 0#u64 = false := by
+  rw [sentNeedsPersistArm, waitsWith_eq_false.mpr ⟨rfl, done⟩]
+  rfl
 /-- Updated `timers.persist` when `sentNeedsPersistArm` is false. -/
 def sentPersistNoArm (self7 : conn.Conn B E) (unsent : U64) : U64 :=
   if (!waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una)) && (self7.incarnation.timers.persist != seq.FAR) then seq.FAR

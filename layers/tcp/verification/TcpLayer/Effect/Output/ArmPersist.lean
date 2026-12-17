@@ -5,11 +5,10 @@ import Library
 /-! # `Conn::arm_persist`, the one place proofs read it
 
 `arm_persist` sets or clears the persist timer: clears to `FAR` when data is
-in flight, ECN timer hold holds a nonzero window, or neither text nor the FIN
-waits; copies
-the retransmit deadline when ECN timer hold holds a due persist timer; arms at
-`now.saturating_add persist_ms` when persist is `FAR` or due; and leaves `self`
-unchanged otherwise.
+unacknowledged, ECN timer hold holds a nonzero window, or neither text nor the
+FIN waits; copies the retransmit deadline when ECN timer hold holds a due
+persist timer; arms at `now.saturating_add persist_ms` when persist is `FAR` or
+due; and leaves `self` unchanged otherwise.
 
 `arm_persist_effect` states all five outcomes as `ArmPersistRun`. This is the
 only file that unfolds `output.Conn.arm_persist`. -/

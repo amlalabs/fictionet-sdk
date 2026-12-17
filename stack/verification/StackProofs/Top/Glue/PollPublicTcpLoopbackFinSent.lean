@@ -270,7 +270,13 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
     apply empty_unsent
     change karn.send_buffer.len = _
     rcases karnShape with h | h <;> rw [h] <;> exact empty
-  have noPersist : sentNeedsPersistArm sent6 0#u64 = false := by simp [sentNeedsPersistArm]
+  have unacknowledged : (sent6.incarnation.send.max != sent6.incarnation.send.una) = true := by
+    change (pre.incarnation.send.max != pre.incarnation.send.una) = true
+    rw [preMax, preUna, drainedUna]
+    exact bne_iff_ne.mpr endNe
+  have noPersist : sentNeedsPersistArm sent6 0#u64 = false := by
+    rw [sentNeedsPersistArm, unacknowledged, Bool.or_true]
+    rfl
   let sent8 := { sent6 with incarnation.timers.persist := sentPersistNoArm sent6 0#u64 }
   let changed := sentPersistNoArmChanged sent6 0#u64 timer2
   let settled := { sent8 with incarnation.timers.wake := wakeOf sent8.incarnation.timers }
@@ -416,7 +422,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
         change 0 < seq.FAR.val
         rw [seq.FAR_val]
         decide
-      by_cases h : sent6.incarnation.timers.persist = seq.FAR <;> simp [h, far]
+      by_cases h : sent6.incarnation.timers.persist = seq.FAR <;> simp [h, far, unacknowledged]
     have settledWake : 0#u64 < settled.incarnation.timers.wake := by
       change 0 < (wakeOf sent8.incarnation.timers).val
       rw [wakeOf_val, timeWait8, idle8, ack8]
@@ -481,7 +487,7 @@ theorem loopback_native_fin_sent_with_frame (row : LoopbackTcpRow) (window : U16
       split <;> exact arm
     · have persist : sentPersistNoArm sent6 0#u64 = seq.FAR := by
         unfold sentPersistNoArm
-        by_cases h : sent6.incarnation.timers.persist = seq.FAR <;> simp [h]
+        by_cases h : sent6.incarnation.timers.persist = seq.FAR <;> simp [h, unacknowledged]
       dsimp only [sent9]
       split <;> exact persist
     · have keep : karn.incarnation.timers.time_wait = row.incarnation.timers.time_wait := by rw [karnInc]
