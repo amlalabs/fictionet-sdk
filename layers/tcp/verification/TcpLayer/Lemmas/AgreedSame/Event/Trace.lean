@@ -216,7 +216,7 @@ theorem maxOfferedEdge_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p)
 theorem offeredEdgeOk_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) (s : Segment) :
     OfferedEdgeOk a p s = OfferedEdgeOk a' p s := by
   unfold OfferedEdgeOk isEffProbe adoptedZero effectiveWindow
-  simp only [sndState_agreed_same a a' p h, maxOfferedEdge_agreed a a' h]
+  simp only [sndState_agreed_same a a' p h, maxOfferedEdge_agreed a a' h, peerAckWindow_agreed a a' h]
 
 theorem sendRules_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Tx) : SendRules net cfg a p x = SendRules net cfg a' p x := by
