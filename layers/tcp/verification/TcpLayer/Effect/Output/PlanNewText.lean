@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_fits
 import Library
+import TcpLayer.Effect.Output.FinUnsent
 
 /-! # `Conn::plan_new_text`, the one place proofs read it
 
@@ -86,7 +87,7 @@ inductive PlanNewTextRun (self : conn.Conn B E) (unsent text : U64) : output.Pla
       (no_ka : planNewTextKeepAliveGuard self = false)
       (ack_ok : output.Conn.plan_ack iR iM eR eM self = ok (some p)) :
       PlanNewTextRun self unsent text (.Segment p)
-  /-- Otherwise, `plan_ack` plans nothing: answer `Held` if `unsent > 0`, else `Nothing`. -/
+  /-- Otherwise, `plan_ack` plans nothing: answer `Held` if text or the FIN waits, else `Nothing`. -/
   | no_ack {fg persistReached : Bool}
       (fin_ok : output.Conn.fin_goes iR iM eR eM self text unsent = ok fg)
       (no_seg : (decide (text > 0#u64) || fg) = false)
@@ -94,7 +95,7 @@ inductive PlanNewTextRun (self : conn.Conn B E) (unsent text : U64) : output.Pla
       (no_persist : planNewTextPersistGuard self unsent persistReached = false)
       (no_ka : planNewTextKeepAliveGuard self = false)
       (ack_none : output.Conn.plan_ack iR iM eR eM self = ok none) :
-      PlanNewTextRun self unsent text (if unsent > 0#u64 then .Held else .Nothing)
+      PlanNewTextRun self unsent text (if waitsWith self unsent then .Held else .Nothing)
 
 /-- `PlanNewTextRun` is deterministic. -/
 theorem PlanNewTextRun.det {self : conn.Conn B E} {unsent text : U64}
@@ -171,11 +172,6 @@ private theorem keepAliveGuard_of_bool (self : conn.Conn B E) :
   unfold planNewTextKeepAliveGuard keepAliveBool
   cases self.incarnation.keep_alive_owed <;> cases self.incarnation.ack_owed <;> rfl
 
-private theorem heldOrNothing_eq (unsent : U64) :
-    (if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-      ok (if unsent > 0#u64 then output.Planned.Held else output.Planned.Nothing) := by
-  by_cases h : unsent > 0#u64 <;> simp [h]
-
 theorem plan_new_text_to_run {self : conn.Conn B E} {unsent text : U64} {out : output.Planned}
     (h : output.Conn.plan_new_text iR iM eR eM self unsent text = ok out) :
     PlanNewTextRun iR iM eR eM self unsent text out := by
@@ -233,7 +229,7 @@ theorem plan_new_text_to_run {self : conn.Conn B E} {unsent text : U64} {out : o
           subst hout
           exact .ack hfg hseg hper hpg hka ho
         | none =>
-          rw [heldOrNothing_eq, Result.ok.injEq] at hret
+          rw [held_or_nothing_eq, Result.ok.injEq] at hret
           subst hret
           exact .no_ack hfg hseg hper hpg hka ho
 
@@ -292,7 +288,7 @@ theorem plan_new_text_of_run {self : conn.Conn B E} {unsent text : U64} {out : o
     rw [bind_ok, keepAliveGuard_of_bool]
     simp only [hka, Bool.false_eq_true, ↓reduceIte]
     rw [ho, bind_ok]
-    by_cases hu : unsent > 0#u64 <;> simp [hu]
+    exact held_or_nothing_eq iR iM eR eM self unsent
 
 /-- The effect lemma of `plan_new_text`, the only proof that unfolds it. -/
 theorem plan_new_text_effect (self : conn.Conn B E) (unsent text : U64) (out : output.Planned) :

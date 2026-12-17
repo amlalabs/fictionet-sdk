@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Conn_fits
 import Library
+import TcpLayer.Effect.Output.FinUnsent
 
 /-! # `Conn::plan_new_tx`, the one place proofs read it
 
@@ -150,7 +151,7 @@ inductive PlanNewTxTail (self : conn.Conn B E) (unsent mss tsRoom : U64)
       (no_ka : planNewTxKeepAliveGuard self = false)
       (ack_none : output.Conn.plan_ack iR iM eR eM self = ok none) :
       PlanNewTxTail self unsent mss tsRoom epHolds
-        (if unsent > 0#u64 then .Held else .Nothing)
+        (if waitsWith self unsent then .Held else .Nothing)
 
 /-- What a run of `plan_new_tx` answers. -/
 inductive PlanNewTxRun (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
@@ -423,7 +424,11 @@ private def tailBody (self c : conn.Conn B E) (s : conn.Sending)
       | none =>
         if unsent > 0#u64
         then ok output.Planned.Held
-        else ok output.Planned.Nothing
+        else
+          let b4 ← output.Conn.fin_unsent iR iM eR eM c
+          if b4
+          then ok output.Planned.Held
+          else ok output.Planned.Nothing
       | some p => ok (output.Planned.Segment p)
 
 private def body (self : conn.Conn B E) (unsent : U64) (counted : Bool) :
@@ -617,10 +622,7 @@ private theorem tailBody_to_run {self : conn.Conn B E} {unsent mss tsRoom : U64}
         subst hout
         exact .ack hper hp hka ho
       | none =>
-        have hif : (if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-            ok (if unsent > 0#u64 then output.Planned.Held else output.Planned.Nothing) := by
-          by_cases hpos : unsent > 0#u64 <;> simp only [hpos, ↓reduceIte]
-        rw [hif, Result.ok.injEq] at hret
+        rw [held_or_nothing_eq, Result.ok.injEq] at hret
         subst hret
         exact .no_ack hper hp hka ho
 
@@ -662,7 +664,7 @@ private theorem tailBody_of_run {self : conn.Conn B E} {unsent mss tsRoom : U64}
     rw [hka_step, bind_ok, keepAliveGuard_eq]
     simp only [hka, Bool.false_eq_true, ↓reduceIte]
     rw [ho, bind_ok]
-    by_cases hpos : unsent > 0#u64 <;> simp only [hpos, ↓reduceIte]
+    exact held_or_nothing_eq iR iM eR eM self unsent
 
 theorem plan_new_tx_to_run {self : conn.Conn B E} {unsent : U64} {counted : Bool}
     {out : output.Planned}

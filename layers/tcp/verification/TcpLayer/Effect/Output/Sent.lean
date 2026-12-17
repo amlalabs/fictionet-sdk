@@ -320,6 +320,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         · simp only [bne_iff_ne.mpr hctx, ↓reduceIte] at hsf_cold; exact .cold hsf htxt0 hctx hsf_cold
       · simp only [htxt0, ↓reduceIte, Result.ok.injEq] at hsf_cold; subst hsf_cold; exact .skip (Or.inr (Or.inl htxt0))
   obtain ⟨unsent, hunsent, h⟩ := Library.bind_ok_inv h
+  rw [waits_step_eq, bind_ok] at h
   obtain ⟨⟨persistTimer, timerChanged3⟩, hpersist, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   have hpersist_run :
@@ -328,7 +329,7 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     | true =>
       have hpa' := hpa
       simp only [sentNeedsPersistArm, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hpa
-      obtain ⟨hc1, hc2⟩ := hpa; simp only [hc1, Bool.false_eq_true, ↓reduceIte, hc2] at hpersist
+      obtain ⟨hc1, hc2⟩ := hpa; simp only [not_waits_or_eq, hc1, Bool.false_eq_true, ↓reduceIte, hc2] at hpersist
       obtain ⟨pMs, hpMs, hok⟩ := Library.bind_ok_inv hpersist
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok; exact .arm hpa' hpMs
     | false =>
@@ -538,12 +539,12 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         | true => simp only [↓reduceIte]; by_cases htxt0 : built.plan.text = 0#u64
                   · simp only [htxt0, ↓reduceIte, bne_eq_false_iff_eq.mpr hctx, Bool.false_eq_true]
                   · simp only [htxt0, ↓reduceIte]
-    rw [bind_ok, hunsent, bind_ok]
+    rw [bind_ok, hunsent, bind_ok, waits_step_eq, bind_ok]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (persistTimer, timerChanged3))).trans ?_
     · match hpersist with
       | .arm hpa hpMs =>
         simp only [sentNeedsPersistArm, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hpa
-        obtain ⟨hc1, hc2⟩ := hpa; simp only [hc1, Bool.false_eq_true, ↓reduceIte, hc2, hpMs, bind_ok]
+        obtain ⟨hc1, hc2⟩ := hpa; simp only [not_waits_or_eq, hc1, Bool.false_eq_true, ↓reduceIte, hc2, hpMs, bind_ok]
       | .no_arm hna => exact persist_no_arm_step_eq iR iM eR eM self7 unsent now timerChanged2 hna
     rw [bind_ok]; simp only [uncurry_apply_pair]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok self8)).trans ?_

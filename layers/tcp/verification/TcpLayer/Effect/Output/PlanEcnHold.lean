@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.output_Planned
 import Library
+import TcpLayer.Effect.Output.FinUnsent
 
 /-! # `Conn::plan_ecn_hold`, the one place proofs read it
 
@@ -67,7 +68,7 @@ inductive PlanEcnHoldTail (self : conn.Conn B E) (unsent : U64) : output.Planned
       (no_fin : (finAlreadySent self.incarnation.send.fin && fg) = false)
       (no_ka : ecnHoldKeepAliveGuard self = false)
       (ack_none : output.Conn.plan_ack iR iM eR eM self = ok none) :
-      PlanEcnHoldTail self unsent (if unsent > 0#u64 then .Held else .Nothing)
+      PlanEcnHoldTail self unsent (if waitsWith self unsent then .Held else .Nothing)
 
 /-- What a run of `plan_ecn_hold` answers. -/
 inductive PlanEcnHoldRun (self : conn.Conn B E) (unsent : U64) : output.Planned → Prop
@@ -193,11 +194,6 @@ private theorem keepAliveGuard_eq (self : conn.Conn B E) :
   unfold ecnHoldKeepAliveGuard
   cases self.incarnation.ack_owed <;> rfl
 
-private theorem heldOrNothing_eq (unsent : U64) :
-    (if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing) =
-      ok (if unsent > 0#u64 then output.Planned.Held else output.Planned.Nothing) := by
-  by_cases h : unsent > 0#u64 <;> simp [h]
-
 private theorem tail_to_run {self : conn.Conn B E} {unsent : U64} {out : output.Planned}
     (h : (do
       let b ← output.Conn.fin_goes iR iM eR eM self 0#u64 unsent
@@ -216,7 +212,11 @@ private theorem tail_to_run {self : conn.Conn B E} {unsent : U64} {out : output.
         else
           let o ← output.Conn.plan_ack iR iM eR eM self
           match o with
-          | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+          | none =>
+            if unsent > 0#u64 then ok output.Planned.Held
+            else do
+              let b2 ← output.Conn.fin_unsent iR iM eR eM self
+              if b2 then ok output.Planned.Held else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)) = ok out) :
     PlanEcnHoldTail iR iM eR eM self unsent out := by
   obtain ⟨fg, hfg, h1⟩ := Library.bind_ok_inv h
@@ -249,7 +249,7 @@ private theorem tail_to_run {self : conn.Conn B E} {unsent : U64} {out : output.
         subst hout
         exact .ack hfg hsf hka ho
       | none =>
-        rw [heldOrNothing_eq, Result.ok.injEq] at hret
+        rw [held_or_nothing_eq, Result.ok.injEq] at hret
         subst hret
         exact .no_ack hfg hsf hka ho
 
@@ -272,7 +272,11 @@ private theorem tail_of_run {self : conn.Conn B E} {unsent : U64} {out : output.
         else
           let o ← output.Conn.plan_ack iR iM eR eM self
           match o with
-          | none => if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+          | none =>
+            if unsent > 0#u64 then ok output.Planned.Held
+            else do
+              let b2 ← output.Conn.fin_unsent iR iM eR eM self
+              if b2 then ok output.Planned.Held else ok output.Planned.Nothing
           | some p => ok (output.Planned.Segment p)) = ok out := by
   have hka_step : (match self.incarnation.keep_alive_owed with
       | conn.KeepAlive.No => ok false
@@ -300,7 +304,7 @@ private theorem tail_of_run {self : conn.Conn B E} {unsent : U64} {out : output.
     simp only [hsf, Bool.false_eq_true, ↓reduceIte]
     rw [hka_step, bind_ok, keepAliveGuard_eq self]
     simp only [hka, Bool.false_eq_true, ↓reduceIte]
-    rw [ho, bind_ok, heldOrNothing_eq]
+    rw [ho, bind_ok, held_or_nothing_eq]
 
 theorem plan_ecn_hold_to_run {self : conn.Conn B E} {unsent : U64} {out : output.Planned}
     (h : output.Conn.plan_ecn_hold iR iM eR eM self unsent = ok out) :
@@ -446,7 +450,10 @@ theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
               let o ← output.Conn.plan_ack iR iM eR eM self
               match o with
               | none =>
-                if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+                if unsent > 0#u64 then ok output.Planned.Held
+                else do
+                  let b2 ← output.Conn.fin_unsent iR iM eR eM self
+                  if b2 then ok output.Planned.Held else ok output.Planned.Nothing
               | some p => ok (output.Planned.Segment p)
       else
         let b ← output.Conn.fin_goes iR iM eR eM self 0#u64 unsent
@@ -468,7 +475,10 @@ theorem plan_ecn_hold_eq (self : conn.Conn B E) (unsent : U64) :
             let o ← output.Conn.plan_ack iR iM eR eM self
             match o with
             | none =>
-              if unsent > 0#u64 then ok output.Planned.Held else ok output.Planned.Nothing
+              if unsent > 0#u64 then ok output.Planned.Held
+              else do
+                let b2 ← output.Conn.fin_unsent iR iM eR eM self
+                if b2 then ok output.Planned.Held else ok output.Planned.Nothing
             | some p => ok (output.Planned.Segment p)) := by
   unfold output.Conn.plan_ecn_hold
   cases hf : self.incarnation.send.fin <;>

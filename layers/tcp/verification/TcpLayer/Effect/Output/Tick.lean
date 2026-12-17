@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Output.Waits
 import TcpLayer.Effect.Alive.FinWait2
 import TcpLayer.Effect.Conn.EndTimeWait
 import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
@@ -118,10 +119,11 @@ def tickSynState : conn.State → Bool
   | .SynSent | .SynReceived => true
   | _ => false
 
-/-- Updated `timers.persist` after checking the persist timer and `unsent`. -/
+/-- Updated `timers.persist` after checking the persist timer and whether text
+or the FIN waits. -/
 def tickPersistTimer (self2 : conn.Conn B E) (persistDue : Bool) (unsent : U64) : U64 :=
   if persistDue &&
-      (((unsent = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) ||
+      (((!waitsWith self2 unsent) || (self2.incarnation.send.max != self2.incarnation.send.una)) ||
         tickSynState self2.incarnation.state) then
     seq.FAR
   else self2.incarnation.timers.persist
@@ -274,8 +276,8 @@ private abbrev tickTailBranch (self2 : conn.Conn B E) (now : U64) : Result (conn
     if b3 then ok (true, seq.FAR)
     else ok (self2.incarnation.ack_owed, self2.incarnation.timers.ack)
   let b5 ← seq.reached self2.incarnation.timers.persist now
-  let i2 ←
-    conn.Conn.unsent iR iM eR eM
+  let b8 ←
+    output.Conn.waits iR iM eR eM
       { self2 with incarnation := { self2.incarnation with
           ack_owed := b4,
           timers := { self2.incarnation.timers with ack := i1 } } }
@@ -293,7 +295,7 @@ private abbrev tickTailBranch (self2 : conn.Conn B E) (now : U64) : Result (conn
     | .LastAck => ok (conn.State.LastAck, false)
     | .TimeWait => ok (conn.State.TimeWait, false)
   let i3 ←
-    if b5 && (((i2 = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
+    if b5 && (((¬ b8) || (self2.incarnation.send.max != self2.incarnation.send.una)) || b6)
     then ok seq.FAR
     else ok self2.incarnation.timers.persist
   let t ← conn.Timers.settle { self2.incarnation.timers with persist := i3, ack := i1 }
@@ -347,13 +349,15 @@ private theorem state_step_eq (self2 : conn.Conn B E) :
 
 private theorem persist_step_eq (self2 : conn.Conn B E) (persistDue : Bool) (unsent : U64) :
     (if persistDue &&
-        (((unsent = 0#u64) || (self2.incarnation.send.max != self2.incarnation.send.una)) ||
+        (((¬ waitsWith self2 unsent) || (self2.incarnation.send.max != self2.incarnation.send.una)) ||
           tickSynState self2.incarnation.state)
      then ok seq.FAR
      else ok self2.incarnation.timers.persist) =
     ok (tickPersistTimer self2 persistDue unsent) := by
   unfold tickPersistTimer
-  split <;> rfl
+  cases waitsWith self2 unsent <;> cases persistDue <;>
+    cases self2.incarnation.send.max != self2.incarnation.send.una <;>
+    cases tickSynState self2.incarnation.state <;> rfl
 
 private theorem not_or_bool (a b : Bool) : ((¬ a) || b) = (!a || b) := by
   cases a <;> cases b <;> rfl
@@ -480,7 +484,10 @@ private theorem tickTail_to_run {self2 : conn.Conn B E} {now : U64} {out : conn.
   rw [ack_step_eq self2 ackDue, bind_ok] at h
   simp only [uncurry_apply_pair] at h
   obtain ⟨persistDue, hpersist, h⟩ := Library.bind_ok_inv h
-  obtain ⟨unsent, hunsent, h⟩ := Library.bind_ok_inv h
+  obtain ⟨waits, hwaits, h⟩ := Library.bind_ok_inv h
+  obtain ⟨hunsent⟩ := (waits_effect iR iM eR eM _ _).mp hwaits
+  rename_i unsent
+  change (do _) = _ at h
   rw [state_step_eq self2, bind_ok] at h
   simp only [uncurry_apply_pair] at h
   rw [persist_step_eq self2 persistDue unsent, bind_ok] at h
@@ -500,7 +507,7 @@ private theorem tickTail_of_run {self2 : conn.Conn B E} {now : U64} {out : conn.
     rw [ack_step_eq, bind_ok]
     simp only [uncurry_apply_pair]
     rw [hpersist, bind_ok]
-    rw [hunsent, bind_ok]
+    rw [waits_of_unsent iR iM eR eM hunsent, bind_ok]
     rw [state_step_eq, bind_ok]
     simp only [uncurry_apply_pair]
     rw [persist_step_eq, bind_ok]

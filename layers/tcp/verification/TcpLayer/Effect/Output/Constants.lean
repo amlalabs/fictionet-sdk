@@ -14,8 +14,8 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp
 
-theorem output.SWS_OVERRIDE_MS_eq : output.SWS_OVERRIDE_MS = 1000#u64 := by unfold output.SWS_OVERRIDE_MS; rfl
+theorem output.SWS_OVERRIDE_MS_eq : output.SWS_OVERRIDE_MS = 200#u64 := by unfold output.SWS_OVERRIDE_MS; rfl
 
-theorem output.SWS_OVERRIDE_MS_val : output.SWS_OVERRIDE_MS.val = 1000 := by rw [output.SWS_OVERRIDE_MS_eq]; rfl
+theorem output.SWS_OVERRIDE_MS_val : output.SWS_OVERRIDE_MS.val = 200 := by rw [output.SWS_OVERRIDE_MS_eq]; rfl
 
 end fictionet_layer_tcp

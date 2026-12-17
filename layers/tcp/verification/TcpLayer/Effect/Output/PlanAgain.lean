@@ -2,6 +2,7 @@ module
 
 public import FictionetLayerTcp.Groups.output_Conn_plan_again
 public import Library
+public import TcpLayer.Effect.Output.FinFits
 
 @[expose] public section
 
@@ -9,7 +10,8 @@ public import Library
 
 `plan_again` builds a retransmission `output.Plan` at `start` with `text`
 octets: sets `PSH` alongside `ACK` when `text > 0`, and adds `FIN` only when
-`send.fin` is `.Sent finAt` and `start + text = ok finAt`.
+`send.fin` is `.Sent finAt`, `start + text = ok finAt`, and the window has a
+place for the FIN there (`finFits`).
 
 `plan_again_effect` states both outcomes as `PlanAgainRun`. This is the only
 file that unfolds `output.Conn.plan_again`. -/
@@ -45,7 +47,7 @@ inductive PlanAgainRun (self : conn.Conn B E) (start text : U64) : output.Plan �
       (is_sent : self.incarnation.send.fin = .Sent finAt)
       (end_ok : start + text = ok endSeq) :
       PlanAgainRun self start text
-        { seq := start, text := text, flags := planAgainFlags (decide (endSeq = finAt)) text }
+        { seq := start, text := text, flags := planAgainFlags (decide (endSeq = finAt) && finFits self finAt) text }
 
 /-- `PlanAgainRun` is deterministic. -/
 theorem PlanAgainRun.det {self : conn.Conn B E} {start text : U64} {r1 r2 : output.Plan}
@@ -99,6 +101,7 @@ theorem plan_again_to_run {self : conn.Conn B E} {start text : U64} {out : outpu
   | Sent finAt =>
     rw [hsf] at hfin
     obtain ⟨endSeq, hend, hcmp⟩ := Library.bind_ok_inv hfin
+    rw [fin_fits_eq, bind_ok] at hcmp
     have hfin_eq := (Library.ok_inj hcmp).symm
     subst hfin_eq
     exact .sent hsf hend
@@ -119,10 +122,10 @@ theorem plan_again_of_run {self : conn.Conn B E} {start text : U64} {out : outpu
       exact absurd hsf (hns finAt)
   | .sent (finAt := finAt) (endSeq := endSeq) (is_sent := hsf) (end_ok := hend) =>
     rw [hsf]
-    simp only [bind_ok, hend, hflags]
-    by_cases heq : endSeq = finAt
-    · simp only [decide_eq_true heq, ↓reduceIte, lift, bind_ok, planAgainFlags]
-    · simp only [decide_eq_false heq, Bool.false_eq_true, ↓reduceIte, planAgainFlags]
+    simp only [bind_ok, hend, fin_fits_eq, hflags]
+    cases decide (endSeq = finAt) && finFits self finAt
+    · simp only [Bool.false_eq_true, ↓reduceIte, planAgainFlags]
+    · simp only [↓reduceIte, lift, bind_ok, planAgainFlags]
 
 /-- The effect lemma of `plan_again`, the only proof that unfolds it. -/
 theorem plan_again_effect (self : conn.Conn B E) (start text : U64) (out : output.Plan) :

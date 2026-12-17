@@ -107,14 +107,14 @@ abbrev sentArmRow (self self5 selfMid : conn.Conn B E) (plan : output.Plan) (end
   { selfMid with incarnation := { selfMid.incarnation with timers := { selfMid.incarnation.timers with retransmit := arm.retransAt }, retrans := arm.retrans } }
 /-- Whether the tail of `Conn::sent` arms the persist timer via `persist_ms`. -/
 def sentNeedsPersistArm (self7 : conn.Conn B E) (unsent : U64) : Bool :=
-  (!(decide (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una))) && decide (self7.incarnation.timers.persist = seq.FAR)
+  (!(!waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una))) && decide (self7.incarnation.timers.persist = seq.FAR)
 /-- Updated `timers.persist` when `sentNeedsPersistArm` is false. -/
 def sentPersistNoArm (self7 : conn.Conn B E) (unsent : U64) : U64 :=
-  if (decide (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una)) && (self7.incarnation.timers.persist != seq.FAR) then seq.FAR
+  if (!waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una)) && (self7.incarnation.timers.persist != seq.FAR) then seq.FAR
   else self7.incarnation.timers.persist
 /-- Updated `timer_changed` when `sentNeedsPersistArm` is false. -/
 def sentPersistNoArmChanged (self7 : conn.Conn B E) (unsent : U64) (timerChanged2 : Bool) : Bool :=
-  if (decide (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una)) && (self7.incarnation.timers.persist != seq.FAR) then true
+  if (!waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una)) && (self7.incarnation.timers.persist != seq.FAR) then true
   else timerChanged2
 /-- Value of `more_text` when `unsent > 0` and `seq.reached` returns `persistDue`. -/
 def sentMoreText (self9 : conn.Conn B E) (unsent : U64) (persistDue : Bool) : Bool :=
@@ -386,11 +386,15 @@ theorem sent_final_owes_after_matches (iR : core.convert.AsRef B (Slice U8))
     by_cases hq : self9.flight.retry_end = 0#u64 <;>
     simp [hn, hq, bind_ok]
 
+/-- The translated test that nothing waits, as a `Bool`. -/
+theorem not_waits_or_eq (waits other : Bool) : ((¬ waits) || other) = (!waits || other) := by
+  cases waits <;> rfl
+
 theorem persist_no_arm_step_eq (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (self7 : conn.Conn B E) (unsent now : U64) (timerChanged2 : Bool)
     (hna : sentNeedsPersistArm self7 unsent = false) :
-    (if (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una)
+    (if (¬ waitsWith self7 unsent) || (self7.incarnation.send.max != self7.incarnation.send.una)
       then if self7.incarnation.timers.persist != seq.FAR
            then ok (seq.FAR, true)
            else ok (self7.incarnation.timers.persist, timerChanged2)
@@ -400,7 +404,8 @@ theorem persist_no_arm_step_eq (iR : core.convert.AsRef B (Slice U8)) (iM : core
              ok (core.num.U64.saturating_add now i30, true)
            else ok (self7.incarnation.timers.persist, timerChanged2)) =
     ok (sentPersistNoArm self7 unsent, sentPersistNoArmChanged self7 unsent timerChanged2) := by
-  cases hc1 : decide (unsent = 0#u64) || (self7.incarnation.send.max != self7.incarnation.send.una) with
+  rw [not_waits_or_eq]
+  cases hc1 : !waitsWith self7 unsent || (self7.incarnation.send.max != self7.incarnation.send.una) with
   | true =>
     by_cases hpf : self7.incarnation.timers.persist = seq.FAR
     · simp [hc1, hpf, sentPersistNoArm, sentPersistNoArmChanged]
