@@ -152,6 +152,10 @@ instance (a : Agreed) (p : List Event) (s : Segment) : Decidable (DataWindowOk a
 
 instance (a : Agreed) (p : List Event) (s : Segment) : Decidable (OfferedEdgeOk a p s) := by
   unfold OfferedEdgeOk
+  have : Decidable (peerAckWindow a p ≠ none) := by
+    cases peerAckWindow a p
+    · exact isFalse (fun h => h rfl)
+    · exact isTrue nofun
   cases maxOfferedEdge a p <;> infer_instance
 
 instance (a : Agreed) (p : List Event) (s : Segment) : Decidable (SendSequenceOk a p s) := by

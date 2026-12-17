@@ -68,7 +68,14 @@ theorem synAck_clear : (arrive.SYN ||| arrive.ACK : U8).val.testBit 0 = false :=
 /-- A cleared FIN bit is clear. -/
 theorem bit0_without_fin (f : U8) : (f &&& ~~~ arrive.FIN).val.testBit 0 = false := by
   rw [arrive.FIN_eq]
-  simp [UScalar.val_and, Nat.testBit_and]
+  simp [UScalar.val_and]
+
+/-- A segment with no SYN and no FIN has its FIN bit clear. -/
+theorem bit0_of_no_syn_fin {f : U8} (clear : (f &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
+    f.val.testBit 0 = false := by
+  have bits := congrArg (fun x : U8 => x.val.testBit 0) clear
+  rw [arrive.SYN_eq, arrive.FIN_eq] at bits
+  simpa [UScalar.val_and, UScalar.val_or] using bits
 
 theorem placed_ack {c : conn.Conn B E} {pl : output.Plan}
     (run : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) : FinPlaced c pl := by
@@ -146,7 +153,7 @@ theorem placed_ecn_hold {c : conn.Conn B E} {u : U64} {pl : output.Plan}
   match (TcpEffect.plan_ecn_hold_effect iR iM eR eM c u (.Segment pl)).mp run with
   | .data (fg := fg) (fin_ok := goes) .. =>
     cases sent : TcpEffect.finAlreadySent c.incarnation.send.fin && fg with
-    | false => exact placed_of_bit0 (by simp only [sent, Bool.false_eq_true, ↓reduceIte]; exact ackPsh_clear)
+    | false => exact placed_of_bit0 (by simp only [Bool.false_eq_true, ↓reduceIte]; exact ackPsh_clear)
     | true =>
       rw [(Bool.and_eq_true_iff.mp sent).2] at goes
       exact fun _ => place_of_goes iR iM eR eM goes ends

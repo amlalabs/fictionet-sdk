@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Emit.Send.H.FinPlaceFill
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -68,8 +69,32 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
+/-- RFC 9293 sections 3.4, 3.8.6.1 and 4: the FIN of the emitted segment lies in the peer's
+window, or at SND.UNA into a zero window. -/
+theorem finWindow_of_ctx
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (fin : seg.header.flags.fin = true) : FinWindowOk inc.agreed inc.proto (finSeqOf seg) := by
+  obtain ⟨position, starts, place, notTimeWait, limit, sent⟩ :=
+    TcpLayerTopEmitSendHFinPlaceFill.fin_place_of_ctx C fin
+  obtain ⟨-, huna, -, -, -, hwin, -⟩ := C.hrm0.snd_sync C.hft sent
+  unfold FinWindowOk
+  cases hw : (sndState inc.agreed inc.proto).wnd with
+  | none => simp only [peerAckWindow, hw, Option.map_none]
+  | some w =>
+    obtain ⟨-, -, heff⟩ := hwin notTimeWait w.1 w.2.1 w.2.2 hw
+    have hle := TcpLayerTopTimersRtoRfc.sndState_effWnd_le_wnd inc.agreed inc.proto w hw
+    simp only [peerAckWindow, hw, Option.map_some]
+    have offset := off_eq row.send.una.val (s'.built.plan.seq.val + s'.built.plan.text.val) 0 starts
+    rw [show UInt32.ofNat 0 = 0 from rfl, UInt32.add_zero] at offset
+    rw [position, huna, offset]
+    rcases place with inside | atUna
+    · left; omega
+    · by_cases zero : w.2.2 = 0
+      · right; left; exact ⟨zero, by omega⟩
+      · left; omega
+
 /-- RFC 9293 section 3.8.6.2.1, RFC 7323 section 2.4: the emitted segment's data octets lie in
-the peer's window, or form a zero-window probe at SND.UNA. -/
+the peer's window, or form a zero-window probe at SND.UNA, and so does its FIN. -/
 theorem dataWindow_of_ctx
     (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     DataWindowOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg := by
@@ -77,7 +102,8 @@ theorem dataWindow_of_ctx
   unfold DataWindowOk
   split
   · trivial
-  intro _ i hi
+  intro _
+  refine ⟨fun i hi => ?_, finWindow_of_ctx C⟩
   have hpos : 0 < s'.built.plan.text.val := by rw [← C.hdlen]; omega
   obtain ⟨una_le, end_le, synbit⟩ := C.hspan hpos
   have hsynf : seg.header.flags.syn = false := C.hsyn.trans synbit

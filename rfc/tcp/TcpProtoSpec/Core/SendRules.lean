@@ -402,8 +402,8 @@ def isEffProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
 highest right edge the peer has offered. The one exception is a zero-window
 probe on the effective window (§3.8.6.1, `isEffProbe`): one octet at
 SND.UNA while the effective width is 0. A FIN takes a sequence number (§3.4)
-and keeps the same rule: it lies before that edge, or at SND.UNA while the
-effective width is 0. Retransmissions of octets before the
+and, once a window is set (`FinWindowOk`), keeps the same rule: it lies before
+that edge, or at SND.UNA while the effective width is 0. Retransmissions of octets before the
 edge pass as any octet before it. Keep-alives and resets are exempt as in
 `DataWindowOk`. Before the peer offered any window there is no edge, and
 `DataWindowOk` alone governs (data only on a SYN). -/
@@ -415,7 +415,7 @@ def OfferedEdgeOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
   | some e =>
     (∀ i < s.data.length,
       lt32 (s.firstDataSeq + UInt32.ofNat i) e = true ∨ isEffProbe a p s = true) ∧
-    (s.header.flags.fin = true →
+    (s.header.flags.fin = true → peerAckWindow a p ≠ none →
       lt32 (finSeqOf s) e = true ∨ (finSeqOf s = (sndState a p).una ∧ adoptedZero a p = true))
 
 /- RFC 9293 §3.4, verbatim:

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Emit.Send.H.FinPlaceFill
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -73,7 +74,10 @@ theorem offeredEdgeOk_of_effWindow (a : Agreed) (p : List Event) (s : Segment)
     (hin : ∀ i < s.data.length,
       (∃ j < (sndState a p).effWnd,
         s.firstDataSeq + UInt32.ofNat i = (sndState a p).una + UInt32.ofNat j) ∨
-      isEffProbe a p s = true) :
+      isEffProbe a p s = true)
+    (hfin : s.header.flags.fin = true → peerAckWindow a p ≠ none →
+      (∃ j < (sndState a p).effWnd, finSeqOf s = (sndState a p).una + UInt32.ofNat j) ∨
+      (finSeqOf s = (sndState a p).una ∧ adoptedZero a p = true)) :
     OfferedEdgeOk a p s := by
   unfold OfferedEdgeOk
   split
@@ -82,10 +86,13 @@ theorem offeredEdgeOk_of_effWindow (a : Agreed) (p : List Event) (s : Segment)
     split
     · trivial
     · rename_i e he
-      intro i hi
-      rcases hin i hi with ⟨j, hj, heq⟩ | hp
-      · left; rw [heq]; exact hcov e he j hj
-      · right; exact hp
+      refine ⟨fun i hi => ?_, fun fin set => ?_⟩
+      · rcases hin i hi with ⟨j, hj, heq⟩ | hp
+        · left; rw [heq]; exact hcov e he j hj
+        · right; exact hp
+      · rcases hfin fin set with ⟨j, hj, heq⟩ | hp
+        · left; rw [heq]; exact hcov e he j hj
+        · right; exact hp
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -102,6 +109,32 @@ theorem ofNat_add_split (u s i : Nat) (h : u ≤ s) :
   simp only [TcpProtoSpec.SendStream.u32_add_toNat, TcpProtoSpec.SendStream.u32_ofNat_toNat]
   omega
 
+/-- The FIN of the emitted segment lies in the effective window, or at SND.UNA while that
+window is zero. -/
+theorem finEdge_of_ctx
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (fin : seg.header.flags.fin = true) (set : peerAckWindow inc.agreed inc.proto ≠ none) :
+    (∃ j < (sndState inc.agreed inc.proto).effWnd,
+      finSeqOf seg = (sndState inc.agreed inc.proto).una + UInt32.ofNat j) ∨
+    (finSeqOf seg = (sndState inc.agreed inc.proto).una ∧ adoptedZero inc.agreed inc.proto = true) := by
+  obtain ⟨position, starts, place, notTimeWait, -, sent⟩ :=
+    TcpLayerTopEmitSendHFinPlaceFill.fin_place_of_ctx C fin
+  obtain ⟨-, huna, -, -, -, hwin, -⟩ := C.hrm0.snd_sync C.hft sent
+  cases hw : (sndState inc.agreed inc.proto).wnd with
+  | none => exact absurd (by rw [peerAckWindow, hw]; rfl) set
+  | some w =>
+    obtain ⟨-, -, heff⟩ := hwin notTimeWait w.1 w.2.1 w.2.2 hw
+    have split := ofNat_add_split row.send.una.val
+      (s'.built.plan.seq.val + s'.built.plan.text.val) 0 starts
+    rw [show UInt32.ofNat 0 = 0 from rfl, UInt32.add_zero, Nat.add_zero] at split
+    rw [position, huna]
+    by_cases zero : (sndState inc.agreed inc.proto).effWnd = 0
+    · right
+      refine ⟨congrArg UInt32.ofNat (by omega), ?_⟩
+      simp [adoptedZero, effectiveWindow, hw, zero]
+    · left
+      exact ⟨_, by omega, split⟩
+
 /-- RFC 9293 sections 3.8, 3.8.6: the emitted segment's data octets lie before the highest edge
 the peer offered, or form a zero-window probe on the effective window. -/
 theorem offeredEdge_of_ctx
@@ -110,6 +143,8 @@ theorem offeredEdge_of_ctx
   show OfferedEdgeOk inc.agreed inc.proto seg
   apply offeredEdgeOk_of_effWindow
   · exact TcpLayerTopEmitOfferedEdgeInv.effEdge_of_events (inc_trace C).events_ok
+  rotate_left
+  · exact finEdge_of_ctx C
   intro i hi
   have hpos : 0 < s'.built.plan.text.val := by rw [← C.hdlen]; omega
   obtain ⟨una_le, end_le, synbit⟩ := C.hspan hpos
