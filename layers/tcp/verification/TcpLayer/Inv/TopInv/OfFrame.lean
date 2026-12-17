@@ -700,12 +700,14 @@ theorem withPrefix_snoc_inv (p : List Event) (e : Event) :
       simp only [List.cons_append, withPrefixAux]; rw [ih (acc ++ [u])]; simp [List.append_assoc]
   simpa [withPrefix] using haux [] p
 
-/-- After a received segment the ACK credit is positive (RFC 5681 section 4.2). -/
-theorem ackAllowance_snoc_received_pos (a : Agreed) (p : List Event) (x : Rx) :
+/-- After a received segment whose reply is not withheld the ACK credit is positive (RFC 5681
+section 4.2). -/
+theorem ackAllowance_snoc_received_pos (a : Agreed) (p : List Event) (x : Rx)
+    (answered : x.replyWithheld = false) :
     0 < (ackAllowance a (p ++ [.received x])).1 := by
   unfold ackAllowance
   rw [withPrefix_snoc_inv, List.foldl_append]
-  simp only [List.foldl_cons, List.foldl_nil]
+  simp only [List.foldl_cons, List.foldl_nil, answered, Bool.false_eq_true, ↓reduceIte]
   split <;> simp
 
 theorem withPrefix_snoc_latch (p : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event) :

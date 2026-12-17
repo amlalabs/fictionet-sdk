@@ -87,7 +87,7 @@ theorem PublicUdpOrdinalEntry.mapPacket_stays {f : Udp.Host.PendingSend → Udp.
     cases old with
     | ordinary slot pos packet =>
       obtain ⟨row, request, source⟩ := was
-      exact ⟨row, (keeps packet).1.trans request, (keeps packet).2.trans source⟩
+      exact ⟨row, (keeps packet).1.trans request, (keeps packet).2.trans source.1, source.2⟩
     | _ => exact was
 
 theorem PublicUdpOrdinalAlignment.packets {ledger : List PublicUdpOrdinalEntry} {history : PublicSourceHistory}

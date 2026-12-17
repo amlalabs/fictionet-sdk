@@ -112,7 +112,7 @@ theorem PublicReached.udpRan {next : p.UdpTable} (reached : PublicReached p befo
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, none_, read, over⟩ :=
     udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history }, udpRanSeen run items, fun call device ip =>
-    ⟨?_, none_ ▸ device, ⟨[], ip, .none _⟩, ?_, ?_, ?_, ?_⟩,
+    .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_,
     ⟨{ reached.lower with }, reached.tcp, ⟨rows.carrier table aligned,
       ⟨q', tagged, st', ⟨ordinals.sources, ordinals.ordinary, ordinals.owed, ordinals.sends.trans sends.symm⟩⟩,
       ledger.imp fun _ held => ⟨held.1, held.2.kept slot⟩, rooms⟩, ?_, reached.synced⟩⟩

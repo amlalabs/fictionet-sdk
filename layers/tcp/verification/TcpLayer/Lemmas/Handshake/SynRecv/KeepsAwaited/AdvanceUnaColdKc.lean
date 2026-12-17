@@ -616,7 +616,7 @@ theorem reset_marker_closed (x d : conn.Conn B E) (hne : x.incarnation.state ≠
     (h : arrive.Conn.reset iR iM eR eM x = ok d) :
     d.incarnation.send_cold.crossing = x.incarnation.send_cold.crossing ∧
       d.incarnation.state = .Closed := by
-  obtain ⟨cl, _, _, _, _, _, hcl, -, -, -, -, refresh, rfl⟩ :=
+  obtain ⟨cl, _, _, _, _, hcl, -, -, -, refresh, rfl⟩ :=
     TcpLayerReset.reset_closes iR iM eR eM ((TcpLayerReset.reset_effect iR iM eR eM x d).mp h) hne
   obtain ⟨_, hm⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ refresh
   have closed := close_row_closed iR iM eR eM _ _ hcl

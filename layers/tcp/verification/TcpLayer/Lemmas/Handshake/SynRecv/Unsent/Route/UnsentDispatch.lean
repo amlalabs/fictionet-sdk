@@ -227,7 +227,7 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
       (unsent.trans (Nat.le_succ _))
       hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
       (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
+        .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
       (hrecvAll hrecv) (by exact hrow))
   | replyRst0 hreply hrecv hrow hack hrst0 hack0 =>
     subst hreply

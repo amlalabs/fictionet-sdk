@@ -198,7 +198,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_syn_ack_peer_sync L hm
   · exact f_ecn_setup_syn_ack L hm F
   · exact f_ack_allowance_sync L hm
-  · exact f_ack_owed_read
+  · exact f_ack_owed_read L
   · exact f_retrans_sync L hm (Nat.le_of_eq (by rw [F.una])) hspan
   · have hk : (finalRow row eff k).retrans.probe_at = row.retrans.probe_at :=
       finalRow_parts row eff k F.now .probeAt (by decide)
@@ -265,7 +265,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
       have h5961 : (tcpLocalConfigOf rb deviceMtu key).rfc5961Syn = true := rfl
       unfold invalidAckPaceEligible
       cases hinw : x.d.inWindow <;>
-        simp [hph', htw', hact_f, hrst, hvr, hvm, hzw, hsyn, passiveSynRetry, relistens, hpass, h5961, hinw]
+        simp [hph', htw', hact_f, hrst, hvr, hvm, hzw, hsyn, passiveSynRetry, relistens, hpass, h5961, hinw, L.act]
     rw [crossingInc_proto]
     change match invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') a' (inc.proto ++ [.received x]) with
       | none => (finalRow row eff k).incarnation.recv_cold.invalid_ack_at = seq.FAR

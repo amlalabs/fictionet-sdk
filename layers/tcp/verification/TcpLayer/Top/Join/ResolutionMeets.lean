@@ -1,13 +1,15 @@
 import RfcFormTcpInPlace
 import TcpLayer.Effect.Tcp.ArriveAnswer
+import TcpLayer.Effect.Tcp.TakesRefused
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import TcpLayer.Top.Join.ResolutionPrepare
 import TcpLayer.Top.Join.ResolutionEmit
 import TcpLayer.Top.Join.ResolutionDeferred
 import TcpLayer.Top.Join.ResolutionHost
 import TcpLayer.Top.Join.ResolutionArrival
+import TcpLayer.Top.Join.ResolutionTrace
 
-/-! Lift the existing TCP RFC proof with the native facts about resolution
+/-! Lift the TCP RFC proof over the strict form with the native facts about resolution
 waiters. An ordinary call leaves the resolution portion of the RFC log
 alone. -/
 
@@ -32,24 +34,22 @@ theorem tcp_prepare_keeps
   obtain ⟨out, next, events, run, kept, _⟩ := tcp.prepare now related
   exact ⟨out, next, events, run, kept⟩
 
-theorem tcp_meets_open_resolution_of_arrival
-    (arrive : ∀ {s next : Tcp M Bf Rn Rw Ow} {log h waits now b answer},
-      TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h →
-      WaitersAccounted (mem := mem) s waits →
-      (tcpTakes mem).arrive s now b = ok (answer, next) → WaitersAccounted (mem := mem) next waits) :
+/-- A TCP host keeps the open relation, with the names settled as `settled` says. -/
+theorem tcp_meets_open_resolution {settled : Nat → Nat → Prop}
+    (lasting : Lasting settled := by exact fun _ _ _ _ still => still) :
     MeetsRfc (tcpTakes mem) {call := inPlaceCall mem, admits := fun _ => tcpAdmits deviceMtu}
-      (openResolutionForm config deviceMtu key cookieKey) tcpReading TcpProtoSpec.maxIpPayload tcpBack
-      (fun _ _ => True) (OpenResolutionRel mem laws config key cookieKey deviceMtu)
+      (openResolutionForm config deviceMtu key cookieKey settled) tcpReading TcpProtoSpec.maxIpPayload tcpBack
+      (fun _ _ => True) (OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled)
       (arrivalEvidence := some (tcpArrivalEvidence deviceMtu)) := by
-  have base := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus
-    (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem laws.buf laws.runs laws.rows laws.owed config key
+  have base := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_strict (cookieKey := cookieKey)
+    (deviceMtu := deviceMtu) laws config key lasting
   have clock (l : List (CallsEv Msg)) (now : U64) :
-      (openResolutionForm config deviceMtu key cookieKey).clock l now =
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
+      (openResolutionForm config deviceMtu key cookieKey settled).clock l now =
+        (tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled).clock l now :=
     resolution_clock l now
   have latest (l : List (CallsEv Msg)) :
-      (openResolutionForm config deviceMtu key cookieKey).latest l =
-        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l :=
+      (openResolutionForm config deviceMtu key cookieKey settled).latest l =
+        (tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled).latest l :=
     resolution_latest l
   refine {
     kept := open_resolution_kept
@@ -59,18 +59,19 @@ theorem tcp_meets_open_resolution_of_arrival
     header := ?_
     want := ?_
     prepare := ?_
-    unblocked := tcp_resolution_unblocked
+    unblocked := fun rel => tcp_resolution_unblocked rel lasting
     wake := ?_
     progress := ?_ }
   · intro s log h now b rel evidence
-    obtain ⟨answer, next, result, hands, steps⟩ := base.arrive now b rel.1 evidence
+    obtain ⟨answer, next, result, hands, steps⟩ := base.arrive now b rel.named evidence
     have done := TcpEffect.takes_arrive_answer_done mem result
     subst answer
     refine ⟨.Done, next, result, hands, ?_⟩
     rcases steps with delivered | untaken
     · obtain ⟨es, step⟩ := delivered
       have active := step.1 (by intro held; cases held)
-      have nextRel := rel.of_ordinary active rfl (fun marks => arrive rel.1 marks result)
+      have nextRel := rel.of_ordinary active rfl (fun marks => marks.of_rowsKept
+        ((RowsKept.refl s).of_arrive (laws := laws) result))
       refine Or.inl ⟨es, fun _ => nextRel, ?_, ?_, ?_, ?_⟩
       · rw [clock]; exact step.2.1
       · rw [clock]; exact nextRel.onTime step.2.2.1
@@ -79,27 +80,48 @@ theorem tcp_meets_open_resolution_of_arrival
       · intro x up
         cases up
     · obtain ⟨_, owes, control, es, related, atTime, onTime⟩ := untaken
-      have nextRel := rel.of_ordinary related rfl (fun marks => arrive rel.1 marks result)
+      have nextRel := rel.of_ordinary related rfl (fun marks => marks.of_rowsKept
+        ((RowsKept.refl s).of_arrive (laws := laws) result))
       refine Or.inr ⟨rfl, owes, control, es, nextRel, ?_, ?_⟩
       · rw [clock]; exact atTime
       · rw [clock]; exact nextRel.onTime onTime
   · intro s log h now q admits rel
-    obtain ⟨answer, next, es, result, kept, atTime, onTime⟩ := base.call now q admits rel.1
-    have nextRel := rel.of_ordinary kept rfl (fun marks => in_place_call_waiters_accounted laws marks result)
+    obtain ⟨answer, next, es, result, kept, atTime, onTime⟩ := base.call now q admits rel.named
+    have counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n := by
+      obtain ⟨_, _, rows, _⟩ := rel.1.witness
+      exact rows.1.count_ok.imp fun _ found => found.1
+    have nextRel := rel.of_ordinary kept rfl (fun marks =>
+      in_place_call_waiters_accounted laws counted marks result)
     simp only [clock]
     exact ⟨answer, next, es, result, nextRel, atTime, nextRel.onTime onTime⟩
   · intro s log h now rel
-    obtain ⟨p, next, es, run, kept, atTime, onTime, refused⟩ := tcp_resolution_pull now rel
-    exact ⟨p, next, es, run, kept, atTime, onTime, fun x up why _ => refused x up why⟩
+    obtain ⟨p, next, es, run, kept, atTime, onTime, refused⟩ := base.pull now rel.named
+    obtain ⟨_, _, rows, _⟩ := rel.1.witness
+    obtain ⟨_, counted, _⟩ := rows.1.count_ok
+    have nextRel := rel.of_ordinary kept (by cases p <;> rfl)
+      (fun marks => marks.of_rowsKept ((RowsKept.refl s).of_pull laws counted run))
+    simp only [clock]
+    refine ⟨p, next, es, run, nextRel, atTime, nextRel.onTime onTime, fun x up why back => ?_⟩
+    obtain ⟨last, es', run', kept', atTime', onTime'⟩ := refused x up why back
+    subst up
+    have same : last = next :=
+      (Library.ok_inj ((TcpEffect.Tcp.takes_refused_eq mem next now why).symm.trans run')).symm
+    have split : h ++ [.up (.record x), .above (.refusal why)] =
+        (h ++ pulled (.Up x)) ++ [.above (.refusal why)] := by
+      simp only [pulled, List.append_assoc, List.singleton_append]
+    rw [split] at kept' ⊢
+    have lastRel := nextRel.of_ordinary kept' rfl
+      (fun marks => marks.of_rowsKept (.of_rows (congrArg Tcp.rows same)))
+    exact ⟨last, es', run', lastRel, atTime', lastRel.onTime onTime'⟩
   · intro s log h rq _
     cases rq
   · intro s log h now rq _
     cases rq
   · intro s log h now rel
-    obtain ⟨o, prepared, es, read, kept, atTime, send, quiet⟩ := base.prepare now rel.1
+    obtain ⟨o, prepared, es, read, kept, atTime, send, quiet⟩ := base.prepare now rel.named
     have preparedRel := rel.of_ordinary (es := es) (crossed := [])
       (by simpa only [List.append_nil] using kept) rfl
-      (fun marks => marks.of_prepare (laws := laws) read)
+      (fun marks => marks.of_rowsKept ((RowsKept.refl s).of_prepare (laws := laws) read))
     simp only [List.append_nil] at preparedRel
     simp only [clock]
     refine ⟨o, prepared, es, read, preparedRel, atTime, ?_, ?_⟩
@@ -110,16 +132,19 @@ theorem tcp_meets_open_resolution_of_arrival
       · intro out len
         obtain ⟨next, out', es', run, sameLen, kept', atTime', onTime'⟩ := emit out len
         have nextRel := preparedRel.of_ordinary kept' rfl
-          (fun marks => marks.of_emit rel.1.toRel read kept.toRel len run)
+          (fun marks => marks.of_rowsKept
+            ((RowsKept.refl prepared).of_emit (laws := laws) rel.1.toRel read kept.1.toRel len run))
         exact ⟨next, out', es', run, sameLen, nextRel, atTime', nextRel.onTime onTime'⟩
       · intro why
         obtain ⟨next, es', run, kept', atTime', onTime'⟩ := unsent why
         have nextRel := preparedRel.of_ordinary kept' rfl
-          (fun marks => marks.of_unsent rel.1.toRel read run)
+          (fun marks => marks.of_rowsKept
+            ((RowsKept.refl prepared).of_unsent (laws := laws) rel.1.toRel read kept.1.toRel run))
         exact ⟨next, es', run, nextRel, atTime', nextRel.onTime onTime'⟩
       · obtain ⟨next, es', run, ⟨kept', defers⟩, atTime', onTime'⟩ := deferred
         have nextRel := preparedRel.of_ordinary kept' rfl
-          (fun marks => marks.of_deferred rel.1.toRel read run)
+          (fun marks => marks.of_rowsKept
+            ((RowsKept.refl prepared).of_deferred (laws := laws) rel.1.toRel read run))
         exact ⟨next, es', run, ⟨nextRel, by rw [clock]; exact defers⟩, atTime', nextRel.onTime onTime'⟩
     · intro none
       obtain ⟨onTime, wake⟩ := quiet none
@@ -128,11 +153,11 @@ theorem tcp_meets_open_resolution_of_arrival
       refine ⟨due, fun w read last recovered => ?_⟩
       obtain ⟨suffix, own, time, finished, _⟩ := recovered
       rw [latest] at time
-      obtain ⟨_, waits, trace, _, _⟩ := preparedRel
+      obtain ⟨_, _, waits, trace, _, _⟩ := preparedRel
       exact ⟨finish w read last ⟨suffix, own, time, finished⟩, waits, trace⟩
   · intro s log h rel
-    obtain ⟨w, run, deadline⟩ := base.wake rel.1
-    obtain ⟨_, waits, trace, _, _⟩ := rel
+    obtain ⟨w, run, deadline⟩ := base.wake rel.named
+    obtain ⟨_, _, waits, trace, _, _⟩ := rel
     refine ⟨w, run, ?_⟩
     rintro ⟨suffix, own, time, finish, _⟩ t missed
     rw [latest] at time
@@ -140,20 +165,12 @@ theorem tcp_meets_open_resolution_of_arrival
       (fun recoverable => missed (recoverable_with_resolution trace recoverable))
   · obtain ⟨rank, burst, taken, empty, prepare, poll, emit, unsent⟩ := base.progress
     exact ⟨rank, burst,
-      fun now s rel => taken now s rel.1,
-      fun now s rel => empty now s rel.1,
-      fun now s rel => prepare now s rel.1,
-      (by intro s l h now s' s'' w rel; simp only [clock]; exact poll now s' s'' w rel.1),
-      fun now hd s out next out' rel => emit now hd s out next out' rel.1,
-      fun now hd s why next rel => unsent now hd s why next rel.1⟩
-
-theorem tcp_meets_open_resolution :
-    MeetsRfc (tcpTakes mem) {call := inPlaceCall mem, admits := fun _ => tcpAdmits deviceMtu}
-      (openResolutionForm config deviceMtu key cookieKey) tcpReading TcpProtoSpec.maxIpPayload tcpBack
-      (fun _ _ => True) (OpenResolutionRel mem laws config key cookieKey deviceMtu)
-      (arrivalEvidence := some (tcpArrivalEvidence deviceMtu)) :=
-  tcp_meets_open_resolution_of_arrival (laws := laws) fun _ accounted run =>
-    accounted.of_arrive (laws := laws) run
+      fun now s rel => taken now s rel.named,
+      fun now s rel => empty now s rel.named,
+      fun now s rel => prepare now s rel.named,
+      (by intro s l h now s' s'' w rel; simp only [clock]; exact poll now s' s'' w rel.named),
+      fun now hd s out next out' rel => emit now hd s out next out' rel.named,
+      fun now hd s why next rel => unsent now hd s why next rel.named⟩
 
 #print axioms tcp_meets_open_resolution
 

@@ -150,7 +150,7 @@ private theorem fixed_witness_to_mtu {M Bf Rn Rw Ow : Type}
       hdue0.fin_queued_progress, hdue0.fin_queued_ready, hdue0.unsent_progress,
       hdue0.pending_reset_tracked, hdue0.pending_report_pullable⟩
   obtain ⟨hr1, hrc1, hnb1, hdue1⟩ :=
-    mtuWitness_of_same_fields (s' := sMtu) hMtuRows0 hrecs0 hMtuNb0 hMtuDue0 rfl rfl rfl rfl
+    mtuWitness_of_same_fields (s' := sMtu) hMtuRows0 hrecs0.records hMtuNb0 hMtuDue0 rfl rfl rfl rfl
   refine ⟨cs0, ?_, ?_, hrc1, ?_, ?_⟩
   · rw [hproj]; exact hMtuReads1
   · rw [hproj]; exact hr1

@@ -5,14 +5,14 @@
 
 use std::collections::VecDeque;
 
-use fictionet_net::iface::{Config, Interface};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
 };
+use fictionet_net::{Config, Net};
 
-use super::memory::{owned, tcp_only};
+use super::memory::net_tcp_only;
 
 const CLIENT_MAC: EthernetAddress = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x10]);
 const SERVER_MAC: [u8; 6] = [0x02, 0xaa, 0xbb, 0xcc, 0xdd, 0xee];
@@ -96,23 +96,21 @@ fn first_syn(cfg: Config) -> (u16, u32) {
         tx: VecDeque::new(),
         frame: Vec::new(),
     };
-    let mut iface = Interface::new(cfg, &mut device, Instant::ZERO).unwrap();
-    iface
+    let mut net = Net::builder(cfg)
+        .limits(net_tcp_only(1, 4096))
+        .build(&mut device, Instant::ZERO)
+        .unwrap();
+    net.iface_mut()
         .update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24).unwrap())
                 .unwrap();
         })
         .unwrap();
-    let mut sockets = owned(&tcp_only(1, 1, 4096), &iface);
-    let handle = sockets.add_tcp().unwrap();
     let remote = IpEndpoint::new(IpAddress::Ipv4(SERVER_IP), 80);
-    sockets
-        .tcp_mut()
-        .connect(handle, iface.context(), remote.into(), 0.into())
-        .unwrap();
+    let _client = net.connect(remote, 0).unwrap();
     let now = Instant::from_millis(1000);
     for _ in 0..4 {
-        let _ = iface.poll(now, &mut device, &mut sockets);
+        let _ = net.poll(now, &mut device);
         let sent: Vec<Vec<u8>> = device.tx.drain(..).collect();
         for f in &sent {
             if f[12..14] == [0x08, 0x06] {
@@ -127,7 +125,7 @@ fn first_syn(cfg: Config) -> (u16, u32) {
     panic!("the SYN went")
 }
 
-/// Interface settings whose port source is `ports` and whose ISN key is
+/// Network settings whose port source is `ports` and whose ISN key is
 /// `isn_key`, every other source fixed.
 fn sources(ports: [u8; 32], isn_key: [u8; 32]) -> Config {
     Config::new(
@@ -138,8 +136,6 @@ fn sources(ports: [u8; 32], isn_key: [u8; 32]) -> Config {
             nd: fictionet_core::NdSource::new([3; 32]),
             dad: fictionet_core::DadSource::new([6; 32]),
         },
-        fictionet_core::DhcpSource::new([4; 32]),
-        fictionet_core::DnsSource::new([5; 32]),
     )
 }
 
@@ -173,12 +169,15 @@ fn debug_output_does_not_show_the_isn_key() {
         tx: VecDeque::new(),
         frame: Vec::new(),
     };
-    let mut iface = Interface::new(sources([0x5a; 32], key), &mut device, Instant::ZERO).unwrap();
+    let mut net = Net::builder(sources([0x5a; 32], key))
+        .limits(net_tcp_only(1, 4096))
+        .build(&mut device, Instant::ZERO)
+        .unwrap();
     let shown = [
-        format!("{iface:?}"),
-        format!("{iface:#?}"),
-        format!("{:?}", iface.context()),
-        format!("{:#?}", iface.context()),
+        format!("{:?}", net.iface()),
+        format!("{:#?}", net.iface()),
+        format!("{:?}", net.iface_mut().context()),
+        format!("{:#?}", net.iface_mut().context()),
     ];
     for text in shown {
         assert!(!text.contains("167"), "the key's octets in {text}");

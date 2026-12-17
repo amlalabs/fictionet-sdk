@@ -787,7 +787,7 @@ theorem RowMatchesIncButKarn.passive_binding_sync (h : RowMatchesIncButKarn devi
   h .passive_binding_sync (by decide)
 
 theorem RowMatchesIncButKarn.release_orphaned (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
-    releasedIn inc.log = true → row.orphaned = true :=
+    (releasedIn inc.log = true → row.orphaned = true) ∧ row.incarnation.ended = none :=
   h .release_orphaned (by decide)
 
 /-- With no FIN marker a live row's log records no CLOSE call (`fin_called_iff`). -/

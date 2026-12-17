@@ -447,7 +447,7 @@ theorem keep_alive_abort_row_spec {B E : Type}
         incarnation.send.fin := conn.Fin.None,
         incarnation.retrans.first_handoff := .None,
         send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
-        recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+        incarnation.ended := some .ConnectionTimedOut,
         early := { row.early with len := 0#usize, dropped := 0#u64 },
         sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
         reports := { row.reports with close := conn.CloseReport.Aborted, pending := true },
@@ -473,12 +473,12 @@ theorem keep_alive_abort_row_spec {B E : Type}
       reports := { queued.reports with close := conn.CloseReport.Aborted, pending := true },
       sacked := { queued.sacked with len := 0#usize, dropped := 0#u64 },
       send_buffer := { queued.send_buffer with start := 0#usize, len := 0#usize },
-      recv_buffer := { queued.recv_buffer with start := 0#usize, len := 0#usize },
+      incarnation.ended := some .ConnectionTimedOut,
       early := { queued.early with len := 0#usize, dropped := 0#u64 } }
   obtain ⟨rs, closed, hrs_eq, hcl_eq, hcl_shape, hcm_zero, _, _, _⟩ := close_row_spec bR bM eR eM queuedMid
   have hdel : alive.Conn.delete_timed_out bR bM eR eM queued .Aborted = ok closed := by
     unfold alive.Conn.delete_timed_out
-    rw [TcpEffect.discard_and_close_eq]
+    rw [TcpEffect.flush_and_close_eq]
     exact hcl_eq
   refine ⟨w, tv, queued, closed, rs, hq, hdel, hrs_eq, hwv, htvv, ?_, ?_⟩
   · rw [hcl_shape] at hcm_zero ⊢; exact hcm_zero
@@ -547,7 +547,7 @@ theorem idle_due_spec {B E : Type}
             incarnation.send.fin := conn.Fin.None,
             incarnation.retrans.first_handoff := .None,
             send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
-            recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+            incarnation.ended := some .ConnectionTimedOut,
             early := { row.early with len := 0#usize, dropped := 0#u64 },
             sacked := { row.sacked with len := 0#usize, dropped := 0#u64 },
             reports := { row.reports with close := row'.reports.close, pending := true },
@@ -621,7 +621,7 @@ theorem idle_due_spec {B E : Type}
     set rowMid : conn.Conn B E :=
       { row with
         send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize },
-        recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize },
+        incarnation.ended := some .ConnectionTimedOut,
         early := { row.early with len := 0#usize, dropped := 0#u64 },
         reports := { row.reports with close := cr, pending := true },
         sacked := { row.sacked with len := 0#usize, dropped := 0#u64 } }
@@ -635,7 +635,7 @@ theorem idle_due_spec {B E : Type}
     have hreset' : row'.reset = row.reset := by rw [hrow'_eq]
     have hcr' : row'.reports.close = cr := by rw [hrow'_eq]
     refine ⟨true, row', (TcpEffect.idle_due_effect bR bM eR eM row now _).mpr
-      (.close hel utReached idleReached timedOut notAnswered rfl rfl rfl rfl ?_),
+      (.close hel utReached idleReached timedOut notAnswered rfl rfl rfl ?_),
       (fun _ => ⟨Or.inl ⟨hpost, hreset', hcr'⟩, rs, hrs_eq, by
         rw [hreset', hcr', hrow'_eq]⟩),
       (fun h => by cases h)⟩

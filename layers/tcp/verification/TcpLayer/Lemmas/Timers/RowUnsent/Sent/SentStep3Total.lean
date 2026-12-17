@@ -311,6 +311,7 @@ theorem conn_mk_eta {Bf Rn : Type} (c : conn.Conn Bf Rn) :
         outstanding_since := c.incarnation.outstanding_since,
         keep_alive_at := c.incarnation.keep_alive_at,
         user_timeout_at := c.incarnation.user_timeout_at,
+        ended := c.incarnation.ended,
         soft_error := c.incarnation.soft_error,
         retrans := c.incarnation.retrans,
         karn := c.incarnation.karn,

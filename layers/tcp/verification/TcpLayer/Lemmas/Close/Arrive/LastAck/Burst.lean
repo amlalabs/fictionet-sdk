@@ -75,6 +75,10 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   reports : c'.reports = { row.reports with close := conn.CloseReport.Normal, pending := true }
   advice : row.retrans.negative_advice_owed = false → c'.retrans.negative_advice_owed = false
   recv_storage : c'.recv_buffer.storage = row.recv_buffer.storage
+  recv_buffer : c'.recv_buffer = row.recv_buffer
+  recv_fin : c'.incarnation.recv.fin = row.incarnation.recv.fin
+  orphaned : c'.orphaned = row.orphaned
+  ended : row.incarnation.ended = none → c'.incarnation.ended = none
   recv_window : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824
   slot_wf : ∀ cs l, SlotWf laws config deviceMtu cs l i c'
 

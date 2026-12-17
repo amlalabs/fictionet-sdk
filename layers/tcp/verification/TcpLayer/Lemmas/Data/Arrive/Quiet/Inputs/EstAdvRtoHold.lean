@@ -589,13 +589,10 @@ theorem est_tail_alive_fields {B E : Type}
     rw [shape]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       rfl, rfl, rfl, idle6, rt, rfl, rfl, rfl, rfl⟩
-  obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-    have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq (h6st.trans h52.symm)).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-    cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
-    · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
-  have v : IdleView c3 { c6 with incarnation.ack_owed := ao, owes := ow } :=
+  have hcl6 : c6.state ≠ .Closed := by rcases (h5st.trans_eq (h6st.trans h52.symm)).takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+  obtain ⟨ao, at_, ow, rfl⟩ := go_tail_any_row htail htailZ hcl6
+  have v : IdleView c3 { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } :=
     ((v34.trans v45).trans v56).trans
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl⟩

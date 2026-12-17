@@ -326,7 +326,7 @@ theorem rmi_snoc_status_or_setting
       subst he
       cases h
       simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting] at huc),
-      hpres.orphaned]
+      hpres.orphaned, hpres.ended]
     exact hrm.release_orphaned
   case live_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .live_sync

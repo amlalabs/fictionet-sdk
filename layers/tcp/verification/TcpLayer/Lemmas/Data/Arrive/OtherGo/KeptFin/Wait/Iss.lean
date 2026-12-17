@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.EstAdvCubicCwBound
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.SameAckRetransWalk
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.TailAckKeepOfGeometry
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.TakesTextIssLtUnaOfFast
+import TcpLayer.Lemmas.Data.General.Go.Bare
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Env.Trace
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
@@ -667,7 +668,9 @@ theorem fw1_iss_kept_quiet_procRowOk
       cases u with
       | none => simp [TcpLayerTopDataProcBurst.optEntry] at h0
       | some n => cases i <;> simp [TcpLayerTopDataProcBurst.optEntry] at h0
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (hsc := by
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer
+      (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+      (hsc := by
       -- `stream_closed`: the reaction after a log with no congestion state (`sc_noCong_kept`)
       dsimp only
       have hntwK : c.state ≠ .TimeWait := by rw [hfw1]; intro h0; cases h0

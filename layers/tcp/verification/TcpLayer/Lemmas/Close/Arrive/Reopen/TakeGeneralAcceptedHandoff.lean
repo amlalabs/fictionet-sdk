@@ -845,19 +845,21 @@ theorem AcceptedHandoff.records_after
       after n = cs n)
     (ordinary : TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) prepared
       (after (slotRecordId listener next)))
-    (unsent : prepared.send.max = prepared.send.iss) :
+    (unsent : prepared.send.max = prepared.send.iss)
+    (donorEnds : RowEnd (bufLaw laws) closed (after (slotRecordId donor closed))) :
     TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws final after := by
   intro i row slot
   rcases AcceptedHandoff.slot_cases mem run slot with
     ⟨donorSlot, donorRow⟩ | ⟨listenerSlot, listenerRow⟩ | ⟨isDonor, isListener, oldSlot⟩
   · subst i
     subst row
-    exact TcpLayerTopRowsInvPlus.LastRecords.of_closed run.donor_closed
+    exact ⟨TcpLayerTopRowsInvPlus.LastRecords.of_closed run.donor_closed, donorEnds⟩
   · subst i
     subst row
     rw [AcceptedHandoff.listener_record_id mem run]
-    exact TcpLayerTopRowsInvPlusArrive.lastRecords_finish_listener_handoff
-      ordinary run.prepared_state unsent run.listener_refresh
+    exact ⟨TcpLayerTopRowsInvPlusArrive.lastRecords_finish_listener_handoff
+      ordinary run.prepared_state unsent run.listener_refresh,
+      .of_four (by change HasFourTuple accepted.incarnation.state; rw [run.listener_state]; trivial)⟩
   · rw [otherRecords _ (TcpLayerTopFrameHost.other_id_ne i row isDonor)
       (TcpLayerTopFrameHost.other_id_ne i row isListener)]
     exact before i row oldSlot

@@ -38,6 +38,9 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   facts : TcpLayerTopHandshakeArriveListenSyn.AcceptedSynRowFacts laws config row a ends eff
   bound : a.bound = row.bound
   listenerPort : a.listener_port = row.listener_port
+  /-- No end is recorded on it, and it is released as the LISTEN row is. -/
+  unended : row.incarnation.ended = none →
+    a.incarnation.ended = none ∧ a.orphaned = row.orphaned
   ackOwed : a.ack_owed = false
   iss : a.send.iss = seq.CYCLE
   next : a.send.next = seq.CYCLE
@@ -158,9 +161,9 @@ theorem Run.acceptedFacts
   obtain ⟨probeSeen, probeAt, handoff, repair⟩ :=
     TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_retrans_and_repair _ _ _ _ (bufLaw laws)
       _ _ _ _ _ _ _ _ _ run.listening acc
-  have binding : TcpLayerOuter.Has row.bound row.listener_port a1 :=
+  have binding : TcpLayerOuter.Has row.bound row.listener_port none a1 :=
     (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ { row with now := eff } (some peerMss)
-      none .No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu ⟨rfl, rfl⟩).run a1 run.accept
+      none .No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu (m := none) ⟨rfl, rfl, fun _ h => nomatch h⟩).run a1 run.accept
   have stampsRead := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_stamps _ _ _ _ (bufLaw laws)
     { row with now := eff } a1 (some peerMss) none .No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu
     run.listening acc
@@ -180,7 +183,9 @@ theorem Run.acceptedFacts
   exact {
     facts := rowFacts
     bound := binding.1
-    listenerPort := binding.2
+    listenerPort := binding.2.1
+    unended := fun quiet =>
+      TcpLayerOuter.accept_syn_with_mtu_no_end (c := { row with now := eff }) quiet run.accept
     ackOwed := h1_ack_ow
     iss := h1_iss
     next := h1_nxt

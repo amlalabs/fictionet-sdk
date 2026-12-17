@@ -19,7 +19,7 @@ private theorem client_close_mask (client : LoopbackTcpRow) (bits : Nat)
   change (client.incarnation.cold_mask &&& ~~~conn.COLD_IW).val &&& bits = _
   rw [UScalar.val_and, Nat.and_assoc, disjoint]
 
-private theorem cold_sound_client_close (client : LoopbackTcpRow)
+theorem loopback_cold_sound_client_close (client : LoopbackTcpRow)
     (state : client.incarnation.state = .Established) (sound : ColdMaskSound client) :
     ColdMaskSound (loopbackClientCloseRow client) := by
   let queued := loopbackClientCloseRow client
@@ -38,7 +38,7 @@ private theorem cold_sound_client_close (client : LoopbackTcpRow)
     rw [client_close_mask client conn.COLD_RX.val (by rw [conn.COLD_IW_eq, conn.COLD_RX_val]; decide)]
     exact sound.2 (rx ▸ active)
 
-private theorem cold_sound_first_fin {before sent : LoopbackTcpRow}
+theorem loopback_cold_sound_first_fin {before sent : LoopbackTcpRow}
     (frame : LoopbackFinSentReadback before sent)
     (state : before.incarnation.state = .FinWait1) (sound : ColdMaskSound before) :
     ColdMaskSound sent := by
@@ -112,7 +112,7 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
     have kept := congrArg (fun row : LoopbackTcpRow => row.incarnation.send.iss) frame.row
     exact kept
   have cold : ColdMaskSound first.sent :=
-    cold_sound_first_fin frame rfl (cold_sound_client_close client fields.state native.cold)
+    loopback_cold_sound_first_fin frame rfl (loopback_cold_sound_client_close client fields.state native.cold)
   have flight : RowFlightWf (runsLaw vecTcpStorageLaws) first.sent := by
     have prior : FlightWf (runsLaw vecTcpStorageLaws) queued.flight first.sent.incarnation.send.iss.val
         first.sent.incarnation.send.una.val first.sent.incarnation.send.max.val
@@ -202,7 +202,7 @@ theorem LoopbackTcpEchoFourthFifth.first_fin_client_ack_fields
       shift := by rw [frame.row]; exact native.sendShift
       now := by rw [frame.row]; exact fields.now }
     quietInput := {
-      window := by rw [frame.row]; exact native.sendWindow
+      window := by rw [frame.row]; exact congrArg UScalar.val native.sendWindow
       warm := nativeWarm
       hotRx
       nonFast := by rw [frame.row]; change echo.receiver.incarnation.congestion.recovery ≠ .Fast

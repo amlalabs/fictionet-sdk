@@ -207,7 +207,9 @@ theorem hack_allow_of_emit {Bf Rn : Type}
     {v : IpVersion} {rw : Nat} (hAg : AgreedOk v rw inc.proto inc.agreed)
     (hoff : row.state ≠ .SynSent → row.agreed.scaling = .Off → row.agreed.receive_shift.val = 0)
     {net : Network} {cfg : LocalConfig}
-    (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe) :
+    (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
+    (noRetry : ∀ q x, (q, .received x) ∈ withPrefix inc.proto → NoSynAckSent q →
+      x.d.action = .replyAck → passiveSynRetry inc.agreed q x = false) :
     bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = false →
     0 < (ackAllowance inc.agreed inc.proto).1 := by
@@ -251,7 +253,7 @@ theorem hack_allow_of_emit {Bf Rn : Type}
     · apply Nat.pos_of_ne_zero
       intro h0
       obtain ⟨q, hq, hqa⟩ := List.any_eq_true.mp h
-      rw [owed_noAck_of_allowance_zero inc.proto hEvs h0 q hq] at hqa
+      rw [owed_noAck_of_allowance_zero inc.proto hEvs noRetry h0 q hq] at hqa
       cases hqa
     · exfalso
       have hbuf : ∃ st, bR.as_ref row.send_buffer.storage = ok st :=
@@ -362,7 +364,9 @@ theorem hwu_of_emit {Bf Rn : Type}
     (hunaIss : row.send.una = row.send.iss →
       row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .Closing)
     {net : Network} {cfg : LocalConfig}
-    (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe) :
+    (hEvs : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
+    (noRetry : ∀ q x, (q, .received x) ∈ withPrefix inc.proto → NoSynAckSent q →
+      x.d.action = .replyAck → passiveSynRetry inc.agreed q x = false) :
     bareAck inc.agreed inc.proto seg = true →
     windowUpdate inc.agreed inc.proto seg = true →
     (ackAllowance inc.agreed inc.proto).1 = 0 →
@@ -388,7 +392,7 @@ theorem hwu_of_emit {Bf Rn : Type}
     refine hrm.ack_owed_read hft hnss howd h0 ?_
     rw [List.any_eq_false]
     intro q hq
-    rw [owed_noAck_of_allowance_zero inc.proto hEvs h0 q hq]
+    rw [owed_noAck_of_allowance_zero inc.proto hEvs noRetry h0 q hq]
     simp
   · -- The keep-alive: `keepAliveForm`, so no bare ACK.
     exfalso

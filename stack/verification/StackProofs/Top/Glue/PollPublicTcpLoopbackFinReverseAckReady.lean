@@ -10,10 +10,21 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+/-- A client whose FIN is acknowledged: everything it sent is, and nothing waits. -/
+structure LoopbackFinWaitTwoDrained (row : LoopbackTcpRow) : Prop where
+  sent : ∃ position, row.incarnation.send.fin = .Sent position ∧ position < row.incarnation.send.next
+  empty : row.send_buffer.len = 0#usize
+  drained : row.incarnation.send.next = row.incarnation.send.una
+  past : row.incarnation.send.next ≠ row.incarnation.send.iss
+  resend : row.incarnation.resend = .No
+  keepAlive : row.incarnation.keep_alive_owed = .No
+  noPathRetry : row.flight.retry_end = 0#u64
+  reset : row.reset = .None
+
 /-- Fields carried by the normalized client into the native reverse FIN
 receive. The receive itself determines the owed flag and TIME-WAIT timers. -/
 structure LoopbackReverseFinAckInput (client : LoopbackTcpRow) : Prop where
-  quiet : LoopbackFinWaitTwoQuietFields client
+  quiet : LoopbackFinWaitTwoDrained client
   receiveShift : client.incarnation.agreed.receive_shift = 0#u8
   recvCap : client.recv_buffer.storage.val.length = 8192
   recvLen : client.recv_buffer.len = 0#usize
@@ -23,13 +34,12 @@ structure LoopbackReverseFinAckInput (client : LoopbackTcpRow) : Prop where
   cold : coldTx client = false
   now : client.now = 0#u64
 
-theorem loopback_reverse_fin_ack_input_after_client_ack {before after : LoopbackTcpRow}
-    (first : LoopbackFirstFinClientAckFields before) (post : LoopbackFinWaitTwoAckReadback before after) :
+theorem loopback_reverse_fin_ack_input_after_client_ack {before after : LoopbackTcpRow} {window : U16}
+    (first : LoopbackFirstFinClientAckFields before) (post : LoopbackFinWaitTwoAckReadback before after window) :
     LoopbackReverseFinAckInput { after with owes := false } := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, post.coldTxFalse, post.now.trans first.prediction.now⟩
-  · exact ⟨post.quiet.state, post.quiet.sent, post.quiet.empty, post.quiet.drained, post.quiet.past,
-      post.quiet.ack, post.quiet.resend, post.quiet.keepAlive, post.quiet.noPathRetry, post.quiet.warm,
-      post.quiet.reset, post.quiet.wake⟩
+  · exact ⟨post.quiet.sent, post.quiet.empty, post.quiet.drained, post.quiet.past,
+      post.quiet.resend, post.quiet.keepAlive, post.quiet.noPathRetry, post.quiet.reset⟩
   · change after.incarnation.agreed.receive_shift = _
     rw [post.agreed]
     exact first.receiveShift
@@ -57,8 +67,8 @@ private theorem time_wait_wake_positive {client receiver : LoopbackTcpRow}
   rw [timers.wake, timers.deadline, now, seq.FAR_val]
   decide
 
-private theorem time_wait_fin_not_unsent {client receiver : LoopbackTcpRow}
-    (input : LoopbackFinWaitTwoQuietFields client) (received : LoopbackReverseFinReceived client receiver)
+private theorem time_wait_fin_not_unsent {client receiver : LoopbackTcpRow} {window : U16}
+    (input : LoopbackFinWaitTwoDrained client) (received : LoopbackReverseFinReceived client receiver window)
     (fin : receiver.incarnation.send.fin = client.incarnation.send.fin) :
     TcpEffect.finUnsent receiver = false := by
   obtain ⟨position, sent, past⟩ := input.sent
@@ -66,8 +76,8 @@ private theorem time_wait_fin_not_unsent {client receiver : LoopbackTcpRow}
   rw [fin, sent, received.sendNext]
   exact decide_eq_false (not_le_of_gt past)
 
-private theorem time_wait_ack_edge {client receiver : LoopbackTcpRow}
-    (ready : LoopbackReverseFinReceiveReady client) (received : LoopbackReverseFinReceived client receiver) :
+private theorem time_wait_ack_edge {client receiver : LoopbackTcpRow} {window : U16}
+    (ready : LoopbackReverseFinReceiveReady client window) (received : LoopbackReverseFinReceived client receiver window) :
     receiver.incarnation.recv.edge.val = receiver.incarnation.recv.next.val + 8185 := by
   calc
     receiver.incarnation.recv.edge.val = client.incarnation.recv.edge.val := congrArg UScalar.val received.edge
@@ -85,9 +95,9 @@ private theorem time_wait_tx_cache {client receiver : LoopbackTcpRow}
 
 /-- The actual reverse FIN leaves a drained original client with an owed
 pure ACK. Its receive edge is unchanged while the FIN advanced RCV.NXT. -/
-theorem loopback_reverse_fin_time_wait_ack_fields {client receiver : LoopbackTcpRow}
-    (ready : LoopbackReverseFinReceiveReady client) (input : LoopbackReverseFinAckInput client)
-    (received : LoopbackReverseFinReceived client receiver) (timers : LoopbackReverseFinTimers client receiver)
+theorem loopback_reverse_fin_time_wait_ack_fields {client receiver : LoopbackTcpRow} {window : U16}
+    (ready : LoopbackReverseFinReceiveReady client window) (input : LoopbackReverseFinAckInput client)
+    (received : LoopbackReverseFinReceived client receiver window) (timers : LoopbackReverseFinTimers client receiver)
     (frame : LoopbackReverseFinRowFrame client receiver)
     (fin : receiver.incarnation.send.fin = client.incarnation.send.fin)
     (iss : receiver.incarnation.send.iss = client.incarnation.send.iss) :

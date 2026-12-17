@@ -369,7 +369,7 @@ theorem deferred_r2_abort_branch
       (by rw [hrowF]; exact congrArg (·.storage) rr.send_buffer)
       (by rw [hrowF]; exact congrArg (·.rows) rr.early)
       (by rw [hrowF]; exact congrArg (·.rows) rr.sacked)
-      (by rw [hrowF, rr.recv_buffer]; exact ringWf_cleared hS.slot_wf.recv_ring)
+      (by rw [hrowF, rr.recv_buffer]; exact hS.slot_wf.recv_ring)
       (by rw [hrowF, rr.send_buffer]; exact ringWf_cleared hS.slot_wf.send_ring)
       (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
       (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
@@ -395,17 +395,19 @@ theorem deferred_r2_abort_branch
           (congrArg TcpEffect.flightCleared rr.flight))
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
+    (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
     (stillReopen := fun live => (live hstClosed).elim)
     (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff
       (TcpLayerTopTimersTickCloseLog.no_handoff_of_close_projection
         (proj_closeEntries now.val true fresh true .timeout .aborted) (by decide)))
     (hdtw := fun _ _ hne _ => absurd hstClosed hne)
     (recordsFit := fun cs1 =>
-      ClockInv mem laws config.receive_bytes key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
+      (ClockInv mem laws config.receive_bytes key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) →
       HostQueueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) (l ++ es) →
       RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs1 (l ++ es) →
-      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val)
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val) ∧
+      RowEnd (bufLaw laws) row1 (cs1 (slotRecordId at_ row1)))
     hRel hslot hup raiseFlags_ro raiseFlags_ao (by rw [hrowF]; exact rr.generation)
     (by rw [hrowF]; exact rr.ends) (by rw [hrowF]; exact rr.bound)
     (Or.inl (by rw [hrowF]; exact rr.reset)) hlive (Or.inr hstClosed)
@@ -478,7 +480,13 @@ theorem deferred_r2_abort_branch
       refine ⟨_, TcpLayerTopTimersTickReads.extendMany inc (entriesC.map Ev.entry), hR',
         fun n hn => by simp [TcpLayerTopTimersTickReads.csAppend, hn],
         ⟨pre, inc, hcs, by simp [TcpLayerTopTimersTickReads.csAppend]; rfl, rfl, rfl, rfl, rfl⟩, hcar', hls', hws', by rw [hup.clock]; exact hslot1 _ _,
-        fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hstClosed h0, ?_⟩
+        fun _ timed => ⟨hok'.1, hok'.2.1, timed hok'.1⟩, fun h0 => absurd hstClosed h0, ?_,
+        TcpLayerTopTimersTickCloseRecords.rowEnd_of_closeEntries hR hRows hslot hft hcs hrmi hE
+          (proj_closeEntries now.val true fresh true .timeout .aborted) (by decide)
+          (fun _ h0 => by cases h0)
+          ⟨by rw [hrowF]; exact rr.recv_buffer, by rw [hrowF]; exact congrArg (·.fin) rr.recv,
+            by rw [hrowF]; exact rr.orphaned, Or.inl ⟨by rw [hrowF], rfl⟩⟩
+          (by rw [hrowF]; exact rr.generation)⟩
       · intro hclk' hq' hrows'
         have hact0 : ActiveRowInc deviceMtu mem laws s cs l at_ row inc := ⟨hslot, hlive, hlast, hrmi⟩
         have hnames : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l) := by
@@ -518,7 +526,7 @@ theorem deferred_r2_abort_branch
   have hownEs : ∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
   have htimed : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val :=
-    hfit hRelPost.clock_inv hRelPost.host_queue hRows'
+    hfit.1 hRelPost.clock_inv hRelPost.host_queue hRows'
   have hTR : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row now row1 := by
@@ -529,7 +537,8 @@ theorem deferred_r2_abort_branch
   rw [tick_row_for_take_spec mem s at_ now row row1 back hmut hTR] at htick
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj htick)
   exact ⟨hout, keep_of_gone hslot hout
-    ⟨es, hRelPost, hatNow, hownEs, cs', hR', hRows', hnb', hdue', hother, htimed⟩
+    ⟨es, hRelPost, hatNow, hownEs, cs', hR', hRows', hnb', hdue',
+      ⟨hother, fun r hr => by rw [slot_after_update hup hr]; exact hfit.2⟩, htimed⟩
     (fun r hr => by rw [slot_after_update hup hr, hstClosed]; exact id),
     by
       rw [(stateClosed_iff _).mpr hstClosed]

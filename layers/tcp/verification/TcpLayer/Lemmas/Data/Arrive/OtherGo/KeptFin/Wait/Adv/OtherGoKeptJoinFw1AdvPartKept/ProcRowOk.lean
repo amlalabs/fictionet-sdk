@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.DataQuietGoPlusStepOfArms
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.EnterSackRecoveryRk
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.SameAckRetransWalk
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.TailAckKeepOfGeometry
+import TcpLayer.Lemmas.Data.General.Go.Bare
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Data.General.Go.Adv.Cong.AfterAckEst
@@ -768,7 +769,9 @@ theorem fw1_kept_adv_procRowOk
           TcpLayerTopDataGeneralGoAdvCong.headEs x.t optRtt u ++ [Entry.congestion x.t cv] by
           simp [TcpLayerTopDataProcBurst.optCwnd]]
       exact hcong0 hent
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (hsc := by
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer
+      (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+      (hsc := by
       -- `stream_closed`: the pinned reaction of an advancing ACK (`sc_pin_adv`)
       dsimp only
       have hntw : c.state ≠ .TimeWait := by rw [hfw1]; intro h0; cases h0

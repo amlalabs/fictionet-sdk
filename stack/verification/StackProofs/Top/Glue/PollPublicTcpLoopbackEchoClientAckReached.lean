@@ -195,6 +195,7 @@ theorem loopback_echo_first_sent_client_reply_before_ack
     {clientPort serverPort : U16} {cliIss cliNext srvIss srvNext srvEdge sentSeq : U64}
     (opened : LoopbackClientQuietEstabFields quiet serverPort clientPort
       cliIss cliNext srvIss srvNext srvEdge)
+    (firstData : sentSeq.val = cliIss.val + 1)
     (first : LoopbackTcpEchoFirstPoll ifc ss hClient server
       { quiet with settings.ack_delay_ms := 0#u64 } extra
       clientPort serverPort sentSeq srvNext) :
@@ -214,7 +215,23 @@ theorem loopback_echo_first_sent_client_reply_before_ack
     recvFin := kept.receiveFin.trans opened.recvFin
     agreedEcn := by rw [kept.agreed]; exact opened.agreedEcn
     twAtFar := kept.twAtFar.trans opened.twAtFar
-    emptyFlight := by rw [first.sentFlight]; exact opened.emptyFlight }
+    emptyFlight := by rw [first.sentFlight]; exact opened.emptyFlight
+    first := by
+      rw [kept.sendIss]
+      change _ ≤ quiet.incarnation.send.iss.val + 1
+      rw [first.sentUna, opened.sendIss, firstData]
+    generation := kept.rowGeneration.trans opened.generation
+    cwndFloor := by
+      rw [kept.congestion]
+      change 1460 ≤ quiet.incarnation.congestion.cwnd.val
+      rw [opened.cwnd]
+      decide
+    cwndCap := by
+      rw [kept.congestion]
+      change quiet.incarnation.congestion.cwnd.val ≤ _
+      rw [opened.cwnd]
+      decide
+    sendCapacity := first.sentTxCapacity }
   · rw [first.sentRetransmit]
     change (if quiet.incarnation.ecn.timer_hold then seq.FAR else TcpEffect.rtoMs quiet) ≠ seq.FAR
     rw [opened.noTimerHold]

@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -326,7 +327,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
       by rw [hrep_eq]; exact hRel.kept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [es, ev1]),
       hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [es, ev1, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      pathAndReceiveOk_append hRel.kept.allowed.2.2.2.2.2.2 (by simp [es, ev1, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
       simp [r, tcpHostForm, HostCalls.form, es, ev1, x1, xs, ie, CallsEv.below, HostEv.below,
         Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading]
@@ -862,9 +863,10 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨cs', hreads', hRows', hNb', hDue', fun hrec => ?_⟩
     intro j rj hsj
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-    · have old := hrec at_ row hslot
+    · have old := hrec.records at_ row hslot
       rw [hcs_nm] at old
       simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte]
+      refine ⟨?_, .of_open hne_cl⟩
       exact TcpLayerTopRowsInvPlus.LastRecords.snoc
         (rowRecords_of_icmp_note (inc' := inc') ch se row.reports old.snoc_last rfl (Or.inl ⟨t, ie, rfl⟩) rfl
           hinc'_ent (fun _ _ h => nomatch h))

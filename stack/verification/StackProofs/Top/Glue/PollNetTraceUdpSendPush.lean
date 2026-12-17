@@ -144,11 +144,13 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       · rw [isV4] at isV6; cases isV6
     let occ : BootstrapUdpOccurrence :=
       ⟨s.slot, r, s.srcPort, s.to_.remote.port, s.hop, s.df, s.data, nonzero, shape.srcPort, shape.dstPort⟩
-    have sends : occ.Sends s := ⟨rfl, source.symm, remote.symm, rfl, rfl, rfl, rfl, rfl⟩
+    have sends : occ.Sends s := ⟨rfl, source.symm, remote.symm, rfl, rfl, rfl, rfl, rfl, check⟩
     have entry : BootstrapUdpEntry occ .Unspecified pay'.val m :=
       ⟨.inl rfl, is_.source.trans source, is_.remote.trans remote, is_.port, is_.octets, by rw [is_.entry, check]⟩
     exact outside (.bootstrap ⟨occ, es.length, .Unspecified⟩) (.bootstrap (.enqueue occ es.length))
       (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl acquiring entry
+  have unpermitted : s.check ≠ .Unspecified := by
+    rcases current with is_ | is_ <;> rw [is_] <;> exact fun no => nomatch no
   cases zero : (toAddress s.source).zero with
   | true =>
     -- A wildcard, unchecked or already held.
@@ -164,7 +166,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       { slot := s.slot, family := family, srcPort := s.srcPort, dstPort := s.to_.remote.port
         remote := s.to_.remote.address, hop := s.hop, df := s.df, payload := s.data
         remoteOk := matches_, srcPortNz := shape.srcPort, dstPortNz := shape.dstPort }
-    have sends : occ.Sends s := ⟨rfl, source.symm, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have sends : occ.Sends s := ⟨rfl, source.symm, rfl, rfl, rfl, rfl, rfl, rfl, unpermitted⟩
     have entry : ColdWildcardEntryMatch occ s.check pay'.val m :=
       ⟨is_.source.trans source, is_.remote, is_.port, is_.entry, is_.octets, is_.len⟩
     rcases current with check | check
@@ -186,7 +188,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     let occ : ExplicitUdpOccurrence :=
       ⟨s.slot, s.source, s.to_.remote.address, s.srcPort, s.to_.remote.port, s.hop, s.df, s.data, zero, shape.family,
         shape.srcPort, shape.dstPort⟩
-    have sends : occ.Sends s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    have sends : occ.Sends s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, unpermitted⟩
     have entry : ExplicitUdpEntry occ s.check pay'.val m :=
       ⟨is_.source, is_.remote, is_.port, is_.entry, is_.octets, is_.len⟩
     rcases current with check | check
@@ -221,7 +223,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       have model : PublicUdpLog.model (.send s :: (publicUdpReadySendItems s.packet).map .model) =
           publicUdpReadySendItems s.packet := rfl
       refine ⟨[nativeReadyTake facts₀ c₀ q s.packet], .send s :: (publicUdpReadySendItems s.packet).map .model,
-        .ordinary s.slot es.length s.packet, ⟨rfl, rfl, .inr model, fun below => ?_⟩, rfl, rfl, ⟨rfl, rfl, rfl⟩,
+        .ordinary s.slot es.length s.packet, ⟨rfl, rfl, .inr model, fun below => ?_⟩, rfl, rfl, ⟨rfl, rfl, rfl, check, zero⟩,
         { q with res := udpRunTaken q.res s.packet }, ?_⟩
       · have through := (below.inside (event := .send s) trivial).items (publicUdpReadySendItems s.packet)
         simpa [model] using through

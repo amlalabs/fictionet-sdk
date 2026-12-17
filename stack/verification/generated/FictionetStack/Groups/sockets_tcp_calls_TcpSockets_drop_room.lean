@@ -107,6 +107,12 @@ def sockets.tcp_calls.TcpSockets.close
               ok false
             | fictionet_interface_streams.tcp.TcpError.InsufficientResources =>
               ok false
+            | fictionet_interface_streams.tcp.TcpError.ConnectionReset =>
+              ok false
+            | fictionet_interface_streams.tcp.TcpError.ConnectionRefused =>
+              ok false
+            | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
+              ok false
             | fictionet_interface_streams.tcp.TcpError.PortInUse => ok false
           ok (t, b1)
       if b

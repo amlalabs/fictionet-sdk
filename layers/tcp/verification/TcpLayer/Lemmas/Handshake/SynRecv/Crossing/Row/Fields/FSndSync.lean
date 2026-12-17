@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Handshake.ReplyWithheld
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -466,6 +467,7 @@ theorem f_ack_allowance_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatches
     rw [TcpLayerTopAgreedSameUserCommon.ackAllowance_same _ _ L.same]
     unfold ackAllowance
     rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    simp only [TcpLayerReplyWithheld.answered_of_unprocessed L.ne, Bool.false_eq_true, ↓reduceIte]
   rw [halw]
   have hle0 := (hm.ack_allowance_sync hft hne).1
   show row.recv.unacknowledged.val ≤ _ ∧ _ ∧ _
@@ -475,12 +477,12 @@ theorem f_ack_allowance_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatches
     exact ⟨by decide, (fun h => by cases h), fun _ => Or.inl (by decide)⟩
   · exact ⟨by omega, (fun h => by cases h), fun _ => Or.inl (by omega)⟩
 
-theorem f_ack_owed_read :
+theorem f_ack_owed_read (L : CrossingLogFacts inc a' x rs) :
     Fld.ack_owed_read.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _ _ h0
-  have := ackAllowance_snoc_received_pos a' inc.proto x
+  have := ackAllowance_snoc_received_pos a' inc.proto x (TcpLayerReplyWithheld.answered_of_unprocessed L.ne)
   omega
 
 theorem f_crossing_offers (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)

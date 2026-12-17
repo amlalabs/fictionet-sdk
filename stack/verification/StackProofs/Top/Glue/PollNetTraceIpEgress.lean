@@ -13,7 +13,7 @@ namespace StackGlue.Poll
 
 variable (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant)
 
-local notation "Steps" => List (IpStepMade p.R p.MB)
+local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
 
 /-- Which of the transports a round finds due: TCP by its timers, UDP by its queue. -/
 def RoundDue (start : p.State) (due waits : Bool) : Prop :=

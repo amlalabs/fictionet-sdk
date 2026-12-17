@@ -161,8 +161,12 @@ structure TwStayRel (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c' : conn.C
   /-- Every `.replyAck` arrival leaves an ACK owed on the row. -/
   ack_owed_reply : x.d.action = .replyAck → c'.ack_owed = true
   /-- A processed segment outside the window (the zero-window allowance), with length or
-  without, leaves an ACK owed (RFC 9293 section 3.10.7.4). -/
-  ack_owed_outside : x.d.action = .process → x.d.verdict = .outsideWindow → c'.ack_owed = true
+  without, leaves an ACK owed unless its reply is withheld (RFC 9293 section 3.10.7.4). -/
+  ack_owed_outside : x.d.action = .process → x.d.verdict = .outsideWindow →
+    x.replyWithheld = false → c'.ack_owed = true
+  /-- A withheld reply raises no ACK: one owed was owed before, or its timer ran. -/
+  ack_owed_withheld : x.replyWithheld = true → c'.ack_owed = true →
+    row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR
   /-- ECN-Echo after the arrival: set by an honored CE mark; cleared by a processed CWR on an
   ECN row; otherwise the row's (a CE mark the receiver does not accept sets nothing,
   RFC 3168 section 6.1.3). -/
@@ -184,6 +188,7 @@ structure TwStayRel (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c' : conn.C
   challenge_write : TwChallengeWrite deviceMtu row c' now1 inc x
   next_rtt_config : c'.next_rtt_config = row.next_rtt_config
   orphaned : c'.orphaned = row.orphaned
+  ended : c'.incarnation.ended = row.incarnation.ended
   listener_port : c'.listener_port = row.listener_port := by first | rfl | assumption
   /-- The shared invalid/challenge ACK pacing timestamp stays synchronized with the log. -/
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
@@ -235,7 +240,12 @@ structure TwResetRel {Bf Rn : Type} (row c' : conn.Conn Bf Rn) (now1 : U64) : Pr
   cold_def0 : (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
   cold_sound : ColdMaskSound c'
   send_buf : c'.send_buffer = { row.send_buffer with start := 0#usize, len := 0#usize }
-  recv_buf : c'.recv_buffer = { row.recv_buffer with start := 0#usize, len := 0#usize }
+  /-- The octets received in order stay for the program to read. -/
+  recv_buf : c'.recv_buffer = row.recv_buffer
+  /-- The peer's FIN, the release, and the end the reset is. -/
+  recv_fin : c'.incarnation.recv.fin = row.incarnation.recv.fin
+  orphaned : c'.orphaned = row.orphaned
+  ended : c'.incarnation.ended = some (TcpLayerReset.endReason row)
   recv_early : c'.early = { row.early with len := 0#usize, dropped := 0#u64 }
   sacked : c'.sacked = { row.sacked with len := 0#usize, dropped := 0#u64 }
   recv_next : c'.recv.next = row.recv.next
@@ -359,8 +369,12 @@ structure TwStayPre (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c2 : conn.C
   /-- Every `.replyAck` arrival leaves an ACK owed on the row. -/
   ack_owed_reply : x.d.action = .replyAck → c2.ack_owed = true
   /-- A processed segment outside the window (the zero-window allowance), with length or
-  without, leaves an ACK owed (RFC 9293 section 3.10.7.4). -/
-  ack_owed_outside : x.d.action = .process → x.d.verdict = .outsideWindow → c2.ack_owed = true
+  without, leaves an ACK owed unless its reply is withheld (RFC 9293 section 3.10.7.4). -/
+  ack_owed_outside : x.d.action = .process → x.d.verdict = .outsideWindow →
+    x.replyWithheld = false → c2.ack_owed = true
+  /-- A withheld reply raises no ACK: one owed was owed before, or its timer ran. -/
+  ack_owed_withheld : x.replyWithheld = true → c2.ack_owed = true →
+    row.ack_owed = true ∨ row.timers.ack ≠ seq.FAR
   /-- ECN-Echo after the arrival: set by an honored CE mark; cleared by a processed CWR on an
   ECN row; otherwise the row's (a CE mark the receiver does not accept sets nothing,
   RFC 3168 section 6.1.3). -/
@@ -376,6 +390,7 @@ structure TwStayPre (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c2 : conn.C
   challenge_write : TwChallengeWrite deviceMtu row c2 now1 inc x
   next_rtt_config : c2.next_rtt_config = row.next_rtt_config
   orphaned : c2.orphaned = row.orphaned
+  ended : c2.incarnation.ended = row.incarnation.ended
   listener_port : c2.listener_port = row.listener_port := by
     first | rfl | assumption
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
@@ -452,6 +467,7 @@ structure TwCoreEq {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   resend : c2.incarnation.resend = c1.incarnation.resend
   next_rtt_config : c2.next_rtt_config = c1.next_rtt_config
   orphaned : c2.orphaned = c1.orphaned
+  ended : c2.incarnation.ended = c1.incarnation.ended
   listener_port : c2.listener_port = c1.listener_port := by
     first | rfl | assumption
   /-- The flight table is kept. -/
@@ -518,6 +534,7 @@ structure TwCoreW {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
   resend : c2.incarnation.resend = c1.incarnation.resend
   next_rtt_config : c2.next_rtt_config = c1.next_rtt_config
   orphaned : c2.orphaned = c1.orphaned
+  ended : c2.incarnation.ended = c1.incarnation.ended
   listener_port : c2.listener_port = c1.listener_port := by
     first | rfl | assumption
   /-- The flight table is kept. -/
@@ -525,14 +542,14 @@ structure TwCoreW {Bf Rn : Type} (c1 c2 : conn.Conn Bf Rn) : Prop where
 
 theorem TwCoreEq.toW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (h : TwCoreEq c1 c2) : TwCoreW c1 c2 :=
-  ⟨h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv, h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf, h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms, h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config, h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw, h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th, h.outstanding_since, h.probe_answered, h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config, h.orphaned, h.listener_port, h.flight⟩
+  ⟨h.state, h.now, h.generation, h.bound, h.ends, h.reports, h.reset, h.agreed, h.recv, h.last_ack_sent, h.send_iss, h.send_una, h.send_next, h.send_max, h.send_fin, h.send_buf, h.send_wl1, h.send_wl2, h.send_window, h.sacked, h.nagle, h.cc, h.retrans, h.user_timeout_ms, h.keep_alive_ms, h.tos, h.hop_limit, h.opened, h.idle, h.ack_delay_ms, h.rtt, h.rtt_config, h.congestion, h.karn, h.send_cold, h.tx_base_sum, h.tx_max_len, h.reopen_from_tw, h.recv_cold_urg, h.recv_cold_cons, h.ecn_en, h.ecn_red, h.ecn_cwr, h.ecn_th, h.outstanding_since, h.probe_answered, h.settings, h.recv_buffer, h.early, h.last_send, h.isn, h.resend, h.next_rtt_config, h.orphaned, h.ended, h.listener_port, h.flight⟩
 
 theorem TwCoreW.trans {Bf Rn : Type} {c1 c2 c3 : conn.Conn Bf Rn}
     (h1 : TwCoreW c1 c2) (h2 : TwCoreW c2 c3) : TwCoreW c1 c3 :=
   ⟨h2.state.trans h1.state, h2.now.trans h1.now, h2.generation.trans h1.generation, h2.bound.trans h1.bound, h2.ends.trans h1.ends, h2.reports.trans h1.reports, h2.reset.trans h1.reset, h2.agreed.trans h1.agreed, h2.recv.trans h1.recv, h2.last_ack_sent.trans h1.last_ack_sent, h2.send_iss.trans h1.send_iss, h2.send_una.trans h1.send_una, h2.send_next.trans h1.send_next, h2.send_max.trans h1.send_max, h2.send_fin.trans h1.send_fin, h2.send_buf.trans h1.send_buf, h2.send_wl1.trans h1.send_wl1, h2.send_wl2.trans h1.send_wl2, h2.send_window.trans h1.send_window, h2.sacked.trans h1.sacked, h2.nagle.trans h1.nagle, h2.cc.trans h1.cc, h2.retrans.trans h1.retrans, h2.user_timeout_ms.trans h1.user_timeout_ms, h2.keep_alive_ms.trans h1.keep_alive_ms, h2.tos.trans h1.tos, h2.hop_limit.trans h1.hop_limit, h2.opened.trans h1.opened, h2.idle.trans h1.idle, h2.ack_delay_ms.trans h1.ack_delay_ms, h2.rtt.trans h1.rtt, h2.rtt_config.trans h1.rtt_config, h2.congestion.trans h1.congestion, h2.karn.trans h1.karn, h2.send_cold.trans h1.send_cold, h2.tx_base_sum.trans h1.tx_base_sum, h2.tx_max_len.trans h1.tx_max_len, h2.reopen_from_tw.trans h1.reopen_from_tw, h2.recv_cold_urg.trans h1.recv_cold_urg, h2.recv_cold_cons.trans h1.recv_cold_cons, h2.ecn_en.trans h1.ecn_en, h2.ecn_red.trans h1.ecn_red, h2.ecn_cwr.trans h1.ecn_cwr, h2.ecn_th.trans h1.ecn_th, h2.outstanding_since.trans h1.outstanding_since, h2.probe_answered.trans h1.probe_answered, h2.settings.trans h1.settings,
    h2.recv_buffer.trans h1.recv_buffer, h2.early.trans h1.early, h2.last_send.trans h1.last_send, h2.isn.trans h1.isn,
    h2.resend.trans h1.resend, h2.next_rtt_config.trans h1.next_rtt_config,
-   h2.orphaned.trans h1.orphaned, h2.listener_port.trans h1.listener_port, h2.flight.trans h1.flight⟩
+   h2.orphaned.trans h1.orphaned, h2.ended.trans h1.ended, h2.listener_port.trans h1.listener_port, h2.flight.trans h1.flight⟩
 
 theorem coldMaskSound_of_coreW {Bf Rn : Type} {c1 c2 : conn.Conn Bf Rn}
     (hs : ColdMaskSound c1) (h : TwCoreW c1 c2) (hcm : c2.cold_mask = c1.cold_mask)
@@ -636,6 +653,13 @@ def twChallengeSuppressed {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
           ((segment.header.seq - twRcvNxt row).toNat : Int))
     else segment.header.flags.syn && !twPawsBool c1 seg)
 
+/-- The pacing withholds the reply to a processed segment without text and FIN outside the
+window (`LocalConfig.invalidAckPaceMs`). -/
+def twReplyPaced {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (seg : arrive.Seg)
+    (segment : TcpProtoSpec.Segment) (action : RxAction) : Bool :=
+  (action == .process && twVerd row c1 seg segment == .outsideWindow && segment.data.isEmpty &&
+    !segment.header.flags.fin) && TcpEffect.invalidAckWithinPace c1
+
 /-- The Timestamps offer an arrival on a TIME-WAIT row is recorded with. A bare
 initial <SYN> without RST that is silently dropped reads `offers`, the offer the
 host read for the new incarnation (the listener on the port, or the row's own when
@@ -657,7 +681,8 @@ def twMkRx {Bf Rn : Type} (row c1 : conn.Conn Bf Rn) (now1 : U64) (inc : Inc Msg
            rstEcho := twRstEcho segSpec, verdict := twVerd row c1 seg segSpec, action := act,
            queued := rs.queued, rttSampleTicks := none, ceHonored := twCeHon row dg segSpec act,
            timestampOffer := twOffer row segSpec offers act,
-           throttled := twChallengeSuppressed row c1 seg segSpec act } }
+           throttled := twChallengeSuppressed row c1 seg segSpec act ||
+             twReplyPaced row c1 seg segSpec act } }
 
 theorem twMkRx_policy_read {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
     (now : U64) (inc : Inc Msg)
@@ -669,39 +694,37 @@ theorem twMkRx_policy_read {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
     x.d.timestampOffer = twOffer row spec offers x.d.action ∧ x.d.hostThrottled = false ∧
       (x.d.throttled = true → TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c1 = false) := by
   refine ⟨rfl, rfl, ?_⟩
-  simp only [twMkRx, twChallengeSuppressed, Bool.and_eq_true, Bool.not_eq_true']
-  exact fun selected => selected.1.2
+  simp only [twMkRx, twChallengeSuppressed, twReplyPaced, Bool.or_eq_true, Bool.and_eq_true,
+    Bool.not_eq_true']
+  rintro (selected | paced)
+  · exact selected.1.2
+  · unfold TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable
+    rw [paced.2]
+    rfl
 
-/-- The row `arrive_open_general_with` returns after `arrive_text` gave `c6`: an
-unacceptable segment in the zero-window allowance owes an ACK, and the row owes
-whenever anything is owed. -/
-def twOweTail {Bf Rn : Type} (inw : Bool) (c6 : conn.Conn Bf Rn) :
-    conn.Conn Bf Rn :=
-  let c7 := if !inw && (match c6.incarnation.state with | .Closed => false | _ => true)
-            then { c6 with incarnation.ack_owed := true } else c6
-  let unsentPos : Bool :=
-    decide (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val))
-  let shouldOwe : Bool :=
-    c7.incarnation.ack_owed || unsentPos ||
-    (match c7.incarnation.send.fin with | .None => false | _ => true) ||
-    (match c7.incarnation.resend with | .No => false | _ => true) ||
-    (match c7.incarnation.keep_alive_owed with | .Owed => true | .No => false) ||
-    decide (c7.incarnation.send.next = c7.incarnation.send.iss)
-  if (match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe
-  then { c7 with owes := true } else c7
+/-- The record of a processed arrival withheld its reply exactly when the pacing did. -/
+theorem twMkRx_replyWithheld {Bf Rn : Type} (row c1 : conn.Conn Bf Rn)
+    (now : U64) (inc : Inc Msg)
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (seg : arrive.Seg) (spec : TcpProtoSpec.Segment) (recv : ReceiveState) (offers : Bool) :
+    (twMkRx row c1 now inc dg net bytes seg spec recv offers .process).replyWithheld =
+      twReplyPaced row c1 seg spec .process := by
+  show (_ && (twChallengeSuppressed row c1 seg spec .process ||
+    twReplyPaced row c1 seg spec .process)) = _
+  have quiet : twChallengeSuppressed row c1 seg spec .process = false := rfl
+  rw [quiet, Bool.false_or]
+  show ((RxAction.process == .process && twVerd row c1 seg spec == .outsideWindow &&
+    spec.data.isEmpty && !spec.header.flags.fin) && twReplyPaced row c1 seg spec .process) = _
+  unfold twReplyPaced
+  rw [← Bool.and_assoc, Bool.and_self]
 
-/-- On a TIME-WAIT row whose FIN is sent, the tail always owes. -/
-theorem twOweTail_tw {Bf Rn : Type} (inw : Bool) {c6 : conn.Conn Bf Rn}
-    (hst : c6.incarnation.state = conn.State.TimeWait) {at' : U64} (hfin : c6.incarnation.send.fin = conn.Fin.Sent at') :
-    ∃ ao7 : Bool, twOweTail inw c6 = { c6 with owes := true, incarnation.ack_owed := ao7 } ∧
-      (c6.incarnation.ack_owed = true → ao7 = true) ∧ (inw = false → ao7 = true) := by
-  unfold twOweTail
-  cases inw
-  · refine ⟨true, ?_, fun _ => rfl, fun _ => rfl⟩
-    simp [hst, hfin, conn.Conn.state, conn.Conn.send]
-  · refine ⟨c6.incarnation.ack_owed, ?_, id, fun h => by cases h⟩
-    simp [hst, hfin, conn.Conn.state, conn.Conn.send]
-    rw [← hst]
+/-- Only a processed arrival withholds a reply of this kind. -/
+theorem process_of_replyWithheld {x : Rx} (withheld : x.replyWithheld = true) :
+    x.d.action = .process := by
+  unfold Rx.replyWithheld zeroWindowEmptyAck at withheld
+  simp only [Bool.and_eq_true, beq_iff_eq] at withheld
+  exact withheld.1.1.1.1
 
 /-- What `note_timestamp` leaves on the row `cX` it runs on (after `arrive_ack_with` and
 `heard` on the ACK `Go` path): every field but the timestamp pair is unchanged, and the

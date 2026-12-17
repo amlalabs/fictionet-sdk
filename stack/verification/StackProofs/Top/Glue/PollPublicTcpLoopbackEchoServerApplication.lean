@@ -81,7 +81,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
     rw [rows]
     exact loopbackTcpRowsOf_row0 server client extra
   obtain ⟨empty, emptyLen, ready⟩ := loopback_echo_ready_of server rxOrigin rxLen rxCap rxWf rxBytes
-  have readable := loopback_echo_readable_at ss.tcp.host server slotName loopbackEchoPayload empty read owner state ready
+  have readable := loopback_echo_readable_at ss.tcp.host server slotName loopbackEchoPayload empty read owner ready
   obtain ⟨peeked, peekRun, peekBytes, peekLen⟩ := tcpSockets_peek_slice_single_run
     (tcp := vecTcpSocketsMemory) (scratch := scratch) lookup named readable
     (by rw [loopbackEchoPayload_len]; decide) emptyLen (by rw [loopbackEchoPayload_len]; exact scratchFits)
@@ -121,7 +121,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
   have ownerAgain : ownsName queued slotName.generation := owner
   have readAgain : tcpRows.row sqHost.rows slotName.row = ok (some queued) := sentRow
   have readableAgain := loopback_echo_readable_at sqHost queued slotName loopbackEchoPayload empty
-    readAgain ownerAgain state readyAgain
+    readAgain ownerAgain readyAgain
   have cap : server.recv_buffer.storage.val.length = 8192 := by
     have native := (bufLaw vecTcpStorageLaws).as_ref server.recv_buffer.storage
     change ok server.recv_buffer.storage.slice = ok ((bufLaw vecTcpStorageLaws).view server.recv_buffer.storage) at native
@@ -133,7 +133,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
     cases extra <;> apply alloc.vec.Vec.ext <;> rfl
   have hostCall : Tcp.host_call vecTcpMemory sent.tcp.host sent.tcp.now (.ReceiveRead slotName 6#usize) =
       ok (.Received 6#usize, clearedHost) := by
-    have run := loopback_echo_host_consume_six sqHost queued slotName clock rowNow readRow ownerAgain state rxLen consumeRow
+    have run := loopback_echo_host_consume_six sqHost queued slotName clock rowNow readRow ownerAgain rxLen consumeRow
     dsimp only at run
     rw [writeback] at run
     change Tcp.host_call vecTcpMemory sqHost ss.tcp.now (.ReceiveRead slotName 6#usize) = _
@@ -183,12 +183,12 @@ theorem loopback_echo_server_reply_fields
     change ok rx.storage.slice = ok ((bufLaw vecTcpStorageLaws).view rx.storage) at native
     rw [← Library.ok_inj native] at rxCap
     exact rxCap
-  exact ⟨⟨fields.sent.seqBound, fields.sent.sendNext, fields.sent.sendMax, fields.sent.sendUna,
+  exact ⟨⟨⟨fields.sent.seqBound, fields.sent.sendNext, fields.sent.sendMax, fields.sent.sendUna,
       rfl, edge, fields.sent.receiveShift, fields.sent.resend, fields.sent.idle, fields.sent.persistFar,
       fields.sent.retransFar, fields.sent.state, fields.sent.keepAliveOwed, fields.sent.reset, fields.sent.sendFin,
       fields.sent.noPathRetry⟩,
-    fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, cap, rfl, fields.stampsOff,
-    fields.sendWindow, fields.sendMss, fields.cwnd, fields.issBound, fields.nextNeIss, fields.txWarm,
+    fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, cap, rfl, fields.stampsOff, fields.txWarm⟩,
+    fields.sendWindow, fields.sendMss, fields.cwnd, fields.issBound, fields.nextNeIss,
     fields.initial, fields.countZero⟩
 
 /-- Start the actual server application sequence on the exact reached public ACK

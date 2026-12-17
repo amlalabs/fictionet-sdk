@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Close.Call.Records.CallClose.SameAndSync
 
 open Aeneas Aeneas.Std Result
@@ -670,6 +671,16 @@ private theorem early_release_frame
   intro previous
   exact TcpLayerTopRowsInvPlus.recordsInv_gone previous update.count update.other slot0 update.at_row
     (by change ¬ HasFourTuple .Closed; simp [HasFourTuple]) keepOther
+    (fun _ => by
+      rw [show slotRecordId nm.row (earlyReleaseRow row before.clock clear report) = n from rfl,
+        keepName]
+      exact RowEnd.of_released
+        (by
+          unfold gaveUp
+          rw [TcpLayerTopFrame.appendOwn_entries, List.any_append]
+          simp [suffix, entries, Entry.discards]) rfl
+        (TcpLayerTopTimersTickCloseEnd.nextStart_closed protoSnoc (by decide) (by decide))
+        (TcpLayerTopCloseRowEnd.numbered_of_slot rows0 slot0 notClosed rfl))
 
 /-- An early RELEASE closes the selected LISTEN or SYN-SENT row in one native write. -/
 theorem call_release_early_records

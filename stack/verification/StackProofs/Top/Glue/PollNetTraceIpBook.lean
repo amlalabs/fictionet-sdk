@@ -16,10 +16,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize}
+variable {R MB : Usize} {T : Type}
 
 /-- One step, and the calls of it. -/
-theorem ipCallsOf_one {R MB : Usize} (kind : IpStepKind) (calls : List (IpCallAt R MB)) : ipCallsOf [⟨kind, calls⟩] = calls := by
+theorem ipCallsOf_one {R MB : Usize} {T : Type} (kind : IpStepKind T) (calls : List (IpCallAt R MB)) :
+    ipCallsOf [⟨kind, calls⟩] = calls := by
   simp only [ipCallsOf, List.flatMap_cons, List.flatMap_nil, List.append_nil]
 
 theorem IpCallAt.book {call : IpCallAt R MB} (ran : call.Ran) (fits : call.Fits) {book : IpOwedBook}
@@ -73,30 +74,43 @@ theorem IpCallsRan.book {calls : List (IpCallAt R MB)} {ip after : StackEffect.S
 /-- Every call the steps list ran as it is named, each from the very IP layer the one before it
 left, the book of the control messages went on by exactly those calls, and what it sent in them
 is what those calls sent. -/
-structure IpStepsRan (steps : List (IpStepMade R MB)) (before next : IpOwedPoint R MB) : Prop where
+structure IpStepsRan (steps : List (IpStepMade R MB T)) (before next : IpOwedPoint R MB) : Prop where
   ran : IpCallsRan (ipCallsOf steps) before.ip next.ip
   book : IpOwedCalls (ipCallsOf steps) before.ip before.book next.ip next.book
   sent : next.book.sent = before.book.sent ++ ipCallsSent (ipCallsOf steps)
 
-theorem IpStepsRan.none (point : IpOwedPoint R MB) : IpStepsRan [] point point :=
+theorem IpStepsRan.none (point : IpOwedPoint R MB) : IpStepsRan (T := T) [] point point :=
   ⟨.none _, .none _ _, (List.append_nil _).symm⟩
 
-theorem IpStepsRan.trans {a b : List (IpStepMade R MB)} {x y z : IpOwedPoint R MB} (first : IpStepsRan a x y)
+theorem IpStepsRan.trans {a b : List (IpStepMade R MB T)} {x y z : IpOwedPoint R MB} (first : IpStepsRan a x y)
     (then_ : IpStepsRan b y z) : IpStepsRan (a ++ b) x z where
   ran := first.ran.steps then_.ran
   book := by rw [ipCallsOf_append]; exact first.book.trans then_.book
   sent := by rw [then_.sent, first.sent, ipCallsOf_append, ipCallsSent_append, List.append_assoc]
 
 /-- The configure of a poll asks nothing and sends nothing. -/
-theorem RoutesSteps.still {p : PublicProfile} {timed cfg : p.Iface} {steps : List (IpStepMade p.R p.MB)}
-    (made : RoutesSteps p timed cfg steps) : ∀ call ∈ ipCallsOf steps, call.Still := by
+theorem RoutesSteps.idle {p : PublicProfile} {timed cfg : p.Iface} {steps : List (IpStepMade p.R p.MB p.UdpTurn)}
+    (made : RoutesSteps p timed cfg steps) : ∀ call ∈ ipCallsOf steps, call.Idle := by
   unfold RoutesSteps at made
   split at made
   · obtain ⟨_, _, rfl⟩ := made
     intro call here
     obtain rfl := List.mem_singleton.mp here
-    exact IpOp.plain.still trivial
+    exact IpOp.plain.idle trivial
   · rw [made]; simp [ipCallsOf]
+
+/-- The configure and the pull of a poll are no steps of UDP. -/
+theorem RoutesSteps.others {p : PublicProfile} {timed cfg : p.Iface} {steps : List (IpStepMade p.R p.MB p.UdpTurn)}
+    (made : RoutesSteps p timed cfg steps) : ∀ step ∈ steps, ∀ turn, step.kind ≠ .udp turn := by
+  unfold RoutesSteps at made
+  split at made
+  · obtain ⟨_, _, rfl⟩ := made; simp
+  · rw [made]; simp
+
+theorem PullSteps.others {p : PublicProfile} {s : Stack p.R p.MB} {set : p.Sockets}
+    {steps : List (IpStepMade p.R p.MB p.UdpTurn)} (made : PullSteps p s set steps) :
+    ∀ step ∈ steps, ∀ turn, step.kind ≠ .udp turn := by
+  obtain ⟨_, _, rfl⟩ := made; simp
 
 /-- Only an `emit` sends. -/
 theorem IpOwedCall.sent_still {call : IpCallAt R MB} {book next : IpOwedBook} (called : IpOwedCall call book next)
@@ -117,7 +131,7 @@ theorem IpOwedCall.sent_still {call : IpCallAt R MB} {book next : IpOwedBook} (c
 /-- The one call of a setter. -/
 theorem IpStepsRan.own {call : IpCallAt R MB} {before next : IpOwedPoint R MB}
     (calls : IpOwedCalls [call] before.ip before.book next.ip next.book)
-    (quiet : ∀ room written, call.op ≠ .emit room written) : IpStepsRan [⟨.own, [call]⟩] before next := by
+    (quiet : ∀ room written, call.op ≠ .emit room written) : IpStepsRan (T := T) [⟨.own, [call]⟩] before next := by
   obtain ⟨start, book⟩ := before
   obtain ⟨last, left⟩ := next
   have silent : ipCallsSent [call] = [] := by

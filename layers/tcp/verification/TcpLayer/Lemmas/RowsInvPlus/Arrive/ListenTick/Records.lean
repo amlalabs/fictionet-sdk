@@ -705,6 +705,6 @@ theorem listen_tick_records
           exact finish _ _ [ev] taken related ⟨cs, reads1, rows2, nb2, due2, fun records0 =>
             recordsInv_gone records0 replaced.count replaced.other hslot_after replaced.at_row
               (by change ¬ HasFourTuple listener'.incarnation.state; rw [listenerState]; exact id)
-              (fun _ _ => rfl)⟩ atSuf onSuf
+              (fun _ _ => rfl) (fun _ => .of_listen listenerState)⟩ atSuf onSuf
 
 end TcpLayerTopRowsInvPlusArriveListenTick

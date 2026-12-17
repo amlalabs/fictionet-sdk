@@ -9,14 +9,14 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The native advancing ACK fixes the send window at 8185 and retains the
+/-- The native advancing ACK fixes the send window and retains the
 old receive edge. Native owed normalization changes only the owed flag. -/
-theorem loopback_reverse_fin_receive_ready_after_client_ack {before after : LoopbackTcpRow}
-    (initial : LoopbackFirstFinClientAckFields before) (post : LoopbackFinWaitTwoAckReadback before after)
+theorem loopback_reverse_fin_receive_ready_after_client_ack {before after : LoopbackTcpRow} {window : U16}
+    (initial : LoopbackFirstFinClientAckFields before) (post : LoopbackFinWaitTwoAckReadback before after window)
     (recvSpace : 2 ^ 32 ≤ before.incarnation.recv.next.val)
     (recvBound : before.incarnation.recv.next.val + 1 < seq.LIMIT.val)
     (sendBound : before.incarnation.send.max.val < seq.LIMIT.val) :
-    LoopbackReverseFinReceiveReady { after with owes := false } := by
+    LoopbackReverseFinReceiveReady { after with owes := false } window := by
   have sendSpace : 2 ^ 32 ≤ after.incarnation.send.una.val := by
     rw [post.sendUna, initial.advancing.unitFlight]
     have floor := initial.advancing.issSpace

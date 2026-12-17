@@ -8,18 +8,40 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, PollResult, SocketConfig};
+use fictionet_net::iface::PollResult;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 
-use super::memory::{owned, sized, udp_options};
+use fictionet_net::{Net, OwnedNet};
+
+use super::memory::net_sized;
 
 /// One TCP connection of 128-octet buffers and one UDP socket of queues of
 /// 4 datagrams and the least octets a UDP queue may hold.
-const fn limits(id: u32) -> SocketConfig {
-    sized(id, 1, 128, 1, 4, fictionet_layer_udp::MIN_RECEIVE_BUFFER)
+const LIMITS: fictionet_net::Limits =
+    net_sized(1, 128, 1, 4, fictionet_layer_udp::MIN_RECEIVE_BUFFER);
+
+/// A network at 10.0.0.`last` with hardware address `mac` on `device`, its
+/// sources seeded from `seed` and its UDP ports from `[udp; 32]`.
+fn host(device: &mut Pipe, mac: EthernetAddress, seed: u64, last: u8, udp: u8) -> OwnedNet {
+    let mut net = Net::builder(super::net_config_of(
+        HardwareAddress::Ethernet(mac),
+        seed,
+        udp,
+    ))
+    .limits(LIMITS)
+    .build(device, Instant::ZERO)
+    .unwrap();
+    net.iface_mut()
+        .update_ip_addrs(|addrs| {
+            addrs
+                .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
+                .unwrap();
+        })
+        .unwrap();
+    net
 }
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
@@ -88,42 +110,24 @@ fn pair_pipes(medium: Medium) -> (Pipe, Pipe) {
 fn poll_at_while_arp_pending() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
-    let mut a = Interface::new(
-        super::config_of(HardwareAddress::Ethernet(mac), 1),
-        &mut da,
-        Instant::ZERO,
-    )
-    .unwrap();
-    a.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-            .unwrap();
-    })
-    .unwrap();
-    let mut sa = owned(&limits(1), &a);
-    let _hc = sa.add_tcp().unwrap();
-    sa.tcp_mut()
-        .connect(
-            _hc,
-            a.context(),
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)).into(),
-            49152.into(),
-        )
+    let mut a = host(&mut da, mac, 1, 1, 1);
+    let _hc = a
+        .connect(IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)), 49152)
         .unwrap();
     let t = Instant::from_millis(5);
-    let r0 = a.poll(t, &mut da, &mut sa);
+    let r0 = a.poll(t, &mut da);
     assert_eq!(r0, PollResult::SocketStateChanged);
     assert_eq!(db.rx.borrow().len(), 1, "first poll sends ARP request");
-    let at0 = a.poll_at(t, &sa);
+    let at0 = a.poll_at(t);
     assert!(
         at0.is_some_and(|w| w > t),
         "poll_at must advance to ARP retry deadline, got {at0:?} at {t:?}"
     );
     for _ in 1..6 {
-        let r = a.poll(t, &mut da, &mut sa);
+        let r = a.poll(t, &mut da);
         assert_eq!(r, PollResult::None);
         assert_eq!(db.rx.borrow().len(), 1, "no spin frames while ARP pending");
-        let at = a.poll_at(t, &sa);
+        let at = a.poll_at(t);
         assert_eq!(
             at, at0,
             "poll_at must remain at the future ARP retry deadline"
@@ -138,54 +142,23 @@ fn arp_reply_unblocks_deferred_syn() {
     let (mut da, mut db) = pair_pipes(Medium::Ethernet);
     let mac_a = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mac_b = EthernetAddress([0x02, 0, 0, 0, 0, 0x0b]);
-    let mut a = Interface::new(
-        super::config_of(HardwareAddress::Ethernet(mac_a), 2),
-        &mut da,
-        Instant::ZERO,
-    )
-    .unwrap();
-    a.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-            .unwrap();
-    })
-    .unwrap();
-    let mut b = Interface::new(
-        super::config_of(HardwareAddress::Ethernet(mac_b), 3),
-        &mut db,
-        Instant::ZERO,
-    )
-    .unwrap();
-    b.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
-            .unwrap();
-    })
-    .unwrap();
-    let mut sa = owned(&limits(1), &a);
-    let mut sb = owned(&limits(2), &b);
-    let _hc = sa.add_tcp().unwrap();
-    sa.tcp_mut()
-        .connect(
-            _hc,
-            a.context(),
-            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)).into(),
-            49152.into(),
-        )
+    let mut a = host(&mut da, mac_a, 2, 1, 1);
+    let mut b = host(&mut db, mac_b, 3, 2, 2);
+    let _hc = a
+        .connect(IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 80)), 49152)
         .unwrap();
-    let hs = sb.add_tcp().unwrap();
-    sb.tcp_mut().listen(hs, 80.into()).unwrap();
+    let hs = b.listen(80).unwrap();
 
     let t = Instant::from_millis(5);
-    let _ = a.poll(t, &mut da, &mut sa);
-    assert!(a.poll_at(t, &sa).is_some_and(|w| w > t));
+    let _ = a.poll(t, &mut da);
+    assert!(a.poll_at(t).is_some_and(|w| w > t));
 
     // Peer B processes ARP request and emits ARP reply.
-    let _ = b.poll(t, &mut db, &mut sb);
+    let _ = b.poll(t, &mut db);
     assert_eq!(da.rx.borrow().len(), 1, "peer B sent ARP reply");
 
     // Host A receives ARP reply and immediately emits deferred TCP SYN.
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     assert_eq!(
         db.rx.borrow().len(),
         1,
@@ -193,8 +166,11 @@ fn arp_reply_unblocks_deferred_syn() {
     );
 
     // Peer B receives SYN and moves to SynReceived.
-    let _ = b.poll(t, &mut db, &mut sb);
-    assert_eq!(sb.tcp().status(hs).unwrap().state, tcp::State::SynReceived);
+    let _ = b.poll(t, &mut db);
+    assert_eq!(
+        b.listener(&hs).status().unwrap().unwrap().state,
+        tcp::State::SynReceived
+    );
 }
 
 /// While ARP for the peer is unresolved and a UDP datagram is queued, `poll_at`
@@ -204,42 +180,28 @@ fn arp_reply_unblocks_deferred_syn() {
 fn udp_poll_at_while_arp_pending() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mac = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
-    let mut a = Interface::new(
-        super::config_of(HardwareAddress::Ethernet(mac), 4),
-        &mut da,
-        Instant::ZERO,
-    )
-    .unwrap();
-    a.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-            .unwrap();
-    })
-    .unwrap();
-    let mut sa = owned(&limits(1), &a);
-    let _hu = sa.add_udp().unwrap();
-    sa.udp_mut().bind(_hu, 40000.into()).unwrap();
-    sa.udp_mut()
-        .send_slice(
-            _hu,
+    let mut a = host(&mut da, mac, 4, 1, 1);
+    let hu = a.bind_udp(40000).unwrap();
+    a.udp_mut(&hu)
+        .send_to(
             b"hello",
-            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000)).into(),
+            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000)),
         )
         .unwrap();
     let t = Instant::from_millis(5);
-    let r0 = a.poll(t, &mut da, &mut sa);
+    let r0 = a.poll(t, &mut da);
     assert_eq!(r0, PollResult::SocketStateChanged);
     assert_eq!(db.rx.borrow().len(), 1, "first poll sends ARP request");
-    let at0 = a.poll_at(t, &sa);
+    let at0 = a.poll_at(t);
     assert!(
         at0.is_some_and(|w| w > t),
         "poll_at must advance to ARP retry deadline, got {at0:?} at {t:?}"
     );
     for _ in 1..6 {
-        let r = a.poll(t, &mut da, &mut sa);
+        let r = a.poll(t, &mut da);
         assert_eq!(r, PollResult::None);
         assert_eq!(db.rx.borrow().len(), 1, "no spin frames while ARP pending");
-        let at = a.poll_at(t, &sa);
+        let at = a.poll_at(t);
         assert_eq!(
             at, at0,
             "poll_at must remain at the future ARP retry deadline"
@@ -254,54 +216,27 @@ fn arp_reply_unblocks_deferred_udp() {
     let (mut da, mut db) = pair_pipes(Medium::Ethernet);
     let mac_a = EthernetAddress([0x02, 0, 0, 0, 0, 0x0a]);
     let mac_b = EthernetAddress([0x02, 0, 0, 0, 0, 0x0b]);
-    let mut a = Interface::new(
-        super::config_of(HardwareAddress::Ethernet(mac_a), 5),
-        &mut da,
-        Instant::ZERO,
-    )
-    .unwrap();
-    a.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-            .unwrap();
-    })
-    .unwrap();
-    let mut b = Interface::new(
-        super::config_of(HardwareAddress::Ethernet(mac_b), 6),
-        &mut db,
-        Instant::ZERO,
-    )
-    .unwrap();
-    b.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
-            .unwrap();
-    })
-    .unwrap();
-    let mut sa = owned(&limits(1), &a);
-    let mut sb = owned(&limits(2), &b);
-    let _ha = sa.add_udp().unwrap();
-    sa.udp_mut().bind(_ha, 40000.into()).unwrap();
-    sa.udp_mut()
-        .send_slice(
-            _ha,
+    let mut a = host(&mut da, mac_a, 5, 1, 1);
+    let mut b = host(&mut db, mac_b, 6, 2, 2);
+    let ha = a.bind_udp(40000).unwrap();
+    a.udp_mut(&ha)
+        .send_to(
             b"deferred-udp",
-            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000)).into(),
+            IpEndpoint::from((IpAddress::v4(10, 0, 0, 2), 9000)),
         )
         .unwrap();
-    let hb = sb.add_udp().unwrap();
-    sb.udp_mut().bind(hb, 9000.into()).unwrap();
+    let hb = b.bind_udp(9000).unwrap();
 
     let t = Instant::from_millis(5);
-    let _ = a.poll(t, &mut da, &mut sa);
-    assert!(a.poll_at(t, &sa).is_some_and(|w| w > t));
+    let _ = a.poll(t, &mut da);
+    assert!(a.poll_at(t).is_some_and(|w| w > t));
 
     // Peer B processes ARP request and emits ARP reply.
-    let _ = b.poll(t, &mut db, &mut sb);
+    let _ = b.poll(t, &mut db);
     assert_eq!(da.rx.borrow().len(), 1, "peer B sent ARP reply");
 
     // Host A receives ARP reply and immediately emits deferred UDP datagram.
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     assert_eq!(
         db.rx.borrow().len(),
         1,
@@ -309,11 +244,11 @@ fn arp_reply_unblocks_deferred_udp() {
     );
 
     // Peer B receives the datagram.
-    let _ = b.poll(t, &mut db, &mut sb);
+    let _ = b.poll(t, &mut db);
     let mut buf = [0u8; 32];
-    let (n, meta) = sb.udp_mut().recv_slice(hb, &mut buf).unwrap();
+    let (n, meta) = b.udp_mut(&hb).recv_from(&mut buf).unwrap();
     assert_eq!(&buf[..n], b"deferred-udp");
-    assert_eq!(meta.remote.port, 40000);
+    assert_eq!(meta.endpoint().port, 40000);
 }
 
 const MAC_A: [u8; 6] = [0x02, 0, 0, 0, 0, 0x0a];
@@ -359,20 +294,8 @@ fn arp_reply_to_a() -> Vec<u8> {
     f
 }
 
-fn host_a(da: &mut Pipe) -> Interface {
-    let mut a = Interface::new(
-        super::config_of(HardwareAddress::Ethernet(EthernetAddress(MAC_A)), 7),
-        da,
-        Instant::ZERO,
-    )
-    .unwrap();
-    a.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24).unwrap())
-            .unwrap();
-    })
-    .unwrap();
-    a
+fn host_a(da: &mut Pipe) -> OwnedNet {
+    host(da, EthernetAddress(MAC_A), 7, 1, 1)
 }
 
 /// While the Port Unreachable owed for a datagram to a closed port waits
@@ -382,25 +305,24 @@ fn host_a(da: &mut Pipe) -> Interface {
 fn icmp_error_poll_at_while_arp_pending() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let mut sa = owned(&limits(1), &a);
     let t = Instant::from_millis(5);
     da.rx.borrow_mut().push_back(udp_to_a(40200));
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow().len(), 1, "first poll sends ARP request");
-    let at0 = a.poll_at(t, &sa);
+    let at0 = a.poll_at(t);
     assert!(
         at0.is_some_and(|w| w > t),
         "poll_at must advance to the ARP retry deadline, got {at0:?} at {t:?}"
     );
     for _ in 1..6 {
-        let _ = a.poll(t, &mut da, &mut sa);
+        let _ = a.poll(t, &mut da);
         assert_eq!(db.rx.borrow().len(), 1, "no frames while ARP pending");
-        assert_eq!(a.poll_at(t, &sa), at0, "poll_at stays at the deadline");
+        assert_eq!(a.poll_at(t), at0, "poll_at stays at the deadline");
     }
     let t1 = Instant::from_millis(6);
-    let _ = a.poll(t1, &mut da, &mut sa);
+    let _ = a.poll(t1, &mut da);
     assert_eq!(db.rx.borrow().len(), 1, "no frames while ARP pending");
-    let at1 = a.poll_at(t1, &sa);
+    let at1 = a.poll_at(t1);
     assert!(
         at1.is_some_and(|w| w > t1),
         "poll_at must stay in the future a millisecond later, got {at1:?} at {t1:?}"
@@ -411,39 +333,33 @@ fn icmp_error_poll_at_while_arp_pending() {
 fn ipv4_identification_deadline_precedes_pending_icmp_resolution() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let mut sa = owned(&limits(1), &a);
-    let hu = sa.add_udp().unwrap();
-    sa.udp_mut().bind(hu, 40000.into()).unwrap();
-    udp_options(sa.udp_mut(), hu, |o| o.df_mode = udp::DfMode::Dont);
+    let hu = a
+        .bind_udp_with(40000, |o| o.df_mode = udp::DfMode::Dont)
+        .unwrap();
 
     for group in 1..=64 {
-        sa.udp_mut()
-            .send_slice(
-                hu,
+        a.udp_mut(&hu)
+            .send_to(
                 b"a",
-                &IpEndpoint::from((IpAddress::v4(239, 0, 0, group), 9000)).into(),
+                IpEndpoint::from((IpAddress::v4(239, 0, 0, group), 9000)),
             )
             .unwrap();
-        let _ = a.poll(Instant::ZERO, &mut da, &mut sa);
+        let _ = a.poll(Instant::ZERO, &mut da);
         let frame = db.rx.borrow_mut().pop_front().expect("multicast UDP");
         assert_eq!(&frame[18..22], &[0, 1, 0, 0]);
     }
 
-    sa.udp_mut()
-        .send_slice(
-            hu,
-            b"b",
-            &IpEndpoint::from((IpAddress::v4(239, 0, 0, 65), 9000)).into(),
-        )
+    a.udp_mut(&hu)
+        .send_to(b"b", IpEndpoint::from((IpAddress::v4(239, 0, 0, 65), 9000)))
         .unwrap();
-    let _ = a.poll(Instant::ZERO, &mut da, &mut sa);
+    let _ = a.poll(Instant::ZERO, &mut da);
     assert!(db.rx.borrow().is_empty());
     let expires = Instant::from_millis(120_000);
-    assert_eq!(a.poll_at(Instant::ZERO, &sa), Some(expires));
+    assert_eq!(a.poll_at(Instant::ZERO), Some(expires));
 
     let arp_at = Instant::from_millis(119_999);
     da.rx.borrow_mut().push_back(udp_to_a(40200));
-    let _ = a.poll(arp_at, &mut da, &mut sa);
+    let _ = a.poll(arp_at, &mut da);
     let arp = db
         .rx
         .borrow_mut()
@@ -451,13 +367,15 @@ fn ipv4_identification_deadline_precedes_pending_icmp_resolution() {
         .expect("ARP request for ICMP");
     assert_eq!(&arp[12..14], &[0x08, 0x06]);
     assert!(db.rx.borrow().is_empty());
-    assert_eq!(a.poll_at(arp_at, &sa), Some(expires));
+    assert_eq!(a.poll_at(arp_at), Some(expires));
 
-    let _ = a.poll_egress(expires, &mut da, &mut sa);
+    // The partial poll is the interface's own.
+    let (iface, sockets) = a.split();
+    let _ = iface.poll_egress(expires, &mut da, sockets);
     let frame = db.rx.borrow_mut().pop_front().expect("multicast UDP");
     assert_eq!(&frame[18..22], &[0, 1, 0, 0]);
     assert_eq!(&frame[30..34], &[239, 0, 0, 65]);
-    assert!(a.poll_at(expires, &sa).is_some_and(|at| at > expires));
+    assert!(a.poll_at(expires).is_some_and(|at| at > expires));
 }
 
 /// Once ARP resolves, the parked Port Unreachable goes out on the next poll.
@@ -465,20 +383,19 @@ fn ipv4_identification_deadline_precedes_pending_icmp_resolution() {
 fn arp_reply_unblocks_deferred_icmp_error() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let mut sa = owned(&limits(1), &a);
     let t = Instant::from_millis(5);
     da.rx.borrow_mut().push_back(udp_to_a(40200));
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow_mut().len(), 1, "ARP request");
     db.rx.borrow_mut().clear();
     da.rx.borrow_mut().push_back(arp_reply_to_a());
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     let sent = db.rx.borrow_mut().pop_front().expect("ICMP error sent");
     assert_eq!(&sent[12..14], &[0x08, 0x00], "an IPv4 frame");
     assert_eq!(sent[14 + 9], 1, "ICMP");
     assert_eq!(&sent[34..36], &[3, 3], "Destination Unreachable, port");
     assert!(
-        a.poll_at(t, &sa).is_none_or(|w| w > t),
+        a.poll_at(t).is_none_or(|w| w > t),
         "nothing left to do at once"
     );
 }
@@ -523,24 +440,21 @@ fn checksum(octets: &[u8]) -> u16 {
 fn icmp_error_waiting_for_arp_lets_udp_send() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let mut sa = owned(&limits(1), &a);
-    let hu = sa.add_udp().unwrap();
-    sa.udp_mut().bind(hu, 40000.into()).unwrap();
+    let hu = a.bind_udp(40000).unwrap();
     let t = Instant::from_millis(5);
     da.rx.borrow_mut().push_back(udp_to_a(40200));
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow().len(), 1, "ARP request for 10.0.0.2");
-    sa.udp_mut()
-        .send_slice(
-            hu,
+    a.udp_mut(&hu)
+        .send_to(
             b"hello",
-            &IpEndpoint::from((IpAddress::v4(10, 0, 0, 3), 9000)).into(),
+            IpEndpoint::from((IpAddress::v4(10, 0, 0, 3), 9000)),
         )
         .unwrap();
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow().len(), 2, "ARP request for 10.0.0.3");
     assert_eq!(&db.rx.borrow()[1][38..42], &[10, 0, 0, 3]);
-    let at = a.poll_at(t, &sa);
+    let at = a.poll_at(t);
     assert!(
         at.is_some_and(|w| w > t),
         "poll_at must be in the future, got {at:?} at {t:?}"
@@ -554,27 +468,26 @@ fn icmp_error_waiting_for_arp_lets_udp_send() {
 fn echo_request_while_icmp_error_waits_for_arp() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let mut sa = owned(&limits(1), &a);
     let t = Instant::from_millis(5);
     da.rx.borrow_mut().push_back(udp_to_a(40200));
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow().len(), 1, "ARP request");
     da.rx.borrow_mut().push_back(echo_to_a());
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     assert_eq!(db.rx.borrow().len(), 1, "no frames while ARP pending");
-    let at = a.poll_at(t, &sa);
+    let at = a.poll_at(t);
     assert!(
         at.is_some_and(|w| w > t),
         "poll_at must be in the future, got {at:?} at {t:?}"
     );
     db.rx.borrow_mut().clear();
     da.rx.borrow_mut().push_back(arp_reply_to_a());
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     let sent = db.rx.borrow_mut().pop_front().expect("ICMP error sent");
     assert_eq!(sent[14 + 9], 1, "ICMP");
     assert_eq!(&sent[34..36], &[3, 3], "Destination Unreachable, port");
     assert!(
-        a.poll_at(t, &sa).is_none_or(|w| w > t),
+        a.poll_at(t).is_none_or(|w| w > t),
         "nothing left to do at once"
     );
 }
@@ -586,15 +499,14 @@ fn echo_request_while_icmp_error_waits_for_arp() {
 fn icmp_error_follows_arp_retries_until_failure() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let mut sa = owned(&limits(1), &a);
     let mut t = Instant::from_millis(5);
     da.rx.borrow_mut().push_back(udp_to_a(40200));
-    let _ = a.poll(t, &mut da, &mut sa);
+    let _ = a.poll(t, &mut da);
     let mut polls = 0;
-    while let Some(next) = a.poll_at(t, &sa) {
+    while let Some(next) = a.poll_at(t) {
         assert!(next > t, "poll_at {next:?} must lie ahead of {t:?}");
         t = next;
-        let _ = a.poll(t, &mut da, &mut sa);
+        let _ = a.poll(t, &mut da);
         polls += 1;
         assert!(polls < 20, "the wait must end");
     }
@@ -611,17 +523,16 @@ fn icmp_error_follows_arp_retries_until_failure() {
 fn icmp_error_retries_from_the_first_transmitted_arp_request() {
     let (mut da, db) = pair_pipes(Medium::Ethernet);
     let mut a = host_a(&mut da);
-    let mut sa = owned(&limits(1), &a);
 
     da.transmit_blocked = true;
     da.rx.borrow_mut().push_back(udp_to_a(40200));
-    let _ = a.poll(Instant::from_millis(5), &mut da, &mut sa);
+    let _ = a.poll(Instant::from_millis(5), &mut da);
     assert!(db.rx.borrow().is_empty());
 
     da.transmit_blocked = false;
     let sent_at = Instant::from_millis(17);
-    let _ = a.poll(sent_at, &mut da, &mut sa);
+    let _ = a.poll(sent_at, &mut da);
     assert_eq!(db.rx.borrow().len(), 1);
     assert_eq!(&db.rx.borrow()[0][12..14], &[0x08, 0x06]);
-    assert_eq!(a.poll_at(sent_at, &sa), Some(Instant::from_millis(1017)));
+    assert_eq!(a.poll_at(sent_at), Some(Instant::from_millis(1017)));
 }

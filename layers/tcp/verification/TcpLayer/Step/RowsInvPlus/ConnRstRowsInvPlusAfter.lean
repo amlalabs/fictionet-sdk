@@ -78,10 +78,13 @@ theorem LastRecords.of_eq_snoc {row : conn.Conn Bf Rn} {L init : List (Inc Msg)}
 end
 
 /-- Before any event no row has a four-tuple: a connected row's last log
-names its record, and the empty log names nothing. -/
+names its record, and the empty log names nothing. No OPEN numbered a row yet. -/
 theorem recordsInv_of_empty {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs []) : RecordsInv deviceMtu laws s cs := by
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs [])
+    (settled : ∀ i row, SlotSome mem s i row → TcpLayerTopStart.InitialRowFacts laws config row) :
+    RecordsInv deviceMtu laws s cs := by
   intro i row slot
+  refine ⟨?_, .of_unnumbered (settled i row slot).unnumbered (settled i row slot).empty⟩
   by_cases four : HasFourTuple row.state
   · obtain ⟨inc0, _, matches0, _⟩ := (rows.connected slot four).matched
     have named := matches0.in_names
@@ -107,7 +110,9 @@ theorem tcp_new_inv_plus
     TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none 0#u32 s₀ [] [] :=
   TcpTopInvPlus.ofRel
     (TcpLayerTopStart.tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start)
-    (fun _ _ rows => recordsInv_of_empty rows)
+    (fun _ _ rows => recordsInv_of_empty rows
+      (TcpLayerTopStart.tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config
+        arenas key s₀ start none 0#u32 (Or.inl rfl)).2.2.2.2.2)
 
 /-- **The one-slot step, carried** (`TcpLayerTopFrameHostRows.rowsInv_after`). -/
 theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -127,10 +132,12 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (hnew : RowRecords deviceMtu (runsLaw laws) row' inc2)
     (arming : OrphanDeadlineStep row row' inc inc2)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept) :
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept)
+    (ends : RowEnd (bufLaw laws) row (init ++ [inc]) →
+      RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept) :
     RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
   ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
-    recordsInv_after H hRows.2 hnew arming retry⟩
+    recordsInv_after H hRows.2 hnew arming retry ends⟩
 
 /-- **One slot changed.** The rows of the other slots and the logs of their
 records are kept, and slot `at_` (same generation) now holds `row'` whose
@@ -148,7 +155,8 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hnew : RowRecords deviceMtu (runsLaw laws) row' inc2)
     (arming : OrphanDeadlineRead (cs' (slotRecordId at_ row)) row')
-    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs' (slotRecordId at_ row))) :
+    (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs' (slotRecordId at_ row)))
+    (ends : RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row))) :
     RecordsInv deviceMtu laws s' cs' := by
   intro i r0 slot
   obtain ⟨n, hn, hlt, hr⟩ := slot
@@ -159,7 +167,7 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     have hid : slotRecordId i row' = slotRecordId i row := by
       unfold slotRecordId; rw [generation]
     rw [hid]
-    refine ⟨fun inc0 last => ?_, arming, retry⟩
+    refine ⟨⟨fun inc0 last => ?_, arming, retry⟩, ends⟩
     rw [cs'_at] at last
     cases last
     exact hnew
@@ -189,7 +197,7 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
         rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion)))
       (by
         rw [H.cs'_nm]
-        have old := (hRows.2 at_ row H.slot).retry
+        have old := (hRows.2.records at_ row H.slot).retry
         rw [H.cs_nm] at old
         obtain ⟨x, m, tx, more, reset, log⟩ := H.log_ext
         exact old.of_inert_snd rfl rfl rfl rfl rfl id H.agreed_eq log H.snd_eq
@@ -201,7 +209,10 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
               exact Or.inr reset)
           (fun e member t n same => by
             simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-            rcases member with rfl | rfl <;> cases same))⟩
+            rcases member with rfl | rfl <;> cases same))
+      (.of_open (by
+        change row.state ≠ .Closed
+        rcases H.syn with hs | hs <;> rw [hs] <;> exact conn.State.noConfusion))⟩
 
 end
 

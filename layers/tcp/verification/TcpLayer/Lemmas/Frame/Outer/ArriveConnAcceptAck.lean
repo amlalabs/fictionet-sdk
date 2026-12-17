@@ -33,8 +33,8 @@ theorem arrive_Conn_accept_ack_out
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (sack_len : Std.U8)
     (ack : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len ack) Prod.snd := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len ack) Prod.snd := by
   unfold arrive.Conn.accept_ack
   outer_run [arrive_Conn_ingest_sack_blocks_out, arrive_Conn_handle_ece_out, arrive_Conn_advance_una_inner_out, arrive_Conn_duplicate_out, arrive_Conn_enter_sack_recovery_out, arrive_Conn_take_window_out, alive_Conn_zwp_acked_out, alive_Conn_arm_idle_out, arrive_Conn_after_ack_out]
 

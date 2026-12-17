@@ -37,7 +37,7 @@ theorem public_poll_clock_ran {before : p.State} {timestamp eff : time.Instant} 
     (at_ : PublicPollAt p before m) :
     PublicQuiet p before (before.withIface cfg) m (RoutesSteps p timed cfg) fun _ => True := by
   have clocked : PublicQuiet p before (before.withIface timed) m (PublicNoSteps p) fun _ => True :=
-    PublicPollRan.madeNone ((laws.clock advance m at_).weaken (fun _ h => h) fun _ _ _ h => ⟨trivial, h⟩)
+    PublicPollRan.madeNone at_ ((laws.clock advance m at_).weaken (fun _ h => h) fun _ _ _ h => ⟨trivial, h⟩)
   refine clocked.noneThen fun m' _ at_ _ => ?_
   obtain ⟨steps, made, chain⟩ := routes_steps routes
   cases marked : timed.changed with
@@ -49,17 +49,17 @@ theorem public_poll_clock_ran {before : p.State} {timestamp eff : time.Instant} 
     rw [marked]
     exact none_
   | true =>
-    have plain := made.still
+    have plain := made.idle
     rw [marked] at routes
     exact PublicPollRan.still_ at_ ((laws.routes (before := before.withIface timed) marked routes m' at_).weaken (fun _ h => h)
-      fun _ _ _ h => ⟨trivial, h.sent⟩) chain plain made fun _ _ h => h
+      fun _ _ _ h => ⟨trivial, h⟩) chain plain made (fun _ _ h => h) made.others
 
 /-- The sync a generation asks for. After it, or without it, TCP has the device MTU. -/
 theorem public_slow_sync_ran {state : p.State} {next : p.Sockets}
     (run : iface.InterfaceOf.sync_sockets_slow p.tcp p.udp state.ifaceState state.sockets = ok next) {m : PublicModel p}
     (at_ : PublicPollAt p state m) :
     PublicQuiet p state (state.withSockets next) m (PublicNoSteps p) (PublicSynced p (state.withSockets next)) :=
-  PublicPollRan.madeNone (laws.slowSync run m at_)
+  PublicPollRan.madeNone at_ (laws.slowSync run m at_)
 
 theorem public_sync_ran {state : p.State} {needs : Bool} {next : p.Sockets}
     (test : facade.needs_config_sync state.sockets.config_gen state.ifaceState.stack.config_gen = ok needs)
@@ -76,7 +76,7 @@ theorem public_bootstrap_read_ran {state : p.State} {active : Bool} {next : p.So
     (run : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp state.sockets = ok (active, next))
     {m : PublicModel p} (at_ : PublicPollAt p state m) (synced : PublicSynced p state m) :
     PublicQuiet p state (state.withSockets next) m (PublicNoSteps p) (PublicSynced p (state.withSockets next)) :=
-  PublicPollRan.madeNone (laws.bootstrapRead run m at_ synced)
+  PublicPollRan.madeNone at_ (laws.bootstrapRead run m at_ synced)
 
 theorem public_prepare_ran {state : p.State} {active : Bool} {next : p.Sockets}
     (run : iface.InterfaceOf.prepare_sockets_bootstrap p.tcp p.udp state.ifaceState state.sockets = ok (active, next))
@@ -94,11 +94,11 @@ theorem public_acquiring_ran {state : p.State} {active : Bool} {next : Stack p.R
     (synced : PublicSynced p state m) :
     PublicQuiet p state (state.withStack next) m (· = [acquiringStep p active state.ifaceState.stack next])
       (PublicSynced p (state.withStack next)) :=
-  PublicPollRan.still_ at_ (laws.acquiring run m at_ synced).sentStill (acquiring_steps run) (by
+  PublicPollRan.still_ at_ (laws.acquiring run m at_ synced) (acquiring_steps run) (by
     intro call here
     rw [acquiringStep, ipCallsOf_one] at here
     obtain rfl := List.mem_singleton.mp here
-    exact IpOp.plain.still trivial) rfl fun _ _ h => h
+    exact IpOp.plain.idle trivial) rfl (fun _ _ h => h) (by simp [acquiringStep])
 
 theorem public_pull_phase_ran {state : p.State} {quiet : Bool} {next : p.Iface} {set : p.Sockets}
     (run : iface.InterfaceOf.pull_phase p.tcp p.udp state.ifaceState state.sockets = ok (quiet, next, set))
@@ -106,7 +106,7 @@ theorem public_pull_phase_ran {state : p.State} {quiet : Bool} {next : p.Iface} 
     PublicQuiet p state ⟨next, state.dev, set⟩ m (PullSteps p state.ifaceState.stack state.sockets)
       (PublicSynced p ⟨next, state.dev, set⟩) := by
   obtain ⟨steps, made, chain⟩ := pull_phase_steps run
-  refine PublicPollRan.still_ at_ (laws.pullPhase run m at_ synced).sentStill chain ?_ made fun _ _ h => h
+  refine PublicPollRan.still_ at_ (laws.pullPhase run m at_ synced) chain ?_ made (fun _ _ h => h) made.others
   obtain ⟨calls, pulled, rfl⟩ := made
   rw [ipCallsOf_one]
   exact pulled.still

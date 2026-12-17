@@ -41,16 +41,17 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
       { network := loopbackFinalAckNet, local_port := clientPort, remote_port := serverPort })
     (state : row.incarnation.state = .FinWait1) (ready : LoopbackFinAdvancingAckReady row)
     (reads : LoopbackFinAckPredictionReads row) (empty : row.send_buffer.len = 0#usize)
-    (bytes : Slice U8) (pos ack : U32)
-    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack 8185#u16)
+    (bytes : Slice U8) (pos ack : U32) {window : U16}
+    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack window)
     (seqWire : seq.wire row.incarnation.recv.next = ok pos)
     (seqLift : seq.lift_seq row.incarnation.recv.next pos = ok row.incarnation.recv.next)
-    (ackLift : seq.lift_seq row.incarnation.send.una ack = ok row.incarnation.send.max) :
+    (ackLift : seq.lift_seq row.incarnation.send.una ack = ok row.incarnation.send.max)
+    (opened : 0 < window.val := by decide) :
     ∃ after : LoopbackTcpRow,
       after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = row.incarnation.send.max ∧
       after.incarnation.send.next = row.incarnation.send.max ∧ after.incarnation.send.fin = row.incarnation.send.fin ∧
       after.send_buffer.len = 0#usize ∧
-      (LoopbackFinQuietAckInput row → LoopbackFinWaitTwoAckReadback row after) ∧
+      (LoopbackFinQuietAckInput row window → LoopbackFinWaitTwoAckReadback row after window) ∧
       let out : LoopbackTcpRow := { after with owes := true }
       Tcp.take_predicted_state_ack vecTcpMemory host slot bytes 0#u64 =
         ok (some (.Row slot), { host with rows := put (some out), reports_owed := host.reports_owed || out.reports.pending }) := by
@@ -126,32 +127,26 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
     have past := ready.pastIss
     rw [eq] at past
     exact Nat.lt_irrefl _ past
-  have offeredValue : (8185#u64).val = wire.seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val := by
-    rw [wire.segWindow, reads.shift]
-    decide
-  have offeredRun : core.convert.num.FromU64U16.from (8185#u16 : U16) <<< row.incarnation.agreed.send_shift =
-      ok 8185#u64 := by
-    rw [reads.shift]
-    change ((8185#u64 : U64) <<< (0#u8 : U8)) = _
-    obtain ⟨word, call, val, _⟩ := Library.ok_of_spec (U64.ShiftLeft_spec 8185#u64 0#u8 (by decide))
-    have same : word = 8185#u64 := UScalar.eq_of_val_eq (val.trans (by change (8185 : Nat) % U64.size = 8185; rw [U64.size, U64.numBits]; decide))
-    rwa [same] at call
+  have offeredValue : ((UScalar.cast .U64 window)).val = wire.seg.window.val * 2 ^ row.incarnation.agreed.send_shift.val := by
+    rw [wire.segWindow, reads.shift, loopback_window_val]
+    exact (Nat.mul_one _).symm
+  have offeredRun := loopback_window_shift_left window row.incarnation.agreed.send_shift reads.shift
   have seqRun : seq.lift_seq row.incarnation.recv.next wire.seg.seq = ok row.incarnation.recv.next := by
     rw [wire.segSequence]
     exact seqLift
-  obtain ⟨z, y, step, after, advance, window, moved, outcome, _⟩ :=
-    loopback_native_predicted_fin_ack_steps row wire.seg ready empty seqRun 8185#u64 offeredValue
+  obtain ⟨z, y, step, after, advance, taken, moved, outcome, _⟩ :=
+    loopback_native_predicted_fin_ack_steps row wire.seg ready empty seqRun (UScalar.cast .U64 window) offeredValue
   obtain ⟨go, nowState, una, next, fin, afterEmpty, agreed⟩ := outcome state
   subst step
   have afterStamps : after.incarnation.agreed.stamps = .Off := by rw [agreed]; exact reads.stamps
   have selectedAgain : tcpRows.row_mut host.rows slot = ok (some row, put) := selected
   let out : LoopbackTcpRow := { after with owes := true }
-  have readback (before : LoopbackFinQuietAckInput row) : LoopbackFinWaitTwoAckReadback row after := by
+  have readback (before : LoopbackFinQuietAckInput row window) : LoopbackFinWaitTwoAckReadback row after window := by
     obtain ⟨exactZ, exactY, exactAfter, runZ, runY, runAfter, fields⟩ :=
-      loopback_native_first_fin_ack_quiet row wire.seg state ready before empty seqRun offeredValue
+      loopback_native_first_fin_ack_quiet row wire.seg state ready before empty seqRun offeredValue opened
     have sameZ := Result.ok_injective (runZ.symm.trans advance)
     subst exactZ
-    have sameY := Result.ok_injective (runY.symm.trans window)
+    have sameY := Result.ok_injective (runY.symm.trans taken)
     subst exactY
     have sameAfter := (Prod.mk.inj (Result.ok_injective (runAfter.symm.trans moved))).2
     exact sameAfter ▸ fields
@@ -163,14 +158,14 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
     wire.flagsShift, wire.offset, wire.flags, wire.window, wire.sum, lift, Std.bind_ok, blockLen,
     selectedAgain, Std.uncurry_apply_pair, state, reads.idle, noWake, flagMask, seqWire, reads.early, reads.keepAlive,
     reads.sendWindow, reads.noFar, lenEq, not_false_eq_true, Bool.true_and, Bool.and_true,
-    show ¬ (5#usize : Usize) = 8#usize by decide, show (8185#u16 : U16) > 0#u16 by decide,
+    show ¬ (5#usize : Usize) = 8#usize by decide, show window > 0#u16 from opened,
     reads.stamps, Bool.true_or, le_refl, decide_true, ackLift, forward, nativePseudo, nativeSumOne, nativeBase,
     h20, h22, h24, h26, h28, hTotal, hSumHdr, hv, valid, bne_self_eq_false, Bool.false_eq_true]
   rw [reads.now, ite_eq_right (by decide : ¬ ((0#u64 : U64) > 0#u64))]
   simp only [notIss, decide_false, Bool.false_or, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, offeredRun]
-  have maximum : (if (8185#u64 : U64) > row.incarnation.send.max_window then ok 8185#u64
+  have maximum : (if ((UScalar.cast .U64 window) : U64) > row.incarnation.send.max_window then ok (UScalar.cast .U64 window)
         else ok row.incarnation.send.max_window) =
-      ok (if (8185#u64 : U64) > row.incarnation.send.max_window then 8185#u64
+      ok (if ((UScalar.cast .U64 window) : U64) > row.incarnation.send.max_window then (UScalar.cast .U64 window)
         else row.incarnation.send.max_window) := by split <;> rfl
   rw [maximum, Std.bind_ok]
   let actualInput : LoopbackTcpRow := { row with
@@ -181,15 +176,15 @@ theorem loopback_native_predict_client_fin_ack_with_quiet
     incarnation.last_keep_alive := seq.FAR
     now := 0#u64
     incarnation.has_rx_ack_window := true
-    incarnation.last_rx_ack_window := 8185#u16
-    incarnation.send.max_window := if (8185#u64 : U64) > row.incarnation.send.max_window then 8185#u64
+    incarnation.last_rx_ack_window := window
+    incarnation.send.max_window := if ((UScalar.cast .U64 window) : U64) > row.incarnation.send.max_window then (UScalar.cast .U64 window)
       else row.incarnation.send.max_window }
-  have sameInput : actualInput = loopbackPredictedFinAckInput row wire.seg 8185#u64 := by
+  have sameInput : actualInput = loopbackPredictedFinAckInput row wire.seg (UScalar.cast .U64 window) := by
     unfold actualInput loopbackPredictedFinAckInput
     rw [← state, ← reads.idle, ← reads.stamps, ← reads.noFar, ← reads.keepAlive, ← reads.now, wire.segWindow]
   have adv : arrive.Conn.advance_una bRef bMut eRef eMut actualInput row.incarnation.send.max none =
       ok z := by rw [sameInput, ← wire.segStamps]; exact advance
-  erw [adv, Std.bind_ok, window, Std.bind_ok, moved, Std.bind_ok, Std.uncurry_apply_pair]
+  erw [adv, Std.bind_ok, taken, Std.bind_ok, moved, Std.bind_ok, Std.uncurry_apply_pair]
   simp only [afterStamps, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
   have etaOff : ({ after with incarnation.agreed.stamps := .Off } : LoopbackTcpRow) = after := by
     rw [← afterStamps]
@@ -215,11 +210,12 @@ theorem loopback_native_predict_client_fin_ack
       { network := loopbackFinalAckNet, local_port := clientPort, remote_port := serverPort })
     (state : row.incarnation.state = .FinWait1) (ready : LoopbackFinAdvancingAckReady row)
     (reads : LoopbackFinAckPredictionReads row) (empty : row.send_buffer.len = 0#usize)
-    (bytes : Slice U8) (pos ack : U32)
-    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack 8185#u16)
+    (bytes : Slice U8) (pos ack : U32) {window : U16}
+    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack window)
     (seqWire : seq.wire row.incarnation.recv.next = ok pos)
     (seqLift : seq.lift_seq row.incarnation.recv.next pos = ok row.incarnation.recv.next)
-    (ackLift : seq.lift_seq row.incarnation.send.una ack = ok row.incarnation.send.max) :
+    (ackLift : seq.lift_seq row.incarnation.send.una ack = ok row.incarnation.send.max)
+    (opened : 0 < window.val := by decide) :
     ∃ after : LoopbackTcpRow,
       after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = row.incarnation.send.max ∧
       after.incarnation.send.next = row.incarnation.send.max ∧ after.incarnation.send.fin = row.incarnation.send.fin ∧
@@ -229,7 +225,7 @@ theorem loopback_native_predict_client_fin_ack
         ok (some (.Row slot), { host with rows := put (some out), reports_owed := host.reports_owed || out.reports.pending }) := by
   obtain ⟨after, stateAfter, una, next, fin, length, _, run⟩ :=
     loopback_native_predict_client_fin_ack_with_quiet host row slot put selected clientPort serverPort ends
-      state ready reads empty bytes pos ack wire seqWire seqLift ackLift
+      state ready reads empty bytes pos ack wire seqWire seqLift ackLift opened
   exact ⟨after, stateAfter, una, next, fin, length, run⟩
 
 #print axioms loopback_native_predict_client_fin_ack_with_quiet

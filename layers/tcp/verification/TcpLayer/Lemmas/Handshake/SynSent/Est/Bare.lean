@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckCongestionMss
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Handshake.ReplyWithheld
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the match of the bare row
 
@@ -226,7 +227,8 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   · exact hten _ (by simp [synAckTen])
   · exact synAck_ack_allowance_sync
       (by show row.incarnation.recv.unacknowledged = 0#u8; rw [hrecv]; exact hunack)
-  · exact synAck_ack_owed_read
+      (TcpLayerReplyWithheld.answered_of_taken htaken)
+  · exact synAck_ack_owed_read (TcpLayerReplyWithheld.answered_of_taken htaken)
   · exact synAck_ack_timer_unacked
       (by show row.incarnation.timers.ack = seq.FAR; rw [h.ack_timer]; exact hackFar)
   · exact synAck_retrans_sync hunamax

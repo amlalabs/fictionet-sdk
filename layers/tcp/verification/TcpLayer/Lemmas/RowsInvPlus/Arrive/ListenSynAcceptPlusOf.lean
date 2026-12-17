@@ -49,10 +49,10 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨reads', rows', nb', due'⟩ := witness
   refine ⟨cs', reads', rows', nb', due', fun records => ?_⟩
   obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
-    installed, _, newCS, otherCS, clean, protoOld, logNew, protoNew, _, nzMss⟩ :=
+    installed, _, newCS, otherCS, restCS, clean, protoOld, logNew, protoNew, _, nzMss⟩ :=
     facts
   exact recordsInv_accept_syn records rows count other selected listens installed newCS
-    otherCS run nzMss clean protoOld logNew protoNew
+    otherCS restCS run nzMss clean protoOld logNew protoNew
 
 /-- A passive-SYN accept at a listener keeps the carried relation. -/
 theorem tcpTopInvPlus_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}

@@ -157,7 +157,7 @@ theorem actionOk_toListen {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a : 
               · exact hph ▸ hns _ hrest ht
               · split at hrest
                 · exact hph ▸ hns _ hrest ht
-                · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3⟩
+                · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3, -⟩
                   · split at h1
                     · rw [ht] at h1; cases h1
                     · rw [ht] at h1; split at h1 <;> cases h1

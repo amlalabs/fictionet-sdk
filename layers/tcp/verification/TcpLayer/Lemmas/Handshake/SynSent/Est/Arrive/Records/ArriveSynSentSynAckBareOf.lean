@@ -689,8 +689,8 @@ theorem arrive_synSent_synAck_bare_records_of
     exact hwin
   obtain ⟨-, -, matchedAfter⟩ :=
     TcpLayerTopHandshakeSynSentEstBareRun.synAck_bare_run_rowMatchesInc
-      (hres0 := TcpLayerTopRowSynSentResend.resend_no (row := row) (((carry records0 at_ row slot).last inc last).2.1.syn_sent state)
-        ((carry records0 at_ row slot).last inc last).2.1.timer_resend_cursor ((carry records0 at_ row slot).last inc last).2.2.2.first_owed ((carry records0 at_ row slot).last inc last).1.lost_owed state una sent
+      (hres0 := TcpLayerTopRowSynSentResend.resend_no (row := row) ((((carry records0).records at_ row slot).last inc last).2.1.syn_sent state)
+        (((carry records0).records at_ row slot).last inc last).2.1.timer_resend_cursor (((carry records0).records at_ row slot).last inc last).2.2.2.first_owed (((carry records0).records at_ row slot).last inc last).1.lost_owed state una sent
         bound.una_le_next)
       (hnext0 := bound.next_le_max) (hnoCong := hnoCong) (es := es) matchedC state
       sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted good

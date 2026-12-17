@@ -548,6 +548,8 @@ theorem openData_due_arrive_plus
     obtain ⟨rs1, env1⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot keptRowsPlus'.1 curSlot hst6 hmatch1
       (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers keptRowsPlus'.1 keptReads'
         curSlot hst6 hlast1 hmatch1 hco1)
+      (by rw [hnow1, show now1.val = _ from effNow_val start startNow]
+          exact startRel.clock_inv.call_max_lt_far startNow)
     have hsyn_est1 := TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows keptRowsPlus'.1 curSlot
     have hcT0_now_eq : ({ cT0 with now := now1 } : conn.Conn Bf Rn) = cT0 := by
       cases cT0; subst hnow1; rfl

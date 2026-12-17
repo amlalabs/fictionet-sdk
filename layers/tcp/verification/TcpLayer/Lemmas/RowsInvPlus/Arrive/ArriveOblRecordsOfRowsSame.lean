@@ -183,13 +183,15 @@ theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (cs_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
+    (cs_rest : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n ∨ cs' n = [])
     (slot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (at_rec : LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
+      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row')))
+    (ends : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row')) := by row_end_kept) :
     RecordsInv deviceMtu laws s' cs' := by
-  intro j r hs'
-  by_cases hj : j = at_
+  refine .of ?_ ?_ <;> intro j r hs' <;> by_cases hj : j = at_
   · subst hj
     obtain rfl := slotSome_eq_of_row hs' at_row
     exact at_rec (hold.last slot)
@@ -200,8 +202,17 @@ theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     · obtain ⟨inc0, -, hm0, -⟩ :=
         (hrows.connected hs hft).matched
       rw [cs_other _ (TcpLayerTopFrameHost.other_id_ne j r hj) hm0.in_names]
-      exact hold j r hs
+      exact hold.records j r hs
     · exact LastRecords.of_not_four hft
+  · subst hj
+    obtain rfl := slotSome_eq_of_row hs' at_row
+    exact ends (hold.row_end slot)
+  · obtain ⟨n, hn, hlt, hr⟩ := hs'
+    rw [other j hj] at hr
+    have old := hold.ends j r ⟨n, by rw [← count]; exact hn, hlt, hr⟩
+    rcases cs_rest _ (TcpLayerTopFrameHost.other_id_ne j r hj) with same | empty
+    · rw [same]; exact old
+    · rw [empty]; exact old.of_empty
 
 theorem latest_snoc_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
@@ -242,7 +253,8 @@ theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring 
     LastRecords deviceMtu (runsLaw laws) { row with recv_buffer := r_buf } L :=
   h.of_kept (fun _ _ r => rowRecords_replace_recv_buf r)
 
-/-- `RecordsInv` is preserved when slot `at_` has `row.recv_buffer` replaced by `r_buf`. -/
+/-- `RecordsInv` is preserved when slot `at_` has `row.recv_buffer` replaced by `r_buf` with the same
+unread octets. -/
 theorem recordsInv_replace_recv_buf {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
     (hold : RecordsInv deviceMtu laws s cs)
@@ -252,9 +264,13 @@ theorem recordsInv_replace_recv_buf {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (slot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
-      ok (some { row with recv_buffer := r_buf })) :
+      ok (some { row with recv_buffer := r_buf }))
+    (len : r_buf.len = row.recv_buffer.len)
+    (bytes : ∀ k, k < row.recv_buffer.len.val →
+      ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k) :
     RecordsInv deviceMtu laws s' cs :=
   recordsInv_step hold count other (fun _ _ => rfl) slot at_row lastRecords_replace_recv_buf
+    (fun old => old.of_bytes len bytes rfl rfl rfl id rfl)
 
 /-! ## Ignored SYN (`syn_ignored = ok true`) and closed-port untaken / reset arrivals -/
 

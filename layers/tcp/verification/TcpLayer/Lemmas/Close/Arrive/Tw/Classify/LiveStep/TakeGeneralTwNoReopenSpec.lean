@@ -71,6 +71,8 @@ structure TwLiveStep {B E : Type} (r0 r1 : conn.Conn B E) (now1 : U64) : Prop wh
   pres : TwPreserved r0 r1 now1
   owes_mono : r0.owes = true → r1.owes = true
   ack_owed_mono : r0.ack_owed = true → r1.ack_owed = true
+  /-- Only the delayed-ACK timer raises an ACK. -/
+  ack_owed_origin : r1.ack_owed = true → r0.ack_owed = true ∨ r0.timers.ack ≠ seq.FAR
   retx_eq_or_far : r1.timers.retransmit = r0.timers.retransmit ∨ r1.timers.retransmit = seq.FAR
   ack_eq_or_owed : r1.timers.ack = r0.timers.ack ∨
     (r1.timers.ack = seq.FAR ∧ r1.ack_owed = true ∧ r1.owes = true)
@@ -112,6 +114,8 @@ theorem TwLiveStep.trans {B E : Type} {r0 r1 r2 : conn.Conn B E} {now1 : U64}
   { pres := h1.pres.trans h2.pres
     owes_mono := fun h => h2.owes_mono (h1.owes_mono h)
     ack_owed_mono := fun h => h2.ack_owed_mono (h1.ack_owed_mono h)
+    ack_owed_origin := fun h => (h2.ack_owed_origin h).elim h1.ack_owed_origin fun armed =>
+      h1.ack_eq_or_owed.elim (fun same => Or.inr (same ▸ armed)) fun fired => absurd fired.1 armed
     retx_eq_or_far := h2.retx_eq_or_far.elim (fun h => h1.retx_eq_or_far.imp (h.trans ·) (h.trans ·)) Or.inr
     ack_eq_or_owed := h2.ack_eq_or_owed.elim
       (fun h => h1.ack_eq_or_owed.imp (h.trans ·)
@@ -227,6 +231,15 @@ theorem tick_timeWait_live_step {B E : Type}
         ack_owed_mono := fun h => by
           show TcpEffect.tickAckOwed s2 ackDue = true
           dsimp only [TcpEffect.tickAckOwed]; split <;> [rfl; exact h]
+        ack_owed_origin := fun h => by
+          cases due : ackDue
+          · refine Or.inl ?_
+            have kept : TcpEffect.tickAckOwed s2 ackDue = c.ack_owed := by rw [due]; rfl
+            exact kept.symm.trans h
+          · refine Or.inr fun far => ?_
+            have reached := of_decide_eq_true due
+            rw [show c.incarnation.timers.ack = seq.FAR from far] at reached
+            exact Nat.lt_irrefl _ reached.1
         retx_eq_or_far := Or.inl rfl
         ack_eq_or_owed := by
           dsimp only [TcpEffect.tickTailRow, TcpEffect.tickAckTimer, TcpEffect.tickAckOwed]
@@ -256,6 +269,7 @@ theorem tick_timeWait_live_step {B E : Type}
       { pres := TwPreserved.with_clock now1 c.owes htw
         owes_mono := id
         ack_owed_mono := id
+        ack_owed_origin := Or.inl
         retx_eq_or_far := Or.inl rfl
         ack_eq_or_owed := Or.inl rfl
         persist_eq_or_far := Or.inl rfl
@@ -372,7 +386,7 @@ theorem time_wait_donor_receive {B E : Type}
       refine ⟨row, by simp [hw, same], ?_, hnot_tw⟩
       exact
         { pres := same ▸ TwPreserved.with_clock clock row.owes htw
-          owes_mono := id, ack_owed_mono := id, retx_eq_or_far := Or.inl rfl,
+          owes_mono := id, ack_owed_mono := id, ack_owed_origin := Or.inl, retx_eq_or_far := Or.inl rfl,
           ack_eq_or_owed := Or.inl rfl, persist_eq_or_far := Or.inl rfl,
           idle_eq_or_far := Or.inl ⟨rfl, rfl, rfl, rfl⟩, wake_eq := hwake0,
           timer_hold_imp := id, timer_hold_mono := id, cold_def_eq := rfl, cold_sound := id,

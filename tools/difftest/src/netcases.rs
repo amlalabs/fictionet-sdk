@@ -386,6 +386,7 @@ fn run_linux_cases(pairing: Pairing, options: &Options, config: &VmConfig) -> Ve
     if pairing == Pairing::OursLinux {
         cells.extend(crate::udp_close::run_linux(options, &mut vm));
         cells.extend(crate::udp_short::run_linux(options, &mut vm));
+        cells.extend(crate::tcp_late_read::run_linux(options, &mut vm));
     }
     cells
 }
@@ -602,6 +603,7 @@ pub fn run_all(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
         }
         cells.extend(crate::udp_close::run_sim(options));
         cells.extend(crate::udp_short::run_sim(options));
+        cells.extend(crate::tcp_late_read::run_sim(options));
     }
     if let Some(config) = vm {
         std::thread::scope(|scope| {

@@ -149,7 +149,7 @@ theorem retransmit_timeout_burst {B E : Type}
         row.incarnation.probe_answered := rfl
     rw [sameProbe]
     cases row.reopen.from_tw <;> simp
-  | close clear _ _ _ _ _ _ _ _ closeRow =>
+  | close clear _ _ _ _ _ _ _ closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨c1, c2, _, c4, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
     exact Or.inr (Or.inl ⟨c1, Or.inl ⟨c2, c4, c5, c6⟩⟩)

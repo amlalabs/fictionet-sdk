@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import RfcFormTcpUniq
 import TcpProtoSpec.Progress
@@ -382,7 +383,7 @@ theorem close_sync_transition
     refine ⟨⟨⟨cs', hR1⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp (by simp [es]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]
       simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, e1, TcpProtoSpec.Ev.below]
     · rw [List.flatMap_append, hab_k, tookAbove_append]
@@ -664,7 +665,7 @@ theorem close_sync_transition
       show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1]
     refine TcpLayerTopRowsInvPlus.recordsInv_step (row := r) (row' := r1) hrec hset.1
       (fun j hj => (hset.2 j).trans (ite_eq_right hj)) hcs'_ne hslI
-      ((hset.2 nm.row).trans (ite_eq_left rfl)) (fun old => ?_)
+      ((hset.2 nm.row).trans (ite_eq_left rfl)) (fun old => ?_) (fun _ => .of_four hft_r1)
     change TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) r (cs nmId) at old
     rw [hcs_eq] at old
     rw [hid1, hcs'_nm]

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoSpec
 
 /-! # Constructive bare-IP loopback TCP graceful close, settling, reuse & refusal spec
@@ -408,7 +409,7 @@ theorem tcpSockets_status_closeWait_empty
     refine ⟨(match row.incarnation.send.fin with | .None => decide (rm > 0#usize) | _ => false), ?_⟩
     cases hFin : row.incarnation.send.fin <;> simp [hCw, hFin, hRm]
   have hRowReady : stream.Tcp.row_ready vecTcpMemory ts.host 0#usize = ok false := by
-    unfold stream.Tcp.row_ready; rw [hRow0, Std.bind_ok]; simp [hRecvEmpty]
+    rw [tcp_row_ready_eq hRow0]; simp [hRecvEmpty]
   have hListened : sockets.tcp.TcpSockets.listened_at vecTcpSocketsMemory ts 0#usize .CloseWait = ok e.listen := by
     unfold sockets.tcp.TcpSockets.listened_at
     simp only [Bool.false_eq_true, ↓reduceIte,

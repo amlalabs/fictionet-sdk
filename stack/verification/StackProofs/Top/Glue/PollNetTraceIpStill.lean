@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceIpUnit
 import StackProofs.Top.Glue.PollNetTraceIpPoll
 import StackProofs.Top.Glue.PollNetTraceIpLowerSent
 import StackProofs.Top.Glue.PollNetTraceIpTransportAsk
@@ -41,6 +42,17 @@ theorem IpOp.plain.still {call : IpCallAt R MB} (plain : call.op.plain) : call.S
   obtain ⟨op, _, _, _⟩ := call
   cases op <;> first | exact ⟨plain, by exact nofun⟩ | exact plain.elim
 
+/-- Still, and it gives IP no unit. -/
+def IpCallAt.Idle (call : IpCallAt R MB) : Prop := call.Still ∧ ipCallUnit call = none
+
+theorem IpOp.plain.idle {call : IpCallAt R MB} (plain : call.op.plain) : call.Idle := by
+  refine ⟨plain.still, ?_⟩
+  obtain ⟨op, _, _, _⟩ := call
+  cases op <;> first | rfl | exact plain.elim
+
+theorem ipCallsUnits_none {calls : List (IpCallAt R MB)} (none_ : ∀ call ∈ calls, ipCallUnit call = none) :
+    ipCallsUnits calls = [] := List.filterMap_eq_nil_iff.mpr none_
+
 /-- Such calls send nothing. -/
 theorem ipCallsSent_still {calls : List (IpCallAt R MB)} (still : ∀ call ∈ calls, call.Still) : ipCallsSent calls = [] := by
   induction calls with
@@ -81,12 +93,12 @@ theorem heldCalls_plain (made : heldCalls up ip u now = ok calls) : ∀ call ∈
   · obtain rfl := List.mem_singleton.mp here; trivial
 
 theorem packetCalls_still {packet : fictionet_interface_packets.ToIp (Slice U8)} (named : ReasmNamed6 ip)
-    (made : packetCalls up ip u now packet = ok calls) : ∀ call ∈ calls, call.Still := by
+    (made : packetCalls up ip u now packet = ok calls) : ∀ call ∈ calls, call.Idle := by
   unfold packetCalls at made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
-  have first (after : StackEffect.StackIp R MB) : (⟨.arrive packet answer, now, ip, after⟩ : IpCallAt R MB).Still :=
-    ⟨fun _ => named, by exact nofun⟩
+  have first (after : StackEffect.StackIp R MB) : (⟨.arrive packet answer, now, ip, after⟩ : IpCallAt R MB).Idle :=
+    ⟨⟨fun _ => named, by exact nofun⟩, rfl⟩
   cases answer with
   | Done | Refused =>
     obtain rfl := Library.ok_inj made
@@ -97,7 +109,7 @@ theorem packetCalls_still {packet : fictionet_interface_packets.ToIp (Slice U8)}
     intro call here
     rcases List.mem_cons.mp here with rfl | here
     · exact first _
-    · exact (heldCalls_plain held call here).still
+    · exact (heldCalls_plain held call here).idle
   | Up =>
     obtain ⟨error, _, made⟩ := Library.bind_ok_inv made
     obtain ⟨⟨why, _⟩, _, made⟩ := Library.bind_ok_inv made
@@ -115,12 +127,12 @@ theorem packetCalls_still {packet : fictionet_interface_packets.ToIp (Slice U8)}
     rcases List.mem_append.mp here with here | here
     · cases why with
       | none => cases here
-      | some => obtain rfl := List.mem_singleton.mp here; exact IpOp.plain.still trivial
-    · exact (quiet call here).still
+      | some => obtain rfl := List.mem_singleton.mp here; exact IpOp.plain.idle trivial
+    · exact (quiet call here).idle
 
 /-- The calls of a frame, where the reassemblies have names. -/
 theorem frameCalls_still {s : Stack R MB} {frame : Slice U8} (named : ReasmNamed6 s.ip)
-    (made : frameCalls up s u frame = ok calls) : ∀ call ∈ calls, call.Still := by
+    (made : frameCalls up s u frame = ok calls) : ∀ call ∈ calls, call.Idle := by
   unfold frameCalls at made
   obtain ⟨⟨answer, _⟩, _, made⟩ := Library.bind_ok_inv made
   simp only [uncurry_apply_pair] at made
@@ -129,12 +141,12 @@ theorem frameCalls_still {s : Stack R MB} {frame : Slice U8} (named : ReasmNamed
   | Done =>
     obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
     obtain rfl := Library.ok_inj made
-    intro call here; obtain rfl := List.mem_singleton.mp here; exact IpOp.plain.still trivial
+    intro call here; obtain rfl := List.mem_singleton.mp here; exact IpOp.plain.idle trivial
   | Held | Refused => obtain rfl := Library.ok_inj made; simp
 
 /-- What Link hands up in a pull is no packet, so these arrivals ask nothing. -/
 theorem DrainCalls.still {link : StackEffect.DrainLink} (made : DrainCalls up now link ip u calls) :
-    ∀ call ∈ calls, call.Still := by
+    ∀ call ∈ calls, call.Idle := by
   induction made with
   | stop => simp
   | taken _ _ _ ih => exact ih
@@ -142,12 +154,12 @@ theorem DrainCalls.still {link : StackEffect.DrainLink} (made : DrainCalls up no
     have notice := LinkEffect.pull_up_notice _ _ _ pull
     intro call here
     rcases List.mem_cons.mp here with rfl | here
-    · exact ⟨fun ⟨_, packet⟩ => by rw [packet] at notice; exact notice.elim, by exact nofun⟩
+    · exact ⟨⟨fun ⟨_, packet⟩ => by rw [packet] at notice; exact notice.elim, by exact nofun⟩, rfl⟩
     rcases List.mem_cons.mp here with rfl | here
-    · exact IpOp.plain.still trivial
+    · exact IpOp.plain.idle trivial
     · exact ih call here
 
-theorem PullCalls.still {s : Stack R MB} (made : PullCalls up s u calls) : ∀ call ∈ calls, call.Still := by
+theorem PullCalls.still {s : Stack R MB} (made : PullCalls up s u calls) : ∀ call ∈ calls, call.Idle := by
   unfold PullCalls at made
   split at made
   · exact DrainCalls.still made
@@ -157,24 +169,24 @@ end Receive
 
 section Lower
 
-/-- **Every call of a lower step fits.** -/
+/-- **Every call of a lower step fits, and gives IP no unit.** -/
 theorem lowerStepCalls_fit {D : Type} {driver : device.Device D} {now : time.Instant} {s : Stack R MB} {dev : D}
-    {calls : List (IpCallAt R MB)} (made : lowerStepCalls driver now s dev = ok calls) : ∀ call ∈ calls, call.Fits := by
+    {calls : List (IpCallAt R MB)} (made : lowerStepCalls driver now s dev = ok calls) : ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
   have ipTurn {s : Stack R MB} {calls : List (IpCallAt R MB)} (made : lowerIpCalls s = ok calls) :
-      ∀ call ∈ calls, call.Fits := by
+      ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
     unfold lowerIpCalls at made
     obtain ⟨⟨offered, _⟩, _, made⟩ := Library.bind_ok_inv made
     simp only [uncurry_apply_pair] at made
     cases offered with
-    | none => obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain]
+    | none => obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
     | some =>
       obtain ⟨⟨sending, _⟩, _, made⟩ := Library.bind_ok_inv made
       simp only [uncurry_apply_pair] at made
       cases sending with
-      | Now => obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain]
+      | Now => obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
       | Never =>
         obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-        obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain]
+        obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
       | Later =>
         obtain ⟨⟨step, _⟩, _, made⟩ := Library.bind_ok_inv made
         simp only [uncurry_apply_pair] at made
@@ -183,18 +195,18 @@ theorem lowerStepCalls_fit {D : Type} {driver : device.Device D} {now : time.Ins
           simp only [uncurry_apply_pair] at made
           obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
           obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-          obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain]
-        · obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain]
+          obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
+        · obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
   have rest {s : Stack R MB} {calls : List (IpCallAt R MB)} (made : lowerRestCalls s = ok calls) :
-      ∀ call ∈ calls, call.Fits := by
+      ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
     unfold lowerRestCalls at made
     obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
     split at made
     · exact ipTurn made
     · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain]
+      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
   have prepare {s : Stack R MB} {calls : List (IpCallAt R MB)} (made : lowerPrepareCalls s = ok calls) :
-      ∀ call ∈ calls, call.Fits := by
+      ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
     unfold lowerPrepareCalls at made
     obtain ⟨due, _, made⟩ := Library.bind_ok_inv made
     split at made
@@ -206,17 +218,17 @@ theorem lowerStepCalls_fit {D : Type} {driver : device.Device D} {now : time.Ins
     · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
       exact rest made
   have emit {s : Stack R MB} {step : tx.LowerStep} {out : Slice U8} {calls : List (IpCallAt R MB)}
-      (made : lowerEmitCalls s step out = ok calls) : ∀ call ∈ calls, call.Fits := by
+      (made : lowerEmitCalls s step out = ok calls) : ∀ call ∈ calls, call.Fits ∧ ipCallUnit call = none := by
     unfold lowerEmitCalls at made
     cases step <;> dsimp only at made <;> split at made
     · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain]
+      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, IpOp.plain, ipCallUnit]
     · obtain rfl := Library.ok_inj made; simp
     · obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
       simp only [uncurry_apply_pair] at made
       obtain ⟨⟨_, _⟩, _, made⟩ := Library.bind_ok_inv made
       simp only [uncurry_apply_pair] at made
-      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits]
+      obtain rfl := Library.ok_inj made; simp [IpCallAt.Fits, ipCallUnit]
     · obtain rfl := Library.ok_inj made; simp
   unfold lowerStepCalls at made
   obtain ⟨first, prepared, made⟩ := Library.bind_ok_inv made

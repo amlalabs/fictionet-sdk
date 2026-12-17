@@ -187,7 +187,7 @@ spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.alphaCubic._proof_1 21767549353947380
 spec TcpProtoSpec.Cubic TcpProtoSpec.Cubic.betaCubic._proof_2 11930381401521635237
 
 theorem TcpLayerNewReno.conn_recovery_ack_full_rfc
-statement 47026277
+statement 4112982220
 own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc._sparseCasesOn_1 4646773547208582946
 own TcpLayer.Lemmas.NewReno.CubicTimeoutNewrenoRfc TcpLayerNewReno.opened_rfc.match_1 2536186758625920344
 spec TcpProtoSpec.NewReno TcpProtoSpec.NewReno.FullAckOk 6867904939659742576
@@ -477,11 +477,11 @@ spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart._f 14769728839238
 spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.Apart.match_1 6400032866343224634
 
 theorem TcpLayerSackRecovery.resent_rfc
-statement 2547545136
+statement 3680292929
 spec TcpProtoSpec.SackRecovery TcpProtoSpec.SackRecovery.RetransmittedOk 16426696829351543102
 
 theorem TcpLayerSackRecovery.sack_recovery_rfc
-statement 3902849749
+statement 3068248326
 framework Pool PoolProofs.Lawful 18166132196017193502
 framework Pool PoolProofs.Lawful.mk 8955492647949386564
 framework Pool PoolProofs.Lawful.view 4875430614158790042

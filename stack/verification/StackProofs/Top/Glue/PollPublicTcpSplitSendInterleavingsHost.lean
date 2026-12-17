@@ -234,7 +234,7 @@ theorem tcpHostCall_receive (laws : TcpStorageLaws mem) (slot : Usize) {host nex
         obtain ⟨_, consumed, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
         exact .of_write laws select rfl (fun _ => (consume_keeps_send consumed).trans rfl)
-      all_goals
+      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
         exact .of_write laws select rfl (fun _ => rfl)
     · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run

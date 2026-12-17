@@ -341,7 +341,7 @@ theorem timer_row_unsent_plus_of_minimal :
       exact plain.step.cs'_nm
     have fourAfter : HasFourTuple plainRow.state := plain.core.hasFourTuple_iff.mpr four
     have last : (cs' (slotRecordId at_ plainRow)).getLast? = some inc' := by rw [selectedAfter]; simp
-    have path := ((plain.records at_ plainRow oldSlot).last inc' last).2.2.1
+    have path := ((plain.records.records at_ plainRow oldSlot).last inc' last).2.2.1
     have pathAfter : RowPathCong deviceMtu (fields.row plainRow) inc' := by
       cases path
       constructor <;> assumption

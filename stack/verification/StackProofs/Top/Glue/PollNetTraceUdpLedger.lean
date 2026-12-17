@@ -30,6 +30,7 @@ structure BootstrapUdpOccurrence.Sends (occ : BootstrapUdpOccurrence) (s : Publi
   hop : occ.hop = s.hop
   df : occ.df = s.df
   payload : occ.payload = s.data
+  check : s.check = .Unspecified
 
 /-- The occurrence is the accepted datagram. -/
 def PublicSourceOccurrence.Sends (send : PublicUdpSend) : PublicSourceOccurrence → Prop
@@ -66,11 +67,20 @@ theorem PublicSourceOccurrence.Sends.datagram {occ : PublicSourceOccurrence} {se
     have sends : occ.Sends send := sends
     exact ⟨sends.srcPort, sends.dstPort, sends.payload⟩
 
+/-- The request IP gets is for an address acquisition exactly for a datagram accepted under the
+permission to send from 0.0.0.0. -/
+theorem PublicSourceOccurrence.Sends.permitted {occ : PublicSourceOccurrence} {send : PublicUdpSend}
+    (sends : occ.Sends send) : occ.initializing = true ↔ send.check = .Unspecified := by
+  cases occ with
+  | wildcard occ => exact ⟨fun no => (nomatch no), fun is_ => ((show occ.Sends send from sends).check is_).elim⟩
+  | named occ => exact ⟨fun no => (nomatch no), fun is_ => ((show occ.Sends send from sends).check is_).elim⟩
+  | bootstrap occ => exact ⟨fun _ => (show occ.Sends send from sends).check, fun _ => rfl⟩
+
 /-- The place holds the datagram that was accepted. -/
 def PublicUdpOrdinalPosition.Holds (send : PublicUdpSend) : PublicUdpOrdinalPosition → Prop
   | .source e => e.occ.Sends send
   | .ordinary slot _ packet => slot = send.slot ∧ packet.request = send.request ∧
-      packet.reportedSource = some (toAddress send.source)
+      packet.reportedSource = some (toAddress send.source) ∧ send.check = .Held ∧ (toAddress send.source).zero = false
   | .bootstrap slot _ => slot = send.slot
 
 /-- Each number's place holds the datagram accepted with it. -/

@@ -49,7 +49,7 @@ theorem writtenUnitsDown.at_crossing_index {Bl Ab Rq Ur Rd Rf Q A N : Type}
   simp only [List.filterMap_filterMap]
   exact filtered_item_at_its_rank _ found rfl
 
-private theorem writtenUnitsDown_append {Bl Ab Rq Ur Rd Rf Q A N : Type}
+theorem writtenUnitsDown_append {Bl Ab Rq Ur Rd Rf Q A N : Type}
     (xs ys : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     writtenUnitsDown (xs ++ ys) = writtenUnitsDown xs ++ writtenUnitsDown ys := by
   simp only [writtenUnitsDown, downs_append, List.filterMap_append]

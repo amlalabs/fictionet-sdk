@@ -125,7 +125,10 @@ theorem seated_final_procRowOk
     (named : TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws)
       (seatCalls l nm p r rm s sm ++ procEv nm p y ym :: rest) nm c'
       (procInc (seatInc inc p a r rm s sm) (.received y ym :: es)))
-    (hclk : eff.val ≤ s'.clock.val) :
+    (hclk : eff.val ≤ s'.clock.val)
+    (hclock : eff.val < seq.FAR.val)
+    (hxp : y.d.throttled = rxReplyPaced (TcpEffect.cookieSynAckSent seatedRow sent) y.seg
+      .process := by rfl) :
     ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm s sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm s sm y ym es) := by
   -- the seated row
@@ -209,7 +212,7 @@ theorem seated_final_procRowOk
     recv.hlo recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hack hverd recv.hrfin
     recv.hnoKept hbytes hgo hrun rfl hdata op.ackTaken hacc hnxt hrwnd hq htsv hinv hinw hxt
     op.ackSeg.urgent hes hone hwire (Nat.le_refl _) hnpo (by rw [hid]; exact hawaits)
-    (by rw [hid', hid]; exact named) hecn
+    (by rw [hid', hid]; exact named) hecn (by rw [now0]; exact hclock) hxp
   rw [hid] at hok
   rw [TcpLayerCookieInv.open_log_eq, TcpLayerCookieInv.openInc_eq_procInc]
   exact hok

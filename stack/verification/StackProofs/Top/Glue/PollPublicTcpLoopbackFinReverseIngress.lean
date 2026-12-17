@@ -27,7 +27,8 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-private theorem open_reverse_fin_general (row : LoopbackTcpRow) (ready : LoopbackReverseFinReceiveReady row)
+private theorem open_reverse_fin_general (row : LoopbackTcpRow) {window : U16}
+    (ready : LoopbackReverseFinReceiveReady row window)
     (finPosition : U64) (localFin : row.incarnation.send.fin = .Sent finPosition)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (noSack : decoded.options.sack_len = 0#u8) (flags : seg.flags = arrive.ACK ||| arrive.FIN)
@@ -168,7 +169,7 @@ The native general path writes TimeWait to row one and preserves the server
 in LastAck and any optional listener. -/
 theorem loopback_native_take_reverse_fin_with_frame
     (host : AppVecTcpHost) (server client sentFrom : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (ready : LoopbackReverseFinReceiveReady client) (finPosition : U64)
+    {window : U16} (ready : LoopbackReverseFinReceiveReady client window) (finPosition : U64)
     (localFin : client.incarnation.send.fin = .Sent finPosition)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (now : client.now = 0#u64)
@@ -184,18 +185,19 @@ theorem loopback_native_take_reverse_fin_with_frame
     (acknowledgmentAt : seq.wire client.incarnation.send.una = ok acknowledgment)
     (encoded : TcpSegmentRfc.tb bytes.val =
       TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
-        (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow sentFrom sequence acknowledgment 8185#u16) [] [])) :
-    ∃ after, LoopbackReverseFinReceived client after ∧ LoopbackReverseFinTimers client after ∧
+        (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow sentFrom sequence acknowledgment window) [] []))
+    (opened : 0 < window.val := by decide) :
+    ∃ after, LoopbackReverseFinReceived client after window ∧ LoopbackReverseFinTimers client after ∧
       LoopbackReverseFinRowFrame client after ∧
       after.incarnation.send.fin = client.incarnation.send.fin ∧
       after.incarnation.send.iss = client.incarnation.send.iss ∧
       Tcp.take_with_mtu vecTcpMemory host loopbackFinalAckNet bytes .Taken false 0#u64 host.device_mtu =
         ok (.Row 1#usize, loopbackReverseFinHost host server client after extra) := by
-  obtain ⟨wire⟩ := loopback_native_fin_receive_wire_window sentFrom sequence acknowledgment 8185#u16 bytes size encoded
+  obtain ⟨wire⟩ := loopback_native_fin_receive_wire_window sentFrom sequence acknowledgment window bytes size encoded
   obtain ⟨after, nativeRow, actual, readback, frame, fin, iss⟩ := loopback_native_receive_reverse_fin_open_with_frame client ready bytes wire.seg
     (Array.repeat 4#usize { left := 0#u32, right := 0#u32 })
     (sequenceAt.trans (congrArg Result.ok wire.segSequence.symm))
-    (acknowledgmentAt.trans (congrArg Result.ok wire.segAck.symm)) wire.segFlags wire.segEmpty wire.segWindow
+    (acknowledgmentAt.trans (congrArg Result.ok wire.segAck.symm)) wire.segFlags wire.segEmpty wire.segWindow opened
   refine ⟨after, actual, readback, frame, fin, iss, ?_⟩
   have select : Tcp.find_for vecTcpMemory host loopbackFinalAckNet
       wire.decoded.fields.source_port wire.decoded.fields.destination_port = ok (some 1#usize) := by
@@ -271,7 +273,7 @@ theorem loopback_native_take_reverse_fin_with_frame
 
 theorem loopback_native_take_reverse_fin
     (host : AppVecTcpHost) (server client sentFrom : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (ready : LoopbackReverseFinReceiveReady client) (finPosition : U64)
+    {window : U16} (ready : LoopbackReverseFinReceiveReady client window) (finPosition : U64)
     (localFin : client.incarnation.send.fin = .Sent finPosition)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (now : client.now = 0#u64)
@@ -287,20 +289,21 @@ theorem loopback_native_take_reverse_fin
     (acknowledgmentAt : seq.wire client.incarnation.send.una = ok acknowledgment)
     (encoded : TcpSegmentRfc.tb bytes.val =
       TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
-        (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow sentFrom sequence acknowledgment 8185#u16) [] [])) :
-    ∃ after, LoopbackReverseFinReceived client after ∧ LoopbackReverseFinTimers client after ∧
+        (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow sentFrom sequence acknowledgment window) [] []))
+    (opened : 0 < window.val := by decide) :
+    ∃ after, LoopbackReverseFinReceived client after window ∧ LoopbackReverseFinTimers client after ∧
       Tcp.take_with_mtu vecTcpMemory host loopbackFinalAckNet bytes .Taken false 0#u64 host.device_mtu =
         ok (.Row 1#usize, loopbackReverseFinHost host server client after extra) := by
   obtain ⟨after, received, timers, _, _, _, actual⟩ :=
     loopback_native_take_reverse_fin_with_frame host server client sentFrom extra ready finPosition localFin rows clock now
-      wake cookie ends serverLocal portsNe bytes sequence acknowledgment size sequenceAt acknowledgmentAt encoded
+      wake cookie ends serverLocal portsNe bytes sequence acknowledgment size sequenceAt acknowledgmentAt encoded opened
   exact ⟨after, received, timers, actual⟩
 
 /-- The exact third public close frame enters the original client and
 returns its native TimeWait row at the fourth poll's ingress. -/
 theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
     (ifc : iface.InterfaceOf R0 MB0) (sockets : AppVecSockets) (packet : Slice U8)
-    (datagram : FictionetSpec.Ip.Ipv4Datagram) (sequence acknowledgment : U32)
+    (datagram : FictionetSpec.Ip.Ipv4Datagram) (sequence acknowledgment : U32) {window : U16}
     (server sentServer client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
     (rows : sockets.tcp.host.rows = loopbackTcpRowsOf sentServer client extra)
@@ -315,8 +318,8 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
     (payload : datagram.payload = TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf server.incarnation.ends.network)
       (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow (loopbackServerCloseRow server)
-        sequence acknowledgment 8185#u16) [] []))
-    (ready : LoopbackReverseFinReceiveReady client)
+        sequence acknowledgment window) [] []))
+    (ready : LoopbackReverseFinReceiveReady client window)
     (finPosition : U64) (localFin : client.incarnation.send.fin = .Sent finPosition)
     (hostClock : sockets.tcp.host.clock = 0#u64) (now : client.now = 0#u64)
     (wake : 0#u64 < client.incarnation.timers.wake)
@@ -330,8 +333,9 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
     (portsNe : server.incarnation.ends.local_port ≠ server.incarnation.ends.remote_port)
     (sequenceAt : seq.wire client.incarnation.recv.next = ok sequence)
     (acknowledgmentAt : seq.wire client.incarnation.send.una = ok acknowledgment)
-    (count : sockets.tcp.count ≠ 0#usize) :
-    ∃ after, LoopbackReverseFinReceived client after ∧ LoopbackReverseFinTimers client after ∧
+    (count : sockets.tcp.count ≠ 0#usize)
+    (opened : 0 < window.val := by decide) :
+    ∃ after, LoopbackReverseFinReceived client after window ∧ LoopbackReverseFinTimers client after ∧
       LoopbackReverseFinRowFrame client after ∧
       after.incarnation.send.fin = client.incarnation.send.fin ∧
       after.incarnation.send.iss = client.incarnation.send.iss ∧
@@ -349,12 +353,12 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
   let queued := loopbackServerCloseRow server
   have encoded : TcpSegmentRfc.tb bytes.val =
       TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf loopbackFinalAckNet)
-        (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow queued sequence acknowledgment 8185#u16) [] []) := by
+        (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow queued sequence acknowledgment window) [] []) := by
     rw [view, ipv4_encodes_drop20_eq_payload packet datagram ipv4 ihl, ← net]
     exact payload
   obtain ⟨after, fields, timers, frame, fin, iss, takes⟩ := loopback_native_take_reverse_fin_with_frame sockets.tcp.host
     sentServer client queued extra ready finPosition localFin rows hostClock now wake cookie ends
-    sentPort portsNe bytes sequence acknowledgment size sequenceAt acknowledgmentAt encoded
+    sentPort portsNe bytes sequence acknowledgment size sequenceAt acknowledgmentAt encoded opened
   refine ⟨after, fields, timers, frame, fin, iss, ?_⟩
   apply bare_ip_loopback_receive_one_tcp_frame ifc sockets packet datagram
     (.Row 1#usize) _ quiet count (by rw [frameLength]; decide) (by rw [frameLength]; decide)
@@ -368,7 +372,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame
 
 theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets
     (ifc : iface.InterfaceOf R0 MB0) (sockets : AppVecSockets) (packet : Slice U8)
-    (datagram : FictionetSpec.Ip.Ipv4Datagram) (sequence acknowledgment : U32)
+    (datagram : FictionetSpec.Ip.Ipv4Datagram) (sequence acknowledgment : U32) {window : U16}
     (server sentServer client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
     (rows : sockets.tcp.host.rows = loopbackTcpRowsOf sentServer client extra)
@@ -383,8 +387,8 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets
     (payload : datagram.payload = TcpProtoSpec.WireRoundTrip.encode
       (TcpSegmentRfc.netOf server.incarnation.ends.network)
       (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow (loopbackServerCloseRow server)
-        sequence acknowledgment 8185#u16) [] []))
-    (ready : LoopbackReverseFinReceiveReady client)
+        sequence acknowledgment window) [] []))
+    (ready : LoopbackReverseFinReceiveReady client window)
     (finPosition : U64) (localFin : client.incarnation.send.fin = .Sent finPosition)
     (hostClock : sockets.tcp.host.clock = 0#u64) (now : client.now = 0#u64)
     (wake : 0#u64 < client.incarnation.timers.wake)
@@ -398,8 +402,9 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets
     (portsNe : server.incarnation.ends.local_port ≠ server.incarnation.ends.remote_port)
     (sequenceAt : seq.wire client.incarnation.recv.next = ok sequence)
     (acknowledgmentAt : seq.wire client.incarnation.send.una = ok acknowledgment)
-    (count : sockets.tcp.count ≠ 0#usize) :
-    ∃ after, LoopbackReverseFinReceived client after ∧ LoopbackReverseFinTimers client after ∧
+    (count : sockets.tcp.count ≠ 0#usize)
+    (opened : 0 < window.val := by decide) :
+    ∃ after, LoopbackReverseFinReceived client after window ∧ LoopbackReverseFinTimers client after ∧
       let nativeHost := loopbackReverseFinHost sockets.tcp.host sentServer client after extra
       iface.ingress.InterfaceOf.receive_frames true false bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
         ifc loopbackZeroInstant ⟨[packet], none⟩ sockets =
@@ -407,7 +412,7 @@ theorem bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets
   obtain ⟨after, received, timers, _, _, _, actual⟩ :=
     bare_ip_loopback_tcp_reverse_fin_ingress_of_sockets_with_frame ifc sockets packet datagram sequence acknowledgment
       server sentServer client extra quiet rows frameLength ipv4 ihl total tos mf offset protocol source destination payload
-      ready finPosition localFin hostClock now wake cookie net ends sentPort portsNe sequenceAt acknowledgmentAt count
+      ready finPosition localFin hostClock now wake cookie net ends sentPort portsNe sequenceAt acknowledgmentAt count opened
   exact ⟨after, received, timers, actual⟩
 
 /-- The exact third public close frame enters the original client and

@@ -75,14 +75,16 @@ theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : 
     (keeps : IpCallKeeps op before.ifaceState.stack.last_now before.ifaceState.stack.ip out.ip)
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
     (one : made.IpSteps [⟨.own, [stackCall op before.ifaceState.stack out]⟩])
-    (quiet_ : ∀ room written, op ≠ .emit room written) : made.Steps m := by
+    (quiet_ : ∀ room written, op ≠ .emit room written)
+    (given : ipCallUnit (stackCall op before.ifaceState.stack out) = none) : made.Steps m := by
   obtain ⟨ip, owed, calls, lower⟩ := reached.lower.grouped ran native keeps
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
   exact ⟨_, configurationSeen [] ip, {
     follows := m.configured_follows _ _ [] ip ⟨_, calls⟩
-    device := quiet ▸ device, ipSteps := ⟨_, one, .own calls quiet_⟩, frames := frames
+    device := quiet ▸ device, frames := frames
+    ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one, .own (m.configured_follows _ _ [] ip ⟨_, calls⟩) calls quiet_ given rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }, {

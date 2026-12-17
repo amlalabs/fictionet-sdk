@@ -66,6 +66,9 @@ local notation "RFCERR " e:max => (match e with
   | user.CallError.RemoteSocketUnspecified => TcpProtoSpec.CallError.remoteSocketUnspecified
   | user.CallError.InvalidRemote => TcpProtoSpec.CallError.invalidRemote
   | user.CallError.InsufficientResources => TcpProtoSpec.CallError.insufficientResources
+  | user.CallError.ConnectionReset => TcpProtoSpec.CallError.connectionReset
+  | user.CallError.ConnectionRefused => TcpProtoSpec.CallError.connectionRefused
+  | user.CallError.ConnectionTimedOut => TcpProtoSpec.CallError.connectionTimedOut
   | user.CallError.PortInUse => TcpProtoSpec.CallError.connectionAlreadyExists)
 
 local notation "LIVE " a:max tr:max =>

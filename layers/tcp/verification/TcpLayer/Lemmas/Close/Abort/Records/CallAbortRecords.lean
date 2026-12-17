@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -675,7 +676,7 @@ theorem call_abort_records
         refine ⟨⟨⟨cs', hR3⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp_k (by simp [es]),
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      pathAndReceiveOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
         · rw [List.flatMap_append, hbe, tookBelow_append]; simp [tookBelow, es, CallsEv.below]; rfl
         · rw [List.flatMap_append, hab_k, tookAbove_append]
           simp [tookAbove, es, CallsEv.above, tcpReading, hnm_eq]; rfl
@@ -943,6 +944,7 @@ theorem call_abort_records
         hrel hreads hrows hnb hdue hslI hne_cl hlast hm hcs_eq hle hset hb_eq
         hr1_eq hr1_rst hcm_r1 hwf_r1 hcall ht_eq hnet hslotBack hslotFwd_ne hne_nmId
         rfl rfl hinc2_proto hinc3_proto hend3
+        (by unfold gaveUp; rw [hinc3_ent]; simp [tr1, Entry.discards])
         (by rw [hinc3_ent]; exact (by exact_flag hno3)) rfl
         (NoWireClose.taggedList fun tag member _ => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at member
@@ -960,7 +962,8 @@ theorem call_abort_records
         htw_due hset hb hcall hgen1 hst1 htim1 hrep_eq (by rw [hab_nosends habS, hlive_nr])
         (by rw [hr1_eq]; exact hXle) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
         ⟨by rw [hr1_eq], by rw [hr1_eq]⟩ (by rw [hr1_eq]) (by rw [hr1_eq])
-        (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1 habS
+        (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) hcm_r1 hwf_r1
+        ⟨by rw [hr1_eq], by rw [hr1_eq], by rw [hr1_eq]⟩ habS
   · -- Stale name or `Closed` row
     exact call_abort_stale_records now nm data hrel hreads hrows hnb hdue (fun r hrow howner => by
       by_contra hne

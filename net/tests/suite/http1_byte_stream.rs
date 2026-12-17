@@ -2,9 +2,9 @@
 //! by an in-memory Ethernet pipe.
 //!
 //! `engines/http1` runs unchanged directly against `SocketStream`, which drives
-//! a TCP socket of a set through `TcpSocketFacade`, here on the set's in-place
-//! calls: `readable` and `consume` to receive, `send_room` and `send_written`
-//! to send.
+//! a TCP stream of a `Net` through `TcpSocketFacade`, here on the stream's
+//! in-place calls: `fill_buf` and `consume` to receive, `reserve` and
+//! `commit` to send.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::RefCell;
@@ -21,13 +21,13 @@ use fictionet_interface_byte_stream::Event as ByteEvent;
 use fictionet_interface_byte_stream::socket::{
     MakeBuffer, RecvOutcome, SendOutcome, SocketStream, TcpSocketFacade,
 };
-use fictionet_net::iface::{Interface, OwnedSocketSet, OwnedTcp, TcpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::socket::tcp::{RecvError, SendError, State, TcpSockets};
+use fictionet_net::socket::tcp::{State, TcpStatus};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Error, Net, OwnedNet, TcpStream};
 
-use super::memory::{owned, tcp_only};
+use super::memory::net_tcp_only;
 use fictionet_proto_http1::http1 as proto;
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
@@ -64,59 +64,76 @@ impl Device for Pipe {
     }
 }
 
-fn make_iface(device: &mut Pipe, last: u8) -> Interface {
+fn make_net(device: &mut Pipe, last: u8, connections: usize, buffer: usize) -> OwnedNet {
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last]));
-    let mut iface = Interface::new(
-        super::config_of(hardware, u64::from(last)),
-        device,
-        Instant::from_millis(0),
-    )
-    .unwrap();
-    iface
+    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
+        .limits(net_tcp_only(connections, buffer))
+        .build(device, Instant::from_millis(0))
+        .unwrap();
+    net.iface_mut()
         .update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
                 .unwrap()
         })
         .unwrap();
-    iface
+    net
 }
 
-/// The TCP socket `h` of a set, as a byte stream drives it.
+/// A TCP stream of a network, as a byte stream drives it; `None` once it
+/// was aborted. The facade's questions take `&self` and a view of the
+/// network takes it mutably, so the status is read after every call that
+/// can change it: nothing polls while a `Sock` lives.
 struct Sock<'s> {
-    tcp: &'s mut TcpSockets<OwnedTcp>,
-    h: TcpHandle,
+    net: &'s mut OwnedNet,
+    stream: &'s mut Option<TcpStream>,
+    status: Option<TcpStatus>,
 }
 
 impl<'s> Sock<'s> {
-    fn of(set: &'s mut OwnedSocketSet, h: TcpHandle) -> Self {
-        Self {
-            tcp: set.tcp_mut(),
-            h,
-        }
+    fn of(net: &'s mut OwnedNet, stream: &'s mut Option<TcpStream>) -> Self {
+        let mut sock = Self {
+            net,
+            stream,
+            status: None,
+        };
+        sock.refresh();
+        sock
+    }
+
+    /// Reads the stream's status again.
+    fn refresh(&mut self) {
+        self.status = match self.stream {
+            Some(s) => self.net.tcp(s).status().ok(),
+            None => None,
+        };
     }
 
     fn state(&self) -> State {
-        self.tcp.status(self.h).map_or(State::Closed, |s| s.state)
+        self.status.map_or(State::Closed, |s| s.state)
     }
 }
 
 impl TcpSocketFacade for Sock<'_> {
     fn recv_ready(&self) -> usize {
-        match self.tcp.status(self.h) {
-            Ok(s) if s.can_recv => s.recv_queue,
+        match self.status {
+            Some(s) if s.can_recv => s.recv_queue,
             _ => 0,
         }
     }
 
     fn recv_data(&mut self, buf: &mut [u8]) -> RecvOutcome {
-        let n = match self.tcp.readable(self.h) {
+        let Some(stream) = self.stream.as_ref() else {
+            return RecvOutcome::Reset;
+        };
+        let mut tcp = self.net.tcp_mut(stream);
+        let n = match tcp.fill_buf() {
             Ok(run) => {
                 let n = run.len().min(buf.len());
                 buf[..n].copy_from_slice(&run[..n]);
                 n
             }
-            Err(RecvError::WouldBlock) => return RecvOutcome::Empty,
-            Err(RecvError::Finished) => return RecvOutcome::Finished,
+            Err(Error::WouldBlock) => return RecvOutcome::Empty,
+            Err(Error::Finished) => return RecvOutcome::Finished,
             Err(_) => {
                 return match self.state() {
                     State::Closed => RecvOutcome::Reset,
@@ -132,7 +149,8 @@ impl TcpSocketFacade for Sock<'_> {
                 };
             }
         };
-        self.tcp.consume(self.h, n).expect("the run held n octets");
+        tcp.consume(n).expect("the run held n octets");
+        self.refresh();
         if n == 0 {
             RecvOutcome::Empty
         } else {
@@ -141,13 +159,17 @@ impl TcpSocketFacade for Sock<'_> {
     }
 
     fn send_data(&mut self, data: &[u8]) -> SendOutcome {
-        let n = match self.tcp.send_room(self.h) {
+        let Some(stream) = self.stream.as_ref() else {
+            return SendOutcome::Closed;
+        };
+        let mut tcp = self.net.tcp_mut(stream);
+        let n = match tcp.reserve() {
             Ok(room) => {
                 let n = room.len().min(data.len());
                 room[..n].copy_from_slice(&data[..n]);
                 n
             }
-            Err(SendError::WouldBlock) => return SendOutcome::Full,
+            Err(Error::WouldBlock) => return SendOutcome::Full,
             Err(_) => {
                 return match self.state() {
                     State::Listen | State::SynSent | State::SynReceived => SendOutcome::Full,
@@ -162,9 +184,8 @@ impl TcpSocketFacade for Sock<'_> {
                 };
             }
         };
-        self.tcp
-            .send_written(self.h, n)
-            .expect("the room held n octets");
+        tcp.commit(n).expect("the room held n octets");
+        self.refresh();
         if n == 0 {
             SendOutcome::Full
         } else {
@@ -173,11 +194,17 @@ impl TcpSocketFacade for Sock<'_> {
     }
 
     fn close(&mut self) {
-        let _ = self.tcp.close(self.h);
+        if let Some(s) = self.stream.as_ref() {
+            let _ = self.net.tcp_mut(s).shutdown();
+        }
+        self.refresh();
     }
 
     fn abort(&mut self) {
-        let _ = self.tcp.abort(self.h);
+        if let Some(s) = self.stream.take() {
+            let _ = self.net.abort(s);
+        }
+        self.refresh();
     }
 
     fn is_closed(&self) -> bool {
@@ -186,12 +213,10 @@ impl TcpSocketFacade for Sock<'_> {
 }
 
 struct NetPair {
-    client_iface: Interface,
-    server_iface: Interface,
+    client: OwnedNet,
+    server: OwnedNet,
     client_dev: Pipe,
     server_dev: Pipe,
-    client_sockets: OwnedSocketSet,
-    server_sockets: OwnedSocketSet,
     now_ms: i64,
 }
 
@@ -213,17 +238,13 @@ impl NetPair {
             tx: b_to_a,
             sent,
         };
-        let client_iface = make_iface(&mut client_dev, 1);
-        let server_iface = make_iface(&mut server_dev, 2);
-        let client_sockets = owned(&tcp_only(1, 2, buffer), &client_iface);
-        let server_sockets = owned(&tcp_only(2, 1, buffer), &server_iface);
+        let client = make_net(&mut client_dev, 1, 2, buffer);
+        let server = make_net(&mut server_dev, 2, 1, buffer);
         Self {
-            client_iface,
-            server_iface,
+            client,
+            server,
             client_dev,
             server_dev,
-            client_sockets,
-            server_sockets,
             now_ms: 0,
         }
     }
@@ -231,10 +252,8 @@ impl NetPair {
     fn poll_network(&mut self) {
         self.now_ms += 1;
         let t = Instant::from_millis(self.now_ms);
-        self.client_iface
-            .poll(t, &mut self.client_dev, &mut self.client_sockets);
-        self.server_iface
-            .poll(t, &mut self.server_dev, &mut self.server_sockets);
+        self.client.poll(t, &mut self.client_dev);
+        self.server.poll(t, &mut self.server_dev);
     }
 
     fn time(&self) -> Time {
@@ -572,40 +591,29 @@ fn ok_response(body: &[u8], chunk_size: usize, close: bool) -> Vec<Cmd> {
     cmds
 }
 
-fn connect_pair(
-    net: &mut NetPair,
-    client_handle: TcpHandle,
-    server_handle: TcpHandle,
-    client_port: u16,
-) {
-    net.server_sockets
-        .tcp_mut()
-        .listen(server_handle, 80.into())
-        .expect("server listen");
-    {
-        let cx = net.client_iface.context();
-        let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
-        net.client_sockets
-            .tcp_mut()
-            .connect(client_handle, cx, remote.into(), client_port.into())
-            .expect("client connect");
-    }
+/// Opens a connection from the client's port `client_port` to the
+/// server's port 80: the client's stream and the server's, both
+/// ESTABLISHED. The server's listener takes this one connection only.
+fn connect_pair(net: &mut NetPair, client_port: u16) -> (Option<TcpStream>, Option<TcpStream>) {
+    let mut listener = net.server.listen(80).expect("server listen");
+    let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+    let client = net
+        .client
+        .connect(remote, client_port)
+        .expect("client connect");
+    let mut server = None;
     for _ in 0..64 {
         net.poll_network();
-        let c = net
-            .client_sockets
-            .tcp()
-            .status(client_handle)
-            .unwrap()
-            .state;
-        let s = net
-            .server_sockets
-            .tcp()
-            .status(server_handle)
-            .unwrap()
-            .state;
-        if c == State::Established && s == State::Established {
-            return;
+        if server.is_none() {
+            server = net.server.accept(&mut listener).unwrap();
+        }
+        let c = net.client.tcp(&client).status().unwrap().state;
+        let s = server
+            .as_ref()
+            .map(|s| net.server.tcp(s).status().unwrap().state);
+        if c == State::Established && s == Some(State::Established) {
+            net.server.close(listener).unwrap();
+            return (Some(client), server);
         }
     }
     panic!("TCP handshake did not establish");
@@ -613,16 +621,16 @@ fn connect_pair(
 
 fn drive_both_until(
     net: &mut NetPair,
-    client_handle: TcpHandle,
-    server_handle: TcpHandle,
+    client_stream: &mut Option<TcpStream>,
+    server_stream: &mut Option<TcpStream>,
     client: &mut Endpoint,
     server: &mut Endpoint,
     mut done: impl FnMut(&Endpoint, &Endpoint) -> bool,
 ) {
     for _ in 0..500 {
         let now = net.time();
-        client.step(&mut Sock::of(&mut net.client_sockets, client_handle), now);
-        server.step(&mut Sock::of(&mut net.server_sockets, server_handle), now);
+        client.step(&mut Sock::of(&mut net.client, client_stream), now);
+        server.step(&mut Sock::of(&mut net.server, server_stream), now);
         net.poll_network();
         if done(client, server) {
             return;
@@ -637,10 +645,7 @@ fn drive_both_until(
 #[test]
 fn keep_alive_gets_post_connection_close_and_second_connection() {
     let mut net = NetPair::new(8192);
-    let client_handle = net.client_sockets.add_tcp().unwrap();
-    let server_handle = net.server_sockets.add_tcp().unwrap();
-
-    connect_pair(&mut net, client_handle, server_handle, 40001);
+    let (mut client_handle, mut server_handle) = connect_pair(&mut net, 40001);
 
     let mut client = Endpoint::new(false, SEGMENT);
     let mut server = Endpoint::new(true, SEGMENT);
@@ -649,8 +654,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     client.pending.push_back(get_request(b"/one", false));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |_, s| s.seen.ends == 1,
@@ -665,8 +670,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
         .extend(ok_response(b"first response body", 512, false));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |c, _| c.seen.ends == 1,
@@ -678,8 +683,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     client.pending.push_back(get_request(b"/two", false));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |_, s| s.seen.ends == 2,
@@ -689,8 +694,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
         .extend(ok_response(b"second response body", 512, false));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |c, _| c.seen.ends == 2,
@@ -704,8 +709,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
         .extend(post_request(b"/submit", b"posted payload"));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |_, s| s.seen.ends == 3,
@@ -719,8 +724,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     server.pending.extend(ok_response(b"accepted", 512, false));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |c, _| c.seen.ends == 3,
@@ -731,8 +736,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     client.pending.push_back(get_request(b"/bye", true));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |_, s| s.seen.ends == 4,
@@ -740,8 +745,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     server.pending.extend(ok_response(b"goodbye", 512, true));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |c, s| {
@@ -757,40 +762,32 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
     assert!(server.stream.is_closed());
 
     // 5. Re-listen server socket and serve a second connection cleanly.
-    let client2_handle = net.client_sockets.add_tcp().unwrap();
     // Wait for server socket to reach Closed (passive close) or abort TIME_WAIT if active.
+    let server_closed = |net: &mut NetPair, s: &Option<TcpStream>| {
+        net.server.tcp(s.as_ref().unwrap()).status().unwrap().state == State::Closed
+    };
     for _ in 0..32 {
         net.poll_network();
-        if net
-            .server_sockets
-            .tcp()
-            .status(server_handle)
-            .unwrap()
-            .state
-            == State::Closed
-        {
+        if server_closed(&mut net, &server_handle) {
             break;
         }
     }
-    if net
-        .server_sockets
-        .tcp()
-        .status(server_handle)
-        .unwrap()
-        .state
-        != State::Closed
-    {
-        net.server_sockets.tcp_mut().abort(server_handle).unwrap();
+    // The server's only row is free again for the second listener.
+    let old = server_handle.take().unwrap();
+    if net.server.tcp(&old).status().unwrap().state != State::Closed {
+        net.server.abort(old).unwrap();
+    } else {
+        net.server.close(old).unwrap();
     }
-    connect_pair(&mut net, client2_handle, server_handle, 40002);
+    let (mut client2_handle, mut server_handle) = connect_pair(&mut net, 40002);
 
     let mut client2 = Endpoint::new(false, SEGMENT);
     let mut server2 = Endpoint::new(true, SEGMENT);
     client2.pending.push_back(get_request(b"/again", true));
     drive_both_until(
         &mut net,
-        client2_handle,
-        server_handle,
+        &mut client2_handle,
+        &mut server_handle,
         &mut client2,
         &mut server2,
         |_, s| s.seen.ends == 1,
@@ -800,8 +797,8 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
         .extend(ok_response(b"second connection works", 512, true));
     drive_both_until(
         &mut net,
-        client2_handle,
-        server_handle,
+        &mut client2_handle,
+        &mut server_handle,
         &mut client2,
         &mut server2,
         |c, s| {
@@ -822,41 +819,36 @@ fn keep_alive_gets_post_connection_close_and_second_connection() {
 #[test]
 fn malformed_http1_request_returns_400_and_closes_cleanly() {
     let mut net = NetPair::new(4096);
-    let client_handle = net.client_sockets.add_tcp().unwrap();
-    let server_handle = net.server_sockets.add_tcp().unwrap();
-
-    connect_pair(&mut net, client_handle, server_handle, 40010);
+    let (mut client_handle, mut server_handle) = connect_pair(&mut net, 40010);
 
     let mut server = Endpoint::new(true, SEGMENT);
 
     // HTTP/1.1 request without a required Host header.
     let raw = b"GET / HTTP/1.1\r\n\r\n";
-    assert_eq!(
-        net.client_sockets.tcp_mut().send_slice(client_handle, raw),
-        Ok(raw.len())
-    );
+    let client_stream = client_handle.take().unwrap();
+    assert_eq!(net.client.tcp_mut(&client_stream).send(raw), Ok(raw.len()));
 
     let mut response = Vec::new();
     let mut peer_finished = false;
     let mut client_closed = false;
     for _ in 0..200 {
         let now = net.time();
-        server.step(&mut Sock::of(&mut net.server_sockets, server_handle), now);
+        server.step(&mut Sock::of(&mut net.server, &mut server_handle), now);
         net.poll_network();
 
-        let client_sock = net.client_sockets.tcp_mut();
+        let mut client_sock = net.client.tcp_mut(&client_stream);
         if !peer_finished {
             let mut buf = [0u8; 512];
-            match client_sock.recv_slice(client_handle, &mut buf) {
+            match client_sock.recv(&mut buf) {
                 Ok(n) if n > 0 => response.extend_from_slice(&buf[..n]),
-                Err(RecvError::Finished) => {
+                Err(Error::Finished) => {
                     peer_finished = true;
                 }
                 _ => {}
             }
         }
         if peer_finished && !client_closed {
-            client_sock.close(client_handle).unwrap();
+            client_sock.shutdown().unwrap();
             client_closed = true;
         }
         if peer_finished && server.seen.closed && server.stream.is_closed() {
@@ -877,19 +869,16 @@ fn malformed_http1_request_returns_400_and_closes_cleanly() {
 #[test]
 fn peer_abort_surfaces_failed_event_through_socket_stream() {
     let mut net = NetPair::new(2048);
-    let client_handle = net.client_sockets.add_tcp().unwrap();
-    let server_handle = net.server_sockets.add_tcp().unwrap();
-
-    connect_pair(&mut net, client_handle, server_handle, 40020);
+    let (mut client_handle, mut server_handle) = connect_pair(&mut net, 40020);
 
     let mut stream: Stream = Stream::new(4096, 1024, 4096).expect("valid stream");
 
-    net.client_sockets.tcp_mut().abort(client_handle).unwrap();
+    net.client.abort(client_handle.take().unwrap()).unwrap();
 
     let mut saw_failed = false;
     for _ in 0..64 {
         net.poll_network();
-        let mut sock = Sock::of(&mut net.server_sockets, server_handle);
+        let mut sock = Sock::of(&mut net.server, &mut server_handle);
         let _ = stream.drive(&mut sock, &mut BufAlloc);
         if matches!(stream.give(), Some(ByteEvent::Failed(_))) {
             saw_failed = true;
@@ -902,10 +891,7 @@ fn peer_abort_surfaces_failed_event_through_socket_stream() {
 #[test]
 fn large_body_backpressure_over_small_tcp_buffers_preserves_every_byte() {
     let mut net = NetPair::new(512);
-    let client_handle = net.client_sockets.add_tcp().unwrap();
-    let server_handle = net.server_sockets.add_tcp().unwrap();
-
-    connect_pair(&mut net, client_handle, server_handle, 40030);
+    let (mut client_handle, mut server_handle) = connect_pair(&mut net, 40030);
 
     let mut client = Endpoint::new(false, 256);
     let mut server = Endpoint::new(true, 256);
@@ -914,8 +900,8 @@ fn large_body_backpressure_over_small_tcp_buffers_preserves_every_byte() {
     client.pending.push_back(get_request(b"/big", true));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |_, s| s.seen.ends == 1,
@@ -923,8 +909,8 @@ fn large_body_backpressure_over_small_tcp_buffers_preserves_every_byte() {
     server.pending.extend(ok_response(&payload, 256, true));
     drive_both_until(
         &mut net,
-        client_handle,
-        server_handle,
+        &mut client_handle,
+        &mut server_handle,
         &mut client,
         &mut server,
         |c, s| {

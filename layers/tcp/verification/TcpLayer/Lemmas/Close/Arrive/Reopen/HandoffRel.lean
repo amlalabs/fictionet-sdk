@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffRows
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Cookie.Tag
@@ -44,7 +45,8 @@ theorem handoff_kept (before : Kept (tcpHostForm config.receive_bytes deviceMtu 
       handoffEvents_reports donor listener pair rx more pending⟩, clock.non_decreasing,
       unmatchedIcmpOk_append unmatched (by simp [handoffEvents]),
       hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append pathOk (by simp [handoffEvents, CallsEv.sizeQuiet])⟩ ?_ ?_ ?_ ?_
+      pathAndReceiveOk_append pathOk (by simp [handoffEvents, CallsEv.sizeQuiet])
+        (by simp [handoffEvents, CallsEv.receiveQuiet])⟩ ?_ ?_ ?_ ?_
   · rw [handoffEvents_owed]
     exact owed
   · change [CallsBelow.host (.segment pair.remoteSocket.address pair.localSocket.address (rx.input more))] =

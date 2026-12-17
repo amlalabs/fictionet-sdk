@@ -2,7 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.stream_Tcp_write_send_at
 public import FictionetLayerTcpCounted.ring_wrap
-public import FictionetLayerTcpCounted.user_CallError
+public import FictionetLayerTcpCounted.tcp_error_of
 public import FictionetLayerTcpCounted.user_Conn_send_past_limit
 public import FictionetLayerTcpCounted.user_Conn_send_refusal
 public import CoreProofs.Lemmas.CountedBound

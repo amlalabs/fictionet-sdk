@@ -38,21 +38,8 @@ def stream.Tcp.row_may_recv
   match o with
   | none => ok false
   | some row =>
-    let (s, b) ←
+    let b ←
       match row.incarnation.state with
-      | conn.State.Closed => ok (conn.State.Closed, true)
-      | conn.State.Listen => ok (conn.State.Listen, false)
-      | conn.State.SynSent => ok (conn.State.SynSent, false)
-      | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-      | conn.State.Established => ok (conn.State.Established, false)
-      | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-      | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-      | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-      | conn.State.Closing => ok (conn.State.Closing, false)
-      | conn.State.LastAck => ok (conn.State.LastAck, false)
-      | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-    let b1 ←
-      match s with
       | conn.State.Closed => ok false
       | conn.State.Listen => ok false
       | conn.State.SynSent => ok false
@@ -64,6 +51,6 @@ def stream.Tcp.row_may_recv
       | conn.State.Closing => ok false
       | conn.State.LastAck => ok false
       | conn.State.TimeWait => ok false
-    ok ((¬ b) && (b1 || (row.recv_buffer.len > 0#usize)))
+    ok (b || (row.recv_buffer.len > 0#usize))
 
 end fictionet_layer_tcp

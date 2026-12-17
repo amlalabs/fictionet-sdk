@@ -101,13 +101,16 @@ theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
   have recvLimit := nxtEdge.trans_lt edge
   obtain ⟨-, c3, c4, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, -, -,
     -, -, -, post0, -, hcase, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
       hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv h2cms
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   -- The FIN step: (A) takes the FIN; (B, C) keep `c0`'s receive side, urgent signal and reports.
   have hstep : c6.recv.fin = true ∨
       (c6.recv = c0.recv ∧ c6.recv_cold.urgent_signaled = c0.recv_cold.urgent_signaled ∧
@@ -270,13 +273,16 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
       rw [← hst']; exact h3
     obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, -, -, -, post,
       hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
         edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2 h2recv
-    have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-      rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-      · rw [received]
-      · rw [outside]
+    have hc' : c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes } :=
+      TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
     obtain ⟨hc5s, hcold5, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
         (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -493,13 +499,16 @@ theorem synRecv_go_cold_urgent {M Rw Ow : Type}
   -- (`open_tail_frame`), which keep the send-side cold state.
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, frame, -, -, -, -, -,
     hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 h2recv (fun _ => cms2)
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨hc5s, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [h2recv]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b

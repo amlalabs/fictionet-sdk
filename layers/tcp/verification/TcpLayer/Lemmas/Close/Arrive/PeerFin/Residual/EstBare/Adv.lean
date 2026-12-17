@@ -104,6 +104,7 @@ import TcpLayer.Lemmas.Stream.Closed.PeerFin.ScPinAdv
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.Bare
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: ESTABLISHED bare in-order FIN on an advancing ACK: ProcRowOk -/
 
@@ -660,7 +661,8 @@ theorem peerFin_est_bare_adv_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   obtain ⟨hurgOk, hurgNew, -, -⟩ := TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_urgent
     (bts := bts) hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd
     hbytes hchecks hgo hrun htaken (arv.ce && ecnOn c) [] samp
-  have hmatch' := peerFin_rowMatchesInc_arm (hsc := by
+  have hmatch' := peerFin_rowMatchesInc_arm (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
+      (hsc := by
       -- `stream_closed`: the pinned reaction, with or without the SACK entry
       dsimp only
       have hnsr : c.state ≠ .SynReceived := by rw [hest]; intro h0; cases h0

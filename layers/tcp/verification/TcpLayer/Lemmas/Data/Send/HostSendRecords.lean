@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.User.Helpers.RowClock
 import TcpLayer.Lemmas.Data.Send.HostSendRefused
 import TcpLayer.Lemmas.Data.Send.HostSendTaken
 import TcpLayer.Lemmas.Data.User.Helpers.TcpTopRelSnocHostRefusedWith
@@ -130,7 +131,7 @@ theorem host_send_records
     have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
       hreads hrows hnb hdue now now1 q
       .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
-      ⟨_, hask_send⟩ h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
+      ⟨_, hask_send⟩ (fun asked => nomatch hask_send.symm.trans asked) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' (Or.inl hrows_all)
     exact ⟨.Refused .ConnectionDoesNotExist, s2, _, hhost, hrel', hat', hot',
       cs, hR', hRows', hNB', hDue',
@@ -185,6 +186,9 @@ theorem host_send_records
                   | exact ⟨.remoteSocketUnspecified, trivial⟩
                   | exact ⟨.invalidRemote, trivial⟩
                   | exact ⟨.insufficientResources, trivial⟩
+                  | exact ⟨.connectionReset, trivial⟩
+                  | exact ⟨.connectionRefused, trivial⟩
+                  | exact ⟨.connectionTimedOut, trivial⟩
                   | exact False.elim (by
                       -- `PortInUse` is never returned by `send_data`
                       rcases (herr_spec .PortInUse rfl).2 with h1 | ⟨_, h2, _⟩
@@ -207,7 +211,7 @@ theorem host_send_records
             rw [← hrow'_eq]; exact hrow'_at⟩
         have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
           hreads hrows hnb hdue now now1 q
-          te why [] (tcpNameId nm) hnow1_val hwhy_m ⟨_, hask_send⟩
+          te why [] (tcpNameId nm) hnow1_val hwhy_m ⟨_, hask_send⟩ (fun asked => nomatch hask_send.symm.trans asked)
           h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
           h2_cnt' (Or.inr hrows_cl)
         exact ⟨.Refused te, s2, _, hhost, hrel', hat', hot',
@@ -253,23 +257,23 @@ theorem host_send_records
             last (by rw [hsplit_c]; simp) x hx
           rw [hrel.clock_inv.clock_eq] at h1
           exact Nat.le_trans h1 (latest_le_clock l now)
-        have hnow_mono : row.now.val ≤ row0.now.val := by
-          show row.now.val ≤ now'.val
-          by_cases hgt : now1 > row.now
-          · have : row.now.val < now1.val := hgt; simp [now', hgt]; omega
-          · simp [now', hgt]
+        have hnow_le1 : row.now.val ≤ now1.val := by
+          have before := hrel.clock_inv.row_now_le nm.row row hslot
+          rw [hnow1_val]
+          exact Nat.le_trans before (Nat.le_max_right _ _)
+        obtain ⟨hnow_mono, hnow_le⟩ := row_clock_bounds hnow_le1
         cases res0 with
         | Err e =>
           exact host_send_live_refused now nm count urgent data hrel hreads hrows hnb hdue hnow1_val hhost
             h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
             h2_cnt' h2_other' hslot owned.1 hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
-            hlast_tr hlast_time hnow_mono hres_err e rfl
+            hlast_tr hlast_time hnow_mono hnow_le hres_err e rfl
         | Ok u =>
           cases u
           exact host_send_live_taken now nm count urgent data hrel hreads hrows hnb hdue hnow1_val hhost
             h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
             h2_cnt' h2_other' hslot owned hcl hsd0 hrow'_at hrec_id hmatch0 hgen_pos hsplit_c
-            hlast_tr hlast_time hnow_mono hwrit hrow_s hres_ok rfl
+            hlast_tr hlast_time hnow_mono hnow_le hwrit hrow_s hres_ok rfl
     · -- Stale name -> `.Refused .ConnectionDoesNotExist`, row untouched!
       have ⟨hans, hrow'_same⟩ := hgen_ne owned
       subst hans
@@ -282,7 +286,7 @@ theorem host_send_records
       have ⟨hrel', hat', hot', hR', hRows', hNB', hDue'⟩ := tcpTopRel_snoc_hostRefused_with hrel
         hreads hrows hnb hdue now now1 q
         .ConnectionDoesNotExist .connectionDoesNotExist [] (tcpNameId nm) hnow1_val trivial
-        ⟨_, hask_send⟩ h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
+        ⟨_, hask_send⟩ (fun asked => nomatch hask_send.symm.trans asked) h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
         h2_cnt' (Or.inl hrows_all)
       exact ⟨.Refused .ConnectionDoesNotExist, s2, _, hhost, hrel', hat', hot',
         cs, hR', hRows', hNB', hDue',

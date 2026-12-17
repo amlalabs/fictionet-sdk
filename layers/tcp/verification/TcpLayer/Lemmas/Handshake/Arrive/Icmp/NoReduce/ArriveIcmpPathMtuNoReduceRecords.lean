@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.NoReduce.ArriveIcmpPathMtuNoReduceRecords.Due
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
@@ -364,7 +365,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       by rw [hrep_eq]; exact hKept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1 (by simp [es, ev1]),
       hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hKept.allowed.2.2.2.2.2.2 (by simp [es, ev1, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
+      pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (by simp [es, ev1, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hKept.below, tookBelow_append, List.nil_append]
       simp [r, tcpHostForm, HostCalls.form, es, ev1, x1, xs, ie, CallsEv.below, HostEv.below,
         Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading]
@@ -881,9 +882,14 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
   have hStep : RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
     refine ⟨cs', hreads', hRows', hNb', hDue', fun hrec => ?_⟩
-    intro j rj hsj
+    refine .of ?_ ?_ <;> intro j rj hsj
+    rotate_left
+    · rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
+      · exact .of_open (by exact hne_cl)
+      · simp only [cs', hslot_ne_nm j rj hja hsj, ↓reduceIte]
+        exact hrec.ends j rj hsj
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
-    · have old := hrec at_ row hslot
+    · have old := hrec.records at_ row hslot
       rw [hcs_nm] at old
       simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte]
       have hpath'_inc' : RowPathCong deviceMtu row' inc' := by
@@ -911,7 +917,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         (old.retry.of_silent_one_idle rfl rfl rfl rfl hmss id rfl hinc'_ent rfl)
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
-      exact hrec j rj hsj
+      exact hrec.records j rj hsj
   exact arriveOblRecords_of_done harr hRel' hStep hAt hOT
 
 #print axioms arrive_icmp_path_mtu_no_reduce_records

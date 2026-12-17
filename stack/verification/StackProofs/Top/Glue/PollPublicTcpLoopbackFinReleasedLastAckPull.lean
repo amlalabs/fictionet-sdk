@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedThirdReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinLastAckReached
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinNormalPull
@@ -53,22 +54,6 @@ structure LoopbackReleasedLastAckPull
     iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem fourth.ifcAfter received =
       ok (true, fourth.ifcAfter,
         loopbackNormalReportPulledSockets received closed (loopbackPureAckSentRow receiver) extra)
-
-private theorem final_fin_ack_lift (base next : U64) (wire : U32)
-    (bound : base.val < 2 ^ 62) (step : next.val = base.val + 1)
-    (encoded : seq.wire next = ok wire) : seq.lift_seq base wire = ok next := by
-  obtain ⟨value, run, read⟩ :=
-    TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec base wire bound)
-  rw [run]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  rw [read]
-  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-  rw [TcpEffect.wire_val encoded, step]
-  have distance : ((base.val + 1) % 4294967296 + 4294967296 - base.val % 4294967296) %
-      4294967296 = 1 := by omega
-  rw [distance]
-  simp
 
 /-- Consume the exact ACK emitted by the fourth actual close poll and pull the
 resulting Normal report while retaining the same released socket table. -/
@@ -136,7 +121,7 @@ theorem LoopbackReleasedFirstAck.takeLastAckAndPull
   have posEq : pos = third.sent.incarnation.recv.next := UScalar.eq_of_val_eq
     (posVal.trans (TcpLayerTopDataGeneralPredicted.lifted_self _ _ seqSpace sequence))
   have seqLift := readSeq.trans (congrArg ok posEq)
-  have ackLift := final_fin_ack_lift third.sent.incarnation.send.una third.sent.incarnation.send.max
+  have ackLift := loopback_lift_next third.sent.incarnation.send.una third.sent.incarnation.send.max
     fourth.acknowledgment (by
       have step := last.advancing.unitFlight
       have bound := last.advancing.maxBound
@@ -178,7 +163,7 @@ theorem LoopbackReleasedFirstAck.takeLastAckAndPull
   have udpErr := (congrArg (fun u => u.udp.send_error) udpEq).trans echo.finalUdpErr
   have udpCount := (congrArg (fun u => u.count) udpEq).trans echo.finalUdpCount
   have pulled := bare_ip_loopback_tcp_last_ack_pull fourth closed flows (loopbackServerLeavingEntry released.entry)
-    entryAt rfl fourth.hostClock report clientReports spareReports udpErr udpCount native
+    entryAt fourth.hostClock report clientReports spareReports udpErr udpCount native
   have reset := frame.reset.trans last.reset
   have noOwes : closed.owes = false := by rw [frame.owes, last.reset]; rfl
   have wake : 0#u64 < closed.incarnation.timers.wake := by

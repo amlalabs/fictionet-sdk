@@ -102,6 +102,17 @@ theorem receiveDataOk_same (a a' : Agreed) {tr : List (Entry Message)}
   simpa only [rcvdData_same a a' h1, peerOctets_same a a' h1, acceptedBytes_same a a' h1]
     using this
 
+/-- How a connection ended reads the agreed values only through the log. -/
+theorem endsWith_same (a a' : Agreed) {p : List Event} (h : Same a a' p) (e : CallError) :
+    endsWith a p e = endsWith a' p e := by
+  have agree : ∀ pe ∈ withPrefix p, sndState a pe.1 = sndState a' pe.1 := fun pe hm =>
+    sndState_agreed_same a a' _ (same_mem_withPrefix h hm).1
+  unfold endsWith
+  rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
+  constructor <;> rintro ⟨pe, hm, found⟩ <;> refine ⟨pe, hm, ?_⟩
+  · rwa [← agree pe hm]
+  · rwa [agree pe hm]
+
 theorem refusedOk_same (net : Network) (a a' : Agreed) {tr : List (Entry Message)}
     (reopened : Bool) (h : Same a a' (proj tr)) (hR : RefusedOk net a tr reopened) :
     RefusedOk net a' tr reopened := by
@@ -110,8 +121,8 @@ theorem refusedOk_same (net : Network) (a a' : Agreed) {tr : List (Entry Message
   obtain ⟨q, e⟩ := pe
   have h1 := (same_mem_prefixes h hm).1
   have := hR (q, e) hm
-  simpa only [connectionLive_same a a' h1, peerFinSeq_same a a' h1, rcvdData_same a a' h1]
-    using this
+  simpa only [EndReportOk, NothingLeft, allReceived, endsWith_same a a' h1,
+    connectionLive_same a a' h1, peerFinSeq_same a a' h1, rcvdData_same a a' h1] using this
 
 theorem synRequiresOpenOk_same (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
     (h : Same a a' (proj tr)) (hR : SynRequiresOpenOk a tr reopened) :

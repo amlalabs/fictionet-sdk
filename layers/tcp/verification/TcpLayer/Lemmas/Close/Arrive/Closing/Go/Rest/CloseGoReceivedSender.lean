@@ -216,8 +216,8 @@ theorem crossingOptionsSettled_mono_rx (a : Agreed) (p : List Event) (x : Rx)
 /-- **`crossing_offers` of the processed CLOSING or LAST-ACK row.** -/
 theorem close_go_crossing_offers (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {sg : arrive.Seg}
-    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (k : CloseGoKeep c c' sg) (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
+    {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {s : Segment}
+    (k : CloseGoKeep c c' sg s) (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hno_syn : x.seg.header.flags.syn = false) (hes : ∀ e ∈ es, ReactEntry e) :
     Fld.crossing_offers.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
@@ -485,11 +485,11 @@ structure CloseGoOpenFields (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawfu
 /-- The row parts a CLOSING or LAST-ACK ACK arrival may change (`close_go_rowMatchesInc`):
 every part but those `CloseGoKeep` keeps. -/
 def closeGoChanged : List TcpLayerTopFrame.Part :=
-  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend]
+  [.state, .bound, .reopenFromTw, .offerTs, .ecnEnabled, .ecnState, .sendUna, .sendNext, .sendWindow, .sendWl, .sendMaxWindow, .sendBuffer, .recvColdTs, .sendColdTs, .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed, .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard, .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn, .crossing, .resend, .recvColdInvalidAck]
 
 /-- The groups of log observers a CLOSING or LAST-ACK ACK arrival keeps: the record
 names and the bytes sent (an arrival and its reactions send nothing). -/
-def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .settingsRead, .invalidAckAt]
+def closeGoKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .settingsRead]
 
 end Assemble
 

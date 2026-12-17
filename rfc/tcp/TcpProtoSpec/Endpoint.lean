@@ -17,6 +17,7 @@ import TcpProtoSpec.Endpoint.CongestionRecords
 import TcpProtoSpec.Endpoint.RecoveryBounds
 import TcpProtoSpec.Endpoint.Ecn
 import TcpProtoSpec.Endpoint.ApplicationReports
+import TcpProtoSpec.Endpoint.ReceiveAfterEnd
 import TcpProtoSpec.Endpoint.ApplicationCalls
 import TcpProtoSpec.Endpoint.ReceiveData
 import TcpProtoSpec.Endpoint.AbortAndOpen
@@ -87,6 +88,7 @@ after it answers the segment (`lastTrigger`).
 | 9293 §3.9.1.2 (MUST-61) | PSH on the last buffered segment | `PushOk` |
 | 9293 §§3.9.1.2, 3.10.2 | SEND's octets are sent, first come first served; no SEND after CLOSE | `SendDataOk`, `SendAfterCloseOk` |
 | 9293 §§3.9.1.3, 3.10, 3.10.3, 3.10.7.4; 2018 §8 | RECEIVE returns the peer's octets in sequence order, each the one taken while new | `ReceiveDataOk`, `peerOctets` |
+| 9293 §§3.6, 3.6.1 (MUST-12) | Octets acknowledged stay readable after the end; then how the connection ended | `UserCallsStateOk`, `RefusedOk`, `heldAfterEnd`, `EndReportOk`, `NothingLeft` |
 | 9293 §§3.9.1.4, 3.10.4 | CLOSE: the FIN after all SENDs, and it is sent | `FinAfterCloseOk`, `EndpointFinished` |
 | 9293 §3.10.4 | CLOSE in LISTEN or SYN-SENT deletes the connection; queued SENDs get "error: closing" | `CloseCallOk` |
 | 9293 §§3.9.1.1 (MUST-46), 3.10.1 to 3.10.6 | When a call is answered with an error and not serviced | `RefusedOk`, `OpenOk` |

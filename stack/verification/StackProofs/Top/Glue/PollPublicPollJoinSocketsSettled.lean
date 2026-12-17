@@ -13,15 +13,6 @@ namespace StackGlue.Poll
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
 variable {mem : fictionet_layer_tcp.memory.Memory TM B G C O} {laws : TcpLayerTopInv.TcpStorageLaws mem} {mtu : U32}
 
-theorem TcpHostRan.trans {a b c : fictionet_layer_tcp.Tcp TM B G C O}
-    {first next : List (TcpSettleCall × TcpSettleAnswer)} (ab : TcpHostRan mem laws mtu a first b)
-    (bc : TcpHostRan mem laws mtu b next c) : TcpHostRan mem laws mtu a (first ++ next) c := by
-  induction ab with
-  | nil => exact bc
-  | call admitted ran _ ih => exact .call admitted ran (ih bc)
-  | rows same _ ih => exact .rows same (ih bc)
-  | room held _ ih => exact .room held (ih bc)
-
 /-- Each pull of a report is a host call. -/
 theorem TcpPullSteps.hostRan {now : U64} {a b : fictionet_layer_tcp.Tcp TM B G C O} {reports}
     (steps : TcpPullSteps mem now a reports b) : ∃ calls, TcpHostRan mem laws mtu a calls b := by

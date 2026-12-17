@@ -207,7 +207,7 @@ theorem seated_open
     mem.coreconvertAsMutSelf_RunsSliceRunInst
     (by rw [c5recvI]; exact hedge) (by rw [c5recvI]; exact rfin) (by rw [c5recvI]; exact nxtLim) text
   have c'fin : c'.incarnation.recv.fin = false := by
-    rcases final with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact c6fin
+    rw [TcpLayerTopHandshakeSynRecvGoTail.final_row final]; exact c6fin
   have established : c'.incarnation.state = .Established := by
     by_contra notEst
     by_cases cw' : c'.state = .CloseWait

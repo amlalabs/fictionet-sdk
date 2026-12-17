@@ -55,6 +55,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Data.General.Go.Adv.Row.AckAllowanceSyncReact
 
 /-! # The same-ACK slice with its open fields named (`TcpLayerTopDataGeneralGoSameAck`)
 
@@ -475,12 +476,8 @@ theorem go_slice_unack {B E : Type}
         (fin0_any hseg hfin (go_tail_recv htail htailZ))
         hbytes hgeometry hc6
     have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
-    obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-      have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-      cases hin : rxInWin c arv.segment
-      · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
-      · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-        exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
+    have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+    obtain ⟨ao, at_, ow, rfl⟩ := go_tail_any_row htail htailZ hcl6
     show c6.recv.unacknowledged.val ≤ _
     rw [← h5recv]
     exact unack kept
@@ -501,11 +498,7 @@ theorem go_slice_unack {B E : Type}
     have hcl : c6.state ≠ .Closed := by
       have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
       exact (h6st.takesText hest).ne_closed
-    obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-      cases hin : rxInWin c arv.segment
-      · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl)⟩
-      · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl
-        exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
+    obtain ⟨ao, at_, ow, rfl⟩ := go_tail_any_row htail htailZ hcl
     have h6st : c6.state = c5.state := hst'.trans h52.symm
     have noKept : ¬ TcpLayerArrive.KeptFin c5 := by
       change ¬ (c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧ c5.recv_cold.early_fin.val < c5.recv.edge.val)
@@ -556,22 +549,14 @@ theorem same_ack_ack_allowance_sync {Bf Rn : Type}
     (hnss : c.state ≠ .SynSent)
     (hproto : inc'.proto = inc.proto ++ [.received x]) (hagreed : inc'.agreed = inc.agreed)
     (hact : x.d.action = .process)
-    (hunack : c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1) :
-    TcpLayerTopFrame.Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm' c' inc' := by
-  dsimp only [TcpLayerTopFrame.Fld.holds]
-  intro _ _
-  obtain ⟨old1, old2, -⟩ := hm.ack_allowance_sync hft hnss
-  rw [hproto, hagreed, (TcpLayerTopDataProcBurstObs.ackAllowance_and_keepAlives_snoc_received
-    inc.agreed inc.proto x hact).1]
-  cases hz : (ackAllowance inc.agreed inc.proto).2
-  · rw [hz] at old2
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨by omega, (fun h => by simp at h), (fun _ => Or.inl (by omega))⟩
-  · have zero := old2 hz
-    simp only [↓reduceIte]
-    have zv : (0#u8).val = 0 := rfl
-    rw [zero, zv] at hunack
-    exact ⟨hunack, (fun h => by simp at h), (fun _ => Or.inl (by omega))⟩
+    (hunack : c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1)
+    (withheld : x.replyWithheld = true → TcpLayerGoReply.BareKept c c' ∧
+      ((owedReplies inc.agreed inc.proto).any Reply.isAck = true →
+        (owedReplies inc.agreed (inc.proto ++ [.received x])).any Reply.isAck = true)) :
+    TcpLayerTopFrame.Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm' c' inc' :=
+  TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react (ws := []) hm.butKarn hft hnss
+    (fun _ h => by cases h) (by rw [hproto, List.append_nil]) hagreed hact hunack
+    (by rw [List.append_nil]; exact withheld)
 
 #print axioms same_ack_ack_allowance_sync
 

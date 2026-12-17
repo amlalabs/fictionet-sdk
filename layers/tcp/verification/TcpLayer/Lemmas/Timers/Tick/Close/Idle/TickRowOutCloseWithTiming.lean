@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -47,6 +48,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopTimersTickCloseRecords
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTickRowForTake
@@ -136,7 +138,7 @@ theorem tick_row_idle_rel_with_timing
       RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       DueInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      ClosedRecords laws (raiseFlags row1 { s with rows := back (some row1) }) at_ row cs cs' ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
   have hft : HasFourTuple row.state := by
@@ -212,8 +214,9 @@ theorem tick_row_idle_rel_with_timing
     hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
     (by rw [hrow]) hcr (by rw [hrow]) (by rw [hrow]) (by rw [hrow])
     (by rw [hrow]) (by rw [hrow]) (by rw [hrow]) (by rw [hrow]; simp) hcause (fun _ impossible => by cases impossible)
+    ⟨by rw [hrow], by rw [hrow], by rw [hrow], Or.inl ⟨by rw [hrow], rfl⟩⟩
     (fun _ hold _ _ => by
-      refine slotInv_after_discard (now := now) (reports := { row.reports with
+      refine slotInv_after_discard (now := now) (ended := some .ConnectionTimedOut) (reports := { row.reports with
         close := if row.send.una.val < row.send.max.val then .UserTimeout else .Aborted,
         pending := true }) row.reset hold hft ?_ hclk
       rw [hrow, ← hrs0, conn.ReopenState.NONE_eq]
@@ -313,7 +316,7 @@ theorem tick_row_orphan_rel_with_timing
         RowsInv mem laws config key cookieKey deviceMtu next cs' (l ++ events) ∧
         NotBeforeInv deviceMtu mem laws next cs' (l ++ events) ∧
         DueInv deviceMtu mem laws next cs' (l ++ events) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        ClosedRecords laws next at_ row cs cs' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events now.val now.val := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore slot
   obtain ⟨_, state, deadline⟩ := TcpEffect.isFinWait2Due_iff.mp due
@@ -338,7 +341,7 @@ theorem tick_row_orphan_rel_with_timing
     have impossible := state.symm.trans tw.1
     cases impossible
   have deleted := discards ⟨wake, notTw, due⟩
-  rw [TcpEffect.discard_and_close_eq, TcpLayerTopCloseSpec.close_row_spec] at deleted
+  rw [TcpEffect.flush_and_close_eq, TcpLayerTopCloseSpec.close_row_spec] at deleted
   have rowEq := (ok_inj deleted).symm
   unfold TcpLayerTopCloseSpec.closedRow TcpEffect.discardedRow at rowEq
   have stateOut : out.state = .Closed := by rw [rowEq]
@@ -350,7 +353,9 @@ theorem tick_row_orphan_rel_with_timing
   refine ⟨stateOut, tick_close_rel_of_entries (notHandOff := by decide) (cause := .orphanExpired) rel reads rows notBefore
     dueBefore clock slot mutableRead live (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
     (by rw [rowEq]) stateOut ?_ rfl ?_ pending (fun incompatible => by cases incompatible)
-    (fun _ incompatible => by cases incompatible) ?_ ?_⟩
+    (fun _ incompatible => by cases incompatible)
+    ⟨by rw [rowEq], by rw [rowEq], by rw [rowEq], Or.inr (Or.inl ⟨by rw [rowEq], by decide, by decide⟩)⟩
+    ?_ ?_⟩
   · intro e event
     simp only [orphanCloseEntries, List.mem_cons, List.not_mem_nil, or_false] at event
     rcases event with rfl | rfl
@@ -368,7 +373,7 @@ theorem tick_row_orphan_rel_with_timing
         simpa [same] using belongs r
       · simp [nameEq]
   · intro _ held _ _
-    refine slotInv_after_discard (now := now) (reports := row.reports) row.reset held live rowEq ?_
+    refine slotInv_after_discard (now := now) (ended := row.incarnation.ended) (reports := row.reports) row.reset held live rowEq ?_
     rw [rowEq]
     exact bumped_le clock (rel.clock_inv.row_now_le at_ row slot)
   · intro inc net _ last matched _ trace times
@@ -422,7 +427,7 @@ theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws (s') cs' (l ++ es) ∧
         DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        ClosedRecords laws (s') at_ row cs cs' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue hRows oldNotBefore oldDue slot
   have live : HasFourTuple row.state := by
@@ -468,7 +473,7 @@ theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
         DueInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        ClosedRecords laws (raiseFlags row1 { s with rows := back (some row1) }) at_ row cs cs' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
     dsimp only [TickCloseAt] at closes
     rcases closes with tw | ⟨orphan, history⟩ | ⟨wake, notTw, noOrphan, timeout | exhausted⟩

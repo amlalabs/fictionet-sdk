@@ -177,7 +177,8 @@ theorem icmpPathMtuOk_snoc_of_outside_flight {M : Type} {cfg : LocalConfig} {a :
   · simp
   · simp [IcmpError.pathMtuFeedback, outside, guard, Option.bind]
 
-/-- The native aborted SYN-SENT row with its buffers and flight table cleared. -/
+/-- The native aborted SYN-SENT row with its send queues and flight table
+cleared; the octets received in order stay. -/
 def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     (reopen : conn.ReopenState) : conn.Conn B E :=
   { row with
@@ -191,7 +192,7 @@ def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     incarnation.send := { row.send with fin := .None }
     incarnation.retrans.first_handoff := .None
     send_buffer := { row.send_buffer with start := 0#usize, len := 0#usize }
-    recv_buffer := { row.recv_buffer with start := 0#usize, len := 0#usize }
+    incarnation.ended := some .ConnectionRefused
     early := { row.early with len := 0#usize, dropped := 0#u64 }
     incarnation.keep_alive_at := seq.FAR
     incarnation.user_timeout_at := seq.FAR
@@ -199,8 +200,8 @@ def synSentAbortedRow {B E : Type} (row : conn.Conn B E)
     flight := TcpEffect.flightCleared row.flight
     reopen := reopen }
 
-/-- A hard ICMP error on a row that does not return to LISTEN clears the row and its
-buffers, then refreshes the cold mask. Reports already recorded by the ICMP step survive. -/
+/-- A hard ICMP error on a row that does not return to LISTEN closes the row and
+clears its send queues, then refreshes the cold mask. Reports already recorded by the ICMP step survive. -/
 theorem hard_icmp_close_active_exact {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -212,18 +213,17 @@ theorem hard_icmp_close_active_exact {B E : Type}
       ColdMaskSound { synSentAbortedRow row rs with incarnation.cold_mask := mask } ∧
       (mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   obtain ⟨rs, closed, _, close, shape, deferred, _, fromTw, _⟩ :=
-    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM row
+    TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM (TcpLayerHardIcmpClose.refusedRow row)
   let cleared := { closed with
     send_buffer := { closed.send_buffer with start := 0#usize, len := 0#usize },
-    recv_buffer := { closed.recv_buffer with start := 0#usize, len := 0#usize },
     early := { closed.early with len := 0#usize, dropped := 0#u64 } }
   obtain ⟨mask, refresh, kept⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM cleared
   have sound := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_sound bR bM eR eM cleared mask refresh
   have frame : cleared = synSentAbortedRow row rs := by
-    simp only [cleared, shape, synSentAbortedRow, reset]
+    simp only [cleared, shape, synSentAbortedRow, TcpLayerHardIcmpClose.refusedRow, reset]
   have run := (TcpLayerHardIcmpClose.hard_icmp_close_effect bR bM eR eM row _).mpr
     (.close ((TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM row).trans (congrArg ok stays))
-      close (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
+      close (TcpEffect.ring_clear_eq _ _ _)
       (TcpEffect.runs_clear_eq _ _ _) refresh)
   exact ⟨rs, mask, fromTw, by rw [← frame]; exact run, by rw [← frame]; exact sound,
     kept.trans deferred⟩

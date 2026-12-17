@@ -19,30 +19,36 @@ structure LoopbackInactiveCloseReports (row : LoopbackTcpRow) : Prop where
   r1 : row.reports.r1 = false
   abandoned : row.reports.abandoned = 0#u64
 
-private theorem released_server_cold_sound (receiver : LoopbackTcpRow)
+/-- The close clears the initial-window bit and leaves the two bits that mark rare state. -/
+theorem loopback_server_close_cold_sound (receiver : LoopbackTcpRow)
     (state : receiver.incarnation.state = .CloseWait) (cold : ColdMaskSound receiver) :
-    ColdMaskSound (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) := by
-  let released := loopbackServerReleasedRow (loopbackPureAckSentRow receiver)
-  have tx : coldTx released = coldTx receiver := by
+    ColdMaskSound (loopbackServerCloseRow receiver) := by
+  let queued := loopbackServerCloseRow receiver
+  have tx : coldTx queued = coldTx receiver := by
     unfold coldTx conn.Conn.tos conn.Conn.hop_limit conn.Conn.ecn conn.Conn.agreed conn.Conn.send_cold
       conn.Conn.congestion conn.Conn.state conn.Conn.send
-    dsimp only [released, loopbackServerReleasedRow, loopbackServerCloseRow, loopbackPureAckSentRow]
+    dsimp only [queued, loopbackServerCloseRow]
     rw [state]
     rfl
-  have rx : coldRx released = coldRx receiver := rfl
+  have rx : coldRx queued = coldRx receiver := rfl
   have mask (bits : Nat) (keep : (~~~conn.COLD_IW : U8).val &&& bits = bits) :
-      released.incarnation.cold_mask.val &&& bits = receiver.incarnation.cold_mask.val &&& bits := by
+      queued.incarnation.cold_mask.val &&& bits = receiver.incarnation.cold_mask.val &&& bits := by
     change (receiver.incarnation.cold_mask &&& ~~~conn.COLD_IW).val &&& bits = _
     rw [UScalar.val_and, Nat.and_assoc, keep]
   constructor
   · intro active
-    change released.incarnation.cold_mask.val &&& conn.COLD_TX.val ≠ 0
+    change queued.incarnation.cold_mask.val &&& conn.COLD_TX.val ≠ 0
     rw [mask conn.COLD_TX.val (by rw [conn.COLD_IW_eq, conn.COLD_TX_val]; decide)]
     exact cold.1 (tx ▸ active)
   · intro active
-    change released.incarnation.cold_mask.val &&& conn.COLD_RX.val ≠ 0
+    change queued.incarnation.cold_mask.val &&& conn.COLD_RX.val ≠ 0
     rw [mask conn.COLD_RX.val (by rw [conn.COLD_IW_eq, conn.COLD_RX_val]; decide)]
     exact cold.2 (rx ▸ active)
+
+private theorem released_server_cold_sound (receiver : LoopbackTcpRow)
+    (state : receiver.incarnation.state = .CloseWait) (cold : ColdMaskSound receiver) :
+    ColdMaskSound (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) :=
+  loopback_server_close_cold_sound (loopbackPureAckSentRow receiver) state cold
 
 /-- The released queued server preserves the actual server's drained ring,
 flight, SACK, congestion, RTT and prediction fields through peer FIN input. -/

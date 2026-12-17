@@ -158,7 +158,7 @@ trait Subject {
 #[derive(Default)]
 pub(crate) struct Port {
     pub(crate) rx: VecDeque<Vec<u8>>,
-    tx: Vec<Vec<u8>>,
+    pub(crate) tx: Vec<Vec<u8>>,
     frame: Vec<u8>,
 }
 
@@ -193,18 +193,19 @@ struct Ours {
 }
 
 /// `a` as Fictionet writes it.
-const fn of(a: IpAddr) -> IpAddress {
+pub(crate) const fn of(a: IpAddr) -> IpAddress {
     match a {
         IpAddr::V4(a) => IpAddress::Ipv4(a),
         IpAddr::V6(a) => IpAddress::Ipv6(a),
     }
 }
 
-/// Fictionet at `address`, past its duplicate address test: the network,
-/// its port, with no frame in it, and the time in milliseconds.
-pub(crate) fn network(address: IpAddr) -> Result<(OwnedNet, Port, i64), Error> {
+/// Fictionet at `address` with the hardware address `mac`, past its
+/// duplicate address test: the network, its port, with no frame in it, and
+/// the time in milliseconds.
+pub(crate) fn network(mac: [u8; 6], address: IpAddr) -> Result<(OwnedNet, Port, i64), Error> {
     let config = Config::new(
-        HardwareAddress::Ethernet(EthernetAddress(GUEST_MAC)),
+        HardwareAddress::Ethernet(EthernetAddress(mac)),
         IsnKey::new([1; 32]),
         PortSource::new([2; 32]),
         LinkSources {
@@ -214,12 +215,9 @@ pub(crate) fn network(address: IpAddr) -> Result<(OwnedNet, Port, i64), Error> {
     )
     .udp_ports(UdpPortSource::new([5; 32]));
     let mut port = Port::default();
-    let mut net = Net::new(
-        config,
-        Limits::new().udp(2, 4, 2048),
-        &mut port,
-        Moment::ZERO,
-    )?;
+    let mut net = Net::builder(config)
+        .limits(Limits::new().tcp(2, 4096, 4096).udp(2, 4, 2048))
+        .build(&mut port, Moment::ZERO)?;
     let own = IpCidr::new(of(address), 24)?;
     net.iface_mut().update_ip_addrs(|a| {
         let _ = a.push(own);
@@ -235,13 +233,13 @@ pub(crate) fn network(address: IpAddr) -> Result<(OwnedNet, Port, i64), Error> {
 
 impl Ours {
     fn new(case: &Case) -> Result<Self, Error> {
-        let (mut net, port, now_ms) = network(case.subject())?;
+        let (mut net, port, now_ms) = network(GUEST_MAC, case.subject())?;
         let to = IpEndpoint::new(of(case.neighbor), HARNESS_PORT);
         let first = net.bind_udp(case.port)?;
-        net.udp(&first).send_to(b"old", to)?;
+        net.udp_mut(&first).send_to(b"old", to)?;
         net.close(first)?;
         let second = net.bind_udp(case.port)?;
-        net.udp(&second).send_to(b"new", to)?;
+        net.udp_mut(&second).send_to(b"new", to)?;
         Ok(Self {
             net,
             port,
@@ -266,7 +264,7 @@ impl Subject for Ours {
     }
 
     fn told(&mut self) -> Result<Told, String> {
-        let mut udp = self.net.udp(&self.second);
+        let mut udp = self.net.udp_mut(&self.second);
         let error = udp.take_error().map_err(|e| e.to_string())?;
         let mut datagrams = 0;
         while udp.recv_from(&mut [0; 16]).is_ok() {

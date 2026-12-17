@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.cookie_CookieCodec_encode
 import TcpLayer.Effect.Cookie.Constants
 import Endpoints
+import RfcFormTcpCookieTag
 
 /-! # `CookieCodec::encode`, the one place proofs read it
 
@@ -11,7 +12,9 @@ epoch, all big-endian, then the bucket as one octet), shifted left by the two
 MSS bits with the bucket in them (`tokenOf`).
 
 `encode_eq` states the call against the translated `fold_key` and `siphash24`
-only. It is the only proof that unfolds `cookie.CookieCodec.encode`.
+only. It is the only proof that unfolds `cookie.CookieCodec.encode`. The
+message and its octets (`addressOctets`, `messageOf`, `messageSlice`) are in
+`RfcFormTcpCookieTag`, the reading of the cookie tag statements name.
 
 Note for unit S2: linking `encode` to the spec's `tcpCookieTag` is S2's. It
 reads `encode_eq`: the spec's tag is `siphash24` of `messageOf`, and the
@@ -23,33 +26,6 @@ open fictionet_layer_tcp
 set_option autoImplicit false
 
 namespace TcpEffect.Cookie
-
-/-- Both addresses of a pair, big-endian: 4 octets each on IPv4, 16 on IPv6,
-in the order `ends.network` holds them. -/
-def addressOctets : fictionet_proto_tcp.segment.Network → List U8
-  | .V4 a b => (core.num.U32.to_be_bytes a).val ++ (core.num.U32.to_be_bytes b).val
-  | .V6 a b => (core.num.U128.to_be_bytes a).val ++ (core.num.U128.to_be_bytes b).val
-
-/-- The octets `encode` hashes. -/
-def messageOf (ends : conn.Ends) (peerIsn : U32) (epoch : U64) (bucket : U32) : List U8 :=
-  addressOctets ends.network ++ (core.num.U16.to_be_bytes ends.local_port).val ++
-    (core.num.U16.to_be_bytes ends.remote_port).val ++ (core.num.U32.to_be_bytes peerIsn).val ++
-    (core.num.U64.to_be_bytes epoch).val ++ [UScalar.cast .U8 bucket]
-
-theorem messageOf_length (ends : conn.Ends) (peerIsn : U32) (epoch : U64) (bucket : U32) :
-    (messageOf ends peerIsn epoch bucket).length =
-      match ends.network with | .V4 _ _ => 25 | .V6 _ _ => 49 := by
-  unfold messageOf addressOctets
-  cases ends.network <;> simp
-
-/-- `messageOf` as the slice `siphash24` reads. -/
-def messageSlice (ends : conn.Ends) (peerIsn : U32) (epoch : U64) (bucket : U32) : Slice U8 :=
-  Slice.from (messageOf ends peerIsn epoch bucket) (by
-    rw [messageOf_length]; cases ends.network <;> scalar_tac)
-
-theorem messageSlice_val (ends : conn.Ends) (peerIsn : U32) (epoch : U64) (bucket : U32) :
-    (messageSlice ends peerIsn epoch bucket).val = messageOf ends peerIsn epoch bucket := by
-  simp [messageSlice]
 
 /-- The token of a SipHash value and a bucket: the value's low 32 bits shifted
 left by two, the bucket in the low two bits. -/

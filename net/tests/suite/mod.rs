@@ -20,6 +20,7 @@ mod stack_stress;
 mod support;
 mod tcp_close;
 mod tcp_endpoint_boundaries;
+mod tcp_read_after_end;
 mod typed_set;
 mod udp_close;
 mod udp_path_mtu;
@@ -27,21 +28,24 @@ mod udp_refused;
 mod udp_services;
 mod udp_smoltcp;
 mod v6;
+mod v6_small_link;
 
-/// Interface settings with `hardware` and every entropy source seeded from
-/// the test number `seed` and its place, so a run repeats.
-pub fn config_of(
+/// Network settings with `hardware` and every entropy source seeded from
+/// the test number `seed` and its place, and UDP ports
+/// drawn from `[udp; 32]`, so a run repeats.
+pub fn net_config_of(
     hardware: fictionet_net::wire::HardwareAddress,
     seed: u64,
-) -> fictionet_net::iface::Config {
-    use fictionet_core::{DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+    udp: u8,
+) -> fictionet_net::Config {
+    use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
     use fictionet_net::iface::LinkSources;
     let of = |place: u8| {
         let mut bytes = [place; 32];
         bytes[..8].copy_from_slice(&seed.to_le_bytes());
         bytes
     };
-    fictionet_net::iface::Config::new(
+    fictionet_net::Config::new(
         hardware,
         IsnKey::new(of(1)),
         PortSource::new(of(2)),
@@ -49,7 +53,6 @@ pub fn config_of(
             nd: NdSource::new(of(3)),
             dad: DadSource::new(of(6)),
         },
-        DhcpSource::new(of(4)),
-        DnsSource::new(of(5)),
     )
+    .udp_ports(UdpPortSource::new([udp; 32]))
 }

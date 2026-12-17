@@ -92,7 +92,12 @@ theorem seated_recordsStep
   refine ⟨_, hreads', hrows', TcpLayerCookieHost2.notBeforeInv_congr agree hNB',
     TcpLayerCookieHost2.dueInv_congr agree hDue', fun hold => ?_⟩
   refine TcpLayerTopRowsInvPlusArrive.recordsInv_step_named hold hrows hs2_cnt hs2_ne
-    (fun n hn hin' => by simp [TcpLayerCookieHost2.seatedLogs, hn, hin']) hslot hs2_at (fun _ => ?_)
+    (fun n hn hin' => by simp [TcpLayerCookieHost2.seatedLogs, hn, hin'])
+    (fun n hn => by
+      by_cases named : n ∈ names (toHostLog l)
+      · exact .inl (by simp [TcpLayerCookieHost2.seatedLogs, hn, named])
+      · exact .inr (by simp [TcpLayerCookieHost2.seatedLogs, hn, named]))
+    hslot hs2_at (fun _ => ?_) (fun _ => .of_four (by rw [hest]; trivial))
   rw [TcpLayerCookieInv.recordId_eq hr'_gen]
   simp only [TcpLayerCookieHost2.seatedLogs, ↓reduceIte]
   exact LastRecords.snoc hrecords (fun _ finWait2 => by rw [hest] at finWait2; cases finWait2) hretry

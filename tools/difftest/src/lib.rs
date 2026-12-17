@@ -46,6 +46,7 @@ pub mod scenarios;
 pub mod sendcases;
 pub mod stack;
 pub mod suite;
+pub mod tcp_late_read;
 pub mod udp_close;
 pub mod udp_short;
 pub mod vm;
@@ -57,15 +58,15 @@ pub mod ours {
 
     /// This branch's stack takes one source per consumer of randomness:
     /// each is seeded from `seed` and its place.
-    fn config_of(hardware: HardwareAddress, seed: u64) -> Config {
-        use fictionet_core::{DadSource, DhcpSource, DnsSource, IsnKey, NdSource, PortSource};
+    fn config_of(hardware: HardwareAddress, seed: u64) -> net::Config {
+        use fictionet_core::{DadSource, IsnKey, NdSource, PortSource, UdpPortSource};
         use fictionet_net::iface::LinkSources;
         let of = |place: u8| {
             let mut bytes = [place; 32];
             bytes[..8].copy_from_slice(&seed.to_le_bytes());
             bytes
         };
-        Config::new(
+        net::Config::new(
             hardware,
             IsnKey::new(of(1)),
             PortSource::new(of(2)),
@@ -73,14 +74,22 @@ pub mod ours {
                 nd: NdSource::new(of(3)),
                 dad: DadSource::new(of(6)),
             },
-            DhcpSource::new(of(4)),
-            DnsSource::new(of(5)),
         )
+        .udp_ports(UdpPortSource::new(of(7)))
     }
 
     /// The interface, configured for the largest device MTU a scenario
     /// draws (9000): its arenas take every MTU the difftest runs.
     type Interface = net::iface::InterfaceOf<
+        { net::iface::reassembly_arena(9000) },
+        { net::iface::message_arena(9000) },
+    >;
+
+    /// The network on that interface, its UDP sockets able to acquire an
+    /// IPv4 address (for the DHCP client).
+    type HostNet = net::Net<
+        net::iface::OwnedTcp,
+        net::iface::OwnedUdp<true>,
         { net::iface::reassembly_arena(9000) },
         { net::iface::message_arena(9000) },
     >;
@@ -92,9 +101,20 @@ pub mod ours {
     include!("fictionet_services.rs");
 }
 
-/// smoltcp 0.14 as a [`stack::Stack`].
+/// smoltcp as a [`stack::Stack`]: 0.14.0, or its main branch with the
+/// `smoltcp-main` feature.
 pub mod smol {
+    #[cfg(not(feature = "smoltcp-main"))]
     use smoltcp as net;
+    #[cfg(feature = "smoltcp-main")]
+    use smoltcp_main as net;
+
+    /// Which smoltcp this build runs.
+    #[cfg(not(feature = "smoltcp-main"))]
+    pub const VERSION: &str = "smoltcp 0.14.0";
+    /// Which smoltcp this build runs.
+    #[cfg(feature = "smoltcp-main")]
+    pub const VERSION: &str = "smoltcp main 7de37764f7";
 
     /// What `SocketSet::get` gives for a TCP socket.
     type TcpRef<'s> = &'s tcp::Socket<'static>;

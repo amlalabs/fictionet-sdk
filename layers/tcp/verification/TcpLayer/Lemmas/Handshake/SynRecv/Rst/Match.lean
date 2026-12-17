@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Lemmas.Handshake.ReplyWithheld
 
 /-! # A SYN-RECEIVED row against its log after a bad ACK and its reset
 
@@ -291,6 +292,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
       unfold ackAllowance
       rw [TcpLayerTopCloseArriveOpenFinRfc.withPrefix_snoc_of, List.foldl_append,
         List.foldl_cons, List.foldl_nil]
+      simp only [TcpLayerReplyWithheld.answered_of_unprocessed hne, Bool.false_eq_true, ↓reduceIte]
     rw [hp2, TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet (hq := hqr), halw]
     have hle0 := (hm.ack_allowance_sync hft hne_ss).1
     split_ifs with hb
@@ -301,7 +303,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _ _ _ h0
     rw [hp2, TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet (hq := hqr)] at h0
-    have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
+    have := ackAllowance_snoc_received_pos inc.agreed inc.proto x (TcpLayerReplyWithheld.answered_of_unprocessed hne)
     omega
   case invalid_ack_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]

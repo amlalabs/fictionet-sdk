@@ -98,7 +98,7 @@ private theorem retransmit_timeout_r2 {B E : Type}
             incarnation.send := { rowR1.send with fin := conn.Fin.None },
             incarnation.retrans.first_handoff := .None,
             send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
-            recv_buffer := { rowR1.recv_buffer with start := 0#usize, len := 0#usize },
+            incarnation.ended := some .ConnectionTimedOut,
             early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
             sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
             flight := TcpEffect.flightCleared rowR1.flight,
@@ -136,12 +136,11 @@ private theorem retransmit_timeout_r2 {B E : Type}
       (TcpLayerRetransmitTimeout.aborted
         (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row)))
         { row.send_buffer with start := 0#usize, len := 0#usize }
-        { row.recv_buffer with start := 0#usize, len := 0#usize }
         { row.early with len := 0#usize, dropped := 0#u64 }
         { row.sacked with len := 0#usize, dropped := 0#u64 })
     have run := (TcpLayerRetransmitTimeout.retransmit_timeout_effect bR bM eR eM row now row').mpr
       (.close clear hel r2 back notBack
-        (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
+        (TcpEffect.ring_clear_eq _ _ _)
         (TcpEffect.runs_clear_eq _ _ _) (TcpEffect.runs_clear_eq _ _ _) closed)
     exact ⟨row', run, fun passive => (hpas passive).elim, fun _ => ⟨rs, hrs, shape⟩⟩
 
@@ -203,7 +202,7 @@ theorem retransmit_timeout_spec {B E : Type}
               incarnation.send := { rowR1.send with fin := conn.Fin.None },
               incarnation.retrans.first_handoff := .None,
               send_buffer := { rowR1.send_buffer with start := 0#usize, len := 0#usize },
-              recv_buffer := { rowR1.recv_buffer with start := 0#usize, len := 0#usize },
+              incarnation.ended := some .ConnectionTimedOut,
               early := { rowR1.early with len := 0#usize, dropped := 0#u64 },
               sacked := { rowR1.sacked with len := 0#usize, dropped := 0#u64 },
               flight := TcpEffect.flightCleared rowR1.flight,

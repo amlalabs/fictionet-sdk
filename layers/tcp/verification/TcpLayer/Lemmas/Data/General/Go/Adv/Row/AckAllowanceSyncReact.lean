@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Frame.ButKarn
+import TcpLayer.Lemmas.Data.General.OpenBranch.GoReply
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -584,6 +585,59 @@ theorem adv_fin_acked_state_flags {a : Agreed} {p : List Event} {x : Rx} {at' ac
   · rw [hwait, hpeer]; simp
   · rw [hclosing, hpeer]; simp
 
+/-- A row a withheld reply left as it was keeps `ack_allowance_sync`: the arrival
+gives no credit, and the replies owed before it are still owed. -/
+theorem ack_allowance_sync_withheld {Bf Rn : Type}
+    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
+    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
+    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (old : Fld.ack_allowance_sync.holds deviceMtu lwB lwE l nm c inc)
+    (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
+    (kept : TcpLayerGoReply.BareKept c c')
+    (credit : ackAllowance inc'.agreed inc'.proto = ackAllowance inc.agreed inc.proto)
+    (replies : (owedReplies inc.agreed inc.proto).any Reply.isAck = true →
+      (owedReplies inc'.agreed inc'.proto).any Reply.isAck = true) :
+    Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm' c' inc' := by
+  dsimp only [Fld.holds]
+  intro _ _
+  obtain ⟨old1, old2, old3⟩ := old hft hnss
+  have unack : c'.recv.unacknowledged = c.recv.unacknowledged :=
+    congrArg (fun r => r.unacknowledged) kept.recv
+  have next : c'.recv.next = c.recv.next := congrArg (fun r => r.next) kept.recv
+  have edge : c'.recv.edge = c.recv.edge := congrArg (fun r => r.edge) kept.recv
+  have agreed : c'.agreed = c.agreed := kept.agreed
+  rw [credit]
+  refine ⟨by rw [unack]; exact old1, fun h => by rw [unack]; exact old2 h, fun owed => ?_⟩
+  rcases old3 (kept.ack_owed.symm.trans owed) with h | h | h
+  · exact Or.inl h
+  · exact Or.inr (Or.inl (replies h))
+  · refine Or.inr (Or.inr ?_)
+    unfold OfferOpens at h ⊢
+    rw [next, edge, kept.ring, agreed]
+    exact h
+
+/-- On a synchronized log a withheld reply adds nothing to the replies owed. -/
+theorem owedReplies_withheld {a : Agreed} {p ws : List Event} {x : Rx}
+    (hws : TcpLayerTopDataGeneralGoAckObs.CwndOnly ws)
+    (synced : phase a p = .synchronized) (notEnded : ended p = false)
+    (withheld : x.replyWithheld = true) :
+    owedReplies a (p ++ [.received x] ++ ws) = owedReplies a p := by
+  have empty : zeroWindowEmptyAck x = true := by
+    unfold Rx.replyWithheld at withheld
+    exact (Bool.and_eq_true _ _ |>.mp withheld).1
+  unfold zeroWindowEmptyAck at empty
+  simp only [Bool.and_eq_true, beq_iff_eq] at empty
+  have outside : x.d.verdict = .outsideWindow := by
+    have verdict := empty.1.1.2
+    cases h : x.d.verdict
+    case outsideWindow => rfl
+    all_goals rw [h] at verdict; cases verdict
+  rw [owedReplies_cwnd _ _ _ hws,
+    (TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside a p x empty.1.1.1 outside synced
+      notEnded).2.2.2, withheld]
+  simp
+
 open TcpLayerTopDataGeneralGoAckObs (CwndOnly) in
 /-- `RowMatchesInc.ack_allowance_sync` of the row `c'` a processed arrival left
 from `c`, for the record's new protocol log with the arrival's `.received` and
@@ -599,18 +653,29 @@ theorem ack_allowance_sync_react {Bf Rn : Type}
     (hnss : c.state ≠ .SynSent) (hws : CwndOnly ws)
     (hproto : inc'.proto = inc.proto ++ [.received x] ++ ws) (hagreed : inc'.agreed = inc.agreed)
     (hact : x.d.action = .process)
-    (hunack : c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1) :
+    (hunack : c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1)
+    (withheld : x.replyWithheld = true → TcpLayerGoReply.BareKept c c' ∧
+      ((owedReplies inc.agreed inc.proto).any Reply.isAck = true →
+        (owedReplies inc.agreed (inc.proto ++ [.received x] ++ ws)).any Reply.isAck = true)) :
     Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm' c' inc' := by
-  dsimp only [Fld.holds]
-  intro _ _
-  obtain ⟨old1, old2, -⟩ := hm.ack_allowance_sync hft hnss
   have hcw : ackAllowance inc.agreed (inc.proto ++ [.received x] ++ ws) =
       ackAllowance inc.agreed (inc.proto ++ [.received x]) :=
     cwnd_list (ackAllowance inc.agreed)
       (fun p t => (TcpLayerTopDataProcBurstObs.ackAllowance_and_keepAlives_snoc_cwndReduced
         inc.agreed p t).1) _ ws hws
-  rw [hproto, hagreed, hcw, (TcpLayerTopDataProcBurstObs.ackAllowance_and_keepAlives_snoc_received
-    inc.agreed inc.proto x hact).1]
+  have step := (TcpLayerTopDataProcBurstObs.ackAllowance_and_keepAlives_snoc_received
+    inc.agreed inc.proto x hact).1
+  cases held : x.replyWithheld
+  case true =>
+    obtain ⟨kept, replies⟩ := withheld held
+    refine ack_allowance_sync_withheld (l := l) (nm := nm) hm.ack_allowance_sync hft hnss kept ?_ ?_
+    · rw [hproto, hagreed, hcw, step, held]; rfl
+    · rw [hproto, hagreed]; exact replies
+  dsimp only [Fld.holds]
+  intro _ _
+  obtain ⟨old1, old2, -⟩ := hm.ack_allowance_sync hft hnss
+  rw [hproto, hagreed, hcw, step, held]
+  simp only [Bool.false_eq_true, ↓reduceIte]
   cases hz : (ackAllowance inc.agreed inc.proto).2
   · rw [hz] at old2
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -633,7 +698,7 @@ def advRowChanged : List TcpLayerTopFrame.Part :=
     .sendColdLoss, .sendColdUrgent, .rxAckWindow, .tsRecent, .lastAckSent, .ackOwed,
     .retransState, .congestion, .cubic, .timersAck, .timersRetransmit, .probesUnanswered, .lastHeard,
     .keepAliveFrom, .keepAliveOwed, .probeAnswered, .outstandingSince, .rtt, .karn,
-    .settingsRead, .crossing, .resend, .recvColdLast]
+    .settingsRead, .crossing, .resend, .recvColdLast, .recvColdInvalidAck]
 
 /-- **The fields an ACK of our SYN reads off the log it establishes** (`IssAdv`: the FIN-WAIT-1
 row a CLOSE in SYN-RECEIVED left, SND.UNA = ISS < SEG.ACK; RFC 9293 section 3.10.7.4,
@@ -658,6 +723,6 @@ structure IssAdvRow (deviceMtu : Aeneas.Std.U32) {B E : Type}
 
 /-- The groups of log observers an advancing ACK keeps: the record names and the bytes sent
 (an arrival and its reactions send nothing). -/
-def advRowKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent, .invalidAckAt]
+def advRowKept : List TcpLayerTopFrame.Obs := [.names, .bytesSent]
 
 end TcpLayerTopDataGeneralGoAdvRow

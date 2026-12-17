@@ -31,6 +31,68 @@ private theorem quiet_at_row (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot
   loopback_tcp_row_prepare_quiet_at host row slot lookup (loopback_restore_tcp_row host.rows slot row lookup)
     clock wake owes
 
+/-- Take a pure ACK that the poll before emitted, into the row it is for, and finish the actual public
+poll with no queued output. `clientAck` says whose ACK it is. -/
+theorem bare_ip_loopback_tcp_echo_quiet_poll
+    {ifc : iface.InterfaceOf R0 MB0} {before : AppVecSockets} {pkt : Slice U8} {clientAck : Bool} {window : U16}
+    {receiver peer : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
+    (ack : LoopbackTcpEchoAckPoll ifc before pkt clientAck receiver peer extra window)
+    (ss : AppVecSockets) (slot : Usize) (hostRx : AppVecTcpHost) (server client : LoopbackTcpRow)
+    (take : ∀ seg : Slice U8, seg.val = ack.frame.val.drop 20 →
+      Tcp.take_with_mtu vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+        seg .Taken false 0#u64 ss.tcp.host.device_mtu = ok (.Row slot, hostRx))
+    (rows : hostRx.rows = loopbackTcpRowsOf server client extra)
+    (owed : hostRx.owed_len = 0#usize) (deferred : hostRx.deferred_mask = 0#u8)
+    (reports : hostRx.reports_owed = false) (clock : hostRx.clock = 0#u64)
+    (turn : hostRx.turn = loopbackEchoAfterAckTurn clientAck extra) (prepared : hostRx.prepared = .Nothing)
+    (now : ack.ifcAfter.now = loopbackZeroInstant) (unchanged : ack.ifcAfter.changed = false)
+    (synced : ss.config_gen = ack.ifcAfter.stack.config_gen)
+    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (tcpCount : ss.tcp.count ≠ 0#usize) (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
+    (serverWake : 0#u64 < server.incarnation.timers.wake) (serverOwes : server.owes = false)
+    (clientWake : 0#u64 < client.incarnation.timers.wake) (clientOwes : client.owes = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    Nonempty (LoopbackTcpEchoFifthPoll ack.ifcAfter ss ack.frame hostRx server client extra) := by
+  have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      vecTcpMemory hostRx 0#u64 = ok (none, hostRx) := by
+    apply loopback_echo_prepare_after_ack hostRx server client extra clientAck rows owed deferred turn prepared
+    · apply quiet_at_row hostRx server 0#usize ?_ clock serverWake serverOwes
+      rw [rows]
+      cases extra <;> rfl
+    · intro present
+      cases extra with
+      | none => cases present
+      | some spare =>
+        have look : hostRx.rows.slice.val[(2#usize).val]? = some spare := by rw [rows]; rfl
+        exact quiet_at_row hostRx spare 2#usize look clock (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
+    · apply quiet_at_row hostRx client 1#usize ?_ clock clientWake clientOwes
+      rw [rows]
+      cases extra <;> rfl
+  let received : AppVecSockets := { ss with
+    tcp := { ss.tcp with host := hostRx, due_at := 0#u64, input := true, touched := true }
+    arrived_changed := true }
+  let pulled : AppVecSockets := { received with udp_quiet := true }
+  let beforeFinish : AppVecSockets :=
+    { pulled with tcp := { pulled.tcp with now := 0#u64, input := false, touched := true } }
+  let socketsAfter : AppVecSockets :=
+    { beforeFinish with tcp := { beforeFinish.tcp with touched := false, called := false, reported := false } }
+  have receive := bare_ip_loopback_receive_one_tcp_frame ack.ifcAfter ss ack.frame ack.datagram
+    (.Row slot) hostRx ack.quiet tcpCount (by rw [ack.frameLength]; decide) (by rw [ack.frameLength]; decide)
+    ack.ipv4 ack.ihl (by rw [ack.total, ack.frameLength]) ack.tos ack.mf ack.offset ack.protocol
+    ack.source ack.destination take
+  have pull := bare_ip_loopback_pull_phase_quiet ack.ifcAfter received ack.quiet reports
+    udpErr udpCount
+  have finish := finish_egress_poll_no_pending beforeFinish rfl room pending
+  have egress := bare_ip_loopback_egress_quiet_multi ack.ifcAfter pulled socketsAfter
+    (beforeFinish.tcp.called || beforeFinish.tcp.reported) ack.quiet rfl rfl postQuiet finish
+  have poll := bare_ip_loopback_poll_synced ack.ifcAfter ack.ifcAfter ack.ifcAfter ack.ifcAfter
+    ⟨[ack.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ ss received pulled socketsAfter true true
+    .SocketStateChanged ack.quiet now unchanged
+    synced receive pull egress
+  exact ⟨⟨socketsAfter, poll, ack.quiet,
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, room, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl⟩,
+    rfl, rows⟩⟩
+
 /-- After the client receives the echoed bytes, take the exact final client
 ACK into the server and finish the actual public poll with no queued output. -/
 theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
@@ -56,55 +118,19 @@ theorem bare_ip_loopback_tcp_echo_fifth_poll_from_take
     (clientWake : 0#u64 < receiver.incarnation.timers.wake)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
     Nonempty (LoopbackTcpEchoFifthPoll fourth.ifcAfter app.read fourth.frame hostRx
-      serverAcked (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) extra) := by
-  let client := loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)
-  have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-      vecTcpMemory hostRx 0#u64 = ok (none, hostRx) := by
-    apply loopback_echo_prepare_after_client hostRx serverAcked client extra rows owed deferred turn prepared
-    · apply quiet_at_row hostRx serverAcked 0#usize ?_ clock serverWake serverOwes
-      rw [rows]
-      cases extra <;> rfl
-    · intro present
-      cases extra with
-      | none => cases present
-      | some spare =>
-        have look : hostRx.rows.slice.val[(2#usize).val]? = some spare := by rw [rows]; rfl
-        exact quiet_at_row hostRx spare 2#usize look clock (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
-    · apply quiet_at_row hostRx client 1#usize ?_ clock clientWake rfl
-      rw [rows]
-      cases extra <;> rfl
-  let received : AppVecSockets := { app.read with
-    tcp := { app.read.tcp with host := hostRx, due_at := 0#u64, input := true, touched := true }
-    arrived_changed := true }
-  let pulled : AppVecSockets := { received with udp_quiet := true }
-  let beforeFinish : AppVecSockets :=
-    { pulled with tcp := { pulled.tcp with now := 0#u64, input := false, touched := true } }
-  let socketsAfter : AppVecSockets :=
-    { beforeFinish with tcp := { beforeFinish.tcp with touched := false, called := false, reported := false } }
-  have count : app.read.tcp.count ≠ 0#usize := by rw [app.count, fourth.readback.tcpCount]; exact tcpCount
-  have receive := bare_ip_loopback_receive_one_tcp_frame fourth.ifcAfter app.read fourth.frame fourth.datagram
-    (.Row 0#usize) hostRx fourth.quiet count (by rw [fourth.frameLength]; decide) (by rw [fourth.frameLength]; decide)
-    fourth.ipv4 fourth.ihl (by rw [fourth.total, fourth.frameLength]) fourth.tos fourth.mf fourth.offset fourth.protocol
-    fourth.source fourth.destination take
-  have pull := bare_ip_loopback_pull_phase_quiet fourth.ifcAfter received fourth.quiet reports
-    (by show app.read.udp.udp.send_error = none; rw [app.otherSockets, fourth.readback.udp]; exact udpErr)
-    (by show app.read.udp.count = 0#usize; rw [app.otherSockets, fourth.readback.udp]; exact udpCount)
-  have noRoom : beforeFinish.tcp.room_given = false := app.room.trans fourth.readback.room
-  have noPending : beforeFinish.tcp.pending = false := app.pending.trans (fourth.readback.pending.trans pending)
-  have finish := finish_egress_poll_no_pending beforeFinish rfl noRoom noPending
-  have egress := bare_ip_loopback_egress_quiet_multi fourth.ifcAfter pulled socketsAfter
-    (beforeFinish.tcp.called || beforeFinish.tcp.reported) fourth.quiet rfl rfl postQuiet finish
-  have config : app.read.config_gen = fourth.ifcAfter.stack.config_gen := by
-    rw [app.otherSockets]
-    exact fourth.readback.socketConfig.trans (synced.trans fourth.readback.stackConfig.symm)
-  have poll := bare_ip_loopback_poll_synced fourth.ifcAfter fourth.ifcAfter fourth.ifcAfter fourth.ifcAfter
-    ⟨[fourth.frame], none⟩ ⟨[], none⟩ ⟨[], none⟩ app.read received pulled socketsAfter true true
-    .SocketStateChanged fourth.quiet (fourth.readback.now.trans now) (fourth.readback.changed.trans unchanged)
-    config receive pull egress
-  exact ⟨⟨socketsAfter, poll, fourth.quiet,
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, noRoom, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, prepared, rfl⟩,
-    rfl, rows⟩⟩
+      serverAcked (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) extra) :=
+  bare_ip_loopback_tcp_echo_quiet_poll fourth app.read 0#usize hostRx serverAcked
+    (loopbackEchoClearedReceive (loopbackPureAckSentRow receiver)) take rows owed deferred reports clock turn prepared
+    (fourth.readback.now.trans now) (fourth.readback.changed.trans unchanged)
+    (by rw [app.otherSockets]
+        exact fourth.readback.socketConfig.trans (synced.trans fourth.readback.stackConfig.symm))
+    (by rw [app.otherSockets, fourth.readback.udp]; exact udpErr)
+    (by rw [app.otherSockets, fourth.readback.udp]; exact udpCount)
+    (by rw [app.count, fourth.readback.tcpCount]; exact tcpCount)
+    (app.pending.trans (fourth.readback.pending.trans pending)) (app.room.trans fourth.readback.room)
+    serverWake serverOwes clientWake rfl spareQuiet
 
+#print axioms bare_ip_loopback_tcp_echo_quiet_poll
 #print axioms bare_ip_loopback_tcp_echo_fifth_poll_from_take
 
 end StackGlue.Poll

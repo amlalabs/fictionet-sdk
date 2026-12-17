@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReceiveWire
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReverseReceiveRow
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceive
@@ -22,8 +23,9 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
-/-- Exact field readback for a drained open client about to receive the server's final FIN. The native echo window is retained at 8186. -/
-structure LoopbackReverseFinReceiveReady (row : LoopbackTcpRow) : Prop where
+/-- Exact field readback for a drained open client about to receive the server's final FIN. Its own
+window is retained at 8186, and the server's last ACK advertised `window`. -/
+structure LoopbackReverseFinReceiveReady (row : LoopbackTcpRow) (window : U16 := 8185#u16) : Prop where
   state : row.incarnation.state = .FinWait2
   recvFin : row.incarnation.recv.fin = false
   recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186
@@ -32,7 +34,7 @@ structure LoopbackReverseFinReceiveReady (row : LoopbackTcpRow) : Prop where
   sendSpace : 2 ^ 32 ≤ row.incarnation.send.una.val
   sendBound : row.incarnation.send.una.val < 2 ^ 62
   sendDrained : row.incarnation.send.max = row.incarnation.send.una
-  sendWindow : row.incarnation.send.window = 8185#u64
+  sendWindow : row.incarnation.send.window = (UScalar.cast .U64 window)
   sendShift : row.incarnation.agreed.send_shift = 0#u8
   sendEmpty : row.send_buffer.len = 0#usize
   stamps : row.incarnation.agreed.stamps = .Off
@@ -41,7 +43,7 @@ structure LoopbackReverseFinReceiveReady (row : LoopbackTcpRow) : Prop where
   lastKeepAlive : row.incarnation.last_keep_alive = seq.FAR
 
 /-- State changes retained by the actual synchronized FIN receive. -/
-structure LoopbackReverseFinReceived (before after : LoopbackTcpRow) : Prop where
+structure LoopbackReverseFinReceived (before after : LoopbackTcpRow) (window : U16 := 8185#u16) : Prop where
   state : after.incarnation.state = .TimeWait
   next : after.incarnation.recv.next.val = before.incarnation.recv.next.val + 1
   fin : after.incarnation.recv.fin = true
@@ -51,7 +53,7 @@ structure LoopbackReverseFinReceived (before after : LoopbackTcpRow) : Prop wher
   sendUna : after.incarnation.send.una = before.incarnation.send.una
   sendMax : after.incarnation.send.max = before.incarnation.send.max
   sendNext : after.incarnation.send.next = before.incarnation.send.next
-  window : after.incarnation.send.window = 8185#u64
+  window : after.incarnation.send.window = (UScalar.cast .U64 window)
   sendRing : after.send_buffer = before.send_buffer
   recvRing : after.recv_buffer = before.recv_buffer
   agreed : after.incarnation.agreed = before.incarnation.agreed
@@ -68,14 +70,6 @@ structure LoopbackReverseFinTimers (before after : LoopbackTcpRow) : Prop where
   deadline : after.incarnation.timers.time_wait.val = min (before.now.val + 2 * TcpProtoSpec.mslMs) seq.FAR.val
   wake : after.incarnation.timers.wake = after.incarnation.timers.time_wait
 
-private theorem lift_exact (base : U64) (wire : U32)
-    (lo : 2 ^ 32 ≤ base.val) (hi : base.val < 2 ^ 62) (encode : seq.wire base = ok wire) :
-    seq.lift_seq base wire = ok base := by
-  obtain ⟨v, run, val⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec base wire hi)
-  have same : v = base :=
-    UScalar.eq_of_val_eq (val.trans (TcpLayerTopDataGeneralPredicted.lifted_self base wire lo encode))
-  rwa [same] at run
-
 private theorem receive_empty_unsent (row : LoopbackTcpRow) (empty : row.send_buffer.len = 0#usize) :
     conn.Conn.unsent bRef bMut eRef eMut row = ok 0#u64 := by
   have zero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
@@ -88,14 +82,16 @@ private theorem receive_empty_unsent (row : LoopbackTcpRow) (empty : row.send_bu
 
 /-- Execute the general synchronized receive branch. The FIN with an ACK of
 current UNA does not consume already drained send data. -/
-theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRow) (ready : LoopbackReverseFinReceiveReady row)
+theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRow) {window : U16}
+    (ready : LoopbackReverseFinReceiveReady row window)
     (bytes : Slice U8) (seg : arrive.Seg) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (wireSeq : seq.wire row.incarnation.recv.next = ok seg.seq)
     (wireAck : seq.wire row.incarnation.send.una = ok seg.ack)
     (flags : seg.flags = arrive.ACK ||| arrive.FIN)
-    (empty : seg.text = 0#usize) (advertised : seg.window = 8185#u16) :
+    (empty : seg.text = 0#usize) (advertised : seg.window = window)
+    (opened : 0 < window.val := by decide) :
     ∃ after, arrive.Conn.arrive_open_general_with bRef bMut eRef eMut row seg bytes sack 0#u8 false =
-      ok (.None, after) ∧ LoopbackReverseFinReceived row after ∧ LoopbackReverseFinTimers row after ∧
+      ok (.None, after) ∧ LoopbackReverseFinReceived row after window ∧ LoopbackReverseFinTimers row after ∧
       LoopbackReverseFinRowFrame row after ∧
       after.incarnation.send.fin = row.incarnation.send.fin ∧
       after.incarnation.send.iss = row.incarnation.send.iss := by
@@ -106,20 +102,17 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
     change row.incarnation.recv.next.val < 2 ^ 62
     have h := ready.recvBound
     omega
-  have posLift := lift_exact pos seg.seq ready.recvSpace posBound wireSeq
-  have ackLift := lift_exact ack seg.ack ready.sendSpace ready.sendBound wireAck
+  have posLift := loopback_lift_same pos seg.seq ready.recvSpace posBound wireSeq
+  have ackLift := loopback_lift_same ack seg.ack ready.sendSpace ready.sendBound wireAck
   have shifted : core.convert.num.FromU64U16.from seg.window <<< row.incarnation.agreed.send_shift =
-      ok 8185#u64 := by
-    rw [advertised, ready.sendShift]
-    change ((8185#u64 : U64) <<< (0#u8 : U8)) = _
-    obtain ⟨v, run, val, _⟩ := Library.ok_of_spec (U64.ShiftLeft_spec 8185#u64 0#u8 (by decide))
-    have exactValue : v.val = 8185 := by
-      change v.val = 8185 % U64.size at val
-      rw [val]
-      rw [show U64.size = 2 ^ 64 by rw [U64.size, U64.numBits]; rfl]
-      decide
-    rwa [show v = 8185#u64 from UScalar.eq_of_val_eq exactValue] at run
-  let started := acceptAckStart row 8185#u64
+      ok (UScalar.cast .U64 window) := by
+    rw [advertised]
+    exact loopback_window_shift_left window _ ready.sendShift
+  have windowOpen : (UScalar.cast .U64 window : U64) ≠ 0#u64 := fun zero => by
+    have none := congrArg UScalar.val zero
+    rw [loopback_window_val] at none
+    exact Nat.ne_of_gt opened none
+  let started := acceptAckStart row (UScalar.cast .U64 window)
   let windowed := acceptAckRxWindow started seg.window
   obtain ⟨wl, line⟩ : ∃ wl, loopbackEchoWindowLine windowed.incarnation.send.wl1
       windowed.incarnation.send.wl2 pos ack = ok wl := by
@@ -127,20 +120,20 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
     simp only [TcpEffect.wire_eq, seq.le32, lift, Std.bind_ok]
     split <;> simp only [Std.bind_ok] <;> exact ⟨_, rfl⟩
   let updated : LoopbackTcpRow := { windowed with incarnation.send.wl1 := wl.1, incarnation.send.wl2 := wl.2 }
-  have windowRun : arrive.Conn.update_window_scaled bRef bMut eRef eMut windowed pos ack 8185#u64 =
+  have windowRun : arrive.Conn.update_window_scaled bRef bMut eRef eMut windowed pos ack (UScalar.cast .U64 window) =
       ok updated :=
-    loopback_echo_update_window_at windowed pos ack 8185#u64 wl ready.sendWindow line
-  have takeWindow : arrive.Conn.take_window bRef bMut eRef eMut windowed pos ack ack 8185#u64 =
+    loopback_echo_update_window_at windowed pos ack (UScalar.cast .U64 window) wl ready.sendWindow line
+  have takeWindow : arrive.Conn.take_window bRef bMut eRef eMut windowed pos ack ack (UScalar.cast .U64 window) =
       ok updated := by
     have base : arrive.Conn.update_window bRef bMut eRef eMut windowed pos ack seg.window = ok updated := by
       unfold arrive.Conn.update_window
       simp only [lift, Std.bind_ok, TcpLayerTopCloseArriveAckOfSynSpec.cast_window_eq]
       have sh : core.convert.num.FromU64U16.from seg.window <<< windowed.incarnation.agreed.send_shift =
-          ok 8185#u64 := shifted
+          ok (UScalar.cast .U64 window) := shifted
       rw [sh, Std.bind_ok]
       exact windowRun
     exact TcpLayerTopDataGeneralPredictedWindow.take_window_same_ack bRef bMut eRef eMut windowed updated
-      pos ack 8185#u64 seg.window shifted (by rw [show windowed.incarnation.send.window = _ from ready.sendWindow]; decide)
+      pos ack (UScalar.cast .U64 window) seg.window shifted (by rw [show windowed.incarnation.send.window = _ from ready.sendWindow]; exact windowOpen)
       base
   have ackStage : arrive.Conn.arrive_ack_with bRef bMut eRef eMut row seg sack 0#u8 = ok (.Go, updated) := by
     have notSyn : row.incarnation.state ≠ .SynReceived := by rw [ready.state]; intro h; cases h
@@ -148,7 +141,6 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
     have noSynStep : ¬ AckOfSynDue row ack := fun h => Nat.lt_irrefl _ h.2
     have ackHere : arrive.Conn.accept_ack bRef bMut eRef eMut row seg sack 0#u8 ack = ok (.Go, updated) := by
       have notTw : row.incarnation.state ≠ .TimeWait := by rw [ready.state]; intro h; cases h
-      have windowOpen : (8185#u64 : U64) ≠ 0#u64 := by decide
       have liveWin : started.incarnation.send.window ≠ 0#u64 := ready.sendWindow ▸ windowOpen
       have liveWin' : updated.incarnation.send.window ≠ 0#u64 := ready.sendWindow ▸ windowOpen
       have afterAck : arrive.Conn.after_ack bRef bMut eRef eMut updated = ok (.Go, updated) := by
@@ -234,12 +226,12 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
     rwa [ecnCleared_no_cwr] at run
   have unsent := receive_empty_unsent after ((congrArg (fun r => r.len) sendRing).trans ready.sendEmpty)
   let returned := { after with owes := true }
-  have owes : GoOwes bRef bMut eRef eMut (answerOutside true after) returned := by
+  have owes : GoOwes bRef bMut eRef eMut (answerOutside true reads.length after) returned := by
     have notClosed : after.incarnation.state ≠ .Closed := by rw [state]; intro h; cases h
     have run := GoOwes.live (iR := bRef) (iM := bMut) (eR := eRef) (eM := eMut) notClosed unsent
     have more : moreOwed after 0#u64 = true := by simp [moreOwed, ackOwed]
     rwa [more] at run
-  have tail : GoTail bRef bMut eRef eMut updated seg bytes false true returned :=
+  have tail : GoTail bRef bMut eRef eMut updated seg bytes false true reads.length returned :=
     .run heard (.kept (Or.inr ready.stamps)) noCwr mark textRun owes
   have step := (arrive_open_general_with_effect bRef bMut eRef eMut row seg bytes sack 0#u8 false .None returned).2
     (.go checks rfl rfl rfl rfl ackStage tail)
@@ -256,16 +248,18 @@ theorem loopback_native_receive_reverse_fin_open_with_frame (row : LoopbackTcpRo
     sendRing, recvRing, agreed, generation, ownership, reports, reset⟩, kept, frameFromInput,
     (congrArg conn.Sending.fin send).trans rfl, (congrArg conn.Sending.iss send).trans rfl⟩
 
-theorem loopback_native_receive_reverse_fin_open (row : LoopbackTcpRow) (ready : LoopbackReverseFinReceiveReady row)
+theorem loopback_native_receive_reverse_fin_open (row : LoopbackTcpRow) {window : U16}
+    (ready : LoopbackReverseFinReceiveReady row window)
     (bytes : Slice U8) (seg : arrive.Seg) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (wireSeq : seq.wire row.incarnation.recv.next = ok seg.seq)
     (wireAck : seq.wire row.incarnation.send.una = ok seg.ack)
     (flags : seg.flags = arrive.ACK ||| arrive.FIN)
-    (empty : seg.text = 0#usize) (advertised : seg.window = 8185#u16) :
+    (empty : seg.text = 0#usize) (advertised : seg.window = window)
+    (opened : 0 < window.val := by decide) :
     ∃ after, arrive.Conn.arrive_open_general_with bRef bMut eRef eMut row seg bytes sack 0#u8 false =
-      ok (.None, after) ∧ LoopbackReverseFinReceived row after ∧ LoopbackReverseFinTimers row after := by
+      ok (.None, after) ∧ LoopbackReverseFinReceived row after window ∧ LoopbackReverseFinTimers row after := by
   obtain ⟨after, run, result, timers, _⟩ :=
-    loopback_native_receive_reverse_fin_open_with_frame row ready bytes seg sack wireSeq wireAck flags empty advertised
+    loopback_native_receive_reverse_fin_open_with_frame row ready bytes seg sack wireSeq wireAck flags empty advertised opened
   exact ⟨after, run, result, timers⟩
 
 #print axioms loopback_native_receive_reverse_fin_open_with_frame

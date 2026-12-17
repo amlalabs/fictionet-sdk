@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollEntryUdpConfiguredAdmission
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceLateAnyIp
 
-/-! # `set_any_ip` and the sockets (#565)
+/-! # `set_any_ip` reaches the sockets only with the next synchronization
 
 Today `set_any_ip` changes the stack's copy of the setting at once and UDP's
 copy not at all: the stamp the sockets compare does not change, so no poll

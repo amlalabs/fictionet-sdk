@@ -30,9 +30,10 @@ theorem PublicReached.configure_steps {before : p.State} {model : PublicModel p}
       PublicCall p before (before.withIface next)).Steps model := by
   obtain ⟨target, link, ip, _, calls, after⟩ := reached.configured (native_interface_configure_of_run ran)
   obtain ⟨device, read, over, frames⟩ := configurationSeen_quiet (p := p) link ip
+  have follows := model.configured_follows (if answer then addressing else model.applied) target link ip ⟨_, calls⟩
   exact ⟨_, configurationSeen link ip, {
-    follows := model.configured_follows _ target link ip ⟨_, calls⟩
-    device := device, ipSteps := ⟨_, rfl, .own calls (by exact nofun)⟩, frames := frames
+    follows := follows, device := device, frames := frames
+    ipSteps := ⟨[⟨⟨.own, [_]⟩, model, model⟩], rfl, .own follows calls (by exact nofun) rfl rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }, after⟩

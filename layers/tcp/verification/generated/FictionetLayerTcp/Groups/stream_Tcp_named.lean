@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
-public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_Conn_matches_name
 public import FictionetLayerTcp.Groups.Owed
@@ -41,27 +40,14 @@ def stream.Tcp.named
   | none => ok none
   | some row =>
     let b ←
-      match row.incarnation.state with
-      | conn.State.Closed => ok true
-      | conn.State.Listen => ok false
-      | conn.State.SynSent => ok false
-      | conn.State.SynReceived => ok false
-      | conn.State.Established => ok false
-      | conn.State.FinWait1 => ok false
-      | conn.State.FinWait2 => ok false
-      | conn.State.CloseWait => ok false
-      | conn.State.Closing => ok false
-      | conn.State.LastAck => ok false
-      | conn.State.TimeWait => ok false
-    let b1 ←
       conn.Conn.matches_name
         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
         slot.generation
-    if b || (¬ b1)
-    then ok none
-    else ok o
+    if b
+    then ok o
+    else ok none
 
 end fictionet_layer_tcp

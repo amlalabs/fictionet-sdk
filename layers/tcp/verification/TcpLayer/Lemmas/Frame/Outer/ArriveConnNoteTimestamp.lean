@@ -21,8 +21,8 @@ theorem arrive_Conn_note_timestamp_out
     (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
     (self : conn.Conn B E)
     (seg : arrive.Seg)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg) id := by
   unfold arrive.Conn.note_timestamp
   outer_run []
 

@@ -264,6 +264,7 @@ theorem peerFin_in_order_early_and_outstanding {s : Tcp M Bf Rn Rw Ow} {cs : Nat
         env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
         hrst hsyn hack hfin (Or.inl hverd) hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2
         htaken
+        (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
     have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
     have hc'6 : c'.early = d6.early := by
       rcases hfinal with ⟨-, u, -, h⟩ | ⟨h, -⟩

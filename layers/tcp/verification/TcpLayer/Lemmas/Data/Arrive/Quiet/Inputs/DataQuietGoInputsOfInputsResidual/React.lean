@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Go.Ack.OwedReplies
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -403,24 +404,6 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hact : x.d.action = .process := by rw [hx]; rfl
   have hphase : phase inc.agreed inc.proto = .synchronized := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rcases hest with e | e | e <;> rw [e]
-  obtain ⟨-, -, -, howed⟩ : ended (inc.proto ++ [.received x]) = false ∧
-      awaitingRstClose (inc.proto ++ [.received x]) = false ∧
-      (∀ o, TcpProtoSpec.Reply.rst o ∉
-        TcpProtoSpec.owedReplies inc.agreed (inc.proto ++ [.received x])) ∧
-      (rxInWin c arv.segment = true →
-        TcpProtoSpec.owedReplies inc.agreed (inc.proto ++ [.received x]) =
-          TcpProtoSpec.owedReplies inc.agreed inc.proto) := by
-    rcases hverd with hacc | ⟨hout, -⟩
-    · obtain ⟨a1, a2, -, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_open
-        inc.agreed inc.proto x hact (by rw [hx]; exact hacc) hphase hmatch0.not_ended
-      exact ⟨a1, a2, by rw [a4]; exact hmatch0.no_owed_rst, fun _ => a4⟩
-    · obtain ⟨a1, a2, -, a4⟩ := TcpLayerTopDataProcSnd.ended_and_owed_snoc_process_outside
-        inc.agreed inc.proto x hact (by rw [hx]; exact hout) hphase hmatch0.not_ended
-      refine ⟨a1, a2, fun o ho => ?_, fun h0 => by rw [rxInWin_of_outside hout] at h0; cases h0⟩
-      rw [a4, List.mem_append] at ho
-      rcases ho with ho | ho
-      · exact hmatch0.no_owed_rst o ho
-      · simp at ho
   have hreact : ∀ e ∈ es, ReactEntry e := fun e he => quietEntry_react (hesQ e he)
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hreact
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := by
@@ -429,14 +412,20 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
       RowReadyOrDeferred c' := by
     intro hne
-    cases hin : rxInWin c arv.segment
-    · exact Or.inl (TcpLayerTopDataGeneralGo.goStep_slice_recv_tail_untaken hRows hslot hmatch0 env
+    rw [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws] at hne
+    obtain ⟨reply, owed⟩ := List.exists_mem_of_ne_nil _ hne
+    rcases TcpLayerOwedReplies.owed_processed (c := c) (ce := ce) hphase hmatch0.not_ended hact
+      (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; exact hverd) reply owed with
+      before | ⟨hin, unpaced, -⟩
+    rotate_left
+    · rw [hx] at hin unpaced
+      exact Or.inl (TcpLayerTopDataGeneralGo.goStep_slice_recv_tail_untaken hRows hslot hmatch0 env
         hrecv0 hseg hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd
-        hce_back hbytes hdata none (fun _ _ hs => nomatch hs) hin).1
+        hce_back hbytes hdata none (fun _ _ hs => nomatch hs) hin unpaced).1
     apply hready
     -- a row that takes text is past SYN-RECEIVED and holds no SYN,ACK retry
     refine (hDue.owed_conn_replies at_ c inc hactive ?_).resolve_right (fun held => ?_)
-    · rwa [hproto, hagreed, TcpLayerTopDataGeneralGoAdvRow.owedReplies_cwnd _ _ _ hws, howed hin] at hne
+    · exact List.ne_nil_of_mem before
     · rcases hest with e | e | e <;> exact conn.State.noConfusion (e.symm.trans held.2.1)
   -- our SYN acknowledged, or SND.UNA = ISS with the processed row's probe unanswered
   have hissCase : TcpLayerTopDataGeneralGoTakesText.TextIss c ∨ (c.send.una = c.send.iss ∧

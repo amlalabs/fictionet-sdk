@@ -25,10 +25,10 @@ fn send<TM: TcpMemory, UM: UdpMemory>(
     h.sent.clear();
     let _ = h
         .net
-        .udp(u)
+        .udp_mut(u)
         .send_to(&vec![9; len], IpEndpoint::new(far(family), 5000));
     h.run(20);
-    let _ = h.net.udp(u).take_error();
+    let _ = h.net.udp_mut(u).take_error();
     let sent = h.sent.iter().find(|s| s.protocol == UDP)?;
     assert_eq!(sent.dst, far(family));
     Some((sent.station, sent.packet.clone()))

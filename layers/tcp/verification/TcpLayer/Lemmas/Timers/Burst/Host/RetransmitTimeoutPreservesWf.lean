@@ -79,7 +79,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
     · simp only [TcpLayerFlight.flightRetryWork_cancelled, Nat.zero_le]
     · intro _
       exact ⟨FlightWf.of_clear _ _ _ _ _ _, fun _ => ⟨rfl, rfl⟩⟩
-  | close clear _ _ _ _ _ _ _ _ closeRow =>
+  | close clear _ _ _ _ _ _ _ closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨_, closed, _, run, shape, _, _, _, _⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec iR iM eR eM _
@@ -380,7 +380,7 @@ theorem tick_preserves_ft_wf {B E : Type}
     obtain ⟨wf, mss, work, flight⟩ := hclose_wf hcl rfl rfl rfl hi_le
     exact ⟨wf, mss, work, fun _ => flight⟩
   | .fin_wait_2_deleted (delete_ok := deleted) .. =>
-    rw [TcpEffect.discard_and_close_eq] at deleted
+    rw [TcpEffect.flush_and_close_eq] at deleted
     obtain ⟨wf, mss, work, flight⟩ := hclose_wf deleted rfl rfl rfl hi_le
     exact ⟨wf, mss, work, fun _ => flight⟩
   | .idle_closed (idle_due_ok := hidle_due) .. =>

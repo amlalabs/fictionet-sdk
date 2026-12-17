@@ -4,7 +4,7 @@ import TcpLayer.Lemmas.Log.ReleasedIn
 /-! # The binding clauses past entries that are no user calls
 
 A step that appends only entries that are no user calls to a record's log, keeps the row's
-listener port, bound address and released flag, and leaves what the record's passive OPEN
+listener port, bound address, released flag and recorded end, and leaves what the record's passive OPEN
 awaits, keeps `passive_binding_sync` and `release_orphaned`: neither the record's last OPEN
 nor a RELEASE changes. -/
 
@@ -47,10 +47,11 @@ theorem release_orphaned_kept {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {es : List (Entry Msg)}
     (h : Fld.release_orphaned.holds deviceMtu lwB lwE l nm row inc)
     (ent : entries inc'.log = entries inc.log ++ es) (hes : ∀ e ∈ es, ∀ t c, e ≠ .user t c)
-    (orphaned : row'.orphaned = row.orphaned) :
+    (orphaned : row'.orphaned = row.orphaned)
+    (ended : row'.incarnation.ended = row.incarnation.ended) :
     Fld.release_orphaned.holds deviceMtu lwB lwE l' nm' row' inc' := by
   dsimp only [Fld.holds] at h ⊢
-  rw [TcpLayerLogReleased.releasedIn_of_entries_noUser ent hes, orphaned]
+  rw [TcpLayerLogReleased.releasedIn_of_entries_noUser ent hes, orphaned, ended]
   exact h
 
 end TcpLayerTopFrame

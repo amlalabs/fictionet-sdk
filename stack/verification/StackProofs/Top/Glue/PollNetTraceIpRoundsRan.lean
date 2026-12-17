@@ -59,7 +59,7 @@ theorem round_steps {start : p.State} {before : Bool} {result : EgressAdvance p.
   | Retry =>
     obtain ⟨⟨lower, stack2, dev2⟩, lowerRun, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run
-    have whole {l : List (IpStepMade p.R p.MB)} (low : LowerSteps p now iface1.stack dev1 l)
+    have whole {l : List (IpStepMade p.R p.MB p.UdpTurn)} (low : LowerSteps p now iface1.stack dev1 l)
         (after : IpCallsRan (ipCallsOf l) iface1.stack.ip (roundOut result).ifaceState.stack.ip) :
         ∃ steps, RoundSteps p isIp udpEmpty tcpIdle now start before steps ∧
           IpCallsRan (ipCallsOf steps) start.ifaceState.stack.ip (roundOut result).ifaceState.stack.ip :=

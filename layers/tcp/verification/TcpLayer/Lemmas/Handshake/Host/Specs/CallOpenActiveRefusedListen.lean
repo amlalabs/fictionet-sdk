@@ -83,6 +83,12 @@ theorem tcp_error_of_spec (e : user.CallError) :
     exact ⟨.InvalidRemote, rfl, fun _ => ⟨.invalidRemote, trivial⟩, fun h => by cases h⟩
   | InsufficientResources =>
     exact ⟨.InsufficientResources, rfl, fun _ => ⟨.insufficientResources, trivial⟩, fun h => by cases h⟩
+  | ConnectionReset =>
+    exact ⟨.ConnectionReset, rfl, fun _ => ⟨.connectionReset, trivial⟩, fun h => by cases h⟩
+  | ConnectionRefused =>
+    exact ⟨.ConnectionRefused, rfl, fun _ => ⟨.connectionRefused, trivial⟩, fun h => by cases h⟩
+  | ConnectionTimedOut =>
+    exact ⟨.ConnectionTimedOut, rfl, fun _ => ⟨.connectionTimedOut, trivial⟩, fun h => by cases h⟩
   | PortInUse =>
     exact ⟨.PortInUse, rfl, fun h => False.elim (h rfl), fun _ => rfl⟩
 

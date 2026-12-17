@@ -212,7 +212,7 @@ theorem closeGoInputs_holds : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs
   have H : Ctx mem laws config key cookieKey deviceMtu s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg bytes
       netR decoded sack sack_len ce ack tv :=
     ⟨hrel, hR, hRowsP.1, hNB, hDue, hslot, Or.inr hst, hcs_nm, hmatch0,
-      (hRowsP.2 at_ c hslot).last inc (by rw [hcs_nm]; simp), env, hnow, hrecv, hdec, hsg, hbts,
+      (hRowsP.2.records at_ c hslot).last inc (by rw [hcs_nm]; simp), env, hnow, hrecv, hdec, hsg, hbts,
       hrep, hdisc, hnc, hce, hce_back, hnet, hloc, hdst, hsrc, hret, hv1, hv2, hrst, hsyn, hack, hingress,
       hact, hgo, hrun, hclk, howed, hstart, hlen, hkey, hturn, hrepo, hadvo, hdm, hda, hcnt, hother,
       hat, hlift, htv⟩

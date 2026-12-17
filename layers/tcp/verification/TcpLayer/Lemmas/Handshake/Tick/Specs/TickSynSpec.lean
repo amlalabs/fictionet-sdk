@@ -148,7 +148,7 @@ theorem tick_syn_spec {B E : Type}
                incarnation.send := { c.send with fin := .None },
                incarnation.retrans.first_handoff := .None,
                send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-               recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+               incarnation.ended := some .ConnectionTimedOut,
                early := { c.early with len := 0#usize, dropped := 0#u64 },
                incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
                incarnation.tw_at_far := false,
@@ -186,7 +186,7 @@ theorem tick_syn_spec {B E : Type}
              c'.reopen.from_tw = false ∧ c'.tw_at_far = false ∧ c'.reopen.prev_max = seq.CYCLE ∧
              c'.reports = { synR1Reports c with close := conn.CloseReport.Aborted, pending := true } ∧
              c'.send.fin = .None ∧ c'.send_buffer.storage = c.send_buffer.storage ∧ c'.send_buffer.len = 0#usize ∧
-             c'.recv_buffer.storage = c.recv_buffer.storage ∧ c'.recv_buffer.len = 0#usize ∧
+             c'.recv_buffer = c.recv_buffer ∧
              c'.early.rows = c.early.rows ∧ c'.early.len = 0#usize ∧
              c'.sacked.rows = c.sacked.rows ∧ c'.sacked.len = 0#usize ∧
              c'.recv.edge = c.recv.edge ∧ c'.recv.next = c.recv.next ∧
@@ -472,7 +472,7 @@ theorem tick_syn_spec {B E : Type}
             unfold synR1Row; rw [hLS]
             exact ⟨rfl, rfl, rfl, hrst1, rfl, clear_deferred_iw_zero _, hs1_now, hs1_gen, rfl, rfl, rfl,
               hrs_ft, rfl, hrs_act, by rw [hR1rep], rfl, by rw [← hs1_sb], rfl,
-              by rw [← hs1_rb], rfl, by rw [← hs1_ear], rfl,
+              hs1_rb, by rw [← hs1_ear], rfl,
               by rw [← hs1_sack], rfl, congrArg conn.Receiving.edge hs1_recv,
               congrArg conn.Receiving.next hs1_recv, congrArg conn.Settings.ack_delay_ms hs1_set, hs1_ch,
               congrArg conn.Settings.keep_alive_ms hs1_set, congrArg conn.Settings.user_timeout_ms hs1_set,
@@ -519,7 +519,7 @@ theorem tick_syn_spec {B E : Type}
               unfold synR1Row; rw [hLS]
               exact ⟨rfl, rfl, rfl, hrst1, rfl, clear_deferred_iw_zero _, hs1_now, hs1_gen, rfl, rfl, rfl,
                 hrs_ft, rfl, hrs_act, by rw [hR1rep], rfl, by rw [← hs1_sb], rfl,
-                by rw [← hs1_rb], rfl, by rw [← hs1_ear], rfl,
+                hs1_rb, by rw [← hs1_ear], rfl,
                 by rw [← hs1_sack], rfl, congrArg conn.Receiving.edge hs1_recv,
                 congrArg conn.Receiving.next hs1_recv, congrArg conn.Settings.ack_delay_ms hs1_set, hs1_ch,
                 congrArg conn.Settings.keep_alive_ms hs1_set, congrArg conn.Settings.user_timeout_ms hs1_set,

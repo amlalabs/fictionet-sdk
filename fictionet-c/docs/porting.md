@@ -1,0 +1,182 @@
+# Porting from lwIP
+
+A program written for lwIP's raw API (`NO_SYS=1`) ports to `fictionet.h`
+call for call. The program keeps its loop and its clock; what changes is
+that lwIP's callbacks become calls the program makes after each poll, and
+that memory is handed in once.
+
+## What stays the same
+
+- **You own the loop.** `fnet_poll(net, &device, now_us, NULL)` is
+  lwIP's receive loop (`ethernetif_input`) and `sys_check_timeouts()`
+  together. `fnet_poll_delay` says how long the program may sleep.
+- **The stack owns the sockets; the program holds handles**, as lwIP's
+  `struct tcp_pcb *` and `struct udp_pcb *`. A socket stays open until the
+  program closes it.
+- **The device is the program's.** lwIP's `netif->linkoutput` and
+  `netif->input` become the four callbacks of `fnet_device_t`: `transmit`
+  and `send` give the stack a frame's storage and send it, `receive` and
+  `release` hand it a received frame and take it back. Neither copies a
+  frame.
+
+## What differs
+
+- **No callbacks per socket.** After each poll the program asks:
+  `fnet_accept` for new connections, `fnet_tcp_recv` for data,
+  `fnet_tcp_status` for what `tcp_sent`, `tcp_err` and `connected` would
+  have said. Nothing runs inside the stack but the device callbacks, and a
+  device callback that calls back into the network gets `FNET_ERR_BUSY`.
+- **Memory is sized once.** `fnet_limits_t` says how many TCP and UDP
+  sockets and how large their buffers; `fnet_layout` gives the octets, and
+  `fnet_new` takes them (any alignment). There is no `pbuf` pool, no
+  `MEMP_NUM_*` and no heap. Listeners and connections share the TCP rows:
+  a server with one listener and four open connections needs five.
+- **Handles are checked.** `fnet_tcp_listener_t`, `fnet_tcp_stream_t`,
+  `fnet_udp_t` and `fnet_bootstrap_t` are small structs passed by value.
+  A handle of a closed socket, a cleared one, or another network's is
+  refused with `FNET_ERR_INVALID_HANDLE`; it never reaches another socket,
+  where a stale `tcp_pcb *` in lwIP is a use after free.
+- **Close clears the handle.** `fnet_tcp_close(net, &stream)` clears
+  `stream`, so a second close is refused instead of freeing twice.
+- **A listener stays a listener.** `tcp_listen` returns a new pcb and
+  frees the old one; `fnet_listen` gives a listener that keeps listening
+  after each `fnet_accept`, on a fresh row.
+- **Randomness is the program's.** `fnet_config_t` takes one secret
+  source per use (TCP sequence numbers, TCP ports, UDP ports, neighbor
+  discovery). lwIP calls `LWIP_RAND()`.
+- **One error code.** Every call returns `fnet_err_t`; results come back
+  through pointers, and a refused call changes nothing.
+
+## Calls
+
+| lwIP | `fictionet.h` |
+|---|---|
+| `lwip_init`, `netif_add`, `netif_set_up` | `fnet_layout`, then `fnet_new` on the program's memory |
+| `netif_remove` | `fnet_destroy` (sends nothing: close and poll first) |
+| `ethernetif_input` + `sys_check_timeouts()` | `fnet_poll` |
+| the time to the next timer | `fnet_poll_delay` |
+| `netif_set_addr`, `netif_set_ipaddr`, `netif_set_netmask` | `fnet_set_addresses` |
+| `netif_set_gw` | `fnet_set_default_route` (the router's address); `fnet_remove_default_route` |
+| `igmp_joingroup`, `mld6_joingroup` and the leaves | `fnet_join_multicast`, `fnet_leave_multicast` |
+| `tcp_new` + `tcp_bind` + `tcp_listen` | `fnet_listen(net, &local, options_or_NULL, &listener)` |
+| `tcp_accept` callback | after a poll, `fnet_accept(net, listener, &stream)`: `FNET_OK`, or `FNET_ERR_WOULD_BLOCK` for none yet |
+| `tcp_new` + `tcp_connect` | `fnet_connect(net, &remote, &local_or_NULL, options_or_NULL, &stream)` |
+| `connected` callback | after a poll, `fnet_tcp_status`: `may_send` is 1 |
+| `tcp_write` + `tcp_output` | `fnet_tcp_send` (queues what fits; the next poll sends), or `fnet_tcp_reserve` and `fnet_tcp_commit` to write in place |
+| `tcp_sndbuf` | `fnet_tcp_status`: `send_capacity - send_queue` |
+| `tcp_sent` callback | after a poll, `fnet_tcp_status`: `send_queue` (octets not yet acknowledged or not yet sent) |
+| `tcp_recv` callback + `tcp_recved` | after a poll, `fnet_tcp_recv` (copies and takes), or `fnet_tcp_peek` then `fnet_tcp_consume`, or `fnet_tcp_fill_buf` then `fnet_tcp_consume` to read in place |
+| `tcp_recv` with `p == NULL` (the peer closed) | `FNET_ERR_FINISHED` from `fnet_tcp_recv` once every octet was read |
+| `tcp_err` callback | after a poll, `fnet_tcp_status`: `state` is `FNET_CLOSED` |
+| `tcp_shutdown(pcb, 0, 1)` | `fnet_tcp_shutdown` (the handle stays valid) |
+| `tcp_close` | `fnet_tcp_close(net, &stream)` |
+| `tcp_abort` | `fnet_tcp_abort(net, &stream)` |
+| closing a listening pcb | `fnet_listener_close(net, &listener)` |
+| `tcp_nagle_disable`, `SOF_KEEPALIVE`, `pcb->ttl`, `pcb->tos` | `fnet_tcp_options`, change the field, `fnet_tcp_set_options` |
+| `udp_new` + `udp_bind` | `fnet_bind_udp(net, &local, &socket)` |
+| `udp_sendto` | `fnet_udp_send_to`, or `fnet_udp_reserve` and `fnet_udp_commit` to write in place |
+| `udp_recv` callback | after a poll, `fnet_udp_recv_from`, or `fnet_udp_fill_buf` and `fnet_udp_consume` to read in place |
+| `udp_remove` | `fnet_udp_close(net, &socket)` |
+| a DHCP client's socket, sending from 0.0.0.0 | `fnet_start_bootstrap`, `fnet_bootstrap_send_broadcast`, `fnet_bootstrap_recv_from`, then `fnet_end_bootstrap` |
+| `lwip_strerr` | `fnet_error_message` |
+
+`FNET_FAMILY_NONE` in an endpoint's address is `IP_ADDR_ANY` for a
+listen or a bind. Port 0 takes an ephemeral port for `fnet_connect`; it is
+refused for `fnet_listen` and `fnet_bind_udp`.
+
+## In-place buffers
+
+`fnet_tcp_reserve`, `fnet_tcp_fill_buf`, `fnet_udp_reserve` and
+`fnet_udp_fill_buf` give a pointer into the socket's own buffer, where
+lwIP gives a `pbuf`. One such buffer is out per network at a time. Until
+the matching call gives it back (`fnet_tcp_commit`, `fnet_tcp_consume`,
+`fnet_udp_commit`, `fnet_udp_consume`) or `fnet_cancel` does, every other
+call on the network, `fnet_poll` included, gives `FNET_ERR_BUSY`. So the
+octets never move under the program, and a program that forgets to give
+a buffer back sees it at its next call. A commit gives the room back even
+when it refuses the count.
+
+## An echo server
+
+The lwIP program, with its callbacks:
+
+```c
+static err_t on_recv(void *arg, struct tcp_pcb *pcb, struct pbuf *p, err_t err) {
+    if (p == NULL) { tcp_close(pcb); return ERR_OK; }
+    tcp_write(pcb, p->payload, p->len, TCP_WRITE_FLAG_COPY);
+    tcp_recved(pcb, p->len);
+    pbuf_free(p);
+    return ERR_OK;
+}
+static err_t on_accept(void *arg, struct tcp_pcb *pcb, err_t err) {
+    tcp_recv(pcb, on_recv);
+    return ERR_OK;
+}
+/* main: pcb = tcp_new(); tcp_bind(pcb, IP_ADDR_ANY, 7);
+ *       pcb = tcp_listen(pcb); tcp_accept(pcb, on_accept);
+ *       for (;;) { ethernetif_input(&netif); sys_check_timeouts(); } */
+```
+
+The same server on `fictionet.h`: the callbacks are the work after each
+poll, and the receive takes only what it could send.
+
+```c
+fnet_endpoint_t local = {.port = 7};
+fnet_tcp_listener_t listener;
+fnet_listen(net, &local, NULL, &listener);
+for (;;) {
+    fnet_poll(net, &device, now_us(), NULL);
+    fnet_tcp_stream_t conn;
+    if (fnet_accept(net, listener, &conn) == FNET_OK) {
+        conns[nconns++] = conn;                          /* on_accept */
+    }
+    for (int i = 0; i < nconns;) {                       /* on_recv */
+        uint8_t line[256];
+        size_t n = 0, sent = 0;
+        if (fnet_tcp_peek(net, conns[i], line, sizeof line, &n) == FNET_ERR_FINISHED) {
+            fnet_tcp_close(net, &conns[i]);              /* p == NULL */
+            conns[i] = conns[--nconns];
+            continue;
+        }
+        fnet_tcp_send(net, conns[i], line, n, &sent);    /* tcp_write */
+        fnet_tcp_consume(net, conns[i], sent);           /* tcp_recved */
+        i++;
+    }
+}
+```
+
+`examples/echo_server.c` is this server whole, with a client on the same
+network over a loopback device; `examples/udp_client.c` is a UDP client
+and an echo service on two networks joined by a link. The crate's tests
+build both with the system's C compiler and run them.
+
+## What lwIP has that this does not
+
+- **Per-socket callbacks** (`tcp_accept`, `tcp_recv`, `tcp_sent`,
+  `tcp_err`, `tcp_poll`, `udp_recv`): by design. The program asks after
+  each poll. `tcp_poll`'s periodic call is the program's own loop.
+- **The count acknowledged since the last call** (`tcp_sent`'s `len`):
+  the status gives `send_queue`, the octets still unacknowledged, and the
+  program takes the difference.
+- **Why a connection failed** (`tcp_err`'s `ERR_RST` or `ERR_ABRT`): the
+  status says `FNET_CLOSED`; the Rust API's `take_error` (an ICMP error
+  for the connection) has no C call yet.
+- **`udp_connect` and `udp_disconnect`**: none yet. Pass the remote to
+  each send and check the sender of each datagram.
+- **The local address a datagram came to, or goes from**: the Rust API's
+  `UdpMetadata` carries it; the C calls give and take the remote end only.
+- **UDP settings** (`udp_pcb->ttl`, the Don't Fragment mode) and the
+  status of a bootstrap socket: in the Rust API, no C call yet.
+- **Changing the hardware address after `fnet_new`**, `netif_set_link_up`
+  and `netif_set_down`, the partial polls (`poll_ingress_single`,
+  `poll_egress`), and the interface's other settings (`any_ip`, the
+  reassembly timeout, the receive limit): in the Rust API, no C call yet.
+- **Raw sockets, ICMP echo (`ping`), `AutoIP`, PPP, SNMP, `netconn` and the
+  BSD socket layer**: none. DHCP and DNS are engines in the SDK that run
+  over a UDP socket (`fictionet-engine-dhcp`, `fictionet-engine-dns`), in
+  Rust; a C DHCP client uses `fnet_start_bootstrap`.
+- **Tuning the TCP layer's run and reset tables** (`Limits::tcp.early_runs`
+  and `resets` in Rust): the C limits take their defaults.
+- **`LWIP_TCP_KEEPALIVE` defaults and `TCP_MSS` as build options**: the
+  settings are per socket (`fnet_tcp_options_t`), and the MSS follows the
+  device's MTU.

@@ -254,17 +254,19 @@ impl SimWire {
     /// `port` to the harness's `harness` port.
     #[must_use]
     pub fn new(kind: Kind, seed: u64, port: u16, harness: u16, open: &Open, app: &Send) -> Self {
-        let mut stack = kind.make(&peer_host(seed));
-        let mut out = Vec::new();
-        stack.poll(0, &mut out);
-        stack.receive(arp_reply());
-        stack.poll(0, &mut out);
         let options = TcpOptions {
             tx_bytes: app.tx_bytes,
             nagle: app.nagle,
             timestamps: open.ts,
             ..TcpOptions::default()
         };
+        let mut config = peer_host(seed);
+        config.tcp_bytes = (options.rx_bytes, options.tx_bytes);
+        let mut stack = kind.make(&config);
+        let mut out = Vec::new();
+        stack.poll(0, &mut out);
+        stack.receive(arp_reply());
+        stack.poll(0, &mut out);
         let socket = stack.tcp_socket(&options);
         let remote = SocketAddr::new(IpAddr::from(HARNESS_IP), harness);
         let _ = stack.tcp_connect(socket, remote, port);

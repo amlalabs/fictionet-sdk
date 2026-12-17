@@ -171,6 +171,9 @@ def tcpErrorMatches : fictionet_interface_streams.tcp.TcpError → CallError →
   | .RemoteSocketUnspecified, .remoteSocketUnspecified => True
   | .InvalidRemote, .invalidRemote => True
   | .InsufficientResources, .insufficientResources => True
+  | .ConnectionReset, .connectionReset => True
+  | .ConnectionRefused, .connectionRefused => True
+  | .ConnectionTimedOut, .connectionTimedOut => True
   | _, _ => False
 
 /-- Whether a translated `TcpError` matches an `rfc/tcp` passive `OpenRefusal`. -/
@@ -511,14 +514,30 @@ theorem statement. With no cookie tag (the default) the form allows no cookie
 event and no rebuilt entry (`HostForm.cookieOpensOk_none_iff`,
 `HostForm.evOk_cookie_none`, `HostForm.evOk_cookieHeld_none`): the logs it
 allowed before SYN cookies. Once the translation has `cookie.CookieCodec.encode`,
-the tag is read from the host's cookie key (`tcpCookieTag`, unit S2). -/
+the tag is read from the host's cookie key (`tcpCookieTag`, unit S2).
+
+Every name counts as settled here: of a RECEIVE the host refuses by itself the
+form asks only the error, not that the name was given up. The host's relation
+is kept over this form. A statement about TCP itself takes `tcpHostFormStrict`,
+or a form that says which names were settled. -/
 noncomputable def tcpHostForm (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (cookies : Option Cookie.Tag := none) :
     Rfc (CallsEv fictionet_interface_datagrams.IcmpMessage)
       (CallsBelow fictionet_interface_datagrams.IcmpMessage)
       HostForm.Up HostForm.Above HostForm.Down :=
   form fictionet_interface_datagrams.IcmpMessage
-    (tcpLocalConfigOf receiveBytes mtu) key 0 tcpEndpointConfig cookies
+    (tcpLocalConfigOf receiveBytes mtu) key 0 tcpEndpointConfig cookies fun _ _ => True
+
+/-- `tcpHostForm` with no name settled unless `settled` says which:
+`HostReceiveRefusedOk` asks in full that a name the host refuses a RECEIVE on
+was given up. -/
+noncomputable def tcpHostFormStrict (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
+    (cookies : Option Cookie.Tag := none) (settled : Nat → Nat → Prop := fun _ _ => False) :
+    Rfc (CallsEv fictionet_interface_datagrams.IcmpMessage)
+      (CallsBelow fictionet_interface_datagrams.IcmpMessage)
+      HostForm.Up HostForm.Above HostForm.Down :=
+  form fictionet_interface_datagrams.IcmpMessage
+    (tcpLocalConfigOf receiveBytes mtu) key 0 tcpEndpointConfig cookies settled
 
 /-- A native active OPEN read from the layer calls names a local address. -/
 theorem tookAbove_activeOpen_local

@@ -330,7 +330,7 @@ theorem connRst_step_records_rstTx
     rfl
   refine ⟨cs', hR', hRows', hNB', hDue', fun holdRec => ?_⟩
   exact recordsInv_synSent_connRst n' ow holdRec hRows hs'_cnt hs'_other hslot hst hpeer hs'_at
-    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hn hact hquiet_tx howed2 rfl hent2
+    hcs_nm (ite_eq_left rfl) (fun n hn => ite_eq_right hn) hn hact hquiet_tx howed2 rfl hent2
 
 /-- The crossing `<SYN>` on a `SYN-SENT` row, its SYN sent or not, keeps the learned path and
 the SACK scoreboard (`heard` and `agree` write neither), and the agreement takes the send

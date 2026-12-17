@@ -618,11 +618,14 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   obtain ⟨-, hst2, hst', -, -, -, -, -, -, -, -, -, -, -, -, -, -, hshape, hrc', -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) H.env hst3
       (ctx_recv_fin H) hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run
-  have htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c' := by
-    have hia : c'.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
-      congrArg (fun rc => rc.invalid_ack_at) hrc'
+  -- the send side the reaction reads; the reply may move only the pacing time
+  obtain ⟨sendKept, congKept, coldKept, agreedKept, endsKept,
+      hasWindowKept, lastWindowKept, ccKept⟩ :
+      c'.send = c2.send ∧ c'.congestion = c2.congestion ∧ c'.send_cold = c2.send_cold ∧
+      c'.agreed = c2.agreed ∧ c'.ends = c2.ends ∧ c'.has_rx_ack_window = c2.has_rx_ack_window ∧
+      c'.last_rx_ack_window = c2.last_rx_ack_window ∧ c'.cc = c2.cc := by
     rw [hshape]
-    constructor <;> first | rfl | exact hia
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hft' : HasFourTuple c'.state := by
     rw [hst']; rcases hst2 with h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hfin : ∀ at' : U64, c.send.fin = .Sent at' → at'.val + 1 = c.send.max.val := by
@@ -655,7 +658,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hstep : TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu _ _ _ _ _ _ _ := fun {_ _} =>
     TcpLayerTopCloseArrivePeerFinResidual.peerFin_est_bare_adv_reaction_step
     (optRtt := rttOf c sg.stamps ack tv) (q := []) (optUrg := none) H.reads H.cs_nm H.match0 H.recs
-    H.env hst6 hiu hseg H.syn H.ackf H.go H.lift hadv hack_le htk.send htk.congestion hft' H.rep hsack
+    H.env hst6 hiu hseg H.syn H.ackf H.go H.lift hadv hack_le sendKept congKept hft' H.rep hsack
     hfin htime hsmssCap
   obtain ⟨hcg, hcr, hpr⟩ := (TcpLayerTopCloseArrivePeerFinResidual.pin_facts (c := c) (c2 := c2)
     (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.1 hent
@@ -667,12 +670,12 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (nm' := NM) (m := m) (t := c.now.val) (optRtt := rttOf c sg.stamps ack tv)
     (reduced := pinEntryRed c c2 sg) (bts := bts) (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c)
     (samp := sampOf c sg.stamps ack tv) (q := []) (optUrg := none)
-    H.reads H.cs_nm H.match0 H.recs H.env hst6 hiu hseg H.syn H.ackf H.go H.lift hadv htk.send
-    htk.congestion htk.send_cold htk.agreed htk.ends htk.has_rx_ack_window htk.last_rx_ack_window
+    H.reads H.cs_nm H.match0 H.recs H.env hst6 hiu hseg H.syn H.ackf H.go H.lift hadv sendKept
+    congKept coldKept agreedKept endsKept hasWindowKept lastWindowKept
     hft').2 hent
   -- one congestion record wherever `cubic_sync` reads it: no CUBIC epoch after the entry
   have hepoch : c'.cc.cubic.epoch_active = false := by
-    rw [htk.cc]
+    rw [ccKept]
     exact TcpLayerTopCloseArrivePeerFinResidual.peerFin_adv_entry_epoch H.reads H.cs_nm H.match0
       H.env hst6 hiu H.go H.lift hadv hent
   have hrr := TcpLayerTopCloseArrivePeerFinResidual.pinned_reactions (c := c) (c2 := c2) (c' := c')

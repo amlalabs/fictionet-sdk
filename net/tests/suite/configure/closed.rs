@@ -98,14 +98,14 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
     match held {
         Held::Neighbor => h.answer = false,
         Held::Device => {
-            h.net.udp(&u).send_to(&[0], to).unwrap();
+            h.net.udp_mut(&u).send_to(&[0], to).unwrap();
             h.run(20);
             assert_eq!(left(&h).len(), 1, "{name}: the router is known");
             h.wire.full.set(true);
         }
     }
     for q in 1..4 {
-        h.net.udp(&u).send_to(&[q], to).unwrap();
+        h.net.udp_mut(&u).send_to(&[q], to).unwrap();
     }
     h.run(5);
     h.sent.clear();
@@ -150,7 +150,7 @@ fn closed_across<TM: TcpMemory, UM: UdpMemory>(
     };
     assert_eq!(left(&h), expected, "{name}");
     if let Some(next) = next {
-        assert_eq!(h.net.udp(&next).take_error(), Ok(None), "{name}");
+        assert_eq!(h.net.udp_mut(&next).take_error(), Ok(None), "{name}");
         h.net.close(next).unwrap();
     }
     if let Some(u) = u {
@@ -184,7 +184,7 @@ fn closed_during_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, rep
     h.run(2);
     let u = h.net.bind_udp(PORT).unwrap();
     let to = IpEndpoint::new(far(V6), 5000);
-    h.net.udp(&u).send_to(&[1], to).unwrap();
+    h.net.udp_mut(&u).send_to(&[1], to).unwrap();
     h.run(2);
     h.net.close(u).unwrap();
     h.run(500);
@@ -214,7 +214,7 @@ fn closed_beside_the_test<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>) {
     let u = h.net.bind_udp(IpEndpoint::new(near(V6, A), PORT)).unwrap();
     let to = IpEndpoint::new(far(V6), 5000);
     h.addresses(&[cidr(V6, B), cidr(V6, A)]);
-    h.net.udp(&u).send_to(&[1], to).unwrap();
+    h.net.udp_mut(&u).send_to(&[1], to).unwrap();
     h.run(2);
     h.net.close(u).unwrap();
     h.run(1500);

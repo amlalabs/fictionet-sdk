@@ -469,7 +469,9 @@ theorem recv_slice (frame : TcpSettingsFrame tcp I) {a b : TcpSocks} {handle out
       obtain ⟨_, owes⟩ := p
       simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
       split at run <;> (cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start rfl)
-    | Err te => cases te <;> (cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start rfl)
+    | Err =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact frame.same start rfl
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   obtain ⟨found, _, run⟩ := Library.bind_ok_inv run
   cases found with

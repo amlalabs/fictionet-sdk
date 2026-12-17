@@ -240,12 +240,12 @@ def loopbackEchoWindowLine (wl1 wl2 position ack : U64) : Result (U64 × U64) :=
 
 /-- The reached fields of an established loopback row that the native
 header-predicted data path (layers/tcp/src/lib.rs `take_predicted`) reads when
-the segment advertises `window`, including its native guards
+the segment advertises `window` and the row's own window has `room` octets left, including its native guards
 `last_keep_alive == FAR`, `(recv.next >> 61) == 0` and `window > 0`, and only a
 not-yet-due wake timer. It says nothing about the cold mask or the send ring,
 so the actual established rows fit. -/
 structure LoopbackEchoReceiveRowFieldsAt (row : LoopbackTcpRow)
-    (localPort remotePort : U16) (sendSeq recvNext : U64) (window : U16) : Prop where
+    (localPort remotePort : U16) (sendSeq recvNext : U64) (window : U16) (room : Nat := 8192) : Prop where
   state : row.incarnation.state = .Established
   now : row.now = 0#u64
   ends : row.incarnation.ends =
@@ -257,7 +257,7 @@ structure LoopbackEchoReceiveRowFieldsAt (row : LoopbackTcpRow)
   sendWindow : row.incarnation.send.window.val = window.val
   sendFin : row.incarnation.send.fin = .None
   recvNextEq : row.incarnation.recv.next = recvNext
-  recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192
+  recvEdge : row.incarnation.recv.edge.val = recvNext.val + room
   sendShift : row.incarnation.agreed.send_shift = 0#u8
   stampsOff : row.incarnation.agreed.stamps = .Off
   ackDelayZero : row.settings.ack_delay_ms = 0#u64

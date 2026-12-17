@@ -17,23 +17,23 @@ variable {B E : Type}
 theorem arrive_row_with_mtu_waiter_of_states
     (synSent : ∀ {before after : conn.Conn B E} {mss scaling sack seg bytes shift reply},
       arrive.Conn.arrive_syn_sent iR iM eR eM before mss scaling sack seg bytes shift = ok (reply, after) →
-      waiter after = waiter before)
+      before.incarnation.state = .SynSent → Keeps after before)
     (opened : ∀ {before after : conn.Conn B E} {decoded seg bytes ce tw reply},
       arrive.Conn.arrive_open_with iR iM eR eM before decoded seg bytes ce tw = ok (reply, after) →
-      waiter after = waiter before)
+      Keeps after before)
     {row next : conn.Conn B E} {key decoded seg bytes network src dst ce tw now mtu reply}
     (run : arrive_row_with_mtu iR iM eR eM row key decoded seg bytes network src dst ce tw now mtu =
-      ok (reply, next)) : waiter next = waiter row := by
+      ok (reply, next)) : Keeps next row := by
   rw [arrive_row_with_mtu_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
-  have tickedWaiter : waiter ticked = waiter row := by
+  have tickedWaiter : Keeps ticked row := by
     split at tick
     · have kept := tick_waiter tick
       exact kept
     · obtain rfl := Library.ok_inj tick
-      rfl
+      keeps_row
   cases state : ticked.incarnation.state with
   | Closed =>
     simp only [state] at run
@@ -49,8 +49,8 @@ theorem arrive_row_with_mtu_waiter_of_states
         (seg := seg) (ends := ends) (now := now) (next := next) (reply := reply)
         (key := key) (mss := decoded.options.mss) (scaling := decoded.options.window_scale)
         (sack := decoded.options.sack_permitted) (by exact run)
-      exact keep.trans tickedWaiter
-    · exact (listen_with_mtu_waiter run).trans tickedWaiter
+      exact (keep state).trans tickedWaiter
+    · exact (listen_with_mtu_waiter run state).trans tickedWaiter
   | SynSent =>
     simp only [state] at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -58,12 +58,12 @@ theorem arrive_row_with_mtu_waiter_of_states
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨seated, seat, run⟩ := Library.bind_ok_inv run
-    have seatedWaiter : waiter seated = waiter ticked := by
+    have seatedWaiter : Keeps seated ticked ∧ seated.incarnation.state = ticked.incarnation.state := by
       split at seat
-      · exact seat_syn_iss_waiter seat
+      · exact ⟨seat_syn_iss_waiter seat, seat_syn_iss_state seat⟩
       · obtain rfl := Library.ok_inj seat
-        rfl
-    exact (synSent run).trans (seatedWaiter.trans tickedWaiter)
+        exact ⟨.refl _, rfl⟩
+    exact (synSent run (seatedWaiter.2.trans state)).trans (seatedWaiter.1.trans tickedWaiter)
   | TimeWait =>
     simp only [state] at run
     change (if (now = seq.FAR) && ticked.incarnation.tw_at_far then

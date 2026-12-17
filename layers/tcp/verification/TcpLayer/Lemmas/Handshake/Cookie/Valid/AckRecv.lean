@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Rx.PacedLog
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Ctx
 import TcpLayer.Lemmas.Handshake.SynRecv.Dispatch.Proc
 
@@ -73,7 +74,7 @@ theorem seat_ack_recvOk
     (hrecv : Received net si.bytes (.accept x)) :
     RecvOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s]
       (ackRx (TcpEffect.cookieSynAckSent seatedRow sent) eff.val si x q) := by
-  obtain ⟨run, op, -, localPort, ack⟩ := ctx
+  obtain ⟨run, op, -, localPort, ack, clock⟩ := ctx
   set c := TcpEffect.cookieSynAckSent seatedRow sent with hc
   set y := ackRx c eff.val si x q with hy
   have sh := op.shape
@@ -110,6 +111,8 @@ theorem seat_ack_recvOk
   have hact : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s] y := by
     refine TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_synced config.receive_bytes key a _ y
       env.phase env.time_wait hverd.1 hverd.2 ?_
+      (TcpLayerPacedLog.throttled_process env.invalid_ack_sync (by rw [← hxt]; exact clock) hxt
+        config.receive_bytes key)
       (TcpLayerTopHandshakeSynRecvClassifyRfc.sr_ack config.receive_bytes key a _ y .process env.phase
         hrst hsyn hack hproc)
     rcases hgv with hv | ⟨-, hw, hz⟩

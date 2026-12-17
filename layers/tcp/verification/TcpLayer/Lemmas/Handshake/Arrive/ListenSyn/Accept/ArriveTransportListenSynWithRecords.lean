@@ -557,11 +557,15 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨[.host he], cs', hRel2, hAt, hOnTime_of_rows hrows',
     ⟨hreads', hrows', hnb', hdue'⟩, ?_⟩
   refine ⟨row', sg, ends, eff, ts_off, init, inc, inc', rx, more, hacc, finalCount, finalOther,
-    finalSelected, hcs_nm, by simp [cs', nm], ?_, hent_ok, hclean.1, ?_, hproto',
+    finalSelected, hcs_nm, by simp [cs', nm], ?_, ?_, hent_ok, hclean.1, ?_, hproto',
     ⟨Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le, rowFacts.now_eq⟩,
     positive⟩
   · intro n different named
     simp [cs', nm, different, named]
+  · intro n different
+    by_cases named : n ∈ names (toHostLog l)
+    · exact .inl (by simp [cs', nm, different, named])
+    · exact .inr (by simp [cs', nm, different, named])
   · show entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _
     rw [← List.append_assoc, entries_append_ev]
     rfl

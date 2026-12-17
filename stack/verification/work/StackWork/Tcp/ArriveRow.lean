@@ -28,6 +28,7 @@ theorem arrive_row_with_mtu_K_le (R E F S V L : Nat) :
     fictionet_layer_tcp.Counted.arrive_row_with_mtu.K (E + 1) (R + 4) F L ≤ arriveRowBound R E F S V L := by
   explore_unfold
   unfold arriveRowBound
+  simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]
   ring_nf
   all_goals omega
 
@@ -35,6 +36,7 @@ theorem arrive_row_with_K_le (R E F S V L : Nat) :
     fictionet_layer_tcp.Counted.arrive_row_with.K (E + 1) (R + 4) F L ≤ arriveRowBound R E F S V L := by
   explore_unfold
   unfold arriveRowBound
+  simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]
   ring_nf
   all_goals omega
 

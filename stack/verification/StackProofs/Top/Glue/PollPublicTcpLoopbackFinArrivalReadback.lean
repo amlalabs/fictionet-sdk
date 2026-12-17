@@ -40,6 +40,7 @@ structure LoopbackFinArrivalReadback (before after : LoopbackTcpRow) : Prop wher
   lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
   noFar : after.incarnation.tw_at_far = before.incarnation.tw_at_far
   cold : TcpLayerTopInv.ColdMaskSound after
+  settings : after.settings = before.settings
 
 private theorem shifted_rx_disjoint (cold : Bool) (shifted : U8) (mask : Nat)
     (shift : UScalar.cast_fromBool .U8 cold <<< 1#i32 = ok shifted)
@@ -130,7 +131,7 @@ theorem loopback_fin_arrival_readback (before after : LoopbackTcpRow)
   have cold : TcpLayerTopInv.ColdMaskSound closed :=
     ⟨fun active => sound.1 (tx ▸ active), fun active => sound.2 active⟩
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, ?_, limited, rfl,
-    rfl, rfl, rfl, rfl, rfl, rfl, rfl, cold⟩
+    rfl, rfl, rfl, rfl, rfl, rfl, rfl, cold, rfl⟩
   intro beforeHot
   have hot : TcpLayerTopInv.coldTx received = false := by
     unfold TcpLayerTopInv.coldTx at beforeHot ⊢

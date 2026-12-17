@@ -113,10 +113,12 @@ theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}
     (individual : _root_.Link.Eth.isGroup (macOf address) = false) (call : PublicCall p before after)
     (device : call.DeviceCalls []) (ip : call.IpSteps []) :
     call.Valid p model (model.withStation address individual) [.linkStep (setAddressEv address individual)] := by
+  have follows : model.Follows [.linkStep (setAddressEv address individual)] (model.withStation address individual) := by
+    constructor <;> first | exact IpOwedPoint.GoesOn.refl _ | rfl | exact (List.append_nil _).symm
   constructor
-  case follows => constructor <;> first | exact IpOwedPoint.GoesOn.refl _ | rfl | exact (List.append_nil _).symm
+  case follows => exact follows
   case device => exact device
-  case ipSteps => exact ⟨[], ip, .none _⟩
+  case ipSteps => exact ⟨[], ip, .none follows rfl rfl rfl List.prefix_rfl⟩
   case frames => rfl
   case bypass => intro _ held; cases List.mem_singleton.mp held
   all_goals exact fun _ held => nomatch held

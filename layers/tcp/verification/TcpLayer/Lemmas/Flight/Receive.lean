@@ -53,7 +53,7 @@ ACK has left an established or open closing row. -/
 theorem go_tail_open_preserves_planning_flight
     (bufferLaw : PoolProofs.Lawful iR iM) (flightLaw : PoolProofs.Lawful eR eM)
     {row out : conn.Conn B E} {seg : arrive.Seg} {bytes : Slice U8} {ce acc : Bool}
-    (flight : PlanningFlightWf flightLaw row)
+    {length : U64} (flight : PlanningFlightWf flightLaw row)
     (state : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2)
     (cold : ColdMaskSound row) (ring : RingWf bufferLaw row.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv flightLaw row.early row.recv.next.val
@@ -61,7 +61,7 @@ theorem go_tail_open_preserves_planning_flight
         ((bufferLaw.view row.recv_buffer.storage).length - row.recv_buffer.len.val))))
     (window : row.recv.next.val ≤ row.recv.edge.val) (edge : row.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
-    (tail : TcpEffect.GoTail iR iM eR eM row seg bytes ce acc out) :
+    (tail : TcpEffect.GoTail iR iM eR eM row seg bytes ce acc length out) :
     PlanningFlightWf flightLaw out := by
   match tail with
   | .run (row2 := heardRow) (row3 := stampedRow) (row4 := textRow) (row5 := received)
@@ -104,12 +104,10 @@ theorem go_tail_open_preserves_planning_flight
       (by rw [prepared.early, prepared.receive, prepared.receiveBuffer]; exact runs)
       (by rw [prepared.receive]; exact window)
       (by rw [prepared.receive]; exact edge) fits text
-    have answeredFlight : PlanningFlightWf flightLaw (TcpEffect.answerOutside acc received) := by
-      cases acc
-      · cases state : received.incarnation.state <;>
-          simp only [TcpEffect.answerOutside, state, Bool.false_eq_true, ↓reduceIte] <;>
-          exact receivedFlight.kept rfl rfl rfl
-      · exact receivedFlight
+    have answeredFlight : PlanningFlightWf flightLaw (TcpEffect.answerOutside acc length received) := by
+      obtain ⟨_, _, answered⟩ := TcpEffect.answerOutside_frame acc length received
+      rw [answered]
+      exact receivedFlight.kept rfl rfl rfl
     cases owes with
     | closed => exact answeredFlight
     | live _ _ => split <;> exact answeredFlight.kept rfl rfl rfl

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Open.Unended
 import StackProofs.Top.Glue.PollEntryTcpEventMtuFresh
 import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
@@ -252,7 +253,9 @@ theorem TcpEventMtuOpenRel.step_open_passive
       simp [aw, hr'_bnd, hba_eq, la]
     case release_orphaned =>
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-      intro h0; simp [releasedIn, hinc_log] at h0
+      refine ⟨fun given => ?_, (TcpLayerTopHandshakeOpenMtu.open_passive_unended hop).1⟩
+      rw [show releasedIn inc.log = false by simp [releasedIn, hinc_log]] at given
+      cases given
   have hact_cases : ∀ j rj c0, MtuActiveRowInc incMtu' mem laws s' cs' (l ++ [ev]) j rj c0 →
       (at_ = j ∧ row' = rj ∧ inc = c0) ∨ (j ≠ at_ ∧ MtuActiveRowInc incMtu0 mem laws s cs0 l j rj c0) := by
     rintro j rj c0 ⟨hsj, hne, hlast, hm0⟩
@@ -313,9 +316,11 @@ theorem TcpEventMtuOpenRel.step_open_passive
       gen_mono := fun j g' hmem => by
         rw [hnames_eq, List.mem_append, List.mem_singleton] at hmem
         rcases hmem with hold | heq
-        · have := hrows0.gen_mono j g' hold; show g'.val ≤ g.val; omega
+        · have := hrows0.gen_mono j g' hold; show 0 < g'.val ∧ g'.val ≤ g.val; omega
         · have hinj := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-          exact (congrArg (·.val) (hinj.trans hr'_gen)).le
+          have same : g'.val = g.val := congrArg (·.val) (hinj.trans hr'_gen)
+          show 0 < g'.val ∧ g'.val ≤ g.val
+          omega
       rows := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact
@@ -432,7 +437,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
   obtain ⟨hBase, waits, trace, agrees, accounted⟩ := rel.resolution
   have hwaiter : WaitersAccounted (mem := mem) s' waits :=
     accounted.of_waiterKept ((WaiterKept.of_rows (before := s) (after := s1) rfl).trans
-      (waiter_host_open_passive laws hhost_open))
+      (.of_callRows (call := .OpenPassive at_ lp bound) (callRows_host_open_passive laws (hrows0.count_ok.imp fun _ is => is.1) hhost_open)))
   have hres_eq : resolutions (l ++ [ev]) = resolutions l := by
     simp [resolutions, ev]
   have hkept' : Kept (dynamicMtuForm config key cookieKey initMtu) tcpReadingWithSettle

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpPeekConsume
 import StackProofs.Top.Glue.PollPublicTcpReadySend
 import StackProofs.Top.Glue.PollPublicNetListenerHandles
@@ -128,8 +129,7 @@ theorem tcpSockets_recv_slice_empty_established
     (hEmpty : row.recv_buffer.len = 0#usize) :
     sockets.tcp_data.TcpSockets.recv_slice tcp ts handle out = ok (.Ok 0#usize, ts, out) := by
   have hReady : stream.Tcp.row_ready TcpMem ts.host at_ = ok false := by
-    unfold stream.Tcp.row_ready
-    rw [rowRead, Std.bind_ok]
+    rw [tcp_row_ready_eq rowRead]
     simp [hEmpty]
   have hMay : stream.Tcp.row_may_recv TcpMem ts.host at_ = ok true := by
     unfold stream.Tcp.row_may_recv
@@ -190,9 +190,8 @@ theorem tcpSockets_recv_slice_single_run_clear
     have hLen : first.len.val = first.length := rfl
     omega
   have hRowReady : stream.Tcp.row_ready TcpMem ts.host at_ = ok true := by
-    unfold stream.Tcp.row_ready
-    rw [rowRead, Std.bind_ok]
-    simp [hBufPos, hEst]
+    rw [tcp_row_ready_eq rowRead]
+    simp [hBufPos]
   have hOutNotEmpty : core.slice.Slice.is_empty out = ok false := by
     unfold core.slice.Slice.is_empty
     have hNe : ¬ out.length = 0 := by omega
@@ -203,13 +202,6 @@ theorem tcpSockets_recv_slice_single_run_clear
   obtain ⟨out', hCopy, hBytes, hOutLen⟩ := stream_copy_prefix_fitting hPos hFits
   let clearedRing : ring.Ring B := { row.recv_buffer with start := 0#usize, len := 0#usize }
   let nextRow : conn.Conn B G := { row with recv_buffer := clearedRing }
-  have hRowSelf : ({ row with
-      incarnation := { row.incarnation with state := conn.State.Established },
-      orphaned := false } : conn.Conn B G) = row := by
-    cases row with
-    | mk inc a b c d e f g h =>
-      cases inc; dsimp only at hEst hNotOrph ⊢; subst hEst; subst hNotOrph; rfl
-  dsimp only at hRowSelf
   have hConsume : user.Conn.consume_nonempty BRef BMut ERef EMut row first.len = ok nextRow := by
     obtain ⟨win, cap, hWin, hCap, prod, hMul, hNotLe, hCapLt⟩ := hWinWide
     unfold user.Conn.consume_nonempty
@@ -238,11 +230,10 @@ theorem tcpSockets_recv_slice_single_run_clear
       ok (.Ok (first.len, nextRow.owes), hostAfter, out') := by
     unfold stream.Tcp.read_recv_at
     rw [rowMut, Std.bind_ok, Std.uncurry_apply_pair]
-    simp only [hEst, Std.bind_ok, Std.uncurry_apply_pair, hNotOrph, Bool.false_or,
-      Bool.false_eq_true, ↓reduceIte]
-    rw [hOutNotEmpty, Std.bind_ok]
+    dsimp only
+    rw [ite_eq_right (by simp [hNotOrph]), hOutNotEmpty, Std.bind_ok]
     simp only [hBufPos, decide_true, Bool.false_eq_true, not_false_eq_true, Bool.and_self, ↓reduceIte]
-    rw [hRowSelf, hReadyRuns, Std.bind_ok, Std.uncurry_apply_pair, hCopy, Std.bind_ok,
+    rw [hReadyRuns, Std.bind_ok, Std.uncurry_apply_pair, hCopy, Std.bind_ok,
       Std.uncurry_apply_pair, hSecondEmpty, Std.bind_ok]
     simp only [not_true_eq_false, decide_false, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
       Std.bind_ok, Std.uncurry_apply_pair]

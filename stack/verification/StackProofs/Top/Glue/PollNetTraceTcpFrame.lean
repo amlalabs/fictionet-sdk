@@ -1,10 +1,10 @@
 import StackProofs.Top.Glue.PollNetTraceFrame
-import StackProofs.Top.Glue.PollTcpSendInPlaceRefusalsCore
+import StackProofs.Top.Glue.PollTcpHostRanRelated
 
 /-! # Calls that reach the TCP layer
 
-A call on the TCP table is, for the layer, a list of host calls with their answers.
-`TcpHostRan` is that list. `PublicReached.tcpRan` gives the reached state after it:
+A call on the TCP table is, for the layer, a list of host calls with their answers
+(`TcpHostRan`). `PublicCall.Steps.tcpRan` gives the reached state after it:
 the TCP history goes on by exactly those calls, and the other layers stay. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -14,54 +14,6 @@ open TcpLayerTopJoin (TcpSettleCall TcpSettleAnswer LayerEvSettle tcpHostApiWith
 set_option autoImplicit false
 
 namespace StackGlue.Poll
-
-variable {TM TE B G C O : Type}
-
-/-- The host calls of one public call, in order, with what TCP answered. `rows` is a
-native write back that reads the same, and `room` one that wrote in free room alone. -/
-inductive TcpHostRan (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
-    (laws : TcpLayerTopInv.TcpStorageLaws mem) (deviceMtu : U32) :
-    fictionet_layer_tcp.Tcp TM B G C O → List (TcpSettleCall × TcpSettleAnswer) →
-      fictionet_layer_tcp.Tcp TM B G C O → Prop where
-  | nil (host : fictionet_layer_tcp.Tcp TM B G C O) : TcpHostRan mem laws deviceMtu host [] host
-  | call {host next last : fictionet_layer_tcp.Tcp TM B G C O} {now : U64} {question : TcpSettleCall}
-      {answer : TcpSettleAnswer} {more : List (TcpSettleCall × TcpSettleAnswer)}
-      (admitted : (tcpHostApiWithSettleOn mem deviceMtu).admits host question)
-      (ran : (tcpHostApiWithSettleOn mem deviceMtu).call host now question = ok (answer, next))
-      (rest : TcpHostRan mem laws deviceMtu next more last) :
-      TcpHostRan mem laws deviceMtu host ((question, answer) :: more) last
-  | rows {host last : fictionet_layer_tcp.Tcp TM B G C O} {rows : C} {more : List (TcpSettleCall × TcpSettleAnswer)}
-      (same : RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst rows host.rows)
-      (rest : TcpHostRan mem laws deviceMtu { host with rows } more last) :
-      TcpHostRan mem laws deviceMtu host more last
-  | room {host last : fictionet_layer_tcp.Tcp TM B G C O} {rows : C} {more : List (TcpSettleCall × TcpSettleAnswer)}
-      (held : TcpLayerTopFrameSendHeld.RowsHeld mem laws host rows)
-      (rest : TcpHostRan mem laws deviceMtu { host with rows } more last) :
-      TcpHostRan mem laws deviceMtu host more last
-
-/-- What the calls add to the TCP history. -/
-def tcpHostEvents (calls : List (TcpSettleCall × TcpSettleAnswer)) : List LayerEvSettle :=
-  calls.flatMap fun (question, answer) => [.above (.call question), .up (.answer answer)]
-
-theorem TcpHostRan.related {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
-    {laws : TcpLayerTopInv.TcpStorageLaws mem} {config : fictionet_layer_tcp.memory.Config}
-    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {host last : fictionet_layer_tcp.Tcp TM B G C O} {calls : List (TcpSettleCall × TcpSettleAnswer)}
-    (ran : TcpHostRan mem laws deviceMtu host calls last) {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
-    (live : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu host log events) :
-    ∃ steps, TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu last (log ++ steps)
-      (events ++ tcpHostEvents calls) := by
-  induction ran generalizing log events with
-  | nil host => exact ⟨[], by simpa [tcpHostEvents] using live⟩
-  | call admitted ran _ ih =>
-    obtain ⟨_, _, _, native, after, _, _⟩ :=
-      (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (laws := laws) (config := config) (key := key)
-        (cookieKey := cookieKey)).call _ _ admitted live
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans native)
-    obtain ⟨steps, done⟩ := ih after
-    exact ⟨_, by simpa [tcpHostEvents, List.append_assoc] using done⟩
-  | rows same _ ih => exact ih (openResolutionRelWithSettle_of_rowsAgree same live)
-  | room held _ ih => exact ih (openResolutionRelWithSettle_of_rowsHeld held live)
 
 /-- A host call crosses nothing below TCP. -/
 private theorem lifted_app_events (calls : List (TcpSettleCall × TcpSettleAnswer)) {Ab' Rq' Ur' Rf' Q' A' : Type}
@@ -108,8 +60,10 @@ private theorem seen_others : linkSteps (tcpRanSeen (p := p) steps calls) = [] �
 end Seen
 
 /-- A call on the TCP table whose host calls are `calls`, on a host that reads the
-interface's device MTU. -/
-theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
+interface's device MTU. The interface may change where the model does not read it. -/
+theorem PublicCall.Steps.tcpRanOn {next : p.TcpTable} {iface : p.Iface}
+    {call : PublicCall p before { before.withTcp next with ifaceState := iface }}
+    (lower : PublicLowerReached p iface model)
     (device : call.DeviceCalls []) (reached : PublicReached p before model)
     {calls : List (TcpSettleCall × TcpSettleAnswer)}
     (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
@@ -122,7 +76,7 @@ theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before 
     seen_others (p := p) steps calls
   refine ⟨{ model with
       tcpLog := model.tcpLog ++ steps, tcpEvents := model.tcpEvents ++ tcpHostEvents calls },
-    tcpRanSeen steps calls, ⟨?_, none_ ▸ device, ⟨[], ip, .none _⟩, ?_, ?_, ?_, ?_⟩, ⟨?_, live, ?_, ?_, ?_⟩⟩
+    tcpRanSeen steps calls, .stepless ?_ (none_ ▸ device) ip rfl rfl rfl List.prefix_rfl ?_ ?_ ?_ ?_, ⟨?_, live, ?_, ?_, ?_⟩⟩
   · obtain ⟨tcpSteps, tcps⟩ := seen_tcp (p := p) steps calls
     constructor <;> simp only [linkSteps, links, ipSteps, ips, udpSteps, udps, ends, tcpSteps, tcps, List.append_nil,
       IpOwedPoint.GoesOn.refl]
@@ -130,7 +84,7 @@ theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before 
   · intro _ here; simp [tcpRanSeen] at here
   · intro _ here; rw [read] at here; cases here
   · intro _ here; rw [over] at here; cases here
-  · exact { reached.lower with }
+  · exact { lower with }
   · have udp := reached.udp.withTcp next
     exact ⟨udp.carrier, udp.aligned, udp.ledger, udp.rooms⟩
   · obtain ⟨lower, ip, _, udp, crossed, H, below, written, linked, merge⟩ := reached.crossed
@@ -144,7 +98,19 @@ theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before 
     · exact reached.synced.imp same.trans id
     · exact .inl set
 
-#print axioms TcpHostRan.related
+/-- A call on the TCP table whose host calls are `calls`, on a host that reads the
+interface's device MTU. -/
+theorem PublicCall.Steps.tcpRan {next : p.TcpTable} {call : PublicCall p before (before.withTcp next)}
+    (device : call.DeviceCalls []) (reached : PublicReached p before model)
+    {calls : List (TcpSettleCall × TcpSettleAnswer)}
+    (ran : TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer model.base.mtu
+      (tcpAtMtu before.sockets.tcp.host model.base.mtu) calls (tcpAtMtu next.host model.base.mtu))
+    (mtu : next.host.device_mtu = before.sockets.tcp.host.device_mtu ∨ next.host.device_mtu = model.base.mtu)
+    (ip : call.IpSteps [] := by exact rfl) :
+    call.Steps model :=
+  .tcpRanOn (iface := before.ifaceState) reached.lower device reached ran mtu ip
+
+#print axioms PublicCall.Steps.tcpRanOn
 #print axioms PublicCall.Steps.tcpRan
 
 end StackGlue.Poll

@@ -132,8 +132,8 @@ theorem loopback_empty_ring_wf (rb : ring.Ring (alloc.vec.Vec U8))
 takes the six echo octets at RCV.NXT acknowledging SND.UNA, from a segment
 advertising `window`. -/
 theorem loopback_echo_predict_data_at
-    {localPort remotePort : U16} {sendSeq recvNext : U64} {window : U16} (pre : LoopbackTcpRow)
-    (est : LoopbackEchoReceiveRowFieldsAt pre localPort remotePort sendSeq recvNext window)
+    {localPort remotePort : U16} {sendSeq recvNext : U64} {window : U16} {room : Nat} (pre : LoopbackTcpRow)
+    (est : LoopbackEchoReceiveRowFieldsAt pre localPort remotePort sendSeq recvNext window room) (fits : 6 ≤ room)
     (host : AppVecTcpHost) (at_ : Usize) (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
     (selected : tcpRows.row_mut host.rows at_ = ok (some pre, put))
     (bytes : Slice U8) (pos ack : U32)
@@ -272,14 +272,18 @@ theorem loopback_echo_predict_data_at
       intro le; change pre.incarnation.timers.wake.val ≤ 0 at le
       change 0 < pre.incarnation.timers.wake.val at later; omega
     simp [notLe]
-  have windowVal : core.num.U64.saturating_sub pre.incarnation.recv.edge recvNext = 8192#u64 := by
+  obtain ⟨left, windowVal, leftVal⟩ : ∃ left : U64, core.num.U64.saturating_sub pre.incarnation.recv.edge recvNext = left ∧
+      left.val = room := by
     obtain ⟨d, hd, dv⟩ := Library.ok_of_spec (TcpLayerAcceptable.sub0_spec
       pre.incarnation.recv.edge recvNext)
     rw [TcpEffect.sub0_eq] at hd
-    rw [Result.ok_injective hd]
-    apply UScalar.eq_of_val_eq
+    refine ⟨d, Result.ok_injective hd, ?_⟩
     rw [dv, est.recvEdge]
     simp
+  have sixFits : (6#u64 : U64) ≤ left := by
+    change (6#u64 : U64).val ≤ left.val
+    rw [leftVal]
+    exact fits
   have ringRoom : ring.Ring.room bRef bMut pre.recv_buffer = ok 8192#usize := by
     have read : bRef.as_ref pre.recv_buffer.storage = ok pre.recv_buffer.storage.slice := rfl
     have cap : pre.recv_buffer.storage.slice.len = 8192#usize :=
@@ -309,7 +313,7 @@ theorem loopback_echo_predict_data_at
       (Usize.sub_spec (x := 26#usize) (y := 20#usize) (by scalar_tac))
     rw [hn]; congr 1; apply UScalar.eq_of_val_eq; simpa using hv
   have windowVal' : core.num.U64.saturating_sub pre.incarnation.recv.edge pre.incarnation.recv.next =
-      8192#u64 := by rw [est.recvNextEq]; exact windowVal
+      left := by rw [est.recvNextEq]; exact windowVal
   have window64 : (UScalar.cast .U64 window : U64).val = window.val := by
     rw [UScalar.cast_val_eq]
     have : window.val < 65536 := window.hBounds
@@ -352,7 +356,7 @@ theorem loopback_echo_predict_data_at
     est.sendUna, est.sendMax, ackWire, conn.Conn.receive_window, TcpEffect.sub0_eq, windowVal,
     conn.Conn.room, ringRoom, cast8192, cast6, high, hSumHdr, textRun, copyRun,
     hv, valid, le_refl, bne_self_eq_false, Bool.and_true, Bool.true_and]
-  simp only [windowVal', windowVal, show (6#u64 : U64) ≤ 8192#u64 by decide, decide_true, Bool.and_true,
+  simp only [windowVal', windowVal, sixFits, show (6#u64 : U64) ≤ 8192#u64 by decide, decide_true, Bool.and_true,
     ↓reduceIte, Std.uncurry_apply_pair, hv, valid, bne_self_eq_false, Bool.false_eq_true, Std.bind_ok,
     notLater, advertised, TcpLayerTopDataTakePredictedRow.ite_ok, line,
     len', lenSix, est.recvBufLen, est.recvNextEq, nextRun, arrive.Conn.text_taken, est.ackDelayZero,
@@ -399,7 +403,7 @@ theorem loopback_echo_predict_data_reached
           wire.checksumWord 5#usize 20#usize (arrive.ACK ||| arrive.PSH) 8192#u16 0#u64 =
         ok (some (.Row at_), { host with rows := put (some (loopbackEchoReceivedRow pre rx next wl)) }) := by
   obtain ⟨rx, next, wl, nextVal, line, start, len, cap, wf, held, run⟩ :=
-    loopback_echo_predict_data_at pre est host at_ put selected bytes pos ack wire posWire ackWire
+    loopback_echo_predict_data_at pre est (by decide) host at_ put selected bytes pos ack wire posWire ackWire
   exact ⟨rx, next, wl, nextVal, line, start, len, cap, wf, held,
     by rw [loopbackEchoReceivedRow_eq_at]; exact run⟩
 
@@ -434,10 +438,10 @@ its SND.NXT on an established server row 0 of a two- or three-row table given
 only the fields the native path reads, and writes only that row plus the native
 flow-table filing; when the table already files the segment's connection, the
 flow table is unchanged too. -/
-theorem loopback_echo_server_take_data_reached
-    {serverPort clientPort : U16} {serverSeq clientSeq : U64}
+theorem loopback_echo_server_take_data_at
+    {serverPort clientPort : U16} {serverSeq clientSeq : U64} {window : U16} {room : Nat}
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (rf : LoopbackEchoReceiveRowFields server serverPort clientPort serverSeq clientSeq)
+    (rf : LoopbackEchoReceiveRowFieldsAt server serverPort clientPort serverSeq clientSeq window room) (fits : 6 ≤ room)
     (listen : ∀ r, extra = some r → r.incarnation.state = .Listen)
     (distinct : server.incarnation.ends ≠ client.incarnation.ends)
     (host : AppVecTcpHost)
@@ -449,7 +453,7 @@ theorem loopback_echo_server_take_data_reached
     (encoded : TcpSegmentRfc.tb bytes.val =
       TcpProtoSpec.WireRoundTrip.encode
         (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-        (loopbackEchoDataSpec clientPort serverPort pos ack)) :
+        (loopbackEchoDataSpecWindow clientPort serverPort pos ack window)) :
     ∃ (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (wl : U64 × U64) (flows : _),
       next.val = clientSeq.val + 6 ∧
       loopbackEchoWindowLine server.incarnation.send.wl1 server.incarnation.send.wl2
@@ -461,26 +465,26 @@ theorem loopback_echo_server_take_data_reached
       Tcp.take_with_mtu vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
           bytes .Taken false 0#u64 host.device_mtu =
         ok (.Row 0#usize, { host with
-          rows := loopbackTcpRowsOf (loopbackEchoReceivedRow server rx next wl) client extra
+          rows := loopbackTcpRowsOf (loopbackEchoReceivedRowAt server rx next wl window) client extra
           flows := flows }) ∧
       (∀ i, Tcp.find_filed vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
           clientPort serverPort = ok (some i) → flows = host.flows) ∧
       ∃ empty : Slice U8, empty.length = 0 ∧
-        stream.ready_of bRef bMut eRef eMut (loopbackEchoReceivedRow server rx next wl) =
+        stream.ready_of bRef bMut eRef eMut (loopbackEchoReceivedRowAt server rx next wl window) =
           ok (loopbackEchoPayload, empty) := by
   let net : fictionet_proto_tcp.segment.Network :=
     .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
   have est := rf
-  obtain ⟨wire⟩ := loopback_echo_data_wire_fields clientPort serverPort pos ack bytes encoded
+  obtain ⟨wire⟩ := loopback_echo_data_wire_fields_at clientPort serverPort pos ack window bytes encoded
   obtain ⟨put, selected, putEq⟩ := loopbackTcpRowsOf_row_mut0 server client extra
   rw [← rows] at selected
   obtain ⟨rx, next, wl, nextVal, line, rxStart, rxLen, rxCap, rxWf, rxBytes, predicted⟩ :=
-    loopback_echo_predict_data_reached server est host 0#usize put selected
+    loopback_echo_predict_data_at server est fits host 0#usize put selected
       bytes pos ack wire posWire ackWire
   obtain ⟨n, count⟩ : ∃ n, tcpRows.count host.rows = ok n := by
     rw [rows]; exact ⟨_, loopbackTcpRowsOf_count _ _ _⟩
   have chosen := loopback_echo_find_server host server client extra rows est.state est.ends
-  let written : AppVecTcpHost := { host with rows := put (some (loopbackEchoReceivedRow server rx next wl)) }
+  let written : AppVecTcpHost := { host with rows := put (some (loopbackEchoReceivedRowAt server rx next wl window)) }
   obtain ⟨host', filed⟩ := TcpLayerFlow.afterPredicted_ok vecTcpStorageLaws.rows count written
     net clientPort serverPort 0#usize (.Row 0#usize)
   have result := TcpLayerFlow.afterPredicted_flows filed
@@ -520,6 +524,45 @@ theorem loopback_echo_server_take_data_reached
   simp only [predicted, Std.bind_ok, Std.uncurry_apply_pair]
   rw [filed, Std.bind_ok, result]
   simp only [written, putEq]
+
+/-- The same receive on the row that the first data segment reaches, with the whole buffer offered. -/
+theorem loopback_echo_server_take_data_reached
+    {serverPort clientPort : U16} {serverSeq clientSeq : U64}
+    (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (rf : LoopbackEchoReceiveRowFields server serverPort clientPort serverSeq clientSeq)
+    (listen : ∀ r, extra = some r → r.incarnation.state = .Listen)
+    (distinct : server.incarnation.ends ≠ client.incarnation.ends)
+    (host : AppVecTcpHost)
+    (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (clock : host.clock = 0#u64)
+    (cookie : host.cookie_sent_at = none)
+    (bytes : Slice U8) (pos ack : U32)
+    (posWire : seq.wire clientSeq = ok pos) (ackWire : seq.wire serverSeq = ok ack)
+    (encoded : TcpSegmentRfc.tb bytes.val =
+      TcpProtoSpec.WireRoundTrip.encode
+        (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
+        (loopbackEchoDataSpec clientPort serverPort pos ack)) :
+    ∃ (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (wl : U64 × U64) (flows : _),
+      next.val = clientSeq.val + 6 ∧
+      loopbackEchoWindowLine server.incarnation.send.wl1 server.incarnation.send.wl2
+        clientSeq serverSeq = ok wl ∧
+      rx.start = 0#usize ∧ rx.len = 6#usize ∧
+      ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      RingWf (bufLaw vecTcpStorageLaws) rx ∧
+      ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
+      Tcp.take_with_mtu vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+          bytes .Taken false 0#u64 host.device_mtu =
+        ok (.Row 0#usize, { host with
+          rows := loopbackTcpRowsOf (loopbackEchoReceivedRow server rx next wl) client extra
+          flows := flows }) ∧
+      (∀ i, Tcp.find_filed vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
+          clientPort serverPort = ok (some i) → flows = host.flows) ∧
+      ∃ empty : Slice U8, empty.length = 0 ∧
+        stream.ready_of bRef bMut eRef eMut (loopbackEchoReceivedRow server rx next wl) =
+          ok (loopbackEchoPayload, empty) := by
+  simp only [loopbackEchoReceivedRow_eq_at]
+  exact loopback_echo_server_take_data_at server client extra rf (by decide) listen distinct host rows clock cookie
+    bytes pos ack posWire ackWire encoded
 
 /-- The native TCP receive call consumes the peer's exact six-byte PSH|ACK at
 its reached SND.NXT on the reached server row, and writes only that row plus
@@ -576,6 +619,7 @@ theorem loopback_echo_server_take_data
 #print axioms loopback_echo_predict_data_at
 #print axioms loopback_echo_predict_data_reached
 #print axioms loopback_echo_predict_data
+#print axioms loopback_echo_server_take_data_at
 #print axioms loopback_echo_server_take_data_reached
 #print axioms loopback_echo_server_take_data
 

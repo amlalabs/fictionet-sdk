@@ -1,6 +1,6 @@
 import TcpLayer.Effect.SendStore.Walk
 import TcpLayer.Effect.Alive.IdleDue
-import TcpLayer.Effect.SendStore.Alive.DiscardAndClose
+import TcpLayer.Effect.SendStore.Alive.FlushAndClose
 
 /-! # `alive::Conn::delete_timed_out` keeps the send buffer's storage
 

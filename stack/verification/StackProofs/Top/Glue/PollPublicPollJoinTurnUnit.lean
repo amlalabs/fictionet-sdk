@@ -1,7 +1,10 @@
+import StackProofs.Top.Glue.PollNetTraceStepsMade
 import StackProofs.Top.Glue.PollPublicPollJoinKept
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderStep
 import StackProofs.Top.Glue.PollNetTraceDeviceReplayRun
 import StackProofs.Top.Glue.PollNetTraceUdpSentIpPosition
+import StackProofs.Top.Glue.PollNetTraceWriteProducerCalls
+import StackProofs.Top.Glue.PollNetTraceBootstrapPermissionSend
 
 /-! # What one transport turn gave to IP
 
@@ -13,6 +16,7 @@ open Machines Machines.Calls
 open StackHeadlineJoin StackIpTold StackIpLessons
 open StackEffect.Tx (ipMem)
 open StackDriven.Prepare (ipLayer ipTakes networkTakes transportsTakes)
+open fictionet_layer_udp UdpLayerSim UdpLayerTop UdpLayerRfc UdpQueue
 
 set_option autoImplicit false
 
@@ -59,5 +63,21 @@ structure PublicTurnUnit (turn : layer.Turn) (went : iface.Went) (calls : List (
   /-- What UDP passed goes on from any reading of what it had passed. -/
   udp : ∀ {crossed pair}, m.UpperAt crossed pair → ∃ items more, next.UpperAt (crossed ++ items) (pair ++ more) ∧
     writtenUnitsDown items = match turn with | .First => [] | .Second => unit.toList
+
+/-- A UDP step that gave IP a unit ended one datagram by it, the one accepted as `id`, and no other. If the
+unit goes from 0.0.0.0, the step took it from the table it started with, under its permission. -/
+def PublicUdpPermitted (p : PublicProfile) (before after : p.State) (m next : PublicModel p)
+    (unit : Option PublicTransportUnit) : Prop :=
+  ∀ handed, unit = some handed → ∃ id, next.ended = m.ended ++ [(id, .sent handed.2)] ∧
+    (handed.1.initializing = true → ∃ asked, handed.1 = asked.requested ∧
+      PublicPermittedSend p before.sockets.udp.udp after.sockets.udp.udp m before.ifaceState.stack.last_now next.accepted
+        asked handed.2 id)
+
+/-- The same step in the native code: the unit is the one its listed `wrap` was given, request and octets,
+and a datagram from 0.0.0.0 went under its permission. -/
+structure PublicTurnNative (p : PublicProfile) (turn : layer.Turn) (isIp : Bool) (now : time.Instant)
+    (before after : p.State) (m next : PublicModel p) (unit : Option PublicTransportUnit) : Prop where
+  listed : ∀ calls, turnStepCalls p turn isIp now before = ok calls → unit.toList = ipCallsUnits calls
+  permitted : turn = .Second → PublicUdpPermitted p before after m next unit
 
 end StackGlue.Poll

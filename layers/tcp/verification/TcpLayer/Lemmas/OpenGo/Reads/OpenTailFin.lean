@@ -262,9 +262,9 @@ theorem open_tail_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     rw [h5]; exact ⟨rfl, rfl⟩
   have k' : c'.state = c6.state ∧ c'.recv.fin = c6.recv.fin ∧
       (c6.ack_owed = true → c'.ack_owed = true) := by
-    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, answered⟩
     · rw [e]; exact ⟨rfl, rfl, fun h => h⟩
-    · rw [e]; exact ⟨rfl, rfl, fun _ => rfl⟩
+    · exact ⟨by rw [answered.row], by rw [answered.row], answered.kept⟩
   have f2 : c2.recv.fin = false := by rw [h2recv]; exact hrfin
   rcases step.fin with ⟨s6, r6⟩ | ⟨r6, o6, s6⟩
   · exact Or.inl ⟨k'.1.trans (s6.trans k5.1), k'.2.1.trans (r6.trans (k5.2.trans f2))⟩
@@ -300,9 +300,9 @@ theorem open_tail_ackOwed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
   have k5 : c5.ack_owed = c2.ack_owed := by rw [h5]
   intro h2
   have h6 := step.owed (k5.trans h2)
-  rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩
+  rcases a15 with ⟨-, _, -, e⟩ | ⟨-, answered⟩
   · subst e; exact h6
-  · subst e; rfl
+  · exact answered.kept h6
 
 #print axioms open_tail_ackOwed
 
@@ -382,7 +382,7 @@ theorem open_tail_synUnacked (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       (eR := eR) (eM := eM) (c2 := c2) (isAcc := rxInWin c s) hlim2 a1 a2 a3 a4 a5
   have s5 : c5.state = c2.state := by rw [h5]
   have s' : c'.state = c6.state := by
-    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> subst e <;> rfl
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e]
   rw [s'] at hsu
   rcases step.state with e | ⟨-, e⟩ | ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, e⟩
   · rw [e, s5] at hsu
@@ -510,7 +510,7 @@ theorem open_tail_buffer (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     unfold TailFrame at f
     rw [f]
   have e' : c'.send_buffer = c6.send_buffer ∧ c'.state = c6.state := by
-    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl⟩
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact ⟨rfl, rfl⟩
   refine ⟨e'.1.trans (b6.trans b5), fun hcl => ?_⟩
   rw [e'.2] at hcl
   rcases step.state with e | ⟨-, e⟩ | ⟨e, -⟩ | ⟨-, e, -⟩ | ⟨-, e⟩

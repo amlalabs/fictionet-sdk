@@ -16,7 +16,8 @@ variable {p : PublicProfile} {before after : p.State} {model : PublicModel p}
 theorem PublicCall.Valid.quiet (call : PublicCall p before after) (device : call.DeviceCalls [])
     (ip : call.IpSteps []) :
     call.Valid p model model [] :=
-  ⟨.refl model, device, ⟨[], ip, .none _⟩, rfl, (fun _ here => nomatch here), (fun _ here => nomatch here), (fun _ here => nomatch here)⟩
+  .stepless (.refl model) device ip rfl rfl rfl List.prefix_rfl rfl (fun _ here => nomatch here)
+    (fun _ here => nomatch here) (fun _ here => nomatch here)
 
 theorem PublicCall.Steps.quiet {call : PublicCall p before after} (device : call.DeviceCalls [])
     (reached : PublicReached p after model) (ip : call.IpSteps [] := by exact rfl) : call.Steps model :=

@@ -286,7 +286,8 @@ theorem tcp_connect_cold_or_installs_mtu
                   exact (hRetry _ _ _ _ hoa).trans hm2a
                 · obtain ⟨_, rfl⟩ := Library.ok_pair_inj hoa; exact hm2a
               | ConnectionDoesNotExist | ConnectionClosing | RemoteSocketUnspecified
-              | InvalidRemote | InsufficientResources | PortInUse =>
+              | InvalidRemote | InsufficientResources | ConnectionReset | ConnectionRefused
+              | ConnectionTimedOut | PortInUse =>
                 obtain ⟨_, rfl⟩ := Library.ok_pair_inj hoa; exact hm2a
           cases r2 with
           | Ok _ =>

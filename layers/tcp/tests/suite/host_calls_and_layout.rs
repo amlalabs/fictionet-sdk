@@ -14,8 +14,8 @@ use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHopLimit, TcpHostAnswer, TcpHostCall, TcpSetting, TcpState,
 };
 use fictionet_layer_tcp::{
-    Arenas, Bound, COLD_DEFERRED, CloseReport, Config, Conn, Ends, FAR, MAX_HALF, Memory, NO_RESET,
-    Owed, RESETS, Receive, Reset, Run, State, Syns, Tcp, layout, runs_for,
+    Arenas, Bound, COLD_DEFERRED, CallError, CloseReport, Config, Conn, Ends, FAR, MAX_HALF,
+    Memory, NO_RESET, Owed, RESETS, Reset, Run, State, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::Network;
 
@@ -280,10 +280,10 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
     // A is now in TIME-WAIT with 5 unread bytes buffered.
     assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(a.rows[0].recv_buffer.len, 5);
-    // U4 Option A (RFC 9293 §3.6, §3.10.3): both Conn::receive() and
+    // U4 Option A (RFC 9293 §3.6, §3.10.3): both Conn::receive_refusal() and
     // Tcp::host_call deliver unread buffered octets in TIME-WAIT before
     // signaling Closing/ConnectionClosing once drained.
-    assert_eq!(a.rows[0].receive(), Receive::Ready);
+    assert_eq!(a.rows[0].receive_refusal(), None);
     let (first, second) = a.readable(an);
     assert_eq!([first, second].concat(), b"hello");
     assert_eq!(
@@ -297,7 +297,10 @@ fn host_call_receive_post_close_refusal_leaves_conn_receive_intact() {
         TcpHostAnswer::Received(5)
     );
     assert_eq!(a.rows[0].recv_buffer.len, 0);
-    assert_eq!(a.rows[0].receive(), Receive::Closing);
+    assert_eq!(
+        a.rows[0].receive_refusal(),
+        Some(CallError::ConnectionClosing)
+    );
     assert_eq!(
         a.host_call(
             51,

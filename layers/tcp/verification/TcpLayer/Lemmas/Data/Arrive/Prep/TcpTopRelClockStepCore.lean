@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -121,7 +122,7 @@ theorem tcpTopRel_clock_step_core_with
   have hallowed' : r.Allowed (l ++ [.clockTick t]) :=
     ⟨by rw [hto]; exact hkept.allowed.1, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hkept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
+      pathAndReceiveOk_append hkept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hkept' : Kept r tcpReading (l ++ [.clockTick t]) (h ++ hs) := by
     refine kept_step hkept hallowed' ?_ ?_ ?_ ?_
     · rw [htb]; simp [r, tcpHostForm, HostCalls.form, CallsEv.below]

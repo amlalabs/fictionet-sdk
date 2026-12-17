@@ -74,7 +74,7 @@ theorem bare_ip_loopback_tcp_released_final_pull_poll_and_reuse
   have extraReports : ∀ row, spare.map Prod.fst = some row → row.reports.pending = false :=
     fun row found => (spareQuiet row found).1
   obtain ⟨arrive, pull, rows, reports, _, _, input, due, table, liveCount, pendingAfter, roomAfter, _, _⟩ :=
-    bare_ip_loopback_tcp_last_ack_pull fourth closed flows leaving entryAt rfl clock
+    bare_ip_loopback_tcp_last_ack_pull fourth closed flows leaving entryAt clock
       report clientQuiet.1 extraReports udpErr udpCount receive
   let clientRow := loopbackPureAckSentRow receiver
   let extra := spare.map Prod.fst

@@ -1,53 +1,10 @@
+import TcpLayer.Lemmas.Close.Arrive.LastAck.RowEnd
 import TcpLayer.Lemmas.Data.General.Go.Reads
-import TcpLayer.Lemmas.Timers.Tick.Reads.QuietTags
-import FictionetLayerTcp
-import RfcFormTcpReading
-import RfcFormTcpHeldReadings
-import StorageLaws
-import RttProofs
-import TcpSegment
-import TcpProtoSpec.Cubic
-import TcpProtoSpec.SendStream
-import AddressOctets
-import TcpProtoSpec.NewReno
-import TcpProtoSpec.SackRecovery
-import Pool
-import CodecMeaning.Copy
-import Sockets.Spec.Core
-import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
-import TcpLayer.Inv.TopInv.OfFrame
-import TcpLayer.Inv.TopInv.RowsInv
-import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
-import TcpLayer.Inv.TopInv.TaggedList
-import TcpLayer.Inv.TopInv.TcpTopRel
-import TcpLayer.Lemmas.ClockFrame
-import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
-import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
-import TcpLayer.Lemmas.Close.Arrive.LastAck.Log
-import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
-import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
-import TcpLayer.Lemmas.Close.Log
 import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
-import TcpLayer.Lemmas.Close.User.Rfc.ValidTraceUntimedSnocAbortRst
 import TcpLayer.Lemmas.Data.Rfc.HostRx.HostReadsSnocConnReceived
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
-import TcpLayer.Lemmas.Recoverable.ConnLogs
-import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
-import TcpLayer.Lemmas.Recoverable.Entry
-import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
-import TcpLayer.Lemmas.Recoverable.Recoverable
-import TcpLayer.Lemmas.Recoverable.Step
-import TcpLayer.Lemmas.Recoverable.Tags
-import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Inv.TopInv.RowsInvKeep
-import TcpLayer.Lemmas.Frame.Rows.Parts
-import TcpLayer.Effect.Conn.TimersNone
-import TcpLayer.Lemmas.Cookie.NoRebuilt
-import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -145,7 +102,7 @@ theorem lastAck_close_step
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      -- the step's witness, the other records unchanged (for `lastAck_close_recordsStep`)
+      -- the step's witness, the other records unchanged (for `closed_recordsStep`)
       ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
         RowsInv mem laws config key cookieKey deviceMtu { s with clock := now1, rows := rows_final, reports_owed := true }
@@ -154,7 +111,8 @@ theorem lastAck_close_step
           cs' (l ++ es) ∧
         DueInv deviceMtu mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
-        ∀ n, n ≠ slotRecordId i row → cs' n = cs n := by
+        (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
+        RowEnd (bufLaw laws) c' (cs' (slotRecordId i row)) := by
   intro _
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
@@ -849,6 +807,13 @@ theorem lastAck_close_step
       rfl
     · obtain rfl := List.mem_singleton.mp report
       rfl
+  have receiveEs : ∀ x ∈ es, x.receiveQuiet = true := by
+    intro event member
+    rcases List.mem_append.mp member with host | report
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp host
+      rfl
+    · obtain rfl := List.mem_singleton.mp report
+      rfl
   have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
     have hes_split : es = [CallsEv.host (HostEv.conn nmId x1)] ++
@@ -857,7 +822,7 @@ theorem lastAck_close_step
     refine ⟨⟨⟨cs', hR'⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
         ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, unmatched,
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs⟩, ?_, ?_, ?_, ?_⟩
+      pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs receiveEs⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]; congr 1
       rw [hes_split, List.flatMap_append, List.flatMap_append, hq.1]
       rw [hb_eq]
@@ -954,7 +919,7 @@ theorem lastAck_close_step
     rw [← hxt] at hlive_i
     have haf := lastAck_ack_and_fin (es := es) (hack_l nmId hrmi.in_names inc hinc_mem) hlive_i hrs hdone rfl
     refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_ unmatched
-      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) quietEs)
+      (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) quietEs receiveEs)
     · intro n hn c0 hc0
       by_cases hnn : n = nmId
       · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0
@@ -986,7 +951,12 @@ theorem lastAck_close_step
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
       · exact Or.inr (Or.inl hlt_t)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
-  refine ⟨es, hrel', ?_, honTime, cs', hR', hRows', hNb', hDue', hcs'_ne⟩
+  refine ⟨es, hrel', ?_, honTime, cs', hR', hRows', hNb', hDue', hcs'_ne, ?_⟩
+  swap
+  · rw [hcs'_nm]
+    exact TcpLayerTopCloseRowEnd.rowEnd_of_last_ack (inc := inc) (m := m) (x := x) (react := rsE)
+      hR hRows hslot hact.2.1 hcs_eq hrmi (htrk 0 (Nat.zero_le _)) hrs hdone hend1 rfl
+      hrsE' (by rw [hincF_ent]; simp) hincF_proto hclose
   intro y hy t' ht'
   have ht'' : y.time = some t' := ht'
   rw [hes_t y hy] at ht''

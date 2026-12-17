@@ -17,12 +17,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The reached server row after its six-byte reply: `serverSeq` is SND.UNA,
+/-- A reached row with six octets sent and unacknowledged: `serverSeq` is SND.UNA,
 the reply octets `[serverSeq, endSeq)` are sent and unacknowledged, and the
 request's six octets were received and read, so the receive ring is empty and
-the retained right edge is 8186 past RCV.NXT. -/
-structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
-    (serverPort clientPort : U16) (serverSeq endSeq clientNext : U64) : Prop where
+the retained right edge is 8186 past RCV.NXT. The client's row has the same
+facts after its second six octets, with the send window its first ACK left. -/
+structure LoopbackEchoFinalAckFields (row : LoopbackTcpRow)
+    (serverPort clientPort : U16) (serverSeq endSeq clientNext : U64) (window : U64 := 8192#u64) : Prop where
   state : row.incarnation.state = .Established
   now : row.now = 0#u64
   ends : row.incarnation.ends =
@@ -38,7 +39,7 @@ structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
   endVal : endSeq.val = serverSeq.val + 6
   endLimit : endSeq.val ≤ seq.LIMIT.val
   sendFin : row.incarnation.send.fin = .None
-  sendWindow : row.incarnation.send.window = 8192#u64
+  sendWindow : row.incarnation.send.window = window
   recvNextEq : row.incarnation.recv.next = clientNext
   recvEdge : row.incarnation.recv.edge.val = clientNext.val + 8186
   recvBelowShift : clientNext.val < 2 ^ 61
@@ -77,17 +78,22 @@ structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
   rtt : (RttProofs.tcp row.incarnation.rtt).Bounded
   emptyFlight : ∀ iss una top text, FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
   noFar : row.incarnation.tw_at_far = false
+
+/-- The reached server row after its six-byte reply, whose send window is still the whole buffer. -/
+structure LoopbackEchoServerFinalAckFields (row : LoopbackTcpRow)
+    (serverPort clientPort : U16) (serverSeq endSeq clientNext : U64) : Prop
+    extends LoopbackEchoFinalAckFields row serverPort clientPort serverSeq endSeq clientNext where
   reports : row.reports = conn.Reports.EMPTY
 
 /-- Row-local facts returned by the native advancing ACK after the echo. -/
-structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop where
+structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) (window : U64 := 8186#u64) : Prop where
   state : after.incarnation.state = before.incarnation.state
   now : after.now = before.now
   ends : after.incarnation.ends = before.incarnation.ends
   agreed : after.incarnation.agreed = before.incarnation.agreed
   iss : after.incarnation.send.iss = before.incarnation.send.iss
   fin : after.incarnation.send.fin = before.incarnation.send.fin
-  window : after.incarnation.send.window = 8186#u64
+  window : after.incarnation.send.window = window
   idle : after.incarnation.idle = before.incarnation.idle
   lastKeepAlive : after.incarnation.last_keep_alive = before.incarnation.last_keep_alive
   keepAlive : after.incarnation.keep_alive_owed = .No
@@ -118,5 +124,12 @@ structure LoopbackEchoServerAckReadback (before after : LoopbackTcpRow) : Prop w
   rtt : (RttProofs.tcp after.incarnation.rtt).Bounded
   early : after.early.len = 0#usize
   noFar : after.incarnation.tw_at_far = false
+  settings : after.settings = before.settings
+  ackOwed : after.incarnation.ack_owed = false
+  timerHold : after.incarnation.ecn.timer_hold = false
+  recovery : after.incarnation.congestion.recovery = .None
+  wakeFar : before.incarnation.timers.retransmit ≠ seq.FAR → after.incarnation.timers.wake = seq.FAR
+  hot : before.incarnation.cold_mask.val &&& conn.COLD_TX.val = 0 →
+    after.incarnation.cold_mask.val &&& (conn.COLD_TX.val ||| conn.COLD_RX.val) = 0
 
 end StackGlue.Poll

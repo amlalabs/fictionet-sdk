@@ -91,7 +91,9 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
         c2.probes_unanswered = c1.probes_unanswered ∧ c2.last_heard = c1.last_heard ∧
         c2.keep_alive_from = c1.keep_alive_from ∧ c2.keep_alive_owed = c1.keep_alive_owed))
     (hao_r : x.d.action = .replyAck → c2.ack_owed = true)
-    (hao_t : x.d.action = .process → x.d.verdict = .outsideWindow → c2.ack_owed = true)
+    (hao_t : x.d.action = .process → x.d.verdict = .outsideWindow → x.replyWithheld = false →
+      c2.ack_owed = true)
+    (hao_w : x.replyWithheld = true → c2.ack_owed = true → c1.ack_owed = true)
     (hecn2 : (x.d.ceHonored = true ∧ c2.ecn.ece_owed = true) ∨
       (x.d.ceHonored = false ∧ x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧
         row.agreed.ecn = conn.Ecn.On ∧ c2.ecn.ece_owed = false) ∨
@@ -108,7 +110,7 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
     now := hcore.now.trans hc1_pres.now,
     generation := hcore.generation.trans hc1_pres.generation,
     bound := hcore.bound.trans hc1_pres.bound,
-    orphaned := hcore.orphaned.trans hc1_pres.orphaned,
+    orphaned := hcore.orphaned.trans hc1_pres.orphaned, ended := hcore.ended.trans hc1_pres.ended,
     listener_port := hcore.listener_port.trans hc1_pres.listener_port,
     flight := hcore.flight.trans hc1_pres.flight,
     ends := hcore.ends.trans hc1_pres.ends,
@@ -184,6 +186,7 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
         h4.trans hc1_step.same.2.2.2.1⟩),
     ack_owed_reply := hao_r,
     ack_owed_outside := hao_t,
+    ack_owed_withheld := fun held owed => hc1_step.ack_owed_origin (hao_w held owed),
     ecn_ece := hecn2.imp id (Or.imp id (fun ⟨h0, h1, h2⟩ =>
       ⟨h0, h1, h2.trans hc1_pres.ecn_ece⟩)),
     last_send := hcore.last_send.trans hc1_pres.last_send,
@@ -261,7 +264,7 @@ theorem tw_mk_stay {Bf Rn : Type}
     (Or.inr ⟨hnp, hcore.has_rx_ack_window, hcore.last_rx_ack_window⟩)
     (Or.inr ⟨fun h => absurd h hnp, hcore.probes_unanswered, hcore.last_heard, hcore.keep_alive_from,
       hcore.keep_alive_owed⟩)
-    hao_r (fun h => absurd h hnp)
+    hao_r (fun h => absurd h hnp) (fun held => absurd (process_of_replyWithheld held) hnp)
     (Or.inr (Or.inr ⟨by cases act <;> simp_all [twMkRx, twCeHon], fun h => hnp h.1, he_ec_eq⟩))
     hchw hinv_s
 

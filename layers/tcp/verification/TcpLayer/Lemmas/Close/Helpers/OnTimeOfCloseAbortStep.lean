@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -80,9 +81,9 @@ theorem onTime_of_close_abort_step_path {mem : memory.Memory M Bf Rn Rw Ow}
         (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
     (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
-    (pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
+    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l
         (tcpCookieTags cookieKey) →
-      PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
+      PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (l ++ es)
         (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
@@ -116,7 +117,7 @@ theorem onTime_of_close_abort_step_path {mem : memory.Memory M Bf Rn Rw Ow}
     · rwa [hcs'_ne n hnn] at hc'
   refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' ht' ?_ ?_ ?_
     (unmatchedIcmpOk_append (TcpLayerTopRecoverable.unmatchedIcmpOk_of_recoverable hrec) noUnmatched)
-    (pathOk (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec))
+    (pathOk (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec))
   · intro n hn c hc'
     by_cases hself : n = nmId ∧ c = inc'
     · obtain ⟨rfl, rfl⟩ := hself; exact hself_ack_fin.1
@@ -193,9 +194,10 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
     (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
     (sized : ∀ e ∈ es, ∀ (cs : Nat → List (Inc Msg)) (pre : List (HostEv Msg)),
-      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs pre e := by size_ok) :
+      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) cs pre e := by size_ok)
+    (quiet : ∀ e ∈ es, e.receiveQuiet = true := by receive_quiet) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t :=
   onTime_of_close_abort_step_path hClk hR hRows hClk' hQ' hR' hRows' ht ht' hact0 hcs_eq hcs'_nm hcs'_ne hnames_sub hagree_eq hactBack hself_proto noUnmatched
-    (fun h => pathLimitOk_append_sized h sized)
+    (fun h => pathAndReceiveOk_append_sized h sized quiet)
 
 end TcpLayerTopCloseHelpers

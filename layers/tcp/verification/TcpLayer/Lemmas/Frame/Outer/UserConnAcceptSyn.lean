@@ -27,8 +27,8 @@ theorem user_Conn_accept_syn_out
     (seg : arrive.Seg)
     (ends : conn.Ends)
     (now : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (user.Conn.accept_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (user.Conn.accept_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now) id := by
   unfold user.Conn.accept_syn
   outer_run [user_Conn_accept_syn_with_mtu_out]
 

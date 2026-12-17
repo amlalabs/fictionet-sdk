@@ -607,7 +607,7 @@ def output.Conn.tick
       if (self.orphaned && b1) && (b2 || ((now = seq.FAR) &&
         self.incarnation.tw_at_far))
       then
-        alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst
+        alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
           {
@@ -895,7 +895,7 @@ theorem output.Conn.tick.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.time_wait_due.up
   have := @fictionet_layer_tcp.Counted.seq.reached.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.up
-  have := @fictionet_layer_tcp.Counted.alive.Conn.discard_and_close.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.flush_and_close.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_due.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.up
   have := @fictionet_layer_tcp.Counted.conn.Sending.data_end.up
@@ -916,7 +916,7 @@ theorem output.Conn.tick.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.time_wait_due.down
   have := @fictionet_layer_tcp.Counted.seq.reached.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.down
-  have := @fictionet_layer_tcp.Counted.alive.Conn.discard_and_close.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.flush_and_close.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_due.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.rto_ms.down
   have := @fictionet_layer_tcp.Counted.conn.Sending.data_end.down

@@ -58,6 +58,7 @@ def initializedSendRow (seated : conn.Conn B E) (sacked : assemble.Runs E) (send
         min_rtt_sample := none,
         rtt_config := seated.next_rtt_config,
         isn := conn.Isn.Due,
+        ended := none,
         soft_error := none,
         retrans :=
           { seated.incarnation.retrans with

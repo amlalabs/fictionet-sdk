@@ -231,7 +231,8 @@ theorem bare_ip_loopback_tcp_echo_third_after_established_with_reply_fields
   refine ⟨a, b, serverRun, clientRun, socket, first, received, second, app,
     loopback_echo_third_poll_from_reached_application_with_reply_fields first received second f.server scratch app
       (bare_ip_loopback_first_echo_client_ack_fields p3 first)
-      (loopback_echo_first_sent_client_reply_before_ack p3.ackTx.clientFields first) p4.serverState p4.serverSendUna
+      (loopback_echo_first_sent_client_reply_before_ack p3.ackTx.clientFields
+        (by rw [p2.cliNextVal, p2.cliIssVal, p1.synTx.issVal]) first) p4.serverState p4.serverSendUna
       p4.serverSendMax p4.serverRecvNext bound p4.serverQuiet p4.serverTimers
       p4.serverTimers.reply.rtoPositive distinct
       (by intro spare impossible; cases impossible) ?_ p3.iface3Now p3.iface3Changed
@@ -359,7 +360,8 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
     first, received, second, app,
     loopback_echo_third_poll_from_reached_application_with_reply_fields first received second handshake.fixture.server
       scratch app clientFields
-      (loopback_echo_first_sent_client_reply_before_ack p3.ackTx.clientFields first) p4.serverState p4.serverSendUna p4.serverSendMax p4.serverRecvNext bound
+      (loopback_echo_first_sent_client_reply_before_ack p3.ackTx.clientFields
+        (by rw [handshake.second.cliNextVal, handshake.second.cliIssVal, handshake.first.synTx.issVal]) first) p4.serverState p4.serverSendUna p4.serverSendMax p4.serverRecvNext bound
       p4.serverQuiet handshake.serverTimers handshake.serverTimers.reply.rtoPositive distinct ?_
       continuity.hostCookieSentAt p3.iface3Now p3.iface3Changed
       (continuity.native.configGen.trans (p4.polled.configGen.trans p3.ss3ConfigGen)) ?_ ?_ ?_

@@ -718,6 +718,7 @@ theorem replace_listener_after_zero_mss_with
   · change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at h
     rw [shape] at h; exact (h clear).elim
   · exact rowMatchesInc_listener_replacement
+      (unended := fun quiet => listener_unended quiet accepts restore shape)
       (sameListener := listener_keeps_port accepts restore shape) matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
       (by rw [shape, layout]; exact TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))

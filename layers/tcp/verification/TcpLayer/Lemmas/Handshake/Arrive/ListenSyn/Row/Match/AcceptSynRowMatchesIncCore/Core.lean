@@ -424,20 +424,19 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           Segment.isSyn, harr_arr.1, hsyn, hrst]
   case release_orphaned =>
     -- the LISTEN log released no name, and the received SYN is no RELEASE
-    intro h
     have hl : releasedIn inc'.log = releasedIn inc.log := by
       show releasedIn (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
       rw [← List.append_assoc]
       exact TcpLayerLogReleased.releasedIn_snoc_entry _ _ (fun _ h => by cases h)
-    rw [hl, TcpLayerLogReleased.releasedIn_false_of_noRelease
-      (fun e he t h => by have hok := (hrm.listen_sync hlis).2.2.2.2.1 e he; subst h; simp [UserCall.isSetting] at hok)] at h
-    cases h
+    have kept := hrm.release_orphaned
+    have after := TcpLayerOuter.accept_syn_with_mtu_no_end (by exact kept.2) hacc
+    exact ⟨fun given => after.2.trans (kept.1 (hl.symm.trans given)), after.1⟩
   case passive_binding_sync =>
     -- the accepted row keeps the LISTEN row's binding, and the received SYN neither opens
     -- nor closes the record
-    have hHas : TcpLayerOuter.Has row.bound row.listener_port row' := by
+    have hHas : TcpLayerOuter.Has row.bound row.listener_port none row' := by
       refine (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ _ _ _ _ _ _ _ _ ?_).run _ hacc
-      exact ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl, fun _ h => nomatch h⟩
     have hlistens : listens inc'.log = listens inc.log := by
       show listens (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
       rw [← List.append_assoc]
@@ -449,7 +448,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         awaitsAt nm (toHostLog (l ++ [.host he])) =
           some ⟨boundToAddr row'.bound, UInt16.ofNat p.val, none⟩) ∧
       (listens inc'.log = false → row'.listener_port = none)
-    rw [haw, hlistens, hHas.1, hHas.2]
+    rw [haw, hlistens, hHas.1, hHas.2.1]
     exact hrm.passive_binding_sync
   case listening_eq =>
         rw [h1_st, hlog']

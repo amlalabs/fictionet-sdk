@@ -1,3 +1,5 @@
+import RfcFormTcpCalls.PathAndReceive
+import TcpLayer.Lemmas.Close.Spec.ResetRecord
 import TcpLayer.Lemmas.Close.Reopen.HostReadsEntriesEndsMatchPair
 import TcpLayer.Lemmas.Data.Arrive.Rst.ArriveResetStepWith.OnTime
 import TcpLayer.Lemmas.Frame.Host
@@ -172,7 +174,8 @@ theorem arrive_reset_step_with
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev1, ev2]) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev1, ev2]) ∧
       DueInv deviceMtu mem laws s' cs' (l ++ [ev1, ev2]) ∧
-      ∀ n, n ≠ nm → cs' n = cs n := by
+      (∀ n, n ≠ nm → cs' n = cs n) ∧
+      cs' nm = init ++ [TcpLayerTopCloseRowEnd.resetInc inc x m t rep] := by
   intro r t nm ev1 ev2
   have hrep_or : rep = .aborted ∨ rep = .refused := by
     rcases hcrep with ⟨-, h⟩ | ⟨-, h⟩
@@ -883,7 +886,10 @@ theorem arrive_reset_step_with
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs2, hR2⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd2, unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 (by
+      pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 (by
+        intro x hx
+        simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
+        rcases hx with rfl | rfl <;> rfl) (by
         intro x hx
         simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
         rcases hx with rfl | rfl <;> rfl)⟩
@@ -924,7 +930,8 @@ theorem arrive_reset_step_with
   exact ⟨⟨⟨hkept', hclk', hq', ⟨cs2, hR2, hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩,
-    cs2, hR2, hRows', hNB', hDue', fun n hne => by simp [cs2, cs1, hne]⟩
+    cs2, hR2, hRows', hNB', hDue', fun n hne => by simp [cs2, cs1, hne],
+    by simp only [cs2, ↓reduceIte]; rfl⟩
 
 #print axioms arrive_reset_step_with
 end TcpLayerTopDataArriveRst

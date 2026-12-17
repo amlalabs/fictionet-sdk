@@ -132,11 +132,11 @@ fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, cha
     let peer = IpEndpoint::new(near(V6, PEER), 5000);
     let local = IpEndpoint::new(near(V6, OWN), 4000);
     let u = h.net.bind_udp(local).unwrap();
-    h.net.udp(&u).send_to(&[0xff, 0xff], peer).unwrap();
+    h.net.udp_mut(&u).send_to(&[0xff, 0xff], peer).unwrap();
     h.run(10);
     h.sent.clear();
     for q in 0..5 {
-        h.net.udp(&u).send_to(&[0xee, q], peer).unwrap();
+        h.net.udp_mut(&u).send_to(&[0xee, q], peer).unwrap();
     }
     apply(&mut h, change);
     let mut received = Vec::new();
@@ -144,11 +144,11 @@ fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, cha
         h.arrives(datagram((PEER, near(V6, PEER)), near(V6, OWN), 4000, seq));
         h.run(10);
         let mut buf = [0; 8];
-        while let Ok((2, _)) = h.net.udp(&u).recv_from(&mut buf) {
+        while let Ok((2, _)) = h.net.udp_mut(&u).recv_from(&mut buf) {
             received.push(u16::from_be_bytes([buf[0], buf[1]]));
         }
-        assert_eq!(h.net.udp(&u).take_error(), Ok(None), "{change:?}");
-        h.net.udp(&u).send_to(&seq.to_be_bytes(), peer).unwrap();
+        assert_eq!(h.net.udp_mut(&u).take_error(), Ok(None), "{change:?}");
+        h.net.udp_mut(&u).send_to(&seq.to_be_bytes(), peer).unwrap();
     }
     h.run(10);
     assert_eq!(received, (0..150).collect::<Vec<_>>(), "{change:?}");
@@ -164,13 +164,10 @@ fn datagrams_go_both_ways<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, cha
 
 fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>, change: Change) {
     let mut wire = Wire::default();
-    let mut peer: OwnedNet = Net::new(
-        config(PEER),
-        LIMITS,
-        &mut wire,
-        fictionet_net::time::Instant::ZERO,
-    )
-    .unwrap();
+    let mut peer: OwnedNet = Net::builder(config(PEER))
+        .limits(LIMITS)
+        .build(&mut wire, fictionet_net::time::Instant::ZERO)
+        .unwrap();
     peer.iface_mut()
         .update_ip_addrs(|a| a.push(cidr(V6, PEER)).unwrap())
         .unwrap();
@@ -183,13 +180,13 @@ fn a_connection_does_not_stall<TM: TcpMemory, UM: UdpMemory>(mut h: Host<TM, UM>
     let server = h.net.accept(&mut listener).unwrap().expect("accepted");
     let mut buf = [0; 4096];
     let mut exchange = |h: &mut Host<TM, UM>| {
-        h.net.tcp(&server).send(&[1; 100]).unwrap();
+        h.net.tcp_mut(&server).send(&[1; 100]).unwrap();
         let peer = &mut h.peer.as_mut().unwrap().0;
-        peer.tcp(&client).send(&[2; 100]).unwrap();
+        peer.tcp_mut(&client).send(&[2; 100]).unwrap();
         h.run(10);
-        let host_read = h.net.tcp(&server).recv(&mut buf).unwrap();
+        let host_read = h.net.tcp_mut(&server).recv(&mut buf).unwrap();
         let peer = &mut h.peer.as_mut().unwrap().0;
-        (host_read, peer.tcp(&client).recv(&mut buf).unwrap())
+        (host_read, peer.tcp_mut(&client).recv(&mut buf).unwrap())
     };
     for _ in 0..50 {
         exchange(&mut h);

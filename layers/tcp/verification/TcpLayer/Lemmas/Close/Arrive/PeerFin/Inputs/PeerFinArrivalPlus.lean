@@ -249,7 +249,7 @@ theorem peerFin_arrival_quiet_plus
     ⟨n1, ecount.trans hcount1, hi1, hup.at_row⟩
   have h4t0 : HasFourTuple row0.state := h4t
   obtain ⟨inc, hlast, hmatch, _⟩ := ((hRows.slot_wf i row0 hslot1b).connected h4t0).matched
-  have hrec0 : RowRecords deviceMtu (runsLaw laws) row0 inc := (hRec1b i row0 hslot1b).last inc hlast
+  have hrec0 : RowRecords deviceMtu (runsLaw laws) row0 inc := (hRec1b.records i row0 hslot1b).last inc hlast
   obtain ⟨init, hcs_eq⟩ : ∃ init, cs (slotRecordId i row0) = init ++ [inc] := by
     cases h0 : cs (slotRecordId i row0) with
     | nil => rw [h0] at hlast; simp at hlast
@@ -265,6 +265,8 @@ theorem peerFin_arrival_quiet_plus
   obtain ⟨rs, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows hslot1b hst6 hmatch
     (TcpLayerTopDataGeneralEnvTrace.envTrace_of_slot_of_crossingOffers hRows hR hslot1b hst6
       hlast hmatch hco)
+    (Nat.lt_of_le_of_lt (rel1b.clock_inv.row_now_le i row0 hslot1b)
+      rel1b.clock_inv.clock_lt_far)
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem s net decoded.fields.source_port
     decoded.fields.destination_port i row hfind hslot h4t
   have hnet_m_sym : NetMatches net row.ends.network := by
@@ -438,7 +440,7 @@ theorem peerFin_arrival_quiet_plus
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
       (by unfold resetReport; rw [env.phase]; rfl) rfl rfl rfl
-      (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
+      hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hdef0 hsound (le_refl _)
     obtain ⟨hR1, hAt, hOT⟩ := H
     rw [hL] at hR1 hAt hOT

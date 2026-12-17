@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollDeviceGrantTrace
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollNetTraceIpSteps
-import StackProofs.Top.Glue.PollNetTraceIpBook
+import StackProofs.Top.Glue.PollNetTraceStepsMade
 
 /-! # Finite traces of public calls, and their replay in the model -/
 
@@ -71,13 +71,27 @@ structure PublicCall.Valid (p : PublicProfile) {before after : p.State} (call : 
     (start next : PublicModel p) (seen : List (PublicObservation p)) : Prop where
   follows : start.Follows seen next
   device : call.DeviceCalls (device seen)
-  /-- The calls of IP, under the steps that made them. -/
-  ipSteps : ∃ steps, call.IpSteps steps ∧ IpStepsRan steps start.owed next.owed
+  /-- The calls of IP under the steps that made them, and what these steps did. -/
+  ipSteps : ∃ rows, call.IpSteps (rows.map (·.step)) ∧ PublicStepsMade p rows start seen next
   frames : linkDeviceFrames (links seen) = deviceLinkFrames seen
   /-- Only a transport on bare IP writes past the native Link. -/
   bypass : ∀ op, .transmitted (.fromIp op) ∈ seen → before.ifaceState.stack.link.medium = .Ip
   read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val
   overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length
+
+open PublicObservation in
+/-- A call without a step that can call IP: it gives IP no unit and ends no datagram. -/
+theorem PublicCall.Valid.stepless {p : PublicProfile} {before after : p.State} {call : PublicCall p before after}
+    {start next : PublicModel p} {seen : List (PublicObservation p)} (follows : start.Follows seen next)
+    (device_ : call.DeviceCalls (PublicObservation.device seen)) (ip : call.IpSteps []) (owed : next.owed = start.owed)
+    (units : next.transportUnits = start.transportUnits) (ended : next.ended = start.ended)
+    (accepted : start.accepted.map (·.accepted) <+: next.accepted.map (·.accepted))
+    (frames : linkDeviceFrames (links seen) = deviceLinkFrames seen)
+    (bypass : ∀ op, .transmitted (.fromIp op) ∈ seen → before.ifaceState.stack.link.medium = .Ip)
+    (read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val)
+    (overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length) :
+    call.Valid p start next seen :=
+  ⟨follows, device_, ⟨[], ip, .none follows owed units ended accepted⟩, frames, bypass, read, overLimit⟩
 
 /-- The law of one call at one reached state. -/
 def PublicCall.Steps {p : PublicProfile} {before after : p.State} (call : PublicCall p before after)
@@ -111,13 +125,13 @@ theorem PublicReplay.frames {p : PublicProfile} {before after : p.State} {calls 
 
 /-- The steps of a whole trace that can call IP: those of its first call, then those of the rest. -/
 def PublicTrace.IpSteps {p : PublicProfile} : {before after : p.State} → PublicTrace p before after →
-    List (IpStepMade p.R p.MB) → Prop
+    List (IpStepMade p.R p.MB p.UdpTurn) → Prop
   | _, _, .nil _, steps => steps = []
   | _, _, .cons call rest, steps => ∃ first later, call.IpSteps first ∧ rest.IpSteps later ∧ steps = first ++ later
 
 /-- A trace has one list of them. -/
 theorem PublicTrace.IpSteps.one {p : PublicProfile} {before after : p.State} {calls : PublicTrace p before after}
-    {a b : List (IpStepMade p.R p.MB)} (x : calls.IpSteps a) (y : calls.IpSteps b) : a = b := by
+    {a b : List (IpStepMade p.R p.MB p.UdpTurn)} (x : calls.IpSteps a) (y : calls.IpSteps b) : a = b := by
   induction calls generalizing a b with
   | nil => exact Eq.trans x (Eq.symm y)
   | cons call rest ih =>
@@ -125,16 +139,16 @@ theorem PublicTrace.IpSteps.one {p : PublicProfile} {before after : p.State} {ca
     obtain ⟨_, _, first', later', rfl⟩ := y
     rw [first.one first', ih later later']
 
-/-- The book of the owed messages went on by the calls of the trace's own list. -/
+/-- The model went on by the steps of the trace's own list. -/
 theorem PublicReplay.ipSteps {p : PublicProfile} {before after : p.State} {calls : PublicTrace p before after}
     {start final : PublicModel p} {seen : List (PublicObservation p)} (replay : PublicReplay p calls start final seen) :
-    ∃ steps, calls.IpSteps steps ∧ IpStepsRan steps start.owed final.owed := by
+    ∃ rows, calls.IpSteps (rows.map (·.step)) ∧ PublicStepsMade p rows start seen final := by
   induction replay with
-  | nil _ model => exact ⟨[], rfl, .none _⟩
+  | nil _ model => exact ⟨[], rfl, .none (.refl model) rfl rfl rfl List.prefix_rfl⟩
   | cons step _ ih =>
     obtain ⟨first, made, ran⟩ := step.ipSteps
     obtain ⟨later, made', ran'⟩ := ih
-    exact ⟨first ++ later, ⟨first, later, made, made', rfl⟩, ran.trans ran'⟩
+    exact ⟨first ++ later, ⟨_, _, made, made', List.map_append ..⟩, ran.trans ran'⟩
 
 /-- Laws for the calls give the replay of every finite sequence of them. -/
 theorem public_trace_replays {p : PublicProfile}

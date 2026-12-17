@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -445,7 +446,9 @@ theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey deviceMtu)) :
       (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := [])
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
       hR hRows.handOffs_complete hcs_nm env hm1 (hcompat _) hla hnetI hrecvx rfl hsyn
-      (by constructor <;> intro impossible <;> cases impossible)
+      (TcpLayerPacedLog.challenge_process env.invalid_ack_sync
+        (by show eff.val < seq.FAR.val; rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now) rfl
+        config.receive_bytes key)
       hurg_ok hurg_new hports htimeH
       (hfits.2.2.trans (TcpLayerTopRecoverable.network_localAddress hnetI).symm) hretx hfits
       hdispatch hreact (fun _ he => nomatch he) (hrstep _)
@@ -546,7 +549,9 @@ theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey deviceMtu)) :
     have hnpo := go_no_pending_synRecv config.receive_bytes key (netSwap (netOf net))
       (bufLaw laws) (runsLaw laws) (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong)
       (emitCwndRed := emitCwndRed) env hm1 (hcompat _) hla htrR hrecvx rfl hsyn
-      (by constructor <;> intro impossible <;> cases impossible)
+      (TcpLayerPacedLog.challenge_process env.invalid_ack_sync
+        (by show eff.val < seq.FAR.val; rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now) rfl
+        config.receive_bytes key)
       hurg_ok hurg_new hports
       (TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hm.in_names inc hmem)
       (hfits.2.2.trans (TcpLayerTopRecoverable.network_localAddress hnetI).symm) hretx hreact
@@ -577,6 +582,7 @@ theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey deviceMtu)) :
         (fun _ he => nomatch he))
       (TcpLayerTopHandshakeSynRecvGoMatch.burstEs_one_cong _ _ _ _ _)
       hwire hclk2 hnpo fields hecn
+      (by show eff.val < seq.FAR.val; rw [F.eff_eq]; exact hRel.clock_inv.call_max_lt_far now)
     -- `ProcOut` on the row after its clock step, which is the row's.
     have hout := procOut_of_adv (cookieKey := cookieKey) (deviceMtu := deviceMtu) (hsettle := by
         intro off cleared act adv cov

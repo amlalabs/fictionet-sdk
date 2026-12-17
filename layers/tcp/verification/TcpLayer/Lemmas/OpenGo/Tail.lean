@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Data.General.Go.Reply
+import TcpLayer.Lemmas.Data.General.OpenBranch.GoReply
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -96,7 +98,7 @@ from `c2` to `c5`, the text stage `c5` to `c6` as one `OpenTextStep` (only
 retransmission timer kept or off in TIME-WAIT, keeping the state and `recv.fin`
 or taking the peer's FIN with the held runs emptied: `arrive_fin`), and the
 final row `c'` (`owes`, and for a segment the zero-window allowance let through,
-the ACK owed). -/
+the ACK owed unless the pacing withholds it: `AnsweredOutside`). -/
 def OpenTailOut {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -117,7 +119,7 @@ def OpenTailOut {B E : Type}
     OpenTextStep c5 c6 ∧
     ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
-     (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true }))
+     (rxInWin c s = false ∧ TcpLayerGoReply.AnsweredOutside c s c6 c'))
 
 section Tail
 
@@ -373,7 +375,7 @@ theorem openTailOut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
   obtain ⟨-, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, -, a11, -, a13⟩ :=
     TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any lwB lwE env.next_lo env.next_lim
       env.wnd_le hwf hruns hroom hle hedge hnot hseg hrst hsyn hack hverd hrfin hbytes hgo hrun
-      h2st h2recv (fun _ => hcms2)
+      h2st h2recv (fun _ => hcms2) (TcpLayerGoReplyOpen.go_ack_kept lwB lwE env hgo)
   have hst5 : c5.state = .Established ∨ c5.state = .FinWait1 ∨ c5.state = .FinWait2 := by
     rw [a6]; exact h2st
   obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
@@ -424,7 +426,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       c'.timers.retransmit = c6.timers.retransmit ∧ c'.orphaned = c6.orphaned ∧
       c'.settings = c6.settings ∧ c'.timers.time_wait = c6.timers.time_wait ∧
       c'.tw_at_far = c6.tw_at_far := by
-    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;>
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;>
       exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨lastKeep, lastSack, lastState, lastRto, lastOwner, lastSettings, lastTimeWait, lastAtFar⟩ := last
   have sack6 : c6.sacked = c5.sacked := by
@@ -519,15 +521,15 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
       (by have f := step.frame; unfold TailFrame at f; rw [f])
       (by have f := step.frame; unfold TailFrame at f; rw [f])
   exact r6.of_tail_state
-    (iwRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h)
-    (ltRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact h)
+    (iwRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact h)
+    (ltRow := fun h => by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact h)
     four6 lastState lastKeep (Or.inl lastRto)
     (fun o => o.of_tailKeep (fun _ => four6) (by rw [lastState]) lastKeep
-      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
-      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact id))
-      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
-      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
-      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e])
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e])
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact id))
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e])
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e])
+      (by rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e])
 
 #print axioms open_tail_facts
 
@@ -552,7 +554,7 @@ theorem open_tail_ecn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     unfold TailFrame at f
     rw [f]
   have e' : c'.ecn = c6.ecn := by
-    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e]
+    rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e]
   rw [e', e6]
   exact e5
 

@@ -561,7 +561,10 @@ Kinds:
   A SYN on a synchronized non-TIME-WAIT connection counts as occupying no
   sequence space even if it carries text or FIN (Linux `syn_challenge`).
   Ordinary unacceptable segments that carry payload text or FIN are always
-  answered. Every rejected segment is still discarded.
+  answered. Every rejected segment is still discarded. The same pace holds
+  for an empty segment whose ACK field a closed window lets through (RFC 9293
+  3.10.7.4; `zeroWindowEmptyAck`): two hosts with full windows whose window
+  probes were refused would answer each other's ACKs without end.
 - **RFC 9293 3.10.7.4 / RFC 5961 5.2 / RFC 7323 5.3:** require sending an
   ACK in reply to every unacceptable segment.
 - **Kind:** Departs.
@@ -569,6 +572,35 @@ Kinds:
   500 ms) so two endpoints that disagree on sequence or acknowledgment numbers
   cannot answer each other in an unbounded ACK loop while retransmitted data
   and FIN segments still draw immediate feedback.
+- **Goes away:** no.
+
+## Octets received in order outlive a reset or a timeout
+
+- **Does:** a reset, a timeout or a hard ICMP error leaves the octets
+  received in order for RECEIVE; only the other queues are flushed. RECEIVE
+  in CLOSED gives them, then the end, the same each time (`heldAfterEnd`,
+  `EndReportOk`). The user's own ABORT, or giving the connection up, discards
+  them at once.
+- **RFC 9293 3.10.7.4, 3.10.8:** "All segment queues should be flushed";
+  "flush all queues".
+- **Kind:** Departs.
+- **Why:** they were acknowledged, so the peer takes them as delivered; Linux
+  gives them before the error too.
+- **Goes away:** no.
+
+## RECEIVE in CLOSED says how the connection ended
+
+- **Does:** after the last octet a RECEIVE gets "connection closing" if the
+  peer's FIN was received, whatever came after it, else "connection reset",
+  "connection refused" (ended before our SYN was acknowledged, in SYN-SENT as
+  in SYN-RECEIVED) or the timeout.
+- **RFC 9293 3.10.3, CLOSED STATE:** "return "error: connection does not
+  exist"". 3.10.7.3, SYN-SENT, a reset: "error: connection reset".
+- **Kind:** Departs for the first, chooses for the second.
+- **Why:** MUST-12 has the application told whether the connection closed
+  normally or was aborted, and 3.6 has it read "until the TCP implementation
+  indicates there is no more data". Linux calls a reset in SYN-SENT
+  `ECONNREFUSED`.
 - **Goes away:** no.
 
 ## Challenge ACKs share the per-connection 500 ms pace

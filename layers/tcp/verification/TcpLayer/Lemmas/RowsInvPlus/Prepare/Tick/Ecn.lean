@@ -324,6 +324,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
     exact hack_s.2.trans hr2_ack
   have hRecords' : RecordsInv deviceMtu laws s' cs' := by
     refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_tickFrame hRows.2 frame slot slot1 off ?_
+      (fun _ => .of_four (by rw [g_st]; exact hft))
     intro old
     rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation gen]
     obtain ⟨pre, inc, lastOld, cases⟩ := lastLog

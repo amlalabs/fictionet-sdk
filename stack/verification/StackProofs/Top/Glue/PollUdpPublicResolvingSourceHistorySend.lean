@@ -193,7 +193,7 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
         remote := to_.remote.address, hop := entry.hop_limit, df := entry.df_mode, payload := data.val
         remoteOk := matches_, srcPortNz := ends.srcPort, dstPortNz := ends.dstPort }
     have sends : occ.Sends (publicUdpSendOf slot row entry to_ data (coldWildcardZeroAddr family) sc) :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rcases true_ with rfl | ⟨rfl, _⟩ <;> exact fun no => nomatch no⟩
     have entry_ : ColdWildcardEntryMatch occ sc pay'.val
         (udpReadySendMeta row to_ entry (coldWildcardZeroAddr family) sc data at') :=
       ⟨rfl, rfl, rfl, rfl, queued.reads, by simp [udpReadySendMeta, UdpBuild.queueMeta, occ]⟩
@@ -213,7 +213,7 @@ theorem publicSource_send_on_rows {udp : sockets.UdpMemory UM UE U P Rows Addr}
       ⟨slot, loc, to_.remote.address, row.port, to_.remote.port, entry.hop_limit, entry.df_mode, data.val, zero,
         ends.family, ends.srcPort, ends.dstPort⟩
     have sends : occ.Sends (publicUdpSendOf slot row entry to_ data loc sc) :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rcases true_ with rfl | ⟨rfl, _⟩ <;> exact fun no => nomatch no⟩
     have entry_ : ExplicitUdpEntry occ sc pay'.val (udpReadySendMeta row to_ entry loc sc data at') :=
       ⟨rfl, rfl, rfl, rfl, queued.reads, by simp [udpReadySendMeta, UdpBuild.queueMeta, occ]⟩
     rcases true_ with rfl | ⟨rfl, held⟩

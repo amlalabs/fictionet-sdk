@@ -160,6 +160,7 @@ def user.Conn.start_sending
                 min_rtt_sample := none,
                 rtt_config := self1.next_rtt_config,
                 isn := conn.Isn.Due,
+                ended := none,
                 soft_error := none,
                 retrans :=
                   {

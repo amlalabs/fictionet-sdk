@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -204,10 +205,13 @@ private theorem unmatched_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} (
     subst x
     exact he.2.2.2)
 
-/-- `Allowed` survives a neutral event at a time no earlier than the log's. -/
-theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
+/-- `Allowed` survives a neutral event at a time no earlier than the log's,
+when the last two rules do. -/
+theorem allowed_neutral_of_last {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
-    (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed l) :
+    (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed l)
+    (last : PathAndReceiveOk (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (l ++ [e])
+      (tcpCookieTags cookieKey)) :
     (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ [e]) := by
   obtain ⟨h1, h2, h3, h4, hi, ht⟩ := h
   have hh := toHostLog_neutral he l []
@@ -229,14 +233,26 @@ theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
       subst x
       exact he.2.2.2)
   · exact ⟨by simpa only [HostChallengeThrottleOk, hh] using ht.1,
-      by simpa using (pathLimitOk_insert_hostless (l := l) (m := []) he.1).mpr (by simpa using ht.2)⟩
+      last⟩
+
+/-- `Allowed` survives a neutral event that refuses no RECEIVE, at a time no
+earlier than the log's. -/
+theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
+    (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
+    (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed l)
+    (quiet : e.receiveQuiet = true := by rfl) :
+    (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ [e]) :=
+  allowed_neutral_of_last rb key he het hlt h (by
+    simpa using (pathAndReceiveOk_insert_hostless (l := l) (m := []) he.1 quiet).mpr
+      (by simpa using h.2.2.2.2.2.2))
 
 /-- `Finished` of `l ++ m` gives `Finished` of `l ++ [e] ++ m` for a neutral
 `e` at `t` between them. -/
 theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
     (hm : ∀ x ∈ m, ∀ tx, x.time = some tx → t ≤ tx)
-    (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ m)) :
+    (h : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ m))
+    (quiet : e.receiveQuiet = true := by rfl) :
     (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Finished (l ++ [e] ++ m) := by
   obtain ⟨⟨cs, hr, hack, hlive⟩, ho, hp, hnd, hi, ht⟩ := h
   have sub : ∀ t nm, CallsEv.deferred t nm ∈ l ++ m →
@@ -260,7 +276,7 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
       (fun x hx tx htx => Nat.le_trans (time_le_latest rb key l x hx tx htx) hlt) hm
   · exact (unmatched_neutral rb key he).mpr hi
   · exact ⟨by simpa only [HostChallengeThrottleOk, hh] using ht.1,
-      (pathLimitOk_insert_hostless he.1).mpr ht.2⟩
+      (pathAndReceiveOk_insert_hostless he.1 quiet).mpr ht.2⟩
 
 /-- `Finished` of `l ++ [e] ++ m` gives `Finished` of `l ++ m` for a neutral
 `e` that is no deferral. -/
@@ -292,7 +308,7 @@ theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
   · exact List.Pairwise.sublist ((List.sublist_append_left l [e]).append (List.Sublist.refl m)) hnd'
   · exact (unmatched_neutral rb key he).mp hi
   · exact ⟨by simpa only [HostChallengeThrottleOk, ← hh] using ht.1,
-      (pathLimitOk_insert_hostless he.1).mp ht.2⟩
+      pathAndReceiveOk_drop_hostless he.1 ht.2⟩
 
 /-- A log recoverable from `t` after a neutral event that is no deferral was
 recoverable from any time up to `t` before it. -/
@@ -307,13 +323,14 @@ theorem recoverable_drop_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t t
 /-- A neutral event at `t`, no earlier than the log's latest time, keeps
 the log recoverable from `t`. -/
 theorem onTime_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
-    (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t) :
+    (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
+    (quiet : e.receiveQuiet = true := by rfl) :
     OnTime (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) l [e] t t := by
   intro hrec
   obtain ⟨ext, own, from', fin⟩ := hrec
   refine ⟨ext, own, from', ?_⟩
   have := finished_neutral rb key (m := ext) he het hlt
-    (fun x hx tx htx => from' x hx tx htx) fin
+    (fun x hx tx htx => from' x hx tx htx) fin quiet
   simpa [List.append_assoc] using this
 
 end form
@@ -333,17 +350,20 @@ theorem forall₂_append {α β : Type} {R : α → β → Prop} :
   | _ :: _, _ :: _, _, _, .cons hab h, h' => .cons hab (forall₂_append h h')
 
 /-- A host call answered with a refusal that `hostRefused` logs: the call is
-the log's input from above, its answer the refusal the log makes up. -/
+the log's input from above, its answer the refusal the log makes up. A RECEIVE
+is refused so only with "connection does not exist" (`HostReceiveRefusedOk`). -/
 theorem kept_refused {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
     (q : HostQ) (x : HostA) (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
     (hup : tcpReading.up (.answer x) (.user nm (.refused why)))
     (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
-    (hk : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h) :
+    (hk : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
+    (given : c = .receive → why = .connectionDoesNotExist := by nofun) :
     Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [.hostRefused t (.call nm c) why])
       (h ++ [.above (.call q), .up (.answer x)]) := by
   obtain ⟨hal, hbe, hab, hu, hd⟩ := hk
-  refine ⟨allowed_neutral rb key (neutral_hostRefused t (.call nm c) why) rfl hlt hal, ?_, ?_, ?_, ?_⟩
+  refine ⟨allowed_neutral_of_last rb key (neutral_hostRefused t (.call nm c) why) rfl hlt hal
+    (pathAndReceiveOk_snoc_hostRefused hal.2.2.2.2.2.2 (by rintro _ ⟨⟩; exact ⟨given rfl, .inl trivial⟩)), ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, hbe, tookBelow_append]
     simp [tookBelow, CallsEv.below]
     rfl

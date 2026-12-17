@@ -111,6 +111,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
   have same (p : Part) (hp : p ∉ quietRxParts := by decide) : p.Same row row' := hrow p hp
   have hstate : row'.state = row.state := same .state
   have hft' : HasFourTuple row'.state := hstate ▸ hft
+  have answered : x.replyWithheld = false := by
+    simp [Rx.replyWithheld, zeroWindowEmptyAck, hne]
   have hnot_lis : row.state ≠ .Listen := fun h => by rw [h] at hft; exact False.elim hft
   -- A field that reads only parts the arrival keeps holds for `row'` against the old logs.
   have rf (f : Fld) (hf : ∀ p ∈ f.rowReads, p ∉ quietRxParts := by decide) :
@@ -359,7 +361,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     dsimp only [Fld.holds, appendOwn_agreed]
     intro _ _ _ h0
     rw [hp1] at h0
-    have := ackAllowance_snoc_received_pos inc.agreed inc.proto x
+    have := ackAllowance_snoc_received_pos inc.agreed inc.proto x answered
     omega
   case ack_allowance_sync =>
     dsimp only [Fld.holds, appendOwn_agreed]
@@ -370,6 +372,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         else ((ackAllowance inc.agreed inc.proto).1 + 1, false) := by
       unfold ackAllowance
       rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
+      simp only [answered, Bool.false_eq_true, ↓reduceIte]
     rw [hp1, halw, same .recvUnack]
     have hle0 := (hm.ack_allowance_sync hft hne_ss0).1
     split_ifs with hb

@@ -145,6 +145,7 @@ theorem recordsInv_tw_preserved {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
   have hid : slotRecordId at_ r1 = slotRecordId at_ row :=
     by unfold slotRecordId; rw [keeps.generation]
   refine recordsInv_step hold count other (fun _ _ => rfl) hslot at_row (fun last => ?_)
+    (fun _ => .of_four (by rw [keeps.state]; trivial))
   rw [hid]
   exact lastRecords_tw_preserved last htw keeps hle huna_max
 

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicNetListenerAccept
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
@@ -62,13 +63,7 @@ private theorem row_status_reads (ts : LoopbackTcpSockets) (i : Usize) (row : Lo
     cases hState : row.incarnation.state <;> cases hFin : row.incarnation.send.fin <;>
       simp only [hState, hFin, room, Std.bind_ok] <;> exact ⟨_, rfl⟩
   have readable : ∃ b, stream.Tcp.row_ready vecTcpMemory ts.host i = ok b := by
-    unfold stream.Tcp.row_ready
-    rw [hRow, Std.bind_ok]
-    by_cases hasData : row.recv_buffer.len > 0#usize
-    · cases hState : row.incarnation.state <;>
-        simp only [hState, hasData, ↓reduceIte, Std.bind_ok] <;> exact ⟨_, rfl⟩
-    · simp only [hasData, ↓reduceIte]
-      exact ⟨false, rfl⟩
+    exact ⟨_, tcp_row_ready_eq hRow⟩
   obtain ⟨_, hs⟩ := sends
   obtain ⟨_, hr⟩ := receives
   obtain ⟨_, hc⟩ := hasRoom
@@ -127,7 +122,7 @@ theorem loopback_tcp_status_of_reached_row
   cases hOpened : entry.opened with
   | none =>
       cases expected <;>
-        simp only [Option.map_none, Std.bind_ok, Std.uncurry_apply_pair, sendRead, recvRead,
+        simp only [Option.map_none, Std.bind_ok, Std.uncurry_apply_pair, tcp_row_unread_eq hRow, sendRead, recvRead,
           roomRead, readyRead, listen, Bool.false_eq_true, ↓reduceIte] <;>
         exact ⟨_, rfl, rfl⟩
   | some gen =>
@@ -135,7 +130,7 @@ theorem loopback_tcp_status_of_reached_row
       rw [Option.map_some]
       simp only [read, Std.bind_ok, Std.uncurry_apply_pair]
       cases opt <;> cases expected <;>
-        simp only [Std.bind_ok, Std.uncurry_apply_pair, sendRead, recvRead, roomRead, readyRead,
+        simp only [Std.bind_ok, Std.uncurry_apply_pair, tcp_row_unread_eq hRow, sendRead, recvRead, roomRead, readyRead,
           listen, Bool.false_eq_true, ↓reduceIte] <;>
         exact ⟨_, rfl, rfl⟩
 
@@ -599,7 +594,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
       out.host = { ts.host with rows := loopbackTcpRowsOf server client (some listening), generation := 3#u64 } ∧
       out.set = ts.set ∧ out.now = ts.now ∧ out.pending = ts.pending ∧ out.room_given = ts.room_given ∧
       listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes ∧ listening.bound = .Any ∧
-      listening.reports = spare.reports := by
+      listening.reports = spare.reports ∧ RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer := by
   obtain ⟨initial, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes, nativeBound, reports⟩ :=
     third_open_passive ts.host server client spare port rows clock generation closed pending reset now fits
   let listening := { initial with settings.ack_delay_ms := 10#u64 }
@@ -640,7 +635,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
     loopback_tcp_status_of_reached_row out ⟨tag, 2#u32⟩ 2#usize listening entry .Listen
       rowNew readListening afterEntry nativeState listenFit
   refine ⟨out, listening, status, ?_, rfl, values, rfl, rfl, state, listenPort, gen, rfl,
-    readStatus, statusListen, rfl, rfl, rfl, rfl, rfl, wake, owes, nativeBound, reports⟩
+    readStatus, statusListen, rfl, rfl, rfl, rfl, rfl, wake, owes, nativeBound, reports, listenFit⟩
   have bound : sockets.tcp.bound_of none = ok .Any := rfl
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
   have nativeOpen : sockets.tcp_calls.TcpSockets.open_passive vecTcpSocketsMemory ts 2#usize port .Any =
@@ -701,6 +696,7 @@ structure LoopbackListenerRearmContinuity {D : Type}
   listeningOwes : listening.owes = spare.owes
   listeningBound : listening.bound = .Any
   listeningReports : listening.reports = spare.reports
+  listeningSendRing : RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer
 
 /-- Rearm a reached three-slot listener by executing native `add_tcp`,
 `set_options` and `listen` on the free third slot, while handing the
@@ -747,7 +743,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
   have opts := listener_options_on_fresh ssAdd first second tag allocatedEntries
   obtain ⟨ts, listening, status, listen, afterRows, afterEntries, afterGen, afterCount,
     afterState, listenPort, listenGen, listenDelay, listenStatus, statusState, hostFrame, tcpSet, tcpNow, tcpPending,
-    tcpRoom, wake, owes, nativeBound, reports⟩ :=
+    tcpRoom, wake, owes, nativeBound, reports, sendRing⟩ :=
     listen_on_allocated_third ssAdd.tcp server client spare first second tag port usablePort rows
       allocatedEntries clock time generation spareClosed sparePending spareReset spareNow spareFits
   let after := { stAdd with sockets := { ssAdd with tcp := ts } }
@@ -801,7 +797,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     have hostReports := congrArg (fun h : AppVecTcpHost => h.reports_owed) frame
     have hostCookie := congrArg (fun h : AppVecTcpHost => h.cookie_sent_at) frame
     refine ⟨rfl, rfl, rfl, rfl, tcpSet, tcpNow.trans time, tcpPending, tcpRoom,
-      hostClock, hostTurn, hostMtu, hostOwed, hostDef, hostReports, hostCookie, ?_, ?_, wake, owes, nativeBound, reports⟩
+      hostClock, hostTurn, hostMtu, hostOwed, hostDef, hostReports, hostCookie, ?_, ?_, wake, owes, nativeBound, reports, sendRing⟩
     · change ts.entries.slice.val[0]? = before.sockets.tcp.entries.slice.val[0]?
       rw [afterEntries, entries]
       rfl

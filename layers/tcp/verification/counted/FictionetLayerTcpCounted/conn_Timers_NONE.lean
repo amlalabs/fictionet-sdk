@@ -64,7 +64,7 @@ def arrive.Conn.close_row
         flight := f
     }
 
-def alive.Conn.discard_and_close
+def alive.Conn.flush_and_close
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
@@ -77,19 +77,15 @@ def alive.Conn.discard_and_close
     ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send_buffer
   let r1 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      self.recv_buffer
-  let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.early
-  let r3 ←
+  let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self.sacked
   arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
-    { self with sacked := r3, send_buffer := r, recv_buffer := r1, early := r2
-    }
+    { self with sacked := r2, send_buffer := r, early := r1 }
 
 def alive.Conn.delete_timed_out
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -100,12 +96,18 @@ def alive.Conn.delete_timed_out
   C (conn.Conn B E)
   := counted_do
   _root_.Counted.tick.{0}
-  alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst
+  alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
     coreconvertAsMutESliceRunInst
     {
       self
         with
+        incarnation :=
+          {
+            self.incarnation
+              with
+              ended := (some user.CallError.ConnectionTimedOut)
+          },
         reports := { self.reports with close := report, pending := true }
     }
 
@@ -140,40 +142,40 @@ theorem arrive.Conn.close_row.erase
     Erases (fictionet_layer_tcp.arrive.Conn.close_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.close_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) :=
   Erases.of (arrive.Conn.close_row.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.close_row.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self)
 
-theorem alive.Conn.discard_and_close.up
+theorem alive.Conn.flush_and_close.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
-    Up (fictionet_layer_tcp.alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
+    Up (fictionet_layer_tcp.alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.ring.Ring.clear.up
   have := @fictionet_layer_tcp.Counted.assemble.Runs.clear.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.close_row.up
-  unfold fictionet_layer_tcp.alive.Conn.discard_and_close alive.Conn.discard_and_close
+  unfold fictionet_layer_tcp.alive.Conn.flush_and_close alive.Conn.flush_and_close
   count_walk
 
-theorem alive.Conn.discard_and_close.down
+theorem alive.Conn.flush_and_close.down
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
-    Down (fictionet_layer_tcp.alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
+    Down (fictionet_layer_tcp.alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.ring.Ring.clear.down
   have := @fictionet_layer_tcp.Counted.assemble.Runs.clear.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.close_row.down
-  unfold fictionet_layer_tcp.alive.Conn.discard_and_close alive.Conn.discard_and_close
+  unfold fictionet_layer_tcp.alive.Conn.flush_and_close alive.Conn.flush_and_close
   count_walk
 
-theorem alive.Conn.discard_and_close.erase
+theorem alive.Conn.flush_and_close.erase
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)  :
-    Erases (fictionet_layer_tcp.alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.discard_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) :=
-  Erases.of (alive.Conn.discard_and_close.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.discard_and_close.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self)
+    Erases (fictionet_layer_tcp.alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.flush_and_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) :=
+  Erases.of (alive.Conn.flush_and_close.up coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (alive.Conn.flush_and_close.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self)
 
 theorem alive.Conn.delete_timed_out.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
@@ -182,7 +184,7 @@ theorem alive.Conn.delete_timed_out.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (report : conn.CloseReport)  :
     Up (fictionet_layer_tcp.alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self report) (alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self report) := by
-  have := @fictionet_layer_tcp.Counted.alive.Conn.discard_and_close.up
+  have := @fictionet_layer_tcp.Counted.alive.Conn.flush_and_close.up
   unfold fictionet_layer_tcp.alive.Conn.delete_timed_out alive.Conn.delete_timed_out
   count_walk
 
@@ -193,7 +195,7 @@ theorem alive.Conn.delete_timed_out.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (report : conn.CloseReport)  :
     Down (fictionet_layer_tcp.alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self report) (alive.Conn.delete_timed_out coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self report) := by
-  have := @fictionet_layer_tcp.Counted.alive.Conn.discard_and_close.down
+  have := @fictionet_layer_tcp.Counted.alive.Conn.flush_and_close.down
   unfold fictionet_layer_tcp.alive.Conn.delete_timed_out alive.Conn.delete_timed_out
   count_walk
 
@@ -209,5 +211,5 @@ theorem alive.Conn.delete_timed_out.erase
 end fictionet_layer_tcp.Counted
 
 counted_cost fictionet_layer_tcp.Counted.arrive.Conn.close_row
-counted_cost fictionet_layer_tcp.Counted.alive.Conn.discard_and_close
+counted_cost fictionet_layer_tcp.Counted.alive.Conn.flush_and_close
 counted_cost fictionet_layer_tcp.Counted.alive.Conn.delete_timed_out

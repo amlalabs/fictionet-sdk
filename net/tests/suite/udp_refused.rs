@@ -21,7 +21,7 @@ fn with_waiting<TM: TcpMemory, UM: UdpMemory>(w: &mut World<TM, UM>, data: &[&[u
     let s = w.bind(PORT);
     let to = IpEndpoint::new(address(w.family, 1), PORT);
     for d in data {
-        w.peer.udp(&w.peer_socket).send_to(d, to).unwrap();
+        w.peer.udp_mut(&w.peer_socket).send_to(d, to).unwrap();
     }
     w.run(20);
     s
@@ -36,7 +36,7 @@ fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory>(mut w: World
     for size in [0, 1, 5, 0] {
         let mut out = [7; 5];
         assert_eq!(
-            w.net.udp(&s).recv_from(&mut out[..size]),
+            w.net.udp_mut(&s).recv_from(&mut out[..size]),
             Err(Error::Truncated)
         );
         assert_eq!(out, [7; 5], "nothing is copied");
@@ -47,14 +47,14 @@ fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory>(mut w: World
     }
     assert_eq!(w.net.udp(&s).peek().unwrap().0.len(), 6, "its length");
     let mut out = [0; 6];
-    let (n, from) = w.net.udp(&s).recv_from(&mut out).unwrap();
+    let (n, from) = w.net.udp_mut(&s).recv_from(&mut out).unwrap();
     assert_eq!((n, &out), (6, b"abcdef"));
     assert_eq!(from.endpoint(), w.to_peer());
     // One of no octets fits every buffer.
-    assert_eq!(w.net.udp(&s).recv_from(&mut []).unwrap().0, 0);
-    assert_eq!(w.net.udp(&s).recv_from(&mut out).unwrap().0, 4);
+    assert_eq!(w.net.udp_mut(&s).recv_from(&mut []).unwrap().0, 0);
+    assert_eq!(w.net.udp_mut(&s).recv_from(&mut out).unwrap().0, 4);
     assert_eq!(
-        w.net.udp(&s).recv_from(&mut out),
+        w.net.udp_mut(&s).recv_from(&mut out),
         Err(Error::WouldBlock),
         "each was read once"
     );
@@ -64,7 +64,7 @@ fn a_short_buffer_leaves_the_datagram<TM: TcpMemory, UM: UdpMemory>(mut w: World
 /// the next one comes.
 fn in_place_takes_what_a_buffer_did_not<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     let s = with_waiting(&mut w, &[b"abcdef", b"dropped", b"next"]);
-    let mut u = w.net.udp(&s);
+    let mut u = w.net.udp_mut(&s);
     assert_eq!(u.recv_from(&mut [0; 2]), Err(Error::Truncated));
     assert_eq!(
         u.recv_from_with(|d, _| d.to_vec()),
@@ -176,11 +176,11 @@ fn a_full_queue_keeps_it<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     let s = w.bind(PORT);
     let to = w.to_peer();
     w.net
-        .udp(&s)
+        .udp_mut(&s)
         .reserve(4, to)
         .unwrap()
         .copy_from_slice(b"kept");
-    let mut u = w.net.udp(&s);
+    let mut u = w.net.udp_mut(&s);
     assert_eq!(
         u.reserve(2049, (to.addr, to.port)).map(|_| ()),
         Err(Error::TooLarge)
@@ -203,7 +203,7 @@ fn a_refused_reserve_keeps_the_one_before<TM: TcpMemory, UM: UdpMemory>(mut w: W
     w.meet();
     let s = w.bind(PORT);
     let to = w.to_peer();
-    let mut u = w.net.udp(&s);
+    let mut u = w.net.udp_mut(&s);
     u.reserve(4, to).unwrap().copy_from_slice(b"kept");
     let no_port = IpEndpoint::new(to.addr, 0);
     assert_eq!(u.reserve(4, no_port).map(|_| ()), Err(Error::Unaddressable));

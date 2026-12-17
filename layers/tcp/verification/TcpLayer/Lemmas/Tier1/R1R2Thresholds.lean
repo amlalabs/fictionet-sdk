@@ -68,8 +68,8 @@ expiry (`output.Conn.retransmit_timeout`):
   `r2_syn_ms` while the local SYN is unacknowledged) in an unanswered stall:
   a SYN-RECEIVED row that `returns_to_listen` (opened passively, the user has
   not called CLOSE) goes back to LISTEN; any other row closes (`Closed`),
-  queues `CloseReport.Aborted` with `reports.pending = true`, and flushes the
-  send, receive, early, and SACK buffers.
+  queues `CloseReport.Aborted` with `reports.pending = true`, flushes the
+  send, early, and SACK buffers, and keeps the octets received in order.
 - An answered zero-window probe (`send.window = 0 ∧ probe_answered = .Yes ∧
   ¬syn`) keeps the connection open (MUST-37).
 - When the timeout count reaches R1 in an unanswered stall, the handler sets
@@ -100,7 +100,7 @@ theorem r1_r2_thresholds_rfc
         c'.reports.close = .Aborted ∧
         c'.reports.pending = true ∧
         c'.send_buffer.len = 0#usize ∧
-        c'.recv_buffer.len = 0#usize ∧
+        c'.recv_buffer = c.recv_buffer ∧
         c'.early.len = 0#usize ∧
         c'.sacked.len = 0#usize)) ∧
     (zwpAnswered → c'.incarnation.state = c.incarnation.state) ∧
@@ -172,14 +172,14 @@ theorem r1_r2_thresholds_rfc
       exact ⟨a1, a2, fun f o =>
         ⟨(TcpLayerPassiveBackToListen.abandonedReports_kept _ _).2.2.2.2.trans (a3 f o).1,
           TcpLayerPassiveBackToListen.abandonedReports_pending_kept (a3 f o).2⟩⟩
-  | close clear elapsedRun r2Run stays notBack sendClear recvClear
+  | close clear elapsedRun r2Run stays notBack sendClear
       earlyClear sackedClear closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans (clearLimitedTransmit_run iR iM eR eM (retransmitCancelled c)))
     have backEq := Library.ok_inj ((TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM _).symm.trans stays)
     have marks := TcpLayerRtoOutcomes.aborted_marks iR iM eR eM (advised (clearLimitedTransmit (retransmitCancelled c))) c'
-      sendClear recvClear earlyClear sackedClear closeRow
+      sendClear earlyClear sackedClear closeRow
     refine ⟨fun _ => ⟨fun listening => ?_,
-        fun _ => ⟨marks.closed, marks.aborted, marks.pending, marks.send_empty, marks.recv_empty,
+        fun _ => ⟨marks.closed, marks.aborted, marks.pending, marks.send_empty, marks.recv_kept,
           marks.early_empty, marks.sacked_empty⟩⟩,
       fun z => absurd r2Run (by rw [notR2Of _ (elapsedOf elapsedRun) z]; exact Bool.false_ne_true),
       fun cond => ?_, defaults⟩

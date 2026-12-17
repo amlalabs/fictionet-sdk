@@ -15,8 +15,7 @@ use fictionet_bench_support::Bench;
 mod pipe;
 mod support;
 
-/// The workloads run on a `Net` (`ours`, rows `fictionet`) and on the
-/// interface and the socket set's own calls (`raw`, rows `fictionet-raw`).
+/// The workloads run on a `Net` (`ours`, rows `fictionet`).
 fn main() {
     fictionet_bench_support::main();
 }
@@ -419,7 +418,10 @@ mod ours {
             Medium::Ip => HardwareAddress::Ip,
         };
         let config = net_config(hardware, u32::from(last));
-        let mut net = Net::new(config, limits, device, Instant::from_millis(0)).unwrap();
+        let mut net = Net::builder(config)
+            .limits(limits)
+            .build(device, Instant::from_millis(0))
+            .unwrap();
         net.iface_mut()
             .update_ip_addrs(|addrs| {
                 addrs
@@ -455,7 +457,7 @@ mod ours {
     #[allow(clippy::inline_always, reason = "the loop it stands for is inline")]
     #[inline(always)]
     fn read(b: &mut OwnedNet, server: &TcpStream, rx: &mut [u8], got: &mut usize, end: usize) {
-        let mut tcp = b.tcp(server);
+        let mut tcp = b.tcp_mut(server);
         while let Ok(n @ 1..) = tcp.recv(&mut rx[*got..end]) {
             *got += n;
         }
@@ -541,7 +543,11 @@ mod ours {
             let now = Instant::from_millis(self.now);
             while recv < total {
                 if sent < total {
-                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self
+                        .a
+                        .tcp_mut(client)
+                        .send(&self.tx_buf[sent..total])
+                        .unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
@@ -560,7 +566,10 @@ mod ours {
             };
             self.now += 1;
             let now = Instant::from_millis(self.now);
-            assert_eq!(self.a.tcp(client).send(&self.tx_buf[..len]).unwrap(), len);
+            assert_eq!(
+                self.a.tcp_mut(client).send(&self.tx_buf[..len]).unwrap(),
+                len
+            );
             let mut request_got = 0;
             while request_got < len {
                 self.a.poll(now, &mut self.da);
@@ -569,14 +578,14 @@ mod ours {
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
             assert_eq!(
-                self.b.tcp(server).send(&self.reply_buf[..len]).unwrap(),
+                self.b.tcp_mut(server).send(&self.reply_buf[..len]).unwrap(),
                 len
             );
             let mut reply_got = 0;
             while reply_got < len {
                 self.b.poll(now, &mut self.db);
                 self.a.poll(now, &mut self.da);
-                let mut tcp = self.a.tcp(client);
+                let mut tcp = self.a.tcp_mut(client);
                 while let Ok(n @ 1..) = tcp.recv(&mut self.rx_buf[reply_got..len]) {
                     reply_got += n;
                 }
@@ -623,7 +632,10 @@ mod ours {
             let server = server.expect("accepted");
             // The one row is the connection's: the listener holds none.
             self.b.close(listener).unwrap();
-            assert_eq!(self.a.tcp(&client).send(&self.tx_buf[..len]).unwrap(), len);
+            assert_eq!(
+                self.a.tcp_mut(&client).send(&self.tx_buf[..len]).unwrap(),
+                len
+            );
             let mut got = 0;
             while got < len {
                 self.a.poll(now, &mut self.da);
@@ -632,9 +644,9 @@ mod ours {
             }
             assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
 
-            self.a.tcp(&client).shutdown().unwrap();
+            self.a.tcp_mut(&client).shutdown().unwrap();
             self.poll_until_quiet();
-            self.b.tcp(&server).shutdown().unwrap();
+            self.b.tcp_mut(&server).shutdown().unwrap();
             self.poll_until_quiet();
             assert_eq!(
                 self.b.tcp(&server).status().unwrap().state,
@@ -652,13 +664,13 @@ mod ours {
         pub fn udp_one(&mut self, len: usize) {
             self.now += 1;
             self.a
-                .udp(&self.ua)
+                .udp_mut(&self.ua)
                 .send_to(&self.tx_buf[..len], udp_end())
                 .unwrap();
             self.poll_until_quiet();
             let (n, _) = self
                 .b
-                .udp(&self.ub)
+                .udp_mut(&self.ub)
                 .recv_from(&mut self.rx_buf[..len])
                 .unwrap();
             assert_eq!(n, len);
@@ -671,14 +683,14 @@ mod ours {
             self.now += 1;
             let to = UdpMetadata::from(udp_end());
             {
-                let mut udp = self.a.udp(&self.ua);
+                let mut udp = self.a.udp_mut(&self.ua);
                 for i in 0..count {
                     let off = i * len;
                     udp.send_to(&self.tx_buf[off..off + len], to).unwrap();
                 }
             }
             self.poll_until_quiet();
-            let mut udp = self.b.udp(&self.ub);
+            let mut udp = self.b.udp_mut(&self.ub);
             for i in 0..count {
                 let off = i * len;
                 let (n, _) = udp.recv_from(&mut self.rx_buf[..len]).unwrap();
@@ -698,7 +710,11 @@ mod ours {
             let mut recv = 0;
             while recv < total {
                 if sent < total {
-                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self
+                        .a
+                        .tcp_mut(client)
+                        .send(&self.tx_buf[sent..total])
+                        .unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 {
@@ -727,7 +743,11 @@ mod ours {
             while recv < total {
                 let now = Instant::from_millis(self.now);
                 if sent < total {
-                    sent += self.a.tcp(client).send(&self.tx_buf[sent..total]).unwrap();
+                    sent += self
+                        .a
+                        .tcp_mut(client)
+                        .send(&self.tx_buf[sent..total])
+                        .unwrap();
                 }
                 self.a.poll(now, &mut self.da);
                 if !dropped {
@@ -755,388 +775,7 @@ mod ours {
     }
 }
 
-/// The same workloads on the interface and the socket set's own calls.
-mod raw {
-
-    use super::support::{Fixed, limits, sockets, tune};
-    use fictionet_net::iface::{Config, Interface, OwnedSocketSet, TcpHandle, UdpHandle};
-    use fictionet_net::socket::tcp;
-    use fictionet_net::socket::udp::UdpTo;
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-
-    super::pipe::pipe!(fictionet_net, 128);
-
-    fn iface(device: &mut Pipe, last: u8) -> Interface {
-        let hardware = match device.medium {
-            Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
-            Medium::Ip => HardwareAddress::Ip,
-        };
-        let config = Config::fixed(hardware);
-        let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
-        iface
-            .update_ip_addrs(|addrs| {
-                addrs
-                    .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                    .unwrap();
-            })
-            .unwrap();
-        iface
-    }
-
-    fn pattern(len: usize, seed: u8) -> Vec<u8> {
-        let mut out = vec![0u8; len];
-        let mut i = 0;
-        while i < len {
-            out[i] = seed.wrapping_add((i.wrapping_mul(31) ^ (i >> 3)) as u8);
-            i += 1;
-        }
-        out
-    }
-
-    /// The server's address and TCP port.
-    const fn server_end() -> IpEndpoint {
-        IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80)
-    }
-
-    pub struct World {
-        a: Interface,
-        b: Interface,
-        da: Pipe,
-        db: Pipe,
-        sa: OwnedSocketSet,
-        sb: OwnedSocketSet,
-        client: TcpHandle,
-        server: TcpHandle,
-        ua: UdpHandle,
-        ub: UdpHandle,
-        now: i64,
-        port: u16,
-        tx_buf: Vec<u8>,
-        reply_buf: Vec<u8>,
-        rx_buf: Vec<u8>,
-    }
-
-    impl World {
-        pub fn new(medium: Medium, connect: bool) -> Self {
-            let (mut da, mut db) = pipes(medium);
-            let a = iface(&mut da, 1);
-            let b = iface(&mut db, 2);
-            let mut sa = sockets(&limits(1, 1, 65535, 1, 16, 16384), &a);
-            let mut sb = sockets(&limits(2, 1, 65535, 1, 16, 16384), &b);
-
-            let server = sb.add_tcp().unwrap();
-            tune(sb.tcp_mut(), server, |o| o.ack_delay = None);
-            if connect {
-                sb.tcp_mut().listen(server, 80.into()).unwrap();
-            }
-
-            let client = sa.add_tcp().unwrap();
-            tune(sa.tcp_mut(), client, |o| o.ack_delay = None);
-
-            let ua = sa.add_udp().unwrap();
-            sa.udp_mut().bind(ua, 5000.into()).unwrap();
-
-            let ub = sb.add_udp().unwrap();
-            sb.udp_mut().bind(ub, 5001.into()).unwrap();
-
-            let mut world = Self {
-                a,
-                b,
-                da,
-                db,
-                sa,
-                sb,
-                client,
-                server,
-                ua,
-                ub,
-                now: 0,
-                port: 10000,
-                tx_buf: pattern(65536, 0x5a),
-                reply_buf: pattern(256, 0xa5),
-                rx_buf: vec![0; 65536],
-            };
-            if connect {
-                world
-                    .sa
-                    .tcp_mut()
-                    .connect(
-                        world.client,
-                        world.a.context(),
-                        server_end().into(),
-                        10000.into(),
-                    )
-                    .unwrap();
-                for _ in 0..4 {
-                    world.poll_until_quiet();
-                }
-                assert!(
-                    world.sa.tcp().status(world.client).unwrap().may_send,
-                    "connected"
-                );
-            }
-            world
-        }
-
-        fn poll_until_quiet(&mut self) {
-            let now = Instant::from_millis(self.now);
-            loop {
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                self.b.poll(now, &mut self.db, &mut self.sb);
-                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
-                    return;
-                }
-            }
-        }
-
-        /// Reads what the server's socket holds into `rx_buf[*got..end]`,
-        /// inline at each call as the loop it stands for.
-        #[allow(clippy::inline_always, reason = "the loop it stands for is inline")]
-        #[inline(always)]
-        fn read_server(&mut self, got: &mut usize, end: usize) {
-            let tcp = self.sb.tcp_mut();
-            while let Ok(n @ 1..) = tcp.recv_slice(self.server, &mut self.rx_buf[*got..end]) {
-                *got += n;
-            }
-        }
-
-        /// Sustained streaming of `total` bytes from client to server,
-        /// verifying exact byte equality.
-        pub fn stream(&mut self, total: usize) {
-            self.now += 1;
-            let mut sent = 0;
-            let mut recv = 0;
-            let now = Instant::from_millis(self.now);
-            while recv < total {
-                if sent < total {
-                    let tcp = self.sa.tcp_mut();
-                    sent += tcp
-                        .send_slice(self.client, &self.tx_buf[sent..total])
-                        .unwrap();
-                }
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                self.b.poll(now, &mut self.db, &mut self.sb);
-                self.read_server(&mut recv, total);
-            }
-            self.poll_until_quiet();
-            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
-        }
-
-        /// Bidirectional RPC ping-pong: client sends `len` bytes, server
-        /// reads and verifies, server replies `len` bytes, client reads
-        /// and verifies.
-        pub fn rpc_pingpong(&mut self, len: usize) {
-            self.now += 1;
-            let now = Instant::from_millis(self.now);
-            assert_eq!(
-                self.sa
-                    .tcp_mut()
-                    .send_slice(self.client, &self.tx_buf[..len])
-                    .unwrap(),
-                len
-            );
-            let mut request_got = 0;
-            while request_got < len {
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                self.b.poll(now, &mut self.db, &mut self.sb);
-                self.read_server(&mut request_got, len);
-            }
-            assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
-            assert_eq!(
-                self.sb
-                    .tcp_mut()
-                    .send_slice(self.server, &self.reply_buf[..len])
-                    .unwrap(),
-                len
-            );
-            let mut reply_got = 0;
-            while reply_got < len {
-                self.b.poll(now, &mut self.db, &mut self.sb);
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                let tcp = self.sa.tcp_mut();
-                while let Ok(n @ 1..) =
-                    tcp.recv_slice(self.client, &mut self.rx_buf[reply_got..len])
-                {
-                    reply_got += n;
-                }
-            }
-            self.poll_until_quiet();
-            assert_eq!(&self.rx_buf[..len], &self.reply_buf[..len]);
-        }
-
-        /// Full TCP connection lifecycle: 3-way handshake, 256-byte
-        /// transfer, graceful FIN/ACK close on both ends, then reset
-        /// out of TIME-WAIT for the next iteration (zero steady-state
-        /// allocations).
-        pub fn lifecycle(&mut self, len: usize) {
-            self.now += 1;
-            let port = self.port;
-            self.port = if self.port == 60000 {
-                10000
-            } else {
-                self.port + 1
-            };
-            self.sb.tcp_mut().abort(self.server).unwrap();
-            self.sa.tcp_mut().abort(self.client).unwrap();
-            self.poll_until_quiet();
-
-            self.sb.tcp_mut().listen(self.server, 80.into()).unwrap();
-            self.sa
-                .tcp_mut()
-                .connect(
-                    self.client,
-                    self.a.context(),
-                    server_end().into(),
-                    port.into(),
-                )
-                .unwrap();
-
-            let now = Instant::from_millis(self.now);
-            while !self.sa.tcp().status(self.client).unwrap().may_send
-                || !self.sb.tcp().status(self.server).unwrap().may_recv
-            {
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                self.b.poll(now, &mut self.db, &mut self.sb);
-            }
-            assert_eq!(
-                self.sa
-                    .tcp_mut()
-                    .send_slice(self.client, &self.tx_buf[..len])
-                    .unwrap(),
-                len
-            );
-            let mut got = 0;
-            while got < len {
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                self.b.poll(now, &mut self.db, &mut self.sb);
-                self.read_server(&mut got, len);
-            }
-            assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
-
-            self.sa.tcp_mut().close(self.client).unwrap();
-            self.poll_until_quiet();
-            self.sb.tcp_mut().close(self.server).unwrap();
-            self.poll_until_quiet();
-            assert_eq!(
-                self.sb.tcp().status(self.server).unwrap().state,
-                tcp::State::Closed
-            );
-            assert_eq!(
-                self.sa.tcp().status(self.client).unwrap().state,
-                tcp::State::TimeWait
-            );
-        }
-
-        /// Single UDP datagram of `len` bytes, verified byte-for-byte.
-        pub fn udp_one(&mut self, len: usize) {
-            self.now += 1;
-            let to = UdpTo::from(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001));
-            self.sa
-                .udp_mut()
-                .send_slice(self.ua, &self.tx_buf[..len], &to)
-                .unwrap();
-            self.poll_until_quiet();
-            let (n, _) = self
-                .sb
-                .udp_mut()
-                .recv_slice(self.ub, &mut self.rx_buf[..len])
-                .unwrap();
-            assert_eq!(n, len);
-            assert_eq!(&self.rx_buf[..len], &self.tx_buf[..len]);
-        }
-
-        /// Burst of `count` UDP datagrams of `len` bytes each, queued
-        /// together, polled once, and verified in order.
-        pub fn udp_burst(&mut self, count: usize, len: usize) {
-            self.now += 1;
-            let to = UdpTo::from(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001));
-            {
-                let udp = self.sa.udp_mut();
-                for i in 0..count {
-                    let off = i * len;
-                    udp.send_slice(self.ua, &self.tx_buf[off..off + len], &to)
-                        .unwrap();
-                }
-            }
-            self.poll_until_quiet();
-            let udp = self.sb.udp_mut();
-            for i in 0..count {
-                let off = i * len;
-                let (n, _) = udp.recv_slice(self.ub, &mut self.rx_buf[..len]).unwrap();
-                assert_eq!(n, len);
-                assert_eq!(&self.rx_buf[..len], &self.tx_buf[off..off + len]);
-            }
-        }
-
-        /// Sustained stream with deterministic adjacent-packet reordering.
-        pub fn stream_reordered(&mut self, total: usize) {
-            self.now += 1;
-            let now = Instant::from_millis(self.now);
-            let mut sent = 0;
-            let mut recv = 0;
-            while recv < total {
-                if sent < total {
-                    let tcp = self.sa.tcp_mut();
-                    sent += tcp
-                        .send_slice(self.client, &self.tx_buf[sent..total])
-                        .unwrap();
-                }
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                {
-                    let mut link = self.db.rx.borrow_mut();
-                    let pairs = link.queue.len() / 2;
-                    for p in 0..pairs {
-                        link.queue.swap(2 * p, 2 * p + 1);
-                    }
-                }
-                self.b.poll(now, &mut self.db, &mut self.sb);
-                self.read_server(&mut recv, total);
-            }
-            self.poll_until_quiet();
-            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
-        }
-
-        /// Sustained stream with deterministic mid-burst packet drop & recovery.
-        pub fn stream_loss_recovery(&mut self, total: usize) {
-            self.now += 1;
-            let mut sent = 0;
-            let mut recv = 0;
-            let mut dropped = false;
-            while recv < total {
-                let now = Instant::from_millis(self.now);
-                if sent < total {
-                    let tcp = self.sa.tcp_mut();
-                    sent += tcp
-                        .send_slice(self.client, &self.tx_buf[sent..total])
-                        .unwrap();
-                }
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                if !dropped {
-                    let mut link = self.db.rx.borrow_mut();
-                    if link.queue.len() >= 2
-                        && let Some(pkt) = link.queue.pop_front()
-                    {
-                        link.spare.push(pkt);
-                        dropped = true;
-                    }
-                }
-                self.b.poll(now, &mut self.db, &mut self.sb);
-                self.read_server(&mut recv, total);
-                if recv < total
-                    && self.da.rx.borrow().queue.is_empty()
-                    && self.db.rx.borrow().queue.is_empty()
-                {
-                    self.now += 50;
-                }
-            }
-            assert!(dropped, "expected deterministic mid-burst drop");
-            self.poll_until_quiet();
-            assert_eq!(&self.rx_buf[..total], &self.tx_buf[..total]);
-        }
-    }
-}
-
-const STACKS: [&str; 3] = ["smoltcp", "fictionet", "fictionet-raw"];
+const STACKS: [&str; 2] = ["smoltcp", "fictionet"];
 
 fn run_stream(bencher: Bencher<'_, '_>, stack: &str, name: &str, bytes: usize, eth: bool) {
     let bench = Bench::new(bencher)
@@ -1157,13 +796,8 @@ fn run_stream(bencher: Bencher<'_, '_>, stack: &str, name: &str, bytes: usize, e
         } else {
             fictionet_net::phy::Medium::Ip
         };
-        if stack == "fictionet-raw" {
-            let mut world = raw::World::new(medium, true);
-            bench.run(|| world.stream(bytes));
-        } else {
-            let mut world = ours::World::new(medium, true);
-            bench.run(|| world.stream(bytes));
-        }
+        let mut world = ours::World::new(medium, true);
+        bench.run(|| world.stream(bytes));
     }
 }
 
@@ -1196,9 +830,6 @@ fn tcp_rpc_pingpong(bencher: Bencher<'_, '_>, stack: &str) {
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, true);
         bench.run(|| world.rpc_pingpong(128));
-    } else if stack == "fictionet-raw" {
-        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, true);
-        bench.run(|| world.rpc_pingpong(128));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, true);
         bench.run(|| world.rpc_pingpong(128));
@@ -1213,9 +844,6 @@ fn tcp_lifecycle(bencher: Bencher<'_, '_>, stack: &str) {
         .steady_state();
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, false);
-        bench.run(|| world.lifecycle(256));
-    } else if stack == "fictionet-raw" {
-        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, false);
         bench.run(|| world.lifecycle(256));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, false);
@@ -1242,13 +870,8 @@ fn run_udp(bencher: Bencher<'_, '_>, stack: &str, name: &str, len: usize, eth: b
         } else {
             fictionet_net::phy::Medium::Ip
         };
-        if stack == "fictionet-raw" {
-            let mut world = raw::World::new(medium, false);
-            bench.run(|| world.udp_one(len));
-        } else {
-            let mut world = ours::World::new(medium, false);
-            bench.run(|| world.udp_one(len));
-        }
+        let mut world = ours::World::new(medium, false);
+        bench.run(|| world.udp_one(len));
     }
 }
 
@@ -1276,9 +899,6 @@ fn udp_burst_8(bencher: Bencher<'_, '_>, stack: &str) {
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, false);
         bench.run(|| world.udp_burst(8, 256));
-    } else if stack == "fictionet-raw" {
-        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, false);
-        bench.run(|| world.udp_burst(8, 256));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, false);
         bench.run(|| world.udp_burst(8, 256));
@@ -1294,9 +914,6 @@ fn tcp_reorder_16k(bencher: Bencher<'_, '_>, stack: &str) {
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, true);
         bench.run(|| world.stream_reordered(16 * 1024));
-    } else if stack == "fictionet-raw" {
-        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, true);
-        bench.run(|| world.stream_reordered(16 * 1024));
     } else {
         let mut world = ours::World::new(fictionet_net::phy::Medium::Ip, true);
         bench.run(|| world.stream_reordered(16 * 1024));
@@ -1311,10 +928,6 @@ fn tcp_loss_recovery_16k(bencher: Bencher<'_, '_>, stack: &str) {
         .steady_state();
     if stack == "smoltcp" {
         let mut world = smol::World::new(smoltcp::phy::Medium::Ip, true);
-        world.stream(16 * 1024);
-        bench.run(|| world.stream_loss_recovery(16 * 1024));
-    } else if stack == "fictionet-raw" {
-        let mut world = raw::World::new(fictionet_net::phy::Medium::Ip, true);
         world.stream(16 * 1024);
         bench.run(|| world.stream_loss_recovery(16 * 1024));
     } else {

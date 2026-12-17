@@ -74,7 +74,10 @@ theorem tcpSockets_recv_slice_frame (laws : TcpStorageLaws TcpMem) (slot : Usize
         simp only [sockets.tcp.TcpSockets.mark_input, Std.bind_ok, uncurry_apply_pair, ↓reduceIte] at run
         exact leave run ▸ .of_host kept rfl rfl id (fun _ => rfl)
       | false => exact leave run ▸ .of_host kept rfl rfl id id
-    | Err error => cases error <;> exact leave run ▸ .of_host kept rfl rfl id id
+    | Err _ =>
+      dsimp only at run
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      exact leave run ▸ .of_host kept rfl rfl id id
   unfold sockets.tcp_data.TcpSockets.recv_slice at ran
   obtain ⟨found, _, ran⟩ := Library.bind_ok_inv ran
   cases found with

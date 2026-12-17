@@ -170,7 +170,7 @@ theorem tick_tw_live (row row1 : conn.Conn B E) (now : U64) (prem : TickPremises
     exact twLive_of_not_due _ now (fun hd => ht ⟨hY, hd⟩) hY
   by_cases ho : TcpEffect.isFinWait2Due row now = true
   · have discards := horphan ⟨hw, ht, ho⟩
-    rw [TcpEffect.discard_and_close_eq] at discards
+    rw [TcpEffect.flush_and_close_eq] at discards
     exact (closeNot _ discards).elim
   obtain ⟨closed, rowI, hidle, hcl, hncl⟩ := hbody ⟨hw, ht, ho⟩
   cases closed with

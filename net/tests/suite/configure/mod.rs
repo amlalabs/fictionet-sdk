@@ -15,7 +15,7 @@ use fictionet_net::iface::{LinkSources, Route, SocketArenas};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr};
-use fictionet_net::{BorrowedNet, Config, Limits, Net, OwnedNet, net_storage};
+use fictionet_net::{Config, Limits, Net, OwnedNet, net_storage};
 
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -373,7 +373,10 @@ impl Host<fictionet_net::iface::OwnedTcp, fictionet_net::iface::OwnedUdp<false>>
 
     fn owned_on(bare: bool) -> Self {
         let mut wire = Wire::on(bare);
-        let net = OwnedNet::new(wire.config(), LIMITS, &mut wire, Instant::ZERO).unwrap();
+        let net = Net::builder(wire.config())
+            .limits(LIMITS)
+            .build(&mut wire, Instant::ZERO)
+            .unwrap();
         Self::on(net, wire)
     }
 }
@@ -385,7 +388,10 @@ impl<'a> Host<fictionet_net::iface::BorrowTcp<'a>, fictionet_net::iface::BorrowU
 
     fn borrowed_on(arenas: SocketArenas<'a>, bare: bool) -> Self {
         let mut wire = Wire::on(bare);
-        let net = BorrowedNet::new_in(arenas, wire.config(), LIMITS, &mut wire, Instant::ZERO);
+        let net =
+            Net::builder(wire.config())
+                .limits(LIMITS)
+                .build_in(arenas, &mut wire, Instant::ZERO);
         Self::on(net.unwrap(), wire)
     }
 }

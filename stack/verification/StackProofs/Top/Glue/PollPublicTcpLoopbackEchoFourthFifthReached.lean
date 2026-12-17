@@ -185,7 +185,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
   have clientLocal : cleared.incarnation.ends.local_port = clientPort :=
     congrArg conn.Ends.local_port clientReceive.ends
   obtain ⟨serverAcked, ackFlows, took, _, una, serverNext, max, empty, buffer, recv, owes, wake, serverReadback⟩ :=
-    loopback_echo_server_take_final_ack_with_readback third.sent cleared extra serverReady clientLocal portsNe listen
+    loopback_echo_server_take_final_ack_with_readback third.sent cleared extra serverReady.toLoopbackEchoFinalAckFields clientLocal portsNe listen
       app.read.tcp.host appRows appClock appCookie acknowledgment fourth.sequence fourth.acknowledgment
       posWire ackWire wire
   let hostRx : AppVecTcpHost := { app.read.tcp.host with
@@ -245,7 +245,9 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     sendWindow := nativeFin.sendWindow
     sendShift := nativeFin.sendShift
     recvFin := nativeFin.recvFin
-    agreedEcn := nativeFin.agreedEcn }
+    agreedEcn := nativeFin.agreedEcn
+    again := ⟨nativeFin.again.generation, nativeFin.again.initialClear, nativeFin.again.cwnd, nativeFin.again.sendStart, nativeFin.again.sendCapacity,
+      nativeFin.again.ackDelay, nativeFin.again.timerHold, nativeFin.again.rttConfig, nativeFin.again.rtoRange⟩ }
   exact ⟨{
     receiver, receiverFields, receiverFinFields, receiverOwned := clientReady.owned, receiverNoReports := clientReady.noReports
     receiverMax := clientReady.drainedMax, receiverSeqBound := clientReady.seqBound

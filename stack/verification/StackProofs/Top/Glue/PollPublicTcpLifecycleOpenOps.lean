@@ -7,6 +7,7 @@ Covers `SocketSet.add_tcp`, `TcpSockets.listen`, `TcpSockets.connect`, and
 -/
 
 import StackProofs.Top.Glue.PollPublicTcpLifecycleLifts
+import StackProofs.Top.Glue.PollTcpTableHostKept
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
@@ -58,37 +59,6 @@ local notation "TcpRows" =>
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "Layers" => Joined R MB TM UM B G C O U P Rows Addr
-
-/-- `TcpSockets.mark_input` leaves `host` unchanged. -/
-theorem tcp_mark_input_host {ts ts' : TcpSocks}
-    (run : sockets.tcp.TcpSockets.mark_input tcp ts = ok ts') :
-    ts'.host = ts.host := by
-  unfold sockets.tcp.TcpSockets.mark_input at run
-  cases Library.ok_inj run; rfl
-
-/-- `TcpSockets.drop_room` leaves `host` unchanged. -/
-theorem tcp_drop_room_host {ts ts' : TcpSocks} {at_ : Usize}
-    (run : sockets.tcp_calls.TcpSockets.drop_room tcp ts at_ = ok ts') :
-    ts'.host = ts.host := by
-  unfold sockets.tcp_calls.TcpSockets.drop_room at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨⟨o, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  cases o <;> (cases Library.ok_inj run; rfl)
-
-/-- `TcpSockets.leave` leaves `host` unchanged. -/
-theorem tcp_leave_host {ts ts' : TcpSocks} {at_ : Usize}
-    (run : sockets.tcp.TcpSockets.leave tcp ts at_ = ok ts') :
-    ts'.host = ts.host := by
-  unfold sockets.tcp.TcpSockets.leave at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-  simp only [Std.uncurry_apply_pair] at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  simpa using tcp_mark_input_host run
 
 local notation "TcpBundleAt" devMtu:max init:max guard:max =>
   AdmittedClockJoinedBundle R MB tcp udp
@@ -578,7 +548,8 @@ theorem public_tcp_connect_preserves_live (law : RowsLawful TcpRows)
                 exact tcp_retry_ephemeral_loop_preserves_live law ts2a _ 0#u32 v6Adm l2a hoa
               · obtain ⟨_, hts⟩ := Library.ok_pair_inj hoa; rw [← hts]; exact ⟨j2a, l2a⟩
             | ConnectionDoesNotExist | ConnectionClosing | RemoteSocketUnspecified
-            | InvalidRemote | InsufficientResources | PortInUse =>
+            | InvalidRemote | InsufficientResources | ConnectionReset | ConnectionRefused
+            | ConnectionTimedOut | PortInUse =>
               dsimp only at hoa; obtain ⟨_, hts⟩ := Library.ok_pair_inj hoa; rw [← hts]; exact ⟨j2a, l2a⟩
         cases r2 with
         | Ok _ =>

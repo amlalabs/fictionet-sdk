@@ -227,14 +227,12 @@ theorem go_slice_cold_kept {B E : Type}
   have v6 : view c6 = view c5 := by
     dsimp only [view]
     rw [heq]
-  obtain ⟨ao, ow, rfl⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } := by
-    have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
-    cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6)⟩
-    · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc'⟩
-  have v7 : view { c6 with incarnation.ack_owed := ao, owes := ow } = view c6 := rfl
-  have retained : view { c6 with incarnation.ack_owed := ao, owes := ow } = view c2 := by
+  have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
+  obtain ⟨ao, at_, ow, rfl⟩ := go_tail_any_row htail htailZ hcl6
+  have v7 : view { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } = view c6 := rfl
+  have retained : view { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } = view c2 := by
     rw [v7, v6, v5, v4, v3]
   obtain ⟨cold, rest⟩ := Prod.mk.inj retained
   obtain ⟨agreed, rest⟩ := Prod.mk.inj rest

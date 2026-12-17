@@ -140,7 +140,8 @@ private theorem rowsWitnessAt_of_pull_up
     rcases (TcpLayerTopTimersTickFrame.slot_cases update selected j row).mp present with changed | unchanged
     · obtain ⟨sameSlot, sameRow⟩ := changed
       subst j; subst row
-      exact lastRecords_with_owes_cold_reports r.owes r.cold_mask rs (records i r selected) id rfl
+      exact ⟨lastRecords_with_owes_cold_reports r.owes r.cold_mask rs (records.records i r selected) id rfl,
+        (records.ends i r selected).of_kept rfl rfl rfl rfl id rfl⟩
     · obtain ⟨_, old⟩ := unchanged
       exact records j row old
   have frame : PullRowsFrame mem s s' := by

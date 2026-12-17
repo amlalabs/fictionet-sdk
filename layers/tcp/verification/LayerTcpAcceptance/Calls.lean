@@ -36,8 +36,10 @@ def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed
   coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
 
 
+/-- The host with no rows: what `Tcp::new` answers on no connection and one
+owed-reset place (`top_new`). -/
 def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
-  { testHost with rows := (), owed_len := 0#usize }
+  { testHost with rows := (), owed_len := 0#usize, built := output.Built.NONE }
 
 
 theorem emptyRows_lawful : Machines.Storage.RowsLawful emptyRows :=

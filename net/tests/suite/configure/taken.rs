@@ -47,9 +47,9 @@ fn send<TM: TcpMemory, UM: UdpMemory>(
 ) -> Option<Sent> {
     h.sent.clear();
     let to = UdpMetadata::new(IpEndpoint::new(to, 5000), Some(from));
-    let _ = h.net.udp(u).send_to(&[9; 100], to);
+    let _ = h.net.udp_mut(u).send_to(&[9; 100], to);
     h.run(20);
-    let _ = h.net.udp(u).take_error();
+    let _ = h.net.udp_mut(u).take_error();
     h.sent.iter().find(|s| s.protocol == UDP).cloned()
 }
 

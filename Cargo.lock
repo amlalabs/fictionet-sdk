@@ -897,6 +897,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-c"
+version = "0.1.0"
+dependencies = [
+ "fictionet-net",
+]
+
+[[package]]
 name = "fictionet-checksum-bench"
 version = "0.1.0"
 dependencies = [
@@ -917,7 +924,7 @@ dependencies = [
  "fictionet-core",
  "fictionet-simd",
  "hickory-proto",
- "smoltcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -982,7 +989,8 @@ dependencies = [
  "fictionet-proto-dns",
  "fictionet-stack",
  "libc",
- "smoltcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
+ "smoltcp 0.14.0 (git+https://github.com/smoltcp-rs/smoltcp?rev=7de37764f793ad70c44096d746f9f8715496709b)",
 ]
 
 [[package]]
@@ -1001,7 +1009,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-core",
  "fictionet-proto-dhcp",
- "smoltcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -1219,7 +1227,7 @@ dependencies = [
  "fictionet-proto-udp",
  "fictionet-stack",
  "hickory-proto",
- "smoltcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -1229,10 +1237,9 @@ dependencies = [
  "cc",
  "divan",
  "fictionet-bench-support",
- "fictionet-layer-tcp",
  "fictionet-layer-udp",
  "fictionet-net",
- "smoltcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -1421,7 +1428,7 @@ dependencies = [
  "fictionet-pz",
  "octets",
  "pnet_packet",
- "smoltcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -1505,7 +1512,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
- "smoltcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -1598,7 +1605,7 @@ dependencies = [
  "fictionet-layer-tcp",
  "fictionet-layer-udp",
  "fictionet-proto-tcp",
- "smoltcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
@@ -3301,6 +3308,19 @@ name = "smoltcp"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f"
+dependencies = [
+ "bitflags 1.3.2",
+ "byteorder",
+ "cfg-if",
+ "defmt",
+ "heapless",
+ "managed",
+]
+
+[[package]]
+name = "smoltcp"
+version = "0.14.0"
+source = "git+https://github.com/smoltcp-rs/smoltcp?rev=7de37764f793ad70c44096d746f9f8715496709b#7de37764f793ad70c44096d746f9f8715496709b"
 dependencies = [
  "bitflags 1.3.2",
  "byteorder",

@@ -6,13 +6,14 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::Interface;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr};
 
-use super::memory::{acquiring_owned, sized, tcp_only};
+use fictionet_net::Net;
+
+use super::memory::{net_sized, net_tcp_only};
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -138,13 +139,12 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
         rx: rx.clone(),
         tx: tx.clone(),
     };
-    let mut iface = Interface::new(
-        super::config_of(HardwareAddress::Ip, 1),
-        &mut device,
-        Instant::from_millis(0),
-    )
-    .unwrap();
-    iface
+    let mut net = Net::builder(super::net_config_of(HardwareAddress::Ip, 1, 1))
+        .limits(net_tcp_only(1, 1024))
+        .acquiring()
+        .build(&mut device, Instant::from_millis(0))
+        .unwrap();
+    net.iface_mut()
         .update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
                 .unwrap();
@@ -152,16 +152,19 @@ fn listener_takes(packet: Vec<u8>) -> (tcp::State, Vec<Vec<u8>>) {
                 .unwrap();
         })
         .unwrap();
-    let mut sockets = acquiring_owned(&tcp_only(1, 1, 1024), &iface);
-    let handle = sockets.add_tcp().unwrap();
-    sockets.tcp_mut().listen(handle, 80.into()).unwrap();
-    let _ = iface.poll(Instant::from_millis(1), &mut device, &mut sockets);
+    let listener = net.listen(80).unwrap();
+    let _ = net.poll(Instant::from_millis(1), &mut device);
     tx.borrow_mut().clear();
     rx.borrow_mut().push_back(packet);
     for ms in 2..10 {
-        let _ = iface.poll(Instant::from_millis(ms), &mut device, &mut sockets);
+        let _ = net.poll(Instant::from_millis(ms), &mut device);
     }
-    let state = sockets.tcp().status(handle).unwrap().state;
+    let state = net
+        .listener(&listener)
+        .status()
+        .unwrap()
+        .expect("the listener holds its row")
+        .state;
     let sent = tx.borrow_mut().drain(..).collect();
     (state, sent)
 }
@@ -373,13 +376,14 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             Medium::Ip => HardwareAddress::Ip,
             Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
         };
-        let mut iface = Interface::new(
-            super::config_of(hw, 2),
-            &mut device,
-            Instant::from_millis(0),
-        )
-        .unwrap();
-        iface
+        // TCP buffers of 1024 octets; UDP queues of 4 datagrams of 2048
+        // octets.
+        let mut net = Net::builder(super::net_config_of(hw, 2, 1))
+            .limits(net_sized(1, 1024, 2, 4, 2048))
+            .acquiring()
+            .build(&mut device, Instant::from_millis(0))
+            .unwrap();
+        net.iface_mut()
             .update_ip_addrs(|a| {
                 a.push(IpCidr::new(IpAddress::v4(10, 0, 0, 2), 24).unwrap())
                     .unwrap();
@@ -388,35 +392,28 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             })
             .unwrap();
 
-        // TCP buffers of 1024 octets; UDP queues of 4 datagrams of 2048
-        // octets.
-        let mut sockets = acquiring_owned(&sized(1, 1, 1024, 2, 4, 2048), &iface);
-
-        let tcp_h = sockets.add_tcp().unwrap();
-        sockets.tcp_mut().listen(tcp_h, 80.into()).unwrap();
-
-        let udp_h = sockets.add_udp().unwrap();
-        sockets.udp_mut().bind(udp_h, 5353.into()).unwrap();
-
-        let bootstrap = sockets.add_udp().unwrap();
-        sockets.udp_mut().bind(bootstrap, 68.into()).unwrap();
-        sockets.permit_ipv4_bootstrap(bootstrap).unwrap();
+        let _listener = net.listen(80).unwrap();
+        let _udp = net.bind_udp(5353).unwrap();
+        let bootstrap = net.bind_udp(68).unwrap();
+        let _bootstrap = net.start_bootstrap(bootstrap).unwrap();
 
         let mut ms = 1i64;
         for frame in malformed_corpus(medium) {
             rx.borrow_mut().push_back(frame.clone());
             let ts = Instant::from_millis(ms);
+            // The partial polls are the interface's own.
+            let (iface, sockets) = net.split();
             iface.poll_maintenance(ts);
-            let _ = iface.poll_ingress_single(ts, &mut device, &mut sockets);
-            let _ = iface.poll_egress(ts, &mut device, &mut sockets);
-            let _ = iface.poll_at(ts, &sockets);
-            let _ = iface.poll_delay(ts, &sockets);
+            let _ = iface.poll_ingress_single(ts, &mut device, sockets);
+            let _ = iface.poll_egress(ts, &mut device, sockets);
+            let _ = net.poll_at(ts);
+            let _ = net.poll_delay(ts);
 
             rx.borrow_mut().push_back(frame);
             let ts2 = Instant::from_millis(ms + 1);
-            let _ = iface.poll(ts2, &mut device, &mut sockets);
-            let _ = iface.poll_at(ts2, &sockets);
-            let _ = iface.poll_delay(ts2, &sockets);
+            let _ = net.poll(ts2, &mut device);
+            let _ = net.poll_at(ts2);
+            let _ = net.poll_delay(ts2);
             tx.borrow_mut().clear();
             ms += 2;
         }
@@ -430,10 +427,10 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
             Instant::from_micros(i64::MAX),
         ] {
             rx.borrow_mut().push_back(vec![0x45; 20]);
-            iface.poll_maintenance(extreme);
-            let _ = iface.poll(extreme, &mut device, &mut sockets);
-            let _ = iface.poll_at(extreme, &sockets);
-            let _ = iface.poll_delay(extreme, &sockets);
+            net.iface_mut().poll_maintenance(extreme);
+            let _ = net.poll(extreme, &mut device);
+            let _ = net.poll_at(extreme);
+            let _ = net.poll_delay(extreme);
             tx.borrow_mut().clear();
         }
     }

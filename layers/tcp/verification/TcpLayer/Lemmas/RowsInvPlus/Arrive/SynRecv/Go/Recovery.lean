@@ -268,10 +268,11 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
       hfinal⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_tail_out state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack ownFin hverd hrfin hnoKept hbytes hgo hrun
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [hrecv2]; exact recvLimit
   have g25 := TcpLayerTopCloseArriveClosingGoStep.pre_text_keep
     (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)

@@ -36,8 +36,8 @@ structure LoopbackTcpEchoDataFrame (pkt : Slice U8) (datagram : FictionetSpec.Ip
 theorem LoopbackTcpEchoFirstPoll.dataFrame
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {hClient : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    {clientPort serverPort : U16} {clientSeq serverSeq : U64}
-    (first : LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq) :
+    {clientPort serverPort : U16} {clientSeq serverSeq : U64} {window : U16}
+    (first : LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq window) :
     LoopbackTcpEchoDataFrame first.frame first.datagram :=
   ⟨first.frameLength, first.ipv4, first.ihl, first.total, first.tos, first.mf,
     first.offset, first.protocol, first.source, first.destination⟩
@@ -50,7 +50,7 @@ def loopbackEchoAckRows (clientAck : Bool) (receiver peer : LoopbackTcpRow) (ext
 actual rows issued by TCP receive and sent bookkeeping. -/
 structure LoopbackTcpEchoAckPoll
     (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
-    (clientAck : Bool) (receiver peer : LoopbackTcpRow) (extra : Option LoopbackTcpRow) where
+    (clientAck : Bool) (receiver peer : LoopbackTcpRow) (extra : Option LoopbackTcpRow) (window : U16 := 8186#u16) where
   ifcAfter : iface.InterfaceOf R0 MB0
   socketsAfter : AppVecSockets
   frame : Slice U8
@@ -91,7 +91,7 @@ structure LoopbackTcpEchoAckPoll
   options : datagram.header.options = []
   payload : datagram.payload = TcpProtoSpec.WireRoundTrip.encode
     (TcpSegmentRfc.netOf receiver.incarnation.ends.network)
-    (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment 8186#u16) [] [])
+    (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment window) [] [])
 
 private theorem quiet_at (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
     (lookup : host.rows.slice.val[slot.val]? = some row) (clock : host.clock = 0#u64)
@@ -113,7 +113,7 @@ private theorem quiet_third_row (host : AppVecTcpHost) (clientAck : Bool) (recei
 
 /-- Poll 2 (`clientAck = false`) and poll 4 (`clientAck = true`) share the same
 public receive, quiet pull, selected native ACK write and egress path. -/
-theorem bare_ip_loopback_tcp_echo_ack_poll
+theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
     (datagram : FictionetSpec.Ip.Ipv4Datagram) (clientAck : Bool) (hostRx : AppVecTcpHost)
     (receiver peer : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
@@ -121,7 +121,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll
     (take : ∀ seg : Slice U8, seg.val = pkt.val.drop 20 →
       Tcp.take_with_mtu vecTcpMemory ss.tcp.host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
         seg .Taken false 0#u64 ss.tcp.host.device_mtu = ok (.Row (loopbackEchoAckSlot clientAck), hostRx))
-    (fields : LoopbackTcpEchoAckFields receiver)
+    (fields : LoopbackTcpEchoAckFields receiver window)
     (quiet : BareIpLoopbackStackQuiet ifc.stack) (now : ifc.now = loopbackZeroInstant)
     (unchanged : ifc.changed = false) (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize) (tcpCount : ss.tcp.count ≠ 0#usize)
@@ -132,10 +132,10 @@ theorem bare_ip_loopback_tcp_echo_ack_poll
     (turn : hostRx.turn = loopbackEchoAckTurn clientAck extra) (mtu : hostRx.device_mtu = 1500#u32)
     (peerWake : 0#u64 < peer.incarnation.timers.wake) (peerOwes : peer.owes = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
-    Nonempty (LoopbackTcpEchoAckPoll ifc ss pkt clientAck receiver peer extra) := by
+    Nonempty (LoopbackTcpEchoAckPoll ifc ss pkt clientAck receiver peer extra window) := by
   let slot := loopbackEchoAckSlot clientAck
   let next := if clientAck then 2#usize else 1#usize
-  let hostPrep := loopbackEchoAckPrepared hostRx receiver slot
+  let hostPrep := loopbackEchoAckPrepared hostRx receiver slot window
   have inc : slot + 1#usize = ok next := by
     cases clientAck with
     | false => exact StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl
@@ -165,7 +165,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll
   have nativeTurn : (if next < hostAfter.rows.slice.len then next else 0#usize) = hostAfter.turn := by
     cases clientAck <;> cases extra <;> rfl
   let segBytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf receiver.incarnation.ends.network)
-    (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment 8186#u16) [] [])
+    (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment window) [] [])
   have emit (out : Slice U8) (outLen : out.length = (20#usize).val) : ∃ out' : Slice U8,
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
         ok (hostAfter, out') ∧ out'.length = (20#usize).val ∧ TcpSegmentRfc.tb out'.val = segBytes := by

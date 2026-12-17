@@ -95,6 +95,7 @@ def listenRow {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenState) : c
     flight := TcpEffect.flightCleared row.flight,
     incarnation := { row.incarnation with
       state := conn.State.Listen,
+      ended := none,
       ack_owed := false,
       keep_alive_owed := conn.KeepAlive.No,
       cold_mask := row.cold_mask &&& ~~~ conn.COLD_DEFERRED,
@@ -235,7 +236,7 @@ theorem listenRow_match_of {Bf Rn : Type}
   case release_orphaned =>
     -- The carried LISTEN log holds no RELEASE: its user calls are the passive OPEN, STATUS,
     -- empty RECEIVEs and settings.
-    intro h
+    refine ⟨fun h => ?_, rfl⟩
     rw [hlog, TcpLayerLogReleased.releasedIn_false_of_noRelease
       (fun e he t h => by have hok := hall e he; subst h; simp [UserCall.isSetting] at hok)] at h
     cases h

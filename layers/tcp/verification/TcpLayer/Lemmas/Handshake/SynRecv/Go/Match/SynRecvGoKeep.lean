@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.MssKept
 import FictionetLayerTcp
@@ -247,7 +248,9 @@ theorem synRecv_go_keep {M Rw Ow : Type}
   -- The receive tail.
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, -,
     h5text, frame, -, -, -, -, -, hfinal⟩ :=
-    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame (bufLaw laws) (runsLaw laws)
+    TcpLayerTopHandshakeSynRecvGoTail.open_tail_frame 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
       hlo recvLimit hwnd recvRing hruns hroom nxtEdge
       edge hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun h2 hrecv2
       (fun _ => cms2)
@@ -263,18 +266,21 @@ theorem synRecv_go_keep {M Rw Ow : Type}
     (by rw [h5recv]; exact edge) hbytes h5text
   have hfinAck : c'.recv.fin = true → c'.ack_owed = true := by
     intro hf
-    rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received] at hf ⊢
+    have owed6 : c6.ack_owed = true := by
+      rw [TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal] at hf
+      change c6.recv.fin = true at hf
       rcases step.fin with ⟨-, r6⟩ | ⟨-, o6, -⟩
-      · change c6.recv.fin = true at hf
-        rw [r6, h5recv, hrfin] at hf
+      · rw [r6, h5recv, hrfin] at hf
         cases hf
       · exact o6
-    · rw [outside]
-  have hc' : c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
     rcases hfinal with ⟨_, ⟨_, _, received⟩⟩ | ⟨_, outside⟩
-    · rw [received]
-    · rw [outside]
+    · rw [received]; exact owed6
+    · exact outside.kept owed6
+  have hc' : c' = { c6 with
+      incarnation.ack_owed := c'.incarnation.ack_owed
+      incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+      owes := c'.owes } :=
+    TcpLayerTopHandshakeSynRecvGoTail.final_row hfinal
   obtain ⟨hc5s, hc5rc, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTailAny.pre_text_shape_any (c2 := c2)
       (by rw [hrecv2]; exact recvLimit) hc3 hc4a hc4b hc5a hc5b
@@ -376,6 +382,9 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       orphaned := by
         rw [show c'.orphaned = c2.orphaned by rw [hc', frame, hc5s]]
         exact inRangeFacts.orphaned_kept
+      ended := fun quiet => by
+        rw [show c'.incarnation.ended = c2.incarnation.ended by rw [hc', frame, hc5s]]
+        exact TcpLayerOuter.ack_with_no_end quiet hgo
       has_rx_ack_window := kHas.trans hhas2, last_rx_ack_window := kLast.trans hlast2
       negative_advice_owed := kNao.trans hnao2
       repair := by rw [hc', frame, hc5s]; exact ackRepair
@@ -385,19 +394,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
         rw [hc', frame, hc5s]
         exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sack_len hgo
       fin_ack := hfinAck
-      closing_early := hclosingEarly
-      invalid_ack_at := by
-        have hns5 : c5.incarnation.state ≠ .SynReceived := by
-          change c5.state ≠ .SynReceived
-          rw [h5st]; rcases h2 with e | e | e <;> intro h <;> rw [e] at h <;> cases h
-        have h6ia : c6.incarnation.recv_cold.invalid_ack_at = c5.incarnation.recv_cold.invalid_ack_at :=
-          TcpEffect.arrive_text_invalid_ack_at _ _ _ _ hns5 h5text
-        have h5ia : c5.incarnation.recv_cold.invalid_ack_at = c2.incarnation.recv_cold.invalid_ack_at :=
-          congrArg (fun rc => rc.invalid_ack_at) hc5rc
-        have h2ia : c2.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at :=
-          congrArg (fun rc => rc.invalid_ack_at) inRangeFacts.recv_cold_kept
-        rw [hc']
-        exact h6ia.trans (h5ia.trans h2ia) }
+      closing_early := hclosingEarly }
 
 #print axioms synRecv_go_keep
 
@@ -483,7 +480,8 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     rw [List.filter_append]
     simp [hact]
   -- The replies owed after the arrival: the old ones settled, and for a segment outside the
-  -- window (the zero-window allowance) the ACK it demands (RFC 9293 section 3.8.6.1).
+  -- window (the zero-window allowance) the ACK it demands (RFC 9293 section 3.8.6.1), unless
+  -- the pacing withheld it.
   have howed1 : owedReplies inc.agreed (inc.proto ++ [.received x]) =
       settleOwed inc.agreed inc.proto x (owedReplies inc.agreed inc.proto) ∨
       owedReplies inc.agreed (inc.proto ++ [.received x]) =
@@ -498,7 +496,9 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     unfold TcpProtoSpec.owedStep demandedReply
     rcases hacc with h0 | h0
     · left; simp [hact, hph, h0]
-    · right; simp [hact, hph, h0, queueDemand]
+    · cases withheld : x.replyWithheld
+      · right; simp [hact, hph, h0, withheld, queueDemand]
+      · left; simp [hact, hph, h0, withheld]
   obtain ⟨g_settings, g_abort, g_closecall, g_mss, -, -, -⟩ :=
     go_log (row' := c') (es := Entry.received x m :: es) hm
       (fun e he => by

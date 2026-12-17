@@ -1,0 +1,560 @@
+//! TCP through the C calls: an echo over a loopback, handles that are
+//! stale, cleared, foreign or of another kind, and the buffer rule.
+
+use std::ptr;
+
+use super::common::{OK, any, c, endpoint, ipv4, limits};
+use fictionet_c::types::{TcpListener, TcpOptions, TcpStatus, TcpStream};
+use fictionet_c::*;
+
+use super::common::Host;
+
+/// Polls `h` from `from` ms until `done` holds, at most 300 polls.
+fn until(h: &mut Host, from: i64, mut done: impl FnMut(&mut Host) -> bool) -> i64 {
+    for ms in from..from + 300 {
+        assert_eq!(h.poll(ms), OK);
+        if done(h) {
+            return ms + 1;
+        }
+    }
+    panic!("not done in 300 polls");
+}
+
+/// A listener on port 7, a client connected to it, and the accepted
+/// connection.
+fn connected(h: &mut Host) -> (TcpListener, TcpStream, TcpStream, i64) {
+    let mut listener = TcpListener::default();
+    let mut client = TcpStream::default();
+    let server = endpoint(ipv4(10, 0, 0, 1), 7);
+    // SAFETY (each call in this file): the pointers are to live locals,
+    // and `h.net` is live.
+    unsafe {
+        assert_eq!(
+            fnet_listen(h.net, &any(7), ptr::null(), &raw mut listener),
+            OK
+        );
+        let mut s = TcpStream::default();
+        assert_eq!(
+            fnet_accept(h.net, listener, &raw mut s),
+            c(Code::WouldBlock)
+        );
+        assert_eq!(
+            fnet_connect(
+                h.net,
+                &raw const server,
+                ptr::null(),
+                ptr::null(),
+                &raw mut client
+            ),
+            OK
+        );
+    }
+    let mut conn = TcpStream::default();
+    let at = until(
+        h,
+        0,
+        |h| unsafe { fnet_accept(h.net, listener, &raw mut conn) } == OK,
+    );
+    (listener, client, conn, at)
+}
+
+/// The status of `s`.
+fn status(h: &Host, s: TcpStream) -> TcpStatus {
+    let mut st = TcpStatus::default();
+    assert_eq!(unsafe { fnet_tcp_status(h.net, s, &raw mut st) }, OK);
+    st
+}
+
+#[test]
+fn echo_over_loopback() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (mut listener, mut client, mut conn, mut at) = connected(&mut h);
+    let mut listening = 0;
+    unsafe {
+        assert_eq!(fnet_is_listening(h.net, listener, &raw mut listening), OK);
+    }
+    assert_eq!(listening, 1, "the listener listens again on a fresh row");
+    assert_eq!(status(&h, client).may_send, 1);
+    assert_eq!(status(&h, client).state, 4, "ESTABLISHED");
+
+    let mut sent = 0;
+    unsafe {
+        assert_eq!(
+            fnet_tcp_send(h.net, client, b"hello\n".as_ptr(), 6, &raw mut sent),
+            OK
+        );
+    }
+    assert_eq!(sent, 6);
+    at = until(&mut h, at, |h| status(h, conn).recv_queue == 6);
+
+    // Peek leaves the octets, recv takes them.
+    let mut buf = [0u8; 16];
+    let mut n = 0;
+    unsafe {
+        assert_eq!(
+            fnet_tcp_peek(h.net, conn, buf.as_mut_ptr(), buf.len(), &raw mut n),
+            OK
+        );
+        assert_eq!(&buf[..n], b"hello\n");
+        assert_eq!(
+            fnet_tcp_recv(h.net, conn, buf.as_mut_ptr(), 3, &raw mut n),
+            OK
+        );
+        assert_eq!(&buf[..n], b"hel");
+        assert_eq!(
+            fnet_tcp_recv(h.net, conn, buf.as_mut_ptr(), buf.len(), &raw mut n),
+            OK
+        );
+        assert_eq!(&buf[..n], b"lo\n");
+        assert_eq!(
+            fnet_tcp_recv(h.net, conn, buf.as_mut_ptr(), buf.len(), &raw mut n),
+            OK
+        );
+        assert_eq!(n, 0, "nothing ready on an open connection is zero");
+        assert_eq!(
+            fnet_tcp_send(h.net, conn, b"hello\n".as_ptr(), 6, &raw mut sent),
+            OK
+        );
+    }
+    at = until(&mut h, at, |h| status(h, client).recv_queue == 6);
+    unsafe {
+        assert_eq!(
+            fnet_tcp_recv(h.net, client, buf.as_mut_ptr(), buf.len(), &raw mut n),
+            OK
+        );
+        assert_eq!(&buf[..n], b"hello\n");
+        // The client finishes; the server reads to the end.
+        assert_eq!(fnet_tcp_shutdown(h.net, client), OK);
+    }
+    at = until(&mut h, at, |h| {
+        let mut n = 0;
+        unsafe { fnet_tcp_recv(h.net, conn, ptr::null_mut(), 0, &raw mut n) == c(Code::Finished) }
+    });
+    unsafe {
+        assert_eq!(fnet_tcp_close(h.net, &raw mut conn), OK);
+        assert_eq!(conn, TcpStream::default(), "close clears the handle");
+        assert_eq!(fnet_tcp_close(h.net, &raw mut client), OK);
+        assert_eq!(fnet_listener_close(h.net, &raw mut listener), OK);
+        assert_eq!(listener, TcpListener::default());
+    }
+    let _ = until(&mut h, at, |_| true);
+}
+
+#[test]
+fn options_round_trip() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (_, client, _, _) = connected(&mut h);
+    let mut o = TcpOptions::default();
+    unsafe {
+        assert_eq!(fnet_tcp_options(h.net, client, &raw mut o), OK);
+    }
+    o.nagle = 0;
+    o.keep_alive_us = 5_000_000;
+    o.timeout_us = -1;
+    o.hop_limit = 9;
+    o.congestion = CUBIC;
+    unsafe {
+        assert_eq!(fnet_tcp_set_options(h.net, client, &raw const o), OK);
+        let mut back = TcpOptions::default();
+        assert_eq!(fnet_tcp_options(h.net, client, &raw mut back), OK);
+        assert_eq!(back, o);
+        o.congestion = 7;
+        assert_eq!(
+            fnet_tcp_set_options(h.net, client, &raw const o),
+            c(Code::Argument)
+        );
+    }
+}
+
+#[test]
+fn listen_and_connect_take_options() {
+    let (h, _q) = Host::looped(1, &limits());
+    let o = TcpOptions {
+        timeout_us: -1,
+        keep_alive_us: -1,
+        ack_delay_us: -1,
+        nagle: 0,
+        hop_limit: 3,
+        tos: 0,
+        congestion: RENO,
+        timestamps: 1,
+    };
+    let mut l = TcpListener::default();
+    let mut s = TcpStream::default();
+    let mut back = TcpOptions::default();
+    unsafe {
+        assert_eq!(fnet_listen(h.net, &any(80), &raw const o, &raw mut l), OK);
+        let to = endpoint(ipv4(10, 0, 0, 1), 80);
+        assert_eq!(
+            fnet_connect(h.net, &raw const to, &any(4000), &raw const o, &raw mut s),
+            OK
+        );
+        assert_eq!(fnet_tcp_options(h.net, s, &raw mut back), OK);
+        assert_eq!(
+            fnet_listen(h.net, &any(0), ptr::null(), &raw mut l),
+            c(Code::Unaddressable)
+        );
+    }
+    assert_eq!(back, o);
+}
+
+#[test]
+fn stale_cleared_and_double_close() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (_, client, mut conn, _) = connected(&mut h);
+    let copy = conn;
+    let mut st = TcpStatus::default();
+    unsafe {
+        assert_eq!(fnet_tcp_abort(h.net, &raw mut conn), OK);
+        assert_eq!(conn, TcpStream::default());
+        // The cleared handle, and the copy kept, are refused.
+        assert_eq!(fnet_tcp_close(h.net, &raw mut conn), c(Code::InvalidHandle));
+        let mut kept = copy;
+        assert_eq!(fnet_tcp_close(h.net, &raw mut kept), c(Code::InvalidHandle));
+        assert_eq!(kept, copy, "a refused close leaves the handle");
+        assert_eq!(
+            fnet_tcp_status(h.net, copy, &raw mut st),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(fnet_tcp_shutdown(h.net, copy), c(Code::InvalidHandle));
+        // A new socket in the same record does not answer to the old copy.
+        let mut again = TcpStream::default();
+        let to = endpoint(ipv4(10, 0, 0, 1), 9);
+        assert_eq!(
+            fnet_connect(
+                h.net,
+                &raw const to,
+                ptr::null(),
+                ptr::null(),
+                &raw mut again
+            ),
+            OK
+        );
+        assert_eq!(
+            fnet_tcp_status(h.net, copy, &raw mut st),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(fnet_tcp_status(h.net, again, &raw mut st), OK);
+        assert_eq!(fnet_tcp_status(h.net, client, &raw mut st), OK);
+    }
+}
+
+#[test]
+fn another_kind_is_refused() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (mut listener, client, _, _) = connected(&mut h);
+    // The same fields under another type: a C program would need a cast.
+    let as_stream = TcpStream {
+        net: listener.net,
+        index: listener.index,
+        serial: listener.serial,
+    };
+    let mut as_listener = TcpListener {
+        net: client.net,
+        index: client.index,
+        serial: client.serial,
+    };
+    let mut st = TcpStatus::default();
+    let mut s = TcpStream::default();
+    unsafe {
+        assert_eq!(
+            fnet_tcp_status(h.net, as_stream, &raw mut st),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_accept(h.net, as_listener, &raw mut s),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_listener_close(h.net, &raw mut as_listener),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(
+            fnet_tcp_status(h.net, client, &raw mut st),
+            OK,
+            "the stream is untouched"
+        );
+        assert_eq!(fnet_listener_close(h.net, &raw mut listener), OK);
+    }
+}
+
+#[test]
+fn foreign_handles_are_refused() {
+    let (mut a, _qa) = Host::looped(1, &limits());
+    let (b, _qb) = Host::looped(2, &limits());
+    let (_, client, _, _) = connected(&mut a);
+    let mut st = TcpStatus::default();
+    let mut s = client;
+    unsafe {
+        assert_eq!(
+            fnet_tcp_status(b.net, client, &raw mut st),
+            c(Code::InvalidHandle)
+        );
+        assert_eq!(fnet_tcp_close(b.net, &raw mut s), c(Code::InvalidHandle));
+        assert_eq!(fnet_tcp_status(a.net, client, &raw mut st), OK);
+    }
+}
+
+#[test]
+fn a_room_out_holds_the_network() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (listener, client, conn, at) = connected(&mut h);
+    let mut room: *mut u8 = ptr::null_mut();
+    let mut len = 0;
+    let mut st = TcpStatus::default();
+    let mut sent = 0;
+    unsafe {
+        assert_eq!(
+            fnet_tcp_commit(h.net, client, 0),
+            c(Code::InvalidCount),
+            "no room out"
+        );
+        assert_eq!(
+            fnet_tcp_reserve(h.net, client, &raw mut room, &raw mut len),
+            OK
+        );
+        assert!(len > 0 && !room.is_null());
+        // Everything else on the network waits: the poll, other sockets,
+        // another buffer, and destroying it.
+        assert_eq!(h.poll(at), c(Code::Busy));
+        assert_eq!(fnet_tcp_status(h.net, conn, &raw mut st), c(Code::Busy));
+        assert_eq!(
+            fnet_tcp_send(h.net, client, b"x".as_ptr(), 1, &raw mut sent),
+            c(Code::Busy)
+        );
+        assert_eq!(
+            fnet_tcp_reserve(h.net, conn, &raw mut room, &raw mut len),
+            c(Code::Busy)
+        );
+        assert_eq!(
+            fnet_tcp_commit(h.net, conn, 0),
+            c(Code::Busy),
+            "another stream's commit"
+        );
+        assert_eq!(fnet_tcp_consume(h.net, client, 0), c(Code::Busy));
+        let mut net = h.net;
+        assert_eq!(fnet_destroy(&raw mut net), c(Code::Busy));
+        assert_eq!(net, h.net);
+        let mut s = TcpStream::default();
+        assert_eq!(fnet_accept(h.net, listener, &raw mut s), c(Code::Busy));
+        // Past the room: refused, nothing sent, and the room is back.
+        assert_eq!(
+            fnet_tcp_commit(h.net, client, len + 1),
+            c(Code::InvalidCount)
+        );
+        assert_eq!(fnet_tcp_status(h.net, conn, &raw mut st), OK);
+        assert_eq!(
+            fnet_tcp_reserve(h.net, client, &raw mut room, &raw mut len),
+            OK
+        );
+        room.copy_from_nonoverlapping(b"ping".as_ptr(), 4);
+        assert_eq!(fnet_tcp_commit(h.net, client, 4), OK);
+    }
+    let _ = until(&mut h, at, |h| status(h, conn).recv_queue == 4);
+}
+
+#[test]
+fn data_out_holds_the_network() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (_, client, conn, at) = connected(&mut h);
+    let mut sent = 0;
+    unsafe {
+        assert_eq!(
+            fnet_tcp_send(h.net, client, b"ping".as_ptr(), 4, &raw mut sent),
+            OK
+        );
+    }
+    let at = until(&mut h, at, |h| status(h, conn).recv_queue == 4);
+    let mut data: *const u8 = ptr::null();
+    let (mut room, mut len): (*mut u8, usize) = (ptr::null_mut(), 0);
+    let mut st = TcpStatus::default();
+    unsafe {
+        assert_eq!(
+            fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len),
+            OK
+        );
+        assert_eq!(std::slice::from_raw_parts(data, len), b"ping");
+        assert_eq!(h.poll(at), c(Code::Busy));
+        assert_eq!(
+            fnet_tcp_consume(h.net, client, 1),
+            c(Code::Busy),
+            "not the stream with data out"
+        );
+        assert_eq!(fnet_tcp_consume(h.net, conn, 2), OK);
+        assert_eq!(h.poll(at), OK);
+        // A room given back by fnet_cancel sends nothing.
+        assert_eq!(
+            fnet_tcp_reserve(h.net, client, &raw mut room, &raw mut len),
+            OK
+        );
+        assert_eq!(fnet_cancel(h.net), OK);
+        assert_eq!(fnet_tcp_commit(h.net, client, 1), c(Code::InvalidCount));
+        assert_eq!(fnet_cancel(h.net), OK, "nothing out is fine");
+        // Data given back by fnet_cancel stays ready.
+        assert_eq!(
+            fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len),
+            OK
+        );
+        assert_eq!(fnet_cancel(h.net), OK);
+        assert_eq!(fnet_tcp_status(h.net, conn, &raw mut st), OK);
+        assert_eq!(st.recv_queue, 2);
+        // Consume needs no buffer out, after a peek.
+        assert_eq!(fnet_tcp_consume(h.net, conn, 2), OK);
+        assert_eq!(
+            fnet_tcp_fill_buf(h.net, conn, &raw mut data, &raw mut len),
+            c(Code::WouldBlock)
+        );
+        assert_eq!(
+            fnet_tcp_status(h.net, conn, &raw mut st),
+            OK,
+            "a refused fill_buf leaves nothing out"
+        );
+    }
+}
+
+#[test]
+fn a_device_calling_back_in_is_refused() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (_, client, _, at) = connected(&mut h);
+    h.wire.reenter = true;
+    let mut sent = 0;
+    unsafe {
+        assert_eq!(
+            fnet_tcp_send(h.net, client, b"x".as_ptr(), 1, &raw mut sent),
+            OK
+        );
+    }
+    assert_eq!(h.poll(at), OK);
+    assert!(!h.wire.reentered.is_empty(), "the callbacks ran");
+    assert!(h.wire.reentered.iter().all(|r| *r == c(Code::Busy)));
+    h.wire.reenter = false;
+    let mut delay = 0;
+    unsafe {
+        assert_eq!(
+            fnet_poll_delay(h.net, 0, &raw mut delay),
+            OK,
+            "after the poll calls work again"
+        );
+    }
+}
+
+#[test]
+fn rows_and_records_run_out() {
+    let small = types::Limits {
+        tcp_sockets: 1,
+        ..limits()
+    };
+    let (h, _q) = Host::looped(1, &small);
+    let mut l = TcpListener::default();
+    let mut s = TcpStream::default();
+    let to = endpoint(ipv4(10, 0, 0, 1), 7);
+    unsafe {
+        assert_eq!(fnet_listen(h.net, &any(7), ptr::null(), &raw mut l), OK);
+        assert_eq!(
+            fnet_connect(h.net, &raw const to, ptr::null(), ptr::null(), &raw mut s),
+            c(Code::Full)
+        );
+        assert_eq!(s, TcpStream::default(), "nothing written on a refusal");
+    }
+}
+
+#[test]
+fn null_pointers_are_refused_for_listeners() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (listener, _, _, _) = connected(&mut h);
+    let null_code = c(Code::Null);
+    unsafe {
+        assert_eq!(
+            fnet_listen(h.net, ptr::null(), ptr::null(), &mut TcpListener::default()),
+            null_code
+        );
+        assert_eq!(
+            fnet_listen(h.net, &any(9), ptr::null(), ptr::null_mut()),
+            null_code
+        );
+        assert_eq!(fnet_accept(h.net, listener, ptr::null_mut()), null_code);
+        assert_eq!(
+            fnet_is_listening(h.net, listener, ptr::null_mut()),
+            null_code
+        );
+        assert_eq!(fnet_listener_close(h.net, ptr::null_mut()), null_code);
+    }
+}
+
+#[test]
+fn null_pointers_are_refused_for_streams() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (_, client, _, _) = connected(&mut h);
+    let mut st = TcpStatus::default();
+    let mut n = 0;
+    let null_code = c(Code::Null);
+    unsafe {
+        assert_eq!(
+            fnet_connect(
+                h.net,
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                &mut TcpStream::default()
+            ),
+            null_code
+        );
+        assert_eq!(
+            fnet_tcp_send(h.net, client, ptr::null(), 1, &raw mut n),
+            null_code
+        );
+        assert_eq!(
+            fnet_tcp_send(h.net, client, ptr::null(), 0, ptr::null_mut()),
+            null_code
+        );
+        assert_eq!(
+            fnet_tcp_send(h.net, client, ptr::null(), 0, &raw mut n),
+            OK,
+            "no octets need no pointer"
+        );
+        assert_eq!(
+            fnet_tcp_recv(h.net, client, ptr::null_mut(), 1, &raw mut n),
+            null_code
+        );
+        assert_eq!(
+            fnet_tcp_peek(h.net, client, ptr::null_mut(), 0, ptr::null_mut()),
+            null_code
+        );
+        assert_eq!(fnet_tcp_status(h.net, client, ptr::null_mut()), null_code);
+        assert_eq!(fnet_tcp_options(h.net, client, ptr::null_mut()), null_code);
+        assert_eq!(fnet_tcp_set_options(h.net, client, ptr::null()), null_code);
+        assert_eq!(fnet_tcp_close(h.net, ptr::null_mut()), null_code);
+        assert_eq!(fnet_tcp_abort(h.net, ptr::null_mut()), null_code);
+        assert_eq!(
+            fnet_tcp_reserve(h.net, client, ptr::null_mut(), &raw mut n),
+            null_code
+        );
+        assert_eq!(
+            fnet_tcp_fill_buf(h.net, client, ptr::null_mut(), &raw mut n),
+            null_code
+        );
+        assert_eq!(fnet_tcp_status(h.net, client, &raw mut st), OK);
+    }
+}
+
+#[test]
+fn null_networks_are_refused() {
+    let (mut h, _q) = Host::looped(1, &limits());
+    let (listener, client, _, _) = connected(&mut h);
+    let null = ptr::null_mut::<Net>();
+    let mut st = TcpStatus::default();
+    let null_code = c(Code::Null);
+    unsafe {
+        assert_eq!(fnet_tcp_status(null, client, &raw mut st), null_code);
+        assert_eq!(fnet_tcp_shutdown(null, client), null_code);
+        assert_eq!(fnet_tcp_commit(null, client, 0), null_code);
+        assert_eq!(fnet_tcp_consume(null, client, 0), null_code);
+        assert_eq!(fnet_cancel(null), null_code);
+        assert_eq!(
+            fnet_accept(null, listener, &mut TcpStream::default()),
+            null_code
+        );
+        // Still usable after all of it.
+        assert_eq!(fnet_tcp_status(h.net, client, &raw mut st), OK);
+    }
+}

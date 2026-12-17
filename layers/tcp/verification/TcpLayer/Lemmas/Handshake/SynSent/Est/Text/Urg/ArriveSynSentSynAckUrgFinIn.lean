@@ -263,7 +263,7 @@ theorem arrive_synSent_synAck_urgFinIn
   have hwf := (rows.slot_wf at_ row slot).recv_ring
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
   have rowR : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row inc :=
-    (records at_ row slot).last inc (by rw [list]; simp)
+    (records.records at_ row slot).last inc (by rw [list]; simp)
   obtain ⟨syn, hlastSyn, hsynWin⟩ := synw baseRel reads rows slot state sent list matched
   have hlt : sg.text.val < 4294967296 := by rw [textEq]; omega
   have htext65 : sg.text.val < 65535 := by omega

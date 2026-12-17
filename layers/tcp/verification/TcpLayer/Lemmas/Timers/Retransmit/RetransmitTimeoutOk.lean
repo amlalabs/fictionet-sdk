@@ -152,11 +152,10 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
     · have closeRun := TcpEffect.close_row_eq iR iM eR eM
         (aborted (advised c)
           { c.send_buffer with start := 0#usize, len := 0#usize }
-          { c.recv_buffer with start := 0#usize, len := 0#usize }
           { c.early with len := 0#usize, dropped := 0#u64 }
           { c.sacked with len := 0#usize, dropped := 0#u64 })
       exact ofRun _ (.close clear elapsed r2 back (Bool.eq_false_iff.mpr goes)
-        (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
+        (TcpEffect.ring_clear_eq _ _ _)
         (TcpEffect.runs_clear_eq _ _ _) (TcpEffect.runs_clear_eq _ _ _) closeRun)
 
 end TcpLayerRetransmitTimeoutOk

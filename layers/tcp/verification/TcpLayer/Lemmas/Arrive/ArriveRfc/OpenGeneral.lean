@@ -778,7 +778,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
             { c_ts with incarnation.ecn := TcpEffect.ecnCleared c_ts cwr } sg bytes = ok c3 ∧
           c'.incarnation.recv = c3.incarnation.recv := by
       match run with
-      | .go (checks := checks) (ackWith := ackWith) (tail := tail) .. =>
+      | .go (r := r) (checks := checks) (ackWith := ackWith) (tail := tail) .. =>
         have acc := readAcc checks
         match tail with
         | .run (row5 := row5) (heard := heard) (stamp := stamp) (mark := mark) (text := text)
@@ -788,11 +788,9 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
         | .unmarked .. =>
           rw [acc] at stamp owes
           refine ⟨_, _, _, _, _, _, ackWith, heard, stamp, text, ?_⟩
-          have kept : (TcpEffect.answerOutside inW row5).incarnation.recv = row5.incarnation.recv := by
-            unfold TcpEffect.answerOutside
-            split
-            · rfl
-            · cases row5.incarnation.state <;> rfl
+          have kept : (TcpEffect.answerOutside inW r.length row5).incarnation.recv = row5.incarnation.recv := by
+            obtain ⟨_, _, answered⟩ := TcpEffect.answerOutside_frame inW r.length row5
+            rw [answered]
           refine Eq.trans ?_ kept
           match owes with
           | .closed .. => rfl

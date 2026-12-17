@@ -148,7 +148,8 @@ theorem step_fresh_open_active_plus
   have hPlus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ [.host (.conn nm' tg)])
       (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
              .up (.answer (.Named { row := at_, generation := g }, []))]) := by
-    refine tcpTopInvPlus_of_fresh_open_splice H hRel' hslot hcl hcnt' hrow' rfl hfresh hclk_le
+    refine tcpTopInvPlus_of_fresh_open_splice H hRel' hslot hcl hcnt' hrow' rfl
+      (by rw [hrow'_facts.1]; exact conn.State.noConfusion) hfresh hclk_le
       (fun n hne => TcpLayerTopHandshakeHostLog.awaitsAt_snoc_ne (Ne.symm hne) (toHostLog l) tg) ?_
     intro cs cs_rel' hR hRows hR_rel' hRows_rel'
     have hthl : toHostLog (l ++ [.host (.conn nm' tg)]) = toHostLog l ++ [.conn nm' tg] := by

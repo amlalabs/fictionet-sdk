@@ -34,9 +34,11 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The SEND in place on a live (not CLOSED) row of the named generation, taken: the host
-call records the SEND of `data` (written in the room, `hwrit`) and keeps every invariant. -/
-theorem host_send_live_taken
+/-- The SEND of `data` on a live (not CLOSED) row of the named generation, taken: `s2` is the
+host with that row's send done, the octets in the room (`hwrit`) counted. The row's clock is
+`at_`, between the row's own and the call's: the host call moves it up (`host_send_live_taken`),
+the table's write in place leaves it. The log records the SEND, and every invariant holds. -/
+theorem send_written_live_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -46,9 +48,8 @@ theorem host_send_live_taken
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
-    {now1 : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
-    {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
-    (hhost : Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2))
+    {now1 at_ : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
+    {s2 : Tcp M Bf Rn Rw Ow}
     (h2_clk' : s2.clock = now1) (h2_owed' : s2.owed = s.owed)
     (h2_start' : s2.owed_start = s.owed_start) (h2_len' : s2.owed_len = s.owed_len)
     (h2_key' : s2.key = s.key) (h2_turn' : s2.turn = s.turn)
@@ -65,7 +66,7 @@ theorem host_send_live_taken
     (hsd : user.Conn.send_written_urgent
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if now1 > row.now then now1 else row.now } (Slice.len data) urgent =
+      { row with now := at_ } (Slice.len data) urgent =
         ok (res, row'))
     (hrow'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
     (hrec_id : slotRecordId nm.row row = tcpNameId nm)
@@ -80,7 +81,7 @@ theorem host_send_live_taken
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
       x.time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
+    (hnow_mono : row.now.val ≤ at_.val) (hnow_le : at_.val ≤ now1.val)
     (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
       r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
       data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
@@ -88,26 +89,24 @@ theorem host_send_live_taken
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
           ringBytes (bufLaw laws) r₁.send_buffer ++ data.val)
     (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
-    (hres_ok : res = .Ok () → ans = .Taken) (hres : res = .Ok ())
+    (hres : res = .Ok ())
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
     (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
-      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
-        (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ es)
+        (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (.Taken, []))]) ∧
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s2 (l ++ es) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   have hpathOk := hrel.kept.allowed.2.2.2.2.2.2
-  set now' : U64 := if now1 > row.now then now1 else row.now
-  set row0 : conn.Conn Bf Rn := { row with now := now' }
+  set row0 : conn.Conn Bf Rn := { row with now := at_ }
   have hwf0 := hrows.slot_wf nm.row row hslot
   obtain ⟨res0, row0', hsd0, hwf_sbuf', hscap', hdef', hlim', -, hok_spec⟩ :=
     user_send_written_spec
@@ -118,8 +117,6 @@ theorem host_send_live_taken
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hsd)
   obtain ⟨oref, href, href_none, -, -, -⟩ := user_send_refusal_spec row0
   subst hres
-  have hans_eq : ans = .Taken := hres_ok rfl
-  subst hans_eq
   obtain ⟨href_ok, hroom_ok0, hlim_ok, hrow'_eq, hsb', hlen'0, hurg_f, hurg_t, howes_kept,
     hcount_owes⟩ := hok_spec rfl
   have hdlen : (Slice.len data).val = data.val.length := Slice.len_val data
@@ -171,7 +168,7 @@ theorem host_send_live_taken
   have hr_timers : row0'.timers = row.timers := by rw [hrow'_eq]
   have hr_reset : row0'.reset = row.reset := by rw [hrow'_eq]
   have hr_reports : row0'.reports = row.reports := by rw [hrow'_eq]
-  have hr_now : row0'.now = now' := by rw [hrow'_eq]
+  have hr_now : row0'.now = at_ := by rw [hrow'_eq]
   have hr_owes : row.owes = true → row0'.owes = true := howes_kept
   have hr_ack : row0'.ack_owed = row.ack_owed := by rw [hrow'_eq]
   have hr_iss : row0'.send.iss = row.send.iss := by rw [hrow'_eq]
@@ -454,7 +451,7 @@ theorem host_send_live_taken
       h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])
       hr_state hr_gen hr_ends hr_bound hr_agreed (by rw [hrow'_eq]) hr_timers
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_reset hr_reports
-      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) hr_now hdef'
+      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le) hdef'
       hr_owes (fun x => by rw [hr_ack]; exact x)
       (fun hel => by
         unfold IdleEligibleOrUserTimeoutActive at hel ⊢
@@ -617,6 +614,7 @@ theorem host_send_live_taken
     intro hrec
     refine TcpLayerTopRowsInvPlus.recordsInv_step hrec h2_cnt' h2_other'
       (fun n hn => ite_eq_right (by rw [← hrec_id]; exact hn)) hslot hrow'_at ?_
+      (fun _ => .of_open (by rw [hr_state]; exact hcl))
     intro old
     have hid' : slotRecordId nm.row row0' = tcpNameId nm := by
       rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation (hr_gen)]; exact hrec_id
@@ -665,12 +663,88 @@ theorem host_send_live_taken
           (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun h => by rw [hrow'_eq] at h; exact h) rfl hlogE
           (TcpLayerTopDataRfc.isDataUserEntry_event?_none hent_du))
     exact key _ (ite_eq_left hid')
-  exact ⟨.Taken, s2, [ev], hhost,
+  exact ⟨[ev],
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)), hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; simp [ent] at equal)),
       hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
     _, hreads', hrows', hnb', hdue', hrecs⟩
 
+/-- The SEND in place on a live (not CLOSED) row of the named generation, taken: the host
+call records the SEND of `data` (written in the room, `hwrit`) and keeps every invariant. -/
+theorem host_send_live_taken
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
+    (urgent : Bool) (data : Slice U8)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
+    {now1 at_ : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
+    {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
+    (hhost : Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2))
+    (h2_clk' : s2.clock = now1) (h2_owed' : s2.owed = s.owed)
+    (h2_start' : s2.owed_start = s.owed_start) (h2_len' : s2.owed_len = s.owed_len)
+    (h2_key' : s2.key = s.key) (h2_turn' : s2.turn = s.turn)
+    (h2_rep' : s2.reports_owed = s.reports_owed) (h2_adv' : s2.advice_owed = s.advice_owed)
+    (h2_dm' : s2.deferred_mask = s.deferred_mask) (h2_da' : s2.deferred_at = s.deferred_at)
+    (h2_cnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (h2_other' : ∀ i, i ≠ nm.row →
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows i =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i)
+    {row : conn.Conn Bf Rn} (hslot : SlotSome mem s nm.row row)
+    (owned : TcpEffect.ownsName row nm.generation) (hcl : ¬ row.state = .Closed)
+    {res : core.result.Result Unit user.CallError} {row' : conn.Conn Bf Rn}
+    (hsd : user.Conn.send_written_urgent
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := at_ } (Slice.len data) urgent =
+        ok (res, row'))
+    (hrow'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
+    (hrec_id : slotRecordId nm.row row = tcpNameId nm)
+    {init : List (Inc Msg)} {last : Inc Msg}
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last)
+    (hgen_pos : row.generation.val > 0)
+    (hsplit_c : cs (tcpNameId nm) = init ++ [last])
+    (hlast_tr : ∀ net, network last.pair = some net →
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
+        last.agreed (entries (last.carried ++ last.own)) last.start.isReopened
+          (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
+          (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))
+    (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
+      x.time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (hnow_mono : row.now.val ≤ at_.val) (hnow_le : at_.val ≤ now1.val)
+    (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
+      r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
+      data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
+      ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
+        ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
+          ringBytes (bufLaw laws) r₁.send_buffer ++ data.val)
+    (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
+    (hres_ok : res = .Ok () → ans = .Taken) (hres : res = .Ok ())
+    (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
+    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
+    (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
+    (h2_dev' : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
+    ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es)
+        (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
+  obtain rfl := hres_ok hres
+  obtain ⟨es, after⟩ := send_written_live_step now nm count urgent data hrel hreads hrows hnb hdue hnow1_val
+    h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da' h2_cnt' h2_other' hslot
+    owned hcl hsd hrow'_at hrec_id hmatch0 hgen_pos hsplit_c hlast_tr hlast_time hnow_mono hnow_le hwrit hrow_s
+    hres hs'_gen h2_ck' h2_am' h2_dev'
+  exact ⟨.Taken, s2, es, hhost, after⟩
+
+#print axioms send_written_live_step
 #print axioms host_send_live_taken
 
 end TcpLayerTopDataSend

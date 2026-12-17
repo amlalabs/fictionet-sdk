@@ -137,16 +137,9 @@ private theorem r3c9Pos_recReads_2 :
         (by decide +kernel) (by decide +kernel) (by decide +kernel) rfl
         (by unfold IsnFormulaOk; decide +kernel))).1
 
-/-- Positive witness: two distinct live records (`nm = 1`
-and `nm = 2`) owning different 4-tuples (`p1 ≠ p2`) with genuine `.openActive` +
-wire `<SYN>` endpoint logs satisfy FULL `(HostForm.form ...).Allowed`. -/
-theorem r3c9_pos_two_connections_allowed :
-    (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3c9PosLog ∧
-    p1 ∈ (recordAt r3c9PosCs (r3c9PosLog.take 2) 1).tcbs ∧
-    p1 ∈ (recordAt r3c9PosCs r3c9PosLog 1).tcbs ∧
-    p2 ∈ (recordAt r3c9PosCs r3c9PosLog 2).tcbs ∧
-    p1 ≠ p2 := by
-  refine ⟨⟨r3c9PosCs, ?recs, ?rules⟩, ?live1, ?live1End, ?live2End, p1_ne_p2⟩
+/-- The two records read `r3c9PosLog`. -/
+theorem r3c9Pos_reads : HostReads exWireCfgOf 0 0 ecfg r3c9PosLog r3c9PosCs := by
+  refine ⟨?recs, ?rules⟩
   · intro nm hnm
     simp only [r3c9PosLog, names, List.mem_cons, List.not_mem_nil, or_false] at hnm
     rcases hnm with rfl | rfl | rfl | rfl
@@ -339,6 +332,17 @@ theorem r3c9_pos_two_connections_allowed :
         simp [r3c9PosLog] at hi; rcases hi with ⟨-, rfl⟩
         simp [evOpenActive, evSyn1, evSyn2] at hev
       | i + 4 => simp [r3c9PosLog] at hi
+
+/-- Positive witness: two distinct live records (`nm = 1`
+and `nm = 2`) owning different 4-tuples (`p1 ≠ p2`) with genuine `.openActive` +
+wire `<SYN>` endpoint logs satisfy FULL `(HostForm.form ...).Allowed`. -/
+theorem r3c9_pos_two_connections_allowed :
+    (HostForm.form Unit exWireCfgOf 0 0 ecfg).Allowed r3c9PosLog ∧
+    p1 ∈ (recordAt r3c9PosCs (r3c9PosLog.take 2) 1).tcbs ∧
+    p1 ∈ (recordAt r3c9PosCs r3c9PosLog 1).tcbs ∧
+    p2 ∈ (recordAt r3c9PosCs r3c9PosLog 2).tcbs ∧
+    p1 ≠ p2 := by
+  refine ⟨⟨r3c9PosCs, r3c9Pos_reads⟩, ?live1, ?live1End, ?live2End, p1_ne_p2⟩
   · rw [r3c9Pos_recordAt_1_after_2]; exact List.mem_singleton.mpr rfl
   · rw [r3c9Pos_recordAt_1_after_4]; exact List.mem_singleton.mpr rfl
   · rw [r3c9Pos_recordAt_2_after_4]; exact List.mem_singleton.mpr rfl

@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.bound_of
 public import FictionetLayerTcpCounted.Tcp_flush_row_reset
 public import FictionetLayerTcpCounted.Tcp_row_reusable
-public import FictionetLayerTcpCounted.user_CallError
+public import FictionetLayerTcpCounted.tcp_error_of
 public import FictionetLayerTcpCounted.user_Conn_open_passive_refusal
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

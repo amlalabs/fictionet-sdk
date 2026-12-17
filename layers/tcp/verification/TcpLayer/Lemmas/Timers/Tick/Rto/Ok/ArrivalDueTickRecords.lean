@@ -130,8 +130,12 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     s.clock inv four
-  have closeOut (closes : TickCloseAt cs i r s.clock) :=
-    (tick_row_out_close_with_timing reads rows notBefore dueBefore rel rfl present closes tick).2
+  have closeOut (closes : TickCloseAt cs i r s.clock) :
+      TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
+      TickRowRecords laws config key cookieKey deviceMtu s' cs l h (slotRecordId i r) s.clock := by
+    obtain ⟨_, out, es, kept, atNow, own, cs', after, rows', nb, due', records, timed⟩ :=
+      tick_row_out_close_with_timing reads rows notBefore dueBefore rel rfl present closes tick
+    exact ⟨out, es, kept, atNow, own, cs', after, rows', nb, due', records.off, timed⟩
   by_cases tw : TcpLayerTopTimersTickReturnRun.TwDue r s.clock
   · exact closeOut (Or.inl tw)
   by_cases orphan : TcpEffect.isFinWait2Due r s.clock = true
@@ -151,19 +155,23 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
                 { syn_received := synReceived, wake_due := wake, idle_kept := noIdle,
                   retransmit_due := retransmit, outstanding := outstanding, r2_hit := hit }
               by_cases passive : TcpLayerReturnsToListen.returnsToListen r = true
-              · obtain ⟨out, es, kept, atNow, own, _, records⟩ :=
+              · obtain ⟨out, es, kept, atNow, own, _, cs', after, rows', nb, due', records, timed⟩ :=
                   TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing
                     rel reads rows notBefore dueBefore rfl present ⟨returnDue, passive⟩
                     (inputs.2.1 four outstanding hit).1 tick
-                exact ⟨out, es, kept, atNow, own, records⟩
-              · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
+                exact ⟨out, es, kept, atNow, own, cs', after, rows', nb, due', records.off, timed⟩
+              · obtain ⟨out, es, kept, atNow, own, cs', after, rows', nb, due', records, timed⟩ :=
+                  TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
                   reads rows notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
                   (inputs.2.1 four outstanding hit).2
                   (by rintro ⟨_, back⟩; exact passive back) tick
-            · exact TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
+                exact ⟨out, es, kept, atNow, own, cs', after, rows', nb, due', records.off, timed⟩
+            · obtain ⟨out, es, kept, atNow, own, cs', after, rows', nb, due', records, timed⟩ :=
+                TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing_cs
                 reads rows notBefore dueBefore rel rfl present wake ⟨noIdle.1, noIdle.2.1⟩ retransmit outstanding hit
                 (inputs.2.1 four outstanding hit).2
                 (by rintro ⟨same, _⟩; exact synReceived same) tick
+              exact ⟨out, es, kept, atNow, own, cs', after, rows', nb, due', records.off, timed⟩
           · have branch : TickRtoBackoff r s.clock :=
               { time_wait_not_due := tw, wake_due := wake, idle_kept := noIdle,
                 retransmit_due := retransmit, outstanding := outstanding, r2_not_hit := hit, orphan_not_due := orphan }

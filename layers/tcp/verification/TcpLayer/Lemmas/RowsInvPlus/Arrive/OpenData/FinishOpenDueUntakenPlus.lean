@@ -142,7 +142,7 @@ for both `FIN = false` and `FIN = true`, and both `CE = false` and `CE = true`):
      `arrive_nonProcess_step_records`: unconditional `RowRecords` and `RecordsStep` preservation
      on every non-`.process` branch.
    * `arrive_reset_step_records`: unconditional `RecordsStep` preservation on an accepted
-     in-order `<RST>` closing an open-data row (`RecordsInv` via `recordsInv_arrive_reset`).
+     in-order `<RST>` closing an open-data row (`RecordsInv` via `arrive_reset_recordsStep`).
 
 2. **Section 2 — Unified classified open-data step (`openData_classified_step_records`):**
    * Handles both `hasFin = false` and `hasFin = true`, both quiet and post-kept-tick rows,

@@ -104,6 +104,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.ReplyWithheld
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -459,10 +460,10 @@ theorem crossingRowOk_of
       positive shiftBound
   rw [harr] at arrival'
   obtain rfl := (Prod.mk.inj (ok_inj arrival')).2
-  have hrow := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow
+  have hrow := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow_unended
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    row clock oldClock decoded.options.mss decoded.options.window_scale
+    row clock oldClock matched.release_orphaned.2 decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
     positive shiftBound after harr
   obtain ⟨hoffN, honN, hlasN, hkarnN, hkactN, hkoffN, htsN, hecnAN, hecnSN⟩ :=
@@ -819,6 +820,7 @@ theorem crossingRowOk_of
     positive shiftBound after harr
   have repair := opened.2.2.2.2.1
   have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong)
+    (answered := TcpLayerReplyWithheld.answered_of_taken htaken)
     (hcmss := opened.1)
     (hsendPos := crossing_sendMssPos
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

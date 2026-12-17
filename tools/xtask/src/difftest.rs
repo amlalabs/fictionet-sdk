@@ -17,6 +17,7 @@ pub const USAGE: &str = "cargo xtask difftest [difftest arguments...]\n\
         on the same scenarios. Builds the guest program for x86_64-unknown-linux-musl, then\n\
         runs `difftest --guest <it>` with the arguments given (--sim-only, --linux-only,\n\
         --part tcp|probes|configs|net, --only <name>, --seeds <n>, --verbose, ...).\n\
+        --smoltcp-main runs smoltcp's main branch (the smoltcp-main feature) in place of 0.14.0.\n\
         Needs qemu-system-x86_64, /dev/kvm and the host kernel's modules; see difftest/README.md.\n";
 
 fn cargo() -> OsString {
@@ -37,7 +38,8 @@ fn status(command: &mut Command) -> io::Result<bool> {
 ///
 /// When a build fails or the tests find a failure.
 pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
-    let arguments: Vec<OsString> = arguments.collect();
+    let (main, arguments): (Vec<OsString>, Vec<OsString>) =
+        arguments.partition(|argument| argument == "--smoltcp-main");
     let sim_only = arguments.iter().any(|argument| argument == "--sim-only");
     let guest_built = status(Command::new(cargo()).current_dir(root).args([
         "build",
@@ -55,8 +57,11 @@ pub fn command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Re
         "fictionet-difftest",
         "--bin",
         "difftest",
-        "--",
     ]);
+    if !main.is_empty() {
+        run.args(["--features", "smoltcp-main"]);
+    }
+    run.arg("--");
     if guest_built {
         let guest = target_dir(root)
             .join(GUEST_TARGET)

@@ -1,0 +1,362 @@
+/*
+ * fictionet.h: Fictionet's sockets for C, in the shape of lwIP's raw API
+ * (NO_SYS=1) and smoltcp.
+ *
+ * One fnet_net_t holds the interface and every socket, on memory the
+ * program hands in once; nothing is allocated. The program owns the clock
+ * and the loop: fnet_poll takes the frames the device received and sends
+ * the frames owed, and the program reads its sockets after each poll.
+ * No callback is stored for a socket: lwIP's tcp_accept, tcp_recv,
+ * tcp_sent and tcp_err callbacks become fnet_accept, fnet_tcp_recv and
+ * fnet_tcp_status, called after a poll.
+ *
+ * Every call returns fnet_err_t: FNET_OK (zero) or a negative FNET_ERR_*.
+ * Results come back through pointers, and nothing changes on a refusal.
+ *
+ * Rules a program keeps (the library checks what it can):
+ *  - every pointer is NULL or valid for its type (and length, where one is
+ *    given) for the duration of the call;
+ *  - a network's memory is used by nothing else, and not moved, from
+ *    fnet_new to fnet_destroy;
+ *  - calls on one network do not run at the same time;
+ *  - a pointer fnet_*_reserve or fnet_*_fill_buf gave is used only until
+ *    the call that gives it back.
+ *
+ * Written by hand from the crate fictionet-c; its tests check every
+ * struct's size and field offsets, every constant, and that every
+ * function the library exports is declared here.
+ */
+#ifndef FICTIONET_H
+#define FICTIONET_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ---- Errors ---------------------------------------------------------- */
+
+typedef int32_t fnet_err_t;
+
+#define FNET_OK 0
+#define FNET_ERR_FULL (-1)              /* no free socket row, or handle record */
+#define FNET_ERR_INVALID_HANDLE (-2)    /* closed, cleared, or another network's */
+#define FNET_ERR_INVALID_STATE (-3)     /* the socket's state does not take the call */
+#define FNET_ERR_UNADDRESSABLE (-4)     /* address or port unspecified or unreachable */
+#define FNET_ERR_WOULD_BLOCK (-5)       /* no data, no room, nothing to accept now */
+#define FNET_ERR_FINISHED (-6)          /* the peer closed and every octet was read */
+#define FNET_ERR_INVALID_COUNT (-7)     /* a count past the room or data given */
+#define FNET_ERR_TRUNCATED (-8)         /* datagram longer than the buffer; kept */
+#define FNET_ERR_TOO_LARGE (-9)         /* datagram longer than the interface sends */
+#define FNET_ERR_INVALID_OPTION (-10)   /* a setting out of range */
+#define FNET_ERR_PORT_SHARED (-11)      /* bootstrap: another socket holds the port */
+#define FNET_ERR_NOT_BOUND (-12)        /* bootstrap: the socket is not bound */
+#define FNET_ERR_NOT_ANY_IPV4 (-13)     /* bootstrap: bound to an address */
+#define FNET_ERR_NOT_ACQUIRING (-14)    /* bootstrap: not allowed on this network */
+#define FNET_ERR_LAYOUT (-15)           /* the limits have no layout */
+#define FNET_ERR_DEVICE (-16)           /* the stack refused the device */
+#define FNET_ERR_HARDWARE_ADDRESS (-17) /* the hardware address was refused */
+#define FNET_ERR_ADDRESS (-18)          /* an address a host may not hold */
+#define FNET_ERR_ROUTE_TABLE_FULL (-19) /* the route table is full */
+#define FNET_ERR_PREFIX_TOO_LONG (-20)  /* a prefix longer than its addresses */
+#define FNET_ERR_NO_UDP_PORTS (-21)     /* UDP sockets and no UDP port source */
+#define FNET_ERR_INVALID_ID (-22)       /* the identity given is not below 2^31 */
+#define FNET_ERR_ID_REQUIRED (-23)      /* no identity given, none can be drawn */
+#define FNET_ERR_IDS_EXHAUSTED (-24)    /* every identity was drawn */
+#define FNET_ERR_MEMORY (-25)           /* memory shorter than fnet_layout said */
+#define FNET_ERR_NULL (-26)             /* a pointer the call needs is NULL */
+#define FNET_ERR_ARGUMENT (-27)         /* unknown enum value, missing callback, or not a live network */
+#define FNET_ERR_BUSY (-28)             /* a buffer is out, or the network is polling */
+#define FNET_ERR_OTHER (-29)            /* a refusal this version does not name */
+
+/* The sentence for an error code; static, never NULL. */
+const char *fnet_error_message(fnet_err_t code);
+
+/* ---- Addresses ------------------------------------------------------- */
+
+#define FNET_FAMILY_NONE 0 /* no address: "any" to listen or bind, "none" in a status */
+#define FNET_IPV4 4        /* the first four octets */
+#define FNET_IPV6 6        /* all sixteen octets */
+
+/* An IP address, octets in network order, unused octets zero. */
+typedef struct {
+    uint8_t family;
+    uint8_t bytes[16];
+} fnet_ip_t;
+
+/* An address and a port (host order). */
+typedef struct {
+    fnet_ip_t addr;
+    uint16_t port;
+} fnet_endpoint_t;
+
+/* An address of the interface and its prefix length. */
+typedef struct {
+    fnet_ip_t addr;
+    uint8_t prefix_len;
+} fnet_cidr_t;
+
+/* ---- A network ------------------------------------------------------- */
+
+typedef struct fnet_net fnet_net_t;
+
+/* Secret entropy sources, each drawn separately from the platform's
+ * secure randomness, the hardware address and the network's identity. */
+typedef struct {
+    uint8_t isn_key[32];    /* TCP initial sequence numbers (RFC 6528) */
+    uint8_t tcp_ports[32];  /* TCP ephemeral ports (RFC 6056) */
+    uint8_t udp_ports[32];  /* UDP ephemeral ports, read when has_udp_ports */
+    uint8_t nd[32];         /* neighbor discovery (RFC 4861) */
+    uint8_t dad[32];        /* duplicate address detection (RFC 7527) */
+    uint8_t cookie_key[32]; /* SYN cookies, read when has_cookie_key */
+    uint8_t mac[6];         /* read when the device's medium is Ethernet */
+    uint8_t has_udp_ports;  /* 1: needed when the network has UDP sockets */
+    uint8_t has_cookie_key; /* 1: SYN cookies on */
+    uint8_t has_id;         /* 1: id names the network; 0: one is drawn */
+    uint32_t id;            /* below 2^31; give networks whose handles may meet distinct ones */
+} fnet_config_t;
+
+/* How many sockets a network holds and their buffers, fixed at fnet_new.
+ * Listeners and connections share the TCP rows: a server with one
+ * listener and four open connections needs five. A network keeps handles
+ * for up to twice as many TCP sockets as rows (a listener waiting for a
+ * free row keeps its handle), and for as many UDP sockets as rows; past
+ * that a call that makes a socket gives FNET_ERR_FULL. */
+typedef struct {
+    size_t tcp_sockets;
+    size_t tcp_rx_bytes;      /* each TCP receive buffer */
+    size_t tcp_tx_bytes;      /* each TCP send buffer */
+    size_t udp_sockets;
+    size_t udp_packets;       /* datagrams each UDP queue holds */
+    size_t udp_payload_bytes; /* octets each UDP queue holds */
+} fnet_limits_t;
+
+#define FNET_MEDIUM_IP 0       /* IP packets, no link header (a TUN device) */
+#define FNET_MEDIUM_ETHERNET 1 /* Ethernet frames */
+
+/* The device under a network. The network calls the callbacks only
+ * inside fnet_poll and keeps none of them after it returns.
+ *  receive:  the oldest received frame and its length in *len, valid
+ *            until release; NULL for none (no release follows).
+ *  release:  frees the frame receive gave.
+ *  transmit: len octets to fill with a frame, valid until send; NULL when
+ *            the device cannot take a frame now. Non-NULL promises the
+ *            frame will be sent.
+ *  send:     sends the frame transmit gave. */
+typedef struct {
+    void *user;      /* passed to each callback */
+    uint8_t medium;  /* FNET_MEDIUM_* */
+    uint8_t loopback; /* 1: the device carries this host's frames back to it */
+    size_t mtu;      /* the largest frame, link header included */
+    const uint8_t *(*receive)(void *user, int64_t now_us, size_t *len);
+    void (*release)(void *user);
+    uint8_t *(*transmit)(void *user, int64_t now_us, size_t len);
+    void (*send)(void *user);
+} fnet_device_t;
+
+/* The octets of memory fnet_new needs for *limits, any alignment. */
+fnet_err_t fnet_layout(const fnet_limits_t *limits, size_t *size);
+
+/* A network on the size octets at memory, writing it in *net. */
+fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
+                    const fnet_limits_t *limits, const fnet_device_t *device,
+                    int64_t now_us, fnet_net_t **net);
+
+/* Destroys *net and sets *net to NULL; the memory is the program's again.
+ * Nothing is sent: close the connections and poll until closed first. */
+fnet_err_t fnet_destroy(fnet_net_t **net);
+
+/* Brings the network to now_us (microseconds, any fixed start). *changed,
+ * when not NULL, is 1 if a socket may have changed. */
+fnet_err_t fnet_poll(fnet_net_t *net, const fnet_device_t *device, int64_t now_us,
+                     uint8_t *changed);
+
+/* How long until the network needs a poll; -1 for no deadline. */
+fnet_err_t fnet_poll_delay(fnet_net_t *net, int64_t now_us, int64_t *delay_us);
+
+/* Replaces the interface's addresses (lwIP's netif_set_addr). */
+fnet_err_t fnet_set_addresses(fnet_net_t *net, const fnet_cidr_t *cidrs, size_t count);
+/* Sets the default route of the router's family (netif_set_gw). */
+fnet_err_t fnet_set_default_route(fnet_net_t *net, const fnet_ip_t *router);
+/* Removes the default route of family FNET_IPV4 or FNET_IPV6. */
+fnet_err_t fnet_remove_default_route(fnet_net_t *net, uint8_t family);
+/* igmp_joingroup / mld6_joingroup; *joined (may be NULL): 1 if joined now. */
+fnet_err_t fnet_join_multicast(fnet_net_t *net, const fnet_ip_t *group, uint8_t *joined);
+/* *left (may be NULL): 1 if it had joined. */
+fnet_err_t fnet_leave_multicast(fnet_net_t *net, const fnet_ip_t *group, uint8_t *left);
+
+/* ---- Handles ----------------------------------------------------------
+ * One type per kind, passed by value. All zero is no socket. A close
+ * takes a pointer and clears the handle; a cleared handle, a copy of a
+ * closed one, and another network's handle give FNET_ERR_INVALID_HANDLE
+ * and never reach another socket. The fields are the library's. */
+
+typedef struct { uint32_t net; uint32_t index; uint64_t serial; } fnet_tcp_listener_t;
+typedef struct { uint32_t net; uint32_t index; uint64_t serial; } fnet_tcp_stream_t;
+typedef struct { uint32_t net; uint32_t index; uint64_t serial; } fnet_udp_t;
+typedef struct { uint32_t net; uint32_t index; uint64_t serial; } fnet_bootstrap_t;
+
+/* ---- TCP ------------------------------------------------------------- */
+
+#define FNET_CLOSED 0
+#define FNET_LISTEN 1
+#define FNET_SYN_SENT 2
+#define FNET_SYN_RECEIVED 3
+#define FNET_ESTABLISHED 4
+#define FNET_FIN_WAIT_1 5
+#define FNET_FIN_WAIT_2 6
+#define FNET_CLOSE_WAIT 7
+#define FNET_CLOSING 8
+#define FNET_LAST_ACK 9
+#define FNET_TIME_WAIT 10
+
+#define FNET_RENO 0
+#define FNET_CUBIC 1
+
+/* A connection as its user reads it, a copy. Flags are 0 or 1; an absent
+ * end has family FNET_FAMILY_NONE. */
+typedef struct {
+    uint8_t state;        /* FNET_CLOSED .. FNET_TIME_WAIT */
+    uint8_t is_open;      /* neither CLOSED nor TIME-WAIT */
+    uint8_t is_listening; /* in LISTEN */
+    uint8_t is_active;    /* neither CLOSED, LISTEN nor TIME-WAIT */
+    uint8_t may_send;     /* the handshake is done: lwIP's connected callback */
+    uint8_t may_recv;     /* may receive, or holds unread octets */
+    uint8_t can_send;     /* may send and the send buffer has room */
+    uint8_t can_recv;     /* octets are ready */
+    size_t recv_capacity;
+    size_t send_capacity;
+    size_t recv_queue;    /* octets ready to read */
+    size_t send_queue;    /* octets not yet acknowledged or not yet sent: tcp_sent */
+    fnet_endpoint_t local;
+    fnet_endpoint_t remote;
+    fnet_endpoint_t listen;
+} fnet_tcp_status_t;
+
+/* A TCP socket's settings, read and written whole. A time below zero is
+ * none. */
+typedef struct {
+    int64_t timeout_us;    /* user timeout (RFC 9293 3.9.1.1) */
+    int64_t keep_alive_us; /* keep-alive interval: SOF_KEEPALIVE */
+    int64_t ack_delay_us;  /* delayed ACK, at most 200 ms */
+    uint8_t nagle;         /* 1: Nagle on; 0: tcp_nagle_disable */
+    uint8_t hop_limit;     /* 0: the interface's */
+    uint8_t tos;
+    uint8_t congestion;    /* FNET_RENO or FNET_CUBIC */
+    uint8_t timestamps;    /* 1: RFC 7323 timestamps from the next SYN */
+} fnet_tcp_options_t;
+
+/* tcp_new + tcp_bind + tcp_listen. local->addr family FNET_FAMILY_NONE:
+ * every address. options may be NULL (the defaults). */
+fnet_err_t fnet_listen(fnet_net_t *net, const fnet_endpoint_t *local,
+                       const fnet_tcp_options_t *options, fnet_tcp_listener_t *listener);
+/* After a poll: the next connection whose handshake is done, or
+ * FNET_ERR_WOULD_BLOCK. The listener keeps listening on a fresh row. */
+fnet_err_t fnet_accept(fnet_net_t *net, fnet_tcp_listener_t listener, fnet_tcp_stream_t *stream);
+/* *listening: 1 if a row listens now, 0 while waiting for a free row. */
+fnet_err_t fnet_is_listening(fnet_net_t *net, fnet_tcp_listener_t listener, uint8_t *listening);
+/* Closes the listener and clears *listener. */
+fnet_err_t fnet_listener_close(fnet_net_t *net, fnet_tcp_listener_t *listener);
+
+/* tcp_connect. local may be NULL (an ephemeral port); options may be
+ * NULL. Only the SYN is queued; status may_send turns 1 when open. */
+fnet_err_t fnet_connect(fnet_net_t *net, const fnet_endpoint_t *remote,
+                        const fnet_endpoint_t *local, const fnet_tcp_options_t *options,
+                        fnet_tcp_stream_t *stream);
+/* tcp_write + tcp_output: queues what fits, *sent may be short or 0. */
+fnet_err_t fnet_tcp_send(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_t *data,
+                         size_t len, size_t *sent);
+/* tcp_recv + tcp_recved: copies and takes ready octets; *received is 0
+ * with none ready. FNET_ERR_FINISHED: the peer closed and all was read. */
+fnet_err_t fnet_tcp_recv(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf, size_t cap,
+                         size_t *received);
+/* As fnet_tcp_recv, leaving the octets. */
+fnet_err_t fnet_tcp_peek(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t *buf, size_t cap,
+                         size_t *received);
+fnet_err_t fnet_tcp_status(fnet_net_t *net, fnet_tcp_stream_t stream, fnet_tcp_status_t *status);
+fnet_err_t fnet_tcp_options(fnet_net_t *net, fnet_tcp_stream_t stream, fnet_tcp_options_t *options);
+fnet_err_t fnet_tcp_set_options(fnet_net_t *net, fnet_tcp_stream_t stream,
+                                const fnet_tcp_options_t *options);
+/* FIN after the queued data, keep reading; the handle stays valid. */
+fnet_err_t fnet_tcp_shutdown(fnet_net_t *net, fnet_tcp_stream_t stream);
+/* tcp_close: FIN after the queued data; clears *stream. */
+fnet_err_t fnet_tcp_close(fnet_net_t *net, fnet_tcp_stream_t *stream);
+/* tcp_abort: reset; clears *stream. */
+fnet_err_t fnet_tcp_abort(fnet_net_t *net, fnet_tcp_stream_t *stream);
+
+/* ---- UDP ------------------------------------------------------------- */
+
+/* A UDP socket as its user reads it, a copy. */
+typedef struct {
+    fnet_endpoint_t endpoint; /* what it is bound to */
+    uint8_t is_open;
+    uint8_t can_send;
+    uint8_t can_recv;
+    size_t packet_recv_capacity;
+    size_t packet_send_capacity;
+    size_t payload_recv_capacity;
+    size_t payload_send_capacity;
+    size_t send_queue;
+    size_t recv_queue;
+} fnet_udp_status_t;
+
+/* udp_new + udp_bind. local->addr family FNET_FAMILY_NONE: every address. */
+fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local, fnet_udp_t *socket);
+/* udp_sendto: one datagram. */
+fnet_err_t fnet_udp_send_to(fnet_net_t *net, fnet_udp_t socket, const uint8_t *data, size_t len,
+                            const fnet_endpoint_t *to);
+/* udp_recv: copies and takes the oldest datagram; from may be NULL.
+ * The buffer is zero-initialized. FNET_ERR_TRUNCATED: datagram kept, len and from unchanged. */
+fnet_err_t fnet_udp_recv_from(fnet_net_t *net, fnet_udp_t socket, uint8_t *buf, size_t cap,
+                              size_t *len, fnet_endpoint_t *from);
+fnet_err_t fnet_udp_status(fnet_net_t *net, fnet_udp_t socket, fnet_udp_status_t *status);
+/* udp_remove: clears *socket. */
+fnet_err_t fnet_udp_close(fnet_net_t *net, fnet_udp_t *socket);
+
+/* IPv4 bootstrap (a DHCP client): the socket, bound to a port alone, may
+ * send from 0.0.0.0 to 255.255.255.255 and receive replies to an address
+ * the interface does not hold yet. Start clears *socket; end clears
+ * *bootstrap. */
+fnet_err_t fnet_start_bootstrap(fnet_net_t *net, fnet_udp_t *socket, fnet_bootstrap_t *bootstrap);
+fnet_err_t fnet_end_bootstrap(fnet_net_t *net, fnet_bootstrap_t *bootstrap, fnet_udp_t *socket);
+fnet_err_t fnet_bootstrap_send_broadcast(fnet_net_t *net, fnet_bootstrap_t bootstrap,
+                                         uint16_t port, const uint8_t *data, size_t len);
+fnet_err_t fnet_bootstrap_send_to(fnet_net_t *net, fnet_bootstrap_t bootstrap,
+                                  const uint8_t *data, size_t len, const fnet_endpoint_t *to);
+fnet_err_t fnet_bootstrap_recv_from(fnet_net_t *net, fnet_bootstrap_t bootstrap, uint8_t *buf,
+                                    size_t cap, size_t *len, fnet_endpoint_t *from);
+fnet_err_t fnet_bootstrap_close(fnet_net_t *net, fnet_bootstrap_t *bootstrap);
+
+/* ---- In-place buffers -------------------------------------------------
+ * A pointer into the socket's own buffer. One is out per network at a
+ * time: until the matching second call or fnet_cancel, every other call
+ * on the network (fnet_poll too) gives FNET_ERR_BUSY. */
+
+/* The send buffer's free room; commit n octets of it (0: none). */
+fnet_err_t fnet_tcp_reserve(fnet_net_t *net, fnet_tcp_stream_t stream, uint8_t **room,
+                            size_t *len);
+fnet_err_t fnet_tcp_commit(fnet_net_t *net, fnet_tcp_stream_t stream, size_t n);
+/* The first run of ready octets; consume n of them. fnet_tcp_consume also
+ * works with no buffer out, after fnet_tcp_peek. */
+fnet_err_t fnet_tcp_fill_buf(fnet_net_t *net, fnet_tcp_stream_t stream, const uint8_t **data,
+                             size_t *len);
+fnet_err_t fnet_tcp_consume(fnet_net_t *net, fnet_tcp_stream_t stream, size_t n);
+/* The len octets of the next datagram to *to; commit queues it. */
+fnet_err_t fnet_udp_reserve(fnet_net_t *net, fnet_udp_t socket, size_t len,
+                            const fnet_endpoint_t *to, uint8_t **room);
+fnet_err_t fnet_udp_commit(fnet_net_t *net, fnet_udp_t socket);
+/* The oldest datagram, from may be NULL; consume takes it (with no
+ * buffer out, consume drops the oldest datagram). */
+fnet_err_t fnet_udp_fill_buf(fnet_net_t *net, fnet_udp_t socket, const uint8_t **data,
+                             size_t *len, fnet_endpoint_t *from);
+fnet_err_t fnet_udp_consume(fnet_net_t *net, fnet_udp_t socket);
+/* Gives the buffer out back unused: a room sends nothing, data stays. */
+fnet_err_t fnet_cancel(fnet_net_t *net);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* FICTIONET_H */

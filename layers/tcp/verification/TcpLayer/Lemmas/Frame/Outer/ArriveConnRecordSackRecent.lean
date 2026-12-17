@@ -22,8 +22,8 @@ theorem arrive_Conn_record_sack_recent_out
     (self : conn.Conn B E)
     (start : Std.U64)
     («end» : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.record_sack_recent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end») id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.record_sack_recent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start «end») id := by
   unfold arrive.Conn.record_sack_recent
   outer_run []
 

@@ -24,7 +24,9 @@ theorem PublicSourceEntry.shown {e : PublicSourceEntry} {send : PublicUdpSend} (
     {wire : List U8} (octets : Udp.Encodes { addrs := addrs }
       ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ (octs wire)) :
     UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
-  refine .sent ?_ (fun named => ?_) sameIp octets
+  have permitted := sends.permitted
+  rw [← asked.initializing] at permitted
+  refine .sent ?_ (fun named => ?_) permitted (fun acquires => ?_) sameIp octets
   · rw [asked.destination]
     exact sends.remote
   · rw [asked.source]
@@ -37,6 +39,13 @@ theorem PublicSourceEntry.shown {e : PublicSourceEntry} {send : PublicUdpSend} (
       rw [← (show occ.Sends send from sends).source, coldWildcardZeroAddr_zero] at named
       cases named
     | bootstrap occ => exact fun sends => (show occ.Sends send from sends).source
+  · rw [asked.initializing] at acquires
+    rw [asked.source]
+    unfold PublicSourceEntry.sendSource
+    revert sends
+    cases is_ : e.occ with
+    | named | wildcard => rw [is_] at acquires; cases acquires
+    | bootstrap occ => exact fun sends => ⟨rfl, (show occ.Sends send from sends).source.symm⟩
 
 /-- An ordinary packet. -/
 theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig}
@@ -48,7 +57,7 @@ theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
     (held : (PublicUdpOrdinalPosition.ordinary slot pos packet).Holds send) {wire : List U8}
     (octets : Udp.Encodes { addrs := addrs } (udpDatagramOf packet) (octs wire)) :
     UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
-  obtain ⟨_, request, source⟩ := held
+  obtain ⟨_, request, source, check, nonzero⟩ := held
   obtain ⟨sock, m, rest, met, pay, read, view, _, entry⟩ := selected.entry
   obtain ⟨_, _, sock', met', pay', m', rest', from_, _, rfl, _, read', view', _, _, made, _, which⟩ := ready.ready
   obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read'))
@@ -61,7 +70,25 @@ theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
   have local_ : m.local = send.source := by
     have reported := entry.reported
     exact toAddress_inj (Option.some.inj (reported.symm.trans source))
-  refine .sent ?_ (fun named => ?_) selected.sameIp ?_
+  have plain : unit.requested.initializing = false := by
+    rcases which with ⟨is_, _⟩ | ⟨_, _, boot, _⟩
+    · unfold send_of at made
+      split at made
+      · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+        exact (congrArg (·.initializing) (Library.ok_inj made)).symm.trans is_
+      · obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+        exact (congrArg (·.initializing) (Library.ok_inj made)).symm
+    · exfalso
+      obtain ⟨o, native, _, _, _, _, from_⟩ := entry.outbound
+      rw [← local_] at nonzero
+      rw [native] at boot
+      rcases from_ with from_ | from_ | ⟨held, _⟩ | ⟨gone, _⟩
+      · rw [from_.zero] at nonzero; cases nonzero
+      · rw [from_.revoked] at boot; cases boot
+      · rw [held] at boot; cases boot
+      · rw [gone] at boot; cases boot
+  refine .sent ?_ (fun named => ?_) (by rw [plain, check]; exact ⟨fun no => (nomatch no), fun no => (nomatch no)⟩)
+    (by rw [plain]; exact fun no => nomatch no) selected.sameIp ?_
   · rw [built.2]
     refine toAddress_inj (entry.destination.trans ?_)
     rw [request]; rfl

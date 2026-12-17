@@ -156,7 +156,7 @@ pub fn acquiring_owned_socket_set<const R: usize, const MB: usize>(
 }
 
 /// The owned set of either kind.
-fn owned_on<const R: usize, const MB: usize, const ACQUIRE: bool>(
+pub fn owned_on<const R: usize, const MB: usize, const ACQUIRE: bool>(
     cfg: &SocketConfig,
     iface: &InterfaceOf<R, MB>,
     ports: UdpPortSource,

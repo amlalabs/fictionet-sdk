@@ -26,8 +26,7 @@ pub enum Error {
     /// closed, or it is another network's.
     InvalidHandle,
     /// The socket's state does not take the call: a send on a connection
-    /// that sends no more, a receive before the handshake is done or after
-    /// the connection is gone.
+    /// that sends no more, a receive before the handshake is done.
     InvalidState,
     /// An address or port is unspecified or unreachable: port 0 for a
     /// listen, an unspecified or broadcast remote.
@@ -36,6 +35,16 @@ pub enum Error {
     WouldBlock,
     /// The peer closed its side and every octet was read.
     Finished,
+    /// The peer reset the connection and every octet received before was
+    /// read (Linux's `ECONNRESET`).
+    Reset,
+    /// The connection was refused: a reset or a hard ICMP error ended it
+    /// before its handshake finished (Linux's `ECONNREFUSED`).
+    Refused,
+    /// The connection gave up and every octet received before was read: the
+    /// user timeout, the retransmission limit or unanswered keep-alives
+    /// (Linux's `ETIMEDOUT`).
+    TimedOut,
     /// A count past the room reserved or the octets available.
     InvalidCount,
     /// The datagram is longer than the buffer given; it stays in the queue.
@@ -57,8 +66,7 @@ pub enum Error {
     /// IPv4 bootstrap: the socket is bound to an address or a remote.
     NotAnyIpv4,
     /// IPv4 bootstrap: this network's UDP memory may not acquire an
-    /// address; make it with `Net::new_acquiring` or
-    /// [`Net::new_in_acquiring`](super::Net::new_in_acquiring).
+    /// address; build it [`acquiring`](super::Builder::acquiring).
     NotAcquiring,
     /// The limits have no layout.
     Layout(LayoutError),
@@ -102,6 +110,9 @@ impl core::fmt::Display for Error {
             Self::Unaddressable => "an address or port is unspecified or unreachable",
             Self::WouldBlock => "nothing to do now: no data, or no room",
             Self::Finished => "the peer closed and every octet was read",
+            Self::Reset => "the peer reset the connection",
+            Self::Refused => "the connection was refused",
+            Self::TimedOut => "the connection timed out",
             Self::InvalidCount => "a count past the room or data given",
             Self::Truncated => "the datagram was longer than the buffer",
             Self::TooLarge => "the datagram is longer than the interface sends",
@@ -188,7 +199,7 @@ from_core! {
     ListenError { InvalidHandle, InvalidState, Unaddressable }
     ConnectError { InvalidHandle, InvalidState, Unaddressable }
     SendError { InvalidHandle, InvalidState, WouldBlock, InvalidCount }
-    RecvError { InvalidHandle, InvalidState, WouldBlock, Finished, InvalidCount }
+    RecvError { InvalidHandle, InvalidState, WouldBlock, Finished, Reset, Refused, TimedOut, InvalidCount }
     OptionsError { InvalidHandle, InvalidOption }
     BindError { InvalidHandle, InvalidState, Unaddressable, InUse, NotLocal }
     UdpSendError { InvalidHandle, Unaddressable, WouldBlock, TooLarge, InvalidCount }

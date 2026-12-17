@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.SendStream
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import FictionetLayerTcp
@@ -66,7 +67,7 @@ theorem live_dataUser_step_invs
     (hclock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
     (hqueue : HostQueueInv mem laws s l)
     (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
@@ -113,7 +114,7 @@ theorem live_dataUser_step_invs
     (hr_ut_ms : row'.user_timeout_ms = row.user_timeout_ms)
     (hr_ka_ms : row'.keep_alive_ms = row.keep_alive_ms)
     (hr_probes : row'.probes_unanswered = row.probes_unanswered)
-    (hr_now : row'.now = if now1 > row.now then now1 else row.now)
+    (hr_now : row.now.val ≤ row'.now.val) (hr_now_le : row'.now.val ≤ now1.val)
     (hr_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hr_owes : row.owes = true → row'.owes = true)
     (hr_ack : row.ack_owed = true → row'.ack_owed = true)
@@ -263,7 +264,7 @@ theorem live_dataUser_step_invs
     ⟨⟨cs', hreads'⟩, ⟨ost, owedState_snoc_host host hnod_hev⟩,
      ⟨prs, pendingReports_snoc_host hprs⟩, hnd', unmatchedIcmpOk_append unmatched (by simp [ev]),
      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append pathOk (by simp [ev, CallsEv.sizeQuiet])⟩
+      pathAndReceiveOk_append pathOk (by simp [ev, CallsEv.sizeQuiet])⟩
   have hslot_rel : ∀ i r0, SlotSome mem s' i r0 →
       (i = nm.row ∧ row' = r0) ∨ (i ≠ nm.row ∧ SlotSome mem s i r0) := by
     intro i r0 hs'
@@ -285,17 +286,8 @@ theorem live_dataUser_step_invs
       exact Or.inl ⟨rfl, rfl, hslot_at'⟩
     · obtain ⟨n, hc, hlt, hr⟩ := hs
       exact Or.inr ⟨heq, n, by rw [hcnt]; exact hc, hlt, by rw [hother i heq]; exact hr⟩
-  have hnow_le' : row'.now.val ≤ now1.val := by
-    rw [hr_now]
-    have h1 := hclock.row_now_le nm.row row hslot
-    by_cases hgt : now1 > row.now
-    · simp [hgt]
-    · have : ¬ row.now.val < now1.val := hgt; simp [hgt]; omega
-  have hnow_mono : row.now.val ≤ row'.now.val := by
-    rw [hr_now]
-    by_cases hgt : now1 > row.now
-    · have : row.now.val < now1.val := hgt; simp [hgt]; omega
-    · simp [hgt]
+  have hnow_le' := hr_now_le
+  have hnow_mono := hr_now
   have clockLe : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _

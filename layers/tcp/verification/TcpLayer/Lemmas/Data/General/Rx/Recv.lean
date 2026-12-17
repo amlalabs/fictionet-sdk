@@ -196,7 +196,7 @@ theorem recvOk_open (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hce2 : arv.ce = true → rxVerd c arv.segment = .accept → act = .process →
       arv.segment.data ≠ [] → ecnRequired p = true → ceHon = true) :
     RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv act ceHon q samp) :=
-  recvOk_open_with_throttle net rb key a p c t bts arv act ceHon q samp false rs
+  recvOk_open_with_throttle net rb key a p c t bts arv act ceHon q samp (rxReplyPaced c arv.segment act) rs
     hrecv hph hps hpaws hts_now hts_some hts_sync hlr_le ht hrs hnext hinw hwnd hhs
     hdisc hact hrq hrttm hce1 hce2
 

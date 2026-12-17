@@ -5,7 +5,7 @@ public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
 public import FictionetLayerTcpCounted.conn_Conn_matches_name
 public import FictionetLayerTcpCounted.ring_Ring_room
 public import FictionetLayerTcpCounted.seq_max64
-public import FictionetLayerTcpCounted.user_CallError
+public import FictionetLayerTcpCounted.tcp_error_of
 public import FictionetLayerTcpCounted.user_Conn_send_past_limit
 public import FictionetLayerTcpCounted.user_Conn_send_refusal
 public import CoreProofs.Lemmas.CountedBound

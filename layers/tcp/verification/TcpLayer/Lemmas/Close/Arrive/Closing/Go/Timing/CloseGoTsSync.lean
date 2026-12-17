@@ -481,7 +481,10 @@ theorem close_go_ts_rx (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   have e_rec : c'.ts_recent = c4.ts_recent := by rw [hc']; exact h6.1.trans h54.1
   have e_las : c'.last_ack_sent = c4.last_ack_sent := by
     rw [hc']; exact h6.2.1.trans h54.2.1
-  have e_rc : c'.recv_cold = c4.recv_cold := by rw [hc']; exact h6.2.2.1.trans h54.2.2.1
+  have e_rc : c'.recv_cold.ts_recent_at = c4.recv_cold.ts_recent_at := by
+    have kept := congrArg conn.RecvCold.ts_recent_at (h6.2.2.1.trans h54.2.2.1)
+    rw [hc']
+    exact kept
   have e_sc : c'.send_cold = c3.send_cold := by
     rw [hc']; exact (h6.2.2.2.1.trans h54.2.2.2.1).trans h43.1
   have e_now : c'.now = c.now := by

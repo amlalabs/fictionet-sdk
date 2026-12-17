@@ -136,7 +136,7 @@ theorem loopback_native_fin_ack_receive_row
   have stillOwed : moreOwed heard 0#u64 = true := by
     have stored : heard.incarnation.send.fin = .Sent row.incarnation.send.una := finKept.trans ready.fin
     simp [moreOwed, finPending, stored]
-  have owes : GoOwes bRef bMut eRef eMut (answerOutside true heard) (loopbackFinAckReceivedRow after) := by
+  have owes : GoOwes bRef bMut eRef eMut (answerOutside true 0#u64 heard) (loopbackFinAckReceivedRow after) := by
     have notClosed : heard.incarnation.state ≠ .Closed := by
       change after.incarnation.state ≠ .Closed
       rw [nowState]
@@ -148,7 +148,7 @@ theorem loopback_native_fin_ack_receive_row
     change after.incarnation.agreed.stamps = .Off
     rw [agreedKept]
     exact stamps
-  have tail : GoTail bRef bMut eRef eMut after seg bytes false true (loopbackFinAckReceivedRow after) :=
+  have tail : GoTail bRef bMut eRef eMut after seg bytes false true 0#u64 (loopbackFinAckReceivedRow after) :=
     .run heardRun (.kept (Or.inr heardStamps)) noCwr noCwrMark nativeText owes
   have recvWindow : conn.Conn.receive_window bRef bMut eRef eMut row =
       ok (core.num.U64.saturating_sub row.incarnation.recv.edge row.incarnation.recv.next) := by

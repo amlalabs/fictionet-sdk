@@ -65,6 +65,7 @@ structure SeatAck (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem
   invalidate : y.d.invalidate = rxInv c y.seg
   inWindow : y.d.inWindow = rxInWin c y.seg
   ceHonored : y.d.ceHonored = false
+  throttled : y.d.throttled = rxReplyPaced c y.seg .process
 
 /-- What the composed step knows of the seat, the record and the <ACK>'s
 arrival on the seated row `cookieSynAckSent seatedRow sent`. -/
@@ -84,6 +85,7 @@ structure SeatCtx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem
   localPort : ends.local_port = row.ends.local_port
   ack : SeatAck mem laws (TcpEffect.cookieSynAckSent seatedRow sent) c' sg bytes sack sackLen ce
     reply y
+  clock : eff.val < seq.FAR.val
 
 /-- The record's final log: the listener's log, the rebuilt pair, the <ACK>
 `y` and its reactions (the urgent report the run queued, if any, and the first

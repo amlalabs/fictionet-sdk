@@ -1,13 +1,16 @@
 import TcpLayer.Top.Assembly.Discharges.TcpMeetsRfcDischarged
 import StackWork.Tcp.HostCall.Bounded
 import TcpLayer.Lemmas.Handshake.Open.Returns
+import TcpLayer.Lemmas.Data.Recv.ReceiveRow
+import TcpLayer.Lemmas.Data.User.TcpHostReceiveSpec
+import TcpLayer.Top.Join.RowsKept
 
 /-! # The work of `host_call`
 
 Under `TcpTopInvPlus` a request of the host API returns and its counted run
 takes at most `hostCallBound`: `n` the rows' `count`, `O` the owed ring's
-places. A request the API admits returns by `tcp_meets_rfc_plus` (its `call`
-clause); the one it does not, an active OPEN of an IPv6 connection on a
+places. A RECEIVE returns by `tcp_host_receive_spec`, any other request the API admits by
+`tcp_meets_rfc_plus` (its `call` clause); the one it does not, an active OPEN of an IPv6 connection on a
 device that does not carry IPv6, returns by `host_open_active_returns`.
 
 The API makes a SEND in place: the caller's octets are first written into
@@ -68,17 +71,22 @@ theorem tcp_host_call_work
           { s with clock := eff } eff row la lp ra rp s.device_mtu hn
           inv.clock_inv.owed_cap_pos inv.clock_inv.owed_cap_ok inv.clock_inv.owed_start_lt
       | _ => exact absurd trivial admitted
+    by_cases receive : ∃ nm k, call = .ReceiveRead nm k
+    · obtain ⟨nm, k, rfl⟩ := receive
+      obtain ⟨_, _, rows, _⟩ := inv.witness
+      rw [TcpEffect.Tcp.host_call_eq]
+      obtain ⟨eff, hclk, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
+      rw [hclk, bind_ok]
+      obtain ⟨answer, after, ran, _⟩ := TcpLayerTopDataUser.tcp_host_receive_spec mem ⟨hBuf, hRuns, hRows, hOwed⟩
+        { s with clock := eff } eff nm k fun row read => TcpLayerTopDataRecv.receive_row rows.1
+          (TcpLayerTopJoin.slotSome_of_read ⟨hBuf, hRuns, hRows, hOwed⟩ ⟨n, hn⟩ read)
+      exact ⟨_, ran⟩
     obtain ⟨x, s', es, hcall, -⟩ :=
       (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns
-        hRows hOwed config key).call now (call, Slice.new U8) admitted inv
+        hRows hOwed config key).call now (call, Slice.new U8) ⟨admitted, receive⟩ inv
     cases call with
     | SendWritten nm k u => exact absurd rfl (notSend nm k u)
-    | ReceiveRead nm k =>
-      dsimp only at hcall
-      obtain ⟨p, -, hrest⟩ := bind_ok_inv hcall
-      obtain ⟨a, b⟩ := p
-      obtain ⟨r, hr, -⟩ := bind_ok_inv hrest
-      exact ⟨r, hr⟩
+    | ReceiveRead nm k => exact absurd ⟨nm, k, rfl⟩ receive
     | _ =>
       dsimp only at hcall
       obtain ⟨r, hr, -⟩ := bind_ok_inv hcall
@@ -113,7 +121,7 @@ theorem tcp_host_call_send_work
         ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view (sendWrittenState room back data).owed).length := by
   obtain ⟨x, s', es, hcall, -⟩ :=
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns
-      hRows hOwed config key).call now (.SendWritten nm k urgent, data) trivial inv
+      hRows hOwed config key).call now (.SendWritten nm k urgent, data) ⟨trivial, nofun⟩ inv
   dsimp only at hcall
   obtain ⟨p, hp, hrest⟩ := bind_ok_inv hcall
   rw [hroom, ok.injEq] at hp

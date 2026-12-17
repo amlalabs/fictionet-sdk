@@ -26,8 +26,8 @@ theorem arrive_Conn_recovery_ack_out
     (self : conn.Conn B E)
     (acked : Std.U64)
     (ack : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.recovery_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self acked ack) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.recovery_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self acked ack) id := by
   unfold arrive.Conn.recovery_ack
   outer_run [arrive_Conn_ep_round_ack_out, arrive_Conn_recovery_acked_out, arrive_Conn_finish_fast_recovery_out, conn_Conn_refresh_cold_mask_out]
 

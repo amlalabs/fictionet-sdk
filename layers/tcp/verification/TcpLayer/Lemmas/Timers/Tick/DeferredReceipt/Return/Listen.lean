@@ -617,7 +617,8 @@ theorem deferred_return_listen_branch
     ⟨suffix, framed.1, hatNow, hownEs, hframe, fun hn _ => (hn hwake).elim,
       R, hslot', ⟨(fun h0 => by cases h0), (fun h0 => by cases h0)⟩, Or.inr (Or.inr ⟨hst, rfl⟩)⟩
     ⟨suffix, framed.1, hatNow, hownEs, records, postReads, postRows,
-      framed.2.2.2.1, framed.2.2.2.2.1, otherRecords, temporal⟩
+      framed.2.2.2.1, framed.2.2.2.2.1,
+      ⟨otherRecords, fun r hr => .of_listen (by rw [slot_eq hr hslot']; rfl)⟩, temporal⟩
     (fun r hr => by rw [slot_eq hr hslot', show R.state = .Listen from rfl]; exact id)
   exact ⟨keep.1, keep.2, .listen hslot' rfl rr.now
     TcpLayerTopTimersTickCloseSlot.timers_none.2.2.2.2.2 hR_lp hR_bound hop hrs1⟩

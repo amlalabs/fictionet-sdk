@@ -17,6 +17,7 @@ members = [
     "engines/*",
     "stack",
     "net",
+    "fictionet-c",
     "tls-rustls",
     "wire",
     "fictionet",
@@ -36,12 +37,13 @@ resolver = "3"
 dead_code = "deny"
 unused = { level = "deny", priority = -1 }
 # Deny, not forbid: bench-support reads the CPU's instruction counter through
-# libc, and allows unsafe code at those two calls only.
+# libc, and allows unsafe code at those two calls only; fictionet-c, the C
+# API, allows it for its crate, where every pointer from C is read.
 unsafe_code = "deny"
 missing_docs = "deny"
 unused_qualifications = "deny"
 rust_2018_idioms = { level = "deny", priority = -1 }
-unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)", "cfg(fuzzing)"] }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fictionet_model)", "cfg(fuzzing)", "cfg(fictionet_c_staticlib)"] }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

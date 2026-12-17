@@ -44,25 +44,24 @@ theorem receive_closing
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {data : Slice U8}
-    {cs : Nat → List (Inc Msg)} {now1 : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
+    {cs : Nat → List (Inc Msg)} {now1 at_ : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {last : Inc Msg}
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out' : List U8}
-    (C : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm count data cs now1 s2 row init last ans out')
+    (C : LiveReceive mem laws config key cookieKey deviceMtu s l h now nm cs now1 at_ s2 row init last)
     (hrf : row.recv.fin = true)
     (hlen0 : row.recv_buffer.len.val = 0)
     (hans : ans = .Refused .ConnectionClosing)
     (hout_eq : out' = [])
     (hrow'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row =
-      ok (some { row with now := if now1 > row.now then now1 else row.now })) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now
-      (.ReceiveRead nm count, data) := by
+      ok (some { row with now := at_ })) :
+    ReceiveStep mem laws config key cookieKey deviceMtu s cs l h now nm
+      (.ReceiveRead nm count, data) (ans, out') s2 := by
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
-    hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck', h2_am', h2_dev'⟩ := C
+    hlast_tr, hlast_time, hnow_mono, hnow_le, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
+    h2_adv', h2_dm', h2_da', h2_cnt', h2_other', h2_gen', h2_ck', h2_am', h2_dev'⟩ := C
   set t : Nat := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   set q : HostQ := ((.ReceiveRead nm count, data) : HostQ)
-  set now' : U64 := if now1 > row.now then now1 else row.now
-  set row0 : conn.Conn Bf Rn := { row with now := now' }
+  set row0 : conn.Conn Bf Rn := { row with now := at_ }
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   have hpathOk := hrel.kept.allowed.2.2.2.2.2.2
   have hwf0 := hrows.slot_wf nm.row row hslot
@@ -92,7 +91,7 @@ theorem receive_closing
       hmatch0.no_pending_obl hlast_time trivial trivial trivial ?_
     dsimp only [ent]
     obtain ⟨_, _, _, _, _, hpf, _⟩ := hmatch0.rcv_sync hft hnot_ss
-    refine ⟨(hmatch0.live_sync hft).1, by show (peerFinSeq last.agreed last.proto).isSome = true; rw [hpf, hrf], ?_⟩
+    refine ⟨Or.inl (hmatch0.live_sync hft).1, by show (peerFinSeq last.agreed last.proto).isSome = true; rw [hpf, hrf], ?_⟩
     have hrb := (hmatch0.recv_buf_bytes hft hnot_ss).1
     show (receivedStream (entries last.log)).length = rcvdData last.agreed last.proto
     rw [hlen0] at hrb; omega
@@ -218,7 +217,7 @@ theorem receive_closing
       now now1 nm row row0 init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' h2_other' hrow'_at rfl
-      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl id id id rfl rfl rfl rfl rfl rfl
+      rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl hnow_mono hnow_le rfl id id id rfl rfl rfl rfl rfl rfl
       (by
         obtain ⟨d1, d2, d3, d4, -⟩ := hnb.idle_deadlines_exact nm.row row hslot
         exact ⟨d1, d2, d3, d4⟩)
@@ -277,11 +276,12 @@ theorem receive_closing
           rfl rfl rfl rfl)
         (fun r => r.of_silent_one rfl rfl rfl rfl rfl id rfl hlogE rfl)
     exact key _ (ite_eq_left hid')
-  exact ⟨(.Refused .ConnectionClosing, []), s2, [ev], hcall_ok,
+  exact ⟨[ev],
     ⟨hkept', hclock', hqueue', ⟨_, hreads', hrows', hnb', hdue'⟩,
       hrel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; simp [ent] at equal)), hrel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; simp [ent] at equal)),
       hrel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; simp [ent] at equal))⟩, hat', hot',
-    _, hreads', hrows', hnb', hdue', hrecs⟩
+    ⟨_, hreads', hrows', hnb', hdue', hrecs⟩,
+      fun e listed loud => on_record e listed loud⟩
 
 #print axioms receive_closing
 end TcpLayerTopDataRecv

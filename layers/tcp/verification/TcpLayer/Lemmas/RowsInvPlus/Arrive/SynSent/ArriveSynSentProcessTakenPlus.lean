@@ -515,7 +515,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
         reads rows slot list matched state sent nativeAt optionsRep.ts segment).symm.trans echoOk)
   obtain ⟨rtt, hobs, hrttSome, hrttNone, hkarnIdle, hcgSmss⟩ :=
     synAckReactOk (cookieKey := cookieKey) (deviceMtu := deviceMtu) (m := m) (a' := a') (x := x)
-      (rowRecords_of_bump nativeClock oldClock ((baseRecords at_ row slot).last inc last))
+      (rowRecords_of_bump nativeClock oldClock ((baseRecords.records at_ row slot).last inc last))
       matchedC state sent maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel (cookieKey := cookieKey) (deviceMtu := deviceMtu) baseRel reads list matched) ackSet lifted
       good hf rttValid rttBounded hdata rfl rfl specAckOn specSynOn rfl hackw
@@ -605,8 +605,8 @@ theorem arrive_synSent_synAck_bare_taken_plus
     exact hwin
   obtain ⟨-, -, matchedAfter⟩ :=
     TcpLayerTopHandshakeSynSentEstBareRun.synAck_bare_run_rowMatchesInc
-      (hres0 := TcpLayerTopRowSynSentResend.resend_no (row := row) (((baseRecords at_ row slot).last inc last).2.1.syn_sent state)
-        ((baseRecords at_ row slot).last inc last).2.1.timer_resend_cursor ((baseRecords at_ row slot).last inc last).2.2.2.first_owed ((baseRecords at_ row slot).last inc last).1.lost_owed state una sent
+      (hres0 := TcpLayerTopRowSynSentResend.resend_no (row := row) (((baseRecords.records at_ row slot).last inc last).2.1.syn_sent state)
+        ((baseRecords.records at_ row slot).last inc last).2.1.timer_resend_cursor ((baseRecords.records at_ row slot).last inc last).2.2.2.first_owed ((baseRecords.records at_ row slot).last inc last).1.lost_owed state una sent
         ((rows.slot_wf at_ row slot).connected (by rw [state]; trivial)).una_le_next)
       (hnext0 := ((rows.slot_wf at_ row slot).connected (by rw [state]; trivial)).next_le_max) (hnoCong := hnoCong) (es := es) matchedC state
       sent maxBound una early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted good

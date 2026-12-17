@@ -627,8 +627,12 @@ theorem peerFin_closeWait_dup_timers {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
   rw [htext] at hc6
   obtain rfl := TcpLayerArrive.ok_inj hc6
   obtain ⟨_, hshape, hown, -⟩ := htail (by change c5.state ≠ .Closed; rw [hcw5]; intro h; cases h)
-  have hc'eq : c' = { c5 with incarnation.ack_owed := true, owes := true } := by
-    rw [hshape, (hown rfl).1, (hown rfl).2]
+  obtain ⟨stamp, hc'eq⟩ : ∃ stamp : U64, c' = { c5 with
+      incarnation.ack_owed := true
+      incarnation.recv_cold.invalid_ack_at := stamp
+      owes := true } := by
+    rw [(hown rfl).1, (hown rfl).2] at hshape
+    exact ⟨_, hshape⟩
   -- `c'` agrees with `c5` on all timer, clock, cold_mask, and config fields.
   have hcms' : ColdMaskSound c' := by
     have hcms5 : ColdMaskSound c5 := h5cms hcms2

@@ -783,10 +783,41 @@ def PathLimitOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secre
     ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog (log.take i)) cs cookies →
       sizeRefusalOk (cfgOf secret) cs (toHostLog (log.take i)) x
 
+/-- The host's row a local connection name is for: a name is a row and the
+count of its OPENs (RFC 9293 §3.9.1.1, `tcpNameId`). -/
+def nameRow (nm : Nat) : Nat := nm / 2 ^ 64
+
+/-- The application gave the record of the events `log` up and did not open it
+again: an event that gives it up (`Entry.discards`: its ABORT, its RELEASE, the
+host's abort for resources), and no OPEN after it. -/
+def RecordGivenUp (log : List (Tagged Message)) : Prop :=
+  ∃ before x after, log = before ++ x :: after ∧
+    (∃ e, x.ev = .entry e ∧ Entry.discards e = true) ∧ ∀ y ∈ after, y.ev.isOpen = false
+
+/-- After the log `pre` the host may answer a RECEIVE on `nm` as a name it
+does not hold: the name has no record, or its application gave the record up
+(`RecordGivenUp`), or its row was opened again. -/
+def NameGivenUp (pre : List (CallsEv Message)) (nm : Nat) : Prop :=
+  nm ∈ names (toHostLog pre) →
+    RecordGivenUp (subLog nm (toHostLog pre)) ∨
+      ∃ nm' ∈ names (toHostLog pre), nameRow nm' = nameRow nm ∧ nm < nm'
+
+/-- A RECEIVE the host refuses without asking a record (`hostRefused`) is on
+a name given up, and is told that the connection does not exist. On every
+other name the record answers, also once its connection ended (`RefusedOk`:
+octets acknowledged are given first, then the end), so no octets are lost
+behind a refusal of the host's. `settled i nm` says that `nm` was given up
+before entry `i` by a call this log does not hold (a settled row). -/
+def HostReceiveRefusedOk (log : List (CallsEv Message)) (settled : Nat → Nat → Prop) : Prop :=
+  ∀ i t nm why, log[i]? = some (.hostRefused t (.call nm .receive) why) →
+    why = .connectionDoesNotExist ∧
+      (settled i nm ∨ NameGivenUp (log.take i) nm)
+
 /-- `rfc/tcp` read as core's `Rfc` for a whole TCP host in the call form:
 * `Allowed` projects directly to `HostForm.form.Allowed (toHostLog log)` (100%
   unchanged safety rules), keeps two-stage pending resets (`owedState`) and
-  pending upward reports (`pendingReports`) exact, and has non-decreasing times.
+  pending upward reports (`pendingReports`) exact, has non-decreasing times,
+  and loses no received octets behind a refusal (`HostReceiveRefusedOk`).
 * `Finished` holds when every live incarnation satisfies `IncFinishedCalls`
   (requiring every `needsAck` arrival acked within 500 ms unless witnessed by
   `AckDeferredBelow`), every owed reply and abort reset has been drained
@@ -797,7 +828,8 @@ def PathLimitOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secre
   LISTEN SYN with no send room, `SYN-SENT` / `SYN-RECEIVED` with ACK, or a TCB
   whose close or timeout timer may close it on `tick`. -/
 def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secret : Secret)
-    (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none) :
+    (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none)
+    (settled : Nat → Nat → Prop := fun _ _ => False) :
     Rfc (CallsEv Message) (CallsBelow Message) Up Above Down where
   Allowed log :=
     (HostForm.form Message cfgOf secret tolPpm cfg cookies).Allowed (toHostLog log) ∧
@@ -806,7 +838,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     NonDecreasing log ∧
     UnmatchedIcmpOk cfgOf secret tolPpm cfg log cookies ∧
     HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies ∧
-    PathLimitOk cfgOf secret tolPpm cfg log cookies
+    PathLimitOk cfgOf secret tolPpm cfg log cookies ∧
+    HostReceiveRefusedOk log settled
   Finished log :=
     (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
@@ -819,7 +852,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     NonDecreasing log ∧
     UnmatchedIcmpOk cfgOf secret tolPpm cfg log cookies ∧
     HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies ∧
-    PathLimitOk cfgOf secret tolPpm cfg log cookies
+    PathLimitOk cfgOf secret tolPpm cfg log cookies ∧
+    HostReceiveRefusedOk log settled
   below := CallsEv.below
   above := CallsEv.above
   up := CallsEv.up
@@ -870,9 +904,10 @@ def resolutions (log : List (CallsEv Message)) : List ResolutionEvent :=
 /-- TCP's call form when the lower layer delivers resolution callbacks.
 The report queue can change only on a trace with the corresponding waits. -/
 def formWithResolution {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig)
-    (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none) :
+    (secret : Secret) (tolPpm : Nat) (cfg : EndpointConfig) (cookies : Option Cookie.Tag := none)
+    (settled : Nat → Nat → Prop := fun _ _ => False) :
     Rfc (CallsEv Message) (CallsBelow Message) Up Above Down :=
-  let base := form Message cfgOf secret tolPpm cfg cookies
+  let base := form Message cfgOf secret tolPpm cfg cookies settled
   { base with
     Allowed := fun l => base.Allowed l ∧ ∃ waits, ResolutionTrace (resolutions l) waits
     Finished := fun l => base.Finished l ∧ ∃ waits, ResolutionTrace (resolutions l) waits }

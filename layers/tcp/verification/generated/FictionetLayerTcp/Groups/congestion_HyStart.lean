@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.congestion_Cubic
 public import FictionetLayerTcp.Groups.conn_Ecn
 public import FictionetLayerTcp.Groups.conn_ChallengeLimit
@@ -105,6 +106,7 @@ structure conn.Incarnation where
   outstanding_since : Std.U64
   keep_alive_at : Std.U64
   user_timeout_at : Std.U64
+  ended : Option user.CallError
   soft_error : Option fictionet_interface_datagrams.IcmpMessage
   retrans : conn.RetransLimits
   karn : conn.KarnRtt

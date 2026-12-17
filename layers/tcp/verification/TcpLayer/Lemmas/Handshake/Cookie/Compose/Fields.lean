@@ -112,7 +112,7 @@ theorem sndState_rsy_una {r : Rx} {s : Tx} {y : Rx} (a : Agreed) (sh : TcpLayerC
 theorem seatFieldsHyp : SeatFieldsHyp := by
   intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted free
     seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym ctx htr
-  obtain ⟨run, op, named, localPort, ack⟩ := ctx
+  obtain ⟨run, op, named, localPort, ack, -⟩ := ctx
   set c := TcpEffect.cookieSynAckSent seatedRow sent with hc
   have sh := op.shape
   obtain ⟨st0, -, -, -, -, now0, -, -, -, -, hiss0, -⟩ :=
@@ -249,7 +249,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
     recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hackf hverd recv.hrfin recv.hnoKept
     ack.fit hgo ack.run rfl op.ackTaken ack.verdict ack.rcvNxt hxt
     (by rw [ack.ceHonored]; simp [TcpLayerTopDataGeneralGoTextRecv.ecnOn, f.ecn]) hnew huna' noSample timers.old_cfg.2 contained hkeep
-    (fun _ => f.eceOwed)
+    (fun _ => f.eceOwed) ack.throttled
   have hes : (TcpLayerTopDataGeneralGoAdvCong.headEs y.t none
       (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) ++ [Entry.congestion y.t (cvOf c')] ++
       TcpLayerTopDataProcBurst.optCwnd (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) y.t :

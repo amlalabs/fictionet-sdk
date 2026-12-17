@@ -31,10 +31,11 @@ namespace TcpLayerTop
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Every connection row in a quiet table has an empty resolution marker. -/
+/-- Every connection row in a quiet table has an empty resolution marker, and no OPEN has
+given it a generation, and no application released it. -/
 def RowsUntagged (mem : memory.Memory M Bf Rn Rw Ow) (table : Rw) : Prop :=
   ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row table i = ok (some row) →
-    row.incarnation.wait_v6 = 0#u64
+    row.incarnation.wait_v6 = 0#u64 ∧ row.generation = 0#u64 ∧ row.orphaned = false
 
 theorem RowsUntagged.of_reads {mem : memory.Memory M Bf Rn Rw Ow} {before after : Rw}
     (reads : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after j =
@@ -86,6 +87,31 @@ theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
   obtain ⟨q, h1, h2, h3, h4, rest⟩ := H
   exact ⟨q, h1, h2, h3, (by cases h4; constructor <;> assumption), rest⟩
 
+/-- A log the form allows says of every RECEIVE the host refused what it must. -/
+theorem recv_of_kept {Secret : Type}
+    {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfg : TcpProtoSpec.EndpointConfig}
+    {rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
+      TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
+      (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
+    {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
+    {h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr)}
+    (kept : Kept (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg) rd l h) :
+    TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
+      fun _ _ => False :=
+  kept.allowed.2.2.2.2.2.2.2
+
+/-- The rule on a refused RECEIVE for the log of a `Kept` hypothesis, or for that log with
+events added that refuse none. -/
+macro "recv_kept" : tactic =>
+  `(tactic| first
+    | exact recv_of_kept (by assumption)
+    | exact TcpProtoSpec.HostCalls.hostReceiveRefusedOk_append (recv_of_kept (by assumption))
+        (by receive_quiet)
+    | exact TcpProtoSpec.HostCalls.hostReceiveRefusedOk_append
+        (TcpProtoSpec.HostCalls.hostReceiveRefusedOk_append (recv_of_kept (by assumption))
+          (by receive_quiet)) (by receive_quiet))
+
 /-- A log whose host events name no connection, with only replies owed, no report pending
 and non-decreasing times, is recoverable at every time. -/
 theorem topRel_recoverable {Secret : Type}
@@ -95,11 +121,13 @@ theorem topRel_recoverable {Secret : Type}
     (hnc : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l))
     (hq : TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] })
     (hprs : TcpProtoSpec.HostCalls.pendingReports l = some [])
-    (hnd : TcpProtoSpec.HostCalls.NonDecreasing l) (t : Nat) :
+    (hnd : TcpProtoSpec.HostCalls.NonDecreasing l)
+    (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
+      (fun _ _ => False) := by recv_kept) (t : Nat) :
     (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t :=
   TcpProtoSpec.HostCalls.recoverable_of_hostFinished
     (hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd) hq hprs hnd
-    (unmatchedIcmp_of_noConn hnc) (hostThrottle_of_noConn hnc) (pathLimit_of_noConn hnc) t
+    (unmatchedIcmp_of_noConn hnc) (hostThrottle_of_noConn hnc) (pathLimit_of_noConn hnc recv).1 recv t
 
 /-- Such a log is allowed. -/
 theorem topRel_allowed {Secret : Type}
@@ -109,12 +137,14 @@ theorem topRel_allowed {Secret : Type}
     (hnc : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l))
     (hq : TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] })
     (hprs : TcpProtoSpec.HostCalls.pendingReports l = some [])
-    (hnd : TcpProtoSpec.HostCalls.NonDecreasing l) :
+    (hnd : TcpProtoSpec.HostCalls.NonDecreasing l)
+    (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
+      (fun _ _ => False) := by recv_kept) :
     (TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg).Allowed l :=
   ⟨TcpProtoSpec.HostForm.form_finished_allowed
       (hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd),
     ⟨_, hq⟩, ⟨_, hprs⟩, hnd, unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc,
-    pathLimit_of_noConn hnc⟩
+    pathLimit_of_noConn hnc recv⟩
 
 /-- A call that steps the host's clock to `effNow` and logs an event at the call's clock
 keeps the clock within the log. -/

@@ -16,8 +16,8 @@ theorem EgressState.toTuple_inj {R MB : Usize} {D TM UM TE UE B G C O U P Rows A
   cases s; cases t
   simpa only [EgressState.toTuple, Prod.mk.injEq, EgressState.mk.injEq] using same
 
-theorem StepsWhen.one {R MB : Usize} {asked : Prop} {made : List (IpStepMade R MB) → Prop}
-    {a b : List (IpStepMade R MB)} (x : StepsWhen asked made a) (y : StepsWhen asked made b)
+theorem StepsWhen.one {R MB : Usize} {T : Type} {asked : Prop} {made : List (IpStepMade R MB T) → Prop}
+    {a b : List (IpStepMade R MB T)} (x : StepsWhen asked made a) (y : StepsWhen asked made b)
     (whole : ∀ {a b}, made a → made b → a = b) : a = b := by
   by_cases h : asked
   · exact whole (x.1 h) (y.1 h)
@@ -59,7 +59,7 @@ theorem PullCalls.one {R MB : Usize} {U : Type} {up : Upper U} {s : Stack R MB} 
 
 variable {p : PublicProfile}
 
-theorem RoutesSteps.one {timed cfg : p.Iface} {a b : List (IpStepMade p.R p.MB)} (x : RoutesSteps p timed cfg a)
+theorem RoutesSteps.one {timed cfg : p.Iface} {a b : List (IpStepMade p.R p.MB p.UdpTurn)} (x : RoutesSteps p timed cfg a)
     (y : RoutesSteps p timed cfg b) : a = b := by
   unfold RoutesSteps at x y
   by_cases owed : timed.changed = true
@@ -70,13 +70,13 @@ theorem RoutesSteps.one {timed cfg : p.Iface} {a b : List (IpStepMade p.R p.MB)}
     rfl
   · rw [ite_eq_right owed] at x y; rw [x, y]
 
-theorem PullSteps.one {s : Stack p.R p.MB} {set : p.Sockets} {a b : List (IpStepMade p.R p.MB)}
+theorem PullSteps.one {s : Stack p.R p.MB} {set : p.Sockets} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : PullSteps p s set a) (y : PullSteps p s set b) : a = b := by
   obtain ⟨_, x, rfl⟩ := x
   obtain ⟨_, y, rfl⟩ := y
   rw [x.one y]
 
-theorem FrameSteps.one {isIp acquiring : Bool} {now : time.Instant} {s : p.State} {a b : List (IpStepMade p.R p.MB)}
+theorem FrameSteps.one {isIp acquiring : Bool} {now : time.Instant} {s : p.State} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : FrameSteps p isIp acquiring now s a) (y : FrameSteps p isIp acquiring now s b) : a = b := by
   induction x generalizing b with
   | stop none_ =>
@@ -94,7 +94,7 @@ theorem FrameSteps.one {isIp acquiring : Bool} {now : time.Instant} {s : p.State
       obtain rfl := Library.ok_inj (release.symm.trans release')
       rw [ih then_]
 
-theorem LowerSteps.one {now : time.Instant} {s : Stack p.R p.MB} {dev : p.D} {a b : List (IpStepMade p.R p.MB)}
+theorem LowerSteps.one {now : time.Instant} {s : Stack p.R p.MB} {dev : p.D} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : LowerSteps p now s dev a) (y : LowerSteps p now s dev b) : a = b := by
   induction x generalizing b with
   | last ran ends made =>
@@ -131,7 +131,7 @@ private theorem tcp_turn_ends {now : time.Instant} {may : Bool} {s after after' 
   · obtain rfl := Library.ok_inj (idle.symm.trans idle')
     exact due.elim some_ (· later)
 
-theorem TcpTurnSteps.one {now : time.Instant} {may : Bool} {s : p.State} {a b : List (IpStepMade p.R p.MB)}
+theorem TcpTurnSteps.one {now : time.Instant} {may : Bool} {s : p.State} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : TcpTurnSteps p isIp now may s a) (y : TcpTurnSteps p isIp now may s b) : a = b := by
   induction x generalizing b with
   | last ran made ends =>
@@ -146,12 +146,14 @@ theorem TcpTurnSteps.one {now : time.Instant} {may : Bool} {s : p.State} {a b : 
       obtain rfl := Library.ok_inj (idle.symm.trans idle')
       rw [Library.ok_inj (made.symm.trans made'), ih then_]
 
-theorem UdpTurnSteps.one {now : time.Instant} {due : Bool} {s : p.State} {a b : List (IpStepMade p.R p.MB)}
+theorem UdpTurnSteps.one {now : time.Instant} {due : Bool} {s : p.State} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : UdpTurnSteps p isIp now due s a) (y : UdpTurnSteps p isIp now due s b) : a = b := by
   induction x generalizing b with
   | last ran made ends =>
     cases y with
-    | last _ made' => rw [Library.ok_inj (made.symm.trans made')]
+    | last ran' made' =>
+      obtain rfl := EgressState.toTuple_inj (Library.ok_pair_inj (ran.symm.trans ran')).2
+      rw [Library.ok_inj (made.symm.trans made')]
     | sent ran' _ alone =>
       exact (ends.elim (· (Library.ok_pair_inj (ran.symm.trans ran')).1) (by rw [alone]; exact nofun)).elim
   | sent ran made alone _ ih =>
@@ -167,7 +169,7 @@ private theorem state_inj {s t : p.State} {w w' : iface.Went} {m m' : Bool}
     (same : (w, s.ifaceState, s.dev, s.sockets, m) = (w', t.ifaceState, t.dev, t.sockets, m')) : w = w' ∧ s = t := by
   cases s; cases t; simp_all
 
-theorem TurnSteps.one {now : time.Instant} {due may changed : Bool} {s : p.State} {a b : List (IpStepMade p.R p.MB)}
+theorem TurnSteps.one {now : time.Instant} {due may changed : Bool} {s : p.State} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : TurnSteps p isIp now due may changed s a) (y : TurnSteps p isIp now due may changed s b) : a = b := by
   cases x with
   | tcpFirst order ran tcp udp =>
@@ -189,7 +191,7 @@ theorem RoundDue.one {s : p.State} {due waits due' waits' : Bool} (x : RoundDue 
     (y : RoundDue p udpEmpty tcpIdle s due' waits') : due = due' ∧ waits = waits' :=
   ⟨Library.ok_inj (x.1.symm.trans y.1), Library.ok_inj (x.2.symm.trans y.2)⟩
 
-theorem RoundSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB)}
+theorem RoundSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : RoundSteps p isIp udpEmpty tcpIdle now s before a) (y : RoundSteps p isIp udpEmpty tcpIdle now s before b) :
     a = b := by
   cases x with
@@ -205,7 +207,7 @@ theorem RoundSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R
       obtain ⟨rfl, rfl⟩ := state_inj (Library.ok_inj (ran.symm.trans ran'))
       rw [made.one made', waited.one waited' fun x y => x.one y]
 
-theorem RoundsSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB)}
+theorem RoundsSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : RoundsSteps p isIp udpEmpty tcpIdle now s before a) (y : RoundsSteps p isIp udpEmpty tcpIdle now s before b) :
     a = b := by
   induction x generalizing b with
@@ -229,7 +231,7 @@ private theorem drained_one {s : p.State} {before c c' ch ch' : Bool} {stack sta
   simp only [Prod.mk.injEq] at same
   exact ⟨same.1, congrArg (·.stack) same.2.1, same.2.2.1, same.2.2.2⟩
 
-theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB)}
+theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : PhaseSteps p isIp udpEmpty tcpIdle now s before a) (y : PhaseSteps p isIp udpEmpty tcpIdle now s before b) :
     a = b := by
   cases x with
@@ -244,7 +246,7 @@ theorem PhaseSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R
       obtain ⟨_, rfl, rfl, rfl⟩ := drained_one drained drained'
       rw [made.one made', then_.one then_']
 
-theorem ResumeSteps.one {s : p.State} {a b : List (IpStepMade p.R p.MB)}
+theorem ResumeSteps.one {s : p.State} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : ResumeSteps p isIp udpEmpty tcpIdle now s a) (y : ResumeSteps p isIp udpEmpty tcpIdle now s b) : a = b := by
   induction x generalizing b with
   | stop pulled phase made =>
@@ -267,7 +269,7 @@ theorem ResumeSteps.one {s : p.State} {a b : List (IpStepMade p.R p.MB)}
       obtain rfl := EgressState.toTuple_inj (Library.ok_pair_inj (phase.symm.trans phase')).2
       rw [made.one made', ih then_]
 
-theorem EgressSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB)}
+theorem EgressSteps.one {s : p.State} {before : Bool} {a b : List (IpStepMade p.R p.MB p.UdpTurn)}
     (x : EgressSteps p isIp udpEmpty now s before a) (y : EgressSteps p isIp udpEmpty now s before b) : a = b := by
   obtain ⟨idle, _, _, _, _, _, choice, run, first, rest, rfl⟩ := x
   obtain ⟨idle', _, _, _, _, _, choice', run', first', rest', rfl⟩ := y

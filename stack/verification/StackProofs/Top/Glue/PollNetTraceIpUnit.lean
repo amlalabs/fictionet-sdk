@@ -1,0 +1,90 @@
+import StackProofs.Top.Glue.PollNetTraceModel
+import StackProofs.Top.Glue.PollNativeIpOp
+import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
+
+/-! # The units that the transports gave to IP
+
+They are read in two ways: off the model's history of IP, and off a list of native calls. -/
+
+open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open StackDriven.Prepare (ipTakes)
+open Machines Machines.Calls IpLayerTop
+open StackIpTold (ipLessonCall ipLessonAnswer)
+
+set_option autoImplicit false
+
+namespace StackGlue.Poll
+
+variable {R MB : Usize} {p : PublicProfile}
+
+/-- What a transport gives IP to send: the request and the transport's octets. -/
+abbrev PublicTransportUnit := fictionet_interface_datagrams.IpSend U32 Unit × List U8
+
+/-- Every unit the transports gave IP, in order: the list that
+`PublicCrossed.udp_sent_positions` reads. -/
+def PublicModel.transportUnits (m : PublicModel p) : List PublicTransportUnit :=
+  writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer m.ipEvents)
+
+/-- What passed at IP that gave it no unit from above leaves the list. -/
+theorem PublicModel.units_of_events {m next : PublicModel p} {more : List IpEv}
+    (events : next.ipEvents = m.ipEvents ++ more)
+    (none_ : writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer more) = []) :
+    next.transportUnits = m.transportUnits := by
+  unfold PublicModel.transportUnits
+  rw [events, unlesson_append]
+  unfold writtenUnitsAbove at none_ ⊢
+  rw [aboves_append, List.filterMap_append, none_, List.append_nil]
+
+/-- The same where no unit came from above at all. -/
+theorem PublicModel.units_of_none {m next : PublicModel p} {more : List IpEv}
+    (events : next.ipEvents = m.ipEvents ++ more) (none_ : NoUnitAbove more) :
+    next.transportUnits = m.transportUnits :=
+  PublicModel.units_of_events events (NoUnitAbove.written (fun asked octets here =>
+    none_ asked octets (by unfold unlesson at here; exact (List.mem_filter.mp here).1)))
+
+/-- The calls of IP that come with a frame written. -/
+def IpOp.writes : IpOp → Bool
+  | .wrap .. | .emit .. | .lowerProgress => true
+  | _ => false
+
+def ipCallsWriting (calls : List (IpCallAt R MB)) : List (IpCallAt R MB) := calls.filter (·.op.writes)
+
+/-- The unit a `wrap` was given: its request, and the octets behind the header that IP gives
+for that request at that very call. -/
+def ipCallUnit (call : IpCallAt R MB) : Option (fictionet_interface_datagrams.IpSend U32 Unit × List U8) :=
+  match call.op with
+  | .wrap request room _ =>
+    match ((ipTakes R MB).LayerInst.header call.before request).match with
+    | .ok (.Now head, _) => some (request, room.val.drop head.len.val)
+    | _ => none
+  | _ => none
+
+/-- The units the calls gave to IP, in order. -/
+def ipCallsUnits {R MB : Usize} (calls : List (IpCallAt R MB)) :
+    List (fictionet_interface_datagrams.IpSend U32 Unit × List U8) := calls.filterMap ipCallUnit
+
+theorem ipCallsUnits_append {R MB : Usize} (a b : List (IpCallAt R MB)) :
+    ipCallsUnits (a ++ b) = ipCallsUnits a ++ ipCallsUnits b := List.filterMap_append ..
+
+/-- Only a call that writes gives a unit. -/
+private theorem unit_writes {R MB : Usize} {call : IpCallAt R MB} (quiet : call.op.writes = false) :
+    ipCallUnit call = none := by
+  obtain ⟨op, _, _, _⟩ := call
+  cases op <;> first | rfl | cases quiet
+
+theorem ipCallsUnits_writing {R MB : Usize} (calls : List (IpCallAt R MB)) :
+    ipCallsUnits (ipCallsWriting calls) = ipCallsUnits calls := by
+  induction calls with
+  | nil => rfl
+  | cons call rest ih =>
+    rw [ipCallsWriting, List.filter_cons]
+    cases writes : call.op.writes with
+    | true =>
+      rw [ite_eq_left rfl, ipCallsUnits, List.filterMap_cons, ipCallsUnits, List.filterMap_cons]
+      have same : (List.filter (fun call => call.op.writes) rest).filterMap ipCallUnit = rest.filterMap ipCallUnit := ih
+      rw [same]
+    | false =>
+      rw [ite_eq_right Bool.false_ne_true, ipCallsUnits, ipCallsUnits, List.filterMap_cons, unit_writes writes]
+      exact ih
+
+end StackGlue.Poll

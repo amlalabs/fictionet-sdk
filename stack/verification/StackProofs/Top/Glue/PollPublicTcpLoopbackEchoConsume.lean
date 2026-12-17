@@ -31,14 +31,10 @@ def loopbackEchoClearedReceive (row : LoopbackTcpRow) : LoopbackTcpRow :=
 theorem loopback_echo_readable_at (host : AppVecTcpHost) (row : LoopbackTcpRow)
     (slotName : fictionet_interface_streams.tcp.TcpName) (first second : Slice U8)
     (lookup : tcpRows.row host.rows slotName.row = ok (some row))
-    (owned : ownsName row slotName.generation) (state : row.incarnation.state = .Established)
+    (owned : ownsName row slotName.generation)
     (ready : stream.ready_of bRef bMut eRef eMut row = ok (first, second)) :
     stream.Tcp.readable vecTcpMemory host slotName = ok (first, second) := by
-  have live : row.incarnation.state ≠ .Closed := by
-    rw [state]
-    intro impossible
-    cases impossible
-  have named := (named_effect vecTcpMemory host slotName (some row)).2 (.live lookup ⟨live, owned⟩)
+  have named := (named_effect vecTcpMemory host slotName (some row)).2 (.live lookup owned)
   exact (readable_effect vecTcpMemory host slotName (first, second)).2 (.live named ready)
 
 /-- With 8186 bytes still advertised, consuming six bytes does not trigger a
@@ -89,7 +85,7 @@ with exact native one-slot writeback. -/
 theorem loopback_echo_host_consume_six (host : AppVecTcpHost) (row : LoopbackTcpRow)
     (slotName : fictionet_interface_streams.tcp.TcpName) (clock : host.clock = 0#u64) (now : row.now = 0#u64)
     (lookup : host.rows.slice.val[slotName.row.val]? = some row)
-    (owned : ownsName row slotName.generation) (state : row.incarnation.state = .Established)
+    (owned : ownsName row slotName.generation)
     (len : row.recv_buffer.len = 6#usize)
     (consume : user.Conn.consume bRef bMut eRef eMut row 6#usize = ok (loopbackEchoClearedReceive row)) :
     let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slotName.row (some (loopbackEchoClearedReceive row)))
@@ -108,10 +104,10 @@ theorem loopback_echo_host_consume_six (host : AppVecTcpHost) (row : LoopbackTcp
   rw [matchRun, Std.bind_ok, ite_eq_left rfl, ite_eq_right (by rw [now]; decide), Std.bind_ok]
   have eta : ({ row with now := row.now } : LoopbackTcpRow) = row := rfl
   rw [eta]
-  have receive : user.Conn.receive bRef bMut eRef eMut row = ok .Ready := by
-    rw [receive_eq]
-    unfold receiveAnswer
-    rw [state, len]
+  have receive : user.Conn.receive_refusal bRef bMut eRef eMut row = ok none := by
+    rw [receive_refusal_eq]
+    unfold receiveRefusal
+    rw [len]
     rfl
   rw [receive, Std.bind_ok]
   dsimp only

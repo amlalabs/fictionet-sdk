@@ -260,7 +260,9 @@ theorem rel_of_slot_update_in_cs_plus
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by retry_kept) :
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by retry_kept)
+    (rowEnd : RowEnd (bufLaw laws) row (cs (slotRecordId at_ row)) →
+      RowEnd (bufLaw laws) row' (cs (slotRecordId at_ row')) := by row_end_kept) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h := by
   have hall : ∀ j r, SlotSome mem s' j r →
       TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l s'.clock s'.reports_owed s'.advice_owed j r := by
@@ -439,7 +441,7 @@ theorem rel_of_slot_update_in_cs_plus
       pending_reset_tracked := fun j r hs => (hall j r hs).pending_reset_tracked
       pending_report_pullable := fun j r inc ha => (hall j r ha.1).pending_report_pullable inc ha.2 }
   have hRec' : RecordsInv deviceMtu laws s' cs := by
-    refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hRows.2 hup hslot (fun _ _ => rfl) ?_
+    refine TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hRows.2 hup hslot (fun _ _ => rfl) ?_ rowEnd
     intro old
     rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
     exact old.of_kept (fun inc last => hrec_new inc last) arming retry

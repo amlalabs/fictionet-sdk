@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.AogwGoTailShapeFull
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Row
 import TcpLayer.Lemmas.Data.General.Rx
+import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
@@ -310,7 +311,10 @@ theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
         ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v →
           v ≤ (receivedStream (entries inc.log)).length) ∧
       TcpLayerTopDataGeneralGo.TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6 ∧
-      c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+      c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes } := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1
@@ -336,7 +340,7 @@ theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hreads, hnp⟩ := go_slice_reads_react config.receive_bytes key net
     (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hRows.handOffs_complete hcs_nm env hmatch0 hest (hcompat _)
     hnet hrecvx rfl hsyn
-    (by constructor <;> intro suppressed <;> cases suppressed) hurg_ok hurg_new (by rw [env.snd_una]; exact hnoadv)
+    (TcpLayerPacedLog.challenge_process (hmatch0.invalid_ack_sync hft) env.clock_far rfl _ _) hurg_ok hurg_new (by rw [env.snd_una]; exact hnoadv)
     (hports _) htimeH hlocal hret hfits hdispatch hrs (hstep _ optUrg)
   refine ⟨hrecvx, ?_, ?_, hnone, hsome, hur, hlo, hsignal, hx.2.2.2.2.2.2.2, hframe⟩
   · cases optUrg <;> simpa only [es, rest] using hreads

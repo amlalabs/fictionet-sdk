@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpUniq
 import StorageLaws
@@ -352,8 +353,8 @@ theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
               exact TcpLayerTopRecoverable.recoverable_of_rel_at
                 hH'.clock_inv hH'.host_queue hR' hRows' (by rw [hclk']; exact ht)
                 hack_all hfin_closed hno_missed hH'.kept.allowed.2.2.2.2.1
-                (pathLimitOk_append
-                  (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec)
+                (pathAndReceiveOk_append
+                  (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec)
                   (fun x hx => by
                     simp only [List.mem_singleton] at hx
                     subst hx

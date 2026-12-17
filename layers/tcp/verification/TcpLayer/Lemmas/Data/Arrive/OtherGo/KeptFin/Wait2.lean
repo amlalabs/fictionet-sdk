@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.DataQuietGoPlusStepOfArms
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.EnterSackRecoveryRk
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.SameAckRetransWalk
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.TailAckKeepOfGeometry
+import TcpLayer.Lemmas.Data.General.Go.Bare
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Data.General.Go.Adv.React.AdvSettle
@@ -545,7 +546,9 @@ theorem fw2_kept_join_procRowOk
       htk.congestion (hrec.2.1.cwnd_le_largest hft).1
     rw [hes_u]
     exact ecn_sync_of_withRetransmit htw_st h0
-  have hmatch' := peerFin_rowMatchesInc_of_ackTimer (hsc := by
+  have hmatch' := peerFin_rowMatchesInc_of_ackTimer
+      (hbare := TcpLayerGoReply.emptyOutside_accept hverd)
+      (hsc := by
       -- `stream_closed`: the same-ACK quiet reaction (`sc_nonAdv_quiet`)
       dsimp only
       have hntw0 : c.state ≠ .TimeWait := by rw [hfw2]; intro h0; cases h0

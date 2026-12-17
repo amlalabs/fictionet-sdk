@@ -315,7 +315,7 @@ theorem arrive_text_bit (c c' : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice
   have ns3 : c3.incarnation.state ≠ .SynReceived := fun e => hns (h13.2 e)
   cases limit with
   | reset _ h =>
-    obtain ⟨cl, self1, _, _, _, _, hcl, -, -, -, -, hs2, rfl⟩ :=
+    obtain ⟨cl, self1, _, _, _, hcl, -, -, -, hs2, rfl⟩ :=
       TcpLayerReset.reset_closes iR iM eR eM ((TcpLayerReset.reset_effect iR iM eR eM _ _).mp h) ns3
     obtain ⟨m, rfl, bit⟩ := refresh_gate iR iM eR eM _ self1 hs2
     exact bit.trans ((close_row_bit iR iM eR eM _ cl hcl).trans h13.1)

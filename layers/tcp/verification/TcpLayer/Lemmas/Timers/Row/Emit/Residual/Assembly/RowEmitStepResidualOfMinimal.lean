@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PassiveNoSyn
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
@@ -299,11 +300,11 @@ theorem rowEmitStepResidual_of_minimal
      _, _, _, _, _,
      hR1, _, _, _, _,
      _, _, _, _, _,
-     _, _, _, _, _,
+     _, _, _, _, hcalls0,
      _, _, _, _, hLR,
      _, _, _, _, _,
      _, _, _, _, _,
-     _, _, _, _, _, _, _⟩
+     _, hopens0, _, _, _, _, _⟩
   have hports_mem := TcpLayerTopRecoverable.hostReads_entries_ports_localAddr hR hrm0.in_names inc
     (by rw [hcs_nm]; simp)
   have hports0 : ∀ y ∈ inc.proto.filterMap (fun e => match e with
@@ -404,6 +405,7 @@ theorem rowEmitStepResidual_of_minimal
       have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
       rw [hproto2] at hstep
       exact hstep
+  have hnoRetry := passive_noRetry (entries inc.log) hvu0.2.2.2.2.2.2.2.2.2.2 hcalls0 hopens0 htr0.1
   -- RFC 5681 section 4.2: a bare ACK that is no window update spends an arrival's credit.
   have hack_allow : bareAck inc.agreed inc.proto seg = true →
       windowUpdate inc.agreed inc.proto seg = false → 0 < (ackAllowance inc.agreed inc.proto).1 := by
@@ -417,7 +419,7 @@ theorem rowEmitStepResidual_of_minimal
       (by change row.recv.next.val ≤ seq.LIMIT.val - 2; omega)
       (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed hvu0)
       (fun hss hsc => (rshift_on_off hrsync hss).2 hsc)
-      hvu0.2.2.2.2.2.2.2.2.2.2
+      hvu0.2.2.2.2.2.2.2.2.2.2 hnoRetry
   -- RFC 5681 section 4.2: a bare ACK that updates the window with no credit left follows a
   -- RECEIVE that returned octets since the last ACK-bearing segment sent (`ack_owed_read`).
   have hwu_emit : bareAck inc.agreed inc.proto seg = true →
@@ -427,7 +429,7 @@ theorem rowEmitStepResidual_of_minimal
     have w_ftA := hwfA.connected
     obtain ⟨_, _, a_una_nxt, _⟩ := w_ftA hft
     exact hwu_of_emit hrm0 ready hspan hwr hencs hff hplanF.2 hseq hdlen hsyn hfin
-      a_una_nxt (hRows.syn_una_iss_sync at_ row hslot hft).2 hvu0.2.2.2.2.2.2.2.2.2.2
+      a_una_nxt (hRows.syn_una_iss_sync at_ row hslot hft).2 hvu0.2.2.2.2.2.2.2.2.2.2 hnoRetry
   -- RFC 9293 section 3.10.7.4 (TIME-WAIT): the prepared row is live at the prepare's clock
   -- (`prepare_row_tw_live`), and its deadline is `min (twAnchor + 2 MSL) FAR` (`time_wait_exact`).
   have hntw : timeWait inc.agreed inc.proto = true → s'.clock.val < twAnchor inc.agreed inc.proto + 2 * mslMs := by

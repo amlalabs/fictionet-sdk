@@ -30,6 +30,8 @@ import TcpLayer.Effect.Tcp.HostSend
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.User.Consume
+import TcpLayer.Effect.User.Receive
+import TcpLayer.Effect.Tcp.TcpErrorOf
 
 import TcpLayer.Effect.Conn.MatchesName
 
@@ -251,7 +253,7 @@ theorem tcp_host_receive_spec
     (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv_buffer ∧
-      (row.incarnation.state ≠ .Closed → row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824) ∧
+      row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824 ∧
       (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
         row.incarnation.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
     ∃ ans s', Tcp.host_receive mem s now nm count = ok (ans, s') ∧
@@ -277,18 +279,11 @@ theorem tcp_host_receive_spec
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row = ok (some row)) ∧
         (TcpEffect.ownsName row nm.generation →
           let now' := if now > row.now then now else row.now
-          (row.incarnation.state = .Closed →
-            ans = .Refused .ConnectionDoesNotExist ∧
+          (∀ e, TcpEffect.receiveRefusal row = some e →
+            (∃ te, tcp_error_of e = ok te ∧ ans = .Refused te) ∧
             mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row =
               ok (some { row with now := now' })) ∧
-          (row.incarnation.state ≠ .Closed → row.recv_buffer.len.val = 0 →
-            (row.incarnation.recv.fin = true ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck ∨ row.incarnation.state = .TimeWait) →
-            ans = .Refused .ConnectionClosing ∧
-            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows nm.row =
-              ok (some { row with now := now' })) ∧
-          (row.incarnation.state ≠ .Closed →
-            (0 < row.recv_buffer.len.val ∨
-              (row.incarnation.recv.fin = false ∧ row.incarnation.state ≠ .Closing ∧ row.incarnation.state ≠ .LastAck ∧ row.incarnation.state ≠ .TimeWait)) →
+          (TcpEffect.receiveRefusal row = none →
             ∃ n row', ans = .Received n ∧
               n.val = min count.val row.recv_buffer.len.val ∧
               user.Conn.consume
@@ -337,80 +332,30 @@ theorem tcp_host_receive_spec
           RowsPlanningFlightWf laws { s with rows := back (some { row with now := now' }) } :=
         TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut rfl
           (fun present => (keep nm.row row present).kept rfl rfl rfl)
-      obtain ⟨rec, hrec, hrec_dne, hrec_pos, hrec_cl, hrec_ok⟩ := user_receive_spec
-        mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        { row with now := now' }
-      simp only [hrec, bind_ok]
-      cases hrc : rec with
-      | DoesNotExist =>
-        have hst_cl : row.incarnation.state = .Closed := by
-          by_contra hne
-          by_cases hp : 0 < row.recv_buffer.len.val
-          · have := hrec_pos hne hp; rw [hrc] at this; cases this
-          · have h0 : row.recv_buffer.len.val = 0 := by omega
-            by_cases hor : row.incarnation.recv.fin = true ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck ∨ row.incarnation.state = .TimeWait
-            · have := hrec_cl hne h0 hor; rw [hrc] at this; cases this
-            · push Not at hor
-              have hf : row.incarnation.recv.fin = false := Bool.eq_false_iff.mpr hor.1
-              have := hrec_ok hne h0 hf hor.2.1 hor.2.2.1 hor.2.2.2
-              rw [hrc] at this; cases this
+      rw [TcpEffect.receive_refusal_eq, bind_ok]
+      change ∃ ans s', (match TcpEffect.receiveRefusal row with
+        | none => _
+        | some e => _) = ok (ans, s') ∧ _
+      cases refusal : TcpEffect.receiveRefusal row with
+      | some e =>
+        obtain ⟨te, converted⟩ : ∃ te, tcp_error_of e = ok te := by
+          rw [TcpEffect.tcp_error_of_eq]
+          cases e <;> exact ⟨_, rfl⟩
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
-        refine ⟨.Refused .ConnectionDoesNotExist, { s with rows := back (some { row with now := now' }) },
+        simp only [converted, bind_ok]
+        refine ⟨.Refused te, { s with rows := back (some { row with now := now' }) },
           rfl, clocked, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
           (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
-          fun r hr => by
-            obtain rfl := hrow_inj r hr
-            refine ⟨fun hne => absurd hgen_eq hne, fun _ =>
-              ⟨fun _ => ⟨rfl, by rw [hread nm.row]; simp [now']⟩,
-               fun hne _ _ => absurd hst_cl hne,
-               fun hne _ => absurd hst_cl hne⟩⟩⟩
-      | Closing =>
-        have hne_cl : row.incarnation.state ≠ .Closed := fun hc => by
-          have := hrec_dne hc; rw [hrc] at this; cases this
-        have h0 : row.recv_buffer.len.val = 0 := by
-          by_contra hp
-          have := hrec_pos hne_cl (Nat.pos_of_ne_zero hp); rw [hrc] at this; cases this
-        have hclosing_cond : row.incarnation.recv.fin = true ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck ∨ row.incarnation.state = .TimeWait := by
-          by_contra hnot; push Not at hnot
-          have hf : row.incarnation.recv.fin = false := Bool.eq_false_iff.mpr hnot.1
-          have := hrec_ok hne_cl h0 hf hnot.2.1 hnot.2.2.1 hnot.2.2.2
-          rw [hrc] at this; cases this
-        obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut { row with now := now' }
-        refine ⟨.Refused .ConnectionClosing, { s with rows := back (some { row with now := now' }) },
-          rfl, clocked, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt,
-          (fun i hi => by rw [hread i]; simp only [hi, ↓reduceIte]),
-          (fun hn => by rw [hrow] at hn; cases ok_inj hn),
-          fun r hr => by
-            obtain rfl := hrow_inj r hr
-            refine ⟨fun hne => absurd hgen_eq hne, fun _ =>
-              ⟨fun hc => absurd hc hne_cl,
-               fun _ _ _ => ⟨rfl, by rw [hread nm.row]; simp [now']⟩,
-               fun _ hor => False.elim (hor.elim (fun hp => by omega) (fun ⟨hf, h1, h2, h3⟩ =>
-                 by rcases hclosing_cond with h | h | h | h
-                    · rw [hf] at h; cases h
-                    · exact h1 h
-                    · exact h2 h
-                    · exact h3 h))⟩⟩⟩
-      | Ready =>
-        have hne_cl : row.incarnation.state ≠ .Closed := fun hc => by
-          have := hrec_dne hc; rw [hrc] at this; cases this
-        have hready_cond : 0 < row.recv_buffer.len.val ∨
-            (row.incarnation.recv.fin = false ∧ row.incarnation.state ≠ .Closing ∧ row.incarnation.state ≠ .LastAck ∧ row.incarnation.state ≠ .TimeWait) := by
-          by_cases hp : 0 < row.recv_buffer.len.val
-          · exact Or.inl hp
-          · right
-            have h0 : row.recv_buffer.len.val = 0 := by omega
-            refine ⟨?_, ?_, ?_, ?_⟩
-            · cases hf : row.incarnation.recv.fin
-              · rfl
-              · have := hrec_cl hne_cl h0 (Or.inl hf); rw [hrc] at this; cases this
-            · intro h; have := hrec_cl hne_cl h0 (Or.inr (Or.inl h)); rw [hrc] at this; cases this
-            · intro h; have := hrec_cl hne_cl h0 (Or.inr (Or.inr (Or.inl h))); rw [hrc] at this; cases this
-            · intro h; have := hrec_cl hne_cl h0 (Or.inr (Or.inr (Or.inr h))); rw [hrc] at this; cases this
+          fun r hr => ?_⟩
+        obtain rfl := hrow_inj r hr
+        refine ⟨fun hne => absurd hgen_eq hne, fun _ => ⟨fun e' same => ?_, fun none => ?_⟩⟩
+        · rw [refusal] at same
+          cases same
+          exact ⟨⟨te, converted, rfl⟩, by rw [hread nm.row]; simp [now']⟩
+        · rw [refusal] at none
+          cases none
+      | none =>
         obtain ⟨hwf_rx, hwin_rx, hsh_rx⟩ := hwf row hrow
         let n : Usize := if count < row.recv_buffer.len then count else row.recv_buffer.len
         have hn_eq : (if count < row.recv_buffer.len then ok count else ok row.recv_buffer.len) = ok n := by
@@ -424,7 +369,7 @@ theorem tcp_host_receive_spec
         obtain ⟨row1, hcons, shape, -, -, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) { row with now := now' } n hwf_rx (hwin_rx hne_cl)
+          (bufLaw laws) { row with now := now' } n hwf_rx hwin_rx
           (fun state => (hsh_rx state).1) (fun state => (hsh_rx state).2)
         simp only [hn_eq, hcons, bind_ok, uncurry_apply_pair]
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
@@ -440,15 +385,9 @@ theorem tcp_host_receive_spec
           (fun hn => by rw [hrow] at hn; cases ok_inj hn),
           fun r hr => by
             obtain rfl := hrow_inj r hr
-            refine ⟨fun hne => absurd hgen_eq hne, fun _ =>
-              ⟨fun hc => absurd hc hne_cl,
-               fun _ h0 hor => False.elim (hready_cond.elim (fun hp => by omega) (fun ⟨hf, h1, h2, h3⟩ =>
-                 by rcases hor with h | h | h | h
-                    · rw [hf] at h; cases h
-                    · exact h1 h
-                    · exact h2 h
-                    · exact h3 h)),
-               fun _ _ => ⟨n, row1, rfl, hnv, hcons, by rw [hread nm.row]; simp⟩⟩⟩⟩
+            exact ⟨fun hne => absurd hgen_eq hne, fun _ =>
+              ⟨fun e same => (nomatch (refusal.symm.trans same)),
+               fun _ => ⟨n, row1, rfl, hnv, hcons, by rw [hread nm.row]; simp⟩⟩⟩⟩
 
 theorem tcp_host_send_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
@@ -591,7 +530,7 @@ theorem tcp_host_call_receive_preserves_planning_flight
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize}
     (ready : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
       RingWf (bufLaw laws) row.recv_buffer ∧
-      (row.incarnation.state ≠ .Closed → row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824) ∧
+      row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824 ∧
       (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
         row.incarnation.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2))
     (flight : RowsPlanningFlightWf laws s)

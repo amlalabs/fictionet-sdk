@@ -187,7 +187,7 @@ theorem challengeArrivalOk_off {B E M : Type}
       | true => cases noAck
     exact available.symm.trans notSent
   · have hthf : throttled = false := Bool.eq_false_iff.mpr hth
-    simp [ChallengeArrivalOk, openRxWithThrottle, openRx, hthf]
+    simp [ChallengeArrivalOk, openRxWithThrottle, openRx, hthf, TcpLayerTopDataGeneralRx.rxReplyPaced]
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -550,7 +550,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
     hrel hR hRows hNB hDue hslot hsr hcs_nm hm hnetR rfl hack (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2)
     (crossingSynAck_unsent _ _ uenv.syns) hq
-    hxt hb hfits hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff hn
+    hxt hb hfits hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced]) hrecv eff hn
     (Nat.le_of_eq (by rw [h4clk])) (fun hst => tsSync_unsent hm hsr uenv.syns x eff.val hn hst) hece rfl
     hipf
     (by rw [h4clk]; exact F.eff_eq) h4start hcap4 hlen4 hroom hold4 hnew4 hitem

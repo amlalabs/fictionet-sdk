@@ -428,7 +428,7 @@ theorem actionOk_reopen_isInitialSyn {net : TcpProtoSpec.Network} (cfg : LocalCo
               · exact hns _ hrest hr
               · split at hrest
                 · exact hns _ hrest hr
-                · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3⟩
+                · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3, -⟩
                   · split at h1
                     · rw [hr] at h1; cases h1
                     · rw [hr] at h1; split at h1 <;> cases h1

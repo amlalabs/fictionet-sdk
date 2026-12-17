@@ -78,7 +78,7 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     (hon : x.d.ceHonored = true → row.agreed.ecn = conn.Ecn.On) :
     TwStayRel deviceMtu row c2 now1 inc x :=
   { state := hp.state, now := hp.now, generation := hp.generation, bound := hp.bound,
-    orphaned := hp.orphaned, listener_port := hp.listener_port, flight := hp.flight,
+    orphaned := hp.orphaned, ended := hp.ended, listener_port := hp.listener_port, flight := hp.flight,
     ends := hp.ends, reports := hp.reports, reset := hp.reset, agreed := hp.agreed,
     recv := hp.recv, recv_buffer := hp.recv_buffer, early := hp.early, settings := hp.settings,
     last_ack_sent := hp.last_ack_sent, send_iss := hp.send_iss,
@@ -106,7 +106,8 @@ theorem TwStayPre.to_rel {Bf Rn : Type}
     persist_eq_or_far := hp.persist_eq_or_far, tw_exact := hp.tw_exact,
     idle_far := hp.idle_far, wake_eq := hp.wake_eq, times_le := hp.times_le,
     probe_answered := hp.probe_answered, rx_ack := hp.rx_ack, alive := hp.alive,
-    ack_owed_reply := hp.ack_owed_reply, ack_owed_outside := hp.ack_owed_outside, ecn_ece := hp.ecn_ece, ce_on := hon,
+    ack_owed_reply := hp.ack_owed_reply, ack_owed_outside := hp.ack_owed_outside,
+    ack_owed_withheld := hp.ack_owed_withheld, ecn_ece := hp.ecn_ece, ce_on := hon,
     last_send := hp.last_send, isn := hp.isn, resend := hp.resend,
     challenge_write := hp.challenge_write,
     invalid_ack_sync := hp.invalid_ack_sync,

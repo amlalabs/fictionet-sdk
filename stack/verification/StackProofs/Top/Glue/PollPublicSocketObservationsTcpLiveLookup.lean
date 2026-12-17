@@ -1,11 +1,13 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveState
 import TcpLayer.Effect.Tcp.TcpStatusOf
 import TcpLayer.Effect.Tcp.TcpStateOf
+import TcpLayer.Effect.Tcp.TcpErrorOf
 import TcpLayer.Effect.Ring.Room
+import TcpLayer.Effect.User.Receive
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_name
-import FictionetStack.Groups.sockets_tcp_data_TcpSockets_recv_empty
+import FictionetStack.Groups.sockets_tcp_data_recv_error
 
-/-! # What the lower lookups give for a live connection -/
+/-! # What the lower lookups give for a connection the socket names -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopDataRing Machines.Storage StackEffect.StorageSliceVec
@@ -67,6 +69,16 @@ theorem tcpUnreadRuns_of_front {refB : core.convert.AsRef B (Slice U8)} {mutB : 
     have : first.length = (law.view buffer.storage).length - buffer.start.val := length
     omega
 
+/-- The free octets of a send buffer. -/
+theorem tcpSendRoom_of_wf {refB : core.convert.AsRef B (Slice U8)} {mutB : core.convert.AsMut B (Slice U8)}
+    (law : PoolProofs.Lawful refB mutB) (buffer : ring.Ring B) (wf : RingWf law buffer) :
+    ∃ room, ring.Ring.room refB mutB buffer = ok room ∧
+      room.val = (law.view buffer.storage).length - buffer.len.val := by
+  obtain ⟨room, roomEq, roomVal, _⟩ := Library.ok_of_spec
+    (Usize.sub_spec (x := Slice.len (law.view buffer.storage)) (y := buffer.len)
+      (by rw [Slice.len_val]; exact wf.2.1))
+  exact ⟨room, (TcpEffect.room_lawful law buffer).trans roomEq, by rw [roomVal, Slice.len_val]⟩
+
 /-- The entry names the row's connection. -/
 theorem TcpLiveAt.name_at {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} {row : conn.Conn B G}
@@ -94,7 +106,7 @@ theorem TcpLiveAt.readable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryM
         ⟨slot, row.generation⟩ = ok (first, second) ∧ TcpUnreadRuns (bufLaw laws) row.recv_buffer first second := by
   obtain ⟨first, second, run, runs⟩ := tcpUnreadRuns_of_front (bufLaw laws) row.recv_buffer received
   refine ⟨first, second, (TcpEffect.readable_effect _ _ _ _).mpr (.live (row := row) ?_ ?_), runs⟩
-  · exact (TcpEffect.named_effect _ _ _ _).mpr (.live at_.rowAt ⟨at_.live, rfl, at_.owned⟩)
+  · exact (TcpEffect.named_effect _ _ _ _).mpr (.live at_.rowAt ⟨rfl, at_.owned⟩)
   · rw [TcpEffect.ready_of_eq]
     exact run
 
@@ -103,7 +115,8 @@ its send buffer. -/
 theorem TcpLiveAt.layer_status (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
     {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} {row : conn.Conn B G}
-    (at_ : TcpLiveAt tcp table handle slot entry row) (sends : RingWf (bufLaw laws) row.send_buffer) :
+    (at_ : TcpLiveAt tcp table handle slot entry row) (live : row.incarnation.state ≠ .Closed)
+    (sends : RingWf (bufLaw laws) row.send_buffer) :
     ∃ state here there room closed,
       tcp_state_of row.incarnation.state = ok (some state) ∧
       sockets.tcp.state_of (some state) = ok (tcpSocketState row.incarnation.state) ∧
@@ -116,17 +129,12 @@ theorem TcpLiveAt.layer_status (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
           closed_here := closed, closed_there := row.incarnation.recv.fin
           local_address := here, local_port := row.incarnation.ends.local_port
           remote_address := there, remote_port := row.incarnation.ends.remote_port }) := by
-  have held := sends.2.1
-  obtain ⟨room, roomEq, roomVal, _⟩ := Library.ok_of_spec
-    (Usize.sub_spec (x := Slice.len ((bufLaw laws).view row.send_buffer.storage)) (y := row.send_buffer.len)
-      (by rw [Slice.len_val]; exact held))
-  have free := (TcpEffect.room_lawful (bufLaw laws) row.send_buffer).trans roomEq
+  obtain ⟨room, free, roomVal⟩ := tcpSendRoom_of_wf (bufLaw laws) row.send_buffer sends
   obtain ⟨here, there, ends⟩ : ∃ here there, addresses_of row.incarnation.ends.network = ok (here, there) := by
     cases row.incarnation.ends.network <;>
       simp [TcpEffect.addresses_of_eq, fictionet_core.addresses.Address.v4, fictionet_core.addresses.Address.v6, lift]
   obtain ⟨state, stateOf, socketOf⟩ : ∃ state, tcp_state_of row.incarnation.state = ok (some state) ∧
       sockets.tcp.state_of (some state) = ok (tcpSocketState row.incarnation.state) := by
-    have live := at_.live
     cases at' : row.incarnation.state <;>
       first
       | exact absurd at' live
@@ -134,7 +142,7 @@ theorem TcpLiveAt.layer_status (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
   obtain ⟨closed, closedEq⟩ : ∃ closed : Bool, (match row.incarnation.send.fin with
       | conn.Fin.None => ok true | conn.Fin.Queued => ok false | conn.Fin.Sent _ => ok false : Result Bool) = ok closed := by
     cases row.incarnation.send.fin <;> exact ⟨_, rfl⟩
-  refine ⟨state, here, there, room, !closed, stateOf, socketOf, ends, free, by rw [roomVal, Slice.len_val], ?_⟩
+  refine ⟨state, here, there, room, !closed, stateOf, socketOf, ends, free, roomVal, ?_⟩
   unfold stream.Tcp.status
   rw [at_.rowAt, Std.bind_ok]
   simp only [conn.Conn.matches_name_eq, at_.owned, Std.bind_ok, Bool.not_false, Bool.true_and, decide_true, ↓reduceIte]
@@ -142,29 +150,48 @@ theorem TcpLiveAt.layer_status (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
   simp only [stateOf, ends, free, Std.bind_ok, uncurry_apply_pair]
   cases fin : row.incarnation.send.fin <;> rw [fin] at closedEq <;> cases Library.ok_inj closedEq <;> simp
 
-/-- What native decides when no octet is unread. -/
-theorem TcpLiveAt.recv_empty (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
-    {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
+/-- A CLOSED row has no status in the layer. -/
+theorem TcpLiveAt.layer_status_closed {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} {row : conn.Conn B G}
-    (at_ : TcpLiveAt tcp table handle slot entry row) (sends : RingWf (bufLaw laws) row.send_buffer) :
+    (at_ : TcpLiveAt tcp table handle slot entry row) (gone : row.incarnation.state = .Closed) :
+    stream.Tcp.status tcp.fictionet_layer_tcpmemoryMemoryInst table.host ⟨slot, row.generation⟩ = ok none := by
+  unfold stream.Tcp.status
+  rw [at_.rowAt, Std.bind_ok]
+  simp only [conn.Conn.matches_name_eq, at_.owned, Std.bind_ok, Bool.not_false, Bool.true_and, decide_true, ↓reduceIte]
+  rw [TcpEffect.tcp_status_of_eq]
+  simp only [gone, TcpEffect.tcp_state_of_eq, Std.bind_ok]
+
+/-- The layer finds the row by the entry's name, CLOSED or not. -/
+theorem TcpLiveAt.named {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
+    {entry : sockets.TcpEntry} {row : conn.Conn B G} (at_ : TcpLiveAt tcp table handle slot entry row) :
+    stream.Tcp.named tcp.fictionet_layer_tcpmemoryMemoryInst table.host ⟨slot, row.generation⟩ = ok (some row) :=
+  (TcpEffect.named_effect _ _ _ _).mpr (.live at_.rowAt ⟨rfl, at_.owned⟩)
+
+/-- What native decides when no octet is unread. -/
+theorem TcpLiveAt.recv_empty {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
+    {entry : sockets.TcpEntry} {row : conn.Conn B G} (at_ : TcpLiveAt tcp table handle slot entry row)
+    (none_ : row.recv_buffer.len = 0#usize) :
     ∃ answer, sockets.tcp_data.TcpSockets.recv_empty tcp table ⟨slot, row.generation⟩ = ok answer ∧
       TcpNothingUnread row answer := by
-  obtain ⟨state, _, _, _, _, _, socketOf, _, _, _, status⟩ := at_.layer_status laws sends
-  unfold sockets.tcp_data.TcpSockets.recv_empty
-  simp only [status, socketOf, Std.bind_ok]
-  have live := at_.live
+  have zero : ¬ row.recv_buffer.len > 0#usize := by rw [none_]; exact lt_irrefl _
+  unfold sockets.tcp_data.TcpSockets.recv_empty stream.Tcp.read_refusal stream.read_empty_at
+  simp only [at_.named, Std.bind_ok, zero, ↓reduceIte, TcpEffect.receive_end_eq]
+  unfold TcpEffect.receiveEnd sockets.tcp_data.recv_error
   cases fin : row.incarnation.recv.fin with
-  | true =>
-    cases at' : row.incarnation.state <;>
-      exact ⟨_, by simp [tcpSocketState], .finished (.inl fin)⟩
+  | true => exact ⟨_, by simp [TcpEffect.tcp_error_of_eq], .finished (.inl fin)⟩
   | false =>
     cases at' : row.incarnation.state
-    case Closed => exact absurd at' live
+    case Closed =>
+      refine ⟨_, ?_, .closed (by simp [TcpReceiveEnded, fin, at']) at'⟩
+      rcases row.incarnation.ended with _ | why
+      · simp [TcpEffect.tcp_error_of_eq, tcpEndError]
+      · cases why <;> simp [TcpEffect.tcp_error_of_eq, tcpEndError]
     case Established | FinWait1 | FinWait2 =>
-      exact ⟨_, by simp [tcpSocketState], .more (by simp [TcpReceiveEnded, fin, at']) (by simp [TcpReceiveOpen, at'])⟩
+      exact ⟨_, by simp, .more (by simp [TcpReceiveEnded, fin, at']) (.inl (by simp [TcpReceiveOpen, at']))⟩
+    case CloseWait => exact ⟨_, by simp, .more (by simp [TcpReceiveEnded, fin, at']) (.inr at')⟩
     case Closing | LastAck | TimeWait =>
-      exact ⟨_, by simp [tcpSocketState], .finished (by simp [TcpReceiveEnded, at'])⟩
+      exact ⟨_, by simp [TcpEffect.tcp_error_of_eq], .finished (by simp [TcpReceiveEnded, at'])⟩
     all_goals
-      exact ⟨_, by simp [tcpSocketState], .notOpen (by simp [TcpReceiveEnded, fin, at']) (by simp [TcpReceiveOpen, at'])⟩
+      exact ⟨_, by simp, .notOpen (by simp [TcpReceiveEnded, fin, at']) (by simp [TcpReceiveBefore, at'])⟩
 
 end StackGlue.Poll

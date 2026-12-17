@@ -400,6 +400,8 @@ theorem synRecv_reset_step_plus
     (hearly_len : row'.early.len = 0#usize) (hsacked_len : row'.sacked.len = 0#usize)
     (hdef0 : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hcold' : ColdMaskSound row') (hnow' : row'.now.val ≤ s'.clock.val)
+    (keeps : TcpLayerTopCloseRowEnd.ResetKeeps row row')
+    (queued : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
@@ -425,7 +427,7 @@ theorem synRecv_reset_step_plus
   have hph_ne : phase inc.agreed inc.proto ≠ .start := by rw [hph0]; nofun
   have hrep_ph : Report.refused = resetReport inc.agreed inc.proto := by
     unfold resetReport; rw [hph0]; rfl
-  obtain ⟨⟨hRel', hAt, hOT⟩, cs', hR', rows', nb', due', off⟩ :=
+  obtain ⟨⟨hRel', hAt, hOT⟩, cs', hR', rows', nb', due', off, record⟩ :=
     TcpLayerTopDataArriveRst.arrive_reset_step_with (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
     (x := x) (m := m) (row' := row') (s' := s') (rep := .refused) (crep := .Refused) (now := now) (b := b)
     hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hrst hxt hb hfits hretRoute
@@ -437,6 +439,10 @@ theorem synRecv_reset_step_plus
     (hka_intvl := hka_intvl) (hka_probes := hka_probes) (hflight := hflight)
   have records' := recordsInv_gone hRowsPlus.2 hs'_cnt hs'_other hslot hs'_at
     (by rw [hstate]; exact id) off
+    (fun _ => by
+      rw [TcpLayerTopCloseRowEnd.recordId_same hgen, record]
+      exact TcpLayerTopCloseRowEnd.rowEnd_of_accepted_reset hR hRows hslot hft hcs_nm hmatch0 hrst
+        queued keeps hgen)
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
     ⟨cs', hR', ⟨rows', records'⟩, nb', due'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 

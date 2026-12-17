@@ -108,13 +108,12 @@ theorem retransmit_timeout_abort_wit :
   have closeRun := TcpEffect.close_row_eq asRef asMut asRefRuns asMutRuns
     (TcpLayerRetransmitTimeout.aborted (TcpLayerRetransmitTimeout.advised r1r2AbortRow)
       { r1r2AbortRow.send_buffer with start := 0#usize, len := 0#usize }
-      { r1r2AbortRow.recv_buffer with start := 0#usize, len := 0#usize }
       { r1r2AbortRow.early with len := 0#usize, dropped := 0#u64 }
       { r1r2AbortRow.sacked with len := 0#usize, dropped := 0#u64 })
   exact ⟨_, (TcpLayerRetransmitTimeout.retransmit_timeout_effect asRef asMut asRefRuns asMutRuns
     r1r2AbortRow 6000#u64 _).mpr (.close hcl elapsed r2
       (TcpLayerReturnsToListen.returns_to_listen_eq asRef asMut asRefRuns asMutRuns _) rfl
-      (TcpEffect.ring_clear_eq _ _ _) (TcpEffect.ring_clear_eq _ _ _)
+      (TcpEffect.ring_clear_eq _ _ _)
       (TcpEffect.runs_clear_eq _ _ _) (TcpEffect.runs_clear_eq _ _ _) closeRun)⟩
 
 

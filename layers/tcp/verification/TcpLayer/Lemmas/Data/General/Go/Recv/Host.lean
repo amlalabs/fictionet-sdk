@@ -138,7 +138,7 @@ theorem goStep_slice_recv_tail {mem : memory.Memory M Bf Rn Rw Ow}
             mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u })) ∧
       (rxInWin c arv.segment = false →
-        c' = { c6 with incarnation.ack_owed := true, owes := true }) := by
+        TcpLayerGoReply.AnsweredOutside c arv.segment c6 c') := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   have hle := (hwf.connected hft).next_le_edge
@@ -198,14 +198,15 @@ theorem goStep_slice_recv_tail_untaken {mem : memory.Memory M Bf Rn Rw Ow}
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
-    (hout : rxInWin c arv.segment = false) :
+    (hout : rxInWin c arv.segment = false)
+    (unpaced : TcpLayerGoReply.goReplyPaced c arv.segment = false) :
     c'.owes = true ∧ c'.ack_owed = true := by
   obtain ⟨c5, c6, -, -, -, -, -, htOut⟩ :=
     goStep_slice_recv_tail (Secret := Secret) (cfgOf := cfgOf) (secret := secret)
       (traceNet := traceNet) (tolPpm := tolPpm) hRows hslot hmatch0 env hrecv hseg hdisc hce hrst
       hsyn hack hgo hrun hest hkf1 hrfin hgeometry history hfin hverd hce_back hbytes hdata samp hsamp
-  rw [htOut hout]
-  exact ⟨rfl, rfl⟩
+  have left := htOut hout
+  exact ⟨left.owes (left.raised unpaced), left.raised unpaced⟩
 
 /-- The ESTABLISHED, accepted, pre-FIN slice of `GoStep`, from `GoStep`'s own
 hypotheses on the host: the first half of its conclusion (`RecvOk` of the

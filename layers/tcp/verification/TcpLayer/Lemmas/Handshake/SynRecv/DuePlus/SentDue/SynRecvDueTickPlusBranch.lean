@@ -360,7 +360,7 @@ theorem synRecv_due_tick_plus_branch
         have hresent := resent_by_timer_of_range matched hft (hpre.iss hft) houtstanding
           hpre.diff hrange
         have holdLast : LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId slot row)) :=
-          hRec slot row hslot
+          hRec.records slot row hslot
         have holdRec : RowRecords deviceMtu (runsLaw laws) row inc := holdLast.last inc hlast
         have hest_false : established inc.agreed inc.proto = false :=
           synRecv_established_false matched hsr
@@ -458,6 +458,9 @@ theorem synRecv_due_tick_plus_branch
             (quiet := fun e he => by
               obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
               exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
+            (receiveQuiet := fun e he => by
+              obtain ⟨_, _, rfl⟩ := List.mem_map.mp he
+              exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
             (recordsFit := fun cs' => cs' = records)
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
@@ -496,6 +499,7 @@ theorem synRecv_due_tick_plus_branch
         obtain ⟨kept, _, reads', rows', nb', due', off, rfl⟩ := framed
         have hrec' : RecordsInv deviceMtu laws installed records :=
           recordsInv_of_slotUpdate hRec update hslot off (fun _ => hlastRec1)
+            (fun _ => .of_four (by rw [hstate]; exact hft))
         have atNow : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s0.clock.val evs :=
           TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
         have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
@@ -638,6 +642,7 @@ theorem synRecv_due_tick_plus_branch
             rw [recordId_of_generation hgenEq]
             exact lastRecords_synRecv_calm_tick old hsr hle_now hk hack_s hrow1_tail
               (by split at hpers_s <;> simp [hpers_s]))
+          (fun _ => .of_four (by rw [hstSr]; trivial))
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by

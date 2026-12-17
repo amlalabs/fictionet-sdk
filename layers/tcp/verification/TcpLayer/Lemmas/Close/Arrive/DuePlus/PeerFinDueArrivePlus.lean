@@ -96,77 +96,6 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
-/-- Lift a plain `SelectedTickReceipt` (with `events := none`) into `SelectedTickPlusReceipt`,
-discharging `closed = true` automatically via `recordsInv_out_gone` and asking for `RecordsInv`
-preservation only when `closed = false`. -/
-theorem selectedTickPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : memory.Config}
-    {key : Std.Array U8 32#usize} {guard : conn.Conn Bf Rn → U64 → Prop}
-    (plain : SelectedTickReceipt laws config key cookieKey deviceMtu guard)
-    (keepRecords : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
-      (l es : List (CallsEv Msg)) (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn),
-      TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-      RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
-      SlotSome mem s i r → guard r s.clock →
-      Tcp.tick_row_for_take mem s i s.clock = ok (false, s') →
-      TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock false s' →
-      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) →
-      (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
-      RecordsInv deviceMtu laws s' cs') :
-    SelectedTickPlusReceipt laws config key cookieKey deviceMtu guard := by
-  intro s s' cs l h i r closed rel reads rowsPlus nb due present hg htick
-  obtain ⟨out, es, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
-    plain s s' cs l h i r closed rel reads rowsPlus.1 nb due present hg htick
-  have hrec' : RecordsInv deviceMtu laws s' cs' := by
-    cases closed with
-    | true =>
-      obtain ⟨_, _, _, _, _, _, cur, curSlot, closedIff, _⟩ := id out
-      have hcl : cur.state = .Closed := closedIff.mp rfl
-      exact recordsInv_out_gone rowsPlus.2 present out
-        (fun r' hr' => by rw [slot_row_eq hr' curSlot, hcl]; exact id) off
-    | false =>
-      exact keepRecords s s' cs cs' l es h i r rel rowsPlus present hg htick out kept
-        reads' rows' off
-  exact ⟨out, es, kept, atNow, own, cs', reads', ⟨rows', hrec'⟩, nb', due', off, onTime'⟩
-
-/-- Lift a plain `TickDeferredReceipt` into `TickDeferredPlusReceipt` by supplying `RecordsInv`
-preservation only on non-closing (`closed = false`) deferred-RTO backoff steps. -/
-theorem tickDeferredPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : memory.Config}
-    {key : Std.Array U8 32#usize}
-    (plain : TickDeferredReceipt laws config key cookieKey deviceMtu)
-    (keepUnheld : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
-      (l es : List (CallsEv Msg)) (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn),
-      TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-      RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
-      SlotSome mem s i r → TickDeferredDue r s.clock →
-      Tcp.tick_row_for_take mem s i s.clock = ok (false, s') →
-      TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock false s' →
-      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) →
-      (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
-      RecordsInv deviceMtu laws s' cs')
-    (keepHeldExpiry : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
-      (l es : List (CallsEv Msg)) (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn),
-      TcpTopRel mem laws config key cookieKey deviceMtu s l h →
-      RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
-      SlotSome mem s i r → TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock →
-      Tcp.tick_row_for_take mem s i s.clock = ok (false, s') →
-      TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock false s' →
-      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h →
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) →
-      (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
-      RecordsInv deviceMtu laws s' cs') :
-    TickDeferredPlusReceipt laws config key cookieKey deviceMtu where
-  unheld :=
-  selectedTickPlusReceipt_of_plain plain.unheld keepUnheld
-  heldExpiry := selectedTickPlusReceipt_of_plain plain.heldExpiry keepHeldExpiry
-
 end UnifiedDueTick
 
 section ClosingDuePlus
@@ -328,8 +257,6 @@ theorem peerFin_due_arrive_plus
 
 end PeerFinDuePlus
 
-#print axioms selectedTickPlusReceipt_of_plain
-#print axioms tickDeferredPlusReceipt_of_plain
 #print axioms lastAck_due_tick_plus
 #print axioms peerFin_due_arrive_plus
 end TcpLayerTopCloseArriveDuePlus

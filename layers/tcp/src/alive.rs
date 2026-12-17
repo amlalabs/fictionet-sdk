@@ -37,6 +37,7 @@ use crate::assemble::Run;
 use crate::conn::{Answered, CloseReport, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
 use crate::seq::{FAR, max64, min64, reached};
+use crate::user::CallError;
 
 /// Maximum finite keep-alive or user-timeout interval in milliseconds
 /// (`u64::MAX / 4`), so `now + ms` never saturates to `FAR` while
@@ -404,17 +405,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         false
     }
 
-    /// Closes a timed-out connection, discards its data and queues the report.
+    /// Closes a timed-out connection and queues the report.
     pub(crate) const fn delete_timed_out(&mut self, report: CloseReport) {
         self.reports.close = report;
         self.reports.pending = true;
-        self.discard_and_close();
+        self.incarnation.ended = Some(CallError::ConnectionTimedOut);
+        self.flush_and_close();
     }
 
-    /// Discards the connection's buffered data and closes the row.
-    pub(crate) const fn discard_and_close(&mut self) {
+    /// Flushes the queues and closes the row. The octets received in order
+    /// stay for RECEIVE (`receive_refusal`).
+    pub(crate) const fn flush_and_close(&mut self) {
         self.send_buffer.clear();
-        self.recv_buffer.clear();
         self.early.clear();
         self.sacked.clear();
         self.close_row();

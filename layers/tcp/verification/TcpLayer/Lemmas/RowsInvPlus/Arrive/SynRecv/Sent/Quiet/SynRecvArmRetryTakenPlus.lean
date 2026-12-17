@@ -144,7 +144,8 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       show entries (inc'.carried ++ (inc'.own ++ [.entry (.negativeAdvice t)])) =
         entries (inc'.carried ++ inc'.own) ++ [.negativeAdvice t]
       rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
-    have hRec' := recordsInv_step (cs' := cs') (s' :=
+    have hRec' := recordsInv_step (cs' := cs')
+      (ends := fun _ => .of_four (by change HasFourTuple row.state; exact hft)) (s' :=
         { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := row'.reports.pending || s2.reports_owed, advice_owed := true })
       hRowsPlus.2 (F.back_count _) (F.back_other _)
@@ -194,7 +195,8 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       · split
         · omega
         · exact old
-    have hRec' := recordsInv_step (cs' := cs') (s' := { ({ s2 with rows := back2 (some row') } :
+    have hRec' := recordsInv_step (cs' := cs')
+      (ends := fun _ => .of_four (by change HasFourTuple row.state; exact hft)) (s' := { ({ s2 with rows := back2 (some row') } :
         Tcp M Bf Rn Rw Ow) with reports_owed := row'.reports.pending || s2.reports_owed })
       hRowsPlus.2 (F.back_count _) (F.back_other _)
       (fun n hn => by rw [hcs' n]; exact ite_eq_right hn) hslot (F.back_at _)

@@ -59,11 +59,11 @@ fn datagrams(from: IpAddr, to: IpAddr, port: u16) -> [Vec<u8>; 2] {
 
 fn ours(from: IpAddr, to: IpAddr, port: u16) -> Result<Reads, String> {
     let run = || -> Result<Reads, Error> {
-        let (mut net, mut wire, now_ms) = network(to)?;
+        let (mut net, mut wire, now_ms) = network(GUEST_MAC, to)?;
         let socket = net.bind_udp(port)?;
         wire.rx.extend(datagrams(from, to, port));
         net.poll(Moment::from_millis(now_ms), &mut wire);
-        let mut udp = net.udp(&socket);
+        let mut udp = net.udp_mut(&socket);
         let first = match udp.recv_from(&mut [0; SHORT]) {
             Ok((n, _)) => n as u64,
             Err(Error::Truncated) => 0,

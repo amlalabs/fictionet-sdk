@@ -32,8 +32,8 @@ theorem UdpEndsRead.sent_at_written_item {accepted : List PublicUdpOrdinalEntry}
     have sameFinish : finish = .written request wire := Option.some.inj (readFinish.symm.trans finishAt)
     subst finish
     cases shown with
-    | sent destination source ends encodes =>
-      exact ⟨id, entry, outcomeAt, acceptedAt, .sent destination source ends encodes⟩
+    | sent destination source permitted acquiring ends encodes =>
+      exact ⟨id, entry, outcomeAt, acceptedAt, .sent destination source permitted acquiring ends encodes⟩
 
 
 /-- Read the accepted ordinal of a unit in an appended turn at its index in

@@ -45,6 +45,38 @@ theorem PublicCall.deviceOrder {before after : p.State} (call : PublicCall p bef
     exact ⟨[], [], rfl, by rw [same]; exact .done _⟩
   | _ => exact ⟨[], [], rfl, .done _⟩
 
+private abbrev rowPlain (row : PublicStepRow p.recording) : PublicStepRow p := ⟨row.step, row.before.plain, row.after.plain⟩
+
+private theorem rows_plain {rows : List (PublicStepRow p.recording)} {m next : PublicModel p.recording}
+    {seen : List (PublicObservation p.recording)} (made : PublicStepRows p.recording rows m seen next) :
+    PublicStepRows p (rows.map rowPlain) m.plain (seen.map PublicObservation.plain) next.plain := by
+  induction made with
+  | @done m _ _ follows => exact .done (PublicModel.Follows.plain (start := m.plain) follows)
+  | @step row _ m _ _ _ _ follows made stands _ ih =>
+    rw [List.map_append, List.map_append]
+    refine .step (row := rowPlain row) (PublicModel.Follows.plain (start := m.plain) follows)
+      (PublicModel.Follows.plain (start := row.before.plain) made) (fun turn calls is_ => ?_) ih
+    obtain ⟨⟨⟨dev, entries⟩, start⟩, ⟨dev', entries'⟩, finish⟩ := stands turn calls is_
+    exact ⟨⟨dev, PublicReached.plain (p := p) (state := ⟨turn.iface, dev, turn.sockets⟩) (entries := entries) start⟩,
+      dev', PublicReached.plain (p := p) (state := ⟨turn.nextIface, dev', turn.nextSockets⟩) (entries := entries') finish⟩
+
+/-- What the steps did on the recording device they did on the device itself. -/
+private theorem steps_plain {rows : List (PublicStepRow p.recording)} {m : PublicModel p}
+    {next : PublicModel p.recording} {seen : List (PublicObservation p.recording)}
+    (made : PublicStepsMade p.recording rows m.recording seen next) :
+    PublicStepsMade p (rows.map rowPlain) m (seen.map PublicObservation.plain) next.plain := by
+  have same : (rows.map rowPlain).map (·.step) = rows.map (·.step) := by rw [List.map_map]; rfl
+  obtain ⟨place, sent, order, all⟩ := made.ends.sent
+  refine ⟨by rw [same]; exact made.ran, rows_plain made.models, by rw [same]; exact made.ends.units, made.ends.ended,
+    made.ends.accepted, place, fun {k id wire} here => ?_, order, ?_⟩
+  · obtain ⟨row, read, step, ended, accepted, units⟩ := sent here
+    refine ⟨rowPlain row, by rw [List.getElem?_map, read]; rfl, step, ended, accepted, ?_⟩
+    rw [← List.map_take, List.map_map]; exact units
+  · intro index row turn calls read is_ unit given
+    rw [List.getElem?_map] at read
+    obtain ⟨row', read', rfl⟩ := Option.map_eq_some_iff.mp read
+    exact all read' is_ unit given
+
 open PublicObservation in
 private theorem valid_plain {before after : p.State} {one two : List (PublicDeviceEntry p.D)}
     {call : PublicCall p before after}
@@ -56,7 +88,9 @@ private theorem valid_plain {before after : p.State} {one two : List (PublicDevi
     call.Valid p m next.plain (seen.map PublicObservation.plain) where
   follows := valid.follows.plain
   device := same ▸ device
-  ipSteps := valid.ipSteps.imp fun _ made => ⟨polls _ made.1, made.2⟩
+  ipSteps := by
+    obtain ⟨rows, listed, made⟩ := valid.ipSteps
+    exact ⟨rows.map rowPlain, by rw [List.map_map]; exact polls _ listed, steps_plain made⟩
   frames := by rw [plain_links, plain_deviceLinkFrames]; exact valid.frames
   bypass := by
     intro op here

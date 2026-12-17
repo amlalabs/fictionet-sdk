@@ -412,7 +412,7 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
       · rw [tsAfter_off w seg.stamps hs]
         exact .kept (Or.inr hs)
       · exact .noted rfl hs (note_timestamp_eq iR iM eR eM w seg hs hposw)
-    have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside true (tsAfter w seg.stamps))
+    have owes : TcpEffect.GoOwes iR iM eR eM (TcpEffect.answerOutside true L (tsAfter w seg.stamps))
         (owedAfter (tsAfter w seg.stamps) u) := by
       show TcpEffect.GoOwes iR iM eR eM (tsAfter w seg.stamps)
         (if TcpEffect.moreOwed (tsAfter w seg.stamps) u then { tsAfter w seg.stamps with owes := true }

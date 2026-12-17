@@ -379,10 +379,16 @@ private theorem public_bind_valid {p : PublicProfile} {before : p.State} {model 
     (terminal : ∀ {past}, UdpEndsRead model.accepted model.ended past →
       UdpEndsRead accepted model.ended (past ++ items.map PublicUdpHistoryItem.layerEvent)) :
     call.Steps model := by
+  have grows : model.accepted.map (·.accepted) <+: accepted.map (·.accepted) := by
+    obtain ⟨_, _, _, was⟩ := reached.udp.aligned
+    obtain ⟨_, _, _, is_⟩ := udp.aligned
+    have now : accepted.map (·.accepted) = history.log.sends := is_.sends
+    rw [was.sends, now, logEq, PublicUdpLog.sends_append]
+    exact List.prefix_append ..
   obtain ⟨linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, deviceFrames, noDevice, read, over⟩ :=
     udpRan_seen_others (p := p) run items
   refine ⟨{ model with udp := history, accepted := accepted }, udpRanSeen run items,
-    ⟨?_, noDevice ▸ deviceCall, ⟨[], ipCall, .none _⟩, ?_, ?_, ?_, ?_⟩,
+    .stepless ?_ (noDevice ▸ deviceCall) ipCall rfl rfl rfl grows ?_ ?_ ?_ ?_,
     ⟨{ reached.lower with }, reached.tcp, udp, ?_, reached.synced⟩⟩
   · obtain ⟨udpSteps, udps⟩ := udpRan_seen_udp (p := p) run items
     constructor <;> simp only [linkSteps, links, ipSteps, ips, tcpSteps, tcps, ends, udpSteps, udps, List.append_nil,

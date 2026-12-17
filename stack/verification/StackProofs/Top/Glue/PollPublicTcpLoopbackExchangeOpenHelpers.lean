@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSetup
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostSet
@@ -353,13 +354,11 @@ theorem loopback_recv_slice_pre_established
   have hRd : tcpRows.row ts.host.rows at_ = ok (some row) := by
     rw [hRows, loopback_row_at]; rcases hSlot with rfl | rfl <;> rfl
   have hReady : fictionet_layer_tcp.stream.Tcp.row_ready vecTcpMemory ts.host at_ = ok false := by
-    unfold fictionet_layer_tcp.stream.Tcp.row_ready
-    rw [hRd, Std.bind_ok]; dsimp only
-    rw [hRxRow, ite_eq_right (by decide)]
+    rw [tcp_row_ready_eq hRd, hRxRow]; rfl
   have hMay : fictionet_layer_tcp.stream.Tcp.row_may_recv vecTcpMemory ts.host at_ = ok false := by
     unfold fictionet_layer_tcp.stream.Tcp.row_may_recv
     rw [hRd, Std.bind_ok]; dsimp only
-    rcases hStateRow with hSt | hSt <;> rw [hSt] <;> simp [Std.bind_ok, hRxRow]
+    rcases hStateRow with hSt | hSt <;> rw [hSt] <;> simp [hRxRow]
   have hMut : tcpRows.row_mut ts.host.rows at_ =
       ok (some row, fun x => alloc.vec.Vec.mk ((loopbackTwoTcpRows r0 r1).slice.set_opt at_ x)) := by
     rw [hRows, loopback_row_mut]; rcases hSlot with rfl | rfl <;> rfl
@@ -372,35 +371,20 @@ theorem loopback_recv_slice_pre_established
     rw [hMut, Std.bind_ok, Std.uncurry_apply_pair]; dsimp only
     have hIsEmp : ∃ be, core.slice.Slice.is_empty buf = ok be := ⟨_, rfl⟩
     obtain ⟨be, hbe⟩ := hIsEmp
-    rcases hStateRow with hSt | hSt
-    · rw [hSt]; dsimp only
-      rw [Std.bind_ok, Std.uncurry_apply_pair, ite_eq_right (by simp [hOrphRow]), hbe, Std.bind_ok,
-        ite_eq_right (by simp [hRxRow]), ite_eq_right (by simp [hRxRow])]
-      unfold fictionet_layer_tcp.stream.read_empty_at
-      dsimp only
-      rw [Std.bind_ok, Std.uncurry_apply_pair, ite_eq_right (by simp [hFinRow]), Std.bind_ok,
-        ite_eq_right (by decide), Std.bind_ok]
-      dsimp only
-      have hSameRow : { row with incarnation := { row.incarnation with state := .Listen } } = row := by
-        rw [← hSt]
-      rw [hSameRow, hRestore]
-    · rw [hSt]; dsimp only
-      rw [Std.bind_ok, Std.uncurry_apply_pair, ite_eq_right (by simp [hOrphRow]), hbe, Std.bind_ok,
-        ite_eq_right (by simp [hRxRow]), ite_eq_right (by simp [hRxRow])]
-      unfold fictionet_layer_tcp.stream.read_empty_at
-      dsimp only
-      rw [Std.bind_ok, Std.uncurry_apply_pair, ite_eq_right (by simp [hFinRow]), Std.bind_ok,
-        ite_eq_right (by decide), Std.bind_ok]
-      dsimp only
-      have hSameRow : { row with incarnation := { row.incarnation with state := .SynSent } } = row := by
-        rw [← hSt]
-      rw [hSameRow, hRestore]
+    rw [ite_eq_right (by simp [hOrphRow]), hbe, Std.bind_ok, ite_eq_right (by simp [hRxRow]),
+      ite_eq_right (by simp [hRxRow]),
+      tcp_read_empty_before_open (hStateRow.elim .inl fun h => .inr (.inl h)) hFinRow, Std.bind_ok]
+    dsimp only
+    rw [hRestore]
   have hMem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
   unfold sockets.tcp_data.TcpSockets.recv_slice
   rw [hRowOf, Std.bind_ok]; dsimp only
   rw [hMem, hReady, Std.bind_ok, ite_eq_right (by decide), hMay, Std.bind_ok, ite_eq_right (by decide)]
   unfold sockets.tcp_data.TcpSockets.recv_none sockets.tcp_data.TcpSockets.read_into
   rw [hMem, hReadAt, Std.bind_ok, Std.uncurry_apply_pair]
+  dsimp only
+  unfold sockets.tcp_data.recv_error
+  simp only [Std.bind_ok]
   rfl
 
 #print axioms loopback_native_tcp_new_cookie_sent_at

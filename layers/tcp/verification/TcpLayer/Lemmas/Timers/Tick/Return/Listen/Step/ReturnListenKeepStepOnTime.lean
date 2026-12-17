@@ -539,7 +539,8 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ := by
     rw [toHostLog_append, hhost, awaitsAt_append_conns nm nm _ _ hxopen]
     exact haw_l
-  have hmR := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI hst hop rs cm
+  have hmR := TcpLayerTopTimersTickReturnListenLog.listenRow_r1_match hmI hst hop
+    rs cm
     hnames' hawait' (tcpLocalConfigOf config.receive_bytes deviceMtu) key net rfl hv0 hloc
   have hlastN : (csEnd cs nm pre endedRecord [listenAfter inc] nm).getLast? =
       some (listenAfter inc) := by

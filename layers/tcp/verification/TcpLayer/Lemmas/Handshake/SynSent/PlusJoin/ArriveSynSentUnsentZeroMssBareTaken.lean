@@ -204,7 +204,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := ce)
       baseRel reads rows notBefore due slot state maxIss
       quietAtClock noAck noRst synSet hRed
-      (fun due inc hl => (((baseRecords at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
+      (fun due inc hl => (((baseRecords.records at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
         maxIss due).2.2.2.1)
       (by
         rw [nativeAt, baseRel.clock_inv.clock_eq]

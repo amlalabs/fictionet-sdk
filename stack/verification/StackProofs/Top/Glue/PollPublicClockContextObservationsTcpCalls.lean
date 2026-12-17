@@ -321,7 +321,9 @@ theorem tcp_recv_slice_kept {ts after : TcpSocks} {handle : sockets.TcpHandle} {
       obtain ⟨_, owes⟩ := p
       simp only [uncurry_apply_pair, sockets.tcp.TcpSockets.mark_input, Std.bind_ok] at run
       split at run <;> (cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact .same rfl rfl)
-    | Err te => cases te <;> (cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact .same rfl rfl)
+    | Err =>
+      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+      cases (Prod.mk.inj (Library.ok_pair_inj run).2).1; exact .same rfl rfl
   unfold sockets.tcp_data.TcpSockets.recv_slice at run
   obtain ⟨found, row, run⟩ := Library.bind_ok_inv run
   cases found with

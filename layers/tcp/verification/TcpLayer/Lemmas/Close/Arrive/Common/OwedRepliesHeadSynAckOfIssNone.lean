@@ -399,6 +399,7 @@ theorem TwPreserved.trans {r0 r1 r2 : conn.Conn B E} {now1 : U64}
     cold_limited := h2.cold_limited.trans h1.cold_limited,
     next_rtt_config := h2.next_rtt_config.trans h1.next_rtt_config,
     orphaned := h2.orphaned.trans h1.orphaned
+    ended := h2.ended.trans h1.ended
     listener_port := h2.listener_port.trans h1.listener_port
     flight := h2.flight.trans h1.flight }
 

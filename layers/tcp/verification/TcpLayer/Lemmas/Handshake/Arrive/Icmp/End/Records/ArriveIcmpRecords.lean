@@ -638,7 +638,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                               rw [show after.reports.pending = true from congrArg conn.Reports.pending added]
                               exact ⟨fun _ => nonempty, fun _ => rfl⟩
                         have sendMax : row.send.max.val ≤ row.send.iss.val + 1 :=
-                          ((hrec at_ row hslot).last inc last).2.1.synrecv_max received
+                          ((hrec.records at_ row hslot).last inc last).2.1.synrecv_max received
                         have entryTime := inc_entries_time_le reads matched.in_names
                           (List.mem_of_getLast? last) clockedRel.clock_inv.host_time_le
                         obtain ⟨pair, hard, notTooBig, flight, mtu⟩ :=

@@ -1,0 +1,111 @@
+//! The pointers a C call passes, checked once at the start of the call:
+//! a null one the call needs is refused with `FNET_ERR_NULL` before
+//! anything changes.
+
+use crate::error::Code;
+
+/// The value at `p`, copied.
+///
+/// # Safety
+///
+/// `p` is null or valid for reads of a `T`.
+pub const unsafe fn value<T: Copy>(p: *const T) -> Result<T, Code> {
+    if p.is_null() {
+        return Err(Code::Null);
+    }
+    // SAFETY: not null, and by the contract valid for reads.
+    Ok(unsafe { p.read() })
+}
+
+/// The value at `p`, copied, or `None` for null.
+///
+/// # Safety
+///
+/// As [`value`].
+pub const unsafe fn optional<T: Copy>(p: *const T) -> Option<T> {
+    if p.is_null() {
+        return None;
+    }
+    // SAFETY: not null, and by the contract valid for reads.
+    Some(unsafe { p.read() })
+}
+
+/// The `n` values at `p`; null is the empty slice when `n` is zero.
+///
+/// # Safety
+///
+/// `p` is null or valid for reads of `n` values of `T`, which nothing
+/// writes during the call.
+pub const unsafe fn slice<'a, T>(p: *const T, n: usize) -> Result<&'a [T], Code> {
+    if p.is_null() {
+        return if n == 0 { Ok(&[]) } else { Err(Code::Null) };
+    }
+    // SAFETY: not null, and by the contract valid for reads of `n` values
+    // that nothing writes while the slice lives (this call).
+    Ok(unsafe { core::slice::from_raw_parts(p, n) })
+}
+
+/// The `len` octets at `p`, to write; null is the empty slice when `len`
+/// is zero.
+///
+/// # Safety
+///
+/// `p` is null or valid for writes of `len` octets, which nothing else
+/// reads or writes during the call.
+pub const unsafe fn bytes_mut<'a>(p: *mut u8, len: usize) -> Result<&'a mut [u8], Code> {
+    if p.is_null() {
+        return if len == 0 {
+            Ok(&mut [])
+        } else {
+            Err(Code::Null)
+        };
+    }
+    // SAFETY: not null, and by the contract valid for writes of `len`
+    // octets, exclusive for this call. Writing to them makes them
+    // initialized before any read.
+    unsafe {
+        p.write_bytes(0, len);
+        Ok(core::slice::from_raw_parts_mut(p, len))
+    }
+}
+
+/// Where a call writes a result: checked not null when the call starts.
+pub struct Put<T>(*mut T);
+
+impl<T> Put<T> {
+    /// The place `p`.
+    ///
+    /// # Safety
+    ///
+    /// `p` is null or valid for writes of a `T` until the call returns.
+    pub const unsafe fn new(p: *mut T) -> Result<Self, Code> {
+        if p.is_null() {
+            Err(Code::Null)
+        } else {
+            Ok(Self(p))
+        }
+    }
+
+    /// The place `p`, or `None` for null: a result the caller may skip.
+    ///
+    /// # Safety
+    ///
+    /// As [`Self::new`].
+    pub const unsafe fn optional(p: *mut T) -> Option<Self> {
+        if p.is_null() { None } else { Some(Self(p)) }
+    }
+
+    /// Writes `v` there.
+    pub const fn put(&self, v: T) {
+        // SAFETY: not null (checked when made), and valid for writes until
+        // the call returns by `new`'s contract.
+        unsafe { self.0.write(v) }
+    }
+}
+
+/// Writes `v` to `place` if the caller gave one.
+pub fn put_optional<T>(place: Option<&Put<T>>, v: T) {
+    if let Some(p) = place {
+        p.put(v);
+    }
+}

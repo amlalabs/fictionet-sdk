@@ -34,6 +34,16 @@ pub enum TcpError {
     InvalidRemote,
     /// "error: insufficient resources" (sections 3.10.1, 3.10.2, 3.10.3).
     InsufficientResources,
+    /// A RECEIVE on a connection the peer reset, once every octet received
+    /// in order was read (section 3.10.7.4).
+    ConnectionReset,
+    /// The same, where a reset or a hard ICMP error ended the connection
+    /// before its handshake finished (section 3.10.7.4).
+    ConnectionRefused,
+    /// The same, where a timeout ended the connection: the user timeout
+    /// (section 3.10.8), R2 (section 3.8.3) or unanswered keep-alives
+    /// (section 3.8.4).
+    ConnectionTimedOut,
     /// A local port already in use. The TCP layer never answers it: several
     /// passive OPENs may listen on one local port (RFC 793 section 2.7).
     PortInUse,

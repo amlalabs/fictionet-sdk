@@ -18,6 +18,10 @@ local notation "MB0" => (6000#usize)
 local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv x)) l
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
+private abbrev bRef := vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
+private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
+private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
+private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- Configuration, sockets and TCP host metadata preserved by a loopback echo poll. -/
 structure LoopbackTcpEchoPollReadback
@@ -44,11 +48,12 @@ structure LoopbackTcpEchoPollReadback
   hostPrepared : socketsAfter.tcp.host.prepared = .Nothing
   tcpSet : socketsAfter.tcp.set = ss.tcp.set
 
-/-- Complete result of queueing the six octets and running the first real public poll. -/
+/-- Complete result of queueing the six octets and running the public poll that sends them, with the
+window that the segment advertises. -/
 structure LoopbackTcpEchoFirstPoll
     (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (clientPort serverPort : U16) (clientSeq serverSeq : U64) where
+    (clientPort serverPort : U16) (clientSeq serverSeq : U64) (window : U16 := 8192#u16) where
   clientLookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize)
   queued : AppVecSockets
   tx : ring.Ring (alloc.vec.Vec U8)
@@ -114,7 +119,7 @@ structure LoopbackTcpEchoFirstPoll
   options : datagram.header.options = []
   payload : datagram.payload = TcpProtoSpec.WireRoundTrip.encode
     (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-    (TcpSegmentRfc.segOf (loopbackEchoDataOutgoing clientPort serverPort pos ack) [] loopbackEchoPayload.val)
+    (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow clientPort serverPort pos ack window) [] loopbackEchoPayload.val)
 
 private theorem quiet_row (host : AppVecTcpHost) (row : LoopbackTcpRow) (slot : Usize)
     (lookup : host.rows.slice.val[slot.val]? = some row) (clock : host.clock = 0#u64)
@@ -134,14 +139,25 @@ private theorem quiet_spare (host : AppVecTcpHost) (server client : LoopbackTcpR
     have lookup : host.rows.slice.val[(2#usize).val]? = some spare := by rw [rows]; rfl
     exact quiet_row host spare 2#usize lookup clock (quiet spare rfl).1 (quiet spare rfl).2
 
-/-- Queue exactly six application bytes, then run the real public poll with an
-empty receive device. Both table sizes emit one 46-byte frame with exact TCP
+/-- Queue exactly six application bytes on a client whose planner gives them all, then run the real
+public poll with an empty receive device. Both table sizes emit one 46-byte frame with exact TCP
 payload and leave the reached TCP host quiet at the same poll time. -/
-theorem bare_ip_loopback_tcp_echo_first_poll
+theorem bare_ip_loopback_tcp_echo_send_poll
     (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (clientPort serverPort : U16) (clientSeq serverSeq : U64)
-    (fields : LoopbackTcpEchoInitialFields client clientPort serverPort clientSeq serverSeq)
+    (window : U16) (fields : LoopbackTcpEchoSendFields client clientPort serverPort clientSeq serverSeq window)
+    (planned : ∀ tx : ring.Ring (alloc.vec.Vec U8), tx.len = 6#usize →
+      output.Conn.plan bRef bMut eRef eMut { client with owes := true, send_buffer := tx } =
+        ok (.Segment { seq := clientSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }))
+    (fresh : (client.incarnation.cold_mask &&& TcpEffect.sentColdPayloadMask) ≠ 0#u8 →
+      (client.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 ∧
+      (client.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8 ∧
+      client.incarnation.congestion.cwnd ≥ 1460#u64)
+    (build : ∀ tx : ring.Ring (alloc.vec.Vec U8),
+      let plan : output.Plan := { seq := clientSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
+      output.Conn.build bRef bMut eRef eMut { client with owes := true, send_buffer := tx } plan =
+        ok (some { plan := plan, header := 20#usize, window := window }))
     (quiet : BareIpLoopbackStackQuiet ifc.stack) (now : ifc.now = loopbackZeroInstant)
     (unchanged : ifc.changed = false) (synced : ss.config_gen = ifc.stack.config_gen)
     (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
@@ -159,7 +175,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (rto : 0#u64 < rtoMs client)
     (serverWake : 0#u64 < server.incarnation.timers.wake) (serverOwes : server.owes = false)
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
-    Nonempty (LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq) := by
+    Nonempty (LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq window) := by
   have sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val := by
     rw [fields.sent.sendUna]
     exact fields.sent.seqBound
@@ -173,7 +189,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
   let plan : output.Plan := { seq := clientSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   let hostPrep : AppVecTcpHost := { hostQ with
     prepared := .Row 1#usize
-    built := { plan := plan, header := 20#usize, window := 8192#u16 } }
+    built := { plan := plan, header := 20#usize, window := window } }
   have quietServerQ : Tcp.offer vecTcpMemory hostQ 0#usize 0#u64 = ok (none, hostQ) := by
     apply quiet_row hostQ server 0#usize ?_ clock serverWake serverOwes
     cases extra <;> rfl
@@ -182,12 +198,10 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     loopback_echo_choose_client hostQ hostPrep server clientQ extra rfl owed deferred turn quietServerQ
       (quiet_spare hostQ server clientQ extra rfl clock spareQuiet) 26#usize select
   have lookupQ : hostQ.rows.slice.val[(1#usize).val]? = some clientQ := by cases extra <;> rfl
-  have build := loopback_echo_six_bytes_build_fast (sendSeq := clientSeq) fields.recvCap fields.recvLen
-    fields.sent.recvEdge fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm tx
   obtain ⟨endSeq, sent, pos, ack, prep, posWire, ackWire, endVal, sentNext, sentMax, sentUna, sentState,
       sentFlight, sentRing, sentAckOwed, _, sentAck, sentPersist, sentRetrans, sentOwes, sentWake, preserved, nativeEmit⟩ :=
-    loopback_echo_initial_data_host_readback hostQ client 1#usize 2#usize clientPort serverPort
-      clientSeq serverSeq 8192#u16 fields tx txOrigin txLen txCap txWf txBytes build clock
+    loopback_echo_data_host_readback hostQ client 1#usize 2#usize clientPort serverPort
+      clientSeq serverSeq window fields tx txOrigin txLen txCap txWf txBytes (planned tx txLen) fresh (build tx) clock
       (StackDifftest.usize_add_eq 1#usize 1#usize 2#usize rfl) lookupQ choose
   have awake : 0#u64 < sent.incarnation.timers.wake := sentWake timeWait idle (by
     rw [fields.wake]; change 0 < seq.FAR.val; rw [seq.FAR_val]; decide) rto
@@ -211,7 +225,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     | some spare => rfl
   let segBytes := TcpProtoSpec.WireRoundTrip.encode
     (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
-    (TcpSegmentRfc.segOf (loopbackEchoDataOutgoing clientPort serverPort pos ack) [] loopbackEchoPayload.val)
+    (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow clientPort serverPort pos ack window) [] loopbackEchoPayload.val)
   have emit (out : Slice U8) (outLen : out.length = (26#usize).val) : ∃ out' : Slice U8,
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
         ok (hostAfter, out') ∧ out'.length = (26#usize).val ∧ TcpSegmentRfc.tb out'.val = segBytes := by
@@ -313,6 +327,40 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     options := options
     payload := payload }⟩
 
+/-- Queue exactly six application bytes, then run the real public poll with an
+empty receive device. Both table sizes emit one 46-byte frame with exact TCP
+payload and leave the reached TCP host quiet at the same poll time. -/
+theorem bare_ip_loopback_tcp_echo_first_poll
+    (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (hClient : sockets.TcpHandle)
+    (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
+    (clientPort serverPort : U16) (clientSeq serverSeq : U64)
+    (fields : LoopbackTcpEchoInitialFields client clientPort serverPort clientSeq serverSeq)
+    (quiet : BareIpLoopbackStackQuiet ifc.stack) (now : ifc.now = loopbackZeroInstant)
+    (unchanged : ifc.changed = false) (synced : ss.config_gen = ifc.stack.config_gen)
+    (udpErr : ss.udp.udp.send_error = none) (udpCount : ss.udp.count = 0#usize)
+    (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
+    (rows : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
+    (lookup : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory ss.tcp hClient = ok (.Ok 1#usize))
+    (owed : ss.tcp.host.owed_len = 0#usize) (deferred : ss.tcp.host.deferred_mask = 0#u8)
+    (reports : ss.tcp.host.reports_owed = false) (clock : ss.tcp.host.clock = 0#u64)
+    (turn : ss.tcp.host.turn = loopbackEchoClientTurn extra) (mtu : ss.tcp.host.device_mtu = 1500#u32)
+    (origin : client.send_buffer.start = 0#usize) (empty : client.send_buffer.len = 0#usize)
+    (capacity : client.send_buffer.storage.val.length = 8192)
+    (issEarlier : client.incarnation.send.iss.val < clientSeq.val)
+    (timeWait : 0#u64 < client.incarnation.timers.time_wait)
+    (idle : 0#u64 < client.incarnation.timers.idle)
+    (rto : 0#u64 < rtoMs client)
+    (serverWake : 0#u64 < server.incarnation.timers.wake) (serverOwes : server.owes = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    Nonempty (LoopbackTcpEchoFirstPoll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq) :=
+  bare_ip_loopback_tcp_echo_send_poll ifc ss hClient server client extra clientPort serverPort clientSeq serverSeq
+    8192#u16 fields.toLoopbackTcpEchoSendFields fields.planned (fun _ => ⟨fields.initial, fields.txWarm, fields.cwnd⟩)
+    (loopback_echo_six_bytes_build_fast (sendSeq := clientSeq) fields.recvCap fields.recvLen fields.sent.recvEdge
+      fields.sent.recvNextEq fields.sent.receiveShift fields.stampsOff fields.txWarm) quiet now
+    unchanged synced udpErr udpCount pending room rows lookup owed deferred reports clock turn mtu origin empty capacity
+    issEarlier timeWait idle rto serverWake serverOwes spareQuiet
+
+#print axioms bare_ip_loopback_tcp_echo_send_poll
 #print axioms bare_ip_loopback_tcp_echo_first_poll
 
 end StackGlue.Poll

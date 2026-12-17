@@ -100,6 +100,7 @@ def conn.Incarnation.EMPTY : Result conn.Incarnation := do
       outstanding_since := 0#u64,
       keep_alive_at := seq.FAR,
       user_timeout_at := seq.FAR,
+      ended := none,
       soft_error := none,
       retrans := conn.RetransLimits.DEFAULT,
       karn := conn.KarnRtt.OFF,

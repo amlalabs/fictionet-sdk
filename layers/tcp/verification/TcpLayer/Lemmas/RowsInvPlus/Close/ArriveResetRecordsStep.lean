@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
@@ -116,8 +117,6 @@ Lifts the Phase 3 close-arrival transitions onto the `RowRecords` / `LastRecords
 
 2. **TIME-WAIT leave / reset & due expiry** (`TcpLayerTopCloseArriveTwLeaves`, `TwResetRel`,
    `TcpLayerTopCloseArriveDue`):
-   * `lastRecords_tw_reset`, `recordsInv_tw_reset`: `TwResetRel` leaves the slot `Closed`,
-     closing `RecordsInv` via `recordsInv_gone`.
    * `time_wait_arrival_tick_records`: unconditional `RecordsStep` across the due TIME-WAIT
      arrival clock step and `tick_row_for_take` close.
    * `arrive_time_wait_due_records`, `arrive_time_wait_due_plus`: end-to-end
@@ -128,10 +127,9 @@ Lifts the Phase 3 close-arrival transitions onto the `RowRecords` / `LastRecords
 
 3. **CLOSING / LAST-ACK removal** (`Closing -> TimeWait`, `LastAck -> Closed`,
    `Closing`/`LastAck` reset -> `Closed`):
-   * `lastRecords_lastAck_closed`, `recordsInv_lastAck_closed`, `lastAck_close_recordsStep`:
-     `LAST-ACK -> CLOSED` on the ACK of our FIN via `recordsInv_gone`.
-   * `recordsInv_arrive_reset`, `arrive_reset_recordsStep`, `recordsInv_closing_due_closed`:
-     `CLOSING` / `LAST-ACK` reset or due-tick close -> `CLOSED` via `recordsInv_gone`.
+   * `closed_recordsStep`: a step that leaves the row CLOSED with its clause, among them
+     `LAST-ACK -> CLOSED` on the ACK of our FIN.
+   * `arrive_reset_recordsStep`: the accepted reset.
    * `rowPathCong_closing_to_timeWait`,
      `rowSackCong_closing_to_timeWait`, `rowReads_closing_to_timeWait`: carry the row records
      across `CLOSING -> TIME-WAIT` (`TwEntered`) on the ACK of our FIN.
@@ -151,14 +149,14 @@ theorem twRowFacts_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     have connWf := (hRows.slot_wf i row hact.1).connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, hlast, _, _⟩ := connWf h4t
-    exact ((hRec i row hact.1).last inc hlast).2.1.tw_probes_zero htw
+    exact ((hRec.records i row hact.1).last inc hlast).2.1.tw_probes_zero htw
   ecn_off_quiet := fun i row _ hsel htw hoff => by
     obtain ⟨_, _, _, _, _, _, hact⟩ := hsel.active
     have h4t : HasFourTuple row.state := four_of_timeWait htw
     have connWf := (hRows.slot_wf i row hact.1).connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       inc, hlast, _, _⟩ := connWf h4t
-    exact ((hRec i row hact.1).last inc hlast).2.1.ecn_off_quiet h4t hoff
+    exact ((hRec.records i row hact.1).last inc hlast).2.1.ecn_off_quiet h4t hoff
 
 /-- The `time_wait_stay` field of `CloseArrivalInputs` from `RowsInv` and `RecordsInv`. -/
 theorem time_wait_stay_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -657,59 +655,9 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
-/-- `RecordsInv` preserved across `LAST-ACK -> CLOSED` (`LastAckCloseRel`) via `recordsInv_gone`. -/
-theorem recordsInv_lastAck_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
-    {i : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
-    (hold : RecordsInv deviceMtu laws s cs)
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (other : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hslot : SlotSome mem s i row)
-    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some c'))
-    (hclose : LastAckCloseRel laws config deviceMtu i row c' now1)
-    (cs'_other : ∀ n, n ≠ slotRecordId i row → cs' n = cs n) :
-    RecordsInv deviceMtu laws s' cs' :=
-  recordsInv_gone hold count other hslot at_row (by rw [hclose.state]; exact id) cs'_other
-
-/-- Lifts a `LAST-ACK -> CLOSED` witness tuple to `RecordsStep`. -/
-theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    {l' : List (CallsEv Msg)} {i : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (other : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hslot : SlotSome mem s i row)
-    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some c'))
-    (hclose : LastAckCloseRel laws config deviceMtu i row c' now1)
-    (H : ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧
-      DueInv deviceMtu mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId i row → cs' n = cs n) :
-    RecordsStep mem laws config key cookieKey deviceMtu s cs s' l' :=
-  recordsStep_of_tuple H (fun _ off hold =>
-    recordsInv_lastAck_closed hold count other hslot at_row hclose off)
-
-/-! ### 5b. `CLOSING` / `LAST-ACK` reset & due-tick close -> `CLOSED` -/
-
-/-- `RecordsInv` preserved across an accepted `<RST>` closing slot `at_` (`row'.state = .Closed`)
-via `recordsInv_gone`. -/
-theorem recordsInv_arrive_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
-    {at_ : Usize} {row row' : conn.Conn Bf Rn}
-    (hold : RecordsInv deviceMtu laws s cs)
-    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hslot : SlotSome mem s at_ row)
-    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (hstate : row'.state = .Closed)
-    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsInv deviceMtu laws s' cs' :=
-  recordsInv_gone hold count other hslot at_row (by rw [hstate]; exact id) cs'_other
-
-/-- Lifts an accepted `<RST>` (`arrive_reset_step_rel`) witness tuple to `RecordsStep`. -/
-theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+/-- A step that closes slot `at_` lifts its witness tuple to `RecordsStep` with the clause of
+the row it leaves. -/
+theorem closed_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -717,14 +665,42 @@ theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hslot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (hstate : row'.state = .Closed)
+    (hstate : row'.state = .Closed) (hgen : row'.generation = row.generation)
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧
-      DueInv deviceMtu mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsStep mem laws config key cookieKey deviceMtu s cs s' l' :=
-  recordsStep_of_tuple H (fun _ off hold =>
-    recordsInv_arrive_reset hold count other hslot at_row hstate off)
+      DueInv deviceMtu mem laws s' cs' l' ∧ (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      RowEnd (bufLaw laws) row' (cs' (slotRecordId at_ row))) :
+    RecordsStep mem laws config key cookieKey deviceMtu s cs s' l' := by
+  obtain ⟨cs', reads, rows, notBefore, due, off, ends⟩ := H
+  exact ⟨cs', reads, rows, notBefore, due, fun hold =>
+    recordsInv_gone hold count other hslot at_row (by rw [hstate]; exact id) off
+      (fun _ => by rw [TcpLayerTopCloseRowEnd.recordId_same hgen]; exact ends)⟩
+
+/-! ### 5b. `CLOSING` / `LAST-ACK` reset & due-tick close -> `CLOSED` -/
+
+/-- Lifts an accepted `<RST>` (`arrive_reset_step_with`) witness tuple to `RecordsStep`: the row
+it closed has its clause (`rowEnd_of_accepted_reset`). -/
+theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {last : Inc Msg}
+    (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
+    (hslot : SlotSome mem s at_ row)
+    (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
+    (hstate : row'.state = .Closed) (hgen : row'.generation = row.generation)
+    (H : ∃ cs',
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧
+      DueInv deviceMtu mem laws s' cs' l' ∧ (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+      cs' (slotRecordId at_ row) = init ++ [last])
+    (ends : RowEnd (bufLaw laws) row' (init ++ [last])) :
+    RecordsStep mem laws config key cookieKey deviceMtu s cs s' l' := by
+  obtain ⟨cs', reads, rows, notBefore, due, off, record⟩ := H
+  exact closed_recordsStep count other hslot at_row hstate hgen
+    ⟨cs', reads, rows, notBefore, due, off, by rw [record]; exact ends⟩
 
 end ClosingLastAck
 
@@ -737,7 +713,5 @@ end TcpLayerTopRowsInvPlusClose
 #print axioms TcpLayerTopRowsInvPlusClose.finish_time_wait_due_after_records
 #print axioms TcpLayerTopRowsInvPlusClose.arrive_time_wait_due_records
 #print axioms TcpLayerTopRowsInvPlusClose.arrive_time_wait_due_plus
-#print axioms TcpLayerTopRowsInvPlusClose.recordsInv_lastAck_closed
-#print axioms TcpLayerTopRowsInvPlusClose.lastAck_close_recordsStep
-#print axioms TcpLayerTopRowsInvPlusClose.recordsInv_arrive_reset
+#print axioms TcpLayerTopRowsInvPlusClose.closed_recordsStep
 #print axioms TcpLayerTopRowsInvPlusClose.arrive_reset_recordsStep

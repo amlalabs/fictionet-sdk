@@ -98,6 +98,10 @@ def arrive.Conn.reset
         if b2
         then _root_.Counted.C.pure conn.CloseReport.Refused
         else _root_.Counted.C.pure conn.CloseReport.Aborted
+      let ce ←
+        if self.incarnation.send.una > self.incarnation.send.iss
+        then _root_.Counted.C.pure user.CallError.ConnectionReset
+        else _root_.Counted.C.pure user.CallError.ConnectionRefused
       let self2 ←
         arrive.Conn.close_row coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -105,27 +109,20 @@ def arrive.Conn.reset
           {
             self
               with
-              incarnation := { self.incarnation with state := s },
+              incarnation :=
+                { self.incarnation with state := s, ended := (some ce) },
               reports := { self.reports with close := cr, pending := true }
           }
       let r ←
         ring.Ring.clear coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst self2.send_buffer
       let r1 ←
-        ring.Ring.clear coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst self2.recv_buffer
-      let r2 ←
         assemble.Runs.clear coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self2.early
-      let r3 ←
+      let r2 ←
         assemble.Runs.clear coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst self2.sacked
-      _root_.Counted.C.pure
-        {
-          self2
-            with
-            sacked := r3, send_buffer := r, recv_buffer := r1, early := r2
-        }
+      _root_.Counted.C.pure { self2 with sacked := r2, send_buffer := r, early := r1 }
   let self2 ←
     conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

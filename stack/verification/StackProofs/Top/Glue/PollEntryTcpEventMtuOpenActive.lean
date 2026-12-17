@@ -445,9 +445,11 @@ theorem TcpEventMtuOpenRel.step_open_active
         gen_mono := fun j g' hmem => by
           rw [hnames_eq, List.mem_append, List.mem_singleton] at hmem
           rcases hmem with hold | heq
-          · have := hrows0.gen_mono j g' hold; show g'.val ≤ g.val; omega
+          · have := hrows0.gen_mono j g' hold; show 0 < g'.val ∧ g'.val ≤ g.val; omega
           · have hinj := congrArg fictionet_interface_streams.tcp.TcpName.generation (tcpNameId_inj heq)
-            exact (congrArg (·.val) (hinj.trans hr'_gen)).le
+            have same : g'.val = g.val := congrArg (·.val) (hinj.trans hr'_gen)
+            show 0 < g'.val ∧ g'.val ≤ g.val
+            omega
         rows := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
           · refine (hrows0.rows at_ row hslot).frame
@@ -616,7 +618,7 @@ theorem TcpEventMtuOpenRel.step_open_active
   obtain ⟨hBase, waits, trace, agrees, accounted⟩ := rel.resolution
   have hwaiter : WaitersAccounted (mem := mem) s' waits :=
     accounted.of_waiterKept ((WaiterKept.of_rows (before := s) (after := s1) rfl).trans
-      (waiter_host_open_active laws hhost_open))
+      (.of_callRows (call := .OpenActive at_ la lp ra rp) (callRows_host_open_active (s := s1) laws ⟨n_cnt, hcnt_s⟩ hhost_open)))
   have hres_eq : resolutions (l ++ [ev]) = resolutions l := by
     simp [resolutions, ev]
   have hkept' : Kept (dynamicMtuForm config key cookieKey initMtu) tcpReadingWithSettle

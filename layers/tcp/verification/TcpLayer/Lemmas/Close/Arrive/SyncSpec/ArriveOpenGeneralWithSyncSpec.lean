@@ -342,8 +342,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   c5.incarnation.state = c2.incarnation.state ∧ c5.incarnation.recv = c2.incarnation.recv ∧ c5.incarnation.send = c2.incarnation.send ∧
                   c5.incarnation.agreed = c2.incarnation.agreed ∧ c5.incarnation.timers.persist = c2.incarnation.timers.persist ∧
                   c'.incarnation.send = c6.incarnation.send ∧ c'.incarnation.timers.persist = c6.incarnation.timers.persist ∧
-                  let c7 := if !acc && (match c6.incarnation.state with | .Closed => false | _ => true)
-                            then { c6 with incarnation.ack_owed := true } else c6
+                  let c7 := TcpEffect.answerOutside acc (UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat)) c6
                   let unsentPos : Bool :=
                     decide (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val))
                   let shouldOwe : Bool :=
@@ -460,17 +459,17 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
           incarnation.ack_owed := true,
           incarnation.agreed := { c.incarnation.agreed with stamps := c.incarnation.agreed.stamps } } : conn.Conn B E) =
         { c with owes := true, incarnation.ack_owed := true } := rfl
+    have hlenEq : len = UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat) := by
+      apply UScalar.eq_of_val_eq
+      rw [hlenv]
+      change lenNat = (BitVec.ofNat 64 lenNat).toNat
+      simp only [BitVec.toNat_ofNat]
+      exact (Nat.mod_eq_of_lt (by omega)).symm
     by_cases hrej : paws = true ∨ (acc = false ∧ zwAllow = false)
     · have hrej_b : (paws || ((!acc) && (!zwAllow))) = true := by
         rcases hrej with h | ⟨h1, h2⟩
         · simp [h]
         · simp [h1, h2]
-      have hlenEq : len = UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat) := by
-        apply UScalar.eq_of_val_eq
-        rw [hlenv]
-        change lenNat = (BitVec.ofNat 64 lenNat).toNat
-        simp only [BitVec.toNat_ofNat]
-        exact (Nat.mod_eq_of_lt (by omega)).symm
       have hplEq : r.pacedLength c.incarnation.state =
           (if ((seg.flags &&& arrive.SYN) != 0#u8) && TcpEffect.isSyncedNonTw c.incarnation.state
             then 0#u64 else UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat)) := by
@@ -654,8 +653,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               (c5Storage.1.trans (c4Storage.1.trans c3Buffer))
               (c5Storage.2.trans (c4Storage.2.trans c3Early)) h5cold
             let c7 : conn.Conn B E :=
-              if !acc && (match c6.incarnation.state with | .Closed => false | _ => true)
-              then { c6 with incarnation.ack_owed := true } else c6
+              TcpEffect.answerOutside acc (UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat)) c6
             let unsentPos : Bool :=
               decide (0 < c7.send_buffer.len.val - (c7.incarnation.send.next.val - c7.incarnation.send.una.val))
             let shouldOwe : Bool :=
@@ -668,10 +666,11 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
               if (match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe
               then { c7 with owes := true } else c7
             have hc7 : c7.incarnation.send = c6.incarnation.send ∧ c7.incarnation.timers.persist = c6.incarnation.timers.persist := by
-              by_cases amend : (!acc &&
-                  (match c6.incarnation.state with | .Closed => false | _ => true)) = true
-              · dsimp only [c7]; rw [ite_eq_left amend]; exact ⟨rfl, rfl⟩
-              · dsimp only [c7]; rw [ite_eq_right amend]; exact ⟨rfl, rfl⟩
+              obtain ⟨_, _, answered⟩ := TcpEffect.answerOutside_frame acc
+                (UScalar.mk (ty := .U64) (BitVec.ofNat 64 lenNat)) c6
+              dsimp only [c7]
+              rw [answered]
+              exact ⟨rfl, rfl⟩
             have hf : cFinal.send = c6.incarnation.send ∧ cFinal.timers.persist = c6.incarnation.timers.persist := by
               by_cases owes : ((match c7.incarnation.state with | .Closed => false | _ => true) && shouldOwe) = true
               · dsimp only [cFinal]; rw [ite_eq_left owes]; exact hc7
@@ -753,13 +752,9 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                 · rfl
                 · rw [hce, hA, he] at marks
                   exact absurd rfl marks
-            have answered : TcpEffect.answerOutside acc c6 = c7 := by
-              unfold TcpEffect.answerOutside
-              dsimp only [c7]
-              cases hA : acc
-              · simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and]
-                cases c6.incarnation.state <;> rfl
-              · rfl
+            have answered : TcpEffect.answerOutside acc r.length c6 = c7 := by
+              have hrl : r.length = len := TcpLayerArrive.ok_inj (checks.segmentLength.symm.trans hlen)
+              rw [hrl, hlenEq]
             have owes : TcpEffect.GoOwes iR iM eR eM c7 cFinal := by
               by_cases closed : c7.incarnation.state = .Closed
               · have kept : cFinal = c7 := by
@@ -783,7 +778,7 @@ theorem arrive_open_general_with_sync_spec (c : conn.Conn B E) (seg : arrive.Seg
                   rw [more, live, Bool.true_and]
                 rw [owing]
                 exact .live closed hu
-            have tail : TcpEffect.GoTail iR iM eR eM c2 seg bytes ce acc cFinal :=
+            have tail : TcpEffect.GoTail iR iM eR eM c2 seg bytes ce acc r.length cFinal :=
               .run hheard stamp (TcpLayerHas.has_eq _ _) mark htxt (by rw [answered]; exact owes)
             rw [← haccR] at tail
             exact (TcpEffect.arrive_open_general_with_effect iR iM eR eM c seg bytes sack sack_len ce _ _).mpr

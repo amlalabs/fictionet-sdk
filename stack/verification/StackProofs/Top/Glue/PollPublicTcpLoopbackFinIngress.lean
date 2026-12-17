@@ -26,7 +26,7 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-private theorem open_fin_general (row : LoopbackTcpRow) (ready : LoopbackFinReceiveReady row)
+private theorem open_fin_general (row : LoopbackTcpRow) {room : Nat} (ready : LoopbackFinReceiveReady row room)
     (localFin : row.incarnation.send.fin = .None)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (bytes : Slice U8)
     (noSack : decoded.options.sack_len = 0#u8) (flags : seg.flags = arrive.ACK ||| arrive.FIN)
@@ -134,7 +134,7 @@ server. Its FIN flag selects the native general path, which writes row zero
 and leaves the original client and optional listener untouched. -/
 theorem loopback_native_take_peer_fin_with_readback
     (host : AppVecTcpHost) (server client sentFrom : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (ready : LoopbackFinReceiveReady server) (localFin : server.incarnation.send.fin = .None)
+    {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (now : server.now = 0#u64)
     (wake : 0#u64 < server.incarnation.timers.wake) (cookie : host.cookie_sent_at = none)
@@ -224,7 +224,7 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress_with_readback
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
-    (ready : LoopbackFinReceiveReady server) (localFin : server.incarnation.send.fin = .None)
+    {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
     (clock : first.socketsAfter.tcp.host.clock = 0#u64) (now : server.now = 0#u64)
     (wake : 0#u64 < server.incarnation.timers.wake)
     (cookie : first.socketsAfter.tcp.host.cookie_sent_at = none)
@@ -275,7 +275,7 @@ server. Its FIN flag selects the native general path, which writes row zero
 and leaves the original client and optional listener untouched. -/
 theorem loopback_native_take_peer_fin
     (host : AppVecTcpHost) (server client sentFrom : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (ready : LoopbackFinReceiveReady server) (localFin : server.incarnation.send.fin = .None)
+    {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (now : server.now = 0#u64)
     (wake : 0#u64 < server.incarnation.timers.wake) (cookie : host.cookie_sent_at = none)
@@ -303,7 +303,7 @@ theorem bare_ip_loopback_tcp_peer_fin_ingress
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
     {server client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
     (first : LoopbackTcpFirstClosePoll ifc ss handle server client extra)
-    (ready : LoopbackFinReceiveReady server) (localFin : server.incarnation.send.fin = .None)
+    {room : Nat} (ready : LoopbackFinReceiveReady server room) (localFin : server.incarnation.send.fin = .None)
     (clock : first.socketsAfter.tcp.host.clock = 0#u64) (now : server.now = 0#u64)
     (wake : 0#u64 < server.incarnation.timers.wake)
     (cookie : first.socketsAfter.tcp.host.cookie_sent_at = none)

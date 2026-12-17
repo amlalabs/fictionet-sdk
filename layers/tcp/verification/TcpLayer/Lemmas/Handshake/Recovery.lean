@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -100,7 +101,7 @@ theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
-    (pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec

@@ -383,7 +383,7 @@ theorem arrive_synSent_crossing
     rw [← nativeAt, clockAtMax]
     exact Nat.le_trans before (Nat.le_max_right _ _)
   have readsAfter := crossing_hostReads (m := m)
-    (hzero := ((records at_ row slot).last inc last).2.1.syn_sent state |>.bytes_zero) a' reads matched.in_names list pairNetwork
+    (hzero := ((records.records at_ row slot).last inc last).2.1.syn_sent state |>.bytes_zero) a' reads matched.in_names list pairNetwork
     hostTimes noPeer (Or.inl phaseEq) matched.not_ended matched.not_awaiting_rst matched.not_pending_abort
     matched.no_abort_call matched.no_pending_obl flightBound rfl rfl rfl
     (by show spec.isInitialSyn = true; simp [Segment.isInitialSyn, specSynOn, specAckOff])

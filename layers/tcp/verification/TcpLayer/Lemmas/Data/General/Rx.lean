@@ -13,6 +13,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Conn.InvalidAckPaced
 
 /-! # The receiver's decision on an open row (`TcpLayerTopDataGeneralRx`)
 
@@ -160,6 +161,12 @@ theorem acceptOrZeroWindow_checks {c : conn.Conn B E} {seg : Segment} {ce : Bool
 def rxRstEcho (s : Segment) : Option UInt32 :=
   if s.header.flags.rst then (s.tsValues.map (·.2)).head? else none
 
+/-- The reply to a segment without text or FIN, processed under the zero-window
+allowance, is withheld by the pacing (`TcpEffect.invalidAckWithinPace`). -/
+def rxReplyPaced (c : conn.Conn B E) (s : Segment) (act : RxAction) : Bool :=
+  act == .process && rxVerd c s == .outsideWindow && s.data.isEmpty && !s.header.flags.fin &&
+    TcpEffect.invalidAckWithinPace c
+
 /-- The decision on a segment arriving on open row `c` at `t`. -/
 def openRx (c : conn.Conn B E) (t : Nat) (bytes : Bytes) (arv : Arrival)
     (act : RxAction) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32) : Rx :=
@@ -167,19 +174,23 @@ def openRx (c : conn.Conn B E) (t : Nat) (bytes : Bytes) (arv : Arrival)
     d := { rcvNxt := rxRcvNxt c, rcvWnd := rxRcvWnd c, inWindow := rxInWin c arv.segment,
            tsVal := rxTsVal c arv.segment, invalidate := rxInv c arv.segment,
            verdict := rxVerd c arv.segment, action := act, ceHonored := ceHon,
-           queued := queued, rttSampleTicks := samp, rstEcho := rxRstEcho arv.segment } }
+           queued := queued, rttSampleTicks := samp, rstEcho := rxRstEcho arv.segment,
+           throttled := rxReplyPaced c arv.segment act } }
 
-/-- The receive event records whether the native challenge was withheld. -/
+/-- The receive event of a segment that is not processed records whether the
+native challenge was withheld. -/
 def openRxWithThrottle (c : conn.Conn B E) (t : Nat) (bytes : Bytes) (arv : Arrival)
     (act : RxAction) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32)
     (throttled : Bool) : Rx :=
   let rx := openRx c t bytes arv act ceHon queued samp
   { rx with d.throttled := throttled }
 
-@[simp] theorem openRxWithThrottle_false (c : conn.Conn B E) (t : Nat) (bytes : Bytes)
-    (arv : Arrival) (act : RxAction) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32) :
+theorem openRxWithThrottle_false (c : conn.Conn B E) (t : Nat) (bytes : Bytes)
+    (arv : Arrival) (act : RxAction) (ceHon : Bool) (queued : List UInt32) (samp : Option UInt32)
+    (unprocessed : act ≠ .process) :
     openRxWithThrottle c t bytes arv act ceHon queued samp false =
-      openRx c t bytes arv act ceHon queued samp := rfl
+      openRx c t bytes arv act ceHon queued samp := by
+  cases act <;> first | exact absurd rfl unprocessed | rfl
 
 /-- The timestamp facts of a row against the timestamp state of its log
 (`RowMatchesInc.ts_sync`, on rows with Timestamps on). -/

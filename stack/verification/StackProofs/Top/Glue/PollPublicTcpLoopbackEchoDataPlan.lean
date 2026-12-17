@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoClientQueue
+import StackProofs.Top.Glue.PollPublicTcpLoopbackWindow
 import TcpLayer.Effect.Output.Plan
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.PlanNew
@@ -24,11 +25,17 @@ private abbrev bMut := vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst
 private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
-/-- After queueing exactly six bytes, the established row's warm native
-planner selects all six at the current send sequence with PSH and ACK. -/
-theorem loopback_echo_six_bytes_plan
-    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
-    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+/-- After queueing exactly six bytes, the warm native planner of an established row
+whose window and congestion window have room selects all six at the current send
+sequence with PSH and ACK. -/
+theorem loopback_echo_six_bytes_plan_warm {row : LoopbackTcpRow} {sendSeq : U64}
+    (state : row.incarnation.state = .Established)
+    (sendNext : row.incarnation.send.next = sendSeq) (sendUna : row.incarnation.send.una = sendSeq)
+    (window : 6 ≤ row.incarnation.send.window.val) (cwndReady : 6 ≤ row.incarnation.congestion.cwnd.val)
+    (sendMss : row.incarnation.agreed.send_mss = 1460#u64) (sendFin : row.incarnation.send.fin = .None)
+    (sendIssNe : row.incarnation.send.next ≠ row.incarnation.send.iss)
+    (resend : row.incarnation.resend = .No) (noPathRetry : row.flight.retry_end = 0#u64)
+    (coldMask : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8)
     (tx : ring.Ring (alloc.vec.Vec U8)) (txLen : tx.len = 6#usize) :
     let queued := { row with owes := true, send_buffer := tx }
     output.Conn.plan bRef bMut eRef eMut queued =
@@ -36,7 +43,7 @@ theorem loopback_echo_six_bytes_plan
   let queued := { row with owes := true, send_buffer := tx }
   let plan : output.Plan := { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }
   have seqEq : queued.incarnation.send.next = queued.incarnation.send.una :=
-    est.sendNext.trans est.sendUna.symm
+    sendNext.trans sendUna.symm
   have six : UScalar.cast .U64 (6#usize : Usize) = 6#u64 :=
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
   have unsent : conn.Conn.unsent bRef bMut eRef eMut queued = ok 6#u64 := by
@@ -50,12 +57,12 @@ theorem loopback_echo_six_bytes_plan
     rw [queuedLen, seqEq, TcpEffect.sub0_eq, Std.bind_ok, six, lift, Std.bind_ok,
       TcpEffect.sub0_eq, zero, sixSubZero]
   have fast : TcpEffect.sendableFastGuard queued 6#u64 = true := by
-    have win : queued.incarnation.send.window = 8192#u64 := est.sendWindow
+    have win : (6#u64 : U64) ≤ queued.incarnation.send.window := window
     simp [TcpEffect.sendableFastGuard, seqEq, win]
   have cwnd : ¬ queued.incarnation.congestion.cwnd < 6#u64 := by
     intro lt
     change queued.incarnation.congestion.cwnd.val < (6#u64).val at lt
-    have bound := est.cwndReady
+    have bound := cwndReady
     have valSix : (6#u64).val = 6 := rfl
     change row.incarnation.congestion.cwnd.val < (6#u64).val at lt
     omega
@@ -63,7 +70,7 @@ theorem loopback_echo_six_bytes_plan
     rw [TcpEffect.min64_eq]
     simp [TcpEffect.lesser, cwnd]
   have minMss : seq.min64 6#u64 queued.incarnation.agreed.send_mss = ok 6#u64 := by
-    have hMss : queued.incarnation.agreed.send_mss = 1460#u64 := est.sendMss
+    have hMss : queued.incarnation.agreed.send_mss = 1460#u64 := sendMss
     rw [hMss]
     rfl
   have sendable : output.Conn.sendable_unsent bRef bMut eRef eMut queued 6#u64
@@ -76,32 +83,41 @@ theorem loopback_echo_six_bytes_plan
       | .Queued => ok (true && decide ((6#u64 : U64) = 6#u64))
       | .Sent at_ => ok (decide (row.incarnation.send.next ≤ at_) &&
           decide ((6#u64 : U64) = 6#u64))) = _
-    rw [est.sendFin]
+    rw [sendFin]
   have planEq : ({
       seq := queued.incarnation.send.next, text := 6#u64,
       flags := TcpEffect.planNewTextFlags 6#u64 false } : output.Plan) = plan := by
-    have next : queued.incarnation.send.next = sendSeq := est.sendNext
+    have next : queued.incarnation.send.next = sendSeq := sendNext
     rw [next]
     rfl
   have text : output.Conn.plan_new_text bRef bMut eRef eMut queued 6#u64 6#u64 =
       ok (.Segment plan) := by
     rw [← planEq]
     exact (TcpEffect.plan_new_text_effect bRef bMut eRef eMut _ _ _ _).2 (.segment noFin (by decide))
-  have warm : queued.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8 := by
-    have cold : queued.incarnation.cold_mask = 0#u8 := est.coldMask
-    rw [cold, TcpEffect.planNewColdMask_eq]
-    decide
+  have warm : queued.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8 := coldMask
   have fresh : output.Conn.plan_new bRef bMut eRef eMut queued = ok (.Segment plan) :=
     (TcpEffect.plan_new_effect bRef bMut eRef eMut _ _).2 (.warm_pos unsent (by decide) warm sendable text)
   have retry : flight.Flight.has_retry queued.flight = ok false := by
     unfold flight.Flight.has_retry
-    have idle : queued.flight.retry_end = 0#u64 := est.noPathRetry
+    have idle : queued.flight.retry_end = 0#u64 := noPathRetry
     rw [idle]
     rfl
   have openPlan : output.Conn.plan_open bRef bMut eRef eMut queued = ok (.Segment plan) :=
     (TcpEffect.plan_open_effect bRef bMut eRef eMut _ _).2
-      (.fresh est.sendIssNe est.resend (Or.inl retry) fresh)
-  exact (TcpEffect.plan_effect bRef bMut eRef eMut _ _).2 (.opened (Or.inl est.state) openPlan)
+      (.fresh sendIssNe resend (Or.inl retry) fresh)
+  exact (TcpEffect.plan_effect bRef bMut eRef eMut _ _).2 (.opened (Or.inl state) openPlan)
+
+/-- The same plan on the pair fixture's established row. -/
+theorem loopback_echo_six_bytes_plan
+    {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
+    (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
+    (tx : ring.Ring (alloc.vec.Vec U8)) (txLen : tx.len = 6#usize) :
+    let queued := { row with owes := true, send_buffer := tx }
+    output.Conn.plan bRef bMut eRef eMut queued =
+      ok (.Segment { seq := sendSeq, text := 6#u64, flags := arrive.ACK ||| arrive.PSH }) :=
+  loopback_echo_six_bytes_plan_warm est.state est.sendNext est.sendUna (by rw [est.sendWindow]; decide)
+    (Nat.le_trans (by decide) est.cwndReady) est.sendMss est.sendFin est.sendIssNe est.resend est.noPathRetry
+    (by rw [est.coldMask, TcpEffect.planNewColdMask_eq]; decide) tx txLen
 
 /-- Fast data header build with the actual native advertised window. -/
 theorem loopback_echo_six_bytes_build_window
@@ -219,61 +235,11 @@ theorem loopback_echo_receive_window_8186 (row : LoopbackTcpRow)
     (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
     (sendMss : row.incarnation.agreed.send_mss = 1460#u64) :
     conn.Conn.window_offered bRef bMut eRef eMut row = ok 8186#u64 := by
-  have read : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
-  have cap : row.recv_buffer.storage.slice.len = 8192#usize :=
-    UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact recvCap)
-  have kept : conn.Conn.receive_window bRef bMut eRef eMut row = ok 8186#u64 := by
-    rw [conn.Conn.receive_window_eq, TcpEffect.sub0_eq]
-    apply congrArg Result.ok
-    apply UScalar.eq_of_val_eq
-    rw [Library.u64_saturating_sub_val, recvEdge]
-    change row.incarnation.recv.next.val + 8186 - row.incarnation.recv.next.val = 8186
-    omega
-  have roomOf : ∀ (n room : Usize), row.recv_buffer.len = n → 8192#usize - n = ok room →
-      conn.Conn.room bRef bMut eRef eMut row = ok (UScalar.cast .U64 room) := by
-    intro n room len sub
-    rw [conn.Conn.room_eq]
-    have ringRoom : ring.Ring.room bRef bMut row.recv_buffer = ok room := by
-      unfold ring.Ring.room
-      rw [read, Std.bind_ok, cap, len]
-      exact sub
-    simp only [ringRoom, Std.bind_ok]
-  rw [conn.Conn.window_offered_eq, kept, Std.bind_ok]
   rcases recvLen with empty | six
-  · have sub : (8192#usize : Usize) - 0#usize = ok 8192#usize := by
-      obtain ⟨res, run, val⟩ := Library.ok_of_spec
-        (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by scalar_tac))
-      rwa [show res = 8192#usize from UScalar.eq_of_val_eq (by simpa using val)] at run
-    have room := roomOf 0#usize 8192#usize empty sub
-    have cast : UScalar.cast .U64 8192#usize = 8192#u64 :=
-      UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-    rw [room, Std.bind_ok, cast, ite_eq_right (by decide : (8192#u64 : U64) ≠ 8186#u64)]
-    have division : core.num.Usize.div_ceil 8192#usize 2#usize = ok 4096#usize := by
-      obtain ⟨half, run, val⟩ := Library.ok_of_spec (core.num.Usize.div_ceil.spec 8192#usize 2#usize (by decide))
-      have val4096 : (8192 : Nat) ⌈/⌉ 2 = 4096 := by decide
-      rwa [show half = 4096#usize from UScalar.eq_of_val_eq (val.trans val4096)] at run
-    have step : conn.Conn.update_step bRef bMut eRef eMut row = ok 1460#u64 := by
-      rw [conn.Conn.update_step_eq, TcpEffect.capacity_eq read, Std.bind_ok, cap, division, Std.bind_ok]
-      have castHalf : (lift (UScalar.cast .U64 4096#usize) : Result U64) = ok 4096#u64 := by
-        have eq : UScalar.cast .U64 4096#usize = 4096#u64 :=
-          UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-        rw [eq]
-        rfl
-      rw [castHalf, Std.bind_ok, sendMss, TcpEffect.min64_eq]
-      rfl
-    have threshold : (8186#u64 : U64) + 1460#u64 = ok 9646#u64 := by
-      obtain ⟨res, run, val⟩ := Library.ok_of_spec
-        (U64.add_spec (x := 8186#u64) (y := 1460#u64) (by scalar_tac))
-      rwa [show res = 9646#u64 from UScalar.eq_of_val_eq val] at run
-    rw [step, Std.bind_ok, threshold, Std.bind_ok, ite_eq_right (by decide : ¬ (8192#u64 : U64) ≥ 9646#u64)]
-  · have sub : (8192#usize : Usize) - 6#usize = ok 8186#usize := by
-      obtain ⟨res, run, val⟩ := Library.ok_of_spec
-        (Usize.sub_spec (x := 8192#usize) (y := 6#usize) (by scalar_tac))
-      rwa [show res = 8186#usize from UScalar.eq_of_val_eq (by simpa using val)] at run
-    have room := roomOf 6#usize 8186#usize six sub
-    have cast : UScalar.cast .U64 8186#usize = 8186#u64 :=
-      UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
-    rw [room, Std.bind_ok, cast, ite_eq_left rfl]
+  · exact loopback_receive_window_kept row 8186#u16 0#usize recvCap empty recvEdge sendMss
+      (by decide) (by decide)
+  · exact loopback_receive_window_kept row 8186#u16 6#usize recvCap six recvEdge sendMss
+      (by decide) (by decide)
 
 /-- The retained six-byte receive-window advertisement fits the unscaled TCP field. -/
 theorem loopback_echo_receive_window_field_8186 (row : LoopbackTcpRow) (flags : U8)
@@ -284,18 +250,13 @@ theorem loopback_echo_receive_window_field_8186 (row : LoopbackTcpRow) (flags : 
     (shift : row.incarnation.agreed.receive_shift = 0#u8)
     (notSyn : flags &&& arrive.SYN = 0#u8) :
     output.Conn.window_field bRef bMut eRef eMut row flags = ok 8186#u16 := by
-  have cast : UScalar.cast .U16 8186#u64 = 8186#u16 := rfl
-  have scale : (8186#u64 >>> 0#u8 : Result U64) = ok 8186#u64 := by
-    obtain ⟨v, run, val, _⟩ := Library.ok_of_spec (U64.ShiftRight_spec 8186#u64 0#u8 (by decide))
-    rwa [show v = 8186#u64 from UScalar.eq_of_val_eq (by simpa using val)] at run
-  rw [← cast]
-  exact (TcpEffect.window_field_effect bRef bMut eRef eMut _ _ _).2
-    (.scaled notSyn (loopback_echo_receive_window_8186 row recvCap recvLen recvEdge sendMss)
-      (by rw [shift]; exact scale) (by rw [TcpEffect.min64_eq]; rfl))
+  rcases recvLen with empty | six
+  · exact loopback_receive_window_field row flags 8186#u16 0#usize recvCap empty recvEdge
+      sendMss shift notSyn (by decide) (by decide)
+  · exact loopback_receive_window_field row flags 8186#u16 6#usize recvCap six recvEdge
+      sendMss shift notSyn (by decide) (by decide)
 
 #print axioms loopback_echo_six_bytes_build_window
-#print axioms loopback_echo_receive_window_8186
-#print axioms loopback_echo_receive_window_field_8186
 #print axioms loopback_echo_six_bytes_plan
 #print axioms loopback_echo_six_bytes_build_fast
 #print axioms loopback_echo_six_bytes_build

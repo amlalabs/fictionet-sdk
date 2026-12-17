@@ -187,7 +187,7 @@ theorem go_slice_cold_mask_sound {B E : Type}
     · rw [(htailZ (hA.trans hin)).2.2 h6cl]; exact hcms6
     · rw [(htail (hA.trans hin)).2.1 h6cl]; exact hcms6
   · cases hin : rxInWin c arv.segment
-    · rw [((htailZ (hA.trans hin)).2.1 h6cl)]; exact hcms6
+    · rw [((htailZ (hA.trans hin)).2.1 h6cl).1]; exact hcms6
     · obtain ⟨u, -, rfl⟩ := (htail (hA.trans hin)).2.2 h6cl
       exact hcms6
 

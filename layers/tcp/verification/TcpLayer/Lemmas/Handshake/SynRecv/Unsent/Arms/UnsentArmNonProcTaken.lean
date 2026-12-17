@@ -288,7 +288,7 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
         reports_owed := (refusedRow { row with now := eff } m rs').reports.pending || s2.reports_owed })
     hRel hR hRows hNB hDue hslot hft (by rw [hsr]; intro h0; cases h0)
     (by rw [uenv.phase]; intro h0; cases h0) hcs_nm hm rfl
-    hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx])
+    hxt hb hfits hretR hdisp (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
     (fun net' hnet' => by rw [hnet] at hnet'; obtain rfl := Option.some.inj hnet'; exact hrecvN)
     (by show s2.clock.val = max (callTime now) s.clock.val; rw [F.clock2]; exact F.eff_eq)
     F.owed F.owed_start F.owed_len F.key_eq F.turn rfl
@@ -301,7 +301,7 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     uenv.challenge_le rfl (Or.inr ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [uenv.phase]; rfl) rfl rfl rfl
-    (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.recv_ring)
+    hwf.recv_ring
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])

@@ -289,7 +289,7 @@ structure AckStorageReadback (B E : Type) where
   sendBuffer : ring.Ring B
   flight : flight.Flight E
   owes : Bool
-  waiter : Nat × U64
+  waiter : Nat × U64 × Bool
 
 abbrev ackStorageReadback {B E : Type} (full : Bool) (row : conn.Conn B E) : AckStorageReadback B E where
   recv := row.incarnation.recv
@@ -299,7 +299,7 @@ abbrev ackStorageReadback {B E : Type} (full : Bool) (row : conn.Conn B E) : Ack
   sendBuffer := row.send_buffer
   flight := row.flight
   owes := row.owes
-  waiter := (row.generation.val, row.incarnation.wait_v6)
+  waiter := (row.generation.val, row.incarnation.wait_v6, row.orphaned)
 
 abbrev AckStorageFrame {B E : Type} (full : Bool) (before after : conn.Conn B E) : Prop :=
   ackStorageReadback full after = ackStorageReadback full before
@@ -342,7 +342,8 @@ theorem owes (frame : AckStorageFrame full a b) :
   congrArg AckStorageReadback.owes frame
 
 theorem waiter (frame : AckStorageFrame full a b) :
-    (b.generation.val, b.incarnation.wait_v6) = (a.generation.val, a.incarnation.wait_v6) :=
+    (b.generation.val, b.incarnation.wait_v6, b.orphaned) =
+      (a.generation.val, a.incarnation.wait_v6, a.orphaned) :=
   congrArg AckStorageReadback.waiter frame
 
 end AckStorageFrame

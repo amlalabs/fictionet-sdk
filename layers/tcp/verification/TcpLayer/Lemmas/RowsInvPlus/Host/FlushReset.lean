@@ -115,6 +115,7 @@ theorem step_flush_row_reset_owed_plus
   have hRec' : RecordsInv deviceMtu laws s_fl cs :=
     recordsInv_gone (row' := row_fl) hRec hcnt_fl (fun j hj => by rw [hrow_fl j]; simp [hj]) hslot
       (by simpa [row_fl] using hrow_fl at_) (by simp [row_fl, HasFourTuple]) (fun _ _ => rfl)
+      (fun old => old.of_kept rfl rfl rfl rfl (fun _ => hcl) rfl)
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ [ev_fl]) :=
     fun _ _ hx => List.mem_append_left _ hx
   have hrecBack : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev_fl])

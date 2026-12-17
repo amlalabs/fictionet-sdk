@@ -64,7 +64,7 @@ private theorem cold_sound_reverse_fin {before sent : LoopbackTcpRow}
   exact loopback_sent_cold_sound before sent mask tx rx frame.r1 sound
 
 theorem loopback_last_ack_server_inputs_of_native_fin
-    {before sent : LoopbackTcpRow} (ready : LoopbackReverseFinReady before)
+    {before sent : LoopbackTcpRow} {window : U16} {unread : Usize} (ready : LoopbackReverseFinReady before window unread)
     (invariant : LoopbackLastAckBeforeFin before) (frame : LoopbackFinSentReadback before sent)
     (wake : 0#u64 < sent.incarnation.timers.wake) : LoopbackLastAckServerInputs sent := by
   have una : sent.incarnation.send.una = before.incarnation.send.next := frame.una.trans ready.drainedUna

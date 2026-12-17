@@ -484,7 +484,7 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
           incarnation.retrans.first_handoff := .None,
           incarnation.tw_at_far := false,
           send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-          recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+          incarnation.ended := some (TcpLayerReset.endReason c),
           early := { c.early with len := 0#usize, dropped := 0#u64 },
           sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
           flight := TcpEffect.flightCleared c.flight,
@@ -508,7 +508,7 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
       incarnation.retrans.first_handoff := .None,
       incarnation.tw_at_far := false,
       send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-      recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+      incarnation.ended := some (TcpLayerReset.endReason c),
       early := { c.early with len := 0#usize, dropped := 0#u64 },
       sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
       flight := TcpEffect.flightCleared c.flight,
@@ -534,18 +534,22 @@ theorem reset_sync_spec (c : conn.Conn B E) (hns : c.incarnation.state ≠ conn.
   have notSynRcvd : TcpLayerStateRead.synReceived c.incarnation.state = false := by
     cases hst : c.incarnation.state <;> first | exact absurd hst hns | rfl
   have reported : TcpLayerReset.reported c =
-      { c with reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } := by
+      { c with
+        incarnation.ended := some (TcpLayerReset.endReason c)
+        reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } } := by
     simp only [TcpLayerReset.reported, TcpLayerReset.closeReport, notSynRcvd, Bool.false_eq_true,
       ↓reduceIte]
   have closeRow : arrive.Conn.close_row iR iM eR eM (TcpLayerReset.reported c) =
       ok (TcpLayerTopCloseSpec.closedRow
-        { c with reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }) := by
+        { c with
+          incarnation.ended := some (TcpLayerReset.endReason c)
+          reports := { c.reports with close := conn.CloseReport.Aborted, pending := true } }) := by
     rw [reported]
     exact TcpLayerTopCloseSpec.close_row_spec iR iM eR eM _
   have notBack : (TcpLayerStateRead.synReceived c.incarnation.state &&
       TcpLayerReturnsToListen.returnsToListen c) = false := by simp [notSynRcvd]
   have run := TcpLayerReset.ResetRun.close (iR := iR) (iM := iM) (eR := eR) (eM := eM) (row := c)
-    (TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c) notBack closeRow rfl rfl rfl rfl hcm
+    (TcpLayerReturnsToListen.returns_to_listen_eq iR iM eR eM c) notBack closeRow rfl rfl rfl hcm
   exact (TcpLayerReset.reset_effect iR iM eR eM c _).mpr run
 
 private theorem receive_window_range_spec (c : conn.Conn B E) (pos : U64)
@@ -644,7 +648,7 @@ theorem arrive_reset_sync_spec (c : conn.Conn B E) (sequence : U32)
               incarnation.retrans.first_handoff := .None,
               incarnation.tw_at_far := false,
               send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-              recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+              incarnation.ended := some (TcpLayerReset.endReason c),
               early := { c.early with len := 0#usize, dropped := 0#u64 },
               sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
               flight := TcpEffect.flightCleared c.flight,

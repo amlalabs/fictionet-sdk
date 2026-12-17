@@ -231,7 +231,8 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     intro i r hs
     rcases back i r hs with hs0 | hf
     · exact hRec i r hs0
-    · exact LastRecords.of_not_four (fun four => by rw [hf.state] at four; exact four)
+    · exact ⟨LastRecords.of_not_four (fun four => by rw [hf.state] at four; exact four),
+        .of_unnumbered hf.unnumbered hf.empty⟩
   · -- NotBeforeInv
     exact
       { rto_floor := fun i r c ha => hNB.rto_floor i r c (active_back cs i r c ha)

@@ -17,7 +17,7 @@ private theorem udpReportFinish_ne_written {report : UdpLayerSim.Ab}
   unfold udpReportFinish
   split <;> simp
 
-private theorem udp_finish_is_unit {item : PublicUdpHistoryItem}
+theorem udp_finish_is_unit {item : PublicUdpHistoryItem}
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {bytes : List U8}
     (finish : item.finish = some (.written request bytes)) : item = .down (.unit request bytes) := by
   cases item with
@@ -54,13 +54,14 @@ theorem PublicCrossed.udp_sent_positions {p : PublicProfile} {m : PublicModel p}
   intro rank id bytes ended
   obtain ⟨entry, finish, accepted, shown, position, atFinish, _⟩ := reads.at_crossing ended
   cases shown with
-  | @sent request _ addrs destination source endpoints encodes =>
+  | @sent request _ addrs destination source permitted acquiring endpoints encodes =>
     obtain ⟨item, atFull, finishEq, finishRank⟩ := atFinish
     have unitAt : crossed[position]? = some (.down (.unit request bytes)) :=
       atFull.trans (congrArg some (udp_finish_is_unit finishEq))
     have down := writtenUnitsDown.at_crossing_index unitAt
     have within := (List.getElem?_eq_some_iff.mp down).1
-    exact ⟨entry, request, position, accepted, .sent (addrs := addrs) destination source endpoints encodes,
+    exact ⟨entry, request, position, accepted,
+      .sent (addrs := addrs) destination source permitted acquiring endpoints encodes,
       ⟨item, atFull, finishEq, finishRank⟩, (atIp _ within).trans down⟩
 
 #print axioms PublicCrossed.udp_sent_positions

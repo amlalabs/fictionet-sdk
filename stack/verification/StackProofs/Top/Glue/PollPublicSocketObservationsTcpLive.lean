@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveStatus
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpOptions
 import TcpLayer.Inv.TopInv.RowsInv
 
-/-! # The public reads of a live TCP connection, from the host's row invariant, in
+/-! # The public reads of a TCP connection, CLOSED or not, from the host's row invariant, in
 both storage forms, and of a handle the table does not know -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 variable {TM TE B G C O : Type}
 
-/-- The four reads of the live connection `row` return, each with its answer. -/
+/-- The four reads of the connection `row` return, each with its answer. -/
 structure TcpLiveObservations (tcp : sockets.TcpMemory TM TE B G C O)
     (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) (table : sockets.tcp.TcpSockets TM TE B G C O)
     (handle : sockets.TcpHandle) (entry : sockets.TcpEntry) (row : conn.Conn B G) : Prop where
@@ -42,9 +42,9 @@ theorem tcpSockets_live_observations {tcp : sockets.TcpMemory TM TE B G C O}
     cases Library.ok_inj (at_.rowAt.symm.trans (laws.rows.2.2.1 _ _ slot count (Nat.le_of_not_lt past)))
   have wf := rows.slot_wf slot row ⟨n, count, inside, at_.rowAt⟩
   exact ⟨tcpSockets_status_live laws at_ wf.send_ring,
-    tcpSockets_readable_live laws at_ wf.recv_ring wf.send_ring,
-    tcpSockets_peek_live laws at_ wf.recv_ring wf.send_ring,
-    tcpSockets_peek_slice_live laws at_ wf.recv_ring wf.send_ring⟩
+    tcpSockets_readable_live laws at_ wf.recv_ring,
+    tcpSockets_peek_live laws at_ wf.recv_ring,
+    tcpSockets_peek_slice_live laws at_ wf.recv_ring⟩
 
 theorem vecTcpSockets_live_observations {table} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} {row} {config key cookieKey deviceMtu cs l}

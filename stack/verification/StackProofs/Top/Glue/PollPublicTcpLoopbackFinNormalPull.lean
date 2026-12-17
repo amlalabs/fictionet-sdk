@@ -27,8 +27,7 @@ private theorem u64_max_eq : core.num.U64.MAX = 18446744073709551615#u64 :=
 
 private theorem keep_normal_report (ss : AppVecSockets) (host : AppVecTcpHost)
     (entry : sockets.TcpEntry) (generation : U64)
-    (entryAt : ss.tcp.entries.val[0]? = some entry)
-    (closedEntry : entry.opened = none) :
+    (entryAt : ss.tcp.entries.val[0]? = some entry) :
     sockets.tcp.TcpSockets.keep_report vecTcpSocketsMemory { ss.tcp with host := host }
       { row := 0#usize, generation := generation } .ClosedNormally =
       ok { ss.tcp with host := host } := by
@@ -48,15 +47,17 @@ private theorem keep_normal_report (ss : AppVecSockets) (host : AppVecTcpHost)
     obtain ⟨inside, found⟩ := List.getElem?_eq_some_iff.mp entryAt
     subst entry
     exact List.set_getElem_self inside
-  simp only [write, Std.bind_ok, Std.uncurry_apply_pair, read, closedEntry,
-    Bool.false_eq_true, ↓reduceIte, restore]
+  simp only [write, Std.bind_ok, Std.uncurry_apply_pair, read]
+  cases entry.opened with
+  | none => simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, restore]
+  | some opened => by_cases same : opened = generation <;>
+      simp only [same, Std.bind_ok, Bool.false_eq_true, ↓reduceIte, restore]
 
 /-- Pulling the sole close report leaves the physical entry available for the
 subsequent native sweep and returns the exact report-free TCP host. -/
 theorem loopback_native_socket_drain_server_normal_report
     (ss : AppVecSockets) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (entry : sockets.TcpEntry) (entryAt : ss.tcp.entries.val[0]? = some entry)
-    (closedEntry : entry.opened = none)
     (rows : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
     (clock : ss.tcp.host.clock = 0#u64) (owed : ss.tcp.host.reports_owed = true)
     (report : LoopbackSoleNormalReport server)
@@ -89,7 +90,7 @@ theorem loopback_native_socket_drain_server_normal_report
       ok (true, { ss.tcp with host := one }) := by
     unfold sockets.tcp.TcpSockets.pull_one
     rw [firstTcp, Std.bind_ok, Std.uncurry_apply_pair]
-    exact thenOk (keep_normal_report ss one entry server.generation entryAt closedEntry) rfl
+    exact thenOk (keep_normal_report ss one entry server.generation entryAt) rfl
   have pass2 : sockets.tcp.TcpSockets.pull_one vecTcpSocketsMemory { ss.tcp with host := one } 0#u64 =
       ok (false, { ss.tcp with host := two }) := by
     unfold sockets.tcp.TcpSockets.pull_one
@@ -105,12 +106,11 @@ def loopbackNormalReportPulledSockets (ss : AppVecSockets) (server client : Loop
   { ss with tcp := { ss.tcp with host := host, reported := true }, udp_quiet := true }
 
 /-- On the actual bare-IP interface the pull phase records the TCP report,
-leaves the released entry in place, and returns without a lower-layer event. -/
+leaves the entry in place, and returns without a lower-layer event. -/
 theorem bare_ip_loopback_pull_phase_server_normal_report
     (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets)
     (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
     (entry : sockets.TcpEntry) (entryAt : ss.tcp.entries.val[0]? = some entry)
-    (closedEntry : entry.opened = none)
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
     (rows : ss.tcp.host.rows = loopbackTcpRowsOf server client extra)
     (clock : ss.tcp.host.clock = 0#u64) (owed : ss.tcp.host.reports_owed = true)
@@ -121,7 +121,7 @@ theorem bare_ip_loopback_pull_phase_server_normal_report
     iface.InterfaceOf.pull_phase vecTcpSocketsMemory udpSockMem ifc ss =
       ok (true, ifc, loopbackNormalReportPulledSockets ss server client extra) := by
   have tcpPull := loopback_native_socket_drain_server_normal_report ss server client extra entry
-    entryAt closedEntry rows clock owed report quietClient quietExtra
+    entryAt rows clock owed report quietClient quietExtra
   let out := loopbackNormalReportPulledSockets ss server client extra
   have stackPull : Stack.pull (sockets.SocketSet.Insts.Fictionet_stackUpper vecTcpSocketsMemory udpSockMem)
       ifc.stack ss = ok (false, ifc.stack, out) := by
@@ -152,7 +152,6 @@ theorem bare_ip_loopback_tcp_last_ack_pull
     (fourth : LoopbackTcpFourthClosePoll ifc ss packet server receiver extra)
     (closed : LoopbackTcpRow) (flows : _)
     (entry : sockets.TcpEntry) (entryAt : fourth.socketsAfter.tcp.entries.val[0]? = some entry)
-    (closedEntry : entry.opened = none)
     (clock : fourth.socketsAfter.tcp.host.clock = 0#u64)
     (report : LoopbackSoleNormalReport closed)
     (quietClient : (loopbackPureAckSentRow receiver).reports.pending = false)
@@ -189,7 +188,7 @@ theorem bare_ip_loopback_tcp_last_ack_pull
   dsimp only
   refine ⟨receive, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact bare_ip_loopback_pull_phase_server_normal_report fourth.ifcAfter _
-    closed (loopbackPureAckSentRow receiver) extra entry entryAt closedEntry fourth.quiet
+    closed (loopbackPureAckSentRow receiver) extra entry entryAt fourth.quiet
     rfl clock rfl report quietClient quietExtra udpErr udpCount
 
 #print axioms loopback_native_socket_drain_server_normal_report

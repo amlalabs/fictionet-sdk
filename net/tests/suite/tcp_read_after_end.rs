@@ -1,0 +1,480 @@
+//! What a TCP socket reads once its connection has ended: the octets it
+//! received in order first, then the end, the same answer from every read
+//! call every time. Each rule runs on owned and on borrowed memory; the
+//! peer is a second network on one in-memory IP link.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use std::collections::VecDeque;
+
+use fictionet_core::{DadSource, IsnKey, NdSource, PortSource};
+use fictionet_net::iface::LinkSources;
+use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
+use fictionet_net::socket::tcp::State;
+use fictionet_net::time::{Duration, Instant};
+use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Config, Error, Limits, Net, OwnedNet, TcpListener, TcpStream, net_storage};
+use fictionet_stack::sockets::{TcpMemory, UdpMemory};
+
+const BUFFER: usize = 4096;
+const LIMITS: Limits = Limits::new().tcp(2, BUFFER, BUFFER);
+net_storage!(ram, LIMITS);
+
+/// One end of the link.
+#[derive(Default)]
+struct Port {
+    rx: VecDeque<Vec<u8>>,
+    tx: VecDeque<Vec<u8>>,
+    frame: Vec<u8>,
+}
+
+impl Device for Port {
+    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+        self.frame = self.rx.pop_front()?;
+        Some(&self.frame)
+    }
+    fn release(&mut self) {}
+    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+        self.frame = vec![0; len];
+        Some(&mut self.frame)
+    }
+    fn send(&mut self) {
+        self.tx.push_back(core::mem::take(&mut self.frame));
+    }
+    fn capabilities(&self) -> DeviceCapabilities {
+        DeviceCapabilities {
+            medium: Medium::Ip,
+            max_transmission_unit: 1500,
+            ..DeviceCapabilities::default()
+        }
+    }
+}
+
+fn config(last: u8) -> Config {
+    Config::new(
+        HardwareAddress::Ip,
+        IsnKey::new([last; 32]),
+        PortSource::new([last ^ 1; 32]),
+        LinkSources {
+            nd: NdSource::new([last ^ 2; 32]),
+            dad: DadSource::new([last ^ 3; 32]),
+        },
+    )
+}
+
+/// The network under test, 10.0.0.1, and its peer, 10.0.0.2.
+struct World<TM: TcpMemory, UM: UdpMemory> {
+    net: Net<TM, UM>,
+    port: Port,
+    peer: OwnedNet,
+    peer_port: Port,
+    now: i64,
+    /// The link carries frames.
+    up: bool,
+}
+
+impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
+    fn new(mut net: Net<TM, UM>, port: Port) -> Self {
+        let mut peer_port = Port::default();
+        let mut peer = Net::builder(config(2))
+            .limits(LIMITS)
+            .build(&mut peer_port, Instant::ZERO)
+            .unwrap();
+        let address = |last| IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap();
+        net.iface_mut()
+            .update_ip_addrs(|a| a.push(address(1)).unwrap())
+            .unwrap();
+        peer.iface_mut()
+            .update_ip_addrs(|a| a.push(address(2)).unwrap())
+            .unwrap();
+        Self {
+            net,
+            port,
+            peer,
+            peer_port,
+            now: 0,
+            up: true,
+        }
+    }
+
+    /// Polls both, a millisecond later, until the link is empty.
+    fn settle(&mut self) {
+        self.now += 1;
+        let now = Instant::from_millis(self.now);
+        for _ in 0..64 {
+            self.net.poll(now, &mut self.port);
+            self.peer.poll(now, &mut self.peer_port);
+            if self.port.tx.is_empty() && self.peer_port.tx.is_empty() {
+                return;
+            }
+            let (there, back) = (
+                core::mem::take(&mut self.port.tx),
+                core::mem::take(&mut self.peer_port.tx),
+            );
+            if self.up {
+                self.peer_port.rx.extend(there);
+                self.port.rx.extend(back);
+            }
+        }
+        panic!("the link never emptied");
+    }
+
+    /// Runs for `ms` milliseconds.
+    fn run(&mut self, ms: i64) {
+        let end = self.now + ms;
+        while self.now < end {
+            self.now = (self.now + 99).min(end - 1);
+            self.settle();
+        }
+    }
+
+    /// A connection the peer accepted: ours, and the peer's.
+    fn connected(&mut self) -> (TcpStream, TcpStream) {
+        let mut listener = self.peer.listen(80).unwrap();
+        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
+        let ours = self.net.connect(to, 0).unwrap();
+        self.settle();
+        let theirs = self.peer.accept(&mut listener).unwrap().expect("accepted");
+        self.peer.close(listener).unwrap();
+        (ours, theirs)
+    }
+
+    /// A connection of the peer's to our listener, not yet accepted.
+    fn waiting(&mut self) -> (TcpListener, TcpStream) {
+        let listener = self.net.listen(80).unwrap();
+        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+        let theirs = self.peer.connect(to, 0).unwrap();
+        self.settle();
+        (listener, theirs)
+    }
+
+    /// The peer sends `data`, which we ACK and do not read.
+    fn deliver(&mut self, theirs: &TcpStream, data: &[u8]) {
+        assert_eq!(self.peer.tcp_mut(theirs).send(data), Ok(data.len()));
+        self.settle();
+        // Past the delay of the ACK.
+        self.run(20);
+        assert_eq!(self.peer.tcp_mut(theirs).status().unwrap().send_queue, 0);
+    }
+
+    /// Our connection is CLOSED, `data` is read from it by every call, and
+    /// then every call answers `end`, twice.
+    fn reads(&mut self, ours: &TcpStream, data: &[u8], end: Error) {
+        assert!(data.len() >= 8);
+        let status = self.net.tcp_mut(ours).status().unwrap();
+        assert_eq!(status.state, State::Closed);
+        assert_eq!(status.recv_queue, data.len());
+        assert!(status.can_recv & status.may_recv);
+        assert!(!status.may_send & !status.can_send & !status.is_open & !status.is_active);
+
+        let mut s = self.net.tcp_mut(ours);
+        assert_eq!(s.peek(2), Ok(&data[..2]));
+        let mut copy = vec![0; data.len()];
+        assert_eq!(s.peek_slice(&mut copy), Ok(data.len()));
+        assert_eq!(copy, data);
+        assert_eq!(
+            s.fill_buf().map(|d| d[..8].to_vec()),
+            Ok(data[..8].to_vec())
+        );
+        assert_eq!(s.consume(2), Ok(()));
+        assert_eq!(s.recv_with(|d| (1, d[0])), Ok(data[2]));
+        assert_eq!(s.recv_with(|d| (0, d[0])), Ok(data[3]), "none taken");
+        let mut two = [0; 2];
+        assert_eq!(s.recv(&mut two), Ok(2));
+        assert_eq!(two, data[3..5]);
+        assert_eq!(s.status().unwrap().recv_queue, data.len() - 5);
+        assert_eq!(s.recv(&mut copy), Ok(data.len() - 5));
+        assert_eq!(copy[..data.len() - 5], data[5..]);
+        self.ended(ours, end);
+    }
+
+    /// Every read call answers `end`, now and after further polls.
+    fn ended(&mut self, ours: &TcpStream, end: Error) {
+        for _ in 0..2 {
+            let mut s = self.net.tcp_mut(ours);
+            let status = s.status().unwrap();
+            assert_eq!(status.state, State::Closed);
+            assert_eq!(status.recv_queue, 0);
+            assert!(!status.can_recv & !status.may_recv);
+            for _ in 0..2 {
+                assert_eq!(s.recv(&mut [0; 4]), Err(end));
+                assert_eq!(s.recv(&mut []), Err(end));
+                assert_eq!(s.recv_with(|d| (d.len(), ())), Err(end));
+                assert_eq!(s.fill_buf(), Err(end));
+                assert_eq!(s.peek(4), Err(end));
+                assert_eq!(s.peek_slice(&mut [0; 4]), Err(end));
+            }
+            self.settle();
+        }
+    }
+}
+
+/// `$rule` on owned and on borrowed memory.
+macro_rules! on_each_memory {
+    ($($rule:ident),* $(,)?) => {$(
+        #[test]
+        fn $rule() {
+            let mut port = Port::default();
+            let net = Net::builder(config(1)).limits(LIMITS).build(&mut port, Instant::ZERO).unwrap();
+            rules::$rule(World::new(net, port));
+
+            let mut port = Port::default();
+            let mut buffers = ram::Buffers::new();
+            let mut rows = ram::Rows::new();
+            let net = Net::builder(config(1)).limits(LIMITS).build_in(rows.storage(&mut buffers), &mut port, Instant::ZERO)
+            .unwrap();
+            rules::$rule(World::new(net, port));
+        }
+    )*};
+}
+
+on_each_memory!(
+    after_both_sides_closed_and_our_fin_was_acknowledged,
+    after_time_wait,
+    across_the_end_of_the_buffer,
+    after_a_reset,
+    after_a_reset_that_follows_our_close,
+    after_a_fin_and_then_a_reset,
+    after_the_user_timeout,
+    after_unanswered_keep_alives,
+    a_reset_or_a_timeout_with_nothing_unread,
+    a_refused_connect,
+    the_end_stays_once_everything_was_read,
+    giving_the_handle_up_frees_the_row_at_once,
+    a_new_open_starts_empty,
+    a_connection_reset_before_accept_is_handed_over,
+    a_connection_that_timed_out_before_accept_is_handed_over,
+);
+
+mod rules {
+    use super::*;
+
+    const DATA: &[u8] = b"the body of a request";
+
+    pub fn after_both_sides_closed_and_our_fin_was_acknowledged<TM: TcpMemory, UM: UdpMemory>(
+        mut w: World<TM, UM>,
+    ) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        w.peer.tcp_mut(&theirs).shutdown().unwrap();
+        w.settle();
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        w.settle();
+        w.reads(&ours, DATA, Error::Finished);
+    }
+
+    pub fn after_time_wait<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        w.settle();
+        w.deliver(&theirs, DATA);
+        w.peer.tcp_mut(&theirs).shutdown().unwrap();
+        w.settle();
+        assert_eq!(
+            w.net.tcp_mut(&ours).status().unwrap().state,
+            State::TimeWait
+        );
+        w.run(241_000);
+        w.reads(&ours, DATA, Error::Finished);
+    }
+
+    pub fn across_the_end_of_the_buffer<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        let mut out = vec![0; BUFFER];
+        // All but one octet read, so the buffer does not start again.
+        w.deliver(&theirs, &[1; 3000]);
+        assert_eq!(w.net.tcp_mut(&ours).recv(&mut out[..2999]), Ok(2999));
+        let data: Vec<u8> = (0..3000).map(|i| i as u8).collect();
+        w.deliver(&theirs, &data);
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        assert!(
+            w.net.tcp_mut(&ours).fill_buf().unwrap().len() < 3001,
+            "two runs"
+        );
+        assert_eq!(w.net.tcp_mut(&ours).recv(&mut out), Ok(3001));
+        assert_eq!(out[1..3001], data);
+        w.ended(&ours, Error::Reset);
+    }
+
+    pub fn after_a_reset<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        w.reads(&ours, DATA, Error::Reset);
+    }
+
+    pub fn after_a_reset_that_follows_our_close<TM: TcpMemory, UM: UdpMemory>(
+        mut w: World<TM, UM>,
+    ) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        w.settle();
+        assert_eq!(
+            w.net.tcp_mut(&ours).status().unwrap().state,
+            State::FinWait2
+        );
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        w.reads(&ours, DATA, Error::Reset);
+    }
+
+    pub fn after_a_fin_and_then_a_reset<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        w.peer.tcp_mut(&theirs).shutdown().unwrap();
+        w.settle();
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        w.reads(&ours, DATA, Error::Finished);
+    }
+
+    pub fn after_the_user_timeout<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        let mut options = w.net.tcp_mut(&ours).options().unwrap();
+        options.timeout = Some(Duration::from_millis(2000));
+        w.net.tcp_mut(&ours).set_options(&options).unwrap();
+        w.up = false;
+        assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
+        w.run(5000);
+        w.reads(&ours, DATA, Error::TimedOut);
+    }
+
+    pub fn after_unanswered_keep_alives<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        let mut options = w.net.tcp_mut(&ours).options().unwrap();
+        options.keep_alive = Some(Duration::from_millis(1000));
+        w.net.tcp_mut(&ours).set_options(&options).unwrap();
+        w.up = false;
+        w.run(60_000);
+        w.reads(&ours, DATA, Error::TimedOut);
+    }
+
+    pub fn a_reset_or_a_timeout_with_nothing_unread<TM: TcpMemory, UM: UdpMemory>(
+        mut w: World<TM, UM>,
+    ) {
+        let (ours, theirs) = w.connected();
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        w.ended(&ours, Error::Reset);
+        w.net.close(ours).unwrap();
+
+        let (ours, _theirs) = w.connected();
+        let mut options = w.net.tcp_mut(&ours).options().unwrap();
+        options.timeout = Some(Duration::from_millis(2000));
+        w.net.tcp_mut(&ours).set_options(&options).unwrap();
+        w.up = false;
+        assert_eq!(w.net.tcp_mut(&ours).send(b"lost"), Ok(4));
+        w.run(5000);
+        w.ended(&ours, Error::TimedOut);
+    }
+
+    pub fn a_refused_connect<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 81);
+        let ours = w.net.connect(to, 0).unwrap();
+        assert_eq!(
+            w.net.tcp_mut(&ours).recv(&mut [0; 4]),
+            Err(Error::InvalidState)
+        );
+        w.settle();
+        w.ended(&ours, Error::Refused);
+    }
+
+    pub fn the_end_stays_once_everything_was_read<TM: TcpMemory, UM: UdpMemory>(
+        mut w: World<TM, UM>,
+    ) {
+        let (ours, theirs) = w.connected();
+        w.peer.tcp_mut(&theirs).shutdown().unwrap();
+        w.settle();
+        assert_eq!(w.net.tcp_mut(&ours).recv(&mut [0; 4]), Err(Error::Finished));
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        w.settle();
+        w.ended(&ours, Error::Finished);
+    }
+
+    pub fn giving_the_handle_up_frees_the_row_at_once<TM: TcpMemory, UM: UdpMemory>(
+        mut w: World<TM, UM>,
+    ) {
+        for close in [true, false] {
+            let (ours, theirs) = w.connected();
+            w.deliver(&theirs, DATA);
+            w.peer.abort(theirs).unwrap();
+            w.settle();
+            assert_eq!(
+                w.net.tcp_mut(&ours).status().unwrap().recv_queue,
+                DATA.len()
+            );
+            let spare = w.net.listen(90).unwrap();
+            assert_eq!(w.net.listen(91).err(), Some(Error::Full));
+            if close {
+                w.net.close(ours).unwrap();
+            } else {
+                w.net.abort(ours).unwrap();
+            }
+            let next = w.net.listen(91).expect("the row is free");
+            w.net.close(next).unwrap();
+            w.net.close(spare).unwrap();
+        }
+    }
+
+    pub fn a_new_open_starts_empty<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
+        let (ours, theirs) = w.connected();
+        w.deliver(&theirs, DATA);
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        w.net.close(ours).unwrap();
+        // The two rows in turn, so one is the row that held the octets.
+        let (first, _a) = w.connected();
+        let (second, theirs) = w.connected();
+        for s in [&first, &second] {
+            assert_eq!(w.net.tcp_mut(s).recv(&mut [0; 4]), Ok(0));
+        }
+        w.deliver(&theirs, b"new");
+        assert_eq!(w.net.tcp_mut(&second).peek(8), Ok(&b"new"[..]));
+    }
+
+    pub fn a_connection_reset_before_accept_is_handed_over<TM: TcpMemory, UM: UdpMemory>(
+        mut w: World<TM, UM>,
+    ) {
+        let (mut listener, theirs) = w.waiting();
+        w.deliver(&theirs, DATA);
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        let ours = w.net.accept(&mut listener).unwrap().expect("handed over");
+        w.reads(&ours, DATA, Error::Reset);
+        assert!(w.net.listener(&listener).is_listening().unwrap());
+        w.net.close(ours).unwrap();
+
+        // With nothing unread, the reset alone.
+        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+        let theirs = w.peer.connect(to, 0).unwrap();
+        w.settle();
+        w.peer.abort(theirs).unwrap();
+        w.settle();
+        let ours = w.net.accept(&mut listener).unwrap().expect("handed over");
+        w.ended(&ours, Error::Reset);
+    }
+
+    pub fn a_connection_that_timed_out_before_accept_is_handed_over<
+        TM: TcpMemory,
+        UM: UdpMemory,
+    >(
+        mut w: World<TM, UM>,
+    ) {
+        let mut listener = w
+            .net
+            .listen_with(80, |o| o.keep_alive = Some(Duration::from_millis(1000)))
+            .unwrap();
+        let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 80);
+        let theirs = w.peer.connect(to, 0).unwrap();
+        w.settle();
+        w.deliver(&theirs, DATA);
+        w.up = false;
+        w.run(60_000);
+        let ours = w.net.accept(&mut listener).unwrap().expect("handed over");
+        w.reads(&ours, DATA, Error::TimedOut);
+    }
+}

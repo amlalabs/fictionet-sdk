@@ -49,6 +49,7 @@ theorem recordsInv_of_rowsHeld {cs : Nat → List (Inc Msg)}
     (H : RowsHeld mem laws s rows₁) (hrec : RecordsInv deviceMtu laws s cs) :
     RecordsInv deviceMtu laws { s with rows := rows₁ } cs := fun i r₁ hs => by
   obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-  exact lastRecords_of_sendStorage t (hrec i r hs0)
+  exact ⟨lastRecords_of_sendStorage t (hrec.records i r hs0),
+    (hrec.ends i r hs0).of_kept rfl rfl rfl rfl id rfl⟩
 
 end TcpLayerTopFrameSendHeld

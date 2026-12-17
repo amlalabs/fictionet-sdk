@@ -100,9 +100,11 @@ theorem openEnv_now {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {n : U64}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs) (hle : c.now.val ≤ n.val) :
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs) (hle : c.now.val ≤ n.val)
+    (hfar : n.val < seq.FAR.val) :
     TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE { c with now := n } a p rs :=
   { env with
+    clock_far := hfar
     ts_sync := fun on tc htc => by
       obtain ⟨h1, h2, h3, h4⟩ := env.ts_sync on tc htc
       refine ⟨h1, h2, h3, fun hv => ?_⟩
@@ -121,7 +123,8 @@ theorem lastAckCloseRel_untick {mem : memory.Memory M Bf Rn Rw Ow}
     LastAckCloseRel laws config deviceMtu i row c' now1 :=
   ⟨h.state, h.now_le, h.generation, h.reset, h.timers, h.cold_sound, h.keep_alive_at,
     h.user_timeout_at, h.keep_alive_owed, h.reopen_tw_far, h.rtt_config, h.next_rtt_config, h.r2_syn_ms,
-    h.reports, h.advice, h.recv_storage, h.recv_window, h.slot_wf⟩
+    h.reports, h.advice, h.recv_storage, h.recv_buffer, h.recv_fin, h.orphaned, h.ended, h.recv_window,
+    h.slot_wf⟩
 
 /-- The selected LAST-ACK row, its clock stepped to the arrival's clock by
 the quiet tick, is written back with its normal close report after the
@@ -344,7 +347,9 @@ theorem lastAck_close_take_general_ticked
       ({ row with now := now1 } : conn.Conn Bf Rn).timers.wake < seq.FAR) := hwake
   obtain ⟨ackRow, hack, -, hframe, harr, hclose0⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_arrive_row_closed
     laws config { row with now := now1 } s.key decoded sg bytes net decoded.fields.source_port
-    decoded.fields.destination_port ce ends hwf0 (openEnv_now env hle) hla hreset hwake0 hends
+    decoded.fields.destination_port ce ends hwf0 (openEnv_now env hle
+      (by rw [hnow1_clk]; exact Nat.max_lt.mpr ⟨TcpLayerStepClock.callTime_lt_far now,
+            by rw [← hrel.clock_inv.clock_eq]; exact hrel.clock_inv.clock_lt_far⟩)) hla hreset hwake0 hends
     hrst hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply c' run
   have hclose : LastAckCloseRel laws config deviceMtu i row c' now1 := lastAckCloseRel_untick hclose0
   obtain ⟨rows_final, htake, hcount0, hrow, hother0, -, -⟩ :=

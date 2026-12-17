@@ -60,14 +60,26 @@ def PublicDeviceTook (p : PublicProfile) (now : time.Instant) (before after : p.
     (events : List (PublicDeviceEvent p.D)) : Prop :=
   ∃ frames, RxDeviceTrace p.driver now before.dev frames after.dev ∧ events = frames.map .received
 
-theorem PublicPollRan.then {p : PublicProfile} {a b c : p.State} {m : PublicModel p}
-    {d₁ d₂ d : List (PublicDeviceEvent p.D) → Prop} {e₁ e₂ : PublicModel p → Prop}
-    (first : PublicPollRan p a b m d₁ e₁)
-    (next : ∀ m', PublicPollAt p b m' → e₁ m' → PublicPollRan p b c m' d₂ e₂)
-    (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollRan p a c m d e₂ := by
-  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, at₁, extra₁⟩ := first
-  obtain ⟨last, seen₂, follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, at₂, extra₂⟩ := next mid at₁ extra₁
-  refine ⟨last, seen₁ ++ seen₂, follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁, at₂, extra₂⟩
+open PublicObservation in
+/-- `PublicPollRan` with the model after it and what was seen. -/
+structure PublicPollSeen (p : PublicProfile) (before after : p.State) (m : PublicModel p)
+    (device_ : List (PublicDeviceEvent p.D) → Prop) (next : PublicModel p) (seen : List (PublicObservation p)) : Prop where
+  follows : m.Follows seen next
+  device : device_ (device seen)
+  frames : linkDeviceFrames (links seen) = deviceLinkFrames seen
+  bypass : ∀ op, .transmitted (.fromIp op) ∈ seen → m.base.medium = .Ip
+  read : ∀ frame ∈ framesRead seen, frame.length ≤ before.ifaceState.stack.link.receive_limit.val
+  overLimit : ∀ frame ∈ framesOverLimit seen, before.ifaceState.stack.link.receive_limit.val < frame.length
+  limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
+  there : PublicPollAt p after next
+
+theorem PublicPollSeen.trans {p : PublicProfile} {a b c : p.State} {m mid last : PublicModel p}
+    {d₁ d₂ d : List (PublicDeviceEvent p.D) → Prop} {seen₁ seen₂ : List (PublicObservation p)}
+    (first : PublicPollSeen p a b m d₁ mid seen₁) (next : PublicPollSeen p b c mid d₂ last seen₂)
+    (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollSeen p a c m d last (seen₁ ++ seen₂) := by
+  obtain ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, _⟩ := first
+  obtain ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, at₂⟩ := next
+  refine ⟨follows₁.trans follows₂, ?_, ?_, ?_, ?_, ?_, limit₂.trans limit₁, at₂⟩
   · simpa only [PublicObservation.device, List.filterMap_append] using device _ _ device₁ device₂
   · simp only [PublicObservation.links_append, linkDeviceFrames_append, PublicObservation.deviceLinkFrames_append,
       frames₁, frames₂]
@@ -85,6 +97,17 @@ theorem PublicPollRan.then {p : PublicProfile} {a b c : p.State} {m : PublicMode
     rcases List.mem_append.mp here with here | here
     · exact over₁ _ here
     · exact limit₁ ▸ over₂ _ here
+
+theorem PublicPollRan.then {p : PublicProfile} {a b c : p.State} {m : PublicModel p}
+    {d₁ d₂ d : List (PublicDeviceEvent p.D) → Prop} {e₁ e₂ : PublicModel p → Prop}
+    (first : PublicPollRan p a b m d₁ e₁)
+    (next : ∀ m', PublicPollAt p b m' → e₁ m' → PublicPollRan p b c m' d₂ e₂)
+    (device : ∀ x y, d₁ x → d₂ y → d (x ++ y)) : PublicPollRan p a c m d e₂ := by
+  obtain ⟨mid, seen₁, follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, at₁, extra₁⟩ := first
+  obtain ⟨last, seen₂, follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, at₂, extra₂⟩ := next mid at₁ extra₁
+  have both := PublicPollSeen.trans ⟨follows₁, device₁, frames₁, bypass₁, read₁, over₁, limit₁, at₁⟩
+    ⟨follows₂, device₂, frames₂, bypass₂, read₂, over₂, limit₂, at₂⟩ device
+  exact ⟨last, _, both.follows, both.device, both.frames, both.bypass, both.read, both.overLimit, both.limit, at₂, extra₂⟩
 
 theorem PublicPollRan.still {p : PublicProfile} {state : p.State} {m : PublicModel p} {e : PublicModel p → Prop}
     (at_ : PublicPollAt p state m) (extra : e m) : PublicPollRan p state state m (PublicNoDevice state state) e := by

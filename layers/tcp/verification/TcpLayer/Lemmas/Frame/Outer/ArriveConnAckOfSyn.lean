@@ -24,8 +24,8 @@ theorem arrive_Conn_ack_of_syn_out
     (seg_seq : Std.U32)
     (window : Std.U16)
     (ack : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq window ack) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq window ack) id := by
   unfold arrive.Conn.ack_of_syn
   outer_run [conn_Conn_refresh_cold_mask_out]
 

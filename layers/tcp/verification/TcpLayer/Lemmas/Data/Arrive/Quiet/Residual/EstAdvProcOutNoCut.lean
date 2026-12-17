@@ -81,6 +81,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.PacedSlice
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -523,7 +524,10 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
           (Nat.lt_of_le_of_lt env.una_le_max env.max_lim) env.cong hnsr hne env.next_lim
           env.send_shift hgo hlift hadv hhi hf (fun h2 => hno_ent ⟨h2, fun h => hf h.1⟩) env.cold
           hncut (hrec.2.1.cwnd_le_largest hft).1
-    exact adv_open_fields (hsc := hsc) (haor := TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc _ _ _ _ hreact_es) (hsato := by
+    exact adv_open_fields (hsc := hsc) (haor := (TcpLayerGoPaced.paced_slice (bufLaw laws) (runsLaw laws) env hmatch0
+        hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText
+        hest.kept hrfin hgeometry hfin hverd hbytes (x := x) rfl rfl rfl rfl rfl m
+        hreact_es).ack_owed_read _ _ hmatch0.ack_owed_read) (hsato := by
         intro _ hu _ _ _ _
         exfalso
         have h1 := congrArg UScalar.val hu

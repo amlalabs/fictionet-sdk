@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-private theorem queued_server_mask (row : LoopbackTcpRow)
+theorem loopback_queued_server_mask (row : LoopbackTcpRow)
     (txClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
     (limitedClear : row.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val = 0) :
     (loopbackServerCloseRow row).incarnation.cold_mask &&& planNewColdMask = 0#u8 := by
@@ -36,7 +36,7 @@ theorem loopback_reverse_fin_ready_after_peer_ack {before receiver : LoopbackTcp
     LoopbackReverseFinReady (loopbackServerCloseRow (loopbackPureAckSentRow receiver)) := by
   have fields := loopback_fin_peer_ack_fields_of_receive ready original received readback
   have limitedNow := readback.arrival.limited.trans limited
-  have mask := queued_server_mask (loopbackPureAckSentRow receiver) fields.coldClear limitedNow
+  have mask := loopback_queued_server_mask (loopbackPureAckSentRow receiver) fields.coldClear limitedNow
   refine {
     state := rfl
     queued := rfl

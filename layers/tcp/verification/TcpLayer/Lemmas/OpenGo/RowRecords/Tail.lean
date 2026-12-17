@@ -199,7 +199,7 @@ theorem tail_reduced {net : TcpProtoSpec.Network}
     unfold TcpLayerTopCloseArriveTextSpec.TailFrame at f6
     have e6 : c6.ecn = c5.ecn := by rw [f6]
     have e' : c'.ecn = c6.ecn := by
-      rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e]
+      rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e]
     rw [e', e6, e5]
 
 omit hrel hR hNB hDue hcs hout x hx es hlog hes in
@@ -232,7 +232,7 @@ theorem tail_resend {net : TcpProtoSpec.Network}
     have r6 : c6.incarnation.resend = c5.incarnation.resend := by rw [f6]
     have r5 : c5.incarnation.resend = c2.incarnation.resend := by rw [e5]
     have r' : c'.incarnation.resend = c6.incarnation.resend := by
-      rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e]
+      rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e]
     rw [r', r6, r5]
 
 omit hrel hNB hDue hrun in
@@ -596,7 +596,7 @@ theorem go_closingTwEarly {net : TcpProtoSpec.Network}
     exact old2 (by rw [← hs']; exact hct)
   · obtain ⟨c3, c4, c5, c6, a1, a2, a3, a4, a5, -, step, a15⟩ := out
     have e6 : c'.early = c6.early ∧ c'.state = c6.state := by
-      rcases a15 with ⟨-, _, -, e⟩ | ⟨-, e⟩ <;> rw [e] <;> exact ⟨rfl, rfl⟩
+      rcases a15 with ⟨-, _, -, e⟩ | ⟨-, ⟨e, -⟩⟩ <;> rw [e] <;> exact ⟨rfl, rfl⟩
     have hlim2 : c2.recv.next.val < seq.LIMIT.val := by rw [h2recv]; exact henv.next_lim
     have g := TcpLayerTopCloseArriveClosingGoStep.pre_text_keep _ _ _ _ hlim2 a1 a2 a3 a4 a5
     have left : c6.state ≠ c5.state := by

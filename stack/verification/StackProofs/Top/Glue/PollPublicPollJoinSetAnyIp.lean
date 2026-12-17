@@ -95,7 +95,9 @@ theorem PublicReached.any_ip_set {before : p.State} {m : PublicModel p} (reached
   obtain ⟨quiet, read, over, frames⟩ := configurationSeen_quiet (p := p) [] ip
   exact ⟨_, configurationSeen [] ip, {
     follows := m.configured_follows _ _ [] ip ⟨_, calls⟩
-    device := quiet ▸ device, ipSteps := ⟨_, one, .own calls (by exact nofun)⟩, frames := frames
+    device := quiet ▸ device, frames := frames
+    ipSteps := ⟨[⟨⟨.own, [_]⟩, m, m⟩], one,
+      .own (m.configured_follows _ _ [] ip ⟨_, calls⟩) calls (by exact nofun) rfl rfl rfl List.prefix_rfl⟩
     bypass := fun _ here => by simp [configurationSeen] at here
     read := fun _ here => by rw [read] at here; cases here
     overLimit := fun _ here => by rw [over] at here; cases here }, {

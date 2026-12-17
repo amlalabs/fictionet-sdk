@@ -29,6 +29,8 @@ structure ColdWildcardOccurrence.Sends (occ : ColdWildcardOccurrence) (s : Publi
   hop : occ.hop = s.hop
   df : occ.df = s.df
   payload : occ.payload = s.data
+  /-- It was not accepted under the permission to send from 0.0.0.0. -/
+  check : s.check ≠ .Unspecified
 
 /-- The datagram `occ` from a named source is this send. -/
 structure ExplicitUdpOccurrence.Sends (occ : ExplicitUdpOccurrence) (s : PublicUdpSend) : Prop where
@@ -40,6 +42,8 @@ structure ExplicitUdpOccurrence.Sends (occ : ExplicitUdpOccurrence) (s : PublicU
   hop : occ.hop = s.hop
   df : occ.df = s.df
   payload : occ.payload = s.data
+  /-- It was not accepted under the permission to send from 0.0.0.0. -/
+  check : s.check ≠ .Unspecified
 
 /-- `after` is `history` after the accepted send `s`, whose entry is at index
 `pos` of its row. `c` is the configuration native code checked sources at. -/

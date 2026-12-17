@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.TimerRowEmit
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.NativeRun
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Match
@@ -398,7 +399,7 @@ theorem size_refusal_send_lowered_step
     have est := establishedTail.mpr present
     exact ⟨TcpLayerTopTimersTickRecordInputs.not_synSent_of_established hrm0 est, notSynRecv est⟩
   have newRecords : RowRecords deviceMtu (runsLaw laws) w next :=
-    size_row_records ((hRowsP.2 at_ row hslot).last inc hlast_inc) rowShape mssEq pathAfter
+    size_row_records ((hRowsP.2.records at_ row hslot).last inc hlast_inc) rowShape mssEq pathAfter
       cutWindow cutMssLe cutCwndLe cutPos cutFloor cutOneSegment hpre synced
   have orphanStep : OrphanDeadlineStep row w inc next :=
     size_orphan_step hrm0 (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
@@ -421,6 +422,7 @@ theorem size_refusal_send_lowered_step
         subst member; rfl)
   have hRec'' : RecordsInv deviceMtu laws s'' cs' :=
     recordsInv_after step hRowsP.2 newRecords orphanStep retryStep
+      (fun _ => .of_open (by rw [rowShape]; exact selectedLive))
   -- the host queue
   have owedLog := sizeCalls_owed nm inc.pair t limit.val tx more current (l ++ es)
   have reportLog := sizeCalls_reports nm inc.pair t limit.val tx more current (l ++ es)
@@ -450,7 +452,7 @@ theorem size_refusal_send_lowered_step
         unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
           (sizeCalls_not_unmatched nm inc.pair t limit.val tx more current),
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-        pathLimitOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
+        pathAndReceiveOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
     refine TcpLayerTopDataKept.kept_step rel'.kept allowed ?_ ?_ ?_ ?_
     · change es'.flatMap CallsEv.below = _
       rw [hes', sizeCalls_below]

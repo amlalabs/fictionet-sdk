@@ -1,0 +1,267 @@
+//! The structs and handles of `fictionet.h`, laid out as C lays them out.
+//! Each is the header's type of the same name: `Ip` is `fnet_ip_t`,
+//! `TcpStream` is `fnet_tcp_stream_t`.
+
+use core::ffi::c_void;
+
+/// `fnet_ip_t.family`: no address (any address, or none).
+pub const FAMILY_NONE: u8 = 0;
+/// `fnet_ip_t.family`: IPv4, in the first four octets.
+pub const FAMILY_IPV4: u8 = 4;
+/// `fnet_ip_t.family`: IPv6, all sixteen octets.
+pub const FAMILY_IPV6: u8 = 6;
+
+/// `fnet_device_t.medium`: IP packets with no link header (a TUN device).
+pub const MEDIUM_IP: u8 = 0;
+/// `fnet_device_t.medium`: Ethernet frames.
+pub const MEDIUM_ETHERNET: u8 = 1;
+
+/// `fnet_ip_t`: an IP address, its octets in network order; unused
+/// octets are zero.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Ip {
+    /// [`FAMILY_NONE`], [`FAMILY_IPV4`] or [`FAMILY_IPV6`].
+    pub family: u8,
+    /// The address's octets.
+    pub bytes: [u8; 16],
+}
+
+/// `fnet_endpoint_t`: an address and a port. To listen or bind, a family
+/// of `FAMILY_NONE` is every address of the interface.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Endpoint {
+    /// The address.
+    pub addr: Ip,
+    /// The port, in host order.
+    pub port: u16,
+}
+
+/// `fnet_cidr_t`: an address of the interface and its prefix length.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cidr {
+    /// The address.
+    pub addr: Ip,
+    /// The prefix length.
+    pub prefix_len: u8,
+}
+
+/// `fnet_config_t`: a network's secret entropy sources, its hardware
+/// address and its identity. Draw each source from the platform's secure
+/// randomness, separately.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Config {
+    /// The key of TCP's initial sequence numbers (RFC 6528).
+    pub isn_key: [u8; 32],
+    /// The source of TCP's ephemeral ports (RFC 6056).
+    pub tcp_ports: [u8; 32],
+    /// The source of UDP's ephemeral ports, read when `has_udp_ports`.
+    pub udp_ports: [u8; 32],
+    /// Neighbor discovery's source (RFC 4861).
+    pub nd: [u8; 32],
+    /// Duplicate address detection's source (RFC 7527).
+    pub dad: [u8; 32],
+    /// The SYN cookie key, read when `has_cookie_key`.
+    pub cookie_key: [u8; 32],
+    /// The Ethernet address, read when the device's medium is Ethernet.
+    pub mac: [u8; 6],
+    /// 1: `udp_ports` is given; a network with UDP sockets needs it.
+    pub has_udp_ports: u8,
+    /// 1: SYN cookies on, with `cookie_key`.
+    pub has_cookie_key: u8,
+    /// 1: `id` names the network; 0: one is drawn.
+    pub has_id: u8,
+    /// The network's identity, below 2^31, read when `has_id`.
+    pub id: u32,
+}
+
+/// `fnet_limits_t`: how many sockets a network holds and their buffers,
+/// fixed when it is made.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Limits {
+    /// TCP rows: listeners and connections share them.
+    pub tcp_sockets: usize,
+    /// Octets of each TCP receive buffer.
+    pub tcp_rx_bytes: usize,
+    /// Octets of each TCP send buffer.
+    pub tcp_tx_bytes: usize,
+    /// UDP rows.
+    pub udp_sockets: usize,
+    /// Datagrams each UDP queue holds.
+    pub udp_packets: usize,
+    /// Octets each UDP queue holds.
+    pub udp_payload_bytes: usize,
+}
+
+/// The receive callback: the oldest received frame and its length, or
+/// null for none.
+pub type ReceiveFn =
+    unsafe extern "C" fn(user: *mut c_void, now_us: i64, len: *mut usize) -> *const u8;
+/// The release and send callbacks.
+pub type DoneFn = unsafe extern "C" fn(user: *mut c_void);
+/// The transmit callback: `len` octets to fill, or null when the device
+/// cannot take a frame now.
+pub type TransmitFn = unsafe extern "C" fn(user: *mut c_void, now_us: i64, len: usize) -> *mut u8;
+
+/// `fnet_device_t`: the device under a network, as four callbacks the
+/// network calls only inside `fnet_poll`, never stored past it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct Device {
+    /// Passed to each callback.
+    pub user: *mut c_void,
+    /// [`MEDIUM_IP`] or [`MEDIUM_ETHERNET`].
+    pub medium: u8,
+    /// 1: the device carries this host's own frames back to it.
+    pub loopback: u8,
+    /// The largest frame, link header included.
+    pub mtu: usize,
+    /// The oldest received frame, valid until `release`.
+    pub receive: Option<ReceiveFn>,
+    /// Frees the frame `receive` gave.
+    pub release: Option<DoneFn>,
+    /// Storage for a frame to send.
+    pub transmit: Option<TransmitFn>,
+    /// Sends the frame `transmit` gave.
+    pub send: Option<DoneFn>,
+}
+
+/// `fnet_tcp_status_t`: a TCP connection as its user reads it, a copy.
+/// Each flag is 0 or 1; an absent end has family `FAMILY_NONE`.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TcpStatus {
+    /// The state, one of `FNET_CLOSED` to `FNET_TIME_WAIT`.
+    pub state: u8,
+    /// Neither CLOSED nor TIME-WAIT.
+    pub is_open: u8,
+    /// In LISTEN.
+    pub is_listening: u8,
+    /// Neither CLOSED, LISTEN nor TIME-WAIT.
+    pub is_active: u8,
+    /// The connection may queue octets to send: the handshake is done.
+    pub may_send: u8,
+    /// The connection may receive octets, or holds some unread.
+    pub may_recv: u8,
+    /// It may queue octets and the send buffer has room.
+    pub can_send: u8,
+    /// Octets are ready to read.
+    pub can_recv: u8,
+    /// Octets of the receive buffer.
+    pub recv_capacity: usize,
+    /// Octets of the send buffer.
+    pub send_capacity: usize,
+    /// Octets ready to read.
+    pub recv_queue: usize,
+    /// Octets sent and not acknowledged, or not yet sent.
+    pub send_queue: usize,
+    /// The local end, once it has one.
+    pub local: Endpoint,
+    /// The remote end, once it has one.
+    pub remote: Endpoint,
+    /// What the socket listens on, or listened on for this connection.
+    pub listen: Endpoint,
+}
+
+/// `fnet_tcp_options_t`: a TCP socket's settings. A time below zero is
+/// none.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TcpOptions {
+    /// The user timeout (RFC 9293 section 3.9.1.1), in microseconds.
+    pub timeout_us: i64,
+    /// The keep-alive interval, in microseconds.
+    pub keep_alive_us: i64,
+    /// The delayed-ACK time, at most 200 ms, in microseconds.
+    pub ack_delay_us: i64,
+    /// 1: Nagle's algorithm on.
+    pub nagle: u8,
+    /// The hop limit; 0 for the interface's.
+    pub hop_limit: u8,
+    /// The Diffserv / TOS field.
+    pub tos: u8,
+    /// `FNET_RENO` or `FNET_CUBIC`.
+    pub congestion: u8,
+    /// 1: TCP timestamps (RFC 7323) from the next SYN.
+    pub timestamps: u8,
+}
+
+/// `fnet_udp_status_t`: a UDP socket as its user reads it, a copy.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UdpStatus {
+    /// What it is bound to.
+    pub endpoint: Endpoint,
+    /// 1: it is bound.
+    pub is_open: u8,
+    /// 1: the send queue has room for another datagram's entry.
+    pub can_send: u8,
+    /// 1: a datagram waits to be read.
+    pub can_recv: u8,
+    /// Datagrams the receive queue holds.
+    pub packet_recv_capacity: usize,
+    /// Datagrams the send queue holds.
+    pub packet_send_capacity: usize,
+    /// Octets the receive queue holds.
+    pub payload_recv_capacity: usize,
+    /// Octets the send queue holds.
+    pub payload_send_capacity: usize,
+    /// Octets queued to send.
+    pub send_queue: usize,
+    /// Octets queued to read.
+    pub recv_queue: usize,
+}
+
+/// A handle's three fields, for the record table.
+pub(crate) trait Handle: Copy {
+    /// The handle with these fields.
+    fn new(net: u32, index: u32, serial: u64) -> Self;
+    /// Its fields: the network's identity, the record and its serial.
+    fn fields(self) -> (u32, u32, u64);
+}
+
+/// Declares a handle type: one per Rust handle type, all-zero when empty.
+macro_rules! handle {
+    ($($(#[$doc:meta])* $name:ident;)*) => {$(
+        $(#[$doc])*
+        ///
+        /// All zero is no socket: a close clears the caller's copy to it.
+        /// The fields are the binding's; a C program only copies them.
+        #[repr(C)]
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub struct $name {
+            /// The network's identity.
+            pub net: u32,
+            /// The record in the network's table.
+            pub index: u32,
+            /// The record's serial when the handle was made; never zero.
+            pub serial: u64,
+        }
+
+        impl Handle for $name {
+            fn new(net: u32, index: u32, serial: u64) -> Self {
+                Self { net, index, serial }
+            }
+
+            fn fields(self) -> (u32, u32, u64) {
+                (self.net, self.index, self.serial)
+            }
+        }
+    )*};
+}
+
+handle! {
+    /// `fnet_tcp_listener_t`: a TCP listener, Rust's `TcpListener`.
+    TcpListener;
+    /// `fnet_tcp_stream_t`: a TCP connection, Rust's `TcpStream`.
+    TcpStream;
+    /// `fnet_udp_t`: a UDP socket, Rust's `UdpSocket`.
+    UdpSocket;
+    /// `fnet_bootstrap_t`: a UDP socket acquiring an IPv4 address, Rust's
+    /// `BootstrapSocket`.
+    BootstrapSocket;
+}

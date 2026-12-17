@@ -44,11 +44,14 @@ def PublicUdpHistoryItem.finish : PublicUdpHistoryItem → Option UdpFinish
 /-- `outcome` is the end of the accepted datagram `send` that the item `finish` shows. -/
 inductive UdpOutcome.Shown (send : PublicUdpSend) : UdpOutcome → UdpFinish → Prop where
   /-- The unit went to the accepted destination. It went from the accepted source, unless
-  that one was left to the interface. Its octets are a UDP datagram between the two
+  that one was left to the interface. The request says that an address is being acquired exactly
+  when the datagram was accepted under the permission, and then it went from 0.0.0.0. Its octets are a UDP datagram between the two
   addresses of that same unit, with the accepted ports and data. -/
   | sent {request : fictionet_interface_datagrams.IpSend U32 Unit} {wire : List U8} {addrs : Udp.IpAddrs}
       (destination : request.destination = send.to_.remote.address)
       (source : (toAddress send.source).zero = false → request.source = send.source)
+      (permitted : request.initializing = true ↔ send.check = .Unspecified)
+      (acquiring : request.initializing = true → request.source = bootstrapUdpZero ∧ send.source = bootstrapUdpZero)
       (ends : SameIp request.source request.destination addrs)
       (octets : Udp.Encodes { addrs := addrs }
         ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ (octs wire)) :
@@ -69,7 +72,7 @@ def UdpEndsRead (accepted : List PublicUdpOrdinalEntry) (ended : List (Nat × Ud
 theorem UdpOutcome.Shown.ends {send : PublicUdpSend} {outcome : UdpOutcome} {finish : UdpFinish}
     (shown : outcome.Shown send finish) : outcome.Ends send := by
   cases shown with
-  | sent _ _ _ octets => exact ⟨_, octets⟩
+  | sent _ _ _ _ _ octets => exact ⟨_, octets⟩
   | _ => trivial
 
 /-- What was written alone, as `UdpEndsWritten` has it. -/

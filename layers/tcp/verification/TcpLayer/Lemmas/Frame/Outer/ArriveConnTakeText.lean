@@ -27,8 +27,8 @@ theorem arrive_Conn_take_text_out
     (seg : arrive.Seg)
     (bytes : Slice Std.U8)
     (position : Std.U64)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.take_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes position) Prod.snd := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.take_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes position) Prod.snd := by
   unfold arrive.Conn.take_text
   outer_run [arrive_Conn_hold_early_out, arrive_Conn_write_uncovered_out, arrive_Conn_join_early_held_out, arrive_Conn_text_taken_out]
 

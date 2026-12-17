@@ -43,7 +43,7 @@ theorem host_send_live_refused
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
-    {now1 : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
+    {now1 at_ : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
     (hhost : Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2))
     (h2_clk' : s2.clock = now1) (h2_owed' : s2.owed = s.owed)
@@ -62,7 +62,7 @@ theorem host_send_live_refused
     (hsd : user.Conn.send_written_urgent
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if now1 > row.now then now1 else row.now } (Slice.len data) urgent =
+      { row with now := at_ } (Slice.len data) urgent =
         ok (res, row'))
     (hrow'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row = ok (some row'))
     (hrec_id : slotRecordId nm.row row = tcpNameId nm)
@@ -77,7 +77,7 @@ theorem host_send_live_refused
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
       x.time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
-    (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
+    (hnow_mono : row.now.val ≤ at_.val) (hnow_le : at_.val ≤ now1.val)
     (hres_err : ∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te)
     (e : user.CallError) (hres : res = .Err e)
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
@@ -100,8 +100,7 @@ theorem host_send_live_refused
   have hpathOk := hrel.kept.allowed.2.2.2.2.2.2
   have hask_send : tcpReading.above (ups h) (.call q) =
       .call (tcpNameId nm) (.send (tcpOcts data.val) urgent false) := rfl
-  set now' : U64 := if now1 > row.now then now1 else row.now
-  set row0 : conn.Conn Bf Rn := { row with now := now' }
+  set row0 : conn.Conn Bf Rn := { row with now := at_ }
   have hwf0 := hrows.slot_wf nm.row row hslot
   obtain ⟨res0, row0', hsd0, -, -, -, -, herr_spec, -⟩ :=
     user_send_written_spec
@@ -131,7 +130,8 @@ theorem host_send_live_refused
       | ConnectionClosing => exact Or.inr (Or.inl rfl)
       | InsufficientResources => exact Or.inr (Or.inr rfl)
       | ConnectionDoesNotExist => exact absurd rfl hnot_dne
-      | ConnectionAlreadyExists | InvalidRemote | PortInUse =>
+      | ConnectionAlreadyExists | InvalidRemote | PortInUse | ConnectionReset | ConnectionRefused |
+        ConnectionTimedOut =>
         exfalso
         by_cases hf : row0.send.fin = .None
         · cases hst : row0.state with
@@ -341,7 +341,8 @@ theorem host_send_live_refused
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
-      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
+      (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact hnow_mono) (by rw [hrow'_eq]; exact hnow_le)
+      (by rw [hrow'_eq])
       (fun x => by rw [hrow'_eq]; exact x) (fun x => by rw [hrow'_eq]; exact x)
       (fun x => by rw [hrow'_eq]; exact x)
       (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq]) (by rw [hrow'_eq])
@@ -393,6 +394,7 @@ theorem host_send_live_refused
     intro hrec
     refine TcpLayerTopRowsInvPlus.recordsInv_step hrec h2_cnt' h2_other'
       (fun n hn => ite_eq_right (by rw [← hrec_id]; exact hn)) hslot hrow'_at ?_
+      (fun _ => .of_open (by rw [hrow'_eq]; exact hcl))
     intro old
     have hid' : slotRecordId nm.row row0' = tcpNameId nm := by
       rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation (show row0'.generation = row.generation by rw [hrow'_eq])]; exact hrec_id

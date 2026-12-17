@@ -1,4 +1,5 @@
 import LayerOnTime
+import TcpLayer.Lemmas.Close.Arrive.Reopen.DonorEnd
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffOnTime
 import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitSendClean
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
@@ -230,7 +231,11 @@ theorem handoff_final_witness
     simpa only [wirePair] using onTime'
   exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
     fun existing => AcceptedHandoff.records_after mem run existing
-      (fun _ => alignedFrame.other_records) (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) issuance.2⟩
+      (fun _ => alignedFrame.other_records) (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) issuance.2
+      (by
+        rw [TcpLayerTopCloseRowEnd.recordId_same run.donor_generation, donorAfter]
+        exact rowEnd_of_donor reads rows donorActive.slot donorActive.live donorRecord
+          donorActive.matched run.donor_end)⟩
 
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/

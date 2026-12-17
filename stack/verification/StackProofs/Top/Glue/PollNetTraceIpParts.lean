@@ -21,8 +21,20 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
+/-- The native state of UDP: its table, and what it owes. -/
+abbrev PublicProfile.UdpHost (p : PublicProfile) : Type := fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr
+
+/-- What one step of UDP started from and what it returned: the interface and the sockets. -/
+structure UdpTurnAt (Iface Sockets : Type) where
+  iface : Iface
+  sockets : Sockets
+  nextIface : Iface
+  nextSockets : Sockets
+
+abbrev PublicProfile.UdpTurn (p : PublicProfile) : Type := UdpTurnAt p.Iface p.Sockets
+
 /-- A step that can call IP. -/
-inductive IpStepKind where
+inductive IpStepKind (T : Type) where
   /-- A public call that is one call of IP. -/
   | own
   /-- The `configure` an interface owes. -/
@@ -32,23 +44,25 @@ inductive IpStepKind where
   | pull
   | lower
   | tcp
-  | udp
+  /-- A step of UDP, with the native state it started from and the one it returned. -/
+  | udp (turn : T)
 
 /-- A step, and the calls of IP it made, in order. -/
-structure IpStepMade (R MB : Usize) where
-  kind : IpStepKind
+structure IpStepMade (R MB : Usize) (T : Type) where
+  kind : IpStepKind T
   calls : List (IpCallAt R MB)
 
 /-- Every call of the steps, in order. -/
-def ipCallsOf {R MB : Usize} (steps : List (IpStepMade R MB)) : List (IpCallAt R MB) := steps.flatMap (·.calls)
+def ipCallsOf {R MB : Usize} {T : Type} (steps : List (IpStepMade R MB T)) : List (IpCallAt R MB) := steps.flatMap (·.calls)
 
 /-- The steps made when `asked` holds, and none when it does not. -/
-def StepsWhen {R MB : Usize} (asked : Prop) (made : List (IpStepMade R MB) → Prop) (steps : List (IpStepMade R MB)) : Prop :=
+def StepsWhen {R MB : Usize} {T : Type} (asked : Prop) (made : List (IpStepMade R MB T) → Prop)
+    (steps : List (IpStepMade R MB T)) : Prop :=
   (asked → made steps) ∧ (¬ asked → steps = [])
 
 variable (p : PublicProfile)
 
-local notation "Steps" => List (IpStepMade p.R p.MB)
+local notation "Steps" => List (IpStepMade p.R p.MB p.UdpTurn)
 
 /-- One call of the stack on IP as a whole, at the stack's last clock. -/
 def stackCall {R MB : Usize} (op : IpOp) (before after : Stack R MB) : IpCallAt R MB :=
@@ -65,7 +79,7 @@ def RoutesSteps (timed cfg : p.Iface) (steps : Steps) : Prop :=
 
 /-- `Stack.set_acquiring4`: IP is told so on Ethernet, and on bare IP that no address is acquired,
 whatever was asked. -/
-def acquiringStep (on : Bool) (before after : Stack p.R p.MB) : IpStepMade p.R p.MB :=
+def acquiringStep (on : Bool) (before after : Stack p.R p.MB) : IpStepMade p.R p.MB p.UdpTurn :=
   ⟨.acquiring on, [stackCall (.acquiring (on && !isIpMediumBool before.link.medium)) before after]⟩
 
 /-- A pull of Link, with the sockets as they were when it began. -/
@@ -126,13 +140,13 @@ inductive UdpTurnSteps (now : time.Instant) (tcpDue : Bool) : p.State → Steps 
       (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, after.toTuple))
       (made : udpStepCalls p.driver p.udp isIp now s.ifaceState.stack s.dev s.sockets.udp.udp = ok calls)
-      (ends : went ≠ .Sent ∨ tcpDue = true) : UdpTurnSteps now tcpDue s [⟨.udp, calls⟩]
+      (ends : went ≠ .Sent ∨ tcpDue = true) : UdpTurnSteps now tcpDue s [⟨.udp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩]
   | sent {s after : p.State} {calls : List (IpCallAt p.R p.MB)} {rest : Steps}
       (ran : iface.egress.InterfaceOf.udp_step isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (.Sent, after.toTuple))
       (made : udpStepCalls p.driver p.udp isIp now s.ifaceState.stack s.dev s.sockets.udp.udp = ok calls)
       (alone : tcpDue = false) (then_ : UdpTurnSteps now tcpDue after rest) :
-      UdpTurnSteps now tcpDue s (⟨.udp, calls⟩ :: rest)
+      UdpTurnSteps now tcpDue s (⟨.udp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩ :: rest)
 
 /-- A turn: the transport whose turn it is, if it has something due, and then the other one
 if it has and the first had nothing more. -/

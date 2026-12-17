@@ -62,6 +62,8 @@ theorem tcpTopRel_snoc_hostRefused_with
     (hnow1 : now1.val = max (callTime now) s.clock.val)
     (herr : tcpErrorMatches err why)
     (hask_call : ∃ c, tcpReading.above (ups h) (.call q) = .call nm c)
+    (given : tcpReading.above (ups h) (.call q) = .call nm .receive →
+      why = .connectionDoesNotExist)
     (hclk : s'.clock = now1)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
@@ -92,9 +94,14 @@ theorem tcpTopRel_snoc_hostRefused_with
   intro r t ev
   have ht_eq : now1.val = t := by
     rw [hnow1, hrel.clock_inv.clock_eq]; rfl
-  obtain ⟨hkept', hat'⟩ := kept_snoc_hostRefused hrel.kept now q err why out' nm herr hask_call
+  obtain ⟨hkept', hat'⟩ := kept_snoc_hostRefused hrel.kept now q err why out' nm herr hask_call given
   have hontime' := onTime_snoc_hostRefused (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) (l := l)
-    now (tcpReading.above (ups h) (.call q)) why
+    now (tcpReading.above (ups h) (.call q)) why (by
+      intro other asked
+      obtain ⟨c, hc⟩ := hask_call
+      rw [hc] at asked given
+      obtain ⟨rfl, rfl⟩ := Above.call.inj asked
+      exact given rfl)
   have hto_eq : toHostLog (l ++ [ev]) = toHostLog l := by
     rw [toHostLog_append]; simp [ev, toHostLog]
   have hlat' : r.latest (l ++ [ev]) = t :=

@@ -144,7 +144,7 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hfin : ourFinSeq inc.proto = none)
     (hph0 : phase inc.agreed inc.proto = .start)
     (hopenCall : (entries inc.log).any Entry.openCall = true)
-    (hact : x.d.action = .process)
+    (hact : x.d.action = .process) (answered : x.replyWithheld = false)
     (hackf : x.seg.header.flags.ack = false)
     (_hrstf : x.seg.header.flags.rst = false)
     (hsyn : x.seg.isSyn = true)
@@ -339,8 +339,8 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       (by rw [hrnext, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ, hirs])
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ecn_setup_syn_ack hnp hinit hact hecn
   · exact hAlive
-  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_allowance_sync hunack
-  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_owed_read
+  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_allowance_sync hunack answered
+  · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_owed_read answered
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ack_timer_unacked hackt
   · simp only [TcpLayerTopFrame.Fld.holds]
     intro _ hlt; rw [hunaEqMax'] at hlt; exact (Nat.lt_irrefl _ hlt).elim

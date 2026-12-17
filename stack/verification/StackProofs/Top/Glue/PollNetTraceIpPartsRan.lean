@@ -15,14 +15,16 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-theorem ipCallsOf_append {R MB : Usize} (a b : List (IpStepMade R MB)) : ipCallsOf (a ++ b) = ipCallsOf a ++ ipCallsOf b :=
+theorem ipCallsOf_append {R MB : Usize} {T : Type} (a b : List (IpStepMade R MB T)) :
+    ipCallsOf (a ++ b) = ipCallsOf a ++ ipCallsOf b :=
   List.flatMap_append
 
-theorem IpCallsRan.steps {R MB : Usize} {a b : List (IpStepMade R MB)} {ip middle after : StackEffect.StackIp R MB}
+theorem IpCallsRan.steps {R MB : Usize} {T : Type} {a b : List (IpStepMade R MB T)}
+    {ip middle after : StackEffect.StackIp R MB}
     (first : IpCallsRan (ipCallsOf a) ip middle) (then_ : IpCallsRan (ipCallsOf b) middle after) :
     IpCallsRan (ipCallsOf (a ++ b)) ip after := by rw [ipCallsOf_append]; exact first.trans then_
 
-theorem IpCallsRan.step {R MB : Usize} {kind : IpStepKind} {calls : List (IpCallAt R MB)}
+theorem IpCallsRan.step {R MB : Usize} {T : Type} {kind : IpStepKind T} {calls : List (IpCallAt R MB)}
     {ip after : StackEffect.StackIp R MB} (ran : IpCallsRan calls ip after) : IpCallsRan (ipCallsOf [⟨kind, calls⟩]) ip after := by
   simpa only [ipCallsOf, List.flatMap_cons, List.flatMap_nil, List.append_nil] using ran
 

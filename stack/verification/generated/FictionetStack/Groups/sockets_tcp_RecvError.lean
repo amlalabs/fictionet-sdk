@@ -27,6 +27,9 @@ inductive sockets.tcp.RecvError where
 | InvalidState : sockets.tcp.RecvError
 | WouldBlock : sockets.tcp.RecvError
 | Finished : sockets.tcp.RecvError
+| Reset : sockets.tcp.RecvError
+| Refused : sockets.tcp.RecvError
+| TimedOut : sockets.tcp.RecvError
 | InvalidCount : sockets.tcp.RecvError
 
 /-- [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::RecvError}::clone]:

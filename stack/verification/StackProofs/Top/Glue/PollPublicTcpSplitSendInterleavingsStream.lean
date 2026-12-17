@@ -114,11 +114,7 @@ theorem tcpReadRecvAt_kept (laws : TcpStorageLaws mem) (slot : Usize) {at_ : Usi
     obtain ⟨rfl, -⟩ := Prod.mk.inj same
     exact .of_vacant laws select rfl
   | some row =>
-    obtain ⟨⟨state, _⟩, copied, run⟩ := Library.bind_ok_inv run
-    obtain rfl : state = row.incarnation.state := by
-      cases st : row.incarnation.state <;> simp only [st] at copied <;>
-        exact (Library.ok_pair_inj copied).1.symm
-    simp only [uncurry_apply_pair] at run
+    dsimp only at run
     split at run
     · obtain ⟨-, same⟩ := Library.ok_pair_inj run
       obtain ⟨rfl, -⟩ := Prod.mk.inj same

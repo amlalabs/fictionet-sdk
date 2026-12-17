@@ -13,7 +13,7 @@
 ///   network's life.
 /// - `$name::LAYOUT`: the length of each arena.
 ///
-/// `rows.storage(&mut buffers)` gives the arenas `Net::new_in` takes. A
+/// `rows.storage(&mut buffers)` gives the arenas `Builder::build_in` takes. A
 /// network may hold fewer sockets than `$max`, chosen at run time; every
 /// arena is checked before any is written. Limits with no layout are a
 /// compile error. The macro makes no `static` and takes no exclusive
@@ -43,7 +43,7 @@
 ///     // Fresh rows each time; the same buffers.
 ///     let mut rows = ram::Rows::new();
 ///     let limits = Limits::new().tcp(1 + run, 2048, 2048);
-///     let net = Net::new_in(rows.storage(&mut buffers), config(), limits, &mut device, Instant::ZERO);
+///     let net = Net::builder(config()).limits(limits).build_in(rows.storage(&mut buffers), &mut device, Instant::ZERO);
 ///     assert!(net.is_ok());
 /// }
 /// # }

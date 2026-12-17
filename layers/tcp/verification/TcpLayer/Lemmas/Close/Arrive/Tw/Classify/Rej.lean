@@ -251,12 +251,13 @@ theorem tw_branch_rej
         simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, har, hrst_s,
           twVerd, twVerdW, hpaws, hinw_f, ← hempty_eq]
       · have he : isEmpty = true := by simp [suppressed] at hsup; exact hsup.1
+        have har : actRej = .dropSilent := by simp [actRej, hsup]
         have hsy : segSpec.header.flags.syn = false := by
           have := hempty_eq.symm.trans he
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
           exact this.1.2
         have hni : segSpec.isInitialSyn = false := by simp [Segment.isInitialSyn, Segment.isSyn, hsy]
-        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, hrst_s, hni,
+        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, har, hrst_s, hni,
           twVerd, twVerdW, hpaws, hinw_f, ← hempty_eq]
     have hnr1_st : nr1.state = conn.State.TimeWait := hnr1_core.state.trans env.hc1_st
     have hnr1_rfin : nr1.recv.fin = true := by rw [hnr1_core.recv]; exact env.hc1_rfin
@@ -398,12 +399,13 @@ theorem tw_branch_rej
         simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, har, hrst_s,
           twVerd, twVerdW, hpaws, ← hempty_eq]
       · have he : isEmpty = true := by simp [suppressed] at hsup; exact hsup.1
+        have har : actRej = .dropSilent := by simp [actRej, hsup]
         have hsy : segSpec.header.flags.syn = false := by
           have := hempty_eq.symm.trans he
           simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
           exact this.1.2
         have hni : segSpec.isInitialSyn = false := by simp [Segment.isInitialSyn, Segment.isSyn, hsy]
-        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, hrst_s, hni,
+        simp [twMkRx, Rx.seg, dgArrival, env.hph_sync, env.htw_proto, hact_f, hretry, har, hrst_s, hni,
           twVerd, twVerdW, hpaws, ← hempty_eq]
     have hrtw_f : restartsTimeWait inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) = false := by
       unfold restartsTimeWait; dsimp only [twMkRx, twVerd, twVerdW]; rw [hpaws]; simp [hact_ne_proc]

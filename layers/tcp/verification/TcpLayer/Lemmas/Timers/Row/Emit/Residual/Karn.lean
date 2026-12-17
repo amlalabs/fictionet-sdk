@@ -104,7 +104,7 @@ private theorem tup_karn (self5 : conn.Conn B E) (plan : output.Plan)
         rfl
     rcases t1 with ⟨x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17,
       x18, x19, x20, x21, x22, x23, _, x24, x25, _, x26, x27, x28, x29, x30, x44, x31, x32, x33, x34, x35,
-      x36, x37, x37b, kr1, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53,
+      x36, x37, x37a, x37b, kr1, x39, x40, x41, x42, x43, isnChosenAt, x45, x46, x47, x48, x49, x50, x51, x52, x53,
       x54, x55, x56, x57, x58, x59⟩
     change kr1 = self5.incarnation.karn at marker
     simp only [uncurry_apply_pair] at run

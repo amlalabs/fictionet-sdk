@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpHost
 import RfcFormTcpHost.Facts4
 import RfcFormTcpUniq
@@ -117,10 +118,12 @@ theorem hostChallengeThrottleOk_without_host_limit
   have impossible := (challenge k r more get).1 throttled
   simp [limit] at impossible
 
+variable {settled : Nat → Nat → Prop}
+
 theorem unmatchedIcmpOk_of_recoverable
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)} {t : Nat}
-    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t) :
+    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t) :
     UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies := by
   obtain ⟨ext, -, -, -, -, -, -, safe, -⟩ := h
   intro i t e atEvent protocol pair quote reading reads
@@ -131,18 +134,13 @@ theorem unmatchedIcmpOk_of_recoverable
   rw [history] at finding
   exact finding reads
 
-theorem pathLimitOk_of_recoverable
+theorem pathAndReceiveOk_of_recoverable
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)} {t : Nat}
-    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t) :
-    PathLimitOk cfgOf secret tolPpm cfg l cookies := by
+    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t) :
+    PathAndReceiveOk cfgOf secret tolPpm cfg l cookies settled := by
   obtain ⟨ext, -, -, -, -, -, -, -, -, safe⟩ := h
-  intro i x atEvent cs reads
-  have before := (List.getElem?_eq_some_iff.mp atEvent).1
-  have history : (l ++ ext).take i = l.take i :=
-    List.take_append_of_le_length (Nat.le_of_lt before)
-  have finding := safe i x (by rwa [List.getElem?_append_left before]) cs (by rwa [history])
-  rwa [history] at finding
+  exact pathAndReceiveOk_prefix safe
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -170,7 +168,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (pathOk : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t := by
   classical
   -- Step 1: Drain all owed resets and pending reports via `drainAll t ost prs`.
@@ -533,13 +531,16 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       by rwa [← hle_eq], hostChallengeThrottleOk_without_host_limit rfl,
       by
         rw [← hle_eq]
-        refine pathLimitOk_append pathOk fun e mem => ?_
-        have owned : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e := by
+        have owned : ∀ e ∈ dr ++ ext_live,
+            (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e := by
+          intro e mem
           rcases List.mem_append.mp mem with drained | generated
           · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes deviceMtu) (secret := key) (tolPpm := 0)
               (cfg := tcpEndpointConfig) t ost prs e drained
           · exact (hext_own e generated).1
-        exact CallsEv.sizeQuiet_of_below_nil owned.1⟩
+        exact pathAndReceiveOk_append pathOk
+          (fun e mem => CallsEv.sizeQuiet_of_below_nil (owned e mem).1)
+          fun e mem => CallsEv.receiveQuiet_of_above_nil (owned e mem).2⟩
     · intro nm hnm c hc
       by_cases hlv : nm ∈ liveNms
       · exact (hdone_fin nm (by simp [hlv])).1 c hc

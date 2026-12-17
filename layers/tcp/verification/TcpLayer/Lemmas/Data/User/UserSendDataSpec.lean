@@ -306,64 +306,7 @@ theorem window_offered_val {B E : Type}
       rw [ite_eq_right hge']
       exact ⟨kept, rfl, hkv⟩
 
-/-! ## `user.Conn.receive`, `consume_cold`, `consume` -/
-
-theorem user_receive_spec {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) :
-    ∃ r : user.Receive, user.Conn.receive bR bM eR eM c = ok r ∧
-      (c.incarnation.state = .Closed → r = .DoesNotExist) ∧
-      (c.incarnation.state ≠ .Closed → 0 < c.recv_buffer.len.val → r = .Ready) ∧
-      (c.incarnation.state ≠ .Closed → c.recv_buffer.len.val = 0 →
-        (c.incarnation.recv.fin = true ∨ c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck ∨ c.incarnation.state = .TimeWait) →
-        r = .Closing) ∧
-      (c.incarnation.state ≠ .Closed → c.recv_buffer.len.val = 0 → c.incarnation.recv.fin = false →
-        c.incarnation.state ≠ .Closing → c.incarnation.state ≠ .LastAck → c.incarnation.state ≠ .TimeWait → r = .Ready) := by
-  simp only [TcpEffect.receive_eq, TcpEffect.receiveAnswer]
-  cases hst : c.incarnation.state with
-  | Closed =>
-    simp only [bind_ok, uncurry_apply_pair, ↓reduceIte]
-    exact ⟨.DoesNotExist, rfl, fun _ => rfl, fun h _ => absurd rfl h,
-      fun h _ _ => absurd rfl h, fun h _ _ _ _ _ => absurd rfl h⟩
-  | Listen | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    by_cases hpos : c.recv_buffer.len > 0#usize
-    · have hp : 0 < c.recv_buffer.len.val := hpos
-      simp only [hpos, ↓reduceIte]
-      exact ⟨.Ready, rfl, (fun h => by cases h), fun _ _ => rfl, (fun _ h0 _ => by omega), fun _ _ _ _ _ _ => rfl⟩
-    · have h0 : c.recv_buffer.len.val = 0 := by
-        have : ¬ (0#usize).val < c.recv_buffer.len.val := hpos; simp at this; omega
-      simp only [hpos, ↓reduceIte]
-      cases hfin : c.incarnation.recv.fin
-      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-        exact ⟨.Ready, rfl, (fun h => by cases h), fun _ _ => rfl,
-          (fun _ _ hor => by
-            rcases hor with hf | h | h | h
-            · cases hf
-            · cases h
-            · cases h
-            · cases h),
-          fun _ _ _ _ _ _ => rfl⟩
-      · simp only [↓reduceIte]
-        exact ⟨.Closing, rfl, (fun h => by cases h), (fun _ hp => by omega),
-          fun _ _ _ => rfl, (fun _ _ hf _ _ _ => by cases hf)⟩
-  | Closing | LastAck | TimeWait =>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    by_cases hpos : c.recv_buffer.len > 0#usize
-    · have hp : 0 < c.recv_buffer.len.val := hpos
-      simp only [hpos, ↓reduceIte]
-      exact ⟨.Ready, rfl, (fun h => by cases h), fun _ _ => rfl, (fun _ h0 _ => by omega), fun _ _ _ _ _ _ => rfl⟩
-    · have h0 : c.recv_buffer.len.val = 0 := by
-        have : ¬ (0#usize).val < c.recv_buffer.len.val := hpos; simp at this; omega
-      simp only [hpos, ↓reduceIte]
-      cases hfin : c.incarnation.recv.fin
-      · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-        exact ⟨.Closing, rfl, (fun h => by cases h), (fun _ hp => by omega),
-          fun _ _ _ => rfl, (fun _ _ _ h1 h2 h3 => by first | exact absurd rfl h1 | exact absurd rfl h2 | exact absurd rfl h3)⟩
-      · simp only [↓reduceIte]
-        exact ⟨.Closing, rfl, (fun h => by cases h), (fun _ hp => by omega),
-          fun _ _ _ => rfl, (fun _ _ hf _ _ _ => by cases hf)⟩
+/-! ## `user.Conn.consume_cold`, `consume` -/
 
 theorem user_consume_cold_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -630,7 +573,6 @@ theorem user_send_written_spec {B E : Type}
 #print axioms receive_window_spec
 #print axioms conn_room_spec
 #print axioms update_step_spec
-#print axioms user_receive_spec
 #print axioms user_consume_cold_spec
 #print axioms user_send_refusal_spec
 #print axioms ring_commit_spec

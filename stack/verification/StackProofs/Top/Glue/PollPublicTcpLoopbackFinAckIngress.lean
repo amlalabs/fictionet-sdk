@@ -57,10 +57,10 @@ private theorem predict_fin_ack_dispatch (host : AppVecTcpHost) (client : Loopba
     (restore : put (some client) = host.rows)
     (state : client.incarnation.state = .FinWait1) (reads : LoopbackFinAckPredictionReads client)
     (ready : LoopbackFinAdvancingAckReady client)
-    (bytes : Slice U8) (pos ack : U32) (offsetFlags checksum : U32)
+    (bytes : Slice U8) (pos ack : U32) (offsetFlags checksum : U32) (window : U16)
     (seqWire : seq.wire client.incarnation.recv.next = ok pos) :
     Tcp.take_predicted vecTcpMemory host slot bytes pos ack offsetFlags checksum
-      5#usize 20#usize arrive.ACK 8185#u16 0#u64 =
+      5#usize 20#usize arrive.ACK window 0#u64 =
         Tcp.take_predicted_state_ack vecTcpMemory host slot bytes 0#u64 := by
   have noWake : seq.reached client.incarnation.timers.wake 0#u64 = ok false :=
     TcpLayerTier1.reached_false (fun h => Nat.not_le_of_lt reads.wake h.1)
@@ -87,15 +87,17 @@ theorem loopback_native_take_first_fin_ack_with_quiet (host : AppVecTcpHost) (se
     (reads : LoopbackFinAckPredictionReads client) (ready : LoopbackFinAdvancingAckReady client)
     (empty : client.send_buffer.len = 0#usize)
     (clock : host.clock = 0#u64) (cookie : host.cookie_sent_at = none)
-    (bytes : Slice U8) (pos ack : U32) (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack 8185#u16)
+    (bytes : Slice U8) (pos ack : U32) {window : U16}
+    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack window)
     (seqWire : seq.wire client.incarnation.recv.next = ok pos)
     (seqLift : seq.lift_seq client.incarnation.recv.next pos = ok client.incarnation.recv.next)
-    (ackLift : seq.lift_seq client.incarnation.send.una ack = ok client.incarnation.send.max) :
+    (ackLift : seq.lift_seq client.incarnation.send.una ack = ok client.incarnation.send.max)
+    (opened : 0 < window.val := by decide) :
     ∃ (after : LoopbackTcpRow) (flows : _),
       after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = client.incarnation.send.max ∧
       after.incarnation.send.next = client.incarnation.send.max ∧
       after.incarnation.send.fin = client.incarnation.send.fin ∧ after.send_buffer.len = 0#usize ∧
-      (LoopbackFinQuietAckInput client → LoopbackFinWaitTwoAckReadback client after) ∧
+      (LoopbackFinQuietAckInput client window → LoopbackFinWaitTwoAckReadback client after window) ∧
       let out : LoopbackTcpRow := { after with owes := true }
       Tcp.take_with_mtu vecTcpMemory host loopbackFinalAckNet bytes .Taken false 0#u64 host.device_mtu =
         ok (.Row 1#usize, { host with
@@ -106,16 +108,16 @@ theorem loopback_native_take_first_fin_ack_with_quiet (host : AppVecTcpHost) (se
   obtain ⟨put, selected, putEq⟩ := loopbackTcpRowsOf_row_mut1 server client extra
   rw [← rows] at selected
   have dispatch := predict_fin_ack_dispatch host client 1#usize put selected ((putEq client).trans rows.symm)
-    state reads ready bytes pos ack wire.offsetFlagsWindowWord wire.checksumWord seqWire
+    state reads ready bytes pos ack wire.offsetFlagsWindowWord wire.checksumWord window seqWire
   obtain ⟨after, moved, una, next, fin, length, readback, native⟩ :=
     loopback_native_predict_client_fin_ack_with_quiet host client 1#usize put selected clientPort serverPort ends
-      state ready reads empty bytes pos ack wire seqWire seqLift ackLift
+      state ready reads empty bytes pos ack wire seqWire seqLift ackLift opened
   let out : LoopbackTcpRow := { after with owes := true }
   let written : AppVecTcpHost := { host with
     rows := put (some out)
     reports_owed := host.reports_owed || out.reports.pending }
   have predicted : Tcp.take_predicted vecTcpMemory host 1#usize bytes pos ack wire.offsetFlagsWindowWord
-      wire.checksumWord 5#usize 20#usize arrive.ACK 8185#u16 0#u64 =
+      wire.checksumWord 5#usize 20#usize arrive.ACK window 0#u64 =
         ok (some (.Row 1#usize), written) := dispatch.trans native
   obtain ⟨n, count⟩ : ∃ n, tcpRows.count host.rows = ok n := by
     rw [rows]; exact ⟨_, loopbackTcpRowsOf_count _ _ _⟩
@@ -163,10 +165,12 @@ theorem loopback_native_take_first_fin_ack (host : AppVecTcpHost) (server client
     (reads : LoopbackFinAckPredictionReads client) (ready : LoopbackFinAdvancingAckReady client)
     (empty : client.send_buffer.len = 0#usize)
     (clock : host.clock = 0#u64) (cookie : host.cookie_sent_at = none)
-    (bytes : Slice U8) (pos ack : U32) (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack 8185#u16)
+    (bytes : Slice U8) (pos ack : U32) {window : U16}
+    (wire : LoopbackFinalAckWireFields bytes clientPort serverPort pos ack window)
     (seqWire : seq.wire client.incarnation.recv.next = ok pos)
     (seqLift : seq.lift_seq client.incarnation.recv.next pos = ok client.incarnation.recv.next)
-    (ackLift : seq.lift_seq client.incarnation.send.una ack = ok client.incarnation.send.max) :
+    (ackLift : seq.lift_seq client.incarnation.send.una ack = ok client.incarnation.send.max)
+    (opened : 0 < window.val := by decide) :
     ∃ (after : LoopbackTcpRow) (flows : _),
       after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = client.incarnation.send.max ∧
       after.incarnation.send.next = client.incarnation.send.max ∧
@@ -179,15 +183,15 @@ theorem loopback_native_take_first_fin_ack (host : AppVecTcpHost) (server client
           flows }) := by
   obtain ⟨after, flows, status, una, next, fin, length, _, run⟩ :=
     loopback_native_take_first_fin_ack_with_quiet host server client extra clientPort serverPort rows state ends
-      serverLocal portsNe listener reads ready empty clock cookie bytes pos ack wire seqWire seqLift ackLift
+      serverLocal portsNe listener reads ready empty clock cookie bytes pos ack wire seqWire seqLift ackLift opened
   exact ⟨after, flows, status, una, next, fin, length, run⟩
 
 /-- Public ingress consumes the exact ACK from close poll two on the
 native caller's socket set, including the case with accepted-server release. -/
 theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
-    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (second : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra)
+    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {window : U16}
+    (second : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra window)
     (closed : AppVecSockets) (queued : LoopbackTcpRow) (clientPort serverPort : U16)
     (rows : closed.tcp.host.rows = loopbackTcpRowsOf queued client extra)
     (queuedPort : queued.incarnation.ends.local_port = serverPort)
@@ -206,12 +210,13 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
     (count : closed.tcp.count ≠ 0#usize)
     (sequence : seq.wire client.incarnation.recv.next = ok second.sequence)
     (seqLift : seq.lift_seq client.incarnation.recv.next second.sequence = ok client.incarnation.recv.next)
-    (ackLift : seq.lift_seq client.incarnation.send.una second.acknowledgment = ok client.incarnation.send.max) :
+    (ackLift : seq.lift_seq client.incarnation.send.una second.acknowledgment = ok client.incarnation.send.max)
+    (opened : 0 < window.val := by decide) :
     ∃ (after : LoopbackTcpRow) (flows : _),
       after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = client.incarnation.send.max ∧
       after.incarnation.send.next = client.incarnation.send.max ∧
       after.incarnation.send.fin = client.incarnation.send.fin ∧ after.send_buffer.len = 0#usize ∧
-      (LoopbackFinQuietAckInput client → LoopbackFinWaitTwoAckReadback client after) ∧
+      (LoopbackFinQuietAckInput client window → LoopbackFinWaitTwoAckReadback client after window) ∧
       let out : LoopbackTcpRow := { after with owes := true }
       let receivedHost : AppVecTcpHost := { closed.tcp.host with
         rows := loopbackTcpRowsOf queued out extra
@@ -225,12 +230,12 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
   let bytes : Slice U8 := Slice.from (second.frame.val.drop 20) bound
   have view : bytes.val = second.frame.val.drop 20 := Slice.from_val _ _
   obtain ⟨wire⟩ := second.wireFields network bytes view
-  have wireAt : LoopbackFinalAckWireFields bytes clientPort serverPort second.sequence second.acknowledgment 8185#u16 := by
+  have wireAt : LoopbackFinalAckWireFields bytes clientPort serverPort second.sequence second.acknowledgment window := by
     rwa [clientPortAt, serverPortAt] at wire
   obtain ⟨after, flows, moved, una, next, fin, sendLen, readback, takes⟩ :=
     loopback_native_take_first_fin_ack_with_quiet closed.tcp.host queued client extra clientPort serverPort rows state
       ends queuedPort portsNe listener reads ready empty clock cookie bytes second.sequence second.acknowledgment
-      wireAt sequence seqLift ackLift
+      wireAt sequence seqLift ackLift opened
   refine ⟨after, flows, moved, una, next, fin, sendLen, readback, ?_⟩
   apply bare_ip_loopback_receive_one_tcp_frame second.ifcAfter closed second.frame second.datagram
     (.Row 1#usize) _ second.quiet count (by rw [second.packetLength]; decide) (by rw [second.packetLength]; decide)
@@ -244,8 +249,8 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet
 
 theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
-    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (second : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra)
+    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {window : U16}
+    (second : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra window)
     (closed : AppVecSockets) (queued : LoopbackTcpRow) (clientPort serverPort : U16)
     (rows : closed.tcp.host.rows = loopbackTcpRowsOf queued client extra)
     (queuedPort : queued.incarnation.ends.local_port = serverPort)
@@ -264,7 +269,8 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets
     (count : closed.tcp.count ≠ 0#usize)
     (sequence : seq.wire client.incarnation.recv.next = ok second.sequence)
     (seqLift : seq.lift_seq client.incarnation.recv.next second.sequence = ok client.incarnation.recv.next)
-    (ackLift : seq.lift_seq client.incarnation.send.una second.acknowledgment = ok client.incarnation.send.max) :
+    (ackLift : seq.lift_seq client.incarnation.send.una second.acknowledgment = ok client.incarnation.send.max)
+    (opened : 0 < window.val := by decide) :
     ∃ (after : LoopbackTcpRow) (flows : _),
       after.incarnation.state = .FinWait2 ∧ after.incarnation.send.una = client.incarnation.send.max ∧
       after.incarnation.send.next = client.incarnation.send.max ∧
@@ -280,15 +286,15 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets
   obtain ⟨after, flows, status, una, next, fin, length, _, run⟩ :=
     bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets_with_quiet second closed queued clientPort serverPort
       rows queuedPort serverPortAt clientPortAt network state ends portsNe listener reads ready empty clock cookie
-      count sequence seqLift ackLift
+      count sequence seqLift ackLift opened
   exact ⟨after, flows, status, una, next, fin, length, run⟩
 
 /-- The public ingress consumes the exact ACK from close poll two on the
 socket set returned by the accepted server's native close. -/
 theorem bare_ip_loopback_tcp_first_fin_ack_ingress
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
-    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (second : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra)
+    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {window : U16}
+    (second : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra window)
     (entry : sockets.TcpEntry) (clientPort serverPort : U16)
     (serverPortAt : receiver.incarnation.ends.local_port = serverPort)
     (clientPortAt : receiver.incarnation.ends.remote_port = clientPort)
@@ -305,7 +311,8 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress
     (count : second.socketsAfter.tcp.count ≠ 0#usize)
     (sequence : seq.wire client.incarnation.recv.next = ok second.sequence)
     (seqLift : seq.lift_seq client.incarnation.recv.next second.sequence = ok client.incarnation.recv.next)
-    (ackLift : seq.lift_seq client.incarnation.send.una second.acknowledgment = ok client.incarnation.send.max) :
+    (ackLift : seq.lift_seq client.incarnation.send.una second.acknowledgment = ok client.incarnation.send.max)
+    (opened : 0 < window.val := by decide) :
     let server := loopbackPureAckSentRow receiver
     let queued := loopbackServerCloseRow server
     let closed := loopbackServerCloseSockets second.socketsAfter server client extra entry
@@ -326,7 +333,7 @@ theorem bare_ip_loopback_tcp_first_fin_ack_ingress
   let closed := loopbackServerCloseSockets second.socketsAfter server client extra entry
   exact bare_ip_loopback_tcp_first_fin_ack_ingress_of_sockets second closed queued clientPort serverPort
     rfl serverPortAt serverPortAt clientPortAt network state ends portsNe listener reads ready empty clock cookie count
-    sequence seqLift ackLift
+    sequence seqLift ackLift opened
 
 #print axioms loopback_native_take_first_fin_ack_with_quiet
 #print axioms loopback_native_take_first_fin_ack

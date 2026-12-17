@@ -71,6 +71,7 @@ def arrive.Conn.listen_again
               tw_at_far := false,
               keep_alive_at := seq.FAR,
               user_timeout_at := seq.FAR,
+              ended := none,
               retrans :=
                 {
                   self.incarnation.retrans

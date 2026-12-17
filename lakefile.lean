@@ -482,32 +482,41 @@ input_file layerTcpAcceptanceTopPins where
   path := "layers/tcp/verification/LayerTcpAcceptanceTop.pins"
   text := true
 
+input_file layerTcpAcceptanceDischargedPins where
+  path := "layers/tcp/verification/LayerTcpAcceptanceDischarged.pins"
+  text := true
+
+input_file layerTcpAcceptanceStrictPins where
+  path := "layers/tcp/verification/LayerTcpAcceptanceStrict.pins"
+  text := true
+
 -- One acceptance file per topic, each with its manifest beside it; the
 -- examples they share are in `LayerTcpAcceptance/`.
 @[default_target] lean_lib layerTcpAcceptance where
   srcDir := "layers/tcp/verification"
   roots := #[`LayerTcpAcceptance, `LayerTcpAcceptanceCongestion, `LayerTcpAcceptanceTier1,
-    `LayerTcpAcceptanceTop]
+    `LayerTcpAcceptanceTop, `LayerTcpAcceptanceDischarged, `LayerTcpAcceptanceStrict]
   needs := #[libraries, layerTcpAcceptancePins, layerTcpAcceptanceCongestionPins,
-    layerTcpAcceptanceTier1Pins, layerTcpAcceptanceTopPins]
+    layerTcpAcceptanceTier1Pins, layerTcpAcceptanceTopPins, layerTcpAcceptanceDischargedPins,
+    layerTcpAcceptanceStrictPins]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerTcpRfcForm where
   srcDir := "layers/tcp/verification/rfc-form"
   roots := #[`IpHostPmtuWitnesses, `RfcFormTcp, `RfcFormTcp.Theorems,
     `RfcFormTcpHost, `RfcFormTcpHost.Facts1, `RfcFormTcpHost.Facts2, `RfcFormTcpHost.Facts3, `RfcFormTcpHost.Facts4,
-    `RfcFormTcpCalls, `RfcFormTcpCalls.Bridge, `RfcFormTcpCalls.Witnesses,
+    `RfcFormTcpCalls, `RfcFormTcpCalls.Bridge, `RfcFormTcpCalls.PathAndReceive, `RfcFormTcpCalls.Witnesses,
     `RfcFormTcpUniqProtoRel, `RfcFormTcpUniqAcks, `RfcFormTcpUniqStartPrefix,
     `RfcFormTcpUniqProtoAlign, `RfcFormTcpUniqTags, `RfcFormTcpUniqOwnExt,
     `RfcFormTcpUniqDeadlines, `RfcFormTcpUniq,
-    `RfcFormTcpReading, `RfcFormTcpHeldReadingsBase, `RfcFormTcpHeldRebuilt,
+    `RfcFormTcpReading, `RfcFormTcpCookieTag, `RfcFormTcpSettled, `RfcFormTcpHeldReadingsBase, `RfcFormTcpHeldRebuilt,
     `RfcFormTcpHeldListen, `RfcFormTcpHeldActiveOpen, `RfcFormTcpHeldReadback,
     `RfcFormTcpHeldEveryReading, `RfcFormTcpHeldReadings,
     `RfcFormTcpR3Fixtures, `RfcFormTcpR3Traces, `RfcFormTcpR3RecReadsInv,
     `RfcFormTcpR3FourTuple, `RfcFormTcpR3CrossInc, `RfcFormTcpR3Icmp,
     `RfcFormTcpR3Reopened, `RfcFormTcpR3Relisten, `RfcFormTcpR3TimeWaitSyn,
     `RfcFormTcpR3Handoff, `RfcFormTcpR3Witnesses, `RfcFormTcpInPlace, `CookieWitnesses,
-    `RfcFormTcpDeferredCeilingWitness]
+    `RfcFormTcpDeferredCeilingWitness, `RfcFormTcpReceiveRefusedWitness]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
@@ -1475,7 +1484,8 @@ input_file protoX509AcceptancePins where
     `TcpProtoSpec.ListenSynFinWitnesses, `TcpProtoSpec.MinSendMssWitnesses,
     `TcpProtoSpec.TcpSweepCcWitnesses, `TcpProtoSpec.TcpSpecFinalWitnesses, `TcpProtoSpec.Cookie,
     `TcpProtoSpec.CookieTrace, `TcpProtoSpec.PassiveRetryResendWitnesses,
-    `TcpProtoSpec.SizeRefusalInputWitnesses, `TcpProtoSpec.SizeRefusalLostWitnesses]
+    `TcpProtoSpec.SizeRefusalInputWitnesses, `TcpProtoSpec.SizeRefusalLostWitnesses,
+    `TcpProtoSpec.ReceiveAfterEndWitnesses, `TcpProtoSpec.FullWindowsWitnesses]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib rfcTimers where

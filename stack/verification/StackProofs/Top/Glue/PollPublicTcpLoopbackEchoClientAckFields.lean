@@ -91,6 +91,23 @@ structure LoopbackEchoClientReplyBeforeAck (row : LoopbackTcpRow) : Prop where
   twAtFar : row.incarnation.tw_at_far = false
   emptyFlight : ∀ iss una top text,
     FlightWf (runsLaw vecTcpStorageLaws) row.flight iss una top text
+  generation : row.generation = 2#u64
+  first : row.incarnation.send.una.val ≤ row.incarnation.send.iss.val + 1
+  cwndFloor : 1460 ≤ row.incarnation.congestion.cwnd.val
+  cwndCap : row.incarnation.congestion.cwnd.val ≤ 1073725440
+  sendCapacity : ((bufLaw vecTcpStorageLaws).view row.send_buffer.storage).length = 8192
+
+/-- What the client's next six octets read of the row once its first six are acknowledged. -/
+structure LoopbackEchoClientAgainFields (row : LoopbackTcpRow) : Prop where
+  generation : row.generation = 2#u64
+  initialClear : row.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0
+  cwnd : 6 ≤ row.incarnation.congestion.cwnd.val
+  sendStart : row.send_buffer.start = 0#usize
+  sendCapacity : ((bufLaw vecTcpStorageLaws).view row.send_buffer.storage).length = 8192
+  ackDelay : row.settings.ack_delay_ms = 0#u64
+  timerHold : row.incarnation.ecn.timer_hold = false
+  rttConfig : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
+  rtoRange : 1000 ≤ row.incarnation.rtt.rto.val ∧ row.incarnation.rtt.rto.val ≤ 60000
 
 /-- Native send and timer fields retained during receive and application read. -/
 structure LoopbackEchoClientFinFields (row : LoopbackTcpRow) : Prop where
@@ -111,6 +128,7 @@ structure LoopbackEchoClientFinFields (row : LoopbackTcpRow) : Prop where
   sendShift : row.incarnation.agreed.send_shift = 0#u8
   recvFin : row.incarnation.recv.fin = false
   agreedEcn : row.incarnation.agreed.ecn = .Off
+  again : LoopbackEchoClientAgainFields row
 
 /-- Exact native bookkeeping after the server ACK drains the sent request. -/
 structure LoopbackEchoClientReplyAfterAck (row : LoopbackTcpRow) : Prop where

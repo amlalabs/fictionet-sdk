@@ -20,22 +20,22 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- The raw native data used to take the exact ACK emitted by the second
-close poll, with the actual 8185 advertised window. -/
+close poll, with the window it advertised. -/
 theorem LoopbackTcpSecondClosePoll.wireFields
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {pkt : Slice U8}
-    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow}
-    (poll : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra)
+    {receiver client : LoopbackTcpRow} {extra : Option LoopbackTcpRow} {window : U16}
+    (poll : LoopbackTcpSecondClosePoll ifc ss pkt receiver client extra window)
     (network : receiver.incarnation.ends.network = loopbackFinalAckNet)
     (bytes : Slice U8) (fromFrame : bytes.val = poll.frame.val.drop 20) :
     Nonempty (LoopbackFinalAckWireFields bytes receiver.incarnation.ends.remote_port
-      receiver.incarnation.ends.local_port poll.sequence poll.acknowledgment 8185#u16) := by
+      receiver.incarnation.ends.local_port poll.sequence poll.acknowledgment window) := by
   have length : bytes.length = 20 := by
     change bytes.val.length = 20
     rw [fromFrame, List.length_drop, show poll.frame.val.length = 40 from poll.packetLength]
   have encoded := loopback_take_from_frame poll.frame poll.datagram _ poll.ipv4 poll.ihl poll.payload bytes fromFrame
   rw [network] at encoded
   exact loopback_ack_wire_fields_window receiver.incarnation.ends.remote_port receiver.incarnation.ends.local_port
-    poll.sequence poll.acknowledgment 8185#u16 bytes length encoded
+    poll.sequence poll.acknowledgment window bytes length encoded
 
 /-- Native preconditions for accepting the exact ACK of the sole outstanding
 FIN. The flight condition covers the actual configured packet records. -/

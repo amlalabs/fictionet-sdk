@@ -5,17 +5,16 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{
-    InterfaceOf, OwnedSocketSet, UdpHandle, message_arena, reassembly_arena,
-};
+use fictionet_net::iface::{OwnedTcp, OwnedUdp, message_arena, reassembly_arena};
+use fictionet_net::{Net, UdpSocket};
 
-/// An interface configured for a 9000-octet link.
-type Interface = InterfaceOf<{ reassembly_arena(MTU) }, { message_arena(MTU) }>;
+/// A network whose interface is configured for a 9000-octet link.
+type JumboNet = Net<OwnedTcp, OwnedUdp<false>, { reassembly_arena(MTU) }, { message_arena(MTU) }>;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 
-use super::memory::{owned, sized};
+use super::memory::net_sized;
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -52,30 +51,34 @@ impl Device for Pipe {
     }
 }
 
-fn iface(device: &mut Pipe, last: u8, seed: u64) -> Interface {
-    let config = super::config_of(
+/// A network at 10.0.0.`last` on `device`, its sockets' memory `limits`.
+fn net(device: &mut Pipe, last: u8, seed: u64, limits: fictionet_net::Limits) -> JumboNet {
+    let config = super::net_config_of(
         HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         seed,
+        last,
     );
-    let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
-    iface
+    let mut net = Net::builder(config)
+        .limits(limits)
+        .ip_arenas()
+        .build(device, Instant::from_millis(0))
+        .unwrap();
+    net.iface_mut()
         .update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
                 .unwrap();
         })
         .unwrap();
-    iface
+    net
 }
 
 struct World {
-    a: Interface,
-    b: Interface,
+    a: JumboNet,
+    b: JumboNet,
     da: Pipe,
     db: Pipe,
-    sa: OwnedSocketSet,
-    sb: OwnedSocketSet,
-    ua: UdpHandle,
-    ub: UdpHandle,
+    ua: UdpSocket,
+    ub: UdpSocket,
     /// Frames A put on the link, by length.
     a_sent: Vec<usize>,
 }
@@ -94,22 +97,16 @@ impl World {
             rx: y,
             tx: x,
         };
-        let a = iface(&mut da, 1, 1);
-        let b = iface(&mut db, 2, 2);
         // Queues of 8 datagrams and 4 MTUs of octets.
-        let mut sa = owned(&sized(1, 0, 4096, 1, 8, 4 * MTU), &a);
-        let mut sb = owned(&sized(2, 0, 4096, 1, 8, 4 * MTU), &b);
-        let ua = sa.add_udp().unwrap();
-        sa.udp_mut().bind(ua, 5000.into()).unwrap();
-        let ub = sb.add_udp().unwrap();
-        sb.udp_mut().bind(ub, 5001.into()).unwrap();
+        let mut a = net(&mut da, 1, 1, net_sized(0, 4096, 1, 8, 4 * MTU));
+        let mut b = net(&mut db, 2, 2, net_sized(0, 4096, 1, 8, 4 * MTU));
+        let ua = a.bind_udp(5000).unwrap();
+        let ub = b.bind_udp(5001).unwrap();
         Self {
             a,
             b,
             da,
             db,
-            sa,
-            sb,
             ua,
             ub,
             a_sent: Vec::new(),
@@ -119,9 +116,9 @@ impl World {
     fn settle(&mut self) {
         let now = Instant::from_millis(0);
         for _ in 0..100 {
-            self.a.poll(now, &mut self.da, &mut self.sa);
+            self.a.poll(now, &mut self.da);
             self.a_sent.extend(self.da.tx.borrow().iter().map(Vec::len));
-            self.b.poll(now, &mut self.db, &mut self.sb);
+            self.b.poll(now, &mut self.db);
             if self.da.rx.borrow().is_empty() && self.db.rx.borrow().is_empty() {
                 return;
             }
@@ -135,14 +132,14 @@ impl World {
 fn send(len: usize) -> (Option<Vec<u8>>, Vec<usize>) {
     let mut w = World::new();
     let data: Vec<u8> = (0..len).map(|i| i as u8).collect();
-    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001).into();
-    w.sa.udp_mut()
-        .send_slice(w.ua, &data, &to)
+    let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001);
+    w.a.udp_mut(&w.ua)
+        .send_to(&data, to)
         .expect("the socket takes a datagram that fits the device MTU");
     for _ in 0..4 {
         w.settle();
     }
-    let got = w.sb.udp_mut().recv(w.ub).ok().map(|(d, _)| d.to_vec());
+    let got = w.b.udp_mut(&w.ub).recv_from_with(|d, _| d.to_vec()).ok();
     assert!(
         got.as_ref().is_none_or(|g| *g == data),
         "the data arrives intact"

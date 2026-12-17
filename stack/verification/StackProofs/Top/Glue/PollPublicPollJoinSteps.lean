@@ -101,7 +101,8 @@ def PublicTransportStep (turn : layer.Turn) (isIp : Bool) (now : time.Instant) (
     PublicPollRan p before after m (PublicDeviceSent p now before after)
       (fun next => (PublicSynced p after next ∧ PublicTurnReady p after next) ∧ PublicSentStill m next ∧
         ∃ entries calls unit, PublicStepOrder p.driver now isIp before.dev went entries calls after.dev ∧
-          PublicTurnUnit turn went calls m next unit)
+          PublicTurnUnit turn went calls m next unit ∧
+          PublicTurnNative p turn isIp now before after m next unit)
 
 def PublicTcpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant} {went : iface.Went} {isIp : Bool},
   isIp = isIpMediumBool before.ifaceState.stack.link.medium →

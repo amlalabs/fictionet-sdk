@@ -8,6 +8,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_max_segment_len
 public import FictionetProtoTcp.Groups.segment_quads
+public import FictionetLayerTcp.Groups.user_CallError
 public import FictionetLayerTcp.Groups.conn_Ends
 public import FictionetLayerTcp.Groups.conn_Opened
 public import FictionetLayerTcp.Groups.conn_State
@@ -34,10 +35,10 @@ public import FictionetLayerTcp.Groups.Tcp_row_reusable
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
 public import FictionetLayerTcp.Groups.Tcp_host_set
 public import FictionetLayerTcp.Groups.tcp_state_of
-public import FictionetLayerTcp.Groups.user_CallError
+public import FictionetLayerTcp.Groups.tcp_error_of
 public import FictionetLayerTcp.Groups.stream_Tcp_named_mut
 public import FictionetLayerTcp.Groups.Tcp_host_close
-public import FictionetLayerTcp.Groups.user_Receive
+public import FictionetLayerTcp.Groups.user_Conn_receive_end
 public import FictionetLayerTcp.Groups.ring_Ring_commit
 public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.bound_of

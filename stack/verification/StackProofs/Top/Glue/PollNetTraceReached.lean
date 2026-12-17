@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpHostRan
 import StackProofs.Top.Glue.PollNetTraceModel
 import StackProofs.Top.Glue.PollNetTraceCrossing
 import StackProofs.Top.Glue.PollNetTraceUdpEndsKept
@@ -63,11 +64,6 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   timeRead : facade.micros_to_ms s.now.micros = ok s.stack.last_now
   installed : InstalledRoutesFrom s m.applied
   owed : PublicOwedAt s.stack.ip m.ipLog m.owed
-
-/-- A fresh TCP host has the device MTU zero. The first sync with the interface, or an
-active open, writes the interface's. -/
-abbrev tcpAtMtu {TM B G C O : Type} (host : fictionet_layer_tcp.Tcp TM B G C O) (mtu : U32) :
-    fictionet_layer_tcp.Tcp TM B G C O := { host with device_mtu := mtu }
 
 /-- TCP at its history. No call before the first sync reads the device MTU, so the
 history is that of a host with the interface's from the start. -/

@@ -6,13 +6,13 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, InvalidHandle, OwnedSocketSet, TcpHandle};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+use fictionet_net::{Error, Net, OwnedNet, TcpStream};
 
-use super::memory::{owned, tcp_only, tcp_options};
+use super::memory::net_tcp_only;
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -52,35 +52,36 @@ impl Device for Pipe {
     }
 }
 
-fn iface(device: &mut Pipe, last: u8) -> Interface {
+fn net(device: &mut Pipe, last: u8, connections: usize) -> OwnedNet {
     let hardware = match device.medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut iface = Interface::new(
-        super::config_of(hardware, u64::from(last)),
-        device,
-        Instant::from_millis(0),
-    )
-    .unwrap();
-    iface
+    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
+        .limits(net_tcp_only(connections, 65535))
+        .build(device, Instant::from_millis(0))
+        .unwrap();
+    net.iface_mut()
         .update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
                 .unwrap()
         })
         .unwrap();
-    iface
+    net
+}
+
+/// The server's address.
+fn server_end() -> IpEndpoint {
+    IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80)
 }
 
 struct World {
-    a: Interface,
-    b: Interface,
+    a: OwnedNet,
+    b: OwnedNet,
     da: Pipe,
     db: Pipe,
-    sa: OwnedSocketSet,
-    sb: OwnedSocketSet,
-    client: TcpHandle,
-    server: TcpHandle,
+    client: Option<TcpStream>,
+    server: TcpStream,
     now: i64,
 }
 
@@ -103,108 +104,112 @@ impl World {
             medium,
             sent: n,
         };
-        let mut a = iface(&mut da, 1);
-        let b = iface(&mut db, 2);
-        let mut sa = owned(&tcp_only(1, 2, 65535), &a);
-        let mut sb = owned(&tcp_only(2, 1, 65535), &b);
-        let server = sb.add_tcp().unwrap();
-        tcp_options(sb.tcp_mut(), server, |o| o.ack_delay = None);
-        sb.tcp_mut().listen(server, 80.into()).unwrap();
-        let client = sa.add_tcp().unwrap();
-        tcp_options(sa.tcp_mut(), client, |o| o.ack_delay = None);
-        let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
-        sa.tcp_mut()
-            .connect(client, a.context(), remote.into(), 10000.into())
+        let mut a = net(&mut da, 1, 2);
+        let mut b = net(&mut db, 2, 1);
+        let mut listener = b.listen_with(80, |o| o.ack_delay = None).unwrap();
+        let client = a
+            .connect_with(server_end(), 10000, |o| o.ack_delay = None)
             .unwrap();
-        let mut w = World {
+        let now = Instant::from_millis(0);
+        let mut server = None;
+        for _ in 0..4 {
+            settle(&mut a, &mut da, &mut b, &mut db, now);
+            if server.is_none() {
+                server = b.accept(&mut listener).unwrap();
+            }
+        }
+        // One listen, one connection: the listener takes no other.
+        b.close(listener).unwrap();
+        World {
             a,
             b,
             da,
             db,
-            sa,
-            sb,
-            client,
-            server,
+            client: Some(client),
+            server: server.expect("the handshake is done"),
             now: 0,
-        };
-        for _ in 0..4 {
-            w.settle();
         }
-        w
     }
 
     fn settle(&mut self) {
         let now = Instant::from_millis(self.now);
-        for _ in 0..100 {
-            self.a.poll(now, &mut self.da, &mut self.sa);
-            self.b.poll(now, &mut self.db, &mut self.sb);
-            if self.da.rx.borrow().is_empty() && self.db.rx.borrow().is_empty() {
-                return;
-            }
-        }
-        panic!("the link never went quiet");
+        settle(&mut self.a, &mut self.da, &mut self.b, &mut self.db, now);
     }
 }
 
+fn settle(a: &mut OwnedNet, da: &mut Pipe, b: &mut OwnedNet, db: &mut Pipe, now: Instant) {
+    for _ in 0..100 {
+        a.poll(now, da);
+        b.poll(now, db);
+        if da.rx.borrow().is_empty() && db.rx.borrow().is_empty() {
+            return;
+        }
+    }
+    panic!("the link never went quiet");
+}
+
 /// The server leaves 100 octets unread, closes in CLOSE-WAIT, and the ACK
-/// of its FIN ends the connection (LAST-ACK to CLOSED). In CLOSED a
-/// RECEIVE is refused (RFC 9293 section 3.10.3, CLOSED STATE: "error:
-/// connection does not exist"), so the socket must not answer that it can
-/// receive.
+/// of its FIN ends the connection (LAST-ACK to CLOSED). The octets stay
+/// readable (RFC 9293 section 3.6.1), and the status says so until they are
+/// read.
 #[test]
-fn closed_socket_with_unread_data_does_not_claim_it_can_receive() {
+fn closed_socket_gives_its_unread_data() {
     let mut w = World::new(Medium::Ip);
     w.now += 1;
-    assert_eq!(w.sa.tcp_mut().send_slice(w.client, &[7; 100]).unwrap(), 100);
-    w.sa.tcp_mut().close(w.client).unwrap();
+    let client = w.client.take().unwrap();
+    assert_eq!(w.a.tcp_mut(&client).send(&[7; 100]).unwrap(), 100);
+    w.a.tcp_mut(&client).shutdown().unwrap();
     w.settle();
     assert_eq!(
-        w.sb.tcp().status(w.server).unwrap().state,
+        w.b.tcp(&w.server).status().unwrap().state,
         tcp::State::CloseWait
     );
     w.now += 1;
-    w.sb.tcp_mut().close(w.server).unwrap();
+    w.b.tcp_mut(&w.server).shutdown().unwrap();
     w.settle();
-    let status = w.sb.tcp().status(w.server).unwrap();
+    let status = w.b.tcp(&w.server).status().unwrap();
     assert_eq!(status.state, tcp::State::Closed);
+    assert!(status.can_recv & status.may_recv);
+    assert_eq!(status.recv_queue, 100);
     let mut sink = [0u8; 200];
-    let read = w.sb.tcp_mut().recv_slice(w.server, &mut sink);
-    assert_eq!(
-        status.can_recv,
-        read.is_ok(),
-        "can_recv {} but recv_slice {:?}",
-        status.can_recv,
-        read
-    );
-    assert_eq!(
-        status.may_recv,
-        read.is_ok(),
-        "may_recv {} but recv_slice {:?}",
-        status.may_recv,
-        read
-    );
+    let read = w.b.tcp_mut(&w.server).recv(&mut sink);
+    assert_eq!(read, Ok(100));
+    assert_eq!(sink[..100], [7; 100]);
+    let status = w.b.tcp(&w.server).status().unwrap();
+    assert!(!status.can_recv & !status.may_recv);
+    assert_eq!(status.recv_queue, 0);
+    assert_eq!(w.b.tcp_mut(&w.server).recv(&mut sink), Err(Error::Finished));
 }
 
 #[test]
 fn release_tcp_sends_fin_and_frees_an_unopened_slot() {
     let mut w = World::new(Medium::Ip);
-    let spare = w.sa.add_tcp().unwrap();
-    let row = w.sa.tcp_row(spare).unwrap();
-    w.sa.release_tcp(spare).unwrap();
-    let again = w.sa.add_tcp().unwrap();
+    // A row taken and never opened: the set's own calls, as `Net` opens
+    // every socket it adds.
+    let (_, sockets) = w.a.split();
+    let spare = sockets.add_tcp().unwrap();
+    let row = sockets.tcp_row(spare).unwrap();
+    sockets.release_tcp(spare).unwrap();
+    let again = sockets.add_tcp().unwrap();
     assert_eq!(
-        w.sa.tcp_row(again),
+        sockets.tcp_row(again),
         Ok(row),
         "the unopened row is free at once"
     );
-    assert_eq!(w.sa.tcp().status(again).unwrap().state, tcp::State::Closed);
+    assert_eq!(
+        sockets.tcp().status(again).unwrap().state,
+        tcp::State::Closed
+    );
 
-    w.sa.release_tcp(w.client).unwrap();
-    assert!(matches!(w.sa.tcp().status(w.client), Err(InvalidHandle)));
-    assert!(w.sa.tcp().status(again).is_ok());
+    // `close` releases the stream and takes its handle: no call can name
+    // it after.
+    let client = w.client.take().unwrap();
+    w.a.close(client).unwrap();
+    let (_, sockets) = w.a.split();
+    assert!(sockets.tcp().status(again).is_ok());
     w.settle();
     assert_eq!(
-        w.sb.tcp().status(w.server).unwrap().state,
+        w.b.tcp(&w.server).status().unwrap().state,
         tcp::State::CloseWait
     );
 }
@@ -212,33 +217,45 @@ fn release_tcp_sends_fin_and_frees_an_unopened_slot() {
 #[test]
 fn release_tcp_keeps_the_row_until_its_fin_wait_deadline() {
     let mut w = World::new(Medium::Ip);
-    let client_row = w.sa.tcp_row(w.client).unwrap();
-    w.sa.tcp_mut().close(w.client).unwrap();
+    w.a.tcp_mut(w.client.as_ref().unwrap()).shutdown().unwrap();
     w.settle();
     assert_eq!(
-        w.sa.tcp().status(w.client).unwrap().state,
+        w.a.tcp(w.client.as_ref().unwrap()).status().unwrap().state,
         tcp::State::FinWait2
     );
 
     w.now = 61_000;
-    w.sb.tcp_mut().send_slice(w.server, &[17]).unwrap();
+    w.b.tcp_mut(&w.server).send(&[17]).unwrap();
     w.settle();
     let mut data = [0];
-    assert_eq!(w.sa.tcp_mut().recv_slice(w.client, &mut data).unwrap(), 1);
+    assert_eq!(
+        w.a.tcp_mut(w.client.as_ref().unwrap())
+            .recv(&mut data)
+            .unwrap(),
+        1
+    );
     assert_eq!(data, [17]);
 
     // The release takes the moment of the set's last poll.
     w.now = 70_000;
     w.settle();
-    w.sa.release_tcp(w.client).unwrap();
-    assert!(matches!(w.sa.tcp().status(w.client), Err(InvalidHandle)));
+    let client = w.client.take().unwrap();
+    w.a.close(client).unwrap();
 
+    // Two rows: the released client's and one free. Until the deadline
+    // the free one is the only one a connection can take.
     w.now = 129_999;
     w.settle();
-    let spare = w.sa.add_tcp().unwrap();
-    assert_ne!(w.sa.tcp_row(spare), Ok(client_row));
+    let spare = w.a.connect(server_end(), 0).unwrap();
+    assert_eq!(
+        w.a.connect(server_end(), 0).err(),
+        Some(Error::Full),
+        "the client's row is still held"
+    );
     w.now += 1;
     w.settle();
-    let again = w.sa.add_tcp().unwrap();
-    assert_eq!(w.sa.tcp_row(again), Ok(client_row));
+    let again = w.a.connect(server_end(), 0);
+    assert!(again.is_ok(), "the client's row is free: {:?}", again.err());
+    w.a.close(spare).unwrap();
+    w.a.close(again.unwrap()).unwrap();
 }

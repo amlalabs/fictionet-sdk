@@ -24,8 +24,8 @@ theorem arrive_Conn_time_wait_again_out
     (flags : Std.U8)
     (sequence : Std.U32)
     (text : Std.Usize)
-    {b : conn.Bound} {l : Option Std.U16} (h : Has b l self) :
-    Out b l (arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags sequence text) id := by
+    {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
+    Out b l m (arrive.Conn.time_wait_again coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags sequence text) id := by
   unfold arrive.Conn.time_wait_again
   outer_run [conn_Conn_enter_time_wait_out]
 

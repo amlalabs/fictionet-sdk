@@ -311,11 +311,13 @@ burst (`avail`), and whether an ACK (bare or piggybacked) has been sent since
 the last incoming segment (`sentSinceRx`). When a piggybacked data/FIN+ACK is
 sent, or when a new segment arrives after an ACK was sent, unused delayed-ACK
 credits from earlier arrivals are cleared so ACK credits cannot be banked
-across rounds (RFC 5681 §4.2). -/
+across rounds (RFC 5681 §4.2). A segment whose reply the pacing withheld
+(`Rx.replyWithheld`) gives no credit: an ACK for it would carry nothing new. -/
 def ackAllowance (a : Agreed) (tr : List Event) : Nat × Bool :=
   (withPrefix tr).foldl (fun st pe =>
     match pe.2 with
-    | .received _ => if st.2 then (1, false) else (st.1 + 1, false)
+    | .received r =>
+      if r.replyWithheld then st else if st.2 then (1, false) else (st.1 + 1, false)
     | .sent t =>
       if bareAck a pe.1 t.seg then
         if 0 < st.1 then (st.1 - 1, true) else (0, true)

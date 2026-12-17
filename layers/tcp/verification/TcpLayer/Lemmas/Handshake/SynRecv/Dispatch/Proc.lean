@@ -185,10 +185,11 @@ theorem recvOk_go_sr {B E : Type}
     intro sample hs
     obtain ⟨hts, han, v, hv, htv, hsv⟩ := hsamp sample hs
     exact ⟨rfl, hack, hrst, hts, han, v, hv, htv, hsv⟩
-  refine recvOk_sr net rb key a p c t bts arv .process ceHon q samp false rs hrecv
+  refine recvOk_sr net rb key a p c t bts arv .process ceHon q samp
+    (rxReplyPaced c arv.segment .process) rs hrecv
     (synced_of_sr a p env.phase) (peerSyn_of_sr a p env.phase) env.paws env.ts_now env.ts_some
-    env.ts_sync env.lr_le ht env.rcv env.rcv_next (env.in_window _) env.wnd_bound hhs hdisc hact
-    hrq hrttm ?_ ?_
+    env.ts_sync env.lr_le ht env.rcv env.rcv_next (env.in_window _) env.wnd_bound
+    hhs hdisc hact hrq hrttm ?_ ?_
   · intro h
     rw [ce_guard] at h
     simp only [Bool.and_eq_true] at h

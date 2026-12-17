@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReceiveWire
+import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReceiveRow
 import StackProofs.Top.Glue.PollPublicTcpLoopbackEchoDataReceive
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
@@ -23,11 +24,12 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- Exact field readback for a drained open server about to receive its
-peer's first FIN. The native echo window is retained at 8186. -/
-structure LoopbackFinReceiveReady (row : LoopbackTcpRow) : Prop where
+peer's first FIN. Its open window is `room`: 8186 after the echo, less when octets lie unread. -/
+structure LoopbackFinReceiveReady (row : LoopbackTcpRow) (room : Nat := 8186) : Prop where
   state : row.incarnation.state = .Established
   recvFin : row.incarnation.recv.fin = false
-  recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186
+  recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + room
+  opens : 0 < room := by decide
   recvSpace : 2 ^ 32 ≤ row.incarnation.recv.next.val
   recvBound : row.incarnation.recv.next.val + 1 < seq.LIMIT.val
   sendSpace : 2 ^ 32 ≤ row.incarnation.send.una.val
@@ -61,14 +63,6 @@ structure LoopbackFinReceived (before after : LoopbackTcpRow) : Prop where
   reports : after.reports = before.reports
   reset : after.reset = before.reset
 
-private theorem lift_exact (base : U64) (wire : U32)
-    (lo : 2 ^ 32 ≤ base.val) (hi : base.val < 2 ^ 62) (encode : seq.wire base = ok wire) :
-    seq.lift_seq base wire = ok base := by
-  obtain ⟨v, run, val⟩ := TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec base wire hi)
-  have same : v = base :=
-    UScalar.eq_of_val_eq (val.trans (TcpLayerTopDataGeneralPredicted.lifted_self base wire lo encode))
-  rwa [same] at run
-
 private theorem receive_empty_unsent (row : LoopbackTcpRow) (empty : row.send_buffer.len = 0#usize) :
     conn.Conn.unsent bRef bMut eRef eMut row = ok 0#u64 := by
   have zero : UScalar.cast .U64 (0#usize : Usize) = 0#u64 :=
@@ -86,7 +80,8 @@ structure LoopbackFinOpenReadback (before after : LoopbackTcpRow) : Prop where
 
 /-- Execute the general synchronized receive branch. The FIN with an ACK of
 current UNA does not consume already drained send data. -/
-theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (ready : LoopbackFinReceiveReady row)
+theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) {window : Nat}
+    (ready : LoopbackFinReceiveReady row window)
     (bytes : Slice U8) (seg : arrive.Seg) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (wireSeq : seq.wire row.incarnation.recv.next = ok seg.seq)
     (wireAck : seq.wire row.incarnation.send.una = ok seg.ack)
@@ -101,8 +96,8 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (r
     change row.incarnation.recv.next.val < 2 ^ 62
     have h := ready.recvBound
     omega
-  have posLift := lift_exact pos seg.seq ready.recvSpace posBound wireSeq
-  have ackLift := lift_exact ack seg.ack ready.sendSpace ready.sendBound wireAck
+  have posLift := loopback_lift_same pos seg.seq ready.recvSpace posBound wireSeq
+  have ackLift := loopback_lift_same ack seg.ack ready.sendSpace ready.sendBound wireAck
   have shifted : core.convert.num.FromU64U16.from seg.window <<< row.incarnation.agreed.send_shift =
       ok 8186#u64 := by
     rw [advertised, ready.sendShift]
@@ -185,20 +180,20 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (r
       rw [val, flags, empty, arrive.ACK_eq, arrive.FIN_eq]
       rfl
     rwa [show len = 1#u64 from UScalar.eq_of_val_eq value] at run
-  have receiveWindow : conn.Conn.receive_window bRef bMut eRef eMut row = ok 8186#u64 := by
+  let offered := core.num.U64.saturating_sub row.incarnation.recv.edge row.incarnation.recv.next
+  have positive : 0#u64 < offered := by
+    change 0 < offered.val
+    rw [Library.u64_saturating_sub_val, ready.recvEdge, Nat.add_sub_cancel_left]
+    exact ready.opens
+  have receiveWindow : conn.Conn.receive_window bRef bMut eRef eMut row = ok offered := by
     rw [conn.Conn.receive_window_eq, TcpEffect.sub0_eq]
-    congr 1
-    apply UScalar.eq_of_val_eq
-    rw [Library.u64_saturating_sub_val, ready.recvEdge]
-    change row.incarnation.recv.next.val + 8186 - row.incarnation.recv.next.val = 8186
-    omega
-  have accepted : arrive.acceptable pos 8186#u64 seg.seq 1#u64 = ok true := by
+  have accepted : arrive.acceptable pos offered seg.seq 1#u64 = ok true := by
     rw [TcpEffect.acceptable_eq, posLift]
     simp only [Std.bind_ok]
     have sub : core.num.U64.saturating_sub pos pos = 0#u64 :=
       UScalar.eq_of_val_eq (by rw [Library.u64_saturating_sub_val, Nat.sub_self]; rfl)
     rw [sub, ite_eq_right (by decide : (1#u64 : U64) ≠ 0#u64)]
-    rfl
+    simp [positive]
   have noPaws : arrive.Conn.paws_rejects bRef bMut eRef eMut row seg = ok false := by
     obtain ⟨b, run, facts⟩ := TcpLayerTopHandshakeSynRecvSpecs.paws_rejects_spec bRef bMut eRef eMut row seg
     cases b with
@@ -207,7 +202,7 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (r
       have stamps := ((facts.mp rfl).2.1)
       rw [ready.stamps] at stamps
       cases stamps
-  let reads : OpenReads := ⟨false, 1#u64, false, 8186#u64, true, pos, false, true, false⟩
+  let reads : OpenReads := ⟨false, 1#u64, false, offered, true, pos, false, true, false⟩
   have sentSynAck : user.Conn.syn_ack_unsent bRef bMut eRef eMut row = ok false := by
     rw [TcpEffect.syn_ack_unsent_eq]
     simp [TcpEffect.synAckUnsent, ready.state]
@@ -216,7 +211,7 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (r
   have room : updated.incarnation.recv.next < updated.incarnation.recv.edge := by
     change row.incarnation.recv.next.val < row.incarnation.recv.edge.val
     rw [ready.recvEdge]
-    omega
+    exact Nat.lt_add_of_pos_right ready.opens
   obtain ⟨after, textRun, state, next, fin, ackOwed, edge, recvRing, sendRing, send, agreed,
     generation, ownership, reports, reset, readback⟩ :=
     loopback_native_receive_empty_fin_at_next_with_readback updated seg bytes ready.state ready.recvFin room ready.recvSpace
@@ -229,12 +224,12 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (r
     rwa [ecnCleared_no_cwr] at run
   have unsent := receive_empty_unsent after ((congrArg (fun r => r.len) sendRing).trans ready.sendEmpty)
   let returned := { after with owes := true }
-  have owes : GoOwes bRef bMut eRef eMut (answerOutside true after) returned := by
+  have owes : GoOwes bRef bMut eRef eMut (answerOutside true reads.length after) returned := by
     have notClosed : after.incarnation.state ≠ .Closed := by rw [state]; intro h; cases h
     have run := GoOwes.live (iR := bRef) (iM := bMut) (eR := eRef) (eM := eMut) notClosed unsent
     have more : moreOwed after 0#u64 = true := by simp [moreOwed, ackOwed]
     rwa [more] at run
-  have tail : GoTail bRef bMut eRef eMut updated seg bytes false true returned :=
+  have tail : GoTail bRef bMut eRef eMut updated seg bytes false true reads.length returned :=
     .run heard (.kept (Or.inr ready.stamps)) noCwr mark textRun owes
   have step := (arrive_open_general_with_effect bRef bMut eRef eMut row seg bytes sack 0#u8 false .None returned).2
     (.go checks rfl rfl rfl rfl ackStage tail)
@@ -243,7 +238,7 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (r
     refine ⟨⟨arrival.timers, arrival.idle, arrival.resend, arrival.keepAlive, arrival.flight,
       arrival.ends, arrival.now, arrival.checksum, arrival.coldClear, arrival.limited,
       arrival.rtt, arrival.rttConfig, arrival.congestion, arrival.cc, arrival.sacked, arrival.early,
-      arrival.lastKeepAlive, arrival.noFar, arrival.cold⟩, ?_, ?_⟩
+      arrival.lastKeepAlive, arrival.noFar, arrival.cold, arrival.settings⟩, ?_, ?_⟩
     · exact (congrArg conn.Sending.iss send).trans rfl
     · exact (congrArg conn.Sending.fin send).trans rfl
   exact ⟨returned, step, ⟨state, next, fin, ackOwed, rfl, edge,
@@ -255,7 +250,8 @@ theorem loopback_native_receive_open_fin_with_readback (row : LoopbackTcpRow) (r
 
 /-- Execute the general synchronized receive branch. The FIN with an ACK of
 current UNA does not consume already drained send data. -/
-theorem loopback_native_receive_open_fin (row : LoopbackTcpRow) (ready : LoopbackFinReceiveReady row)
+theorem loopback_native_receive_open_fin (row : LoopbackTcpRow) {window : Nat}
+    (ready : LoopbackFinReceiveReady row window)
     (bytes : Slice U8) (seg : arrive.Seg) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
     (wireSeq : seq.wire row.incarnation.recv.next = ok seg.seq)
     (wireAck : seq.wire row.incarnation.send.una = ok seg.ack)

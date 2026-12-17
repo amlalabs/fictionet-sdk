@@ -16,8 +16,8 @@ import CoreProofs.Lemmas.NoHangs
 /-! # TCP does not hang
 
 `tcp_no_hangs`: on the hypotheses of `tcp_meets_rfc_discharged`, a relation
-the installed host `s₁` is related by, TCP meeting `tcpHostForm` word for
-word as `tcp_meets_rfc_discharged` states it, and on the states it relates
+the installed host `s₁` is related by, TCP meeting `tcpHostFormStrict` (with no name settled)
+word for word as `tcp_meets_rfc_discharged` states it, and on the states it relates
 `Machines.Calls.NoHangs` with `tcpTicks mem s₁` silent moves at one time
 (`Lemmas/NoHangs/Defs.lean`).
 
@@ -26,8 +26,8 @@ buffer's capacity and the SYN and the FIN), 87, and the send MSS it can lose
 to size refusals (`sendMssBudget`, 65495), and per owed place 2:
 for send buffers of 64 KiB, 262,196 per row; of 1 MiB, 3,211,316 per row.
 
-The relation is `TcpTopInvPlus` with the arena counts and the rows' send
-buffer capacities of `s₁` (`Fixed`): every call keeps them (`keeps_fixed`),
+The relation is `TcpTopInvPlus` with the names the host gave (`WithNames`), the arena counts
+and the rows' send buffer capacities of `s₁` (`Fixed`): every call keeps them (`keeps_fixed`),
 so `MeetsRfc` holds on it (`MeetsRfc.restrict`).
 
 * `silent`: silent moves are `unsent` and `deferred` (`pull` never answers
@@ -118,7 +118,7 @@ theorem tcp_no_hangs
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
-        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
+        (TcpProtoSpec.HostCalls.tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
@@ -132,16 +132,22 @@ theorem tcp_no_hangs
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hm0 := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     mem hBuf hRuns hRows hOwed config key
-  have hm := hm0.restrict ((keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) s₂).admitting
-    (fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q))
-  refine ⟨fun s l h => TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s,
-    ⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
-      start cookieKey deviceMtu installed s₂ onDevice range, rfl, rfl, rfl⟩, hm, ?_⟩
+  let Named := TcpLayerTopJoin.WithNames mem (fun _ _ => False)
+    (TcpTopInvPlus mem laws config key cookieKey deviceMtu)
+  have strict := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_strict (cookieKey := cookieKey)
+    (deviceMtu := deviceMtu) laws config key (settled := fun _ _ => False) fun _ _ _ _ still => still
+  have hm := strict.restrict (P := Fixed mem s₂) (((keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) s₂).admitting
+    (fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q)).of_sub
+      fun ⟨l, h, rel⟩ => ⟨l, h, rel.1⟩)
+  refine ⟨fun s l h => Named s l h ∧ Fixed mem s₂ s,
+    ⟨⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
+      start cookieKey deviceMtu installed s₂ onDevice range, .of_new hRows start installed onDevice⟩,
+      rfl, rfl, rfl⟩, hm, ?_⟩
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
+      (∃ l h, Named s l h ∧ Fixed mem s₂ s) →
       ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h :=
-    fun ⟨l, h, rel, _⟩ => ⟨l, h, rel⟩
+    fun ⟨l, h, rel, _⟩ => ⟨l, h, rel.1⟩
   -- The related state `prepare` leaves.
   have next : ∀ {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
       {o}, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
@@ -154,18 +160,18 @@ theorem tcp_no_hangs
     obtain ⟨rfl, rfl⟩ := e'
     exact ⟨es, rel'⟩
   have keepS : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {sent : Bool},
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
+      (∃ l h, Named s l h ∧ Fixed mem s₂ s) →
       Machines.Calls.Step (tcpTakes mem) now s sent s' →
-      ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h ∧ Fixed mem s₂ s' :=
+      ∃ l h, Named s' l h ∧ Fixed mem s₂ s' :=
     fun p st => keepsStep_of_meetsRfc hm p st
   have keepR : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow},
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
+      (∃ l h, Named s l h ∧ Fixed mem s₂ s) →
       Rest (tcpTakes mem) now s s' →
-      ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h ∧ Fixed mem s₂ s' :=
+      ∃ l h, Named s' l h ∧ Fixed mem s₂ s' :=
     fun p re => keepsRest_of_meetsRfc hm p re
   -- A poll that finds nothing leaves no wake that has come.
   have noRest : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {w : U64}, now.val < U64.max / 2 →
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
+      (∃ l h, Named s l h ∧ Fixed mem s₂ s) →
       Rest (tcpTakes mem) now s s' → (tcpTakes mem).LayerInst.wake s' = ok w →
       w.val ≤ now.val → w.val ≠ U64.max → False := by
     intro now s s' w early p re ew le ne
@@ -197,7 +203,7 @@ theorem tcp_no_hangs
   -- Silent moves lower `nhSilentMss now`.
   have silentLe : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {k : Nat}, now.val < U64.max / 2 →
       Silent (tcpTakes mem) now s k s' →
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
+      (∃ l h, Named s l h ∧ Fixed mem s₂ s) →
       k ≤ nhSilentMss mem now s := by
     intro now s s' k early run
     induction run with
@@ -206,7 +212,7 @@ theorem tcp_no_hangs
       intro p
       have p₂ := keepS p st
       have ih₂ := ih p₂
-      obtain ⟨l, h, rel, _⟩ := p
+      obtain ⟨l, h, ⟨rel, _⟩, _⟩ := p
       cases st with
       | taken e => exact (pull_not_taken ⟨l, h, rel⟩ e).elim
       | unsent e u =>
@@ -220,12 +226,12 @@ theorem tcp_no_hangs
   refine { keepsStep := keepS, keepsRest := keepR, silent := ?_, ends := ?_, wakes := ?_ }
   · intro now s s' early p run
     have hk := silentLe early run p
-    obtain ⟨l, h, rel, fixed⟩ := p
+    obtain ⟨l, h, ⟨rel, _⟩, fixed⟩ := p
     have := nhSilentMss_le_ticks now rel fixed
     omega
   · refine ⟨nhWork mem, ?_, ?_⟩
     · intro now s s' sent early p st
-      obtain ⟨l, h, rel, _⟩ := p
+      obtain ⟨l, h, ⟨rel, _⟩, _⟩ := p
       cases st with
       | taken e => exact (pull_not_taken ⟨l, h, rel⟩ e).elim
       | up e => exact up_work_lt now rel ⟨_, e⟩

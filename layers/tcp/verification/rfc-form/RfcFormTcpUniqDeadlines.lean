@@ -13,13 +13,15 @@ namespace TcpProtoSpec
 namespace HostCalls
 namespace Uniq
 
+variable {settled : Nat → Nat → Prop}
+
 /-- Every `CallsEv.deferred t_def nm ∈ l ++ ext` with `t_def < r.t + ackDelayMs`,
 when `r.From t' ext` and `r.t + ackDelayMs ≤ t'`, must already be in `l`. -/
 theorem ackDeferredBelow_of_from {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {l ext : List (CallsEv Message)} {nm : Nat} {r : Rx} {t' : Nat}
-    (hfrom : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).From t' ext)
+    (hfrom : (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).From t' ext)
     (hdef : AckDeferredBelow (l ++ ext) nm r)
     (hle : r.t + ackDelayMs ≤ t') :
     AckDeferredBelow l nm r := by
@@ -204,7 +206,7 @@ theorem ackDeadlinesOkCalls_of_recoverable {Secret Message : Type}
     {l : List (CallsEv Message)} {cs₁ : Nat → List (Inc Message)} {t' : Nat}
     (hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs₁ cookies)
     (ht' : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t')
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t')
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).Recoverable l t')
     {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     (hCl1 : AllReopenClean (cs₁ nm))
     (hLs1 : AllListenStartClean (cs₁ nm))
@@ -273,7 +275,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
     {l : List (CallsEv Message)} {cs₁ : Nat → List (Inc Message)} {t' : Nat}
     (hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs₁ cookies)
     (ht' : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t')
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t')
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).Recoverable l t')
     {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     (hCl1 : AllReopenClean (cs₁ nm))
     (hLs1 : AllListenStartClean (cs₁ nm))
@@ -393,7 +395,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
         exact hgo _ hx_sub
       -- Every `Own` event in `ext` producing `HostEv.conn nm x` has `ce.time = x.ev.time`!
       have hfind : ∀ (es : List (CallsEv Message)), HostEv.conn nm x ∈ toHostLog es →
-          (∀ e ∈ es, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e) →
+          (∀ e ∈ es, (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).Own e) →
           (∀ e ∈ es, ∀ ta, e.time = some ta → t' ≤ ta) →
           t' ≤ ev.time := by
         intro es

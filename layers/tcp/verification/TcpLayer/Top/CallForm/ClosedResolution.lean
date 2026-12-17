@@ -282,7 +282,7 @@ theorem closed_failed
       ok next ∧ topRel mem lw cap n initial r rd (RowsUntagged mem) next l (h ++ [.failed token.val]) := by
   obtain ⟨q, closed, reports, mask, queue, owed, pending, ordered, noConn, clock, rowFacts, kept⟩ := related
   obtain ⟨next, run, frame, count, read⟩ := TcpEffect.failed_v6_no_waiter mem rows s now token closed.1
-    (fun i row present matched => nonzero (matched.symm.trans (rowFacts i row present)))
+    (fun i row present matched => nonzero (matched.symm.trans (rowFacts i row present).1))
   refine ⟨next, run, ?_⟩
   refine ⟨q, ⟨count, fun i row inside present => closed.2 i row inside ((read i).symm.trans present)⟩,
     ?_, ?_, queue.frame ?_ ?_ ?_, owed, pending, ordered, noConn, ?_, rowFacts.of_reads read, kept.allowed, ?_, ?_, ?_, ?_⟩

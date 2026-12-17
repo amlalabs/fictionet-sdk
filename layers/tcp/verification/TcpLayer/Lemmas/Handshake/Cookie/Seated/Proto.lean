@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.Cookie.TraceFacts
 import TcpLayer.Lemmas.Handshake.Listen.SynTrace.AcceptSynShiftOn
+import TcpLayer.Lemmas.Handshake.ReplyWithheld
 
 /-!
 # The seated connection's protocol log: the rebuilt <SYN> and <SYN,ACK>
@@ -112,10 +113,10 @@ theorem sentAcks_rs (a : Agreed) (sh : Shape r s y) (window : s.seg.header.windo
   simp [peerSyn_nil, sh.s_flags, Cookie.synAckOnly, Segment.isSyn, window]
 
 /-- One ACK credit: the <SYN> received, and the <SYN,ACK> is no bare ACK. -/
-theorem ackAllowance_rs (a : Agreed) (sh : Shape r s y) :
+theorem ackAllowance_rs (a : Agreed) (sh : Shape r s y) (accepted : r.d.verdict = .accept) :
     ackAllowance a [Event.received r, .sent s] = (1, false) := by
   unfold ackAllowance
   rw [withPrefix_rs]
-  simp [bareAck_syn a _ (s_syn sh), s_syn sh]
+  simp [bareAck_syn a _ (s_syn sh), s_syn sh, TcpLayerReplyWithheld.answered_of_accepted accepted]
 
 end TcpLayerCookieSeatedPremises

@@ -279,7 +279,7 @@ theorem bare_ip_loopback_tcp_echo_from_established
     exact ⟨w.serverRxGen, w.serverRxNotOrph⟩
   obtain ⟨tsSrvConsumed, hHostCons, hSrvCons⟩ := tcpSockets_consume_ready_prefix
     (tcp := vecTcpSocketsMemory) (count := 6#usize) vecTcpStorageLaws hLookAccSrv hNmAccSrv hSrvSendReadable hSrvSendRow0
-    hSrvSendOwner (by rw [hSrvSendEq.2.2.2.2.2, w.serverRxEst]; intro eq; cases eq)
+    hSrvSendOwner
     (by decide : 0 < (6#usize : Usize).val) (by rw [loopbackEchoPayload_len_usize])
     (by rw [hSrvSendEq.2.2.2.2.2, w.serverRxRecvLen])
     (by rw [hSrvSendEq.2.2.2.2.2]; exact w.serverRxRecvRing)

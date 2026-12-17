@@ -25,79 +25,92 @@ namespace TcpLayerOuter
 
 variable {B E : Type}
 
-/-- The row `c` is bound to `b` and listens on `l`. -/
-def Has (b : conn.Bound) (l : Option Std.U16) (c : conn.Conn B E) : Prop :=
-  c.bound = b ∧ c.listener_port = l
+/-- The row `c` is bound to `b` and listens on `l`, and with `m = some o` no end is recorded on
+it (`ended`, written when the row closes) and it is released exactly with `o`. -/
+def Has (b : conn.Bound) (l : Option Std.U16) (m : Option Bool) (c : conn.Conn B E) : Prop :=
+  c.bound = b ∧ c.listener_port = l ∧
+    ∀ o, m = some o → c.incarnation.ended = none ∧ c.orphaned = o
 
 /-- Every value a successful run of `m` answers carries the binding `(b, l)` on the row
 `proj` reads from it. -/
-structure Out (b : conn.Bound) (l : Option Std.U16) {α : Type} (m : Result α)
+structure Out (b : conn.Bound) (l : Option Std.U16) (m' : Option Bool) {α : Type} (m : Result α)
     (proj : α → conn.Conn B E) : Prop where
-  run : ∀ a, m = ok a → Has b l (proj a)
+  run : ∀ a, m = ok a → Has b l m' (proj a)
 
-theorem Out.of_ok {b : conn.Bound} {l : Option Std.U16} {α : Type} {proj : α → conn.Conn B E}
-    {a : α} (h : Has b l (proj a)) : Out b l (ok a) proj :=
+theorem Out.of_ok {b : conn.Bound} {l : Option Std.U16} {m' : Option Bool} {α : Type} {proj : α → conn.Conn B E}
+    {a : α} (h : Has b l m' (proj a)) : Out b l m' (ok a) proj :=
   ⟨fun x hx => by rw [← Library.ok_inj hx]; exact h⟩
 
-theorem Out.of_fail {b : conn.Bound} {l : Option Std.U16} {α : Type} {proj : α → conn.Conn B E}
-    (e : Error) : Out b l (fail e : Result α) proj :=
+theorem Out.of_fail {b : conn.Bound} {l : Option Std.U16} {m' : Option Bool} {α : Type} {proj : α → conn.Conn B E}
+    (e : Error) : Out b l m' (fail e : Result α) proj :=
   ⟨fun x hx => by simp at hx⟩
 
-theorem Out.of_div {b : conn.Bound} {l : Option Std.U16} {α : Type} {proj : α → conn.Conn B E} :
-    Out b l (div : Result α) proj :=
+theorem Out.of_div {b : conn.Bound} {l : Option Std.U16} {m' : Option Bool} {α : Type} {proj : α → conn.Conn B E} :
+    Out b l m' (div : Result α) proj :=
   ⟨fun x hx => by simp at hx⟩
 
 /-- A bind whose first step answers a row: that row has the binding, then the rest. -/
-theorem Out.bind_conn {b : conn.Bound} {l : Option Std.U16} {β : Type}
+theorem Out.bind_conn {b : conn.Bound} {l : Option Std.U16} {m' : Option Bool} {β : Type}
     {proj : β → conn.Conn B E} {m : Result (conn.Conn B E)} {f : conn.Conn B E → Result β}
-    (hm : Out b l m id) (hf : ∀ a, Has b l a → Out b l (f a) proj) :
-    Out b l (do let a ← m; f a) proj :=
+    (hm : Out b l m' m id) (hf : ∀ a, Has b l m' a → Out b l m' (f a) proj) :
+    Out b l m' (do let a ← m; f a) proj :=
   ⟨fun x hx => by
     obtain ⟨a, ha, hfa⟩ := Library.bind_ok_inv hx
     exact (hf a (hm.run a ha)).run x hfa⟩
 
 /-- A bind whose first step answers a pair ending in a row. -/
-theorem Out.bind_pair {b : conn.Bound} {l : Option Std.U16} {γ β : Type}
+theorem Out.bind_pair {b : conn.Bound} {l : Option Std.U16} {m' : Option Bool} {γ β : Type}
     {proj : β → conn.Conn B E} {m : Result (γ × conn.Conn B E)}
     {f : γ × conn.Conn B E → Result β}
-    (hm : Out b l m Prod.snd) (hf : ∀ a, Has b l a.2 → Out b l (f a) proj) :
-    Out b l (do let a ← m; f a) proj :=
+    (hm : Out b l m' m Prod.snd) (hf : ∀ a, Has b l m' a.2 → Out b l m' (f a) proj) :
+    Out b l m' (do let a ← m; f a) proj :=
   ⟨fun x hx => by
     obtain ⟨a, ha, hfa⟩ := Library.bind_ok_inv hx
     exact (hf a (hm.run a ha)).run x hfa⟩
 
 /-- A bind whose first step answers a pair starting with a row. -/
-theorem Out.bind_pair_fst {b : conn.Bound} {l : Option Std.U16} {γ β : Type}
+theorem Out.bind_pair_fst {b : conn.Bound} {l : Option Std.U16} {m' : Option Bool} {γ β : Type}
     {proj : β → conn.Conn B E} {m : Result (conn.Conn B E × γ)}
     {f : conn.Conn B E × γ → Result β}
-    (hm : Out b l m Prod.fst) (hf : ∀ a, Has b l a.1 → Out b l (f a) proj) :
-    Out b l (do let a ← m; f a) proj :=
+    (hm : Out b l m' m Prod.fst) (hf : ∀ a, Has b l m' a.1 → Out b l m' (f a) proj) :
+    Out b l m' (do let a ← m; f a) proj :=
   ⟨fun x hx => by
     obtain ⟨a, ha, hfa⟩ := Library.bind_ok_inv hx
     exact (hf a (hm.run a ha)).run x hfa⟩
 
 /-- A branch: each arm. -/
-theorem Out.of_ite {b : conn.Bound} {l : Option Std.U16} {α : Type} {proj : α → conn.Conn B E}
-    {c : Prop} [Decidable c] {x y : Result α} (hx : c → Out b l x proj)
-    (hy : ¬ c → Out b l y proj) : Out b l (if c then x else y) proj := by
+theorem Out.of_ite {b : conn.Bound} {l : Option Std.U16} {m' : Option Bool} {α : Type} {proj : α → conn.Conn B E}
+    {c : Prop} [Decidable c] {x y : Result α} (hx : c → Out b l m' x proj)
+    (hy : ¬ c → Out b l m' y proj) : Out b l m' (if c then x else y) proj := by
   by_cases hc : c
   · rw [ite_eq_left hc]; exact hx hc
   · rw [ite_eq_right hc]; exact hy hc
 
 /-- Any other bind: the rest, whatever the first step answered. -/
-theorem Out.bind_any {b : conn.Bound} {l : Option Std.U16} {γ β : Type}
+theorem Out.bind_any {b : conn.Bound} {l : Option Std.U16} {m' : Option Bool} {γ β : Type}
     {proj : β → conn.Conn B E} {m : Result γ} {f : γ → Result β}
-    (hf : ∀ a, Out b l (f a) proj) :
-    Out b l (do let a ← m; f a) proj :=
+    (hf : ∀ a, Out b l m' (f a) proj) :
+    Out b l m' (do let a ← m; f a) proj :=
   ⟨fun x hx => by
     obtain ⟨a, -, hfa⟩ := Library.bind_ok_inv hx
     exact (hf a).run x hfa⟩
 
 /-- The binding the row had before a successful run, read from an `Out` lemma. -/
 theorem Out.kept {α : Type} {proj : α → conn.Conn B E} {c : conn.Conn B E} {m : Result α}
-    {r : α} (out : Has c.bound c.listener_port c → Out c.bound c.listener_port m proj)
+    {r : α} (out : Has c.bound c.listener_port none c → Out c.bound c.listener_port none m proj)
     (run : m = ok r) : (proj r).bound = c.bound ∧ (proj r).listener_port = c.listener_port :=
-  (out ⟨rfl, rfl⟩).run r run
+  let has := (out ⟨rfl, rfl, fun _ h => nomatch h⟩).run r run
+  ⟨has.1, has.2.1⟩
+
+/-- A successful run that cannot reset the row records no end on it and keeps the released
+flag. -/
+theorem Out.no_end {α : Type} {proj : α → conn.Conn B E} {c : conn.Conn B E} {m : Result α}
+    {r : α}
+    (out : Has c.bound c.listener_port (some c.orphaned) c →
+      Out c.bound c.listener_port (some c.orphaned) m proj)
+    (quiet : c.incarnation.ended = none) (run : m = ok r) :
+    (proj r).incarnation.ended = none ∧ (proj r).orphaned = c.orphaned :=
+  ((out ⟨rfl, rfl, fun _ same => ⟨quiet, Option.some.inj same⟩⟩).run r run).2.2 _ rfl
 
 open Lean Elab Tactic Meta in
 /-- Split the first pair the goal reads into its two parts, so a `let (x, y) := p` in it
@@ -129,7 +142,7 @@ syntax (name := outerRun) "outer_run" "[" term,* "]" : tactic
 macro_rules
   | `(tactic| outer_run [$ls,*]) =>
     `(tactic| repeat' (first
-      | (show Has _ _ _; simp_all [Has]; done)
+      | (show Has _ _ _ _; simp_all [Has]; done)
       | (with_reducible apply Out.of_ok)
       | (with_reducible exact Out.of_fail _)
       | (with_reducible exact Out.of_div)

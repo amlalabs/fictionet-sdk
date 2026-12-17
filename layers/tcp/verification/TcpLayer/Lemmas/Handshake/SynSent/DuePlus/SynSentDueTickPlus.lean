@@ -345,7 +345,7 @@ theorem synSent_due_tick_plus
           inc hmember
         have hresent := resent_by_timer_of_range matched hft (hpre.iss hft) houtstanding
           hpre.diff hrange
-        have holdRec : RowRecords deviceMtu (runsLaw laws) row inc := (hRec slot row hslot).last inc hlast
+        have holdRec : RowRecords deviceMtu (runsLaw laws) row inc := (hRec.records slot row hslot).last inc hlast
         obtain ⟨hest_false, _, hproto_eq⟩ :=
           synSent_backoff_proto_eq matched holdRec.2.1 hss hsent row1.congestion s0.clock
         obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
@@ -408,7 +408,7 @@ theorem synSent_due_tick_plus
         have hlastRec1 : LastRecords deviceMtu (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
           rw [recordId_of_generation fields.generation_eq, hrec_nm]
           have holdRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) := by
-            simpa only [hcs_last] using (hRec slot row hslot).retry
+            simpa only [hcs_last] using (hRec.records slot row hslot).retry
           exact LastRecords.snoc hnewRec
             (fun _ waiting => by rw [hstSs] at waiting; cases waiting)
             (TcpLayerPathRetry.retry_rto_backoff hinv hbranch hrun0 holdRetry)
@@ -423,6 +423,7 @@ theorem synSent_due_tick_plus
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
             (recordsFit := fun cs' => cs' = records)
             (quiet := fun x found => CallsEv.sizeQuiet_of_below_nil (quiet x found).1)
+            (receiveQuiet := fun x found => CallsEv.receiveQuiet_of_above_nil (quiet x found).2.1)
             (stillReopen := fun _ => fields.reopen_eq)
             (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
             (hdtw := fun _ _ _ _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hstSs]; intro h0; cases h0))
@@ -462,6 +463,7 @@ theorem synSent_due_tick_plus
         obtain ⟨kept, chosen, reads', rows', nb', due', off, rfl⟩ := framed
         have hrec' : RecordsInv deviceMtu laws installed records :=
           recordsInv_of_slotUpdate hRec update hslot off (fun _ => hlastRec1)
+            (ends := fun _ => .of_four (by rw [hstSs]; trivial))
         have atNow : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s0.clock.val evs :=
           TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
         have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
@@ -607,6 +609,7 @@ theorem synSent_due_tick_plus
             rw [recordId_of_generation hgenEq]
             exact lastRecords_synSent_calm_tick old hss hstSs hle_now hk hack_s hrow1_tail
               (by split at hpers_s <;> simp [hpers_s]))
+          (ends := fun _ => .of_four (by rw [hstSs]; trivial))
       have hnowEq : row1.now = s0.clock := by
         rw [hrow1_tail]; change rowI.now = s0.clock; exact idleKept_now hk
       have hsent1 : row1.send.iss.val < row1.send.max.val := by

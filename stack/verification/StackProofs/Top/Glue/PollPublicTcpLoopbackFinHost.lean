@@ -207,15 +207,15 @@ theorem loopback_native_fin_offer (host : AppVecTcpHost) (row : LoopbackTcpRow) 
       fields.stamps, fields.now, fields.wake, fields.owes⟩
   exact loopback_native_fin_candidate host row slot candidate clock lookup
 
-/-- The native client FIN replaces row 1 in the exact two- or three-row
-table and leaves the original server and optional listener unchanged. -/
-theorem loopback_native_client_fin_host_with_frame (host : AppVecTcpHost) (server client : LoopbackTcpRow)
+/-- The client's FIN once the scan of the rows chose row 1, at whichever turn it began. Row 1 is
+replaced; the other rows stay. -/
+theorem loopback_native_client_fin_host_of_choice (host : AppVecTcpHost) (server client : LoopbackTcpRow)
     (extra : Option LoopbackTcpRow) (fields : LoopbackFinOperativeReady client)
     (rows : host.rows = loopbackTcpRowsOf server client extra)
-    (clock : host.clock = 0#u64) (turn : host.turn = loopbackEchoClientTurn extra)
-    (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
-    (serverWake : 0#u64 < server.incarnation.timers.wake) (serverQuiet : server.owes = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    (clock : host.clock = 0#u64)
+    (choice : Tcp.offer vecTcpMemory host 1#usize 0#u64 =
+        ok (some 20#usize, loopbackFinPrepared host client 1#usize) →
+      Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 20#usize, loopbackFinPrepared host client 1#usize)) :
     let chosen := loopbackFinPrepared host client 1#usize
     ∃ (sent : LoopbackTcpRow) (sequence acknowledgment : U32),
       seq.wire client.incarnation.send.next = ok sequence ∧
@@ -237,23 +237,9 @@ theorem loopback_native_client_fin_host_with_frame (host : AppVecTcpHost) (serve
           (TcpSegmentRfc.netOf client.incarnation.ends.network)
           (TcpSegmentRfc.segOf (loopbackFinOutgoing client sequence acknowledgment) [] []) := by
   let chosen := loopbackFinPrepared host client 1#usize
-  have serverAt : host.rows.slice.val[(0#usize).val]? = some server := by
-    rw [rows]
-    cases extra <;> rfl
   have clientAt : host.rows.slice.val[(1#usize).val]? = some client := by
     rw [rows]
     cases extra <;> rfl
-  have quiet0 := loopback_tcp_row_prepare_quiet_at host server 0#usize serverAt
-    (loopback_restore_tcp_row host.rows 0#usize server serverAt) clock serverWake serverQuiet
-  have quiet2 : extra.isSome = true → Tcp.offer vecTcpMemory host 2#usize 0#u64 = ok (none, host) := by
-    cases extra with
-    | none => intro h; cases h
-    | some spare =>
-      intro _
-      have at2 : host.rows.slice.val[(2#usize).val]? = some spare := by rw [rows]; rfl
-      exact loopback_tcp_row_prepare_quiet_at host spare 2#usize at2
-        (loopback_restore_tcp_row host.rows 2#usize spare at2) clock
-        (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
   have coldClear : client.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := by
     apply UScalar.eq_of_val_eq
     have hot := congrArg UScalar.val fields.planWarm
@@ -276,8 +262,7 @@ theorem loopback_native_client_fin_host_with_frame (host : AppVecTcpHost) (serve
         fields.recvEdge fields.sendMss fields.receiveShift notSyn,
       fields.stamps, fields.now, fields.wake, fields.owes⟩
   have selected := loopback_native_fin_candidate host client 1#usize candidate clock clientAt
-  have choose := loopback_echo_choose_client host chosen server client extra rows owed deferred turn
-    quiet0 quiet2 20#usize selected
+  have choose := choice selected
   have request : send_of_with client.incarnation.ends.network 20#usize 0#u8 none = ok loopbackHdr20IpSend := by
     rw [fields.network]
     simpa [loopbackAckIpSend, loopbackSynIpSend, loopbackHdr20IpSend, PROTOCOL_eq] using loopback_send_of_with_ack
@@ -317,6 +302,52 @@ theorem loopback_native_client_fin_host_with_frame (host : AppVecTcpHost) (serve
   dsimp only at emit
   rw [table] at emit
   cases extra <;> exact emit
+
+/-- The native client FIN replaces row 1 in the exact two- or three-row
+table and leaves the original server and optional listener unchanged. -/
+theorem loopback_native_client_fin_host_with_frame (host : AppVecTcpHost) (server client : LoopbackTcpRow)
+    (extra : Option LoopbackTcpRow) (fields : LoopbackFinOperativeReady client)
+    (rows : host.rows = loopbackTcpRowsOf server client extra)
+    (clock : host.clock = 0#u64) (turn : host.turn = loopbackEchoClientTurn extra)
+    (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
+    (serverWake : 0#u64 < server.incarnation.timers.wake) (serverQuiet : server.owes = false)
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
+    let chosen := loopbackFinPrepared host client 1#usize
+    ∃ (sent : LoopbackTcpRow) (sequence acknowledgment : U32),
+      seq.wire client.incarnation.send.next = ok sequence ∧
+      seq.wire client.incarnation.recv.next = ok acknowledgment ∧
+      sent.incarnation.send.fin = .Sent client.incarnation.send.next ∧ sent.owes = false ∧
+      LoopbackFinSentReadback client sent ∧
+      (client.incarnation.timers.retransmit = seq.FAR →
+        0#u64 < client.incarnation.timers.time_wait → 0#u64 < client.incarnation.timers.idle →
+        0#u64 < rtoMs client → 0#u64 < sent.incarnation.timers.wake) ∧
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+        ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
+      ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+          ok ({ chosen with
+            rows := loopbackTcpRowsOf server sent extra
+            turn := loopbackEchoClientTurn extra
+            prepared := .Nothing }, out') ∧
+        out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
+          (TcpSegmentRfc.netOf client.incarnation.ends.network)
+          (TcpSegmentRfc.segOf (loopbackFinOutgoing client sequence acknowledgment) [] []) :=
+  loopback_native_client_fin_host_of_choice host server client extra fields rows clock <| by
+    have serverAt : host.rows.slice.val[(0#usize).val]? = some server := by
+      rw [rows]
+      cases extra <;> rfl
+    have quiet0 := loopback_tcp_row_prepare_quiet_at host server 0#usize serverAt
+      (loopback_restore_tcp_row host.rows 0#usize server serverAt) clock serverWake serverQuiet
+    have quiet2 : extra.isSome = true → Tcp.offer vecTcpMemory host 2#usize 0#u64 = ok (none, host) := by
+      cases extra with
+      | none => intro h; cases h
+      | some spare =>
+        intro _
+        have at2 : host.rows.slice.val[(2#usize).val]? = some spare := by rw [rows]; rfl
+        exact loopback_tcp_row_prepare_quiet_at host spare 2#usize at2
+          (loopback_restore_tcp_row host.rows 2#usize spare at2) clock
+          (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
+    exact loopback_echo_choose_client host _ server client extra rows owed deferred turn quiet0 quiet2 20#usize
 
 /-- The original operative host FIN runner. -/
 theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server client : LoopbackTcpRow)

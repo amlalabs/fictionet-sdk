@@ -353,20 +353,21 @@ theorem crossing_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {s
 
 /-- `ack_allowance_sync`: the `<SYN>` is a segment to acknowledge, and the
 SYN-SENT row has counted none unacknowledged. -/
-theorem crossing_ack_allowance_sync (hunack : row'.recv.unacknowledged = 0#u8) :
+theorem crossing_ack_allowance_sync (hunack : row'.recv.unacknowledged = 0#u8)
+    (answered : x.replyWithheld = false) :
     Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
-  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, ackAllowance_snoc_rx]
+  simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, ackAllowance_snoc_rx _ _ _ answered]
   intro _ _
   refine ⟨?_, fun h => (by cases h), fun _ => Or.inl ?_⟩
   · rw [hunack]; exact Nat.zero_le _
   · split <;> omega
 
 /-- `ack_owed_read` after the crossing `<SYN>`: it leaves ACK credit. -/
-theorem crossing_ack_owed_read :
+theorem crossing_ack_owed_read (answered : x.replyWithheld = false) :
     Fld.ack_owed_read.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _ _ h0
-  have := ackAllowance_snoc_received_pos a' inc.proto x
+  have := ackAllowance_snoc_received_pos a' inc.proto x answered
   omega
 
 /-- `recv_buf_bytes` after the crossing `<SYN>`: nothing received, nothing

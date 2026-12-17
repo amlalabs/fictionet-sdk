@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpHost
 import RfcFormTcpHost.Facts4
 import RfcFormTcpUniq
@@ -49,12 +50,14 @@ open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
 
 /-! # TcpLayerTopRecoverable: OnTime and Recoverable step lemmas for phases 1 to 4 -/
 
+variable {settled : Nat → Nat → Prop}
+
 /-- Monotonicity of `Recoverable` in the lower time bound: `t₁ ≤ t₂ → Recoverable l t₂ → Recoverable l t₁`. -/
 theorem recoverable_mono_le {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {t₁ t₂ : Nat} {cookies : Option Cookie.Tag} (hle : t₁ ≤ t₂)
-    (hrec : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t₂) :
-    (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t₁ := by
+    (hrec : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t₂) :
+    (HostCalls.form Msg cfgOf secret tolPpm cfg cookies settled).Recoverable l t₁ := by
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   exact ⟨ext, hown, fun e he ta hta => Nat.le_trans hle (hfrom e he ta hta), hfin⟩
 
@@ -98,8 +101,8 @@ theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw
       (hRows.all_syns_ws _ hact.2.2.2.in_names inc (List.mem_of_getLast? hact.2.2.1))
 
 /-- **1-line `OnTime` discharger when `toHostLog (l ++ es) = toHostLog l` with the same `cs`**
-(covers `clockTick`, `pullReport`, `sendReply`, `unsentReply`, `deferred`, `hostRefused`,
-`localSetting`, `upperRefusal`, `flushAbort`, etc.)! -/
+(covers `clockTick`, `pullReport`, `sendReply`, `unsentReply`, `deferred`, `localSetting`,
+`upperRefusal`, `flushAbort`, and a `hostRefused` of any call but RECEIVE). -/
 theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
@@ -112,7 +115,8 @@ theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     (hsame_host : toHostLog (l ++ es) = toHostLog l)
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
-      (l ++ es) (tcpCookieTags cookieKey)) :
+      (l ++ es) (tcpCookieTags cookieKey))
+    (quiet : ∀ x ∈ es, x.receiveQuiet = true := by receive_quiet) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
   obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
@@ -155,7 +159,7 @@ theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr (Or.inl hlt)
     · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
   exact recoverable_of_rel_at hClk' hQ' hR' hRows' ht' hack_all hfin_closed hno_missed icmp
-    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (fun x hx =>
+    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) (fun x hx =>
       CallsEv.sizeQuiet_of_hostless (by
         have whole : toHostLog es = [] := by
           have := congrArg List.length hsame_host
@@ -164,7 +168,7 @@ theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨pre, post, split⟩ := List.append_of_mem hx
         rw [split, show pre ++ x :: post = pre ++ ([x] ++ post) from rfl,
           toHostLog_append, toHostLog_append] at whole
-        exact (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp whole).2).1)))
+        exact (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp whole).2).1)) quiet)
 
 #print axioms onTime_of_rel_same_host
 

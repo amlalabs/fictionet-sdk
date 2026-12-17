@@ -395,7 +395,7 @@ private theorem actionOk_toListen {net : TcpProtoSpec.Network} {cfg : LocalConfi
           first
           | exact hrest
           | (simp at hrest; done)
-          | (rcases hrest with hr | ⟨_, _, _, _, hc⟩ | ⟨_, _, _, hs⟩;
+          | (rcases hrest with hr | ⟨_, _, _, _, hc⟩ | ⟨_, _, _, hs, _⟩;
              · simp at hr
              · unfold ChallengeOk at hc; simp at hc
              · exact hs)
@@ -441,7 +441,7 @@ theorem actionOk_reopen_facts {net : TcpProtoSpec.Network} {cfg : LocalConfig} {
               · exact hns _ hrest hre
               · split at hrest
                 · exact hns _ hrest hre
-                · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3⟩
+                · rcases hrest with h1 | ⟨-, -, -, -, h2⟩ | ⟨-, -, -, h3, -⟩
                   · split at h1 <;> (try split at h1) <;> (rw [hre] at h1; cases h1)
                   · exact hnc _ h2 hre
                   · exact hns _ h3 hre

@@ -228,7 +228,10 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hest_after : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized)
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (htail : c6.state ≠ .Closed →
-      c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes }) :
+      c' = { c6 with
+        incarnation.ack_owed := c'.incarnation.ack_owed
+        incarnation.recv_cold.invalid_ack_at := c'.incarnation.recv_cold.invalid_ack_at
+        owes := c'.owes }) :
     let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
     let dl := (receivedStream (entries inc.log)).length
     (∀ n, optUrg = some n →

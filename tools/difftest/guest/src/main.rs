@@ -88,6 +88,7 @@ fn run(reply: &Reply, verb: &str, kind: &str, options: &Options) {
         ("mtu", _) => reply.send(&boot::mtu(options)),
         ("ping", _) => reply.send("done pong"),
         ("tcp", "listen") => tcp::listen(reply, options),
+        ("tcp", "late") => tcp::late(reply, options),
         ("tcp", "connect") => tcp::connect(reply, options),
         ("udp", _) => udp::run(reply, kind, options),
         _ => reply.send(&format!("done err=unknown-command:{verb}")),

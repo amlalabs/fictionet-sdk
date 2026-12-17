@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
@@ -149,11 +150,20 @@ theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
     (out : TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s')
-    (rec : TickRowRecords laws config key cookieKey deviceMtu s' cs l h (slotRecordId at_ row) now)
+    (rec : ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      ∃ cs',
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
+        NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
+        TcpLayerTopTimersTickCloseRecords.ClosedRecords laws s' at_ row cs cs' ∧
+        Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val)
     (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
     TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row now := by
   obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩ := rec
-  exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed,
+  exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off.off, timed,
     fun hold => TcpLayerTopRowsInvPlusTimers.recordsInv_out_gone hold hslot out gone off⟩
 
 /-- Two rows in one slot are the same row. -/
@@ -169,7 +179,16 @@ theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
     (out : TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s')
-    (rec : TickRowRecords laws config key cookieKey deviceMtu s' cs l h (slotRecordId at_ row) now)
+    (rec : ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      ∃ cs',
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
+        NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
+        TcpLayerTopTimersTickCloseRecords.ClosedRecords laws s' at_ row cs cs' ∧
+        Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val)
     (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
     TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
       TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row now :=

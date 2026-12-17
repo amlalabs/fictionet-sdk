@@ -16,6 +16,66 @@
 //!
 //! # Example
 //!
+//! A TCP server and a client on one network, over a loopback device. You
+//! own the loop: each `poll` takes the device and the current time.
+//! [`Config::new`] takes the secret random values, one for each use.
+//!
+//! ```
+//! use fictionet_net::iface::{DadSource, IsnKey, LinkSources, NdSource, PortSource};
+//! use fictionet_net::phy::{Loopback, Medium};
+//! use fictionet_net::time::Instant;
+//! use fictionet_net::wire::{HardwareAddress, IpAddress, IpCidr, IpEndpoint};
+//! use fictionet_net::{Config, Error, Limits, Net};
+//!
+//! fn main() -> Result<(), Error> {
+//!     // A device that receives every frame it sends.
+//!     let mut device = Loopback::new(Medium::Ip);
+//!     // Read each secret from your platform's secure random source.
+//!     let config = Config::new(
+//!         HardwareAddress::Ip,
+//!         IsnKey::new([1; 32]),
+//!         PortSource::new([2; 32]),
+//!         LinkSources { nd: NdSource::new([3; 32]), dad: DadSource::new([4; 32]) },
+//!     );
+//!     // Three TCP sockets (the listener, the connection it accepts and the
+//!     // client), each with 4096-octet buffers. Allocated now, never after.
+//!     let limits = Limits::new().tcp(3, 4096, 4096);
+//!     let mut net = Net::builder(config).limits(limits).build(&mut device, Instant::ZERO)?;
+//!     let address = IpCidr::new(IpAddress::v4(10, 0, 0, 1), 24)?;
+//!     net.iface_mut().update_ip_addrs(|a| {
+//!         let _ = a.push(address);
+//!     })?;
+//!
+//!     let mut listener = net.listen(7)?;
+//!     let client = net.connect(IpEndpoint::new(IpAddress::v4(10, 0, 0, 1), 7), 0)?;
+//!     let (mut server, mut sent, mut received) = (None, false, Vec::new());
+//!     for ms in 0..100 {
+//!         net.poll(Instant::from_millis(ms), &mut device);
+//!         if server.is_none() {
+//!             server = net.accept(&mut listener)?;
+//!         }
+//!         if !sent && net.tcp(&client).status()?.may_send {
+//!             sent = net.tcp_mut(&client).send(b"hello")? == 5;
+//!         }
+//!         if let Some(stream) = &server {
+//!             let mut buf = [0; 64];
+//!             let n = net.tcp_mut(stream).recv(&mut buf)?;
+//!             received.extend_from_slice(&buf[..n]);
+//!         }
+//!     }
+//!     assert_eq!(received, b"hello");
+//!
+//!     net.close(client)?;
+//!     net.close(listener)?;
+//!     if let Some(stream) = server {
+//!         net.close(stream)?;
+//!     }
+//!     Ok(())
+//! }
+//! ```
+//!
+//! # The interface and the socket set without `Net`
+//!
 //! The interface and the socket set on their own: two interfaces connected
 //! in memory, with a TCP server on one and a
 //! client on the other. You own every buffer, the clock and the random
@@ -248,8 +308,9 @@ pub mod time;
 pub mod wire;
 
 pub use net::{
-    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Config, Error, Limits, Net,
-    Socket, SocketError, Tcp, TcpListener, TcpStream, Udp, UdpMetadata, UdpSocket,
+    AcquiringBorrowedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder, Config, Error, Limits,
+    Listener, Net, Socket, SocketError, Tcp, TcpListener, TcpSocket, TcpStream, Udp, UdpMetadata,
+    UdpSocket,
 };
 #[cfg(feature = "alloc")]
 pub use net::{AcquiringOwnedNet, OwnedNet};

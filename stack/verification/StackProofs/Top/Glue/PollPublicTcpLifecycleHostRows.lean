@@ -107,19 +107,17 @@ theorem tcp_host_call_rows (law : RowsLawful rowOps)
         obtain ⟨r, hrec, run⟩ := Library.bind_ok_inv run
         rw [hi, Std.bind_ok, hrec, Std.bind_ok]
         cases r with
-        | Ready =>
+        | none =>
           dsimp only at run ⊢
           obtain ⟨n, hn, run⟩ := Library.bind_ok_inv run
           obtain ⟨rw1, hcon, run⟩ := Library.bind_ok_inv run
           rw [hn, Std.bind_ok, hcon, Std.bind_ok]
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
           exact ⟨putR (some rw1), rfl, hbk rw1, htb1⟩
-        | Closing =>
+        | some e =>
           dsimp only at run ⊢
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-          exact ⟨putR (some { rw0 with now := i }), rfl, hbk _, htb1⟩
-        | DoesNotExist =>
-          dsimp only at run ⊢
+          obtain ⟨te, hte, run⟩ := Library.bind_ok_inv run
+          rw [hte, Std.bind_ok]
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
           exact ⟨putR (some { rw0 with now := i }), rfl, hbk _, htb1⟩
       · rw [ite_eq_right hm] at run ⊢

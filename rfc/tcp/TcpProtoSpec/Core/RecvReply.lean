@@ -40,6 +40,12 @@ namespace TcpProtoSpec
   sequence number and current window (zero).
 -/
 
+/-- The reply to `x`, a segment without text taken under the zero-window
+allowance, was withheld by the pacing (`ActionOk`). Two endpoints with full
+windows whose probes were refused otherwise answer each other's ACKs without
+end. -/
+def Rx.replyWithheld (x : Rx) : Bool := zeroWindowEmptyAck x && x.d.throttled
+
 /-- The reply an arriving segment owes, if any: the ACK or reset its action
 names, on processing a SYN the <SYN,ACK> (§3.10.7.2, §3.10.7.3 "enter
 SYN-RECEIVED, form a SYN,ACK segment ... and send it") or, when it
@@ -48,7 +54,8 @@ acknowledges this side's SYN, the ACK of §3.10.7.3 ("form an ACK segment
 implementations suppress ... when the received segment contains data that
 will anyways generate an acknowledgment", so it is owed only for a segment
 with neither data nor FIN; and on processing an outside-window zero-window
-segment in a synchronized state, the mandatory ACK of §3.8.6.1. -/
+segment in a synchronized state, the mandatory ACK of §3.8.6.1, unless it is
+paced (`Rx.replyWithheld`). -/
 def demandedReply (a : Agreed) (p : List Event) (x : Rx) : Option Reply :=
   match x.d.action with
   | .replyAck => if passiveSynRetry a p x then some .synAck else some (.ack x.d.rcvNxt)
@@ -61,7 +68,7 @@ def demandedReply (a : Agreed) (p : List Event) (x : Rx) : Option Reply :=
         if x.seg.data.isEmpty && !x.seg.header.flags.fin then some .ackData else none
       else some .synAck
     | .synReceived | .synchronized =>
-      if x.d.verdict == .outsideWindow then some (.ack x.d.rcvNxt) else none
+      if x.d.verdict == .outsideWindow && !x.replyWithheld then some (.ack x.d.rcvNxt) else none
   | _ => none
 
 theorem demandedReply_ordinary {a p x} (action : x.d.action = .replyAck)

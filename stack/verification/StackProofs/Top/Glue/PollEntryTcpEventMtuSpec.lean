@@ -112,7 +112,7 @@ structure MtuRowsInv (mem : memory.Memory M Bf Rn Rw Ow)
     row.reopen.from_tw = true →
     row.state = .SynReceived ∧ row.opened = conn.Opened.Passive ∧ ReopenSeatIss row
   gen_mono : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l) →
-    g.val ≤ s.generation.val
+    0 < g.val ∧ g.val ≤ s.generation.val
   handOffs_complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)
   handoff_recipient : ∀ i row inc, MtuActiveRowInc incMtu mem laws s cs l i row inc →
     row.reopen.from_tw = true →
@@ -364,7 +364,7 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
     (rel : OpenResolutionRelWithSettle mem laws config key cookieKey initMtu s log h) :
     TcpEventMtuOpenRel mem laws config key cookieKey initMtu s
       (log.map TcpDynamicMtuEv.settle) h := by
-  obtain ⟨hk, hBase, topInv, waits, trace, agrees, accounted⟩ := rel
+  obtain ⟨hk, hBase, topInv, _, waits, trace, agrees, accounted⟩ := rel
   obtain ⟨cs, hreads, ⟨hrows, hrecs⟩, hnb, hdue⟩ := topInv.witness
   have hMtuReads : MtuHostReads config.receive_bytes key cookieKey
       (fun _ _ => initMtu) (eventMtuAt initMtu (log.map TcpDynamicMtuEv.settle))
@@ -404,7 +404,7 @@ theorem TcpEventMtuOpenRel.of_fixed {initMtu : U32} {s : Tcp M Bf Rn Rw Ow}
               ⟨hc.1, hc.2.1⟩,
             hrows.unique_tcb, hrows.reopen_saved_sync, hrows.gen_mono,
             hrows.handOffs_complete, hrows.handoff_recipient, hrows.handoff_isn_floor⟩,
-          hrecs,
+          hrecs.records,
           ⟨hnb.rto_floor, hnb.persist_floor, hnb.persist_at_una, hnb.time_wait_exact,
             hnb.time_wait_only, hnb.user_timeout_valid, hnb.idle_positive_and_eligible,
             hnb.idle_deadlines_exact, hnb.rtt_min_floor, hnb.timers_wake_eq⟩,

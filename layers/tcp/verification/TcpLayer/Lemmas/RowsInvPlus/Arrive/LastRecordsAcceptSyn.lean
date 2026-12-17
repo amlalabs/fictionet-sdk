@@ -669,6 +669,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
       ok (some { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }))
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
+    (cs_rest : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n ∨ cs' n = [])
     (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -679,7 +680,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
     (hproto' : inc'.proto = [.received rx]) :
     RecordsInv deviceMtu laws s' cs' := by
-  obtain ⟨actual, ⟨hrun, _, hgen, -⟩, -, -⟩ :=
+  obtain ⟨actual, ⟨hrun, accepted, hgen, -⟩, -, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -690,7 +691,11 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
       ({ row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } : conn.Conn Bf Rn) =
       slotRecordId at_ row := by
     unfold slotRecordId; dsimp only; rw [hgen]
-  refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun _ => ?_)
+  refine recordsInv_step_named hold hrows count other hcs'_other cs_rest hslot at_row (fun _ => ?_)
+    (fun _ => .of_four (by
+      show HasFourTuple row'.state
+      rw [show row'.state = .SynReceived from accepted]
+      trivial))
   rw [hid, hcs'_nm]
   have hopened : ({ row with now := eff } : conn.Conn Bf Rn).opened = conn.Opened.Passive := by
     obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis

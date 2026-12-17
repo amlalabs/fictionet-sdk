@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Tick.Close.Records
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -31,6 +32,7 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopTimersTickCloseRecords
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 
@@ -67,13 +69,15 @@ theorem recordsInv_write_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     (hold : RecordsInv deviceMtu laws s cs) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (gone : ¬ HasFourTuple row1.state)
-    (off : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
+    (kept : ClosedRecords laws
+      (TcpLayerTickRowForTake.raiseFlags row1 { s with rows := back (some row1) }) at_ row cs cs') :
     RecordsInv deviceMtu laws (TcpLayerTickRowForTake.raiseFlags row1 { s with rows := back (some row1) })
       cs' := by
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s
       (TcpLayerTickRowForTake.raiseFlags row1 { s with rows := back (some row1) }) at_ row1 :=
     TcpLayerTopTimersTickHost.slotUpdate_raise (laws := laws) hmut
-  exact recordsInv_gone hold hup.count hup.other hslot hup.at_row gone off
+  exact recordsInv_gone hold hup.count hup.other hslot hup.at_row gone kept.off
+    (fun _ => kept.ends row1 (TcpLayerTopTimersTickRelOut.slotSome_of_slotUpdate hup hslot))
 
 /-- A `TickRowOut` step whose slot is left without a four-tuple. -/
 theorem recordsInv_out_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -82,12 +86,14 @@ theorem recordsInv_out_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     (hold : RecordsInv deviceMtu laws s cs) (hslot : SlotSome mem s at_ row)
     (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s')
     (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
-    (off : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
+    (kept : ClosedRecords laws s' at_ row cs cs') :
     RecordsInv deviceMtu laws s' cs' := by
   obtain ⟨_, _, _, _, frame, _, row', slot', _⟩ := out
   have gone := hgone row' slot'
+  have ends := kept.ends row' slot'
   obtain ⟨_, _, _, at_row⟩ := slot'
-  exact recordsInv_gone hold frame.count frame.other hslot at_row gone off
+  exact recordsInv_gone hold frame.count frame.other hslot at_row gone kept.off
+    (fun _ => ends)
 
 /-- `close_row` leaves a CLOSED row. -/
 theorem closed_of_close_row {B E : Type} {iR : core.convert.AsRef B (Slice U8)}
@@ -142,7 +148,7 @@ theorem tick_row_out_close_with_timing_plus
         RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws (s') cs' (l ++ es) ∧
         DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        ClosedRecords laws s' at_ row cs cs' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val)
     (hrec : RecordsInv deviceMtu laws s cs) :
     TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
@@ -156,7 +162,7 @@ theorem tick_row_out_close_with_timing_plus
         DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  obtain ⟨closedEq, out, es, a0, a1, a2, rest⟩ := H
+  obtain ⟨closedEq, out, es, a0, a1, a2, cs', reads, rows, notBefore, due, kept, timed⟩ := H
   have hgone : ∀ row', SlotSome mem s' at_ row' → ¬ HasFourTuple row'.state := by
     obtain ⟨_, _, _, _, _, _, current, currentSlot, currentClosed, _⟩ := out
     intro row' present
@@ -165,7 +171,8 @@ theorem tick_row_out_close_with_timing_plus
     obtain rfl := Option.some.inj (ok_inj (read.symm.trans read'))
     rw [currentClosed.mp closedEq]
     exact id
-  exact ⟨out, es, a0, a1, a2, lift_tuple_and (fun cs' off _ => recordsInv_out_gone hrec slot out hgone off) rest⟩
+  exact ⟨out, es, a0, a1, a2, cs', reads,
+    ⟨rows, recordsInv_out_gone hrec slot out hgone kept⟩, notBefore, due, kept.off, timed⟩
 
 end
 
@@ -212,7 +219,7 @@ theorem tick_row_out_r2_with_timing_plus
         RowsInv mem laws config key cookieKey deviceMtu (s') cs' (l ++ es) ∧
         NotBeforeInv deviceMtu mem laws (s') cs' (l ++ es) ∧
         DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
-        (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+        ClosedRecords laws s' at_ row cs cs' ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val)
     (hrec : RecordsInv deviceMtu laws s cs)
     (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
@@ -227,8 +234,9 @@ theorem tick_row_out_r2_with_timing_plus
         DueInv deviceMtu mem laws (s') cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  obtain ⟨out, es, a0, a1, a2, rest⟩ := H
-  exact ⟨out, es, a0, a1, a2, lift_tuple_and (fun cs' off _ => recordsInv_out_gone hrec slot out hgone off) rest⟩
+  obtain ⟨out, es, a0, a1, a2, cs', reads, rows, notBefore, due, kept, timed⟩ := H
+  exact ⟨out, es, a0, a1, a2, cs', reads,
+    ⟨rows, recordsInv_out_gone hrec slot out hgone kept⟩, notBefore, due, kept.off, timed⟩
 
 end
 
@@ -274,7 +282,7 @@ theorem tick_row_out_return_listen_with_timing_plus
           HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
           RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
           NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
-          (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
+          ClosedRecords laws s' at_ row cs cs' ∧
           OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val)
     (hrec : RecordsInv deviceMtu laws s cs)
     (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
@@ -290,8 +298,9 @@ theorem tick_row_out_return_listen_with_timing_plus
           NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
           (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
           OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  obtain ⟨out, es, a0, a1, a2, a3, rest⟩ := H
-  exact ⟨out, es, a0, a1, a2, a3, lift_tuple_and (fun cs' off _ => recordsInv_out_gone hrec hslot out hgone off) rest⟩
+  obtain ⟨out, es, a0, a1, a2, a3, cs', reads, rows, notBefore, due, kept, timed⟩ := H
+  exact ⟨out, es, a0, a1, a2, a3, cs', reads,
+    ⟨rows, recordsInv_out_gone hrec hslot out hgone kept⟩, notBefore, due, kept.off, timed⟩
 
 end
 

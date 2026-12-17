@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpHeldReadings
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -487,6 +488,7 @@ theorem SentCorePreserved.trans {B E : Type} {a b c : conn.Conn B E}
     (h1 : SentCorePreserved a b) (h2 : SentCorePreserved b c) : SentCorePreserved a c where
   generation_eq := h2.generation_eq.trans h1.generation_eq
   orphaned_eq := h2.orphaned_eq.trans h1.orphaned_eq
+  ended_eq := h2.ended_eq.trans h1.ended_eq
   ends_eq := h2.ends_eq.trans h1.ends_eq
   bound_eq := h2.bound_eq.trans h1.bound_eq
   listener_port_eq := h2.listener_port_eq.trans h1.listener_port_eq
@@ -582,6 +584,7 @@ theorem SentCorePreserved.same_untouched {B E : Type} {c c1 : conn.Conn B E}
   | bound => exact h.bound_eq
   | listenerPort => exact h.listener_port_eq
   | orphaned => exact h.orphaned_eq
+  | ended => exact h.ended_eq
   | now => simp only [Part.Same]; rw [h.now_eq]
   | opened => exact h.opened_eq
   | agreed => exact h.agreed_eq
@@ -658,7 +661,11 @@ theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨⟨cs', hR'⟩, howed, hprs, hnd, ?_,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hKept.allowed.2.2.2.2.2.2 (by
+      pathAndReceiveOk_append hKept.allowed.2.2.2.2.2.2 (by
+        intro event memEv
+        unfold emitCallsEvs at memEv
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp memEv
+        rfl) (by
         intro event memEv
         unfold emitCallsEvs at memEv
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp memEv

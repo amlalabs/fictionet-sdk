@@ -595,8 +595,9 @@ theorem actionOk_crossing {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.A
     exact absurd (hsyn.symm.trans hs) (by decide)
   · have hch : ChallengeOk (tcpLocalConfigOf rb deviceMtu key) false .replyAck := by
       simpa using TcpLayerTopDataGeneralClassify.challengeOk_of rb key true
-    exact TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_synced rb key a p _ env.phase env.time_wait
+    exact TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait
       hv1 hv2 (Or.inr (Or.inl hin))
+      (by simp [crossingDecision, TcpLayerTopDataGeneralRx.openRx])
       (TcpLayerTopHandshakeSynRecvClassifyRfc.sr_syn_challenge rb key a p _ .replyAck
         (by unfold relistens; rw [hpo, Bool.and_false, Bool.false_and]) hrst hsyn
         hch)
@@ -759,6 +760,6 @@ theorem synReceived_facts {a : Agreed} {p : List Event} (hph : phase a p = .synR
 theorem challengeArrivalOk_crossing {B E Mg : Type} (lcfg : LocalConfig) (ecfg : EndpointConfig)
     (a : Agreed) (tr : List (Entry Mg)) (c : conn.Conn B E) (t : Nat) (bts : Bytes) (arv : Arrival)
     (q : List UInt32) : ChallengeArrivalOk lcfg ecfg a tr (crossingDecision c t bts arv q) := by
-  simp [ChallengeArrivalOk, crossingDecision, openRx]
+  simp [ChallengeArrivalOk, crossingDecision, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced]
 
 end TcpLayerTopHandshakeSynRecvCrossingAgreed

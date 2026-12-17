@@ -107,6 +107,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Go.Bare
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -806,7 +807,8 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         g_iss (by rw [hcw_st]; intro h0; cases h0) hrec.2.1.fin_past_iss
         (open_fin_lt_max hR hRows hslot hcs_nm hmatch0 hrec.2.1.recv_fin_state env.state)
         hrec.2.1.fast_una_le htk.congestion none
-  have hmatch' := peerFin_rowMatchesInc (hsc := by
+  have hmatch' := peerFin_rowMatchesInc (hbare := TcpLayerGoReply.emptyOutside_fin hfin)
+      (hsc := by
       -- `stream_closed`: the pinned reaction (`sc_pin`)
       dsimp only
       rw [← hrsDef, ← hcrDef, ← hocDef]

@@ -238,6 +238,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have hframed :=
     TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (quiet := fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)
+      (receiveQuiet := fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)
       (s := s) (s' := raiseFlags row1 { s with rows := back (some row1) })
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)
@@ -433,6 +434,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have hrec_step : RecordsInv deviceMtu laws s cs → RecordsInv deviceMtu laws after cs' := by
     intro holdRec
     refine recordsInv_step holdRec hup.count hup.other other hslot hup.at_row (fun lastRec => ?_)
+      (fun _ => .of_four (by rw [g1]; exact hft))
     rw [oldLast] at lastRec
     rw [hid1, newLast]
     exact lastRec.of_snoc

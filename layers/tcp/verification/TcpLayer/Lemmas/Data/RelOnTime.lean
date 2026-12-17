@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -176,7 +177,7 @@ theorem recoverable_of_tcpTopInv_step {mem : memory.Memory M Bf Rn Rw Ow} {laws 
       (nm ∈ names (toHostLog l) ∧ inc ∈ cs nm ∧ ¬ ActiveRowOwns deviceMtu mem laws s l nm inc) ∨
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
     (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey))
-    (hpath' : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
+    (hpath' : PathAndReceiveOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l' t := by
   classical
   have hrec_latest : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
@@ -276,7 +277,8 @@ theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
     (hostLog : toHostLog [ev] = [.conn nm0 ⟨none, none, .entry e⟩])
     (eventTime : ev.time = some e.time)
     (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq)
-    (quiet : ev.sizeQuiet = true := by rfl) :
+    (quiet : ev.sizeQuiet = true := by rfl)
+    (receives : ev.receiveQuiet = true := by rfl) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [ev] t t := by
@@ -296,8 +298,9 @@ theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
       exact notIcmp t' ic)
   refine recoverable_of_tcpTopInv_step hrec hclock hreads hrows hclock' hqueue' hreads' hrows'
     hsub hle_l hle' ?_ ?_ hicmp'
-    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec)
-      (by intro x hx; rw [List.mem_singleton] at hx; subst hx; exact quiet))
+    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec)
+      (by intro x hx; rw [List.mem_singleton] at hx; subst hx; exact quiet)
+      (by intro x hx; rw [List.mem_singleton] at hx; subst hx; exact receives))
   · intro i row' inc' hact
     by_cases hnm_eq : slotRecordId i row' = nm0
     · right

@@ -148,8 +148,9 @@ theorem exists_ok_of {α : Type} {x : Result α} {P Q : α → Prop}
 tick proofs use of its two kinds of outcome: a closed row (from `close_row`) and a
 row kept open (from `keep_alive_due` and `arm_idle`). -/
 
-/-- Closing after discarding the queues preserves their backing storage. -/
-structure DiscardAndCloseFrame {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
+/-- Closing after flushing the queues preserves their backing storage, and the
+octets received in order. -/
+structure FlushAndCloseFrame {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
     {bM : core.convert.AsMut B (Slice U8)} (lwB : PoolProofs.Lawful bR bM)
     (c c' : conn.Conn B E) : Prop where
   state_closed : c'.incarnation.state = .Closed
@@ -161,7 +162,7 @@ structure DiscardAndCloseFrame {B E : Type} {bR : core.convert.AsRef B (Slice U8
   send_wf : RingWf lwB c'.send_buffer
   recv_wf : RingWf lwB c'.recv_buffer
   send_storage : c'.send_buffer.storage = c.send_buffer.storage
-  recv_storage : c'.recv_buffer.storage = c.recv_buffer.storage
+  recv_kept : c'.recv_buffer = c.recv_buffer
   early_rows : c'.early.rows = c.early.rows
   sacked_rows : c'.sacked.rows = c.sacked.rows
   sacked_len : c'.sacked.len = 0#usize
@@ -174,25 +175,25 @@ structure DiscardAndCloseFrame {B E : Type} {bR : core.convert.AsRef B (Slice U8
 /-- A row closed by the idle timeout also has a pending report. -/
 structure IdleDueClosed {B E : Type} {bR : core.convert.AsRef B (Slice U8)}
     {bM : core.convert.AsMut B (Slice U8)} (lwB : PoolProofs.Lawful bR bM)
-    (c c' : conn.Conn B E) : Prop extends DiscardAndCloseFrame lwB c c' where
+    (c c' : conn.Conn B E) : Prop extends FlushAndCloseFrame lwB c c' where
   pending : c'.reports.pending = true
 
-/-- Clear each queue and close the row, preserving its storage and existing reports. -/
-theorem discard_and_close_spec {B E : Type}
+/-- Clear each queue but the octets received in order and close the row,
+preserving its storage and existing reports. -/
+theorem flush_and_close_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
     (sendWf : RingWf lwB c.send_buffer) (recvWf : RingWf lwB c.recv_buffer) :
-    ∃ c', alive.Conn.discard_and_close bR bM eR eM c = ok c' ∧
-      DiscardAndCloseFrame lwB c c' ∧ c'.reports = c.reports := by
+    ∃ c', alive.Conn.flush_and_close bR bM eR eM c = ok c' ∧
+      FlushAndCloseFrame lwB c c' ∧ c'.reports = c.reports := by
   obtain ⟨send, sendRun, sendStorage, -, -, sendWf', -⟩ := ring_clear_spec lwB c.send_buffer sendWf
-  obtain ⟨recv, recvRun, recvStorage, -, -, recvWf', -⟩ := ring_clear_spec lwB c.recv_buffer recvWf
   obtain ⟨c', closeRun, closeEq, -, deferred⟩ := arrive_close_row_spec bR bM eR eM
-    (TcpEffect.discardedRow c send recv
+    (TcpEffect.discardedRow c send
       { c.early with len := 0#usize, dropped := 0#u64 }
       { c.sacked with len := 0#usize, dropped := 0#u64 })
-  refine ⟨c', (TcpEffect.discard_and_close_effect bR bM eR eM c c').2
-    ⟨_, _, _, _, sendRun, recvRun, rfl, rfl, closeRun⟩, ?_, by rw [closeEq]; rfl⟩
+  refine ⟨c', (TcpEffect.flush_and_close_effect bR bM eR eM c c').2
+    ⟨_, _, _, sendRun, rfl, rfl, closeRun⟩, ?_, by rw [closeEq]; rfl⟩
   exact
     { state_closed := by rw [closeEq]
       ack_owed := by rw [closeEq]
@@ -201,9 +202,9 @@ theorem discard_and_close_spec {B E : Type}
       fin_none := by rw [closeEq]
       deferred_clear := deferred
       send_wf := by rw [closeEq]; exact sendWf'
-      recv_wf := by rw [closeEq]; exact recvWf'
+      recv_wf := by rw [closeEq]; exact recvWf
       send_storage := by rw [closeEq]; exact sendStorage
-      recv_storage := by rw [closeEq]; exact recvStorage
+      recv_kept := by rw [closeEq]; rfl
       early_rows := by rw [closeEq]; rfl
       sacked_rows := by rw [closeEq]; rfl
       sacked_len := by rw [closeEq]; rfl
@@ -288,8 +289,10 @@ theorem alive_idle_due_spec {B E : Type}
             reset := .Owed r0.ends sequence (r0.tos &&& 252#u8) r0.hop_limit
               (match r0.agreed.stamps with | .On => true | .Off => false)
               (match r0.agreed.stamps with | .On => stamp | .Off => 0#u32) 0#u32 }
-          let reported := { queued with reports := { queued.reports with close := .Aborted, pending := true } }
-          obtain ⟨closed, discard, frame, reports⟩ := discard_and_close_spec (eR := eR) (eM := eM)
+          let reported := { queued with
+            incarnation.ended := some .ConnectionTimedOut
+            reports := { queued.reports with close := .Aborted, pending := true } }
+          obtain ⟨closed, discard, frame, reports⟩ := flush_and_close_spec (eR := eR) (eM := eM)
             lwB reported (by change RingWf lwB r0.send_buffer; rw [hr0]; exact hwf_tx)
               (by change RingWf lwB r0.recv_buffer; rw [hr0]; exact hwf_rx)
           have delete : alive.Conn.delete_timed_out bR bM eR eM queued .Aborted = ok closed := discard
@@ -299,7 +302,7 @@ theorem alive_idle_due_spec {B E : Type}
             fun _ => ?_, fun impossible => by cases impossible⟩
           unfold reported queued at frame
           rw [hr0] at frame
-          exact { toDiscardAndCloseFrame := { frame with }, pending := by rw [reports] }
+          exact { toFlushAndCloseFrame := { frame with }, pending := by rw [reports] }
         · by_cases hack : r0.incarnation.timers.ack = seq.FAR
           · obtain ⟨c2, harm, kept⟩ := armed { r0 with incarnation.keep_alive_owed := conn.KeepAlive.Owed }
               (by rw [hr0]) (.kept (by rw [hr0]) (by rw [hr0]))
@@ -338,15 +341,17 @@ theorem alive_idle_due_spec {B E : Type}
       exact ⟨closed, c2, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
           (.answered gapCall (by rw [TcpLayerTier1.reached_eq_le_lt, utTrue]) (TcpLayerTier1.seq_reached_eq _ _) answered rearm),
         hcl, hkp⟩
-    · let reported := { c with reports := { c.reports with close := TcpEffect.closeReport c, pending := true } }
-      obtain ⟨c1, discard, frame, reports⟩ := discard_and_close_spec (eR := eR) (eM := eM)
+    · let reported := { c with
+        incarnation.ended := some .ConnectionTimedOut
+        reports := { c.reports with close := TcpEffect.closeReport c, pending := true } }
+      obtain ⟨c1, discard, frame, reports⟩ := flush_and_close_spec (eR := eR) (eM := eM)
         lwB reported hwf_tx hwf_rx
-      obtain ⟨_, _, _, _, htx, hrx, hearly, hsacked, hclose⟩ :=
-        (TcpEffect.discard_and_close_effect bR bM eR eM reported c1).mp discard
+      obtain ⟨_, _, _, htx, hearly, hsacked, hclose⟩ :=
+        (TcpEffect.flush_and_close_effect bR bM eR eM reported c1).mp discard
       exact ⟨true, c1, (TcpEffect.idle_due_effect bR bM eR eM c now _).mpr
           (.close gapCall (TcpLayerTier1.seq_reached_eq _ _) (TcpLayerTier1.seq_reached_eq _ _) timedOut answered
-            htx hrx hearly hsacked hclose),
-        fun _ => { toDiscardAndCloseFrame := { frame with }
+            htx hearly hsacked hclose),
+        fun _ => { toFlushAndCloseFrame := { frame with }
                    pending := by rw [reports] },
         fun h => absurd h (by decide)⟩
   · have utFalse : seq.reached c.incarnation.user_timeout_at now = ok false := by

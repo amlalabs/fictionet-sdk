@@ -238,6 +238,9 @@ theorem arrive_probe_due {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Refused host calls -/
 
+/-- A call other than RECEIVE that the host refuses by itself is logged as
+`hostRefused`. A refused RECEIVE is answered from its name's record, or owes
+`HostReceiveRefusedOk` (`TcpLayer.Lemmas.Close.Stale`). -/
 theorem call_refused_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -247,7 +250,8 @@ theorem call_refused_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     (heff : eff.val = max s.clock.val (callTime now))
     (hcall : (tcpHostApi mem).call s now (c, data) = ok ((.Refused te, []), s'))
     (heq : TcpRowsEquiv mem s' { s with clock := eff })
-    (hmatch : tcpErrorMatches te err) :
+    (hmatch : tcpErrorMatches te err)
+    (other : ∀ nm n, c ≠ .ReceiveRead nm n := by intro _ _ h; cases h) :
     CallObl mem laws config key cookieKey deviceMtu s l h now (c, data) := by
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data))
@@ -265,6 +269,14 @@ theorem call_refused_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp [ev, CallsEv.above, tookAbove, ask])
     hup_ev
     (by simp [ev, CallsEv.down, downs])
+    (by
+      cases c with
+      | ReceiveRead nm n => exact (other nm n rfl).elim
+      | Set nm setting =>
+        show CallsEv.receiveQuiet (.hostRefused t (.call (tcpNameId nm) (tcpSettingAsk setting)) err) = true
+        unfold tcpSettingAsk
+        split <;> first | rfl | (split <;> rfl)
+      | _ => rfl)
   exact ⟨(.Refused te, []), s', [ev], hcall, tcpTopRel_of_rowsEquiv heq hRel1, hAt, hOT⟩
 
 /-- `CallObl` for `TcpHostCall.Status` when the slot is absent, has mismatched

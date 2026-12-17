@@ -320,10 +320,10 @@ theorem receivedStream_append' (a b : List (Entry Msg)) :
 
 /-- Events that neither send nor receive a segment leave the ACK credit of an arrival. -/
 theorem ackAllowance_received_quiet_pos (a : Agreed) (p q : List Event) (x : Rx)
-    (hq : ∀ e ∈ q, (∀ t, e ≠ .sent t) ∧ (∀ r, e ≠ .received r)) :
+    (answered : x.replyWithheld = false) (hq : ∀ e ∈ q, (∀ t, e ≠ .sent t) ∧ (∀ r, e ≠ .received r)) :
     0 < (ackAllowance a (p ++ [.received x] ++ q)).1 := by
   induction q using List.reverseRecOn with
-  | nil => simpa using ackAllowance_snoc_received_pos a p x
+  | nil => simpa using ackAllowance_snoc_received_pos a p x answered
   | append_singleton q e ih =>
     have ih' := ih (fun e' h => hq e' (List.mem_append_left _ h))
     obtain ⟨hs, hr⟩ := hq e (by simp)

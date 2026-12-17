@@ -303,7 +303,7 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
           c' = { c6 with owes := c6.owes || TcpLayerTopDataGeneralGo.tailOwes c6 u }) ∨
-       (rxInWin c seg = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
+       (rxInWin c seg = false ∧ TcpLayerGoReply.AnsweredOutside c seg c6 c')) := by
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
@@ -327,7 +327,9 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
         · exact q e
     obtain ⟨hreply, c3, c4, c5, c0, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
       -, run6, run0, post0, -, hcase, hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin (bufLaw laws) (runsLaw laws)
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge edge hnot hseg hrst hsyn hack
         hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv h2cms
     obtain ⟨hc5s, -⟩ :=
@@ -355,7 +357,9 @@ theorem synRecv_go_tail_out {M B E Rw Ow : Type}
     · exact Or.inr ⟨hfin, h, f⟩
   · obtain ⟨hreply, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, h5st, h5recv, h5buf, h5early, h5fin,
       hc6, post, hfinal⟩ :=
-      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape (bufLaw laws) (runsLaw laws)
+      TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape 
+        (ackKept := TcpLayerTopHandshakeSynRecvGoTail.synRecv_go_ack_kept state wf hgo)
+        (bufLaw laws) (runsLaw laws)
         hlo recvLimit hwnd recvRing hruns hroom nxtEdge
         edge hnot hseg hrst hsyn hack hfin hverd hrfin hnoKept hbytes hgo hrun h2st h2recv
     have kp := TcpLayerTopCloseArriveFinTake.finTakeKeep_of_post _ _ _ _ (bufLaw laws)

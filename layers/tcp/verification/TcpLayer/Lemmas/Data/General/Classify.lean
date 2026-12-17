@@ -116,6 +116,8 @@ structure OpenEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (
     match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a p with
     | none => c.incarnation.recv_cold.invalid_ack_at = seq.FAR
     | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
+  /-- The row's clock is a finite time (`ClockInv.clock_lt_far`): the pacing reads it. -/
+  clock_far : c.now.val < seq.FAR.val
   /-- The flight table (`RowSlotWfWith.flight`). -/
   flight : FlightSlotWf lwE c.flight c.send.iss c.send.una c.send.max c.send_buffer.len := by
     flight_kept

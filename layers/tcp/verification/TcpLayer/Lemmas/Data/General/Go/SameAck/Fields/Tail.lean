@@ -268,13 +268,15 @@ theorem go_slice_ecn_tail
       hwf hruns hroom hle hedge hrfin hsyn0 hfin0 hbytes hgeometry hc6
   have h6st : TcpLayerTopDataGeneralGoTakesText.AckMove c.state c6.state := by rw [heq]; exact h5st
   have v6 : c6.agreed = c5.agreed ∧ c6.ecn = c5.ecn := by rw [heq]; exact ⟨rfl, rfl⟩
-  obtain ⟨ao, ow, rfl, hao⟩ : ∃ ao ow, c' = { c6 with incarnation.ack_owed := ao, owes := ow } ∧
+  obtain ⟨ao, at_, ow, rfl, hao⟩ : ∃ ao at_ ow, c' = { c6 with
+      incarnation.ack_owed := ao, incarnation.recv_cold.invalid_ack_at := at_, owes := ow } ∧
       (c6.ack_owed = true → ao = true) := by
     have hcl6 : c6.state ≠ .Closed := by rcases h6st.takesText hest with e | e | e <;> rw [e] <;> intro hh <;> cases hh
     cases hin : rxInWin c arv.segment
-    · exact ⟨true, true, ((htailZ (hA.trans hin)).2.1 hcl6), fun _ => rfl⟩
+    · obtain ⟨row, kept, -⟩ := (htailZ (hA.trans hin)).2.1 hcl6
+      exact ⟨_, _, _, row, fun h => (kept h).1⟩
     · obtain ⟨u, -, hc'⟩ := (htail (hA.trans hin)).2.2 hcl6
-      exact ⟨c6.ack_owed, c6.owes || tailOwes c6 u, hc', id⟩
+      exact ⟨c6.ack_owed, _, c6.owes || tailOwes c6 u, hc', id⟩
   exact ⟨v6.1.trans v5.1, v6.2.trans v5.2, hnext, ⟨hge, hcap, e6⟩, fun k t => hao (keptOwed k t)⟩
 
 #print axioms go_slice_ecn_tail

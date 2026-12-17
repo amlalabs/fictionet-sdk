@@ -70,6 +70,7 @@ theorem step_local_setting_bump_plus
   refine ⟨cs, newReads, newRows, newNotBefore, newDue, fun records => ?_⟩
   refine recordsInv_step records hcnt_eq (fun j different => by rw [hrow_eq, ite_eq_right different])
     (fun _ _ => rfl) hslot (by rw [hrow_eq, ite_eq_left rfl]) ?_
+    (fun _ => .of_open (by rw [shape]; exact hne_cl))
   intro old
   rw [shape]
   exact lastRecords_of_bump _ hnow_ge old _ _ _ _ _ _

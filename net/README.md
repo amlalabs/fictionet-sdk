@@ -23,7 +23,6 @@ It supports:
 ```toml
 [dependencies]
 fictionet-net = "0.1"
-fictionet-core = "0.1" # for the random values `Config` takes
 ```
 
 The stack never touches the network, the clock or the random number
@@ -33,13 +32,14 @@ generator by itself. You give it each of these:
   frames, as in smoltcp.
 - **Time.** You pass the current time to `poll`. `poll_at` and
   `poll_delay` tell you when to call it next.
-- **Random values.** `Config::new` takes five secret 32-byte
-  values: one each for TCP sequence numbers, TCP port choice, IPv6 neighbor
-  discovery, DHCP and DNS. The last two are retained for application
-  protocol engines. Read each one separately from your system's secure
-  random source. Don't reuse them across machines.
-  `Config::with_cookie_key` takes an optional sixth, for SYN cookies
-  (below).
+- **Random values.** `Config::new` takes four secret 32-byte values:
+  one for TCP sequence numbers (`IsnKey`), one for TCP port choice
+  (`PortSource`), and two for IPv6 neighbor discovery (`NdSource` and
+  `DadSource`, in `LinkSources`). A network with UDP sockets also needs
+  one for UDP port choice, given with `.udp_ports(..)`. Read each one
+  separately from your system's secure random source. Don't reuse them
+  across machines. `.cookie_key(..)` adds an optional key for SYN cookies
+  (below). DHCP and DNS clients take their own secrets.
 - **Memory.** You set the limits of a socket set at run time and hand it
   its memory once, when you make it. It allocates nothing after, and no
   table grows.
@@ -53,24 +53,27 @@ client on the other.
 A `Net` is one network: the interface and every socket, in the shape of
 smoltcp and lwIP. The network owns the sockets; you hold handles.
 
-- `Limits::new().tcp(connections, receive_bytes, send_bytes)` and
-  `.udp(sockets, entries, payload_bytes)` size it. Every listener and
-  every connection takes one TCP row.
-- `Net::new(config, limits, &mut device, now)` allocates once;
-  `Net::new_in(rows.storage(&mut buffers), config, limits, ..)` takes
-  memory that `net_storage!(ram, MAX)` declares. `Config` holds the
-  hardware address and the entropy sources.
+- `Net::builder(config)` starts one; `Config` holds the hardware address
+  and the entropy sources. `.tcp(connections, receive_bytes, send_bytes)`
+  and `.udp(sockets, entries, payload_bytes)` size it (or `.limits(l)`
+  with a whole `Limits`); every listener and every connection takes one
+  TCP row. `.acquiring()` lets its UDP sockets acquire an IPv4 address.
+- `.build(&mut device, now)` allocates once;
+  `.build_in(rows.storage(&mut buffers), &mut device, now)` takes memory
+  that `net_storage!(ram, MAX)` declares.
 - `net.listen(port)`, `net.connect(remote, local)` and
   `net.bind_udp(port)` give typed, move-only handles (`TcpListener`,
   `TcpStream`, `UdpSocket`); a refused open frees its row again.
   `net.accept(&mut listener)` hands over each connection once its
   handshake is done and keeps the listener listening.
-- `net.tcp(&stream)` and `net.udp(&socket)` give smoltcp's socket calls,
-  zero-copy ones included.
-- `net.close(handle)` closes and gives the handle up (a stream's FIN, and
-  the datagrams a UDP socket queued, go at the following polls);
-  `net.abort(stream)` resets. A socket stays open until then; a handle of a
-  closed socket or of another network is refused.
+- `net.tcp(&stream)`, `net.udp(&socket)` and `net.listener(&listener)`
+  read through a shared borrow (status, settings, ready octets);
+  `net.tcp_mut`, `net.udp_mut` and `net.listener_mut` give every call,
+  smoltcp's zero-copy ones included.
+- `net.close(handle)` closes and gives the handle up. Later polls send a
+  stream's FIN and settle datagrams already queued by a UDP socket.
+  `net.abort(stream)` or `net.abort(listener)` resets. A handle of a closed
+  socket or of another network is refused.
 - `net.start_bootstrap(socket)` gives a `BootstrapSocket`, the one
   kind that sends from 0.0.0.0, for a DHCP client; `end_bootstrap`
   turns it back.
@@ -151,7 +154,9 @@ Each call answers with its own error: `InvalidHandle` for a handle that
 names no live socket of the set, `InvalidState` for a call the state does
 not take, `WouldBlock` when a buffer or queue has no room or nothing to
 read, `InvalidCount` for an in-place count the room did not hold, and
-`Finished` (TCP) once the peer closed and every octet was read.
+`Finished` (TCP) once the peer closed and every octet was read, or
+`Reset`, `Refused` or `TimedOut` as the connection ended. Octets received
+before the end stay readable until they are read or the socket is removed.
 `permit_ipv4_bootstrap(h)` and `end_ipv4_bootstrap(h)` let a UDP socket
 send and receive before the interface has an IPv4 address, for a DHCPv4
 client.
@@ -182,7 +187,7 @@ socket takes a connection, the port has no socket in LISTEN until the
 program calls `listen` on another one. Without a cookie key, a client that
 connects in that gap is reset, as in smoltcp.
 
-With `Config::with_cookie_key`, the port keeps answering. A SYN that finds
+With `Config::cookie_key`, the port keeps answering. A SYN that finds
 no socket in LISTEN, on a port and address where a connection accepted by
 `listen` is still open, gets a SYN,ACK carrying a SYN cookie (RFC 4987)
 and takes no socket. The SYN,ACK offers window 0, so the client sends only
@@ -284,10 +289,12 @@ The main results:
   specification. The theorems are `tcp_meets_rfc_discharged`,
   `ip_meets_rfc`, `udp_meets_rfc` and `link_meets_rfc`, in each layer's
   `verification/` folder.
-- **The whole stack follows its RFCs.** With the four layers joined, the
-  same holds at any time, and when you call `poll` when asked, no layer
-  misses a deadline its RFCs set. See `net_meets_rfc_open` and
-  `net_on_time_open` in `net/verification/NetProofs/Top/Top.lean`.
+- **The four layers joined follow their RFCs.** With the four layers
+  joined by `fictionet-core`'s `Chain` and `Pair`, the same holds at any
+  time, and a run that drives the join when it asks misses no deadline
+  the RFCs set. See `net_meets_rfc_open` and `net_on_time_open` in
+  `net/verification/NetProofs/Top/Top.lean`. These theorems are about the
+  join, not yet about the calls `poll` makes (below).
 - **No crashes.** A panic, an out-of-bounds index or an arithmetic
   overflow would make a call fail to return normally, so none can happen
   in the proved code. This holds on 32-bit and 64-bit targets.
@@ -302,27 +309,37 @@ theorems rely only on Lean's standard axioms.
 
 - That Charon and Aeneas translate the Rust correctly, and that Lean
   itself is correct.
-- That the memory you hand in behaves like ordinary memory. The stack is
-  generic over its storage, and its theorems take the storage laws
-  (`SliceLawful`, `RowsLawful`, `PlacesLawful` in
-  `base/core/verification/StorageLaws.lean`) as hypotheses on it. Aeneas's
-  Lean library models `AsRef`/`AsMut` for fixed-size arrays, where the laws
-  are proved. For the slices you hand in (`&mut [T]`) and the vectors an
-  owned set allocates (`Vec<T>`) it has no model, so the laws are the
-  standard library's own behavior, taken as a hypothesis: `as_ref` gives the
-  elements, and `as_mut` gives them to change in place.
+- That Aeneas's library models the standard library's `AsRef` and
+  `AsMut` correctly. The stack is generic over its storage, and its
+  general theorems take the storage laws (`SliceLawful`, `RowsLawful`,
+  `PlacesLawful` in `base/core/verification/StorageLaws.lean`) as
+  hypotheses. The laws are proved from that model for fixed-size arrays,
+  and for `[T]`, `&mut [T]` and `Vec<T>`
+  (`base/core/verification/CoreProofs/Lemmas/StorageSliceVec.lean`). The
+  concrete theorems `net_meets_rfc_open_borrowed`, `net_on_time_open_borrowed`,
+  `net_meets_rfc_open_vec` and `net_on_time_open_vec`
+  (`net/verification/NetProofs/Top/Concrete.lean`) discharge them for the
+  slices you hand in and for the vectors an owned network allocates. Their
+  storage is built to match this crate's `BorrowTcp`, `BorrowUdp`,
+  `OwnedTcp` and `OwnedUdp`; since this crate is not translated, that
+  match is by reading the code.
 - That the Lean specifications say what the RFCs say. This is checked by
   review and by the test files above, not by a proof.
 
 ### What is not proved yet
 
 - This crate's own code (`net/src`), which connects your device and
-  sockets to the stack. Some of the shortcuts it takes into the stack are
-  not the calls the stack theorem covers.
+  sockets to the stack. It is not translated to Lean.
+- That `poll` does what the join does. `poll` calls `fictionet-stack`'s
+  own fused entrances, not the join. The proof that those calls do what
+  the join does is in progress.
 - DHCP and DNS. They have their own proofs, but are not part of the stack
   theorem.
-- That each call does a bounded amount of work, and that the stack never
-  waits forever. Every call is proved to finish, but not how fast.
+- A bound on the work of a whole `poll`. The `*Work` libraries bound the
+  steps of many single calls (for example `StackWork.Tcp.tcp_arrive_bounded`
+  in `stack/verification/work/StackWork/Tcp/Arrive/Bounded.lean`), but none
+  of them is among the stack's release theorems yet, and none covers a
+  whole `poll`.
 - That the whole-stack theorem is not empty, as the layer test files do
   for each layer.
 - Floods. No table grows, so an attacker cannot use up memory. But an

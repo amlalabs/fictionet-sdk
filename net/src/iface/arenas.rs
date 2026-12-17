@@ -311,7 +311,7 @@ pub fn acquiring_socket_set<'a, const R: usize, const MB: usize>(
 }
 
 /// The set of either kind.
-fn set_on<'a, const R: usize, const MB: usize, const ACQUIRE: bool>(
+pub fn set_on<'a, const R: usize, const MB: usize, const ACQUIRE: bool>(
     cfg: &SocketConfig,
     arenas: SocketArenas<'a>,
     iface: &InterfaceOf<R, MB>,

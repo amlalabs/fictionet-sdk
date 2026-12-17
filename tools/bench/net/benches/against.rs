@@ -1,7 +1,6 @@
 //! The same program on smoltcp 0.14.0 and on this crate, instructions per
 //! call: `smol` and `ours`, the same steps written once for each crate's
-//! socket calls. `ours` runs on a `Net`; `raw` (rows `fictionet-raw`) runs
-//! the same steps on the interface and the socket set's own calls.
+//! socket calls. `ours` runs on a `Net`.
 //!
 //! Two interfaces, a client and a server, joined by an in-memory IP link
 //! (MTU 1500, every checksum written and checked). Each socket's ACK delay
@@ -226,7 +225,10 @@ mod ours {
             Medium::Ip => HardwareAddress::Ip,
         };
         let config = net_config(hardware, u32::from(last));
-        let mut net = Net::new(config, limits, device, Instant::from_millis(0)).unwrap();
+        let mut net = Net::builder(config)
+            .limits(limits)
+            .build(device, Instant::from_millis(0))
+            .unwrap();
         net.iface_mut()
             .update_ip_addrs(|addrs| {
                 addrs
@@ -311,7 +313,7 @@ mod ours {
                 self.a.poll(now, &mut self.da);
                 self.b.poll(now, &mut self.db);
                 for s in &self.servers {
-                    while let Ok(n @ 1..) = self.b.tcp(s).recv(&mut self.sink) {
+                    while let Ok(n @ 1..) = self.b.tcp_mut(s).recv(&mut self.sink) {
                         read += n;
                     }
                 }
@@ -327,7 +329,7 @@ mod ours {
             let c = self.next;
             self.next = (self.next + 1) % self.clients.len();
             self.now += 1;
-            let sent = self.a.tcp(&self.clients[c]).send(&self.data[..len]);
+            let sent = self.a.tcp_mut(&self.clients[c]).send(&self.data[..len]);
             assert_eq!(sent.unwrap(), len);
             let r = self.settle();
             if r != len && std::env::var("TRACE").is_ok() {
@@ -346,171 +348,25 @@ mod ours {
             self.now += 1;
             let to = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001);
             self.a
-                .udp(&self.udp.0)
+                .udp_mut(&self.udp.0)
                 .send_to(&self.data[..64], to)
                 .unwrap();
             self.settle();
-            let (n, _) = self.b.udp(&self.udp.1).recv_from(&mut self.sink).unwrap();
-            n
-        }
-    }
-}
-
-/// The same program on the interface and the socket set's own calls.
-mod raw {
-
-    use super::support::{Fixed, limits, sockets, tune};
-    use fictionet_net::iface::{Config, Interface, OwnedSocketSet, TcpHandle, UdpHandle};
-    use fictionet_net::socket::udp::UdpTo;
-    use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
-
-    super::pipe::pipe!(fictionet_net, 1024);
-
-    fn iface(device: &mut Pipe, last: u8) -> Interface {
-        let hardware = match device.medium {
-            Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
-            Medium::Ip => HardwareAddress::Ip,
-        };
-        let config = Config::fixed(hardware);
-        let mut iface = Interface::new(config, device, Instant::from_millis(0)).unwrap();
-        iface
-            .update_ip_addrs(|addrs| {
-                addrs
-                    .push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
-                    .unwrap();
-            })
-            .unwrap();
-        iface
-    }
-
-    /// The two interfaces, their sockets, and the clock.
-    pub struct World {
-        a: Interface,
-        b: Interface,
-        da: Pipe,
-        db: Pipe,
-        sa: OwnedSocketSet,
-        sb: OwnedSocketSet,
-        clients: Vec<TcpHandle>,
-        servers: Vec<TcpHandle>,
-        udp: (UdpHandle, UdpHandle),
-        now: i64,
-        next: usize,
-        data: Vec<u8>,
-        sink: Vec<u8>,
-    }
-
-    impl World {
-        /// `n` TCP connections, open, and a UDP socket on each side,
-        /// on a link of `medium`.
-        pub fn new(n: usize, medium: Medium) -> Self {
-            let (mut da, mut db) = pipes(medium);
-            let mut a = iface(&mut da, 1);
-            let b = iface(&mut db, 2);
-            let mut sa = sockets(&limits(1, n, 65535, 1, 8, 8192), &a);
-            let mut sb = sockets(&limits(2, n, 65535, 1, 8, 8192), &b);
-            let mut servers = Vec::new();
-            for _ in 0..n {
-                let s = sb.add_tcp().unwrap();
-                tune(sb.tcp_mut(), s, |o| o.ack_delay = None);
-                sb.tcp_mut().listen(s, 80.into()).unwrap();
-                servers.push(s);
-            }
-            let mut clients = Vec::new();
-            for i in 0..n {
-                let s = sa.add_tcp().unwrap();
-                tune(sa.tcp_mut(), s, |o| o.ack_delay = None);
-                let remote = IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 80);
-                sa.tcp_mut()
-                    .connect(s, a.context(), remote.into(), (10000 + i as u16).into())
-                    .unwrap();
-                clients.push(s);
-            }
-            let ua = sa.add_udp().unwrap();
-            sa.udp_mut().bind(ua, 5000.into()).unwrap();
-            let ub = sb.add_udp().unwrap();
-            sb.udp_mut().bind(ub, 5001.into()).unwrap();
-            let mut world = Self {
-                a,
-                b,
-                da,
-                db,
-                sa,
-                sb,
-                clients,
-                servers,
-                udp: (ua, ub),
-                now: 0,
-                next: 0,
-                data: vec![7; 1460],
-                sink: vec![0; 65535],
-            };
-            for _ in 0..4 {
-                world.settle();
-            }
-            for c in &world.clients {
-                assert!(world.sa.tcp().status(*c).unwrap().may_send, "connected");
-            }
-            world
-        }
-
-        /// Polls both sides until the link is empty; reads what the
-        /// server sockets received. Gives the octets read.
-        fn settle(&mut self) -> usize {
-            let now = Instant::from_millis(self.now);
-            let mut read = 0;
-            loop {
-                self.a.poll(now, &mut self.da, &mut self.sa);
-                self.b.poll(now, &mut self.db, &mut self.sb);
-                let tcp = self.sb.tcp_mut();
-                for s in &self.servers {
-                    while let Ok(n @ 1..) = tcp.recv_slice(*s, &mut self.sink) {
-                        read += n;
-                    }
-                }
-                if self.da.rx.borrow().queue.is_empty() && self.db.rx.borrow().queue.is_empty() {
-                    return read;
-                }
-            }
-        }
-
-        /// One write of `len` octets on the next connection, carried
-        /// to the end.
-        pub fn segment(&mut self, len: usize) -> usize {
-            let c = self.clients[self.next];
-            self.next = (self.next + 1) % self.clients.len();
-            self.now += 1;
-            let tcp = self.sa.tcp_mut();
-            assert_eq!(tcp.send_slice(c, &self.data[..len]).unwrap(), len);
-            let r = self.settle();
-            if r != len && std::env::var("TRACE").is_ok() {
-                eprintln!("{} client {:?}", self.now, self.sa.tcp().status(c));
-                eprintln!("server {:?}", self.sb.tcp().status(self.servers[0]));
-            }
-            r
-        }
-
-        /// One 64-octet datagram from client to server, read.
-        pub fn datagram(&mut self) -> usize {
-            let (ua, ub) = self.udp;
-            self.now += 1;
-            let to = UdpTo::from(IpEndpoint::new(IpAddress::v4(10, 0, 0, 2), 5001));
-            self.sa
-                .udp_mut()
-                .send_slice(ua, &self.data[..64], &to)
+            let (n, _) = self
+                .b
+                .udp_mut(&self.udp.1)
+                .recv_from(&mut self.sink)
                 .unwrap();
-            self.settle();
-            let (n, _) = self.sb.udp_mut().recv_slice(ub, &mut self.sink).unwrap();
             n
         }
     }
 }
 
 #[cfg(not(feature = "bench-lwip"))]
-const STACKS: [&str; 3] = ["smoltcp", "fictionet", "fictionet-raw"];
+const STACKS: [&str; 2] = ["smoltcp", "fictionet"];
 
 #[cfg(feature = "bench-lwip")]
-const STACKS: [&str; 4] = ["smoltcp", "fictionet", "fictionet-raw", "lwip"];
+const STACKS: [&str; 3] = ["smoltcp", "fictionet", "lwip"];
 
 /// lwIP 2.1.3's program, in C (`benches/lwip/bench.c`).
 #[cfg(feature = "bench-lwip")]
@@ -570,13 +426,8 @@ fn tcp_row(bencher: Bencher<'_, '_>, stack: &str, row: &str, n: usize, len: usiz
         } else {
             fictionet_net::phy::Medium::Ip
         };
-        if stack == "fictionet-raw" {
-            let mut world = raw::World::new(n, medium);
-            bench.run(|| assert_eq!(world.segment(len), len));
-        } else {
-            let mut world = ours::World::new(n, medium);
-            bench.run(|| assert_eq!(world.segment(len), len));
-        }
+        let mut world = ours::World::new(n, medium);
+        bench.run(|| assert_eq!(world.segment(len), len));
     }
 }
 
@@ -614,9 +465,6 @@ fn udp(bencher: Bencher<'_, '_>, stack: &str) {
     }
     if stack == "smoltcp" {
         let mut world = smol::World::new(1, smoltcp::phy::Medium::Ip);
-        bench.run(|| assert_eq!(world.datagram(), 64));
-    } else if stack == "fictionet-raw" {
-        let mut world = raw::World::new(1, fictionet_net::phy::Medium::Ip);
         bench.run(|| assert_eq!(world.datagram(), 64));
     } else {
         let mut world = ours::World::new(1, fictionet_net::phy::Medium::Ip);

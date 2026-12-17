@@ -138,6 +138,7 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
       outstanding_since := 0#u64
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
+      ended := none
       soft_error := none
       wait_v6 := 0#u64
       retrans := defRetrans
@@ -211,6 +212,7 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
       outstanding_since := 0#u64
       keep_alive_at := 0#u64
       user_timeout_at := 0#u64
+      ended := none
       soft_error := none
       wait_v6 := 0#u64
       retrans := defRetrans

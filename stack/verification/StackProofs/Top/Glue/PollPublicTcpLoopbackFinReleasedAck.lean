@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackLift
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinReleasedPlan
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinClientAckReady
 import StackProofs.Top.Glue.PollPublicTcpLoopbackFinAckIngress
@@ -13,23 +14,6 @@ namespace StackGlue.Poll
 
 local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
-
-private theorem lift_fin_ack_of_one (base next : U64) (wire : U32)
-    (bound : base.val < 2 ^ 62) (step : next.val = base.val + 1)
-    (encoded : seq.wire next = ok wire) :
-    seq.lift_seq base wire = ok next := by
-  obtain ⟨value, run, read⟩ :=
-    TcpLayerAcceptable.ok_of_spec (TcpLayerAcceptable.lift_seq_spec base wire bound)
-  rw [run]
-  congr 1
-  apply UScalar.eq_of_val_eq
-  rw [read]
-  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-  rw [TcpEffect.wire_val encoded, step]
-  have distance : ((base.val + 1) % 4294967296 + 4294967296 - base.val % 4294967296) %
-      4294967296 = 1 := by omega
-  rw [distance]
-  simp
 
 /-- The peer's actual second poll ACK moved the original client to
 FinWait2 on the released table. The host readback is the actual ingress. -/
@@ -105,7 +89,7 @@ theorem LoopbackTcpEchoAcceptedRelease.takeFirstAck
     UScalar.eq_of_val_eq (step.trans (by rw [two.received.next, echo.peerSendNext]))
   have ackLift : seq.lift_seq two.first.sent.incarnation.send.una two.second.acknowledgment =
       ok two.first.sent.incarnation.send.max :=
-    lift_fin_ack_of_one _ _ _ (by rw [una]; omega) (by rw [una]; exact step)
+    loopback_lift_next _ _ _ (by rw [una]; omega) (by rw [una]; exact step)
       ((congrArg seq.wire ackAt).trans two.second.ackWire)
   have serverEnds := two.readback.arrival.ends.trans echo.serverPeer
   have clientEnds : two.first.sent.incarnation.ends = {

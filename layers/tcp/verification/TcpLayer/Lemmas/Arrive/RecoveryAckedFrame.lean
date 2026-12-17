@@ -253,7 +253,7 @@ theorem finish_fast_recovery_result (x d : conn.Conn B E) (ack : U64)
 theorem init_recovery_budget_ack_frame (x d : conn.Conn B E) (flight una next : U64)
     (h : arrive.Conn.init_recovery_budget iR iM eR eM x flight una next = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x ∧
-      (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
+      (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
   unfold arrive.Conn.init_recovery_budget at h
   obtain ⟨⟨f, fa⟩, hfa', h⟩ := bind_ok_inv h
   have hfin : f = x.incarnation.send.fin := by
@@ -280,7 +280,7 @@ theorem cap_successive_loss_ack_frame (x d : conn.Conn B E) (una cwnd thresh : U
     (h : arrive.Conn.cap_successive_loss iR iM eR eM x una cwnd thresh = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
-      (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
+      (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
   unfold arrive.Conn.cap_successive_loss at h
   split at h
   · rw [← ok_inj h]

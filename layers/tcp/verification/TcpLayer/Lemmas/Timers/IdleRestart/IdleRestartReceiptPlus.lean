@@ -165,7 +165,8 @@ theorem idleRestartReceipt_plus
           rw [List.getLast?_eq_some_getLast hne] at hlast
           exact Option.some.inj hlast
         simpa only [hget_last] using hdl.symm
-      have hOldLast := hPlus.2 i row hslot
+      refine ⟨?_, .of_four (by rw [hframe.state]; exact four)⟩
+      have hOldLast := hPlus.2.records i row hslot
       change TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) row (cs nm) at hOldLast
       rw [hcs_eq] at hOldLast
       refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc (inc' := inc') hOldLast

@@ -81,7 +81,7 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
       AdvanceUnaFlightPost iR iM eR eM x d ack ∧
-      (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
+      (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
   let base (tracked : Bool × flight.Flight E) (sendBuf : ring.Ring B) :=
     TcpEffect.advanceUnaBase (TcpEffect.advanceUnaFlight x tracked) ack sendBuf
   have handshake {issNext : U64} {sendBuf : ring.Ring B} {tracked : Bool × flight.Flight E}
@@ -117,7 +117,7 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
       row.incarnation.recv = x.incarnation.recv ∧ row.incarnation.state = x.incarnation.state ∧
         ackReceiveStorage full row = ackReceiveStorage full x ∧
         AdvanceUnaFlightPost iR iM eR eM x row ack ∧
-        (row.generation.val, row.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
+        (row.generation.val, row.incarnation.wait_v6, row.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
     obtain ⟨pending, stored⟩ := tracked
     have storedBuffer : row.send_buffer = sendBuf := frame.sendBuffer
     have flightNow : row.flight = stored := frame.flight
@@ -175,7 +175,7 @@ private theorem advance_una_inner_reads (x d : conn.Conn B E) (ack : U64)
 theorem advance_una_inner_waiter (row next : conn.Conn B E) (ack : U64)
     (stamps : Option (U32 × U32)) (eceBlock : Bool)
     (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps eceBlock = ok next) :
-    (next.generation.val, next.incarnation.wait_v6) = (row.generation.val, row.incarnation.wait_v6) := by
+    (next.generation.val, next.incarnation.wait_v6, next.orphaned) = (row.generation.val, row.incarnation.wait_v6, row.orphaned) := by
   obtain ⟨_, _, _, _, waiter⟩ :=
     advance_una_inner_reads iR iM eR eM row next ack stamps eceBlock true run (fun impossible => Bool.noConfusion impossible)
   exact waiter
@@ -267,11 +267,11 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
     (h : arrive.Conn.duplicate iR iM eR eM x window ece_block new_sack = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una ∧
       ackReceiveStorage full d = ackReceiveStorage full x ∧
-      (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) := by
+      (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) := by
   let frame := fun y : conn.Conn B E =>
     y.incarnation.recv = x.incarnation.recv ∧ y.incarnation.state = x.incarnation.state ∧ y.incarnation.send.una = x.incarnation.send.una ∧
       ackReceiveStorage full y = ackReceiveStorage full x ∧
-      (y.generation.val, y.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6)
+      (y.generation.val, y.incarnation.wait_v6, y.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned)
   unfold arrive.Conn.duplicate at h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -374,7 +374,7 @@ private theorem duplicate_receive_frame (x d : conn.Conn B E) (window : U16)
 
 theorem duplicate_waiter (x d : conn.Conn B E) (window : U16) (eceBlock newSack : Bool)
     (run : arrive.Conn.duplicate iR iM eR eM x window eceBlock newSack = ok d) :
-    (d.generation.val, d.incarnation.wait_v6) = (x.generation.val, x.incarnation.wait_v6) :=
+    (d.generation.val, d.incarnation.wait_v6, d.orphaned) = (x.generation.val, x.incarnation.wait_v6, x.orphaned) :=
   (duplicate_receive_frame iR iM eR eM true x d window eceBlock newSack run).2.2.2.2
 
 theorem duplicate_frame (x d : conn.Conn B E) (window : U16) (ece_block new_sack : Bool)

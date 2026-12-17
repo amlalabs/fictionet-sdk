@@ -29,6 +29,9 @@ inductive tcp.TcpError where
 | RemoteSocketUnspecified : tcp.TcpError
 | InvalidRemote : tcp.TcpError
 | InsufficientResources : tcp.TcpError
+| ConnectionReset : tcp.TcpError
+| ConnectionRefused : tcp.TcpError
+| ConnectionTimedOut : tcp.TcpError
 | PortInUse : tcp.TcpError
 
 /-- [fictionet_interface_streams::tcp::{impl core::clone::Clone for fictionet_interface_streams::tcp::TcpError}::clone]:

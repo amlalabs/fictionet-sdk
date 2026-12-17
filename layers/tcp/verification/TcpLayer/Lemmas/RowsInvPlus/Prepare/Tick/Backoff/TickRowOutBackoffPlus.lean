@@ -442,6 +442,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
+      (receiveQuiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
       (recordsFit := fun cs' => cs' = records)
       (stillReopen := fun _ => fields.reopen_eq)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
@@ -503,7 +504,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
   have hRecInstalled : RecordsInv deviceMtu laws installed records := by
     refine TcpLayerTopRowsInvPlus.recordsInv_after step rows.2 ?_
-      ?_ (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled (es := es) old
+      ?_ (ends := fun _ => .of_four (by rw [state]; exact four)) (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled (es := es) old
         backoffRun.effects.flight (kept .sendUna (by decide)) (kept .sendMax (by decide))
         (kept .sendFin (by decide)) (fun four' => state ▸ four') rfl
         (by rw [TcpLayerTopFrame.appendOwn_entries, TcpLayerTopTimersTickRtoRmiLog.entries_map_entry])
@@ -526,7 +527,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       have same := (TcpLayerTopDataGeneralGoTakesText.finWait2_una_eq_max
         reads rows.1 present last matched (state ▸ waiting)).1
       exact False.elim (lt_irrefl _ (same ▸ branch.outstanding))
-    obtain ⟨hrec0, hrd0, hpath0, _⟩ := (rows.2 i r present).last inc latest
+    obtain ⟨hrec0, hrd0, hpath0, _⟩ := (rows.2.records i r present).last inc latest
     have hisIss : r.send.iss = row.send.iss := (kept .sendIss (by decide)).symm
     have hisUna : row.send.una = r.send.una := kept .sendUna (by decide)
     have hisMax : row.send.max = r.send.max := kept .sendMax (by decide)

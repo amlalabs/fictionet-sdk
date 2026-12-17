@@ -273,7 +273,7 @@ theorem output_tick_spec {B E : Type}
             owes := true,
             reports := { row0.reports with close := conn.CloseReport.Normal, pending := true } } = ok row') ∧
       ((wakeDue ∧ ¬ twDue ∧ orphanDue) →
-        alive.Conn.discard_and_close bR bM eR eM { row0 with owes := true } = ok row') ∧
+        alive.Conn.flush_and_close bR bM eR eM { row0 with owes := true } = ok row') ∧
       ((wakeDue ∧ ¬ twDue ∧ ¬ orphanDue) →
         ∃ closed row1,
           alive.Conn.idle_due bR bM eR eM { row0 with owes := true } now = ok (closed, row1) ∧
@@ -508,12 +508,11 @@ theorem output_tick_spec {B E : Type}
   · by_cases orphan : orphanDue
     · let owed := TcpEffect.tickOwedRow row now
       let send := { owed.send_buffer with start := 0#usize, len := 0#usize }
-      let recv := { owed.recv_buffer with start := 0#usize, len := 0#usize }
       let early := { owed.early with len := 0#usize, dropped := 0#u64 }
       let sacked := { owed.sacked with len := 0#usize, dropped := 0#u64 }
       obtain ⟨_, row', _, close, _, _, _, _, _⟩ := close_row_spec bR bM eR eM
-        (TcpEffect.discardedRow owed send recv early sacked)
-      have deleted := (TcpEffect.discard_and_close_eq bR bM eR eM owed).trans close
+        (TcpEffect.discardedRow owed send early sacked)
+      have deleted := (TcpEffect.flush_and_close_eq bR bM eR eM owed).trans close
       exact ⟨row', TcpEffect.tick_of_run bR bM eR eM (.fin_wait_2_deleted htw_f hw orphan deleted),
         fun h => (h.1 hw).elim, fun h => (htw h).elim,
         fun _ => howed_eq ▸ deleted, fun h => (h.2.2 orphan).elim⟩

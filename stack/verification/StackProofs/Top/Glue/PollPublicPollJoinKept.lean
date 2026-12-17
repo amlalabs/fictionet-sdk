@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNetTraceIpUnit
 import StackProofs.Top.Glue.PollPublicPollJoinState
 import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
 
@@ -15,31 +16,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
-
-/-- What a transport gives IP to send: the request and the transport's octets. -/
-abbrev PublicTransportUnit := fictionet_interface_datagrams.IpSend U32 Unit × List U8
-
-/-- Every unit the transports gave IP, in order: the list that
-`PublicCrossed.udp_sent_positions` reads. -/
-def PublicModel.transportUnits (m : PublicModel p) : List PublicTransportUnit :=
-  writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer m.ipEvents)
-
-/-- What passed at IP that gave it no unit from above leaves the list. -/
-theorem PublicModel.units_of_events {m next : PublicModel p} {more : List IpEv}
-    (events : next.ipEvents = m.ipEvents ++ more)
-    (none_ : writtenUnitsAbove (unlesson ipLessonCall ipLessonAnswer more) = []) :
-    next.transportUnits = m.transportUnits := by
-  unfold PublicModel.transportUnits
-  rw [events, unlesson_append]
-  unfold writtenUnitsAbove at none_ ⊢
-  rw [aboves_append, List.filterMap_append, none_, List.append_nil]
-
-/-- The same where no unit came from above at all. -/
-theorem PublicModel.units_of_none {m next : PublicModel p} {more : List IpEv}
-    (events : next.ipEvents = m.ipEvents ++ more) (none_ : NoUnitAbove more) :
-    next.transportUnits = m.transportUnits :=
-  PublicModel.units_of_events events (NoUnitAbove.written (fun asked octets here =>
-    none_ asked octets (by unfold unlesson at here; exact (List.mem_filter.mp here).1)))
 
 /-- IP was not called: the book of its owed messages is at the same point, and no transport
 gave it a unit. -/

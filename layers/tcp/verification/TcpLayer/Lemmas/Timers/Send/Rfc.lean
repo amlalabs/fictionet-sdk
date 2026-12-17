@@ -205,13 +205,16 @@ theorem acksSpent_add_ackAllowance_le_rxs (a : Agreed) (p : List Event)
         rw [withPrefix_snoc, List.filter_append, List.filter_cons, List.filter_nil]
         simp
       have ha : ackAllowance a (init ++ [.received r]) =
-          if (ackAllowance a init).2 then (1, false) else ((ackAllowance a init).1 + 1, false) := by
+          if r.replyWithheld then ackAllowance a init
+          else if (ackAllowance a init).2 then (1, false)
+          else ((ackAllowance a init).1 + 1, false) := by
         unfold ackAllowance
         rw [withPrefix_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
       have hr : (rxs (init ++ [.received r])).length = (rxs init).length + 1 := by
         simp [rxs, List.filterMap_append, Event.rx?]
       rw [hs, ha, hr]
-      cases (ackAllowance a init).2 <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
+      cases r.replyWithheld <;> cases (ackAllowance a init).2 <;>
+        simp only [↓reduceIte, Bool.false_eq_true] <;> omega
     | sent x =>
       have hallow_x : bareAck a init x.seg = true → windowUpdate a init x.seg = false →
           0 < (ackAllowance a init).1 :=

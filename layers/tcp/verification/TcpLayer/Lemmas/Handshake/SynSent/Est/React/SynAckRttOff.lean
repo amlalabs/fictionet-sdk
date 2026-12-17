@@ -146,7 +146,7 @@ theorem synSentFacts_of_rowsInvPlus {mem : memory.Memory M Bf Rn Rw Ow}
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
     (list : cs (slotRecordId at_ row) = init ++ [inc]) :
     SynSentFacts row inc ∧ TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc :=
-  synSentFacts_of_records ((H.2 at_ row slot).last inc (by rw [list]; simp)) state
+  synSentFacts_of_records ((H.2.records at_ row slot).last inc (by rw [list]; simp)) state
 
 /-- `SynSentFactsOk` holds: the named row facts at the witness are its row
 records' (`synSentFacts_of_rowsInvPlus`). -/

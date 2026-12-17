@@ -129,7 +129,6 @@ theorem tcpSockets_consume_ready_prefix
     (readable : stream.Tcp.readable TcpMem ts.host nm = ok (first, second))
     (rowRead : layer.Rows.row TcpRows ts.host.rows nm.row = ok (some conn))
     (owner : TcpEffect.ownsName conn nm.generation)
-    (opened : conn.incarnation.state ≠ .Closed)
     (positive : 0 < count.val) (fits : count ≤ first.len)
     (fitRing : count.val ≤ conn.recv_buffer.len.val)
     (ring : RingWf (bufLaw laws) conn.recv_buffer)
@@ -155,9 +154,10 @@ theorem tcpSockets_consume_ready_prefix
           intro c atRow
           have eq := Option.some.inj (Library.ok_inj (atRow.symm.trans rowStepped))
           subst c
-          exact ⟨ring, fun _ => window, scale⟩)
-  obtain ⟨_, _, readReady⟩ := (selected conn rowStepped).2 owner
-  obtain ⟨received, _, hAnswer, hCount, _, _⟩ := readReady opened (Or.inl (by omega))
+          exact ⟨ring, window, scale⟩)
+  have unread : conn.recv_buffer.len > 0#usize := show 0 < conn.recv_buffer.len.val by omega
+  obtain ⟨received, _, hAnswer, hCount, _, _⟩ := ((selected conn rowStepped).2 owner).2 (by
+    unfold TcpEffect.receiveRefusal; rw [ite_eq_left unread])
   have countEq : received = count := UScalar.eq_of_val_eq (hCount.trans (min_eq_left fitRing))
   subst received
   have read : Tcp.host_call TcpMem ts.host ts.now (.ReceiveRead nm count) =

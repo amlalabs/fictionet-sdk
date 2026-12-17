@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -480,8 +481,8 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     show te ≤ c.now.val
     rw [hnow]; omega
   have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
-      inc.agreed (entries inc.log) x := by
-    constructor <;> intro impossible <;> cases impossible
+      inc.agreed (entries inc.log) x :=
+    TcpLayerPacedLog.challenge_process env.invalid_ack_sync env.clock_far rfl _ _
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     ⟨hingress, rfl, (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hR hRows inc.pair).mpr
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩

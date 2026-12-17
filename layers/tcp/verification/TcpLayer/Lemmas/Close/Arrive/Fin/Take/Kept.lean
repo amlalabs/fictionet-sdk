@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Data.General.Go.Reply
 
 /-! # A FIN taken in order on a row that may keep one (`TcpLayerTopCloseArriveFinTakeKept`)
 
@@ -615,7 +616,7 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       ok (reply, c'))
     (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2)
     (h2recv : c2.recv = c.recv) (hcms2 : ColdMaskSound c2)
-    (htaken : c'.recv.fin = true) :
+    (htaken : c'.recv.fin = true) (ackKept : TcpLayerGoReplyOpen.AckKept c c2) :
     reply = .None ∧
     ∃ (c3 c4 c5 c0 c6 x : conn.Conn B E),
       alive.Conn.heard iR iM eR eM c2 c2.now = ok c3 ∧
@@ -650,7 +651,7 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       (TcpLayerArrive.KeptFin c → c6.early.rows = c5.early.rows) ∧
       ((rxInWin c s = true ∧ ∃ u : U64, conn.Conn.unsent iR iM eR eM c6 = ok u ∧
           c' = { c6 with owes := c6.owes || tailOwes c6 u }) ∨
-       (rxInWin c s = false ∧ c' = { c6 with incarnation.ack_owed := true, owes := true })) := by
+       (rxInWin c s = false ∧ TcpLayerGoReply.AnsweredOutside c s c6 c')) := by
   by_cases hk : TcpLayerArrive.KeptFin c
   · -- A kept FIN at or after the segment's: `arrive_text_fin_taken_kept`.
     have hwithin : TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≤
@@ -661,6 +662,7 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     obtain ⟨hreply, c3, c4, c5, c6, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, -, a13⟩ :=
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_any lwB lwE hlo hlim hwnd hwf hruns hroom
         hle hedge hnot hseg hrst hsyn hack hverd hrfin hbytes hgo hrun h2st h2recv (fun _ => hcms2)
+        ackKept
     obtain ⟨-, -, -, -, -, -, -, -, h5sound, -⟩ :=
       pre_text_shape_any (iR := iR) (iM := iM) (eR := eR) (eM := eM) (c2 := c2)
         (isAcc := rxInWin c s) (by rw [h2recv]; exact hlim) a1 a2 a3 a4 a5
@@ -671,7 +673,9 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         c.recv.edge.val := by omega
     rw [hmin] at hruns
     have h6fin : c6.recv.fin = true := by
-      rcases a13 with ⟨-, u, -, h⟩ | ⟨-, h⟩ <;> rw [h] at htaken <;> exact htaken
+      rcases a13 with ⟨-, u, -, h⟩ | ⟨-, left⟩
+      · rw [h] at htaken; exact htaken
+      · rw [left.row] at htaken; exact htaken
     have hk5 : TcpLayerArrive.KeptFin c5 := by
       change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
         c5.recv_cold.early_fin.val < c5.recv.edge.val
@@ -694,8 +698,11 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         hpost0, -, hcase, a13⟩ :=
       TcpLayerTopHandshakeSynRecvGoTail.open_tail_shape_fin lwB lwE hlo hlim hwnd hwf hruns hroom
         hle hedge hnot hseg hrst hsyn hack hfin hverd hrfin hk hbytes hgo hrun h2st h2recv hcms2
+        ackKept
     have h6fin : c6.recv.fin = true := by
-      rcases a13 with ⟨-, u, -, h⟩ | ⟨-, h⟩ <;> rw [h] at htaken <;> exact htaken
+      rcases a13 with ⟨-, u, -, h⟩ | ⟨-, left⟩
+      · rw [h] at htaken; exact htaken
+      · rw [left.row] at htaken; exact htaken
     have hf0 : c0.recv.fin = false := by
       have hp := hpost0
       dsimp only [ArriveTextOpenPost] at hp

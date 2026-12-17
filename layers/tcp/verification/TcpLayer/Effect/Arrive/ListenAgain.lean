@@ -5,7 +5,7 @@ import TcpLayer.Effect.Flight.Clear
 
 `Conn::listen_again self` resets a passive connection row back to `LISTEN`:
 it clears `send_buffer`, `recv_buffer`, and `early`, clears `COLD_DEFERRED`
-from `cold_mask`, sets `state` to `Listen`, clears `ack_owed`,
+from `cold_mask`, sets `state` to `Listen`, clears `ended`, `ack_owed`,
 `keep_alive_owed`, `timers`, `send.fin`, `recv.fin`, `tw_at_far`,
 `retrans.first_handoff`, `challenge.count`, `recovery_exit`, and `reopen`,
 and sets `keep_alive_at` and `user_timeout_at` to `FAR`.
@@ -34,6 +34,7 @@ theorem listen_again_eq (self : conn.Conn B E) :
           incarnation :=
             { self.incarnation with
               state := conn.State.Listen,
+              ended := none,
               ack_owed := false,
               keep_alive_owed := conn.KeepAlive.No,
               cold_mask := self.incarnation.cold_mask &&& ~~~conn.COLD_DEFERRED,

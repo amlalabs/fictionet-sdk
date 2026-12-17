@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import TcpProtoSpec.Progress
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor.Due
 import TcpLayer.Inv.TopInv.SynAckHeldReads
@@ -220,6 +221,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hended : row'.incarnation.ended = row.incarnation.ended := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
@@ -532,7 +534,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
               hbound, hlport, hs_una, hs_max, hs_iss, hs_fin, hs_window, hs_wl1, hs_wl2, hs_max_window, hrecv_f, hsendBuf, hrecvBuf, hearly, hsettings, hrc_urg, hrc_cons,
               hrc_fin, hrc_ts, hrc_last, hscold, hagreed,
               hnagle, hretrans, hut_ms, hka_ms, htos, hhop, hopened, hreopen, hcong, hcc, hkarn,
-              htimers, hrtt, hidle, hprobes, horphaned, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
+              htimers, hrtt, hidle, hprobes, horphaned, hended, hprobe_ans, hlast_heard, hka_from, hka_owed, hlast_ka,
               hout_since, hoffer_ts, hecn_en, hhas_rxw, hlast_rxw, hresend, and_self])
       ⟨hecn_cwr, hecn_red, hecn_hold⟩ hts_sync' hece_sync' hinv_sync'
   have hnames_eq : ∀ n, n ∈ names (toHostLog (l ++ [ev])) ↔ n ∈ names (toHostLog l) := by
@@ -754,7 +756,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
+      pathAndReceiveOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb rfl rfl rfl rfl hall_exact
   -- 10. `At` & `OnTime`:
@@ -769,7 +771,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
       hsub hle_l (by rw [hlat']) ?_ ?_ unmatched
-      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by size_quiet))
+      (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable hrec) (by size_quiet))
     · intro i r0 inc0 hact_i
       by_cases hnm_eq : slotRecordId i r0 = nm
       · right

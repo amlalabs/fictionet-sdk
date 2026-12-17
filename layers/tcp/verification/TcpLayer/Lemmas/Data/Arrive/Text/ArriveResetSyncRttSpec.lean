@@ -127,7 +127,7 @@ theorem arrive_reset_sync_spec {B E : Type}
       c'.timers = conn.Timers.NONE ∧
       c'.send.fin = .None ∧
       c'.send_buffer.len = 0#usize ∧
-      c'.recv_buffer.len = 0#usize ∧
+      c'.recv_buffer = c.recv_buffer ∧
       c'.early.len = 0#usize ∧
       c'.sacked.len = 0#usize ∧
       c'.reports.close = .Aborted ∧
@@ -145,29 +145,31 @@ theorem arrive_reset_sync_spec {B E : Type}
   have notSynRcvd : TcpLayerStateRead.synReceived c.incarnation.state = false := by
     cases hst : c.incarnation.state <;> first | exact absurd hst hne | rfl
   have reported : TcpLayerReset.reported c =
-      { c with reports := { c.reports with close := .Aborted, pending := true } } := by
+      { c with
+        incarnation.ended := some (TcpLayerReset.endReason c)
+        reports := { c.reports with close := .Aborted, pending := true } } := by
     simp only [TcpLayerReset.reported, TcpLayerReset.closeReport, notSynRcvd, Bool.false_eq_true,
       ↓reduceIte]
   obtain ⟨c2, hc2, hc2eq, -, hdef2⟩ := arrive_close_row_spec bR bM eR eM
-    { c with reports := { c.reports with close := .Aborted, pending := true } }
+    { c with
+      incarnation.ended := some (TcpLayerReset.endReason c)
+      reports := { c.reports with close := .Aborted, pending := true } }
   rw [← reported] at hc2
   have hc2_tx : c2.send_buffer = c.send_buffer := by rw [hc2eq]
   have hc2_rx : c2.recv_buffer = c.recv_buffer := by rw [hc2eq]
   obtain ⟨rtx, hrtx, hrtx_st, -, hrtx_len, hrtx_wf, -⟩ :=
     ring_clear_spec lwB c2.send_buffer (by rw [hc2_tx]; exact hwf_tx)
-  obtain ⟨rrx, hrrx, hrrx_st, -, hrrx_len, hrrx_wf, -⟩ :=
-    ring_clear_spec lwB c2.recv_buffer (by rw [hc2_rx]; exact hwf_rx)
   have hcl_early := TcpEffect.runs_clear_eq eR eM c2.early
   have hcl_sack := TcpEffect.runs_clear_eq eR eM c2.sacked
   set c1 := { c2 with
     send_buffer := rtx
-    recv_buffer := rrx, early := { c2.early with len := 0#usize, dropped := 0#u64 }
+    early := { c2.early with len := 0#usize, dropped := 0#u64 }
     sacked := { c2.sacked with len := 0#usize, dropped := 0#u64 } }
   obtain ⟨c3, hc3, hc3eq, hdef3⟩ := refresh_cold_mask_spec bR bM eR eM c1
   dsimp only [c1] at hc3
   have run := TcpLayerReset.ResetRun.close (iR := bR) (iM := bM) (eR := eR) (eM := eM) (row := c)
     (TcpLayerReturnsToListen.returns_to_listen_eq bR bM eR eM c) (by simp [notSynRcvd])
-    hc2 hrtx hrrx hcl_early hcl_sack hc3
+    hc2 hrtx hcl_early hcl_sack hc3
   refine ⟨{ c3 with changed := true }, (TcpLayerReset.reset_effect bR bM eR eM c _).mpr run,
     ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
@@ -175,15 +177,15 @@ theorem arrive_reset_sync_spec {B E : Type}
   · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
   · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
   · rw [hc3eq]; exact hrtx_len
-  · rw [hc3eq]; exact hrrx_len
+  · rw [hc3eq]; exact hc2_rx
   · rw [hc3eq]
   · rw [hc3eq]
   · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
   · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
   · rw [hc3eq]; exact hrtx_wf
-  · rw [hc3eq]; exact hrrx_wf
+  · rw [hc3eq]; show RingWf lwB c2.recv_buffer; rw [hc2_rx]; exact hwf_rx
   · rw [hc3eq]; dsimp only [c1]; rw [hrtx_st, hc2_tx]
-  · rw [hc3eq]; dsimp only [c1]; rw [hrrx_st, hc2_rx]
+  · rw [hc3eq]; dsimp only [c1]; rw [hc2_rx]
   · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
   · rw [hc3eq]; dsimp only [c1]; rw [hc2eq]
   · show (c3.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0; rw [hdef3]; exact hdef2
@@ -211,7 +213,7 @@ theorem arrive_reset_sync_rtt_spec {B E : Type}
     htxs, hrxs, hes, hss, -, hgen, hends, hnow⟩ :=
     arrive_reset_sync_spec lwB lwE c hne hwf_tx hwf_rx
   have hrtt : c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt := by
-    obtain ⟨cl, _, _, _, _, _, closeRow, -, -, -, -, refresh, rfl⟩ :=
+    obtain ⟨cl, _, _, _, _, closeRow, -, -, -, refresh, rfl⟩ :=
       TcpLayerReset.reset_closes bR bM eR eM ((TcpLayerReset.reset_effect bR bM eR eM c c').mp hc') hne
     obtain ⟨c4, hc4, hc4eq, -⟩ := arrive_close_row_spec bR bM eR eM (TcpLayerReset.reported c)
     have e : cl = c4 := ok_inj (closeRow.symm.trans hc4)

@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import RfcFormTcpCalls
 import RfcFormTcpCalls.Bridge
 import LayerRfc
@@ -79,12 +80,19 @@ theorem hostThrottle_of_noConn {Secret : Type}
   intro _ nm event _ _ member _
   exact (closed (.conn nm event) (List.mem_of_getElem? member)).1.elim
 
+/-- The last two rules of the call form for a host with no connection: no segment of a
+connection is refused for its size, and what the log says of a RECEIVE the host refused
+(`recv`) stands. -/
 theorem pathLimit_of_noConn {Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
     {cookies : Option TcpProtoSpec.Cookie.Tag}
-    (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)) :
-    TcpProtoSpec.HostCalls.PathLimitOk cfgOf secret tolPpm cfg l cookies := by
+    (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l))
+    (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
+      fun _ _ => False) :
+    TcpProtoSpec.HostCalls.PathAndReceiveOk cfgOf secret tolPpm cfg l cookies
+      fun _ _ => False := by
+  refine ⟨?_, recv⟩
   intro i x member _ _
   have logged : TcpProtoSpec.HostCalls.toHostLog [x] ⊆ TcpProtoSpec.HostCalls.toHostLog l := by
     intro e he

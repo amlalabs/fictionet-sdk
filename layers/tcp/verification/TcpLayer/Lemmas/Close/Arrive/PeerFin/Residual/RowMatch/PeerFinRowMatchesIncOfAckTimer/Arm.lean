@@ -73,6 +73,9 @@ import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Frame.V6Device
+import TcpLayer.Lemmas.Data.General.Go.Ack.OwedRead
+import TcpLayer.Lemmas.Data.General.Go.Ack.OwedReplies
+import TcpLayer.Lemmas.Data.General.Rx.PacedChallenge
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -253,6 +256,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hsc : let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
+    -- the arrival is accepted or carries a FIN: the pacing does not read it
+    (hbare : TcpLayerGoReply.emptyOutside c arv.segment = false)
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -274,6 +279,15 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       entries inc.log ++ [Entry.received x m] ++ es := by rw [procInc_entries]; simp
   have hagreed : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
   have hphase : phase inc.agreed inc.proto = .synchronized := env.phase
+  have paws : rxPawsRej c arv.segment = false := by
+    cases rejected : rxPawsRej c arv.segment
+    · rfl
+    · rcases hverd with hv | hv <;> simp [rxVerd, rejected] at hv
+  have taken : zeroWindowEmptyAck x = false :=
+    (TcpLayerGoReply.zeroWindowEmptyAck_openRx paws).trans hbare
+  have answered : x.replyWithheld = false := by
+    unfold Rx.replyWithheld
+    rw [taken, Bool.false_and]
   have hph1 := TcpLayerTopCloseArriveClosingGoMatch.phase_snoc_synchronized inc.agreed inc.proto x hsyn hphase
   obtain ⟨hpeer1, hpeer_syns, hcrossing, hours, -, -⟩ :=
     TcpLayerTopDataProcSnd.nonSyn_observers_snoc_rx inc.agreed inc.proto x hsyn
@@ -290,10 +304,10 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         inc.proto x rfl (by show rxVerd c arv.segment = .outsideWindow; exact hv) hphase
         hmatch0.not_ended
       refine ⟨h1, h2, fun o ho => ?_⟩
-      rw [h4, List.mem_append, List.mem_singleton] at ho
+      rw [h4, List.mem_append] at ho
       rcases ho with ho | ho
       · exact hmatch0.no_owed_rst o ho
-      · cases ho
+      · simp at ho
   obtain ⟨-, -, o_fin, o_bytes, -⟩ :=
     TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws
   obtain ⟨-, -, -, -, -, -, -, -, o_pss, -, -, -, -⟩ :=
@@ -338,7 +352,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
         (by rw [hcs_nm]; simp)
     have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
-        inc.agreed (entries inc.log) x := by constructor <;> intro h <;> cases h
+        inc.agreed (entries inc.log) x :=
+      TcpLayerPacedLog.challenge_process env.invalid_ack_sync env.clock_far rfl _ _
     have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (cookieKey := cookieKey) (deviceMtu := deviceMtu) (x := x) hR hmatch0.in_names hmem
       ⟨hdst, hsrc⟩
     have hlocal := hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm
@@ -415,6 +430,9 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     rw [htk.retrans]
     exact TcpLayerArrive.arrive_ack_with_go_probe_at _ _ _ _ c c2 sg sack sackLen hgo
   have owner := htk.orphaned.trans (TcpLayerTopOpenGoRowRecords.ack_go_release_frame env hgo).1
+  have quiet := hmatch0.release_orphaned.2
+  have sameEnd : c'.incarnation.ended = c.incarnation.ended :=
+    htk.ended.trans ((TcpLayerOuter.ack_with_no_end quiet hgo).trans quiet.symm)
   obtain ⟨ackPort, ackBound⟩ := TcpLayerOuter.ack_with_keeps_binding hgo
   have hLport : c'.listener_port = c.listener_port := htk.listener_port.trans ackPort
   have hBound : c'.bound = c.bound := htk.bound.trans ackBound
@@ -462,7 +480,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     all_goals first
       | exact (hp (by decide)).elim
       | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hInvAck, hnow', hfin', hiss', hmax', hagr', hends', hnag',
-          hop', htos', hhop', hkam', hutm', hset', owner, hLport, Nat.le_refl, and_self]
+          hop', htos', hhop', hkam', hutm', hset', owner, sameEnd, hLport, Nat.le_refl, and_self]
   have hlog : ∀ o ∈ peerFinKept, o.Kept deviceMtu (slotRecordId at_ c) l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
@@ -479,7 +497,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
           (procInc inc (Entry.received x m :: es)).proto =
         TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto
       rw [hproto]
-      exact TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x rfl
+      exact TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x rfl taken
         (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h)
   have hrest : ∀ f : Fld, f.Touched peerFinChanged peerFinKept = true →
       f.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -490,7 +508,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         (procInc_entries inc _) hnu hLport hBound hawaits
     case release_orphaned =>
       exact TcpLayerTopFrame.release_orphaned_kept (l := l) (nm := slotRecordId at_ c)
-        hmatch0.release_orphaned (procInc_entries inc _) hnu owner
+        hmatch0.release_orphaned (procInc_entries inc _) hnu owner sameEnd
     case orphan_release =>
       intro _ _ hasFin released
       have notTw : c.state ≠ .TimeWait := by
@@ -499,7 +517,10 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       rw [procInc_entries]
       exact (hmatch0.orphan_release hft notTw (hfin' ▸ hasFin) (owner ▸ released)).append
         (congrArg (·.fin_timeout_ms) hset')
-    case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
+    case ack_owed_read =>
+      exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc (l := l ++ r)
+        (nm := slotRecordId at_ c) inc x m es hes hmatch0.ack_owed_read hft hnss env.phase
+        hmatch0.not_ended (fun held => by rw [answered] at held; cases held)
     case smss_le_send_mss =>
       exact TcpLayerTopFrame.smss_le_send_mss_of_mss hmatch0.smss_le_send_mss (fun _ => hft) hagr' hmss'
     case invalid_ack_sync =>
@@ -508,7 +529,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
           (procInc inc (Entry.received x m :: es)).proto with
         | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
         | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
-      rw [hproto, TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x rfl
+      rw [hproto, TcpLayerTopInv.invalidAckAt_append_process_nonReceived _ _ _ _ x rfl taken
         (fun e he y h => by obtain ⟨t, rfl⟩ := hws e he; cases h), hInvAck]
       exact hmatch0.invalid_ack_sync hft rb' k'
     case early_last_newest =>
@@ -794,7 +815,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     case alive_sync => exact openF.alive_sync
     case ack_allowance_sync =>
       exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hmatch0.butKarn hft hnss hws
-        hproto rfl rfl hunack_le
+        hproto rfl rfl hunack_le (fun held => by rw [answered] at held; cases held)
     case ack_timer_unacked =>
       intro _ _ hne
       exact hack_arm hne

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Open.Unended
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.SendMssLe
 import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Inv.TopInv.RowsInv
@@ -302,8 +303,9 @@ theorem step_fresh_open_active_row_match
       fun _ => TcpLayerTopHandshakeOpenMtu.open_active_mtu_listener_none _ _ _ _ hoa⟩
   case release_orphaned =>
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    intro h
-    simp [releasedIn, hinc_log, uc] at h
+    refine ⟨fun given => ?_, (TcpLayerTopHandshakeOpenMtu.open_active_mtu_unended hoa).1⟩
+    rw [show releasedIn inc.log = false by simp [releasedIn, hinc_log, uc]] at given
+    cases given
   case early_last_newest =>
     exact TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by rw [hr'_el]; rfl)
   case ka_owed_rxs_due =>

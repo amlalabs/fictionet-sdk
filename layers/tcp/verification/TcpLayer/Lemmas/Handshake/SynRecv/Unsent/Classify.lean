@@ -223,7 +223,12 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       obtain ⟨hcold, hpas_c, hact_c⟩ := reset_syn_recv_spec iR iM eR eM c c' hst hc1
       have hactOk : ∀ act, act = (if relistens a p then RxAction.toListen else RxAction.reset) →
           ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx (offRow c) t bts arv act false rs.queued none) :=
-        fun act hact => actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
+        fun act hact => actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
+          (by
+            intro processed
+            have processed : act = .process := processed
+            rw [processed] at hact
+            split at hact <;> cases hact)
           (sr_rst_at rb key a p _ _ hrs hq hact)
       cases hback : TcpLayerReturnsToListen.returnsToListen c with
       | true =>
@@ -261,7 +266,8 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         refine UnsentOutcome.nonProc act (!bit) hrep hact_or
           ?_ hrow hece hreply ?_ ?_
         · refine hunproc act (!bit) (ite_ne_process _) ?_
-          refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
+          refine actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
+            (by dsimp only [openRxWithThrottle, openRx, act]; split <;> decide) ?_
           refine synced_rst_challenge rb key a p _ _ hrs hq ?_ (challengeOk_of rb key bit)
           rw [heff]
           exact hw
@@ -285,13 +291,13 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
           (fun hh => by cases hh) (fun hh => by cases hh) ?_
         · refine hunproc .dropSilent false (by decide) ?_
-          refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) ?_
+          refine actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs) (by simp [openRxWithThrottle, openRx]) ?_
           refine synced_rst_drop rb key a p _ _ hrs hq ?_ rfl
           rw [heff]; exact hw
         · intro rb' k'
           have hel := invalidAckPaceEligible_rst_drop (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false)
-            hrs (by rw [heff]; exact hw)
+            (by simp [openRxWithThrottle, openRx]) hrs (by rw [heff]; exact hw)
           rw [hel]; simp
   | passiveRetry reads checks rejected retry replyNone same =>
     subst c'
@@ -442,7 +448,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         ⟨rs', hr1, hr2, fun (_ : arv.segment.header.flags.rst = false) => rfl,
           fun (hh : arv.segment.header.flags.rst = true) => by rw [hrs] at hh; cases hh⟩
       exact hunproc .toListen false (by decide)
-        (actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass
+        (actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass (by simp [openRxWithThrottle, openRx])
           (sr_syn_listen rb key a p _ _ hrel hrs hss rfl))
     | false =>
       -- The challenge ACK (RFC 5961 section 4.2); no crossing mark, SND.MAX = ISS.
@@ -475,7 +481,8 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       refine UnsentOutcome.nonProc act (!bit) hrep hact_or
         ?_ hrow' hece hreply ?_ ?_
       · refine hunproc act (!bit) (ite_ne_process _) ?_
-        refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass ?_
+        refine actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass
+          (by dsimp only [openRxWithThrottle, openRx, act]; split <;> decide) ?_
         exact sr_syn_challenge rb key a p _ _ hrel hrs hss (challengeOk_of rb key bit)
       · intro held
         have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
@@ -520,7 +527,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       (NonProcRow.owing env.cold env.challenge_le c.ack_owed c.owes id id) (by simp)
       (fun hh => by cases hh) (fun hh => by cases hh) ?_
     · refine hunproc .dropSilent false (by decide) ?_
-      exact actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass
+      exact actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass (by simp [openRxWithThrottle, openRx])
         (sr_no_ack rb key a p _ _ hrs hss hak rfl)
     · intro rb' k'
       have hpass_zw : (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false).d.inWindow = true ∨
@@ -535,7 +542,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           · rw [hak] at ha1; cases ha1
       have hel := invalidAckPaceEligible_no_ack (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false)
-        env.time_wait hrs hv1 hv2 hpass_zw hss hak
+        (by simp [openRxWithThrottle, openRx]) env.time_wait hrs hv1 hv2 hpass_zw hss hak
       rw [hel]; simp
   | ack L W isAcc ls hr hL hW' hacc hls hgo hsyn hack hrun =>
     -- An <ACK>: the fifth check against SND.UNA = SND.NXT = 0.
@@ -572,7 +579,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       have hx0 : arv.segment.header.ack = 0 := hackw.mpr h0
       refine UnsentOutcome.replyRst0 hrep.symm ?_ hrow.symm hak hrs h0
       refine hunproc .replyRst false (by decide) ?_
-      refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass ?_
+      refine actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass (by simp [openRxWithThrottle, openRx]) ?_
       refine (hspec .replyRst).mpr ?_
       show RxAction.replyRst = if arv.segment.header.ack = 0 then .replyRst else .replyAck
       simp [hx0]
@@ -584,7 +591,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         (NonProcRow.owing env.cold env.challenge_le true true (fun _ => rfl) (fun _ => rfl))
         (by simp) (fun _ => ⟨rfl, rfl⟩) (fun hh => by cases hh) ?_
       · refine hunproc .replyAck false (by decide) ?_
-        refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass ?_
+        refine actionOk_sr_synced_unprocessed rb key a p _ env.phase env.time_wait hv1 hv2 hpass (by simp [openRxWithThrottle, openRx]) ?_
         refine (hspec .replyAck).mpr ?_
         show RxAction.replyAck = if arv.segment.header.ack = 0 then .replyRst else .replyAck
         simp [hx0]
@@ -598,7 +605,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
             rcases hsq0 with h1 | ⟨_, h1⟩ <;> simp [openRxWithThrottle, openRx, Rx.seg, hw0, hsy0, h1, hak]
         have hel := invalidAckPaceEligible_unsent_ack (deviceMtu := deviceMtu) rb' k' a p
           (openRxWithThrottle (offRow c) t bts arv .replyAck false rs.queued none false)
-          env.time_wait hrs hv1 hv2 hpass_zw hss hak env.syns
+          (by simp [openRxWithThrottle, openRx]) env.time_wait hrs hv1 hv2 hpass_zw hss hak env.syns
         rw [hel]; simp
 
 #print axioms ack_zero_iff

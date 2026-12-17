@@ -264,7 +264,7 @@ private theorem reset_ts {c d : conn.Conn B E} (h : arrive.Conn.reset iR iM eR e
     obtain rfl := Library.ok_inj (listen.symm.trans run)
     subst shape
     exact (refresh_ts_at iR iM eR eM refresh).1
-  | close _ _ closeRow _ _ _ _ refresh =>
+  | close _ _ closeRow _ _ _ refresh =>
     refine Or.inr ?_
     rw [TcpLayerTopCloseSpec.close_row_spec iR iM eR eM] at closeRow
     obtain rfl := Library.ok_inj closeRow

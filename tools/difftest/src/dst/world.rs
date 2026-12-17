@@ -95,9 +95,6 @@ pub struct SubjectSide {
     pub aborted_in: Option<TcpState>,
     /// Settings the stack does not have per socket.
     pub unsupported: Vec<TcpSetting>,
-    /// Whether the socket entered LAST-ACK, CLOSING or TIME-WAIT before
-    /// the application had read the peer's FIN.
-    pub closing_before_fin: bool,
     /// When the connection was over for this side.
     pub done_at: Option<i64>,
     pause_until: i64,
@@ -117,13 +114,6 @@ impl SubjectSide {
     fn record(&mut self, now: i64, state: TcpState) {
         if self.state() != Some(state) {
             self.states.push((now, state));
-            if matches!(
-                state,
-                TcpState::LastAck | TcpState::Closing | TcpState::TimeWait
-            ) && !self.fin
-            {
-                self.closing_before_fin = true;
-            }
         }
     }
 
@@ -211,7 +201,7 @@ pub struct Outcome {
     pub no_hangs: crate::nohangs::Counts,
     /// Whether the limit came first.
     pub timed_out: bool,
-    /// A connection that sent more than [`FRAME_CAP`] frames; the run
+    /// A connection that reached [`LOOP_CAP`] or [`FRAME_CAP`]; the run
     /// stopped there.
     pub flood: Option<Flood>,
     /// Scenario time at the end (µs).
@@ -239,29 +229,62 @@ pub type InFragment = (i64, IpAddr, IpAddr, u32, u32, usize, bool);
 
 /// Frames one connection may send (both ends together) in one run.
 ///
-/// The largest scenario moves about 5 MB through 64-octet buffers, some 80,000
-/// data segments; past this many frames the connection is in a loop (two
-/// ends answering each other's segments), and the run stops before its
-/// frame log exhausts memory.
+/// Past this many the run stops, before its frame log exhausts memory. It is
+/// no finding by itself: a connection with a buffer of one or two octets
+/// moves its data in that many segments.
 pub const FRAME_CAP: u64 = 1_000_000;
 
-/// A connection that reached [`FRAME_CAP`].
+/// Frames all the connections of one run may send.
+///
+/// A run keeps each frame twice, sent and delivered, until it is judged:
+/// dozens of connections below [`FRAME_CAP`] took 17 GB (903440). Past this
+/// many the run stops as at [`FRAME_CAP`].
+pub const RUN_CAP: u64 = 2_000_000;
+
+/// Frames one connection may send (both ends together) with no new octet
+/// sent or acknowledged.
+///
+/// A window resent whole and acknowledged segment by segment stays well
+/// under this; past it the two ends are answering each other's segments.
+pub const LOOP_CAP: u64 = 200_000;
+
+/// What one connection has sent.
+#[derive(Debug, Clone, Copy, Default)]
+struct FrameCount {
+    /// Frames from the stack under test, and from the peer.
+    subject: u64,
+    peer: u64,
+    /// Frames with a new octet sent or acknowledged, and frames since the
+    /// last of them.
+    moved: u64,
+    still: u64,
+    /// The highest sequence number and ACK each end sent.
+    high: [Option<(u32, u32)>; 2],
+}
+
+/// A connection that stopped the run.
 #[derive(Debug, Clone, Copy)]
 pub struct Flood {
     /// The connection.
     pub conn: usize,
-    /// When it reached the cap (µs).
+    /// When it reached a cap (µs).
     pub at: i64,
     /// Frames the stack under test sent on it.
     pub subject: u64,
     /// Frames the peer sent on it.
     pub peer: u64,
+    /// Those of both with a new octet sent or acknowledged.
+    pub moved: u64,
+    /// Whether it is in a loop: [`LOOP_CAP`] frames without progress, or
+    /// [`FRAME_CAP`] with a tenth of them progress at most. Else it was
+    /// moving its data when it reached [`FRAME_CAP`].
+    pub looped: bool,
 }
 
 /// Counts a sent TCP frame against its connection; the connection's index
-/// once it reaches [`FRAME_CAP`].
+/// once it is in a loop.
 fn count_frame(
-    counts: &mut [(u64, u64)],
+    counts: &mut [FrameCount],
     scenario: &Scenario,
     direction: Direction,
     frame: &[u8],
@@ -274,12 +297,50 @@ fn count_frame(
     };
     let i = scenario.conns.iter().position(|c| c.subject_port == port)?;
     let c = &mut counts[i];
-    if direction == Direction::Out {
-        c.0 += 1;
+    let high = if direction == Direction::Out {
+        c.subject += 1;
+        &mut c.high[0]
     } else {
-        c.1 += 1;
+        c.peer += 1;
+        &mut c.high[1]
+    };
+    c.still += 1;
+    if let Some(wire::Frame {
+        packet: Packet::Ip(ip),
+        ..
+    }) = wire::parse(frame)
+        && let Transport::Tcp(t) = &ip.transport
+        && !t.has(flag::RST)
+    {
+        let end = t.seq.wrapping_add(t.len());
+        let after = |a: u32, b: u32| (a.wrapping_sub(b) as i32) > 0;
+        // A SYN starts the numbers again and is no progress.
+        if t.has(flag::SYN) || high.is_none() {
+            *high = Some((end, t.ack));
+        } else if let Some((seq, ack)) = high
+            && (after(end, *seq) || after(t.ack, *ack))
+        {
+            if after(end, *seq) {
+                *seq = end;
+            }
+            if after(t.ack, *ack) {
+                *ack = t.ack;
+            }
+            c.moved += 1;
+            c.still = 0;
+        }
     }
-    (c.0 + c.1 >= FRAME_CAP).then_some(i)
+    let total = c.subject + c.peer;
+    (c.still >= LOOP_CAP || total >= FRAME_CAP && c.moved * 10 <= total).then_some(i)
+}
+
+/// The connection that stops the run, once one reached [`FRAME_CAP`] or all
+/// together [`RUN_CAP`]: the one with the most frames.
+fn full(counts: &[FrameCount]) -> Option<usize> {
+    let frames = |c: &FrameCount| c.subject + c.peer;
+    let most = (0..counts.len()).max_by_key(|&i| frames(&counts[i]))?;
+    let all: u64 = counts.iter().map(frames).sum();
+    (frames(&counts[most]) >= FRAME_CAP || all >= RUN_CAP).then_some(most)
 }
 
 /// The other end.
@@ -1525,7 +1586,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
     let mut tw_sent = vec![false; scenario.conns.len()];
     let mut flood_sent = vec![0usize; scenario.conns.len()];
     // Frames sent per connection: (stack under test, peer).
-    let mut frame_counts = vec![(0_u64, 0_u64); scenario.conns.len()];
+    let mut frame_counts = vec![FrameCount::default(); scenario.conns.len()];
     let mut flooded: Option<usize> = None;
     let mut pending_udp: Vec<(i64, usize, Vec<u8>, bool)> = Vec::new();
     let clock = Instant::now();
@@ -1722,13 +1783,15 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         if ended_at.is_some_and(|t| now - t >= 300_000) {
             break;
         }
-        if let Some(conn) = flooded {
-            let (subject, peer) = frame_counts[conn];
+        if let Some(conn) = flooded.or_else(|| full(&frame_counts)) {
+            let c = frame_counts[conn];
             out.flood = Some(Flood {
                 conn,
                 at: now,
-                subject,
-                peer,
+                subject: c.subject,
+                peer: c.peer,
+                moved: c.moved,
+                looped: flooded.is_some(),
             });
             break;
         }
@@ -2598,5 +2661,83 @@ mod tests {
         let mut unstripped = original;
         link.strip_syn(Direction::Out, &mut unstripped);
         assert_eq!(parse_opts(&unstripped), (Some(0), true, Some(1460)));
+    }
+
+    /// A TCP frame of connection 0 of `s`.
+    fn tcp_frame(s: &Scenario, direction: Direction, seq: u32, ack: u32, len: usize) -> Vec<u8> {
+        let c = &s.conns[0];
+        let (src, dst, sport, dport) = if direction == Direction::Out {
+            (
+                subject_ip(false),
+                peer_ip(false),
+                c.subject_port,
+                c.peer_port,
+            )
+        } else {
+            (
+                peer_ip(false),
+                subject_ip(false),
+                c.peer_port,
+                c.subject_port,
+            )
+        };
+        let t = frames::tcp(
+            src,
+            dst,
+            &Seg {
+                sport,
+                dport,
+                seq,
+                ack,
+                flags: flag::ACK,
+                window: 1,
+                payload: vec![0; len],
+                options: Vec::new(),
+            },
+        );
+        let ip = frames::ip_packet(src, dst, 6, &t, frames::Ip4::default());
+        frames::ethernet([2; 6], [1; 6], &ip)
+    }
+
+    #[test]
+    fn many_connections_below_the_cap_stop_the_run_together() {
+        let of = |subject| FrameCount {
+            subject,
+            ..FrameCount::default()
+        };
+        assert_eq!(full(&[]), None);
+        assert_eq!(full(&[of(3), of(FRAME_CAP)]), Some(1));
+        let below = vec![of(99_999); 20];
+        assert_eq!(full(&below), None);
+        let mut together = below;
+        together.push(of(100_020));
+        assert_eq!(full(&together), Some(20));
+    }
+
+    #[test]
+    fn a_connection_moving_an_octet_a_segment_is_no_flood_and_an_ack_loop_is() {
+        // 300002338389: a 1-octet send buffer and 972,505 octets to send.
+        let mut s = super::super::plan::generate(8_000_001, 0);
+        s.conns.truncate(1);
+        s.conns[0].v6 = false;
+        let mut counts = vec![FrameCount::default()];
+        let mut flooded = None;
+        for k in 0..600_000u32 {
+            let data = tcp_frame(&s, Direction::Out, k, 7, 1);
+            let ack = tcp_frame(&s, Direction::In, 7, k + 1, 0);
+            flooded = flooded
+                .or_else(|| count_frame(&mut counts, &s, Direction::Out, &data))
+                .or_else(|| count_frame(&mut counts, &s, Direction::In, &ack));
+        }
+        assert_eq!(flooded, None);
+        // Control: two ends answering each other's segments.
+        let mut counts = vec![FrameCount::default()];
+        let out = tcp_frame(&s, Direction::Out, 100, 7, 0);
+        let back = tcp_frame(&s, Direction::In, 7, 90, 0);
+        let flooded = (0..600_000).find_map(|_| {
+            count_frame(&mut counts, &s, Direction::Out, &out)
+                .or_else(|| count_frame(&mut counts, &s, Direction::In, &back))
+        });
+        assert_eq!(flooded, Some(0));
     }
 }

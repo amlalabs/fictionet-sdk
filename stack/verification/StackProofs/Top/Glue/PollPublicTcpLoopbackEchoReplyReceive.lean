@@ -74,7 +74,7 @@ theorem loopback_echo_client_take_reply
   obtain ⟨put, selected, putEq⟩ := loopbackTcpRowsOf_row_mut1 server client extra
   rw [← rows] at selected
   obtain ⟨rx, next, wl, nextVal, line, rxStart, rxLen, rxCap, rxWf, rxBytes, predicted⟩ :=
-    loopback_echo_predict_data_at client est host 1#usize put selected
+    loopback_echo_predict_data_at client est (by decide) host 1#usize put selected
       bytes pos ack wire posWire ackWire
   obtain ⟨n, count⟩ : ∃ n, tcpRows.count host.rows = ok n := by
     rw [rows]; exact ⟨_, loopbackTcpRowsOf_count _ _ _⟩

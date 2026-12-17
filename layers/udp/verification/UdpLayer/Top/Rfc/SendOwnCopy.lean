@@ -1,13 +1,15 @@
 import UdpLayer.Step.Prepare
 import UdpLayer.Step.Emit
 import UdpLayer.Lemmas.Sim.Bind
+import UdpLayer.Inv.Sim.Addresses
 
 /-! # What UDP sends, with `any_ip` on or off in its own copy of the addresses
 
 `send_rfc` speaks of sources that are the interface's or listed.
 `send_from_own_copy` speaks of any source the layer's own copy of the host's
 addresses allows, so also of one it takes only because `any_ip` is on there.
-It asks nothing of the addresses IP has. -/
+It asks nothing of the addresses IP has. A layer the constructor built reaches a
+state with `any_ip` on there: `new_then_any_ip_on`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls

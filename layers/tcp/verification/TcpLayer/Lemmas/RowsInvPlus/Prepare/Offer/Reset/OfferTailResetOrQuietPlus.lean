@@ -631,7 +631,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       hslot'
       (by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = _; rw [h2_rows, hread1 at_]; simp)
       (by simp [r2, hclosed, HasFourTuple])
-      (fun _ _ => rfl)
+      (fun _ _ => rfl) (fun old => old.of_kept rfl rfl rfl rfl (fun _ => hclosed) rfl)
   have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
       ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) [ev] := by
     intro e he t' ht'

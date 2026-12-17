@@ -1,4 +1,6 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Handshake.SynRecv.Relistens
 import TcpLayer.Lemmas.Close.NoWireCloseEntries
 import RfcFormTcpReading
@@ -110,7 +112,7 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
     (hflight := by rw [shape]; rfl) old tuple
     (by rw [shape]; rfl) (by rw [shape]; exact old.row_now_le) report advice sound
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
-    (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.ringWf_cleared recv)
+    (by rw [shape]; exact recv)
     (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.ringWf_cleared send)
     (by rw [shape]; exact sack)
     (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
@@ -143,6 +145,9 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (generation : after.generation = row.generation) (ends : after.ends = row.ends)
     (bound : after.bound = row.bound) (reset : after.reset = row.reset)
     (closed : after.state = .Closed)
+    (kept : after.recv_buffer = row.recv_buffer ∧
+      after.incarnation.recv.fin = row.incarnation.recv.fin ∧ after.orphaned = row.orphaned ∧
+      after.incarnation.ended = some .ConnectionRefused)
     (pending : after.reports.pending = true ↔ rowPendingReports after ≠ [])
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)
     (ipv6 : ie.ipv6 = v6) (kind : ie.type = msg.kind.val) (code : ie.code = msg.code.val)
@@ -271,8 +276,9 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       recordClosed, fun live => (live closed).elim, fun _ => recordClosed⟩
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
-    noUnmatched (pathLimitOk_append rel.kept.allowed.2.2.2.2.2.2
-      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _))
+    noUnmatched (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2
+      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
+      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _))
     (opening_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie false reported lower)
   obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'
   have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
@@ -293,9 +299,27 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
   refine ⟨postRel, TcpLayerTopTimersTickShared.at_of_time_list _ atTime, ?_,
     ⟨final, readback, postRows, postNotBefore, postDue, fun hold =>
       TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hold update active.1 otherRecords
-        (fun _ => TcpLayerTopRowsInvPlus.LastRecords.of_closed closed)⟩⟩
+        (fun _ => TcpLayerTopRowsInvPlus.LastRecords.of_closed closed)
+        (fun _ => by
+          rw [TcpLayerTopCloseRowEnd.recordId_same generation]
+          change RowEnd _ after (final nm)
+          rw [finalRecord]
+          refine TcpLayerTopCloseRowEnd.rowEnd_of_slot_deleted (es := es) (t := s.clock.val)
+            (cause := .hardIcmp false) reads rows active.1 active.2.1 oldRecord matched rfl
+            (by
+              rw [show cE.log = inc.log ++ es.map Ev.entry from
+                  TcpLayerTopTimersTickReads.extendMany_log _ _,
+                TcpLayerTopDataRfc.entries_append,
+                TcpLayerTopTimersTickCloseInc.entries_map_entry])
+            matched.not_ended proto ?_ ?_ ?_ ?_ kept.1 kept.2.1 kept.2.2.1 generation (by decide)
+            (by decide) (by rw [kept.2.2.2]; exact ⟨_, rfl, Or.inl rfl⟩)
+          all_goals
+            cases reported <;> simp [es, openingHardIcmpEntries, proj, receivedStream, Entry.event?,
+              Entry.discards])⟩⟩
   refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step
     (sized := sized_of_quiet (fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _))
+    (quiet := fun e he => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_receiveQuiet _ _ _)
     rel.clock_inv reads rows postRel.clock_inv
     postRel.host_queue readback postRows (Nat.le_refl _) (by rw [update.clock])
     active oldRecord finalRecord otherRecords namesBefore rfl ?_ ?_ noUnmatchedEvent
@@ -412,7 +436,8 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
     exact rel.host_queue.advice_owed_sound beforeOff slot row active.1
   apply active_hard_icmp_rel_of_closed_slot rel reads rows timers due active opening back
     update reportFlag adviceFlag (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
-    (by rw [shape]; rfl) (by rw [shape]; rfl) pending msg v6 ie version kind code reports
+    (by rw [shape]; rfl) (by rw [shape]; rfl)
+    ⟨by rw [shape]; rfl, by rw [shape]; rfl, by rw [shape]; rfl, by rw [shape]; rfl⟩ pending msg v6 ie version kind code reports
     tcp pair hard notTooBig flight lower entryTime (mtu s.clock.val false)
   dsimp only
   intro cs'

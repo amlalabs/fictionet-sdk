@@ -131,6 +131,7 @@ theorem PublicSyncCall.tcp_fixed_mtu {before after : State}
         ok after.sockets.tcp.host := by rw [← same_] at run ⊢; exact run
     obtain ⟨kept, base, related⟩ := rel
     obtain ⟨next, ran, related⟩ := TcpLayerTopJoin.tcp_resolution_unblocked related
+      (TcpLayerTopJoin.lasting_settledBefore log)
     obtain rfl := Library.ok_inj (ran.symm.trans run)
     exact ⟨kept, base, related⟩
 

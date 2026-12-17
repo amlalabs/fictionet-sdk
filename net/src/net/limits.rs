@@ -81,7 +81,8 @@ impl Limits {
     }
 
     /// The length of each arena these limits need: what
-    /// [`Net::new_in`](super::Net::new_in) checks its arenas against.
+    /// [`Builder::build_in`](super::Builder::build_in) checks its arenas
+    /// against.
     ///
     /// # Errors
     ///

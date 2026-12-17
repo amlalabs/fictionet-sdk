@@ -137,14 +137,19 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
       TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] } →
       TcpProtoSpec.HostCalls.pendingReports l = some [] →
       TcpProtoSpec.HostCalls.NonDecreasing l →
-      ∀ t, rfc.Recoverable l t := fun hnc hq hprs hnd t =>
-    topRel_recoverable cfgOf secret tolPpm cfg hnc hq hprs hnd t
+      ∀ t,
+      (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
+        (fun _ _ => False) := by recv_kept) →
+      rfc.Recoverable l t := fun hnc hq hprs hnd t recv =>
+    topRel_recoverable cfgOf secret tolPpm cfg hnc hq hprs hnd recv t
   have allowedOf : ∀ {l q}, HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) →
       TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] } →
       TcpProtoSpec.HostCalls.pendingReports l = some [] →
       TcpProtoSpec.HostCalls.NonDecreasing l →
-      rfc.Allowed l := fun hnc hq hprs hnd =>
-    topRel_allowed cfgOf secret tolPpm cfg hnc hq hprs hnd
+      (recv : TcpProtoSpec.HostCalls.HostReceiveRefusedOk l
+        (fun _ _ => False) := by recv_kept) →
+      rfc.Allowed l := fun hnc hq hprs hnd recv =>
+    topRel_allowed cfgOf secret tolPpm cfg hnc hq hprs hnd recv
   -- A call that steps the clock logs an event at the call's clock, which keeps the clock in the log.
   have clkStep : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
       {e : TcpProtoSpec.HostCalls.CallsEv Msg} (now : U64) (s' : Tcp M Bf Rn Rw Ow),

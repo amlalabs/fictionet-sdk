@@ -12,6 +12,7 @@ import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.OfferSynWindow
 import TcpLayer.Effect.Congestion.Opened
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Top.Join.InPlace.Names
 import TcpLayer.Step.RowsInvPlus.ConnRstRowsInvPlusAfter
 
 /-! Dynamic TCP `device_mtu` configuration write (`Tcp.set_device_mtu`) for
@@ -465,7 +466,7 @@ theorem openResolutionRelWithSettle_empty_set_device_mtu {oldMtu newMtu : U32}
     (hValid : ValidDeviceMtu newMtu) (run : Tcp.set_device_mtu mem s newMtu = ok s') :
     OpenResolutionRelWithSettle mem laws config key cookieKey newMtu s' [] [] := by
   rw [tcp_set_device_mtu_eq] at run; subst run
-  obtain ⟨_, hBase, topInv, waits, trace, agrees, accounted⟩ := rel
+  obtain ⟨_, hBase, topInv, named, waits, trace, agrees, accounted⟩ := rel
   obtain ⟨cs, _, rowsPlus, notBefore, due⟩ := topInv.witness
   have hAllClosed := empty_log_all_rows_closed rowsPlus.1
   have hRunRefl : Tcp.set_device_mtu mem s newMtu = ok { s with device_mtu := newMtu } :=
@@ -522,15 +523,18 @@ theorem openResolutionRelWithSettle_empty_set_device_mtu {oldMtu newMtu : U32}
       unsent_progress := fun i row inc hact => False.elim (hNoAct i row inc hact),
       pending_reset_tracked := due.pending_reset_tracked,
       pending_report_pullable := fun i row inc hact => False.elim (hNoAct i row inc hact) }
+  have hRecords' : RecordsInv newMtu laws { s with device_mtu := newMtu } (fun _ => []) := fun i row slot =>
+    ⟨.of_not_four (by rw [hAllClosed i row slot]; exact id), (rowsPlus.2.ends i row slot).of_empty⟩
   have hTop' : TcpTopInvPlus mem laws config key cookieKey newMtu { s with device_mtu := newMtu } [] hBase :=
     ⟨⟨HostCalls.form_allowed_nil, topInv.kept.below, topInv.kept.above, topInv.kept.up, topInv.kept.down⟩,
       hClock', tcp_set_device_mtu_keeps_hostQueueInv hRunRefl topInv.host_queue,
-      ⟨fun _ => [], hReads', ⟨hRows', recordsInv_of_empty hRows'⟩, hNotBefore', hDue'⟩,
+      ⟨fun _ => [], hReads', ⟨hRows', hRecords'⟩, hNotBefore', hDue'⟩,
       topInv.no_wire_close, topInv.no_rtt_cleared, topInv.open_first⟩
-  have hBaseRel' : OpenResolutionRel mem laws config key cookieKey newMtu
+  have hBaseRel' : OpenResolutionRelOf mem laws config key cookieKey newMtu (SettledBefore [])
       { s with device_mtu := newMtu } [] hBase :=
-    ⟨hTop', waits, trace, agrees, accounted⟩
-  exact ⟨kept_empty_with_settle (open_resolution_kept hBaseRel').allowed, hBase, hBaseRel'⟩
+    ⟨hTop', named.of_same_log ⟨fun _ row slot => ⟨row, slot, rfl, rfl, id⟩, fun _ row slot => ⟨row, slot, rfl, rfl⟩⟩,
+      waits, trace, agrees, accounted⟩
+  exact ⟨kept_empty_with_settle ⟨HostCalls.form_allowed_nil, waits, trace⟩, hBase, hBaseRel'⟩
 
 /-- Extended TCP log event recording `setDeviceMtu` alongside `TcpSettleEv`. -/
 inductive TcpDynamicMtuEv where

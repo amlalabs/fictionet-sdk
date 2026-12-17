@@ -108,7 +108,7 @@ theorem go_ack_persist_wake {B E : Type}
       c'.timers.time_wait = c.timers.time_wait ∧
       c'.incarnation.tw_at_far = c.incarnation.tw_at_far := by
     have kept := inactive.2
-    rw [state, ownerTail] at kept
+    rw [state, ownerTail.1] at kept
     obtain ⟨timer, marker⟩ := (timeWait notClosing notLast).1 (Or.inr kept)
     exact ⟨timeWaitTail.trans timer, farTail.trans marker⟩
   refine ⟨by rw [persistTail]; exact persist, ?_, closingFrame,

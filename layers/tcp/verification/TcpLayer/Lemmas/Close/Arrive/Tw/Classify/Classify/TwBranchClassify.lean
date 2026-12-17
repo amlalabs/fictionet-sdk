@@ -735,6 +735,30 @@ theorem tw_branch_classify
         · exfalso
           have h1 := congrArg UScalar.val (hat_next.mpr hsq)
           rw [hc1_pres.recv] at hl; omega
+    -- A withheld reply to a processed segment outside the window is the pacing's.
+    have hthrottled : ∀ act,
+        zeroWindowEmptyAck (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) = true →
+        (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act).d.throttled =
+          invalidAckPaced (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+            (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act).t := by
+      intro act bare
+      have parts : (act == .process && twVerd row row2 seg segSpec == .outsideWindow &&
+        segSpec.data.isEmpty && !segSpec.header.flags.fin) = true := bare
+      have process : act = .process := by
+        simp only [Bool.and_eq_true, beq_iff_eq] at parts
+        exact parts.1.1.1
+      subst process
+      have quiet : twChallengeSuppressed row row2 seg segSpec .process = false := rfl
+      show (twChallengeSuppressed row row2 seg segSpec .process ||
+        twReplyPaced row row2 seg segSpec .process) = _
+      rw [quiet, Bool.false_or]
+      unfold twReplyPaced
+      rw [parts, Bool.true_and]
+      have cold : row2.incarnation.recv_cold = row.incarnation.recv_cold := hc1_pres.recv_cold
+      exact TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw (row := row2)
+        (fun rb' k' => by rw [cold]; exact hrmi.invalid_ack_sync h4t rb' k')
+        (by rw [hc1_pres.now]; exact hnow1_lt_far) config.receive_bytes key
+        (by rw [hc1_pres.now]; rfl)
     have hgate : ∀ act, SyncedActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) act →
         ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
@@ -749,7 +773,10 @@ theorem tw_branch_classify
         simp only [hinw, Bool.false_eq_true, reduceCtorEq, ↓reduceIte, false_and, and_false]
         split
         · exact hsync
-        · exact Or.inr (Or.inr ⟨hw0, hsy0, hsq, hsync⟩)
+        · refine Or.inr (Or.inr ⟨hw0, hsy0, hsq, hsync, ?_⟩)
+          have paced := hthrottled act
+          simpa only [twMkRx, Rx.seg, dgArrival, twVerd, twVerdW, hpaws_f, hinw,
+            Bool.false_eq_true, ↓reduceIte] using paced
       · simp only [hinw, ↓reduceIte, reduceCtorEq]
         exact hsync
     have hfin_prev : segSpec.header.flags.syn = false → segSpec.header.flags.fin = true →

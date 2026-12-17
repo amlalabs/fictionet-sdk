@@ -22,7 +22,7 @@ def loopbackPeerFinReceivedSockets (ss : AppVecSockets) (host : AppVecTcpHost) :
 
 /-- The public FIN receive poll and its matching native pure ACK. -/
 structure LoopbackTcpSecondClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppVecSockets) (pkt : Slice U8)
-    (receiver client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) where
+    (receiver client : LoopbackTcpRow) (extra : Option LoopbackTcpRow) (window : U16 := 8185#u16) where
   ifcAfter : iface.InterfaceOf R0 MB0
   socketsAfter : AppVecSockets
   frame : Slice U8
@@ -66,10 +66,10 @@ structure LoopbackTcpSecondClosePoll (ifc : iface.InterfaceOf R0 MB0) (ss : AppV
   destination : datagram.header.dst.toNat = bareIpLoopbackCidr.address.val
   payload : datagram.payload = TcpProtoSpec.WireRoundTrip.encode
     (TcpSegmentRfc.netOf receiver.incarnation.ends.network)
-    (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment 8185#u16) [] [])
+    (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment window) [] [])
 
 /-- Complete the real second public close poll once the exact receive has
-returned its CloseWait row. It emits one pure ACK with the retained 8185
+returned its CloseWait row. It emits one pure ACK with the retained
 window, with the client and optional listener unchanged. -/
 theorem bare_ip_loopback_tcp_second_close_poll
     {ifc : iface.InterfaceOf R0 MB0} {ss : AppVecSockets} {handle : sockets.TcpHandle}
@@ -81,7 +81,7 @@ theorem bare_ip_loopback_tcp_second_close_poll
       ok (true, first.ifcAfter, ⟨[], none⟩,
         loopbackPeerFinReceivedSockets first.socketsAfter
           (loopbackPeerFinHost first.socketsAfter.tcp.host server receiver first.sent extra)))
-    (fields : LoopbackFinPeerAckFields receiver)
+    {window : U16} {unread : Usize} (fields : LoopbackFinPeerAckFields receiver window unread)
     (turn : first.socketsAfter.tcp.host.turn = loopbackEchoClientTurn extra)
     (clock : server.now = 0#u64)
     (reportsBefore : first.socketsAfter.tcp.host.reports_owed = false)
@@ -90,10 +90,11 @@ theorem bare_ip_loopback_tcp_second_close_poll
     (unchanged : first.ifcAfter.changed = false)
     (synced : first.socketsAfter.config_gen = first.ifcAfter.stack.config_gen)
     (udpErr : first.socketsAfter.udp.udp.send_error = none) (udpCount : first.socketsAfter.udp.count = 0#usize)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
-    Nonempty (LoopbackTcpSecondClosePoll first.ifcAfter first.socketsAfter first.frame receiver first.sent extra) := by
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (fits : unread.val ≤ 8192 := by decide) (small : 8192 - unread.val < window.val + 1460 := by decide) :
+    Nonempty (LoopbackTcpSecondClosePoll first.ifcAfter first.socketsAfter first.frame receiver first.sent extra window) := by
   let hostRx := loopbackPeerFinHost first.socketsAfter.tcp.host server receiver first.sent extra
-  let chosen := loopbackPeerFinAckPrepared hostRx receiver 0#usize
+  let chosen := loopbackPeerFinAckPrepared hostRx receiver 0#usize window
   have row0 : hostRx.rows.slice.val[(0#usize).val]? = some receiver := by cases extra <;> rfl
   have quietExtra : extra.isSome = true → Tcp.offer vecTcpMemory hostRx 2#usize 0#u64 = ok (none, hostRx) := by
     cases extra with
@@ -110,14 +111,14 @@ theorem bare_ip_loopback_tcp_second_close_poll
       turn quietExtra select
   obtain ⟨sequence, acknowledgment, seqWire, ackWire, prepare, emitRaw⟩ :=
     loopback_peer_fin_ack_host hostRx receiver 0#usize 1#usize fields clock row0
-      (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) choose
+      (StackDifftest.usize_add_eq 0#usize 1#usize 1#usize rfl) choose fits small
   let sent := loopbackPureAckSentRow receiver
   let hostAfter : AppVecTcpHost := { chosen with
     rows := loopbackTcpRowsOf sent first.sent extra
     turn := 1#usize
     prepared := .Nothing }
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf receiver.incarnation.ends.network)
-    (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment 8185#u16) [] [])
+    (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment window) [] [])
   have emit (out : Slice U8) (len : out.length = 20) :
       ∃ out', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
         vecTcpMemory chosen 0#u64 out = ok (hostAfter, out') ∧

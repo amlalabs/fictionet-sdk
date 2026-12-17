@@ -8,9 +8,12 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_net::iface::{
-    InterfaceOf, OwnedSocketSet, STANDARD_MESSAGES, STANDARD_REASSEMBLY, TcpHandle, message_arena,
-    reassembly_arena,
+    OwnedTcp, OwnedUdp, STANDARD_MESSAGES, STANDARD_REASSEMBLY, message_arena, reassembly_arena,
 };
+use fictionet_net::{Net, TcpListener, TcpStream};
+
+/// A network whose interface's arenas are `R` and `MB` octets.
+type NetOf<const R: usize, const MB: usize> = Net<OwnedTcp, OwnedUdp<false>, R, MB>;
 
 /// The arenas of an interface configured for a 9000-octet link.
 const JR: usize = reassembly_arena(9000);
@@ -19,7 +22,7 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 
-use super::memory::{owned, tcp_only, tcp_options};
+use super::memory::net_tcp_only;
 
 type Shared = Rc<RefCell<VecDeque<Vec<u8>>>>;
 
@@ -57,22 +60,17 @@ impl Device for Pipe {
     }
 }
 
-fn iface<const R: usize, const MB: usize>(
-    device: &mut Pipe,
-    last: u8,
-    v6: bool,
-) -> InterfaceOf<R, MB> {
+fn net<const R: usize, const MB: usize>(device: &mut Pipe, last: u8, v6: bool) -> NetOf<R, MB> {
     let hardware = match device.medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut iface = InterfaceOf::<R, MB>::new(
-        super::config_of(hardware, u64::from(last)),
-        device,
-        Instant::from_millis(0),
-    )
-    .unwrap();
-    iface
+    let mut net = Net::builder(super::net_config_of(hardware, u64::from(last), last))
+        .limits(net_tcp_only(1, 65535))
+        .ip_arenas()
+        .build(device, Instant::from_millis(0))
+        .unwrap();
+    net.iface_mut()
         .update_ip_addrs(|a| {
             a.push(IpCidr::new(IpAddress::v4(10, 0, 0, last), 24).unwrap())
                 .unwrap();
@@ -81,7 +79,7 @@ fn iface<const R: usize, const MB: usize>(
             }
         })
         .unwrap();
-    iface
+    net
 }
 
 fn v6_of(last: u8) -> IpAddress {
@@ -102,23 +100,24 @@ struct Opts {
 }
 
 struct World<const R: usize, const MB: usize> {
-    a: InterfaceOf<R, MB>,
-    b: InterfaceOf<R, MB>,
+    a: NetOf<R, MB>,
+    b: NetOf<R, MB>,
     da: Pipe,
     db: Pipe,
-    sa: OwnedSocketSet,
-    sb: OwnedSocketSet,
-    client: TcpHandle,
-    server: TcpHandle,
+    client: TcpStream,
+    /// B's listener on port 80, until it hands over `server`.
+    listener: TcpListener,
+    /// B's end of the connection, once accepted.
+    server: Option<TcpStream>,
     now: i64,
     fragment: Option<usize>,
     /// The longest TCP segment, header options and data, A sent.
     longest: usize,
 }
 
-/// Two interfaces configured for a 9000-octet link.
+/// Two networks configured for a 9000-octet link.
 type Jumbo = World<JR, JM>;
-/// Two interfaces configured for a 1500-octet link.
+/// Two networks configured for a 1500-octet link.
 type Standard = World<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
 
 impl<const R: usize, const MB: usize> World<R, MB> {
@@ -165,37 +164,27 @@ impl<const R: usize, const MB: usize> World<R, MB> {
             mtu,
             sent: n,
         };
-        let mut a = iface(&mut da, 1, v6);
-        let b = iface(&mut db, 2, v6);
-        let mut sa = owned(&tcp_only(1, 1, 65535), &a);
-        let mut sb = owned(&tcp_only(2, 1, 65535), &b);
-        let server = sb.add_tcp().unwrap();
-        tcp_options(sb.tcp_mut(), server, |o| o.ack_delay = None);
-        sb.tcp_mut().listen(server, 80.into()).unwrap();
-        let client = sa.add_tcp().unwrap();
-        tcp_options(sa.tcp_mut(), client, |o| o.ack_delay = None);
+        let mut a = net(&mut da, 1, v6);
+        let mut b = net(&mut db, 2, v6);
+        let listener = b.listen_with(80, |o| o.ack_delay = None).unwrap();
         let server_address = if v6 {
             v6_of(2)
         } else {
             IpAddress::v4(10, 0, 0, 2)
         };
-        sa.tcp_mut()
-            .connect(
-                client,
-                a.context(),
-                IpEndpoint::new(server_address, 80).into(),
-                10000.into(),
-            )
+        let client = a
+            .connect_with(IpEndpoint::new(server_address, 80), 10000, |o| {
+                o.ack_delay = None
+            })
             .unwrap();
         Self {
             a,
             b,
             da,
             db,
-            sa,
-            sb,
             client,
-            server,
+            listener,
+            server: None,
             now: 0,
             fragment,
             longest: 0,
@@ -205,7 +194,7 @@ impl<const R: usize, const MB: usize> World<R, MB> {
     fn settle(&mut self) {
         let now = Instant::from_millis(self.now);
         for _ in 0..100 {
-            self.a.poll(now, &mut self.da, &mut self.sa);
+            self.a.poll(now, &mut self.da);
             let sent: Vec<Vec<u8>> = self.db.rx.borrow_mut().drain(..).collect();
             for frame in sent {
                 let ip = if matches!(self.db.medium, Medium::Ethernet) {
@@ -228,12 +217,20 @@ impl<const R: usize, const MB: usize> World<R, MB> {
                 }
                 self.db.rx.borrow_mut().extend(out);
             }
-            self.b.poll(now, &mut self.db, &mut self.sb);
+            self.b.poll(now, &mut self.db);
+            self.accept();
             if self.da.rx.borrow().is_empty() && self.db.rx.borrow().is_empty() {
                 return;
             }
         }
         panic!("the link never went quiet");
+    }
+
+    /// Takes B's connection from its listener once the handshake is done.
+    fn accept(&mut self) {
+        if self.server.is_none() {
+            self.server = self.b.accept(&mut self.listener).unwrap();
+        }
     }
 }
 
@@ -366,10 +363,12 @@ fn carries<const R: usize, const MB: usize>(opts: Opts, len: usize) -> World<R, 
     for _ in 0..1000 {
         w.now += 10;
         if sent < data.len() {
-            sent += w.sa.tcp_mut().send_slice(w.client, &data[sent..]).unwrap();
+            sent += w.a.tcp_mut(&w.client).send(&data[sent..]).unwrap();
         }
         w.settle();
-        if let Ok(n) = w.sb.tcp_mut().recv_slice(w.server, &mut sink) {
+        if let Some(server) = &w.server
+            && let Ok(n) = w.b.tcp_mut(server).recv(&mut sink)
+        {
             got.extend_from_slice(&sink[..n]);
         }
         if got.len() == data.len() {
@@ -483,9 +482,9 @@ fn both_ends_advertise_the_ipv4_device_mss() {
     ] {
         let mut w = Jumbo::opening(Medium::Ip, mtu);
         let now = Instant::from_millis(w.now);
-        w.a.poll(now, &mut w.da, &mut w.sa);
+        w.a.poll(now, &mut w.da);
         assert_eq!(offered_mss(&w.db.rx.borrow()[0], 0x02), Some(mss), "{mtu}");
-        w.b.poll(now, &mut w.db, &mut w.sb);
+        w.b.poll(now, &mut w.db);
         assert_eq!(offered_mss(&w.da.rx.borrow()[0], 0x12), Some(mss), "{mtu}");
     }
 }

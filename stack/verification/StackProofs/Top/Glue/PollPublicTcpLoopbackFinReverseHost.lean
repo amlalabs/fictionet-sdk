@@ -17,7 +17,8 @@ private abbrev eRef := vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
 private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- Reached CloseWait server after closing the remaining send direction. -/
-structure LoopbackReverseFinReady (row : LoopbackTcpRow) : Prop where
+structure LoopbackReverseFinReady (row : LoopbackTcpRow) (window : U16 := 8185#u16)
+    (unread : Usize := 0#usize) : Prop where
   state : row.incarnation.state = .CloseWait
   queued : row.incarnation.send.fin = .Queued
   empty : row.send_buffer.len = 0#usize
@@ -33,9 +34,9 @@ structure LoopbackReverseFinReady (row : LoopbackTcpRow) : Prop where
   coldClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
   planWarm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8
   shift : row.incarnation.agreed.receive_shift = 0#u8
-  edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8185
+  edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + window.val
   recvCap : row.recv_buffer.storage.val.length = 8192
-  recvLen : row.recv_buffer.len = 0#usize
+  recvLen : row.recv_buffer.len = unread
   mss : row.incarnation.agreed.send_mss = 1460#u64
   stamps : row.incarnation.agreed.stamps = .Off
   network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
@@ -44,24 +45,27 @@ structure LoopbackReverseFinReady (row : LoopbackTcpRow) : Prop where
   wake : 0#u64 < row.incarnation.timers.wake
   owes : row.owes = true
 
-private theorem reverse_fin_window_field (row : LoopbackTcpRow) (ready : LoopbackReverseFinReady row) :
-    output.Conn.window_field bRef bMut eRef eMut row (arrive.ACK ||| arrive.FIN) = ok 8185#u16 := by
+private theorem reverse_fin_window_field (row : LoopbackTcpRow) {window : U16} {unread : Usize}
+    (ready : LoopbackReverseFinReady row window unread)
+    (fits : unread.val ≤ 8192) (small : 8192 - unread.val < window.val + 1460) :
+    output.Conn.window_field bRef bMut eRef eMut row (arrive.ACK ||| arrive.FIN) = ok window := by
   have noSyn : (arrive.ACK ||| arrive.FIN) &&& arrive.SYN = 0#u8 := by
     rw [arrive.ACK_eq, arrive.FIN_eq, arrive.SYN_eq]
     decide
-  exact loopback_fin_peer_receive_window_field_8185 row _
-    ready.recvCap ready.recvLen ready.edge ready.mss ready.shift noSyn
+  exact loopback_receive_window_field row _ window unread
+    ready.recvCap ready.recvLen ready.edge ready.mss ready.shift noSyn fits small
 
 /-- The server is selected after the quiet client and optional listener. The
-native send moves CloseWait to LastAck and writes the 8185-window FIN|ACK. -/
+native send moves CloseWait to LastAck and writes the FIN|ACK with the window left. -/
 theorem loopback_native_reverse_fin_host_with_readback
     (host : AppVecTcpHost) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (ready : LoopbackReverseFinReady server) (rows : host.rows = loopbackTcpRowsOf server client extra)
+    {window : U16} {unread : Usize} (ready : LoopbackReverseFinReady server window unread) (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (turn : host.turn = 1#usize)
     (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
     (clientWake : 0#u64 < client.incarnation.timers.wake) (clientQuiet : client.owes = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
-    let chosen := loopbackFinPreparedWindow host server 0#usize 8185#u16
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (fits : unread.val ≤ 8192 := by decide) (small : 8192 - unread.val < window.val + 1460 := by decide) :
+    let chosen := loopbackFinPreparedWindow host server 0#usize window
     ∃ (sent : LoopbackTcpRow) (sequence acknowledgment : U32),
       seq.wire server.incarnation.send.next = ok sequence ∧
       seq.wire server.incarnation.recv.next = ok acknowledgment ∧
@@ -86,8 +90,8 @@ theorem loopback_native_reverse_fin_host_with_readback
                             turn := 1#usize, prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf server.incarnation.ends.network)
-          (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow server sequence acknowledgment 8185#u16) [] []) := by
-  let chosen := loopbackFinPreparedWindow host server 0#usize 8185#u16
+          (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow server sequence acknowledgment window) [] []) := by
+  let chosen := loopbackFinPreparedWindow host server 0#usize window
   have serverAt : host.rows.slice.val[(0#usize).val]? = some server := by rw [rows]; cases extra <;> rfl
   have clientAt : host.rows.slice.val[(1#usize).val]? = some client := by rw [rows]; cases extra <;> rfl
   have quiet1 := loopback_tcp_row_prepare_quiet_at host client 1#usize clientAt
@@ -101,10 +105,10 @@ theorem loopback_native_reverse_fin_host_with_readback
       exact loopback_tcp_row_prepare_quiet_at host spare 2#usize at2
         (loopback_restore_tcp_row host.rows 2#usize spare at2) clock
         (spareQuiet spare rfl).1 (spareQuiet spare rfl).2
-  have window := reverse_fin_window_field server ready
-  have candidate : LoopbackFinCandidateFields server 8185#u16 :=
+  have field := reverse_fin_window_field server ready fits small
+  have candidate : LoopbackFinCandidateFields server window :=
     ⟨Or.inr ready.state, ready.queued, ready.empty, ready.drainedMax, ready.pastIss, ready.resend,
-      ready.noPathRetry, ready.reset, ready.coldClear, ready.planWarm, window, ready.stamps, ready.now,
+      ready.noPathRetry, ready.reset, ready.coldClear, ready.planWarm, field, ready.stamps, ready.now,
       ready.wake, ready.owes⟩
   have selected := loopback_native_fin_candidate host server 0#usize candidate clock serverAt
   have choose := loopback_choose_server_after_ack host chosen server client extra rows owed deferred turn quiet1 quiet2 selected
@@ -115,7 +119,7 @@ theorem loopback_native_reverse_fin_host_with_readback
     choose rfl serverAt ready.coldClear request
   obtain ⟨_, sent, send, endVal, next, max, una, fin, status, noOwes, _, _, recvNext, recvEdge, sendRing,
     recvRing, generation, ownership, _, positiveWake, readback⟩ :=
-    loopback_native_fin_sent_with_frame server 8185#u16 (Or.inr ready.state) ready.empty ready.drainedUna
+    loopback_native_fin_sent_with_frame server window (Or.inr ready.state) ready.empty ready.drainedUna
       ready.drainedMax ready.seqBound ready.pastIss ready.resend ready.noPathRetry ready.keepAlive ready.reset
       ready.idle ready.coldClear ready.shift ready.edge
   rw [ready.state] at status
@@ -131,11 +135,11 @@ theorem loopback_native_reverse_fin_host_with_readback
     recvEdge, sendRing, recvRing, generation, ownership, wakeAfter, readback, prepare, ?_⟩
   intro out outLen
   obtain ⟨built, out', _, _, _, build, write, writtenLen, _, _, _, _, _, _, _, seq', ack', seqRun, ackRun,
-    encoded⟩ := loopback_native_fin_write_window server out 8185#u16 window ready.coldClear ready.stamps
+    encoded⟩ := loopback_native_fin_write_window server out window field ready.coldClear ready.stamps
       ready.network ready.checksum outLen
   have exactBuild : output.Conn.build bRef bMut eRef eMut server (loopbackFinPlan server) =
-      ok (some (loopbackFinBuiltWindow server 8185#u16)) :=
-    loopback_native_fin_build_window server _ window ready.stamps ready.coldClear
+      ok (some (loopbackFinBuiltWindow server window)) :=
+    loopback_native_fin_build_window server _ field ready.stamps ready.coldClear
   have sameBuilt := Option.some.inj (Library.ok_inj (build.symm.trans exactBuild))
   rw [sameBuilt] at write
   rw [seqWire, Result.ok.injEq] at seqRun
@@ -152,12 +156,13 @@ theorem loopback_native_reverse_fin_host_with_readback
 
 theorem loopback_native_reverse_fin_host
     (host : AppVecTcpHost) (server client : LoopbackTcpRow) (extra : Option LoopbackTcpRow)
-    (ready : LoopbackReverseFinReady server) (rows : host.rows = loopbackTcpRowsOf server client extra)
+    {window : U16} {unread : Usize} (ready : LoopbackReverseFinReady server window unread) (rows : host.rows = loopbackTcpRowsOf server client extra)
     (clock : host.clock = 0#u64) (turn : host.turn = 1#usize)
     (owed : host.owed_len = 0#usize) (deferred : host.deferred_mask = 0#u8)
     (clientWake : 0#u64 < client.incarnation.timers.wake) (clientQuiet : client.owes = false)
-    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false) :
-    let chosen := loopbackFinPreparedWindow host server 0#usize 8185#u16
+    (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
+    (fits : unread.val ≤ 8192 := by decide) (small : 8192 - unread.val < window.val + 1460 := by decide) :
+    let chosen := loopbackFinPreparedWindow host server 0#usize window
     ∃ (sent : LoopbackTcpRow) (sequence acknowledgment : U32),
       seq.wire server.incarnation.send.next = ok sequence ∧
       seq.wire server.incarnation.recv.next = ok acknowledgment ∧
@@ -181,11 +186,11 @@ theorem loopback_native_reverse_fin_host
                             turn := 1#usize, prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf server.incarnation.ends.network)
-          (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow server sequence acknowledgment 8185#u16) [] []) := by
+          (TcpSegmentRfc.segOf (loopbackFinOutgoingWindow server sequence acknowledgment window) [] []) := by
   obtain ⟨sent, sequence, acknowledgment, seqWire, ackWire, state, next, max, una, fin,
     owes, recvNext, recvEdge, sendRing, recvRing, generation, ownership, positiveWake, _, prepare, emit⟩ :=
     loopback_native_reverse_fin_host_with_readback host server client extra ready rows clock turn
-      owed deferred clientWake clientQuiet spareQuiet
+      owed deferred clientWake clientQuiet spareQuiet fits small
   exact ⟨sent, sequence, acknowledgment, seqWire, ackWire, state, next, max, una, fin,
     owes, recvNext, recvEdge, sendRing, recvRing, generation, ownership, positiveWake, prepare, emit⟩
 

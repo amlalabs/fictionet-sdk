@@ -20,9 +20,9 @@ law: the book went on by the calls of that very list. -/
 theorem PublicPollMade.steps {before after : p.State} {call : PublicCall p before after} {m : PublicModel p}
     {extra : PublicModel p → Prop} (reached : PublicReached p before m)
     (ran : PublicPollMade p before after m call.DeviceCalls call.IpSteps extra) : call.Steps m := by
-  obtain ⟨steps, made, next, seen, follows, device, frames, bypass, read, over, _, at_, _, booked⟩ := ran
-  exact ⟨next, seen, ⟨follows, device, ⟨steps, made, booked⟩, frames,
-    fun op here => reached.lower.medium.trans (bypass op here), read, over⟩, at_⟩
+  obtain ⟨rows, next, seen, made, saw, _, steps⟩ := ran
+  exact ⟨next, seen, ⟨saw.follows, saw.device, ⟨rows, made, steps⟩, saw.frames,
+    fun op here => reached.lower.medium.trans (saw.bypass op here), saw.read, saw.overLimit⟩, saw.there⟩
 
 /-- What the sockets heard of arrivals is read by no layer. -/
 theorem PublicPollAt.arrivalMark {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) (mark : Bool) :
@@ -49,7 +49,7 @@ private theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now 
     PublicSent p now start (mid.withSockets after) m (EgressSteps p isIp udpEmpty now start marked)
       (PublicSynced p (mid.withSockets after)) :=
   (public_egress_loop_ran laws medium loop at_ synced).thenNone fun _ _ at_ synced =>
-    .quiet (PublicPollRan.madeNone (laws.sweep sweep _ at_ synced))
+    .quiet (PublicPollRan.madeNone at_ (laws.sweep sweep _ at_ synced))
 
 theorem PublicCall.poll_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
     {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
@@ -120,12 +120,17 @@ theorem PublicCall.pollMaintenance_joins {before : p.State} {model : PublicModel
       PublicCall p before (before.withIface next)).Steps model := by
   obtain ⟨steps, made, chain⟩ := poll_maintenance_steps ran
   refine PublicPollMade.steps reached (extra := fun _ => True) (PublicPollRan.still_ reached
-    ((laws.maintenance ran model reached).weaken (fun _ h => h.1) fun _ _ _ h => ⟨trivial, h.sent⟩) chain ?_ made fun _ _ h => h)
+    ((laws.maintenance ran model reached).weaken (fun _ h => h.1) fun _ _ _ h => ⟨trivial, h⟩) chain ?_ made (fun _ _ h => h) (by
+      obtain ⟨_, _, _, _, _, _, _, configured, pulled, rfl⟩ := made
+      intro step here
+      rcases List.mem_append.mp here with here | here
+      · exact configured.others step here
+      · obtain rfl := List.mem_singleton.mp here; simp))
   obtain ⟨_, _, _, routes, calls, _, _, configured, pulled, rfl⟩ := made
   rw [ipCallsOf_append, ipCallsOf_one]
   intro call here
   rcases List.mem_append.mp here with here | here
-  · exact configured.still call here
+  · exact configured.idle call here
   · exact pulled.still call here
 
 theorem PublicCall.syncSockets_joins {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)

@@ -116,7 +116,10 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
     /// knowing the other's hardware address.
     pub(super) fn new(mut net: Net<TM, UM>, port: Port, family: Family) -> Self {
         let mut peer_port = Port::default();
-        let mut peer = Net::new(config(2), ONE, &mut peer_port, Instant::ZERO).unwrap();
+        let mut peer = Net::builder(config(2))
+            .limits(ONE)
+            .build(&mut peer_port, Instant::ZERO)
+            .unwrap();
         net.iface_mut()
             .update_ip_addrs(|a| {
                 a.push(IpCidr::new(address(family, 1), 24).unwrap())
@@ -200,7 +203,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
 
     pub(super) fn send(&mut self, socket: &UdpSocket, data: &[u8]) {
         let to = self.to_peer();
-        self.net.udp(socket).send_to(data, to).unwrap();
+        self.net.udp_mut(socket).send_to(data, to).unwrap();
     }
 
     /// The handle of the socket in row `at`.
@@ -214,7 +217,7 @@ impl<TM: TcpMemory, UM: UdpMemory> World<TM, UM> {
         self.send(&s, b"meet");
         self.settle();
         assert_eq!(self.sent, [(1, b"meet".to_vec())]);
-        let got = self.peer.udp(&self.peer_socket).recv_from(&mut [0; 8]);
+        let got = self.peer.udp_mut(&self.peer_socket).recv_from(&mut [0; 8]);
         assert_eq!(got.unwrap().0, 4);
         self.net.close(s).unwrap();
         self.sent.clear();
@@ -230,27 +233,20 @@ macro_rules! on_each {
             crate::suite::udp_close::Family::V6,
         ] {
             let mut port = crate::suite::udp_close::Port::default();
-            let net = fictionet_net::Net::new(
-                crate::suite::udp_close::config(1),
-                $limits,
-                &mut port,
-                fictionet_net::time::Instant::ZERO,
-            )
-            .unwrap();
+            let net = fictionet_net::Net::builder(crate::suite::udp_close::config(1))
+                .limits($limits)
+                .build(&mut port, fictionet_net::time::Instant::ZERO)
+                .unwrap();
             $rule(crate::suite::udp_close::World::new(net, port, family));
 
             let mut buffers = ram::Buffers::new();
             let mut rows = ram::Rows::new();
             let mut port = crate::suite::udp_close::Port::default();
             let arenas = rows.storage(&mut buffers);
-            let net = fictionet_net::Net::new_in(
-                arenas,
-                crate::suite::udp_close::config(1),
-                $limits,
-                &mut port,
-                fictionet_net::time::Instant::ZERO,
-            )
-            .unwrap();
+            let net = fictionet_net::Net::builder(crate::suite::udp_close::config(1))
+                .limits($limits)
+                .build_in(arenas, &mut port, fictionet_net::time::Instant::ZERO)
+                .unwrap();
             $rule(crate::suite::udp_close::World::new(net, port, family));
         }
     };
@@ -350,7 +346,7 @@ fn a_failed_lookup_frees_the_row<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
     w.port.tx.clear();
     w.run_alone(60_000);
     let s = w.bind(PORT);
-    assert_eq!(w.net.udp(&s).take_error(), Ok(None));
+    assert_eq!(w.net.udp_mut(&s).take_error(), Ok(None));
     assert_eq!(w.net.udp(&s).status().unwrap().send_queue, 0);
     w.run(1000);
     assert!(w.sent.is_empty(), "{:?}", w.sent);
@@ -381,7 +377,7 @@ fn a_later_refusal_frees_the_row<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
         .unwrap();
     w.run(100);
     let s = w.bind(PORT);
-    assert_eq!(w.net.udp(&s).take_error(), Ok(None));
+    assert_eq!(w.net.udp_mut(&s).take_error(), Ok(None));
     w.run(5000);
     assert!(w.sent.is_empty(), "{:?}", w.sent);
 }
@@ -398,15 +394,15 @@ fn a_later_icmp_error_is_dropped<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, 
     let s = w.bind(PORT);
     let closed = IpEndpoint::new(address(w.family, 2), 7);
     let no_one = IpEndpoint::new(address(w.family, 9), PEER_PORT);
-    w.net.udp(&s).send_to(b"refused", closed).unwrap();
-    w.net.udp(&s).send_to(b"held", no_one).unwrap();
+    w.net.udp_mut(&s).send_to(b"refused", closed).unwrap();
+    w.net.udp_mut(&s).send_to(b"held", no_one).unwrap();
     w.net.close(s).unwrap();
     w.settle();
     assert_eq!(w.sent, named(PORT, &[b"refused"]));
     assert_eq!(w.net.bind_udp(PORT).err(), Some(Error::Full));
     w.run_alone(60_000);
     let s = w.bind(PORT);
-    assert_eq!(w.net.udp(&s).take_error(), Ok(None));
+    assert_eq!(w.net.udp_mut(&s).take_error(), Ok(None));
 }
 
 #[test]
@@ -459,25 +455,31 @@ fn a_closed_sockets_handle_is_refused_at_once_and_after_reuse() {
 fn the_port_is_free_at_close<TM: TcpMemory, UM: UdpMemory>(mut w: World<TM, UM>) {
     let arrival = IpEndpoint::new(address(w.family, 1), PORT);
     let old = w.bind(PORT);
-    w.peer.udp(&w.peer_socket).send_to(b"old", arrival).unwrap();
+    w.peer
+        .udp_mut(&w.peer_socket)
+        .send_to(b"old", arrival)
+        .unwrap();
     w.settle();
     assert!(w.net.udp(&old).status().unwrap().can_recv);
     // A neighbor no one is at: its address is asked for and never comes.
     let no_one = IpEndpoint::new(address(w.family, 9), PEER_PORT);
-    w.net.udp(&old).send_to(b"held", no_one).unwrap();
+    w.net.udp_mut(&old).send_to(b"held", no_one).unwrap();
     w.poll();
     w.net.close(old).unwrap();
 
     let new = w.bind(PORT);
     assert_eq!(
-        w.net.udp(&new).recv_from(&mut [0; 8]).err(),
+        w.net.udp_mut(&new).recv_from(&mut [0; 8]).err(),
         Some(Error::WouldBlock)
     );
-    w.peer.udp(&w.peer_socket).send_to(b"new", arrival).unwrap();
+    w.peer
+        .udp_mut(&w.peer_socket)
+        .send_to(b"new", arrival)
+        .unwrap();
     w.send(&new, b"from new");
     w.settle();
     let mut got = [0; 8];
-    let (n, _) = w.net.udp(&new).recv_from(&mut got).unwrap();
+    let (n, _) = w.net.udp_mut(&new).recv_from(&mut got).unwrap();
     assert_eq!(&got[..n], b"new");
     w.run(10);
     assert_eq!(w.sent, named(PORT, &[b"from new"]));
@@ -514,7 +516,7 @@ fn an_empty_queue_frees_the_row_at_once<TM: TcpMemory, UM: UdpMemory>(mut w: Wor
         let s = w.bind(PORT);
         // A place lent and not said written is no datagram.
         let to = w.to_peer();
-        w.net.udp(&s).reserve(4, to).unwrap().fill(1);
+        w.net.udp_mut(&s).reserve(4, to).unwrap().fill(1);
         w.net.close(s).unwrap();
         let s = w.bind(PORT);
         w.send(&s, b"sent");
@@ -535,7 +537,11 @@ fn a_closed_socket_with_nothing_to_send_frees_its_row_at_once() {
 #[test]
 fn a_closed_bootstrap_sockets_broadcast_is_refused_and_frees_its_row() {
     let mut port = Port::default();
-    let mut net = Net::new_acquiring(config(1), ONE, &mut port, Instant::ZERO).unwrap();
+    let mut net = Net::builder(config(1))
+        .limits(ONE)
+        .acquiring()
+        .build(&mut port, Instant::ZERO)
+        .unwrap();
     let s = net.bind_udp(68).unwrap();
     let s = net.start_bootstrap(s).unwrap();
     net.send_broadcast(&s, 67, b"discover").unwrap();

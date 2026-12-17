@@ -30,12 +30,14 @@ theorem names_append {Message : Type} (L₁ L₂ : List (HostEv Message)) :
   | nil => rfl
   | cons e rest ih => cases e <;> simp [names, ih]
 
+variable {settled : Nat → Nat → Prop}
+
 theorem own_ext_no_received {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {cookies : Option Cookie.Tag}
     {L_pre : List (HostEv Message)} {ext : List (CallsEv Message)} {cs₂ : Nat → List (Inc Message)}
     (hR2 : HostReads cfgOf secret tolPpm cfg (L_pre ++ toHostLog ext) cs₂ cookies)
-    (hown : ∀ e ∈ ext, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e)
+    (hown : ∀ e ∈ ext, (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).Own e)
     (nm : Nat) :
     ∀ e ∈ proj (entries ((subLog nm (toHostLog ext)).map Tagged.ev)),
       match e with | .received _ => False | _ => True := by
@@ -104,7 +106,7 @@ theorem own_ext_no_received {Secret Message : Type}
   | received r =>
     -- Then `ent = .received r m` (since `ShapeOk` rules out `.wire (.received r)` — wait,
     -- even simpler: `x` came from some `ce ∈ ext` with `ce.below = []`, and `HostReads` gives `TagOk`!).
-    have hshape : ∀ e, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e →
+    have hshape : ∀ e, (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).Own e →
         ∀ y, HostEv.conn nm y ∈ toHostLog [e] →
           y.below nm = [] := by
       intro e ho y hy
@@ -138,7 +140,7 @@ theorem own_ext_no_received {Secret Message : Type}
     have belowNil : ∀ y, HostEv.conn nm y ∈ toHostLog ext → y.below nm = [] := by
       intro y hy
       have hfind : ∀ (es : List (CallsEv Message)), HostEv.conn nm y ∈ toHostLog es →
-          (∀ e ∈ es, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e) →
+          (∀ e ∈ es, (HostCalls.form Message cfgOf secret tolPpm cfg cookies settled).Own e) →
           y.below nm = [] := by
         intro es
         induction es with

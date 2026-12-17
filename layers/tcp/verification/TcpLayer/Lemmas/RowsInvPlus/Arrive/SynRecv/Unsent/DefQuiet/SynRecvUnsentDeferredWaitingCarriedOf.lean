@@ -348,7 +348,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
     hrel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hnetR rfl hack (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2)
     (crossingSynAck_unsent _ _ uenv.syns) hq
-    hxt hb hfits hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx]) hrecv eff row.owes hn
+    hxt hb hfits hroute hdispatch (by simp [x, ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced]) hrecv eff row.owes hn
     (Nat.le_of_eq (by rw [h4clk])) id (fun hst => TcpLayerTopHandshakeSynRecvUnsentArms.tsSync_unsent hm hsr uenv.syns x eff.val hn hst) hece rfl
     hipf
     (by rw [h4clk]; exact F.eff_eq) h4start hcap4 hlen4 hroom hold4 hnew4 hitem
@@ -496,7 +496,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
         hslot hsr (unsent.trans (Nat.le_succ _))
         hpassive hcs_nm hm hbelow_eq hloc_eq hretRoute htake_arr hwr hopen
         (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-          .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx])
+          .toListen false rs.queued none) rfl rfl rfl rfl (by simp [ChallengeArrivalOk, openRx, TcpLayerTopDataGeneralRx.rxReplyPaced])
         (hrecvAll hrecv) (by exact hrow)
     exact Or.inl ⟨final, es, run, TcpTopInvPlus.of_step rel' step hRowsPlus.2, at', on'⟩
   | replyRst0 hreply hrecv hrow hack hrst0 hack0 =>

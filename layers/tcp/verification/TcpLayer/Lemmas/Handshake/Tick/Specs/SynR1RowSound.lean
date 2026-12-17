@@ -279,7 +279,7 @@ theorem retransmit_timeout_syn_spec {B E : Type}
               incarnation.send := { c.send with fin := .None },
               incarnation.retrans.first_handoff := .None,
               send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-              recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+              incarnation.ended := some .ConnectionTimedOut,
               early := { c.early with len := 0#usize, dropped := 0#u64 },
               incarnation.keep_alive_at := seq.FAR, incarnation.user_timeout_at := seq.FAR,
               incarnation.tw_at_far := false,
@@ -413,8 +413,8 @@ theorem retransmit_timeout_syn_spec {B E : Type}
       exact listen
     · have h := synRcvd.symm.trans hs
       cases h
-  | @close _ _ _ _ sb rb ea sa clear elapsed r2 stays notBack
-      sendClear recvClear earlyClear sackedClear closeRow =>
+  | @close _ _ _ _ sb ea sa clear elapsed r2 stays notBack
+      sendClear earlyClear sackedClear closeRow =>
     obtain rfl := Library.ok_inj (clear.symm.trans hcl)
     have hR2 : SynR2Due c now := (r2Due_syn c huna' now _ (hElapsed elapsed)).mp r2
     obtain rfl := Library.ok_inj
@@ -422,12 +422,11 @@ theorem retransmit_timeout_syn_spec {B E : Type}
     obtain ⟨rs, row', -, run, shape, -, hprev, hftw, -⟩ :=
       TcpLayerTopTimersTickRow.close_row_spec bR bM eR eM
         (TcpLayerRetransmitTimeout.aborted
-          (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) sb rb ea sa)
+          (TcpLayerRetransmitTimeout.advised (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))) sb ea sa)
     obtain rfl := Library.ok_inj (closeRow.symm.trans run)
-    rw [TcpEffect.ring_clear_eq] at sendClear recvClear
+    rw [TcpEffect.ring_clear_eq] at sendClear
     rw [TcpEffect.runs_clear_eq] at earlyClear sackedClear
     obtain rfl := Library.ok_inj sendClear
-    obtain rfl := Library.ok_inj recvClear
     obtain rfl := Library.ok_inj earlyClear
     obtain rfl := Library.ok_inj sackedClear
     refine ⟨fun _ => ⟨fun hs hp => ?_, fun _ => ⟨rs, hftw, hprev, ?_⟩⟩,

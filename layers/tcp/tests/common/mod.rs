@@ -649,6 +649,9 @@ pub const fn call_error_of(e: TcpError) -> fictionet_layer_tcp::CallError {
         TcpError::RemoteSocketUnspecified => CallError::RemoteSocketUnspecified,
         TcpError::InvalidRemote => CallError::InvalidRemote,
         TcpError::InsufficientResources => CallError::InsufficientResources,
+        TcpError::ConnectionReset => CallError::ConnectionReset,
+        TcpError::ConnectionRefused => CallError::ConnectionRefused,
+        TcpError::ConnectionTimedOut => CallError::ConnectionTimedOut,
         TcpError::PortInUse => CallError::PortInUse,
     }
 }

@@ -613,12 +613,13 @@ theorem arrive_synSent_zeroMss_synAck_taken
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) ++ [.sent txA more] = _
     rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry]
     simp; rfl
-  obtain ⟨relB, atB, -, -, -, -, -, -, -, onTimeB⟩ := close_rel_of_records (notHandOff := by decide)
+  obtain ⟨relB, atB, -, -, -, -, -, -, -, onTimeB⟩ := TcpLayerTopTimersTickCloseRel.tick_close_rel_of_cs (notHandOff := by decide)
     (adv := false) (fresh := false) (expired := false) (cause := .abort) (r := .aborted)
     (crRow := .Aborted) (row1 := resetRow replyRow cm)
     relA readsA rowsA notBeforeA dueA midClock midSlot mutMid replyTuple rfl rfl rfl rfl rfl
     (Or.inr (Or.inl ⟨rfl, rfl⟩)) rfl rfl rfl rfl rfl rfl (Bool.or_false _).symm
     (by intro same; cases same) (fun _ same => by cases same)
+    ⟨rfl, rfl, rfl, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩
     (fun cs0 hold0 cs' l' => reset_slot_inv hold0 replyTuple replyReset
       (fun same => by simp at same) (fun same => (Bool.or_eq_false_iff.1 same).1)
       sound deferred)

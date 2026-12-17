@@ -34,29 +34,29 @@ variable {B E : Type}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
 
 theorem arm_idle_keeps_waiter {row out : conn.Conn B E}
-    (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : waiter out = waiter row := by
+    (run : alive.Conn.arm_idle iR iM eR eM row = ok out) : Keeps out row := by
   rw [arm_idle_eq] at run
   obtain rfl := Library.ok_inj run
-  rfl
+  keeps_row
 
 theorem settle_idle_keeps_waiter {row out : conn.Conn B E}
-    (run : alive.Conn.settle_idle iR iM eR eM row = ok out) : waiter out = waiter row := by
+    (run : alive.Conn.settle_idle iR iM eR eM row = ok out) : Keeps out row := by
   rw [TcpLayerSettleIdle.settle_idle_eq] at run
   obtain rfl := Library.ok_inj run
-  rfl
+  keeps_row
 
 theorem start_keeping_keeps_waiter {row out : conn.Conn B E}
-    (run : alive.Conn.start_keeping iR iM eR eM row = ok out) : waiter out = waiter row := by
+    (run : alive.Conn.start_keeping iR iM eR eM row = ok out) : Keeps out row := by
   rw [start_keeping_eq] at run
   obtain rfl := Library.ok_inj run
   unfold startKeepingRow
   dsimp only
   repeat' split
-  all_goals rfl
+  all_goals keeps_row
 
 theorem apply_setting_keeps_waiter {row out : conn.Conn B E}
     {setting : fictionet_interface_streams.tcp.TcpSetting}
-    (run : conn.Conn.apply_setting iR iM eR eM row setting = ok out) : waiter out = waiter row := by
+    (run : conn.Conn.apply_setting iR iM eR eM row setting = ok out) : Keeps out row := by
   have shaped := (conn.Conn.apply_setting_effect iR iM eR eM row setting out).mp run
   cases shaped
   case nagle =>
@@ -68,91 +68,91 @@ theorem apply_setting_keeps_waiter {row out : conn.Conn B E}
       unfold nagleReleased
       dsimp only
       repeat' split
-      all_goals rfl
+      all_goals keeps_row
     · simp only [↓reduceIte] at setting
       obtain rfl := Library.ok_inj setting
-      rfl
+      keeps_row
   case r2 =>
     rename_i setting
     rw [conn.Conn.set_r2_eq] at setting
     obtain rfl := Library.ok_inj setting
-    rfl
+    keeps_row
   case userTimeout =>
     rename_i setting
     cases (set_user_timeout_effect iR iM eR eM _ _ _).mp setting with
     | @done started _ _ clamped start _ settle arm =>
-      have before : waiter (setUserTimeoutBeforeSettle started clamped) = waiter started := by
+      have before : Keeps (setUserTimeoutBeforeSettle started clamped) started := by
         unfold setUserTimeoutBeforeSettle
         dsimp only
         repeat' split
-        all_goals rfl
+        all_goals keeps_row
       exact (arm_idle_keeps_waiter arm).trans ((settle_idle_keeps_waiter settle).trans
         (before.trans (start_keeping_keeps_waiter start)))
   case keepAlive =>
     rename_i ms setting
     cases (set_keep_alive_effect iR iM eR eM _ _ _).mp setting with
     | @done started _ _ clamped start _ settle arm =>
-      have before : waiter (setKeepAliveBeforeSettle started ms clamped) = waiter started := by
+      have before : Keeps (setKeepAliveBeforeSettle started ms clamped) started := by
         unfold setKeepAliveBeforeSettle
         dsimp only
         repeat' split
-        all_goals rfl
+        all_goals keeps_row
       exact (arm_idle_keeps_waiter arm).trans ((settle_idle_keeps_waiter settle).trans
         (before.trans (start_keeping_keeps_waiter start)))
   case keepAliveIntvl =>
     rename_i setting
     rw [set_keep_alive_intvl_eq] at setting
     obtain rfl := Library.ok_inj setting
-    split <;> rfl
+    split <;> keeps_row
   case keepAliveProbes =>
     rename_i setting
     rw [set_keep_alive_probes_eq] at setting
     obtain rfl := Library.ok_inj setting
-    rfl
+    keeps_row
   case finTimeout =>
     rename_i setting
     rw [set_fin_timeout_eq] at setting
     obtain rfl := Library.ok_inj setting
-    rfl
+    keeps_row
   case reports =>
     rename_i setting
-    cases (conn.Conn.set_reports_effect iR iM eR eM _ _ _).mp setting <;> rfl
+    cases (conn.Conn.set_reports_effect iR iM eR eM _ _ _).mp setting <;> keeps_row
   case tos =>
     rename_i setting
     rw [conn.Conn.set_tos_eq] at setting
     simp only [lift, bind_ok] at setting
-    exact (refresh_cold_mask_keeps_waiter setting).trans rfl
+    exact (refresh_cold_mask_keeps_waiter setting).trans (.refl _)
   case timestamps =>
     rename_i setting
-    cases (conn.Conn.set_timestamps_effect iR iM eR eM _ _ _).mp setting <;> rfl
+    cases (conn.Conn.set_timestamps_effect iR iM eR eM _ _ _).mp setting <;> keeps_row
   case ecn =>
     rename_i setting
     cases (conn.Conn.set_ecn_effect iR iM eR eM _ _ _).mp setting with
-    | current _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans rfl
-    | future => rfl
+    | current _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans (.refl _)
+    | future => keeps_row
   case cubic =>
     rename_i setting
     cases (conn.Conn.set_congestion_control_effect iR iM eR eM _ _ _).mp setting with
-    | kept _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans rfl
-    | changed _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans rfl
+    | kept _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans (.refl _)
+    | changed _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans (.refl _)
   case challengeLimit =>
     rename_i setting
     rw [conn.Conn.set_challenge_ack_limit_eq] at setting
-    split at setting <;> (obtain rfl := Library.ok_inj setting; rfl)
+    split at setting <;> (obtain rfl := Library.ok_inj setting; keeps_row)
   case challengeInterval =>
     rename_i setting
     rw [conn.Conn.set_challenge_ack_interval_eq] at setting
-    split at setting <;> (obtain rfl := Library.ok_inj setting; rfl)
-  case r1 => rfl
+    split at setting <;> (obtain rfl := Library.ok_inj setting; keeps_row)
+  case r1 => keeps_row
   case hopDefault =>
     rename_i setting
     cases (conn.Conn.set_hop_limit_effect iR iM eR eM _ _ _ _).mp setting with
-    | accepted _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans rfl
+    | accepted _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans (.refl _)
   case hopSet =>
     rename_i setting
     cases (conn.Conn.set_hop_limit_effect iR iM eR eM _ _ _ _).mp setting with
-    | zero => rfl
-    | accepted _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans rfl
-  case ackDelay => rfl
+    | zero => keeps_row
+    | accepted _ refresh => exact (refresh_cold_mask_keeps_waiter refresh).trans (.refl _)
+  case ackDelay => keeps_row
 
 end TcpEffect

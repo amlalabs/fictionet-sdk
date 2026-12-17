@@ -75,7 +75,7 @@ theorem udp_turn_run_steps {tcpDue sent finalSent : Bool} {s s' : p.Iface} {dev 
     obtain ⟨_, made, ran⟩ := udpStepCalls_ran step
     obtain ⟨_, then_, after⟩ := ih
     exact ⟨_, .sent (s := ⟨s, dev, set⟩) (after := ⟨mid, midDev, midSet⟩) step made alone then_,
-      (ran.step (kind := .udp)).steps after⟩
+      (ran.step (kind := .udp _)).steps after⟩
 
 private theorem tcp_turn_steps {udpMay changed changed' : Bool} {s s' : p.State} {went : iface.Went}
     (run : iface.egress.InterfaceOf.tcp_turn isIp p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets udpMay changed =

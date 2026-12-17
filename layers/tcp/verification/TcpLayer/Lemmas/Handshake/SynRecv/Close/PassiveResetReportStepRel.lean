@@ -1,3 +1,4 @@
+import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -115,6 +116,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (endedRecord : endedInc = TcpLayerTopTimersTickReturnReads.endIncWith inc [.received x m]
       (.report x.t (.abandoned after.reports.abandoned.val)))
     (closedRecord : after.state = .Closed → nextInc = endedInc)
+    (closes : after.state = .Closed → RowEnd (bufLaw laws) after (cs' (slotRecordId slot row)))
     (history : TcpLayerTopTimersTickFrameRe.ReincarnationHistory (toHostLog l)
       (toHostLog [endEv (slotRecordId slot row) inc.pair x m,
         .queueReport (slotRecordId slot row) x.t (.abandoned after.reports.abandoned.val)])
@@ -240,7 +242,9 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
       exact TcpLayerTopHandshakeSynRecvEndNextListenSlot.pendingReports_passive_reset nm inc x m row after _
         positive reported prs before nodup (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup membership) own)
     pend history histories olderEnded unmatched
-    (by apply pathLimitOk_append rel.kept.allowed.2.2.2.2.2.2; intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl)
+    (pathAndReceiveOk_append rel.kept.allowed.2.2.2.2.2.2
+      (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl)
+      (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl))
     keep
   have atClock : t = s'.clock.val := by
     change max (callTime now) (form.latest l) = s'.clock.val
@@ -250,7 +254,10 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
   have recordsStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) :=
     ⟨cs', postReads, postRows, postNotBefore, postDue, fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_gone hold update.count update.other oldSlot update.at_row
-        (by rcases settled with h0 | h0 <;> rw [h0] <;> exact id) otherRecords⟩
+        (by rcases settled with h0 | h0 <;> rw [h0] <;> exact id) otherRecords
+        (fun _ => by
+          rw [show slotRecordId slot after = slotRecordId slot row by unfold slotRecordId; rw [generation]]
+          exact settled.elim .of_listen closes)⟩
   have hostEvents : toHostLog es = tags.map (HostEv.conn nm) := rfl
   have namesBefore (n : Nat) (named : n ∈ names (toHostLog (l ++ es))) : n ∈ names (toHostLog l) := by
     rw [toHostLog_append, hostEvents, TcpLayerTopRecoverable.names_append, List.mem_append] at named
@@ -287,7 +294,8 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (fun _ member => List.mem_append_left _ member)
     (by rw [atClock]; exact rel.clock_inv.clock_eq.symm.le.trans clk)
     (by rw [atClock, latest]) ?_ ?_ unmatched
-    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable recoverable) (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl))
+    (pathAndReceiveOk_append (TcpLayerTopRecoverable.pathAndReceiveOk_of_recoverable recoverable) (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl)
+      (by intro e he; simp only [es, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he; rcases he with rfl | rfl <;> rfl))
   · intro i actual current owned
     rcases (slotCases i actual).mp owned.1 with ⟨rfl, rfl⟩ | ⟨other, _⟩
     · have listening := settled.resolve_right owned.2.1
@@ -452,6 +460,9 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     fun hold => by
       refine TcpLayerTopRowsInvPlus.recordsInv_step hold H.count H.other
         (fun n different => by simp [endCs, different]) H.slot H.at_row ?_
+        (fun _ => .of_open fun closed => H.next_state.elim
+          (fun state => nomatch state.symm.trans closed)
+          (fun state => nomatch state.symm.trans closed))
       intro old
       rw [H.cs_nm] at old
       rw [TcpLayerTopHandshakeSynRecvEndNextHost.endNext_recId H]
