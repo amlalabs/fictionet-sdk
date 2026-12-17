@@ -1,4 +1,5 @@
 import TcpProtoSpec.ZeroWindow
+import TcpProtoSpec.EndpointSatisfiable
 
 /-!
 # The FIN's place in the peer's window: witnesses
@@ -17,8 +18,9 @@ ten octets, the right edge 1011.
 * `fin_again_into_a_shrunk_window`: a FIN that went in the window may go
   again after the peer took the window back (RFC 7323 §2.4 rule 4).
 * `fin_is_the_probe`: the FIN alone at SND.UNA into a zero window passes both
-  window rules. The timing rules of §3.8.6.1 reject it 3 ms after the window
-  closed, and accept it after one retransmission timeout.
+  window rules. `fin_at_once_is_early`, `fin_after_the_timeout`: the timing
+  rules of §3.8.6.1 reject it 3 ms after the window closed, and accept it one
+  retransmission timeout after.
 -/
 
 namespace TcpProtoSpec.FinWindowWitnesses
@@ -122,5 +124,69 @@ theorem fin_is_the_probe :
     OfferedEdgeOk agreed ZeroWindow.opened (finAlone 13 1001).seg ∧
     isFinProbe agreed ZeroWindow.opened (finAlone 13 1001).seg = true := by
   decide +kernel
+
+theorem prefixes_closes (t : Nat) : prefixes (closes t) =
+    [([], .sent openSyn ZeroWindow.sendMore),
+     ((closes t).take 1, .received ZeroWindow.zeroSynAck ZeroWindow.recvMore),
+     ((closes t).take 2, .sent ZeroWindow.openAck ZeroWindow.sendMore),
+     ((closes t).take 3, .sent (finAlone t 1001) ZeroWindow.sendMore)] := rfl
+
+/-- The window closed at 10. A FIN 3 ms later is a probe before its time. -/
+theorem fin_at_once_is_early :
+    ¬ ProbeTimingOk EndpointSatisfiable.ecfg agreed (closes 13) ∧
+    ¬ ProbeTimingEffOk EndpointSatisfiable.ecfg agreed (closes 13) := by
+  have hp : isFinProbe agreed (proj ((closes 13).take 3)) (finAlone 13 1001).seg = true := by
+    decide +kernel
+  have hq : ((txs (proj ((closes 13).take 3))).filter fun t => decide (10 ≤ t.t) &&
+      (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t) = [] := by
+    decide +kernel
+  have hr : (rtoAfter EndpointSatisfiable.ecfg.rto agreed ((closes 13).take 3)).rto = 1000 := by
+    decide +kernel
+  have at3 : ((closes 13).take 3, Entry.sent (finAlone 13 1001) ZeroWindow.sendMore) ∈
+      prefixes (closes 13) := by rw [prefixes_closes]; simp
+  constructor
+  · intro h
+    have h3 := h _ at3 (by rw [hp, Bool.or_true]) 10 (by decide +kernel)
+    simp only [hq, List.reverse_nil, hr] at h3
+    exact absurd h3 (by decide +kernel)
+  · intro h
+    have h3 := h _ at3 (by rw [hp, Bool.or_true]) 10 (by decide +kernel)
+    simp only [hq, List.reverse_nil, hr] at h3
+    exact absurd h3 (by decide +kernel)
+
+/-- One retransmission timeout after the window closed the FIN may go. -/
+theorem fin_after_the_timeout :
+    ProbeTimingOk EndpointSatisfiable.ecfg agreed (closes 1010) ∧
+    ProbeTimingEffOk EndpointSatisfiable.ecfg agreed (closes 1010) := by
+  have hq : ((txs (proj ((closes 1010).take 3))).filter fun t => decide (10 ≤ t.t) &&
+      (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t) = [] := by
+    decide +kernel
+  have hr : (rtoAfter EndpointSatisfiable.ecfg.rto agreed ((closes 1010).take 3)).rto = 1000 := by
+    decide +kernel
+  constructor
+  · intro pe hpe
+    rw [prefixes_closes] at hpe
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
+    rcases hpe with rfl | rfl | rfl | rfl
+    · intro h; exact absurd h (by decide +kernel)
+    · trivial
+    · intro h; exact absurd h (by decide +kernel)
+    · intro _ z hz
+      have hz' : zeroSince agreed (proj ((closes 1010).take 3)) = some 10 := by decide +kernel
+      cases hz'.symm.trans hz
+      simp only [hq, List.reverse_nil, hr]
+      decide +kernel
+  · intro pe hpe
+    rw [prefixes_closes] at hpe
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hpe
+    rcases hpe with rfl | rfl | rfl | rfl
+    · intro h; exact absurd h (by decide +kernel)
+    · trivial
+    · intro h; exact absurd h (by decide +kernel)
+    · intro _ z hz
+      have hz' : zeroSinceEff agreed (proj ((closes 1010).take 3)) = some 10 := by decide +kernel
+      cases hz'.symm.trans hz
+      simp only [hq, List.reverse_nil, hr]
+      decide +kernel
 
 end TcpProtoSpec.FinWindowWitnesses

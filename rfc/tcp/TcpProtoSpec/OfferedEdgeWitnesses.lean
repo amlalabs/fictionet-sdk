@@ -431,10 +431,12 @@ theorem unaByte_timing :
          cases hz)
   · intro h
     have h7 := h (epZ.take 6, .sent unaByte ZeroWindow.sendMore) (by rw [prefixes_epZ]; simp)
-    have hp : isEffProbe agreed (proj (epZ.take 6)) unaByte.seg = true := by decide +kernel
+    have hp : (isEffProbe agreed (proj (epZ.take 6)) unaByte.seg ||
+        isFinProbe agreed (proj (epZ.take 6)) unaByte.seg) = true := by decide +kernel
     have hz : zeroSinceEff agreed (proj (epZ.take 6)) = some 21 := by decide +kernel
     have hq : ((txs (proj (epZ.take 6))).filter fun t =>
-        decide (21 ≤ t.t) && !t.seg.data.isEmpty).map (·.t) = [] := by decide +kernel
+        decide (21 ≤ t.t) &&
+        (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t) = [] := by decide +kernel
     have hr : (rtoAfter EndpointSatisfiable.ecfg.rto agreed (epZ.take 6)).rto = 1000 := by
       decide +kernel
     have h8 := h7 hp 21 hz
@@ -462,7 +464,8 @@ theorem probe_timing :
   have hr : (rtoAfter EndpointSatisfiable.ecfg.rto Satisfiable.agreed (epProbe.take 3)).rto = 1000 := by
     decide +kernel
   have hq : ((txs (proj (epProbe.take 3))).filter fun t =>
-      decide (10 ≤ t.t) && !t.seg.data.isEmpty).map (·.t) = [] := by decide +kernel
+      decide (10 ≤ t.t) &&
+        (!t.seg.data.isEmpty || (t.seg.header.flags.fin && !t.seg.header.flags.rst))).map (·.t) = [] := by decide +kernel
   constructor
   · intro pe hpe
     rw [prefixes_epProbe] at hpe
