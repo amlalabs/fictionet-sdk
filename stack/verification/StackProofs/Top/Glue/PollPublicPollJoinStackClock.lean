@@ -55,7 +55,7 @@ theorem public_clock_law (p : PublicProfile) : PublicClockLaw p := by
     · exact at_.lower.installed.of_same (by rw [stack]; exact .refl _)
     · rw [stack]; exact at_.lower.owed
   exact .of_same_model rfl (by change timed.stack.link.receive_limit = _; rw [stack])
-    ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩ rfl
+    ⟨lower, at_.tcp, at_.udp, at_.crossed, at_.synced⟩ ⟨rfl, rfl⟩
 
 #print axioms public_clock_law
 

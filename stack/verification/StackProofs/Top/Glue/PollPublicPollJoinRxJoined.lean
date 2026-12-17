@@ -60,10 +60,6 @@ end Frames
 
 variable {p : PublicProfile} {m : PublicModel p} {T : U64}
 
-/-- IP's clock is at most the time of the calls. -/
-abbrev PublicAtMost (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) : Prop :=
-  ip.host.now.val ≤ callTime T
-
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
 local notation "Layers" => Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr

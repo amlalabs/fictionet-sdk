@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB}
+variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
   {ip done : StackEffect.StackIp R MB}
 
 /-- The stack's host has one reading. -/
@@ -82,32 +82,40 @@ theorem IpOwedBook.At.leave {book : IpOwedBook} (here : book.At host) {gone : Li
   current := current
   currentSent := fun one listed => (List.mem_append.mp listed).elim (here.currentSent one) (currentGone one)
 
+/-- One step, with the book there, is a run that keeps the book. -/
+theorem IpOwedStep.kept {book next : IpOwedBook} (step : IpOwedStep call host book after next) (there : next.At after)
+    (time : call.clock after.now) (sent : next.sent = book.sent) :
+    ∃ next, IpOwedRun call host book after next ∧ next.At after ∧ call.clock after.now ∧ next.sent = book.sent :=
+  ⟨next, .one step there.ring, there, time, sent⟩
+
 /-- The clocks of a call hold with each clock also what `call_time` makes of it. -/
 def IpClocksCut (clocks : U64 → Prop) : Prop :=
   ∀ now, clocks now → ∀ clock, fictionet_core.layer.call_time now = ok clock → clocks clock
 
 /-- Nothing an owed message is checked against changed but the clock, and neither did the ring. -/
-structure IpOwedQuiet (clocks : U64 → Prop) (host after : StackDifftest.StackHost R MB) : Prop where
+structure IpOwedQuiet (call : IpCallAt R MB) (host after : StackDifftest.StackHost R MB) : Prop where
+  stage : IpOwedPause call host after
   ring : after.icmp = host.icmp
   len4 : after.v4_len = host.v4_len
   len6 : after.v6_len = host.v6_len
   settings : ∀ family, (ipAdmissionView host).SameSettings family (ipAdmissionView after)
-  moved : after.now = host.now ∨ clocks after.now
+  moved : after.now = host.now ∨ call.clock after.now
   redirect : redirOf after = redirOf host ∨ redirOf after = none
 
-theorem IpOwedQuiet.kept (quiet : IpOwedQuiet clocks host after) : IpOwedKept clocks host after := fun book here time =>
-  ⟨book, .one (.quiet quiet.settings quiet.moved quiet.redirect), here.same quiet.settings quiet.ring
+theorem IpOwedQuiet.kept (quiet : IpOwedQuiet call host after) : IpOwedKept call host after := fun book here time =>
+  ⟨book, .one (.quiet quiet.stage quiet.settings quiet.moved quiet.redirect) (by rw [quiet.ring]; exact here.ring), here.same quiet.settings quiet.ring
     (by rw [quiet.len4]; exact here.fits4) (by rw [quiet.len6]; exact here.fits6),
     quiet.moved.elim (fun same => by rw [same]; exact time) id, rfl⟩
 
 /-- A change of the clock, the caches or the limits touches no message. -/
-theorem IpOwedQuiet.of_fields (moved : after.now = host.now ∨ clocks after.now)
+theorem IpOwedQuiet.of_fields (stage : IpOwedPause call host after) (moved : after.now = host.now ∨ call.clock after.now)
     (redirect : redirOf after = redirOf host ∨ redirOf after = none)
     (ring : after.icmp = host.icmp) (v4 : after.v4 = host.v4)
     (len4 : after.v4_len = host.v4_len) (v6 : after.v6 = host.v6) (len6 : after.v6_len = host.v6_len)
     (routes4 : after.routes4 = host.routes4) (count4 : after.routes4_len = host.routes4_len)
     (routes6 : after.routes6 = host.routes6) (count6 : after.routes6_len = host.routes6_len)
-    (config : after.config = host.config) : IpOwedQuiet clocks host after where
+    (config : after.config = host.config) : IpOwedQuiet call host after where
+  stage := stage
   ring := ring
   len4 := len4
   len6 := len6
@@ -118,22 +126,34 @@ theorem IpOwedQuiet.of_fields (moved : after.now = host.now ∨ clocks after.now
   moved := moved
   redirect := redirect
 
-theorem IpOwedQuiet.tick (cut : IpClocksCut clocks) {now clock : U64} (time : clocks now)
-    (run : Host.tick (ipMem R MB) host now = ok (clock, after)) : IpOwedQuiet clocks host after := by
+/-- What the call still writes before it returns, when no message is checked against it. -/
+theorem IpOwedQuiet.returned (ends : after = call.after.host) (moved : after.now = host.now)
+    (redirect : redirOf after = redirOf host) (ring : after.icmp = host.icmp) (v4 : after.v4 = host.v4)
+    (len4 : after.v4_len = host.v4_len) (v6 : after.v6 = host.v6) (len6 : after.v6_len = host.v6_len)
+    (routes4 : after.routes4 = host.routes4) (count4 : after.routes4_len = host.routes4_len)
+    (routes6 : after.routes6 = host.routes6) (count6 : after.routes6_len = host.routes6_len)
+    (config : after.config = host.config) : IpOwedQuiet call host after :=
+  .of_fields (ends ▸ .returned host) (.inl moved) (.inl redirect) ring v4 len4 v6 len6 routes4 count4 routes6 count6
+    config
+
+theorem IpOwedQuiet.tick (cut : IpClocksCut call.clock) {now clock : U64} (time : call.clock now)
+    (run : Host.tick (ipMem R MB) host now = ok (clock, after)) : IpOwedQuiet call host after := by
+  have stage := IpOwedPause.tick time run
   unfold Host.tick at run
   obtain ⟨_, cutting, run⟩ := Library.bind_ok_inv run
-  split at run <;> rw [← (Library.ok_pair_inj run).2]
-  · exact .of_fields (.inr (cut _ time _ cutting)) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-  · exact .of_fields (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  split at run <;> obtain rfl := (Library.ok_pair_inj run).2
+  · exact .of_fields stage (.inr (cut _ time _ cutting)) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  · exact .of_fields stage (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
-theorem IpOwedQuiet.set_now (cut : IpClocksCut clocks) {now : U64} (time : clocks now)
-    (run : Host.set_now (ipMem R MB) host now = ok after) : IpOwedQuiet clocks host after := by
+theorem IpOwedQuiet.set_now (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now)
+    (run : Host.set_now (ipMem R MB) host now = ok after) : IpOwedQuiet call host after := by
+  have stage := IpOwedPause.setNow time run
   unfold Host.set_now at run
   obtain ⟨_, cutting, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run
-  split at run <;> rw [← Library.ok_inj run] <;>
-    exact .of_fields (.inr (cut _ time _ cutting)) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+  split at run <;> obtain rfl := Library.ok_inj run <;>
+    exact .of_fields stage (.inr (cut _ time _ cutting)) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 /-- The two ways of a branch. -/
 theorem branch_inv {α : Type} {c : Prop} [Decidable c] {yes no answer : Result α}
@@ -144,13 +164,13 @@ theorem branch_inv {α : Type} {c : Prop} [Decidable c] {yes no answer : Result 
 
 /-- The last state of a call that answers with a host. -/
 theorem IpOwedKept.last {α : Type} {start final : StackDifftest.StackHost R MB} {answer other : α}
-    (run : ok (other, final) = ok (answer, after)) (kept : IpOwedKept clocks start final) : IpOwedKept clocks start after := by
+    (run : ok (other, final) = ok (answer, after)) (kept : IpOwedKept call start final) : IpOwedKept call start after := by
   rw [← (Library.ok_pair_inj run).2]; exact kept
 
 /-- The last state of a call that answers with an IP layer. -/
 theorem IpOwedKept.lastIp {α : Type} {start : StackDifftest.StackHost R MB} {final : StackEffect.StackIp R MB}
-    {answer other : α} (run : ok (other, final) = ok (answer, done)) (kept : IpOwedKept clocks start final.host) :
-    IpOwedKept clocks start done.host := by
+    {answer other : α} (run : ok (other, final) = ok (answer, done)) (kept : IpOwedKept call start final.host) :
+    IpOwedKept call start done.host := by
   rw [← (Library.ok_pair_inj run).2]; exact kept
 
 /-- What a message that passed the check is: whole, with a source the reading allows and the
@@ -181,10 +201,10 @@ theorem IpOwedEntry.born_decided {id : Nat} {writer : IpOwedWriter} {view : IpAd
   exact ⟨whole, source, route, rfl, rfl⟩
 
 /-- A writer makes at most one message, and the book has it with a new number. -/
-theorem IpAdmissionMade.kept {about : StackBoundary.Frame → Prop} {writer : IpOwedWriter}
-    (ran : writer.Ran host after)
+theorem IpAdmissionMade.kept {about : StackBoundary.Frame → Prop} {writing : IpOwedWriting R MB}
+    (of : writing.Of call host) (ran : writing.Ran host after)
     (made : IpAdmissionReads (ipMem R MB) host (ipAdmissionView host) →
-      IpAdmissionMade (ipMem R MB) (ipAdmissionView host) about host after) : IpOwedKept clocks host after := by
+      IpAdmissionMade (ipMem R MB) (ipAdmissionView host) about host after) : IpOwedKept call host after := by
   intro book here time
   have done := made here.reads
   obtain ⟨same, fits4, fits6⟩ := ipAdmissionView_of_reads done.reads
@@ -193,12 +213,12 @@ theorem IpAdmissionMade.kept {about : StackBoundary.Frame → Prop} {writer : Ip
   obtain ⟨count, ring⟩ := done.ring here.count _ here.ring
   have current : ∀ entry ∈ book.pending, entry.Current (ipAdmissionView after) := by
     rw [same]; exact here.current
-  have time : clocks after.now := by rw [done.clock]; exact time
+  have time : call.clock after.now := by rw [done.clock]; exact time
   rcases ring with owed | ⟨frame, owed, passes, _⟩
-  · exact ⟨book, .one (.quiet settings (.inl done.clock) (.inl (congrArg IpAdmissionView.redirect4 same))), ⟨fits4,
+  · exact ⟨book, .one (.quiet (.silent of ran) settings (.inl done.clock) (.inl (congrArg IpAdmissionView.redirect4 same))) owed, ⟨fits4,
       fits6, by rw [count]; exact here.count, owed, here.names, here.order, here.decided, here.decidedLeft, current,
       here.currentSent⟩, time, rfl⟩
-  · refine ⟨_, .one (.made frame ran same passes), ⟨fits4, fits6, by rw [count]; exact here.count, ?_, ?_, ?_, ?_,
+  · refine ⟨_, .one (.made frame of ran here.ring owed same passes) (by rw [List.map_append]; exact owed), ⟨fits4, fits6, by rw [count]; exact here.count, ?_, ?_, ?_, ?_,
       here.decidedLeft, ?_, here.currentSent⟩, time, rfl⟩
     · rw [List.map_append]; exact owed
     · rw [List.map_append, ← List.append_assoc, List.range_succ]
@@ -218,14 +238,15 @@ theorem IpAdmissionMade.kept {about : StackBoundary.Frame → Prop} {writer : Ip
 
 /-- The link cannot reach a next hop: the messages to it are gone, the others stay. -/
 theorem IpOwedKept.drop_to {hop : fictionet_core.addresses.Address}
+    (op : ∃ notice answer, call.op = .arrive (.Unreachable notice) answer ∧ notice.next_hop = hop)
     {ring : icmp.Icmp (fictionet_stack.IpArena R MB) _ _ _ _ _ _ _ _ _ _}
     (run : icmp.Icmp.drop_to (ipMem R MB) host.icmp hop = ok ring) :
-    IpOwedKept clocks host { host with icmp := ring } := by
+    IpOwedKept call host { host with icmp := ring } := by
   intro book here time
   obtain ⟨left, post⟩ := drop_to_spec (ipMem R MB) ipMem_laws host.icmp _ hop here.ring here.count
   cases Library.ok_inj (post.run.symm.trans run)
-  refine ⟨_, .one (.unreachable hop run), here.leave ?_ (List.filter_sublist.map _) ?_ ?_ ?_ ?_ here.fits4 here.fits6
-    post.count_eq ?_, time, book.sent_append fun one listed sent => ?_⟩
+  refine (IpOwedStep.unreachable hop op run).kept (here.leave ?_ (List.filter_sublist.map _) ?_ ?_ ?_ ?_ here.fits4
+    here.fits6 post.count_eq ?_) time (book.sent_append fun one listed sent => ?_)
   · have split := (List.filter_append_perm
       (fun entry : IpOwedEntry => decide (entry.frame.nextHop = addrOf hop)) book.pending).map (·.id)
     rw [List.map_append] at split

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollNativeIpAdmissionPass
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeIpAdmissionCounts
 import StackProofs.Top.Glue.PollNativeConfigureOwed
+import StackProofs.Top.Glue.PollNativeConfigureOwedReached
 import IpLayer.Lemmas.NativeApply6Owed
 
 /-! `Stack::configure` rechecks the owed IPv4 messages at the host it has after the
@@ -44,19 +45,22 @@ theorem revalidate_ring_only {host after : StackDifftest.StackHost R MB} {now : 
   obtain ⟨⟨_, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
 
-theorem native_configure6_recheck {before after : StackEffect.StackIp R MB} {now : U64}
+theorem native_configure6_recheck_stages {before after : StackEffect.StackIp R MB} {now : U64}
     {addresses : Slice Cidr6} {gateway : U128}
     (run : Ip.configure6 (ipMem R MB) before now addresses gateway = ok after) :
-    ∃ routed, NativeConfigure6Recheck before after now routed := by
+    ∃ stages : Configure6OwedStages before after now addresses gateway,
+      NativeConfigure6Recheck before after now stages.routed := by
   unfold Ip.configure6 at run
-  obtain ⟨⟨six, length⟩, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨six, places⟩, copy, run⟩ := Library.bind_ok_inv run
   unfold Ip.apply6 at run
   obtain ⟨preferred, prefers, run⟩ := Library.bind_ok_inv run
   obtain ⟨installed, installs, run⟩ := Library.bind_ok_inv run
   have fits := native_hold6_fits (native_hold6_fits (by exact Nat.zero_le 4) prefers) installs
   have installedFrame := IpLayerDropTo.native_hold6_address_frame (ipMem R MB) installs
   rw [IpLayerDropTo.native_hold6_address_frame (ipMem R MB) prefers] at installedFrame
-  obtain ⟨gateway6, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨gateway6, choice, run⟩ := Library.bind_ok_inv run
+  have chosen : gateway6 = if installed.six.gateway != 0#u128 then installed.six.gateway else installed.six.router := by
+    split at choice <;> rename_i is <;> rw [← Library.ok_inj choice] <;> simp only [is, ↓reduceIte, Bool.false_eq_true]
   obtain ⟨rechecked, recheck, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, returned⟩ := Library.bind_ok_inv run
   have afterEq := (Library.ok_inj returned).symm
@@ -77,20 +81,43 @@ theorem native_configure6_recheck {before after : StackEffect.StackIp R MB} {now
     split at recheck
     · exact revalidate_ring_only recheck
     · rw [← Library.ok_inj recheck]
-  refine ⟨routed, ring, clock, fits, count4, ?_, ?_, ?_⟩
-  · rw [afterEq, ringOnly]
-    exact ⟨rfl, rfl⟩
-  · rw [afterEq, ringOnly]
-    rfl
-  · split at recheck
-    · rename_i owes
-      refine .inr ⟨fun none_ => ?_, rechecked, recheck, by rw [afterEq]⟩
-      rw [length, none_] at owes
-      exact Bool.false_ne_true owes
-    · rename_i empty
-      refine .inl ⟨?_, by rw [afterEq, ← Library.ok_inj recheck]⟩
-      rw [← length]
-      exact UScalar.eq_of_val_eq (by simpa using empty)
+  have facts : NativeConfigure6Recheck before after now routed := by
+    refine ⟨ring, clock, fits, count4, ?_, ?_, ?_⟩
+    · rw [afterEq, ringOnly]
+      exact ⟨rfl, rfl⟩
+    · rw [afterEq, ringOnly]
+      rfl
+    · split at recheck
+      · rename_i owes
+        refine .inr ⟨fun none_ => ?_, rechecked, recheck, by rw [afterEq]⟩
+        rw [length, none_] at owes
+        exact Bool.false_ne_true owes
+      · rename_i empty
+        refine .inl ⟨?_, by rw [afterEq, ← Library.ok_inj recheck]⟩
+        rw [← length]
+        exact UScalar.eq_of_val_eq (by simpa using empty)
+  have route : routed = { installed with
+      config := { installed.config with
+        gateway6 := if installed.six.gateway != 0#u128 then installed.six.gateway else installed.six.router }
+      last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX } := by
+    simp only [routed, chosen]
+  let stages : Configure6OwedStages before after now addresses gateway :=
+    { six, length := places, preferred, installed, copy, preferredHeld := prefers, installedHeld := installs, ring
+      checked := by
+        have ran := facts.ran
+        rw [← ring] at ran
+        rw [route] at ran
+        exact ran }
+  rw [route] at facts
+  exact ⟨stages, facts⟩
+
+theorem native_configure6_recheck {before after : StackEffect.StackIp R MB} {now : U64}
+    {addresses : Slice Cidr6} {gateway : U128}
+    (run : Ip.configure6 (ipMem R MB) before now addresses gateway = ok after) :
+    ∃ routed, NativeConfigure6Recheck before after now routed := by
+  obtain ⟨stages, facts⟩ := native_configure6_recheck_stages run
+  exact ⟨stages.routed, facts⟩
+
 
 /-- The host at which the IPv4 recheck of `configure` ran reads for IPv4 as the
 returned host does: the two differ only in the IPv6 addresses and router. -/

@@ -16,14 +16,15 @@ variable {R MB : Usize} {U : Type}
 /-- A notice contributes both native IP calls in the order they execute. -/
 def NativeIpNotice.owedCallTimes (clock : U64) (notice : NativeIpNotice R MB) :
     List (IpCallAt R MB) :=
-  [⟨clock, notice.before, notice.delivered⟩, ⟨clock, notice.delivered, notice.after⟩]
+  [⟨.arrive notice.record .Done, clock, notice.before, notice.delivered⟩,
+    ⟨.takeFailed6 notice.failure, clock, notice.delivered, notice.after⟩]
 
 /-- The arrival supplies the book of the delivered IP. The actual failed-token
 read preserves that same book, including its native recheck decisions. -/
 def NativeIpNotice.KeepsBook (clock : U64) (notice : NativeIpNotice R MB)
     (book last : IpOwedBook) : Prop :=
-  IpOwedCall clock notice.before book notice.delivered last ∧
-    IpOwedCall clock notice.delivered last notice.after last
+  IpOwedCall ⟨.arrive notice.record .Done, clock, notice.before, notice.delivered⟩ book last ∧
+    IpOwedCall ⟨.takeFailed6 notice.failure, clock, notice.delivered, notice.after⟩ last last
 
 private theorem keep_notice_book {clock : U64} {notice : NativeIpNotice R MB}
     (calls : notice.Calls clock) {book : IpOwedBook} (here : book.At notice.before.host) :
@@ -35,7 +36,7 @@ private theorem keep_notice_book {clock : U64} {notice : NativeIpNotice R MB}
   obtain ⟨last, first⟩ := arrive.call (.arrive calls.arrive) here
   have sameHost := ip_take_failed_v6_keeps_now calls.takeFailed6
   have there : last.At notice.after.host := sameHost.symm ▸ first.here
-  have quiet : IpOwedRun (IpCallClock clock notice.delivered.host.now)
+  have quiet : IpOwedRun ⟨.takeFailed6 notice.failure, clock, notice.delivered, notice.after⟩
       notice.delivered.host last notice.after.host last := by
     rw [sameHost]
     exact .refl _ _
@@ -48,7 +49,7 @@ theorem NativeNoticeBookRun.owedCalls {clock : U64} {records : List (NativeIpNot
   induction replay with
   | done => exact .none _ _
   | notice _ move _ ih =>
-    exact .call move.1 (.call move.2 ih)
+    exact .call (call := ⟨_, clock, _, _⟩) move.1 (.call (call := ⟨_, clock, _, _⟩) move.2 ih)
 
 /-- Compose Part C over the actual Link drain. Every emitted item is a
 notice, so this IP arrival path needs no packet-completion premise. -/

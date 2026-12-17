@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB}
+variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
   {ip done : StackEffect.StackIp R MB}
 
 /-- What `call_time` makes of a clock of a call is a clock of that call. -/
@@ -41,64 +41,86 @@ theorem lower_progress_host
     rw [← Library.ok_inj run]
   · rw [← Library.ok_inj run]
 
-theorem IpOwedKept.address6 {now : U64} (time : clocks now) {report : fictionet_interface_packets.AddressReport}
-    (run : Ip.address6 (ipMem R MB) ip now report = ok done) : IpOwedKept clocks ip.host done.host := by
-  have applied {six : Configured6} {changed : Bool}
+/-- A report that changes nothing writes the record as it was. -/
+theorem IpOwedKept.unreported {six : Configured6} (ends : { ip.host with six := six } = call.after.host) :
+    IpOwedKept call ip.host { ip.host with six := six } :=
+  (IpOwedQuiet.returned (host := ip.host) ends rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).kept
+
+theorem IpOwedKept.address6 {now : U64}
+    (asked : fictionet_core.layer.call_time call.now = ok now) (mine : ip = call.before)
+    {report : fictionet_interface_packets.AddressReport} {said : _} (op : call.op = .arrive (.Address report) said)
+    (ends : done.host = call.after.host)
+    (run : Ip.address6 (ipMem R MB) ip now report = ok done) : IpOwedKept call ip.host done.host := by
+  have starts : ReportStart call ip.host := .inl ⟨report, said, op, by rw [mine]⟩
+  have applied {six : Configured6} {changed : Bool} (wrote : changed = true → SixReported ip.host.six call.op six)
       (run : (if changed = true then
           Ip.apply6 (ipMem R MB) { ip with host := { ip.host with six := six } } now
-        else ok { ip with host := { ip.host with six := six } }) = ok done) : IpOwedKept clocks ip.host done.host := by
-    refine (IpOwedQuiet.six ip.host six).kept.trans ?_
-    rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
-    · exact .apply6 time run
-    · rw [← Library.ok_inj run]; exact .refl _ _
-  have deprecated {address : U128} {on : Bool}
-      (run : Ip.deprecate6 (ipMem R MB) ip now address on = ok done) : IpOwedKept clocks ip.host done.host := by
-    unfold Ip.deprecate6 at run
-    obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run
-    exact applied run
+        else ok { ip with host := { ip.host with six := six } }) = ok done) : IpOwedKept call ip.host done.host := by
+    rcases branch_inv run with ⟨is, run⟩ | ⟨_, run⟩
+    · exact .apply6 asked starts (wrote is) ends run
+    · cases Library.ok_inj run; exact .unreported ends
   unfold Ip.address6 at run
   cases report with
-  | Deprecated _ => exact deprecated run
-  | Preferred _ => exact deprecated run
-  | Assigned _ => obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run; exact applied run
-  | Duplicate _ _ => obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run; exact applied run
-  | Invalid _ => obtain ⟨⟨_, _, _, _, _, _, _, _⟩, _, run⟩ := Library.bind_ok_inv run; exact applied run
+  | Deprecated address =>
+    change Ip.deprecate6 (ipMem R MB) ip now address true = ok done at run
+    unfold Ip.deprecate6 at run
+    obtain ⟨⟨_, _, _, _, _, _, _, changed⟩, wrote, run⟩ := Library.bind_ok_inv run
+    exact applied (fun is => by rw [op]; exact .deprecated (by rw [wrote, is])) run
+  | Preferred address =>
+    change Ip.deprecate6 (ipMem R MB) ip now address false = ok done at run
+    unfold Ip.deprecate6 at run
+    obtain ⟨⟨_, _, _, _, _, _, _, changed⟩, wrote, run⟩ := Library.bind_ok_inv run
+    exact applied (fun is => by rw [op]; exact .preferred (by rw [wrote, is])) run
+  | Assigned _ =>
+    obtain ⟨⟨_, _, _, _, _, _, _, changed⟩, wrote, run⟩ := Library.bind_ok_inv run
+    exact applied (fun is => by rw [op]; exact .assigned (by rw [wrote, is])) run
+  | Duplicate _ _ =>
+    obtain ⟨⟨_, _, _, _, _, _, _, changed⟩, wrote, run⟩ := Library.bind_ok_inv run
+    exact applied (fun is => by rw [op]; exact .duplicate (by rw [wrote, is])) run
+  | Invalid _ =>
+    obtain ⟨⟨_, _, _, _, _, _, _, changed⟩, wrote, run⟩ := Library.bind_ok_inv run
+    exact applied (fun is => by rw [op]; exact .invalid (by rw [wrote, is])) run
 
-theorem IpOwedKept.router6 {now : U64} (time : clocks now) {router : U128}
-    (run : Ip.router6 (ipMem R MB) ip now router = ok done) : IpOwedKept clocks ip.host done.host := by
+theorem IpOwedKept.router6 {now : U64}
+    (asked : fictionet_core.layer.call_time call.now = ok now)
+    {parameters : fictionet_interface_packets.LinkParameters} {said : _}
+    (op : call.op = .arrive (.Parameters parameters) said) (starts : ReportStart call ip.host)
+    (ends : done.host = call.after.host)
+    (run : Ip.router6 (ipMem R MB) ip now parameters.router = ok done) : IpOwedKept call ip.host done.host := by
   unfold Ip.router6 at run
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
-  · exact (IpOwedQuiet.six ip.host { ip.host.six with router := router }).kept.trans
-      (.apply6 (ip := { ip with host := { ip.host with six := { ip.host.six with router := router } } }) time run)
+  rcases branch_inv run with ⟨new, run⟩ | ⟨_, run⟩
+  · exact .apply6 asked starts (six := { ip.host.six with router := parameters.router })
+      (by rw [op]; exact .router (by simpa using new)) ends run
   · rw [← Library.ok_inj run]; exact .refl _ _
 
-/-- Only the IPv6 size limits of the link are written. -/
-theorem IpOwedQuiet.limits6 (host : StackDifftest.StackHost R MB) (payload : U32 × U32) (mtu : U32) :
-    IpOwedQuiet clocks host { host with payload_max := payload, link_mtu6 := mtu } :=
-  .of_fields (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-
-theorem IpOwedKept.link_parameters {parameters : fictionet_interface_packets.LinkParameters}
-    (run : Host.link_parameters (ipMem R MB) host parameters = ok after) : IpOwedKept clocks host after := by
+/-- The link's parameters: only the IPv6 size limits are written. -/
+theorem IpOwedKept.link_parameters {parameters : fictionet_interface_packets.LinkParameters} {said : _}
+    (op : call.op = .arrive (.Parameters parameters) said)
+    (run : Host.link_parameters (ipMem R MB) call.before.host parameters = ok after) :
+    IpOwedKept call call.before.host after := by
+  have stage := IpOwedPause.parameters op run
   unfold Host.link_parameters at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
   · iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
     obtain rfl := Library.ok_inj run
-    exact (IpOwedQuiet.limits6 host _ _).kept
+    exact (IpOwedQuiet.of_fields stage (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl).kept
   · rw [← Library.ok_inj run]; exact .refl _ _
 
 theorem IpOwedKept.unreachable {hop : fictionet_core.addresses.Address} {resolution : U64}
-    (run : Ip.unreachable (ipMem R MB) ip hop resolution = ok done) : IpOwedKept clocks ip.host done.host := by
+    (op : ∃ notice answer, call.op = .arrive (.Unreachable notice) answer ∧ notice.next_hop = hop)
+    (run : Ip.unreachable (ipMem R MB) ip hop resolution = ok done) : IpOwedKept call ip.host done.host := by
   unfold Ip.unreachable at run
   obtain ⟨ring, dropped, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩ <;> rw [← Library.ok_inj run] <;> exact .drop_to dropped
+  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩ <;> rw [← Library.ok_inj run] <;> exact .drop_to op dropped
 
 /-- Every arrival keeps the book. Only an IPv6 packet asks anything of the slots. -/
 theorem IpCallKeeps.arrive_of {now : U64} {below : fictionet_interface_packets.ToIp (Slice U8)} {answer : _}
     (named : ∀ packet multicast, below = .Packet (.Ipv6 packet multicast) → ReasmNamed6 ip)
-    (run : (ipTakes R MB).arrive ip now below = ok (answer, done)) : IpCallKeeps now ip done := by
+    (run : (ipTakes R MB).arrive ip now below = ok (answer, done)) :
+    IpCallKeeps (.arrive below answer) now ip done := by
   have cut := IpCallClock.cut now ip.host.now
   replace run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       (ipMem R MB) ip now below = ok (answer, done) := run
@@ -110,16 +132,17 @@ theorem IpCallKeeps.arrive_of {now : U64} {below : fictionet_interface_packets.T
     refine congrArg ok (UScalar.eq_of_val_eq ?_)
     rw [← Library.ok_inj cutting, Machines.callNow_val, Machines.callNow_val]; omega
   unfold IpCallKeeps
+  have op : (⟨.arrive below answer, now, ip, done⟩ : IpCallAt R MB).op = .arrive below answer := rfl
   cases below with
   | Packet input =>
     cases input with
-    | Ipv4 packet link => exact .arrive4 cut time run
+    | Ipv4 packet link => exact .arrive4 cut cutting rfl op run
     | Failure _ => exact .lastIp run (.refl _ _)
     | Ipv6 packet multicast =>
       obtain ⟨host, moved, run⟩ := Library.bind_ok_inv run
-      obtain ⟨link, _, run⟩ := Library.bind_ok_inv run
+      obtain ⟨link, framed, run⟩ := Library.bind_ok_inv run
       have named := completedNamed6 (named packet multicast rfl) now packet host clock link
-      have step : IpOwedKept (IpCallClock now ip.host.now) ip.host host ∧ IpFresh6 host clock := by
+      have step : IpOwedKept ⟨.arrive (.Packet (.Ipv6 packet multicast)) answer, now, ip, done⟩ ip.host host ∧ IpFresh6 host clock := by
         rcases branch_inv moved with ⟨_, moved⟩ | ⟨none, moved⟩
         · refine ⟨(IpOwedQuiet.set_now cut time moved).kept, again, .inr ?_⟩
           unfold Host.set_now at moved
@@ -130,27 +153,35 @@ theorem IpCallKeeps.arrive_of {now : U64} {below : fictionet_interface_packets.T
         · rw [← Library.ok_inj moved]
           exact ⟨.refl _ _, again, .inl (UScalar.eq_of_val_eq (by simpa using none))⟩
       exact step.1.trans (.arrive6 (ip := { ip with host := host }) cut time step.2
+        (by exact ⟨cutting, host, moved, rfl⟩) op framed
         (fun header at_ middle slot parse tail completes =>
           named header at_ middle slot cutting moved parse tail completes) run)
   | Address report =>
     obtain ⟨_, reported, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, progressed, run⟩ := Library.bind_ok_inv run
-    exact .lastIp run (by rw [lower_progress_host progressed]; exact .address6 time reported)
+    have last := lower_progress_host progressed
+    cases (Library.ok_pair_inj run).1
+    cases (Library.ok_pair_inj run).2
+    rw [last]; exact .address6 cutting rfl op last.symm reported
   | Unreachable notice =>
     obtain ⟨_, dropped, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, progressed, run⟩ := Library.bind_ok_inv run
-    exact .lastIp run (by rw [lower_progress_host progressed]; exact .unreachable dropped)
+    exact .lastIp run (by rw [lower_progress_host progressed]; exact .unreachable ⟨notice, answer, op, rfl⟩ dropped)
   | Parameters parameters =>
     obtain ⟨host, set, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, routed, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, progressed, run⟩ := Library.bind_ok_inv run
-    refine .lastIp run ?_
-    rw [lower_progress_host progressed]
-    exact (IpOwedKept.link_parameters set).trans (.router6 (ip := { ip with host := host }) time routed)
+    have last := lower_progress_host progressed
+    cases (Library.ok_pair_inj run).1
+    cases (Library.ok_pair_inj run).2
+    rw [last]
+    exact (IpOwedKept.link_parameters op set).trans (.router6 (ip := { ip with host := host }) cutting op
+      (.inr ⟨parameters, _, op, set⟩) last.symm routed)
 
 /-- Every arrival keeps the book, on slots that kept first fragments of their own keys. -/
 theorem IpCallKeeps.arrive {now : U64} {below : fictionet_interface_packets.ToIp (Slice U8)} {answer : _} (named : ReasmNamed6 ip)
-    (run : (ipTakes R MB).arrive ip now below = ok (answer, done)) : IpCallKeeps now ip done :=
+    (run : (ipTakes R MB).arrive ip now below = ok (answer, done)) :
+    IpCallKeeps (.arrive below answer) now ip done :=
   .arrive_of (fun _ _ _ => named) run
 
 #print axioms IpCallKeeps.arrive

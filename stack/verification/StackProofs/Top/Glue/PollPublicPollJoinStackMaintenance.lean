@@ -66,7 +66,7 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
     {none_ : NoTransports}
     (run : Stack.poll_maintenance_now NoTransports.Insts.Fictionet_stackUpper before.ifaceState.stack () =
       ok (changed, after, none_)) :
-    PublicQuietStep p PublicSentStill before (before.withStack after) := by
+    PublicQuietStep p PublicNoneSent before (before.withStack after) := by
   intro m at_
   have routes := stack_poll_maintenance_now_keeps_installed_routes _ run
   unfold Stack.poll_maintenance_now at run
@@ -148,7 +148,7 @@ theorem public_maintenance_pull_ran {p : PublicProfile} {before : p.State} {chan
       medium.trans at_.lower.medium, marked, at_.lower.deviceMtu, maxTime,
       timeRead, at_.lower.installed.of_same routes, owed⟩
   exact .lower_alone goesOn at_ lower' events.alone frames (syncLimit.trans pullLimit)
-    (by unfold PublicSentStill; exact (ipOwedOutputs_append _ _).trans (by rw [silent, List.append_nil]))
+    ⟨(ipOwedOutputs_append _ _).trans (by rw [silent, List.append_nil]), events.alone.units rfl⟩
 
 #print axioms MaintenanceIpEvents.alone
 #print axioms public_maintenance_pull_ran

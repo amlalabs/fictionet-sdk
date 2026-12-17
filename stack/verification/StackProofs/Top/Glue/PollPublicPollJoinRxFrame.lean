@@ -61,10 +61,10 @@ private theorem deliver_frame_keeps_config_gen {R MB : Usize} {U : Type} (above 
       cases Library.ok_inj finish; rfl
 
 /-- The joined layers where nothing has passed: each layer at its history. -/
-private theorem PublicJoinedSince.at_rest {m : PublicModel p} {clock : StackDriven.IpState p.R p.MB → Prop}
+private theorem PublicJoinedSince.at_rest {m : PublicModel p} {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop}
     {state : p.State} {control : Control}
     (link : ∃ es, m.base.link.Rel₁ (unlimitedStack state.ifaceState.stack).link (m.linkLog ++ es) m.linkEvents)
-    (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip)
+    (ip : PublicIpKept m state.ifaceState.stack.ip m.ipLog m.ipEvents) (ready : clock state.ifaceState.stack.ip [])
     (pair : PairInv ipUpRouted
       (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)
@@ -126,8 +126,8 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
 theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFrameLaw p := by
   intro before now frame lent released stack set _ run _ m at_ synced
   obtain ⟨cap, callNow_, callTime_⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
-  have ceiling : PublicAtMost p before.ifaceState.stack.last_now before.ifaceState.stack.ip := by
-    unfold PublicAtMost; rw [callTime_]; exact at_.lower.ready.ipClock
+  have ceiling : PublicAtMost p before.ifaceState.stack.last_now before.ifaceState.stack.ip [] := by
+    refine ⟨?_, .nil⟩; rw [callTime_]; exact at_.lower.ready.ipClock
   let after : p.State := ⟨{ before.ifaceState with stack }, released, set⟩
   rcases deliver_frame_limit run with ⟨fits, limit, free⟩ | ⟨long, over⟩
   · obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now)
@@ -148,7 +148,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (device := fun events => events = [.received frame]) at_ reached (at_.deliver_frame_facts run limit kept)
       (by simp [PublicObservation.ofDevice]) rfl frames.symm (by simp) (.inr quiet)
       (by simpa [PublicObservation.framesRead] using fits) (by simp [PublicObservation.framesOverLimit])).weaken
-        (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
+        (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
   · have rested : PublicJoinedSince m (PublicAtMost p before.ifaceState.stack.last_now) (publicView after initControl) [] := by
       obtain ⟨link, from_, rel, ipRel⟩ : ∃ link, PublicLinkFrom m before link ∧
           m.base.link.Rel₁ link m.linkLog m.linkEvents ∧
@@ -164,9 +164,9 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       obtain rfl := Library.ok_inj (heard.symm.trans
         (pair_unblocked_socket_eq p.tcp p.udp before.ifaceState.stack.turn initControl.holder over.told).1)
       refine PublicJoinedSince.at_rest (over.linkWent at_.lower.medium from_ rel) ⟨ipNext, rfl⟩ ?_ ?_
-      · unfold PublicAtMost
+      · refine ⟨?_, .nil⟩
         change stack.ip.host.now.val ≤ _
-        rw [ip_unblocked_keeps_now over.ip]; exact ceiling
+        rw [ip_unblocked_keeps_now over.ip]; exact ceiling.1
       · have turn := (deliver_frame_keeps_fields (socketUpper p.tcp p.udp) run).2.1
         change PairInv _ _ _ (⟨set.tcp.host, _, set.udp.udp, _, stack.turn, _⟩ : TransportPair _ _ _ _ _ _ _ _ _ _) _
         rw [turn]; exact pair
@@ -181,7 +181,7 @@ theorem public_frame_law (p : PublicProfile) (spec : PublicIpSpec p) : PublicFra
       (device := fun events => events = [.received frame]) at_ rested (at_.deliver_frame_facts run limit kept)
       (by simp [PublicObservation.ofDevice]) rfl rfl (by simp) (.inl rfl)
       (by simp [PublicObservation.framesRead]) (by simpa [PublicObservation.framesOverLimit] using long)).weaken
-        (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
+        (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
 
 #print axioms public_frame_law
 

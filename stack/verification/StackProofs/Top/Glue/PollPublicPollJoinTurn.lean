@@ -24,7 +24,7 @@ variable {p : PublicProfile} {m : PublicModel p} {before after : p.State} {turn 
 /-- What a transport step leaves of the interface and the socket tables. -/
 theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
     (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
-    {clock : StackDriven.IpState p.R p.MB → Prop} {control : Control} {H}
+    {clock : StackDriven.IpState p.R p.MB → List PollIpEv → Prop} {control : Control} {H}
     (joined : PublicJoinedSince m clock (publicView after control) H) :
     PublicStepFrame before after m ∧ after.ifaceState.stack.last_now = before.ifaceState.stack.last_now := by
   obtain ⟨_, _, ⟨_, ⟨_, _, ⟨_, link⟩, ⟨⟨_, ip⟩, _⟩, _⟩, _⟩, ⟨_, _, ⟨_, tcp⟩, _⟩, _⟩ := joined
@@ -70,42 +70,6 @@ theorem PublicPollAt.turn_frame (spec : PublicIpSpec p)
            timeRead := by rw [sameNow, sameClock]; exact at_.lower.timeRead
            installed := at_.lower.installed.of_same routes }, sameClock⟩
 
-/-- One step of either transport. -/
-theorem public_transport_step (spec : PublicIpSpec p) (udpLaws : PublicUdpLawfulSince p)
-    (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
-    (step : PublicTurnStep turn isIp p.driver now before after went) : PublicTransportStep p now before after := by
-  intro m at_ synced ready
-  obtain ⟨control, H, writes, joined, trace, frames, took, bypass⟩ :=
-    at_.turn_wrote spec udpLaws m.base.linkMtu medium step synced ready
-  obtain ⟨frame, sameClock⟩ := at_.turn_frame spec step joined
-  have fresh : IpLast6FreshAtPollClock after.ifaceState.stack := by
-    obtain ⟨_, _, ⟨_, ⟨_, _, _, ⟨_, clock⟩, _⟩, _⟩, _⟩ := joined
-    exact ⟨fun live => by rw [sameClock]; exact clock.settled live, clock.fresh⟩
-  have ran := PublicJoinedSince.ran at_ joined frame (shown := writes.map .transmitted)
-    (device := PublicDeviceSent p now before after)
-    (by intro o here; obtain ⟨_, _, rfl⟩ := List.mem_map.mp here; trivial)
-    ⟨writes, trace, by simp [PublicObservation.device, List.filterMap_map]⟩
-    (by rw [frames]; simp [PublicObservation.deviceLinkFrames, List.filterMap_map])
-    (by
-      intro op here
-      obtain ⟨write, there, same⟩ := List.mem_map.mp here
-      cases PublicObservation.transmitted.inj same
-      exact at_.lower.medium.symm.trans (bypass op there))
-    (.inl (by rw [took]; rfl))
-    (by intro taken here; simp [PublicObservation.framesRead, List.filterMap_map] at here)
-    (by intro taken here; simp [PublicObservation.framesOverLimit, List.filterMap_map] at here)
-  exact ran.weaken (fun _ h => h) fun _ _ _ h => ⟨⟨h.1, fresh, h.2.2⟩, h.2.1⟩
-
-theorem public_tcp_step_law (spec : PublicIpSpec p) (udpLaws : PublicUdpLawfulSince p) :
-    PublicTcpStepLaw p :=
-  fun medium step => public_transport_step (turn := .First) spec udpLaws medium step
-
-theorem public_udp_step_law (spec : PublicIpSpec p) (udpLaws : PublicUdpLawfulSince p) :
-    PublicUdpStepLaw p :=
-  fun medium step => public_transport_step (turn := .Second) spec udpLaws medium step
-
 #print axioms PublicPollAt.turn_frame
-#print axioms public_tcp_step_law
-#print axioms public_udp_step_law
 
 end StackGlue.Poll

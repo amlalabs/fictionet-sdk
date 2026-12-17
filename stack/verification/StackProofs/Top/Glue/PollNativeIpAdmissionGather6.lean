@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeIpCompletes
 import StackProofs.Top.Glue.PollNativeIpAdmissionArrive6
 
 /-! An IPv6 fragment arrives, and any IPv6 packet: the book of owed messages goes on. -/
@@ -11,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB}
+variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
   {ip done : StackEffect.StackIp R MB}
 
 /-- The end of a reassembly leaves the addresses to send from, when the clock is fresh. -/
@@ -99,63 +100,6 @@ theorem expire_key_unrouted6 {now : U64} {key : reasm.Key} (none : (ipAdmissionV
     · exact wrote (made_v6_timed_out ipMem_laws clocked told)
   · rw [← Library.ok_inj told]; exact ⟨same.trans_clock clock, none⟩
 
-/-- The stack's reassembly memory. -/
-abbrev StackReasm (R MB : Usize) :=
-  reasm.Reassembly (fictionet_stack.IpArena R MB) (Std.Array Cidr4 4#usize) (Std.Array Cidr6 4#usize)
-    (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize) (Std.Array reasm.Slot 4#usize)
-    (Std.Array U8 R) (Std.Array icmp.Message 4#usize) (Std.Array U8 MB) (Std.Array PathMtu4 61#usize)
-    (Std.Array Pmtu6 61#usize)
-
-/-- What `v6::gather` does with the headers of a first fragment: the slot keeps them, once. -/
-def keepHeaders6 (gathered : StackReasm R MB) (slot start at_ : Usize) (packet data : Slice U8)
-    (link : fictionet_interface_packets.LinkCast) (fragment : fictionet_proto_ip.ipv6.Fragment)
-    (header : fictionet_proto_ip.ipv6.Packet) : Result (StackReasm R MB) := do
-  if start = 0#usize then
-    let slots ← (ipMem R MB).coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref gathered.slots
-    let found ← Slice.index_usize slots slot
-    if found.head = 0#usize then
-      let headers ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) packet
-        { «end» := at_ }
-      let kept ← reasm.Reassembly.keep_headers (ipMem R MB) gathered slot headers
-      let (slots, back) ← (ipMem R MB).coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut kept.slots
-      let (old, put) ← Slice.index_mut_usize slots slot
-      let (quote, unquote) ← lift (Array.to_slice_mut old.zero_quote)
-      let after ← at_ + 8#usize
-      let octets ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) packet
-        { start := at_, «end» := after }
-      let copied ← core.slice.Slice.copy_from_slice core.marker.CopyU8 quote octets
-      ok { kept with slots := back (put { old with
-        zero := Slice.len data, cast := link, next := fragment.next_header, field := header.field,
-        zero_quote := unquote copied }) }
-    else ok gathered
-  else ok gathered
-
-/-- The fragment `packet` completes a datagram, and `middle` is the IP layer that
-`v6::reassembled` is then called with, for `slot`: every value is the one the code computed. -/
-structure Completes6 (ip middle : StackEffect.StackIp R MB) (now : U64)
-    (link : fictionet_interface_packets.LinkCast) (packet : Slice U8)
-    (header : fictionet_proto_ip.ipv6.Packet) (at_ slot : Usize) : Prop where
-  path : ∃ (fragment : fictionet_proto_ip.ipv6.Fragment) (expired : StackEffect.StackIp R MB)
-      (opened placed ended marked kept : StackReasm R MB) (clock : U64) (start stop after : Usize) (data : Slice U8)
-      (code : U8),
-    fictionet_proto_ip.ipv6.fragment_at packet at_ = ok (some fragment) ∧
-    UScalar.cast .Usize fragment.offset * 8#usize = ok start ∧ at_ + 8#usize = ok after ∧
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) packet
-      { start := after, «end» := header.end } = ok data ∧
-    (0 < data.length ∧ at_.val ≤ 128 ∧ start.val + data.length ≤ ip.reasm.data_max.val) ∧ start + Slice.len data = ok stop ∧
-    (if now > ip.host.now then ok now else ok ip.host.now) = ok clock ∧
-    (let key : reasm.Key := ⟨header.source, header.destination, fragment.identification, .V6, 0#u8⟩
-     Ip.expire_key (ipMem R MB) ip key clock = ok expired ∧
-     v4.slot_for (ipMem R MB) expired.reasm key clock v6.REASSEMBLY_MS = ok (slot, opened)) ∧
-    slot ≠ opened.count ∧
-    reasm.Reassembly.place (ipMem R MB) opened slot start data .Refused = ok (.In, placed) ∧
-    reasm.Reassembly.ends (ipMem R MB) placed slot stop fragment.more = ok (true, ended) ∧
-    fictionet_proto_ip.ipv6.ecn packet = ok code ∧
-    reasm.Reassembly.mark_ecn (ipMem R MB) ended slot code = ok (true, marked) ∧
-    keepHeaders6 marked slot start at_ packet data link fragment header = ok kept ∧
-    reasm.Reassembly.complete (ipMem R MB) kept slot = ok true ∧
-    middle = { expired with host := { expired.host with now := clock }, reasm := kept }
-
 /-- What `v6::gather` checks of a fragment before it opens a slot. -/
 theorem fragment_fits6 {data : Slice U8} {empty : Bool} {at_ start most room : Usize}
     (emptying : core.slice.Slice.is_empty data = ok empty) (some : ¬ empty = true) (short : ¬ at_ > reasm.HEAD)
@@ -176,15 +120,19 @@ theorem fragment_fits6 {data : Slice U8} {empty : Bool} {at_ start most room : U
 
 /-- `v6::gather`. `whole` says that a datagram this fragment completes goes where the
 fragment goes. -/
-theorem IpOwedKept.gather6 (cut : IpClocksCut clocks) {now : U64} (time : clocks now) (fresh : IpFresh6 ip.host now)
+theorem IpOwedKept.gather6 (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now) (fresh : IpFresh6 ip.host now)
+    (entered : Entered6 call now ip) {group : Bool} {said : _}
     {link : fictionet_interface_packets.LinkCast} {packet : Slice U8} {header : fictionet_proto_ip.ipv6.Packet}
-    {at_ : Usize}
+    {at_ : Usize} (op : call.op = .arrive (.Packet (.Ipv6 packet group)) said) (framed : cast6 group = ok link)
+    (parse : fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes packet = ok (.Ok header))
+    (tail : header.tail = .Fragment at_)
     (own : v6.multicast header.destination = ok false →
       (ipAdmissionView ip.host).sends6 header.destination = true)
     (whole : ∀ middle slot, Completes6 ip middle now link packet header at_ slot →
       WholeNamed6 middle slot header.destination)
     {answer : _} (run : v6.gather (ipMem R MB) ip now link packet header at_ = ok (answer, done)) :
-    IpOwedKept clocks ip.host done.host := by
+    IpOwedKept call ip.host done.host := by
   refine .timed fun here => .withReads fun reads => ?_
   unfold v6.gather at run
   obtain ⟨found, finding, run⟩ := Library.bind_ok_inv run
@@ -208,7 +156,7 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
   · exact .lastIp run (.refl _ _)
   have fits := fragment_fits6 emptying some short small rooming inside
   obtain ⟨clock, choice, run⟩ := Library.bind_ok_inv run
-  have first : clocks clock := by
+  have first : call.clock clock := by
     rcases branch_inv choice with ⟨_, same⟩ | ⟨_, same⟩ <;> rw [← Library.ok_inj same]
     · exact time
     · exact here
@@ -221,11 +169,12 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
       · rw [same]; exact fresh
   obtain ⟨stop, stopping, run⟩ := Library.bind_ok_inv run
   obtain ⟨expired, expiring, run⟩ := Library.bind_ok_inv run
-  refine (IpOwedKept.expire_key cut first expiring).trans ?_
+  refine (IpOwedKept.expire_key cut first (by obtain ⟨_, _, _, rfl⟩ := entered; rfl)
+    (.inr ⟨packet, group, said, header, at_, fragment, op, parse, finding, rfl⟩) expiring).trans ?_
   obtain ⟨⟨slot, opened⟩, opening, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨some, run⟩
   · exact .lastIp run (.refl _ _)
-  have moved := (IpOwedQuiet.clock (clocks := clocks) expired.host first).kept
+  have moved := (IpOwedQuiet.clock (call := call) expired.host first).kept
   obtain ⟨⟨fits, placed⟩, placing, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, overlaps, run⟩ := Library.bind_ok_inv run
   cases fits with
@@ -262,14 +211,17 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
         else
           ok (fictionet_core.layer.Arrival.Done,
             { expired with host := { expired.host with now := clock }, reasm := kept })) =
-          ok (answer, done)) : IpOwedKept clocks expired.host done.host := by
+          ok (answer, done)) : IpOwedKept call expired.host done.host := by
     obtain ⟨completes, completing, run⟩ := Library.bind_ok_inv run
     cases completes with
     | false => exact .lastIp run moved
     | true =>
-    refine moved.trans (.reassembled6 (whole _ slot ⟨fragment, expired, opened, placed, ended, marked, kept, clock,
-      start, stop, after, data, code, finding, starting, aftering, slicing, fits, stopping, choice, ⟨expiring, opening⟩,
-      some, placing, ending, coding, marking, keeping, completing, rfl⟩) ?_ run)
+    have path : Completes6 ip { expired with host := { expired.host with now := clock }, reasm := kept } now link packet
+        header at_ slot := ⟨fragment, expired, opened, placed, ended, marked, kept, clock, start, stop, after, data, code,
+      finding, starting, aftering, slicing, fits, stopping, choice, ⟨expiring, opening⟩, some, placing, ending, coding,
+      marking, keeping, completing, rfl⟩
+    refine moved.trans (.reassembled6 (now := clock) (fun cast unit unit6 => ⟨packet, group, said, now, ip, link, header, at_, _, slot,
+      op, entered, framed, parse, tail, path, unit6, rfl⟩) (whole _ slot path) ?_ run)
     intro unicast
     have still : SendsStill6 ip.host { expired.host with now := clock } := by
       rcases freshClock with freshClock | none
@@ -304,14 +256,16 @@ theorem IpOwedKept.gather6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
   rw [aftering, bind_ok, copying, bind_ok, copied_, bind_ok]
 
 /-- `v6::arrive`, for any octets, on a host whose clock is fresh. -/
-theorem IpOwedKept.arrive6 (cut : IpClocksCut clocks) {now : U64} (time : clocks now) (fresh : IpFresh6 ip.host now)
+theorem IpOwedKept.arrive6 (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now) (fresh : IpFresh6 ip.host now)
+    (entered : Entered6 call now ip) {group : Bool} {said : _}
     {link : fictionet_interface_packets.LinkCast} {packet : Slice U8}
+    (op : call.op = .arrive (.Packet (.Ipv6 packet group)) said) (framed : cast6 group = ok link)
     (whole : ∀ header at_ middle slot,
       fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
         packet = ok (.Ok header) → header.tail = .Fragment at_ →
       Completes6 ip middle now link packet header at_ slot → WholeNamed6 middle slot header.destination)
     {answer : _} (run : v6.arrive (ipMem R MB) ip now link packet = ok (answer, done)) :
-    IpOwedKept clocks ip.host done.host := by
+    IpOwedKept call ip.host done.host := by
   refine .withReads fun reads => ?_
   unfold v6.arrive at run
   obtain ⟨decoded, parse, run⟩ := Library.bind_ok_inv run
@@ -351,25 +305,25 @@ theorem IpOwedKept.arrive6 (cut : IpClocksCut clocks) {now : U64} (time : clocks
       cases Library.ok_inj (parse.symm.trans parsed)
       exact own unicast
     split at run
-    case h_4 at_ tail => exact .gather6 cut time fresh own (fun middle slot => whole header at_ middle slot parse tail) run
+    case h_4 at_ tail => exact .gather6 cut time fresh entered op framed parse tail own (fun middle slot => whole header at_ middle slot parse tail) run
     all_goals
       obtain ⟨⟨_, other⟩, delivered, run⟩ := Library.bind_ok_inv run
-      exact .lastIp run (.deliver6 cut time fresh echo delivered)
+      exact .lastIp run (.deliver6 cut time fresh op echo delivered)
   | Err refusal =>
-    obtain ⟨problem, _, run⟩ := Library.bind_ok_inv last
+    obtain ⟨problem, posing, run⟩ := Library.bind_ok_inv last
     cases problem with
     | none => exact .lastIp run (.refl _ _)
     | some problem =>
     rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
     · obtain ⟨settled, settling, run⟩ := Library.bind_ok_inv run
-      refine (IpOwedKept.settle cut time settling).trans ?_
+      refine (IpOwedKept.settle (.inr (.inl ⟨packet, group, said, op⟩)) cut time settling).trans ?_
       rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
       · exact .lastIp run (.refl _ _)
       obtain ⟨⟨_, _⟩, ticked, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
-      exact (IpOwedQuiet.tick cut time ticked).kept.trans (.lastIp run (.parameter6 told))
+      exact (IpOwedQuiet.tick cut time ticked).kept.trans (.lastIp run (.parameter6 ⟨.inl ⟨group, said, op, framed⟩, refusal, parse, posing⟩ told))
     · obtain ⟨⟨_, _⟩, ticked, run⟩ := Library.bind_ok_inv run
       obtain ⟨_, told, run⟩ := Library.bind_ok_inv run
-      exact (IpOwedQuiet.tick cut time ticked).kept.trans (.lastIp run (.parameter6 told))
+      exact (IpOwedQuiet.tick cut time ticked).kept.trans (.lastIp run (.parameter6 ⟨.inl ⟨group, said, op, framed⟩, refusal, parse, posing⟩ told))
 
 end StackGlue.Poll

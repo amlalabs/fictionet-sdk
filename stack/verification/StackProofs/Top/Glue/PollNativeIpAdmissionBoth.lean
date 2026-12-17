@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB}
+variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
 
 /-- A check leaves decisions that hold, and the message's family. -/
 theorem IpOwedEntry.recheck_decided {view : IpAdmissionView} {family : reasm.Version} {clock : U64}
@@ -99,8 +99,9 @@ theorem IpOwedBook.At.rechecked_both {book : IpOwedBook} (here : book.At host) {
 
 /-- Two checks one after the other, IPv4 at `changed4` and IPv6 at `changed6`, and then a step
 that writes nothing a message is checked against. -/
-theorem IpOwedKept.both {now : U64} (time : clocks now)
-    {changed4 middle changed6 last : StackDifftest.StackHost R MB}
+theorem IpOwedKept.both {now : U64} {changed4 middle changed6 last : StackDifftest.StackHost R MB}
+    (stage4 : IpOwedRecheck call .V4 host changed4 middle now) (stage6 : IpOwedRecheck call .V6 middle changed6 last now)
+    (ends : after = call.after.host)
     (ring4 : changed4.icmp = host.icmp) (clock4 : changed4.now = host.now)
     (check4 : changed4.v4_len.val ≤ 4 ∧ changed4.v6_len.val ≤ 4)
     (run4 : Host.revalidate_owed (ipMem R MB) changed4 now .V4 = ok middle)
@@ -111,7 +112,7 @@ theorem IpOwedKept.both {now : U64} (time : clocks now)
     (settings4 : (ipAdmissionView changed4).SameSettings .V4 (ipAdmissionView after))
     (view6 : ipAdmissionView changed6 = ipAdmissionView after)
     (ring : after.icmp = last.icmp) (fits : after.v4_len.val ≤ 4 ∧ after.v6_len.val ≤ 4) :
-    IpOwedKept clocks host after := by
+    IpOwedKept call host after := by
   intro book here now_
   have frame4 := revalidate_ring_only run4
   have viewMiddle : ipAdmissionView middle = ipAdmissionView changed4 := by rw [frame4]; rfl
@@ -121,7 +122,7 @@ theorem IpOwedKept.both {now : U64} (time : clocks now)
   cases Library.ok_inj (ran4.symm.trans run4)
   rw [IpAdmissionView.survivors_frames, List.map_map] at owes4
   have now4 : middle.now = host.now := (congrArg IpAdmissionView.stored viewMiddle).trans clock4
-  have first : IpOwedStep clocks host book middle _ := .rechecked .V4 time ring4 (.inl run4)
+  have first : IpOwedStep call host book middle _ := .rechecked stage4
   -- The ring after the IPv4 check is that of the book after it.
   have owed : Owes (ipMem R MB) changed6.icmp ((book.recheck (ipAdmissionView middle) .V4
       (core.cmp.impls.OrdU64.max now middle.now)).pending.map (·.frame)) := by
@@ -161,16 +162,16 @@ theorem IpOwedKept.both {now : U64} (time : clocks now)
       rw [none]; exact owed
   obtain ⟨count6, viewLast, owes⟩ := done
   have second := IpOwedStep.rechecked (book := book.recheck (ipAdmissionView middle) .V4
-    (core.cmp.impls.OrdU64.max now middle.now)) (clocks := clocks) .V6 time ring6 run6
+    (core.cmp.impls.OrdU64.max now middle.now)) (call := call) stage6
   have view : ipAdmissionView last = ipAdmissionView after := viewLast.trans view6
-  have third : IpOwedStep clocks last ((book.recheck (ipAdmissionView middle) .V4
+  have third : IpOwedStep call last ((book.recheck (ipAdmissionView middle) .V4
       (core.cmp.impls.OrdU64.max now middle.now)).recheck (ipAdmissionView last) .V6
       (core.cmp.impls.OrdU64.max now last.now)) after _ :=
-    .quiet (fun family => by rw [view]; exact .refl family _) (.inl (congrArg IpAdmissionView.stored view).symm)
+    .quiet (ends ▸ .returned last) (fun family => by rw [view]; exact .refl family _) (.inl (congrArg IpAdmissionView.stored view).symm)
       (.inl (congrArg IpAdmissionView.redirect4 view).symm)
   have clock : after.now = host.now :=
     (congrArg IpAdmissionView.stored (view.symm.trans viewLast)).trans clock6
-  refine ⟨_, .step first (.step second (.one third)), here.rechecked_both ?_ ?_ fits.1 fits.2
+  refine ⟨_, .step first (by rw [← ring6]; exact owed) (.step second owes (.one third (by rw [ring]; exact owes))), here.rechecked_both ?_ ?_ fits.1 fits.2
     (by rw [ring]; exact count6) (by rw [ring]; exact owes), by rw [clock]; exact now_, ?_⟩
   · rw [viewMiddle]; exact settings4
   · rw [view]; exact .refl _ _
@@ -190,7 +191,8 @@ theorem NativeStackConfigureStages.settings4 {before out : Stack R MB} {v4 : Arr
 
 /-- `set_any_ip`, on or off, also to the value it had. -/
 theorem IpCallKeeps.set_any_ip {before out : Stack R MB} {anyIp : Bool}
-    (run : Stack.set_any_ip before anyIp = ok out) : IpCallKeeps before.last_now before.ip out.ip := by
+    (run : Stack.set_any_ip before anyIp = ok out) :
+    IpCallKeeps (.setAnyIp anyIp) before.last_now before.ip out.ip := by
   unfold Stack.set_any_ip at run
   obtain ⟨middle, run4, run⟩ := Library.bind_ok_inv run
   obtain ⟨last, run6, run⟩ := Library.bind_ok_inv run
@@ -210,7 +212,8 @@ theorem IpCallKeeps.set_any_ip {before out : Stack R MB} {anyIp : Bool}
   have viewLast : ipAdmissionView last = ipAdmissionView middle := by rw [frame6]; rfl
   have lenMiddle : middle.v4_len.val ≤ 4 ∧ middle.v6_len.val ≤ 4 := by rw [frame4]; exact ⟨fits4, fits6⟩
   have lenLast : last.v4_len.val ≤ 4 ∧ last.v6_len.val ≤ 4 := by rw [frame6]; exact lenMiddle
-  refine .both (changed4 := changed) (changed6 := middle) (last := last) (.inl rfl) rfl rfl ⟨fits4, fits6⟩ run4
+  refine .both (changed4 := changed) (changed6 := middle) (last := last) (.anyIp4 rfl run4) (.anyIp6 rfl run4 run6)
+    kept.symm rfl rfl ⟨fits4, fits6⟩ run4
     rfl (by rw [frame4]) lenMiddle (.inl run6) ?_ viewLast.symm rfl lenLast
   rw [viewLast, viewMiddle]
   exact .refl _ _
@@ -219,16 +222,16 @@ theorem IpCallKeeps.set_any_ip {before out : Stack R MB} {anyIp : Bool}
 theorem IpCallKeeps.configure {before out : Stack R MB} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : Routing} {accepted : Bool}
     (run : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, out)) :
-    IpCallKeeps before.last_now before.ip out.ip := by
+    IpCallKeeps (.configure v4 n4 v6 n6 routing accepted) before.last_now before.ip out.ip := by
   cases accepted with
   | false => rw [stack_configure_false_eq run]; exact .refl _ _
   | true =>
   obtain ⟨stages⟩ := Stack_configure_native_stages run
-  obtain ⟨routed6, there⟩ := native_configure6_recheck stages.configure6
+  obtain ⟨six, there⟩ := native_configure6_recheck_stages stages.configure6
   obtain ⟨fits4, len6, clock4⟩ := stages.recheck4_host
   have frame4 := revalidate_ring_only stages.recheckV4
   have same := stages.returned_layers.2.1
-  have view6 : ipAdmissionView routed6 = ipAdmissionView out.ip.host := by rw [same]; exact there.reading
+  have view6 : ipAdmissionView six.routed = ipAdmissionView out.ip.host := by rw [same]; exact there.reading
   have clockMiddle : stages.recheckedV4.now = before.ip.host.now := by rw [frame4]; exact clock4
   have lenMiddle : stages.recheckedV4.v4_len.val ≤ 4 := by rw [frame4]; exact fits4
   have fitsOut : out.ip.host.v4_len.val ≤ 4 ∧ out.ip.host.v6_len.val ≤ 4 := by
@@ -237,14 +240,14 @@ theorem IpCallKeeps.configure {before out : Stack R MB} {v4 : Array Cidr4 8#usiz
   unfold IpCallKeeps
   refine .withReads fun reads => ?_
   obtain ⟨_, _, fits6⟩ := ipAdmissionView_of_reads reads
-  have step (last : StackDifftest.StackHost R MB) (run6 : Host.revalidate_owed (ipMem R MB) routed6 before.last_now .V6
-      = ok last ∨ (routed6.icmp.len = 0#usize ∧ last = routed6)) (ring : out.ip.host.icmp = last.icmp) :
-      IpOwedKept (IpCallClock before.last_now before.ip.host.now) before.ip.host out.ip.host :=
-    .both (.inl rfl) stages.keeps_owed_before_recheck clock4 ⟨fits4, by rw [len6]; exact fits6⟩ stages.recheckV4
+  have step (last : StackDifftest.StackHost R MB) (run6 : Host.revalidate_owed (ipMem R MB) six.routed before.last_now .V6
+      = ok last ∨ (six.routed.icmp.len = 0#usize ∧ last = six.routed)) (ring : out.ip.host.icmp = last.icmp) :
+      IpOwedKept ⟨.configure v4 n4 v6 n6 routing true, before.last_now, before.ip, out.ip⟩ before.ip.host out.ip.host :=
+    .both (.configure4 rfl rfl rfl rfl stages) (.configure6 rfl rfl rfl rfl stages six run6) rfl stages.keeps_owed_before_recheck clock4 ⟨fits4, by rw [len6]; exact fits6⟩ stages.recheckV4
       there.ring (there.clock.trans clockMiddle) ⟨by rw [there.count4]; exact lenMiddle, there.fits⟩ run6
       stages.settings4 view6 ring fitsOut
   rcases there.ran with ⟨empty, ring⟩ | ⟨_, rechecked, recheck, ring⟩
-  · exact step routed6 (.inr ⟨by rw [there.ring]; exact empty, rfl⟩) (by rw [same]; exact ring)
+  · exact step six.routed (.inr ⟨by rw [there.ring]; exact empty, rfl⟩) (by rw [same]; exact ring)
   · exact step rechecked (.inl recheck) (by rw [same]; exact ring)
 
 end StackGlue.Poll

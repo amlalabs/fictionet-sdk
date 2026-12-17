@@ -60,12 +60,13 @@ theorem PublicOwedAt.configured {before out : Stack p.R p.MB} {l more : List IpN
     {v4 : Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize} {v6 : Array fictionet_layer_ip.Cidr6 8#usize}
     {n6 : Usize} {routing : Routing} {accepted : Bool}
     (ran : Stack.configure before v4 n4 v6 n6 routing = ok (accepted, out)) (silent : ipOwedOutputs more = []) :
-    ∃ next, IpOwedCalls [⟨before.last_now, before.ip, out.ip⟩] point.ip point.book next.ip next.book ∧
+    ∃ next, IpOwedCalls [⟨.configure v4 n4 v6 n6 routing accepted, before.last_now, before.ip, out.ip⟩] point.ip point.book next.ip next.book ∧
       PublicOwedAt out.ip (l ++ more) next := by
   obtain ⟨at_, book⟩ := point
   obtain ⟨rfl, here, sent⟩ := owed
   obtain ⟨next, steps, there, _, none⟩ := IpCallKeeps.configure ran book here (.inr (.inl rfl))
-  refine ⟨⟨out.ip, next⟩, .call ⟨.configure ran, steps, there⟩ (.none _ _), rfl, there, ?_⟩
+  refine ⟨⟨out.ip, next⟩, .call (call := ⟨.configure v4 n4 v6 n6 routing accepted, _, _, _⟩)
+    ⟨.configure ran, steps, there⟩ (.none _ _), rfl, there, ?_⟩
   change next.sent = (l ++ more).flatMap ipOwedOutputsOf
   rw [List.flatMap_append, show more.flatMap ipOwedOutputsOf = [] from silent, List.append_nil, none]
   exact sent
@@ -74,7 +75,8 @@ theorem PublicOwedAt.configured {before out : Stack p.R p.MB} {l more : List IpN
 theorem PublicLowerReached.configured {before next : p.Iface} {m : PublicModel p}
     (at_ : PublicLowerReached p before m) {requested : iface.Addressing} {deferred accepted : Bool}
     (ran : NativeInterfaceConfigureRun before next requested deferred accepted) :
-    ∃ target link ip owed, IpOwedCalls [⟨before.stack.last_now, before.stack.ip, next.stack.ip⟩]
+    ∃ target link ip owed, IpOwedCalls [⟨.configure requested.v4 requested.n4 requested.v6 requested.n6 requested.routing accepted,
+          before.stack.last_now, before.stack.ip, next.stack.ip⟩]
         m.owed.ip m.owed.book owed.ip owed.book ∧ PublicLowerReached p next
       (m.configured (if accepted then requested else m.applied) target link ip owed) := by
   have fields := ran.reached_fields at_.ready
@@ -85,7 +87,8 @@ theorem PublicLowerReached.configured {before next : p.Iface} {m : PublicModel p
       ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
         (unlimitedStack next.stack) target (m.linkLog ++ link) m.linkEvents (m.ipLog ++ ip) m.ipEvents →
       ipOwedOutputs ip = [] →
-      ∃ target link ip owed, IpOwedCalls [⟨before.stack.last_now, before.stack.ip, next.stack.ip⟩]
+      ∃ target link ip owed, IpOwedCalls [⟨.configure requested.v4 requested.n4 requested.v6 requested.n6 requested.routing accepted,
+          before.stack.last_now, before.stack.ip, next.stack.ip⟩]
           m.owed.ip m.owed.book owed.ip owed.book ∧
         PublicLowerReached p next (m.configured (if accepted then requested else m.applied) target link ip owed) := by
     intro target link ip lower silent
@@ -127,7 +130,8 @@ theorem PublicReached.configured {before : p.State} {m : PublicModel p} (reached
     {next : p.Iface} {requested : iface.Addressing} {deferred accepted : Bool}
     (ran : NativeInterfaceConfigureRun before.ifaceState next requested deferred accepted) :
     ∃ target link ip owed,
-      IpOwedCalls [⟨before.ifaceState.stack.last_now, before.ifaceState.stack.ip, next.stack.ip⟩]
+      IpOwedCalls [⟨.configure requested.v4 requested.n4 requested.v6 requested.n6 requested.routing accepted,
+          before.ifaceState.stack.last_now, before.ifaceState.stack.ip, next.stack.ip⟩]
         m.owed.ip m.owed.book owed.ip owed.book ∧ PublicReached p (before.withIface next)
       (m.configured (if accepted then requested else m.applied) target link ip owed) := by
   obtain ⟨target, link, ip, owed, calls, lower⟩ := reached.lower.configured ran

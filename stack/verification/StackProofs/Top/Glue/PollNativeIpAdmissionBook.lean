@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeIpAdmissionReading
+import StackProofs.Top.Glue.PollNativeIpAdmissionStages
 import IpLayer.Lemmas.Reroute
 
 /-! The owed messages of the IP host, as one book. A message has a number, the writer that
@@ -55,37 +56,6 @@ def owedFamily (frame : StackBoundary.Frame) : reasm.Version :=
 def WholeOwed (frame : StackBoundary.Frame) : Prop :=
   if frame.nextHop.length = 4 then WellFormed4 frame.bytes ∧ Clean4 frame.bytes
   else 40 ≤ frame.bytes.length ∧ v6Version frame.bytes = 6
-
-/-- The native function that wrote an owed message. -/
-inductive IpOwedWriter where
-  | echo4 | refused4 | timedOut4
-  | echo6 | refused6 | timedOut6 | parameter6
-  | igmpReport | igmpLeave | mldReport
-
-/-- `writer` ran at `host` and returned `after`: the literal native call, for some arguments. -/
-inductive IpOwedWriter.Ran (host after : StackDifftest.StackHost R MB) : IpOwedWriter → Prop
-  | echo4 {header : _} {request : _} {packet : Slice U8}
-      (run : v4.echo (ipMem R MB) host header request packet = ok after) : Ran host after .echo4
-  | refused4 {now : U64} {cast : _} {packet : Slice U8} {why : Refused}
-      (run : v4.refused (ipMem R MB) host now cast packet why = ok after) : Ran host after .refused4
-  | timedOut4 {gathered : _} {slot : Usize} {now : U64}
-      (run : v4.timed_out (ipMem R MB) host gathered slot now = ok after) : Ran host after .timedOut4
-  | echo6 {now : U64} {fragments : Bool} {packet : Slice U8} {answer : _}
-      (run : v6.icmp (ipMem R MB) host now fragments packet = ok (answer, after)) : Ran host after .echo6
-  | echoWhole6 {header : _} {at_ : Usize} {packet : Slice U8}
-      (run : v6.echo_whole (ipMem R MB) host header at_ packet = ok after) : Ran host after .echo6
-  | refused6 {now : U64} {cast : _} {packet : Slice U8} {why : Refused}
-      (run : v6.refused (ipMem R MB) host now cast packet why = ok after) : Ran host after .refused6
-  | timedOut6 {gathered : _} {slot : Usize} {now : U64}
-      (run : v6.timed_out (ipMem R MB) host gathered slot now = ok after) : Ran host after .timedOut6
-  | parameter6 {now : U64} {cast : _} {packet : Slice U8} {problem : v6.Problem}
-      (run : v6.parameter (ipMem R MB) host now cast packet problem = ok after) : Ran host after .parameter6
-  | igmpReport {group : U32} {queued : Bool}
-      (run : Host.emit_igmp_report (ipMem R MB) host group = ok (queued, after)) : Ran host after .igmpReport
-  | igmpLeave {group : U32} {queued : Bool}
-      (run : Host.emit_igmp_leave (ipMem R MB) host group = ok (queued, after)) : Ran host after .igmpLeave
-  | mldReport {group : U128} {join queued : Bool}
-      (run : Host.emit_mld_report (ipMem R MB) host group join = ok (queued, after)) : Ran host after .mldReport
 
 /-- An owed message: its number, its writer, the clock and the frame it was made with, its
 frame now, the reading that last allowed its source, and the reading and the clock that last
@@ -194,46 +164,42 @@ noncomputable def redirectGives (path former : PathKey) (gateway : U32) (back : 
   else if OnPath4 entry.frame former then back.map fun hop => natBytes 4 hop.val
   else none
 
-/-- The clocks one native call can act at: the one it was given and the one the host had when
-it began, each also as `call_time` cuts it. -/
-def IpCallClock (asked start clock : U64) : Prop :=
-  clock = asked ∨ clock = start ∨ clock.val = min asked.val (U64.max - 1) ∨ clock.val = min start.val (U64.max - 1)
-
-/-- One step of the native host inside a call, and of the book. `clocks` are the clocks of the
-call. Every decision is the reading of `host` or of `after`. -/
-inductive IpOwedStep (clocks : U64 → Prop) : StackDifftest.StackHost R MB → IpOwedBook →
+/-- One step of the native host inside the call `call`, and of the book. Each step is a literal
+stage of that call's operation. Every decision is the reading of `host` or of `after`. -/
+inductive IpOwedStep (call : IpCallAt R MB) : StackDifftest.StackHost R MB → IpOwedBook →
     StackDifftest.StackHost R MB → IpOwedBook → Prop
   /-- No message changes. The settings stay; the clock may move to one of the call's, and a
   learned Redirect may be forgotten. -/
   | quiet {host after : StackDifftest.StackHost R MB} {book : IpOwedBook}
+      (stage : IpOwedPause call host after)
       (settings : ∀ family, (ipAdmissionView host).SameSettings family (ipAdmissionView after))
-      (moved : after.now = host.now ∨ clocks after.now)
+      (moved : after.now = host.now ∨ call.clock after.now)
       (redirect : redirOf after = redirOf host ∨ redirOf after = none) :
-      IpOwedStep clocks host book after book
-  /-- A writer makes one message, at the host's clock. -/
-  | made {host after : StackDifftest.StackHost R MB} {book : IpOwedBook} {writer : IpOwedWriter}
-      (frame : StackBoundary.Frame) (ran : writer.Ran host after)
+      IpOwedStep call host book after book
+  /-- A writer makes one message, at the host's clock: the ring the literal call returned holds
+  what it held and then this message, so the message is the one that this writer appended
+  (`Owes.unique`: a ring holds one list of messages). -/
+  | made {host after : StackDifftest.StackHost R MB} {book : IpOwedBook} {writing : IpOwedWriting R MB}
+      (frame : StackBoundary.Frame) (of : writing.Of call host) (ran : writing.Ran host after)
+      (held : Owes (ipMem R MB) host.icmp (book.pending.map (·.frame)))
+      (appended : Owes (ipMem R MB) after.icmp (book.pending.map (·.frame) ++ [frame]))
       (settings : ipAdmissionView after = ipAdmissionView host)
       (passes : (ipAdmissionView host).recheckBoth host.now frame = some frame) :
-      IpOwedStep clocks host book after { book with
+      IpOwedStep call host book after { book with
         births := book.births + 1
-        pending := book.pending ++ [.born book.births writer (ipAdmissionView host) host.now frame] }
-  /-- The settings of `family` may have changed, to those of `changed`: its messages are all
-  checked again there, by the literal `revalidate_owed`, which the code skips on an empty ring.
-  `configure` and `set_any_ip` change both families' settings and then check one family after the
-  other; that each message owed at the end of a call is checked with the settings there is
-  `IpOwedBook.At.current`. -/
-  | rechecked {host changed after : StackDifftest.StackHost R MB} {book : IpOwedBook} (family : reasm.Version)
-      {now : U64} (time : clocks now) (ring : changed.icmp = host.icmp)
-      (ran : Host.revalidate_owed (ipMem R MB) changed now family = ok after ∨
-        (changed.icmp.len = 0#usize ∧ after = changed)) :
-      IpOwedStep clocks host book after
+        pending := book.pending ++ [.born book.births writing.writer (ipAdmissionView host) host.now frame] }
+  /-- The settings of `family` may have changed: its messages are all checked again, at the host
+  that this literal transition of the call made and by the check it made there. That each message
+  owed at the end of a call is checked with the settings there is `IpOwedBook.At.current`. -/
+  | rechecked {host changed after : StackDifftest.StackHost R MB} {book : IpOwedBook} {family : reasm.Version}
+      {now : U64} (stage : IpOwedRecheck call family host changed after now) :
+      IpOwedStep call host book after
         (book.recheck (ipAdmissionView after) family (core.cmp.impls.OrdU64.max now after.now))
   /-- A Redirect is learned, by the literal `handle_redirect`: the messages on its path take its
   gateway, those on the path of the Redirect it replaces take the next hop `back` that the host
   answered for that path, and the others go on as they are. -/
   | redirected {host after : StackDifftest.StackHost R MB} {book : IpOwedBook} {sender : U32}
-      {message : Slice U8} {back : Option U32}
+      {message : Slice U8} {back : Option U32} (op : call.op.Datagram4)
       (ran : v4.handle_redirect (ipMem R MB) host sender message = ok after)
       (settings : ∀ family, (ipAdmissionView host).SameSettings family (ipAdmissionView after))
       (clock : after.now = host.now)
@@ -247,50 +213,54 @@ inductive IpOwedStep (clocks : U64 → Prop) : StackDifftest.StackHost R MB → 
           (redirectPath host.redirect4_src host.redirect4_dst host.redirect4_tos) after.redirect4_gw back entry =
             some hop →
         owedFamily entry.frame = .V4 ∧ (ipAdmissionView after).hop after.now entry.frame = some hop) :
-      IpOwedStep clocks host book after { book with
+      IpOwedStep call host book after { book with
         pending := book.pending.map (IpOwedEntry.redirect (ipAdmissionView after) after.now
           (redirectGives (redirectPath after.redirect4_src after.redirect4_dst after.redirect4_tos)
             (redirectPath host.redirect4_src host.redirect4_dst host.redirect4_tos) after.redirect4_gw back)) }
   /-- `emit`: the oldest message goes out, with its octets, at the host's clock. -/
   | sent {host : StackDifftest.StackHost R MB} {book : IpOwedBook} {entry : IpOwedEntry}
       {rest : List IpOwedEntry} {ring : _} {out written : Slice U8} (oldest : book.pending = entry :: rest)
+      (op : call.op = .emit out written)
       (ran : icmp.Icmp.pop_into (ipMem R MB) host.icmp out = ok (ring, written))
       (octets : wire written.val = entry.frame.bytes) :
-      IpOwedStep clocks host book { host with icmp := ring } { book with
+      IpOwedStep call host book { host with icmp := ring } { book with
         left := book.left ++ [⟨entry, .sent, host.now, ipAdmissionView host⟩], pending := rest }
-  /-- `unsent`: the oldest message can never go. -/
+  /-- `unsent`: the oldest message can never go, for the reason this very call was given. -/
   | unsent {host : StackDifftest.StackHost R MB} {book : IpOwedBook} {entry : IpOwedEntry}
-      {rest : List IpOwedEntry} {ring : _} (why : fictionet_interface_datagrams.SendRefusal)
-      (oldest : book.pending = entry :: rest)
+      {rest : List IpOwedEntry} {ring : _} {why : fictionet_interface_datagrams.SendRefusal}
+      (op : call.op = .unsent why) (oldest : book.pending = entry :: rest)
       (ran : icmp.Icmp.pop (ipMem R MB) host.icmp = ok ring) :
-      IpOwedStep clocks host book { host with icmp := ring } { book with
+      IpOwedStep call host book { host with icmp := ring } { book with
         left := book.left ++ [⟨entry, .unsent why, host.now, ipAdmissionView host⟩], pending := rest }
   /-- The oldest messages, IPv6 packets, outgrew their path: the literal `front_fitting` drops
   them, against the path MTUs it reads. -/
   | outgrown {host : StackDifftest.StackHost R MB} {book : IpOwedBook} {limits : Slice Pmtu6}
-      {clock : U64 × U64} {head : _} {ring : _}
+      {clock : U64 × U64} {head : _} {ring : _} (op : call.op.Settles)
       (ran : icmp.Icmp.front_fitting (ipMem R MB) host.icmp limits host.payload_max.2 clock = ok (head, ring))
       (lost rest : List IpOwedEntry) (pending : book.pending = lost ++ rest)
       (left : Owes (ipMem R MB) ring (rest.map (·.frame)))
       (six : ∀ entry ∈ lost, v6Version entry.frame.bytes = 6) :
-      IpOwedStep clocks host book { host with icmp := ring } { book with
+      IpOwedStep call host book { host with icmp := ring } { book with
         left := book.left ++ lost.map (⟨·, .outgrown, host.now, ipAdmissionView host⟩), pending := rest }
   /-- The link cannot reach `hop`: the messages to it are gone. -/
   | unreachable {host : StackDifftest.StackHost R MB} {book : IpOwedBook} {ring : _}
       (hop : fictionet_core.addresses.Address)
+      (op : ∃ notice answer, call.op = .arrive (.Unreachable notice) answer ∧ notice.next_hop = hop)
       (ran : icmp.Icmp.drop_to (ipMem R MB) host.icmp hop = ok ring) :
-      IpOwedStep clocks host book { host with icmp := ring } { book with
+      IpOwedStep call host book { host with icmp := ring } { book with
         left := book.left ++ (book.pending.filter fun entry => decide (entry.frame.nextHop = addrOf hop)).map
           (⟨·, .unreachable, host.now, ipAdmissionView host⟩)
         pending := book.pending.filter fun entry => decide (entry.frame.nextHop ≠ addrOf hop) }
 
-/-- Several steps of one call. -/
-inductive IpOwedRun (clocks : U64 → Prop) : StackDifftest.StackHost R MB → IpOwedBook →
+/-- Several steps of one call. After each, the ring of the host reached holds exactly the
+messages the book has as owed, so no step can leave out a message or name another. -/
+inductive IpOwedRun (call : IpCallAt R MB) : StackDifftest.StackHost R MB → IpOwedBook →
     StackDifftest.StackHost R MB → IpOwedBook → Prop
-  | refl (host : StackDifftest.StackHost R MB) (book : IpOwedBook) : IpOwedRun clocks host book host book
+  | refl (host : StackDifftest.StackHost R MB) (book : IpOwedBook) : IpOwedRun call host book host book
   | step {host middle after : StackDifftest.StackHost R MB} {book next last : IpOwedBook}
-      (first : IpOwedStep clocks host book middle next) (rest : IpOwedRun clocks middle next after last) :
-      IpOwedRun clocks host book after last
+      (first : IpOwedStep call host book middle next)
+      (ring : Owes (ipMem R MB) middle.icmp (next.pending.map (·.frame)))
+      (rest : IpOwedRun call middle next after last) : IpOwedRun call host book after last
 
 /-- The book is that of the host. -/
 structure IpOwedBook.At (book : IpOwedBook) (host : StackDifftest.StackHost R MB) : Prop where
@@ -311,9 +281,9 @@ structure IpOwedBook.At (book : IpOwedBook) (host : StackDifftest.StackHost R MB
 
 /-- A step of the code from any host with its book: the book goes on, by steps of this call, the
 host's clock stays one of the call's, and no message was sent. Only `emit` sends one. -/
-def IpOwedKept (clocks : U64 → Prop) (host after : StackDifftest.StackHost R MB) : Prop :=
-  ∀ book : IpOwedBook, book.At host → clocks host.now →
-    ∃ next, IpOwedRun clocks host book after next ∧ next.At after ∧ clocks after.now ∧ next.sent = book.sent
+def IpOwedKept (call : IpCallAt R MB) (host after : StackDifftest.StackHost R MB) : Prop :=
+  ∀ book : IpOwedBook, book.At host → call.clock host.now →
+    ∃ next, IpOwedRun call host book after next ∧ next.At after ∧ call.clock after.now ∧ next.sent = book.sent
 
 /-- What left in another way than by `emit` was not sent. -/
 theorem IpOwedBook.sent_append (book : IpOwedBook) {births : Nat} {gone : List IpOwedLeft}
@@ -325,32 +295,33 @@ theorem IpOwedBook.sent_append (book : IpOwedBook) {births : Nat} {gone : List I
   · rename_i how; exact (unsent one listed how).elim
   · rfl
 
-theorem IpOwedRun.one {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB} {book next : IpOwedBook}
-    (step : IpOwedStep clocks host book after next) : IpOwedRun clocks host book after next :=
-  .step step (.refl _ _)
+theorem IpOwedRun.one {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB} {book next : IpOwedBook}
+    (step : IpOwedStep call host book after next)
+    (ring : Owes (ipMem R MB) after.icmp (next.pending.map (·.frame))) : IpOwedRun call host book after next :=
+  .step step ring (.refl _ _)
 
-theorem IpOwedRun.trans {clocks : U64 → Prop} {host middle after : StackDifftest.StackHost R MB}
-    {book next last : IpOwedBook} (first : IpOwedRun clocks host book middle next)
-    (second : IpOwedRun clocks middle next after last) : IpOwedRun clocks host book after last := by
+theorem IpOwedRun.trans {call : IpCallAt R MB} {host middle after : StackDifftest.StackHost R MB}
+    {book next last : IpOwedBook} (first : IpOwedRun call host book middle next)
+    (second : IpOwedRun call middle next after last) : IpOwedRun call host book after last := by
   induction first with
   | refl => exact second
-  | step one _ ih => exact .step one (ih second)
+  | step one ring _ ih => exact .step one ring (ih second)
 
-theorem IpOwedKept.refl (clocks : U64 → Prop) (host : StackDifftest.StackHost R MB) :
-    IpOwedKept clocks host host :=
+theorem IpOwedKept.refl (call : IpCallAt R MB) (host : StackDifftest.StackHost R MB) :
+    IpOwedKept call host host :=
   fun book here time => ⟨book, .refl _ _, here, time, rfl⟩
 
-theorem IpOwedKept.trans {clocks : U64 → Prop} {host middle after : StackDifftest.StackHost R MB}
-    (first : IpOwedKept clocks host middle) (second : IpOwedKept clocks middle after) :
-    IpOwedKept clocks host after := by
+theorem IpOwedKept.trans {call : IpCallAt R MB} {host middle after : StackDifftest.StackHost R MB}
+    (first : IpOwedKept call host middle) (second : IpOwedKept call middle after) :
+    IpOwedKept call host after := by
   intro book here time
   obtain ⟨next, run, there, time, none⟩ := first book here time
   obtain ⟨last, more, done, time, still⟩ := second next there time
   exact ⟨last, run.trans more, done, time, still.trans none⟩
 
 /-- What a step needs of the clock can be taken from the host's. -/
-theorem IpOwedKept.timed {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB}
-    (kept : clocks host.now → IpOwedKept clocks host after) : IpOwedKept clocks host after :=
+theorem IpOwedKept.timed {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
+    (kept : call.clock host.now → IpOwedKept call host after) : IpOwedKept call host after :=
   fun book here time => kept time book here time
 
 end StackGlue.Poll

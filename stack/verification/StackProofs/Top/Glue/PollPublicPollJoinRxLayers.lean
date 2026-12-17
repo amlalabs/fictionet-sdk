@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinNoUnit
 import StackProofs.Top.Glue.PollPublicPollJoinRxIp
 import StackProofs.Top.Glue.PollPublicPollJoinRxTcp
 import StackProofs.Top.Glue.PollPublicPollJoinParts
@@ -30,9 +31,13 @@ variable {p : PublicProfile} (m : PublicModel p) (T : U64)
 abbrev PublicLinkSince : StackDriven.LinkState → List PollLinkEv → Prop :=
   LayerSince m.base.link.Rel₁ m.linkLog m.linkEvents
 
-/-- IP, with its clock at most `T`. -/
-abbrev PublicIpSince : StackDriven.IpState p.R p.MB → List PollIpEv → Prop :=
-  IpSinceAt (PublicIpKept m) m.ipLog m.ipEvents T
+/-- IP's clock is at most the time of the calls, and no transport gave IP a unit. -/
+abbrev PublicAtMost (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Prop :=
+  ip.host.now.val ≤ callTime T ∧ NoUnitAbove h
+
+/-- IP, with its clock at most `T`, and nothing to send. -/
+abbrev PublicIpSince (s : StackDriven.IpState p.R p.MB) (h : List PollIpEv) : Prop :=
+  LayerSince (PublicIpKept m) m.ipLog m.ipEvents s h ∧ PublicAtMost p T s h
 
 abbrev PublicTcpSince : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O → List TcpLayerTopJoin.LayerEvSettle → Prop :=
   LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
@@ -85,32 +90,34 @@ theorem publicInner_calls : JoinCalls linkTakes.LayerInst (ipStill p.R p.MB).Lay
   want := link_want_retry
   defer := fun deferred ⟨⟨l, rel⟩, clock⟩ retry => by
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.deferredFor retry deferred rel
-    exact ⟨v, run, ⟨l, kept⟩, by rw [ip_deferred_for_keeps_now run, ← ip_deferred_keeps_now deferred]; exact clock⟩
+    exact ⟨v, run, ⟨l, kept⟩, by rw [ip_deferred_for_keeps_now run, ← ip_deferred_keeps_now deferred]; exact clock.1, clock.2⟩
   progress := fun ⟨⟨l, rel⟩, clock⟩ => by
     obtain ⟨v, run, kept⟩ := (publicIpBoundary m).still.lowerProgress rel
-    exact ⟨v, run, ⟨l, kept⟩, by rw [ip_lower_progress_keeps_now run]; exact clock⟩
+    exact ⟨v, run, ⟨l, kept⟩, by rw [ip_lower_progress_keeps_now run]; exact clock.1, clock.2⟩
 
 theorem publicInner_lookups : JoinResolution linkTakes (ipStill p.R p.MB) (PublicLinkSince m) (PublicIpSince m T)
     (fun now => now = T) where
   takeFailed rel := ⟨none, _, rfl, by simpa using rel⟩
   failed token _ _ _ := fun ⟨⟨l, rel⟩, clock⟩ =>
-    ⟨_, rfl, ⟨l, by simpa only [List.append_assoc] using (publicIpBoundary m).still.recordFailed token rel⟩, clock⟩
+    ⟨_, rfl, ⟨l, by simpa only [List.append_assoc] using (publicIpBoundary m).still.recordFailed token rel⟩, clock.1,
+      clock.2.append (by simp [NoUnitAbove])⟩
   resolving rq := fun rel => by
     obtain ⟨token, run, kept⟩ := publicLink_resolving rq rel
     exact ⟨token, _, run, kept⟩
   waiting token _ _ deferred := fun ⟨⟨l, rel⟩, clock⟩ _ _ _ =>
     ⟨_, _, rfl, deferred, ⟨l, by
       rw [← List.append_assoc] at rel ⊢
-      exact (publicIpBoundary m).still.recordWaiting token rel⟩, clock⟩
+      exact (publicIpBoundary m).still.recordWaiting token rel⟩, clock.1,
+      fun asked octets here => clock.2 asked octets (by simpa using here)⟩
 
 section Ip
 
 variable (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.deviceMtu = m.base.mtu.val) (cap : T.val < U64.max)
 
 /-- A reached IP has an MTU that IP can have. -/
-theorem publicIp_mtu {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv} (at_ : PublicIpSince m T s h) :
+theorem publicIp_mtu {s : StackDriven.IpState p.R p.MB} {h : List PollIpEv} (at_ : LayerSince (PublicIpKept m) m.ipLog m.ipEvents s h) :
     m.base.mtu.val ≤ 65535 := by
-  obtain ⟨⟨l, ⟨⟨c, _, _, _, _, _, rel⟩, _⟩, _⟩, _⟩ := at_
+  obtain ⟨l, ⟨⟨c, _, _, _, _, _, rel⟩, _⟩, _⟩ := at_
   have small := rel.inv.shadowRouted.cfgOk.mtu_le
   rw [rel.cfgBase] at small
   rw [← m.base.ipMtu]
@@ -121,13 +128,13 @@ theorem publicIp_lawful : Lawful (ipStill p.R p.MB) (ipApi (ipMem p.R p.MB)) Rfc
     RfcFormIpReading.ipBack (pairBack TcpProtoSpec.HostCalls.tcpBack) (PublicIpSince m T)
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized (fun now => now = T) (fun _ _ => False)
     (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) (some (fun _ => False)) := by
-  have laws := lawful_still (out := ipOwedOutputs m.ipLog) (spec m).kept (fun _ _ => (spec m).lawful_since cap) m.ipLog m.ipEvents
+  have laws := lawful_no_unit <| lawful_still (out := ipOwedOutputs m.ipLog) (spec m).kept (fun _ _ => (spec m).lawful_since cap) m.ipLog m.ipEvents
   rwa [ipBackUp_eq_pairBack] at laws
 
 include spec cap in
 theorem publicIp_answers : Answers (ipStill p.R p.MB) (pairBack TcpProtoSpec.HostCalls.tcpBack) (PublicIpSince m T)
     (fun now => now = T) (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
-  have laws := answers_still (out := ipOwedOutputs m.ipLog) (spec m).kept (fun _ _ => (spec m).answers_since cap) m.ipLog m.ipEvents
+  have laws := answers_no_unit <| answers_still (out := ipOwedOutputs m.ipLog) (spec m).kept (fun _ _ => (spec m).answers_since cap) m.ipLog m.ipEvents
   rwa [ipBackUp_eq_pairBack] at laws
 
 include spec cap in
@@ -168,14 +175,14 @@ theorem publicNet_lawful : Lawful (networkStill p.R p.MB) (chainApi (ipApi (ipMe
   have decision : ∀ {s h} (rq : IpSend U32 Unit), PublicIpSince m T s h →
       ∃ answer prepared, (ipStill p.R p.MB).LayerInst.header s rq = ok (answer, prepared) ∧
         PublicIpSince m T prepared h := fun rq at_ => by
-    obtain ⟨answer, run⟩ := (spec m).header_since rq (l₀ := m.ipLog) (h₀ := m.ipEvents) ⟨at_.1.imp fun _ rel => rel.1, at_.2⟩
+    obtain ⟨answer, run⟩ := (spec m).header_since rq (l₀ := m.ipLog) (h₀ := m.ipEvents) ⟨at_.1.imp fun _ rel => rel.1, at_.2.1⟩
     exact ⟨answer, _, run, at_⟩
   refine ⟨chain_arrive lessons.toHeldLessons link answers ip hands,
     chain_pull lessons.toHeldLessons.toLessons publicInner_lookups link answers ip hands,
     chain_call ip, fun _ _ impossible => impossible.elim,
     chain_want_of_header_decision (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB)) link ip decision,
     fun {s h} now ok inv => ?_, ?_, chain_wake link ip⟩
-  · have small := publicIp_mtu (m := m) (T := T) inv.choose_spec.choose_spec.2.1
+  · have small := publicIp_mtu (m := m) inv.choose_spec.choose_spec.2.1.1
     exact chain_prepare (tells := linkTold) (learns := ipLearns (ipMem p.R p.MB)) publicInner_calls publicInner_lookups
       link ip ((Nat.le_add_right _ _).trans (iface_bounds_le_usize_max m.base.mtu small)) now ok inv
   rintro s h ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩
@@ -200,7 +207,8 @@ theorem publicNet_take_failed {s : Network p.R p.MB} {H} (related : NetInv s H) 
     (fun ⟨⟨l, rel⟩, clock⟩ => by
       obtain ⟨token, next, took, kept⟩ := (publicIpBoundary m).still.takeFailedV6 rel
       have same : next.host.now = _ := congrArg (·.now) (ip_take_failed_v6_keeps_now took)
-      exact ⟨token, next, took, ⟨l, by simpa only [List.append_assoc] using kept⟩, by rw [same]; exact clock⟩)
+      exact ⟨token, next, took, ⟨l, by simpa only [List.append_assoc] using kept⟩, by rw [same]; exact clock.1,
+        clock.2.append (by cases token <;> simp [NoUnitAbove])⟩)
     related
 
 include spec in
@@ -208,7 +216,7 @@ theorem publicNet_resolving {s : Network p.R p.MB} {H} (rq : IpSend U32 Unit) (r
     ∃ token next, (networkStill p.R p.MB).LayerInst.resolving_v6 s rq = ok (token, next) ∧
       NetInv next (H ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨h₁, h₂, r₁, r₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
-  obtain ⟨so, ehd⟩ := (spec m).header_since rq (l₀ := m.ipLog) (h₀ := m.ipEvents) ⟨r₂.1.imp fun _ rel => rel.1, r₂.2⟩
+  obtain ⟨so, ehd⟩ := (spec m).header_since rq (l₀ := m.ipLog) (h₀ := m.ipEvents) ⟨r₂.1.imp fun _ rel => rel.1, r₂.2.1⟩
   change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
     (ipMem p.R p.MB) s.upper rq = ok (so, s.upper) at ehd
   cases so with

@@ -95,7 +95,7 @@ private theorem drain_table {now : U64} {link : StackEffect.DrainLink} {ip : Sta
 /-- Every native pull of Link before the transports' reports. -/
 theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained : Stack p.R p.MB}
     {heard : p.Sockets} (run : PullPhaseNotices p.tcp p.udp before.ifaceState.stack before.sockets drained heard) :
-    PublicSyncedStep p PublicSentStill before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ := by
+    PublicSyncedStep p PublicNoneSent before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ := by
   intro m at_ synced
   have table : UdpTableAged p.udp before.sockets.udp heard.udp := by
     cases run with
@@ -110,15 +110,14 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       unfold Stack.drain_link_up
       exact bind_ran ((StackEffect.drain_link_up_loop_iff ..).2 loop) (bind_ran deadline rfl)
   rcases native with ⟨rfl, rfl⟩ | native
-  · exact .still at_ ⟨synced, rfl⟩
+  · exact .still at_ ⟨synced, rfl, rfl⟩
   obtain ⟨nativeFree, limit⟩ := drain_link_up_unlimited native
   have writes := drain_writes native
   obtain ⟨ready, clock⟩ := drain_link_up_keeps_ready (socketUpper p.tcp p.udp) native at_.lower.ready
   obtain ⟨cap, callNow, callTime⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
   have ipClock : (unlimitedStack before.ifaceState.stack).ip.host.now.val ≤ Machines.callTime before.ifaceState.stack.last_now := by
     rw [callTime]; exact at_.lower.ready.ipClock
-  obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := fun ip => ip.host.now.val ≤
-    Machines.callTime before.ifaceState.stack.last_now) ipClock initControl
+  obtain ⟨link, from_, _, joined⟩ := at_.joined synced (clock := PublicAtMost p before.ifaceState.stack.last_now) ⟨ipClock, .nil⟩ initControl
   obtain ⟨sources, addresses⟩ := drain_link_up_keeps_udp_source_fields (socketUpper p.tcp p.udp) native
   let start : p.Iface := { before.ifaceState with stack := { unlimitedStack before.ifaceState.stack with link } }
   have routes := drain_link_up_keeps_installed_routes (socketUpper p.tcp p.udp) native
@@ -144,7 +143,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       PublicPollRan p before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m
         (PublicNoDevice before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
         (fun next => PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ next ∧
-          PublicSentStill m next) := by
+          PublicNoneSent m next) := by
     obtain ⟨H, after, quiet⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p) at_.crossed.lower.linked
       (s := start) (control := initControl) rfl joined native'
     have kept : PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ m := by
@@ -154,7 +153,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       (frame kept)
       (fun _ no => nomatch no) (device := PublicNoDevice before _) ⟨rfl, rfl⟩ quiet.frames.symm (fun _ no => nomatch no)
       (.inl quiet.came)
-      (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
+      (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) fun _ _ _ ⟨same, sent, ⟨_, events, _, none_⟩, _⟩ => ⟨same, sent, PublicModel.units_of_none events none_⟩
   rcases from_ with rfl | ⟨target, staged, reached, rfl⟩
   · exact whole nativeFree
   · rcases m.base.linkClock.pull_bridge staged reached with idle | advances
@@ -171,7 +170,7 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
       have same_ : drained = before.ifaceState.stack := by
         rw [writes, link, due, show drained.ip = before.ifaceState.stack.ip from sameIp]
       subst same_
-      exact .still at_ ⟨synced, rfl⟩
+      exact .still at_ ⟨synced, rfl, rfl⟩
     · exact whole (drain_link_up_of_first_pull_eq advances nativeFree)
 
 #print axioms public_notices_ran

@@ -52,8 +52,8 @@ theorem PublicPollAt.endsRead {state : p.State} {m : PublicModel p} (at_ : Publi
 
 /-- Nothing has passed yet at the state a step starts from. -/
 theorem PublicPollAt.joined {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    (synced : PublicSynced p state m) {clock : StackDriven.IpState p.R p.MB → Prop}
-    (ready : clock state.ifaceState.stack.ip) (control : Control) :
+    (synced : PublicSynced p state m) {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop}
+    (ready : clock state.ifaceState.stack.ip []) (control : Control) :
     ∃ link, PublicLinkFrom m state link ∧
       (PublicTurnReady p state m → link = (unlimitedStack state.ifaceState.stack).link) ∧
       PublicJoinedSince m clock
@@ -175,7 +175,7 @@ that passed `H`. `shown` is what the native step took from the device and wrote 
 frame past the receive limit is shown as such and is not in `H`. One step takes frames or
 writes them, not both. Where it returned, Link is at its clock. -/
 theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
-    {clock : StackDriven.IpState p.R p.MB → Prop} {control : Control} {H} (at_ : PublicPollAt p before m)
+    {clock : StackDriven.IpState p.R p.MB → List IpEv → Prop} {control : Control} {H} (at_ : PublicPollAt p before m)
     (reached : PublicJoinedSince m clock (publicView after control) H) (frame : PublicStepFrame before after m)
     {shown : List (PublicObservation p)} (dev : ∀ o ∈ shown, o.ofDevice)
     {device : List (PublicDeviceEvent p.D) → Prop} (native : device (PublicObservation.device shown))
@@ -188,9 +188,10 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
       before.ifaceState.stack.link.receive_limit.val < taken.length) :
     PublicPollRan p before after m device fun next => PublicSynced p after next ∧
       ipOwedOutputs next.ipLog = ipOwedOutputs m.ipLog ∧
+      (∃ more, next.ipEvents = m.ipEvents ++ more ∧ clock after.ifaceState.stack.ip more) ∧
       ColdWildcardIngressLower next.base.link next.base.ipCfg [] [] [] publicInitialSix next.base.ipStart
         (unlimitedStack after.ifaceState.stack) next.linkLog next.linkEvents next.ipLog next.ipEvents := by
-  obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩, ⟨⟨ipLog, ⟨ipRel, owed, goesOn, owedAt⟩, sent⟩, _⟩, inner, _, cameLink,
+  obtain ⟨_, pairCrossed, ⟨netCrossed, ⟨link, ip, ⟨linkLog, linkRel⟩, ⟨⟨ipLog, ⟨ipRel, owed, goesOn, owedAt⟩, sent⟩, passedIp⟩, inner, _, cameLink,
     downLink, upIp, aboveIp, held, _⟩, rfl⟩, ⟨tcp, udp, ⟨tcpLog, tcpRel⟩, udpSince, merged⟩, outer, _, cameNet, downNet,
     _⟩ := reached
   obtain ⟨next, log, accepted, ends, owing, q, tagged, ⟨ordinary, nextRun⟩, nextLog, crossing, ledger, owes, read_,
@@ -241,7 +242,7 @@ theorem PublicJoinedSince.ran {before after : p.State} {m : PublicModel p}
         _, _, by rw [nextLog]; exact wasCrossing.append crossing, at_.endsRead nextLog aligned wasRead read_,
         by rw [unlesson_append]; exact LinkedRecords.append wasLinked passed, Merge.append wasMerged merged⟩
     · exact .inl frame.synced
-  · exact ⟨sent, linkRel, ipRel, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
+  · exact ⟨sent, ⟨ip, rfl, passedIp⟩, linkRel, ipRel, by rw [(callTime_eq_val_of_le_max_instant frame.maxTime).2.2]; exact frame.ready.ipClock⟩
 
 #print axioms PublicPollAt.joined
 #print axioms PublicJoinedSince.ran

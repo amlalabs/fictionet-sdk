@@ -151,15 +151,21 @@ theorem orderWitness_cacheClean_both_orders
         outB.ip stB.q.paths ∧
       NoStaleRoute4 (redirOf outB.ip.host) stB.q.paths) := by
   obtain ⟨hA, hB, _, _, _, _, _, _, _, _, hNT_A, hNT_B,
-    ⟨stA, evA, hPathsA, atA⟩, ⟨stB, evB, hPathsB, atB⟩⟩ :=
+    ⟨stA, evA, _, atA⟩, ⟨stB, evB, _, atB⟩⟩ :=
     orderWitness_configure_both_orders_accepted atSt hlimA4 hlimR4 hnow hcfgA hcfgB
-  have hCleanA : IpNativeStaticRoutes4CacheClean [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
-      outA.ip stA.q.paths := ⟨fun _ _ m => by rw [hPathsA] at m; cases m⟩
-  have hCleanB : IpNativeStaticRoutes4CacheClean [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
-      outB.ip stB.q.paths := ⟨fun _ _ m => by rw [hPathsB] at m; cases m⟩
+  have freshA : NoStaleRoute4 (redirOf outA.ip.host) stA.q.paths := by
+    intro entry member ipv4
+    rcases atA.inv.paths.entries4 entry member ipv4 with redirect | ⟨gateway, _⟩
+    · exact redirect
+    · exact (gateway rfl).elim
+  have freshB : NoStaleRoute4 (redirOf outB.ip.host) stB.q.paths := by
+    intro entry member ipv4
+    rcases atB.inv.paths.entries4 entry member ipv4 with redirect | ⟨gateway, _⟩
+    · exact redirect
+    · exact (gateway rfl).elim
   exact ⟨hA, hB, hNT_A, hNT_B,
-    ⟨stA, evA, atA, hCleanA, fun _ m => by rw [hPathsA] at m; cases m⟩,
-    ⟨stB, evB, atB, hCleanB, fun _ m => by rw [hPathsB] at m; cases m⟩⟩
+    ⟨stA, evA, atA, ⟨fun _ => freshA⟩, freshA⟩,
+    ⟨stB, evB, atB, ⟨fun _ => freshB⟩, freshB⟩⟩
 
 /-- Order-independence of legacy unordered `Expire4ReplyOk`: any ordered reply
 on Order B (`[rowUnicast, rowBcast]`) is automatically a legacy unordered
@@ -266,13 +272,83 @@ theorem orderWitness_bcast_first_no_orderedExpire4ReplyOk
         orderWitnessBcastRouter legal
     rw [orderWitness_bcast_true'] at hnb; cases hnb
 
+/-- On Order A (`[rowBcast, rowUnicast]`), at `96 ≤ c₀.mtu.val`, with an unfinished IPv4
+zero-fragment from `192.0.2.1` to `10.0.0.1` for which an unordered `Expire4ReplyOk` frame
+exists, the ordered steps admit the silent expiry `.configuredExpire4 eff k []` exactly when
+the timeout they read has elapsed. The legacy steps refuse it. -/
+theorem orderWitness_bcast_first_steps_iff_elapsed
+    {c₀ c : Config} {g4 : List U32} {g6 : List U128}
+    {st : IpEvolvedState} {eff : Nat} {k : Key} {r : Reassembly} {z : Zero} {exp : U64}
+    (h96 : 96 ≤ c₀.mtu.val)
+    (hhc : st.hostConfig c₀ = hostOf c [orderWitnessCidr4] [] g4 g6)
+    (hr4 : st.routes4 = [orderWitnessRowBcast exp, orderWitnessRowUnicast exp])
+    (hpaths : st.q.paths.routes = [])
+    (hmem : (k, r) ∈ st.q.reasm)
+    (huniq : ∀ r', (k, r') ∈ st.q.reasm → r' = r)
+    (hk4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv)
+    (hunf : ¬ ∃ n z', Finished r n z')
+    (hheld : st.q.held = none)
+    (hzero : r.zero = some z)
+    (hab : r.abandoned = false)
+    (hring : st.q.owed.length < st.q.ring)
+    (hdst : destination4 z.header = natBytes 4 orderWitnessSrc4.val)
+    (hsrc_bv : BitVec.ofNat 32 (v4Src z.invoking) = orderWitnessDst4.bv)
+    (hnow : eff < exp.val)
+    (hexLegacy : ∃ fs, Expire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
+      [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] st.routes6 st.q.paths eff z fs) :
+    let st' : IpEvolvedState :=
+      { st with q := { st.q with
+          owed := st.q.owed ++ [],
+          reasm := st.q.reasm.filter (fun p => decide (p.1 ≠ k)) } }
+    (¬ ∃ fs, OrderedExpire4ReplyOk c₀ (hostOf c [orderWitnessCidr4] [] g4 g6)
+      [orderWitnessRowBcast exp, orderWitnessRowUnicast exp] st.routes6 st.q.paths eff z fs) ∧
+    (IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ↔
+      r.first + evolvedTimeout (st.settings c₀) k ≤ eff) ∧
+    (IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ↔
+      r.first + evolvedTimeout (st.settings c₀) k ≤ eff) ∧
+    ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
+    ¬ IpEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
+  intro st'
+  have hNoOrd := orderWitness_bcast_first_no_orderedExpire4ReplyOk
+    (c₀ := c₀) (c := c) (r6 := st.routes6) (g4 := g4) (g6 := g6) hnow hpaths hsrc_bv
+  have hOrdStep (htime : r.first + evolvedTimeout (st.settings c₀) k ≤ eff) :
+      IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
+    refine ⟨r, hmem, hk4, htime, hunf, Or.inl ⟨rfl, ?_⟩, by simp [st', hheld]⟩
+    rw [hhc, hr4]
+    exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr hNoOrd⟩))
+  have due (step : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st') :
+      r.first + evolvedTimeout (st.settings c₀) k ≤ eff := by
+    obtain ⟨r', member, _, time, _, _, _⟩ := step
+    rwa [huniq r' member] at time
+  have hNotLegacy : ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
+    intro hleg
+    obtain ⟨r', hmem', _, _, _, hbody, _⟩ := hleg
+    have hr_eq : r' = r := huniq r' hmem'
+    subst hr_eq
+    rw [hhc, hr4] at hbody
+    rcases hbody with ⟨_, hsil⟩ | ⟨_, _, _, _, _, hrep⟩
+    · rcases hsil with hnone | hab' | hring' | ⟨z', hz', hloc | hnat | hno⟩
+      · rw [hzero] at hnone; cases hnone
+      · rw [hab] at hab'; cases hab'
+      · omega
+      · rw [hzero, Option.some.injEq] at hz'; subst hz'
+        rw [hdst, orderWitness_local4_src c g4 g6] at hloc; cases hloc
+      · exact expire4NativeSilence_false_of_ge_96 h96 z' hnat
+      · rw [hzero, Option.some.injEq] at hz'; subst hz'
+        exact hno hexLegacy
+    · exact hrep.1 rfl
+  exact ⟨hNoOrd, ⟨due, fun time => ipOrderedEvolvedStep_imp_native (hOrdStep time)⟩,
+    ⟨fun step => due (ipOrderedEvolvedStep_imp_native step), hOrdStep⟩,
+    hNotLegacy, fun step => hNotLegacy (ipEvolvedStep_imp_native step)⟩
+
 /-- **Exact operative separation on Order A (`[rowBcast, rowUnicast]`):**
 at `96 ≤ c₀.mtu.val` with an expired IPv4 zero-fragment from `192.0.2.1` to
 `10.0.0.1` (for which an unordered `Expire4ReplyOk` frame exists — witnessed
 non-vacuously by any Order B reply via `orderWitness_expire4ReplyOk_swap_orders`),
 `IpNativeOrderedEvolvedStep` and `IpOrderedEvolvedStep` ADMIT the silent native
 expiry `.configuredExpire4 eff k []`, whereas legacy `IpNativeEvolvedStep` and
-`IpEvolvedStep` REFUSE `.configuredExpire4 eff k []`. -/
+`IpEvolvedStep` REFUSE `.configuredExpire4 eff k []`. `life` is the timeout `r` was opened
+under. It is never under the smallest one set so far, which the steps read. -/
 theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
     {c₀ c : Config} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {eff : Nat} {k : Key} {r : Reassembly} {z : Zero} {exp : U64}
@@ -283,7 +359,7 @@ theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
     (hmem : (k, r) ∈ st.q.reasm)
     (huniq : ∀ r', (k, r') ∈ st.q.reasm → r' = r)
     (hk4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv)
-    (htime : r.first + evolvedTimeout c₀ k ≤ eff)
+    {life : Nat} (least : evolvedTimeout (st.settings c₀) k ≤ life) (htime : r.first + life ≤ eff)
     (hunf : ¬ ∃ n z', Finished r n z')
     (hheld : st.q.held = none)
     (hzero : r.zero = some z)
@@ -305,32 +381,10 @@ theorem orderWitness_bcast_first_step_separates_ordered_from_legacy
     ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' ∧
     ¬ IpEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
   intro st'
-  have hNoOrd := orderWitness_bcast_first_no_orderedExpire4ReplyOk
-    (c₀ := c₀) (c := c) (r6 := st.routes6) (g4 := g4) (g6 := g6) hnow hpaths hsrc_bv
-  have hOrdStep : IpOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
-    refine ⟨r, hmem, hk4, htime, hunf, Or.inl ⟨rfl, ?_⟩, by simp [st', hheld]⟩
-    rw [hhc, hr4]
-    exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr hNoOrd⟩))
-  have hNatOrdStep : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff k []) st' :=
-    ipOrderedEvolvedStep_imp_native hOrdStep
-  have hNotLegacy : ¬ IpNativeEvolvedStep c₀ st (.configuredExpire4 eff k []) st' := by
-    intro hleg
-    obtain ⟨r', hmem', _, _, _, hbody, _⟩ := hleg
-    have hr_eq : r' = r := huniq r' hmem'
-    subst hr_eq
-    rw [hhc, hr4] at hbody
-    rcases hbody with ⟨_, hsil⟩ | ⟨_, _, _, _, _, hrep⟩
-    · rcases hsil with hnone | hab' | hring' | ⟨z', hz', hloc | hnat | hno⟩
-      · rw [hzero] at hnone; cases hnone
-      · rw [hab] at hab'; cases hab'
-      · omega
-      · rw [hzero, Option.some.injEq] at hz'; subst hz'
-        rw [hdst, orderWitness_local4_src c g4 g6] at hloc; cases hloc
-      · exact expire4NativeSilence_false_of_ge_96 h96 z' hnat
-      · rw [hzero, Option.some.injEq] at hz'; subst hz'
-        exact hno hexLegacy
-    · exact hrep.1 rfl
-  exact ⟨hNoOrd, hNatOrdStep, hOrdStep, hNotLegacy, fun h => hNotLegacy (ipEvolvedStep_imp_native h)⟩
+  obtain ⟨noReply, native, ordered, legacyNative, legacy⟩ := orderWitness_bcast_first_steps_iff_elapsed h96 hhc hr4
+    hpaths hmem huniq hk4 hunf hheld hzero hab hring hdst hsrc_bv hnow hexLegacy
+  have elapsed : r.first + evolvedTimeout (st.settings c₀) k ≤ eff := by omega
+  exact ⟨noReply, native.mpr elapsed, ordered.mpr elapsed, legacyNative, legacy⟩
 
 /-- **Order A (`[rowBcast, rowUnicast]`) native `Ip.end_slot` expiry witness:**
 with zero `Routes4NoBcastTie`, `ipNativeEvolvedInv_end_slot4_ordered_of_cacheClean`
@@ -405,12 +459,10 @@ theorem orderWitness_bcast_first_end_slot4_silent_ordered
     · rfl
   subst howe_nil
   have hhk4 : ∃ sv dv pv iv, k = .v4 sv dv pv iv := by unfold k keyOf; rw [hv4]; exact ⟨_, _, _, _, rfl⟩
-  have hev_to : evolvedTimeout c₀ k = timeout (hostOf c [orderWitnessCidr4] [] st.groups4 st.groups6) k := by
-    obtain ⟨sv, dv, pv, iv, hk⟩ := hhk4
-    rw [hk]; simp [evolvedTimeout, timeout, hostOf, RfcFormIpReading.ipHostOf, htimeout0]
   have hordStep : IpNativeOrderedEvolvedStep c₀ st (.configuredExpire4 eff.val k []) st' := by
-    refine ⟨r_ent, hmem, hhk4, by rw [hev_to]; exact hexp, hunf, Or.inl ⟨rfl, ?_⟩, by
+    refine ⟨r_ent, hmem, hhk4, ?_, hunf, Or.inl ⟨rfl, ?_⟩, by
       simp [st', atSt.inv.heldNone]⟩
+    · rwa [← st.timeout_eq, hHost]
     rw [hHost, atSt.routes4Eq, atSt.routes6Eq]
     exact Or.inr (Or.inr (Or.inr ⟨z, hzero, Or.inr (Or.inr hNoOrd)⟩))
   exact ⟨h1, r1, ev, post, hordStep⟩
@@ -644,6 +696,7 @@ end OrderedExpireWitness
 #print axioms orderWitness_cacheClean_both_orders
 #print axioms orderWitness_expire4ReplyOk_swap_orders
 #print axioms orderWitness_bcast_first_no_orderedExpire4ReplyOk
+#print axioms orderWitness_bcast_first_steps_iff_elapsed
 #print axioms orderWitness_bcast_first_step_separates_ordered_from_legacy
 #print axioms orderWitness_bcast_first_end_slot4_silent_ordered
 #print axioms orderWitness_unicast_first_end_slot4_ordered

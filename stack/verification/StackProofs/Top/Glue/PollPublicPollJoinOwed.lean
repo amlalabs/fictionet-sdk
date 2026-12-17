@@ -27,7 +27,8 @@ theorem IpOwedBook.At.quiet {R MB : Usize} {book : IpOwedBook} {host after : Sta
 
 /-- A native call that leaves the ring and every setting leaves the book of the owed messages. -/
 theorem PublicOwedAt.quiet {ip after : StackDriven.IpState p.R p.MB} {l more : List IpNativeRoutedEv}
-    {point : IpOwedPoint p.R p.MB} {now : U64} (owed : PublicOwedAt ip l point) (native : IpNativeCall now ip after)
+    {point : IpOwedPoint p.R p.MB} {op : IpOp} {now : U64} (owed : PublicOwedAt ip l point)
+    (native : IpNativeCall op now ip after)
     (settings : ∀ family, (ipAdmissionView ip.host).SameSettings family (ipAdmissionView after.host))
     (moved : after.host.now = ip.host.now ∨ IpCallClock now ip.host.now after.host.now)
     (redirect : IpLayerHost.redirOf after.host = IpLayerHost.redirOf ip.host ∨ IpLayerHost.redirOf after.host = none)
@@ -37,14 +38,15 @@ theorem PublicOwedAt.quiet {ip after : StackDriven.IpState p.R p.MB} {l more : L
   obtain ⟨at_, book⟩ := point
   obtain ⟨rfl, here, sent⟩ := owed
   have still := here.quiet settings ring len4 len6
-  refine ⟨⟨after, book⟩, ⟨_, .call ⟨native, .one (.quiet settings moved redirect), still⟩ (.none _ _)⟩, rfl, still, ?_⟩
+  refine ⟨⟨after, book⟩, ⟨_, .call (call := ⟨op, now, _, after⟩) ⟨native, .one (.quiet (.returned _) settings moved redirect) still.ring, still⟩ (.none _ _)⟩, rfl, still, ?_⟩
   change book.sent = (l ++ more).flatMap ipOwedOutputsOf
   rw [List.flatMap_append, show more.flatMap ipOwedOutputsOf = [] from silent, List.append_nil]
   exact sent
 
 /-- A call that leaves the whole host. -/
 theorem PublicOwedOutputs.sameHost {m : PublicModel p} {ip after : StackDriven.IpState p.R p.MB}
-    {l : List IpNativeRoutedEv} {now : U64} (owed : PublicOwedOutputs m ip l) (native : IpNativeCall now ip after)
+    {l : List IpNativeRoutedEv} {op : IpOp} {now : U64} (owed : PublicOwedOutputs m ip l)
+    (native : IpNativeCall op now ip after)
     (host : after.host = ip.host) : PublicOwedOutputs m after l := by
   obtain ⟨point, goesOn, at_⟩ := owed
   obtain ⟨next, more, done⟩ := at_.quiet (more := []) native (by rw [host]; exact fun family => .refl family _)

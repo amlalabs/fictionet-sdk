@@ -26,7 +26,7 @@ theorem public_pull_phase_law {p : PublicProfile} (spec : PublicIpSpec p) : Publ
   have copy := public_copy_ran (before := ⟨{ before.ifaceState with stack := drained }, before.dev, pulled⟩) calls.copy
   refine PublicSyncedStep.then .trans notices (.then .trans reports.sent (.then .trans copy.sent ?_)) m at_ synced
   cases calls.sync with
-  | same | current => exact fun _ at_ synced => .still at_ ⟨synced, rfl⟩
+  | same | current => exact fun _ at_ synced => .still at_ ⟨synced, rfl, rfl⟩
   | synced _ sync =>
     exact (show PublicSyncedStep p PublicBookStill _ _ from fun m at_ _ =>
       public_slow_sync_law p (before := ⟨{ before.ifaceState with stack := copied }, before.dev, pulled⟩) sync m at_).sent

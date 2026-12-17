@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB}
+variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
 
 /-- An IPv4 datagram on a path names that path's source, destination and TOS. -/
 theorem onPath4_names {frame : StackBoundary.Frame} {source destination : U32} {tos : U8}
@@ -104,7 +104,7 @@ private theorem newHop4 {view : IpAdmissionView} {clock : U64} {frame : StackBou
     implies_true, and_true]
 
 /-- The end of `handle_redirect`, once the Redirect is taken. -/
-theorem IpOwedKept.redirect_taken {source destination gateway : U32} {tos : U8} {back : Option U32}
+theorem IpOwedKept.redirect_taken (op : call.op.Datagram4) {source destination gateway : U32} {tos : U8} {back : Option U32}
     {first second : icmp.Icmp (fictionet_stack.IpArena R MB) _ _ _ _ _ _ _ _ _ _}
     (direct : Host.is_direct4 (ipMem R MB) host source destination = ok false)
     (plain : v4.broadcast_hop4 (ipMem R MB) host gateway = ok false)
@@ -123,7 +123,7 @@ theorem IpOwedKept.redirect_taken {source destination gateway : U32} {tos : U8} 
       redirect4_src := source, redirect4_dst := destination, redirect4_tos := tos,
       redirect4_set := true, redirect4_gw := gateway })
     (taken : icmp.Icmp.reroute4 (ipMem R MB) first source destination tos gateway = ok second) :
-    IpOwedKept clocks host { host with
+    IpOwedKept call host { host with
       last4 := (0#u32, none), icmp := second, last4_until := core.num.U64.MAX,
       redirect4_src := source, redirect4_dst := destination, redirect4_tos := tos,
       redirect4_set := true, redirect4_gw := gateway } := by
@@ -247,8 +247,8 @@ theorem IpOwedKept.redirect_taken {source destination gateway : U32} {tos : U8} 
   have ids : (book.pending.map (IpOwedEntry.redirect (ipAdmissionView after) after.now
       (redirectGives path old gateway back))).map (·.id) = book.pending.map (·.id) := by
     rw [List.map_map]; exact List.map_congr_left fun entry _ => same entry
-  refine ⟨_, .one (.redirected ran settings rfl asked valid), ⟨here.fits4, here.fits6, ?_, ?_, ?_, ?_, ?_,
-    here.decidedLeft, ?_, here.currentSent⟩, time, rfl⟩
+  refine (IpOwedStep.redirected op ran settings rfl asked valid).kept ⟨here.fits4, here.fits6, ?_, ?_, ?_, ?_, ?_,
+    here.decidedLeft, ?_, here.currentSent⟩ time rfl
   · rw [(ring (ipAdmissionView after) after.now).2]; exact here.count
   · rw [List.map_map]; exact (ring (ipAdmissionView after) after.now).1
   · have names := here.names
@@ -292,9 +292,9 @@ theorem IpOwedKept.redirect_taken {source destination gateway : U32} {tos : U8} 
     exact source
 
 /-- `v4::handle_redirect`, for any message: nothing changes, or the Redirect is taken. -/
-theorem IpOwedKept.redirect {sender : U32} {message : Slice U8}
-    (run : v4.handle_redirect (ipMem R MB) host sender message = ok after) : IpOwedKept clocks host after := by
-  have nothing (run : ok host = ok after) : IpOwedKept clocks host after := by
+theorem IpOwedKept.redirect (op : call.op.Datagram4) {sender : U32} {message : Slice U8}
+    (run : v4.handle_redirect (ipMem R MB) host sender message = ok after) : IpOwedKept call host after := by
+  have nothing (run : ok host = ok after) : IpOwedKept call host after := by
     rw [← Library.ok_inj run]; exact .refl _ host
   have ran := run
   unfold v4.handle_redirect at run
@@ -336,9 +336,9 @@ theorem IpOwedKept.redirect {sender : U32} {message : Slice U8}
   split at restored
   · rename_i replaced
     obtain ⟨back, former, restored⟩ := Library.bind_ok_inv restored
-    refine .redirect_taken (back := back) direct plain (by rw [ite_eq_left replaced]; exact former) ?_ ran taken
+    refine .redirect_taken op (back := back) direct plain (by rw [ite_eq_left replaced]; exact former) ?_ ran taken
     cases back <;> exact restored
   · rename_i kept
-    exact .redirect_taken (back := none) direct plain (by rw [ite_eq_right kept]) restored ran taken
+    exact .redirect_taken op (back := none) direct plain (by rw [ite_eq_right kept]) restored ran taken
 
 end StackGlue.Poll

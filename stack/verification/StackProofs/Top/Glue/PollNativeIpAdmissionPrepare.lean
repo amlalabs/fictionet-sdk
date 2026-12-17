@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB}
+variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
   {ip done : StackEffect.StackIp R MB}
 
 /-- A reassembly that ends leaves the number of places. -/
@@ -31,52 +31,74 @@ theorem end_slot_count {now : U64} {slot : Usize}
   iterate 2 obtain ⟨_, _, freeing⟩ := Library.bind_ok_inv freeing
   rw [← Library.ok_inj freeing]
 
+/-- The slot whose reassembly ends is freed, and no other memory of IP is written. -/
+theorem end_slot_free {now : U64} {slot : Usize} (run : Ip.end_slot (ipMem R MB) ip slot now = ok done) :
+    reasm.Reassembly.free (ipMem R MB) ip.reasm slot = ok done.reasm := by
+  unfold Ip.end_slot at run
+  iterate 4 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+  obtain ⟨freed, freeing, run⟩ := Library.bind_ok_inv run
+  rw [← Library.ok_inj run]; exact freeing
+
+theorem ExpireReaches.trans {now : U64} {first middle last : StackReasm R MB} {a b c : Usize}
+    (one : ExpireReaches now first a middle b) (two : ExpireReaches now middle b last c) :
+    ExpireReaches now first a last c := by
+  induction one with
+  | here => exact two
+  | kept active live step _ ih => exact .kept active live step (ih two)
+  | ended active over free step _ ih => exact .ended active over free step (ih two)
+
 /-- The reassemblies whose time is over end one after the other. -/
-theorem IpOwedKept.expire_loop (cut : IpClocksCut clocks) {now : U64} (time : clocks now) :
+theorem IpOwedKept.expire_loop (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now)
+    (op : ∃ found, call.op = .prepare found) :
     ∀ (fuel : Nat) (ip : StackEffect.StackIp R MB) (cursor : Usize) {out : _},
-      ip.reasm.count.val - cursor.val ≤ fuel →
-      Ip.expire_loop (ipMem R MB) ip now cursor = ok out → IpOwedKept clocks ip.host out.1 := by
+      ip.reasm.count.val - cursor.val ≤ fuel → ExpireReaches now call.before.reasm 0#usize ip.reasm cursor →
+      Ip.expire_loop (ipMem R MB) ip now cursor = ok out → IpOwedKept call ip.host out.1 := by
   intro fuel
   induction fuel with
   | zero =>
-    intro ip cursor out enough run
+    intro ip cursor out enough reached run
     rw [Ip.expire_loop, ite_eq_right (by scalar_tac)] at run
     rw [← Library.ok_inj run]; exact .refl _ _
   | succ fuel ih =>
-    intro ip cursor out enough run
+    intro ip cursor out enough reached run
     rw [Ip.expire_loop] at run
     rcases branch_inv run with ⟨active, run⟩ | ⟨_, run⟩
     swap
     · rw [← Library.ok_inj run]; exact .refl _ _
-    obtain ⟨expired, _, run⟩ := Library.bind_ok_inv run
+    obtain ⟨expired, asking, run⟩ := Library.bind_ok_inv run
     obtain ⟨next, ended, run⟩ := Library.bind_ok_inv run
     obtain ⟨after, stepped, run⟩ := Library.bind_ok_inv run
     have value : after.val = cursor.val + 1 := by
       obtain ⟨_, sum, value⟩ := ok_of_spec (Usize.add_spec (x := cursor) (y := 1#usize) (by scalar_tac))
       rw [Library.ok_inj (stepped.symm.trans sum)]; exact value
     have below : cursor.val < ip.reasm.count.val := active
-    rcases branch_inv ended with ⟨_, ended⟩ | ⟨_, ended⟩
-    · refine (IpOwedKept.end_slot cut time ended).trans (ih next after ?_ run)
+    rcases branch_inv ended with ⟨over, ended⟩ | ⟨live, ended⟩
+    · rw [over] at asking
+      refine (IpOwedKept.end_slot cut time (fun clock cutting => ⟨now, time, cutting, active, asking,
+        .inr ⟨op, reached⟩⟩) ended).trans (ih next after ?_ (reached.trans
+          (.ended active asking (end_slot_free ended) stepped (.here _ _))) run)
       rw [end_slot_count ended, value]; omega
     · cases Library.ok_inj ended
-      exact ih ip after (by rw [value]; omega) run
+      rw [Bool.not_eq_true _ |>.mp live] at asking
+      exact ih ip after (by rw [value]; omega) (reached.trans (.kept active asking stepped (.here _ _))) run
 
-theorem IpOwedKept.expire (cut : IpClocksCut clocks) {now : U64} (time : clocks now)
-    (run : Ip.expire (ipMem R MB) ip now = ok done) : IpOwedKept clocks ip.host done.host := by
+theorem IpOwedKept.expire (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now)
+    (op : ∃ found, call.op = .prepare found) (mine : ip.reasm = call.before.reasm)
+    (run : Ip.expire (ipMem R MB) ip now = ok done) : IpOwedKept call ip.host done.host := by
   unfold Ip.expire at run
   obtain ⟨clock, cutting, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _, _, _, _, _, _, _, _⟩, looped, run⟩ := Library.bind_ok_inv run
   rw [← Library.ok_inj run]
-  exact .expire_loop cut (cut now time clock cutting) _ ip 0#usize (Nat.le_refl _) looped
+  exact .expire_loop cut (cut now time clock cutting) op _ ip 0#usize (Nat.le_refl _) (by rw [mine]; exact .here _ _) looped
 
 /-- Only the time a refused send waits for is written. -/
 theorem IpOwedQuiet.waking (host : StackDifftest.StackHost R MB) (wake : U64) :
-    IpOwedQuiet clocks host { host with want_wake := wake } :=
-  .of_fields (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    IpOwedQuiet call host { host with want_wake := wake } :=
+  .of_fields (.waking host wake) (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 /-- The clock moves for a path MTU estimate that can end. -/
-theorem IpOwedKept.path_mtu_clock (cut : IpClocksCut clocks) {now : U64} (time : clocks now)
-    (run : Host.path_mtu_clock (ipMem R MB) host now = ok after) : IpOwedKept clocks host after := by
+theorem IpOwedKept.path_mtu_clock (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now)
+    (run : Host.path_mtu_clock (ipMem R MB) host now = ok after) : IpOwedKept call host after := by
   unfold Host.path_mtu_clock at run
   rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
   · obtain ⟨⟨_, _⟩, ticked, run⟩ := Library.bind_ok_inv run
@@ -119,34 +141,35 @@ def prepareFrom (ip : StackEffect.StackIp R MB) (start : StackDifftest.StackHost
         let free ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked (ipMem R MB) aged
         ok (front, free)
 
-theorem IpOwedKept.prepare_from (cut : IpClocksCut clocks) {now : U64} (time : clocks now) {offered : _}
-    (run : prepareFrom ip host now = ok (offered, done)) : IpOwedKept clocks host done.host := by
+theorem IpOwedKept.prepare_from (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now)
+    (op : ∃ found, call.op = .prepare found) (mine : ip.reasm = call.before.reasm) {offered : _}
+    (run : prepareFrom ip host now = ok (offered, done)) : IpOwedKept call host done.host := by
   unfold prepareFrom at run
   obtain ⟨clocked, clocking, run⟩ := Library.bind_ok_inv run
   obtain ⟨settled, settling, run⟩ := Library.bind_ok_inv run
   obtain ⟨aged, aging, run⟩ := Library.bind_ok_inv run
   obtain ⟨front, _, run⟩ := Library.bind_ok_inv run
-  have second : IpOwedKept clocks clocked settled := by
+  have second : IpOwedKept call clocked settled := by
     rcases branch_inv settling with ⟨_, settling⟩ | ⟨_, settling⟩
-    · exact .settle cut time settling
+    · exact .settle (.inr (.inr op)) cut time settling
     · rw [← Library.ok_inj settling]; exact .refl _ _
-  have third : IpOwedKept clocks settled aged.host := by
+  have third : IpOwedKept call settled aged.host := by
     refine .timed fun here => ?_
     rcases branch_inv aging with ⟨_, aging⟩ | ⟨_, aging⟩
     · obtain ⟨eff, choice, aging⟩ := Library.bind_ok_inv aging
-      have effective : clocks eff := by
+      have effective : call.clock eff := by
         rcases branch_inv choice with ⟨_, same⟩ | ⟨_, same⟩ <;> rw [← Library.ok_inj same]
         · exact time
         · exact here
       obtain ⟨_, _, aging⟩ := Library.bind_ok_inv aging
       rcases branch_inv aging with ⟨_, aging⟩ | ⟨_, aging⟩
-      · exact .expire (ip := { ip with host := settled }) cut effective aging
+      · exact .expire (ip := { ip with host := settled }) cut effective op mine aging
       · rw [← Library.ok_inj aging]; exact .refl _ _
     · rw [← Library.ok_inj aging]; exact .refl _ _
   refine (IpOwedKept.path_mtu_clock cut time clocking).trans (second.trans (third.trans ?_))
   have freed {free : StackEffect.StackIp R MB} {first : _}
       (unblocked : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked (ipMem R MB) aged =
-        ok free) (run : ok (first, free) = ok (offered, done)) : IpOwedKept clocks aged.host done.host := by
+        ok free) (run : ok (first, free) = ok (offered, done)) : IpOwedKept call aged.host done.host := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at unblocked
     refine .lastIp run ?_
     rw [← Library.ok_inj unblocked]; exact .refl _ _
@@ -175,12 +198,13 @@ theorem IpOwedKept.prepare_from (cut : IpClocksCut clocks) {now : U64} (time : c
 
 /-- Only the time the fragment identifiers age is written. -/
 theorem IpOwedQuiet.aged (host : StackDifftest.StackHost R MB) :
-    IpOwedQuiet clocks host { host with ident4_wake := 0#u64 } :=
-  .of_fields (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+    IpOwedQuiet call host { host with ident4_wake := 0#u64 } :=
+  .of_fields (.aged host) (.inl rfl) (.inl rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
 /-- `Ip::prepare` keeps the book. -/
 theorem IpCallKeeps.prepare {now : U64} {offered : _}
-    (run : (ipTakes R MB).LayerInst.prepare ip now = ok (offered, done)) : IpCallKeeps now ip done := by
+    (run : (ipTakes R MB).LayerInst.prepare ip now = ok (offered, done)) :
+    IpCallKeeps (.prepare offered) now ip done := by
   have cut := IpCallClock.cut now ip.host.now
   replace run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem R MB) ip now =
     ok (offered, done) := run
@@ -191,17 +215,17 @@ theorem IpCallKeeps.prepare {now : U64} {offered : _}
   obtain ⟨wake, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨moved, moving, run⟩ := Library.bind_ok_inv run
-  have first : IpOwedKept (IpCallClock now ip.host.now) ip.host moved := by
-    have waked := (IpOwedQuiet.waking (clocks := IpCallClock now ip.host.now) ip.host wake).kept
+  have first : IpOwedKept ⟨.prepare offered, now, ip, done⟩ ip.host moved := by
+    have waked := (IpOwedQuiet.waking (call := ⟨.prepare offered, now, ip, done⟩) ip.host wake).kept
     rcases branch_inv moving with ⟨_, moving⟩ | ⟨_, moving⟩
     · exact waked.trans (IpOwedQuiet.set_now cut time moving).kept
     · rw [← Library.ok_inj moving]; exact waked
   refine first.trans ?_
   have tail {start : StackDifftest.StackHost R MB}
       (run : prepareFrom ip start clock = ok (offered, done)) :
-      IpOwedKept (IpCallClock now ip.host.now) start done.host := .prepare_from cut time run
+      IpOwedKept ⟨.prepare offered, now, ip, done⟩ start done.host := .prepare_from cut time ⟨offered, rfl⟩ rfl run
   have forgotten (start : StackDifftest.StackHost R MB) :
-      IpOwedKept (IpCallClock now ip.host.now) start { start with ident4_wake := 0#u64 } :=
+      IpOwedKept ⟨.prepare offered, now, ip, done⟩ start { start with ident4_wake := 0#u64 } :=
     (IpOwedQuiet.aged start).kept
   obtain ⟨fields, aged, run⟩ := Library.bind_ok_inv run
   rcases branch_inv aged with ⟨_, aged⟩ | ⟨_, aged⟩
@@ -223,7 +247,7 @@ theorem IpCallKeeps.prepare {now : U64} {offered : _}
 
 /-- The clock the stack moves by itself, when a drain finds nothing to do. -/
 theorem IpCallKeeps.pathMtuClock {now : U64} (run : Host.path_mtu_clock (ipMem R MB) ip.host now = ok after) :
-    IpCallKeeps now ip { ip with host := after } :=
-  .path_mtu_clock (IpCallClock.cut now ip.host.now) (.inl rfl) run
+    IpCallKeeps .pathMtuClock now ip { ip with host := after } :=
+  IpOwedKept.path_mtu_clock (IpCallClock.cut now ip.host.now) (.inl rfl) run
 
 end StackGlue.Poll

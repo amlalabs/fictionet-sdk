@@ -102,9 +102,9 @@ theorem public_lower_step_law (spec : PublicIpSpec p) : PublicLowerStepLaw p := 
       installed := at_.lower.installed.of_same (lower_step_keeps_installed_routes run)
       owed }
     crossed.alone frames (fun op here => (linked op here).elim) ⟨ops, trace.device, rfl⟩ limit
-    (fun sent read => by
+    ⟨fun sent read => by
       change ipOwedOutputs (m.ipLog ++ ie') = _
-      rw [ipOwedOutputs_append, outputs, crossed.sent ready read])
+      rw [ipOwedOutputs_append, outputs, crossed.sent ready read], crossed.alone.units rfl⟩
 
 #print axioms ColdWildcardLowerCrossed.alone
 #print axioms ColdWildcardLowerCrossed.device_frames

@@ -117,7 +117,7 @@ theorem PublicCall.syncSockets_joins {before : p.State} {model : PublicModel p} 
       PublicCall p before (before.withSockets next)).Steps model := by
   obtain ⟨_, test, sync⟩ := public_sync_sockets_of_run ran
   exact PublicPollRan.steps reached ((public_sync_ran_alone laws test sync reached).weaken (fun _ h => h.1)
-    fun _ _ _ h => h) fun last _ here => ⟨[], rfl, by rw [here.2]; exact .none _ _⟩
+    fun _ _ _ h => h) fun last _ here => ⟨[], rfl, by rw [here.2.owed]; exact .none _ _⟩
 
 #print axioms PublicCall.poll_joins
 #print axioms PublicCall.pollEgress_joins

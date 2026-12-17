@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {R MB : Usize} {clocks : U64 → Prop} {host changed after : StackDifftest.StackHost R MB}
+variable {R MB : Usize} {call : IpCallAt R MB} {host changed after : StackDifftest.StackHost R MB}
 
 /-- The frames of what the check leaves are those the host's reading keeps. -/
 theorem IpOwedEntry.recheck_frames (view : IpAdmissionView) (family : reasm.Version) (clock : U64)
@@ -95,12 +95,13 @@ theorem IpOwedBook.At.rechecked {book : IpOwedBook} (here : book.At host) {famil
     · exact ⟨.refl _ _, .refl _ _⟩
 
 /-- `Host::revalidate_owed` at a host whose settings of `family` may have changed. -/
-theorem IpOwedKept.revalidate {now : U64} {family : reasm.Version} (time : clocks now)
-    (moved : clocks host.now → clocks changed.now) (same : changed.icmp = host.icmp)
+theorem IpOwedKept.revalidate {now : U64} {family : reasm.Version}
+    (stage : IpOwedRecheck call family host changed after now)
+    (moved : call.clock host.now → call.clock changed.now) (same : changed.icmp = host.icmp)
     (settings : ∀ other, other ≠ family → (ipAdmissionView host).SameSettings other (ipAdmissionView changed))
     (fits4 : changed.v4_len.val ≤ 4) (fits6 : changed.v6_len.val ≤ 4)
     (run : Host.revalidate_owed (ipMem R MB) changed now family = ok after) :
-    IpOwedKept clocks host after := by
+    IpOwedKept call host after := by
   intro book here now_
   have owed : Owes (ipMem R MB) changed.icmp ((book.pending.map fun entry => (entry, entry.frame)).map Prod.snd) := by
     rw [same, List.map_map]; exact here.ring
@@ -109,7 +110,7 @@ theorem IpOwedKept.revalidate {now : U64} {family : reasm.Version} (time : clock
   cases Library.ok_inj (ran.symm.trans run)
   rw [IpAdmissionView.survivors_frames, List.map_map] at owes
   have view : ipAdmissionView after = ipAdmissionView changed := by rw [frame]; rfl
-  refine ⟨_, .one (.rechecked family time same (.inl run)), here.rechecked ?_ ?_ ?_ ?_ ?_, ?_, book.recheck_sent ..⟩
+  refine (IpOwedStep.rechecked stage).kept (here.rechecked ?_ ?_ ?_ ?_ ?_) ?_ (book.recheck_sent ..)
   · rw [view]; exact settings
   · rw [frame]; exact fits4
   · rw [frame]; exact fits6
@@ -118,18 +119,19 @@ theorem IpOwedKept.revalidate {now : U64} {family : reasm.Version} (time : clock
   · rw [frame]; exact moved now_
 
 /-- The same change when nothing is owed, where the code skips the check. -/
-theorem IpOwedKept.revalidate_none {now : U64} {family : reasm.Version} (time : clocks now)
-    (moved : clocks host.now → clocks after.now) (same : after.icmp = host.icmp)
+theorem IpOwedKept.revalidate_none {now : U64} {family : reasm.Version}
+    (stage : IpOwedRecheck call family host after after now)
+    (moved : call.clock host.now → call.clock after.now) (same : after.icmp = host.icmp)
     (none : after.icmp.len = 0#usize)
     (settings : ∀ other, other ≠ family → (ipAdmissionView host).SameSettings other (ipAdmissionView after))
-    (fits4 : after.v4_len.val ≤ 4) (fits6 : after.v6_len.val ≤ 4) : IpOwedKept clocks host after := by
+    (fits4 : after.v4_len.val ≤ 4) (fits6 : after.v6_len.val ≤ 4) : IpOwedKept call host after := by
   intro book here now_
   have empty : book.pending = [] := by
     have len := here.ring.frames_len
     rw [← same, none] at len
     simpa using len
-  refine ⟨_, .one (.rechecked family time same (.inr ⟨none, rfl⟩)), here.rechecked settings fits4 fits6 (by rw [same]) ?_, moved now_,
-    book.recheck_sent ..⟩
+  refine (IpOwedStep.rechecked stage).kept (here.rechecked settings fits4 fits6 (by rw [same]) ?_) (moved now_)
+    (book.recheck_sent ..)
   have ring := here.ring
   rw [empty] at ring ⊢
   rw [same]; exact ring

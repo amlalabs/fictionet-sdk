@@ -60,12 +60,12 @@ theorem public_sync_ran_alone {state : p.State} {needs : Bool} {next : p.Sockets
     (sync : (if needs then iface.InterfaceOf.sync_sockets_slow p.tcp p.udp state.ifaceState state.sockets
       else ok state.sockets) = ok next) {m : PublicModel p} (at_ : PublicPollAt p state m) :
     PublicQuiet p state (state.withSockets next) m
-      (fun last => PublicSynced p (state.withSockets next) last ∧ last.owed = m.owed) := by
+      (fun last => PublicSynced p (state.withSockets next) last ∧ PublicBookStill m last) := by
   cases needs with
   | true => exact laws.slowSync sync m at_
   | false =>
     obtain rfl := Library.ok_inj sync
-    exact .still at_ ⟨at_.synced_of_settled (.inl test), rfl⟩
+    exact .still at_ ⟨at_.synced_of_settled (.inl test), rfl, rfl⟩
 
 theorem public_sync_ran {state : p.State} {needs : Bool} {next : p.Sockets}
     (test : facade.needs_config_sync state.sockets.config_gen state.ifaceState.stack.config_gen = ok needs)

@@ -70,13 +70,13 @@ theorem front_fitting_loop_drops {Entry : Type} (wireOf : Entry → StackBoundar
           exact meaning.2.1
       · exact six gone listed
 
-variable {R MB : Usize} {clocks : U64 → Prop} {host after : StackDifftest.StackHost R MB}
+variable {R MB : Usize} {call : IpCallAt R MB} {host after : StackDifftest.StackHost R MB}
 
 /-- `Host::settle_owed`: the oldest messages that outgrew their path are gone, and the clock
 moves when one is. -/
-theorem IpOwedKept.settle (cut : IpClocksCut clocks) {now : U64} (time : clocks now)
+theorem IpOwedKept.settle (op : call.op.Settles) (cut : IpClocksCut call.clock) {now : U64} (time : call.clock now)
     (run : Host.settle_owed (StackEffect.Tx.ipMem R MB) host now = ok after) :
-    IpOwedKept clocks host after := by
+    IpOwedKept call host after := by
   unfold Host.settle_owed at run
   obtain ⟨⟨entries, count⟩, counted, run⟩ := Library.bind_ok_inv run
   have kept : entries = host.path_mtu_entries := by
@@ -110,7 +110,7 @@ theorem IpOwedKept.settle (cut : IpClocksCut clocks) {now : U64} (time : clocks 
     (fun entry listed => here.decided entry (by rw [split]; exact List.mem_append_right _ listed))
     (fun entry listed => here.current entry (by rw [split]; exact List.mem_append_right _ listed))
     here.fits4 here.fits6 count owed
-  have first := IpOwedStep.outgrown (clocks := clocks) (book := book) ran lost rest split owed six
+  have first := IpOwedStep.outgrown (call := call) (book := book) op ran lost rest split owed six
   have unsent : (IpOwedBook.mk book.births (book.left ++ lost.map (⟨·, .outgrown, host.now, ipAdmissionView host⟩)) rest).sent =
       book.sent := book.sent_append fun one listed sent => by
     obtain ⟨entry, _, rfl⟩ := List.mem_map.mp listed
@@ -125,8 +125,8 @@ theorem IpOwedKept.settle (cut : IpClocksCut clocks) {now : U64} (time : clocks 
     simp only [Std.uncurry_apply_pair] at run
     cases Library.ok_inj run
     obtain ⟨next, more, done, time, none⟩ := (IpOwedQuiet.tick cut time ticked).kept _ settled now_
-    exact ⟨next, .step first more, done, time, none.trans unsent⟩
+    exact ⟨next, .step first settled.ring more, done, time, none.trans unsent⟩
   · cases Library.ok_inj run
-    exact ⟨_, .one first, settled, now_, unsent⟩
+    exact ⟨_, .one first settled.ring, settled, now_, unsent⟩
 
 end StackGlue.Poll

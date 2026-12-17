@@ -22,6 +22,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
     (fun _ here => by rw [over] at here; cases here),
     (stack_configure_unbounded run.native).2, after, ?_⟩
   have none_ := ipOwed_quiet (es := ip) (more := []) reached.lower.lower.ip (by rw [List.append_nil]; exact after.lower.lower.ip) rfl
+  refine ⟨?_, rfl⟩
   change ipOwedOutputs (m.ipLog ++ ip) = _
   rw [ipOwedOutputs_append, none_, List.append_nil]
 

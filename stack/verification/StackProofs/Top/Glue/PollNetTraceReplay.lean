@@ -70,9 +70,20 @@ def PublicCall.IpCalls {p : PublicProfile} {before after : p.State} (call : Publ
     (calls : List (IpCallAt p.R p.MB)) : Prop :=
   match call with
   | .poll .. | .pollEgress .. | .pollIngressSingle .. | .pollMaintenance .. => True
-  | .configure .. | .setAnyIp .. | .joinGroup4 .. | .joinGroup6 .. | .leaveGroup4 .. | .leaveGroup6 ..
-  | .setReassemblyTimeout .. =>
-      calls = [⟨before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
+  | .configure asked answer .. => calls =
+      [⟨.configure asked.v4 asked.n4 asked.v6 asked.n6 asked.routing answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
+  | .setAnyIp on .. => calls =
+      [⟨.setAnyIp on, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
+  | .setReassemblyTimeout ms .. => calls =
+      [⟨.setReassembly ms, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
+  | .joinGroup4 group answer .. => calls =
+      [⟨.join4 group answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
+  | .joinGroup6 group answer .. => calls =
+      [⟨.join6 group answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
+  | .leaveGroup4 group answer .. => calls =
+      [⟨.leave4 group answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
+  | .leaveGroup6 group answer .. => calls =
+      [⟨.leave6 group answer, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, after.ifaceState.stack.ip⟩]
   | _ => calls = []
 
 open PublicObservation in

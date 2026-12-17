@@ -19,6 +19,10 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} (m : PublicModel p) (T : U64)
 
+/-- IP's clock and route cache are at `T`, whatever passed. -/
+abbrev PublicAtClock (p : PublicProfile) (T : U64) (ip : StackDriven.IpState p.R p.MB) (_ : List PollIpEv) : Prop :=
+  IpEgressClockReadyAt T ip
+
 /-- IP since the turn began, with its clock and route cache at `T`. -/
 abbrev PublicIpTurn : StackDriven.IpState p.R p.MB → List PollIpEv → Prop :=
   IpTurnSince (PublicIpKept m) m.ipLog m.ipEvents T

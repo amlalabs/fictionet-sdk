@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollPublicPollJoinKept
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.PollPublicPollJoinOwed
 
@@ -56,6 +57,11 @@ structure LowerAlone (lhe : List PollLinkEv) (ihe : List IpEv) : Prop where
   linked : LinkedRecords lhe ihe
   ups : ups (unlesson ipLessonCall ipLessonAnswer ihe) = []
   aboves : aboves (unlesson ipLessonCall ipLessonAnswer ihe) = []
+
+/-- No transport gave IP a unit in it. -/
+theorem LowerAlone.units {m next : PublicModel p} {lhe : List PollLinkEv} {ihe : List IpEv} (alone : LowerAlone lhe ihe)
+    (events : next.ipEvents = m.ipEvents ++ ihe) : next.transportUnits = m.transportUnits :=
+  PublicModel.units_of_events events (by unfold writtenUnitsAbove; rw [alone.aboves]; rfl)
 
 theorem PublicCrossed.lowerWent {s : p.Iface} {m : PublicModel p} {applied : iface.Addressing} {target : U64}
     {le : List LinkConfigEv} {lhe : List PollLinkEv} {ie : List IpNativeRoutedEv} {ihe : List IpEv}

@@ -10,7 +10,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinSocketsBootstrapRead
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsPull
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSlowSync
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSweep
-import StackProofs.Top.Glue.PollPublicPollJoinTurn
+import StackProofs.Top.Glue.PollPublicPollJoinTurnPlaced
 import StackProofs.Top.Glue.PollPublicPollJoinUdpLawful
 import StackProofs.Top.Glue.PollPublicPollJoinIpClosed
 

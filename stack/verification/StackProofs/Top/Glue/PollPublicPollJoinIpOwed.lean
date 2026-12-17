@@ -27,32 +27,32 @@ variable {R MB : Usize}
 IP layer it comes to. -/
 structure IpCallsKeep (R MB : Usize) (Fit : StackDriven.IpState R MB → Prop) : Prop where
   arrive : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {below : _} {answer : _}, Fit ip →
-    (ipTakes R MB).arrive ip now below = ok (answer, after) → IpCallKeeps now ip after
+    (ipTakes R MB).arrive ip now below = ok (answer, after) → IpCallKeeps (.arrive below answer) now ip after
   refused : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {why : _},
-    (ipTakes R MB).refused ip now why = ok after → IpCallKeeps now ip after
+    (ipTakes R MB).refused ip now why = ok after → IpCallKeeps (.refused why) now ip after
   release : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {why : _},
-    (ipTakes R MB).HoldsInst.release ip now why = ok after → IpCallKeeps now ip after
+    (ipTakes R MB).HoldsInst.release ip now why = ok after → IpCallKeeps (.release why) now ip after
   wrap : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {request : _} {out written : Slice U8},
     ip.host.now.val ≤ callTime now →
-    (ipTakes R MB).LayerInst.wrap ip now request out = ok (after, written) → IpCallKeeps now ip after
+    (ipTakes R MB).LayerInst.wrap ip now request out = ok (after, written) → IpCallKeeps (.wrap request out written) now ip after
   want : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {request : _},
-    (ipTakes R MB).LayerInst.want ip now request = ok after → IpCallKeeps now ip after
+    (ipTakes R MB).LayerInst.want ip now request = ok after → IpCallKeeps (.want request) now ip after
   prepare : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {offered : _},
-    (ipTakes R MB).LayerInst.prepare ip now = ok (offered, after) → IpCallKeeps now ip after
+    (ipTakes R MB).LayerInst.prepare ip now = ok (offered, after) → IpCallKeeps (.prepare offered) now ip after
   unsent : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {why : _},
-    (ipTakes R MB).LayerInst.unsent ip now why = ok after → IpCallKeeps now ip after
+    (ipTakes R MB).LayerInst.unsent ip now why = ok after → IpCallKeeps (.unsent why) now ip after
   deferred : ∀ {now : U64} {ip after : StackDriven.IpState R MB},
-    (ipTakes R MB).LayerInst.deferred ip now = ok after → IpCallKeeps now ip after
+    (ipTakes R MB).LayerInst.deferred ip now = ok after → IpCallKeeps .deferred now ip after
   unblocked : ∀ {now : U64} {ip after : StackDriven.IpState R MB},
-    (ipTakes R MB).LayerInst.unblocked ip = ok after → IpCallKeeps now ip after
+    (ipTakes R MB).LayerInst.unblocked ip = ok after → IpCallKeeps .unblocked now ip after
   pathTooBig : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {lesson : _},
-    Ip.path_too_big (ipMem R MB) ip now lesson = ok after → IpCallKeeps now ip after
+    Ip.path_too_big (ipMem R MB) ip now lesson = ok after → IpCallKeeps (.pathTooBig lesson) now ip after
   /-- `emit` sends the oldest message, the one `front` offers. -/
   emit : ∀ {now : U64} {ip after : StackDriven.IpState R MB} {book : IpOwedBook}
     {offered : layer.Header (fictionet_interface_packets.Frame U32)} {out written : Slice U8}, book.At ip.host →
     icmp.Icmp.front (ipMem R MB) ip.host.icmp = ok (some offered) → out.length = offered.len.val →
     (ipTakes R MB).LayerInst.emit ip now out = ok (after, written) →
-    ∃ entry rest next, book.pending = entry :: rest ∧ IpOwedCall now ip book after next ∧
+    ∃ entry rest next, book.pending = entry :: rest ∧ IpOwedCall ⟨.emit out written, now, ip, after⟩ book next ∧
       next.sent = book.sent ++ [(after.host.now.val, entry.frame)] ∧
       IpLayerWire.wire written.val = entry.frame.bytes ∧
       IpLayerWire.addrOf offered.requested.next_hop = entry.frame.nextHop ∧
@@ -63,12 +63,12 @@ def IpOwedAt (before : IpOwedPoint R MB) (ip : StackDriven.IpState R MB) (l : Li
   ∃ next : IpOwedPoint R MB, next.ip = ip ∧ IpOwedOutputs before next (ipOwedOutputs l)
 
 variable {before : IpOwedPoint R MB} {now : U64} {ip after : StackDriven.IpState R MB} {l es : List IpNativeRoutedEv}
-  {Fit : StackDriven.IpState R MB → Prop}
+  {Fit : StackDriven.IpState R MB → Prop} {op : IpOp}
 
 theorem IpOwedPoint.GoesOn.call {point : IpOwedPoint R MB} (goes : before.GoesOn point) {next : IpOwedBook}
-    (one : IpOwedCall now point.ip point.book after next) : before.GoesOn ⟨after, next⟩ := by
+    (one : IpOwedCall ⟨op, now, point.ip, after⟩ point.book next) : before.GoesOn ⟨after, next⟩ := by
   obtain ⟨_, run⟩ := goes
-  exact ⟨_, run.trans (.call one (.none _ _))⟩
+  exact ⟨_, run.trans (.call (call := ⟨op, now, point.ip, after⟩) one (.none _ _))⟩
 
 /-- Events that send no owed message leave the clause. -/
 theorem IpOwedAt.log (owed : IpOwedAt before ip l) (quiet : ipOwedOutputs es = []) : IpOwedAt before ip (l ++ es) := by
@@ -76,8 +76,8 @@ theorem IpOwedAt.log (owed : IpOwedAt before ip l) (quiet : ipOwedOutputs es = [
   exact ⟨next, same, clause.follows, clause.here, by rw [ipOwedOutputs_append, quiet, List.append_nil]; exact clause.sent⟩
 
 /-- A native call that sends none goes on with the book. -/
-theorem IpOwedAt.call (owed : IpOwedAt before ip l) (called : IpNativeCall now ip after)
-    (keeps : IpCallKeeps now ip after) : IpOwedAt before after l := by
+theorem IpOwedAt.call (owed : IpOwedAt before ip l) (called : IpNativeCall op now ip after)
+    (keeps : IpCallKeeps op now ip after) : IpOwedAt before after l := by
   obtain ⟨⟨_, book⟩, rfl, clause⟩ := owed
   obtain ⟨next, run, here, _, sent⟩ := keeps book clause.here (.inr (.inl rfl))
   exact ⟨⟨after, next⟩, rfl, clause.follows.call ⟨called, run, here⟩, here, sent.trans clause.sent⟩
@@ -122,13 +122,13 @@ theorem ipOwed_quiet {first last : StackDriven.IpState R MB} (here : Base first 
   (IpLogShows.of_kept here.kept there.kept).no_unit quiet
 
 /-- A native call that hands no unit down. -/
-theorem IpOwedRel.call (here : Both ip l h) (called : IpNativeCall now ip after) (keeps : IpCallKeeps now ip after)
+theorem IpOwedRel.call (here : Both ip l h) (called : IpNativeCall op now ip after) (keeps : IpCallKeeps op now ip after)
     (last : Base after (l ++ es) (h ++ more)) (quiet : (downs more).filterMap ipUnitFrame = []) :
     Both after (l ++ es) (h ++ more) :=
   ⟨last, (here.2.call called keeps).log (ipOwed_quiet here.1 last quiet)⟩
 
 /-- The same where nothing crossed. -/
-theorem IpOwedRel.silent (here : Both ip l h) (called : IpNativeCall now ip after) (keeps : IpCallKeeps now ip after)
+theorem IpOwedRel.silent (here : Both ip l h) (called : IpNativeCall op now ip after) (keeps : IpCallKeeps op now ip after)
     (last : Base after (l ++ es) h) : Both after (l ++ es) h := by
   have whole := here.call (more := []) called keeps (by rwa [List.append_nil h]) rfl
   rwa [List.append_nil h] at whole
@@ -182,8 +182,8 @@ theorem IpOwedRel.emitted (calls : IpCallsKeep R MB Fit) (here : Both ip l h)
 
 /-- A datagram IP held is let go: the events of the arrival are those up to here. -/
 theorem IpOwedRel.released {held : StackDriven.IpState R MB} {first rest : List IpNativeRoutedEv} {taken : List IpEv}
-    (here : Both ip l h) (owed : IpOwedAt before held l) (called : IpNativeCall now held after)
-    (keeps : IpCallKeeps now held after) (last : Base after (l ++ first ++ rest) (h ++ taken ++ more))
+    (here : Both ip l h) (owed : IpOwedAt before held l) (called : IpNativeCall op now held after)
+    (keeps : IpCallKeeps op now held after) (last : Base after (l ++ first ++ rest) (h ++ taken ++ more))
     (quiet : (downs (taken ++ more)).filterMap ipUnitFrame = []) : Both after (l ++ first ++ rest) (h ++ taken ++ more) := by
   rw [List.append_assoc, List.append_assoc] at last ⊢
   exact ⟨last, (owed.call called keeps).log (ipOwed_quiet here.1 last quiet)⟩

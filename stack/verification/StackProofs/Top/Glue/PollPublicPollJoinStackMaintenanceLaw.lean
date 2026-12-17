@@ -25,7 +25,7 @@ theorem public_maintenance_law (p : PublicProfile) : PublicMaintenanceLaw p := b
   · rename_i pending
     exact public_routes_law p (before := before.withIface timed) pending routes
   · cases Library.ok_inj routes
-    exact fun m at_ => .still at_ rfl
+    exact fun m at_ => .still at_ ⟨rfl, rfl⟩
 
 #print axioms public_maintenance_law
 

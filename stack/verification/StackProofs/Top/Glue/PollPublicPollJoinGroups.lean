@@ -30,22 +30,22 @@ theorem ipNativeUnified_group_kept {R MB : Usize} {c₀ : fictionet_layer_ip.Con
 
 /-- The book goes on by exactly one native call, which sends nothing. -/
 theorem PublicOwedAt.called {ip after : StackDriven.IpState p.R p.MB} {l more : List IpNativeRoutedEv}
-    {point : IpOwedPoint p.R p.MB} {now : U64} (owed : PublicOwedAt ip l point) (native : IpNativeCall now ip after)
-    (keeps : IpCallKeeps now ip after) (silent : ipOwedOutputs more = []) :
-    ∃ next, IpOwedCalls [⟨now, ip, after⟩] point.ip point.book next.ip next.book ∧ PublicOwedAt after (l ++ more) next := by
+    {point : IpOwedPoint p.R p.MB} {op : IpOp} {now : U64} (owed : PublicOwedAt ip l point)
+    (native : IpNativeCall op now ip after) (keeps : IpCallKeeps op now ip after) (silent : ipOwedOutputs more = []) :
+    ∃ next, IpOwedCalls [⟨op, now, ip, after⟩] point.ip point.book next.ip next.book ∧ PublicOwedAt after (l ++ more) next := by
   obtain ⟨_, book⟩ := point
   obtain ⟨rfl, here, sent⟩ := owed
   obtain ⟨next, steps, there, _, none_⟩ := keeps book here (.inr (.inl rfl))
-  refine ⟨⟨after, next⟩, .call ⟨native, steps, there⟩ (.none _ _), rfl, there, ?_⟩
+  refine ⟨⟨after, next⟩, .call (call := ⟨op, now, _, after⟩) ⟨native, steps, there⟩ (.none _ _), rfl, there, ?_⟩
   change next.sent = (l ++ more).flatMap ipOwedOutputsOf
   rw [List.flatMap_append, show more.flatMap ipOwedOutputsOf = [] from silent, List.append_nil, none_]
   exact sent
 
 theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
-    {out : Stack p.R p.MB} {call : MulticastCall} {answer : Bool} (ran : call.run before.stack = ok (answer, out))
-    (native : IpNativeCall before.stack.last_now before.stack.ip out.ip)
-    (keeps : IpCallKeeps before.stack.last_now before.stack.ip out.ip) :
-    ∃ ip owed, IpOwedCalls [⟨before.stack.last_now, before.stack.ip, out.ip⟩] m.owed.ip m.owed.book owed.ip owed.book ∧
+    {out : Stack p.R p.MB} {call : MulticastCall} {answer : Bool} {op : IpOp} (ran : call.run before.stack = ok (answer, out))
+    (native : IpNativeCall op before.stack.last_now before.stack.ip out.ip)
+    (keeps : IpCallKeeps op before.stack.last_now before.stack.ip out.ip) :
+    ∃ ip owed, IpOwedCalls [⟨op, before.stack.last_now, before.stack.ip, out.ip⟩] m.owed.ip m.owed.book owed.ip owed.book ∧
       PublicLowerReached p { before with stack := out } (m.configured m.applied m.linkTarget [] ip owed) := by
   have live := at_.lower.ip
   have kept := ipNativeUnified_group_kept (before := before.stack) live ran
@@ -69,12 +69,12 @@ theorem PublicLowerReached.grouped {before : p.Iface} {m : PublicModel p} (at_ :
   · exact .inr ⟨aligned.link, next, aligned.clock⟩
 
 theorem PublicReached.grouped {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {out : Stack p.R p.MB} {call : MulticastCall} {answer : Bool}
+    {out : Stack p.R p.MB} {call : MulticastCall} {answer : Bool} {op : IpOp}
     (ran : call.run before.ifaceState.stack = ok (answer, out))
-    (native : IpNativeCall before.ifaceState.stack.last_now before.ifaceState.stack.ip out.ip)
-    (keeps : IpCallKeeps before.ifaceState.stack.last_now before.ifaceState.stack.ip out.ip)
+    (native : IpNativeCall op before.ifaceState.stack.last_now before.ifaceState.stack.ip out.ip)
+    (keeps : IpCallKeeps op before.ifaceState.stack.last_now before.ifaceState.stack.ip out.ip)
     {made : PublicCall p before (before.withStack out)} (device : made.DeviceCalls [])
-    (one : made.IpCalls [⟨before.ifaceState.stack.last_now, before.ifaceState.stack.ip, out.ip⟩]) : made.Steps m := by
+    (one : made.IpCalls [⟨op, before.ifaceState.stack.last_now, before.ifaceState.stack.ip, out.ip⟩]) : made.Steps m := by
   obtain ⟨ip, owed, calls, lower⟩ := reached.lower.grouped ran native keeps
   have linked : LinkedRecords (m.linkEvents) (m.ipEvents) := reached.crossed.lower.linked
   have joined := lower.joined linked

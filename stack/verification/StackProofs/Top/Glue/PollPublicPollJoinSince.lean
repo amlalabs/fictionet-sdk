@@ -209,9 +209,9 @@ def PublicUdpLawfulSince (p : PublicProfile) : Prop := ∀ m : PublicModel p,
 /-- The four layers of the joined state `s`, from the model `m` where the step began,
 with what passed between them since. No step that joins the transports calls IP's `prepare`, so IP is
 the one with no packet of its own, and its log sends no owed message. `clock` is what the step has of IP's clock and
-route cache: the ceiling for an arrival or a lower step, the fresh cache for a turn. `H` is
+route cache, and of what passed at IP: the ceiling for an arrival or a lower step, the fresh cache for a turn. `H` is
 what passed below Link and above TCP and UDP. -/
-def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB → Prop)
+def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB → List IpEv → Prop)
     (s : Joined p.R p.MB p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr)
     (H : List (StackEv (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
@@ -225,7 +225,7 @@ def PublicJoinedSince (m : PublicModel p) (clock : StackDriven.IpState p.R p.MB 
     (transportsTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst p.udp.fictionet_layer_udpmemoryMemoryInst)
     (Unlessoned ipLessonCall ipLessonAnswer
       (ChainInv linkTakes (ipStill p.R p.MB) (LayerSince m.base.link.Rel₁ m.linkLog m.linkEvents)
-        (fun ip h => LayerSince (PublicIpKept m) m.ipLog m.ipEvents ip h ∧ clock ip)))
+        (fun ip h => LayerSince (PublicIpKept m) m.ipLog m.ipEvents ip h ∧ clock ip h)))
     (PairInv ipUpRouted
       (LayerSince (TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst
         p.storage.tcpLayer m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu) m.tcpLog m.tcpEvents)
