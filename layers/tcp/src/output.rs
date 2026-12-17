@@ -1713,9 +1713,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.sent_cold(plan, prev_max, end, now);
         }
         let unsent = self.unsent();
-        if (self.incarnation.send.max != self.incarnation.send.una)
-            || ((unsent == 0) && !self.fin_unsent())
-        {
+        let waits = (unsent > 0) || self.fin_unsent();
+        if !waits | (self.incarnation.send.max != self.incarnation.send.una) {
             if self.incarnation.timers.persist != FAR {
                 self.incarnation.timers.persist = FAR;
                 timer_changed = true;
