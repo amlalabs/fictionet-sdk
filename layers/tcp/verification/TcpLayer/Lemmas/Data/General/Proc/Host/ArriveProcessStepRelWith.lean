@@ -825,7 +825,7 @@ theorem arrive_process_step_rel_with
         · exact Or.inr (Or.inr (Or.inr (by rw [hs'_clk]; omega)))
     · intro i r0 inc0 hact_i hfin huna hbuf
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩
-      · subst i; subst r0; subst inc0; exact fun free => .inl (hok.fin_queued_ready hfin huna hbuf free)
+      · subst i; subst r0; subst inc0; exact hok.fin_queued_ready hfin huna hbuf
       · exact hDue.fin_queued_ready i r0 inc0 hact0 hfin huna hbuf
     · intro i r0 inc0 hact_i hft0 hnss hbuf heq
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨_, hact0⟩

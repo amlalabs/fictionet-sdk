@@ -143,7 +143,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
   fin_queued_ready : row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max → row'.send_buffer.len = 0#usize →
     row'.ecn.timer_hold = false →
-    RowReadyOrDeferred row'
+    RowReadyOrDeferred row' ∨ row'.send.window = 0#u64
   unsent_progress : HasFourTuple row'.state →
     row'.state ≠ .SynSent →
     0 < row'.send_buffer.len.val →

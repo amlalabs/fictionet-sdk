@@ -385,6 +385,34 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- Clearing `owes` and arming `persist` keeps the slot of a connected row well formed. -/
+private theorem slotWf_held (mem : memory.Memory M Bf Rn Rw Ow)
+    {laws : TcpStorageLaws mem} {config : memory.Config}
+    {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    {i : Usize} {row : conn.Conn Bf Rn} {persist wake : U64}
+    (wf : RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row)
+    (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
+    (rmiKeep : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
+        { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } } inc) :
+    let after : conn.Conn Bf Rn :=
+      { row with owes := false, incarnation.timers := { row.timers with persist := persist, wake := wake } }
+    RowSlotWf deviceMtu laws config (cs (slotRecordId i after)).getLast? l (slotRecordId i after) after := by
+  have h1 := wf.recv_ring
+  have h2 := wf.send_ring
+  have bounds := wf.connected
+  refine { wf with
+      closed := fun hc => (notClosed hc).elim
+      listener := fun hl => (notListen hl).elim
+      connected := ?_ }
+  intro ft
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+    a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
+    inc, last, matched, generation⟩ := bounds ft
+  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+    a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
+    inc, last, rmiKeep inc matched, generation⟩
+
 /-- Clearing `owes` and arming `persist` on `Planned.Held` preserves `SlotInv`. -/
 theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -465,7 +493,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
       unfold TcpProtoSpec.peerAckWindow at zero
       rw [initial] at zero
       simp [TcpProtoSpec.SndState.init] at zero
-  refine
+  exact
     { row_now_le := h.row_now_le
       row_ecn_hold_clock := h.row_ecn_hold_clock
       row_fresh_isn := h.row_fresh_isn
@@ -484,7 +512,7 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
       receive_shift_sync := h.receive_shift_sync
       pre_sync_clean := h.pre_sync_clean
       send_max_le_buf := h.send_max_le_buf
-      slot_wf := ?_
+      slot_wf := slotWf_held mem h.slot_wf notClosed notListen rmiKeep
       reopen_saved_sync := fun inc ha => h.reopen_saved_sync inc (hback inc ha)
       rto_floor := fun inc ha => h.rto_floor inc (hback inc ha)
       persist_floor := fun _ _ finite => by
@@ -558,21 +586,6 @@ theorem slotInv_held (mem : memory.Memory M Bf Rn Rw Ow)
         simpa [e] using buffered))
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  have h1 := h.slot_wf.recv_ring
-  have h2 := h.slot_wf.send_ring
-  have bounds := h.slot_wf.connected
-  refine { h.slot_wf with
-      closed := fun hc => (notClosed hc).elim
-      listener := fun hl => (notListen hl).elim
-      connected := ?_ }
-  intro ft
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-    a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-    inc, last, matched, generation⟩ := bounds ft
-  exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
-    a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29,
-    inc, last, rmiKeep inc matched, generation⟩
-
 section OfferDischarge
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}

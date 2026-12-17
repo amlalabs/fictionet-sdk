@@ -632,7 +632,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     unacked_retransmit_armed := fun hlt => absurd hlt (by omega)
     zwp_armed := fun _ _ _ => ⟨fun _ => Or.inl (Or.inl hA_owes), fun _ => Or.inl (Or.inl hA_owes)⟩
     fin_queued_progress := fun _ => Or.inl (Or.inl hA_owes)
-    fin_queued_ready := fun _ _ _ _ => Or.inl hA_owes
+    fin_queued_ready := fun _ _ _ _ => .inl (Or.inl hA_owes)
     unsent_progress := fun _ _ _ _ => Or.inl (Or.inl hA_owes)
     pending_reset_tracked := fun _ => hA_owes
     pending_report_pullable := fun h => absurd hmatchA.no_pending_obl h

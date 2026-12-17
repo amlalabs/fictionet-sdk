@@ -658,7 +658,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨fun he => (h_zwp_persist b hb hlen he).imp id (fun h => h.imp id (fun near => Or.inr (Or.inl near))),
         h_zwp_rto⟩
     fin_queued_progress := h_fin_queued_progress
-    fin_queued_ready := h_fin_queued_ready
+    fin_queued_ready := fun q u e f => .inl (h_fin_queued_ready q u e f)
     unsent_progress := h_unsent_progress
     pending_reset_tracked := h_pending_reset_tracked
     pending_report_pullable := h_pending_report_pullable

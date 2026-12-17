@@ -675,7 +675,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
               (fun armed => armed.imp id (fun near => Or.inr (Or.inl near))),
             fun hlt => (retransmit hlt).imp id (fun h => h.imp id Or.inl)⟩
       fin_queued_progress := rc.fin_queued_progress
-      fin_queued_ready := fun q u e _ => rc.fin_queued_ready q u e
+      fin_queued_ready := fun q u e _ => .inl (rc.fin_queued_ready q u e)
       unsent_progress := fun four nss buffered same => by
         by_cases hcw : c.state = .CloseWait
         · obtain ⟨-, hu, -⟩ := hcw_ready hcw
