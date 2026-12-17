@@ -145,12 +145,13 @@ theorem plan_syn_received_total (row : conn.Conn B E) :
   · obtain ⟨o, ho⟩ := plan_syn_total iR iM eR eM row (arrive.SYN ||| arrive.ACK)
     exact ⟨_, (TcpEffect.plan_syn_received_effect iR iM eR eM row _).mpr
       (.syn h ho (TcpEffect.segment_or_nothing_eq o))⟩
-  · by_cases fin : row.incarnation.send.fin = .Queued ∧ row.send_buffer.len = 0#usize
+  · by_cases fin : row.incarnation.send.fin = .Queued ∧ row.send_buffer.len = 0#usize ∧
+        TcpEffect.finFits row row.incarnation.send.next = true
     · exact ⟨_, (TcpEffect.plan_syn_received_effect iR iM eR eM row _).mpr
-        (.fin h fin.1 fin.2)⟩
+        (.fin h fin.1 fin.2.1 fin.2.2)⟩
     · obtain ⟨o, ho, _⟩ := plan_ack_total iR iM eR eM row
       exact ⟨_, (TcpEffect.plan_syn_received_effect iR iM eR eM row _).mpr
-        (.ack h (fun q e => fin ⟨q, e⟩) ho (TcpEffect.segment_or_nothing_eq o))⟩
+        (.ack h (fun q e => Bool.eq_false_iff.mpr fun fits => fin ⟨q, e, fits⟩) ho (TcpEffect.segment_or_nothing_eq o))⟩
 
 theorem unsent_total (row : conn.Conn B E) :
     ∃ u, conn.Conn.unsent iR iM eR eM row = ok u ∧
