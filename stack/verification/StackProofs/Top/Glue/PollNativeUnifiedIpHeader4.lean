@@ -40,7 +40,7 @@ theorem IpNativeUnifiedAt.header_never_v4
     rwa [host_header_for_sixLim]
   obtain ⟨ev, step, six, below, above, up, down, untimed⟩ :=
     ipNativeRoutedInv_header_never4_event (st := sh) atSt.inv.shadowRouted atSt.aged host
-      atSt.routes4Eq atSt.noStale4 destination shadow
+      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination shadow
   exact atSt.record_header_never rq why now ev step six below above up down untimed
 
 theorem IpNativeUnifiedAt.headerRefusal_v4
@@ -75,7 +75,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v4
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   obtain ⟨_, _, reasonSh, e, step, six, below, above, up, down, untimed⟩ :=
     ipNativeRoutedInv_header_refusal4_event (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig atSt.routes4Eq atSt.noStale4 destination headerSh f selectedLink (r.clock l now)
+      shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerSh f selectedLink (r.clock l now)
   let ev : IpNativeRoutedEv := .evolved e
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
     have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl

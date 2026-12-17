@@ -53,6 +53,10 @@ private theorem ipEvolvedAt_reconfig6_arrives
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now b := by
   have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
   have hinv2 := ipEvolvedInv_reconfig_static hinv1 six1 haddr hlen hfit v hconf hvgw hvrt (callNow now) post
+  rw [post.recheck_view (c₀ := c₀) (st := st)
+    ((congrArg Config.any_ip hinv1.cfgEq).trans (congrArg Config.any_ip atSt.cfgBase))
+    atSt.routes6Eq.symm (by rw [hnow1]; exact atSt.aged.symm),
+    show installedAssigned6 s1 six1 = assignedFrom six1 0 from post.whole] at hinv2
   obtain ⟨s3, hlower, hhost, hinv3⟩ := hinv2.lower_progress
   have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2
   let e6' := assignedFrom six1 0
@@ -66,21 +70,18 @@ private theorem ipEvolvedAt_reconfig6_arrives
         { q1 with
           six := six'
           paths := strip6 q1.paths
-          owed := q1.owed.filterMap (revalidate_frame6_static gw6' e6' r6 now6) } }
+          owed := q1.owed.filterMap ((st.reconfigView c₀ e6' gw6').recheck .V6 now6) } }
   have hHeld' : six'.held = e6'.map (fun e => (natBytes 16 e.address.val, e.«prefix».val)) :=
     assigned_configuredOf six1 v hconf
   have hDefR' : six'.defaultRouter = routerOf gw6' := by
     unfold Whole.Six.defaultRouter gw6' gatewayOf
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
-  have off : st.anyIp = false := (congrArg Config.any_ip atSt.cfgBase).symm.trans atSt.inv.anyIpOff
   have hStep : IpEvolvedStep c₀ st ev st' := by
     refine ⟨hHeld', hDefR', ?_⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
-    · left; refine ⟨lp, rfl, ?_⟩
-      rw [st.reconfigView_off off]; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
-    · right; refine ⟨ar, rfl, ?_⟩
-      rw [st.reconfigView_off off]; dsimp only [st']; rw [hq1, atSt.routes6Eq]; rfl
+    · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
+    · right; refine ⟨ar, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl
   have hRuns' : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) (l ++ [ev]) st' :=
     .snoc atSt.runs hStep
   have hRunInit' : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [ev]) st' :=
@@ -290,7 +291,7 @@ theorem ipEvolvedRel_notice_parameters
         mtu := by show host.six.len.val ≠ 0 → 1280 ≤ host.config.mtu.val; rw [hsix1, hcfg1]; exact hfit0.mtu }
     obtain ⟨s2, post⟩ := apply6_static_spec
       { s with host := { host with six := { host.six with router := p_.router } } } (callNow now) r6
-      hinv1.memLaws hinv1.sixLen hfit1 hinv1.sixValid hinv1.routes6Take hinv1.anyOff
+      hinv1.memLaws hinv1.sixLen hfit1 hinv1.sixValid hinv1.routes6Take
       q'.owed hinv1.owed hinv1.icmpCountHalf
     have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 := by
       unfold Ip.router6; have hb : (host.six.router != p_.router) = true := by simpa using hsame
@@ -381,7 +382,7 @@ private theorem ipEvolvedAt_address_changed
   obtain ⟨s2, post⟩ := apply6_static_spec { s with host := { s.host with six := six1 } } (callNow now) r6
     atSt.inv.memLaws (by rw [hlen]; exact atSt.inv.sixLen) hfit1
     (by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact atSt.inv.sixValid)
-    atSt.inv.routes6Take atSt.inv.anyOff st.q.owed atSt.inv.owed atSt.inv.icmpCountHalf
+    atSt.inv.routes6Take st.q.owed atSt.inv.owed atSt.inv.icmpCountHalf
   have h6 := hRun s2 post.run
   let rep := RfcFormIpReading.ipAddressReportOf r_
   refine ipEvolvedAt_reconfig6_arrives atSt s st.q atSt.inv rfl rfl rfl six1 haddr hlen hfit1

@@ -103,13 +103,13 @@ private theorem cap_arrives_lift_empty
             r.At (r.clock (l ++ es) now) es' ∧
             OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
        (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-        r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-        ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+        ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+          Rel s' (l ++ es) (h ++ [.offered b]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))) := by
   obtain ⟨a, s', hrun, hhands, hbody⟩ := hArr
   have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes hrun hEmpty
   refine ⟨a, s', hrun, hhands, ?_⟩
-  rcases hbody with ⟨es, hNotHeld, hAt, hOn, hHeld, hRef⟩ | ⟨rfl, hOwes, hCtrl, es, hCap', hAt, hOn⟩
+  rcases hbody with ⟨es, hNotHeld, hAt, hOn, hHeld, hRef⟩ | ⟨rfl, hOwes, es, hCtrl, hCap', hAt, hOn⟩
   · left
     refine ⟨es, fun hnh => cap_empty_of_ge_1280 h1280 (hNotHeld hnh) hEmpty', hAt, hOn,
       fun hh => cap_heldThen_lift_empty h1280 hEmpty' (hHeld hh), fun u hu why hbu => ?_⟩
@@ -118,7 +118,7 @@ private theorem cap_arrives_lift_empty
       cap_empty_of_ge_1280 h1280 hCap'' (hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens hrf)),
       hAt', hOn'⟩
   · right
-    exact ⟨rfl, hOwes, hCtrl, es, cap_empty_of_ge_1280 h1280 hCap' hEmpty', hAt, hOn⟩
+    exact ⟨rfl, hOwes, es, hCtrl, cap_empty_of_ge_1280 h1280 hCap' hEmpty', hAt, hOn⟩
 
 /-- Full-range (`68..65535`) arrival on `IpNativeEmptyRoutesCapRel` under
 link notice evidence `linkSixNoticeMtuOk c₀.mtu` (zero `SixFitBounds`, zero
@@ -145,8 +145,8 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
             r.At (r.clock (l ++ es) now) es' ∧
             OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
        (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-        r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-        ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+        ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+          Rel s' (l ++ es) (h ++ [.offered b]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))) := by
   by_cases h1280 : 1280 ≤ c₀.mtu.val
   · obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, hEmpty, _⟩ := rel
@@ -195,7 +195,7 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
         have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes hrun hEmpty
         have six := ip_arrive_keeps_six other hrun
         refine ⟨a, s', hrun, hhands, ?_⟩
-        rcases hbody with ⟨es, hNotHeld, hAt, hOn, hHeld, hRef⟩ | ⟨rfl, hOwes, hCtrl, es, hEv', hAt, hOn⟩
+        rcases hbody with ⟨es, hNotHeld, hAt, hOn, hHeld, hRef⟩ | ⟨rfl, hOwes, es, hCtrl, hEv', hAt, hOn⟩
         · left
           refine ⟨es, fun hnh => cap (hNotHeld hnh) hEmpty' six, hAt, hOn,
             fun hh => by
@@ -213,7 +213,7 @@ theorem ipNativeEmptyRoutesCapRel_arrive_full_range
           exact ⟨s'', es', hrf, cap hEv'' (hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens hrf))
             ((ip_refused_keeps_six hrf).trans six), hAt', hOn'⟩
         · right
-          exact ⟨rfl, hOwes, hCtrl, es, cap hEv' hEmpty' six, hAt, hOn⟩
+          exact ⟨rfl, hOwes, es, hCtrl, cap hEv' hEmpty' six, hAt, hOn⟩
 
 /-- Complete full-range (`68..65535`) `IpAdmittedClockSpec` for
 `IpNativeEmptyRoutesCapRel` over the unchanged `ipNativeEvolvedRfc`, carrying

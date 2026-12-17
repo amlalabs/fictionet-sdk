@@ -402,13 +402,13 @@ theorem ipNativeEvolvedStep_preserves_routes6Clean
     cases ev with
     | anyIp => obtain ⟨_, rfl⟩ := step; exact clean
     | group => obtain ⟨_, _, _, rfl⟩ := step; exact clean
-  | routedWrap4 _ _ _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
+  | routedWrap4 _ _ _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hbr⟩ := step
     rcases hbr with ⟨_, ⟨_, _, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, _, rfl⟩, _, _, rfl⟩
     · exact clean.of_same_routes rfl
     · exact clean.of_subset_routes (fun entry member => Or.inl (List.mem_filter.mp member).1)
-  | routedWrap6 _ _ _ =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
+  | routedWrap6 _ _ _ _ =>
+    obtain ⟨_, _, _, _, _, _, _, _, ⟨_, _, rfl⟩, rfl⟩ := step
     exact clean.of_same_routes rfl
   | commit _ =>
     obtain ⟨_, rfl⟩ := step
@@ -573,11 +573,7 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
       (core.num.U32.from_be_bytes da) (if callNow now > s.host.now then callNow now else s.host.now)
       s.host.config.path_mtu_expiry_ms.1)
     (hsrc_eq : rq.source = .V4 sa) (hdst_eq : rq.destination = .V4 da)
-    (hsrc_ok : ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧
-        rq.protocol.val = 17 ∧ (core.num.U32.from_be_bytes sa).val = 0 ∧
-        (core.num.U32.from_be_bytes da).val = 4294967295) ∨
-      ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0 ∧
-        e4.any (fun e => e.address == core.num.U32.from_be_bytes sa) = true))
+    (hsrc_ok : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (id : U16) (after : id4.Identifications)
     (hAllocation :
       let eff := if callNow now > s.host.now then callNow now else s.host.now

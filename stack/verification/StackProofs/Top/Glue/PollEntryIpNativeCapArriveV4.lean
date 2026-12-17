@@ -650,8 +650,7 @@ theorem ipNativeCapEvolvedAt_arrive_v4_empty_of_ge_576
       exact ⟨hl.arrival_done,
         cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0
           (Or.inl rfl) (routes4NoBcastTie_nil e4) now (Or.inl ⟨rfl, rfl⟩) hl.left_owed),
-        controlOnly_of_capAt atSt hl.icmp_protocol,
-        es', ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩
+        es', controlOnly_of_capAt atSt' hl.icmp_protocol, ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩
 
 end CapArriveV4
 

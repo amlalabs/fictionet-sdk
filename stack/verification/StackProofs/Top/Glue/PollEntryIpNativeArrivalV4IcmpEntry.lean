@@ -218,7 +218,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
           rw [ite_eq_right nonempty, settled.advanced empty, ← time, Nat.max_eq_right clockLe]
       obtain ⟨related, onTime⟩ :=
         finalize runsPre settled.inv reasmPre kept latest settled.aged atPre
-      exact Or.inr ⟨rfl, waiting left, (fun _ _ => icmp), preE, related, atPre, onTime⟩
+      exact Or.inr ⟨rfl, waiting left, preE, (fun _ _ => icmp), related, atPre, onTime⟩
     · let q1 := { state with paths := paths, owed := owed }
       let recv := Whole.Ev.icmp4 t (wire p.val) (castOf link) .none action owe
       let ev := IpEvolvedEv.routed recv t sg none

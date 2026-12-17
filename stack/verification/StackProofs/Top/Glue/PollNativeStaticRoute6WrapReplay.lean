@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollNativeStaticRoute6Replay
+import StackProofs.Top.Glue.PollAnyIpSender6
+import StackProofs.Top.Glue.PollEntryIpTakenPaths
 import StackProofs.Top.Glue.PollNativeStaticRoutes4Clean
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -20,7 +22,7 @@ theorem ipNative_route6_wrap_replay
     {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 16#usize}
-    {hop : U128} {out out' : Slice U8}
+    {hop : U128} {address : TakenAddress} {out out' : Slice U8}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip q)
     (ready : IpLast6FreshAtPollClock s) (aged : q.aged = s.ip.host.now.val)
@@ -29,10 +31,10 @@ theorem ipNative_route6_wrap_replay
     (lookup : Host.route6_for (ipMem R MB) s.ip.host rq (core.num.U128.from_be_bytes da) =
       ok (.Ok (some (.V6 (core.num.U128.to_be_bytes hop)))))
     (outSize : out.length = 40 + rq.payload.val)
-    (written : Ipv6BuiltOfWrite c e4 e6 g4 g6 rq sa da hop out out')
+    (written : SenderWrote6 (hostConfigTaking (hostOf c e4 e6 g4 g6) address) c rq sa da hop out out')
     (unfragmented : chainHasFragment (v6NextHeader (wire out'.val)) (v6Payload (wire out'.val)) = false) :
     let selected := selectRoute6 r6 (core.num.U128.from_be_bytes da) (callNow s.last_now)
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected) address
     let req := sendOf rq (wire (out.val.drop 40))
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
     let after := { q with sent6 := q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
@@ -47,7 +49,7 @@ theorem ipNative_route6_wrap_replay
       redirOf s'.host = redirOf s.ip.host ∧
       (IpNativeStaticRoutes4Clean e4 r4 s.ip q.paths → IpNativeStaticRoutes4Clean e4 r4 s' after.paths) := by
   let dst := core.num.U128.from_be_bytes da
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (selectRoute6 r6 dst (callNow s.last_now))
+  let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (selectRoute6 r6 dst (callNow s.last_now))) address
   let req := sendOf rq (wire (out.val.drop 40))
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let now := max (callTime s.last_now) s.ip.host.now.val
@@ -88,7 +90,9 @@ theorem ipNative_route6_wrap_replay
     fun _ _ => Or.inl ⟨rfl, by simp, fun f mem => (List.mem_singleton.mp mem).symm ▸ unfragmented⟩
   have nd : Ipv6NdNoFragment req [frame] :=
     fun _ _ f mem => (List.mem_singleton.mp mem).symm ▸ unfragmented
-  have replay := staticRouteSendReplay_send6 (now := now) inv.paths sent.1 sent df nd first
+  have replay := staticRouteSendReplay_send6 (now := now) inv.paths sent.1 sent df nd (by
+      rw [Whole.firstHop_cfg6] at first ⊢
+      exact (firstHop6_taking rfl).mpr first)
     (Or.inl ((Nat.le_min.mp within).2)) (Nat.le_min.mp within).1
     (by simp only [frame, headerTos, written.traffic_class_eq])
   have clock (nonempty : r6 ≠ []) : s.ip.host.now.val = callTime s.last_now :=
@@ -113,7 +117,7 @@ theorem ipNative_static_route6_wrap_replay
     {s : Stack R MB} {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Array U8 16#usize}
-    {gateway : U128} {out out' : Slice U8}
+    {gateway : U128} {address : TakenAddress} {out out' : Slice U8}
     {hd : layer.Header (fictionet_interface_packets.Frame U32)}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s.ip q)
     (ready : IpLast6FreshAtPollClock s) (aged : q.aged = s.ip.host.now.val)
@@ -124,9 +128,9 @@ theorem ipNative_static_route6_wrap_replay
       ok (.Ok (some (.V6 (core.num.U128.to_be_bytes gateway)))))
     (remote : direct6 (hostOf c e4 e6 g4 g6) (wire da.val) = false)
     (outSize : out.length = 40 + rq.payload.val)
-    (written : Ipv6BuiltOfWrite c e4 e6 g4 g6 rq sa da gateway out out')
+    (written : SenderWrote6 (hostConfigTaking (hostOf c e4 e6 g4 g6) address) c rq sa da gateway out out')
     (unfragmented : chainHasFragment (v6NextHeader (wire out'.val)) (v6Payload (wire out'.val)) = false) :
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway)
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway)) address
     let req := sendOf rq (wire (out.val.drop 40))
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
     let after := { q with sent6 := q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }

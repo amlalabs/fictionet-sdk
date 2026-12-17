@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4HeaderReplay
-import StackProofs.Top.Glue.PollNativeRoutedLiftWrap6
-import StackProofs.Top.Glue.PollNativeRoute4OperativeWrap
+import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4
+import StackProofs.Top.Glue.PollNativeRoute4WrapStep
 
 /-! The actual IPv4 wrap after an accepted header, as one routed native send. -/
 
@@ -29,7 +29,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (rows : st.routes4 = r4)
+    (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
@@ -43,7 +43,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
         sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
       let ev : IpNativeRoutedEv := .evolved (.routedWrap4
         (.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent)
-        st.q.aged selected (redirOf s.host) evicted)
+        st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) evicted)
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
@@ -77,18 +77,15 @@ theorem ipNativeRoutedInv_wrap4_of_header
   set dst := core.num.U32.from_be_bytes da
   have length : hd.len.val = 20 := by rw [len]; rfl
   have longest := ordered.toLongestPrefixRoute4
-  have noRow : r4 = [] → selected = none := by
-    intro empty
-    cases selected with
-    | none => rfl
-    | some gateway => rw [empty] at longest; obtain ⟨_, member, _⟩ := longest; cases member
-  have first : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+  have taking : ∃ clock : U64, clock.val = st.q.aged ∧
+      st.Taking c₀ clock (senderOf c e4 e6 r4 r6 s.host.now rq) none := by
+    rw [senderOf_v4 source destination]
+    exact ⟨s.host.now, aged.symm, senderAddress4_taking anyIp addressed rows host⟩
+  have first : FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+      (senderOf c e4 e6 r4 r6 s.host.now rq))
       (staticRoutePathView st.q.paths (redirOf s.host) false)
       ⟨false, natBytes 4 src.val, natBytes 4 dst.val, rq.tos.val⟩ (natBytes 4 hop.val) :=
-    (firstHop_hostConfigWithStatic_iff_hop4WithStatic_routed
-      (staticRoutePathView_pathsInv false inv.paths) inv.redirUsable
-      (Or.inr (noStaleRoute4_staticRoutePathView _ _)) selected noRow src dst rq.tos _).mpr
-      ⟨hop, native, rfl⟩
+    (inv.sender_firstHop4 source destination longest _).mpr ⟨hop, native, rfl⟩
   obtain ⟨host', out', dg, q', wrap, outLen, suffix, clock, rfl, inv', branch⟩ :=
     ipNativeRoutedInv_wrap4_static_replay_rebuild inv aged source destination ttl sourceOk dstDefined
       dstNotLoopback limit fits ready now out (by rw [outSize, bytes, length]) first
@@ -112,7 +109,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
   have last6 := ip_wrap4_keeps_last6 source destination wrap
   rcases branch with ⟨same, paths, replay⟩ |
       ⟨rs, rd, rt, rg, was, gone, quiet, _, paths, cleared, sendKept, replay⟩
-  · have step := ipNativeEvolvedStep_routedWrap4_of_replay (c₀ := c₀)
+  · have step := ipNativeEvolvedStep_routedWrap4_of_replay (c₀ := c₀) taking
       (rows.symm ▸ longest') bound (by rw [cfgEq]; exact replay)
     refine ⟨selected, { s with host := host' }, out', dg, false, wrap, outLen,
       by simpa only [length] using suffix, clock, choice', by simpa only [length] using longest',
@@ -120,7 +117,7 @@ theorem ipNativeRoutedInv_wrap4_of_header
       noStale.imp id fun fresh => ?_, persistentPathsAfterWrap4_clean6, Or.inl ⟨rfl, same, paths⟩, ?_⟩
     · rw [paths, same]; exact fresh
     · simpa only [IpNativeRoutedStep, length, nextHop, (addrOf_v4 hop).2, traffic] using step
-  · have step := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀)
+  · have step := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) taking
       (rows.symm ▸ longest') (bound rs rd rt rg was) quiet (by rw [cfgEq]; exact replay) cleared
       (by rw [keyEq]; exact sendKept)
     refine ⟨selected, { s with host := host' }, out', dg, true, wrap, outLen,

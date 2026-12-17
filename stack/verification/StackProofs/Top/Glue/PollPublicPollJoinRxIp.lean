@@ -75,7 +75,7 @@ theorem IpAdmittedClockSpec.lawful_since
     obtain ⟨a, s', e, hb, k⟩ := withArrivalEvidence_apply okb (spec.arriveAt now b rel clock)
     have clock' : s'.host.now.val ≤ callTime now := time.symm ▸ ip_arrive_clock_le e (time ▸ clock) le_rfl
     refine ⟨a, s', e, hb, ?_⟩
-    rcases k with ⟨es, r', -, -, hk, -⟩ | ⟨da, -, -, es, r', -⟩
+    rcases k with ⟨es, r', -, -, hk, -⟩ | ⟨da, -, es, -, r', -⟩
     · refine .inl ⟨[], fun hne => ⟨?_, clock'⟩, fun ha => ?_⟩
       · rw [List.map_nil, List.append_nil]; exact .grown (r' hne)
       · have on := HeldThen.sinceAt cap clock' (h := h ++ [.below b]) (l := l ++ es)

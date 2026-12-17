@@ -172,7 +172,7 @@ theorem IpAdmittedClockSpec.lawfulAtFresh
       withArrivalEvidence_apply evidence (spec.arriveAt tick b rel ready.ceiling)
     have nextReady := arriveKeeps ran ready
     refine ⟨a, next, ran, matchBack, ?_⟩
-    rcases result with ⟨events, reached, _, _, held, _⟩ | ⟨done, _, _, events, reached, _⟩
+    rcases result with ⟨events, reached, _, _, held, _⟩ | ⟨done, _, events, _, reached, _⟩
     · refine Or.inl ⟨[], fun nonHeld => ⟨⟨_, by simpa using reached nonHeld⟩, nextReady⟩, fun actualHeld => ?_⟩
       have lifted := heldThen_on_at_fresh_clock bounded nextReady (held actualHeld)
       subst a

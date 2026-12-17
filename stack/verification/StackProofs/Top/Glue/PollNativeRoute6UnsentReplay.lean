@@ -30,11 +30,12 @@ theorem ipNative_route6_headerRefusal_at_poll_clock
     (header : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Now hd)) :
     let dst := core.num.U128.from_be_bytes da
     let staticGateway := selectRoute6 r6 dst (callNow s.last_now)
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none staticGateway
+    let sender := senderOf c e4 e6 r4 r6 s.ip.host.now rq
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none staticGateway) sender
     let request := RfcFormIpReading.ipRequestOf rq
     let ev := Whole.Ev.send6Unsent now request (sendRefusalOf why)
       (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val
-    let routed := IpEvolvedEv.routed ev q.aged none staticGateway
+    let routed := sendEv ev s.ip.host.now sender none staticGateway
     ∃ result, (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip) ∧
       headerRefusal (ipLayer R MB) s.ip hd.len selected why = ok result ∧
       sendRefusalOf result = sendRefusalOf why ∧
@@ -70,7 +71,7 @@ theorem ipNative_route6_headerRefusal_at_poll_clock
       RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, u128_from_be_bytes_wire] using first
   have length : hd.len.val = 40 := by rw [lenEq]; rfl
   have packet (pay : List UInt8) (payLen : pay.length = rq.payload.val) :
-      ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr ∧
+      ∃ fr, Ipv6Built (sendHost c e4 e6 g4 g6 r4 r6 s.ip.host.now rq) (sendOf rq pay) fr ∧
         hd.requested.bytes.val = fr.bytes.length ∧ hd.requested.tos = rq.tos := by
     have bound : 40 + pay.length ≤ Usize.max := by
       have requested : rq.payload.val ≤ s.ip.host.payload_max.2.val := by scalar_tac
@@ -104,7 +105,8 @@ theorem ipNative_route6_headerRefusal_at_poll_clock
     · rw [aged, clock empty, show callTime s.last_now = (callNow s.last_now).val from (callNow_val _).symm]
       exact ipNative_selectedRoute6_at_poll_clock inv dst
   obtain ⟨result, headerRun, refused, reason, replay, below, above, down, up, time⟩ :=
-    ipNative_route6_headerRefusal_replay (c₀ := c₀) (lookupNow := q.aged) (now := now)
+    ipNative_route6_headerRefusal_replay (c₀ := c₀) (clock := s.ip.host.now)
+      (address := senderOf c e4 e6 r4 r6 s.ip.host.now rq) (now := now)
       (selected := selected) (why := why) header first packet
   exact ⟨result, headerRun, refused, reason, longest, replay, below, above, down, up, time⟩
 

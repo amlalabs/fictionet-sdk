@@ -71,8 +71,8 @@ theorem IpEvolvedEv.preservesSix_of_time_some {c₀ : Config} {e : IpEvolvedEv} 
     all_goals cases ht
   | routed _ _ _ _ => trivial
   | taken _ _ _ _ _ => trivial
-  | routedWrap4 _ _ _ _ _ => trivial
-  | routedWrap6 _ _ _ => trivial
+  | routedWrap4 _ _ _ _ _ _ => trivial
+  | routedWrap6 _ _ _ _ => trivial
   | configuredOut _ _ => trivial
   | configuredOutUnsent _ _ => trivial
   | configuredExpire4 _ _ _ => trivial
@@ -108,6 +108,14 @@ theorem ipNativeEvolvedStep_lift_six
         ev
         { st' with q := { st'.q with six := realSix } } := by
   have hHc := IpEvolvedState.hostConfig_withSix c₀ st realSix hHeld hDef
+  have hTaking {at_ : U64} {address : TakenAddress} {datagram : Option (List UInt8)}
+      (taking : st.Taking c₀ at_ address datagram) :
+      ({ st with q := { st.q with six := realSix } } : IpEvolvedState).Taking c₀ at_ address datagram := by
+    refine ⟨taking.v4, fun a named => ?_, taking.source⟩
+    obtain ⟨takes, free⟩ := taking.v6 a named
+    refine ⟨?_, by rw [hHc]; exact free⟩
+    unfold IpEvolvedState.takes6 at takes ⊢
+    rw [hHeld]; exact takes
   cases ev with
   | normal e =>
     obtain ⟨q', hhs, rfl⟩ := hStep
@@ -125,30 +133,24 @@ theorem ipNativeEvolvedStep_lift_six
   | taken e lookup address sg4 sg6 =>
     obtain ⟨hnr, htime, htaking, h4, h6, q', hw, rfl⟩ := hStep
     obtain ⟨hq'Six, hw'⟩ := takenStep_lift_six hw realSix
-    refine ⟨hq'Six, hnr, htime, ⟨htaking.v4, fun a named => ?_, htaking.source⟩, h4, h6,
-      { q' with six := realSix }, ?_, rfl⟩
-    · obtain ⟨takes, free⟩ := htaking.v6 a named
-      refine ⟨?_, by rw [hHc]; exact free⟩
-      unfold IpEvolvedState.takes6 at takes ⊢
-      rw [hHeld]; exact takes
-    · rw [hHc]; exact hw'
-  | routedWrap4 e lookupNow sg4 redirBefore evictedRedirect =>
-    obtain ⟨now, clock, req, hop, dg, fr, q', rfl, hln, h4, hrb, hbr⟩ := hStep
+    exact ⟨hq'Six, hnr, htime, hTaking htaking, h4, h6, { q' with six := realSix }, by rw [hHc]; exact hw', rfl⟩
+  | routedWrap4 e lookupNow address sg4 redirBefore evictedRedirect =>
+    obtain ⟨now, clock, req, hop, dg, fr, q', rfl, hln, ⟨at_, hat, htk⟩, h4, hrb, hbr⟩ := hStep
     rcases hbr with ⟨hev, ⟨tr, hst, rfl⟩, rfl⟩ | ⟨hev, rs, rd, rt, rg, hreq, how, ⟨tr, hst, rfl⟩, hnone, hsame, rfl⟩
     · obtain ⟨htrSix, hst'⟩ := wholeStep_lift_six hst realSix
       refine ⟨htrSix, now, clock, req, hop, dg, fr, { { tr with paths := { tr.paths with routes := st.q.paths.routes } } with six := realSix },
-        rfl, hln, h4, hrb, Or.inl ⟨hev, ⟨{ tr with six := realSix }, ?_, rfl⟩, rfl⟩⟩
+        rfl, hln, ⟨at_, hat, hTaking htk⟩, h4, hrb, Or.inl ⟨hev, ⟨{ tr with six := realSix }, ?_, rfl⟩, rfl⟩⟩
       rw [hHc]; exact hst'
     · obtain ⟨htrSix, hst'⟩ := wholeStep_lift_six hst realSix
       refine ⟨htrSix, now, clock, req, hop, dg, fr,
         { { tr with paths := { tr.paths with routes := routedWrap4EvictedRoutes st.q.paths rs rd rt } } with six := realSix },
-        rfl, hln, h4, hrb, Or.inr ⟨hev, rs, rd, rt, rg, hreq, how, ⟨{ tr with six := realSix }, ?_, rfl⟩, hnone, hsame, rfl⟩⟩
+        rfl, hln, ⟨at_, hat, hTaking htk⟩, h4, hrb, Or.inr ⟨hev, rs, rd, rt, rg, hreq, how, ⟨{ tr with six := realSix }, ?_, rfl⟩, hnone, hsame, rfl⟩⟩
       rw [hHc]; exact hst'
-  | routedWrap6 e lookupNow sg6 =>
-    obtain ⟨now, req, fr, q', rfl, hln, h6, ⟨tr, hst, rfl⟩, rfl⟩ := hStep
+  | routedWrap6 e lookupNow address sg6 =>
+    obtain ⟨now, req, fr, q', rfl, hln, ⟨at_, hat, htk⟩, h6, ⟨tr, hst, rfl⟩, rfl⟩ := hStep
     obtain ⟨htrSix, hst'⟩ := wholeStep_lift_six hst realSix
     refine ⟨htrSix, now, req, fr, { { tr with paths := { tr.paths with routes := st.q.paths.routes } } with six := realSix },
-      rfl, hln, h6, ⟨{ tr with six := realSix }, ?_, rfl⟩, rfl⟩
+      rfl, hln, ⟨at_, hat, hTaking htk⟩, h6, ⟨{ tr with six := realSix }, ?_, rfl⟩, rfl⟩
     rw [hHc]; exact hst'
   | configuredOut now f =>
     obtain ⟨rest, how, hlen, htos, h6, rfl⟩ := hStep

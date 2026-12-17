@@ -46,32 +46,6 @@ theorem IpAdmissionView.recheck_six_congr {view other : IpAdmissionView}
   · refine Option.ext fun kept => ?_
     rw [recheck6_iff, recheck6_iff, admits, hop]
 
-/-- With `any_ip` off it is the old check, from the addresses held. -/
-theorem IpAdmissionView.recheck_six_off {view : IpAdmissionView} (off : view.config.any_ip = false)
-    (clock : U64) :
-    view.recheck .V6 clock =
-      revalidate_frame6_static view.config.gateway6 view.addresses6 view.routes6 clock := by
-  funext frame
-  simp only [recheck, recheck6, revalidate_frame6_static, admits6, sends6, holds6, hop6, off,
-    Bool.false_and, Bool.or_false, wireSource6, wireDestination6]
-  by_cases four : frame.nextHop.length = 4
-  · rw [ite_eq_left four, ite_eq_left four]
-  rw [ite_eq_right four, ite_eq_right four]
-  split_ifs with whole packet source packet source
-  · rfl
-  · exact absurd whole.2.2 source
-  · exact absurd ⟨whole.1, whole.2.1⟩ packet
-  · exact absurd ⟨packet.1, packet.2, source⟩ whole
-  · rfl
-  · rfl
-
-/-- The same for the reading of a change of the IPv6 addresses or router. -/
-theorem IpEvolvedState.reconfigView_off {c₀ : Config} {st : IpEvolvedState} {addrs6 : List Cidr6}
-    {gateway6 : U128} (off : st.anyIp = false) (clock : U64) :
-    (st.reconfigView c₀ addrs6 gateway6).recheck .V6 clock =
-      revalidate_frame6_static gateway6 addrs6 st.routes6 clock :=
-  IpAdmissionView.recheck_six_off off clock
-
 /-- A message the IPv6 check keeps has the octets and the Type of Service it had. -/
 theorem IpAdmissionView.recheck_six_keeps {view : IpAdmissionView} {clock : U64}
     {frame kept : StackBoundary.Frame} (run : view.recheck .V6 clock frame = some kept) :
@@ -83,8 +57,6 @@ theorem IpAdmissionView.recheck_six_keeps {view : IpAdmissionView} {clock : U64}
     exact ⟨rfl, rfl⟩
 
 #print axioms IpAdmissionView.recheck_six_congr
-#print axioms IpAdmissionView.recheck_six_off
-#print axioms IpEvolvedState.reconfigView_off
 #print axioms IpAdmissionView.recheck_six_keeps
 
 end StackGlue.Poll

@@ -155,7 +155,8 @@ theorem ipEvolvedAt_arrive_v6
     (atSt : IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (hns : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (htie : Routes4NoBcastTie e4 r4)
-    (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val) :
+    (hmono : (r4 = [] ∧ r6 = []) ∨ s.host.now.val ≤ (callNow now).val)
+    (plain6 : c.any_ip = false ∨ r6 = []) :
     IpEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   let mem := StackEffect.Tx.ipMem R MB
   set r := ipEvolvedRfc c₀ e4₀ g4 g6 six₀
@@ -197,7 +198,7 @@ theorem ipEvolvedAt_arrive_v6
         fun hlo => leftOwed_of_set_now hset_ok hle hcn_lt hlo, Or.inr h0_val⟩
   let s0 := { s with host := h0 }
   obtain ⟨a, s', harr6, _, hbody6⟩ := v6_arrive_evolved s0 st.q hinv0 atSt.v6_entries atSt.unfinished
-    hinv0.owed.count_pos (callNow now) t ht0 ht_lt lc p
+    hinv0.owed.count_pos plain6 (callNow now) t ht0 ht_lt lc p
   have harr : m.arrive s now (.Packet (.Ipv6 p mc)) = ok (a, s') := by
     change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       mem s now (.Packet (.Ipv6 p mc)) = ok (a, s')
@@ -218,13 +219,13 @@ theorem ipEvolvedAt_arrive_v6
       rcases hs0_sync with ⟨_, hnw⟩ | hnw
       · left; exact ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged], by change h0.now.val = _; rw [List.append_nil, hnw, atSt.now_eq]⟩
       · exact Or.inr hnw
-    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipEvolved_close_le (s' := s0) (st' := st)
+    obtain ⟨es', st'', atSt', hAt', hOn', groups4, groups6⟩ := ipEvolved_close_le (s' := s0) (st' := st)
       atSt.runsInit (fun k r0 hm _ => atSt.inv.sound k r0 hm)
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
     exact ⟨rfl,
       ip_owes_of_fits_evolved atSt.inv atSt.v6_entries atSt.unfinished hmtu0 hns htie now hmono (hleft0 hfits),
-      controlOnly_of_evolvedAt atSt hctrl6, es', by rw [hs'_eq0]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
+      es', controlOnly_of_evolvedAt atSt' (by rw [groups4, groups6]; exact hctrl6), by rw [hs'_eq0]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
   · -- Branch 2: Normal arrival (`pre` + `ev` + optional `AgedRun6`/`SilentStep6Evolved` or `Held` or `Up`)
     left
     let st0 : IpEvolvedState := { st with q := q0 }

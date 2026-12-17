@@ -63,7 +63,7 @@ private theorem transport_wrap_v4_suffix
   obtain ⟨selected, sSh', out', dg, evicted, wrapSh, wroteLen, suffix, clock, _,
       _, _, _, _, _, _, inv, noStale, clean, _, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
+      shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
   obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
@@ -75,7 +75,7 @@ private theorem transport_wrap_v4_suffix
   let ev : IpNativeRoutedEv := .evolved
     (.routedWrap4
       (.send4 sSh'.host.now.val 0 (sendOf rq (wire (out.val.drop hd.len.val))) (.sent frame.nextHop [dg]) [frame] .sent)
-      shadow.q.aged selected (redirOf s.host) evicted)
+      shadow.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) evicted)
   have wrapStep' : IpNativeRoutedStep c₀ shadow ev afterWrap := wrapStep
   have forward : q₁.aged ≤ sSh'.host.now.val := by
     change st.q.aged ≤ sSh'.host.now.val
@@ -143,7 +143,7 @@ private theorem transport_wrap_v4_suffix
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val
       (sendOf rq (wire (out.val.drop hd.len.val))) frame ev := by
     rw [← clockEq, ← atSt.aged]
-    exact .v4 selected dg (redirOf s.host) evicted
+    exact .v4 _ selected dg (redirOf s.host) evicted
   refine ⟨s', out', actual, ev, k4, k6, frameEvent, wroteLen, suffix, ?_, ?_, ?_⟩
   · rw [← clockEq]
     exact ⟨c, e4, e6, r4, r6, _, reached⟩
@@ -170,17 +170,13 @@ private theorem transport_wrap_v6_suffix
       NativeTransportWrapSuffix c₀ e4₀ g4 g6 six₀ ctor s s' l h rq hd now out out' := by
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
-    rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
+  have view : SendView c₀ c e4 e6 r4 r6 st.groups4 st.groups6 shadow := atSt.shadowSendView
   have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
     change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
     rwa [host_header_for_sixLim]
   obtain ⟨selected, sSh', out', wrapSh, wroteLen, suffix, clock, _, redirect, inv, wrapStep⟩ :=
     ipNativeRoutedInv_wrap6_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig atSt.routes6Eq fresh destination headerShadow now admitted out length
+      view fresh destination headerShadow now admitted out length
   obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
@@ -189,7 +185,7 @@ private theorem transport_wrap_v6_suffix
   let afterWrap : IpEvolvedState := { st with q := q₁ }
   let ev : IpNativeRoutedEv := .evolved
     (.routedWrap6 (.send6 sSh'.host.now.val (sendOf rq (wire (out.val.drop hd.len.val))) [frame] .sent)
-      shadow.q.aged selected)
+      shadow.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)
   have wrapStep' : IpNativeRoutedStep c₀ shadow ev afterWrap := wrapStep
   have forward : q₁.aged ≤ sSh'.host.now.val := by
     change st.q.aged ≤ sSh'.host.now.val
@@ -201,7 +197,7 @@ private theorem transport_wrap_v6_suffix
   have ageStep : IpNativeRoutedStep c₀ afterWrap ageEv { st with q := q₂ } := by
     refine ⟨q₂, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
     change Whole.Step (shadow.hostConfig c₀) ipChoices q₁ _ q₂
-    rwa [shadowConfig]
+    rwa [view.host]
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) es { st with q := q₂ } := by
     have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow :=
       .nil rfl
@@ -251,7 +247,7 @@ private theorem transport_wrap_v6_suffix
   have frameEvent : NativeTransportFrameEvent s'.host.now.val s.host.now.val
       (sendOf rq (wire (out.val.drop hd.len.val))) frame ev := by
     rw [← clockEq, ← atSt.aged]
-    exact .v6 selected
+    exact .v6 _ selected
   refine ⟨s', out', actual, ev, k4, k6, frameEvent, wroteLen, suffix, ?_, ?_, ?_⟩
   · rw [← clockEq]
     exact ⟨c, e4, e6, r4, r6, _, reached⟩

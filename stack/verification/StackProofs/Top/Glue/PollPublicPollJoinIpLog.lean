@@ -16,7 +16,7 @@ def ipOwedOutputsBy : Whole.Ev → List (Nat × StackBoundary.Frame)
 /-- The owed messages an event of IP's log sends, with its clock. -/
 def ipOwedOutputsOf : IpNativeRoutedEv → List (Nat × StackBoundary.Frame)
   | .evolved (.normal ev) | .evolved (.routed ev _ _ _) | .evolved (.taken ev _ _ _ _)
-  | .evolved (.routedWrap4 ev _ _ _ _) | .evolved (.routedWrap6 ev _ _) => ipOwedOutputsBy ev
+  | .evolved (.routedWrap4 ev _ _ _ _ _) | .evolved (.routedWrap6 ev _ _ _) => ipOwedOutputsBy ev
   | .evolved (.configuredOut now frame) => [(now, frame)]
   | _ => []
 

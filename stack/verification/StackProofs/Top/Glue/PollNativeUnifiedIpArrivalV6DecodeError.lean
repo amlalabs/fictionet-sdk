@@ -119,14 +119,6 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
     have rawError : Ipv6HasError Ipv6Walk.C (wire p.val) (Ipv6Walk.spec6 refusal) := by
       cases refusal <;> exact info
     have decoded := (ipv6HasError_hostOf c e4 e6 st.groups4 st.groups6 _ _).mpr rawError
-    have control : r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) := by
-      intro endState runs
-      have cfg : endState.hostConfig c₀ = st.hostConfig c₀ := ipNativeRoutedRuns_hostConfig_det runs atSt.runsInit
-      rw [cfg, atSt.hostConfig_eq]
-      simpa [b, packet, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
-        (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
-            (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
-          Or.inr ⟨_, decoded⟩)
     obtain ⟨so, actual, related, atTime, onTime⟩ :=
       atSt.arrive_routed_shadow_onTime (xs := [.offered b]) now packet actual prelude.run preSix
         prelude.inv prelude.redirect prelude.routes prelude.reasm
@@ -135,8 +127,16 @@ theorem IpNativeUnifiedAt.arrive_v6_decode_error
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         (by rcases prelude.shape with rfl | ⟨k4, k6, rfl⟩ <;> exact .nil)
         prelude.clock prelude.aged (by rw [clock]; exact prelude.timed)
+    have control : r.controlOnly (l ++ pre) (RfcFormIpReading.ipReading.below (downs h) (.record b)) := by
+      intro endState runs
+      refine IpEvolvedState.controlOnlyAt_held ?_
+      rw [ipNativeRoutedRuns_hostConfig_det runs related.runsInit, related.hostConfig_eq]
+      simpa [b, packet, RfcFormIpReading.ipReading, Whole.controlOnly, ipWire_eq_ev] using
+        (show (∃ pos, Accepted6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val) 58 pos) ∨
+            (∃ e, Ipv6HasError (protocolConfig6 (hostOf c e4 e6 st.groups4 st.groups6)) (wire p.val) e) from
+          Or.inr ⟨_, decoded⟩)
     exact ⟨.Done, so, actual, trivial, Or.inr ⟨rfl, atSt.waiting_of_leftOwed now admitted leftOriginal,
-      control, pre, ⟨c, e4, e6, r4, r6, _, related⟩, atTime, onTime⟩⟩
+      pre, control, ⟨c, e4, e6, r4, r6, _, related⟩, atTime, onTime⟩⟩
   · rw [callClock] at dropsRun selected reject inv' ended
     let q3 := { q2.owe q2.paths owe with errors6 := q2.errors6 ++ (owe.map (fun _ => t)).toList }
     let st2 := { st with q := q2 }

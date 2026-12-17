@@ -106,8 +106,8 @@ def IpNativeCleanArrives
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
      (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-      r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-      ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+      ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+        Rel s' (l ++ es) (h ++ [.offered b]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
 private theorem ipEvDeltaNoUnit_answer (a : layer.Arrival
@@ -137,7 +137,7 @@ theorem ipNativeCleanRel_arrive_full_range
     ipNativeEvolvedRel_arrive_full_range now b atC.atSt ready hFit
       (fun _ => ipNativeLowMtuPacketObligation)
   refine ⟨a, s', hArr, hHands, ?_⟩
-  rcases hBody with ⟨es, hNotHeld, hAt, hOnTime, hHeld, hRef⟩ | ⟨rfl, hOwes, hCtrl, es, hPost, hAt, hOnTime⟩
+  rcases hBody with ⟨es, hNotHeld, hAt, hOnTime, hHeld, hRef⟩ | ⟨rfl, hOwes, es, hCtrl, hPost, hAt, hOnTime⟩
   · left
     refine ⟨es, ?_, hAt, hOnTime, ?_, ?_⟩
     · intro hne
@@ -198,7 +198,7 @@ theorem ipNativeCleanRel_arrive_full_range
             exact ⟨(fun ⟨_, _, bad⟩ => nomatch bad), (fun ⟨_, _, bad⟩ => nomatch bad)⟩)
       simpa [List.append_assoc] using hLift
   · right
-    refine ⟨rfl, hOwes, hCtrl, es, ?_, hAt, hOnTime⟩
+    refine ⟨rfl, hOwes, es, hCtrl, ?_, hAt, hOnTime⟩
     refine ipNativeCleanRel_lift_of_no_unit_delta relBefore hPost ?_
     intro ev hm
     simp only [List.mem_singleton] at hm

@@ -177,8 +177,7 @@ end AdmittedBoundaryPack
 /-! ## Section 2: `AdmittedClockJoinedBundle`, ceiling outer invariant, and `LayerJoin` laws -/
 
 /-- Four-layer joined-RFC bundle with admitted-clock IP (`IpAdmittedClockSpec`)
-and standard `MeetsRfc` on Link, TCP, and UDP. Preserves `ParametricJoinedBundle`
-untouched and accepts any `ParametricJoinedBundle` via `of_parametric`. -/
+and standard `MeetsRfc` on Link, TCP, and UDP. -/
 structure AdmittedClockJoinedBundle
     (R MB : Usize) {TM UM TE UE B G C O U P Rows Addr : Type}
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
@@ -284,32 +283,6 @@ local notation "BundleAt" => fun (guard : Option (StackDriven.IpState R MB → P
 local notation "Bundle" => BundleAt none
 
 variable {headerGuard : Option (StackDriven.IpState R MB → Prop)}
-
-/-- Honest lift from any unguarded `ParametricJoinedBundle` to `AdmittedClockJoinedBundle`. -/
-theorem AdmittedClockJoinedBundle.of_parametric
-    (bundle : ParametricJoinedBundle R MB tcp udp a₃ a₄
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ initial) : Bundle where
-  m₁ := bundle.m₁
-  m₂ := IpAdmittedClockSpec.of_meetsRfc bundle.m₂
-  m₃ := bundle.m₃
-  m₄ := bundle.m₄
-  hand₁ := bundle.hand₁
-  hand := bundle.hand
-  p₂ := bundle.p₂
-  p₃ := bundle.p₃
-  p₄ := bundle.p₄
-  hb := bundle.hb
-  joini := bundle.joini
-  join := bundle.join
-  insideRetry := bundle.insideRetry
-  retries := bundle.retries
-  resi := bundle.resi
-  res := bundle.res
-  start₁ := bundle.start₁
-  start₂ := bundle.start₂
-  start₃ := bundle.start₃
-  start₄ := bundle.start₄
 
 /-- Unindexed outer chain invariant for `AdmittedClockJoinedBundle`. -/
 def AdmittedOuterChainInv (bundle : BundleAt headerGuard) (s : Layers) : Prop :=
@@ -762,7 +735,6 @@ end AdmittedBundleLaws
 #print axioms admitted_configured_network_resolving
 #print axioms admitted_configured_res
 #print axioms admitted_configured_boundary_laws
-#print axioms AdmittedClockJoinedBundle.of_parametric
 #print axioms admittedLayerStatesLive_of_outerChainInv
 #print axioms admittedLayerStatesLive_start
 #print axioms OuterChainInvAtIpCeiling.of_outer_of_callTime

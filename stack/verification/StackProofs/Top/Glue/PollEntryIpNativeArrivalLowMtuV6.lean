@@ -153,12 +153,12 @@ theorem ipNativeEvolvedAt_arrive_v6_of_lt_576
       · left; exact ⟨by change st.q.aged = h0.now.val; rw [hnw, atSt.aged],
           by change h0.now.val = _; rw [List.append_nil, hnw, atSt.now_eq]⟩
       · exact Or.inr hnw
-    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeEvolved_close_le (s' := s0) (st' := st)
+    obtain ⟨es', st'', atSt', hAt', hOn', groups4, groups6⟩ := ipNativeEvolved_close_le (s' := s0) (st' := st)
       hrun0 hsound0 atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) hinv0 atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx) hsync0
     exact ⟨rfl,
       ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 atSt.inv (by omega) now ready.monoRoutes (hleft0 hfits),
-      controlOnly_of_nativeEvolvedAt atSt hctrl6, es', by rw [hs'_eq0]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
+      es', controlOnly_of_nativeEvolvedAt atSt' (by rw [groups4, groups6]; exact hctrl6), by rw [hs'_eq0]; exact ⟨c, e4, e6, r4, r6, st'', atSt'⟩, hAt', hOn'⟩
   · -- Branch 2: Normal arrival (`pre` + `.normal ev` + optional `AgedRun6`/`SilentStep6Native`, `Up`, or `Held`)
     left
     let st0 : IpEvolvedState := { st with q := q0 }

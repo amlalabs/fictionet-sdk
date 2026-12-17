@@ -297,7 +297,7 @@ private theorem ipNative_arguments_rfcPost
   have refused := post.never .Arguments rfl
   cases destination : rq.destination with
   | V4 dst =>
-      simp only [ConfiguredHeaderRefusal, destination] at refused
+      simp only [NativeHeaderRefusal, destination] at refused
       rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
       · refine ⟨.send4Refused now 0 (RfcFormIpReading.ipRequestOf rq) .arguments,
           ?_, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
@@ -310,7 +310,7 @@ private theorem ipNative_arguments_rfcPost
       · cases bad
       · cases bad
   | V6 dst =>
-      simp only [ConfiguredHeaderRefusal, destination] at refused
+      simp only [NativeHeaderRefusal, destination] at refused
       rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
       · refine ⟨.send6Refused (RfcFormIpReading.ipRequestOf rq) .arguments,
           ?_, by simp [Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩

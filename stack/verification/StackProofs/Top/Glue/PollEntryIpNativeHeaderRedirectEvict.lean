@@ -424,11 +424,7 @@ theorem ipNativeEvolvedInv_wrap4_static_replay_rebuild
     (aged : q.aged = s.host.now.val)
     (hsrc_eq : rq.source = .V4 sa) (hdst_eq : rq.destination = .V4 da)
     (httl_nz : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
-    (hsrc_ok : ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧
-        rq.protocol.val = 17 ∧ (core.num.U32.from_be_bytes sa).val = 0 ∧
-        (core.num.U32.from_be_bytes da).val = 4294967295) ∨
-      ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0 ∧
-        e4.any (fun e => e.address == core.num.U32.from_be_bytes sa) = true))
+    (hsrc_ok : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (hdst0 : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (hdst_nlb : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
     (hmost4_cap : Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most4)
@@ -436,13 +432,13 @@ theorem ipNativeEvolvedInv_wrap4_static_replay_rebuild
     (ready : IpEffect.Ready4 (ipMem R MB) s.host rq
       (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (now : U64) (out : Slice U8) (hout_val : out.length = 20 + rq.payload.val)
-    (hfirst : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
+    (hfirst : FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) (senderOf c e4 e6 r4 r6 s.host.now rq))
       (staticRoutePathView q.paths (redirOf s.host) false)
       ⟨false, natBytes 4 (core.num.U32.from_be_bytes sa).val,
         natBytes 4 (core.num.U32.from_be_bytes da).val, rq.tos.val⟩ hop) :
     let src32 := core.num.U32.from_be_bytes sa
     let dst32 := core.num.U32.from_be_bytes da
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) (senderOf c e4 e6 r4 r6 s.host.now rq)
     ∃ host_new out' dg q',
       let fr : StackBoundary.Frame := ⟨hop, wire out'.val, rq.tos.val⟩
       let ev : Whole.Ev := .send4 host_new.now.val 0
@@ -472,7 +468,7 @@ theorem ipNativeEvolvedInv_wrap4_static_replay_rebuild
   dsimp only
   set src32 := core.num.U32.from_be_bytes sa
   set dst32 := core.num.U32.from_be_bytes da
-  set cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none
+  set cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) (senderOf c e4 e6 r4 r6 s.host.now rq)
   obtain ⟨hmtu_lo, _⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
   obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor, pmtuTimes⟩ := hinv.pmtu4
   obtain ⟨most4', cap', most4Value⟩ :=
@@ -554,7 +550,7 @@ theorem ipNativeEvolvedInv_wrap4_static_replay_rebuild
       hinv.paths hbranch
       (fun i drop occupied => IpLayerPmtu.keep4At_dropped pmtuRead pmtuTimes i drop occupied)
       (by rw [hheld]; exact hbuilt)
-      (fun h => by simp [cfg, hostConfigWithStatic, hostOf, RfcFormIpReading.ipHostOf] at h)
+      (fun h => by simp [cfg, hostConfigTaking, hostConfigWithStatic, hostOf, RfcFormIpReading.ipHostOf] at h)
       (Or.inl ⟨hfit, rfl⟩)
       (hkey_eq.symm ▸ hfirst)
       hhands

@@ -52,7 +52,7 @@ theorem ipNativeCleanAt_wrap6_routedWrap6
         { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
       let ev : IpEvolvedEv :=
         .routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop 40))) [frame] .sent)
-          st.q.aged selected
+          st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧
       out'.val.drop 40 = out.val.drop 40 ∧
@@ -78,10 +78,10 @@ theorem ipNativeCleanAt_wrap6_routedWrap6
     { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
   let ev6 : IpEvolvedEv :=
     .routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop 40))) [frame] .sent)
-      st.q.aged selected
+      st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected
   have hStep6 : IpNativeEvolvedStep c₀ st ev6 { st with q := after } := by
     rcases hBranch with ⟨_, rfl⟩ | ⟨_, rfl⟩
-    · obtain ⟨_, _, _, _, q', hWhole, hEq⟩ := hStep
+    · obtain ⟨q', hWhole, hEq⟩ := sendEv_step_inv rfl hStep
       have hq' : q' = after := congrArg IpEvolvedState.q hEq.symm
       subst hq'
       have hReqDst : (sendOf rq (wire (out.val.drop 40))).destination = destination6 frame.bytes := by
@@ -94,12 +94,12 @@ theorem ipNativeCleanAt_wrap6_routedWrap6
         rw [atC.atSt.routes6Eq, hReqDst]
         exact hLongestAged
       refine ⟨s'.host.now.val, sendOf rq (wire (out.val.drop 40)), frame, after,
-        rfl, rfl, hLongestReq, ⟨after, ?_, rfl⟩, rfl⟩
+        rfl, rfl, ⟨s.host.now, atC.atSt.aged.symm, atC.atSt.sendView.taking _⟩, hLongestReq, ⟨after, ?_, rfl⟩, rfl⟩
       simpa only [hPathView] using hWhole
     · exact hStep
   have hA6 : ipEvolvedAbove c₀ ev6 = [.send (sendOf rq (wire (out.val.drop hd.len.val)))] := by
     rcases hBranch with ⟨_, rfl⟩ | ⟨_, rfl⟩
-    · simpa [ev6, ipEvolvedAbove] using hA
+    · exact sendEv_reads.2.1.symm.trans hA
     · exact hA
   exact ⟨selected, s', out', hwrap, hLen, hDrop40, hNow', hFresh', hInvAfter, hPathView,
     hStep6, trivial, rfl, hA6, rfl, rfl, rfl⟩
@@ -163,7 +163,7 @@ theorem ipNativeCleanAt_header_v6_now
         { st.q with sent6 := st.q.sent6 ++ [(source6 frame.bytes, destination6 frame.bytes)] }
       let ev : IpEvolvedEv :=
         .routedWrap6 (.send6 s'.host.now.val (sendOf rq (wire (out.val.drop 40))) [frame] .sent)
-          st.q.aged selected
+          st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected
       have hle_t : q1.aged ≤ r.clock l now := by
         show st.q.aged ≤ r.clock l now
         rw [atSt.aged, ht_eq]; exact Nat.le_max_right _ _

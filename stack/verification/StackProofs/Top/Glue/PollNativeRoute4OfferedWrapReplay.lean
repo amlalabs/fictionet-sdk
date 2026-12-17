@@ -58,12 +58,10 @@ private theorem header_for_now_ready_and_fits4
     cases addresses.Address.V4.inj (dest.symm.trans destination)
     cases addresses.Address.V4.inj (src.symm.trans source)
     exact routed run
-  | anyIp dest src _ _ _ _ ours _ =>
+  | @anyIp _ _ top _ dest src _ _ _ holds ours run =>
     cases addresses.Address.V4.inj (dest.symm.trans destination)
     cases addresses.Address.V4.inj (src.symm.trans source)
-    have disabled := IpLayerAnyIpOff.any_ip_ours4_off (ipMem R MB) s.host
-      (core.num.U32.from_be_bytes sa) (by rw [inv.cfgEq]; exact inv.anyIpOff)
-    cases Library.ok_inj (ours.symm.trans disabled)
+    exact routed (inv.taken_of_anyIp (top := top) holds ours run (by simp)).2
   | v6 dest _ _ | v6Refused dest _ => rw [destination] at dest; cases dest
 
 /-- The actual IPv4 offer supplies the next hop, payload bounds, and wrap
@@ -79,7 +77,7 @@ theorem ipNative_route4_wrap_of_offered_header
     (now : U64) (out : Slice U8) (size : out.length = hd.requested.bytes.val) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     ∃ selected : Option U32, ∃ s' out' dg,
-      let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none
+      let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none) (senderOf c e4 e6 r4 r6 s.host.now rq)
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧
       (wire out'.val).length = hd.requested.bytes.val ∧

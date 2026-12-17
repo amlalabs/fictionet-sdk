@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap6Header
+import StackProofs.Top.Glue.PollAnyIpSend6Unified
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 
 /-! IPv6 wrapping preserves the native capacity relation and records exact egress. -/
@@ -39,17 +40,13 @@ theorem IpNativeUnifiedAt.wrap_v6
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
-    rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
+  have view : SendView c₀ c e4 e6 r4 r6 st.groups4 st.groups6 shadow := atSt.shadowSendView
   have headerShadow : Host.header_for (ipMem R MB) (withShadowSix s e6).host rq = ok (.Now hd) := by
     change Host.header_for (ipMem R MB) (withSixLimHost s.host _ _) rq = ok (.Now hd)
     rwa [host_header_for_sixLim]
   obtain ⟨selected, sSh', out', wrapSh, wroteLen, suffix, clock, freshSh, redirect, inv, wrapStep⟩ :=
     ipNativeRoutedInv_wrap6_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig atSt.routes6Eq fresh destination headerShadow now admitted out length
+      view fresh destination headerShadow now admitted out length
   obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
@@ -58,7 +55,7 @@ theorem IpNativeUnifiedAt.wrap_v6
   let afterWrap : IpEvolvedState := { st with q := q₁ }
   let ev : IpNativeRoutedEv := .evolved
     (.routedWrap6 (.send6 sSh'.host.now.val (sendOf rq (wire (out.val.drop hd.len.val))) [frame] .sent)
-      shadow.q.aged selected)
+      shadow.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)
   have wrapStep' : IpNativeRoutedStep c₀ shadow ev afterWrap := wrapStep
   have forward : q₁.aged ≤ sSh'.host.now.val := by
     change st.q.aged ≤ sSh'.host.now.val
@@ -70,7 +67,7 @@ theorem IpNativeUnifiedAt.wrap_v6
   have ageStep : IpNativeRoutedStep c₀ afterWrap ageEv { st with q := q₂ } := by
     refine ⟨q₂, (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).2 ?_, rfl⟩
     change Whole.Step (shadow.hostConfig c₀) ipChoices q₁ _ q₂
-    rwa [shadowConfig]
+    rwa [view.host]
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) es { st with q := q₂ } := by
     have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow :=
       .nil rfl

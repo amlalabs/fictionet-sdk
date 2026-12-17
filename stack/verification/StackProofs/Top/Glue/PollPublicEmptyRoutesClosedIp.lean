@@ -262,7 +262,7 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
     have hFit' : SixFitBounds s' := rel.2.1.of_sameSixFit hSame
     have hLim' : 4 ≤ s'.host.address_limits.2.val := by rw [hSame.2.1]; exact rel.2.2
     refine ⟨a, s', harr, hhands, ?_⟩
-    rcases hdisj with ⟨es, hne, hAt, hOn, hHeld, hUp⟩ | ⟨haDone, hOwes, hCtrl, es, hEv, hAt, hOn⟩
+    rcases hdisj with ⟨es, hne, hAt, hOn, hHeld, hUp⟩ | ⟨haDone, hOwes, es, hCtrl, hEv, hAt, hOn⟩
     · left
       refine ⟨es, fun hneA => ⟨⟨hne hneA, hEmpty'⟩, hFit', hLim'⟩, hAt, hOn,
         fun haH => heldThen_to_emptyRoutesSixFit hEmpty' hFit' hLim' (hHeld haH), ?_⟩
@@ -273,7 +273,7 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
         ⟨⟨hEv'', hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens href)⟩,
          hFit'.of_sameSixFit hSame'', by rw [hSame''.2.1]; exact hLim'⟩, hAt', hOn'⟩
     · right
-      exact ⟨haDone, hOwes, hCtrl, es, ⟨⟨hEv, hEmpty'⟩, hFit', hLim'⟩, hAt, hOn⟩
+      exact ⟨haDone, hOwes, es, hCtrl, ⟨⟨hEv, hEmpty'⟩, hFit', hLim'⟩, hAt, hOn⟩
   call := fun now q adm rel => by
     cases q with
     | maxSizes query =>

@@ -202,28 +202,4 @@ theorem native_v6_deliver_icmp_routed
   · exact ⟨a, next, actual, Or.inl blocked⟩
   · exact ⟨a, next, actual, Or.inr ⟨delivery⟩⟩
 
-/-- The actual native IPv6 demultiplexer reaches the verified whole ICMP
-delivery after exact fixed-endpoint classification. -/
-theorem native_v6_arrive_icmp_dispatch
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (p : Slice U8) (mc : Bool)
-    (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
-    (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
-      ok (.Ok header))
-    (tail : header.tail = .Upper 58#u8 offset)
-    (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))
-    {a : RoutedV6IcmpArrival} {next : StackHost R MB}
-    (delivered : v6.deliver (ipMem R MB) s.host now header (if mc then .Multicast else .Unicast) false p =
-      ok (a, next)) :
-    v6.arrive (ipMem R MB) s now (if mc then .Multicast else .Unicast) p = ok (a, { s with host := next }) := by
-  obtain ⟨wf, _, _, source, destination, _, _⟩ := native_v6_decode_ok_readback p header decode
-  obtain ⟨good, ours, sourceRun, destinationRun, meaning⟩ :=
-    v6_ends_hostTaking6 inv wf.1 source destination
-  obtain ⟨rfl, rfl⟩ := meaning.1 (by rw [hostTaking6_plain inv]; exact addressed)
-  rw [v6_arrive_delivers decode sourceRun destinationRun, tail]
-  exact icmpDeliveryBind delivered rfl
-
 end StackGlue.Poll

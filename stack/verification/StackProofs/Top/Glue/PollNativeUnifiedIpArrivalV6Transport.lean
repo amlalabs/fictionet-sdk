@@ -1,6 +1,9 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Done
 import StackProofs.Top.Glue.PollNativeUnifiedIpRefusedV6
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Transport
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
+import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
 
 /-! Exact native IPv6 upper delivery on the unified routed relation. -/
 

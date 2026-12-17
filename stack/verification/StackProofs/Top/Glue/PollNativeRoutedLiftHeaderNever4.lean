@@ -28,18 +28,18 @@ theorem ipNativeRoutedInv_header_never4_selected
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (rows : st.routes4 = r4)
+    (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why))
     (legal : why ≠ .Arguments) (t : Nat) :
     ∃ selected, NativeNever4Selected c e4 r4 (redirOf s.host) rq s.host.now why selected ∧
-      IpNativeEvolvedStep c₀ st (.routed
+      IpNativeEvolvedStep c₀ st (sendEv
         (.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why))
-        st.q.aged selected none) st := by
+        s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) st := by
   obtain ⟨_, post⟩ := ipNativeRoutedInv_header_v4 inv aged destination
   have refused := post.never why (Library.ok_inj (post.header_eq.symm.trans header))
-  simp only [ConfiguredHeaderRefusal, destination] at refused
+  simp only [NativeHeaderRefusal, destination] at refused
   have source : ∃ sa, rq.source = .V4 sa := by
     rcases refused with ⟨bad, _⟩ | ⟨_, sa, source, _⟩ | ⟨_, _, _, _, sa, _, source, _⟩
     · exact absurd bad legal
@@ -54,12 +54,12 @@ theorem ipNativeRoutedInv_header_never4_selected
   cases addresses.Address.V4.inj (destination'.symm.trans destination)
   have first := fun pay hop =>
     ipNativeRouted_firstHop4_selected inv noStale source destination ordered pay hop
-  refine ipNativeEvolvedStep_routed4_of_selected host (by simp [Whole.Ev.Reconfig])
-    (by rw [rows, aged]; exact ordered) (Whole.StepSend4RefusedFacts.step
+  refine ipNativeEvolvedStep_routed4_of_selected host anyIp addressed rows source destination
+    (by simp [Whole.Ev.Reconfig]) rfl rfl aged.symm ordered (Whole.StepSend4RefusedFacts.step
       ⟨fun pay length => ?_, inv.sent4Ids.unique, rfl⟩)
   rcases reason with ⟨rfl, rfl⟩ | ⟨most, nextHop, rfl, rfl⟩
-  · have noHop : ¬ ∃ nh, FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
-        st.q.paths (sendKey (sendOf rq pay)) nh := by
+  · have noHop : ¬ ∃ nh, FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+        (senderOf c e4 e6 r4 r6 s.host.now rq)) st.q.paths (sendKey (sendOf rq pay)) nh := by
       rintro ⟨nh, found⟩
       obtain ⟨_, some, _⟩ := (first pay nh).mp found
       rw [native] at some
@@ -90,7 +90,7 @@ theorem ipNativeRoutedInv_header_never4_event
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s st.q)
     (aged : st.q.aged = s.host.now.val)
     (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6)
-    (rows : st.routes4 = r4)
+    (anyIp : st.anyIp = c.any_ip) (addressed : st.addrs4 = e4) (rows : st.routes4 = r4)
     (noStale : r4 = [] ∨ NoStaleRoute4 (redirOf s.host) st.q.paths)
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Never why)) :
@@ -103,7 +103,7 @@ theorem ipNativeRoutedInv_header_never4_event
   · subst legal
     obtain ⟨_, post⟩ := ipNativeRoutedInv_header_v4 inv aged destination
     have refused := post.never _ (Library.ok_inj (post.header_eq.symm.trans header))
-    simp only [ConfiguredHeaderRefusal, destination] at refused
+    simp only [NativeHeaderRefusal, destination] at refused
     rcases refused with ⟨_, invalid⟩ | ⟨bad, _⟩ | ⟨_, bad, _⟩
     · have step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices st.q
           (.send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) .arguments) st.q :=
@@ -117,9 +117,11 @@ theorem ipNativeRoutedInv_header_never4_event
         by simp [IpEvolvedEv.PreservesSix, Whole.Ev.Reconfig], rfl, rfl, rfl, rfl, rfl⟩
     · cases bad
     · cases bad
-  · obtain ⟨_, _, step⟩ := ipNativeRoutedInv_header_never4_selected (c₀ := c₀) inv aged host rows
+  · obtain ⟨_, _, step⟩ := ipNativeRoutedInv_header_never4_selected (c₀ := c₀) inv aged host anyIp addressed rows
       noStale destination header legal s.host.now.val
-    exact ⟨_, step, trivial, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨below, above, up, down, time⟩ := sendEv_reads (c₀ := c₀)
+      (ev := .send4Refused s.host.now.val 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why))
+    exact ⟨_, step, sendEv_preservesSix, below, above, up, down, time⟩
 
 #print axioms ipNativeRoutedInv_header_never4_selected
 #print axioms ipNativeRoutedInv_header_never4_event

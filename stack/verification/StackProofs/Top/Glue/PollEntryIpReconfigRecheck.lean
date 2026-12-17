@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpNativeCapApply6
+import StackProofs.Top.Glue.PollEntryIpApply6
 import StackProofs.Top.Glue.PollEntryIpReconfigView
 
 /-! The owed messages the native address or router change keeps are those the rule keeps:

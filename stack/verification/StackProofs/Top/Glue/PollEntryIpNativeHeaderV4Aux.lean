@@ -107,11 +107,7 @@ theorem ipNativeEvolvedInv_wrap4_core
     (pmtuView : IpLayerPmtu.Pmtu4View (ipMem R MB) s.host entries)
     (hsrc_eq : rq.source = .V4 sa) (hdst_eq : rq.destination = .V4 da)
     (httl_nz : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
-    (hsrc_ok : ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧
-        rq.protocol.val = 17 ∧ (core.num.U32.from_be_bytes sa).val = 0 ∧
-        (core.num.U32.from_be_bytes da).val = 4294967295) ∨
-      ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0 ∧
-        e4.any (fun e => e.address == core.num.U32.from_be_bytes sa) = true))
+    (hsrc_ok : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (hdst0 : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (hdst_nlb : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
     (hle_pay : rq.payload.val ≤ c.mtu.val - 20)
@@ -130,7 +126,7 @@ theorem ipNativeEvolvedInv_wrap4_core
       host_new.now.val = max (Machines.callTime now) s.host.now.val ∧
       host_new.now.val = eff.val ∧
       host_new.icmp = s.host.icmp ∧
-      Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld) ∧
+      Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) 0 (sendOf rq (wire (out.val.drop 20))) dg (floorHeld := floorHeld) ∧
       Ipv4Encodes dg (wire out'.val) ∧
       dg.header.totalLength.toNat = out'.length ∧
       dg.header.tos.toNat = rq.tos.val ∧
@@ -161,7 +157,7 @@ theorem ipNativeEvolvedInv_wrap4_core
     (select_df4 (ipMem R MB) { s.host with now := eff } rq entries pmtuView dst32)
     duration bounded (by rw [bounded, hcfg]; exact hinv.ident4Clock)
   rw [show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms by rw [hcfg]] at allocation
-  obtain ⟨out', dg, hwb⟩ := ipv4_built_of_write_ge_68 c e4 e6 g4 g6 hinv.cfgOk rq sa da out 0
+  obtain ⟨out', dg, hwb⟩ := sender4_built_of_write (r4 := r4) (r6 := r6) (clock := s.host.now) hinv.cfgOk rq sa da out 0
     hsrc_eq hdst_eq (by omega) (by omega) httl_nz hsrc_ok hdst0 hdst_nlb floorHeld identification
   obtain ⟨host_new, hwrap, hnow_new, hcfg_n, hv4_n, hv4l_n, hv6_n, hv6l_n,
       hr4_n, hr4l_n, hr6_n, hr6l_n, hg4_n, hg4l_n, hg6_n, hg6l_n, _, _,

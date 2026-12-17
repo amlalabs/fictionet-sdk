@@ -205,7 +205,7 @@ theorem ipOwed_admittedClockSpec {deviceMtu : U32} (mtu : c₀.mtu.val = deviceM
     have keeps := calls.arrive (fit rel.1) run
     have quiet : (downs (.below b :: answer a : List IpEv)).filterMap ipUnitFrame = [] := by cases a <;> rfl
     refine ⟨a, s', run, hands, ?_⟩
-    rcases rest with ⟨es, up, at_, time, held, refused⟩ | ⟨done, owes, control, es, next, more⟩
+    rcases rest with ⟨es, up, at_, time, held, refused⟩ | ⟨done, owes, es, control, next, more⟩
     · refine .inl ⟨es, fun other => rel.call called keeps (up other) quiet, at_, time, fun is => ?_, ?_⟩
       · have owed := rel.2.call called keeps
         obtain ⟨⟨s₁, es₁, run₁, next₁, more₁⟩, record, has, each⟩ := held is
@@ -220,7 +220,7 @@ theorem ipOwed_admittedClockSpec {deviceMtu : U32} (mtu : c₀.mtu.val = deviceM
         obtain ⟨s'', es', run', next, more⟩ := refused x is why back
         have first := rel.call called keeps (up (by rw [is]; exact fun no => by cases no)) quiet
         exact ⟨s'', es', run', first.call (.refused run') (calls.refused run') next rfl, more⟩
-    · exact .inr ⟨done, owes, control, es, rel.call called keeps next rfl, more⟩
+    · exact .inr ⟨done, owes, es, control, rel.call called keeps next rfl, more⟩
   · intro s l h now q admitted rel
     obtain ⟨x, s', es, run, next, more⟩ := base.call now q admitted rel.1
     refine ⟨x, s', es, run, ?_, more⟩

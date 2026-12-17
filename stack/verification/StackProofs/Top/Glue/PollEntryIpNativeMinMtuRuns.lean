@@ -57,7 +57,7 @@ private theorem native_step_to_evolved_of_non_expire4 {st st' : IpEvolvedState} 
     IpEvolvedStep c₀ st e st' := by
   cases e with
   | configuredExpire4 now k owe => exact absurd rfl (h now k owe)
-  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ _ | routedWrap6 _ _ _ _ | commit _ | configuredOut _ _
   | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ => exact hs
 
 theorem ipNativeEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
@@ -67,7 +67,7 @@ theorem ipNativeEvolvedStep_specInv {st st' : IpEvolvedState} {e : IpEvolvedEv}
   | configuredExpire4 _ k _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
     exact IpLayerRuns.specInv_remove hinv k rfl rfl
-  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ _ | routedWrap6 _ _ _ _ | commit _ | configuredOut _ _
   | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact ipEvolvedStep_specInv hinv (native_step_to_evolved_of_non_expire4 (fun _ _ _ h => by cases h) hs)
 
@@ -86,7 +86,7 @@ theorem ipNativeEvolvedStep_settings {st st' : IpEvolvedState} {e : IpEvolvedEv}
   cases e with
   | configuredExpire4 _ _ _ =>
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ _ | routedWrap6 _ _ _ _ | commit _ | configuredOut _ _
   | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact ipEvolvedStep_settings (native_step_to_evolved_of_non_expire4 (fun _ _ _ h => by cases h) hs)
 
@@ -154,12 +154,12 @@ theorem ipNativeEvolvedStep_det {s1 s2 s1' s2' : IpEvolvedState} {e : IpEvolvedE
     obtain ⟨_, _, _, _, _, q1', hs1, rfl⟩ := h1; obtain ⟨_, _, _, _, _, q2', hs2, rfl⟩ := h2
     obtain ⟨a, b⟩ := takenStep_det (by rw [hCfg]) hpw hre hhe hs1 hs2
     exact ⟨hgw, he4, hr4, hr6, a, b, by rw [takenStep_six hs1, takenStep_six hs2, hsi]⟩
-  | routedWrap4 _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ _ =>
     obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := ipEvolvedStep_routedWrap4_frame_fields h1
     obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap4_frame_fields h2
     exact ⟨by rw [a1, a2, hgw], by rw [b1, b2, he4], by rw [c1, c2, hr4], by rw [d1, d2, hr6],
       by rw [e1, e2, hre], by rw [f1, f2, hhe], by rw [g1, g2, hsi]⟩
-  | routedWrap6 _ _ _ =>
+  | routedWrap6 _ _ _ _ =>
     obtain ⟨a1, b1, c1, d1, e1, f1, g1⟩ := ipEvolvedStep_routedWrap6_frame_fields h1
     obtain ⟨a2, b2, c2, d2, e2, f2, g2⟩ := ipEvolvedStep_routedWrap6_frame_fields h2
     exact ⟨by rw [a1, a2, hgw], by rw [b1, b2, he4], by rw [c1, c2, hr4], by rw [d1, d2, hr6],
@@ -225,7 +225,7 @@ theorem ipNativeEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv}
     obtain ⟨_, _, _, _, _, _, rfl⟩ := hs
     obtain ⟨k, r, hm, hu, hl⟩ := hov
     exact ⟨k, r, (List.mem_filter.mp hm).1, hu, by rw [IpEvolvedState.timeout_eq] at hl ⊢; exact hl⟩
-  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ _ | routedWrap6 _ _ _ _ | commit _ | configuredOut _ _
   | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact ipEvolved_overdue_mono (native_step_to_evolved_of_non_expire4 (fun _ _ _ h => by cases h) hs) ht hov
 
@@ -281,7 +281,7 @@ theorem ipNativeEvolved_step_keeps_entry {st st' : IpEvolvedState} {e : IpEvolve
   | configuredExpire4 now _ _ =>
     exfalso; have hle := hfrom now rfl
     exact hnot now rfl ⟨k, r, hmem, hun, by rw [IpEvolvedState.timeout_eq]; omega⟩
-  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ | routedWrap6 _ _ _ | commit _ | configuredOut _ _
+  | normal _ | routed _ _ _ _ | taken _ _ _ _ _ | setting _ | routedWrap4 _ _ _ _ _ _ | routedWrap6 _ _ _ _ | commit _ | configuredOut _ _
   | configuredOutUnsent _ _ | configuredReconfig6 _ _ _ _ _ =>
     exact ipEvolved_step_keeps_entry hinv
       (native_step_to_evolved_of_non_expire4 (fun _ _ _ h => by cases h) hs) hmem hun hsound hlate hfrom hnot

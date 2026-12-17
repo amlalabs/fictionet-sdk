@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.PollAnyIpSendEvent
+import StackProofs.Top.Glue.PollAnyIpSender4First
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
 import StackProofs.Top.Glue.PollStaticRouteUnsentReplay
 
@@ -30,8 +32,8 @@ theorem ipNative_route4_headerRefusal_of_header
     let ev := Whole.Ev.send4Unsent now 0 request (sendRefusalOf why)
       (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val
     ∃ staticGateway : Option U32, ∃ result,
-      let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) staticGateway none
-      let routed := IpEvolvedEv.routed ev q.aged staticGateway none
+      let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) staticGateway none) (senderOf c e4 e6 r4 r6 s.host.now rq)
+      let routed := sendEv ev s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) staticGateway none
       (ipLayer R MB).header s rq = ok (.Now hd, s) ∧
       headerRefusal (ipLayer R MB) s hd.len selected why = ok result ∧
       sendRefusalOf result = sendRefusalOf why ∧
@@ -48,18 +50,18 @@ theorem ipNative_route4_headerRefusal_of_header
   simp only [destination] at headerFields
   obtain ⟨sa, hop, source, lenEq, nextHop, configured⟩ := headerFields
   obtain ⟨staticGateway, longest, choice⟩ := configured
-  have first : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) staticGateway none)
+  have first : FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) staticGateway none) (senderOf c e4 e6 r4 r6 s.host.now rq))
       (staticRoutePathView q.paths (redirOf s.host) false) (sendKey (sendOf rq []))
       (addrOf hd.requested.next_hop) := by
     simp only [nextHop, addrOf, u32_to_be_bytes_wire]
     simpa [sendKey, sendOf, RfcFormIpReading.ipSendOf, source, destination, RfcFormIpReading.ipAddrOf,
       IpLayerSend.ipWire_eq_wire, ← u32_from_be_bytes_wire] using
-        ipNative_route4_firstHop_of_choice inv choice
+        (inv.sender_firstHop4 source destination longest (natBytes 4 hop.val)).mpr ⟨hop, choice.symm, rfl⟩
   have length : hd.len.val = 20 := by rw [lenEq]; rfl
   obtain ⟨ttl, sourceOk, destinationDefined, destinationNotLoopback⟩ :=
     ipNative_header_v4_arguments inv destination source header (by intro impossible; cases impossible)
   have packet (pay : List UInt8) (payLen : pay.length = rq.payload.val) :
-      ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg ∧
+      ∃ dg, Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) 0 (sendOf rq pay) dg ∧
         hd.requested.bytes.val = dg.header.totalLength.toNat ∧ hd.requested.tos = rq.tos := by
     have bound : 20 + pay.length ≤ Usize.max := by
       rw [payLen, ← length, ← bytes]
@@ -79,19 +81,22 @@ theorem ipNative_route4_headerRefusal_of_header
       have wordBound := native.header.totalLength.isLt
       rw [outLen] at nativeSize
       omega
-    obtain ⟨_, dg, written⟩ := ipv4_built_of_write_ge_68 c e4 e6 g4 g6 inv.cfgOk rq sa da buf 0
+    obtain ⟨_, dg, written⟩ := sender4_built_of_write (r4 := r4) (r6 := r6) (clock := s.host.now) inv.cfgOk rq sa da buf 0
       source destination (by rw [mkBuf_length]; omega) fits ttl sourceOk destinationDefined
       destinationNotLoopback
     have payload : wire (buf.val.drop 20) = pay := by rw [wire_drop]; exact mkBuf_drop 20 pay bound
     refine ⟨dg, by simpa only [payload] using written.built, ?_, traffic⟩
     rw [written.total_length, size, ← bytes]
-  obtain ⟨result, headerRun, refused, reason, replay, below, above, down, up, time⟩ :=
-    ipNative_route4_headerRefusal_replay (c₀ := c₀) (lookupNow := q.aged) (now := now)
-      (selected := selected) (why := why) header first packet
-  refine ⟨staticGateway, result, headerRun, refused, reason, ?_, replay, below, above, down, up, time⟩
-  have routesEq : r4.map toSpecRoute4 = staticRoutes4Of r4 := rfl
-  rw [aged, routesEq]
-  exact longest
+  obtain ⟨result, refused, reason⟩ := configured_headerRefusal_ok s hd.len why selected
+  obtain ⟨below, above, up, down, time⟩ := sendEv_reads (c₀ := c₀)
+    (ev := .send4Unsent now 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why)
+      (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)
+  refine ⟨staticGateway, result, layer_header_of_host header, refused, reason, ?_,
+    staticRouteSendReplay_unsent4 first (fun pay length => ?_), below, above, down,
+    by rw [reason]; exact up, time⟩
+  · rw [aged]; exact longest
+  · obtain ⟨dg, built, size, traffic⟩ := packet pay length
+    exact ⟨dg, built, size, congrArg UScalar.val traffic⟩
 
 /-- The actual IPv4 offer determines the provisional untimed SEND refusal.
 The witness carries the longest-prefix choice at the modeled header clock
@@ -110,8 +115,8 @@ theorem ipNative_route4_headerRefusal_at_poll_clock
     let ev := Whole.Ev.send4Unsent now 0 request (sendRefusalOf why)
       (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val
     ∃ staticGateway : Option U32, ∃ result,
-      let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) staticGateway none
-      let routed := IpEvolvedEv.routed ev q.aged staticGateway none
+      let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) staticGateway none) (senderOf c e4 e6 r4 r6 s.ip.host.now rq)
+      let routed := sendEv ev s.ip.host.now (senderOf c e4 e6 r4 r6 s.ip.host.now rq) staticGateway none
       (ipLayer R MB).header s.ip rq = ok (.Now hd, s.ip) ∧
       headerRefusal (ipLayer R MB) s.ip hd.len selected why = ok result ∧
       sendRefusalOf result = sendRefusalOf why ∧

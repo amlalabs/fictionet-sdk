@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Prelude
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Fragment
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalFragment
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Held
 
 /-! Recording closed native reassembly continuations on the capacity-bearing state. -/
 

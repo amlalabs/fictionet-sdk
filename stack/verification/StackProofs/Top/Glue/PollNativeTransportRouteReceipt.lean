@@ -62,20 +62,20 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
     (actual : (ipLayer R MB).wrap s now rq out = ok (s', out')) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
-    ∃ c e4 e6 r4 r6 st after selected dg evicted,
+    ∃ c e4 e6 r4 r6 st after address selected dg evicted,
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st ∧
       NativeWrap4Selected c e4 r4 (redirOf s.host) rq hd s.host.now selected ∧
       NativeTransportRoute4 st s.host.now.val req selected ∧
       IpNativeRoutedStep c₀ st
         (.evolved (.routedWrap4
           (.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent)
-          s.host.now.val selected (redirOf s.host) evicted)) after := by
+          s.host.now.val address selected (redirOf s.host) evicted)) after := by
   intro req frame
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := live
   obtain ⟨selected, shadow', bytes, dg, evicted, wrap, _, _, _, chosen, longest, _, _, _, _, _, _, _, _, _, step⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := { st with q := withShadowQSix st.q s.host.six e6 })
       atSt.inv.shadowRouted atSt.aged (transport_route_shadow_config atSt)
-      atSt.routes4Eq atSt.noStale4 destination (transport_route_shadow_header header) now out size
+      (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination (transport_route_shadow_header header) now out size
   obtain ⟨reached, run, _, _, sameShadow⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrap
@@ -86,9 +86,9 @@ theorem IpNativeUnifiedRel.transport_wrap_v4
       (.evolved (.routedWrap4 (.send4 shadow'.host.now.val 0 req
         (.sent (addrOf hd.requested.next_hop) [dg])
         [⟨addrOf hd.requested.next_hop, wire bytes.val, hd.requested.tos.val⟩] .sent)
-        st.q.aged selected (redirOf s.host) evicted)) _ := restored
+        st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) evicted)) _ := restored
   rw [finalClock, atSt.aged] at stepAt
-  refine ⟨c, e4, e6, r4, r6, st, _, selected, dg, evicted, atSt, chosen, ⟨atSt.aged.symm, ?_⟩, stepAt⟩
+  refine ⟨c, e4, e6, r4, r6, st, _, _, selected, dg, evicted, atSt, chosen, ⟨atSt.aged.symm, ?_⟩, stepAt⟩
   rw [← atSt.aged, atSt.routes4Eq]
   exact longest
 
@@ -114,7 +114,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
       NativeTransportRoute6 st s.host.now.val req selected ∧
       IpNativeRoutedStep c₀ st
         (.evolved (.routedWrap6 (.send6 s'.host.now.val req [frame] .sent)
-          s.host.now.val selected)) after := by
+          s.host.now.val (senderOf c e4 e6 r4 r6 s.host.now rq) selected)) after := by
   intro req frame
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := live
   have fresh' : Last6Fresh r6 (withShadowSix s e6) := by
@@ -127,7 +127,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
       atSt.aged destination ((header_for_v6_eq_cleared (withShadowSix s e6) rq da destination).trans shadowHeader)
   obtain ⟨selected, shadow', bytes, wrap, _, _, _, _, _, _, step⟩ :=
     ipNativeRoutedInv_wrap6_of_header (st := { st with q := withShadowQSix st.q s.host.six e6 })
-      atSt.inv.shadowRouted atSt.aged (transport_route_shadow_config atSt) atSt.routes6Eq fresh'
+      atSt.inv.shadowRouted atSt.aged atSt.shadowSendView fresh'
       destination shadowHeader now admitted out size
   obtain ⟨reached, run, _, _, sameShadow⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
@@ -138,7 +138,7 @@ theorem IpNativeUnifiedRel.transport_wrap_v6
   have stepAt : IpNativeRoutedStep c₀ st
       (.evolved (.routedWrap6 (.send6 shadow'.host.now.val req
         [⟨addrOf hd.requested.next_hop, wire bytes.val, hd.requested.tos.val⟩] .sent)
-        st.q.aged selected)) _ := restored
+        st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected)) _ := restored
   rw [finalClock, atSt.aged] at stepAt
   exact ⟨c, e4, e6, r4, r6, st, _, selected, hop, atSt, nextHop, chosen, stepAt.transport_route, stepAt⟩
 
@@ -154,7 +154,8 @@ theorem NativeWrap4Selected.transport_next_hop
       let dst := core.num.U32.from_be_bytes da
       rq.source = .V4 sa ∧ rq.destination = .V4 da ∧
       hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop) ∧
-      ((direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ∧ hop = dst) ∨
+      (((direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ∨
+          (takenSender4 c e4 r4 lookup src && takenDirect4 e4 src dst) = true) ∧ hop = dst) ∨
         (∃ gw, redir = some (src, dst, rq.tos, gw) ∧ gatewayHop4 e4 gw = some hop) ∨
         (∃ gw, selected = some gw ∧ gatewayHop4 e4 gw = some hop) ∨
         (selected = none ∧
@@ -179,10 +180,14 @@ theorem NativeWrap4Selected.transport_next_hop
         intro zero
         simp [zero] at run
       exact .inr ⟨rfl, absent, gateway, by simpa [gateway] using run⟩
+  unfold senderHop4 at native
+  split at native
+  · rename_i near
+    exact .inl ⟨.inr near, (Option.some.inj native).symm⟩
   unfold hop4WithStatic at native
   split at native
   · rename_i localHop
-    exact .inl ⟨localHop, (Option.some.inj native).symm⟩
+    exact .inl ⟨.inl localHop, (Option.some.inj native).symm⟩
   · cases redirectEq : redir with
     | none =>
       apply Or.inr
@@ -232,14 +237,14 @@ theorem configuredHop6_transport_next_hop
 The separate control-packet output constructor cannot inhabit this predicate. -/
 inductive NativeTransportFrameEvent (now lookup : Nat) (req : Send) (frame : StackBoundary.Frame) :
     IpNativeRoutedEv → Prop where
-  | v4 (selected : Option U32) (dg : Ipv4Datagram) (redirect : Option (U32 × U32 × U8 × U32))
+  | v4 (address : TakenAddress) (selected : Option U32) (dg : Ipv4Datagram) (redirect : Option (U32 × U32 × U8 × U32))
       (evicted : Bool) :
       NativeTransportFrameEvent now lookup req frame
         (.evolved (.routedWrap4 (.send4 now 0 req (.sent frame.nextHop [dg]) [frame] .sent)
-          lookup selected redirect evicted))
-  | v6 (selected : Option U128) :
+          lookup address selected redirect evicted))
+  | v6 (address : TakenAddress) (selected : Option U128) :
       NativeTransportFrameEvent now lookup req frame
-        (.evolved (.routedWrap6 (.send6 now req [frame] .sent) lookup selected))
+        (.evolved (.routedWrap6 (.send6 now req [frame] .sent) lookup address selected))
 
 /-- A successful native transport wrap on either medium has a specific
 send event extending the reached prefix. Both route families use the
@@ -264,14 +269,14 @@ theorem IpNativeUnifiedRel.transport_wrap_route
   intro req frame
   cases destination : rq.destination with
   | V4 da =>
-    obtain ⟨_, _, _, _, _, st, after, selected, dg, evicted, atSt, _, route, step⟩ :=
+    obtain ⟨_, _, _, _, _, st, after, address, selected, dg, evicted, atSt, _, route, step⟩ :=
       live.transport_wrap_v4 destination header size actual
-    exact ⟨st, after, _, atSt.runs, step, .v4 selected dg (redirOf s.host) evicted, route⟩
+    exact ⟨st, after, _, atSt.runs, step, .v4 address selected dg (redirOf s.host) evicted, route⟩
   | V6 da =>
     obtain ⟨fresh, admitted⟩ := v6Ready da destination
     obtain ⟨_, _, _, _, _, st, after, selected, _, atSt, _, _, route, step⟩ :=
       live.transport_wrap_v6 fresh destination header admitted size actual
-    exact ⟨st, after, _, atSt.runs, step, .v6 selected, route⟩
+    exact ⟨st, after, _, atSt.runs, step, .v6 _ selected, route⟩
 
 #print axioms IpNativeUnifiedRel.transport_wrap_v4
 #print axioms IpNativeUnifiedRel.transport_wrap_v6

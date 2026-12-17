@@ -66,8 +66,8 @@ def V4ArrivesOn (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List 
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
      (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-      r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-      ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+      ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+        Rel s' (l ++ es) (h ++ [.offered b]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
 /-- How a state relation reads a local routed state. `Reads a b` says the
@@ -249,7 +249,7 @@ theorem RoutedV4Arrival.arrives {s local_ s' : StackDriven.IpState R MB}
   | waiting control left suffix obs ready =>
     have next := log.append view (xs := [.offered (.Packet (.Ipv4 p link))]) suffix le obs
       (by simp [tookBelow]) (by simp [tookAbove]) .nil rfl (fun k r member _ => ready.inv.sound k r member)
-    exact ⟨.Done, real', ran, trivial, Or.inr ⟨rfl, waits left, (fun _ _ => control), _,
+    exact ⟨.Done, real', ran, trivial, Or.inr ⟨rfl, waits left, _, (fun _ _ => IpEvolvedState.controlOnlyAt_held control),
       view.close reads' ready next.six next.runs next.kept next.latest,
       suffix.at_call, log.onTime next ready.inv.heldNone (owedWire ready) suffix.at_call⟩⟩
   | @up u up _ es q1 suffix obs ready readUp returnable =>

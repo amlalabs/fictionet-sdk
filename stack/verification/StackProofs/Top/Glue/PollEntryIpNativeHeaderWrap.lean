@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderPost
 
 /-! Exact native IPv4 and IPv6 `Ip.wrap` writebacks on `IpNativeEvolvedInv`
 across the entire `68..65535` device MTU range with arbitrary live static routes
@@ -36,11 +36,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
       (core.num.U32.from_be_bytes da) (if callNow now > s.host.now then callNow now else s.host.now)
       s.host.config.path_mtu_expiry_ms.1)
     (hsrc_eq : rq.source = .V4 sa) (hdst_eq : rq.destination = .V4 da)
-    (hsrc_ok : ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧
-        rq.protocol.val = 17 ∧ (core.num.U32.from_be_bytes sa).val = 0 ∧
-        (core.num.U32.from_be_bytes da).val = 4294967295) ∨
-      ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0 ∧
-        e4.any (fun e => e.address == core.num.U32.from_be_bytes sa) = true))
+    (hsrc_ok : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (id : U16) (after : id4.Identifications)
     (hAllocation :
       let eff := if callNow now > s.host.now then callNow now else s.host.now
@@ -254,9 +250,13 @@ theorem ipNativeEvolvedInv_wrap4_exact
       have hbNew_eq : bNew = false := Bool.eq_false_iff.mpr (by simpa using hbNew_f)
       have hr4_empty : r4 = [] := hinv.routes4_empty_iff.mp hr4_0
       let hMid := { hBase with icmp := s.host.icmp, redirect4_set := bNew }
+      have hsrc_nz : src32.val / 2 ^ 24 ≠ 0 := fun e => hs24_ne (UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl))
+      have hsrc_held : e4.any (fun e => e.address == src32) = true :=
+        hsrc_ok.elim (fun h => absurd h.1 hsrc_nz)
+          fun h => h.2.resolve_right (by rw [hr4_empty, takenSender4_nil]; simp)
       obtain ⟨o1, ho1, ho1v⟩ :=
         ok_of_spec (next_hop4_for_at_spec (ipMem R MB) hMid s4 hs4 hs4le hr4_0 src32 dst32 rq.tos eff
-          (.of_off _ (h := hMid) (show s.host.config.any_ip = false by rw [hinv.cfgEq]; exact hinv.anyIpOff) _))
+          (own_source4_of_any (host := hMid) ⟨s4, hs4, hs4le, hs4eq⟩ hsrc_held))
       have hredir_mid : redirOf hMid = none := by simp [redirOf, hMid, hbNew_eq]
       rw [hredir_mid, show hMid.config = c from hcfg, show s4.val.take hMid.v4_len.val = e4 from hs4eq] at ho1v
       let host_new :=
@@ -283,9 +283,6 @@ theorem ipNativeEvolvedInv_wrap4_exact
         have h1 : (1#usize : Usize).val = 1 := rfl
         have : 1 ≤ s4.val.length := by have := hs4le; rw [hv4_1, h1] at this; exact this
         rw [h1]; omega
-      have hsrc_nz : src32.val / 2 ^ 24 ≠ 0 := fun e => hs24_ne (UScalar.eq_of_val_eq (by rw [hs24v, e]; rfl))
-      have hsrc_held : e4.any (fun e => e.address == src32) = true :=
-        hsrc_ok.elim (fun h => absurd h.1 hsrc_nz) (·.2)
       refine ⟨sentHost host_new, ?_, heff_val,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,

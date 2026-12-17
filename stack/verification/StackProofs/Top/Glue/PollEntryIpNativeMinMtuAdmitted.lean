@@ -509,8 +509,8 @@ structure IpNativeAdmittedOperations (R MB : Usize)
               r.At (r.clock (l ++ es) now) es' ∧
               OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
          (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-          r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-          ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+          ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+            Rel s' (l ++ es) (h ++ [.offered b]) ∧
             r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
   header : ∀ {s l h} (rq : IpSend U32 Unit),
       IpNativeEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →

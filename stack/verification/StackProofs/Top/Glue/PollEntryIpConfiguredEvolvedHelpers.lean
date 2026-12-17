@@ -26,9 +26,9 @@ section EvolvedArrivalHelpers
 
 variable {R MB : Usize}
 
-/-- Exact `Machines.Calls.MeetsRfc.arrive` clause for native `ipTakes R MB`
+/-- The arrival clause of `IpAdmittedClockSpec` for native `ipTakes R MB`
 against `ipEvolvedRfc` and `IpEvolvedRel`, including exact `HeldThen` and
-`refused` obligations and the `controlOnly` drop clause. -/
+`refused` obligations. What is left waiting is control-only by the log after the arrival. -/
 def IpEvolvedArrives
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : Whole.Six) (ctor : Whole.State → Prop)
@@ -53,8 +53,8 @@ def IpEvolvedArrives
           Machines.Calls.OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
      (a = .Done ∧
       (Machines.Calls.OwesPrepare m s now ∨ Machines.Calls.HeldBack m s now) ∧
-      r.controlOnly l (RfcFormIpReading.ipReading.below (Machines.Calls.downs h) (.record b)) ∧
-      ∃ es, IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ [.offered b]) ∧
+      ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (Machines.Calls.downs h) (.record b)) ∧
+        IpEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es) (h ++ [.offered b]) ∧
         r.At (r.clock l now) es ∧
         Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now)))
 

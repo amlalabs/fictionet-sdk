@@ -1,19 +1,15 @@
 import StackProofs.Top.Glue.PollNativeRoute4WrapCacheAlignment
+import StackProofs.Top.Glue.PollNativeRoute4WrapStep
 
 /-! Operative IPv4 static-route wrap transition (`IpEvolvedEv.routedWrap4`)
 connecting `ipNative_route4_wrap_of_offered_header` and
-`ipNativeEvolvedAt_wrap4_iff_cached_firstHop` directly to `IpNativeEvolvedStep`:
-1. Proves definitional alignment with `staticRoutePathView` and
-   `redirectEvictedPaths`, plus step constructors from `StaticRouteSendReplay`
-   and `StaticRouteSendReplayEvict`;
-2. Proves step-level persistence and non-survival laws: `.routedWrap4` always
-   preserves `paths.route (sendKey req)`, preserves non-route path fields, and
-   clears `redirectPathKey rs rd rt` on Redirect eviction;
-3. Proves `ipNativeEvolvedAt_wrap4_operative`, retaining `.routed` whenever the
+`ipNativeEvolvedAt_wrap4_iff_cached_firstHop` directly to `IpNativeEvolvedStep`
+(`PollNativeRoute4WrapStep` has its constructors):
+1. Proves `ipNativeEvolvedAt_wrap4_operative`, retaining `.routed` whenever the
    cached-first-hop criterion already holds and selecting `.routedWrap4` with
    the pre-wrap native Redirect bound to `st.q.paths` when an off-link static
    route send has no matching persistent entry;
-4. Proves `ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry`, witnessing an
+2. Proves `ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry`, witnessing an
    actual successful off-link static-route native `wrap` where `.routed` is
    impossible, `.routedWrap4` succeeds, and persistent lookup stays `none`. -/
 
@@ -31,125 +27,6 @@ namespace StackGlue.Poll
 section NativeRoute4OperativeWrap
 
 variable {R MB : Usize}
-
-theorem routedWrap4PathView_eq_staticRoutePathView
-    (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32)) :
-    routedWrap4PathView st redir = staticRoutePathView st redir false := rfl
-
-theorem routedWrap4EvictedRoutes_eq_redirectEvictedPaths
-    (st : HostPaths) (rs rd : U32) (rt : U8) :
-    routedWrap4EvictedRoutes st rs rd rt = (redirectEvictedPaths st rs rd rt).routes := rfl
-
-/-- Construct `IpNativeEvolvedStep` on `.routedWrap4` (unchanged Redirect branch)
-directly from `StaticRouteSendReplay` and the pre-state Redirect binding. -/
-theorem ipNativeEvolvedStep_routedWrap4_of_replay
-    {c₀ : Config}
-    {st : IpEvolvedState} {now clock : Nat} {req : Send}
-    {hop : List UInt8} {dg : Ipv4Datagram} {fr : StackBoundary.Frame}
-    {sg4 : Option U32} {redirBefore : Option (U32 × U32 × U8 × U32)}
-    {q' : Whole.State}
-    (longest : LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination)
-      st.q.aged (sg4.map UScalar.bv))
-    (redirBound : ∀ rs rd rt rg, redirBefore = some (rs, rd, rt, rg) →
-      st.q.paths.route (redirectPathKey rs rd rt) =
-        some ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩)
-    (replay : StaticRouteSendReplay (hostConfigWithStatic (st.hostConfig c₀) sg4 none)
-      st.q redirBefore false (.send4 now clock req (.sent hop [dg]) [fr] .sent) q') :
-    IpNativeEvolvedStep c₀ st
-      (.routedWrap4 (.send4 now clock req (.sent hop [dg]) [fr] .sent) st.q.aged sg4 redirBefore false)
-      { st with q := q' } :=
-  ⟨now, clock, req, hop, dg, fr, q', rfl, rfl, longest, redirBound, Or.inl ⟨rfl, replay, rfl⟩⟩
-
-/-- Construct `IpNativeEvolvedStep` on `.routedWrap4` (Redirect-eviction branch)
-directly from `StaticRouteSendReplayEvict` and the pre-state Redirect binding. -/
-theorem ipNativeEvolvedStep_routedWrap4_of_replay_evict
-    {c₀ : Config}
-    {st : IpEvolvedState} {now clock : Nat} {req : Send}
-    {hop : List UInt8} {dg : Ipv4Datagram} {fr : StackBoundary.Frame}
-    {sg4 : Option U32} {rs rd : U32} {rt : U8} {rg : U32}
-    {q' : Whole.State}
-    (longest : LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination)
-      st.q.aged (sg4.map UScalar.bv))
-    (redirBound : st.q.paths.route (redirectPathKey rs rd rt) =
-      some ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩)
-    (quiet : st.q.owed = [])
-    (replay : StaticRouteSendReplayEvict (hostConfigWithStatic (st.hostConfig c₀) sg4 none)
-      st.q rs rd rt rg (.send4 now clock req (.sent hop [dg]) [fr] .sent) q')
-    (evicted : q'.paths.route (redirectPathKey rs rd rt) = none)
-    (sendKept : q'.paths.route (sendKey req) = st.q.paths.route (sendKey req)) :
-    IpNativeEvolvedStep c₀ st
-      (.routedWrap4 (.send4 now clock req (.sent hop [dg]) [fr] .sent) st.q.aged sg4
-        (some (rs, rd, rt, rg)) true)
-      { st with q := q' } := by
-  refine ⟨now, clock, req, hop, dg, fr, q', rfl, rfl, longest, ?_,
-    Or.inr ⟨rfl, rs, rd, rt, rg, rfl, quiet, replay, evicted, sendKept, rfl⟩⟩
-  intro rs' rd' rt' rg' hsome
-  have heq := Option.some.inj hsome
-  simp only [Prod.mk.injEq] at heq
-  obtain ⟨rfl, rfl, rfl, rfl⟩ := heq
-  exact redirBound
-
-/-- Every `.routedWrap4` step preserves the persistent route lookup at `sendKey req`:
-if no persistent entry existed before `wrap`, none exists afterward. -/
-theorem ipNativeEvolvedStep_routedWrap4_preserves_sendKey
-    {c₀ : Config}
-    {st st' : IpEvolvedState} {now clock : Nat} {req : Send}
-    {hop : List UInt8} {dg : Ipv4Datagram} {fr : StackBoundary.Frame}
-    {lookupNow : Nat} {sg4 : Option U32}
-    {redirBefore : Option (U32 × U32 × U8 × U32)} {evicted : Bool}
-    (step : IpNativeEvolvedStep c₀ st
-      (.routedWrap4 (.send4 now clock req (.sent hop [dg]) [fr] .sent) lookupNow sg4 redirBefore evicted)
-      st') :
-    st'.q.paths.route (sendKey req) = st.q.paths.route (sendKey req) := by
-  obtain ⟨_, _, req', _, _, _, _, hev, _, _, _, branch⟩ := step
-  injection hev with _ _ hreq _ _ _
-  subst hreq
-  rcases branch with ⟨_, ⟨_, _, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, _, _, hkept, rfl⟩
-  · rfl
-  · exact hkept
-
-/-- Every Redirect-evicting `.routedWrap4` step clears the full-key Redirect entry
-from the persistent route list. -/
-theorem ipNativeEvolvedStep_routedWrap4_evict_clears_redirect
-    {c₀ : Config}
-    {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {sg4 : Option U32}
-    {redirBefore : Option (U32 × U32 × U8 × U32)}
-    (step : IpNativeEvolvedStep c₀ st
-      (.routedWrap4 ev lookupNow sg4 redirBefore true) st') :
-    ∃ rs rd rt rg,
-      redirBefore = some (rs, rd, rt, rg) ∧
-      st.q.paths.route (redirectPathKey rs rd rt) =
-        some ⟨redirectPathKey rs rd rt, natBytes 4 rg.val⟩ ∧
-      st'.q.paths.route (redirectPathKey rs rd rt) = none := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, hbound, branch⟩ := step
-  rcases branch with ⟨bad, _⟩ | ⟨_, rs, rd, rt, rg, hred, _, _, hgone, _, rfl⟩
-  · cases bad
-  · exact ⟨rs, rd, rt, rg, hred, hbound rs rd rt rg hred, hgone⟩
-
-/-- Every `.routedWrap4` step preserves all non-route path fields (`paths`, `failed`, `positive`). -/
-theorem ipNativeEvolvedStep_routedWrap4_preserves_non_route_paths
-    {c₀ : Config}
-    {st st' : IpEvolvedState} {ev : Whole.Ev} {lookupNow : Nat} {sg4 : Option U32}
-    {redirBefore : Option (U32 × U32 × U8 × U32)} {evicted : Bool}
-    (step : IpNativeEvolvedStep c₀ st
-      (.routedWrap4 ev lookupNow sg4 redirBefore evicted) st') :
-    st'.q.paths.paths = st.q.paths.paths ∧
-    st'.q.paths.failed = st.q.paths.failed ∧
-    st'.q.paths.positive = st.q.paths.positive := by
-  obtain ⟨_, _, _, _, _, _, _, rfl, _, _, _, branch⟩ := step
-  rcases branch with ⟨_, ⟨transient, hst, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨transient, hst, rfl⟩, _, _, rfl⟩
-  all_goals
-    obtain ⟨paths, facts⟩ := Whole.step_send4_facts hst
-    obtain ⟨_, _, _, valid, _⟩ := facts.send
-    have hcache := valid.2.2.1
-    have htp : transient.paths = paths := congrArg Whole.State.paths facts.state_eq
-    refine ⟨?_, ?_, ?_⟩
-    · show transient.paths.paths = st.q.paths.paths
-      rw [htp]; exact hcache.2.2.1
-    · show transient.paths.failed = st.q.paths.failed
-      rw [htp]; exact hcache.1
-    · show transient.paths.positive = st.q.paths.positive
-      rw [htp]; exact hcache.2.1
 
 /-- Unified operative IPv4 static-route wrap transition on `IpNativeEvolvedAt`:
 * executes the exact native `(ipLayer R MB).wrap` with exact frame bytes,
@@ -175,7 +52,7 @@ theorem ipNativeEvolvedAt_wrap4_operative
     (now : U64) (out : Slice U8) (size : out.length = hd.requested.bytes.val) :
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     ∃ selected : Option U32, ∃ s' out' dg ev,
-      let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none
+      let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none) (senderOf c e4 e6 r4 r6 s.host.now rq)
       let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
       let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
       let after := { st.q with
@@ -198,21 +75,21 @@ theorem ipNativeEvolvedAt_wrap4_operative
       ipEvolvedTime c₀ ev = some s'.host.now.val ∧
       (((direct cfg req.ipv6 req.source req.destination = false →
             st.q.paths.route (sendKey req) = some ⟨sendKey req, frame.nextHop⟩) ∧
-          ev = .routed send st.q.aged selected none) ∨
+          ev = sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) ∨
         (direct cfg req.ipv6 req.source req.destination = false ∧
           st.q.paths.route (sendKey req) ≠ some ⟨sendKey req, frame.nextHop⟩ ∧
           ((redirOf s'.host = redirOf s.host ∧ after.paths = st.q.paths ∧
-              ev = .routedWrap4 send st.q.aged selected (redirOf s.host) false) ∨
+              ev = .routedWrap4 send st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) false) ∨
            (∃ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) ∧
               redirOf s'.host = none ∧ st.q.owed = [] ∧
               after.paths = redirectEvictedPaths st.q.paths rs rd rt ∧
               after.paths.route (redirectPathKey rs rd rt) = none ∧
-              ev = .routedWrap4 send st.q.aged selected (some (rs, rd, rt, rg)) true)))) := by
+              ev = .routedWrap4 send st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (some (rs, rd, rt, rg)) true)))) := by
   obtain ⟨selected, s', out', dg, wrap, outLen, bytes, payload, clock, longest,
       inv', cleanAfter, keyKept, branch⟩ :=
     ipNative_route4_wrap_of_offered_header atSt.inv atSt.aged destination header now out size
   let req := sendOf rq (wire (out.val.drop hd.len.val))
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none
+  let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none) (senderOf c e4 e6 r4 r6 s.host.now rq)
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
   let after := { st.q with
@@ -225,12 +102,17 @@ theorem ipNativeEvolvedAt_wrap4_operative
   have hLongestSt : LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 req.destination)
       st.q.aged (selected.map UScalar.bv) := by
     rw [atSt.routes4Eq]; exact longest
-  have hHostCfg : hostConfigWithStatic (st.hostConfig c₀) selected none = cfg := by
-    rw [atSt.hostConfig_eq]
+  have hHostCfg : hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) selected none)
+      (senderOf c e4 e6 r4 r6 s.host.now rq) = cfg := by rw [atSt.hostConfig_eq]
+  have hTaking : ∃ at_ : U64, at_.val = st.q.aged ∧
+      st.Taking c₀ at_ (senderOf c e4 e6 r4 r6 s.host.now rq) none :=
+    ⟨s.host.now, atSt.aged.symm, atSt.sender_taking⟩
+  obtain ⟨hB, hA, hU, hD, hT⟩ := sendEv_reads (c₀ := c₀) (ev := send) (clock := s.host.now)
+    (address := senderOf c e4 e6 r4 r6 s.host.now rq) (sg4 := selected) (sg6 := none)
   by_cases hCached : direct cfg req.ipv6 req.source req.destination = false →
       st.q.paths.route (sendKey req) = some ⟨sendKey req, frame.nextHop⟩
   · -- Retain the existing operative `.routed` event when cached-first-hop holds.
-    have hStepRouted : IpNativeEvolvedStep c₀ st (.routed send st.q.aged selected none)
+    have hStepRouted : IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none)
         { st with q := after } := by
       have view := clean.pathView_eq installed
       have hWhole : Whole.Step cfg ipChoices st.q send after := by
@@ -261,15 +143,15 @@ theorem ipNativeEvolvedAt_wrap4_operative
         exact Whole.StepSend4Facts.step ⟨facts.not_local_error,
           ⟨keep, mayForget, built, ⟨valid.1, valid.2.1, newCache, valid.2.2.2⟩, fits⟩,
           facts.hands_link, facts.result_up, facts.ident_unique, afterEq⟩
-      apply atSt.step_routed (by simp [send, Whole.Ev.Reconfig]) ?_ (fun _ bad => by cases bad) hWhole
+      apply atSt.step_send (by simp [send, Whole.Ev.Reconfig]) rfl rfl ?_ (fun _ bad => by cases bad) hWhole
       intro gw hgw
       refine ⟨addr4 req.destination, ?_⟩
       rw [← atSt.aged]
       rw [hgw, Option.map_some] at longest
       exact longest
-    exact ⟨selected, s', out', dg, .routed send st.q.aged selected none,
+    exact ⟨selected, s', out', dg, sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none,
       wrap, outLen, bytes, payload, clock, longest, inv', cleanAfter clean, keyKept, hStepRouted,
-      rfl, rfl, rfl, rfl, rfl, Or.inl ⟨hCached, rfl⟩⟩
+      hB, hA, hU, hD, hT, Or.inl ⟨hCached, rfl⟩⟩
   · -- Off-link static-route send with no matching persistent entry: emit `.routedWrap4`.
     have hRemote : direct cfg req.ipv6 req.source req.destination = false := by
       cases hd_b : direct cfg req.ipv6 req.source req.destination with
@@ -279,17 +161,17 @@ theorem ipNativeEvolvedAt_wrap4_operative
       fun heq => hCached (fun _ => heq)
     rcases branch with ⟨hSameRedir, hSamePaths, hReplay⟩ |
         ⟨rs, rd, rt, rg, hRedWas, hRedGone, hQuiet, hPathsEv, hGoneKey, hReplayEv⟩
-    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay (c₀ := c₀)
+    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay (c₀ := c₀) hTaking
         hLongestSt hRedirBound (by rw [hHostCfg]; exact hReplay)
-      exact ⟨selected, s', out', dg, .routedWrap4 send st.q.aged selected (redirOf s.host) false,
+      exact ⟨selected, s', out', dg, .routedWrap4 send st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) false,
         wrap, outLen, bytes, payload, clock, longest, inv', cleanAfter clean, keyKept, hStep,
         rfl, rfl, rfl, rfl, rfl,
         Or.inr ⟨hRemote, hNoMatch, Or.inl ⟨hSameRedir, hSamePaths, rfl⟩⟩⟩
-    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀)
+    · have hStep := ipNativeEvolvedStep_routedWrap4_of_replay_evict (c₀ := c₀) hTaking
         hLongestSt (hRedirBound rs rd rt rg hRedWas) hQuiet (by rw [hHostCfg]; exact hReplayEv)
         hGoneKey keyKept
       exact ⟨selected, s', out', dg,
-        .routedWrap4 send st.q.aged selected (some (rs, rd, rt, rg)) true,
+        .routedWrap4 send st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (some (rs, rd, rt, rg)) true,
         wrap, outLen, bytes, payload, clock, longest, inv', cleanAfter clean, keyKept, hStep,
         rfl, rfl, rfl, rfl, rfl,
         Or.inr ⟨hRemote, hNoMatch,
@@ -315,7 +197,7 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
     (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (now : U64) (out : Slice U8) (size : out.length = hd.requested.bytes.val)
-    (remote : direct (hostOf c e4 e6 st.groups4 st.groups6)
+    (remote : direct (sendHost c e4 e6 st.groups4 st.groups6 r4 r6 s.host.now rq)
       (sendOf rq (wire (out.val.drop hd.len.val))).ipv6
       (sendOf rq (wire (out.val.drop hd.len.val))).source
       (sendOf rq (wire (out.val.drop hd.len.val))).destination = false)
@@ -332,9 +214,9 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
       out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       s'.host.now.val = max (callTime now) s.host.now.val ∧
       LongestPrefixRoute4 (r4.map toSpecRoute4) (addr4 req.destination) st.q.aged (selected.map UScalar.bv) ∧
-      ¬ IpNativeEvolvedStep c₀ st (.routed send st.q.aged selected none) { st with q := after } ∧
+      ¬ IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none) { st with q := after } ∧
       IpNativeEvolvedStep c₀ st
-        (.routedWrap4 send st.q.aged selected (redirOf s.host) evicted) { st with q := after } ∧
+        (.routedWrap4 send st.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) evicted) { st with q := after } ∧
       after.paths.route (sendKey req) = none ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' after ∧
       IpNativeStaticRoutes4Clean e4 r4 s' after.paths ∧
@@ -347,7 +229,7 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
       inv', clean', keyKept, stepEv, _, _, _, _, _, evKind⟩ :=
     ipNativeEvolvedAt_wrap4_operative atSt clean installed destination header now out size
   let req := sendOf rq (wire (out.val.drop hd.len.val))
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none
+  let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) selected none) (senderOf c e4 e6 r4 r6 s.host.now rq)
   let frame : StackBoundary.Frame := ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩
   let send := Whole.Ev.send4 s'.host.now.val 0 req (.sent frame.nextHop [dg]) [frame] .sent
   let after := { st.q with
@@ -355,13 +237,12 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
     sent4 := st.q.sent4 ++ [(s'.host.now.val, dg)] }
   have hDirCfg : direct cfg req.ipv6 req.source req.destination = false := by
     have hEq : direct cfg req.ipv6 req.source req.destination =
-        direct (hostOf c e4 e6 st.groups4 st.groups6) req.ipv6 req.source req.destination := by
-      unfold direct cfg hostConfigWithStatic; rfl
+        direct (sendHost c e4 e6 st.groups4 st.groups6 r4 r6 s.host.now rq) req.ipv6 req.source req.destination := rfl
     rw [hEq]; exact remote
-  have hNoRouted : ¬ IpNativeEvolvedStep c₀ st (.routed send st.q.aged selected none)
+  have hNoRouted : ¬ IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) selected none)
       { st with q := after } := by
     intro hR
-    obtain ⟨_, _, _, _, modeled, hWhole, hEq⟩ := hR
+    obtain ⟨modeled, hWhole, hEq⟩ := sendEv_step_inv rfl hR
     have hSame : modeled = after := (congrArg IpEvolvedState.q hEq).symm
     rw [hSame, atSt.hostConfig_eq] at hWhole
     obtain ⟨paths, facts⟩ := Whole.step_send4_facts hWhole
@@ -384,13 +265,6 @@ theorem ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
 
 end NativeRoute4OperativeWrap
 
-#print axioms routedWrap4PathView_eq_staticRoutePathView
-#print axioms routedWrap4EvictedRoutes_eq_redirectEvictedPaths
-#print axioms ipNativeEvolvedStep_routedWrap4_of_replay
-#print axioms ipNativeEvolvedStep_routedWrap4_of_replay_evict
-#print axioms ipNativeEvolvedStep_routedWrap4_preserves_sendKey
-#print axioms ipNativeEvolvedStep_routedWrap4_evict_clears_redirect
-#print axioms ipNativeEvolvedStep_routedWrap4_preserves_non_route_paths
 #print axioms ipNativeEvolvedAt_wrap4_operative
 #print axioms ipNativeEvolvedAt_wrap4_offlink_no_preexisting_entry
 

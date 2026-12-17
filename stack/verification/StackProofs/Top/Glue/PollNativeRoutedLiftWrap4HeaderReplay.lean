@@ -1,4 +1,6 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftPreparedOps
+import StackProofs.Top.Glue.PollAnyIpSender4First
+import StackProofs.Top.Glue.PollAnyIpSender4Selected
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 
 /-! Native readback of an IPv4 header answer and of the IPv4 wrap that follows it, on
@@ -26,7 +28,7 @@ def NativeWrap4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
   ∃ (sa da : Array U8 4#usize) (hop : U32),
     rq.source = .V4 sa ∧ rq.destination = .V4 da ∧
     OrderedRoute4Match r4 (core.num.U32.from_be_bytes da).bv clock.val selected ∧
-    hop4WithStatic c e4 redir selected (core.num.U32.from_be_bytes sa)
+    senderHop4 c e4 r4 redir clock selected (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da) rq.tos = some hop ∧
     hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop)
 
@@ -75,9 +77,7 @@ theorem ipNativeRouted_header4_now
     let src := core.num.U32.from_be_bytes sa
     let dst := core.num.U32.from_be_bytes da
     (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
-    ((src.val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧ rq.protocol.val = 17 ∧
-        src.val = 0 ∧ dst.val = 4294967295) ∨
-      (src.val / 2 ^ 24 ≠ 0 ∧ e4.any (fun e => e.address == src) = true)) ∧
+    (SendSource4 c e4 r4 s.host.now rq src dst) ∧
     dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
     IpEffect.Ready4 (ipMem R MB) s.host rq src dst ∧
     (∃ most, Host.payload_max4 (ipMem R MB) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
@@ -88,16 +88,14 @@ theorem ipNativeRouted_header4_now
       step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
   obtain ⟨s24, hs24, hs24v⟩ := top src
   obtain ⟨d24, hd24, hd24v⟩ := top dst
-  obtain ⟨selected, _, ordered, lookup⟩ :=
-    ipNativeRouted_next_hop4_at_ordered_lookup inv src dst rq.tos s.host.now
-          (.of_off _ (by rw [inv.cfgEq]; exact inv.anyIpOff) _)
   have ttl (nonzero : IpEffect.ttl4 s.host rq ≠ 0#u8) : (rq.hop_limit.getD c.hop_limit).val ≠ 0 := by
     intro zero
     apply nonzero
     unfold IpEffect.ttl4
     rw [inv.cfgEq]
     exact UScalar.eq_of_val_eq (by rw [zero]; rfl)
-  have routed (sourceOk : s24 ≠ 0#u32 → e4.any (fun e => decide (e.address = src)) = true)
+  have routed (sourceOk : s24 ≠ 0#u32 → e4.any (fun e => e.address == src) = true ∨
+        takenSender4 c e4 r4 s.host.now src = true)
       (run : IpEffect.Route4 (ipMem R MB) s.host rq s24 src dst (.Now hd)) :
       dst.val / 2 ^ 24 ≠ 0 ∧ dst.val / 2 ^ 24 ≠ 127 ∧
       IpEffect.Ready4 (ipMem R MB) s.host rq src dst ∧
@@ -112,39 +110,10 @@ theorem ipNativeRouted_header4_now
       | @some hop _ address =>
         have nextHop : hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop) :=
           Library.ok_inj (address.symm.trans (addrOf_v4 hop).1)
-        refine ⟨fun h => notZero (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)),
+        obtain ⟨selected, ordered, native⟩ := ipNativeRouted_hop4_selected inv hs24v sourceOk found
+        exact ⟨fun h => notZero (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)),
           fun h => notLoopback (UScalar.eq_of_val_eq (by rw [hd24v, h]; rfl)), ready, most,
-          selected, sa, da, hop, source, destination, ordered, ?_, nextHop⟩
-        cases found with
-        | lookup _ route => exact Library.ok_inj (lookup.symm.trans route)
-        | cached assigned cache =>
-          have last : s.host.last4 = (dst, some hop) := by
-            rcases h : s.host.last4 with ⟨cachedDst, cachedHop⟩
-            cases cachedHop with
-            | none => simp [IpEffect.cachedHop4, h] at cache
-            | some kept =>
-              by_cases same : cachedDst = dst
-              · simp only [IpEffect.cachedHop4, h, same, ↓reduceIte, Option.some.injEq] at cache
-                rw [same, cache]
-              · simp [IpEffect.cachedHop4, h, same] at cache
-          have empty : r4 = [] := by
-            by_contra nonempty
-            have none := inv.routeCache.last4_empty nonempty
-            rw [last] at none
-            cases none
-          have noRow : selected = none := by
-            cases selected with
-            | none => rfl
-            | some gateway =>
-              have row := ordered.toLongestPrefixRoute4
-              rw [empty] at row
-              obtain ⟨_, member, _⟩ := row
-              cases member
-          obtain ⟨noRedirect, hopEq⟩ := inv.last4 _ _ last
-          have redir : redirOf s.host = none := by simp [redirOf, noRedirect]
-          rw [noRow, redir]
-          exact hopEq src rq.tos
-            (fun h => assigned (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl))) (sourceOk assigned)
+          selected, sa, da, hop, source, destination, ordered, native, nextHop⟩
   have run := (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Now hd)).mp header
   cases run with
   | unspecified dest srcEq nonzero shifted zero initial run =>
@@ -170,27 +139,16 @@ theorem ipNativeRouted_header4_now
       rw [show (e4.any fun e => e.address == src) = e4.any fun e => decide (e.address = src) from
         List.any_congr rfl fun e => by by_cases h : e.address = src <;> simp [h]]
       exact value.symm
-    exact ⟨ttl nonzero, Or.inr ⟨fun h => assigned (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl)), held⟩,
-      routed (fun _ => value.symm) run⟩
-  | anyIp _ srcEq _ _ _ _ ours _ =>
+    exact ⟨ttl nonzero, Or.inr ⟨fun h => assigned (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl)), .inl held⟩,
+      routed (fun _ => .inl held) run⟩
+  | @anyIp _ _ top _ dest srcEq nonzero shifted assigned holds ours run =>
+    cases addresses.Address.V4.inj (dest.symm.trans destination)
     cases addresses.Address.V4.inj (srcEq.symm.trans source)
-    cases Library.ok_inj (ours.symm.trans (IpLayerAnyIpOff.any_ip_ours4_off (ipMem R MB) s.host
-      (core.num.U32.from_be_bytes sa) (by rw [inv.cfgEq]; exact inv.anyIpOff)))
+    cases Library.ok_inj (shifted.symm.trans hs24)
+    obtain ⟨is, route⟩ := inv.taken_of_anyIp (top := s24) holds ours run (by simp)
+    exact ⟨ttl nonzero, Or.inr ⟨fun h => assigned (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl)), .inr is⟩,
+      routed (fun _ => .inr is) route⟩
   | v6 dest _ _ | v6Refused dest _ => rw [destination] at dest; cases dest
-
-/-- The operative view keeps only the active Redirect among IPv4 routes. -/
-theorem noStaleRoute4_staticRoutePathView
-    (redir : Option (U32 × U32 × U8 × U32)) (paths : HostPaths) :
-    NoStaleRoute4 redir (staticRoutePathView paths redir false) := by
-  intro entry member family
-  rcases of_decide_eq_true (List.mem_filter.mp member).2 with other | active
-  · exact absurd family other
-  · cases redir with
-    | none => simp [activeRedirect] at active
-    | some value =>
-      obtain ⟨rs, rd, rt, rg⟩ := value
-      simp only [activeRedirect, Option.map_some, Option.some.injEq] at active
-      exact ⟨rs, rd, rt, rg, rfl, by rw [← active]; exact ⟨rfl, rfl⟩⟩
 
 /-- Clearing the active Redirect leaves no IPv4 route in the cache. -/
 theorem noStaleRoute4_redirectEvictedPaths
@@ -255,7 +213,6 @@ theorem ip_wrap4_keeps_last6
       cases (Library.ok_pair_inj h).1; exact kept
 
 #print axioms ipNativeRouted_header4_now
-#print axioms noStaleRoute4_staticRoutePathView
 #print axioms noStaleRoute4_redirectEvictedPaths
 #print axioms ip_wrap4_keeps_last6
 

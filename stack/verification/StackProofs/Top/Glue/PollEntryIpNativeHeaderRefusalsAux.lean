@@ -151,13 +151,13 @@ theorem ipNative_header_never_variant_cases
   have refused := post.never f rfl
   cases hdst : rq.destination with
   | V4 da =>
-    simp only [ConfiguredHeaderRefusal, hdst] at refused
+    simp only [NativeHeaderRefusal, hdst] at refused
     rcases refused with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨most, rfl, _⟩
     · exact ⟨Or.inl rfl, (fun h => by cases h), (fun h => by cases h)⟩
     · exact ⟨Or.inr (Or.inl rfl), (fun h => by cases h), (fun h => by cases h)⟩
     · exact ⟨Or.inr (Or.inr ⟨most, rfl⟩), (fun h => by cases h), (fun h => by cases h)⟩
   | V6 da =>
-    simp only [ConfiguredHeaderRefusal, hdst] at refused
+    simp only [NativeHeaderRefusal, hdst] at refused
     rcases refused with ⟨rfl, _⟩ | ⟨rfl, _⟩ | ⟨most, rfl, _⟩
     · exact ⟨Or.inl rfl, (fun h => by cases h), (fun h => by cases h)⟩
     · exact ⟨Or.inr (Or.inl rfl), (fun h => by cases h), (fun h => by cases h)⟩
@@ -177,9 +177,7 @@ theorem ipNative_header_v4_arguments
     let src32 := core.num.U32.from_be_bytes sa
     let dst32 := core.num.U32.from_be_bytes da
     (rq.hop_limit.getD c.hop_limit).val ≠ 0 ∧
-    ((src32.val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧ rq.protocol.val = 17 ∧
-        src32.val = 0 ∧ dst32.val = 4294967295) ∨
-     (src32.val / 2 ^ 24 ≠ 0 ∧ e4.any (fun e => e.address == src32) = true)) ∧
+    (SendSource4 c e4 r4 s.host.now rq src32 dst32) ∧
     dst32.val / 2 ^ 24 ≠ 0 ∧ dst32.val / 2 ^ 24 ≠ 127 := by
   have hrun := (IpEffect.header_for_effect (ipMem R MB) s.host rq answer).mp header
   set src32 := core.num.U32.from_be_bytes sa
@@ -251,14 +249,23 @@ theorem ipNative_header_v4_arguments
       unfold IpEffect.ttl4
       rw [hinv.cfgEq]
       exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
-    exact ⟨httl', Or.inr ⟨hsne0, hany⟩, hd0, hdlb⟩
-  | anyIp _ hse _ _ _ _ hours _ =>
+    exact ⟨httl', Or.inr ⟨hsne0, .inl hany⟩, hd0, hdlb⟩
+  | anyIp hde hse httl hst htopne hholds hours hheader =>
+    have hda : _ = da := addresses.Address.V4.inj (hde.symm.trans hdst_eq)
     have hsa : _ = sa := addresses.Address.V4.inj (hse.symm.trans hsrc_eq)
-    subst hsa
-    have hoff := IpLayerAnyIpOff.any_ip_ours4_off (ipMem R MB) s.host src32
-      (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-    have hcontra : true = false := Library.ok_inj (hours.symm.trans hoff)
-    cases hcontra
+    subst hda hsa
+    obtain ⟨s24, hs24, hs24v⟩ := ok_of_spec (show src32 >>> 24#i32 ⦃ r => r.val = src32.val / 2 ^ 24 ⦄ by
+      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
+    cases Library.ok_inj (hst.symm.trans hs24)
+    obtain ⟨is, hroute⟩ := hinv.taken_of_anyIp (top := 0#u32) hholds hours hheader allowed
+    obtain ⟨hd0, hdlb⟩ := extractRoute hroute
+    have httl' : (rq.hop_limit.getD c.hop_limit).val ≠ 0 := by
+      intro h0
+      apply httl
+      unfold IpEffect.ttl4
+      rw [hinv.cfgEq]
+      exact UScalar.eq_of_val_eq (by rw [h0]; rfl)
+    exact ⟨httl', Or.inr ⟨fun h => htopne (UScalar.eq_of_val_eq (by rw [hs24v, h]; rfl)), .inr is⟩, hd0, hdlb⟩
   | v6 hde _ _ => rw [hdst_eq] at hde; cases hde
   | v6Refused hde _ => rw [hdst_eq] at hde; cases hde
 
@@ -275,9 +282,9 @@ theorem ipNative_header_tooLarge_v4_built
     (hHeader : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most4)))
     (floorHeld : Bool) :
     ∀ pay : List UInt8, pay.length = rq.payload.val →
-      (∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := floorHeld)) ∨
+      (∃ dg, Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) 0 (sendOf rq pay) dg (floorHeld := floorHeld)) ∨
       (20 + (sendOf rq pay).payload.length > 65535 ∧
-        ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0
+        ∃ dg, Ipv4Built (sendHost c e4 e6 g4 g6 r4 r6 s.host.now rq) 0
           { sendOf rq pay with payload := [] } dg (floorHeld := floorHeld)) := by
   obtain ⟨httl_nz, hsrc_ok, hdst0, hdst_nlb⟩ :=
     ipNative_header_v4_arguments hinv hdst_eq hsrc_eq hHeader (by intro impossible; cases impossible)
@@ -290,7 +297,7 @@ theorem ipNative_header_tooLarge_v4_built
       change 65535 ≤ Usize.max at h65u
       omega
     let buf := mkBuf 20 pay hbuf_max
-    obtain ⟨_, dg, hwb⟩ := ipv4_built_of_write_ge_68 c e4 e6 g4 g6 hinv.cfgOk rq sa da buf 0
+    obtain ⟨_, dg, hwb⟩ := sender4_built_of_write (r4 := r4) (r6 := r6) (clock := s.host.now) hinv.cfgOk rq sa da buf 0
       hsrc_eq hdst_eq (by rw [mkBuf_length, hpay]; omega) (by rw [mkBuf_length, hpay]; omega)
       httl_nz hsrc_ok hdst0 hdst_nlb floorHeld
     have hbuilt_buf := hwb.built
@@ -303,7 +310,7 @@ theorem ipNative_header_tooLarge_v4_built
       change 20 ≤ Usize.max at h20u
       simpa using h20u
     let buf := mkBuf 20 [] hbuf_max
-    obtain ⟨_, dg, hwb⟩ := ipv4_built_of_write_ge_68 c e4 e6 g4 g6 hinv.cfgOk rq sa da buf 0
+    obtain ⟨_, dg, hwb⟩ := sender4_built_of_write (r4 := r4) (r6 := r6) (clock := s.host.now) hinv.cfgOk rq sa da buf 0
       hsrc_eq hdst_eq (by rw [mkBuf_length]; simp) (by rw [mkBuf_length]; simp)
       httl_nz hsrc_ok hdst0 hdst_nlb floorHeld
     have hbuilt_buf := hwb.built
@@ -317,11 +324,11 @@ theorem ipNative_send4_no_fit_of_tooLarge
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {g4 : List U32} {g6 : List U128}
     {q : Whole.State} {st : HostPaths} {rq : IpSend U32 Unit} {da : Array U8 4#usize}
-    {most4 : U32} {sg4 : Option U32}
+    {most4 : U32} {sg4 : Option U32} {taken : TakenAddress}
     (hdst_eq : rq.destination = .V4 da)
     (hgt : most4.val < rq.payload.val)
     (hcap : q.pmtu4.limit c.mtu.val (core.num.U32.from_be_bytes da).bv = most4.val + 20) :
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) taken
     ∀ pay : List UInt8, pay.length = rq.payload.val →
       ¬ ∃ nh' dg' st'',
         Ipv4Sendable cfg st 0 (sendOf rq pay) nh' dg' st'' ∧
@@ -329,7 +336,7 @@ theorem ipNative_send4_no_fit_of_tooLarge
   dsimp only
   intro pay hpay
   rintro ⟨_, dg', _, ⟨hbd', _⟩, hfit⟩
-  have hlimit : Whole.sendLimit4 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
+  have hlimit : Whole.sendLimit4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none) taken)
       st q.pmtu4 (sendOf rq pay) = most4.val + 20 := by
     have hsend : st.sendLimit (hostOf c e4 e6 g4 g6) (sendKey (sendOf rq pay)) = c.mtu.val := by
       rw [sendLimit_hostOf]
@@ -368,180 +375,6 @@ theorem ipNative_send4_no_fit_of_tooLarge
     rw [hpay', hpay]
   omega
 
-/-- Any IPv6 `.Never (.TooLarge most6)` answer from `Host.header_for` passes
-all IPv6 argument checks and therefore yields the `Ipv6Built` and oversize
-witness required by `SendResultUp6 ... .tooLarge`. -/
-theorem ipNative_header_tooLarge_v6_built
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    {rq : IpSend U32 Unit} {sa da : Array U8 16#usize} {most6 : U32}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (hdst_eq : rq.destination = .V6 da) (hsrc_eq : rq.source = .V6 sa)
-    (hgt : most6.val < rq.payload.val)
-    (hcap : most6.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-      (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6))
-        ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩)))
-    (hHeader : Host.header_for (ipMem R MB) s.host rq = ok (.Never (.TooLarge most6))) :
-    ∀ pay : List UInt8, pay.length = rq.payload.val →
-      ((∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr) ∧
-        ∀ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr →
-          min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
-            (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) (sendKey (sendOf rq pay))) <
-              fr.bytes.length) ∨
-      ((sendOf rq pay).payload.length > 65535 ∧
-        ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) { sendOf rq pay with payload := [] } fr) := by
-  set src128 := core.num.U128.from_be_bytes sa
-  set dst128 := core.num.U128.from_be_bytes da
-  have hrun := (IpEffect.header_for_effect (ipMem R MB) s.host rq (.Never (.TooLarge most6))).mp hHeader
-  have hroute6Ok : ∃ nextHop, Host.route6_for (ipMem R MB) s.host rq dst128 = ok (.Ok (some nextHop)) := by
-    cases hrun with
-    | unspecified hde _ _ _ _ _ _ => rw [hdst_eq] at hde; cases hde
-    | held hde _ _ _ _ _ _ => rw [hdst_eq] at hde; cases hde
-    | anyIp hde _ _ _ _ _ _ _ => rw [hdst_eq] at hde; cases hde
-    | v6 hde hfound hht =>
-      have hda : _ = da := addresses.Address.V6.inj (hde.symm.trans hdst_eq)
-      subst hda
-      have hhop := (IpEffect.hop6_for_effect (ipMem R MB) s.host rq dst128 _).mp hfound
-      cases hhop with
-      | noHop _ _ =>
-        have htr := (IpEffect.header_to_effect rq v6.HEADER s.host.payload_max.2 none _).mp hht
-        cases htr
-      | fits hrt _ _ => exact ⟨_, hrt⟩
-    | v6Refused hde hfound =>
-      have hda : _ = da := addresses.Address.V6.inj (hde.symm.trans hdst_eq)
-      subst hda
-      have hhop := (IpEffect.hop6_for_effect (ipMem R MB) s.host rq dst128 _).mp hfound
-      cases hhop with
-      | refused hrt =>
-        have hrtRun := (IpEffect.route6_for_effect (ipMem R MB) s.host rq dst128 _).mp hrt
-        cases hrtRun with
-        | checked _ _ _ _ _ _ _ hpick =>
-          cases hpick with
-          | lookup _ _ hlu => cases hlu
-      | tooLarge hrt _ _ => exact ⟨_, hrt⟩
-  obtain ⟨nextHop, hrtOk⟩ := hroute6Ok
-  have hrtRun := (IpEffect.route6_for_effect (ipMem R MB) s.host rq dst128 (.Ok (some nextHop))).mp hrtOk
-  cases hrtRun with
-  | checked hse plain hd112 hd120 hd_ok hs120 hs_fine hpick =>
-    obtain rfl := addresses.Address.V6.inj (hsrc_eq.symm.trans hse)
-    unfold IpEffect.extensionProtocol6 at plain
-    push Not at plain
-    obtain ⟨hp0, hp43, hp44, hp46, hp50, hp51, hp59, hp60⟩ := plain
-    obtain ⟨d112, hd112', hd112v⟩ := ok_of_spec (show dst128 >>> 112#i32 ⦃ r => r.val = dst128.val / 2 ^ 112 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    obtain ⟨d120, hd120', hd120v⟩ := ok_of_spec (show dst128 >>> 120#i32 ⦃ r => r.val = dst128.val / 2 ^ 120 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    obtain ⟨s120, hs120', hs120v⟩ := ok_of_spec (show src128 >>> 120#i32 ⦃ r => r.val = src128.val / 2 ^ 120 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    obtain rfl := Library.ok_inj (hd112'.symm.trans hd112)
-    obtain rfl := Library.ok_inj (hd120'.symm.trans hd120)
-    obtain rfl := Library.ok_inj (hs120'.symm.trans hs120)
-    have hscope_val : (UScalar.cast .U8 d112 &&& 15#u8).val = (dst128.val / 2 ^ 112) % 16 := by
-      simp only [UScalar.val_and, UScalar.cast_val_eq, hd112v]
-      have h15 : (15#u8 : U8).val = 2 ^ 4 - 1 := rfl
-      rw [h15, Nat.and_two_pow_sub_one_eq_mod]
-      change (dst128.val / 2 ^ 112 % 256) % 16 = _
-      omega
-    have hd0 : dst128.val ≠ 0 := fun h => hd_ok (by
-      unfold IpEffect.destinationRefused6
-      have h0 : dst128 = 0#u128 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-      simp [h0])
-    have hd1 : dst128.val ≠ 1 := fun h => hd_ok (by
-      unfold IpEffect.destinationRefused6
-      have h1 : dst128 = 1#u128 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-      simp [h1])
-    have hdmc : ¬ (dst128.val / 2 ^ 120 = 255 ∧ (dst128.val / 2 ^ 112) % 16 = 0) := by
-      rintro ⟨h1, h2⟩
-      apply hd_ok
-      unfold IpEffect.destinationRefused6
-      have hd120eq : d120 = 255#u128 := UScalar.eq_of_val_eq (by rw [hd120v, h1]; rfl)
-      have hscEq : (UScalar.cast .U8 d112 &&& 15#u8) = 0#u8 :=
-        UScalar.eq_of_val_eq (by rw [hscope_val, h2]; rfl)
-      simp [hd120eq, hscEq]
-    have hs1 : src128.val ≠ 1 := fun h => hs_fine (by
-      unfold IpEffect.sourceRefused6
-      have h1 : core.num.U128.from_be_bytes sa = 1#u128 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-      simp [h1])
-    have hsmc : src128.val / 2 ^ 120 ≠ 255 := fun h => hs_fine (by
-      unfold IpEffect.sourceRefused6
-      have hs120eq : s120 = 255#u128 := UScalar.eq_of_val_eq (by rw [hs120v, h]; rfl)
-      simp [hs120eq])
-    have hs_ok : (src128.val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
-        (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
-      cases hpick with
-      | unspecified hzero hinit _ =>
-        have hi := initialization6_eq rq rq da [] hdst_eq rfl rfl rfl
-        have hboot : Initialization6Send (sendOf rq []) = true := Library.ok_inj (hi.symm.trans hinit)
-        exact Or.inl ⟨by change (core.num.U128.from_be_bytes sa).val = 0; rw [hzero]; rfl, hboot⟩
-      | cached hne hcache _ =>
-        rcases hlast6 : s.host.last6 with ⟨lsrc, ldst, lhop⟩
-        cases lhop with
-        | none => simp [IpEffect.cachedHop6, hlast6] at hcache
-        | some nh0 =>
-          simp only [IpEffect.cachedHop6, hlast6] at hcache
-          split at hcache
-          · next hhit =>
-            obtain ⟨rfl, rfl⟩ := hhit
-            have hany := (hinv.routeCache.last6_valid src128 dst128 nh0 hlast6).1
-            exact Or.inr ⟨fun h => hne (UScalar.eq_of_val_eq (by rw [h]; rfl)), by simpa [beq_iff_eq] using hany⟩
-          · cases hcache
-      | lookup hne _ hlu =>
-        cases hlu with
-        | held hholds _ =>
-          obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
-          obtain ⟨b, hb, hbv⟩ := ok_of_spec (holds6_spec (ipMem R MB) s.host s6 hs6 hs6le src128)
-          have hbTrue : b = true := Library.ok_inj (hb.symm.trans hholds)
-          rw [hbTrue, hs6eq] at hbv
-          have hany : e6.any (fun e => e.address == src128) = true := by
-            have hcongr : (e6.any fun e => e.address == src128) =
-                (e6.any fun c => decide (c.address = src128)) :=
-              List.any_congr rfl fun e => by by_cases h : e.address = src128 <;> simp [h]
-            rw [hcongr, ← hbv]
-          exact Or.inr ⟨fun h => hne (UScalar.eq_of_val_eq (by rw [h]; rfl)), hany⟩
-        | anyIp _ hours _ =>
-          have hoff := IpLayerAnyIpOff.any_ip_ours6_off (ipMem R MB) s.host src128
-            (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
-          have hcontra : true = false := Library.ok_inj (hours.symm.trans hoff)
-          cases hcontra
-    have hkey (pay : List UInt8) : sendKey (sendOf rq pay) =
-        ⟨true, wire sa.val, natBytes 16 dst128.val, rq.tos.val⟩ := by
-      simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, hdst_eq,
-        RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, dst128, ← u128_from_be_bytes_wire]
-    intro pay hpay
-    by_cases h65 : rq.payload.val ≤ 65535
-    · left
-      have hbuf_max : 40 + pay.length ≤ Usize.max := by
-        rw [hpay]
-        have h65u : (65575#usize : Usize).val ≤ Usize.max := by scalar_tac
-        change 65575 ≤ Usize.max at h65u
-        omega
-      let buf := mkBuf 40 pay hbuf_max
-      obtain ⟨_, hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da 0#u128 buf hsrc_eq hdst_eq
-        (by rw [mkBuf_length, hpay]; omega) (by rw [mkBuf_length, hpay]; omega)
-        hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
-      have hbuilt_buf := hwb.built
-      rw [show wire (buf.val.drop 40) = pay by rw [wire_drop]; exact mkBuf_drop 40 _ _] at hbuilt_buf
-      refine ⟨⟨_, hbuilt_buf⟩, fun fr hbf => ?_⟩
-      have hge := ipv6_built_bytes_ge _ _ _ hbf
-      have hplen : (sendOf rq pay).payload.length = rq.payload.val := hpay
-      rw [hplen] at hge
-      rw [hkey]
-      omega
-    · right
-      refine ⟨by change pay.length > 65535; rw [hpay]; omega, ?_⟩
-      have hbuf_max : 40 + ([] : List UInt8).length ≤ Usize.max := by
-        have h40u : (40#usize : Usize).val ≤ Usize.max := by scalar_tac
-        change 40 ≤ Usize.max at h40u
-        simpa using h40u
-      let buf := mkBuf 40 [] hbuf_max
-      obtain ⟨_, hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da 0#u128 buf hsrc_eq hdst_eq
-        (by rw [mkBuf_length]; simp) (by rw [mkBuf_length]; simp)
-        hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
-      have hbuilt_buf := hwb.built
-      rw [show wire (buf.val.drop 40) = [] by rw [wire_drop]; exact mkBuf_drop 40 [] hbuf_max] at hbuilt_buf
-      exact ⟨_, hbuilt_buf⟩
-
 end NativeHeaderRefusalsAux
 
 #print axioms last6Fresh_of_pollClock
@@ -551,6 +384,5 @@ end NativeHeaderRefusalsAux
 #print axioms ipNative_header_v4_arguments
 #print axioms ipNative_header_tooLarge_v4_built
 #print axioms ipNative_send4_no_fit_of_tooLarge
-#print axioms ipNative_header_tooLarge_v6_built
 
 end StackGlue.Poll

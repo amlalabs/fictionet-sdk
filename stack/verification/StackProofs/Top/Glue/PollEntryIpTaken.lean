@@ -233,6 +233,32 @@ theorem takenStep_self {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.Sta
     exact Iff.rfl
   | _ => exact Iff.rfl
 
+/-- An input that may wait while the ring of owed messages is full, at the time `t`: one that concerns
+IP's control messages only, for the host that accepts it. That host may take one address in, by its
+routes at that very time. -/
+def IpEvolvedState.ControlOnlyAt (c₀ : Config) (st : IpEvolvedState) (t : Nat) (b : Whole.Below) :
+    Prop :=
+  ∃ address : Option U128,
+    (∀ d, address = some d → ∃ clock : U64, clock.val = t ∧ st.takes6 clock d = true) ∧
+      Whole.controlOnly (hostConfigTaking (st.hostConfig c₀) { v6 := address }) [] b
+
+theorem IpEvolvedState.controlOnlyAt_held {c₀ : Config} {st : IpEvolvedState} {t : Nat}
+    {b : Whole.Below} (control : Whole.controlOnly (st.hostConfig c₀) [] b) :
+    st.ControlOnlyAt c₀ t b :=
+  ⟨none, (fun _ none => by cases none), by rw [hostConfigTaking_none]; exact control⟩
+
+/-- With `any_ip` off it is what it was: a control message for the configured host. -/
+theorem IpEvolvedState.controlOnlyAt_off {c₀ : Config} {st : IpEvolvedState} {t : Nat}
+    {b : Whole.Below} (off : st.anyIp = false) :
+    st.ControlOnlyAt c₀ t b ↔ Whole.controlOnly (st.hostConfig c₀) [] b := by
+  refine ⟨fun ⟨address, takes, control⟩ => ?_, controlOnlyAt_held⟩
+  cases address with
+  | none => rwa [hostConfigTaking_none] at control
+  | some d =>
+    obtain ⟨_, _, taken⟩ := takes d rfl
+    simp [takes6, off] at taken
+
+#print axioms IpEvolvedState.controlOnlyAt_off
 #print axioms hostConfigTaking_none
 #print axioms IpEvolvedState.takes4_view
 #print axioms IpEvolvedState.takes6_view

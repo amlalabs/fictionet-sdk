@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollNativeUnifiedIpWrap6
+import StackProofs.Top.Glue.PollAnyIpSend6Unified
 
 /-! Recording an actual selected IPv6 header refusal on the unified relation. -/
 
@@ -61,11 +62,6 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
           (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   let shadow : IpEvolvedState := { st with q := withShadowQSix st.q s.host.six e6 }
-  have shadowConfig : shadow.hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
-    unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-    change (hostsOfConfig (st.settings c₀) st.gateway4 st.addrs4 st.groups4 st.groups6 shadow.q.six).now shadow.q.six = _
-    rw [atSt.addrs4Eq]
-    exact hostsOfConfig_now atSt.cfgBase atSt.inv.shadowRouted.six
   let sSh := withShadowSix s e6
   let sClear : StackDriven.IpState R MB :=
     { sSh with host := { sSh.host with redirect4_set := false, last4 := (0#u32, none) } }
@@ -74,78 +70,42 @@ theorem IpNativeUnifiedAt.headerRefusal_v6
     rwa [host_header_for_sixLim]
   have headerClear : Host.header_for (ipMem R MB) sClear.host rq = ok (.Now hd) :=
     (header_for_v6_eq_cleared sSh rq da destination).trans headerSh
-  set dst := core.num.U128.from_be_bytes da
-  obtain ⟨sa, nh, src, _, bytes, tos, hop, chosen, _, payBound,
-      p0, p43, p44, p46, p50, p51, p59, p60, d0, d1, dmc, s1, smc, srcOk⟩ :=
-    ipNative_header6_now_arguments_of_fresh atSt.inv.shadowRouted.toEvolvedV6Only fresh
-      atSt.aged destination headerClear
-  obtain ⟨selected, longest, hopEq⟩ := chosen
+  obtain ⟨selected, refused6⟩ := atSt.shadowSendView.unsent6_step atSt.inv.shadowRouted.toEvolvedV6Only
+    (fun longest chosen src tos => firstHop6_of_routed_header atSt.inv.shadowRouted atSt.clean6 longest chosen)
+    fresh atSt.aged destination headerClear
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selectedLink
   refine ⟨g, refused, reason, fun now => ?_⟩
   let r := ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) none selected
-  let req := RfcFormIpReading.ipRequestOf rq
-  let event := Whole.Ev.send6Unsent (r.clock l now) req (sendRefusalOf f)
-    (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val
-  let ev : IpNativeRoutedEv := .evolved (.routed event shadow.q.aged none selected)
-  have first : FirstHop cfg shadow.q.paths (sendKey (sendOf rq [])) (addrOf hd.requested.next_hop) := by
-    have hopFact := firstHop6_of_routed_header (src := wire sa.val) (tos := rq.tos.val)
-      atSt.inv.shadowRouted atSt.clean6 longest hopEq.symm
-    rw [hop, (addrOf_v6 nh).2]
-    simpa only [cfg, sendKey, sendOf, RfcFormIpReading.ipSendOf, src, destination,
-      RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, dst, u128_from_be_bytes_wire] using hopFact
-  have packet : ∀ pay : List UInt8, pay.length = rq.payload.val →
-      ∃ fr, Ipv6Built cfg (sendOf rq pay) fr ∧
-        hd.requested.bytes.val = fr.bytes.length ∧ hd.requested.tos.val = rq.tos.val := by
-    intro pay payLen
-    have bound : 40 + pay.length ≤ Usize.max := by
-      have limit : (65575#usize : Usize).val ≤ Usize.max := by scalar_tac
-      change 65575 ≤ Usize.max at limit
-      omega
-    let buf := mkBuf 40 pay bound
-    obtain ⟨out, built⟩ := ipv6_built_of_write c e4 e6 st.groups4 st.groups6 rq sa da nh buf src destination
-      (by rw [mkBuf_length, payLen]; omega) (by rw [mkBuf_length, payLen]; omega)
-      p0 p43 p44 p46 p50 p51 p59 p60 d0 d1 dmc s1 smc srcOk
-    have valid := built.built
-    rw [show wire (buf.val.drop 40) = pay by rw [wire_drop]; exact mkBuf_drop 40 pay bound] at valid
-    refine ⟨⟨natBytes 16 nh.val, wire out.val, rq.tos.val⟩, valid, ?_, congrArg UScalar.val tos⟩
-    change hd.requested.bytes.val = (wire out.val).length
-    rw [wire_length, show out.val.length = out.length from rfl, built.length_eq, mkBuf_length, payLen, bytes]
-  have whole : Whole.Step cfg ipChoices shadow.q event shadow.q := by
-    refine Whole.StepSend6UnsentFacts.step ⟨fun pay length => ?_, rfl⟩
-    obtain ⟨fr, built, size, traffic⟩ := packet pay length
-    rw [show req.send pay = sendOf rq pay from RfcFormIpReading.ipRequestOf_send rq pay]
-    have key : sendKey (sendOf rq pay) = sendKey (sendOf rq []) := rfl
-    exact ⟨built.1, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
-      (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))),
-      by rw [key]; exact first, ⟨fr, built, size, traffic⟩⟩
-  have step : IpNativeRoutedStep c₀ shadow ev shadow := by
-    refine ⟨by simp [event, Whole.Ev.Reconfig], Or.inl rfl, (fun _ h => nomatch h), ?_, shadow.q, ?_, rfl⟩
-    · intro router matchRouter
-      refine ⟨dst.bv, ?_⟩
-      change LongestPrefixRoute6 (st.routes6.map toSpecRoute6) dst.bv st.q.aged (some router.bv)
-      rw [atSt.routes6Eq, atSt.aged]
-      rw [matchRouter] at longest
-      exact longest
-    · rwa [shadowConfig]
+  let ev : IpNativeRoutedEv := .evolved (sendEv (.send6Unsent (r.clock l now) (RfcFormIpReading.ipRequestOf rq)
+    (sendRefusalOf f) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)
+    s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) none selected)
+  obtain ⟨readBelow, readAbove, readUp, readDown, untimed⟩ := sendEv_reads (c₀ := c₀)
+    (ev := .send6Unsent (r.clock l now) (RfcFormIpReading.ipRequestOf rq)
+      (sendRefusalOf f) (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val)
+    (clock := s.host.now) (address := senderOf c e4 e6 r4 r6 s.host.now rq) (sg4 := none) (sg6 := selected)
+  have step : IpNativeRoutedStep c₀ shadow ev shadow := refused6 (r.clock l now) (sendRefusalOf f)
   have localRun : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [ev] shadow := by
     have initial : Machines.Rfc.Runs (· = shadow) (IpNativeRoutedStep c₀) [] shadow := .nil rfl
     exact .snoc initial step
   let xs : List IpEv := [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]
   have reached := atSt.of_routed_shadow_suffix (xs := xs) localRun
-    (fun _ member => by obtain rfl := List.mem_singleton.mp member; trivial)
+    (fun _ member => by obtain rfl := List.mem_singleton.mp member; exact sendEv_preservesSix)
     atSt.inv.shadowRouted rfl rfl rfl rfl atSt.v6_entries
-    (by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]; exact atSt.now_eq)
+    (by rw [IpLayerTop.latest_append, latest_singleton_none _ _ untimed, Nat.max_zero]; exact atSt.now_eq)
     atSt.aged
-    (by simp [xs, tookBelow, RfcFormIpReading.ipReading, ipSendRefusalOf_eq, ev, event,
-      ipNativeRoutedBelow, ipEvolvedBelow, Whole.whole, Machines.Rfc.ofSteps])
-    (by simp [xs, tookAbove, RfcFormIpReading.ipReading, ipSendOf_eq, ev, event, req,
-      ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Machines.Rfc.ofSteps])
-    (by exact .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq, reason]) .nil)
-    (by exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
+    (by rw [List.flatMap_singleton, show ipNativeRoutedBelow c₀ ev = _ from readBelow]
+        simp [xs, tookBelow, RfcFormIpReading.ipReading, ipSendRefusalOf_eq, ipEvolvedBelow, Whole.whole,
+          Machines.Rfc.ofSteps])
+    (by rw [List.flatMap_singleton, show ipNativeRoutedAbove c₀ ev = _ from readAbove]
+        simp [xs, tookAbove, RfcFormIpReading.ipReading, ipSendOf_eq, ipEvolvedAbove, Whole.whole,
+          Machines.Rfc.ofSteps])
+    (by rw [List.flatMap_singleton, show ipNativeRoutedUp c₀ ev = _ from readUp]
+        exact .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq, reason]) .nil)
+    (by rw [List.flatMap_singleton, show ipNativeRoutedDown c₀ ev = _ from readDown]
+        exact .cons (by simp [RfcFormIpReading.ipReading, ipAddrOf_eq]) .nil)
   have timed : r.At (r.clock l now) [ev] := by
     intro e member t time
-    rw [List.mem_singleton.mp member, show r.time ev = none from rfl] at time
+    rw [List.mem_singleton.mp member, show r.time ev = none from untimed] at time
     cases time
   exact ⟨[ev], ⟨c, e4, e6, r4, r6, _, reached⟩, timed,
     ipNativeRouted_onTime_of_runs atSt.runsInit (fun k a member _ => atSt.inv.shadowRouted.sound k a member)

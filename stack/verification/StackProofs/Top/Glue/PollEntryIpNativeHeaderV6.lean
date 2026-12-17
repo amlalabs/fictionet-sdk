@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredFirstHop
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4
+import StackProofs.Top.Glue.PollAnyIpSender6
 
 /-! Full native `68..65535` IPv6 `header` / `wrap` / `headerRefusal` / `Later` /
 `Never` specification and unconditional `Host.header_for` totality on
@@ -42,9 +43,7 @@ theorem ipNativeEvolvedInv_header_v6_both
     (hdst_eq : rq.destination = .V6 da) :
     ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
       (r6 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := by
-  obtain ⟨s6, hs6, hs6le, hs6eq⟩ := hinv.addr6
   obtain ⟨hmtu_lo, _⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
-  have hcfg := hinv.cfgEq
   set dst128 := core.num.U128.from_be_bytes da
   have hv6_send (pay : List UInt8) : (sendOf rq pay).ipv6 = true := by
     simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]
@@ -69,7 +68,7 @@ theorem ipNativeEvolvedInv_header_v6_both
         now := fun _ h => (nomatch h), later := fun h => nomatch h
         never := fun f hf => by
           injection hf with hf; subst hf
-          simp only [ConfiguredHeaderRefusal, hdst_eq]; exact Or.inl ⟨trivial, hbad⟩ },
+          simp only [NativeHeaderRefusal, hdst_eq]; exact Or.inl ⟨trivial, hbad⟩ },
       fun _ =>
       { header_eq := hhf, now := fun _ h => (nomatch h), later := fun h => nomatch h
         never := fun f hf _ => by
@@ -190,28 +189,13 @@ theorem ipNativeEvolvedInv_header_v6_both
                   (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, hun])
                 rw [init6_payload rq _ []] at this
                 have hf : boot6 = false := hs0_noinit.2; simp only [boot6] at hf; rw [hf] at this; cases this)
-          · by_cases hsrc_later : src128 ≠ 0#u128 ∧ e6.any (fun e => e.address == src128) = false
-            · obtain ⟨hsne0, hnotheld⟩ := hsrc_later
-              obtain ⟨b, hb, hbv⟩ := ok_of_spec (holds6_spec (ipMem R MB) s.host s6 hs6 hs6le src128)
-              have hb_false : b = false := by
-                rw [hs6eq] at hbv; rw [hbv]
-                have heq : (e6.any fun c => decide (c.address = src128)) = (e6.any fun e => e.address == src128) :=
-                  List.any_congr rfl fun e => by by_cases h : e.address = src128 <;> simp [h]
-                rw [heq]; exact hnotheld
-              have hcache : IpEffect.cachedHop6 s.host.last6 src128 dst128 = none := by
-                rcases hlast6_eq : s.host.last6 with ⟨lsrc, ldst, lhop⟩
-                cases lhop with
-                | none => simp only [IpEffect.cachedHop6]
-                | some nh0 =>
-                  simp only [IpEffect.cachedHop6]; split
-                  · next hhit =>
-                    obtain ⟨rfl, _⟩ := hhit
-                    have hhh : e6.any (fun e => e.address == src128) = true := by
-                      simpa [beq_iff_eq] using (hinv.routeCache.last6_valid src128 ldst nh0 hlast6_eq).1
-                    rw [hnotheld] at hhh; cases hhh
-                  · rfl
-              have hhf := refusedBy _ (checked _ (.lookup hsne0 hcache (.later (by rw [hb, hb_false])
-                (IpLayerAnyIpOff.any_ip_ours6_off (ipMem R MB) s.host src128 (by rw [hcfg]; exact hinv.anyIpOff)))))
+          · by_cases hs_ok : SendSource6 c e6 r6 s.host.now rq src128
+            swap
+            · have hsne0 : src128 ≠ 0#u128 := fun zero => hs_ok (.inl ⟨by rw [zero]; rfl, by
+                cases h : boot6
+                · exact absurd ⟨zero, h⟩ hs0_noinit
+                · exact h⟩)
+              have hhf := refusedBy _ (checked _ (hinv.later6_of_not_sendSource hsne0 hs_ok))
               exact ⟨.Later,
                 { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
                   now := fun _ h => nomatch h
@@ -221,16 +205,9 @@ theorem ipNativeEvolvedInv_header_v6_both
                 { header_eq := hhf, now := fun _ h => nomatch h
                   later := fun _ => ipNativeEvolvedInv_header_later_clause hinv hhf
                   never := fun _ h => nomatch h }⟩
-            · have hs_ok : (src128.val = 0 ∧ boot6 = true) ∨
+            · have hs_held (nil : r6 = []) : (src128.val = 0 ∧ boot6 = true) ∨
                   (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
-                by_cases hz : src128 = 0#u128
-                · left
-                  have hinit : boot6 = true := by cases h : boot6; exact absurd ⟨hz, h⟩ hs0_noinit; rfl
-                  exact ⟨by rw [hz]; rfl, hinit⟩
-                · right
-                  have hh : e6.any (fun e => e.address == src128) = true := by
-                    cases h : e6.any (fun e => e.address == src128); exact absurd ⟨hz, h⟩ hsrc_later; rfl
-                  exact ⟨fun e => hz (UScalar.eq_of_val_eq e), hh⟩
+                rw [nil] at hs_ok; exact hs_ok.held_of_nil
               obtain ⟨hopOpt, hConfHop, hnh6_at⟩ := hinv.next_hop6_lookup dst128 s.host.now
               have hnh6 : Host.next_hop6 (ipMem R MB) s.host dst128 =
                   ok (hopOpt.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) := hnh6_at
@@ -238,29 +215,22 @@ theorem ipNativeEvolvedInv_header_v6_both
                   ConfiguredHop6 c e6 r6 s.host.now dst128 hopRes ∧
                   Host.route6_for (ipMem R MB) s.host rq dst128 =
                     ok (.Ok (hopRes.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
-                rcases hs_ok with ⟨hz, hinit⟩ | ⟨hnz, hheld⟩
-                · exact ⟨hopOpt, hConfHop, checked _ (.unspecified (UScalar.eq_of_val_eq hz)
-                    (by rw [hinit6 rq rfl rfl rfl, hinit]) hnh6)⟩
-                · have hne : src128 ≠ 0#u128 := fun e => hnz (by rw [e]; rfl)
-                  obtain ⟨b, hb, hbv⟩ := ok_of_spec (holds6_spec (ipMem R MB) s.host s6 hs6 hs6le src128)
-                  have hb_true : b = true := by
-                    rw [hs6eq] at hbv; rw [hbv]
-                    have heq : (e6.any fun c => decide (c.address = src128)) = (e6.any fun e => e.address == src128) :=
-                      List.any_congr rfl fun e => by by_cases h : e.address = src128 <;> simp [h]
-                    rw [heq]; exact hheld
-                  have holds : Host.holds6 (ipMem R MB) s.host src128 = ok true := by rw [hb, hb_true]
-                  rcases hlast6_eq : s.host.last6 with ⟨lsrc, ldst, lhop⟩
-                  cases lhop with
-                  | none =>
-                    exact ⟨hopOpt, hConfHop, checked _ (.lookup hne (by simp only [IpEffect.cachedHop6, hlast6_eq]) (.held holds hnh6))⟩
-                  | some nh0 =>
-                    by_cases hhit : lsrc = src128 ∧ ldst = dst128
-                    · obtain ⟨rfl, rfl⟩ := hhit
-                      have hConfCached := (hinv.routeCache.last6_hop_at_now hinv.routes6Take hFresh hlast6_eq).2
-                      exact ⟨some nh0, hConfCached, checked _ (.cached hne
-                        (by simp only [IpEffect.cachedHop6, hlast6_eq, and_self, ↓reduceIte]) (addrOf_v6 nh0).1)⟩
-                    · exact ⟨hopOpt, hConfHop, checked _ (.lookup hne
-                        (by simp only [IpEffect.cachedHop6, hlast6_eq, hhit, ↓reduceIte]) (.held holds hnh6))⟩
+                by_cases hz : src128 = 0#u128
+                · exact ⟨hopOpt, hConfHop, checked _ (hinv.pick6_of_sendSource hdst_eq hs_ok hnh6 (absurd hz))⟩
+                rcases hlast6_eq : s.host.last6 with ⟨lsrc, ldst, lhop⟩
+                cases lhop with
+                | none =>
+                  exact ⟨hopOpt, hConfHop, checked _ (hinv.pick6_of_sendSource hdst_eq hs_ok hnh6
+                    (fun _ => by simp only [IpEffect.cachedHop6, hlast6_eq]))⟩
+                | some nh0 =>
+                  by_cases hhit : lsrc = src128 ∧ ldst = dst128
+                  · obtain ⟨rfl, rfl⟩ := hhit
+                    have hConfCached := (hinv.routeCache.last6_hop_at_now hinv.routes6Take hFresh hlast6_eq).2
+                    exact ⟨some nh0, hConfCached, checked _ (.cached hz
+                      (by simp only [IpEffect.cachedHop6, hlast6_eq, and_self, ↓reduceIte]) (addrOf_v6 nh0).1)⟩
+                  · exact ⟨hopOpt, hConfHop, checked _ (hinv.pick6_of_sendSource hdst_eq hs_ok hnh6
+                      (fun _ => show IpEffect.cachedHop6 s.host.last6 src128 dst128 = none by
+                        simp only [IpEffect.cachedHop6, hlast6_eq, hhit, ↓reduceIte]))⟩
               obtain ⟨hopRes, hConfRes, hhop6_ok⟩ := hroute6
               obtain ⟨r6cap, hr6cap, hr6capv⟩ :=
                 hinv.payload_max6_at s.host.now (fun _ => aged) dst128 (wire sa.val) rq.tos.val
@@ -279,7 +249,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                     now := fun _ h => (nomatch h), later := fun h => nomatch h
                     never := fun f hf => by
                       injection hf with hf; subst hf
-                      simp only [ConfiguredHeaderRefusal, hdst_eq]
+                      simp only [NativeHeaderRefusal, hdst_eq]
                       exact Or.inr (Or.inl ⟨trivial, hConfRes⟩) },
                   fun hr6nil =>
                   { header_eq := hhf, now := fun _ h => (nomatch h), later := fun h => nomatch h
@@ -312,7 +282,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                       now := fun _ h => (nomatch h), later := fun h => nomatch h
                       never := fun f hf => by
                         injection hf with hf; subst hf
-                        simp only [ConfiguredHeaderRefusal, hdst_eq]
+                        simp only [NativeHeaderRefusal, hdst_eq]
                         exact Or.inr (Or.inr ⟨r6cap, rfl, hgt, sa, nh, hsrc_eq, hConfRes, hr6capv⟩) },
                     fun hr6nil =>
                     { header_eq := hhf, now := fun _ h => (nomatch h), later := fun h => nomatch h
@@ -341,7 +311,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                             let buf := mkBuf 40 pay hbuf_max
                             obtain ⟨_, hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
                               (by rw [mkBuf_length, hpay]; omega) (by rw [mkBuf_length, hpay]; omega)
-                              hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+                              hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc (hs_held hr6nil)
                             have hbuilt_buf := hwb.built
                             rw [show wire (buf.val.drop 40) = pay by rw [wire_drop]; exact mkBuf_drop 40 _ _] at hbuilt_buf
                             refine ⟨⟨_, hbuilt_buf⟩, fun fr hbf => ?_⟩
@@ -356,7 +326,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                             let buf := mkBuf 40 [] hbuf_max
                             obtain ⟨_, hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
                               (by rw [mkBuf_length]; simp) (by rw [mkBuf_length]; simp)
-                              hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+                              hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc (hs_held hr6nil)
                             have hbuilt_buf := hwb.built
                             rw [show wire (buf.val.drop 40) = [] by rw [wire_drop]; exact mkBuf_drop 40 [] hbuf_max] at hbuilt_buf
                             exact ⟨_, hbuilt_buf⟩
@@ -404,7 +374,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                         have hMono6' : r6 ≠ [] → s.host.now.val ≤ Machines.callTime now := by
                           simpa only [hdst_eq] using hMono6
                         have hout_val : out.length = 40 + rq.payload.val := by simpa [hd] using hout_len
-                        obtain ⟨out', hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh out hsrc_eq hdst_eq
+                        obtain ⟨out', hwb⟩ := sender6_built_of_write c e4 e6 g4 g6 r4 r6 s.host.now rq sa da nh out hsrc_eq hdst_eq
                           (by omega) (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1
                           (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
                         obtain ⟨host_new, hwrap, hnow_new, hicmp_n, hfresh_new, hinv_new⟩ :=
@@ -443,7 +413,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                           have hout_val : out.length = 40 + rq.payload.val := by simpa [hd, hbytes6_val] using hout_len
                           obtain ⟨out', hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh out hsrc_eq hdst_eq
                             (by omega) (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1
-                            (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+                            (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc (hs_held hr6nil)
                           obtain ⟨host_new, hwrap, hnow_new, _, _, hinv_new⟩ :=
                             ipNativeEvolvedInv_wrap6_exact hinv (fun hne => absurd hr6nil hne) hsrc_eq hdst_eq hwb.write_eq
                           let fr : StackBoundary.Frame :=
@@ -515,7 +485,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                           let buf := mkBuf 40 pay hbuf_max
                           obtain ⟨out', hwb⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da nh buf hsrc_eq hdst_eq
                             (by rw [mkBuf_length, hpay]; omega) (by rw [mkBuf_length, hpay]; omega)
-                            hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc hs_ok
+                            hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 (fun ⟨a, b⟩ => hdmc a b) hs1 hsmc (hs_held hr6nil)
                           have hbuilt_buf := hwb.built
                           rw [show wire (buf.val.drop 40) = pay by rw [wire_drop]; exact mkBuf_drop 40 _ _] at hbuilt_buf
                           exact ⟨hv6_send pay, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
@@ -562,7 +532,6 @@ private theorem header_v6_total_native
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V6 da) :
     ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := by
-  obtain ⟨s6, hs6, hs6le, _⟩ := hinv.addr6
   set dst128 := core.num.U128.from_be_bytes da
   have refusedBy : ∀ e, Host.route6_for (ipMem R MB) s.host rq dst128 = ok (.Err e) →
       ∃ o, Host.header_for (ipMem R MB) s.host rq = ok o := fun e route =>
@@ -628,15 +597,11 @@ private theorem header_v6_total_native
             cases hb : Initialization6Send (sendOf rq []) with
             | false => rw [hb] at hi; exact refusedBy _ (checked _ (.unspecifiedRefused hz hi))
             | true => rw [hb] at hi; exact hfinish _ (checked _ (.unspecified hz hi hnh6))
-          · cases hch : IpEffect.cachedHop6 s.host.last6 src128 dst128 with
-            | some nh0 => exact hfinish _ (checked _ (.cached hz hch (addrOf_v6 nh0).1))
-            | none =>
-              obtain ⟨b, hb, _⟩ := ok_of_spec (holds6_spec (ipMem R MB) s.host s6 hs6 hs6le src128)
-              cases b with
-              | false =>
-                exact refusedBy _ (checked _ (.lookup hz hch (.later hb
-                  (IpLayerAnyIpOff.any_ip_ours6_off (ipMem R MB) s.host src128 (by rw [hinv.cfgEq]; exact hinv.anyIpOff)))))
-              | true => exact hfinish _ (checked _ (.lookup hz hch (.held hb hnh6)))
+          · by_cases may : SendSource6 c e6 r6 s.host.now rq src128
+            · cases hch : IpEffect.cachedHop6 s.host.last6 src128 dst128 with
+              | some nh0 => exact hfinish _ (checked _ (.cached hz hch (addrOf_v6 nh0).1))
+              | none => exact hfinish _ (checked _ (hinv.pick6_of_sendSource hdst_eq may hnh6 (fun _ => hch)))
+            · exact refusedBy _ (checked _ (hinv.later6_of_not_sendSource hz may))
 
 /-- Unconditional totality of `Host.header_for` on `IpNativeEvolvedInv` across
 the full `68..65535` device MTU range and arbitrary live static routes `r4`/`r6`

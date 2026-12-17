@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollAnyIpNoneTaken6
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Deliver
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
 import IpLayer.Lemmas.V6.Arrive.V6ArriveCarried
@@ -192,16 +193,44 @@ theorem for_us6_native_addr_groups
       · have hgd' : g = d := UScalar.eq_of_val_eq (natBytes16_inj _ _ (u128_lt _) (u128_lt _) hgd).symm
         subst hgd'; exact Or.inr ⟨multicast g hg, g, hg, rfl⟩
 
-/-- `v6.Host.for_us6` directly on `IpEvolvedInv`. -/
+/-- The same at either setting of `any_ip`, for a destination that is not taken in. -/
+theorem for_us6_native_not_taken
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {g4 : List U32} {g6 : List U128} {s : StackDriven.IpState R MB}
+    (addresses : ∃ addrs,
+      (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref s.host.v6 = ok addrs ∧
+      s.host.v6_len.val ≤ addrs.length ∧ addrs.val.take s.host.v6_len.val = e6)
+    (addresses4 : ∃ addrs,
+      (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref s.host.v4 = ok addrs ∧
+      s.host.v4_len.val ≤ addrs.length ∧ addrs.val.take s.host.v4_len.val = e4)
+    (groupsLen : s.host.groups6_len.val ≤ 8)
+    (groupsTake : s.host.groups6.val.take s.host.groups6_len.val = g6)
+    (multicast : ∀ g ∈ g6, g.val / 2 ^ 120 = 255) (d : U128)
+    (none : (ipAdmissionView s.host).takes6 d = false) :
+    v6.Host.for_us6 (StackEffect.Tx.ipMem R MB) s.host d ⦃ b =>
+      b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ := by
+  obtain ⟨answer, run, value⟩ := ok_of_spec (for_us6_native_addr_groups (c := c) (e4 := e4)
+    (g4 := g4) (s := { s with host := anyIpOff s.host }) addresses rfl groupsLen groupsTake multicast d)
+  obtain ⟨addrs4, read4, fits4, _⟩ := addresses4
+  obtain ⟨addrs6, read6, fits6, _⟩ := addresses
+  have whole4 : addrs4 = s.host.v4.to_slice := (Library.ok_inj read4).symm
+  have whole6 : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
+  subst whole4 whole6
+  rw [for_us6_none_taken (by simpa using fits4) (by simpa using fits6) none run]
+  simpa using value
+
+/-- `v6.Host.for_us6` directly on `IpEvolvedInv`, with `any_ip` off or without an IPv6 route. -/
 theorem for_us6_evolved
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (d : U128) :
+    (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (plain6 : c.any_ip = false ∨ r6 = []) (d : U128) :
     v6.Host.for_us6 (StackEffect.Tx.ipMem R MB) s.host d ⦃ b =>
       b = ((hostOf c e4 e6 g4 g6).own6 (natBytes 16 d.val) || (hostOf c e4 e6 g4 g6).groups6 (natBytes 16 d.val)) ⦄ :=
-  for_us6_native_addr_groups hinv.addr6 (by rw [hinv.cfgEq]; exact hinv.anyIpOff) hinv.groups6Len
-    hinv.groups6Take (fun g member => (hinv.cfgOk.groups6_ok g member).1) d
+  for_us6_native_not_taken hinv.addr6 hinv.addr4 hinv.groups6Len hinv.groups6Take
+    (fun g member => (hinv.cfgOk.groups6_ok g member).1) d
+    (plain6.elim (fun off => IpAdmissionView.takes6_off (by rw [← hinv.cfgEq] at off; exact off) d)
+      fun noRoute => IpAdmissionView.takes6_no_route (hinv.routes6Take.trans noRoute) d)
 
 /-- Combined evolved postcondition of `v6.arrive` on `IpEvolvedInv`. -/
 def ArriveBody6Evolved
@@ -263,7 +292,7 @@ theorem v6_arrive_evolved
     (hinv : IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
     (hunf : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
-    (hcnt_pos : 0 < s.host.icmp.count.val)
+    (hcnt_pos : 0 < s.host.icmp.count.val) (plain6 : c.any_ip = false ∨ r6 = [])
     (now : U64) (t : Nat) (ht : t = max now.val s.host.now.val) (ht_lt : t < U64.max)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8) :
     ∃ a s', v6.arrive (StackEffect.Tx.ipMem R MB) s now link p = ok (a, s') ∧
@@ -301,7 +330,7 @@ theorem v6_arrive_evolved
       have h40p : 40 ≤ p.length := by simpa [wire_length] using hfx.len_ge_40
       obtain ⟨bsok, hsrc_ok_eq, hsrc_ok_iff⟩ := ok_of_spec (source_ok_spec fixed.source)
       by_cases hsok : bsok = true
-      · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_evolved hinv fixed.destination)
+      · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_evolved hinv plain6 fixed.destination)
         by_cases hus : b_us = true
         · have haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
             have h40w : 40 ≤ (wire p.val).length := hfx.len_ge_40
@@ -540,7 +569,7 @@ theorem v6_arrive_evolved
     have hends_ok : v6.ends (.Ok h) p = ok (some (h.source, h.destination)) := rfl
     obtain ⟨bsok, hsrc_ok_eq, hsrc_ok_iff⟩ := ok_of_spec (source_ok_spec h.source)
     by_cases hsok : bsok = true
-    · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_evolved hinv h.destination)
+    · obtain ⟨b_us, hus_ok, hus_val⟩ := ok_of_spec (for_us6_evolved hinv plain6 h.destination)
       by_cases hus : b_us = true
       · have haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val) := by
           rw [addressed6_iff c e4 e6 g4 g6 hinv.cfgOk (wire p.val),

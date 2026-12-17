@@ -198,7 +198,7 @@ theorem ipNativeV4RefusalOperativeReady_noRoute_of_clean
       obtain ⟨o, post⟩ := ipNativeEvolvedInv_header_v4 atSt.inv atSt.aged destination
       have hEqO : o = .Never .NoRoute := Library.ok_inj (post.header_eq.symm.trans header)
       have refused := post.never .NoRoute hEqO
-      simp only [ConfiguredHeaderRefusal, destination] at refused
+      simp only [NativeHeaderRefusal, destination] at refused
       rcases refused with ⟨bad, _⟩ | ⟨_, sa, hSrcEq, hConf⟩ | ⟨_, bad, _⟩
       · cases bad
       · set src32 := core.num.U32.from_be_bytes sa
@@ -223,6 +223,7 @@ theorem ipNativeV4RefusalOperativeReady_noRoute_of_clean
           have hRg : s.host.redirect4_gw = rg := congrArg (fun x => x.2.2.2) hProd
           exact hRg ▸ atSt.inv.redirGateway hSet
         obtain ⟨sg, _, hNone⟩ := hConf
+        have hNone := senderHop4_none hNone
         unfold hop4WithStatic at hNone
         by_cases hDir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src32.val) (natBytes 4 dst32.val) = true
         · simp [hDir] at hNone

@@ -58,7 +58,7 @@ private theorem native_ip_drained_notice
   obtain ⟨a, ip, ran, _, branches⟩ := ipNativeUnifiedRel_arrive ipMtu now packet live clock admission
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran.symm.trans arrived))
   have bound := ip_arrive_clock_le arrived (clock.trans (Nat.min_le_left _ _)) (le_refl _)
-  rcases branches with ⟨es, related, _, _, _⟩ | ⟨_, _, _, es, related, _, _⟩
+  rcases branches with ⟨es, related, _, _, _⟩ | ⟨_, _, es, _, related, _, _⟩
   · have next := related (by simp)
     exact ⟨es, [.below packet], next, Nat.le_min.mpr ⟨bound, Nat.le_sub_one_of_lt next.now_below_max⟩,
       by simp [IpEvDeltaNoUnit]⟩

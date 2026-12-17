@@ -135,7 +135,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
     have hv : s.host.routes6_len = 0#usize := UScalar.eq_of_val_eq hlen.symm
     simp [hv]
   obtain ⟨a, sSh', harr6Sh, _, hbody6⟩ := v6_arrive_evolved (withShadowSix s e6) (withShadowQSix st.q s.host.six e6)
-    hInvSh atSt.v6_entries hunf hInvSh.owed.count_pos (callNow now) t ht ht_lt lc p
+    hInvSh atSt.v6_entries hunf hInvSh.owed.count_pos (Or.inr rfl) (callNow now) t ht ht_lt lc p
   obtain ⟨s', hv6Real, hSix', hLim', hShEq'⟩ :=
     sixLim_transport (f := fun s0 => v6.arrive mem s0 (callNow now) lc p)
       (fun s0 x lim => v6_arrive_sixLim mem s0 (callNow now) lc p x lim) harr6Sh
@@ -160,7 +160,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
     have hkeptOff : Kept r RfcFormIpReading.ipReading (l ++ []) (h ++ [.offered (.Packet (.Ipv6 p mc))]) := by
       simpa using cap_kept_pending_below (.Packet (.Ipv6 p mc)) atSt.kept
     have hnow_le : r.latest (l ++ []) ≤ s.host.now.val := by rw [List.append_nil, ← atSt.now_eq]
-    obtain ⟨es', st'', atSt', hAt', hOn', _, _⟩ := ipNativeCap_close_le (s' := s) (st' := st)
+    obtain ⟨es', st'', atSt', hAt', hOn', groups4, groups6⟩ := ipNativeCap_close_le (s' := s) (st' := st)
       atSt.runsInit (fun k r0 hm _ => atSt.inv.shadowInv.sound k r0 hm)
       atSt.cfgBase atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq
       (by simpa using atSt.runs) atSt.inv atSt.v6_entries hkeptOff hnow_le (fun _ hx => by cases hx)
@@ -168,7 +168,7 @@ theorem ipNativeCapEvolvedAt_arrive_v6_empty_of_ge_576
     exact ⟨rfl,
       cap_owesOrHeldBack_of_shadow (ip_owes_of_fits_evolved hInvSh atSt.v6_entries hunf hmtu0
         (Or.inl rfl) (routes4NoBcastTie_nil e4) now (Or.inl ⟨rfl, rfl⟩) hfits),
-      controlOnly_of_capAt atSt hctrl6, es',
+      es', controlOnly_of_capAt atSt' (by rw [groups4, groups6]; exact hctrl6),
       by rw [hs'_eq]; exact ⟨c, e4, e6, [], [], st'', atSt'⟩, hAt', hOn'⟩
   · -- Branch 2: Normal arrival
     left

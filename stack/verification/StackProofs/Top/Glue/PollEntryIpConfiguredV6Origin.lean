@@ -43,12 +43,12 @@ theorem ipNativeEvolvedStep_reasm_entry
     intro kr held
     rw [(IpSettingStep.kept step).reasm] at held
     exact Or.inl held
-  | routedWrap4 _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ _ =>
     have hre := (ipEvolvedStep_routedWrap4_frame_fields step).2.2.2.2.1
     intro kr held
     rw [hre] at held
     exact Or.inl held
-  | routedWrap6 _ _ _ =>
+  | routedWrap6 _ _ _ _ =>
     have hre := (ipEvolvedStep_routedWrap6_frame_fields step).2.2.2.2.1
     intro kr held
     rw [hre] at held
@@ -116,10 +116,10 @@ theorem ipNativeEvolvedStep_v6_transport_origin
       have origin := hostStep_v6_transport_origin ((Whole.hostStep_iff (H := .fixed _) nonConfig).2
         (takenStep_plain error took)) (pr' := pr) source
       exact origin made
-  | routedWrap4 _ _ _ _ _ =>
+  | routedWrap4 _ _ _ _ _ _ =>
     obtain ⟨_, _, _, _, _, _, _, rfl, _⟩ := step
     cases made
-  | routedWrap6 _ _ _ =>
+  | routedWrap6 _ _ _ _ =>
     obtain ⟨_, _, _, _, rfl, _⟩ := step
     cases made
   | _ => cases made

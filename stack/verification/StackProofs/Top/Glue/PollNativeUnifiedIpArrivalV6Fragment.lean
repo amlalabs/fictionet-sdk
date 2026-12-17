@@ -265,7 +265,7 @@ theorem IpNativeUnifiedRel.arrive_v6
     IpNativeUnifiedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv6 p mc)) := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   exact atSt.arrive_v6_of_fragment now p mc admitted
-    (fun header offset decode fragment _ => atSt.arrive_v6_fragment now p mc admitted header offset decode fragment)
+    (atSt.arrive_v6_fragment now p mc admitted)
 
 #print axioms IpNativeUnifiedAt.arrive_v6_fragment
 #print axioms IpNativeUnifiedRel.arrive_v6

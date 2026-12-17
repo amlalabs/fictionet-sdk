@@ -104,7 +104,7 @@ private theorem maintenance_ip_record
   have bound := ip_arrive_clock_le arrived (clock.trans (Nat.min_le_left _ _)) (le_refl _)
   have step : ∃ ie event, (event = .below item.notice ∨ event = .offered item.notice) ∧
       IpNativeUnifiedRel cfg e4 g4 g6 six ctor taken (il ++ ie) (ih ++ [event]) := by
-    rcases branches with ⟨es, related, _⟩ | ⟨_, _, _, es, related, _⟩
+    rcases branches with ⟨es, related, _⟩ | ⟨_, _, es, _, related, _⟩
     · exact ⟨es, _, .inl rfl, related (by simp)⟩
     · exact ⟨es, _, .inr rfl, related⟩
   obtain ⟨ie, event, kind, reached⟩ := step

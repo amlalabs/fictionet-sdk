@@ -1,5 +1,8 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftIcmpV6Replay
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Transport
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
+import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
 import StackProofs.Top.Glue.PollNativeUnifiedIpSteps
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Gather
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Gather

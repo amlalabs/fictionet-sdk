@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
+import StackProofs.Top.Glue.PollAnyIpSend6Arguments
 import StackProofs.Top.Glue.PollNativeStaticRoute6WrapReplay
 
 /-! Native IPv6 `Now`-header wrap replay across initialization and all native
@@ -36,19 +37,9 @@ theorem ipNative_header6_now_route_and_arguments
     (header : Host.header_for (ipMem R MB) s.ip.host rq = ok (.Now hd)) :
     let dst := core.num.U128.from_be_bytes da
     ∃ (sa : Array U8 16#usize) (hop : U128),
-      rq.source = .V6 sa ∧
       Host.route6_for (ipMem R MB) s.ip.host rq dst =
         ok (.Ok (some (.V6 (core.num.U128.to_be_bytes hop)))) ∧
-      rq.protocol.val ≠ 0 ∧ rq.protocol.val ≠ 43 ∧ rq.protocol.val ≠ 44 ∧
-      rq.protocol.val ≠ 46 ∧ rq.protocol.val ≠ 50 ∧ rq.protocol.val ≠ 51 ∧
-      rq.protocol.val ≠ 59 ∧ rq.protocol.val ≠ 60 ∧
-      dst.val ≠ 0 ∧ dst.val ≠ 1 ∧
-      ¬ (dst.val / 2 ^ 120 = 255 ∧ (dst.val / 2 ^ 112) % 16 = 0) ∧
-      (core.num.U128.from_be_bytes sa).val ≠ 1 ∧
-      (core.num.U128.from_be_bytes sa).val / 2 ^ 120 ≠ 255 ∧
-      (((core.num.U128.from_be_bytes sa).val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
-       ((core.num.U128.from_be_bytes sa).val ≠ 0 ∧
-         e6.any (fun e => e.address == core.num.U128.from_be_bytes sa) = true)) := by
+      SendArguments6 c e6 r6 s.ip.host.now rq sa da := by
   dsimp only
   set dst := core.num.U128.from_be_bytes da
   have hrun := (IpEffect.header_for_effect (ipMem R MB) s.ip.host rq (.Now hd)).mp header
@@ -81,94 +72,8 @@ theorem ipNative_header6_now_route_and_arguments
   rw [hopEq] at hclockHop
   have hnextEq : nextHop = .V6 (core.num.U128.to_be_bytes hop) := Option.some.inj hclockHop
   subst hnextEq
-  have hrtRun := (IpEffect.route6_for_effect (ipMem R MB) s.ip.host rq dst
-    (.Ok (some (.V6 (core.num.U128.to_be_bytes hop))))).mp hrt0
-  cases hrtRun with
-  | checked hse plain hd112 hd120 hd_ok hs120 hs_fine hpick =>
-    rename_i sa high16 high8 first
-    set src := core.num.U128.from_be_bytes sa
-    unfold IpEffect.extensionProtocol6 at plain
-    push Not at plain
-    obtain ⟨hp0, hp43, hp44, hp46, hp50, hp51, hp59, hp60⟩ := plain
-    obtain ⟨d112, hd112', hd112v⟩ := ok_of_spec (show dst >>> 112#i32 ⦃ r => r.val = dst.val / 2 ^ 112 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    obtain ⟨d120, hd120', hd120v⟩ := ok_of_spec (show dst >>> 120#i32 ⦃ r => r.val = dst.val / 2 ^ 120 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    obtain ⟨s120, hs120', hs120v⟩ := ok_of_spec (show src >>> 120#i32 ⦃ r => r.val = src.val / 2 ^ 120 ⦄ by
-      step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
-    obtain rfl := Library.ok_inj (hd112'.symm.trans hd112)
-    obtain rfl := Library.ok_inj (hd120'.symm.trans hd120)
-    obtain rfl := Library.ok_inj (hs120'.symm.trans hs120)
-    have hlow4_val : (UScalar.cast .U8 d112 &&& 15#u8).val = (dst.val / 2 ^ 112) % 16 := by
-      simp only [UScalar.val_and, UScalar.cast_val_eq, hd112v]
-      have h15 : (15#u8 : U8).val = 2 ^ 4 - 1 := rfl
-      rw [h15, Nat.and_two_pow_sub_one_eq_mod]
-      change (dst.val / 2 ^ 112 % 256) % 16 = _
-      omega
-    have hd0 : dst.val ≠ 0 := fun h => hd_ok (by
-      unfold IpEffect.destinationRefused6
-      have h0 : dst = 0#u128 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-      simp [h0])
-    have hd1 : dst.val ≠ 1 := fun h => hd_ok (by
-      unfold IpEffect.destinationRefused6
-      have h1 : dst = 1#u128 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-      simp [h1])
-    have hdmc : ¬ (dst.val / 2 ^ 120 = 255 ∧ (dst.val / 2 ^ 112) % 16 = 0) := by
-      rintro ⟨h1, h2⟩
-      apply hd_ok
-      unfold IpEffect.destinationRefused6
-      have hd120eq : d120 = 255#u128 := UScalar.eq_of_val_eq (by rw [hd120v, h1]; rfl)
-      have hlow4Eq : (UScalar.cast .U8 d112 &&& 15#u8) = 0#u8 :=
-        UScalar.eq_of_val_eq (by rw [hlow4_val, h2]; rfl)
-      simp [hd120eq, hlow4Eq]
-    have hs1 : src.val ≠ 1 := fun h => hs_fine (by
-      unfold IpEffect.sourceRefused6
-      have h1 : src = 1#u128 := UScalar.eq_of_val_eq (by rw [h]; rfl)
-      simp [h1])
-    have hsmc : src.val / 2 ^ 120 ≠ 255 := fun h => hs_fine (by
-      unfold IpEffect.sourceRefused6
-      have hs120eq : s120 = 255#u128 := UScalar.eq_of_val_eq (by rw [hs120v, h]; rfl)
-      simp [hs120eq])
-    have hs_ok : (src.val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
-        (src.val ≠ 0 ∧ e6.any (fun e => e.address == src) = true) := by
-      cases hpick with
-      | unspecified hzero hinit _ =>
-        have hi := initialization6_eq rq rq da [] destination rfl rfl rfl
-        have hboot : Initialization6Send (sendOf rq []) = true := Library.ok_inj (hi.symm.trans hinit)
-        exact Or.inl ⟨by rw [hzero]; rfl, hboot⟩
-      | cached hne hcache _ =>
-        rcases hlast6 : s.ip.host.last6 with ⟨lsrc, ldst, lhop⟩
-        cases lhop with
-        | none => simp [IpEffect.cachedHop6, hlast6] at hcache
-        | some nh0 =>
-          simp only [IpEffect.cachedHop6, hlast6] at hcache
-          split at hcache
-          · next hhit =>
-            obtain ⟨rfl, rfl⟩ := hhit
-            have hany := (inv.routeCache.last6_valid src dst nh0 hlast6).1
-            exact Or.inr ⟨fun h => hne (UScalar.eq_of_val_eq (by rw [h]; rfl)),
-              by simpa [beq_iff_eq] using hany⟩
-          · cases hcache
-      | lookup hne _ hlu =>
-        cases hlu with
-        | held hholds _ =>
-          obtain ⟨s6, hs6, hs6le, hs6eq⟩ := inv.addr6
-          obtain ⟨b, hb, hbv⟩ := ok_of_spec (holds6_spec (ipMem R MB) s.ip.host s6 hs6 hs6le src)
-          have hbTrue : b = true := Library.ok_inj (hb.symm.trans hholds)
-          rw [hbTrue, hs6eq] at hbv
-          have hany : e6.any (fun e => e.address == src) = true := by
-            have hcongr : (e6.any fun e => e.address == src) =
-                (e6.any fun c => decide (c.address = src)) :=
-              List.any_congr rfl fun e => by by_cases h : e.address = src <;> simp [h]
-            rw [hcongr, ← hbv]
-          exact Or.inr ⟨fun h => hne (UScalar.eq_of_val_eq (by rw [h]; rfl)), hany⟩
-        | anyIp _ hours _ =>
-          have hoff := IpLayerAnyIpOff.any_ip_ours6_off (ipMem R MB) s.ip.host src
-            (by rw [inv.cfgEq]; exact inv.anyIpOff)
-          have hcontra : true = false := Library.ok_inj (hours.symm.trans hoff)
-          cases hcontra
-    exact ⟨sa, hop, hse, hrt0, hp0, hp43, hp44, hp46, hp50, hp51, hp59, hp60,
-      hd0, hd1, hdmc, hs1, hsmc, hs_ok⟩
+  obtain ⟨sa, args⟩ := inv.sendArguments6 destination hrt0
+  exact ⟨sa, hop, hrt0, args⟩
 
 /-- The actual IPv6 `Now` header supplies the next hop, write, unfragmented wire
 evidence, and poll-clock route for provisional singleton send replay with exact
@@ -186,7 +91,8 @@ theorem ipNative_route6_wrap_of_header
     (out : Slice U8) (size : out.length = hd.requested.bytes.val) :
     let dst := core.num.U128.from_be_bytes da
     let selected := selectRoute6 r6 dst (callNow s.last_now)
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
+      (senderOf c e4 e6 r4 r6 s.ip.host.now rq)
     let req := sendOf rq (wire (out.val.drop hd.len.val))
     let now := max (callTime s.last_now) s.ip.host.now.val
     ∃ s' out',
@@ -225,16 +131,14 @@ theorem ipNative_route6_wrap_of_header
     have hle : rq.payload.val ≤ s.ip.host.payload_max.2.val := by scalar_tac
     rw [inv.pmax.payload6] at hle
     omega
-  obtain ⟨sa, hop, source, lookup, hp0, hp43, hp44, hp46, hp50, hp51, hp59, hp60,
-      hd0, hd1, hdmc, hs1, hsmc, hs_ok⟩ :=
+  obtain ⟨sa, hop, lookup, args⟩ :=
     ipNative_header6_now_route_and_arguments inv ready destination header
-  obtain ⟨out', written⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq sa da hop out source destination
-    (by omega) (by omega) hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc hs_ok
+  obtain ⟨out', written⟩ := args.write e4 g4 g6 r4 hop out (by omega) (by omega)
   have unfragmented : chainHasFragment (v6NextHeader (wire out'.val)) (v6Payload (wire out'.val)) = false := by
     rw [written.next_header_eq]
-    exact chainHasFragment_nonext _ _ hp0 hp43 hp44 hp51 hp60
+    exact chainHasFragment_nonext _ _ args.p0 args.p43 args.p44 args.p51 args.p60
   obtain ⟨s', wrapped, outLen, drop, clock, fresh', longest, replay, inv', redir, clean⟩ :=
-    ipNative_route6_wrap_replay inv ready aged source destination header lookup
+    ipNative_route6_wrap_replay inv ready aged args.source destination header lookup
       outSize written unfragmented
   refine ⟨s', out', wrapped, outLen, ?_, ?_, clock, fresh', longest, ?_, inv', redir, clean⟩
   · rw [wire_length]

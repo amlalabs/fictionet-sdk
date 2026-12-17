@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import StackProofs.Top.Glue.PollEntryIpConfiguredHeaderV4
+import StackProofs.Top.Glue.PollAnyIpSendEvent
+import StackProofs.Top.Glue.PollEntryIpTakenPaths
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open fictionet_interface_datagrams
@@ -14,7 +16,7 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-private theorem staticRouteSendReplay_unsent4
+theorem staticRouteSendReplay_unsent4
     {cfg : HostConfig} {q : Whole.State} {redir : Option (U32 × U32 × U8 × U32)}
     {now : Nat} {rq : Whole.SendRequest} {why : StackBoundary.SendRefusal}
     {hop : List UInt8} {bytes tos : Nat}
@@ -116,25 +118,25 @@ theorem ipNative_static_route4_headerRefusal_replay
   ipNative_route4_headerRefusal_replay (staticGateway := some gateway) header first packet
 
 /-- The corresponding IPv6 link refusal keeps the exact native reason and
-offered request, with no change to the persistent state. -/
+offered request, with no change to the persistent state, from a source held or taken in. -/
 theorem ipNative_route6_headerRefusal_replay
     {s : StackDriven.IpState R MB} {q : Whole.State} {c₀ c : Config}
     {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
-    {staticGateway : Option U128} {lookupNow now : Nat} {why : fictionet_interface_datagrams.SendRefusal}
+    {staticGateway : Option U128} {clock : U64} {address : TakenAddress} {now : Nat} {why : fictionet_interface_datagrams.SendRefusal}
     {selected : Bool}
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (first : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none staticGateway)
       (staticRoutePathView q.paths (redirOf s.host) true) (sendKey (sendOf rq []))
       (addrOf hd.requested.next_hop))
     (packet : ∀ pay : List UInt8, pay.length = rq.payload.val →
-      ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr ∧
+      ∃ fr, Ipv6Built (hostConfigTaking (hostOf c e4 e6 g4 g6) address) (sendOf rq pay) fr ∧
         hd.requested.bytes.val = fr.bytes.length ∧ hd.requested.tos = rq.tos) :
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none staticGateway
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none staticGateway) address
     let request := RfcFormIpReading.ipRequestOf rq
     let ev := Whole.Ev.send6Unsent now request (sendRefusalOf why)
       (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val
-    let routed := IpEvolvedEv.routed ev lookupNow none staticGateway
+    let routed := sendEv ev clock address none staticGateway
     ∃ result, (ipLayer R MB).header s rq = ok (.Now hd, s) ∧
       headerRefusal (ipLayer R MB) s hd.len selected why = ok result ∧
       sendRefusalOf result = sendRefusalOf why ∧
@@ -144,35 +146,39 @@ theorem ipNative_route6_headerRefusal_replay
       ipEvolvedDown c₀ routed =
         [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
       ipEvolvedUp c₀ routed = [.refused (sendRefusalOf result)] ∧ ipEvolvedTime c₀ routed = none := by
+  have family : (sendKey (sendOf rq [])).ipv6 = true := by
+    obtain ⟨_, built, _⟩ := packet (List.replicate rq.payload.val 0) (List.length_replicate ..)
+    exact built.1
   obtain ⟨result, run, reason⟩ := configured_headerRefusal_ok s hd.len why selected
-  refine ⟨result, layer_header_of_host header, run, reason, staticRouteSendReplay_unsent6 first ?_,
-    rfl, rfl, rfl, ?_, rfl⟩
+  refine ⟨result, layer_header_of_host header, run, reason, staticRouteSendReplay_unsent6
+    ((firstHop6_taking family).mpr first) ?_, sendEv_reads.1, sendEv_reads.2.1, sendEv_reads.2.2.2.1, ?_,
+    sendEv_reads.2.2.2.2⟩
   · intro pay length
     obtain ⟨fr, built, size, traffic⟩ := packet pay length
     exact ⟨fr, built, size, congrArg UScalar.val traffic⟩
   · rw [reason]
-    rfl
+    exact sendEv_reads.2.2.1
 
 /-- The corresponding IPv6 link refusal keeps the exact native reason and
-offered request, with no change to the persistent state. -/
+offered request, with no change to the persistent state, from a source held or taken in. -/
 theorem ipNative_static_route6_headerRefusal_replay
     {s : StackDriven.IpState R MB} {q : Whole.State} {c₀ c : Config}
     {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)}
-    {gateway : U128} {lookupNow now : Nat} {why : fictionet_interface_datagrams.SendRefusal}
+    {gateway : U128} {clock : U64} {address : TakenAddress} {now : Nat} {why : fictionet_interface_datagrams.SendRefusal}
     {selected : Bool}
     (header : Host.header_for (ipMem R MB) s.host rq = ok (.Now hd))
     (first : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway))
       (staticRoutePathView q.paths (redirOf s.host) true) (sendKey (sendOf rq []))
       (addrOf hd.requested.next_hop))
     (packet : ∀ pay : List UInt8, pay.length = rq.payload.val →
-      ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr ∧
+      ∃ fr, Ipv6Built (hostConfigTaking (hostOf c e4 e6 g4 g6) address) (sendOf rq pay) fr ∧
         hd.requested.bytes.val = fr.bytes.length ∧ hd.requested.tos = rq.tos) :
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway)
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none (some gateway)) address
     let request := RfcFormIpReading.ipRequestOf rq
     let ev := Whole.Ev.send6Unsent now request (sendRefusalOf why)
       (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val
-    let routed := IpEvolvedEv.routed ev lookupNow none (some gateway)
+    let routed := sendEv ev clock address none (some gateway)
     ∃ result, (ipLayer R MB).header s rq = ok (.Now hd, s) ∧
       headerRefusal (ipLayer R MB) s hd.len selected why = ok result ∧
       sendRefusalOf result = sendRefusalOf why ∧

@@ -85,9 +85,18 @@ theorem ipNativeEvolvedInv_reconfig_static
       { q with
         six := { v with held := v.assigned }
         paths := strip6 q.paths
-        owed := q.owed.filterMap (revalidate_frame6_static (gatewayOf six1) (assignedFrom six1 0)
-          r6 (core.cmp.impls.OrdU64.max now s.host.now)) } := by
-  obtain ⟨-, shape, addrs, hcount, hsize, howes⟩ := post
+        owed := q.owed.filterMap ((ipAdmissionView s'.host).recheck .V6
+          (core.cmp.impls.OrdU64.max now s.host.now)) } := by
+  generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
+  have hKeeps : ∀ a f, check a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
+    IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
+  have howes : Owes (StackEffect.Tx.ipMem R MB) s'.host.icmp (q.owed.filterMap check) := hCheck ▸ post.owes
+  clear hCheck
+  obtain ⟨⟨-, shape, ⟨held6, read6, fits6, -, take6⟩, hcount, hsize, -, -⟩, whole6⟩ := post
+  have addrs : ∃ s6', (StackEffect.Tx.ipMem R MB).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
+      s'.host.v6 = ok s6' ∧ s'.host.v6_len.val ≤ s6'.length ∧
+      s6'.val.take s'.host.v6_len.val = assignedFrom six1 0 := ⟨held6, read6, fits6, take6.trans whole6⟩
+  clear read6 fits6 take6
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
   generalize hI : s'.host.icmp = I at shape hcount hsize howes
@@ -106,24 +115,10 @@ theorem ipNativeEvolvedInv_reconfig_static
       addrs4_ok := hinv.cfgOk.addrs4_ok,
       addrs6_ok := fun e he => by have := mem_assignedFrom he; rw [haddr, hlen] at this; exact hinv.sixValid e this,
       groups4_ok := hinv.cfgOk.groups4_ok, groups6_ok := hinv.cfgOk.groups6_ok }
-  have hOwedWire' : ∀ f ∈ q.owed.filterMap (revalidate_frame6_static (gatewayOf six1)
-      (assignedFrom six1 0) r6 (core.cmp.impls.OrdU64.max now s.host.now)),
-      f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
+  have hOwedWire' : ∀ f ∈ q.owed.filterMap check, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 := by
     intro f hf
     obtain ⟨a, ha, hSurv⟩ := List.mem_filterMap.mp hf
-    have hbt : f.bytes = a.bytes ∧ f.tos = a.tos := by
-      unfold revalidate_frame6_static at hSurv; dsimp only at hSurv
-      split at hSurv
-      · cases hSurv; exact ⟨rfl, rfl⟩
-      · split at hSurv
-        · split at hSurv
-          · cases hhop : hop6Of ((selectRoute6 r6 ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩
-                (core.cmp.impls.OrdU64.max now s.host.now)).getD (gatewayOf six1))
-                (assignedFrom six1 0) ⟨BitVec.ofNat 128 (v6Dst a.bytes)⟩ with
-            | none => simp only [hhop, Option.map_none, reduceCtorEq] at hSurv
-            | some hop => simp only [hhop, Option.map_some, Option.some.injEq] at hSurv; rw [← hSurv]; exact ⟨rfl, rfl⟩
-          · cases hSurv
-        · cases hSurv
+    have hbt := hKeeps a f hSurv
     rw [hbt.1, hbt.2]; exact hinv.owedWire a ha
   have hSix' : SixRel { six1 with changes := C } (assignedFrom six1 0) (gatewayOf six1) { v with held := v.assigned } :=
     { configured := hconf, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
@@ -174,14 +169,6 @@ theorem ipNativeEvolvedInv_reconfig_static
       omega)
     sixValid := by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid
     holdNone := hinv.holdNone }
-
-/-- `any_ip` is off on the host of the invariant. -/
-theorem IpNativeEvolvedInv.anyOff
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) : s.host.config.any_ip = false :=
-  (congrArg Config.any_ip hinv.cfgEq).trans hinv.anyIpOff
 
 /-- Native `Host.link_parameters` on `IpNativeEvolvedInv` across the full
 `68..65535` device MTU range. -/

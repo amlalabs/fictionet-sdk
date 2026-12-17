@@ -118,11 +118,6 @@ theorem addressed6_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q
     cases (takenFor6 s.host p).names6 (destination6 p) <;>
     cases (hostOf c e4 e6 g4 g6).groups6 (destination6 p) <;> simp
 
-/-- With `any_ip` off, as the invariant now has it, the wider host is the configured one. -/
-theorem hostTaking6_plain (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (p : Bytes) :
-    hostTaking6 c e4 e6 g4 g6 s.host p = hostOf c e4 e6 g4 g6 :=
-  hostTaking6_off (by rw [inv.cfgEq]; exact inv.anyIpOff) p
-
 /-- The two checks of `v6.arrive` on a packet's ends say whether the wider host accepts it. -/
 theorem v6_ends_hostTaking6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {p : Bytes}
     (long : 40 ≤ p.length) {source destination : U128}

@@ -107,12 +107,12 @@ theorem ipEvolvedStep_owed {c₀ : Config}
       rw [IpGroupCall.state_owed, ← born]
       exact .refl _
   | routedWrap4 ev =>
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, cases⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, cases⟩ := step
     rcases cases with ⟨_, ⟨_, whole, rfl⟩, rfl⟩ | ⟨_, _, _, _, _, _, _, ⟨_, whole, rfl⟩, _, _, rfl⟩
     · have kept := wholeStep_owed whole; exact kept
     · have kept := wholeStep_owed whole; exact kept
   | routedWrap6 ev =>
-    obtain ⟨_, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
+    obtain ⟨_, _, _, _, _, _, _, _, ⟨_, whole, rfl⟩, rfl⟩ := step
     have kept := wholeStep_owed whole; exact kept
   | commit =>
     obtain ⟨_, _, rfl⟩ := step

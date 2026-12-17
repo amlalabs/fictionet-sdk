@@ -44,9 +44,9 @@ theorem NativeTransportRoute6.no_static {st : IpEvolvedState} {lookup : Nat} {re
 /-- Each specialized wrap event gives a route for its own SEND. The general
 routing events also model decisions other than transport wrapping. -/
 def NativeTransportRouteAt (st : IpEvolvedState) : IpNativeRoutedEv → Prop
-  | .evolved (.routedWrap4 (.send4 _ _ req _ _ _) lookup selected _ _) =>
+  | .evolved (.routedWrap4 (.send4 _ _ req _ _ _) lookup _ selected _ _) =>
       NativeTransportRoute4 st lookup req selected
-  | .evolved (.routedWrap6 (.send6 _ req _ _) lookup selected) =>
+  | .evolved (.routedWrap6 (.send6 _ req _ _) lookup _ selected) =>
       NativeTransportRoute6 st lookup req selected
   | _ => True
 
@@ -57,13 +57,13 @@ theorem IpNativeRoutedStep.transport_route
   cases event with
   | evolved event =>
     cases event with
-    | routedWrap4 inner lookup selected redirect evicted =>
-      change IpEvolvedStep c₀ st (.routedWrap4 inner lookup selected redirect evicted) next at step
-      obtain ⟨_, _, req, _, _, _, _, rfl, clock, longest, _⟩ := step
+    | routedWrap4 inner lookup address selected redirect evicted =>
+      change IpEvolvedStep c₀ st (.routedWrap4 inner lookup address selected redirect evicted) next at step
+      obtain ⟨_, _, req, _, _, _, _, rfl, clock, _, longest, _⟩ := step
       exact ⟨clock, longest⟩
-    | routedWrap6 inner lookup selected =>
-      change IpEvolvedStep c₀ st (.routedWrap6 inner lookup selected) next at step
-      obtain ⟨_, req, _, _, rfl, clock, longest, _⟩ := step
+    | routedWrap6 inner lookup address selected =>
+      change IpEvolvedStep c₀ st (.routedWrap6 inner lookup address selected) next at step
+      obtain ⟨_, req, _, _, rfl, clock, _, longest, _⟩ := step
       exact ⟨clock, longest⟩
     | _ => trivial
   | _ => trivial

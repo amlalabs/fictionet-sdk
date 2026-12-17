@@ -111,7 +111,7 @@ theorem IpAdmittedClockSpec.lawful_turn
       withArrivalEvidence_apply evidence (spec.arriveAt tick b rel ready.ceiling)
     have nextReady := ready.of_arrive bounded ran
     refine ⟨a, next, ran, matchBack, ?_⟩
-    rcases result with ⟨events, reached, _, _, held, _⟩ | ⟨done, _, _, events, reached, _⟩
+    rcases result with ⟨events, reached, _, _, held, _⟩ | ⟨done, _, events, _, reached, _⟩
     · refine Or.inl ⟨[], fun nonHeld => ⟨by rw [List.map_nil, List.append_nil]; exact .grown (reached nonHeld), nextReady⟩, fun actualHeld => ?_⟩
       have lifted := heldThen_turn (l := log ++ events) (h := h ++ [.below b]) bounded nextReady
         (by simpa only [List.append_assoc] using held actualHeld)

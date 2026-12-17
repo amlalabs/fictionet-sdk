@@ -1,5 +1,8 @@
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
-import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Terminal
+import StackProofs.Top.Glue.PollAnyIpV6ArrivalTransport
+import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV6Drop
+import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
+import StackProofs.Top.Glue.PollNativeIpv6DecodeReadback
 import StackProofs.Top.Glue.PollAnyIpV6ArrivalEvent
 
 /-! Exact native IPv6 quiet receipts on the unified routed relation. -/
@@ -214,20 +217,6 @@ theorem IpNativeUnifiedAt.arrive_v6_done
       exact ⟨none, .none, ⟨rfl, rfl⟩, received, step, .nil⟩)
   subst u
   exact ⟨s', es, actual, six, limits, ⟨c, e4, e6, r4, r6, { st with q := q' }, reached⟩, timed, onTime⟩
-
-/-- The actual unaddressed whole packet returns Done at native capacity. -/
-theorem IpNativeUnifiedAt.arrive_v6_unaddressed
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (now : U64) (p : Slice U8) (mc : Bool)
-    (monotone : r6 = [] ∨ s.host.now.val ≤ (callNow now).val)
-    (unaddressed : ¬ Addressed6 (hostOf c e4 e6 st.groups4 st.groups6) (wire p.val)) :
-    IpNativeUnifiedV6Done (c₀ := c₀) (e4₀ := e4₀) (g4 := g4) (g6 := g6) (six₀ := six₀)
-      (ctor := ctor) s l h now p mc :=
-  atSt.arrive_v6_done now p mc monotone
-    (fun inv => by
-      obtain ⟨run, step⟩ := native_v6_arrive_unaddressed_routed inv (callNow now) p mc unaddressed
-      exact ⟨run, by rw [hostTaking6_plain inv]; exact step⟩)
 
 /-- The actual no-next-header, IPsec and oversized upper terminals
 return Done at native capacity, whether the host accepts them or not. -/

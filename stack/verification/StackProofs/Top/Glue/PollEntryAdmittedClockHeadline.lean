@@ -18,8 +18,7 @@ four-layer machine:
    `finish_egress_poll_preserves_outerChainInvAtIpCeiling`), forgetting the
    temporary tick ceiling at the end of each poll so arbitrary multi-poll
    sequences advance monotonically across polls.
-3. `AdmittedClockPublicPollAssembly` (plus `.of_configured` upgrading any
-   `ConfiguredPublicPollAssembly` losslessly via `AdmittedClockJoinedBundle.of_parametric`),
+3. `AdmittedClockPublicPollAssembly`,
    `admitted_public_poll_step_headline`, `admitted_public_poll_sequence_headline`,
    and `admitted_public_poll_first_headline` preserving exact
    `PublicPollStepObservation` / `PublicPollSequenceObservations`,
@@ -459,38 +458,6 @@ structure AdmittedClockPublicPollAssembly
     (joinedView s ss initControl) bundle live
   liveToLayers : ∀ {s' ss' c' j'}, live s' ss' c' j' → AdmittedLayerStatesLive bundle j'
 
-/-- Compatibility coercion: any `ConfiguredPublicPollAssembly` upgrades
-losslessly to `AdmittedClockPublicPollAssembly` when egress states carry
-`LowerStackReady` and `PollIfaceInvariants`. -/
-def AdmittedClockPublicPollAssembly.of_configured
-    {s : iface.InterfaceOf R MB} {ss : Sockets} {bundleInitial : Layers}
-    {bundle : ParametricJoinedBundle R MB tcp udp
-      (tcpHostApiWithSettleOn Tcp s.cx.device_ip_mtu)
-      (UdpLayerTop.udpApiWithPull Udp (StackDriven.udpApi Udp))
-      r₁ rd₁ b₁ bk₁ Rel₁ sz₁ sz₁d r₂ rd₂ b₂ bk₂ Rel₂ sz₂ al₂ ev₂
-      r₃ rd₃ b₃ Rel₃ al₃ ev₃ r₄ rd₄ b₄ Rel₄ al₄ ev₄ bundleInitial}
-    (cfg : ConfiguredPublicPollAssembly driver tcp udp s ss bundleInitial bundle)
-    (egressToOuter : ∀ {start timestamp input mid},
-      cfg.receipts.egressLive start timestamp input mid →
-      OuterChainInvAtIpCeiling (AdmittedClockJoinedBundle.of_parametric bundle)
-        input.state.ifaceState.stack.last_now mid.joined) :
-    AdmittedClockPublicPollAssembly driver tcp udp s ss bundleInitial
-      (AdmittedClockJoinedBundle.of_parametric bundle) where
-  live := cfg.live
-  seedOuter := cfg.seedOuter
-  initLive := cfg.initLive
-  receipts :=
-    { egressLive := cfg.receipts.egressLive
-      egressPrefixLive := cfg.receipts.egressPrefixLive
-      prefixByRows := cfg.receipts.prefixByRows
-      egressHistory := fun state prepared reached related ready run => by
-        obtain ⟨mid, tx, hConc, hReach, hTx, hRel, hLive⟩ :=
-          cfg.receipts.egressHistory state prepared reached related ready run
-        exact ⟨mid, tx, hConc, hReach, hTx, hRel, hLive, egressToOuter hLive⟩
-      liveAfterClosing := fun startLive cx midLive midRel finalReach finalRel book ifaceEq devEq _ _ =>
-        cfg.receipts.liveAfterClosing startLive cx midLive midRel finalReach finalRel book ifaceEq devEq }
-  liveToLayers := fun h => admittedLayerStatesLive_of_outerChainInv (cfg.liveToLayers h).outerInv
-
 /-- Single-call admitted-clock public poll headline from any reachable
 `PollLiveStateByRows`: preserves exact `PublicPollStepObservation`,
 `PollStepTrace`, `RelatedByRows`, native `PollReach`, `AdmittedLayerStatesLive`,
@@ -660,7 +627,6 @@ end AdmittedPublicHeadlines
 #print axioms admitted_public_poll_step_of_receipts
 #print axioms admitted_public_poll_sequence_of_receipts
 #print axioms AdmittedPollStepReceipts.of_staged_recovering_egress
-#print axioms AdmittedClockPublicPollAssembly.of_configured
 #print axioms admitted_public_poll_step_headline
 #print axioms admitted_public_poll_sequence_headline
 #print axioms admitted_public_poll_first_headline

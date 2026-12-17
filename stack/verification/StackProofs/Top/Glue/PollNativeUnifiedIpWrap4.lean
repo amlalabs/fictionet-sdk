@@ -52,7 +52,7 @@ theorem IpNativeUnifiedAt.wrap_v4
   obtain ⟨selected, sSh', out', dg, evicted, wrapSh, wroteLen, suffix, clock, selectedRoute,
       _, _, _, _, last6, last6Until, inv, noStale, clean, _, wrapStep⟩ :=
     ipNativeRoutedInv_wrap4_of_header (st := shadow) atSt.inv.shadowRouted atSt.aged
-      shadowConfig atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
+      shadowConfig (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.noStale4 destination headerShadow now out length
   obtain ⟨s', actual, six, limits, shEq⟩ := sixLim_transport_swap
     (f := fun ip => (ipLayer R MB).wrap ip now rq out)
     (fun ip configured cap => ip_layer_wrap_sixLim (ipMem R MB) ip now rq out configured cap) wrapSh
@@ -64,7 +64,7 @@ theorem IpNativeUnifiedAt.wrap_v4
   let ev : IpNativeRoutedEv := .evolved
     (.routedWrap4
       (.send4 sSh'.host.now.val 0 (sendOf rq (wire (out.val.drop hd.len.val))) (.sent frame.nextHop [dg]) [frame] .sent)
-      shadow.q.aged selected (redirOf s.host) evicted)
+      shadow.q.aged (senderOf c e4 e6 r4 r6 s.host.now rq) selected (redirOf s.host) evicted)
   have wrapStep' : IpNativeRoutedStep c₀ shadow ev afterWrap := wrapStep
   have forward : q₁.aged ≤ sSh'.host.now.val := by
     change st.q.aged ≤ sSh'.host.now.val

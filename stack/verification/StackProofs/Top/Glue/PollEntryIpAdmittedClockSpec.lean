@@ -111,7 +111,8 @@ Keeps `kept`, `call`, `pull`, the clock-free `header` decision (`Now` length bou
 `headerRefusal`, `Later` busy/wake, `Never`), `want`, `unblocked`, and `wake`
 unconditional for arbitrary `now`. Guards ONLY the three native `Host.set_now`
 operations (`arriveAt`, `prepareAt`, and the `wrap` execution arm inside `header`)
-by `s.host.now.val ≤ callTime now`. -/
+by `s.host.now.val ≤ callTime now`. An arrival left waiting is control-only by the log after its
+own events: the last time there is the clock that the arrival had. -/
 structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
     (r : Rfc E B U W D) (rd : PollIpReading B U W D) (bound : Nat)
     (back : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop)
@@ -135,8 +136,8 @@ structure IpAdmittedClockSpec (R MB : Usize) {E B U W D : Type}
             r.At (r.clock (l ++ es) now) es' ∧
             OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
          (a = .Done ∧ (OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now) ∧
-          r.controlOnly l (rd.below (downs h) (.record b)) ∧
-          ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+          ∃ es, r.controlOnly (l ++ es) (rd.below (downs h) (.record b)) ∧
+            Rel s' (l ++ es) (h ++ [.offered b]) ∧
             r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
   call : ∀ {s l h} (now : U64) (q : RfcFormIpReading.IpCall),
     (ipApi (ipMem R MB)).admits s q → Rel s l h →
@@ -259,30 +260,6 @@ theorem IpAdmittedClockSpec.wrap_at
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (h1.symm.trans hhdr)
   exact (hnow hd rfl).2.2.1 now hclock out hfit hsz
 
-/-- Honest conversion from any full unguarded `MeetsRfc` to `IpAdmittedClockSpec`:
-simply ignores the extra clock premise without claiming any native clock invariant
-absent from `MeetsRfc`. -/
-theorem IpAdmittedClockSpec.of_meetsRfc
-    (hm : MeetsRfc (ipTakes R MB) (ipApi (ipMem R MB)) r rd bound back backUp Rel
-      sized sizedDown al ev) :
-    IpAdmittedClockSpec R MB r rd bound back backUp Rel sized sizedDown al ev where
-  kept := hm.kept
-  arriveAt := fun now b rel _ => hm.arrive now b rel
-  call := hm.call
-  pull := hm.pull
-  headerDecision := fun rq rel => by
-    obtain ⟨o, prepared, ran, reached, stable, onNow, _, _⟩ := hm.header rq rel
-    exact ⟨o, prepared, ran, reached, stable, fun hd isNow => ⟨(onNow hd isNow).1, (onNow hd isNow).2.1⟩⟩
-  header := fun rq rel => by
-    obtain ⟨o, p, h1, h2, h3, h4, h5, h6⟩ := hm.header rq rel
-    refine ⟨o, p, h1, h2, h3, fun hd ho => ?_, h5, h6⟩
-    obtain ⟨hb1, hb2, hwrap, href⟩ := h4 hd ho
-    exact ⟨hb1, hb2, fun now _ out hfit hsz => hwrap now out hfit hsz, href⟩
-  want := hm.want
-  prepareAt := fun now rel _ => hm.prepare now rel
-  unblocked := hm.unblocked
-  wake := hm.wake
-
 /-- Direct `IpAdmittedClockSpec` constructor on `IpEvolvedRel`, combining the
 unconditional `kept`/`call`/`pull`/`want`/`unblocked`/`wake` laws from
 `PollEntryIpConfiguredCalls` with clock-guarded arrival, wrap, and prepare hooks.
@@ -306,8 +283,8 @@ theorem ipEvolvedRel_admittedClockSpec
               r.At (r.clock (l ++ es) now) es' ∧
               OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
          (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-          r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-          ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+          ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+            Rel s' (l ++ es) (h ++ [.offered b]) ∧
             r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
     (headerHook : ∀ {s l h} (rq : IpSend U32 Unit),
       IpEvolvedRel (R := R) (MB := MB) c₀ e4₀ g4 g6 six₀ ctor s l h →
@@ -431,7 +408,7 @@ theorem IpAdmittedClockSpec.lawfulAtWithoutHeader
     obtain ⟨a, s', e, hb, k⟩ := withArrivalEvidence_apply okb (spec.arriveAt T b rel hclk)
     have hclk' : s'.host.now.val ≤ callTime T := hT.symm ▸ ip_arrive_clock_le e (hT ▸ hclk) le_rfl
     refine ⟨a, s', e, hb, ?_⟩
-    rcases k with ⟨es, r', -, -, hk, -⟩ | ⟨da, -, -, es, r', -⟩
+    rcases k with ⟨es, r', -, -, hk, -⟩ | ⟨da, -, es, -, r', -⟩
     · refine Or.inl ⟨[], fun hne => ⟨⟨_, by simpa using r' hne⟩, hclk'⟩, fun ha => ?_⟩
       have hOn := heldThen_on_at_ceiling hCap hclk' (hk ha)
       subst ha
@@ -588,7 +565,6 @@ end OkTWeakening
 #print axioms ip_api_call_clock_le
 #print axioms IpAdmittedClockSpec.header_decision
 #print axioms IpAdmittedClockSpec.wrap_at
-#print axioms IpAdmittedClockSpec.of_meetsRfc
 #print axioms ipEvolvedRel_admittedClockSpec
 #print axioms IpAdmittedClockSpec.lawfulAtWithoutHeader
 #print axioms IpAdmittedClockSpec.lawfulAt

@@ -78,7 +78,8 @@ theorem ipNativeEvolvedAt_headerRefusal_v4
         atSt.inv atSt.aged destination header
     have sameResult : g' = g := Library.ok_inj (native.symm.trans refused)
     subst g'
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) gateway none
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 st.groups4 st.groups6) gateway none)
+      (senderOf c e4 e6 r4 r6 s.host.now rq)
     have pathView := clean.pathView_eq empty
     obtain ⟨transient, step, _⟩ := replay
     have actualStep : Whole.Step cfg ipChoices st.q send transient := by
@@ -91,11 +92,11 @@ theorem ipNativeEvolvedAt_headerRefusal_v4
       rw [← atSt.aged]
       rw [eq, Option.map_some] at longest
       exact longest
-    have routed : IpNativeEvolvedStep c₀ st (.routed send st.q.aged gateway none) st :=
-      atSt.step_routed (by simp [send, Whole.Ev.Reconfig]) lpm4 (by intro _ impossible; cases impossible)
+    have routed : IpNativeEvolvedStep c₀ st (sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) gateway none) st :=
+      atSt.step_send (by simp [send, Whole.Ev.Reconfig]) rfl rfl lpm4 (by intro _ impossible; cases impossible)
         actualStep
     rw [sameReason] at up
-    exact ⟨[.routed send st.q.aged gateway none],
+    exact ⟨[sendEv send s.host.now (senderOf c e4 e6 r4 r6 s.host.now rq) gateway none],
       ipNativeEvolvedRel_headerRefusal_of_step atSt sameReason routed below above down up timeless now⟩
 
 #print axioms IpNativeStaticRoutes4Clean.pathView_eq

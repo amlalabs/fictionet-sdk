@@ -61,7 +61,7 @@ theorem IpNativeStaticRoutes4Clean.arriveReady
     (clean : IpNativeStaticRoutes4Clean e4 r4 s st.q.paths)
     (gateway : r4 = [] ∨ (c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false))
     (redirect : r4 = [] ∨ s.host.redirect4_set = false)
-    (clock : s.host.now.val ≤ (callNow now).val) :
+    (clock : s.host.now.val ≤ (callNow now).val) (plain6 : c.any_ip = false ∨ r6 = []) :
     IpEvolvedArriveReady c e4 r4 r6 s st now where
   noStale4 := by
     by_cases empty : r4 = []
@@ -71,6 +71,7 @@ theorem IpNativeStaticRoutes4Clean.arriveReady
   noRedir4 := redirect
   noBcastTie4 := clean.toRoutes4NoBcastTie
   monoRoutes := Or.inr clock
+  plain6 := plain6
 
 /-- If an off-link IPv4 send persists its RFC cache entry while static
 routes are installed, the prepare invariant requires that entry to be the

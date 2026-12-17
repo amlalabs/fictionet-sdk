@@ -206,8 +206,8 @@ def IpNativeEmptyRoutesArriveClause (R MB : Usize)
             r.At (r.clock (l ++ es) now) es' ∧
             OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∨
        (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
-        r.controlOnly l (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
-        ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
+        ∃ es, r.controlOnly (l ++ es) (RfcFormIpReading.ipReading.below (downs h) (.record b)) ∧
+          Rel s' (l ++ es) (h ++ [.offered b]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
 
 /-- Any general `IpNativeArriveClause` (for arbitrary route tables) immediately
@@ -258,7 +258,7 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
     obtain ⟨a, s', harr, hhands, hdisj⟩ := arrive now b rel hclk
     have hEmpty' : IpNativeEmptyRoutes s' := ip_arrive_keeps_empty_routes harr rel.2
     refine ⟨a, s', harr, hhands, ?_⟩
-    rcases hdisj with ⟨es, hne, hAt, hOn, hHeld, hUp⟩ | ⟨haDone, hOwes, hCtrl, es, hEv, hAt, hOn⟩
+    rcases hdisj with ⟨es, hne, hAt, hOn, hHeld, hUp⟩ | ⟨haDone, hOwes, es, hCtrl, hEv, hAt, hOn⟩
     · left
       refine ⟨es, fun hneA => ⟨hne hneA, hEmpty'⟩, hAt, hOn,
         fun haH => heldThen_to_emptyRoutes hEmpty' (hHeld haH), ?_⟩
@@ -266,7 +266,7 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
       obtain ⟨s'', es', href, hEv'', hAt', hOn'⟩ := hUp u hu why hBack
       exact ⟨s'', es', href, ⟨hEv'', hEmpty'.of_sameRouteLens (ip_refused_keeps_route_lens href)⟩, hAt', hOn'⟩
     · right
-      exact ⟨haDone, hOwes, hCtrl, es, ⟨hEv, hEmpty'⟩, hAt, hOn⟩
+      exact ⟨haDone, hOwes, es, hCtrl, ⟨hEv, hEmpty'⟩, hAt, hOn⟩
   call := fun now q adm rel => by
     cases q with
     | maxSizes query =>

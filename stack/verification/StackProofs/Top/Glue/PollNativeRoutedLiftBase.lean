@@ -261,7 +261,28 @@ def ipNativeRoutedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 :
   { base with
     Finished := fun log => base.Finished log ∧ RoutedOnTimeLog c₀ e4₀ g4 g6 six₀ log
     controlOnly := fun log b => ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
-      Whole.controlOnly (st.hostConfig c₀) [] b }
+      st.ControlOnlyAt c₀ (base.latest log) b }
+
+/-- What may be left waiting, at the last time of the log as the rule itself reads it. -/
+theorem ipNativeRoutedRfc_controlOnly {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {six₀ : Whole.Six} {log : List IpNativeRoutedEv} {b : Whole.Below} :
+    (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).controlOnly log b ↔
+      ∀ st, IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log st →
+        st.ControlOnlyAt c₀ ((ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest log) b := by
+  have same : ∀ es : List IpNativeRoutedEv, (Machines.Rfc.ofSteps
+      (ipEvolvedStart c₀ e4₀ g4 g6 six₀ (fun _ => True)) (IpNativeRoutedStep c₀)
+      (fun st => st.q.owed = [] ∧ st.q.reasm = [] ∧ st.q.held = none)
+      (ipNativeRoutedBelow c₀) (ipNativeRoutedAbove c₀) (ipNativeRoutedUp c₀)
+      (ipNativeRoutedDown c₀) (ipNativeRoutedTime c₀)).latest es =
+      (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).latest es := by
+    intro es
+    induction es with
+    | nil => rfl
+    | cons e es ih => simp only [Machines.Rfc.latest, ih]; rfl
+  rw [← same]
+  exact Iff.rfl
+
+#print axioms ipNativeRoutedRfc_controlOnly
 
 /-- Every `IpNativeEvolvedStep` embeds unconditionally into `IpNativeRoutedStep`. -/
 theorem ipNativeEvolvedStep_imp_routed {c₀ : Config}

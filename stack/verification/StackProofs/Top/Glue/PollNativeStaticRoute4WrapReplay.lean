@@ -25,24 +25,21 @@ theorem ipNative_route4_wrap_replay_of_choice
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (ttl : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
-    (sourceOk : ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧
-        rq.protocol.val = 17 ∧ (core.num.U32.from_be_bytes sa).val = 0 ∧
-        (core.num.U32.from_be_bytes da).val = 4294967295) ∨
-      ((core.num.U32.from_be_bytes sa).val / 2 ^ 24 ≠ 0 ∧
-        e4.any (fun entry => entry.address == core.num.U32.from_be_bytes sa) = true))
+    (sourceOk : SendSource4 c e4 r4 s.host.now rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (destinationDefined : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
     (destinationNotLoopback : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 127)
     (ready : IpEffect.Ready4 (ipMem R MB) s.host rq
       (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (longest : LongestPrefixRoute4 (r4.map toSpecRoute4) (core.num.U32.from_be_bytes da).bv
       s.host.now.val (selected.map UScalar.bv))
-    (choice : some gateway = hop4WithStatic c e4 (redirOf s.host) selected
+    (choice : some gateway = senderHop4 c e4 r4 (redirOf s.host) s.host.now selected
       (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da) rq.tos)
     (limit : Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most)
     (fits : rq.payload.val ≤ most.val)
     (now : U64) (out : Slice U8) (outSize : out.length = 20 + rq.payload.val) :
     let req := sendOf rq (wire (out.val.drop 20))
-    let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none
+    let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+      (senderOf c e4 e6 r4 r6 s.host.now rq)
     ∃ s' out' dg,
       (ipLayer R MB).wrap s now rq out = ok (s', out') ∧
       out'.length = out.length ∧ out'.val.drop 20 = out.val.drop 20 ∧
@@ -67,7 +64,8 @@ theorem ipNative_route4_wrap_replay_of_choice
   let src := core.num.U32.from_be_bytes sa
   let dst := core.num.U32.from_be_bytes da
   let req := sendOf rq (wire (out.val.drop 20))
-  let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none
+  let cfg := hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
+      (senderOf c e4 e6 r4 r6 s.host.now rq)
   obtain ⟨entries, pmtuView, pmtuRead, pmtuFloor, pmtuTimes⟩ := inv.pmtu4
   obtain ⟨payload, payloadRun, payloadValue⟩ :=
     IpLayerPmtu.payload_max4_native (ipMem R MB) s.host entries pmtuView dst
@@ -101,7 +99,7 @@ theorem ipNative_route4_wrap_replay_of_choice
     rw [discover, ite_eq_right (by decide), sendLimit_hostOf, keyEq, dstEq]
     exact cacheLimit
   have firstReq : FirstHop cfg (staticRoutePathView q.paths (redirOf s.host) false)
-      (sendKey req) (natBytes 4 gateway.val) := keyEq ▸ ipNative_route4_firstHop_of_choice inv choice
+      (sendKey req) (natBytes 4 gateway.val) := keyEq ▸ (inv.sender_firstHop4 source destination longest _).mpr ⟨gateway, choice.symm, rfl⟩
   obtain ⟨host', out', dg, wrapped, lengthEq, dropEq, clock, effective, _, built,
     encodes, total, tos, unique, redirect, rebuild⟩ :=
     ipNativeEvolvedInv_wrap4_core inv pmtuView source destination ttl sourceOk
@@ -213,9 +211,21 @@ theorem ipNative_route4_wrap_replay
            after.paths.route (redirectPathKey rs rd rt) = none ∧
            StaticRouteSendReplayEvict cfg q rs rd rt rg ev after))) := by
   obtain ⟨longest, choice⟩ := ipNative_next_hop4_at_exact_static_lookup inv table lookup
-  exact ipNative_route4_wrap_replay_of_choice inv aged source destination ttl
-    (Or.inr ⟨sourceDefined, sourceOk⟩) destinationDefined destinationNotLoopback ready
+  have no : takenSender4 c e4 r4 s.host.now (core.num.U32.from_be_bytes sa) = false :=
+    takenSender4_of_held sourceOk
+  have far : takenDirect4 e4 (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da) = false := by
+    have held : e4.any (fun cidr => decide (cidr.address = core.num.U32.from_be_bytes sa)) = true := by
+      rw [← sourceOk]
+      exact List.any_congr rfl fun e => by by_cases h : e.address = core.num.U32.from_be_bytes sa <;> simp [h]
+    unfold takenDirect4; rw [held]; rfl
+  rw [far, Bool.and_false, ← senderHop4_of_no (r4 := r4) (clock := s.host.now) no] at choice
+  have nothing : senderOf c e4 e6 r4 r6 s.host.now rq = {} := by
+    rw [senderOf_v4 source destination, senderAddress4_of_no no]
+  have replay := ipNative_route4_wrap_replay_of_choice inv aged source destination ttl
+    (Or.inr ⟨sourceDefined, .inl sourceOk⟩) destinationDefined destinationNotLoopback ready
     longest choice limit fits now out outSize
+  rw [nothing, hostConfigTaking_none] at replay
+  exact replay
 
 /-- The actual native IPv4 wrap yields the exact provisional static send and
 its identification history. The persistent route projection depends on the
@@ -237,11 +247,6 @@ theorem ipNative_static_route4_wrap_replay
       (core.num.U32.from_be_bytes da) s.host.now = ok (some gateway))
     (lookup : Host.next_hop4_for_at (ipMem R MB) s.host (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da) rq.tos s.host.now = ok (some gateway))
-    (remote : direct4 (hostOf c e4 e6 g4 g6)
-      (natBytes 4 (core.num.U32.from_be_bytes sa).val)
-      (natBytes 4 (core.num.U32.from_be_bytes da).val) = false)
-    (miss : ∀ rs rd rt rg, redirOf s.host = some (rs, rd, rt, rg) →
-      ¬ (rs = core.num.U32.from_be_bytes sa ∧ rd = core.num.U32.from_be_bytes da ∧ rt = rq.tos))
     (limit : Host.payload_max4 (ipMem R MB) s.host (core.num.U32.from_be_bytes da) = ok most)
     (fits : rq.payload.val ≤ most.val)
     (now : U64) (out : Slice U8) (outSize : out.length = 20 + rq.payload.val) :
@@ -268,13 +273,16 @@ theorem ipNative_static_route4_wrap_replay
            after.paths = redirectEvictedPaths q.paths rs rd rt ∧
            after.paths.route (redirectPathKey rs rd rt) = none ∧
            StaticRouteSendReplayEvict cfg q rs rd rt rg ev after))) := by
-  obtain ⟨longest, _, _⟩ := ipNative_static_route4_firstHop inv table lookup remote miss
+  obtain ⟨longest, _⟩ := ipNative_next_hop4_at_exact_static_lookup inv table lookup
   obtain ⟨s', out', dg, wrapped, length, payload, clock, _, replay⟩ :=
     ipNative_route4_wrap_replay inv aged source destination ttl sourceOk sourceDefined
       destinationDefined destinationNotLoopback ready table lookup limit fits now out outSize
   refine ⟨s', out', dg, wrapped, length, payload, clock, ?_, replay⟩
-  simpa only [sendOf, RfcFormIpReading.ipSendOf, destination, RfcFormIpReading.ipAddrOf,
-    IpLayerSend.ipWire_eq_wire, u32_from_be_bytes_wire, aged] using longest
+  have dstEq : addr4 (sendOf rq (wire (out.val.drop 20))).destination = (core.num.U32.from_be_bytes da).bv := by
+    simp only [RfcFormIpReading.ipSendOf, destination, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire]
+    rw [← u32_from_be_bytes_wire da, addr4_natBytes]
+  rw [dstEq, aged]
+  exact longest
 
 #print axioms ipNative_route4_wrap_replay_of_choice
 #print axioms ipNative_route4_wrap_replay

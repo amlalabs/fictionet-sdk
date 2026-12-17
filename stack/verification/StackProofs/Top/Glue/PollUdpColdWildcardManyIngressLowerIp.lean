@@ -90,7 +90,7 @@ theorem ipPacketCrossed_of_run
   unfold deliver_ip_packet at run
   obtain ⟨⟨_, _⟩, native, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (arrived.symm.trans native))
-  rcases handled with ⟨es, related, at', onTime, hold, refuse⟩ | ⟨rfl, _, _, es, related, at', onTime⟩
+  rcases handled with ⟨es, related, at', onTime, hold, refuse⟩ | ⟨rfl, _, es, _, related, at', onTime⟩
   · cases answer with
     | Done =>
       obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
