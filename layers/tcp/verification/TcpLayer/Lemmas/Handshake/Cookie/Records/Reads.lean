@@ -31,7 +31,7 @@ meets those, though not `RowReads` as a whole (`seated_not_rowReads_of_owed`:
 its owed ACK has no owed reply on the log, and no retransmission timer is
 armed for its <SYN,ACK>); the final row meets every clause.
 
-Native check (probe/opus-pl-p5e3, `cookie_seat_fact.rs`, 210,698 seated
+Native check (`cookie_seat_fact.rs`, 210,698 seated
 confirmations): no keep-alive counted, no ECN-Echo owed, the challenge window
 at or below the clock with count 0, no probe seen, SMSS positive and at most
 cwnd, the probe clock off on every final row with a zero window (52,803).

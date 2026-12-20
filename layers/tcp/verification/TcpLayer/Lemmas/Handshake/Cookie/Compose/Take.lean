@@ -19,7 +19,7 @@ final row `c'` written back and its report flag noted
 (`take_general_with_mtu_seated_spec`; a confirmation carries no SYN, so the
 row step reads no MTU).
 
-Native check (`cookie_seat_fact.rs`, probe/opus-pl-p5e1/e2, server 3): in
+Native check (`cookie_seat_fact.rs`): in
 every seated confirmation (281,037 to 351,255 per run) the take answers
 `Row(at_)`, queues no reply, and the row ends ESTABLISHED.
 -/

@@ -40,7 +40,7 @@ and record by the frame. The clauses the step changes:
   events close no hand-off, and record `nm`'s reading of every prefix of the
   old log is the listener's (`recordAt_opened_pre`).
 
-Native check (probe/opus-pl-p5e2, `cookie_seat_fact.rs`, server 3, release,
+Native check (`cookie_seat_fact.rs`, release,
 `P5_RUNS=500000`): 351,255 seated confirmations; in each the take named a
 LISTEN row, the row count and host generation are kept, the seated row keeps
 the listener's generation, is not from TIME-WAIT (and its reopen state is the

@@ -57,7 +57,7 @@ Taken as named hypotheses, as the parts give them: the final row's
 (`karn`), which reads the record's pending RTT obligation
 (`seated_final_karnUnsampled` gives it from `npo`).
 
-Native check (probe/opus-pl-p5e3, `cookie_seat_fact.rs`, 210,698 seated
+Native check (`cookie_seat_fact.rs`, 210,698 seated
 confirmations): on every final row no hand-off, no retransmission counted,
 the timer-resent end 0, `recover` = ISS, no recovery, no duplicate ACK, Karn
 off, no Limited Transmit credit or octets, the IW bit set, `last_send` 0, the

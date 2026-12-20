@@ -226,9 +226,10 @@ reading the code, not checked by Lean.
 (`layers/*/verification/Layer*Acceptance*.lean`). Each check applies a
 theorem to a concrete case, and shows that a deliberately broken version
 of the code would make it false. For IP, UDP and the link layer, the
-files check the top theorem above. For TCP they check `tcp_meets_rfc`
-(`layers/tcp/verification/TcpLayer/Top/CallForm/TcpMeetsRfc.lean`), not
-`tcp_meets_rfc_discharged`.
+files check the top theorem above. For TCP,
+`LayerTcpAcceptanceStrict.lean` checks `tcp_meets_rfc_discharged`, and the
+other files check theorems it is built from, such as `tcp_meets_rfc`
+(`layers/tcp/verification/TcpLayer/Top/CallForm/TcpMeetsRfc.lean`).
 
 No proof is left unfinished: the build refuses `sorry`, `axiom`
 declarations and `native_decide`. Each library's release theorems are

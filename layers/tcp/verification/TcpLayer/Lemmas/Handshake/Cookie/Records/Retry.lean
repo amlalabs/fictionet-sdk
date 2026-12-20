@@ -16,7 +16,7 @@ cleared table, and meets `RowPathRetry` against any log
 (`RowPathRetry.of_cleared`), in particular the record's new last log
 `openInc ..`.
 
-Native check (probe/opus-pl-p5e3, `cookie_seat_fact.rs`, 300,000 runs,
+Native check (`cookie_seat_fact.rs`, 300,000 runs,
 210,698 seated confirmations): on every final row the table holds no group,
 no retry end, no pending mark and no FIN packet, and SND.UNA = SND.NXT =
 SND.MAX.

@@ -21,7 +21,7 @@ rebuilt <SYN,ACK> `s`, the <ACK> `y` and its reaction entries `es`
   (`synRecv_go_tail_rows`) and no first segment is owed
   (`FirstOwed.of_none_out`).
 
-Native check (probe/opus-pl-p5e3, `cookie_seat_fact.rs`, 210,698 seated
+Native check (`cookie_seat_fact.rs`, 210,698 seated
 confirmations): no SACK run on any final row, SND.UNA = SND.MAX, SACK and
 Timestamps off.
 -/

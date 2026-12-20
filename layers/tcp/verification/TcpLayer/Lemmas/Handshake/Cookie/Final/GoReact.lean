@@ -46,7 +46,7 @@ congestion state) and a window cut (`eceCut c sg`). On the seated row:
 once-sent segment the ACK acknowledges, read on the log with the rebuilt
 <SYN,ACK>, which owes none (deviation 5).
 
-Native check (probe/opus-pl-p5e1, `cookie_seat_fact.rs`, 300,000 runs):
+Native check (`cookie_seat_fact.rs`, 300,000 runs):
 210,698 seated confirmations; no RTT estimate; ECN off and no reduction;
 every <ACK> with URG (70,058) queues the urgent report with the remaining
 count SEG.UP (= `uOff - consumed`, nothing consumed, SEG.SEQ = RCV.NXT), none

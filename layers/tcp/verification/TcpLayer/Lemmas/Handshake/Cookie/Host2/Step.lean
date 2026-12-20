@@ -36,7 +36,7 @@ b`). The model is the listen-accept host lemma
 are `seatedLogs` (the listen-accept step's: records the log does not name
 read as empty).
 
-Native check (probe/opus-pl-p5b2, `cookie_seat_fact.rs`, server 3): 210,698
+Native check (`cookie_seat_fact.rs`): 210,698
 seated confirmations; in each the call queues no reply in the owed ring,
 leaves the host's advice and deferred flags and the other row as they were,
 keeps the listener's generation, and the only new report is the urgent one,

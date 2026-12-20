@@ -22,7 +22,7 @@ go step's: the urgent report's justification (`urgent`) and the congestion
 record's (`record`); the record is the first, so it charges no growth and no
 repair (no congestion record before it).
 
-Native check (probe/opus-pl-p5b2, `cookie_seat_fact.rs`): 210,698 seated
+Native check (`cookie_seat_fact.rs`): 210,698 seated
 confirmations; every one with URG (70,058) queues the urgent report and none
 without; the congestion record is within the initial window with SMSS the
 send MSS; no RTT sample.
