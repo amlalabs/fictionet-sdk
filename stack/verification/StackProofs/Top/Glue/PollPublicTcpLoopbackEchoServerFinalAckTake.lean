@@ -225,7 +225,8 @@ theorem loopback_echo_server_predict_final_ack_with_readback
   have advStamps : adv.incarnation.agreed.stamps = .Off := by rw [advAgreed]; exact sf.stampsOff
   have advResend : adv.incarnation.resend = .No :=
     (TcpEffect.advance_una_inner_hot_resend bRef bMut eRef eMut advInner sf.coldHot
-      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [sf.congNone]; decide)).trans sf.resend
+      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [sf.congNone]; decide)).elim
+      (·.trans sf.resend) id
   have advKeep : adv.incarnation.keep_alive_owed = .No := advKeepOwed.trans sf.keepAliveOwed
   have advAck : adv.incarnation.ack_owed = false := advAckOwed.trans sf.ackOwed
   have advNextEq : adv.incarnation.send.next = endSeq := by

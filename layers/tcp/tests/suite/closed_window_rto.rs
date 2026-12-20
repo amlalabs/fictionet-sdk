@@ -12,10 +12,15 @@ use crate::common;
 
 use common::*;
 use fictionet_layer_tcp::{FAR, State, Syns, lift_seq, wire};
-use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 /// B's ACK to A acknowledging `ack` with `window`, at B's SND.NXT `seq`.
 fn b_ack(a: &mut Host, seq: u64, ack: u64, window: u16, now: u64) {
+    b_ack_on(&B_TO_A, a, seq, ack, window, now);
+}
+
+/// `b_ack` on `net`.
+fn b_ack_on(net: &Network, a: &mut Host, seq: u64, ack: u64, window: u16, now: u64) {
     let r = a.rows[0].incarnation;
     let mut options = Summary::absent();
     options.sack_len = 0;
@@ -29,10 +34,10 @@ fn b_ack(a: &mut Host, seq: u64, ack: u64, window: u16, now: u64) {
         urgent: 0,
         options,
     };
-    let n = segment::header_len(&B_TO_A, &out, 0, 0).expect("header");
+    let n = segment::header_len(net, &out, 0, 0).expect("header");
     let mut buf = vec![0u8; n];
-    assert!(segment::write(&B_TO_A, &out, &[], n, &mut buf));
-    let _ = a.take(&B_TO_A, &buf, Syns::Taken, now);
+    assert!(segment::write(net, &out, &[], n, &mut buf));
+    let _ = a.take(net, &buf, Syns::Taken, now);
 }
 
 /// Runs A's timers until its retransmission timer expires. Returns the
@@ -140,4 +145,66 @@ fn probe_expiry_keeps_cwnd_and_owes_no_cwr() {
     assert_eq!(r2.send.max - r2.send.una, 1, "only the probe octet");
     assert!(r2.congestion.cwnd > r2.congestion.mss, "no cut for a probe");
     assert!(!r2.ecn.cwr_owed, "no CWR owed for a probe");
+}
+
+/// Once every octet sent is acknowledged, nothing is outstanding and the
+/// retransmit timer is off (RFC 6298 section 5.2), so no resend is due. A
+/// sends one octet and its FIN, B closes its window without acknowledging
+/// them, and B's ACK of the FIN arrives when A's retransmit timer expires:
+/// the timer selects a resend, the ACK leaves nothing outstanding, and A
+/// rests in FIN-WAIT-2 with no resend pending.
+#[test]
+fn an_ack_of_everything_sent_leaves_no_resend() {
+    const A6: u128 = 0x2001_0db8 << 96 | 1;
+    const B6: u128 = 0x2001_0db8 << 96 | 2;
+    let families = [
+        (A_TO_B, B_TO_A),
+        (
+            Network::V6 {
+                source: A6,
+                destination: B6,
+            },
+            Network::V6 {
+                source: B6,
+                destination: A6,
+            },
+        ),
+    ];
+    for ((a_to_b, b_to_a), reopen) in families.into_iter().flat_map(|f| [(f, false), (f, true)]) {
+        let (mut a, b) = pair_on(Opts::PLAIN, 617, a_to_b, b_to_a);
+        let bseq = b.rows[0].incarnation.send.next;
+        drop(b);
+        let una = a.rows[0].incarnation.send.una;
+        assert_eq!(row_send(&mut a, 0, &[7]).unwrap(), 1);
+        a.rows[0].close().unwrap();
+        let sent = drain(&mut a, 10);
+        assert!(
+            sent.iter().any(|s| flags_of(s) & F_FIN != 0),
+            "the FIN is sent"
+        );
+        b_ack_on(&b_to_a, &mut a, bseq, una, 0, 20);
+        assert_eq!(a.rows[0].incarnation.send.window, 0, "the window is closed");
+        let due = a.rows[0].incarnation.timers.retransmit;
+        assert_ne!(due, FAR);
+        // The ACK arrives at the expiry: taking it runs the due timer first,
+        // which selects a resend, and nothing is pulled before the ACK.
+        let max = a.rows[0].incarnation.send.max;
+        b_ack_on(
+            &b_to_a,
+            &mut a,
+            bseq,
+            max,
+            if reopen { 8192 } else { 0 },
+            due,
+        );
+        let r = a.rows[0].incarnation;
+        assert_eq!(r.state, State::FinWait2);
+        assert_eq!((r.send.una, r.send.next), (r.send.max, r.send.max));
+        assert!(
+            matches!(r.resend, fictionet_layer_tcp::conn::Resend::No),
+            "{a_to_b:?}, window reopened {reopen}: resend {:?}",
+            r.resend
+        );
+        assert!(drain(&mut a, due).is_empty());
+    }
 }

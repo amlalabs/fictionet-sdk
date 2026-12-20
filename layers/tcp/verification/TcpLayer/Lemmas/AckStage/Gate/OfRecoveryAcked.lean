@@ -514,7 +514,8 @@ theorem clear_limited_zero (x d : conn.Conn B E) (hl : LimitedMask x)
 and the round's credit, budget, count, partial-ACK flag and timing. -/
 structure GateFields (x d : conn.Conn B E) : Prop where
   send : d.send = x.send
-  resend : d.incarnation.resend = x.incarnation.resend
+  /-- Kept, or cleared once everything sent is acknowledged. -/
+  resend : d.incarnation.resend = x.incarnation.resend ∨ d.incarnation.resend = .No
   mask : d.cold_mask = x.cold_mask
   congestion : d.congestion = x.congestion
   credit : d.send_cold.limited_credit = x.send_cold.limited_credit
@@ -524,13 +525,14 @@ structure GateFields (x d : conn.Conn B E) : Prop where
   timing : RoundTiming x d
 
 theorem Keeps.fields {x d : conn.Conn B E} (h : Keeps x d) : GateFields x d :=
-  { send := h.send, resend := h.resend, mask := h.mask, congestion := h.cong,
+  { send := h.send, resend := .inl h.resend, mask := h.mask, congestion := h.cong,
     credit := by rw [h.cold], budget := by rw [h.cold],
     sent := by rw [h.cold], partial_ack := by rw [h.cold], timing := h.roundTiming }
 
 theorem GateFields.trans {x y z : conn.Conn B E} (h1 : GateFields x y) (h2 : GateFields y z) :
     GateFields x z :=
-  { send := h2.send.trans h1.send, resend := h2.resend.trans h1.resend,
+  { send := h2.send.trans h1.send,
+    resend := h2.resend.elim (fun e => h1.resend.imp e.trans e.trans) .inr,
     mask := h2.mask.trans h1.mask, congestion := h2.congestion.trans h1.congestion,
     credit := h2.credit.trans h1.credit, budget := h2.budget.trans h1.budget,
     sent := h2.sent.trans h1.sent, partial_ack := h2.partial_ack.trans h1.partial_ack,

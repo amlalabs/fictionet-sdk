@@ -83,12 +83,12 @@ private theorem advance_ack_keeps_no_resend (before after : LoopbackTcpRow) (ack
     | open_ack _ _ sample _ _ =>
         exact (sample_from_ack_keeps bRef bMut eRef eMut _ _ _ _ sample).resend.trans resend
   match TcpEffect.advance_una_inner_to_run bRef bMut eRef eMut step with
-  | .all_acked (edge_step := edge) (cong_step := cc) (timer_step := timer) .. =>
-      have noRetry := afterCc (afterEdge edge).1 (afterEdge edge).2 cc
+  | .all_acked (timer_step := timer) .. =>
+      -- An ACK of everything sent clears the resend owed.
       cases timer with
       | disarm _ set | hold_rearm _ _ _ _ set =>
-          exact (set_retransmit_keeps bRef bMut eRef eMut _ _ _ set).resend.trans noRetry
-      | hold_keep => exact noRetry
+          exact (set_retransmit_keeps bRef bMut eRef eMut _ _ _ set).resend
+      | hold_keep => rfl
   | .in_flight (self3 := armed) (edge_step := edge) (cong_step := cc) (timer_step := timer) (idle_step := idle) .. =>
       have noRetry := afterCc (afterEdge edge).1 (afterEdge edge).2 cc
       have beforeIdle : armed.incarnation.resend = .No := by

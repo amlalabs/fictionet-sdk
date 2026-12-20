@@ -323,6 +323,7 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
     exact h
   obtain ⟨rowGate, -, gZero, gIw⟩ := TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos
     (unaNxt.trans nxtMax) hin2 congestion.1 rowMax (fun _ f _ => absurd f rNotFast)
+    (fun f => absurd f notFast0)
   have lm2 : TcpLayerTopAckStageGate.LimitedMask c2 := fun hc => by
     have e : TcpLayerTopAckStageGate.limBit c2 = TcpLayerTopAckStageGate.limBit r := by
       unfold TcpLayerTopAckStageGate.limBit; rw [go.mask]

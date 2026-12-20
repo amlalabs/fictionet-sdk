@@ -267,6 +267,17 @@ theorem ack_fast_partial (adv : c.send.una.val < c2.send.una.val)
     c.congestion.recovery = .Fast ∧ c2.send.una.val ≤ c.congestion.recover.val :=
   (ack_adv_recovery hR hRows hslot hst hcs hm hrec henv hack adv).2 fast recover
 
+omit hrel hR hNB hDue hcs hack hrun hout x hx es hlog hes in
+/-- In fast recovery the recovery point is below SND.MAX: the row's loss episode
+(`RowMatchesInc.cong_sync`) has `recover + 1 <= SND.MAX`. -/
+theorem fast_recover_below_max (cf : c.congestion.recovery = .Fast) :
+    c.congestion.recover.val + 1 ≤ c.send.max.val := by
+  obtain ⟨-, -, -, -, -, fastIff, inRecovery, episodes, -⟩ :=
+    hm.cong_sync hst.four (fast_established hRows hslot hst hm hrec henv cf)
+  obtain ⟨ep, hep⟩ := Option.isSome_iff_exists.mp
+    ((fastIff.mp cf).elim (fun r => inRecovery r) id)
+  exact (episodes ep hep).2.2.2.1
+
 omit hrel hR hNB hDue hcs hrun hout x hx es hlog hes in
 /-- A non-advancing ACK at SND.UNA = ISS keeps the recovery state: the row is
 FIN-WAIT-1 or CLOSING without text (`syn_una_iss_sync`, `closing_no_text`), SND.MAX <=
@@ -678,7 +689,7 @@ theorem ack_round_advancing (moves : c.send.una.val < c2.send.una.val)
   have span : c.send.max.val - c.send.una.val < 2147483648 := by have := henv.flight_le; omega
   obtain ⟨budget, timing, count, partialPhase⟩ := TcpLayerTopRoundArrive.advancing_ack_round_reason stage
     advancing (by rw [← acked]; exact within) oldFast (go.congestion ▸ fast) sackBound lower upper
-    henv.una_le_max span
+    henv.una_le_max span (fast_recover_below_max hRows hslot hst hm hrec henv oldFast)
   refine ⟨by rw [go.send_cold]; exact budget, ⟨by rw [go.send_cold]; exact timing.last,
     by rw [go.send_cold]; exact timing.until_⟩, ?_, ?_⟩
   · rw [go.send_cold, acked]; exact count

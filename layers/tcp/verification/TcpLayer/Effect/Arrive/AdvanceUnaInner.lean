@@ -71,12 +71,13 @@ def advanceUnaBase (self : conn.Conn B E) (ack : U64) (sendBuf : ring.Ring B) :
               if self.incarnation.send.next < ack then ack else self.incarnation.send.next } },
     send_buffer := sendBuf }
 
-/-- Connection with `probe_since` cleared to `seq.FAR` and
-`largest_flight_segment` zeroed when `ack` reaches `SND.MAX`. -/
+/-- Connection with `probe_since` cleared to `seq.FAR`, `largest_flight_segment`
+zeroed and no resend pending when `ack` reaches `SND.MAX`. -/
 def advanceUnaAllAcked (self2 : conn.Conn B E) : conn.Conn B E :=
   { self2 with
     incarnation :=
       { self2.incarnation with
+        resend := conn.Resend.No,
         retrans := { self2.incarnation.retrans with probe_since := seq.FAR },
         send_cold := { self2.incarnation.send_cold with largest_flight_segment := 0#u64 } } }
 

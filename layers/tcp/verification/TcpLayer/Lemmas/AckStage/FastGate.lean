@@ -117,7 +117,9 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
     (rowMax : row.send.max = before.send.max)
     (advFast : before.send.una.val < ack.val → row.congestion.recovery = .Fast →
       row.congestion.recover = before.congestion.recover →
-      before.congestion.recovery = .Fast ∧ ack.val ≤ before.congestion.recover.val) :
+      before.congestion.recovery = .Fast ∧ ack.val ≤ before.congestion.recover.val)
+    (recoverMax : before.congestion.recovery = .Fast →
+      before.congestion.recover.val + 1 ≤ before.send.max.val) :
     GateRow row ∧
     (row.congestion.recovery = .Fast → row.send_cold.ep_partial = .Seen →
       before.congestion.recovery = .Fast ∧
@@ -232,7 +234,8 @@ theorem AckSackStage.gate {lwE : PoolProofs.Lawful eR eM} {before row : conn.Con
       · subst same
         have aFast : selected.congestion.recovery = .Fast := rowRec.symm.trans rf
         obtain ⟨bFast, notOver⟩ := advFast adv rf (rowRecover.trans aRecover)
-        have fa := faA (pRec.trans bFast) (by rw [pRecover]; exact Nat.not_lt.mpr notOver) aFast
+        have fa := faA (pRec.trans bFast) (by rw [pRecover, pMax]; exact recoverMax bFast)
+          (by rw [pRecover]; exact Nat.not_lt.mpr notOver) aFast
         obtain ⟨fa1, fa2, fa3, fa4⟩ := fa.1
         have beforeFast := old.fast bFast
         refine fast_of_selected rRes rCold rNext rowCong rowMax {

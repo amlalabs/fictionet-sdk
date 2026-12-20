@@ -71,6 +71,10 @@ theorem RK.trans {x y z : conn.Conn B E} (h1 : RK x y) (h2 : RK y z) : RK x z :=
 theorem RK.lostP {x d : conn.Conn B E} (h : RK x d) (hx : LostP x) : LostP d := fun l => by
   rw [h.recovery_kept]; exact hx (by rw [← h.resend_kept]; exact l)
 
+/-- A row with no resend owed owes no `Lost` resend. -/
+theorem LostP.of_no {d : conn.Conn B E} (h : d.incarnation.resend = .No) : LostP d :=
+  fun l => conn.Resend.noConfusion (h.symm.trans l)
+
 theorem Keeps.rk {x d : conn.Conn B E} (h : Keeps x d) : RK x d :=
   { rxt_kept := by rw [h.cold], resend_kept := h.resend, recovery_kept := by rw [h.cong] }
 
@@ -290,37 +294,26 @@ theorem advance_una_inner_retx (x d : conn.Conn B E) (ack : U64) (stamps : Optio
       · obtain ⟨a1, a2⟩ := recovery_ack_retx iR iM eR eM _ x1 _ ack hx1
         exact ⟨a1.trans k2.rxt_kept, fun _ => a2⟩
   obtain ⟨s1rxt, s1lost⟩ := s1
-  have tail : RK x1 d := by
+  -- An ACK of everything sent clears the resend owed (RFC 6298 5.2); otherwise it is kept.
+  have tail : d.send_cold.rxt = x1.send_cold.rxt ∧ (LostP x1 → LostP d) := by
     split at h
     · split at h
       · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
         rw [← ok_inj h]
         have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-        exact {
-          rxt_kept := kept.rxt_kept
-          resend_kept := kept.resend_kept
-          recovery_kept := kept.recovery_kept
-        }
+        exact ⟨kept.rxt_kept, fun _ => LostP.of_no kept.resend_kept⟩
       · split at h
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
             rw [← ok_inj h]
             have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-            exact {
-              rxt_kept := kept.rxt_kept
-              resend_kept := kept.resend_kept
-              recovery_kept := kept.recovery_kept
-            }
-          · rw [← ok_inj h]; exact { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }
+            exact ⟨kept.rxt_kept, fun _ => LostP.of_no kept.resend_kept⟩
+          · rw [← ok_inj h]; exact ⟨rfl, fun _ => LostP.of_no rfl⟩
         · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
           rw [← ok_inj h]
           have kept := Keeps.rk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-          exact {
-            rxt_kept := kept.rxt_kept
-            resend_kept := kept.resend_kept
-            recovery_kept := kept.recovery_kept
-          }
+          exact ⟨kept.rxt_kept, fun _ => LostP.of_no kept.resend_kept⟩
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
       have k2 : RK x1 x2 := by
@@ -334,8 +327,8 @@ theorem advance_una_inner_retx (x d : conn.Conn B E) (ack : U64) (stamps : Optio
                recovery_kept := kept.recovery_kept
              })
       obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h <;> (rw [← ok_inj h]; exact k2.trans { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl })
-  exact ⟨tail.rxt_kept.trans (s1rxt.trans ky.rxt_kept), fun hx => tail.lostP (s1lost (ky.lostP hx))⟩
+      split at h <;> (rw [← ok_inj h]; exact ⟨k2.rxt_kept, fun hx l => k2.lostP hx l⟩)
+  exact ⟨tail.1.trans (s1rxt.trans ky.rxt_kept), fun hx => tail.2 (s1lost (ky.lostP hx))⟩
 
 /-- `duplicate`, a duplicate ACK: `HighRxt` kept unless the row was not in fast recovery (a new
 fast retransmit writes it), and a `Lost` resend still only in fast recovery. -/

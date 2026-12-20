@@ -290,7 +290,7 @@ private theorem client_fin_advance_readback (row out : LoopbackTcpRow) (seg : ar
   exact ⟨state, una, sendNext, max, kept, wl2, fin, iss, recv, rings.1, sendRing, agreed, ends, txSum, txMax, coldTxFalse,
     now, idle.trans before.idle, last, reports, reset.trans before.reset, owner.trans before.owned, gen,
     positive, ackOwed.trans before.ackOwed, ackClock, persistClock, twClock, idleClock,
-    keepAlive.trans before.keepAlive, resend.trans before.resend, warm, retry,
+    keepAlive.trans before.keepAlive, resend.elim (·.trans before.resend) id, warm, retry,
     { iss, flight := sameFlight, sackedEmpty, congestion, rttConfig, rtt, retransmitTimer := disarm rfl before.noHold
       rto := fun positive => loopback_rto_positive_of_ack_observation (observed past) positive
       early := rings.2, noFar := far, ecn, settings, cold }⟩

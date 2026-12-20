@@ -120,7 +120,8 @@ theorem advancing_ack_round_reason {B E : Type}
     (fast : before.congestion.recovery = .Fast) (remainsFast : row.congestion.recovery = .Fast)
     (len : sack_len.val ≤ 4) (unaLower : 4294967296 ≤ before.send.una.val)
     (unaLimit : before.send.una.val < seq.LIMIT.val) (unaMax : before.send.una.val ≤ before.send.max.val)
-    (span : before.send.max.val - before.send.una.val < 2147483648) :
+    (span : before.send.max.val - before.send.una.val < 2147483648)
+    (recoverMax : before.congestion.recover.val + 1 ≤ before.send.max.val) :
     row.send_cold.ep_seg_budget = before.send_cold.ep_seg_budget ∧
     TcpLayerTopAckStageGate.RoundTiming before row ∧
     (row.send_cold.ep_seg_sent = before.send_cold.ep_seg_sent ∨
@@ -162,7 +163,8 @@ theorem advancing_ack_round_reason {B E : Type}
     exact Nat.not_lt.mpr within
   obtain ⟨ackedFacts, feedback⟩ :=
     (TcpLayerTopAckStageGate.advance_una_inner_gate iR iM eR eM prepared acked ack _ _ run).2.2.1
-      preparedFast preparedWithin ackedFast
+      preparedFast (by rw [frame.recover_kept, facts.prepared_max]; exact recoverMax) preparedWithin
+      ackedFast
   have oldTiming : TcpLayerTopAckStageGate.RoundTiming before prepared :=
     ⟨by rw [preparedCold], by rw [preparedCold]⟩
   have finalTiming : TcpLayerTopAckStageGate.RoundTiming acked row :=

@@ -309,7 +309,8 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
   have advStamps : adv.incarnation.agreed.stamps = .Off := by rw [advAgreed]; exact cf.stampsOff
   have advResend : adv.incarnation.resend = .No :=
     (TcpEffect.advance_una_inner_hot_resend bRef bMut eRef eMut advInner cf.coldHot
-      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [cf.congNone]; decide)).trans cf.resend
+      (by change pre.incarnation.congestion.recovery ≠ .Fast; rw [cf.congNone]; decide)).elim
+      (·.trans cf.resend) id
   have advKeep : adv.incarnation.keep_alive_owed = .No := advKeepOwed.trans cf.keepAliveOwed
   have advAck : adv.incarnation.ack_owed = false := advAckOwed.trans cf.ackOwed
   have advNextEq : adv.incarnation.send.next = endSeq := by

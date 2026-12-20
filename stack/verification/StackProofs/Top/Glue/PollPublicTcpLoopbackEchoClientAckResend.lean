@@ -78,13 +78,14 @@ private theorem congestion_hot_resend {row entered after : conn.Conn B E}
     change sampledRow.incarnation.resend = entered.incarnation.resend
     exact sample_from_ack_resend iR iM eR eM sample
 
-/-- The hot advancing ACK leaves `incarnation.resend` as it was. -/
+/-- The hot advancing ACK leaves `incarnation.resend` as it was, or clears it when everything
+sent is acknowledged. -/
 theorem advance_una_inner_hot_resend {row after : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)}
     (run : arrive.Conn.advance_una_inner iR iM eR eM row ack stamps false = ok after)
     (mask : row.incarnation.cold_mask &&& (conn.COLD_RX ||| conn.COLD_LIMITED) = 0#u8)
     (nonFast : row.incarnation.congestion.recovery ≠ .Fast) :
-    after.incarnation.resend = row.incarnation.resend := by
+    after.incarnation.resend = row.incarnation.resend ∨ after.incarnation.resend = .No := by
   have entry {entered : conn.Conn B E} {issNext : U64} {buf : ring.Ring B}
       {flightResult : Bool × flight.Flight E}
       (edge : AdvanceUnaHandshake iR iM eR eM (advanceUnaFlight row flightResult) issNext ack buf
@@ -102,21 +103,19 @@ theorem advance_una_inner_hot_resend {row after : conn.Conn B E} {ack : U64}
     exact congrArg UScalar.val mask
   have native := (advance_una_inner_effect iR iM eR eM row ack stamps false after).mp run
   cases native with
-  | all_acked _ _ _ _ _ _ edge cong _ timer =>
-    obtain ⟨r1, m1, f1⟩ := entry edge
-    have r2 := congestion_hot_resend iR iM eR eM cong m1 f1
+  | all_acked _ _ _ _ _ _ _ _ _ timer =>
     cases timer with
     | disarm _ set | hold_rearm _ _ _ _ set =>
-      exact (set_retransmit_resend iR iM eR eM set).trans (r2.trans r1)
-    | hold_keep => exact r2.trans r1
+      exact Or.inr (set_retransmit_resend iR iM eR eM set)
+    | hold_keep => exact Or.inr rfl
   | in_flight _ _ _ _ _ _ edge cong _ _ timer idle =>
     obtain ⟨r1, m1, f1⟩ := entry edge
     have r2 := congestion_hot_resend iR iM eR eM cong m1 f1
     cases timer with
     | rearm _ set =>
       have r3 := set_retransmit_resend iR iM eR eM set
-      cases idle <;> exact r3.trans (r2.trans r1)
-    | hold_keep => cases idle <;> exact r2.trans r1
+      cases idle <;> exact Or.inl (r3.trans (r2.trans r1))
+    | hold_keep => cases idle <;> exact Or.inl (r2.trans r1)
 
 #print axioms advance_una_inner_hot_resend
 

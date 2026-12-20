@@ -1860,6 +1860,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         if ack >= self.incarnation.send.max {
             self.incarnation.send_cold.largest_flight_segment = 0;
+            // Nothing is outstanding: the retransmit timer is off (RFC 6298
+            // section 5.2), and no resend is due.
+            self.incarnation.resend = Resend::No;
             self.incarnation.retrans.probe_since = FAR;
             if ((self.incarnation.cold_mask & COLD_RX) == 0) || !self.incarnation.ecn.timer_hold {
                 self.set_retransmit(FAR);

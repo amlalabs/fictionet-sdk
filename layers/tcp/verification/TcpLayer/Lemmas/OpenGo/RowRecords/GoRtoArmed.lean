@@ -622,7 +622,7 @@ theorem ack_fastGate (segment : SegRel sg arv.segment)
     exact ⟨f, by rw [← una2']; exact le⟩
   obtain ⟨rowGate, gSeen, gCredit, gInitial⟩ :=
     TcpLayerTopAckStageFastGate.AckSackStage.gate _ _ _ _ stage oldRow unaPos henv.una_le_max hi
-      henv.cong.1 rowMax advFast
+      henv.cong.1 rowMax advFast (fast_recover_below_max hRows hslot hst hm hrec henv)
   have advances (adv : c.send.una.val < c2.send.una.val) : c.send.una.val < ack.val := by
     by_contra hn
     rw [una2, ite_eq_right hn] at adv

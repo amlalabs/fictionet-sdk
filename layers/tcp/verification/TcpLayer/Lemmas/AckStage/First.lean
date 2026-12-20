@@ -80,6 +80,10 @@ def FirstA (x d : conn.Conn B E) : Prop :=
       (x.incarnation.resend = .First ∨ d.send_cold.rxt.val ≤ d.send.una.val)) ∨
     (x.congestion.recovery ≠ .Fast ∧ x.incarnation.resend = .First)
 
+/-- A row with no resend owed owes no first resend. -/
+theorem FirstA.of_no {x d : conn.Conn B E} (h : d.incarnation.resend = .No) : FirstA x d :=
+  fun f => conn.Resend.noConfusion (h.symm.trans f)
+
 theorem FirstA.pre {x y d : conn.Conn B E} (k : RK x y) (h : FirstA y d) : FirstA x d := by
   intro hf
   rcases h hf with ⟨f, e⟩ | ⟨nf, e⟩
@@ -335,46 +339,26 @@ theorem advance_una_inner_first (x d : conn.Conn B E) (ack : U64) (stamps : Opti
       · intro hf
         obtain ⟨f1, e⟩ := recovery_ack_first iR iM eR eM _ x1 _ ack hx1 hf
         exact Or.inl ⟨f1, e.imp (fun e' => by rw [← k2.resend_kept]; exact e') id⟩
-  have tail : FK x1 d := by
+  -- An ACK of everything sent clears the resend owed (RFC 6298 5.2); otherwise it is kept.
+  have tail : ∀ z : conn.Conn B E, FirstA z x1 → FirstA z d := by
     split at h
     · split at h
       · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
         rw [← ok_inj h]
         have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-        exact {
-          recovery := {
-            rxt_kept := kept.recovery.rxt_kept
-            resend_kept := kept.recovery.resend_kept
-            recovery_kept := kept.recovery.recovery_kept
-          }
-          una_kept := kept.una_kept
-        }
+        exact fun _ _ => FirstA.of_no kept.recovery.resend_kept
       · split at h
         · obtain ⟨_, _, h⟩ := bind_ok_inv h
           split at h
           · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
             rw [← ok_inj h]
             have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-            exact {
-              recovery := {
-                rxt_kept := kept.recovery.rxt_kept
-                resend_kept := kept.recovery.resend_kept
-                recovery_kept := kept.recovery.recovery_kept
-              }
-              una_kept := kept.una_kept
-            }
-          · rw [← ok_inj h]; exact { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl }
+            exact fun _ _ => FirstA.of_no kept.recovery.resend_kept
+          · rw [← ok_inj h]; exact fun _ _ => FirstA.of_no rfl
         · obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
           rw [← ok_inj h]
           have kept := Keeps.fk (set_retransmit_keeps iR iM eR eM _ x2 _ hx2)
-          exact {
-            recovery := {
-              rxt_kept := kept.recovery.rxt_kept
-              resend_kept := kept.recovery.resend_kept
-              recovery_kept := kept.recovery.recovery_kept
-            }
-            una_kept := kept.una_kept
-          }
+          exact fun _ _ => FirstA.of_no kept.recovery.resend_kept
     · obtain ⟨_, _, h⟩ := bind_ok_inv h
       obtain ⟨x2, hx2, h⟩ := bind_ok_inv h
       have k2 : FK x1 x2 := by
@@ -391,8 +375,8 @@ theorem advance_una_inner_first (x d : conn.Conn B E) (ack : U64) (stamps : Opti
                una_kept := kept.una_kept
              })
       obtain ⟨_, _, h⟩ := bind_ok_inv h
-      split at h <;> (rw [← ok_inj h]; exact k2.trans { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl })
-  exact (s1.pre ky).post tail
+      split at h <;> (rw [← ok_inj h]; exact fun _ s => s.post (k2.trans { recovery := { rxt_kept := rfl, resend_kept := rfl, recovery_kept := rfl }, una_kept := rfl }))
+  exact tail x (s1.pre ky)
 
 /-- `duplicate`, a duplicate ACK: a first resend owed after it was owed before, or the row
 entered fast recovery from outside it; and outside fast recovery after it, `HighRxt` is kept. -/

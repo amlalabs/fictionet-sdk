@@ -613,6 +613,7 @@ def arrive.Conn.advance_una_inner
                 {
                   self2.incarnation
                     with
+                    resend := conn.Resend.No,
                     retrans :=
                       { self2.incarnation.retrans with probe_since := seq.FAR },
                     send_cold :=
@@ -638,6 +639,7 @@ def arrive.Conn.advance_una_inner
                   {
                     self2.incarnation
                       with
+                      resend := conn.Resend.No,
                       retrans :=
                         { self2.incarnation.retrans with probe_since := seq.FAR
                         },
@@ -665,6 +667,7 @@ def arrive.Conn.advance_una_inner
                     {
                       self2.incarnation
                         with
+                        resend := conn.Resend.No,
                         retrans :=
                           {
                             self2.incarnation.retrans
@@ -689,6 +692,7 @@ def arrive.Conn.advance_una_inner
                   {
                     self2.incarnation
                       with
+                      resend := conn.Resend.No,
                       retrans :=
                         { self2.incarnation.retrans with probe_since := seq.FAR
                         },
@@ -713,6 +717,7 @@ def arrive.Conn.advance_una_inner
                   {
                     self2.incarnation
                       with
+                      resend := conn.Resend.No,
                       retrans :=
                         { self2.incarnation.retrans with probe_since := seq.FAR
                         },

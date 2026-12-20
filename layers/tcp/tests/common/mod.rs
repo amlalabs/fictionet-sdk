@@ -257,23 +257,35 @@ pub fn drain(h: &mut Host, now: u64) -> Vec<Vec<u8>> {
 /// Moves segments both ways until neither host owes one; SYNs lose
 /// SACK-permitted when `sack` is off.
 pub fn settle_with(a: &mut Host, b: &mut Host, now: u64, sack: bool) {
+    settle_on(a, b, now, sack, &A_TO_B, &B_TO_A);
+}
+
+/// `settle_with` with A's segments on `a_to_b` and B's on `b_to_a`.
+pub fn settle_on(
+    a: &mut Host,
+    b: &mut Host,
+    now: u64,
+    sack: bool,
+    a_to_b: &Network,
+    b_to_a: &Network,
+) {
     let mut out = vec![0u8; 70000];
     for _ in 0..10_000 {
         let mut moved = false;
         while let Some(w) = pull(a, &mut out, now) {
             let mut s = out[..w.0].to_vec();
             if !sack && flags_of(&s) & F_SYN != 0 {
-                s = strip_sack_permitted(&A_TO_B, &s);
+                s = strip_sack_permitted(a_to_b, &s);
             }
-            let _ = b.take(&A_TO_B, &s, Syns::Taken, now);
+            let _ = b.take(a_to_b, &s, Syns::Taken, now);
             moved = true;
         }
         while let Some(w) = pull(b, &mut out, now) {
             let mut s = out[..w.0].to_vec();
             if !sack && flags_of(&s) & F_SYN != 0 {
-                s = strip_sack_permitted(&B_TO_A, &s);
+                s = strip_sack_permitted(b_to_a, &s);
             }
-            let _ = a.take(&B_TO_A, &s, Syns::Taken, now);
+            let _ = a.take(b_to_a, &s, Syns::Taken, now);
             moved = true;
         }
         if !moved {
@@ -289,6 +301,11 @@ pub fn settle(a: &mut Host, b: &mut Host, now: u64) {
 
 /// A (active) and B (passive) ESTABLISHED with `o`'s options, at time 1.
 pub fn pair(o: Opts, seed: u32) -> (Host, Host) {
+    pair_on(o, seed, A_TO_B, B_TO_A)
+}
+
+/// `pair` with A's segments on `a_to_b` and B's on `b_to_a`.
+pub fn pair_on(o: Opts, seed: u32, a_to_b: Network, b_to_a: Network) -> (Host, Host) {
     let mut a = made(o.bytes, seed);
     let mut b = made(o.bytes, seed.wrapping_mul(7).wrapping_add(900_000));
     b.listen(0, 80, Bound::Any).unwrap();
@@ -298,7 +315,7 @@ pub fn pair(o: Opts, seed: u32) -> (Host, Host) {
         b.rows[0].set_congestion_control(Algorithm::Cubic);
     }
     let ends = Ends {
-        network: A_TO_B,
+        network: a_to_b,
         local_port: 10000,
         remote_port: 80,
     };
@@ -308,7 +325,7 @@ pub fn pair(o: Opts, seed: u32) -> (Host, Host) {
     if o.cubic_a {
         a.rows[0].set_congestion_control(Algorithm::Cubic);
     }
-    settle_with(&mut a, &mut b, 1, o.sack);
+    settle_on(&mut a, &mut b, 1, o.sack, &a_to_b, &b_to_a);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
     assert_eq!(b.rows[0].incarnation.state, State::Established);
     for h in [&a, &b] {
