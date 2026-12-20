@@ -156,13 +156,33 @@ pub const fn emtu_r(mtu: usize) -> usize {
     if mtu > 576 { mtu } else { 576 }
 }
 
+/// The IPv6 packet every link IPv6 runs on reassembles: "A node must be
+/// able to accept a fragmented packet that, after reassembly, is as large
+/// as 1500 octets" (RFC 8200 section 5).
+pub const REASSEMBLED6: usize = 1500;
+
+/// The data octets a slot needs for an IPv6 packet of [`REASSEMBLED6`]
+/// octets after the fixed header, on a link of `mtu`: none when IPv6 does
+/// not run on it (an MTU below 1280, RFC 8200 section 5).
+const fn data6(mtu: usize) -> usize {
+    if mtu < crate::v6::MTU_MIN {
+        0
+    } else {
+        REASSEMBLED6 - crate::v6::HEADER
+    }
+}
+
 /// The [`Limits::data_max`] that reassembles on a link of `mtu`.
 ///
 /// The data octets of a datagram of `EMTU_R` octets with the shortest
-/// header, in whole eight-octet blocks (RFC 791 section 3.2).
+/// header, and of an IPv6 packet of [`REASSEMBLED6`] octets where IPv6
+/// runs, in whole eight-octet blocks (RFC 791 section 3.2).
 #[must_use]
 pub const fn reassembly_data(mtu: usize) -> usize {
-    (emtu_r(mtu) - crate::v4::HEADER).div_ceil(8) * 8
+    let four = emtu_r(mtu) - crate::v4::HEADER;
+    let six = data6(mtu);
+    let data = if six > four { six } else { four };
+    data.div_ceil(8) * 8
 }
 
 /// The most data octets each of `slots` slots of a `bytes`-octet
@@ -191,11 +211,13 @@ pub const fn data_in(bytes: usize, slots: usize) -> usize {
 /// Whether `limits` reassemble on a link of `mtu`.
 ///
 /// At least one slot, and data room for a datagram of `EMTU_R` octets with
-/// the shortest header (RFC 1122 section 3.3.2).
+/// the shortest header (RFC 1122 section 3.3.2) and, where IPv6 runs, for
+/// an IPv6 packet of [`REASSEMBLED6`] octets (RFC 8200 section 5).
 /// [`limits_valid`] refuses limits that do not.
 #[must_use]
 pub const fn reassembles(limits: &Limits, mtu: usize) -> bool {
-    (limits.slots != 0) & (layout(limits).data_max + crate::v4::HEADER >= emtu_r(mtu))
+    let data = layout(limits).data_max;
+    (limits.slots != 0) & (data + crate::v4::HEADER >= emtu_r(mtu)) & (data >= data6(mtu))
 }
 
 /// Whether `limits` suit a link of `mtu`: the one check of the limits

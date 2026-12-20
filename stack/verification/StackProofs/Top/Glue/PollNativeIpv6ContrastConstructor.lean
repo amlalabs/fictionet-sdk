@@ -181,6 +181,7 @@ theorem native_stack_constructor_576
   have limitsValid := IpEffect.limits_valid_of_fields (mtu := 576#usize)
     (by unfold fictionet_layer_ip.LENGTH_MAX; decide) limits1500.halfUsizeCall limits1500.messagesPos limits1500.messagesBound mtuFits
     limits1500.msgBytesHi limits1500.layoutCall limits1500.dataPlusHdrCall limits1500.slotsPos reassemblyFits
+    (by show IpLayerReassembles.data6Of 576 ≤ _; unfold IpLayerReassembles.data6Of; simp)
   obtain ⟨ip, _, ipRun, _, _⟩ :=
     StackDifftest.ip_layer_some_of_limits_valid R0 MB0 576#usize 1500#usize 1480#usize limits
         StackDifftest.standard_message StackDifftest.standard_data limitsRun limitsValid

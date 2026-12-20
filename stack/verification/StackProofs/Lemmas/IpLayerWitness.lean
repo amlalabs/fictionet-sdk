@@ -123,14 +123,21 @@ theorem standard_limits_valid :
     rw [hhdr]; exact usize_add_eq 1480#usize 20#usize 1500#usize rfl
   obtain ⟨e, he, hev⟩ := IpLayerReassembles.emtu_r_val 1500#usize
   have hre : fictionet_layer_ip.memory.reassembles limits 1500#usize = ok true := by
-    rw [IpLayerReassembles.reassembles_of_layout hlay hdp he]
+    obtain ⟨d6, hd6, hd6v⟩ := IpLayerReassembles.data6_val 1500#usize
+    rw [IpLayerReassembles.reassembles_of_layout hlay hdp he hd6]
     congr 1
     have hsl : (limits.slots != 0#usize) = true := by simp only [limits, hS]; decide
     have hge : (1500#usize : Usize) ≥ e := by
       have h1500 : (1500#usize : Usize).val = 1500 := rfl
       rw [h1500] at hev
       scalar_tac
-    simp [hsl, hge]
+    have h6 : layout.data_max ≥ d6 := by
+      have h1500 : (1500#usize : Usize).val = 1500 := rfl
+      rw [h1500] at hd6v
+      have : d6.val = 1460 := by rw [hd6v]; decide
+      have : layout.data_max.val = 1480 := rfl
+      scalar_tac
+    simp [hsl, hge, h6]
   obtain ⟨half, hhalf, hhalfv⟩ := ok_of_spec
     (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
   have hmaxU : core.num.Usize.MAX.val = Usize.max := by
@@ -153,6 +160,9 @@ theorem standard_limits_valid :
       slotsPos := by simp only [limits, hS]; decide
       dataFits := by
         show max (1500#usize : Usize).val 576 ≤ (1500#usize : Usize).val
-        decide }⟩
+        decide
+      data6Fits := by
+        have : layout.data_max.val = 1480 := rfl
+        rw [this]; decide }⟩
 
 end StackDifftest

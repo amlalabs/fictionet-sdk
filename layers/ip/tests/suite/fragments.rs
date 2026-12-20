@@ -371,6 +371,18 @@ fn fragmentation_needed_notice(protocol: u8, destination: u32) -> Vec<u8> {
     notice
 }
 
+/// On a link IPv6 runs on, an MTU of 1280 or more, a packet of 1500
+/// octets is reassembled (RFC 8200 section 5): 1460 data octets after the
+/// fixed header. Below 1280 IPv6 is off and IPv4's floor of 576 holds.
+#[test]
+fn an_ipv6_link_reassembles_1500_octets() {
+    use fictionet_layer_ip::{reassembles, reassembly_data};
+    assert!(reassembly_data(1280) + 40 >= 1500);
+    assert!(!reassembles(&Limits::new(1500, 1264), 1280));
+    assert!(reassembles(&Limits::new(1500, 1464), 1280));
+    assert_eq!(reassembly_data(1000), 984);
+}
+
 /// MMS_R is what IP reassembles: EMTU_R less the shortest header, with
 /// EMTU_R at least 576 and the link MTU (RFC 1122 section 3.3.2). A slot of
 /// `reassembly_data(mtu)` octets reassembles a datagram of the link's MTU,

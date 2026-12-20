@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.memory_REASSEMBLED6
 public import FictionetLayerIp.Groups.memory_emtu_r
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -28,8 +29,12 @@ namespace fictionet_layer_ip
     Visibility: public -/
 def memory.reassembly_data (mtu : Std.Usize) : Result Std.Usize := do
   let i ← memory.emtu_r mtu
-  let i1 ← i - v4.HEADER
-  let i2 ← core.num.Usize.div_ceil i1 8#usize
-  i2 * 8#usize
+  let four ← i - v4.HEADER
+  let six ← memory.data6 mtu
+  let data ← if six > four
+               then ok six
+               else ok four
+  let i1 ← core.num.Usize.div_ceil data 8#usize
+  i1 * 8#usize
 
 end fictionet_layer_ip

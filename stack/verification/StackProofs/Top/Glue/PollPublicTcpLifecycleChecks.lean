@@ -265,7 +265,9 @@ theorem small_arena_1024_ip_layer_none :
     rw [hlay, Std.bind_ok]
     dsimp only [layout]
     rw [hHdr, hAdd, Std.bind_ok, hEmtu, Std.bind_ok, hLimS]
-    rfl
+    obtain ⟨d6, hd6, -⟩ := IpLayerReassembles.data6_val 132#usize
+    rw [hd6, Std.bind_ok]
+    simp
   exact StackDifftest.ip_layer_none_of_limits_invalid 1024#usize 1024#usize 132#usize
     256#usize 112#usize limits small_1024_message small_1024_data hLim hInvalid
 

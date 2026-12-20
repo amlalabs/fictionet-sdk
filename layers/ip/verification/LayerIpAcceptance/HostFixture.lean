@@ -76,7 +76,7 @@ def hostLimits : memory.Limits :=
     routes4 := 4#usize
     routes6 := 4#usize
     slots := 1#usize
-    data_max := 1264#usize
+    data_max := 1464#usize
     messages := 2#usize
     message_bytes := 1280#usize
     path_mtu_entries := (61#usize, 61#usize) }
@@ -89,7 +89,7 @@ def hostArenas :
     routes4 := slOf (List.replicate 4 routes.NO_ROUTE4) (by simp)
     routes6 := slOf (List.replicate 4 routes.NO_ROUTE6) (by simp)
     slots := slOf [reasm.FREE] (by simp)
-    reassembly := slOf (List.replicate 1550 0#u8) (by simp only [List.length_replicate]; decide)
+    reassembly := slOf (List.replicate 1775 0#u8) (by simp only [List.length_replicate]; decide)
     messages := slOf (List.replicate 2 icmp.NO_MESSAGE) (by simp)
     message_bytes := slOf (List.replicate 2560 0#u8) (by simp only [List.length_replicate]; decide)
     path_mtu4 := slOf (List.replicate 61 NO_PMTU4) (by simp)
@@ -274,37 +274,37 @@ theorem ip_starts_net_default :
   have hany_f : hostCfg.any_ip = false := rfl
   let need : memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
-      slots := 1#usize, data_max := 1264#usize, reassembly_bytes := 1550#usize,
+      slots := 1#usize, data_max := 1464#usize, reassembly_bytes := 1775#usize,
       messages := 2#usize, message_bytes := 1280#usize, messages_bytes := 2560#usize,
       path_mtu_entries := (61#usize, 61#usize) }
   have hlay : memory.layout hostLimits = ok need := by
-    have hcap : ¬ (1264#usize > reasm.DATA_MAX) := by rw [IpEffect.reasm_DATA_MAX_eq]; decide
-    have hdiv8 : (1264#usize : Usize) / 8#usize = ok 158#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.div_spec (x := 1264#usize) (y := 8#usize) (by decide))
+    have hcap : ¬ (1464#usize > reasm.DATA_MAX) := by rw [IpEffect.reasm_DATA_MAX_eq]; decide
+    have hdiv8 : (1464#usize : Usize) / 8#usize = ok 183#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.div_spec (x := 1464#usize) (y := 8#usize) (by decide))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    have hmul8 : (158#usize : Usize) * 8#usize = ok 1264#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 158#usize) (y := 8#usize) (by scalar_tac))
+    have hmul8 : (183#usize : Usize) * 8#usize = ok 1464#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 183#usize) (y := 8#usize) (by scalar_tac))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    obtain ⟨sb, hsb, hsbv⟩ := IpLayerReassemble.slot_bytes_spec 1264#usize (by decide)
-    have hsb1550 : sb = 1550#usize := UScalar.eq_of_val_eq (by
+    obtain ⟨sb, hsb, hsbv⟩ := IpLayerReassemble.slot_bytes_spec 1464#usize (by decide)
+    have hsb1775 : sb = 1775#usize := UScalar.eq_of_val_eq (by
       rw [hsbv]; simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8])
-    have hmul0 : (1#usize : Usize) * 1550#usize = ok 1550#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 1#usize) (y := 1550#usize) (by scalar_tac))
+    have hmul0 : (1#usize : Usize) * 1775#usize = ok 1775#usize := by
+      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 1#usize) (y := 1775#usize) (by scalar_tac))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
     have hmulm : (2#usize : Usize) * 1280#usize = ok 2560#usize := by
       obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1280#usize) (by scalar_tac))
       rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    have hcapped : IpEffect.cappedDataMax hostLimits = 1264#usize := by
+    have hcapped : IpEffect.cappedDataMax hostLimits = 1464#usize := by
       unfold IpEffect.cappedDataMax
       dsimp only [hostLimits]
       simp only [hcap, ↓reduceIte]
     rw [IpEffect.layout_effect]
-    exact ⟨{ eighths := 158#usize, slotBytes := 1550#usize },
+    exact ⟨{ eighths := 183#usize, slotBytes := 1775#usize },
       { eighthsCall := by rw [hcapped]; exact hdiv8
         dataMaxCall := hmul8
         slotBytesCall := by
-          show reasm.slot_bytes 1264#usize = ok 1550#usize
-          rw [hsb, hsb1550]
+          show reasm.slot_bytes 1464#usize = ok 1775#usize
+          rw [hsb, hsb1775]
         reassemblyBytesCall := hmul0
         messagesBytesCall := hmulm
         addresses4Eq := rfl
@@ -316,18 +316,18 @@ theorem ip_starts_net_default :
         messageBytesEq := rfl
         pathMtuEntriesEq := rfl }⟩
   have hhdr20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
-  have hadd1284 : (1264#usize : Usize) + 20#usize = ok 1284#usize := by
-    obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.add_spec (x := 1264#usize) (y := 20#usize) (by scalar_tac))
+  have hadd1484 : (1464#usize : Usize) + 20#usize = ok 1484#usize := by
+    obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.add_spec (x := 1464#usize) (y := 20#usize) (by scalar_tac))
     rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-  have hadd1284' : need.data_max + 20#usize = ok 1284#usize := hadd1284
+  have hadd1484' : need.data_max + 20#usize = ok 1484#usize := hadd1484
   have hlv : memory.limits_valid hostLimits hostCfg.mtu = ok true := by
     have hmtuV : hostCfg.mtu.val = 1280 := by unfold hostCfg; rfl
-    have hfits : (IpEffect.buildEmtuR hostCfg.mtu).val ≤ (1284#usize : Usize).val := by
+    have hfits : (IpEffect.buildEmtuR hostCfg.mtu).val ≤ (1484#usize : Usize).val := by
       rw [IpEffect.buildEmtuR_val, hmtuV]; decide
     exact IpEffect.limits_valid_of_fields (by unfold hostCfg LENGTH_MAX; decide) hhalfSz
       (by unfold hostLimits; decide) hmsgLe (by unfold hostLimits hostCfg; decide)
-      (by unfold hostLimits LENGTH_MAX; decide) hlay (by rw [hhdr20]; exact hadd1284') (by unfold hostLimits; decide)
-      hfits
+      (by unfold hostLimits LENGTH_MAX; decide) hlay (by rw [hhdr20]; exact hadd1484') (by unfold hostLimits; decide)
+      hfits (by rw [hmtuV]; show IpLayerReassembles.data6Of 1280 ≤ (1464#usize : Usize).val; decide)
   rw [hlv, bind_ok]
   simp only [↓reduceIte, hany_f, Bool.false_eq_true, host_addrs_valid, bind_ok]
   have hfew6 : ¬ (Slice.len hostAddrs6 > 8#usize) := by

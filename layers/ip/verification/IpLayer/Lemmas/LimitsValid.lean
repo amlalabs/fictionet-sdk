@@ -6,7 +6,8 @@ import IpLayer.Lemmas.Reassembles
 at most `LENGTH_MAX`, between one and half of `usize::MAX` ICMP messages are
 kept, each holds a datagram of the link's MTU and at most `LENGTH_MAX` octets
 (the 16-bit Total Length, RFC 791 3.1), and the limits reassemble a datagram
-of `EMTU_R` octets (RFC 1122 3.3.2). `LimitsOk` names each fact a run that
+of `EMTU_R` octets (RFC 1122 3.3.2) and the data of a 1500-octet IPv6 packet
+where IPv6 runs (RFC 8200 section 5). `LimitsOk` names each fact a run that
 answered `true` read; `limits_valid_true` states the run as it. -/
 
 open Aeneas Aeneas.Std Result
@@ -31,6 +32,7 @@ structure LimitsOk (limits : memory.Limits) (mtu : Usize) (halfUsize : Usize)
   dataPlusHdrCall : layout.data_max + v4.HEADER = ok dataPlusHdr
   slotsPos : limits.slots ≠ 0#usize
   dataFits : max mtu.val 576 ≤ dataPlusHdr.val
+  data6Fits : IpLayerReassembles.data6Of mtu.val ≤ layout.data_max.val
 
 /-- `limits_valid` answers `true` exactly when its checks pass. -/
 theorem limits_valid_true {limits : memory.Limits} {mtu : Usize} :
@@ -57,10 +59,12 @@ theorem limits_valid_true {limits : memory.Limits} {mtu : Usize} :
         · have hb : ((decide (limits.message_bytes < mtu)) || (decide (limits.message_bytes > LENGTH_MAX))) = false := by
             simpa using h3
           simp only [hb, Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨layout, dp, e, hl, hdp, he, hbool⟩ := IpLayerReassembles.reassembles_inv h
+          obtain ⟨layout, dp, e, d6, hl, hdp, he, hd6, hbool⟩ := IpLayerReassembles.reassembles_inv h
           obtain ⟨e', he', hev⟩ := IpLayerReassembles.emtu_r_val mtu
           obtain rfl : e = e' := Result.ok_injective (he.symm.trans he')
-          have hs : (limits.slots != 0#usize) = true ∧ (dp ≥ e) := by
+          obtain ⟨d6', hd6', hd6v⟩ := IpLayerReassembles.data6_val mtu
+          obtain rfl : d6 = d6' := Result.ok_injective (hd6.symm.trans hd6')
+          have hs : ((limits.slots != 0#usize) = true ∧ (dp ≥ e)) ∧ layout.data_max ≥ d6 := by
             simpa using hbool.symm
           refine ⟨halfU, layout, dp, ?_⟩
           obtain ⟨h2a, h2b⟩ := not_or.mp h2
@@ -75,8 +79,9 @@ theorem limits_valid_true {limits : memory.Limits} {mtu : Usize} :
               reassemblesCall := h
               layoutCall := hl
               dataPlusHdrCall := hdp
-              slotsPos := by simpa using hs.1
-              dataFits := by have := hs.2; scalar_tac }
+              slotsPos := by simpa using hs.1.1
+              dataFits := by have := hs.1.2; scalar_tac
+              data6Fits := by have := hs.2; scalar_tac }
   · rintro ⟨halfU, layout, dp, ok⟩
     unfold memory.limits_valid
     have h1 : ¬ (mtu > LENGTH_MAX) := by have := ok.mtuHi; scalar_tac

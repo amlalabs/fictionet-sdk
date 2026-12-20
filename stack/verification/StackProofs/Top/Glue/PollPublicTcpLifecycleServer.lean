@@ -71,7 +71,7 @@ theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.De
           have hLimData : limits.data_max = 112#usize := by
             unfold fictionet_layer_ip.memory.Limits.new at hLim
             rw [← Library.ok_inj hLim]
-          obtain ⟨layout, dp, e, hl, hdp, he, hbool⟩ := IpLayerReassembles.reassembles_inv hReasm
+          obtain ⟨layout, dp, e, _d6, hl, hdp, he, _hd6, hbool⟩ := IpLayerReassembles.reassembles_inv hReasm
           obtain ⟨e', he', hev⟩ := IpLayerReassembles.emtu_r_val mtu1
           obtain rfl : e = e' := Result.ok_injective (he.symm.trans he')
           obtain ⟨w, lrun⟩ := IpEffect.layout_to_run _ layout hl
@@ -97,7 +97,7 @@ theorem small_arena_1024_interface_new_impossible {D : Type} (driver : device.De
             have hsp := UScalar.add_equiv layout.data_max 20#usize
             rw [hdp] at hsp; exact hsp.2.1
           have hGe : e.val ≤ dp.val := by
-            have hAnd := Bool.and_eq_true_iff.mp hbool.symm
+            have hAnd := Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hbool.symm).1
             exact of_decide_eq_true hAnd.2
           omega
 

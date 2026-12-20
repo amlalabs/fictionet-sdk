@@ -177,6 +177,7 @@ structure BuildChecksOk (config : Config) (limits : memory.Limits)
   dataPlusHdrCall : layout.data_max + v4.HEADER = ok w.dataPlusHdr
   slotsPos : limits.slots ≠ 0#usize
   dataFits : buildEmtuR config.mtu ≤ w.dataPlusHdr
+  data6Fits : IpLayerReassembles.data6Of config.mtu.val ≤ layout.data_max.val
   notAnyIp : config.any_ip = false
 
 /-- Pure branching effect relation of `Ip::build`. -/
@@ -239,6 +240,7 @@ inductive IpBuildRun
       (dataPlusHdrCall : layout.data_max + v4.HEADER = ok dataPlusHdr)
       (slotsPos : limits.slots ≠ 0#usize)
       (dataFits : buildEmtuR config.mtu ≤ dataPlusHdr)
+      (data6Fits : IpLayerReassembles.data6Of config.mtu.val ≤ layout.data_max.val)
       (anyIp : config.any_ip = true) :
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 none
   /-- An address is invalid. -/
@@ -639,11 +641,12 @@ theorem ip_build_to_run
           have := lok.dataFits
           show (buildEmtuR config.mtu).val ≤ dataPlusHdr.val
           rw [buildEmtuR_val]; exact this
+        have hdata6Fits := lok.data6Fits
         cases hany : config.any_ip with
         | true =>
           simp only [hany, ↓reduceIte, ok.injEq] at h; subst h
           exact .anyIp hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hhalfU hmsgPos hmsgLe
-            hmbLo hmbHi hlay hdp hslotsPos hdataFits hany
+            hmbLo hmbHi hlay hdp hslotsPos hdataFits hdata6Fits hany
         | false =>
           simp only [hany, Bool.false_eq_true, ↓reduceIte] at h
           let w : BuildChecksWitness := { halfU64, halfUsize, dataPlusHdr }
@@ -665,6 +668,7 @@ theorem ip_build_to_run
             dataPlusHdrCall := hdp
             slotsPos := hslotsPos
             dataFits := hdataFits
+            data6Fits := hdata6Fits
             notAnyIp := hany
           }
           obtain ⟨b1, hvalid, h⟩ := CodecMeaning.bind_eq_ok h
@@ -719,7 +723,8 @@ theorem limits_valid_of_fields {limits : memory.Limits} {mtu : Usize}
     (layoutCall : memory.layout limits = ok layout)
     (dataPlusHdrCall : layout.data_max + v4.HEADER = ok dataPlusHdr)
     (slotsPos : limits.slots ≠ 0#usize)
-    (dataFits : buildEmtuR mtu ≤ dataPlusHdr) :
+    (dataFits : buildEmtuR mtu ≤ dataPlusHdr)
+    (data6Fits : IpLayerReassembles.data6Of mtu.val ≤ layout.data_max.val) :
     memory.limits_valid limits mtu = ok true := by
   have hge : dataPlusHdr ≥ buildEmtuR mtu := dataFits
   have hfits : (buildEmtuR mtu).val ≤ dataPlusHdr.val := dataFits
@@ -727,10 +732,14 @@ theorem limits_valid_of_fields {limits : memory.Limits} {mtu : Usize}
   exact IpLayerLimitsValid.limits_valid_true.mpr ⟨halfUsize, layout, dataPlusHdr,
     { mtuHi, halfUsizeCall, messagesPos, messagesBound, msgBytesLo, msgBytesHi
       reassemblesCall := by
-        rw [IpLayerReassembles.reassembles_of_layout layoutCall dataPlusHdrCall (emtu_r_eq _)]
-        simp [slotsPos, hge]
+        obtain ⟨d6, hd6, hd6v⟩ := IpLayerReassembles.data6_val mtu
+        rw [IpLayerReassembles.reassembles_of_layout layoutCall dataPlusHdrCall (emtu_r_eq _) hd6]
+        have h6 : layout.data_max ≥ d6 := by
+          show d6.val ≤ layout.data_max.val
+          rw [hd6v]; exact data6Fits
+        simp [slotsPos, hge, h6]
       layoutCall, dataPlusHdrCall, slotsPos
-      dataFits := hfits }⟩
+      dataFits := hfits, data6Fits }⟩
 
 /-- The checks `Ip.build` passed include `limits_valid`, the check `Ip.new` makes. -/
 theorem BuildChecksOk.limits_valid {config : Config} {limits : memory.Limits}
@@ -738,7 +747,7 @@ theorem BuildChecksOk.limits_valid {config : Config} {limits : memory.Limits}
     (hc : BuildChecksOk config limits addrs6 layout w) :
     memory.limits_valid limits config.mtu = ok true :=
   limits_valid_of_fields hc.mtuHi hc.halfUsizeCall hc.messagesPos hc.messagesBound
-    hc.msgBytesLo hc.msgBytesHi hc.layoutCall hc.dataPlusHdrCall hc.slotsPos hc.dataFits
+    hc.msgBytesLo hc.msgBytesHi hc.layoutCall hc.dataPlusHdrCall hc.slotsPos hc.dataFits hc.data6Fits
 
 /-- The checks `Ip.build` makes, from `limits_valid` (the check `Ip.new` made)
 and the configuration's own facts: every limit field of `BuildChecksOk`,
@@ -769,6 +778,7 @@ theorem buildChecks_of_limits_valid {config : Config} {limits : memory.Limits}
       dataPlusHdrCall := lok.dataPlusHdrCall
       slotsPos := lok.slotsPos
       dataFits := ?_
+      data6Fits := lok.data6Fits
       notAnyIp }⟩
   have := lok.dataFits
   show (buildEmtuR config.mtu).val ≤ dataPlusHdr.val
@@ -882,7 +892,7 @@ theorem ip_build_of_run
     simp only [h2, h3, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     rw [hbad, Std.bind_ok]
     simp only [Bool.false_eq_true, ↓reduceIte]
-  | @anyIp halfU64 halfU dp layout hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hhalfU hmsgPos hmsgLe hmbLo hmbHi hlay hdp hslotsPos hdataFits hany =>
+  | @anyIp halfU64 halfU dp layout hhalf64 hhop htoPos htoLe hexp4Lo hexp6Lo hmtuLo hmtuHi hhalfU hmsgPos hmsgLe hmbLo hmbHi hlay hdp hslotsPos hdataFits hdata6Fits hany =>
     have h1 : ¬ (config.reassembly_timeout_ms > halfU64) := by
       have : config.reassembly_timeout_ms.val ≤ halfU64.val := htoLe; scalar_tac
     have he4 : ¬ (config.path_mtu_expiry_ms.1 < PATH_MTU_EXPIRY_MS) := by
@@ -900,7 +910,7 @@ theorem ip_build_of_run
     simp only [Std.uncurry_apply_pair, hhop, htoPos, h1, he4, he6, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
     rw [is_empty_eq, Std.bind_ok, hifMin, Std.bind_ok]
     simp only [h2, h3, decide_false, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    rw [limits_valid_of_fields hmtuHi hhalfU hmsgPos hmsgLe hmbLo hmbHi hlay hdp hslotsPos hdataFits,
+    rw [limits_valid_of_fields hmtuHi hhalfU hmsgPos hmsgLe hmbLo hmbHi hlay hdp hslotsPos hdataFits hdata6Fits,
       Std.bind_ok]
     simp only [↓reduceIte, hany]
   | badAddrs hc hvalid =>

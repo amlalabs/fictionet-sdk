@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIpCounted.memory_Arenas
 public import FictionetLayerIpCounted.memory_Layout
+public import FictionetLayerIpCounted.memory_REASSEMBLED6
 public import FictionetLayerIpCounted.memory_emtu_r
 public import FictionetLayerIpCounted.multicast_NO_GROUP4
 public import FictionetLayerIpCounted.reasm_HEAD
@@ -54,7 +55,8 @@ def memory.reassembles
   let l ← memory.layout limits
   let i ← _root_.Counted.lift (l.data_max + v4.HEADER)
   let i1 ← memory.emtu_r mtu
-  _root_.Counted.C.pure ((limits.slots != 0#usize) && (i >= i1))
+  let i2 ← memory.data6 mtu
+  _root_.Counted.C.pure (((limits.slots != 0#usize) && (i >= i1)) && (l.data_max >= i2))
 
 def memory.limits_valid
   (limits : memory.Limits) (mtu : Std.Usize) :
@@ -145,6 +147,7 @@ theorem memory.reassembles.up
     Up (fictionet_layer_ip.memory.reassembles limits mtu) (memory.reassembles limits mtu) := by
   have := @fictionet_layer_ip.Counted.memory.layout.up
   have := @fictionet_layer_ip.Counted.memory.emtu_r.up
+  have := @fictionet_layer_ip.Counted.memory.data6.up
   unfold fictionet_layer_ip.memory.reassembles memory.reassembles
   count_walk
 
@@ -153,6 +156,7 @@ theorem memory.reassembles.down
     Down (fictionet_layer_ip.memory.reassembles limits mtu) (memory.reassembles limits mtu) := by
   have := @fictionet_layer_ip.Counted.memory.layout.down
   have := @fictionet_layer_ip.Counted.memory.emtu_r.down
+  have := @fictionet_layer_ip.Counted.memory.data6.down
   unfold fictionet_layer_ip.memory.reassembles memory.reassembles
   count_walk
 

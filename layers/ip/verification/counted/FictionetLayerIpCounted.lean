@@ -82,6 +82,7 @@ public import FictionetLayerIpCounted.mask6
 public import FictionetLayerIpCounted.memory_Arenas
 public import FictionetLayerIpCounted.memory_Layout
 public import FictionetLayerIpCounted.memory_Limits
+public import FictionetLayerIpCounted.memory_REASSEMBLED6
 public import FictionetLayerIpCounted.memory_emtu_r
 public import FictionetLayerIpCounted.mld_ALL_NODES
 public import FictionetLayerIpCounted.multicast_NO_GROUP4

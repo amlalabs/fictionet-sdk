@@ -10,6 +10,7 @@ public import FictionetLayerIp.Groups.multicast_NO_GROUP4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.memory_Arenas
+public import FictionetLayerIp.Groups.memory_REASSEMBLED6
 public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
 @[expose] public section
@@ -82,7 +83,8 @@ def memory.reassembles
   let l ← memory.layout limits
   let i ← l.data_max + v4.HEADER
   let i1 ← memory.emtu_r mtu
-  ok ((limits.slots != 0#usize) && (i >= i1))
+  let i2 ← memory.data6 mtu
+  ok (((limits.slots != 0#usize) && (i >= i1)) && (l.data_max >= i2))
 
 /-- [fictionet_layer_ip::memory::limits_valid]:
     Source: 'layers/ip/src/memory.rs'
