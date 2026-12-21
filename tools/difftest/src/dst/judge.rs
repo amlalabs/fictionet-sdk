@@ -480,6 +480,9 @@ fn assassinated(out: &Outcome, c: &super::plan::Conn, i: usize) -> bool {
     })
 }
 
+/// The longest the sender's override timeout runs (RFC 9293 3.8.6.2.1).
+const OVERRIDE_US: i64 = 1_000_000;
+
 /// The least R2 for data (RFC 9293 3.8.3, SHLD-11: "at least 100
 /// seconds").
 const R2_LEAST_US: i64 = 100_000_000;
@@ -2639,6 +2642,101 @@ fn segments_in(out: &Outcome, keep: impl Fn(&[u8]) -> bool) -> Vec<Segment> {
         .collect()
 }
 
+/// What `sender` does after the peer refused its window probe (one octet at
+/// SND.UNA, answered by an ACK of SND.UNA): the octet is not in the window.
+///
+/// An ACK sent from the octet after it is past the closed window, and the
+/// peer may take nothing from it (Linux `tcp_sequence`). When the window
+/// opens again, text goes within the sender's override timeout at the latest.
+#[allow(clippy::too_many_lines, reason = "three findings of one walk")]
+fn refused_probe(
+    segs: &[Segment],
+    (sport, dport): (u16, u16),
+    sender: Direction,
+    item: &str,
+) -> Vec<Finding> {
+    let mut found = Vec::new();
+    // The peer's last ACK and window, as they came.
+    let mut last: Option<(u32, u16)> = None;
+    // The probe's sequence number, whether it was refused, and since when
+    // the window is open again.
+    let mut probe: Option<(u32, bool, Option<i64>)> = None;
+    let (mut unused, mut past) = (false, false);
+    for (at, d, sent, _, t) in segs {
+        if *d != sender && !*sent && (t.dport, t.sport) == (sport, dport) {
+            if !t.has(flag::ACK) || t.has(flag::SYN) || t.has(flag::RST) {
+                continue;
+            }
+            last = Some((t.ack, t.window));
+            if let Some((seq, refused, open)) = &mut probe {
+                if t.ack == *seq {
+                    *refused = true;
+                    *open = (t.window > 0).then(|| open.unwrap_or(*at));
+                } else {
+                    probe = None;
+                }
+            }
+        } else if *d == sender && *sent && (t.sport, t.dport) == (sport, dport) {
+            if t.has(flag::SYN) || t.has(flag::RST) {
+                continue;
+            }
+            if t.payload.len() == 1 && last == Some((t.seq, 0)) {
+                probe = Some((t.seq, false, None));
+                continue;
+            }
+            let Some((seq, true, open)) = probe else {
+                continue;
+            };
+            if !t.payload.is_empty() {
+                if open.is_some() && t.seq == seq.wrapping_add(1) {
+                    found.push(finding(
+                        "hole-after-refused-probe",
+                        "RFC 9293 3.8.6.1 (the peer kept no octet of the probe: its ACK is still of that octet)",
+                        Level::Should,
+                        who(sender),
+                        item.to_owned(),
+                        format!("at {at} us: text from {}, without the refused octet {seq}", t.seq),
+                    ));
+                } else if let Some(open) = open
+                    && *at - open > OVERRIDE_US
+                    && !unused
+                {
+                    unused = true;
+                    found.push(finding(
+                        "window-unused-after-probe",
+                        "RFC 9293 3.8.6.1, 3.8.6.2.1 (the override timeout is 0.1 to 1.0 s)",
+                        Level::Should,
+                        who(sender),
+                        item.to_owned(),
+                        format!(
+                            "the window opened again at {open} us after the probe of {seq} was refused; the next text went at {at} us"
+                        ),
+                    ));
+                }
+                probe = None;
+            } else if t.is_empty()
+                && t.seq == seq.wrapping_add(1)
+                && last == Some((seq, 0))
+                && !past
+            {
+                past = true;
+                found.push(finding(
+                    "ack-past-closed-window",
+                    "RFC 9293 3.4, 3.8.6.1 (a segment past the window is not acceptable)",
+                    Level::Should,
+                    who(sender),
+                    item.to_owned(),
+                    format!(
+                        "at {at} us: an ACK from {}, past the closed window at {seq}: the probe there was refused",
+                        t.seq
+                    ),
+                ));
+            }
+        }
+    }
+    found
+}
+
 const fn who(d: Direction) -> Who {
     match d {
         Direction::Out => Who::Subject,
@@ -3056,6 +3154,10 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
             if refused {
                 j.notes.push("listener-refused-peer");
             }
+        }
+        for sender in [Direction::Out, Direction::In] {
+            j.findings
+                .extend(refused_probe(&segs, ports(c, sender), sender, &item));
         }
         // Sequence and timestamp wrap.
         for (k, sender) in [Direction::Out, Direction::In].into_iter().enumerate() {
@@ -5207,6 +5309,60 @@ mod tests {
         assert!(spoiled(TcpState::TimeWait, 200));
         assert!(!spoiled(TcpState::TimeWait, 50));
         assert!(!spoiled(TcpState::Closed, 200));
+    }
+
+    #[test]
+    fn a_refused_window_probe_is_not_in_the_window() {
+        // Seeds 300005518471, 300005520387 and 300005519134 (ours>linux).
+        let (us, peer) = (1000, 2000);
+        let seg = |at: i64, d: Direction, sent, seq, ack, window, len: usize| -> Segment {
+            let (sport, dport) = if d == Direction::Out {
+                (us, peer)
+            } else {
+                (peer, us)
+            };
+            let t = Tcp {
+                sport,
+                dport,
+                seq,
+                ack,
+                flags: flag::ACK,
+                window,
+                options: wire::TcpOptions::default(),
+                options_len: 0,
+                payload: vec![0; len],
+                checksum_ok: true,
+            };
+            (at, d, sent, false, t)
+        };
+        let (out, inn) = (Direction::Out, Direction::In);
+        let found = |after: Vec<Segment>| {
+            let mut segs = vec![
+                seg(0, inn, false, 7, 100, 0, 0),
+                seg(1_000_000, out, true, 100, 7, 500, 1),
+            ];
+            segs.extend(after);
+            refused_probe(&segs, (us, peer), out, "conn 0")
+                .into_iter()
+                .map(|f| f.rule)
+                .collect::<Vec<_>>()
+        };
+        let opened = || seg(1_010_000, inn, false, 7, 100, 1444, 0);
+        let closed = || seg(1_010_000, inn, false, 7, 100, 0, 0);
+        let late = seg(2_100_000, out, true, 100, 7, 500, 1444);
+        assert_eq!(found(vec![opened(), late]), ["window-unused-after-probe"]);
+        let soon = seg(1_210_000, out, true, 100, 7, 500, 1444);
+        assert_eq!(found(vec![opened(), soon]), Vec::<&str>::new());
+        let hole = seg(1_011_000, out, true, 101, 7, 500, 1443);
+        assert_eq!(found(vec![opened(), hole]), ["hole-after-refused-probe"]);
+        let past = seg(1_020_000, out, true, 101, 456, 500, 0);
+        assert_eq!(found(vec![closed(), past]), ["ack-past-closed-window"]);
+        let within = seg(1_020_000, out, true, 100, 456, 500, 0);
+        assert_eq!(found(vec![closed(), within]), Vec::<&str>::new());
+        // Control: the peer took the octet.
+        let took = seg(1_010_000, inn, false, 7, 101, 0, 0);
+        let next = seg(1_020_000, out, true, 101, 456, 500, 0);
+        assert_eq!(found(vec![took, next]), Vec::<&str>::new());
     }
 
     #[test]
