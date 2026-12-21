@@ -260,54 +260,129 @@ private theorem decide_bare (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_in
   rw [supported_family mem s rq.next_hop enabled, Std.bind_ok]
   simp [fits_mtu_eq, le_of_not_gt fits, ip, noMac]
 
-/-- The body for a hop on Ethernet with a link address or none, after the
-special addresses. -/
-private abbrev resolveBody (s : Link M A N O N6 R6 D6 Ow OU) (hop : fictionet_core.addresses.Address) :
-    Result Decision := do
-  let (d, slot) ← Link.destination_slot mem s hop
-  match d with
-  | none => Link.unresolved mem s hop
-  | some mac =>
-    let b ← Link.stale_would_fill_active mem s hop
-    if b then ok .Later
-    else ok (.Now { len := HEADER, requested := (mac, slot), least := MIN_FRAME })
-
-/-- The body for an IPv4 hop on Ethernet within the device MTU. -/
-private theorem decide_v4_read (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+/-- A run of the body for an IPv4 hop on Ethernet within the device MTU reads
+`destination_slot`. -/
+private theorem decide_v4_slotted (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
-    (fits : ¬ rq.bytes > s.device_mtu) :
-    Link.decide mem s rq = resolveBody mem s (.V4 a) := by
+    (fits : ¬ rq.bytes > s.device_mtu) {r : Decision}
+    (h : Link.decide mem s rq = ok r) :
+    ∃ p, Link.destination_slot mem s (.V4 a) = ok p := by
+  cases s
+  simp only at eth fits
+  subst eth
+  unfold Link.decide at h
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, le_of_not_gt fits] at h
+  obtain ⟨p, slotted, _⟩ := Library.bind_ok_inv h
+  exact ⟨p, slotted⟩
+
+/-- The body for an IPv4 hop on Ethernet within the device MTU with no link
+address. -/
+private theorem decide_v4_none (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
+    (fits : ¬ rq.bytes > s.device_mtu) {slot : Usize}
+    (slotted : Link.destination_slot mem s (.V4 a) = ok (none, slot)) :
+    Link.decide mem s rq = Link.unresolved mem s (.V4 a) := by
   cases s
   simp only at eth fits
   subst eth
   unfold Link.decide
-  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, le_of_not_gt fits]; rfl
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, le_of_not_gt fits, slotted]
 
-/-- The body for an IPv6 hop on Ethernet within the link MTU (with IPv6 enabled). -/
-private theorem decide_v6_read (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+/-- The body for an IPv4 hop on Ethernet within the device MTU with the link
+address `mac` at `slot`, kept fresh. -/
+private theorem decide_v4_some (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (a : Std.Array U8 4#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
+    (fits : ¬ rq.bytes > s.device_mtu) {mac : Std.Array U8 6#usize} {slot : Usize}
+    (slotted : Link.destination_slot mem s (.V4 a) = ok (some mac, slot))
+    (fresh : Link.stale_would_fill_active mem s (.V4 a) = ok false) :
+    Link.decide mem s rq = ok (placed (.Now resolvedHeader) mac slot) := by
+  cases s
+  simp only at eth fits
+  subst eth
+  unfold Link.decide
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, le_of_not_gt fits, slotted, fresh, placed, resolvedHeader]
+
+/-- The body for the unspecified or loopback IPv6 hop on Ethernet within the
+link MTU (with IPv6 enabled). -/
+private theorem decide_v6_special (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (a : Std.Array U8 16#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V6 a)
-    (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU)
-    (fits : ¬ rq.bytes > s.nd.link_mtu) :
-    Link.decide mem s rq =
-      (if (core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128) then
-        ok (.Never .LocalNetwork)
-      else resolveBody mem s (.V6 a)) := by
+    (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU) (fits : ¬ rq.bytes > s.nd.link_mtu)
+    (unusable : core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128) :
+    Link.decide mem s rq = ok (.Never .LocalNetwork) := by
   cases s
   simp only at eth enabled fits
   subst eth
   unfold Link.decide
-  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, enabled, le_of_not_gt fits, lift]; rfl
+  rcases unusable with u | u <;>
+    simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, enabled, le_of_not_gt fits, lift, u]
 
-/-- The unspecified or loopback test of the IPv6 branch, as a `Bool`. -/
-private theorem special_true {a : Std.Array U8 16#usize}
-    (unusable : core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128) :
-    ((core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128)) = true := by
-  simpa using unusable
+/-- A run of the body for another IPv6 hop on Ethernet within the link MTU
+(with IPv6 enabled) reads `destination_slot`. -/
+private theorem decide_v6_slotted (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (a : Std.Array U8 16#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V6 a)
+    (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU) (fits : ¬ rq.bytes > s.nd.link_mtu)
+    (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128)) {r : Decision}
+    (h : Link.decide mem s rq = ok r) :
+    ∃ p, Link.destination_slot mem s (.V6 a) = ok p := by
+  cases s
+  simp only at eth enabled fits
+  subst eth
+  simp only [not_or] at usable
+  unfold Link.decide at h
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, enabled, le_of_not_gt fits, lift, usable.1, usable.2] at h
+  obtain ⟨p, slotted, _⟩ := Library.bind_ok_inv h
+  exact ⟨p, slotted⟩
 
-private theorem special_false {a : Std.Array U8 16#usize}
-    (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128)) :
-    ((core.num.U128.from_be_bytes a = 0#u128) || (core.num.U128.from_be_bytes a = 1#u128)) = false := by
-  simpa using usable
+/-- A run of the body for another IPv6 hop on Ethernet within the link MTU
+(with IPv6 enabled) and a link address reads `stale_would_fill_active`. -/
+private theorem decide_v6_stale (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (a : Std.Array U8 16#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V6 a)
+    (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU) (fits : ¬ rq.bytes > s.nd.link_mtu)
+    (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+    {mac : Std.Array U8 6#usize} {slot : Usize}
+    (slotted : Link.destination_slot mem s (.V6 a) = ok (some mac, slot)) {r : Decision}
+    (h : Link.decide mem s rq = ok r) :
+    ∃ b, Link.stale_would_fill_active mem s (.V6 a) = ok b := by
+  cases s
+  simp only at eth enabled fits
+  subst eth
+  simp only [not_or] at usable
+  unfold Link.decide at h
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, enabled, le_of_not_gt fits, lift, usable.1, usable.2, slotted] at h
+  obtain ⟨b, st, _⟩ := Library.bind_ok_inv h
+  exact ⟨b, st⟩
+
+/-- The body for another IPv6 hop on Ethernet within the link MTU (with IPv6
+enabled) and no link address. -/
+private theorem decide_v6_none (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (a : Std.Array U8 16#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V6 a)
+    (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU) (fits : ¬ rq.bytes > s.nd.link_mtu)
+    (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+    {slot : Usize} (slotted : Link.destination_slot mem s (.V6 a) = ok (none, slot)) :
+    Link.decide mem s rq = Link.unresolved mem s (.V6 a) := by
+  cases s
+  simp only at eth enabled fits
+  subst eth
+  simp only [not_or] at usable
+  unfold Link.decide
+  simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, enabled, le_of_not_gt fits, lift, usable.1, usable.2, slotted]
+
+/-- The body for another IPv6 hop on Ethernet within the link MTU (with IPv6
+enabled) with the link address `mac` at `slot`, fresh (`b = false`) or not. -/
+private theorem decide_v6_some (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
+    (a : Std.Array U8 16#usize) (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V6 a)
+    (enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU) (fits : ¬ rq.bytes > s.nd.link_mtu)
+    (usable : ¬ (core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128))
+    {mac : Std.Array U8 6#usize} {slot : Usize}
+    (slotted : Link.destination_slot mem s (.V6 a) = ok (some mac, slot)) {b : Bool}
+    (st : Link.stale_would_fill_active mem s (.V6 a) = ok b) :
+    Link.decide mem s rq = ok (if b then .Later else placed (.Now resolvedHeader) mac slot) := by
+  cases s
+  simp only at eth enabled fits
+  subst eth
+  simp only [not_or] at usable
+  unfold Link.decide
+  cases b <;> simp [supports_family_eq, fits_mtu_eq, hop, sendMtu, enabled, le_of_not_gt fits, lift, usable.1, usable.2, slotted, st, placed, resolvedHeader]
 
 /-! ## The run of a hop with no link address -/
 
@@ -367,75 +442,42 @@ theorem decide_to_run {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interfac
     cases hop : rq.next_hop with
     | V4 a =>
       have fits : ¬ rq.bytes > s.device_mtu := by simpa [sendMtu, hop] using big
-      rw [decide_v4_read mem s rq a med hop fits] at h
-      obtain ⟨⟨d, slot⟩, slotted, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨d, slot⟩, slotted⟩ := decide_v4_slotted mem s rq a med hop fits h
       have dest := (destination_effect mem s (.V4 a) d).mpr ⟨slot, slotted⟩
       cases d with
       | none =>
+        rw [decide_v4_none mem s rq a med hop fits slotted] at h
         obtain ⟨o, send, rfl, notNow⟩ := v4_of_unresolved mem dest (unresolved_to_run mem h)
         exact .answer (.v4 big med hop send) notNow
       | some mac =>
-        obtain ⟨b, st, h⟩ := Library.bind_ok_inv h
-        rw [stale_v4] at st
-        cases Result.ok_injective st
-        simp only [Bool.false_eq_true, ↓reduceIte] at h
+        rw [decide_v4_some mem s rq a med hop fits slotted (stale_v4 mem s a)] at h
         cases Result.ok_injective h
         exact .now (.v4 big med hop (.resolved dest (stale_v4 mem s a))) med (hop ▸ slotted)
     | V6 a =>
       have enabled : ¬ s.device_mtu < nd.MIN_LINK_MTU := fun hlt => dis ⟨⟨a, hop⟩, hlt⟩
       have fits : ¬ rq.bytes > s.nd.link_mtu := by simpa [sendMtu, hop] using big
-      rw [decide_v6_read mem s rq a med hop enabled fits] at h
       by_cases unusable : core.num.U128.from_be_bytes a = 0#u128 ∨ core.num.U128.from_be_bytes a = 1#u128
-      · rw [special_true unusable, ite_eq_left rfl] at h
+      · rw [decide_v6_special mem s rq a med hop enabled fits unusable] at h
         cases Result.ok_injective h
         exact .answer (.v6 enabled big med hop (.special unusable)) (fun _ e => by cases e)
-      rw [special_false unusable, ite_eq_right Bool.false_ne_true] at h
-      obtain ⟨⟨d, slot⟩, slotted, h⟩ := Library.bind_ok_inv h
+      obtain ⟨⟨d, slot⟩, slotted⟩ := decide_v6_slotted mem s rq a med hop enabled fits unusable h
       have dest := (destination_effect mem s (.V6 a) d).mpr ⟨slot, slotted⟩
       cases d with
       | none =>
+        rw [decide_v6_none mem s rq a med hop enabled fits unusable slotted] at h
         obtain ⟨o, send, rfl, notNow⟩ :=
           v6_of_unresolved mem unusable dest (unresolved_to_run mem h)
         exact .answer (.v6 enabled big med hop send) notNow
       | some mac =>
-        obtain ⟨b, st, h⟩ := Library.bind_ok_inv h
+        obtain ⟨b, st⟩ := decide_v6_stale mem s rq a med hop enabled fits unusable slotted h
+        rw [decide_v6_some mem s rq a med hop enabled fits unusable slotted st] at h
         cases b with
         | true =>
-          simp only [↓reduceIte] at h
           cases Result.ok_injective h
           exact .answer (.v6 enabled big med hop (.stale unusable dest st)) (fun _ e => by cases e)
         | false =>
-          simp only [Bool.false_eq_true, ↓reduceIte] at h
           cases Result.ok_injective h
           exact .now (.v6 enabled big med hop (.resolved unusable dest st)) med (hop ▸ slotted)
-
-/-- The body when `destination_slot` reads no link address. -/
-private theorem resolve_slotted_none {s : Link M A N O N6 R6 D6 Ow OU}
-    {hop : fictionet_core.addresses.Address} {slot : Usize}
-    (slotted : Link.destination_slot mem s hop = ok (none, slot)) :
-    resolveBody mem s hop = Link.unresolved mem s hop := by
-  unfold resolveBody
-  rw [slotted, Std.bind_ok]
-  rfl
-
-/-- The body when `destination_slot` reads the link address `mac` at `slot`. -/
-private theorem resolve_slotted_some {s : Link M A N O N6 R6 D6 Ow OU}
-    {hop : fictionet_core.addresses.Address} {mac : Std.Array U8 6#usize} {slot : Usize}
-    (slotted : Link.destination_slot mem s hop = ok (some mac, slot)) :
-    resolveBody mem s hop = (do
-      let b ← Link.stale_would_fill_active mem s hop
-      if b then ok .Later
-      else ok (.Now { len := HEADER, requested := (mac, slot), least := MIN_FRAME })) := by
-  unfold resolveBody
-  rw [slotted, Std.bind_ok]
-  rfl
-
-/-- The body with no link address for the hop. -/
-private theorem resolve_none {s : Link M A N O N6 R6 D6 Ow OU} {hop : fictionet_core.addresses.Address}
-    {u : Decision} (dest : Link.destination mem s hop = ok none) (run : UnresolvedRun mem s hop u) :
-    resolveBody mem s hop = ok u := by
-  obtain ⟨slot, slotted⟩ := (destination_effect mem s hop none).mp dest
-  rw [resolve_slotted_none mem slotted, unresolved_of_run mem run]
 
 theorem decide_of_run {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interface_packets.Frame U32}
     {r : Decision} (run : DecideRun mem s rq r) :
@@ -448,37 +490,45 @@ theorem decide_of_run {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interfac
     | bare dis fits ip => exact decide_bare mem s rq dis fits ip
     | v4 fits eth hop send =>
       have fits' : ¬ rq.bytes > s.device_mtu := by simpa [sendMtu, hop] using fits
-      rw [decide_v4_read mem s rq _ eth hop fits']
       cases send with
       | resolved dest fresh => simp [noDest _ rfl] at eth
-      | failed dest failed => exact resolve_none mem dest (.failed failed)
-      | unaddressed dest failed unaddressed => exact resolve_none mem dest (.unaddressed rfl failed unaddressed)
-      | waiting dest failed addressed => exact resolve_none mem dest (.waitingV4 rfl failed addressed)
+      | failed dest failed =>
+        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+        rw [decide_v4_none mem s rq _ eth hop fits' slotted]
+        exact unresolved_of_run mem (.failed failed)
+      | unaddressed dest failed unaddressed =>
+        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+        rw [decide_v4_none mem s rq _ eth hop fits' slotted]
+        exact unresolved_of_run mem (.unaddressed rfl failed unaddressed)
+      | waiting dest failed addressed =>
+        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+        rw [decide_v4_none mem s rq _ eth hop fits' slotted]
+        exact unresolved_of_run mem (.waitingV4 rfl failed addressed)
     | v6 enabled fits eth hop send =>
       have fits' : ¬ rq.bytes > s.nd.link_mtu := by simpa [sendMtu, hop] using fits
-      rw [decide_v6_read mem s rq _ eth hop enabled fits']
       cases send with
-      | special unusable =>
-        rw [special_true unusable, ite_eq_left rfl]
-        rfl
+      | special unusable => exact decide_v6_special mem s rq _ eth hop enabled fits' unusable
       | resolved usable dest fresh => simp [noDest _ rfl] at eth
       | stale usable dest stale =>
-        rw [special_false usable, ite_eq_right Bool.false_ne_true]
         obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
-        rw [resolve_slotted_some mem slotted, stale, Std.bind_ok]
+        rw [decide_v6_some mem s rq _ eth hop enabled fits' usable slotted stale]
         rfl
       | failed usable dest failed =>
-        rw [special_false usable, ite_eq_right Bool.false_ne_true]
-        exact resolve_none mem dest (.failed failed)
+        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+        rw [decide_v6_none mem s rq _ eth hop enabled fits' usable slotted]
+        exact unresolved_of_run mem (.failed failed)
       | exhausted usable dest failed exhausted absent =>
-        rw [special_false usable, ite_eq_right Bool.false_ne_true]
-        exact resolve_none mem dest (.exhausted rfl failed exhausted absent)
+        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+        rw [decide_v6_none mem s rq _ eth hop enabled fits' usable slotted]
+        exact unresolved_of_run mem (.exhausted rfl failed exhausted absent)
       | noSource usable dest failed room assigned tentatives none =>
-        rw [special_false usable, ite_eq_right Bool.false_ne_true]
-        exact resolve_none mem dest (.noSource rfl failed room assigned tentatives none)
+        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+        rw [decide_v6_none mem s rq _ eth hop enabled fits' usable slotted]
+        exact unresolved_of_run mem (.noSource rfl failed room assigned tentatives none)
       | waiting usable dest failed room assigned tentatives some =>
-        rw [special_false usable, ite_eq_right Bool.false_ne_true]
-        exact resolve_none mem dest (.waitingV6 rfl failed room assigned tentatives some)
+        obtain ⟨slot, slotted⟩ := (destination_effect mem s _ _).mp dest
+        rw [decide_v6_none mem s rq _ eth hop enabled fits' usable slotted]
+        exact unresolved_of_run mem (.waitingV6 rfl failed room assigned tentatives some)
   | now run eth slotted =>
     generalize ho : (fictionet_core.layer.Sending.Now resolvedHeader : Sending) = o at run
     cases run with
@@ -487,23 +537,18 @@ theorem decide_of_run {s : Link M A N O N6 R6 D6 Ow OU} {rq : fictionet_interfac
     | bare _ _ ip => simp [ip] at eth
     | v4 fits _ hop send =>
       have fits' : ¬ rq.bytes > s.device_mtu := by simpa [sendMtu, hop] using fits
-      rw [decide_v4_read mem s rq _ eth hop fits']
       rw [hop] at slotted
       cases send with
-      | resolved dest fresh =>
-        rw [resolve_slotted_some mem slotted, fresh, Std.bind_ok]
-        rfl
+      | resolved dest fresh => exact decide_v4_some mem s rq _ eth hop fits' slotted fresh
       | failed => cases ho
       | unaddressed => cases ho
       | waiting => cases ho
     | v6 enabled fits _ hop send =>
       have fits' : ¬ rq.bytes > s.nd.link_mtu := by simpa [sendMtu, hop] using fits
-      rw [decide_v6_read mem s rq _ eth hop enabled fits']
       rw [hop] at slotted
       cases send with
       | resolved usable dest fresh =>
-        rw [special_false usable, ite_eq_right Bool.false_ne_true]
-        rw [resolve_slotted_some mem slotted, fresh, Std.bind_ok]
+        rw [decide_v6_some mem s rq _ eth hop enabled fits' usable slotted fresh]
         rfl
       | special => cases ho
       | stale => cases ho

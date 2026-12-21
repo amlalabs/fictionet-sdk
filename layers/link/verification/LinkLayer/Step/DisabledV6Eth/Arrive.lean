@@ -118,13 +118,15 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
   have hadv_c : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
     rw [hs_eth, advance_spec, callNow_callNow]
-  obtain ⟨decOut, harrive_unfold, hdec_rfc, hbounds⟩ :=
+  obtain ⟨decOut, hdisp, hdec_rfc, hbounds⟩ :=
     LinkLayerNdBridge.arrive_decoded s s1 now (callNow now) below
       (LinkLayerState.call_time_eq now) hm_eth hadv_c hlim hlong hlng
+  obtain ⟨E, hE⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
+  rw [hE] at hdisp
   cases decOut with
   | Err err =>
     have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
-      rw [harrive_unfold, LinkLayerNdBridge.dispatchDecoded]
+      cases hdisp; exact hE
     let err' : _root_.Link.Eth.Error :=
       match err with
       | .TooShort => .tooShort
@@ -197,25 +199,31 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
     by_cases htag_some : frame.tag.isSome = true
     · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
-        rw [harrive_unfold, LinkLayerNdBridge.dispatchDecoded]
-        simp only [core.option.Option.is_some, htag_some, ↓reduceIte]
+        cases hdisp with
+        | typed untagged => rw [untagged] at htag_some; cases htag_some
+        | _ => exact hE
       have hftag_ne : f.tag ≠ none := by intro h; simp [f] at h; simp [h] at htag_some
       exact hdone_drop harr (by unfold _root_.Link.Eth.HandsUp; simp [hftag_ne])
         (fun x hof => by simp [_root_.Link.Arp.ofFrame, hftag_ne] at hof)
-    · have hftag0 : f.tag = none := by cases h : frame.tag <;> simp_all [f]
+    · have hftag0 : f.tag = none := by
+        cases h : frame.tag with
+        | none => simp [f, h]
+        | some v => simp [h] at htag_some
       obtain ⟨cast, cast_of_post⟩ := LinkLayerEthArrive.cast_of_spec frame.destination
       have hcast_ok := cast_of_post.run
       have hcast_eq := cast_of_post.read_cast
       have huni_iff := cast_of_post.unicast_iff
-      have decoded := LinkLayerNdBridge.dispatchDecoded_untagged (s := s1) (b := below.bytes)
-        (Bool.eq_false_iff.mpr htag_some) hcast_ok
       by_cases hother : ((!LinkLayerEthArrive.isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)) = true
-      · have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
-          rw [harrive_unfold, decoded, LinkStationSend.array_ne, Std.bind_ok]
-          simp only [hother, ↓reduceIte]
-        simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hother
+      · simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hother
         have hcast_u : cast = .Unicast := by
           cases hcg : cast <;> simp [hcg, LinkLayerEthArrive.isGroupCast] at hother ⊢
+        have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
+          cases hdisp with
+          | typed _ casting mine =>
+            rw [hcast_ok, ok.injEq] at casting
+            subst casting
+            exact absurd (by rw [mine hcast_u]) hother.2
+          | _ => exact hE
         have hnot_grp : _root_.Link.Eth.isGroup (macOf frame.destination) = false := huni_iff.mp hcast_u
         have hnot_rec : ¬ c.station.recog.Recognizes f.dst := by
           intro hrec
@@ -226,6 +234,13 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         exact hdone_drop harr (LinkLayerEthArrive.handsUp_unrecognized hnot_rec) (fun _ _ => hnot_rec)
       · have hother_f : ((!LinkLayerEthArrive.isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)) = false :=
           Bool.eq_false_iff.mpr hother
+        have hnot_other : ∀ {r}, cast_of frame.destination = ok .Unicast →
+            frame.destination ≠ s1.address → linkTakes.arrive s now below = r := by
+          intro r unicast away
+          rw [hcast_ok, ok.injEq] at unicast
+          subst unicast
+          have differ : frame.destination.val ≠ s1.address.val := fun h => away (Std.Array.ext _ _ h)
+          exact (hother (by simp [LinkLayerEthArrive.isGroupCast, differ])).elim
         have hrecog : c.station.recog.Recognizes f.dst := by
           apply (LinkLayerEthArrive.recognizes_iff_of_stateInv inv1.shadow frame.destination).mpr
           cases hg : _root_.Link.Eth.isGroup (macOf frame.destination) with
@@ -239,8 +254,9 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         cases hpl : frame.payload with
         | Llc sp =>
           have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
-            rw [harrive_unfold, decoded, LinkStationSend.array_ne, Std.bind_ok, hother_f]
-            simp only [Bool.false_eq_true, ↓reduceIte, hpl]
+            cases hdisp with
+            | typed _ _ _ typed => rw [hpl] at typed; cases typed
+            | _ => exact hE
           have hf_llc : f.payload = .llc
               (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire) := by
             simp [f, hpl]
@@ -269,9 +285,16 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           have hf_pay' : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by
             simp [f, hpl, hsub_val]
           have harr_client : linkTakes.arrive s now below = Link.client Mem s1 frame.source kind cast sub := by
-            rw [harrive_unfold, decoded, LinkStationSend.array_ne, Std.bind_ok, hother_f]
-            simp only [Bool.false_eq_true, ↓reduceIte, hpl]
-            rw [hsub_ok, Std.bind_ok]
+            cases hdisp with
+            | tagged tag => exact absurd tag htag_some
+            | other _ unicast away => exact hnot_other unicast away
+            | llc _ _ _ llc => rw [hpl] at llc; cases llc
+            | typed _ casting _ typed =>
+              rw [hcast_ok, ok.injEq] at casting
+              subst casting
+              rw [hpl] at typed
+              cases typed
+              rw [hE, hsub_ok, Std.bind_tc_ok]
           obtain ⟨own, hown_ok, hown_iff⟩ := LinkLayerEthArrive.sent_here_spec s1 frame.source kind cast
           by_cases hown_t : own = true
           · have hsent := hown_iff.mp hown_t
@@ -421,8 +444,9 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                                 List.mem_flatMap.mpr ⟨e, he, hb0⟩
                               rw [post_arp.below_out, List.mem_singleton] at h1; exact h1
                             have hlen_le1 : ((_root_.Link.Calls.rfc (shadowCfg c)).below e).length ≤ 1 := by
-                              cases e <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps]
-                              rename_i se; cases se <;> simp
+                              cases e
+                              case station se => cases se <;> exact Nat.le_of_ble_eq_true rfl
+                              all_goals exact Nat.le_of_ble_eq_true rfl
                             cases hbl : (_root_.Link.Calls.rfc (shadowCfg c)).below e with
                             | nil => exact absurd hbl hbe
                             | cons b0 rest =>

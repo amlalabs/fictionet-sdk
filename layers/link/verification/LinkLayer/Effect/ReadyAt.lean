@@ -23,7 +23,7 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 
 /-- When a request for the address of `n` may go: a second after the last
 one. -/
-def readyTime (n : Neighbour) : U64 := whenReadyAt n.asked RETRY_MS
+noncomputable def readyTime (n : Neighbour) : U64 := whenReadyAt n.asked RETRY_MS
 
 /-- The effect relation of `Link::ready_at`: the place's row read. -/
 inductive ReadyAtRun (s : Link M A N O N6 R6 D6 Ow OU) (at_ : Usize) : U64 → Prop

@@ -74,11 +74,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     exact LinkEffect.slice_len_not_gt_max below.bytes
   have hadv : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
     rw [hs_eth, advance_spec, callNow_callNow]
-  obtain ⟨dec_out, harrive_unfold, hreceives, hbounds⟩ :=
+  obtain ⟨dec_out, hdisp, hreceives, hbounds⟩ :=
     arrive_decoded s s1 now (callNow now) below (call_time_eq now) inv.medium hadv hlim hlong hlng
   obtain ⟨E, hE0⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
-  have hE := hE0
-  rw [harrive_unfold] at hE
+  rw [hE0] at hdisp
   -- Helper: any run of ARP events (`below = [.frame b]` where `f.payload = .typed etherTypeArp _`) contains no `.nd` event!
   have hno_nd_of_arp : ∀ (f : _root_.Link.Eth.Frame) (d_arp : _root_.Link.Bytes)
       (hrec : _root_.Link.Eth.Receives b (.ok f))
@@ -112,7 +111,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     rw [hpay] at hf6; cases hf6
   cases dec_out with
   | Err err =>
-    unfold dispatchDecoded at hE
+    have hE : ok (.Done, s1) = E := by cases hdisp; rfl
     let err' : _root_.Link.Eth.Error := match err with
       | .TooShort => .tooShort | .TooLong => .tooLong | .UndefinedLengthType => .undefinedLengthType
       | .LengthMismatch => .lengthMismatch | .ReservedVid => .reservedVid
@@ -139,7 +138,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     have hrec_f : _root_.Link.Eth.Receives b (.ok f) := hreceives
     by_cases htagged : frame.tag.isSome = true
     · -- A tagged frame: not this station's (RFC 894, RFC 826, RFC 2464 section 3)
-      simp only [dispatchDecoded, core.option.Option.is_some, htagged, ↓reduceIte] at hE
+      have hE : ok (.Done, s1) = E := by
+        cases hdisp with
+        | typed untagged => rw [untagged] at htagged; cases htagged
+        | _ => rfl
       have hstep_ip : _root_.Link.Calls.Step c q1 (.station (.ip b f none)) q1 :=
         LinkLayerEthArrive.tagged_ip_step inv1 hrec_f (by intro h; simp [f] at h; simp [h] at htagged)
       exact ⟨.Done, s1, [.tick now1.val, .station (.ip b f none)], q1,
@@ -160,12 +162,16 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     have hbr_iff := cast_post.broadcast_iff
     have hmc_iff := cast_post.multicast_iff
     have huni_iff := cast_post.unicast_iff
-    rw [dispatchDecoded_untagged (Bool.eq_false_iff.mpr htagged) hcast_ok,
-      LinkStationSend.array_ne, Std.bind_ok] at hE
     by_cases hdrop_uni : (!isGroupCast cast) && decide (frame.destination.val ≠ s1.address.val)
-    · simp only [hdrop_uni, ↓reduceIte] at hE
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hdrop_uni
+    · simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at hdrop_uni
       have hcast_uni : cast = .Unicast := by cases hcg : cast <;> simp [hcg, isGroupCast] at hdrop_uni ⊢
+      have hE : ok (.Done, s1) = E := by
+        cases hdisp with
+        | typed _ casting mine =>
+          rw [hcast_ok, ok.injEq] at casting
+          subst casting
+          exact absurd (by rw [mine hcast_uni]) hdrop_uni.2
+        | _ => rfl
       have hnot_grp := huni_iff.mp hcast_uni
       have hnrecog : ¬ c.station.recog.Recognizes f.dst := fun hrec => by
         rcases (recognizes_iff_of_stateInv inv1 frame.destination).mp hrec with hg | heq
@@ -200,7 +206,12 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
             now_eq := hnow1_val
             clean := hclean1
             below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
-    · simp only [hdrop_uni, Bool.false_eq_true, ↓reduceIte] at hE
+    · have hnot_other : ∀ {r}, cast_of frame.destination = ok .Unicast → frame.destination ≠ s1.address → r = E := by
+        intro r unicast away
+        rw [hcast_ok, ok.injEq] at unicast
+        subst unicast
+        have differ : frame.destination.val ≠ s1.address.val := fun h => away (Std.Array.ext _ _ h)
+        exact (hdrop_uni (by simp [isGroupCast, differ])).elim
       have hrecog : c.station.recog.Recognizes f.dst := by
         apply (recognizes_iff_of_stateInv inv1 frame.destination).mpr
         cases hg : _root_.Link.Eth.isGroup (macOf frame.destination) with
@@ -208,7 +219,10 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
         | false => right; by_contra hne; apply hdrop_uni; simp [huni_iff.mpr hg, isGroupCast, hne]
       cases hpl : frame.payload with
       | Llc sp =>
-        rw [hpl] at hE
+        have hE : ok (.Done, s1) = E := by
+          cases hdisp with
+          | typed _ _ _ typed => rw [hpl] at typed; cases typed
+          | _ => rfl
         have hf_llc : f.payload = .llc (((below.bytes.val.drop sp.start.val).take (sp.end.val - sp.start.val)).map _root_.Link.ofWire) := by simp [f, hpl]
         cases harpf : _root_.Link.Arp.ofFrame f with
         | none =>
@@ -246,8 +260,20 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
               clean := hclean1
               below_eq := Or.inl ⟨rfl, rfl⟩ }⟩
       | Typed kind span =>
-        rw [hpl] at hE
-        dsimp only at hE
+        have hE : (do
+            let sub ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) below.bytes
+              { start := span.start, «end» := span.end }
+            Link.client Mem s1 frame.source kind cast sub) = E := by
+          cases hdisp with
+          | tagged tag => exact absurd tag htagged
+          | other _ unicast away => exact hnot_other unicast away
+          | llc _ _ _ llc => rw [hpl] at llc; cases llc
+          | typed _ casting _ typed =>
+            rw [hcast_ok, ok.injEq] at casting
+            subst casting
+            rw [hpl] at typed
+            cases typed
+            rfl
         obtain ⟨hb1_le, hb2_le⟩ := hbounds frame kind span rfl hpl
         obtain ⟨sub, hsub_ok, hsub_val⟩ := eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
         rw [hsub_ok, Std.bind_ok] at hE

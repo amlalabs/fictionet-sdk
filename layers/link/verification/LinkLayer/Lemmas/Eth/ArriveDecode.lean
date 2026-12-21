@@ -131,120 +131,70 @@ private theorem short_be16_read (b : Slice U8) (i : Usize) (j : Usize)
   apply UScalar.eq_of_val_eq
   rw [read, Pz.be16_val]
 
-private def shortPayload (b : Slice U8) (start : Usize) (kind : U16) : Result Bool := do
-  let len := Slice.len b
-  if kind = ARP then
-    let base ← start + 8#usize
-    if len < base then ok false else
-      let atH ← start + 4#usize
-      let h ← Slice.index_usize b atH
-      let hlen ← lift (UScalar.cast .Usize h)
-      let atP ← start + 5#usize
-      let p ← Slice.index_usize b atP
-      let plen ← lift (UScalar.cast .Usize p)
-      let ha ← 2#usize * hlen
-      let hdr ← base + ha
-      let pa ← 2#usize * plen
-      let total ← hdr + pa
-      ok (((hlen > 0#usize) && (plen > 0#usize)) && (len >= total))
-  else if kind = IPV4 then
-    let base ← start + 20#usize
-    if len < base then ok false else
-      let atH ← start + 2#usize
-      let h ← Slice.index_usize b atH
-      let hv ← lift (UScalar.cast .U16 h)
-      let high ← hv <<< 8#i32
-      let atL ← start + 3#usize
-      let l ← Slice.index_usize b atL
-      let lv ← lift (UScalar.cast .U16 l)
-      let tot ← lift (high ||| lv)
-      let total ← lift (UScalar.cast .Usize tot)
-      let frameLength ← start + total
-      ok ((total >= 20#usize) && (len >= frameLength))
-  else if kind = IPV6 then
-    let base ← start + 40#usize
-    if len < base then ok false else
-      let atH ← start + 4#usize
-      let h ← Slice.index_usize b atH
-      let hv ← lift (UScalar.cast .U16 h)
-      let high ← hv <<< 8#i32
-      let atL ← start + 5#usize
-      let l ← Slice.index_usize b atL
-      let lv ← lift (UScalar.cast .U16 l)
-      let pay ← lift (high ||| lv)
-      let payload ← lift (UScalar.cast .Usize pay)
-      let atNH ← start + 6#usize
-      let nextHeader ← Slice.index_usize b atNH
-      let frameLength ← base + payload
-      ok (((payload > 0#usize) || (nextHeader = 59#u8)) && (len >= frameLength))
-  else ok false
-
-private theorem shortPayload_total (b : Slice U8) (start : Usize) (small : start.val ≤ 18) (kind : U16) :
-    ∃ accepted, shortPayload b start kind = ok accepted ∧
-      (accepted = true → kind = ARP ∨ kind = IPV4 ∨ kind = IPV6) := by
+local macro "solve_short_payload" b:ident "," start:term "," small:term "," kind:term "," r1:term "," r2:term "," r3:term : tactic => `(tactic| (
+  have small : ($start).val ≤ 18 := $small
   have sum (n : Usize) (bound : n.val ≤ 40) :=
-    LinkStationSend.ok_of_spec (Usize.add_spec (x := start) (y := n) (by scalar_tac))
+    LinkStationSend.ok_of_spec (Usize.add_spec (x := $start) (y := n) (by scalar_tac))
   have byteSize (x : U8) : (UScalar.cast .Usize x).val < 256 := by scalar_tac
   have wordSize (x : U16) : (UScalar.cast .Usize x).val < 65536 := by scalar_tac
-  unfold shortPayload
-  by_cases arp : kind = ARP
+  by_cases arp : $kind = ARP
   · obtain ⟨base, hbase, bval⟩ := sum 8#usize (by decide)
     simp only [arp, ↓reduceIte, hbase, Std.bind_ok]
-    by_cases inFrame : Slice.len b < base
+    by_cases inFrame : Slice.len $b < base
     · exact ⟨false, by simp only [inFrame, ↓reduceIte], by simp⟩
     · obtain ⟨p4, hp4, p4v⟩ := sum 4#usize (by decide)
       obtain ⟨p5, hp5, p5v⟩ := sum 5#usize (by decide)
-      let h := UScalar.cast .Usize b.val[p4.val]!
-      let p := UScalar.cast .Usize b.val[p5.val]!
+      let h := UScalar.cast .Usize ($b).val[p4.val]!
+      let p := UScalar.cast .Usize ($b).val[p5.val]!
       have hB : h.val < 256 := byteSize _
       have pB : p.val < 256 := byteSize _
       obtain ⟨hlen, hh, hhv⟩ := LinkStationSend.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := h) (by scalar_tac))
       obtain ⟨hdr, hhdr, hhdrv⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := base) (y := hlen) (by scalar_tac))
       obtain ⟨plen, hp, hpv⟩ := LinkStationSend.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := p) (by scalar_tac))
       obtain ⟨total, ht, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := hdr) (y := plen) (by scalar_tac))
-      have read4 := slice_index_eq b p4 (by scalar_tac)
-      have read5 := slice_index_eq b p5 (by scalar_tac)
+      have read4 := slice_index_eq $b p4 (by scalar_tac)
+      have read5 := slice_index_eq $b p5 (by scalar_tac)
       rw [ite_eq_right inFrame, hp4, Std.bind_ok, read4, Std.bind_ok]
-      simp only [lift, Std.bind_ok, hp5, read5, ← show h = UScalar.cast .Usize b.val[p4.val]! from rfl,
-        ← show p = UScalar.cast .Usize b.val[p5.val]! from rfl, hh, hhdr, hp, ht]
-      exact ⟨_, rfl, fun _ => Or.inl trivial⟩
+      simp only [lift, Std.bind_ok, hp5, read5, ← show h = UScalar.cast .Usize ($b).val[p4.val]! from rfl,
+        ← show p = UScalar.cast .Usize ($b).val[p5.val]! from rfl, hh, hhdr, hp, ht]
+      exact ⟨_, rfl, $r1⟩
   · simp only [arp, ↓reduceIte]
-    by_cases ip4 : kind = IPV4
+    by_cases ip4 : $kind = IPV4
     · obtain ⟨base, hbase, bval⟩ := sum 20#usize (by decide)
       simp only [ip4, ↓reduceIte, hbase, Std.bind_ok]
-      by_cases inFrame : Slice.len b < base
+      by_cases inFrame : Slice.len $b < base
       · exact ⟨false, by simp only [inFrame, ↓reduceIte], by simp⟩
       · obtain ⟨p2, hp2, p2v⟩ := sum 2#usize (by decide)
         obtain ⟨p3, hp3, p3v⟩ := sum 3#usize (by decide)
-        obtain ⟨high, hhigh, _⟩ := short_be16_shift b.val[p2.val]! b.val[p3.val]!
-        let word := UScalar.cast .Usize (high ||| UScalar.cast .U16 b.val[p3.val]!)
+        obtain ⟨high, hhigh, _⟩ := short_be16_shift ($b).val[p2.val]! ($b).val[p3.val]!
+        let word := UScalar.cast .Usize (high ||| UScalar.cast .U16 ($b).val[p3.val]!)
         have wordB : word.val < 65536 := wordSize _
-        obtain ⟨total, ht, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := start) (y := word) (by scalar_tac))
-        have read2 := slice_index_eq b p2 (by scalar_tac)
-        have read3 := slice_index_eq b p3 (by scalar_tac)
+        obtain ⟨total, ht, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := $start) (y := word) (by scalar_tac))
+        have read2 := slice_index_eq $b p2 (by scalar_tac)
+        have read3 := slice_index_eq $b p3 (by scalar_tac)
         simp only [inFrame, ↓reduceIte, hp2, Std.bind_ok, read2, lift, hhigh, hp3, read3,
-          ← show word = UScalar.cast .Usize (high ||| UScalar.cast .U16 b.val[p3.val]!) from rfl, ht]
-        exact ⟨_, rfl, fun _ => Or.inr (Or.inl trivial)⟩
+          ← show word = UScalar.cast .Usize (high ||| UScalar.cast .U16 ($b).val[p3.val]!) from rfl, ht]
+        exact ⟨_, rfl, $r2⟩
     · simp only [ip4, ↓reduceIte]
-      by_cases ip6 : kind = IPV6
+      by_cases ip6 : $kind = IPV6
       · obtain ⟨base, hbase, bval⟩ := sum 40#usize (by decide)
         simp only [ip6, ↓reduceIte, hbase, Std.bind_ok]
-        by_cases inFrame : Slice.len b < base
+        by_cases inFrame : Slice.len $b < base
         · exact ⟨false, by simp only [inFrame, ↓reduceIte], by simp⟩
         · obtain ⟨p4, hp4, p4v⟩ := sum 4#usize (by decide)
           obtain ⟨p5, hp5, p5v⟩ := sum 5#usize (by decide)
           obtain ⟨p6, hp6, p6v⟩ := sum 6#usize (by decide)
-          obtain ⟨high, hhigh, _⟩ := short_be16_shift b.val[p4.val]! b.val[p5.val]!
-          let word := UScalar.cast .Usize (high ||| UScalar.cast .U16 b.val[p5.val]!)
+          obtain ⟨high, hhigh, _⟩ := short_be16_shift ($b).val[p4.val]! ($b).val[p5.val]!
+          let word := UScalar.cast .Usize (high ||| UScalar.cast .U16 ($b).val[p5.val]!)
           have wordB : word.val < 65536 := wordSize _
           obtain ⟨total, ht, _⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := base) (y := word) (by scalar_tac))
-          have read4 := slice_index_eq b p4 (by scalar_tac)
-          have read5 := slice_index_eq b p5 (by scalar_tac)
-          have read6 := slice_index_eq b p6 (by scalar_tac)
+          have read4 := slice_index_eq $b p4 (by scalar_tac)
+          have read5 := slice_index_eq $b p5 (by scalar_tac)
+          have read6 := slice_index_eq $b p6 (by scalar_tac)
           simp only [inFrame, ↓reduceIte, hp4, Std.bind_ok, read4, lift, hhigh, hp5, read5, hp6, read6,
-            ← show word = UScalar.cast .Usize (high ||| UScalar.cast .U16 b.val[p5.val]!) from rfl, ht]
-          exact ⟨_, rfl, fun _ => Or.inr (Or.inr trivial)⟩
-      · exact ⟨false, by simp only [ip6, ↓reduceIte], by simp⟩
+            ← show word = UScalar.cast .Usize (high ||| UScalar.cast .U16 ($b).val[p5.val]!) from rfl, ht]
+          exact ⟨_, rfl, $r3⟩
+      · exact ⟨false, by simp only [ip6, ↓reduceIte], by simp⟩))
 
 private theorem complete_short_total (b : Slice U8) :
     let kind := core.num.U16.from_be_bytes (LinkEthRead.headerValue b.val).length_type
@@ -280,50 +230,57 @@ private theorem complete_short_total (b : Slice U8) :
         slice_index_eq b 17#usize (show 17 < b.val.length by omega)
       obtain ⟨highTag, shiftTag, _⟩ := short_be16_shift b.val[16]! b.val[17]!
       simp only [hasTag, ↓reduceIte, h16, h17, Std.bind_ok, shiftTag]
-      obtain ⟨out, run, _⟩ := shortPayload_total b 18#usize (by decide)
-        (highTag ||| UScalar.cast .U16 b.val[17]!)
-      exact ⟨out, by simpa only [shortPayload, lift, Std.bind_ok] using run, fun _ => ⟨room, Or.inl trivial⟩⟩
+      solve_short_payload b, 18#usize, (by decide), (highTag ||| UScalar.cast .U16 b.val[17]!),
+        (fun _ => ⟨room, Or.inl trivial⟩), (fun _ => ⟨room, Or.inl trivial⟩),
+        (fun _ => ⟨room, Or.inl trivial⟩)
   · simp only [tag, ↓reduceIte]
-    obtain ⟨out, run, recognized⟩ := shortPayload_total b HEADER (by simp [HEADER]) kind
-    exact ⟨out, by simpa only [shortPayload, lift, Std.bind_ok] using run,
-      fun accept => ⟨room, Or.inr (recognized accept)⟩⟩
+    solve_short_payload b, HEADER, (by simp [HEADER]), kind,
+      (fun _ => ⟨room, Or.inr (Or.inl trivial)⟩), (fun _ => ⟨room, Or.inr (Or.inr (Or.inl trivial))⟩),
+      (fun _ => ⟨room, Or.inr (Or.inr (Or.inr trivial))⟩)
 
-def dispatchDecoded (s : ArrayLink) (b : Slice U8)
-    (r : core.result.Result fictionet_proto_link.ethernet.Frame fictionet_proto_link.ethernet.Error) :
+/-- What `Link::arrive` and `Link::arrive_short` answer for a frame decoded as `out`: a frame that does not decode, a tagged frame, a unicast frame for another station and an LLC frame are done; a typed frame goes to `Link::client` with its span. -/
+inductive Dispatched (s : ArrayLink) (b : Slice U8) :
+    core.result.Result fictionet_proto_link.ethernet.Frame fictionet_proto_link.ethernet.Error →
     Result (fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
-      fictionet_interface_frames.Device × ArrayLink) :=
-  match r with
-  | .Ok frame =>
-    if core.option.Option.is_some frame.tag then ok (.Done, s)
-    else do
-      let cast ← cast_of frame.destination
-      let unicast ← match cast with | .Unicast => ok true | .Multicast => ok false | .Broadcast => ok false
-      let other ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 frame.destination s.address
-      if unicast && other then ok (.Done, s)
-      else match frame.payload with
-        | .Typed kind span =>
-          let sub ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
-            b { start := span.start, «end» := span.end }
-          Link.client Mem s frame.source kind cast sub
-        | .Llc _ => ok (.Done, s)
-  | .Err _ => ok (.Done, s)
+      fictionet_interface_frames.Device × ArrayLink) → Prop
+  | bad (e) : Dispatched s b (.Err e) (ok (.Done, s))
+  | tagged {f} (tag : f.tag.isSome = true) : Dispatched s b (.Ok f) (ok (.Done, s))
+  | other {f} (untagged : f.tag.isSome = false) (unicast : cast_of f.destination = ok .Unicast)
+      (away : f.destination ≠ s.address) : Dispatched s b (.Ok f) (ok (.Done, s))
+  | llc {f cast sp} (untagged : f.tag.isSome = false) (casting : cast_of f.destination = ok cast)
+      (mine : cast = .Unicast → f.destination = s.address) (llc : f.payload = .Llc sp) :
+      Dispatched s b (.Ok f) (ok (.Done, s))
+  | typed {f cast kind span} (untagged : f.tag.isSome = false) (casting : cast_of f.destination = ok cast)
+      (mine : cast = .Unicast → f.destination = s.address) (typed : f.payload = .Typed kind span) :
+      Dispatched s b (.Ok f)
+        (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) b
+          { start := span.start, «end» := span.end } >>= Link.client Mem s f.source kind cast)
 
-theorem dispatchDecoded_untagged {s : ArrayLink} {b : Slice U8}
-    {frame : fictionet_proto_link.ethernet.Frame} {cast : fictionet_interface_packets.LinkCast}
-    (untagged : frame.tag.isSome = false) (casting : cast_of frame.destination = ok cast) :
-    dispatchDecoded s b (.Ok frame) =
-      (do
-        let other ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 frame.destination s.address
-        if (!isGroupCast cast) && other then ok (.Done, s)
-        else match frame.payload with
-          | .Typed kind span =>
-            let sub ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8)
-              b { start := span.start, «end» := span.end }
-            Link.client Mem s frame.source kind cast sub
-          | .Llc _ => ok (.Done, s)) := by
-  cases cast <;>
-    simp only [dispatchDecoded, core.option.Option.is_some, untagged, Bool.false_eq_true, ↓reduceIte,
-      casting, Std.bind_ok, isGroupCast, Bool.not_false, Bool.not_true]
+/-- Closes `Dispatched s b (.Ok f) r` for an untagged `f`, where `r` is the generated dispatch after
+the tag test: the cast, the address test, then the payload. -/
+local macro "dispatch_untagged" f:term "," s:term "," u:term : tactic => `(tactic| (
+  obtain ⟨cast, castSpec⟩ := cast_of_spec ($f).destination
+  rw [castSpec.run, Std.bind_ok]
+  cases cast
+  · by_cases same : ($f).destination = ($s).address
+    · simp only [Std.bind_ok, LinkStationSend.array_ne, same, ne_eq, not_true_eq_false, decide_false,
+        Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+      first
+        | exact .typed $u castSpec.run (fun _ => same) rfl
+        | (rcases payload : ($f).payload with ⟨kind, span⟩ | sp
+           · exact .typed $u castSpec.run (fun _ => same) payload
+           · exact .llc $u castSpec.run (fun _ => same) payload)
+    · have differ : ($f).destination.val ≠ ($s).address.val := fun h => same (Std.Array.ext _ _ h)
+      simp only [Std.bind_ok, LinkStationSend.array_ne, differ, ne_eq, not_false_eq_true, decide_true,
+        Bool.and_true, ↓reduceIte]
+      exact .other $u castSpec.run same
+  all_goals
+    simp only [Std.bind_ok, LinkStationSend.array_ne, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+    first
+      | exact .typed $u castSpec.run (fun h => by cases h) rfl
+      | (rcases payload : ($f).payload with ⟨kind, span⟩ | sp
+         · exact .typed $u castSpec.run (fun h => by cases h) payload
+         · exact .llc $u castSpec.run (fun h => by cases h) payload)))
 
 private theorem rangeToEnd (b : Slice U8) (start : Usize) (valid : start.val ≤ b.val.length) :
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) b { start := start } =
@@ -341,7 +298,7 @@ private theorem rangeToEnd (b : Slice U8) (start : Usize) (valid : start.val ≤
   simp [Slice.drop]
 
 private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.val.length < 60) :
-    ∃ out, Link.arrive_short Mem s b = dispatchDecoded s b out ∧
+    ∃ out, Dispatched s b out (Link.arrive_short Mem s b) ∧
       _root_.Link.Eth.Receives (b.val.map _root_.Link.ofWire) (LinkEthDecode.resultOf b.val out) ∧
       (∀ f kind span, out = .Ok f → f.payload = .Typed kind span →
         span.start.val ≤ span.end.val ∧ span.end.val ≤ b.val.length) := by
@@ -354,7 +311,8 @@ private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.v
   unfold Link.arrive_short
   rw [check, Std.bind_ok]
   cases accepted
-  · exact ⟨.Err .TooShort, rfl, rejected, fun _ _ _ impossible _ => by cases impossible⟩
+  · exact ⟨.Err .TooShort, by simp only [Bool.false_eq_true, ↓reduceIte]; exact .bad _, rejected,
+      fun _ _ _ impossible _ => by cases impossible⟩
   · obtain ⟨room, validType⟩ := acceptedSpec rfl
     have h12 : Slice.index_usize b 12#usize = ok b.val[12]! :=
       slice_index_eq b 12#usize (show 12 < b.val.length by omega)
@@ -370,7 +328,8 @@ private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.v
     have outType : high ||| core.convert.num.FromU16U8.from b.val[13]! = kind := outer
     simp only [↓reduceIte, h12, h13, Std.bind_ok, lift, sh, outType]
     by_cases tag : kind = 33024#u16
-    · exact ⟨.Err .TooShort, by simp [tag, dispatchDecoded], rejected, fun _ _ _ impossible _ => by cases impossible⟩
+    · exact ⟨.Err .TooShort, by simp only [tag, ↓reduceIte]; exact .bad _, rejected,
+        fun _ _ _ impossible _ => by cases impossible⟩
     · have rd (i : Usize) (n : Nat) (number : i.val = n) (bound : n < 14) :
           Slice.index_usize b i = ok b.val[n]! := by
         rw [slice_index_eq b i (by omega), number]
@@ -384,13 +343,16 @@ private theorem short_arrive_decoded (s : ArrayLink) (b : Slice U8) (short : b.v
       let frame : fictionet_proto_link.ethernet.Frame :=
         ⟨hdr.destination, hdr.source, none, .Typed kind ⟨HEADER, Slice.len b⟩⟩
       refine ⟨.Ok frame, ?_, ?_, ?_⟩
-      · simp only [tag, ↓reduceIte, dispatchDecoded, frame, hdr, LinkEthRead.headerValue,
-          core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true]
+      · simp only [tag, ↓reduceIte]
         simp (disch := decide) only [rd 0#usize 0 rfl, rd 1#usize 1 rfl, rd 2#usize 2 rfl,
           rd 3#usize 3 rfl, rd 4#usize 4 rfl, rd 5#usize 5 rfl, rd 6#usize 6 rfl,
           rd 7#usize 7 rfl, rd 8#usize 8 rfl, rd 9#usize 9 rfl, rd 10#usize 10 rfl,
           rd 11#usize 11 rfl, Std.bind_ok, rangeToEnd b HEADER (by simpa [HEADER] using room)]
-        rfl
+        rw [show Std.Array.make 6#usize [b.val[0]!, b.val[1]!, b.val[2]!, b.val[3]!, b.val[4]!, b.val[5]!]
+            (by simp) = frame.destination from rfl,
+          show Std.Array.make 6#usize [b.val[6]!, b.val[7]!, b.val[8]!, b.val[9]!, b.val[10]!, b.val[11]!]
+            (by simp) = frame.source from rfl]
+        dispatch_untagged frame, s, rfl
       · obtain ⟨dst, src, readKind⟩ := LinkEthDecode.header_meaning b.val
         change kind.val = _ at readKind
         have notTag : _root_.Link.be16At (b.val.map _root_.Link.ofWire) 12 ≠ _root_.Link.Eth.tpidCTag := by
@@ -428,7 +390,7 @@ theorem arrive_decoded
     (hadv : Link.advance Mem { s with medium := .Ethernet } now1 = ok s1)
     (hfits : ¬ Slice.len below.bytes > s.receive_limit) {limit : Usize}
     (hlong : Link.longest_frame Mem s1 = ok limit) (wide : 1996 ≤ limit.val) :
-    ∃ out, linkTakes.arrive s now below = dispatchDecoded s1 below.bytes out ∧
+    ∃ out, Dispatched s1 below.bytes out (linkTakes.arrive s now below) ∧
       _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire)
         (LinkEthDecode.resultOf below.bytes.val out) ∧
       (∀ f kind span, out = .Ok f → f.payload = .Typed kind span →
@@ -445,49 +407,48 @@ theorem arrive_decoded
       span.start.val ≤ span.end.val ∧ span.end.val ≤ b.val.length := by
     intro f kind span eq payload
     exact eth_decode_up_to_typed_bounds b longest (eq ▸ decoded) payload
-  have native :
-      linkTakes.arrive s now below =
-        (do
-          let fast ← Link.unicast4_here Mem s1 b
-          if fast then
-            let sub ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
-              b { start := HEADER }
-            ok (.Up (.Packet (.Ipv4 sub .Unicast)), s1)
-          else if Slice.len b < MIN_FRAME then Link.arrive_short Mem s1 b
-          else do
-            let frame ← fictionet_proto_link.ethernet.decode_up_to b longest
-            dispatchDecoded s1 b frame) := by
-    change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      Mem s now below = _
-    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-    rw [htime, Std.bind_ok, hmed]
-    dsimp only
-    simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    rw [hadv, Std.bind_ok, ite_eq_right hfits]
-    simp only [hlong]
-    have readMax : (if Slice.len below.bytes > ENVELOPE then ok limit else ok ENVELOPE) = ok longest := by
-      unfold longest
-      split <;> rfl
-    simp only [← Std.bind_assoc]
-    rw [readMax, Std.bind_ok]
-    rfl
   obtain ⟨fast, hfast⟩ : ∃ fast, Link.unicast4_here Mem s1 b = ok fast :=
     ⟨_, unicast4_here_spec s1 b⟩
+  change ∃ out, Dispatched s1 b out
+    (Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+      Mem s now below) ∧ _
+  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+  rw [htime, Std.bind_ok, hmed]
+  dsimp only
+  simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  rw [hadv, Std.bind_ok, ite_eq_right hfits, hfast, Std.bind_ok]
   cases fast
-  · rw [native, hfast, Std.bind_ok, ite_eq_right Bool.false_ne_true]
+  · rw [ite_eq_right Bool.false_ne_true]
     by_cases short : Slice.len b < MIN_FRAME
     · rw [ite_eq_left short]
       exact short_arrive_decoded s1 b (by simpa [MIN_FRAME] using short)
-    · rw [ite_eq_right short, decoded, Std.bind_ok]
-      exact ⟨out, rfl, received, bounds⟩
+    · rw [ite_eq_right short]
+      have readMax : (if Slice.len below.bytes > ENVELOPE then Link.longest_frame Mem s1 else ok ENVELOPE) =
+          ok longest := by
+        unfold longest
+        split
+        · exact hlong
+        · rfl
+      refine ⟨out, ?_, received, bounds⟩
+      rw [readMax, Std.bind_ok, decoded, Std.bind_ok]
+      rcases out with f | e
+      · rcases tagged : f.tag with _ | t
+        · simp only [core.option.Option.is_some, tagged, Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
+          dispatch_untagged f, s1, (by simp [tagged])
+        · simp only [core.option.Option.is_some, tagged, Option.isSome_some, ↓reduceIte]
+          exact .tagged (by simp [tagged])
+      · exact .bad e
   · have ⟨length, cast, fastDecode⟩ := unicast4_here_decode s1 b longest longestWide hfast
     rw [fastDecode, ok.injEq] at decoded
     subst out
     refine ⟨_, ?_, received, bounds⟩
-    rw [native, hfast, Std.bind_ok]
-    simp only [↓reduceIte, dispatchDecoded, core.option.Option.is_some, Option.isSome_none,
-      Bool.false_eq_true, cast, Std.bind_ok, LinkStationSend.array_ne, ne_eq]
-    simp [rangeToEnd b HEADER (by simp [HEADER]; omega), Link.client, Link.sent_here, input_of, IPV4, IPV6]
-    rfl
+    rw [ite_eq_left rfl]
+    have client : ∀ sub, Link.client Mem s1 (LinkEthRead.headerValue b.val).source IPV4 .Unicast sub =
+        ok (.Up (.Packet (.Ipv4 sub .Unicast)), s1) := by
+      intro sub
+      simp [Link.client, Link.sent_here, input_of, IPV4, IPV6]
+    rw [rangeToEnd b HEADER (by simp [HEADER]; omega)]
+    simp only [← client]
+    refine Dispatched.typed (span := ⟨HEADER, Slice.len b⟩) ?_ cast (fun _ => rfl) ?_ <;> rfl
 
 end LinkLayerNdBridge

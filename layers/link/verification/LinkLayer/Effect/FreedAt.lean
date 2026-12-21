@@ -36,7 +36,7 @@ def lower (free earliest : U64) : U64 := if free < earliest then free else earli
 
 /-- When a failed resolution's place frees: a second after the last request
 for its address, and not before `n.until`. -/
-def heldUntil (n : Neighbour) : U64 :=
+noncomputable def heldUntil (n : Neighbour) : U64 :=
   if n.until > whenReadyAt n.asked RETRY_MS then n.until else whenReadyAt n.asked RETRY_MS
 
 /-- The requests an unresolved place has left, as a `u64`. -/
