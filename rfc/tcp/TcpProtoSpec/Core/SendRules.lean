@@ -393,6 +393,16 @@ retransmission timer); `peerAckWindow` stays the literal §3.10.7.4 window. -/
 def adoptedZero (a : Agreed) (tr : List Event) : Bool :=
   (effectiveWindow a tr).any fun (_, w) => w == 0
 
+/-- SEG.SEQ of a segment that takes no sequence number, an acknowledgment
+alone or the <RST> of an ABORT: SND.NXT ("<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>",
+RFC 9293 §3.10.7.4), and SND.UNA while the effective window is zero. There
+§3.4 accepts a segment of length 0 only at "SEG.SEQ = RCV.NXT", so one past
+a probe's octet, a FIN or text the peer did not take would be dropped
+(`DEVIATIONS.md`). -/
+def emptySeq (a : Agreed) (p : List Event) : UInt32 :=
+  let st := sndState a p
+  if st.synAcked && adoptedZero a p then st.una else st.nxt
+
 /-- A zero-window probe judged on the effective window (RFC 9293 §3.8.6.1):
 one octet, the one at SND.UNA, sent while the effective width is 0. -/
 def isEffProbe (a : Agreed) (tr : List Event) (s : Segment) : Bool :=
@@ -580,8 +590,8 @@ encoding.
   ABORT at any time, and RFC 9293 §3.10.5 sends "<SEQ=SND.NXT><CTL=RST>" and has
   "all segments queued for transmission (except for the RST formed above)
   or retransmission ... flushed", the owed reply among them. Otherwise an
-  <RST> is only this side's own reset, `<SEQ=SND.NXT><CTL=RST>`, where ABORT
-  sends one (§3.10.5), and the connection is then deleted (`EventOk`); "A
+  <RST> is only this side's own reset, `<SEQ=SND.NXT><CTL=RST>` at `emptySeq`,
+  where ABORT sends one (§3.10.5), and the connection is then deleted (`EventOk`); "A
   reset must not be sent if it is not clear that this is the case" (§3.5.2).
 * SYN segments: every SYN carries ISS; an initial <SYN> only before the
   peer's SYN is processed; a <SYN,ACK> only in SYN-RECEIVED, with ACK =
@@ -589,7 +599,7 @@ encoding.
 * Other non-<RST> segments only from SYN-RECEIVED on, with ACK set (§3.1,
   §3.10.7.3: "Any other control or data-bearing segment (not containing
   SYN) must have an ACK"), SEG.SEQ not past SND.NXT (§3.3.1: sequence space
-  is sent in order), and an ACK field that is RCV.NXT (`RcvNxtOk`).
+  is sent in order) and at `emptySeq` when it takes none, and an ACK field that is RCV.NXT (`RcvNxtOk`).
 * MSS only in SYN segments (MUST-65), value at most MMS_R - 20 (MUST-67).
 * Window Scale only in a SYN; in a <SYN,ACK> only if the peer's initial
   <SYN> carried one; shift.cnt = R and R ≤ 14 (RFC 7323 §2.2, §2.3).
@@ -654,11 +664,11 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
        (r :: rest).any (fun q => match q with
          | .rst orig => decide (RstFormOk orig s)
          | _ => false) = true) ∨
-     (f.rst = true ∧ abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false) ∨
+     (f.rst = true ∧ abortMayRst a p = true ∧ s.header.seq = emptySeq a p ∧ f.ack = false ∧ f.syn = false) ∨
      retryAckForm a p s (r :: rest) = true
    | [] =>
      f.rst = true →
-       abortMayRst a p = true ∧ s.header.seq = st.nxt ∧ f.ack = false ∧ f.syn = false) ∧
+       abortMayRst a p = true ∧ s.header.seq = emptySeq a p ∧ f.ack = false ∧ f.syn = false) ∧
   (f.syn = true → ∀ i, st.iss = some i → s.header.seq = i) ∧
   (f.syn = true → f.ack = false → phase a p = .start ∨ phase a p = .synSent) ∧
 /- RFC 9293 §3.10.4 (SYN-RECEIVED STATE), verbatim:
@@ -694,7 +704,7 @@ def SendRules (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) 
       RcvNxtOk a p s.header.ack) ∧
   (f.syn = false → f.rst = false →
       synced a p = true ∧ f.ack = true ∧ le32 s.header.seq st.nxt = true ∧
-      (s.segLen = 0 → keepAliveForm st s = false → s.header.seq = st.nxt) ∧
+      (s.segLen = 0 → keepAliveForm st s = false → s.header.seq = emptySeq a p) ∧
       RcvNxtOk a p s.header.ack) ∧
   (∀ v ∈ s.mssValues, f.syn = true ∧ v + 20 ≤ cfg.mmsR) ∧
   (∀ c ∈ s.wsValues,

@@ -46,7 +46,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     (hts_clk : ts.isSome = true → TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj (pre ++ [.user t .abort]))) mslMs)
     (hpl_ts : ts.isSome = true → 32 ≤ pathLimit ((cfgOf secret).pathVersion net.version) (proj (pre ++ [.user t .abort]))) :
     let tr := pre ++ [.user t .abort]
-    let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
+    let tx := abortRstTx net srcPort dstPort (emptySeq a (proj tr)) t ts
     let more := abortRstMore net cfg tr
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened (cookie := cookie) := by
@@ -56,7 +56,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
   have hlast_at : tr[pre.length]? = some (.user t .abort) := by simp [tr]
   have hre_eq : ∀ j, j < pre.length → reactionEnd tr' j = reactionEnd tr j := fun j hj =>
     reactionEnd_snoc_of_last_nonReaction pre (.user t .abort) (.sent tx more) rfl hj
-  have htxf := abortRstTx_fields net srcPort dstPort (sndState a (proj tr)).nxt t ts
+  have htxf := abortRstTx_fields net srcPort dstPort (emptySeq a (proj tr)) t ts
   have hrst : tx.seg.header.flags.rst = true := by rw [htxf.2.2.2.2.1]; decide
   have hsyn : tx.seg.header.flags.syn = false := by rw [htxf.2.2.2.2.1]; decide
   have hack : tx.seg.header.flags.ack = false := by rw [htxf.2.2.2.2.1]; decide

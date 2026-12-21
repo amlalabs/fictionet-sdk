@@ -77,11 +77,11 @@ theorem abortRstTx_seg (net : Network) (sp dp : UInt16) (seq : UInt32) (t : Nat)
 theorem abortRst_sendRules (cfg : LocalConfig) (a : Agreed) (p : List Event)
     (net : Network) (sp dp : UInt16) (t : Nat)
     (hab : abortMayRst a p = true) :
-    SendRules net cfg a p (abortRstTx net sp dp (sndState a p).nxt t) := by
-  obtain ⟨hf, hopt, hdata, hwin, _, _, hseq, _⟩ := abortRstTx_seg net sp dp (sndState a p).nxt t
-  have hloc : (abortRstTx net sp dp (sndState a p).nxt t).loc =
+    SendRules net cfg a p (abortRstTx net sp dp (emptySeq a p) t) := by
+  obtain ⟨hf, hopt, hdata, hwin, _, _, hseq, _⟩ := abortRstTx_seg net sp dp (emptySeq a p) t
+  have hloc : (abortRstTx net sp dp (emptySeq a p) t).loc =
       { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false } := rfl
-  have hect : (abortRstTx net sp dp (sndState a p).nxt t).ect = false := rfl
+  have hect : (abortRstTx net sp dp (emptySeq a p) t).ect = false := rfl
   unfold SendRules
   cases ho : owedReplies a p <;>
     simp [hf, hopt, hdata, hwin, hseq, hloc, hect, hab, Segment.mssValues, Segment.wsValues,
@@ -93,8 +93,8 @@ theorem abortRst_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret
     (sp dp : UInt16) (t : Nat)
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a p)
     (hab : abortMayRst a p = true) :
-    SendOk net (cfgOf secret) a p (abortRstTx net sp dp (sndState a p).nxt t) := by
-  have hlen := abortRstTx_length net sp dp (sndState a p).nxt t
+    SendOk net (cfgOf secret) a p (abortRstTx net sp dp (emptySeq a p) t) := by
+  have hlen := abortRstTx_length net sp dp (emptySeq a p) t
   have hpl : fixedHeaderLen ≤ pathLimit ((cfgOf secret).pathVersion net.version) p := by
     apply pathLimit_ge _ _ hv.2.2.2.2.1
     intro e he t0 n hn
@@ -106,14 +106,14 @@ theorem abortRst_sendOk {Secret : Type} {cfgOf : Secret → LocalConfig} {secret
     ?_, ?_, ?_, ?_⟩
   · intro _ _
     refine ⟨rfl, ?_⟩
-    change (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤
+    change (abortRstTx net sp dp (emptySeq a p) t).bytes.length + 0 ≤
       pathLimit ((cfgOf secret).pathVersion net.version) p
     rw [hlen]
     exact hpl
-  · change (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤ maxSegmentLen net
+  · change (abortRstTx net sp dp (emptySeq a p) t).bytes.length + 0 ≤ maxSegmentLen net
     rw [hlen]
     exact hmax
-  · change (abortRstTx net sp dp (sndState a p).nxt t).bytes.length + 0 ≤
+  · change (abortRstTx net sp dp (emptySeq a p) t).bytes.length + 0 ≤
       pathLimit ((cfgOf secret).pathVersion net.version) p
     rw [hlen]
     exact hpl
@@ -144,13 +144,13 @@ theorem validTraceUntimed_snoc_abortRst {Secret : Type}
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
       | _ => none), ep = (sp, dp))
     (htime : ∀ last, p.getLast? = some last → last.time ≤ t) :
-    let tx := abortRstTx net sp dp (sndState a p).nxt t
+    let tx := abortRstTx net sp dp (emptySeq a p) t
     ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent tx]) := by
   intro tx
-  have hseg := abortRstTx_seg net sp dp (sndState a p).nxt t
+  have hseg := abortRstTx_seg net sp dp (emptySeq a p) t
   change tx.seg.header.flags = _ ∧ tx.seg.options = [] ∧ tx.seg.data = [] ∧
     tx.seg.header.window = 0 ∧ tx.seg.header.srcPort = sp ∧ tx.seg.header.dstPort = dp ∧
-    tx.seg.header.seq = (sndState a p).nxt ∧ tx.seg.header.ack = 0 at hseg
+    tx.seg.header.seq = emptySeq a p ∧ tx.seg.header.ack = 0 at hseg
   obtain ⟨hf, hopt, hdata, hwin, hsp, hdp, hseq, _⟩ := hseg
   have hrst : tx.seg.header.flags.rst = true := by rw [hf]
   have hsyn : tx.seg.isSyn = false := by simp [Segment.isSyn, hf]

@@ -217,7 +217,8 @@ theorem emit_retry_owed_kept
     have bare : bareAck inc.agreed inc.proto seg = true := by
       simp [bareAck, keepAliveForm, hackF, synF, finF, rstF, noData, notAcked]
     have seqEq : seg.header.seq = (sndState inc.agreed inc.proto).nxt := by
-      rw [hsnd.2.2.1, C.hseq, seqMax]
+      rw [hsnd.2.2.1, C.hseq, seqMax,
+                TcpEffect.emptySeqOf_syn (s := row.incarnation.send) (congrArg UScalar.val huna).le]
     have hRcv : RcvNxtOk inc.agreed inc.proto seg.header.ack := by
       obtain ⟨rs, hrs, hnext', -⟩ := C.hrm0.rcv_sync hft (by rw [received]; intro h; cases h)
       simp only [RcvNxtOk, hrs]

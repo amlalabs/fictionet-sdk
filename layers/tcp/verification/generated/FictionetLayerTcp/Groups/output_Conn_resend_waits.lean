@@ -25,6 +25,7 @@ public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.conn_COLD_IW
 public import FictionetLayerTcp.Groups.seq_reached
+public import FictionetLayerTcp.Groups.output_Conn_empty_seq
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.conn_Conn_unsent
 public import FictionetLayerTcp.Groups.flight_Flight_has_retry
@@ -76,7 +77,11 @@ def output.Conn.resend_waits
   if plan.flags != arrive.ACK
   then ok false
   else
-    if plan.seq != self.incarnation.send.max
+    let i ←
+      output.Conn.empty_seq coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    if plan.seq != i
     then ok false
     else
       if self.incarnation.ack_owed

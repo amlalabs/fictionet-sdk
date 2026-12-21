@@ -9,6 +9,7 @@ public import FictionetLayerTcpCounted.arrive_reset_for
 public import FictionetLayerTcpCounted.congestion_LARGEST_WINDOW
 public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
 public import FictionetLayerTcpCounted.conn_Conn_syn_timestamp_offer
+public import FictionetLayerTcpCounted.conn_Conn_tx_tsval
 public import FictionetLayerTcpCounted.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcpCounted.ring_Ring_capacity
 public import FictionetLayerTcpCounted.seq_HALF

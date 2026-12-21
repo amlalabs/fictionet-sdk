@@ -15,6 +15,7 @@ public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_CYCLE
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.arrive_RST
 public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_URG

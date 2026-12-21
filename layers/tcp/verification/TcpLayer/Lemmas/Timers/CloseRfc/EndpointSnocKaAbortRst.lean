@@ -96,7 +96,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst     {Secret M : T
     (hts_val : ∀ tv te, ts = some (tv, te) → tv = (cfgOf secret).tsValue net srcPort dstPort t)
     (hts_clk : ts.isSome = true → TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs)
     (hpl_ts : ts.isSome = true → 32 ≤ pathLimit ((cfgOf secret).pathVersion net.version) (proj tr)) :
-    let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
+    let tx := abortRstTx net srcPort dstPort (emptySeq a (proj tr)) t ts
     let more := abortRstMore net cfg tr
     let tr' := tr ++ [.keepAliveExpired t, .sent tx more, .wire (.closed t .abort), .report t .aborted]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed cookie ∧
@@ -109,7 +109,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst     {Secret M : T
   intro tx more tr'
   let es : List (Entry M) := [.keepAliveExpired t, .sent tx more, .wire (.closed t .abort), .report t .aborted]
   have htr'_eq : tr' = tr ++ es := rfl
-  have htxf := abortRstTx_fields net srcPort dstPort (sndState a (proj tr)).nxt t ts
+  have htxf := abortRstTx_fields net srcPort dstPort (emptySeq a (proj tr)) t ts
   have hrst : tx.seg.header.flags.rst = true := by rw [htxf.2.2.2.2.1]; decide
   have hsyn : tx.seg.header.flags.syn = false := by rw [htxf.2.2.2.2.1]; decide
   have hack : tx.seg.header.flags.ack = false := by rw [htxf.2.2.2.2.1]; decide
@@ -195,7 +195,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst     {Secret M : T
     rw [hproj']
     refine TcpLayerTopCloseUserRfc.validTraceUntimed_snoc_closed cfgOf secret net tolPpm a
       (proj tr ++ [.sent tx]) t .abort hvalid1 ?_ hne1 hnrst1 (fun _ => rfl) ?_ ?_
-      (fun _ => abortRstTx_pendingAbort a (proj tr) net srcPort dstPort (sndState a (proj tr)).nxt t ts hno_owed_rst)
+      (fun _ => abortRstTx_pendingAbort a (proj tr) net srcPort dstPort (emptySeq a (proj tr)) t ts hno_owed_rst)
     · intro ev hev
       rw [List.mem_append, List.mem_singleton] at hev
       rcases hev with hev | rfl

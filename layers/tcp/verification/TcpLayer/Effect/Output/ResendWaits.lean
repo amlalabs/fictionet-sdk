@@ -1,11 +1,12 @@
 import FictionetLayerTcp.Groups.output_Conn_resend_waits
 import Library
+import TcpLayer.Effect.Output.EmptySeq
 
 /-! # `Conn::resend_waits`, the one place proofs read it
 
-`resend_waits` decides whether a bare ACK at `SND.MAX` leaves a pending
+`resend_waits` decides whether a bare ACK at `emptySeqOf` leaves a pending
 retransmission untouched: `false` unless `plan.flags = ACK`, `plan.seq =
-send.max`, `ack_owed`, and the row is in an open/closing state; then `true`
+emptySeqOf send`, `ack_owed`, and the row is in an open/closing state; then `true`
 when in fast recovery with `resend = .First`, `false` when timestamps are off,
 and `resend.text > 0` for the segment returned by `plan_resend` when timestamps
 are on.
@@ -33,7 +34,7 @@ def resendWaitsState (st : conn.State) : Bool :=
 /-- Header and state precondition of `resend_waits`. -/
 def resendWaitsEligible (self : conn.Conn B E) (plan : output.Plan) : Bool :=
   decide (plan.flags = arrive.ACK) &&
-    decide (plan.seq = self.incarnation.send.max) &&
+    decide (plan.seq = emptySeqOf self.incarnation.send) &&
     self.incarnation.ack_owed &&
     resendWaitsState self.incarnation.state
 
@@ -134,8 +135,9 @@ private theorem resend_waits_unfold (self : conn.Conn B E) (plan : output.Plan) 
     cases self.incarnation.congestion.recovery <;> cases self.incarnation.resend <;> rfl
   rw [hff_eq]
   unfold output.Conn.resend_waits resendWaitsEligible
+  rw [empty_seq_eq, bind_ok]
   by_cases hfl : plan.flags = arrive.ACK
-  · by_cases hsq : plan.seq = self.incarnation.send.max
+  · by_cases hsq : plan.seq = emptySeqOf self.incarnation.send
     · cases self.incarnation.ack_owed with
       | false => simp [hfl, hsq]
       | true =>

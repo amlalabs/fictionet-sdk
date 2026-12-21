@@ -176,11 +176,16 @@ theorem offeredEdgeOk_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) (s 
   unfold OfferedEdgeOk isEffProbe adoptedZero effectiveWindow
   simp only [sndState_agreed_noProc a a' p h, maxOfferedEdge_agreed a a' h, peerAckWindow_agreed a a' h]
 
+theorem emptySeq_agreed (a a' : Agreed) {p : List Event} (h : NoProc p) :
+    emptySeq a p = emptySeq a' p := by
+  unfold emptySeq adoptedZero effectiveWindow
+  simp only [sndState_agreed_noProc a a' p h, peerAckWindow_agreed a a' h]
+
 theorem sendRules_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : NoProc p) (x : Tx) : SendRules net cfg a p x = SendRules net cfg a' p x := by
   unfold SendRules
   simp only [Replies.retryAckForm_of_no_received (receiveState_none_of_noProc _ p h),
-    sndState_agreed_noProc a a' p h, isProbe_agreed a a' h,
+    sndState_agreed_noProc a a' p h, isProbe_agreed a a' h, emptySeq_agreed a a' h,
     sendSequenceOk_agreed a a' h, owedReplies_agreed a a' h, replyOk_agreed a a' h,
     abortMayRst_false a h, abortMayRst_false a' h, phase_agreed a a' h,
     synced_false a h, synced_false a' h, rcvNxtOk_true a h, rcvNxtOk_true a' h,

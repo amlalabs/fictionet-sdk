@@ -1,10 +1,11 @@
 import Library
+import TcpLayer.Effect.Output.EmptySeq
 import FictionetLayerTcp
 
 /-! # `Conn::plan_ack`, the one place proofs read it
 
 `plan_ack` plans an owed acknowledgment alone (RFC 9293 section 3.10.7.4):
-the bare ACK at SND.MAX (`ackPlan`) when an ACK is owed and the row is past
+the bare ACK at `emptySeqOf` (`ackPlan`) when an ACK is owed and the row is past
 CLOSED, LISTEN and SYN-SENT; otherwise nothing.
 
 `plan_ack_effect` states a run as `PlanAckRun`. It is the only proof that
@@ -29,10 +30,10 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 /-- The states in which `plan_ack` sends no ACK: CLOSED, LISTEN and SYN-SENT. -/
 def BeforeSync (st : conn.State) : Prop := st = .Closed ∨ st = .Listen ∨ st = .SynSent
 
-/-- The bare ACK `plan_ack` plans: at SND.MAX, with no text and the ACK flag alone. Its
+/-- The bare ACK `plan_ack` plans: at `emptySeqOf`, with no text and the ACK flag alone. Its
 fields reduce for `rw` and `simp`, so a reader reads them as the values they are. -/
 abbrev ackPlan (self : conn.Conn B E) : output.Plan :=
-  { seq := self.incarnation.send.max, text := 0#u64, flags := arrive.ACK }
+  { seq := emptySeqOf self.incarnation.send, text := 0#u64, flags := arrive.ACK }
 
 /-- What a run of `plan_ack` answered. -/
 inductive PlanAckRun (self : conn.Conn B E) : Option output.Plan → Prop
@@ -46,25 +47,21 @@ inductive PlanAckRun (self : conn.Conn B E) : Option output.Plan → Prop
 theorem plan_ack_to_run {self : conn.Conn B E} {o : Option output.Plan}
     (h : output.Conn.plan_ack iR iM eR eM self = ok o) : PlanAckRun self o := by
   unfold output.Conn.plan_ack at h
-  obtain ⟨b, hb, h⟩ := bind_ok_inv h
-  -- the state read answers whether the row is before synchronization
-  have before : b = true ↔ BeforeSync self.incarnation.state := by
-    revert hb; split <;> intro hb <;> cases Result.ok_injective hb <;> simp_all [BeforeSync]
-  split at h
-  · rename_i go
-    cases Result.ok_injective h
-    simp only [Bool.and_eq_true] at go
-    exact .owed go.1 (fun bs => by have := before.mpr bs; simp_all)
-  · rename_i stop
-    cases Result.ok_injective h
-    exact .quiet (fun owed => before.mp (by cases b <;> simp_all))
+  cases state : self.incarnation.state <;> cases owed : self.incarnation.ack_owed <;>
+    simp [state, owed, empty_seq_eq] at h <;> subst h <;>
+    first
+      | exact .owed owed (by simp [BeforeSync, state])
+      | exact .quiet (by simp [BeforeSync, state, owed])
 
 theorem plan_ack_of_run {self : conn.Conn B E} {o : Option output.Plan}
     (run : PlanAckRun self o) : output.Conn.plan_ack iR iM eR eM self = ok o := by
   unfold output.Conn.plan_ack
   cases run with
-  | owed owed state => split <;> simp_all [BeforeSync, ackPlan]
-  | quiet quiet => split <;> simp_all [BeforeSync]
+  | owed owed state =>
+    cases st : self.incarnation.state <;> simp_all [BeforeSync, ackPlan, empty_seq_eq]
+  | quiet quiet =>
+    cases st : self.incarnation.state <;> cases owed : self.incarnation.ack_owed <;>
+      simp_all [BeforeSync]
 
 /-- `plan_ack`, stated once: a run answers `o` exactly when `PlanAckRun` says so. -/
 theorem plan_ack_effect (self : conn.Conn B E) (o : Option output.Plan) :

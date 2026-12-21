@@ -255,7 +255,7 @@ theorem row_unsent_lt
       intro owed hne
       unfold ackP; rw [(sil.ack_on hne).1, owed]; simp
     rcases hpf.progress with ⟨hend_gt, hocc⟩ | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ |
-      ⟨hka_ow, hsq_lt, htx0, hfin0, _, _, hntw⟩ | ⟨hao_t, hack_ne, _⟩ | rp
+      ⟨hka_ow, hsq_lt, htx0, hfin0, _, hmu, hntw⟩ | ⟨hao_t, hack_ne, _⟩ | rp
     · -- SND.NXT moves past where it was.
       left
       have endV := cur.end_val
@@ -298,7 +298,8 @@ theorem row_unsent_lt
           omega
     · -- A keep-alive.
       have hon : c.incarnation.idle = .On := ready.idle_ok.2.2.2 hntw hka_ow
-      have cleared := sil.ka_clear hon ⟨hsq_lt, htx0, hfin0⟩
+      have cleared := sil.ka_clear hon
+        ⟨hsq_lt.trans_le (ready.next_max.trans_eq (congrArg UScalar.val hmu)), htx0, hfin0⟩
       right; right; right; right
       unfold kaP; rw [cleared, hka_ow]; simp
     · exact Or.inr (Or.inr (Or.inr (Or.inl (ackDrop hao_t hack_ne))))

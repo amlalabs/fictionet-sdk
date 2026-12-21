@@ -448,7 +448,7 @@ theorem keep_alive_abort_row_spec {B E : Type}
       alive.Conn.delete_timed_out bR bM eR eM queued .Aborted = ok closed ∧
       conn.ReopenState.NONE = rs ∧
       w.val = (if row.incarnation.send.iss.val < row.incarnation.send.max.val
-        then row.incarnation.send.max.val % 4294967296 else 0) ∧
+        then (TcpEffect.emptySeqOf row.incarnation.send).val % 4294967296 else 0) ∧
       UInt32.ofNat tv.val = UInt32.ofNat row.now.val + UInt32.ofNat row.send_cold.ts_offset.val ∧
       (closed.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧
       closed = { row with
@@ -543,7 +543,7 @@ theorem idle_due_spec {B E : Type}
           row'.reports.close = conn.CloseReport.Aborted ∧
           ∃ w tv : U32,
             w.val = (if row.incarnation.send.iss.val < row.incarnation.send.max.val
-              then row.incarnation.send.max.val % 4294967296 else 0) ∧
+              then (TcpEffect.emptySeqOf row.incarnation.send).val % 4294967296 else 0) ∧
             UInt32.ofNat tv.val = UInt32.ofNat row.now.val + UInt32.ofNat row.send_cold.ts_offset.val ∧
             row'.reset = conn.Reset.Owed row.incarnation.ends w (row.settings.tos &&& 252#u8)
               row.settings.hop_limit

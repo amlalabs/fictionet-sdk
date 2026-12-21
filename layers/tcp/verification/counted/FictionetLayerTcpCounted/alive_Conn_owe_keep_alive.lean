@@ -3,11 +3,11 @@ module
 public import FictionetLayerTcp.Groups.alive_Conn_owe_keep_alive
 public import FictionetLayerTcpCounted.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcpCounted.arrive_Conn_returns_to_listen
+public import FictionetLayerTcpCounted.conn_Conn_tx_tsval
 public import FictionetLayerTcpCounted.conn_Timers_NONE
 public import FictionetLayerTcpCounted.conn_Timers_settle
 public import FictionetLayerTcpCounted.seq_reached
 public import FictionetLayerTcpCounted.seq_sub0
-public import FictionetLayerTcpCounted.seq_wire
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

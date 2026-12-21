@@ -24,7 +24,7 @@ variable {B E : Type}
 
 /-- The effect lemma of `Conn::idle_sent`. -/
 theorem idle_sent_eq (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
-    let isKa : Bool := decide (plan.seq.val < row.incarnation.send.next.val ∧ plan.text = 0#u64 ∧
+    let isKa : Bool := decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
       (plan.flags &&& arrive.FIN) = 0#u8)
     let occupies : Bool := decide (0 < plan.text.val ∨
       (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)
@@ -44,11 +44,11 @@ theorem idle_sent_eq (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
   unfold alive.Conn.idle_sent
   simp only [lift, bind_ok]
   have hka_eq :
-      ((decide (plan.seq < row.incarnation.send.next) && decide (plan.text = 0#u64)) &&
+      ((decide (plan.seq < row.incarnation.send.una) && decide (plan.text = 0#u64)) &&
         decide ((plan.flags &&& arrive.FIN) = 0#u8)) =
-      decide (plan.seq.val < row.incarnation.send.next.val ∧ plan.text = 0#u64 ∧
+      decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
         (plan.flags &&& arrive.FIN) = 0#u8) := by
-    by_cases h1 : plan.seq.val < row.incarnation.send.next.val <;>
+    by_cases h1 : plan.seq.val < row.incarnation.send.una.val <;>
       by_cases h2 : plan.text = 0#u64 <;>
       by_cases h3 : (plan.flags &&& arrive.FIN) = 0#u8 <;>
       simp [h1, h2, h3, UScalar.lt_equiv]
@@ -62,7 +62,7 @@ theorem idle_sent_eq (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
       by_cases h3 : row.incarnation.send.max = row.incarnation.send.una <;>
       simp [h1, h2, h3, gt_iff_lt, UScalar.lt_equiv]
   rw [hka_eq]
-  cases hka : decide (plan.seq.val < row.incarnation.send.next.val ∧ plan.text = 0#u64 ∧
+  cases hka : decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
       (plan.flags &&& arrive.FIN) = 0#u8) <;>
     simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] <;>
     rw [hocc_eq] <;>

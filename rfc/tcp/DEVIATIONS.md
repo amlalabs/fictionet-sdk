@@ -568,6 +568,23 @@ Kinds:
   receive window is processed rather than dropped.
 - **Goes away:** no.
 
+## An empty segment into a closed window goes at SND.UNA
+
+- **Does:** while the peer's window is 0, an acknowledgment alone and the
+  reset of an ABORT carry SEG.SEQ = SND.UNA (`emptySeq`), also with a
+  zero-window probe's octet, a FIN or other text outstanding. With the window
+  open they carry SND.NXT.
+- **RFC 9293 3.10.7.4 and 3.10.5:** "<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>" and
+  "<SEQ=SND.NXT><CTL=RST>".
+- **Kind:** Departs (neither form is a MUST).
+- **Why:** RFC 9293 3.4 accepts a segment of length 0 in a window of 0 only at
+  "SEG.SEQ = RCV.NXT". The peer that refused a probe has RCV.NXT = SND.UNA, so
+  at SND.NXT it would drop our acknowledgment and send again text we hold.
+  Linux `tcp_acceptable_seq` avoids the same drop in another way: SND.NXT when
+  it is in the window or less than one unit of the window scale past it, and
+  otherwise the window's right edge.
+- **Goes away:** no.
+
 ## SYN-SENT rejects acknowledgments with an unsent timestamp echo
 
 - **Does:** in SYN-SENT, an ACK carrying a nonzero timestamp echo outside the

@@ -169,7 +169,7 @@ structure PreparedRowReady {Bf Rn : Type}
     source.incarnation.congestion.cwnd.val = c.incarnation.congestion.cwnd.val ∧
     output.Conn.plan iR iM eR eM source = ok (.Segment built.plan)) ∨
     (built.plan.text = 0#u64 ∧ built.plan.flags = arrive.ACK ∧
-      built.plan.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true ∧
+      built.plan.seq = TcpEffect.emptySeqOf c.incarnation.send ∧ c.incarnation.ack_owed = true ∧
       DeniedRetransmission iR iM eR eM c)
   /-- A row that owes the first SYN,ACK after a crossing SYN, at SND.NXT = ISS, sends it: the
   planner plans the SYN,ACK there (`plan_unsent_syn`) and `retransmission_allowed` lets it go

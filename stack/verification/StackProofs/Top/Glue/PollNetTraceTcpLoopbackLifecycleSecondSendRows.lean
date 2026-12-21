@@ -147,6 +147,7 @@ theorem RowBetween.acknowledges
     rw [h.sendUna, ← h.sendNext, equal] at past
     omega
   drained := h.sendNext.trans h.sendUna.symm
+  allAcked := h.sendMax.trans h.sendUna.symm
   empty := h.sendEmpty
   fin := fin
   keepAlive := h.keepAlive

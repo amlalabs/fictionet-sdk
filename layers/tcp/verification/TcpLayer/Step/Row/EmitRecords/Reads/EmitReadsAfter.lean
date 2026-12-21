@@ -353,12 +353,13 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       · have ss : row.incarnation.state = .SynSent := hst.trans ss'
         have onlySyn := hflags.synSent_only ss
         obtain ⟨hseqI, _, _⟩ := hflags.syn_at_iss onlySyn.2.2
-        have hnext := hflags.synSent_next_iss ss
-        have notBelow : ¬ (s'.built.plan.seq.val < row.incarnation.send.next.val ∧
+        have unaIss : row.incarnation.send.una = row.incarnation.send.iss :=
+          (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot hft).1 st
+        have notBelow : ¬ (s'.built.plan.seq.val < row.incarnation.send.una.val ∧
             s'.built.plan.text = 0#u64 ∧ (s'.built.plan.flags &&& arrive.FIN) = 0#u8) := by
           intro c
           have := c.1
-          rw [hseqI, hnext] at this
+          rw [hseqI, unaIss] at this
           exact Nat.lt_irrefl _ this
         change row'.incarnation.probes_unanswered = 0#u8
         rw [hpost.probes_unanswered_eq]
@@ -414,7 +415,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       split
       · rename_i hshape
         exfalso
-        have howed := (C.ready.plan_facts.ka_exact hshape.1 hshape.2.1 hshape.2.2).1
+        have howed := (C.ready.plan_facts.ka_exact (hshape.1.trans_le huna_next) hshape.1 hshape.2.1 hshape.2.2).1
         have hno := (C.hNB.idle_deadlines_exact at_ row C.hslot).2.1 hka
         change row.incarnation.keep_alive_owed = conn.KeepAlive.No at hno
         rw [hno] at howed; cases howed
@@ -431,7 +432,7 @@ theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu
       dsimp only
       split
       · rename_i hshape
-        exact absurd htw0 (C.ready.plan_facts.ka_exact hshape.1 hshape.2.1 hshape.2.2).2.1
+        exact absurd htw0 (C.ready.plan_facts.ka_exact (hshape.1.trans_le huna_next) hshape.1 hshape.2.1 hshape.2.2).2.1
       · exact hold
   case hecn_mark =>
     -- the old row's marking permission, kept by a segment that is no non-ECN-setup SYN; the

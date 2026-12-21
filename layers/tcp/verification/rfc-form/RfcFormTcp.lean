@@ -406,7 +406,7 @@ structure SynchronizedSendForm (a : Agreed) (p : List Event) (seg : Segment) : P
   ack : seg.header.flags.ack = true
   seq_le_next : le32 seg.header.seq (sndState a p).nxt = true
   empty_seq : seg.segLen = 0 → keepAliveForm (sndState a p) seg = false →
-    seg.header.seq = (sndState a p).nxt
+    seg.header.seq = emptySeq a p
   rcv_next : RcvNxtOk a p seg.header.ack
 
 /-- The untimed rules of `TcpProtoSpec.EndpointTrace`: every endpoint rule

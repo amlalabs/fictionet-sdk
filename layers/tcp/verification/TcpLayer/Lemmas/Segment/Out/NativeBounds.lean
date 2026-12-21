@@ -307,7 +307,7 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
       (pl.text.val = 1 ∧ seq.reached c.timers.persist c.now = ok true ∧
         c.incarnation.send.max = c.incarnation.send.una ∧ 0 < c.incarnation.agreed.send_mss.val) ∨
       LimitedTransmitPlan c pl)) ∨
-  (pl.seq = c.incarnation.send.max ∧ pl.text.val = 0) ∨
+  (pl.seq = TcpEffect.emptySeqOf c.incarnation.send ∧ pl.text.val = 0) ∨
   (c.incarnation.send.una.val ≤ pl.seq.val ∧ pl.text.val ≤ c.incarnation.send.max.val - pl.seq.val ∧
     pl.text.val ≤ c.incarnation.agreed.send_mss.val ∧
     (pl.seq = c.incarnation.send.una ∨ pl.seq.val + pl.text.val ≤ c.incarnation.send.max.val)) ∨
@@ -316,7 +316,7 @@ def PlanOk (c : conn.Conn B E) (pl : output.Plan) : Prop :=
 
 theorem plan_ack_fields (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) :
-    pl.seq = c.incarnation.send.max ∧ pl.text.val = 0 := by
+    pl.seq = TcpEffect.emptySeqOf c.incarnation.send ∧ pl.text.val = 0 := by
   obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
   exact ⟨rfl, rfl⟩
 
@@ -704,7 +704,7 @@ theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
   have hsq : pl.seq.val ≤ c.incarnation.send.max.val := by
     rcases hpo with ⟨e, -⟩ | ⟨e, -⟩ | ⟨-, -, -, e | e⟩ | ⟨e, -, -⟩
     · rw [e]; exact hX
-    · rw [e]
+    · rw [e]; exact TcpEffect.emptySeqOf_le_max (hN.trans hX)
     · rw [e]; omega
     · omega
     · omega
@@ -717,7 +717,8 @@ theorem PlanOk.native_bounds {B E : Type} (c : conn.Conn B E) (pl : output.Plan)
     · obtain ⟨_, _, _, _, _, _, hwin, _, _⟩ := limited
       rw [h1]
       omega
-    · rw [h1]; omega
+    · have le := TcpEffect.emptySeqOf_le_max (hN.trans hX)
+      rw [h1]; omega
     · omega
     · omega
   exact ⟨hsq, htlt, endpoint⟩

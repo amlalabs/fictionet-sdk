@@ -138,7 +138,7 @@ theorem bare_ip_loopback_client_pure_ack_with_fields
   obtain ⟨built, written, seg, _, _, build, write, length, decoded, seq, ack,
     ackSet, synClear, finClear, noData⟩ :=
     loopback_native_pure_ack_write client 8192#u16 out expectedWindow
-      fields.coldTxClear fields.stamps netEq checksum outLength
+      fields.coldTxClear fields.stamps netEq checksum (max.trans una.symm) outLength
   rw [netEq] at decoded
   rw [max] at seq
   rw [recv] at ack
@@ -212,6 +212,7 @@ theorem bare_ip_loopback_client_pure_ack_sent
     exact edgeEq
   have sent := loopback_native_pure_ack_sent client built 0#u64
     (TcpEffect.build_plan bRef bMut eRef eMut build) (fields.sendNext.trans fields.sendUna.symm)
+    (fields.sendMax.trans fields.sendUna.symm)
     past fields.sendBufLen fields.sendFin fields.keepAliveOwed fields.resend fields.retryEnd fields.reset
     fields.idle (by rw [fields.timers]; unfold conn.Timers.NONE; rfl)
     (by rw [fields.timers]; unfold conn.Timers.NONE; rfl) fields.receiveShift windowEdge

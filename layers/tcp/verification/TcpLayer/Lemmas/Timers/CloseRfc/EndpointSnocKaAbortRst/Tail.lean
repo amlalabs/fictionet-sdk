@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Close.User.Rfc2.RangeFilterSnoc
 import TcpLayer.Lemmas.Close.User.Rfc.EndpointSnocUserOrAbortClose
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Stream.EmptySeqSpec
 import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 
@@ -72,7 +73,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
     (_hts_val : ∀ tv te, ts = some (tv, te) → tv = (cfgOf secret).tsValue net srcPort dstPort t)
     (_hts_clk : ts.isSome = true → TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs)
     (_hpl_ts : ts.isSome = true → 32 ≤ pathLimit ((cfgOf secret).pathVersion net.version) (proj tr)) :
-    let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
+    let tx := abortRstTx net srcPort dstPort (emptySeq a (proj tr)) t ts
     let more := abortRstMore net cfg tr
     let tr' := tr ++ [.keepAliveExpired t, .sent tx more, .wire (.closed t .abort), .report t .aborted]
     (AbortCloseOk net (cfgOf secret) a tr' (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
@@ -86,7 +87,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
   intro tx more tr'
   let es : List (Entry M) := [.keepAliveExpired t, .sent tx more, .wire (.closed t .abort), .report t .aborted]
   have htr'_eq : tr' = tr ++ es := rfl
-  have htxf := abortRstTx_fields net srcPort dstPort (sndState a (proj tr)).nxt t ts
+  have htxf := abortRstTx_fields net srcPort dstPort (emptySeq a (proj tr)) t ts
   have hrst : tx.seg.header.flags.rst = true := by rw [htxf.2.2.2.2.1]; decide
   have hsyn : tx.seg.header.flags.syn = false := by rw [htxf.2.2.2.2.1]; decide
   have hack : tx.seg.header.flags.ack = false := by rw [htxf.2.2.2.2.1]; decide
@@ -273,7 +274,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst_tail     {Secret 
             have hpr1 : proj (tr ++ [Entry.keepAliveExpired t]) = proj tr := by
               simp [proj, List.filterMap_append, Entry.event?]
             rw [htk1, hpr1]
-            exact htxf.2.2.1
+            exact htxf.2.2.1.trans (TcpLayerTopEmptySeq.emptySeq_of_none_outstanding heo)
     -- RefusedOk
     · exact forall_prefixes_append hRefused (fun pre e he => by
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he

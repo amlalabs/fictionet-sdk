@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.output_Conn_sack_blocks_cap
 public import FictionetLayerTcpCounted.conn_Conn_syn_timestamp_offer
+public import FictionetLayerTcpCounted.conn_Conn_tx_tsval
 public import FictionetLayerTcpCounted.output_used_contains
 public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_wire

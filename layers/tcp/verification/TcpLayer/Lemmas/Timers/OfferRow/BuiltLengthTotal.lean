@@ -200,6 +200,29 @@ theorem plan_segment_occupies_una_le (lwE : PoolProofs.Lawful eR eM)
   · have hq := h.1
     rw [hocc] at hq; cases hq
 
+/-- A planned segment from SND.UNA up to SND.NXT with no text and no FIN is an owed
+acknowledgment into a closed window, at SND.UNA (`empty_seq`). -/
+theorem plan_closed_window_ack (lwE : PoolProofs.Lawful eR eM)
+    (row : conn.Conn B E) (plan : output.Plan)
+    (hIssUna : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
+    (hNextMax : row.incarnation.send.next.val ≤ row.incarnation.send.max.val)
+    (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
+    (hUna : row.incarnation.send.una.val ≤ plan.seq.val)
+    (hNext : plan.seq.val < row.incarnation.send.next.val)
+    (hText : plan.text = 0#u64) (hFin : (plan.flags &&& arrive.FIN) = 0#u8) :
+    row.incarnation.ack_owed = true ∧ row.incarnation.send.window = 0#u64 ∧
+      plan.seq = row.incarnation.send.una := by
+  rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna (hUna.trans hNext.le)
+    hNextMax hp with h | ⟨-, ⟨place, owed⟩ | ⟨before, idle⟩, -⟩
+  · rcases h.2.1 with above | text | fin
+    · exact absurd hNext (Nat.not_lt.mpr above)
+    · rw [hText] at text; exact absurd text (Nat.lt_irrefl 0)
+    · exact absurd hFin fin
+  · rcases TcpEffect.emptySeqOf_cases row.incarnation.send with ⟨una, closed, -⟩ | max
+    · exact ⟨owed, closed, place.trans una⟩
+    · rw [place, max] at hNext; exact absurd hNext (Nat.not_lt.mpr hNextMax)
+  · have := congrArg UScalar.val idle; omega
+
 /-- Every planned segment starts at or above SND.UNA, or is the keep-alive at SND.UNA - 1: one
 octet below SND.NXT with SND.MAX = SND.UNA, no text, and the flags a bare `ACK`. -/
 theorem plan_segment_seq_ge (lwE : PoolProofs.Lawful eR eM)
@@ -210,14 +233,16 @@ theorem plan_segment_seq_ge (lwE : PoolProofs.Lawful eR eM)
     (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan)) :
     (row.incarnation.send.una.val ≤ plan.seq.val ∧
       (row.incarnation.send.next.val ≤ plan.seq.val ∨ 0 < plan.text.val ∨
-        (plan.flags &&& arrive.FIN) ≠ 0#u8)) ∨
+        (plan.flags &&& arrive.FIN) ≠ 0#u8 ∨
+        plan.seq = TcpEffect.emptySeqOf row.incarnation.send)) ∨
       (plan.seq.val + 1 = row.incarnation.send.next.val ∧
         row.incarnation.send.max = row.incarnation.send.una ∧
         plan.text.val = 0 ∧ plan.flags = arrive.ACK) := by
   rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext hNextMax hp with
     h | ⟨hq, ⟨h, -⟩ | ⟨h1, h2⟩, hf⟩
-  · exact Or.inl ⟨h.1, h.2.1⟩
-  · left; rw [h]; exact ⟨by omega, Or.inl hNextMax⟩
+  · exact Or.inl ⟨h.1, h.2.1.imp_right (Or.imp_right Or.inl)⟩
+  · refine Or.inl ⟨?_, Or.inr (Or.inr (Or.inr h))⟩
+    rw [h]; exact TcpEffect.una_le_emptySeqOf (hUnaNext.trans hNextMax)
   · right
     refine ⟨h1, h2, ?_, hf⟩
     rw [Bool.or_eq_false_iff] at hq
@@ -236,7 +261,7 @@ theorem plan_segment_quiet (lwE : PoolProofs.Lawful eR eM)
     (hp : output.Conn.plan bR bM eR eM row = ok (.Segment plan))
     (htext : plan.text.val = 0)
     (hsf : (plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
-    (plan.seq = row.incarnation.send.max ∧ row.incarnation.ack_owed = true) ∨
+    (plan.seq = TcpEffect.emptySeqOf row.incarnation.send ∧ row.incarnation.ack_owed = true) ∨
       (plan.seq.val + 1 = row.incarnation.send.next.val ∧
         row.incarnation.send.max = row.incarnation.send.una) := by
   rcases plan_segment_una_le_or_quiet bR bM eR eM lwE row plan hIssUna hUnaNext hNextMax hp with
@@ -255,7 +280,7 @@ theorem prepared_owed_ack_of_empty_with_flight (lwE : PoolProofs.Lawful eR eM)
     (flight : row.incarnation.send.una.val < row.incarnation.send.max.val)
     (text : built.plan.text = 0#u64)
     (noControl : (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
-    built.plan.flags = arrive.ACK ∧ built.plan.seq = row.incarnation.send.max ∧
+    built.plan.flags = arrive.ACK ∧ built.plan.seq = TcpEffect.emptySeqOf row.incarnation.send ∧
       row.incarnation.ack_owed = true := by
   rcases ready.planner_source with ⟨source, frame, -, run⟩ | ⟨_, flags, sequence, owed, _⟩
   · have send : source.incarnation.send = row.incarnation.send := by
@@ -275,7 +300,7 @@ theorem prepared_owed_ack_of_empty_with_flight (lwE : PoolProofs.Lawful eR eM)
     · rcases occupied.2.2 with positive | control
       · rw [text] at positive; exact (Nat.lt_irrefl 0 positive).elim
       · exact (control noControl).elim
-    · exact ⟨flags, sequence.trans (congrArg conn.Sending.max send), ackOwed ▸ owed⟩
+    · exact ⟨flags, sequence.trans (congrArg TcpEffect.emptySeqOf send), ackOwed ▸ owed⟩
     · rw [send] at idle
       exact (Nat.ne_of_lt flight (congrArg UScalar.val idle.symm)).elim
   · exact ⟨flags, sequence, owed⟩

@@ -1,9 +1,10 @@
 import FictionetLayerTcp
 import Library
+import TcpLayer.Effect.Output.EmptySeq
 
 /-! # `Conn::queue_active_reset`, the one place proofs read it
 
-`queue_active_reset` builds and stores `Reset.Owed` with `<SEQ=SND.NXT><CTL=RST>`,
+`queue_active_reset` builds and stores `Reset.Owed` with `<SEQ=SND.NXT><CTL=RST>` at `emptySeqOf`,
 carrying timestamps if agreed. `queue_active_reset_eq` is the only proof that
 unfolds `user.Conn.queue_active_reset`. -/
 
@@ -34,7 +35,7 @@ theorem queue_active_reset_eq (row : conn.Conn B E) :
           { row with incarnation.agreed.stamps := stamps }
         else ok 0#u32
       if row.incarnation.send.max > row.incarnation.send.iss then
-        let sequence ← seq.wire row.incarnation.send.max
+        let sequence ← seq.wire (emptySeqOf row.incarnation.send)
         ok { row with
           incarnation := { row.incarnation with agreed := { row.incarnation.agreed with stamps } },
           reset := .Owed row.incarnation.ends sequence tos row.settings.hop_limit present ts 0#u32 }
@@ -43,6 +44,7 @@ theorem queue_active_reset_eq (row : conn.Conn B E) :
           incarnation := { row.incarnation with agreed := { row.incarnation.agreed with stamps } },
           reset := .Owed row.incarnation.ends 0#u32 tos row.settings.hop_limit present ts 0#u32 }) := by
   unfold user.Conn.queue_active_reset activeResetStamps
+  simp only [empty_seq_eq, bind_ok]
   rfl
 
 /-- `Conn::queue_active_reset` when timestamps were not agreed. -/
@@ -51,7 +53,7 @@ theorem queue_active_reset_off_eq (row : conn.Conn B E)
     user.Conn.queue_active_reset bufferRef bufferMut runsRef runsMut row = (do
       let tos ← lift (row.settings.tos &&& 252#u8)
       let sequence ← if row.incarnation.send.max > row.incarnation.send.iss then
-        seq.wire row.incarnation.send.max else ok 0#u32
+        seq.wire (emptySeqOf row.incarnation.send) else ok 0#u32
       ok { row with
         incarnation := { row.incarnation with agreed := { row.incarnation.agreed with stamps := .Off } },
         reset := .Owed row.incarnation.ends sequence tos row.settings.hop_limit false 0#u32 0#u32 }) := by
@@ -69,7 +71,7 @@ theorem queue_active_reset_on_eq (row : conn.Conn B E)
       let ts ← conn.Conn.tx_tsval bufferRef bufferMut runsRef runsMut
         { row with incarnation.agreed.stamps := .On }
       let sequence ← if row.incarnation.send.max > row.incarnation.send.iss then
-        seq.wire row.incarnation.send.max else ok 0#u32
+        seq.wire (emptySeqOf row.incarnation.send) else ok 0#u32
       ok { row with
         incarnation := { row.incarnation with agreed := { row.incarnation.agreed with stamps := .On } },
         reset := .Owed row.incarnation.ends sequence tos row.settings.hop_limit true ts 0#u32 }) := by

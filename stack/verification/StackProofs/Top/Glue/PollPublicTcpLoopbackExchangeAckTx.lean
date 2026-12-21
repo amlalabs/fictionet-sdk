@@ -264,7 +264,9 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
       rw [Library.u64_saturating_sub_val]; have h0 : (0#u64 : U64).val = 0 := rfl; omega)
   have hPlanAck : output.Conn.plan_ack bRef bMut eRef eMut clientEstab = ok (some ackPlan) := by
     have hEq : TcpEffect.ackPlan clientEstab = ackPlan := by
-      unfold TcpEffect.ackPlan; rw [hE.sendMax]
+      unfold TcpEffect.ackPlan
+      show ({ seq := ite _ _ _, text := _, flags := _ } : output.Plan) = _
+      split <;> simp only [hE.sendUna, hE.sendMax] <;> rfl
     rw [← hEq]
     refine (TcpEffect.plan_ack_effect bRef bMut eRef eMut _ _).mpr (.owed hE.ackOwed ?_)
     rw [hE.state]; rintro (h | h | h) <;> cases h

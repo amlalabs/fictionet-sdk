@@ -24,7 +24,7 @@ def alive.Conn.idle_sent
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (plan.flags &&& arrive.FIN))
   let (ka, i1, i2, i3) ←
-    if ((plan.seq < self.incarnation.send.next) && (plan.text = 0#u64)) && (i =
+    if ((plan.seq < self.incarnation.send.una) && (plan.text = 0#u64)) && (i =
       0#u8)
     then
       counted_do

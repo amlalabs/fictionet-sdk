@@ -232,7 +232,7 @@ theorem agreedOk_snoc_abortTx (v : IpVersion) (r : Nat) (net : Network) (pair : 
   rw [hps, hhs, hpss, hoss, hcs, hws, hcos]
   exact h
 
-/-- `ValidTraceUntimed` preserved when appending `.sent (abortTx net pair (sndState a p).nxt t)`. -/
+/-- `ValidTraceUntimed` preserved when appending `.sent (abortTx net pair (emptySeq a p) t)`. -/
 theorem validTraceUntimed_snoc_abortTx (net : Network) (pair : Pair Address) (a : Agreed)
     (p : List Event) (t : Nat)
     (hvu : ValidTraceUntimed cfgOf secret net tolPpm a p)
@@ -246,8 +246,8 @@ theorem validTraceUntimed_snoc_abortTx (net : Network) (pair : Pair Address) (a 
       (∀ x, Event.received x ∈ p →
         x.seg.header.dstPort = pair.localSocket.port ∧ x.seg.header.srcPort = pair.remoteSocket.port)) :
     ValidTraceUntimed cfgOf secret net tolPpm a
-      (p ++ [.sent (abortTx net pair (sndState a p).nxt t)]) := by
-  set tx := abortTx net pair (sndState a p).nxt t
+      (p ++ [.sent (abortTx net pair (emptySeq a p) t)]) := by
+  set tx := abortTx net pair (emptySeq a p) t
   rcases hvu with ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
   have hAg : AgreedOk net.version (cfgOf secret).rcvShiftWanted p a :=
     agreedOk_of_validTraceUntimed ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
@@ -331,7 +331,7 @@ theorem validTraceUntimed_snoc_abortTx (net : Network) (pair : Pair Address) (a 
     rcases hpe with h1 | rfl
     · exact hEvs pe h1
     · have hlen_tx : tx.bytes.length = 20 := by
-        show (WireRoundTrip.encode net (abortSeg pair (sndState a p).nxt)).length = 20
+        show (WireRoundTrip.encode net (abortSeg pair (emptySeq a p))).length = 20
         rw [WireRoundTrip.encode_length]
         simp [abortSeg, WireRoundTrip.optionAreaOf, WireRoundTrip.optionBytes]
       have hpl_ge : fixedHeaderLen ≤ pathLimit ((cfgOf secret).pathVersion net.version) p := by

@@ -336,7 +336,7 @@ theorem resend_waits_first_fast {B E : Type}
     (state : row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 ∨
       row.incarnation.state = .CloseWait ∨ row.incarnation.state = .Closing ∨ row.incarnation.state = .LastAck)
     (fast : row.incarnation.congestion.recovery = .Fast) (first : row.incarnation.resend = .First)
-    (ack : plan.flags = arrive.ACK) (sequence : plan.seq = row.incarnation.send.max)
+    (ack : plan.flags = arrive.ACK) (sequence : plan.seq = TcpEffect.emptySeqOf row.incarnation.send)
     (owed : row.incarnation.ack_owed = true) :
     output.Conn.resend_waits iR iM eR eM row plan = ok true := by
   apply (TcpEffect.resend_waits_effect iR iM eR eM row plan true).mpr
@@ -495,9 +495,9 @@ theorem sent_idle_facts {B E : Type}
     (self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
      (c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ self2.incarnation.keep_alive_owed = conn.KeepAlive.No)) ∧
     (c.incarnation.idle = .On →
-      (((built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
+      (((built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
         self2.incarnation.keep_alive_owed = .No ∧ self2.incarnation.keep_alive_from = now ∧ 0 < self2.incarnation.probes_unanswered.val) ∧
-       (¬ (built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
+       (¬ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
         self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
@@ -505,7 +505,7 @@ theorem sent_idle_facts {B E : Type}
       (¬ ((0 < built.plan.text.val ∨ (built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8) ∧ c.incarnation.send.max = c.incarnation.send.una) →
         self2.incarnation.outstanding_since = c.incarnation.outstanding_since)) ∧
     self2.incarnation.last_keep_alive =
-      if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧
+      if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
         (built.plan.flags &&& arrive.FIN) = 0#u8) then now
       else c.incarnation.last_keep_alive := by
   set syn_fin := built.plan.flags &&& (arrive.SYN ||| arrive.FIN)
@@ -532,9 +532,9 @@ theorem sent_idle_facts {B E : Type}
         · exact Or.inl rfl
         · exact Or.inr ⟨rfl, rfl⟩
       · exact Or.inl (by rw [hs1_eq])
-    · have hsn : self1.incarnation.send.next = c.incarnation.send.next := by rw [hs1_eq]
+    · have hsn : self1.incarnation.send.una = c.incarnation.send.una := by rw [hs1_eq]
       dsimp only; rw [hsn]; simp [hc, hpr_pos]
-    · have hsn : self1.incarnation.send.next = c.incarnation.send.next := by rw [hs1_eq]
+    · have hsn : self1.incarnation.send.una = c.incarnation.send.una := by rw [hs1_eq]
       have hka1 : self1.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed := by rw [hs1_eq]
       have hkf1 : self1.incarnation.keep_alive_from = c.incarnation.keep_alive_from := by rw [hs1_eq]
       have hpu1 : self1.incarnation.probes_unanswered = c.incarnation.probes_unanswered := by rw [hs1_eq]
@@ -557,11 +557,11 @@ theorem sent_idle_facts {B E : Type}
         · right; intro h2; exact hnc ⟨h1, h2⟩
         · left; exact h1
       rw [hf]; exact hos1
-    · have hsn : self1.incarnation.send.next = c.incarnation.send.next := by rw [hs1_eq]
+    · have hsn : self1.incarnation.send.una = c.incarnation.send.una := by rw [hs1_eq]
       have hlk1 : self1.incarnation.last_keep_alive = c.incarnation.last_keep_alive := by rw [hs1_eq]
       dsimp only
       rw [hsn, hlk1]
-      by_cases hk : built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧
+      by_cases hk : built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
           (built.plan.flags &&& arrive.FIN) = 0#u8
       · simp [hk, hon]
       · simp [hk]

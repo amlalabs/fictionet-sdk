@@ -286,13 +286,13 @@ private theorem ourFinAcked_una_ne_iss_of_written_zero {Secret M : Type}
                 cases h0 : tx.seg.header.flags.syn <;> simp_all
               have hlen0 : tx.seg.segLen = 0 := by
                 unfold Segment.segLen; simp [hdn, hff, hsynf]
-              have hseq_eq : tx.seg.header.seq = i0 + 1 := by
-                have := (hevOk.sent_rules.synchronized_form hsynf hrf).empty_seq hlen0 hkf
+              have hle : le32 tx.seg.header.seq (i0 + 1) = true := by
+                have := (hevOk.sent_rules.synchronized_form hsynf hrf).seq_le_next
                 rwa [hnxt0] at this
-              rw [hseq_eq, hlen0]
-              have hltf : lt32 (i0 + 1) (i0 + 1 + UInt32.ofNat 0) = false :=
-                le32_not_lt32_local (by unfold le32; simp)
-              simp [hltf]
+              rw [hlen0]
+              have hltf : lt32 (i0 + 1) (tx.seg.header.seq + UInt32.ofNat 0) = false :=
+                le32_not_lt32_local (by simpa using hle)
+              simp only [hltf, Bool.false_eq_true, ↓reduceIte]
       | received rx m =>
         have hproj1 : proj (tr.take (n + 1)) = proj (tr.take n) ++ [.received rx] := by
           simpa [Entry.event?] using hproj_tk

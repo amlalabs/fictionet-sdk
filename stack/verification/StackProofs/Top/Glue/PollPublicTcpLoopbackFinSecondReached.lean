@@ -49,6 +49,7 @@ theorem loopback_fin_peer_ack_fields_of_receive {before after : LoopbackTcpRow}
     owes := received.owes
     past := by rw [received.sendNext, readback.iss]; exact original.past
     drained := by rw [received.sendNext, received.sendUna]; exact original.drained
+    allAcked := by rw [received.sendMax, received.sendUna]; exact ready.sendDrained
     empty := by rw [received.sendRing]; exact ready.sendEmpty
     fin := readback.fin.trans original.fin
     keepAlive := arrival.keepAlive.trans original.keepAlive

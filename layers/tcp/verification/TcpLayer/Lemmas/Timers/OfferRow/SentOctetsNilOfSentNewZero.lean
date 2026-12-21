@@ -238,7 +238,7 @@ theorem ack_not_occupies :
 one octet below SND.NXT with SND.MAX = SND.UNA; either is a bare `ACK`. -/
 def QuietAt (r : conn.Conn B E) (plan : output.Plan) : Prop :=
   ((plan.text > 0#u64) || ((plan.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = false ∧
-  ((plan.seq = r.incarnation.send.max ∧ r.incarnation.ack_owed = true) ∨
+  ((plan.seq = TcpEffect.emptySeqOf r.incarnation.send ∧ r.incarnation.ack_owed = true) ∨
     (plan.seq.val + 1 = r.incarnation.send.next.val ∧
       r.incarnation.send.max = r.incarnation.send.una)) ∧
   plan.flags = arrive.ACK

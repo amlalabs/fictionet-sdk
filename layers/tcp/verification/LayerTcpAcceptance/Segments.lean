@@ -253,6 +253,7 @@ theorem witness_arrive : ∃ (d : fictionet_proto_tcp.segment.Decoded) (sg : arr
 theorem plan_T : output.Conn.plan asRef asMut asRefRuns asMutRuns rowT = ok (.Segment ackPlan) := by
   have same : TcpEffect.ackPlan rowT = ackPlan := by
     unfold TcpEffect.ackPlan
+    rw [TcpEffect.emptySeqOf_idle (by rfl)]
     simp [rowT, rowA, ackPlan, arrive.ACK_eq]
   rw [← same]
   exact (TcpEffect.plan_effect _ _ _ _ _ _).mpr

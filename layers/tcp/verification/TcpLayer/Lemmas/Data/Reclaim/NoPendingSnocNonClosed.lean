@@ -74,7 +74,7 @@ theorem abortRstMore_ipFields (cfg : EndpointConfig) (localAddr : AddressesRoute
 def IsReclaimStep (cfg : EndpointConfig) (net : Network) (p : Lookup.Pair Address)
     (a : Agreed) (tr : List (Entry Message)) (t : Nat) (e : Entry Message) : Prop :=
   e = .reclaimed t ∨
-  e = .sent (abortRstTx net p.localSocket.port p.remoteSocket.port (sndState a (proj tr)).nxt t)
+  e = .sent (abortRstTx net p.localSocket.port p.remoteSocket.port (emptySeq a (proj tr)) t)
             (abortRstMore cfg p.localSocket.address tr) ∨
   ∃ c, e = .wire (.closed t c) ∧ (c = .abort ∨ c = .finished ∨ c = .timeWaitDone)
 
@@ -154,7 +154,7 @@ theorem rs_ne_userClose {cfg : EndpointConfig} {net : Network} {p : Lookup.Pair 
 theorem rs_sent_rst {cfg : EndpointConfig} {net : Network} {p : Lookup.Pair Address}
     {a : Agreed} {tr : List (Entry Message)} {t : Nat} {e : Entry Message}
     (he : IsReclaimStep cfg net p a tr t e) {x : Tx} {m : SendMore} (hx : e = .sent x m) :
-    x = abortRstTx net p.localSocket.port p.remoteSocket.port (sndState a (proj tr)).nxt t ∧
+    x = abortRstTx net p.localSocket.port p.remoteSocket.port (emptySeq a (proj tr)) t ∧
     m = abortRstMore cfg p.localSocket.address tr := by
   rcases he with rfl | rfl | ⟨_, rfl, _⟩
   · cases hx

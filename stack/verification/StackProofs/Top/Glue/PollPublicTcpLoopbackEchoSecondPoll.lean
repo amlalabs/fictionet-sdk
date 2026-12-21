@@ -40,7 +40,8 @@ theorem loopback_echo_received_row_ack_fields
     rw [fields.ends]
     exact sum
   exact ⟨fields.sent.state, rfl, rfl, fields.nextNeIss,
-    fields.sent.sendNext.trans fields.sent.sendUna.symm, empty, fields.sent.sendFin, fields.sent.keepAliveOwed,
+    fields.sent.sendNext.trans fields.sent.sendUna.symm,
+    fields.sent.sendMax.trans fields.sent.sendUna.symm, empty, fields.sent.sendFin, fields.sent.keepAliveOwed,
     fields.sent.resend, fields.sent.noPathRetry, fields.sent.reset, fields.sent.idle, ackTimer, fields.sent.persistFar,
     fields.wake, fields.sent.receiveShift, edge, by decide, cap, rxLen, fields.sendMss, fields.txWarm, fields.stampsOff,
     congrArg (fun ends => ends.network) fields.ends, base, fields.now⟩

@@ -196,7 +196,7 @@ theorem sent_post_spec {B E : Type}
         (self2.incarnation.probes_unanswered =
           match c.incarnation.idle with
           | .On =>
-            if b.plan.seq.val < c.incarnation.send.next.val ∧ b.plan.text = 0#u64 ∧
+            if b.plan.seq.val < c.incarnation.send.una.val ∧ b.plan.text = 0#u64 ∧
                 (b.plan.flags &&& arrive.FIN) = 0#u8 then
               core.num.U8.saturating_add c.incarnation.probes_unanswered 1#u8
             else c.incarnation.probes_unanswered
@@ -204,7 +204,7 @@ theorem sent_post_spec {B E : Type}
         self2.incarnation.keep_alive_from =
           match c.incarnation.idle with
           | .On =>
-            if b.plan.seq.val < c.incarnation.send.next.val ∧ b.plan.text = 0#u64 ∧
+            if b.plan.seq.val < c.incarnation.send.una.val ∧ b.plan.text = 0#u64 ∧
                 (b.plan.flags &&& arrive.FIN) = 0#u8 then now
             else c.incarnation.keep_alive_from
           | .Off => c.incarnation.keep_alive_from := by

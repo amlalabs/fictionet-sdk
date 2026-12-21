@@ -2,9 +2,9 @@
 module
 public import FictionetLayerTcp.Groups.user_Conn_abort_refusal
 public import FictionetLayerTcpCounted.assemble_Runs_clear
+public import FictionetLayerTcpCounted.conn_Conn_tx_tsval
 public import FictionetLayerTcpCounted.conn_Timers_NONE
 public import FictionetLayerTcpCounted.ring_Ring_clear
-public import FictionetLayerTcpCounted.seq_wire
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

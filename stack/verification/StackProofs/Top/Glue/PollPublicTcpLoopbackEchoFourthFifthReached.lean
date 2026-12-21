@@ -124,6 +124,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
     owes := rfl
     past := clientReady.past
     drained := clientReady.drained
+    allAcked := clientReady.drainedMax.trans clientReady.drained
     empty := clientReady.empty
     fin := clientReceive.sendFin
     keepAlive := clientReady.keepAlive

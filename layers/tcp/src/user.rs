@@ -769,8 +769,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 | State::FinWait2
                 | State::CloseWait
         );
-        // <SEQ=SND.NXT><CTL=RST>: SND.NXT is the highest position sent
-        // (`send.max`).
+        // <SEQ=SND.NXT><CTL=RST>, at `empty_seq`.
         if sends {
             self.queue_active_reset();
         }
@@ -791,7 +790,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.reset = Reset::Owed {
             ends: self.incarnation.ends,
             seq: if self.incarnation.send.max > self.incarnation.send.iss {
-                crate::seq::wire(self.incarnation.send.max)
+                crate::seq::wire(self.empty_seq())
             } else {
                 0
             },

@@ -106,6 +106,7 @@ theorem loopback_reverse_fin_time_wait_ack_fields {client receiver : LoopbackTcp
     owes := received.owes
     past := by rw [received.sendNext, iss]; exact input.quiet.past
     drained := by rw [received.sendNext, received.sendUna]; exact input.quiet.drained
+    allAcked := by rw [received.sendMax, received.sendUna]; exact ready.sendDrained
     empty := by rw [received.sendRing]; exact input.quiet.empty
     fin := time_wait_fin_not_unsent input.quiet received fin
     keepAlive := frame.keepAlive.trans input.quiet.keepAlive

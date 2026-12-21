@@ -94,6 +94,7 @@ theorem loopback_native_pure_ack_write_exact
     (stamps : row.incarnation.agreed.stamps = .Off)
     (network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
     (checksum : TcpLayerTopInv.TxChecksumAndMtuOk row)
+    (allAcked : row.incarnation.send.max = row.incarnation.send.una)
     (outLength : out.length = 20) :
     ∃ (built : output.Built) (written : Slice U8) (seg : TcpProtoSpec.Segment),
       built.plan = TcpEffect.ackPlan row ∧ built.header = 20#usize ∧
@@ -113,6 +114,10 @@ theorem loopback_native_pure_ack_write_exact
           (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing row sequence acknowledgment window) [] []) := by
   let plan := TcpEffect.ackPlan row
   let built : output.Built := { plan, header := 20#usize, window }
+  have place : plan.seq = row.incarnation.send.max := by
+    show ite _ _ _ = _; split
+    · exact allAcked.symm
+    · rfl
   have ordinary : output.Conn.needs_full_header bRef bMut eRef eMut row plan = ok false := by
     rw [TcpEffect.needs_full_header_val, coldClear]
     change ok (((arrive.ACK &&& arrive.SYN) != 0#u8) || (0#u8 != 0#u8)) = ok false
@@ -196,7 +201,7 @@ theorem loopback_native_pure_ack_write_exact
   have write : output.Conn.write bRef bMut eRef eMut row built out = ok (true, written) := by
     refine (TcpEffect.output_write_effect bRef bMut eRef eMut row built out _).mpr ?_
     refine .written (totalLen := 20#usize) ?_ ?_ (.established ordinary (.ack pureFlags wireAck) (.off stamps)
-      wireSeq split beganWrite) (.empty_text (ack_cast_text row) ?_ sealedCall)
+      ((congrArg seq.wire place).trans wireSeq) split beganWrite) (.empty_text (ack_cast_text row) ?_ sealedCall)
     · change (20#usize : Usize) + (UScalar.cast .Usize plan.text) = ok 20#usize
       rw [ack_cast_text]
       exact StackDifftest.usize_add_eq _ _ _ rfl
@@ -216,7 +221,7 @@ theorem loopback_native_pure_ack_write_exact
   refine ⟨built, written, TcpProtoSpec.WireRoundTrip.sent
     (TcpSegmentRfc.netOf row.incarnation.ends.network) recorded, rfl, rfl, build, write, writtenLen,
     wire.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact seq
+  · exact seq.trans (congrArg (fun p : U64 => UInt32.ofNat p.val) place)
   · exact ack (by rw [builtFlags, arrive.ACK_eq]; decide)
   · exact ackSet
   · exact flagSyn.trans (by rw [builtFlags, arrive.ACK_eq]; decide)
@@ -249,6 +254,7 @@ theorem loopback_native_pure_ack_write
     (stamps : row.incarnation.agreed.stamps = .Off)
     (network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
     (checksum : TcpLayerTopInv.TxChecksumAndMtuOk row)
+    (allAcked : row.incarnation.send.max = row.incarnation.send.una)
     (outLength : out.length = 20) :
     ∃ (built : output.Built) (written : Slice U8) (seg : TcpProtoSpec.Segment),
       built.plan = TcpEffect.ackPlan row ∧ built.header = 20#usize ∧
@@ -263,7 +269,7 @@ theorem loopback_native_pure_ack_write
       seg.header.flags.fin = false ∧ seg.data = [] := by
   obtain ⟨built, written, seg, plan, header, build, write, len, decode, seq, ack,
     flagAck, flagSyn, flagFin, data, _⟩ :=
-      loopback_native_pure_ack_write_exact row window out windowField coldClear stamps network checksum outLength
+      loopback_native_pure_ack_write_exact row window out windowField coldClear stamps network checksum allAcked outLength
   exact ⟨built, written, seg, plan, header, build, write, len, decode, seq, ack, flagAck, flagSyn, flagFin, data⟩
 
 #print axioms loopback_native_pure_ack_plan

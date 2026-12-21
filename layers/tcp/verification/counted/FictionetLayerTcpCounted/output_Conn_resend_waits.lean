@@ -19,6 +19,7 @@ public import FictionetLayerTcpCounted.flight_Flight_retries_fin
 public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
 public import FictionetLayerTcpCounted.output_Conn_after_fin_sent
 public import FictionetLayerTcpCounted.output_Conn_data_mss
+public import FictionetLayerTcpCounted.output_Conn_empty_seq
 public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.output_Conn_resent
 public import FictionetLayerTcpCounted.output_Conn_sent_karn
@@ -51,7 +52,11 @@ def output.Conn.resend_waits
   if plan.flags != arrive.ACK
   then _root_.Counted.C.pure false
   else
-    if plan.seq != self.incarnation.send.max
+    let i ←
+      output.Conn.empty_seq coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst self
+    if plan.seq != i
     then _root_.Counted.C.pure false
     else
       if self.incarnation.ack_owed
@@ -1407,6 +1412,7 @@ theorem output.Conn.resend_waits.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)  :
     Up (fictionet_layer_tcp.output.Conn.resend_waits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan) (output.Conn.resend_waits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.empty_seq.up
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_resend.up
   unfold fictionet_layer_tcp.output.Conn.resend_waits output.Conn.resend_waits
   count_walk
@@ -1418,6 +1424,7 @@ theorem output.Conn.resend_waits.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (plan : output.Plan)  :
     Down (fictionet_layer_tcp.output.Conn.resend_waits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan) (output.Conn.resend_waits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan) := by
+  have := @fictionet_layer_tcp.Counted.output.Conn.empty_seq.down
   have := @fictionet_layer_tcp.Counted.output.Conn.plan_resend.down
   unfold fictionet_layer_tcp.output.Conn.resend_waits output.Conn.resend_waits
   count_walk

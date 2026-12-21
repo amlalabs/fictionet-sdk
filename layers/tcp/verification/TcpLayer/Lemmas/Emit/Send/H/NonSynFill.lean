@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Stream.EmptySeqSync
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -32,14 +33,14 @@ import TcpLayer.Lemmas.Cookie.Tag
 /-! # Row emit: the non-SYN clause of `SendRules`
 
 `nonSyn_of_ctx`: a non-SYN, non-RST segment the row emits goes out synchronized (RFC 9293
-section 3.10.7.4), with ACK set, at or below SND.NXT, at SND.NXT unless it occupies sequence
+section 3.10.7.4), with ACK set, at or below SND.NXT, at `emptySeq` unless it occupies sequence
 space or is the keep-alive (section 3.8.4), and acknowledges RCV.NXT (section 3.1).
 
 The plan has no SYN, so the row is past SYN-SENT (`PlanFlagFacts.synSent_only`) and the
 phase is SYN-RECEIVED or synchronized (`phase_eq`). ACK comes from `ack_unless_syn`. The
 plan's start lies in `[SND.UNA - 1, SND.MAX]` (`PlanFacts.seq_le_max`, `HeldBelow`), within
 2^30 + 2 of SND.MAX (`slot_wf`), and the spec's SND.NXT is SND.MAX (`snd_sync`). A plan with
-no text, SYN or FIN is the owed ACK at SND.MAX or the keep-alive (`HeldBelow`), and the
+no text, SYN or FIN is the owed ACK at `empty_seq` or the keep-alive (`HeldBelow`), and the
 keep-alive is `keepAliveForm`. RCV.NXT is `rcv_sync`. -/
 
 open Aeneas Aeneas.Std Result
@@ -97,14 +98,14 @@ theorem nonSyn_of_ctx
           le32 (emitTx s' row inc hd out' seg).seg.header.seq (sndState inc.agreed inc.proto).nxt = true ∧
             ((emitTx s' row inc hd out' seg).seg.segLen = 0 →
                 keepAliveForm (sndState inc.agreed inc.proto) (emitTx s' row inc hd out' seg).seg = false →
-                  (emitTx s' row inc hd out' seg).seg.header.seq = (sndState inc.agreed inc.proto).nxt) ∧
+                  (emitTx s' row inc hd out' seg).seg.header.seq = emptySeq inc.agreed inc.proto) ∧
               RcvNxtOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg.header.ack := by
   intro hS _
   change seg.header.flags.syn = false at hS
   change synced inc.agreed inc.proto = true ∧ seg.header.flags.ack = true ∧
     le32 seg.header.seq (sndState inc.agreed inc.proto).nxt = true ∧
     (seg.segLen = 0 → keepAliveForm (sndState inc.agreed inc.proto) seg = false →
-      seg.header.seq = (sndState inc.agreed inc.proto).nxt) ∧
+      seg.header.seq = emptySeq inc.agreed inc.proto) ∧
     RcvNxtOk inc.agreed inc.proto seg.header.ack
   have hft : HasFourTuple row.state := C.hft
   have hff := C.hff
@@ -161,11 +162,12 @@ theorem nonSyn_of_ctx
         have hsf : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 := by
           by_contra h; exact hocc (Or.inr h)
         rcases hheld.2.2.2.2.2.2.2 (runsLaw laws) hiu hun hnm ht0 hsf with ⟨hsm, -⟩ | ⟨hka1, -⟩
-        · rw [hsm]; omega
+        · have := TcpEffect.una_le_emptySeqOf (hun.trans hnm)
+          rw [hsm]; omega
         · omega
     exact TcpLayerTopDataProcPos.le32_ofNat_true hle
       (by change row.incarnation.send.max.val - s'.built.plan.seq.val < 2147483648; omega)
-  · -- A segment with no sequence space that is no keep-alive goes out at SND.NXT.
+  · -- A segment with no sequence space that is no keep-alive goes out at `emptySeq`.
     intro hlen hnka
     have hF : seg.header.flags.fin = false := by
       cases h : seg.header.flags.fin
@@ -178,7 +180,8 @@ theorem nonSyn_of_ctx
     have ht0 : s'.built.plan.text.val = 0 := by rw [← C.hdlen, hnil]; rfl
     have hsf := syn_fin_zero_of_bits s'.built.plan.flags hb0 hb1
     rcases hheld.2.2.2.2.2.2.2 (runsLaw laws) hiu hun hnm ht0 hsf with ⟨hsm, -⟩ | ⟨hka1, hka2⟩
-    · rw [C.hseq, hsn, hsm]
+    · rw [C.hseq, hsm]
+      exact (TcpLayerTopEmptySeq.emptySeq_eq_row hrm hft hmax_gt (hun.trans hnm)).symm
     · exfalso
       have hmu : row.incarnation.send.max.val = row.incarnation.send.una.val :=
         congrArg UScalar.val hka2

@@ -258,7 +258,7 @@ private theorem plan_walk {B E : Type}
       exact ⟨⟨Or.inl ((hiss hft).trans huna_s), by omega,
         Or.inr (Or.inr (Or.inr (Or.inr (Or.inr
           ⟨noResend, hnm, window, notFast, retryActive, cursor, occupied, hle_m⟩)))),
-        fun _ empty absent => (finIfEmpty empty absent).elim⟩,
+        fun _ _ empty absent => (finIfEmpty empty absent).elim⟩,
         fun _ _ => Or.inr ⟨hnm, huna_s, occupied, hle_m, windowPositive, timeout⟩⟩
     | pathRetryAck _ _ _ _ _ ho =>
       exact planAtMax_of_new <| plan_ack_facts iR iM eR eM c pl (hiss hft) (huna_max hft) hiss_nx (hnext_max hft) ho
@@ -283,7 +283,7 @@ private theorem plan_walk {B E : Type}
               · rw [h1]; exact huna_max hft
               · omega
             exact ⟨⟨Or.inl (le_trans (hiss hft) hok.1), hle_m, Or.inr (Or.inl hres),
-              fun _ ht hf => absurd (plan_first_occupies iR iM eR eM c pl hfirst) (by rw [ht]; simp [hf])⟩,
+              fun _ _ ht hf => absurd (plan_first_occupies iR iM eR eM c pl hfirst) (by rw [ht]; simp [hf])⟩,
               fun _ hd => by
                 rcases hd with hno | ⟨hpos, hsm⟩
                 · rw [hres] at hno; cases hno
@@ -327,7 +327,7 @@ private theorem plan_walk {B E : Type}
                 rw [hpa.1, hpa.2]; exact ⟨by omega, ht_pos⟩
             simp only [conn.Conn.send, conn.Conn.agreed] at hpl
             exact ⟨⟨Or.inl (le_trans (hiss hft) hpl.1), by omega, Or.inr (Or.inr (Or.inl ⟨hres, hrxt_lt.1, le_of_lt hpl.2.1⟩)),
-              fun _ ht _ => absurd hrxt_lt.2 (by rw [ht]; exact Nat.lt_irrefl 0)⟩,
+              fun _ _ ht _ => absurd hrxt_lt.2 (by rw [ht]; exact Nat.lt_irrefl 0)⟩,
               fun _ hd => by
                 rcases hd with hno | ⟨_, hsm⟩
                 · rw [hres] at hno; cases hno

@@ -40,7 +40,7 @@ import TcpLayer.Effect.Output.WindowField
 
 `hack_allow_of_emit`: a bare ACK the row emits that is no window update finds a positive
 ACK allowance (RFC 5681 section 4.2, `AckCountOk`). A quiet plan is the owed acknowledgment at
-SND.MAX or the keep-alive (`HeldBelow`). The keep-alive is `keepAliveForm`, so not a bare ACK.
+`empty_seq` or the keep-alive (`HeldBelow`). The keep-alive is `keepAliveForm`, so not a bare ACK.
 The owed acknowledgment has the allowance by `ack_allowance_sync`, or the row's offer opens
 the window (`OfferOpens`): the window field announces `wndScaled (window_offered)`, beyond every
 remaining window of an earlier ACK (`rcv_sync`), so the ACK is a window update. -/
@@ -175,7 +175,7 @@ theorem rcvShiftNow_eq_row {Bf Rn : Type}
 
 /-- **`RowEmitMinimalStep.hack_allow`**: a bare ACK the row emits that is no window update
 finds a positive ACK allowance (RFC 5681 section 4.2). A quiet plan is the owed acknowledgment
-at SND.MAX or the keep-alive (`HeldBelow`); the keep-alive is `keepAliveForm`; the owed
+at `empty_seq` or the keep-alive (`HeldBelow`); the keep-alive is `keepAliveForm`; the owed
 acknowledgment has the allowance, an owed acknowledgment, or the offer opens the window, and
 then the segment announces a window beyond every remaining one (`rcv_sync`): a window update.
 An owed acknowledgment (`Reply.isAck`) leaves credit (`owed_noAck_of_allowance_zero`). -/
@@ -246,7 +246,7 @@ theorem hack_allow_of_emit {Bf Rn : Type}
     have := TcpLayerTopDataArriveRfcCore.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto h0
     rw [hsnd.1] at this; cases this
   rcases hheld.2.2.2.2.2.2.2 lwE hiu huna_nxt hnm htext hsf with ⟨hsmax, howd⟩ | ⟨hka1, hka2⟩
-  · -- The owed acknowledgment at SND.MAX.
+  · -- The owed acknowledgment at `empty_seq`.
     obtain ⟨-, -, hcredit⟩ := hrm.ack_allowance_sync hft hnss
     rcases hcredit howd with h | h | hopen
     · exact h
@@ -339,7 +339,7 @@ theorem hack_allow_of_emit {Bf Rn : Type}
 /-- **`RowEmitMinimalStep.hwu`**: a bare ACK the row emits that updates the window with no ACK
 credit left follows a RECEIVE that returned octets since the last ACK-bearing segment sent
 (RFC 5681 section 4.2: "other than to update the offered window as the receiving application
-consumes new data"). A quiet plan is the owed acknowledgment at SND.MAX or the keep-alive
+consumes new data"). A quiet plan is the owed acknowledgment at `empty_seq` or the keep-alive
 (`HeldBelow`); the keep-alive is `keepAliveForm`, so no bare ACK. With the credit spent no owed
 reply is an acknowledgment (`owed_noAck_of_allowance_zero`), and the owed ACK is the window
 update `ack_owed_read` ties to such a RECEIVE. -/

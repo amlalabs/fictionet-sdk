@@ -393,7 +393,7 @@ theorem sent_last_keep_alive {B E : Type}
     (h : output.Conn.sent iR iM eR eM c built now = ok c1)
     (hrto : 1000 ≤ c.incarnation.rtt.rto.val) :
     c1.incarnation.last_keep_alive =
-      if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.next.val ∧
+      if c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧
         built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) then now
       else c.incarnation.last_keep_alive := by
   apply sent_walk_prefix iR iM eR eM now c c1 built h
@@ -451,7 +451,7 @@ theorem sent_keep_alive_owed {B E : Type}
     (hrto : 1000 ≤ c.incarnation.rtt.rto.val)
     (howed : c1.incarnation.keep_alive_owed = .Owed) :
     c.incarnation.keep_alive_owed = .Owed ∧
-      ¬ (c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.next.val ∧
+      ¬ (c.incarnation.idle = .On ∧ (built.plan.seq.val < c.incarnation.send.una.val ∧
         built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8)) := by
   revert howed
   apply sent_walk_prefix iR iM eR eM now c c1 built h
@@ -631,7 +631,7 @@ theorem sent_owed_ack_keeps_first_fast {B E : Type}
     (fast : row.incarnation.congestion.recovery = .Fast)
     (first : row.incarnation.resend = .First)
     (text : built.plan.text = 0#u64) (ack : built.plan.flags = arrive.ACK)
-    (sequence : built.plan.seq = row.incarnation.send.max) (owed : row.incarnation.ack_owed = true) :
+    (sequence : built.plan.seq = TcpEffect.emptySeqOf row.incarnation.send) (owed : row.incarnation.ack_owed = true) :
     after.incarnation.resend = .First :=
   sent_keeps_first iR iM eR eM now row after built run rto text
     (resend_waits_first_fast iR iM eR eM row built.plan state fast first ack sequence owed) first

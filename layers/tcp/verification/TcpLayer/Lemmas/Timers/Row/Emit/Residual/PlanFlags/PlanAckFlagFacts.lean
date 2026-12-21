@@ -373,7 +373,8 @@ def HeldBelow {B E : Type}
     c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
     (c.incarnation.send.una.val ≤ pl.seq.val ∧
       (c.incarnation.send.next.val ≤ pl.seq.val ∨ 0 < pl.text.val ∨
-        (pl.flags &&& arrive.FIN) ≠ 0#u8)) ∨
+        (pl.flags &&& arrive.FIN) ≠ 0#u8 ∨
+        pl.seq = TcpEffect.emptySeqOf c.incarnation.send)) ∨
       (pl.seq.val + 1 = c.incarnation.send.next.val ∧
         c.incarnation.send.max = c.incarnation.send.una ∧
         pl.text.val = 0 ∧ pl.flags = arrive.ACK)) ∧
@@ -384,7 +385,7 @@ def HeldBelow {B E : Type}
     c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
     0 < pl.text.val → pl.text.val = 1 ∧ pl.seq = c.incarnation.send.una) ∧
   (c.incarnation.send.next = c.incarnation.send.iss →
-    pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max) ∧
+    pl.flags.val.testBit 1 = true ∨ pl.seq = TcpEffect.emptySeqOf c.incarnation.send) ∧
   (c.incarnation.state = .SynReceived → c.incarnation.send.max = c.incarnation.send.iss →
     c.incarnation.send.una = c.incarnation.send.iss →
     c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
@@ -395,7 +396,7 @@ def HeldBelow {B E : Type}
     c.incarnation.send.una.val ≤ c.incarnation.send.next.val →
     c.incarnation.send.next.val ≤ c.incarnation.send.max.val →
     pl.text.val = 0 → (pl.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8 →
-    (pl.seq = c.incarnation.send.max ∧ c.incarnation.ack_owed = true) ∨
+    (pl.seq = TcpEffect.emptySeqOf c.incarnation.send ∧ c.incarnation.ack_owed = true) ∨
       (pl.seq.val + 1 = c.incarnation.send.next.val ∧
         c.incarnation.send.max = c.incarnation.send.una))
 
@@ -408,21 +409,21 @@ theorem plan_next_iss {B E : Type}
     (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan bR bM eR eM c = ok (.Segment pl))
     (hni : c.incarnation.send.next = c.incarnation.send.iss) :
-    pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max := by
+    pl.flags.val.testBit 1 = true ∨ pl.seq = TcpEffect.emptySeqOf c.incarnation.send := by
   have ackLeaf : ∀ p, output.Conn.plan_ack bR bM eR eM c = ok (some p) →
-      p.seq = c.incarnation.send.max := by
+      p.seq = TcpEffect.emptySeqOf c.incarnation.send := by
     intro p ho
     obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
     rfl
   have ackSeg : ∀ o, output.Conn.plan_ack bR bM eR eM c = ok o →
       output.segment_or_nothing o = ok (.Segment pl) →
-      pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max := by
+      pl.flags.val.testBit 1 = true ∨ pl.seq = TcpEffect.emptySeqOf c.incarnation.send := by
     intro o ho seg
     cases TcpEffect.segment_or_nothing_segment.mp seg
     exact Or.inr (ackLeaf _ ho)
   have synSeg : ∀ (fl : U8) o, fl.val.testBit 1 = true → output.Conn.plan_syn bR bM eR eM c fl = ok o →
       output.segment_or_nothing o = ok (.Segment pl) →
-      pl.flags.val.testBit 1 = true ∨ pl.seq = c.incarnation.send.max := by
+      pl.flags.val.testBit 1 = true ∨ pl.seq = TcpEffect.emptySeqOf c.incarnation.send := by
     intro fl o h1 ho seg
     cases TcpEffect.segment_or_nothing_segment.mp seg
     rw [TcpEffect.plan_syn_at_iss _ _ _ _ _ hni] at ho
@@ -497,7 +498,7 @@ theorem plan_ack_held_below {B E : Type}
     (fun _ _ hun hnm => by
       left
       obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
-      dsimp only [TcpEffect.ackPlan]; exact ⟨by omega, Or.inl hnm⟩),
+      exact ⟨TcpEffect.una_le_emptySeqOf (hun.trans hnm), Or.inr (Or.inr (Or.inr rfl))⟩),
     fun _ => roomOk_zero (TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c p ho).1,
     fun _ _ _ _ _ hpos => absurd hpos (by
       rw [(TcpLayerTopTimersBurstSent.plan_ack_quiet bR bM eR eM c p ho).1]; decide),

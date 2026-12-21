@@ -5990,11 +5990,11 @@ fn reg_close_wait_receive_after_close_returns_unread_data() {
     );
 }
 
-/// RFC 9293 §3.10.7.4: A pure ACK sent when the peer's advertised
-/// window is zero after a probe advanced `send.max` past `send.una` MUST carry
-/// `SEG.SEQ = SND.NXT` (`send.max`), not `send.una`.
+/// RFC 9293 section 3.4: with the peer's window zero, SEG.SEQ = RCV.NXT is
+/// the one position it accepts, so a pure ACK carries `send.una`, not
+/// `send.max`, with octets outstanding.
 #[test]
-fn reg_zero_window_pure_ack_uses_snd_nxt() {
+fn reg_zero_window_pure_ack_uses_snd_una() {
     let mut a = make_host(1, RESETS, 240);
     let mut b = make_host(1, RESETS, 241);
     establish_pair(&mut a, &mut b, 0, 19070, 80, 10);
@@ -6010,7 +6010,7 @@ fn reg_zero_window_pure_ack_uses_snd_nxt() {
     a.rows[0].incarnation.send.window = 0;
     a.rows[0].incarnation.ack_owed = true;
     a.rows[0].owes = true;
-    let expected_nxt = wire(a.rows[0].incarnation.send.max);
+    let expected = wire(a.rows[0].incarnation.send.una);
     let emitted = crate::common::pull(&mut a, &mut out, 25).expect("pure ACK should be emitted");
     let net_ab = Network::V4 {
         source: A_IP,
@@ -6020,16 +6020,15 @@ fn reg_zero_window_pure_ack_uses_snd_nxt() {
     assert_eq!(dec.fields.flags & (SYN | FIN | 0x04), 0);
     assert_ne!(dec.fields.flags & ACK, 0);
     assert_eq!(
-        dec.fields.sequence, expected_nxt,
-        "zero-window pure ACK must use SND.NXT (send.max), not send.una"
+        dec.fields.sequence, expected,
+        "zero-window pure ACK must use SND.UNA, not SND.NXT (send.max)"
     );
 }
 
-/// RFC 9293 §3.10.7.4: A pure ACK sent after an RTO pulled
-/// `send.next` back below `send.max` (when no retransmission is being sent)
-/// MUST carry `SEG.SEQ = SND.NXT` (`send.max`), not `send.next`.
+/// A pure ACK sent after an RTO pulled `send.next` back below `send.max`,
+/// with the peer's window zero, carries `send.una` (RFC 9293 section 3.4).
 #[test]
-fn reg_after_rto_pure_ack_uses_snd_nxt() {
+fn reg_after_rto_zero_window_pure_ack_uses_snd_una() {
     let mut a = make_host(1, RESETS, 242);
     let mut b = make_host(1, RESETS, 243);
     establish_pair(&mut a, &mut b, 0, 19071, 80, 10);
@@ -6038,7 +6037,7 @@ fn reg_after_rto_pure_ack_uses_snd_nxt() {
     let _ = crate::common::row_send(&mut a, 0, b"abcdefghij").unwrap();
     let mut out = [0u8; 1500];
     assert!(crate::common::pull(&mut a, &mut out, 20).is_some());
-    let expected_nxt = wire(a.rows[0].incarnation.send.max);
+    let expected = wire(a.rows[0].incarnation.send.una);
 
     // Simulate post-RTO state where send.next < send.max, cwnd/window blocks
     // data retransmission (window == 0 and persist not due), and a pure ACK is owed.
@@ -6057,8 +6056,8 @@ fn reg_after_rto_pure_ack_uses_snd_nxt() {
     assert_eq!(dec.fields.flags & (SYN | FIN | 0x04), 0);
     assert_ne!(dec.fields.flags & ACK, 0);
     assert_eq!(
-        dec.fields.sequence, expected_nxt,
-        "after-RTO pure ACK must use SND.NXT (send.max), not send.next"
+        dec.fields.sequence, expected,
+        "after-RTO zero-window pure ACK must use SND.UNA, not SND.NXT (send.max)"
     );
 }
 

@@ -25,6 +25,7 @@ structure LoopbackTcpEchoAckFields (row : LoopbackTcpRow) (window : U16 := 8186#
   owes : row.owes = true
   past : row.incarnation.send.next ≠ row.incarnation.send.iss
   drained : row.incarnation.send.next = row.incarnation.send.una
+  allAcked : row.incarnation.send.max = row.incarnation.send.una
   empty : row.send_buffer.len = 0#usize
   fin : row.incarnation.send.fin = .None
   keepAlive : row.incarnation.keep_alive_owed = .No
@@ -66,7 +67,10 @@ private theorem plan_ack_row {window : U16} (host : AppVecTcpHost) (row : Loopba
   have plan := loopback_native_pure_ack_plan row fields.state fields.ackOwed fields.past fields.drained
     fields.empty fields.fin fields.keepAlive fields.resend fields.retry
   have zero : ¬ (ackPlan row).text > 0#u64 := by change ¬ (0#u64 : U64) < 0#u64; decide
-  have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max := lt_irrefl _
+  have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max :=
+    by show ¬ ite _ _ _ < _; split
+       · rw [fields.allAcked]; exact lt_irrefl _
+       · exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [fields.now]; exact lt_irrefl _
   rw [plan_row_eq, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
     plan, Std.bind_ok]
@@ -139,7 +143,7 @@ theorem loopback_echo_ack_host {window : U16} (host : AppVecTcpHost) (row : Loop
     simpa [loopbackAckIpSend, loopbackSynIpSend, loopbackHdr20IpSend, PROTOCOL_eq] using loopback_send_of_with_ack
   have prepare := loopback_echo_host_prepare_request host chosen row slot 20#usize loopbackHdr20IpSend
     (choose selected) rfl lookup fields.coldClear request
-  have sent := loopback_native_pure_ack_sent row (echoAckBuilt row window) 0#u64 rfl fields.drained fields.past
+  have sent := loopback_native_pure_ack_sent row (echoAckBuilt row window) 0#u64 rfl fields.drained fields.allAcked fields.past
     fields.empty fields.fin fields.keepAlive fields.resend fields.retry fields.reset fields.idle fields.ackTimer
     fields.persistTimer fields.receiveShift fields.edge
   obtain ⟨sequence, seqWire, _⟩ := TcpEffect.wire_exists row.incarnation.send.max
@@ -148,7 +152,7 @@ theorem loopback_echo_ack_host {window : U16} (host : AppVecTcpHost) (row : Loop
   intro out outLen
   obtain ⟨built, out', _, _, _, builtRun, write, writtenLen, _, _, _, _, _, _, _,
     seq', ack', seqRun, ackRun, encoded⟩ := loopback_native_pure_ack_write_exact row window out advertised
-      fields.coldClear fields.stamps fields.network fields.checksum outLen
+      fields.coldClear fields.stamps fields.network fields.checksum fields.allAcked outLen
   have sameBuilt : built = echoAckBuilt row window := Option.some.inj (Library.ok_inj (builtRun.symm.trans build))
   rw [sameBuilt] at write
   rw [seqWire, Result.ok.injEq] at seqRun

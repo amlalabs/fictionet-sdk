@@ -140,7 +140,7 @@ theorem idle_sent_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (plan : output.Plan) (now : U64) :
-    let isKa : Bool := decide (plan.seq.val < row.incarnation.send.next.val ∧ plan.text = 0#u64 ∧
+    let isKa : Bool := decide (plan.seq.val < row.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
       (plan.flags &&& arrive.FIN) = 0#u8)
     let occupies : Bool := decide (0 < plan.text.val ∨
       (plan.flags &&& (arrive.SYN ||| arrive.FIN)) ≠ 0#u8)

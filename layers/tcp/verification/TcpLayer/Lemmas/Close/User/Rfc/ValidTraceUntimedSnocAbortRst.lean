@@ -387,14 +387,14 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
     (hts_val : ∀ tv te, ts = some (tv, te) → tv = (cfgOf secret).tsValue net srcPort dstPort t)
     (hts_clk : ts.isSome = true → TsClockOk (cfgOf secret).clock tolPpm (bytesSent p) mslMs)
     (hpl_ts : ts.isSome = true → 32 ≤ pathLimit ((cfgOf secret).pathVersion net.version) p) :
-    let tx := abortRstTx net srcPort dstPort (sndState a p).nxt t ts
+    let tx := abortRstTx net srcPort dstPort (emptySeq a p) t ts
     ValidTraceUntimed cfgOf secret net tolPpm a (p ++ [.sent tx]) := by
   intro tx
   rcases hvu with ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
   have hAg : AgreedOk net.version (cfgOf secret).rcvShiftWanted p a :=
     agreedOk_of_validTraceUntimed ⟨hPorts, hMms1, hMms2, hCap, hPl1, hPl2, hTimes, hTsClk, hIsn, hAckCnt, hEvs⟩
-  have htxf := abortRstTx_fields net srcPort dstPort (sndState a p).nxt t ts
-  have hbl := abortRstTx_bytes_length net srcPort dstPort (sndState a p).nxt t ts
+  have htxf := abortRstTx_fields net srcPort dstPort (emptySeq a p) t ts
+  have hbl := abortRstTx_bytes_length net srcPort dstPort (emptySeq a p) t ts
   have hopts_none : ts = none → tx.seg.options = [] := fun h => by
     rw [htxf.2.2.2.2.2.2.2.1, h]
   have hopts_some : ∀ tv te, ts = some (tv, te) → tx.seg.options = [.timestamps tv te] := fun tv te h => by
@@ -561,7 +561,7 @@ theorem validTraceUntimed_snoc_abort_rst {Secret : Type}
         fun h => absurd h (by simp [hnpab]),
         fun h1 h2 => False.elim (hnla ⟨h1, h2⟩),
         fun h1 h2 => False.elim (hntw ⟨h1, h2⟩),
-        abortRstTx_encodes net srcPort dstPort (sndState a p).nxt t ts,
+        abortRstTx_encodes net srcPort dstPort (emptySeq a p) t ts,
         hSendRules, ?_, ?_, ?_, ?_⟩
       · exact fun _ _ => ⟨rfl, fits⟩
       · show tx.bytes.length + 0 ≤ maxSegmentLen net

@@ -18,6 +18,7 @@ theorem loopback_echo_reached_server_ack_fields
     {row : LoopbackTcpRow} {serverPort clientPort : U16} {recvNext : U64}
     (nativeState : row.incarnation.state = .Established)
     (beforeNext : row.incarnation.recv.next = recvNext)
+    (allAcked : row.incarnation.send.max = row.incarnation.send.una)
     (quiet : LoopbackFinalAckServerQuiet row)
     (data : LoopbackFinalAckServerTimers row serverPort clientPort)
     (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64)
@@ -44,6 +45,7 @@ theorem loopback_echo_reached_server_ack_fields
     owes := rfl
     past := data.ordinary.nextNotIss
     drained := data.ordinary.nextUna
+    allAcked := allAcked
     empty := data.ordinary.sendEmpty
     fin := data.sendFin
     keepAlive := data.ordinary.keepAlive
@@ -116,6 +118,7 @@ theorem bare_ip_loopback_tcp_echo_second_after_established_with_server_name
   obtain ⟨serverEntry, clientEntry, serverRun, clientRun, serverName, first, ⟨received⟩⟩ :=
     bare_ip_loopback_tcp_echo_first_to_server_with_server_name p3 p4
   have fields := loopback_echo_reached_server_ack_fields p4.serverState p4.serverRecvNext
+    (p4.serverSendMax.trans p4.serverSendUna.symm)
     p4.serverQuiet p4.serverTimers received.rx received.next received.line received.length
     received.capacity received.advance
   refine ⟨serverEntry, clientEntry, serverRun, clientRun, serverName, first, received,
@@ -198,6 +201,7 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
   let p3 := handshake.third
   let p4 := handshake.established
   have fields := loopback_echo_reached_server_ack_fields p4.serverState p4.serverRecvNext
+    (p4.serverSendMax.trans p4.serverSendUna.symm)
     p4.serverQuiet handshake.serverTimers received.rx received.next received.line received.length
     received.capacity received.advance
   refine ⟨after, fresh, listening, serverEntry, clientEntry, accepted, continuity, listenState,

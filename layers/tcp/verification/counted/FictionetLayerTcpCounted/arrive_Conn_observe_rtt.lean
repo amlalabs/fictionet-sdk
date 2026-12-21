@@ -9,8 +9,8 @@ public import FictionetLayerTcpCounted.congestion_MIN_RTT_THRESH
 public import FictionetLayerTcpCounted.conn_COLD_DEFERRED
 public import FictionetLayerTcpCounted.conn_Conn_rto_ms
 public import FictionetLayerTcpCounted.conn_Conn_set_retransmit
+public import FictionetLayerTcpCounted.conn_Conn_tx_tsval
 public import FictionetLayerTcpCounted.seq_min64
-public import FictionetLayerTcpCounted.seq_wire
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

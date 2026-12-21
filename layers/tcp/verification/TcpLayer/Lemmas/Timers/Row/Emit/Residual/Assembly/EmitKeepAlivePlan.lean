@@ -92,9 +92,7 @@ theorem emit_keepAlive_plan {Bf Rn : Type}
     {pl : output.Plan} {seg : Segment}
     (hft : HasFourTuple row.state)
     (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (hc3 : (row.incarnation.send.una.val ≤ pl.seq.val ∧
-      (row.incarnation.send.next.val ≤ pl.seq.val ∨ 0 < pl.text.val ∨
-        (pl.flags &&& arrive.FIN) ≠ 0#u8)) ∨
+    (hc3 : row.incarnation.send.una.val ≤ pl.seq.val ∨
       (pl.seq.val + 1 = row.incarnation.send.next.val ∧
         row.incarnation.send.max = row.incarnation.send.una ∧
         pl.text.val = 0 ∧ pl.flags = arrive.ACK))
@@ -112,7 +110,7 @@ theorem emit_keepAlive_plan {Bf Rn : Type}
   have a_una : row.send.una.val = row.incarnation.send.una.val := rfl
   have a_max : row.send.max.val = row.incarnation.send.max.val := rfl
   obtain ⟨hsa, hun, hsq⟩ := keepAliveForm_parts hka
-  rcases hc3 with ⟨hge, _⟩ | h
+  rcases hc3 with hge | h
   · exfalso
     by_cases hm : row.send.iss.val < row.send.max.val
     · obtain ⟨_, hsu, hsn, _⟩ := hrm0.snd_sync hft hm

@@ -260,13 +260,13 @@ def resetTimestampValue (c : conn.Conn B E) : U32 :=
 /-- The exact active reset shared by application abort and a keep-alive timeout. -/
 theorem queue_active_reset_spec (row : conn.Conn B E) :
     ∃ w tv : U32,
-      w.val = (if row.send.iss.val < row.send.max.val then row.send.max.val % 4294967296 else 0) ∧
+      w.val = (if row.send.iss.val < row.send.max.val then (TcpEffect.emptySeqOf row.send).val % 4294967296 else 0) ∧
       UInt32.ofNat tv.val = UInt32.ofNat row.now.val + UInt32.ofNat row.send_cold.ts_offset.val ∧
       user.Conn.queue_active_reset iR iM eR eM row = ok { row with
         reset := conn.Reset.Owed row.ends w (row.settings.tos &&& 252#u8) row.settings.hop_limit
           (match row.agreed.stamps with | .On => true | .Off => false)
           (match row.agreed.stamps with | .On => tv | .Off => 0#u32) 0#u32 } := by
-  obtain ⟨w0, hw0, hw0v⟩ := TcpLayerArrive.wire_val row.incarnation.send.max
+  obtain ⟨w0, hw0, hw0v⟩ := TcpLayerArrive.wire_val (TcpEffect.emptySeqOf row.incarnation.send)
   obtain ⟨tv, htv, htvv⟩ := tx_tsval_spec iR iM eR eM row
   have htv_on :
       conn.Conn.tx_tsval iR iM eR eM { row with incarnation.agreed.stamps := .On } = ok tv := by
@@ -274,7 +274,7 @@ theorem queue_active_reset_spec (row : conn.Conn B E) :
     exact htv
   let w : U32 := if row.incarnation.send.iss.val < row.incarnation.send.max.val then w0 else 0#u32
   have hwv : w.val = (if row.incarnation.send.iss.val < row.incarnation.send.max.val
-      then row.incarnation.send.max.val % 4294967296 else 0) := by
+      then (TcpEffect.emptySeqOf row.incarnation.send).val % 4294967296 else 0) := by
     dsimp only [w]; split_ifs <;> [exact hw0v; rfl]
   let rst : conn.Reset := conn.Reset.Owed row.incarnation.ends w (row.settings.tos &&& 252#u8)
     row.settings.hop_limit
@@ -333,7 +333,7 @@ theorem abort_spec (c : conn.Conn B E) :
           recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
           early := { c.early with len := 0#usize, dropped := 0#u64 } } ∧
         (AbortSends c.state → ∃ w tv : U32,
-          w.val = (if c.send.iss.val < c.send.max.val then c.send.max.val % 4294967296 else 0) ∧
+          w.val = (if c.send.iss.val < c.send.max.val then (TcpEffect.emptySeqOf c.send).val % 4294967296 else 0) ∧
           UInt32.ofNat tv.val = UInt32.ofNat c.now.val + UInt32.ofNat c.send_cold.ts_offset.val ∧
           c'.reset = conn.Reset.Owed c.ends w (c.tos &&& 252#u8) c.hop_limit
             (match c.agreed.stamps with | .On => true | .Off => false)

@@ -283,9 +283,11 @@ theorem ack_data_of_owed
           simp only [not_or, not_not] at hocc; exact hocc.2
         have hle := C.ready.plan_facts.seq_le_max
         refine Nat.le_antisymm hle (Nat.le_of_not_lt fun hlt => ?_)
-        have hlt' : s'.built.plan.seq.val < row.incarnation.send.next.val := by
+        have belowNext : s'.built.plan.seq.val < row.incarnation.send.next.val := by
           change s'.built.plan.seq.val < row.send.next.val; omega
-        have hk := (C.ready.plan_facts.ka_exact hlt' htext (and_fin_of_no_syn_fin hsf)).2.2
+        have belowUna : s'.built.plan.seq.val < row.incarnation.send.una.val := by
+          change s'.built.plan.seq.val < row.send.una.val; omega
+        have hk := (C.ready.plan_facts.ka_exact belowNext belowUna htext (and_fin_of_no_syn_fin hsf)).2.2
         change row.ack_owed = false at hk
         rw [hao] at hk; cases hk
     refine ⟨hackF, hsynF, C.hno_rst, ?_, hRcv⟩
@@ -306,14 +308,14 @@ theorem owed_of_ctx
               true ∨
           (emitTx s' row inc hd out' seg).seg.header.flags.rst = true ∧
             abortMayRst inc.agreed inc.proto = true ∧
-              (emitTx s' row inc hd out' seg).seg.header.seq = (sndState inc.agreed inc.proto).nxt ∧
+              (emitTx s' row inc hd out' seg).seg.header.seq = emptySeq inc.agreed inc.proto ∧
                 (emitTx s' row inc hd out' seg).seg.header.flags.ack = false ∧
                   (emitTx s' row inc hd out' seg).seg.header.flags.syn = false ∨
             retryAckForm inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg (r :: rest) = true
     | [] =>
       (emitTx s' row inc hd out' seg).seg.header.flags.rst = true →
         abortMayRst inc.agreed inc.proto = true ∧
-          (emitTx s' row inc hd out' seg).seg.header.seq = (sndState inc.agreed inc.proto).nxt ∧
+          (emitTx s' row inc hd out' seg).seg.header.seq = emptySeq inc.agreed inc.proto ∧
             (emitTx s' row inc hd out' seg).seg.header.flags.ack = false ∧
               (emitTx s' row inc hd out' seg).seg.header.flags.syn = false := by
   have hseg : (emitTx s' row inc hd out' seg).seg = seg := rfl
@@ -440,7 +442,8 @@ theorem owed_of_ctx
             have bare : bareAck inc.agreed inc.proto seg = true := by
               simp [bareAck, keepAliveForm, hackF, synF, finF, C.hno_rst, noData, notAcked]
             have seqEq : seg.header.seq = (sndState inc.agreed inc.proto).nxt := by
-              rw [hsnd.2.2.1, C.hseq, seqMax]
+              rw [hsnd.2.2.1, C.hseq, seqMax,
+                TcpEffect.emptySeqOf_syn (s := row.incarnation.send) (congrArg UScalar.val huna).le]
             exact TcpLayerTopHandshakeSynRecv.retry_ack_form_of_pending events phaseRead hO ⟨n, pending⟩ prior bare
               seqEq hRcv
 

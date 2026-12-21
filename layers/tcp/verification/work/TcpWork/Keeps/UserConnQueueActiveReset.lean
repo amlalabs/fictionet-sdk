@@ -1,4 +1,4 @@
-import FictionetLayerTcpCounted.seq_wire
+import FictionetLayerTcpCounted.conn_Conn_tx_tsval
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.Shrinks
 

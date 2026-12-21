@@ -328,7 +328,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
           unfold Conn.log c1 extendLast; simp [← List.append_assoc, entries_append, entries]
         have hproto1 : c1.proto = c.proto := by
           unfold Conn.proto; rw [hent1, proj_snoc_reclaimed]
-        set tx := abortTx net c1.pair (sndState c1.agreed c1.proto).nxt t
+        set tx := abortTx net c1.pair (emptySeq c1.agreed c1.proto) t
         set m := abortMore cfg (entries c1.log) c1.pair
         have ⟨hR2, hno2⟩ := hostReads_snoc_abortRst hR1 hnm1 hcs1 hnet ht_h1
           (by rw [hproto1]; exact hne) (by rw [hproto1]; exact hnrst)
@@ -432,9 +432,9 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
             nm pre c2 (closeEv t .abort) = fun n => if n = nm then pre ++ [c3] else cs n := by
           funext n; unfold csSnoc; by_cases hn : n = nm <;> simp [hn, c3]
         have ⟨hack2, hnm2_ok⟩ := ackDeadlinesOkCalls_and_no_missed_snoc_abortTx
-          (net := net) (pair := c.pair) (seqNo := (sndState c.agreed c.proto).nxt) hack hno_missed
+          (net := net) (pair := c.pair) (seqNo := emptySeq c.agreed c.proto) hack hno_missed
         have ⟨hack3, hfinAck3⟩ := ackDeadlinesOkCalls_and_finishedAck_snoc_closed (cause := .abort) hack2 hnm2_ok
-        have htx_eq : tx = abortTx net c.pair (sndState c.agreed c.proto).nxt t := by
+        have htx_eq : tx = abortTx net c.pair (emptySeq c.agreed c.proto) t := by
           simp only [tx, hproto1]; rfl
         have hproto3' : c3.proto = c.proto ++ [.sent tx, .closed t .abort] := by
           rw [hproto3, hproto2, List.append_assoc]; rfl

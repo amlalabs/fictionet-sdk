@@ -57,6 +57,7 @@ structure LoopbackFinPeerAckFields (row : LoopbackTcpRow) (window : U16 := 8185#
   owes : row.owes = true
   past : row.incarnation.send.next ≠ row.incarnation.send.iss
   drained : row.incarnation.send.next = row.incarnation.send.una
+  allAcked : row.incarnation.send.max = row.incarnation.send.una
   empty : row.send_buffer.len = 0#usize
   fin : row.incarnation.send.fin = .None
   keepAlive : row.incarnation.keep_alive_owed = .No
@@ -83,6 +84,7 @@ structure LoopbackFinAckNativeFields (row : LoopbackTcpRow) (window : U16 := 818
   owes : row.owes = true
   past : row.incarnation.send.next ≠ row.incarnation.send.iss
   drained : row.incarnation.send.next = row.incarnation.send.una
+  allAcked : row.incarnation.send.max = row.incarnation.send.una
   empty : row.send_buffer.len = 0#usize
   fin : TcpEffect.finUnsent row = false
   keepAlive : row.incarnation.keep_alive_owed = .No
@@ -115,11 +117,14 @@ def loopbackPeerFinAckPrepared (host : AppVecTcpHost) (row : LoopbackTcpRow) (sl
 private theorem plan_peer_fin_ack (host : AppVecTcpHost) (row : LoopbackTcpRow) (window : U16)
     (syn : user.Conn.syn_unsent bRef bMut eRef eMut row = ok false)
     (plan : output.Conn.plan bRef bMut eRef eMut row = ok (.Segment (ackPlan row)))
-    (now : row.now = 0#u64)
+    (allAcked : row.incarnation.send.max = row.incarnation.send.una) (now : row.now = 0#u64)
     (build : output.Conn.build bRef bMut eRef eMut row (ackPlan row) = ok (some (peerFinAckBuilt row window))) :
     plan_row bRef bMut eRef eMut row host.key host.built 0#u64 = ok (1#u8, row, peerFinAckBuilt row window) := by
   have zero : ¬ (ackPlan row).text > 0#u64 := by change ¬ (0#u64 : U64) < 0#u64; decide
-  have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max := lt_irrefl _
+  have fresh : ¬ (ackPlan row).seq < row.incarnation.send.max :=
+    by show ¬ ite _ _ _ < _; split
+       · rw [allAcked]; exact lt_irrefl _
+       · exact lt_irrefl _
   have sameTime : ¬ (0#u64 : U64) > row.now := by rw [now]; exact lt_irrefl _
   rw [plan_row_eq, syn, Std.bind_ok, ite_eq_right (by decide : ¬ false = true), Std.bind_ok,
     plan, Std.bind_ok]
@@ -184,13 +189,13 @@ theorem loopback_fin_ack_host_with_plan (host : AppVecTcpHost) (row : LoopbackTc
   have field := loopback_receive_window_field row arrive.ACK window unread fields.recvCap fields.recvLen
     fields.edge fields.sendMss fields.receiveShift (by unfold arrive.ACK arrive.SYN; decide) fits small
   have build := loopback_native_pure_ack_build row window field fields.coldClear fields.stamps
-  have selected := select_peer_fin_ack host row slot fields clock lookup (plan_peer_fin_ack host row window syn plan fields.now build)
+  have selected := select_peer_fin_ack host row slot fields clock lookup (plan_peer_fin_ack host row window syn plan fields.allAcked fields.now build)
   have request : send_of_with row.incarnation.ends.network 20#usize 0#u8 none = ok loopbackHdr20IpSend := by
     rw [fields.network]
     simpa [loopbackAckIpSend, loopbackSynIpSend, loopbackHdr20IpSend, PROTOCOL_eq] using loopback_send_of_with_ack
   have prepare := loopback_echo_host_prepare_request host chosen row slot 20#usize loopbackHdr20IpSend
     (choose selected) rfl lookup fields.coldClear request
-  have sent := loopback_native_pure_ack_sent_with_fin_state row (peerFinAckBuilt row window) 0#u64 rfl fields.drained fields.past
+  have sent := loopback_native_pure_ack_sent_with_fin_state row (peerFinAckBuilt row window) 0#u64 rfl fields.drained fields.allAcked fields.past
     fields.empty fields.fin fields.keepAlive fields.resend fields.retry fields.reset fields.idle fields.ackTimer
     fields.persistTimer fields.receiveShift fields.edge
   obtain ⟨sequence, seqWire, _⟩ := TcpEffect.wire_exists row.incarnation.send.max
@@ -199,7 +204,7 @@ theorem loopback_fin_ack_host_with_plan (host : AppVecTcpHost) (row : LoopbackTc
   intro out outLen
   obtain ⟨built, out', _, _, _, builtRun, write, writtenLen, _, _, _, _, _, _, _,
     seq', ack', seqRun, ackRun, encoded⟩ := loopback_native_pure_ack_write_exact row window out field
-      fields.coldClear fields.stamps fields.network fields.checksum outLen
+      fields.coldClear fields.stamps fields.network fields.checksum fields.allAcked outLen
   have sameBuilt : built = peerFinAckBuilt row window := Option.some.inj (Library.ok_inj (builtRun.symm.trans build))
   rw [sameBuilt] at write
   rw [seqWire, Result.ok.injEq] at seqRun
@@ -238,7 +243,7 @@ theorem loopback_peer_fin_ack_host (host : AppVecTcpHost) (row : LoopbackTcpRow)
   have plan := loopback_native_close_wait_ack_plan row fields.state fields.ackOwed fields.past fields.drained
     fields.empty fields.fin fields.keepAlive fields.resend fields.retry
   have candidate : LoopbackFinAckNativeFields row window unread :=
-    ⟨fields.owes, fields.past, fields.drained, fields.empty,
+    ⟨fields.owes, fields.past, fields.drained, fields.allAcked, fields.empty,
       by simp [TcpEffect.finUnsent, fields.fin], fields.keepAlive, fields.resend, fields.retry, fields.reset,
       fields.idle, fields.ackTimer, fields.persistTimer, fields.wake, fields.receiveShift, fields.edge,
       fields.recvCap, fields.recvLen, fields.sendMss, fields.coldClear, fields.stamps, fields.network,

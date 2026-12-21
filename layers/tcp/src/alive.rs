@@ -305,7 +305,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[cold]
     #[inline(never)]
     pub(crate) const fn idle_sent(&mut self, plan: &Plan, now: u64) {
-        let keep_alive = (plan.seq < self.incarnation.send.next)
+        // Below SND.UNA nothing else goes: an acknowledgment into a closed
+        // window goes at SND.UNA itself.
+        let keep_alive = (plan.seq < self.incarnation.send.una)
             & (plan.text == 0)
             & (plan.flags & crate::arrive::FIN == 0);
         if keep_alive {

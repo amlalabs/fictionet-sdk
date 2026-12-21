@@ -194,7 +194,7 @@ theorem plan_row_ready_or_retry {B E : Type}
         source.incarnation.congestion.cwnd.val = r_in.incarnation.congestion.cwnd.val ∧
         output.Conn.plan iR iM eR eM source = ok (.Segment pl)) ∨
         (pl.text = 0#u64 ∧ pl.flags = arrive.ACK ∧
-          pl.seq = r_in.incarnation.send.max ∧ r_in.incarnation.ack_owed = true ∧
+          pl.seq = TcpEffect.emptySeqOf r_in.incarnation.send ∧ r_in.incarnation.ack_owed = true ∧
           DeniedRetransmission iR iM eR eM { r_in with now := i_now })) →
       HasFourTuple r_in.state →
       (r_in.state = .TimeWait → pl.text = 0#u64 ∧

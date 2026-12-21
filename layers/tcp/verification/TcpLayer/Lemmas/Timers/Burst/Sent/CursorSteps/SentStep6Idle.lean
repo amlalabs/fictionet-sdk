@@ -304,7 +304,7 @@ theorem sent_final_progress {B E : Type}
     (hka_disj : self6.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
       (c.incarnation.keep_alive_owed = conn.KeepAlive.Owed ∧ self6.incarnation.keep_alive_owed = conn.KeepAlive.No))
     (hka_clear : c.incarnation.idle = .On →
-      built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧
+      built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
         (built.plan.flags &&& arrive.FIN) = 0#u8 →
       self6.incarnation.keep_alive_owed = conn.KeepAlive.No) :
     SentRowProgress now c c1 built.plan := by
@@ -378,7 +378,7 @@ theorem sent_final_progress {B E : Type}
       left
       exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_eq keptRank)
         hkao6_le hao6_le (Or.inr (Or.inr (by rw [cleared, owed]; decide)))
-    rcases hpf.progress with ⟨hend_gt, occupies⟩ | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ | ⟨hka_ow, hsq_lt, htx0, hfin0, _, _, hntw⟩ | ⟨hao_t, hack_ne, htx0⟩ | repair
+    rcases hpf.progress with ⟨hend_gt, occupies⟩ | hfirst | ⟨hlost, hrxt_lt, hend_le⟩ | ⟨hka_ow, hsq_lt, htx0, hfin0, _, hmu, hntw⟩ | ⟨hao_t, hack_ne, htx0⟩ | repair
     · exfalso
       rw [← hsyn_fin] at hend_gt occupies
       have hlt1 : c.incarnation.send.next.val < end1.val := by rw [hend1_v]; exact hend_gt
@@ -401,7 +401,8 @@ theorem sent_final_progress {B E : Type}
       left
       exact rowSendProgress_lt_of_same_next c self6 hsyn_le hnx_eq (le_of_lt hrr) hkao6_le hao6_le (Or.inl hrr)
     · have hon : c.incarnation.idle = .On := hidle.2.2.2 hntw hka_ow
-      have hkao_no : self6.incarnation.keep_alive_owed = .No := hka_clear hon ⟨hsq_lt, htx0, hfin0⟩
+      have hkao_no : self6.incarnation.keep_alive_owed = .No := hka_clear hon
+        ⟨hsq_lt.trans_le (hnext_max.trans_eq (congrArg UScalar.val hmu)), htx0, hfin0⟩
       have hrr_le : resendRank self6 ≤ resendRank c := by
         cases hc_r : c.incarnation.resend with
         | No => unfold resendRank; rw [hres_no hc_r, hc_r]
@@ -455,9 +456,9 @@ theorem sent_step6_idle {B E : Type}
     (hpf : PlanFacts c built.plan)
     (hidle_iff : idle = true ↔ c.incarnation.idle = conn.Idle.On)
     (hs2_idle : c.incarnation.idle = .On →
-      (((built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
+      (((built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
         self2.incarnation.keep_alive_owed = .No ∧ self2.incarnation.keep_alive_from = now ∧ 0 < self2.incarnation.probes_unanswered.val) ∧
-       (¬ (built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
+       (¬ (built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧ (built.plan.flags &&& arrive.FIN) = 0#u8) →
         self2.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ self2.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
         self2.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
         self2.incarnation.last_keep_alive = c.incarnation.last_keep_alive)) ∧
@@ -546,7 +547,7 @@ theorem sent_step6_idle {B E : Type}
               (c_pre6.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∧ c_pre6.incarnation.keep_alive_from = c.incarnation.keep_alive_from ∧
                 c_pre6.incarnation.probes_unanswered = c.incarnation.probes_unanswered ∧
                 c_pre6.incarnation.last_keep_alive = c.incarnation.last_keep_alive) := by
-            by_cases his_ka : built.plan.seq.val < c.incarnation.send.next.val ∧ built.plan.text = 0#u64 ∧
+            by_cases his_ka : built.plan.seq.val < c.incarnation.send.una.val ∧ built.plan.text = 0#u64 ∧
                 (built.plan.flags &&& arrive.FIN) = 0#u8
             · obtain ⟨_, hkaf_now, hpr_pos⟩ := hka_t his_ka
               exact Or.inl ⟨by rw [cp_kaf, s5_kaf, hkaf_now], by rw [cp_pr, s5_pr]; exact hpr_pos⟩

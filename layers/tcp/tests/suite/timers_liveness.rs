@@ -1765,7 +1765,7 @@ fn empty_ack_keeps_the_timeout_retransmission_cursor() {
         crate::common::pull(&mut w.a, &mut sent, due).expect("out-of-order data owes an ACK");
     let ack = Seen::of(due, Dir::AtoB, &sent[..length]);
     assert_eq!(ack.len, 0);
-    assert_eq!(ack.seq, max as u32);
+    assert_eq!(ack.seq, una as u32);
 
     let _ = w.a.take(&BA, &peer(4096, &[]), Syns::Taken, due);
     assert_eq!(w.a.rows[0].incarnation.send.una, una);

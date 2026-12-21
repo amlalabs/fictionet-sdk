@@ -12,7 +12,7 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
   {cfg : EndpointConfig}
 
 
-/-- Appending `.sent (abortTx net pair (sndState a (proj tr)).nxt t) (abortMore cfg tr pair)`
+/-- Appending `.sent (abortTx net pair (emptySeq a (proj tr)) t) (abortMore cfg tr pair)`
 after `.reclaimed t` preserves `EndpointTraceUntimed` and `NoPendingEndpointObligations`! -/
 theorem endpointTraceUntimed_and_noPending_snoc_abortRst
     (net : Network) (pair : Pair Address) (hnet : network pair = some net)
@@ -25,14 +25,14 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
     (hrecl_at : tr[j_recl]? = some (.reclaimed t))
     (hno_icmp_after : ∀ i t0 ie, j_recl < i → tr[i]? ≠ some (.icmp t0 ie))
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a
-      (proj (tr ++ [.sent (abortTx net pair (sndState a (proj tr)).nxt t) (abortMore cfg tr pair)])))
+      (proj (tr ++ [.sent (abortTx net pair (emptySeq a (proj tr)) t) (abortMore cfg tr pair)])))
     (hloc : (∀ y n, Entry.sent y n ∈ tr → n.localAddress = pair.localSocket.address) ∧
       (∀ y n, Entry.received y n ∈ tr → n.localAddress = pair.localSocket.address)) :
-    let tx := abortTx net pair (sndState a (proj tr)).nxt t
+    let tx := abortTx net pair (emptySeq a (proj tr)) t
     let m := abortMore cfg tr pair
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [.sent tx m]) reopened (cookie := cookie) := by
-  let tx := abortTx net pair (sndState a (proj tr)).nxt t
+  let tx := abortTx net pair (emptySeq a (proj tr)) t
   let m := abortMore cfg tr pair
   let e : Entry Message := .sent tx m
   let tr' := tr ++ [e]

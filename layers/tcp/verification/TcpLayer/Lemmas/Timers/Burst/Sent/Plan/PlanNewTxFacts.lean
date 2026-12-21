@@ -84,13 +84,13 @@ private theorem fin_flags_kind (flags : U8)
     ((((flags ||| arrive.FIN) &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) != 0#u8) = false := by
   rcases hfl with rfl | rfl <;> (simp only [arrive.SYN_eq, arrive.ACK_eq, arrive.PSH_eq, arrive.FIN_eq]; decide)
 
-/-- An owed acknowledgment goes at SND.MAX (`plan_ack`). -/
-theorem plan_ack_seq_max {B E : Type}
+/-- An owed acknowledgment goes at `empty_seq` (`plan_ack`). -/
+theorem plan_ack_seq {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pl : output.Plan)
     (h : output.Conn.plan_ack iR iM eR eM c = ok (some pl)) :
-    pl.seq = c.incarnation.send.max := by
+    pl.seq = TcpEffect.emptySeqOf c.incarnation.send := by
   obtain rfl := TcpEffect.plan_ack_some _ _ _ _ h
   rfl
 
@@ -126,9 +126,10 @@ theorem plan_ack_facts {B E : Type}
   refine ⟨?_, quiet_new c pl hq.1 hq.2⟩
   cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp h with
   | owed hao _ =>
-    exact ⟨Or.inl (le_trans hiss_una huna_max), le_refl _,
+    exact ⟨Or.inl (hiss_una.trans (TcpEffect.una_le_emptySeqOf huna_max)),
+      TcpEffect.emptySeqOf_le_max huna_max,
       Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨hao, by dsimp only [TcpEffect.ackPlan]; rewrite [arrive.ACK_eq]; decide, rfl⟩)))),
-      fun hlt _ _ => absurd hlt (by dsimp only [TcpEffect.ackPlan]; omega)⟩
+      fun _ below => absurd below (Nat.not_lt.mpr (TcpEffect.una_le_emptySeqOf huna_max))⟩
 
 theorem plan_syn_facts {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -204,7 +205,7 @@ private theorem plan_keepalive_tail_facts {B E : Type}
     rw [h1v] at h1le hi1v
     refine ⟨⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
       Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; rewrite [arrive.ACK_eq, arrive.FIN_eq]; decide,
-        ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩,
+        ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩,
       Or.inr hka'.2⟩
   · obtain ⟨o, ho, h⟩ := bind_ok_inv h
     cases o with
@@ -216,11 +217,15 @@ private theorem plan_keepalive_tail_facts {B E : Type}
         (by rw [hc_ack.1]; exact hiss_una) (by rw [hc_ack.1]; exact huna_max)
         (by rw [hc_ack.1]; exact hiss_next) (by rw [hc_ack.1]; exact hnext_max) ho).1
       refine ⟨⟨⟨?_, by rw [← hc_ack.1]; exact hpf.seq_le_max, ?_,
-        fun hlt _ _ => absurd hlt (by rw [plan_ack_seq_max iR iM eR eM c_ack p ho, hc_ack.1]; omega)⟩, quiet_new c p hq.1 hq.2⟩, Or.inl ?_⟩
+        fun _ below => absurd below (by
+          rw [plan_ack_seq iR iM eR eM c_ack p ho, hc_ack.1]
+          exact Nat.not_lt.mpr (TcpEffect.una_le_emptySeqOf huna_max))⟩, quiet_new c p hq.1 hq.2⟩, Or.inl ?_⟩
       · rcases hpf.seq_ge_una_or_ka with h1 | ⟨h1, h2, h3, _, _⟩
         · exact Or.inl (by rw [← hc_ack.1]; exact h1)
         · obtain rfl := TcpEffect.plan_ack_some _ _ _ _ ho
-          exact Or.inl (by dsimp only [TcpEffect.ackPlan]; rw [hc_ack.1]; exact le_trans hiss_una huna_max)
+          refine Or.inl ?_
+          dsimp only [TcpEffect.ackPlan]; rw [hc_ack.1]
+          exact hiss_una.trans (TcpEffect.una_le_emptySeqOf huna_max)
       · cases (TcpEffect.plan_ack_effect _ _ _ _ _ _).mp ho with
         | owed owed _ =>
           have hao : c.incarnation.ack_owed = true := by rw [← hc_ack.2.1]; exact owed
@@ -380,7 +385,7 @@ theorem plan_new_tx_facts {B E : Type}
         Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl,
           by dsimp only; rewrite [arrive.ACK_eq, arrive.FIN_eq]; decide,
           ack_bits_syn_fin, hka'.2, hntw⟩))),
-        fun _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩,
+        fun _ _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩,
         Or.inr hka'.2⟩
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; rw [e] at ho
@@ -563,7 +568,7 @@ theorem plan_new_text_facts {B E : Type}
       rw [h1v] at h1le hi1v
       refine ⟨⟨⟨Or.inr ⟨by dsimp only; omega, rfl, ack_bits_syn_fin, hka'.1, hka'.2⟩, by dsimp only; omega,
         Or.inr (Or.inr (Or.inr (Or.inl ⟨hka'.1, by dsimp only; omega, rfl, by dsimp only; rewrite [arrive.ACK_eq, arrive.FIN_eq]; decide,
-          ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩, fun _ => Or.inr hka'.2⟩
+          ack_bits_syn_fin, hka'.2, hntw⟩))), fun _ _ _ _ => ⟨hka'.1, hntw, hka_ack⟩⟩, quiet_new c _ rfl ack_bits_syn_fin⟩, fun _ => Or.inr hka'.2⟩
     | .ack (ack_ok := ho) .. =>
       have e := output.Planned.Segment.inj heq; rw [e] at ho
       have facts := plan_ack_facts iR iM eR eM c pl hiss_una huna_max hiss_next hnext_max ho

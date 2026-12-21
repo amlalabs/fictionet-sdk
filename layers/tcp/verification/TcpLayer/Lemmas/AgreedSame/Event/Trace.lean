@@ -218,10 +218,15 @@ theorem offeredEdgeOk_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) 
   unfold OfferedEdgeOk isEffProbe adoptedZero effectiveWindow
   simp only [sndState_agreed_same a a' p h, maxOfferedEdge_agreed a a' h, peerAckWindow_agreed a a' h]
 
+theorem emptySeq_agreed (a a' : Agreed) {p : List Event} (h : Same a a' p) :
+    emptySeq a p = emptySeq a' p := by
+  unfold emptySeq adoptedZero effectiveWindow
+  simp only [sndState_agreed_same a a' p h, peerAckWindow_agreed a a' h]
+
 theorem sendRules_agreed (net : Network) (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
     (h : Same a a' p) (x : Tx) : SendRules net cfg a p x = SendRules net cfg a' p x := by
   unfold SendRules
-  simp only [retryAckForm_agreed a a' h, sndState_agreed_same a a' p h, isProbe_agreed a a' h,
+  simp only [retryAckForm_agreed a a' h, sndState_agreed_same a a' p h, isProbe_agreed a a' h, emptySeq_agreed a a' h,
     sendSequenceOk_agreed a a' h, owedReplies_agreed a a' h, replyOk_agreed a a' h,
     abortMayRst_agreed a a' h, phase_agreed a a' h,
     synced_agreed a a' h, rcvNxtOk_agreed a a' h,

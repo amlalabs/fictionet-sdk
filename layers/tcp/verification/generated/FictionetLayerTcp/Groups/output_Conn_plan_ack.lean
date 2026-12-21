@@ -5,6 +5,7 @@ public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.output_Plan
+public import FictionetLayerTcp.Groups.output_Conn_empty_seq
 public import FictionetLayerTcp.Groups.arrive_ACK
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,23 +34,27 @@ def output.Conn.plan_ack
   assemble.Run)) (self : conn.Conn B E) :
   Result (Option output.Plan)
   := do
-  let b ←
+  let (s, b) ←
     match self.incarnation.state with
-    | conn.State.Closed => ok true
-    | conn.State.Listen => ok true
-    | conn.State.SynSent => ok true
-    | conn.State.SynReceived => ok false
-    | conn.State.Established => ok false
-    | conn.State.FinWait1 => ok false
-    | conn.State.FinWait2 => ok false
-    | conn.State.CloseWait => ok false
-    | conn.State.Closing => ok false
-    | conn.State.LastAck => ok false
-    | conn.State.TimeWait => ok false
+    | conn.State.Closed => ok (conn.State.Closed, true)
+    | conn.State.Listen => ok (conn.State.Listen, true)
+    | conn.State.SynSent => ok (conn.State.SynSent, true)
+    | conn.State.SynReceived => ok (conn.State.SynReceived, false)
+    | conn.State.Established => ok (conn.State.Established, false)
+    | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+    | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+    | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+    | conn.State.Closing => ok (conn.State.Closing, false)
+    | conn.State.LastAck => ok (conn.State.LastAck, false)
+    | conn.State.TimeWait => ok (conn.State.TimeWait, false)
   if self.incarnation.ack_owed && (¬ b)
   then
-    ok (some
-      { seq := self.incarnation.send.max, text := 0#u64, flags := arrive.ACK })
+    let i ←
+      output.Conn.empty_seq coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
+        coreconvertAsMutESliceRunInst
+        { self with incarnation := { self.incarnation with state := s } }
+    ok (some { seq := i, text := 0#u64, flags := arrive.ACK })
   else ok none
 
 end fictionet_layer_tcp

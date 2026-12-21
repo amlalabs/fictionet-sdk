@@ -108,7 +108,7 @@ structure SentSilent {B E : Type} (now : U64) (c c1 : conn.Conn B E) (plan : out
   ka : c1.incarnation.keep_alive_owed = c.incarnation.keep_alive_owed ∨
     (c.incarnation.keep_alive_owed = .Owed ∧ c1.incarnation.keep_alive_owed = .No)
   ka_clear : c.incarnation.idle = .On →
-    (plan.seq.val < c.incarnation.send.next.val ∧ plan.text = 0#u64 ∧
+    (plan.seq.val < c.incarnation.send.una.val ∧ plan.text = 0#u64 ∧
       (plan.flags &&& arrive.FIN) = 0#u8) →
     c1.incarnation.keep_alive_owed = .No
   resend : SendResendFrame c c1 plan

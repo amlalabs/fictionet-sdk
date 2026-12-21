@@ -318,9 +318,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.plan_ack()
     }
 
-    /// An owed acknowledgment alone (RFC 9293 §3.10.7.4): always carries
-    /// `SEG.SEQ = SND.NXT` (`self.incarnation.send.max`), including when the peer's window
-    /// is zero or after an RTO pulled `self.incarnation.send.next` below `self.incarnation.send.max`.
+    /// SEG.SEQ of a segment that takes no sequence number, an acknowledgment
+    /// alone or an abort's reset: SND.NXT (`send.max`), also after a timeout
+    /// pulled `send.next` below it. While the peer's window is closed it is
+    /// SND.UNA, whatever is outstanding past it: the one position the peer
+    /// can accept (RFC 9293 section 3.4, "SEG.SEQ = RCV.NXT" for a segment
+    /// and a window of length 0).
+    pub(crate) const fn empty_seq(&self) -> u64 {
+        let s = &self.incarnation.send;
+        if (s.window == 0) & (s.una > s.iss) {
+            s.una
+        } else {
+            s.max
+        }
+    }
+
+    /// An owed acknowledgment alone (RFC 9293 §3.10.7.4), at
+    /// [`empty_seq`](Self::empty_seq).
     pub(crate) const fn plan_ack(&self) -> Option<Plan> {
         if self.incarnation.ack_owed
             & !matches!(
@@ -330,7 +344,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         {
             return Some(Plan {
                 flags: ACK,
-                seq: self.incarnation.send.max,
+                seq: self.empty_seq(),
                 text: 0,
             });
         }
@@ -494,7 +508,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     #[inline(never)]
     fn resend_waits(&self, plan: &Plan) -> bool {
         if plan.flags != ACK
-            || plan.seq != self.incarnation.send.max
+            || plan.seq != self.empty_seq()
             || !self.incarnation.ack_owed
             || matches!(
                 self.incarnation.state,
@@ -1616,8 +1630,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if occupies {
             self.sent_karn(plan.seq, end, prev_max, now);
         }
-        // An empty ACK carries SND.MAX even when the retransmission cursor
-        // is rewound. Only a segment using sequence space advances that cursor.
+        // An empty ACK's position is not the retransmission cursor's. Only a segment using sequence space advances that cursor.
         if occupies & (end > self.incarnation.send.next) {
             self.incarnation.send.next = end;
         }

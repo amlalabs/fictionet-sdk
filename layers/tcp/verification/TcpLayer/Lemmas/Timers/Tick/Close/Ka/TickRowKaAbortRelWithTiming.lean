@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Stream.EmptySeqSync
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -203,7 +204,7 @@ theorem tick_row_ka_abort_rel_with_timing
   have hka_detail : row1.reports.close = conn.CloseReport.Aborted ∧
       ∃ w tv : U32,
         w.val = (if row.incarnation.send.iss.val < row.incarnation.send.max.val
-          then row.incarnation.send.max.val % 4294967296 else 0) ∧
+          then (TcpEffect.emptySeqOf row.incarnation.send).val % 4294967296 else 0) ∧
         UInt32.ofNat tv.val = UInt32.ofNat bumpedRow.now.val + UInt32.ofNat row.send_cold.ts_offset.val ∧
         row1.reset = conn.Reset.Owed row.incarnation.ends w (row.settings.tos &&& 252#u8)
           row.settings.hop_limit
@@ -251,21 +252,9 @@ theorem tick_row_ka_abort_rel_with_timing
       | .V4 l r => TcpProtoSpec.Network.ipv4 l.bv r.bv
       | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
     rw [hnet_info.network_eq] at hnet; exact Option.some.inj hnet.symm
-  -- Sequence number and timestamps for `<SEQ=SND.NXT><CTL=RST>`
-  have hw_eq_nxt : UInt32.ofNat w.val = (sndState inc.agreed inc.proto).nxt := by
-    by_cases hgt : row.send.iss.val < row.send.max.val
-    · simp only [hgt, ↓reduceIte] at hwv
-      have hsnd := hrmi.snd_sync hft hgt
-      rw [hwv, hsnd.2.2.1]
-      apply UInt32.eq_of_toBitVec_eq
-      apply BitVec.eq_of_toNat_eq
-      change (row.send.max.val % 4294967296) % 4294967296 = row.send.max.val % 4294967296
-      exact Nat.mod_mod _ _
-    · simp only [hgt, ↓reduceIte] at hwv
-      have heq_im : row.send.max.val = row.send.iss.val := by omega
-      have hnosyn := (hrmi.unsent_syn_no_syns hft heq_im).1
-      rw [hwv, sndState_init_of_ourSyns_nil inc.agreed inc.proto hnosyn]
-      rfl
+  -- Sequence number and timestamps for the active reset
+  have hw_eq_empty : UInt32.ofNat w.val = emptySeq inc.agreed inc.proto :=
+    TcpLayerTopEmptySeq.reset_seq_eq hrmi hft (by omega) (by omega) hwv
   set ts_p : Bool := match row.agreed.stamps with | .On => true | .Off => false
   set ts_v : U32 := match row.agreed.stamps with | .On => tv | .Off => 0#u32
   set ts_e : U32 := 0#u32
@@ -372,10 +361,10 @@ theorem tick_row_ka_abort_rel_with_timing
     · rw [hnet_la]; exact ((hends_inc _ hy).1 y n rfl).2.2
     · rw [hnet_la]; exact ((hends_inc _ hy).2 y n rfl).2.2
   set tx : Tx := abortRstTx net inc.pair.localSocket.port inc.pair.remoteSocket.port
-    (sndState inc.agreed inc.proto).nxt now.val ts_opt
+    (emptySeq inc.agreed inc.proto) now.val ts_opt
   set more : SendMore := abortRstMore net tcpEndpointConfig (entries inc.log)
   have htxf := abortRstTx_fields net inc.pair.localSocket.port inc.pair.remoteSocket.port
-    (sndState inc.agreed inc.proto).nxt now.val ts_opt
+    (emptySeq inc.agreed inc.proto) now.val ts_opt
   have hrst_tx : tx.seg.header.flags.rst = true := by rw [htxf.2.2.2.2.1]; decide
   have hsyn_tx : tx.seg.header.flags.syn = false := by rw [htxf.2.2.2.2.1]; decide
   obtain ⟨htr', hno', _, hNoReplies, hNoAbort, hret', hact'⟩ :=
@@ -686,7 +675,7 @@ theorem tick_row_ka_abort_rel_with_timing
       exact httl.symm
     · rw [htxf.1, hnet_info.local_port]
     · rw [htxf.2.1, hnet_info.remote_port]
-    · rw [htxf.2.2.1, hw_eq_nxt]
+    · rw [htxf.2.2.1, hw_eq_empty]
     · rw [htxf.2.2.2.1]; rfl
     · rw [htxf.2.2.2.2.1]; have : arrive.RST = 4#u8 := by rewrite [arrive.RST_eq]; rfl
       rw [this]; rfl
@@ -717,7 +706,7 @@ theorem tick_row_ka_abort_rel_with_timing
         rw [← h3]; exact h2
       rw [h0]; rfl
     · have h1 := abortRstTx_encodes net inc.pair.localSocket.port inc.pair.remoteSocket.port
-        (sndState inc.agreed inc.proto).nxt now.val ts_opt
+        (emptySeq inc.agreed inc.proto) now.val ts_opt
       change Encodes net tx.seg tx.bytes at h1
       rwa [hnet_eq] at h1
   have hlive_nr : row.reset = conn.Reset.None := hS.live_no_reset hlive

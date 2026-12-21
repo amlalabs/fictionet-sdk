@@ -163,14 +163,14 @@ theorem hostReads_snoc_abortRst {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
     (hrecl_at : (entries c.log)[j_recl]? = some (.reclaimed t))
     (hno_icmp_after : ∀ i t0 ie, j_recl < i → (entries c.log)[i]? ≠ some (.icmp t0 ie))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
-    let tx := abortTx net c.pair (sndState c.agreed c.proto).nxt t
+    let tx := abortTx net c.pair (emptySeq c.agreed c.proto) t
     let m := abortMore cfg (entries c.log) c.pair
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (sentTag c.pair tx m)])
       (csSnoc cs nm pre c (.entry (.sent tx m))) cookies ∧
     NoPendingEndpointObligations cfg c.agreed
       (entries (extendLast c (.entry (.sent tx m))).log) c.start.isReopened
         (cookie := (extendLast c (.entry (.sent tx m))).own.any Ev.isRebuilt) := by
-  set tx := abortTx net c.pair (sndState c.agreed c.proto).nxt t
+  set tx := abortTx net c.pair (emptySeq c.agreed c.proto) t
   set m := abortMore cfg (entries c.log) c.pair
   have hRec := hR.1 nm hnm
   rw [hcs] at hRec

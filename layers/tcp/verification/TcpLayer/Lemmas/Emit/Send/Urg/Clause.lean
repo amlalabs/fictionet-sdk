@@ -191,13 +191,19 @@ theorem seq_past_iss_of_ctx
   · have htext0 : s'.built.plan.text = 0#u64 := C.hff.synRecv_no_text hsr
     have htext0v : s'.built.plan.text.val = 0 := by rw [htext0]; rfl
     have hun : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := by omega
-    rcases C.hplan.2.2.2.1 (runsLaw laws) hiu hun hnm with ⟨_, hnext | htext | hfin⟩ | ⟨h1, h2, _, _⟩
+    have place := TcpEffect.emptySeqOf_syn (s := row.incarnation.send) huna_v.le
+    have clause := (C.hplan.2.2.2.1 (runsLaw laws) hiu hun hnm).imp_left fun above =>
+      show s'.built.plan.seq.val ≥ row.incarnation.send.next.val ∨ 0 < s'.built.plan.text.val ∨
+          (s'.built.plan.flags &&& arrive.FIN) ≠ 0#u8 from
+        above.2.elim .inl fun more => more.elim (.inr ∘ .inl) fun rest => rest.elim (.inr ∘ .inr)
+          fun atMax => .inl (by rw [atMax, place]; exact hnm)
+    rcases clause with (hnext | htext | hfin) | ⟨h1, h2, _, _⟩
     · have hni : row.incarnation.send.next = row.incarnation.send.iss :=
         UScalar.val_eq_imp_iff.mpr (by omega)
       rcases C.hplan.2.2.2.2.2.2.1 hni with h | hmx
       · rw [hsyn1] at h; cases h
       · have hmi : row.incarnation.send.max = row.incarnation.send.iss := by
-          rw [← hmx]; exact UScalar.val_eq_imp_iff.mpr hseq_iss
+          rw [← place, ← hmx]; exact UScalar.val_eq_imp_iff.mpr hseq_iss
         have := C.hplan.2.2.2.2.2.2.2.1 hsr hmi huna hun hnm
         rw [hsyn1] at this; cases this
     · omega

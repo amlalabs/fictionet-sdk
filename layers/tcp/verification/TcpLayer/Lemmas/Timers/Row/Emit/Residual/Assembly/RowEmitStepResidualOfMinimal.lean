@@ -618,7 +618,7 @@ theorem rowEmitStepResidual_of_minimal
         (tk : Rat) + (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).rto ≤
           (s'.clock.val : Rat) := by
     intro hka1
-    obtain ⟨hk1, hmu, htext0, hfl⟩ := emit_keepAlive_plan hft hrm0 hseq_ka hseq
+    obtain ⟨hk1, hmu, htext0, hfl⟩ := emit_keepAlive_plan hft hrm0 (hseq_ka.imp_left And.left) hseq
       ready.plan_facts.seq_le_max f_iss_una f_una_nxt f_nxt_max f_max_span.1 hka1
     have htext : s'.built.plan.text = 0#u64 := UScalar.eq_of_val_eq (by rw [htext0]; rfl)
     have hfin0 : (s'.built.plan.flags &&& arrive.FIN) = 0#u8 := by
@@ -626,7 +626,9 @@ theorem rowEmitStepResidual_of_minimal
       apply UScalar.eq_of_val_eq
       rw [UScalar.val_and]
       simp [arrive.ACK_eq, arrive.FIN_eq]
-    obtain ⟨hown, hntw, -⟩ := ready.plan_facts.ka_exact (by omega) htext hfin0
+    have hnext_una : row.incarnation.send.next.val ≤ row.incarnation.send.una.val :=
+      f_nxt_max.trans (congrArg UScalar.val hmu).le
+    obtain ⟨hown, hntw, -⟩ := ready.plan_facts.ka_exact (by omega) (by omega) htext hfin0
     obtain ⟨_, hms_far, hoff, _, hdue⟩ := hNB.idle_deadlines_exact at_ row hslot
     have hms : row.keep_alive_ms ≠ seq.FAR := fun h => by
       have hno : row.incarnation.keep_alive_owed = conn.KeepAlive.No := hms_far h

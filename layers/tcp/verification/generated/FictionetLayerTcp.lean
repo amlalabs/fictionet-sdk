@@ -66,6 +66,8 @@ public import FictionetLayerTcp.Groups.flight_Flight_cancel_retry
 public import FictionetLayerTcp.Groups.flight_Flight_clear_groups
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
 public import FictionetLayerTcp.Groups.seq_wire
+public import FictionetLayerTcp.Groups.output_Conn_empty_seq
+public import FictionetLayerTcp.Groups.conn_Conn_tx_tsval
 public import FictionetLayerTcp.Groups.alive_Conn_owe_keep_alive
 public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_intvl
 public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_probes

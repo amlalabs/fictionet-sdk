@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Stream.EmptySeqSync
 import RfcFormTcpCalls.PathAndReceive
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -219,24 +220,10 @@ theorem call_abort_records
           | .V6 l r => TcpProtoSpec.Network.ipv6 l.bv r.bv) := by
         rw [hnet_info.network_eq] at hnet; exact Option.some.inj hnet.symm
       set tos' : U8 := r.tos &&& 252#u8
-      -- Show `UInt32.ofNat w.val = (sndState inc.agreed inc.proto).nxt`!
-      have hw_eq_nxt : UInt32.ofNat w.val = (sndState inc.agreed inc.proto).nxt := by
-        by_cases hgt : r.send.iss.val < r.send.max.val
-        · simp only [hgt, ↓reduceIte] at hwv
-          have hsnd := hm.snd_sync hft hgt
-          rw [hwv, hsnd.2.2.1]
-          apply UInt32.eq_of_toBitVec_eq
-          apply BitVec.eq_of_toNat_eq
-          change (r.send.max.val % 4294967296) % 4294967296 = r.send.max.val % 4294967296
-          exact Nat.mod_mod _ _
-        · simp only [hgt, ↓reduceIte] at hwv
-          have hwf4 := hwfI.connected hft
-          have his_le : r.send.iss.val ≤ r.send.max.val := by
-            have h1 := hwf4.iss_le_una; have h2 := hwf4.una_le_next; have h3 := hwf4.next_le_max; omega
-          have heq_im : r.send.max.val = r.send.iss.val := by omega
-          have hnosyn := (hm.unsent_syn_no_syns hft heq_im).1
-          rw [hwv, sndState_init_of_ourSyns_nil inc.agreed inc.proto hnosyn]
-          rfl
+      have hwf4 := hwfI.connected hft
+      have hw_eq_empty : UInt32.ofNat w.val = emptySeq inc.agreed inc.proto := by
+        have h1 := hwf4.iss_le_una; have h2 := hwf4.una_le_next; have h3 := hwf4.next_le_max
+        exact TcpLayerTopEmptySeq.reset_seq_eq hm hft (by omega) (by omega) hwv
       -- Construct `tx` (with RFC 7323 Timestamps when negotiated) and `more` for `CallsEv.abortOwe`
       set tr1 := entries inc.log ++ [Entry.user t .abort]
       set ts_opt : Option (UInt32 × UInt32) :=
@@ -244,7 +231,7 @@ theorem call_abort_records
         | .On => some (UInt32.ofNat tv.val, UInt32.ofNat ts_e.val)
         | .Off => none
       set tx := abortRstTx net inc.pair.localSocket.port inc.pair.remoteSocket.port
-        (sndState inc.agreed inc.proto).nxt t ts_opt
+        (emptySeq inc.agreed inc.proto) t ts_opt
       set more := abortRstMore net tcpEndpointConfig tr1
       have hX_eq_t : X.val = t := by
         have h1 := hc.row_now_le _ r hslI
@@ -376,7 +363,7 @@ theorem call_abort_records
       have hnl_tw := not_lastAck_of_abortSends hm habS
       have habMay := abortMayRst_of_abortSends hm habS
       have htx_def : tx = abortRstTx net inc.pair.localSocket.port inc.pair.remoteSocket.port
-          (sndState inc.agreed (proj tr1)).nxt t ts_opt := by
+          (emptySeq inc.agreed (proj tr1)) t ts_opt := by
         have hpr1 : proj tr1 = inc.proto := by
           show proj (entries inc.log ++ [Entry.user t .abort]) = proj (entries inc.log)
           rw [TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
@@ -396,7 +383,7 @@ theorem call_abort_records
         hports1 hlocal1 hts_val hts_clk hpl_ts
       rw [← htx_def] at htr2 hno2
       have htxf := abortRstTx_fields net inc.pair.localSocket.port inc.pair.remoteSocket.port
-        (sndState inc.agreed inc.proto).nxt t ts_opt
+        (emptySeq inc.agreed inc.proto) t ts_opt
       have hrst_tx : tx.seg.header.flags.rst = true := by rw [htxf.2.2.2.2.1]; decide
       have hsyn_tx : tx.seg.header.flags.syn = false := by rw [htxf.2.2.2.2.1]; decide
       set inc2 := TcpLayerTopRecoverable.extendLast inc1 e2
@@ -515,7 +502,7 @@ theorem call_abort_records
       have hnpab2 : pendingAbort inc.agreed (proj (tr1 ++ [Entry.sent tx more])) = true := by
         rw [proj_snoc_sent, TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
         exact abortRstTx_pendingAbort inc.agreed inc.proto net inc.pair.localSocket.port
-          inc.pair.remoteSocket.port (sndState inc.agreed inc.proto).nxt t ts_opt hm.no_owed_rst
+          inc.pair.remoteSocket.port (emptySeq inc.agreed inc.proto) t ts_opt hm.no_owed_rst
       have hnrst2 : awaitingRstClose (proj (tr1 ++ [Entry.sent tx more])) = false := by
         rw [proj_snoc_sent, TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
         unfold awaitingRstClose lastRxTx
@@ -719,7 +706,7 @@ theorem call_abort_records
           rw [httl1, httl, hv]
         · rw [htxf.1, hnet_info.local_port]
         · rw [htxf.2.1, hnet_info.remote_port]
-        · rw [htxf.2.2.1, hw_eq_nxt]
+        · rw [htxf.2.2.1, hw_eq_empty]
         · rw [htxf.2.2.2.1]; rfl
         · rw [htxf.2.2.2.2.1]; have : arrive.RST = 4#u8 := by rewrite [arrive.RST_eq]; rfl
           rw [this]; rfl
@@ -750,7 +737,7 @@ theorem call_abort_records
             rw [← h3]; exact h2
           rw [h0]; rfl
         · have h1 := abortRstTx_encodes net inc.pair.localSocket.port inc.pair.remoteSocket.port
-            (sndState inc.agreed inc.proto).nxt t ts_opt
+            (emptySeq inc.agreed inc.proto) t ts_opt
           change Encodes net tx.seg tx.bytes at h1
           rwa [hnet_eq] at h1
       -- `nmId ∉ ost.aborts.map Prod.fst` (via `live_no_reset`!)

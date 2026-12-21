@@ -32,6 +32,7 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     (row : LoopbackTcpRow) (built : output.Built) (now : U64)
     (planEq : built.plan = TcpEffect.ackPlan row)
     (drained : row.incarnation.send.next = row.incarnation.send.una)
+    (allAcked : row.incarnation.send.max = row.incarnation.send.una)
     (past : row.incarnation.send.next ≠ row.incarnation.send.iss)
     (empty : row.send_buffer.len = 0#usize)
     (fin : TcpEffect.finUnsent row = false)
@@ -46,7 +47,10 @@ theorem loopback_native_pure_ack_sent_with_fin_state
     (edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + built.window.val) :
     output.Conn.sent bRef bMut eRef eMut row built now = ok (loopbackPureAckSentRow row) := by
   let pos := row.incarnation.send.max
-  have seqEq : built.plan.seq = pos := by rw [planEq]
+  have seqEq : built.plan.seq = pos := by
+    rw [planEq]; show ite _ _ _ = _; split
+    · exact allAcked.symm
+    · rfl
   have textZero : built.plan.text = 0#u64 := by rw [planEq]
   have flags : built.plan.flags = arrive.ACK := by rw [planEq]
   have ackBit : (built.plan.flags &&& arrive.ACK) ≠ 0#u8 := by
@@ -146,6 +150,7 @@ theorem loopback_native_pure_ack_sent
     (row : LoopbackTcpRow) (built : output.Built) (now : U64)
     (planEq : built.plan = TcpEffect.ackPlan row)
     (drained : row.incarnation.send.next = row.incarnation.send.una)
+    (allAcked : row.incarnation.send.max = row.incarnation.send.una)
     (past : row.incarnation.send.next ≠ row.incarnation.send.iss)
     (empty : row.send_buffer.len = 0#usize)
     (fin : row.incarnation.send.fin = .None)
@@ -160,7 +165,7 @@ theorem loopback_native_pure_ack_sent
     (edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + built.window.val) :
     output.Conn.sent bRef bMut eRef eMut row built now = ok (loopbackPureAckSentRow row) := by
   have noFin : TcpEffect.finUnsent row = false := by simp [TcpEffect.finUnsent, fin]
-  exact loopback_native_pure_ack_sent_with_fin_state row built now planEq drained past empty noFin
+  exact loopback_native_pure_ack_sent_with_fin_state row built now planEq drained allAcked past empty noFin
     keepAlive resend retry reset idle ackTimer persistTimer receiveShift edge
 
 /-- One native row-level execution from the selected pure ACK plan through
@@ -171,6 +176,7 @@ theorem loopback_native_pure_ack_write_and_sent
     (ackOwed : row.incarnation.ack_owed = true)
     (past : row.incarnation.send.next ≠ row.incarnation.send.iss)
     (drained : row.incarnation.send.next = row.incarnation.send.una)
+    (allAcked : row.incarnation.send.max = row.incarnation.send.una)
     (empty : row.send_buffer.len = 0#usize)
     (fin : row.incarnation.send.fin = .None)
     (keepAlive : row.incarnation.keep_alive_owed = .No)
@@ -202,7 +208,7 @@ theorem loopback_native_pure_ack_write_and_sent
       seg.header.flags.ack = true ∧ seg.header.flags.syn = false ∧
       seg.header.flags.fin = false ∧ seg.data = [] := by
   obtain ⟨built, written, seg, planEq, header, build, write, length, decode, seq, ack, flags⟩ :=
-    loopback_native_pure_ack_write row window out windowField coldClear stamps network checksum outLength
+    loopback_native_pure_ack_write row window out windowField coldClear stamps network checksum allAcked outLength
   have windowEq : built.window = window :=
     Result.ok_injective ((TcpEffect.build_window bRef bMut eRef eMut build).symm.trans windowField)
   have builtEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + built.window.val := by
@@ -211,7 +217,7 @@ theorem loopback_native_pure_ack_write_and_sent
   exact ⟨built, written, seg,
     loopback_native_pure_ack_plan row state ackOwed past drained empty fin keepAlive resend retry,
     planEq, header, windowEq, build, write,
-    loopback_native_pure_ack_sent row built now planEq drained past empty fin keepAlive resend retry
+    loopback_native_pure_ack_sent row built now planEq drained allAcked past empty fin keepAlive resend retry
       reset idle ackTimer persistTimer receiveShift builtEdge,
     length, decode, seq, ack, flags⟩
 

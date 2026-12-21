@@ -1210,15 +1210,26 @@ impl Episode {
         let syn = u64::from(flags & F_SYN != 0);
         let fin = u64::from(flags & F_FIN != 0);
         let rst = flags & F_RST != 0;
-        // PlanFacts keep-alive clause: SEG.SEQ < SND.NXT, no text, no SYN,
+        // PlanFacts keep-alive clause: SEG.SEQ < SND.UNA, no text, no SYN,
         // no FIN (no RST) -> the keep-alive plan: SEG.SEQ + 1 = SND.NXT,
-        // flags ACK, keep-alive owed, SND.MAX = SND.UNA.
-        if !rst && text == 0 && syn == 0 && fin == 0 && seq < pre.send.next {
-            rep.reach("planfacts_keepalive");
-            let ok = seq + 1 == pre.send.next
-                && flags & !(F_ACK | F_ECE | F_CWR) == 0
-                && pre.keep_alive_owed == KeepAlive::Owed
-                && pre.send.max == pre.send.una;
+        // flags ACK, keep-alive owed, no ACK owed, not TIME-WAIT, SND.MAX =
+        // SND.UNA. Any other is an owed ACK, at SND.UNA with the window
+        // closed and at SND.MAX with it open (`empty_seq`).
+        if !rst && text == 0 && syn == 0 && fin == 0 {
+            let ok = if seq < pre.send.una {
+                rep.reach("planfacts_keepalive");
+                seq + 1 == pre.send.next
+                    && pre.keep_alive_owed == KeepAlive::Owed
+                    && !pre.ack_owed
+                    && pre.state != State::TimeWait
+                    && pre.send.max == pre.send.una
+            } else if pre.send.window == 0 && pre.send.una > pre.send.iss {
+                rep.reach("planfacts_closed_ack");
+                pre.ack_owed && seq == pre.send.una
+            } else {
+                rep.reach("planfacts_open_ack");
+                pre.ack_owed && seq == pre.send.max
+            } && flags & !(F_ACK | F_ECE | F_CWR) == 0;
             if !ok {
                 let v = self.violation(
                     i,
@@ -1659,12 +1670,15 @@ fn congestion_step_ok_search() {
     holds(&rep, "congestion_step_ok");
 }
 
-/// The PlanFacts keep-alive clause: a bare
-/// segment below SND.NXT is the keep-alive plan.
+/// The PlanFacts keep-alive clause: a bare segment is the keep-alive plan
+/// below SND.UNA, or an owed ACK at SND.UNA into a closed window and at
+/// SND.MAX into an open one.
 #[test]
-fn bare_segment_below_snd_nxt_is_the_keep_alive() {
+fn bare_segment_is_the_keep_alive_or_an_owed_ack_at_its_place() {
     let rep = search();
     holds(&rep, "planfacts_keepalive");
+    holds(&rep, "planfacts_closed_ack");
+    holds(&rep, "planfacts_open_ack");
 }
 
 /// retrans_timer_ge_lastSend: timer armed and data outstanding -> last send

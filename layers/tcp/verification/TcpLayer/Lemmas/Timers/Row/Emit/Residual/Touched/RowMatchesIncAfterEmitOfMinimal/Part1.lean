@@ -408,20 +408,13 @@ theorem rowMatchesInc_after_emit_part1
     have hc6 := hheld.2.2.2.2.2.1
     have hsle : s'.built.plan.seq.val ≤ row.incarnation.send.max.val := ready.plan_facts.seq_le_max
     -- The native keep-alive test of `idle_sent` (alive.rs).
-    have hshape : s'.built.plan.seq.val < row.incarnation.send.next.val ∧ s'.built.plan.text = 0#u64 ∧
+    have hshape : s'.built.plan.seq.val < row.incarnation.send.una.val ∧ s'.built.plan.text = 0#u64 ∧
         (s'.built.plan.flags &&& arrive.FIN) = 0#u8 →
         s'.built.plan.seq.val + 1 = row.incarnation.send.next.val ∧
         row.incarnation.send.max = row.incarnation.send.una ∧
         s'.built.plan.text.val = 0 ∧ s'.built.plan.flags = arrive.ACK := by
-      rintro ⟨hlt, ht0, hf0⟩
-      rcases hc3 with ⟨_, hocc⟩ | hka
-      · exfalso
-        have htv : s'.built.plan.text.val = 0 := by rw [ht0]; rfl
-        rcases hocc with h | h | h
-        · omega
-        · omega
-        · exact h hf0
-      · exact hka
+      rintro ⟨hlt, _, _⟩
+      exact hc3.resolve_left fun above => absurd hlt (Nat.not_lt.mpr above.1)
     have hshape_iss : s'.built.plan.seq.val + 1 = row.incarnation.send.next.val →
         row.incarnation.send.max = row.incarnation.send.una →
         s'.built.plan.flags = arrive.ACK →
@@ -433,9 +426,11 @@ theorem rowMatchesInc_after_emit_part1
         UScalar.eq_of_val_eq (by omega)
       rcases hc6 hni with hb | hb
       · rw [h4, ack_bit1_false] at hb; cases hb
-      · have := congrArg UScalar.val hb; omega
+      · have := congrArg UScalar.val hb
+        have := TcpEffect.una_le_emptySeqOf (f_una_nxt.trans f_nxt_max)
+        omega
     have hiff : keepAliveForm (sndState inc.agreed inc.proto) tx.seg = true ↔
-        (s'.built.plan.seq.val < row.incarnation.send.next.val ∧ s'.built.plan.text = 0#u64 ∧
+        (s'.built.plan.seq.val < row.incarnation.send.una.val ∧ s'.built.plan.text = 0#u64 ∧
           (s'.built.plan.flags &&& arrive.FIN) = 0#u8) := by
       constructor
       · intro hkf
@@ -457,7 +452,7 @@ theorem rowMatchesInc_after_emit_part1
             have h1v : (1 : UInt32).toNat = 1 := rfl
             rw [h1v] at hq
             omega
-          · refine ⟨by omega, UScalar.eq_of_val_eq (by rw [h3]; rfl), ?_⟩
+          · refine ⟨by have := congrArg UScalar.val h2; omega, UScalar.eq_of_val_eq (by rw [h3]; rfl), ?_⟩
             rw [h4]
             apply UScalar.eq_of_val_eq
             rw [UScalar.val_and]
@@ -515,7 +510,7 @@ theorem rowMatchesInc_after_emit_part1
         rw [hpost.keep_alive_from_eq, hon']
         dsimp only
         rw [ite_eq_left_of_eq_true _ _ (eq_true hn), ← hnow']
-    · have hn : ¬ (s'.built.plan.seq.val < row.incarnation.send.next.val ∧ s'.built.plan.text = 0#u64 ∧
+    · have hn : ¬ (s'.built.plan.seq.val < row.incarnation.send.una.val ∧ s'.built.plan.text = 0#u64 ∧
           (s'.built.plan.flags &&& arrive.FIN) = 0#u8) := fun h => by
         rw [hiff.mpr h] at hkf; cases hkf
       show row'.incarnation.probes_unanswered = row.incarnation.probes_unanswered
@@ -611,12 +606,12 @@ theorem rowMatchesInc_after_emit_part1
           rw [this]; rfl
     · -- `idle_sent` writes `last_keep_alive` for the keep-alive alone (`sent_last_keep_alive`).
       have hn := hiff.mp hkf
-      have hown := (ready.plan_facts.ka_exact hn.1 hn.2.1 hn.2.2).1
+      have hown := (ready.plan_facts.ka_exact (hn.1.trans_le f_una_nxt) hn.1 hn.2.1 hn.2.2).1
       have hon : row.incarnation.idle = .On := hidle_owed hown
       show row'.incarnation.last_keep_alive.val = tx.t
       rw [TcpLayerTopTimersBurstSent.sent_last_keep_alive _ _ _ _ s'.clock row row' s'.built _hsent
         ready.rto_ge, ite_eq_left ⟨hon, hn⟩, hxt]
-    · have hn : ¬ (s'.built.plan.seq.val < row.incarnation.send.next.val ∧ s'.built.plan.text = 0#u64 ∧
+    · have hn : ¬ (s'.built.plan.seq.val < row.incarnation.send.una.val ∧ s'.built.plan.text = 0#u64 ∧
           (s'.built.plan.flags &&& arrive.FIN) = 0#u8) := fun h => by
         rw [hiff.mpr h] at hkf; cases hkf
       show row'.incarnation.last_keep_alive = row.incarnation.last_keep_alive
