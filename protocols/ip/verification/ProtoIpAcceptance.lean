@@ -147,7 +147,7 @@ def nodeC : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
     rw [WP.spec_ok] at hw
     obtain ⟨n, hn, -⟩ := hw
     cases hn)
-  (pin := 6275489559247531881)
+  (pin := 3256209699611583087)
 
 /-- An ESP packet: SPI 256 (the least a sender may use, RFC 4303 2.1), sequence
 number 1, and two sealed octets. -/
