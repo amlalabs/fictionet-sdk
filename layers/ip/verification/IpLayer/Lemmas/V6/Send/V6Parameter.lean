@@ -144,16 +144,16 @@ theorem v6_parameter_spec
     have hinv_dst := hfix.destination
     have hinv_nh := hfix.next_header
     rw [← hinv_w] at hinv_v6 hinv_src hinv_dst hinv_nh
-    obtain ⟨ou, hou_ok, hou_eq⟩ := ok_of_spec (Ipv6Upper.ipv6_upper inv fixed.next_header v6.HEADER (inv.length + 1) (by omega))
-    have hqu_eq : quotedUpper (inv.length + 1) (wire inv.val) fixed.next_header.val v6.HEADER.val =
-        chainUpperAt (v6NextHeader (wire p.val)) 40 (slice (wire p.val) 40 (v6ErrorInspectLength (wire p.val) - 40)) := by
+    obtain ⟨ou, hou_ok, hou_eq⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah inv fixed.next_header v6.HEADER (inv.length + 1) (by omega))
+    have hqu_eq : quotedUpperBy true (inv.length + 1) (wire inv.val) fixed.next_header.val v6.HEADER.val =
+        chainUpperBy true (v6NextHeader (wire p.val)) 40 (slice (wire p.val) 40 (v6ErrorInspectLength (wire p.val) - 40)) := by
       rw [h40_hdr, show (40#usize : Usize).val = 40 from rfl, hfnh]
       have hwl : (wire inv.val).length = inv.length := wire_length inv.val
-      rw [quotedUpper_eq_chainUpperAt (wire inv.val) (inv.length + 1) (v6NextHeader (wire p.val)) 40 (by omega) (by omega)]
+      rw [Ipv6Carries.quotedUpperBy_eq_chainUpperBy true (wire inv.val) (inv.length + 1) (v6NextHeader (wire p.val)) 40 (by omega) (by omega)]
       congr 1; rw [hinv_w]; unfold slice; rw [List.drop_take]
-    have hqu_eq' : quotedUpper (inv.length + 1) (List.map (fun x : U8 => ({ toBitVec := x.bv } : UInt8)) inv.val)
+    have hqu_eq' : quotedUpperBy true (inv.length + 1) (List.map (fun x : U8 => ({ toBitVec := x.bv } : UInt8)) inv.val)
         fixed.next_header.val v6.HEADER.val =
-        chainUpperAt (v6NextHeader (wire p.val)) 40 (slice (wire p.val) 40 (v6ErrorInspectLength (wire p.val) - 40)) := hqu_eq
+        chainUpperBy true (v6NextHeader (wire p.val)) 40 (slice (wire p.val) 40 (v6ErrorInspectLength (wire p.val) - 40)) := hqu_eq
     rw [hqu_eq'] at hou_eq
     have hex_eq : (Icmp6Cause.headerError err).multicastException = problem.group := by
       cases hg : problem.group
@@ -369,7 +369,7 @@ theorem v6_parameter_spec
             · exact howed_f) (by simpa [q', Whole.State.owe] using hlim') hlimNow'
         exact ⟨h', hrep_ok, hcore', Or.inl ⟨some f, q', hstep, hinv'⟩⟩
     have hpar_eval_fn : ∀ (o : Option (U8 × Usize)),
-        fictionet_proto_ip.ipv6.upper inv fixed.next_header v6.HEADER = ok o →
+        fictionet_proto_ip.ipv6.upper_skipping_ah inv fixed.next_header v6.HEADER = ok o →
         v6.parameter mem s.host now cast p problem =
         match o with
         | none => v6.report mem s.host now cast (Array.make 3#usize [inv, emp, emp]) rep

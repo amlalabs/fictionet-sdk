@@ -141,7 +141,7 @@ theorem v6_parameter_eq_host_of_v6_len_zero
       · exact hsat
       · exact hsat
     refine v6_low_bind hinv_ok ?_
-    obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper inv fixed.next_header v6.HEADER (inv.length + 1) (by omega))
+    obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah inv fixed.next_header v6.HEADER (inv.length + 1) (by omega))
     refine v6_low_bind hou_ok ?_
     have hrep := fun inv0 => v6_report_eq_host_of_v6_len_zero mem host s6 now cast inv0
       { error := .V6ParameterProblem problem.code problem.pointer, group := problem.group } has6 hZero
@@ -230,7 +230,7 @@ theorem v6_timed_out_eq_host_of_v6_len_zero
   obtain ⟨tail, htail_ok, _, _⟩ := ok_of_spec
     (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := sl.head, «end» := iSum } unit
       (by show sl.head.val ≤ iSum.val; rw [hiSum_v]; omega) (by rw [hiSum_v]; exact hhz_le))
-  obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper tail sl.next 0#usize (tail.length + 1) (by omega))
+  obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah tail sl.next 0#usize (tail.length + 1) (by omega))
   have hrep := v6_report_eq_host_of_v6_len_zero mem host s6 now sl.cast
     (Array.make 3#usize [inv, Array.to_slice sl.zero_quote, tail])
     { error := .V6TimeExceeded 1#u8, group := false } has6 hZero

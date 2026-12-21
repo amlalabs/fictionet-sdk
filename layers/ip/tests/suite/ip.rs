@@ -1442,6 +1442,28 @@ fn a_fragment_header_cut_short_is_answered() {
     }
 }
 
+/// No Parameter Problem goes about a packet that holds an ICMPv6 error
+/// behind an Authentication Header of a length RFC 4302 section 2.2 does
+/// not allow in IPv6: RFC 4443 section 2.4 (e.1) bars an error about an
+/// error, and Linux's `is_ineligible` finds it, stepping over the header by
+/// its length octet (`ipv6_skip_exthdr`).
+#[test]
+fn an_error_behind_an_odd_authentication_header_gets_no_error() {
+    // Destination Options with an option that asks for code 2, then an
+    // Authentication Header of `4 * (length + 2)` octets, then ICMPv6.
+    for length in 0..=4u8 {
+        for (kind, answered) in [(1u8, false), (137, false), (128, true)] {
+            let mut body = vec![51, 0, 0x87, 4, 0, 0, 0, 0, 58, length];
+            body.resize(8 + 4 * (usize::from(length) + 2), 0);
+            body.extend([kind, 0, 0, 0, 0, 0, 0, 0]);
+            let mut l = ip();
+            let p = v6(60, YOU6, ME6, &body);
+            assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+            assert_eq!(l.prepare(0).is_some(), answered, "{length} {kind}");
+        }
+    }
+}
+
 /// The layer takes its arenas once and refuses any smaller than the
 /// layout of its limits; the reassembly arena is `slot_bytes` of the data
 /// a slot holds, a whole number of eight-octet blocks, for each slot.

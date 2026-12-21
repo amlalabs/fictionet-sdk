@@ -32,8 +32,8 @@ def ipv6.fragment_offset
   let i5 ← _root_.Counted.lift (lift (i4 ||| low))
   i5 / 8#u16
 
-def ipv6.upper_loop
-  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) :
+def ipv6.walk_to_upper_loop
+  (q : Slice Std.U8) (odd : ipv6.OddAh) (next : Std.U8) («at» : Std.Usize) :
   C (Option (Std.U8 × Std.Usize))
   := counted_do
   if (next = ipv6.NO_NEXT) || (next = ipv6.ESP)
@@ -56,7 +56,11 @@ def ipv6.upper_loop
           let i3 ← _root_.Counted.lift (Slice.index_usize q i2)
           let size ← ipv6.extension_size next i3
           let b1 ← ipv6.ah_misaligned next size
-          if b1
+          let b2 ←
+            match odd with
+            | ipv6.OddAh.Ends => _root_.Counted.C.pure true
+            | ipv6.OddAh.Skipped => _root_.Counted.C.pure false
+          if b1 && b2
           then _root_.Counted.C.pure none
           else
             if size > rest
@@ -64,16 +68,30 @@ def ipv6.upper_loop
             else
               let next1 ← _root_.Counted.lift (Slice.index_usize q «at»)
               let at1 ← _root_.Counted.lift («at» + size)
-              ipv6.upper_loop q next1 at1
+              ipv6.walk_to_upper_loop q odd next1 at1
     else _root_.Counted.C.pure (some (next, «at»))
 partial_fixpoint
+
+def ipv6.walk_to_upper
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) (odd : ipv6.OddAh) :
+  C (Option (Std.U8 × Std.Usize))
+  := counted_do
+  _root_.Counted.tick.{0}
+  ipv6.walk_to_upper_loop q odd next «at»
 
 def ipv6.upper
   (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) :
   C (Option (Std.U8 × Std.Usize))
   := counted_do
   _root_.Counted.tick.{0}
-  ipv6.upper_loop q next «at»
+  ipv6.walk_to_upper q next «at» ipv6.OddAh.Ends
+
+def ipv6.upper_skipping_ah
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) :
+  C (Option (Std.U8 × Std.Usize))
+  := counted_do
+  _root_.Counted.tick.{0}
+  ipv6.walk_to_upper q next «at» ipv6.OddAh.Skipped
 
 theorem ipv6.fragment_offset.up
   (q : Slice Std.U8) («at» : Std.Usize)  :
@@ -94,17 +112,17 @@ theorem ipv6.fragment_offset.erase
     Erases (fictionet_proto_ip.ipv6.fragment_offset q «at») (ipv6.fragment_offset q «at») :=
   Erases.of (ipv6.fragment_offset.up q «at») (ipv6.fragment_offset.down q «at»)
 
-theorem ipv6.upper_loop.up
-  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
-    Up (fictionet_proto_ip.ipv6.upper_loop q next «at») (ipv6.upper_loop q next «at») := by
+theorem ipv6.walk_to_upper_loop.up
+  (q : Slice Std.U8) (odd : ipv6.OddAh) (next : Std.U8) («at» : Std.Usize)  :
+    Up (fictionet_proto_ip.ipv6.walk_to_upper_loop q odd next «at») (ipv6.walk_to_upper_loop q odd next «at») := by
   have := @fictionet_proto_ip.Counted.ipv6.chained.up
   have := @fictionet_proto_ip.Counted.ipv6.fragment_offset.up
   have := @fictionet_proto_ip.Counted.ipv6.extension_size.up
   have := @fictionet_proto_ip.Counted.ipv6.ah_misaligned.up
   apply (up_iff_okThen _ _).mpr
   revert next «at»
-  apply fictionet_proto_ip.ipv6.upper_loop.fixpoint_induct (motive := fun countedF => ∀ next «at»,
-    OkThen (countedF next «at») (fun countedR => ∃ countedC, (ipv6.upper_loop q next «at»).run = ok (countedR, countedC)))
+  apply fictionet_proto_ip.ipv6.walk_to_upper_loop.fixpoint_induct (motive := fun countedF => ∀ next «at»,
+    OkThen (countedF next «at») (fun countedR => ∃ countedC, (ipv6.walk_to_upper_loop q odd next «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -112,20 +130,20 @@ theorem ipv6.upper_loop.up
     intro next «at»
     apply (up_iff_okThen _ _).mp
     beta_reduce
-    first | rw [ipv6.upper_loop] | rw [ipv6.upper_loop.eq_def]
+    first | rw [ipv6.walk_to_upper_loop] | rw [ipv6.walk_to_upper_loop.eq_def]
     count_walk
 
-theorem ipv6.upper_loop.down
-  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
-    Down (fictionet_proto_ip.ipv6.upper_loop q next «at») (ipv6.upper_loop q next «at») := by
+theorem ipv6.walk_to_upper_loop.down
+  (q : Slice Std.U8) (odd : ipv6.OddAh) (next : Std.U8) («at» : Std.Usize)  :
+    Down (fictionet_proto_ip.ipv6.walk_to_upper_loop q odd next «at») (ipv6.walk_to_upper_loop q odd next «at») := by
   have := @fictionet_proto_ip.Counted.ipv6.chained.down
   have := @fictionet_proto_ip.Counted.ipv6.fragment_offset.down
   have := @fictionet_proto_ip.Counted.ipv6.extension_size.down
   have := @fictionet_proto_ip.Counted.ipv6.ah_misaligned.down
   apply (down_iff_okThen _ _).mpr
   revert next «at»
-  apply ipv6.upper_loop.fixpoint_induct (motive := fun countedG => ∀ next «at»,
-    OkThen (countedG next «at»).run (fun countedP => fictionet_proto_ip.ipv6.upper_loop q next «at» = ok countedP.1))
+  apply ipv6.walk_to_upper_loop.fixpoint_induct (motive := fun countedG => ∀ next «at»,
+    OkThen (countedG next «at»).run (fun countedP => fictionet_proto_ip.ipv6.walk_to_upper_loop q odd next «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -133,25 +151,44 @@ theorem ipv6.upper_loop.down
     intro next «at»
     apply (down_iff_okThen _ _).mp
     beta_reduce
-    first | rw [fictionet_proto_ip.ipv6.upper_loop] | rw [fictionet_proto_ip.ipv6.upper_loop.eq_def]
+    first | rw [fictionet_proto_ip.ipv6.walk_to_upper_loop] | rw [fictionet_proto_ip.ipv6.walk_to_upper_loop.eq_def]
     count_walk
 
-theorem ipv6.upper_loop.erase
-  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
-    Erases (fictionet_proto_ip.ipv6.upper_loop q next «at») (ipv6.upper_loop q next «at») :=
-  Erases.of (ipv6.upper_loop.up q next «at») (ipv6.upper_loop.down q next «at»)
+theorem ipv6.walk_to_upper_loop.erase
+  (q : Slice Std.U8) (odd : ipv6.OddAh) (next : Std.U8) («at» : Std.Usize)  :
+    Erases (fictionet_proto_ip.ipv6.walk_to_upper_loop q odd next «at») (ipv6.walk_to_upper_loop q odd next «at») :=
+  Erases.of (ipv6.walk_to_upper_loop.up q odd next «at») (ipv6.walk_to_upper_loop.down q odd next «at»)
+
+theorem ipv6.walk_to_upper.up
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) (odd : ipv6.OddAh)  :
+    Up (fictionet_proto_ip.ipv6.walk_to_upper q next «at» odd) (ipv6.walk_to_upper q next «at» odd) := by
+  have := @fictionet_proto_ip.Counted.ipv6.walk_to_upper_loop.up
+  unfold fictionet_proto_ip.ipv6.walk_to_upper ipv6.walk_to_upper
+  count_walk
+
+theorem ipv6.walk_to_upper.down
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) (odd : ipv6.OddAh)  :
+    Down (fictionet_proto_ip.ipv6.walk_to_upper q next «at» odd) (ipv6.walk_to_upper q next «at» odd) := by
+  have := @fictionet_proto_ip.Counted.ipv6.walk_to_upper_loop.down
+  unfold fictionet_proto_ip.ipv6.walk_to_upper ipv6.walk_to_upper
+  count_walk
+
+theorem ipv6.walk_to_upper.erase
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) (odd : ipv6.OddAh)  :
+    Erases (fictionet_proto_ip.ipv6.walk_to_upper q next «at» odd) (ipv6.walk_to_upper q next «at» odd) :=
+  Erases.of (ipv6.walk_to_upper.up q next «at» odd) (ipv6.walk_to_upper.down q next «at» odd)
 
 theorem ipv6.upper.up
   (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
     Up (fictionet_proto_ip.ipv6.upper q next «at») (ipv6.upper q next «at») := by
-  have := @fictionet_proto_ip.Counted.ipv6.upper_loop.up
+  have := @fictionet_proto_ip.Counted.ipv6.walk_to_upper.up
   unfold fictionet_proto_ip.ipv6.upper ipv6.upper
   count_walk
 
 theorem ipv6.upper.down
   (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
     Down (fictionet_proto_ip.ipv6.upper q next «at») (ipv6.upper q next «at») := by
-  have := @fictionet_proto_ip.Counted.ipv6.upper_loop.down
+  have := @fictionet_proto_ip.Counted.ipv6.walk_to_upper.down
   unfold fictionet_proto_ip.ipv6.upper ipv6.upper
   count_walk
 
@@ -159,6 +196,25 @@ theorem ipv6.upper.erase
   (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
     Erases (fictionet_proto_ip.ipv6.upper q next «at») (ipv6.upper q next «at») :=
   Erases.of (ipv6.upper.up q next «at») (ipv6.upper.down q next «at»)
+
+theorem ipv6.upper_skipping_ah.up
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
+    Up (fictionet_proto_ip.ipv6.upper_skipping_ah q next «at») (ipv6.upper_skipping_ah q next «at») := by
+  have := @fictionet_proto_ip.Counted.ipv6.walk_to_upper.up
+  unfold fictionet_proto_ip.ipv6.upper_skipping_ah ipv6.upper_skipping_ah
+  count_walk
+
+theorem ipv6.upper_skipping_ah.down
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
+    Down (fictionet_proto_ip.ipv6.upper_skipping_ah q next «at») (ipv6.upper_skipping_ah q next «at») := by
+  have := @fictionet_proto_ip.Counted.ipv6.walk_to_upper.down
+  unfold fictionet_proto_ip.ipv6.upper_skipping_ah ipv6.upper_skipping_ah
+  count_walk
+
+theorem ipv6.upper_skipping_ah.erase
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize)  :
+    Erases (fictionet_proto_ip.ipv6.upper_skipping_ah q next «at») (ipv6.upper_skipping_ah q next «at») :=
+  Erases.of (ipv6.upper_skipping_ah.up q next «at») (ipv6.upper_skipping_ah.down q next «at»)
 
 end fictionet_proto_ip.Counted
 

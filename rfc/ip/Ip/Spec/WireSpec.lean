@@ -4357,16 +4357,19 @@ upper-layer header"), skipping extension headers by `extSize`. Nothing when the
 chain ends in No Next Header, is cut short, or reaches a Fragment header with a
 non-zero offset (the remaining headers are only in the first fragment). The
 result is the protocol and the offset, counted from `pos` (the offset of the
-start of `l`), where its header starts. -/
-def chainUpperAt (nh pos : Nat) (l : Bytes) : Option (Nat × Nat) :=
+start of `l`), where its header starts. RFC 4302 2.2 allows an Authentication
+Header in IPv6 only lengths of 12 octets or more that are multiples of 8: at
+another length the chain ends with nothing, or, with `pastOddAh`, goes on past
+the header by its length octet, as Linux's `ipv6_skip_exthdr` does. -/
+def chainUpperBy (pastOddAh : Bool) (nh pos : Nat) (l : Bytes) : Option (Nat × Nat) :=
   if nh = nhNoNext ∨ nh = 50 then none
   else if nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth then
     if l.length < 2 then none
     else if nh = nhFragment ∧ be16 l 2 / 8 ≠ 0 then none
-    else if nh = nhAuth ∧
+    else if pastOddAh = false ∧ nh = nhAuth ∧
         (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0) then none
     else if _h : extSize nh (byteAt l 1) ≤ l.length then
-      chainUpperAt (byteAt l 0) (pos + extSize nh (byteAt l 1)) (l.drop (extSize nh (byteAt l 1)))
+      chainUpperBy pastOddAh (byteAt l 0) (pos + extSize nh (byteAt l 1)) (l.drop (extSize nh (byteAt l 1)))
     else none
   else some (nh, pos)
 termination_by l.length
@@ -4386,6 +4389,17 @@ RFC 8200 4:
   in the packet; a receiver must not, for example, scan through a
   packet looking for a particular kind of extension header and process
   that header prior to processing all preceding ones.
+-/
+/-- The upper-layer protocol, for a receiver that ends the chain at an
+Authentication Header of a length RFC 4302 2.2 does not allow in IPv6. -/
+def chainUpperAt : Nat → Nat → Bytes → Option (Nat × Nat) := chainUpperBy false
+
+/- RFC text (verbatim):
+RFC 8200 4:
+  When processing a
+  sequence of Next Header values in a packet, the first one that is not
+  an extension header [IANA-EH] indicates that the next item in the
+  packet is the corresponding upper-layer header.
 -/
 /-- The upper-layer protocol alone. -/
 def chainUpper (nh : Nat) (l : Bytes) : Option Nat := (chainUpperAt nh 0 l).map Prod.fst
@@ -5576,13 +5590,14 @@ def v6ErrorInspectLength (b : Bytes) : Nat :=
 upper layer. Rules (e.1) and (e.2) have no exception for packets that fail other
 checks, and the packets that trigger errors usually do not decode, so the
 upper-layer header is found by skipping extension headers by their lengths
-(`chainUpperAt`) over `v6ErrorInspectLength b`, not by the full decode: the
+(`chainUpperBy true`: an Authentication Header of any length is stepped over, as
+in Linux's `is_ineligible`) over `v6ErrorInspectLength b`, not by the full decode: the
 ICMPv6 type is the first octet of the upper-layer header, when that octet is
 within the inspected packet. -/
 def carriesIcmp6ErrorOrRedirect (a : Ipv6Arrival) : Prop :=
   let b := a.packet
   let lim := v6ErrorInspectLength b
-  ∃ off, chainUpperAt (v6NextHeader b) 40 (slice b 40 (lim - 40)) = some (nhIcmpv6, off) ∧
+  ∃ off, chainUpperBy true (v6NextHeader b) 40 (slice b 40 (lim - 40)) = some (nhIcmpv6, off) ∧
     off < lim ∧ off < b.length ∧
     (byteAt b off < 128 ∨ byteAt b off = 137)
 

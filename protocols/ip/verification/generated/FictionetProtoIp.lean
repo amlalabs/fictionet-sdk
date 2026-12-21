@@ -107,6 +107,7 @@ public import FictionetProtoIp.Groups.ipv6_Carrier_Insts_CoreCmpPartialEqCarrier
 public import FictionetProtoIp.Groups.ipv6_extension_size
 public import FictionetProtoIp.Groups.ipv6_chained
 public import FictionetProtoIp.Groups.ipv6_ah_misaligned
+public import FictionetProtoIp.Groups.ipv6_OddAh
 public import FictionetProtoIp.Groups.ipv6_fragment_offset
 public import FictionetProtoIp.Groups.ipv6_inspect_length
 public import FictionetProtoIp.Groups.ipv6_Step

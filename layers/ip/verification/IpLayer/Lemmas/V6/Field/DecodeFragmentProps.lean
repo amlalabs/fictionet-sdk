@@ -2,7 +2,7 @@ import IpLayer.Lemmas.V6.Field.StepFragNext
 
 /-! # IP layer proofs: V6 Field
 
-This file: `decode_fragment_props`, `walkOptions_unrec_action`, `walkChain_unrec_action`, `ipv6HasError_optionUnrec_action`, `chainUpperAt_of_walkChain_upper`, `not_carriesIcmp6ErrorOrRedirect_of_upper_ne58`, and more. -/
+This file: `decode_fragment_props`, `walkOptions_unrec_action`, `walkChain_unrec_action`, `ipv6HasError_optionUnrec_action`, `chainUpperBy_of_walkChain_upper`, `chainUpperAt_of_walkChain_upper`, `not_carriesIcmp6ErrorOrRedirect_of_upper_ne58`, and more. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerV4
@@ -32,9 +32,9 @@ structure DecodeFragmentProps (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
       v6ErrorInspectLength ((wire p.val).take (limit6 (wire p.val))) = limit6 (wire p.val) ∧
       (∃ e ∈ (ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) ((wire p.val).take (limit6 (wire p.val)))).exts,
         ∃ i, e.ext = .fragment 0 true i) ∧
-      chainUpperAt (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
+      chainUpperBy true (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
         (slice ((wire p.val).take (limit6 (wire p.val))) 40 (limit6 (wire p.val) - 40)) =
-        (chainUpperAt (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
+        (chainUpperBy true (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
           (fun pr => (pr.1, pr.2 + at_f.val + 8)))
 
 /-- When `ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h)` with `h.tail = .Fragment at_f`,
@@ -253,7 +253,7 @@ theorem decode_fragment_props (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
       rw [hsl_eq, hdrop_eq]
       rw [h40_u] at hcu0
       rw [hcu0]
-      have hsh := chainUpperAt_shift (byteAt (wire p.val) at_f.val) 0 (at_f.val + 8)
+      have hsh := chainUpperBy_shift true (byteAt (wire p.val) at_f.val) 0 (at_f.val + 8)
         (Ipv6Walk.seg (wire p.val) (at_f.val + 8) bd.end.val)
       simp only [fragNext, Nat.zero_add, Nat.add_assoc] at hsh ⊢
       exact hsh
@@ -570,17 +570,17 @@ theorem ipv6HasError_optionUnrec_action (cfg : Ipv6Config) (pkt : Bytes) (pos a 
           rw [List.getElem?_take_of_lt hlt2, List.getElem?_drop, show 40 + (pos - 40) = pos by omega]
         rw [← hidx]; exact hact
 
-theorem chainUpperAt_of_walkChain_upper (pl basePl : Nat) :
+theorem chainUpperBy_of_walkChain_upper (past : Bool) (pl basePl : Nat) :
     ∀ (l : Bytes) (nh nhPos pos : Nat) (fromHdr : Bool) (pr at_ : Nat),
       (walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl).result = .ok (.upper pr at_) →
-      chainUpperAt nh pos l = some (pr, at_) := by
+      chainUpperBy past nh pos l = some (pr, at_) := by
   intro l
   refine v6_bytes_strong_rec (P := fun l => ∀ (nh nhPos pos : Nat) (fromHdr : Bool) (pr at_ : Nat),
       (walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl).result = .ok (.upper pr at_) →
-      chainUpperAt nh pos l = some (pr, at_)) (fun l ih => ?_) l
+      chainUpperBy past nh pos l = some (pr, at_)) (fun l ih => ?_) l
   intro nh nhPos pos fromHdr pr at_ hres
   rw [walkChain.eq_def] at hres
-  rw [chainUpperAt.eq_def]
+  rw [chainUpperBy.eq_def]
   by_cases c1 : nh = nhNoNext
   · rw [v6_if_t c1] at hres; cases hres
   rw [v6_if_f c1] at hres
@@ -601,8 +601,8 @@ theorem chainUpperAt_of_walkChain_upper (pl basePl : Nat) :
     have hsz : extSize nh (byteAt l 1) = 8 + 8 * byteAt l 1 := by
       unfold extSize nhHopByHop nhDestination nhRouting nhFragment nhAuth at *
       rcases c3 with rfl | rfl | rfl <;> rfl
-    have hne51 : ¬ (nh = nhAuth ∧ (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0)) := by
-      unfold nhHopByHop nhDestination nhRouting nhAuth at *; intro h; omega
+    have hne51 : ¬ (past = false ∧ nh = nhAuth ∧ (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0)) := by
+      unfold nhHopByHop nhDestination nhRouting nhAuth at *; intro h; have := h.2.1; omega
     rw [v6_if_f hne51, hsz]
     by_cases hfit : 8 + 8 * byteAt l 1 ≤ l.length
     · rw [v6_dif_t hfit] at hres
@@ -643,7 +643,7 @@ theorem chainUpperAt_of_walkChain_upper (pl basePl : Nat) :
       have hc2 : nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth := by rw [c4]; simp
       have hl2 : ¬ l.length < 2 := by omega
       have hne44 : ¬ (nh = nhFragment ∧ be16 l 2 / 8 ≠ 0) := fun h => h.2 hatom.1
-      have hne51 : ¬ (nh = nhAuth ∧ (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0)) := by rw [c4]; intro h; cases h.1
+      have hne51 : ¬ (past = false ∧ nh = nhAuth ∧ (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0)) := by rw [c4]; intro h; cases h.2.1
       have hsz : extSize nh (byteAt l 1) = 8 := by rw [c4]; unfold extSize; simp
       have hfit : 8 ≤ l.length := by omega
       rw [v6_if_f hnc1, v6_if_t hc2, v6_if_f hl2, v6_if_f hne44, v6_if_f hne51, hsz, v6_dif_t hfit]
@@ -666,6 +666,12 @@ theorem chainUpperAt_of_walkChain_upper (pl basePl : Nat) :
   have hnc2 : ¬ (nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth) := by omega
   rw [v6_if_f hnc1, v6_if_f hnc2]
 
+theorem chainUpperAt_of_walkChain_upper (pl basePl : Nat) (l : Bytes) (nh nhPos pos : Nat)
+    (fromHdr : Bool) (pr at_ : Nat)
+    (hres : (walkChain Ipv6Walk.C pl nh nhPos fromHdr pos l basePl).result = .ok (.upper pr at_)) :
+    chainUpperAt nh pos l = some (pr, at_) :=
+  chainUpperBy_of_walkChain_upper false pl basePl l nh nhPos pos fromHdr pr at_ hres
+
 theorem not_carriesIcmp6ErrorOrRedirect_of_upper_ne58 (p : Bytes) (group anyc : Bool)
     (hfit : 40 + v6PacketPayloadLength p ≤ p.length)
     (hno_mj : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none))
@@ -681,10 +687,10 @@ theorem not_carriesIcmp6ErrorOrRedirect_of_upper_ne58 (p : Bytes) (group anyc : 
   rw [hlim, Nat.add_sub_cancel_left]
   unfold ipv6Walk at hres
   rw [v6_if_f hno_mj] at hres
-  have hcu := chainUpperAt_of_walkChain_upper (v6PacketPayloadLength p) (v6PayloadLength p)
+  have hcu := chainUpperBy_of_walkChain_upper true (v6PacketPayloadLength p) (v6PayloadLength p)
     (v6Payload p) (v6NextHeader p) 6 40 true pr at_ hres
   rintro ⟨off, hcu', _⟩
-  change chainUpperAt (v6NextHeader p) 40 (v6Payload p) = some (nhIcmpv6, off) at hcu'
+  change chainUpperBy true (v6NextHeader p) 40 (v6Payload p) = some (nhIcmpv6, off) at hcu'
   rw [hcu] at hcu'
   simp only [Option.some.injEq, Prod.mk.injEq, nhIcmpv6] at hcu'
   exact hne58 hcu'.1

@@ -716,7 +716,7 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize, 
     let unit = gathered.unit(at);
     let invoking = &unit[..slot.head];
     let tail = &unit[slot.head..slot.head + slot.zero];
-    if let Some((ICMP6, upper)) = ipv6::upper(tail, slot.next, 0)
+    if let Some((ICMP6, upper)) = ipv6::upper_skipping_ah(tail, slot.next, 0)
         && upper < tail.len()
         && ((tail[upper] < 128) | (tail[upper] == 137))
     {
@@ -820,7 +820,7 @@ fn parameter<M: Memory>(host: &mut Host<M>, now: u64, cast: LinkCast, p: &[u8], 
         let end = HEADER.saturating_add(pl);
         if end < p.len() { &p[..end] } else { p }
     };
-    if let Some((ICMP6, upper)) = ipv6::upper(invoking, fixed.next_header, HEADER)
+    if let Some((ICMP6, upper)) = ipv6::upper_skipping_ah(invoking, fixed.next_header, HEADER)
         && upper < invoking.len()
         && ((invoking[upper] < 128) | (invoking[upper] == 137))
     {

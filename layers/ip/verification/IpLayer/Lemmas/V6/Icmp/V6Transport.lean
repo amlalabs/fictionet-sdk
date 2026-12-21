@@ -126,7 +126,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
       intro l
       refine v6_bytes_strong_rec (P := fun l => ∀ nh pos, chainUpperAt nh pos l = some (pr.val, at_.val) → pr.val ≠ 50 ∧ pr.val ≠ 51) (fun l ih => ?_) l
       intro nh pos h1
-      rw [chainUpperAt.eq_def] at h1
+      rw [chainUpperAt_step] at h1
       by_cases c1 : nh = nhNoNext ∨ nh = 50; · rw [v6_if_t c1] at h1; cases h1
       rw [v6_if_f c1] at h1
       by_cases c2 : nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth
@@ -290,12 +290,13 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
         rw [herr_lim]; unfold icmpErrorPacket
         have htk_len : ((wire p.val).take (limit6 (wire p.val))).length = limit6 (wire p.val) := by
           rw [List.length_take]; exact Nat.min_eq_left hfitp
-        have hqu := quotedUpper_eq_chainUpperAt ((wire p.val).take (limit6 (wire p.val))) (limit6 (wire p.val))
+        have hqu := Ipv6Carries.quotedUpperBy_eq_chainUpperBy true ((wire p.val).take (limit6 (wire p.val))) (limit6 (wire p.val))
           (byteAt (wire p.val) 6) 40 (by omega) (by omega)
         have hdrop_eq : ((wire p.val).take (limit6 (wire p.val))).drop 40 = v6Payload (wire p.val) := by
           unfold v6Payload slice limit6 payloadLength6; rw [List.drop_take]; congr 1; omega
         rw [hdrop_eq] at hqu
-        rw [hqu, show byteAt (wire p.val) 6 = v6NextHeader (wire p.val) from rfl, hcu_at]
+        have hcu_true := chainUpperBy_of_walkChain_upper true (v6PacketPayloadLength (wire p.val)) (v6PayloadLength (wire p.val)) (v6Payload (wire p.val)) (v6NextHeader (wire p.val)) 6 40 true pr.val at_.val (by unfold ipv6Walk at hcw_ok; rw [v6_if_f hno_mj] at hcw_ok; exact hcw_ok)
+        rw [hqu, show byteAt (wire p.val) 6 = v6NextHeader (wire p.val) from rfl, hcu_true]
         simp [hne58]
       have h40w : 40 ≤ (wire p.val).length := by simpa [wire_length] using h40
       rw [hncar_i, destination6_eq (wire p.val) h40w, source6_eq (wire p.val) h40w, ← hdst, ← hsrc]

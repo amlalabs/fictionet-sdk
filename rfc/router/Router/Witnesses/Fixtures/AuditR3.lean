@@ -504,7 +504,7 @@ private theorem paramProbPkt_addrs :
 
 private theorem mcHbhArrival_not_forbidden :
     ¬ Icmp6ErrorForbidden (arr6 mcHbhArrival) true := by
-  have upper : chainUpperAt (v6NextHeader mcHbhPkt) 40
+  have upper : chainUpperBy true (v6NextHeader mcHbhPkt) 40
       (slice mcHbhPkt 40 (v6ErrorInspectLength mcHbhPkt - 40)) = none := by
     decide +kernel
   unfold Icmp6ErrorForbidden carriesIcmp6ErrorOrRedirect

@@ -34,8 +34,8 @@ structure V6ZeroStored (protocol : FictionetSpec.Ip.Ipv6Config)
   invInspect : v6ErrorInspectLength z.invoking = z.invoking.length
   invFragExt : ∃ e ∈ (ipv6Walk protocol z.invoking).exts, ∃ i, e.ext = .fragment 0 true i
   invUpperShift :
-    chainUpperAt (v6NextHeader z.invoking) 40 (slice z.invoking 40 (v6ErrorInspectLength z.invoking - 40)) =
-      (chainUpperAt z.nextHeader 0 (z.invoking.drop (z.header.length + 8))).map
+    chainUpperBy true (v6NextHeader z.invoking) 40 (slice z.invoking 40 (v6ErrorInspectLength z.invoking - 40)) =
+      (chainUpperBy true z.nextHeader 0 (z.invoking.drop (z.header.length + 8))).map
         (fun pr => (pr.1, pr.2 + z.header.length + 8))
 
 /-- The existing live-admission certificate extends the stored packet facts. -/

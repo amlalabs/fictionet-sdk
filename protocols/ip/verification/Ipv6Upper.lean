@@ -66,15 +66,30 @@ private theorem fragment_offset_spec (q : Slice U8) (at' : Usize) (hle : at'.val
     exact Ipv6Walk.lor_eq_add (b2.val * 256) b3.val 8 (by omega) h3lt
   rw [hres, horval, Ipv6Walk.be16_eq, hb2', hb3']
 
-private theorem upper_loop_spec (q : Slice U8) :
+/-- Whether the walk goes on past an Authentication Header of a length IPv6
+does not allow. -/
+def past : ipv6.OddAh → Bool
+  | .Ends => false
+  | .Skipped => true
+
+/-- The walk's own test of `odd`. -/
+private def ends (odd : ipv6.OddAh) : Result Bool :=
+  match odd with
+  | .Ends => ok true
+  | .Skipped => ok false
+
+private theorem ends_eq (odd : ipv6.OddAh) : ends odd = ok (!past odd) := by
+  cases odd <;> rfl
+
+private theorem walk_loop_spec (q : Slice U8) (odd : ipv6.OddAh) :
     ∀ n (next : U8) (at' : Usize) (fuel : Nat),
       q.length - at'.val ≤ n →
       q.length - at'.val < fuel →
-      ipv6.upper_loop q next at' ⦃ r =>
+      ipv6.walk_to_upper_loop q odd next at' ⦃ r =>
         (match r with
          | some (nh, pos) => some (nh.val, pos.val)
          | none => none) =
-        quotedUpper fuel (wire q.val) next.val at'.val ⦄ := by
+        quotedUpperBy (past odd) fuel (wire q.val) next.val at'.val ⦄ := by
   intro n
   induction n using Nat.strong_induction_on with
   | h n ih =>
@@ -83,14 +98,14 @@ private theorem upper_loop_spec (q : Slice U8) :
     | zero => omega
     | succ f =>
       have hwl : (wire q.val).length = q.length := by simp [Slice.length]
-      rw [ipv6.upper_loop]
+      rw [ipv6.walk_to_upper_loop.eq_def]
       rw [Ipv6Walk.k_nonext, Ipv6Walk.k_esp]
       by_cases hstop : (next = 59#u8) || (next = 50#u8)
       · simp only [hstop, ↓reduceIte, WP.spec_ok]
         have hv : next.val = 59 ∨ next.val = 50 := by
           simp only [Bool.or_eq_true, decide_eq_true_eq] at hstop
           rcases hstop with h | h <;> [left; right] <;> rw [h] <;> rfl
-        unfold quotedUpper
+        unfold quotedUpperBy
         rcases hv with h | h <;> simp [h]
       · simp only [hstop, Bool.false_eq_true, ↓reduceIte]
         have hne59 : next.val ≠ 59 := fun h => hstop (by simp [UScalar.eq_of_val_eq (by rw [h]; rfl : next.val = (59#u8 : U8).val)])
@@ -112,7 +127,7 @@ private theorem upper_loop_spec (q : Slice U8) :
           · simp only [hlt2, ↓reduceIte, WP.spec_ok]
             have hshort : ¬ at'.val + 2 ≤ q.length := by scalar_tac
             have hshort8 : ¬ at'.val + 8 ≤ q.length := by omega
-            unfold quotedUpper
+            unfold quotedUpperBy
             rw [hwl]
             rcases hch with h | h | h | h | h <;> simp [h, hshort, hshort8]
           · simp only [hlt2, ↓reduceIte]
@@ -126,7 +141,7 @@ private theorem upper_loop_spec (q : Slice U8) :
               have h44 : next.val = 44 := by rw [hf_nz.1]; rfl
               have hfonz : be16 (wire q.val) (at'.val + 2) / 8 ≠ 0 := fun e =>
                 hf_nz.2 (UScalar.eq_of_val_eq (by rw [hfo, e]; rfl))
-              unfold quotedUpper
+              unfold quotedUpperBy
               simp [h44, hfonz]
             · simp only [hf_nz, Bool.false_eq_true, ↓reduceIte]
               step as ⟨at1, hat1⟩
@@ -144,22 +159,26 @@ private theorem upper_loop_spec (q : Slice U8) :
                 · by_cases h51 : next.val = 51
                   · simp [h51]; omega
                   · simp [h44, h51]; omega
-              by_cases hmis_t : mis = true
+              change Std.bind (ends odd) _ ⦃ _ ⦄
+              rw [ends_eq, bind_ok]
+              by_cases hmis_t : (mis && !past odd) = true
               · simp only [hmis_t, ↓reduceIte, WP.spec_ok]
+                simp only [Bool.and_eq_true, Bool.not_eq_true'] at hmis_t
+                obtain ⟨hmis_t, hends⟩ := hmis_t
                 rw [hmis, decide_eq_true_eq] at hmis_t
                 obtain ⟨h51, hbad⟩ := hmis_t
                 rw [hsz_val] at hbad
                 simp only [show ¬ (51 = 44) by omega, h51, ↓reduceIte] at hbad
-                unfold quotedUpper
+                unfold quotedUpperBy
                 rw [hwl]
-                simp [h51, hge2, hbad]
+                simp [h51, hge2, hbad, hends]
               · simp only [hmis_t]
-                have hmis_f : ¬ (next.val = 51 ∧ (sz.val < 12 ∨ sz.val % 8 ≠ 0)) := by
-                  intro h; exact hmis_t (by rw [hmis]; exact decide_eq_true h)
+                have hmis_f : ¬ (past odd = false ∧ next.val = 51 ∧ (sz.val < 12 ∨ sz.val % 8 ≠ 0)) := by
+                  intro h; exact hmis_t (by rw [hmis, h.1, decide_eq_true h.2]; rfl)
                 by_cases hbig : sz > rest
                 · simp only [hbig, ↓reduceIte]
                   have hgt : ¬ at'.val + sz.val ≤ q.length := by scalar_tac
-                  unfold quotedUpper
+                  unfold quotedUpperBy
                   rw [hwl]
                   rcases hch with h | h | h | h | h
                   · have hsz' : sz.val = 8 * (byteAt (wire q.val) (at'.val + 1) + 1) := by
@@ -180,10 +199,13 @@ private theorem upper_loop_spec (q : Slice U8) :
                   · have hsz' : sz.val = 4 * (byteAt (wire q.val) (at'.val + 1) + 2) := by
                       rw [hsz_val]; simp [h]
                     rw [hsz'] at hgt hmis_f
-                    have hok : ¬ (4 * (byteAt (wire q.val) (at'.val + 1) + 2) < 12 ∨
-                        4 * (byteAt (wire q.val) (at'.val + 1) + 2) % 8 ≠ 0) :=
-                      fun hc => hmis_f ⟨h, hc⟩
-                    simp [h, hge2, hok, hgt]
+                    cases hpast : past odd with
+                    | true => simp [h, hge2, hgt]
+                    | false =>
+                      have hok : ¬ (4 * (byteAt (wire q.val) (at'.val + 1) + 2) < 12 ∨
+                          4 * (byteAt (wire q.val) (at'.val + 1) + 2) % 8 ≠ 0) :=
+                        fun hc => hmis_f ⟨hpast, h, hc⟩
+                      simp [h, hge2, hok, hgt]
                 · simp only [hbig, Bool.false_eq_true, ↓reduceIte]
                   have hfit : at'.val + sz.val ≤ q.length := by scalar_tac
                   have hsz_ge8 : 8 ≤ sz.val := by
@@ -197,7 +219,7 @@ private theorem upper_loop_spec (q : Slice U8) :
                   apply WP.spec_mono hrec
                   intro r hr
                   rw [hr, hnx1, hat_next]
-                  conv_rhs => unfold quotedUpper
+                  conv_rhs => unfold quotedUpperBy
                   rw [hwl]
                   rcases hch with h | h | h | h | h
                   · have hsz' : sz.val = 8 * (byteAt (wire q.val) (at'.val + 1) + 1) := by
@@ -224,16 +246,19 @@ private theorem upper_loop_spec (q : Slice U8) :
                   · have hsz' : sz.val = 4 * (byteAt (wire q.val) (at'.val + 1) + 2) := by
                       rw [hsz_val]; simp [h]
                     rw [hsz'] at hfit hmis_f ⊢
-                    have hok : ¬ (4 * (byteAt (wire q.val) (at'.val + 1) + 2) < 12 ∨
-                        4 * (byteAt (wire q.val) (at'.val + 1) + 2) % 8 ≠ 0) :=
-                      fun hc => hmis_f ⟨h, hc⟩
-                    simp [h, hge2, hok, hfit]
+                    cases hpast : past odd with
+                    | true => simp [h, hge2, hfit]
+                    | false =>
+                      have hok : ¬ (4 * (byteAt (wire q.val) (at'.val + 1) + 2) < 12 ∨
+                          4 * (byteAt (wire q.val) (at'.val + 1) + 2) % 8 ≠ 0) :=
+                        fun hc => hmis_f ⟨hpast, h, hc⟩
+                      simp [h, hge2, hok, hfit]
         · have hch_f : decide (next.val = 0 ∨ next.val = 43 ∨ next.val = 60 ∨ next.val = 44 ∨ next.val = 51) = false :=
             decide_eq_false hch
           simp only [hch_f, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]
           push Not at hch
           obtain ⟨h0, h43, h60, h44, h51⟩ := hch
-          unfold quotedUpper
+          unfold quotedUpperBy
           simp [h0, h43, h60, h44, h51, hne50, hne59]
 
 /-- **RFC 4443 2.4(d)-(e): structural walk to the upper-layer protocol.**
@@ -246,7 +271,19 @@ theorem ipv6_upper (q : Slice U8) (next : U8) (at' : Usize) (fuel : Nat)
        | some (nh, pos) => some (nh.val, pos.val)
        | none => none) =
       quotedUpper fuel (wire q.val) next.val at'.val ⦄ :=
-  upper_loop_spec q (q.length - at'.val) next at' fuel (le_refl _) hf
+  walk_loop_spec q .Ends (q.length - at'.val) next at' fuel (le_refl _) hf
+
+/-- **RFC 4443 2.4 (e.1), (e.2): the walk that looks for an ICMPv6 error.**
+`ipv6::upper_skipping_ah` returns exactly `quotedUpperBy true`: an
+Authentication Header of any length is stepped over by its length octet. -/
+theorem ipv6_upper_skipping_ah (q : Slice U8) (next : U8) (at' : Usize) (fuel : Nat)
+    (hf : q.length - at'.val < fuel) :
+    ipv6.upper_skipping_ah q next at' ⦃ r =>
+      (match r with
+       | some (nh, pos) => some (nh.val, pos.val)
+       | none => none) =
+      quotedUpperBy true fuel (wire q.val) next.val at'.val ⦄ :=
+  walk_loop_spec q .Skipped (q.length - at'.val) next at' fuel (le_refl _) hf
 
 /-- **RFC 4443 2.4(d): protocol of a quoted IPv6 packet.** For a quoted IPv6
 packet (`q.length ≥ 40` and version 6), `ipv6::upper` from the Next Header

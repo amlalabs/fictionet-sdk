@@ -8,6 +8,7 @@ public import FictionetProtoIp.Groups.ipv6_bounded
 public import FictionetProtoIp.Groups.ipv6_extension_size
 public import FictionetProtoIp.Groups.ipv6_chained
 public import FictionetProtoIp.Groups.ipv6_ah_misaligned
+public import FictionetProtoIp.Groups.ipv6_OddAh
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,12 +40,11 @@ def ipv6.fragment_offset
   let i5 ← lift (i4 ||| low)
   i5 / 8#u16
 
-/-- [fictionet_proto_ip::ipv6::upper]: loop 0:
-    Source: 'protocols/ip/src/ipv6.rs'
-    Visibility: public -/
+/-- [fictionet_proto_ip::ipv6::walk_to_upper]: loop 0:
+    Source: 'protocols/ip/src/ipv6.rs' -/
 @[rust_loop]
-def ipv6.upper_loop
-  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) :
+def ipv6.walk_to_upper_loop
+  (q : Slice Std.U8) (odd : ipv6.OddAh) (next : Std.U8) («at» : Std.Usize) :
   Result (Option (Std.U8 × Std.Usize))
   := do
   if (next = ipv6.NO_NEXT) || (next = ipv6.ESP)
@@ -66,7 +66,11 @@ def ipv6.upper_loop
           let i3 ← Slice.index_usize q i2
           let size ← ipv6.extension_size next i3
           let b1 ← ipv6.ah_misaligned next size
-          if b1
+          let b2 ←
+            match odd with
+            | ipv6.OddAh.Ends => ok true
+            | ipv6.OddAh.Skipped => ok false
+          if b1 && b2
           then ok none
           else
             if size > rest
@@ -74,18 +78,35 @@ def ipv6.upper_loop
             else
               let next1 ← Slice.index_usize q «at»
               let at1 ← «at» + size
-              ipv6.upper_loop q next1 at1
+              ipv6.walk_to_upper_loop q odd next1 at1
     else ok (some (next, «at»))
 partial_fixpoint
+
+/-- [fictionet_proto_ip::ipv6::walk_to_upper]:
+    Source: 'protocols/ip/src/ipv6.rs' -/
+@[reducible]
+def ipv6.walk_to_upper
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) (odd : ipv6.OddAh) :
+  Result (Option (Std.U8 × Std.Usize))
+  := do
+  ipv6.walk_to_upper_loop q odd next «at»
 
 /-- [fictionet_proto_ip::ipv6::upper]:
     Source: 'protocols/ip/src/ipv6.rs'
     Visibility: public -/
-@[reducible]
 def ipv6.upper
   (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) :
   Result (Option (Std.U8 × Std.Usize))
   := do
-  ipv6.upper_loop q next «at»
+  ipv6.walk_to_upper q next «at» ipv6.OddAh.Ends
+
+/-- [fictionet_proto_ip::ipv6::upper_skipping_ah]:
+    Source: 'protocols/ip/src/ipv6.rs'
+    Visibility: public -/
+def ipv6.upper_skipping_ah
+  (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) :
+  Result (Option (Std.U8 × Std.Usize))
+  := do
+  ipv6.walk_to_upper q next «at» ipv6.OddAh.Skipped
 
 end fictionet_proto_ip

@@ -83,7 +83,7 @@ def v6.timed_out
   let tail ←
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) unit { start := slot.head, «end» := i }
-  let o ← fictionet_proto_ip.ipv6.upper tail slot.next 0#usize
+  let o ← fictionet_proto_ip.ipv6.upper_skipping_ah tail slot.next 0#usize
   match o with
   | none =>
     let s ← lift (Array.to_slice slot.zero_quote)

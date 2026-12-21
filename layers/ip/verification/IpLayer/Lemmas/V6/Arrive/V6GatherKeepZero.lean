@@ -130,9 +130,9 @@ theorem v6_gather_keep_zero_spec_at
     (hinv_fext : ∃ e ∈ (ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) ((wire p.val).take (limit6 (wire p.val)))).exts,
       ∃ i, e.ext = .fragment 0 true i)
     (hinv_shift :
-      chainUpperAt (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
+      chainUpperBy true (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
         (slice ((wire p.val).take (limit6 (wire p.val))) 40 (limit6 (wire p.val) - 40)) =
-        (chainUpperAt (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
+        (chainUpperBy true (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
           (fun pr => (pr.1, pr.2 + at_f.val + 8)))
     (data : Slice U8)
     (hdata_val : data.val = p.val.slice (at_f.val + 8) h.end.val)
@@ -524,9 +524,9 @@ theorem v6_gather_keep_zero_spec
     (hinv_fext : ∃ e ∈ (ipv6Walk (protocolConfig6 (hostOf c e4 e6 g4 g6)) ((wire p.val).take (limit6 (wire p.val)))).exts,
       ∃ i, e.ext = .fragment 0 true i)
     (hinv_shift :
-      chainUpperAt (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
+      chainUpperBy true (v6NextHeader ((wire p.val).take (limit6 (wire p.val)))) 40
         (slice ((wire p.val).take (limit6 (wire p.val))) 40 (limit6 (wire p.val) - 40)) =
-        (chainUpperAt (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
+        (chainUpperBy true (fragNext (wire p.val) at_f.val) 0 (((wire p.val).take (limit6 (wire p.val))).drop (at_f.val + 8))).map
           (fun pr => (pr.1, pr.2 + at_f.val + 8)))
     (data : Slice U8)
     (hdata_val : data.val = p.val.slice (at_f.val + 8) h.end.val)

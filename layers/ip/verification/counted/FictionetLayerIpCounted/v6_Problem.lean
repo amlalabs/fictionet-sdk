@@ -78,7 +78,8 @@ def v6.parameter
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p { «end» }
         else _root_.Counted.C.pure p
     let o1 ←
-      fictionet_proto_ip.Counted.ipv6.upper invoking fixed.next_header v6.HEADER
+      fictionet_proto_ip.Counted.ipv6.upper_skipping_ah invoking fixed.next_header
+        v6.HEADER
     match o1 with
     | none =>
       let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
@@ -156,7 +157,7 @@ theorem v6.parameter.up
     Up (fictionet_layer_ip.v6.parameter memoryMemoryInst host now cast p problem) (v6.parameter memoryMemoryInst host now cast p problem) := by
   have := @fictionet_proto_ip.Counted.ipv6.fixed.up
   have := @fictionet_layer_ip.Counted.v6.packet_payload_len.up
-  have := @fictionet_proto_ip.Counted.ipv6.upper.up
+  have := @fictionet_proto_ip.Counted.ipv6.upper_skipping_ah.up
   have := @fictionet_layer_ip.Counted.v6.report.up
   unfold fictionet_layer_ip.v6.parameter v6.parameter
   count_walk
@@ -178,7 +179,7 @@ theorem v6.parameter.down
     Down (fictionet_layer_ip.v6.parameter memoryMemoryInst host now cast p problem) (v6.parameter memoryMemoryInst host now cast p problem) := by
   have := @fictionet_proto_ip.Counted.ipv6.fixed.down
   have := @fictionet_layer_ip.Counted.v6.packet_payload_len.down
-  have := @fictionet_proto_ip.Counted.ipv6.upper.down
+  have := @fictionet_proto_ip.Counted.ipv6.upper_skipping_ah.down
   have := @fictionet_layer_ip.Counted.v6.report.down
   unfold fictionet_layer_ip.v6.parameter v6.parameter
   count_walk

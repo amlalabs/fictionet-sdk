@@ -2186,23 +2186,35 @@ RFC 4443 2.4:
 routing-header receive checks: an earlier bad option does not permit an error
 in response to an ICMPv6 error hidden later in the same header chain. The
 result is also used on truncated quotations (RFC 4443 2.4(d)). AH can be
-skipped by its length; ESP is encrypted and cannot be inspected. -/
-def quotedUpper : Nat → List UInt8 → Nat → Nat → Option (Nat × Nat)
+skipped by its length; ESP is encrypted and cannot be inspected. An AH of a
+length RFC 4302 2.2 does not allow in IPv6 ends the walk, unless `pastOddAh`. -/
+def quotedUpperBy (pastOddAh : Bool) : Nat → List UInt8 → Nat → Nat → Option (Nat × Nat)
   | 0, _, _, _ => none
   | fuel + 1, p, nh, pos =>
       if nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 51 then
         if pos + 2 ≤ p.length then
           let n := if nh = 51 then 4 * (byteAt p (pos + 1) + 2)
             else 8 * (byteAt p (pos + 1) + 1)
-          if nh = 51 ∧ (n < 12 ∨ n % 8 ≠ 0) then none
-          else if pos + n ≤ p.length then quotedUpper fuel p (byteAt p pos) (pos + n) else none
+          if pastOddAh = false ∧ nh = 51 ∧ (n < 12 ∨ n % 8 ≠ 0) then none
+          else if pos + n ≤ p.length then quotedUpperBy pastOddAh fuel p (byteAt p pos) (pos + n) else none
         else none
       else if nh = 44 then
         if pos + 8 ≤ p.length ∧ be16 p (pos + 2) / 8 = 0 then
-          quotedUpper fuel p (byteAt p pos) (pos + 8)
+          quotedUpperBy pastOddAh fuel p (byteAt p pos) (pos + 8)
         else none
       else if nh = 50 ∨ nh = 59 then none
       else some (nh, pos)
+
+/- RFC text (verbatim):
+RFC 4443 2.4:
+  (d) In cases where the internet-layer protocol is required to pass an
+      ICMPv6 error message to the upper-layer process, the upper-layer
+      protocol type is extracted from the original packet (contained in
+      the body of the ICMPv6 error message) and used to select the
+      appropriate upper-layer process to handle the error.
+-/
+/-- `quotedUpperBy` for a quotation. -/
+def quotedUpper : Nat → List UInt8 → Nat → Nat → Option (Nat × Nat) := quotedUpperBy false
 
 /- RFC text (verbatim):
 RFC 4443 2.4:
@@ -2210,9 +2222,10 @@ RFC 4443 2.4:
       receiving the following:
 -/
 /-- The packet is an ICMPv6 error or Redirect, seen through its extension
-headers and, for a first fragment, into the fragment. -/
+headers and, for a first fragment, into the fragment. An Authentication Header
+of any length is stepped over, as in Linux's `is_ineligible`. -/
 def icmpErrorPacket (_cfg : HostConfig) (p : List UInt8) (limit : Nat) : Bool :=
-  match quotedUpper limit (p.take limit) (byteAt p 6) 40 with
+  match quotedUpperBy true limit (p.take limit) (byteAt p 6) 40 with
   | some (nh, pos) => nh == 58 && pos < limit && (byteAt p pos < 128 || byteAt p pos == 137)
   | none => false
 

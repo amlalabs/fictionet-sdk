@@ -329,15 +329,15 @@ theorem ipNativeEvolvedInv_end_slot6
         show sl.head.val + 8 - sl.head.val = 8 by omega,
         List.drop_append, List.drop_eq_nil_of_le (by rw [hzq_sl, hfrag_len]),
         List.nil_append, hzq_sl, hfrag_len, Nat.sub_self, List.drop_zero]
-    obtain ⟨ou, hou_ok, hou_eq⟩ := ok_of_spec (Ipv6Upper.ipv6_upper tail sl.next 0#usize (tail.length + 1) (by omega))
-    have hqu_eq : quotedUpper (tail.length + 1) (wire tail.val) sl.next.val 0 =
-        chainUpperAt z.nextHeader 0 (z.invoking.drop (z.header.length + 8)) := by
+    obtain ⟨ou, hou_ok, hou_eq⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah tail sl.next 0#usize (tail.length + 1) (by omega))
+    have hqu_eq : quotedUpperBy true (tail.length + 1) (wire tail.val) sl.next.val 0 =
+        chainUpperBy true z.nextHeader 0 (z.invoking.drop (z.header.length + 8)) := by
       rw [hnext_eq, htail_drop]
-      simpa [List.drop_zero] using quotedUpper_eq_chainUpperAt (z.invoking.drop (z.header.length + 8))
+      simpa [List.drop_zero] using Ipv6Carries.quotedUpperBy_eq_chainUpperBy true (z.invoking.drop (z.header.length + 8))
         (tail.length + 1) z.nextHeader 0
         (by rw [← htail_drop, wire_length]; show tail.val.length < tail.length + 1; simp [Slice.length]) (Nat.zero_le _)
-    have hqu_eq' : quotedUpper (tail.length + 1) (List.map (fun x : U8 => ({ toBitVec := x.bv } : UInt8)) tail.val)
-        sl.next.val (0#usize : Usize).val = chainUpperAt z.nextHeader 0 (z.invoking.drop (z.header.length + 8)) := hqu_eq
+    have hqu_eq' : quotedUpperBy true (tail.length + 1) (List.map (fun x : U8 => ({ toBitVec := x.bv } : UInt8)) tail.val)
+        sl.next.val (0#usize : Usize).val = chainUpperBy true z.nextHeader 0 (z.invoking.drop (z.header.length + 8)) := hqu_eq
     rw [hqu_eq'] at hou_eq
     have hmono : s.host.limit.last.val / 100 ≤ eff.val / 100 :=
       Nat.div_le_div_right (hinv.limitLeNow.trans heff_ge)

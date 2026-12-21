@@ -100,7 +100,8 @@ def v6.parameter
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p { «end» }
         else ok p
     let o1 ←
-      fictionet_proto_ip.ipv6.upper invoking fixed.next_header v6.HEADER
+      fictionet_proto_ip.ipv6.upper_skipping_ah invoking fixed.next_header
+        v6.HEADER
     match o1 with
     | none =>
       let s ← lift (Array.to_slice (Std.Array.empty Std.U8))

@@ -227,7 +227,7 @@ def v6Example : Slice U8 :=
     have h := claim v6Example 58#u8 40#usize 50 (by simp [v6Example, Slice.length])
     rw [WP.spec_ok] at h
     revert h
-    simp [FictionetSpec.Ip.Host.quotedUpper])
+    simp [FictionetSpec.Ip.Host.quotedUpper, FictionetSpec.Ip.Host.quotedUpperBy])
   (pin := 16228543913624542587)
 
 #rfc_acceptance Ipv6Upper.ipv6_quoted_protocol

@@ -277,7 +277,7 @@ theorem ipConfiguredSendInv_end_slot6
           List.take_of_length_le (by rw [wire_length])]
       have hfix := (v6_fixed_header_prefix z.invoking inv.length hinv_40).version
       rw [hpre] at hfix; exact hfix.trans hzok.invV6
-    obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper tail sl.next 0#usize (tail.length + 1) (by omega))
+    obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah tail sl.next 0#usize (tail.length + 1) (by omega))
     have hmono : s.host.limit.last.val / 100 ≤ eff.val / 100 :=
       Nat.div_le_div_right (hinv.limitLeNow.trans heff_ge)
     obtain ⟨h1, owe, hrep_ok, hcore', hroutes', hlast', howes', _, hsz', hlim', hpost'⟩ :=

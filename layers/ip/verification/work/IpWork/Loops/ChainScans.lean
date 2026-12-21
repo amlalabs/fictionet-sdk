@@ -50,17 +50,17 @@ theorem ipv6.chain_complete_loop_rounds_le {R : Type _} (inst : ipv6.Recognizes 
     clear ih
     bound_done_split
 
-theorem ipv6.upper_loop_rounds_le (p : Slice U8) (next : U8) (j : Usize) :
-    Bounded (ipv6.upper_loop p next j) (((Slice.len p).val - j.val) * 20 + 20) := by
+theorem ipv6.walk_to_upper_loop_rounds_le (p : Slice U8) (odd : ipv6.OddAh) (next : U8) (j : Usize) :
+    Bounded (ipv6.walk_to_upper_loop p odd next j) (((Slice.len p).val - j.val) * 20 + 20) := by
   generalize hk : (Slice.len p).val - j.val = k
   induction k using Nat.strong_induction_on generalizing next j with
   | _ k ih =>
     subst hk
-    rw [ipv6.upper_loop]
+    rw [ipv6.walk_to_upper_loop.eq_def]
     have hindex := slice_index_lt p
     have hsize := extension_advance
     have IH : ∀ n nxt, j.val < (Slice.len p).val → j.val < nxt.val →
-        Bounded (ipv6.upper_loop p n nxt) (((Slice.len p).val - nxt.val) * 20 + 20) :=
+        Bounded (ipv6.walk_to_upper_loop p odd n nxt) (((Slice.len p).val - nxt.val) * 20 + 20) :=
       fun n nxt hstop hnext => ih _ (by scalar_tac) n nxt rfl
     clear ih
     bound_done_split

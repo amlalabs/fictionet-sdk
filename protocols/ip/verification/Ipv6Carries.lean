@@ -7,9 +7,9 @@ RFC 4443 2.4 (e.1) and (e.2): "An ICMPv6 error message MUST NOT be
 originated as a result of receiving ... An ICMPv6 error message ... An
 ICMPv6 redirect message". `ipv6::carries_icmp6_error_or_redirect` decides
 `rfc/ip`'s `carriesIcmp6ErrorOrRedirect` from the packet's octets: the
-headers are skipped by their lengths (`ipv6::upper`, proved against
-`quotedUpper`, which reads the chain as `chainUpperAt` does,
-`quoted_chain`) over the octets to the end of the payload
+headers are skipped by their lengths (`ipv6::upper_skipping_ah`, proved
+against `quotedUpperBy true`, which reads the chain as `chainUpperBy true`
+does, `quotedUpperBy_eq_chainUpperBy`) over the octets to the end of the payload
 (`ipv6::inspect_length`, `v6ErrorInspectLength`), and the ICMPv6 type is
 the first octet of the upper-layer header. -/
 
@@ -45,19 +45,17 @@ theorem dif_t {α : Sort _} {c : Prop} [Decidable c] {a : c → α} {b : ¬ c �
 theorem dif_f {α : Sort _} {c : Prop} [Decidable c] {a : c → α} {b : ¬ c → α} (h : ¬ c) :
     (if hc : c then a hc else b hc) = b h := by split <;> [exact absurd ‹_› h; rfl]
 
-/-- `quotedUpper` over a packet from `pos` is `chainUpperAt` over its octets
-from `pos`, given fuel for every octet. (The same lemma is proved in
-`layers/ip/verification/IpLayerV6.lean`, `quotedUpper_eq_chainUpperAt`; it is
-about the spec and this crate's `upper` alone.) -/
-theorem quotedUpper_eq_chainUpperAt (b : Bytes) :
+/-- `quotedUpperBy` over a packet from `pos` is `chainUpperBy` over its octets
+from `pos`, given fuel for every octet. -/
+theorem quotedUpperBy_eq_chainUpperBy (past : Bool) (b : Bytes) :
     ∀ (fuel nh pos : Nat), b.length - pos < fuel → pos ≤ b.length →
-      quotedUpper fuel b nh pos = chainUpperAt nh pos (b.drop pos) := by
+      quotedUpperBy past fuel b nh pos = chainUpperBy past nh pos (b.drop pos) := by
   intro fuel
   induction fuel with
   | zero => intro nh pos h; omega
   | succ f ih =>
     intro nh pos hfuel hle
-    rw [quotedUpper, chainUpperAt.eq_def]
+    rw [quotedUpperBy, chainUpperBy.eq_def]
     have hdl : (b.drop pos).length = b.length - pos := List.length_drop
     have hb_drop : ∀ j, byteAt (b.drop pos) j = byteAt b (pos + j) := fun j => by
       simp [byteAt, List.getElem?_drop]
@@ -89,10 +87,12 @@ theorem quotedUpper_eq_chainUpperAt (b : Bytes) :
           have h51eq : (nh = nhAuth) ↔ (nh = 51) := by unfold nhAuth; rfl
           set nsz : Nat := if nh = 51 then 4 * (byteAt b (pos + 1) + 2) else 8 * (byteAt b (pos + 1) + 1)
           have hnsz_pos : 0 < nsz := by dsimp only [nsz]; split_ifs <;> omega
-          by_cases hbad : nh = 51 ∧ (nsz < 12 ∨ nsz % 8 ≠ 0)
-          · have hbad' : nh = nhAuth ∧ (nsz < 12 ∨ nsz % 8 ≠ 0) := ⟨h51eq.mpr hbad.1, hbad.2⟩
+          by_cases hbad : past = false ∧ nh = 51 ∧ (nsz < 12 ∨ nsz % 8 ≠ 0)
+          · have hbad' : past = false ∧ nh = nhAuth ∧ (nsz < 12 ∨ nsz % 8 ≠ 0) :=
+              ⟨hbad.1, h51eq.mpr hbad.2.1, hbad.2.2⟩
             rw [if_t hbad, if_t hbad']
-          · have hnbad' : ¬ (nh = nhAuth ∧ (nsz < 12 ∨ nsz % 8 ≠ 0)) := fun h => hbad ⟨h51eq.mp h.1, h.2⟩
+          · have hnbad' : ¬ (past = false ∧ nh = nhAuth ∧ (nsz < 12 ∨ nsz % 8 ≠ 0)) :=
+              fun h => hbad ⟨h.1, h51eq.mp h.2.1, h.2.2⟩
             rw [if_f hnbad']; rw [if_f hbad]
             by_cases hfit : pos + nsz ≤ b.length
             · have hfit' : nsz ≤ (b.drop pos).length := by rw [hdl]; omega
@@ -107,8 +107,8 @@ theorem quotedUpper_eq_chainUpperAt (b : Bytes) :
           have hc2 : (44 : Nat) = nhHopByHop ∨ 44 = nhRouting ∨ 44 = nhDestination ∨ 44 = nhFragment ∨ 44 = nhAuth :=
             Or.inr (Or.inr (Or.inr (Or.inl rfl)))
           have hsz44 : extSize 44 (byteAt b (pos + 1)) = 8 := rfl
-          have hne_ah : ¬ ((44 : Nat) = nhAuth ∧ (8 < 12 ∨ 8 % 8 ≠ 0)) := by
-            intro h; unfold nhAuth at h; omega
+          have hne_ah : ¬ (past = false ∧ (44 : Nat) = nhAuth ∧ (8 < 12 ∨ 8 % 8 ≠ 0)) := by
+            intro h; have := h.2.1; unfold nhAuth at this; omega
           rw [if_f hext, if_t rfl, if_f hnc1, if_t hc2]
           by_cases h8 : pos + 8 ≤ b.length ∧ be16 b (pos + 2) / 8 = 0
           · have hn2 : ¬ (b.drop pos).length < 2 := by rw [hdl]; omega
@@ -195,9 +195,9 @@ theorem inspect_length_spec (p : Slice U8) (h40 : 40 ≤ p.length) :
 /-! ## Whether the packet carries an ICMPv6 error or a Redirect -/
 
 /-- A chain read over no octets ends, if at all, where it starts. -/
-theorem chainUpperAt_nil {nh pos x off : Nat} (h : chainUpperAt nh pos [] = some (x, off)) :
+theorem chainUpperBy_nil {nh pos x off : Nat} (h : chainUpperBy true nh pos [] = some (x, off)) :
     off = pos := by
-  rw [chainUpperAt] at h
+  rw [chainUpperBy] at h
   split_ifs at h <;> simp_all
 
 /-- The octets `upper` walks are the packet's to the inspected length. -/
@@ -236,7 +236,7 @@ theorem carries_icmp6_error_rfc (p : Slice U8) :
       rw [List.take_eq_nil_iff]
       left; omega
     rw [hnil] at hcu
-    have := chainUpperAt_nil hcu
+    have := chainUpperBy_nil hcu
     omega
   · rename_i hge
     have h40 : 40 ≤ p.length := by scalar_tac
@@ -247,14 +247,14 @@ theorem carries_icmp6_error_rfc (p : Slice U8) :
     have hlim40 : 40 ≤ lim.val := by
       rw [hlim]; unfold v6ErrorInspectLength; split <;> omega
     have hsl : s.length = lim.val := by simpa using hslen
-    have hq : quotedUpper (s.length + 1) (wire s.val) nx.val 40 =
-        chainUpperAt (v6NextHeader (wire p.val)) 40
+    have hq : quotedUpperBy true (s.length + 1) (wire s.val) nx.val 40 =
+        chainUpperBy true (v6NextHeader (wire p.val)) 40
           (slice (wire p.val) 40 (v6ErrorInspectLength (wire p.val) - 40)) := by
       have hws : (wire s.val).length = s.length := by simp [Slice.length]
-      rw [quotedUpper_eq_chainUpperAt _ _ _ _ (by rw [hws]; omega) (by rw [hws, hsl]; omega), hs,
+      rw [quotedUpperBy_eq_chainUpperBy _ _ _ _ _ (by rw [hws]; omega) (by rw [hws, hsl]; omega), hs,
         wire_take_drop, ← hlim, hnx]
       rfl
-    step with Ipv6Upper.ipv6_upper s nx 40#usize (s.length + 1) (by omega) as ⟨o, ho⟩
+    step with Ipv6Upper.ipv6_upper_skipping_ah s nx 40#usize (s.length + 1) (by omega) as ⟨o, ho⟩
     rw [hq, ← hlim] at ho
     cases o with
     | none =>

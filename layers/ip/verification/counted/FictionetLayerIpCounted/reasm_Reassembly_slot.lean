@@ -67,7 +67,7 @@ def v6.timed_out
   let tail ←
     _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) unit { start := slot.head, «end» := i })
-  let o ← fictionet_proto_ip.Counted.ipv6.upper tail slot.next countedLength0
+  let o ← fictionet_proto_ip.Counted.ipv6.upper_skipping_ah tail slot.next countedLength0
   match o with
   | none =>
     let s ← _root_.Counted.lift (lift (Array.to_slice slot.zero_quote))
@@ -181,7 +181,7 @@ theorem v6.timed_out.up
     Up (fictionet_layer_ip.v6.timed_out memoryMemoryInst host gathered «at» now) (v6.timed_out memoryMemoryInst host gathered «at» now) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.slot.up
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.unit.up
-  have := @fictionet_proto_ip.Counted.ipv6.upper.up
+  have := @fictionet_proto_ip.Counted.ipv6.upper_skipping_ah.up
   have := @fictionet_layer_ip.Counted.v6.report.up
   unfold fictionet_layer_ip.v6.timed_out v6.timed_out
   count_walk
@@ -205,7 +205,7 @@ theorem v6.timed_out.down
     Down (fictionet_layer_ip.v6.timed_out memoryMemoryInst host gathered «at» now) (v6.timed_out memoryMemoryInst host gathered «at» now) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.slot.down
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.unit.down
-  have := @fictionet_proto_ip.Counted.ipv6.upper.down
+  have := @fictionet_proto_ip.Counted.ipv6.upper_skipping_ah.down
   have := @fictionet_layer_ip.Counted.v6.report.down
   unfold fictionet_layer_ip.v6.timed_out v6.timed_out
   count_walk

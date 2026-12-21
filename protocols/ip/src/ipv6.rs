@@ -388,12 +388,40 @@ const fn bounded(p: &[u8], at: usize, offset: usize, end: usize) -> u8 {
     if offset < end - at { p[at + offset] } else { 0 }
 }
 
+/// How a walk over the headers takes an Authentication Header of a length
+/// RFC 4302 section 2.2 does not allow in IPv6.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OddAh {
+    /// The walk ends there.
+    Ends,
+    /// The walk steps over it by its length octet, as Linux's
+    /// `ipv6_skip_exthdr` does.
+    Skipped,
+}
+
 /// The upper-layer protocol of a quoted packet `q` and where its header
 /// starts, from the header `next` at `at` (`rfc/ip`'s `chainUpperAt`):
 /// `None` when the quote ends inside a header, holds a fragment other than
-/// the first, ESP or No Next Header (RFC 4443 section 2.4 (d)).
+/// the first, ESP, No Next Header (RFC 4443 section 2.4 (d)), or an
+/// Authentication Header of a length IPv6 does not allow.
 #[must_use]
 pub const fn upper(q: &[u8], next: u8, at: usize) -> Option<(u8, usize)> {
+    walk_to_upper(q, next, at, OddAh::Ends)
+}
+
+/// [`upper`] for the walk that decides whether an `ICMPv6` error may be
+/// sent about a packet (RFC 4443 section 2.4 (e.1), (e.2)): it steps over
+/// an Authentication Header by its length octet whatever that length, as
+/// Linux's `is_ineligible` (`ipv6_skip_exthdr`) does, so an error behind
+/// an AH of a length IPv6 does not allow is still seen.
+#[must_use]
+pub const fn upper_skipping_ah(q: &[u8], next: u8, at: usize) -> Option<(u8, usize)> {
+    walk_to_upper(q, next, at, OddAh::Skipped)
+}
+
+/// [`upper`], with an Authentication Header of a length IPv6 does not
+/// allow taken as `odd` says.
+const fn walk_to_upper(q: &[u8], next: u8, at: usize, odd: OddAh) -> Option<(u8, usize)> {
     let mut next = next;
     let mut at = at;
     loop {
@@ -411,7 +439,7 @@ pub const fn upper(q: &[u8], next: u8, at: usize) -> Option<(u8, usize)> {
             return None;
         }
         let size = extension_size(next, q[at + 1]);
-        if ah_misaligned(next, size) {
+        if ah_misaligned(next, size) & matches!(odd, OddAh::Ends) {
             return None;
         }
         if size > rest {
@@ -444,16 +472,16 @@ const fn inspect_length(p: &[u8]) -> usize {
 /// (type 137) as its upper layer (RFC 4443 section 2.4 (e.1), (e.2): no
 /// `ICMPv6` error is sent for one; `rfc/ip`'s
 /// `carriesIcmp6ErrorOrRedirect`). Its headers are skipped by their
-/// lengths ([`upper`]), not checked, since the packets that call for an
-/// error usually break a rule, over the octets up to the end of its
-/// payload; the type is the upper-layer header's first octet there.
+/// lengths ([`upper_skipping_ah`]), not checked, since the packets that
+/// call for an error usually break a rule, over the octets up to the end
+/// of its payload; the type is the upper-layer header's first octet there.
 #[must_use]
 pub fn carries_icmp6_error_or_redirect(p: &[u8]) -> bool {
     if p.len() < HEADER {
         return false;
     }
     let limit = inspect_length(p);
-    let Some((next, at)) = upper(&p[..limit], p[6], HEADER) else {
+    let Some((next, at)) = upper_skipping_ah(&p[..limit], p[6], HEADER) else {
         return false;
     };
     if next != ICMPV6 {

@@ -93,7 +93,7 @@ theorem timeExceeded6_encodes (cfg : Ipv6Config) :
   · intro e he; cases he
 
 theorem transit6_not_forbidden : ¬ Icmp6ErrorForbidden transitArrival false := by
-  have upper : chainUpperAt (v6NextHeader transit6) 40
+  have upper : chainUpperBy true (v6NextHeader transit6) 40
       (slice transit6 40 (v6ErrorInspectLength transit6 - 40)) = some (58, 40) := by
     decide +kernel
   unfold Icmp6ErrorForbidden carriesIcmp6ErrorOrRedirect

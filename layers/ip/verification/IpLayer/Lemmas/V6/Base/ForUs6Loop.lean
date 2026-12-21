@@ -1,4 +1,5 @@
 import DatagramsInterface.Effect.ErroredCoherence
+import Ipv6Carries
 import Ipv6Walk
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Redirect
@@ -806,13 +807,13 @@ theorem ipv6HasError_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4
 
 /-! ## `quotedUpper` = `chainUpperAt` -/
 
-theorem chainUpperAt_shift (nh pos k : Nat) (l : Bytes) :
-    chainUpperAt nh (pos + k) l = (chainUpperAt nh pos l).map (fun p => (p.1, p.2 + k)) := by
+theorem chainUpperBy_shift (past : Bool) (nh pos k : Nat) (l : Bytes) :
+    chainUpperBy past nh (pos + k) l = (chainUpperBy past nh pos l).map (fun p => (p.1, p.2 + k)) := by
   refine v6_bytes_strong_rec (P := fun l => ∀ nh pos,
-    chainUpperAt nh (pos + k) l = (chainUpperAt nh pos l).map (fun p => (p.1, p.2 + k))) (fun l ih => ?_) l nh pos
+    chainUpperBy past nh (pos + k) l = (chainUpperBy past nh pos l).map (fun p => (p.1, p.2 + k))) (fun l ih => ?_) l nh pos
   intro nh pos
-  conv_lhs => rw [chainUpperAt.eq_def]
-  conv_rhs => rw [chainUpperAt.eq_def]
+  conv_lhs => rw [chainUpperBy.eq_def]
+  conv_rhs => rw [chainUpperBy.eq_def]
   by_cases h1 : nh = nhNoNext ∨ nh = 50
   · rw [v6_if_t h1]; try rw [v6_if_t h1]; rfl
   · rw [v6_if_f h1]; try rw [v6_if_f h1]
@@ -824,7 +825,7 @@ theorem chainUpperAt_shift (nh pos k : Nat) (l : Bytes) :
         by_cases h4 : nh = nhFragment ∧ be16 l 2 / 8 ≠ 0
         · rw [v6_if_t h4]; try rw [v6_if_t h4]; rfl
         · rw [v6_if_f h4]; try rw [v6_if_f h4]
-          by_cases h5 : nh = nhAuth ∧ (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0)
+          by_cases h5 : past = false ∧ nh = nhAuth ∧ (extSize nh (byteAt l 1) < 12 ∨ extSize nh (byteAt l 1) % 8 ≠ 0)
           · rw [v6_if_t h5]; try rw [v6_if_t h5]; rfl
           · rw [v6_if_f h5]; try rw [v6_if_f h5]
             by_cases h6 : extSize nh (byteAt l 1) ≤ l.length
@@ -835,90 +836,13 @@ theorem chainUpperAt_shift (nh pos k : Nat) (l : Bytes) :
             · rw [v6_dif_f h6]; try rw [v6_dif_f h6]; rfl
     · rw [v6_if_f h2]; try rw [v6_if_f h2]; rfl
 
+theorem chainUpperAt_shift (nh pos k : Nat) (l : Bytes) :
+    chainUpperAt nh (pos + k) l = (chainUpperAt nh pos l).map (fun p => (p.1, p.2 + k)) :=
+  chainUpperBy_shift false nh pos k l
+
 theorem quotedUpper_eq_chainUpperAt (b : Bytes) :
     ∀ (fuel nh pos : Nat), b.length - pos < fuel → pos ≤ b.length →
-      quotedUpper fuel b nh pos = chainUpperAt nh pos (b.drop pos) := by
-  intro fuel
-  induction fuel with
-  | zero => intro nh pos h; omega
-  | succ f ih =>
-    intro nh pos hfuel hle
-    rw [quotedUpper, chainUpperAt.eq_def]
-    have hdl : (b.drop pos).length = b.length - pos := List.length_drop
-    have hb_drop : ∀ j, byteAt (b.drop pos) j = byteAt b (pos + j) := fun j => by
-      simp [byteAt, List.getElem?_drop]
-    have hbe16_drop : ∀ j, be16 (b.drop pos) j = be16 b (pos + j) := fun j => by
-      simp only [Ipv6Walk.be16_eq, hb_drop, Nat.add_assoc]
-    by_cases hstop : nh = 59 ∨ nh = 50
-    · have hc1 : nh = nhNoNext ∨ nh = 50 := by rcases hstop with rfl | rfl <;> simp [nhNoNext]
-      have hne1 : ¬ (nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 51) := by rcases hstop with rfl | rfl <;> omega
-      have hne44 : nh ≠ 44 := by rcases hstop with rfl | rfl <;> omega
-      have hstop' : nh = 50 ∨ nh = 59 := hstop.symm
-      simp [hc1, hne1, hne44, hstop']
-    · push Not at hstop
-      have hnc1 : ¬ (nh = nhNoNext ∨ nh = 50) := by unfold nhNoNext; omega
-      by_cases hext : nh = 0 ∨ nh = 43 ∨ nh = 60 ∨ nh = 51
-      · have hc2 : nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth := by
-          unfold nhHopByHop nhRouting nhDestination nhFragment nhAuth; omega
-        have hne44 : ¬ (nh = nhFragment ∧ be16 (b.drop pos) 2 / 8 ≠ 0) := by
-          intro h; unfold nhFragment at h; omega
-        rw [v6_if_t hext, v6_if_f hnc1, v6_if_t hc2]
-        by_cases h2 : pos + 2 ≤ b.length
-        · have hn2 : ¬ (b.drop pos).length < 2 := by rw [hdl]; omega
-          rw [v6_if_t h2, v6_if_f hn2, v6_if_f hne44]
-          simp only [hb_drop]
-          have hsz : extSize nh (byteAt b (pos + 1)) =
-              if nh = 51 then 4 * (byteAt b (pos + 1) + 2) else 8 * (byteAt b (pos + 1) + 1) := by
-            unfold extSize nhAuth
-            rcases hext with rfl | rfl | rfl | rfl <;> (simp [nhFragment]; omega)
-          rw [hsz]
-          have h51eq : (nh = nhAuth) ↔ (nh = 51) := by unfold nhAuth; rfl
-          set nsz : Nat := if nh = 51 then 4 * (byteAt b (pos + 1) + 2) else 8 * (byteAt b (pos + 1) + 1)
-          have hnsz_pos : 0 < nsz := by dsimp only [nsz]; split_ifs <;> omega
-          by_cases hbad : nh = 51 ∧ (nsz < 12 ∨ nsz % 8 ≠ 0)
-          · have hbad' : nh = nhAuth ∧ (nsz < 12 ∨ nsz % 8 ≠ 0) := ⟨h51eq.mpr hbad.1, hbad.2⟩
-            rw [v6_if_t hbad, v6_if_t hbad']
-          · have hnbad' : ¬ (nh = nhAuth ∧ (nsz < 12 ∨ nsz % 8 ≠ 0)) := fun h => hbad ⟨h51eq.mp h.1, h.2⟩
-            rw [v6_if_f hnbad']; rw [v6_if_f hbad]
-            by_cases hfit : pos + nsz ≤ b.length
-            · have hfit' : nsz ≤ (b.drop pos).length := by rw [hdl]; omega
-              rw [v6_if_t hfit, v6_dif_t hfit', List.drop_drop, Nat.add_zero]
-              exact ih (byteAt b pos) (pos + nsz) (by omega) hfit
-            · have hnfit' : ¬ nsz ≤ (b.drop pos).length := by rw [hdl]; omega
-              rw [v6_if_f hfit, v6_dif_f hnfit']
-        · have hlt2 : (b.drop pos).length < 2 := by rw [hdl]; omega
-          rw [v6_if_f h2, v6_if_t hlt2]
-      · by_cases h44 : nh = 44
-        · subst h44
-          have hc2 : (44 : Nat) = nhHopByHop ∨ 44 = nhRouting ∨ 44 = nhDestination ∨ 44 = nhFragment ∨ 44 = nhAuth :=
-            Or.inr (Or.inr (Or.inr (Or.inl rfl)))
-          have hsz44 : extSize 44 (byteAt b (pos + 1)) = 8 := rfl
-          have hne_ah : ¬ ((44 : Nat) = nhAuth ∧ (8 < 12 ∨ 8 % 8 ≠ 0)) := by
-            intro h; unfold nhAuth at h; omega
-          rw [v6_if_f hext, v6_if_t rfl, v6_if_f hnc1, v6_if_t hc2]
-          by_cases h8 : pos + 8 ≤ b.length ∧ be16 b (pos + 2) / 8 = 0
-          · have hn2 : ¬ (b.drop pos).length < 2 := by rw [hdl]; omega
-            have hle8 : 8 ≤ (b.drop pos).length := by rw [hdl]; omega
-            have hnf : ¬ ((44 : Nat) = nhFragment ∧ be16 (b.drop pos) 2 / 8 ≠ 0) := by
-              rw [hbe16_drop]; exact fun h => h.2 h8.2
-            rw [v6_if_t h8, v6_if_f hn2, v6_if_f hnf, hb_drop, hsz44, v6_if_f hne_ah, v6_dif_t hle8,
-              hb_drop, Nat.add_zero, List.drop_drop]
-            exact ih (byteAt b pos) (pos + 8) (by omega) h8.1
-          · rw [v6_if_f h8]
-            by_cases hlt2 : (b.drop pos).length < 2
-            · rw [v6_if_t hlt2]
-            · rw [v6_if_f hlt2]
-              by_cases hnz : be16 b (pos + 2) / 8 ≠ 0
-              · have hf : (44 : Nat) = nhFragment ∧ be16 (b.drop pos) 2 / 8 ≠ 0 := by
-                  rw [hbe16_drop]; exact ⟨rfl, hnz⟩
-                rw [v6_if_t hf]
-              · have hnf : ¬ ((44 : Nat) = nhFragment ∧ be16 (b.drop pos) 2 / 8 ≠ 0) := by
-                  rw [hbe16_drop]; exact fun h => hnz h.2
-                have hlt8 : ¬ 8 ≤ (b.drop pos).length := by rw [hdl]; omega
-                rw [v6_if_f hnf, hb_drop, hsz44, v6_if_f hne_ah, v6_dif_f hlt8]
-        · have hnc2 : ¬ (nh = nhHopByHop ∨ nh = nhRouting ∨ nh = nhDestination ∨ nh = nhFragment ∨ nh = nhAuth) := by
-            unfold nhHopByHop nhRouting nhDestination nhFragment nhAuth; omega
-          have hns : ¬ (nh = 50 ∨ nh = 59) := by omega
-          rw [v6_if_f hext, v6_if_f h44, v6_if_f hns, v6_if_f hnc1, v6_if_f hnc2]
+      quotedUpper fuel b nh pos = chainUpperAt nh pos (b.drop pos) :=
+  Ipv6Carries.quotedUpperBy_eq_chainUpperBy false b
 
 end IpLayerV6

@@ -13,7 +13,9 @@ counted_work fictionet_proto_ip.Counted.ipv6.be128
 counted_work fictionet_proto_ip.Counted.ipv6.find_jumbo
 counted_work fictionet_proto_ip.Counted.ipv6.options
 counted_work fictionet_proto_ip.Counted.ipv6.chain_complete
+counted_work fictionet_proto_ip.Counted.ipv6.walk_to_upper
 counted_work fictionet_proto_ip.Counted.ipv6.upper
+counted_work fictionet_proto_ip.Counted.ipv6.upper_skipping_ah
 namespace fictionet_proto_ip.Counted
 
 theorem ipv6.jumbo_field.work (p : Slice Std.U8) :

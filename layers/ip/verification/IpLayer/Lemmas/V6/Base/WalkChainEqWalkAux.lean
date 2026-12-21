@@ -469,7 +469,7 @@ theorem chainUpperAt_bounds :
   refine v6_bytes_strong_rec (P := fun l => ∀ nh pos pr at_,
       chainUpperAt nh pos l = some (pr, at_) → pos ≤ at_ ∧ at_ ≤ pos + l.length) (fun l ih => ?_) l
   intro nh pos pr at_ hcu
-  rw [chainUpperAt.eq_def] at hcu
+  rw [chainUpperAt_step] at hcu
   by_cases c1 : nh = nhNoNext ∨ nh = 50
   · rw [v6_if_t c1] at hcu; cases hcu
   rw [v6_if_f c1] at hcu

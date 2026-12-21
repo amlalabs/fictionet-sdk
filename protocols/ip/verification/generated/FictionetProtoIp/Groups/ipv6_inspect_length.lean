@@ -56,7 +56,7 @@ def ipv6.carries_icmp6_error_or_redirect (p : Slice Std.U8) : Result Bool := do
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
         { «end» := limit }
     let i1 ← Slice.index_usize p 6#usize
-    let o ← ipv6.upper s i1 ipv6.HEADER
+    let o ← ipv6.upper_skipping_ah s i1 ipv6.HEADER
     match o with
     | none => ok false
     | some p1 =>

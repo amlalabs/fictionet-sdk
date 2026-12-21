@@ -709,8 +709,8 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
         (Ipv6Walk.seg (wire p.val) a.val bd.end.val) bd.base.val).exts =
       e_hd :: (walkChain Ipv6Walk.C bd.payload.val n'.val f'.val false a'.val
         (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) bd.base.val).exts) ∧
-    chainUpperAt (44#u8 : U8).val a.val (Ipv6Walk.seg (wire p.val) a.val bd.end.val) =
-      chainUpperAt n'.val a'.val (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) := by
+    chainUpperBy true (44#u8 : U8).val a.val (Ipv6Walk.seg (wire p.val) a.val bd.end.val) =
+      chainUpperBy true n'.val a'.val (Ipv6Walk.seg (wire p.val) a'.val bd.end.val) := by
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [wire_length]; exact hE
   have hseglen : (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length = bd.end.val - a.val :=
     Ipv6Walk.seg_length _ _ _ hE'
@@ -799,7 +799,7 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
       hbe2_s, hb0_s, v6_if_f (fun h : be16 (wire p.val) (a.val + 2) / 8 = 0 ∧ n'.val = nhHopByHop => hnh0 (hn'eq ▸ h.2)),
       v6_if_t ⟨ho0, hnm⟩, hdrop8, ← ha'eq]
     simp only [ho0, hnm, decide_false]
-  · rw [chainUpperAt.eq_def]
+  · rw [chainUpperBy.eq_def]
     have h1 : (44#u8 : U8).val = nhFragment := rfl
     have hsz8 : extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) = 8 := rfl
     have hbe2_0 : be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 = 0 := by rw [hbe2_s]; exact ho0
@@ -807,7 +807,7 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
       v6_if_t (by simp : nhFragment = nhHopByHop ∨ nhFragment = nhRouting ∨ nhFragment = nhDestination ∨ nhFragment = nhFragment ∨ nhFragment = nhAuth),
       v6_if_f (by omega : ¬ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length < 2),
       v6_if_f (fun h : nhFragment = nhFragment ∧ be16 (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 2 / 8 ≠ 0 => h.2 hbe2_0),
-      v6_if_f (fun h : nhFragment = nhAuth ∧ (extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) < 12 ∨ extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) % 8 ≠ 0) => by cases h.1),
+      v6_if_f (fun h : true = false ∧ nhFragment = nhAuth ∧ (extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) < 12 ∨ extSize nhFragment (byteAt (Ipv6Walk.seg (wire p.val) a.val bd.end.val) 1) % 8 ≠ 0) => by cases h.1),
       hsz8,
       v6_dif_t (by omega : 8 ≤ (Ipv6Walk.seg (wire p.val) a.val bd.end.val).length),
       hb0_s, hdrop8, ← ha'eq]
