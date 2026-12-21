@@ -101,6 +101,7 @@ pub struct SubjectSide {
     chunk: usize,
     fired: Vec<bool>,
     scheduled: Vec<(i64, usize)>,
+    ahead: crate::app::Ahead,
 }
 
 impl SubjectSide {
@@ -204,6 +205,8 @@ pub struct Outcome {
     /// A connection that reached [`LOOP_CAP`] or [`FRAME_CAP`]; the run
     /// stopped there.
     pub flood: Option<Flood>,
+    /// The turn cap that stopped the run.
+    pub turn_stop: Option<TurnStop>,
     /// Scenario time at the end (µs).
     pub elapsed: i64,
     /// MTU changes, by time.
@@ -229,24 +232,45 @@ pub type InFragment = (i64, IpAddr, IpAddr, u32, u32, usize, bool);
 
 /// Frames one connection may send (both ends together) in one run.
 ///
-/// Past this many the run stops, before its frame log exhausts memory. It is
-/// no finding by itself: a connection with a buffer of one or two octets
-/// moves its data in that many segments.
-pub const FRAME_CAP: u64 = 1_000_000;
+/// Past this many the run stops, before its frame log exhausts memory, and is
+/// reported as stopped. A plan asks for [`super::plan::SEGMENT_CAP`] full
+/// segments a direction at most.
+pub const FRAME_CAP: u64 = 250_000;
 
 /// Frames all the connections of one run may send.
 ///
 /// A run keeps each frame twice, sent and delivered, until it is judged:
 /// dozens of connections below [`FRAME_CAP`] took 17 GB (903440). Past this
 /// many the run stops as at [`FRAME_CAP`].
-pub const RUN_CAP: u64 = 2_000_000;
+pub const RUN_CAP: u64 = 600_000;
+
+/// Octets in the frames all the connections of one run may send: past this
+/// many the run stops as at [`RUN_CAP`].
+pub const RUN_OCTET_CAP: u64 = 128 << 20;
 
 /// Frames one connection may send (both ends together) with no new octet
 /// sent or acknowledged.
 ///
 /// A window resent whole and acknowledged segment by segment stays well
 /// under this; past it the two ends are answering each other's segments.
-pub const LOOP_CAP: u64 = 200_000;
+pub const LOOP_CAP: u64 = 100_000;
+
+/// Turns of the event loop one simulated run may take.
+///
+/// A turn that finds a wake already due moves the clock 1 us, so a stack
+/// whose next poll is always now would take one for every microsecond up to
+/// the scenario's limit. A run that moves data reaches [`RUN_CAP`] first.
+pub const TURN_CAP: u64 = 5_000_000;
+
+/// A run stopped at [`TURN_CAP`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TurnStop {
+    /// When (us).
+    pub at: i64,
+    /// Whether the stack under test, and the peer, asked to be polled at
+    /// once in the last turn.
+    pub due: (bool, bool),
+}
 
 /// What one connection has sent.
 #[derive(Debug, Clone, Copy, Default)]
@@ -254,6 +278,8 @@ struct FrameCount {
     /// Frames from the stack under test, and from the peer.
     subject: u64,
     peer: u64,
+    /// Octets in the frames of both.
+    octets: u64,
     /// Frames with a new octet sent or acknowledged, and frames since the
     /// last of them.
     moved: u64,
@@ -297,6 +323,7 @@ fn count_frame(
     };
     let i = scenario.conns.iter().position(|c| c.subject_port == port)?;
     let c = &mut counts[i];
+    c.octets += frame.len() as u64;
     let high = if direction == Direction::Out {
         c.subject += 1;
         &mut c.high[0]
@@ -335,12 +362,14 @@ fn count_frame(
 }
 
 /// The connection that stops the run, once one reached [`FRAME_CAP`] or all
-/// together [`RUN_CAP`]: the one with the most frames.
+/// together [`RUN_CAP`] or [`RUN_OCTET_CAP`]: the one with the most frames.
 fn full(counts: &[FrameCount]) -> Option<usize> {
     let frames = |c: &FrameCount| c.subject + c.peer;
     let most = (0..counts.len()).max_by_key(|&i| frames(&counts[i]))?;
     let all: u64 = counts.iter().map(frames).sum();
-    (frames(&counts[most]) >= FRAME_CAP || all >= RUN_CAP).then_some(most)
+    let octets: u64 = counts.iter().map(|c| c.octets).sum();
+    (frames(&counts[most]) >= FRAME_CAP || all >= RUN_CAP || octets >= RUN_OCTET_CAP)
+        .then_some(most)
 }
 
 /// The other end.
@@ -858,6 +887,15 @@ fn tcp_ports(frame: &[u8]) -> Option<(u16, u16, u8)> {
     ))
 }
 
+/// Whether a frame's ports, read without parsing the rest, are not `c`'s:
+/// the judge's scans of one connection pass over it.
+#[must_use]
+pub fn of_other_ports(frame: &[u8], c: &Conn) -> bool {
+    tcp_ports(frame).is_some_and(|(from, to, _)| {
+        (from, to) != (c.subject_port, c.peer_port) && (from, to) != (c.peer_port, c.subject_port)
+    })
+}
+
 impl Link {
     fn chaotic(&self, now: i64, frame: &[u8]) -> bool {
         // Only TCP and IP fragments of the stack's own: resolution, ICMP
@@ -1048,6 +1086,8 @@ struct Apps<'s> {
     scenario: &'s Scenario,
     sides: Vec<SubjectSide>,
     linux: bool,
+    /// What every read reads into.
+    buffer: Vec<u8>,
 }
 
 impl Apps<'_> {
@@ -1064,6 +1104,7 @@ impl Apps<'_> {
                 })
                 .collect(),
             linux,
+            buffer: vec![0; 65_536],
         }
     }
 
@@ -1127,11 +1168,9 @@ impl Apps<'_> {
         if side.aborted_in.is_some() || side.closed_in.is_some() {
             return;
         }
-        let mut chunk = [0u8; 16_384];
         while side.tx < side.want {
-            let n = (side.want - side.tx).min(chunk.len() as u64) as usize;
-            fill(seed, side.tx, &mut chunk[..n]);
-            let taken = stack.tcp_send(socket, &chunk[..n]);
+            let n = (side.want - side.tx).min(16_384) as usize;
+            let taken = stack.tcp_send(socket, side.ahead.octets(seed, side.tx, n));
             if taken == 0 {
                 return;
             }
@@ -1147,9 +1186,9 @@ impl Apps<'_> {
         if now < side.pause_until && !finishing {
             return;
         }
-        let mut buffer = vec![0u8; side.chunk.min(65_536)];
+        let buffer = &mut self.buffer[..side.chunk.min(65_536)];
         loop {
-            match stack.tcp_recv(socket, &mut buffer) {
+            match stack.tcp_recv(socket, buffer) {
                 crate::stack::Received::Data(n) => {
                     if side.bad.is_none() {
                         let at =
@@ -1513,8 +1552,18 @@ pub(crate) fn fragment_schedule(datagram: &[u8], plan: &Fragments) -> FragmentSc
 }
 
 /// Runs `scenario` with `subject` against `peer`.
-#[allow(clippy::too_many_lines, reason = "the one event loop of a run")]
 pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome {
+    run_within(scenario, subject, peer, TURN_CAP)
+}
+
+/// Runs `scenario`, in `turn_cap` turns at most when the time is simulated.
+#[allow(clippy::too_many_lines, reason = "the one event loop of a run")]
+fn run_within(
+    scenario: &Scenario,
+    subject: &mut dyn Stack,
+    peer: &mut dyn Peer,
+    turn_cap: u64,
+) -> Outcome {
     let real = peer.real_time();
     let linux = real;
     let mut out = Outcome {
@@ -1590,6 +1639,7 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
     let mut flooded: Option<usize> = None;
     let mut pending_udp: Vec<(i64, usize, Vec<u8>, bool)> = Vec::new();
     let clock = Instant::now();
+    let mut turns: u64 = 0;
     let mut now: i64 = 0;
     let mut no_hangs = crate::nohangs::Checker::default();
     let mut ended_at: Option<i64> = None;
@@ -1798,9 +1848,19 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             out.timed_out = true;
             break;
         }
+        let wakes = (subject.poll_at(now), peer.wake_at(now));
+        turns += 1;
+        if !real && turns >= turn_cap {
+            let due = |wake: Option<i64>| wake.is_some_and(|t| t <= now);
+            out.turn_stop = Some(TurnStop {
+                at: now,
+                due: (due(wakes.0), due(wakes.1)),
+            });
+            break;
+        }
         let mut next = [
-            subject.poll_at(now),
-            peer.wake_at(now),
+            wakes.0,
+            wakes.1,
             link.next_due(),
             apps.next_wake(now),
             ended_at.map(|t| t + 300_000),
@@ -2693,6 +2753,63 @@ mod tests {
         frames::ethernet([2; 6], [1; 6], &ip)
     }
 
+    /// A peer that asks to be polled at once, always, and does nothing.
+    struct Spinning;
+
+    impl Peer for Spinning {
+        fn name(&self) -> String {
+            "spinning".into()
+        }
+        fn prepare(&mut self, _: &Scenario) -> Result<(), String> {
+            Ok(())
+        }
+        fn connect(&mut self, _: usize, _: &Conn, _: &Scenario) -> Result<(), String> {
+            Ok(())
+        }
+        fn deliver(&mut self, _: &[u8]) {}
+        fn advance(&mut self, _: i64, _: &mut Vec<Vec<u8>>) {}
+        fn wake_at(&mut self, now: i64) -> Option<i64> {
+            Some(now)
+        }
+        fn report(&mut self, _: usize) -> Option<Report> {
+            None
+        }
+        fn ended(&mut self, _: usize, _: bool) -> bool {
+            false
+        }
+        fn udp_got(&mut self, _: usize) -> (Vec<Vec<u8>>, Option<u64>) {
+            (Vec::new(), None)
+        }
+        fn udp_done(&mut self) -> bool {
+            true
+        }
+        fn wait(&mut self, _: Duration) {}
+        fn real_time(&self) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn a_run_whose_peer_always_asks_to_be_polled_at_once_is_stopped_and_reported() {
+        let mut s = super::super::plan::generate(1, 0, &crate::dst::plan::DrawSettings::default());
+        s.conns.truncate(1);
+        s.events.clear();
+        s.udp.clear();
+        s.finish_at = s.limit;
+        let mut subject = crate::suite::Kind::Ours.make(
+            &crate::scenarios::subject_host(1),
+            &crate::suite::Turns::default(),
+        );
+        s.conns[0].tcp.rx_bytes = crate::stack::DEFAULT_TCP_BYTES.0;
+        s.conns[0].tcp.tx_bytes = crate::stack::DEFAULT_TCP_BYTES.1;
+        let out = run_within(&s, subject.as_mut(), &mut Spinning, 1000);
+        let stop = out.turn_stop.expect("stopped");
+        assert!(stop.due.1 && !stop.due.0);
+        let judged = super::super::judge::judge(&s, &out);
+        assert_eq!(judged.findings.len(), 1);
+        assert_eq!(judged.findings[0].rule, super::super::judge::STOPPED);
+    }
+
     #[test]
     fn many_connections_below_the_cap_stop_the_run_together() {
         let of = |subject| FrameCount {
@@ -2701,11 +2818,16 @@ mod tests {
         };
         assert_eq!(full(&[]), None);
         assert_eq!(full(&[of(3), of(FRAME_CAP)]), Some(1));
-        let below = vec![of(99_999); 20];
+        let below = vec![of(RUN_CAP / 6 - 1); 5];
         assert_eq!(full(&below), None);
         let mut together = below;
-        together.push(of(100_020));
-        assert_eq!(full(&together), Some(20));
+        together.push(of(RUN_CAP / 6 + 5));
+        assert_eq!(full(&together), Some(5));
+        let long = FrameCount {
+            octets: RUN_OCTET_CAP,
+            ..FrameCount::default()
+        };
+        assert_eq!(full(&[of(3), long]), Some(0));
     }
 
     #[test]

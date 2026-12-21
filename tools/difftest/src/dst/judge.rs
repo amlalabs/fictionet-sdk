@@ -297,6 +297,7 @@ fn answered_peer(out: &Outcome, c: &super::plan::Conn) -> bool {
     out.events.iter().any(|e| {
         e.sent
             && e.direction == Direction::Out
+            && !super::world::of_other_ports(&e.frame, c)
             && wire::parse(&e.frame).is_some_and(|f| match f.packet {
                 Packet::Ip(ip) => match ip.transport {
                     Transport::Tcp(t) => {
@@ -314,6 +315,7 @@ fn reset_peer(out: &Outcome, c: &super::plan::Conn) -> bool {
     out.events.iter().any(|e| {
         e.sent
             && e.direction == Direction::Out
+            && !super::world::of_other_ports(&e.frame, c)
             && wire::parse(&e.frame).is_some_and(|f| match f.packet {
                 Packet::Ip(ip) => match ip.transport {
                     Transport::Tcp(t) => {
@@ -333,7 +335,8 @@ fn acknowledged(out: &Outcome, c: &super::plan::Conn) -> u64 {
     let mut first = None;
     let mut reached = 0;
     let mut fins = Vec::new();
-    for (_, direction, sent, _, t) in segments(out) {
+    let own = segments_of(out, |f| !super::world::of_other_ports(f, c));
+    for (_, direction, sent, _, t) in own {
         if direction == Direction::In {
             if (t.sport, t.dport) == (c.peer_port, c.subject_port) && t.has(flag::FIN) {
                 fins.push(t.seq.wrapping_add(t.len()));
@@ -1815,10 +1818,19 @@ fn renege_rule(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> {
     found
 }
 
-/// The TCP segments of a run: (time, direction, sent, dropped, segment).
-fn segments(out: &Outcome) -> Vec<(i64, Direction, bool, bool, Tcp)> {
+/// A TCP segment of a run: (time, direction, sent, dropped, segment).
+type Segment = (i64, Direction, bool, bool, Tcp);
+
+/// The TCP segments of a run.
+fn segments(out: &Outcome) -> Vec<Segment> {
+    segments_of(out, |_| true)
+}
+
+/// Those of the frames `keep` takes.
+fn segments_of(out: &Outcome, keep: impl Fn(&[u8]) -> bool) -> Vec<Segment> {
     out.events
         .iter()
+        .filter(|e| keep(&e.frame))
         .filter_map(|e| {
             let f = wire::parse(&e.frame)?;
             let Packet::Ip(ip) = f.packet else {
@@ -2174,23 +2186,55 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
             // hole. A zero-window probe the receiver drops is no data it
             // owes an ACK for (RFC 9293 3.8.6.1; fan-out 2026-11-30,
             // 13476935, 13653766).
-            let window_open_at = |n: usize| {
-                segs[..n]
-                    .iter()
-                    .rev()
+            // RFC 5961 5.2: text whose ACK is below SND.UNA - MAX.SND.WND
+            // of the receiver is discarded, "MUST" (1400000154540: a copy
+            // held on the way came with an ACK 2418 octets old).
+            let syn_of = |dir: Direction| {
+                segs.iter()
                     .find(|(_, d, sent, _, t)| {
-                        *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK)
+                        *sent
+                            && *d == dir
+                            && (t.sport, t.dport) == ports(c, dir)
+                            && t.has(flag::SYN)
                     })
-                    .is_none_or(|(.., t)| t.window > 0)
+                    .and_then(|(.., t)| t.options.wscale)
             };
-            let data: Vec<&Tcp> = segs
-                .iter()
-                .enumerate()
-                .filter(|(n, (_, d, sent, _, t))| {
-                    !*sent && *d == sender && mine(t) && !t.payload.is_empty() && window_open_at(*n)
-                })
-                .map(|(_, (.., t))| t)
-                .collect();
+            let shift = match (syn_of(sender), syn_of(super::world::other(sender))) {
+                (Some(w), Some(_)) => u32::from(w.min(14)),
+                _ => 0,
+            };
+            // One pass, each segment judged by those before it: the window
+            // of the receiver's last ACK, and the sender's SND.UNA and
+            // MAX.SND.WND as the ACKs it was delivered set them (the scans
+            // of every earlier segment made a seed of 9830495 take hours).
+            let mut data: Vec<&Tcp> = Vec::new();
+            let (mut window_open, mut una, mut max_wnd) = (true, None::<u32>, 0u32);
+            for (_, d, sent, _, t) in &segs {
+                let delivered = !*sent && *d == sender && mine(t);
+                if delivered && !t.payload.is_empty() && window_open {
+                    let stale = una.is_some_and(|una| {
+                        (una.wrapping_sub(max_wnd).wrapping_sub(t.ack) as i32) > 0
+                    });
+                    if !stale {
+                        data.push(t);
+                    }
+                }
+                if *sent && *d != sender && (t.dport, t.sport) == sp && t.has(flag::ACK) {
+                    window_open = t.window > 0;
+                }
+                if delivered && t.has(flag::ACK) && !t.has(flag::RST) {
+                    una = Some(una.map_or(t.ack, |x| {
+                        if (t.ack.wrapping_sub(x) as i32) > 0 {
+                            t.ack
+                        } else {
+                            x
+                        }
+                    }));
+                    // A SYN's window is never scaled (RFC 7323 2.2).
+                    let wnd = u32::from(t.window) << if t.has(flag::SYN) { 0 } else { shift };
+                    max_wnd = max_wnd.max(wnd);
+                }
+            }
             let mut ranges: Vec<(u32, u32)> = data
                 .iter()
                 .filter_map(|t| {
@@ -2423,6 +2467,39 @@ fn flood_rule(out: &Outcome) -> Option<Finding> {
     ))
 }
 
+/// A run the harness stopped at a cap, which leaves it unjudged.
+fn stopped(out: &Outcome) -> Option<Finding> {
+    let detail = if let Some(f) = out.flood {
+        format!(
+            "at {} us: conn {} sent {} frames, {} of them with a new octet sent or acknowledged",
+            f.at,
+            f.conn,
+            f.subject + f.peer,
+            f.moved
+        )
+    } else {
+        let t = out.turn_stop?;
+        format!(
+            "at {} us: {} turns; asking to be polled at once in the last: the stack under test {}, the peer {}",
+            t.at,
+            super::world::TURN_CAP,
+            t.due.0,
+            t.due.1
+        )
+    };
+    Some(finding(
+        STOPPED,
+        "the harness's rule: world::FRAME_CAP, world::RUN_CAP, world::RUN_OCTET_CAP and world::TURN_CAP bound a run",
+        Level::Must,
+        Who::Either,
+        "run".into(),
+        detail,
+    ))
+}
+
+/// The rule of a run stopped at a cap: it was not judged.
+pub const STOPPED: &str = "stopped-at-cap";
+
 /// Judges one run.
 #[must_use]
 #[allow(clippy::too_many_lines, reason = "every rule of a run, in order")]
@@ -2443,8 +2520,8 @@ pub fn judge(s: &Scenario, out: &Outcome) -> Judged {
         j.findings.push(f);
         return j;
     }
-    if out.flood.is_some() {
-        j.notes.push("stopped-at-frame-cap");
+    if let Some(f) = stopped(out) {
+        j.findings.push(f);
         return j;
     }
     tcp_checks(s, out, &mut j);

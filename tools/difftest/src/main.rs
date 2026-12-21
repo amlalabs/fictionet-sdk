@@ -146,6 +146,7 @@ fn run_dst(args: &Args, linux: Option<VmConfig>, turns: &Turns) -> bool {
         linux_jobs: args.linux_jobs,
         linux_fresh: args.linux_fresh,
         path: args.path.clone(),
+        out: args.out.clone(),
         draw: dst::plan::DrawSettings::from_env(),
         turns: turns.clone(),
     });

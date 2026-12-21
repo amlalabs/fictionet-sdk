@@ -1123,7 +1123,56 @@ pub fn generate(seed: u64, linux_every: u64, draw: &DrawSettings) -> Scenario {
     } else {
         scenario
     };
-    one_buffer_size_per_host(&drawn, scenario)
+    let mut scenario = one_buffer_size_per_host(&drawn, scenario);
+    let share = OCTET_CAP / (2 * scenario.conns.len().max(1) as u64);
+    for c in &mut scenario.conns {
+        bound_writes(c, share);
+    }
+    scenario
+}
+
+/// Octets all the applications of a scenario may write, shared alike by
+/// both ends of its connections: a run keeps every frame until it is judged.
+pub const OCTET_CAP: u64 = 32 << 20;
+
+/// Full segments one end of a connection may have to send.
+///
+/// A host's buffers are drawn apart from the octets its applications write:
+/// 1,809,733 octets into a receive buffer of 4 take 452,434 segments, and a
+/// run of such connections ends at `world::RUN_CAP`, unjudged.
+pub const SEGMENT_CAP: u64 = 5000;
+
+/// Cuts the octets each application of `c` writes to `share`, and to
+/// [`SEGMENT_CAP`] segments of the smaller of its send buffer, the other
+/// end's receive buffer and an MSS of 1220.
+fn bound_writes(c: &mut Conn, share: u64) {
+    let cap = |from: &TcpOptions, to: &TcpOptions| {
+        let segment = from.tx_bytes.min(to.rx_bytes).clamp(1, 1220);
+        (segment as u64 * SEGMENT_CAP).min(share)
+    };
+    let mut left = cap(&c.tcp, &c.peer.tcp);
+    for a in &mut c.actions {
+        if let Act::Send(n) = &mut a.act {
+            *n = (*n).min(left);
+            left -= *n;
+        }
+    }
+    c.peer.mode = capped(c.peer.mode, cap(&c.peer.tcp, &c.tcp));
+}
+
+/// The most octets all the receive buffers of a host may take, and all its
+/// send buffers: a round draws up to 64 MiB for one connection, and every
+/// row of its host's socket table then has as much.
+pub const HOST_BUFFER_CAP: usize = 160 << 20;
+
+/// The rows of the socket table of a host with `conns` connections and
+/// buffers of up to `bytes`: with large buffers, few more than it needs.
+fn rows(conns: usize, bytes: usize) -> usize {
+    if bytes > 1 << 20 {
+        conns + 4
+    } else {
+        conns.max(crate::stack::DEFAULT_TCP_SOCKETS)
+    }
 }
 
 /// `s` with one receive and one send buffer size per host, as a host's
@@ -1148,10 +1197,11 @@ fn one_buffer_size_per_host(drawn: &Scenario, mut s: Scenario) -> Scenario {
         let Some((rx, tx)) = aimed.or_else(|| s.conns.first().map(|c| sizes(c, peer))) else {
             return s;
         };
+        let most = HOST_BUFFER_CAP / rows(s.conns.len(), rx.max(tx));
         for c in &mut s.conns {
             let t = if peer { &mut c.peer.tcp } else { &mut c.tcp };
-            t.rx_bytes = rx;
-            t.tx_bytes = tx;
+            t.rx_bytes = rx.min(most);
+            t.tx_bytes = tx.min(most);
         }
     }
     s
@@ -2474,8 +2524,9 @@ impl Scenario {
     /// The most TCP sockets a host opens: one per connection, and no fewer
     /// than the other scenarios' hosts have room for.
     #[must_use]
-    pub fn tcp_sockets(&self) -> usize {
-        self.conns.len().max(crate::stack::DEFAULT_TCP_SOCKETS)
+    pub fn tcp_sockets(&self, peer: bool) -> usize {
+        let (rx, tx) = self.tcp_bytes(peer);
+        rows(self.conns.len(), rx.max(tx))
     }
 
     /// The buffer sizes of the stack under test's TCP sockets, or of the
@@ -2626,6 +2677,27 @@ mod tests {
             }
         }
         assert!(kept_out > 0);
+    }
+
+    #[test]
+    fn no_application_writes_more_than_its_segment_cap() {
+        // 25: a receive buffer of 4 octets on every socket of the host, and
+        // a peer that wrote 1,809,733.
+        for seed in 1..2000 {
+            for c in generate(seed, 300, &DrawSettings::default()).conns {
+                let to_peer = c.tcp.tx_bytes.min(c.peer.tcp.rx_bytes).min(1220) as u64;
+                let to_us = c.peer.tcp.tx_bytes.min(c.tcp.rx_bytes).min(1220) as u64;
+                let writes: u64 = c
+                    .actions
+                    .iter()
+                    .map(|a| if let Act::Send(n) = a.act { n } else { 0 })
+                    .sum();
+                assert!(writes <= to_peer * SEGMENT_CAP, "seed {seed}");
+                if let Mode::Source(n) | Mode::Duplex(n) | Mode::Trickle(n, _) = c.peer.mode {
+                    assert!(n <= to_us * SEGMENT_CAP, "seed {seed}");
+                }
+            }
+        }
     }
 
     #[test]

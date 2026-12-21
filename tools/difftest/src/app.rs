@@ -71,6 +71,38 @@ pub struct Report {
     pub err: String,
 }
 
+/// The next octets of a stream, kept from one write to the next.
+///
+/// An application writes whenever it runs, and a full send buffer takes
+/// little or nothing of it: the octets not taken are offered again, not made
+/// again.
+#[derive(Debug, Clone, Default)]
+pub struct Ahead {
+    seed: u64,
+    at: u64,
+    octets: Vec<u8>,
+}
+
+impl Ahead {
+    /// The `len` octets from `at` on of the stream with `seed`.
+    pub fn octets(&mut self, seed: u64, at: u64, len: usize) -> &[u8] {
+        let gone = at
+            .checked_sub(self.at)
+            .filter(|gone| seed == self.seed && *gone <= self.octets.len() as u64);
+        match gone {
+            Some(gone) => drop(self.octets.drain(..gone as usize)),
+            None => self.octets.clear(),
+        }
+        (self.seed, self.at) = (seed, at);
+        let have = self.octets.len();
+        if have < len {
+            self.octets.resize(len, 0);
+            fill(seed, at + have as u64, &mut self.octets[have..]);
+        }
+        &self.octets[..len]
+    }
+}
+
 /// An application running.
 pub struct App {
     spec: Spec,
@@ -81,6 +113,8 @@ pub struct App {
     tx: u64,
     bad: Option<u64>,
     echo_pending: Vec<u8>,
+    ahead: Ahead,
+    buffer: Vec<u8>,
     finished: bool,
     closed: bool,
     report: Option<Report>,
@@ -105,6 +139,8 @@ impl App {
             tx: 0,
             bad: None,
             echo_pending: Vec::new(),
+            ahead: Ahead::default(),
+            buffer: vec![0; 16_384],
             finished: false,
             closed: false,
             report: None,
@@ -138,17 +174,16 @@ impl App {
     }
 
     fn read(&mut self, stack: &mut dyn Stack) {
-        let mut buffer = [0u8; 16384];
         loop {
-            match stack.tcp_recv(self.socket, &mut buffer) {
+            match stack.tcp_recv(self.socket, &mut self.buffer) {
                 Received::Data(n) => {
                     if self.bad.is_none()
-                        && let Some(at) = mismatch(self.spec.seed, self.rx, &buffer[..n])
+                        && let Some(at) = mismatch(self.spec.seed, self.rx, &self.buffer[..n])
                     {
                         self.bad = Some(self.rx + at as u64);
                     }
                     if self.spec.mode == Mode::Echo {
-                        self.echo_pending.extend_from_slice(&buffer[..n]);
+                        self.echo_pending.extend_from_slice(&self.buffer[..n]);
                     }
                     self.rx += n as u64;
                 }
@@ -162,11 +197,10 @@ impl App {
     }
 
     fn send(&mut self, stack: &mut dyn Stack, total: u64) {
-        let mut chunk = [0u8; 16384];
+        let seed = self.sending_seed();
         while self.tx < total {
-            let n = (total - self.tx).min(chunk.len() as u64) as usize;
-            fill(self.sending_seed(), self.tx, &mut chunk[..n]);
-            let taken = stack.tcp_send(self.socket, &chunk[..n]);
+            let n = (total - self.tx).min(16_384) as usize;
+            let taken = stack.tcp_send(self.socket, self.ahead.octets(seed, self.tx, n));
             if taken == 0 {
                 return;
             }
@@ -175,10 +209,9 @@ impl App {
     }
 
     fn trickle(&mut self, stack: &mut dyn Stack, total: u64, write: u64) {
-        let mut chunk = [0u8; 16384];
-        let n = (total - self.tx).min(write).min(chunk.len() as u64) as usize;
-        fill(self.sending_seed(), self.tx, &mut chunk[..n]);
-        self.tx += stack.tcp_send(self.socket, &chunk[..n]) as u64;
+        let seed = self.sending_seed();
+        let n = (total - self.tx).min(write).min(16_384) as usize;
+        self.tx += stack.tcp_send(self.socket, self.ahead.octets(seed, self.tx, n)) as u64;
     }
 
     fn echo(&mut self, stack: &mut dyn Stack) {
@@ -299,6 +332,35 @@ impl App {
         if self.finished {
             self.close(stack);
             self.finish("none");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ahead;
+    use fictionet_difftest_guest::mismatch;
+
+    #[test]
+    fn the_octets_kept_ahead_are_the_streams_after_any_write() {
+        let mut ahead = Ahead::default();
+        // Taken whole, in part, not at all; the stream gone back (a
+        // connection that returned to LISTEN); another stream.
+        for (seed, at, len) in [
+            (3, 0, 100),
+            (3, 100, 64),
+            (3, 107, 200),
+            (3, 107, 200),
+            (3, 307, 5),
+            (3, 20, 50),
+            (3, 900, 9),
+            (4, 900, 9),
+            (4, 903, 0),
+            (4, 903, 30),
+        ] {
+            let octets = ahead.octets(seed, at, len);
+            assert_eq!(octets.len(), len);
+            assert_eq!(mismatch(seed, at, octets), None);
         }
     }
 }

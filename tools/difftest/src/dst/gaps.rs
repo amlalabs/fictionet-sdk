@@ -41,6 +41,7 @@ fn conn_segments(s: &Scenario, out: &Outcome, i: usize) -> Vec<Seg> {
     let c = &s.conns[i];
     out.events
         .iter()
+        .filter(|e| !super::world::of_other_ports(&e.frame, c))
         .filter_map(|e| {
             let f = wire::parse(&e.frame)?;
             let Packet::Ip(ip) = f.packet else {

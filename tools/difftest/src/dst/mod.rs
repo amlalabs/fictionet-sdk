@@ -33,9 +33,11 @@ pub mod world;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::fmt::Write as _;
+use std::fs::File;
+use std::io::{BufWriter, Write as _};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use judge::{Class, Finding, Judged, Level, Who, judge};
 use plan::{DrawSettings, Net, Rng, Scenario, generate};
@@ -76,6 +78,8 @@ pub struct DstOptions {
     pub turns: Turns,
     /// For a replay of one seed: the shrink steps to take first.
     pub path: Vec<usize>,
+    /// Where the list of the runs made goes (`dst-runs.tsv`).
+    pub out: PathBuf,
 }
 
 /// What the other end of a run is.
@@ -270,7 +274,7 @@ pub fn run_sim(scenario: &Scenario, p: Pairing, shared: &Shared) -> (world::Outc
     guarded(p, || {
         let mut subject_config = subject_host(scenario.seed);
         subject_config.mtu = usize::from(scenario.mtu);
-        subject_config.tcp_sockets = scenario.tcp_sockets();
+        subject_config.tcp_sockets = scenario.tcp_sockets(false);
         subject_config.tcp_bytes = scenario.tcp_bytes(false);
         let mut subject = blame::Named::new(
             p.subject.make(&subject_config, &shared.turns),
@@ -278,7 +282,7 @@ pub fn run_sim(scenario: &Scenario, p: Pairing, shared: &Shared) -> (world::Outc
         );
         let mut peer_config = peer_host(scenario.seed ^ 0x55);
         peer_config.mtu = usize::from(scenario.mtu);
-        peer_config.tcp_sockets = scenario.tcp_sockets();
+        peer_config.tcp_sockets = scenario.tcp_sockets(true);
         peer_config.tcp_bytes = scenario.tcp_bytes(true);
         let mut peer = world::SimPeer::new(Box::new(blame::Named::new(
             peer_kind.make(&peer_config, &shared.turns),
@@ -303,7 +307,7 @@ pub fn run_linux(
     };
     guarded(p, || {
         let mut config = subject_host(scenario.seed);
-        config.tcp_sockets = scenario.tcp_sockets();
+        config.tcp_sockets = scenario.tcp_sockets(false);
         config.tcp_bytes = scenario.tcp_bytes(false);
         let mut stack =
             blame::Named::new(subject.make(&config, &shared.turns), stack_name(subject));
@@ -312,6 +316,247 @@ pub fn run_linux(
         let judged = judge(scenario, &out);
         (out, judged)
     })
+}
+
+/// What one run was: that it was made, and what it reached.
+///
+/// A seed count says nothing of a guest that never booted or a peer that
+/// never answered; these lines do.
+#[derive(Debug, Clone)]
+pub struct Ran {
+    /// The seed.
+    pub seed: u64,
+    /// The pairing.
+    pub pairing: Pairing,
+    /// How long it took (the guest's boot not counted).
+    pub took: Duration,
+    /// Frames the stack under test sent, and the peer.
+    pub frames: (usize, usize),
+    /// The scenario's connections, and those the stack under test had in a
+    /// synchronized state.
+    pub conns: (usize, usize),
+    /// Octets the stack under test's applications read, and wrote.
+    pub octets: (u64, u64),
+    /// Per connection: the states the stack under test went through and how
+    /// the connection ended.
+    pub paths: Vec<String>,
+    /// Why the run was not made at all.
+    pub not_made: Option<String>,
+}
+
+impl Ran {
+    fn new(seed: u64, pairing: Pairing, took: Duration, out: &world::Outcome, j: &Judged) -> Self {
+        let sent = |d| {
+            out.events
+                .iter()
+                .filter(|e| e.sent && e.direction == d)
+                .count()
+        };
+        let paths = out
+            .subject
+            .iter()
+            .enumerate()
+            .map(|(i, side)| {
+                let states: Vec<String> =
+                    side.states.iter().map(|(_, s)| format!("{s:?}")).collect();
+                let class = j
+                    .classes
+                    .get(i)
+                    .map_or_else(|| "unjudged".into(), |(c, _)| format!("{c:?}"));
+                format!("{}:{class}", states.join(">"))
+            })
+            .collect();
+        Self {
+            seed,
+            pairing,
+            took,
+            frames: (
+                sent(crate::link::Direction::Out),
+                sent(crate::link::Direction::In),
+            ),
+            conns: (
+                out.subject.len(),
+                out.subject.iter().filter(|s| s.synchronized()).count(),
+            ),
+            octets: (
+                out.subject.iter().map(|s| s.rx).sum(),
+                out.subject.iter().map(|s| s.tx).sum(),
+            ),
+            paths,
+            not_made: j
+                .findings
+                .iter()
+                .find(|f| matches!(f.rule, "peer-start" | "harness-panic"))
+                .map(|f| f.detail.clone()),
+        }
+    }
+
+    /// A run that could not be made.
+    const fn not_made(seed: u64, pairing: Pairing, why: String) -> Self {
+        Self {
+            seed,
+            pairing,
+            took: Duration::ZERO,
+            frames: (0, 0),
+            conns: (0, 0),
+            octets: (0, 0),
+            paths: Vec::new(),
+            not_made: Some(why),
+        }
+    }
+
+    /// The run as a line of `dst-runs.tsv`.
+    fn line(&self) -> String {
+        let mut paths = self.paths.clone();
+        paths.sort_unstable();
+        paths.dedup();
+        format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            self.seed,
+            self.pairing.name(),
+            self.took.as_millis(),
+            self.frames.0,
+            self.frames.1,
+            self.conns.0,
+            self.conns.1,
+            self.octets.0,
+            self.octets.1,
+            self.not_made
+                .as_deref()
+                .unwrap_or("made")
+                .replace(char::is_whitespace, " "),
+            paths.join(" "),
+        )
+    }
+}
+
+/// The first line of `dst-runs.tsv`.
+const RAN_HEAD: &str = "seed\tpairing\tms\tframes-sent\tframes-from-peer\tconns\tsynchronized\toctets-read\toctets-written\tmade\tpaths\n";
+
+/// The runs made of one pairing.
+#[derive(Debug, Default)]
+struct Totals {
+    asked: u64,
+    made: u64,
+    took: Duration,
+    silent_peer: u64,
+    conns: (usize, usize),
+    paths: std::collections::BTreeSet<String>,
+}
+
+/// The runs of the part: each is a line of `dst-runs.tsv` as soon as it is
+/// over, and only totals stay in memory.
+#[derive(Debug, Default)]
+pub struct RunLog {
+    file: Option<BufWriter<File>>,
+    /// Why the file could not be written.
+    error: Option<String>,
+    by: BTreeMap<String, Totals>,
+    not_made: Vec<Ran>,
+    slowest: Vec<Ran>,
+}
+
+impl RunLog {
+    /// A log that writes `dst-runs.tsv` in `dir`.
+    fn create(dir: &Path) -> Self {
+        let path = dir.join("dst-runs.tsv");
+        let made = std::fs::create_dir_all(dir)
+            .and_then(|()| File::create(&path))
+            .and_then(|mut f| f.write_all(RAN_HEAD.as_bytes()).map(|()| f));
+        match made {
+            Ok(f) => Self {
+                file: Some(BufWriter::new(f)),
+                ..Self::default()
+            },
+            Err(e) => Self {
+                error: Some(format!("cannot write {}: {e}", path.display())),
+                ..Self::default()
+            },
+        }
+    }
+
+    fn add(&mut self, ran: Ran) {
+        if let Some(f) = &mut self.file
+            && let Err(e) = f.write_all(ran.line().as_bytes())
+        {
+            self.error = Some(format!("cannot write dst-runs.tsv: {e}"));
+            self.file = None;
+        }
+        let t = self.by.entry(ran.pairing.name()).or_default();
+        t.asked += 1;
+        if ran.not_made.is_some() {
+            self.not_made.push(ran);
+            return;
+        }
+        t.made += 1;
+        t.took += ran.took;
+        t.silent_peer += u64::from(ran.frames.1 == 0);
+        t.conns.0 += ran.conns.0;
+        t.conns.1 += ran.conns.1;
+        for path in &ran.paths {
+            if !t.paths.contains(path) {
+                t.paths.insert(path.clone());
+            }
+        }
+        let at = self.slowest.partition_point(|r| r.took >= ran.took);
+        self.slowest.insert(at, ran);
+        self.slowest.truncate(5);
+    }
+
+    /// The lines that say what was run and what it cost; ends the file.
+    fn render(&mut self, boots: (u64, Duration)) -> String {
+        if let Some(mut f) = self.file.take()
+            && let Err(e) = f.flush()
+        {
+            self.error = Some(format!("cannot write dst-runs.tsv: {e}"));
+        }
+        let mut t = String::new();
+        if let Some(e) = &self.error {
+            let _ = writeln!(t, "NOT WRITTEN: {e}");
+        }
+        for (name, n) in &self.by {
+            let _ = writeln!(
+                t,
+                "  {name:<12} made {:>8} of {}, {:.1} s; {} without a frame from the peer; connections {}, synchronized {}; {} paths",
+                n.made,
+                n.asked,
+                n.took.as_secs_f64(),
+                n.silent_peer,
+                n.conns.0,
+                n.conns.1,
+                n.paths.len(),
+            );
+        }
+        if boots.0 > 0 {
+            let _ = writeln!(
+                t,
+                "  guests booted {}, {:.2} s each",
+                boots.0,
+                boots.1.as_secs_f64() / boots.0 as f64
+            );
+        }
+        self.not_made.sort_unstable_by_key(|r| (r.seed, r.pairing));
+        for r in &self.not_made {
+            let _ = writeln!(
+                t,
+                "NOT RUN seed {} {}: {}",
+                r.seed,
+                r.pairing.name(),
+                r.not_made.as_deref().unwrap_or_default()
+            );
+        }
+        for r in &self.slowest {
+            let _ = writeln!(
+                t,
+                "  slowest: seed {} {} {:.1} s, {} frames",
+                r.seed,
+                r.pairing.name(),
+                r.took.as_secs_f64(),
+                r.frames.0 + r.frames.1
+            );
+        }
+        t
+    }
 }
 
 /// How a difference or failure is classified.
@@ -326,6 +571,8 @@ pub enum Verdict {
     Allowed,
     /// A run too slow to end: which end stalls it is read off the frames.
     Slow,
+    /// A run the harness stopped at a cap and did not judge.
+    Stopped,
 }
 
 /// One classified result.
@@ -409,6 +656,9 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
             }
             let (stack, verdict) = match f.who {
                 Who::Either if f.rule == "slow" => (stack_name(p.subject), Verdict::Slow),
+                Who::Either if f.rule == judge::STOPPED => {
+                    (stack_name(p.subject), Verdict::Stopped)
+                }
                 Who::Subject => (stack_name(p.subject), Verdict::Wrong),
                 Who::Peer => (stack_of_peer(p.peer), Verdict::Wrong),
                 Who::Either if !peer_must.is_empty() => {
@@ -579,9 +829,22 @@ pub struct Summary {
     pub seeds: (u64, u64),
     /// Seeds lwIP sat out (IPv6 fragments abort it).
     pub lwip_skipped: u64,
+    /// Every run.
+    pub log: RunLog,
+    /// Guests booted, and how long their boots took together.
+    pub boots: (u64, Duration),
 }
 
 impl Summary {
+    /// Whether Fictionet passed and every run asked for was made.
+    fn passed(&self) -> bool {
+        !self
+            .distinct
+            .values()
+            .any(|d| d.first.stack == "ours" && d.first.verdict == Verdict::Wrong)
+            && self.log.not_made.is_empty()
+    }
+
     fn add(&mut self, seed: u64, runs: &[(Pairing, Judged)], classified: Vec<Classified>) {
         for (p, _) in runs {
             *self.runs.entry(p.name()).or_default() += 1;
@@ -632,15 +895,24 @@ impl Summary {
     }
 }
 
-fn all_sim(scenario: &Scenario, shared: &Shared) -> Vec<(Pairing, Judged)> {
+/// The runs of a seed, judged.
+type Runs = Vec<(Pairing, Judged)>;
+
+/// Runs every in-process pairing of the scenario.
+fn all_sim(scenario: &Scenario, shared: &Shared) -> (Runs, Vec<Ran>) {
     sim_pairings(scenario)
         .into_iter()
-        .map(|p| (p, run_sim(scenario, p, shared).1))
-        .collect()
+        .map(|p| {
+            let started = Instant::now();
+            let (out, judged) = run_sim(scenario, p, shared);
+            let ran = Ran::new(scenario.seed, p, started.elapsed(), &out, &judged);
+            ((p, judged), ran)
+        })
+        .unzip()
 }
 
 fn reproduces(scenario: &Scenario, k: &Key, shared: &Shared) -> bool {
-    let runs = all_sim(scenario, shared);
+    let (runs, _) = all_sim(scenario, shared);
     classify(scenario, &runs).iter().any(|c| key(c) == *k)
 }
 
@@ -917,8 +1189,16 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
         let s = scenario_at(o.seed, o.linux_every, &o.draw, &o.path);
         let _ = writeln!(text, "{s}");
         let mut runs = Vec::new();
+        let mut summary = Summary {
+            log: RunLog::create(&o.out),
+            ..Summary::default()
+        };
         for p in sim_pairings(&s) {
+            let begun = Instant::now();
             let (out, j) = run_sim(&s, p, &shared);
+            summary
+                .log
+                .add(Ran::new(o.seed, p, begun.elapsed(), &out, &j));
             text.push_str(&print_run(&out, &j, p));
             if o.verbose {
                 text.push_str(&print_frames(&out));
@@ -931,13 +1211,17 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
             for subject in [Kind::Ours, Kind::Smol] {
                 let mut c = config.clone();
                 c.dir = c.dir.join(format!("dst-{}", stack_name(subject)));
+                let p = Pairing {
+                    subject,
+                    peer: PeerKind::Linux,
+                };
                 match Vm::boot(&c) {
                     Ok(mut vm) => {
+                        let begun = Instant::now();
                         let (out, j) = run_linux(&s, subject, &mut vm, &shared);
-                        let p = Pairing {
-                            subject,
-                            peer: PeerKind::Linux,
-                        };
+                        summary
+                            .log
+                            .add(Ran::new(o.seed, p, begun.elapsed(), &out, &j));
                         text.push_str(&print_run(&out, &j, p));
                         if o.verbose {
                             text.push_str(&print_frames(&out));
@@ -945,41 +1229,40 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                         runs.push((p, j));
                     }
                     Err(e) => {
-                        let _ = writeln!(text, "linux guest did not boot: {e}");
+                        let why = format!("linux guest did not boot: {e}");
+                        let _ = writeln!(text, "{why}");
+                        summary.log.add(Ran::not_made(o.seed, p, why));
                     }
                 }
             }
         }
         let classified = classify(&s, &runs);
-        let mut summary = Summary::default();
         summary.add(o.seed, &runs, classified);
         summary.seeds = (1, u64::from(s.linux && o.linux.is_some()));
         if o.shrink {
             shrink_all(&mut summary, o, &shared);
         }
-        let ok = !summary
-            .distinct
-            .values()
-            .any(|d| d.first.stack == "ours" && d.first.verdict == Verdict::Wrong);
-        text.push_str(&render(&summary, o, started));
+        let ok = summary.passed();
+        text.push_str(&render(&mut summary, o, started));
         return (text, ok);
     }
-    let summary = Mutex::new(Summary::default());
-    let next = AtomicU64::new(o.seed);
-    let end = o.seed + o.seeds;
+    let summary = Mutex::new(Summary {
+        log: RunLog::create(&o.out),
+        ..Summary::default()
+    });
+    let seeds = Mutex::new(o.seed..o.seed + o.seeds);
     std::thread::scope(|scope| {
         for _ in 0..o.threads.max(1) {
             scope.spawn(|| {
-                loop {
-                    let seed = next.fetch_add(1, Ordering::Relaxed);
-                    if seed >= end {
-                        break;
-                    }
+                while let Some(seed) = take(&seeds) {
                     let s = generate(seed, o.linux_every, &o.draw);
-                    let runs = all_sim(&s, &shared);
+                    let (runs, ran) = all_sim(&s, &shared);
                     let classified = classify(&s, &runs);
                     if let Ok(mut sum) = summary.lock() {
                         sum.add(seed, &runs, classified);
+                        for r in ran {
+                            sum.log.add(r);
+                        }
                         sum.seeds.0 += 1;
                         sum.lwip_skipped += u64::from(
                             in_process_stacks().iter().any(|k| stack_name(*k) == "lwip")
@@ -990,87 +1273,172 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
             });
         }
     });
-    let mut summary = summary.into_inner().unwrap_or_default();
     if let Some(config) = &o.linux {
-        linux_runs(&mut summary, o, config, &shared);
+        linux_runs(&summary, o, config, &shared);
     }
+    let mut summary = summary.into_inner().unwrap_or_default();
     if o.shrink {
         shrink_all(&mut summary, o, &shared);
     }
-    let ok = !summary
-        .distinct
-        .values()
-        .any(|d| d.first.stack == "ours" && d.first.verdict == Verdict::Wrong);
-    text.push_str(&render(&summary, o, started));
+    let ok = summary.passed();
+    text.push_str(&render(&mut summary, o, started));
     (text, ok)
 }
 
-fn linux_runs(summary: &mut Summary, o: &DstOptions, config: &VmConfig, shared: &Shared) {
+/// The next seed of a queue several threads take from.
+fn take(seeds: &Mutex<impl Iterator<Item = u64>>) -> Option<u64> {
+    seeds.lock().ok()?.next()
+}
+
+/// One guest's place: its folder, the guest once booted, and the boots.
+struct Seat {
+    config: VmConfig,
+    vm: Option<Vm>,
+    boots: (u64, Duration),
+}
+
+/// Runs `scenario` with `subject` against Linux in the guest at `seat`,
+/// booting it first if there is none. A guest that does not answer is given
+/// up, and the seed is run once more in a new one.
+fn linux_seed(
+    scenario: &Scenario,
+    subject: Kind,
+    fresh: bool,
+    seat: &mut Seat,
+    shared: &Shared,
+) -> (Option<Judged>, Ran) {
+    let pairing = Pairing {
+        subject,
+        peer: PeerKind::Linux,
+    };
+    if fresh {
+        seat.vm = None;
+    }
+    let mut last = None;
+    for _ in 0..2 {
+        if seat.vm.is_none() {
+            let started = Instant::now();
+            match Vm::boot(&seat.config) {
+                Ok(guest) => seat.vm = Some(guest),
+                Err(e) => {
+                    let why = format!("the guest did not boot: {e}");
+                    last = Some((None, Ran::not_made(scenario.seed, pairing, why)));
+                }
+            }
+            seat.boots.0 += 1;
+            seat.boots.1 += started.elapsed();
+        }
+        let Some(guest) = seat.vm.as_mut() else {
+            continue;
+        };
+        let started = Instant::now();
+        let (out, judged) = run_linux(scenario, subject, guest, shared);
+        let ran = Ran::new(scenario.seed, pairing, started.elapsed(), &out, &judged);
+        if ran.not_made.is_none() {
+            return (Some(judged), ran);
+        }
+        seat.vm = None;
+        last = Some((Some(judged), ran));
+    }
+    last.unwrap_or_else(|| {
+        let why = "no guest".to_owned();
+        (None, Ran::not_made(scenario.seed, pairing, why))
+    })
+}
+
+/// Adds the runs of a seed against Linux, compared with the same seed
+/// in-process (the UDP reference counts).
+fn add_linux(summary: &Mutex<Summary>, s: &Scenario, mut runs: Runs, shared: &Shared) {
+    let against_linux = runs.len();
+    runs.extend(all_sim(s, shared).0);
+    let classified: Vec<Classified> = classify(s, &runs)
+        .into_iter()
+        .filter(|c| c.pairing.contains("linux"))
+        .collect();
+    runs.truncate(against_linux);
+    if let Ok(mut sum) = summary.lock() {
+        sum.add(s.seed, &runs, classified);
+        sum.seeds.1 += 1;
+    }
+}
+
+/// The seeds one stack ran against Linux and the other did not yet, with the
+/// run unless it was not made.
+type Waiting = Mutex<BTreeMap<u64, Option<(Pairing, Judged)>>>;
+
+/// Runs one seed with `subject` at `seat`; the second stack to run a seed
+/// has it judged.
+fn run_seed(
+    seed: u64,
+    subject: Kind,
+    seat: &mut Seat,
+    waiting: &Waiting,
+    summary: &Mutex<Summary>,
+    o: &DstOptions,
+    shared: &Shared,
+) {
+    let s = generate(seed, o.linux_every, &o.draw);
+    let (judged, ran) = linux_seed(&s, subject, o.linux_fresh, seat, shared);
+    let run = judged.map(|j| (ran.pairing, j));
+    if let Ok(mut sum) = summary.lock() {
+        sum.log.add(ran);
+    }
+    let other = waiting.lock().ok().and_then(|mut w| match w.entry(seed) {
+        Entry::Occupied(first) => Some(first.remove()),
+        Entry::Vacant(place) => {
+            place.insert(run.clone());
+            None
+        }
+    });
+    if let Some(other) = other {
+        let mut runs: Runs = run.into_iter().chain(other).collect();
+        runs.sort_unstable_by_key(|r| r.0);
+        add_linux(summary, &s, runs, shared);
+    }
+}
+
+/// Runs the seeds drawn for Linux. The guests take them as they come free,
+/// and a seed is judged and let go once both stacks ran it.
+fn linux_runs(summary: &Mutex<Summary>, o: &DstOptions, config: &VmConfig, shared: &Shared) {
     if o.linux_every == 0 {
         return;
     }
-    let seeds: Vec<u64> = (o.seed..o.seed + o.seeds)
-        .filter(|s| s.is_multiple_of(o.linux_every))
-        .collect();
-    let results: Mutex<BTreeMap<u64, Vec<(Pairing, Judged)>>> = Mutex::new(BTreeMap::new());
+    let subjects = [Kind::Ours, Kind::Smol];
+    let queues = subjects.map(|subject| {
+        let seeds = (o.seed..o.seed + o.seeds).filter(|s| s.is_multiple_of(o.linux_every));
+        (subject, Mutex::new(seeds))
+    });
+    let waiting = Waiting::default();
     let jobs = o.linux_jobs.max(1);
     std::thread::scope(|scope| {
-        for subject in [Kind::Ours, Kind::Smol] {
+        for (subject, seeds) in &queues {
             for job in 0..jobs {
-                let seeds = &seeds;
-                let results = &results;
+                let waiting = &waiting;
                 scope.spawn(move || {
                     // Each guest has its own folder: guests sharing one
                     // would take each other's sockets.
-                    let mut c = config.clone();
-                    c.dir = c.dir.join(if jobs == 1 {
-                        format!("dst-{}", stack_name(subject))
+                    let mut config = config.clone();
+                    config.dir = config.dir.join(if jobs == 1 {
+                        format!("dst-{}", stack_name(*subject))
                     } else {
-                        format!("dst-{}-{job}", stack_name(subject))
+                        format!("dst-{}-{job}", stack_name(*subject))
                     });
-                    let mut vm = None;
-                    for seed in seeds.iter().skip(job).step_by(jobs) {
-                        if o.linux_fresh {
-                            vm = None;
-                        }
-                        if vm.is_none() {
-                            vm = Vm::boot(&c).ok();
-                        }
-                        let Some(guest) = vm.as_mut() else {
-                            return;
-                        };
-                        let s = generate(*seed, o.linux_every, &o.draw);
-                        let (_, j) = run_linux(&s, subject, guest, shared);
-                        if let Ok(mut r) = results.lock() {
-                            r.entry(*seed).or_default().push((
-                                Pairing {
-                                    subject,
-                                    peer: PeerKind::Linux,
-                                },
-                                j,
-                            ));
-                        }
+                    let mut seat = Seat {
+                        config,
+                        vm: None,
+                        boots: (0, Duration::ZERO),
+                    };
+                    while let Some(seed) = take(seeds) {
+                        run_seed(seed, *subject, &mut seat, waiting, summary, o, shared);
+                    }
+                    if let Ok(mut sum) = summary.lock() {
+                        sum.boots.0 += seat.boots.0;
+                        sum.boots.1 += seat.boots.1;
                     }
                 });
             }
         }
     });
-    for (seed, mut runs) in results.into_inner().unwrap_or_default() {
-        let s = generate(seed, o.linux_every, &o.draw);
-        // Compared with the same seed in-process (the UDP reference counts).
-        let sim = all_sim(&s, shared);
-        runs.extend(sim);
-        let classified: Vec<Classified> = classify(&s, &runs)
-            .into_iter()
-            .filter(|c| c.pairing.contains("linux"))
-            .collect();
-        let linux_only: Vec<(Pairing, Judged)> = runs
-            .into_iter()
-            .filter(|(p, _)| p.peer == PeerKind::Linux)
-            .collect();
-        summary.add(seed, &linux_only, classified);
-        summary.seeds.1 += 1;
-    }
 }
 
 fn shrink_all(summary: &mut Summary, o: &DstOptions, shared: &Shared) {
@@ -1100,7 +1468,47 @@ fn shrink_all(summary: &mut Summary, o: &DstOptions, shared: &Shared) {
     }
 }
 
-fn render(summary: &Summary, o: &DstOptions, started: Instant) -> String {
+/// One distinct finding, with its first seed.
+fn render_finding(t: &mut String, d: &Distinct, verbose: bool) {
+    let c = &d.first;
+    let what = match c.verdict {
+        Verdict::Wrong => format!("{} wrong", c.stack),
+        Verdict::EveryoneFails => format!("every stack under test fails against {}", c.stack),
+        Verdict::Allowed => "allowed choice".into(),
+        Verdict::Stopped => format!(
+            "stopped by the harness with {} as the stack under test, unjudged",
+            c.stack
+        ),
+        Verdict::Slow => format!(
+            "slow with {} as the stack under test, unattributed",
+            c.stack
+        ),
+    };
+    let _ = writeln!(
+        t,
+        "\n{} [{what}] {} ({:?}; {}) on {} seeds; first seed {} on {}: {}",
+        match c.verdict {
+            Verdict::Allowed => "ALLOWED",
+            Verdict::Slow => "SLOW",
+            _ => "FINDING",
+        },
+        c.rule,
+        c.level,
+        c.rfc,
+        d.seeds,
+        d.seed,
+        c.pairing,
+        c.detail
+    );
+    if verbose {
+        let _ = writeln!(t, "  seeds: {:?}", d.seed_list);
+    }
+    if let Some(s) = &d.shrunk {
+        let _ = writeln!(t, "  shrunk:\n{}", indent(s));
+    }
+}
+
+fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
     let mut t = String::new();
     let _ = writeln!(
         t,
@@ -1125,6 +1533,8 @@ fn render(summary: &Summary, o: &DstOptions, started: Instant) -> String {
             "  {p:<12} runs {n:>8}   with a finding on ours {failed:>6}"
         );
     }
+    let ran = summary.log.render(summary.boots);
+    t.push_str(&ran);
     let mut order: Vec<&Distinct> = summary.distinct.values().collect();
     order.sort_by_key(|d| {
         (
@@ -1135,38 +1545,7 @@ fn render(summary: &Summary, o: &DstOptions, started: Instant) -> String {
         )
     });
     for d in order {
-        let c = &d.first;
-        let what = match c.verdict {
-            Verdict::Wrong => format!("{} wrong", c.stack),
-            Verdict::EveryoneFails => format!("every stack under test fails against {}", c.stack),
-            Verdict::Allowed => "allowed choice".into(),
-            Verdict::Slow => format!(
-                "slow with {} as the stack under test, unattributed",
-                c.stack
-            ),
-        };
-        let _ = writeln!(
-            t,
-            "\n{} [{what}] {} ({:?}; {}) on {} seeds; first seed {} on {}: {}",
-            match c.verdict {
-                Verdict::Allowed => "ALLOWED",
-                Verdict::Slow => "SLOW",
-                _ => "FINDING",
-            },
-            c.rule,
-            c.level,
-            c.rfc,
-            d.seeds,
-            d.seed,
-            c.pairing,
-            c.detail
-        );
-        if o.verbose {
-            let _ = writeln!(t, "  seeds: {:?}", d.seed_list);
-        }
-        if let Some(s) = &d.shrunk {
-            let _ = writeln!(t, "  shrunk:\n{}", indent(s));
-        }
+        render_finding(&mut t, d, o.verbose);
     }
     t
 }

@@ -21,17 +21,33 @@ const fn mix(mut z: u64) -> u64 {
     z ^ (z >> 31)
 }
 
+/// The eight octets from `index * 8` of the stream with `seed`, the first
+/// in the lowest bits.
+const fn word(seed: u64, index: u64) -> u64 {
+    mix(seed.wrapping_mul(0x1000_0000_01b3) ^ index)
+}
+
 /// The octet at `offset` of the stream with `seed`.
 #[must_use]
 pub const fn pattern(seed: u64, offset: u64) -> u8 {
-    let word = mix(seed.wrapping_mul(0x1000_0000_01b3) ^ (offset / 8));
-    (word >> ((offset % 8) * 8)) as u8
+    (word(seed, offset / 8) >> ((offset % 8) * 8)) as u8
+}
+
+/// How many of the octets from `offset` on come before the next whole word.
+fn unaligned(offset: u64, len: usize) -> usize {
+    (((8 - offset % 8) % 8) as usize).min(len)
 }
 
 /// Fills `out` with the stream with `seed` from `offset`.
 pub fn fill(seed: u64, offset: u64, out: &mut [u8]) {
-    for (i, byte) in out.iter_mut().enumerate() {
+    let (head, rest) = out.split_at_mut(unaligned(offset, out.len()));
+    for (i, byte) in head.iter_mut().enumerate() {
         *byte = pattern(seed, offset + i as u64);
+    }
+    let first = (offset + head.len() as u64) / 8;
+    for (k, part) in rest.chunks_mut(8).enumerate() {
+        let octets = word(seed, first + k as u64).to_le_bytes();
+        part.copy_from_slice(&octets[..part.len()]);
     }
 }
 
@@ -39,10 +55,20 @@ pub fn fill(seed: u64, offset: u64, out: &mut [u8]) {
 /// `offset + index`, if any.
 #[must_use]
 pub fn mismatch(seed: u64, offset: u64, data: &[u8]) -> Option<usize> {
-    data.iter()
-        .enumerate()
-        .find(|(i, byte)| **byte != pattern(seed, offset + *i as u64))
-        .map(|(i, _)| i)
+    let differs = |i: &usize| data[*i] != pattern(seed, offset + *i as u64);
+    let head = unaligned(offset, data.len());
+    if let Some(at) = (0..head).find(differs) {
+        return Some(at);
+    }
+    let first = (offset + head as u64) / 8;
+    for (k, part) in data[head..].chunks(8).enumerate() {
+        let octets = word(seed, first + k as u64).to_le_bytes();
+        if *part != octets[..part.len()] {
+            let from = head + k * 8;
+            return (from..from + part.len()).find(differs);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -58,5 +84,25 @@ mod tests {
         assert_ne!(pattern(1, 0), pattern(2, 0));
         a[10] ^= 1;
         assert_eq!(mismatch(1, 100, &a), Some(10));
+    }
+
+    #[test]
+    fn fill_and_mismatch_agree_with_pattern_at_every_offset_and_length() {
+        for offset in 0..17u64 {
+            for len in 0..35usize {
+                let mut a = [0u8; 35];
+                fill(7, offset, &mut a[..len]);
+                for (i, octet) in a[..len].iter().enumerate() {
+                    assert_eq!(*octet, pattern(7, offset + i as u64));
+                }
+                assert_eq!(mismatch(7, offset, &a[..len]), None);
+                for i in 0..len {
+                    let mut b = a;
+                    b[i] ^= 0x80;
+                    b[len - 1] ^= 1;
+                    assert_eq!(mismatch(7, offset, &b[..len]), Some(i));
+                }
+            }
+        }
     }
 }
