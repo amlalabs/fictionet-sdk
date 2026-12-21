@@ -286,7 +286,7 @@ theorem ip_meets_rfc_prepare
         refine ⟨s2, [.outUnsent f (sendRefusalOf why)], hunsent_ok,
           ⟨c, e6, hc, q2, { aged := hagedU, runs := hrun2C, host := hrun2CH, inv := hinv2, v6_entries := by rw [hqr2]; exact hinv6_1, kept := hkept2, now_eq := ?_ }⟩,
           (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-          onTime_of_runs mem H c e4 e6 g4 g6 P.s' s2 (l ++ E1) _ q1 q2 hrun1 hinv1 (by assumption) hrun2 hinv2 _
+          onTime_of_runs mem H c e4 e6 g4 g6 P.s' s2 (l ++ E1) _ q1 q2 hrun1 hinv1 (HostIs.now (by assumption)) hrun2 hinv2 _
               (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')⟩
         rw [latest_append, latest_singleton_none _ _ rfl, ← hnow1, hnow2]; omega
       · -- `deferred`
@@ -299,9 +299,9 @@ theorem ip_meets_rfc_prepare
     intro ho_none
     refine ⟨fun hrec => ?_,
       fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw_ok hw_max hrec => ?_⟩⟩
-    · have hrec1 := onTime_of_runs mem H c e4 e6 g4 g6 s P.s' l E1 q q1 hrun hinv (by assumption) hrun1 hinv1 (r.clock l now) hatA hrec
+    · have hrec1 := onTime_of_runs mem H c e4 e6 g4 g6 s P.s' l E1 q q1 hrun hinv (HostIs.now (by assumption)) hrun1 hinv1 (r.clock l now) hatA hrec
       obtain ⟨hlog1, _⟩ := not_overdue_of_recoverable mem H c e4 e6 g4 g6 P.s' (l ++ E1) q1 hrun1 hinv1 _ hrec1
-      refine recoverable_of_not_overdue mem H c e4 e6 g4 g6 P.s' (l ++ E1) q1 (by assumption) hrun1 hinv1.toIpInv0 hlog1 _ ?_
+      refine recoverable_of_not_overdue mem H c e4 e6 g4 g6 P.s' (l ++ E1) q1 (HostIs.now (by assumption)) hrun1 hinv1.toIpInv0 hlog1 _ ?_
       intro hov
       obtain ⟨k0, r0, hov⟩ := hov.fields
       have hm0 := hov.mem

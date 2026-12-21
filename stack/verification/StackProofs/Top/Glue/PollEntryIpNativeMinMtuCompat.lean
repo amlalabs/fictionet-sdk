@@ -258,10 +258,11 @@ theorem IpNativeEvolvedRel.of_ipRelHosts
     (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
     (hlbc : s.host.config.loopback = c₀.loopback)
     (htoc : s.host.config.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (setting : s.host.config.any_ip = c₀.any_ip)
     (rel : IpRelHosts (ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h)
     (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
     IpNativeEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h :=
-  (IpEvolvedRel.of_ipRelHosts hH hlb hto hlbc htoc rel quiet).toNative
+  (IpEvolvedRel.of_ipRelHosts hH hlb hto hlbc htoc setting rel quiet).toNative
 
 /-- Explicit native 68-byte link MTU floor readback from `IpNativeEvolvedRel`
 (distinct from strict `IpEvolvedRel.device_mtu_floor`, which stays `576` on the

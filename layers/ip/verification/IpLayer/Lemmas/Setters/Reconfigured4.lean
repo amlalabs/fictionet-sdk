@@ -100,7 +100,7 @@ theorem inv_reconfigured4
   case base.ident4Clock => rw [hId4, hNow]; exact hBase.ident4Clock
   case base.ident4Deadline => rw [hId4w, hNow]; exact hBase.ident4Deadline
   case base.sent4Ids => rw [hId4, hNow]; exact hBase.sent4Ids
-  case base.anyIpOff => rw [hCfg]; exact hBase.anyIpOff
+  case base.anyIp => rw [hCfg]; exact hBase.anyIp
   case base.routes4Empty => exact hR4
   case base.routes6Empty => exact hR6
   case base.expiry6Min => rw [hPmtuExp]; exact hBase.expiry6Min

@@ -2126,6 +2126,29 @@ impl<M: Memory> Ip<M> {
         self.host.config.loopback = loopback;
     }
 
+    /// Whether IP takes datagrams for addresses it does not hold whose
+    /// static route points at one of its own ([`Ip::set_any_ip`]).
+    #[must_use]
+    pub const fn any_ip(&self) -> bool {
+        self.host.config.any_ip
+    }
+
+    /// Turns `any_ip` on or off at `now`. With it on, IP takes a unicast
+    /// datagram for an address it does not hold when that address's
+    /// longest-prefix static route points at one of the host's own
+    /// addresses, and answers from that address. The owed messages are
+    /// checked again: one from an address the host may no longer send from
+    /// is dropped (RFC 1122 section 3.2.1.3: "When a host sends any
+    /// datagram, the IP source address MUST be one of its own IP
+    /// addresses").
+    #[cold]
+    #[inline(never)]
+    pub fn set_any_ip(&mut self, now: u64, any_ip: bool) {
+        self.host.config.any_ip = any_ip;
+        self.host.revalidate_owed(now, Version::V4);
+        self.host.revalidate_owed(now, Version::V6);
+    }
+
     /// Builds a validated IP layer with `config`, `limits`, `arenas`, initial
     /// IPv4/IPv6 addresses, and initial multicast groups; returns `None` if
     /// any arena does not fit, any configuration parameter breaks RFC host

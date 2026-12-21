@@ -310,7 +310,7 @@ theorem v4_reassembled_spec
   obtain ⟨hwf_m, hslots_m, hcnt_m, hdm_m, hhold_m, _, hunit_m, bs_m, hbs_m, hbs_ml, _, hother_m⟩ :=
     hbackU unit1 hlen1
   obtain ⟨ou, hheld_op, hheld_post⟩ :=
-    v4_held_spec mem c e4 e6 g4 g6 s.host hinv.cfgEq hinv.cfgOk hinv.anyIpOff s4 hs4 hs4le hs4eq
+    v4_held_spec mem c e4 e6 g4 g6 s.host hinv.cfgEq hinv.cfgOk hinv.none_taken4 s4 hs4 hs4le hs4eq
       hinv.groups4Len hinv.groups4Take sl.cast unit1 hwhole1
   have hprefix := IpEffect.reassembled_eq mem s now atIdx
     hslot humut hb1 hecn_op hrej (r_mut := r_mut) rfl hunit_m hheld_op
@@ -564,7 +564,7 @@ StepCompleteReasmIcmp4Facts.step {
       · have hp1v : v4Protocol (wire unit1.val) = 1 := by rw [← hpr1, hp1]; rfl
         obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
           (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-            hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq])
+            hinv.groups4Len hinv.groups4Take hinv.none_taken4 (by rw [hinv.cfgEq])
             h1.source h1.destination sl.cast)
         have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire unit1.val) hwf1.1
           h1.source h1.destination hsrc1 hdst1 sl.cast

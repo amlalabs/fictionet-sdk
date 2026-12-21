@@ -47,7 +47,7 @@ theorem IpRelPre.close_with_quiet
           (Whole.whole H ipChoices).time ev = some t)) := by
   by_cases hq : q.aged = s.host.now.val
   · exact ⟨es, q, { toIpRelPre := pre, aged := hq }, hat,
-      onTime_of_runs_sound mem H c e4 e6 g4 g6 s l es q0 q hrun0 hsound0 pre.host pre.runsInit
+      onTime_of_runs_sound mem H c e4 e6 g4 g6 s l es q0 q hrun0 hsound0 pre.host.now pre.runsInit
         pre.inv.toIpInv0 t hat,
       rfl, fun _ member => Or.inl member⟩
   · have ht : s.host.now.val = t := hmove.resolve_left hq
@@ -71,7 +71,7 @@ theorem IpRelPre.close_with_quiet
       (by simp [Machines.Calls.downs, Whole.io_down A.down_nil])
     refine ⟨es ++ [ev], qa,
       { runs := hrun', host := hH1, inv := A.inv, v6_entries := ?_, kept := ?_, now_eq := ?_, aged := A.aged_eq },
-      hat', onTime_of_runs_sound mem H c e4 e6 g4 g6 s l _ q0 qa hrun0 hsound0 hH1
+      hat', onTime_of_runs_sound mem H c e4 e6 g4 g6 s l _ q0 qa hrun0 hsound0 hH1.now
         (runs_start_imp (fun _ h => h.1) hrun') A.inv.toIpInv0 t hat',
       ?_, ?_⟩
     · rw [A.state_eq]

@@ -3,8 +3,7 @@ import IpLayer.Lemmas.Reconfig.Inv
 
 /-! Evolved post-commit IP state invariant (`IpConfiguredInv`), control relation
 (`IpConfiguredControlAt`), post-commit invariant builder (`build_post_commit_inv`,
-`ipConfiguredInv_of_post_commit`), and exact-condition bridge back to frozen
-`IpInv` (`IpConfiguredInv.to_ipInv`, `IpConfiguredControlAt.to_ipInv`). -/
+`ipConfiguredInv_of_post_commit`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -149,10 +148,12 @@ structure IpConfiguredInv
 theorem IpConfiguredInv.of_ipInv
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q) :
+    (h : IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q)
+    (off : c.any_ip = false) :
     IpConfiguredInv c e4 e6 [] [] g4 g6 s q :=
   { h with
     redirGateway := fun hs => (h.redirGateway hs).2
+    anyIpOff := off
     reasm := ⟨_, h.reasm⟩
     owedWire := fun f hf => ⟨(h.owedOk f hf).1, (h.owedOk f hf).2.1⟩
     owedOk6 := fun _ f hf _ => h.owedOk f hf
@@ -222,7 +223,7 @@ theorem IpConfiguredControlAt.of_ipControlAt
     {q : Whole.State} (atIp : IpControlAt hosts c e4 e6 g4 g6 ctor ip log h₂ q) :
     IpConfiguredControlAt hosts ctor c e4 e6 [] [] g4 g6 ip (log.map .normal) h₂ q where
   rel := IpConfigRel.of_ipControlAt atIp
-  inv := IpConfiguredInv.of_ipInv atIp.inv
+  inv := IpConfiguredInv.of_ipInv atIp.inv atIp.anyIpOff
   entries := atIp.entries
   clock := by rw [ipConfigHostLog_map_normal]; exact atIp.clock
   aged := atIp.aged
@@ -239,7 +240,7 @@ theorem IpConfiguredControlAt.of_ipConfigRel_stable
     (_hStable : body.mode = .stable c e4 e6 g4 g6 atIp owedEq) :
     IpConfiguredControlAt hosts ctor c e4 e6 [] [] g4 g6 ip g₂ h₂ q where
   rel := ⟨q, liveOwed, body⟩
-  inv := IpConfiguredInv.of_ipInv atIp.inv
+  inv := IpConfiguredInv.of_ipInv atIp.inv atIp.anyIpOff
   entries := atIp.entries
   clock := atIp.clock
   aged := atIp.aged
@@ -464,104 +465,6 @@ theorem ipConfiguredInv_of_post_commit
     (fun noRoutes => stages.rechecked_owed_ok post.bounds noRoutes post.gateway6Eq hPrev.owedWire)
   simpa only [post.gateway4Eq] using hBuilt
 
-/-- A slot of an IPv6 reassembly reads no IPv4 address of the host: it matches under any host. -/
-private theorem slotMatches_v6_transfer {cfg₁ cfg₂ : HostConfig}
-    {dataMax : Nat} {bs : Slice U8} {i : Nat} {sl : reasm.Slot}
-    {k : FictionetSpec.Ip.Host.Key} {qr : FictionetSpec.Ip.Host.Reassembly}
-    (hNotV4 : ¬ ∃ src dst proto id, k = .v4 src dst proto id)
-    (h : SlotMatches cfg₁ dataMax bs i sl k qr) :
-    SlotMatches cfg₂ dataMax bs i sl k qr := by
-  have hVer6 : sl.key.version = .V6 := by
-    cases hv : sl.key.version with
-    | V6 => rfl
-    | V4 => exfalso; exact hNotV4 ⟨_, _, _, _, by rw [h.keyEq, keyOf, hv]⟩
-  exact { h with
-    gathering := fun hG => by
-      have hg := h.gathering hG
-      exact { hg with
-        zero_kept := fun z hz => by have hk := hg.zero_kept z hz; simpa only [hVer6] using hk } }
-
-private theorem reasmInv_v6_transfer {cfg₁ cfg₂ : HostConfig}
-    {r : reasm.Reassembly (IpArena R MB) (Array Cidr4 4#usize) (Array Cidr6 4#usize)
-      (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) (Array U8 R) (Array icmp.Message 4#usize) (Array U8 MB)
-      (Array PathMtu4 61#usize) (Array Pmtu6 61#usize)}
-    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
-    (hNoV4 : ∀ k r', (k, r') ∈ qr → ¬ ∃ src dst proto id, k = .v4 src dst proto id)
-    (h : ReasmInv (StackEffect.Tx.ipMem R MB) cfg₁ r qr) :
-    ReasmInv (StackEffect.Tx.ipMem R MB) cfg₂ r qr := by
-  refine { h with matchSlices := fun ss bs h1 h2 => ?_ }
-  obtain ⟨he, hact, hmem⟩ := h.matchSlices ss bs h1 h2
-  refine ⟨he, fun i hi hl ha => ?_, fun k r' hk => ?_⟩
-  · obtain ⟨r', hm, hsm⟩ := hact i hi hl ha
-    exact ⟨r', hm, slotMatches_v6_transfer (hNoV4 _ _ hm) hsm⟩
-  · obtain ⟨i, hi⟩ := hmem k r' hk
-    exact ⟨i, { hi with slot_matches := slotMatches_v6_transfer (hNoV4 _ _ hk) hi.slot_matches }⟩
-
-/-- Exact minimal representability bridge from `IpConfiguredInv` to frozen `IpInv`:
-requires empty installed routes (`r4 = [] ∧ r6 = []`), `SixFitBounds`, a default
-router that is no broadcast address while a Redirect is in force, no legacy
-IPv4 owed frames, and no legacy IPv4 reassemblies — while retaining live IPv6
-MLDv2 owed frames and live IPv6 reassemblies. -/
-theorem IpConfiguredInv.to_ipInv
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState R MB} {q : Whole.State}
-    (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
-    (hR4Empty : r4 = []) (hR6Empty : r6 = [])
-    (hSixFit : SixFitBounds s)
-    (hRouter : s.host.redirect4_set = true → c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false)
-    (hNoOwed4 : ∀ f ∈ q.owed, f.nextHop.length ≠ 4)
-    (hNoReasm4 : ∀ k r, (k, r) ∈ q.reasm → ¬ ∃ src dst proto id, k = .v4 src dst proto id) :
-    IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 s q := by
-  have hr4Zero : s.host.routes4_len = 0#usize := by
-    have hl : (liveRoutes4 s).length = 0 := by rw [h.routes4Take, hR4Empty]; rfl
-    have hle : s.host.routes4_len.val ≤ s.host.routes4.val.length := by
-      have h8 : (8#usize : Usize).val = 8 := rfl
-      have := h.routes4Len; have := s.host.routes4.property; omega
-    simp only [liveRoutes4, List.length_take, Nat.min_eq_left hle] at hl
-    exact UScalar.eq_of_val_eq hl
-  have hr6Zero : s.host.routes6_len = 0#usize := by
-    have hl : (liveRoutes6 s).length = 0 := by rw [h.routes6Take, hR6Empty]; rfl
-    have hle : s.host.routes6_len.val ≤ s.host.routes6.val.length := by
-      have h8 : (8#usize : Usize).val = 8 := rfl
-      have := h.routes6Len; have := s.host.routes6.property; omega
-    simp only [liveRoutes6, List.length_take, Nat.min_eq_left hle] at hl
-    exact UScalar.eq_of_val_eq hl
-  obtain ⟨rCfg, hReasm⟩ := h.reasm
-  exact { h with
-    redirGateway := fun hs => ⟨(hRouter hs).2, h.redirGateway hs⟩
-    reasm := reasmInv_v6_transfer hNoReasm4 hReasm
-    reasmV4Ok := fun k r hm hv4 => absurd hv4 (hNoReasm4 k r hm)
-    owedOk := fun f hf => h.owedOk6 hR6Empty f hf (hNoOwed4 f hf)
-    paths := ⟨h.paths.failed, h.paths.learned, fun e he => ⟨h.paths.entries6 e he, h.paths.entries4 e he⟩,
-      fun rs rd rt rg hr => ⟨(hRouter (by
-        cases hs : s.host.redirect4_set
-        · simp [redirOf, hs] at hr
-        · rfl)).1, h.paths.inForce rs rd rt rg hr⟩⟩
-    routes4Empty := hr4Zero, routes6Empty := hr6Zero
-    six := h.six.to_sixRel h.sixLen (Nat.le_min.mpr ⟨hSixFit.arena, hSixFit.limit⟩)
-    sixFit := {
-      valid := h.sixValid, limit := hSixFit.limit
-      arena := fun s6 hs6 => by
-        have : s6 = s.host.v6.to_slice := Result.ok_injective hs6.symm
-        subst this; simpa [Array.to_slice, Slice.length] using hSixFit.arena
-      mtu := hSixFit.mtu } }
-
-/-- Direct bridge from `IpConfiguredControlAt` to frozen `IpInv`. -/
-theorem IpConfiguredControlAt.to_ipInv
-    {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {ip : StackDriven.IpState R MB} {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
-    (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q)
-    (hR4Empty : r4 = []) (hR6Empty : r6 = []) (hSixFit : SixFitBounds ip)
-    (hRouter : ip.host.redirect4_set = true → c.gateway4 ≠ 0#u32 ∧ bcastHop4 e4 c.gateway4 = false)
-    (hNoOwed4 : ∀ f ∈ q.owed, f.nextHop.length ≠ 4)
-    (hNoReasm4 : ∀ k r, (k, r) ∈ q.reasm → ¬ ∃ src dst proto id, k = .v4 src dst proto id) :
-    IpInv (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 ip q :=
-  live.inv.to_ipInv hR4Empty hR6Empty hSixFit hRouter hNoOwed4 hNoReasm4
-
 end BuildersAndFrozenBridge
 
 #print axioms IpConfiguredInv.of_ipInv
@@ -572,7 +475,5 @@ end BuildersAndFrozenBridge
 #print axioms build_post_commit_inv
 #print axioms IpConfiguredPostCommit.unique_before
 #print axioms ipConfiguredInv_of_post_commit
-#print axioms IpConfiguredInv.to_ipInv
-#print axioms IpConfiguredControlAt.to_ipInv
 
 end StackGlue.Poll

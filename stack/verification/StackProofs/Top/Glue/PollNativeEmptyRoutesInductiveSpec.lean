@@ -278,7 +278,7 @@ theorem ipNativeEmptyRoutesRel_admittedClockSpec
       obtain ⟨s', es, hcall, hrel', hAt, hOn⟩ := ipNativeEvolvedRel_call_pathTooBig now report rel.1
       exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
         ⟨hrel', rel.2.of_sameRouteLens (ip_path_too_big_keeps_route_lens hcall)⟩, hAt, hOn⟩
-    | acquiring _ | loopback _ | reassemblyTimeout _ => exact False.elim adm
+    | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ => exact False.elim adm
   pull := fun now rel =>
     ⟨.Nothing, _, [], pull_spec (ipMem R MB) _ now,
       ⟨by simpa [Machines.Calls.pulled] using rel.1, rel.2⟩,

@@ -46,7 +46,7 @@ theorem v4Class_off {host : StackHost R MB} {c : Config} {e4 : List Cidr4} {e6 :
   intro source destination from_ to_
   have valid := hok.toConfigOkWithMtu1280
   obtain ⟨ac, run, is⟩ := ok_of_spec (addressed4_spec (ipMem R MB) _ e4 e6 g4 g6 valid host s4 hs4 hs4le hs4eq
-    hg4le hg4eq (by rw [hcfg]; exact off) (by rw [hcfg]) source destination cast)
+    hg4le hg4eq (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a (by rw [hcfg]; exact off)) (by rw [hcfg]) source destination cast)
   have facts := addressed4_iff_spec _ e4 e6 g4 g6 valid w long source destination from_ to_ cast
   rw [← is] at facts
   exact ⟨ac, run, by rw [is]; split_ifs <;> cases cast <;> nofun, facts⟩

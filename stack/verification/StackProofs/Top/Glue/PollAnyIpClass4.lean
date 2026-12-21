@@ -155,7 +155,7 @@ theorem addressed4_any_ip {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
        else .Not) := by
   obtain ⟨addresses, readAddresses, fits, sameAddresses⟩ := reads.addresses4
   obtain ⟨answer, old, meaning⟩ := ok_of_spec (addressed4_spec mem _ _ e6 g4 g6 valid (anyIpOff host) addresses
-    readAddresses fits sameAddresses.symm groupsLen groups rfl (by rw [reads.config]; rfl) source destination link)
+    readAddresses fits sameAddresses.symm groupsLen groups (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a rfl) (by rw [reads.config]; rfl) source destination link)
   have whole : v4.Host.addressed4 mem host source destination link = ok
       (if answer = .Not ∧ view.takes4 destination = true ∧ link ≠ .Broadcast ∧
         ¬ SrcBad4 view.addresses4 view.config.loopback source destination then .Ours else answer) := by

@@ -607,6 +607,7 @@ theorem ipConfigRel_replaced_v4_and_route_replay_witness
     {base : Config} {v4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ip₀ : StackDriven.IpState R MB} {log : List Whole.Ev} {original : List IpLayerTop.IpEv}
     (rel₀ : IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip₀ log original)
+    (off : ip₀.host.config.any_ip = false)
     (hV4 : liveAddrs4 ip₀ = [oldCidr4]) (hGw : liveGateway4 ip₀ = oldGw4)
     (hRedir : ip₀.host.redirect4_set = false)
     (hAddrLim : 1 ≤ ip₀.host.address_limits.1.val) (hRouteLim : 1 ≤ ip₀.host.route_limits.1.val)
@@ -632,7 +633,7 @@ theorem ipConfigRel_replaced_v4_and_route_replay_witness
        IpConfigRel hosts ctor { ip₅ with failed_v6 := 0#u64 } (log.map .normal ++ es₂)
          (h₂ ++ token.toList.map fun t => .failedUp t.val)) := by
   intro h₂
-  have hRel0 : IpConfigRel hosts ctor ip₀ (log.map .normal) h₂ := IpConfigRel.of_ipRelHosts rel₀
+  have hRel0 : IpConfigRel hosts ctor ip₀ (log.map .normal) h₂ := IpConfigRel.of_ipRelHosts rel₀ off
   obtain ⟨c₀, e6₀, -, q₀, at₀⟩ := rel₀
   have hb₀ : IpLiveBounds ip₀ := IpLiveBounds.of_ipInv at₀.inv
   obtain ⟨ip₁, ip₂, ip₃, ip₄, ip₅, h1, h2, h3, h4, h5, -, -, -, hr4Len5, -, hst, hicmp, -, -, hLook5⟩ :=

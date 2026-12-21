@@ -237,14 +237,15 @@ def ipHostChoices : Whole.Choices where
 
 /-- An input command recorded at IP's upper boundary. The interface sends the
 one-way acquisition setting; transports query sizes or report a validated path;
-the stack sets loopback (`Ip::set_loopback`) and the IPv4 reassembly timeout
-(`Ip::set_reassembly_timeout_ms`). -/
+the stack sets loopback (`Ip::set_loopback`), the IPv4 reassembly timeout
+(`Ip::set_reassembly_timeout_ms`) and `any_ip` (`Ip::set_any_ip`). -/
 inductive IpCall where
   | maxSizes (q : U32 × U32 × U8)
   | pathTooBig (t : fictionet_interface_datagrams.TooBig)
   | acquiring (enabled : Bool)
   | loopback (on : Bool)
   | reassemblyTimeout (ms : U64)
+  | anyIp (on : Bool)
 
 /-- The answer to an `IpCall`: the sizes, that the report was taken, or that
 the reassembly timeout was refused. -/
@@ -605,6 +606,7 @@ def ipReading :
     | .call (.acquiring enabled) => .setAcquiring4 enabled
     | .call (.loopback on) => .setLoopback on
     | .call (.reassemblyTimeout ms) => .setReassemblyTimeout ms.val
+    | .call (.anyIp on) => .setAnyIp on
   up := fun t u =>
     match t, u with
     | .record (.Upward (.Transport pr d)), .upward (.transport pr' r) =>

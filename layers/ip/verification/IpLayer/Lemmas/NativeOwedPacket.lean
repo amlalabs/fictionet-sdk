@@ -161,6 +161,36 @@ def nativeOwedFrameDecision (mem : Mem) (host : HostState)
   | .V6, .V6 _ => some (nativeOwedPacketHop6 mem host packet now)
   | _, old => some (ok (some old))
 
+/-- An owed frame is a hop and the octets of a packet that fits a slice. -/
+theorem owed_frame_form {mem : Mem} {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {frames : List StackBoundary.Frame} (owed : Owes mem ring frames)
+    {frame : StackBoundary.Frame} (member : frame ∈ frames) :
+    ∃ (hop : Address) (packet : Slice U8), frame = ⟨addrOf hop, wire packet.val, 0⟩ := by
+  obtain ⟨at_, inBounds, rfl⟩ := List.getElem_of_mem member
+  obtain ⟨ms, bs, arenas⟩ := owed.slices
+  obtain ⟨message, _, _, stored⟩ := arenas.slots at_ inBounds
+  rw [stored]
+  have fits : ((bs.val.drop ((ring.start.val + at_) % ring.count.val * ring.size.val)).take
+      message.len.val).length ≤ Usize.max := by
+    have := bs.property
+    simp only [List.length_take, List.length_drop]
+    omega
+  exact ⟨message.hop, Slice.from _ fits, by unfold frameAt; rw [Slice.from_val]⟩
+
+/-- What the native recheck decides of a frame: the route its octets give, when the pass is of
+the hop's family, and the hop it has otherwise. -/
+theorem nativeOwedFrameDecision_form (mem : Mem) (host : HostState) (family : reasm.Version)
+    (now : U64) (hop : Address) (packet : Slice U8) (tos : Nat) :
+    nativeOwedFrameDecision mem host family now ⟨addrOf hop, wire packet.val, tos⟩ =
+      some (match family, hop with
+        | .V4, .V4 _ => nativeOwedPacketHop4 mem host packet now
+        | .V6, .V6 _ => nativeOwedPacketHop6 mem host packet now
+        | _, old => ok (some old)) := by
+  unfold nativeOwedFrameDecision
+  dsimp only
+  rw [nativeWireAddress_addrOf, nativeWireSlice_wire]
+  cases family <;> cases hop <;> rfl
+
 /-- Compaction may change the ring while scanning. Its decision for each actual
 physical slot is still a function of the slot's prior frame and the original host. -/
 theorem native_revalidated_owed_slot_decision (mem : Mem) (base host : HostState)

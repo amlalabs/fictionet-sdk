@@ -43,6 +43,19 @@ theorem sends_from4_held (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   rw [run, bind_ok]
   cases held <;> simp [off]
 
+/-- Where `any_ip` takes nothing in, the host sends from the addresses it
+holds and no other, `any_ip` on or off. -/
+theorem sends_from4_untaken (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {s4 : Slice Cidr4}
+    (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
+    (fits : host.v4_len.val ≤ s4.length) (address : U32)
+    (untaken : v4.Host.any_ip_ours4 mem host address = ok false) :
+    Host.sends_from4 mem host address = Host.holds4 mem host address := by
+  obtain ⟨held, run, _⟩ := ok_of_spec (holds4_spec mem host s4 readAddresses fits address)
+  unfold Host.sends_from4
+  rw [run, bind_ok]
+  cases held <;> simp [untaken]
+
 /-- The question has an answer for every address. -/
 theorem sends_from4_total (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {s4 : Slice Cidr4} {table : Slice routes.Route4}

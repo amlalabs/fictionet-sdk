@@ -33,6 +33,15 @@ def nativeObservedHop (mem : Mem) (host : HostState) (family : reasm.Version)
   | some answer => returnedHop answer
   | none => none
 
+/-- A decision that is made is the hop observed. -/
+theorem nativeObservedHop_eq {mem : Mem} {host : HostState} {family : reasm.Version} {now : U64}
+    {frame : StackBoundary.Frame} {hop : Option Address}
+    (decided : nativeOwedFrameDecision mem host family now frame = some (ok hop)) :
+    nativeObservedHop mem host family now frame = hop := by
+  unfold nativeObservedHop
+  rw [decided]
+  rfl
+
 /-- On an actual successful return, the loop kept exactly the ordered survivors.
 Each decision is read at the original host and the exact visited frame. -/
 theorem native_revalidate_loop_of_run (mem : Mem) (laws : MemLaws mem)

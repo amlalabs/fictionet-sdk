@@ -42,7 +42,7 @@ theorem initialWholeState_initial {slots ring : Nat} {pmtu4 pmtu6 : Nat} {arenaD
   Whole.State.InitialFields.spec
     { paths_initial := ⟨rfl, rfl, rfl, rfl⟩, owed_nil := rfl, errors6_nil := rfl, sent4_nil := rfl,
       sent6_nil := rfl, sent6_frag_nil := rfl, reasm_nil := rfl, held_none := rfl, slots_pos := hs,
-      ring_pos := hr, not_acquiring := rfl, pmtu4_empty := rfl, link_mtu6_none := rfl }
+      ring_pos := hr, not_acquiring := rfl, any_ip_off := rfl, pmtu4_empty := rfl, link_mtu6_none := rfl }
 
 /-! ## Helper lemmas for `Ip.build` -/
 

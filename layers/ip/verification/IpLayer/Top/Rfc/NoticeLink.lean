@@ -57,7 +57,7 @@ theorem notice_failure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
     rw [call_time_eq, bind_ok]), trivial, Or.inl ⟨[.linkFailure f'],
     fun _ => ⟨c, e6, hc, q, { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := ?_, aged := hrq.aged }⟩,
     (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-    (onTime_of_runs mem H c e4 e6 g4 g6 s s l _ q q hrun hinv (by assumption) hrun' hinv _
+    (onTime_of_runs mem H c e4 e6 g4 g6 s s l _ q q hrun hinv (HostIs.now (by assumption)) hrun' hinv _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
@@ -103,7 +103,7 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)],
     fun _ => ⟨c, e6, hc, _, { aged := by show q.aged = s'.host.now.val; rw [hnow']; exact hrq.aged, runs := hrun'C, host := hrun'CH, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
     (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-    (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q _ hrun hinv (by assumption) hrun' hinv' _
+    (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q _ hrun hinv (HostIs.now (by assumption)) hrun' hinv' _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   · exact kept_step hrun' hkept
@@ -148,9 +148,9 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       show (if p_.router = 0#u128 then none else some (natBytes 16 p_.router.val)) = routerOf host.six.router
       rw [hsame]; rfl
     have hstepH : Whole.HostStep H ipChoices q (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_)) q' :=
-      Or.inl ⟨hrouter, by rw [hHq]; exact hstep⟩
+      Or.inl ⟨hrouter, by rw [hHq.now]; exact hstep⟩
     have hrun'C := Machines.Rfc.Runs.snoc hrunC hstepH
-    have hrun'CH : H.now q' = hostOf c e4 e6 g4 g6 := by rw [Whole.step_now hstep (by not_sets_host)]; exact hHq
+    have hrun'CH : HostIs H q' (hostOf c e4 e6 g4 g6) := hHq.step hstep (by not_sets_host)
     have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
     have hqr : q'.reasm = q.reasm := (IpLayerRuns.step_frame hstep (fun h => h)).1
     have harr : m.arrive s now (.Parameters p_) = ok (.Done, s') := by
@@ -170,7 +170,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkMtu (RfcFormIpReading.ipLinkParametersOf p_)],
       fun _ => ⟨c, e6, hc, q', { aged := hagedP', runs := hrun'C, host := hrun'CH, inv := hinv', v6_entries := by rw [hqr]; exact hinv6, kept := ?_, now_eq := ?_ }⟩,
       (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-      (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv (by assumption) hrun' hinv' _
+      (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv (HostIs.now (by assumption)) hrun' hinv' _
           (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
       (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · exact kept_step hrun' hkept
@@ -185,14 +185,14 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv1.memLaws
       { s with host := { host with six := { host.six with router := p_.router } } } (callNow now)
       hinv1.sixLen ⟨hinv1.sixFit.valid, hinv1.sixFit.limit, hinv1.sixFit.arena, hinv1.sixFit.mtu⟩
-      s6 hs6 hinv1.routes6Empty hinv1.any_off q'.owed hinv1.owed hinv1.icmpCountHalf
+      s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed hinv1.icmpCountHalf
     have hr6 : Ip.router6 mem { s with host := host } (callNow now) p_.router = ok s2 := by
       unfold Ip.router6
       have hb : (host.six.router != p_.router) = true := by simpa using hne
       simp only [hb, ↓reduceIte]
       exact post.run
     have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by
-      rw [hHq]; exact hstep.symm
+      rw [hHq.now]; exact hstep.symm
     have hrouter : (RfcFormIpReading.ipLinkParametersOf p_).router ≠ q.six.router := by
       rw [← hq'six, hinv1.six.router]
       intro hr
@@ -202,7 +202,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       · exact hq
       · cases hq
     refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq { s with host := host } q' hinv1 hnow1 haged
-      (IpLayerRuns.step_frame hstep (fun h => h)).1 { host.six with router := p_.router } rfl rfl
+      (IpLayerRuns.step_frame hstep (fun h => h)).1 (by rw [← hq1]) { host.six with router := p_.router } rfl rfl
       { q'.six with router := (RfcFormIpReading.ipLinkParametersOf p_).router }
       hinv1.six.configured hinv1.six.gateway rfl (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_))
       (fun q'' hr => Or.inr ⟨hrouter, by rw [hq1, ← hq'six]; exact hr⟩) rfl

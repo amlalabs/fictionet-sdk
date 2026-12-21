@@ -51,7 +51,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with deprecated := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_deprecated (six := s.host.six) (dep := asg) (a := a) (b := true)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Deprecated a))).configured =
@@ -66,7 +66,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         rcases hch rfl with h0 | ⟨j, -, hj, hja, hjb⟩
         · cases h0
         · exact IpLayerSix.configuredOf_deprecate_changes hinv.sixLen hj hja hjb
-      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl
+      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl rfl
         { s.host.six with deprecated := asg } rfl rfl _ hconf hinv.six.gateway hinv.six.router
         (.linkAddress (RfcFormIpReading.ipAddressReportOf (.Deprecated a)))
         (fun q'' hr => Or.inr ⟨hchg, hr⟩) rfl
@@ -121,7 +121,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Deprecated a))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq.now hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
@@ -141,7 +141,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with deprecated := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_deprecated (six := s.host.six) (dep := asg) (a := a) (b := false)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Preferred a))).configured =
@@ -156,7 +156,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         rcases hch rfl with h0 | ⟨j, -, hj, hja, hjb⟩
         · cases h0
         · exact IpLayerSix.configuredOf_deprecate_changes hinv.sixLen hj hja hjb
-      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl
+      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl rfl
         { s.host.six with deprecated := asg } rfl rfl _ hconf hinv.six.gateway hinv.six.router
         (.linkAddress (RfcFormIpReading.ipAddressReportOf (.Preferred a)))
         (fun q'' hr => Or.inr ⟨hchg, hr⟩) rfl
@@ -211,7 +211,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Preferred a))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq.now hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
@@ -231,7 +231,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with assigned := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_marked (six := s.host.six) (asg := asg) (a := a) (b := true)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Assigned a))).configured =
@@ -246,7 +246,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         rcases hch rfl with h0 | ⟨j, -, hj, hja, hjb⟩
         · cases h0
         · exact IpLayerSix.configuredOf_mark_changes hinv.sixLen hj hja hjb
-      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl
+      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl rfl
         { s.host.six with assigned := asg } rfl rfl _ hconf hinv.six.gateway hinv.six.router
         (.linkAddress (RfcFormIpReading.ipAddressReportOf (.Assigned a)))
         (fun q'' hr => Or.inr ⟨hchg, hr⟩) rfl
@@ -301,7 +301,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Assigned a))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq.now hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
@@ -321,7 +321,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with assigned := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_marked (six := s.host.six) (asg := asg) (a := a) (b := false)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Duplicate a d))).configured =
@@ -336,7 +336,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         rcases hch rfl with h0 | ⟨j, -, hj, hja, hjb⟩
         · cases h0
         · exact IpLayerSix.configuredOf_mark_changes hinv.sixLen hj hja hjb
-      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl
+      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl rfl
         { s.host.six with assigned := asg } rfl rfl _ hconf hinv.six.gateway hinv.six.router
         (.linkAddress (RfcFormIpReading.ipAddressReportOf (.Duplicate a d)))
         (fun q'' hr => Or.inr ⟨hchg, hr⟩) rfl
@@ -391,7 +391,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Duplicate a d))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq.now hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept
@@ -411,7 +411,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
         { s with host := { s.host with six := { s.host.six with assigned := asg } } } (callNow now)
         hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-        s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
+        s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
       have hmark := IpLayerSix.configuredOf_marked (six := s.host.six) (asg := asg) (a := a) (b := false)
         hinv.sixLen (fun j => hm j)
       have hconf : (q.six.report (RfcFormIpReading.ipAddressReportOf (.Invalid a))).configured =
@@ -426,7 +426,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
         rcases hch rfl with h0 | ⟨j, -, hj, hja, hjb⟩
         · cases h0
         · exact IpLayerSix.configuredOf_mark_changes hinv.sixLen hj hja hjb
-      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl
+      refine reconfigured_arrives mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl rfl
         { s.host.six with assigned := asg } rfl rfl _ hconf hinv.six.gateway hinv.six.router
         (.linkAddress (RfcFormIpReading.ipAddressReportOf (.Invalid a)))
         (fun q'' hr => Or.inr ⟨hchg, hr⟩) rfl
@@ -481,7 +481,7 @@ theorem notice_address (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkAddress (RfcFormIpReading.ipAddressReportOf (.Invalid a))],
         fun _ => ⟨c, e6, hc, q, { aged := by rw [hnow']; exact hrq.aged, runs := hrun'C, host := hHq, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq hrun' hinv' _
+        (onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrun hinv hHq.now hrun' hinv' _
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       · exact kept_step hrun' hkept

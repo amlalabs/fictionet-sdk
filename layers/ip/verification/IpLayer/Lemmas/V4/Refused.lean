@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Send.OwedFrame
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Lemmas.SpecFields.Ipv4Codec
@@ -135,7 +136,7 @@ theorem v4_held_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hcfg : host.config = c) (hok : ConfigOk c e4 e6 g4 g6)
-    (hnoany : c.any_ip = false)
+    (none4 : ∀ a, v4.Host.any_ip_ours4 mem host a = ok false)
     (s4 : Slice Cidr4) (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
@@ -165,7 +166,7 @@ theorem v4_held_spec
     have hdst := htk.destination_eq
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq hg4le hg4eq
-        (by rw [hcfg]; exact hnoany) (by rw [hcfg]) h.source h.destination cast)
+        none4 (by rw [hcfg]) h.source h.destination cast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hok (wire unit.val) hwf.1 h.source h.destination hsrc hdst cast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, _⟩ := haddr_iff
@@ -664,7 +665,7 @@ theorem v4_expirable_of_zero
           simp [hv4]
         have hok_f : OwedFrameOk c e4 e6 g4 g6 redir f := by
           unfold OwedFrameOk; simp only [f, hnot6, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨by omega, trivial, fun _ => ⟨⟨out, hmean_o, hdf_o, hmf_o, hfo_o⟩, hv4_b⟩, hfh_all⟩
+          exact ⟨by omega, trivial, fun _ => ⟨⟨out, hmean_o, hdf_o, hmf_o, hfo_o⟩, hv4_b, clean4_of_first (first_octet hmean_o hv4_b hihl_o)⟩, hfh_all⟩
         obtain ⟨hnb_s, hlt14_s, hne0_s, hne127_s⟩ := local4_facts c e4 e6 g4 g6 hok e_src.address hloc_s
         have hsrc_ok : ¬ v4IsThisNetwork src.bv ∧ ¬ v4IsLoopback src.bv := by
           constructor

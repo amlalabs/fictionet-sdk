@@ -28,7 +28,7 @@ inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
   | groups6Take | last4 | last4Redir | redirGateway | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
-  | ident4Valid | ident4Clock | ident4Deadline | sent4Ids | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
+  | ident4Valid | ident4Clock | ident4Deadline | sent4Ids | heldNone | anyIp | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | loopback | timeout4 | timeoutHalf | sixLen | six | sixFit
   deriving DecidableEq, Repr
 
@@ -65,7 +65,7 @@ def Fld.reads : Fld → List Part
   | .ident4Deadline => [.ident4Wake, .now]
   | .sent4Ids => [.ident4, .now]
   | .heldNone => []
-  | .anyIpOff => []
+  | .anyIp => []
   | .routes4Empty => [.routes4Len]
   | .routes6Empty => [.routes6Len]
   | .expiry6Min => []
@@ -118,7 +118,7 @@ def Fld.specReads : Fld → List SpecPart
   | .ident4Valid | .ident4Clock | .ident4Deadline => []
   | .sent4Ids => [.sent4]
   | .heldNone => [.held]
-  | .anyIpOff => []
+  | .anyIp => [.anyIp]
   | .routes4Empty => []
   | .routes6Empty => []
   | .expiry6Min => []
@@ -191,7 +191,7 @@ def Fld.holds (f : Fld)
   | .ident4Deadline => s.host.ident4_wake.val ≤ s.host.now.val + U64.max / 2
   | .sent4Ids => Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
   | .heldNone => q.held = none
-  | .anyIpOff => c.any_ip = false
+  | .anyIp => q.anyIp = c.any_ip
   | .routes4Empty => s.host.routes4_len = 0#usize
   | .routes6Empty => s.host.routes6_len = 0#usize
   | .expiry6Min => 300000 ≤ c.path_mtu_expiry_ms.2.val
@@ -252,7 +252,7 @@ theorem Fld.ofInv
   | ident4Deadline => exact h.ident4Deadline
   | sent4Ids => exact h.sent4Ids
   | heldNone => exact h.heldNone
-  | anyIpOff => exact h.anyIpOff
+  | anyIp => exact h.anyIp
   | routes4Empty => exact h.routes4Empty
   | routes6Empty => exact h.routes6Empty
   | expiry6Min => exact h.expiry6Min
@@ -469,7 +469,10 @@ theorem Fld.frame (f : Fld)
     simp only [Fld.holds] at h ⊢
     simp only [g0]
     exact h
-  | anyIpOff =>
+  | anyIp =>
+    have g0 : q'.anyIp = q.anyIp := hq .anyIp (by decide)
+    simp only [Fld.holds] at h ⊢
+    rw [g0]
     exact h
   | routes4Empty =>
     have e0 : s'.host.routes4_len = s.host.routes4_len := ha .routes4Len (by decide)

@@ -97,7 +97,7 @@ theorem static_hostStep_excludes_bulk_redirect_clear
   | frag6 | evictReasm6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
-  | advice | maxSizes | setAcquiring4 | setLoopback | setReassemblyTimeout | pathTooBig =>
+  | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setReassemblyTimeout | pathTooBig =>
     simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
   | out => simp [Whole.whole, Machines.Rfc.ofSteps] at hDown
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
@@ -139,7 +139,7 @@ theorem static_hostStep_excludes_bulk_pmtu4_clear
   | frag6 | evictReasm6 | linkFailure | linkUnreachable | linkMtu | linkAddress
   | send4Unsent | send6Unsent | outUnsent => simp [Whole.whole, Machines.Rfc.ofSteps] at hBelow
   | send4 | send6 | send4Refused | send6Refused | handBack4 | handBack6
-  | advice | maxSizes | setAcquiring4 | setLoopback | setReassemblyTimeout | pathTooBig =>
+  | advice | maxSizes | setAcquiring4 | setLoopback | setAnyIp | setReassemblyTimeout | pathTooBig =>
     simp [Whole.whole, Machines.Rfc.ofSteps] at hAbove
   | releaseHeld => simp [Whole.HostStep, Whole.Step, hHeld] at hStep
   | completeReasm4 | completeReasmIcmp4 | dropReasm4 | expireReasm4
@@ -178,7 +178,7 @@ private theorem step_preserves_six {cfg : HostConfig} {ch : Whole.Choices}
   cases ev with
   | recv4 | recv6 | handBack4 | send4Unsent | send6Unsent | send6Refused | maxSizes => rw [h.2]
   | reject6 | handBack6 => rw [h.2]; rfl
-  | errorBack | linkUnreachable | setAcquiring4 | setLoopback | linkMtu | linkAddress => rw [h]
+  | errorBack | linkUnreachable | setAcquiring4 | setLoopback | setAnyIp | linkMtu | linkAddress => rw [h]
   | setReassemblyTimeout => obtain ⟨_, ⟨_, hq'⟩ | ⟨_, hq'⟩⟩ := h <;> rw [hq']
   | send4Refused => rw [h.2.2]
   | icmp4 | icmp6 | send4 => obtain ⟨_, _, _, _, _, _, hq'⟩ := h; first | (obtain ⟨_, hq''⟩ := hq'; rw [hq'']) | rw [hq']
@@ -372,9 +372,10 @@ theorem of_ipControlAt {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
 
 theorem of_ipRelHosts {base : Config} {v4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {log : List Whole.Ev} {original : List IpLayerTop.IpEv}
-    (rel : IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip log original) :
+    (rel : IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip log original)
+    (off : ip.host.config.any_ip = false) :
     IpConfigRel hosts ctor ip (log.map .normal) (original.map ipHostEvent) := by
-  obtain ⟨_, _, _, _, atIp⟩ := IpControlAt.of_hosts rel; exact of_ipControlAt atIp
+  obtain ⟨_, _, _, _, atIp⟩ := IpControlAt.of_hosts rel off; exact of_ipControlAt atIp
 
 theorem clearAddrs4_step (rel : IpConfigRel hosts ctor ip g₂ h₂) :
     ∃ ip', applyIpRoutesCall ip .clearAddrs4 = ok ip' ∧

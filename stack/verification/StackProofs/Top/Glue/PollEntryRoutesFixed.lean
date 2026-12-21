@@ -188,7 +188,7 @@ theorem ip_configure_fixed_keeps_inv {R MB : Usize}
     simpa [hSixSame] using hCfg6
   obtain ⟨s6, hs6, _, _⟩ := hInv1.addr6
   obtain ⟨ip2', hPost⟩ := IpLayerSix.apply6_spec (StackEffect.Tx.ipMem R MB) hInv1.memLaws ip1 now
-    hInv1.sixLen hInv1.sixFit s6 hs6 hInv1.routes6Empty hInv1.any_off q.owed hInv1.owed hInv1.icmpCountHalf
+    hInv1.sixLen hInv1.sixFit s6 hs6 hInv1.routes6Empty q.owed hInv1.owed hInv1.icmpCountHalf
   have hEq2 : ip2 = ip2' := Result.ok_injective (hApp6.symm.trans hPost.run)
   subst hEq2
   have hZero6 : ip1.host.six.len = 0#usize := by rw [rC.outEq]; exact hSixLen

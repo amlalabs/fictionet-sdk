@@ -39,9 +39,10 @@ theorem ipEvolvedRel_of_stack_ip_build
       { built with host := { built.host with six := { built.host.six with changes := 1#u64 } } }
       [] [] :=
     ⟨config, [], rfl, q, { initial with inv := ipInv_with_changes initial.inv 1#u64 }⟩
-  refine ⟨g4, g6, IpEvolvedRel.of_ipRelHosts hostsOf rfl rfl ?_ ?_ start (fun _ no => by cases no)⟩
+  refine ⟨g4, g6, IpEvolvedRel.of_ipRelHosts hostsOf rfl rfl ?_ ?_ ?_ start (fun _ no => by cases no)⟩
   · exact congrArg Config.loopback initial.inv.cfgEq
   · exact congrArg Config.reassembly_timeout_ms initial.inv.cfgEq
+  · exact congrArg Config.any_ip initial.inv.cfgEq
 
 /-- The public acquisition call carries the effective IPv4 acquisition bit
 into the evolved model and its boundary history. -/

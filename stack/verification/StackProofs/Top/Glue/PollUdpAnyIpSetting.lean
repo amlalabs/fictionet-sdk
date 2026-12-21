@@ -24,9 +24,11 @@ theorem set_any_ip_needs_sync {before after : Stack R MB} {ssGen : U64} {anyIp :
     (inStep : facade.needs_config_sync ssGen before.config_gen = ok false)
     (ran : Stack.set_any_ip before anyIp = ok after) :
     facade.needs_config_sync ssGen after.config_gen = ok true := by
-  unfold Stack.set_any_ip at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
+  obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
+  obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
+  obtain rfl := Library.ok_inj passes
   have changed := stack_copied_config_gen_changes ran
   exact needs_config_sync_of_changed inStep changed
 
@@ -41,9 +43,11 @@ theorem set_any_ip_stack_copy {before after : Stack R MB} {anyIp : Bool}
       i < 4 → fictionet_layer_udp.group6 (before.ip.host.v6.val[i]'inside).address = ok false)
     (ran : Stack.set_any_ip before anyIp = ok after) :
     StackUdpSourcesValid after ∧ (addressListsOf after.addresses).any_ip = anyIp := by
-  unfold Stack.set_any_ip at ran
-  obtain ⟨one, first, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨two, second, ran⟩ := Library.bind_ok_inv ran
+  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
+  obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨one, first, passes⟩ := Library.bind_ok_inv passes
+  obtain ⟨two, second, passes⟩ := Library.bind_ok_inv passes
+  obtain rfl := Library.ok_inj passes
   have a := native_revalidate_owed_host_frame
     (before := { before with ip := { before.ip with host :=
       { before.ip.host with config := { before.ip.host.config with any_ip := anyIp } } } })

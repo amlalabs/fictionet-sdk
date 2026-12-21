@@ -23,7 +23,7 @@ namespace IpInvFrame
 def cfgReads : InvFld → Bool
   | .base .cfgEq | .base .cfgOk | .base .pmax | .base .addr6 | .base .last4 | .base .last6
   | .base .reasm | .base .reasmV4Ok | .base .icmpSizeMtu | .base .owedOk | .base .paths
-  | .base .anyIpOff | .base .expiry6Min | .base .expiry4Min | .base .dataRoom | .base .pmtu => true
+  | .base .anyIp | .base .expiry6Min | .base .expiry4Min | .base .dataRoom | .base .pmtu => true
   | .base .ident4Clock | .base .ident4Deadline | .base .sent4Ids | .base .six
   | .base .redirGateway | .base .loopback | .base .timeout4 | .base .timeoutHalf => true
   | _ => false

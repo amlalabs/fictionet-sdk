@@ -15,24 +15,6 @@ namespace StackGlue.Poll
 
 variable {R MB : Usize}
 
-/-- The loop that reads the addresses gives back the host it read. -/
-private theorem all_addresses_loop_host {h : fictionet_layer_ip.Host (IpArena R MB) (Std.Array Cidr4 4#usize)
-      (Std.Array Cidr6 4#usize) (Std.Array routes.Route4 8#usize) (Std.Array routes.Route6 8#usize)
-      (Std.Array reasm.Slot 4#usize) (Std.Array U8 R) (Std.Array icmp.Message 4#usize) (Std.Array U8 MB)
-      (Std.Array PathMtu4 61#usize) (Std.Array Pmtu6 61#usize)} :
-    ∀ v4 v6 i out, Stack.all_addresses_loop h v4 v6 i = ok out → out.1 = h := by
-  apply Stack.all_addresses_loop.fixpoint_induct h
-    (motive := fun loop => ∀ v4 v6 i out, loop v4 v6 i = ok out → out.1 = h)
-  · exact Loop.answers_admissible3 _
-  · intro loop ih v4 v6 i out run
-    dsimp only at run
-    split at run
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      exact ih _ _ _ _ run
-    · cases Library.ok_inj run; rfl
-
 /-- The copy has IP's setting at the moment it is made. -/
 theorem stack_copied_any_ip {before out : Stack R MB} (copied : Stack.copied before = ok out) :
     (addressListsOf out.addresses).any_ip = before.ip.host.config.any_ip := by
@@ -43,11 +25,10 @@ theorem stack_copied_any_ip {before out : Stack R MB} (copied : Stack.copied bef
   iterate 4 obtain ⟨_, _, copied⟩ := Library.bind_ok_inv copied
   cases Library.ok_inj copied
   unfold Stack.all_addresses at all
-  obtain ⟨⟨host, _, _⟩, loop, all⟩ := Library.bind_ok_inv all
+  obtain ⟨⟨_, _⟩, _, all⟩ := Library.bind_ok_inv all
+  obtain ⟨_, setting, all⟩ := Library.bind_ok_inv all
   cases Library.ok_inj all
-  have same := all_addresses_loop_host _ _ _ _ loop
-  dsimp only at same
-  subst same
+  cases Library.ok_inj setting
   rfl
 
 /-- After a configuration that was taken the stack's copy has IP's setting. -/

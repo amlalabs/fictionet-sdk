@@ -33,12 +33,14 @@ theorem IpRecoveredPollRel.of_ipRelHosts
     {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {base : Config} {v4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ip : StackDriven.IpState R MB} {log : List Whole.Ev} {history : List IpLayerTop.IpEv}
-    (live : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip log history) :
+    (live : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip log history)
+    (off : ip.host.config.any_ip = false) :
     IpRecoveredPollRel hosts ctor ip (log.map .normal) history := by
   obtain ⟨c, e6, _, q, old⟩ := live
   have atIp : IpControlAt hosts c v4 e6 g4 g6 ctor ip log (history.map pollIpEvToControl) q :=
     ⟨old.runs, old.host, old.inv, old.v6_entries,
-      ipWhole_kept_poll_iff_control.mp old.kept, old.now_eq, old.aged⟩
+      ipWhole_kept_poll_iff_control.mp old.kept, old.now_eq, old.aged,
+      old.inv.cfgEq ▸ off⟩
   exact ⟨c, v4, e6, [], [], g4, g6, q, IpConfiguredControlAt.of_ipControlAt atIp⟩
 
 /-- A second native configuration commit re-establishes the recovered public

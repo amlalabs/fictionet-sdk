@@ -22,7 +22,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Inputs omitted from IP's projection to transport: lessons, acquisition and settings. -/
 def ipLessonCall : RfcFormIpReading.IpCall → Bool
-  | .pathTooBig _ | .acquiring _ | .loopback _ | .reassemblyTimeout _ => true
+  | .pathTooBig _ | .acquiring _ | .loopback _ | .reassemblyTimeout _ | .anyIp _ => true
   | .maxSizes _ => false
 
 /-- IP's answers to lessons and settings: `taken`, and a refused setting. -/

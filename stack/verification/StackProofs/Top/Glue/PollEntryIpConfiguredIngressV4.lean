@@ -246,7 +246,7 @@ theorem v4_timed_out_configured
       rw [hq_val, hbuf2_take, wire_append, hs1_w, hs4_w, htot_val, List.take_add, hinv_take]
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
+        hinv.groups4Len hinv.groups4Take (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a (by rw [hinv.cfgEq]; exact hinv.anyIpOff))
         (by rw [hinv.cfgEq]) srcU dstU .Unicast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
     rw [← hac_eq] at haddr_iff
@@ -429,7 +429,7 @@ theorem v4_refused_configured
       simp only [hicmp_n, hp1, ↓reduceIte, bind_ok, hdslice]; cases why <;> simp [codeU, bind_ok]
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec (StackEffect.Tx.ipMem R MB) c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
+        hinv.groups4Len hinv.groups4Take (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a (by rw [hinv.cfgEq]; exact hinv.anyIpOff))
         (by rw [hinv.cfgEq]) h.source h.destination cast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk (wire p.val) hwf.1 h.source h.destination hsrc hdst cast
     rw [← hac_eq] at haddr_iff

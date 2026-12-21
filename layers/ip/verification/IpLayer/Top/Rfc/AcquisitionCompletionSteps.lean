@@ -98,15 +98,15 @@ private theorem liftIpEvent_tookAbove (history : List IpEvWithCompletion) (event
       forget_liftIpEvent, List.filterMap_nil]
     cases event <;> rfl
 
-/-- The inputs from above that set the host: acquisition, loopback and the
-IPv4 reassembly timeout. IP answers them with unit (or a refusal). -/
+/-- The inputs from above that set the host: acquisition, loopback, the
+IPv4 reassembly timeout and `any_ip`. IP answers them with unit (or a refusal). -/
 @[simp] def SetterInput : Whole.FromTransport → Prop
-  | .setAcquiring4 _ | .setLoopback _ | .setReassemblyTimeout _ => True
+  | .setAcquiring4 _ | .setLoopback _ | .setReassemblyTimeout _ | .setAnyIp _ => True
   | _ => False
 
 /-- The events that take a setter input. -/
 @[simp] def SetterEvent : Whole.Ev → Prop
-  | .setAcquiring4 _ | .setLoopback _ | .setReassemblyTimeout _ _ => True
+  | .setAcquiring4 _ | .setLoopback _ | .setReassemblyTimeout _ _ | .setAnyIp _ => True
   | _ => False
 
 private theorem ipRfcWithCompletion_up_without_setters {hosts : Whole.Hosts}
@@ -120,7 +120,7 @@ private theorem ipRfcWithCompletion_up_without_setters {hosts : Whole.Hosts}
       fun e member => noSetter e (List.mem_cons_of_mem _ member)
     simp only [List.flatMap_cons, List.map_append, ih restNo]
     cases event with
-    | setAcquiring4 _ | setLoopback _ | setReassemblyTimeout _ _ =>
+    | setAcquiring4 _ | setLoopback _ | setReassemblyTimeout _ _ | setAnyIp _ =>
       exact (noSetter _ List.mem_cons_self trivial).elim
     | _ => rfl
 
@@ -215,6 +215,8 @@ theorem ipRelWithCompletion_replay
       exact ordinary (.setAcquiring4 enabled : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
     | setLoopback b =>
       exact ordinary (.setLoopback b : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
+    | setAnyIp on =>
+      exact ordinary (.setAnyIp on : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
     | setReassemblyTimeout ms ok =>
       exact ordinary (.setReassemblyTimeout ms : Whole.FromTransport) (List.mem_flatMap.mpr ⟨_, member, by simp [Whole.whole, Rfc.ofSteps]⟩) trivial
     | _ => exact setter

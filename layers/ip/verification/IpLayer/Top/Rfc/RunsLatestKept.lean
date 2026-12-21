@@ -238,7 +238,7 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
     | linkUnreachable _ | setAcquiring4 _ | linkMtu _ | linkAddress _ =>
       intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev
-    | setLoopback _ =>
+    | setLoopback _ | setAnyIp _ =>
       intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev
     | setReassemblyTimeout _ _ =>
       intro kr hm; rw [FictionetSpec.Ip.Host.Whole.step_setReassemblyTimeout hstep] at hm; exact le_trans (ih kr hm) hle_prev

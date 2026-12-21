@@ -198,9 +198,11 @@ theorem NativeStackConfigureStages.settings4 {before out : Stack R MB} {v4 : Arr
 theorem IpCallKeeps.set_any_ip {before out : Stack R MB} {anyIp : Bool}
     (run : Stack.set_any_ip before anyIp = ok out) :
     IpCallKeeps (.setAnyIp anyIp) before.last_now before.ip out.ip := by
-  unfold Stack.set_any_ip at run
-  obtain ⟨middle, run4, run⟩ := Library.bind_ok_inv run
-  obtain ⟨last, run6, run⟩ := Library.bind_ok_inv run
+  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at run
+  obtain ⟨_, passes, run⟩ := Library.bind_ok_inv run
+  obtain ⟨middle, run4, passes⟩ := Library.bind_ok_inv passes
+  obtain ⟨last, run6, passes⟩ := Library.bind_ok_inv passes
+  obtain rfl := Library.ok_inj passes
   have kept : out.ip.host = last := by
     unfold Stack.copied at run
     iterate 7 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

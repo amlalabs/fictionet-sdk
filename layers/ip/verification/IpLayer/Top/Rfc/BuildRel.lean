@@ -48,7 +48,8 @@ theorem ip_built_rel
       hsix.symm, hlb.symm, hto.symm⟩
   refine ⟨q₀,
     { runs := .nil ⟨hstart, hct _ rfl rfl⟩
-      host := hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six hinv0.loopback hinv0.timeout4
+      host := ⟨hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six hinv0.loopback hinv0.timeout4,
+        fun _ member => by cases member⟩
       inv := hinv0
       v6_entries := hinv6_0
       kept := ?_

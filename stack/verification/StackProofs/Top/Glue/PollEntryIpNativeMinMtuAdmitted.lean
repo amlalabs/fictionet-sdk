@@ -354,7 +354,7 @@ theorem ipNativeEvolvedRel_call_spec
     obtain ⟨s', es, hcall, hrel', hAt, hOn⟩ := ipNativeEvolvedRel_call_pathTooBig now report rel
     exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
       hrel', hAt, hOn⟩
-  | acquiring _ | loopback _ | reassemblyTimeout _ => exact False.elim adm
+  | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ => exact False.elim adm
 
 theorem ipNativeEvolvedRel_pull_spec
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

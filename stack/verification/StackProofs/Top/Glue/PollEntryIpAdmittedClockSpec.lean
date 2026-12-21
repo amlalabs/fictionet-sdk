@@ -82,7 +82,7 @@ theorem ip_api_call_clock_le {s s' : StackDriven.IpState R MB} {now bound : U64}
     obtain ⟨w, hptb, hcall⟩ := Library.bind_ok_inv hcall
     cases (Library.ok_pair_inj hcall).2
     exact ip_path_too_big_clock_le hptb hcur hnow
-  | acquiring _ | loopback _ | reassemblyTimeout _ =>
+  | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ =>
     simp [ipApi, IpLayerTop.ipTransportApi] at hcall
 
 end ClockCeilingHelpers

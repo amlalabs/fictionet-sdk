@@ -343,7 +343,7 @@ theorem source_ok_spec (s : U128) :
 
 private theorem for_us6_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hany : host.config.any_ip = false)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (none6 : ∀ a, v6.Host.any_ip_ours6 mem host a = ok false)
     (hg6_le : host.groups6_len.val ≤ 8)
     (d : U128) (s : Slice Cidr6) (hle : host.v6_len.val ≤ s.length) :
     ∀ (n : Nat) (k : Usize), host.v6_len.val - k.val ≤ n →
@@ -378,9 +378,9 @@ private theorem for_us6_loop_spec
       by_cases hb2t : b2 = true
       · simp only [hb2t, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
         rw [← hb2, hb2t]
-      · simp only [hb2t, Bool.false_eq_true, hany, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
+      · simp only [hb2t, Bool.false_eq_true, none6 d, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
         rw [← hb2]; exact (Bool.eq_false_iff.mpr hb2t).symm
-    · simp only [h255, hany, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or]
+    · simp only [h255, none6 d, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or]
       have hne255 : d.val / 2 ^ 120 ≠ 255 := fun e => h255 (UScalar.eq_of_val_eq (by rw [hshv, e]; rfl))
       simp only [hne255, decide_false, Bool.false_and]
   | succ n ih =>
@@ -433,9 +433,9 @@ private theorem for_us6_loop_spec
         by_cases hb2t : b2 = true
         · simp only [hb2t, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
           rw [← hb2, hb2t]
-        · simp only [hb2t, Bool.false_eq_true, hany, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
+        · simp only [hb2t, Bool.false_eq_true, none6 d, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or, hd255, decide_true, Bool.true_and]
           rw [← hb2]; exact (Bool.eq_false_iff.mpr hb2t).symm
-      · simp only [h255, hany, Bool.false_eq_true, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or]
+      · simp only [h255, none6 d, ite_self, ↓reduceIte, WP.spec_ok, hnil, List.any_nil, Bool.false_or]
         have hne255 : d.val / 2 ^ 120 ≠ 255 := fun e => h255 (UScalar.eq_of_val_eq (by rw [hshv, e]; rfl))
         simp only [hne255, decide_false, Bool.false_and]
 
@@ -470,7 +470,7 @@ theorem for_us6_spec
     have hna : natBytes 16 d.val ≠ allNodes1 ∧ natBytes 16 d.val ≠ allNodes2 := by
       simp only [Bool.or_eq_true, decide_eq_true_eq, hall1, hall2, not_or] at ha
       exact ha
-    refine WP.spec_mono (for_us6_loop_spec mem s.host (by rw [hinv.cfgEq]; exact hinv.anyIpOff)
+    refine WP.spec_mono (for_us6_loop_spec mem s.host hinv.none_taken6
       hg6_le d s6 hs6le s.host.v6_len.val 0#usize (by simp)) ?_
     intro b hb
     rw [hb, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, hs6eq, hg6_eq, hostOf_own6, hostOf_groups6]

@@ -42,7 +42,7 @@ theorem ip_tick_keeps
   · have hs : { s with host := host' } = s := by rw [same]
     rw [hs]
     refine ⟨[], ⟨⟨q, by simpa using hrq⟩, fun _ hx => by simp at hx, ?_⟩⟩
-    exact onTime_of_runs mem H c e4 e6 g4 g6 s s l [] q q hrq.runsInit hrq.inv hrq.host
+    exact onTime_of_runs mem H c e4 e6 g4 g6 s s l [] q q hrq.runsInit hrq.inv hrq.host.now
       (by simpa using hrq.runsInit) hrq.inv _ (fun _ hx => by simp at hx)
   · let r := Whole.whole H ipChoices
     have hclk : r.clock l now = host'.now.val := by
@@ -73,6 +73,6 @@ theorem ip_tick_keeps
       rw [latest_append, latest_singleton_some _ _ _ (Whole.io_time A.time_eq), ← hrq.now_eq, hval]
       omega
     · exact onTime_of_runs_sound mem H c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runsInit
-        (fun k r hm _ => hrq.inv.sound k r hm) hH1 hrun1 A.inv.toIpInv0 _ hat
+        (fun k r hm _ => hrq.inv.sound k r hm) hH1.now hrun1 A.inv.toIpInv0 _ hat
 
 end IpLayerDriven

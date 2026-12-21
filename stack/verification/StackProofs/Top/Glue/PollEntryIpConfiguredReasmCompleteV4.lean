@@ -174,7 +174,8 @@ theorem v4_reassembled_configured
   let r_mut := backU unit1
   obtain ⟨hwf_m, hslots_m, hcnt_m, hdm_m, hhold_m, _, hunit_m, bs_m, hbs_m, hbs_ml, _, hother_m⟩ :=
     hmut_post.write_back unit1 hrejoin.length_eq
-  obtain ⟨ou, hheld_op, hheld_post⟩ := v4_held_spec mem c e4 e6 g4 g6 s.host hinv.cfgEq hinv.cfgOk hinv.anyIpOff
+  obtain ⟨ou, hheld_op, hheld_post⟩ := v4_held_spec mem c e4 e6 g4 g6 s.host hinv.cfgEq hinv.cfgOk
+    (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a (by rw [hinv.cfgEq]; exact hinv.anyIpOff))
     s4 hs4 hs4le hs4eq hinv.groups4Len hinv.groups4Take sl.cast unit1 hrejoin.whole
   have hprefix := IpEffect.reassembled_eq mem s now atIdx hslot hmut_post.ok_eq hb1 hecn_op hrejoin.run
     (r_mut := r_mut) rfl hunit_m hheld_op
@@ -320,7 +321,7 @@ theorem v4_reassembled_configured
     | some h1 =>
       by_cases hp1 : h1.protocol = v4.ICMP
       · obtain ⟨ac, hac, _⟩ := ok_of_spec (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-          hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq])
+          hinv.groups4Len hinv.groups4Take (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a (by rw [hinv.cfgEq]; exact hinv.anyIpOff)) (by rw [hinv.cfgEq])
           h1.source h1.destination sl.cast)
         cases hac_n : ac with
         | Not =>

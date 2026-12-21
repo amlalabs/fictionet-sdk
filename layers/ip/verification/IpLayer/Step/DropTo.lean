@@ -115,7 +115,6 @@ theorem revalidate_owed6_spec
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
-    (anyOff : host.config.any_ip = false)
     (fs : List StackBoundary.Frame) (owed : Owes mem host.icmp fs)
     (countBound : host.icmp.count.val + host.icmp.count.val ≤ Usize.max) :
     ∃ (updated : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6), RevalidatedOwed6 mem host now addresses fs updated := by
@@ -132,7 +131,7 @@ theorem revalidate_owed6_spec
   let effectiveNow := core.cmp.impls.OrdU64.max now host.now
   obtain ⟨metadata, bytes, kept, hloopPost⟩ := revalidate_loop_spec mem laws
     addresses effectiveNow host.icmp.len.val host [] fs 0#usize 0#usize
-    (by simp) (by simp) initial countBound addressRead addressFits noStatic anyOff
+    (by simp) (by simp) initial countBound addressRead addressFits noStatic
   have loop := hloopPost.run; have stillOwed := hloopPost.owes
   refine ⟨{ host with icmp := { host.icmp with queue := metadata, bytes := bytes, len := kept } },
     { revalidate_eq := ?_, icmp_only := rfl, count_eq := rfl, size_eq := rfl, start_eq := rfl, owes := ?_ }⟩

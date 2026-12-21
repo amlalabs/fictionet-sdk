@@ -225,9 +225,9 @@ theorem of_configured (h : IpConfiguredInv c e4 e6 r4 r6 g4 g6 s q)
           have hnone := hL6 hne; rw [heq] at hnone; cases hnone⟩ } }
 
 /-- Every frozen `IpInv` embeds unconditionally into `IpConfiguredSendInv`. -/
-theorem of_ipInv (h : IpInv (ipMem R MB) c e4 e6 g4 g6 s q) :
+theorem of_ipInv (h : IpInv (ipMem R MB) c e4 e6 g4 g6 s q) (off : c.any_ip = false) :
     IpConfiguredSendInv c e4 e6 [] [] g4 g6 s q :=
-  of_configured (IpConfiguredInv.of_ipInv h) (fun hne => absurd rfl hne) (fun hne => absurd rfl hne)
+  of_configured (IpConfiguredInv.of_ipInv h off) (fun hne => absurd rfl hne) (fun hne => absurd rfl hne)
 
 /-- Every post-`Stack.configure` state embeds unconditionally into
 `IpConfiguredSendInv` (since `Stack.configure` clears both `last4` and `last6`). -/

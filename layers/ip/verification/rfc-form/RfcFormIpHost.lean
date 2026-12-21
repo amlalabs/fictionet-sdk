@@ -555,6 +555,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       ok = cfg.timeoutOk ms ∧
         ((cfg.timeoutOk ms = true ∧ q' = { q with timeout4 := ms }) ∨
           (cfg.timeoutOk ms = false ∧ q' = q))
+  | .setAnyIp on, q' => q' = { q with anyIp := on }
   | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter cfg.mtu6 q.linkMtu6 l }
   | .linkAddress _, q' => q' = q
   | .pathTooBig now r, q' =>
@@ -725,6 +726,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .setAcquiring4 acquiring => [.setAcquiring4 acquiring]
         | .setLoopback loopback => [.setLoopback loopback]
         | .setReassemblyTimeout ms _ => [.setReassemblyTimeout ms]
+        | .setAnyIp on => [.setAnyIp on]
         | .releaseHeld .. => [.releaseHeld]
         | .pathTooBig _ r => [.pathTooBig r]
         | _ => [])

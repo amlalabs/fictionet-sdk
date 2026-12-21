@@ -499,7 +499,7 @@ theorem ip_build_spec
       heldNone := rfl
       holdNone := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]
-      anyIpOff := hany
+      anyIp := hany.symm
       routes4Empty := hr4l_eq
       routes6Empty := hr6l_eq
       agedLe := Nat.zero_le _

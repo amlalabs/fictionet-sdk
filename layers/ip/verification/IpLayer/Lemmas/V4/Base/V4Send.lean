@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
+import IpLayer.Lemmas.Send.OwedFrame
 import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 import IpLayer.Lemmas.WireMut
 import IpLayer.Lemmas.SpecFields.Write4
@@ -221,7 +222,7 @@ theorem v4_send_spec
     have hfit_sz : 28 + data.length ≤ s.host.icmp.size.val := Nat.le_trans hle_mtu hinv.icmpSizeMtu
     obtain ⟨hop, hhop, hhop_eq⟩ := ok_of_spec
       (next_hop4_for_spec mem s.host s4 hs4 hs4le hinv.routes4Empty from_ to_ 0#u8
-        (.of_off mem (hinv.cfgEq ▸ hinv.anyIpOff) _))
+        (hinv.own_source4 _))
     rw [hcfg, hs4eq] at hhop_eq
     cases hcase : hop4For c e4 (redirOf s.host) from_ to_ 0#u8 with
     | none =>
@@ -564,7 +565,8 @@ theorem v4_send_spec
           have hdec : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
             decide_eq_false hnot6
           refine ⟨by omega, rfl,
-            fun _ => ⟨⟨dg, by rw [← ipv4Meaning_sending_eq_recv_no_opts _ hhl_f]; exact (henc4.fields).meaning, hdf4, hmf4, hfo4⟩, hv4_all⟩,
+            fun _ => ⟨⟨dg, by rw [← ipv4Meaning_sending_eq_recv_no_opts _ hhl_f]; exact (henc4.fields).meaning, hdf4, hmf4, hfo4⟩, hv4_all,
+              clean4_of_first (by unfold v4HeaderLen v4Ihl at hhl_f; omega)⟩,
             fun st hst => ?_⟩
           rw [hdec]; simp only [Bool.false_eq_true, ↓reduceIte, hkey4_f]
           have hfh := firstHop4_of_hop4For c e4 e6 g4 g6 (redirOf s.host) st hst from_ to_ 0#u8

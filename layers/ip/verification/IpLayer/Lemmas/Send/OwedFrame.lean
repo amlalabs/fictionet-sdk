@@ -26,4 +26,31 @@ theorem owed_ipv4 {f : StackBoundary.Frame}
   obtain ⟨d, meaning, df, mf, offset_zero⟩ := h
   exact ⟨d, { meaning := meaning, df := df, mf := mf, offset_zero := offset_zero }⟩
 
+/-- A read IPv4 datagram with no options starts with the octet 0x45. -/
+theorem first_octet {b : List UInt8} {sending ts : Bool} {d : Ipv4Datagram}
+    (meaning : ipv4Meaning b sending ts = some d) (version : byteAt b 0 / 16 = 4)
+    (ihl : d.header.ihl.toNat = 5) : byteAt b 0 = 69 := by
+  unfold ipv4Meaning at meaning; dsimp only at meaning
+  split at meaning
+  · split at meaning
+    · cases meaning
+      simp only [BitVec.toNat_ofNat] at ihl
+      unfold v4Ihl at ihl
+      omega
+    · cases meaning
+  · cases meaning
+
+/-- A datagram with no options has none that is wrong. -/
+theorem clean4_of_first {b : List UInt8} (first : byteAt b 0 = 69) : FictionetSpec.Ip.Host.Clean4 b := by
+  have none_ : (header4 b).drop 20 = [] := by
+    apply List.drop_eq_nil_of_le
+    unfold header4 v4Ihl
+    rw [first]
+    simp
+  unfold Clean4 optionsFault4 routeOpen4
+  rw [none_]
+  constructor
+  · simp [optionFault, FictionetSpec.Ip.frameIpv4Options, FictionetSpec.Ip.interpretAll]
+  · simp [FictionetSpec.Ip.frameIpv4Options, FictionetSpec.Ip.interpretAll]
+
 end IpLayerSend

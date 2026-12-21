@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Ip_any_ip
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase
@@ -44,14 +45,7 @@ def Stack.all_addresses_loop
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (v4 : Array Std.U32 4#usize) (v6 : Array Std.U128 4#usize)
   («at» : Std.Usize) :
-  Result ((fictionet_layer_ip.Host (IpArena R MB) (Array
-    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
-    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
-    fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
-    fictionet_layer_ip.icmp.Message 4#usize) (Array Std.U8 MB) (Array
-    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-    61#usize)) × (Array Std.U32 4#usize) × (Array Std.U128 4#usize))
+  Result ((Array Std.U32 4#usize) × (Array Std.U128 4#usize))
   := do
   if «at» < fictionet_layer_udp.memory.ADDRESSES
   then
@@ -71,7 +65,7 @@ def Stack.all_addresses_loop
       else ok v6
     let at1 ← «at» + 1#usize
     Stack.all_addresses_loop host v41 v61 at1
-  else ok (host, v4, v6)
+  else ok (v4, v6)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::all_addresses]:
@@ -83,7 +77,11 @@ def Stack.all_addresses
   := do
   let v4 := Array.repeat 4#usize 0#u32
   let v6 := Array.repeat 4#usize 0#u128
-  let (host, v41, v61) ← Stack.all_addresses_loop self.ip.host v4 v6 0#usize
-  ok { v4 := v41, v6 := v61, any_ip := host.config.any_ip }
+  let (v41, v61) ← Stack.all_addresses_loop self.ip.host v4 v6 0#usize
+  let b ←
+    fictionet_layer_ip.Ip.any_ip
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage4ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip
+  ok { v4 := v41, v6 := v61, any_ip := b }
 
 end fictionet_stack

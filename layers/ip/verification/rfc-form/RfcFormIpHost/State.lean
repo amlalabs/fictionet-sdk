@@ -374,6 +374,10 @@ structure State where
   /-- The IPv4 reassembly timeout in milliseconds for reassemblies that start
   now, as last set (`Ev.setReassemblyTimeout`). -/
   timeout4 : Nat := 0
+  /-- Whether `any_ip` is on, as last set (`Ev.setAnyIp`): the host then takes
+  as its own the addresses a static route points at one of its addresses for
+  (`AnyIpAccepts4`, `AnyIpAccepts6`; Linux: `ip route add local`). -/
+  anyIp : Bool := false
 
 /-- IPv6 uses the effective link MTU and the configured cache buckets. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
@@ -381,13 +385,13 @@ def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
     pmtuPath6 := if q.pmtu6Slots = 61 then cfg.pmtuPath6 else pmtuPath6For q.pmtu6Slots }
 
 /-- A host starts with its paths' initial state, nothing owed, no error or
-packet sent, no open reassembly, and no held reassembled unit, with room to
+packet sent, no open reassembly, no held reassembled unit, and `any_ip` off, with room to
 reassemble at least one datagram ("The IP layer MUST implement reassembly of IP
 datagrams", RFC 1122 3.3.2) and to owe at least one ICMP message (an Echo
 Reply, RFC 1122 3.2.2.6). -/
 def State.Initial (q : State) : Prop :=
   q.paths.Initial ∧ q.owed = [] ∧ q.errors6 = [] ∧ q.sent4 = [] ∧ q.sent6 = [] ∧
-    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring ∧ q.acquiring4 = false ∧
+    q.sent6Frag = [] ∧ q.reasm = [] ∧ q.held = none ∧ 1 ≤ q.slots ∧ 1 ≤ q.ring ∧ q.acquiring4 = false ∧ q.anyIp = false ∧
     q.pmtu4 = Pmtu4Cache.empty q.pmtu4.count ∧
     q.linkMtu6 = none
 
@@ -487,6 +491,8 @@ inductive FromTransport where
   | setLoopback (loopback : Bool)
   /-- The stack sets the IPv4 reassembly timeout in milliseconds. -/
   | setReassemblyTimeout (ms : Nat)
+  /-- The stack turns `any_ip` on or off. -/
+  | setAnyIp (on : Bool)
   | releaseHeld
   /-- A transport took an ICMP error as about a datagram it sent, and hands
   its path report back (RFC 5927 4.1; Linux `tcp_v4_mtu_reduced`). -/
@@ -971,6 +977,11 @@ inductive Ev where
   "There MUST be a reassembly timeout"). A refused timeout leaves the host as
   it was. -/
   | setReassemblyTimeout (ms : Nat) (ok : Bool)
+  /-- `any_ip` was turned on or off. This host has no static route
+  (`AnyIpAccepts4`, `AnyIpAccepts6` take nothing with none, on or off), so it
+  takes the same datagrams and may send from the same addresses as before, and
+  every message owed stays owed to its hop. -/
+  | setAnyIp (on : Bool)
   /-- At `now`, a transport's validated report `r` of a path (`PathReported`)
   changes that path's estimate. -/
   | pathTooBig (now : Nat) (r : PathReport)

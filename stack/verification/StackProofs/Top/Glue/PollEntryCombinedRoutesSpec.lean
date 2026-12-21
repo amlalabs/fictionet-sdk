@@ -69,10 +69,11 @@ theorem CombinedRoutesRel.of_initial
     {l₁ : List _root_.Link.Calls.Ev} {h₁ : LinkCrossed}
     {l₂ : List Whole.Ev} {original : List IpLayerTop.IpEv}
     (hLink : LinkLayerTop.TopRel c₀ link l₁ h₁)
-    (hIp : IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip l₂ original) :
+    (hIp : IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip l₂ original)
+    (off : ip.host.config.any_ip = false) :
     CombinedRoutesRel c₀ hosts ctor link ip (l₁.map .normal) h₁
       (l₂.map .normal) (original.map ipHostEvent) :=
-  ⟨LinkConfigRel.of_topRel hLink, IpConfigRel.of_ipRelHosts hIp⟩
+  ⟨LinkConfigRel.of_topRel hLink, IpConfigRel.of_ipRelHosts hIp off⟩
 
 /-- Simultaneously exposes Link's FIFO `owed_up` ring and IP's `host.icmp` `Owes` queue. -/
 theorem CombinedRoutesRel.pending_reports_agree

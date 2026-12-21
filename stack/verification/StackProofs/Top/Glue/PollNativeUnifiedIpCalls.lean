@@ -243,7 +243,7 @@ theorem ipNativeUnifiedRel_call_spec
     obtain ⟨s', es, hcall, _, hrel', hAt, hOn⟩ := ipNativeUnifiedRel_call_pathTooBig now report rel
     exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
       hrel', hAt, hOn⟩
-  | acquiring _ | loopback _ | reassemblyTimeout _ => exact False.elim adm
+  | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ => exact False.elim adm
 
 end UnifiedIpCoreOps
 

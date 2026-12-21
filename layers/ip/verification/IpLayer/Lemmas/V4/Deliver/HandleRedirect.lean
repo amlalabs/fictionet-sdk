@@ -408,7 +408,7 @@ theorem handle_redirect_spec
           bind_ok]) fun hacc => ?_
       exact hacc.2.2.2.2.2.2.2.2.2 (by rw [UScalar.bv_toNat, hsrc_nb, hself])
     have hsends : ∀ a, Host.sends_from4 mem s.host a = ok ((hostOf c e4 e6 g4 g6).local4 (natBytes 4 a.val)) := fun a =>
-      (IpLayerSendsFrom.sends_from4_held mem s.host hs4 hs4le (hinv.cfgEq ▸ hinv.anyIpOff) a).trans
+      (IpLayerSendsFrom.sends_from4_untaken mem s.host hs4 hs4le a (hinv.none_taken4 a)).trans
         (IpLayerRoutes.holds4_local mem s.host hs4 hs4le hs4eq c e6 g4 g6 a)
     cases hown : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 gw.val) with
     | true =>
@@ -429,7 +429,7 @@ theorem handle_redirect_spec
       rw [hqsrc_w, hours] at this; cases this
     | true =>
     obtain ⟨bdir, hbdir, hbdir_eq⟩ := ok_of_spec
-      (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst (.of_off mem (hinv.cfgEq ▸ hinv.anyIpOff) _))
+      (is_direct4_spec mem s.host e6 g4 g6 s4 hs4 hs4le qsrc qdst (hinv.own_source4 _))
     rw [hinv.cfgEq, hs4eq] at hbdir_eq
     have hstep_dir : v4.handle_redirect mem s.host sender msg =
         (if bdir then ok s.host
@@ -463,7 +463,7 @@ theorem handle_redirect_spec
     | false =>
       obtain ⟨ohop, hohop, hohop_eq⟩ := ok_of_spec
         (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.routes4Empty qsrc qdst qtos s.host.now
-          (.of_off mem (hinv.cfgEq ▸ hinv.anyIpOff) _))
+          (hinv.own_source4 _))
       rw [hinv.cfgEq, hs4eq] at hohop_eq
       cases ohop with
       | none =>

@@ -183,22 +183,22 @@ theorem stack_copied_udp_address_validity {st st' : Stack R MB}
     · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hFirst
       exact ⟨hv4Parts.1, hv4Parts.2, fun hne => (hne rfl).elim⟩
   unfold Stack.all_addresses at hAll
-  obtain ⟨⟨hHost, av4, av6⟩, hLoop, hAll⟩ := Library.bind_ok_inv hAll
+  obtain ⟨⟨av4, av6⟩, hLoop, hAll⟩ := Library.bind_ok_inv hAll
+  obtain ⟨_, setting, hAll⟩ := Library.bind_ok_inv hAll
+  cases Library.ok_inj setting
   cases Library.ok_inj hAll
   have hLoopSpec : ∀ v4Cur v6Cur at_ res,
       Stack.all_addresses_loop st.ip.host v4Cur v6Cur at_ = ok res →
       (∀ x ∈ v4Cur.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) →
       (∀ x ∈ v6Cur.val, group6 x = ok false) →
-      res.1 = st.ip.host ∧
-      (∀ x ∈ res.2.1.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) ∧
-      (∀ x ∈ res.2.2.val, group6 x = ok false) := by
+      (∀ x ∈ res.1.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) ∧
+      (∀ x ∈ res.2.val, group6 x = ok false) := by
     apply Stack.all_addresses_loop.fixpoint_induct st.ip.host
       (motive := fun loop => ∀ v4Cur v6Cur at_ res, loop v4Cur v6Cur at_ = ok res →
         (∀ x ∈ v4Cur.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) →
         (∀ x ∈ v6Cur.val, group6 x = ok false) →
-        res.1 = st.ip.host ∧
-        (∀ x ∈ res.2.1.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) ∧
-        (∀ x ∈ res.2.2.val, group6 x = ok false))
+        (∀ x ∈ res.1.val, group4 x = ok false ∧ (st.ip.host.v4_len.val = 0 → x = 0#u32)) ∧
+        (∀ x ∈ res.2.val, group6 x = ok false))
     · exact Loop.answers_admissible3 _
     · intro loop ih v4Cur v6Cur at_ res hstep hv4In hv6In
       dsimp only at hstep
@@ -253,9 +253,9 @@ theorem stack_copied_udp_address_validity {st st' : Stack R MB}
             · exact hv6In x hxOld
           · cases Library.ok_inj hv6Next; exact hv6In
         exact ih v4Next v6Next at1 res hstep hv4Out hv6Out
-      · cases Library.ok_inj hstep; exact ⟨rfl, hv4In, hv6In⟩
-  obtain ⟨hHostEq, hv4All, hv6All⟩ := hLoopSpec
-    (Array.repeat 4#usize 0#u32) (Array.repeat 4#usize 0#u128) 0#usize (hHost, av4, av6) hLoop
+      · cases Library.ok_inj hstep; exact ⟨hv4In, hv6In⟩
+  obtain ⟨hv4All, hv6All⟩ := hLoopSpec
+    (Array.repeat 4#usize 0#u32) (Array.repeat 4#usize 0#u128) 0#usize (av4, av6) hLoop
     (fun x hx => by
       have hx0 : x = 0#u32 := by simpa using hx
       subst hx0; exact ⟨group4_zero_ok, fun _ => rfl⟩)
@@ -269,9 +269,7 @@ theorem stack_copied_udp_address_validity {st st' : Stack R MB}
     refine ⟨(hv4All x hx').1, fun hv40 => (hv4All x hx').2 ?_⟩
     by_contra hne0; exact (hv4Spec.2.1 (by omega)).1 hv40
   · exact hv6All x (by simpa [addressListsOf, Std.Array.val_to_slice] using hx)
-  · show hHost.config.any_ip = st.ip.host.config.any_ip
-    dsimp only at hHostEq
-    rw [hHostEq]
+  · rfl
 
 /-- `Stack.copied` gives `StackUdpSourcesValid`, with `any_ip` on or off, when
 all populated IPv4/IPv6 host slots (below 4) carry non-group addresses (with

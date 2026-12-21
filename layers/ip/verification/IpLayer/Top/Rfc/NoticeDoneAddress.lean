@@ -131,7 +131,7 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     refine ⟨s', { arrive := harrive s s' h6 hlower, at_ := ?_, onTime := ?_, rel := ?_ },
       lower_progress_shape mem hlower⟩
     · exact fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
-    · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrunI hinv hrq.host hrun' hinv' _
+    · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q hrunI hinv hrq.host.now hrun' hinv' _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')
     · exact
         { aged := by rw [hnow']; exact hrq.aged
@@ -162,10 +162,10 @@ theorem address_done_of_scan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
     obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv.memLaws
       { s with host := { s.host with six := six1 } } (callNow now)
       (by show six1.len.val ≤ 8; rw [hlen]; exact hinv.sixLen) hfit
-      s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
+      s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
     have h6 : Ip.address6 mem s (callNow now) r_ = ok s2 := by
       rw [hrun]; exact post.run
-    obtain ⟨s', done, shape⟩ := reconfigured_done mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl
+    obtain ⟨s', done, shape⟩ := reconfigured_done mem H c₀ e4 g4 g6 hH hc hrq s q hinv rfl rfl rfl rfl
       six1 haddr hlen _ hconf (by rw [report_gateway, hgw]; exact hinv.six.gateway)
       (by rw [report_router, hrt]; exact hinv.six.router)
       (.linkAddress (RfcFormIpReading.ipAddressReportOf r_)) (fun q'' hr => Or.inr ⟨hne, hr⟩) rfl

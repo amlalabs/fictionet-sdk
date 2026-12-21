@@ -59,12 +59,12 @@ private theorem all_addresses_loop_returns (stack : Stack R MB) (v4 : Array U32 
   · exact ⟨_, rfl⟩
 
 theorem all_addresses_returns (s : Stack R MB) : ∃ a, Stack.all_addresses s = ok a := by
-  obtain ⟨⟨_, _, _⟩, run⟩ := all_addresses_loop_returns s (Array.repeat 4#usize 0#u32)
+  obtain ⟨⟨_, _⟩, run⟩ := all_addresses_loop_returns s (Array.repeat 4#usize 0#u32)
     (Array.repeat 4#usize 0#u128) 0#usize
-  unfold Stack.all_addresses
+  unfold Stack.all_addresses fictionet_layer_ip.Ip.any_ip
   dsimp only
   rw [run, Std.bind_ok]
-  exact ⟨_, rfl⟩
+  exact ⟨_, bind_ok _ _⟩
 
 theorem stack_copied_returns (s : Stack R MB) : ∃ s', Stack.copied s = ok s' := by
   obtain ⟨sources, first⟩ := first_addresses_returns { s with generation := s.ip.host.six.changes }

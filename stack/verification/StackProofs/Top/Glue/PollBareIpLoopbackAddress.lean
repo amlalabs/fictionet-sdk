@@ -382,7 +382,7 @@ private theorem copy_tail {R MB : Usize} (h : StackHost R MB)
     (v4One : h.v4_len = 1#usize) (v6Empty : h.v6_len = 0#usize)
     (v4 : Array U32 4#usize) (v6 : Array U128 4#usize)
     (idx : Usize) (remaining : Nat) (start : 1 ≤ idx.val) (distance : idx.val + remaining = 4) :
-    Stack.all_addresses_loop h v4 v6 idx = ok (h, v4, v6) := by
+    Stack.all_addresses_loop h v4 v6 idx = ok (v4, v6) := by
   have total : fictionet_layer_udp.memory.ADDRESSES = 4#usize := by
     unfold fictionet_layer_udp.memory.ADDRESSES
     rfl
@@ -429,7 +429,7 @@ theorem bare_ip_loopback_copy_address {R MB : Usize} (s : Stack R MB)
     rfl
   have rest := copy_tail s.ip.host v4One v6Empty v4 zeros6 1#usize 3 (by decide) rfl
   have collected : Stack.all_addresses_loop s.ip.host zeros4 zeros6 0#usize =
-      ok (s.ip.host, v4, zeros6) := by
+      ok (v4, zeros6) := by
     rw [Stack.all_addresses_loop]
     have inside : (0#usize : Usize) < fictionet_layer_udp.memory.ADDRESSES := by
       rw [fictionet_layer_udp.memory.ADDRESSES]
@@ -448,8 +448,8 @@ theorem bare_ip_loopback_copy_address {R MB : Usize} (s : Stack R MB)
     sources := (bareIpLoopbackCidr.address, 0#u128) }
   have all : Stack.all_addresses seeded =
       ok ⟨v4, zeros6, s.ip.host.config.any_ip⟩ := by
-    unfold Stack.all_addresses
-    exact thenOk collected rfl
+    unfold Stack.all_addresses fictionet_layer_ip.Ip.any_ip
+    exact thenOk collected (by simp [seeded])
   obtain ⟨next, run, sources, addresses, ip, link, turn, now, sizes, six, generation⟩ :=
     stack_copied_of_address_reads s _ _ first all
   refine ⟨next, run, sources, ?_, ?_, ?_, ip, link, turn, now, sizes, six, generation⟩

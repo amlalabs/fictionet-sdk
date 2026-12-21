@@ -265,7 +265,7 @@ private theorem whole_step_routes_subset {cfg : HostConfig} {ch : Whole.Choices}
   | send6Unsent _ _ _ _ _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | send6Refused _ _ => rw [hstep.2]; exact fun _ hm => Or.inl hm
   | errorBack _ _ => rw [hstep]; exact fun _ hm => Or.inl hm
-  | setLoopback _ => rw [hstep]; exact fun _ hm => Or.inl hm
+  | setLoopback _ | setAnyIp _ => rw [hstep]; exact fun _ hm => Or.inl hm
   | setReassemblyTimeout _ _ =>
     obtain ⟨_, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ := hstep <;> exact fun _ hm => Or.inl hm
   | out _ _ => rw [hclean]; exact fun _ hm => Or.inl hm

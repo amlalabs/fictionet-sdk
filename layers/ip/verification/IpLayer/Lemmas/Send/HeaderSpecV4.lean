@@ -715,7 +715,7 @@ theorem header_spec_v4
       have hnh4at : Host.next_hop4_for_at mem s.host src32 dst32 rq.tos s.host.now =
           ok (hop4For c e4 (redirOf s.host) src32 dst32 rq.tos) := by
         obtain ⟨r, hr, hrv⟩ := ok_of_spec (next_hop4_for_at_spec mem s.host s4 hs4 hs4le hinv.routes4Empty
-          src32 dst32 rq.tos s.host.now (.of_off mem (hcfg ▸ hinv.anyIpOff) _))
+          src32 dst32 rq.tos s.host.now (hinv.own_source4 _))
         rw [hcfg, hs4eq] at hrv; rw [hr, hrv]
       by_cases hs0 : src32.val / 2 ^ 24 = 0
       · have heq0 : s24 = 0#u32 := UScalar.eq_of_val_eq (by rw [hs24v, hs0]; rfl)
@@ -786,7 +786,7 @@ theorem header_spec_v4
           have hhf : Host.header_for mem s.host rq = ok (.Never .Arguments) :=
             (IpEffect.header_for_effect mem _ _ _).mpr
               (.unowned hdst_eq hsrc_eq httl4ne hs24 hne0 (by rw [hholds4, hheld_f])
-                (IpLayerAnyIpOff.any_ip_ours4_off mem s.host src32 (by rw [hcfg]; exact hinv.anyIpOff)))
+                (hinv.none_taken4 src32))
           refine ⟨.Never .Arguments, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
           intro f hf; injection hf with hf; subst hf
           exact mkNever4Arg (fun _ _ ⟨dg, hb⟩ => by

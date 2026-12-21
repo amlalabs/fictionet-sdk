@@ -29,6 +29,9 @@ def ipTotalApi (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     | .loopback on => do
       let next ← Ip.set_loopback mem state on
       ok (.inr (), next)
+    | .anyIp on => do
+      let next ← Ip.set_any_ip mem state now on
+      ok (.inr (), next)
     | .reassemblyTimeout ms => do
       let (accepted, next) ← Ip.set_reassembly_timeout_ms mem state ms
       if accepted then ok (.inr (), next) else ok (.inl .refused, next)
@@ -43,7 +46,7 @@ theorem ipTotalApi_call_transport
   cases request with
   | maxSizes q => simp [ipTotalApi, ipTransportApi]
   | pathTooBig report => simp [ipTotalApi, ipTransportApi]
-  | acquiring _ | loopback _ | reassemblyTimeout _ => exact (show False from admitted).elim
+  | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ => exact (show False from admitted).elim
 
 abbrev IpEvWithCompletion :=
   Ev (fictionet_interface_packets.ToIp (Slice U8)) IpLayerUp
@@ -136,6 +139,6 @@ theorem ipRelWithCompletion_set_acquiring4
     exact atTime
   · rw [clockEq]
     exact IpLayerSend.onTime_of_runs mem hosts c e4 e6 g4 g6 ip written log _ oldState newState
-      prior.runsInit prior.inv readback.host readback.runsInit readback.inv _ atTime
+      prior.runsInit prior.inv readback.host.now readback.runsInit readback.inv _ atTime
 
 end IpLayerTop

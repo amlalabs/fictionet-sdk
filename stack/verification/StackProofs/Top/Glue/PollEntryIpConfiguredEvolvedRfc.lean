@@ -100,6 +100,7 @@ theorem IpEvolvedRel.of_ipRelHosts
     (hto : H.timeout4₀ = c₀.reassembly_timeout_ms.val)
     (hlbc : s.host.config.loopback = c₀.loopback)
     (htoc : s.host.config.reassembly_timeout_ms = c₀.reassembly_timeout_ms)
+    (setting : s.host.config.any_ip = c₀.any_ip)
     (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) H c₀ e4₀ g4 g6 ctor s l h)
     (quiet : ∀ e ∈ l, ¬ e.SetsHost) :
     IpEvolvedRel c₀ e4₀ g4 g6 H.six₀ ctor s (l.map .normal) h := by
@@ -108,7 +109,8 @@ theorem IpEvolvedRel.of_ipRelHosts
     have lb : c.loopback = c₀.loopback := by rw [← hAt.inv.cfgEq]; exact hlbc
     have tm : c.reassembly_timeout_ms = c₀.reassembly_timeout_ms := by
       rw [← hAt.inv.cfgEq]; exact htoc
-    unfold GatewayOf at hgw; rw [lb, tm] at hgw; exact hgw
+    have anyIp : c.any_ip = c₀.any_ip := by rw [← hAt.inv.cfgEq]; exact setting
+    unfold GatewayOf at hgw; rw [lb, tm, anyIp] at hgw; exact hgw
   refine ⟨c, e4₀, e6, [], [], ⟨c₀.any_ip, g4, g6, c₀.reassembly_timeout_ms, c₀.gateway4, e4₀, [], [], q⟩, {
     cfgBase := base, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl
     runs := ipEvolved_runs_of_normal hH hlb hto hAt.runs quiet

@@ -55,7 +55,7 @@ theorem notice_failure_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   refine
     { arrive := ?_
       at_ := fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
-      onTime := onTime_of_runs mem H c e4 e6 g4 g6 s s l _ q q hrun hinv hrun'CH hrun' hinv _
+      onTime := onTime_of_runs mem H c e4 e6 g4 g6 s s l _ q q hrun hinv hrun'CH.now hrun' hinv _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')
       rel :=
         { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hrq.v6_entries, aged := hrq.aged,
@@ -125,7 +125,7 @@ theorem notice_unreachable_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
       ok (fictionet_core.layer.Arrival.Done, s2)) = _
     rw [hunr, bind_tc_ok, hlower, bind_tc_ok]
   · exact fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
-  · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q _ hrun hinv hrun'CH hrun' hinv' _
+  · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q _ hrun hinv hrun'CH.now hrun' hinv' _
       (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')
   · refine
       { runs := hrun'C
@@ -234,10 +234,10 @@ theorem notice_parameters_same_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
     show (if p_.router = 0#u128 then none else some (natBytes 16 p_.router.val)) = routerOf host2.six.router
     rw [hsix, ← hsame]; rfl
   have hstepH : Whole.HostStep H ipChoices q (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_)) q' :=
-    Or.inl ⟨hrouter, by rw [hrq.host]; exact hstep⟩
+    Or.inl ⟨hrouter, by rw [hrq.host.now]; exact hstep⟩
   have hrun'C := Machines.Rfc.Runs.snoc hrq.runs hstepH
-  have hrun'CH : H.now q' = hostOf c e4 e6 g4 g6 := by
-    rw [Whole.step_now hstep (by not_sets_host)]; exact hrq.host
+  have hrun'CH : HostIs H q' (hostOf c e4 e6 g4 g6) := by
+    exact hrq.host.step hstep (by not_sets_host)
   have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
   have hqr : q'.reasm = q.reasm := (IpLayerRuns.step_frame hstep (fun h => h)).1
   have hagedP' : q'.aged = s'.host.now.val := by
@@ -257,7 +257,7 @@ theorem notice_parameters_same_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         ok (fictionet_core.layer.Arrival.Done, s2)) = _
       rw [hlp.run, bind_tc_ok, hr6, bind_tc_ok, hlower, bind_tc_ok]
     · exact fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'
-    · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun'CH hrun' hinv' _
+    · exact onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun'CH.now hrun' hinv' _
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')
     · refine
         { runs := hrun'C

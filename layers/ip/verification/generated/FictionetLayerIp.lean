@@ -186,6 +186,8 @@ public import FictionetLayerIp.Groups.Ip_reassembly_timeout_ms
 public import FictionetLayerIp.Groups.Ip_set_reassembly_timeout_ms
 public import FictionetLayerIp.Groups.Ip_loopback
 public import FictionetLayerIp.Groups.Ip_set_loopback
+public import FictionetLayerIp.Groups.Ip_any_ip
+public import FictionetLayerIp.Groups.Ip_set_any_ip
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4

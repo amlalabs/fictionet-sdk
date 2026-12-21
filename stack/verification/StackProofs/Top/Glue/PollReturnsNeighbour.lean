@@ -46,9 +46,11 @@ private theorem PublicCall.interface_step (call : PublicCall p before after) :
     exact .untouched (by rw [(set_routes_frame ran).1]; exact .refl _)
   | setAnyIp _ _ ran =>
     refine ⟨_, ?_, rfl⟩
-    unfold Stack.set_any_ip at ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+    unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
+    obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
+    obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
+    obtain rfl := Library.ok_inj passes
     exact .untouched (by dsimp only [EgressState.withStack]; rw [(copied_preserves_layers ran).1]; exact .refl _)
   | joinGroup4 _ _ _ ran =>
     refine ⟨_, ?_, rfl⟩

@@ -81,7 +81,7 @@ private theorem apply6_or_keep_now (ip : StackIp R MB) {c : Config} {e4 : List C
         mtu := by show six'.len.val ≠ 0 → _; rw [hlen]; exact hinv.sixFit.mtu }
     obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec _ hinv.memLaws
       { ip with host := { ip.host with six := six' } } now (by show six'.len.val ≤ 8; rw [hlen]; exact hinv.sixLen)
-      fit s6 hs6 hinv.routes6Empty hinv.any_off q.owed hinv.owed hinv.icmpCountHalf
+      fit s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
     exact ⟨s2, post.run, by rw [post.shape]⟩
 
 /-- IP takes every queued link notice and keeps its clock. -/
@@ -138,7 +138,7 @@ theorem deliver_notice_now (ip : StackIp R MB) (now : U64) (item : fictionet_lay
         obtain ⟨s2, post2⟩ := IpLayerSix.apply6_spec _ hinv1.memLaws
           { ip with host := { host with six := { host.six with router := p.router } } } (Machines.callNow now)
           hinv1.sixLen ⟨hinv1.sixFit.valid, hinv1.sixFit.limit, hinv1.sixFit.arena, hinv1.sixFit.mtu⟩
-          s6 hs6 hinv1.routes6Empty hinv1.any_off q'.owed hinv1.owed hinv1.icmpCountHalf
+          s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed hinv1.icmpCountHalf
         refine ⟨s2, ?_, by rw [post2.shape]⟩
         unfold Ip.router6
         have hb : (host.six.router != p.router) = true := by simpa using hsame

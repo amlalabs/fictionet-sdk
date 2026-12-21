@@ -61,7 +61,9 @@ private theorem ip_meets_rfc_with_acquisition_aux
       exact unsent now hd prep reason after live.1 ran rejects
 
 /-- Every successful native IP build supplies an initial state of the ordinary
-form whose total API includes the actual unit return of acquisition. -/
+form whose total API includes the actual unit return of the setter calls. The
+layer built has no static route and its calls add none, so the theorem covers
+hosts without static routes; there `any_ip` takes in no address. -/
 theorem ip_meets_rfc_with_acquisition
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -108,6 +110,9 @@ theorem ip_meets_rfc_with_acquisition
               ok (.inr (), next)
             | .loopback on => do
               let next ← Ip.set_loopback mem state on
+              ok (.inr (), next)
+            | .anyIp on => do
+              let next ← Ip.set_any_ip mem state now on
               ok (.inr (), next)
             | .reassemblyTimeout ms => do
               let (accepted, next) ← Ip.set_reassembly_timeout_ms mem state ms

@@ -18,7 +18,7 @@ open scoped Classical
 private theorem addressed4_loop_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (g4 : List U32)
-    (hany : host.config.any_ip = false)
+    (none4 : ∀ a, v4.Host.any_ip_ours4 mem host a = ok false)
     (hg4le : host.groups4_len.val ≤ 8)
     (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
     (s d : U32) (link : fictionet_interface_packets.LinkCast)
@@ -100,9 +100,9 @@ private theorem addressed4_loop_spec
         · have hb4t : b4 = true := hb4_iff.mpr hmem
           simp [hb4t, final4F, hd14, hmem, WP.spec_ok]
         · have hb4f : b4 = false := Bool.eq_false_iff.mpr (mt hb4_iff.mp hmem)
-          simp [hb4f, hany, final4F, hd14, hmem, WP.spec_ok]
+          cases link <;> simp [hb4f, none4 d, final4F, hd14, hmem, WP.spec_ok]
       · have hnd14 : d.val / 268435456 ≠ 14 := fun h => h14 (UScalar.eq_of_val_eq (by rw [hi15v, h]; rfl))
-        simp [h14, hany, final4F, hnd14, WP.spec_ok]
+        cases link <;> simp [h14, none4 d, final4F, hnd14, WP.spec_ok]
   have hhost_eta : Host.mk host.config host.v4 host.v4_len host.v6 host.v6_len host.last4 host.last6
       host.limit host.limit4 host.icmp host.payload_max host.routes4_len
       host.routes6_len host.now host.last4_until host.last6_until host.routes4 host.routes6
@@ -212,7 +212,7 @@ theorem addressed4_spec
     (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
     (hg4le : host.groups4_len.val ≤ 8) (hg4eq : host.groups4.val.take host.groups4_len.val = g4)
-    (hany : host.config.any_ip = false) (hloop : host.config.loopback = c.loopback)
+    (none4 : ∀ a, v4.Host.any_ip_ours4 mem host a = ok false) (hloop : host.config.loopback = c.loopback)
     (s d : U32) (link : fictionet_interface_packets.LinkCast) :
     v4.Host.addressed4 mem host s d link ⦃ r =>
       r =
@@ -269,7 +269,7 @@ theorem addressed4_spec
             else final4F g4 d (e4.foldl (fun acc e => classify4F acc e d) c0) link ⦄ := by
       intro c0
       rw [hs4, bind_ok]
-      apply WP.spec_mono (addressed4_loop_spec mem host g4 hany hg4le hg4eq s d link s4 hs4le host.v4_len.val 0#usize c0 (by simp))
+      apply WP.spec_mono (addressed4_loop_spec mem host g4 none4 hg4le hg4eq s d link s4 hs4le host.v4_len.val 0#usize c0 (by simp))
       intro r hr
       rw [hr]
       have hdrop0 : (s4.val.take host.v4_len.val).drop (0#usize : Usize).val = e4 := by

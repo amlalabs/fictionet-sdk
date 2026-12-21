@@ -154,7 +154,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case ident4Deadline => exact hinv.ident4Deadline
     case sent4Ids => exact hinv.sent4Ids
     case heldNone => exact hinv.heldNone
-    case anyIpOff => exact hinv.anyIpOff
+    case anyIp => exact hinv.anyIp
     case routes4Empty => exact hinv.routes4Empty
     case routes6Empty => exact hinv.routes6Empty
     case expiry6Min => exact hinv.expiry6Min

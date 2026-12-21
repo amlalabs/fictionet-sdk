@@ -39,6 +39,7 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) (hinv1 : IpInv mem c e4 e6 g4 g6 s1 q1)
     (hnow1 : s1.host.now = s.host.now) (haged1 : q1.aged = q.aged) (hreasm1 : q1.reasm = q.reasm)
+    (howed1 : q1.owed = q.owed)
     (six1 : Configured6) (haddr : six1.addresses = s1.host.six.addresses) (hlen : six1.len = s1.host.six.len)
     (v : Whole.Six) (hconf : v.configured = IpLayerSend.configuredOf six1)
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
@@ -76,12 +77,14 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     unfold GatewayOf at hc ⊢
     conv_lhs => rw [hc]
   have hH3 := hostsOf_now hH hgw hinv3.six hinv3.loopback hinv3.timeout4
+  have hkept := IpLayerDropTo.revalidated6_filterMap { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
+    (IpLayerSix.assignedFrom six1 0) g4 g6 _ _
+    (IpLayerReconfig.pathsInv_strip6 (c := c) (c' := { c with gateway6 := IpLayerSix.gatewayOf six1 })
+      rfl rfl hinv1.paths) q1.owed
   have hstep := step _ ⟨_, by
     rw [show H.now { q1 with six := { v with held := v.assigned } } = _ from hH3]
-    exact IpLayerDropTo.revalidated6_filterMap { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-      (IpLayerSix.assignedFrom six1 0) g4 g6 _ _
-      (IpLayerReconfig.pathsInv_strip6 (c := c) (c' := { c with gateway6 := IpLayerSix.gatewayOf six1 })
-        rfl rfl hinv1.paths) q1.owed, rfl⟩
+    exact hkept, rfl⟩
+  have hheld := IpLayerOwedKept.revalidated_held hinv1 (by rw [howed1]; exact hrq.host.owed) hkept
   have hrun3C := Machines.Rfc.Runs.snoc hrq.runs hstep
   have hrun3 := runs_start_imp (fun _ h => h.1) hrun3C
   refine ⟨s3, { arrive := run s3 hlower, at_ := ?_, onTime := ?_, rel := ?_ }, lower_progress_shape mem hlower⟩
@@ -93,7 +96,7 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
           show q1.aged = s3.host.now.val
           rw [haged1, hnow3]; exact hrq.aged
         runs := hrun3C
-        host := hH3
+        host := ⟨hH3, hheld⟩
         inv := hinv3
         v6_entries := by
           show ReasmV6Entries _ q1.reasm

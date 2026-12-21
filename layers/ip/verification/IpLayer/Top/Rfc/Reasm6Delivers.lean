@@ -29,7 +29,9 @@ theorem ip_recoverable_empty (H : Whole.Hosts) (ch : Whole.Choices) :
 
 /-- **IP layer top theorem**: for every lawful storage instance and every
 configuration accepted by `Ip.build`, the translated IP layer (`fictionet_layer_ip.Ip`)
-meets `rfc/ip` (`Whole.whole`) in the Form 2 call form (`Machines.Calls.MeetsRfc`). -/
+meets `rfc/ip` (`Whole.whole`) in the Form 2 call form (`Machines.Calls.MeetsRfc`).
+The layer built has no static route and its calls add none, so the theorem covers
+hosts without static routes. -/
 theorem ip_meets_rfc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -303,7 +305,7 @@ theorem reasm4_delivers_rfc
     unfold slotDataBytes slotBase slotBytesNat; rw [hceil]
   have hres := IpLayerV4.reasm4_delivers_internal mem config addrs4.val addrs6.val g4' g6'
     s now atIdx s4 ss bs fs first last hdr
-    (by rw [hhost]; exact hinv0.cfgEq) hinv0.cfgOk hinv0.anyIpOff
+    (by rw [hhost]; exact hinv0.cfgEq) hinv0.cfgOk (by rw [hhost]; exact hinv0.none_taken4)
     (by rw [hhost]; exact hs4) (by rw [hhost]; exact hs4le) (by rw [hhost]; exact hs4eq)
     (by rw [hhost]; exact hinv0.groups4Len) (by rw [hhost]; exact hinv0.groups4Take)
     hSl hRe hdm65 hdm_mod hhold_none hat hss hbs hcnt_le hblen hvl hv4 htot_ne htot_le

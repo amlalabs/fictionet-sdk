@@ -224,9 +224,10 @@ theorem ipControlRel_of_hosts {R MB : Usize} {hosts : Whole.Hosts}
     {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {ip : StackDriven.IpState R MB}
     {log : List Whole.Ev} {original : List IpEv}
-    (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) hosts c₀ e4 g4 g6 ct ip log original) :
+    (rel : IpRelHosts (StackEffect.Tx.ipMem R MB) hosts c₀ e4 g4 g6 ct ip log original)
+    (off : ip.host.config.any_ip = false) :
     IpControlRel R MB hosts c₀ e4 g4 g6 ct ip log (original.map ipHostEvent) :=
-  IpControlAt.of_hosts rel
+  IpControlAt.of_hosts rel off
 
 theorem ipControlRel_kept {R MB : Usize} {hosts : Whole.Hosts}
     {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -282,7 +283,7 @@ theorem ipControlRel_acquireStep (R MB : Usize) (hosts : Whole.Hosts)
       change List.Forall₂ _ _ ((Whole.whole hosts ipChoices).madeDown log ++ [])
       rw [List.append_nil]
       exact live.kept.down
-  refine ⟨ip', post.set_eq, c, e6, q', cfgRel, runs, host, post.inv, ?_, kept, ?_, ?_⟩
+  refine ⟨ip', post.set_eq, c, e6, q', cfgRel, runs, host, post.inv, ?_, kept, ?_, ?_, live.anyIpOff⟩
   · rw [next]
     exact live.entries
   · rw [same, live.clock, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none _ _ rfl,

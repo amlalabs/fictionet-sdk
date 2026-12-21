@@ -25,12 +25,13 @@ structure IpControlAt (hosts : Whole.Hosts) (cfg : Config)
     (log : List Whole.Ev) (calls : List IpControlEv) (q : Whole.State) : Prop where
   runs : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start hosts q₀ ∧ ctor q₀)
     (Whole.HostStep hosts ipChoices) log q
-  host : hosts.now q = hostOf cfg v4 v6 g4 g6
+  host : IpLayerTop.HostIs hosts q (hostOf cfg v4 v6 g4 g6)
   inv : IpInv (StackEffect.stackMem R MB) cfg v4 v6 g4 g6 ip q
   entries : ReasmV6Inv (hostOf cfg v4 v6 g4 g6) q.reasm
   kept : Kept (Whole.whole hosts ipChoices) ipControlReading log calls
   clock : ip.host.now.val = (Whole.whole hosts ipChoices).latest log
   aged : q.aged = ip.host.now.val
+  anyIpOff : cfg.any_ip = false
 
 namespace IpControlAt
 
@@ -47,12 +48,14 @@ local notation "arriveFn" =>
   Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
 
 theorem of_hosts {base : Config} {original : List IpLayerTop.IpEv}
-    (rel : IpRelHosts ipMem hosts base v4 g4 g6 ctor ip log original) :
+    (rel : IpRelHosts ipMem hosts base v4 g4 g6 ctor ip log original)
+    (off : ip.host.config.any_ip = false) :
     ∃ cfg v6 q, GatewayOf base cfg ∧
       IpControlAt hosts cfg v4 v6 g4 g6 ctor ip log (original.map ipHostEvent) q := by
   obtain ⟨c, e, gateway, state, old⟩ := rel
   exact ⟨c, e, state, gateway, old.runs, old.host, old.inv, old.v6_entries,
-    ip_control_of_kept old.kept, old.now_eq, old.aged⟩
+    ip_control_of_kept old.kept, old.now_eq, old.aged,
+    old.inv.cfgEq ▸ off⟩
 
 theorem runs_init (live : AtIp ip log calls q) : IpLayerRuns.Runs hosts ipChoices log q :=
   runs_start_imp (fun _ h => h.1) live.runs
@@ -74,7 +77,7 @@ theorem set {s after : Stack R MB} {active : Bool}
       rw [← Library.ok_inj h]
   obtain ⟨runs, host⟩ := runs_snoc_nr live.runs live.host post.step (by simp [Whole.Ev.Reconfig]) (by simp [Whole.Ev.SetsHost])
   rw [← next]
-  refine ⟨runs, host, post.inv, ?_, kept, ?_, ?_⟩
+  refine ⟨runs, host, post.inv, ?_, kept, ?_, ?_, live.anyIpOff⟩
   · rw [next]
     exact live.entries
   · rw [same, live.clock, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none _ _ rfl, Nat.max_zero]

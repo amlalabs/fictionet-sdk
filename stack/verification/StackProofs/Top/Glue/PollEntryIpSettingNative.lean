@@ -47,11 +47,13 @@ theorem stack_set_any_ip_kept {before out : Stack R MB} {on : Bool} {floor : Nat
   obtain ⟨host6, run6, frame6, count6, size6, _, _, _⟩ :=
     reads4.recheck_run bounds.memLaws before.last_now .V6 _ owes4
       (by rw [count4]; exact bounds.icmpCountHalf)
-  unfold Stack.set_any_ip at run
-  obtain ⟨_, ran4, run⟩ := Library.bind_ok_inv run
+  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at run
+  obtain ⟨_, passes, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, ran4, passes⟩ := Library.bind_ok_inv passes
   obtain rfl := Library.ok_inj (run4.symm.trans ran4)
-  obtain ⟨_, ran6, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, ran6, passes⟩ := Library.bind_ok_inv passes
   obtain rfl := Library.ok_inj (run6.symm.trans ran6)
+  obtain rfl := Library.ok_inj passes
   have kept : out.ip = { before.ip with host := host6 } ∧ out.last_now = before.last_now := by
     unfold Stack.copied at run
     iterate 7 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

@@ -639,7 +639,7 @@ theorem wholeStep_lift_six
   | send4 _ _ _ _ _ _ => obtain ⟨a, paths, b, c, d, e, rfl⟩ := hStep; exact ⟨a, paths, b, c, d, e, rfl⟩
   | send4Refused _ _ _ _ | age _ _ _ => obtain ⟨a, b, rfl⟩ := hStep; exact ⟨a, b, rfl⟩
   | send6 _ _ _ _ => obtain ⟨a, b, c, d, e, paths, sf, f, rfl⟩ := hStep; exact ⟨a, b, c, d, e, paths, sf, f, rfl⟩
-  | errorBack _ _ | linkUnreachable _ | setAcquiring4 _ | setLoopback _ | linkMtu _ | linkAddress _ => subst hStep; rfl
+  | errorBack _ _ | linkUnreachable _ | setAcquiring4 _ | setLoopback _ | setAnyIp _ | linkMtu _ | linkAddress _ => subst hStep; rfl
   | setReassemblyTimeout _ _ =>
     obtain ⟨hok, ⟨h1, rfl⟩ | ⟨h1, rfl⟩⟩ := hStep
     · exact ⟨hok, Or.inl ⟨h1, rfl⟩⟩

@@ -1,11 +1,12 @@
 import IpLayer.Top.Rfc.Hosts
+import IpLayer.Step.AnyIp
 import IpLayer.Step.Setters
 
 /-! # The setter calls on the IP relation
 
-A call that sets the loopback setting or the IPv4 reassembly time-out appends one command to the
-layer history and one event to the IP host log, and the host the log runs under changes with it
-(`Ev.SetsHost`). A refused time-out also answers `refused` (`Up.timeoutRefused`). The relation
+A call that sets the loopback setting, `any_ip` or the IPv4 reassembly time-out appends one command to the
+layer history and one event to the IP host log, and the host the log runs under changes with a new
+loopback setting or time-out (`Ev.SetsHost`). A refused time-out also answers `refused` (`Up.timeoutRefused`). The relation
 holds after any number of such calls: the configuration it is held for is the one the calls leave,
 which `GatewayOf` allows. -/
 
@@ -35,9 +36,11 @@ theorem IpRelPre.snoc_sets_host
     (st : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') (hr : ¬ e.Reconfig)
     (inv' : IpInv mem c' e4 e6 g4 g6 s' q') :
     Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) (l ++ [e]) q' ∧
-      H.now q' = hostOf c' e4 e6 g4 g6 :=
-  ⟨.snoc r.runs ((Whole.hostStep_iff hr).2 (by rw [r.host]; exact st)),
-    hostsOf_now hH hc' inv'.six inv'.loopback inv'.timeout4⟩
+      HostIs H q' (hostOf c' e4 e6 g4 g6) :=
+  ⟨.snoc r.runs ((Whole.hostStep_iff hr).2 (by rw [r.host.now]; exact st)),
+    hostsOf_now hH hc' inv'.six inv'.loopback inv'.timeout4,
+    (IpLayerOwedSource.step_owedSource st r.host.owed : ∀ f ∈ q'.owed,
+      IpLayerOwedSource.OwedSourceHeld (hostOf c e4 e6 g4 g6) f)⟩
 
 /-- The configuration with a new loopback setting or reassembly time-out is still `c₀`'s with
 its own IPv6 gateway, loopback setting and time-out. -/
@@ -45,6 +48,56 @@ theorem gatewayOf_setHost {c₀ c : Config} (hc : GatewayOf c₀ c) (b : Bool) (
     GatewayOf c₀ { c with loopback := b, reassembly_timeout_ms := ms } := by
   unfold GatewayOf at hc ⊢
   rw [hc]
+
+/-- The configuration with a new `any_ip` is still `c₀`'s with its own. -/
+theorem gatewayOf_anyIp {c₀ c : Config} (hc : GatewayOf c₀ c) (on : Bool) :
+    GatewayOf c₀ { c with any_ip := on } := by
+  unfold GatewayOf at hc ⊢
+  rw [hc]
+
+/-- The native `any_ip` setter appends one command to the layer history and one event to the IP
+host log. The clock stays, the messages owed stay, and it emits no answer. -/
+theorem ipRelHosts_set_any_ip
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {log : List Whole.Ev} {calls : List IpEv}
+    (configured : HostsOf hosts c₀ e4 g4 g6)
+    (live : IpRelHosts mem hosts c₀ e4 g4 g6 ct ip log calls) (now : U64) (on : Bool) :
+    ∃ written, Ip.set_any_ip mem ip now on = ok written ∧
+      IpRelHosts mem hosts c₀ e4 g4 g6 ct written
+        (log ++ [.setAnyIp on]) (calls ++ [.above (.call (.anyIp on))]) := by
+  obtain ⟨c, e6, gw, q, live⟩ := live
+  obtain ⟨written, q', post⟩ :=
+    IpLayerSend.set_any_ip_spec mem c e4 e6 g4 g6 ip q live.inv live.host.owed now on
+  have next : q' = { q with anyIp := on } := post.step
+  have gw' : GatewayOf c₀ { c with any_ip := on } := gatewayOf_anyIp gw on
+  obtain ⟨runs, host⟩ := live.snoc_sets_host configured gw' post.step
+    (by simp [Whole.Ev.Reconfig]) post.inv
+  have kept := kept_step
+    (xs := [.above (.call (.anyIp on))])
+    (runs_start_imp (fun _ h => h.1) runs) live.kept
+    (by simp [tookBelow, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [tookAbove, ipReading, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [ups, Ev.asUp, Whole.whole, Machines.Rfc.ofSteps])
+    (by simp [downs, Ev.asDown, Whole.whole, Machines.Rfc.ofSteps])
+  refine ⟨written, post.set_eq, { c with any_ip := on }, e6, gw', q',
+    ⟨⟨runs, host, post.inv, ?_, kept, ?_⟩, ?_⟩⟩
+  · rw [next]
+    exact live.v6_entries
+  · rw [post.clock, live.now_eq, latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
+  · rw [next, post.clock]
+    exact live.aged
+
+/-- `Ip.any_ip` answers the RFC state's `any_ip` in every state the IP relation relates. -/
+theorem IpRelAt.any_ip_answers
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
+    {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
+    (r : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk ip l h q) : Ip.any_ip mem ip = ok q.anyIp := by
+  unfold Ip.any_ip
+  rw [r.inv.anyIp, r.inv.cfgEq]
 
 /-- The native loopback setter appends one command to the layer history and one event to the IP
 host log. It uses the existing clock and emits no answer. -/

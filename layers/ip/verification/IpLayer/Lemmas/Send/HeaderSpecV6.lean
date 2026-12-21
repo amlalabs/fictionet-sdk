@@ -407,7 +407,7 @@ private theorem header_spec_v6
                   · rfl
               have hhf : Host.header_for mem s.host rq = ok .Later :=
                 refusedBy _ (checked _ (.lookup hsne0 hcache (.later (by rw [hb, hb_false])
-                  (IpLayerAnyIpOff.any_ip_ours6_off mem s.host src128 (by rw [hcfg]; exact hinv.anyIpOff)))))
+                  (hinv.none_taken6 src128))))
               refine ⟨.Later, { header_eq := hhf, now := (fun _ h => by cases h), later := ?_, never := fun _ h => by cases h }⟩
               exact fun _ => header_spec_later mem s rq hhf hinv.owed
             · -- Source is valid (`0` with `initializing = true`, or held in `e6`):

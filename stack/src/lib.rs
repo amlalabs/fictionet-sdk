@@ -476,22 +476,18 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// static route points at one of its own ([`Stack::set_any_ip`]).
     #[must_use]
     pub const fn any_ip(&self) -> bool {
-        self.ip.host.config.any_ip
+        self.ip.any_ip()
     }
 
     /// Turns `any_ip` on or off. With it on, IP takes a unicast datagram
     /// for an address it does not hold when that address's longest-prefix
     /// static route points at one of the host's own addresses, and answers
-    /// from that address; UDP then leaves such a source to IP. It is
-    /// outside the RFC host model (RFC 1122 3.2.1.3), so `Ip::build`, which
-    /// the proofs start from, never turns it on.
+    /// from that address; UDP then leaves such a source to IP. A new
+    /// stack has it off. Without a static route it takes nothing in.
     #[cold]
     #[inline(never)]
     pub fn set_any_ip(&mut self, any_ip: bool) {
-        let host = &mut self.ip.host;
-        host.config.any_ip = any_ip;
-        host.revalidate_owed(self.last_now, Version::V4);
-        host.revalidate_owed(self.last_now, Version::V6);
+        self.ip.set_any_ip(self.last_now, any_ip);
         self.copied();
     }
 
@@ -798,7 +794,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         UdpAddresses {
             v4,
             v6,
-            any_ip: host.config.any_ip,
+            any_ip: self.ip.any_ip(),
         }
     }
 

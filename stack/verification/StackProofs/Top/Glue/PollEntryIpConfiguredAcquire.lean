@@ -43,6 +43,7 @@ def pollIpCallToControl : RfcFormIpReading.IpCall → IpControlCall
   | .pathTooBig t => .host (.pathTooBig t)
   | .acquiring enabled => .acquiring enabled
   | .loopback on => .host (.loopback on)
+  | .anyIp on => .host (.anyIp on)
   | .reassemblyTimeout ms => .host (.reassemblyTimeout ms)
 
 /-- Lift an `IpLayerTop.IpEv` (`PollIpEv`) into `IpControlEv` via
@@ -186,7 +187,7 @@ private theorem ipControlAt_set_acquiring4
       rw [List.append_nil]
       exact live.kept.down
   rw [← hNext]
-  refine ⟨runs, host, post.inv, ?_, hKept, ?_, ?_⟩
+  refine ⟨runs, host, post.inv, ?_, hKept, ?_, ?_, live.anyIpOff⟩
   · rw [hNext]; exact live.entries
   · rw [live.clock, IpLayerTop.latest_append, IpLayerTop.latest_singleton_none _ _ rfl, Nat.max_zero]
   · rw [hNext]; exact live.aged
@@ -389,12 +390,14 @@ contain `RfcFormIpReading.IpCall.acquiring`) into `IpConfigPollRel`. -/
 theorem IpConfigPollRel.of_ipRelHosts {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
     {base : Config} {v4 : List Cidr4} {g4 : List U32} {g6 : List U128}
     {ip : StackDriven.IpState R MB} {log : List Whole.Ev} {original : List IpLayerTop.IpEv}
-    (rel : IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip log original) :
+    (rel : IpRelHosts (StackEffect.stackMem R MB) hosts base v4 g4 g6 ctor ip log original)
+    (off : ip.host.config.any_ip = false) :
     IpConfigPollRel hosts ctor ip (log.map .normal) original := by
   obtain ⟨c, e6, -, q, old⟩ := rel
   have atIp : IpControlAt hosts c v4 e6 g4 g6 ctor ip log (original.map pollIpEvToControl) q :=
     ⟨old.runs, old.host, old.inv, old.v6_entries,
-      ipWhole_kept_poll_iff_control.mp old.kept, old.now_eq, old.aged⟩
+      ipWhole_kept_poll_iff_control.mp old.kept, old.now_eq, old.aged,
+      old.inv.cfgEq ▸ off⟩
   exact IpConfigRel.of_ipControlAt atIp
 
 /-- Direct `IpAcquireStep` on `IpConfigPollRel` with

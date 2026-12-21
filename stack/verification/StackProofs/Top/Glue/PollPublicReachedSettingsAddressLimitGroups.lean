@@ -137,9 +137,11 @@ theorem stack_leave_group6_keeps_address_limits {before after : Stack R MB} {gro
 theorem stack_set_any_ip_keeps_address_limits {before after : Stack R MB} {any_ip : Bool}
     (ran : Stack.set_any_ip before any_ip = ok after) :
     after.ip.host.address_limits = before.ip.host.address_limits := by
-  unfold Stack.set_any_ip at ran
-  obtain ⟨host, four, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨host1, six, ran⟩ := Library.bind_ok_inv ran
+  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
+  obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨host, four, passes⟩ := Library.bind_ok_inv passes
+  obtain ⟨host1, six, passes⟩ := Library.bind_ok_inv passes
+  obtain rfl := Library.ok_inj passes
   have first := (native_revalidate_owed_keeps_six_fit
     (before := { before with ip := { before.ip with host :=
       { before.ip.host with config := { before.ip.host.config with any_ip } } } })

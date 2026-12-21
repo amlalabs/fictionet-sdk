@@ -111,6 +111,6 @@ theorem call_path_too_big (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) q' :=
     { runs := hrun'C, host := hrun'CH, inv := hinv', v6_entries := hv6P, kept := hkept', now_eq := hnowP, aged := hagedP }
   exact ⟨s', [eva, evp], by rw [hsame, hrunT], ⟨c, e6, hc, q', hrelP⟩, hat_ev,
-    onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv (by assumption) hrun' hinv' _ hat_ev⟩
+    onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q' hrun hinv (HostIs.now (by assumption)) hrun' hinv' _ hat_ev⟩
 
 end IpLayerTop

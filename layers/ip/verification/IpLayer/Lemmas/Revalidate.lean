@@ -32,11 +32,10 @@ def revalidate_frame6 (gateway : U128) (addresses : List Cidr6)
 /-- The native hop decision agrees with the queue frame read at its physical
 position and with the existing IPv6 decoder and route choice. -/
 theorem revalidated_frame6_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
-    (anyOff : host.config.any_ip = false)
     (ms : Slice icmp.Message) (bs : Slice U8)
     (hms : mem.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref host.icmp.queue = ok ms)
     (hbs : mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref host.icmp.bytes = ok bs)
@@ -74,7 +73,7 @@ theorem revalidated_frame6_spec
     have exactPayload : wire saved.val = packet.bytes := payload
     let cfg : Ipv6Config := ⟨fun _ => false, fun _ => true, fun _ => 0⟩
     obtain ⟨decoded, parse, parsed⟩ := ok_of_spec (Ipv6Write.ipv6_fixed_read cfg saved)
-    have result := revalidated_owed_hop_spec mem host addresses addressRead addressFits noStatic anyOff
+    have result := revalidated_owed_hop_spec mem laws host addresses addressRead addressFits noStatic
       slot (.V6 octets) now saved decoded read parse
     obtain ⟨chosen, run, decision⟩ := ok_of_spec result
     refine ⟨chosen, run, ?_⟩
@@ -140,13 +139,12 @@ theorem revalidate_loop_spec
       host.icmp.count.val + host.icmp.count.val ≤ Usize.max →
       mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses →
       host.v6_len.val ≤ addresses.length → host.routes6_len = 0#usize →
-      host.config.any_ip = false →
       ∃ (metadata : Ms) (bytes : Mb) (len : Usize),
         RevalidateLoopPost mem addresses now host pre unread kept index metadata bytes len := by
   intro remaining
   induction remaining using Nat.strong_induction_on with
   | h remaining ih =>
-    intro host pre unread kept index fuel keptLength part countBound addressRead addressFits noStatic anyOff
+    intro host pre unread kept index fuel keptLength part countBound addressRead addressFits noStatic
     have positive := part.count_pos; have start := part.start_lt; have lenLe := part.len_le
     have arenaBound := part.arena_bound; have size := part.size_le_u32; have keptLe := part.pre_le
     have cursorEnd := part.cursor_end
@@ -177,8 +175,8 @@ theorem revalidate_loop_spec
           exact stored.trans metadata
         have readMessage : Slice.index_usize ms sourceSlot = ok message :=
           read.trans (congrArg ok selected)
-        obtain ⟨hop, choose, mapped⟩ := revalidated_frame6_spec mem host addresses
-          addressRead addressFits noStatic anyOff ms bs hms hbs messageRoom byteRoom arenaBound
+        obtain ⟨hop, choose, mapped⟩ := revalidated_frame6_spec mem laws host addresses
+          addressRead addressFits noStatic ms bs hms hbs messageRoom byteRoom arenaBound
           sourceSlot sourceFits message metadata fits now
         rw [← packetEq] at mapped
         obtain ⟨next, nextRun, nextValue⟩ := ok_of_spec
@@ -199,7 +197,7 @@ theorem revalidate_loop_spec
             rw [nextCursor, show index.val + 1 + j = index.val + (j + 1) by omega]
             exact ⟨m, read, fits, by simpa using frame⟩
           obtain ⟨updated, payload, count, hloopPost⟩ := ih _ nextFuel host pre post kept next
-            (Nat.le_refl _) keptLength after countBound addressRead addressFits noStatic anyOff
+            (Nat.le_refl _) keptLength after countBound addressRead addressFits noStatic
           have run := hloopPost.run; have owed := hloopPost.owes
           refine ⟨updated, payload, count, { run := ?_, owes := ?_ }⟩
           · unfold revalidateLoop
@@ -239,7 +237,7 @@ theorem revalidate_loop_spec
             rw [nextCursor]
             exact partAfter
           obtain ⟨updatedMeta, octets, len, hloopPost⟩ := ih _ nextFuel after (pre ++ [retained]) post
-            keptNext next (Nat.le_refl _) keptNextLength nextPart countBound addressRead addressFits noStatic anyOff
+            keptNext next (Nat.le_refl _) keptNextLength nextPart countBound addressRead addressFits noStatic
           have run := hloopPost.run; have owed := hloopPost.owes
           refine ⟨updatedMeta, octets, len, { run := ?_, owes := ?_ }⟩
           · unfold revalidateLoop

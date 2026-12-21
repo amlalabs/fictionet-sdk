@@ -2598,3 +2598,338 @@ fn an_acquiring_host_takes_a_unicast_from_a_class_e_source() {
         );
     }
 }
+
+// ---- any_ip as a call on IP ----
+
+fn arenas_fit(config: Config) -> Option<Ip<Heap>> {
+    let limits = Limits::new(1500, 1504);
+    Ip::build(
+        config,
+        &limits,
+        heap(&limits),
+        &[Cidr4 {
+            address: ME,
+            prefix: 24,
+        }],
+        &[],
+        &[],
+        &[],
+    )
+}
+
+#[test]
+fn build_refuses_any_ip_and_the_call_turns_it_on() {
+    let mut config = Config::new(1500);
+    let mut l = arenas_fit(config).expect("built");
+    assert!(!l.any_ip());
+    l.set_any_ip(0, true);
+    assert!(l.any_ip() && l.host.config.any_ip);
+    config.any_ip = true;
+    assert!(arenas_fit(config).is_none());
+}
+
+struct Rng(u64);
+impl Rng {
+    fn below(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) % n
+    }
+    fn of<T: Copy>(&mut self, xs: &[T]) -> T {
+        xs[self.below(xs.len() as u64) as usize]
+    }
+}
+
+const G1: u32 = 0x0a00_00fe;
+const G2: u32 = 0x0a00_00fd;
+const FAR: u32 = 0xc633_6405;
+const GLOBAL6: u128 = 0x2001_0db8_0001_0000_0000_0000_0000_0001;
+const FAR6: u128 = 0x2001_0db8_0002_0000_0000_0000_0000_0001;
+
+/// Every octet of the messages owed, in order, with their hops.
+fn owed(l: &Ip<Heap>) -> Vec<(Address, Vec<u8>)> {
+    let i = &l.host.icmp;
+    (0..i.len)
+        .map(|k| {
+            let at = (i.start + k) % i.count;
+            let m = i.queue[at];
+            (m.hop, i.bytes[at * i.size..at * i.size + m.len].to_vec())
+        })
+        .collect()
+}
+
+/// What a step of the host may read or write but the setting itself.
+fn seen(l: &Ip<Heap>) -> String {
+    let h = &l.host;
+    let mut c = h.config;
+    c.any_ip = false;
+    let r = (
+        h.redirect4_set,
+        h.redirect4_src,
+        h.redirect4_dst,
+        h.redirect4_tos,
+        h.redirect4_gw,
+    );
+    let slots = &l.reasm.slots;
+    format!(
+        "{c:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {r:?} {:?} {:?} {:?} {:?} {slots:?} {:?} {:?} {:?}",
+        h.addresses4(),
+        h.addresses6(),
+        h.last4,
+        h.last6,
+        h.limit,
+        h.limit4,
+        h.payload_max,
+        h.now,
+        (h.last4_until, h.last6_until, h.want_wake),
+        h.link_mtu6,
+        h.configured6(),
+        h.pmtu6_entries(),
+        (&h.groups4, h.groups4_len, &h.groups6, h.groups6_len),
+        (l.reasm.holding, l.reasm.earliest),
+        l.deferred_at,
+        owed(l)
+    )
+}
+
+fn step(l: &mut Ip<Heap>, r: &mut Rng, now: u64) -> String {
+    let s4 = r.of(&[YOU, FAR, FAR, G1, ME, FAR + 1, 0x7f00_0001, 0]);
+    let d4 = r.of(&[
+        ME,
+        ME,
+        ME,
+        YOU,
+        FAR,
+        0x0a00_00ff,
+        u32::MAX,
+        0xe000_0001,
+        0x0a00_0009,
+    ]);
+    let s6 = r.of(&[YOU6, FAR6, FAR6, ME6, 0]);
+    let d6 = r.of(&[
+        ME6,
+        GLOBAL6,
+        GLOBAL6,
+        YOU6,
+        FAR6,
+        0xff02_0000_0000_0000_0000_0000_0000_0001,
+    ]);
+    let arrives = |l: &mut Ip<Heap>, p: &[u8], refuse: bool| {
+        let link = LinkCast::Unicast;
+        let input = if p[0] >> 4 == 4 {
+            IpInput::Ipv4 { bytes: p, link }
+        } else {
+            IpInput::Ipv6 {
+                bytes: p,
+                multicast: false,
+            }
+        };
+        match l.arrive(now, ToIp::Packet(input)) {
+            Arrival::Up(up) => {
+                let said = format!("{up:?}");
+                if refuse {
+                    match up {
+                        Up::Upward(Upward::Transport { d, .. }) => {
+                            l.refused(now, PairRefusal::Refused(PortUnreachable { datagram: d }));
+                        }
+                        up => l.refused(now, PairRefusal::Neither(up)),
+                    }
+                }
+                said
+            }
+            _ => "not up".into(),
+        }
+    };
+    match r.below(15) {
+        0 | 1 => arrives(l, &v4(1, s4, d4, &echo_request(b"hi")), false),
+        2 | 3 => arrives(
+            l,
+            &v4(17, s4, d4, &[0, 1, 0, 2, 0, 12, 0, 0, 9, 9, 9, 9]),
+            true,
+        ),
+        4 => arrives(
+            l,
+            &v6(17, s6, d6, &[0, 1, 0, 2, 0, 12, 0, 0, 9, 9, 9, 9]),
+            true,
+        ),
+        5 => arrives(l, &v6(99, s6, d6, &[0; 12]), true),
+        6 => {
+            // A Redirect for a path the host answers on.
+            let (by, to) = r.of(&[(G1, G2), (G2, G1), (G1, YOU)]);
+            let mut m = vec![5, 1, 0, 0];
+            m.extend(to.to_be_bytes());
+            let quoted = if r.below(2) == 0 {
+                (ME, FAR)
+            } else {
+                (FAR, ME)
+            };
+            m.extend(v4(1, quoted.0, quoted.1, &[0; 8]));
+            let sum = internet(&m);
+            m[2..4].copy_from_slice(&sum.to_be_bytes());
+            arrives(l, &v4(1, by, ME, &m), false)
+        }
+        7 => {
+            let mut p = v4(17, s4, d4, &[7; 24]);
+            p[4..6].copy_from_slice(&(r.below(3) as u16).to_be_bytes());
+            p[6..8].copy_from_slice(&r.of(&[0x2000u16, 3, 0x2003]).to_be_bytes());
+            p[10..12].fill(0);
+            let sum = internet(&p[..20]);
+            p[10..12].copy_from_slice(&sum.to_be_bytes());
+            arrives(l, &p, true)
+        }
+        8 => {
+            let mut request = send(r.of(&[ME, FAR, YOU, 0]), r.of(&[YOU, FAR, d4]));
+            request.payload = 8;
+            let said = l.header(&request);
+            if let Sending::Now(h) = &said {
+                let mut out = vec![0; h.len + 8];
+                l.wrap(now, &request, &mut out);
+                return format!("{said:?} {out:?}");
+            }
+            format!("{said:?}")
+        }
+        9 => {
+            let mut request = send(0, 0);
+            request.source = Address::v6(r.of(&[ME6, GLOBAL6, FAR6]));
+            request.destination = Address::v6(r.of(&[YOU6, FAR6]));
+            request.payload = 8;
+            format!("{:?}", l.header(&request))
+        }
+        10 => {
+            use fictionet_interface_packets::{AddressReport, LinkParameters};
+            let report = match r.below(6) {
+                0 | 1 => ToIp::Address(AddressReport::Assigned(GLOBAL6)),
+                2 => ToIp::Address(AddressReport::Invalid(GLOBAL6)),
+                3 => ToIp::Address(AddressReport::Assigned(ME6)),
+                _ => ToIp::Parameters(LinkParameters {
+                    link_mtu: 1500,
+                    cur_hop_limit: 64,
+                    router: r.of(&[YOU6, YOU6 + 1, 0]),
+                }),
+            };
+            format!("{}", matches!(l.arrive(now, report), Arrival::Done))
+        }
+        11 => {
+            let on = l.host.emit_igmp_report(0xefff_0001);
+            format!(
+                "{on} {}",
+                l.host.emit_mld_report(0xff02 << 112 | 3, r.below(2) == 0)
+            )
+        }
+        12 | 13 => match l.prepare(now) {
+            None => "nothing owed".into(),
+            Some(h) => {
+                let mut out = vec![0u8; h.len];
+                l.emit(now, &mut out);
+                format!("{h:?} {out:?}")
+            }
+        },
+        _ => {
+            l.expire(now);
+            format!("{}", l.wake())
+        }
+    }
+}
+
+/// With no static route a host whose `any_ip` is turned on and off at any
+/// time answers every call as one that never had it, and holds the same.
+#[test]
+fn any_ip_changes_nothing_without_a_static_route() {
+    let mut with_owed = 0;
+    for seed in 1..=100u64 {
+        let mut config = Config::new(1500);
+        config.gateway4 = if seed % 4 == 0 { 0 } else { G1 };
+        let make = || {
+            let mut l = layer_with(config);
+            let six = |address| Cidr6 {
+                address,
+                prefix: 64,
+            };
+            l.configure6(0, &[six(ME6), six(GLOBAL6)], 0);
+            l
+        };
+        let (mut plain, mut set) = (make(), make());
+        let mut choose = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+        let mut now = 0;
+        for at in 0..120 {
+            now += choose.of(&[0, 0, 1, 20, 1000, 40_000]);
+            if choose.below(3) == 0 {
+                let before = owed(&set);
+                let on = choose.below(2) == 0;
+                set.set_any_ip(now, on);
+                with_owed += usize::from(!before.is_empty());
+                assert_eq!(before, owed(&set), "seed {seed} call {at}");
+                assert_eq!(set.any_ip(), on);
+                assert_eq!(
+                    seen(&set),
+                    seen(&plain),
+                    "seed {seed} call {at}: after set_any_ip"
+                );
+            }
+            let mut a = Rng(choose.0);
+            let mut b = Rng(choose.0);
+            assert_eq!(
+                step(&mut set, &mut a, now),
+                step(&mut plain, &mut b, now),
+                "seed {seed} call {at}"
+            );
+            assert_eq!(seen(&set), seen(&plain), "seed {seed} call {at}: state");
+            for (hop, m) in owed(&set) {
+                let (held, none) = if let Address::V4(_) = hop {
+                    let h = header4(&m).unwrap();
+                    (set.host.holds4(h.source), h.source == 0 && h.protocol == 2)
+                } else {
+                    let a = |i: usize| u128::from_be_bytes(m[i..i + 16].try_into().unwrap());
+                    (
+                        set.host.holds6(a(8)),
+                        a(8) == 0 && a(24) == fictionet_layer_ip::mld::ALL_MLDV2_ROUTERS,
+                    )
+                };
+                assert!(
+                    held | none,
+                    "seed {seed} call {at}: owed from an address not held, by {hop:?}"
+                );
+            }
+            choose.0 = a.0;
+        }
+    }
+    assert!(with_owed > 1000);
+}
+
+/// With a static route to one of its own addresses, the messages owed from
+/// an address the host takes in under `any_ip` go once it is off, and the
+/// others stay with their octets and order.
+#[test]
+fn turning_any_ip_off_drops_what_is_owed_from_addresses_taken_in() {
+    let mut config = Config::new(1500);
+    config.gateway4 = G1;
+    let mut l = layer_with(config);
+    assert!(l.host.add_route4(Route4 {
+        prefix: FAR & 0xffff_ff00,
+        prefix_len: 24,
+        gateway: ME,
+        expires_at: u64::MAX,
+    }));
+    let ask = |l: &mut Ip<Heap>, to| {
+        let _ = arrive4(l, &v4(1, YOU, to, &echo_request(b"hi")));
+    };
+    ask(&mut l, ME);
+    ask(&mut l, FAR);
+    let sources = |l: &Ip<Heap>| {
+        owed(l)
+            .iter()
+            .map(|(_, m)| header4(m).unwrap().source)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(sources(&l), [ME]);
+    l.set_any_ip(0, true);
+    ask(&mut l, FAR);
+    ask(&mut l, ME);
+    assert_eq!(sources(&l), [ME, FAR, ME]);
+    let before = owed(&l);
+    l.set_any_ip(0, true);
+    assert_eq!(owed(&l), before, "on again changes nothing");
+    l.set_any_ip(0, false);
+    assert_eq!(owed(&l), [before[0].clone(), before[2].clone()]);
+}

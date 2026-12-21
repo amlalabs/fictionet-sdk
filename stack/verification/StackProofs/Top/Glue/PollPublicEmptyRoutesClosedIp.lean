@@ -287,7 +287,7 @@ private theorem ipNativeEmptyRoutesSixFitRel_admittedClockSpec_of_arrives
       exact ⟨.taken, s', es, by simp [StackIpLessons.ipApi, IpLayerTop.ipTransportApi, hcall],
         ⟨⟨hrel', rel.1.2.of_sameRouteLens (ip_path_too_big_keeps_route_lens hcall)⟩,
          rel.2.1.of_sameSixFit hSame, by rw [hSame.2.1]; exact rel.2.2⟩, hAt, hOn⟩
-    | acquiring _ | loopback _ | reassemblyTimeout _ => exact False.elim adm
+    | acquiring _ | loopback _ | reassemblyTimeout _ | anyIp _ => exact False.elim adm
   pull := fun now rel =>
     ⟨.Nothing, _, [], pull_spec (ipMem R MB) _ now,
       ⟨⟨by simpa [Machines.Calls.pulled] using rel.1.1, rel.1.2⟩, rel.2.1, rel.2.2⟩,

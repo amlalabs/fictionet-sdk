@@ -21,9 +21,11 @@ variable {p : PublicProfile}
 theorem set_any_ip_copies {R MB : Usize} {before out : Stack R MB} {on : Bool}
     (run : Stack.set_any_ip before on = ok out) :
     ∃ last, Stack.copied { before with ip := { before.ip with host := last } } = ok out := by
-  unfold Stack.set_any_ip at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨last, _, run⟩ := Library.bind_ok_inv run
+  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at run
+  obtain ⟨_, passes, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, _, passes⟩ := Library.bind_ok_inv passes
+  obtain ⟨last, _, passes⟩ := Library.bind_ok_inv passes
+  obtain rfl := Library.ok_inj passes
   exact ⟨last, run⟩
 
 /-- The relation the trace reads takes it as one event. -/

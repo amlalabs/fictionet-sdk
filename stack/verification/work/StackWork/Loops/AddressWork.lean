@@ -78,8 +78,8 @@ theorem select_source4_work (addrs : Slice fictionet_layer_ip.Cidr4)
     bound_done
 
 theorem Stack.all_addresses_work {R MB : Usize} (self : Stack R MB) :
-    Bounded (Stack.all_addresses self) 5 := by
-  unfold Stack.all_addresses
+    Bounded (Stack.all_addresses self) 6 := by
+  unfold Stack.all_addresses fictionet_layer_ip.Counted.Ip.any_ip
   have loop := Stack.all_addresses_loop_rounds_le self.ip.host
     (Array.repeat 4#usize 0#u32) (Array.repeat 4#usize 0#u128) 0#usize
   have cost : fictionet_layer_udp.memory.ADDRESSES.val - (0#usize).val = 4 := by unfold fictionet_layer_udp.memory.ADDRESSES; scalar_tac

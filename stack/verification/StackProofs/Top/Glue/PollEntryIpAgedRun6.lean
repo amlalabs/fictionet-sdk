@@ -108,7 +108,7 @@ theorem step_reasm_of_below_nil {H : Whole.Hosts} {cfg : HostConfig} {ch : Whole
   | outTooBig _ _ =>
     obtain ⟨_, hf⟩ := step_out_too_big_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact hm
-  | linkUnreachable _ | setAcquiring4 _ | setLoopback _ | linkMtu _ | linkAddress _ =>
+  | linkUnreachable _ | setAcquiring4 _ | setLoopback _ | setAnyIp _ | linkMtu _ | linkAddress _ =>
     intro kr hm; rw [hstep] at hm; exact hm
   | setReassemblyTimeout _ _ =>
     obtain ⟨_, ⟨_, hq1⟩ | ⟨_, hq1⟩⟩ := hstep <;> intro kr hm <;> rw [hq1] at hm <;> exact hm

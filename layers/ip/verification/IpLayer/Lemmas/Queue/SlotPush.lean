@@ -1,5 +1,5 @@
 import IpLayer.Lemmas.Queue.PhysicalMessage
-import IpLayer.Lemmas.AnyIpOff
+import IpLayer.Lemmas.Host.NoRoutes
 import IpLayer.Lemmas.Host.IsDirect4
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Owes
@@ -278,14 +278,13 @@ theorem first_bytes_spec
 
 open IpLayerHost in
 /-- IPv6 queue revalidation reads the saved datagram and selects its current
-next hop. An IPv4 entry keeps its stored hop. With `any_ip` on the host sends
-from more addresses than it holds, so `anyOff` is needed. -/
+next hop. An IPv4 entry keeps its stored hop. The host sends only from an
+address it holds: with no static route `any_ip` takes in no other. -/
 theorem revalidated_owed_hop_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (addresses : Slice Cidr6)
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize)
-    (anyOff : host.config.any_ip = false)
     (place : Usize) (old : fictionet_core.addresses.Address) (now : U64)
     (packet : Slice U8) (decoded : Option fictionet_proto_ip.ipv6.Fixed)
     (read : icmp.Icmp.message_bytes mem host.icmp place = ok packet)
@@ -328,7 +327,7 @@ theorem revalidated_owed_hop_spec
         obtain ⟨held, heldRun, heldExact⟩ :=
           ok_of_spec (holds6_spec mem host addresses addressRead addressFits header.source)
         simp only [Host.sends_from6, heldRun, bind_ok,
-          IpLayerAnyIpOff.any_ip_ours6_off mem host header.source anyOff]
+          IpLayerNoRoutes.any_ip_ours6_noRoutes laws noStatic header.source]
         rw [← heldExact]
         cases held with
         | false => simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, WP.spec_ok]

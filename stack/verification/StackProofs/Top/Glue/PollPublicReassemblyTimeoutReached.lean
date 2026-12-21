@@ -45,9 +45,11 @@ theorem interface_configure_timed {before after : iface.InterfaceOf R MB} {addre
 
 theorem stack_set_any_ip_timed {before after : Stack R MB} {any_ip : Bool}
     (ran : Stack.set_any_ip before any_ip = ok after) : StackTimed before after := by
-  unfold Stack.set_any_ip at ran
-  obtain ⟨h1, first, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨h2, next, ran⟩ := Library.bind_ok_inv ran
+  unfold Stack.set_any_ip fictionet_layer_ip.Ip.set_any_ip at ran
+  obtain ⟨_, passes, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨h1, first, passes⟩ := Library.bind_ok_inv passes
+  obtain ⟨h2, next, passes⟩ := Library.bind_ok_inv passes
+  obtain rfl := Library.ok_inj passes
   have same := copied_preserves_layers ran
   have kept : HostKept before.ip.host h2 := by
     have first := host_revalidate_owed_kept first

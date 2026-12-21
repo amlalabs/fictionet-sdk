@@ -3,7 +3,7 @@ import IpLayer.Top.Rfc.Setters
 
 /-! # The setter calls at the total IP call boundary
 
-A taken loopback or reassembly time-out call completes with unit; a refused time-out answers
+A taken loopback, `any_ip` or reassembly time-out call completes with unit; a refused time-out answers
 `refused`. Each keeps the extended reading, and projecting the new history keeps the ordinary
 one. -/
 
@@ -15,6 +15,56 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+/-- One native `any_ip` call returns unit and preserves the extended reading. -/
+theorem ipRelWithCompletion_set_any_ip
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {hosts : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {log : List Whole.Ev} {calls : List IpEvWithCompletion}
+    (configured : HostsOf hosts c₀ e4 g4 g6)
+    (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls)
+    (now : U64) (on : Bool) :
+    ∃ written, (ipTotalApi mem).call ip now (.anyIp on) = ok (.inr (), written) ∧
+      IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written
+        (log ++ [.setAnyIp on])
+        (calls ++ [.above (.call (.anyIp on)), .up (.answer (.inr ()))]) ∧
+      let clock := (ipRfcWithCompletion hosts ipChoices).clock log now
+      (ipRfcWithCompletion hosts ipChoices).At clock [.setAnyIp on] ∧
+        OnTime (ipRfcWithCompletion hosts ipChoices) log [.setAnyIp on] clock clock := by
+  obtain ⟨written, run, projected⟩ := ipRelHosts_set_any_ip configured live.1 now on
+  have outer : IpRelHosts mem hosts c₀ e4 g4 g6 ct written
+      (log ++ [.setAnyIp on])
+      (List.filterMap forgetIpUnitEvent
+        (calls ++ [.above (.call (.anyIp on)), .up (.answer (.inr ()))])) := by
+    simpa only [List.filterMap_append, List.filterMap_cons, List.filterMap_nil,
+      forgetIpUnitEvent, forgetIpUnitCompletion, Option.map_none] using projected
+  obtain ⟨_, _, _, oldState, prior⟩ := live.1
+  obtain ⟨c, e6, _, newState, readback⟩ := projected
+  have atTime : (Whole.whole hosts ipChoices).At ((Whole.whole hosts ipChoices).clock log now)
+      [.setAnyIp on] := by
+    intro event member _ time
+    obtain rfl := List.mem_singleton.mp member
+    cases time
+  have clockEq : (ipRfcWithCompletion hosts ipChoices).clock log now =
+      (Whole.whole hosts ipChoices).clock log now := by
+    simp only [Rfc.clock, ipRfcWithCompletion_latest]
+  refine ⟨written, by simp [ipTotalApi, run], ⟨outer, ?_⟩, ?_, ?_⟩
+  · have retained := live.2
+    refine ⟨readback.kept.allowed, ?_, ?_, ?_, ?_⟩
+    · rw [List.flatMap_append, retained.below, tookBelow_append, List.nil_append]
+      simp [ipRfcWithCompletion, ipReadingWithCompletion, Whole.whole, Rfc.ofSteps, tookBelow]
+    · rw [List.flatMap_append, retained.above, tookAbove_append, List.nil_append]
+      simp [ipRfcWithCompletion, ipReadingWithCompletion, ipReading, Whole.whole, Rfc.ofSteps, tookAbove]
+    · rw [ups_append, Rfc.madeUp, List.flatMap_append]
+      exact forall₂_append retained.up (.cons trivial .nil)
+    · rw [downs_append, Rfc.madeDown, List.flatMap_append]
+      exact forall₂_append retained.down .nil
+  · rw [clockEq]
+    exact atTime
+  · rw [clockEq]
+    exact IpLayerSend.onTime_of_runs mem hosts c e4 e6 g4 g6 ip written log _ oldState newState
+      prior.runsInit prior.inv readback.host.now readback.runsInit readback.inv _ atTime
 
 /-- One native loopback call returns unit and preserves the extended reading. -/
 theorem ipRelWithCompletion_set_loopback
@@ -64,7 +114,7 @@ theorem ipRelWithCompletion_set_loopback
     exact atTime
   · rw [clockEq]
     exact IpLayerSend.onTime_of_runs mem hosts c e4 e6 g4 g6 ip written log _ oldState newState
-      prior.runsInit prior.inv readback.host readback.runsInit readback.inv _ atTime
+      prior.runsInit prior.inv readback.host.now readback.runsInit readback.inv _ atTime
 
 /-- One native reassembly time-out call completes with unit when `reassemblyTimeoutOk` takes the
 time-out and answers `refused` otherwise, and preserves the extended reading. -/
@@ -129,6 +179,6 @@ theorem ipRelWithCompletion_set_reassembly_timeout
     exact atTime
   · rw [clockEq]
     exact IpLayerSend.onTime_of_runs mem hosts c e4 e6 g4 g6 ip written log _ oldState newState
-      prior.runsInit prior.inv readback.host readback.runsInit readback.inv _ atTime
+      prior.runsInit prior.inv readback.host.now readback.runsInit readback.inv _ atTime
 
 end IpLayerTop

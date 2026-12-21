@@ -379,7 +379,7 @@ theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     rw [hrf]
     exact ok6_keep c e4 e6 g4 g6 R1 _ st hp f hf his6
   · have hnot6 : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false := by simpa using his6
-    obtain ⟨hmean, hnib⟩ := hf.2.2.1 hnot6
+    obtain ⟨hmean, hnib, _⟩ := hf.2.2.1 hnot6
     obtain ⟨dg, hdg, _⟩ := hmean
     have hlen20 : 20 ≤ f.bytes.length := ipv4Meaning_len hdg
     obtain ⟨s, d, t, hk⟩ := key4_form f.bytes hlen20
@@ -545,7 +545,7 @@ theorem redirect_apply
         (hinv.paths.2.2.2 _ _ _ _ hR).1
       obtain ⟨o1, ho1, ho1eq⟩ := ok_of_spec (next_hop4_for_at_spec mem { s.host with redirect4_set := false }
         s4 hs4 hs4le hinv.routes4Empty s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos s.host.now
-        (.of_off mem (show s.host.config.any_ip = false from hinv.cfgEq ▸ hinv.anyIpOff) _))
+        (hinv.own_source4 _))
       have ho1' : o1 = hop4For c e4 none s.host.redirect4_src s.host.redirect4_dst s.host.redirect4_tos := by
         rw [ho1eq]
         simp only [redirOf, Bool.false_eq_true, ↓reduceIte]

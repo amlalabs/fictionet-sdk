@@ -38,7 +38,7 @@ private theorem v4_source_for_error4_loop_spec
     (hcfg : host.config = c) (hr4 : host.routes4_len = 0#usize)
     (s4 : Slice Cidr4) (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
-    (dst src : U32) (hloc_d : IsLocal4 e4 dst) (off : host.config.any_ip = false) :
+    (dst src : U32) (hloc_d : IsLocal4 e4 dst) (none4 : ∀ a, v4.Host.any_ip_ours4 mem host a = ok false) :
     ∀ (n : Nat) (k : Usize), host.v4_len.val - k.val ≤ n →
       ∃ from_,
         v4.source_for_error4_loop mem host.config host.v4 host.v4_len host.v6 host.v6_len
@@ -78,7 +78,7 @@ private theorem v4_source_for_error4_loop_spec
         rw [← hs4eq]; have : c1 ∈ (s4.val.take host.v4_len.val).drop k.val := by rw [hdrop]; exact List.mem_cons_self
         exact List.mem_of_mem_drop this
       obtain ⟨nh, hnh, hnh_eq⟩ := ok_of_spec
-        (next_hop4_for_spec mem host s4 hs4 hs4le hr4 c1.address src 0#u8 (.of_off mem off _))
+        (next_hop4_for_spec mem host s4 hs4 hs4le hr4 c1.address src 0#u8 ⟨false, none4 _, fun no => Bool.noConfusion no⟩)
       rw [hcfg, hs4eq] at hnh_eq
       cases hhop : hop4For c e4 (redirOf host) c1.address src 0#u8 with
       | some y =>
@@ -111,13 +111,13 @@ theorem v4_source_for_error4_spec
     (hcfg : host.config = c) (hr4 : host.routes4_len = 0#usize)
     (s4 : Slice Cidr4) (hs4 : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok s4)
     (hs4le : host.v4_len.val ≤ s4.length) (hs4eq : s4.val.take host.v4_len.val = e4)
-    (dst src : U32) (hloc_d : IsLocal4 e4 dst) (off : host.config.any_ip = false) :
+    (dst src : U32) (hloc_d : IsLocal4 e4 dst) (none4 : ∀ a, v4.Host.any_ip_ours4 mem host a = ok false) :
     ∃ from_, v4.source_for_error4 mem host dst src = ok from_ ∧
       IsLocal4 e4 from_ ∧
       (hop4For c e4 (redirOf host) from_ src 0#u8 = none →
         ∀ e ∈ e4, hop4For c e4 (redirOf host) e.address src 0#u8 = none) := by
   obtain ⟨nh, hnh, hnh_eq⟩ := ok_of_spec
-    (next_hop4_for_spec mem host s4 hs4 hs4le hr4 dst src 0#u8 (.of_off mem off _))
+    (next_hop4_for_spec mem host s4 hs4 hs4le hr4 dst src 0#u8 ⟨false, none4 _, fun no => Bool.noConfusion no⟩)
   rw [hcfg, hs4eq] at hnh_eq
   cases hhop : hop4For c e4 (redirOf host) dst src 0#u8 with
   | some y =>
@@ -127,7 +127,7 @@ theorem v4_source_for_error4_spec
   | none =>
     rw [hhop, Option.map_none] at hnh_eq
     obtain ⟨from_, hloop, hloc_f, hall⟩ :=
-      v4_source_for_error4_loop_spec mem c e4 host hcfg hr4 s4 hs4 hs4le hs4eq dst src hloc_d off
+      v4_source_for_error4_loop_spec mem c e4 host hcfg hr4 s4 hs4 hs4le hs4eq dst src hloc_d none4
         host.v4_len.val 0#usize (by simp)
     refine ⟨from_, ?_, hloc_f, fun hnone e he => hall hnone e (by simpa [hs4eq] using he)⟩
     unfold v4.source_for_error4
@@ -413,7 +413,7 @@ theorem v4_timed_out_spec
       BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat, ← hdst_v4, Nat.mod_eq_of_lt (u32_lt dstU)]; rfl)
     obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
       (addressed4_spec mem c e4 e6 g4 g6 hinv.cfgOk s.host s4 hs4 hs4le hs4eq
-        hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) srcU dstU .Unicast)
+        hinv.groups4Len hinv.groups4Take hinv.none_taken4 (by rw [hinv.cfgEq]) srcU dstU .Unicast)
     have haddr_iff := addressed4_iff_spec c e4 e6 g4 g6 hinv.cfgOk z.invoking htrust.1 srcU dstU hsrc_v4 hdst_v4 .Unicast
     rw [← hac_eq] at haddr_iff
     obtain ⟨hne_not, hours, hbc, hmc⟩ := haddr_iff
@@ -596,7 +596,7 @@ theorem v4_timed_out_spec
         intro _ hno_about
         have hno_icmp_err := icmp4NotError_of_not_zeroNoErrorAbout4 hno_about
         obtain ⟨from_, hfrom, hloc_f, hnone_all⟩ :=
-          v4_source_for_error4_spec mem c e4 s.host hinv.cfgEq hinv.routes4Empty s4 hs4 hs4le hs4eq dstU srcU hloc_d hinv.any_off
+          v4_source_for_error4_spec mem c e4 s.host hinv.cfgEq hinv.routes4Empty s4 hs4 hs4le hs4eq dstU srcU hloc_d hinv.none_taken4
         have hq_v4 : v4Version (wire quote.val) = 4 := by
           rw [hquote_w_8]; unfold v4Version byteAt
           simp [show 0 < v4HeaderLen z.invoking + 8 by omega]; exact htrust.2.1

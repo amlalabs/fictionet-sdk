@@ -81,14 +81,14 @@ theorem notice_parameters_new_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
   obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec mem hinv1.memLaws
     { s with host := { host2 with six := { host2.six with router := p_.router } } } (callNow now)
     hinv1.sixLen ⟨hinv1.sixFit.valid, hinv1.sixFit.limit, hinv1.sixFit.arena, hinv1.sixFit.mtu⟩
-    s6 hs6 hinv1.routes6Empty hinv1.any_off q'.owed hinv1.owed hinv1.icmpCountHalf
+    s6 hs6 hinv1.routes6Empty q'.owed hinv1.owed hinv1.icmpCountHalf
   have hr6 : Ip.router6 mem { s with host := host2 } (callNow now) p_.router = ok s2 := by
     unfold Ip.router6
     have hb : (host2.six.router != p_.router) = true := by simpa using hne
     simp only [hb, ↓reduceIte]
     exact post.run
   have hq1 : ({ q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 (RfcFormIpReading.ipLinkParametersOf p_) } : Whole.State) = q' := by
-    rw [hrq.host]; exact hstep.symm
+    rw [hrq.host.now]; exact hstep.symm
   have hrouter : (RfcFormIpReading.ipLinkParametersOf p_).router ≠ q.six.router := by
     rw [← hq'six, hinv1.six.router]
     intro hr
@@ -99,7 +99,7 @@ theorem notice_parameters_new_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms M
     · cases hq
   obtain ⟨s', done, shape⟩ := reconfigured_done mem H c₀ e4 g4 g6 hH (now := now) (b := .Parameters p_) hc hrq
     { s with host := host2 } q'
-    hinv1 hnow1 haged (IpLayerRuns.step_frame hstep (fun h => h)).1 { host2.six with router := p_.router } rfl rfl
+    hinv1 hnow1 haged (IpLayerRuns.step_frame hstep (fun h => h)).1 (by rw [← hq1]) { host2.six with router := p_.router } rfl rfl
     { q'.six with router := (RfcFormIpReading.ipLinkParametersOf p_).router }
     hinv1.six.configured hinv1.six.gateway rfl (.linkMtu (RfcFormIpReading.ipLinkParametersOf p_))
     (fun q'' hr => Or.inr ⟨hrouter, by rw [hq1, ← hq'six]; exact hr⟩) rfl

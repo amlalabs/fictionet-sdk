@@ -278,7 +278,7 @@ theorem ipConfiguredSendInv_end_slot4
       obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
       obtain ⟨ac, hac, hac_eq⟩ := ok_of_spec
         (addressed4_spec (ipMem R MB) c e4 e6 g4 g6 hinv.cfgOk { s.host with now := eff } s4 hs4 hs4le hs4eq
-          hinv.groups4Len hinv.groups4Take (by rw [hinv.cfgEq]; exact hinv.anyIpOff) (by rw [hinv.cfgEq]) srcU dstU .Unicast)
+          hinv.groups4Len hinv.groups4Take (fun a => IpLayerAnyIpOff.any_ip_ours4_off _ _ a (by rw [hinv.cfgEq]; exact hinv.anyIpOff)) (by rw [hinv.cfgEq]) srcU dstU .Unicast)
       obtain ⟨s24, hs24, _⟩ := ok_of_spec (show srcU >>> 24#i32 ⦃ r => r.val = srcU.val / 2 ^ 24 ⦄ by
         step as ⟨r, hr, _⟩; rw [hr, Nat.shiftRight_eq_div_pow])
       obtain ⟨s28, hs28, _⟩ := ok_of_spec (show srcU >>> 28#i32 ⦃ r => r.val = srcU.val / 2 ^ 28 ⦄ by

@@ -41,6 +41,7 @@ structure State.InitialFields (q : State) : Prop where
   slots_pos : 1 ≤ q.slots
   ring_pos : 1 ≤ q.ring
   not_acquiring : q.acquiring4 = false
+  any_ip_off : q.anyIp = false
   pmtu4_empty : q.pmtu4 = Pmtu4Cache.empty q.pmtu4.count
   link_mtu6_none : q.linkMtu6 = none
 
@@ -49,22 +50,22 @@ theorem State.Initial.fields {q : State}
     (hview : State.Initial q) :
     State.InitialFields q := by
   obtain ⟨x_paths_initial, x_owed_nil, x_errors6_nil, x_sent4_nil, x_sent6_nil, x_sent6_frag_nil,
-      x_reasm_nil, x_held_none, x_slots_pos, x_ring_pos, x_not_acquiring, x_pmtu4_empty,
-      x_link_mtu6_none⟩ := hview
+      x_reasm_nil, x_held_none, x_slots_pos, x_ring_pos, x_not_acquiring, x_any_ip_off,
+      x_pmtu4_empty, x_link_mtu6_none⟩ := hview
   exact ⟨x_paths_initial, x_owed_nil, x_errors6_nil, x_sent4_nil, x_sent6_nil, x_sent6_frag_nil,
-      x_reasm_nil, x_held_none, x_slots_pos, x_ring_pos, x_not_acquiring, x_pmtu4_empty,
-      x_link_mtu6_none⟩
+      x_reasm_nil, x_held_none, x_slots_pos, x_ring_pos, x_not_acquiring, x_any_ip_off,
+      x_pmtu4_empty, x_link_mtu6_none⟩
 
 /-- `State.Initial`, from its named facts. -/
 theorem State.InitialFields.spec {q : State}
     (hview : State.InitialFields q) :
     State.Initial q := by
   obtain ⟨x_paths_initial, x_owed_nil, x_errors6_nil, x_sent4_nil, x_sent6_nil, x_sent6_frag_nil,
-      x_reasm_nil, x_held_none, x_slots_pos, x_ring_pos, x_not_acquiring, x_pmtu4_empty,
-      x_link_mtu6_none⟩ := hview
+      x_reasm_nil, x_held_none, x_slots_pos, x_ring_pos, x_not_acquiring, x_any_ip_off,
+      x_pmtu4_empty, x_link_mtu6_none⟩ := hview
   exact ⟨x_paths_initial, x_owed_nil, x_errors6_nil, x_sent4_nil, x_sent6_nil, x_sent6_frag_nil,
-      x_reasm_nil, x_held_none, x_slots_pos, x_ring_pos, x_not_acquiring, x_pmtu4_empty,
-      x_link_mtu6_none⟩
+      x_reasm_nil, x_held_none, x_slots_pos, x_ring_pos, x_not_acquiring, x_any_ip_off,
+      x_pmtu4_empty, x_link_mtu6_none⟩
 
 /-- The facts of `State.Overdue` (RFC 1122 3.3.2, RFC 8200 4.5), by name. -/
 structure State.OverdueFields (q : State) (t : Nat) (k : Key)

@@ -8,6 +8,7 @@ import IpLayer.Lemmas.Runs
 import IpLayer.Lemmas.Pmtu
 import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Lemmas.Host.IsDirect4
+import IpLayer.Lemmas.Host.NoRoutes
 import IpLayer.Inv.Six
 
 /-! # `IpInv0` and `IpInv`: what holds of IP's state after every call
@@ -32,7 +33,8 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- An owed ICMP frame `f` is ready for `Whole.Step.out`: within the host's
 link MTU `c.mtu` (an IPv6 one must also fit its path when it goes, `out`, or is
 dropped, `outTooBig`), with TOS 0,
-carrying an atomic unfragmented IPv4 datagram (`DF=1, MF=0, FO=0`) when IPv4,
+carrying an atomic unfragmented IPv4 datagram (`DF=1, MF=0, FO=0`) with no wrong option
+(`Clean4`) when IPv4,
 and its next hop is a valid `FirstHop` with `CacheAfterSend` preserving
 `PathsInv c redir` from any `PathsInv c redir` state. -/
 def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
@@ -43,7 +45,7 @@ def OwedFrameOk (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
   (is6 = false → (∃ d, ipv4Meaning f.bytes false true = some d ∧
     d.header.df = true ∧ d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0) ∧
-    byteAt f.bytes 0 / 16 = 4) ∧
+    byteAt f.bytes 0 / 16 = 4 ∧ Clean4 f.bytes) ∧
   ∀ st, PathsInv c redir st → FirstHop (hostOf c e4 e6 g4 g6) st k f.nextHop ∧
     ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k f.nextHop st' ∧ PathsInv c redir st'
 
@@ -166,8 +168,8 @@ structure IpInv0
   the native identification table until its own lifetime ends. -/
   sent4Ids : Ipv4IdHistory U64.max s.host.now.val (IpLayerId4.windows s.host.ident4) q.sent4
   heldNone : q.held = none
-  /-- The host does not accept every address. -/
-  anyIpOff : c.any_ip = false
+  /-- The RFC state's `any_ip` setting is the configuration's. -/
+  anyIp : q.anyIp = c.any_ip
   /-- No IPv4 route is installed. -/
   routes4Empty : s.host.routes4_len = 0#usize
   /-- No IPv6 route is installed. -/
@@ -215,13 +217,29 @@ structure IpInv0
   /-- The configured IPv6 addresses fit IP's address table. -/
   sixFit : SixFit mem s.host
 
-/-- The host does not accept every address (`anyIpOff`), read on the native config. -/
-theorem IpInv0.any_off
+/-- With no static route `any_ip` takes no IPv4 address, on or off. -/
+theorem IpInv0.none_taken4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-    (h : IpInv0 mem c e4 e6 g4 g6 s q) : s.host.config.any_ip = false :=
-  h.cfgEq ▸ h.anyIpOff
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) (a : U32) : v4.Host.any_ip_ours4 mem s.host a = ok false :=
+  IpLayerNoRoutes.any_ip_ours4_noRoutes h.memLaws h.routes4Empty a
+
+/-- With no static route `any_ip` takes no IPv6 address, on or off. -/
+theorem IpInv0.none_taken6
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) (a : U128) : v6.Host.any_ip_ours6 mem s.host a = ok false :=
+  IpLayerNoRoutes.any_ip_ours6_noRoutes h.memLaws h.routes6Empty a
+
+/-- With no static route no address is only taken in. -/
+theorem IpInv0.own_source4
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) (src : U32) : OwnSource4 mem s.host src :=
+  IpLayerNoRoutes.ownSource4_noRoutes h.memLaws h.routes4Empty src
 
 /-- A held Redirect names no broadcast gateway, and the default gateway is none
 (`IpInv0.redirGateway`), read off `redirOf`. -/

@@ -99,7 +99,7 @@ theorem hostStep_reasm_entry {H : Whole.Hosts} {ch : Whole.Choices} {q0 q1 : Who
   | dropReasm6 _ =>
     obtain ⟨hf⟩ := step_drop_reasm6_facts hstep
     intro kr hm; rw [hf.state_eq] at hm; exact Or.inl (List.mem_filter.mp hm).1
-  | setLoopback _ =>
+  | setLoopback _ | setAnyIp _ =>
     simp only [Whole.Step] at hstep; subst hstep; intro kr hm; exact Or.inl hm
   | setReassemblyTimeout _ _ =>
     rw [FictionetSpec.Ip.Host.Whole.step_setReassemblyTimeout hstep]; intro kr hm; exact Or.inl hm
