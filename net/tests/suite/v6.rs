@@ -991,6 +991,38 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
     );
 }
 
+/// An IPv6 packet of no payload whose Next Header no layer knows, in an
+/// unpadded Ethernet frame of 54 octets, as a virtual device sends it. RFC
+/// 8200 section 4: "it should discard the packet and send an ICMP Parameter
+/// Problem message to the source of the packet, with an ICMP Code value of
+/// 1", and Linux 7.2 does. The pointer is the Next Header field, octet 6.
+#[test]
+fn an_empty_packet_of_an_unknown_next_header_in_a_short_frame_is_answered() {
+    let mut w = World::new(Medium::Ethernet);
+    w.a.poll(Instant::from_millis(0), &mut w.da);
+    w.a.poll(Instant::from_millis(1000), &mut w.da);
+    w.log.borrow_mut().clear();
+    let t = Instant::from_millis(1100);
+    let mut empty = vec![2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 2, 0x86, 0xdd];
+    empty.extend_from_slice(&[0x60, 0, 0, 0, 0, 0, 79, 64]);
+    empty.extend_from_slice(&B.to_be_bytes());
+    empty.extend_from_slice(&A.to_be_bytes());
+    assert_eq!(empty.len(), 54);
+    w.da.rx.borrow_mut().push_back(empty);
+    w.a.poll(t, &mut w.da);
+    let mut na = vec![136, 0, 0, 0, 0x60, 0, 0, 0];
+    na.extend_from_slice(&B.to_be_bytes());
+    na.extend_from_slice(&[2, 1, 2, 0, 0, 0, 0, 2]);
+    let na = eth_icmpv6([2, 0, 0, 0, 0, 1], [2, 0, 0, 0, 0, 2], B, A, na);
+    w.da.rx.borrow_mut().push_back(na);
+    w.a.poll(t, &mut w.da);
+    let answered =
+        w.log.borrow().iter().any(|f| {
+            f.len() >= 62 && f[20] == 58 && f[54..56] == [4, 1] && f[58..62] == [0, 0, 0, 6]
+        });
+    assert!(answered, "a Parameter Problem, code 1, at octet 6");
+}
+
 /// A Router Advertisement from `router` (link address `mac`) with Router
 /// Lifetime `seconds` and no Source Link-Layer Address option, so it makes
 /// no Neighbor Cache entry for the router (RFC 4861 section 6.3.4).

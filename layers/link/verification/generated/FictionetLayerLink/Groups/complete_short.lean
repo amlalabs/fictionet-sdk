@@ -101,7 +101,7 @@ def complete_short (frame : Slice Std.U8) : Result Bool := do
                 let i19 ← 18#usize + 6#usize
                 let i20 ← Slice.index_usize frame i19
                 let i21 ← i10 + payload
-                ok (((payload > 0#usize) || (i20 = 59#u8)) && (len >= i21))
+                ok (((payload > 0#usize) || (i20 != 0#u8)) && (len >= i21))
             else ok false
     else
       if outer = ARP
@@ -158,7 +158,7 @@ def complete_short (frame : Slice Std.U8) : Result Bool := do
               let i14 ← HEADER + 6#usize
               let i15 ← Slice.index_usize frame i14
               let i16 ← i5 + payload
-              ok (((payload > 0#usize) || (i15 = 59#u8)) && (len >= i16))
+              ok (((payload > 0#usize) || (i15 != 0#u8)) && (len >= i16))
           else ok false
 
 end fictionet_layer_link

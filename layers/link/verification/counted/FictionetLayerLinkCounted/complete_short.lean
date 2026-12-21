@@ -92,7 +92,7 @@ def complete_short (frame : Slice Std.U8) :
                 let i19 ← 18#usize + 6#usize
                 let i20 ← _root_.Counted.lift (Slice.index_usize frame i19)
                 let i21 ← _root_.Counted.lift (i10 + payload)
-                _root_.Counted.C.pure (((payload > 0#usize) || (i20 = 59#u8)) && (len >= i21))
+                _root_.Counted.C.pure (((payload > 0#usize) || (i20 != 0#u8)) && (len >= i21))
             else _root_.Counted.C.pure false
     else
       if outer = ARP
@@ -149,7 +149,7 @@ def complete_short (frame : Slice Std.U8) :
               let i14 ← _root_.Counted.lift (HEADER + 6#usize)
               let i15 ← _root_.Counted.lift (Slice.index_usize frame i14)
               let i16 ← _root_.Counted.lift (i5 + payload)
-              _root_.Counted.C.pure (((payload > 0#usize) || (i15 = 59#u8)) && (len >= i16))
+              _root_.Counted.C.pure (((payload > 0#usize) || (i15 != 0#u8)) && (len >= i16))
           else _root_.Counted.C.pure false
 
 theorem complete_short.up (frame : Slice Std.U8)  :

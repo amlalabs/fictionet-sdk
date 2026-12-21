@@ -55,8 +55,8 @@ than the least Ethernet frame reaches the link unchanged through
 `deliver_frame`; the link takes as complete only frames in
 `[14, Link.Eth.minFrameNoFcs)` whose inner payload is complete: for ARP
 (`0x0806`), iff `Link.Arp.decode` succeeds with positive `ar$hln` and
-`ar$pln`; for IPv6 (`0x86DD`), rejecting `payload_len == 0` when
-`next_header != 59` (RFC 8200 §4.7 / RFC 2675). -/
+`ar$pln`; for IPv6 (`0x86DD`) of Payload Length 0, iff the Next Header is
+not Hop-by-Hop Options, 0 (a jumbogram's, RFC 2675 section 3). -/
 theorem short_eth_pad_sound_and_runt_rejected_rfc {U : Type} (UpperInst : Upper U)
     (s : Stack R MB) (u : U) (frame : Slice U8) :
     (frame.val.length < Link.Eth.minFrameNoFcs →
@@ -73,8 +73,7 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc {U : Type} (UpperInst : Upper 
       frame.val.length < Link.Eth.minFrameNoFcs →
       Link.be16At (frame.val.map Link.ofWire) 12 = Link.Eth.etherTypeIPv6 →
       Link.be16At (frame.val.map Link.ofWire) 18 = 0 →
-      Link.byteAt (frame.val.map Link.ofWire) 20 ≠ 59 →
-      complete_short frame = ok false) :=
+      (complete_short frame = ok true ↔ Link.byteAt (frame.val.map Link.ofWire) 20 ≠ 0)) :=
   ⟨deliver_frame_eth_short UpperInst s u frame, complete_short_pad_sound_and_runt_rejected frame⟩
 
 end StackDifftest

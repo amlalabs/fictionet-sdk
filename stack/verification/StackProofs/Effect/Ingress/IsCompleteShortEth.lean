@@ -109,8 +109,8 @@ private theorem u16_be_shift (hi lo : U8) :
 /-- `complete_short` accepts only short virtual-NIC frames in
     `[14, Link.Eth.minFrameNoFcs)` whose inner protocol payload is complete:
     for ARP (`0x0806`), iff `Link.Arp.decode` succeeds with positive `ar$hln`
-    and `ar$pln`; for IPv6 (`0x86DD`), rejecting `payload_len == 0` when
-    `next_header != 59` (RFC 8200 §4.7 / RFC 2675). -/
+    and `ar$pln`; for IPv6 (`0x86DD`) of Payload Length 0, iff the Next Header
+    is not Hop-by-Hop Options, 0 (a jumbogram's, RFC 2675 section 3). -/
 theorem complete_short_pad_sound_and_runt_rejected (frame : Slice U8) :
     (complete_short frame = ok true →
       14 ≤ frame.val.length ∧ frame.val.length < Link.Eth.minFrameNoFcs) ∧
@@ -124,8 +124,7 @@ theorem complete_short_pad_sound_and_runt_rejected (frame : Slice U8) :
       frame.val.length < Link.Eth.minFrameNoFcs →
       Link.be16At (frame.val.map Link.ofWire) 12 = Link.Eth.etherTypeIPv6 →
       Link.be16At (frame.val.map Link.ofWire) 18 = 0 →
-      Link.byteAt (frame.val.map Link.ofWire) 20 ≠ 59 →
-      complete_short frame = ok false) := by
+      (complete_short frame = ok true ↔ Link.byteAt (frame.val.map Link.ofWire) 20 ≠ 0)) := by
   refine ⟨?_, ?_, ?_⟩
   · intro hok
     unfold complete_short at hok
@@ -234,7 +233,7 @@ theorem complete_short_pad_sound_and_runt_rejected (frame : Slice U8) :
           simp only [Link.slice, List.length_take, List.length_drop, hdrop_len] at hsha hspa
           have hfl : (Slice.len frame).val = frame.val.length := rfl
           refine ⟨⟨by scalar_tac, by scalar_tac⟩, by scalar_tac⟩
-  · intro h54 hlt hv6 hpay hnh
+  · intro h54 hlt hv6 hpay
     unfold Link.Eth.minFrameNoFcs at hlt
     unfold Link.Eth.etherTypeIPv6 Link.be16At at hv6
     unfold Link.be16At at hpay
@@ -245,7 +244,7 @@ theorem complete_short_pad_sound_and_runt_rejected (frame : Slice U8) :
     have h20 : 20 < frame.val.length := by omega
     rw [byteAt_map_ofWire frame.val 12 h12, byteAt_map_ofWire frame.val 13 h13] at hv6
     rw [byteAt_map_ofWire frame.val 18 h18, byteAt_map_ofWire frame.val 19 h19] at hpay
-    rw [byteAt_map_ofWire frame.val 20 h20] at hnh
+    rw [byteAt_map_ofWire frame.val 20 h20]
     obtain ⟨sh, hsh, hor_val⟩ := u16_be_shift (frame.val[12]'h12) (frame.val[13]'h13)
     have houter_eq : (sh ||| UScalar.cast .U16 (frame.val[13]'h13)) = 34525#u16 := by scalar_tac
     obtain ⟨psh, hpsh, hpor_val⟩ := u16_be_shift (frame.val[18]'h18) (frame.val[19]'h19)
@@ -258,10 +257,11 @@ theorem complete_short_pad_sound_and_runt_rejected (frame : Slice U8) :
       have : (Slice.len frame).val = frame.val.length := rfl
       scalar_tac
     have hcast0 : UScalar.cast .Usize 0#u16 = 0#usize := by scalar_tac
-    have hnh_ne : ¬ ((frame.val[20]'h20) = 59#u8) := by
-      intro heq
-      have : (frame.val[20]'h20).val = 59 := by scalar_tac
-      exact hnh this
+    have hnh : (frame.val[20]'h20) = 0#u8 ↔ (frame.val[20]'h20).val = 0 :=
+      ⟨fun heq => by rw [heq]; rfl, fun heq => UScalar.eq_of_val_eq heq⟩
+    have hge54 : Slice.len frame >= 54#usize := by
+      have : (Slice.len frame).val = frame.val.length := rfl
+      scalar_tac
     have h14_40 : (14#usize + 40#usize : Result Usize) = ok 54#usize :=
       usize_add_eq 14#usize 40#usize 54#usize rfl
     have h14_4 : (14#usize + 4#usize : Result Usize) = ok 18#usize :=
@@ -286,7 +286,8 @@ theorem complete_short_pad_sound_and_runt_rejected (frame : Slice U8) :
       slice_index_val frame 19 19#usize rfl h19,
       slice_index_val frame 20 20#usize rfl h20,
       hpsh, hpay_eq, hcast0, h54_0,
-      show ¬ (0#usize > 0#usize) by decide, hnh_ne, decide_false, Bool.false_or, Bool.false_and]
+      show ¬ (0#usize > 0#usize) by decide, decide_false, Bool.false_or, hge54, decide_true,
+      Bool.and_true, ok.injEq, bne_iff_ne, ne_eq, hnh]
 
 /-- Corollary of `complete_short_pad_sound_and_runt_rejected` for untagged
     short Ethernet ARP frames (`0x0806`), used to witness both acceptance of

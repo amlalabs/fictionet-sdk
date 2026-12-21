@@ -811,7 +811,7 @@ fn complete_short_eth(frame: &[u8]) -> bool {
                 return false;
             }
             let payload = u16::from_be_bytes([frame[start + 4], frame[start + 5]]) as usize;
-            (payload > 0 || frame[start + 6] == 59) && len >= start + 40 + payload
+            (payload > 0 || frame[start + 6] != 0) && len >= start + 40 + payload
         }
         _ => false,
     }

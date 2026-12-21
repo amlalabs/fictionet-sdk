@@ -2131,8 +2131,8 @@ const fn input_of(kind: u16, cast: LinkCast, bytes: &[u8]) -> Option<IpInput<&[u
 /// Whether `frame`, shorter than [`MIN_FRAME`], is a whole Ethernet II
 /// frame by its inner protocol's length: an ARP packet with both
 /// addresses, an IPv4 packet of its total length, or an IPv6 packet of its
-/// payload length, behind one optional 802.1Q tag. A cut or runt frame is
-/// never taken.
+/// payload length that is no jumbogram, behind one optional 802.1Q tag. A
+/// cut or runt frame is never taken.
 const fn complete_short(frame: &[u8]) -> bool {
     let len = frame.len();
     if (len < HEADER) | (len >= MIN_FRAME) {
@@ -2164,8 +2164,11 @@ const fn complete_short(frame: &[u8]) -> bool {
         if len < start + 40 {
             return false;
         }
+        // Payload Length 0 is a jumbogram's only with a Hop-by-Hop Options
+        // header next (RFC 2675 section 3), which a short frame cannot
+        // hold whole; with any other Next Header the payload is empty.
         let payload = (((frame[start + 4] as u16) << 8) | (frame[start + 5] as u16)) as usize;
-        ((payload > 0) | (frame[start + 6] == 59)) & (len >= start + 40 + payload)
+        ((payload > 0) | (frame[start + 6] != 0)) & (len >= start + 40 + payload)
     } else {
         false
     }
