@@ -8,3 +8,4 @@ import Ip.Spec.Reassemble6
 import Ip.Spec.Routing
 import Ip.Spec.SourceRoute
 import Ip.Spec.Transport
+import Ip.Spec.WireExamples

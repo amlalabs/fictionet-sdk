@@ -1,4 +1,5 @@
 import Ip.Spec.Identification4
+import Ip.Spec.WireExamples
 
 section
 
@@ -4251,7 +4252,6 @@ the diagrams. The checks use the spec's interpretation and error predicates.
 -/
 
 namespace RfcExamples
-
 
 /- RFC text (verbatim):
   None: this definition states no RFC rule (test value of the RFC examples section).
