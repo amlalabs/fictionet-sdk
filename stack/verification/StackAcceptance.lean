@@ -488,7 +488,7 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
   (refutes := fun claim => by
     obtain ⟨same, -⟩ := claim quietUpper stackOverLimit () arp41
     exact dropping_entrance_refuted arp41 (by decide) (same (by decide)))
-  (pin := 2499450302949319180)
+  (pin := 2127776443748961306)
 
 /-- Stack with an expired `want_wake` timer (`1000 ms`) while `icmp.len = 0` and `reasm.earliest = U64.MAX`. -/
 def stackWithWantWake : StdStack :=
