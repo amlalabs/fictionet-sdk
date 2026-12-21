@@ -187,9 +187,10 @@ struct Run<'a> {
     out: Outcome,
     buffer: Vec<u8>,
     stranger: u64,
-    /// What each host sent over IPv4 without DF: how many datagrams, and
-    /// when the last went.
-    without_df: [(u64, i64); 2],
+    /// What each host sent the other over IPv4 without DF, TCP and then UDP:
+    /// how many datagrams, and when the last went. An Identification is one
+    /// source's, destination's and protocol's (RFC 791 3.2, RFC 6864 4.3).
+    without_df: [[(u64, i64); 2]; 2],
 }
 
 impl Run<'_> {
@@ -202,8 +203,15 @@ impl Run<'_> {
         for frame in sent {
             self.out.frames += 1;
             let packet = frames::ip_of(&frame);
-            if frame.len() >= 34 && frame[12..14] == [8, 0] && packet[6] & 0x40 == 0 {
-                self.without_df[from] = (self.without_df[from].0 + 1, now);
+            if frame.len() >= 34
+                && frame[12..14] == [8, 0]
+                && packet[6] & 0x40 == 0
+                && IpAddr::from([packet[16], packet[17], packet[18], packet[19]])
+                    == [subject_ip(false), peer_ip(false)][to]
+                && let Some(which) = [6, 17].iter().position(|p| *p == packet[9])
+            {
+                let sent = &mut self.without_df[from][which];
+                *sent = (sent.0 + 1, now);
             }
             if frame.len() < 34
                 || packet.len() <= self.plan.path
@@ -407,10 +415,12 @@ impl Run<'_> {
                 };
                 // A host that sent every Identification there is and holds
                 // the next datagram back until one is free again.
+                let which = usize::from(matches!(flow.kind, Kind::Datagrams { .. }));
                 let used_up = self
                     .without_df
                     .iter()
-                    .any(|&(n, at)| n >= 65_536 && now - at > SILENCE_US / 2);
+                    .map(|host| host[which])
+                    .any(|(n, at)| n >= 65_536 && now - at > SILENCE_US / 2);
                 // None of its datagrams ever came, and they are longer than
                 // the path takes: the program, told so, would have sent
                 // shorter ones.
@@ -565,7 +575,7 @@ pub fn run(plan: &Plan, seed: u64) -> Outcome {
         out: Outcome::default(),
         buffer: vec![0; 65_536],
         stranger: 0,
-        without_df: [(0, start); 2],
+        without_df: [[(0, start); 2]; 2],
     };
     let end = start + plan.minutes * 60_000_000;
     let mut flood_at = start + 4_000_000;
@@ -681,6 +691,15 @@ mod tests {
     /// 300003173702: the listener took octets before its handshake was
     /// done; its connection's send buffer held only part of them. The
     /// program must write the rest again, or its stream skips them.
+    #[test]
+    fn a_flow_out_of_identifications_is_told_so_beside_other_traffic() {
+        // The host held TCP back while its UDP datagrams went on.
+        let seed = 300_005_525_757;
+        let out = run(&Plan::draw(seed), seed);
+        let bare = |b: &&String| b.starts_with("long-silence:");
+        assert_eq!(out.broken.iter().find(bare), None, "{:?}", out.broken);
+    }
+
     #[test]
     fn octets_a_listener_dropped_unsent_are_written_again() {
         let seed = 300_003_173_702;
