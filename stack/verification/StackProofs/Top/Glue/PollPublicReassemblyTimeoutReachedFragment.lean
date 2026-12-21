@@ -48,7 +48,7 @@ theorem v4_icmp_timed {R MB : Usize}
         cases (Library.ok_pair_inj hi).2
         exact host_tick_then ht (host_set_now_timed hs)
       · cases (Library.ok_pair_inj hi).2; exact h1Same
-    · iterate 2 obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
+    · obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
       split at hi
       · obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
         split at hi
@@ -150,7 +150,7 @@ theorem v4_reassembled_timed {R MB : Usize}
           | false =>
             iterate 2 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
             rcases if_ok_split hh1 with hh1 | hh1
-            · iterate 3 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
+            · iterate 2 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
               rcases if_ok_split hh1 with hh1 | hh1
               · iterate 6 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
                 exact v4_echo_kept hh1

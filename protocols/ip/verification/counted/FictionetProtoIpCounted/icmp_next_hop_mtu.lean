@@ -51,8 +51,9 @@ def icmp.read_message
       let i2 ← _root_.Counted.lift (Slice.index_usize b 6#usize)
       let i3 ← _root_.Counted.lift (Slice.index_usize b 7#usize)
       _root_.Counted.C.pure (icmp.Message.V4Redirect code (Array.make 4#usize [ i, i1, i2, i3 ]))
-    | 8#uscalar => let e ← icmp.echo_at b
-                   _root_.Counted.C.pure (icmp.Message.V4EchoRequest e)
+    | 8#uscalar =>
+      let e ← icmp.echo_at b
+      _root_.Counted.C.pure (icmp.Message.V4EchoRequest code e)
     | 11#uscalar => _root_.Counted.C.pure (icmp.Message.V4TimeExceeded code)
     | 12#uscalar =>
       let i ← _root_.Counted.lift (Slice.index_usize b 4#usize)
@@ -80,8 +81,9 @@ def icmp.read_message
     | 4#uscalar =>
       let i ← icmp.be32 b 4#usize
       _root_.Counted.C.pure (icmp.Message.V6ParameterProblem code i)
-    | 128#uscalar => let e ← icmp.echo_at b
-                     _root_.Counted.C.pure (icmp.Message.V6EchoRequest e)
+    | 128#uscalar =>
+      let e ← icmp.echo_at b
+      _root_.Counted.C.pure (icmp.Message.V6EchoRequest code e)
     | 129#uscalar => let e ← icmp.echo_at b
                      _root_.Counted.C.pure (icmp.Message.V6EchoReply e)
     | _ => _root_.Counted.C.pure (icmp.Message.V6Unknown kind code)

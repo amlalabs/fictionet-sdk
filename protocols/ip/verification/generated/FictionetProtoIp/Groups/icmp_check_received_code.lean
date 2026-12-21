@@ -37,10 +37,6 @@ def icmp.check_received_code
       if code = 0#u8
       then ok (core.result.Result.Ok ())
       else ok (core.result.Result.Err icmp.Error.Code)
-    | 8#uscalar =>
-      if code = 0#u8
-      then ok (core.result.Result.Ok ())
-      else ok (core.result.Result.Err icmp.Error.Code)
     | 13#uscalar =>
       if code = 0#u8
       then ok (core.result.Result.Ok ())
@@ -60,10 +56,6 @@ def icmp.check_received_code
     | _ => ok (core.result.Result.Ok ())
   | icmp.Family.V6 =>
     match kind with
-    | 128#uscalar =>
-      if code = 0#u8
-      then ok (core.result.Result.Ok ())
-      else ok (core.result.Result.Err icmp.Error.Code)
     | 129#uscalar =>
       if code = 0#u8
       then ok (core.result.Result.Ok ())

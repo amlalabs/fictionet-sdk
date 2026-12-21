@@ -67,8 +67,8 @@ theorem native_v4_echo_routed {times : IpTimes}
     (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning w = some d_m) (hdm_pay : d_m.payload = payload4 w)
     (h8 : 8 ≤ (payload4 w).length) (hcv : ChecksumVerifies (payload4 w))
-    (ht8 : byteAt (payload4 w) 0 = 8) (hc0 : byteAt (payload4 w) 1 = 0)
-    (hmean_echo : icmp4Meaning (payload4 w) = some (.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)))
+    (ht8 : byteAt (payload4 w) 0 = 8) {code : BitVec 8}
+    (hmean_echo : icmp4Meaning (payload4 w) = some (.echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)))
     (t : Nat) :
     ∃ h', NativeV4EchoRoutedPost (times := times) c e4 e6 r4 r6 g4 g6 s q w link t (v4.echo (StackEffect.Tx.ipMem R MB) s.host h req p) h' := by
   obtain ⟨_, _, viewAddrs, viewRoutes⟩ := hinv.reading
@@ -82,7 +82,7 @@ theorem native_v4_echo_routed {times : IpTimes}
   obtain ⟨h', run, limit, now, redirect, outcome⟩ := native_v4_echo_from hinv hns h req p w hw_eq hw hwh hclean
     allowed hp1 link (by unfold IpAdmissionView.sends4; rw [holds]; rfl)
     (by rw [none_, hostConfigTaking_none]; exact haddr) (native_local4_facts hinv.cfgOk h.destination hloc_d)
-    hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
+    hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
   rw [none_] at outcome
   refine ⟨h', run, limit, now, redirect, outcome.imp_right fun ⟨act, owe, answer, inv⟩ =>
     ⟨act, owe, _, fun gw is_ => ⟨h.source.bv, ?_⟩, by rw [hostConfigTaking_none] at answer; exact answer, inv⟩⟩

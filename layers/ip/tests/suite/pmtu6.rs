@@ -227,10 +227,13 @@ fn echo_request(size: usize) -> Vec<u8> {
     let data: Vec<u8> = (0..size).map(|i| i as u8).collect();
     icmp6(
         PEER6,
-        icmp::Message::V6EchoRequest(icmp::Echo {
-            identifier: 7,
-            sequence: 1,
-        }),
+        icmp::Message::V6EchoRequest {
+            code: 0,
+            echo: icmp::Echo {
+                identifier: 7,
+                sequence: 1,
+            },
+        },
         &data,
     )
 }
@@ -482,4 +485,38 @@ fn a_deferral_at_a_later_call_waits_until_the_time_after_that_call() {
     assert!(ip.prepare(20).is_none(), "not offered again at 20");
     assert_eq!(ip.wake(), 21, "polled again at the time after 20");
     assert!(ip.prepare(21).is_some(), "offered again at 21");
+}
+
+/// An Echo Request with a code other than 0 (RFC 4443 4.1 gives 0 and says
+/// nothing of another) is answered, as Linux answers it. The Echo Reply has
+/// code 0 (RFC 4443 4.2).
+#[test]
+fn an_echo_request_of_code_1_is_answered() {
+    let mut ip = build();
+    let mut p = echo_request(4);
+    p[41] = 1;
+    p[42..44].fill(0);
+    assert!(icmp::seal6(PEER6, ME6, &mut p[40..]));
+    let _ = arrive(&mut ip, 10, &p);
+    let h = ip.prepare(10).expect("a reply is owed");
+    let mut out = vec![0u8; h.len];
+    ip.emit(10, &mut out);
+    assert_eq!((out[40], out[41]), (129, 0));
+}
+
+/// The same Echo Request in two fragments is answered too.
+#[test]
+fn a_reassembled_echo_request_of_code_1_is_answered() {
+    let mut ip = build();
+    let mut p = echo_request(1200);
+    p[41] = 1;
+    p[42..44].fill(0);
+    assert!(icmp::seal6(PEER6, ME6, &mut p[40..]));
+    for f in fragments(&p) {
+        let _ = arrive(&mut ip, 10, &f);
+    }
+    let h = ip.prepare(10).expect("a reply is owed");
+    let mut out = vec![0u8; h.len];
+    ip.emit(10, &mut out);
+    assert_eq!((out[40], out[41]), (129, 0));
 }

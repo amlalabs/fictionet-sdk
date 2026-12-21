@@ -57,7 +57,7 @@ def icmp.put_fields
     let s1 ← lift (Array.to_slice gateway)
     let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
     ok (index_mut_back s2)
-  | icmp.Message.V4EchoRequest echo => icmp.put_echo out echo
+  | icmp.Message.V4EchoRequest _ echo => icmp.put_echo out echo
   | icmp.Message.V4TimeExceeded _ => icmp.put32 out 4#usize 0#u32
   | icmp.Message.V4ParameterProblem _ pointer =>
     let i ← lift (UScalar.cast .U32 pointer)
@@ -79,7 +79,7 @@ def icmp.put_fields
   | icmp.Message.V6PacketTooBig word => icmp.put32 out 4#usize word
   | icmp.Message.V6TimeExceeded _ => icmp.put32 out 4#usize 0#u32
   | icmp.Message.V6ParameterProblem _ word => icmp.put32 out 4#usize word
-  | icmp.Message.V6EchoRequest echo => icmp.put_echo out echo
+  | icmp.Message.V6EchoRequest _ echo => icmp.put_echo out echo
   | icmp.Message.V6EchoReply echo => icmp.put_echo out echo
   | icmp.Message.V4Unknown _ _ => ok out
   | icmp.Message.V6Unknown _ _ => ok out

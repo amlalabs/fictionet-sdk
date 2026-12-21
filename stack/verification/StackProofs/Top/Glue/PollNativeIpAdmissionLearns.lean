@@ -143,7 +143,6 @@ theorem IpOwedKept.arrive4_redirect (cut : IpClocksCut call.clock) {now : U64}
     dsimp only at delivered
     rw [slicing, bind_ok, summing, bind_ok] at delivered
     rw [ite_eq_right (by simp; scalar_tac), kind, bind_ok] at delivered
-    obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
     rw [ite_eq_right (by decide), ite_eq_left rfl] at delivered
     rcases settles with ⟨full, settling, freed⟩ | ⟨free, rfl⟩
     · rw [ite_eq_left full, settling, bind_ok, ite_eq_right freed, ticked, bind_ok] at delivered
@@ -190,7 +189,7 @@ theorem IpOwedKept.arrive4_redirect (cut : IpClocksCut call.clock) {now : U64}
       cases cast <;> first | exact (Library.ok_inj noting).symm | exact (ours rfl).elim
     rw [mine_, ite_eq_right (by decide), slicing, bind_ok,
       summing, bind_ok, ite_eq_left (by simp; scalar_tac), kind, bind_ok] at answered
-    iterate 2 obtain ⟨_, _, answered⟩ := Library.bind_ok_inv answered
+    obtain ⟨_, _, answered⟩ := Library.bind_ok_inv answered
     rw [ite_eq_right (by simp), ite_eq_left rfl] at answered
     exact (IpOwedKept.completes4 cut enters op completes).trans (.redirect learns answered)
 

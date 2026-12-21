@@ -402,7 +402,7 @@ def echoZero4 : Slice U8 := sl [8#u8, 0#u8, 0#u8, 0#u8]
 
 /-- An ICMP Echo Request header to write. -/
 def echo4Hd : icmp.Header :=
-  { checksum := 0#u16, message := .V4EchoRequest { identifier := 1#u16, sequence := 1#u16 } }
+  { checksum := 0#u16, message := .V4EchoRequest 0#u8 { identifier := 1#u16, sequence := 1#u16 } }
 
 /-- Eight zero octets. -/
 def zero8 : Slice U8 := sl (List.replicate 8 0#u8) (by simp)
@@ -429,7 +429,7 @@ def zero8 : Slice U8 := sl (List.replicate 8 0#u8) (by simp)
 
 /-- An ICMPv6 Echo Request header to write. -/
 def echo6Hd : icmp.Header :=
-  { checksum := 0#u16, message := .V6EchoRequest { identifier := 1#u16, sequence := 1#u16 } }
+  { checksum := 0#u16, message := .V6EchoRequest 0#u8 { identifier := 1#u16, sequence := 1#u16 } }
 
 #rfc_acceptance IcmpWrite.icmp6_write_seal
   (witness := ⟨0#u128, 0#u128, echo6Hd, echoHeader6, trivial⟩)
@@ -731,7 +731,7 @@ private theorem wp_ok_val {α : Type} {x : α} {P : α → Prop} (h : ok x ⦃ P
         icmp4MinLength, icmp4FixedLength, icmp4CodeZeroTypes, toWire, byteAt]; decide +kernel,
         by decide +kernel, by decide +kernel,
         fun k hk => by simp [icmp4UnusedOctets, icmpType, byteAt] at hk,
-        trivial, trivial⟩
+        trivial, rfl⟩
     have h0 := wp_bind_ok (hrun (.echo 0 1 1 []))
     have h1 := wp_bind_ok h0
     have hspec : none = enc (.echo 0 1 1 []) := wp_ok_val (x := none) h1

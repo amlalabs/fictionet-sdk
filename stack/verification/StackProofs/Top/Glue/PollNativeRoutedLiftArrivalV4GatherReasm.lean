@@ -156,12 +156,11 @@ private theorem answer4_reassembled_other_routed
     (hmc1 : ac = .Multicast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) ∧
       IsGroup4 g4 h1.destination ∧ ¬ IsLocal4 e4 h1.destination ∧ ¬ IsBcast4 e4 h1.destination)
     (hac_not : ac ≠ .Not) (hac_acq : ac ≠ .Acquiring)
-    (h8 : 8 ≤ (payload4 (wire unit1.val)).length) (kind code : U8)
+    (h8 : 8 ≤ (payload4 (wire unit1.val)).length) (kind : U8)
     (hbt0 : byteAt (payload4 (wire unit1.val)) 0 = kind.val)
-    (hbt1 : byteAt (payload4 (wire unit1.val)) 1 = code.val)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning (wire unit1.val) = some d_m)
     (hdm_pay : d_m.payload = payload4 (wire unit1.val))
-    (hcond8 : ¬ ((kind = 8#u8 ∧ code = 0#u8) ∧ ac = .Ours)) (hk5 : ¬ kind = 5#u8)
+    (hcond8 : ¬ (kind = 8#u8 ∧ ac = .Ours)) (hk5 : ¬ kind = 5#u8)
     (spec_c : Option (List UInt8))
     (hspec_c : SpecDest (hostOf c e4 e6 g4 g6) false (destination4 (wire unit1.val)) spec_c)
     (hown_c : (∃ a, (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress a) →
@@ -183,8 +182,8 @@ private theorem answer4_reassembled_other_routed
       · rintro ⟨ha, _, hg, hnl, hnb⟩
         exact ⟨ha, hg, hnl, hnb⟩
     exact ⟨.discard, answer4_echo_discard c e4 e6 g4 g6 q t sl.cast unit1 h1 ac hdst1
-      hac_not hac_acq hbc1 hmc_v4 code hbt1 h8 d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c ht8
-      (fun ⟨hc0, ho⟩ => hcond8 ⟨⟨hk8, hc0⟩, ho⟩)⟩
+      hac_not hac_acq hbc1 hmc_v4 h8 d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c ht8
+      (fun ho => hcond8 ⟨hk8, ho⟩)⟩
   · by_cases hkerr : kind = 3#u8 ∨ kind = 11#u8 ∨ kind = 12#u8
     · have htk : byteAt (payload4 (wire unit1.val)) 0 = 3 ∨
           byteAt (payload4 (wire unit1.val)) 0 = 11 ∨ byteAt (payload4 (wire unit1.val)) 0 = 12 := by
@@ -533,18 +532,13 @@ theorem v4_reassembled_routed {times : IpTimes}
             have h8 : 8 ≤ (payload4 (wire unit1.val)).length := by omega
             have hcv : ChecksumVerifies (payload4 (wire unit1.val)) := hcsum_cv.mp (by rw [hok_p.2]; rfl)
             obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-            obtain ⟨code, hcode_op, hcode_eq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
             have hbt0 : byteAt (payload4 (wire unit1.val)) 0 = kind.val := by
               rw [← hmsg_w, hkind_eq]; unfold byteAt wire
               simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
-            have hbt1 : byteAt (payload4 (wire unit1.val)) 1 = code.val := by
-              rw [← hmsg_w, hcode_eq]; unfold byteAt wire
-              simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
             obtain ⟨d_m, hdm, hdm_pay⟩ := hmean1_ex
-            by_cases hcond8 : ((kind = 8#u8) ∧ (code = 0#u8)) ∧ ac = .Ours
-            · obtain ⟨⟨hk8, hc0_u⟩, hac_ours⟩ := hcond8
+            by_cases hcond8 : (kind = 8#u8) ∧ ac = .Ours
+            · obtain ⟨hk8, hac_ours⟩ := hcond8
               have ht8 : byteAt (payload4 (wire unit1.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
-              have hc0 : byteAt (payload4 (wire unit1.val)) 1 = 0 := by rw [hbt1, hc0_u]; rfl
               obtain ⟨_, hloc_d, _⟩ := hours.mp hac_ours
               obtain ⟨i7, hi7, hi7v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
               obtain ⟨i8, hi8, hi8v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
@@ -573,9 +567,10 @@ theorem v4_reassembled_routed {times : IpTimes}
                     List.getElem?_eq_getElem (show 7 < msg.val.length by simpa [Slice.length] using (show 7 < msg.length by omega))]
                 rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i10; have := u8_lt i11; omega)]
               have hmean_echo : icmp4Meaning (payload4 (wire unit1.val)) =
-                  some (.echo 0 idU.bv sqU.bv ((payload4 (wire unit1.val)).drop 8)) := by
+                  some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire unit1.val)) 1)) idU.bv sqU.bv
+              ((payload4 (wire unit1.val)).drop 8)) := by
                 unfold icmp4Meaning icmp4MinLength icmpType icmpCode
-                rw [ht8, hc0, ← hid_eq, ← hsq_eq]; simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
+                rw [ht8, ← hid_eq, ← hsq_eq]; simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
               obtain ⟨headerLen, headerAllowed⟩ := hG.zero_source_route hv4 z hfin.2.2
               have hsr_ok : SourceRouteAllowed4 ipChoices (wire unit1.val) := by
                 change (options4 (wire unit1.val)).any sourceRoute = false
@@ -613,12 +608,12 @@ theorem v4_reassembled_routed {times : IpTimes}
               obtain ⟨h', hecho_run, hecho_limit, hecho_now, hred_h', hecho_outcome⟩ :=
                 native_v4_echo_from hinv_drop hns h1 { identifier := idU, sequence := sqU } unit1
                 (wire unit1.val) rfl hwf1 hrejoin.whole hclean1 hsr_ok hp1v (castOf sl.cast) sends addressedEcho single
-                hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
+                hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
               have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                 have hec : v4.echo mem s.host h1 { identifier := idU, sequence := sqU } unit1 = ok h' := hecho_run
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-                  hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t, hkind_op, hcode_op, hac_ours,
-                  IpEffect.castNot, IpEffect.castOurs, hk8, hc0_u, decide_true, Bool.and_self,
+                  hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t, hkind_op, hac_ours,
+                  IpEffect.castNot, IpEffect.castOurs, hk8, decide_true, Bool.and_self,
                   hi7, hi8, hi10, hi11, lift, r_mut, hfree]
                 change (do let h ← v4.echo mem s.host h1 { identifier := idU, sequence := sqU } unit1
                            ok (fictionet_core.layer.Arrival.Done, { s with host := h, reasm := r1 })) = _
@@ -682,14 +677,8 @@ theorem v4_reassembled_routed {times : IpTimes}
                       sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted (times := times) c e4 e6 r4 r6 g4 g6 s _ q t k
                   (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe) (takenFor4 s.host (wire unit1.val)) sg4 { q with owed := q.owed ++ owe, reasm := qrRest })) }⟩
             · have hb3_eval : IpEffect.castOurs ac = ok (decide (ac = .Ours)) := by cases ac <;> simp [IpEffect.castOurs]
-              have hcond8_f : (((kind = 8#u8) && (code = 0#u8)) && decide (ac = .Ours)) = false := by
-                by_cases h1 : kind = 8#u8
-                · by_cases h2 : code = 0#u8
-                  · by_cases h3 : ac = .Ours
-                    · exact absurd ⟨⟨h1, h2⟩, h3⟩ hcond8
-                    · simp [h1, h2, h3]
-                  · simp [h1, h2]
-                · simp [h1]
+              have hcond8_f : ((kind = 8#u8) && decide (ac = .Ours)) = false :=
+                Bool.eq_false_iff.mpr (by simpa using hcond8)
               by_cases hk5 : kind = 5#u8
               · have ht5 : byteAt (payload4 (wire unit1.val)) 0 = 5 := by rw [hbt0, hk5]; rfl
                 obtain ⟨h', act, st', owed', sg4, taken, hrr, nowKept, limitKept, arrivedIs, askedIs, selected, inv', stale,
@@ -702,7 +691,7 @@ theorem v4_reassembled_routed {times : IpTimes}
                   change v4.handle_redirect mem s.host h1.source msg = ok h' at hrr
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                     hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
-                    hkind_op, hcode_op, hb3_eval, hcond8_f]
+                    hkind_op, hb3_eval, hcond8_f]
                   simp only [hk5, ↓reduceIte, bind_ok, r_mut, hfree]
                   rw [hrr, bind_ok]
                 have hri_none : RecvIcmp4 (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none)
@@ -741,13 +730,13 @@ theorem v4_reassembled_routed {times : IpTimes}
               · have hrun_oth : v4.reassembled mem s now atIdx = ok (.Done, { s with reasm := r1 }) := by
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                     hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
-                    hkind_op, hcode_op, hb3_eval, hcond8_f, hk5, r_mut, hfree]
+                    hkind_op, hb3_eval, hcond8_f, hk5, r_mut, hfree]
                 have hri_none : RecvIcmp4 (hostOf cM e4M e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none :=
                   (hheld_post.resolve_left (fun hn => hn hacc1)).2
                 obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
                   specDest_choice cM e4M e6 g4 g6 (wire unit1.val) hwf1.1 (castOf sl.cast) haddr1 d_m hdm
                 obtain ⟨act, hans⟩ := answer4_reassembled_other_routed (fun g joined => (hinv.cfgOk.groups4_ok g joined).1) q t sl unit1 h1 hdst1 ac hbc1 hmc1
-                  hac_not hac_acq h8 kind code hbt0 hbt1 d_m hdm hdm_pay hcond8 hk5 spec_c hspec_c hown_c hdst_c
+                  hac_not hac_acq h8 kind hbt0 d_m hdm hdm_pay hcond8 hk5 spec_c hspec_c hown_c hdst_c
                 exact hcomp4_icmp act hp1v hacc1 hri_none hans hrun_oth
       · have hp1_ne : v4Protocol (wire unit1.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr1, e]; rfl))
         exact hcomp4_none (hheld_post.resolve_right (fun h => hp1_ne h.1)) (by

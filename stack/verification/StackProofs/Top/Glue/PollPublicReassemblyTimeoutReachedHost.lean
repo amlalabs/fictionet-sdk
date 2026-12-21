@@ -325,7 +325,7 @@ theorem v6_echo_whole_kept {R MB : Usize}
   | none => cases Library.ok_inj he; exact HostKept.refl _
   | some m =>
     cases m with
-    | V6EchoRequest _ =>
+    | V6EchoRequest _ _ =>
       obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
       cases b with
       | true => cases Library.ok_inj he; exact HostKept.refl _
@@ -362,7 +362,7 @@ theorem v6_icmp_kept {R MB : Usize}
       | none => cases (Library.ok_pair_inj hi).2; exact HostKept.refl _
       | some msg =>
         cases msg with
-        | V6EchoRequest _ =>
+        | V6EchoRequest _ _ =>
           obtain ⟨b, -, hi⟩ := Library.bind_ok_inv hi
           cases b with
           | true => cases (Library.ok_pair_inj hi).2; exact HostKept.refl _

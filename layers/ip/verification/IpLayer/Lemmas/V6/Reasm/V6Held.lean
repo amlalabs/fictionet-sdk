@@ -196,9 +196,8 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                 simpa [hs_nat, hd_nat, nhIcmpv6, List.append_assoc] using hck'
               | undefinedCode =>
                 unfold Icmp6HasError icmpType icmpCode at herr_i
-                obtain ⟨_, h128 | h129, _⟩ := herr_i
-                · unfold icmp6Message errorQuote6 at heq'; rw [h128] at heq'; cases heq'
-                · unfold icmp6Message errorQuote6 at heq'; rw [h129] at heq'; cases heq'
+                obtain ⟨_, h129, _⟩ := herr_i
+                unfold icmp6Message errorQuote6 at heq'; rw [h129] at heq'; cases heq'
             exact ⟨none, hdisp, fun _ => ⟨hnot_other58, fun _ _ => Or.inl hrec_n⟩⟩
           | some msg =>
             obtain ⟨hno_err, hck, hmean_i⟩ := hom_spec
@@ -410,7 +409,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                   have := hacc58_uniq pos' hp'; subst this
                   rw [icmp6Message_eq_of_meaning mm _ hmean_i] at heq'; simp [errorQuote6] at heq'
                 exact ⟨none, by rw [hdisp, v6_if_f hk], fun _ => ⟨hnot_other58, fun _ _ => Or.inl hrec_n⟩⟩
-            | V6EchoRequest _ | V6EchoReply _ =>
+            | V6EchoRequest _ _ | V6EchoReply _ =>
               dsimp only at hmean_i hdisp
               have hrec_n : RecvIcmp6 (hostOf c e4 e6 g4 g6) (wire unit.val) .none true := by
                 rintro ⟨pos', _, _, _, hp', _, _, heq', _⟩

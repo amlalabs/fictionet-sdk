@@ -15,8 +15,8 @@ local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv 
 
 /-- The octets of a message's fields, from octet four on. -/
 def fieldsOf : icmp.Message → List U8
-  | .V4EchoReply e | .V4EchoRequest e | .V4InformationRequest e | .V4InformationReply e
-  | .V6EchoRequest e | .V6EchoReply e =>
+  | .V4EchoReply e | .V4EchoRequest _ e | .V4InformationRequest e | .V4InformationReply e
+  | .V6EchoRequest _ e | .V6EchoReply e =>
     Wire.beBytes 2 e.identifier.val ++ Wire.beBytes 2 e.sequence.val
   | .V4DestinationUnreachable _ m =>
     Wire.beBytes 4 (match m with | .Unused => 0 | .Mtu v => v.val)
@@ -53,10 +53,10 @@ theorem put_fields_spec (m : icmp.Message) (o : Slice U8) (h : 4 + (fieldsOf m).
   unfold icmp.put_fields
   cases m with
   | V4EchoReply e => exact put_echo_spec o e (by simp [fieldsOf, Wire.beBytes] at h; omega)
-  | V4EchoRequest e => exact put_echo_spec o e (by simp [fieldsOf, Wire.beBytes] at h; omega)
+  | V4EchoRequest _ e => exact put_echo_spec o e (by simp [fieldsOf, Wire.beBytes] at h; omega)
   | V4InformationRequest e => exact put_echo_spec o e (by simp [fieldsOf, Wire.beBytes] at h; omega)
   | V4InformationReply e => exact put_echo_spec o e (by simp [fieldsOf, Wire.beBytes] at h; omega)
-  | V6EchoRequest e => exact put_echo_spec o e (by simp [fieldsOf, Wire.beBytes] at h; omega)
+  | V6EchoRequest _ e => exact put_echo_spec o e (by simp [fieldsOf, Wire.beBytes] at h; omega)
   | V6EchoReply e => exact put_echo_spec o e (by simp [fieldsOf, Wire.beBytes] at h; omega)
   | V4SourceQuench => exact put4_zero o (by simp [fieldsOf, Wire.beBytes] at h; omega)
   | V4TimeExceeded _ => exact put4_zero o (by simp [fieldsOf, Wire.beBytes] at h; omega)
@@ -286,7 +286,7 @@ theorem icmp4_write_seal (hd : icmp.Header) (out : Slice U8)
         | .V4Redirect c g =>
           Icmp4Encodes (.redirect (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 (beNat (wire g.val) 0 4))
             ((wire out.val).drop 8)) (wire res.2.val)
-        | .V4EchoRequest e =>
+        | .V4EchoRequest _ e =>
           Icmp4Encodes (.echo 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)
             ((wire out.val).drop 8)) (wire res.2.val)
         | .V4TimeExceeded c =>
@@ -345,7 +345,7 @@ theorem icmp4_write_seal (hd : icmp.Header) (out : Slice U8)
     rw [be32_eq, be32_eq, hbe j hj, hbe (j + 1) (by omega), hbe (j + 2) (by omega), hbe (j + 3) (by omega)]
   cases hmsg : hd.message with
   | V6DestinationUnreachable _ | V6PacketTooBig _ | V6TimeExceeded _ | V6ParameterProblem _ _
-  | V6EchoRequest _ | V6EchoReply _ | V6Unknown _ _ => trivial
+  | V6EchoRequest _ _ | V6EchoReply _ | V6Unknown _ _ => trivial
   | V4SourceQuench =>
     rw [hmsg] at hkc; simp [icmp.kind_and_code] at hkc
     obtain ⟨rfl, rfl, rfl⟩ := hkc
@@ -374,9 +374,12 @@ theorem icmp4_write_seal (hd : icmp.Header) (out : Slice U8)
     · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0, hb1, icmp4MinLength, icmp4FixedLength,
         icmp4CodeZeroTypes, hcv] at herr; omega
     · unfold icmp4Meaning; simp [icmpType, icmpCode, hb0, hb1, icmp4MinLength, hnot8, hid, hseq, hd8]
-  | V4EchoRequest e =>
+  | V4EchoRequest cd e =>
     rw [hmsg] at hkc hsl hnf hov hdata; simp [icmp.kind_and_code] at hkc
-    obtain ⟨rfl, rfl, rfl⟩ := hkc
+    obtain ⟨rfl, rfl, hcd⟩ := hkc
+    have hc0 : c = 0#u8 :=
+      UScalar.eq_of_val_eq (by rw [(sent_code_v4 8#u8 c hsc).2.2.2.2 (Or.inr (Or.inl rfl))]; rfl)
+    subst hc0; subst hcd
     change byteAt (wire o'.val) 0 = 8 at hb0; change byteAt (wire o'.val) 1 = 0 at hb1
     simp [fieldsOf, Wire.beBytes] at hnf
     have h8 : 8 ≤ o'.val.length := by omega
@@ -392,7 +395,7 @@ theorem icmp4_write_seal (hd : icmp.Header) (out : Slice U8)
       have h := be16_fields 8#u8 0#u8 hd.checksum (Wire.beBytes 2 e.identifier.val) (out.val.drop n.val)
         e.sequence.val (u16_val_lt _)
       simpa only [fieldsOf, Wire.length_beBytes, List.append_assoc] using h
-    refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0, icmp4UnusedOctets], trivial, trivial⟩
+    refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0, icmp4UnusedOctets], trivial, rfl⟩
     · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0, hb1, icmp4MinLength, icmp4FixedLength,
         icmp4CodeZeroTypes, hcv] at herr; omega
     · unfold icmp4Meaning; simp [icmpType, icmpCode, hb0, hb1, icmp4MinLength, hnot8, hid, hseq, hd8]
@@ -667,7 +670,7 @@ theorem icmp6_write_seal (src dst : U128) (hd : icmp.Header) (out : Slice U8) :
         | .V6ParameterProblem c p =>
           Icmp6Encodes src.bv dst.bv (.parameterProblem (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 p.val)
             ((wire out.val).drop 8)) (wire res.2.val)
-        | .V6EchoRequest e =>
+        | .V6EchoRequest _ e =>
           Icmp6Encodes src.bv dst.bv (.echoRequest 0 (BitVec.ofNat 16 e.identifier.val)
             (BitVec.ofNat 16 e.sequence.val) ((wire out.val).drop 8)) (wire res.2.val)
         | .V6EchoReply e =>
@@ -717,7 +720,7 @@ theorem icmp6_write_seal (src dst : U128) (hd : icmp.Header) (out : Slice U8) :
     rw [be32_eq, be32_eq, hbe j hj, hbe (j + 1) (by omega), hbe (j + 2) (by omega), hbe (j + 3) (by omega)]
   cases hmsg : hd.message with
   | V4EchoReply _ | V4DestinationUnreachable _ _ | V4SourceQuench | V4Redirect _ _
-  | V4EchoRequest _ | V4TimeExceeded _ | V4ParameterProblem _ _ | V4TimestampRequest _
+  | V4EchoRequest _ _ | V4TimeExceeded _ | V4ParameterProblem _ _ | V4TimestampRequest _
   | V4TimestampReply _ | V4InformationRequest _ | V4InformationReply _ | V4Unknown _ _ => trivial
   | V6DestinationUnreachable code =>
     rw [hmsg] at hkc hsl hnf hov; simp [icmp.kind_and_code] at hkc
@@ -786,9 +789,12 @@ theorem icmp6_write_seal (src dst : U128) (hd : icmp.Header) (out : Slice U8) :
       by simp [icmpType, hb0], by simp [icmpType, hb0], by simp [icmpType, icmpCode, hb0, hb1, hc3]⟩
     · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0, hb1, icmp6IsKnown, hcv] at herr; omega
     · unfold icmp6Meaning; simp [icmpType, icmpCode, hb0, hb1, icmp6IsKnown, hnot8, hd8, hw4]
-  | V6EchoRequest e =>
+  | V6EchoRequest cd e =>
     rw [hmsg] at hkc hsl hnf hov; simp [icmp.kind_and_code] at hkc
-    obtain ⟨rfl, rfl, rfl⟩ := hkc
+    obtain ⟨rfl, rfl, hcd⟩ := hkc
+    have hc0 : c = 0#u8 :=
+      UScalar.eq_of_val_eq (by rw [(sent_code_v6 128#u8 c hsc).2.2.2.2 (Or.inl rfl)]; rfl)
+    subst hc0; subst hcd
     change byteAt (wire o'.val) 0 = 128 at hb0; change byteAt (wire o'.val) 1 = 0 at hb1
     simp [fieldsOf, Wire.beBytes] at hnf
     have h8 : 8 ≤ o'.val.length := by omega
@@ -804,7 +810,7 @@ theorem icmp6_write_seal (src dst : U128) (hd : icmp.Header) (out : Slice U8) :
       have h := be16_fields 128#u8 0#u8 hd.checksum (Wire.beBytes 2 e.identifier.val) (out.val.drop n.val)
         e.sequence.val (u16_val_lt _)
       simpa only [fieldsOf, Wire.length_beBytes, List.append_assoc] using h
-    refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0], by simp [icmpType, hb0],
+    refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0], by simp [icmpType, icmpCode, hb1],
       by simp [icmpType, hb0], by simp [icmpType, hb0], by simp [icmpType, hb0]⟩
     · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0, hb1, icmp6IsKnown, hcv] at herr; omega
     · unfold icmp6Meaning; simp [icmpType, icmpCode, hb0, hb1, icmp6IsKnown, hnot8, hd8, hid, hseq]

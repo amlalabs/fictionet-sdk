@@ -67,7 +67,12 @@ pub enum Message {
         code: u8,
         gateway: [u8; 4],
     },
-    V4EchoRequest(Echo),
+    /// Read with any code, which RFC 792 gives as 0 and Linux answers
+    /// whatever it is; sent with code 0.
+    V4EchoRequest {
+        code: u8,
+        echo: Echo,
+    },
     V4TimeExceeded {
         code: u8,
     },
@@ -94,7 +99,12 @@ pub enum Message {
         code: u8,
         pointer: u32,
     },
-    V6EchoRequest(Echo),
+    /// Read with any code, which RFC 4443 4.1 gives as 0 and Linux
+    /// answers whatever it is; sent with code 0.
+    V6EchoRequest {
+        code: u8,
+        echo: Echo,
+    },
     V6EchoReply(Echo),
     /// Any other ICMP type: read so that the caller can discard it (RFC
     /// 1122 3.2.2), never sent. Its header is the type, code and checksum;
@@ -170,7 +180,7 @@ const fn kind_and_code(message: Message) -> (Family, u8, u8) {
         Message::V4DestinationUnreachable { code, .. } => (Family::V4, 3, code),
         Message::V4SourceQuench => (Family::V4, 4, 0),
         Message::V4Redirect { code, .. } => (Family::V4, 5, code),
-        Message::V4EchoRequest(_) => (Family::V4, 8, 0),
+        Message::V4EchoRequest { code, .. } => (Family::V4, 8, code),
         Message::V4TimeExceeded { code } => (Family::V4, 11, code),
         Message::V4ParameterProblem { code, .. } => (Family::V4, 12, code),
         Message::V4TimestampRequest(_) => (Family::V4, 13, 0),
@@ -181,7 +191,7 @@ const fn kind_and_code(message: Message) -> (Family, u8, u8) {
         Message::V6PacketTooBig { .. } => (Family::V6, 2, 0),
         Message::V6TimeExceeded { code } => (Family::V6, 3, code),
         Message::V6ParameterProblem { code, .. } => (Family::V6, 4, code),
-        Message::V6EchoRequest(_) => (Family::V6, 128, 0),
+        Message::V6EchoRequest { code, .. } => (Family::V6, 128, code),
         Message::V6EchoReply(_) => (Family::V6, 129, 0),
         Message::V4Unknown { kind, code } => (Family::V4, kind, code),
         Message::V6Unknown { kind, code } => (Family::V6, kind, code),
@@ -254,10 +264,10 @@ fn put32(out: &mut [u8], at: usize, value: u32) {
 fn put_fields(message: Message, out: &mut [u8]) {
     match message {
         Message::V4EchoReply(echo)
-        | Message::V4EchoRequest(echo)
+        | Message::V4EchoRequest { echo, .. }
         | Message::V4InformationRequest(echo)
         | Message::V4InformationReply(echo)
-        | Message::V6EchoRequest(echo)
+        | Message::V6EchoRequest { echo, .. }
         | Message::V6EchoReply(echo) => put_echo(out, echo),
         Message::V4TimestampRequest(stamp) | Message::V4TimestampReply(stamp) => {
             put_echo(out, stamp.echo);
@@ -330,14 +340,16 @@ const fn header_length(family: Family, kind: u8) -> usize {
     }
 }
 
-/// The codes a receiver reads. Echo, Timestamp, Information and Source
-/// Quench messages have code 0 (RFC 792; RFC 4443 4.1, 4.2). The error
+/// The codes a receiver reads. Echo Reply, Timestamp, Information and
+/// Source Quench messages have code 0 (RFC 792; RFC 4443 4.2). An Echo
+/// Request is read with any code: RFC 792 and RFC 4443 4.1 give it code 0
+/// and say nothing of another, and Linux answers one of any code. The error
 /// messages are read with any code: a code defined after RFC 792 or RFC
 /// 4443 is passed up as received (RFC 1122 3.2.2.1, RFC 1812 5.2.7.1), and
 /// the Packet Too Big code is ignored (RFC 4443 3.2).
 const fn check_received_code(family: Family, kind: u8, code: u8) -> Result<(), Error> {
     match (family, kind) {
-        (Family::V4, 0 | 4 | 8 | 13 | 14 | 15 | 16) | (Family::V6, 128 | 129) => {
+        (Family::V4, 0 | 4 | 13 | 14 | 15 | 16) | (Family::V6, 129) => {
             if code == 0 {
                 Ok(())
             } else {
@@ -418,7 +430,10 @@ const fn read_message(family: Family, b: &[u8]) -> Message {
             code,
             gateway: [b[4], b[5], b[6], b[7]],
         },
-        (Family::V4, 8) => Message::V4EchoRequest(echo_at(b)),
+        (Family::V4, 8) => Message::V4EchoRequest {
+            code,
+            echo: echo_at(b),
+        },
         (Family::V4, 11) => Message::V4TimeExceeded { code },
         (Family::V4, 12) => Message::V4ParameterProblem {
             code,
@@ -435,7 +450,10 @@ const fn read_message(family: Family, b: &[u8]) -> Message {
             code,
             pointer: be32(b, 4),
         },
-        (Family::V6, 128) => Message::V6EchoRequest(echo_at(b)),
+        (Family::V6, 128) => Message::V6EchoRequest {
+            code,
+            echo: echo_at(b),
+        },
         (Family::V6, 129) => Message::V6EchoReply(echo_at(b)),
         (Family::V4, kind) => Message::V4Unknown { kind, code },
         (Family::V6, kind) => Message::V6Unknown { kind, code },
@@ -772,13 +790,16 @@ mod tests {
             };
             for message in [
                 Message::V4EchoReply(echo),
-                Message::V4EchoRequest(echo),
+                Message::V4EchoRequest { code: 0, echo },
                 Message::V4InformationRequest(echo),
                 Message::V4InformationReply(echo),
             ] {
                 messages.push((Family::V4, message));
             }
-            for message in [Message::V6EchoRequest(echo), Message::V6EchoReply(echo)] {
+            for message in [
+                Message::V6EchoRequest { code: 0, echo },
+                Message::V6EchoReply(echo),
+            ] {
                 messages.push((Family::V6, message));
             }
             for (originate, receive, transmit) in
@@ -994,10 +1015,13 @@ mod tests {
         assert!(seal4(&mut echo));
         let expected = Header {
             checksum: be16(&echo, 2),
-            message: Message::V4EchoRequest(Echo {
-                identifier: 0x1234,
-                sequence: 1,
-            }),
+            message: Message::V4EchoRequest {
+                code: 0,
+                echo: Echo {
+                    identifier: 0x1234,
+                    sequence: 1,
+                },
+            },
         };
         assert_eq!(read_v4(&echo), Ok(expected));
         // Damaging payload data: the header reader alone still accepts it,
@@ -1007,8 +1031,21 @@ mod tests {
         assert_eq!(read(Family::V4, &damaged), Ok(expected));
         assert_eq!(read_v4(&damaged), Err(Error::Checksum));
         assert_eq!(read_v4(&echo[..7]), Err(Error::Cut));
-        let mut bad_code = echo;
-        bad_code[1] = 1;
+        let mut any_code = echo;
+        any_code[1] = 1;
+        assert!(seal4(&mut any_code));
+        assert_eq!(
+            read_v4(&any_code).map(|h| h.message),
+            Ok(Message::V4EchoRequest {
+                code: 1,
+                echo: Echo {
+                    identifier: 0x1234,
+                    sequence: 1,
+                },
+            })
+        );
+        let mut bad_code = any_code;
+        bad_code[0] = 0;
         assert!(seal4(&mut bad_code));
         assert_eq!(read_v4(&bad_code), Err(Error::Code));
 
@@ -1020,10 +1057,13 @@ mod tests {
         assert!(seal6(source, destination, &mut echo6));
         let expected6 = Header {
             checksum: be16(&echo6, 2),
-            message: Message::V6EchoRequest(Echo {
-                identifier: 1,
-                sequence: 1,
-            }),
+            message: Message::V6EchoRequest {
+                code: 0,
+                echo: Echo {
+                    identifier: 1,
+                    sequence: 1,
+                },
+            },
         };
         assert_eq!(read_v6(source, destination, &echo6), Ok(expected6));
         // Wrong pseudo-header address fails checksum verification.
@@ -1041,13 +1081,69 @@ mod tests {
         assert_eq!(read_v6(source, destination, &echo6[..7]), Err(Error::Cut));
     }
 
+    /// Every type and code: a receiver refuses a code other than 0 only in
+    /// the types whose format has code 0, Echo Request left out.
+    #[test]
+    fn an_echo_request_is_read_with_any_code_and_sent_with_code_0() {
+        let (source, destination) = (3u128, 2u128);
+        for kind in 0..=255u8 {
+            for code in 0..=255u8 {
+                let mut m = [0u8; 20];
+                m[..2].copy_from_slice(&[kind, code]);
+                assert!(seal4(&mut m));
+                let refused = matches!(kind, 0 | 4 | 13 | 14 | 15 | 16) && code != 0;
+                let len = if matches!(kind, 15 | 16) { 8 } else { 20 };
+                assert_eq!(read_v4(&m[..len]) == Err(Error::Code), refused);
+                if let Ok(Header {
+                    message: Message::V4EchoRequest { code: read, .. },
+                    ..
+                }) = read_v4(&m[..len])
+                {
+                    assert_eq!(read, code);
+                }
+                m[2..4].fill(0);
+                assert!(seal6(source, destination, &mut m));
+                let refused = kind == 129 && code != 0;
+                assert_eq!(
+                    read_v6(source, destination, &m) == Err(Error::Code),
+                    refused
+                );
+                if let Ok(Header {
+                    message: Message::V6EchoRequest { code: read, .. },
+                    ..
+                }) = read_v6(source, destination, &m)
+                {
+                    assert_eq!(read, code);
+                }
+            }
+        }
+        let echo = Echo {
+            identifier: 1,
+            sequence: 1,
+        };
+        let mut out = [0u8; 16];
+        for code in 0..=255u8 {
+            let sent = if code == 0 { Ok(10) } else { Err(Error::Code) };
+            let request = Message::V4EchoRequest { code, echo };
+            assert_eq!(encode_v4(request, b"hi", &mut out), sent);
+            let request = Message::V6EchoRequest { code, echo };
+            assert_eq!(
+                encode_v6(source, destination, request, b"hi", &mut out),
+                sent
+            );
+        }
+    }
+
     #[test]
     fn whole_message_encoders_validate_and_seal() -> Result<(), Error> {
         let mut out = [0xa5u8; 64];
-        let echo = Message::V4EchoRequest(Echo {
-            identifier: 7,
-            sequence: 9,
-        });
+        let echo = Message::V4EchoRequest {
+            code: 0,
+            echo: Echo {
+                identifier: 7,
+                sequence: 9,
+            },
+        };
         let len = encode_v4(echo, b"hello", &mut out)?;
         assert_eq!(len, 13);
         let decoded = read_v4(&out[..len])?;

@@ -59,7 +59,7 @@ theorem native_v4_deliver_icmp_taken {times : IpTimes}
     (whole : Whole4 (wire p.val)) (icmp : h.protocol = 1#u8) (time : t = max (callTime now) s.host.now.val)
     (quiet : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
       byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
-      ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0)) :
+      ¬ (byteAt (payload4 (wire p.val)) 0 = 8)) :
     ∃ a h', ∃ (out : FictionetSpec.Ip.Host.Upward), ∃ (act : Icmp4Action),
       v4.deliver (ipMem R MB) s.host now h { cast := .Ours, link := link } p = ok (a, h') ∧
       Whole.Step (hostConfigTaking (hostOf c e4 e6 g4 g6) { v4 := some d }) ipChoices q
@@ -141,7 +141,7 @@ theorem native_v4_deliver_icmp_taken {times : IpTimes}
       | some up =>
         obtain ⟨pr, spec, te, quoted⟩ := meaning
         exact ⟨pr, spec, te, quoted.delivered, quoted.not_icmp, quoted.spec_dest, quoted.up_eq, quoted.read⟩)
-    (fun checksum length => ⟨(quiet checksum length).1, fun ⟨kind, code, _⟩ => (quiet checksum length).2 ⟨kind, code⟩⟩)
+    (fun checksum length => ⟨(quiet checksum length).1, fun ⟨kind, _⟩ => (quiet checksum length).2 kind⟩)
   rw [cfgEq] at result
   exact result
 

@@ -32,7 +32,7 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576
     (unicast : link ≠ .Broadcast)
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
-    (echo : byteAt (payload4 (wire p.val)) 0 = 8) (code : byteAt (payload4 (wire p.val)) 1 = 0)
+    (echo : byteAt (payload4 (wire p.val)) 0 = 8)
     (waiting : LeftOwed (ipMem R MB) s.host (callNow now) →
       OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
     (plain4 : c.any_ip = false ∨ r4 = []) :
@@ -46,7 +46,7 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576
     native_v4_deliver_echo inv (noStaleRoute4_entered redir routes noStale) (callNow now) (callNow_callNow now) aged
       link p header taken info.well_formed whole info.clean addressed localHeader info.header_len_eq
       info.total_len_eq info.source_eq info.destination_eq info.protocol_eq
-      (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning length valid echo code
+      (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning length valid echo
   refine ⟨host, state, pre, host', settled.imp (fun known => ⟨known.1, known.2⟩)
     (fun known => ⟨Nat.not_le.mpr known.1, known.2⟩), run, ?_⟩
   rcases result with left | ⟨sg, action, owe, selected, step, clock, inv⟩

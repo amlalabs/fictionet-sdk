@@ -92,7 +92,7 @@ def v6.icmp
             | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
             | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
           else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
-        | fictionet_proto_ip.icmp.Message.V4EchoRequest _ =>
+        | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ =>
           let b ← v6.error_kind message
           if b
           then
@@ -195,7 +195,7 @@ def v6.icmp
             | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
             | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
           else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
-        | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>
+        | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
           let b ← v6.multicast h.destination
           if b
           then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)

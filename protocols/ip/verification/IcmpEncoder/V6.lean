@@ -1,5 +1,6 @@
 import IcmpEncoder.Helpers
 
+
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip fictionet_codec CodecMeaning FictionetSpec.Ip
 open Ipv4Write (wr wr_length)
@@ -67,7 +68,7 @@ def runEncode6 (s d : BitVec 128) (x : Icmp6Message) : Result (Option FictionetS
     | .timeExceeded c inv => some (.V6TimeExceeded (UScalar.mk c), inv)
     | .parameterProblem c ptr inv => some (.V6ParameterProblem (UScalar.mk c) (UScalar.mk ptr), inv)
     | .echoRequest c id sq data =>
-      if c = 0 then some (.V6EchoRequest { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
+      if c = 0 then some (.V6EchoRequest 0#u8 { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
       else none
     | .echoReply c id sq data =>
       if c = 0 then some (.V6EchoReply { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
@@ -258,7 +259,7 @@ theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
     · subst hc0
       obtain ⟨buf, cs, buf', hw, hcs, hput, hlen, hwc, hcv, hdrop, hb0, hb1, hbe⟩ :=
         write_stream6_ok (UScalar.mk s) (UScalar.mk d)
-          (.V6EchoRequest { identifier := UScalar.mk id, sequence := UScalar.mk sq }) data
+          (.V6EchoRequest 0#u8 { identifier := UScalar.mk id, sequence := UScalar.mk sq }) data
           .V6 128#u8 0#u8 8#usize rfl
           (check_sent_code_v6_ok 128#u8 0#u8 (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl ⟨Or.inl rfl, rfl⟩))))))
           rfl rfl (by scalar_tac)
@@ -281,17 +282,17 @@ theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
         have h := be16_fields 128#u8 0#u8 0#u16 (Wire.beBytes 2 id.toNat) (toWire data) sq.toNat sq.isLt
         simpa only [fieldsOf, u16_zero_val, uscalar_mk_val, Wire.length_beBytes, Nat.reduceAdd,
           List.append_assoc] using h
-      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0'], by simp [icmpType, hb0'],
+      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0'], by simp [icmpCode, hb1'],
         by simp [icmpType, hb0'], by simp [icmpType, hb0'], by simp [icmpType, hb0']⟩
       · cases err <;> simp [Icmp6HasError, icmpType, icmpCode, hb0', hb1', icmp6IsKnown, hcv] at herr; omega
       · unfold icmp6Meaning
         simp [icmpType, icmpCode, hb0', hb1', icmp6IsKnown, show ¬ out.length < 8 by omega, hdrop8, hid, hsq]
     · rw [ite_neg hc0, WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
-      rintro ⟨m, hnoerr, hmean, _⟩
+      rintro ⟨m, hnoerr, hmean, -, -, hc2, -⟩
       have hnotshort : ¬ m.length < (if icmp6IsKnown (icmpType m) then 8 else 4) := hnoerr .truncated
       have ht : icmpType m = 128 := icmp6Meaning_type_128 hmean
-      have hcode0 := icmp6_meaning_code0 hnoerr (by rw [← ht]; exact hnotshort) ht (Or.inl rfl)
+      have hcode0 := hc2 (Or.inr ht)
       unfold icmp6Meaning at hmean; simp only [hnotshort, ↓reduceIte] at hmean
       simp only [ht, ↓reduceIte, Nat.reduceEqDiff, Option.some.injEq, Icmp6Message.echoRequest.injEq] at hmean
       exact absurd (by rw [← hmean.1, hcode0]; rfl) hc0
@@ -333,7 +334,7 @@ theorem runEncode6_spec_rest (s d : BitVec 128) (x : Icmp6Message)
       rintro ⟨m, hnoerr, hmean, _⟩
       have hnotshort : ¬ m.length < (if icmp6IsKnown (icmpType m) then 8 else 4) := hnoerr .truncated
       have ht : icmpType m = 129 := icmp6Meaning_type_129 hmean
-      have hcode0 := icmp6_meaning_code0 hnoerr (by rw [← ht]; exact hnotshort) ht (Or.inr rfl)
+      have hcode0 := icmp6_meaning_code0 hnoerr (by rw [← ht]; exact hnotshort) ht rfl
       unfold icmp6Meaning at hmean; simp only [hnotshort, ↓reduceIte] at hmean
       simp only [ht, ↓reduceIte, Nat.reduceEqDiff, Option.some.injEq, Icmp6Message.echoReply.injEq] at hmean
       exact absurd (by rw [← hmean.1, hcode0]; rfl) hc0

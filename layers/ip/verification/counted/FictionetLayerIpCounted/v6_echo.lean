@@ -80,7 +80,7 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V4SourceQuench => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => _root_.Counted.C.pure host
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure host
@@ -91,7 +91,7 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure host
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>
+    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
       let b ← v6.multicast h.destination
       if b
       then _root_.Counted.C.pure host

@@ -620,18 +620,13 @@ StepCompleteReasmIcmp4Facts.step {
             have h8 : 8 ≤ (payload4 (wire unit1.val)).length := by omega
             have hcv : ChecksumVerifies (payload4 (wire unit1.val)) := hcsum_cv.mp (by rw [hok_p.2]; rfl)
             obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-            obtain ⟨code, hcode_op, hcode_eq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
             have hbt0 : byteAt (payload4 (wire unit1.val)) 0 = kind.val := by
               rw [← hmsg_w, hkind_eq]; unfold byteAt wire
               simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
-            have hbt1 : byteAt (payload4 (wire unit1.val)) 1 = code.val := by
-              rw [← hmsg_w, hcode_eq]; unfold byteAt wire
-              simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
             obtain ⟨d_m, hdm, hdm_pay⟩ := hmean1_ex
-            by_cases hcond8 : ((kind = 8#u8) ∧ (code = 0#u8)) ∧ ac = .Ours
-            · obtain ⟨⟨hk8, hc0_u⟩, hac_ours⟩ := hcond8
+            by_cases hcond8 : (kind = 8#u8) ∧ ac = .Ours
+            · obtain ⟨hk8, hac_ours⟩ := hcond8
               have ht8 : byteAt (payload4 (wire unit1.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
-              have hc0 : byteAt (payload4 (wire unit1.val)) 1 = 0 := by rw [hbt1, hc0_u]; rfl
               obtain ⟨_, hloc_d, _⟩ := hours.mp hac_ours
               obtain ⟨i7, hi7, hi7v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
               obtain ⟨i8, hi8, hi8v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
@@ -660,15 +655,16 @@ StepCompleteReasmIcmp4Facts.step {
                     List.getElem?_eq_getElem (show 7 < msg.val.length by simpa [Slice.length] using (show 7 < msg.length by omega))]
                 rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i10; have := u8_lt i11; omega)]
               have hmean_echo : icmp4Meaning (payload4 (wire unit1.val)) =
-                  some (.echo 0 idU.bv sqU.bv ((payload4 (wire unit1.val)).drop 8)) := by
+                  some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire unit1.val)) 1)) idU.bv sqU.bv
+              ((payload4 (wire unit1.val)).drop 8)) := by
                 unfold icmp4Meaning icmp4MinLength icmpType icmpCode
-                rw [ht8, hc0, ← hid_eq, ← hsq_eq]
+                rw [ht8, ← hid_eq, ← hsq_eq]
                 simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
               obtain ⟨h', hecho_post⟩ :=
                 v4_echo_spec mem c e4 e6 g4 g6 { s with reasm := r1 } { q with reasm := qrRest }
                   (hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq) h1 { identifier := idU, sequence := sqU } unit1
                   (wire unit1.val) rfl hwf1 hwhole1 hclean1 allowed hp1v (castOf sl.cast) haddr1 hloc_d
-                  hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
+                  hhl1 htl1 hsrc1 hdst1 d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
               have hecho := hecho_post.run
               have hlim' := hecho_post.limit_last
               have hnow' := hecho_post.now_kept
@@ -676,7 +672,7 @@ StepCompleteReasmIcmp4Facts.step {
               have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                   hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t,
-                  hkind_op, hcode_op, hac_ours, IpEffect.castNot, IpEffect.castOurs, hk8, hc0_u, decide_true, Bool.and_self,
+                  hkind_op, hac_ours, IpEffect.castNot, IpEffect.castOurs, hk8, decide_true, Bool.and_self,
                   hi7, hi8, hi10, hi11, lift, idU, sqU, hecho, r_mut, hfree]
               rcases hres with ⟨hpos, hinv'⟩ | ⟨act, owe, hans, hinv'⟩
               · exact hdrop_icmp_busy h' hp1v hpos hlim' hnow' hinv' hrun_echo
@@ -729,14 +725,8 @@ StepCompleteReasmIcmp4Facts.step {
                   IpEffect.castOurs x =
                   ok (decide (x = .Ours)) := fun x => by cases x <;> simp [IpEffect.castOurs]
               have hb3_eval := hb3_all ac
-              have hcond8_f : (((kind = 8#u8) && (code = 0#u8)) && decide (ac = .Ours)) = false := by
-                by_cases h1 : kind = 8#u8
-                · by_cases h2 : code = 0#u8
-                  · by_cases h3 : ac = .Ours
-                    · exact absurd ⟨⟨h1, h2⟩, h3⟩ hcond8
-                    · simp [h1, h2, h3]
-                  · simp [h1, h2]
-                · simp [h1]
+              have hcond8_f : ((kind = 8#u8) && decide (ac = .Ours)) = false :=
+                Bool.eq_false_iff.mpr (by simpa using hcond8)
               by_cases hk5 : kind = 5#u8
               · have ht5 : byteAt (payload4 (wire unit1.val)) 0 = 5 := by rw [hbt0, hk5]; rfl
                 obtain ⟨h', hred⟩ :=
@@ -748,7 +738,7 @@ StepCompleteReasmIcmp4Facts.step {
                 have hrun_red : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                     hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
-                    hkind_op, hcode_op, hb3_eval, hcond8_f]
+                    hkind_op, hb3_eval, hcond8_f]
                   simp only [hk5, ↓reduceIte, hred_run, bind_ok, r_mut, hfree]
                 obtain ⟨act, st', owed', hreply⟩ := hred_res
                 have hans := hreply.answer
@@ -805,13 +795,13 @@ StepCompleteReasmIcmp4Facts.step {
                     ok (.Done, { s with host := s.host, reasm := r1 }) := by
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                     hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
-                    hkind_op, hcode_op, hb3_eval, hcond8_f, hk5, r_mut, hfree]
+                    hkind_op, hb3_eval, hcond8_f, hk5, r_mut, hfree]
                 have hri_none : RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none :=
                   (hheld_post.resolve_left (fun hn => hn hacc1)).2
                 obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
                   specDest_choice c e4 e6 g4 g6 (wire unit1.val) hwf1.1 (castOf sl.cast) haddr1 d_m hdm
                 obtain ⟨act, hans⟩ := answer4_of_reassembled_icmp mem c e4 e6 g4 g6 s q hinv t sl unit1 h1 hdst1 ac
-                  hbc1 hmc1 hac_not hac_acq h8 kind code hbt0 hbt1 d_m hdm hdm_pay hcond8 hk5 spec_c hspec_c hown_c hdst_c
+                  hbc1 hmc1 hac_not hac_acq h8 kind hbt0 d_m hdm hdm_pay hcond8 hk5 spec_c hspec_c hown_c hdst_c
                 exact hcomp4_icmp act hp1v hacc1 hri_none hans hrun_oth
       · have hp1_ne : v4Protocol (wire unit1.val) ≠ 1 := fun e => hp1 (UScalar.eq_of_val_eq (by rw [hpr1, e]; rfl))
         exact hcomp4_none (hheld_post.resolve_right (fun h => hp1_ne h.1)) (by

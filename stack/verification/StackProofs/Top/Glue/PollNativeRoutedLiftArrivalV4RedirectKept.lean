@@ -131,7 +131,6 @@ theorem v4_deliver_keeps_redirect {h h' : StackHost R MB} {now : U64} {header : 
   have checksum : ChecksumVerifies (payload4 (wire p.val)) := by
     rw [← messageWire]; exact sumIff.mp (by rw [valid.2]; rfl)
   obtain ⟨kind, kindRun, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   have notRedirect : kind ≠ 5#u8 := by
     intro same
     obtain ⟨kind', kindRun', kindVal⟩ := slice_idx_ok message 0#usize 0 rfl (by omega)

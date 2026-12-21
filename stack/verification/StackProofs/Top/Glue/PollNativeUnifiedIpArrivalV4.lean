@@ -64,12 +64,12 @@ private theorem routed_v4_read
     · exact routed_v4_redirect_arrival base ready now p link header taken info addressed whole icmp
         redirect.1 redirect.2.1 redirect.2.2
     by_cases echo : ChecksumVerifies (payload4 (wire p.val)) ∧ 8 ≤ (payload4 (wire p.val)).length ∧
-        byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧
+        byteAt (payload4 (wire p.val)) 0 = 8 ∧
           (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = true ∧
           link ≠ .Broadcast
-    · obtain ⟨checksum, length, kind, code, own, unicast⟩ := echo
+    · obtain ⟨checksum, length, kind, own, unicast⟩ := echo
       exact routed_v4_echo_arrival base ready now p link header taken info addressed own unicast whole icmp
-        checksum length kind code
+        checksum length kind
     · exact routed_v4_icmp_arrival base ready now p link header taken info addressed whole icmp
         fun checksum length => ⟨fun kind => redirect ⟨checksum, length, kind⟩,
           fun request => echo ⟨checksum, length, request⟩⟩

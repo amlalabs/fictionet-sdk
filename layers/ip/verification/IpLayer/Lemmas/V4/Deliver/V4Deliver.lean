@@ -153,7 +153,6 @@ theorem v4_deliver_spec
         (if (Slice.len msg < 8#usize) || (csum != 0#u16) then ok (fictionet_core.layer.Arrival.Done, host1)
          else do
            let kind ← Slice.index_usize msg 0#usize
-           let code ← Slice.index_usize msg 1#usize
            if kind = 8#u8 then do
              let b ← match cast with
                | .Ours => ok true
@@ -161,7 +160,7 @@ theorem v4_deliver_spec
                | .Multicast => ok false
                | .Not => ok false
                | .Acquiring => ok false
-             if (code = 0#u8) && b then
+             if b then
                if s.host.icmp.len >= s.host.icmp.count then do
                  let hs ← Host.settle_owed mem s.host now
                  if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs)
@@ -187,11 +186,10 @@ theorem v4_deliver_spec
       · simp only [hbad0, ↓reduceIte]; exact htick_done
       · simp only [hbad0, Bool.false_eq_true, ↓reduceIte]
         refine bind_congr _ _ _ fun kind => ?_
-        refine bind_congr _ _ _ fun code => ?_
         by_cases hk80 : kind = 8#u8
         · simp only [hk80, ↓reduceIte]
           refine bind_congr _ _ _ fun b => ?_
-          by_cases hcb0 : ((code = 0#u8) && b) = true
+          by_cases hcb0 : b = true
           · simp only [hcb0, ↓reduceIte]; rfl
           · simp only [hcb0, Bool.false_eq_true, ↓reduceIte]; exact htick_done
         · simp only [hk80, ↓reduceIte]
@@ -245,13 +243,9 @@ theorem v4_deliver_spec
       have hcv : ChecksumVerifies (payload4 (wire p.val)) :=
         hcsum_cv.mp (by rw [hbad_f.2]; rfl)
       obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-      obtain ⟨code, hcode_op, hcode_eq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
       have hbt0 : byteAt (payload4 (wire p.val)) 0 = kind.val := by
         rw [← hmsg_w, hkind_eq]; unfold byteAt wire
         simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
-      have hbt1 : byteAt (payload4 (wire p.val)) 1 = code.val := by
-        rw [← hmsg_w, hcode_eq]; unfold byteAt wire
-        simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
       obtain ⟨d_m, hdm, hdm_pay⟩ := hmean_ex
       obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ :=
         specDest_choice c e4 e6 g4 g6 (wire p.val) hwf.1 (castOf link) haddr d_m hdm
@@ -262,10 +256,8 @@ theorem v4_deliver_spec
           refine RecvIcmp4QuotedFields.none_of fun hq => ?_
           have heq4 := hq.error_quote
           rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
-        by_cases hcond8 : (code = 0#u8) ∧ cast = .Ours
-        · obtain ⟨hc0_u, hcast_ours⟩ := hcond8
-          have hc0 : byteAt (payload4 (wire p.val)) 1 = 0 := by rw [hbt1, hc0_u]; rfl
-          obtain ⟨_, hloc_d, _⟩ := hours.mp hcast_ours
+        by_cases hcast_ours : cast = .Ours
+        · obtain ⟨_, hloc_d, _⟩ := hours.mp hcast_ours
           obtain ⟨i2, hi2, hi2v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
           obtain ⟨i3, hi3, hi3v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
           obtain ⟨i5, hi5, hi5v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
@@ -295,9 +287,10 @@ theorem v4_deliver_spec
                 List.getElem?_eq_getElem (show 7 < msg.val.length by simpa [Slice.length] using (show 7 < msg.length by omega))]
             rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i5; have := u8_lt i6; omega)]
           have hmean_echo : icmp4Meaning (payload4 (wire p.val)) =
-              some (.echo 0 idU.bv sqU.bv ((payload4 (wire p.val)).drop 8)) := by
+              some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire p.val)) 1)) idU.bv sqU.bv
+              ((payload4 (wire p.val)).drop 8)) := by
             unfold icmp4Meaning icmp4MinLength icmpType icmpCode
-            rw [ht8, hc0, ← hid_eq, ← hsq_eq]
+            rw [ht8, ← hid_eq, ← hsq_eq]
             simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
           -- From a host whose reply ring has room (`s.host` itself, or the settled one).
           have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
@@ -319,7 +312,7 @@ theorem v4_deliver_spec
               v4_echo_spec mem c e4 e6 g4 g6 { s with host := { hx with now := effx } } qx hinvx1
                 h { identifier := idU, sequence := sqU } p
                 (wire p.val) rfl hwf hwh hclean allowed hp1v (castOf link) haddr hloc_d
-                hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
+                hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hmean_echo t
             have hecho := hecho_post.run
             have hlim' := hecho_post.limit_last
             have hnow' := hecho_post.now_kept
@@ -343,8 +336,8 @@ theorem v4_deliver_spec
                 (if settled.ring.len >= settled.ring.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
                  else echoK { s.host with icmp := settled.ring, now := settled.clock }) := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-              rw [hkind_op, bind_ok, hcode_op, bind_ok, hcast_ours]
-              simp only [hk8, ↓reduceIte, bind_ok, hc0_u, decide_true, Bool.true_and, hicmp_pos, hsettle]
+              rw [hkind_op, bind_ok, hcast_ours]
+              simp only [hk8, ↓reduceIte, bind_ok, hicmp_pos, hsettle]
             have hn_ge : s.host.now.val ≤ settled.clock.val := by
               by_cases hd : settled.drops = []
               · rw [hnnil hd]
@@ -415,8 +408,8 @@ theorem v4_deliver_spec
             have hnow' := hE.now_eq; have hlim' := hE.limit_last
             have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, h') := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-              rw [hkind_op, bind_ok, hcode_op, bind_ok, hcast_ours]
-              simp only [hk8, ↓reduceIte, bind_ok, hc0_u, decide_true, Bool.true_and, hicmp_pos]
+              rw [hkind_op, bind_ok, hcast_ours]
+              simp only [hk8, ↓reduceIte, bind_ok, hicmp_pos]
               exact hk
             refine ⟨.Done, h', {
               run := hdeliv_ok,
@@ -444,19 +437,17 @@ theorem v4_deliver_spec
                 limit_last := hlim',
                 sent4 := rfl,
                 errors6 := rfl }⟩
-        · -- `kind = 8` but `code ≠ 0` or `cast ≠ .Ours` → discard!
+        · -- `kind = 8` but `cast ≠ .Ours` → discard!
           have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host1) := by
             rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-            rw [hkind_op, bind_ok, hcode_op, bind_ok]
+            rw [hkind_op, bind_ok]
             cases hcc : cast with
             | Not => exact absurd hcc hcast_ne
             | Acquiring => exact absurd hcc hcast_acq
             | Broadcast | Multicast => simp [hk8]
-            | Ours =>
-              have hcne : code ≠ 0#u8 := fun e => hcond8 ⟨e, hcc⟩
-              simp [hk8, hcne]
+            | Ours => exact absurd hcc hcast_ours
           have hans := answer4_echo_discard c e4 e6 g4 g6 q t link p h cast hdst hcast_ne hcast_acq hbc hmc
-            code hbt1 h8 d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c ht8 hcond8
+            h8 d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c ht8 hcast_ours
           refine ⟨.Done, host1, {
             run := hdeliv_ok,
             not_refused := trivial,
@@ -532,7 +523,7 @@ theorem v4_deliver_spec
                 (if settled.ring.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
                  else redirK { s.host with icmp := settled.ring, now := settled.clock }) := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-              rw [hkind_op, bind_ok, hcode_op, bind_ok]
+              rw [hkind_op, bind_ok]
               simp only [hk8, ↓reduceIte]
               simp only [hk5, ↓reduceIte, hicmp_pos, hsettle, bind_ok]
             have hn_ge : s.host.now.val ≤ settled.clock.val := by
@@ -596,7 +587,7 @@ theorem v4_deliver_spec
             have hinv' := hR.inv; have hnow' := hR.now_eq; have hlim' := hR.limit_last
             have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, h') := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-              rw [hkind_op, bind_ok, hcode_op, bind_ok]
+              rw [hkind_op, bind_ok]
               simp only [hk8, ↓reduceIte]
               simp only [hk5, ↓reduceIte, hicmp_pos]
               exact hk
@@ -649,7 +640,7 @@ theorem v4_deliver_spec
             | none =>
               have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host1) := by
                 rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-                rw [hkind_op, bind_ok, hcode_op, bind_ok]
+                rw [hkind_op, bind_ok]
                 simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true]
                 change (do
                   let out ← v4.quoted mem host1 h { cast := cast, link := link } p
@@ -699,7 +690,7 @@ theorem v4_deliver_spec
               have hrup := hqu.read
               have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Up u, host1) := by
                 rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-                rw [hkind_op, bind_ok, hcode_op, bind_ok]
+                rw [hkind_op, bind_ok]
                 simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true]
                 change (do
                   let out ← v4.quoted mem host1 h { cast := cast, link := link } p
@@ -753,7 +744,7 @@ theorem v4_deliver_spec
               simp [hne3, hne11, hne12]
             have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host1) := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-              rw [hkind_op, bind_ok, hcode_op, bind_ok]
+              rw [hkind_op, bind_ok]
               simp only [hk8, ↓reduceIte, hk5, hcond_t]
             have hne3v : byteAt (payload4 (wire p.val)) 0 ≠ 3 := fun e => hne3 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))
             have hne5v : byteAt (payload4 (wire p.val)) 0 ≠ 5 := fun e => hk5 (UScalar.eq_of_val_eq (by rw [← hbt0, e]; rfl))

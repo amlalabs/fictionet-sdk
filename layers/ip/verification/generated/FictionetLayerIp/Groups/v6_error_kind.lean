@@ -32,7 +32,7 @@ def v6.error_kind
     | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V4SourceQuench => ok false
     | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => ok false
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => ok false
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => ok false
     | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => ok false
@@ -43,7 +43,7 @@ def v6.error_kind
     | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => ok true
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok true
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok true
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => ok false
+    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => ok false
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => ok false
@@ -55,7 +55,7 @@ def v6.error_kind
     | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V4SourceQuench => ok false
     | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => ok false
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => ok false
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => ok false
     | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => ok false
@@ -66,7 +66,7 @@ def v6.error_kind
     | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => ok false
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok false
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok false
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => ok false
+    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => ok false
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => ok false
     | fictionet_proto_ip.icmp.Message.V6Unknown kind _ =>

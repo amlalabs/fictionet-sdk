@@ -1,5 +1,6 @@
 import IcmpEncoder.Helpers
 
+
 open Aeneas Aeneas.Std Result
 open fictionet_proto_ip fictionet_codec CodecMeaning FictionetSpec.Ip
 open Ipv4Write (wr wr_length)
@@ -79,7 +80,7 @@ def runEncode4 (x : Icmp4Message) : Result (Option FictionetSpec.Ip.Bytes) := do
           (Std.Array.make 4#usize (Wire.beBytes 4 gw.toNat) (by simp [Wire.length_beBytes])), orig)
         else none)
     | .echo c id sq data =>
-      ok (if c = 0 then some (.V4EchoRequest { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
+      ok (if c = 0 then some (.V4EchoRequest 0#u8 { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
         else none)
     | .timeExceeded c orig => do
       let okq ← icmp.valid_v4_quote (Slice.from (toWire (orig.take 60)) (slice_take60_le' orig))
@@ -172,7 +173,7 @@ theorem runEncode4_spec_echo (isReq : Bool) (c : BitVec 8) (id sq : BitVec 16)
     by_cases hc0 : c = 0
     · subst hc0
       obtain ⟨buf, cs, buf', hw, hcs, hput, hlen, hwc, hcv, hdrop, hb0, hb1, hbe⟩ :=
-        write_stream4_ok (.V4EchoRequest { identifier := UScalar.mk id, sequence := UScalar.mk sq })
+        write_stream4_ok (.V4EchoRequest 0#u8 { identifier := UScalar.mk id, sequence := UScalar.mk sq })
           data .V4 8#u8 0#u8 8#usize rfl
           (check_sent_code_v4_ok 8#u8 0#u8 (Or.inr (Or.inr (Or.inr ⟨Or.inr (Or.inl rfl), rfl⟩))))
           rfl rfl (by scalar_tac)
@@ -196,20 +197,15 @@ theorem runEncode4_spec_echo (isReq : Bool) (c : BitVec 8) (id sq : BitVec 16)
         have h := be16_fields 8#u8 0#u8 0#u16 (Wire.beBytes 2 id.toNat) (toWire data) sq.toNat sq.isLt
         simpa only [fieldsOf, u16_zero_val, uscalar_mk_val, Wire.length_beBytes, Nat.reduceAdd,
           List.append_assoc] using h
-      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], trivial, trivial⟩
+      refine ⟨fun err herr => ?_, ?_, hwc, by simp [icmpType, hb0', icmp4UnusedOctets], trivial, rfl⟩
       · cases err <;> simp [Icmp4HasError, icmpType, icmpCode, hb0', hb1', icmp4MinLength, icmp4FixedLength,
           icmp4CodeZeroTypes, hcv] at herr; omega
       · unfold icmp4Meaning
         simp [icmpType, icmpCode, hb0', hb1', icmp4MinLength, show ¬ out.length < 8 by omega, hid, hsq, hdrop8]
     · rw [ite_neg hc0, bind_ok]; rw [WP.spec_ok]
       refine ⟨fun _ h => (by cases h), ?_⟩
-      rintro ⟨m, hnoerr, hmean, _⟩
-      have hnotshort : ¬ m.length < icmp4MinLength (icmpType m) := hnoerr .truncated
-      have ht : icmpType m = 8 := icmp4Meaning_type_8 hmean
-      have hcode0 := icmp4_meaning_code0 hnoerr (by rw [← ht]; exact hnotshort) ht (by decide)
-      unfold icmp4Meaning at hmean; simp only [hnotshort, ↓reduceIte] at hmean
-      simp only [ht, ↓reduceIte, OfNat.ofNat_ne_zero, Option.some.injEq, Icmp4Message.echo.injEq] at hmean
-      exact absurd (by rw [← hmean.1, hcode0]; rfl) hc0
+      rintro ⟨m, -, -, -, -, -, hc⟩
+      exact absurd (BitVec.eq_of_toNat_eq hc) hc0
 
 theorem runEncode4_spec_fixed (x : Icmp4Message)
     (hfix : (∃ c id sq o r t, x = .timestamp c id sq o r t ∨ x = .timestampReply c id sq o r t) ∨

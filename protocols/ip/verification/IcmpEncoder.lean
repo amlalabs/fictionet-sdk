@@ -76,7 +76,7 @@ private def runEncode4 (x : Icmp4Message) : Result (Option FictionetSpec.Ip.Byte
           (Std.Array.make 4#usize (Wire.beBytes 4 gw.toNat) (by simp [Wire.length_beBytes])), orig)
         else none)
     | .echo c id sq data =>
-      ok (if c = 0 then some (.V4EchoRequest { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
+      ok (if c = 0 then some (.V4EchoRequest 0#u8 { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
         else none)
     | .timeExceeded c orig => do
       let okq ← icmp.valid_v4_quote (Slice.from (toWire (orig.take 60)) (slice_take60_le orig))
@@ -123,7 +123,7 @@ private def runEncode6 (s d : BitVec 128) (x : Icmp6Message) : Result (Option Fi
     | .timeExceeded c inv => some (.V6TimeExceeded (UScalar.mk c), inv)
     | .parameterProblem c ptr inv => some (.V6ParameterProblem (UScalar.mk c) (UScalar.mk ptr), inv)
     | .echoRequest c id sq data =>
-      if c = 0 then some (.V6EchoRequest { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
+      if c = 0 then some (.V6EchoRequest 0#u8 { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
       else none
     | .echoReply c id sq data =>
       if c = 0 then some (.V6EchoReply { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
@@ -191,7 +191,7 @@ theorem icmp4_encoder_contract :
                   (Std.Array.make 4#usize (Wire.beBytes 4 gw.toNat) (by simp [Wire.length_beBytes])), orig)
                 else none)
             | .echo c id sq data =>
-              ok (if c = 0 then some (.V4EchoRequest { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
+              ok (if c = 0 then some (.V4EchoRequest 0#u8 { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
                 else none)
             | .timeExceeded c orig => do
               let okq ← icmp.valid_v4_quote (Slice.from (toWire (orig.take 60)) (slice_take60_le orig))
@@ -268,7 +268,7 @@ theorem icmp6_encoder_contract :
             | .timeExceeded c inv => some (.V6TimeExceeded (UScalar.mk c), inv)
             | .parameterProblem c ptr inv => some (.V6ParameterProblem (UScalar.mk c) (UScalar.mk ptr), inv)
             | .echoRequest c id sq data =>
-              if c = 0 then some (.V6EchoRequest { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
+              if c = 0 then some (.V6EchoRequest 0#u8 { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)
               else none
             | .echoReply c id sq data =>
               if c = 0 then some (.V6EchoReply { identifier := UScalar.mk id, sequence := UScalar.mk sq }, data)

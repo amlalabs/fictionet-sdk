@@ -183,12 +183,11 @@ theorem v4_deliver_configured
         (if (Slice.len msg < 8#usize) || (csum != 0#u16) then ok (fictionet_core.layer.Arrival.Done, host1)
          else do
            let kind ← Slice.index_usize msg 0#usize
-           let code ← Slice.index_usize msg 1#usize
            if kind = 8#u8 then do
              let b ← match cast with
                | .Ours => ok true | .Broadcast => ok false | .Multicast => ok false
                | .Not => ok false | .Acquiring => ok false
-             if (code = 0#u8) && b then
+             if b then
                if s.host.icmp.len >= s.host.icmp.count then do
                  let hs ← Host.settle_owed mem s.host now
                  if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
@@ -210,11 +209,11 @@ theorem v4_deliver_configured
       · simp only [hbad0, Bool.false_eq_true, ↓reduceIte]
         have bc : ∀ {α β : Type} (x : Result α) (f g : α → Result β), (∀ a, f a = g a) → (do let y ← x; f y) = (do let y ← x; g y) :=
           fun _ _ _ h => by rw [funext h]; rfl
-        refine bc _ _ _ fun kind => bc _ _ _ fun code => ?_
+        refine bc _ _ _ fun kind => ?_
         by_cases hk8 : kind = 8#u8
         · simp only [hk8, ↓reduceIte]
           refine bc _ _ _ fun b => ?_
-          by_cases hcb : ((code = 0#u8) && b) = true
+          by_cases hcb : b = true
           · simp only [hcb, ↓reduceIte]; rfl
           · simp only [hcb, Bool.false_eq_true, ↓reduceIte]; exact htick_done
         · simp only [hk8, ↓reduceIte]
@@ -232,7 +231,6 @@ theorem v4_deliver_configured
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hbad_f
       have : ¬ msg.length < 8 := hbad_f.1; omega
     obtain ⟨kind, hkind, _⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-    obtain ⟨code, hcode, _⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
     -- Helper to execute `echoK` or `redirK` on any settled host `hx` satisfying `IpConfiguredInv`;
     -- `full` is the branch's test of the reply ring (Echo: no room; Redirect: anything owed).
     have run_settle_branch :
@@ -286,11 +284,11 @@ theorem v4_deliver_configured
         exact ⟨.Done, h4, by rw [hstep_eq]; simp only [hlen0, ↓reduceIte, hk4], trivial, hlim4,
           by rw [hnow4]; omega, Or.inr (Or.inr ⟨hp1v, hnow4, q4, hr4q, hs4q, he6q, hinv4, Or.inl rfl⟩)⟩
     by_cases hk8 : kind = 8#u8
-    · cases hcb : ((code = 0#u8) && (match cast with | .Ours => true | _ => false)) with
+    · cases hcb : (match cast with | .Ours => true | _ => false) with
       | false =>
         refine hdone1 ?_
-        rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, hk8, bind_ok]
-        cases cast <;> (simp only [bind_ok]; rw [hcb]; rfl)
+        rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hk8, bind_ok]
+        cases cast <;> cases hcb <;> (simp only [bind_ok]; rfl)
       | true =>
         refine run_settle_branch (fun hx => hx.icmp.len >= hx.icmp.count) (fun hx qx hix hf => by
             have : 0 < hx.icmp.count.val := hix.owed.count_pos; have : hx.icmp.count.val ≤ hx.icmp.len.val := hf; omega) echoK ?_ ?_
@@ -331,8 +329,9 @@ theorem v4_deliver_configured
             by rw [hecho.same_non_icmp, hlim3_eq]; exact hlimx,
             by rw [hecho.same_non_icmp, hnow3_eq, heffx_max]; omega,
             hrx, hsx, hex, hecho.inv⟩
-        · rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, hk8, bind_ok]
-          cases cast <;> (simp only [bind_ok]; rw [hcb]; rfl)
+        · rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hk8, bind_ok]
+          cases cast <;> cases hcb 
+          simp only [bind_ok]; rfl
     · by_cases hk5 : kind = 5#u8
       · refine run_settle_branch (fun hx => hx.icmp.len > 0#usize) (fun hx _ _ hf => by
             have : (0#usize).val < hx.icmp.len.val := hf; simpa using this) redirK ?_ ?_
@@ -358,10 +357,10 @@ theorem v4_deliver_configured
           · exact ⟨h4, { qx with
               paths := { qx.paths with routes := [⟨⟨false, natBytes 4 qsrc.val, natBytes 4 qdst.val, qtos.val⟩, natBytes 4 gw.val⟩] }
               owed := owed4 }, hk_run, hlim4, hnow4, hrx, hsx, hex, hinv4⟩
-        · rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, bind_ok]
+        · rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, bind_ok]
           rw [ite_eq_right_of_eq_false _ _ (eq_false hk8), ite_eq_left_of_eq_true _ _ (eq_true hk5)]
       · by_cases hoth : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = true
-        · exact hdone1 (by rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, hk8, hk5, hoth, bind_ok])
+        · exact hdone1 (by rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hk8, hk5, hoth, bind_ok])
         · have hoth_f : (((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)) = false := Bool.eq_false_iff.mpr hoth
           obtain ⟨s4_1, hs4_1, hs4le_1, hs4eq_1⟩ := hinv1.addr4
           obtain ⟨oq, hoq, hq_post⟩ := ok_of_spec
@@ -370,11 +369,11 @@ theorem v4_deliver_configured
               (by rw [hmsg_wlen]; exact h8m) hcast_ne haddr hours hbc)
           cases oq with
           | none =>
-            exact hdone1 (by rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, hk8, hk5, hoth_f, bind_ok, hoq])
+            exact hdone1 (by rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hk8, hk5, hoth_f, bind_ok, hoq])
           | some e =>
             obtain ⟨pr, spec, te, hqu⟩ := hq_post
             exact ⟨.Up e, host1,
-              by rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, hk8, hk5, hoth_f, bind_ok, hoq],
+              by rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hk8, hk5, hoth_f, bind_ok, hoq],
               trivial, hlim1, hnow1_ge,
               Or.inr (Or.inr ⟨hp1v, hnow1_max, q, rfl, rfl, rfl, hinv1, Or.inr ⟨e, pr, spec, te, rfl, hqu⟩⟩)⟩
   · -- Non-ICMP transport datagram.

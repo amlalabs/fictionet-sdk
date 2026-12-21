@@ -24,7 +24,7 @@ def v6.error_kind
     | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4SourceQuench => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => _root_.Counted.C.pure false
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure false
@@ -35,7 +35,7 @@ def v6.error_kind
     | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure true
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure true
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure true
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => _root_.Counted.C.pure false
@@ -47,7 +47,7 @@ def v6.error_kind
     | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4SourceQuench => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => _root_.Counted.C.pure false
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure false
@@ -58,7 +58,7 @@ def v6.error_kind
     | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure false
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V6EchoReply _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V6Unknown kind _ =>

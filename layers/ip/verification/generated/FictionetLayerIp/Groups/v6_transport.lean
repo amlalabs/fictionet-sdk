@@ -137,7 +137,7 @@ def v6.held
                 v6.quoted h «at» true unit
               | fictionet_proto_ip.icmp.Message.V4Redirect _ _ =>
                 v6.quoted h «at» true unit
-              | fictionet_proto_ip.icmp.Message.V4EchoRequest _ =>
+              | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ =>
                 v6.quoted h «at» true unit
               | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ =>
                 v6.quoted h «at» true unit
@@ -162,7 +162,7 @@ def v6.held
                 v6.quoted h «at» true unit
               | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ =>
                 v6.quoted h «at» true unit
-              | fictionet_proto_ip.icmp.Message.V6EchoRequest _ =>
+              | fictionet_proto_ip.icmp.Message.V6EchoRequest _ _ =>
                 v6.quoted h «at» true unit
               | fictionet_proto_ip.icmp.Message.V6EchoReply _ =>
                 v6.quoted h «at» true unit

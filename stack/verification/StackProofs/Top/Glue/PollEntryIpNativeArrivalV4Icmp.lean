@@ -92,7 +92,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
     (icmp : h.protocol = 1#u8) (time : t = max (callTime now) s.host.now.val)
     (quiet : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
       byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
-      ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧ cast = .Ours)) :
+      ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ cast = .Ours)) :
     ∃ a h', ∃ (out : FictionetSpec.Ip.Host.Upward), ∃ (act : Icmp4Action),
       v4.deliver (ipMem R MB) s.host now h { cast := cast, link := link } p = ok (a, h') ∧
       Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.icmp4 t (wire p.val) (castOf link) out act []) q ∧
@@ -183,11 +183,10 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
       (if (Slice.len msg < 8#usize) || (csum != 0#u16) then ok (fictionet_core.layer.Arrival.Done, host1)
        else do
          let kind ← Slice.index_usize msg 0#usize
-         let code ← Slice.index_usize msg 1#usize
          if kind = 8#u8 then do
            let b ← match cast with
              | .Ours => ok true | .Broadcast => ok false | .Multicast => ok false | .Not => ok false | .Acquiring => ok false
-           if (code = 0#u8) && b then
+           if b then
              if s.host.icmp.len >= s.host.icmp.count then do
                let hs ← Host.settle_owed mem s.host now
                if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
@@ -210,11 +209,11 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
     by_cases hbad0 : ((Slice.len msg < 8#usize) || (csum != 0#u16)) = true
     · simp only [hbad0, ↓reduceIte]; exact htick_done
     · simp only [hbad0, Bool.false_eq_true, ↓reduceIte]
-      refine bind_congr _ _ _ fun kind => bind_congr _ _ _ fun code => ?_
+      refine bind_congr _ _ _ fun kind => ?_
       by_cases hk80 : kind = 8#u8
       · simp only [hk80, ↓reduceIte]
         refine bind_congr _ _ _ fun b => ?_
-        by_cases hcb0 : ((code = 0#u8) && b) = true
+        by_cases hcb0 : b = true
         · simp only [hcb0, ↓reduceIte]; rfl
         · simp only [hcb0, Bool.false_eq_true, ↓reduceIte]; exact htick_done
       · simp only [hk80, ↓reduceIte]
@@ -249,13 +248,9 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
     have h8 : 8 ≤ (payload4 (wire p.val)).length := by omega
     have hcv : ChecksumVerifies (payload4 (wire p.val)) := hcsum_cv.mp (by rw [hbad_f.2]; rfl)
     obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-    obtain ⟨code, hcode_op, hcode_eq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
     have hbt0 : byteAt (payload4 (wire p.val)) 0 = kind.val := by
       rw [← hmsg_w, hkind_eq]; unfold byteAt wire
       simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
-    have hbt1 : byteAt (payload4 (wire p.val)) 1 = code.val := by
-      rw [← hmsg_w, hcode_eq]; unfold byteAt wire
-      simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
     obtain ⟨d_m, hdm, hdm_pay⟩ := hmean_ex
     obtain ⟨spec_c, hspec_c, hown_c, hdst_c⟩ := specDest_choice c e4 e6 g4 g6 (wire p.val) hwf.1 (castOf link) haddr d_m hdm
     by_cases hk8 : kind = 8#u8
@@ -264,20 +259,20 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
         refine RecvIcmp4QuotedFields.none_of fun hq => ?_
         have heq4 := hq.error_quote
         rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at heq4; cases heq4
-      have hcond8 : ¬ (code = 0#u8 ∧ cast = .Ours) := by
+      have hcast_ours : cast ≠ .Ours := by
         intro accepted
         apply (quiet hcv h8).2
-        exact ⟨ht8, by rw [hbt1, accepted.1]; rfl, accepted.2⟩
+        exact ⟨ht8, accepted⟩
       have hdeliv_ok : v4.deliver mem s.host now h { cast := cast, link := link } p = ok (.Done, host1) := by
         rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-        rw [hkind_op, bind_ok, hcode_op, bind_ok]
+        rw [hkind_op, bind_ok]
         cases hcc : cast with
         | Not => exact absurd hcc hcast_ne
         | Acquiring => exact absurd hcc hcast_acq
         | Broadcast | Multicast => simp [hk8]
-        | Ours => have hcne : code ≠ 0#u8 := fun e => hcond8 ⟨e, hcc⟩; simp [hk8, hcne]
+        | Ours => exact absurd hcc hcast_ours
       have hans := answer4_echo_discard c e4 e6 g4 g6 q t link p h cast hdst hcast_ne hcast_acq hbc hmc
-        code hbt1 h8 d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c ht8 hcond8
+        h8 d_m hdm hdm_pay spec_c hspec_c hown_c hdst_c ht8 hcast_ours
       exact ⟨.Done, host1, .none, .discard, hdeliv_ok, receives .none .discard hri_none hans,
         hnow1_max, hinv1, Or.inl ⟨rfl, rfl⟩⟩
     · have hk5 : kind ≠ 5#u8 := by
@@ -310,7 +305,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
             simp [hostOf, RfcFormIpReading.ipHostOf, hpr1] at hup0
           exact ⟨.Done, host1, .none, act, by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-              rw [hkind_op, bind_ok, hcode_op, bind_ok]; simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true]
+              rw [hkind_op, bind_ok]; simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true]
               change (do let out ← v4.quoted mem host1 h { cast := cast, link := link } p; match out with
                 | none => ok (fictionet_core.layer.Arrival.Done, host1)
                 | some e => ok (fictionet_core.layer.Arrival.Up e, host1)) = _; simp only [hou, bind_tc_ok],
@@ -330,7 +325,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
           let out : FictionetSpec.Ip.Host.Upward := StackBoundary.Upward.error pr (error4 (wire p.val) spec_e ((payload4 (wire p.val)).drop 8))
           refine ⟨.Up u, host1, out, act, by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-              rw [hkind_op, bind_ok, hcode_op, bind_ok]; simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true]
+              rw [hkind_op, bind_ok]; simp only [hk8, ↓reduceIte, hk5, hcond_f, Bool.false_eq_true]
               change (do let out ← v4.quoted mem host1 h { cast := cast, link := link } p; match out with
                 | none => ok (fictionet_core.layer.Arrival.Done, host1)
                 | some e => ok (fictionet_core.layer.Arrival.Up e, host1)) = _; simp only [hou, bind_tc_ok],
@@ -357,7 +352,7 @@ theorem native_v4_deliver_icmp_without_echo_or_redirect
           hown_c hdst_c hne3v hne5v hne8v hne11v hne12v
         exact ⟨.Done, host1, .none, act, by
             rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
-            rw [hkind_op, bind_ok, hcode_op, bind_ok]; simp only [hk8, ↓reduceIte, hk5, hcond_t],
+            rw [hkind_op, bind_ok]; simp only [hk8, ↓reduceIte, hk5, hcond_t],
           receives .none act hri_none hans, hnow1_max, hinv1, Or.inl ⟨rfl, rfl⟩⟩
 
 /-- Whole addressed IPv4 ICMP arrivals outside the active Echo Reply and Redirect
@@ -375,7 +370,7 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (quiet : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
       byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
-      ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧
+      ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧
         (∃ e ∈ e4, e.address.val = v4Dst (wire p.val)) ∧ link ≠ .Broadcast))
     (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
@@ -431,10 +426,10 @@ theorem ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576
       simp [noneMore, zero]
     have quiet' : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
         byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
-        ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧ cast = .Ours) := by
+        ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ cast = .Ours) := by
       intro checksum length
       obtain ⟨noRedirect, noEcho⟩ := quiet checksum length
-      refine ⟨noRedirect, fun ⟨echo, code, localCast⟩ => noEcho ⟨echo, code, ?_, (ours'.mp localCast).2.2⟩⟩
+      refine ⟨noRedirect, fun ⟨echo, localCast⟩ => noEcho ⟨echo, ?_, (ours'.mp localCast).2.2⟩⟩
       rw [← dst]; exact (ours'.mp localCast).2.1
     have callClock : callTime (callNow now) = callTime now := by
       simpa only [callNow_val, callTime] using congrArg (fun clock : U64 => clock.val) (callNow_callNow now)

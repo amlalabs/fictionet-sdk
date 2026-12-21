@@ -91,7 +91,7 @@ theorem made_v6_echo_whole_own (laws : MemLaws mem) (reads : IpAdmissionReads me
   | none => exact nothing run
   | some message =>
     cases message with
-    | V6EchoRequest request =>
+    | V6EchoRequest _ request =>
       obtain ⟨group, unicast, run⟩ := Library.bind_ok_inv run
       cases group with
       | true => exact nothing run
@@ -138,7 +138,7 @@ theorem made_v6_icmp_own (laws : MemLaws mem) (reads : IpAdmissionReads mem host
     | none => exact nothing run
     | some message =>
       cases message with
-      | V6EchoRequest request =>
+      | V6EchoRequest _ request =>
         obtain ⟨group, unicast, run⟩ := Library.bind_ok_inv run
         cases group with
         | true => exact nothing run

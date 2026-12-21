@@ -86,7 +86,7 @@ theorem read6_ok_len (bytes : Slice U8) :
   simp only [bind_ok]
   step with IcmpHeaderRfc.code6_spec as ⟨r, hr⟩
   rw [hr]
-  by_cases hz : ((bytes.val[0]!).val = 128 ∨ (bytes.val[0]!).val = 129) ∧ (bytes.val[1]!).val ≠ 0
+  by_cases hz : (bytes.val[0]!).val = 129 ∧ (bytes.val[1]!).val ≠ 0
   · rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]; simp only [WP.spec_ok]
   rw [ite_eq_right_of_eq_false _ _ (eq_false hz)]
   step with IcmpHeaderRfc.hlen6_spec as ⟨L, hL⟩
@@ -111,7 +111,8 @@ rejected (shorter than its type's format, `.truncated`; a checksum that does
 not verify over the whole message, `.badChecksum`), accepts every message that
 breaks no rule, and refuses only for a rule the octets break: `Cut` for
 `.truncated`, `Code` for `.undefinedCode` (a code other than 0 where the format
-says "Code 0", which a receiver may reject), `Checksum` for `.badChecksum`.
+says "Code 0", which a receiver may reject; an Echo Request is read with any
+code), `Checksum` for `.badChecksum`.
 What it accepts gives the checksum field and a message that is the spec's
 meaning of the octets (`icmp4Meaning`), field by field, with the data after
 the header. -/
@@ -135,8 +136,9 @@ theorem icmp4_message_decode (bytes : Slice U8) :
           | .V4Redirect c g =>
             some (.redirect (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 (beNat (wire g.val) 0 4))
               ((wire bytes.val).drop 8))
-          | .V4EchoRequest e =>
-            some (.echo 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)
+          | .V4EchoRequest c e =>
+            some (.echo (BitVec.ofNat 8 c.val) (BitVec.ofNat 16 e.identifier.val)
+              (BitVec.ofNat 16 e.sequence.val)
               ((wire bytes.val).drop 8))
           | .V4TimeExceeded c => some (.timeExceeded (BitVec.ofNat 8 c.val) ((wire bytes.val).drop 8))
           | .V4ParameterProblem c p =>
@@ -200,8 +202,9 @@ data, refuses every message a rule says must be rejected (shorter than its
 type's header, `.truncated`; a checksum that does not verify over the
 pseudo-header and the whole message, `.badChecksum`, `Icmp6ChecksumVerifies`),
 accepts every message that breaks no rule, and refuses only for a rule the
-octets break: `Cut` for `.truncated`, `Code` for `.undefinedCode` (an Echo code
-other than 0, which a receiver may reject), `Checksum` for `.badChecksum`. What
+octets break: `Cut` for `.truncated`, `Code` for `.undefinedCode` (an Echo Reply
+code other than 0, which a receiver may reject; an Echo Request is read with
+any code), `Checksum` for `.badChecksum`. What
 it accepts gives the checksum field and a message that is the spec's meaning of
 the octets (`icmp6Meaning`). -/
 theorem icmp6_message_decode (source destination : U128) (bytes : Slice U8) :
@@ -220,8 +223,9 @@ theorem icmp6_message_decode (source destination : U128) (bytes : Slice U8) :
           | .V6TimeExceeded c => some (.timeExceeded (BitVec.ofNat 8 c.val) ((wire bytes.val).drop 8))
           | .V6ParameterProblem c p =>
             some (.parameterProblem (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 p.val) ((wire bytes.val).drop 8))
-          | .V6EchoRequest e =>
-            some (.echoRequest 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)
+          | .V6EchoRequest c e =>
+            some (.echoRequest (BitVec.ofNat 8 c.val) (BitVec.ofNat 16 e.identifier.val)
+              (BitVec.ofNat 16 e.sequence.val)
               ((wire bytes.val).drop 8))
           | .V6EchoReply e =>
             some (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)

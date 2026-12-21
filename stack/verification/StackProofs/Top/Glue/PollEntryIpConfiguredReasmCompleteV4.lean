@@ -295,9 +295,8 @@ theorem v4_reassembled_configured
                 let i5 ← fictionet_codec.checksum.internet message
                 if (i4 >= 8#usize) && (i5 = 0#u16) then do
                   let kind ← Slice.index_usize message 0#usize
-                  let i6 ← Slice.index_usize message 1#usize
                   let b3 ← IpEffect.castOurs cast
-                  if ((kind = 8#u8) && (i6 = 0#u8)) && b3 then do
+                  if (kind = 8#u8) && b3 then do
                     let i7 ← Slice.index_usize message 4#usize
                     let i8 ← Slice.index_usize message 5#usize
                     let i9 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8]))
@@ -348,10 +347,9 @@ theorem v4_reassembled_configured
               have h8 := ((Bool.and_eq_true _ _).mp hgood).1
               simp only [decide_eq_true_eq] at h8; exact h8
             obtain ⟨kind, hkind, _⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-            obtain ⟨code, hcode, _⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
             let b3 : Bool := match ac with | .Ours => true | _ => false
             have hb3 : IpEffect.castOurs ac = ok b3 := by dsimp only [b3]; cases ac <;> rfl
-            by_cases hecho_c : (((kind = 8#u8) && (code = 0#u8)) && b3) = true
+            by_cases hecho_c : ((kind = 8#u8) && b3) = true
             · obtain ⟨i7, hi7, _⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
               obtain ⟨i8, hi8, _⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
               obtain ⟨i10, hi10, _⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
@@ -368,17 +366,17 @@ theorem v4_reassembled_configured
               have hl2 : lift (core.num.U16.from_be_bytes (Array.make 2#usize [i10, i11])) = ok sqU := rfl
               have hrun : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                 rw [hprefix_none, hot, bind_ok]; dsimp only
-                simp only [hp1, ↓reduceIte, hac, hcn_f, Bool.false_eq_true, bind_ok, hmsg_op, hcsum_op, hgood, hkind, hcode, hb3,
+                simp only [hp1, ↓reduceIte, hac, hcn_f, Bool.false_eq_true, bind_ok, hmsg_op, hcsum_op, hgood, hkind, hb3,
                   hecho_c, hi7, hi8, hl1, hi10, hi11, hl2, hrun_echo, hfree_post.ok_eq]
               exact hdone h' { q with reasm := qrRest, owed := q.owed ++ owe } hrun
                 (by rw [hecho.same_non_icmp]) (by rw [hecho.same_non_icmp]) rfl rfl rfl hinv.heldNone hecho.inv
-            · have hecho_f : (((kind = 8#u8) && (code = 0#u8)) && b3) = false := Bool.eq_false_iff.mpr hecho_c
+            · have hecho_f : ((kind = 8#u8) && b3) = false := Bool.eq_false_iff.mpr hecho_c
               by_cases hk5 : kind = 5#u8
               · obtain ⟨h', owed', hred⟩ := v4_handle_redirect_configured hinv_drop h1.source msg
                 have hrun_red : v4.handle_redirect mem s.host h1.source msg = ok h' := hred.run
                 have hrun : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                   rw [hprefix_none, hot, bind_ok]; dsimp only
-                  simp only [hp1, ↓reduceIte, hac, hcn_f, Bool.false_eq_true, bind_ok, hmsg_op, hcsum_op, hgood, hkind, hcode, hb3,
+                  simp only [hp1, ↓reduceIte, hac, hcn_f, Bool.false_eq_true, bind_ok, hmsg_op, hcsum_op, hgood, hkind, hb3,
                     hecho_f]
                   simp only [hk5, ↓reduceIte, hrun_red, bind_ok, hfree_post.ok_eq]
                 rcases hred.outcome with ⟨_, _, hinv'⟩ | ⟨qsrc, qdst, qtos, gw, _, _, _, _, _, _, hinv'⟩
@@ -389,7 +387,7 @@ theorem v4_reassembled_configured
                     owed := owed' } hrun hred.limit_last hred.now_kept rfl rfl rfl hinv.heldNone hinv'
               · exact hdone s.host { q with reasm := qrRest }
                   (by rw [hprefix_none, hot, bind_ok]; dsimp only
-                      simp only [hp1, ↓reduceIte, hac, hcn_f, Bool.false_eq_true, bind_ok, hmsg_op, hcsum_op, hgood, hkind, hcode, hb3,
+                      simp only [hp1, ↓reduceIte, hac, hcn_f, Bool.false_eq_true, bind_ok, hmsg_op, hcsum_op, hgood, hkind, hb3,
                         hecho_f, hk5, hfree_post.ok_eq])
                   rfl rfl rfl rfl rfl hinv.heldNone hinv_drop
           · have hgood_f : ((Slice.len msg >= 8#usize) && (csum = 0#u16)) = false := Bool.eq_false_iff.mpr hgood

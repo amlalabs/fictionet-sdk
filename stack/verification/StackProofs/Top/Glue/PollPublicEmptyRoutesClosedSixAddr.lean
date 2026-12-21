@@ -166,7 +166,7 @@ theorem v6_echo_whole_keeps_six_fit {R MB : Usize}
   | none => cases Library.ok_inj he; exact SameSixFit.refl _
   | some m =>
     cases m with
-    | V6EchoRequest _ =>
+    | V6EchoRequest _ _ =>
       obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
       cases b with
       | true => cases Library.ok_inj he; exact SameSixFit.refl _

@@ -35,12 +35,11 @@ theorem answer4_of_reassembled_icmp
     (hmc1 : ac = .Multicast ↔ Addressed4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) ∧
       IsGroup4 g4 h1.destination ∧ ¬ IsLocal4 e4 h1.destination ∧ ¬ IsBcast4 e4 h1.destination)
     (hac_not : ac ≠ .Not) (hac_acq : ac ≠ .Acquiring)
-    (h8 : 8 ≤ (payload4 (wire unit1.val)).length) (kind code : U8)
+    (h8 : 8 ≤ (payload4 (wire unit1.val)).length) (kind : U8)
     (hbt0 : byteAt (payload4 (wire unit1.val)) 0 = kind.val)
-    (hbt1 : byteAt (payload4 (wire unit1.val)) 1 = code.val)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning (wire unit1.val) = some d_m)
     (hdm_pay : d_m.payload = payload4 (wire unit1.val))
-    (hcond8 : ¬ ((kind = 8#u8 ∧ code = 0#u8) ∧ ac = .Ours)) (hk5 : ¬ kind = 5#u8)
+    (hcond8 : ¬ (kind = 8#u8 ∧ ac = .Ours)) (hk5 : ¬ kind = 5#u8)
     (spec_c : Option (List UInt8))
     (hspec_c : SpecDest (hostOf c e4 e6 g4 g6) false (destination4 (wire unit1.val)) spec_c)
     (hown_c : (∃ a, (hostAddresses (hostOf c e4 e6 g4 g6)).ownAddress a) →
@@ -54,59 +53,53 @@ theorem answer4_of_reassembled_icmp
   by_cases hk8 : kind = 8#u8
   · have ht8 : byteAt (payload4 (wire unit1.val)) 0 = 8 := by rw [hbt0, hk8]; rfl
     refine ⟨.discard, ⟨fun hia => ⟨d_m, hdm, fun hnoerr => ?_, fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩
-    by_cases hc0_u : code = 0#u8
-    · have hac_no : ac ≠ .Ours := fun e => hcond8 ⟨⟨hk8, hc0_u⟩, e⟩
-      have hc0 : byteAt (payload4 (wire unit1.val)) 1 = 0 := by rw [hbt1, hc0_u]; rfl
-      have hme : icmp4Meaning d_m.payload = some (.echo 0
-          (BitVec.ofNat 16 (be16 (payload4 (wire unit1.val)) 4))
-          (BitVec.ofNat 16 (be16 (payload4 (wire unit1.val)) 6))
-          ((payload4 (wire unit1.val)).drop 8)) := by
-        rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType icmpCode
-        rw [ht8, hc0]; simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
-      have hdm_dst : d_m.header.dst = h1.destination.bv := by
-        unfold ipv4Meaning at hdm; dsimp only at hdm
-        split at hdm
-        · split at hdm
-          · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst1])
-          · cases hdm
+    have hac_no : ac ≠ .Ours := fun e => hcond8 ⟨hk8, e⟩
+    have hme : icmp4Meaning d_m.payload = some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire unit1.val)) 1))
+        (BitVec.ofNat 16 (be16 (payload4 (wire unit1.val)) 4))
+        (BitVec.ofNat 16 (be16 (payload4 (wire unit1.val)) 6))
+        ((payload4 (wire unit1.val)).drop 8)) := by
+      rw [hdm_pay]; unfold icmp4Meaning icmp4MinLength icmpType icmpCode
+      rw [ht8]; simp [show ¬ (payload4 (wire unit1.val)).length < 8 by omega]
+    have hdm_dst : d_m.header.dst = h1.destination.bv := by
+      unfold ipv4Meaning at hdm; dsimp only at hdm
+      split at hdm
+      · split at hdm
+        · cases hdm; exact BitVec.eq_of_toNat_eq (by simp [← hdst1])
         · cases hdm
-      refine Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
-        x := _
-        dest_spec := spec_c
-        meaning := hme
-        spec_dest := hspec_c
-        frag_reply := false
-        received_at := none
-        transmitted_at := none
-        received_clock := 0
-        transmitted_clock := 0
-        allowed := ⟨hown_c, hdst_c, hme, Or.inr ⟨rfl, Or.inl ?_⟩⟩
-        outcome := ⟨rfl, rfl⟩ }
-      rw [hdm_dst]
-      cases hcc : ac with
-      | Not => exact absurd hcc hac_not
-      | Ours => exact absurd hcc hac_no
-      | Acquiring => exact absurd hcc hac_acq
-      | Broadcast =>
-        obtain ⟨_, hbi, _⟩ := hbc1.mp hcc
-        rcases hbi with h1b | h2b | ⟨e, he, hp, hd⟩
-        · left; unfold v4IsLimitedBroadcast; simpa using h1b
-        · right; left; unfold v4IsZeroBroadcast; simpa using h2b
-        · right; right; left
-          show (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 h1.destination.val) = true
-          rw [broadcast4_hostOf_iff]; exact ⟨e, he, hp, hd⟩
-      | Multicast =>
-        obtain ⟨_, hgrp, _, _⟩ := hmc1.mp hcc
-        have hmc_d : h1.destination.val / 2 ^ 28 = 14 := by
-          rcases hgrp with h | hm
-          · omega
-          · exact (hinv.cfgOk.groups4_ok h1.destination hm).1
-        right; right; right; unfold v4IsMulticast
-        simp only [UScalar.bv_toNat, hmc_d]
-    · exfalso; apply hnoerr .undefinedCode
-      rw [hdm_pay]; unfold Icmp4HasError icmpType icmpCode icmp4CodeZeroTypes
-      rw [ht8, hbt1]
-      exact ⟨by omega, by decide, fun e => hc0_u (UScalar.eq_of_val_eq e)⟩
+      · cases hdm
+    refine Answer4ResponseFields.spec (ch := ipChoices) (now := t) {
+      x := _
+      dest_spec := spec_c
+      meaning := hme
+      spec_dest := hspec_c
+      frag_reply := false
+      received_at := none
+      transmitted_at := none
+      received_clock := 0
+      transmitted_clock := 0
+      allowed := ⟨hown_c, hdst_c, hme, Or.inr ⟨rfl, Or.inl ?_⟩⟩
+      outcome := ⟨rfl, rfl⟩ }
+    rw [hdm_dst]
+    cases hcc : ac with
+    | Not => exact absurd hcc hac_not
+    | Ours => exact absurd hcc hac_no
+    | Acquiring => exact absurd hcc hac_acq
+    | Broadcast =>
+      obtain ⟨_, hbi, _⟩ := hbc1.mp hcc
+      rcases hbi with h1b | h2b | ⟨e, he, hp, hd⟩
+      · left; unfold v4IsLimitedBroadcast; simpa using h1b
+      · right; left; unfold v4IsZeroBroadcast; simpa using h2b
+      · right; right; left
+        show (hostOf c e4 e6 g4 g6).broadcast4 (natBytes 4 h1.destination.val) = true
+        rw [broadcast4_hostOf_iff]; exact ⟨e, he, hp, hd⟩
+    | Multicast =>
+      obtain ⟨_, hgrp, _, _⟩ := hmc1.mp hcc
+      have hmc_d : h1.destination.val / 2 ^ 28 = 14 := by
+        rcases hgrp with h | hm
+        · omega
+        · exact (hinv.cfgOk.groups4_ok h1.destination hm).1
+      right; right; right; unfold v4IsMulticast
+      simp only [UScalar.bv_toNat, hmc_d]
   · by_cases hkerr : kind = 3#u8 ∨ kind = 11#u8 ∨ kind = 12#u8
     · have htk : byteAt (payload4 (wire unit1.val)) 0 = 3 ∨
           byteAt (payload4 (wire unit1.val)) 0 = 11 ∨ byteAt (payload4 (wire unit1.val)) 0 = 12 := by

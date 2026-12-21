@@ -71,7 +71,7 @@ theorem v6_echo_whole_spec
   obtain ⟨om, hom_ok, hom_spec⟩ := v6_message_of_spec h at_ d h40 hle hend_le hsrc hdst hlim
   have hdisp : v6.echo_whole mem s.host h at_ d =
       match om with
-      | some (.V6EchoRequest req) =>
+      | some (.V6EchoRequest _ req) =>
         do let b ← v6.multicast h.destination
            if b then ok s.host else v6.echo mem s.host h at_ req d
       | _ => ok s.host := by
@@ -153,7 +153,7 @@ theorem v6_echo_whole_spec
             limit := hlim1
             outcome := Or.inl ⟨.toUpperLayer pr x, [], { answer := hans, upward := hrec, inv := by simpa using hinv1 }⟩ }⟩
     cases msg with
-    | V6EchoRequest req =>
+    | V6EchoRequest _ req =>
       dsimp only at hmean hdisp
       obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
       have hdst_mc_iff : multicast6 (natBytes 16 h.destination.val) = v6IsMulticast dst6.toNat := by

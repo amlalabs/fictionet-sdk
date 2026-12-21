@@ -62,7 +62,7 @@ def icmp.sent_length
     ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V4SourceQuench => ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V4Redirect _ _ => ok (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4EchoRequest _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4EchoRequest _ _ => ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V4TimeExceeded _ => ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V4ParameterProblem _ _ => ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V4TimestampRequest _ => ok (core.result.Result.Ok 20#usize)
@@ -74,7 +74,7 @@ def icmp.sent_length
   | icmp.Message.V6PacketTooBig _ => ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V6TimeExceeded _ => ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V6ParameterProblem _ _ => ok (core.result.Result.Ok 8#usize)
-  | icmp.Message.V6EchoRequest _ => ok (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6EchoRequest _ _ => ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V6EchoReply _ => ok (core.result.Result.Ok 8#usize)
   | icmp.Message.V4Unknown _ _ => ok (core.result.Result.Err icmp.Error.Type)
   | icmp.Message.V6Unknown kind _ =>

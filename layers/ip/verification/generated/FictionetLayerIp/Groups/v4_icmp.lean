@@ -82,7 +82,6 @@ def v4.icmp
       else ok (fictionet_core.layer.Arrival.Done, host1)
     else
       let kind ← Slice.index_usize message 0#usize
-      let code ← Slice.index_usize message 1#usize
       if kind = 8#u8
       then
         let b ←
@@ -92,7 +91,7 @@ def v4.icmp
           | v4.Cast4.Multicast => ok false
           | v4.Cast4.Not => ok false
           | v4.Cast4.Acquiring => ok false
-        if (code = 0#u8) && b
+        if b
         then
           if host.icmp.len >= host.icmp.count
           then

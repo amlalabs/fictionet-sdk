@@ -222,7 +222,6 @@ def v4.reassembled
               if (i1 >= 8#usize) && (i2 = 0#u16)
               then
                 let kind ← _root_.Counted.lift (Slice.index_usize message 0#usize)
-                let i3 ← _root_.Counted.lift (Slice.index_usize message 1#usize)
                 let b3 ←
                   match cast with
                   | v4.Cast4.Ours => _root_.Counted.C.pure true
@@ -230,20 +229,20 @@ def v4.reassembled
                   | v4.Cast4.Multicast => _root_.Counted.C.pure false
                   | v4.Cast4.Not => _root_.Counted.C.pure false
                   | v4.Cast4.Acquiring => _root_.Counted.C.pure false
-                if ((kind = 8#u8) && (i3 = 0#u8)) && b3
+                if (kind = 8#u8) && b3
                 then
-                  let i4 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
-                  let i5 ← _root_.Counted.lift (Slice.index_usize message 5#usize)
-                  let i6 ←
+                  let i3 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
+                  let i4 ← _root_.Counted.lift (Slice.index_usize message 5#usize)
+                  let i5 ←
                     _root_.Counted.lift (lift (core.num.U16.from_be_bytes
-                      (Array.make 2#usize [ i4, i5 ])))
-                  let i7 ← _root_.Counted.lift (Slice.index_usize message 6#usize)
-                  let i8 ← _root_.Counted.lift (Slice.index_usize message 7#usize)
-                  let i9 ←
+                      (Array.make 2#usize [ i3, i4 ])))
+                  let i6 ← _root_.Counted.lift (Slice.index_usize message 6#usize)
+                  let i7 ← _root_.Counted.lift (Slice.index_usize message 7#usize)
+                  let i8 ←
                     _root_.Counted.lift (lift (core.num.U16.from_be_bytes
-                      (Array.make 2#usize [ i7, i8 ])))
+                      (Array.make 2#usize [ i6, i7 ])))
                   v4.echo memoryMemoryInst ip.host h1
-                    { identifier := i6, sequence := i9 } s
+                    { identifier := i5, sequence := i8 } s
                 else
                   if kind = 5#u8
                   then

@@ -242,7 +242,6 @@ def v4.reassembled
               if (i1 >= 8#usize) && (i2 = 0#u16)
               then
                 let kind ← Slice.index_usize message 0#usize
-                let i3 ← Slice.index_usize message 1#usize
                 let b3 ←
                   match cast with
                   | v4.Cast4.Ours => ok true
@@ -250,20 +249,20 @@ def v4.reassembled
                   | v4.Cast4.Multicast => ok false
                   | v4.Cast4.Not => ok false
                   | v4.Cast4.Acquiring => ok false
-                if ((kind = 8#u8) && (i3 = 0#u8)) && b3
+                if (kind = 8#u8) && b3
                 then
-                  let i4 ← Slice.index_usize message 4#usize
-                  let i5 ← Slice.index_usize message 5#usize
-                  let i6 ←
+                  let i3 ← Slice.index_usize message 4#usize
+                  let i4 ← Slice.index_usize message 5#usize
+                  let i5 ←
                     lift (core.num.U16.from_be_bytes
-                      (Array.make 2#usize [ i4, i5 ]))
-                  let i7 ← Slice.index_usize message 6#usize
-                  let i8 ← Slice.index_usize message 7#usize
-                  let i9 ←
+                      (Array.make 2#usize [ i3, i4 ]))
+                  let i6 ← Slice.index_usize message 6#usize
+                  let i7 ← Slice.index_usize message 7#usize
+                  let i8 ←
                     lift (core.num.U16.from_be_bytes
-                      (Array.make 2#usize [ i7, i8 ]))
+                      (Array.make 2#usize [ i6, i7 ]))
                   v4.echo memoryMemoryInst ip.host h1
-                    { identifier := i6, sequence := i9 } s
+                    { identifier := i5, sequence := i8 } s
                 else
                   if kind = 5#u8
                   then

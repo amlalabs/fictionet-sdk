@@ -116,7 +116,7 @@ theorem v6_icmp_clearV4
         exact unchanged body
       · simp only [small, ↓reduceIte] at body ⊢
         exact quoted body
-    | V6EchoRequest request =>
+    | V6EchoRequest _ request =>
       dsimp only at run ⊢
       obtain ⟨group, multicast, body⟩ := Library.bind_ok_inv run
       refine icmpReplayBind multicast ?_

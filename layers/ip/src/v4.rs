@@ -572,12 +572,12 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
 }
 
 /// An ICMP message to this host, checked (RFC 792: its checksum; RFC
-/// 1122 section 3.2.2): an Echo to one of this host's addresses answered,
-/// a valid Redirect applied to the route cache (RFC 1122 section 3.2.2.2),
-/// an error handed to the transport whose datagram it quotes (RFC 1122
-/// section 3.2.2: "the IP protocol number MUST be extracted from the
-/// original header and used to select the appropriate transport protocol
-/// entity"), anything else dropped.
+/// 1122 section 3.2.2): an Echo Request of any code to one of this host's
+/// addresses answered, a valid Redirect applied to the route cache (RFC
+/// 1122 section 3.2.2.2), an error handed to the transport whose datagram
+/// it quotes (RFC 1122 section 3.2.2: "the IP protocol number MUST be
+/// extracted from the original header and used to select the appropriate
+/// transport protocol entity"), anything else dropped.
 // Off the datagram path: kept out of line so `deliver` stays small enough
 // to inline wherever it is called.
 #[cold]
@@ -602,9 +602,8 @@ fn icmp<'a, M: Memory>(
         return Arrival::Done;
     }
     let kind = message[0];
-    let code = message[1];
     if kind == 8 {
-        if (code == 0) & matches!(arrived.cast, Cast4::Ours) {
+        if matches!(arrived.cast, Cast4::Ours) {
             if host.icmp.len >= host.icmp.count {
                 host.settle_owed(now);
                 if host.icmp.len >= host.icmp.count {
@@ -976,7 +975,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
             let message = &unit[h.header_len..h.total_len];
             if (message.len() >= 8) & (internet(message) == 0) {
                 let kind = message[0];
-                if (kind == 8) & (message[1] == 0) & matches!(cast, Cast4::Ours) {
+                if (kind == 8) & matches!(cast, Cast4::Ours) {
                     let request = Echo {
                         identifier: u16::from_be_bytes([message[4], message[5]]),
                         sequence: u16::from_be_bytes([message[6], message[7]]),

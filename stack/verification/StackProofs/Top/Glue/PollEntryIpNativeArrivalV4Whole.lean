@@ -34,14 +34,14 @@ theorem ipNativeEvolvedAt_arrive_v4_whole_of_lt_576
     · by_cases redirect : byteAt message 0 = 5
       · exact ipNativeEvolvedAt_arrive_v4_redirect_of_lt_576 now p link atSt low ready addressed whole icmp
           checked.1 checked.2 redirect
-      · by_cases echo : byteAt message 0 = 8 ∧ byteAt message 1 = 0 ∧
+      · by_cases echo : byteAt message 0 = 8 ∧
             (∃ e ∈ e4, e.address.val = v4Dst (wire p.val)) ∧ link ≠ .Broadcast
         · have mtu : c.mtu.val < 1280 := by
             have same : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
             rw [same]
             omega
           exact ipNativeEvolvedAt_arrive_v4_echo_of_lt_576 (plain4 := ready.plain4) now p link atSt low ready.noStale4 addressed
-            echo.2.2.1 echo.2.2.2 whole icmp checked.1 checked.2 echo.1 echo.2.1
+            echo.2.1 echo.2.2 whole icmp checked.1 checked.2 echo.1
             (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := ready.plain4) atSt.inv mtu now)
         · exact ipNativeEvolvedAt_arrive_v4_icmp_without_echo_or_redirect_of_lt_576 (plain4 := ready.plain4)
             now p link atSt low addressed whole icmp (fun _ _ => ⟨redirect, echo⟩)

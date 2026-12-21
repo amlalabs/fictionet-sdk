@@ -2239,9 +2239,10 @@ inductive Icmp4Error where
   /-- Octets after a fixed-length message (Timestamp, Information). May-reject:
   the format has no field for them. -/
   | trailingOctets
-  /-- A code other than 0 in Echo, Echo Reply, Timestamp, Timestamp Reply,
+  /-- A code other than 0 in Echo Reply, Timestamp, Timestamp Reply,
   Information Request or Reply, Source Quench ("Code 0"; the identifier and
-  sequence fields are defined "If code = 0"). May-reject. -/
+  sequence fields are defined "If code = 0"). May-reject. An Echo Request is
+  answered whatever its code, as Linux `icmp_echo` answers it. -/
   | undefinedCode
   /-- An error quote lacks the invoking header (RFC 792 error formats and RFC
   1122 3.2.2). May-reject: a tolerant decoder may retain the opaque quote for
@@ -2271,8 +2272,10 @@ RFC 792 Message Formats:
   individual format descriptions, the values of the internet header
   fields are as follows:
 -/
+/-- The types whose other codes a receiver refuses. Echo Request (8) is not
+one: a host answers an Echo Request of any code, as Linux `icmp_echo` does. -/
 def icmp4CodeZeroTypes (type : Nat) : Bool :=
-  type = 0 ∨ type = 8 ∨ type = 13 ∨ type = 14 ∨ type = 15 ∨ type = 16 ∨ type = 4
+  type = 0 ∨ type = 13 ∨ type = 14 ∨ type = 15 ∨ type = 16 ∨ type = 4
 
 /- RFC text (verbatim):
 RFC 792 Introduction:
@@ -2392,7 +2395,8 @@ RFC 792 Destination Unreachable Message:
 -/
 /-- `m` is exactly what a sender must emit for message `x`: its meaning is `x`,
 unused octets are zero, the checksum is computed over the message with the field
-zeroed, the code is 0 where the format says so, fixed-length types carry nothing
+zeroed, the code is 0 where the format says so (an Echo Request is sent with
+code 0, though a receiver answers any code), fixed-length types carry nothing
 after their fields, and only defined codes are originated (RFC 792 message
 formats, RFC 1122 3.2.2.1 and 3.2.2.5, RFC 1812 5.2.7.1). Source Quench
 origination is prohibited by RFC 6633 section 3. Unknown received codes remain
@@ -2409,7 +2413,7 @@ def Icmp4Encodes (x : Icmp4Message) (m : Bytes) : Prop :=
      q.length ≥ 20 ∧ v4Version q = 4 ∧ v4Ihl q ≥ 5 ∧ q.length ≥ v4HeaderLen q
    | _ => True) ∧
   (match x with
-   | .unknown .. | .sourceQuench .. => False
+   | .unknown .. | .sourceQuench .. => False | .echo c _ _ _ => c.toNat = 0
    | .destinationUnreachable c _ _ => c.toNat ≤ 15
    | .redirect c _ _ => c.toNat ≤ 3
    | .timeExceeded c _ => c.toNat ≤ 1
@@ -5383,8 +5387,8 @@ inductive Icmp6Error where
   | truncated
   /-- Checksum over the pseudo-header and message does not verify (RFC 4443 2.3). -/
   | badChecksum
-  /-- Echo Request / Reply with a code other than 0 (4.1, 4.2: "Code 0").
-  May-reject. -/
+  /-- Echo Reply with a code other than 0 (4.2: "Code 0"). May-reject. An Echo
+  Request is answered whatever its code, as Linux answers it. -/
   | undefinedCode
   deriving DecidableEq, Repr
 
@@ -5432,7 +5436,7 @@ RFC 4443 2.3:
 def Icmp6HasError (src dst : BitVec 128) (m : Bytes) : Icmp6Error → Prop
   | .truncated => m.length < (if icmp6IsKnown (icmpType m) then 8 else 4)
   | .badChecksum => m.length ≥ 4 ∧ ¬ Icmp6ChecksumVerifies src dst m
-  | .undefinedCode => m.length ≥ 2 ∧ (icmpType m = 128 ∨ icmpType m = 129) ∧ icmpCode m ≠ 0
+  | .undefinedCode => m.length ≥ 2 ∧ icmpType m = 129 ∧ icmpCode m ≠ 0
 
 /- RFC text (verbatim):
 RFC 4443 2.1:
@@ -5495,7 +5499,7 @@ def Icmp6Encodes (src dst : BitVec 128) (x : Icmp6Message) (m : Bytes) : Prop :=
   (pseudoHeader6 src dst m.length nhIcmpv6 ++ m) =
     withChecksum (pseudoHeader6 src dst m.length nhIcmpv6 ++ m) 42 ∧
   ((icmpType m = 1 ∨ icmpType m = 3) → be32 m 4 = 0) ∧
-  (icmpType m = 2 → icmpCode m = 0) ∧
+  ((icmpType m = 2 ∨ icmpType m = 128) → icmpCode m = 0) ∧
   (icmpType m = 1 → icmpCode m ≤ 6) ∧
   (icmpType m = 3 → icmpCode m ≤ 1) ∧
   (icmpType m = 4 → icmpCode m ≤ 3)

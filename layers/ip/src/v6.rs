@@ -343,7 +343,7 @@ fn icmp<'a, M: Memory>(
     let Some(message) = message_of(&h, at, d) else {
         return Arrival::Done;
     };
-    if let icmp::Message::V6EchoRequest(request) = message {
+    if let icmp::Message::V6EchoRequest { echo: request, .. } = message {
         if !multicast(h.destination) {
             echo(host, &h, at, request, d);
         }
@@ -662,7 +662,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
 /// answers one, anything else dropped (a Packet Too Big no transport took
 /// changes no path).
 fn echo_whole<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, d: &[u8]) {
-    if let Some(icmp::Message::V6EchoRequest(request)) = message_of(h, at, d)
+    if let Some(icmp::Message::V6EchoRequest { echo: request, .. }) = message_of(h, at, d)
         && !multicast(h.destination)
     {
         echo(host, h, at, request, d);

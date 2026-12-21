@@ -66,7 +66,7 @@ def icmp.valid_v4_data
   | icmp.Message.V4DestinationUnreachable _ _ => icmp.valid_v4_quote data
   | icmp.Message.V4SourceQuench => ok true
   | icmp.Message.V4Redirect _ _ => icmp.valid_v4_quote data
-  | icmp.Message.V4EchoRequest _ => ok true
+  | icmp.Message.V4EchoRequest _ _ => ok true
   | icmp.Message.V4TimeExceeded _ => icmp.valid_v4_quote data
   | icmp.Message.V4ParameterProblem code pointer =>
     let b ← icmp.valid_v4_quote data
@@ -86,7 +86,7 @@ def icmp.valid_v4_data
   | icmp.Message.V6PacketTooBig _ => ok true
   | icmp.Message.V6TimeExceeded _ => ok true
   | icmp.Message.V6ParameterProblem _ _ => ok true
-  | icmp.Message.V6EchoRequest _ => ok true
+  | icmp.Message.V6EchoRequest _ _ => ok true
   | icmp.Message.V6EchoReply _ => ok true
   | icmp.Message.V4Unknown _ _ => ok true
   | icmp.Message.V6Unknown _ _ => ok true

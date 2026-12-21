@@ -35,7 +35,7 @@ private theorem v6_icmp_dispatch
            if i < v6.MTU_MIN then ok (.Done, host)
            else do let o1 ← v6.quoted h at_ fragments p
                    match o1 with | none => ok (.Done, host) | some e => ok (.Up e, host)
-      | some (.V6EchoRequest req) =>
+      | some (.V6EchoRequest _ req) =>
         do let b ← v6.multicast h.destination
            if b then ok (.Done, host)
            else do let host1 ← v6.echo mem host h at_ req p; ok (.Done, host1)
@@ -59,7 +59,7 @@ private theorem v6_icmp_dispatch
       simp only [v6.error_kind, bind_ok, ↓reduceIte]; rfl
     | V6PacketTooBig mtu =>
       simp only [v6.error_kind, bind_ok, ↓reduceIte]; rfl
-    | V6EchoRequest _ => rfl
+    | V6EchoRequest _ _ => rfl
     | V6EchoReply _ => simp only [v6.error_kind, bind_ok, Bool.false_eq_true, ↓reduceIte]
     | V6Unknown k c =>
       unfold v6.error_kind; dsimp only
@@ -508,7 +508,7 @@ theorem v6_icmp_spec
             inv := hinv
             core := hostSameCore_refl s.host
             limit := rfl }⟩
-    | V6EchoRequest req =>
+    | V6EchoRequest _ req =>
       dsimp only at hmean hdisp
       obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
       have hdst_mc_iff : multicast6 (natBytes 16 h.destination.val) = v6IsMulticast dst6.toNat := by

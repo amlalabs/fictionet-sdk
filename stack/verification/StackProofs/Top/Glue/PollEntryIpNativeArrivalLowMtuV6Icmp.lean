@@ -106,7 +106,7 @@ private theorem v6_icmp_dispatch_low
            if i < v6.MTU_MIN then ok (.Done, host)
            else do let o1 ← v6.quoted h at_ fragments p
                    match o1 with | none => ok (.Done, host) | some e => ok (.Up e, host)
-      | some (.V6EchoRequest req) =>
+      | some (.V6EchoRequest _ req) =>
         do let b ← v6.multicast h.destination
            if b then ok (.Done, host)
            else do let host1 ← v6.echo mem host h at_ req p; ok (.Done, host1)
@@ -127,7 +127,7 @@ private theorem v6_icmp_dispatch_low
     cases msg with
     | V6DestinationUnreachable _ | V6TimeExceeded _ | V6ParameterProblem _ _ | V6PacketTooBig _ =>
       simp only [v6.error_kind, bind_ok, ↓reduceIte]; rfl
-    | V6EchoRequest _ => rfl
+    | V6EchoRequest _ _ => rfl
     | V6EchoReply _ => simp only [v6.error_kind, bind_ok, Bool.false_eq_true, ↓reduceIte]
     | V6Unknown k _ =>
       unfold v6.error_kind; dsimp only
@@ -440,7 +440,7 @@ theorem v6_icmp_native_of_lt_1280 {times : IpTimes}
           step := StepIcmp6Facts.step (position := at_.val) (paths := q.paths) (sent6Frag' := q.sent6Frag)
             { upward := rfl, accepted := hacc, answer := hans, state_eq := by cases q; simp }
           arrival_out := rfl }⟩
-    | V6EchoRequest _ =>
+    | V6EchoRequest _ _ =>
       dsimp only at hmean hdisp
       obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
       have hmd : multicast6 (natBytes 16 h.destination.val) = true := by

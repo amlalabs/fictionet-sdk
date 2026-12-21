@@ -145,15 +145,11 @@ def echoRequestType : icmp.Family → U8
   | .V4 => 8#u8
   | .V6 => 128#u8
 
-/-- The translated code check accepts a request exactly when its code is
-zero, as used by the wire specification for conforming echo requests. -/
+/-- The translated code check accepts an echo request of every code: RFC 792
+and RFC 4443 4.1 give it code 0 and say nothing of another, and Linux answers
+one of any code. -/
 theorem echo_request_code (family : icmp.Family) (code : U8) :
-    icmp.check_received_code family (echoRequestType family) code =
-      .ok (if code.val = 0 then .Ok () else .Err .Code) := by
-  have zero : code = (0#u8 : U8) ↔ code.val = 0 :=
-    ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [h]; rfl)⟩
-  cases family <;>
-    change (if code = (0#u8 : U8) then ok (core.result.Result.Ok ()) else ok (core.result.Result.Err icmp.Error.Code)) = _ <;>
-    simp only [zero] <;> split <;> rfl
+    icmp.check_received_code family (echoRequestType family) code = .ok (.Ok ()) := by
+  cases family <;> rfl
 
 end IpCodecWire

@@ -68,10 +68,10 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576_empty_routes
     (localDest : ∃ e ∈ e4, e.address.val = v4Dst (wire p.val)) (unicast : link ≠ .Broadcast)
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
-    (echo : byteAt (payload4 (wire p.val)) 0 = 8) (code : byteAt (payload4 (wire p.val)) 1 = 0) :
+    (echo : byteAt (payload4 (wire p.val)) 0 = 8) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) :=
   ipNativeEvolvedAt_arrive_v4_echo_of_lt_576 (plain4 := (.inr rfl)) now p link atSt low (Or.inl rfl) addressed localDest unicast
-    whole icmp valid length echo code
+    whole icmp valid length echo
     (ipNativeEvolvedAt_owes_of_fits (plain4 := (.inr rfl)) now atSt (IpNativeStaticRoutes4Clean.of_empty e4 s st.q.paths) monotone)
 
 #print axioms ipNativeEvolvedAt_owes_of_fits

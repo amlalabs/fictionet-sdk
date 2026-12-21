@@ -68,7 +68,7 @@ private theorem v6_echo_whole_keeps_route6
   | none => cases Library.ok_inj he; rfl
   | some m =>
     cases m with
-    | V6EchoRequest _ =>
+    | V6EchoRequest _ _ =>
       obtain ⟨b, -, he⟩ := Library.bind_ok_inv he
       cases b with
       | true => cases Library.ok_inj he; rfl
@@ -150,7 +150,7 @@ private theorem v4_reassembled_keeps_route6
           | false =>
             iterate 2 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
             rcases if_eq_ok_cases hh1 with hh1 | hh1
-            · iterate 3 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
+            · iterate 2 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
               rcases if_eq_ok_cases hh1 with hh1 | hh1
               · iterate 6 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
                 exact v4_echo_keeps_route6 hh1
@@ -228,7 +228,7 @@ private theorem v4_icmp_route6Kept
       · obtain ⟨h2, hs, hi⟩ := Library.bind_ok_inv hi
         cases (Library.ok_pair_inj hi).2; exact host_set_now_route6Kept hs hh1
       · cases (Library.ok_pair_inj hi).2; exact hh1
-    · iterate 2 obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
+    · obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
       split at hi
       · obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
         split at hi
@@ -309,7 +309,7 @@ private theorem v6_icmp_keeps_route6
       | none => cases (Library.ok_pair_inj hi).2; rfl
       | some msg =>
         cases msg with
-        | V6EchoRequest _ =>
+        | V6EchoRequest _ _ =>
           obtain ⟨b, -, hi⟩ := Library.bind_ok_inv hi
           cases b with
           | true => cases (Library.ok_pair_inj hi).2; rfl

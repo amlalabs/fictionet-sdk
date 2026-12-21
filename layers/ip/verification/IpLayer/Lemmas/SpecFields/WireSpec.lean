@@ -27,6 +27,7 @@ structure Icmp4EncodesFields (x : Icmp4Message) (m : Bytes) : Prop where
                 | _ => True)
   code_known : (match (generalizing := false) x with
                   | .unknown .. | .sourceQuench .. => False
+                  | .echo c _ _ _ => c.toNat = 0
                   | .destinationUnreachable c _ _ => c.toNat ≤ 15
                   | .redirect c _ _ => c.toNat ≤ 3
                   | .timeExceeded c _ => c.toNat ≤ 1
@@ -54,7 +55,7 @@ structure Icmp6EncodesFields (src dst : BitVec 128) (x : Icmp6Message) (m : Byte
   checksummed : (pseudoHeader6 src dst m.length nhIcmpv6 ++ m) =
                     withChecksum (pseudoHeader6 src dst m.length nhIcmpv6 ++ m) 42
   unused_zero : ((icmpType m = 1 ∨ icmpType m = 3) → be32 m 4 = 0)
-  too_big_code_zero : (icmpType m = 2 → icmpCode m = 0)
+  code_zero : ((icmpType m = 2 ∨ icmpType m = 128) → icmpCode m = 0)
   unreachable_code_le : (icmpType m = 1 → icmpCode m ≤ 6)
   time_exceeded_code_le : (icmpType m = 3 → icmpCode m ≤ 1)
   param_problem_code_le : (icmpType m = 4 → icmpCode m ≤ 3)
@@ -63,18 +64,18 @@ structure Icmp6EncodesFields (src dst : BitVec 128) (x : Icmp6Message) (m : Byte
 theorem Icmp6Encodes.fields {src dst : BitVec 128} {x : Icmp6Message} {m : Bytes}
     (hview : Icmp6Encodes src dst x m) :
     Icmp6EncodesFields src dst x m := by
-  obtain ⟨x_no_error, x_meaning, x_checksummed, x_unused_zero, x_too_big_code_zero,
+  obtain ⟨x_no_error, x_meaning, x_checksummed, x_unused_zero, x_code_zero,
       x_unreachable_code_le, x_time_exceeded_code_le, x_param_problem_code_le⟩ := hview
-  exact ⟨x_no_error, x_meaning, x_checksummed, x_unused_zero, x_too_big_code_zero,
+  exact ⟨x_no_error, x_meaning, x_checksummed, x_unused_zero, x_code_zero,
       x_unreachable_code_le, x_time_exceeded_code_le, x_param_problem_code_le⟩
 
 /-- `Icmp6Encodes`, from its named facts. -/
 theorem Icmp6EncodesFields.spec {src dst : BitVec 128} {x : Icmp6Message} {m : Bytes}
     (hview : Icmp6EncodesFields src dst x m) :
     Icmp6Encodes src dst x m := by
-  obtain ⟨x_no_error, x_meaning, x_checksummed, x_unused_zero, x_too_big_code_zero,
+  obtain ⟨x_no_error, x_meaning, x_checksummed, x_unused_zero, x_code_zero,
       x_unreachable_code_le, x_time_exceeded_code_le, x_param_problem_code_le⟩ := hview
-  exact ⟨x_no_error, x_meaning, x_checksummed, x_unused_zero, x_too_big_code_zero,
+  exact ⟨x_no_error, x_meaning, x_checksummed, x_unused_zero, x_code_zero,
       x_unreachable_code_le, x_time_exceeded_code_le, x_param_problem_code_le⟩
 
 /-- The facts of `Ipv4Encodes` (RFC 791 3.1), by name. -/

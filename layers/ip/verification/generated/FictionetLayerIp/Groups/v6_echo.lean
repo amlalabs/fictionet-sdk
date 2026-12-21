@@ -95,7 +95,7 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V4SourceQuench => ok host
     | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => ok host
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => ok host
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => ok host
     | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => ok host
     | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => ok host
@@ -106,7 +106,7 @@ def v6.echo_whole
     | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => ok host
     | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => ok host
     | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => ok host
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>
+    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ request =>
       let b ← v6.multicast h.destination
       if b
       then ok host

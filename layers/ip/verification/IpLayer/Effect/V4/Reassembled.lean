@@ -70,9 +70,8 @@ theorem reassembled_eq
                 let i5 ← fictionet_codec.checksum.internet message
                 if (i4 >= 8#usize) && (i5 = 0#u16) then do
                   let kind ← Slice.index_usize message 0#usize
-                  let i6 ← Slice.index_usize message 1#usize
                   let b3 ← castOurs cast
-                  if ((kind = 8#u8) && (i6 = 0#u8)) && b3 then do
+                  if (kind = 8#u8) && b3 then do
                     let i7 ← Slice.index_usize message 4#usize
                     let i8 ← Slice.index_usize message 5#usize
                     let i9 ← lift (core.num.U16.from_be_bytes (Array.make 2#usize [i7, i8]))

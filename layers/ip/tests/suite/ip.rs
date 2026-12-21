@@ -421,6 +421,44 @@ fn an_echo_is_answered_with_its_data() {
     );
 }
 
+/// An Echo Request of any code is answered, as Linux answers it: RFC 792
+/// gives the request code 0 and says nothing of another. The Echo Reply has
+/// code 0, the one RFC 792 gives it.
+#[test]
+fn an_echo_request_of_any_code_is_answered() {
+    for code in 0..=255u8 {
+        let mut l = ip();
+        let mut echo = vec![8, code, 0, 0, 0x12, 0x34, 0, 1, b'h', b'i'];
+        let sum = internet(&echo);
+        echo[2..4].copy_from_slice(&sum.to_be_bytes());
+        let _ = arrive4(&mut l, &v4(1, YOU, ME, &echo));
+        let h = l.prepare(0).expect("a reply is owed");
+        let mut out = vec![0u8; h.len];
+        l.emit(0, &mut out);
+        assert_eq!(out[20..22], [0, 0], "an Echo Reply of code 0 to {code}");
+        assert_eq!(out[24..], echo[4..]);
+    }
+}
+
+/// An Echo Request to a broadcast or multicast address is discarded (RFC
+/// 1122 section 3.2.2.6 lets it be), whatever its code.
+#[test]
+fn an_echo_request_of_any_code_to_many_hosts_is_discarded() {
+    for to in [u32::MAX, 0x0a00_00ff, 0xe000_0001] {
+        for code in 0..=255u8 {
+            let mut l = ip();
+            let mut echo = vec![8, code, 0, 0, 0x12, 0x34, 0, 1, b'h', b'i'];
+            let sum = internet(&echo);
+            echo[2..4].copy_from_slice(&sum.to_be_bytes());
+            assert!(matches!(
+                arrive4(&mut l, &v4(1, YOU, to, &echo)),
+                Arrival::Done
+            ));
+            assert!(l.prepare(0).is_none(), "code {code} to {to:x}");
+        }
+    }
+}
+
 /// RFC 1122 section 3.2.2.6: "Every host MUST implement an ICMP Echo server
 /// function": requests that come together are each answered, while there is
 /// a place for the reply.

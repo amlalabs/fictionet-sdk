@@ -594,7 +594,7 @@ theorem icmp4_meaning_code0 {m : FictionetSpec.Ip.Bytes} {t : Nat}
 theorem icmp6_meaning_code0 {s d : BitVec 128} {m : FictionetSpec.Ip.Bytes} {t : Nat}
     (hnoerr : ∀ e, ¬ Icmp6HasError s d m e)
     (hlen : ¬ m.length < (if icmp6IsKnown t then 8 else 4)) (ht : icmpType m = t)
-    (htz : t = 128 ∨ t = 129) : icmpCode m = 0 := by
+    (htz : t = 129) : icmpCode m = 0 := by
   by_contra hne
   have h4 : 4 ≤ (if icmp6IsKnown t then 8 else 4) := by split_ifs <;> omega
   exact hnoerr .undefinedCode ⟨by omega, by rw [ht]; exact htz, hne⟩

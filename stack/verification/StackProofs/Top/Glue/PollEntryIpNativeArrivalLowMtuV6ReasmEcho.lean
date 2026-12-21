@@ -161,7 +161,7 @@ theorem v6_echo_whole_native_of_lt_1280 {times : IpTimes}
   obtain ⟨om, hom_ok, hom_spec⟩ := v6_message_of_spec h at_ d h40 hle hend_le hsrc hdst hlim
   have hdisp : v6.echo_whole mem s.host h at_ d =
       match om with
-      | some (.V6EchoRequest req) =>
+      | some (.V6EchoRequest _ req) =>
         do let b ← v6.multicast h.destination
            if b then ok s.host else v6.echo mem s.host h at_ req d
       | _ => ok s.host := by
@@ -281,7 +281,7 @@ theorem v6_echo_whole_native_of_lt_1280 {times : IpTimes}
           unfold Icmp6AllowedAction Icmp6MessageAction
           simp [hmean, ipChoices, RfcFormIpReading.ipHostChoices], rfl, rfl, rfl⟩,
           fun ⟨er, her⟩ => absurd her (hno_err er)⟩, trivial⟩
-    | V6EchoRequest _ =>
+    | V6EchoRequest _ _ =>
       dsimp only at hmean hdisp
       obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
       have hmd : multicast6 (natBytes 16 h.destination.val) = true := by

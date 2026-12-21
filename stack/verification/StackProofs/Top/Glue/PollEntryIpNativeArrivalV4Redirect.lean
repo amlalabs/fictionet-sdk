@@ -76,7 +76,6 @@ theorem native_v4_deliver_redirect
   have sumZero : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr hcv)
   have notShort : ¬ (Slice.len msg < 8#usize) := by change ¬ msg.length < 8; omega
   obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-  obtain ⟨code, hcode_op, hcode_eq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
   have hbt0 : byteAt (payload4 (wire p.val)) 0 = kind.val := by
     rw [← hmsg_w, hkind_eq]; unfold byteAt wire
     simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
@@ -96,7 +95,7 @@ theorem native_v4_deliver_redirect
       else redirectK s.host) := by
     unfold v4.deliver v4.icmp
     simp only [hicmp_n, icmp, ↓reduceIte, taken, bind_ok, hmsg_op, hcsum_op, sumZero, notShort,
-      decide_false, bne_self_eq_false, Bool.or_self, Bool.false_eq_true, hkind_op, hcode_op, kindEq]
+      decide_false, bne_self_eq_false, Bool.or_self, Bool.false_eq_true, hkind_op, kindEq]
     rfl
   obtain ⟨host, state, pre, settled⟩ := native_settle_owed_for_arrival hinv now normalized aged
   have settledRun : Host.settle_owed mem s.host now = ok host := settled.run

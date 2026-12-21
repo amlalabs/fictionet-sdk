@@ -78,8 +78,8 @@ theorem native_v4_echo
     (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
     (d_m : Ipv4Datagram) (hdm : ipv4Meaning w = some d_m) (hdm_pay : d_m.payload = payload4 w)
     (h8 : 8 ≤ (payload4 w).length) (hcv : ChecksumVerifies (payload4 w))
-    (ht8 : byteAt (payload4 w) 0 = 8) (hc0 : byteAt (payload4 w) 1 = 0)
-    (hmean_echo : icmp4Meaning (payload4 w) = some (.echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)))
+    (ht8 : byteAt (payload4 w) 0 = 8) {code : BitVec 8}
+    (hmean_echo : icmp4Meaning (payload4 w) = some (.echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)))
     (t : Nat) :
     ∃ h', NativeV4EchoPost c e4 e6 r4 r6 g4 g6 s q w link t (v4.echo (StackEffect.Tx.ipMem R MB) s.host h req p) h' := by
   let mem := StackEffect.Tx.ipMem R MB
@@ -98,7 +98,7 @@ theorem native_v4_echo
     | truncated => unfold Icmp4HasError icmpType at he; rw [ht8, show icmp4MinLength 8 = 8 by decide] at he; omega
     | badChecksum => exact he.2 hcv
     | trailingOctets => unfold Icmp4HasError icmp4FixedLength icmpType at he; rw [ht8] at he; simp at he
-    | undefinedCode => unfold Icmp4HasError icmpType icmpCode icmp4CodeZeroTypes at he; rw [ht8, hc0] at he; simp at he
+    | undefinedCode => unfold Icmp4HasError icmpType icmpCode icmp4CodeZeroTypes at he; rw [ht8] at he; simp at he
     | shortQuote => unfold Icmp4HasError icmpType at he; rw [ht8] at he; simp at he
   have hdst_nb : destination4 w = natBytes 4 h.destination.val := by
     have h4 : (destination4 w).length = 4 := by simp [destination4, slice]; have := hw.fields.len_ge_20; omega
@@ -136,7 +136,7 @@ theorem native_v4_echo
     rw [hcfg0]
     exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
       Answer4ResponseFields.spec (now := t) {
-        x := .echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
+        x := .echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
         dest_spec := spec_c, meaning := by rw [hdm_pay]; exact hmean_echo
         spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none
         received_clock := 0, transmitted_clock := 0
@@ -285,7 +285,7 @@ theorem native_v4_echo
         req_src_not_this_network := hnsrc0
         dst_not_this_network := maySend.dst_not_this_network, dst_not_loopback := maySend.dst_not_loopback
         dst_not_limited_broadcast := maySend.dst_not_limited_broadcast, dst_not_multicast := maySend.dst_not_multicast
-        c := 0, id := req.identifier.bv, sq := req.sequence.bv
+        c := code, id := req.identifier.bv, sq := req.sequence.bv
         data := (payload4 w).drop 8, data' := wire data1.val, request := by rw [hdm_pay]; exact hmean_echo
         src_specific := by rw [source, hspec_bv], protocol_icmp := protocol
         payload_encodes := payload, data_fits := ?_, return_route := hrrr_src out dest }
@@ -365,7 +365,7 @@ theorem native_v4_echo
             (fun gw hgw => ⟨h.source.bv, by simpa [hgw] using hlpm⟩), ?_, by simpa using inv'⟩ }⟩
         exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
           Answer4ResponseFields.spec (now := t) {
-            x := .echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
+            x := .echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
             dest_spec := spec_c, meaning := by rw [hdm_pay]; exact hmean_echo
             spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none
             received_clock := 0, transmitted_clock := 0
@@ -387,7 +387,7 @@ theorem native_v4_echo
       rw [hcfg0]
       exact ⟨fun _ => ⟨d_m, hdm, fun _ =>
         Answer4ResponseFields.spec (now := t) {
-          x := .echo 0 req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
+          x := .echo code req.identifier.bv req.sequence.bv ((payload4 w).drop 8)
           dest_spec := spec_c, meaning := by rw [hdm_pay]; exact hmean_echo
           spec_dest := hspec_c, frag_reply := false, received_at := none, transmitted_at := none
           received_clock := 0, transmitted_clock := 0

@@ -27,7 +27,7 @@ theorem icmp6Meaning_some_of_msg (m : Bytes) (msg : fictionet_proto_ip.icmp.Mess
       | .V6PacketTooBig mtu => some (.packetTooBig (BitVec.ofNat 32 mtu.val) (m.drop 8))
       | .V6TimeExceeded c => some (.timeExceeded (BitVec.ofNat 8 c.val) (m.drop 8))
       | .V6ParameterProblem c p => some (.parameterProblem (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 p.val) (m.drop 8))
-      | .V6EchoRequest e => some (.echoRequest 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (m.drop 8))
+      | .V6EchoRequest c e => some (.echoRequest (BitVec.ofNat 8 c.val) (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (m.drop 8))
       | .V6EchoReply e => some (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (m.drop 8))
       | .V6Unknown k c => some (if k.val < 128 then .otherError (BitVec.ofNat 8 k.val) (BitVec.ofNat 8 c.val) (m.drop 4)
           else .otherInformational (BitVec.ofNat 8 k.val) (BitVec.ofNat 8 c.val) (m.drop 4))
@@ -53,30 +53,18 @@ theorem icmp6Meaning_some_of_msg (m : Bytes) (msg : fictionet_proto_ip.icmp.Mess
     by_cases htr : m.length < (if icmp6IsKnown (icmpType m) then 8 else 4)
     · rw [v6_if_t htr] at hnone; exact hnone rfl
     rw [v6_if_f htr] at h
-    rcases ht with h128 | h129
-    · simp only [h128, show ¬ (128 : Nat) = 1 by decide, show ¬ (128 : Nat) = 2 by decide,
-        show ¬ (128 : Nat) = 3 by decide, show ¬ (128 : Nat) = 4 by decide, ↓reduceIte] at h
-      cases msg with
-      | V6EchoRequest e =>
-        simp only [Option.some.injEq, Icmp6Message.echoRequest.injEq] at h
-        have h0 := congrArg BitVec.toNat h.1
-        simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt_c] at h0
-        exact hc h0
-      | V6Unknown k c =>
-        by_cases hk : k.val < 128 <;> simp [hk] at h
-      | _ => cases h
-    · simp only [h129, show ¬ (129 : Nat) = 1 by decide, show ¬ (129 : Nat) = 2 by decide,
-        show ¬ (129 : Nat) = 3 by decide, show ¬ (129 : Nat) = 4 by decide,
-        show ¬ (129 : Nat) = 128 by decide, ↓reduceIte] at h
-      cases msg with
-      | V6EchoReply e =>
-        simp only [Option.some.injEq, Icmp6Message.echoReply.injEq] at h
-        have h0 := congrArg BitVec.toNat h.1
-        simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt_c] at h0
-        exact hc h0
-      | V6Unknown k c =>
-        by_cases hk : k.val < 128 <;> simp [hk] at h
-      | _ => cases h
+    simp only [ht, show ¬ (129 : Nat) = 1 by decide, show ¬ (129 : Nat) = 2 by decide,
+      show ¬ (129 : Nat) = 3 by decide, show ¬ (129 : Nat) = 4 by decide,
+      show ¬ (129 : Nat) = 128 by decide, ↓reduceIte] at h
+    cases msg with
+    | V6EchoReply e =>
+      simp only [Option.some.injEq, Icmp6Message.echoReply.injEq] at h
+      have h0 := congrArg BitVec.toNat h.1
+      simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt_c] at h0
+      exact hc h0
+    | V6Unknown k c =>
+      by_cases hk : k.val < 128 <;> simp [hk] at h
+    | _ => cases h
 
 /-! ## `v6.quoted` (unconditional, parameterized by `fragments : Bool`) -/
 

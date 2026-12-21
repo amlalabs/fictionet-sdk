@@ -1209,3 +1209,33 @@ fn no_time_exceeded_goes_about_a_message_linux_counts_as_an_error() {
         );
     }
 }
+
+/// A reassembled Echo Request to this host is answered whatever its code, as
+/// a whole one is and as Linux's icmp_echo does: it reads no code. One to a
+/// broadcast or multicast address is discarded.
+#[test]
+fn a_reassembled_echo_of_any_code_is_answered() {
+    for (to, answered) in [(ME, 1), (0x0a00_00ff, 0), (0xe000_0001, 0)] {
+        for code in 0..=255u8 {
+            let mut l = ip();
+            let mut echo = vec![8, code, 0, 0, 0x12, 0x34, 0, 1];
+            echo.extend_from_slice(&counting(16));
+            let sum = internet(&echo);
+            echo[2..4].copy_from_slice(&sum.to_be_bytes());
+            for (offset, more, data) in [(0, true, &echo[..16]), (2, false, &echo[16..])] {
+                let mut p = frag4(1, 12, offset, more, 0, data);
+                p[16..20].copy_from_slice(&to.to_be_bytes());
+                p[10..12].fill(0);
+                let sum = internet(&p[..20]);
+                p[10..12].copy_from_slice(&sum.to_be_bytes());
+                assert!(done(l.arrive(0, v4in(&p))));
+            }
+            let out = drain(&mut l, 0);
+            assert_eq!(out.len(), answered, "code {code} to {to:x}");
+            for reply in out {
+                assert_eq!(reply[20..22], [0, 0], "an Echo Reply of code 0");
+                assert_eq!(reply[24..], echo[4..]);
+            }
+        }
+    }
+}

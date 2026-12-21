@@ -216,7 +216,7 @@ theorem code4_spec (t c : U8) : icmp.check_received_code .V4 t c ⦃ r =>
   split <;> (try split) <;> simp_all [u8_eq_iff, icmp4CodeZeroTypes, lit]
 
 theorem code6_spec (t c : U8) : icmp.check_received_code .V6 t c ⦃ r =>
-    r = (if (t.val = 128 ∨ t.val = 129) ∧ c.val ≠ 0 then .Err .Code else .Ok ()) ⦄ := by
+    r = (if t.val = 129 ∧ c.val ≠ 0 then .Err .Code else .Ok ()) ⦄ := by
   unfold icmp.check_received_code
   simp only
   split <;> (try split) <;> simp_all [u8_eq_iff, lit]
@@ -236,8 +236,9 @@ def meaning4 (M : Bytes) : icmp.Message → Option Icmp4Message
   | .V4SourceQuench => some (.sourceQuench 0 (M.drop 8))
   | .V4Redirect c g =>
     some (.redirect (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 (beNat (wire g.val) 0 4)) (M.drop 8))
-  | .V4EchoRequest e =>
-    some (.echo 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (M.drop 8))
+  | .V4EchoRequest c e =>
+    some (.echo (BitVec.ofNat 8 c.val) (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)
+      (M.drop 8))
   | .V4TimeExceeded c => some (.timeExceeded (BitVec.ofNat 8 c.val) (M.drop 8))
   | .V4ParameterProblem c p =>
     some (.parameterProblem (BitVec.ofNat 8 c.val) (BitVec.ofNat 8 p.val) (M.drop 8))
@@ -332,10 +333,11 @@ theorem read4_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     have k : byteAt (wire b.val) 0 = 8 := by
       have e : b.val[0]! = 8#uscalar := by simpa using heq
       rw [t0, e]; rfl
-    rw [k] at hL hc; simp [hlen4, icmp4CodeZeroTypes] at hL hc
+    rw [k] at hL; simp [hlen4] at hL
     obtain ⟨e, he, vi, vs⟩ := echo_ok b (by omega)
     rw [he]; simp only [bind_ok, WP.spec_ok, meaning4]
-    unfold icmp4Meaning; rw [← vi, ← vs]; simp [icmpType, icmpCode, k, hc, icmp4MinLength, hb]; omega
+    simp only [← c1]
+    unfold icmp4Meaning; rw [← vi, ← vs]; simp [icmpType, icmpCode, k, icmp4MinLength, hb]; omega
   · rename_i heq
     have k : byteAt (wire b.val) 0 = 11 := by
       have e : b.val[0]! = 11#uscalar := by simpa using heq
@@ -410,8 +412,9 @@ def meaning6 (M : Bytes) : icmp.Message → Option Icmp6Message
   | .V6TimeExceeded c => some (.timeExceeded (BitVec.ofNat 8 c.val) (M.drop 8))
   | .V6ParameterProblem c p =>
     some (.parameterProblem (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 p.val) (M.drop 8))
-  | .V6EchoRequest e =>
-    some (.echoRequest 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (M.drop 8))
+  | .V6EchoRequest c e =>
+    some (.echoRequest (BitVec.ofNat 8 c.val) (BitVec.ofNat 16 e.identifier.val)
+      (BitVec.ofNat 16 e.sequence.val) (M.drop 8))
   | .V6EchoReply e =>
     some (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val) (M.drop 8))
   | .V6Unknown k c =>
@@ -421,7 +424,7 @@ def meaning6 (M : Bytes) : icmp.Message → Option Icmp6Message
 
 theorem read6_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     (hL : hlen6 (byteAt (wire b.val) 0) ≤ b.length)
-    (hc : ¬ ((byteAt (wire b.val) 0 = 128 ∨ byteAt (wire b.val) 0 = 129) ∧ byteAt (wire b.val) 1 ≠ 0)) :
+    (hc : ¬ (byteAt (wire b.val) 0 = 129 ∧ byteAt (wire b.val) 1 ≠ 0)) :
     icmp.read_message .V6 b ⦃ msg => icmp6Meaning (wire b.val) = meaning6 (wire b.val) msg ⦄ := by
   have hb : (wire b.val).length = b.length := by simp [Slice.length]
   have hbv : b.val.length = b.length := rfl
@@ -469,10 +472,11 @@ theorem read6_spec (b : Slice U8) (h2 : 2 ≤ b.length)
     have k : byteAt (wire b.val) 0 = 128 := by
       have e : b.val[0]! = 128#uscalar := by simpa using heq
       rw [t0, e]; rfl
-    rw [k] at hL hc; simp [hlen6] at hL hc
+    rw [k] at hL; simp [hlen6] at hL
     obtain ⟨e, he, vi, vs⟩ := echo_ok b (by omega)
     rw [he]; simp only [bind_ok, WP.spec_ok, meaning6]
-    unfold icmp6Meaning; rw [← vi, ← vs]; simp [icmpType, icmpCode, k, hc, icmp6IsKnown, hb]; omega
+    simp only [← c1]
+    unfold icmp6Meaning; rw [← vi, ← vs]; simp [icmpType, icmpCode, k, icmp6IsKnown, hb]; omega
   · rename_i heq
     have k : byteAt (wire b.val) 0 = 129 := by
       have e : b.val[0]! = 129#uscalar := by simpa using heq
@@ -498,7 +502,8 @@ theorem read6_spec (b : Slice U8) (h2 : 2 ≤ b.length)
 /-- RFC 792 and RFC 1122 3.2.2, receiving an ICMP message: `icmp::read`, over
 the octets of the message, gives no header
 only when the message is shorter than its type's format (`.truncated`);
-refuses only a code other than 0 where the format says "Code 0"
+refuses only a code other than 0 where the format says "Code 0", but
+for an Echo Request, which is read with any code as Linux reads it
 (`.undefinedCode`, which a receiver may reject); and otherwise gives the
 checksum field and a message that is the spec's meaning of the octets,
 field by field, with the data after the header. A type the spec decodes as
@@ -521,9 +526,9 @@ theorem icmp4_header_decode (m : Slice U8) :
             | .V4Redirect c g =>
               some (.redirect (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 (beNat (wire g.val) 0 4))
                 ((wire m.val).drop 8))
-            | .V4EchoRequest e =>
-              some (.echo 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)
-                ((wire m.val).drop 8))
+            | .V4EchoRequest c e =>
+              some (.echo (BitVec.ofNat 8 c.val) (BitVec.ofNat 16 e.identifier.val)
+                (BitVec.ofNat 16 e.sequence.val) ((wire m.val).drop 8))
             | .V4TimeExceeded c => some (.timeExceeded (BitVec.ofNat 8 c.val) ((wire m.val).drop 8))
             | .V4ParameterProblem c p =>
               some (.parameterProblem (BitVec.ofNat 8 c.val) (BitVec.ofNat 8 p.val) ((wire m.val).drop 8))
@@ -597,7 +602,8 @@ theorem icmp4_header_decode (m : Slice U8) :
 over the octets of the message,
 gives no header only when the message is shorter than its type's format
 (`.truncated`, for every source and destination); refuses only a code
-other than 0 in an Echo Request or Reply (`.undefinedCode`, which a
+other than 0 in an Echo Reply (an Echo Request is read with any code, as
+Linux reads it) (`.undefinedCode`, which a
 receiver may reject); and otherwise gives the checksum field and a message
 that is the spec's meaning of the octets, field by field, with the data
 after the header. A type the spec decodes as another error message is read
@@ -615,9 +621,9 @@ theorem icmp6_header_decode (m : Slice U8) :
             | .V6TimeExceeded c => some (.timeExceeded (BitVec.ofNat 8 c.val) ((wire m.val).drop 8))
             | .V6ParameterProblem c p =>
               some (.parameterProblem (BitVec.ofNat 8 c.val) (BitVec.ofNat 32 p.val) ((wire m.val).drop 8))
-            | .V6EchoRequest e =>
-              some (.echoRequest 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)
-                ((wire m.val).drop 8))
+            | .V6EchoRequest c e =>
+              some (.echoRequest (BitVec.ofNat 8 c.val) (BitVec.ofNat 16 e.identifier.val)
+                (BitVec.ofNat 16 e.sequence.val) ((wire m.val).drop 8))
             | .V6EchoReply e =>
               some (.echoReply 0 (BitVec.ofNat 16 e.identifier.val) (BitVec.ofNat 16 e.sequence.val)
                 ((wire m.val).drop 8))
@@ -650,7 +656,7 @@ theorem icmp6_header_decode (m : Slice U8) :
   split_ifs with hz
   · rw [WP.spec_ok]
     refine Or.inr ⟨rfl, fun _ _ => ⟨by omega, ?_, ?_⟩⟩
-    · show byteAt (wire m.val) 0 = 128 ∨ byteAt (wire m.val) 0 = 129; rw [t0]; exact hz.1
+    · show byteAt (wire m.val) 0 = 129; rw [t0]; exact hz.1
     · show byteAt (wire m.val) 1 ≠ 0; rw [c1]; exact hz.2
   step with hlen6_spec as ⟨L, hL⟩
   have ml : hlen6 (byteAt (wire m.val) 0) = (if icmp6IsKnown (icmpType (wire m.val)) then 8 else 4) := by

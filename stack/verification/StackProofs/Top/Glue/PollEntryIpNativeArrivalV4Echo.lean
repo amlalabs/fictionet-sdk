@@ -40,7 +40,7 @@ theorem native_v4_deliver_echo
     (hpr : h.protocol.val = v4Protocol (wire p.val)) (icmp : h.protocol = 1#u8)
     (hmean_ex : ∃ d, ipv4Meaning (wire p.val) = some d ∧ d.payload = payload4 (wire p.val))
     (h8 : 8 ≤ (payload4 (wire p.val)).length) (hcv : ChecksumVerifies (payload4 (wire p.val)))
-    (ht8 : byteAt (payload4 (wire p.val)) 0 = 8) (hc0 : byteAt (payload4 (wire p.val)) 1 = 0) :
+    (ht8 : byteAt (payload4 (wire p.val)) 0 = 8) :
     let t := max now.val s.host.now.val
     ∃ host state pre host',
       ((s.host.icmp.count.val ≤ s.host.icmp.len.val ∧
@@ -76,15 +76,10 @@ theorem native_v4_deliver_echo
   have sumZero : csum = 0#u16 := UScalar.eq_of_val_eq (hcsum_cv.mpr hcv)
   have notShort : ¬ (Slice.len msg < 8#usize) := by change ¬ msg.length < 8; omega
   obtain ⟨kind, hkind_op, hkind_eq⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
-  obtain ⟨code, hcode_op, hcode_eq⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
   have hbt0 : byteAt (payload4 (wire p.val)) 0 = kind.val := by
     rw [← hmsg_w, hkind_eq]; unfold byteAt wire
     simp [List.getElem?_eq_getElem (show 0 < msg.val.length by simpa [Slice.length] using (show 0 < msg.length by omega))]
-  have hbt1 : byteAt (payload4 (wire p.val)) 1 = code.val := by
-    rw [← hmsg_w, hcode_eq]; unfold byteAt wire
-    simp [List.getElem?_eq_getElem (show 1 < msg.val.length by simpa [Slice.length] using (show 1 < msg.length by omega))]
   have kindEq : kind = 8#u8 := UScalar.eq_of_val_eq (hbt0.symm.trans ht8)
-  have codeEq : code = 0#u8 := UScalar.eq_of_val_eq (hbt1.symm.trans hc0)
   obtain ⟨i2, hi2, hi2v⟩ := slice_idx_ok msg 4#usize 4 rfl (by omega)
   obtain ⟨i3, hi3, hi3v⟩ := slice_idx_ok msg 5#usize 5 rfl (by omega)
   obtain ⟨i5, hi5, hi5v⟩ := slice_idx_ok msg 6#usize 6 rfl (by omega)
@@ -112,9 +107,10 @@ theorem native_v4_deliver_echo
         List.getElem?_eq_getElem (show 7 < msg.val.length by simpa [Slice.length] using (show 7 < msg.length by omega))]
     rw [hval, hbe, Nat.mod_eq_of_lt (by have := u8_lt i5; have := u8_lt i6; omega)]
   have hmean_echo : icmp4Meaning (payload4 (wire p.val)) =
-      some (.echo 0 idU.bv sqU.bv ((payload4 (wire p.val)).drop 8)) := by
+      some (.echo (BitVec.ofNat 8 (byteAt (payload4 (wire p.val)) 1)) idU.bv sqU.bv
+              ((payload4 (wire p.val)).drop 8)) := by
     unfold icmp4Meaning icmp4MinLength icmpType icmpCode
-    rw [ht8, hc0, ← hid_eq, ← hsq_eq]; simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
+    rw [ht8, ← hid_eq, ← hsq_eq]; simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
   let echoK : StackHost R MB → Result (fictionet_core.layer.Arrival
       (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
@@ -136,8 +132,7 @@ theorem native_v4_deliver_echo
       else echoK s.host) := by
     unfold v4.deliver v4.icmp
     simp only [hicmp_n, icmp, ↓reduceIte, taken, bind_ok, hmsg_op, hcsum_op, sumZero, notShort,
-      decide_false, bne_self_eq_false, Bool.or_self, Bool.false_eq_true, hkind_op, hcode_op, kindEq, codeEq,
-      decide_true, Bool.true_and]
+      decide_false, bne_self_eq_false, Bool.or_self, Bool.false_eq_true, hkind_op, kindEq]
     rfl
   have normalizedVal : min now.val (U64.max - 1) = now.val := by rw [← callNow_val, normalized]
   -- The answer from a host whose reply ring has room: `s.host` itself, or the settled one.
@@ -165,7 +160,7 @@ theorem native_v4_deliver_echo
     obtain ⟨d, meaning, payload⟩ := hmean_ex
     obtain ⟨host', replied⟩ := native_v4_echo beforeEcho noStale' h { identifier := idU, sequence := sqU } p
       (wire p.val) rfl hwf hwh hclean (taken_source_route_allowed taken) hp1v (castOf link) haddr hloc_d
-      hhl htl hsrc hdst d meaning payload h8 hcv ht8 hc0 hmean_echo t
+      hhl htl hsrc hdst d meaning payload h8 hcv ht8 hmean_echo t
     rcases replied.outcome with ⟨full, _⟩ | ⟨action, owe, sg, selected, answer, nextInv⟩
     · change host1.icmp.len.val = host1.icmp.count.val at full
       rw [ring] at full

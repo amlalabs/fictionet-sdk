@@ -97,7 +97,7 @@ theorem plaintext_contract :
 /-! ## The senders send -/
 
 theorem echo4_encodes : Icmp4Encodes (.echo 0 1 1 [0x68, 0x69]) echo4 := by
-  refine ⟨echo4_valid, by decide +kernel, by decide +kernel, ?_, trivial, trivial⟩
+  refine ⟨echo4_valid, by decide +kernel, by decide +kernel, ?_, trivial, rfl⟩
   intro k hk
   have : icmp4UnusedOctets (icmpType echo4) (icmpCode echo4) = [] := by decide +kernel
   rw [this] at hk

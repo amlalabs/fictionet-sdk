@@ -53,7 +53,7 @@ private theorem v4_reassembled_keeps_six_fit {R MB : Usize}
           | false =>
             iterate 2 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
             rcases if_ok_split_six hh1 with hh1 | hh1
-            · iterate 3 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
+            · iterate 2 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
               rcases if_ok_split_six hh1 with hh1 | hh1
               · iterate 6 obtain ⟨_, -, hh1⟩ := Library.bind_ok_inv hh1
                 exact v4_echo_keeps_six_fit hh1
@@ -129,7 +129,7 @@ private theorem v4_icmp_keeps_six_fit {R MB : Usize}
         cases (Library.ok_pair_inj hi).2
         exact h1Same.trans (host_set_now_keeps_six_fit hs)
       · cases (Library.ok_pair_inj hi).2; exact h1Same
-    · iterate 2 obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
+    · obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
       split at hi
       · obtain ⟨_, -, hi⟩ := Library.bind_ok_inv hi
         split at hi
@@ -210,7 +210,7 @@ private theorem v6_icmp_keeps_six_fit {R MB : Usize}
       | none => cases (Library.ok_pair_inj hi).2; exact SameSixFit.refl _
       | some msg =>
         cases msg with
-        | V6EchoRequest _ =>
+        | V6EchoRequest _ _ =>
           obtain ⟨b, -, hi⟩ := Library.bind_ok_inv hi
           cases b with
           | true => cases (Library.ok_pair_inj hi).2; exact SameSixFit.refl _

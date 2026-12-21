@@ -99,7 +99,6 @@ theorem IpOwedKept.icmp4 (cut : IpClocksCut call.clock) {now : U64} {entry : Sta
     exact ⟨by have := whole.1; scalar_tac, whole.2⟩
   rw [zero] at summing
   obtain ⟨kind, kinding, run⟩ := Library.bind_ok_inv run
-  obtain ⟨code, _, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
@@ -245,7 +244,7 @@ theorem IpOwedKept.reassembled4 {now : U64} {slot : Usize} {answer : _}
   swap
   · exact nothing answered
   obtain ⟨kind, kinding, answered⟩ := Library.bind_ok_inv answered
-  iterate 2 obtain ⟨_, _, answered⟩ := Library.bind_ok_inv answered
+  obtain ⟨_, _, answered⟩ := Library.bind_ok_inv answered
   rcases branch_inv answered with ⟨_, answered⟩ | ⟨_, answered⟩
   · iterate 6 obtain ⟨_, _, answered⟩ := Library.bind_ok_inv answered
     exact .echo4 (whole packet header unit4 parsing) answered

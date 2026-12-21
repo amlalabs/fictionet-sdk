@@ -83,8 +83,9 @@ theorem v6_echo_taking {times : IpTimes}
     (hmd_f : multicast6 (natBytes 16 h.destination.val) = false)
     (hno_err : ∀ e, ¬ Icmp6HasError (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val)))
       (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)) e)
+    {code : BitVec 8}
     (hmean : icmp6Meaning (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)) =
-      some (.echoRequest 0 (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
+      some (.echoRequest code (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
         ((slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).drop 8)))
     (hadFrag : Bool) :
     ∃ h', V6EchoEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h'
@@ -277,7 +278,7 @@ theorem v6_echo_taking {times : IpTimes}
           (by intro e; exact hsrc_nz (UScalar.eq_of_val_eq e)),
           (by rintro ⟨hm, _⟩; rw [hsrc_bv] at hm; rw [hsrc_nm] at hm; cases hm),
           fun _ => ⟨hdst_nl, fun e => hsrc_nl (UScalar.eq_of_val_eq e)⟩⟩
-      refine Icmp6EchoReplyForFields.spec (c := 0) (id := req.identifier.bv) (sq := req.sequence.bv)
+      refine Icmp6EchoReplyForFields.spec (c := code) (id := req.identifier.bv) (sq := req.sequence.bv)
         (data := m.drop 8)
         { src_specified := by rw [← hsrc_bv]; exact fun e => hsrc_nz (UScalar.eq_of_val_eq e),
           src_not_multicast := hsrc_nm,
@@ -427,8 +428,9 @@ theorem v6_echo_evolved {times : IpTimes}
     (hmd_f : multicast6 (natBytes 16 h.destination.val) = false)
     (hno_err : ∀ e, ¬ Icmp6HasError (addr6 (source6 (wire p.val))) (addr6 (destination6 (wire p.val)))
       (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)) e)
+    {code : BitVec 8}
     (hmean : icmp6Meaning (slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)) =
-      some (.echoRequest 0 (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
+      some (.echoRequest code (BitVec.ofNat 16 req.identifier.val) (BitVec.ofNat 16 req.sequence.val)
         ((slice (wire p.val) at_.val (limit6 (wire p.val) - at_.val)).drop 8)))
     (hadFrag : Bool) :
     ∃ h', V6EchoEvolvedPost (times := times) c e4 e6 r4 r6 g4 g6 s q now h at_ req p hadFrag h' := by

@@ -163,7 +163,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (unicast : link ≠ .Broadcast)
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (valid : ChecksumVerifies (payload4 (wire p.val))) (length : 8 ≤ (payload4 (wire p.val)).length)
-    (kind : byteAt (payload4 (wire p.val)) 0 = 8) (code : byteAt (payload4 (wire p.val)) 1 = 0) :
+    (kind : byteAt (payload4 (wire p.val)) 0 = 8) :
     ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
       RoutedV4Arrival c₀ c e4 e6 r4 r6 st.groups4 st.groups6 s st (max (callTime now) s.host.now.val) now p link a s' := by
   have atCall : max (callNow now).val s.host.now.val = max (callTime now) s.host.now.val := by rw [callNow_val, callTime]
@@ -173,7 +173,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     native_v4_deliver_echo_routed ready.inv ready.noStale (callNow now) (callNow_callNow now) ready.aged link p header taken
       info.well_formed whole info.clean addressed own info.header_len_eq info.total_len_eq info.source_eq
       info.destination_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning
-      length valid kind code
+      length valid kind
   refine ⟨.Done, _, routed_v4_whole_call taken info whole classRun (by simp) delivered, ?_⟩
   obtain ⟨es, suffix, obs, settledReady⟩ := settle_suffix_echo (c₀ := c₀) base ready atCall settled
   rcases result with ⟨rfl, left⟩ | ⟨host1, atTime, nowSame, redirect, inv1, answered⟩
@@ -290,7 +290,7 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
     (whole : Whole4 (wire p.val)) (icmp : v4Protocol (wire p.val) = 1)
     (other : ChecksumVerifies (payload4 (wire p.val)) → 8 ≤ (payload4 (wire p.val)).length →
       byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
-      ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧ byteAt (payload4 (wire p.val)) 1 = 0 ∧
+      ¬ (byteAt (payload4 (wire p.val)) 0 = 8 ∧
         (hostTaking4 c e4 e6 st.groups4 st.groups6 s.host (wire p.val)).local4 (destination4 (wire p.val)) = true ∧
         link ≠ .Broadcast)) :
     ∃ a s', v4.arrive (ipMem R MB) s (callNow now) link p = ok (a, s') ∧
@@ -329,8 +329,8 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
           info.well_formed info.clean whole info.meaning info.header_len_eq info.total_len_eq info.ttl_eq info.protocol_eq
           info.source_eq info.destination_eq (accepted.mpr atHost) nonAcquiring atHost ours broadcast multicast
           protocol (by rw [callClock])
-          (fun checksum length => ⟨(other checksum length).1, fun ⟨echo, code, localCast⟩ =>
-            (other checksum length).2 ⟨echo, code, by
+          (fun checksum length => ⟨(other checksum length).1, fun ⟨echo, localCast⟩ =>
+            (other checksum length).2 ⟨echo, by
               unfold hostTaking4
               rw [plain, hostConfigTaking_none, octets, local4_hostOf_iff]; exact (ours.mp localCast).2.1,
               (ours.mp localCast).2.2⟩⟩)
@@ -348,8 +348,8 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       obtain ⟨a, host', out, action, delivered, step, clock, inv, outcome⟩ :=
         native_v4_deliver_icmp_taken ready.inv (callNow now) (max (callTime now) s.host.now.val) link p header taken info
           named addressed whole protocol (by rw [callClock])
-          (fun checksum length => ⟨(other checksum length).1, fun ⟨echo, code⟩ =>
-            (other checksum length).2 ⟨echo, code, own, unicast⟩⟩)
+          (fun checksum length => ⟨(other checksum length).1, fun echo =>
+            (other checksum length).2 ⟨echo, own, unicast⟩⟩)
       exact ⟨.Ours, { v4 := some d }, a, host', out, action, classRun, by nofun, delivered, fun no => (by cases no),
         ⟨fun a is => taking.v4 a (named.trans is), fun _ no => (by cases no),
           fun _ => taking.source (by rw [named]; rfl)⟩, step, clock, inv, outcome⟩
