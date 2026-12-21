@@ -33,27 +33,4 @@ structure sockets.tcp.TcpOptions where
   congestion_control : sockets.tcp.Algorithm
   timestamps : Bool
 
-/-- [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::TcpOptions}::clone]:
-    Source: 'stack/src/sockets/tcp.rs'
-    Visibility: public -/
-def sockets.tcp.TcpOptions.Insts.CoreCloneClone.clone
-  (self : sockets.tcp.TcpOptions) : Result sockets.tcp.TcpOptions := do
-  ok self
-
-/-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::clone::Clone for fictionet_stack::sockets::tcp::TcpOptions}]
-    Source: 'stack/src/sockets/tcp.rs' -/
-@[reducible]
-def sockets.tcp.TcpOptions.Insts.CoreCloneClone : core.clone.Clone
-  sockets.tcp.TcpOptions := {
-  clone := sockets.tcp.TcpOptions.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_stack::sockets::tcp::{impl core::marker::Copy for fictionet_stack::sockets::tcp::TcpOptions}]
-    Source: 'stack/src/sockets/tcp.rs' -/
-@[reducible]
-def sockets.tcp.TcpOptions.Insts.CoreMarkerCopy : core.marker.Copy
-  sockets.tcp.TcpOptions := {
-  cloneInst := sockets.tcp.TcpOptions.Insts.CoreCloneClone
-}
-
 end fictionet_stack

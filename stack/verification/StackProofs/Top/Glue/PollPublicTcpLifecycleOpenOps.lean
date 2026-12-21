@@ -15,6 +15,7 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
 import FictionetStack.Groups.sockets_tcp_calls_bad_remote
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
+import FictionetStack.Groups.sockets_TcpEntry_EMPTY
 
 set_option autoImplicit false
 

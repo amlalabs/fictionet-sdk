@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
-import FictionetStack.Groups.sockets_tcp_TcpSockets_status
-
+import FictionetStack.Groups.sockets_Endpoint
+import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault
 /-! # The native result of `status` on a connection, CLOSED or not -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp

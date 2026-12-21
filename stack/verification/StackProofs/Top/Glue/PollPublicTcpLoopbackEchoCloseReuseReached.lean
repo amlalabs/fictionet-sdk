@@ -84,9 +84,10 @@ theorem bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse
     (out : Slice U8) (outFits : 6 ≤ out.length) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        handshake.listener handshake.state { handshake.listener with row := some fresh }
-        after (.ok (some handshake.fixture.server)) ∧
+      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
+          handshake.listener =
+          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
       let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
@@ -160,10 +161,11 @@ theorem bare_ip_loopback_tcp_full_listener_echo_close_reuse
               ∃ p4 : BareIpLoopbackTcpEstablishedOutcome p3,
                 let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
                   ⟨p3.iface3, ⟨[], none⟩, p4.polled.ss4⟩
-                let listener : NetListenerState :=
-                  ⟨id, some f.server, ⟨none, serverPort⟩, options⟩
-                NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem listener before
-                  { listener with row := none } before (.ok (some f.server)) ∧
+                let listener : sockets.listener.Listening :=
+                  ⟨some f.server, ⟨none, serverPort⟩, options⟩
+                (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem before.sockets listener =
+                  ok (.Ok (some f.server), before.sockets, { listener with row := none }) ∧
+                  (before.ifaceState = before.ifaceState ∧ before.dev = before.dev)) ∧
                 sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem before.sockets =
                   ok (.Err (), before.sockets) ∧
                 ∃ serverEntry clientEntry : sockets.TcpEntry,
@@ -199,10 +201,10 @@ theorem bare_ip_loopback_tcp_full_listener_echo_close_reuse
                                   ∃ release : LoopbackTcpEchoAcceptedRelease two f.server,
                                     Nonempty (LoopbackTcpReleasedFixturePlan release none) ∧
                                     Nonempty (LoopbackTcpReleasedCloseRun (spare := none) release) := by
-  obtain ⟨f, opened, p1, p2, p3, p4, accepted, full⟩ :=
+  obtain ⟨f, opened, p1, p2, p3, p4, accepted, same, full⟩ :=
     bare_ip_loopback_tcp_accept_full_with_allocation sources ports id tcpKey udpKey
       serverPort clientPort serverNonzero clientNonzero distinct options
-  exact ⟨f, opened, p1, p2, p3, p4, accepted, full,
+  exact ⟨f, opened, p1, p2, p3, p4, ⟨accepted, same⟩, full,
     bare_ip_loopback_tcp_echo_exchange_after_established_with_close_reuse p3 p4 scratch scratchFits out outFits⟩
 
 #print axioms bare_ip_loopback_tcp_full_listener_echo_close_reuse
@@ -218,9 +220,10 @@ theorem bare_ip_loopback_tcp_rearmed_listener_echo_close_reuse
     ∃ handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort,
       ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
         (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-        NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-          handshake.listener handshake.state { handshake.listener with row := some fresh }
-          after (.ok (some handshake.fixture.server)) ∧
+        (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
+            handshake.listener =
+            ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+          (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
         LoopbackReachedListenerContinuity handshake after listening ∧
         listening.incarnation.state = .Listen ∧
         let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }

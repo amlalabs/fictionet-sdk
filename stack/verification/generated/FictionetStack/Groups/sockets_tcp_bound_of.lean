@@ -3,6 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceStreams.Groups.tcp_TcpBound
+public import FictionetStack.Groups.sockets_tcp_TcpSockets
+public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_tcp_ListenError
+public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
+public import FictionetStack.Groups.sockets_tcp_Settings_NEW
+public import FictionetStack.Groups.sockets_InvalidHandle
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,5 +43,57 @@ def sockets.tcp.bound_of
     | fictionet_core.addresses.Address.V6 o =>
       let i ← lift (core.num.U128.from_be_bytes o)
       ok (fictionet_interface_streams.tcp.TcpBound.V6 i)
+
+/-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::listen]:
+    Source: 'stack/src/sockets/tcp_calls.rs'
+    Visibility: public -/
+def sockets.tcp_calls.TcpSockets.listen
+  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (h : sockets.TcpHandle) («local» : sockets.ListenEndpoint) :
+  Result ((core.result.Result Unit sockets.tcp.ListenError) ×
+    (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed))
+  := do
+  let r ← sockets.tcp.TcpSockets.row_of TcpMemoryInst self h
+  match r with
+  | core.result.Result.Ok «at» =>
+    if «local».port = 0#u16
+    then
+      ok (core.result.Result.Err sockets.tcp.ListenError.Unaddressable, self)
+    else
+      let bound ← sockets.tcp.bound_of «local».address
+      let (r1, self1) ←
+        sockets.tcp_calls.TcpSockets.open_passive TcpMemoryInst self «at»
+          «local».port bound
+      match r1 with
+      | core.result.Result.Ok «name» =>
+        let self2 ←
+          sockets.tcp.TcpSockets.finish_open TcpMemoryInst self1 «at»
+            «name» «local»
+        ok (core.result.Result.Ok (), self2)
+      | core.result.Result.Err _ =>
+        let (r2, self2) ←
+          sockets.tcp_calls.TcpSockets.listen_after_time_wait TcpMemoryInst
+            self1 «at» «local».port bound
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          let self3 ←
+            sockets.tcp.TcpSockets.finish_open TcpMemoryInst self2 «at» val
+              «local»
+          ok (core.result.Result.Ok (), self3)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              Unit (core.convert.FromSame sockets.tcp.ListenError) residual
+          ok (r3, self2)
+  | core.result.Result.Err _ =>
+    ok (core.result.Result.Err sockets.tcp.ListenError.InvalidHandle, self)
 
 end fictionet_stack

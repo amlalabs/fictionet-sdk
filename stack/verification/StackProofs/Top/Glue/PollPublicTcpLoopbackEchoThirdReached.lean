@@ -303,9 +303,10 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm_with_reply_fields
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        handshake.listener handshake.state { handshake.listener with row := some fresh }
-        after (.ok (some handshake.fixture.server)) ∧
+      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
+          handshake.listener =
+          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
       let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
@@ -390,9 +391,10 @@ theorem bare_ip_loopback_tcp_echo_third_after_rearm
     (scratch : Slice U8) (scratchFits : 6 ≤ scratch.length) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        handshake.listener handshake.state { handshake.listener with row := some fresh }
-        after (.ok (some handshake.fixture.server)) ∧
+      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
+          handshake.listener =
+          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
       let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }

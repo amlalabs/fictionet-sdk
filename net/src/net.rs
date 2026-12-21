@@ -318,8 +318,8 @@ mod storage;
 mod view;
 
 use fictionet_stack::sockets::{
-    Endpoint, ListenEndpoint, SocketSet, TcpHandle, TcpMemory, TcpSockets, UdpMemory, UdpSockets,
-    UdpTo,
+    Endpoint, ListenEndpoint, Listening, SocketSet, TcpHandle, TcpMemory, TcpSockets, UdpMemory,
+    UdpSockets, UdpTo,
 };
 
 pub use builder::Builder;
@@ -339,7 +339,7 @@ use crate::iface::{
 #[cfg(feature = "alloc")]
 use crate::iface::{OwnedTcp, OwnedUdp};
 use crate::phy::Device;
-use crate::socket::tcp::{RecvError, State, TcpOptions};
+use crate::socket::tcp::TcpOptions;
 use crate::socket::udp::UdpOptions;
 use crate::time::{Duration, Instant};
 use crate::wire::{
@@ -620,9 +620,11 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         };
         match opened {
             Ok(options) => Ok(TcpListener {
-                row: Some(h),
-                local,
-                options,
+                listening: Listening {
+                    row: Some(h),
+                    local,
+                    options,
+                },
             }),
             Err(e) => {
                 let _ = self.sockets.remove_tcp(h);
@@ -641,23 +643,6 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
         let tcp = self.sockets.tcp_mut();
         tcp.set_options(h, options)?;
         Ok(tcp.listen(h, local)?)
-    }
-
-    /// A fresh row listening on `local` with `options`, or the refusal with
-    /// the row free again.
-    fn listen_fresh(
-        &mut self,
-        local: ListenEndpoint,
-        options: &TcpOptions,
-    ) -> Result<TcpHandle, Error> {
-        let h = self.sockets.add_tcp()?;
-        match self.listen_on(h, local, options) {
-            Ok(()) => Ok(h),
-            Err(e) => {
-                let _ = self.sockets.remove_tcp(h);
-                Err(e)
-            }
-        }
     }
 
     /// A TCP connection to `remote`, from `local` (a port; 0 takes an
@@ -787,33 +772,8 @@ impl<TM: TcpMemory, UM: UdpMemory, const R: usize, const MB: usize> Net<TM, UM, 
     /// network.
     #[must_use = "a socket stays open until net.close(it)"]
     pub fn accept(&mut self, listener: &mut TcpListener) -> Result<Option<TcpStream>, Error> {
-        let Some(h) = listener.row else {
-            listener.row = match self.listen_fresh(listener.local, &listener.options) {
-                Ok(fresh) => Some(fresh),
-                Err(Error::Full) => None,
-                Err(e) => return Err(e),
-            };
-            return Ok(None);
-        };
-        match self.sockets.tcp().status(h)?.state {
-            State::Listen | State::SynReceived => Ok(None),
-            // Nothing to hand over: no octets, and no end that only a
-            // finished handshake has (a timeout may have ended one).
-            State::Closed
-                if matches!(
-                    self.sockets.tcp().peek(h, 1),
-                    Err(RecvError::InvalidState | RecvError::Refused | RecvError::TimedOut)
-                ) =>
-            {
-                self.sockets.tcp_mut().listen(h, listener.local)?;
-                Ok(None)
-            }
-            _ => {
-                // The stream is handed over whatever the new row does.
-                listener.row = self.listen_fresh(listener.local, &listener.options).ok();
-                Ok(Some(TcpStream { h }))
-            }
-        }
+        let accepted = self.sockets.accept(&mut listener.listening)?;
+        Ok(accepted.map(|h| TcpStream { h }))
     }
 
     /// The connection `stream`, to read: its status, settings and ready

@@ -3,9 +3,12 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.stream_Tcp_abort_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
+public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_mark_input
+public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_InvalidHandle
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -92,5 +95,41 @@ def sockets.tcp.TcpSockets.remove
     sockets.tcp.TcpSockets.leave TcpMemoryInst
       { self with host := t1, called := b1 } «at»
   sockets.tcp.TcpSockets.free_if_settled TcpMemoryInst self1 «at»
+
+/-- [fictionet_stack::sockets::{fictionet_stack::sockets::SocketSet<TM, UM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed, Clause1_Entries, Clause1_Clause0_Meta, Clause1_Clause0_Payload, Clause1_Clause0_Rows, Clause1_Clause0_Addresses>}::remove_tcp]:
+    Source: 'stack/src/sockets/mod.rs'
+    Visibility: public -/
+def sockets.SocketSet.remove_tcp
+  {TM : Type _} {UM : Type _} {Clause0_Entries : Type _}
+  {Clause0_Clause0_Buffer : Type _} {Clause0_Clause0_Runs : Type _}
+  {Clause0_Clause0_Rows : Type _} {Clause0_Clause0_Owed : Type _}
+  {Clause1_Entries : Type _} {Clause1_Clause0_Meta : Type _}
+  {Clause1_Clause0_Payload : Type _} {Clause1_Clause0_Rows : Type _}
+  {Clause1_Clause0_Addresses : Type _} (TcpMemoryInst : sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed) (UdpMemoryInst : sockets.UdpMemory
+  UM Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses)
+  (self : sockets.SocketSet TM UM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
+  Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
+  Clause1_Clause0_Rows Clause1_Clause0_Addresses) (h : sockets.TcpHandle) :
+  Result ((core.result.Result Unit sockets.InvalidHandle) × (sockets.SocketSet
+    TM UM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses))
+  := do
+  let r ← sockets.tcp.TcpSockets.row_of TcpMemoryInst self.tcp h
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let ts ← sockets.tcp.TcpSockets.remove TcpMemoryInst self.tcp val
+    ok (core.result.Result.Ok (), { self with tcp := ts })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame sockets.InvalidHandle) residual
+    ok (r1, self)
 
 end fictionet_stack

@@ -8,8 +8,8 @@ public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_rows
 public import FictionetStack.Groups.sockets_udp_UdpSockets_rows
-public import FictionetStack.Groups.sockets_NewError
 public import FictionetStack.Groups.sockets_row_u32
+public import FictionetStack.Groups.sockets_NewError
 public import FictionetStack.Groups.sockets_udp_UdpSockets_entries_match_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets_new
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_entries_match_loop

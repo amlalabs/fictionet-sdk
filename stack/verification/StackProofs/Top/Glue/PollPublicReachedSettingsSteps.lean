@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicReachedSettingsCalls
 import StackProofs.Top.Glue.PollPublicReachedSettingsNamed
+import StackProofs.Top.Glue.PollPublicNetAcceptCases
 import StackProofs.Top.Glue.PollPublicReachedSettingsPolls
 
 /-! # Any sequence of public calls that get the socket set
@@ -72,6 +73,9 @@ inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.U
   | release_tcp {after : Socks} {handle answer}
       (ran : sockets.SocketSet.release_tcp tcp udp before handle = ok (answer, after)) :
       SocketSetStep tcp udp before after
+  | accept {after : Socks} {listener answer kept}
+      (ran : sockets.listener.SocketSet.accept tcp udp before listener = ok (answer, after, kept)) :
+      SocketSetStep tcp udp before after
   | tcp {after : Socks} (step : TcpSocketsStep tcp before.tcp after.tcp) : SocketSetStep tcp udp before after
   /-- Every UDP call, and every call that gets no socket set. -/
   | untouched {after : Socks} (same : after.tcp = before.tcp) : SocketSetStep tcp udp before after
@@ -119,12 +123,35 @@ theorem tcp_step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {
   | take_icmp_error ran => exact frame.take_icmp_error ran start
   | take_abandoned ran => exact frame.take_abandoned ran start
 
+/-- `accept` keeps `I`: each of its arms is `add_tcp`, `set_options`, `listen` and `remove_tcp`, or
+reads alone. -/
+theorem accept (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {before after : Socks}
+    {listener : sockets.listener.Listening} {answer kept}
+    (ran : sockets.listener.SocketSet.accept tcp udp before listener = ok (answer, after, kept))
+    (start : I before.tcp) : I after.tcp := by
+  have fresh : ∀ {a b : Socks} {e o r}, ListenFreshRun tcp udp a e o r b → I a.tcp → I b.tcp := by
+    intro a b e o r arm held
+    cases arm with
+    | full add => exact frame.add_tcp add held
+    | listening add s l => exact frame.listen l (set s (frame.add_tcp add held))
+    | listenRefused add s l _ remove => exact frame.remove_tcp remove (frame.listen l (set s (frame.add_tcp add held)))
+    | optionsRefused add s _ remove => exact frame.remove_tcp remove (set s (frame.add_tcp add held))
+  cases accept_run ran with
+  | unarmed _ arm => exact fresh arm start
+  | unarmedRefused _ arm => exact fresh arm start
+  | stale => exact start
+  | pending => exact start
+  | relisten _ _ _ _ listen => exact frame.listen listen start
+  | relistenRefused _ _ _ _ listen _ => exact frame.listen listen start
+  | handover _ _ _ _ arm => exact fresh arm start
+
 theorem step (frame : TcpSettingsFrame tcp I) (set : TcpSettingsSet tcp I) {before after : Socks}
     (step : SocketSetStep tcp udp before after) (start : I before.tcp) : I after.tcp := by
   cases step with
   | add_tcp ran => exact frame.add_tcp ran start
   | remove_tcp ran => exact frame.remove_tcp ran start
   | release_tcp ran => exact frame.release_tcp ran start
+  | accept ran => exact frame.accept set ran start
   | tcp step => exact frame.tcp_step set step start
   | untouched same => rw [same]; exact start
   | sync_sockets ran => exact frame.entries.sync_sockets ran start

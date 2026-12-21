@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.time_Duration
-public import FictionetStack.Groups.sockets_tcp_FAR
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,13 +24,5 @@ namespace fictionet_stack
     Visibility: public -/
 def time.Duration.total_millis (self : time.Duration) : Result Std.U64 := do
   self.micros / 1000#u64
-
-/-- [fictionet_stack::sockets::tcp::millis_or_far]:
-    Source: 'stack/src/sockets/tcp.rs' -/
-def sockets.tcp.millis_or_far
-  (duration : Option time.Duration) : Result Std.U64 := do
-  match duration with
-  | none => ok sockets.tcp.FAR
-  | some d => time.Duration.total_millis d
 
 end fictionet_stack

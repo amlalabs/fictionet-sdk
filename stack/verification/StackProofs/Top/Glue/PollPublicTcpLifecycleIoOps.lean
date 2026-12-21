@@ -10,10 +10,12 @@ Covers `TcpSockets.close`, `TcpSockets.abort`, `SocketSet.remove_tcp`,
 import StackProofs.Top.Glue.PollPublicTcpLifecycleOpenOps
 import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
-import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
+import FictionetStack.Groups.sockets_InvalidHandle
+import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_room
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_send_written
 import FictionetStack.Groups.sockets_tcp_data_TcpSockets_consume
+import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 
 set_option autoImplicit false
 

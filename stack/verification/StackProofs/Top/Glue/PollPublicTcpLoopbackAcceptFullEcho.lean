@@ -26,10 +26,11 @@ theorem bare_ip_loopback_tcp_accept_full_then_first_echo
               ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
                 let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
                   ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
-                let listener : NetListenerState :=
-                  ⟨id, some fixture.server, ⟨none, serverPort⟩, options⟩
-                NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem listener before
-                  { listener with row := none } before (.ok (some fixture.server)) ∧
+                let listener : sockets.listener.Listening :=
+                  ⟨some fixture.server, ⟨none, serverPort⟩, options⟩
+                sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem before.sockets listener =
+                  ok (.Ok (some fixture.server), before.sockets, { listener with row := none }) ∧
+                (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) ∧
                 sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem before.sockets =
                   ok (.Err (), before.sockets) ∧
                 ∃ serverEntry clientEntry : sockets.TcpEntry,
@@ -45,10 +46,10 @@ theorem bare_ip_loopback_tcp_accept_full_then_first_echo
                   Nonempty (LoopbackTcpEchoFirstPoll third.iface3 { before.sockets with tcp := bothSet }
                     fixture.client server client none clientPort serverPort second.cliNext64
                     second.synAckTx.srvNext64) := by
-  obtain ⟨fixture, opened, first, second, third, established, accepted, full⟩ :=
+  obtain ⟨fixture, opened, first, second, third, established, accepted, same, full⟩ :=
     bare_ip_loopback_tcp_accept_full_with_allocation sources ports id tcpKey udpKey
       serverPort clientPort serverNonzero clientNonzero distinct options
-  exact ⟨fixture, opened, first, second, third, established, accepted, full,
+  exact ⟨fixture, opened, first, second, third, established, accepted, same, full,
     bare_ip_loopback_tcp_echo_first_after_established third established⟩
 
 #print axioms bare_ip_loopback_tcp_accept_full_then_first_echo

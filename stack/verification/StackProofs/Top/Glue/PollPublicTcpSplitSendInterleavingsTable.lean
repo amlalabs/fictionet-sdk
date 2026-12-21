@@ -1,6 +1,8 @@
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsStream
 import StackProofs.Top.Glue.PollPublicTcpSplitSendSettle
 import FictionetStack.Groups.sockets_tcp_TcpSockets_give
+import FictionetStack.Groups.sockets_tcp_hop_limit_setting
+import FictionetStack.Groups.sockets_tcp_icmp_message
 
 /-! # The frame of a room in the socket table
 

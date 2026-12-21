@@ -17,9 +17,9 @@ use crate::{Config, Error, Net, OwnedNet};
 /// One end of a bare-IP link: the frames it received and the frames it
 /// sent.
 #[derive(Default)]
-struct Port {
-    rx: VecDeque<Vec<u8>>,
-    tx: VecDeque<Vec<u8>>,
+pub(super) struct Port {
+    pub(super) rx: VecDeque<Vec<u8>>,
+    pub(super) tx: VecDeque<Vec<u8>>,
     frame: Vec<u8>,
 }
 
@@ -46,7 +46,7 @@ impl Device for Port {
 }
 
 /// A network at 10.0.0.`last` of `tcp` and `udp` rows, its ISN key `isn`.
-fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usize) -> OwnedNet {
+pub(super) fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usize) -> OwnedNet {
     let config = Config::new(
         HardwareAddress::Ip,
         IsnKey::new(isn),
@@ -68,7 +68,11 @@ fn net(port: &mut Port, last: u8, isn: [u8; 32], tcp: usize, udp: usize) -> Owne
 }
 
 /// Polls both at `ms` until the link is quiet.
-fn settle((a, pa): (&mut OwnedNet, &mut Port), (b, pb): (&mut OwnedNet, &mut Port), ms: i64) {
+pub(super) fn settle(
+    (a, pa): (&mut OwnedNet, &mut Port),
+    (b, pb): (&mut OwnedNet, &mut Port),
+    ms: i64,
+) {
     let now = Instant::from_millis(ms);
     for _ in 0..64 {
         a.poll(now, pa);

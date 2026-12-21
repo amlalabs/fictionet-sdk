@@ -1,8 +1,10 @@
 import StackProofs.Top.Glue.PollTcpTableRanPull
 import StackProofs.Top.Glue.PollTcpTableHostKept
-import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
+import FictionetStack.Groups.sockets_InvalidHandle
+import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_free_if_settled
+import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 
 /-! # `close`, `abort`, `remove_tcp` and `release_tcp` as host calls -/
 

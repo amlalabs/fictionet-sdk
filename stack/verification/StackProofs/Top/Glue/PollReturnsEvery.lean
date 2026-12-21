@@ -22,6 +22,7 @@ import StackProofs.Top.Glue.PollReturnsUdpReceive
 import StackProofs.Top.Glue.PollReturnsUdpSend
 import StackProofs.Top.Glue.PollReturnsUdpSocket
 import StackProofs.Top.Glue.PollReturnsWake
+import StackProofs.Top.Glue.PollReturnsTcpAccept
 
 /-! # Every public call that moves no frame returns
 
@@ -101,6 +102,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | udpMaxSizes => exact reached.udpMaxSizes_returns _ _ _
   | removeTcp _ minted => exact reached.removeTcp_returns _ minted
   | releaseTcp _ minted => exact reached.releaseTcp_returns _ minted
+  | accept listener minted => exact reached.accept_returns kept.tcp listener minted
   | listen _ minted => exact reached.listen_returns _ minted _
   | setTcpOptions _ minted => exact reached.setTcpOptions_returns _ minted _
   | closeTcp _ minted => exact reached.closeTcp_returns _ minted

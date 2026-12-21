@@ -6,7 +6,7 @@
 //! path a call that succeeds takes.
 
 use fictionet_layer_udp::BootstrapRefusal;
-use fictionet_stack::sockets::{BootstrapError, Full, InvalidHandle, LayoutError};
+use fictionet_stack::sockets::{AcceptError, BootstrapError, Full, InvalidHandle, LayoutError};
 
 use crate::iface::{
     AddressRefused, Arena, DeviceRefused, HardwareAddrRefused, InitError, RouteTableFull,
@@ -186,6 +186,7 @@ macro_rules! from_core {
 
 from_core! {
     ListenError { InvalidHandle, InvalidState, Unaddressable }
+    AcceptError { InvalidHandle, InvalidState, Unaddressable, InvalidOption }
     ConnectError { InvalidHandle, InvalidState, Unaddressable }
     SendError { InvalidHandle, InvalidState, WouldBlock, InvalidCount }
     RecvError { InvalidHandle, InvalidState, WouldBlock, Finished, Reset, Refused, TimedOut, InvalidCount }

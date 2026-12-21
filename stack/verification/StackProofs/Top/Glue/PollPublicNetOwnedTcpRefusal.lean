@@ -66,7 +66,7 @@ theorem socketSet_release_tcp_invalid_handle_readback {before after : Socks}
 
 /-- TCP socket values returned to the caller by `SocketError`. -/
 inductive NetOwnedTcpSocket where
-  | listener (state : NetListenerState)
+  | listener (state : sockets.listener.Listening)
   | stream (handle : sockets.TcpHandle)
 
 inductive NetOwnedTcpControl where
@@ -82,22 +82,17 @@ inductive NetOwnedTcpRefusalResult where
   | invalidHandle (returned : NetOwnedTcpSocket)
 
 /-- Refusal paths of `Net::close` and `Net::abort`. Armed listeners and streams
-retain their exact translated call. The unarmed listener compares the explicit
-network identifier and returns without a stack call. -/
+retain their exact translated call. Closing an unarmed listener answers `Ok(())`,
+so it has no refusal path. -/
 inductive NetOwnedTcpRefusal
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (netId : U32) : NetOwnedTcpControl → State → State → NetOwnedTcpRefusalResult → Prop where
-  | armedListener {listener : NetListenerState} {before after : State} {h : sockets.TcpHandle}
+  | armedListener {listener : sockets.listener.Listening} {before after : State} {h : sockets.TcpHandle}
       (armed : listener.row = some h)
       (refused : sockets.SocketSet.remove_tcp tcp udp before.sockets h =
         ok (.Err (), after.sockets))
       (frame : after = { before with sockets := after.sockets }) :
       NetOwnedTcpRefusal tcp udp netId (.close (.listener listener)) before after
-        (.invalidHandle (.listener listener))
-  | foreignUnarmedListener {listener : NetListenerState} {before : State}
-      (unarmed : listener.row = none)
-      (foreignNet : netId ≠ listener.net) :
-      NetOwnedTcpRefusal tcp udp netId (.close (.listener listener)) before before
         (.invalidHandle (.listener listener))
   | streamRelease {before after : State} (h : sockets.TcpHandle)
       (refused : sockets.SocketSet.release_tcp tcp udp before.sockets h =
@@ -111,7 +106,7 @@ inductive NetOwnedTcpRefusal
       NetOwnedTcpRefusal tcp udp netId (.abort h) before after (.invalidHandle (.stream h))
 
 /-- The full reached state stays unchanged, and the error returns the original
-input socket including the listener's network, endpoint, options and row. -/
+input socket including the listener's endpoint, options and row. -/
 theorem NetOwnedTcpRefusal.readback {netId : U32} {op : NetOwnedTcpControl}
     {before after : State} {result : NetOwnedTcpRefusalResult}
     (step : NetOwnedTcpRefusal tcp udp netId op before after result) :
@@ -120,7 +115,6 @@ theorem NetOwnedTcpRefusal.readback {netId : U32} {op : NetOwnedTcpControl}
   | armedListener _ refused frame =>
     refine ⟨?_, rfl⟩
     rw [frame, (socketSet_remove_tcp_invalid_handle_iff.mp refused).2]
-  | foreignUnarmedListener _ _ => exact ⟨rfl, rfl⟩
   | streamRelease _ refused frame =>
     refine ⟨?_, rfl⟩
     rw [frame, (socketSet_release_tcp_invalid_handle_readback refused).2]

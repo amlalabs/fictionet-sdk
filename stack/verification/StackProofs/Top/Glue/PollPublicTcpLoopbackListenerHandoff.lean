@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicNetListenerAccept
+import StackProofs.Top.Glue.PollPublicNetAcceptLaws
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
@@ -210,8 +211,8 @@ theorem loopback_add_tcp_full_of_two_named (ss : AppVecSockets)
 /-- Accept the reached established server through the full listener handoff
 branch, preserving the socket set and returning the original live stream.
 The listener is unarmed because both slots are named. -/
-theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type} (driver : device.Device D)
-    (before : AppVecState 7172#usize 6000#usize D) (listener : NetListenerState)
+theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type}
+    (before : AppVecState 7172#usize 6000#usize D) (listener : sockets.listener.Listening)
     (serverHandle : sockets.TcpHandle) (server client : LoopbackTcpRow)
     (first second : sockets.TcpEntry)
     (hListener : listener.row = some serverHandle)
@@ -221,8 +222,9 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type} (driver : device.D
     (firstNamed : first.state = .Named) (secondNamed : second.state = .Named)
     (established : server.incarnation.state = .Established)
     (fits : RingWf (bufLaw vecTcpStorageLaws) server.send_buffer) :
-    NetListenerAcceptBranch driver vecTcpSocketsMemory udpMem listener before
-      { listener with row := none } before (.ok (some serverHandle)) := by
+    sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
+        ok (.Ok (some serverHandle), before.sockets, { listener with row := none }) ∧
+      (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) := by
   have getEntry : before.sockets.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by
     rw [entries]; rfl
   have cast : UScalar.cast .Usize serverHandle.row = 0#usize := by
@@ -236,9 +238,10 @@ theorem bare_ip_loopback_tcp_listener_handoff_full {D : Type} (driver : device.D
     simp only [established, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]
   obtain ⟨status, queried, openedState⟩ := loopback_tcp_status_of_reached_row before.sockets.tcp
     serverHandle 0#usize server first .Established getHandle getRow getEntry nativeState fits
-  exact .handoffFullUnarmed hListener queried (by rw [openedState]; simp [isAcceptedTcpState])
-    (.full (loopback_add_tcp_full_of_two_named before.sockets server client first second
-      hRows entries firstNamed secondNamed) rfl rfl)
+  refine ⟨accept_handoff (fresh := .Ok none) hListener queried
+    (by rw [openedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [openedState] at closed; cases closed)
+    (listen_fresh_full (loopback_add_tcp_full_of_two_named before.sockets server client first second
+      hRows entries firstNamed secondNamed)), rfl, rfl⟩
 
 /-- The listener uses the same ten millisecond ACK delay as the loopback
 socket constructor's default entry. -/
@@ -701,11 +704,11 @@ structure LoopbackListenerRearmContinuity {D : Type}
 /-- Rearm a reached three-slot listener by executing native `add_tcp`,
 `set_options` and `listen` on the free third slot, while handing the
 original established handle to the caller and preserving both live rows. -/
-theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type} (driver : device.Device D)
-    (before : AppVecState 7172#usize 6000#usize D) (listener : NetListenerState)
+theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
+    (before : AppVecState 7172#usize 6000#usize D) (listener : sockets.listener.Listening)
     (serverHandle clientHandle : sockets.TcpHandle) (server client spare : LoopbackTcpRow)
     (first second : sockets.TcpEntry) (port : U16)
-    (hListener : listener.row = some serverHandle) (endpoint : listener.localEp = ⟨none, port⟩)
+    (hListener : listener.row = some serverHandle) (endpoint : listener.«local» = ⟨none, port⟩)
     (options : listener.options = loopbackListenerTcpOptions) (usablePort : port ≠ 0#u16)
     (serverIndex : serverHandle.row = 0#u32) (clientIndex : clientHandle.row = 1#u32)
     (serverTag : first.tag = serverHandle.tag) (clientTag : second.tag = clientHandle.tag)
@@ -722,8 +725,9 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     (spareFits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) :
     ∃ (after : AppVecState 7172#usize 6000#usize D) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
-      NetListenerAcceptBranch driver vecTcpSocketsMemory udpMem listener before
-        { listener with row := some fresh } after (.ok (some serverHandle)) ∧
+      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
+          ok (.Ok (some serverHandle), after.sockets, { listener with row := some fresh }) ∧
+        (after.ifaceState = before.ifaceState ∧ after.dev = before.dev)) ∧
       fresh.row = 2#u32 ∧ fresh ≠ serverHandle ∧ fresh ≠ clientHandle ∧
       sockets.tag_of before.sockets.tcp.set 1#u32 = ok fresh.tag ∧
       after.sockets.tcp.host.rows = loopbackTcpRowsOf server client (some listening) ∧
@@ -769,12 +773,14 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     simp only [established, TcpEffect.tcp_state_of_eq, Std.bind_ok, sockets.tcp.state_of]
   obtain ⟨oldStatus, oldRead, acceptedState⟩ := loopback_tcp_status_of_reached_row before.sockets.tcp
     serverHandle 0#usize server first .Established getHandle getRow oldEntry oldState serverFits
-  have rearms : NetListenFreshStep driver vecTcpSocketsMemory udpMem listener.localEp listener.options
-      before after (.rearmed fresh) := by
+  have rearms : sockets.listener.SocketSet.listen_fresh vecTcpSocketsMemory udpMem before.sockets
+      listener.«local» listener.options = ok (.Ok (some fresh), after.sockets) := by
     rw [endpoint, options]
-    exact .rearmed (st1 := stAdd) (st2 := stAdd) add ⟨rfl, rfl⟩ opts rfl listen rfl
+    exact listen_fresh_rearmed add opts listen
   refine ⟨after, fresh, listening, status,
-    .handoffWithRearm hListener oldRead (by rw [acceptedState]; simp [isAcceptedTcpState]) rearms,
+    ⟨accept_handoff (fresh := .Ok (some fresh)) hListener oldRead
+      (by rw [acceptedState]; exact ⟨nofun, nofun⟩) (fun closed => by rw [acceptedState] at closed; cases closed)
+      rearms, rfl, rfl⟩,
     rfl, ?_, ?_, tagRun, afterRows, afterEntries, afterGen, afterCount,
     row_of_named_entry after.sockets.tcp serverHandle 0#usize first cast0 afterFirst serverTag,
     row_of_named_entry after.sockets.tcp clientHandle 1#usize second cast1 afterSecond clientTag,
@@ -808,11 +814,11 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
 /-- Rearm a reached three-slot listener by executing native `add_tcp`,
 `set_options` and `listen` on the free third slot, while handing the
 original established handle to the caller and preserving both live rows. -/
-theorem bare_ip_loopback_tcp_listener_handoff_rearmed {D : Type} (driver : device.Device D)
-    (before : AppVecState 7172#usize 6000#usize D) (listener : NetListenerState)
+theorem bare_ip_loopback_tcp_listener_handoff_rearmed {D : Type}
+    (before : AppVecState 7172#usize 6000#usize D) (listener : sockets.listener.Listening)
     (serverHandle clientHandle : sockets.TcpHandle) (server client spare : LoopbackTcpRow)
     (first second : sockets.TcpEntry) (port : U16)
-    (hListener : listener.row = some serverHandle) (endpoint : listener.localEp = ⟨none, port⟩)
+    (hListener : listener.row = some serverHandle) (endpoint : listener.«local» = ⟨none, port⟩)
     (options : listener.options = loopbackListenerTcpOptions) (usablePort : port ≠ 0#u16)
     (serverIndex : serverHandle.row = 0#u32) (clientIndex : clientHandle.row = 1#u32)
     (serverTag : first.tag = serverHandle.tag) (clientTag : second.tag = clientHandle.tag)
@@ -829,8 +835,9 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed {D : Type} (driver : devic
     (spareFits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) :
     ∃ (after : AppVecState 7172#usize 6000#usize D) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
-      NetListenerAcceptBranch driver vecTcpSocketsMemory udpMem listener before
-        { listener with row := some fresh } after (.ok (some serverHandle)) ∧
+      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpMem before.sockets listener =
+          ok (.Ok (some serverHandle), after.sockets, { listener with row := some fresh }) ∧
+        (after.ifaceState = before.ifaceState ∧ after.dev = before.dev)) ∧
       fresh.row = 2#u32 ∧ fresh ≠ serverHandle ∧ fresh ≠ clientHandle ∧
       sockets.tag_of before.sockets.tcp.set 1#u32 = ok fresh.tag ∧
       after.sockets.tcp.host.rows = loopbackTcpRowsOf server client (some listening) ∧
@@ -845,7 +852,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed {D : Type} (driver : devic
   obtain ⟨after, fresh, listening, status, accepted, index, freshServer, freshClient, tag, afterRows,
       afterEntries, afterGeneration, afterCount, rowServer, rowClient, listenState, listenPort,
       listenGeneration, delay, nativeStatus, statusState, _⟩ :=
-    bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity driver before listener serverHandle
+    bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity before listener serverHandle
       clientHandle server client spare first second port hListener endpoint options usablePort serverIndex
       clientIndex serverTag clientTag rows entries firstNamed secondNamed busy clock time generation
       established spareClosed sparePending spareReset spareNow serverFits spareFits

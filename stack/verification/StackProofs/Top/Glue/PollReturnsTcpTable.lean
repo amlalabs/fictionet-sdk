@@ -6,6 +6,7 @@ import StackProofs.Top.Glue.PollPublicTcpReportReads
 import StackProofs.Top.Glue.PollPublicTcpSplitSendLive
 import StackProofs.Top.Glue.PollNetTraceCall
 import StackProofs.Top.Glue.PollNetTraceStart
+import StackProofs.Top.Glue.PollReturnsTcpTableAccept
 
 /-! # What every public call keeps of the TCP table, beside `PublicReached`
 
@@ -36,6 +37,7 @@ private theorem PublicCall.socket_step (call : PublicCall p before after) :
   | addTcp _ _ ran => exact .add_tcp ran
   | removeTcp _ _ _ _ ran => exact .remove_tcp ran
   | releaseTcp _ _ _ _ ran => exact .release_tcp ran
+  | accept _ _ _ _ _ ran => exact .accept ran
   | listen _ _ _ _ _ ran => exact .tcp (.listen ran)
   | connect _ _ _ _ _ _ _ ran => exact .tcp (.connect ran)
   | setTcpOptions _ _ _ _ _ ran => exact .tcp (.set_options ran)
@@ -124,6 +126,7 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
   | addTcp _ _ ran => exact ready.add_tcp entries ran
   | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries rows minted ran
   | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries rows minted ran
+  | accept _ minted _ _ _ ran => exact ready.accept entries rows minted ran
   | listen _ minted _ _ _ ran => exact ready.call minted (tcp_listen_kept entries ran)
   | connect _ minted _ _ _ _ _ ran => exact ready.call minted (tcp_connect_kept entries ran)
   | setTcpOptions _ minted _ _ _ ran => exact ready.call minted (tcp_set_options_kept entries ran)

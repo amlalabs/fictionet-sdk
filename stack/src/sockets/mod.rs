@@ -9,6 +9,7 @@
 //! has settled, and the next socket added there opens the same row again.
 
 pub mod layout;
+mod listener;
 mod tcp;
 mod tcp_calls;
 mod tcp_data;
@@ -21,6 +22,7 @@ use fictionet_layer_tcp::Tcp;
 use fictionet_layer_udp::{Addresses as UdpAddresses, SourceCheck, Udp};
 
 pub use layout::{LayoutError, SocketConfig, SocketLayout, socket_layout};
+pub use listener::{AcceptError, Listening};
 pub use tcp::{
     Algorithm, ConnectError, ListenError, OptionsError, RecvError, SendError, State, TcpOptions,
     TcpSockets, TcpStatus,

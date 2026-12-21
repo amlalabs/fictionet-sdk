@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetStack.Groups.sockets_Endpoint_Insts_CoreCmpPartialEqEndpoint_eq
 public import FictionetStack.Groups.sockets_same_address
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

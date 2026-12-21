@@ -539,7 +539,7 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     /// `InvalidHandle` when the row names no live socket of this network.
     #[inline]
     pub fn status(&self) -> Result<Option<TcpStatus>, Error> {
-        match self.handle.row {
+        match self.handle.listening.row {
             Some(h) => Ok(Some(self.table.status(h)?)),
             None => Ok(None),
         }
@@ -565,10 +565,10 @@ impl<TM: TcpMemory, L: Deref<Target = TcpListener>, T: Deref<Target = TcpSockets
     /// `InvalidHandle` when the row names no live socket of this network.
     #[inline]
     pub fn options(&self) -> Result<TcpOptions, Error> {
-        if let Some(h) = self.handle.row {
+        if let Some(h) = self.handle.listening.row {
             self.table.options(h)?;
         }
-        Ok(self.handle.options)
+        Ok(self.handle.listening.options)
     }
 }
 
@@ -584,12 +584,12 @@ impl<TM: TcpMemory, L: DerefMut<Target = TcpListener>, T: DerefMut<Target = TcpS
     /// `InvalidOption` for a hop limit of zero; nothing changes then.
     #[inline]
     pub fn set_options(&mut self, options: &TcpOptions) -> Result<(), Error> {
-        match self.handle.row {
+        match self.handle.listening.row {
             Some(h) => self.table.set_options(h, options)?,
             None if matches!(options.hop_limit, Some(0)) => return Err(Error::InvalidOption),
             None => {}
         }
-        self.handle.options = *options;
+        self.handle.listening.options = *options;
         Ok(())
     }
 }

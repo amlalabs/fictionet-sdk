@@ -146,6 +146,12 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
     (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets)
       (ran : sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (answer, next)) :
       PublicCall p before (before.withSockets next)
+  | accept (listener : sockets.listener.Listening)
+    (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64)
+    (answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError)
+    (next : p.Sockets) (kept : sockets.listener.Listening)
+      (ran : sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)) :
+      PublicCall p before (before.withSockets next)
   | listen (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
     (answer : core.result.Result Unit sockets.tcp.ListenError) (next : p.TcpTable)
       (ran : sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)) :

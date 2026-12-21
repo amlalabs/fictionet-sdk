@@ -58,7 +58,7 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
     (clientNonzero : clientPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) (scratch out : Slice U8)
     (scratchFits : 6 ≤ scratch.length) (outFits : 6 ≤ out.length) :
     RunsEchoed 2#usize false sources ports id tcpKey serverPort clientPort scratch out := by
-  obtain ⟨f, opened, p1, p2, p3, p4, _, full⟩ := bare_ip_loopback_tcp_accept_full_with_allocation sources ports id
+  obtain ⟨f, opened, p1, p2, p3, p4, _, _, full⟩ := bare_ip_loopback_tcp_accept_full_with_allocation sources ports id
     tcpKey tcpKey serverPort clientPort serverNonzero clientNonzero distinct listenerOptions
   obtain ⟨began⟩ := began_two opened
   have tag := tag_of_ne_zero f.tagEq (by decide)
@@ -122,25 +122,25 @@ theorem full_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.Po
 
 /-- The rearm as native calls, from the accept that made it. -/
 private theorem rearm_of_accept {before after : AppVecState 7172#usize 6000#usize BareIpLoopbackState}
-    {server fresh : sockets.TcpHandle} {listener next : NetListenerState} (port : U16)
-    (endpoint : listener.localEp = ⟨none, port⟩) (options : listener.options = listenerOptions)
-    (accepted : NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory (vecUdpSocketsMemory .Off) listener before
-      next after (.ok (some server))) (row : next.row = some fresh) :
+    {server fresh : sockets.TcpHandle} {listener next : sockets.listener.Listening} (port : U16)
+    (endpoint : listener.«local» = ⟨none, port⟩) (options : listener.options = listenerOptions)
+    (accepted : sockets.listener.SocketSet.accept vecTcpSocketsMemory (vecUdpSocketsMemory .Off) before.sockets
+      listener = ok (.Ok (some server), after.sockets, next))
+    (_same : after.ifaceState = before.ifaceState ∧ after.dev = before.dev) (row : next.row = some fresh) :
     (∃ added, sockets.SocketSet.add_tcp Net.tcp Net.udp before.sockets = ok (.Ok fresh, added)) ∧
       (fresh.tag ≠ 0#u64 → Nonempty (Rearm port listenerOptions before.sockets (some fresh) after.sockets)) := by
-  cases accepted with
-  | handoffWithRearm _ _ _ rearmed =>
-    obtain rfl := Option.some.inj row
-    cases rearmed with
-    | rearmed add _ opts same_ listen last =>
-      subst same_
-      subst last
+  generalize sockets : after.sockets = ss' at accepted ⊢
+  cases accept_run accepted with
+  | handover _ _ _ _ run =>
+    cases run with
+    | listening add set listen =>
+      obtain rfl := Option.some.inj row
       rw [endpoint] at listen
-      rw [options] at opts
-      refine ⟨⟨_, add⟩, fun minted => ?_⟩
-      have rearm := Rearm.fresh (port := port) (options := listenerOptions) minted add opts listen
-      exact ⟨rearm⟩
-  | _ => cases row
+      rw [options] at set
+      exact ⟨⟨_, add⟩, fun minted => ⟨Rearm.fresh (port := port) (options := listenerOptions) minted add set listen⟩⟩
+    | full _ => simp [freshRow] at row
+    | listenRefused _ _ _ _ _ => simp [freshRow] at row
+    | optionsRefused _ _ _ _ => simp [freshRow] at row
 
 theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (id : U32)
     (tcpKey : Std.Array U8 32#usize) (serverPort clientPort : U16) (serverNonzero : serverPort ≠ 0#u16)
@@ -177,8 +177,8 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
     bare_ip_loopback_tcp_echo_exchange_after_rearm_with_close_reuse h serverNonzero distinct scratch scratchFits out outFits
   obtain ⟨_, again, _, _, _, _, acceptAgain, slot, _, _, freshTag, _⟩ :=
     bare_ip_loopback_three_tcp_rearm_with_continuity h serverNonzero
-  obtain ⟨⟨_, add⟩, rearm⟩ := rearm_of_accept serverPort rfl rfl accept rfl
-  obtain ⟨⟨_, addAgain⟩, _⟩ := rearm_of_accept serverPort rfl rfl acceptAgain rfl
+  obtain ⟨⟨_, add⟩, rearm⟩ := rearm_of_accept serverPort rfl rfl accept.1 accept.2 rfl
+  obtain ⟨⟨_, addAgain⟩, _⟩ := rearm_of_accept serverPort rfl rfl acceptAgain.1 acceptAgain.2 rfl
   obtain rfl := core.result.Result.Ok.inj (Library.ok_pair_inj (add.symm.trans addAgain)).1
   obtain ⟨rearm⟩ := rearm (tag_of_ne_zero freshTag (by decide))
   obtain ⟨ended_, facts, still⟩ := released_end
@@ -192,7 +192,7 @@ theorem rearmed_echoed (sources : fictionet_layer_link.Sources) (ports : entropy
       row.incarnation.state = .Listen ∧ RingWf (bufLaw vecTcpStorageLaws) row.send_buffer :=
     ⟨slot, listening, rfl, listens, continuity.native.listeningSendRing⟩
   obtain ⟨oldServer, oldClient, table, serverId, clientId, serverOld, clientOld⟩ :=
-    rearmed_options h serverNonzero accept continuity serverRun
+    rearmed_options h serverNonzero accept.1 accept.2 continuity serverRun
   have named := NamedBetween.of_options (before := after.sockets) (after := last.fifth.socketsAfter)
     (spare := some (listening, loopbackRearmedListenerEntry fresh.tag serverPort))
     table serverId clientId serverRun clientRun serverOld clientOld

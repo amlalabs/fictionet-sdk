@@ -50,6 +50,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | addTcp
   | removeTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
   | releaseTcp (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64)
+  | accept (listener : sockets.listener.Listening) (minted : ∀ h, listener.row = some h → h.tag ≠ 0#u64)
   | listen (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
   | connect (handle : sockets.TcpHandle) (minted : handle.tag ≠ 0#u64) (remote : sockets.Endpoint) (endpoint :
     sockets.ListenEndpoint)
@@ -174,6 +175,10 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .releaseTcp handle _ =>
     ∃ (answer : core.result.Result Unit sockets.InvalidHandle) (next : p.Sockets),
       sockets.SocketSet.release_tcp p.tcp p.udp before.sockets handle = ok (answer, next)
+  | .accept listener _ =>
+    ∃ (answer : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError) (next : p.Sockets)
+      (kept : sockets.listener.Listening),
+      sockets.listener.SocketSet.accept p.tcp p.udp before.sockets listener = ok (answer, next, kept)
   | .listen handle _ endpoint =>
     ∃ (answer : core.result.Result Unit sockets.tcp.ListenError) (next : p.TcpTable),
       sockets.tcp_calls.TcpSockets.listen p.tcp before.sockets.tcp handle endpoint = ok (answer, next)
@@ -319,6 +324,7 @@ def PublicCall.ask {p : PublicProfile} {before after : p.State} : PublicCall p b
   | .addTcp _ _ _ => .addTcp
   | .removeTcp handle minted _ _ _ => .removeTcp handle minted
   | .releaseTcp handle minted _ _ _ => .releaseTcp handle minted
+  | .accept listener minted _ _ _ _ => .accept listener minted
   | .listen handle minted endpoint _ _ _ => .listen handle minted endpoint
   | .connect handle minted remote endpoint _ _ _ _ => .connect handle minted remote endpoint
   | .setTcpOptions handle minted options _ _ _ => .setTcpOptions handle minted options
@@ -461,6 +467,9 @@ theorem PublicAsk.Returns.call {p : PublicProfile} {before : p.State} {ask : Pub
   case releaseTcp handle minted =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .releaseTcp handle minted answer next ran, rfl⟩
+  case accept listener minted =>
+    obtain ⟨answer, next, kept, ran⟩ := returns
+    exact ⟨_, .accept listener minted answer next kept ran, rfl⟩
   case listen handle minted endpoint =>
     obtain ⟨answer, next, ran⟩ := returns
     exact ⟨_, .listen handle minted endpoint answer next ran, rfl⟩

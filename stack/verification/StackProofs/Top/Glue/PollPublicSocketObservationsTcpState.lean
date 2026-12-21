@@ -1,6 +1,6 @@
 import StackProofs.Lemmas.StackStorageSliceVec
-import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
-
+import FictionetStack.Groups.sockets_InvalidHandle
+import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 /-! # Which entry a TCP handle selects -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack

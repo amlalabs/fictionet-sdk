@@ -19,13 +19,11 @@ local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
 /-- The native trace of a refused owned TCP operation. Its shape distinguishes
 the one exact translated removal or release from a wrapper-only refusal. -/
 def NetOwnedTcpControl.RefusalCalls {deviceMtu : U32} {before after : State}
-    (netId : U32) (op : NetOwnedTcpControl)
+    (op : NetOwnedTcpControl)
     (calls : NativeMixedDeferredCalls driver tcp udp deviceMtu before after) : Prop :=
   match op, calls with
   | .close (.listener listener), .mixed (.remove_tcp h (.Err ()) _ _ _) (.nil _) =>
       listener.row = some h
-  | .close (.listener listener), .nil _ =>
-      listener.row = none ∧ netId ≠ listener.net
   | .close (.stream h), .mixed (.release_tcp h' (.Err ()) _ _ _) (.nil _) => h' = h
   | .abort h, .mixed (.remove_tcp h' (.Err ()) _ _ _) (.nil _) => h' = h
   | _, _ => False
@@ -37,7 +35,7 @@ theorem NetOwnedTcpRefusal.recorded_calls {deviceMtu netId : U32}
     (step : NetOwnedTcpRefusal tcp udp netId op before after result) :
     after = before ∧ result = .invalidHandle op.socket ∧
       ∃ calls : NativeMixedDeferredCalls driver tcp udp deviceMtu before after,
-        op.RefusalCalls netId calls ∧ calls.Observations := by
+        op.RefusalCalls calls ∧ calls.Observations := by
   obtain ⟨same, returned⟩ := step.readback
   have sameIface := congrArg (·.ifaceState) same
   have sameDev := congrArg (·.dev) same
@@ -51,8 +49,6 @@ theorem NetOwnedTcpRefusal.recorded_calls {deviceMtu netId : U32}
   | armedListener armed refused _ =>
     exact ⟨.mixed (.remove_tcp _ (.Err ()) refused sameIface sameDev) (.nil _),
       armed, .mixed observation (.nil _)⟩
-  | foreignUnarmedListener unarmed foreign =>
-    exact ⟨.nil _, ⟨unarmed, foreign⟩, .nil _⟩
   | streamRelease h refused _ =>
     exact ⟨.mixed (.release_tcp h (.Err ()) refused sameIface sameDev) (.nil _),
       rfl, .mixed observation (.nil _)⟩

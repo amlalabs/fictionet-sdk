@@ -1,8 +1,9 @@
 import StackProofs.Top.Glue.PollPublicNetListenerAccept
+import StackProofs.Top.Glue.PollPublicNetAcceptLaws
 
 /-! # Exact TCP echo, graceful/immediate release, stale-handle rejection, and same-slot reuse
 
-Connects `NetListenerAcceptBranch` directly to the post-handoff stream
+Connects the generated `sockets.listener.SocketSet.accept` directly to the post-handoff stream
 lifecycle over translated `FictionetStack` calls:
 1. **`NetExactEchoStep`** (`Net::tcp(&s).recv` → `Net::tcp(&s).send`,
    `net/src/net/view.rs:135, 146`): nonempty `recv_slice` followed by
@@ -13,14 +14,14 @@ lifecycle over translated `FictionetStack` calls:
    `remove_tcp`, proving immediate stale-handle rejection (`row_of = Err ()`,
    `status = Err ()`).
 3. **`NetSameSlotReuseStep`**: covers both direct `add_tcp` and
-   `NetListenerAcceptBranch.unarmedRearm` re-allocating the exact same row
+   `accept` on an unarmed listener (`listen_fresh`) re-allocating the exact same row
    (`hReuse.row = hAccepted.row`), proving `hReuse.tag ≠ hAccepted.tag`,
    `hReuse ≠ hAccepted`, `row_of ... hReuse = Ok slot`, and stale-handle
    rejection `row_of ... hAccepted = Err ()` / `status ... hAccepted = Err ()`
    even after same-slot reuse.
 4. **`NetListenerEchoReleaseReuseTrace`** and
    **`NetListenerMixedEchoReleaseReuseTrace`**: full end-to-end traces preserving
-   the listener's configured `(net, localEp, options)` and the exact accepted
+   the listener's configured `(local, options)` and the exact accepted
    handle identity `hAccepted` from handoff through echo, release, and reuse,
    embedding into `PublicTcpSixFitSequence` and `PublicMixedLifecycleSequence`. -/
 
@@ -40,6 +41,32 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 local notation "State" => EgressState R MB D TM UM TE UE B G C O U P Rows Addr
+
+/-- A state whose interface and device are those of `pre` is `pre` with its sockets. -/
+private theorem withSockets_of_same {pre post : State}
+    (same : post.ifaceState = pre.ifaceState ∧ post.dev = pre.dev) :
+    pre.withSockets post.sockets = post := by
+  obtain ⟨hIface, hDev⟩ := same
+  cases pre; cases post; simp_all
+
+/-- An `accept` run, the interface and device unchanged, is a six-fit sequence. -/
+private theorem accept_toTcpSixFit {deviceMtu : U32} {pre post : State}
+    {l l' : sockets.listener.Listening}
+    {r : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
+    (same : post.ifaceState = pre.ifaceState ∧ post.dev = pre.dev)
+    (b : sockets.listener.SocketSet.accept tcp udp pre.sockets l = ok (r, post.sockets, l')) :
+    PublicTcpSixFitSequence driver tcp udp deviceMtu pre post :=
+  withSockets_of_same same ▸ accept_tcpSixFit b
+
+/-- An `accept` run, the interface and device unchanged, is a mixed lifecycle sequence. -/
+private theorem accept_toMixedLifecycle {deviceMtu : U32} {pre post : State}
+    {l l' : sockets.listener.Listening}
+    {r : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
+    (same : post.ifaceState = pre.ifaceState ∧ post.dev = pre.dev)
+    (b : sockets.listener.SocketSet.accept tcp udp pre.sockets l = ok (r, post.sockets, l')) :
+    PublicMixedLifecycleSequence driver tcp udp deviceMtu pre post :=
+  withSockets_of_same same ▸ accept_mixedLifecycle b
+
 /-- Exact byte echo on a single accepted TCP handle `h`: nonempty `recv_slice`
 followed by nonempty `send_slice` queueing the exact received prefix
 `rxBuf'.val.take rxCount.val`. -/
@@ -177,43 +204,42 @@ theorem NetStreamReleaseStep.toMixedLifecycleSequence {deviceMtu : U32}
 inductive NetListenerCloseStep
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
-    NetListenerState → State → State → Prop where
-  | armed {listener : NetListenerState} {before after : State} {h : sockets.TcpHandle}
+    sockets.listener.Listening → State → State → Prop where
+  | armed {listener : sockets.listener.Listening} {before after : State} {h : sockets.TcpHandle}
       (hRow : listener.row = some h)
       (hRem : sockets.SocketSet.remove_tcp tcp udp before.sockets h = ok (.Ok (), after.sockets))
       (hIface : after.ifaceState = before.ifaceState) (hDev : after.dev = before.dev) :
       NetListenerCloseStep driver tcp udp listener before after
-  | unarmed {listener : NetListenerState} {before : State}
-      (hRow : listener.row = none)
-      (hSameNet : listener.net = before.sockets.tcp.set) :
+  | unarmed {listener : sockets.listener.Listening} {before : State}
+      (hRow : listener.row = none) :
       NetListenerCloseStep driver tcp udp listener before before
 
 theorem NetListenerCloseStep.toTcpSixFitSequence {deviceMtu : U32}
-    {l : NetListenerState} {before after : State}
+    {l : sockets.listener.Listening} {before after : State}
     (step : NetListenerCloseStep driver tcp udp l before after) :
     PublicTcpSixFitSequence driver tcp udp deviceMtu before after := by
   cases step with
   | armed _ hRem hIface hDev => exact .cons (.remove_tcp _ (.Ok ()) hRem hIface hDev) (.nil _)
-  | unarmed _ _ => exact .nil _
+  | unarmed _ => exact .nil _
 
 theorem NetListenerCloseStep.toMixedLifecycleSequence {deviceMtu : U32}
-    {l : NetListenerState} {before after : State}
+    {l : sockets.listener.Listening} {before after : State}
     (step : NetListenerCloseStep driver tcp udp l before after) :
     PublicMixedLifecycleSequence driver tcp udp deviceMtu before after := by
   cases step with
   | armed _ hRem hIface hDev => exact .cons (.remove_tcp _ (.Ok ()) hRem hIface hDev) (.nil _)
-  | unarmed _ _ => exact .nil _
+  | unarmed _ => exact .nil _
 
 /-- Same-slot reuse step allocating a fresh handle `hReuse` on the exact row
 index `hOld.row` previously held by the released stream `hOld` — either via
-direct `SocketSet.add_tcp` or via `NetListenerAcceptBranch.unarmedRearm`
-rearming an unarmed listener after `handoffFullUnarmed`. -/
+direct `SocketSet.add_tcp` or via `accept` rearming an unarmed listener
+(`listen_fresh` on a listener left without a row by a handover). -/
 inductive NetSameSlotReuseStep
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (hOld : sockets.TcpHandle) (gOld : U32) :
-    NetListenerState → State → NetListenerState → State → sockets.TcpHandle → Prop where
-  | directAdd {l : NetListenerState} {before after : State} {hReuse : sockets.TcpHandle}
+    sockets.listener.Listening → State → sockets.listener.Listening → State → sockets.TcpHandle → Prop where
+  | directAdd {l : sockets.listener.Listening} {before after : State} {hReuse : sockets.TcpHandle}
       {es : Slice sockets.TcpEntry}
       (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es)
       (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows tcp before.sockets.tcp = ok r → r.val ≤ U32.max)
@@ -223,11 +249,10 @@ inductive NetSameSlotReuseStep
       (hIface : after.ifaceState = before.ifaceState) (hDev : after.dev = before.dev)
       (hSameRow : hReuse.row = hOld.row) :
       NetSameSlotReuseStep driver tcp udp hOld gOld l before l after hReuse
-  | unarmedRearm {l : NetListenerState} {before st1 st2 after : State}
+  | unarmedRearm {l : sockets.listener.Listening} {before st1 st2 after : State}
       {hReuse : sockets.TcpHandle} {es : Slice sockets.TcpEntry}
       {tsOpts tsListen : TcpSocks}
       (hRowNone : l.row = none)
-      (hSameNet : l.net = before.sockets.tcp.set)
       (hRef : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.sockets.tcp.entries = ok es)
       (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows tcp before.sockets.tcp = ok r → r.val ≤ U32.max)
       (hOldTag : sockets.tag_of before.sockets.tcp.set gOld = ok hOld.tag)
@@ -237,7 +262,7 @@ inductive NetSameSlotReuseStep
       (hOpts : sockets.tcp.TcpSockets.set_options tcp st1.sockets.tcp hReuse l.options =
         ok (.Ok (), tsOpts))
       (hSt2 : st2 = { st1 with sockets := { st1.sockets with tcp := tsOpts } })
-      (hListen : sockets.tcp_calls.TcpSockets.listen tcp st2.sockets.tcp hReuse l.localEp =
+      (hListen : sockets.tcp_calls.TcpSockets.listen tcp st2.sockets.tcp hReuse l.«local» =
         ok (.Ok (), tsListen))
       (hAfter : after = { st2 with sockets := { st2.sockets with tcp := tsListen } })
       (hSameRow : hReuse.row = hOld.row) :
@@ -250,7 +275,7 @@ theorem NetSameSlotReuseStep.fresh_and_stale_rejected
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     {hOld hReuse : sockets.TcpHandle} {gOld : U32}
-    {l l' : NetListenerState} {before after : State}
+    {l l' : sockets.listener.Listening} {before after : State}
     (step : NetSameSlotReuseStep driver tcp udp hOld gOld l before l' after hReuse) :
     hReuse.row = hOld.row ∧
     hReuse.tag ≠ hOld.tag ∧
@@ -262,7 +287,7 @@ theorem NetSameSlotReuseStep.fresh_and_stale_rejected
   | directAdd hRef hRowsLe hOldTag hGenPres hAdd _ _ hSameRow =>
     have p := socketSet_add_tcp_same_slot_reuse_fresh entriesLaw hRef hRowsLe hOldTag hGenPres hAdd hSameRow
     exact ⟨hSameRow, p⟩
-  | unarmedRearm _ _ hRef hRowsLe hOldTag hGenPres hAdd _ hOpts hSt2 hListen hAfter hSameRow =>
+  | unarmedRearm _ hRef hRowsLe hOldTag hGenPres hAdd _ hOpts hSt2 hListen hAfter hSameRow =>
     have ⟨hTagNe, hNe, hRowNew1, hOldErr1, _⟩ :=
       socketSet_add_tcp_same_slot_reuse_fresh entriesLaw hRef hRowsLe hOldTag hGenPres hAdd hSameRow
     have ⟨_, _, hM1⟩ := tcpSockets_set_options_metaEq entriesLaw hOpts
@@ -275,31 +300,33 @@ theorem NetSameSlotReuseStep.fresh_and_stale_rejected
 
 theorem NetSameSlotReuseStep.toTcpSixFitSequence {deviceMtu : U32}
     {hOld hReuse : sockets.TcpHandle} {gOld : U32}
-    {l l' : NetListenerState} {before after : State}
+    {l l' : sockets.listener.Listening} {before after : State}
     (step : NetSameSlotReuseStep driver tcp udp hOld gOld l before l' after hReuse) :
     PublicTcpSixFitSequence driver tcp udp deviceMtu before after := by
   cases step with
   | directAdd _ _ _ _ hAdd hIface hDev _ =>
     exact .cons (.add_tcp (.Ok hReuse) hAdd hIface hDev) (.nil _)
-  | unarmedRearm hRowNone hSameNet _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
-    exact (NetListenerAcceptBranch.unarmedRearm hRowNone hSameNet
-      (.rearmed hAdd hSt1 hOpts hSt2 hListen hAfter)).toTcpSixFitSequence
+  | unarmedRearm hRowNone _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
+    subst hAfter hSt2
+    have run := (accept_unarmed hRowNone).1 _ (listen_fresh_rearmed hAdd hOpts hListen)
+    exact accept_toTcpSixFit hSt1 run
 
 theorem NetSameSlotReuseStep.toMixedLifecycleSequence {deviceMtu : U32}
     {hOld hReuse : sockets.TcpHandle} {gOld : U32}
-    {l l' : NetListenerState} {before after : State}
+    {l l' : sockets.listener.Listening} {before after : State}
     (step : NetSameSlotReuseStep driver tcp udp hOld gOld l before l' after hReuse) :
     PublicMixedLifecycleSequence driver tcp udp deviceMtu before after := by
   cases step with
   | directAdd _ _ _ _ hAdd hIface hDev _ =>
     exact .cons (.add_tcp (.Ok hReuse) hAdd hIface hDev) (.nil _)
-  | unarmedRearm hRowNone hSameNet _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
-    exact (NetListenerAcceptBranch.unarmedRearm hRowNone hSameNet
-      (.rearmed hAdd hSt1 hOpts hSt2 hListen hAfter)).toMixedLifecycleSequence
+  | unarmedRearm hRowNone _ _ _ _ hAdd hSt1 hOpts hSt2 hListen hAfter _ =>
+    subst hAfter hSt2
+    have run := (accept_unarmed hRowNone).1 _ (listen_fresh_rearmed hAdd hOpts hListen)
+    exact accept_toMixedLifecycle hSt1 run
 
 /-- End-to-end TCP listener handoff → exact echo → release → same-slot reuse
 trace over `PublicTcpSixFitSequence`, keeping the listener's configured
-`(net, localEp, options)` and the exact accepted identity `hAccepted` across
+`(local, options)` and the exact accepted identity `hAccepted` across
 every stage. -/
 structure NetListenerEchoReleaseReuseTrace
     (driver : device.Device D)
@@ -314,9 +341,9 @@ structure NetListenerEchoReleaseReuseTrace
   stPreReuse : State
   stReused : State
   stPreFinal : State
-  listener0 : NetListenerState
-  listener1 : NetListenerState
-  listener2 : NetListenerState
+  listener0 : sockets.listener.Listening
+  listener1 : sockets.listener.Listening
+  listener2 : sockets.listener.Listening
   hAccepted : sockets.TcpHandle
   gAccepted : U32
   hReuse : sockets.TcpHandle
@@ -327,8 +354,9 @@ structure NetListenerEchoReleaseReuseTrace
   hOpen : NetListenerOpenStep driver tcp udp start stOpen listener0
   hPreAccept : PublicTcpSixFitSequence driver tcp udp deviceMtu stOpen stPreAccept
   hAccNz : hAccepted.tag ≠ 0#u64
-  hAccept : NetListenerAcceptBranch driver tcp udp listener0 stPreAccept listener1 stAccepted
-    (.ok (some hAccepted))
+  hAccept : sockets.listener.SocketSet.accept tcp udp stPreAccept.sockets listener0 =
+    ok (.Ok (some hAccepted), stAccepted.sockets, listener1)
+  same : stAccepted.ifaceState = stPreAccept.ifaceState ∧ stAccepted.dev = stPreAccept.dev
   hEcho : NetExactEchoStep driver tcp udp hAccepted stAccepted stEchoed
   hPollEcho : iface.InterfaceOf.poll driver tcp udp stEchoed.ifaceState tEcho
     stEchoed.dev stEchoed.sockets = ok (ansEcho, stAfterEchoPoll.toTuple)
@@ -345,7 +373,7 @@ theorem NetListenerEchoReleaseReuseTrace.toPrefixSequence {deviceMtu : U32} {sta
     PublicTcpSixFitSequence driver tcp udp deviceMtu start tr.stPreFinal :=
   tr.hOpen.toTcpSixFitSequence.append <|
   tr.hPreAccept.append <|
-  tr.hAccept.toTcpSixFitSequence.append <|
+  (accept_toTcpSixFit tr.same tr.hAccept).append <|
   tr.hEcho.toTcpSixFitSequence.append <|
   .cons (.poll tr.tEcho tr.ansEcho tr.hPollEcho) <|
   tr.hRelease.toTcpSixFitSequence.append <|
@@ -369,9 +397,9 @@ structure NetListenerMixedEchoReleaseReuseTrace
   stPreReuse : State
   stReused : State
   stPreFinal : State
-  listener0 : NetListenerState
-  listener1 : NetListenerState
-  listener2 : NetListenerState
+  listener0 : sockets.listener.Listening
+  listener1 : sockets.listener.Listening
+  listener2 : sockets.listener.Listening
   hAccepted : sockets.TcpHandle
   gAccepted : U32
   hReuse : sockets.TcpHandle
@@ -384,8 +412,9 @@ structure NetListenerMixedEchoReleaseReuseTrace
   hOpen : NetListenerOpenStep driver tcp udp start stOpen listener0
   hPreAccept : PublicMixedLifecycleSequence driver tcp udp deviceMtu stOpen stPreAccept
   hAccNz : hAccepted.tag ≠ 0#u64
-  hAccept : NetListenerAcceptBranch driver tcp udp listener0 stPreAccept listener1 stAccepted
-    (.ok (some hAccepted))
+  hAccept : sockets.listener.SocketSet.accept tcp udp stPreAccept.sockets listener0 =
+    ok (.Ok (some hAccepted), stAccepted.sockets, listener1)
+  same : stAccepted.ifaceState = stPreAccept.ifaceState ∧ stAccepted.dev = stPreAccept.dev
   hEcho : NetExactEchoStep driver tcp udp hAccepted stAccepted stEchoed
   hPollEcho : iface.InterfaceOf.poll driver tcp udp stEchoed.ifaceState tEcho
     stEchoed.dev stEchoed.sockets = ok (ansEcho, stAfterEchoPoll.toTuple)
@@ -402,7 +431,7 @@ theorem NetListenerMixedEchoReleaseReuseTrace.toPrefixSequence {deviceMtu : U32}
     PublicMixedLifecycleSequence driver tcp udp deviceMtu start tr.stPreFinal :=
   tr.hOpen.toMixedLifecycleSequence.append <|
   tr.hPreAccept.append <|
-  tr.hAccept.toMixedLifecycleSequence.append <|
+  (accept_toMixedLifecycle tr.same tr.hAccept).append <|
   tr.hEcho.toMixedLifecycleSequence.append <|
   .cons (.poll tr.tEcho tr.ansEcho tr.syncEcho tr.hPollEcho) <|
   tr.hRelease.toMixedLifecycleSequence.append <|

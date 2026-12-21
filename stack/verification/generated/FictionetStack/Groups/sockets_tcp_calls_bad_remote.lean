@@ -12,16 +12,16 @@ public import FictionetStack.Groups.ephemeral_port
 public import FictionetStack.Groups.iface_context_Context_impl_device_ip_mtu
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
-public import FictionetStack.Groups.sockets_Endpoint
-public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
 public import FictionetStack.Groups.sockets_TcpHandle
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_row_of
-public import FictionetStack.Groups.sockets_tcp_State
-public import FictionetStack.Groups.sockets_tcp_ConnectError
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_state_at
-public import FictionetStack.Groups.sockets_tcp_TcpSockets_give
-public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
 public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
+public import FictionetStack.Groups.sockets_tcp_Settings_NEW
+public import FictionetStack.Groups.sockets_InvalidHandle
+public import FictionetStack.Groups.sockets_tcp_State
+public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
+public import FictionetStack.Groups.sockets_tcp_state_of
+public import FictionetStack.Groups.sockets_Endpoint
+public import FictionetStack.Groups.sockets_tcp_ConnectError
+public import FictionetStack.Groups.sockets_tcp_calls_Active
 public import FictionetStack.Groups.sockets_udp_calls_unspecified
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

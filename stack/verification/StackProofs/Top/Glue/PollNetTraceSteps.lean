@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollNetTraceStepPoll
+import StackProofs.Top.Glue.PollNetTraceStepAccept
 import StackProofs.Top.Glue.PollNetTraceStepPollIngressSingle
 import StackProofs.Top.Glue.PollNetTraceStepPollEgress
 import StackProofs.Top.Glue.PollNetTraceStepPollMaintenance
@@ -114,6 +115,7 @@ theorem public_call_steps {p : PublicProfile} {before after : p.State} (call : P
   | addTcp _ _ ran => exact PublicCall.addTcp_steps reached ran
   | removeTcp _ _ _ _ ran => exact PublicCall.removeTcp_steps reached ran
   | releaseTcp _ _ _ _ ran => exact PublicCall.releaseTcp_steps reached ran
+  | accept _ _ _ _ _ ran => exact PublicCall.accept_steps reached ran
   | listen _ _ _ _ _ ran => exact PublicCall.listen_steps reached ran
   | connect _ _ _ _ _ _ _ ran => exact PublicCall.connect_steps reached ran
   | setTcpOptions _ _ _ _ _ ran => exact PublicCall.setTcpOptions_steps reached ran

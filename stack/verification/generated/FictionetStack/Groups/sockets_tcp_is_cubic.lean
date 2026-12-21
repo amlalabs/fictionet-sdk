@@ -27,4 +27,12 @@ def sockets.tcp.is_cubic
   | sockets.tcp.Algorithm.Reno => ok false
   | sockets.tcp.Algorithm.Cubic => ok true
 
+/-- [fictionet_stack::sockets::tcp::same_algorithm]:
+    Source: 'stack/src/sockets/tcp.rs' -/
+def sockets.tcp.same_algorithm
+  (a : sockets.tcp.Algorithm) (b : sockets.tcp.Algorithm) : Result Bool := do
+  let b1 ← sockets.tcp.is_cubic a
+  let b2 ← sockets.tcp.is_cubic b
+  ok (b1 = b2)
+
 end fictionet_stack

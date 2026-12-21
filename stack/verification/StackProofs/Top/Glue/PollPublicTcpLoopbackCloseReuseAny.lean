@@ -98,9 +98,11 @@ theorem bare_ip_loopback_any_listener_sweep_reuse
     {id : U32} {tcpKey udpKey : Array U8 32#usize} {serverPort clientPort : U16}
     (handshake : BareIpLoopbackThreeHandshake sources ports id tcpKey udpKey serverPort clientPort)
     (after : LoopbackState) (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow)
-    (_rearm : NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-      handshake.listener handshake.state { handshake.listener with row := some fresh }
-      after (.ok (some handshake.fixture.server)))
+    (_rearm : sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem
+      handshake.state.sockets handshake.listener =
+        ok (.Ok (some handshake.fixture.server), after.sockets,
+          { handshake.listener with row := some fresh }))
+    (_same : after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)
     (continuity : LoopbackReachedListenerContinuity handshake after listening)
     (freshSlot : fresh.row = 2#u32)
     (rearmedRow : tcpRows.row after.sockets.tcp.host.rows 2#usize = ok (some listening))

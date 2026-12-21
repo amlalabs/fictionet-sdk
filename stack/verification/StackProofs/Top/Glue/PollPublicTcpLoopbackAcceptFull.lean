@@ -27,10 +27,11 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
               ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
                 let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
                   ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
-                let listener : NetListenerState :=
-                  ⟨id, some fixture.server, ⟨none, serverPort⟩, options⟩
-                NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem listener before
-                  { listener with row := none } before (.ok (some fixture.server)) ∧
+                let listener : sockets.listener.Listening :=
+                  ⟨some fixture.server, ⟨none, serverPort⟩, options⟩
+                sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem before.sockets listener =
+                  ok (.Ok (some fixture.server), before.sockets, { listener with row := none }) ∧
+                (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) ∧
                 sockets.SocketSet.add_tcp vecTcpSocketsMemory udpSockMem before.sockets =
                   ok (.Err (), before.sockets) := by
   obtain ⟨fixture⟩ := bare_ip_loopback_tcp_pair_fixture sources ports loopbackZeroInstant id tcpKey udpKey
@@ -40,14 +41,15 @@ theorem bare_ip_loopback_tcp_accept_full_with_allocation
   have reachedEntries : established.polled.ss4.tcp.entries.slice.val = [serverEntry, clientEntry] := by
     rw [established.polled.tcpEntries, third.ss3TcpEntries]
     exact entries
-  refine ⟨fixture, opened, first, second, third, established, ?_, ?_⟩
-  · apply bare_ip_loopback_tcp_listener_handoff_full bareIpLoopbackDevice _ _ fixture.server
-      established.server third.ackTx.clientQuiet serverEntry clientEntry rfl ?_ ?_
-      established.rows reachedEntries serverNamed clientNamed established.serverState established.serverQuiet.sendRing
-    · rw [fixture.serverEq]
-    · rw [tag, fixture.serverEq]
-  · exact loopback_add_tcp_full_of_two_named established.polled.ss4 established.server
-      third.ackTx.clientQuiet serverEntry clientEntry established.rows reachedEntries serverNamed clientNamed
+  obtain ⟨accept, same⟩ := bare_ip_loopback_tcp_listener_handoff_full
+    (⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩ : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
+    ⟨some fixture.server, ⟨none, serverPort⟩, options⟩ fixture.server
+    established.server third.ackTx.clientQuiet serverEntry clientEntry rfl (by rw [fixture.serverEq])
+    (by rw [tag, fixture.serverEq])
+    established.rows reachedEntries serverNamed clientNamed established.serverState established.serverQuiet.sendRing
+  exact ⟨fixture, opened, first, second, third, established, accept, same,
+    loopback_add_tcp_full_of_two_named established.polled.ss4 established.server
+      third.ackTx.clientQuiet serverEntry clientEntry established.rows reachedEntries serverNamed clientNamed⟩
 
 /-- Construct the public listener handoff on the full two-slot fixture.
 The accepting listener loses its original socket while the same live
@@ -66,14 +68,15 @@ theorem bare_ip_loopback_tcp_accept_full
               ∃ established : BareIpLoopbackTcpEstablishedOutcome third,
                 let before : AppVecState 7172#usize 6000#usize BareIpLoopbackState :=
                   ⟨third.iface3, ⟨[], none⟩, established.polled.ss4⟩
-                let listener : NetListenerState :=
-                  ⟨id, some fixture.server, ⟨none, serverPort⟩, options⟩
-                NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem listener before
-                  { listener with row := none } before (.ok (some fixture.server)) := by
-  obtain ⟨fixture, opened, first, second, third, established, accept, _⟩ :=
+                let listener : sockets.listener.Listening :=
+                  ⟨some fixture.server, ⟨none, serverPort⟩, options⟩
+                sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem before.sockets listener =
+                  ok (.Ok (some fixture.server), before.sockets, { listener with row := none }) ∧
+                (before.ifaceState = before.ifaceState ∧ before.dev = before.dev) := by
+  obtain ⟨fixture, opened, first, second, third, established, accept, same, _⟩ :=
     bare_ip_loopback_tcp_accept_full_with_allocation sources ports id tcpKey udpKey
       serverPort clientPort serverNonzero clientNonzero distinct options
-  exact ⟨fixture, opened, first, second, third, established, accept⟩
+  exact ⟨fixture, opened, first, second, third, established, accept, same⟩
 
 #print axioms bare_ip_loopback_tcp_accept_full_with_allocation
 #print axioms bare_ip_loopback_tcp_accept_full

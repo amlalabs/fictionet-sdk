@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.sockets_tcp_Algorithm
-public import FictionetStack.Groups.sockets_tcp_same_algorithm
+public import FictionetStack.Groups.sockets_tcp_is_cubic
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -3,6 +3,7 @@ import StackProofs.Top.Glue.PollTcpTableRanSettings
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_open_refused
+import FictionetStack.Groups.sockets_TcpEntry_EMPTY
 
 /-! # `add_tcp` and `listen` as host calls, and the pieces of every open -/
 

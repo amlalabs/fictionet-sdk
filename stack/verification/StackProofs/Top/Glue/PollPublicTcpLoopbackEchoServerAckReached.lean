@@ -169,9 +169,10 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm_with_server_name
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        handshake.listener handshake.state { handshake.listener with row := some fresh }
-        after (.ok (some handshake.fixture.server)) ∧
+      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
+          handshake.listener =
+          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
       let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }
@@ -224,9 +225,10 @@ theorem bare_ip_loopback_tcp_echo_second_after_rearm
     (serverNonzero : serverPort ≠ 0#u16) (distinct : serverPort ≠ clientPort) :
     ∃ (after : AppVecState 7172#usize 6000#usize BareIpLoopbackState)
       (fresh : sockets.TcpHandle) (listening : LoopbackTcpRow) (serverEntry clientEntry : sockets.TcpEntry),
-      NetListenerAcceptBranch bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem
-        handshake.listener handshake.state { handshake.listener with row := some fresh }
-        after (.ok (some handshake.fixture.server)) ∧
+      (sockets.listener.SocketSet.accept vecTcpSocketsMemory udpSockMem handshake.state.sockets
+          handshake.listener =
+          ok (.Ok (some handshake.fixture.server), after.sockets, { handshake.listener with row := some fresh }) ∧
+        (after.ifaceState = handshake.state.ifaceState ∧ after.dev = handshake.state.dev)) ∧
       LoopbackReachedListenerContinuity handshake after listening ∧
       listening.incarnation.state = .Listen ∧
       let server := { handshake.established.server with settings.ack_delay_ms := 0#u64 }

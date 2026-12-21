@@ -5,14 +5,15 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpBound
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
 public import FictionetInterfaceStreams.Groups.tcp_TcpName
+public import FictionetInterfaceStreams.Groups.tcp_TcpState
 public import FictionetInterfaceStreams.Groups.tcp_TcpStatus
+public import FictionetLayerTcp.Groups.stream_Tcp_row_state
 public import FictionetLayerTcp.Groups.user_invalid_remote
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_tcp_icmp_message
-public import FictionetStack.Groups.sockets_tcp_EPHEMERAL_COUNT
-public import FictionetStack.Groups.sockets_tcp_next_ephemeral
-public import FictionetStack.Groups.sockets_tcp_calls_Active
+public import FictionetStack.Groups.sockets_tcp_ListenError
+public import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -135,9 +136,9 @@ def sockets.tcp_calls.TcpSockets.open_passive
       (fictionet_interface_streams.tcp.TcpHostCall.OpenPassive «at» port
       bound) e
 
-/-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::open_active_once]:
+/-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::listen_after_time_wait]:
     Source: 'stack/src/sockets/tcp_calls.rs' -/
-def sockets.tcp_calls.TcpSockets.open_active_once
+def sockets.tcp_calls.TcpSockets.listen_after_time_wait
   {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
   {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
   {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
@@ -145,163 +146,43 @@ def sockets.tcp_calls.TcpSockets.open_active_once
   Clause0_Clause0_Rows Clause0_Clause0_Owed)
   (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
   Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  («at» : Std.Usize) (ends : sockets.tcp_calls.Active) :
+  («at» : Std.Usize) (port : Std.U16)
+  (bound : fictionet_interface_streams.tcp.TcpBound) :
   Result ((core.result.Result fictionet_interface_streams.tcp.TcpName
-    fictionet_interface_streams.tcp.TcpError) × (sockets.tcp.TcpSockets TM
-    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-    Clause0_Clause0_Rows Clause0_Clause0_Owed))
+    sockets.tcp.ListenError) × (sockets.tcp.TcpSockets TM Clause0_Entries
+    Clause0_Clause0_Buffer Clause0_Clause0_Runs Clause0_Clause0_Rows
+    Clause0_Clause0_Owed))
   := do
-  let (tha, t) ←
-    fictionet_layer_tcp.Tcp.host_call
-      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host self.now
-      (fictionet_interface_streams.tcp.TcpHostCall.OpenActive «at»
-      ends.local.address ends.local.port ends.remote.address ends.remote.port)
-  match tha with
-  | fictionet_interface_streams.tcp.TcpHostAnswer.Named «name» =>
-    ok (core.result.Result.Ok «name», { self with host := t })
-  | fictionet_interface_streams.tcp.TcpHostAnswer.Taken =>
-    ok (core.result.Result.Err
-      fictionet_interface_streams.tcp.TcpError.InsufficientResources,
-      { self with host := t })
-  | fictionet_interface_streams.tcp.TcpHostAnswer.Received _ =>
-    ok (core.result.Result.Err
-      fictionet_interface_streams.tcp.TcpError.InsufficientResources,
-      { self with host := t })
-  | fictionet_interface_streams.tcp.TcpHostAnswer.Status _ =>
-    ok (core.result.Result.Err
-      fictionet_interface_streams.tcp.TcpError.InsufficientResources,
-      { self with host := t })
-  | fictionet_interface_streams.tcp.TcpHostAnswer.Refused e =>
-    sockets.tcp_calls.TcpSockets.open_refused TcpMemoryInst
-      { self with host := t }
-      (fictionet_interface_streams.tcp.TcpHostCall.OpenActive «at»
-      ends.local.address ends.local.port ends.remote.address ends.remote.port)
-      e
-
-/-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::retry_ephemeral]: loop 0:
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
-@[rust_loop]
-def sockets.tcp_calls.TcpSockets.retry_ephemeral_loop
-  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  («at» : Std.Usize) (ends : sockets.tcp_calls.Active) (tries : Std.U32) :
-  Result ((core.result.Result fictionet_interface_streams.tcp.TcpName
-    fictionet_interface_streams.tcp.TcpError) × (sockets.tcp.TcpSockets TM
-    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-    Clause0_Clause0_Rows Clause0_Clause0_Owed))
-  := do
-  let i ← sockets.tcp.EPHEMERAL_COUNT
-  if tries < i
+  let o ←
+    fictionet_layer_tcp.stream.Tcp.row_state
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «at»
+  let b ←
+    match o with
+    | none => ok false
+    | some ts =>
+      match ts with
+      | fictionet_interface_streams.tcp.TcpState.Listen => ok false
+      | fictionet_interface_streams.tcp.TcpState.SynSent => ok false
+      | fictionet_interface_streams.tcp.TcpState.SynReceived => ok false
+      | fictionet_interface_streams.tcp.TcpState.Established => ok false
+      | fictionet_interface_streams.tcp.TcpState.FinWait1 => ok false
+      | fictionet_interface_streams.tcp.TcpState.FinWait2 => ok false
+      | fictionet_interface_streams.tcp.TcpState.CloseWait => ok false
+      | fictionet_interface_streams.tcp.TcpState.Closing => ok false
+      | fictionet_interface_streams.tcp.TcpState.LastAck => ok false
+      | fictionet_interface_streams.tcp.TcpState.TimeWait => ok true
+  if b
   then
-    let i1 ← sockets.tcp.next_ephemeral ends.local.port
-    let tries1 ← tries + 1#u32
-    let (r, self1) ←
-      sockets.tcp_calls.TcpSockets.open_active_once TcpMemoryInst self «at»
-        { ends with «local» := { ends.local with port := i1 } }
-    let (self2, r1, b) ←
-      match r with
-      | core.result.Result.Ok _ => ok (self1, r, false)
-      | core.result.Result.Err te =>
-        do
-        let b1 ←
-          match te with
-          | fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist =>
-            ok false
-          | fictionet_interface_streams.tcp.TcpError.ConnectionClosing =>
-            ok false
-          | fictionet_interface_streams.tcp.TcpError.ConnectionAlreadyExists =>
-            ok true
-          | fictionet_interface_streams.tcp.TcpError.RemoteSocketUnspecified =>
-            ok false
-          | fictionet_interface_streams.tcp.TcpError.InvalidRemote => ok false
-          | fictionet_interface_streams.tcp.TcpError.InsufficientResources =>
-            ok false
-          | fictionet_interface_streams.tcp.TcpError.ConnectionReset =>
-            ok false
-          | fictionet_interface_streams.tcp.TcpError.ConnectionRefused =>
-            ok false
-          | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
-            ok false
-          | fictionet_interface_streams.tcp.TcpError.PortInUse => ok false
-        ok (self1, r, b1)
-    if b
-    then
-      sockets.tcp_calls.TcpSockets.retry_ephemeral_loop TcpMemoryInst self2
-        «at» { ends with «local» := { ends.local with port := i1 } } tries1
-    else ok (r1, self2)
-  else
-    ok (core.result.Result.Err
-      fictionet_interface_streams.tcp.TcpError.ConnectionAlreadyExists, self)
-partial_fixpoint
-
-/-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::retry_ephemeral]:
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
-@[reducible]
-def sockets.tcp_calls.TcpSockets.retry_ephemeral
-  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  («at» : Std.Usize) (ends : sockets.tcp_calls.Active) :
-  Result ((core.result.Result fictionet_interface_streams.tcp.TcpName
-    fictionet_interface_streams.tcp.TcpError) × (sockets.tcp.TcpSockets TM
-    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-    Clause0_Clause0_Rows Clause0_Clause0_Owed))
-  := do
-  sockets.tcp_calls.TcpSockets.retry_ephemeral_loop TcpMemoryInst self «at»
-    ends 0#u32
-
-/-- [fictionet_stack::sockets::tcp_calls::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::open_active]:
-    Source: 'stack/src/sockets/tcp_calls.rs' -/
-def sockets.tcp_calls.TcpSockets.open_active
-  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
-  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
-  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
-  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-  Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
-  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
-  («at» : Std.Usize) (ends : sockets.tcp_calls.Active) (drawn : Bool) :
-  Result ((core.result.Result fictionet_interface_streams.tcp.TcpName
-    fictionet_interface_streams.tcp.TcpError) × (sockets.tcp.TcpSockets TM
-    Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
-    Clause0_Clause0_Rows Clause0_Clause0_Owed))
-  := do
-  let (r, self1) ←
-    sockets.tcp_calls.TcpSockets.open_active_once TcpMemoryInst self «at»
-      ends
-  match r with
-  | core.result.Result.Ok _ => ok (r, self1)
-  | core.result.Result.Err te =>
-    match te with
-    | fictionet_interface_streams.tcp.TcpError.ConnectionDoesNotExist =>
-      ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.ConnectionClosing =>
-      ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.ConnectionAlreadyExists =>
-      if drawn
-      then
-        sockets.tcp_calls.TcpSockets.retry_ephemeral TcpMemoryInst self1 «at»
-          ends
-      else ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.RemoteSocketUnspecified =>
-      ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.InvalidRemote => ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.InsufficientResources =>
-      ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.ConnectionReset => ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.ConnectionRefused =>
-      ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.ConnectionTimedOut =>
-      ok (r, self1)
-    | fictionet_interface_streams.tcp.TcpError.PortInUse => ok (r, self1)
+    let self1 ←
+      sockets.tcp_calls.TcpSockets.abort_before_open TcpMemoryInst self «at»
+    let (r, self2) ←
+      sockets.tcp_calls.TcpSockets.open_passive TcpMemoryInst self1 «at» port
+        bound
+    match r with
+    | core.result.Result.Ok «name» =>
+      ok (core.result.Result.Ok «name», self2)
+    | core.result.Result.Err _ =>
+      ok (core.result.Result.Err sockets.tcp.ListenError.InvalidState, self2)
+  else ok (core.result.Result.Err sockets.tcp.ListenError.InvalidState, self)
 
 end fictionet_stack

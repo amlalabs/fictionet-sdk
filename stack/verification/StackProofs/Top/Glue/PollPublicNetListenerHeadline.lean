@@ -4,24 +4,20 @@ import StackProofs.Top.Glue.PollPublicMixedLifecycle
 
 /-! # Closed full-range (`68..65535`) and `1500`-byte standard owned `Net` listener handoff headlines
 
-Wires `NetListenerAcceptBranch`, `NetListenerEchoReleaseReuseTrace`, and
+Wires the generated `accept` (`stack/src/sockets/listener.rs`), `NetListenerEchoReleaseReuseTrace`, and
 `NetListenerMixedEchoReleaseReuseTrace` into the closed full-range four-layer
 RFC headlines (`AdmittedClosedEmptySixFitOutcome` and
 `AdmittedClosedMixedOutcome`) with zero protocol premises:
 1. **Per-branch acceptance closure** (`closed_full_range_net_listener_accept_branch_{native_tx,exact_tx}`):
-   lifts EVERY branch of `Net::accept` (`pendingOpen`, `closedRelisten`,
-   `closedRelistenRefused`, `armedStatusRefused`, `handoffWithRearm`,
-   `handoffFullUnarmed`, `handoffRearmOptionsErrUnarmed`,
-   `handoffRearmListenErrUnarmed`, `unarmedForeignNet`, `unarmedRearm`,
-   `unarmedStillFull`, `unarmedRearmOptionsErr`, `unarmedRearmListenErr`) after
+   lifts every run of the generated `accept` (each of its arms, `AcceptRun`) after
    any `PublicTcpSixFitSequence` prefix, preserving listener configuration
-   `(net, localEp, options)` verbatim.
+   `(local, options)` verbatim.
 2. **Full echo + release + same-slot reuse closure**
    (`closed_full_range_net_listener_echo_release_reuse_{native_tx,exact_tx}` and
    `closed_full_range_net_listener_mixed_echo_release_reuse_{native_tx,exact_tx}`):
    simultaneously certifies:
    - exact echoed bytes `tr.hEcho.txSlice.val = tr.hEcho.rxBuf'.val.take tr.hEcho.rxCount.val`,
-   - listener configuration preservation `(net, localEp, options)`,
+   - listener configuration preservation `(local, options)`,
    - immediate stale-handle rejection at release (`row_of = Err ()`, `status = Err ()`),
    - same-slot reuse freshness (`hReuse.row = hAccepted.row`, `hReuse.tag ≠ hAccepted.tag`,
      `hReuse ≠ hAccepted`, `row_of ... hReuse = Ok _`, and stale `hAccepted` still
@@ -35,7 +31,7 @@ RFC headlines (`AdmittedClosedEmptySixFitOutcome` and
 
 Note on Rust-wrapper boundary: `net/src/` is not Aeneas-translated into Lean;
 every theorem below quantifies the actual translated `FictionetStack` calls
-corresponding to `Net::listen_with`, `Net::listen_fresh`, `Net::accept`,
+corresponding to `Net::listen_with`, the generated `accept` and `listen_fresh`,
 `Net::tcp().recv/send/shutdown`, `Net::close`, and `Net::abort`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -64,10 +60,10 @@ configuration, exact echoed bytes, immediate stale-handle rejection on release,
 and same-slot reuse freshness with post-reuse stale-handle rejection. -/
 def NetListenerReuseReceipt
     (tcp : sockets.TcpMemory TM TE B G C O)
-    (l0 l1 : NetListenerState) (stReleased stReused : State)
+    (l0 l1 : sockets.listener.Listening) (stReleased stReused : State)
     (hAccepted hReuse : sockets.TcpHandle)
     (rxBuf' txSlice : Slice U8) (rxCount txCount : Usize) : Prop :=
-  l1.net = l0.net ∧ l1.localEp = l0.localEp ∧ l1.options = l0.options ∧
+  l1.«local» = l0.«local» ∧ l1.options = l0.options ∧
   0 < rxCount.val ∧ 0 < txCount.val ∧ txSlice.val = rxBuf'.val.take rxCount.val ∧
   sockets.tcp.TcpSockets.row_of tcp stReleased.sockets.tcp hAccepted = ok (.Err ()) ∧
   sockets.tcp.TcpSockets.status tcp stReleased.sockets.tcp hAccepted = ok (.Err ()) ∧
@@ -79,10 +75,10 @@ def NetListenerReuseReceipt
   sockets.tcp.TcpSockets.row_of tcp stReused.sockets.tcp hAccepted = ok (.Err ()) ∧
   sockets.tcp.TcpSockets.status tcp stReused.sockets.tcp hAccepted = ok (.Err ())
 
-/-- Closed full-range (`68..65535`) per-branch `Net::accept` headline
+/-- Closed full-range (`68..65535`) per-arm `accept` headline
 (native-TX driver): lifts any `PublicTcpSixFitSequence` prefix followed by any
-`NetListenerAcceptBranch` and a closing `InterfaceOf.poll` into
-`AdmittedClosedEmptySixFitOutcome`, while preserving `(net, localEp, options)`. -/
+run of the generated `accept` and a closing `InterfaceOf.poll` into
+`AdmittedClosedEmptySixFitOutcome`, while preserving `(local, options)`. -/
 theorem closed_full_range_net_listener_accept_branch_native_tx
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
     {ports : fictionet_core.entropy.PortSource} {dev dev' : D} {now timestamp : time.Instant}
@@ -94,7 +90,9 @@ theorem closed_full_range_net_listener_accept_branch_native_tx
     {udpArenas : fictionet_layer_udp.memory.Arenas UM U P Rows Addr}
     {udpState : fictionet_layer_udp.Udp UM U P Rows Addr} {udpEntries : UE}
     {caps : sockets.Capacities} {ss : Socks} {preAcc postAcc out : State}
-    {l l' : NetListenerState} {accRes : NetAcceptResult} {answer : iface.PollResult}
+    {l l' : sockets.listener.Listening}
+    {accRes : core.result.Result (Option sockets.TcpHandle) sockets.listener.AcceptError}
+    {answer : iface.PollResult}
     (tcpLaws : TcpLayerTopInv.TcpStorageLaws TcpMem)
     (tcpEntriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -112,18 +110,24 @@ theorem closed_full_range_net_listener_accept_branch_native_tx
     (sockNew : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpState, udpEntries) caps =
       ok (.Ok ss))
     (prefixSeq : PublicTcpSixFitSequence driver tcp udp s.cx.device_ip_mtu ⟨s, dev', ss⟩ preAcc)
-    (branch : NetListenerAcceptBranch driver tcp udp l preAcc l' postAcc accRes)
+    (branch : sockets.listener.SocketSet.accept tcp udp preAcc.sockets l = ok (accRes, postAcc.sockets, l'))
+    (same : postAcc.ifaceState = preAcc.ifaceState ∧ postAcc.dev = preAcc.dev)
     (returned : iface.InterfaceOf.poll driver tcp udp postAcc.ifaceState timestamp
       postAcc.dev postAcc.sockets = ok (answer, out.toTuple)) :
-    l'.net = l.net ∧ l'.localEp = l.localEp ∧ l'.options = l.options ∧
+    l'.«local» = l.«local» ∧ l'.options = l.options ∧
     AdmittedClosedEmptySixFitOutcome tcp udp tcpLaws tcpCfg tcpKey cookieKey dev dev' s ss out
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       (PublicGrantPollStepObservation driver tcp udp postAcc out timestamp answer ∧
         GrantPollStepTrace driver tcp udp postAcc out timestamp) := by
-  have ⟨hN, hE, hO⟩ := branch.preserves_config
-  exact ⟨hN, hE, hO, closed_full_range_tcp_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw
+  have ⟨hE, hO⟩ := accept_keeps_config branch
+  have framed : preAcc.withSockets postAcc.sockets = postAcc := by
+    obtain ⟨hIface, hDev⟩ := same
+    cases preAcc; cases postAcc; simp_all
+  have acceptSeq : PublicTcpSixFitSequence driver tcp udp s.cx.device_ip_mtu preAcc postAcc :=
+    framed ▸ accept_tcpSixFit branch
+  exact ⟨hE, hO, closed_full_range_tcp_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw
     tcpBufInj udpLaws entries udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew
-    (prefixSeq.append branch.toTcpSixFitSequence) returned⟩
+    (prefixSeq.append acceptSeq) returned⟩
 
 /-- Closed full-range (`68..65535`) end-to-end TCP listener handoff → exact
 echo → release → same-slot reuse headline (native-TX driver, zero protocol
@@ -162,11 +166,11 @@ theorem closed_full_range_net_listener_echo_release_reuse_native_tx
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       (PublicGrantPollStepObservation driver tcp udp tr.stPreFinal out tr.tFinal tr.ansFinal ∧
         GrantPollStepTrace driver tcp udp tr.stPreFinal out tr.tFinal) := by
-  have ⟨hN, hE, hO⟩ := tr.hAccept.preserves_config
+  have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
   have ⟨hRelRow, hRelSt⟩ := tr.hRelease.invalidates_handle tcpEntriesLaw tr.hAccNz
   have ⟨hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩ :=
     tr.hReuseStep.fresh_and_stale_rejected tcpEntriesLaw
-  exact ⟨⟨hN, hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
+  exact ⟨⟨hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩,
     closed_full_range_tcp_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj
       udpLaws entries udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew
@@ -210,11 +214,11 @@ theorem closed_full_range_net_listener_echo_release_reuse_exact_tx
       (fun cfg => configuredLinkRelForMedium cfg s.cx.device_ip_mtu s.stack.link.medium)
       (PublicPollStepObservation driver tcp udp tr.stPreFinal out tr.tFinal tr.ansFinal ∧
         PollStepTrace driver tcp udp tr.stPreFinal out tr.tFinal) := by
-  have ⟨hN, hE, hO⟩ := tr.hAccept.preserves_config
+  have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
   have ⟨hRelRow, hRelSt⟩ := tr.hRelease.invalidates_handle tcpEntriesLaw tr.hAccNz
   have ⟨hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩ :=
     tr.hReuseStep.fresh_and_stale_rejected tcpEntriesLaw
-  exact ⟨⟨hN, hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
+  exact ⟨⟨hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩,
     closed_full_range_tcp_lifecycle_then_poll_exact_tx tcpLaws tcpEntriesLaw tcpBufInj
       udpLaws entries udpAddresses exactTx ifaceNew startTcp installed onDevice startUdp sockNew
@@ -258,11 +262,11 @@ theorem closed_full_range_net_listener_mixed_echo_release_reuse_native_tx
       (fun sk => UdpSocketTableInv udp sk.udp)
       (PublicGrantPollStepObservation driver tcp udp tr.stPreFinal out tr.tFinal tr.ansFinal ∧
         GrantPollStepTrace driver tcp udp tr.stPreFinal out tr.tFinal) := by
-  have ⟨hN, hE, hO⟩ := tr.hAccept.preserves_config
+  have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
   have ⟨hRelRow, hRelSt⟩ := tr.hRelease.invalidates_handle tcpEntriesLaw tr.hAccNz
   have ⟨hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩ :=
     tr.hReuseStep.fresh_and_stale_rejected tcpEntriesLaw
-  exact ⟨⟨hN, hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
+  exact ⟨⟨hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩,
     closed_full_range_mixed_lifecycle_then_poll_native_tx tcpLaws tcpEntriesLaw tcpBufInj
       udpLaws entries udpAddresses ifaceNew startTcp installed onDevice startUdp sockNew
@@ -279,35 +283,41 @@ variable {D : Type} {driver : device.Device D}
 local notation "R0" => (7172#usize)
 local notation "MB0" => (6000#usize)
 
-/-- Borrowed `&mut [T]` exact `State` equality on a `Full` rearm path
-(`handoffFullUnarmed` or `unarmedStillFull`, using `borrowTcpEntries_sliceMutId`). -/
+/-- Borrowed `&mut [T]` exact `State` equality when `listen_fresh` finds no free row
+(a handover or an unarmed listener left without a row, using `borrowTcpEntries_sliceMutId`). -/
 theorem borrowed_handoff_full_unarmed_state_eq
     (boot : fictionet_layer_udp.Bootstrap)
-    {l : NetListenerState} {before after : AppBorrowState R0 MB0 D}
+    {l : sockets.listener.Listening} {before after : AppBorrowState R0 MB0 D}
     {es : Slice sockets.TcpEntry}
     (hRef : borrowTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref
       before.sockets.tcp.entries = ok es)
     (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows borrowTcpSocketsMemory before.sockets.tcp = ok r →
       r.val ≤ U32.max)
-    (hFull : NetListenFreshStep driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
-      l.localEp l.options before after .full) :
-    after = before :=
-  hFull.full_eq borrowTcpEntriesLawful borrowTcpEntries_sliceMutId hRef hRowsLe
+    (hFull : sockets.listener.SocketSet.listen_fresh borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
+      before.sockets l.«local» l.options = ok (.Ok none, after.sockets))
+    (same : after.ifaceState = before.ifaceState ∧ after.dev = before.dev) :
+    after = before := by
+  have hSocks := listen_fresh_full_eq borrowTcpEntriesLawful borrowTcpEntries_sliceMutId hRef hRowsLe hFull
+  obtain ⟨hIface, hDev⟩ := same
+  cases before; cases after; simp_all
 
-/-- Owned `Vec<T>` exact `State` equality on a `Full` rearm path
-(`handoffFullUnarmed` or `unarmedStillFull`, using `vecTcpEntries_sliceMutId`). -/
+/-- Owned `Vec<T>` exact `State` equality when `listen_fresh` finds no free row
+(a handover or an unarmed listener left without a row, using `vecTcpEntries_sliceMutId`). -/
 theorem vec_handoff_full_unarmed_state_eq
     (boot : fictionet_layer_udp.Bootstrap)
-    {l : NetListenerState} {before after : AppVecState R0 MB0 D}
+    {l : sockets.listener.Listening} {before after : AppVecState R0 MB0 D}
     {es : Slice sockets.TcpEntry}
     (hRef : vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref
       before.sockets.tcp.entries = ok es)
     (hRowsLe : ∀ r, sockets.tcp.TcpSockets.rows vecTcpSocketsMemory before.sockets.tcp = ok r →
       r.val ≤ U32.max)
-    (hFull : NetListenFreshStep driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
-      l.localEp l.options before after .full) :
-    after = before :=
-  hFull.full_eq vecTcpEntriesLawful vecTcpEntries_sliceMutId hRef hRowsLe
+    (hFull : sockets.listener.SocketSet.listen_fresh vecTcpSocketsMemory (vecUdpSocketsMemory boot)
+      before.sockets l.«local» l.options = ok (.Ok none, after.sockets))
+    (same : after.ifaceState = before.ifaceState ∧ after.dev = before.dev) :
+    after = before := by
+  have hSocks := listen_fresh_full_eq vecTcpEntriesLawful vecTcpEntries_sliceMutId hRef hRowsLe hFull
+  obtain ⟨hIface, hDev⟩ := same
+  cases before; cases after; simp_all
 
 /-- Actual `1500`-byte Ethernet (`1514`-byte frame) owned constructor + closed
 `Net` listener handoff → exact echo → release → same-slot reuse headline: zero
@@ -340,11 +350,11 @@ theorem standard_owned_constructed_net_listener_echo_release_reuse_eth_v6
     standard_owned_constructed_tcp_lifecycle_closed_eth_v6 driver dev loopback mac sources ports
       now id tcpKey udpKey capabilities valid
   refine ⟨s, ss, made, hMed, mtu, ownedStart, fun tr => ?_⟩
-  have ⟨hN, hE, hO⟩ := tr.hAccept.preserves_config
+  have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
   have ⟨hRelRow, hRelSt⟩ := tr.hRelease.invalidates_handle vecTcpEntriesLawful tr.hAccNz
   have ⟨hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩ :=
     tr.hReuseStep.fresh_and_stale_rejected vecTcpEntriesLawful
-  exact ⟨⟨hN, hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
+  exact ⟨⟨hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩,
     hRun tr.toPrefixSequence tr.hPollFinal⟩
 
@@ -378,11 +388,11 @@ theorem standard_owned_constructed_net_listener_echo_release_reuse_bare_ip
     standard_owned_constructed_tcp_lifecycle_closed_bare_ip driver dev loopback sources ports
       now id tcpKey udpKey capabilities
   refine ⟨s, ss, made, hMed, mtu, ownedStart, fun tr => ?_⟩
-  have ⟨hN, hE, hO⟩ := tr.hAccept.preserves_config
+  have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
   have ⟨hRelRow, hRelSt⟩ := tr.hRelease.invalidates_handle vecTcpEntriesLawful tr.hAccNz
   have ⟨hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩ :=
     tr.hReuseStep.fresh_and_stale_rejected vecTcpEntriesLawful
-  exact ⟨⟨hN, hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
+  exact ⟨⟨hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩,
     hRun tr.toPrefixSequence tr.hPollFinal⟩
 
@@ -476,13 +486,13 @@ theorem concrete_closed_net_listener_echo_reuse_borrowed_matrix
             tr.stPreFinal out tr.tFinal tr.ansFinal ∧
             PollStepTrace driver borrowTcpSocketsMemory (borrowUdpSocketsMemory boot)
               tr.stPreFinal out tr.tFinal))) := by
-  have ⟨hN, hE, hO⟩ := tr.hAccept.preserves_config
+  have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
   have ⟨hRelRow, hRelSt⟩ := tr.hRelease.invalidates_handle borrowTcpEntriesLawful tr.hAccNz
   have ⟨hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩ :=
     tr.hReuseStep.fresh_and_stale_rejected borrowTcpEntriesLawful
   have hMat := concrete_closed_tcp_lifecycle_borrowed_matrix boot ifaceNew startTcp installed
     onDevice startUdp sockNew tr.toPrefixSequence tr.hPollFinal
-  exact ⟨⟨hN, hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
+  exact ⟨⟨hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩, hMat⟩
 
 /-- Owned `Vec<T>` full-range (`68..1500` at standard arenas) closed `Net`
@@ -575,13 +585,13 @@ theorem concrete_closed_net_listener_echo_reuse_vec_matrix
             tr.stPreFinal out tr.tFinal tr.ansFinal ∧
             PollStepTrace driver vecTcpSocketsMemory (vecUdpSocketsMemory boot)
               tr.stPreFinal out tr.tFinal))) := by
-  have ⟨hN, hE, hO⟩ := tr.hAccept.preserves_config
+  have ⟨hE, hO⟩ := accept_keeps_config tr.hAccept
   have ⟨hRelRow, hRelSt⟩ := tr.hRelease.invalidates_handle vecTcpEntriesLawful tr.hAccNz
   have ⟨hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩ :=
     tr.hReuseStep.fresh_and_stale_rejected vecTcpEntriesLawful
   have hMat := concrete_closed_tcp_lifecycle_vec_matrix boot ifaceNew startTcp installed
     onDevice startUdp sockNew tr.toPrefixSequence tr.hPollFinal
-  exact ⟨⟨hN, hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
+  exact ⟨⟨hE, hO, tr.hEcho.hRxPos, tr.hEcho.hTxPos, tr.hEcho.hEchoBytes,
     hRelRow, hRelSt, hSameRow, hTagNe, hNe, hNewOk, hOldRowErr, hOldStErr⟩, hMat⟩
 
 end StandardOwnedAndStorageNetListener

@@ -7,6 +7,7 @@ import TcpLayer.Effect.Tcp.Settle
 import TcpLayer.Lemmas.Seat.SettleKeeps
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
+import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 
 /-! # Native TCP application call and refusal bridge lemmas
 

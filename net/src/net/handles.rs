@@ -1,12 +1,10 @@
 //! The handles a program holds: each names one socket the network owns.
 
-use fictionet_stack::sockets::{
-    ListenEndpoint, SocketSet, TcpHandle, TcpMemory, UdpHandle, UdpMemory,
-};
+use fictionet_stack::sockets::{Listening, SocketSet, TcpHandle, TcpMemory, UdpHandle, UdpMemory};
 
 use self::private::Here;
 use super::Error;
-use crate::socket::tcp::{State, TcpOptions};
+use crate::socket::tcp::State;
 
 pub(super) mod private {
     use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpHandle, UdpMemory};
@@ -70,12 +68,8 @@ pub trait BoundUdp: Socket + private::Udp {}
 #[must_use = "a socket stays open until net.close(it)"]
 #[derive(Debug)]
 pub struct TcpListener {
-    /// The row listening now, `None` until a row is free again.
-    pub(super) row: Option<TcpHandle>,
-    /// Where it listens.
-    pub(super) local: ListenEndpoint,
-    /// The settings each row it listens on takes.
-    pub(super) options: TcpOptions,
+    /// Its row, where it listens, and the settings each row takes.
+    pub(super) listening: Listening,
 }
 
 /// A TCP connection, made by `Net::connect` or `Net::accept`: its calls
@@ -130,7 +124,7 @@ impl private::Sealed for TcpListener {
         _: Here,
         set: &mut SocketSet<TM, UM>,
     ) -> Result<(), Error> {
-        match self.row {
+        match self.listening.row {
             // A connection it was taking (in SYN-RECEIVED) closes as a
             // stream does; a row only listening goes at once.
             Some(h) if set.tcp().status(h)?.state == State::SynReceived => Ok(set.release_tcp(h)?),
@@ -146,7 +140,7 @@ impl private::Reset for TcpListener {
         _: Here,
         set: &mut SocketSet<TM, UM>,
     ) -> Result<(), Error> {
-        match self.row {
+        match self.listening.row {
             // A connection it was taking (in SYN-RECEIVED) is reset.
             Some(h) => Ok(set.remove_tcp(h)?),
             None => Ok(()),

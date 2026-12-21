@@ -2,6 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetLayerTcp.Groups.stream_Tcp_row_can_send
+public import FictionetLayerTcp.Groups.stream_Tcp_row_may_recv
+public import FictionetLayerTcp.Groups.stream_Tcp_row_may_send
+public import FictionetLayerTcp.Groups.stream_Tcp_row_unread
+public import FictionetLayerTcp.Groups.stream_Tcp_status
+public import FictionetStack.Groups.sockets_tcp_TcpSockets
+public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_TcpHandle
+public import FictionetStack.Groups.sockets_InvalidHandle
+public import FictionetStack.Groups.sockets_tcp_State
+public import FictionetStack.Groups.sockets_ListenEndpoint_Insts_CoreDefaultDefault_default
+public import FictionetStack.Groups.sockets_tcp_state_of
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,70 +39,177 @@ structure sockets.Endpoint where
   address : fictionet_core.addresses.Address
   port : Std.U16
 
-/-- [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::Endpoint}::clone]:
-    Source: 'stack/src/sockets/mod.rs'
+/-- [fictionet_stack::sockets::tcp::TcpStatus]
+    Source: 'stack/src/sockets/tcp.rs'
     Visibility: public -/
-def sockets.Endpoint.Insts.CoreCloneClone.clone
-  (self : sockets.Endpoint) : Result sockets.Endpoint := do
-  ok self
+structure sockets.tcp.TcpStatus where
+  state : sockets.tcp.State
+  is_open : Bool
+  is_listening : Bool
+  is_active : Bool
+  may_send : Bool
+  may_recv : Bool
+  can_send : Bool
+  can_recv : Bool
+  recv_capacity : Std.Usize
+  send_capacity : Std.Usize
+  recv_queue : Std.Usize
+  send_queue : Std.Usize
+  «local» : Option sockets.Endpoint
+  remote : Option sockets.Endpoint
+  listen : sockets.ListenEndpoint
 
-/-- Trait implementation: [fictionet_stack::sockets::{impl core::clone::Clone for fictionet_stack::sockets::Endpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
-def sockets.Endpoint.Insts.CoreCloneClone : core.clone.Clone sockets.Endpoint
-  := {
-  clone := sockets.Endpoint.Insts.CoreCloneClone.clone
-}
+/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::status_at]:
+    Source: 'stack/src/sockets/tcp.rs' -/
+def sockets.tcp.TcpSockets.status_at
+  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  («at» : Std.Usize) :
+  Result sockets.tcp.TcpStatus
+  := do
+  let state ← sockets.tcp.TcpSockets.state_at TcpMemoryInst self «at»
+  let o ← sockets.tcp.TcpSockets.name_at TcpMemoryInst self «at»
+  let (self1, st) ←
+    match o with
+    | none => ok (self, none)
+    | some «name» =>
+      do
+      let st1 ←
+        fictionet_layer_tcp.stream.Tcp.status
+          TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.host «name»
+      ok (self, st1)
+  let (self2, state1, recv_queue, send_queue, «local», remote) ←
+    match st with
+    | none =>
+      do
+      let i ←
+        fictionet_layer_tcp.stream.Tcp.row_unread
+          TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self1.host «at»
+      ok (self1, state, i, 0#usize, none, none)
+    | some s =>
+      do
+      let b ←
+        match state with
+        | sockets.tcp.State.Closed => ok false
+        | sockets.tcp.State.Listen => ok true
+        | sockets.tcp.State.SynSent => ok false
+        | sockets.tcp.State.SynReceived => ok false
+        | sockets.tcp.State.Established => ok false
+        | sockets.tcp.State.FinWait1 => ok false
+        | sockets.tcp.State.FinWait2 => ok false
+        | sockets.tcp.State.CloseWait => ok false
+        | sockets.tcp.State.Closing => ok false
+        | sockets.tcp.State.LastAck => ok false
+        | sockets.tcp.State.TimeWait => ok false
+      let (o1, o2) ←
+        if b
+        then ok (none, none)
+        else
+          ok (some ({ address := s.local_address, port := s.local_port } :
+            sockets.Endpoint), some
+            ({ address := s.remote_address, port := s.remote_port } :
+            sockets.Endpoint))
+      ok (self1, state, s.ready, s.queued, o1, o2)
+  let b ←
+    match state1 with
+    | sockets.tcp.State.Closed => ok true
+    | sockets.tcp.State.Listen => ok false
+    | sockets.tcp.State.SynSent => ok false
+    | sockets.tcp.State.SynReceived => ok false
+    | sockets.tcp.State.Established => ok false
+    | sockets.tcp.State.FinWait1 => ok false
+    | sockets.tcp.State.FinWait2 => ok false
+    | sockets.tcp.State.CloseWait => ok false
+    | sockets.tcp.State.Closing => ok false
+    | sockets.tcp.State.LastAck => ok false
+    | sockets.tcp.State.TimeWait => ok true
+  let b1 ←
+    match state1 with
+    | sockets.tcp.State.Closed => ok false
+    | sockets.tcp.State.Listen => ok true
+    | sockets.tcp.State.SynSent => ok false
+    | sockets.tcp.State.SynReceived => ok false
+    | sockets.tcp.State.Established => ok false
+    | sockets.tcp.State.FinWait1 => ok false
+    | sockets.tcp.State.FinWait2 => ok false
+    | sockets.tcp.State.CloseWait => ok false
+    | sockets.tcp.State.Closing => ok false
+    | sockets.tcp.State.LastAck => ok false
+    | sockets.tcp.State.TimeWait => ok false
+  let b2 ←
+    match state1 with
+    | sockets.tcp.State.Closed => ok true
+    | sockets.tcp.State.Listen => ok true
+    | sockets.tcp.State.SynSent => ok false
+    | sockets.tcp.State.SynReceived => ok false
+    | sockets.tcp.State.Established => ok false
+    | sockets.tcp.State.FinWait1 => ok false
+    | sockets.tcp.State.FinWait2 => ok false
+    | sockets.tcp.State.CloseWait => ok false
+    | sockets.tcp.State.Closing => ok false
+    | sockets.tcp.State.LastAck => ok false
+    | sockets.tcp.State.TimeWait => ok true
+  let b3 ←
+    fictionet_layer_tcp.stream.Tcp.row_may_send
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host «at»
+  let b4 ←
+    fictionet_layer_tcp.stream.Tcp.row_may_recv
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host «at»
+  let b5 ←
+    fictionet_layer_tcp.stream.Tcp.row_can_send
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host «at»
+  let b6 ←
+    fictionet_layer_tcp.stream.Tcp.row_ready
+      TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self2.host «at»
+  let le ←
+    sockets.tcp.TcpSockets.listened_at TcpMemoryInst self2 «at» state1
+  ok
+    {
+      state := state1,
+      is_open := (¬ b),
+      is_listening := b1,
+      is_active := (¬ b2),
+      may_send := b3,
+      may_recv := b4,
+      can_send := b5,
+      can_recv := b6,
+      recv_capacity := self2.receive_bytes,
+      send_capacity := self2.send_bytes,
+      recv_queue,
+      send_queue,
+      «local»,
+      remote,
+      listen := le
+    }
 
-/-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::Copy for fictionet_stack::sockets::Endpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
-def sockets.Endpoint.Insts.CoreMarkerCopy : core.marker.Copy sockets.Endpoint
-  := {
-  cloneInst := sockets.Endpoint.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_stack::sockets::{impl core::marker::StructuralPartialEq for fictionet_stack::sockets::Endpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
-def sockets.Endpoint.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq sockets.Endpoint := {
-}
-
-/-- [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::Endpoint> for fictionet_stack::sockets::Endpoint}::eq]:
-    Source: 'stack/src/sockets/mod.rs'
+/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::status]:
+    Source: 'stack/src/sockets/tcp.rs'
     Visibility: public -/
-def sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq
-  (self : sockets.Endpoint) (other : sockets.Endpoint) : Result Bool := do
-  if self.port = other.port
-  then
-    fictionet_core.addresses.Address.Insts.CoreCmpPartialEqAddress.eq
-      self.address other.address
-  else ok false
-
-/-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::PartialEq<fictionet_stack::sockets::Endpoint> for fictionet_stack::sockets::Endpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
-impl_def sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint : core.cmp.PartialEq
-  sockets.Endpoint sockets.Endpoint := {
-  eq := sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint.eq
-  ne := core.cmp.PartialEq.ne.trait_default
-    sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint
-}
-
-/-- [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::Endpoint}::assert_fields_are_eq]:
-    Source: 'stack/src/sockets/mod.rs'
-    Visibility: public -/
-def sockets.Endpoint.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : sockets.Endpoint) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_stack::sockets::{impl core::cmp::Eq for fictionet_stack::sockets::Endpoint}]
-    Source: 'stack/src/sockets/mod.rs' -/
-@[reducible]
-def sockets.Endpoint.Insts.CoreCmpEq : core.cmp.Eq sockets.Endpoint := {
-  partialEqInst := sockets.Endpoint.Insts.CoreCmpPartialEqEndpoint
-  assert_fields_are_eq := sockets.Endpoint.Insts.CoreCmpEq.assert_fields_are_eq
-}
+def sockets.tcp.TcpSockets.status
+  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (h : sockets.TcpHandle) :
+  Result (core.result.Result sockets.tcp.TcpStatus sockets.InvalidHandle)
+  := do
+  let r ← sockets.tcp.TcpSockets.row_of TcpMemoryInst self h
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let ts ← sockets.tcp.TcpSockets.status_at TcpMemoryInst self val
+    ok (core.result.Result.Ok ts)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      sockets.tcp.TcpStatus (core.convert.FromSame sockets.InvalidHandle)
+      residual
 
 end fictionet_stack

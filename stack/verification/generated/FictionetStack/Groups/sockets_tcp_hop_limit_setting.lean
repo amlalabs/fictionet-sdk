@@ -2,6 +2,13 @@
 module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpHopLimit
+public import FictionetInterfaceStreams.Groups.tcp_TcpName
+public import FictionetStack.Groups.sockets_tcp_TcpSockets
+public import FictionetStack.Groups.sockets_tcp_Algorithm
+public import FictionetStack.Groups.sockets_ListenEndpoint
+public import FictionetStack.Groups.sockets_tcp_is_cubic
+public import FictionetStack.Groups.sockets_tcp_same_hop_limit
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_give
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,5 +39,100 @@ def sockets.tcp.hop_limit_setting
   | some v =>
     ok (fictionet_interface_streams.tcp.TcpSetting.HopLimit
       (fictionet_interface_streams.tcp.TcpHopLimit.Set v))
+
+/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::give_each]:
+    Source: 'stack/src/sockets/tcp.rs' -/
+def sockets.tcp.TcpSockets.give_each
+  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  («name» : fictionet_interface_streams.tcp.TcpName)
+  (old : sockets.tcp.Settings) (new : sockets.tcp.Settings) :
+  Result (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  := do
+  let self1 ←
+    if new.ack_delay_ms != old.ack_delay_ms
+    then
+      sockets.tcp.TcpSockets.give TcpMemoryInst self «name»
+        (fictionet_interface_streams.tcp.TcpSetting.AckDelayMs
+        new.ack_delay_ms)
+    else ok self
+  let self2 ←
+    if new.timestamps != old.timestamps
+    then
+      sockets.tcp.TcpSockets.give TcpMemoryInst self1 «name»
+        (fictionet_interface_streams.tcp.TcpSetting.Timestamps new.timestamps)
+    else ok self1
+  let self3 ←
+    if new.nagle != old.nagle
+    then
+      sockets.tcp.TcpSockets.give TcpMemoryInst self2 «name»
+        (fictionet_interface_streams.tcp.TcpSetting.Nagle new.nagle)
+    else ok self2
+  let b ← sockets.tcp.same_hop_limit new.hop_limit old.hop_limit
+  let self4 ←
+    if b
+    then ok self3
+    else
+      do
+      let ts ← sockets.tcp.hop_limit_setting new.hop_limit
+      sockets.tcp.TcpSockets.give TcpMemoryInst self3 «name» ts
+  let self5 ←
+    if new.tos != old.tos
+    then
+      sockets.tcp.TcpSockets.give TcpMemoryInst self4 «name»
+        (fictionet_interface_streams.tcp.TcpSetting.Tos new.tos)
+    else ok self4
+  let b1 ← sockets.tcp.same_algorithm new.algorithm old.algorithm
+  let self6 ←
+    if b1
+    then ok self5
+    else
+      do
+      let b2 ← sockets.tcp.is_cubic new.algorithm
+      sockets.tcp.TcpSockets.give TcpMemoryInst self5 «name»
+        (fictionet_interface_streams.tcp.TcpSetting.Cubic b2)
+  let self7 ←
+    if new.user_timeout_ms != old.user_timeout_ms
+    then
+      sockets.tcp.TcpSockets.give TcpMemoryInst self6 «name»
+        (fictionet_interface_streams.tcp.TcpSetting.UserTimeoutMs
+        new.user_timeout_ms)
+    else ok self6
+  if new.keep_alive_ms != old.keep_alive_ms
+  then
+    let self8 ←
+      sockets.tcp.TcpSockets.give TcpMemoryInst self7 «name»
+        (fictionet_interface_streams.tcp.TcpSetting.KeepAliveIntvlMs
+        new.keep_alive_ms)
+    sockets.tcp.TcpSockets.give TcpMemoryInst self8 «name»
+      (fictionet_interface_streams.tcp.TcpSetting.KeepAliveMs
+      new.keep_alive_ms)
+  else ok self7
+
+/-- [fictionet_stack::sockets::tcp::{fictionet_stack::sockets::tcp::TcpSockets<TM, Clause0_Entries, Clause0_Clause0_Buffer, Clause0_Clause0_Runs, Clause0_Clause0_Rows, Clause0_Clause0_Owed>}::give_changed]:
+    Source: 'stack/src/sockets/tcp.rs' -/
+def sockets.tcp.TcpSockets.give_changed
+  {TM : Type _} {Clause0_Entries : Type _} {Clause0_Clause0_Buffer : Type _}
+  {Clause0_Clause0_Runs : Type _} {Clause0_Clause0_Rows : Type _}
+  {Clause0_Clause0_Owed : Type _} (TcpMemoryInst : sockets.TcpMemory TM
+  Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+  Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  (self : sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+  Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  («name» : fictionet_interface_streams.tcp.TcpName)
+  (old : sockets.tcp.Settings) (new : sockets.tcp.Settings) :
+  Result (sockets.tcp.TcpSockets TM Clause0_Entries Clause0_Clause0_Buffer
+    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed)
+  := do
+  let b ← sockets.tcp.same_settings old new
+  if b
+  then ok self
+  else sockets.tcp.TcpSockets.give_each TcpMemoryInst self «name» old new
 
 end fictionet_stack
