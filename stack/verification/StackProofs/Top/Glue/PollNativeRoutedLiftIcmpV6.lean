@@ -60,9 +60,10 @@ theorem native_v6_icmp_routed_taking {times : IpTimes}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     {taken6 : Option U128} (takes : ({ v6 := taken6 } : TakenAddress).Fits6 e6)
     (inv : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (aged : q.aged = s.host.now.val) (room : s.host.icmp.len.val < s.host.icmp.count.val)
+    (now : U64) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
@@ -166,9 +167,10 @@ theorem native_v6_icmp_routed_redirect
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (aged : q.aged = s.host.now.val) (room : s.host.icmp.len.val < s.host.icmp.count.val)
+    (now : U64) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
@@ -176,7 +178,7 @@ theorem native_v6_icmp_routed_redirect
     Nonempty { post : RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p //
       redirOf post.host = redirOf s.host } := by
   have law := native_v6_icmp_routed_taking (TakenAddress.fits6_none e6)
-    inv now aged room link p header offset decode tail bound
+    inv now aged link p header offset room decode tail bound
     (by rw [hostConfigTaking_none]; exact addressed)
   rwa [hostConfigTaking_none] at law
 
@@ -187,15 +189,16 @@ theorem native_v6_icmp_routed
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (aged : q.aged = s.host.now.val) (room : s.host.icmp.len.val < s.host.icmp.count.val)
+    (now : U64) (aged : q.aged = s.host.now.val)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv6.Packet) (offset : Usize)
+    (room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
     (decode : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p =
       ok (.Ok header))
     (tail : header.tail = .Upper 58#u8 offset) (bound : header.end.val ≤ U32.max)
     (addressed : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val)) :
     Nonempty (RoutedIcmpV6Post c e4 e6 r4 r6 g4 g6 s q now link p) := by
-  obtain ⟨post, _⟩ := native_v6_icmp_routed_redirect inv now aged room link p header offset
+  obtain ⟨post, _⟩ := native_v6_icmp_routed_redirect inv now aged link p header offset room
     decode tail bound addressed
   exact ⟨post⟩
 

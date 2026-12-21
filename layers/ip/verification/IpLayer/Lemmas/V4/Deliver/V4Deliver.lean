@@ -18,8 +18,8 @@ open scoped Classical
 
 /-- Unconditional IPv4 whole-datagram delivery (`v4.deliver`): non-ICMP transport
 datagrams and ICMP errors ALWAYS refine `Whole.Step.recv4`/`Whole.Step.icmp4`
-(never bailing out on `icmp.len > 0`). Echo Request and Redirect first settle
-the owed queue when it is not empty (`Host.settle_owed`: the outgrown head
+(never bailing out on `icmp.len > 0`). Echo Request first settles the owed
+queue when the reply ring is full, Redirect when it is not empty (`Host.settle_owed`: the outgrown head
 messages are dropped, `ds`, each an `outTooBig` at `t`); only they can then
 hit the bail-out disjunct, when a message that fits is still owed (both have
 `v4Protocol = 1`, matching Form 2 `controlOnly`). -/
@@ -162,9 +162,9 @@ theorem v4_deliver_spec
                | .Not => ok false
                | .Acquiring => ok false
              if (code = 0#u8) && b then
-               if s.host.icmp.len > 0#usize then do
+               if s.host.icmp.len >= s.host.icmp.count then do
                  let hs ← Host.settle_owed mem s.host now
-                 if hs.icmp.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, hs)
+                 if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs)
                  else echoK hs
                else echoK s.host
              else ok (fictionet_core.layer.Arrival.Done, host1)
@@ -299,9 +299,9 @@ theorem v4_deliver_spec
             unfold icmp4Meaning icmp4MinLength icmpType icmpCode
             rw [ht8, hc0, ← hid_eq, ← hsq_eq]
             simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
-          -- From a host owing nothing (`s.host` itself, or the settled one).
+          -- From a host whose reply ring has room (`s.host` itself, or the settled one).
           have hecho_from : ∀ (hx : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (qx : Whole.State),
-              IpInv mem c e4 e6 g4 g6 { s with host := hx } qx → hx.icmp.len.val = 0 →
+              IpInv mem c e4 e6 g4 g6 { s with host := hx } qx → hx.icmp.len.val < hx.icmp.count.val →
               hx.icmp.count = s.host.icmp.count →
               s.host.now.val ≤ hx.now.val → hx.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
               ∃ h' act owe, EchoAnswered mem c e4 e6 g4 g6 s now t link p qx hx h' act owe
@@ -327,22 +327,20 @@ theorem v4_deliver_spec
             rcases hres with ⟨hpos, _⟩ | ⟨act, owe, hans, hinv'⟩
             · exfalso
               have h1 : hx.icmp.len.val = hx.icmp.count.val := hpos
-              have h2 : hx.icmp.count = s.host.icmp.count := hcntx
-              have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
-              rw [h2] at h1; omega
+              omega
             · refine ⟨h', act, owe, {
                 run := ?_, answer := hans, inv := hinv',
                 now_eq := by rw [hnow']; exact heffx', limit_last := hlim' }⟩
               refine (htick_bindx hx effx _ htickx hinvx.routes4Empty).trans ?_
               simp only [bind_ok, hi2, hi3, hi5, hi6, lift, idU, sqU, hecho]
-          by_cases hicmp_pos : s.host.icmp.len > 0#usize
+          by_cases hicmp_pos : s.host.icmp.len >= s.host.icmp.count
           · obtain ⟨settled⟩ :=
               IpLayerFrontFitting.settle_owed_drops_spec mem c e4 e6 g4 g6 s q now t hinv
             have hsettle := settled.run; have hft := settled.settled
             have hnnil := settled.none_dropped; have hncons := settled.now_eq
             have hinv0 := settled.inv
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
-                (if settled.ring.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
+                (if settled.ring.len >= settled.ring.count then ok (fictionet_core.layer.Arrival.Done, { s.host with icmp := settled.ring, now := settled.clock })
                  else echoK { s.host with icmp := settled.ring, now := settled.clock }) := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
               rw [hkind_op, bind_ok, hcode_op, bind_ok, hcast_ours]
@@ -356,7 +354,7 @@ theorem v4_deliver_spec
               · rw [hnnil hd]; exact Nat.le_max_right _ _
               · rw [hncons hd]
             have hq0 := hft.stateEq
-            by_cases hpos1 : settled.ring.len > 0#usize
+            by_cases hpos1 : settled.ring.len >= settled.ring.count
             · refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock }, {
                 run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte],
                 not_refused := trivial,
@@ -371,9 +369,12 @@ theorem v4_deliver_spec
                   outcome := Or.inr {
                       arrival_done := rfl, limit_last := rfl, icmp_protocol := hp1v, owed_left := ?_,
                       inv := hinv0, none_dropped := fun hd => by rw [hft.same hd, hnnil hd] } }⟩ }⟩
-              exact settled.leftOwed hpos1
-            · have hlen0 : settled.ring.len.val = 0 := by
-                have : ¬ (0 < settled.ring.len.val) := hpos1
+              have hcnt : settled.ring.count.val = s.host.icmp.count.val := by rw [hft.count]
+              have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
+              have hge : settled.ring.count.val ≤ settled.ring.len.val := hpos1
+              exact settled.leftOwed (show 0 < settled.ring.len.val by omega)
+            · have hlen0 : settled.ring.len.val < settled.ring.count.val := by
+                have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := hpos1
                 omega
               obtain ⟨h', act, owe, hE⟩ :=
                 hecho_from { s.host with icmp := settled.ring, now := settled.clock } settled.state hinv0 hlen0 hft.count hn_ge hn_le
@@ -405,7 +406,9 @@ theorem v4_deliver_spec
                   limit_last := hlim',
                   sent4 := by rw [hq0],
                   errors6 := by rw [hq0] }⟩
-          · have hicmp0 : s.host.icmp.len.val = 0 := by scalar_tac
+          · have hicmp0 : s.host.icmp.len.val < s.host.icmp.count.val := by
+              have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := hicmp_pos
+              omega
             obtain ⟨h', act, owe, hE⟩ :=
               hecho_from s.host q hinv hicmp0 rfl (le_refl _) (Nat.le_max_right _ _)
             have hk := hE.run; have hans := hE.answer; have hinv' := hE.inv

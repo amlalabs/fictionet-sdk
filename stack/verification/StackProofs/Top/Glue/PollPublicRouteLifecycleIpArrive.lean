@@ -526,7 +526,8 @@ theorem ip_arrive_keeps_installed_routes {R MB : Usize}
                   rcases route_if_ok_split hd with hd | hd
                   · cases (Library.ok_pair_inj hd).2; exact h1Same
                   · rcases route_if_ok_split hd with hd | hd
-                    · rcases route_if_ok_split hd with hd | hd
+                    · obtain ⟨_, -, hd⟩ := Library.bind_ok_inv hd
+                      rcases route_if_ok_split hd with hd | hd
                       · obtain ⟨_, hset, hd⟩ := Library.bind_ok_inv hd
                         have h3Same := h1Same.trans (host_settle_owed_keeps_installed_routes hset)
                         rcases route_if_ok_split hd with hd | hd

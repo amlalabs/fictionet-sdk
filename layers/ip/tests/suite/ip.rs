@@ -421,6 +421,25 @@ fn an_echo_is_answered_with_its_data() {
     );
 }
 
+/// RFC 1122 section 3.2.2.6: "Every host MUST implement an ICMP Echo server
+/// function": requests that come together are each answered, while there is
+/// a place for the reply.
+#[test]
+fn echo_requests_that_come_together_are_each_answered() {
+    let mut l = ip();
+    for k in 0..4 {
+        let p = v4(1, YOU + k, ME, &echo_request(b"hi"));
+        assert!(matches!(arrive4(&mut l, &p), Arrival::Done));
+    }
+    for k in 0..4 {
+        let h = l.prepare(0).expect("a reply is owed");
+        assert_eq!(h.requested.next_hop, Address::v4(YOU + k));
+        let mut out = vec![0u8; h.len];
+        l.emit(0, &mut out);
+    }
+    assert!(l.prepare(0).is_none());
+}
+
 /// An Echo Request of `data` with its checksum.
 fn echo_request(data: &[u8]) -> Vec<u8> {
     let mut echo = vec![8, 0, 0, 0, 0x12, 0x34, 0, 1];

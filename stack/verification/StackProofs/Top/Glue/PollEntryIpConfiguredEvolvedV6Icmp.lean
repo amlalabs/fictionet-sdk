@@ -122,7 +122,7 @@ theorem v6_icmp_taking {times : IpTimes}
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
-    (hroom : s.host.icmp.len.val < s.host.icmp.count.val)
+    (hroom : (∃ hlt : at_.val < p.length, p.val[at_.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
     (haddr : Addressed6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken) (wire p.val))
@@ -438,28 +438,28 @@ theorem v6_icmp_taking {times : IpTimes}
       obtain ⟨bmc, hmc_ok, hmc_v⟩ := ok_of_spec (multicast_spec h.destination)
       have hdst_mc_iff : multicast6 (natBytes 16 h.destination.val) = v6IsMulticast dst6.toNat := by
         rw [← hdst_bv, show h.destination.bv.toNat = h.destination.val from rfl, multicast6_natBytes _ (u128_lt _)]; rfl
+      have ht128 : icmpType m = 128 := by
+        have hm' := hmean; unfold icmp6Meaning at hm'
+        by_cases htr : m.length < (if icmp6IsKnown (icmpType m) then 8 else 4)
+        · rw [v6_if_t htr] at hm'; cases hm'
+        rw [v6_if_f htr] at hm'
+        by_cases h1 : icmpType m = 1; · rw [v6_if_t h1] at hm'; cases hm'
+        rw [v6_if_f h1] at hm'
+        by_cases h2 : icmpType m = 2; · rw [v6_if_t h2] at hm'; cases hm'
+        rw [v6_if_f h2] at hm'
+        by_cases h3 : icmpType m = 3; · rw [v6_if_t h3] at hm'; cases hm'
+        rw [v6_if_f h3] at hm'
+        by_cases h4 : icmpType m = 4; · rw [v6_if_t h4] at hm'; cases hm'
+        rw [v6_if_f h4] at hm'
+        by_cases h128 : icmpType m = 128; · exact h128
+        rw [v6_if_f h128] at hm'
+        by_cases h129 : icmpType m = 129; · rw [v6_if_t h129] at hm'; cases hm'
+        rw [v6_if_f h129] at hm'
+        by_cases hlt : icmpType m < 128
+        · rw [v6_if_t hlt] at hm'; cases hm'
+        · rw [v6_if_f hlt] at hm'; cases hm'
       by_cases hmd : multicast6 (natBytes 16 h.destination.val) = true
       · have hnd128 : icmp6NdNoFragmentType (icmpType m) = false := by
-          have ht128 : icmpType m = 128 := by
-            have hm' := hmean; unfold icmp6Meaning at hm'
-            by_cases htr : m.length < (if icmp6IsKnown (icmpType m) then 8 else 4)
-            · rw [v6_if_t htr] at hm'; cases hm'
-            rw [v6_if_f htr] at hm'
-            by_cases h1 : icmpType m = 1; · rw [v6_if_t h1] at hm'; cases hm'
-            rw [v6_if_f h1] at hm'
-            by_cases h2 : icmpType m = 2; · rw [v6_if_t h2] at hm'; cases hm'
-            rw [v6_if_f h2] at hm'
-            by_cases h3 : icmpType m = 3; · rw [v6_if_t h3] at hm'; cases hm'
-            rw [v6_if_f h3] at hm'
-            by_cases h4 : icmpType m = 4; · rw [v6_if_t h4] at hm'; cases hm'
-            rw [v6_if_f h4] at hm'
-            by_cases h128 : icmpType m = 128; · exact h128
-            rw [v6_if_f h128] at hm'
-            by_cases h129 : icmpType m = 129; · rw [v6_if_t h129] at hm'; cases hm'
-            rw [v6_if_f h129] at hm'
-            by_cases hlt : icmpType m < 128
-            · rw [v6_if_t hlt] at hm'; cases hm'
-            · rw [v6_if_f hlt] at hm'; cases hm'
           rw [ht128]; decide
         have hans : Answer6 (q.cfg6 (hostConfigTaking (hostOf c e4 e6 g4 g6) taken)) ipChoices now.val q.paths q.sent6 q.sent6Frag
             (wire p.val) at_.val .discard [] q.sent6Frag q.paths (cacheSlots := q.pmtu6Slots) := by
@@ -517,7 +517,22 @@ theorem v6_icmp_taking {times : IpTimes}
             a := .Done, h' := h', out := .none, act := act, owe := owe, sg6 := sg6, q' := { q with owed := q.owed ++ owe }
             icmp_ok := hicmp_ok, route_ok := hanswered.route_ok, step := hstep, arrival_out := rfl
             inv := hanswered.inv, core := hecho.core, limit := hecho.limit, reasm_eq := rfl, aged_eq := rfl }⟩
-        · omega
+        · exfalso
+          have hb : byteAt (wire p.val) at_.val = 128 := by
+            have h := ht128
+            simp only [icmpType, byteAt, m, slice] at h
+            by_cases hz : limit6 (wire p.val) - at_.val = 0
+            · rw [hz] at h; simp at h
+            · simpa [byteAt, List.getElem?_take, hz, Nat.pos_of_ne_zero hz] using h
+          have hlt : at_.val < p.length := by
+            by_contra hge
+            rw [byteAt_wire_ge _ _ (by simp only [Slice.length] at hge; omega)] at hb
+            omega
+          have h128 : p.val[at_.val] = 128#u8 := by
+            apply UScalar.eq_of_val_eq
+            rw [← byteAt_wire p.val at_.val hlt, hb]; rfl
+          have := hroom ⟨hlt, h128⟩
+          omega
     | _ =>
       dsimp only at hmean
       exact absurd hmean (icmp6Meaning_ne_none_of_no_error src6 dst6 m hno_err)
@@ -531,7 +546,7 @@ theorem v6_icmp_evolved {times : IpTimes}
     (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (hinv : IpEvolvedInv (times := times) c e4 e6 r4 r6 g4 g6 s q)
     (aged : q.aged = s.host.now.val)
-    (hroom : s.host.icmp.len.val < s.host.icmp.count.val)
+    (hroom : (∃ hlt : at_.val < p.length, p.val[at_.val] = 128#u8) → s.host.icmp.len.val < s.host.icmp.count.val)
     (hdec : fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p = ok (.Ok h))
     (htail : h.tail = .Upper 58#u8 at_)
     (haddr : Addressed6 (hostOf c e4 e6 g4 g6) (wire p.val))

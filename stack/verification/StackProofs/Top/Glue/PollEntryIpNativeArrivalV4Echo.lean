@@ -43,7 +43,9 @@ theorem native_v4_deliver_echo
     (ht8 : byteAt (payload4 (wire p.val)) 0 = 8) (hc0 : byteAt (payload4 (wire p.val)) 1 = 0) :
     let t := max now.val s.host.now.val
     ∃ host state pre host',
-      NativeArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
+      ((s.host.icmp.count.val ≤ s.host.icmp.len.val ∧
+          NativeArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre) ∨
+        (s.host.icmp.len.val < s.host.icmp.count.val ∧ host = s.host ∧ state = q ∧ pre = [])) ∧
       v4.deliver (ipMem R MB) s.host now h { cast := .Ours, link := link } p = ok (.Done, host') ∧
       ((host' = host ∧ LeftOwed (ipMem R MB) s.host now) ∨
         ∃ sg action owe,
@@ -128,62 +130,53 @@ theorem native_v4_deliver_echo
     let host4 ← v4.echo mem host3 h { identifier := i4, sequence := i7 } p
     ok (fictionet_core.layer.Arrival.Done, host4)
   have deliveryPrefix : v4.deliver mem s.host now h { cast := .Ours, link := link } p =
-      (if s.host.icmp.len > 0#usize then do
+      (if s.host.icmp.len >= s.host.icmp.count then do
         let host ← Host.settle_owed mem s.host now
-        if host.icmp.len > 0#usize then ok (.Done, host) else echoK host
+        if host.icmp.len >= host.icmp.count then ok (.Done, host) else echoK host
       else echoK s.host) := by
     unfold v4.deliver v4.icmp
     simp only [hicmp_n, icmp, ↓reduceIte, taken, bind_ok, hmsg_op, hcsum_op, sumZero, notShort,
       decide_false, bne_self_eq_false, Bool.or_self, Bool.false_eq_true, hkind_op, hcode_op, kindEq, codeEq,
       decide_true, Bool.true_and]
     rfl
-  obtain ⟨host, state, pre, settled⟩ := native_settle_owed_for_arrival hinv now normalized aged
-  have settledRun : Host.settle_owed mem s.host now = ok host := settled.run
   have normalizedVal : min now.val (U64.max - 1) = now.val := by rw [← callNow_val, normalized]
-  have noStale : r4 = [] ∨ NoStaleRoute4 (redirOf host) state.paths := by
-    unfold NoStaleRoute4 at *
-    rw [settled.keepsRedirect, settled.keepsRoutes]
-    exact hns
-  by_cases left : 0#usize < host.icmp.len
-  · have start : 0#usize < s.host.icmp.len := by
-      change 0 < host.icmp.len.val at left
-      change 0 < s.host.icmp.len.val
-      by_cases noEvents : pre = []
-      · rw [← (settled.unchanged noEvents).1]; exact left
-      · have := settled.dropped noEvents; omega
-    refine ⟨host, state, pre, host, settled, ?_, Or.inl ⟨rfl, settled.left left⟩⟩
-    rw [deliveryPrefix, ite_eq_left start]
-    exact echo_bind settledRun (ite_eq_left left)
-  · have hzero : host.icmp.len.val = 0 := by
-      change ¬ 0 < host.icmp.len.val at left
-      omega
+  -- The answer from a host whose reply ring has room: `s.host` itself, or the settled one.
+  have echoFrom : ∀ (hx : StackHost R MB) (st : Whole.State),
+      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hx } st →
+      (r4 = [] ∨ NoStaleRoute4 (redirOf hx) st.paths) →
+      hx.icmp.len.val < hx.icmp.count.val →
+      s.host.now.val ≤ hx.now.val → hx.now.val ≤ max now.val s.host.now.val →
+      ∃ host', echoK hx = ok (.Done, host') ∧ ∃ sg action owe,
+        (∀ gw, sg = some gw → ∃ dst,
+          LongestPrefixRoute4 (r4.map toSpecRoute4) dst t (some gw.bv)) ∧
+        Whole.Step (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none) ipChoices st
+          (.icmp4 t (wire p.val) (castOf link) .none action owe) { st with owed := st.owed ++ owe } ∧
+        host'.now.val = t ∧
+        IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host' } { st with owed := st.owed ++ owe } := by
+    intro hx st hinvx noStale room lower upper
     obtain ⟨eff, host1, ticks, clock, effVal, _, _, _, _, ring, redirect, beforeEcho⟩ :=
-      native_tick_and_set_now4 settled.inv now
+      native_tick_and_set_now4 hinvx now
     have atTime : host1.now.val = t := by
-      have lower := settled.clock_ge
-      have upper := settled.clock_le
       rw [clock, effVal, normalizedVal]
-      change max now.val host.now.val = max now.val s.host.now.val
+      change max now.val hx.now.val = max now.val s.host.now.val
       omega
-    have noStale' : r4 = [] ∨ NoStaleRoute4 (redirOf host1) state.paths := by
+    have noStale' : r4 = [] ∨ NoStaleRoute4 (redirOf host1) st.paths := by
       rw [redirect]; exact noStale
     obtain ⟨d, meaning, payload⟩ := hmean_ex
     obtain ⟨host', replied⟩ := native_v4_echo beforeEcho noStale' h { identifier := idU, sequence := sqU } p
       (wire p.val) rfl hwf hwh hclean (taken_source_route_allowed taken) hp1v (castOf link) haddr hloc_d
       hhl htl hsrc hdst d meaning payload h8 hcv ht8 hc0 hmean_echo t
     rcases replied.outcome with ⟨full, _⟩ | ⟨action, owe, sg, selected, answer, nextInv⟩
-    · have countPos := settled.inv.owed.count_pos
-      change 0 < host.icmp.count.val at countPos
-      change host1.icmp.len.val = host1.icmp.count.val at full
-      rw [ring, hzero] at full
-      exact (Nat.ne_of_gt countPos full.symm).elim
-    have echoRun : echoK host = ok (.Done, host') := by
-      obtain ⟨clock0, host0, tick⟩ := host_tick_val mem host now
+    · change host1.icmp.len.val = host1.icmp.count.val at full
+      rw [ring] at full
+      exact absurd full (Nat.ne_of_lt room)
+    have echoRun : echoK hx = ok (.Done, host') := by
+      obtain ⟨clock0, host0, tick⟩ := host_tick_val mem hx now
       have assoc : ∀ {β : Type} (f : StackHost R MB → Result β),
-          (do let (now1, host0') ← Host.tick mem host now
+          (do let (now1, host0') ← Host.tick mem hx now
               let host2 ← if host0'.routes4_len != 0#usize then Host.set_now mem host0' now1 else ok host0'
               f host2) =
-          ((do let (now1, host0') ← Host.tick mem host now
+          ((do let (now1, host0') ← Host.tick mem hx now
                if host0'.routes4_len != 0#usize then Host.set_now mem host0' now1 else ok host0') >>= f) := by
         intro β f
         rw [tick.run, bind_ok, bind_ok]
@@ -193,31 +186,17 @@ theorem native_v4_deliver_echo
       simp only [hi2, hi3, hi5, hi6, lift, bind_ok]
       change (do let finish ← v4.echo mem host1 h { identifier := idU, sequence := sqU } p; ok (layer.Arrival.Done, finish)) = _
       rw [replied.run, bind_tc_ok]
-    have run : v4.deliver mem s.host now h { cast := .Ours, link := link } p = ok (.Done, host') := by
-      rw [deliveryPrefix]
-      by_cases start : 0#usize < s.host.icmp.len
-      · rw [ite_eq_left start]
-        exact echo_bind settledRun ((ite_eq_right left).trans echoRun)
-      · have noEvents : pre = [] := by
-          by_contra nonempty
-          have := settled.dropped nonempty
-          change ¬ 0 < s.host.icmp.len.val at start
-          omega
-        simp only [start, ↓reduceIte]
-        rw [← (settled.unchanged noEvents).1]
-        exact echoRun
     have recv : RecvIcmp4 (hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none)
         (wire p.val) (castOf link) .none := by
       refine RecvIcmp4QuotedFields.none_of fun quoted => ?_
       have quote := quoted.error_quote
       rw [errorQuote4_icmp4Message_ne _ (by omega) (by omega) (by omega)] at quote
       cases quote
-    refine ⟨host, state, pre, host', settled, run, Or.inr ⟨sg, action, owe, ?_, ?_, ?_, nextInv⟩⟩
+    refine ⟨host', echoRun, sg, action, owe, ?_, ?_, ?_, nextInv⟩
     · intro gw isGateway
-      change ∃ dst, LongestPrefixRoute4 (r4.map toSpecRoute4) dst t (some gw.bv)
       rw [← atTime]
       exact selected gw isGateway
-    · exact StepIcmp4Facts.step (paths := state.paths) (owed' := state.owed) {
+    · exact StepIcmp4Facts.step (paths := st.paths) (owed' := st.owed) {
         icmp_protocol := hp1v
         accepted := ⟨⟨hwf, hwh, haddr, hclean⟩, taken_source_route_allowed taken⟩
         recv_icmp := recv
@@ -225,6 +204,31 @@ theorem native_v4_deliver_echo
         rerouted := rerouted_refl _ _ _
         state_eq := by simp [RfcFormIpReading.ipHostChoices] }
     · exact (congrArg (fun time : U64 => time.val) replied.now_kept).trans atTime
+  by_cases full : s.host.icmp.count.val ≤ s.host.icmp.len.val
+  · obtain ⟨host, state, pre, settled⟩ := native_settle_owed_for_arrival hinv now normalized aged
+    have settledRun : Host.settle_owed mem s.host now = ok host := settled.run
+    have start : s.host.icmp.len >= s.host.icmp.count := full
+    by_cases left : host.icmp.count.val ≤ host.icmp.len.val
+    · have countPos : 0 < host.icmp.count.val := settled.inv.owed.count_pos
+      refine ⟨host, state, pre, host, Or.inl ⟨full, settled⟩, ?_,
+        Or.inl ⟨rfl, settled.left (by omega)⟩⟩
+      rw [deliveryPrefix, ite_eq_left start]
+      exact echo_bind settledRun (ite_eq_left (show host.icmp.len >= host.icmp.count from left))
+    · have noStale : r4 = [] ∨ NoStaleRoute4 (redirOf host) state.paths := by
+        unfold NoStaleRoute4 at *
+        rw [settled.keepsRedirect, settled.keepsRoutes]
+        exact hns
+      obtain ⟨host', echoRun, rest⟩ :=
+        echoFrom host state settled.inv noStale (by omega) settled.clock_ge settled.clock_le
+      refine ⟨host, state, pre, host', Or.inl ⟨full, settled⟩, ?_, Or.inr rest⟩
+      rw [deliveryPrefix, ite_eq_left start]
+      exact echo_bind settledRun
+        ((ite_eq_right (show ¬ host.icmp.len >= host.icmp.count from left)).trans echoRun)
+  · obtain ⟨host', echoRun, rest⟩ :=
+      echoFrom s.host q hinv hns (by omega) (le_refl _) (Nat.le_max_right _ _)
+    refine ⟨s.host, q, [], host', Or.inr ⟨by omega, rfl, rfl, rfl⟩, ?_, Or.inr rest⟩
+    rw [deliveryPrefix, ite_eq_right (show ¬ s.host.icmp.len >= s.host.icmp.count from full)]
+    exact echoRun
 
 #print axioms native_v4_deliver_echo
 

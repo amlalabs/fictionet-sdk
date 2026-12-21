@@ -135,6 +135,21 @@ private theorem receive_unanswered {c : Config} {e4 : List Cidr4} {e6 : List Cid
       fun ⟨⟨_, _, _, meaning, takes⟩, _⟩ => udp meaning takes.2.2.1⟩,
     fun accepted => absurd accepted.right.right.right.left outside, fun frag => absurd whole frag.2.2.2⟩, rfl⟩
 
+/-- The settlement before an Echo Request: the native one when the reply ring is full, none
+when it has room. -/
+private theorem settle_suffix_echo (base : RoutedV4Base c₀ c e4 r4 r6 st)
+    (ready : RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q)
+    {now : U64} {host : StackHost R MB} {state : Whole.State} {pre : List Whole.Ev} {t : Nat}
+    (atCall : max now.val s.host.now.val = t)
+    (settled : (s.host.icmp.count.val ≤ s.host.icmp.len.val ∧
+        RoutedArrivalSettlePost (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 s st.q now host state pre) ∨
+      (s.host.icmp.len.val < s.host.icmp.count.val ∧ host = s.host ∧ state = st.q ∧ pre = [])) :
+    ∃ es, RoutedV4Suffix c₀ st s.host.now.val t es host.now.val state ∧ RoutedV4Obs c₀ es [] [] [] ∧
+      RoutedV4Ready (times := st.times) c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host } state := by
+  rcases settled with ⟨_, settled⟩ | ⟨_, rfl, rfl, rfl⟩
+  · exact settle_suffix base ready atCall settled
+  · exact ⟨[], .nil, .nil, ready⟩
+
 /-- A validated Echo Request to an address of the host, held or taken in. It waits behind an
 owed control message; or its reply is queued, from the address asked; or the route that took
 the address in has ended when the host would answer, and the host drops the request. -/
@@ -160,7 +175,7 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       info.destination_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning
       length valid kind code
   refine ⟨.Done, _, routed_v4_whole_call taken info whole classRun (by simp) delivered, ?_⟩
-  obtain ⟨es, suffix, obs, settledReady⟩ := settle_suffix (c₀ := c₀) base ready atCall settled
+  obtain ⟨es, suffix, obs, settledReady⟩ := settle_suffix_echo (c₀ := c₀) base ready atCall settled
   rcases result with ⟨rfl, left⟩ | ⟨host1, atTime, nowSame, redirect, inv1, answered⟩
   · exact .waiting icmp left suffix obs settledReady
   rw [atCall] at atTime

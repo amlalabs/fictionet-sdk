@@ -269,7 +269,14 @@ def v6.deliver
     else
       if protocol = v6.ICMP6
       then
-        if host.icmp.len >= host.icmp.count
+        let i1 := Slice.len d
+        let asks ←
+          if «at» < i1
+          then counted_do
+               let i2 ← _root_.Counted.lift (Slice.index_usize d «at»)
+               _root_.Counted.C.pure (decide (i2 = 128#u8))
+          else _root_.Counted.C.pure false
+        if asks && (host.icmp.len >= host.icmp.count)
         then
           let host1 ← Host.settle_owed memoryMemoryInst host now
           if host1.icmp.len >= host1.icmp.count

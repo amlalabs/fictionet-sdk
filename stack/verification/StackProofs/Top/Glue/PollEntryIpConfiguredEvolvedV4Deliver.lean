@@ -260,9 +260,9 @@ theorem v4_deliver_evolved
              let b ← match cast with
                | .Ours => ok true | .Broadcast => ok false | .Multicast => ok false | .Not => ok false | .Acquiring => ok false
              if (code = 0#u8) && b then
-               if s.host.icmp.len > 0#usize then do
+               if s.host.icmp.len >= s.host.icmp.count then do
                  let hs ← Host.settle_owed mem s.host now
-                 if hs.icmp.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
+                 if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
                else echoK s.host
              else ok (fictionet_core.layer.Arrival.Done, host1)
            else if kind = 5#u8 then
@@ -369,7 +369,7 @@ theorem v4_deliver_evolved
             rw [ht8, hc0, ← hid_eq, ← hsq_eq]; simp [show ¬ (payload4 (wire p.val)).length < 8 by omega]
           have hecho_from : ∀ (hx : IpHostV4Del R MB) (qx : Whole.State),
               IpEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := hx } qx →
-              hx.icmp.len.val = 0 → hx.icmp.count = s.host.icmp.count →
+              hx.icmp.len.val < hx.icmp.count.val → hx.icmp.count = s.host.icmp.count →
               hx.limit.last = s.host.limit.last → redirOf hx = redirOf s.host → qx = { q with owed := qx.owed } →
               s.host.now.val ≤ hx.now.val → hx.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
               ∃ h' sg4 ev q1, echoK hx = ok (.Done, h') ∧
@@ -385,9 +385,9 @@ theorem v4_deliver_evolved
               (wire p.val) rfl hwf hwh hclean allowed hp1v (castOf link) haddr hloc_d
               hhl htl hsrc hdst d_m hdm hdm_pay h8 hcv ht8 hc0 hmean_echo t
             rcases hecho_post.outcome with ⟨hpos, _⟩ | ⟨act, owe, sg4, hrok, hans, hinv'⟩
-            · exfalso; have hcnt_pos : 0 < s.host.icmp.count.val := hinv.owed.count_pos
+            · exfalso
               change hx1.icmp.len.val = hx1.icmp.count.val at hpos
-              rw [hicmpx1] at hpos; dsimp only at hpos; rw [hcntx, hlenx] at hpos; omega
+              rw [hicmpx1] at hpos; dsimp only at hpos; omega
             · have hred_h' : redirOf h' = redirOf s.host := by
                 have hsni := hecho_post.same_non_icmp
                 calc redirOf h' = redirOf hx1 := by rw [hsni]; rfl
@@ -411,10 +411,10 @@ theorem v4_deliver_evolved
                   sent4 := by show qx.sent4 = q.sent4; rw [hqx]
                   errors6 := by show qx.errors6 = q.errors6; rw [hqx]
                   reasm_eq := by show qx.reasm = q.reasm; rw [hqx] }⟩
-          by_cases hicmp_pos : s.host.icmp.len > 0#usize
+          by_cases hicmp_pos : s.host.icmp.len >= s.host.icmp.count
           · obtain ⟨settled⟩ := settle_owed_evolved hinv now t
             have hdeliv_settle : v4.deliver mem s.host now h { cast := cast, link := link } p =
-                (if settled.ring.len > 0#usize then ok (.Done, { s.host with icmp := settled.ring, now := settled.clock })
+                (if settled.ring.len >= settled.ring.count then ok (.Done, { s.host with icmp := settled.ring, now := settled.clock })
                  else echoK { s.host with icmp := settled.ring, now := settled.clock }) := by
               rw [hdeliv_prefix, hbad_f']; simp only [Bool.false_eq_true, ↓reduceIte]
               rw [hkind_op, bind_ok, hcode_op, bind_ok, hcast_ours]
@@ -429,8 +429,11 @@ theorem v4_deliver_evolved
               by_cases hd : settled.drops = []
               · rw [(settled.none_dropped hd).1]; exact Nat.le_max_right _ _
               · rw [settled.now_eq hd]
-            by_cases hpos1 : settled.ring.len > 0#usize
-            · refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock },
+            by_cases hpos1 : settled.ring.len >= settled.ring.count
+            · have hcp : 0 < settled.ring.count.val := settled.inv.owed.count_pos
+              have hge1 : settled.ring.count.val ≤ settled.ring.len.val := hpos1
+              have hpos1' : 0 < settled.ring.len.val := by omega
+              refine ⟨.Done, { s.host with icmp := settled.ring, now := settled.clock },
                 { run := by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]
                   outcome := ⟨settled.drops, settled.state, settled.runs, settled.stateEq, Or.inr {
                     arrival_done := rfl, limit_last := rfl, icmp_protocol := hp1v
@@ -440,7 +443,8 @@ theorem v4_deliver_evolved
                     inv := settled.inv, no_stale := fun h => by rw [settled.stateEq]; exact h
                     none_dropped := fun hd => by obtain ⟨hc, hr⟩ := settled.none_dropped hd; rw [hc, hr]
                     now_ticked := settled.now_eq }⟩ }⟩
-            · have hlen0 : settled.ring.len.val = 0 := by have : ¬ (0 < settled.ring.len.val) := hpos1; omega
+            · have hlen0 : settled.ring.len.val < settled.ring.count.val := by
+                have : ¬ (settled.ring.count.val ≤ settled.ring.len.val) := hpos1; omega
               have hcnt_eq : settled.ring.count = s.host.icmp.count := by
                 apply UScalar.eq_of_val_eq
                 have h1 := settled.inv.ringFrozen; have h2 := hinv.ringFrozen
@@ -450,7 +454,8 @@ theorem v4_deliver_evolved
                   settled.inv hlen0 hcnt_eq rfl rfl settled.stateEq hn_ge hn_le
               exact ⟨.Done, h', ⟨by rw [hdeliv_settle]; simp only [hpos1, ↓reduceIte]; exact hk,
                 ⟨settled.drops, settled.state, settled.runs, settled.stateEq, Or.inl ⟨sg4, ev, q1, hst settled.drops⟩⟩⟩⟩
-          · have hicmp0 : s.host.icmp.len.val = 0 := by scalar_tac
+          · have hicmp0 : s.host.icmp.len.val < s.host.icmp.count.val := by
+              have : ¬ (s.host.icmp.count.val ≤ s.host.icmp.len.val) := hicmp_pos; omega
             obtain ⟨h', sg4, ev, q1, hk, hst⟩ :=
               hecho_from s.host q hinv hicmp0 rfl rfl rfl (by cases q; rfl) (le_refl _) (Nat.le_max_right _ _)
             exact ⟨.Done, h', ⟨by

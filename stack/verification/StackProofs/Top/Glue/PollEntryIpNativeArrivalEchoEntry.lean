@@ -37,7 +37,8 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576
       OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
     (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
-  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4) now p link atSt low addressed whole icmp _ waiting
+  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4)
+    (full := fun host => host.icmp.len >= host.icmp.count) now p link atSt low addressed whole icmp _ waiting
   intro header cast taken info ours
   have localHeader : IsLocal4 e4 header.destination := by unfold IsLocal4; rw [info.destination_eq]; exact localDest
   rw [ours localHeader unicast]
@@ -46,7 +47,8 @@ theorem ipNativeEvolvedAt_arrive_v4_echo_of_lt_576
       link p header taken info.well_formed whole info.clean addressed localHeader info.header_len_eq
       info.total_len_eq info.source_eq info.destination_eq info.protocol_eq
       (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning length valid echo code
-  refine ⟨host, state, pre, host', settled, run, ?_⟩
+  refine ⟨host, state, pre, host', settled.imp (fun known => ⟨known.1, known.2⟩)
+    (fun known => ⟨Nat.not_le.mpr known.1, known.2⟩), run, ?_⟩
   rcases result with left | ⟨sg, action, owe, selected, step, clock, inv⟩
   · exact Or.inl left
   · exact Or.inr ⟨sg, action, owe, state.paths, state.owed ++ owe, selected, step, clock, inv⟩

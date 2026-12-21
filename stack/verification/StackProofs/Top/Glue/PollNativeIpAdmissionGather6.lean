@@ -311,7 +311,7 @@ theorem IpOwedKept.arrive6 (cut : IpClocksCut call.clock) {now : U64} (time : ca
     case h_4 at_ tail => exact .gather6 cut time fresh entered op framed parse tail own (fun middle slot => whole header at_ middle slot parse tail) run
     all_goals
       obtain ⟨⟨_, other⟩, delivered, run⟩ := Library.bind_ok_inv run
-      exact .lastIp run (.deliver6 cut time fresh entered rfl op echo delivered)
+      exact .lastIp run (.deliver6 cut time fresh entered rfl op echo parse delivered)
   | Err refusal =>
     obtain ⟨problem, posing, run⟩ := Library.bind_ok_inv last
     cases problem with

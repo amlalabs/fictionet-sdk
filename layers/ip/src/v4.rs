@@ -589,9 +589,9 @@ fn icmp<'a, M: Memory>(
     let code = message[1];
     if kind == 8 {
         if (code == 0) & matches!(arrived.cast, Cast4::Ours) {
-            if host.icmp.len > 0 {
+            if host.icmp.len >= host.icmp.count {
                 host.settle_owed(now);
-                if host.icmp.len > 0 {
+                if host.icmp.len >= host.icmp.count {
                     return Arrival::Done;
                 }
             }

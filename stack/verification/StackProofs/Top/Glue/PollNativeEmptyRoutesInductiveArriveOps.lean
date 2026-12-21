@@ -525,7 +525,8 @@ theorem ip_arrive_keeps_route_lens {R MB : Usize}
                   rcases if_ok_split hd with hd | hd
                   · cases (Library.ok_pair_inj hd).2; exact h1Same
                   · rcases if_ok_split hd with hd | hd
-                    · rcases if_ok_split hd with hd | hd
+                    · obtain ⟨_, -, hd⟩ := Library.bind_ok_inv hd
+                      rcases if_ok_split hd with hd | hd
                       · obtain ⟨h3, hset, hd⟩ := Library.bind_ok_inv hd
                         have h3Same := h1Same.trans (host_settle_owed_keeps_route_lens hset)
                         rcases if_ok_split hd with hd | hd

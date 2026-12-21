@@ -716,6 +716,28 @@ fn an_icmpv6_packet_too_big_goes_up_to_the_transport_it_quotes() {
     assert!(drain(&mut l, 0).is_empty());
 }
 
+/// An ICMPv6 error "MUST be passed to the upper-layer process that
+/// originated the packet that caused the error" (RFC 4443 section 2.4 (b)):
+/// also while every place for a message of the host's own is taken.
+#[test]
+fn an_icmpv6_error_goes_up_while_every_reply_s_place_is_taken() {
+    let mut l = ip();
+    let message = |start: &[u8], data: &[u8]| {
+        let mut icmp = [start, data].concat();
+        let sum = checksum6(YOU6, ME6, 58, &icmp);
+        icmp[2..4].copy_from_slice(&sum.to_be_bytes());
+        v6(58, YOU6, ME6, &icmp)
+    };
+    let echo = message(&[128, 0, 0, 0, 0, 1, 0, 1], b"hi");
+    for _ in 0..4 {
+        assert!(matches!(l.arrive(0, v6in(&echo)), Arrival::Done));
+    }
+    let sent = v6(6, ME6, YOU6, &[0x10, 0, 0, 80, 0, 0, 0, 1]);
+    let error = message(&[2, 0, 0, 0, 0, 0, 5, 0], &sent);
+    assert!(matches!(l.arrive(0, v6in(&error)), Arrival::Up(_)));
+    assert_eq!(drain(&mut l, 0).len(), 4);
+}
+
 #[test]
 fn errors_are_rate_limited() {
     let mut l = ip();

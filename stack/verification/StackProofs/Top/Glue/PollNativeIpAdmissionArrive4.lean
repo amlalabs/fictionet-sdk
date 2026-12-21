@@ -74,15 +74,15 @@ theorem IpOwedKept.icmp4 (cut : IpClocksCut call.clock) {now : U64}
       core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) packet
         { start := header.header_len, «end» := header.total_len } = ok message → 8 ≤ message.length →
       fictionet_codec.checksum.internet message = ok 0#u16 → Slice.index_usize message 0#usize = ok 5#u8 →
-      Ready4 call ready → False) {answer : _}
+      ReadyRedirect4 call ready → False) {answer : _}
     (run : v4.icmp (ipMem R MB) host now arrived packet = ok (answer, after)) : IpOwedKept call host after := by
   have time : call.clock now := cut _ (.inl rfl) _ asked
   have place : Settling call host now := mine ▸ .arrive4 ⟨packet, link, said, op⟩ asked
-  have ready {start settled moved ready : StackDifftest.StackHost R MB} {clock : U64}
-      (_ : start = host) (settles : Settled (fun host => host.icmp.len > 0#usize) start now settled)
+  have ready {full : StackDifftest.StackHost R MB → Prop} {start settled moved ready : StackDifftest.StackHost R MB}
+      {clock : U64} (_ : start = host) (settles : Settled full start now settled)
       (ticked : Host.tick (ipMem R MB) settled now = ok (clock, moved))
       (moving : (if (moved.routes4_len != 0#usize) = true then Host.set_now (ipMem R MB) moved clock else ok moved) =
-        ok ready) : Ready4 call ready := by
+        ok ready) : ReadyAt4 full call ready := by
     subst start; subst mine
     exact ⟨now, settled, asked, settles, clock, moved, ticked, moving⟩
   unfold v4.icmp at run

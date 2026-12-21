@@ -146,9 +146,9 @@ theorem native_v4_deliver_icmp_quiet {times : IpTimes}
            let b ← match cast with
              | .Ours => ok true | .Broadcast => ok false | .Multicast => ok false | .Not => ok false | .Acquiring => ok false
            if (code = 0#u8) && b then
-             if s.host.icmp.len > 0#usize then do
+             if s.host.icmp.len >= s.host.icmp.count then do
                let hs ← Host.settle_owed mem s.host now
-               if hs.icmp.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
+               if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
              else echoK s.host
            else ok (fictionet_core.layer.Arrival.Done, host1)
          else if kind = 5#u8 then

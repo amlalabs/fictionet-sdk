@@ -17,16 +17,19 @@ namespace StackGlue.Poll
 variable {R MB : Usize}
 
 /-- An addressed whole ICMPv4 delivery that either waits for a pending response
-or takes a silent receive step after settlement. -/
+or takes a silent receive step. `full` is the handler's check on the arriving
+host: it settles pending responses exactly when the check holds. -/
 def NativeSilentIcmp4Delivery
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState R MB} {q : Whole.State}
+    (full : StackHost R MB → Prop)
     (now : U64) (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (header : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4) : Prop :=
   let t := max now.val s.host.now.val
   ∃ host state pre host',
-    NativeArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre ∧
+    ((full s.host ∧ NativeArrivalSettlePost c e4 e6 r4 r6 g4 g6 s q now host state pre) ∨
+      (¬ full s.host ∧ host = s.host ∧ state = q ∧ pre = [])) ∧
     v4.deliver (ipMem R MB) s.host now header { cast := cast, link := link } p = ok (.Done, host') ∧
     ((host' = host ∧ LeftOwed (ipMem R MB) s.host now) ∨
       ∃ sg action owe paths owed,
@@ -77,6 +80,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
     {s : StackDriven.IpState R MB} {l : List IpEvolvedEv} {h : List IpEv} {st : IpEvolvedState}
+    {full : StackHost R MB → Prop}
     (now : U64) (p : Slice U8) (link : fictionet_interface_packets.LinkCast)
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (low : c₀.mtu.val < 576)
@@ -87,7 +91,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       (IsLocal4 e4 header.destination → link ≠ .Broadcast → cast = .Ours) →
       NativeSilentIcmp4Delivery (c := c) (e4 := e4) (e6 := e6)
         (r4 := r4) (r6 := r6) (g4 := st.groups4) (g6 := st.groups6) (s := s) (q := st.q)
-        (callNow now) link p header cast)
+        full (callNow now) link p header cast)
     (waiting : LeftOwed (ipMem R MB) s.host (callNow now) →
       OwesPrepare (ipTakes R MB) s now ∨ HeldBack (ipTakes R MB) s now)
     (plain4 : c.any_ip = false ∨ r4 = []) :
@@ -122,8 +126,28 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       have noneMore := more.trans whole.1
       have zero : header.fragment_offset = 0#u16 := UScalar.eq_of_val_eq (offset.trans whole.2)
       simp [noneMore, zero]
-    obtain ⟨host, state, pre, host', settled, delivery, result⟩ :=
+    obtain ⟨host, state, pre, host', settledOr, delivery, result⟩ :=
       deliver header cast taken info.1 ours
+    -- What the proof reads of the settlement: the native one, or none when the call did not settle.
+    obtain ⟨sOrdinary, sRuns, sShape, sTimed, sSix, sUnchanged, sAdvanced, sInv, sAged, sClockLe⟩ :
+        (∀ ev ∈ pre, ¬ ev.Reconfig) ∧
+        Machines.Rfc.Runs (· = st.q) (Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices) pre state ∧
+        (pre = [] ∨ ∃ keep4 keep6 drops, drops ≠ [] ∧
+          pre = .age (max (callNow now).val s.host.now.val) keep4 keep6 ::
+            drops.map (Whole.Ev.outTooBig (max (callNow now).val s.host.now.val))) ∧
+        (∀ ev ∈ pre, (Whole.whole (hostsOfConfig c c.gateway4 e4 st.groups4 st.groups6 st.q.six) ipChoices).time ev =
+          some (max (callNow now).val s.host.now.val)) ∧
+        state.six = st.q.six ∧
+        (pre = [] → host = s.host ∧ state = st.q) ∧
+        (pre ≠ [] → host.now.val = max (callNow now).val s.host.now.val) ∧
+        IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 { s with host := host } state ∧
+        state.aged = host.now.val ∧
+        host.now.val ≤ max (callNow now).val s.host.now.val := by
+      rcases settledOr with ⟨_, settled⟩ | ⟨_, rfl, rfl, rfl⟩
+      · exact ⟨settled.ordinary, settled.runs, settled.eventsShape, settled.timed, settled.keepsSix,
+          settled.unchanged, settled.advanced, settled.inv, settled.aged, settled.clock_le⟩
+      · exact ⟨fun _ no => (by cases no), .nil rfl, Or.inl rfl, fun _ no => (by cases no), rfl,
+          fun _ => ⟨rfl, rfl⟩, fun no => absurd rfl no, atSt.inv, atSt.aged, Nat.le_max_right _ _⟩
     let preE := pre.map IpEvolvedEv.normal
     let s' := { s with host := host' }
     have ran : (ipTakes R MB).arrive s now b = ok (.Done, s') := by
@@ -138,11 +162,11 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       refine arrival_bind (match_cast_not cast classAccepted) ?_
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, v4.is_fragment, noFrag, delivery]
       rfl
-    have nativePre := native_runs_of_evolved (runs_normal_of_whole atSt.hostConfig_eq settled.ordinary settled.runs)
+    have nativePre := native_runs_of_evolved (runs_normal_of_whole atSt.hostConfig_eq sOrdinary sRuns)
     have reasmPre : state.reasm = st.q.reasm := by
-      refine reasm_of_silent_run settled.runs ?_
+      refine reasm_of_silent_run sRuns ?_
       intro ev member before after step
-      rcases settled.eventsShape with none | ⟨_, _, drops, _, shape⟩
+      rcases sShape with none | ⟨_, _, drops, _, shape⟩
       · rw [none] at member
         cases member
       · rw [shape] at member
@@ -156,17 +180,17 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
       intro ev mem
       obtain ⟨base, inBase, rfl⟩ := List.mem_map.mp mem
       rw [time]
-      exact settled.timed base inBase
+      exact sTimed base inBase
     have atPre : r.At t preE := fun ev mem te ht => Option.some.inj (ht.symm.trans (timePre ev mem))
     have cfgEq : ({ st with q := state } : IpEvolvedState).hostConfig c₀ = cfg := by
       unfold IpEvolvedState.hostConfig IpEvolvedState.hosts
-      rw [settled.keepsSix]
+      rw [sSix]
       exact atSt.hostConfig_eq
     have silent : ∀ e ∈ preE, ipEvolvedBelow c₀ e = [] ∧ ipEvolvedAbove c₀ e = [] ∧
         ipEvolvedUp c₀ e = [] ∧ ipEvolvedDown c₀ e = [] := by
       intro e mem
       obtain ⟨ev, inBase, rfl⟩ := List.mem_map.mp mem
-      rcases settled.eventsShape with none | ⟨_, _, drops, _, shape⟩
+      rcases sShape with none | ⟨_, _, drops, _, shape⟩
       · rw [none] at inBase
         cases inBase
       · rw [shape] at inBase
@@ -214,11 +238,11 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
         rw [IpLayerTop.latest_append, latest_of_timed timePre, ← atSt.now_eq]
         by_cases empty : pre = []
         · have noPre : preE = [] := by simp [preE, empty]
-          rw [ite_eq_left noPre, Nat.max_zero, (settled.unchanged empty).1]
+          rw [ite_eq_left noPre, Nat.max_zero, (sUnchanged empty).1]
         · have nonempty : preE ≠ [] := by simpa [preE]
-          rw [ite_eq_right nonempty, settled.advanced empty, ← time, Nat.max_eq_right clockLe]
+          rw [ite_eq_right nonempty, sAdvanced empty, ← time, Nat.max_eq_right clockLe]
       obtain ⟨related, onTime⟩ :=
-        finalize runsPre settled.inv reasmPre kept latest settled.aged atPre
+        finalize runsPre sInv reasmPre kept latest sAged atPre
       exact Or.inr ⟨rfl, waiting left, preE, (fun _ _ => icmp), related, atPre, onTime⟩
     · let q1 := { state with paths := paths, owed := owed }
       let recv := Whole.Ev.icmp4 t (wire p.val) (castOf link) .none action owe
@@ -237,7 +261,7 @@ theorem ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576
           exact received
       have clockT : host'.now.val = t := clock.trans time.symm
       obtain ⟨k4, k6, qa, ageStep, agedInv, ageShape⟩ :=
-        inv.age_step t (by rw [settled.aged]; exact settled.clock_le.trans (Nat.le_of_eq time.symm)) (by rw [clockT])
+        inv.age_step t (by rw [sAged]; exact sClockLe.trans (Nat.le_of_eq time.symm)) (by rw [clockT])
       let age := IpEvolvedEv.normal (.age t k4 k6)
       let es := preE ++ [ev, age]
       have ageCfg : ({ st with q := q1 } : IpEvolvedState).hostConfig c₀ = cfg := cfgEq

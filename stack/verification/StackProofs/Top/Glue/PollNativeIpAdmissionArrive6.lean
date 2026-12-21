@@ -109,11 +109,14 @@ theorem IpOwedKept.deliver6 (cut : IpClocksCut call.clock) {now : U64} (time : c
     {entered : StackEffect.StackIp R MB} (enters : Entered6 call now entered) (mine : host = entered.host)
     {header : fictionet_proto_ip.ipv6.Packet} {link : fictionet_interface_packets.LinkCast}
     {packet : Slice U8} {group : Bool} {said : _} (op : call.op = .arrive (.Packet (.Ipv6 packet group)) said)
-    (own : EchoOwn6 host packet) {answer : _}
+    (own : EchoOwn6 host packet)
+    (parse : fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes packet = ok (.Ok header)) {answer : _}
     (run : v6.deliver (ipMem R MB) host now header link false packet = ok (answer, after)) :
     IpOwedKept call host after := by
   unfold v6.deliver at run
   split at run
+  rename_i protocol at_ located
   swap
   · exact .last run (.refl _ _)
   swap
@@ -123,17 +126,41 @@ theorem IpOwedKept.deliver6 (cut : IpClocksCut call.clock) {now : U64} (time : c
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
   · exact .last run (.refl _ _)
-  rcases branch_inv run with ⟨_, run⟩ | ⟨_, run⟩
+  rcases branch_inv run with ⟨icmp, run⟩ | ⟨_, run⟩
   swap
   · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     exact .last run (.refl _ _)
+  -- Only an Echo Request (ICMPv6 type 128) waits for room in the reply ring.
+  obtain ⟨asks, asking, run⟩ := Library.bind_ok_inv run
+  have reads : asks = true ↔ ∃ hlt : at_.val < packet.length, packet.val[at_.val] = 128#u8 := by
+    split at asking
+    · obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec packet at_ (by scalar_tac))
+      simp only [hx, bind_ok, ok.injEq] at asking
+      subst asking
+      have hlt : at_.val < packet.length := by scalar_tac
+      constructor
+      · intro h; exact ⟨hlt, by rw [← hxv]; simpa using h⟩
+      · rintro ⟨_, h128⟩; simp [hxv, h128]
+    · have hge : ¬ at_.val < packet.length := by scalar_tac
+      simp only [ok.injEq] at asking; subst asking
+      simp [hge]
+  have isIcmp : protocol = 58#u8 := by unfold v6.ICMP6 fictionet_proto_ip.ipv6.ICMPV6 at icmp; exact icmp
+  have echo : EchoAsks6 packet ↔ asks = true := by
+    rw [reads]
+    constructor
+    · rintro ⟨other, at', parsed, tail', h⟩
+      cases Library.ok_inj (parse.symm.trans parsed)
+      rw [located, isIcmp] at tail'; cases tail'
+      exact h
+    · intro h; exact ⟨header, at_, parse, by rw [located, isIcmp], h⟩
   have answered {settled start : StackDifftest.StackHost R MB} {clock : U64} (own : EchoOwn6 start packet)
-      (settles : Settled (fun host => host.icmp.len >= host.icmp.count) host now settled)
+      (settles : Settled (fun host => EchoAsks6 packet ∧ host.icmp.len >= host.icmp.count) host now settled)
       (ticked : Host.tick (ipMem R MB) settled now = ok (clock, start))
       (run : v6.icmp (ipMem R MB) start clock false packet = ok (answer, after)) : IpOwedKept call start after :=
     IpAdmissionMade.kept (writing := .echo6 clock false packet) ⟨rfl, ⟨now, entered, settled, enters, mine ▸ settles, ticked⟩, group, said, op⟩ ⟨_, run⟩ fun reads => made_v6_icmp_own ipMem_laws reads own run
   rcases branch_inv run with ⟨full, run⟩ | ⟨free, run⟩
-  · obtain ⟨settled, settling, run⟩ := Library.bind_ok_inv run
+  · obtain ⟨askT, ringFull⟩ : asks = true ∧ host.icmp.len >= host.icmp.count := by simpa using full
+    obtain ⟨settled, settling, run⟩ := Library.bind_ok_inv run
     have moved := IpMoved6.settle fresh settling
     refine (IpOwedKept.settle (mine ▸ .arrive6 ⟨packet, group, said, op⟩ enters) cut time settling).trans ?_
     rcases branch_inv run with ⟨_, run⟩ | ⟨freed, run⟩
@@ -141,10 +168,10 @@ theorem IpOwedKept.deliver6 (cut : IpClocksCut call.clock) {now : U64} (time : c
     obtain ⟨⟨clock, _⟩, ticked, run⟩ := Library.bind_ok_inv run
     exact (IpOwedQuiet.tick cut time ticked).kept.trans
       (answered (clock := clock) (own.still (moved.trans (.tick moved.fresh ticked)).still)
-        (.inl ⟨full, settling, freed⟩) ticked run)
+        (.inl ⟨⟨echo.2 askT, ringFull⟩, settling, fun h => freed h.2⟩) ticked run)
   · obtain ⟨⟨clock, _⟩, ticked, run⟩ := Library.bind_ok_inv run
     exact (IpOwedQuiet.tick cut time ticked).kept.trans (answered (clock := clock) (own.still (IpMoved6.tick fresh ticked).still)
-      (.inr ⟨free, rfl⟩) ticked run)
+      (.inr ⟨fun h => free (by simp [echo.1 h.1, h.2]), rfl⟩) ticked run)
 
 /-- An IPv6 Parameter Problem, or none. -/
 theorem IpOwedKept.parameter6 {now : U64} {link : fictionet_interface_packets.LinkCast} {packet : Slice U8}

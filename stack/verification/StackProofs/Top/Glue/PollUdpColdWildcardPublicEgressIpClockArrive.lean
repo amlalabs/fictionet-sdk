@@ -556,7 +556,8 @@ theorem ip_arrive_route6Kept
                   rcases if_eq_ok_cases hd with hd | hd
                   · cases (Library.ok_pair_inj hd).2; exact h1cur
                   · rcases if_eq_ok_cases hd with hd | hd
-                    · rcases if_eq_ok_cases hd with hd | hd
+                    · obtain ⟨_, -, hd⟩ := Library.bind_ok_inv hd
+                      rcases if_eq_ok_cases hd with hd | hd
                       · obtain ⟨h3, hset, hd⟩ := Library.bind_ok_inv hd
                         have h3le := host_settle_owed_route6Kept hset h1cur
                         rcases if_eq_ok_cases hd with hd | hd

@@ -237,14 +237,24 @@ theorem ipNativeEvolvedAt_arrive_v4_redirect_no_noRedir4_of_lt_576 {c₀ : Confi
     (plain4 : c.any_ip = false ∨ r4 = []) :
     IpNativeEvolvedArrives c₀ e4₀ g4 g6 six₀ ctor s l h now (.Packet (.Ipv4 p link)) := by
   have mtu : c.mtu.val < 1280 := by have same : c.mtu = c₀.mtu := (by rw [atSt.cfgBase]); rw [same]; omega
-  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4) now p link atSt low addressed whole icmp _
+  apply ipNativeEvolvedAt_arrive_v4_silent_icmp_of_lt_576 (plain4 := plain4)
+    (full := fun host => host.icmp.len > 0#usize) now p link atSt low addressed whole icmp _
     (ipNativeEvolvedInv_owes_of_leftOwed_of_lt_1280 (plain4 := plain4) atSt.inv mtu now monoRoutes)
   intro header cast taken info _
   obtain ⟨host, state, pre, host', settled, run, result⟩ :=
     native_v4_deliver_redirect (plain4 := plain4) atSt.inv noStale4 (callNow now) (callNow_callNow now) atSt.aged
       link p header taken info.well_formed whole info.clean addressed info.header_len_eq info.total_len_eq
       info.source_eq info.protocol_eq (UScalar.eq_of_val_eq (info.protocol_eq.trans icmp)) info.meaning length valid redirect cast
-  refine ⟨host, state, pre, host', settled, run, ?_⟩
+  refine ⟨host, state, pre, host', ?_, run, ?_⟩
+  · by_cases start : s.host.icmp.len > 0#usize
+    · exact Or.inl ⟨start, settled⟩
+    · have empty : pre = [] := by
+        by_contra some
+        have := settled.dropped some
+        change ¬ 0 < s.host.icmp.len.val at start
+        omega
+      obtain ⟨sameHost, sameState⟩ := settled.unchanged empty
+      exact Or.inr ⟨start, sameHost, sameState, empty⟩
   rcases result with left | ⟨sg, action, paths, owed, selected, step, clock, inv, _, _⟩
   · exact Or.inl left
   · exact Or.inr ⟨sg, action, [], paths, owed, selected, step, clock, inv⟩

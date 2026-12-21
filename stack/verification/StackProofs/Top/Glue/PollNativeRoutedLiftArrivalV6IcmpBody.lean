@@ -80,7 +80,8 @@ theorem native_v6_deliver_icmp_routed_taking {times : IpTimes}
   have ready {host : StackHost R MB} {qs : Whole.State}
       (stable : IpNativeRoutedInv (times := times) c e4 e6 r4 r6 g4 g6 { s with host := host } qs)
       (redir : redirOf host = redirOf s.host)
-      (clock : host.now.val ≤ callTime now) (room : ¬ host.icmp.len ≥ host.icmp.count)
+      (clock : host.now.val ≤ callTime now)
+      (room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) → ¬ host.icmp.len ≥ host.icmp.count)
       (drops : List StackBoundary.Frame) (shape : qs = { q with owed := qs.owed })
       (models : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (drops.map (Whole.Ev.outTooBig (callTime now))) qs) :
@@ -104,8 +105,8 @@ theorem native_v6_deliver_icmp_routed_taking {times : IpTimes}
     have oldClock : qs.aged ≤ eff.val := stable.agedLe.trans clockLe
     obtain ⟨k4, k6, qa, step, invA, ageShape⟩ := ticked.age_step eff.val oldClock (le_refl _)
     have aged : qa.aged = eff.val := by rw [ageShape]
-    obtain ⟨checked, checkedRedir⟩ := native_v6_icmp_routed_taking fits invA eff aged (Nat.lt_of_not_ge room) link p header offset
-      decode tail bound addressed
+    obtain ⟨checked, checkedRedir⟩ := native_v6_icmp_routed_taking fits invA eff aged link p header offset
+      (fun asked => Nat.lt_of_not_ge (room asked)) decode tail bound addressed
     refine ⟨checked.arrived, checked.host, ?_, ⟨⟨{
       drops := drops, qDrop := qs, dropShape := shape, dropRuns := models
       k4 := k4, k6 := k6, qAge := qa, ageStep := by rw [← effTime]; exact step
@@ -116,8 +117,18 @@ theorem native_v6_deliver_icmp_routed_taking {times : IpTimes}
       exact checked.run
     · rw [← effTime]
       exact ageShape
-  by_cases full : s.host.icmp.len ≥ s.host.icmp.count
-  · obtain ⟨ring, clock, qs, drops, settle, owed, shape, models, staged, count, same, clockExact, left⟩ :=
+  -- The ICMPv6 type is read first: only an Echo Request (type 128) waits for room.
+  obtain ⟨asks, asking⟩ : ∃ asks : Bool, (if offset < p.len then do
+        let i2 ← p.index_usize offset
+        ok (decide (i2 = 128#u8))
+      else ok false) = ok asks := by
+    split
+    · obtain ⟨x, hx, -⟩ := ok_of_spec (Slice.index_usize_spec p offset (by scalar_tac))
+      exact ⟨decide (x = 128#u8), by simp only [hx, bind_ok]⟩
+    · exact ⟨_, rfl⟩
+  by_cases fullAsks : asks = true ∧ s.host.icmp.len ≥ s.host.icmp.count
+  · obtain ⟨asked, full⟩ := fullAsks
+    obtain ⟨ring, clock, qs, drops, settle, owed, shape, models, staged, count, same, clockExact, left⟩ :=
       settle_owed_native_routed inv now
     have maxTime : max (callTime now) s.host.now.val = callTime now := Nat.max_eq_left admitted
     rw [maxTime] at models clockExact
@@ -141,22 +152,32 @@ theorem native_v6_deliver_icmp_routed_taking {times : IpTimes}
       refine ⟨.Done, s.host, ?_, Or.inl ⟨rfl, rfl, left pos⟩⟩
       unfold v6.deliver
       rw [tail]
-      simp only [lift, bind_ok, largeFalse, isIcmp, full, ↓reduceIte, settle, clockSame, ringSame]
+      simp only [lift, bind_ok, largeFalse, isIcmp, asking, asked, full, decide_true, Bool.and_self, ↓reduceIte, settle,
+        clockSame, ringSame]
     · have clockLe : clock.val ≤ callTime now := by
         by_cases empty : drops = []
         · rw [(same empty).1]; exact admitted
         · exact (clockExact empty).le
-      obtain ⟨a, next, run, checked⟩ := ready staged rfl clockLe stillFull drops shape models
+      obtain ⟨a, next, run, checked⟩ := ready staged rfl clockLe (fun _ => stillFull) drops shape models
       refine ⟨a, next, ?_, Or.inr checked⟩
       unfold v6.deliver
       rw [tail]
-      simp only [lift, bind_ok, largeFalse, isIcmp, full, ↓reduceIte, settle, stillFull]
+      simp only [lift, bind_ok, largeFalse, isIcmp, asking, asked, full, decide_true, Bool.and_self, ↓reduceIte, settle,
+        stillFull]
       exact run
-  · obtain ⟨a, next, run, checked⟩ := ready inv rfl admitted full [] rfl (.nil rfl)
+  · have room : (∃ hlt : offset.val < p.length, p.val[offset.val] = 128#u8) →
+        ¬ s.host.icmp.len ≥ s.host.icmp.count := by
+      rintro ⟨hlt, h128⟩ full
+      have lt : offset < p.len := by scalar_tac
+      obtain ⟨x, hx, hxv⟩ := ok_of_spec (Slice.index_usize_spec p offset (by scalar_tac))
+      simp only [lt, ↓reduceIte, hx, bind_ok, ok.injEq] at asking
+      exact fullAsks ⟨by rw [← asking, hxv, h128]; decide, full⟩
+    obtain ⟨a, next, run, checked⟩ := ready inv rfl admitted room [] rfl (.nil rfl)
     refine ⟨a, next, ?_, Or.inr checked⟩
     unfold v6.deliver
     rw [tail]
-    simp only [lift, bind_ok, largeFalse, isIcmp, full, ↓reduceIte]
+    simp only [lift, bind_ok, largeFalse, isIcmp, ↓reduceIte, asking]
+    rw [ite_eq_right (by simpa using fullAsks)]
     exact run
 
 /-- The same with nothing taken in. -/

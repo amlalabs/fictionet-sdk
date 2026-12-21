@@ -140,7 +140,7 @@ that arrived or was completed, the slot whose time is over, the datagram a trans
 and its reason, or the group. `host` is the one host that the native steps before it compute. -/
 def Of (call : IpCallAt R MB) (host : StackDifftest.StackHost R MB) : IpOwedWriting R MB → Prop
   | .echo4 header _ packet => Whole4 call host header packet
-  | .echo6 now fragments packet => fragments = false ∧ Ready6 call now host ∧
+  | .echo6 now fragments packet => fragments = false ∧ ReadyIcmp6 packet call now host ∧
       ∃ group answer, call.op = .arrive (.Packet (.Ipv6 packet group)) answer
   | .echoWhole6 header at_ packet => (∃ cast, Joined6 call host cast packet) ∧
       fictionet_proto_ip.ipv6.decode fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes

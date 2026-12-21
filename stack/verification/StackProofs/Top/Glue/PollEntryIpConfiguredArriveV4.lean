@@ -189,9 +189,9 @@ theorem v4_deliver_configured
                | .Ours => ok true | .Broadcast => ok false | .Multicast => ok false
                | .Not => ok false | .Acquiring => ok false
              if (code = 0#u8) && b then
-               if s.host.icmp.len > 0#usize then do
+               if s.host.icmp.len >= s.host.icmp.count then do
                  let hs ← Host.settle_owed mem s.host now
-                 if hs.icmp.len > 0#usize then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
+                 if hs.icmp.len >= hs.icmp.count then ok (fictionet_core.layer.Arrival.Done, hs) else echoK hs
                else echoK s.host
              else ok (fictionet_core.layer.Arrival.Done, host1)
            else if kind = 5#u8 then
@@ -233,9 +233,13 @@ theorem v4_deliver_configured
       have : ¬ msg.length < 8 := hbad_f.1; omega
     obtain ⟨kind, hkind, _⟩ := slice_idx_ok msg 0#usize 0 rfl (by omega)
     obtain ⟨code, hcode, _⟩ := slice_idx_ok msg 1#usize 1 rfl (by omega)
-    -- Helper to execute `echoK` or `redirK` on any settled host `hx` satisfying `IpConfiguredInv`.
+    -- Helper to execute `echoK` or `redirK` on any settled host `hx` satisfying `IpConfiguredInv`;
+    -- `full` is the branch's test of the reply ring (Echo: no room; Redirect: anything owed).
     have run_settle_branch :
-        ∀ (kfn : IpHostA4 R MB → Result (ArrT × IpHostA4 R MB))
+        ∀ (full : IpHostA4 R MB → Prop) [DecidablePred full]
+          (hfull_pos : ∀ (hx : IpHostA4 R MB) (qx : Whole.State),
+            IpConfiguredInv c e4 e6 r4 r6 g4 g6 { s with host := hx } qx → full hx → 0 < hx.icmp.len.val)
+          (kfn : IpHostA4 R MB → Result (ArrT × IpHostA4 R MB))
           (hk_ok : ∀ (hx : IpHostA4 R MB) (qx : Whole.State),
             IpConfiguredInv c e4 e6 r4 r6 g4 g6 { s with host := hx } qx →
             hx.limit.last = s.host.limit.last → s.host.now.val ≤ hx.now.val →
@@ -246,13 +250,13 @@ theorem v4_deliver_configured
               q4.reasm = q.reasm ∧ q4.sent4 = q.sent4 ∧ q4.errors6 = q.errors6 ∧
               IpConfiguredInv c e4 e6 r4 r6 g4 g6 { s with host := h4 } q4),
         v4.deliver mem s.host now h { cast := cast, link := link } p =
-          (if s.host.icmp.len > 0#usize then do
+          (if full s.host then do
              let hs ← Host.settle_owed mem s.host now
-             if hs.icmp.len > 0#usize then ok (.Done, hs) else kfn hs
+             if full hs then ok (.Done, hs) else kfn hs
            else kfn s.host) →
         ∃ a h', V4DeliverConfiguredPost c e4 e6 r4 r6 g4 g6 s q now link p h cast a h' := by
-      intro kfn hk_ok hstep_eq
-      by_cases hlen0 : s.host.icmp.len > 0#usize
+      intro full _ hfull_pos kfn hk_ok hstep_eq
+      by_cases hlen0 : full s.host
       · obtain ⟨st⟩ := settle_owed_configured hinv now (max (min now.val (U64.max - 1)) s.host.now.val)
         let hs : IpHostA4 R MB := { s.host with icmp := st.ring, now := st.clock }
         have hst_run : Host.settle_owed mem s.host now = ok hs := st.run
@@ -266,8 +270,9 @@ theorem v4_deliver_configured
           by_cases hd : st.drops = []
           · rw [(st.none_dropped hd).1]; exact Nat.le_max_right _ _
           · rw [st.now_eq hd]
-        by_cases hslen : hs.icmp.len > 0#usize
-        · have hlo : LeftOwed mem s.host now := by
+        by_cases hslen : full hs
+        · have hspos : 0 < hs.icmp.len.val := hfull_pos hs st.state st.inv hslen
+          have hlo : LeftOwed mem s.host now := by
             obtain ⟨entries, active, o, h1, h2, h3⟩ := st.ring_eq
             exact ⟨entries, active, o, st.ring, h1, h2, h3, by scalar_tac⟩
           exact ⟨.Done, hs, by rw [hstep_eq]; simp only [hlen0, ↓reduceIte, hst_run, bind_ok, hslen], trivial,
@@ -287,7 +292,8 @@ theorem v4_deliver_configured
         rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, hk8, bind_ok]
         cases cast <;> (simp only [bind_ok]; rw [hcb]; rfl)
       | true =>
-        refine run_settle_branch echoK ?_ ?_
+        refine run_settle_branch (fun hx => hx.icmp.len >= hx.icmp.count) (fun hx qx hix hf => by
+            have : 0 < hx.icmp.count.val := hix.owed.count_pos; have : hx.icmp.count.val ≤ hx.icmp.len.val := hf; omega) echoK ?_ ?_
         · intro hx qx hinvx hlimx hge_x hle_x hrx hsx hex
           obtain ⟨effx, h3, ht3, hnow3_eq, heffx_max, hlim3_eq, hinv3⟩ := tick_and_set_now4_configured hinvx now
           change effx.val = max (min now.val (U64.max - 1)) hx.now.val at heffx_max
@@ -328,7 +334,8 @@ theorem v4_deliver_configured
         · rw [hpref, hbad_f]; simp only [Bool.false_eq_true, ↓reduceIte, hkind, hcode, hk8, bind_ok]
           cases cast <;> (simp only [bind_ok]; rw [hcb]; rfl)
     · by_cases hk5 : kind = 5#u8
-      · refine run_settle_branch redirK ?_ ?_
+      · refine run_settle_branch (fun hx => hx.icmp.len > 0#usize) (fun hx _ _ hf => by
+            have : (0#usize).val < hx.icmp.len.val := hf; simpa using this) redirK ?_ ?_
         · intro hx qx hinvx hlimx hge_x hle_x hrx hsx hex
           obtain ⟨effx, h3, ht3, hnow3_eq, heffx_max, hlim3_eq, hinv3⟩ := tick_and_set_now4_configured hinvx now
           change effx.val = max (min now.val (U64.max - 1)) hx.now.val at heffx_max

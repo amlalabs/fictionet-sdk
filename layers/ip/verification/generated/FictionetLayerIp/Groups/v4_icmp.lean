@@ -94,10 +94,10 @@ def v4.icmp
           | v4.Cast4.Acquiring => ok false
         if (code = 0#u8) && b
         then
-          if host.icmp.len > 0#usize
+          if host.icmp.len >= host.icmp.count
           then
             let host1 ← Host.settle_owed memoryMemoryInst host now
-            if host1.icmp.len > 0#usize
+            if host1.icmp.len >= host1.icmp.count
             then ok (fictionet_core.layer.Arrival.Done, host1)
             else
               let (now1, host2) ← Host.tick memoryMemoryInst host1 now

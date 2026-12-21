@@ -51,18 +51,62 @@ def Clocked4 (host : StackDifftest.StackHost R MB) (now : U64) (ready : StackDif
   ∃ clock moved, Host.tick (ipMem R MB) host now = ok (clock, moved) ∧
     (if (moved.routes4_len != 0#usize) = true then Host.set_now (ipMem R MB) moved clock else ok moved) = ok ready
 
-/-- The host at which `v4::icmp` acts on a datagram that came whole: nothing is owed any more, and
+/-- The host at which `v4::icmp` acts on a datagram that came whole: `full` holds no more, and
 the clock has moved. -/
-def Ready4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R MB) : Prop :=
+def ReadyAt4 (full : StackDifftest.StackHost R MB → Prop) (call : IpCallAt R MB)
+    (ready : StackDifftest.StackHost R MB) : Prop :=
   ∃ now settled, fictionet_core.layer.call_time call.now = ok now ∧
-    Settled (fun host => host.icmp.len > 0#usize) call.before.host now settled ∧ Clocked4 settled now ready
+    Settled full call.before.host now settled ∧ Clocked4 settled now ready
+
+/-- The host at which `v4::icmp` answers an Echo Request: the reply ring has room. -/
+abbrev Ready4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R MB) : Prop :=
+  ReadyAt4 (fun host => host.icmp.len >= host.icmp.count) call ready
+
+/-- The host at which `v4::icmp` reads a Redirect: nothing is owed any more. -/
+abbrev ReadyRedirect4 (call : IpCallAt R MB) (ready : StackDifftest.StackHost R MB) : Prop :=
+  ReadyAt4 (fun host => host.icmp.len > 0#usize) call ready
+
+theorem ReadyAt4.one {full : StackDifftest.StackHost R MB → Prop} {call : IpCallAt R MB}
+    {first second : StackDifftest.StackHost R MB} (one : ReadyAt4 full call first) (two : ReadyAt4 full call second) :
+    first = second := by
+  obtain ⟨_, settled, a1, settles, _, _, a2, a3⟩ := one
+  obtain ⟨_, other, b1, again, _, _, b2, b3⟩ := two
+  cases Library.ok_inj (a1.symm.trans b1)
+  have same : settled = other := by
+    rcases settles with ⟨full, run, _⟩ | ⟨free, rfl⟩ <;> rcases again with ⟨full', run', _⟩ | ⟨free', rfl⟩
+    · exact Library.ok_inj (run.symm.trans run')
+    · exact (free' full).elim
+    · exact (free full').elim
+    · rfl
+  subst same
+  cases Library.ok_inj (a2.symm.trans b2)
+  exact Library.ok_inj (a3.symm.trans b3)
+
+/-- The host, with its clock, at which IPv6 acts on a packet that came whole: `full` holds no
+more, and the clock has moved. -/
+def ReadyAt6 (full : StackDifftest.StackHost R MB → Prop) (call : IpCallAt R MB) (clock : U64)
+    (ready : StackDifftest.StackHost R MB) : Prop :=
+  ∃ now entered settled, Entered6 call now entered ∧
+    Settled full entered.host now settled ∧
+    Host.tick (ipMem R MB) settled now = ok (clock, ready)
 
 /-- The host, with its clock, at which IPv6 answers a packet that came whole: the ring has room,
 and the clock has moved. -/
-def Ready6 (call : IpCallAt R MB) (clock : U64) (ready : StackDifftest.StackHost R MB) : Prop :=
-  ∃ now entered settled, Entered6 call now entered ∧
-    Settled (fun host => host.icmp.len >= host.icmp.count) entered.host now settled ∧
-    Host.tick (ipMem R MB) settled now = ok (clock, ready)
+abbrev Ready6 (call : IpCallAt R MB) (clock : U64) (ready : StackDifftest.StackHost R MB) : Prop :=
+  ReadyAt6 (fun host => host.icmp.len >= host.icmp.count) call clock ready
+
+/-- The packet is an ICMPv6 Echo Request: its ICMPv6 type byte, read where the decoded header
+says the ICMPv6 message starts, is 128. -/
+def EchoAsks6 (packet : Slice U8) : Prop :=
+  ∃ header at_, fictionet_proto_ip.ipv6.decode
+      fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes packet = ok (.Ok header) ∧
+    header.tail = .Upper 58#u8 at_ ∧ ∃ hlt : at_.val < packet.length, packet.val[at_.val] = 128#u8
+
+/-- The host, with its clock, at which IPv6 answers an ICMPv6 message that came whole: the ring
+has room for an Echo Request, and the clock has moved. -/
+abbrev ReadyIcmp6 (packet : Slice U8) (call : IpCallAt R MB) (clock : U64)
+    (ready : StackDifftest.StackHost R MB) : Prop :=
+  ReadyAt6 (fun host => EchoAsks6 packet ∧ host.icmp.len >= host.icmp.count) call clock ready
 
 /-- The first half of `Ip::prepare`: the host before it looks at what is owed. -/
 def prepareClocked (ip : StackEffect.StackIp R MB) (now : U64) : Result (StackDifftest.StackHost R MB) := do
@@ -143,7 +187,7 @@ inductive Redirected (call : IpCallAt R MB) : StackDifftest.StackHost R MB → U
       (addressed : v4.Host.addressed4 (ipMem R MB) call.before.host header.source header.destination link = ok cast)
       (ours : cast ≠ .Not) (unbroken : v4.is_fragment header = ok false)
       (reads : Message4 header packet message) (kind : Slice.index_usize message 0#usize = ok 5#u8)
-      (place : Ready4 call ready) : Redirected call ready header.source message
+      (place : ReadyRedirect4 call ready) : Redirected call ready header.source message
   | completed {packet unit message : Slice U8} {link : fictionet_interface_packets.LinkCast} {answer : _}
       {first header : fictionet_proto_ip.ipv4.Header} {cast arrived : v4.Cast4} {now : U64}
       {middle : StackEffect.StackIp R MB} {slot : Usize} {found : _}

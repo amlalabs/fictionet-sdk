@@ -245,7 +245,8 @@ fn deliver<'a, M: Memory>(
         return Arrival::Done;
     }
     if protocol == ICMP6 {
-        if host.icmp.len >= host.icmp.count {
+        let asks = at < d.len() && d[at] == 128;
+        if asks & (host.icmp.len >= host.icmp.count) {
             host.settle_owed(now);
             if host.icmp.len >= host.icmp.count {
                 return Arrival::Done;
