@@ -282,18 +282,6 @@ private theorem plan_again_ne : PLAN_AGAIN ≠ 0#u8 := by rewrite [PLAN_AGAIN_eq
 
 private theorem one_ne : (1#u8 : U8) ≠ 0#u8 := by decide
 
-private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
-    (row : conn.Conn Bf Rn) (built : output.Built) (flags : U8) :
-    Result (output.Built × conn.Conn Bf Rn × U8) :=
-  if flags = PLAN_AGAIN then do
-    let (nextFlags, next, nextBuilt) ←
-      plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key built eff
-    ok (nextBuilt, next, nextFlags)
-  else ok (built, row, flags)
-
 /-- `offerTail` keeps the state, the deadline and `tw_at_far` of the row it plans. -/
 private theorem offerTail_keep
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -329,8 +317,7 @@ private theorem offerTail_keep
           exact Classical.not_not.mp this
         simp only [hfl_f, Bool.false_eq_true, ↓reduceIte] at h
         have hsel : TwKeep selected row := by
-          change offerReplanLocal mem s eff c b3 res = ok (b4, selected, flags) at replanned
-          unfold offerReplanLocal at replanned
+          unfold TcpLayerTopTimersProgress.offerReplan at replanned
           split at replanned
           · rename_i hres
             obtain ⟨⟨code, cand, packet⟩, second, result⟩ := bind_ok_inv replanned

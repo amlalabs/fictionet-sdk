@@ -4,7 +4,9 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.ReceiveMss
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.FlooredSendMss
+import TcpLayer.Effect.Conn.SynTimestampOffer
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Effect.Seq.Sub0
 
 /-! # `Conn::send_mss_for`, the one place proofs read it
 
@@ -41,10 +43,7 @@ def sendMssPeer (net : fictionet_proto_tcp.segment.Network) (mss : Option U16) :
 
 /-- Whether the active SYN offers the Timestamps option. -/
 def sendMssTimestampOffer (self : conn.Conn B E) : Bool :=
-  match self.incarnation.send_cold.active_ts_offer with
-  | .Current => self.settings.offer_timestamps
-  | .Off => false
-  | .On => true
+  TcpLayerUser.connSynTimestampOffer self
 
 /-- Option bytes subtracted from the effective send MSS: `TIMESTAMPS_LEN` (12)
 when this end offers Timestamps and the peer carried them, `0` otherwise. -/
@@ -60,27 +59,6 @@ def sendMssFor (self : conn.Conn B E) (mss : Option U16) (stamps : Bool) : U64 :
       self.incarnation.send_cold.path_mss
   core.num.U64.saturating_sub raw (sendMssOptions self stamps)
 
-private theorem syn_timestamp_offer_eq (row : conn.Conn B E) :
-    conn.Conn.syn_timestamp_offer iR iM eR eM row = ok (sendMssTimestampOffer row) := by
-  unfold conn.Conn.syn_timestamp_offer sendMssTimestampOffer
-  cases row.incarnation.send_cold.active_ts_offer <;> rfl
-
-private theorem syn_timestamp_offer_row_eq (self : conn.Conn B E)
-    (n : fictionet_proto_tcp.segment.Network) :
-    conn.Conn.syn_timestamp_offer iR iM eR eM
-        { self with
-          incarnation :=
-            { self.incarnation with
-              ends := { self.incarnation.ends with network := n } } } =
-      ok (sendMssTimestampOffer self) := by
-  rw [syn_timestamp_offer_eq]
-  rfl
-
-private theorem seq_sub0_eq (a b : U64) :
-    seq.sub0 a b = ok (core.num.U64.saturating_sub a b) := by
-  unfold seq.sub0
-  rfl
-
 /-- The effect lemma of `Conn::send_mss_for`, the only proof that unfolds it. -/
 theorem send_mss_for_eq (self : conn.Conn B E) (mss : Option U16) (stamps : Bool) :
     arrive.Conn.send_mss_for iR iM eR eM self mss stamps =
@@ -90,13 +68,21 @@ theorem send_mss_for_eq (self : conn.Conn B E) (mss : Option U16) (stamps : Bool
         ok (sendMssOptions self stamps) := by
     unfold sendMssOptions
     cases sendMssTimestampOffer self && stamps <;> simp only [↓reduceIte, Bool.false_eq_true]
+  have offer : ∀ n : fictionet_proto_tcp.segment.Network,
+      conn.Conn.syn_timestamp_offer iR iM eR eM
+          { self with
+            incarnation :=
+              { self.incarnation with
+                ends := { self.incarnation.ends with network := n } } } =
+        ok (sendMssTimestampOffer self) := fun _ =>
+    TcpLayerUser.syn_timestamp_offer_readback iR iM eR eM _
   unfold arrive.Conn.send_mss_for sendMssFor
   cases self.incarnation.ends.network <;>
     cases mss <;>
     simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, sendMssPeer, lift,
       floored_send_mss_eq] <;>
-    rw [syn_timestamp_offer_row_eq, bind_ok, hopts, bind_ok, receive_mss_eq, bind_ok,
-      min64_eq, bind_ok, min64_eq, bind_ok, seq_sub0_eq]
+    rw [offer, bind_ok, hopts, bind_ok, receive_mss_eq, bind_ok,
+      min64_eq, bind_ok, min64_eq, bind_ok, sub0_eq]
 
 /-- The effective MSS reads the peer's option, the local MSS, the path and
 the Timestamps offer. -/

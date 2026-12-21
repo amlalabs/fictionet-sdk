@@ -283,18 +283,6 @@ private theorem plan_row_result_live {B E : Type}
       · obtain ⟨clock, time, finished⟩ := bind_ok_inv run
         exact builtFacts restarted clock restartedLive restartedSeated (chooseClock restarted clock time) plan finished
 
-private def offerReplanLocal (s : Tcp M Bf Rn Rw Ow) (eff : U64)
-    (row : conn.Conn Bf Rn) (built : output.Built) (flags : U8) :
-    Result (output.Built × conn.Conn Bf Rn × U8) :=
-  if flags = PLAN_AGAIN then do
-    let (nextFlags, next, nextBuilt) ←
-      plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst
-        mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key built eff
-    ok (nextBuilt, next, nextFlags)
-  else ok (built, row, flags)
-
 private theorem offerTail_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (len : Usize)
@@ -348,8 +336,7 @@ private theorem offerTail_row_deferred_facts
           · exact False.elim ((by rewrite [PLAN_AGAIN_eq]; decide : (1#u8 : U8) ≠ PLAN_AGAIN) retry)
         have hsel : (effNow s now).val ≤ selected.now.val ∧ selected.state ≠ .Closed ∧
             SynSeated selected := by
-          change offerReplanLocal mem s (effNow s now) c b3 res = ok (b4, selected, flags) at replanned
-          unfold offerReplanLocal at replanned
+          unfold TcpLayerTopTimersProgress.offerReplan at replanned
           split at replanned
           · obtain ⟨⟨code, cand, packet⟩, second, result⟩ := bind_ok_inv replanned
             obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj result)
@@ -367,8 +354,7 @@ private theorem offerTail_row_deferred_facts
                 { row with owes := true, reset := r } c s.key s.built b3 (effNow s now) res planned)
               hfl1
         have howes_sel : selected.owes = true := by
-          change offerReplanLocal mem s (effNow s now) c b3 res = ok (b4, selected, flags) at replanned
-          unfold offerReplanLocal at replanned
+          unfold TcpLayerTopTimersProgress.offerReplan at replanned
           have first := (TcpLayerNoHangs.plan_row_cold_owes
             mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

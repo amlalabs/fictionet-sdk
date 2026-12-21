@@ -173,181 +173,10 @@ theorem pathOptions_val_le (self : conn.Conn B E) : (pathOptions self).val ≤ 1
   · decide
   · rw [arrive.TIMESTAMPS_LEN_val]
 
-/-! The body, read piece by piece. `pathBody` is `path_mtu`'s body with its
-three `match`es as calls (`path_mtu_body`, by `rfl`), so each can be rewritten
-by name. -/
-
-private def pathNetworkRead (self : conn.Conn B E) :
-    Result (fictionet_proto_tcp.segment.Network × Bool) :=
-  match self.incarnation.ends.network with
-  | fictionet_proto_tcp.segment.Network.V4 _ _ => ok (self.incarnation.ends.network, false)
-  | fictionet_proto_tcp.segment.Network.V6 _ _ => ok (self.incarnation.ends.network, true)
-
-private def pathStampsRead (self : conn.Conn B E) : Result (conn.Stamps × U64) :=
-  match self.incarnation.agreed.stamps with
-  | conn.Stamps.Off => ok (conn.Stamps.Off, 0#u64)
-  | conn.Stamps.On => ok (conn.Stamps.On, arrive.TIMESTAMPS_LEN)
-
-private def pathStateRead (st : conn.State) : Result (conn.State × Bool) :=
-  match st with
-  | conn.State.Closed => ok (conn.State.Closed, false)
-  | conn.State.Listen => ok (conn.State.Listen, false)
-  | conn.State.SynSent => ok (conn.State.SynSent, false)
-  | conn.State.SynReceived => ok (conn.State.SynReceived, true)
-  | conn.State.Established => ok (conn.State.Established, false)
-  | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-  | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-  | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-  | conn.State.Closing => ok (conn.State.Closing, false)
-  | conn.State.LastAck => ok (conn.State.LastAck, false)
-  | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-
-private def keptAs (self : conn.Conn B E) (n : fictionet_proto_tcp.segment.Network)
-    (s : conn.Stamps) : conn.Conn B E :=
-  { self with
-    incarnation := { self.incarnation with
-      ends := { self.incarnation.ends with network := n },
-      agreed := { self.incarnation.agreed with stamps := s } } }
-
-private def writeTail (self : conn.Conn B E) (n : fictionet_proto_tcp.segment.Network)
-    (s : conn.Stamps) (room ip options : U64) : Result (conn.Conn B E) := do
-  let i2 ← room - ip
-  let i3 ← i2 - 20#u64
-  let raw_mss ← icmp.floored_path_mss i3
-  let i3 ←
-    if raw_mss < self.incarnation.send_cold.path_mss
-    then ok raw_mss
-    else ok self.incarnation.send_cold.path_mss
-  let mss ← raw_mss - options
-  let (i4, b) ←
-    if mss < self.incarnation.agreed.send_mss
-    then ok (mss, true)
-    else ok (self.incarnation.agreed.send_mss, self.owes)
-  if mss < self.incarnation.congestion.mss
-  then
-    let (s1, b1) ← pathStateRead self.incarnation.state
-    if b1 || (self.incarnation.send.una = self.incarnation.send.iss)
-    then
-      let c ← congestion.Congestion.lowered_before_data self.incarnation.congestion mss
-      ok { self with
-        incarnation := { self.incarnation with
-          state := s1,
-          ends := { self.incarnation.ends with network := n },
-          agreed := { self.incarnation.agreed with send_mss := i4, stamps := s },
-          congestion := c,
-          send_cold := { self.incarnation.send_cold with path_mss := i3 } },
-        owes := b }
-    else
-      let i5 ← lift (core.num.U64.saturating_add self.incarnation.send.iss 1#u64)
-      if self.incarnation.send.una = i5
-      then
-        let c ← congestion.Congestion.lowered_after_syn self.incarnation.congestion mss
-        ok { self with
-          incarnation := { self.incarnation with
-            state := s1,
-            ends := { self.incarnation.ends with network := n },
-            agreed := { self.incarnation.agreed with send_mss := i4, stamps := s },
-            congestion := c,
-            send_cold := { self.incarnation.send_cold with path_mss := i3 } },
-          owes := b }
-      else
-        ok { self with
-          incarnation := { self.incarnation with
-            state := s1,
-            ends := { self.incarnation.ends with network := n },
-            agreed := { self.incarnation.agreed with send_mss := i4, stamps := s },
-            congestion := { self.incarnation.congestion with mss },
-            send_cold := { self.incarnation.send_cold with path_mss := i3 } },
-          owes := b }
-  else
-    ok { self with
-      incarnation := { self.incarnation with
-        ends := { self.incarnation.ends with network := n },
-        agreed := { self.incarnation.agreed with send_mss := i4, stamps := s },
-        send_cold := { self.incarnation.send_cold with path_mss := i3 } },
-      owes := b }
-
-private def pathBody (self : conn.Conn B E) (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16) :
-    Result (conn.Conn B E) := do
-  let (n, v6) ← pathNetworkRead self
-  let (ip, floor) ←
-    if v6 then ok (40#u64, icmp.MTU_MIN_V6) else ok (20#u64, icmp.MTU_MIN_V4)
-  let (s, options) ← pathStampsRead self
-  if v6
-  then
-    if mtu < floor
-    then ok (keptAs self n s)
-    else
-      if mtu < floor
-      then ok (keptAs self n s)
-      else
-        let room ← lift (core.convert.num.FromU64U32.from mtu)
-        let i ← ip + 20#u64
-        let i1 ← i + options
-        if room <= i1 then ok (keptAs self n s) else writeTail self n s room ip options
-  else
-    if mtu = 0#u32
-    then
-      if quoted_total_len = 0#u16
-      then ok (keptAs self n s)
-      else
-        let i ← lift (core.num.U64.saturating_add self.incarnation.agreed.send_mss options)
-        let cur_raw ← seq.min64 self.incarnation.send_cold.path_mss i
-        let i1 ← ip + 20#u64
-        let cur_pmtu ← lift (core.num.U64.saturating_add cur_raw i1)
-        let total ← lift (core.convert.num.FromU64U16.from quoted_total_len)
-        let corrected ←
-          if total >= cur_pmtu
-          then
-            do
-            let i2 ← lift (core.convert.num.FromU64U16.from quoted_ihl_bytes)
-            ok (core.num.U64.saturating_sub total i2)
-          else ok total
-        let reported ← icmp.plateau_below corrected
-        if reported < floor
-        then ok (keptAs self n s)
-        else
-          let room ← lift (core.convert.num.FromU64U32.from reported)
-          let i2 ← i1 + options
-          if room <= i2 then ok (keptAs self n s) else writeTail self n s room ip options
-    else
-      if mtu < floor
-      then ok (keptAs self n s)
-      else
-        let room ← lift (core.convert.num.FromU64U32.from mtu)
-        let i ← ip + 20#u64
-        let i1 ← i + options
-        if room <= i1 then ok (keptAs self n s) else writeTail self n s room ip options
-
-private theorem path_mtu_body (self : conn.Conn B E) (mtu : U32) (total ihl : U16) :
-    icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = pathBody self mtu total ihl := by
-  unfold icmp.Conn.path_mtu pathBody writeTail keptAs pathNetworkRead pathStampsRead pathStateRead
-  rfl
-
-private theorem network_read (self : conn.Conn B E) :
-    pathNetworkRead self = ok (self.incarnation.ends.network, pathV6 self) := by
-  unfold pathNetworkRead pathV6; split <;> rfl
-
-private theorem stamps_read (self : conn.Conn B E) :
-    pathStampsRead self = ok (self.incarnation.agreed.stamps, pathOptions self) := by
-  unfold pathStampsRead pathOptions; split <;> rename_i h <;> rw [h]
-
 /-- Whether a state is SYN-RECEIVED, as a flag. -/
 private def synReceivedFlag : conn.State → Bool
   | .SynReceived => true
   | _ => false
-
-private theorem state_read (st : conn.State) :
-    pathStateRead st = ok (st, synReceivedFlag st) := by
-  cases st <;> rfl
-
-private theorem kept_self (self : conn.Conn B E) :
-    keptAs self self.incarnation.ends.network self.incarnation.agreed.stamps = self := rfl
-
-private theorem ip_eq (self : conn.Conn B E) :
-    (if pathV6 self then ok (40#u64, icmp.MTU_MIN_V6) else ok (20#u64, icmp.MTU_MIN_V4) :
-      Result (U64 × U32)) = ok (pathIpLen self, pathFloor self) := by
-  unfold pathIpLen pathFloor; split <;> rfl
 
 /-- The IP and TCP headers: 40 octets over IPv4, 60 over IPv6. -/
 private def pathHeaders (self : conn.Conn B E) : U64 := if pathV6 self then 60#u64 else 40#u64
@@ -377,32 +206,15 @@ private theorem corrected_eq (current : U64) (total ihl : U16) :
       ok (pathQuotedLength current total ihl) := by
   unfold pathQuotedLength; split <;> rfl
 
-/-- The write that follows a room for the headers: exactly the rows
-`PathWindow` allows. -/
-private theorem writeTail_effect (self : conn.Conn B E) (r : U32) (result : conn.Conn B E)
-    (room : (pathIpLen self).val + 20 + (pathOptions self).val < r.val) :
-    writeTail self self.incarnation.ends.network self.incarnation.agreed.stamps
-        (core.convert.num.FromU64U32.from r) (pathIpLen self) (pathOptions self) = ok result ↔
-      ∃ rawMss mss : U64, ∃ c : congestion.Congestion,
-        rawMss.val = max (r.val - (pathIpLen self).val - 20) 512 ∧
+/-- Direct effect of the generated `icmp.Conn.lower_send_mss`. -/
+private theorem lower_send_mss_effect (self : conn.Conn B E) (rawMss : U64) (result : conn.Conn B E)
+    (rawGe : (pathOptions self).val ≤ rawMss.val) :
+    icmp.Conn.lower_send_mss iR iM eR eM self rawMss (pathOptions self) = ok result ↔
+      ∃ mss : U64, ∃ c : congestion.Congestion,
         mss.val = rawMss.val - (pathOptions self).val ∧
         PathWindow self mss c ∧ result = pathWritten self rawMss mss c := by
-  have ipLe := pathIpLen_val_le self
-  have optLe := pathOptions_val_le self
-  have roomVal : (core.convert.num.FromU64U32.from r).val = r.val :=
-    core.convert.num.FromU64U32.from_val_eq r
-  obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (UScalar.sub_spec
-    (x := core.convert.num.FromU64U32.from r) (y := pathIpLen self) (by scalar_tac))
-  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec (UScalar.sub_spec
-    (x := i2) (y := 20#u64) (by scalar_tac))
-  have hraw : icmp.floored_path_mss i3 = ok (flooredPathMss i3) := floored_path_mss_eq i3
-  have rawRead : (flooredPathMss i3).val = max (r.val - (pathIpLen self).val - 20) 512 := by
-    rw [flooredPathMss_val]; scalar_tac
-  generalize flooredPathMss i3 = rawMss at hraw rawRead
   obtain ⟨mss, hmss, hmssv⟩ := Library.ok_of_spec (UScalar.sub_spec
-    (x := rawMss) (y := pathOptions self)
-    (by have : (pathOptions self).val ≤ rawMss.val := by omega
-        scalar_tac))
+    (x := rawMss) (y := pathOptions self) (by scalar_tac))
   have mssRead : mss.val = rawMss.val - (pathOptions self).val := by scalar_tac
   have pathMss : (if rawMss < self.incarnation.send_cold.path_mss then ok rawMss
       else ok self.incarnation.send_cold.path_mss : Result U64) =
@@ -419,84 +231,72 @@ private theorem writeTail_effect (self : conn.Conn B E) (r : U32) (result : conn
       pathBeforeData self := by
     unfold pathBeforeData
     cases self.incarnation.state <;> simp [synReceivedFlag]
-  unfold writeTail
-  rw [hi2, bind_ok, hi3, bind_ok, hraw, bind_ok, pathMss, bind_ok, hmss, bind_ok, sendMss, bind_ok]
-  simp only [uncurry_apply_pair, state_read, bind_ok]
+  unfold icmp.Conn.lower_send_mss
+  rw [pathMss, bind_ok, hmss, bind_ok, sendMss, bind_ok]
+  simp only [uncurry_apply_pair]
   constructor
   · intro h
     by_cases below : mss < self.incarnation.congestion.mss
     · rw [ite_eq_left below] at h
+      have hst : (match self.incarnation.state with
+        | conn.State.Closed => ok (conn.State.Closed, false)
+        | conn.State.Listen => ok (conn.State.Listen, false)
+        | conn.State.SynSent => ok (conn.State.SynSent, false)
+        | conn.State.SynReceived => ok (conn.State.SynReceived, true)
+        | conn.State.Established => ok (conn.State.Established, false)
+        | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
+        | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
+        | conn.State.CloseWait => ok (conn.State.CloseWait, false)
+        | conn.State.Closing => ok (conn.State.Closing, false)
+        | conn.State.LastAck => ok (conn.State.LastAck, false)
+        | conn.State.TimeWait => ok (conn.State.TimeWait, false)) =
+          ok (self.incarnation.state, synReceivedFlag self.incarnation.state) := by
+        cases self.incarnation.state <;> rfl
+      obtain ⟨⟨s, b1⟩, hs, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective (hs.symm.trans hst))
+      simp only [uncurry_apply_pair] at h
       by_cases before : pathBeforeData self
       · rw [ite_eq_left (flag.mpr before)] at h
         obtain ⟨c, lowered, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-        exact ⟨rawMss, mss, c, rawRead, mssRead, .beforeData below before lowered,
-          (Result.ok_injective h).symm⟩
+        exact ⟨mss, c, mssRead, .beforeData below before lowered, (Result.ok_injective h).symm⟩
       · rw [ite_eq_right (fun f => before (flag.mp f))] at h
         simp only [lift, bind_ok] at h
         by_cases synAcked : self.incarnation.send.una =
             core.num.U64.saturating_add self.incarnation.send.iss 1#u64
         · rw [ite_eq_left synAcked] at h
           obtain ⟨c, lowered, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-          exact ⟨rawMss, mss, c, rawRead, mssRead, .afterSyn below before synAcked lowered,
+          exact ⟨mss, c, mssRead, .afterSyn below before synAcked lowered,
             (Result.ok_injective h).symm⟩
         · rw [ite_eq_right synAcked] at h
-          exact ⟨rawMss, mss, _, rawRead, mssRead, .afterData below before synAcked,
-            (Result.ok_injective h).symm⟩
+          exact ⟨mss, _, mssRead, .afterData below before synAcked, (Result.ok_injective h).symm⟩
     · rw [ite_eq_right below] at h
-      exact ⟨rawMss, mss, _, rawRead, mssRead, .kept below, (Result.ok_injective h).symm⟩
-  · rintro ⟨rawMss', mss', c, rawVal, mssVal, window, rfl⟩
-    have sameRaw : rawMss' = rawMss := UScalar.eq_of_val_eq (by rw [rawVal, rawRead])
-    have sameMss : mss' = mss := UScalar.eq_of_val_eq (by rw [mssVal, mssRead, sameRaw])
-    subst sameRaw sameMss
+      exact ⟨mss, _, mssRead, .kept below, (Result.ok_injective h).symm⟩
+  · rintro ⟨mss', c, mssVal, window, rfl⟩
+    have sameMss : mss' = mss := UScalar.eq_of_val_eq (by rw [mssVal, mssRead])
+    subst sameMss
     cases window with
     | kept notBelow =>
-      rw [ite_eq_right notBelow]
-      rfl
+      rw [ite_eq_right notBelow]; rfl
     | beforeData below before lowered =>
-      rw [ite_eq_left below, ite_eq_left (flag.mpr before), lowered, bind_ok]
+      rw [ite_eq_left below]
+      refine (congrArg (Std.bind · _) (show _ = ok (self.incarnation.state,
+        synReceivedFlag self.incarnation.state) by cases self.incarnation.state <;> rfl)).trans ?_
+      simp only [bind_ok, uncurry_apply_pair, ite_eq_left (flag.mpr before), lowered]
       rfl
     | afterSyn below after synAcked lowered =>
-      rw [ite_eq_left below, ite_eq_right (fun f => after (flag.mp f))]
-      simp only [lift, bind_ok]
-      rw [ite_eq_left synAcked, lowered, bind_ok]
+      rw [ite_eq_left below]
+      refine (congrArg (Std.bind · _) (show _ = ok (self.incarnation.state,
+        synReceivedFlag self.incarnation.state) by cases self.incarnation.state <;> rfl)).trans ?_
+      simp only [bind_ok, uncurry_apply_pair, ite_eq_right (fun f => after (flag.mp f)), lift,
+        ite_eq_left synAcked, lowered]
       rfl
     | afterData below after dataAcked =>
-      rw [ite_eq_left below, ite_eq_right (fun f => after (flag.mp f))]
-      simp only [lift, bind_ok]
-      rw [ite_eq_right dataAcked]
+      rw [ite_eq_left below]
+      refine (congrArg (Std.bind · _) (show _ = ok (self.incarnation.state,
+        synReceivedFlag self.incarnation.state) by cases self.incarnation.state <;> rfl)).trans ?_
+      simp only [bind_ok, uncurry_apply_pair, ite_eq_right (fun f => after (flag.mp f)), lift,
+        ite_eq_right dataAcked]
       rfl
-
-/-- An MTU `r` at the floor: no room for the headers leaves the row, room
-writes it. -/
-private theorem tail_effect (self : conn.Conn B E) (r : U32) (full : U64)
-    (fullVal : full.val = (pathIpLen self).val + 20 + (pathOptions self).val) (result : conn.Conn B E) :
-    (if core.convert.num.FromU64U32.from r ≤ full then ok self
-      else writeTail self self.incarnation.ends.network self.incarnation.agreed.stamps
-        (core.convert.num.FromU64U32.from r) (pathIpLen self) (pathOptions self)) = ok result ↔
-      (r.val ≤ (pathIpLen self).val + 20 + (pathOptions self).val ∧ result = self) ∨
-      ((pathIpLen self).val + 20 + (pathOptions self).val < r.val ∧
-        ∃ rawMss mss : U64, ∃ c : congestion.Congestion,
-          rawMss.val = max (r.val - (pathIpLen self).val - 20) 512 ∧
-          mss.val = rawMss.val - (pathOptions self).val ∧
-          PathWindow self mss c ∧ result = pathWritten self rawMss mss c) := by
-  have roomVal : (core.convert.num.FromU64U32.from r).val = r.val :=
-    core.convert.num.FromU64U32.from_val_eq r
-  by_cases full' : r.val ≤ (pathIpLen self).val + 20 + (pathOptions self).val
-  · have le : core.convert.num.FromU64U32.from r ≤ full := by scalar_tac
-    rw [ite_eq_left le]
-    constructor
-    · intro h; exact Or.inl ⟨full', (Result.ok_injective h).symm⟩
-    · rintro (⟨_, rfl⟩ | ⟨room, _⟩)
-      · rfl
-      · omega
-  · have room : (pathIpLen self).val + 20 + (pathOptions self).val < r.val := by omega
-    have notLe : ¬ core.convert.num.FromU64U32.from r ≤ full := by scalar_tac
-    rw [ite_eq_right notLe, writeTail_effect self r result room]
-    constructor
-    · intro h; exact Or.inr ⟨room, h⟩
-    · rintro (⟨no, _⟩ | ⟨_, h⟩)
-      · omega
-      · exact h
 
 /-- `path_mtu`, stated once: a run leaves the row as `after` exactly when
 `PathMtuRun` says so. -/
@@ -508,61 +308,150 @@ theorem path_mtu_effect (self : conn.Conn B E) (mtu : U32) (total ihl : U16) (af
     (x := pathHeaders self) (y := pathOptions self) (by have := headers_val self; scalar_tac))
   have fullVal : full.val = (pathIpLen self).val + 20 + (pathOptions self).val := by
     rw [fullVal', headers_val]
-  rw [path_mtu_body]
-  unfold pathBody
-  simp only [network_read, ip_eq, stamps_read, bind_ok, uncurry_apply_pair, kept_self, lift,
-    headers_eq, fullRun]
-  have tail := tail_effect self
+  have roomVal (r : U32) : (core.convert.num.FromU64U32.from r).val = r.val :=
+    core.convert.num.FromU64U32.from_val_eq r
+  have headEq : icmp.Conn.path_mtu iR iM eR eM self mtu total ihl = ok after ↔
+      (if pathV6 self then
+        if mtu < pathFloor self then ok self
+        else if mtu < pathFloor self then ok self
+        else
+          if core.convert.num.FromU64U32.from mtu ≤ full then ok self
+          else do
+            let i2 ← core.convert.num.FromU64U32.from mtu - pathIpLen self
+            let i3 ← i2 - 20#u64
+            let raw_mss ← icmp.floored_path_mss i3
+            icmp.Conn.lower_send_mss iR iM eR eM self raw_mss (pathOptions self)
+       else
+        if mtu = 0#u32 then
+          if total = 0#u16 then ok self
+          else do
+            let cur_raw ← seq.min64 self.incarnation.send_cold.path_mss
+              (core.num.U64.saturating_add self.incarnation.agreed.send_mss (pathOptions self))
+            let reported ← icmp.plateau_below (pathQuotedLength cur_raw total ihl)
+            if reported < pathFloor self then ok self
+            else
+              if core.convert.num.FromU64U32.from reported ≤ full then ok self
+              else do
+                let i3 ← core.convert.num.FromU64U32.from reported - pathIpLen self
+                let i4 ← i3 - 20#u64
+                let raw_mss ← icmp.floored_path_mss i4
+                icmp.Conn.lower_send_mss iR iM eR eM self raw_mss (pathOptions self)
+        else
+          if mtu < pathFloor self then ok self
+          else
+            if core.convert.num.FromU64U32.from mtu ≤ full then ok self
+            else do
+              let i2 ← core.convert.num.FromU64U32.from mtu - pathIpLen self
+              let i3 ← i2 - 20#u64
+              let raw_mss ← icmp.floored_path_mss i3
+              icmp.Conn.lower_send_mss iR iM eR eM self raw_mss (pathOptions self)) = ok after := by
+    unfold icmp.Conn.path_mtu
+    have hnet : (match self.incarnation.ends.network with
+      | fictionet_proto_tcp.segment.Network.V4 _ _ => ok (self.incarnation.ends.network, false)
+      | fictionet_proto_tcp.segment.Network.V6 _ _ => ok (self.incarnation.ends.network, true)) =
+        ok (self.incarnation.ends.network, pathV6 self) := by
+      unfold pathV6; split <;> rfl
+    have hst : (match self.incarnation.agreed.stamps with
+      | conn.Stamps.Off => ok (conn.Stamps.Off, 0#u64)
+      | conn.Stamps.On => ok (conn.Stamps.On, arrive.TIMESTAMPS_LEN)) =
+        ok (self.incarnation.agreed.stamps, pathOptions self) := by
+      unfold pathOptions; split <;> rename_i h <;> rw [h]
+    have hip : (if pathV6 self then ok (40#u64, icmp.MTU_MIN_V6) else ok (20#u64, icmp.MTU_MIN_V4) :
+        Result (U64 × U32)) = ok (pathIpLen self, pathFloor self) := by
+      unfold pathIpLen pathFloor; split <;> rfl
+    refine Iff.of_eq (congrArg (· = ok after) ?_)
+    refine (congrArg (Std.bind · _) hnet).trans ?_
+    simp only [bind_ok, uncurry_apply_pair]
+    refine (congrArg (Std.bind · _) hip).trans ?_
+    simp only [bind_ok, uncurry_apply_pair]
+    refine (congrArg (Std.bind · _) hst).trans ?_
+    simp only [bind_ok, uncurry_apply_pair, lift, headers_eq, fullRun]
+    cases hv6 : pathV6 self
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      split
+      · split
+        · rfl
+        · apply congrArg (Std.bind _)
+          funext cur_raw
+          have h40 : pathHeaders self = 40#u64 := by simp only [pathHeaders, hv6]; rfl
+          rw [h40, corrected_eq, bind_ok]
+      · rfl
+    · simp only [↓reduceIte]
+  rw [headEq]
   have notV6 : pathV6 self = false → ¬ pathV6 self = true := fun v4 h => by rw [v4] at h; cases h
-  have headers40 : pathV6 self = false → pathHeaders self = 40#u64 := fun v4 => by
-    simp only [pathHeaders, v4]; rfl
   constructor
   · intro h
     cases v6 : pathV6 self
-    · rw [ite_eq_right (notV6 v6)] at h
+    case' false =>
+      rw [ite_eq_right (notV6 v6)] at h
       by_cases zero : mtu = 0#u32
-      · rw [ite_eq_left zero] at h
+      case' pos =>
+        rw [ite_eq_left zero] at h
         by_cases noTotal : total = 0#u16
-        · rw [ite_eq_left noTotal] at h
+        case pos =>
+          rw [ite_eq_left noTotal] at h
           rw [← Result.ok_injective h]
           exact .unreported (.unquoted v6 zero noTotal)
-        · rw [ite_eq_right noTotal] at h
+        case' neg =>
+          rw [ite_eq_right noTotal] at h
           obtain ⟨cur, current, h⟩ := ReceiveBufferProofs.bind_ok_inv h
-          rw [headers40 v6, corrected_eq, bind_ok] at h
           obtain ⟨r, plateau, h⟩ := ReceiveBufferProofs.bind_ok_inv h
           have reported : PathReported self mtu total ihl (some r) :=
             .plateau v6 zero noTotal current plateau
           by_cases below : r < pathFloor self
-          · rw [ite_eq_left below] at h
+          case pos =>
+            rw [ite_eq_left below] at h
             rw [← Result.ok_injective h]
             exact .belowFloor reported below
-          · rw [ite_eq_right below, tail r full fullVal] at h
-            rcases h with ⟨noRoom, rfl⟩ | ⟨room, rawMss, mss, c, rawVal, mssVal, window, rfl⟩
-            · exact .noRoom reported below noRoom
-            · exact .written reported below room rawVal mssVal window
-      · rw [ite_eq_right zero] at h
+          case' neg => rw [ite_eq_right below] at h
+      case' neg =>
+        rw [ite_eq_right zero] at h
         have reported : PathReported self mtu total ihl (some mtu) := .given (Or.inr zero)
         by_cases below : mtu < pathFloor self
-        · rw [ite_eq_left below] at h
+        case pos =>
+          rw [ite_eq_left below] at h
           rw [← Result.ok_injective h]
           exact .belowFloor reported below
-        · rw [ite_eq_right below, tail mtu full fullVal] at h
-          rcases h with ⟨noRoom, rfl⟩ | ⟨room, rawMss, mss, c, rawVal, mssVal, window, rfl⟩
-          · exact .noRoom reported below noRoom
-          · exact .written reported below room rawVal mssVal window
-    · rw [ite_eq_left v6] at h
+        case' neg =>
+          rw [ite_eq_right below] at h
+          generalize hrm : mtu = r at reported below h
+    case' true =>
+      rw [ite_eq_left v6] at h
       have reported : PathReported self mtu total ihl (some mtu) := .given (Or.inl v6)
       by_cases below : mtu < pathFloor self
-      · rw [ite_eq_left below] at h
+      case pos =>
+        rw [ite_eq_left below] at h
         rw [← Result.ok_injective h]
         exact .belowFloor reported below
-      · rw [ite_eq_right below, ite_eq_right below, tail mtu full fullVal] at h
-        rcases h with ⟨noRoom, rfl⟩ | ⟨room, rawMss, mss, c, rawVal, mssVal, window, rfl⟩
-        · exact .noRoom reported below noRoom
-        · exact .written reported below room rawVal mssVal window
+      case' neg =>
+        rw [ite_eq_right below, ite_eq_right below] at h
+        generalize hrm : mtu = r at reported below h
+    all_goals
+      by_cases full' : r.val ≤ (pathIpLen self).val + 20 + (pathOptions self).val
+      · have le : core.convert.num.FromU64U32.from r ≤ full := by
+          have := roomVal r; scalar_tac
+        rw [ite_eq_left le] at h
+        rw [← Result.ok_injective h]
+        exact .noRoom reported below full'
+      · have room : (pathIpLen self).val + 20 + (pathOptions self).val < r.val := by omega
+        have notLe : ¬ core.convert.num.FromU64U32.from r ≤ full := by
+          have := roomVal r; scalar_tac
+        rw [ite_eq_right notLe] at h
+        obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (UScalar.sub_spec
+          (x := core.convert.num.FromU64U32.from r) (y := pathIpLen self)
+          (by have := roomVal r; scalar_tac))
+        obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec (UScalar.sub_spec
+          (x := i2) (y := 20#u64) (by have := roomVal r; scalar_tac))
+        have hraw := floored_path_mss_eq i3
+        have rawGe : 512 ≤ (flooredPathMss i3).val := by
+          rw [flooredPathMss_val]; exact Nat.le_max_right _ _
+        have rawRead : (flooredPathMss i3).val = max (r.val - (pathIpLen self).val - 20) 512 := by
+          rw [flooredPathMss_val]; have := roomVal r; scalar_tac
+        rw [hi2, bind_ok, hi3, bind_ok, hraw, bind_ok] at h
+        obtain ⟨mss, c, mssRead, window, rfl⟩ :=
+          (lower_send_mss_effect iR iM eR eM self (flooredPathMss i3) after (by omega)).mp h
+        exact .written reported below room rawRead mssRead window
   · intro run
-    have roomVal (r : U32) : (core.convert.num.FromU64U32.from r).val = r.val :=
-      core.convert.num.FromU64U32.from_val_eq r
     cases run with
     | unreported reported =>
       cases reported with
@@ -577,7 +466,7 @@ theorem path_mtu_effect (self : conn.Conn B E) (mtu : U32) (total ihl : U16) (af
           rw [ite_eq_right v6, ite_eq_right nonzero, ite_eq_left below]
       | plateau v4 zero quoted currentMss plateau =>
         rw [ite_eq_right (notV6 v4), ite_eq_left zero, ite_eq_right quoted, currentMss, bind_ok,
-          headers40 v4, corrected_eq, bind_ok, plateau, bind_ok, ite_eq_left below]
+          plateau, bind_ok, ite_eq_left below]
     | noRoom reported atFloor full' =>
       rename_i r
       have le : core.convert.num.FromU64U32.from r ≤ full := by
@@ -591,21 +480,43 @@ theorem path_mtu_effect (self : conn.Conn B E) (mtu : U32) (total ihl : U16) (af
           rw [ite_eq_right v6, ite_eq_right nonzero, ite_eq_right atFloor, ite_eq_left le]
       | plateau v4 zero quoted currentMss plateau =>
         rw [ite_eq_right (notV6 v4), ite_eq_left zero, ite_eq_right quoted, currentMss, bind_ok,
-          headers40 v4, corrected_eq, bind_ok, plateau, bind_ok, ite_eq_right atFloor, ite_eq_left le]
+          plateau, bind_ok, ite_eq_right atFloor, ite_eq_left le]
     | written reported atFloor room rawVal mssVal window =>
       rename_i r rawMss mss c
-      have finish := (tail r full fullVal _).mpr (Or.inr ⟨room, rawMss, mss, c, rawVal, mssVal, window, rfl⟩)
+      have notLe : ¬ core.convert.num.FromU64U32.from r ≤ full := by
+        have := roomVal r; scalar_tac
+      have finish : (do
+          let i2 ← core.convert.num.FromU64U32.from r - pathIpLen self
+          let i3 ← i2 - 20#u64
+          let raw_mss ← icmp.floored_path_mss i3
+          icmp.Conn.lower_send_mss iR iM eR eM self raw_mss (pathOptions self)) =
+          ok (pathWritten self rawMss mss c) := by
+        obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (UScalar.sub_spec
+          (x := core.convert.num.FromU64U32.from r) (y := pathIpLen self)
+          (by have := roomVal r; scalar_tac))
+        obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec (UScalar.sub_spec
+          (x := i2) (y := 20#u64) (by have := roomVal r; scalar_tac))
+        have hraw := floored_path_mss_eq i3
+        have rawGe : 512 ≤ (flooredPathMss i3).val := by
+          rw [flooredPathMss_val]; exact Nat.le_max_right _ _
+        have rawRead : (flooredPathMss i3).val = max (r.val - (pathIpLen self).val - 20) 512 := by
+          rw [flooredPathMss_val]; have := roomVal r; scalar_tac
+        have sameRaw : rawMss = flooredPathMss i3 := UScalar.eq_of_val_eq (by rw [rawVal, rawRead])
+        subst sameRaw
+        rw [hi2, bind_ok, hi3, bind_ok, hraw, bind_ok]
+        exact (lower_send_mss_effect iR iM eR eM self (flooredPathMss i3) _ (by omega)).mpr
+          ⟨mss, c, mssVal, window, rfl⟩
       cases reported with
       | given direct =>
         by_cases v6 : pathV6 self = true
-        · rw [ite_eq_left v6, ite_eq_right atFloor, ite_eq_right atFloor]
+        · rw [ite_eq_left v6, ite_eq_right atFloor, ite_eq_right atFloor, ite_eq_right notLe]
           exact finish
         · have nonzero : mtu ≠ 0#u32 := direct.resolve_left v6
-          rw [ite_eq_right v6, ite_eq_right nonzero, ite_eq_right atFloor]
+          rw [ite_eq_right v6, ite_eq_right nonzero, ite_eq_right atFloor, ite_eq_right notLe]
           exact finish
       | plateau v4 zero quoted currentMss plateau =>
         rw [ite_eq_right (notV6 v4), ite_eq_left zero, ite_eq_right quoted, currentMss, bind_ok,
-          headers40 v4, corrected_eq, bind_ok, plateau, bind_ok, ite_eq_right atFloor]
+          plateau, bind_ok, ite_eq_right atFloor, ite_eq_right notLe]
         exact finish
 
 end TcpEffect

@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Effect.Seq.Arm
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.TimersSettle
@@ -213,8 +214,8 @@ theorem text_taken_spec {B E : Type}
     · refine ⟨c.incarnation.ack_owed, i, TcpEffect.textTakenArm c.now c.settings.ack_delay_ms,
         TcpEffect.wakeOf { c.incarnation.timers with ack := TcpEffect.textTakenArm c.now c.settings.ack_delay_ms },
         TcpEffect.text_taken_arm_eq bR bM eR eM hdelay hfirst hbelow hack, hi_v, id,
-        Or.inr (TcpEffect.textTakenArm_ne_far _ _), fun _ => ?_, fun _ => ⟨hack,
-          TcpEffect.textTakenArm_ne_far _ _, TcpEffect.textTakenArm_val _ _⟩⟩
+        Or.inr (TcpEffect.armAt_ne_far _ _), fun _ => ?_, fun _ => ⟨hack,
+          TcpEffect.armAt_ne_far _ _, TcpEffect.armAt_val _ _⟩⟩
       simp only [TcpEffect.wakeOf, TcpEffect.lesser_val, Nat.min_assoc]
     · exact ⟨c.incarnation.ack_owed, i, c.incarnation.timers.ack, c.incarnation.timers.wake,
         TcpEffect.text_taken_keep_timer_eq bR bM eR eM hdelay hfirst hbelow hack, hi_v, id,

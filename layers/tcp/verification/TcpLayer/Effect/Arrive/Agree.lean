@@ -186,123 +186,6 @@ inductive AgreeRun (self : conn.Conn B E) (mss : Option U16)
             ts_offer send_mss opened_cg) = ok out) :
       AgreeRun self mss window_scale stamps sack_permitted offered_shift out
 
-private def sackPermittedBool : fictionet_proto_tcp.segment.Permitted → Bool
-  | .No => false
-  | .Yes => true
-
-private def stateIsSynSent : conn.State → Bool
-  | .SynSent => true
-  | _ => false
-
-private def recoveryIsTimeout : congestion.Recovery → Bool
-  | .Timeout => true
-  | _ => false
-
-private def agreeBody (self : conn.Conn B E) (mss : Option U16)
-    (window_scale : Option U8) (stamps : Option (U32 × U32))
-    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (offered_shift : U8) :
-    Result (conn.Conn B E) := do
-  let receive_mss ← arrive.Conn.receive_mss iR iM eR eM self
-  let ts_offer ←
-    conn.Conn.syn_timestamp_offer iR iM eR eM
-      (agreeOfferRow self receive_mss window_scale offered_shift)
-  let send_mss ←
-    arrive.Conn.send_mss_for iR iM eR eM
-      (agreeSendMssRow self receive_mss window_scale stamps sack_permitted offered_shift ts_offer)
-      mss stamps.isSome
-  let opened_cg ←
-    congestion.Congestion.opened send_mss self.incarnation.send.iss
-      (agreeRepair sack_permitted)
-  conn.Conn.refresh_cold_mask iR iM eR eM
-    (agreePreRefresh self receive_mss window_scale stamps sack_permitted offered_shift
-      ts_offer send_mss opened_cg)
-
-private theorem agree_body_eq (self : conn.Conn B E) (mss : Option U16)
-    (window_scale : Option U8) (stamps : Option (U32 × U32))
-    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (offered_shift : U8) :
-    arrive.Conn.agree iR iM eR eM self mss window_scale stamps sack_permitted offered_shift =
-      agreeBody iR iM eR eM self mss window_scale stamps sack_permitted offered_shift := by
-  unfold arrive.Conn.agree agreeBody
-  refine congrArg (fun k => Std.bind (arrive.Conn.receive_mss iR iM eR eM self) k)
-    (funext fun receive_mss => ?_)
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (agreeSendShift window_scale, agreeReceiveShift window_scale offered_shift,
-      agreeScaling window_scale))).trans ?_
-  · cases window_scale with
-    | none => rfl
-    | some shift =>
-      by_cases hshift : shift > 14#u8 <;>
-        simp only [agreeSendShift, agreeReceiveShift, agreeScaling, hshift, ↓reduceIte, bind_ok]
-  rw [bind_ok]
-  simp only [uncurry_apply_pair]
-  refine congrArg
-    (fun k =>
-      Std.bind
-        (conn.Conn.syn_timestamp_offer iR iM eR eM
-          (agreeOfferRow self receive_mss window_scale offered_shift))
-        k)
-    (funext fun ts_offer => ?_)
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (agreeTsRecent self ts_offer stamps, agreeStamps ts_offer stamps,
-      agreeRecvCold self ts_offer stamps, stamps))).trans ?_
-  · cases ts_offer with
-    | false => cases stamps <;> rfl
-    | true =>
-      cases stamps with
-      | none => rfl
-      | some p =>
-        cases p
-        rfl
-  rw [bind_ok]
-  simp only [uncurry_apply_pair]
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (sackPermittedBool sack_permitted))).trans ?_
-  · cases sack_permitted <;> rfl
-  rw [bind_ok]
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (agreeSack sack_permitted))).trans ?_
-  · cases sack_permitted <;> rfl
-  rw [bind_ok, Library.option_is_some]
-  refine congrArg
-    (fun k =>
-      Std.bind
-        (arrive.Conn.send_mss_for iR iM eR eM
-          (agreeSendMssRow self receive_mss window_scale stamps sack_permitted offered_shift
-            ts_offer)
-          mss stamps.isSome)
-        k)
-    (funext fun send_mss => ?_)
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (sackPermittedBool sack_permitted))).trans ?_
-  · cases sack_permitted <;> rfl
-  rw [bind_ok]
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (agreeRepair sack_permitted))).trans ?_
-  · cases sack_permitted <;> rfl
-  rw [bind_ok]
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (self.incarnation.state, stateIsSynSent self.incarnation.state))).trans ?_
-  · cases self.incarnation.state <;> rfl
-  rw [bind_ok]
-  simp only [uncurry_apply_pair]
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (recoveryIsTimeout self.incarnation.congestion.recovery))).trans ?_
-  · cases self.incarnation.congestion.recovery <;> rfl
-  rw [bind_ok]
-  refine congrArg
-    (fun k =>
-      Std.bind
-        (congestion.Congestion.opened send_mss self.incarnation.send.iss
-          (agreeRepair sack_permitted))
-        k)
-    (funext fun opened_cg => ?_)
-  refine (congrArg (fun result => Std.bind result _)
-    (?_ : _ = ok (agreeCongestion self opened_cg send_mss))).trans ?_
-  · unfold agreeCongestion agreeKeepSingleCwnd stateIsSynSent recoveryIsTimeout
-    cases self.incarnation.state <;> cases self.incarnation.congestion.recovery <;> rfl
-  rw [bind_ok]
-  rfl
-
 /-- Forward direction of `agree_effect`. -/
 theorem agree_to_run {self out : conn.Conn B E} {mss : Option U16}
     {window_scale : Option U8} {stamps : Option (U32 × U32)}
@@ -310,12 +193,63 @@ theorem agree_to_run {self out : conn.Conn B E} {mss : Option U16}
     (h : arrive.Conn.agree iR iM eR eM self mss window_scale stamps sack_permitted offered_shift =
       ok out) :
     AgreeRun iR iM eR eM self mss window_scale stamps sack_permitted offered_shift out := by
-  rw [agree_body_eq] at h
-  unfold agreeBody at h
+  unfold arrive.Conn.agree at h
   obtain ⟨receiveMss, hReceiveMss, h⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨i1, i2, sc⟩, hws, h⟩ := Library.bind_ok_inv h
+  have hwsEq : i1 = agreeSendShift window_scale ∧
+      i2 = agreeReceiveShift window_scale offered_shift ∧ sc = agreeScaling window_scale := by
+    cases window_scale with
+    | none =>
+      simp only [Result.ok.injEq, Prod.mk.injEq] at hws
+      exact ⟨hws.1.symm, hws.2.1.symm, hws.2.2.symm⟩
+    | some shift =>
+      by_cases hshift : shift > 14#u8 <;>
+        simp only [agreeSendShift, agreeReceiveShift, agreeScaling, hshift, ↓reduceIte, bind_ok,
+          Result.ok.injEq, Prod.mk.injEq] at hws ⊢ <;>
+        exact ⟨hws.1.symm, hws.2.1.symm, hws.2.2.symm⟩
+  obtain ⟨rfl, rfl, rfl⟩ := hwsEq
   obtain ⟨tsOffer, hTsOffer, h⟩ := Library.bind_ok_inv h
+  obtain ⟨tsTup, hts, h⟩ := Library.bind_ok_inv h
+  have htsEq : tsTup = (agreeTsRecent self tsOffer stamps, agreeStamps tsOffer stamps,
+      agreeRecvCold self tsOffer stamps, stamps) := by
+    cases tsOffer with
+    | false => cases stamps <;> exact (Result.ok_injective hts).symm
+    | true =>
+      cases stamps with
+      | none => exact (Result.ok_injective hts).symm
+      | some p => cases p; exact (Result.ok_injective hts).symm
+  subst htsEq
+  obtain ⟨b1, hb1, h⟩ := Library.bind_ok_inv h
+  obtain ⟨sk, hsk, h⟩ := Library.bind_ok_inv h
+  have hskEq : sk = agreeSack sack_permitted := by
+    cases sack_permitted <;> (obtain rfl := Result.ok_injective hb1; exact (Result.ok_injective hsk).symm)
+  subst hskEq
+  rw [Library.option_is_some] at h
   obtain ⟨sendMss, hSendMss, h⟩ := Library.bind_ok_inv h
+  obtain ⟨b3, hb3, h⟩ := Library.bind_ok_inv h
+  obtain ⟨rep, hrep, h⟩ := Library.bind_ok_inv h
+  have hrepEq : rep = agreeRepair sack_permitted := by
+    cases sack_permitted <;> (obtain rfl := Result.ok_injective hb3; exact (Result.ok_injective hrep).symm)
+  subst hrepEq
+  obtain ⟨⟨s3, b4⟩, hsb, h⟩ := Library.bind_ok_inv h
+  obtain ⟨b5, hb5, h⟩ := Library.bind_ok_inv h
+  have hkeep : s3 = self.incarnation.state ∧ (b4 && b5) = agreeKeepSingleCwnd self := by
+    unfold agreeKeepSingleCwnd
+    revert hsb hb5
+    cases self.incarnation.state <;> cases self.incarnation.congestion.recovery <;>
+      intro hsb hb5 <;>
+      (simp only [Result.ok.injEq, Prod.mk.injEq] at hsb hb5
+       obtain ⟨rfl, rfl⟩ := hsb
+       subst hb5
+       exact ⟨rfl, rfl⟩)
+  obtain ⟨rfl, hkeep⟩ := hkeep
   obtain ⟨openedCg, hCg, h⟩ := Library.bind_ok_inv h
+  obtain ⟨c1, hc1, h⟩ := Library.bind_ok_inv h
+  have hc1Eq : c1 = agreeCongestion self openedCg sendMss := by
+    rw [hkeep] at hc1
+    unfold agreeCongestion
+    split <;> simp_all only [↓reduceIte, Bool.false_eq_true, Result.ok.injEq]
+  subst hc1Eq
   exact .agreed hReceiveMss hTsOffer hSendMss hCg h
 
 /-- Backward direction of `agree_effect`. -/
@@ -325,13 +259,44 @@ theorem agree_of_run {self out : conn.Conn B E} {mss : Option U16}
     (run : AgreeRun iR iM eR eM self mss window_scale stamps sack_permitted offered_shift out) :
     arrive.Conn.agree iR iM eR eM self mss window_scale stamps sack_permitted offered_shift =
       ok out := by
-  rw [agree_body_eq]
-  unfold agreeBody
+  unfold arrive.Conn.agree
   match run with
-  | .agreed (receive_mss_ok := hReceiveMss) (ts_offer_ok := hTsOffer)
+  | .agreed (ts_offer := tsOffer) (receive_mss_ok := hReceiveMss) (ts_offer_ok := hTsOffer)
       (send_mss_ok := hSendMss) (congestion_ok := hCg) (refresh_ok := hRefresh) =>
-    rw [hReceiveMss, bind_ok, hTsOffer, bind_ok, hSendMss, bind_ok, hCg, bind_ok]
-    exact hRefresh
+    rw [hReceiveMss, bind_ok]
+    refine (congrArg (fun result => Std.bind result _)
+      (?_ : _ = ok (agreeSendShift window_scale, agreeReceiveShift window_scale offered_shift,
+        agreeScaling window_scale))).trans ?_
+    · cases window_scale with
+      | none => rfl
+      | some shift =>
+        by_cases hshift : shift > 14#u8 <;>
+          simp only [agreeSendShift, agreeReceiveShift, agreeScaling, hshift, ↓reduceIte, bind_ok]
+    rw [bind_ok]
+    refine (congrArg (fun result => Std.bind result _) hTsOffer).trans ?_
+    rw [bind_ok]
+    refine (congrArg (fun result => Std.bind result _)
+      (?_ : _ = ok (agreeTsRecent self tsOffer stamps, agreeStamps tsOffer stamps,
+        agreeRecvCold self tsOffer stamps, stamps))).trans ?_
+    · cases tsOffer with
+      | false => cases stamps <;> rfl
+      | true =>
+        cases stamps with
+        | none => rfl
+        | some p => cases p; rfl
+    rw [bind_ok]
+    simp only [uncurry_apply_pair]
+    cases sack_permitted <;>
+      simp only [agreeRepair, bind_ok, ↓reduceIte, Bool.false_eq_true,
+        Library.option_is_some] at hCg hRefresh ⊢ <;>
+      refine (congrArg (fun result => Std.bind result _) hSendMss).trans ?_ <;>
+      rw [bind_ok] <;>
+      split <;> rename_i hst <;> rw [bind_ok] <;> split <;> rename_i hrec <;>
+      simp only [bind_ok, hCg] <;>
+      simp only [agreePreRefresh, agreeCongestion, agreeKeepSingleCwnd, hst, hrec,
+        Bool.and_true, Bool.and_false, Bool.false_eq_true,
+        ↓reduceIte, bind_ok, uncurry_apply_pair] at hRefresh ⊢ <;>
+      exact hRefresh
 
 /-- `arrive.Conn.agree` succeeds with `out` iff `AgreeRun` holds. -/
 theorem agree_effect (self : conn.Conn B E) (mss : Option U16)

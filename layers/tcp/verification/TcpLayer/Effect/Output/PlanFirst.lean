@@ -212,211 +212,101 @@ private theorem with_recovery_eq (c : conn.Conn B E) (r : congestion.Recovery)
       congestion := { c.incarnation.congestion with recovery := r } } } = c := by
   rw [← hr]
 
-private def spanChoice (self : conn.Conn B E) (hStart hEnd : U64) : Result (U64 × U64) :=
-  if (self.sacked.len > 0#usize) && (hStart < hEnd) then do
-    let i3 ← lift (UScalar.cast .U64 self.send_buffer.len)
-    let i4 ← seq.sub0 hStart self.incarnation.send.una
-    let held ← seq.sub0 i3 i4
-    let i5 ← hEnd - hStart
-    let i6 ← seq.min64 i5 held
-    ok (hStart, i6)
-  else do
-    let i3 ← seq.sub0 self.incarnation.send.max self.incarnation.send.una
-    let i4 ← lift (UScalar.cast .U64 self.send_buffer.len)
-    let i5 ← seq.min64 i3 i4
-    ok (self.incarnation.send.una, i5)
-
-private theorem spanChoice_to_span {self : conn.Conn B E} {hStart hEnd start avail : U64}
-    (h : spanChoice self hStart hEnd = ok (start, avail)) :
-    PlanFirstSpan self hStart hEnd start avail := by
-  unfold spanChoice at h
-  cases hhole : planFirstHasHole self hStart hEnd with
-  | true =>
-    have hhole' : (decide (self.sacked.len > 0#usize) && decide (hStart < hEnd)) = true := hhole
-    simp only [hhole', ↓reduceIte, lift, bind_ok] at h
-    obtain ⟨off, hoff, h1⟩ := Library.bind_ok_inv h
-    obtain ⟨held, hheld, h2⟩ := Library.bind_ok_inv h1
-    obtain ⟨holeLen, hlen, h3⟩ := Library.bind_ok_inv h2
-    obtain ⟨av, hav, hret⟩ := Library.bind_ok_inv h3
-    obtain ⟨hs, ha⟩ := Library.ok_pair_inj hret
-    rw [← hs, ← ha]
-    exact .hole hhole hoff hheld hlen hav
-  | false =>
-    have hhole' : (decide (self.sacked.len > 0#usize) && decide (hStart < hEnd)) = false := hhole
-    simp only [hhole', Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨sent, hsent, h1⟩ := Library.bind_ok_inv h
-    simp only [lift, bind_ok] at h1
-    obtain ⟨av, hav, hret⟩ := Library.bind_ok_inv h1
-    obtain ⟨hs, ha⟩ := Library.ok_pair_inj hret
-    rw [← hs, ← ha]
-    exact .no_hole hhole hsent hav
-
-private theorem spanChoice_of_span {self : conn.Conn B E} {hStart hEnd start avail : U64}
-    (h : PlanFirstSpan self hStart hEnd start avail) :
-    spanChoice self hStart hEnd = ok (start, avail) := by
-  unfold spanChoice
-  match h with
-  | .hole (has_hole := hh) (off_ok := hoff) (held_ok := hheld)
-      (hole_len_ok := hlen) (avail_ok := hav) =>
-    have hh' : (decide (self.sacked.len > 0#usize) && decide (hStart < hEnd)) = true := hh
-    simp only [hh', ↓reduceIte, lift, bind_ok, hoff, hheld, hlen, hav]
-  | .no_hole (no_hole := hn) (sent_ok := hsent) (avail_ok := hav) =>
-    have hn' : (decide (self.sacked.len > 0#usize) && decide (hStart < hEnd)) = false := hn
-    simp only [hn', Bool.false_eq_true, ↓reduceIte, lift, bind_ok, hsent, hav]
-
-private def fallbackBody (self : conn.Conn B E) : Result (Option output.Plan) := do
-  let i2 ← seq.min64 self.incarnation.send_cold.rxt self.incarnation.send.max
-  let «from» ← seq.max64 self.incarnation.send.una i2
-  let (h_start, h_end) ←
-    assemble.Runs.first_hole eR eM self.sacked «from» self.incarnation.send.max
-  let (start, avail) ← spanChoice self h_start h_end
-  let i3 ←
-    lift (core.num.U64.saturating_add self.incarnation.send.una self.incarnation.send.window)
-  let room ← seq.sub0 i3 start
-  let i4 ← output.Conn.data_mss iR iM eR eM self
-  let i5 ← seq.min64 avail i4
-  let i6 ← seq.min64 i5 room
-  let p ← output.Conn.plan_again iR iM eR eM self start i6
-  let i7 ← lift (p.flags &&& arrive.FIN)
-  let i8 ← lift (core.num.U64.saturating_add start p.text)
-  let i9 ←
-    lift (core.num.U64.saturating_add self.incarnation.send.una self.incarnation.congestion.cwnd)
-  if ((p.text = 0#u64) && (i7 = 0#u8)) ||
-      ((start > self.incarnation.send.una) && (i8 > i9)) then
-    ok none
-  else ok (some p)
-
-private theorem fallbackBody_to_run {self : conn.Conn B E} {unsent mss : U64}
-    {out : Option output.Plan}
-    (hunsent : conn.Conn.unsent iR iM eR eM self = ok unsent)
-    (hmss : output.Conn.data_mss iR iM eR eM self = ok mss)
-    (hnot_probe : planFirstZeroWinProbe self unsent mss = false)
-    (h : fallbackBody iR iM eR eM self = ok out) :
-    PlanFirstRun iR iM eR eM self out := by
-  unfold fallbackBody at h
-  obtain ⟨rxtClamped, hrxt, h⟩ := Library.bind_ok_inv h
-  obtain ⟨fromSeq, hfrom, h⟩ := Library.bind_ok_inv h
-  obtain ⟨hStart, hEnd, hhole, h⟩ := Library.bind_pair_ok_inv h
-  obtain ⟨start, avail, hspan_raw, h⟩ := Library.bind_pair_ok_inv h
-  have hspan : PlanFirstSpan self hStart hEnd start avail := spanChoice_to_span hspan_raw
-  simp only [lift, bind_ok] at h
-  obtain ⟨room, hroom, h⟩ := Library.bind_ok_inv h
-  obtain ⟨mss', hmss', h⟩ := Library.bind_ok_inv h
-  rw [hmss, Result.ok.injEq] at hmss'
-  subst hmss'
-  obtain ⟨availMss, hmin1, h⟩ := Library.bind_ok_inv h
-  obtain ⟨text, hmin2, h⟩ := Library.bind_ok_inv h
-  obtain ⟨p, hagain, h⟩ := Library.bind_ok_inv h
-  cases hdrop : planFirstDropped self start p with
-  | true =>
-    have hdrop' : ((decide (p.text = 0#u64) && decide ((p.flags &&& arrive.FIN) = 0#u8)) ||
-        (decide (start > self.incarnation.send.una) &&
-          decide (core.num.U64.saturating_add start p.text >
-            core.num.U64.saturating_add self.incarnation.send.una
-              self.incarnation.congestion.cwnd))) = true := hdrop
-    simp only [hdrop', ↓reduceIte, Result.ok.injEq] at h
-    subst h
-    exact .dropped hunsent hmss hnot_probe hrxt hfrom hhole hspan hroom hmin1 hmin2 hagain hdrop
-  | false =>
-    have hdrop' : ((decide (p.text = 0#u64) && decide ((p.flags &&& arrive.FIN) = 0#u8)) ||
-        (decide (start > self.incarnation.send.una) &&
-          decide (core.num.U64.saturating_add start p.text >
-            core.num.U64.saturating_add self.incarnation.send.una
-              self.incarnation.congestion.cwnd))) = false := hdrop
-    simp only [hdrop', Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
-    subst h
-    exact .planned hunsent hmss hnot_probe hrxt hfrom hhole hspan hroom hmin1 hmin2 hagain hdrop
-
-private theorem fallbackBody_of_run {self : conn.Conn B E}
-    {mss rxtClamped fromSeq hStart hEnd start avail room availMss text : U64}
-    {p : output.Plan}
-    (hmss : output.Conn.data_mss iR iM eR eM self = ok mss)
-    (hrxt : seq.min64 self.incarnation.send_cold.rxt self.incarnation.send.max = ok rxtClamped)
-    (hfrom : seq.max64 self.incarnation.send.una rxtClamped = ok fromSeq)
-    (hhole : assemble.Runs.first_hole eR eM self.sacked fromSeq self.incarnation.send.max =
-      ok (hStart, hEnd))
-    (hspan : PlanFirstSpan self hStart hEnd start avail)
-    (hroom : seq.sub0
-      (core.num.U64.saturating_add self.incarnation.send.una self.incarnation.send.window)
-      start = ok room)
-    (hmin1 : seq.min64 avail mss = ok availMss)
-    (hmin2 : seq.min64 availMss room = ok text)
-    (hagain : output.Conn.plan_again iR iM eR eM self start text = ok p) :
-    fallbackBody iR iM eR eM self =
-      ok (if planFirstDropped self start p then none else some p) := by
-  unfold fallbackBody
-  rw [hrxt, bind_ok, hfrom, bind_ok, hhole, bind_ok]
-  simp only [uncurry_apply_pair]
-  rw [spanChoice_of_span hspan, bind_ok]
-  simp only [uncurry_apply_pair, lift, bind_ok]
-  rw [hroom, bind_ok, hmss, bind_ok, hmin1, bind_ok, hmin2, bind_ok, hagain, bind_ok]
-  cases hdrop : planFirstDropped self start p with
-  | true =>
-    have hdrop' : ((decide (p.text = 0#u64) && decide ((p.flags &&& arrive.FIN) = 0#u8)) ||
-        (decide (start > self.incarnation.send.una) &&
-          decide (core.num.U64.saturating_add start p.text >
-            core.num.U64.saturating_add self.incarnation.send.una
-              self.incarnation.congestion.cwnd))) = true := hdrop
-    simp only [hdrop', ↓reduceIte]
-  | false =>
-    have hdrop' : ((decide (p.text = 0#u64) && decide ((p.flags &&& arrive.FIN) = 0#u8)) ||
-        (decide (start > self.incarnation.send.una) &&
-          decide (core.num.U64.saturating_add start p.text >
-            core.num.U64.saturating_add self.incarnation.send.una
-              self.incarnation.congestion.cwnd))) = false := hdrop
-    simp only [hdrop', Bool.false_eq_true, ↓reduceIte]
-
-private theorem plan_first_body_eq (self : conn.Conn B E) :
-    output.Conn.plan_first iR iM eR eM self = (do
-      let unsent ← conn.Conn.unsent iR iM eR eM self
-      let mss ← output.Conn.data_mss iR iM eR eM self
-      if planFirstZeroWinProbe self unsent mss then
-        let flags ← lift (arrive.ACK ||| arrive.PSH)
-        ok (some { seq := self.incarnation.send.una, text := 1#u64, flags := flags })
-      else
-        fallbackBody iR iM eR eM self) := by
-  unfold output.Conn.plan_first fallbackBody spanChoice planFirstZeroWinProbe
-    planFirstNotRecovering
-  cases hrec : self.incarnation.congestion.recovery <;>
-    simp only [bind_ok, uncurry_apply_pair, with_recovery_eq self _ hrec]
-
 theorem plan_first_to_run {self : conn.Conn B E} {out : Option output.Plan}
     (h : output.Conn.plan_first iR iM eR eM self = ok out) :
     PlanFirstRun iR iM eR eM self out := by
-  rw [plan_first_body_eq] at h
-  obtain ⟨unsent, hunsent, h⟩ := Library.bind_ok_inv h
-  obtain ⟨mss, hmss, h⟩ := Library.bind_ok_inv h
-  cases hprobe : planFirstZeroWinProbe self unsent mss with
-  | true =>
-    simp only [hprobe, ↓reduceIte, lift, bind_ok, Result.ok.injEq] at h
-    subst h
-    exact .probe hunsent hmss hprobe
-  | false =>
-    simp only [hprobe, Bool.false_eq_true, ↓reduceIte] at h
-    exact fallbackBody_to_run iR iM eR eM hunsent hmss hprobe h
+  unfold output.Conn.plan_first at h
+  revert h
+  cases hrec : self.incarnation.congestion.recovery <;>
+    (intro h; simp only [bind_ok, uncurry_apply_pair, with_recovery_eq self _ hrec] at h)
+  all_goals
+    obtain ⟨unsent, hunsent, h⟩ := Library.bind_ok_inv h
+    obtain ⟨mss, hmss, h⟩ := Library.bind_ok_inv h
+    cases hprobe : planFirstZeroWinProbe self unsent mss with
+    | true =>
+      have hp := hprobe
+      simp only [planFirstZeroWinProbe, planFirstNotRecovering, hrec] at hp
+      simp only [hp, ↓reduceIte, lift, bind_ok, Result.ok.injEq] at h
+      subst h
+      exact .probe hunsent hmss hprobe
+    | false =>
+      have hp := hprobe
+      simp only [planFirstZeroWinProbe, planFirstNotRecovering, hrec] at hp
+      simp only [hp, Bool.false_eq_true, ↓reduceIte] at h
+      obtain ⟨rxtClamped, hrxt, h⟩ := Library.bind_ok_inv h
+      obtain ⟨fromSeq, hfrom, h⟩ := Library.bind_ok_inv h
+      obtain ⟨hStart, hEnd, hhole, h⟩ := Library.bind_pair_ok_inv h
+      obtain ⟨start, avail, hspan_raw, h⟩ := Library.bind_pair_ok_inv h
+      have hspan : PlanFirstSpan self hStart hEnd start avail := by
+        cases hh : planFirstHasHole self hStart hEnd with
+        | true =>
+          have hh' : (decide (self.sacked.len > 0#usize) && decide (hStart < hEnd)) = true := hh
+          simp only [hh', ↓reduceIte, lift, bind_ok] at hspan_raw
+          obtain ⟨off, hoff, h1⟩ := Library.bind_ok_inv hspan_raw
+          obtain ⟨held, hheld, h2⟩ := Library.bind_ok_inv h1
+          obtain ⟨holeLen, hlen, h3⟩ := Library.bind_ok_inv h2
+          obtain ⟨av, hav, hret⟩ := Library.bind_ok_inv h3
+          obtain ⟨hs, ha⟩ := Library.ok_pair_inj hret
+          rw [← hs, ← ha]
+          exact .hole hh hoff hheld hlen hav
+        | false =>
+          have hh' : (decide (self.sacked.len > 0#usize) && decide (hStart < hEnd)) = false := hh
+          simp only [hh', Bool.false_eq_true, ↓reduceIte] at hspan_raw
+          obtain ⟨sent, hsent, h1⟩ := Library.bind_ok_inv hspan_raw
+          simp only [lift, bind_ok] at h1
+          obtain ⟨av, hav, hret⟩ := Library.bind_ok_inv h1
+          obtain ⟨hs, ha⟩ := Library.ok_pair_inj hret
+          rw [← hs, ← ha]
+          exact .no_hole hh hsent hav
+      simp only [lift, bind_ok] at h
+      obtain ⟨room, hroom, h⟩ := Library.bind_ok_inv h
+      obtain ⟨mss', hmss', h⟩ := Library.bind_ok_inv h
+      rw [hmss, Result.ok.injEq] at hmss'
+      subst hmss'
+      obtain ⟨availMss, hmin1, h⟩ := Library.bind_ok_inv h
+      obtain ⟨text, hmin2, h⟩ := Library.bind_ok_inv h
+      obtain ⟨p, hagain, h⟩ := Library.bind_ok_inv h
+      cases hdrop : planFirstDropped self start p with
+      | true =>
+        have hd := hdrop
+        simp only [planFirstDropped] at hd
+        simp only [hd, ↓reduceIte, Result.ok.injEq] at h
+        subst h
+        exact .dropped hunsent hmss hprobe hrxt hfrom hhole hspan hroom hmin1 hmin2 hagain hdrop
+      | false =>
+        have hd := hdrop
+        simp only [planFirstDropped] at hd
+        simp only [hd, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at h
+        subst h
+        exact .planned hunsent hmss hprobe hrxt hfrom hhole hspan hroom hmin1 hmin2 hagain hdrop
 
 theorem plan_first_of_run {self : conn.Conn B E} {out : Option output.Plan}
     (run : PlanFirstRun iR iM eR eM self out) :
     output.Conn.plan_first iR iM eR eM self = ok out := by
-  rw [plan_first_body_eq]
-  match run with
-  | .probe (unsent_ok := hunsent) (mss_ok := hmss) (probe := hprobe) =>
-    rw [hunsent, bind_ok, hmss, bind_ok]
-    simp only [hprobe, ↓reduceIte, lift, bind_ok]
-  | .dropped (unsent_ok := hunsent) (mss_ok := hmss) (not_probe := hprobe) (rxt_ok := hrxt)
-      (from_ok := hfrom) (hole_ok := hhole) (span := hspan) (room_ok := hroom)
-      (min1_ok := hmin1) (min2_ok := hmin2) (again_ok := hagain) (dropped := hdrop) =>
-    rw [hunsent, bind_ok, hmss, bind_ok]
-    simp only [hprobe, Bool.false_eq_true, ↓reduceIte]
-    rw [fallbackBody_of_run iR iM eR eM hmss hrxt hfrom hhole hspan hroom hmin1 hmin2 hagain]
-    simp only [hdrop, ↓reduceIte]
-  | .planned (unsent_ok := hunsent) (mss_ok := hmss) (not_probe := hprobe) (rxt_ok := hrxt)
-      (from_ok := hfrom) (hole_ok := hhole) (span := hspan) (room_ok := hroom)
-      (min1_ok := hmin1) (min2_ok := hmin2) (again_ok := hagain) (keep := hdrop) =>
-    rw [hunsent, bind_ok, hmss, bind_ok]
-    simp only [hprobe, Bool.false_eq_true, ↓reduceIte]
-    rw [fallbackBody_of_run iR iM eR eM hmss hrxt hfrom hhole hspan hroom hmin1 hmin2 hagain]
-    simp only [hdrop, Bool.false_eq_true, ↓reduceIte]
+  unfold output.Conn.plan_first
+  cases hrec : self.incarnation.congestion.recovery <;>
+    simp only [bind_ok, uncurry_apply_pair, with_recovery_eq self _ hrec]
+  all_goals
+    match run with
+    | .probe (unsent_ok := hunsent) (mss_ok := hmss) (probe := hprobe) =>
+      simp only [planFirstZeroWinProbe, planFirstNotRecovering, hrec] at hprobe
+      simp only [hunsent, hmss, bind_ok, hprobe, ↓reduceIte, lift]
+    | .dropped hu hm hn hl hf hh span room clip cut again drop
+    | .planned hu hm hn hl hf hh span room clip cut again drop =>
+      simp only [planFirstZeroWinProbe, planFirstNotRecovering, hrec] at hn
+      simp only [planFirstDropped] at drop
+      simp only [hu, hm, hn, Bool.false_eq_true, ↓reduceIte, bind_ok, hl, hf, hh,
+        uncurry_apply_pair]
+      match span with
+      | .hole (has_hole := hs) (off_ok := hoff) (held_ok := hheld)
+          (hole_len_ok := hlen) (avail_ok := hav) =>
+        have hs' : (decide (self.sacked.len > 0#usize) && decide (_ < _)) = true := hs
+        simp only [hs', ↓reduceIte, lift, bind_ok, hoff, hheld, hlen, hav, uncurry_apply_pair,
+          room, clip, cut, again, drop, Bool.false_eq_true]
+      | .no_hole (no_hole := hs) (sent_ok := hsent) (avail_ok := hav) =>
+        have hs' : (decide (self.sacked.len > 0#usize) && decide (_ < _)) = false := hs
+        simp only [hs', Bool.false_eq_true, ↓reduceIte, lift, bind_ok, hsent, hav,
+          uncurry_apply_pair, room, clip, cut, again, drop]
 
 /-- The effect lemma of `plan_first`, the only proof that unfolds it. -/
 theorem plan_first_effect (self : conn.Conn B E) (out : Option output.Plan) :

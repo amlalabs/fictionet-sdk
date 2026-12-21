@@ -325,11 +325,6 @@ theorem time_wait_due_spec {B E : Type}
   | FinWait1 | FinWait2 | CloseWait | Closing | LastAck =>
     exact ⟨false, by simp, by simp⟩
 
-/-- The saved TIME-WAIT state after applying its deadline at the current clock. -/
-def restoredTimeWaitState (saved : conn.Incarnation) (now : U64) : conn.State :=
-  if (saved.timers.time_wait.val ≤ now.val ∧ saved.timers.time_wait.val < seq.FAR.val) ∨
-    (now = seq.FAR ∧ saved.tw_at_far = true) then .Closed else .TimeWait
-
 /-! ## Gap 5: Host OPEN collision rules (`LISTEN` & `connect`) -/
 
 /-- The current offer the row reads at an arrival in TIME-WAIT (RFC 6191 §2: "the

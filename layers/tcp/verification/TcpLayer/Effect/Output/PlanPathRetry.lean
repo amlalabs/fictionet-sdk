@@ -54,36 +54,6 @@ abbrev pathRetryFinOnly {B E : Type _} (row : conn.Conn B E) (fin : Option U64) 
       else some { seq := at_, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }
     else some { seq := at_, text := 0#u64, flags := arrive.ACK ||| arrive.FIN }
 
-private def pathRetryDataCore {B E : Type _}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (fin : Option U64) (start stop : U64) : Result (Option output.Plan) := do
-  let off ← seq.sub0 start row.incarnation.send.una
-  let held ← seq.sub0 (UScalar.cast .U64 row.send_buffer.len) off
-  let span ← stop - start
-  let avail ← seq.min64 span held
-  let dataMss ← output.Conn.data_mss bR bM eR eM row
-  let text ← seq.min64 avail dataMss
-  if text = 0#u64 then ok none
-  else
-    let plan ← output.Conn.plan_again bR bM eR eM row start text
-    ok (some (pathRetryDataPlan fin plan))
-
-private def pathRetryWithEdge {B E : Type _}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (edge : U64) : Result (Option output.Plan) := do
-  let fin ← pathRetryFinCandidate eR eM row edge
-  let hole ← output.next_path_retry_hole eR eM row.flight row.sacked
-    row.incarnation.send.una edge row.incarnation.agreed.send_mss
-  match hole with
-  | none => ok (pathRetryFinOnly row fin)
-  | some (start, stop) =>
-    if row.incarnation.send.una ≤ row.incarnation.congestion.recover then
-      if start != row.incarnation.send.una then ok none
-      else pathRetryDataCore bR bM eR eM row fin start stop
-    else pathRetryDataCore bR bM eR eM row fin start stop
-
 /-- Effective retry ceiling in `Conn::plan_path_retry`: during timeout recovery,
 clamped to `max(SND.UNA, timer_resent_end)`. -/
 inductive PlanPathRetryEdge {B E : Type _} (self : conn.Conn B E) (edge : U64) : U64 → Prop
@@ -205,105 +175,26 @@ inductive PlanPathRetryRun {B E : Type _}
       (plan_ok : output.Conn.plan_again bR bM eR eM self start text = ok plan) :
       PlanPathRetryRun bR bM eR eM self (some (pathRetryDataPlan fin plan))
 
-private abbrev pathRetryAllowed {B E : Type _} (row : conn.Conn B E) : Result U64 :=
-  seq.min64 row.incarnation.send.window row.incarnation.congestion.cwnd
+private theorem row_recovery_self {B E : Type _} (row : conn.Conn B E) (r : congestion.Recovery)
+    (h : row.incarnation.congestion.recovery = r) :
+    { row with
+      incarnation :=
+        { row.incarnation with
+          congestion := { row.incarnation.congestion with recovery := r },
+          send_cold := row.incarnation.send_cold } } = row := by
+  subst h
+  rfl
 
-private abbrev pathRetryEdge {B E : Type _} (row : conn.Conn B E) (allowed : U64) : Result U64 :=
-  seq.min64 (core.num.U64.saturating_add row.incarnation.send.una allowed) row.incarnation.send.max
-
-local instance : DecidableEq congestion.Recovery := by
-  intro left right
-  cases left <;> cases right <;> first
-  | exact isTrue rfl
-  | exact isFalse (by intro impossible; cases impossible)
-
-private abbrev pathRetryClamp {B E : Type _} (row : conn.Conn B E) (edge : U64) : Result U64 :=
-  if row.incarnation.congestion.recovery = .Timeout then do
-    let cap ← seq.max64 row.incarnation.send.una row.incarnation.send_cold.timer_resent_end
-    seq.min64 edge cap
-  else ok edge
-
-private def pathRetryExpr {B E : Type _}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) : Result (Option output.Plan) :=
-  if row.incarnation.send.next != row.incarnation.send.max then ok none
-  else if row.incarnation.ecn.timer_hold then ok none
-  else if row.incarnation.retrans.retransmissions ≥ conn.R1_RETRANSMISSIONS then ok none
-  else if row.incarnation.congestion.recovery = .Fast then ok none
-  else do
-    let allowed ← pathRetryAllowed row
-    let edge ← pathRetryEdge row allowed
-    let edge1 ← pathRetryClamp row edge
-    pathRetryWithEdge bR bM eR eM row edge1
-
-private theorem plan_path_retry_read_eq {B E : Type _}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run))
-    (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    output.Conn.plan_path_retry bR bM eR eM row = pathRetryExpr bR bM eR eM row := by
-  unfold output.Conn.plan_path_retry pathRetryExpr
-  by_cases next : row.incarnation.send.next = row.incarnation.send.max
-  · simp only [next, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-    cases hold : row.incarnation.ecn.timer_hold
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      by_cases r1 : row.incarnation.retrans.retransmissions ≥ conn.R1_RETRANSMISSIONS
-      · simp only [r1, ↓reduceIte]
-      · simp only [r1, ↓reduceIte, pathRetryAllowed, pathRetryEdge, pathRetryClamp,
-          pathRetryWithEdge, pathRetryDataCore, pathRetryDataPlan]
-        cases recovery : row.incarnation.congestion.recovery
-        case Fast => simp
-        case' None =>
-          simp only [reduceCtorEq, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, uncurry_apply_pair]
-          congr 1
-          funext allowed
-          congr 1
-          funext edge
-        case' Timeout =>
-          simp only [reduceCtorEq, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, uncurry_apply_pair,
-            Std.bind_assoc]
-          congr 1
-          funext allowed
-          congr 1
-          funext edge
-          congr 1
-          funext cap
-          congr 1
-          funext edge1
-        all_goals
-          cases fin : row.incarnation.send.fin
-          all_goals
-            have same : { row with
-                incarnation.send.next := row.incarnation.send.next,
-                incarnation.send.fin := row.incarnation.send.fin,
-                incarnation.congestion.recovery := row.incarnation.congestion.recovery,
-                incarnation.send_cold := row.incarnation.send_cold } = row := rfl
-            rw [next, fin, recovery] at same
-            simp only [pathRetryFinCandidate, fin, flight_retries_fin_eq, flight_retry_at_eq,
-              bind_ok, Std.bind_assoc, uncurry_apply_pair, pathRetryFinOnly,
-              core.option.Option.is_none, Option.isNone, ↓reduceIte]
-          all_goals
-            try (congr 1; funext selectedFin; guard_hyp selectedFin : Option U64)
-          all_goals
-            congr 1
-            funext hole
-            try cases selectedFin
-            all_goals
-              cases hole with
-              | none =>
-                first
-                | rfl
-                | simp
-                  split <;> first | rfl | (split <;> rfl)
-              | some range =>
-                obtain ⟨start, stop⟩ := range
-                simp [same]
-    · simp only [↓reduceIte]
-  · have unequal : (row.incarnation.send.next != row.incarnation.send.max) = true :=
-      bne_iff_ne.mpr next
-    simp only [unequal, ↓reduceIte]
+private theorem row_fin_rec_self {B E : Type _} (row : conn.Conn B E) (f : conn.Fin)
+    (r : congestion.Recovery) (hf : row.incarnation.send.fin = f)
+    (hr : row.incarnation.congestion.recovery = r) :
+    { row with
+      incarnation :=
+        { row.incarnation with
+          send := { row.incarnation.send with fin := f },
+          congestion := { row.incarnation.congestion with recovery := r },
+          send_cold := row.incarnation.send_cold } } = row := by
+  rw [← hf, ← hr]
 
 /-- The path retry planner reads neither the clock nor the Cubic state. -/
 theorem plan_path_retry_context_eq {B E : Type _}
@@ -312,7 +203,7 @@ theorem plan_path_retry_context_eq {B E : Type _}
     (row : conn.Conn B E) (now : U64) (cc : conn.Cc) :
     output.Conn.plan_path_retry bR bM eR eM { row with now := now, incarnation.cc := cc } =
       output.Conn.plan_path_retry bR bM eR eM row := by
-  rw [plan_path_retry_read_eq, plan_path_retry_read_eq]
+  unfold output.Conn.plan_path_retry
   rfl
 
 /-- The path retry planner does not read the path MSS. -/
@@ -322,8 +213,330 @@ theorem plan_path_retry_path_mss {B E : Type _}
     (row : conn.Conn B E) (p : U64) :
     output.Conn.plan_path_retry bR bM eR eM { row with incarnation.send_cold.path_mss := p } =
       output.Conn.plan_path_retry bR bM eR eM row := by
-  rw [plan_path_retry_read_eq, plan_path_retry_read_eq]
-  rfl
+  let r' : conn.Conn B E := { row with incarnation.send_cold.path_mss := p }
+  have hdmss : ∀ f r, output.Conn.data_mss bR bM eR eM
+      { r' with incarnation := { r'.incarnation with
+        send := { r'.incarnation.send with fin := f },
+        congestion := { r'.incarnation.congestion with recovery := r },
+        send_cold := r'.incarnation.send_cold } } =
+      output.Conn.data_mss bR bM eR eM
+      { row with incarnation := { row.incarnation with
+        send := { row.incarnation.send with fin := f },
+        congestion := { row.incarnation.congestion with recovery := r },
+        send_cold := row.incarnation.send_cold } } :=
+    fun _ _ => rfl
+  have hagain : ∀ f r s t, output.Conn.plan_again bR bM eR eM
+      { r' with incarnation := { r'.incarnation with
+        send := { r'.incarnation.send with fin := f },
+        congestion := { r'.incarnation.congestion with recovery := r },
+        send_cold := r'.incarnation.send_cold } } s t =
+      output.Conn.plan_again bR bM eR eM
+      { row with incarnation := { row.incarnation with
+        send := { row.incarnation.send with fin := f },
+        congestion := { row.incarnation.congestion with recovery := r },
+        send_cold := row.incarnation.send_cold } } s t :=
+    fun _ _ _ _ => rfl
+  show output.Conn.plan_path_retry bR bM eR eM r' = output.Conn.plan_path_retry bR bM eR eM row
+  unfold output.Conn.plan_path_retry
+  cases row.incarnation.congestion.recovery <;>
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, Std.bind_assoc,
+      hdmss, hagain] <;>
+    rfl
+
+private theorem plan_path_retry_to_run {B E : Type _}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (out : Option output.Plan)
+    (run : output.Conn.plan_path_retry bR bM eR eM row = ok out) :
+    PlanPathRetryRun bR bM eR eM row out := by
+  unfold output.Conn.plan_path_retry at run
+  by_cases atMax : row.incarnation.send.next = row.incarnation.send.max
+  · have same : (row.incarnation.send.next != row.incarnation.send.max) = false := by
+      rw [atMax, bne_self_eq_false]
+    simp only [same, Bool.false_eq_true, ↓reduceIte] at run
+    cases hold : row.incarnation.ecn.timer_hold with
+    | true =>
+      simp only [hold, ↓reduceIte] at run
+      cases Library.ok_inj run
+      exact .ecn_hold atMax hold
+    | false =>
+      simp only [hold, Bool.false_eq_true, ↓reduceIte] at run
+      by_cases r1 : row.incarnation.retrans.retransmissions ≥ conn.R1_RETRANSMISSIONS
+      · simp only [r1, ↓reduceIte] at run
+        cases Library.ok_inj run
+        exact .r1_reached atMax hold r1
+      · simp only [r1, ↓reduceIte] at run
+        cases recovery : row.incarnation.congestion.recovery
+        case Fast =>
+          simp only [recovery, bind_ok, uncurry_apply_pair, ↓reduceIte] at run
+          cases Library.ok_inj run
+          exact .fast_recovery atMax hold r1 recovery
+        case' None =>
+          have fast : row.incarnation.congestion.recovery ≠ .Fast := by
+            rw [recovery]; intro h; cases h
+          simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+            lift] at run
+          obtain ⟨allowed, allowedOk, run⟩ := Library.bind_ok_inv run
+          obtain ⟨edge, edgeOk, run⟩ := Library.bind_ok_inv run
+          let edge1 := edge
+          have edgeRun : PlanPathRetryEdge row edge edge1 := .none_rec recovery
+        case' Timeout =>
+          have fast : row.incarnation.congestion.recovery ≠ .Fast := by
+            rw [recovery]; intro h; cases h
+          simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+            lift, Std.bind_assoc] at run
+          obtain ⟨allowed, allowedOk, run⟩ := Library.bind_ok_inv run
+          obtain ⟨edge, edgeOk, run⟩ := Library.bind_ok_inv run
+          obtain ⟨cap, capOk, run⟩ := Library.bind_ok_inv run
+          obtain ⟨edge1, clampOk, run⟩ := Library.bind_ok_inv run
+          have edgeRun : PlanPathRetryEdge row edge edge1 := .timeout_rec recovery capOk clampOk
+        all_goals
+          obtain ⟨⟨f, fin⟩, hfin, run⟩ := Library.bind_ok_inv run
+          have hfinEq : f = row.incarnation.send.fin ∧
+              pathRetryFinCandidate eR eM row edge1 = ok fin := by
+            revert hfin
+            unfold pathRetryFinCandidate
+            cases row.incarnation.send.fin <;> intro hfin <;>
+              simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at hfin ⊢
+            · simp only [Result.ok.injEq, Prod.mk.injEq] at hfin
+              exact ⟨hfin.1.symm, by rw [hfin.2]⟩
+            · simp only [Result.ok.injEq, Prod.mk.injEq] at hfin
+              exact ⟨hfin.1.symm, by rw [hfin.2]⟩
+            · obtain ⟨o, ho, hpair⟩ := Library.bind_ok_inv hfin
+              simp only [Result.ok.injEq, Prod.mk.injEq] at hpair
+              obtain ⟨rfl, rfl⟩ := hpair
+              exact ⟨rfl, ho⟩
+          obtain ⟨rfl, finOk⟩ := hfinEq
+          simp only [uncurry_apply_pair] at run
+          obtain ⟨hole, holeOk, run⟩ := Library.bind_ok_inv run
+          cases hole with
+          | none =>
+            have answer : pathRetryFinOnly row fin = out := by
+              unfold pathRetryFinOnly
+              cases fin with
+              | none => exact Library.ok_inj run
+              | some at_ =>
+                by_cases h1 : row.incarnation.send.una ≤ row.incarnation.congestion.recover
+                · by_cases h2 : at_ = row.incarnation.send.una
+                  · simp only [h1, h2, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run ⊢
+                    exact Library.ok_inj run
+                  · have h3 : (at_ != row.incarnation.send.una) = true := bne_iff_ne.mpr h2
+                    simp only [h1, h3, ↓reduceIte] at run ⊢
+                    exact Library.ok_inj run
+                · simp only [h1, ↓reduceIte] at run ⊢
+                  exact Library.ok_inj run
+            exact .no_hole atMax hold r1 fast allowedOk edgeOk edgeRun finOk holeOk answer
+          | some region =>
+            obtain ⟨start, stop⟩ := region
+            simp only [uncurry_apply_pair] at run
+            by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
+            case' pos =>
+              by_cases startAtUna : start = row.incarnation.send.una
+              case neg =>
+                have different : (start != row.incarnation.send.una) = true :=
+                  bne_iff_ne.mpr startAtUna
+                simp only [inRecovery, different, ↓reduceIte] at run
+                cases Library.ok_inj run
+                exact .post_rto_skip atMax hold r1 fast allowedOk edgeOk edgeRun finOk holeOk
+                  inRecovery startAtUna
+              case' pos =>
+                have order : row.incarnation.send.una ≤ row.incarnation.congestion.recover →
+                    start = row.incarnation.send.una := fun _ => startAtUna
+                have same : (start != row.incarnation.send.una) = false := by
+                  rw [startAtUna, bne_self_eq_false]
+                simp only [inRecovery, same, ↓reduceIte, Bool.false_eq_true] at run
+            case' neg =>
+              have order : row.incarnation.send.una ≤ row.incarnation.congestion.recover →
+                  start = row.incarnation.send.una := fun h => (inRecovery h).elim
+              simp only [inRecovery, ↓reduceIte] at run
+            all_goals
+              simp only [row_fin_rec_self row _ _ rfl recovery] at run
+              obtain ⟨off, offOk, run⟩ := Library.bind_ok_inv run
+              obtain ⟨held, heldOk, run⟩ := Library.bind_ok_inv run
+              obtain ⟨span, subOk, run⟩ := Library.bind_ok_inv run
+              obtain ⟨avail, availOk, run⟩ := Library.bind_ok_inv run
+              obtain ⟨dmss, dataMssOk, run⟩ := Library.bind_ok_inv run
+              obtain ⟨text, minOk, run⟩ := Library.bind_ok_inv run
+              by_cases zero : text = 0#u64
+              · subst text
+                simp only [↓reduceIte] at run
+                cases Library.ok_inj run
+                exact .zero_text atMax hold r1 fast allowedOk edgeOk edgeRun finOk holeOk order
+                  offOk heldOk subOk availOk dataMssOk minOk
+              · simp only [zero, ↓reduceIte] at run
+                obtain ⟨plan, planOk, run⟩ := Library.bind_ok_inv run
+                cases hfinOpt : fin with
+                | none =>
+                  simp only [hfinOpt, core.option.Option.is_none, Option.isNone, ↓reduceIte] at run
+                  cases Library.ok_inj run
+                  have hp : pathRetryDataPlan none plan =
+                      { plan with flags := plan.flags &&& ~~~arrive.FIN } := rfl
+                  rw [← hp]
+                  exact .planned atMax hold r1 fast allowedOk edgeOk edgeRun
+                    (hfinOpt ▸ finOk) holeOk order offOk heldOk subOk availOk dataMssOk minOk
+                    zero planOk
+                | some at_ =>
+                  simp only [hfinOpt, core.option.Option.is_none, Option.isNone,
+                    Bool.false_eq_true, ↓reduceIte] at run
+                  cases Library.ok_inj run
+                  have hp : pathRetryDataPlan (some at_) plan = plan := rfl
+                  rw [← hp]
+                  exact .planned atMax hold r1 fast allowedOk edgeOk edgeRun
+                    (hfinOpt ▸ finOk) holeOk order offOk heldOk subOk availOk dataMssOk minOk
+                    zero planOk
+  · have unequal : (row.incarnation.send.next != row.incarnation.send.max) = true :=
+      bne_iff_ne.mpr atMax
+    simp only [unequal, ↓reduceIte] at run
+    cases Library.ok_inj run
+    exact .rewound atMax
+
+private theorem plan_path_retry_of_run {B E : Type _}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run))
+    (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (out : Option output.Plan)
+    (run : PlanPathRetryRun bR bM eR eM row out) :
+    output.Conn.plan_path_retry bR bM eR eM row = ok out := by
+  unfold output.Conn.plan_path_retry
+  match run with
+  | .rewound different =>
+    simp only [bne_iff_ne.mpr different, ↓reduceIte]
+  | .ecn_hold atMax hold =>
+    simp only [atMax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hold]
+  | .r1_reached atMax hold r1 =>
+    simp only [atMax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hold, r1]
+  | .fast_recovery atMax hold r1 fast =>
+    simp only [atMax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hold, r1, fast,
+      bind_ok, uncurry_apply_pair]
+  | .no_hole (fin := fin) atMax hold r1 _ allowedOk edgeOk edgeRun finOk holeOk answer =>
+    rw [show (row.incarnation.send.next != row.incarnation.send.max) = false by
+      rw [atMax, bne_self_eq_false]]
+    simp only [Bool.false_eq_true, ↓reduceIte, hold, r1]
+    cases edgeRun
+    case' none_rec recovery =>
+      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        allowedOk, lift, edgeOk]
+    case' timeout_rec recovery capOk clampOk =>
+      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        allowedOk, lift, edgeOk, capOk, clampOk]
+    all_goals
+      refine (congrArg (fun m => Std.bind m _)
+        (?_ : _ = ok (row.incarnation.send.fin, fin))).trans ?_
+      · revert finOk
+        unfold pathRetryFinCandidate
+        cases row.incarnation.send.fin <;> intro finOk <;>
+          simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at finOk ⊢
+        · cases Library.ok_inj finOk; rfl
+        · cases Library.ok_inj finOk; rfl
+        · rw [finOk, bind_ok]
+      simp only [bind_ok, uncurry_apply_pair, holeOk]
+      subst answer
+      cases fin with
+      | none => rfl
+      | some at_ =>
+        unfold pathRetryFinOnly
+        by_cases h1 : row.incarnation.send.una ≤ row.incarnation.congestion.recover
+        · by_cases h2 : at_ = row.incarnation.send.una
+          · simp only [h1, h2, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+          · have h3 : (at_ != row.incarnation.send.una) = true := bne_iff_ne.mpr h2
+            simp only [h1, h3, ↓reduceIte]
+        · simp only [h1, ↓reduceIte]
+  | .post_rto_skip (fin := fin) atMax hold r1 _ allowedOk edgeOk edgeRun finOk holeOk ordering
+      different =>
+    rw [show (row.incarnation.send.next != row.incarnation.send.max) = false by
+      rw [atMax, bne_self_eq_false]]
+    simp only [Bool.false_eq_true, ↓reduceIte, hold, r1]
+    cases edgeRun
+    case' none_rec recovery =>
+      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        allowedOk, lift, edgeOk]
+    case' timeout_rec recovery capOk clampOk =>
+      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        allowedOk, lift, edgeOk, capOk, clampOk]
+    all_goals
+      refine (congrArg (fun m => Std.bind m _)
+        (?_ : _ = ok (row.incarnation.send.fin, fin))).trans ?_
+      · revert finOk
+        unfold pathRetryFinCandidate
+        cases row.incarnation.send.fin <;> intro finOk <;>
+          simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at finOk ⊢
+        · cases Library.ok_inj finOk; rfl
+        · cases Library.ok_inj finOk; rfl
+        · rw [finOk, bind_ok]
+      simp only [bind_ok, uncurry_apply_pair, holeOk]
+      simp only [ordering, bne_iff_ne.mpr different, ↓reduceIte]
+  | .zero_text (start := start) (fin := fin) atMax hold r1 _ allowedOk edgeOk edgeRun finOk
+      holeOk order offOk heldOk spanOk availOk dmssOk minOk =>
+    rw [show (row.incarnation.send.next != row.incarnation.send.max) = false by
+      rw [atMax, bne_self_eq_false]]
+    simp only [Bool.false_eq_true, ↓reduceIte, hold, r1]
+    cases edgeRun
+    case' none_rec recovery =>
+      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        allowedOk, lift, edgeOk]
+    case' timeout_rec recovery capOk clampOk =>
+      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        allowedOk, lift, edgeOk, capOk, clampOk]
+    all_goals
+      refine (congrArg (fun m => Std.bind m _)
+        (?_ : _ = ok (row.incarnation.send.fin, fin))).trans ?_
+      · revert finOk
+        unfold pathRetryFinCandidate
+        cases row.incarnation.send.fin <;> intro finOk <;>
+          simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at finOk ⊢
+        · cases Library.ok_inj finOk; rfl
+        · cases Library.ok_inj finOk; rfl
+        · rw [finOk, bind_ok]
+      simp only [bind_ok, uncurry_apply_pair, holeOk]
+      by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
+      · have same : (start != row.incarnation.send.una) = false := by
+          rw [order inRecovery, bne_self_eq_false]
+        simp only [inRecovery, same, Bool.false_eq_true, ↓reduceIte, bind_ok,
+          row_fin_rec_self row _ _ rfl recovery, offOk, heldOk, spanOk, availOk, dmssOk, minOk]
+      · simp only [inRecovery, ↓reduceIte, bind_ok,
+          row_fin_rec_self row _ _ rfl recovery, offOk, heldOk, spanOk, availOk, dmssOk, minOk]
+  | .planned (start := start) (fin := fin) (plan := plan) atMax hold r1 _ allowedOk edgeOk
+      edgeRun finOk holeOk order offOk heldOk spanOk availOk dmssOk minOk textNe planOk =>
+    rw [show (row.incarnation.send.next != row.incarnation.send.max) = false by
+      rw [atMax, bne_self_eq_false]]
+    simp only [Bool.false_eq_true, ↓reduceIte, hold, r1]
+    cases edgeRun
+    case' none_rec recovery =>
+      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        allowedOk, lift, edgeOk]
+    case' timeout_rec recovery capOk clampOk =>
+      simp only [recovery, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte,
+        allowedOk, lift, edgeOk, capOk, clampOk]
+    all_goals
+      refine (congrArg (fun m => Std.bind m _)
+        (?_ : _ = ok (row.incarnation.send.fin, fin))).trans ?_
+      · revert finOk
+        unfold pathRetryFinCandidate
+        cases row.incarnation.send.fin <;> intro finOk <;>
+          simp only [flight_retries_fin_eq, flight_retry_at_eq, bind_ok] at finOk ⊢
+        · cases Library.ok_inj finOk; rfl
+        · cases Library.ok_inj finOk; rfl
+        · rw [finOk, bind_ok]
+      simp only [bind_ok, uncurry_apply_pair, holeOk]
+      by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
+      case' pos =>
+        have same : (start != row.incarnation.send.una) = false := by
+          rw [order inRecovery, bne_self_eq_false]
+        simp only [inRecovery, same, Bool.false_eq_true, ↓reduceIte, bind_ok,
+          row_fin_rec_self row _ _ rfl recovery, offOk, heldOk, spanOk, availOk, dmssOk, minOk,
+          textNe, planOk]
+      case' neg =>
+        simp only [inRecovery, ↓reduceIte, bind_ok,
+          row_fin_rec_self row _ _ rfl recovery, offOk, heldOk, spanOk, availOk, dmssOk, minOk,
+          textNe, planOk]
+      all_goals
+        cases fin with
+        | none =>
+          simp [pathRetryDataPlan, core.option.Option.is_none, Option.isNone]
+        | some at_ =>
+          simp [pathRetryDataPlan, core.option.Option.is_none, Option.isNone]
+
 
 /-- The effect lemma of `Conn::plan_path_retry`, the only proof that unfolds it. -/
 theorem plan_path_retry_effect {B E : Type _}
@@ -332,146 +545,7 @@ theorem plan_path_retry_effect {B E : Type _}
     (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (out : Option output.Plan) :
     output.Conn.plan_path_retry bR bM eR eM row = ok out ↔
-      PlanPathRetryRun bR bM eR eM row out := by
-  rw [plan_path_retry_read_eq]
-  constructor
-  · intro run
-    unfold pathRetryExpr at run
-    by_cases atMax : row.incarnation.send.next = row.incarnation.send.max
-    · simp only [atMax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at run
-      cases hold : row.incarnation.ecn.timer_hold with
-      | true =>
-        simp only [hold, ↓reduceIte] at run
-        cases Library.ok_inj run
-        exact .ecn_hold atMax hold
-      | false =>
-        simp only [hold, Bool.false_eq_true, ↓reduceIte] at run
-        by_cases r1 : row.incarnation.retrans.retransmissions ≥ conn.R1_RETRANSMISSIONS
-        · simp only [r1, ↓reduceIte] at run
-          cases Library.ok_inj run
-          exact .r1_reached atMax hold r1
-        · simp only [r1, ↓reduceIte] at run
-          by_cases fast : row.incarnation.congestion.recovery = .Fast
-          · simp only [fast, ↓reduceIte] at run
-            cases Library.ok_inj run
-            exact .fast_recovery atMax hold r1 fast
-          · simp only [fast, ↓reduceIte] at run
-            obtain ⟨allowed, allowedOk, run⟩ := Library.bind_ok_inv run
-            obtain ⟨edge, edgeOk, run⟩ := Library.bind_ok_inv run
-            obtain ⟨edge1, clamp, run⟩ := Library.bind_ok_inv run
-            have edgeRun : PlanPathRetryEdge row edge edge1 := by
-              unfold pathRetryClamp at clamp
-              cases recovery : row.incarnation.congestion.recovery with
-              | Fast => exact (fast recovery).elim
-              | None =>
-                simp only [recovery, reduceCtorEq, ↓reduceIte] at clamp
-                cases Library.ok_inj clamp
-                exact .none_rec recovery
-              | Timeout =>
-                simp only [recovery, ↓reduceIte] at clamp
-                obtain ⟨cap, capOk, edge1Ok⟩ := Library.bind_ok_inv clamp
-                exact .timeout_rec recovery capOk edge1Ok
-            unfold pathRetryWithEdge at run
-            obtain ⟨fin, finOk, run⟩ := Library.bind_ok_inv run
-            obtain ⟨hole, holeOk, run⟩ := Library.bind_ok_inv run
-            cases hole with
-            | none =>
-              exact .no_hole atMax hold r1 fast allowedOk edgeOk edgeRun finOk holeOk
-                (Library.ok_inj run)
-            | some region =>
-              obtain ⟨start, stop⟩ := region
-              have data (order : row.incarnation.send.una ≤ row.incarnation.congestion.recover →
-                    start = row.incarnation.send.una)
-                  (result : pathRetryDataCore bR bM eR eM row fin start stop = ok out) :
-                  PlanPathRetryRun bR bM eR eM row out := by
-                unfold pathRetryDataCore at result
-                obtain ⟨off, offOk, result⟩ := Library.bind_ok_inv result
-                obtain ⟨held, heldOk, result⟩ := Library.bind_ok_inv result
-                obtain ⟨span, subOk, result⟩ := Library.bind_ok_inv result
-                obtain ⟨avail, availOk, result⟩ := Library.bind_ok_inv result
-                obtain ⟨dmss, dataMssOk, result⟩ := Library.bind_ok_inv result
-                obtain ⟨text, minOk, result⟩ := Library.bind_ok_inv result
-                by_cases zero : text = 0#u64
-                · subst text
-                  simp only [↓reduceIte] at result
-                  cases Library.ok_inj result
-                  exact .zero_text atMax hold r1 fast allowedOk edgeOk edgeRun finOk holeOk order
-                    offOk heldOk subOk availOk dataMssOk minOk
-                · simp only [zero, ↓reduceIte] at result
-                  obtain ⟨plan, planOk, result⟩ := Library.bind_ok_inv result
-                  cases Library.ok_inj result
-                  exact .planned atMax hold r1 fast allowedOk edgeOk edgeRun finOk holeOk order
-                    offOk heldOk subOk availOk dataMssOk minOk zero planOk
-              by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
-              · by_cases startAtUna : start = row.incarnation.send.una
-                · exact data (fun _ => startAtUna)
-                    (by simpa only [inRecovery, startAtUna, ↓reduceIte, bne_self_eq_false,
-                      Bool.false_eq_true] using run)
-                · have different : (start != row.incarnation.send.una) = true :=
-                    bne_iff_ne.mpr startAtUna
-                  simp only [inRecovery, different, ↓reduceIte] at run
-                  cases Library.ok_inj run
-                  exact .post_rto_skip atMax hold r1 fast allowedOk edgeOk edgeRun finOk holeOk
-                    inRecovery startAtUna
-              · exact data (fun condition => (inRecovery condition).elim)
-                  (by simpa only [inRecovery, ↓reduceIte] using run)
-    · have unequal : (row.incarnation.send.next != row.incarnation.send.max) = true :=
-        bne_iff_ne.mpr atMax
-      simp only [unequal, ↓reduceIte] at run
-      cases Library.ok_inj run
-      exact .rewound atMax
-  · intro run
-    have fromEdge {allowed edge edge1 : U64}
-        (atMax : row.incarnation.send.next = row.incarnation.send.max)
-        (hold : row.incarnation.ecn.timer_hold = false)
-        (r1 : ¬ row.incarnation.retrans.retransmissions ≥ conn.R1_RETRANSMISSIONS)
-        (fast : row.incarnation.congestion.recovery ≠ .Fast)
-        (allowedOk : pathRetryAllowed row = ok allowed)
-        (edgeOk : pathRetryEdge row allowed = ok edge)
-        (edgeRun : PlanPathRetryEdge row edge edge1)
-        (selected : pathRetryWithEdge bR bM eR eM row edge1 = ok out) :
-        pathRetryExpr bR bM eR eM row = ok out := by
-      have clamp : pathRetryClamp row edge = ok edge1 := by
-        match edgeRun with
-        | .none_rec recovery => simp only [pathRetryClamp, recovery, reduceCtorEq, ↓reduceIte]
-        | .timeout_rec recovery capOk clampOk =>
-          simp only [pathRetryClamp, recovery, ↓reduceIte, capOk, bind_ok, clampOk]
-      simp only [pathRetryExpr, atMax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte,
-        hold, r1, fast, allowedOk, edgeOk, clamp, bind_ok, selected]
-    match run with
-    | .rewound different =>
-      simp only [pathRetryExpr, bne_iff_ne.mpr different, ↓reduceIte]
-    | .ecn_hold atMax hold =>
-      simp only [pathRetryExpr, atMax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hold]
-    | .r1_reached atMax hold r1 =>
-      simp only [pathRetryExpr, atMax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hold, r1]
-    | .fast_recovery atMax hold r1 fast =>
-      simp only [pathRetryExpr, atMax, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hold, r1, fast]
-    | .no_hole atMax hold r1 fast allowed edge clamp fin hole answer =>
-      apply fromEdge atMax hold r1 fast allowed edge clamp
-      simp only [pathRetryWithEdge, fin, hole, bind_ok, answer]
-    | .post_rto_skip atMax hold r1 fast allowed edge clamp fin hole ordering different =>
-      apply fromEdge atMax hold r1 fast allowed edge clamp
-      simp only [pathRetryWithEdge, fin, hole, bind_ok, ↓reduceIte, ordering,
-        bne_iff_ne.mpr different]
-    | .zero_text (start := start) atMax hold r1 fast allowed edge clamp fin hole order
-        off held span avail dmss min =>
-      apply fromEdge atMax hold r1 fast allowed edge clamp
-      by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
-      · have same : (start != row.incarnation.send.una) = false := by rw [order inRecovery, bne_self_eq_false]
-        simp only [pathRetryWithEdge, fin, hole, bind_ok, ↓reduceIte, inRecovery, same,
-          Bool.false_eq_true, pathRetryDataCore, off, held, span, avail, dmss, min]
-      · simp only [pathRetryWithEdge, fin, hole, bind_ok, ↓reduceIte, inRecovery,
-          pathRetryDataCore, off, held, span, avail, dmss, min]
-    | .planned (start := start) atMax hold r1 fast allowed edge clamp fin hole order
-        off held span avail dmss min text plan =>
-      apply fromEdge atMax hold r1 fast allowed edge clamp
-      by_cases inRecovery : row.incarnation.send.una ≤ row.incarnation.congestion.recover
-      · have same : (start != row.incarnation.send.una) = false := by rw [order inRecovery, bne_self_eq_false]
-        simp only [pathRetryWithEdge, fin, hole, bind_ok, ↓reduceIte, inRecovery, same,
-          Bool.false_eq_true, pathRetryDataCore, off, held, span, avail, dmss,
-          min, text, plan]
-      · simp only [pathRetryWithEdge, fin, hole, bind_ok, ↓reduceIte, inRecovery,
-          pathRetryDataCore, off, held, span, avail, dmss, min, text, plan]
+      PlanPathRetryRun bR bM eR eM row out :=
+  ⟨plan_path_retry_to_run bR bM eR eM row out, plan_path_retry_of_run bR bM eR eM row out⟩
 
 end TcpEffect

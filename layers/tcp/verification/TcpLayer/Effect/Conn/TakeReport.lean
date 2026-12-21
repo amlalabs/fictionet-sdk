@@ -267,109 +267,67 @@ inductive TakeReportRun {B E : Type}
       (refresh : conn.Conn.refresh_has_report bR bM eR eM { row with reports.abandoned := 0#u64 } = ok after) :
       TakeReportRun bR bM eR eM row (some (.Abandoned row.reports.abandoned)) after
 
-private def takeReportPlan {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) (choice : ReportNext) : Result (Option conn.Report × conn.Conn B E) :=
-  match choice with
-  | .idle => ok (none, row)
-  | .clearPending => ok (none, { row with reports.pending := false })
-  | .r1BeforeAbort => ok (some .ExcessiveRetransmission, { row with reports.r1 := false })
-  | .close report => do
-    let after ← conn.Conn.refresh_has_report bR bM eR eM { row with reports.close := .None }
-    ok (some report, after)
-  | .urgent => do
-    let after ← conn.Conn.refresh_has_report bR bM eR eM { row with reports.urgent := false }
-    ok (some (.Urgent row.reports.urgent_remaining), after)
-  | .icmp => do
-    let after ← conn.Conn.refresh_has_report bR bM eR eM { row with reports.icmp := conn.IcmpReport.NONE }
-    ok (some (.Icmp row.reports.icmp.ipv6 row.reports.icmp.kind row.reports.icmp.code), after)
-  | .r1 => do
-    let after ← conn.Conn.refresh_has_report bR bM eR eM { row with reports.r1 := false }
-    ok (some .ExcessiveRetransmission, after)
-  | .abandoned => do
-    let after ← conn.Conn.refresh_has_report bR bM eR eM { row with reports.abandoned := 0#u64 }
-    ok (some (.Abandoned row.reports.abandoned), after)
-
-private theorem take_report_plan_eq {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (row : conn.Conn B E) :
-    conn.Conn.take_report bR bM eR eM row =
-      takeReportPlan bR bM eR eM row (reportNext row.reports) := by
-  rw [conn.Conn.take_report_eq]
-  cases pending : row.reports.pending
-  · simp [pending, reportNext, takeReportPlan]
-  · cases closed : row.reports.close
-    case None =>
-      cases urgent : row.reports.urgent <;> cases icmp : row.reports.icmp.active <;>
-        cases r1 : row.reports.r1 <;> by_cases abandoned : row.reports.abandoned > 0#u64 <;>
-        simp [pending, closed, urgent, icmp, r1, abandoned, reportNext, takeReportPlan, bind_ok,
-          uncurry_apply_pair]
-    all_goals
-      cases r1 : row.reports.r1 <;>
-        simp [pending, closed, r1, reportNext, takeReportPlan, bind_ok, uncurry_apply_pair]
-
 theorem conn.Conn.take_report_effect {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (report : Option conn.Report) (after : conn.Conn B E) :
     conn.Conn.take_report bR bM eR eM row = ok (report, after) ↔
       TakeReportRun bR bM eR eM row report after := by
-  rw [take_report_plan_eq]
-  constructor
-  · intro run
-    cases next : reportNext row.reports with
-    | idle =>
-      simp only [next, takeReportPlan] at run
-      have result := run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-      exact .idle (next := next)
-    | clearPending =>
-      simp only [next, takeReportPlan] at run
-      have result := run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-      exact .clearPending (next := next)
-    | r1BeforeAbort =>
-      simp only [next, takeReportPlan] at run
-      have result := run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-      exact .r1BeforeAbort (next := next)
-    | close closeReport =>
-      simp only [next, takeReportPlan] at run
-      obtain ⟨_, refresh, result⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-      exact .close (next := next) (refresh := refresh)
-    | urgent =>
-      simp only [next, takeReportPlan] at run
-      obtain ⟨_, refresh, result⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-      exact .urgent (next := next) (refresh := refresh)
-    | icmp =>
-      simp only [next, takeReportPlan] at run
-      obtain ⟨_, refresh, result⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-      exact .icmp (next := next) (refresh := refresh)
-    | r1 =>
-      simp only [next, takeReportPlan] at run
-      obtain ⟨_, refresh, result⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-      exact .r1 (next := next) (refresh := refresh)
-    | abandoned =>
-      simp only [next, takeReportPlan] at run
-      obtain ⟨_, refresh, result⟩ := Library.bind_ok_inv run
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
-      exact .abandoned (next := next) (refresh := refresh)
-  · intro run
-    match run with
-    | .idle (next := next) => simp only [next, takeReportPlan]
-    | .clearPending (next := next) => simp only [next, takeReportPlan]
-    | .r1BeforeAbort (next := next) => simp only [next, takeReportPlan]
-    | .close (next := next) (refresh := refresh) => simp only [next, takeReportPlan, refresh, bind_ok]
-    | .urgent (next := next) (refresh := refresh) => simp only [next, takeReportPlan, refresh, bind_ok]
-    | .icmp (next := next) (refresh := refresh) => simp only [next, takeReportPlan, refresh, bind_ok]
-    | .r1 (next := next) (refresh := refresh) => simp only [next, takeReportPlan, refresh, bind_ok]
-    | .abandoned (next := next) (refresh := refresh) => simp only [next, takeReportPlan, refresh, bind_ok]
+  rw [conn.Conn.take_report_eq]
+  cases pending : row.reports.pending
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    constructor
+    · intro run
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
+      exact .idle (by simp [reportNext, pending])
+    · intro run
+      cases run <;> simp_all [reportNext]
+  · cases closed : row.reports.close
+    case None =>
+      cases urgent : row.reports.urgent <;> cases icmp : row.reports.icmp.active <;>
+        cases r1 : row.reports.r1 <;> by_cases abandoned : row.reports.abandoned > 0#u64 <;>
+        simp only [↓reduceIte, Bool.false_eq_true, bind_ok, uncurry_apply_pair,
+          pending, closed, urgent, r1, abandoned]
+      all_goals
+        constructor
+        · intro run
+          first
+          | (obtain ⟨_, refresh, result⟩ := Library.bind_ok_inv run
+             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
+             first
+             | exact .urgent (by simp [reportNext, pending, closed, urgent])
+                 (by convert refresh using 2; cases row; simp_all)
+             | exact .icmp (by simp [reportNext, pending, closed, urgent, icmp])
+                 (by convert refresh using 2; cases row; simp_all)
+             | exact .r1 (by simp [reportNext, pending, closed, urgent, icmp, r1])
+                 (by convert refresh using 2; cases row; simp_all)
+             | exact .abandoned (by simp [reportNext, pending, closed, urgent, icmp, r1, abandoned])
+                 (by convert refresh using 2; cases row; simp_all))
+          | (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
+             convert TakeReportRun.clearPending (bR := bR) (bM := bM) (eR := eR) (eM := eM)
+               (row := row) (by simp [reportNext, pending, closed, urgent, icmp, r1, abandoned])
+               using 1
+             cases row; simp_all)
+        · intro run
+          cases run <;> simp_all [reportNext]
+    all_goals
+      cases r1 : row.reports.r1 <;>
+        simp only [↓reduceIte, Bool.false_eq_true, bind_ok, uncurry_apply_pair,
+          pending, closed, r1]
+      all_goals
+        constructor
+        · intro run
+          first
+          | (obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj run)
+             convert TakeReportRun.r1BeforeAbort (bR := bR) (bM := bM) (eR := eR) (eM := eM)
+               (row := row) (by simp [reportNext, pending, closed, r1]) using 1
+             cases row; simp_all)
+          | (obtain ⟨_, refresh, result⟩ := Library.bind_ok_inv run
+             obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj result)
+             exact .close (by simp [reportNext, pending, closed, r1])
+               (by convert refresh using 2; cases row; simp_all))
+        · intro run
+          cases run <;> simp_all [reportNext]
 
 end fictionet_layer_tcp
 

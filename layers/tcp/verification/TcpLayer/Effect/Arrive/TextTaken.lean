@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.conn_Conn_set_ack
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Effect.Seq.Arm
 import TcpLayer.Effect.Seq.Constants
 import Library
 
@@ -38,8 +39,7 @@ def textTakenUnacked (self : conn.Conn B E) : U8 :=
 /-- Deadline `seq::arm` picks for `base` and `delay`: `saturating_add base
 delay`, clamped to `FAR - 1` when that saturates to `FAR`. -/
 def textTakenArm (base delay : U64) : U64 :=
-  let «at» := core.num.U64.saturating_add base delay
-  if «at» = seq.FAR then 18446744073709551614#u64 else «at»
+  armAt base delay
 
 /-- `Timers` record after setting the delayed-ACK timer to `at` and settling
 `wake`. -/
@@ -74,14 +74,6 @@ private theorem far_sub_one_eq : seq.FAR - 1#u64 = ok 18446744073709551614#u64 :
   rw [Library.sub_iff, seq.FAR_val]
   rfl
 
-private theorem seq_arm_eq (base delay : U64) :
-    seq.arm base delay = ok (textTakenArm base delay) := by
-  unfold seq.arm textTakenArm
-  simp only [lift, bind_ok]
-  by_cases h : core.num.U64.saturating_add base delay = seq.FAR
-  · simp only [h, ↓reduceIte, far_sub_one_eq]
-  · simp only [h, ↓reduceIte]
-
 private theorem set_ack_eq (self : conn.Conn B E) («at» : U64) :
     conn.Conn.set_ack iR iM eR eM self «at» =
       ok { self with
@@ -93,46 +85,12 @@ private theorem set_ack_eq (self : conn.Conn B E) («at» : U64) :
   unfold conn.Conn.set_ack
   rw [settle_eq, bind_ok]
 
-/-- Value of `textTakenArm` as a natural number. -/
-theorem textTakenArm_val (base delay : U64) :
-    (textTakenArm base delay).val = min (base.val + delay.val) (seq.FAR.val - 1) := by
-  unfold textTakenArm
-  dsimp only
-  have hsat : (core.num.U64.saturating_add base delay).val = min U64.max (base.val + delay.val) :=
-    Library.u64_saturating_add_val base delay
-  have hmax : U64.max = 18446744073709551615 := U64.max_eq
-  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-  have hm1 : (18446744073709551614#u64 : U64).val = 18446744073709551614 := rfl
-  by_cases h : core.num.U64.saturating_add base delay = seq.FAR
-  · simp only [h, ↓reduceIte, hm1]
-    have hval : (core.num.U64.saturating_add base delay).val = seq.FAR.val :=
-      congrArg UScalar.val h
-    omega
-  · simp only [h, ↓reduceIte]
-    have hne : (core.num.U64.saturating_add base delay).val ≠ seq.FAR.val :=
-      fun heq => h (UScalar.eq_of_val_eq heq)
-    omega
-
-/-- The deadline chosen by `textTakenArm` is always strictly below `seq.FAR`. -/
-theorem textTakenArm_lt_far (base delay : U64) :
-    (textTakenArm base delay).val < seq.FAR.val := by
-  rw [textTakenArm_val, seq.FAR_val]
-  omega
-
-/-- The deadline chosen by `textTakenArm` is never `seq.FAR`. -/
-theorem textTakenArm_ne_far (base delay : U64) :
-    textTakenArm base delay ≠ seq.FAR := by
-  intro h
-  have hlt := textTakenArm_lt_far base delay
-  rw [h] at hlt
-  exact Nat.lt_irrefl _ hlt
-
 /-- The effect lemma of `Conn::text_taken`, the only proof that unfolds
 `arrive.Conn.text_taken`, `arrive.Conn.text_taken_delayed`, or
 `conn.Conn.set_ack`. -/
 theorem text_taken_eq (self : conn.Conn B E) :
     arrive.Conn.text_taken iR iM eR eM self = ok (textTaken self) := by
-  unfold arrive.Conn.text_taken textTaken textTakenUnacked
+  unfold arrive.Conn.text_taken textTaken textTakenUnacked textTakenArm
   simp only [lift, bind_ok]
   set unacked := core.num.U8.saturating_add self.incarnation.recv.unacknowledged 1#u8
   by_cases himm : ((self.settings.ack_delay_ms = 0#u64) || (unacked >= 2#u8)) = true
@@ -148,7 +106,7 @@ theorem text_taken_eq (self : conn.Conn B E) :
       try rfl
     · simp only [hnow, ↓reduceIte]
       by_cases hack : self.incarnation.timers.ack = seq.FAR
-      · simp only [hack, ↓reduceIte, seq_arm_eq, bind_ok, set_ack_eq, textTakenTimers]
+      · simp only [hack, ↓reduceIte, arm_eq, bind_ok, set_ack_eq, textTakenTimers]
         try rfl
       · simp only [hack, ↓reduceIte]
         try rfl

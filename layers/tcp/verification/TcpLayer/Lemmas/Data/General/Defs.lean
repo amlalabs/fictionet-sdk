@@ -22,6 +22,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Frame.Host.Due
 
 /-! # Phase 2 general path: the route and observational host equality (`TcpLayerTopDataGeneralDefs`)
 
@@ -130,7 +131,8 @@ theorem tcpTopRel_of_obsEq_with_records
     funext nm inc
     unfold ActiveRowOwns
     rw [hS]
-  obtain ⟨hkept, hclk, hq, _, noWireClose, noRttCleared, openFirst⟩ := hrel
+  have hclk := hrel.clock_inv
+  have hq := hrel.host_queue
   have nextClock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu a l := by
     refine hclk.frame [.rows] ?_ ?_
     · clock_same
@@ -157,30 +159,19 @@ theorem tcpTopRel_of_obsEq_with_records
       (fun _ h => h) (fun _ _ _ h => h) (fun i r inc h => by rw [hA]; exact h)
       (fun nm inc h => by rw [hO] at h; exact h) (fun _ _ _ _ _ h => h)
   have nextNotBefore : NotBeforeInv deviceMtu mem laws a cs l :=
-      { rto_floor := by xfer hNB.rto_floor
-        persist_floor := by xfer hNB.persist_floor
-        persist_at_una := by xfer hNB.persist_at_una
-        time_wait_exact := by xfer hNB.time_wait_exact
-        time_wait_only := by xfer hNB.time_wait_only
-        user_timeout_valid := by xfer hNB.user_timeout_valid
-        idle_positive_and_eligible := by xfer hNB.idle_positive_and_eligible
-        idle_deadlines_exact := by xfer hNB.idle_deadlines_exact
-        rtt_min_floor := by xfer hNB.rtt_min_floor
-        timers_wake_eq := by xfer hNB.timers_wake_eq }
+    TcpLayerTopFrameHostDue.notBefore_after_slots (s := { a with rows := R }) (Nat.le_refl _) hNB
+      (fun i r inc ha => Or.inr (by rw [hA]; exact ha))
+      (fun i r hs => Or.inr (by rw [hS]; exact hs))
   have nextDue : DueInv deviceMtu mem laws a cs l :=
-      { owed_conn_replies := by xfer hDue.owed_conn_replies
-        active_open_syn_due := by xfer hDue.active_open_syn_due
-        ack_deadline_armed := by xfer hDue.ack_deadline_armed
-        unacked_rto_armed := by xfer hDue.unacked_rto_armed
-        unacked_retransmit_armed := by xfer hDue.unacked_retransmit_armed
-        zwp_armed := by xfer hDue.zwp_armed
-        fin_queued_progress := by xfer hDue.fin_queued_progress
-        fin_queued_ready := by xfer hDue.fin_queued_ready
-        unsent_progress := by xfer hDue.unsent_progress
-        pending_reset_tracked := by xfer hDue.pending_reset_tracked
-        pending_report_pullable := by xfer hDue.pending_report_pullable }
-  exact ⟨⟨hkept, nextClock, nextQueue, ⟨cs, hR, nextRows, nextNotBefore, nextDue⟩, noWireClose, noRttCleared,
-    openFirst⟩,
+    TcpLayerTopFrameHostDue.due_after_slots (s := { a with rows := R }) (Nat.le_refl _)
+      (fun _ h => h) hDue
+      (fun i r inc ha => Or.inr (by rw [hA]; exact ha))
+      (fun i r hs => Or.inr (by rw [hS]; exact hs))
+  exact ⟨
+    { hrel with
+      clock_inv := nextClock
+      host_queue := nextQueue
+      witness := ⟨cs, hR, nextRows, nextNotBefore, nextDue⟩ },
     nextRows, nextNotBefore, nextDue⟩
 
 /-- The host relation depends on row observations rather than the backing table. -/

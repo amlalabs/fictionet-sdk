@@ -20,6 +20,9 @@ open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
 
 namespace TcpEffect
 
@@ -157,9 +160,111 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     {out : conn.Conn B E} (h : output.Conn.sent iR iM eR eM self built now = ok out) :
     SentRun iR iM eR eM self built now out := by
   unfold output.Conn.sent at h
-  obtain ⟨dataEnd, hdata_end, h⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨r, a, cg, f0, repairsFin⟩, hrep, h⟩ := Library.bind_ok_inv h
-  obtain ⟨rfl, rfl, rfl, hrep_run, rfl⟩ := sent_repair_step_to_run eR eM hdata_end hrep
+  replace h := Library.bind_ok_inv h
+  obtain ⟨dataEnd, hdata_end, h⟩ := h
+  replace h := Library.bind_ok_inv h
+  obtain ⟨⟨r, a, cg, f0, repairsFin⟩, hrep, h⟩ := h
+  have ⟨hr0, ha0, hcg0, hrep_run, hfin0⟩ :
+      r = self.incarnation.resend ∧ a = self.incarnation.agreed ∧ cg = self.incarnation.congestion ∧
+        SentRepairRun eR eM self built.plan f0 ∧ repairsFin = sentRepairsFin self built.plan := by
+    have unchanged {mode : congestion.Recovery}
+        (recovery : self.incarnation.congestion.recovery = mode) :
+        { self.incarnation.congestion with recovery := mode } = self.incarnation.congestion := by
+      rw [← recovery]
+    clear h
+    by_cases before : built.plan.seq < self.incarnation.send.max
+    · by_cases text : built.plan.text > 0#u64
+      case' neg =>
+        by_cases fin : ((built.plan.flags &&& arrive.FIN) != 0#u8) = true
+        case neg =>
+          simp only [before, text, fin, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true] at hrep
+          (try simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+           obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+           exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+             .skip (by first | exact fun hh => text hh.2 | exact fun hh => before hh.1),
+             by simp [sentRepairsFin, sentRepairReady, *]⟩)
+        simp only [before, text, fin, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true] at hrep
+      all_goals
+        by_cases pending : (self.flight.retry_end != 0#u64) = true
+        · by_cases next : self.incarnation.send.next = self.incarnation.send.max
+          · by_cases window : self.incarnation.send.window > 0#u64
+            · cases resend : self.incarnation.resend <;>
+                cases recovery : self.incarnation.congestion.recovery <;>
+                simp only [before, text, pending, next, window, resend, recovery, unchanged recovery, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true] at hrep
+              all_goals
+                first
+                | (try simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+                   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+                   exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+                     .skip (by first | exact fun hh => text hh.2 | exact fun hh => before hh.1),
+                     by simp [sentRepairsFin, sentRepairReady, *]⟩)
+                | (simp only [Aeneas.Std.bind_assoc, bind_ok, uncurry_apply_pair] at hrep
+                   obtain ⟨i, hi, hrep⟩ := Library.bind_ok_inv hrep
+                   obtain ⟨f, hf, hrep⟩ := Library.bind_ok_inv hrep
+                   simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+                   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+                   exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+                     .retransmitted before text (by simp [sentRepairCond, sentRepairReady, *]) hdata_end hi hf,
+                     by simp [sentRepairsFin, sentRepairReady, *]⟩)
+                | (simp only [Aeneas.Std.bind_assoc, bind_ok, uncurry_apply_pair] at hrep
+                   obtain ⟨f, hf, hrep⟩ := Library.bind_ok_inv hrep
+                   simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+                   obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+                   exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+                     .repaired (by simp [sentRepairCond, sentRepairReady, *]) hdata_end hf,
+                     by simp [sentRepairsFin, sentRepairReady, *]⟩)
+            · simp only [before, text, pending, next, window, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true] at hrep
+              first
+              | (try simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+                 obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+                 exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+                   .skip (by first | exact fun hh => text hh.2 | exact fun hh => before hh.1),
+                   by simp [sentRepairsFin, sentRepairReady, *]⟩)
+              | (simp only [Aeneas.Std.bind_assoc, bind_ok, uncurry_apply_pair] at hrep
+                 obtain ⟨i, hi, hrep⟩ := Library.bind_ok_inv hrep
+                 obtain ⟨f, hf, hrep⟩ := Library.bind_ok_inv hrep
+                 simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+                 obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+                 exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+                   .retransmitted before text (by simp [sentRepairCond, sentRepairReady, *]) hdata_end hi hf,
+                   by simp [sentRepairsFin, sentRepairReady, *]⟩)
+          · simp only [before, text, pending, next, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true] at hrep
+            first
+            | (try simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+               obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+               exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+                 .skip (by first | exact fun hh => text hh.2 | exact fun hh => before hh.1),
+                 by simp [sentRepairsFin, sentRepairReady, *]⟩)
+            | (simp only [Aeneas.Std.bind_assoc, bind_ok, uncurry_apply_pair] at hrep
+               obtain ⟨i, hi, hrep⟩ := Library.bind_ok_inv hrep
+               obtain ⟨f, hf, hrep⟩ := Library.bind_ok_inv hrep
+               simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+               obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+               exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+                 .retransmitted before text (by simp [sentRepairCond, sentRepairReady, *]) hdata_end hi hf,
+                 by simp [sentRepairsFin, sentRepairReady, *]⟩)
+        · simp only [before, text, pending, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true] at hrep
+          first
+          | (try simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+             obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+             exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+               .skip (by first | exact fun hh => text hh.2 | exact fun hh => before hh.1),
+               by simp [sentRepairsFin, sentRepairReady, *]⟩)
+          | (simp only [Aeneas.Std.bind_assoc, bind_ok, uncurry_apply_pair] at hrep
+             obtain ⟨i, hi, hrep⟩ := Library.bind_ok_inv hrep
+             obtain ⟨f, hf, hrep⟩ := Library.bind_ok_inv hrep
+             simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+             obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+             exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+               .retransmitted before text (by simp [sentRepairCond, sentRepairReady, *]) hdata_end hi hf,
+               by simp [sentRepairsFin, sentRepairReady, *]⟩)
+    · simp only [before, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true] at hrep
+      (try simp only [Result.ok.injEq, Prod.mk.injEq] at hrep
+       obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := hrep
+       exact ⟨by first | rfl | exact resend.symm, rfl, rfl,
+         .skip (by first | exact fun hh => text hh.2 | exact fun hh => before hh.1),
+         by simp [sentRepairsFin, sentRepairReady, *]⟩)
+  subst hr0; subst ha0; subst hcg0; subst hfin0
   simp only [uncurry_apply_pair] at h
   obtain ⟨b1, hb1_eq, h⟩ := Library.bind_ok_inv h
   have hb1 : b1 = isNoResend self.incarnation.resend := by
@@ -215,7 +320,27 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     · simp only [bne_iff_ne.mpr hadv, ↓reduceIte] at hkarn; exact .karn hadv hkarn
   rw [next_seq_step_eq self4 built.plan endSeq, bind_ok] at h
   obtain ⟨⟨maxOut, f1⟩, hfrec, h⟩ := Library.bind_ok_inv h
-  obtain ⟨rfl, hfrec_run⟩ := sent_flight_record_to_run eR eM hfrec
+  obtain ⟨rfl, hfrec_run⟩ : maxOut = sentMaxSeq self4 endSeq ∧
+      SentFlightRecordRun eR eM self self4 built.plan dataEnd endSeq f1 := by
+    by_cases hgt : endSeq > self4.incarnation.send.max
+    · simp only [hgt, ↓reduceIte, flight_smallest_mss_eq, bind_ok, sentMaxSeq] at hfrec ⊢
+      by_cases hbig : built.plan.text > 16#u64
+      · simp only [hbig, ↓reduceIte] at hfrec
+        by_cases hfr : built.plan.seq ≥ self.incarnation.send.max
+        · simp only [hfr, ↓reduceIte] at hfrec
+          obtain ⟨f2, hf2, hok⟩ := Library.bind_ok_inv hfrec
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
+          exact ⟨rfl, .record_packet hgt hbig hfr hf2⟩
+        · simp only [hfr, ↓reduceIte] at hfrec
+          obtain ⟨f2, hf2, hok⟩ := Library.bind_ok_inv hfrec
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hok
+          exact ⟨rfl, .record_overlap hgt hbig hfr hf2⟩
+      · simp only [hbig, ↓reduceIte, bind_ok, Result.ok.injEq, Prod.mk.injEq] at hfrec
+        obtain ⟨rfl, rfl⟩ := hfrec
+        exact ⟨rfl, .small_text hgt hbig⟩
+    · simp only [hgt, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq, sentMaxSeq] at hfrec ⊢
+      obtain ⟨rfl, rfl⟩ := hfrec
+      exact ⟨rfl, .no_advance hgt⟩
   simp only [uncurry_apply_pair] at h
   obtain ⟨⟨self5, timerChanged1⟩, hack, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -449,7 +574,135 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
     have hde : built.plan.seq + built.plan.text = ok dataEnd := by
       match hend with | .plain _ hde | .syn_only _ _ hde _ _ | .with_fin _ _ hde _ _ _ _ _ => exact hde
     rw [hde, bind_ok]
-    refine (congrArg (fun r => Aeneas.Std.bind r _) (sent_repair_step_of_run eR eM hde hrep)).trans ?_
+    refine (congrArg (fun r => Aeneas.Std.bind r _)
+      (?_ : _ = ok (self.incarnation.resend, self.incarnation.agreed, self.incarnation.congestion,
+        f0, sentRepairsFin self built.plan))).trans ?_
+    · have unchanged {mode : congestion.Recovery}
+          (recovery : self.incarnation.congestion.recovery = mode) :
+          { self.incarnation.congestion with recovery := mode } = self.incarnation.congestion := by
+        rw [← recovery]
+      clear hres hidle hend hkarn hfrec hack hretrans hsf_cold hunsent hpersist harm hsettle hmore
+      by_cases before : built.plan.seq < self.incarnation.send.max
+      · by_cases text : built.plan.text > 0#u64
+        case' neg =>
+          by_cases fin : ((built.plan.flags &&& arrive.FIN) != 0#u8) = true
+          case neg =>
+            simp only [before, text, fin, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+            cases hrep with
+            | skip no_retx =>
+              first
+              | (simp only [before, text, and_self, not_true_eq_false] at no_retx; done)
+              | simp [sentRepairsFin, sentRepairReady, *]
+            | repaired cond added rep =>
+              obtain rfl := Library.ok_inj (hde.symm.trans added)
+              first
+              | (simp [sentRepairCond, sentRepairReady, *] at cond; done)
+              | simp [Aeneas.Std.bind_assoc, rep, sentRepairsFin, sentRepairReady, *]
+            | retransmitted b t nr added mn rt =>
+              obtain rfl := Library.ok_inj (hde.symm.trans added)
+              first
+              | (simp only [b, not_true_eq_false] at before; done)
+              | (simp only [t, not_true_eq_false] at text; done)
+              | (simp [sentRepairCond, sentRepairReady, *] at nr; done)
+              | simp [Aeneas.Std.bind_assoc, mn, rt, sentRepairsFin, sentRepairReady, *]
+          simp only [before, text, fin, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+        all_goals
+          by_cases pending : (self.flight.retry_end != 0#u64) = true
+          · by_cases next : self.incarnation.send.next = self.incarnation.send.max
+            · by_cases window : self.incarnation.send.window > 0#u64
+              · cases resend : self.incarnation.resend <;>
+                  cases recovery : self.incarnation.congestion.recovery <;>
+                  simp only [before, text, pending, next, window, resend, recovery, unchanged recovery, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+                all_goals
+                  cases hrep with
+                  | skip no_retx =>
+                    first
+                    | (simp only [before, text, and_self, not_true_eq_false] at no_retx; done)
+                    | simp [sentRepairsFin, sentRepairReady, *]
+                  | repaired cond added rep =>
+                    obtain rfl := Library.ok_inj (hde.symm.trans added)
+                    first
+                    | (simp [sentRepairCond, sentRepairReady, *] at cond; done)
+                    | simp [Aeneas.Std.bind_assoc, rep, sentRepairsFin, sentRepairReady, *]
+                  | retransmitted b t nr added mn rt =>
+                    obtain rfl := Library.ok_inj (hde.symm.trans added)
+                    first
+                    | (simp only [b, not_true_eq_false] at before; done)
+                    | (simp only [t, not_true_eq_false] at text; done)
+                    | (simp [sentRepairCond, sentRepairReady, *] at nr; done)
+                    | simp [Aeneas.Std.bind_assoc, mn, rt, sentRepairsFin, sentRepairReady, *]
+              · simp only [before, text, pending, next, window, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+                cases hrep with
+                | skip no_retx =>
+                  first
+                  | (simp only [before, text, and_self, not_true_eq_false] at no_retx; done)
+                  | simp [sentRepairsFin, sentRepairReady, *]
+                | repaired cond added rep =>
+                  obtain rfl := Library.ok_inj (hde.symm.trans added)
+                  first
+                  | (simp [sentRepairCond, sentRepairReady, *] at cond; done)
+                  | simp [Aeneas.Std.bind_assoc, rep, sentRepairsFin, sentRepairReady, *]
+                | retransmitted b t nr added mn rt =>
+                  obtain rfl := Library.ok_inj (hde.symm.trans added)
+                  first
+                  | (simp only [b, not_true_eq_false] at before; done)
+                  | (simp only [t, not_true_eq_false] at text; done)
+                  | (simp [sentRepairCond, sentRepairReady, *] at nr; done)
+                  | simp [Aeneas.Std.bind_assoc, mn, rt, sentRepairsFin, sentRepairReady, *]
+            · simp only [before, text, pending, next, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+              cases hrep with
+              | skip no_retx =>
+                first
+                | (simp only [before, text, and_self, not_true_eq_false] at no_retx; done)
+                | simp [sentRepairsFin, sentRepairReady, *]
+              | repaired cond added rep =>
+                obtain rfl := Library.ok_inj (hde.symm.trans added)
+                first
+                | (simp [sentRepairCond, sentRepairReady, *] at cond; done)
+                | simp [Aeneas.Std.bind_assoc, rep, sentRepairsFin, sentRepairReady, *]
+              | retransmitted b t nr added mn rt =>
+                obtain rfl := Library.ok_inj (hde.symm.trans added)
+                first
+                | (simp only [b, not_true_eq_false] at before; done)
+                | (simp only [t, not_true_eq_false] at text; done)
+                | (simp [sentRepairCond, sentRepairReady, *] at nr; done)
+                | simp [Aeneas.Std.bind_assoc, mn, rt, sentRepairsFin, sentRepairReady, *]
+          · simp only [before, text, pending, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+            cases hrep with
+            | skip no_retx =>
+              first
+              | (simp only [before, text, and_self, not_true_eq_false] at no_retx; done)
+              | simp [sentRepairsFin, sentRepairReady, *]
+            | repaired cond added rep =>
+              obtain rfl := Library.ok_inj (hde.symm.trans added)
+              first
+              | (simp [sentRepairCond, sentRepairReady, *] at cond; done)
+              | simp [Aeneas.Std.bind_assoc, rep, sentRepairsFin, sentRepairReady, *]
+            | retransmitted b t nr added mn rt =>
+              obtain rfl := Library.ok_inj (hde.symm.trans added)
+              first
+              | (simp only [b, not_true_eq_false] at before; done)
+              | (simp only [t, not_true_eq_false] at text; done)
+              | (simp [sentRepairCond, sentRepairReady, *] at nr; done)
+              | simp [Aeneas.Std.bind_assoc, mn, rt, sentRepairsFin, sentRepairReady, *]
+      · simp only [before, ↓reduceIte, flight_has_retry_eq, flight_retries_fin_eq, lift, bind_ok, uncurry_apply_pair, Bool.false_eq_true]
+        cases hrep with
+        | skip no_retx =>
+          first
+          | (simp only [before, text, and_self, not_true_eq_false] at no_retx; done)
+          | simp [sentRepairsFin, sentRepairReady, *]
+        | repaired cond added rep =>
+          obtain rfl := Library.ok_inj (hde.symm.trans added)
+          first
+          | (simp [sentRepairCond, sentRepairReady, *] at cond; done)
+          | simp [Aeneas.Std.bind_assoc, rep, sentRepairsFin, sentRepairReady, *]
+        | retransmitted b t nr added mn rt =>
+          obtain rfl := Library.ok_inj (hde.symm.trans added)
+          first
+          | (simp only [b, not_true_eq_false] at before; done)
+          | (simp only [t, not_true_eq_false] at text; done)
+          | (simp [sentRepairCond, sentRepairReady, *] at nr; done)
+          | simp [Aeneas.Std.bind_assoc, mn, rt, sentRepairsFin, sentRepairReady, *]
     rw [bind_ok, uncurry_apply_pair]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (isNoResend self.incarnation.resend))).trans ?_
     · cases self.incarnation.resend <;> rfl
@@ -482,7 +735,16 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       | .karn hadv hk => simp only [bne_iff_ne.mpr hadv, ↓reduceIte, hk]
       | .skip heq => simp only [heq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     rw [bind_ok, next_seq_step_eq self4 built.plan endSeq, bind_ok]
-    refine (congrArg (fun r => Aeneas.Std.bind r _) (sent_flight_record_of_run eR eM hfrec)).trans ?_
+    refine (congrArg (fun r => Aeneas.Std.bind r _)
+      (?_ : _ = ok (sentMaxSeq self4 endSeq, f1))).trans ?_
+    · cases hfrec with
+      | no_advance hle => simp only [hle, ↓reduceIte, sentMaxSeq]
+      | small_text hgt hsm =>
+        simp only [hgt, ↓reduceIte, flight_smallest_mss_eq, bind_ok, hsm, sentMaxSeq]
+      | record_packet hgt hbig hfr hf2 =>
+        simp only [hgt, ↓reduceIte, flight_smallest_mss_eq, bind_ok, hbig, hfr, hf2, sentMaxSeq]
+      | record_overlap hgt hbig hov hf2 =>
+        simp only [hgt, ↓reduceIte, flight_smallest_mss_eq, bind_ok, hbig, hov, hf2, sentMaxSeq]
     rw [bind_ok]; simp only [uncurry_apply_pair]
     refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self5, timerChanged1))).trans ?_
     · match hack with

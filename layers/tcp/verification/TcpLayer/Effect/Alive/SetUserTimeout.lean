@@ -53,47 +53,40 @@ inductive SetUserTimeoutRun (row : conn.Conn B E) (timeoutMs : U64) : conn.Conn 
       (arm : alive.Conn.arm_idle iR iM eR eM settled = ok row') :
       SetUserTimeoutRun row timeoutMs row'
 
-private def setUserTimeoutBody (row : conn.Conn B E) (timeoutMs : U64) : Result (conn.Conn B E) := do
-  let started ← alive.Conn.start_keeping iR iM eR eM row
-  let clamped ← alive.clamp_idle_ms timeoutMs
-  let settled ← alive.Conn.settle_idle iR iM eR eM
-    (setUserTimeoutBeforeSettle started clamped)
-  alive.Conn.arm_idle iR iM eR eM settled
-
-private theorem set_user_timeout_body (row : conn.Conn B E) (timeoutMs : U64) :
-    alive.Conn.set_user_timeout iR iM eR eM row timeoutMs =
-      setUserTimeoutBody iR iM eR eM row timeoutMs := by
-  unfold alive.Conn.set_user_timeout setUserTimeoutBody
-  congr 1
-  funext started
-  by_cases h1 : started.settings.user_timeout_ms = seq.FAR <;>
-    by_cases h2 : started.incarnation.send.max > started.incarnation.send.una
-  all_goals
-    simp only [h1, h2, bind_ok, uncurry_apply_pair, ↓reduceIte]
-    congr 1
-    funext clamped
-    cases hst : started.incarnation.state <;>
-      simp only [setUserTimeoutBeforeSettle, h1, h2, hst, Bool.false_eq_true,
-        ↓reduceIte, bind_ok, uncurry_apply_pair]
-
 theorem set_user_timeout_to_run {row row' : conn.Conn B E} {timeoutMs : U64}
     (h : alive.Conn.set_user_timeout iR iM eR eM row timeoutMs = ok row') :
     SetUserTimeoutRun iR iM eR eM row timeoutMs row' := by
-  rw [set_user_timeout_body] at h
-  unfold setUserTimeoutBody at h
+  unfold alive.Conn.set_user_timeout at h
   obtain ⟨started, startKeeping, h⟩ := bind_ok_inv h
-  obtain ⟨clamped, clamp, h⟩ := bind_ok_inv h
-  obtain ⟨settled, settle, arm⟩ := bind_ok_inv h
-  exact .done startKeeping clamp settle arm
+  by_cases h1 : started.settings.user_timeout_ms = seq.FAR <;>
+    by_cases h2 : started.incarnation.send.max > started.incarnation.send.una
+  all_goals
+    simp only [h1, h2, bind_ok, uncurry_apply_pair, ↓reduceIte] at h
+    obtain ⟨clamped, clamp, h⟩ := bind_ok_inv h
+    cases hst : started.incarnation.state <;>
+      simp only [hst, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h <;>
+      obtain ⟨settled, settle, arm⟩ := bind_ok_inv h <;>
+      exact .done startKeeping clamp
+        (by simpa only [setUserTimeoutBeforeSettle, h1, h2, hst, Bool.false_eq_true,
+          ↓reduceIte] using settle) arm
 
 theorem set_user_timeout_of_run {row row' : conn.Conn B E} {timeoutMs : U64}
     (run : SetUserTimeoutRun iR iM eR eM row timeoutMs row') :
     alive.Conn.set_user_timeout iR iM eR eM row timeoutMs = ok row' := by
-  rw [set_user_timeout_body]
-  unfold setUserTimeoutBody
+  unfold alive.Conn.set_user_timeout
   match run with
-  | .done (startKeeping := startKeeping) (clamp := clamp) (settle := settle) (arm := arm) =>
-    simp only [startKeeping, clamp, settle, arm, bind_ok]
+  | .done (started := started) (startKeeping := startKeeping) (clamp := clamp)
+      (settle := settle) (arm := arm) =>
+    rw [startKeeping, bind_ok]
+    simp only [clamp, bind_ok]
+    by_cases h1 : started.settings.user_timeout_ms = seq.FAR <;>
+      by_cases h2 : started.incarnation.send.max > started.incarnation.send.una
+    all_goals
+      simp only [h1, h2, bind_ok, uncurry_apply_pair, ↓reduceIte]
+      cases hst : started.incarnation.state <;>
+        simp only [setUserTimeoutBeforeSettle, h1, h2, hst, Bool.false_eq_true,
+          ↓reduceIte, bind_ok, uncurry_apply_pair] at settle ⊢ <;>
+        simp only [settle, bind_ok, arm]
 
 /-- The effect lemma of `Conn::set_user_timeout`. -/
 theorem set_user_timeout_effect (row : conn.Conn B E) (timeoutMs : U64) (row' : conn.Conn B E) :

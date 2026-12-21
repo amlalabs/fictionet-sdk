@@ -1,5 +1,7 @@
 import FictionetLayerTcp.Groups.seq_le32
 import TcpLayer.Effect.Flight.HasRetry
+import TcpLayer.Effect.Seq.Le32
+import TcpLayer.Effect.Seq.Wire
 
 /-! # `Conn::update_window_scaled`, the one place proofs read it
 
@@ -27,16 +29,13 @@ variable {B E : Type}
 def wire32 (x : U64) : U32 :=
   UScalar.cast .U32 (x &&& 4294967295#u64)
 
-/-- 32-bit serial sequence comparison `s ≤ t` (`t - s < 2 ^ 31` mod `2 ^ 32`). -/
-def le32Bool (s t : U32) : Bool :=
-  core.num.U32.wrapping_sub t s < 2147483648#u32
-
 /-- Whether `(position, ack)` is at least as new as `(wl1, wl2)` in 32-bit
 wire sequence space. -/
 def updateWindowNewer (self : conn.Conn B E) (position ack : U64) : Bool :=
   let d := core.num.U32.wrapping_sub (wire32 position) (wire32 self.incarnation.send.wl1)
-  if d = 0#u32 then le32Bool (wire32 self.incarnation.send.wl2) (wire32 ack)
-  else le32Bool 0#u32 d
+  if d = 0#u32 then
+    decide (core.num.U32.wrapping_sub (wire32 ack) (wire32 self.incarnation.send.wl2) < 2147483648#u32)
+  else decide (core.num.U32.wrapping_sub d 0#u32 < 2147483648#u32)
 
 /-- The connection after `Conn::update_window_scaled`: updates `send.window`,
 `send.wl1`, and `send.wl2` when `updateWindowNewer` holds. It also schedules a
@@ -54,14 +53,6 @@ def updateWindowScaled (self : conn.Conn B E) (position ack window : U64) : conn
       else self.owes }
   else self
 
-private theorem seq_wire_eq (x : U64) : seq.wire x = ok (wire32 x) := by
-  unfold seq.wire wire32
-  simp only [lift, bind_ok]
-
-private theorem seq_le32_eq (s t : U32) : seq.le32 s t = ok (le32Bool s t) := by
-  unfold seq.le32 le32Bool
-  simp only [lift, bind_ok]
-
 private theorem u32_wrapping_sub_val (t s : U32) :
     (core.num.U32.wrapping_sub t s).val = (t.val + 4294967296 - s.val) % 4294967296 := by
   have h32 : UScalar.size UScalarTy.U32 = 4294967296 := by
@@ -78,12 +69,6 @@ theorem wire32_val (x : U64) : (wire32 x).val = x.val % 4294967296 := by
   simp only [UScalarTy.numBits, UScalar.val_and]
   have h42 : (4294967295#u64).val = 2 ^ 32 - 1 := by decide
   rw [h42, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_mod]
-
-/-- `le32Bool s t` holds iff `(t.val + 4294967296 - s.val) % 4294967296 < 2147483648`. -/
-theorem le32Bool_iff (s t : U32) :
-    le32Bool s t = true ↔ (t.val + 4294967296 - s.val) % 4294967296 < 2147483648 := by
-  have hbound : (2147483648#u32).val = 2147483648 := rfl
-  simp only [le32Bool, decide_eq_true_eq, UScalar.lt_equiv, u32_wrapping_sub_val, hbound]
 
 /-- `updateWindowNewer self position ack` holds iff either `position` and
 `wl1` match in 32-bit wire space and `ack` is at least `wl2`, or the 32-bit
@@ -109,7 +94,8 @@ theorem updateWindowNewer_iff (self : conn.Conn B E) (position ack : U64) :
     have hp : position.val % 4294967296 = self.incarnation.send.wl1.val % 4294967296 := by
       rw [hd_val] at hdv
       omega
-    simp only [hd0, ↓reduceIte, le32Bool_iff, wire32_val]
+    simp only [hd0, ↓reduceIte, decide_eq_true_eq, UScalar.lt_equiv, u32_wrapping_sub_val,
+      wire32_val, show (2147483648#u32).val = 2147483648 from rfl]
     constructor
     · intro h
       exact Or.inl ⟨hp, h⟩
@@ -123,7 +109,8 @@ theorem updateWindowNewer_iff (self : conn.Conn B E) (position ack : U64) :
       apply hdv
       rw [hd_val, heq]
       omega
-    simp only [hd0, ↓reduceIte, le32Bool_iff]
+    simp only [hd0, ↓reduceIte, decide_eq_true_eq, UScalar.lt_equiv, u32_wrapping_sub_val,
+      show (2147483648#u32).val = 2147483648 from rfl]
     have hd_bound : d.val < 4294967296 := d.hBounds
     have h0 : (0#u32).val = 0 := rfl
     have hmod : (d.val + 4294967296 - (0#u32).val) % 4294967296 = d.val := by
@@ -143,17 +130,20 @@ theorem update_window_scaled_eq (self : conn.Conn B E) (position ack window : U6
     arrive.Conn.update_window_scaled iR iM eR eM self position ack window =
       ok (updateWindowScaled self position ack window) := by
   unfold arrive.Conn.update_window_scaled updateWindowScaled updateWindowNewer
-  simp only [seq_wire_eq, seq_le32_eq, flight_has_retry_eq, lift, bind_ok]
+  have wire : ∀ x, seq.wire x = ok (wire32 x) := wire_eq
+  simp only [wire, le32_eq, flight_has_retry_eq, lift, bind_ok]
   by_cases hd : core.num.U32.wrapping_sub (wire32 position) (wire32 self.incarnation.send.wl1) = 0#u32
   · simp only [hd, ↓reduceIte, bind_ok]
-    cases le32Bool (wire32 self.incarnation.send.wl2) (wire32 ack) <;>
+    cases decide (core.num.U32.wrapping_sub (wire32 ack) (wire32 self.incarnation.send.wl2) <
+        2147483648#u32) <;>
       simp only [Bool.false_eq_true, ↓reduceIte]
     by_cases larger : window > self.incarnation.send.window <;>
       cases retry : (self.flight.retry_end != 0#u64) <;> simp_all
     simp [Nat.not_lt_of_ge larger]
   · simp only [hd, ↓reduceIte, bind_ok]
-    cases le32Bool 0#u32
-        (core.num.U32.wrapping_sub (wire32 position) (wire32 self.incarnation.send.wl1)) <;>
+    cases decide (core.num.U32.wrapping_sub
+        (core.num.U32.wrapping_sub (wire32 position) (wire32 self.incarnation.send.wl1)) 0#u32 <
+        2147483648#u32) <;>
       simp only [Bool.false_eq_true, ↓reduceIte]
     by_cases larger : window > self.incarnation.send.window <;>
       cases retry : (self.flight.retry_end != 0#u64) <;> simp_all

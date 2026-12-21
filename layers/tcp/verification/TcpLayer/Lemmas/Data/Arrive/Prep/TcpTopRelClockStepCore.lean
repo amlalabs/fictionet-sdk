@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.Host.Due
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -233,68 +234,15 @@ theorem tcpTopRel_clock_step_core_with
           obtain ⟨ha, hf⟩ := h3 hrec_l
           exact ⟨ackDeadlinesOkCalls_append_right ha, finishedAckOkCalls_append_right hf⟩)
   have hNB' : NotBeforeInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) :=
-    { rto_floor := fun i row inc hact => hNB.rto_floor i row inc ((hact_iff _ _ _).mp hact)
-      persist_floor := fun i row inc hact => hNB.persist_floor i row inc ((hact_iff _ _ _).mp hact)
-      persist_at_una := fun i row inc hact =>
-        (hNB.persist_at_una i row inc ((hact_iff _ _ _).mp hact)).clock_mono (by
-          rw [hsClk_val, hclk.clock_eq]; exact latest_le_clock l now)
-      time_wait_exact := fun i row inc hact => hNB.time_wait_exact i row inc ((hact_iff _ _ _).mp hact)
-      time_wait_only := fun i row hs => hNB.time_wait_only i row ((hslot_iff i row).mp hs)
-      user_timeout_valid := fun i row hs => hNB.user_timeout_valid i row ((hslot_iff i row).mp hs)
-      idle_positive_and_eligible := fun i row hs => hNB.idle_positive_and_eligible i row ((hslot_iff i row).mp hs)
-      idle_deadlines_exact := fun i row hs => hNB.idle_deadlines_exact i row ((hslot_iff i row).mp hs)
-      rtt_min_floor := fun i row hs => hNB.rtt_min_floor i row ((hslot_iff i row).mp hs)
-      timers_wake_eq := fun i row hs => hNB.timers_wake_eq i row ((hslot_iff i row).mp hs) }
+    TcpLayerTopFrameHostDue.notBefore_after_slots
+      (by rw [hsClk_val, hclk.clock_eq]; exact latest_le_clock l now) hNB
+      (fun i row inc hact => Or.inr ((hact_iff _ _ _).mp hact))
+      (fun i row hs => Or.inr ((hslot_iff i row).mp hs))
   have hDue' : DueInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) :=
-    { owed_conn_replies := fun i row inc hact hne =>
-        owedHeld_mono (hDue.owed_conn_replies i row inc ((hact_iff _ _ _).mp hact) hne)
-          (by rw [hsClk_val]; omega)
-      active_open_syn_due := fun i row inc hact hss hnx =>
-        (hDue.active_open_syn_due i row inc ((hact_iff _ _ _).mp hact) hss hnx).imp id (fun h2 => ⟨h2.1, h2.2.imp id (fun h3 => by rw [hsClk_val]; omega)⟩)
-      ack_deadline_armed := fun i row inc idx rx hact hi hna hun => by
-        obtain ⟨h1, h2, h3, h4⟩ := hDue.ack_deadline_armed i row inc idx rx ((hact_iff _ _ _).mp hact) hi hna hun
-        refine ⟨h1, h2, h3, ?_⟩
-        rcases h4 with ha | ⟨hb1, hb2, hdef⟩ | hc
-        · exact Or.inl ha
-        · exact Or.inr (Or.inl ⟨hb1, hb2, hdef.imp ackDeferredBelow_append_right (fun hle => by rw [hsClk_val]; omega)⟩)
-        · exact Or.inr (Or.inr hc)
-      unacked_rto_armed := fun i row inc t0 hact heo => by
-        obtain ⟨h1, h2⟩ := hDue.unacked_rto_armed i row inc t0 ((hact_iff _ _ _).mp hact) heo
-        refine ⟨h1, ?_⟩
-        rcases h2 with h2 | h2 | h2
-        · exact Or.inl h2
-        · exact Or.inr (Or.inl h2)
-        · exact Or.inr (Or.inr (h2.clock_mono (by rw [hsClk_val]; omega)))
-      unacked_retransmit_armed := fun i row inc hact hlt =>
-        (hDue.unacked_retransmit_armed i row inc ((hact_iff _ _ _).mp hact) hlt).imp id
-          (fun h => h.imp (fun h2 => h2.clock_mono (by rw [hsClk_val]; omega)) id)
-      zwp_armed := fun i row inc b hact hpw hpos => by
-        obtain ⟨h1, h2⟩ := hDue.zwp_armed i row inc b ((hact_iff _ _ _).mp hact) hpw hpos
-        refine ⟨fun heq => ?_, fun hlt => ?_⟩
-        · rcases h1 heq with h | h | hrt_zwp | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (Or.inl hrt_zwp))
-          · exact Or.inr (Or.inr (Or.inr (h.clock_mono (by rw [hsClk_val]; omega))))
-        · rcases h2 hlt with h | h | h
-          · exact Or.inl h
-          · exact Or.inr (Or.inl h)
-          · exact Or.inr (Or.inr (h.clock_mono (by rw [hsClk_val]; omega)))
-      fin_queued_progress := fun i row inc hact hfq => by
-        rcases hDue.fin_queued_progress i row inc ((hact_iff _ _ _).mp hact) hfq with h | h | h | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (Or.inl h))
-        · exact Or.inr (Or.inr (Or.inr (by rw [hsClk_val]; omega)))
-      fin_queued_ready := fun i row inc hact => hDue.fin_queued_ready i row inc ((hact_iff _ _ _).mp hact)
-      unsent_progress := fun i row inc hact hft hne hpos heq => by
-        rcases hDue.unsent_progress i row inc ((hact_iff _ _ _).mp hact) hft hne hpos heq with h | h | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inl h)
-        · exact Or.inr (Or.inr (by rw [hsClk_val]; omega))
-      pending_reset_tracked := fun i row hs => hDue.pending_reset_tracked i row ((hslot_iff i row).mp hs)
-      pending_report_pullable := fun i row inc hact hnp => by
-        rw [hsClk_rep]; exact hDue.pending_report_pullable i row inc ((hact_iff _ _ _).mp hact) hnp }
+    TcpLayerTopFrameHostDue.due_after_slots (by rw [hsClk_val]; omega)
+      (fun _ h => List.mem_append_left _ h) hDue
+      (fun i row inc hact => Or.inr ((hact_iff _ _ _).mp hact))
+      (fun i row hs => Or.inr ((hslot_iff i row).mp hs))
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.clockTick t])) cs (tcpCookieTags cookieKey) := by
     rw [hto]

@@ -259,114 +259,22 @@ theorem SackRecoveryRun.det {self out1 out2 : conn.Conn B E}
       cases Library.ok_inj (hr1.symm.trans hr2)
       rfl
 
-private def isResendFirst : conn.Resend → Bool
-  | .First => true
-  | _ => false
-
-private theorem isResendFirst_iff (r : conn.Resend) :
-    isResendFirst r = true ↔ r = conn.Resend.First := by
-  cases r <;> simp [isResendFirst]
-
-private theorem isResendFirst_false_of_ne {r : conn.Resend} (h : r ≠ conn.Resend.First) :
-    isResendFirst r = false := by
-  cases r with
-  | No | Lost => rfl
-  | First => exact absurd rfl h
-
-private def sackRecoveryBody (self : conn.Conn B E) : Result (conn.Conn B E) := do
-  let edge ← assemble.Runs.lost_edge eR eM self.sacked self.incarnation.congestion.mss
-  let pipe ← assemble.Runs.pipe eR eM self.sacked self.incarnation.send.una
-    self.incarnation.send.max edge self.incarnation.send_cold.rxt
-  let flight ← congestion.flight self.incarnation.send.una self.incarnation.send.max
-  let c ← congestion.sack_window self.incarnation.congestion flight pipe
-  if isResendFirst self.incarnation.resend then
-    ok
-      { self with
-        incarnation :=
-          { self.incarnation with
-            resend := conn.Resend.First,
-            congestion := c,
-            send_cold := { self.incarnation.send_cold with sack_resent := 0#u64 } } }
-  else
-    if self.incarnation.send_cold.ep_seg_sent >=
-        self.incarnation.send_cold.ep_seg_budget then
-      ok
-        { self with
-          incarnation :=
-            { self.incarnation with
-              resend := conn.Resend.No,
-              congestion := c,
-              send_cold := { self.incarnation.send_cold with sack_resent := 0#u64 } } }
-    else
-      let needed ← pipe + self.incarnation.congestion.mss
-      if self.incarnation.congestion.ssthresh < needed then
-        ok
-          { self with
-            incarnation :=
-              { self.incarnation with
-                resend := conn.Resend.No,
-                congestion := c,
-                send_cold := { self.incarnation.send_cold with sack_resent := 0#u64 } } }
-      else
-        let search_from ← seq.max64 self.incarnation.send.una self.incarnation.send_cold.rxt
-        let (hole_start, hole_end) ← assemble.Runs.first_hole eR eM self.sacked search_from edge
-        if hole_start >= hole_end then
-          ok
-            { self with
-              incarnation :=
-                { self.incarnation with
-                  resend := conn.Resend.No,
-                  congestion := c,
-                  send_cold := { self.incarnation.send_cold with sack_resent := 0#u64 } } }
-        else
-          let room ← self.incarnation.congestion.ssthresh - pipe
-          ok
-            { self with
-              incarnation :=
-                { self.incarnation with
-                  resend := conn.Resend.Lost,
-                  congestion := c,
-                  send_cold :=
-                    { self.incarnation.send_cold with
-                      room := room,
-                      sack_resent := 0#u64 } } }
-
-private theorem sack_recovery_body (self : conn.Conn B E) :
-    arrive.Conn.sack_recovery iR iM eR eM self = sackRecoveryBody eR eM self := by
-  unfold arrive.Conn.sack_recovery sackRecoveryBody
-  simp only
-  refine congrArg (fun k => Std.bind (assemble.Runs.lost_edge eR eM self.sacked
-    self.incarnation.congestion.mss) k) (funext fun edge => ?_)
-  refine congrArg (fun k => Std.bind (assemble.Runs.pipe eR eM self.sacked
-    self.incarnation.send.una self.incarnation.send.max edge
-    self.incarnation.send_cold.rxt) k) (funext fun pipe => ?_)
-  refine congrArg (fun k => Std.bind (congestion.flight self.incarnation.send.una
-    self.incarnation.send.max) k) (funext fun flight => ?_)
-  refine congrArg (fun k => Std.bind (congestion.sack_window self.incarnation.congestion
-    flight pipe) k) (funext fun c => ?_)
-  refine (congrArg (fun m => Std.bind m _)
-    (?_ : _ = ok (self.incarnation.resend, isResendFirst self.incarnation.resend))).trans ?_
-  · cases self.incarnation.resend <;> rfl
-  simp only [bind_ok, uncurry_apply_pair]
-  cases self.incarnation.resend <;>
-    simp only [isResendFirst, Bool.false_eq_true, ↓reduceIte]
-
 theorem sack_recovery_to_run {self out : conn.Conn B E}
     (h : arrive.Conn.sack_recovery iR iM eR eM self = ok out) :
     SackRecoveryRun eR eM self out := by
-  rw [sack_recovery_body] at h
-  unfold sackRecoveryBody at h
+  unfold arrive.Conn.sack_recovery at h
   obtain ⟨edge, hedge, h⟩ := Library.bind_ok_inv h
   obtain ⟨pipe, hpipe, h⟩ := Library.bind_ok_inv h
   obtain ⟨flight, hflight, h⟩ := Library.bind_ok_inv h
   obtain ⟨c, hc, h⟩ := Library.bind_ok_inv h
-  cases hfirst : isResendFirst self.incarnation.resend
-  · simp only [hfirst, Bool.false_eq_true, ↓reduceIte] at h
+  cases hres : self.incarnation.resend <;>
+    simp only [hres, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at h
+  case First =>
+    cases Library.ok_inj h
+    exact .keep_first hedge hpipe hflight hc hres
+  all_goals
     have hnot : self.incarnation.resend ≠ conn.Resend.First := by
-      intro heq
-      have ht : isResendFirst self.incarnation.resend = true := (isResendFirst_iff _).mpr heq
-      rw [hfirst] at ht
-      cases ht
+      rw [hres]; intro heq; cases heq
     by_cases hbudget : self.incarnation.send_cold.ep_seg_sent >=
         self.incarnation.send_cold.ep_seg_budget
     · simp only [hbudget, ↓reduceIte] at h
@@ -396,48 +304,46 @@ theorem sack_recovery_to_run {self out : conn.Conn B E}
           cases Library.ok_inj h
           exact .resend_lost hedge hpipe hflight hc hnot hunder hneeded hwithin hfrom hhole
             hhas hroom
-  · simp only [hfirst, ↓reduceIte] at h
-    have heq : self.incarnation.resend = conn.Resend.First := (isResendFirst_iff _).mp hfirst
-    cases Library.ok_inj h
-    exact .keep_first hedge hpipe hflight hc heq
 
 theorem sack_recovery_of_run {self out : conn.Conn B E}
     (run : SackRecoveryRun eR eM self out) :
     arrive.Conn.sack_recovery iR iM eR eM self = ok out := by
-  rw [sack_recovery_body]
-  unfold sackRecoveryBody
+  unfold arrive.Conn.sack_recovery
   match run with
   | .keep_first (edge_ok := edge_ok) (pipe_ok := pipe_ok) (flight_ok := flight_ok)
       (window_ok := window_ok) (is_first := is_first) =>
-    have hf : isResendFirst self.incarnation.resend = true := (isResendFirst_iff _).mpr is_first
-    simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, hf, ↓reduceIte]
+    simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, is_first, uncurry_apply_pair,
+      ↓reduceIte]
   | .budget_exhausted (edge_ok := edge_ok) (pipe_ok := pipe_ok) (flight_ok := flight_ok)
       (window_ok := window_ok) (not_first := not_first) (budget_spent := budget_spent) =>
-    have hf : isResendFirst self.incarnation.resend = false := isResendFirst_false_of_ne not_first
     have hge : self.incarnation.send_cold.ep_seg_sent >=
         self.incarnation.send_cold.ep_seg_budget := budget_spent
-    simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, hf, Bool.false_eq_true,
+    rcases hres : self.incarnation.resend with _ | _ | _ <;> try exact absurd hres not_first
+    all_goals simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, uncurry_apply_pair,
+      Bool.false_eq_true,
       ↓reduceIte, hge]
   | .window_full (edge_ok := edge_ok) (pipe_ok := pipe_ok) (flight_ok := flight_ok)
       (window_ok := window_ok) (not_first := not_first) (under_budget := under_budget)
       (needed_ok := needed_ok) (over_ssthresh := over_ssthresh) =>
-    have hf : isResendFirst self.incarnation.resend = false := isResendFirst_false_of_ne not_first
     have hnot_budget : ¬ self.incarnation.send_cold.ep_seg_sent >=
         self.incarnation.send_cold.ep_seg_budget := Nat.not_le_of_gt under_budget
-    simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, hf, Bool.false_eq_true,
+    rcases hres : self.incarnation.resend with _ | _ | _ <;> try exact absurd hres not_first
+    all_goals simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, uncurry_apply_pair,
+      Bool.false_eq_true,
       ↓reduceIte, hnot_budget, needed_ok, over_ssthresh]
   | .no_hole (needed := needed) (hole_start := hole_start) (hole_end := hole_end)
       (edge_ok := edge_ok) (pipe_ok := pipe_ok) (flight_ok := flight_ok) (window_ok := window_ok)
       (not_first := not_first) (under_budget := under_budget) (needed_ok := needed_ok)
       (within_ssthresh := within_ssthresh) (from_ok := from_ok) (hole_ok := hole_ok)
       (empty_hole := empty_hole) =>
-    have hf : isResendFirst self.incarnation.resend = false := isResendFirst_false_of_ne not_first
     have hnot_budget : ¬ self.incarnation.send_cold.ep_seg_sent >=
         self.incarnation.send_cold.ep_seg_budget := Nat.not_le_of_gt under_budget
     have hnot_over : ¬ self.incarnation.congestion.ssthresh < needed :=
       Nat.not_lt_of_le within_ssthresh
     have hge_hole : hole_start >= hole_end := empty_hole
-    simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, hf, Bool.false_eq_true,
+    rcases hres : self.incarnation.resend with _ | _ | _ <;> try exact absurd hres not_first
+    all_goals simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, uncurry_apply_pair,
+      Bool.false_eq_true,
       ↓reduceIte, hnot_budget, needed_ok, hnot_over, from_ok, hole_ok, uncurry_apply_pair,
       hge_hole]
   | .resend_lost (needed := needed) (hole_start := hole_start) (hole_end := hole_end)
@@ -445,13 +351,14 @@ theorem sack_recovery_of_run {self out : conn.Conn B E}
       (not_first := not_first) (under_budget := under_budget) (needed_ok := needed_ok)
       (within_ssthresh := within_ssthresh) (from_ok := from_ok) (hole_ok := hole_ok)
       (has_hole := has_hole) (room_ok := room_ok) =>
-    have hf : isResendFirst self.incarnation.resend = false := isResendFirst_false_of_ne not_first
     have hnot_budget : ¬ self.incarnation.send_cold.ep_seg_sent >=
         self.incarnation.send_cold.ep_seg_budget := Nat.not_le_of_gt under_budget
     have hnot_over : ¬ self.incarnation.congestion.ssthresh < needed :=
       Nat.not_lt_of_le within_ssthresh
     have hnot_hole : ¬ hole_start >= hole_end := Nat.not_le_of_gt has_hole
-    simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, hf, Bool.false_eq_true,
+    rcases hres : self.incarnation.resend with _ | _ | _ <;> try exact absurd hres not_first
+    all_goals simp only [edge_ok, bind_ok, pipe_ok, flight_ok, window_ok, uncurry_apply_pair,
+      Bool.false_eq_true,
       ↓reduceIte, hnot_budget, needed_ok, hnot_over, from_ok, hole_ok, uncurry_apply_pair,
       hnot_hole, room_ok]
 

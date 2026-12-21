@@ -189,57 +189,6 @@ theorem NetMatches.symm {left right : fictionet_proto_tcp.segment.Network}
   cases left <;> cases right <;> simp only [NetMatches] at matched ⊢ <;>
     exact ⟨matched.2.symm, matched.1.symm⟩
 
-private def matchFourTuple (ends : conn.Ends) (net : fictionet_proto_tcp.segment.Network)
-    (sp dp : U16) : Result Match :=
-  if (ends.local_port != dp) || (ends.remote_port != sp) then ok Match.No
-  else
-    match ends.network with
-    | .V4 l r =>
-      match net with
-      | .V4 peer us => if (l = us) && (r = peer) then ok Match.Connection else ok Match.No
-      | .V6 _ _ => ok Match.No
-    | .V6 l r =>
-      match net with
-      | .V4 _ _ => ok Match.No
-      | .V6 peer us => if (l = us) && (r = peer) then ok Match.Connection else ok Match.No
-
-private theorem matchFourTuple_conn {ends : conn.Ends}
-    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
-    (h : matchFourTuple ends net sp dp = ok Match.Connection) :
-    ends.local_port = dp ∧ ends.remote_port = sp ∧ NetMatches ends.network net := by
-  unfold matchFourTuple at h
-  by_cases hp : ((ends.local_port != dp) || (ends.remote_port != sp)) = true
-  · simp only [hp, ↓reduceIte] at h; cases ok_inj h
-  · simp only [hp, Bool.false_eq_true, ↓reduceIte] at h
-    simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hp
-    refine ⟨hp.1, hp.2, ?_⟩
-    cases hrn : ends.network <;> cases hnt : net <;>
-      simp only [hrn, hnt, NetMatches] at h ⊢
-    · rename_i l r peer us
-      by_cases heq : (decide (l = us) && decide (r = peer)) = true
-      · simp only [Bool.and_eq_true, decide_eq_true_eq] at heq; exact heq
-      · simp only [heq, Bool.false_eq_true, ↓reduceIte] at h; cases ok_inj h
-    · cases ok_inj h
-    · cases ok_inj h
-    · rename_i l r peer us
-      by_cases heq : (decide (l = us) && decide (r = peer)) = true
-      · simp only [Bool.and_eq_true, decide_eq_true_eq] at heq; exact heq
-      · simp only [heq, Bool.false_eq_true, ↓reduceIte] at h; cases ok_inj h
-
-private theorem matchFourTuple_ne_listener {ends : conn.Ends}
-    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} :
-    matchFourTuple ends net sp dp ≠ ok Match.Listener := by
-  intro h
-  unfold matchFourTuple at h
-  by_cases hp : ((ends.local_port != dp) || (ends.remote_port != sp)) = true
-  · simp only [hp, ↓reduceIte] at h; cases ok_inj h
-  · simp only [hp, Bool.false_eq_true, ↓reduceIte] at h
-    cases hrn : ends.network <;> cases hnt : net <;> simp only [hrn, hnt] at h
-    · split at h <;> cases ok_inj h
-    · cases ok_inj h
-    · cases ok_inj h
-    · split at h <;> cases ok_inj h
-
 private theorem matches_peer_conn_ends {B E : Type} {row : conn.Conn B E}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
     (hm : matches_peer row net sp dp = ok Match.Connection) :
@@ -251,9 +200,26 @@ private theorem matches_peer_conn_ends {B E : Type} {row : conn.Conn B E}
   · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, ↓reduceIte] at hm
     obtain ⟨b1, -, hm⟩ := bind_ok_inv hm
     split at hm <;> cases ok_inj hm
-  · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm
-    exact matchFourTuple_conn hm
-  all_goals exact matchFourTuple_conn hm
+  on_goal 1 =>
+    simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm
+  all_goals
+    by_cases hp : ((row.ends.local_port != dp) || (row.ends.remote_port != sp)) = true
+    · simp only [hp, ↓reduceIte] at hm; cases ok_inj hm
+    · simp only [hp, Bool.false_eq_true, ↓reduceIte] at hm
+      simp only [Bool.or_eq_true, bne_iff_ne, not_or, not_not] at hp
+      refine ⟨hp.1, hp.2, ?_⟩
+      cases hrn : row.ends.network <;> cases hnt : net <;>
+        simp only [hrn, hnt, NetMatches] at hm ⊢
+      · rename_i l r peer us
+        by_cases heq : (decide (l = us) && decide (r = peer)) = true
+        · simp only [Bool.and_eq_true, decide_eq_true_eq] at heq; exact heq
+        · simp only [heq, Bool.false_eq_true, ↓reduceIte] at hm; cases ok_inj hm
+      · cases ok_inj hm
+      · cases ok_inj hm
+      · rename_i l r peer us
+        by_cases heq : (decide (l = us) && decide (r = peer)) = true
+        · simp only [Bool.and_eq_true, decide_eq_true_eq] at heq; exact heq
+        · simp only [heq, Bool.false_eq_true, ↓reduceIte] at hm; cases ok_inj hm
 
 private theorem matches_peer_listener_is_listen {B E : Type} {row : conn.Conn B E}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
@@ -263,9 +229,17 @@ private theorem matches_peer_listener_is_listen {B E : Type} {row : conn.Conn B 
   cases hst : row.state <;> simp only [hst, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
   · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm; cases ok_inj hm
   · rfl
-  · simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm
-    exact False.elim (matchFourTuple_ne_listener hm)
-  all_goals exact False.elim (matchFourTuple_ne_listener hm)
+  on_goal 1 =>
+    simp only [TcpEffect.matches_peer_early_eq] at hm; simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] at hm
+  all_goals
+    by_cases hp : ((row.ends.local_port != dp) || (row.ends.remote_port != sp)) = true
+    · simp only [hp, ↓reduceIte] at hm; cases ok_inj hm
+    · simp only [hp, Bool.false_eq_true, ↓reduceIte] at hm
+      cases hrn : row.ends.network <;> cases hnt : net <;> simp only [hrn, hnt] at hm
+      · split at hm <;> cases ok_inj hm
+      · cases ok_inj hm
+      · cases ok_inj hm
+      · split at hm <;> cases ok_inj hm
 
 theorem find_for_conn_ends (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)

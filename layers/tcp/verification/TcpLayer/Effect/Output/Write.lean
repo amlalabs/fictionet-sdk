@@ -274,307 +274,157 @@ private theorem with_stamps_eq (self : conn.Conn B E) (st : conn.Stamps)
   rw [← h]
 
 /-- Shared copy-and-seal tail after header serialization produced a partial sum. -/
-private def writeTail (self : conn.Conn B E) (built : output.Built)
-    (outMid : Slice U8) (sum0 : fictionet_codec.checksum.Internet) :
-    Result (Bool × Slice U8) := do
-  let (out1, sum) ←
-    if writeText built > 0#usize then do
-      let i2 ← seq.sub0 built.plan.seq self.incarnation.send.una
-      let offset := UScalar.cast .Usize i2
-      let (s3, back1) ←
-        core.slice.index.Slice.index_mut
-          (core.slice.index.SliceIndexRangeFromUsizeSlice U8) outMid
-          { start := built.header }
-      let (s4, s5) ← output.Conn.copy_text iR iM eR eM self sum0 offset s3
-      ok (back1 s5, s4)
-    else
-      ok (outMid, sum0)
-  let (s3, back1) ←
-    core.slice.index.Slice.index_mut
-      (core.slice.index.SliceIndexRangeToUsizeSlice U8) out1
-      { «end» := built.header }
-  let s4 ← fictionet_proto_tcp.segment.seal s3 sum
-  ok (true, back1 s4)
-
-/-- Body of `write` after the output slice length check succeeds. -/
-private def writeBody (self : conn.Conn B E) (built : output.Built) (out : Slice U8) :
-    Result (Bool × Slice U8) := do
-  let b ← output.Conn.needs_full_header iR iM eR eM self built.plan
-  if b then
-    let (s, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeToUsizeSlice U8) out { «end» := built.header }
-    let (o, s1) ← output.Conn.begin_syn iR iM eR eM self built s (writeText built)
-    match o with
-    | none => ok (false, index_mut_back s1)
-    | some s2 => writeTail iR iM eR eM self built (index_mut_back s1) s2
-  else
-    let (self1, ack) ←
-      if (built.plan.flags &&& arrive.ACK) != 0#u8 then do
-        let ack1 ← seq.wire self.incarnation.recv.next
-        ok (self, ack1)
-      else ok (self, 0#u32)
-    let (s, b1) ←
-      match self1.incarnation.agreed.stamps with
-      | conn.Stamps.Off => ok (conn.Stamps.Off, false)
-      | conn.Stamps.On => ok (conn.Stamps.On, true)
-    let timestamps ←
-      if b1 then do
-        let i3 ←
-          conn.Conn.tx_tsval iR iM eR eM
-            { self1 with incarnation := { self1.incarnation with
-                agreed := { self1.incarnation.agreed with stamps := s } } }
-        ok (some (i3, self1.incarnation.ts_recent))
-      else ok none
-    let i3 ← seq.wire built.plan.seq
-    let (s1, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeToUsizeSlice U8) out { «end» := built.header }
-    let (o, s2) ←
-      fictionet_proto_tcp.segment.begin_established
-        self1.incarnation.tx_base_sum self1.incarnation.tx_max_len
-        self1.incarnation.ends.local_port self1.incarnation.ends.remote_port
-        i3 ack built.plan.flags built.window timestamps s1 (writeText built)
-    match o with
-    | none => ok (false, index_mut_back s2)
-    | some s3 =>
-      writeTail iR iM eR eM
-        { self1 with incarnation := { self1.incarnation with
-            agreed := { self1.incarnation.agreed with stamps := s } } }
-        built (index_mut_back s2) s3
-
-private theorem write_body_eq (self : conn.Conn B E) (built : output.Built) (out : Slice U8) :
-    output.Conn.write iR iM eR eM self built out =
-      (do
-        let i1 ← built.header + writeText built
-        if Slice.len out != i1 then ok (false, out)
-        else writeBody iR iM eR eM self built out) := by
-  unfold output.Conn.write writeBody writeTail
-  simp only [lift, bind_ok]
-  rfl
-
-private theorem writeTail_to_run {self : conn.Conn B E} {built : output.Built}
-    {outMid : Slice U8} {sum0 : fictionet_codec.checksum.Internet} {res : Bool × Slice U8}
-    (h : writeTail iR iM eR eM self built outMid sum0 = ok res) :
-    ∃ outFinal, res = (true, outFinal) ∧
-      OutputWriteTail iR iM eR eM self built outMid sum0 outFinal := by
-  unfold writeTail at h
-  obtain ⟨⟨out1, sum1⟩, hbody, htail⟩ := Library.bind_ok_inv h
-  obtain ⟨⟨hdrSeal, backSeal⟩, hslSeal, htail1⟩ := Library.bind_ok_inv htail
-  obtain ⟨hdrSealed, hseal, hret⟩ := Library.bind_ok_inv htail1
-  have hres := Library.ok_inj hret
-  by_cases hpos : writeText built > 0#usize
-  · simp only [hpos, ↓reduceIte] at hbody
-    obtain ⟨seqOff, hsub, hbody1⟩ := Library.bind_ok_inv hbody
-    obtain ⟨⟨body, backBody⟩, hslBody, hbody2⟩ := Library.bind_ok_inv hbody1
-    obtain ⟨⟨sum', body1⟩, hcopy, hretBody⟩ := Library.bind_ok_inv hbody2
-    obtain ⟨ho, hs⟩ := Library.ok_pair_inj hretBody
-    rw [← ho] at hslSeal
-    rw [← hs] at hseal
-    exact ⟨backSeal hdrSealed, hres.symm,
-      .with_text hpos hsub hslBody hcopy hslSeal hseal⟩
-  · simp only [hpos, ↓reduceIte] at hbody
-    obtain ⟨ho, hs⟩ := Library.ok_pair_inj hbody
-    rw [← ho] at hslSeal
-    rw [← hs] at hseal
-    have hz : writeText built = 0#usize := by
-      simp only [gt_iff_lt, UScalar.lt_equiv] at hpos
-      have h0 : (0#usize).val = 0 := rfl
-      exact UScalar.eq_of_val_eq (by omega)
-    exact ⟨backSeal hdrSealed, hres.symm, .empty_text hz hslSeal hseal⟩
-
-private theorem writeTail_of_run {self : conn.Conn B E} {built : output.Built}
-    {outMid : Slice U8} {sum0 : fictionet_codec.checksum.Internet} {outFinal : Slice U8}
-    (run : OutputWriteTail iR iM eR eM self built outMid sum0 outFinal) :
-    writeTail iR iM eR eM self built outMid sum0 = ok (true, outFinal) := by
-  unfold writeTail
-  cases run with
-  | with_text hpos hsub hslBody hcopy hslSeal hseal =>
-    simp only [hpos, ↓reduceIte, hsub, bind_ok, hslBody, uncurry_apply_pair, hcopy, hslSeal, hseal]
-  | empty_text hz hslSeal hseal =>
-    have hno : ¬ (writeText built > 0#usize) := by
-      rw [hz]
-      exact Nat.lt_irrefl _
-    simp only [hno, ↓reduceIte, bind_ok, uncurry_apply_pair, hslSeal, hseal]
-
-private theorem writeBody_to_run {self : conn.Conn B E} {built : output.Built}
-    {out : Slice U8} {res : Bool × Slice U8}
-    (h : writeBody iR iM eR eM self built out = ok res) :
-    ∃ hdrRes, OutputWriteHeader iR iM eR eM self built out hdrRes ∧
-      match hdrRes with
-      | (none, out1) => res = (false, out1)
-      | (some sum0, out1) =>
-        ∃ out2, res = (true, out2) ∧ OutputWriteTail iR iM eR eM self built out1 sum0 out2 := by
-  unfold writeBody at h
-  obtain ⟨full, hfull, h1⟩ := Library.bind_ok_inv h
-  cases full with
-  | true =>
-    simp only [↓reduceIte] at h1
-    obtain ⟨⟨hdr, back⟩, hsl, h2⟩ := Library.bind_ok_inv h1
-    obtain ⟨⟨o, hdr1⟩, hbeg, h3⟩ := Library.bind_ok_inv h2
-    cases o with
-    | none =>
-      have hres := Library.ok_inj h3
-      exact ⟨(none, back hdr1), .full hfull hsl hbeg, hres.symm⟩
-    | some sum0 =>
-      obtain ⟨out2, hres, htail⟩ := writeTail_to_run iR iM eR eM h3
-      exact ⟨(some sum0, back hdr1), .full hfull hsl hbeg, out2, hres, htail⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at h1
-    obtain ⟨⟨self1, ack⟩, hackStep, h2⟩ := Library.bind_ok_inv h1
-    have ⟨hself1, ackRun⟩ : self1 = self ∧ OutputWriteAck self built.plan ack := by
-      cases hflag : (built.plan.flags &&& arrive.ACK != 0#u8) with
-      | true =>
-        simp only [hflag, ↓reduceIte] at hackStep
-        obtain ⟨ack1, hwire, hok⟩ := Library.bind_ok_inv hackStep
-        obtain ⟨hs, ha⟩ := Library.ok_pair_inj hok
-        exact ⟨hs.symm, ha ▸ .ack hflag hwire⟩
-      | false =>
-        simp only [hflag, Bool.false_eq_true, ↓reduceIte] at hackStep
-        obtain ⟨hs, ha⟩ := Library.ok_pair_inj hackStep
-        exact ⟨hs.symm, ha ▸ .no_ack hflag⟩
-    rw [hself1] at h2
-    obtain ⟨⟨st, b1⟩, hstStep, h3⟩ := Library.bind_ok_inv h2
-    have hts : ∃ timestamps, OutputWriteTimestamps iR iM eR eM self timestamps ∧
-        (do
-          let i3 ← seq.wire built.plan.seq
-          let (s1, index_mut_back) ←
-            core.slice.index.Slice.index_mut
-              (core.slice.index.SliceIndexRangeToUsizeSlice U8) out { «end» := built.header }
-          let (o, s2) ←
-            fictionet_proto_tcp.segment.begin_established
-              self.incarnation.tx_base_sum self.incarnation.tx_max_len
-              self.incarnation.ends.local_port self.incarnation.ends.remote_port
-              i3 ack built.plan.flags built.window timestamps s1 (writeText built)
-          match o with
-          | none => ok (false, index_mut_back s2)
-          | some s3 => writeTail iR iM eR eM self built (index_mut_back s2) s3) = ok res := by
-      cases hst : self.incarnation.agreed.stamps with
-      | Off =>
-        rw [hst] at hstStep
-        obtain ⟨hs, hb⟩ := Library.ok_pair_inj hstStep
-        rw [← hs, ← hb] at h3
-        simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok] at h3
-        rw [with_stamps_eq self .Off hst] at h3
-        exact ⟨none, .off hst, h3⟩
-      | On =>
-        rw [hst] at hstStep
-        obtain ⟨hs, hb⟩ := Library.ok_pair_inj hstStep
-        rw [← hs, ← hb] at h3
-        simp only [uncurry_apply_pair, ↓reduceIte] at h3
-        rw [with_stamps_eq self .On hst] at h3
-        obtain ⟨ts, htsCall, h3'⟩ := Library.bind_ok_inv h3
-        obtain ⟨tsval, htsval, htsOk⟩ := Library.bind_ok_inv htsCall
-        have htsEq := Library.ok_inj htsOk
-        rw [← htsEq] at h3'
-        exact ⟨some (tsval, self.incarnation.ts_recent), .on hst htsval, h3'⟩
-    obtain ⟨timestamps, tsRun, h4⟩ := hts
-    obtain ⟨seqWire, hseq, h5⟩ := Library.bind_ok_inv h4
-    obtain ⟨⟨hdr, back⟩, hsl, h6⟩ := Library.bind_ok_inv h5
-    obtain ⟨⟨o, hdr1⟩, hbeg, h7⟩ := Library.bind_ok_inv h6
-    cases o with
-    | none =>
-      have hres := Library.ok_inj h7
-      exact ⟨(none, back hdr1), .established hfull ackRun tsRun hseq hsl hbeg, hres.symm⟩
-    | some sum0 =>
-      obtain ⟨out2, hres, htail⟩ := writeTail_to_run iR iM eR eM h7
-      exact ⟨(some sum0, back hdr1), .established hfull ackRun tsRun hseq hsl hbeg,
-        out2, hres, htail⟩
-
-private theorem writeBody_of_run {self : conn.Conn B E} {built : output.Built}
-    {out : Slice U8} {hdrRes : Option fictionet_codec.checksum.Internet × Slice U8}
-    {res : Bool × Slice U8}
-    (hh : OutputWriteHeader iR iM eR eM self built out hdrRes)
-    (ht : match hdrRes with
-      | (none, out1) => res = (false, out1)
-      | (some sum0, out1) =>
-        ∃ out2, res = (true, out2) ∧ OutputWriteTail iR iM eR eM self built out1 sum0 out2) :
-    writeBody iR iM eR eM self built out = ok res := by
-  unfold writeBody
-  match hh with
-  | .full (sumOpt := sumOpt) (needs_full := hfull) (slice_hdr := hsl) (begin_syn_ok := hbeg) =>
-    rw [hfull, bind_ok]
-    simp only [↓reduceIte]
-    rw [hsl, bind_ok]
-    simp only [uncurry_apply_pair]
-    rw [hbeg, bind_ok]
-    simp only [uncurry_apply_pair]
-    cases sumOpt with
-    | none =>
-      subst ht
-      rfl
-    | some sum0 =>
-      obtain ⟨out2, rfl, htail⟩ := ht
-      exact writeTail_of_run iR iM eR eM htail
-  | .established (ack := ack) (timestamps := timestamps) (sumOpt := sumOpt) (not_full := hfull)
-      (ack_run := hack) (ts_run := hts) (seq_ok := hseq) (slice_hdr := hsl)
-      (begin_est_ok := hbeg) =>
-    rw [hfull, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    have hackEq :
-        (if (built.plan.flags &&& arrive.ACK) != 0#u8 then do
-          let ack1 ← seq.wire self.incarnation.recv.next
-          ok (self, ack1)
-        else ok (self, 0#u32)) = ok (self, ack) := by
-      cases hack with
-      | ack has_ack wire_ok => simp only [has_ack, ↓reduceIte, wire_ok, bind_ok]
-      | no_ack no_ack => simp only [no_ack, Bool.false_eq_true, ↓reduceIte]
-    rw [hackEq, bind_ok]
-    simp only [uncurry_apply_pair]
-    have htailStep :
-        (do
-          let i3 ← seq.wire built.plan.seq
-          let (s1, index_mut_back) ←
-            core.slice.index.Slice.index_mut
-              (core.slice.index.SliceIndexRangeToUsizeSlice U8) out { «end» := built.header }
-          let (o, s2) ←
-            fictionet_proto_tcp.segment.begin_established
-              self.incarnation.tx_base_sum self.incarnation.tx_max_len
-              self.incarnation.ends.local_port self.incarnation.ends.remote_port
-              i3 ack built.plan.flags built.window timestamps s1 (writeText built)
-          match o with
-          | none => ok (false, index_mut_back s2)
-          | some s3 => writeTail iR iM eR eM self built (index_mut_back s2) s3) = ok res := by
-      rw [hseq, bind_ok, hsl, bind_ok]
-      simp only [uncurry_apply_pair]
-      rw [hbeg, bind_ok]
-      simp only [uncurry_apply_pair]
-      cases sumOpt with
-      | none =>
-        subst ht
-        rfl
-      | some sum0 =>
-        obtain ⟨out2, rfl, htail⟩ := ht
-        exact writeTail_of_run iR iM eR eM htail
-    cases hts with
-    | off stamps_off =>
-      rw [stamps_off, bind_ok]
-      simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok]
-      rw [with_stamps_eq self .Off stamps_off]
-      exact htailStep
-    | on stamps_on tsval_ok =>
-      rw [stamps_on, bind_ok]
-      simp only [uncurry_apply_pair, ↓reduceIte]
-      rw [with_stamps_eq self .On stamps_on, tsval_ok, bind_ok, bind_ok]
-      exact htailStep
-
 theorem write_to_run {self : conn.Conn B E} {built : output.Built} {out : Slice U8}
     {res : Bool × Slice U8}
     (h : output.Conn.write iR iM eR eM self built out = ok res) :
     OutputWriteRun iR iM eR eM self built out res := by
-  rw [write_body_eq] at h
+  unfold output.Conn.write at h
+  simp only [lift, bind_ok] at h
   obtain ⟨totalLen, hlen, h1⟩ := Library.bind_ok_inv h
   by_cases hlenEq : Slice.len out = totalLen
   · have hbf : (Slice.len out != totalLen) = false := by simp [hlenEq]
     simp only [hbf, Bool.false_eq_true, ↓reduceIte] at h1
-    obtain ⟨⟨sumOpt, out1⟩, hh, ht⟩ := writeBody_to_run iR iM eR eM h1
-    cases sumOpt with
-    | none =>
-      subst ht
-      exact .header_none hlen hlenEq hh
-    | some sum0 =>
-      obtain ⟨out2, rfl, htail⟩ := ht
-      exact .written hlen hlenEq hh htail
+    obtain ⟨full, hfull, h2⟩ := Library.bind_ok_inv h1
+    cases full with
+    | true =>
+      simp only [↓reduceIte] at h2
+      obtain ⟨⟨hdr, back⟩, hsl, h3⟩ := Library.bind_ok_inv h2
+      obtain ⟨⟨o, hdr1⟩, hbeg, h4⟩ := Library.bind_ok_inv h3
+      cases o with
+      | none =>
+        have hres := Library.ok_inj h4
+        subst hres
+        exact .header_none hlen hlenEq (.full hfull hsl hbeg)
+      | some sum0 =>
+        have hh : OutputWriteHeader iR iM eR eM self built out (some sum0, back hdr1) :=
+          .full hfull hsl hbeg
+        obtain ⟨⟨out1, sum1⟩, hbody, htail⟩ := Library.bind_ok_inv h4
+        obtain ⟨⟨hdrSeal, backSeal⟩, hslSeal, htail1⟩ := Library.bind_ok_inv htail
+        obtain ⟨hdrSealed, hseal, hret⟩ := Library.bind_ok_inv htail1
+        have hres := Library.ok_inj hret
+        subst hres
+        by_cases hpos : writeText built > 0#usize
+        · simp only [hpos, ↓reduceIte] at hbody
+          obtain ⟨seqOff, hsub, hbody1⟩ := Library.bind_ok_inv hbody
+          obtain ⟨⟨body, backBody⟩, hslBody, hbody2⟩ := Library.bind_ok_inv hbody1
+          obtain ⟨⟨sum', body1⟩, hcopy, hretBody⟩ := Library.bind_ok_inv hbody2
+          obtain ⟨ho, hs⟩ := Library.ok_pair_inj hretBody
+          rw [← ho] at hslSeal
+          rw [← hs] at hseal
+          exact .written hlen hlenEq hh (.with_text hpos hsub hslBody hcopy hslSeal hseal)
+        · simp only [hpos, ↓reduceIte] at hbody
+          obtain ⟨ho, hs⟩ := Library.ok_pair_inj hbody
+          rw [← ho] at hslSeal
+          rw [← hs] at hseal
+          have hz : writeText built = 0#usize := by
+            simp only [gt_iff_lt, UScalar.lt_equiv] at hpos
+            have h0 : (0#usize).val = 0 := rfl
+            exact UScalar.eq_of_val_eq (by omega)
+          exact .written hlen hlenEq hh (.empty_text hz hslSeal hseal)
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h2
+      obtain ⟨⟨self1, ack⟩, hackStep, h3⟩ := Library.bind_ok_inv h2
+      have ⟨hself1, ackRun⟩ : self1 = self ∧ OutputWriteAck self built.plan ack := by
+        cases hflag : (built.plan.flags &&& arrive.ACK != 0#u8) with
+        | true =>
+          simp only [hflag, ↓reduceIte] at hackStep
+          obtain ⟨ack1, hwire, hok⟩ := Library.bind_ok_inv hackStep
+          obtain ⟨hs, ha⟩ := Library.ok_pair_inj hok
+          exact ⟨hs.symm, ha ▸ .ack hflag hwire⟩
+        | false =>
+          simp only [hflag, Bool.false_eq_true, ↓reduceIte] at hackStep
+          obtain ⟨hs, ha⟩ := Library.ok_pair_inj hackStep
+          exact ⟨hs.symm, ha ▸ .no_ack hflag⟩
+      rw [hself1] at h3
+      obtain ⟨⟨st, b1⟩, hstStep, h4⟩ := Library.bind_ok_inv h3
+      cases hst : self.incarnation.agreed.stamps with
+      | Off =>
+        rw [hst] at hstStep
+        obtain ⟨hs, hb⟩ := Library.ok_pair_inj hstStep
+        rw [← hs, ← hb] at h4
+        simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok] at h4
+        rw [with_stamps_eq self .Off hst] at h4
+        have tsRun : OutputWriteTimestamps iR iM eR eM self none := .off hst
+        obtain ⟨seqWire, hseq, h5⟩ := Library.bind_ok_inv h4
+        obtain ⟨⟨hdr, back⟩, hsl, h6⟩ := Library.bind_ok_inv h5
+        obtain ⟨⟨o, hdr1⟩, hbeg, h7⟩ := Library.bind_ok_inv h6
+        cases o with
+        | none =>
+          have hres := Library.ok_inj h7
+          subst hres
+          exact .header_none hlen hlenEq (.established hfull ackRun tsRun hseq hsl hbeg)
+        | some sum0 =>
+          have hh : OutputWriteHeader iR iM eR eM self built out (some sum0, back hdr1) :=
+            .established hfull ackRun tsRun hseq hsl hbeg
+          obtain ⟨⟨out1, sum1⟩, hbody, htail⟩ := Library.bind_ok_inv h7
+          obtain ⟨⟨hdrSeal, backSeal⟩, hslSeal, htail1⟩ := Library.bind_ok_inv htail
+          obtain ⟨hdrSealed, hseal, hret⟩ := Library.bind_ok_inv htail1
+          have hres := Library.ok_inj hret
+          subst hres
+          by_cases hpos : writeText built > 0#usize
+          · simp only [hpos, ↓reduceIte] at hbody
+            obtain ⟨seqOff, hsub, hbody1⟩ := Library.bind_ok_inv hbody
+            obtain ⟨⟨body, backBody⟩, hslBody, hbody2⟩ := Library.bind_ok_inv hbody1
+            obtain ⟨⟨sum', body1⟩, hcopy, hretBody⟩ := Library.bind_ok_inv hbody2
+            obtain ⟨ho, hs⟩ := Library.ok_pair_inj hretBody
+            rw [← ho] at hslSeal
+            rw [← hs] at hseal
+            exact .written hlen hlenEq hh (.with_text hpos hsub hslBody hcopy hslSeal hseal)
+          · simp only [hpos, ↓reduceIte] at hbody
+            obtain ⟨ho, hs⟩ := Library.ok_pair_inj hbody
+            rw [← ho] at hslSeal
+            rw [← hs] at hseal
+            have hz : writeText built = 0#usize := by
+              simp only [gt_iff_lt, UScalar.lt_equiv] at hpos
+              have h0 : (0#usize).val = 0 := rfl
+              exact UScalar.eq_of_val_eq (by omega)
+            exact .written hlen hlenEq hh (.empty_text hz hslSeal hseal)
+      | On =>
+        rw [hst] at hstStep
+        obtain ⟨hs, hb⟩ := Library.ok_pair_inj hstStep
+        rw [← hs, ← hb] at h4
+        simp only [uncurry_apply_pair, ↓reduceIte] at h4
+        rw [with_stamps_eq self .On hst] at h4
+        obtain ⟨ts, htsCall, h4'⟩ := Library.bind_ok_inv h4
+        obtain ⟨tsval, htsval, htsOk⟩ := Library.bind_ok_inv htsCall
+        have htsEq := Library.ok_inj htsOk
+        rw [← htsEq] at h4'
+        have tsRun : OutputWriteTimestamps iR iM eR eM self (some (tsval, self.incarnation.ts_recent)) :=
+          .on hst htsval
+        obtain ⟨seqWire, hseq, h5⟩ := Library.bind_ok_inv h4'
+        obtain ⟨⟨hdr, back⟩, hsl, h6⟩ := Library.bind_ok_inv h5
+        obtain ⟨⟨o, hdr1⟩, hbeg, h7⟩ := Library.bind_ok_inv h6
+        cases o with
+        | none =>
+          have hres := Library.ok_inj h7
+          subst hres
+          exact .header_none hlen hlenEq (.established hfull ackRun tsRun hseq hsl hbeg)
+        | some sum0 =>
+          have hh : OutputWriteHeader iR iM eR eM self built out (some sum0, back hdr1) :=
+            .established hfull ackRun tsRun hseq hsl hbeg
+          obtain ⟨⟨out1, sum1⟩, hbody, htail⟩ := Library.bind_ok_inv h7
+          obtain ⟨⟨hdrSeal, backSeal⟩, hslSeal, htail1⟩ := Library.bind_ok_inv htail
+          obtain ⟨hdrSealed, hseal, hret⟩ := Library.bind_ok_inv htail1
+          have hres := Library.ok_inj hret
+          subst hres
+          by_cases hpos : writeText built > 0#usize
+          · simp only [hpos, ↓reduceIte] at hbody
+            obtain ⟨seqOff, hsub, hbody1⟩ := Library.bind_ok_inv hbody
+            obtain ⟨⟨body, backBody⟩, hslBody, hbody2⟩ := Library.bind_ok_inv hbody1
+            obtain ⟨⟨sum', body1⟩, hcopy, hretBody⟩ := Library.bind_ok_inv hbody2
+            obtain ⟨ho, hs⟩ := Library.ok_pair_inj hretBody
+            rw [← ho] at hslSeal
+            rw [← hs] at hseal
+            exact .written hlen hlenEq hh (.with_text hpos hsub hslBody hcopy hslSeal hseal)
+          · simp only [hpos, ↓reduceIte] at hbody
+            obtain ⟨ho, hs⟩ := Library.ok_pair_inj hbody
+            rw [← ho] at hslSeal
+            rw [← hs] at hseal
+            have hz : writeText built = 0#usize := by
+              simp only [gt_iff_lt, UScalar.lt_equiv] at hpos
+              have h0 : (0#usize).val = 0 := rfl
+              exact UScalar.eq_of_val_eq (by omega)
+            exact .written hlen hlenEq hh (.empty_text hz hslSeal hseal)
   · have hbt : (Slice.len out != totalLen) = true := by simp [hlenEq]
     simp only [hbt, ↓reduceIte] at h1
     have hres := Library.ok_inj h1
@@ -585,24 +435,74 @@ theorem write_of_run {self : conn.Conn B E} {built : output.Built} {out : Slice 
     {res : Bool × Slice U8}
     (run : OutputWriteRun iR iM eR eM self built out res) :
     output.Conn.write iR iM eR eM self built out = ok res := by
-  rw [write_body_eq]
-  match run with
-  | .bad_length (totalLen := totalLen) (len_ok := hlen) (len_ne := hne) =>
+  unfold output.Conn.write
+  simp only [lift, bind_ok]
+  cases run with
+  | @bad_length totalLen hlen hne =>
     rw [hlen, bind_ok]
     have hbt : (Slice.len out != totalLen) = true := by simp [hne]
     simp only [hbt, ↓reduceIte]
-  | .header_none (totalLen := totalLen) (len_ok := hlen) (len_eq := heq)
-      (header_run := hh) =>
+  | @header_none totalLen _ hlen heq hh =>
     rw [hlen, bind_ok]
     have hbf : (Slice.len out != totalLen) = false := by simp [heq]
     simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-    exact writeBody_of_run iR iM eR eM hh rfl
-  | .written (totalLen := totalLen) (out2 := out2) (len_ok := hlen) (len_eq := heq)
-      (header_run := hh) (tail_run := ht) =>
+    cases hh with
+    | full hfull hsl hbeg =>
+      rw [hfull, bind_ok]; simp only [↓reduceIte]; rw [hsl, bind_ok]
+      simp only [uncurry_apply_pair]; rw [hbeg, bind_ok]; simp only [uncurry_apply_pair]
+    | established hfull hack hts hseq hsl hbeg =>
+      rw [hfull, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+      cases hack
+      case' ack has_ack wire_ok =>
+        simp only [has_ack, ↓reduceIte, wire_ok, bind_ok, uncurry_apply_pair]
+      case' no_ack no_ack =>
+        simp only [no_ack, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      all_goals
+        cases hts with
+        | off stamps_off =>
+          rw [stamps_off, bind_ok]
+          simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          rw [with_stamps_eq self .Off stamps_off, hseq, bind_ok, hsl, bind_ok]
+          simp only [uncurry_apply_pair]; rw [hbeg, bind_ok]; simp only [uncurry_apply_pair]
+        | on stamps_on tsval_ok =>
+          rw [stamps_on, bind_ok]
+          simp only [uncurry_apply_pair, ↓reduceIte]
+          rw [with_stamps_eq self .On stamps_on, tsval_ok, bind_ok, bind_ok, hseq, bind_ok, hsl, bind_ok]
+          simp only [uncurry_apply_pair]; rw [hbeg, bind_ok]; simp only [uncurry_apply_pair]
+  | @written totalLen _ _ _ hlen heq hh ht =>
     rw [hlen, bind_ok]
     have hbf : (Slice.len out != totalLen) = false := by simp [heq]
     simp only [hbf, Bool.false_eq_true, ↓reduceIte]
-    exact writeBody_of_run iR iM eR eM hh ⟨out2, rfl, ht⟩
+    cases hh
+    case' full hfull hsl hbeg =>
+      rw [hfull, bind_ok]; simp only [↓reduceIte]; rw [hsl, bind_ok]
+      simp only [uncurry_apply_pair]; rw [hbeg, bind_ok]; simp only [uncurry_apply_pair]
+    case' established hfull hack hts hseq hsl hbeg =>
+      rw [hfull, bind_ok]; simp only [Bool.false_eq_true, ↓reduceIte]
+      cases hack
+      case' ack has_ack wire_ok =>
+        simp only [has_ack, ↓reduceIte, wire_ok, bind_ok, uncurry_apply_pair]
+      case' no_ack no_ack =>
+        simp only [no_ack, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
+      all_goals
+        cases hts
+        case' off stamps_off =>
+          rw [stamps_off, bind_ok]
+          simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok]
+          rw [with_stamps_eq self .Off stamps_off, hseq, bind_ok, hsl, bind_ok]
+          simp only [uncurry_apply_pair]; rw [hbeg, bind_ok]; simp only [uncurry_apply_pair]
+        case' on stamps_on tsval_ok =>
+          rw [stamps_on, bind_ok]
+          simp only [uncurry_apply_pair, ↓reduceIte]
+          rw [with_stamps_eq self .On stamps_on, tsval_ok, bind_ok, bind_ok, hseq, bind_ok, hsl, bind_ok]
+          simp only [uncurry_apply_pair]; rw [hbeg, bind_ok]; simp only [uncurry_apply_pair]
+    all_goals
+      cases ht with
+      | with_text hpos hsub hslBody hcopy hslSeal hseal =>
+        simp only [hpos, ↓reduceIte, hsub, bind_ok, hslBody, uncurry_apply_pair, hcopy, hslSeal, hseal]
+      | empty_text hz hslSeal hseal =>
+        have hno : ¬ (writeText built > 0#usize) := by rw [hz]; exact Nat.lt_irrefl _
+        simp only [hno, ↓reduceIte, bind_ok, uncurry_apply_pair, hslSeal, hseal]
 
 /-- The effect lemma of `Conn::write`, the only proof that unfolds it. -/
 theorem output_write_effect (self : conn.Conn B E) (built : output.Built) (out : Slice U8)

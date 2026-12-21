@@ -338,129 +338,6 @@ theorem SentColdRoundRun.det {self2 : conn.Conn B E} {sc : conn.SendCold}
     simp [sentColdIsFast, hrec, hnew] at hno
   | .skip .., .skip .. => rfl
 
-private abbrev sentColdTxBody (row0 : conn.Conn B E) (plan : output.Plan)
-    (prevMax endSeq now : U64) : Result (conn.Conn B E) := do
-  let self1 ←
-    if row0.incarnation.send.window = 0#u64
-    then output.Conn.sent_zwp iR iM eR eM row0 plan prevMax endSeq now
-    else ok row0
-  let (e, b) ←
-    match self1.incarnation.agreed.ecn with
-    | .Off => ok (conn.Ecn.Off, false)
-    | .On => ok (conn.Ecn.On, true)
-  let i6 ← lift (plan.flags &&& arrive.SYN)
-  let i7 ← lift (core.num.U64.saturating_add plan.seq plan.text)
-  let self2 ←
-    if ((((self1.incarnation.ecn.cwr_owed && b) && (i6 = 0#u8)) &&
-        (plan.text > 0#u64)) && (i7 > prevMax)) &&
-        (self1.incarnation.send.window > 0#u64)
-    then
-      conn.Conn.refresh_cold_mask iR iM eR eM
-        { self1 with incarnation := { self1.incarnation with
-            agreed := { self1.incarnation.agreed with ecn := e },
-            ecn := { self1.incarnation.ecn with cwr_owed := false } } }
-    else
-      ok { self1 with incarnation := { self1.incarnation with
-          agreed := { self1.incarnation.agreed with ecn := e } } }
-  let (r, b1) ←
-    match self2.incarnation.congestion.recovery with
-    | .None => ok (congestion.Recovery.None, false)
-    | .Fast => ok (congestion.Recovery.Fast, false)
-    | .Timeout => ok (congestion.Recovery.Timeout, true)
-  let i8 ← lift (plan.flags &&& arrive.SYN)
-  let sc ←
-    if ((b1 && (plan.seq < prevMax)) && (endSeq > plan.seq)) &&
-        (((self2.incarnation.send.window > 0#u64) || (i8 != 0#u8)) ||
-        (self2.incarnation.send.una = self2.incarnation.send.iss))
-    then
-      do
-      let i9 ← seq.max64 self2.incarnation.send.una self2.incarnation.send_cold.timer_resent_end
-      let i10 ←
-        if plan.seq <= i9
-        then
-          do
-          let i11 ← seq.min64 endSeq prevMax
-          seq.max64 self2.incarnation.send_cold.timer_resent_end i11
-        else ok self2.incarnation.send_cold.timer_resent_end
-      ok { self2.incarnation.send_cold with timer_resent_end := i10 }
-    else ok self2.incarnation.send_cold
-  let b2 ←
-    match r with
-    | .None => ok false
-    | .Fast => ok true
-    | .Timeout => ok false
-  let sc1 ←
-    if b2 && (endSeq > plan.seq)
-    then output.round_sent sc self2.incarnation.rtt self2.incarnation.min_rtt_sample plan.seq now
-    else ok sc
-  let b3 ←
-    match r with
-    | .None => ok false
-    | .Fast => ok true
-    | .Timeout => ok false
-  let i9 ←
-    if (((sc1.prev_loss_end != 0#u64) && (¬ b3)) &&
-        (self2.incarnation.send.una = sc1.prev_loss_start)) &&
-        (self2.incarnation.send.max > sc1.prev_loss_end)
-    then ok self2.incarnation.send.max
-    else ok sc1.prev_loss_end
-  let (s, b4) ←
-    match self2.incarnation.agreed.stamps with
-    | .Off => ok (conn.Stamps.Off, false)
-    | .On => ok (conn.Stamps.On, true)
-  if b4 && (plan.text > 0#u64)
-  then
-    let delta ← lift (UScalar.cast .U32 plan.text)
-    if now > sc1.ts_bytes_at
-    then
-      ok { self2 with incarnation := { self2.incarnation with
-          agreed := { self2.incarnation.agreed with stamps := s },
-          congestion := { self2.incarnation.congestion with recovery := r },
-          send_cold := { sc1 with prev_loss_end := i9, ts_bytes_at := now, ts_bytes := delta } } }
-    else
-      let i10 ← lift (core.num.U32.saturating_add sc1.ts_bytes delta)
-      ok { self2 with incarnation := { self2.incarnation with
-          agreed := { self2.incarnation.agreed with stamps := s },
-          congestion := { self2.incarnation.congestion with recovery := r },
-          send_cold := { sc1 with prev_loss_end := i9, ts_bytes := i10 } } }
-  else
-    ok { self2 with incarnation := { self2.incarnation with
-        agreed := { self2.incarnation.agreed with stamps := s },
-        congestion := { self2.incarnation.congestion with recovery := r },
-        send_cold := { sc1 with prev_loss_end := i9 } } }
-
-private abbrev sentColdBody (self : conn.Conn B E) (plan : output.Plan)
-    (prevMax endSeq now : U64) : Result (conn.Conn B E) := do
-  let creditRoom ← seq.sub0 prevMax self.incarnation.send.una
-  let (limSent, limCred) ←
-    if sentColdLimitedGuard self plan prevMax creditRoom then
-      let credit' ← self.incarnation.send_cold.limited_credit - 1#u8
-      let sent' ← lift (core.num.U64.saturating_add self.incarnation.send_cold.limited_sent plan.text)
-      ok (sent', credit')
-    else
-      ok (self.incarnation.send_cold.limited_sent, self.incarnation.send_cold.limited_credit)
-  let iwMask ← lift (self.incarnation.cold_mask &&& conn.COLD_IW)
-  if iwMask != 0#u8 then
-    let iwSent ←
-      if (plan.text > 0#u64) && (endSeq > prevMax) then
-        ok (core.num.U64.saturating_add self.incarnation.send_cold.iw_sent 1#u64)
-      else ok self.incarnation.send_cold.iw_sent
-    let txMask ← lift (self.incarnation.cold_mask &&& conn.COLD_TX)
-    let row0 := sentColdBaseRow self limSent limCred iwSent
-    if txMask = 0#u8 then ok row0
-    else sentColdTxBody iR iM eR eM row0 plan prevMax endSeq now
-  else
-    sentColdTxBody iR iM eR eM
-      (sentColdBaseRow self limSent limCred self.incarnation.send_cold.iw_sent)
-      plan prevMax endSeq now
-
-private theorem sent_cold_body_eq (self : conn.Conn B E) (plan : output.Plan)
-    (prevMax endSeq now : U64) :
-    output.Conn.sent_cold iR iM eR eM self plan prevMax endSeq now =
-      sentColdBody iR iM eR eM self plan prevMax endSeq now := by
-  unfold output.Conn.sent_cold sentColdBody sentColdTxBody sentColdLimitedGuard sentColdBaseRow
-  rfl
-
 private theorem iw_step_eq (self : conn.Conn B E) (plan : output.Plan) (prevMax endSeq : U64) :
     (if (plan.text > 0#u64) && (endSeq > prevMax) then
       ok (core.num.U64.saturating_add self.incarnation.send_cold.iw_sent 1#u64)
@@ -693,178 +570,182 @@ private theorem round_of_run {self2 : conn.Conn B E} {sc sc1 : conn.SendCold}
     have hcond : (sentColdIsFast self2.incarnation.congestion.recovery && (endSeq > plan.seq)) = false := hno
     simp only [hcond, Bool.false_eq_true, ↓reduceIte]
 
-private theorem txBody_to_run {row0 : conn.Conn B E} {plan : output.Plan}
-    {prevMax endSeq now : U64} {out : conn.Conn B E}
-    (h : sentColdTxBody iR iM eR eM row0 plan prevMax endSeq now = ok out) :
-    SentColdTxRun iR iM eR eM row0 plan prevMax endSeq now out := by
-  dsimp only [sentColdTxBody] at h
-  obtain ⟨self1, hself1, h⟩ := Library.bind_ok_inv h
-  have zwpRun : SentColdZwpRun iR iM eR eM row0 plan prevMax endSeq now self1 := by
-    by_cases hw : row0.incarnation.send.window = 0#u64
-    · simp only [hw, ↓reduceIte] at hself1
-      exact .probe hw hself1
-    · simp only [hw, ↓reduceIte, Result.ok.injEq] at hself1
-      rw [← hself1]
-      exact .open_win hw
-  rw [ecn_step_eq self1, bind_ok] at h
-  simp only [uncurry_apply_pair, lift, bind_ok] at h
-  obtain ⟨self2, hself2, h⟩ := Library.bind_ok_inv h
-  have ecnRun : SentColdEcnRun iR iM eR eM self1 plan prevMax self2 := by
-    cases hg : sentColdCwrGuard self1 plan prevMax with
-    | true =>
-      have hg' := hg
-      unfold sentColdCwrGuard at hg'
-      simp only [hg', ↓reduceIte] at hself2
-      rw [with_agreed_ecn_cwr_eq] at hself2
-      exact .clear_cwr hg hself2
-    | false =>
-      have hg' := hg
-      unfold sentColdCwrGuard at hg'
-      simp only [hg', Bool.false_eq_true, ↓reduceIte] at hself2
-      rw [with_agreed_ecn_eq, Result.ok.injEq] at hself2
-      rw [← hself2]
-      exact .keep hg
-  rw [recovery_timeout_step_eq self2, bind_ok] at h
-  simp only [uncurry_apply_pair] at h
-  obtain ⟨sc, hsc, h⟩ := Library.bind_ok_inv h
-  have timeoutRun : SentColdTimeoutRun self2 plan prevMax endSeq sc := by
-    cases hg : sentColdTimeoutGuard self2 plan prevMax endSeq with
-    | false =>
-      have hg' := hg
-      unfold sentColdTimeoutGuard at hg'
-      simp only [hg', Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hsc
-      rw [← hsc]
-      exact .inactive hg
-    | true =>
-      have hg' := hg
-      unfold sentColdTimeoutGuard at hg'
-      simp only [hg', ↓reduceIte] at hsc
-      obtain ⟨trackLimit, hlim, hsc⟩ := Library.bind_ok_inv hsc
-      by_cases hin : plan.seq ≤ trackLimit
-      · simp only [hin, ↓reduceIte] at hsc
-        obtain ⟨newEnd, hnew, hsc⟩ := Library.bind_ok_inv hsc
-        obtain ⟨segEnd, hseg, hnew⟩ := Library.bind_ok_inv hnew
-        have hsc_eq := Library.ok_inj hsc
-        rw [← hsc_eq]
-        exact .advance hg hlim hin hseg hnew
-      · simp only [hin, ↓reduceIte, bind_ok, Result.ok.injEq] at hsc
-        rw [← hsc]
-        exact .past_limit hg hlim hin
-  rw [recovery_fast_step_eq self2.incarnation.congestion.recovery, bind_ok] at h
-  obtain ⟨sc1, hsc1, h⟩ := Library.bind_ok_inv h
-  have roundRun : SentColdRoundRun self2 sc plan endSeq now sc1 := by
-    cases hf : sentColdIsFast self2.incarnation.congestion.recovery && decide (endSeq > plan.seq) with
-    | true =>
-      simp only [hf, ↓reduceIte] at hsc1
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at hf
-      obtain ⟨hfast, hnew⟩ := hf
-      have hrec : self2.incarnation.congestion.recovery = .Fast := by
-        generalize self2.incarnation.congestion.recovery = r at hfast ⊢
-        cases r with
-        | None => simp [sentColdIsFast] at hfast
-        | Fast => rfl
-        | Timeout => simp [sentColdIsFast] at hfast
-      exact .fast hrec hnew hsc1
-    | false =>
-      simp only [hf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hsc1
-      rw [← hsc1]
-      exact .skip hf
-  rw [bind_ok, final_step_eq self2 sc1 plan now, Result.ok.injEq] at h
-  rw [← h]
-  exact .mk zwpRun ecnRun timeoutRun roundRun
-
-private theorem txBody_of_run {row0 : conn.Conn B E} {plan : output.Plan}
-    {prevMax endSeq now : U64} {out : conn.Conn B E}
-    (run : SentColdTxRun iR iM eR eM row0 plan prevMax endSeq now out) :
-    sentColdTxBody iR iM eR eM row0 plan prevMax endSeq now = ok out := by
-  match run with
-  | .mk (self1 := self1) (self2 := self2) (sc := sc) (sc1 := sc1)
-      (zwp_run := hzwp) (ecn_run := hecn) (timeout_run := hto) (round_run := hrnd) =>
-    dsimp only [sentColdTxBody]
-    rw [zwp_of_run iR iM eR eM hzwp, bind_ok]
-    rw [ecn_step_eq self1, bind_ok]
-    simp only [uncurry_apply_pair, lift, bind_ok]
-    rw [ecn_of_run iR iM eR eM hecn, bind_ok]
-    rw [recovery_timeout_step_eq self2, bind_ok]
-    simp only [uncurry_apply_pair]
-    rw [timeout_of_run hto, bind_ok]
-    rw [recovery_fast_step_eq self2.incarnation.congestion.recovery, bind_ok]
-    rw [round_of_run hrnd, bind_ok]
-    rw [bind_ok]
-    exact final_step_eq self2 sc1 plan now
-
 /-- `SentColdTxRun` is deterministic. -/
 theorem SentColdTxRun.det {row0 : conn.Conn B E} {plan : output.Plan}
     {prevMax endSeq now : U64} {r1 r2 : conn.Conn B E}
     (h1 : SentColdTxRun iR iM eR eM row0 plan prevMax endSeq now r1)
     (h2 : SentColdTxRun iR iM eR eM row0 plan prevMax endSeq now r2) : r1 = r2 := by
-  have e1 := txBody_of_run iR iM eR eM h1
-  have e2 := txBody_of_run iR iM eR eM h2
-  rw [e1, Result.ok.injEq] at e2
-  exact e2
+  cases h1 with
+  | mk z1 e1 t1 r1 =>
+    cases h2 with
+    | mk z2 e2 t2 r2 =>
+      obtain rfl := SentColdZwpRun.det iR iM eR eM z1 z2
+      obtain rfl := SentColdEcnRun.det iR iM eR eM e1 e2
+      obtain rfl := SentColdTimeoutRun.det t1 t2
+      obtain rfl := SentColdRoundRun.det r1 r2
+      rfl
 
 theorem sent_cold_to_run {self : conn.Conn B E} {plan : output.Plan}
     {prevMax endSeq now : U64} {out : conn.Conn B E}
     (h : output.Conn.sent_cold iR iM eR eM self plan prevMax endSeq now = ok out) :
     SentColdRun iR iM eR eM self plan prevMax endSeq now out := by
-  rw [sent_cold_body_eq] at h
-  dsimp only [sentColdBody] at h
+  unfold output.Conn.sent_cold at h
   obtain ⟨creditRoom, hsub, h1⟩ := Library.bind_ok_inv h
   obtain ⟨⟨limSent, limCred⟩, hlim, h2⟩ := Library.bind_ok_inv h1
   have limRun := limited_to_run hsub hlim
   simp only [uncurry_apply_pair, lift, bind_ok] at h2
-  cases hiw : (self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8 with
-  | true =>
+  cases hiw : (self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8
+  case' true =>
     simp only [hiw, ↓reduceIte] at h2
     have hiw_ne : (self.incarnation.cold_mask &&& conn.COLD_IW) ≠ 0#u8 := by
       simpa using hiw
     rw [iw_step_eq self plan prevMax endSeq, bind_ok] at h2
     by_cases htx : (self.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8
-    · simp only [htx, ↓reduceIte, Result.ok.injEq] at h2
+    case pos =>
+      simp only [htx, ↓reduceIte, Result.ok.injEq] at h2
       rw [← h2]
       exact .iw_only limRun hiw_ne htx
-    · simp only [htx, ↓reduceIte] at h2
-      exact .iw_and_tx limRun hiw_ne htx (txBody_to_run iR iM eR eM h2)
-  | false =>
+    case' neg =>
+      simp only [htx, ↓reduceIte] at h2
+      refine .iw_and_tx limRun hiw_ne htx ?_
+  case' false =>
     simp only [hiw, Bool.false_eq_true, ↓reduceIte] at h2
     have hiw_eq : (self.incarnation.cold_mask &&& conn.COLD_IW) = 0#u8 := by
       simpa using hiw
-    exact .no_iw limRun hiw_eq (txBody_to_run iR iM eR eM h2)
+    refine .no_iw limRun hiw_eq ?_
+  all_goals
+    obtain ⟨self1, hself1, h2⟩ := Library.bind_ok_inv h2
+    obtain ⟨⟨eEcn, bEcn⟩, hecnStep, h2⟩ := Library.bind_ok_inv h2
+    have hecnEq := Result.ok_injective (hecnStep.symm.trans (ecn_step_eq self1))
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj hecnEq
+    simp only [uncurry_apply_pair] at h2
+    obtain ⟨self2, hself2, h2⟩ := Library.bind_ok_inv h2
+    have ecnRun : SentColdEcnRun iR iM eR eM self1 plan prevMax self2 := by
+      cases hg : sentColdCwrGuard self1 plan prevMax with
+      | true =>
+        have hg' := hg
+        unfold sentColdCwrGuard at hg'
+        simp only [hg', ↓reduceIte] at hself2
+        rw [with_agreed_ecn_cwr_eq] at hself2
+        exact .clear_cwr hg hself2
+      | false =>
+        have hg' := hg
+        unfold sentColdCwrGuard at hg'
+        simp only [hg', Bool.false_eq_true, ↓reduceIte] at hself2
+        rw [with_agreed_ecn_eq, Result.ok.injEq] at hself2
+        rw [← hself2]
+        exact .keep hg
+    obtain ⟨⟨rTo, bTo⟩, htoStep, h2⟩ := Library.bind_ok_inv h2
+    have htoEq := Result.ok_injective (htoStep.symm.trans (recovery_timeout_step_eq self2))
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj htoEq
+    simp only [uncurry_apply_pair] at h2
+    obtain ⟨sc, hsc, h2⟩ := Library.bind_ok_inv h2
+    have timeoutRun : SentColdTimeoutRun self2 plan prevMax endSeq sc := by
+      cases hg : sentColdTimeoutGuard self2 plan prevMax endSeq with
+      | false =>
+        have hg' := hg
+        unfold sentColdTimeoutGuard at hg'
+        simp only [hg', Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hsc
+        rw [← hsc]
+        exact .inactive hg
+      | true =>
+        have hg' := hg
+        unfold sentColdTimeoutGuard at hg'
+        simp only [hg', ↓reduceIte] at hsc
+        obtain ⟨trackLimit, hlim, hsc⟩ := Library.bind_ok_inv hsc
+        by_cases hin : plan.seq ≤ trackLimit
+        · simp only [hin, ↓reduceIte] at hsc
+          obtain ⟨newEnd, hnew, hsc⟩ := Library.bind_ok_inv hsc
+          obtain ⟨segEnd, hseg, hnew⟩ := Library.bind_ok_inv hnew
+          have hsc_eq := Library.ok_inj hsc
+          rw [← hsc_eq]
+          exact .advance hg hlim hin hseg hnew
+        · simp only [hin, ↓reduceIte, bind_ok, Result.ok.injEq] at hsc
+          rw [← hsc]
+          exact .past_limit hg hlim hin
+    obtain ⟨bFast, hfastStep, h2⟩ := Library.bind_ok_inv h2
+    have hfastEq := Result.ok_injective
+      (hfastStep.symm.trans (recovery_fast_step_eq self2.incarnation.congestion.recovery))
+    subst hfastEq
+    obtain ⟨sc1, hsc1, h2⟩ := Library.bind_ok_inv h2
+    have roundRun : SentColdRoundRun self2 sc plan endSeq now sc1 := by
+      cases hf : sentColdIsFast self2.incarnation.congestion.recovery && decide (endSeq > plan.seq) with
+      | true =>
+        simp only [hf, ↓reduceIte] at hsc1
+        simp only [Bool.and_eq_true, decide_eq_true_eq] at hf
+        obtain ⟨hfast, hnew⟩ := hf
+        have hrec : self2.incarnation.congestion.recovery = .Fast := by
+          generalize self2.incarnation.congestion.recovery = r at hfast ⊢
+          cases r with
+          | None => simp [sentColdIsFast] at hfast
+          | Fast => rfl
+          | Timeout => simp [sentColdIsFast] at hfast
+        exact .fast hrec hnew hsc1
+      | false =>
+        simp only [hf, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hsc1
+        rw [← hsc1]
+        exact .skip hf
+    obtain ⟨bFast2, hfastStep2, h2⟩ := Library.bind_ok_inv h2
+    have hfastEq2 := Result.ok_injective
+      (hfastStep2.symm.trans (recovery_fast_step_eq self2.incarnation.congestion.recovery))
+    subst hfastEq2
+    have hfin := Library.ok_inj ((final_step_eq self2 sc1 plan now).symm.trans h2)
+    rw [← hfin]
+    refine .mk ?_ ecnRun timeoutRun roundRun
+    by_cases hw : self.incarnation.send.window = 0#u64
+    · simp only [hw, ↓reduceIte] at hself1
+      exact .probe hw hself1
+    · simp only [hw, ↓reduceIte, Result.ok.injEq] at hself1
+      rw [← hself1]
+      exact .open_win hw
 
 theorem sent_cold_of_run {self : conn.Conn B E} {plan : output.Plan}
     {prevMax endSeq now : U64} {out : conn.Conn B E}
     (run : SentColdRun iR iM eR eM self plan prevMax endSeq now out) :
     output.Conn.sent_cold iR iM eR eM self plan prevMax endSeq now = ok out := by
-  rw [sent_cold_body_eq]
-  dsimp only [sentColdBody]
-  match run with
-  | .iw_only (limSent := limSent) (limCred := limCred)
-      (limited_run := hlim) (iw_active := hiw) (tx_clear := htx) =>
+  unfold output.Conn.sent_cold
+  cases run
+  case iw_only hlim hiw htx =>
     obtain ⟨creditRoom, hsub, hlim_eq⟩ := limited_of_run hlim
-    have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = true := by
-      simp [hiw]
+    unfold sentColdLimitedGuard at hlim_eq
+    have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = true := by simp [hiw]
     rw [hsub, bind_ok, hlim_eq, bind_ok]
     simp only [uncurry_apply_pair, lift, bind_ok, hiw', ↓reduceIte]
     rw [iw_step_eq self plan prevMax endSeq, bind_ok]
     simp only [htx, ↓reduceIte]
-  | .iw_and_tx (limSent := limSent) (limCred := limCred)
-      (limited_run := hlim) (iw_active := hiw) (tx_active := htx) (tx_run := htxRun) =>
+  case' iw_and_tx hlim hiw htx htxRun =>
     obtain ⟨creditRoom, hsub, hlim_eq⟩ := limited_of_run hlim
-    have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = true := by
-      simp [hiw]
+    unfold sentColdLimitedGuard at hlim_eq
+    have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = true := by simp [hiw]
     rw [hsub, bind_ok, hlim_eq, bind_ok]
     simp only [uncurry_apply_pair, lift, bind_ok, hiw', ↓reduceIte]
     rw [iw_step_eq self plan prevMax endSeq, bind_ok]
     simp only [htx, ↓reduceIte]
-    exact txBody_of_run iR iM eR eM htxRun
-  | .no_iw (limSent := limSent) (limCred := limCred)
-      (limited_run := hlim) (iw_clear := hiw) (tx_run := htxRun) =>
+  case' no_iw hlim hiw htxRun =>
     obtain ⟨creditRoom, hsub, hlim_eq⟩ := limited_of_run hlim
-    have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = false := by
-      simp [hiw]
+    unfold sentColdLimitedGuard at hlim_eq
+    have hiw' : ((self.incarnation.cold_mask &&& conn.COLD_IW) != 0#u8) = false := by simp [hiw]
     rw [hsub, bind_ok, hlim_eq, bind_ok]
     simp only [uncurry_apply_pair, lift, bind_ok, hiw', Bool.false_eq_true, ↓reduceIte]
-    exact txBody_of_run iR iM eR eM htxRun
+  all_goals
+    cases htxRun with
+    | mk hzwp hecn hto hrnd =>
+      apply Library.bind_eq_ok.mpr
+      refine ⟨_, zwp_of_run iR iM eR eM hzwp, ?_⟩
+      apply Library.bind_eq_ok.mpr
+      refine ⟨(_, _), ecn_step_eq _, ?_⟩
+      simp only [uncurry_apply_pair]
+      rw [ecn_of_run iR iM eR eM hecn, bind_ok]
+      apply Library.bind_eq_ok.mpr
+      refine ⟨(_, _), recovery_timeout_step_eq _, ?_⟩
+      simp only [uncurry_apply_pair]
+      rw [timeout_of_run hto, bind_ok]
+      apply Library.bind_eq_ok.mpr
+      refine ⟨_, recovery_fast_step_eq _, ?_⟩
+      rw [round_of_run hrnd, bind_ok]
+      apply Library.bind_eq_ok.mpr
+      refine ⟨_, recovery_fast_step_eq _, ?_⟩
+      exact final_step_eq _ _ _ _
 
 /-- The effect lemma of `sent_cold`, the only proof that unfolds it. -/
 theorem sent_cold_effect (self : conn.Conn B E) (plan : output.Plan)

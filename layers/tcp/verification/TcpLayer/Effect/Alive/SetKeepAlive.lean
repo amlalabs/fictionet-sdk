@@ -53,47 +53,40 @@ inductive SetKeepAliveRun (row : conn.Conn B E) (intervalMs : U64) : conn.Conn B
       (arm : alive.Conn.arm_idle iR iM eR eM settled = ok row') :
       SetKeepAliveRun row intervalMs row'
 
-private def setKeepAliveBody (row : conn.Conn B E) (intervalMs : U64) : Result (conn.Conn B E) := do
-  let started ← alive.Conn.start_keeping iR iM eR eM row
-  let clamped ← alive.clamp_idle_ms intervalMs
-  let settled ← alive.Conn.settle_idle iR iM eR eM
-    (setKeepAliveBeforeSettle started intervalMs clamped)
-  alive.Conn.arm_idle iR iM eR eM settled
-
-private theorem set_keep_alive_body (row : conn.Conn B E) (intervalMs : U64) :
-    alive.Conn.set_keep_alive iR iM eR eM row intervalMs =
-      setKeepAliveBody iR iM eR eM row intervalMs := by
-  unfold alive.Conn.set_keep_alive setKeepAliveBody
-  congr 1
-  funext started
-  by_cases h1 : started.settings.keep_alive_ms = seq.FAR <;>
-    by_cases h2 : intervalMs = seq.FAR
-  all_goals
-    simp only [h1, h2, bind_ok, ↓reduceIte]
-    congr 1
-    funext clamped
-    cases hst : started.incarnation.state <;>
-      simp only [setKeepAliveBeforeSettle, h1, h2, hst, or_true, or_false,
-        Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair]
-
 theorem set_keep_alive_to_run {row row' : conn.Conn B E} {intervalMs : U64}
     (h : alive.Conn.set_keep_alive iR iM eR eM row intervalMs = ok row') :
     SetKeepAliveRun iR iM eR eM row intervalMs row' := by
-  rw [set_keep_alive_body] at h
-  unfold setKeepAliveBody at h
+  unfold alive.Conn.set_keep_alive at h
   obtain ⟨started, startKeeping, h⟩ := bind_ok_inv h
-  obtain ⟨clamped, clamp, h⟩ := bind_ok_inv h
-  obtain ⟨settled, settle, arm⟩ := bind_ok_inv h
-  exact .done startKeeping clamp settle arm
+  by_cases h1 : started.settings.keep_alive_ms = seq.FAR <;>
+    by_cases h2 : intervalMs = seq.FAR
+  all_goals
+    simp only [h1, h2, bind_ok, ↓reduceIte] at h
+    obtain ⟨clamped, clamp, h⟩ := bind_ok_inv h
+    cases hst : started.incarnation.state <;>
+      simp only [hst, Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at h <;>
+      obtain ⟨settled, settle, arm⟩ := bind_ok_inv h <;>
+      exact .done startKeeping (by simpa only [h2] using clamp)
+        (by simpa only [setKeepAliveBeforeSettle, h1, h2, hst, or_true, or_false,
+          Bool.false_eq_true, ↓reduceIte] using settle) arm
 
 theorem set_keep_alive_of_run {row row' : conn.Conn B E} {intervalMs : U64}
     (run : SetKeepAliveRun iR iM eR eM row intervalMs row') :
     alive.Conn.set_keep_alive iR iM eR eM row intervalMs = ok row' := by
-  rw [set_keep_alive_body]
-  unfold setKeepAliveBody
+  unfold alive.Conn.set_keep_alive
   match run with
-  | .done (startKeeping := startKeeping) (clamp := clamp) (settle := settle) (arm := arm) =>
-    simp only [startKeeping, clamp, settle, arm, bind_ok]
+  | .done (started := started) (startKeeping := startKeeping) (clamp := clamp)
+      (settle := settle) (arm := arm) =>
+    rw [startKeeping, bind_ok]
+    by_cases h1 : started.settings.keep_alive_ms = seq.FAR <;>
+      by_cases h2 : intervalMs = seq.FAR
+    all_goals
+      simp only [clamp, bind_ok]
+      simp only [h1, h2, bind_ok, ↓reduceIte]
+      cases hst : started.incarnation.state <;>
+        simp only [setKeepAliveBeforeSettle, h1, h2, hst, or_true, or_false,
+          Bool.false_eq_true, ↓reduceIte, bind_ok, uncurry_apply_pair] at settle ⊢ <;>
+        simp only [settle, bind_ok, arm]
 
 /-- The effect lemma of `Conn::set_keep_alive`. -/
 theorem set_keep_alive_effect (row : conn.Conn B E) (intervalMs : U64) (row' : conn.Conn B E) :

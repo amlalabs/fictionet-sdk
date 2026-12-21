@@ -129,10 +129,7 @@ theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   refine
-    { kept := hRel.kept
-      no_wire_close := hRel.no_wire_close
-      no_rtt_cleared := hRel.no_rtt_cleared
-      open_first := hRel.open_first
+    { hRel with
       clock_inv := by
         refine hRel.clock_inv.frame [.rows, .cookieSentAt] ?_ ?_
         · clock_same
