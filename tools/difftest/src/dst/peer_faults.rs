@@ -1490,14 +1490,14 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
         ),
         (
             "smaller-rfc-window",
-            "RFC 9293 3.10.7.4 (SND.WND is set only when SND.WL1 < SEG.SEQ, or SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK); Linux tcp_may_update_window takes it from any ACK of new data (#779, measured)",
+            "RFC 9293 3.10.7.4 (SND.WND is set only when SND.WL1 < SEG.SEQ, or SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK); Linux tcp_may_update_window takes it from any ACK of new data (measured)",
             rfc_window_gap(&seen, Direction::In)
                 .filter(|g| g.2 > 0)
                 .map(gap_said),
         ),
         (
             "smaller-rfc-window-subject",
-            "RFC 9293 3.10.7.4 (SND.WND is set only when SND.WL1 < SEG.SEQ, or SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK); Linux tcp_may_update_window takes it from any ACK of new data (#779, measured)",
+            "RFC 9293 3.10.7.4 (SND.WND is set only when SND.WL1 < SEG.SEQ, or SND.WL1 = SEG.SEQ and SND.WL2 =< SEG.ACK); Linux tcp_may_update_window takes it from any ACK of new data (measured)",
             rfc_window_gap(&seen, Direction::Out)
                 .filter(|g| g.2 > 0)
                 .map(gap_said),
