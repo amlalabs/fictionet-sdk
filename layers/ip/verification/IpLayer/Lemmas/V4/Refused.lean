@@ -84,7 +84,7 @@ theorem datagram4_header_eq (w : List UInt8) (hw : WellFormed4 w) :
 
 def mayReport4Bool (a : v4.Cast4) (l : fictionet_interface_packets.LinkCast) (u : U32) : Bool :=
   (match a with | .Ours => true | _ => false) &&
-  (match l with | .Broadcast => false | _ => true) &&
+  (match l with | .Unicast => true | _ => false) &&
   (u != 0#u32)
 
 theorem mayReport4Bool_elim (a : v4.Cast4) (l : fictionet_interface_packets.LinkCast) (u : U32)

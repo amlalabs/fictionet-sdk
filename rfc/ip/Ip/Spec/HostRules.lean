@@ -2147,14 +2147,17 @@ RFC 1122 3.2.2:
 -/
 /-- RFC 1122 3.2.2: "An ICMP error message MUST NOT be sent as the result of
 receiving:" an ICMP error message, or a datagram destined to an IP broadcast or IP
-multicast address, or a datagram sent as a link-layer broadcast, or a non-initial
-fragment, or a datagram whose source address does not define a single host.
-These are host rules: the router's further link-multicast rule (RFC 1812
-4.3.2.7) is not its rule, and `link` is the actual link classification. -/
+multicast address, or a datagram sent as a link-layer broadcast or a link-layer
+multicast, or a non-initial fragment, or a datagram whose source address does
+not define a single host. RFC 1122 names only the link-layer broadcast; the
+link-layer multicast follows Linux (`__icmp_send` sends no error when
+`pkt_type != PACKET_HOST`), and RFC 1812 4.3.2.7 asks the same of a router: no
+ICMP error about a packet sent as a link-layer broadcast or multicast. `link` is
+the actual link classification. -/
 def mayReport4 (cfg : HostConfig) (d : List UInt8) (link : LinkCast) : Bool :=
   !(v4Protocol d == 1 && icmpError4 (byteAt d (v4Ihl d * 4))) &&
   !broadcastTo4 cfg (destination4 d) &&
-  !multicast4 (destination4 d) && link != .broadcast && v4FragmentOffset d == 0 &&
+  !multicast4 (destination4 d) && link == .unicast && v4FragmentOffset d == 0 &&
   singleHost4 cfg (source4 d)
 
 /- RFC text (verbatim):

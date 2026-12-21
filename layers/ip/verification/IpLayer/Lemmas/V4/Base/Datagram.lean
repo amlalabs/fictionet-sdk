@@ -355,7 +355,7 @@ theorem datagram_spec
     have hmay_eq : mayReport4 (hostOf c e4 e6 g4 g6) w (castOf link) =
         (!(broadcastTo4 (hostOf c e4 e6 g4 g6) (natBytes 4 h.destination.val)) &&
          !(multicast4 (natBytes 4 h.destination.val)) &&
-         (castOf link != .broadcast) && (s24 != 0#u32)) := by
+         (castOf link == .unicast) && (s24 != 0#u32)) := by
       unfold mayReport4
       rw [hsh, hdst_nb, show (v4Protocol w == 1) = false by simpa using hp1,
         show (v4FragmentOffset w == 0) = true by simpa using hwh.2]
@@ -372,7 +372,7 @@ theorem datagram_spec
         Bool.eq_false_iff.mpr (by rw [ne_eq, multicast4_natBytes]; omega)
       cases link with
       | Unicast => exact ⟨s24 != 0#u32, by simp [hs24], by rw [hmay_eq, hbf, hmf]; rfl⟩
-      | Multicast => exact ⟨s24 != 0#u32, by simp [hs24], by rw [hmay_eq, hbf, hmf]; rfl⟩
+      | Multicast => exact ⟨false, by simp [hs24], by rw [hmay_eq, hbf, hmf]; rfl⟩
       | Broadcast => exact absurd rfl hnl
     | Broadcast =>
       obtain ⟨_, hbi, _⟩ := hbc.mp rfl

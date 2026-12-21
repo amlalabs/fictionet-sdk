@@ -637,7 +637,7 @@ spec Ip.Spec.HostRules FictionetSpec.Ip.Host.linkLocal4 8374739494446877303
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.linkMtuAfter 16778337382092246510
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.loopback4 6888912797244460677
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.loopback6 7065943252373268921
-spec Ip.Spec.HostRules FictionetSpec.Ip.Host.mayReport4 15706339054386685998
+spec Ip.Spec.HostRules FictionetSpec.Ip.Host.mayReport4 4563437538625425392
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.mayReport6 14727991409602273152
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.multicast4 3941584214012520039
 spec Ip.Spec.HostRules FictionetSpec.Ip.Host.multicast6 16824584450773028537

@@ -52,11 +52,11 @@ def v4.may_report4
     | v4.Cast4.Acquiring => ok false
   let b1 ←
     match link with
-    | fictionet_interface_packets.LinkCast.Unicast => ok false
+    | fictionet_interface_packets.LinkCast.Unicast => ok true
     | fictionet_interface_packets.LinkCast.Multicast => ok false
-    | fictionet_interface_packets.LinkCast.Broadcast => ok true
+    | fictionet_interface_packets.LinkCast.Broadcast => ok false
   let i ← source >>> 24#i32
-  ok ((b && (¬ b1)) && (i != 0#u32))
+  ok ((b && b1) && (i != 0#u32))
 
 /-- [fictionet_layer_ip::v4::classify4]:
     Source: 'layers/ip/src/v4.rs' -/

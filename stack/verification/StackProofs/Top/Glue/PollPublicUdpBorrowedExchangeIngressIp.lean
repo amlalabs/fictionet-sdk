@@ -290,7 +290,7 @@ theorem borrow_ip_arrive_loopback {R MB : Usize} (ip : StackEffect.StackIp R MB)
       rw [ite_eq_right (by decide), ite_eq_left rfl])
     apply thenOk (a := true) (by
       apply thenOk (a := true) rfl
-      apply thenOk (a := false) rfl
+      apply thenOk (a := true) rfl
       apply thenOk hSr24
       exact congrArg ok (by decide))
     rfl

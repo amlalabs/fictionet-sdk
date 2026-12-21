@@ -285,11 +285,23 @@ fn own_ipv4_sources_are_allowed_only_on_a_loopback_link() {
 #[test]
 fn what_ip_says_of_a_datagram_follows_rfc_1122() {
     let mut l = ip();
-    // RFC 1122 3.2.2: only a link-layer broadcast forbids an error.
+    // RFC 1122 3.2.2 forbids an error for a datagram sent as a link-layer
+    // broadcast; Linux's __icmp_send sends none for one in any frame not
+    // to this host alone ("if (skb_in->pkt_type != PACKET_HOST) goto
+    // out;"), a link-layer multicast too.
     let p = v4(17, YOU, ME, &[1; 8]);
-    let Up::Upward(Upward::Transport { d, .. }) =
-        handed(arrive4_as(&mut l, LinkCast::Multicast, &p))
-    else {
+    let up = handed(arrive4_as(&mut l, LinkCast::Multicast, &p));
+    let Up::Upward(Upward::Transport { d, .. }) = up else {
+        panic!("a datagram");
+    };
+    assert!(!d.reply_allowed);
+    l.refused(0, PairRefusal::Neither(up));
+    assert!(
+        l.prepare(0).is_none(),
+        "an error for a link-layer multicast"
+    );
+    let up = handed(arrive4(&mut l, &p));
+    let Up::Upward(Upward::Transport { d, .. }) = up else {
         panic!("a datagram");
     };
     assert!(d.reply_allowed);

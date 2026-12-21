@@ -280,7 +280,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
   have hMayRep : fictionet_layer_ip.v4.may_report4 bareIpLoopbackCidr.address .Ours .Unicast = ok true := by
     unfold fictionet_layer_ip.v4.may_report4
     apply thenOk (a := true) rfl
-    apply thenOk (a := false) rfl
+    apply thenOk (a := true) rfl
     apply thenOk hSr24
     rfl
   have hSpecDest : fictionet_layer_ip.v4.specific (ipMem R0 MB0) st.ip.host true = ok .Destination := rfl

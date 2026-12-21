@@ -196,11 +196,13 @@ impl<M: Memory> Host<M> {
 /// section 3.2.2: no error for a datagram to a broadcast or multicast
 /// destination, sent as a link-layer broadcast, or from a source that does
 /// not define a single host; `addressed4` has refused the other such
-/// sources).
+/// sources). Nor for one sent as a link-layer multicast, which RFC 1122
+/// leaves open: Linux's `__icmp_send` answers only a frame to this host
+/// alone (`if (skb_in->pkt_type != PACKET_HOST) goto out;`).
 #[cfg_attr(not(feature = "small"), inline(always))]
 #[must_use]
 const fn may_report4(source: u32, cast: Cast4, link: LinkCast) -> bool {
-    matches!(cast, Cast4::Ours) & !matches!(link, LinkCast::Broadcast) & (source >> 24 != 0)
+    matches!(cast, Cast4::Ours) & matches!(link, LinkCast::Unicast) & (source >> 24 != 0)
 }
 
 /// An IPv4 packet from the link (RFC 791 section 3.2, RFC 1122 section
