@@ -527,6 +527,7 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
   case probe_at_sync =>
     exact TcpLayerTopFrame.probeAt_far
       (sameProbe.trans (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync oldListen))
+      (fun hf _ => by rw [listening] at hf; exact hf.elim)
   case release_orphaned =>
     have kept := matched.release_orphaned
     have noRelease := TcpLayerLogReleased.releasedIn_false_of_noRelease

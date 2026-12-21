@@ -131,4 +131,57 @@ theorem onlyZeroWindowProbe_of_rtoProbe {row : conn.Conn Bf Rn} {inc : Inc Msg}
   rw [onlyZeroWindowProbeOutstanding_eq, hzero, hfs, hlatch]
   rfl
 
+/-- Converse of `onlyZeroWindowProbe_of_rtoProbe`: when the specification says only a
+zero-window persist probe is outstanding, `ProbeAtSync` pins `probe_at = SND.UNA`, so the
+native RTO step takes the persist-probe exemption (`rtoProbe = true`). -/
+theorem rtoProbe_of_onlyZeroWindowProbe {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait) (hiss_le : row.send.iss.val ≤ row.send.una.val)
+    (hflight : row.send.una.val < row.send.max.val)
+    (hspan : row.send.max.val - row.send.una.val < 2147483648)
+    (hz : onlyZeroWindowProbeOutstanding inc.agreed inc.proto = true) :
+    TcpLayerTopTimersTickRtoShape.rtoProbe row = true := by
+  rw [TcpLayerTopInv.onlyZeroWindowProbeOutstanding_eq] at hz
+  simp only [Bool.and_eq_true, beq_iff_eq] at hz
+  obtain ⟨⟨hzero, hfs⟩, hlatch⟩ := hz
+  have hss := hm.snd_sync hft (Nat.lt_of_le_of_lt hiss_le hflight)
+  have hsyn : (sndState inc.agreed inc.proto).synAcked = true :=
+    TcpLayerTopInv.synAcked_of_probeLatched inc.agreed inc.proto hlatch
+  have hiu : row.send.iss.val < row.send.una.val := by
+    rw [hss.2.2.2.1] at hsyn
+    exact of_decide_eq_true hsyn
+  have hw0 : row.send.window = 0#u64 :=
+    (TcpLayerTopRowEmitRecords.adoptedZero_iff_window hm hft hntw hiu (le_of_lt hflight)).1 hzero
+  have hpa : row.retrans.probe_at = row.send.una :=
+    TcpLayerTopFrame.probeAt_of_latched hm.probe_at_sync hft hntw hlatch
+  have hone : row.send.max.val - row.send.una.val = 1 := by
+    unfold flightSize at hfs
+    simp only [hss.1, Option.isSome_some, ↓reduceIte, hss.2.1, hss.2.2.1] at hfs
+    have hsub : (UInt32.ofNat row.send.max.val - UInt32.ofNat row.send.una.val).toNat =
+        row.send.max.val - row.send.una.val := by
+      grind
+    rw [hsub] at hfs
+    exact hfs
+  have hne : row.send.una ≠ row.send.iss := by
+    intro h; have := congrArg UScalar.val h; omega
+  unfold TcpLayerTopTimersTickRtoShape.rtoProbe TcpLayerTier1.flightBeyondProbe
+    TcpLayerTier1.probeOctets
+  change (!(decide (row.send.una = row.send.iss)) && (row.send.window == 0#u64)) &&
+    !(decide ((if row.retrans.probe_at = row.send.una then 1 else 0) <
+      row.send.max.val - row.send.una.val)) = true
+  simp [hne, hw0, hpa, hone]
+
+theorem not_onlyZeroWindowProbe_of_rtoProbe_false {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait) (hiss_le : row.send.iss.val ≤ row.send.una.val)
+    (hflight : row.send.una.val < row.send.max.val)
+    (hspan : row.send.max.val - row.send.una.val < 2147483648)
+    (hnp : TcpLayerTopTimersTickRtoShape.rtoProbe row = false) :
+    onlyZeroWindowProbeOutstanding inc.agreed inc.proto = false := by
+  cases hz : onlyZeroWindowProbeOutstanding inc.agreed inc.proto with
+  | false => rfl
+  | true =>
+    exact absurd ((rtoProbe_of_onlyZeroWindowProbe hm hft hntw hiss_le hflight hspan hz).symm.trans hnp)
+      (by decide)
+
 end TcpLayerTopStreamProbeRto

@@ -376,7 +376,7 @@ theorem rxQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     rw [TcpLayerTopSackNewest.newestOctet_snoc_unprocessed _ _ x hne] at h
     cases h
   case probeLatch =>
-    exact fun h => probeLatched_snoc_received _ _ x h
+    exact probeLatched_snoc_received_iff _ _ x
       (by rw [sndState_snoc_nonProcess _ _ _ hne])
   case pathRoom =>
     intro hpr e he t n hpm
@@ -533,7 +533,8 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
   case newest =>
     intro y h
     rwa [TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
-  case probeLatch => exact probeLatched_snoc_sent _ _ x
+  case probeLatch =>
+    rw [probeLatched_snoc]; simp [hq.data]
   case pathRoom =>
     intro hpr e he t n hpm
     rcases List.mem_append.mp he with he | he

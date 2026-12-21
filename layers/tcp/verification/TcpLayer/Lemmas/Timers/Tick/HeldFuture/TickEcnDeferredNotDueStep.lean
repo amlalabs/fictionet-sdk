@@ -321,7 +321,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
   case probe_at_sync =>
     show ProbeAtSync _ inc'.agreed inc'.proto
     rw [protoEq]
-    exact TcpLayerTopFrame.probeAt_keep hrm.probe_at_sync rfl rfl rfl (Nat.le_refl _) id
+    exact TcpLayerTopFrame.probeAt_keep hrm.probe_at_sync rfl rfl rfl (Nat.le_refl _) rfl
   case listen_sync =>
     intro listens
     change row.state = .Listen at listens

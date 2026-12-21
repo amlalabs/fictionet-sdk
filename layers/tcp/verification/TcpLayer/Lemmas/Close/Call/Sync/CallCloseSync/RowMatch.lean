@@ -768,10 +768,8 @@ theorem close_sync_rowMatch
       (fun e => by
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at e ⊢)
-      (fun h => by
-        rw [TcpLayerTopInv.probeLatched_snoc_of _ _ _ (fun _ h0 => by cases h0)
-          (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0)]
-        exact h)
+      (TcpLayerTopInv.probeLatched_snoc_of _ _ _ (fun _ h0 => by cases h0)
+        (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0))
   case rto_sync =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rto_sync
     exact fun _ => by

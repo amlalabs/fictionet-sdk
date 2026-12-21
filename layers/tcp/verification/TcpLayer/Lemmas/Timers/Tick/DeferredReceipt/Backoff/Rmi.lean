@@ -254,12 +254,31 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
       row.send (decide (row.send.una = row.send.iss))
     have hprotoEq : (Inc.appendOwn inc (List.map Ev.entry (waitingBackoffEntries row now))).proto = inc.proto := hproto'
     rw [hprotoEq]
+    have hnpLog : onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false := by
+      change onlyZeroWindowProbeOutstanding inc.agreed inc.proto = false
+      rw [TcpLayerTopInv.onlyZeroWindowProbeOutstanding_eq]
+      have hfs0 : flightSize inc.agreed inc.proto = 0 := by
+        unfold flightSize
+        have heo : earliestOutstanding inc.agreed inc.proto = none :=
+          TcpLayerTopTimersTickEcnRfc.earliestOutstanding_none hm four hiss huna
+        unfold earliestOutstanding at heo
+        cases hissOpt : (sndState inc.agreed inc.proto).iss with
+        | none => simp [hissOpt]
+        | some i =>
+          simp only [hissOpt, Option.isSome_some, ↓reduceIte] at heo ⊢
+          split at heo
+          · cases heo
+          · rename_i hne
+            have heq : (sndState inc.agreed inc.proto).nxt = (sndState inc.agreed inc.proto).una :=
+              (by simpa [bne_iff_ne] using hne : (sndState inc.agreed inc.proto).una = _).symm
+            simp [heq]
+      simp [hfs0]
     refine ⟨e1, e2, e3, e4, e5, e6,
-      fun _ => by rw [hwb]; exact reducedThisWindow_backoff inc.agreed (entries inc.log) now.val none false na rep,
+      fun _ => by rw [hwb]; exact reducedThisWindow_backoff inc.agreed (entries inc.log) now.val none false na rep hnpLog,
       ?_, by
         rw [hwb]
         exact reductionWindow_at_sent
-          ((lastReductionOffset_backoff _ _ _ _ _ _ _).trans
+          ((lastReductionOffset_backoff _ _ _ _ _ _ _ hnpLog).trans
             (congrArg some (sentNew_backoff _ _ _ _ _ _ _).symm)) markerBound
           (waitingBackoff_marker_covers row hiss (by rw [huna]) hlim)⟩
     intro _ i x m hi _ _ _ _ _ _ _ hnoTe

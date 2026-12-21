@@ -82,7 +82,6 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
     | exact False.elim ((by decide : _ ∉ icmpKept) ho)
     | simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf, htr, hproto,
         TcpLayerTopFrame.appendOwn_pair]
-  case probeLatch => exact id
   case newest => exact fun _ h => h
   case names =>
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append]

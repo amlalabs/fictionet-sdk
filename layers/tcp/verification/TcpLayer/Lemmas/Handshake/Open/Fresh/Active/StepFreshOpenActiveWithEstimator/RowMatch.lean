@@ -232,7 +232,7 @@ theorem step_fresh_open_active_row_match
   case retrans_sync =>
     exact fun _ hlt => by rw [hr'_una, hr'_max] at hlt; omega
   case probe_at_sync =>
-    exact TcpLayerTopFrame.probeAt_far hr'_pfar
+    exact TcpLayerTopFrame.probeAt_far hr'_pfar (fun _ _ => by rw [hinc_proto]; rfl)
   case rto_sync =>
     exact fun _ => by
         rw [hinc_log, hinc_agreed]

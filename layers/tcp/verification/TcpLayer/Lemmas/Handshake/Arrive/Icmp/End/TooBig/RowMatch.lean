@@ -621,11 +621,10 @@ theorem tooBig_cut_postMatch {mem : memory.Memory M Bf Rn Rw Ow}
           outstandingOld, fun k =>
         TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet
           _ _ suffix _ k quietStall outstandingOld⟩
-    · intro latched
-      show probeLatched next.agreed next.proto = true
+    · show probeLatched next.agreed next.proto = probeLatched incPath.agreed incPath.proto
       rw [protocolRead, probeLatched_snoc_of _ _ _ (fun _ h => by simp only [pathEvent] at h; cases h)
-        (fun _ h => by simp only [pathEvent] at h; cases h) (fun _ _ h => by simp only [pathEvent] at h; cases h)]
-      exact latched
+        (fun _ h => by simp only [pathEvent] at h; cases h) (fun _ _ h => by simp only [pathEvent] at h; cases h),
+        agreementRead]
     · show ∀ y, newestOctet next.agreed next.proto y = true →
         newestOctet incPath.agreed incPath.proto y = true
       intro y newest

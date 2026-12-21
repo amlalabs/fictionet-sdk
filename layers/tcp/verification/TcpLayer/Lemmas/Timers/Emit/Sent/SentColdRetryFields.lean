@@ -244,5 +244,44 @@ theorem sent_cold_probe_at {B E : Type}
     · exact tail _ run rfl rfl rfl
   · exact tail _ run rfl rfl rfl
 
+theorem sent_cold_probe_at_exact {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row sent : conn.Conn B E) (plan : output.Plan) (prevMax endSeq now : U64)
+    (hcms : ColdMaskSound row)
+    (run : output.Conn.sent_cold bR bM eR eM row plan prevMax endSeq now = ok sent)
+    (hw : row.incarnation.send.window = 0#u64)
+    (hst : (match row.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) = true)
+    (hs : (plan.flags &&& arrive.SYN) = 0#u8) :
+    sent.incarnation.retrans.probe_at = probeAtAfter row.incarnation plan prevMax := by
+  have hctx : (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8) = true := by
+    have hct : coldTx row = true := by
+      unfold coldTx
+      simp [conn.Conn.send, conn.Conn.state, hw]
+      exact Or.inl (Or.inl (Or.inr hst))
+    have hnz : row.cold_mask.val &&& conn.COLD_TX.val ≠ 0 := hcms.1 hct
+    refine bne_iff_ne.mpr (fun e => hnz ?_)
+    have hv := congrArg UScalar.val e
+    rw [UScalar.val_and] at hv
+    exact hv
+  have tail (before : conn.Conn B E)
+      (h : sentColdTail bR bM eR eM before plan prevMax endSeq now = ok sent)
+      (hw' : before.incarnation.send.window = row.incarnation.send.window)
+      (hpa : probeAtAfter before.incarnation plan prevMax = probeAtAfter row.incarnation plan prevMax) :
+      sent.incarnation.retrans.probe_at = probeAtAfter row.incarnation plan prevMax := by
+    obtain ⟨r', h', hrest⟩ := sent_cold_tail_spec bR bM eR eM before plan prevMax endSeq now
+    obtain rfl := ok_inj (h.symm.trans h')
+    rw [hrest.probe_at, hw', hpa, ite_eq_left ⟨hw, hs⟩]
+  rw [sent_cold_eq] at run
+  split at run
+  · split at run
+    · rename_i hzero
+      have h0 : (row.incarnation.cold_mask &&& conn.COLD_TX != 0#u8) = false :=
+        bne_eq_false_iff_eq.mpr hzero
+      exact absurd (hctx.symm.trans h0) (by decide)
+    · exact tail _ run rfl rfl
+  · exact tail _ run rfl rfl
+
 #print axioms sent_cold_last_send
+#print axioms sent_cold_probe_at_exact
 end TcpLayerTopTimersEmitSent

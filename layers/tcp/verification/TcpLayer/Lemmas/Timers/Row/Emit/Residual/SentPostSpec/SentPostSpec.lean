@@ -561,7 +561,12 @@ theorem sent_post_spec {B E : Type}
         (probeAtSent_left hs6_pat
           (hs5_win.trans ((congrArg conn.Sending.window hs4_snd).trans hs3_win)).symm
           (hs5_una.trans ((congrArg conn.Sending.una hs4_snd).trans hs3_una)).symm
-          (congrArg conn.RetransLimits.probe_at (hs5_ret.trans (hs4_ret.trans hs3_ret))).symm)
+          (congrArg conn.RetransLimits.probe_at (hs5_ret.trans (hs4_ret.trans hs3_ret))).symm
+          (by
+            rw [hs5_st.trans (hs4_st.trans hs3_st)]
+            by_cases hF : (syn_fin &&& arrive.FIN != 0#u8) = true
+            · simp only [hF, ↓reduceIte]; cases c.incarnation.state <;> rfl
+            · simp only [hF, ↓reduceIte, Bool.false_eq_true]))
         (congrArg conn.RetransLimits.probe_at hc1_ret)
       r2_syn_ms_eq := (congrArg conn.RetransLimits.r2_syn_ms hc1_ret).trans (hs6_r2s.trans (congrArg conn.RetransLimits.r2_syn_ms (hs5_ret.trans (hs4_ret.trans hs3_ret))))
       next_rtt_config_eq := sent_next_rtt_config bR bM eR eM c c1 b now hrun

@@ -387,11 +387,11 @@ theorem resentByTimer_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
 #print axioms timerResentPosition_backoff
 #print axioms resentByTimer_backoff
 
-/-- An expiry's backoff entries put the last reduction at the data sent
-before it (the expiry is a reduction, RFC 5681 section 3.1, and the entries
-after it send nothing). -/
+/-- Outside a lone zero-window probe, an expiry's backoff entries put the last
+reduction at the data sent before it (RFC 5681 section 3.1). -/
 theorem lastReductionOffset_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (cong : Option CongestionVars) (cr na rep : Bool) :
+    (cong : Option CongestionVars) (cr na rep : Bool)
+    (hnp : onlyZeroWindowProbeOutstanding a (proj tr) = false) :
     lastReductionOffset a (tr ++ rtoBackoffEntries t cong cr na rep) =
       some (sentNew a tr) := by
   rw [append_backoff_eq]
@@ -400,7 +400,8 @@ theorem lastReductionOffset_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
     fun _ he => restKind_of_mem he
   refine foldl_prefixes_append_inv _ _ (fun o => o = some (sentNew a tr)) _ _ ?_ ?_
   · show List.foldl _ none (prefixes (tr ++ [Entry.timerExpired t])) = some (sentNew a tr)
-    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]; rfl
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+    simp [hnp]
   · intro ys1 e ys2 hsplit acc hacc
     have hsn : sentNew a ((tr ++ [Entry.timerExpired t]) ++ ys1) = sentNew a tr := by
       rw [sentNew_append_noSent a ys1 _ (fun x hx => (restKind_nonTxRx
@@ -420,12 +421,50 @@ theorem lastReductionOffset_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
     · exact hacc
     · exact hacc
 
+/-- A probe-only expiry with no congestion cut and no CWR record leaves
+`lastReductionOffset` unchanged (RFC 3168 section 6.1.2). -/
+theorem lastReductionOffset_backoff_probe (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (na rep : Bool)
+    (hp : onlyZeroWindowProbeOutstanding a (proj tr) = true) :
+    lastReductionOffset a (tr ++ rtoBackoffEntries t none false na rep) =
+      lastReductionOffset a tr := by
+  rw [append_backoff_eq]
+  unfold lastReductionOffset
+  have hrest : ∀ e ∈ (backoffRest t none false na rep : List (Entry M)),
+      e = Entry.negativeAdvice t ∨ e = Entry.report t .excessiveRetransmission := by
+    intro e he
+    simp only [backoffRest, Bool.false_eq_true, ↓reduceIte, List.nil_append, List.mem_append] at he
+    rcases he with h1 | h2
+    · split at h1
+      · left; exact List.mem_singleton.mp h1
+      · cases h1
+    · split at h2
+      · right; exact List.mem_singleton.mp h2
+      · cases h2
+  refine foldl_prefixes_append_inv _ _ (fun o => o = lastReductionOffset a tr) _ _ ?_ ?_
+  · show List.foldl _ none (prefixes (tr ++ [Entry.timerExpired t])) = lastReductionOffset a tr
+    rw [TcpLayerTopHandshakeUserTrace.prefixes_snoc, List.foldl_append]
+    simp [hp, lastReductionOffset]
+  · intro ys1 e ys2 hsplit acc hacc
+    rcases hrest e (mem_of_split hsplit) with rfl | rfl <;> exact hacc
+
 theorem reducedThisWindow_backoff (a : Agreed) (tr : List (Entry M)) (t : Nat)
-    (cong : Option CongestionVars) (cr na rep : Bool) :
+    (cong : Option CongestionVars) (cr na rep : Bool)
+    (hnp : onlyZeroWindowProbeOutstanding a (proj tr) = false) :
     reducedThisWindow a (tr ++ rtoBackoffEntries t cong cr na rep) = true := by
   unfold reducedThisWindow
-  rw [lastReductionOffset_backoff, sentNew_backoff]
+  rw [lastReductionOffset_backoff a tr t cong cr na rep hnp, sentNew_backoff]
   simp
+
+theorem reducedThisWindow_backoff_probe (a : Agreed) (tr : List (Entry M)) (t : Nat)
+    (na rep : Bool)
+    (hp : onlyZeroWindowProbeOutstanding a (proj tr) = true) :
+    reducedThisWindow a (tr ++ rtoBackoffEntries t none false na rep) =
+      reducedThisWindow a tr := by
+  unfold reducedThisWindow
+  rw [lastReductionOffset_backoff_probe a tr t na rep hp, sentNew_backoff,
+    TcpLayerTopTimersTickRtoRmiQuiet.proj_backoff]
+  rfl
 
 theorem stallQuiet_of_backoff {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool} {e : Entry M}
     (h : e ∈ (rtoBackoffEntries t cong cr na rep : List (Entry M))) : StallQuiet e := by

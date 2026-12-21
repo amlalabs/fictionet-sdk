@@ -58,16 +58,16 @@ private local instance : DecidableEq conn.State := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
 
 /-- An expiry clears ECN pacing and leaves the received ECE signal intact.
-Outside a persist-probe expiry, an ECN connection owes CWR, and its reduction
-window runs to SND.MAX (RFC 3168 section 6.1.2). Every expiry, a
-zero-window probe's included, sets `reduced_until` to SND.MAX
-(layers/tcp/src/output.rs:1751). -/
+Outside a persist-probe expiry, an ECN connection owes CWR, and the reduction
+window runs to SND.MAX (RFC 3168 section 6.1.2). A probe's expiry cuts nothing
+and leaves `reduced_until` unchanged. -/
 def EcnBackoff {B E : Type} (row row' : conn.Conn B E) : Prop :=
   row'.ecn.ece_owed = row.ecn.ece_owed ∧ row'.ecn.timer_hold = false ∧
     row'.ecn.cwr_owed =
       (if rtoProbe row then row.ecn.cwr_owed else
         match row.agreed.ecn with | .Off => row.ecn.cwr_owed | .On => true) ∧
-    row'.ecn.reduced_until = row.send.max
+    row'.ecn.reduced_until =
+      (if rtoProbe row then row.ecn.reduced_until else row.send.max)
 
 /-- The congestion state after the timer expires. A zero-window probe
 keeps the window sizes and an ordinary timeout applies the loss rule. -/
@@ -524,11 +524,12 @@ theorem tick_rto_shape_with_estimate
       cases setting : row.agreed.ecn
       · exact ((ecnFacts hp).2 (by rw [ecnSame, setting])).1.trans (congrArg (·.cwr_owed) keptIdleFields.ecn)
       · exact ((ecnFacts hp).1 (by rw [ecnSame, setting])).1
-  have redAfter : red = row.send.max := by
+  have redAfter : red = (if rtoProbe row then row.ecn.reduced_until else row.send.max) := by
+    rw [← probeSame]
     cases hp : rtoProbe rowI with
     | true =>
       obtain ⟨hzI, hb⟩ := probeCases.mp hp
-      exact ((zeroWindow hzI).1 hb).2.2.2.2.trans (congrArg (·.max) keptIdleFields.send)
+      exact ((zeroWindow hzI).1 hb).2.2.2.2.trans (congrArg (·.reduced_until) keptIdleFields.ecn)
     | false =>
       cases setting : row.agreed.ecn
       · exact ((ecnFacts hp).2 (by rw [ecnSame, setting])).2.trans (congrArg (·.max) keptIdleFields.send)

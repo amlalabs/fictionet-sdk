@@ -126,12 +126,11 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
         TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
   case probeLatch =>
     cases cr
-    · exact id
-    · show probeLatched inc.agreed inc.proto = true →
-        probeLatched inc.agreed (inc.proto ++ [.cwndReduced t]) = true
-      rw [probeLatched_snoc_of _ _ _ (fun _ h => by cases h) (fun _ h => by cases h)
-        (fun _ _ h => by cases h)]
-      exact id
+    · rfl
+    · show probeLatched inc.agreed (inc.proto ++ [.cwndReduced t]) =
+        probeLatched inc.agreed inc.proto
+      exact probeLatched_snoc_of _ _ _ (fun _ h => by cases h) (fun _ h => by cases h)
+        (fun _ _ h => by cases h)
   case names =>
     rw [toHostLog_append]
     exact fun _ member => names_subset_append _ _ member

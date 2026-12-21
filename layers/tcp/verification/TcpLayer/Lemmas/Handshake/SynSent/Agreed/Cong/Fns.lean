@@ -388,6 +388,21 @@ theorem isRecoveryDeflation_eqA : isRecoveryDeflation a tr = isRecoveryDeflation
   simp only [acksNew_take a a' h, inRecovery_take a a' h,
     lossEpisode_take a a' h]
 
+omit h in
+private theorem onlyZeroWindowProbeOutstanding_eqA (a a' : Agreed) {p : List Event}
+    (hp : NoProc p) :
+    onlyZeroWindowProbeOutstanding a p = onlyZeroWindowProbeOutstanding a' p := by
+  have zero : ∀ {q : List Event}, NoProc q → adoptedZero a q = adoptedZero a' q := by
+    intro q hq'; unfold adoptedZero effectiveWindow; rw [sndState_agreed_noProc a a' q hq']
+  unfold onlyZeroWindowProbeOutstanding
+  dsimp only
+  rw [zero hp, flightSize_eqA a a' hp]
+  congr 1
+  apply foldl_congr_mem
+  intro _ q hqm
+  have hq := noProc_fst_of_mem_withPrefix hp hqm
+  simp only [sndState_agreed_noProc a a' _ hq, zero hq, sndStep_eqA a a' q hq]
+
 theorem congestionSignal_eqA : congestionSignal a tr = congestionSignal a' tr := by
   unfold congestionSignal
   split
@@ -395,7 +410,8 @@ theorem congestionSignal_eqA : congestionSignal a tr = congestionSignal a' tr :=
     have received := lastTrigger_getElem? found
     rw [TcpLayerTopHandshakeSynSentAgreedUserCommon.entersFastRecovery_noProc a h received,
       TcpLayerTopHandshakeSynSentAgreedUserCommon.entersFastRecovery_noProc a' h received]
-  · rfl
+  · rename_i j t found
+    rw [onlyZeroWindowProbeOutstanding_eqA a a' (np_take h j)]
   · rfl
   · rfl
 
@@ -419,6 +435,8 @@ theorem lastReductionOffset_eqA : lastReductionOffset a tr = lastReductionOffset
   have hq := np_prefixes h hpe
   simp only [TcpLayerTopDataAgreedIndep.repeatsOutstandingSynAck_agreed_indep a a',
     sentNew_eqA a a' hq, isRecoveryDeflation_eqA a a' hq, congestionSignal_eqA a a' hq,
+    onlyZeroWindowProbeOutstanding_eqA a a' hq,
+    fun j => onlyZeroWindowProbeOutstanding_eqA a a' (np_take hq j),
     fun j => sentNew_eqA a a' (np_take hq j), fun j => ackedStreamOffset_eqA a a' (np_take hq j)]
 
 theorem reducedThisWindow_eqA : reducedThisWindow a tr = reducedThisWindow a' tr := by

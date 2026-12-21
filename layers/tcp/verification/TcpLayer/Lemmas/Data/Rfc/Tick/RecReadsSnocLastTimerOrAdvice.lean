@@ -372,7 +372,9 @@ theorem receivedStream_snoc_timerOrAdvice (tr : List (Entry Message)) (e : Entry
   rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp
 
 theorem lastReductionOffset_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
-    lastReductionOffset a (tr ++ [.timerExpired t]) = some (sentNew a tr) := by
+    lastReductionOffset a (tr ++ [.timerExpired t]) =
+      if onlyZeroWindowProbeOutstanding a (proj tr) then lastReductionOffset a tr
+      else some (sentNew a tr) := by
   unfold lastReductionOffset
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
@@ -382,10 +384,14 @@ theorem lastReductionOffset_snoc_negativeAdvice (a : Agreed) (tr : List (Entry M
   rw [prefixes_snoc, List.foldl_append, List.foldl_cons, List.foldl_nil]
 
 theorem reducedThisWindow_snoc_timerExpired (a : Agreed) (tr : List (Entry Message)) (t : Nat) :
-    reducedThisWindow a (tr ++ [.timerExpired t]) = true := by
+    reducedThisWindow a (tr ++ [.timerExpired t]) =
+      if onlyZeroWindowProbeOutstanding a (proj tr) then reducedThisWindow a tr else true := by
   unfold reducedThisWindow
   rw [lastReductionOffset_snoc_timerExpired, sentNew_snoc_timerOrAdvice a tr _ (Or.inl ⟨t, rfl⟩)]
-  simp
+  have hproj : proj (tr ++ [.timerExpired t]) = proj tr := by
+    simp [proj, Entry.event?]
+  rw [hproj]
+  cases hp : onlyZeroWindowProbeOutstanding a (proj tr) <;> simp [hp]
 
 theorem settings_snoc_timerOrAdvice (cfg : EndpointConfig) (tr : List (Entry Message))
     (e : Entry Message) (he : IsTimerOrAdvice e) :

@@ -80,7 +80,7 @@ theorem retransmit_timeout_weight {B E : Type}
   | waitingFirst clear _ _ waiting backoff =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     exact rto_waiting_weight iR iM eR eM now row row' hcfg hbnd hmin hcap cached hreach waiting backoff
-  | @retransmit _ x _ _ _ _ un rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs rearm =>
+  | @retransmit _ x _ _ _ _ _ un rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs rearm =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     have hbase := rto_retransmit_weight iR iM eR eM now row x hcfg hbnd hmin hreach outstanding refresh expire
       rtoMs

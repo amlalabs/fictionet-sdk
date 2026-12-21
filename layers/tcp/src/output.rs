@@ -2011,8 +2011,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.send_cold.prev_loss_end =
                 self.incarnation.send.max.saturating_add(span);
         }
-        // The endpoint log records a reduction at this timeout, including a probe timeout.
-        self.incarnation.ecn.reduced_until = self.incarnation.send.max;
         #[cfg(test)]
         {
             self.incarnation.rto_max = self.incarnation.send.max;
@@ -2024,6 +2022,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             self.incarnation.congestion.duplicate_acks = 0;
             self.incarnation.congestion.recover = sub0(self.incarnation.send.max, 1);
         } else {
+            // A timeout that cuts is a reduction: an ECN-Echo for the window
+            // sent before it asks no second one (RFC 3168 section 6.1.2).
+            // A probe's expiry cuts nothing and is none, as Linux's
+            // `tcp_probe_timer` enters no CWR and moves no `high_seq`.
+            self.incarnation.ecn.reduced_until = self.incarnation.send.max;
             if matches!(self.incarnation.agreed.ecn, Ecn::On) {
                 self.incarnation.ecn.cwr_owed = true;
             }

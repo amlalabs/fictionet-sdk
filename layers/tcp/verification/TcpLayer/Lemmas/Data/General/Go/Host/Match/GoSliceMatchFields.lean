@@ -812,7 +812,7 @@ theorem go_slice_match_fields
     rw [hproto, hagreed]
     exact TcpLayerTopFrame.probeAt_keep hmatch0.probe_at_sync t_st finalProbeAt t_una
       (le_of_eq (by rw [t_max]))
-      (fun h => TcpLayerTopInv.probeLatched_snoc_received _ _ _ h hsame_una)
+      (TcpLayerTopInv.probeLatched_snoc_received_iff _ _ _ hsame_una)
   by_cases helnew : f = .early_last_newest
   · subst f
     have hwf := hRows.slot_wf at_ c hslot

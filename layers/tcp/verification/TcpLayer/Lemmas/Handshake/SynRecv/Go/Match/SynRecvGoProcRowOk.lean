@@ -218,7 +218,21 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       (congrArg (·.fin_timeout_ms) k.settings)
   | probe_at_sync =>
     have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr state)
-    exact TcpLayerTopFrame.probeAt_far (hProbeAt.trans hfar)
+    have hneFar : c.send.una ≠ seq.FAR := by
+      have h1 := (wf.connected hft).una_le_next
+      have h2 := (wf.connected hft).next_le_max
+      have h3 := (wf.connected hft).max_lt_limit
+      have h4 : seq.LIMIT.val < seq.FAR.val := by rw [seq.LIMIT_val, seq.FAR_val]; decide
+      intro h0; have := congrArg UScalar.val h0; omega
+    have hpl0 := TcpLayerTopFrame.probeAt_presync_unlatched hm.probe_at_sync (Or.inr state) hneFar
+    exact TcpLayerTopFrame.probeAt_far (hProbeAt.trans hfar) (fun _ _ => by
+      have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
+      change TcpLayerTopInv.probeLatched inc.agreed (procInc inc (Entry.received x m :: es)).proto = false
+      rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc,
+        TcpLayerTopDataGeneralGoAdvRow.cwnd_list (TcpLayerTopInv.probeLatched inc.agreed)
+          (fun q t => TcpLayerTopInv.probeLatched_snoc_of _ q _
+            (fun _ h0 => by cases h0) (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0)) _ _ hws]
+      exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _ hpl0)
   | in_names => exact logf.in_names
   | not_ended => exact logf.not_ended
   | not_awaiting_rst => exact logf.not_awaiting_rst

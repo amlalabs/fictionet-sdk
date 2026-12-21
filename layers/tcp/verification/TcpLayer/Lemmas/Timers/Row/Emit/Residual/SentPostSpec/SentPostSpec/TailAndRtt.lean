@@ -142,7 +142,8 @@ theorem sentRetrans_preserves {B E : Type}
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, by simp [sentCwrAfter, htxt0],
-        tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl, Or.inl rfl⟩,
+        tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl,
+        ⟨Or.inl rfl, fun _ _ _ _ _ htx _ => absurd (htxt0.symm.trans htx) (by decide)⟩⟩,
       fun hb => ⟨rfl, hb⟩, Or.inl ⟨rfl, htxt0⟩, fun _ => rfl⟩
   | .empty _ htxt_ng _ =>
     have h0v : (0#u64).val = 0 := rfl
@@ -153,7 +154,8 @@ theorem sentRetrans_preserves {B E : Type}
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, by simp [sentCwrAfter, htxt0],
-        tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl, Or.inl rfl⟩
+        tsSent_text0 htxt0 rfl rfl, probeSent_text0 htxt0 rfl,
+        ⟨Or.inl rfl, fun _ _ _ _ _ htx _ => absurd (htxt0.symm.trans htx) (by decide)⟩⟩
     exact sentArm_preserves c self5 self5 pl end1 now _ tc0 tc0 hcms5 hmid
       (fun hb => ⟨rfl, hb⟩) (Or.inl ⟨rfl, htxt0⟩) (fun _ => rfl)
   | .text_hot (largest := lfs) _ _ _ hnc =>
@@ -182,10 +184,15 @@ theorem sentRetrans_preserves {B E : Type}
       · simp only [hp, ↓reduceIte]; exact ⟨True.intro, fun h => nomatch h⟩
       · have hfp : self5_lfs.incarnation.timers.persist = seq.FAR := bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hp)
         simp only [hp, Bool.false_eq_true, ↓reduceIte]; exact ⟨hfp, fun h => ⟨hfp, h⟩⟩
+    have hs6_pat : ProbeAtSent pl c.incarnation.send.max self5 selfMid := by
+      refine ⟨Or.inl rfl, fun hw hst _ _ _ _ _ => ?_⟩
+      have hct : coldTx self5 = true := by
+        unfold coldTx; simp [conn.Conn.send, conn.Conn.state, hw]; exact Or.inl (Or.inl (Or.inr hst))
+      exact (hnc' (TcpLayerTopTimersBurstSent.textColdTail_of_tx _ (hcms5.1 hct)).1).elim
     have hmid : SentMidPres pl c.incarnation.send.max end1 now self5 selfMid :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, id, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, cwrAfter, hs6_ts, hs6_pr, Or.inl rfl⟩
+        rfl, rfl, rfl, rfl, rfl, rfl, id, id, id, Or.inr rfl, cwrAfter, hs6_ts, hs6_pr, hs6_pat⟩
     exact sentArm_preserves c self5 selfMid pl end1 now _ tc0 timerMid hcms5 hmid
       (fun hb => ⟨by
         have ⟨hfp, _⟩ := hpers.2 hb
@@ -205,6 +212,8 @@ theorem sentRetrans_preserves {B E : Type}
     have hs6_pr := sent_cold_probe iR iM eR eM self5_lfs self6_t pl c.incarnation.send.max end1 now hcms5_lfs hs6_t
     have hs6_pat := probeAtSent_of_cold
       (TcpLayerTopTimersEmitSent.sent_cold_probe_at iR iM eR eM self5_lfs self6_t pl c.incarnation.send.max end1 now hs6_t)
+      (fun hw hst hs => TcpLayerTopTimersEmitSent.sent_cold_probe_at_exact iR iM eR eM
+        self5_lfs self6_t pl c.incarnation.send.max end1 now hcms5_lfs hs6_t hw hst hs)
     obtain ⟨k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, k15, k16, k17, k18,
       k19, k20, k21, k22, k23, k24, k25, k26, k27, k28, k29, k30, k31, k32, k33, coldHandoff⟩ := hs6_f
     have hpers : TcpEffect.sentTextPersist self6_t = seq.FAR ∧

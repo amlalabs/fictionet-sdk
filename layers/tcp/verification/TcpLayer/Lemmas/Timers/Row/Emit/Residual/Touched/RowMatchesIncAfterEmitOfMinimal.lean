@@ -567,7 +567,7 @@ theorem rowMatchesInc_after_emit_of_minimal
       show ProbeAtSync row' inc2.agreed inc2.proto
       rw [hproto']
       exact probeAtSync_after_emit hRows hslot hcore hcur hpost hrm0 hft hnl' hseq hdlen hsyn_bit
-        hfin_bit htext_acked
+        hfin_bit htext_acked ⟨hseq_ge, ready.plan_facts.seq_le_max⟩
     case retrans_timer_ge_lastSend => exact hPart1_retrans_timer_ge_lastSend
     case karn_sync => exact hkarn
     case stream_closed =>

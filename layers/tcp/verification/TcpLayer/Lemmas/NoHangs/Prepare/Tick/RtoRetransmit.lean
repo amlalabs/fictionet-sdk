@@ -20,7 +20,7 @@ namespace TcpLayerNoHangs
 theorem rto_retransmit_weight {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (now : U64) (row x : conn.Conn B E) {sa : assemble.Runs E} {st en un rto : U64}
+    (now : U64) (row x : conn.Conn B E) {sa : assemble.Runs E} {st en red un rto : U64}
     {cg : congestion.Congestion} {cwr : Bool} {cc : conn.Cc} {t : fictionet_core.rtt.Tcp}
     (hcfg : (RttProofs.config row.incarnation.rtt_config).Valid)
     (hbnd : (RttProofs.tcp row.incarnation.rtt).Bounded)
@@ -28,7 +28,7 @@ theorem rto_retransmit_weight {B E : Type}
     (hreach : reachedAt row.incarnation.timers.retransmit now.val = 1)
     (outstanding : (rtoC row).incarnation.send.max ≠ (rtoC row).incarnation.send.una)
     (refresh : conn.Conn.refresh_cold_mask iR iM eR eM
-      (TcpLayerRetransmitTimeout.cutRow (rtoC row) sa st en cg cwr cc) = ok x)
+      (TcpLayerRetransmitTimeout.cutRow (rtoC row) sa st en cg cwr red cc) = ok x)
     (expire : fictionet_core.rtt.Tcp.expire x.incarnation.rtt_config x.incarnation.rtt
       (TcpLayerRetransmitTimeout.synUnacked (rtoC row)) = ok t)
     (rtoMs : conn.Conn.rto_ms iR iM eR eM (TcpLayerRetransmitTimeout.armed (rtoC row) x t un) = ok rto) :

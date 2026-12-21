@@ -378,13 +378,7 @@ def output.Conn.retransmit_timeout
                     negative_advice_owed := b2
                 },
               karn := { self1.incarnation.karn with active := false },
-              ecn :=
-                {
-                  self1.incarnation.ecn
-                    with
-                    reduced_until := self1.incarnation.send.max,
-                    timer_hold := false
-                },
+              ecn := { self1.incarnation.ecn with timer_hold := false },
               send_cold :=
                 {
                   self1.incarnation.send_cold
@@ -396,20 +390,21 @@ def output.Conn.retransmit_timeout
                     ep_seg_sent := 0#u64
                 }
           }
-      let (a, c, b5, c1, s2) ←
+      let (a, c, b5, i4, c1, s2) ←
         if ((¬ (self1.incarnation.send.una = self1.incarnation.send.iss)) &&
           (self1.incarnation.send.window = 0#u64)) && (¬ b4)
         then
           counted_do
-          let i4 ← seq.sub0 self1.incarnation.send.max 1#u64
+          let i5 ← seq.sub0 self1.incarnation.send.max 1#u64
           _root_.Counted.C.pure (self1.incarnation.agreed,
             {
               self1.incarnation.congestion
                 with
                 duplicate_acks := 0#u64,
                 recovery := congestion.Recovery.None,
-                recover := i4
-            }, self1.incarnation.ecn.cwr_owed, self1.incarnation.cc, s1)
+                recover := i5
+            }, self1.incarnation.ecn.cwr_owed,
+            self1.incarnation.ecn.reduced_until, self1.incarnation.cc, s1)
         else
           counted_do
           let (e, b6) ←
@@ -446,7 +441,8 @@ def output.Conn.retransmit_timeout
               && (self1.incarnation.send.window = 0#u64)
             then _root_.Counted.C.pure { c2 with recovery := congestion.Recovery.None }
             else _root_.Counted.C.pure c2
-          _root_.Counted.C.pure ({ self1.incarnation.agreed with ecn := e }, c4, b7, c3, s1)
+          _root_.Counted.C.pure ({ self1.incarnation.agreed with ecn := e }, c4, b7,
+            self1.incarnation.send.max, c3, s1)
       let self2 ←
         conn.Conn.refresh_cold_mask coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -475,7 +471,7 @@ def output.Conn.retransmit_timeout
                         self1.incarnation.ecn
                           with
                           cwr_owed := b5,
-                          reduced_until := self1.incarnation.send.max,
+                          reduced_until := i4,
                           timer_hold := false
                       },
                     send_cold :=
@@ -498,11 +494,11 @@ def output.Conn.retransmit_timeout
         fictionet_core.Counted.rtt.Tcp.expire self2.incarnation.rtt_config
           self2.incarnation.rtt (self1.incarnation.send.una =
           self1.incarnation.send.iss)
-      let i4 ←
+      let i5 ←
         if self1.incarnation.send.una = self1.incarnation.send.iss
         then _root_.Counted.C.pure self2.incarnation.send.iss
         else _root_.Counted.C.pure self2.incarnation.send.una
-      let i5 ←
+      let i6 ←
         conn.Conn.unsent coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
@@ -513,16 +509,16 @@ def output.Conn.retransmit_timeout
                 {
                   self2.incarnation
                     with
-                    send := { self2.incarnation.send with next := i4 },
+                    send := { self2.incarnation.send with next := i5 },
                     rtt := t
                 }
           }
       let r4 ←
         if ((¬ (self1.incarnation.send.una = self1.incarnation.send.iss)) &&
-          (self1.incarnation.send.window = 0#u64)) && (i5 > 0#u64)
+          (self1.incarnation.send.window = 0#u64)) && (i6 > 0#u64)
         then _root_.Counted.C.pure conn.Resend.First
         else _root_.Counted.C.pure conn.Resend.No
-      let i6 ←
+      let i7 ←
         conn.Conn.rto_ms coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
           coreconvertAsMutESliceRunInst
@@ -536,11 +532,11 @@ def output.Conn.retransmit_timeout
                     resend := r4,
                     timers :=
                       { self2.incarnation.timers with persist := seq.FAR },
-                    send := { self2.incarnation.send with next := i4 },
+                    send := { self2.incarnation.send with next := i5 },
                     rtt := t
                 }
           }
-      let i7 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i6))
+      let i8 ← _root_.Counted.lift (lift (core.num.U64.saturating_add now i7))
       let b6 ←
         alive.Conn.half_open_passive coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -557,9 +553,9 @@ def output.Conn.retransmit_timeout
                       {
                         self2.incarnation.timers
                           with
-                          retransmit := i7, persist := seq.FAR
+                          retransmit := i8, persist := seq.FAR
                       },
-                    send := { self2.incarnation.send with next := i4 },
+                    send := { self2.incarnation.send with next := i5 },
                     rtt := t
                 }
           }
@@ -579,9 +575,9 @@ def output.Conn.retransmit_timeout
                       {
                         self2.incarnation.timers
                           with
-                          retransmit := i7, persist := seq.FAR
+                          retransmit := i8, persist := seq.FAR
                       },
-                    send := { self2.incarnation.send with next := i4 },
+                    send := { self2.incarnation.send with next := i5 },
                     rtt := t
                 }
           }
@@ -602,9 +598,9 @@ def output.Conn.retransmit_timeout
                       {
                         self2.incarnation.timers
                           with
-                          retransmit := i7, persist := seq.FAR
+                          retransmit := i8, persist := seq.FAR
                       },
-                    send := { self2.incarnation.send with next := i4 },
+                    send := { self2.incarnation.send with next := i5 },
                     rtt := t
                 }
           }
@@ -622,9 +618,9 @@ def output.Conn.retransmit_timeout
                       {
                         self2.incarnation.timers
                           with
-                          retransmit := i7, persist := seq.FAR
+                          retransmit := i8, persist := seq.FAR
                       },
-                    send := { self2.incarnation.send with next := i4 },
+                    send := { self2.incarnation.send with next := i5 },
                     rtt := t
                 }
           }

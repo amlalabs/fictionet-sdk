@@ -414,9 +414,15 @@ theorem rowRecords_synSent_rto_backoff
       exact TcpLayerTopRowReads.finPastIss_of_same old.2.1.fin_past_iss (fun f => hstate ▸ f)
         (keptParts .sendFin (by decide)) hiss hsmax
     case iss_guard =>
-      -- the RTO clears the hold and puts the reduction marker at SND.MAX
-      exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
-        (Nat.le_of_eq (by rw [hecn.2.2.2, hsmax])) (by rw [huna, hsmax]; exact houtstanding)
+      cases hp : TcpLayerTopTimersTickRtoShape.rtoProbe row with
+      | false =>
+        exact TcpLayerTopRowReads.issGuard_of_max hecn.2.1
+          (Nat.le_of_eq (by simp [hecn.2.2.2, hp, hsmax]))
+          (by rw [huna, hsmax]; exact houtstanding)
+      | true =>
+        intro _ hu
+        rw [huna, hiss] at hu
+        simp [TcpLayerTopTimersTickRtoShape.rtoProbe, hu] at hp
     case fast_recover_lt_ru =>
       exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast
         (TcpLayerTopTimersTickRtoShape.CongestionBackoff.not_fast hcong)

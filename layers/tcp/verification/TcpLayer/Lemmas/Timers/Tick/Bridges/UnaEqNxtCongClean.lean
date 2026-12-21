@@ -555,14 +555,6 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     try rfl
   have hcong_now : congestionNow (entries inc'.log) = congestionNow (entries inc.log) := by
     unfold congestionNow; rw [htr', List.reverse_append]; rfl
-  have hlast : lastReductionOffset inc'.agreed (entries inc'.log) =
-      some (sentNew inc'.agreed (entries inc.log)) := by
-    unfold lastReductionOffset
-    rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
-  have hred_true : reducedThisWindow inc'.agreed (entries inc'.log) = true := by
-    unfold reducedThisWindow
-    rw [hlast, hsn']; simp
-    exact Or.inr (Nat.le_refl _)
   have heo_none : ∀ hft : HasFourTuple row.state, earliestOutstanding inc.agreed inc.proto = none := by
     intro hft
     have h := earliestOutstanding_of_row hrm hft (hiss hft)
@@ -572,6 +564,39 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
         decide)
     have hnot : ¬ (row.send.una.val < row.send.max.val) := by rw [huna_eq]; omega
     simpa [hnot] using h
+  have hlast : ∀ hft : HasFourTuple row.state,
+      lastReductionOffset inc'.agreed (entries inc'.log) =
+        some (sentNew inc'.agreed (entries inc.log)) := by
+    intro hft
+    have hnp : onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false := by
+      change onlyZeroWindowProbeOutstanding inc.agreed inc.proto = false
+      rw [TcpLayerTopInv.onlyZeroWindowProbeOutstanding_eq]
+      have hfs0 : flightSize inc.agreed inc.proto = 0 := by
+        unfold flightSize
+        have heo := heo_none hft
+        unfold earliestOutstanding at heo
+        cases hissOpt : (sndState inc.agreed inc.proto).iss with
+        | none => simp [hissOpt]
+        | some i =>
+          simp only [hissOpt, Option.isSome_some, ↓reduceIte] at heo ⊢
+          split at heo
+          · cases heo
+          · rename_i hne
+            have heq : (sndState inc.agreed inc.proto).nxt = (sndState inc.agreed inc.proto).una :=
+              (by simpa [bne_iff_ne] using hne : (sndState inc.agreed inc.proto).una = _).symm
+            simp [heq]
+      simp [hfs0]
+    unfold lastReductionOffset
+    rw [htr', prefixes_snoc_local, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    have hnp' : onlyZeroWindowProbeOutstanding inc'.agreed (proj (entries inc.log)) = false := by
+      simpa [hinc'_def] using hnp
+    simp [hnp']
+  have hred_true : ∀ hft : HasFourTuple row.state,
+      reducedThisWindow inc'.agreed (entries inc'.log) = true := by
+    intro hft
+    unfold reducedThisWindow
+    rw [hlast hft, hsn']; simp
+    exact Or.inr (Nat.le_refl _)
   have bounds : HasFourTuple row.state → TcpLayerTopFrame.RowBounds row := fun hft =>
     ⟨hiss hft, Nat.le_of_eq (congrArg UScalar.val huna_eq), by
       rw [huna_eq, Nat.sub_self]
@@ -669,8 +694,8 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     obtain ⟨e1, e2, e3, e4, e5, e6, _, _, _, _⟩ := hrm.ecn_sync hft
     refine ⟨by rw [hproto']; exact e1, by rw [hproto']; exact e2, by rw [hproto']; exact e3,
       by rw [hproto']; exact e4, by rw [hproto']; exact e5, by rw [hproto']; exact e6,
-      (fun _ => hred_true), ?_,
-      TcpLayerTopInv.reductionWindow_at_sent (hlast.trans (congrArg some hsn'.symm))
+      (fun _ => hred_true hft), ?_,
+      TcpLayerTopInv.reductionWindow_at_sent ((hlast hft).trans (congrArg some hsn'.symm))
         ((TcpLayerTier1.eceDataEnd_le_max row.send).trans (Nat.le_max_left _ _))
         (Nat.max_le.mpr ⟨Nat.le_refl _,
           rmi_ecn_hold_clear_expired_markerCovers (row := row) huna_eq hhold (hiss hft) hnoHold

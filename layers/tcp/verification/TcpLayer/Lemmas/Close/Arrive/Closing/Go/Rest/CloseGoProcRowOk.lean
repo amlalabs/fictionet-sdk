@@ -249,7 +249,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     have hntw : c.state ≠ .TimeWait := by rcases hst with h | h | h <;> rw [h] <;> exact nofun
     show ProbeAtSync c' inc.agreed (procInc inc (Entry.received x m :: es)).proto
     rw [hproto]
-    refine probeAt_after_rx hm.probe_at_sync hft hntw hProbeAt k.una_ge (by rw [k.max]) ?_ ?_ hws ?_
+    refine probeAt_after_rx hm.probe_at_sync hft hntw hProbeAt k.una_ge (by rw [k.max]) ?_ ?_ hws ?_ ?_
     · rcases k.state with h | h | h | h <;> rw [h] <;> exact nofun
     · intro hs
       rcases k.state with h | h | h | h <;> rw [h] at hs <;> rcases hs with hs | hs <;> cases hs
@@ -259,6 +259,19 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
         hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc, he] at hs1
       rw [hs1, env.snd_una]
+    · intro hadv
+      have hs1 := (hsnd hft' (by rw [k.iss, k.max]; exact hiss_max)).2.1
+      change (sndState inc.agreed (procInc inc (Entry.received x m :: es)).proto).una = _ at hs1
+      rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
+        hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc] at hs1
+      rw [hs1, env.snd_una]
+      intro heq
+      have hto := congrArg UInt32.toNat heq
+      simp only [UInt32.toNat_ofNat'] at hto
+      have hsr := env.flight_le
+      have hle_max : c'.send.una.val ≤ c.send.max.val := by
+        have := k.una_le; rw [k.max] at this; exact this
+      omega
   case not_ended => exact lf.not_ended
   case not_awaiting_rst => exact lf.not_awaiting_rst
   case not_pending_abort => exact lf.not_pending_abort

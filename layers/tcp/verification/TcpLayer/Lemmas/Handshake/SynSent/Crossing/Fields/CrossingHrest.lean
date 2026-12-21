@@ -363,6 +363,11 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact hRetrans
   · exact TcpLayerTopFrame.probeAt_far (by
       rw [hprobeAt]; exact TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inl hst))
+      (fun _ _ => by
+        rw [crossingInc_agreed, crossingInc_proto]
+        exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _
+          (TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _
+            (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc _ _ hnp).2))
   · exact crossing_rto_sync hm hst hnp hnest hrtt
   · exact crossing_retrans_timer_ge_lastSend hm hst hnp hrt huna hmx hnest
   · exact crossing_last_send_rto hs hnp hact hackf hinit

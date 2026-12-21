@@ -312,7 +312,9 @@ theorem step_fresh_open_passive_plus
         lastCall, tcpEndpointConfig, hr'_set, conn.Settings.DEFAULT_eq, conn.DEFAULT_CHALLENGE_LIMIT_eq,
         conn.DEFAULT_CHALLENGE_INTERVAL_MS_eq, conn.TCP_FIN_TIMEOUT_MS]
     case probe_at_sync =>
-      exact TcpLayerTopFrame.probeAt_far ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
+      exact TcpLayerTopFrame.probeAt_far
+        ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
+        (fun hf _ => by rw [hr'_st] at hf; exact hf.elim)
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
     case passive_binding_sync =>

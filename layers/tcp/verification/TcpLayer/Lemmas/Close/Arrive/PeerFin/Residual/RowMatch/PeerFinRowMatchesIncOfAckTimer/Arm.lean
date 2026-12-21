@@ -576,7 +576,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       show ProbeAtSync c' inc.agreed (procInc inc (Entry.received x m :: es)).proto
       rw [hproto]
       refine TcpLayerTopCloseArriveClosingGoRest.probeAt_after_rx hmatch0.probe_at_sync hft hntw
-        hProbeAt huna_ge (by rw [hmax']) ?_ ?_ hws ?_
+        hProbeAt huna_ge (by rw [hmax']) ?_ ?_ hws ?_ ?_
       · rcases hst'3 with h | h | h <;> rw [h] <;> exact nofun
       · intro hs
         rcases hs with hs | hs
@@ -590,6 +590,43 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
           hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc, he] at hs1
         rw [hs1, env.snd_una]
+      · intro hadv
+        have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
+          (open_data_state6 hst) (by rw [hcs_nm]; simp) hmatch0
+        have hs1 := (hsnd hft' (by rw [hiss', hmax']; exact hiss_max)).2.1
+        change (sndState inc.agreed (procInc inc (Entry.received x m :: es)).proto).una = _ at hs1
+        rw [hproto, (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es)
+          hws).1, ← TcpLayerTopDataUserHelpers.sndState_snoc] at hs1
+        rw [hs1, env.snd_una]
+        intro heq
+        have hto := congrArg UInt32.toNat heq
+        simp only [UInt32.toNat_ofNat'] at hto
+        have hsr := ((hRows.slot_wf at_ c hslot).connected hft).send_room.1
+        have hle_max : c'.send.una.val ≤ c.send.max.val := by
+          have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+            rw [UScalarTy.Usize_numBits_eq]
+            have := env.flight_le
+            rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+          obtain ⟨ack', step', c2', hstep', -, hout, hin2⟩ :=
+            TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
+              (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf
+              env.flight.planning env.sacked env.iss_lo
+              (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+              env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+              (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+              env.cong env.rtt_valid env.rtt_bounded hfl
+          rw [hgo] at hstep'
+          obtain ⟨hs1, hs2⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hstep')
+          subst hs1 hs2
+          have hrange : TcpEffect.AckInside c ack' :=
+            TcpEffect.AckInside.of_out hout (by intro h; cases h)
+          have hua : c'.send.una = if c.send.una.val < ack'.val then ack' else c.send.una := by
+            rw [htk.send]; exact (hin2 hrange).una_after
+          rw [hua]
+          split_ifs
+          · exact hrange.2
+          · exact env.una_le_max
+        omega
     case not_ended =>
       change ended (procInc inc (Entry.received x m :: es)).proto = false
       rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ended_cwnd _ _ hws]; exact hended

@@ -423,7 +423,7 @@ def keptOf (deviceMtu : Aeneas.Std.U32) (nm : Nat) (l : List (CallsEv Msg)) (inc
   | .ecnF => FieldKept deviceMtu .ecn_sync nm l l' inc inc'
   | .closures => StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log) →
     StreamClosed deviceMtu (network inc'.pair) a' (entries inc'.log)
-  | .probeLatch => probeLatched inc.agreed inc.proto = true → probeLatched a' inc'.proto = true
+  | .probeLatch => probeLatched a' inc'.proto = probeLatched inc.agreed inc.proto
   | .newest => ∀ y, newestOctet a' inc'.proto y = true → newestOctet inc.agreed inc.proto y = true
   | .invalidAckAt =>
     ∀ (rb : Usize) (k : Std.Array U8 32#usize),

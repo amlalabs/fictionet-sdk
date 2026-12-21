@@ -444,6 +444,80 @@ theorem probeLatched_snoc_of (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Ev
   rw [probeLatched_snoc]
   cases e <;> simp_all
 
+theorem probeLatched_snoc_received_iff (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Rx)
+    (huna : (TcpProtoSpec.sndState a (p ++ [.received x])).una = (TcpProtoSpec.sndState a p).una) :
+    probeLatched a (p ++ [.received x]) = probeLatched a p := by
+  have hstep : (TcpProtoSpec.sndStep a (TcpProtoSpec.sndState a p) (p, .received x)).una =
+      (TcpProtoSpec.sndState a p).una := by
+    have : TcpProtoSpec.sndState a (p ++ [.received x]) =
+        TcpProtoSpec.sndStep a (TcpProtoSpec.sndState a p) (p, .received x) := by
+      unfold TcpProtoSpec.sndState
+      rw [withPrefix_snoc_latch, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [← this]; exact huna
+  rw [probeLatched_snoc]; simp [hstep]
+
+theorem probeLatched_snoc_received_false (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Rx)
+    (huna : (TcpProtoSpec.sndState a (p ++ [.received x])).una ≠ (TcpProtoSpec.sndState a p).una) :
+    probeLatched a (p ++ [.received x]) = false := by
+  have hstep : (TcpProtoSpec.sndStep a (TcpProtoSpec.sndState a p) (p, .received x)).una ≠
+      (TcpProtoSpec.sndState a p).una := by
+    have : TcpProtoSpec.sndState a (p ++ [.received x]) =
+        TcpProtoSpec.sndStep a (TcpProtoSpec.sndState a p) (p, .received x) := by
+      unfold TcpProtoSpec.sndState
+      rw [withPrefix_snoc_latch, List.foldl_append, List.foldl_cons, List.foldl_nil]
+    rw [← this]; exact huna
+  rw [probeLatched_snoc]; simp [hstep]
+
+theorem probeLatched_snoc_received_of_false (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (x : TcpProtoSpec.Rx) (hf : probeLatched a p = false) :
+    probeLatched a (p ++ [.received x]) = false := by
+  rw [probeLatched_snoc]; simp [hf]
+
+theorem synAcked_of_probeLatched (a : TcpProtoSpec.Agreed) :
+    ∀ p : List TcpProtoSpec.Event, probeLatched a p = true →
+      (TcpProtoSpec.sndState a p).synAcked = true := by
+  have stepSyn : ∀ (st : TcpProtoSpec.SndState) (q : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event),
+      st.synAcked = true → (∀ t c, e ≠ .closed t c) →
+      (TcpProtoSpec.sndStep a st (q, e)).synAcked = true := by
+    intro st q e hsa hnc
+    cases e with
+    | sent t =>
+      unfold TcpProtoSpec.sndStep; dsimp only
+      split_ifs <;> (try exact hsa) <;> (cases st.iss <;> exact hsa)
+    | received x =>
+      unfold TcpProtoSpec.sndStep; dsimp only
+      split_ifs <;> simp [hsa]
+    | closed t c => exact (hnc t c rfl).elim
+    | _ => exact hsa
+  intro p
+  induction p using List.reverseRecOn with
+  | nil => intro h; cases h
+  | append_singleton p e ih =>
+    intro h
+    rw [probeLatched_snoc] at h
+    simp only [TcpProtoSpec.sndState, withPrefix_snoc_latch, List.foldl_append,
+      List.foldl_cons, List.foldl_nil]
+    cases e with
+    | sent x =>
+      simp only [Bool.or_eq_true, Bool.and_eq_true] at h
+      rcases h with hp | ⟨⟨⟨⟨⟨_, hsa⟩, _⟩, _⟩, _⟩, _⟩
+      · exact stepSyn _ p (.sent x) (ih hp) (fun _ _ h0 => by cases h0)
+      · exact stepSyn _ p (.sent x) hsa (fun _ _ h0 => by cases h0)
+    | received x =>
+      simp only [Bool.and_eq_true] at h
+      exact stepSyn _ p (.received x) (ih h.1) (fun _ _ h0 => by cases h0)
+    | closed _ _ => cases h
+    | _ => exact stepSyn _ p _ (ih h) (fun _ _ h0 => by cases h0)
+
+theorem probeLatched_eq_false_of_not_synAcked (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event)
+    (h : (TcpProtoSpec.sndState a p).synAcked = false) :
+    probeLatched a p = false := by
+  cases hp : probeLatched a p with
+  | false => rfl
+  | true => exact absurd ((synAcked_of_probeLatched a p hp).symm.trans h) (by decide)
+
 theorem onlyZeroWindowProbeOutstanding_eq (a : TcpProtoSpec.Agreed) (p : List TcpProtoSpec.Event) :
     TcpProtoSpec.onlyZeroWindowProbeOutstanding a p =
       ((TcpProtoSpec.adoptedZero a p && TcpProtoSpec.flightSize a p == 1) && probeLatched a p) := rfl
@@ -455,11 +529,12 @@ and the specification's probe latch is set. Outside TIME-WAIT, which sends no da
 def ProbeAtSync {Bf Rn : Type} (row : conn.Conn Bf Rn) (a : TcpProtoSpec.Agreed)
     (p : List TcpProtoSpec.Event) : Prop :=
   (HasFourTuple row.state ∨ row.state = .Listen) → row.state ≠ .TimeWait →
-    row.retrans.probe_at = seq.FAR ∨
+    (row.retrans.probe_at = seq.FAR ∨
     ((HasFourTuple row.state ∧ row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) ∧
       row.retrans.probe_at.val ≤ row.send.una.val ∧
       (row.retrans.probe_at = row.send.una →
-        row.send.una.val < row.send.max.val ∧ probeLatched a p = true))
+        row.send.una.val < row.send.max.val ∧ probeLatched a p = true))) ∧
+    (HasFourTuple row.state → probeLatched a p = true → row.retrans.probe_at = row.send.una)
 
 /-- `syn_recv_crossing_offer` for a row with the same state, crossing marker and
 pinned Timestamps offer against a log with the same SYNs of ours. -/
@@ -653,9 +728,16 @@ theorem probeAt_of_live {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : L
       (row.retrans.probe_at = row.send.una →
         row.send.una.val < row.send.max.val ∧ probeLatched a q = true)) := by
   unfold ProbeAtSync at *
-  rcases h (Or.inl hft) hntw with h0 | ⟨⟨-, s1, s2⟩, h1, h2⟩
+  rcases (h (Or.inl hft) hntw).1 with h0 | ⟨⟨-, s1, s2⟩, h1, h2⟩
   · exact Or.inl h0
   · exact Or.inr ⟨⟨s1, s2⟩, h1, h2⟩
+
+/-- Converse direction of `probe_at_sync` on a live row outside TIME-WAIT. -/
+theorem probeAt_of_latched {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hft : HasFourTuple row.state)
+    (hntw : row.state ≠ .TimeWait) (hl : probeLatched a q = true) :
+    row.retrans.probe_at = row.send.una :=
+  (h (Or.inl hft) hntw).2 hft hl
 
 /-- `probe_at_sync` for a live row outside TIME-WAIT from the probe position's facts. -/
 theorem probeAt_holds {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
@@ -664,20 +746,25 @@ theorem probeAt_holds {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : Lis
       ((row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) ∧ row.retrans.probe_at.val ≤ row.send.una.val ∧
         (row.retrans.probe_at = row.send.una →
           row.send.una.val < row.send.max.val ∧ probeLatched a q = true)))
-    (hfar : row.state = .Listen → row.retrans.probe_at = seq.FAR) :
+    (hfar : row.state = .Listen → row.retrans.probe_at = seq.FAR)
+    (hlatch : HasFourTuple row.state → row.state ≠ .TimeWait →
+      probeLatched a q = true → row.retrans.probe_at = row.send.una) :
     ProbeAtSync row a q := by
   unfold ProbeAtSync at *
   intro hft hntw
+  refine ⟨?_, fun hf hl => hlatch hf hntw hl⟩
   rcases hft with hft | hl
   · rcases h hft hntw with h0 | ⟨⟨s1, s2⟩, h1, h2⟩
     · exact Or.inl h0
     · exact Or.inr ⟨⟨hft, s1, s2⟩, h1, h2⟩
   · exact Or.inl (hfar hl)
 
-/-- Nothing is recorded: `probe_at = FAR`. -/
+/-- Nothing is recorded: `probe_at = FAR` and no persist probe is latched on a live row. -/
 theorem probeAt_far {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
-    (h : row.retrans.probe_at = seq.FAR) : ProbeAtSync row a q :=
-  fun _ _ => Or.inl h
+    (h : row.retrans.probe_at = seq.FAR)
+    (hnl : HasFourTuple row.state → row.state ≠ .TimeWait → probeLatched a q = false) :
+    ProbeAtSync row a q :=
+  fun _ hntw => ⟨Or.inl h, fun hf hl => absurd (hl.symm.trans (hnl hf hntw)) (by decide)⟩
 
 /-- A row in the same state whose SND.UNA and recorded probe are kept and whose SND.MAX does
 not fall, against a log that keeps the latch. -/
@@ -686,21 +773,23 @@ theorem probeAt_keep {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {
     (hst : row'.state = row.state)
     (hpa : row'.retrans.probe_at = row.retrans.probe_at)
     (huna : row'.send.una = row.send.una) (hmax : row.send.max.val ≤ row'.send.max.val)
-    (hlatch : probeLatched a q = true → probeLatched a' q' = true) :
+    (hlatch : probeLatched a' q' = probeLatched a q) :
     ProbeAtSync row' a' q' := by
   unfold ProbeAtSync at *
   intro hft hntw
   rw [hst] at hft hntw
   rw [hpa, huna, hst]
-  rcases h hft hntw with h0 | ⟨h1, h2, h3⟩
+  obtain ⟨h1, h2⟩ := h hft hntw
+  refine ⟨?_, fun hf hl => h2 hf (hlatch.symm.trans hl)⟩
+  rcases h1 with h0 | ⟨hs, hb, h3⟩
   · exact Or.inl h0
-  · exact Or.inr ⟨h1, h2, fun he => ⟨by have := (h3 he).1; omega, hlatch (h3 he).2⟩⟩
+  · exact Or.inr ⟨hs, hb, fun he => ⟨by have := (h3 he).1; omega, hlatch.trans (h3 he).2⟩⟩
 
 /-- A LISTEN row records no persist probe. -/
 theorem probeAt_listen_far {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
     (h : ProbeAtSync row a q) (hl : row.state = .Listen) : row.retrans.probe_at = seq.FAR := by
   unfold ProbeAtSync at h
-  rcases h (Or.inr hl) (by rw [hl]; exact fun h0 => nomatch h0) with h0 | ⟨⟨hf, -⟩, -⟩
+  rcases (h (Or.inr hl) (by rw [hl]; exact fun h0 => nomatch h0)).1 with h0 | ⟨⟨hf, -⟩, -⟩
   · exact h0
   · rw [hl] at hf; exact (show False from hf).elim
 
@@ -711,10 +800,24 @@ theorem probeAt_presync_far {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q
   unfold ProbeAtSync at h
   have hft : HasFourTuple row.state := by rcases hs with e | e <;> rw [e] <;> trivial
   have hntw : row.state ≠ .TimeWait := by rcases hs with e | e <;> rw [e] <;> exact fun h0 => nomatch h0
-  rcases h (Or.inl hft) hntw with h0 | ⟨⟨-, s1, s2⟩, -⟩
+  rcases (h (Or.inl hft) hntw).1 with h0 | ⟨⟨-, s1, s2⟩, -⟩
   · exact h0
   · rcases hs with e | e
     · exact absurd e s1
     · exact absurd e s2
+
+/-- A SYN-SENT or SYN-RECEIVED row whose SND.UNA is below `FAR` has no latched persist probe. -/
+theorem probeAt_presync_unlatched {row : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed} {q : List TcpProtoSpec.Event}
+    (h : ProbeAtSync row a q) (hs : row.state = .SynSent ∨ row.state = .SynReceived)
+    (hne : row.send.una ≠ seq.FAR) :
+    probeLatched a q = false := by
+  have hft : HasFourTuple row.state := by rcases hs with e | e <;> rw [e] <;> trivial
+  have hntw : row.state ≠ .TimeWait := by rcases hs with e | e <;> rw [e] <;> exact fun h0 => nomatch h0
+  have hfar := probeAt_presync_far h hs
+  cases hl : probeLatched a q with
+  | false => rfl
+  | true =>
+    have heq := probeAt_of_latched h hft hntw hl
+    exact absurd (heq.symm.trans hfar) hne
 end ProbeAt
 end TcpLayerTopFrame

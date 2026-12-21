@@ -170,7 +170,7 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     exact ⟨b1.trans a1, b2.trans a2, fun k hk => b3 k (a3 k hk)⟩
   case cubicCa => exact h1.trans h2
   case closures => exact fun x => h2 (h1 x)
-  case probeLatch => exact fun x => h2 (h1 x)
+  case probeLatch => exact h2.trans h1
   case newest => exact fun y x => h1 y (h2 y x)
   case invalidAckAt => exact fun rb k => (h2 rb k).trans (h1 rb k)
   all_goals first
@@ -563,7 +563,9 @@ theorem probeAt_stateMove {row row' : conn.Conn Bf Rn} {a : TcpProtoSpec.Agreed}
   have hf : HasFourTuple row.state := by rw [← hft]; exact hft'.resolve_right hl
   have hn : row.state ≠ .TimeWait := fun h0 => hntw' (htw ▸ h0)
   rw [e2, e3, e4]
-  rcases h (Or.inl hf) hn with h0 | ⟨⟨-, s1, s2⟩, h1, h2⟩
+  obtain ⟨hp1, hp2⟩ := h (Or.inl hf) hn
+  refine ⟨?_, fun _ hlatch => hp2 hf hlatch⟩
+  rcases hp1 with h0 | ⟨⟨-, s1, s2⟩, h1, h2⟩
   · exact Or.inl h0
   · refine Or.inr ⟨⟨hft'.resolve_right hl, fun e => ?_, fun e => ?_⟩, h1, h2⟩
     · rcases hpre (Or.inl e) with e' | e'

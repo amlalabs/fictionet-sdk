@@ -102,7 +102,6 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
     | exact False.elim ((by decide : _ ∉ dataUserKept) ho)
     | simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf, htr, hproto,
         TcpLayerTopFrame.appendOwn_pair]
-  case probeLatch => exact id
   case newest => exact fun _ h => h
   case invalidAckAt => exact fun _ _ => trivial
   case names =>

@@ -235,7 +235,12 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   · have hk : row.retrans.probe_at = c.retrans.probe_at :=
       TcpLayerTopHandshakeSynSentEstMatch.synAck_parts_kept h .probeAt (by decide)
     have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inl hst)
-    exact TcpLayerTopFrame.probeAt_far (hk.trans hfar)
+    exact TcpLayerTopFrame.probeAt_far (hk.trans hfar) (fun _ _ => by
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,
+        TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
+      exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _
+        (TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _
+          (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc _ _ hnp).2))
   · exact hten _ (by simp [synAckTen])
   · exact synAck_retrans_timer_ge_lastSend hunamax
   · exact synAck_last_send_rto hs hnp hact hackf hackv hackw

@@ -547,23 +547,38 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     change row.ecn.ece_owed = r.ecn.ece_owed ∧ row.ecn.timer_hold = false ∧
       row.ecn.cwr_owed = (if TcpLayerTopTimersTickRtoShape.rtoProbe r then r.ecn.cwr_owed else
         match r.agreed.ecn with | .Off => r.ecn.cwr_owed | .On => true) ∧
-      row.ecn.reduced_until = r.send.max at ecn
-    obtain ⟨echo, hold, cwr, toMax⟩ := ecn
+      row.ecn.reduced_until =
+        (if TcpLayerTopTimersTickRtoShape.rtoProbe r then r.ecn.reduced_until else r.send.max) at ecn
+    obtain ⟨echo, hold, cwr, toRed⟩ := ecn
+    have unaKept : row.send.una = r.send.una := unchanged .sendUna (by decide)
     have issKept : row.send.iss = r.send.iss := unchanged .sendIss (by decide)
     have maxKept : row.send.max = r.send.max := unchanged .sendMax (by decide)
     have finKept : row.send.fin = r.send.fin := unchanged .sendFin (by decide)
-    -- The timeout's reduction is at the data sent so far: `reduced_until` reaches SND.MAX,
-    -- which passes the data end and ISS (data is outstanding).
-    have cover : max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
-        row.ecn.reduced_until.val := by
+    -- Outside a probe-only expiry, `reduced_until` reaches SND.MAX, passing data end and ISS.
+    have cover : TcpLayerTopTimersTickRtoShape.rtoProbe r = false →
+        max (TcpLayerTier1.eceDataEnd row.send).val (row.send.iss.val + 1) ≤
+          row.ecn.reduced_until.val := by
+      intro hnp
       have hde := TcpLayerTier1.eceDataEnd_le_max row.send
       have hm : row.send.max.val = r.send.max.val := congrArg UScalar.val maxKept
       have hi : row.send.iss.val = r.send.iss.val := congrArg UScalar.val issKept
-      have hr : row.ecn.reduced_until.val = r.send.max.val := congrArg UScalar.val toMax
+      have hr : row.ecn.reduced_until.val = r.send.max.val := by
+        simpa [hnp] using congrArg UScalar.val toRed
       refine Nat.max_le.mpr ⟨?_, ?_⟩ <;> omega
+    have probeLog : TcpLayerTopTimersTickRtoShape.rtoProbe r = true →
+        onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = true ∧
+        rtoCong inc r row.congestion = none := fun hp =>
+      ⟨TcpLayerTopStreamProbeRto.onlyZeroWindowProbe_of_rtoProbe hrm four noTimeWait
+          issUna outstanding hp,
+        by simp [rtoCong, hp]⟩
+    have notProbeLog : TcpLayerTopTimersTickRtoShape.rtoProbe r = false →
+        onlyZeroWindowProbeOutstanding inc.agreed (proj (entries inc.log)) = false := fun hnp =>
+      TcpLayerTopStreamProbeRto.not_onlyZeroWindowProbe_of_rtoProbe_false hrm four noTimeWait
+        issUna outstanding (by have := span_of_room flight; omega) hnp
     refine ecn_sync_backoff hrm (unchanged .state (by decide)) (unchanged .agreed (by decide))
-      echo ?_ ?_ ?_ hold toMax maxKept issKept cover clk.val (rtoCong inc r row.congestion)
-      (rtoR1Hit r clk) (rtoR1Report r clk)
+      echo ?_ ?_ ?_ hold toRed unaKept maxKept issKept finKept cover
+      clk.val (rtoCong inc r row.congestion)
+      (rtoR1Hit r clk) (rtoR1Report r clk) probeLog notProbeLog
     · intro before
       rw [cwr]
       cases zwp : TcpLayerTopTimersTickRtoShape.rtoProbe r <;> cases ec : r.agreed.ecn <;> simp [zwp, ec, before]

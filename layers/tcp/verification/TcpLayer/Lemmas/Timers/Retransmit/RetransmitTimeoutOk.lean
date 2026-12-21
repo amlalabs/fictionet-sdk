@@ -109,13 +109,13 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
           exact ⟨_, _, .fast fast span⟩
         · exact ⟨_, _, .kept fast⟩
       have beyondProbe := TcpLayerTier1.flight_beyond_probe_ok (probed c st en)
-      obtain ⟨cg, cwr, cc, cut⟩ : ∃ cg cwr cc,
-          Cut c (TcpLayerTier1.flightBeyondProbe (probed c st en)) cg cwr cc := by
+      obtain ⟨cg, cwr, red, cc, cut⟩ : ∃ cg cwr red cc,
+          Cut c (TcpLayerTier1.flightBeyondProbe (probed c st en)) cg cwr red cc := by
         cases probing : probeOnly c (TcpLayerTier1.flightBeyondProbe (probed c st en)) with
         | true =>
           obtain ⟨recover, below, -⟩ :=
             TcpLayerTopTimersTickRow.seq_sub0_spec c.incarnation.send.max 1#u64
-          exact ⟨_, _, _, .probe probing below⟩
+          exact ⟨_, _, _, _, .probe probing below⟩
         | false =>
           obtain ⟨fl, flight, -⟩ := TcpLayerTopTimersTickRto.congestion_flight_spec
             c.incarnation.send.una c.incarnation.send.max
@@ -123,16 +123,16 @@ theorem retransmit_timeout_ok (row : conn.Conn B E) (now : U64)
           | Reno =>
             obtain ⟨cg, timeout, -⟩ := TcpLayerTopTimersTickRto.congestion_timeout_spec
               c.incarnation.congestion fl c.incarnation.send.max (unaResent c) mss
-            exact ⟨_, _, _, .reno probing algorithm flight timeout⟩
+            exact ⟨_, _, _, _, .reno probing algorithm flight timeout⟩
           | Cubic =>
             obtain ⟨cg, cb, timeout, -⟩ := TcpLayerTopTimersTickRto.congestion_cubic_timeout_spec
               c.incarnation.congestion c.incarnation.cc.cubic fl c.incarnation.send.max (unaResent c) mss
-            exact ⟨_, _, _, .cubic probing algorithm flight timeout⟩
+            exact ⟨_, _, _, _, .cubic probing algorithm flight timeout⟩
       obtain ⟨sa, sackedClear⟩ : ∃ sa, assemble.Runs.clear eR eM c.sacked = ok sa :=
         ⟨{ c.sacked with len := 0#usize, dropped := 0#u64 }, TcpEffect.runs_clear_eq _ _ _⟩
       obtain ⟨mask, refresh, -⟩ :=
-        TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM (cutRow c sa st en cg cwr cc)
-      let x : conn.Conn B E := { cutRow c sa st en cg cwr cc with incarnation.cold_mask := mask }
+        TcpLayerTopTimersTickRow.refresh_cold_mask_spec iR iM eR eM (cutRow c sa st en cg cwr red cc)
+      let x : conn.Conn B E := { cutRow c sa st en cg cwr red cc with incarnation.cold_mask := mask }
       obtain ⟨t, expire, -⟩ := TcpLayerScoreboard.ok_of_spec
         (RttProofs.tcp_expire_spec x.incarnation.rtt_config x.incarnation.rtt (synUnacked c)
           valid bounded)

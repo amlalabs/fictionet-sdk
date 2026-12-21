@@ -208,3 +208,65 @@ fn an_ack_of_everything_sent_leaves_no_resend() {
         assert!(drain(&mut a, due).is_empty());
     }
 }
+
+/// DST seed 1416000039394 (stream lab): a probe expiry makes no
+/// reduction, so the next window of data is not one reduced for. ECN
+/// agreed; A's probe expires with only the probe octet outstanding; B
+/// opens its window without taking the octet, A sends new data, and B's
+/// ACK at SND.UNA carries ECN-Echo. That ECN-Echo is the first since the
+/// last reduction: cwnd is cut and CWR is owed (RFC 3168 6.1.2; Linux's
+/// probe timer, tcp_probe_timer, enters no CA state, so the ECN-Echo
+/// enters CWR).
+#[test]
+fn an_ecn_echo_after_a_probe_expiry_is_answered() {
+    let mut o = Opts::PLAIN;
+    o.ecn = true;
+    let (mut a, b) = pair(o, 717);
+    let bseq = b.rows[0].incarnation.send.next;
+    drop(b);
+    assert_eq!(row_send(&mut a, 0, &[1; 100]).unwrap(), 100);
+    assert_eq!(drain(&mut a, 10).len(), 1);
+    let end = a.rows[0].incarnation.send.max;
+    b_ack(&mut a, bseq, end, 0, 20);
+    assert_eq!(row_send(&mut a, 0, &[2; 3000]).unwrap(), 3000);
+    assert!(drain(&mut a, 20).is_empty(), "the window is closed");
+    let (due, _, r2) = until_expiry(&mut a);
+    assert_eq!(r2.send.max - r2.send.una, 1, "only the probe octet");
+    assert!(!r2.ecn.cwr_owed, "no CWR owed for a probe");
+    let una = r2.send.una;
+    b_ack(&mut a, bseq, una, u16::MAX, due + 5);
+    let out = drain(&mut a, due + 5);
+    assert!(
+        out.iter().any(|s| text_len(s) > 1),
+        "new data once the window opens"
+    );
+    let before = a.rows[0].incarnation.congestion.cwnd;
+    let r = a.rows[0].incarnation;
+    let mut options = Summary::absent();
+    options.sack_len = 0;
+    let echo = Outgoing {
+        source_port: r.ends.remote_port,
+        destination_port: r.ends.local_port,
+        sequence: wire(bseq),
+        acknowledgment: wire(una),
+        flags: F_ACK | F_ECE,
+        window: u16::MAX,
+        urgent: 0,
+        options,
+    };
+    let n = segment::header_len(&B_TO_A, &echo, 0, 0).expect("header");
+    let mut buf = vec![0u8; n];
+    assert!(segment::write(&B_TO_A, &echo, &[], n, &mut buf));
+    let _ = a.take(&B_TO_A, &buf, Syns::Taken, due + 10);
+    let r3 = a.rows[0].incarnation;
+    assert!(
+        r3.ecn.cwr_owed,
+        "CWR owed for the first ECN-Echo since a reduction"
+    );
+    assert!(
+        r3.congestion.cwnd < before,
+        "cwnd cut: {} -> {}",
+        before,
+        r3.congestion.cwnd
+    );
+}

@@ -345,7 +345,11 @@ theorem crossing_hrest_unsent {Bf Rn Secret : Type}
   · simp only [TcpLayerTopFrame.Fld.holds]
     intro _ hlt; rw [hunaEqMax'] at hlt; exact (Nat.lt_irrefl _ hlt).elim
   · have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inl hst)
-    exact TcpLayerTopFrame.probeAt_far (hprobeAt.trans hfar)
+    exact TcpLayerTopFrame.probeAt_far (hprobeAt.trans hfar) (fun _ _ => by
+      rw [crossingInc_agreed, TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto]
+      exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _
+        (TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _
+          (TcpLayerTopHandshakeSynSentEstFields.wnd_synAcked_noProc _ _ hnp).2))
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_rto_sync hm hst hnp hnest hrtt
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_retrans_timer_ge_lastSend hm hst hnp
       hrt huna hmx hnest

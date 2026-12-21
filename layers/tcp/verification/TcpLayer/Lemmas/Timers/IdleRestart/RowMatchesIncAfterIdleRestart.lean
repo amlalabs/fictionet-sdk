@@ -282,7 +282,6 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
   all_goals first
     | exact False.elim ((by decide : _ ∉ idleRestartKept) ho)
     | simp only [Obs.Kept, keptOf, appendOwn_agreed, appendOwn_start, hentries, hproto]
-  case probeLatch => exact id
   case newest => exact fun _ h => h
   case names =>
     rw [toHostLog_append]

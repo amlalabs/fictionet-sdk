@@ -682,13 +682,19 @@ impl Episode {
                 s.rto = q.rtt.rto();
             }
         }
-        // Timer expiry (`.timerExpired`): a reduction at sentNew.
+        // Timer expiry (`.timerExpired`): a reduction at sentNew, unless only
+        // a zero-window probe's octet was outstanding
+        // (`onlyZeroWindowProbeOutstanding`): that expiry cuts nothing.
         let fired = p.timers.retransmit != FAR
             && p.timers.retransmit <= now
             && !matches!(call, Call::Take { .. } | Call::User)
             && (!(p.ecn.timer_hold && p.send.max == p.send.una) || q.rtt.rto() > pre_rto);
+        let probe_only = p.send.window == 0
+            && p.state != State::SynSent
+            && p.state != State::SynReceived
+            && !p.flight_beyond_probe();
         let m = &mut self.models[i];
-        if fired {
+        if fired && !probe_only {
             m.last_red = Some(sent_new(p));
             m.last_red_candidate = Some(sent_new(p));
         }

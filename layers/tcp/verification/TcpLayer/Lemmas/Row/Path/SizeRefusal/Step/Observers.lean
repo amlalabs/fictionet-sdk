@@ -348,12 +348,10 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
         inc.agreed y suffix (entries inc.log) quietStall outstandingOld, fun k =>
       TcpLayerTopTimersTickRtoRmiLog.sameR1Stall_append_stallQuiet
         _ _ suffix _ k quietStall outstandingOld⟩
-  · intro latched
-    show probeLatched next.agreed next.proto = true
+  · show probeLatched next.agreed next.proto = probeLatched inc.agreed inc.proto
     rw [protocolRead, probeLatched_snoc_of _ _ _ (fun _ h => by simp only [pathEvent] at h; cases h)
       (fun _ h => by simp only [pathEvent] at h; cases h)
-      (fun _ _ h => by simp only [pathEvent] at h; cases h)]
-    exact latched
+      (fun _ _ h => by simp only [pathEvent] at h; cases h), agreementRead]
   · show ∀ y, newestOctet next.agreed next.proto y = true →
       newestOctet inc.agreed inc.proto y = true
     intro y newest

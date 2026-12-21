@@ -637,7 +637,10 @@ theorem probeAtSync_after_emit
     (hsyn_bit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin_bit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
     (htext_acked : 0 < s'.built.plan.text.val →
-      row.incarnation.send.iss.val < row.incarnation.send.una.val) :
+      row.incarnation.send.iss.val < row.incarnation.send.una.val)
+    (hplan_bounds : (row.incarnation.send.una.val ≤ s'.built.plan.seq.val ∨
+        s'.built.plan.seq.val + 1 = row.incarnation.send.una.val) ∧
+      s'.built.plan.seq.val ≤ row.incarnation.send.max.val) :
     ProbeAtSync row' inc.agreed (inc.proto ++ [.sent tx]) := by
   by_cases htw : row.state = .TimeWait
   · have htw' : row'.state = .TimeWait := by
@@ -656,9 +659,113 @@ theorem probeAtSync_after_emit
     have := hcur.max_val
     show row.incarnation.send.max.val ≤ row'.incarnation.send.max.val
     omega
-  rcases hpost.probe_at_sent with hkeep | ⟨hw, hs, hpm, hsq, htx, hfn, hset⟩
-  · exact TcpLayerTopFrame.probeAt_same hrm0.probe_at_sync hft htw hkeep hcur.una hmax hnl' hpre
-      (fun h => probeLatched_snoc_sent _ _ _ h)
+  have hconverse : HasFourTuple row'.state → row'.state ≠ .TimeWait →
+      probeLatched inc.agreed (inc.proto ++ [.sent tx]) = true →
+      row'.retrans.probe_at = row'.send.una := by
+    intro _ _ hlatch'
+    rw [probeLatched_snoc] at hlatch'
+    simp only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at hlatch'
+    rcases hlatch' with hold | ⟨⟨⟨⟨⟨hz, hsa'⟩, hnx⟩, hfd⟩, hlen⟩, hsl⟩
+    · have hpa0 : row.retrans.probe_at = row.send.una :=
+        TcpLayerTopFrame.probeAt_of_latched hrm0.probe_at_sync hft htw hold
+      rcases hpost.probe_at_sent.1 with hkeep | ⟨_, _, hpm, _, _, _, hset⟩
+      · show row'.incarnation.retrans.probe_at = row'.incarnation.send.una
+        rw [hkeep, hcur.una]; exact hpa0
+      · show row'.incarnation.retrans.probe_at = row'.incarnation.send.una
+        rw [hset, hpm, hcur.una]
+    · have htx1 : s'.built.plan.text = 1#u64 := UScalar.eq_of_val_eq (by
+        have : (1#u64 : U64).val = 1 := rfl; omega)
+      have htext : 0 < s'.built.plan.text.val := by rw [htx1]; decide
+      have hsa : row.incarnation.send.iss.val < row.incarnation.send.una.val := htext_acked htext
+      have hwf := (hRows.slot_wf at_ row hslot).connected hft
+      have hlt : row.send.iss.val < row.send.max.val := by
+        have h1 := hwf.una_le_next; have h2 := hwf.next_le_max
+        dsimp only [conn.Conn.send] at h1 h2 ⊢; omega
+      obtain ⟨_, huna_eq, hnxt_eq, _, _, hwnd, _⟩ := hrm0.snd_sync hft hlt
+      have hw0 : row.incarnation.send.window = 0#u64 := by
+        have hsome := TcpLayerTopTimersRtoRfc.sndState_wnd_isSome_of_synAcked _ _ hsa'
+        unfold adoptedZero effectiveWindow at hz
+        cases hw_eq : (sndState inc.agreed inc.proto).wnd with
+        | none => rw [hw_eq] at hsome; cases hsome
+        | some w =>
+          obtain ⟨_, _, heff⟩ := hwnd htw w.1 w.2.1 w.2.2 hw_eq
+          simp only [hw_eq, Option.map_some, Option.any_some, heff, beq_iff_eq] at hz
+          exact UScalar.eq_of_val_eq hz
+      have hnc : (match row.incarnation.state with | .Closed | .Listen | .SynSent => false | _ => true) = true := by
+        have hnotSs : row.state ≠ .SynSent := fun hss0 => by
+          have e := (hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inl hss0)
+          have e' := congrArg UScalar.val e
+          change row.incarnation.send.una.val = row.incarnation.send.iss.val at e'
+          omega
+        cases hst0 : row.incarnation.state with
+        | Closed => change row.state = .Closed at hst0; rw [hst0] at hft; exact hft.elim
+        | Listen => change row.state = .Listen at hst0; rw [hst0] at hft; exact hft.elim
+        | SynSent => exact absurd hst0 hnotSs
+        | _ => rfl
+      have hsynF : tx.seg.header.flags.syn = false := by
+        unfold Segment.segLen at hsl
+        cases hs0 : tx.seg.header.flags.syn <;> cases hf0 : tx.seg.header.flags.fin <;> simp_all
+      have hfinF : tx.seg.header.flags.fin = false := by
+        unfold Segment.segLen at hsl
+        cases hs0 : tx.seg.header.flags.syn <;> cases hf0 : tx.seg.header.flags.fin <;> simp_all
+      have hs0 : (s'.built.plan.flags &&& arrive.SYN) = 0#u8 := by
+        apply UScalar.eq_of_val_eq
+        rw [UScalar.val_and, arrive.SYN_val]
+        have hh := Nat.and_two_pow s'.built.plan.flags.val 1
+        rw [show (2 : Nat) ^ 1 = 2 from rfl, ← hsyn_bit, hsynF] at hh
+        simpa using hh
+      have hf0 : (s'.built.plan.flags &&& arrive.FIN) = 0#u8 := by
+        apply UScalar.eq_of_val_eq
+        rw [UScalar.val_and, arrive.FIN_val]
+        have hh := Nat.and_two_pow s'.built.plan.flags.val 0
+        rw [show (2 : Nat) ^ 0 = 1 from rfl, ← hfin_bit, hfinF] at hh
+        simpa using hh
+      have hspan : row.incarnation.send.max.val - row.incarnation.send.una.val < 2 ^ 32 := by
+        have hsr := hwf.send_room.1
+        change row.incarnation.send.max.val - row.incarnation.send.una.val +
+          TcpLayerTopInv.finRoom row.send.fin ≤ 1073741826 at hsr
+        omega
+      have hpm : row.incarnation.send.max = row.incarnation.send.una := by
+        rw [hnxt_eq, huna_eq] at hnx
+        have he := congrArg UInt32.toNat hnx
+        simp only [UInt32.toNat_ofNat'] at he
+        have hle : row.incarnation.send.una.val ≤ row.incarnation.send.max.val :=
+          le_trans hwf.una_le_next hwf.next_le_max
+        dsimp only [conn.Conn.send] at he
+        apply UScalar.eq_of_val_eq
+        omega
+      have hsq : s'.built.plan.seq = row.incarnation.send.max := by
+        unfold Segment.firstDataSeq at hfd
+        rw [hsynF, hseq, huna_eq] at hfd
+        simp only [Bool.false_eq_true, ↓reduceIte, add_zero] at hfd
+        have hpmv : row.incarnation.send.max.val = row.incarnation.send.una.val := congrArg UScalar.val hpm
+        apply UScalar.eq_of_val_eq
+        rcases hplan_bounds.1 with hge | hka
+        · omega
+        · exfalso
+          have he := congrArg UInt32.toNat hfd
+          simp only [UInt32.toNat_ofNat'] at he
+          dsimp only [conn.Conn.send] at he
+          omega
+      show row'.incarnation.retrans.probe_at = row'.incarnation.send.una
+      rw [hpost.probe_at_sent.2 hw0 hnc hs0 hpm hsq htx1 hf0, hpm, hcur.una]
+  rcases hpost.probe_at_sent.1 with hkeep | ⟨hw, hs, hpm, hsq, htx, hfn, hset⟩
+  · refine TcpLayerTopFrame.probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hnl') hconverse
+    rw [hkeep, hcur.una]
+    rcases TcpLayerTopFrame.probeAt_of_live hrm0.probe_at_sync hft htw with h0 | ⟨⟨s1, s2⟩, h1, h2⟩
+    · exact Or.inl h0
+    · refine Or.inr ⟨⟨fun e => ?_, fun e => ?_⟩, h1, fun he =>
+        ⟨by
+          have hlt0 : row.incarnation.send.una.val < row.incarnation.send.max.val := (h2 he).1
+          have hmax0 : row.incarnation.send.max.val ≤ row'.incarnation.send.max.val := hmax
+          show row.incarnation.send.una.val < row'.incarnation.send.max.val
+          omega, probeLatched_snoc_sent _ _ _ (h2 he).2⟩⟩
+      · rcases hpre (Or.inl e) with e' | e'
+        · exact s1 e'
+        · exact s2 e'
+      · rcases hpre (Or.inr e) with e' | e'
+        · exact s1 e'
+        · exact s2 e'
   · have htext : 0 < s'.built.plan.text.val := by rw [htx]; decide
     have hsa : row.incarnation.send.iss.val < row.incarnation.send.una.val := htext_acked htext
     have hnot : ¬ (row.state = .SynSent ∨ row.state = .SynReceived) := fun h => by
@@ -714,7 +821,7 @@ theorem probeAtSync_after_emit
     have hsqv := congrArg UScalar.val hsq
     have htxv := congrArg UScalar.val htx
     refine TcpLayerTopFrame.probeAt_holds (fun _ _ => Or.inr ⟨⟨fun e => hnot (hpre (Or.inl e)),
-      fun e => hnot (hpre (Or.inr e))⟩, ?_, fun _ => ⟨?_, hlatch⟩⟩) (fun hl => absurd hl hnl')
+      fun e => hnot (hpre (Or.inr e))⟩, ?_, fun _ => ⟨?_, hlatch⟩⟩) (fun hl => absurd hl hnl') hconverse
     · show row'.incarnation.retrans.probe_at.val ≤ row'.incarnation.send.una.val
       omega
     · show row'.incarnation.send.una.val < row'.incarnation.send.max.val

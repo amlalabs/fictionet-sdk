@@ -312,7 +312,7 @@ theorem emit_cwnd_floor
       row'.congestion.mss.val ≤ row'.congestion.cwnd.val := C.hpost.mss_le_cwnd
   have una : row'.send.una = row.send.una := C.hcore.send_una_eq
   have iss : row'.send.iss = row.send.iss := C.hcore.send_iss_eq
-  rcases C.hpost.probe_at_sent with kept | ⟨_, _, idle, _, text, _, probe⟩
+  rcases C.hpost.probe_at_sent.1 with kept | ⟨_, _, idle, _, text, _, probe⟩
   · intro four'
     obtain ⟨threshold, window, order⟩ := old.cwnd_floor (C.hcore.hasFourTuple_iff.mp four')
     refine ⟨by rw [mssEq, ssEq]; exact threshold, fun cond => floorKept (window ?_), ?_⟩

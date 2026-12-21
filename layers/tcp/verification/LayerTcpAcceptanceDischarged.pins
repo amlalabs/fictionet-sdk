@@ -240,7 +240,7 @@ spec TcpProtoSpec.Core.Log TcpProtoSpec.closeRequestedIn 16758656791578561650
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.closing 18373179458790466421
 spec TcpWireSpec TcpProtoSpec.computedChecksum 17511793530698955692
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.congestionNow 1297204261298374846
-spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.congestionSignal 1543483170739596178
+spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.congestionSignal 6955405083882629855
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.connectionLive 5287345202680738778
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.consumePositions 16190957052084726539
 spec TcpProtoSpec.Core.Log TcpProtoSpec.crossingAckSeen 7556546613870554405
@@ -341,7 +341,7 @@ spec TcpWireSpec TcpProtoSpec.kindWindowScale 6545736530407491906
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.lastAck 11480704872680676582
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.lastCall 13900160575261968208
 spec TcpProtoSpec.Endpoint.TimeoutClose TcpProtoSpec.lastKeepAliveTime 11568352023072297159
-spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.lastReductionOffset 18359857515152328039
+spec TcpProtoSpec.Endpoint.Ecn TcpProtoSpec.lastReductionOffset 4186267347404943150
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.lastRxTsVals 7263142650223766459
 spec TcpProtoSpec.Core.RecvReply TcpProtoSpec.lastRxTx 13462392637505757240
 spec TcpProtoSpec.Endpoint.Rto TcpProtoSpec.lastSend 13730067116683155128

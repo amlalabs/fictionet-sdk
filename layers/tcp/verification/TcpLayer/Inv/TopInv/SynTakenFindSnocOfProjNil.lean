@@ -731,9 +731,11 @@ theorem probeAt_advance {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed
     (hadv : row.send.una.val < row'.send.una.val)
     (hst : row'.state ≠ .Listen)
     (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
-      row.state = .SynSent ∨ row.state = .SynReceived) :
+      row.state = .SynSent ∨ row.state = .SynReceived)
+    (hclear : probeLatched a' q' = false) :
     ProbeAtSync row' a' q' := by
   refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
+    (fun _ _ hl => absurd (hl.symm.trans hclear) (by decide))
   rw [hpa]
   rcases probeAt_of_live h hft hntw with h0 | ⟨⟨s1, s2⟩, h1, -⟩
   · exact Or.inl h0
@@ -757,13 +759,14 @@ theorem probeAt_same {row row' : conn.Conn Bf Rn} {a a' : TcpProtoSpec.Agreed} {
     (hst : row'.state ≠ .Listen)
     (hpre : row'.state = .SynSent ∨ row'.state = .SynReceived →
       row.state = .SynSent ∨ row.state = .SynReceived)
-    (hlatch : probeLatched a q = true → probeLatched a' q' = true) :
+    (hlatch : probeLatched a' q' = probeLatched a q) :
     ProbeAtSync row' a' q' := by
   refine probeAt_holds (fun _ _ => ?_) (fun hl => absurd hl hst)
+    (fun _ _ hl => by rw [hpa, huna]; exact probeAt_of_latched h hft hntw (hlatch.symm.trans hl))
   rw [hpa, huna]
   rcases probeAt_of_live h hft hntw with h0 | ⟨⟨s1, s2⟩, h1, h2⟩
   · exact Or.inl h0
-  · refine Or.inr ⟨⟨fun e => ?_, fun e => ?_⟩, h1, fun he => ⟨by have := (h2 he).1; omega, hlatch (h2 he).2⟩⟩
+  · refine Or.inr ⟨⟨fun e => ?_, fun e => ?_⟩, h1, fun he => ⟨by have := (h2 he).1; omega, hlatch.trans (h2 he).2⟩⟩
     · rcases hpre (Or.inl e) with e' | e'
       · exact s1 e'
       · exact s2 e'

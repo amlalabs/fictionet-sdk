@@ -52,7 +52,8 @@ def congestionSignal (a : Agreed) (pre : List (Entry Message)) : Bool :=
   | some (j, .received x _) =>
     (x.d.action == .process && x.seg.header.flags.ece && ecnMayMark (proj (pre.take j))) ||
       entersFastRecovery a (pre.take j) x
-  | some (_, .timerExpired _) | some (_, .lossDetected _ _) => true
+  | some (j, .timerExpired _) => !onlyZeroWindowProbeOutstanding a (proj (pre.take j))
+  | some (_, .lossDetected _ _) => true
   | _ => false
 
 /-- A committed SYN,ACK repeats our outstanding handshake at its original wire sequence. -/
@@ -61,7 +62,8 @@ def repeatsOutstandingSynAck (a : Agreed) (p : List Event) (s : Segment) : Bool 
     (ourSyns p).any (fun previous => previous.isSynAck && previous.header.seq == s.header.seq)
 
 /-- Unbounded stream offset (`sentNew`) at the most recent congestion window
-reduction in `tr` (`.timerExpired _`, `.lossDetected _ _`, and, when they
+reduction in `tr` (`.timerExpired _` outside a lone zero-window probe
+(`onlyZeroWindowProbeOutstanding = false`), `.lossDetected _ _`, and, when they
 answer a congestion signal (`congestionSignal`), `.wire (.cwndReduced _)` and
 non-deflation `.congestion` reductions; and `cwnd ≤ smss` congestion
 responses to a fresh `ECE = 1`). Safe across 32-bit sequence wraparound (RFC 3168
@@ -81,7 +83,9 @@ def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
         if repeatsOutstandingSynAck a (proj pe.1) tx.seg then some (sentNew a pe.1) else acc
     | .wire (.cwndReduced _) =>
         if congestionSignal a pe.1 then some (sentNew a pe.1) else acc
-    | .timerExpired _ | .lossDetected _ _ =>
+    | .timerExpired _ =>
+        if onlyZeroWindowProbeOutstanding a (proj pe.1) then acc else some (sentNew a pe.1)
+    | .lossDetected _ _ =>
         some (sentNew a pe.1)
     | .congestion _ c =>
         match congestionNow pe.1 with
@@ -96,7 +100,7 @@ def lastReductionOffset (a : Agreed) (tr : List (Entry Message)) : Option Nat :=
                   | some off => !(decide (ackedStreamOffset a (proj (pe.1.take j)) < off ∨
                       sentNew a (pe.1.take j) ≤ off))
                   | none => true)
-             | some (_, .timerExpired _) => true
+             | some (j, .timerExpired _) => !onlyZeroWindowProbeOutstanding a (proj (pe.1.take j))
              | _ => false)
           if strictDrop || floorEce then some (sentNew a pe.1) else acc
         | none => acc

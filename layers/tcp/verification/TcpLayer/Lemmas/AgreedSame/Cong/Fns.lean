@@ -369,12 +369,27 @@ theorem isRecoveryDeflation_eqA : isRecoveryDeflation a tr = isRecoveryDeflation
   simp only [acksNew_take a a' h, inRecovery_take a a' h,
     lossEpisode_take a a' h]
 
+omit h in
+private theorem onlyZeroWindowProbeOutstanding_eqA (a a' : Agreed) {p : List Event}
+    (hp : Same a a' p) :
+    onlyZeroWindowProbeOutstanding a p = onlyZeroWindowProbeOutstanding a' p := by
+  unfold onlyZeroWindowProbeOutstanding
+  dsimp only
+  rw [TcpLayerTopAgreedSameRttFns.adoptedZero_same a a' hp, flightSize_eqA a a' hp]
+  congr 1
+  apply foldl_congr_mem
+  intro _ q hqm
+  have hq := same_fst_of_mem_withPrefix hp hqm
+  simp only [sndState_agreed_same a a' _ hq, TcpLayerTopAgreedSameRttFns.adoptedZero_same a a' hq,
+    sndStep_eqA a a' q hq]
+
 theorem congestionSignal_eqA : congestionSignal a tr = congestionSignal a' tr := by
   unfold congestionSignal
   split
   · rename_i j x m found
     rw [TcpLayerTopAgreedSameRttFns.entersFastRecovery_same a a' (np_take h j) x]
-  · rfl
+  · rename_i j t found
+    rw [onlyZeroWindowProbeOutstanding_eqA a a' (np_take h j)]
   · rfl
   · rfl
 
@@ -398,6 +413,8 @@ theorem lastReductionOffset_eqA : lastReductionOffset a tr = lastReductionOffset
   have hq := np_prefixes h hpe
   simp only [repeatsOutstandingSynAck, sndState_agreed_same a a' _ hq,
     sentNew_eqA a a' hq, isRecoveryDeflation_eqA a a' hq, congestionSignal_eqA a a' hq,
+    onlyZeroWindowProbeOutstanding_eqA a a' hq,
+    fun j => onlyZeroWindowProbeOutstanding_eqA a a' (np_take hq j),
     fun j => sentNew_eqA a a' (np_take hq j), fun j => ackedStreamOffset_eqA a a' (np_take hq j)]
   cases pe.2 <;> rfl
 

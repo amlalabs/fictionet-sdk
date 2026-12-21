@@ -243,6 +243,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
     case probe_at_sync =>
       exact TcpLayerTopFrame.probeAt_far
         ((congrArg conn.RetransLimits.probe_at hr'_ret).trans (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl))
+        (fun hf _ => by rw [hr'_st] at hf; exact hf.elim)
     case stream_closed =>
       exact StreamClosed.of_noCongEntries (by rw [hinc_log]; simp) (by rw [hinc_log]; simp)
     case passive_binding_sync =>

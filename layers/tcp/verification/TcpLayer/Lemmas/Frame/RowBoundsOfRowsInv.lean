@@ -111,9 +111,11 @@ theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     simp only [Obs.KeptTo, keptOf] at k
     dsimp only [Fld.holds, ProbeAtSync] at h ⊢
     intro hft hntw
-    rcases h hft hntw with h0 | ⟨h1, h2, h3⟩
+    obtain ⟨hp1, hp2⟩ := h hft hntw
+    refine ⟨?_, fun hf hl => hp2 hf (k.symm.trans hl)⟩
+    rcases hp1 with h0 | ⟨h1, h2, h3⟩
     · exact Or.inl h0
-    · exact Or.inr ⟨h1, h2, fun he => ⟨(h3 he).1, k (h3 he).2⟩⟩
+    · exact Or.inr ⟨h1, h2, fun he => ⟨(h3 he).1, k.trans (h3 he).2⟩⟩
   case live_sync =>
     have k := hk .live (by decide)
     have kc := hk .calls (by decide)

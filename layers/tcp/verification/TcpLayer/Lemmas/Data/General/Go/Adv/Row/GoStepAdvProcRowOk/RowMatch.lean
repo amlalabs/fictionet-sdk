@@ -502,10 +502,30 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
       case probe_at_sync =>
         have hntw : c.state ≠ .TimeWait := by
           intro h0; have h1 := hest.takesText; rw [h0] at h1; rcases h1 with e | e | e <;> cases e
-        exact TcpLayerTopFrame.probeAt_advance hmatch0.probe_at_sync hft hntw hProbeAt
+        refine TcpLayerTopFrame.probeAt_advance hmatch0.probe_at_sync hft hntw hProbeAt
           (by rw [k_una]; exact hadv)
           (by intro h0; rw [h0] at ht'; rcases ht' with e | e | e <;> cases e)
-          (fun e => by rcases ht' with e' | e' | e' <;> rw [e'] at e <;> rcases e with e | e <;> cases e)
+          (fun e => by rcases ht' with e' | e' | e' <;> rw [e'] at e <;> rcases e with e | e <;> cases e) ?_
+        rw [hagreed, hproto,
+          TcpLayerTopDataGeneralGoAdvRow.cwnd_list (TcpLayerTopInv.probeLatched inc.agreed)
+            (fun q t => TcpLayerTopInv.probeLatched_snoc_of _ q _
+              (fun _ h0 => by cases h0) (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0)) _ _ hws]
+        refine TcpLayerTopInv.probeLatched_snoc_received_false _ _ _ ?_
+        have hft' : HasFourTuple c'.state := by
+          rcases ht' with e | e | e <;> rw [e] <;> trivial
+        have hlt_max : c'.send.iss.val < c'.send.max.val := by
+          rw [k_iss, k_max]; exact hiss_max0
+        have hs1 := (hsnd hft' hlt_max).2.1
+        rw [hagreed, hproto,
+          (TcpLayerTopDataGeneralGoAckObs.observers_after inc.agreed inc.proto x (proj es) hws).1,
+          ← TcpLayerTopDataUserHelpers.sndState_snoc] at hs1
+        rw [hs1, env.snd_una, k_una]
+        intro heq
+        have hto := congrArg UInt32.toNat heq
+        simp only [UInt32.toNat_ofNat'] at hto
+        have hsr := ((hRows.slot_wf at_ c hslot).connected hft).send_room.1
+        have hle_max : ack.val ≤ c.send.max.val := hrange.2
+        omega
       case written_eq =>
         rw [hinc']; exact hsend_fields.1
       case send_buf_bytes =>

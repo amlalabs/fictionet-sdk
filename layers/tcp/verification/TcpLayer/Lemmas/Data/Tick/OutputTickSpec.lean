@@ -314,7 +314,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
       kaFrame, utFrame, rfl, rfl, rfl, hdef_i, hr1_pend, rfl, Or.inr ⟨hmu, rfl⟩,
       Or.inr rfl, fun _ hcw hss => ⟨hcw, hss⟩, fun h => absurd hmu h, rfl, idleFrame,
       fun h => absurd hmu h, fun _ => rfl, rfl⟩⟩
-  | @retransmit _ _ _ _ st en un _ sa _ cwr cg cc t clear _ _ hmu sackedClear _ _ cut refresh expire _ _ rearm =>
+  | @retransmit _ _ _ _ st en red un _ sa _ cwr cg cc t clear _ _ hmu sackedClear _ _ cut refresh expire _ _ rearm =>
     -- Data outstanding: back off congestion, rewind the send cursor, rearm.
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     obtain ⟨hcg_mss, hcg_rec, hcg_cw, hcg_pos⟩ :
@@ -369,7 +369,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     obtain rfl := Library.ok_inj sackedClear
     obtain ⟨mask, hmask, hdef2⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
       (TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
-        { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr cc)
+        { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr red cc)
     obtain rfl := Library.ok_inj (refresh.symm.trans hmask)
     cases rearm with
     | arm resumes _ =>
@@ -388,7 +388,7 @@ theorem output_retransmit_timeout_guarded_spec {B E : Type}
     have hnext : c.incarnation.send.max ≠ c.incarnation.send.una →
         TcpLayerRetransmitTimeout.nextFrom (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
           { TcpLayerRetransmitTimeout.cutRow (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled c))
-              { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr cc with
+              { c.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr red cc with
             incarnation.cold_mask := mask } = c.incarnation.send.una := by
       intro _
       unfold TcpLayerRetransmitTimeout.nextFrom

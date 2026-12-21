@@ -177,7 +177,7 @@ theorem retransmit_timeout_preserves_wf {B E : Type}
       apply retains
       exact ⟨wf.bounds.of_cancel_retry,
         EmptyFlightBeforeSyn.of_frame wf.beforeSyn rfl rfl rfl (Nat.zero_le _)⟩
-  | @retransmit _ self1 _ _ _ _ un i5_rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh ht _ _ rearm =>
+  | @retransmit _ self1 _ _ _ _ _ un i5_rto _ _ _ _ _ t clear _ _ outstanding _ _ _ _ refresh ht _ _ rearm =>
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
     have hgt : row.send.una.val < row.send.max.val := by
       refine Nat.lt_of_le_of_ne huna_mx ?_

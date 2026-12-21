@@ -236,7 +236,7 @@ theorem retransmit_timeout_spec {B E : Type}
                 recovery := .None
                 recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
               cb' = row.cc.cubic ∧
-              cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+              cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
             (beyond = true →
               (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
               (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧

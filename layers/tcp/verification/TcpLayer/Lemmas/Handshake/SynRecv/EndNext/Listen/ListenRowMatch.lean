@@ -201,7 +201,7 @@ theorem listenRow_match_of {Bf Rn : Type}
     exact RowSettingsRead.of_log_reads hm.settings_reads rfl defaultsRead configuredRead
   case probe_at_sync =>
     have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync (Or.inr hst)
-    exact TcpLayerTopFrame.probeAt_far hfar
+    exact TcpLayerTopFrame.probeAt_far hfar (fun hf _ => by cases hf)
   case no_abort_call =>
     rw [hlog, List.any_eq_false]
     intro e he

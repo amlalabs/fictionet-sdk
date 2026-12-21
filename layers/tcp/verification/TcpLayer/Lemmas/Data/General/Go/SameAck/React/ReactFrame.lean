@@ -420,7 +420,6 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       show probeLatched inc.agreed (p ++ [.cwndReduced t]) = probeLatched inc.agreed p
       exact probeLatched_snoc_of _ _ _ (fun _ h => by cases h) (fun _ h => by cases h)
         (fun _ _ h => by cases h)) _ _ hws]
-    exact id
   case alive =>
     exact ⟨cw_list (keepAlivesUnanswered inc.agreed)
         (fun t p => keepAlivesUnanswered_cw true t p inc.agreed) _ _ hws,

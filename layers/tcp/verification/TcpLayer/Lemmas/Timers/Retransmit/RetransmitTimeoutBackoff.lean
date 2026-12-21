@@ -111,7 +111,7 @@ theorem retransmit_timeout_backoff {B E : Type}
               recovery := .None
               recover := c'.recover } ∧ c'.recover.val = row.send.max.val - 1 ∧
             cb' = row.cc.cubic ∧
-            cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
+            cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.ecn.reduced_until) ∧
           (beyond = true →
             (row.incarnation.agreed.ecn = .On → cwr_owed' = true ∧ red_until' = row.send.max) ∧
             (row.incarnation.agreed.ecn = .Off → cwr_owed' = row.ecn.cwr_owed ∧ red_until' = row.send.max) ∧
@@ -186,7 +186,7 @@ theorem retransmit_timeout_backoff {B E : Type}
       (TcpLayerRetransmitTimeout.advised (clearLimitedTransmit (retransmitCancelled row))) now hcfg hvalid hbounded hrto_lo hrto_hi
     obtain rfl := Library.ok_inj (run.symm.trans backoff)
     exact ⟨Or.inl ⟨waiting, waitingBackoff⟩, estimate⟩
-  | @retransmit _ x _ _ st en un rto sa bey cwr cg cc t clear _ _ outstanding sackedClear marks beyondProbe
+  | @retransmit _ x _ _ st en red un rto sa bey cwr cg cc t clear _ _ outstanding sackedClear marks beyondProbe
       cut refresh expire unsent rtoMs rearm =>
     -- Data outstanding: the row retransmits from SND.UNA.
     obtain rfl := Library.ok_inj (clear.symm.trans cleared)
@@ -228,7 +228,7 @@ theorem retransmit_timeout_backoff {B E : Type}
     obtain rfl := Library.ok_inj (unsent.symm.trans hu0)
     obtain ⟨mask, hmask, hdef⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM
       (TcpLayerRetransmitTimeout.cutRow (clearLimitedTransmit (retransmitCancelled row))
-        { row.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr cc)
+        { row.sacked with len := 0#usize, dropped := 0#u64 } st en cg cwr red cc)
     have hiw := TcpLayerTopTimersTickRow.refresh_cold_mask_iw_of bR bM eR eM _ mask hmask
     have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hmask).2
     have hx := Library.ok_inj (refresh.symm.trans hmask)
@@ -336,7 +336,7 @@ theorem retransmit_timeout_backoff {B E : Type}
       refine ⟨Or.inr ⟨outstanding,
         { row.incarnation.congestion with
           duplicate_acks := 0#u64, recovery := congestion.Recovery.None, recover := recover },
-        row.incarnation.cc.cubic, t, mask, row.incarnation.ecn.cwr_owed, row.send.max, st, en, next', resend',
+        row.incarnation.cc.cubic, t, mask, row.incarnation.ecn.cwr_owed, row.incarnation.ecn.reduced_until, st, en, next', resend',
         core.num.U64.saturating_add now rto,
         hdef.trans hdefR1, hiw.trans hiwR1, hbd, hv, hlo, hhi, hss, rfl, hretrans, hprev,
         fun _ => ⟨fun _ => ⟨rfl, by simp [hrv], rfl, rfl, rfl⟩,

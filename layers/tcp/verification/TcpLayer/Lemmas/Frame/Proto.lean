@@ -49,7 +49,6 @@ theorem protoKept_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
   all_goals first
     | exact False.elim ((by decide : _ ∉ protoKept) ho)
     | simp only [Obs.Kept, keptOf, hp]
-  case probeLatch => exact id
   case newest => exact fun _ h => h
   case bytesSent => exact fun _ => trivial
   case syns => simp

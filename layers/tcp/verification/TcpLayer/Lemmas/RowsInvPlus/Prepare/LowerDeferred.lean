@@ -367,7 +367,7 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
     · dsimp only [Obs.Kept, keptOf]
       rw [htr']
       exact readSinceAck_append (by simp [AckSend, entry])
-    · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact id
+    · dsimp only [Obs.Kept, keptOf]; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']; exact fun _ h => h
   · frame_rest
     · dsimp only [TcpLayerTopFrame.Fld.holds]

@@ -190,16 +190,20 @@ theorem probeAt_after_rx {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {a : Agreed
       row.state = .SynSent ∨ row.state = .SynReceived)
     (hws : CwndOnly ws)
     (hsame : row'.send.una = row.send.una →
-      (sndState a (p ++ [.received x])).una = (sndState a p).una) :
+      (sndState a (p ++ [.received x])).una = (sndState a p).una)
+    (hdiff : row.send.una.val < row'.send.una.val →
+      (sndState a (p ++ [.received x])).una ≠ (sndState a p).una) :
     ProbeAtSync row' a (p ++ [.received x] ++ ws) := by
+  have hcw : probeLatched a (p ++ [.received x] ++ ws) = probeLatched a (p ++ [.received x]) :=
+    TcpLayerTopDataGeneralGoAdvRow.cwnd_list (probeLatched a)
+      (fun q t => probeLatched_snoc_of a q _ (fun _ h0 => by cases h0) (fun _ h0 => by cases h0)
+        (fun _ _ h0 => by cases h0)) _ ws hws
   by_cases hadv : row.send.una.val < row'.send.una.val
   · exact TcpLayerTopFrame.probeAt_advance h hft hntw hpa hadv hst hpre
+      (hcw.trans (probeLatched_snoc_received_false a p x (hdiff hadv)))
   · have he : row'.send.una = row.send.una := UScalar.eq_of_val_eq (by omega)
-    refine TcpLayerTopFrame.probeAt_same h hft hntw hpa he hmax hst hpre (fun hl => ?_)
-    rw [TcpLayerTopDataGeneralGoAdvRow.cwnd_list (probeLatched a)
-      (fun q t => probeLatched_snoc_of a q _ (fun _ h0 => by cases h0) (fun _ h0 => by cases h0)
-        (fun _ _ h0 => by cases h0)) _ ws hws]
-    exact probeLatched_snoc_received a p x hl (hsame he)
+    exact TcpLayerTopFrame.probeAt_same h hft hntw hpa he hmax hst hpre
+      (hcw.trans (probeLatched_snoc_received_iff a p x (hsame he)))
 
 /-- A received segment without SYN settles the crossing options at most. -/
 theorem crossingOptionsSettled_mono_rx (a : Agreed) (p : List Event) (x : Rx)

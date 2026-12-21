@@ -204,7 +204,26 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
       finalRow_parts row eff k F.now .probeAt (by decide)
     have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync
       (Or.inr (show row.state = .SynReceived from F.state))
-    exact TcpLayerTopFrame.probeAt_far (hk.trans hfar)
+    exact TcpLayerTopFrame.probeAt_far (hk.trans hfar) (fun _ _ => by
+      rw [crossingInc_agreed, crossingInc_proto]
+      have hsa0 : (sndState a' inc.proto).synAcked = false := by
+        have hph := hm.phase_eq
+        rw [rowPhase, F.state] at hph
+        have hps : (peerSyn inc.proto).isSome = true := by
+          unfold phase at hph
+          cases hp : (peerSyn inc.proto).isSome with
+          | true => rfl
+          | false =>
+            simp only [hest, hp, Bool.false_and, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hph
+            split at hph <;> cases hph
+        have hsa1 : (sndState inc.agreed inc.proto).synAcked = false := by
+          unfold established at hest
+          rw [hps, Bool.true_and] at hest
+          exact hest
+        rw [← TcpLayerTopAgreedSameBase.sndState_agreed_same inc.agreed a' inc.proto L.same]
+        exact hsa1
+      exact TcpLayerTopInv.probeLatched_snoc_received_of_false _ _ _
+        (TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _ hsa0))
   · exact f_last_send_rto L hest
   · exact f_karn_sync L hm F
   · exact f_crossing_offers L hm F hest

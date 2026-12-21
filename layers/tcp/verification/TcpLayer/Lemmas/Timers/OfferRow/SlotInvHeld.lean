@@ -336,7 +336,42 @@ theorem rmi_seat_syn_iss {Bf Rn : Type}
     rcases hState with hs | hs <;> rw [hs] at htw <;> cases htw
   case probe_at_sync =>
     have hfar := TcpLayerTopFrame.probeAt_presync_far hm.probe_at_sync hState
-    exact TcpLayerTopFrame.probeAt_far hfar
+    have hnoSyns : ourSyns inc.proto = [] := (hm.unsent_syn_no_syns four (congrArg UScalar.val hMaxIss)).1
+    have hsa : (sndState inc.agreed inc.proto).synAcked = false := by
+      have haux : ∀ p : List Event, ourSyns p = [] →
+          (sndState inc.agreed p).iss = none ∧ (sndState inc.agreed p).synAcked = false := by
+        intro p
+        induction p using List.reverseRecOn with
+        | nil => intro _; exact ⟨rfl, rfl⟩
+        | append_singleton p e ih =>
+          intro hnil
+          have hnil' : ourSyns p = [] := by
+            unfold ourSyns txs at hnil ⊢
+            simp only [List.filterMap_append, List.map_append, List.filter_append,
+              List.append_eq_nil_iff] at hnil
+            exact hnil.1
+          obtain ⟨hi, hs⟩ := ih hnil'
+          have hfold : sndState inc.agreed (p ++ [e]) = sndStep inc.agreed (sndState inc.agreed p) (p, e) := by
+            unfold sndState
+            rw [TcpLayerTopInv.withPrefix_snoc_latch, List.foldl_append, List.foldl_cons, List.foldl_nil]
+          rw [hfold]
+          cases e with
+          | sent x =>
+            have hns : x.seg.isSyn = false := by
+              unfold ourSyns txs at hnil
+              simp only [List.filterMap_append, List.map_append, List.filter_append,
+                List.append_eq_nil_iff] at hnil
+              cases hsyn : x.seg.isSyn with
+              | false => rfl
+              | true => simp [Event.tx?, hsyn] at hnil
+            unfold sndStep; dsimp only
+            simp [hi, hs, hns]
+          | received x => unfold sndStep; simp [hi, hs]
+          | closed _ _ => exact ⟨hi, hs⟩
+          | _ => exact ⟨hi, hs⟩
+      exact (haux inc.proto hnoSyns).2
+    exact TcpLayerTopFrame.probeAt_far hfar (fun _ _ =>
+      TcpLayerTopInv.probeLatched_eq_false_of_not_synAcked _ _ hsa)
   case retrans_sync =>
     intro _ hlt; exact (Nat.lt_irrefl _ hlt).elim
   case retrans_timer_ge_lastSend =>

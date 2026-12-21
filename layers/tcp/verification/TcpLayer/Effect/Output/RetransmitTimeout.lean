@@ -161,12 +161,11 @@ def sendCold (c : conn.Conn B E) (st en : U64) : conn.SendCold :=
     ep_seg_sent := 0#u64 }
 
 /-- The incarnation `flight_beyond_probe` reads: Karn's sample dropped, the
-ECN reduction marked at SND.MAX and its timer hold released, the cold send
-state as `sendCold`. -/
+ECN timer hold released, and the cold send state as `sendCold`. -/
 def probed (c : conn.Conn B E) (st en : U64) : conn.Incarnation :=
   { (advised c).incarnation with
     karn := { c.incarnation.karn with active := false }
-    ecn := { c.incarnation.ecn with reduced_until := c.incarnation.send.max, timer_hold := false }
+    ecn := { c.incarnation.ecn with timer_hold := false }
     send_cold := sendCold c st en }
 
 /-- Only the zero-window probe is outstanding: probing a closed window is
@@ -189,14 +188,14 @@ def closedCut (c : conn.Conn B E) (cg : congestion.Congestion) : congestion.Cong
   if zeroWindow c then { cg with recovery := congestion.Recovery.None } else cg
 
 /-- The row the retransmission hands to `refresh_cold_mask`: `probed` with
-the cut congestion state `cg`, CWR owed `cwr`, the CC state `cc`, and the
-SACKed ranges `sa`. -/
+the cut congestion state `cg`, CWR owed `cwr`, reduction marker `red`, the CC
+state `cc`, and the SACKed ranges `sa`. -/
 def cutRow (c : conn.Conn B E) (sa : assemble.Runs E) (st en : U64)
-    (cg : congestion.Congestion) (cwr : Bool) (cc : conn.Cc) : conn.Conn B E :=
+    (cg : congestion.Congestion) (cwr : Bool) (red : U64) (cc : conn.Cc) : conn.Conn B E :=
   { advised c with
     incarnation := { probed c st en with
       congestion := cg
-      ecn := { (probed c st en).ecn with cwr_owed := cwr }
+      ecn := { (probed c st en).ecn with cwr_owed := cwr, reduced_until := red }
       cc := cc }
     sacked := sa }
 
@@ -258,11 +257,11 @@ inductive LossMarks (c : conn.Conn B E) : U64 → U64 → Prop
       LossMarks c c.incarnation.send_cold.prev_loss_start c.incarnation.send_cold.prev_loss_end
 
 /-- The congestion cut of a retransmission: the congestion state, whether
-CWR is owed, and the CC state. -/
+CWR is owed, the ECN reduction marker, and the CC state. -/
 inductive Cut (c : conn.Conn B E) (beyond : Bool) :
-    congestion.Congestion → Bool → conn.Cc → Prop
-  /-- Only the zero-window probe is outstanding: no cut, recovery ends and
-  `recover` is one below SND.MAX. -/
+    congestion.Congestion → Bool → U64 → conn.Cc → Prop
+  /-- Only the zero-window probe is outstanding: no cut, recovery ends,
+  `recover` is one below SND.MAX, and `reduced_until` stays unchanged. -/
   | probe {recover : U64}
       (probing : probeOnly c beyond = true)
       (below : seq.sub0 c.incarnation.send.max 1#u64 = ok recover) :
@@ -271,23 +270,24 @@ inductive Cut (c : conn.Conn B E) (beyond : Bool) :
           duplicate_acks := 0#u64
           recovery := congestion.Recovery.None
           recover := recover }
-        c.incarnation.ecn.cwr_owed c.incarnation.cc
-  /-- Loss under Reno. -/
+        c.incarnation.ecn.cwr_owed c.incarnation.ecn.reduced_until c.incarnation.cc
+  /-- Loss under Reno: the cut marks `reduced_until` at SND.MAX. -/
   | reno {fl : U64} {cg : congestion.Congestion}
       (loss : probeOnly c beyond = false)
       (algorithm : c.settings.algorithm = congestion.Algorithm.Reno)
       (flight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl)
       (timeout : congestion.timeout c.incarnation.congestion fl c.incarnation.send.max
         (unaResent c) = ok cg) :
-      Cut c beyond (closedCut c cg) (cwrOwed c) c.incarnation.cc
-  /-- Loss under CUBIC. -/
+      Cut c beyond (closedCut c cg) (cwrOwed c) c.incarnation.send.max c.incarnation.cc
+  /-- Loss under CUBIC: the cut marks `reduced_until` at SND.MAX. -/
   | cubic {fl : U64} {cg : congestion.Congestion} {cb : congestion.Cubic}
       (loss : probeOnly c beyond = false)
       (algorithm : c.settings.algorithm = congestion.Algorithm.Cubic)
       (flight : congestion.flight c.incarnation.send.una c.incarnation.send.max = ok fl)
       (timeout : congestion.cubic_timeout c.incarnation.congestion c.incarnation.cc.cubic fl
         c.incarnation.send.max (unaResent c) = ok (cg, cb)) :
-      Cut c beyond (closedCut c cg) (cwrOwed c) { c.incarnation.cc with cubic := cb }
+      Cut c beyond (closedCut c cg) (cwrOwed c) c.incarnation.send.max
+        { c.incarnation.cc with cubic := cb }
 
 /-- After resending, a listener's half-open connection with idle timers on
 rearms them (`arm_idle`) so its user timeout runs from this resend. -/
@@ -340,7 +340,7 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
         ok r) :
       RetransmitTimeoutRun row now r
   /-- R2 not reached, data outstanding: the row retransmits from SND.UNA. -/
-  | retransmit {c x r : conn.Conn B E} {el st en un rto : U64} {sa : assemble.Runs E}
+  | retransmit {c x r : conn.Conn B E} {el st en red un rto : U64} {sa : assemble.Runs E}
       {beyond cwr : Bool} {cg : congestion.Congestion} {cc : conn.Cc}
       {t : fictionet_core.rtt.Tcp}
       (clear : conn.Conn.clear_limited_transmit iR iM eR eM (retransmitCancelled row) = ok c)
@@ -350,8 +350,8 @@ inductive RetransmitTimeoutRun (row : conn.Conn B E) (now : U64) : conn.Conn B E
       (sackedClear : assemble.Runs.clear eR eM c.sacked = ok sa)
       (marks : LossMarks c st en)
       (beyondProbe : conn.Incarnation.flight_beyond_probe (probed c st en) = ok beyond)
-      (cut : Cut c beyond cg cwr cc)
-      (refresh : conn.Conn.refresh_cold_mask iR iM eR eM (cutRow c sa st en cg cwr cc) = ok x)
+      (cut : Cut c beyond cg cwr red cc)
+      (refresh : conn.Conn.refresh_cold_mask iR iM eR eM (cutRow c sa st en cg cwr red cc) = ok x)
       (expire : fictionet_core.rtt.Tcp.expire x.incarnation.rtt_config x.incarnation.rtt
         (synUnacked c) = ok t)
       (unsent : conn.Conn.unsent iR iM eR eM (rewound c x t) = ok un)
@@ -494,16 +494,17 @@ private theorem closed_read (c : conn.Conn B E) (cg : congestion.Congestion) :
 
 /-- The translation's congestion cut is `Cut`. -/
 private theorem cut_iff (c : conn.Conn B E) (beyond : Bool)
-    (tup : conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings) :
+    (tup : conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings) :
     (if ((¬ (c.incarnation.send.una = c.incarnation.send.iss)) &&
         (c.incarnation.send.window = 0#u64)) && (¬ beyond)
       then do
-        let i4 ← seq.sub0 c.incarnation.send.max 1#u64
+        let i5 ← seq.sub0 c.incarnation.send.max 1#u64
         ok (c.incarnation.agreed,
           { c.incarnation.congestion with
             duplicate_acks := 0#u64
             recovery := congestion.Recovery.None
-            recover := i4 }, c.incarnation.ecn.cwr_owed, c.incarnation.cc, c.settings)
+            recover := i5 }, c.incarnation.ecn.cwr_owed,
+          c.incarnation.ecn.reduced_until, c.incarnation.cc, c.settings)
       else do
         let (e, b6) ←
           match c.incarnation.agreed.ecn with
@@ -528,17 +529,19 @@ private theorem cut_iff (c : conn.Conn B E) (beyond : Bool)
             (c.incarnation.send.window = 0#u64)
           then ok { c2 with recovery := congestion.Recovery.None }
           else ok c2
-        ok ({ c.incarnation.agreed with ecn := e }, c4, b7, c3, c.settings) :
-        Result (conn.Agreed × congestion.Congestion × Bool × conn.Cc × conn.Settings)) = ok tup ↔
-      ∃ o : congestion.Congestion × Bool × conn.Cc,
-        tup = (c.incarnation.agreed, o.1, o.2.1, o.2.2, c.settings) ∧ Cut c beyond o.1 o.2.1 o.2.2 := by
+        ok ({ c.incarnation.agreed with ecn := e }, c4, b7,
+          c.incarnation.send.max, c3, c.settings) :
+        Result (conn.Agreed × congestion.Congestion × Bool × U64 × conn.Cc × conn.Settings)) = ok tup ↔
+      ∃ o : congestion.Congestion × Bool × U64 × conn.Cc,
+        tup = (c.incarnation.agreed, o.1, o.2.1, o.2.2.1, o.2.2.2, c.settings) ∧
+        Cut c beyond o.1 o.2.1 o.2.2.1 o.2.2.2 := by
   constructor
   · intro h
     split at h
     · rename_i probing
       obtain ⟨recover, below, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       obtain rfl := (Result.ok_injective h).symm
-      exact ⟨(_, _, _), rfl, .probe probing below⟩
+      exact ⟨(_, _, _, _), rfl, .probe probing below⟩
     · rename_i loss
       obtain ⟨p, hp, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       obtain rfl := Result.ok_injective (hp.symm.trans (ecn_read c))
@@ -556,13 +559,13 @@ private theorem cut_iff (c : conn.Conn B E) (beyond : Bool)
         obtain ⟨c5, timeout, hcc⟩ := ReceiveBufferProofs.bind_ok_inv hcc
         simp only [Result.ok.injEq, Prod.mk.injEq] at hcc
         obtain ⟨rfl, rfl⟩ := hcc
-        exact ⟨(_, _, _), rfl, .reno (Bool.eq_false_iff.mpr loss) algorithm flight timeout⟩
+        exact ⟨(_, _, _, _), rfl, .reno (Bool.eq_false_iff.mpr loss) algorithm flight timeout⟩
       · rename_i algorithm
         obtain ⟨⟨c5, cb⟩, timeout, hcc⟩ := ReceiveBufferProofs.bind_ok_inv hcc
         simp only [uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at hcc
         obtain ⟨rfl, rfl⟩ := hcc
-        exact ⟨(_, _, _), rfl, .cubic (Bool.eq_false_iff.mpr loss) algorithm flight timeout⟩
-  · rintro ⟨⟨cg, cwr, cc⟩, rfl, cut⟩
+        exact ⟨(_, _, _, _), rfl, .cubic (Bool.eq_false_iff.mpr loss) algorithm flight timeout⟩
+  · rintro ⟨⟨cg, cwr, red, cc⟩, rfl, cut⟩
     cases cut with
     | probe probing below =>
       split
@@ -730,7 +733,7 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
     · rename_i hR2
       nomatch hR2.symm.trans notR2
     · exact backoff
-  | @retransmit c x _ el st en un rto sa beyond cwr cg cc t clear elapsed notR2 _
+  | @retransmit c x _ el st en red un rto sa beyond cwr cg cc t clear elapsed notR2 _
       sackedClear marks beyondProbe cut refresh expire unsent rtoMs rearm =>
     simp only [clear, bind_ok, since_read, elapsed, limit_read, uncurry_apply_pair]
     refine (congrArg (Aeneas.Std.bind · _) (answered_read c)).trans ?_
@@ -748,7 +751,7 @@ theorem retransmit_timeout_of_run {row r : conn.Conn B E} {now : U64}
       refine (congrArg (Aeneas.Std.bind · _) beyondProbe).trans ?_
       rw [bind_ok]
       refine (congrArg (Aeneas.Std.bind · _)
-        ((cut_iff c beyond _).mpr ⟨(cg, cwr, cc), rfl, cut⟩)).trans ?_
+        ((cut_iff c beyond _).mpr ⟨(cg, cwr, red, cc), rfl, cut⟩)).trans ?_
       simp only [bind_ok, uncurry_apply_pair]
       refine (congrArg (Aeneas.Std.bind · _) refresh).trans ?_
       rw [bind_ok]

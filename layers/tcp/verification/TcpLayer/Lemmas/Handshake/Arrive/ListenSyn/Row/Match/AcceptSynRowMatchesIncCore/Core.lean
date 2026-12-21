@@ -913,6 +913,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
           sg ends eff deviceMtu hlis hacc (TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)]
         exact TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)
+      (fun _ _ => by rw [hproto']; rfl)
   case retrans_sync =>
     exact fun _ hlt => by rw [h1_una, h1_max] at hlt; omega
   case rto_sync =>

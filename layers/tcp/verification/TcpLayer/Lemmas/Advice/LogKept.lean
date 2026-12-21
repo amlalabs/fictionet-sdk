@@ -180,7 +180,6 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
   all_goals first
     | exact False.elim ((by decide : _ ∉ adviceKept) ho)
     | simp only [TcpLayerTopFrame.Obs.Kept, TcpLayerTopFrame.keptOf, htr, hproto]
-  case probeLatch => exact id
   case newest => exact fun _ h => h
   case names =>
     rw [toHostLog_advice, TcpLayerTopRecoverable.names_append]

@@ -678,9 +678,16 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       case timer_resend_cursor =>
         exact fun _ t => TcpLayerTopTimersTickRtoOk.timer_resend_cursor_backoff slot branch run t
       case iss_guard =>
-        -- the RTO clears the hold and puts the marker at SND.MAX
-        exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1 (Nat.le_of_eq (by rw [ecn.2.2.2, hisMax]))
-          (by rw [hisUna, hisMax]; exact branch.outstanding)
+        cases hp : TcpLayerTopTimersTickRtoShape.rtoProbe r with
+        | false =>
+          exact TcpLayerTopRowReads.issGuard_of_max ecn.2.1
+            (Nat.le_of_eq (by simp [ecn.2.2.2, hp, hisMax]))
+            (by rw [hisUna, hisMax]; exact branch.outstanding)
+        | true =>
+          intro _ hu
+          have hisIss : row.send.iss = r.send.iss := kept .sendIss (by decide)
+          rw [hisUna, hisIss] at hu
+          simp [TcpLayerTopTimersTickRtoShape.rtoProbe, hu] at hp
       case syn_sent =>
         have hold_ss := hrd0.syn_sent
         intro hss
