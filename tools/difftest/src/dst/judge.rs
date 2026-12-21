@@ -2974,11 +2974,32 @@ fn round11_rules(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> 
                         && answers.peek().is_some()
                         && answers.all(|x| !tuple(&x.4))
                 };
+                // So may a segment that came while ours held every reset it
+                // has a place for (`RESETS`: it takes no segment
+                // then), all waiting for the neighbour's address. DST
+                // 300005515072 (ours>linux): four flood SYNs to a closed
+                // port, a Neighbor Solicitation, Linux's Fast Open SYN with
+                // 7 octets, the advertisement, the four resets; the SYN
+                // without data a second later drew SEG.SEQ+1.
+                let full = |at2: i64| {
+                    let owed = segs.iter().filter(|(at3, d, sent, _, v)| {
+                        *at3 < at2
+                            && !*sent
+                            && *d == Direction::In
+                            && v.dport == c.subject_port
+                            && !v.has(flag::RST)
+                            && !tuple(v)
+                    });
+                    let gone = segs.iter().filter(|(at3, d, sent, _, v)| {
+                        *at3 < at2 && *sent && *d == Direction::Out && v.sport == c.subject_port
+                    });
+                    owed.count() >= gone.count() + fictionet_layer_tcp::RESETS
+                };
                 let early = came
                     .iter()
                     .filter(|(at2, u)| {
                         c.v6 && *at2 < TENTATIVE_US
-                            || u.has(flag::SYN) && !u.has(flag::ACK) && busy(*at2)
+                            || u.has(flag::SYN) && !u.has(flag::ACK) && (busy(*at2) || full(*at2))
                     })
                     .count();
                 let came: Vec<&Tcp> = came.iter().map(|x| x.1).collect();
@@ -4746,6 +4767,48 @@ mod tests {
         assert!(
             found(false).contains(&"syn-reset-form"),
             "control: IPv4 has no tentative address"
+        );
+    }
+
+    #[test]
+    fn a_syn_that_came_while_every_reset_place_was_taken_may_go_unanswered() {
+        // DST 300005515072 (ours>linux): the flood's SYNs to a closed port
+        // and their resets, which waited for the neighbour's address.
+        let mut s = plain();
+        s.conns[0].open_at = 0;
+        s.conns[0].peer_at = 2000;
+        s.conns[0].extra.syn_flood = Some(super::super::plan::SynFlood {
+            count: 4,
+            lead_us: 100,
+        });
+        let places = u16::try_from(fictionet_layer_tcp::RESETS).unwrap();
+        let found = |flood: u16| {
+            let (x, sr) = (flag::SYN, flag::RST | flag::ACK);
+            let ev = |at, sent, port, seq, ack, flags, len| {
+                let way = if sent { Direction::Out } else { Direction::In };
+                ev_port(&s, at, way, sent, Some(port), seq, ack, flags, len, &[])
+            };
+            let port = s.conns[0].peer_port;
+            let mut events = Vec::new();
+            for k in 0..flood {
+                events.push(ev(1_773_181, false, 60_000 + k, 77, 0, x, 0));
+            }
+            events.push(ev(1_774_707, false, port, 500, 0, x, 7));
+            for k in 0..flood {
+                events.push(ev(1_809_244, true, 60_000 + k, 0, 78, sr, 0));
+            }
+            events.push(ev(2_829_947, false, port, 500, 0, x, 0));
+            events.push(ev(2_847_474, true, port, 0, 501, sr, 0));
+            rules(&s, &outcome(&s, events, EdgeLog::default()))
+        };
+        assert!(
+            !found(places).contains(&"syn-reset-form"),
+            "{:?}",
+            found(places)
+        );
+        assert!(
+            found(places - 1).contains(&"syn-reset-form"),
+            "control: a place was free"
         );
     }
 
