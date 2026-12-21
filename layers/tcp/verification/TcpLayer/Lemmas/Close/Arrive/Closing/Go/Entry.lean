@@ -389,7 +389,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
       · cases h2 : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
         · exact Or.inr rfl
         · exact (hE ⟨h1, h2⟩).elim
-    obtain ⟨bytes0, r0, cg, x, d, step, xcong, -, -, xuna, xmax, -, -, tail, branch, -, call, -, -,
+    obtain ⟨bytes0, _, r0, cg, x, d, step, xcong, -, -, xuna, xmax, -, -, tail, branch, -, call, -, -,
         xfin⟩ :=
       TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)

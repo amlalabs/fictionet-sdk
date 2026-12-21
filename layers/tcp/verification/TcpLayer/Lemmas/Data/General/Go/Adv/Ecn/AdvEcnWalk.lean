@@ -115,7 +115,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   intro hhold
   unfold arrive.Conn.advance_una_inner at h
   obtain ⟨⟨f, fa⟩, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨i, hi, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨acked, _, h⟩ := bind_ok_inv h
@@ -130,6 +130,7 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       y.incarnation.send.una = ack ∧ y.incarnation.send.max = x.incarnation.send.max ∧
       y.incarnation.congestion = x.incarnation.congestion ∧ y.incarnation.cc = x.incarnation.cc ∧
       y.incarnation.rtt_config = x.incarnation.rtt_config ∧
+      y.incarnation.send.iss = x.incarnation.send.iss ∧
       (RttProofs.tcp y.incarnation.rtt).Bounded := by
     split at hy
     · unfold arrive.Conn.left_handshake_edge at hy
@@ -150,10 +151,10 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         · rw [← ok_inj ht]
           exact hbound
       rw [← ok_inj hy]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, htr⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, htr⟩
     · rw [← ok_inj hy]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, hbound⟩
-  obtain ⟨yret, ysack, yuna, ymax, ycong, ycc, ycfg, ybound⟩ := hy1
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hbound⟩
+  obtain ⟨yret, ysack, yuna, ymax, ycong, ycc, ycfg, yiss, ybound⟩ := hy1
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
   -- the cold and hot paths keep the retransmission timer
   have hx1ret : x1.timers.retransmit = x.timers.retransmit := by
@@ -162,6 +163,14 @@ theorem advance_una_inner_hold (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
         TcpLayerTopCloseArriveUnaSpec.advance_una_cold_total_spec iR iM eR eM lwE y
           x.incarnation.send.una ack acked stamps eb yuna (by rw [ysack, ymax]; exact hsacked)
           (Nat.le_of_lt hadv) (by rw [ymax]; exact hle) (by rw [ymax]; exact hmax_lim)
+          (by
+            rw [yiss]
+            have e := UScalar.add_equiv x.incarnation.send.iss 1#u64
+            rw [hi] at e
+            simp only [Result.match.ok] at e
+            have h1 : (1#u64 : U64).val = 1 := rfl
+            have hmax : i.val ≤ U64.max := by scalar_tac
+            omega)
           (by rw [ycong, ycc]; exact hwf) (by rw [ycfg]; exact hvalid) ybound
       rw [hrun] at hx1
       rw [← ok_inj hx1]
@@ -539,10 +548,10 @@ theorem accept_ack_ecn_walk (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       have hnf2 : self2.congestion.recovery ≠ .Fast := by rw [hrec2]; exact hf
       by_cases hb : (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) = true
       · rw [hb] at h3
-        obtain ⟨_, e, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece h3 hnf2
+        obtain ⟨_, _, e, -⟩ := TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece h3 hnf2
         rw [e] at h3f; cases h3f
       · rw [Bool.eq_false_iff.mpr hb] at h3
-        obtain ⟨bytes, _, cg, hcg, hd, -⟩ :=
+        obtain ⟨bytes, _, _, cg, hcg, hd, -⟩ :=
           TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_cc h3 f9.1 hnf2 f8.2
         rw [hd] at h3f
         rcases hcg with hopen | ⟨-, hshape⟩

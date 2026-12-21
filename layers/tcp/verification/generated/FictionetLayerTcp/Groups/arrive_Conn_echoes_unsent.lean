@@ -30,7 +30,7 @@ public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_LARGEST_WINDOW
 public import FictionetLayerTcp.Groups.arrive_Conn_returns_to_listen
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
-public import FictionetLayerTcp.Groups.congestion_MIN_RTT_THRESH
+public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

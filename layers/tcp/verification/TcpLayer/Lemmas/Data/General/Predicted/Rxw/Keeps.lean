@@ -65,9 +65,9 @@ theorem set_retransmit_keeps (x d : conn.Conn B E) (t : U64)
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem sample_keeps (x d : conn.Conn B E) (echo : U32)
-    (h : arrive.Conn.sample iR iM eR eM x echo = ok d) : Keeps d x := by
-  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ h
+theorem sample_keeps (x d : conn.Conn B E) (echo : U32) (r : U64)
+    (h : arrive.Conn.sample iR iM eR eM x echo = ok (r, d)) : Keeps d x := by
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ _ h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem refresh_cold_mask_keeps (c d : conn.Conn B E)
@@ -75,18 +75,16 @@ theorem refresh_cold_mask_keeps (c d : conn.Conn B E)
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM c d h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-theorem sample_karn_keeps (x d : conn.Conn B E)
-    (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) : Keeps d x := by
-  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ h
+theorem sample_karn_keeps (x d : conn.Conn B E) (r : U64)
+    (h : arrive.Conn.sample_karn iR iM eR eM x = ok (r, d)) : Keeps d x := by
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ _ h
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sample_from_ack_keeps (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) : Keeps d x := by
-  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ _ sample => have kept := sample_keeps iR iM eR eM _ _ _ sample; exact kept
-  | unechoed => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | timed _ _ sample => have kept := sample_karn_keeps iR iM eR eM _ _ sample; exact kept
-  | untimed => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
+  rw [e]
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem advance_una_cubic_keeps (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) : Keeps d x := by

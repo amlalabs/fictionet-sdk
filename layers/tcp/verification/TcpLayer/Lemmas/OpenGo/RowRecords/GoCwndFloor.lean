@@ -340,15 +340,15 @@ theorem ack_advance_open_floor {ack : U64}
     · cases ece : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
       · exact Or.inr rfl
       · exact (echo ⟨enabled, ece⟩).elim
-  obtain ⟨_, r, cg, before, after, step, beforeCong, -, -, -, -, -, -, tail, outcome, -, cubic, -⟩ :=
+  obtain ⟨_, pass, r, cg, before, after, step, beforeCong, -, -, -, -, -, -, tail, outcome, -, cubic, -⟩ :=
     TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
       unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted adv within openPhase
       noEcho henv.cold
-  have hcwHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max r
-  have hmsHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss c.congestion ack c.send.max r
-  have hrecHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery c.congestion ack c.send.max r
-  have hyThreshold : c.congestion.mss.val ≤ (TcpEffect.hyAcked c.congestion ack c.send.max r).ssthresh.val := by
-    rcases (TcpEffect.hyAcked_frame c.congestion ack c.send.max r).2 with same | ⟨lowered, _⟩
+  have hcwHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max pass r
+  have hmsHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss c.congestion ack c.send.max pass r
+  have hrecHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery c.congestion ack c.send.max pass r
+  have hyThreshold : c.congestion.mss.val ≤ (TcpEffect.hyAcked c.congestion ack c.send.max pass r).ssthresh.val := by
+    rcases (TcpEffect.hyAcked_frame c.congestion ack c.send.max pass r).2 with same | ⟨lowered, _⟩
     · rw [same]; exact oldThreshold
     · rw [lowered]; exact oldWindow
   have grow : c.congestion.cwnd.val ≤ cg.cwnd.val ∧
@@ -359,7 +359,7 @@ theorem ack_advance_open_floor {ack : U64}
       exact ⟨by rwa [hcwHy] at window, by rw [threshold]; exact hyThreshold, mss.trans hmsHy⟩
     · obtain ⟨-, _, _, _, _, run⟩ := cubic algorithm
       have hs := shape.of_hyAcked
-      have hss_eq : cg.ssthresh = (TcpEffect.hyAcked c.congestion ack c.send.max r).ssthresh := by
+      have hss_eq : cg.ssthresh = (TcpEffect.hyAcked c.congestion ack c.send.max pass r).ssthresh := by
         obtain ⟨c1, cb1, h1, -, -, -, hss, -, -⟩ :=
           TcpLayerTopCloseArriveCcSpec.cubic_new_ack_total_spec _ _ _ _ _ _ _ (by rw [hmsHy]; exact henv.cong.1)
         rw [run] at h1

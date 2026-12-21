@@ -94,16 +94,13 @@ theorem sample_spec {B E : Type}
     (c : conn.Conn B E) (echo : U32)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (r : Option U64),
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (e : U64),
       arrive.Conn.sample bR bM eR eM c echo =
-        ok { c with
-          incarnation.rtt := rtt', incarnation.min_rtt_sample := m,
-          incarnation.congestion :=
-            r.elim c.incarnation.congestion (TcpEffect.Congestion.hySampled c.incarnation.congestion) } ∧
+        ok (e, { c with incarnation.rtt := rtt', incarnation.min_rtt_sample := m }) ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, m, r, run, bounded, _⟩ :=
+  obtain ⟨rtt, m, e, run, bounded, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_total_spec bR bM eR eM c echo hvalid hbnd
-  exact ⟨rtt, m, r, run, bounded⟩
+  exact ⟨rtt, m, e, run, bounded⟩
 
 theorem sample_karn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -111,33 +108,32 @@ theorem sample_karn_spec {B E : Type}
     (c : conn.Conn B E)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (r : Option U64),
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (e : U64),
       arrive.Conn.sample_karn bR bM eR eM c =
-        ok { c with
+        ok (e, { c with
           incarnation.rtt := rtt', incarnation.min_rtt_sample := m,
-          incarnation.karn := { c.incarnation.karn with active := false },
-          incarnation.congestion :=
-            r.elim c.incarnation.congestion (TcpEffect.Congestion.hySampled c.incarnation.congestion) } ∧
+          incarnation.karn := { c.incarnation.karn with active := false } }) ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, m, r, run, bounded, _⟩ :=
+  obtain ⟨rtt, m, e, run, bounded, _⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_karn_total_spec bR bM eR eM c hvalid hbnd
-  exact ⟨rtt, m, r, run, bounded⟩
+  exact ⟨rtt, m, e, run, bounded⟩
 
 theorem sample_from_ack_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
-    (hbnd : (RttProofs.tcp c.rtt).Bounded) :
-    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (karn' : conn.KarnRtt) (r : Option U64),
+    (hbnd : (RttProofs.tcp c.rtt).Bounded)
+    (hiss : c.incarnation.send.iss.val + 1 ≤ U64.max) :
+    ∃ (rtt' : fictionet_core.rtt.Tcp) (m : Option U64) (karn' : conn.KarnRtt) (pass : Bool) (r : Option U64),
       arrive.Conn.sample_from_ack bR bM eR eM c stamps ack =
         ok { c with
           incarnation.rtt := rtt', incarnation.min_rtt_sample := m, incarnation.karn := karn',
-          incarnation.congestion := TcpEffect.hyAcked c.incarnation.congestion ack c.incarnation.send.max r } ∧
+          incarnation.congestion := TcpEffect.hyAcked c.incarnation.congestion ack c.incarnation.send.max pass r } ∧
       (RttProofs.tcp rtt').Bounded := by
-  obtain ⟨rtt, m, active, r, run, bounded, _⟩ :=
-    TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec bR bM eR eM c stamps ack hvalid hbnd
-  exact ⟨rtt, m, { c.incarnation.karn with active := active }, r, run, bounded⟩
+  obtain ⟨rtt, m, active, pass, r, run, -, bounded, _⟩ :=
+    TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec bR bM eR eM c stamps ack hvalid hbnd hiss
+  exact ⟨rtt, m, { c.incarnation.karn with active := active }, pass, r, run, bounded⟩
 
 /-! ## `rto_ms`, `set_retransmit`, and `syn_acked` -/
 
@@ -161,7 +157,8 @@ theorem syn_acked_initial_count_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
-    (hbnd : (RttProofs.tcp c.rtt).Bounded) :
+    (hbnd : (RttProofs.tcp c.rtt).Bounded)
+    (hiss : c.incarnation.send.iss.val + 1 ≤ U64.max) :
     ∃ c' : conn.Conn B E,
       (arrive.Conn.syn_acked bR bM eR eM c seg = ok c' ∧
       c'.state = c.state ∧
@@ -173,7 +170,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
       c'.send = c.send ∧
       c'.recv = c.recv ∧
       c'.agreed = c.agreed ∧
-      (∃ r : Option U64, c'.congestion = TcpEffect.hyAcked c.congestion c.send.una c.send.max r) ∧
+      (∃ pass r, c'.congestion = TcpEffect.hyAcked c.congestion c.send.una c.send.max pass r) ∧
       c'.rtt_config = c.rtt_config ∧
       (RttProofs.tcp c'.rtt).Bounded ∧
       c'.sacked = c.sacked ∧
@@ -212,13 +209,13 @@ theorem syn_acked_initial_count_spec {B E : Type}
   have hrb1 : (RttProofs.tcp rtt1).Bounded := by
     rw [hbdv]
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.rtt) hbnd
-  obtain ⟨rtt2, minRtt, karn2, r, hs1, hrb2⟩ := sample_from_ack_spec bR bM eR eM { c with incarnation.rtt := rtt1 } seg.stamps c.send.una hvalid hrb1
+  obtain ⟨rtt2, minRtt, karn2, pass, r, hs1, hrb2⟩ := sample_from_ack_spec bR bM eR eM { c with incarnation.rtt := rtt1 } seg.stamps c.send.una hvalid hrb1 hiss
   let self1 : conn.Conn B E :=
     { c with
       incarnation.rtt := rtt2
       incarnation.min_rtt_sample := minRtt
       incarnation.karn := karn2
-      incarnation.congestion := TcpEffect.hyAcked c.incarnation.congestion c.send.una c.incarnation.send.max r }
+      incarnation.congestion := TcpEffect.hyAcked c.incarnation.congestion c.send.una c.incarnation.send.max pass r }
   let pre : conn.Conn B E := TcpEffect.synAckedPreRefresh self1
   obtain ⟨m, hm, hcd_m, hiw_m⟩ :=
     TcpLayerTopTimersTickRow.refresh_cold_mask_stored_bits bR bM eR eM pre
@@ -239,7 +236,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
       c2.state = c.state ∧ c2.generation = c.generation ∧ c2.ends = c.ends ∧ c2.bound = c.bound ∧
       c2.opened = c.opened ∧ c2.reopen = c.reopen ∧ c2.send = c.send ∧ c2.recv = c.recv ∧
       c2.agreed = c.agreed ∧
-      c2.congestion = TcpEffect.hyAcked c.incarnation.congestion c.send.una c.incarnation.send.max r ∧
+      c2.congestion = TcpEffect.hyAcked c.incarnation.congestion c.send.una c.incarnation.send.max pass r ∧
       c2.rtt_config = c.rtt_config ∧
       c2.rtt = rtt2 ∧ c2.sacked = c.sacked ∧ c2.isn = c.isn ∧ c2.reset = c.reset ∧
       c2.now = c.now ∧ c2.owes = c.owes ∧ c2.ack_owed = c.ack_owed ∧
@@ -286,7 +283,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
   cases hi : c2.incarnation.idle with
   | Off =>
     refine ⟨c2, ⟨hsyn (TcpEffect.SynAckedIdle.off (TcpLayerIdleOn.idle_on_of_off bR bM eR eM hi)),
-      h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, ⟨r, h2_cg⟩,
+      h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, ⟨pass, r, h2_cg⟩,
       h2_rc, by rw [h2_rtt]; exact hrb2, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm,
       h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge, by rw [h2_rtt]; exact h2_rlt, h2_tw⟩,
       h2_iw, h2_count, rtt1, karn2, hbd, hbdv, ?_, hrb1, ?_⟩
@@ -299,7 +296,7 @@ theorem syn_acked_initial_count_spec {B E : Type}
         incarnation.keep_alive_at := ka
         incarnation.user_timeout_at := ut },
       ⟨hsyn (TcpEffect.SynAckedIdle.on (TcpLayerIdleOn.idle_on_of_on bR bM eR eM hi) harm),
-      h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, ⟨r, h2_cg⟩,
+      h2_st, h2_gen, h2_ends, h2_bnd, h2_op, h2_reop, h2_snd, h2_rcv, h2_ag, ⟨pass, r, h2_cg⟩,
       h2_rc, by rw [h2_rtt]; exact hrb2, h2_sck, h2_isn, h2_rst, h2_now, h2_owes, h2_ack, h2_cm,
       h2_txb, h2_txm, h2_rep, h2_tp, h2_ttw, h2_ta, h2_rge,
       fun h => by rw [h2_rtt]; exact h2_rlt h, htw⟩, h2_iw, h2_count, rtt1, karn2, hbd, hbdv, ?_, hrb1, ?_⟩
@@ -318,7 +315,8 @@ theorem syn_acked_with_estimator_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
-    (hbnd : (RttProofs.tcp c.rtt).Bounded) :
+    (hbnd : (RttProofs.tcp c.rtt).Bounded)
+    (hiss : c.incarnation.send.iss.val + 1 ≤ U64.max) :
     ∃ c' : conn.Conn B E,
       (arrive.Conn.syn_acked bR bM eR eM c seg = ok c' ∧
       c'.state = c.state ∧
@@ -330,7 +328,7 @@ theorem syn_acked_with_estimator_spec {B E : Type}
       c'.send = c.send ∧
       c'.recv = c.recv ∧
       c'.agreed = c.agreed ∧
-      (∃ r : Option U64, c'.congestion = TcpEffect.hyAcked c.congestion c.send.una c.send.max r) ∧
+      (∃ pass r, c'.congestion = TcpEffect.hyAcked c.congestion c.send.una c.send.max pass r) ∧
       c'.rtt_config = c.rtt_config ∧
       (RttProofs.tcp c'.rtt).Bounded ∧
       c'.sacked = c.sacked ∧
@@ -364,7 +362,7 @@ theorem syn_acked_with_estimator_spec {B E : Type}
             incarnation.karn := sampledKarn
             incarnation.congestion := c'.congestion } := by
   obtain ⟨row, facts, _, _, estimator⟩ :=
-    syn_acked_initial_count_spec bR bM eR eM c seg hvalid hbnd
+    syn_acked_initial_count_spec bR bM eR eM c seg hvalid hbnd hiss
   exact ⟨row, facts, estimator⟩
 
 #print axioms syn_acked_initial_count_spec
@@ -374,7 +372,8 @@ theorem syn_acked_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (seg : arrive.Seg)
     (hvalid : (RttProofs.config c.rtt_config).Valid)
-    (hbnd : (RttProofs.tcp c.rtt).Bounded) :
+    (hbnd : (RttProofs.tcp c.rtt).Bounded)
+    (hiss : c.incarnation.send.iss.val + 1 ≤ U64.max) :
     ∃ c' : conn.Conn B E,
       arrive.Conn.syn_acked bR bM eR eM c seg = ok c' ∧
       c'.state = c.state ∧
@@ -386,7 +385,7 @@ theorem syn_acked_spec {B E : Type}
       c'.send = c.send ∧
       c'.recv = c.recv ∧
       c'.agreed = c.agreed ∧
-      (∃ r : Option U64, c'.congestion = TcpEffect.hyAcked c.congestion c.send.una c.send.max r) ∧
+      (∃ pass r, c'.congestion = TcpEffect.hyAcked c.congestion c.send.una c.send.max pass r) ∧
       c'.rtt_config = c.rtt_config ∧
       (RttProofs.tcp c'.rtt).Bounded ∧
       c'.sacked = c.sacked ∧
@@ -408,7 +407,7 @@ theorem syn_acked_spec {B E : Type}
       c'.timers.wake.val =
         min c'.timers.retransmit.val (min c'.timers.persist.val
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) := by
-  obtain ⟨row, facts, _⟩ := syn_acked_with_estimator_spec bR bM eR eM c seg hvalid hbnd
+  obtain ⟨row, facts, _⟩ := syn_acked_with_estimator_spec bR bM eR eM c seg hvalid hbnd hiss
   exact ⟨row, facts⟩
 
 #print axioms syn_acked_with_estimator_spec

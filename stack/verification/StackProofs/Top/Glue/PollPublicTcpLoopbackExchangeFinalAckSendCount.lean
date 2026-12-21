@@ -27,14 +27,16 @@ private theorem advance_sample_keeps_iw_sent {row sampled : LoopbackTcpRow}
     (run : arrive.Conn.sample_from_ack bRef bMut eRef eMut row stamps ack = ok sampled) :
     sampled.incarnation.send_cold.iw_sent = row.incarnation.send_cold.iw_sent := by
   cases (TcpEffect.sample_from_ack_effect bRef bMut eRef eMut row sampled stamps ack).mp run with
-  | echoed _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes bRef bMut eRef eMut _ _ _ sample
-    rfl
-  | unechoed => rfl
-  | timed _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes bRef bMut eRef eMut _ _ sample
-    rfl
-  | untimed => rfl
+  | echoed _ _ _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes bRef bMut eRef eMut _ _ _ _ sample
+    change (if _ then (_ : LoopbackTcpRow) else _).incarnation.send_cold.iw_sent = _
+    split <;> rfl
+  | unechoed _ _ _ _ => rfl
+  | timed _ _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes bRef bMut eRef eMut _ _ _ sample
+    change (if _ then (_ : LoopbackTcpRow) else _).incarnation.send_cold.iw_sent = _
+    split <;> rfl
+  | untimed _ _ _ => rfl
 
 private theorem advance_timer_keeps_iw_sent {row after : LoopbackTcpRow} {at_ : U64}
     (run : conn.Conn.set_retransmit bRef bMut eRef eMut row at_ = ok after) :
@@ -55,7 +57,7 @@ private theorem advance_congestion_preserves_iw_sent {row entered after : Loopba
     · exact absurd mask cold
     · cases echo
   | .fast _ _ sample fast _ =>
-    obtain ⟨r, sampled⟩ := TcpEffect.sample_from_ack_congestion bRef bMut eRef eMut _ _ _ _ sample
+    obtain ⟨pass, r, sampled⟩ := TcpEffect.sample_from_ack_congestion bRef bMut eRef eMut _ _ _ _ sample
     rw [sampled, TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery] at fast
     exact absurd fast nonFast
   | .open_ack (self3 := sampled) _ _ sample _ _ =>

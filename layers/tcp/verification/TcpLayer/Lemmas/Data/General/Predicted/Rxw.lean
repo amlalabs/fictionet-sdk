@@ -99,48 +99,60 @@ theorem set_retransmit_rxw (x d : conn.Conn B E) (t : U64) (a : Bool) (b : U16)
   obtain rfl := ok_inj h
   rfl
 
-theorem observe_rtt_rxw (x d : conn.Conn B E) (ob : fictionet_core.rtt.TcpSample) (a : Bool) (b : U16)
-    (h : arrive.Conn.observe_rtt iR iM eR eM x ob = ok d) :
-    arrive.Conn.observe_rtt iR iM eR eM (rxw a b x) ob = ok (rxw a b d) := by
-  cases (TcpEffect.observe_rtt_effect iR iM eR eM x d ob).mp h with
+theorem observe_rtt_rxw (x d : conn.Conn B E) (ob : fictionet_core.rtt.TcpSample) (r : U64) (a : Bool) (b : U16)
+    (h : arrive.Conn.observe_rtt iR iM eR eM x ob = ok (r, d)) :
+    arrive.Conn.observe_rtt iR iM eR eM (rxw a b x) ob = ok (r, rxw a b d) := by
+  cases (TcpEffect.observe_rtt_effect iR iM eR eM x d ob r).mp h with
   | run elapsedOf observe =>
-    exact (TcpEffect.observe_rtt_effect iR iM eR eM _ _ ob).mpr (.run elapsedOf observe)
+    exact (TcpEffect.observe_rtt_effect iR iM eR eM _ _ ob r).mpr (.run elapsedOf observe)
 
-theorem sample_rxw (x d : conn.Conn B E) (echo : U32) (a : Bool) (b : U16)
-    (h : arrive.Conn.sample iR iM eR eM x echo = ok d) :
-    arrive.Conn.sample iR iM eR eM (rxw a b x) echo = ok (rxw a b d) := by
-  cases (TcpEffect.sample_effect iR iM eR eM x d echo).mp h with
+theorem sample_rxw (x d : conn.Conn B E) (echo : U32) (r : U64) (a : Bool) (b : U16)
+    (h : arrive.Conn.sample iR iM eR eM x echo = ok (r, d)) :
+    arrive.Conn.sample iR iM eR eM (rxw a b x) echo = ok (r, rxw a b d) := by
+  cases (TcpEffect.sample_effect iR iM eR eM x d echo r).mp h with
   | rejected clock old =>
-    exact (TcpEffect.sample_effect iR iM eR eM _ _ echo).mpr (.rejected clock old)
+    exact (TcpEffect.sample_effect iR iM eR eM _ _ echo _).mpr (.rejected clock old)
   | observed clock fresh observe =>
-    exact (TcpEffect.sample_effect iR iM eR eM _ _ echo).mpr
-      (.observed clock fresh (observe_rtt_rxw iR iM eR eM _ _ _ a b observe))
+    exact (TcpEffect.sample_effect iR iM eR eM _ _ echo r).mpr
+      (.observed clock fresh (observe_rtt_rxw iR iM eR eM _ _ _ r a b observe))
 
-theorem sample_karn_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
-    (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) :
-    arrive.Conn.sample_karn iR iM eR eM (rxw a b x) = ok (rxw a b d) := by
-  cases (TcpEffect.sample_karn_effect iR iM eR eM x d).mp h with
+theorem sample_karn_rxw (x d : conn.Conn B E) (r : U64) (a : Bool) (b : U16)
+    (h : arrive.Conn.sample_karn iR iM eR eM x = ok (r, d)) :
+    arrive.Conn.sample_karn iR iM eR eM (rxw a b x) = ok (r, rxw a b d) := by
+  cases (TcpEffect.sample_karn_effect iR iM eR eM x d r).mp h with
   | early before =>
-    exact (TcpEffect.sample_karn_effect iR iM eR eM _ _).mpr (.early before)
+    exact (TcpEffect.sample_karn_effect iR iM eR eM _ _ _).mpr (.early before)
   | observed after observe =>
-    exact (TcpEffect.sample_karn_effect iR iM eR eM _ _).mpr
-      (.observed after (observe_rtt_rxw iR iM eR eM _ _ _ a b observe))
+    exact (TcpEffect.sample_karn_effect iR iM eR eM _ _ r).mpr
+      (.observed after (observe_rtt_rxw iR iM eR eM _ _ _ r a b observe))
+
+private theorem rxw_rounded (x : conn.Conn B E) (ack : U64) (pass : Bool) (a : Bool) (b : U16) :
+    rxw a b (TcpEffect.rounded x ack pass) = TcpEffect.rounded (rxw a b x) ack pass := by
+  cases pass <;> rfl
+
+private theorem rxw_sampled (x : conn.Conn B E) (pass : Bool) (r : U64) (a : Bool) (b : U16) :
+    rxw a b (TcpEffect.sampled x pass r) = TcpEffect.sampled (rxw a b x) pass r := by
+  unfold TcpEffect.sampled; split <;> rfl
 
 theorem sample_from_ack_rxw (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (a : Bool) (b : U16)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     arrive.Conn.sample_from_ack iR iM eR eM (rxw a b x) stamps ack = ok (rxw a b d) := by
   cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed skip on carried sample =>
+  | @echoed _ r _ _ _ first skip on carried sample =>
+    rw [rxw_sampled]
     exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr
-      (.echoed skip on carried (sample_rxw iR iM eR eM _ _ _ a b sample))
-  | unechoed skip on none =>
-    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.unechoed skip on none)
-  | timed active reached sample =>
+      (.echoed first skip on carried (rxw_rounded x ack _ a b ▸ sample_rxw iR iM eR eM _ _ _ r a b sample))
+  | unechoed first skip on none =>
+    rw [rxw_rounded]
+    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.unechoed first skip on none)
+  | @timed _ r _ first active reached sample =>
+    rw [rxw_sampled]
     exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr
-      (.timed active reached (sample_karn_rxw iR iM eR eM _ _ a b sample))
-  | untimed off skip =>
-    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.untimed off skip)
+      (.timed first active reached (rxw_rounded x ack _ a b ▸ sample_karn_rxw iR iM eR eM _ _ r a b sample))
+  | untimed first skip off =>
+    rw [rxw_rounded]
+    exact (TcpEffect.sample_from_ack_effect iR iM eR eM _ _ stamps ack).mpr (.untimed first skip off)
 
 theorem refresh_cold_mask_rxw (x d : conn.Conn B E) (a : Bool) (b : U16)
     (h : conn.Conn.refresh_cold_mask iR iM eR eM x = ok d) :

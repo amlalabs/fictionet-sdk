@@ -332,3 +332,22 @@ fn timeout_in_css_ends_hystart_reno() {
 fn timeout_in_css_ends_hystart_cubic() {
     timeout_in_css_ends_hystart(true);
 }
+
+/// The ACK of a SYN acknowledges no data, so its RTT sample is no sample
+/// of the initial slow start (RFC 9406 section 4.2: "for each arriving ACK
+/// in slow start, where N is the number of previously unacknowledged bytes
+/// acknowledged"; Linux starts HyStart in `tcp_init_transfer`, after the
+/// handshake's sample). After the handshake, on both ends, HyStart++ has no
+/// round minimum and no sample.
+#[test]
+fn the_handshake_gives_hystart_no_sample() {
+    for ts in [false, true] {
+        let l = Link::new(ts, false);
+        for h in [&l.a, &l.b] {
+            let s = h.rows[0].incarnation.congestion.hystart;
+            assert_eq!(s.rtt_sample_count, 0, "ts {ts}: {s:?}");
+            assert_eq!(s.current_round_min_rtt, u64::MAX, "ts {ts}: {s:?}");
+            assert_eq!(s.last_round_min_rtt, u64::MAX, "ts {ts}: {s:?}");
+        }
+    }
+}

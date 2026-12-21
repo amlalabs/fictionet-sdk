@@ -406,32 +406,40 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The RTT sample of an advancing ACK up to `ack`: this end's own clock
     /// when it acknowledges the segment Karn's measurement times, sent once
     /// (RFC 6298 section 3, MUST-18); else, when Timestamps were agreed, the
-    /// echoed timestamp (RFC 7323 section 4.1). The round of `HyStart++` ends
-    /// first when the ACK passes it (RFC 9406 section 4.2), so the sample
-    /// counts in the round the ACK starts.
+    /// echoed timestamp (RFC 7323 section 4.1). An ACK of data also counts
+    /// for `HyStart++`: its round ends first when the ACK passes it (RFC
+    /// 9406 section 4.2), so the sample counts in the round the ACK starts.
+    /// The ACK of the SYN alone acknowledges no data, and `HyStart++` starts
+    /// after it, as Linux's does in `tcp_init_transfer`.
     #[inline]
     fn sample_from_ack(&mut self, stamps: Option<(u32, u32)>, ack: u64) {
-        let next = self.incarnation.send.max;
-        congestion::hystart_round(&mut self.incarnation.congestion, ack, next);
-        if self.incarnation.karn.active & (ack >= self.incarnation.karn.seq) {
-            self.sample_karn();
-            return;
+        let data = ack > self.incarnation.send.iss + 1;
+        if data {
+            let next = self.incarnation.send.max;
+            congestion::hystart_round(&mut self.incarnation.congestion, ack, next);
         }
-        if matches!(self.incarnation.agreed.stamps, Stamps::On)
+        let mut rtt = congestion::NO_RTT;
+        if self.incarnation.karn.active & (ack >= self.incarnation.karn.seq) {
+            rtt = self.sample_karn();
+        } else if matches!(self.incarnation.agreed.stamps, Stamps::On)
             && let Some((_, echo)) = stamps
         {
-            self.sample(echo);
+            rtt = self.sample(echo);
+        }
+        if data & (rtt != congestion::NO_RTT) {
+            congestion::hystart_sample(&mut self.incarnation.congestion, rtt);
         }
     }
 
     /// A non-Timestamp RTT sample via Karn's algorithm (RFC 6298 section 3,
     /// RFC 9293 MUST-18): taken only when the timed segment was never
-    /// retransmitted (`karn.active`).
+    /// retransmitted (`karn.active`). Answers the sample in milliseconds,
+    /// or [`congestion::NO_RTT`] when none was taken.
     #[inline]
-    fn sample_karn(&mut self) {
+    fn sample_karn(&mut self) -> u64 {
         self.incarnation.karn.active = false;
         if self.now < self.incarnation.karn.sent_at {
-            return;
+            return congestion::NO_RTT;
         }
         let observation = TcpSample {
             sent_at: self.incarnation.karn.sent_at,
@@ -439,17 +447,18 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             retransmitted: false,
             timestamp_disambiguated: false,
         };
-        self.observe_rtt(&observation);
+        self.observe_rtt(&observation)
     }
 
     /// An RTT sample from the echoed timestamp `echo` (RFC 7323 section
     /// 4.1): the segment it echoes was sent at that time on this end's
     /// clock. Uses 32-bit wrapping subtraction so samples succeed across
-    /// 2^32 ms clock wraps.
-    fn sample(&mut self, echo: u32) {
+    /// 2^32 ms clock wraps. Answers the sample in milliseconds, or
+    /// [`congestion::NO_RTT`] when none was taken.
+    fn sample(&mut self, echo: u32) -> u64 {
         let r = self.tx_tsval().wrapping_sub(echo);
         if r >= 0x8000_0000 {
-            return;
+            return congestion::NO_RTT;
         }
         let observation = TcpSample {
             sent_at: 0,
@@ -457,22 +466,24 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             retransmitted: false,
             timestamp_disambiguated: true,
         };
-        self.observe_rtt(&observation);
+        self.observe_rtt(&observation)
     }
 
+    /// Takes `observation` into the RTT estimator; answers its sample in
+    /// milliseconds.
     #[inline]
-    fn observe_rtt(&mut self, observation: &TcpSample) {
+    fn observe_rtt(&mut self, observation: &TcpSample) -> u64 {
         let elapsed = observation.acknowledged_at - observation.sent_at;
         self.incarnation.min_rtt_sample = Some(match self.incarnation.min_rtt_sample {
             Some(previous) => min64(previous, elapsed),
             None => elapsed,
         });
-        congestion::hystart_sample(&mut self.incarnation.congestion, elapsed);
         Estimator::observe(
             &self.incarnation.rtt_config,
             &mut self.incarnation.rtt,
             observation,
         );
+        elapsed
     }
 
     /// A reset taken (section 3.10.7.4, second check): back to LISTEN from a passive SYN-RECEIVED the user has not closed

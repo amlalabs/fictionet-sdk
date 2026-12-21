@@ -243,7 +243,7 @@ theorem adv_entry_row (lwE : PoolProofs.Lawful eR eM)
         cases h2 : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
-    obtain ⟨_, r, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, xsk, tail, branch, -, -, -, -, xfin⟩ :=
+    obtain ⟨_, _, r, cg, x, d, step, xcong, xcold, -, xuna, xmax, -, xsk, tail, branch, -, -, -, -, xfin⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have shape : cg.mss = c.congestion.mss ∧ cg.recover = c.congestion.recover ∧
@@ -317,7 +317,7 @@ theorem adv_entry_epoch_off (lwE : PoolProofs.Lawful eR eM)
         cases h2 : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · rfl
         · exact absurd ⟨hk, h2⟩ hE
-    obtain ⟨_, _, cg, x, d, step, xcong, -, -, -, -, -, -, tail, -, -, -, -, epoch, -⟩ :=
+    obtain ⟨_, _, _, cg, x, d, step, xcong, -, -, -, -, -, -, tail, -, -, -, -, epoch, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hmss
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hnoece hcms
     have hdx : d = x := epoch (fun e => (hepo e).1) hact

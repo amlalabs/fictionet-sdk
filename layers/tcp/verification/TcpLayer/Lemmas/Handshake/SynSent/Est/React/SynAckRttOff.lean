@@ -334,9 +334,19 @@ theorem synAck_sample_karn
     rw [hbdv]
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
   have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
-  obtain ⟨r2, _, k2, _, run2, -, -, -, obs⟩ :=
+  have preIss : pre.incarnation.send.iss.val + 1 ≤ U64.max := by
+    have run' := run
+    unfold arrive.Conn.sample_from_ack at run'
+    obtain ⟨i, hi, -⟩ := TcpLayerArrive.bind_ok_inv run'
+    have e := UScalar.add_equiv pre.incarnation.send.iss 1#u64
+    rw [hi] at e
+    simp only [Result.match.ok] at e
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    have hmax : i.val ≤ U64.max := by scalar_tac
+    omega
+  obtain ⟨r2, _, k2, _, _, run2, -, -, -, -, obs⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
-      validP preB
+      validP preB preIss
   rw [run2] at run
   have hr2 : r2 = after.incarnation.rtt :=
     congrArg (fun r : conn.Conn Bf Rn => r.incarnation.rtt) (TcpLayerArrive.ok_inj run)
@@ -393,9 +403,19 @@ theorem synAck_sample_off
     rw [hbdv]
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
   have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
-  obtain ⟨r2, _, k2, _, run2, -, -, -, obs⟩ :=
+  have preIss : pre.incarnation.send.iss.val + 1 ≤ U64.max := by
+    have run' := run
+    unfold arrive.Conn.sample_from_ack at run'
+    obtain ⟨i, hi, -⟩ := TcpLayerArrive.bind_ok_inv run'
+    have e := UScalar.add_equiv pre.incarnation.send.iss 1#u64
+    rw [hi] at e
+    simp only [Result.match.ok] at e
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    have hmax : i.val ≤ U64.max := by scalar_tac
+    omega
+  obtain ⟨r2, _, k2, _, _, run2, -, -, -, -, obs⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
-      validP preB
+      validP preB preIss
   rw [run2] at run
   have hr2 : r2 = after.incarnation.rtt :=
     congrArg (fun r : conn.Conn Bf Rn => r.incarnation.rtt) (TcpLayerArrive.ok_inj run)
@@ -675,9 +695,19 @@ theorem synAck_sample_on
     rw [hbdv]
     exact RttSpec.FiniteTcp.beginData_bounded (RttProofs.tcp c.incarnation.rtt) bounded
   have preB : (RttProofs.tcp pre.incarnation.rtt).Bounded := by rw [preRtt']; exact dataB
-  obtain ⟨r2, _, k2, _, run2, -, -, -, obs⟩ :=
+  have preIss : pre.incarnation.send.iss.val + 1 ≤ U64.max := by
+    have run' := run
+    unfold arrive.Conn.sample_from_ack at run'
+    obtain ⟨i, hi, -⟩ := TcpLayerArrive.bind_ok_inv run'
+    have e := UScalar.add_equiv pre.incarnation.send.iss 1#u64
+    rw [hi] at e
+    simp only [Result.match.ok] at e
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    have hmax : i.val ≤ U64.max := by scalar_tac
+    omega
+  obtain ⟨r2, _, k2, _, _, run2, -, -, -, -, obs⟩ :=
     TcpLayerTopCloseArriveAckSpec.sample_from_ack_observation_spec bR bM eR eM pre seg.stamps ack
-      validP preB
+      validP preB preIss
   rw [run2] at run
   have hr2 : r2 = after.incarnation.rtt :=
     congrArg (fun r : conn.Conn Bf Rn => r.incarnation.rtt) (TcpLayerArrive.ok_inj run)

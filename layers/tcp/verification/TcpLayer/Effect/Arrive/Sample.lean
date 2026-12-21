@@ -6,8 +6,9 @@ import TcpLayer.Effect.Arrive.ObserveRtt
 
 An RTT sample from the echoed timestamp `echo` (RFC 7323 section 4.1): the
 age of the echo on this end's timestamp clock, `tx_tsval - echo` with 32-bit
-wrapping subtraction, is observed (`observed`, `observe_rtt`) when it is
-below 2^31, and an older echo is not (`rejected`). `sample_effect` states a
+wrapping subtraction, is observed (`observed`, `observe_rtt`) and answered
+when it is below 2^31, and an older echo is not (`rejected`, answering
+`NO_RTT`). `sample_effect` states a
 run as `SampleRun`; it is the only proof that unfolds `arrive.Conn.sample`.
 -/
 
@@ -29,19 +30,21 @@ def echoSample (tv echo : U32) : fictionet_core.rtt.TcpSample :=
     retransmitted := false, timestamp_disambiguated := true }
 
 /-- A run of `sample`. -/
-inductive SampleRun (x : conn.Conn B E) (echo : U32) : conn.Conn B E → Prop
-  /-- The echo is 2^31 or more old: no sample. -/
+inductive SampleRun (x : conn.Conn B E) (echo : U32) : U64 → conn.Conn B E → Prop
+  /-- The echo is 2^31 or more old: no sample (`NO_RTT`). -/
   | rejected {tv : U32} (clock : conn.Conn.tx_tsval iR iM eR eM x = ok tv)
-      (old : 2147483648#u32 ≤ core.num.U32.wrapping_sub tv echo) : SampleRun x echo x
-  /-- The echo's age is observed. -/
-  | observed {tv : U32} {d : conn.Conn B E} (clock : conn.Conn.tx_tsval iR iM eR eM x = ok tv)
+      (old : 2147483648#u32 ≤ core.num.U32.wrapping_sub tv echo) :
+      SampleRun x echo congestion.NO_RTT x
+  /-- The echo's age is observed, and answered. -/
+  | observed {tv : U32} {r : U64} {d : conn.Conn B E}
+      (clock : conn.Conn.tx_tsval iR iM eR eM x = ok tv)
       (fresh : core.num.U32.wrapping_sub tv echo < 2147483648#u32)
-      (observe : arrive.Conn.observe_rtt iR iM eR eM x (echoSample tv echo) = ok d) :
-      SampleRun x echo d
+      (observe : arrive.Conn.observe_rtt iR iM eR eM x (echoSample tv echo) = ok (r, d)) :
+      SampleRun x echo r d
 
 /-- The effect lemma of `Conn::sample`. -/
-theorem sample_effect (x d : conn.Conn B E) (echo : U32) :
-    arrive.Conn.sample iR iM eR eM x echo = ok d ↔ SampleRun iR iM eR eM x echo d := by
+theorem sample_effect (x d : conn.Conn B E) (echo : U32) (r : U64) :
+    arrive.Conn.sample iR iM eR eM x echo = ok (r, d) ↔ SampleRun iR iM eR eM x echo r d := by
   unfold arrive.Conn.sample
   constructor
   · intro h
@@ -49,7 +52,7 @@ theorem sample_effect (x d : conn.Conn B E) (echo : U32) :
     simp only [lift, bind_ok] at h
     split at h
     · rename_i old
-      rw [← Library.ok_inj h]
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h)
       exact .rejected clock old
     · rename_i fresh
       exact .observed clock (by
@@ -73,12 +76,20 @@ theorem sample_effect (x d : conn.Conn B E) (echo : U32) :
       exact observe
 
 /-- What a sample changes: the RTT estimator, the least sample and HyStart++'s state. -/
-theorem sample_changes (x d : conn.Conn B E) (echo : U32)
-    (h : arrive.Conn.sample iR iM eR eM x echo = ok d) :
+theorem sample_changes (x d : conn.Conn B E) (echo : U32) (r : U64)
+    (h : arrive.Conn.sample iR iM eR eM x echo = ok (r, d)) :
     ∃ t m s, d = { x with
       incarnation.rtt := t, incarnation.min_rtt_sample := m, incarnation.congestion.hystart := s } := by
-  cases (sample_effect iR iM eR eM x d echo).mp h with
+  cases (sample_effect iR iM eR eM x d echo r).mp h with
   | rejected => exact ⟨_, _, _, rfl⟩
-  | observed _ _ observe => exact observe_rtt_frame iR iM eR eM _ _ _ observe
+  | observed _ _ observe => exact observe_rtt_frame iR iM eR eM _ _ _ _ observe
+
+/-- A sample leaves the congestion state alone. -/
+theorem sample_congestion (x d : conn.Conn B E) (echo : U32) (r : U64)
+    (h : arrive.Conn.sample iR iM eR eM x echo = ok (r, d)) :
+    d.incarnation.congestion = x.incarnation.congestion := by
+  cases (sample_effect iR iM eR eM x d echo r).mp h with
+  | rejected => rfl
+  | observed _ _ observe => exact observe_rtt_congestion iR iM eR eM _ _ _ _ observe
 
 end TcpEffect

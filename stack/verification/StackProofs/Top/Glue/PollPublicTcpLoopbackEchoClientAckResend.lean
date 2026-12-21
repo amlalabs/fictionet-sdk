@@ -29,15 +29,8 @@ private theorem sample_from_ack_resend {row sampled : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)}
     (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps ack = ok sampled) :
     sampled.incarnation.resend = row.incarnation.resend := by
-  cases (sample_from_ack_effect iR iM eR eM row sampled stamps ack).mp run with
-  | echoed _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ sample
-    rfl
-  | unechoed => rfl
-  | timed _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_karn_changes iR iM eR eM _ _ sample
-    rfl
-  | untimed => rfl
+  obtain ⟨_, _, _, e⟩ := sample_from_ack_changes iR iM eR eM row sampled stamps ack run
+  rw [e]
 
 private theorem set_retransmit_resend {row after : conn.Conn B E} {at_ : U64}
     (run : conn.Conn.set_retransmit iR iM eR eM row at_ = ok after) :
@@ -71,7 +64,7 @@ private theorem congestion_hot_resend {row entered after : conn.Conn B E}
     · exact absurd mask cold
     · cases echo
   | fast _ _ sample fast _ =>
-    obtain ⟨r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
     rw [sampled, TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery] at fast
     exact absurd fast nonFast
   | @open_ack sampledRow _ _ _ sample _ _ =>

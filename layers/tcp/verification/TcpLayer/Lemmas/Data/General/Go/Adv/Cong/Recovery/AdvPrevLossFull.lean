@@ -343,10 +343,10 @@ theorem advance_una_cold_fast {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r_hy, hr_hy⟩, hcold1, -, -, -, hs1⟩ := sample_from_ack_cc hx1
+  obtain ⟨⟨pass_hy, r_hy, hr_hy⟩, hcold1, -, -, -, hs1⟩ := sample_from_ack_cc hx1
   have cong : x1.congestion = x.congestion := by
     rw [hr_hy, clearCong,
-      TcpEffect.hyAcked_of_off _ _ _ _ (TcpEffect.Congestion.hyStartOn_of_fast hf)]
+      TcpEffect.hyAcked_of_off _ _ _ _ _ (TcpEffect.Congestion.hyStartOn_of_fast hf)]
   have send : x1.send = x.send := hs1.trans clearSend
   have cold : ColdKeep x x1 := by
     unfold ColdKeep

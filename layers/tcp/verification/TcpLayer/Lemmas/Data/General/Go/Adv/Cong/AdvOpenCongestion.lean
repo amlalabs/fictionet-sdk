@@ -115,8 +115,8 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     (hadv : c.send.una.val < ack.val) (hle : ack.val ≤ c.send.max.val)
     (hreno : c.settings.algorithm = .Reno) (hnf : c.congestion.recovery ≠ .Fast)
     (hecn : c.agreed.ecn = .Off) (hprev : c.send_cold.prev_loss_end = 0#u64) :
-    ∃ (bytes : U64) (r : Option U64) (cg : congestion.Congestion) (beforeEntry afterEntry : conn.Conn B E),
-      congestion.open_ack (TcpEffect.hyAcked c.congestion ack c.send.max r) bytes c.send.una
+    ∃ (bytes : U64) (pass : Bool) (r : Option U64) (cg : congestion.Congestion) (beforeEntry afterEntry : conn.Conn B E),
+      congestion.open_ack (TcpEffect.hyAcked c.congestion ack c.send.max pass r) bytes c.send.una
         c.send.max = ok cg ∧
       beforeEntry.congestion = cg ∧ ColdKeep c beforeEntry ∧ beforeEntry.ecn = c.ecn ∧
       beforeEntry.send.una = ack ∧ afterEntry.send = beforeEntry.send ∧
@@ -184,17 +184,17 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨hadv, hle⟩
   simp only [hadv3, ↓reduceIte, Bool.false_and] at h3
-  obtain ⟨bytes, sampled, cg, hcg, hc3, hk3, he3⟩ := advance_una_inner_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
+  obtain ⟨bytes, pass, sampled, cg, hcg, hc3, hk3, he3⟩ := advance_una_inner_open (iR := iR) (iM := iM) (eR := eR) (eM := eM) h3
     (by rw [s1Settings]; exact hreno) (by rw [s1Cong]; exact hnf)
     (s1Cold.2.2.2.2.2.trans hprev)
   have advanceFrame := TcpLayerArrive.advance_una_inner_frame iR iM eR eM _ _ _ _ _ h3
   have hst3 : self3.state = .Established := advanceFrame.2.1.trans s1State
   have entryMss : self3.congestion.mss.val ≤ 65535 := by
-    have keep : (TcpEffect.hyAcked self1.congestion ack self1.send.max sampled).mss =
+    have keep : (TcpEffect.hyAcked self1.congestion ack self1.send.max pass sampled).mss =
         c.congestion.mss := by
-      rw [TcpLayerCongestionHyStartOnly.hyAcked self1.congestion ack self1.send.max sampled, s1Cong]
+      rw [TcpLayerCongestionHyStartOnly.hyAcked self1.congestion ack self1.send.max pass sampled, s1Cong]
     rw [hc3, (open_ack_step hcg).1]
-    show (TcpEffect.hyAcked self1.congestion ack self1.send.max sampled).mss.val ≤ 65535
+    show (TcpEffect.hyAcked self1.congestion ack self1.send.max pass sampled).mss.val ≤ 65535
     rw [keep]
     exact hmss
   obtain ⟨entered, entryRun, hgo⟩ := bind_ok_inv hgo
@@ -253,7 +253,7 @@ theorem adv_ack_congestion_cases (lwE : PoolProofs.Lawful eR eM)
       · rw [← ok_inj h5]; exact s4
     rw [after_ack_est hgo (by rw [e6.2.1]; exact s5)]
     exact ⟨(e4.1.trans e5.1).trans e6.1, e6.2.2.trans (e5.2.trans e4.2)⟩
-  refine ⟨bytes, sampled, cg, self3, entered, ?_, hc3, s1Cold.trans hk3, he3.trans s1Echo,
+  refine ⟨bytes, pass, sampled, cg, self3, entered, ?_, hc3, s1Cold.trans hk3, he3.trans s1Echo,
     advanceFrame.2.2, entry.2.1, hrest.2.trans entry.2.2.1, hrest.1, entry.2.2.2⟩
   rw [s1Cong, s1Una, s1Max] at hcg
   exact hcg
@@ -273,14 +273,14 @@ theorem adv_open_congestion (lwE : PoolProofs.Lawful eR eM)
     (hreno : c.settings.algorithm = .Reno) (hnf : c.congestion.recovery ≠ .Fast)
     (hecn : c.agreed.ecn = .Off) (hprev : c.send_cold.prev_loss_end = 0#u64)
     (quiet : c2.congestion.recovery ≠ .Fast) :
-    ∃ bytes r cg, congestion.open_ack (TcpEffect.hyAcked c.congestion ack c.send.max r) bytes
+    ∃ bytes pass r cg, congestion.open_ack (TcpEffect.hyAcked c.congestion ack c.send.max pass r) bytes
         c.send.una c.send.max = ok cg ∧
       c2.congestion = cg ∧ ColdKeep c c2 ∧ c2.ecn = c.ecn := by
-  obtain ⟨bytes, sampled, cg, beforeEntry, afterEntry, openAck, beforeCong, beforeCold, beforeEcn, _, _, _, tail,
+  obtain ⟨bytes, pass, sampled, cg, beforeEntry, afterEntry, openAck, beforeCong, beforeCold, beforeEcn, _, _, _, tail,
     same | ⟨_, entered⟩⟩ :=
     adv_ack_congestion_cases lwE hsacked hlim hmss hest hiu hgo hlift hadv hle hreno hnf hecn hprev
   · subst afterEntry
-    exact ⟨bytes, sampled, cg, openAck, tail.1.trans beforeCong,
+    exact ⟨bytes, pass, sampled, cg, openAck, tail.1.trans beforeCong,
       beforeCold.trans (ColdKeep.of_eq tail.2.1), tail.2.2.1.trans beforeEcn⟩
   · exact (quiet ((congrArg congestion.Congestion.recovery tail.1).trans entered.2.2.2.2.1)).elim
 

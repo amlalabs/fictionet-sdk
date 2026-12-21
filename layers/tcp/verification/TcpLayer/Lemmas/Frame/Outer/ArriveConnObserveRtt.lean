@@ -22,7 +22,7 @@ theorem arrive_Conn_observe_rtt_out
     (self : conn.Conn B E)
     (observation : fictionet_core.rtt.TcpSample)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self observation) id := by
+    Out b l m (arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self observation) Prod.snd := by
   unfold arrive.Conn.observe_rtt
   outer_run []
 

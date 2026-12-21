@@ -24,14 +24,14 @@ private theorem sample_keeps_ring {row sampled : conn.Conn B E} {ack : U64} {sta
     (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps ack = ok sampled) :
     sampled.send_buffer = row.send_buffer := by
   cases (sample_from_ack_effect iR iM eR eM row sampled stamps ack).mp run with
-  | echoed _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ sample
-    rfl
-  | unechoed => rfl
-  | timed _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_karn_changes iR iM eR eM _ _ sample
-    rfl
-  | untimed => rfl
+  | echoed _ _ _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ _ sample
+    dsimp only [TcpEffect.sampled, TcpEffect.rounded]; split <;> rfl
+  | unechoed _ _ _ _ => rfl
+  | timed _ _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := sample_karn_changes iR iM eR eM _ _ _ sample
+    dsimp only [TcpEffect.sampled, TcpEffect.rounded]; split <;> rfl
+  | untimed _ _ _ => rfl
 
 private theorem timer_keeps_ring {row after : conn.Conn B E} {at_ : U64}
     (run : conn.Conn.set_retransmit iR iM eR eM row at_ = ok after) : after.send_buffer = row.send_buffer := by
@@ -55,7 +55,7 @@ private theorem congestion_keeps_ring {row entered after : conn.Conn B E} {ack a
     · exact absurd mask cold
     · cases echo
   | fast _ _ sample fast _ =>
-    obtain ⟨r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
     rw [sampled, TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery] at fast
     exact absurd fast nonFast
   | @open_ack sampledRow _ _ _ sample _ _ =>

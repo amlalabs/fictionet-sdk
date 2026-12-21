@@ -136,12 +136,12 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps false = ok d)
     (hmss : x.congestion.mss.val ≤ 65535) (hnf : x.congestion.recovery ≠ .Fast) :
-    ∃ r cg, (congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max r) acked una x.send.max = ok cg ∨
-        (x.settings.algorithm = .Cubic ∧ CubicShape (TcpEffect.hyAcked x.congestion ack x.send.max r) cg)) ∧
+    ∃ pass r cg, (congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max pass r) acked una x.send.max = ok cg ∨
+        (x.settings.algorithm = .Cubic ∧ CubicShape (TcpEffect.hyAcked x.congestion ack x.send.max pass r) cg)) ∧
       d.congestion = cg ∧ LossKeep x d ack x.send.max ∧ d.ecn = x.ecn ∧
       (acked = 0#u64 → cg.cwnd = x.congestion.cwnd ∧ d.cc.cubic = x.cc.cubic) ∧
       (x.settings.algorithm = .Cubic →
-        CubicCall (TcpEffect.hyAcked x.congestion ack x.send.max r) x.cc.cubic acked cg d.cc.cubic) ∧
+        CubicCall (TcpEffect.hyAcked x.congestion ack x.send.max pass r) x.cc.cubic acked cg d.cc.cubic) ∧
       (x.settings.algorithm = .Reno → d.cc.cubic = x.cc.cubic) := by
   unfold arrive.Conn.advance_una_cold at h
   obtain ⟨cleared, clearRun, h⟩ := bind_ok_inv h
@@ -156,12 +156,12 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r, sampledCong⟩, sampledCold, sampledEcn, -, sampledSettings, sampledSend⟩ :=
+  obtain ⟨⟨pass, r, sampledCong⟩, sampledCold, sampledEcn, -, sampledSettings, sampledSend⟩ :=
     sample_from_ack_cc hx1
   have cc1 : x1.cc = x.cc := (sample_from_ack_cubic hx1).trans clearCc
-  have cong : x1.congestion = TcpEffect.hyAcked x.congestion ack x.send.max r := by
+  have cong : x1.congestion = TcpEffect.hyAcked x.congestion ack x.send.max pass r := by
     rw [sampledCong]
-    show TcpEffect.hyAcked cleared.congestion ack cleared.send.max r = _
+    show TcpEffect.hyAcked cleared.congestion ack cleared.send.max pass r = _
     rw [clearCong, clearSend]
   have send : x1.send = x.send := sampledSend.trans clearSend
   have settings : x1.settings = x.settings := sampledSettings.trans clearSettings
@@ -170,10 +170,10 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
     unfold ColdKeep
     rw [sampledCold]
     exact clearCold
-  have hrecH := hyAcked_recovery x.congestion ack x.send.max r
-  have hnfH : (TcpEffect.hyAcked x.congestion ack x.send.max r).recovery ≠ .Fast := by
+  have hrecH := hyAcked_recovery x.congestion ack x.send.max pass r
+  have hnfH : (TcpEffect.hyAcked x.congestion ack x.send.max pass r).recovery ≠ .Fast := by
     rw [hrecH]; exact hnf
-  have hcwndH := hyAcked_cwnd x.congestion ack x.send.max r
+  have hcwndH := hyAcked_cwnd x.congestion ack x.send.max pass r
   have hrec1 : x1.congestion.recovery = x.congestion.recovery :=
     (congrArg congestion.Congestion.recovery cong).trans hrecH
   obtain ⟨⟨r1, wf⟩, hr1, h⟩ := bind_ok_inv h
@@ -187,11 +187,11 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
   simp only [uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
   obtain ⟨x3, hx3, h⟩ := bind_ok_inv h
   -- the controller's step
-  have step : ∃ cg, (congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max r) acked una x.send.max = ok cg ∨
-      (x.settings.algorithm = .Cubic ∧ CubicShape (TcpEffect.hyAcked x.congestion ack x.send.max r) cg)) ∧
+  have step : ∃ cg, (congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max pass r) acked una x.send.max = ok cg ∨
+      (x.settings.algorithm = .Cubic ∧ CubicShape (TcpEffect.hyAcked x.congestion ack x.send.max pass r) cg)) ∧
       x3.congestion = cg ∧ x3.send_cold = x1.send_cold ∧ x3.ecn = x1.ecn ∧
       x3.send = x1.send ∧ (acked = 0#u64 → cg.cwnd = x.congestion.cwnd ∧ x3.cc.cubic = x.cc.cubic) ∧
-      (x.settings.algorithm = .Cubic → CubicCall (TcpEffect.hyAcked x.congestion ack x.send.max r) x.cc.cubic acked cg x3.cc.cubic) ∧
+      (x.settings.algorithm = .Cubic → CubicCall (TcpEffect.hyAcked x.congestion ack x.send.max pass r) x.cc.cubic acked cg x3.cc.cubic) ∧
       (x.settings.algorithm = .Reno → x3.cc.cubic = x.cc.cubic) := by
     cases halg : x1.settings.algorithm
     · rw [halg] at hx3
@@ -201,7 +201,7 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
       subst hx3e
       obtain ⟨cg, hcg, hy3⟩ := bind_ok_inv hy3
       rw [← ok_inj hy3]
-      have hopen : congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max r) acked una x.send.max = ok cg := by
+      have hopen : congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max pass r) acked una x.send.max = ok cg := by
         change congestion.new_ack x1.congestion acked una ack x1.send.max = ok cg at hcg
         rw [cong, send] at hcg
         rw [TcpEffect.Congestion.new_ack_open_eq _ _ _ _ _ hnfH] at hcg
@@ -260,7 +260,7 @@ theorem advance_una_cold_cc {x d : conn.Conn B E} {una ack acked : U64}
       rw [ite_eq_right (by simpa using hc)]
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
   have hdcc : d.cc = x3.cc := (refresh_cold_mask_cubic h).trans rcc
-  refine ⟨r, cg, hcg, (hd.1.trans rcong).trans hc3, ?_, (hd.2.2.1.trans recn).trans (hec3.trans ecn),
+  refine ⟨pass, r, cg, hcg, (hd.1.trans rcong).trans hc3, ?_, (hd.2.2.1.trans recn).trans (hec3.trans ecn),
     (fun empty => by rw [hdcc]; exact hzero3 empty),
     (fun hcub => by rw [hdcc]; exact hcall3 hcub),
     fun hreno => by rw [hdcc]; exact reno3 hreno⟩
@@ -285,7 +285,7 @@ theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps true = ok d)
     (hnf : x.congestion.recovery ≠ .Fast) :
-    ∃ r, d.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max r with
+    ∃ pass r, d.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max pass r with
         duplicate_acks := 0#u64, recovery := .None } ∧
       LossKeep x d ack x.send.max ∧ d.cc.cubic = x.cc.cubic := by
   unfold arrive.Conn.advance_una_cold at h
@@ -300,19 +300,19 @@ theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨r, sampledCong⟩, sampledCold, -, -, -, sampledSend⟩ := sample_from_ack_cc hx1
+  obtain ⟨⟨pass, r, sampledCong⟩, sampledCold, -, -, -, sampledSend⟩ := sample_from_ack_cc hx1
   have sampleEpoch := congrArg (·.cubic) (sample_from_ack_cubic hx1)
   have hmx1 : x1.send.max = x.send.max := by rw [sampledSend, clearSend]
-  have cong : x1.congestion = TcpEffect.hyAcked x.congestion ack x.send.max r := by
+  have cong : x1.congestion = TcpEffect.hyAcked x.congestion ack x.send.max pass r := by
     rw [sampledCong]
-    show TcpEffect.hyAcked cleared.congestion ack cleared.send.max r = _
+    show TcpEffect.hyAcked cleared.congestion ack cleared.send.max pass r = _
     rw [clearCong, clearSend]
   have cold : ColdKeep x x1 := by
     unfold ColdKeep
     rw [sampledCold]
     exact clearCold
   have hrec1 : x1.congestion.recovery = x.congestion.recovery :=
-    (congrArg congestion.Congestion.recovery cong).trans (hyAcked_recovery x.congestion ack x.send.max r)
+    (congrArg congestion.Congestion.recovery cong).trans (hyAcked_recovery x.congestion ack x.send.max pass r)
   obtain ⟨⟨r1, wf⟩, hr1, h⟩ := bind_ok_inv h
   have hwf : wf = false ∧ r1 = x1.congestion.recovery := by
     revert hr1
@@ -342,7 +342,7 @@ theorem advance_una_cold_ece_with_epoch {x d : conn.Conn B E} {una ack acked : U
       unfold prevAfter
       rw [ite_eq_right (by simpa using hc)]
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-  refine ⟨r, ?_, ?_, ?_⟩
+  refine ⟨pass, r, ?_, ?_, ?_⟩
   · rw [hd.1, rcong, cong]
   · unfold LossKeep
     rw [hd.2.1, rcold]
@@ -361,7 +361,7 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps true = ok d)
     (hnf : x.congestion.recovery ≠ .Fast) :
-    ∃ r, d.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max r with
+    ∃ pass r, d.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max pass r with
         duplicate_acks := 0#u64, recovery := .None } ∧
       LossKeep x d ack x.send.max ∧ d.cc.cubic = x.cc.cubic := by
   unfold arrive.Conn.advance_una_inner at h
@@ -389,18 +389,18 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
       rw [← ok_inj hy]
     · rw [← ok_inj hy]
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  have h1 : ∃ r, x1.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max r with
+  have h1 : ∃ pass r, x1.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max pass r with
         duplicate_acks := 0#u64, recovery := .None } ∧
       LossKeep x x1 ack x.send.max ∧ x1.cc.cubic = x.cc.cubic := by
     split at hx1
-    · obtain ⟨r, hc, hk, epoch⟩ :=
+    · obtain ⟨pass, r, hc, hk, epoch⟩ :=
         advance_una_cold_ece_with_epoch hx1 (by rw [hy1.1.1]; exact hnf)
       rw [hy1.1.1, hy1.2.2] at hc
       rw [hy1.2.2] at hk
-      exact ⟨r, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, epoch.trans leftEpoch⟩
+      exact ⟨pass, r, hc, LossKeep.cold_left (ColdKeep.of_eq hy1.1.2.1) hk, epoch.trans leftEpoch⟩
     · rename_i hcond
       simp at hcond
-  obtain ⟨r, hc1, hk1, epoch⟩ := h1
+  obtain ⟨pass, r, hc1, hk1, epoch⟩ := h1
   let frame := fun row : conn.Conn B E =>
     row.congestion = x1.congestion ∧ ColdKeep x1 row ∧ row.ecn = x1.ecn ∧ row.cc.cubic = x1.cc.cubic
   have retime {before after : conn.Conn B E} {at_ : U64}
@@ -445,17 +445,17 @@ theorem advance_una_inner_ece_with_epoch {x d : conn.Conn B E} {ack : U64}
           · exact retime timer ⟨rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
       obtain ⟨_, _, done⟩ := bind_ok_inv done
       split at done <;> (rw [← ok_inj done]; exact timed)
-  exact ⟨r, hfin.1.trans hc1, LossKeep.cold_right hk1 hfin.2.1, hfin.2.2.2.trans epoch⟩
+  exact ⟨pass, r, hfin.1.trans hc1, LossKeep.cold_right hk1 hfin.2.1, hfin.2.2.2.trans epoch⟩
 
 theorem advance_una_inner_ece {x d : conn.Conn B E} {ack : U64}
     {stamps : Option (U32 × U32)}
     (h : arrive.Conn.advance_una_inner iR iM eR eM x ack stamps true = ok d)
     (hnf : x.congestion.recovery ≠ .Fast) :
-    ∃ r, d.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max r with
+    ∃ pass r, d.congestion = { TcpEffect.hyAcked x.congestion ack x.send.max pass r with
         duplicate_acks := 0#u64, recovery := .None } ∧
       LossKeep x d ack x.send.max := by
-  obtain ⟨r, congestion, loss, _⟩ := advance_una_inner_ece_with_epoch h hnf
-  exact ⟨r, congestion, loss⟩
+  obtain ⟨pass, r, congestion, loss, _⟩ := advance_una_inner_ece_with_epoch h hnf
+  exact ⟨pass, r, congestion, loss⟩
 
 #print axioms advance_una_inner_ece_with_epoch
 #print axioms advance_una_inner_ece

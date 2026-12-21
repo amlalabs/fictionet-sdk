@@ -1,5 +1,5 @@
 import TcpWork.Explore.Tactic
-import FictionetLayerTcpCounted.congestion_MIN_RTT_THRESH
+import FictionetLayerTcpCounted.arrive_Conn_observe_rtt
 import TcpWork.Keeps.ArriveConnSampleKarn
 import TcpWork.Keeps.ArriveConnSample
 

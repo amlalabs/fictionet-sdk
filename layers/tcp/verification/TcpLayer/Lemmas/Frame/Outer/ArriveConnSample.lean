@@ -23,7 +23,7 @@ theorem arrive_Conn_sample_out
     (self : conn.Conn B E)
     (echo : Std.U32)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} (h : Has b l m self) :
-    Out b l m (arrive.Conn.sample coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self echo) id := by
+    Out b l m (arrive.Conn.sample coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self echo) Prod.snd := by
   unfold arrive.Conn.sample
   outer_run [arrive_Conn_observe_rtt_out]
 

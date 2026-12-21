@@ -202,7 +202,7 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
     cases hb : (b2 && b3)
     · rw [hb] at h3
       obtain ⟨cong2, rx2⟩ := s2Quiet hb
-      obtain ⟨bytes, r, cg, hcg, hc3, -, -, hacked, hzero, hcall, -, -⟩ :=
+      obtain ⟨bytes, pass, r, cg, hcg, hc3, -, -, hacked, hzero, hcall, -, -⟩ :=
         advance_una_inner_cc (iR := bR) (iM := bM) (eR := eR) (eM := eM) h3
           (by rw [cong2]; exact hmss) hnf2 rx2
       have hb0 : bytes = 0#u64 := by
@@ -210,32 +210,32 @@ theorem accept_ack_opened_floor (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProof
         have hi : self2.send.iss.val = x.send.iss.val := congrArg UScalar.val s2Iss
         have hz : (0#u64 : U64).val = 0 := rfl
         omega
-      have hss3 : cg.ssthresh = (TcpEffect.hyAcked self2.congestion ack self2.send.max r).ssthresh := by
+      have hss3 : cg.ssthresh = (TcpEffect.hyAcked self2.congestion ack self2.send.max pass r).ssthresh := by
         rcases hcg with h | ⟨alg, _⟩
         · rw [TcpEffect.Congestion.open_ack_eq] at h
           obtain rfl := TcpLayerArrive.ok_inj h
           rw [TcpEffect.Congestion.openAcked_frame]
         · obtain ⟨_, _, _, _, run⟩ := hcall alg
-          have hmsHy : (TcpEffect.hyAcked self2.congestion ack self2.send.max r).mss.val ≤ 65535 := by
+          have hmsHy : (TcpEffect.hyAcked self2.congestion ack self2.send.max pass r).mss.val ≤ 65535 := by
             rw [TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss, cong2]; exact hmss
           obtain ⟨c1, cb1, h1, -, -, -, hss, -, -⟩ :=
             TcpLayerTopCloseArriveCcSpec.cubic_new_ack_total_spec _ _ _ _ _ _ _ hmsHy
           rw [run] at h1
           exact (congrArg (·.1.ssthresh) (TcpLayerArrive.ok_inj h1)).trans hss
-      have hssFloor : x.congestion.mss.val ≤ (TcpEffect.hyAcked self2.congestion ack self2.send.max r).ssthresh.val := by
-        rcases (TcpEffect.hyAcked_frame self2.congestion ack self2.send.max r).2 with same | ⟨lowered, _⟩
+      have hssFloor : x.congestion.mss.val ≤ (TcpEffect.hyAcked self2.congestion ack self2.send.max pass r).ssthresh.val := by
+        rcases (TcpEffect.hyAcked_frame self2.congestion ack self2.send.max pass r).2 with same | ⟨lowered, _⟩
         · rw [same]; exact s2Ss
         · rw [lowered]; exact s2Cw
       refine ⟨by rw [hc3, cc_step_mss hcg, TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss]; exact s2Mss, ?_, ?_⟩
       · rw [hc3, (hzero hb0).1]; exact s2Cw
       · rw [hc3, hss3]; exact hssFloor
     · rw [hb] at h3
-      obtain ⟨r, hc3, -, -⟩ :=
+      obtain ⟨pass, r, hc3, -, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.advance_una_inner_ece_with_epoch (iR := bR) (iM := bM)
           (eR := eR) (eM := eM) h3 hnf2
-      have hhy := TcpLayerCongestionHyStartOnly.hyAcked self2.congestion ack self2.send.max r
-      have hssFloor : x.congestion.mss.val ≤ (TcpEffect.hyAcked self2.congestion ack self2.send.max r).ssthresh.val := by
-        rcases (TcpEffect.hyAcked_frame self2.congestion ack self2.send.max r).2 with same | ⟨lowered, _⟩
+      have hhy := TcpLayerCongestionHyStartOnly.hyAcked self2.congestion ack self2.send.max pass r
+      have hssFloor : x.congestion.mss.val ≤ (TcpEffect.hyAcked self2.congestion ack self2.send.max pass r).ssthresh.val := by
+        rcases (TcpEffect.hyAcked_frame self2.congestion ack self2.send.max pass r).2 with same | ⟨lowered, _⟩
         · rw [same]; exact s2Ss
         · rw [lowered]; exact s2Cw
       rw [hc3]

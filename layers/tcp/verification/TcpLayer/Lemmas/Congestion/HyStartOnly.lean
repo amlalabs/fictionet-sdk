@@ -45,8 +45,8 @@ theorem hySampled (c : congestion.Congestion) (rtt : U64) :
   rw [TcpEffect.Congestion.hySampled_frame]
 
 /-- HyStart++'s round and the ACK's sample change only ssthresh and its state. -/
-theorem hyAcked (c : congestion.Congestion) (ack next : U64) (r : Option U64) :
-    HyStartOnly c (TcpEffect.hyAcked c ack next r) :=
-  (TcpEffect.hyAcked_frame c ack next r).1
+theorem hyAcked (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Option U64) :
+    HyStartOnly c (TcpEffect.hyAcked c ack next pass r) :=
+  (TcpEffect.hyAcked_frame c ack next pass r).1
 
 end TcpLayerCongestionHyStartOnly

@@ -35,14 +35,14 @@ private theorem sample_preserves_mask {row sampled : conn.Conn B E} {ack : U64} 
     (run : arrive.Conn.sample_from_ack iR iM eR eM row stamps ack = ok sampled) :
     sampled.incarnation.cold_mask = row.incarnation.cold_mask := by
   cases (sample_from_ack_effect iR iM eR eM row sampled stamps ack).mp run with
-  | echoed _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ sample
-    rfl
-  | unechoed => rfl
-  | timed _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := sample_karn_changes iR iM eR eM _ _ sample
-    rfl
-  | untimed => rfl
+  | echoed _ _ _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := sample_changes iR iM eR eM _ _ _ _ sample
+    dsimp only [TcpEffect.sampled, TcpEffect.rounded]; split <;> rfl
+  | unechoed _ _ _ _ => rfl
+  | timed _ _ _ sample =>
+    obtain ⟨_, _, _, rfl⟩ := sample_karn_changes iR iM eR eM _ _ _ sample
+    dsimp only [TcpEffect.sampled, TcpEffect.rounded]; split <;> rfl
+  | untimed _ _ _ => rfl
 
 private theorem timer_preserves_hot_fields {row after : conn.Conn B E} {at_ : U64}
     (run : conn.Conn.set_retransmit iR iM eR eM row at_ = ok after) :
@@ -68,7 +68,7 @@ private theorem congestion_preserves_hot_mask {row entered after : conn.Conn B E
     · exact absurd mask cold
     · cases echo
   | fast _ _ sample fast _ =>
-    obtain ⟨r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+    obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
     rw [sampled, TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery] at fast
     exact absurd fast nonFast
   | @open_ack sampledRow newCong _ _ sample _ opened =>
@@ -77,9 +77,9 @@ private theorem congestion_preserves_hot_mask {row entered after : conn.Conn B E
       exact sample_preserves_mask iR iM eR eM sample
     · change (_ ≤ 1073725440 → _ ≤ newCong.cwnd.val)
       intro bounded
-      obtain ⟨r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
+      obtain ⟨pass, r, sampled⟩ := sample_from_ack_congestion iR iM eR eM _ _ _ _ sample
       have same : sampledRow.incarnation.congestion.cwnd = entered.incarnation.congestion.cwnd := (congrArg congestion.Congestion.cwnd sampled).trans
-        (TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd entered.incarnation.congestion ack entered.incarnation.send.max r)
+        (TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd entered.incarnation.congestion ack entered.incarnation.send.max pass r)
       have boundedSample := bounded
       rw [← same] at boundedSample
       have grows := TcpLayerTopStreamClosedRx.open_ack_cwnd_ge opened boundedSample

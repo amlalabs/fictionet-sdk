@@ -369,9 +369,9 @@ theorem arm_idle_update {B E : Type}
 theorem karn_rtt_rfc {B E : Type} {Message : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c_sent c_karn c_ack : conn.Conn B E)
-    (s e prev_max now ack : U64) (stamps : Option (U32 × U32))
+    (s e prev_max now ack rtt : U64) (stamps : Option (U32 × U32))
     (h_sent : output.Conn.sent_karn iR iM eR eM c s e prev_max now = ok c_sent)
-    (h_karn : arrive.Conn.sample_karn iR iM eR eM c = ok c_karn)
+    (h_karn : arrive.Conn.sample_karn iR iM eR eM c = ok (rtt, c_karn))
     (h_ack : arrive.Conn.sample_from_ack iR iM eR eM c stamps ack = ok c_ack) :
     (s.val < prev_max.val → c_sent.incarnation.karn.active = false) ∧
     (prev_max.val ≤ s.val → c.incarnation.karn.active = false → c.incarnation.agreed.stamps = .Off →
@@ -398,51 +398,56 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
     rw [TcpEffect.sent_karn_arm_eq iR iM eR eM c s e prev_max now hge hoff hinact] at h_sent
     have hc := ok_inj h_sent
     subst hc; rfl
-  · cases (TcpEffect.sample_karn_effect iR iM eR eM c c_karn).mp h_karn with
+  · cases (TcpEffect.sample_karn_effect iR iM eR eM c c_karn rtt).mp h_karn with
     | early before =>
       have hlt_v : c.now.val < c.incarnation.karn.sent_at.val := before
       exact ⟨rfl, fun _ => rfl, fun hge => by omega⟩
     | observed after observe =>
       have hge_v : c.incarnation.karn.sent_at.val ≤ c.now.val := by
         have : ¬ (c.now.val < c.incarnation.karn.sent_at.val) := after; omega
-      cases (TcpEffect.observe_rtt_effect iR iM eR eM _ _ _).mp observe with
+      cases (TcpEffect.observe_rtt_effect iR iM eR eM _ _ _ _).mp observe with
       | run _ ht => exact ⟨rfl, fun hlt' => by omega, fun _ => ⟨ht, rfl⟩⟩
   · intro hoff hact hge
     cases (TcpEffect.sample_from_ack_effect iR iM eR eM c c_ack stamps ack).mp h_ack with
-    | echoed _ on => rw [hoff] at on; cases on
-    | unechoed _ on => rw [hoff] at on; cases on
-    | untimed skip _ =>
+    | echoed _ _ on => rw [hoff] at on; cases on
+    | unechoed _ _ on => rw [hoff] at on; cases on
+    | untimed _ skip _ =>
       rcases skip with s | s
       · rw [hact] at s; cases s
       · have : ack.val < c.incarnation.karn.seq.val := s; omega
-    | timed _ _ sample =>
-      cases (TcpEffect.sample_karn_effect iR iM eR eM _ _).mp sample with
+    | timed _ _ _ sample =>
+      cases (TcpEffect.sample_karn_effect iR iM eR eM _ _ _).mp sample with
       | early before =>
-        cases (TcpEffect.sample_karn_effect iR iM eR eM c c_karn).mp h_karn with
-        | early => exact ⟨rfl, rfl⟩
+        cases (TcpEffect.sample_karn_effect iR iM eR eM c c_karn rtt).mp h_karn with
+        | early =>
+          unfold TcpEffect.sampled TcpEffect.rounded
+          split <;> split <;> exact ⟨rfl, rfl⟩
         | observed after => exact absurd before after
       | observed after observe =>
-        cases (TcpEffect.sample_karn_effect iR iM eR eM c c_karn).mp h_karn with
+        cases (TcpEffect.sample_karn_effect iR iM eR eM c c_karn rtt).mp h_karn with
         | early before => exact absurd before after
         | observed _ observe' =>
-          cases (TcpEffect.observe_rtt_effect iR iM eR eM _ _ _).mp observe with
+          cases (TcpEffect.observe_rtt_effect iR iM eR eM _ _ _ _).mp observe with
           | run e1 t1 =>
-            cases (TcpEffect.observe_rtt_effect iR iM eR eM _ _ _).mp observe' with
+            cases (TcpEffect.observe_rtt_effect iR iM eR eM _ _ _ _).mp observe' with
             | run e2 t2 =>
               have ee := e1.symm.trans e2
               obtain rfl := Library.ok_inj ee
               have tt := t1.symm.trans t2
               obtain rfl := Library.ok_inj tt
-              exact ⟨rfl, rfl⟩
+              unfold TcpEffect.sampled TcpEffect.rounded
+              split <;> split <;> exact ⟨rfl, rfl⟩
   · intro hoff hor
     cases (TcpEffect.sample_from_ack_effect iR iM eR eM c c_ack stamps ack).mp h_ack with
-    | echoed _ on => rw [hoff] at on; cases on
-    | unechoed _ on => rw [hoff] at on; cases on
-    | timed active reached =>
+    | echoed _ _ on => rw [hoff] at on; cases on
+    | unechoed _ _ on => rw [hoff] at on; cases on
+    | timed _ active reached =>
       rcases hor with s | s
       · rw [active] at s; cases s
       · have : c.incarnation.karn.seq.val ≤ ack.val := reached; omega
-    | untimed => rfl
+    | untimed =>
+      unfold TcpEffect.rounded
+      split <;> rfl
 
 /-! ## Gap 3: IP fields — Diffserv/TOS and TTL/Hop Limit -/
 

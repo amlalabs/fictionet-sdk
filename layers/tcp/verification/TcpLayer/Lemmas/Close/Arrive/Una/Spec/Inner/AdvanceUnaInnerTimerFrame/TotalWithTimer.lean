@@ -365,7 +365,8 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         hftw, htwf, hact, hu, hua, hrxt, hpm, htba, htb, hto, hsound, keepsActive, observed, repair, recover, mss,
         pruned⟩ :=
         advance_una_cold_total_keep iR iM eR eM lwE c1 c.incarnation.send.una ack acked stamps ece_block
-          rfl hsacked (by omega) hack_le hmax_lim hwf hvalid hbound_t
+          rfl hsacked (by omega) hack_le hmax_lim
+          (by have := seq.LIMIT_val; show c.incarnation.send.iss.val + 1 ≤ U64.max; scalar_tac) hwf hvalid hbound_t
       refine ⟨{ c1 with
           incarnation.cold_mask := cm, incarnation.resend := rs, incarnation.congestion := cg, incarnation.rtt := rtt',
           incarnation.min_rtt_sample := minRtt,
@@ -401,13 +402,14 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         hcrx.1.1.1.1.1.1.1.2
       have hsk_inv : TcpLayerSackInv.RunsInv lwE c.sacked (ack.val + 1) c.incarnation.send.max.val :=
         ⟨hsacked.len_le, hsacked.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, hsk0] at hx⟩
-      obtain ⟨rtt', minRtt, ka, rs, hsamp, hbd', on, off, observed⟩ :=
+      obtain ⟨rtt', minRtt, ka, pass, rs, hsamp, -, hbd', on, off, observed⟩ :=
         sample_from_ack_observation_spec iR iM eR eM c1 stamps ack hvalid hbound_t
+          (by have := seq.LIMIT_val; show c.incarnation.send.iss.val + 1 ≤ U64.max; scalar_tac)
       obtain ⟨cgS, hcgS⟩ : ∃ cgS : congestion.Congestion,
-          TcpEffect.hyAcked c1.incarnation.congestion ack c1.incarnation.send.max rs = cgS := ⟨_, rfl⟩
+          TcpEffect.hyAcked c1.incarnation.congestion ack c1.incarnation.send.max pass rs = cgS := ⟨_, rfl⟩
       rw [hcgS] at hsamp
       have hS : TcpLayerCongestionHyStartOnly.HyStartOnly c.incarnation.congestion cgS := by
-        rw [← hcgS]; exact TcpLayerCongestionHyStartOnly.hyAcked _ _ _ rs
+        rw [← hcgS]; exact TcpLayerCongestionHyStartOnly.hyAcked _ _ _ _ rs
       have hrecovS : cgS.recovery = c.incarnation.congestion.recovery := by rw [hS]
       have hrepS : cgS.repair = c.congestion.repair := by rw [hS]
       have hrecoverS : cgS.recover = c.congestion.recover := by rw [hS]

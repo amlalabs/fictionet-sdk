@@ -607,7 +607,7 @@ spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.Settings.read.match_40 41430285
 spec TcpProtoSpec.Endpoint.Settings TcpProtoSpec.Settings.read.match_7 4889667563154005711
 
 theorem TcpLayerTier1.karn_rtt_rfc
-statement 1458119674
+statement 181776567
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168

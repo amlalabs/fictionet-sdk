@@ -380,16 +380,16 @@ theorem adv_cc_ack_of_no_eceCut
     not_fast2_of_not_fast_and_not_advEntered hnf hno_ent
   have hcc : CcAck c.settings.algorithm c.congestion c'.congestion c.send.una.val c.send.max.val := by
     by_cases hece_on : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true
-    · obtain ⟨r, hc2, -⟩ := adv_ece_no_eceCut_congestion
+    · obtain ⟨pass, r, hc2, -⟩ := adv_ece_no_eceCut_congestion
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
         (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait env.next_lim
         env.send_shift hgo hlift hadv hack_le hnf hece_on.1 hece_on.2 hncut hquiet
       left
-      have hfr := (TcpEffect.hyAcked_frame c.congestion ack c.send.max r).1
-      have hle := TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le c.congestion ack c.send.max r
-      have hcw := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max r
-      have hre := TcpLayerTopDataGeneralGoAdvCong.hyAcked_round_end c.congestion ack c.send.max r
+      have hfr := (TcpEffect.hyAcked_frame c.congestion ack c.send.max pass r).1
+      have hle := TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le c.congestion ack c.send.max pass r
+      have hcw := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max pass r
+      have hre := TcpLayerTopDataGeneralGoAdvCong.hyAcked_round_end c.congestion ack c.send.max pass r
       rw [hkeep, hc2]
       refine ⟨?_, hle, by rw [hcw]; exact Nat.min_le_left _ _,
         by rw [hcw]; exact Nat.le_add_right _ _, Or.inl ⟨hre, fun _ => hcw⟩⟩
@@ -401,7 +401,7 @@ theorem adv_cc_ack_of_no_eceCut
         · cases h2 : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
           · exact Or.inr rfl
           · exact (hece_on ⟨h1, h2⟩).elim
-      obtain ⟨_, r, cg, hcg, hc2, -, -, _⟩ := adv_open_congestion_cc
+      obtain ⟨_, _, r, cg, hcg, hc2, -, -, _⟩ := adv_open_congestion_cc
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
         (runsLaw laws) env.sacked hlim env.cong.1 notSynReceived notTimeWait env.next_lim
@@ -456,7 +456,7 @@ theorem adv_open_cubic_call
 theorem cubic_hcw_bound_hyAcked {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {cg : congestion.Congestion}
     {cb' : congestion.Cubic} {ackSample acked ack rtt_ms now : U64} {app : Bool}
-    {r : Option U64} {pc : CongestionVars}
+    {pass : Bool} {r : Option U64} {pc : CongestionVars}
     (hcs : rowCubicSync c inc) (hft : HasFourTuple c.state) (hntw : c.state ≠ .TimeWait)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hpc : congestionNow (entries inc.log) = some pc) (hpcw : pc.cwnd = c.congestion.cwnd.val)
@@ -467,7 +467,7 @@ theorem cubic_hcw_bound_hyAcked {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc 
     (hnoep : (lossEpisode inc.agreed (entries inc.log)).1 = none)
     (hes : ∀ e ∈ es, (∀ x m, e ≠ .received x m) ∧ (∀ k c, e ≠ .congestion k c) ∧
       (∀ t, e ≠ .timerExpired t))
-    (run : congestion.cubic_new_ack (TcpEffect.hyAcked c.congestion ackSample c.send.max r)
+    (run : congestion.cubic_new_ack (TcpEffect.hyAcked c.congestion ackSample c.send.max pass r)
       c.cc.cubic acked ack rtt_ms now app = ok (cg, cb'))
     (hacked : acked.val ≤ ((sndState inc.agreed (proj (entries inc.log) ++ [.received x])).una -
       (sndState inc.agreed (proj (entries inc.log))).una).toNat) :
@@ -479,19 +479,19 @@ theorem cubic_hcw_bound_hyAcked {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc 
         cg.cwnd.val ≤ (cubicCaBounds inc.agreed (entries inc.log ++ Entry.received x m :: es)).1) := by
   by_cases hss : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
   · intro _
-    have hssHy : (TcpEffect.hyAcked c.congestion ackSample c.send.max r).cwnd.val ≤
-        (TcpEffect.hyAcked c.congestion ackSample c.send.max r).ssthresh.val := by
+    have hssHy : (TcpEffect.hyAcked c.congestion ackSample c.send.max pass r).cwnd.val ≤
+        (TcpEffect.hyAcked c.congestion ackSample c.send.max pass r).ssthresh.val := by
       rw [TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd]
-      rcases (TcpEffect.hyAcked_frame c.congestion ackSample c.send.max r).2 with same | ⟨lowered, _⟩
+      rcases (TcpEffect.hyAcked_frame c.congestion ackSample c.send.max pass r).2 with same | ⟨lowered, _⟩
       · rw [same]; exact hss
       · rw [lowered]
-    have hnfHy : (TcpEffect.hyAcked c.congestion ackSample c.send.max r).recovery ≠ .Fast := by
+    have hnfHy : (TcpEffect.hyAcked c.congestion ackSample c.send.max pass r).recovery ≠ .Fast := by
       rw [TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery]; exact hnf
     have hle := TcpLayerCubic.cubic_new_ack_slow_start_le _ _ _ _ _ _ _ _ _ run hnfHy hssHy
     rw [TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd,
       TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss] at hle
     exact ⟨Or.inl hle, fun hlt => absurd hss (by omega)⟩
-  · have hoff := TcpLayerTopDataGeneralGoAdvCong.hyAcked_of_le c.congestion ackSample c.send.max r
+  · have hoff := TcpLayerTopDataGeneralGoAdvCong.hyAcked_of_le c.congestion ackSample c.send.max pass r
       (by omega)
     rw [hoff] at run
     exact TcpLayerTopCubicSync.cubic_hcw_bound hcs hft hntw hnf hpc hpcw hpss hpsm hcub hnew

@@ -1,5 +1,5 @@
 import TcpWork.Explore.Tactic
-import FictionetLayerTcpCounted.congestion_MIN_RTT_THRESH
+import FictionetLayerTcpCounted.arrive_Conn_observe_rtt
 import TcpWork.Keeps.ArriveConnObserveRtt
 
 /-! # What `arrive.Conn.sample_karn` keeps of the row's tables -/
@@ -15,9 +15,9 @@ theorem arrive.Conn.sample_karn.keeps {B : Type _} {E : Type _} (coreconvertAsRe
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
-    (out : conn.Conn B E) (c : Nat)
+    (out : Std.U64 × conn.Conn B E) (c : Nat)
     (h : (arrive.Conn.sample_karn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self).run = ok (out, c)) :
-    Grows self out 0 0 0 := by
+    Grows self out.2 0 0 0 := by
   have hbase : Base self := trivial
   unfold arrive.Conn.sample_karn at h
   explore_keep h

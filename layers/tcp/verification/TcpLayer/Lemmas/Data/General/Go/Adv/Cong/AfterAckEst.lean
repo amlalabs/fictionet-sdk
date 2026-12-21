@@ -172,66 +172,66 @@ theorem refresh_cold_mask_cc {x d : conn.Conn B E}
 
 theorem sample_from_ack_cc {x d : conn.Conn B E} {stamps : Option (U32 × U32)} {ack : U64}
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
-    (∃ r, d.congestion = TcpEffect.hyAcked x.congestion ack x.send.max r) ∧
+    (∃ pass r, d.congestion = TcpEffect.hyAcked x.congestion ack x.send.max pass r) ∧
       d.send_cold = x.send_cold ∧ d.ecn = x.ecn ∧ d.recovery_exit = x.recovery_exit ∧
       d.settings = x.settings ∧ d.send = x.send := by
-  obtain ⟨r, hr⟩ := TcpEffect.sample_from_ack_congestion iR iM eR eM x d stamps ack h
+  obtain ⟨pass, r, hr⟩ := TcpEffect.sample_from_ack_congestion iR iM eR eM x d stamps ack h
   obtain ⟨_, _, _, hd⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
-  refine ⟨⟨r, hr⟩, ?_⟩
+  refine ⟨⟨pass, r, hr⟩, ?_⟩
   rw [hd]
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ### What HyStart++ keeps of the congestion state an ACK's sample leaves -/
 
-theorem hyAcked_cwnd (c : congestion.Congestion) (ack next : U64) (r : Option U64) :
-    (TcpEffect.hyAcked c ack next r).cwnd = c.cwnd := by
-  rw [TcpLayerCongestionHyStartOnly.hyAcked c ack next r]
+theorem hyAcked_cwnd (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Option U64) :
+    (TcpEffect.hyAcked c ack next pass r).cwnd = c.cwnd := by
+  rw [TcpLayerCongestionHyStartOnly.hyAcked c ack next _ r]
 
-theorem hyAcked_mss (c : congestion.Congestion) (ack next : U64) (r : Option U64) :
-    (TcpEffect.hyAcked c ack next r).mss = c.mss := by
-  rw [TcpLayerCongestionHyStartOnly.hyAcked c ack next r]
+theorem hyAcked_mss (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Option U64) :
+    (TcpEffect.hyAcked c ack next pass r).mss = c.mss := by
+  rw [TcpLayerCongestionHyStartOnly.hyAcked c ack next _ r]
 
-theorem hyAcked_recovery (c : congestion.Congestion) (ack next : U64) (r : Option U64) :
-    (TcpEffect.hyAcked c ack next r).recovery = c.recovery := by
-  rw [TcpLayerCongestionHyStartOnly.hyAcked c ack next r]
+theorem hyAcked_recovery (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Option U64) :
+    (TcpEffect.hyAcked c ack next pass r).recovery = c.recovery := by
+  rw [TcpLayerCongestionHyStartOnly.hyAcked c ack next _ r]
 
-theorem hyAcked_round_end (c : congestion.Congestion) (ack next : U64) (r : Option U64) :
-    (TcpEffect.hyAcked c ack next r).round_end = c.round_end := by
-  rw [TcpLayerCongestionHyStartOnly.hyAcked c ack next r]
+theorem hyAcked_round_end (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Option U64) :
+    (TcpEffect.hyAcked c ack next pass r).round_end = c.round_end := by
+  rw [TcpLayerCongestionHyStartOnly.hyAcked c ack next _ r]
 
 /-- HyStart++ never raises ssthresh. -/
-theorem hyAcked_ssthresh_le (c : congestion.Congestion) (ack next : U64) (r : Option U64) :
-    (TcpEffect.hyAcked c ack next r).ssthresh.val ≤ c.ssthresh.val := by
-  rcases (TcpEffect.hyAcked_frame c ack next r).2 with same | ⟨lowered, on⟩
+theorem hyAcked_ssthresh_le (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Option U64) :
+    (TcpEffect.hyAcked c ack next pass r).ssthresh.val ≤ c.ssthresh.val := by
+  rcases (TcpEffect.hyAcked_frame c ack next pass r).2 with same | ⟨lowered, on⟩
   · rw [same]
   · rw [lowered]
     exact Nat.le_of_lt ((TcpEffect.Congestion.hyStartOn_true c).mp on).2.2
 
 /-- Outside slow start (`ssthresh ≤ cwnd`), HyStart++ is off and `hyAcked` changes nothing. -/
-theorem hyAcked_of_le (c : congestion.Congestion) (ack next : U64) (r : Option U64)
+theorem hyAcked_of_le (c : congestion.Congestion) (ack next : U64) (pass : Bool) (r : Option U64)
     (hle : c.ssthresh.val ≤ c.cwnd.val) :
-    TcpEffect.hyAcked c ack next r = c := by
+    TcpEffect.hyAcked c ack next pass r = c := by
   have off : TcpEffect.Congestion.hyStartOn c = false := by
     cases h : TcpEffect.Congestion.hyStartOn c
     · rfl
     · have hlt := ((TcpEffect.Congestion.hyStartOn_true c).mp h).2.2
       omega
-  exact TcpEffect.hyAcked_of_off c ack next r off
+  exact TcpEffect.hyAcked_of_off c ack next pass r off
 
 /-- `open_ack` after `sample_from_ack`'s HyStart++ step still satisfies `OpenAck`
 against the pre-sample congestion state. -/
 theorem open_ack_hyAcked_step {c c' : congestion.Congestion} {ack bytes una next : U64}
-    {r : Option U64}
-    (h : congestion.open_ack (TcpEffect.hyAcked c ack next r) bytes una next = ok c') :
+    {pass : Bool} {r : Option U64}
+    (h : congestion.open_ack (TcpEffect.hyAcked c ack next pass r) bytes una next = ok c') :
     OpenAck c c' una.val next.val := by
   obtain ⟨heq, hss, hcwge, hgrow, hround⟩ := open_ack_step h
-  have hfr := (TcpEffect.hyAcked_frame c ack next r).1
-  have hle := hyAcked_ssthresh_le c ack next r
-  have hcw := hyAcked_cwnd c ack next r
-  have hms := hyAcked_mss c ack next r
-  have hre := hyAcked_round_end c ack next r
+  have hfr := (TcpEffect.hyAcked_frame c ack next pass r).1
+  have hle := hyAcked_ssthresh_le c ack next pass r
+  have hcw := hyAcked_cwnd c ack next pass r
+  have hms := hyAcked_mss c ack next pass r
+  have hre := hyAcked_round_end c ack next pass r
   refine ⟨?_, hss.trans hle, by rwa [← hcw], by rwa [← hcw, ← hms], ?_⟩
-  · calc c' = { TcpEffect.hyAcked c ack next r with
+  · calc c' = { TcpEffect.hyAcked c ack next pass r with
             cwnd := c'.cwnd, ssthresh := c'.ssthresh, duplicate_acks := 0#u64,
             recovery := .None, round_end := c'.round_end, hystart := c'.hystart } := heq
       _ = { c with
@@ -241,8 +241,8 @@ theorem open_ack_hyAcked_step {c c' : congestion.Congestion} {ack bytes una next
   · rcases hround with ⟨hr, hca⟩ | ⟨hr, hle'⟩
     · left
       refine ⟨hr.trans hre, fun hge => ?_⟩
-      have hge' : (TcpEffect.hyAcked c ack next r).ssthresh.val ≤
-          (TcpEffect.hyAcked c ack next r).cwnd.val := by rw [hcw]; exact hle.trans hge
+      have hge' : (TcpEffect.hyAcked c ack next pass r).ssthresh.val ≤
+          (TcpEffect.hyAcked c ack next pass r).cwnd.val := by rw [hcw]; exact hle.trans hge
       exact (hca hge').trans hcw
     · right
       exact ⟨hr, by rwa [← hre]⟩
@@ -256,7 +256,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
     (h : arrive.Conn.advance_una_cold iR iM eR eM x una ack acked stamps false = ok d)
     (hreno : x.settings.algorithm = .Reno) (hnf : x.congestion.recovery ≠ .Fast)
     (hprev : x.send_cold.prev_loss_end = 0#u64) :
-    ∃ r cg, congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max r) acked una
+    ∃ pass r cg, congestion.open_ack (TcpEffect.hyAcked x.congestion ack x.send.max pass r) acked una
         x.send.max = ok cg ∧
       d.congestion = cg ∧ ColdKeep x d ∧ d.ecn = x.ecn := by
   unfold arrive.Conn.advance_una_cold at h
@@ -271,11 +271,11 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   obtain ⟨b, _, h⟩ := bind_ok_inv h
   obtain ⟨r, _, h⟩ := bind_ok_inv h
   obtain ⟨x1, hx1, h⟩ := bind_ok_inv h
-  obtain ⟨⟨sampled, sampledCong⟩, sampledCold, sampledEcn, -, sampledSettings, sampledSend⟩ :=
+  obtain ⟨⟨pass, sampled, sampledCong⟩, sampledCold, sampledEcn, -, sampledSettings, sampledSend⟩ :=
     sample_from_ack_cc hx1
-  have cong : x1.congestion = TcpEffect.hyAcked x.congestion ack x.send.max sampled := by
+  have cong : x1.congestion = TcpEffect.hyAcked x.congestion ack x.send.max pass sampled := by
     rw [sampledCong]
-    show TcpEffect.hyAcked cleared.congestion ack cleared.send.max sampled = _
+    show TcpEffect.hyAcked cleared.congestion ack cleared.send.max pass sampled = _
     rw [clearCong, clearSend]
   have send : x1.send = x.send := sampledSend.trans clearSend
   have settings : x1.settings = x.settings := sampledSettings.trans clearSettings
@@ -284,7 +284,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
     unfold ColdKeep
     rw [sampledCold]
     exact clearCold
-  have hrecH := hyAcked_recovery x.congestion ack x.send.max sampled
+  have hrecH := hyAcked_recovery x.congestion ack x.send.max pass sampled
   have hrec1 : x1.congestion.recovery = x.congestion.recovery :=
     (congrArg congestion.Congestion.recovery cong).trans hrecH
   obtain ⟨⟨r1, wf⟩, hr1, h⟩ := bind_ok_inv h
@@ -309,7 +309,7 @@ theorem advance_una_cold_open {x d : conn.Conn B E} {una ack acked : U64}
   simp only [hpl, bne_self_eq_false, Bool.false_and, Bool.and_false, Bool.false_eq_true,
     ↓reduceIte, bind_ok] at h
   have hd := refresh_cold_mask_cc (iR := iR) (iM := iM) (eR := eR) (eM := eM) h
-  refine ⟨sampled, cg, ?_, ?_, ?_, hd.2.2.1.trans ecn⟩
+  refine ⟨pass, sampled, cg, ?_, ?_, ?_, hd.2.2.1.trans ecn⟩
   · change congestion.new_ack x1.congestion acked una ack x1.send.max = ok cg at hcg
     rw [cong, send] at hcg
     rw [TcpEffect.Congestion.new_ack_open_eq _ _ _ _ _ (by rw [hrecH]; exact hnf)] at hcg

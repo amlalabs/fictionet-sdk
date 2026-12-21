@@ -101,25 +101,25 @@ theorem cubic_shape_of {c c' : congestion.Congestion} (hm : c'.mss = c.mss)
   subst hm hr hp hs hre hd hv hhy
   rfl
 
-theorem CubicShape.of_hyAcked {c nw : congestion.Congestion} {ack next : U64} {r : Option U64}
-    (h : CubicShape (TcpEffect.hyAcked c ack next r) nw) :
+theorem CubicShape.of_hyAcked {c nw : congestion.Congestion} {ack next : U64} {pass : Bool} {r : Option U64}
+    (h : CubicShape (TcpEffect.hyAcked c ack next pass r) nw) :
     CubicShape c nw := by
   obtain ⟨heq, hss, hslow⟩ := h
-  have hfr := (TcpEffect.hyAcked_frame c ack next r).1
-  have hss_cases := (TcpEffect.hyAcked_frame c ack next r).2
-  have hle := hyAcked_ssthresh_le c ack next r
-  have hcw := hyAcked_cwnd c ack next r
-  have hms := hyAcked_mss c ack next r
+  have hfr := (TcpEffect.hyAcked_frame c ack next pass r).1
+  have hss_cases := (TcpEffect.hyAcked_frame c ack next pass r).2
+  have hle := hyAcked_ssthresh_le c ack next pass r
+  have hcw := hyAcked_cwnd c ack next pass r
+  have hms := hyAcked_mss c ack next pass r
   refine ⟨?_, hss.trans hle, fun hle_c => ?_⟩
-  · calc nw = { TcpEffect.hyAcked c ack next r with
+  · calc nw = { TcpEffect.hyAcked c ack next pass r with
             cwnd := nw.cwnd, ssthresh := nw.ssthresh, duplicate_acks := 0#u64,
             recovery := .None, hystart := nw.hystart } := heq
       _ = { c with
             cwnd := nw.cwnd, ssthresh := nw.ssthresh, duplicate_acks := 0#u64,
             recovery := .None, hystart := nw.hystart } := by
           conv_lhs => rw [hfr]
-  · have hle_hy : (TcpEffect.hyAcked c ack next r).cwnd.val ≤
-        (TcpEffect.hyAcked c ack next r).ssthresh.val := by
+  · have hle_hy : (TcpEffect.hyAcked c ack next pass r).cwnd.val ≤
+        (TcpEffect.hyAcked c ack next pass r).ssthresh.val := by
       rw [hcw]
       rcases hss_cases with same | ⟨lowered, _⟩
       · rw [same]; exact hle_c
@@ -370,9 +370,9 @@ theorem cc_ack_of {od nw : congestion.Congestion} {bytes una next : U64}
   h.imp open_ack_step id
 
 theorem cc_ack_hyAcked_of {od nw : congestion.Congestion} {ack bytes una next : U64}
-    {r : Option U64} {alg : congestion.Algorithm}
-    (h : congestion.open_ack (TcpEffect.hyAcked od ack next r) bytes una next = ok nw ∨
-      (alg = .Cubic ∧ CubicShape (TcpEffect.hyAcked od ack next r) nw)) :
+    {pass : Bool} {r : Option U64} {alg : congestion.Algorithm}
+    (h : congestion.open_ack (TcpEffect.hyAcked od ack next pass r) bytes una next = ok nw ∨
+      (alg = .Cubic ∧ CubicShape (TcpEffect.hyAcked od ack next pass r) nw)) :
     CcAck alg od nw una.val next.val :=
   h.imp open_ack_hyAcked_step (fun ⟨ha, hs⟩ => ⟨ha, hs.of_hyAcked⟩)
 

@@ -327,7 +327,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
             cases hf : x.seg.header.flags.ece with
             | false => exact Or.inr rfl
             | true => exact absurd ⟨he, hf⟩ hece_on
-        obtain ⟨bytes', r, cg, hcg, hc2, hk2, -, _⟩ := adv_open_congestion_cc
+        obtain ⟨bytes', _, r, cg, hcg, hc2, hk2, -, _⟩ := adv_open_congestion_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1
           hnsr hntw env.next_lim
@@ -555,7 +555,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
           cases hf : x.seg.header.flags.ece with
           | false => exact Or.inr rfl
           | true => exact absurd ⟨he, hf⟩ hece_on
-      obtain ⟨_, r, cg, bE, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch, -, -, -, -, xfin⟩ :=
+      obtain ⟨_, _, r, cg, bE, d, step, xcong, xcold, -, xuna, xmax, -, -, tail, branch, -, -, -, -, xfin⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc
           (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
           (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) env.sacked hlim env.cong.1

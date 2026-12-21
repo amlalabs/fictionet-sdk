@@ -271,20 +271,20 @@ theorem ack_cwndLe
           · cases ece : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
             · exact Or.inr rfl
             · exact (echo ⟨enabled, ece⟩).elim
-        obtain ⟨bytes, r, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -, cubic, -⟩ :=
+        obtain ⟨bytes, pass, r, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -, cubic, -⟩ :=
           TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
             unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
             noEcho henv.cold
-        have hcwHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max r
-        have hmsHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss c.congestion ack c.send.max r
-        have hrecHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery c.congestion ack c.send.max r
-        have hssHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le c.congestion ack c.send.max r
+        have hcwHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_cwnd c.congestion ack c.send.max pass r
+        have hmsHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_mss c.congestion ack c.send.max pass r
+        have hrecHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_recovery c.congestion ack c.send.max pass r
+        have hssHy := TcpLayerTopDataGeneralGoAdvCong.hyAcked_ssthresh_le c.congestion ack c.send.max pass r
         have cgLe : cg.cwnd.val ≤ 1073725440 ∧ cg.ssthresh.val ≤ c.congestion.ssthresh.val ∧
             cg.mss = c.congestion.mss := by
           rcases step with h | ⟨alg, sh⟩
           · obtain ⟨c1, h1, m1, -, -, s1, -, -⟩ :=
               TcpLayerTopCloseArriveCcSpec.open_ack_total_spec
-                (TcpEffect.hyAcked c.congestion ack c.send.max r) bytes c.send.una c.send.max
+                (TcpEffect.hyAcked c.congestion ack c.send.max pass r) bytes c.send.una c.send.max
             rw [h] at h1
             obtain rfl := TcpLayerArrive.ok_inj h1
             exact ⟨open_ack_le_largest h (by rw [hcwHy]; exact old.1), by rw [s1]; exact hssHy, m1.trans hmsHy⟩

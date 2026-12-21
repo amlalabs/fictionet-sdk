@@ -86,30 +86,23 @@ section frames
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 variable (full : Bool)
 
-theorem sample_frame (x d : conn.Conn B E) (echo : U32)
-    (h : arrive.Conn.sample iR iM eR eM x echo = ok d) :
+theorem sample_frame (x d : conn.Conn B E) (echo : U32) (rtt : U64)
+    (h : arrive.Conn.sample iR iM eR eM x echo = ok (rtt, d)) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ h
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ _ h
   exact ⟨rfl, rfl, rfl⟩
 
-theorem sample_karn_frame (x d : conn.Conn B E)
-    (h : arrive.Conn.sample_karn iR iM eR eM x = ok d) :
+theorem sample_karn_frame (x d : conn.Conn B E) (rtt : U64)
+    (h : arrive.Conn.sample_karn iR iM eR eM x = ok (rtt, d)) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ h
+  obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ _ h
   exact ⟨rfl, rfl, rfl⟩
 
 theorem sample_from_ack_storage_frame (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :
     AckStorageFrame full x d := by
-  cases (TcpEffect.sample_from_ack_effect iR iM eR eM x d stamps ack).mp h with
-  | echoed _ _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_changes iR iM eR eM _ _ _ sample
-    rfl
-  | unechoed => rfl
-  | timed _ _ sample =>
-    obtain ⟨_, _, _, rfl⟩ := TcpEffect.sample_karn_changes iR iM eR eM _ _ sample
-    rfl
-  | untimed => rfl
+  obtain ⟨_, _, _, e⟩ := TcpEffect.sample_from_ack_changes iR iM eR eM x d stamps ack h
+  rw [e]
 
 theorem sample_from_ack_frame (x d : conn.Conn B E) (stamps : Option (U32 × U32)) (ack : U64)
     (h : arrive.Conn.sample_from_ack iR iM eR eM x stamps ack = ok d) :

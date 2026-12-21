@@ -89,8 +89,22 @@ theorem sample_from_ack_bounded {B E : Type}
     (hbnd : (RttProofs.tcp x.incarnation.rtt).Bounded)
     (h : arrive.Conn.sample_from_ack bR bM eR eM x stamps ack = ok r) :
     (RttProofs.tcp r.incarnation.rtt).Bounded := by
-  obtain ⟨rtt', m, kact, _, h2, hb, -⟩ :=
-    TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec bR bM eR eM x stamps ack hvalid hbnd
+  have hiss : x.incarnation.send.iss.val + 1 ≤ U64.max := by
+    have first : ∃ i, x.incarnation.send.iss + 1#u64 = ok i := by
+      cases (TcpEffect.sample_from_ack_effect bR bM eR eM x r stamps ack).mp h with
+      | timed first _ _ _ => exact ⟨_, first⟩
+      | echoed first _ _ _ _ => exact ⟨_, first⟩
+      | unechoed first _ _ _ => exact ⟨_, first⟩
+      | untimed first _ _ => exact ⟨_, first⟩
+    obtain ⟨i, hi⟩ := first
+    have e := UScalar.add_equiv x.incarnation.send.iss 1#u64
+    rw [hi] at e
+    simp only [Result.match.ok] at e
+    have h1 : (1#u64 : U64).val = 1 := rfl
+    have hmax : i.val ≤ U64.max := by scalar_tac
+    omega
+  obtain ⟨rtt', m, kact, _, _, h2, -, hb, -⟩ :=
+    TcpLayerTopCloseArriveAckSpec.sample_from_ack_total_spec bR bM eR eM x stamps ack hvalid hbnd hiss
   rw [h2] at h
   obtain rfl := ok_inj h
   exact hb

@@ -271,7 +271,7 @@ def SynAckedShape {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (x : conn.Conn B E) (seg : arrive.Seg) (r : conn.Conn B E) : Prop :=
-  ∃ (dataRtt rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (kact : Bool) (rs : Option U64)
+  ∃ (dataRtt rtt' : fictionet_core.rtt.Tcp) (minRtt : Option U64) (kact : Bool) (pass : Bool) (rs : Option U64)
     (m : U8) (w : U64),
     fictionet_core.rtt.Tcp.begin_data x.incarnation.rtt = ok dataRtt ∧
     (kact = true →
@@ -284,14 +284,14 @@ def SynAckedShape {B E : Type}
         min_rtt_sample := minRtt,
         karn := { x.incarnation.karn with active := kact },
         congestion := TcpEffect.hyAcked x.incarnation.congestion x.incarnation.send.una
-          x.incarnation.send.max rs } } ∧
+          x.incarnation.send.max pass rs } } ∧
     conn.Conn.refresh_cold_mask bR bM eR eM
         { x with incarnation := { x.incarnation with
           rtt := rtt',
           min_rtt_sample := minRtt,
           karn := { x.incarnation.karn with active := kact },
           congestion := TcpEffect.hyAcked x.incarnation.congestion x.incarnation.send.una
-            x.incarnation.send.max rs,
+            x.incarnation.send.max pass rs,
           cold_mask := x.incarnation.cold_mask ||| conn.COLD_IW,
           retrans := { x.incarnation.retrans with
             probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false } } } =
@@ -300,7 +300,7 @@ def SynAckedShape {B E : Type}
           min_rtt_sample := minRtt,
           karn := { x.incarnation.karn with active := kact },
           congestion := TcpEffect.hyAcked x.incarnation.congestion x.incarnation.send.una
-            x.incarnation.send.max rs,
+            x.incarnation.send.max pass rs,
           cold_mask := m,
           retrans := { x.incarnation.retrans with
             probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false } } } ∧
@@ -314,7 +314,7 @@ def SynAckedShape {B E : Type}
       min_rtt_sample := minRtt,
       karn := { x.incarnation.karn with active := kact },
       congestion := TcpEffect.hyAcked x.incarnation.congestion x.incarnation.send.una
-        x.incarnation.send.max rs,
+        x.incarnation.send.max pass rs,
       cold_mask := m,
       retrans := { x.incarnation.retrans with
         probe_since := seq.FAR, retransmissions := 0#u8, r1_advised := false },
@@ -333,7 +333,7 @@ theorem syn_acked_shape {B E : Type}
   obtain ⟨t, ht, h⟩ := bind_ok_inv h
   obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
   have hs1' := hs1
-  have ⟨rtt', minRtt, kact, rs, hs1run, hkact⟩ :=
+  have ⟨rtt', minRtt, kact, pass, rs, hs1run, hkact⟩ :=
     TcpLayerArriveSample.sample_from_ack_row bR bM eR eM _ s1 seg.stamps x.incarnation.send.una hs1
   have hkk : kact = true →
       x.incarnation.karn.active = true ∧ x.incarnation.send.una.val < x.incarnation.karn.seq.val :=
@@ -350,7 +350,7 @@ theorem syn_acked_shape {B E : Type}
   obtain ⟨w, hw, hwv⟩ := TcpLayerTopHandshakeSynSentSpecs.set_retransmit_spec bR bM eR eM _ seq.FAR
   rw [hw] at hs3
   obtain rfl := ok_inj hs3
-  refine ⟨t, rtt', minRtt, kact, rs, m, w, ht, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
+  refine ⟨t, rtt', minRtt, kact, pass, rs, m, w, ht, hkk, hs1', hm, hmd.trans (or_iw_deferred _), hmiw.trans (or_iw_iw _),
     hwv, ?_⟩
   simp only [TcpLayerIdleOn.idle_on_eq, TcpLayerIdleOn.idleOn] at h
   cases hi : x.incarnation.idle <;> rw [hi] at h <;>
@@ -538,25 +538,28 @@ private theorem opened_hystart {mss iss : U64} {rep : congestion.Repair} {cg : c
   obtain ⟨_, -, rfl⟩ := TcpEffect.Congestion.opened_state h
   rfl
 
-private theorem hyAcked_of_initial_hystart {c : congestion.Congestion} (ack next : U64) (r : Option U64)
+private theorem hyAcked_of_initial_hystart {c : congestion.Congestion} (ack next : U64) (pass : Bool) (r : Option U64)
     (hinit : c.hystart = congestion.HyStart.INITIAL) :
-    TcpEffect.hyAcked c ack next r = { c with hystart := (TcpEffect.hyAcked c ack next r).hystart } := by
-  have fr := (TcpEffect.hyAcked_frame c ack next r).1
-  have hr : (TcpEffect.Congestion.hyRound c ack next).ssthresh = c.ssthresh := by
-    unfold TcpEffect.Congestion.hyRound
-    split
-    · rfl
-    · have hno : (c.hystart.css_baseline_min_rtt != congestion.NO_RTT) = false := by
-        rw [hinit, congestion.HyStart.INITIAL_eq]; simp
-      simp only [hno, Bool.false_eq_true, ↓reduceIte]
-  have hs : (TcpEffect.hyAcked c ack next r).ssthresh = c.ssthresh := by
-    cases r with
-    | none => exact hr
-    | some e =>
-      show (TcpEffect.Congestion.hySampled (TcpEffect.Congestion.hyRound c ack next) e).ssthresh = c.ssthresh
-      rw [TcpEffect.Congestion.hySampled_frame]; exact hr
-  rw [hs] at fr
-  exact fr
+    TcpEffect.hyAcked c ack next pass r = { c with hystart := (TcpEffect.hyAcked c ack next pass r).hystart } := by
+  cases pass with
+  | false => rfl
+  | true =>
+    have fr := (TcpEffect.hyAcked_frame c ack next true r).1
+    have hr : (TcpEffect.Congestion.hyRound c ack next).ssthresh = c.ssthresh := by
+      unfold TcpEffect.Congestion.hyRound
+      split
+      · rfl
+      · have hno : (c.hystart.css_baseline_min_rtt != congestion.NO_RTT) = false := by
+          rw [hinit, congestion.HyStart.INITIAL_eq]; simp
+        simp only [hno, Bool.false_eq_true, ↓reduceIte]
+    have hs : (TcpEffect.hyAcked c ack next true r).ssthresh = c.ssthresh := by
+      cases r with
+      | none => exact hr
+      | some e =>
+        show (TcpEffect.Congestion.hySampled (TcpEffect.Congestion.hyRound c ack next) e).ssthresh = c.ssthresh
+        rw [TcpEffect.Congestion.hySampled_frame]; exact hr
+    rw [hs] at fr
+    exact fr
 
 theorem agreeTs_stamps {B E : Type} (offer : Bool) (x : conn.Conn B E)
     (stamps : Option (U32 × U32)) :
@@ -733,7 +736,7 @@ theorem synAck_offered_rowFacts {B E : Type}
   subst hnext
   have hXmax : heardRow.incarnation.send.max.val ≤ ack1.val := by
     rw [k0.send]; exact hmaxack
-  obtain ⟨dataRtt, rtt', minRtt, kact, rs, m, w, hbd, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
+  obtain ⟨dataRtt, rtt', minRtt, kact, pass, rs, m, w, hbd, hkk, hsamp, hrefresh, hmd, hmiw, hw, hfinal⟩ :=
     syn_acked_shape bR bM eR eM _ seg _ hXmax hacked
   obtain ⟨edge, rfl⟩ := offer_window_shape bR bM eR eM _ _ hoffered
   have hsound := (TcpLayerTopTimersTickCalmMask.refresh_cold_mask_sound bR bM eR eM _ _ hrefresh).2
@@ -785,7 +788,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         recv_cold_rest := by
           dsimp only; rw [agreeTs_recent_at]
           cases (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;> rfl
-        congestion := hyAcked_of_initial_hystart _ _ rs (by
+        congestion := hyAcked_of_initial_hystart _ _ pass rs (by
           have hinit := opened_hystart hcg
           cases c.incarnation.congestion.recovery <;> exact hinit)
         karn := by dsimp only; exact agreeTs_karn _ _ _ _
@@ -868,7 +871,7 @@ theorem synAck_offered_rowFacts {B E : Type}
         recv_cold_rest := by
           dsimp only; rw [agreeTs_recent_at]
           cases (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;> rfl
-        congestion := hyAcked_of_initial_hystart _ _ rs (by
+        congestion := hyAcked_of_initial_hystart _ _ pass rs (by
           have hinit := opened_hystart hcg
           cases c.incarnation.congestion.recovery <;> exact hinit)
         karn := by dsimp only; exact agreeTs_karn _ _ _ _

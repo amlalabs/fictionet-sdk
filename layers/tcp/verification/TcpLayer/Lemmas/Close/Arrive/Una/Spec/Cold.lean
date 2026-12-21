@@ -121,6 +121,7 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (una.val + 1) c.incarnation.send.max.val)
     (huna_le_ack : una.val ≤ ack.val) (hack_le_max : ack.val ≤ c.incarnation.send.max.val)
     (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
+    (hiss : c.incarnation.send.iss.val + 1 ≤ U64.max)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic)
     (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
@@ -206,13 +207,13 @@ theorem advance_una_cold_total_keep (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     reopen := reopened,
     incarnation.send_cold := { cold with urgent_active := uact },
     sacked := sk }
-  obtain ⟨rtt', minRtt, ka1, r, hsamp, hbound', on, off, observed⟩ :=
-    sample_from_ack_observation_spec iR iM eR eM c0 stamps ack hvalid hbound
+  obtain ⟨rtt', minRtt, ka1, pass, r, hsamp, -, hbound', on, off, observed⟩ :=
+    sample_from_ack_observation_spec iR iM eR eM c0 stamps ack hvalid hbound hiss
   obtain ⟨cgS, hcgS⟩ : ∃ cgS : congestion.Congestion,
-      TcpEffect.hyAcked c0.incarnation.congestion ack c0.incarnation.send.max r = cgS := ⟨_, rfl⟩
+      TcpEffect.hyAcked c0.incarnation.congestion ack c0.incarnation.send.max pass r = cgS := ⟨_, rfl⟩
   rw [hcgS] at hsamp
   have hS : TcpLayerCongestionHyStartOnly.HyStartOnly c.incarnation.congestion cgS := by
-    rw [← hcgS]; exact TcpLayerCongestionHyStartOnly.hyAcked _ _ _ r
+    rw [← hcgS]; exact TcpLayerCongestionHyStartOnly.hyAcked _ _ _ _ r
   have hrecovS : cgS.recovery = c.incarnation.congestion.recovery := by rw [hS]
   have hrepS : cgS.repair = c.congestion.repair := by rw [hS]
   have hrecoverS : cgS.recover = c.congestion.recover := by rw [hS]
@@ -459,6 +460,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
     (hsacked : TcpLayerSackInv.RunsInv lwE c.sacked (una.val + 1) c.incarnation.send.max.val)
     (huna_le_ack : una.val ≤ ack.val) (hack_le_max : ack.val ≤ c.incarnation.send.max.val)
     (hmax_lim : c.incarnation.send.max.val ≤ seq.LIMIT.val)
+    (hiss : c.incarnation.send.iss.val + 1 ≤ U64.max)
     (hwf : CongestionWf c.incarnation.congestion c.incarnation.cc.cubic)
     (hvalid : (RttProofs.config c.incarnation.rtt_config).Valid)
     (hbound : (RttProofs.tcp c.incarnation.rtt).Bounded) :
@@ -499,7 +501,7 @@ theorem advance_una_cold_total_spec (lwE : PoolProofs.Lawful eR eM) (c : conn.Co
   obtain ⟨cm, rs, cg, rtt', minRtt, ka, reop, sc, sk, cb, run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
       h12, h13, h14, h15, h16, kept, observed, -, -, -, pruned⟩ :=
     advance_una_cold_total_keep iR iM eR eM lwE c una ack acked stamps ece_block huna_eq hsacked
-      huna_le_ack hack_le_max hmax_lim hwf hvalid hbound
+      huna_le_ack hack_le_max hmax_lim hiss hwf hvalid hbound
   exact ⟨cm, rs, cg, rtt', minRtt, ka, reop, sc, sk, cb, run, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
     h12, h13, h14, h15, h16, kept.mp, observed, pruned⟩
 

@@ -464,6 +464,14 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
     synRow seg
     (by show (RttProofs.config synRow.incarnation.rtt_config).Valid; rw [cfgEq]; exact hvalid)
     (by show (RttProofs.tcp synRow.incarnation.rtt).Bounded; rw [rttEq]; exact hbnd)
+    (by
+      have hgood : ¬ ack.val ≤ c.incarnation.send.iss.val := by
+        simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at good
+        exact good.1
+      have hbound : ack.val ≤ U64.max := by scalar_tac
+      show synRow.incarnation.send.iss.val + 1 ≤ U64.max
+      show agreedRow.incarnation.send.iss.val + 1 ≤ U64.max
+      rw [sendEq]; omega)
   have k3 := syn_acked_kept bR bM eR eM _ _ seg hacked
   have recvA : acked.incarnation.recv = { c.incarnation.recv with
       next := nxt, edge := nxt, irs := irs, urgent := nxt } := by

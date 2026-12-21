@@ -119,7 +119,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
       · cases ece : (TcpProtoSpec.Flags.ofNat seg.flags.val).ece
         · exact Or.inr rfl
         · exact (echo ⟨enabled, ece⟩).elim
-    obtain ⟨bytes, r, cg, before, after, step, beforeCong, _, _, _, _, _, _, tail, _, tailCc,
+    obtain ⟨bytes, pass, r, cg, before, after, step, beforeCong, _, _, _, _, _, _, tail, _, tailCc,
       call, reno, noEntry, -⟩ :=
       adv_ack_congestion_cases_cc lwE hsacked hlim hwfc.1 notSynReceived notTimeWait recvLimit shift
         go lifted advances within nonFast noEcho cold
@@ -145,12 +145,12 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
     obtain ⟨count, ack', rtt', now', app', run⟩ := call algorithm
     rw [← finalCongestion, ← tailCc] at run
     by_cases hss : c.congestion.cwnd.val ≤ c.congestion.ssthresh.val
-    · have hnfHy : (TcpEffect.hyAcked c.congestion ack c.send.max r).recovery ≠ .Fast := by
+    · have hnfHy : (TcpEffect.hyAcked c.congestion ack c.send.max pass r).recovery ≠ .Fast := by
         rw [hyAcked_recovery]; exact nonFast
-      have hssHy : (TcpEffect.hyAcked c.congestion ack c.send.max r).cwnd.val ≤
-          (TcpEffect.hyAcked c.congestion ack c.send.max r).ssthresh.val := by
+      have hssHy : (TcpEffect.hyAcked c.congestion ack c.send.max pass r).cwnd.val ≤
+          (TcpEffect.hyAcked c.congestion ack c.send.max pass r).ssthresh.val := by
         rw [hyAcked_cwnd]
-        rcases (TcpEffect.hyAcked_frame c.congestion ack c.send.max r).2 with same | ⟨lowered, _⟩
+        rcases (TcpEffect.hyAcked_frame c.congestion ack c.send.max pass r).2 with same | ⟨lowered, _⟩
         · rw [same]; exact hss
         · rw [lowered]
       obtain ⟨h0, happ, hslow, -, -, -⟩ :=
@@ -165,7 +165,7 @@ theorem adv_active_epoch (lwE : PoolProofs.Lawful eR eM)
           rw [(happ hpos rfl).2] at active; cases active
         | false =>
           rw [(hslow hpos hssHy).2] at active; cases active
-    · have hoff := hyAcked_of_le c.congestion ack c.send.max r (by omega)
+    · have hoff := hyAcked_of_le c.congestion ack c.send.max pass r (by omega)
       rw [hoff] at run
       exact ⟨quiet, Or.inr ⟨bytes, algorithm, count, ack', rtt', now', app', run⟩⟩
 

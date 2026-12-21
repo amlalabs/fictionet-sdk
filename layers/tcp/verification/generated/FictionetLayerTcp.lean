@@ -117,11 +117,12 @@ public import FictionetLayerTcp.Groups.conn_Conn_window_offered_near_limit
 public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.congestion_hystart_on
-public import FictionetLayerTcp.Groups.congestion_CSS_ROUNDS
 public import FictionetLayerTcp.Groups.congestion_N_RTT_SAMPLE
 public import FictionetLayerTcp.Groups.congestion_MIN_RTT_DIVISOR
 public import FictionetLayerTcp.Groups.congestion_MAX_RTT_THRESH
 public import FictionetLayerTcp.Groups.congestion_MIN_RTT_THRESH
+public import FictionetLayerTcp.Groups.congestion_CSS_ROUNDS
+public import FictionetLayerTcp.Groups.arrive_Conn_observe_rtt
 public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
 public import FictionetLayerTcp.Groups.seq_lt32
 public import FictionetLayerTcp.Groups.user_Conn_syn_ack_unsent

@@ -134,22 +134,30 @@ theorem sent_karn_wit :
 
 
 theorem sample_karn_wit :
-    arrive.Conn.sample_karn asRef asMut asRefRuns asMutRuns karnRow = ok karnRow :=
-  (TcpEffect.sample_karn_effect asRef asMut asRefRuns asMutRuns karnRow karnRow).mpr
-    (.early (show (50#u64 : U64) < 100#u64 from by decide))
+    arrive.Conn.sample_karn asRef asMut asRefRuns asMutRuns karnRow = ok (congestion.NO_RTT, karnRow) := by
+  have early := TcpEffect.SampleKarnRun.early (iR := asRef) (iM := asMut) (eR := asRefRuns) (eM := asMutRuns)
+    (x := karnRow) (show (50#u64 : U64) < 100#u64 from by decide)
+  have kept : TcpEffect.unkarned karnRow = karnRow := rfl
+  rw [kept] at early
+  exact (TcpEffect.sample_karn_effect asRef asMut asRefRuns asMutRuns karnRow karnRow _).mpr early
 
 
 /-- The example rows do not run HyStart++ (ssthresh is not the largest window). -/
-theorem karnRow_rounded (ack : U64) : TcpEffect.rounded karnRow ack = karnRow := by
+theorem karnRow_rounded (ack : U64) (pass : Bool) : TcpEffect.rounded karnRow ack pass = karnRow := by
   have off : TcpEffect.Congestion.hyStartOn karnRow.incarnation.congestion = false := by decide
   unfold TcpEffect.rounded
-  rw [TcpEffect.Congestion.hyRound_of_off _ _ _ off]
+  cases pass
+  · rfl
+  · simp only [↓reduceIte]
+    rw [TcpEffect.Congestion.hyRound_of_off _ _ _ off]
 
 
 theorem sample_from_ack_wit :
     arrive.Conn.sample_from_ack asRef asMut asRefRuns asMutRuns karnRow none 5#u64 = ok karnRow := by
+  obtain ⟨i, first, -⟩ := TcpLayerAcceptable.ok_of_spec
+    (UScalar.add_spec (x := karnRow.incarnation.send.iss) (y := 1#u64) (by simp [karnRow, row]; scalar_tac))
   have run := TcpEffect.SampleFromAckRun.untimed (iR := asRef) (iM := asMut) (eR := asRefRuns) (eM := asMutRuns)
-    (x := karnRow) (stamps := none) (ack := 5#u64) (Or.inl rfl) rfl
+    (x := karnRow) (stamps := none) (ack := 5#u64) first (Or.inl rfl) rfl
   rw [karnRow_rounded] at run
   exact (TcpEffect.sample_from_ack_effect asRef asMut asRefRuns asMutRuns karnRow karnRow none 5#u64).mpr run
 

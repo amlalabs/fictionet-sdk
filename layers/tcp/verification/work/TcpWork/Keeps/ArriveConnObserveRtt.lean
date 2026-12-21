@@ -1,5 +1,5 @@
 import TcpWork.Explore.Tactic
-import FictionetLayerTcpCounted.congestion_MIN_RTT_THRESH
+import FictionetLayerTcpCounted.arrive_Conn_observe_rtt
 
 /-! # What `arrive.Conn.observe_rtt` keeps of the row's tables -/
 
@@ -15,9 +15,9 @@ theorem arrive.Conn.observe_rtt.keeps {B : Type _} {E : Type _} (coreconvertAsRe
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
   (observation : fictionet_core.rtt.TcpSample)
-    (out : conn.Conn B E) (c : Nat)
+    (out : Std.U64 × conn.Conn B E) (c : Nat)
     (h : (arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self observation).run = ok (out, c)) :
-    Grows self out 0 0 0 := by
+    Grows self out.2 0 0 0 := by
   have hbase : Base self := trivial
   unfold arrive.Conn.observe_rtt at h
   explore_keep h

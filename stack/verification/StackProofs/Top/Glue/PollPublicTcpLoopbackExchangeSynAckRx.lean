@@ -307,7 +307,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     exact RttSpec.FiniteTcp.beginData_bounded _ hC.rttBounded
   let postBegin : LoopbackTcpRow :=
     { synAckedIn with incarnation := { synAckedIn.incarnation with rtt := rtt1 } }
-  let roundedRow : LoopbackTcpRow := TcpEffect.rounded postBegin cliNext64
+  let roundedRow : LoopbackTcpRow := TcpEffect.rounded postBegin cliNext64 false
   let unkarnRow : LoopbackTcpRow := TcpEffect.unkarned roundedRow
   have hObsCfgValid : (RttProofs.config unkarnRow.incarnation.rtt_config).Valid := by
     change (RttProofs.config clientRow.incarnation.rtt_config).Valid
@@ -329,16 +329,22 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
   let sampledRow : LoopbackTcpRow := TcpEffect.observed unkarnRow 0#u64 rtt2
   have hSampleOk : arrive.Conn.sample_from_ack bRef bMut eRef eMut postBegin
       seg.stamps synAckedIn.incarnation.send.una = ok sampledRow := by
-    refine (TcpEffect.sample_from_ack_effect bRef bMut eRef eMut _ _ _ _).mpr ?_
-    refine .timed hC.karnActive (by change clientRow.incarnation.karn.seq ≤ cliNext64; rw [hC.karnSeq]) ?_
-    refine (TcpEffect.sample_karn_effect bRef bMut eRef eMut _ _).mpr ?_
-    refine .observed (by change ¬ (clientRow.now < clientRow.incarnation.karn.sent_at); rw [hC.now, hC.karnSentAt]; decide) ?_
-    refine (TcpEffect.observe_rtt_effect bRef bMut eRef eMut _ _ _).mpr ?_
-    refine .run (by
-        unfold TcpEffect.karnSample
-        change (clientRow.now - clientRow.incarnation.karn.sent_at : Result U64) = ok 0#u64
-        rw [hC.now, hC.karnSentAt]; exact hSub0)
-      hObsRtt
+    have hIssNext : postBegin.incarnation.send.iss + 1#u64 = ok cliNext64 := by
+      change clientRow.incarnation.send.iss + 1#u64 = ok cliNext64; rw [hC.sendIss]
+      obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec (U64.add_spec (x := cliIss64) (y := 1#u64) (by scalar_tac))
+      rwa [show v = cliNext64 from UScalar.eq_of_val_eq (by simpa [hCliNextVal] using hvv)] at hv
+    have hPassFalse : decide (synAckedIn.incarnation.send.una > cliNext64) = false := by
+      change decide (cliNext64 > cliNext64) = false; simp
+    have hKarn : arrive.Conn.sample_karn bRef bMut eRef eMut (TcpEffect.rounded postBegin
+        synAckedIn.incarnation.send.una (decide (synAckedIn.incarnation.send.una > cliNext64))) = ok (0#u64, sampledRow) := by
+      rw [hPassFalse]
+      refine (TcpEffect.sample_karn_effect bRef bMut eRef eMut roundedRow sampledRow 0#u64).mpr
+        (.observed (by change ¬ (clientRow.now < clientRow.incarnation.karn.sent_at); rw [hC.now, hC.karnSentAt]; decide)
+          ((TcpEffect.observe_rtt_effect bRef bMut eRef eMut unkarnRow sampledRow _ 0#u64).mpr
+            (.run (by unfold TcpEffect.karnSample; change (clientRow.now - clientRow.incarnation.karn.sent_at : Result U64) = ok 0#u64; rw [hC.now, hC.karnSentAt]; exact hSub0) hObsRtt)))
+    have hRun := (TcpEffect.sample_from_ack_effect bRef bMut eRef eMut postBegin _ seg.stamps
+      synAckedIn.incarnation.send.una).mpr (.timed hIssNext hC.karnActive (by change clientRow.incarnation.karn.seq ≤ cliNext64; rw [hC.karnSeq]) hKarn)
+    rw [hPassFalse] at hRun; exact hRun
   let preRefr5 : LoopbackTcpRow := TcpEffect.synAckedPreRefresh sampledRow
   obtain ⟨m5, hRefr5⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut preRefr5
   let afterRefr5 : LoopbackTcpRow :=
@@ -458,8 +464,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       sampledRow, TcpEffect.observed, unkarnRow, TcpEffect.unkarned, roundedRow,
       TcpEffect.rounded, postBegin, synAckedIn, TcpEffect.synSentSynAckedInput,
       self4, self2, preAgree, TcpEffect.agreePreRefresh]
-    rw [TcpEffect.Congestion.hySampled_frame, TcpEffect.Congestion.hyRound_mss,
-      TcpEffect.Congestion.hyRound_recover, TcpEffect.Congestion.hyRound_recovery]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     have agreement : TcpEffect.agreeCongestion agreeIn cgAgree 1460#u64 = cgAgree := by
       unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
       change (if match clientRow.incarnation.state, clientRow.incarnation.congestion.recovery with
@@ -474,20 +479,10 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     refine loopback_refresh_cold_mask_estab_cold_tx_zero preRefr5 afterRefr5 hRefr5 ?_
       hC.settings hC.ecn hC.agreedEcn (by change TcpEffect.agreeStamps false seg.stamps = .Off; rfl)
       rfl hWinVal8192 hC.sendCold hC.earlyLen
-    have hHyRec : ∀ (cg : congestion.Congestion) (a n e : U64),
-        (TcpEffect.Congestion.hySampled (TcpEffect.Congestion.hyRound cg a n) e).recovery = cg.recovery := by
-      intro cg a n e
-      rw [TcpEffect.Congestion.hySampled_frame]
-      unfold TcpEffect.Congestion.hyRound
-      split
-      · rfl
-      · split
-        · split <;> rfl
-        · rfl
     dsimp only [preRefr5, TcpEffect.synAckedPreRefresh, sampledRow, TcpEffect.observed,
       unkarnRow, TcpEffect.unkarned, roundedRow, TcpEffect.rounded, postBegin, synAckedIn,
       TcpEffect.synSentSynAckedInput, self4, self2, preAgree, TcpEffect.agreePreRefresh]
-    rw [hHyRec]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
     change (if match clientRow.incarnation.state, clientRow.incarnation.congestion.recovery with
         | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).recovery = .None
@@ -497,7 +492,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       sampledRow, TcpEffect.observed, unkarnRow, TcpEffect.unkarned, roundedRow,
       TcpEffect.rounded, postBegin, synAckedIn, TcpEffect.synSentSynAckedInput,
       self4, self2, preAgree, TcpEffect.agreePreRefresh]
-    rw [TcpEffect.Congestion.hySampled_frame, TcpEffect.Congestion.hyRound_cwnd]
+    simp only [Bool.false_eq_true, ↓reduceIte]
     unfold TcpEffect.agreeCongestion TcpEffect.agreeKeepSingleCwnd
     change (if match clientRow.incarnation.state, clientRow.incarnation.congestion.recovery with
       | .SynSent, .Timeout => true | _, _ => false then _ else cgAgree).cwnd = _
