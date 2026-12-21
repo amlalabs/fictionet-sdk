@@ -13,8 +13,6 @@ use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{Bound, State, Syns};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
-static V6_ROWS_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
 const V4: Network = Network::V4 {
     source: 0x0a00_0001,
     destination: 0x0a00_0002,
@@ -57,14 +55,14 @@ fn broken(host: &Host, mtu: u32) -> bool {
     })
 }
 
-/// The clause on every row.
-fn check(host: &Host, mtu: u32, what: &str) {
+/// The clause on every row; `v6_rows` counts the IPv6 rows seen.
+fn check(host: &Host, mtu: u32, what: &str, v6_rows: &mut usize) {
     for row in &host.rows {
         let inc = &row.incarnation;
         if !matches!(inc.state, State::Closed | State::Listen)
             && matches!(inc.ends.network, Network::V6 { .. })
         {
-            V6_ROWS_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            *v6_rows += 1;
         }
     }
     assert!(
@@ -102,7 +100,7 @@ fn drain(host: &mut Host, now: u64) -> Option<segment::Decoded> {
 }
 
 /// A listener takes a SYN, the ACK of its SYN,ACK, then a FIN.
-fn passive(network: Network, mtu: u32) {
+fn passive(network: Network, mtu: u32, v6_rows: &mut usize) {
     let what = format!("passive {network:?} {mtu}");
     let mut host: Host = made(2, 4096, 3);
     host.set_device_mtu(mtu);
@@ -116,9 +114,9 @@ fn passive(network: Network, mtu: u32) {
         0,
         mtu,
     );
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, v6_rows);
     let Some(d) = drain(&mut host, 0) else { return };
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, v6_rows);
     let ours = d.fields.sequence.wrapping_add(1);
     let _ = host.take(
         &peer,
@@ -126,21 +124,21 @@ fn passive(network: Network, mtu: u32) {
         Syns::Taken,
         1,
     );
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, v6_rows);
     let _ = host.take(
         &peer,
         &bytes(peer, seg(10000, 80, 101, ours, F_ACK | F_FIN)),
         Syns::Taken,
         2,
     );
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, v6_rows);
     while drain(&mut host, 3).is_some() {
-        check(&host, mtu, &what);
+        check(&host, mtu, &what, v6_rows);
     }
 }
 
 /// An active OPEN, then the peer's SYN,ACK or a crossing SYN.
-fn active(network: Network, mtu: u32, crossing: bool) {
+fn active(network: Network, mtu: u32, crossing: bool, v6_rows: &mut usize) {
     let what = format!("active {network:?} {mtu} {crossing}");
     let mut host: Host = made(2, 4096, 3);
     host.set_device_mtu(mtu);
@@ -155,14 +153,14 @@ fn active(network: Network, mtu: u32, crossing: bool) {
             remote_port: 80,
         },
     );
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, v6_rows);
     if !matches!(opened, TcpHostAnswer::Named(_)) {
         return;
     }
     let Some(syn) = drain(&mut host, 0) else {
         return;
     };
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, v6_rows);
     let peer = back(network);
     let (ack, flags) = if crossing {
         (0, F_SYN)
@@ -175,14 +173,15 @@ fn active(network: Network, mtu: u32, crossing: bool) {
         Syns::Taken,
         1,
     );
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, v6_rows);
     while drain(&mut host, 2).is_some() {
-        check(&host, mtu, &what);
+        check(&host, mtu, &what, v6_rows);
     }
 }
 
 #[test]
 fn ipv6_rows_only_on_a_device_that_carries_ipv6() {
+    let mut v6_rows = 0;
     let mut mtus: Vec<u32> = (68..=100).collect();
     mtus.extend([0, 576, 1279, 1280, 1500, 9000, 65535]);
     for network in [V4, V6] {
@@ -191,12 +190,12 @@ fn ipv6_rows_only_on_a_device_that_carries_ipv6() {
             if matches!(network, Network::V6 { .. }) && !carries_v6(mtu) {
                 continue;
             }
-            passive(network, mtu);
-            active(network, mtu, false);
-            active(network, mtu, true);
+            passive(network, mtu, &mut v6_rows);
+            active(network, mtu, false, &mut v6_rows);
+            active(network, mtu, true, &mut v6_rows);
         }
     }
-    assert!(V6_ROWS_SEEN.load(std::sync::atomic::Ordering::Relaxed) > 0);
+    assert!(v6_rows > 0);
 }
 
 #[test]

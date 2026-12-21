@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use fictionet_difftest::suite::Turns;
 use fictionet_difftest::{ours, packetdrill, scenarios, smol, stack::Stack};
 
 fn main() -> ExitCode {
@@ -16,6 +17,7 @@ fn main() -> ExitCode {
     let mut any_order = false;
     let mut result = 0;
     let mut files = 0;
+    let turns = Turns::default();
     for path in args {
         let profile = match path.as_str() {
             "--audited-syn-close" => Some("syn-close"),
@@ -53,7 +55,7 @@ fn main() -> ExitCode {
             println!("SUPPORTED-SYNTAX {path}");
             continue;
         }
-        let Some(mut subject) = subject(&engine) else {
+        let Some(mut subject) = subject(&engine, &turns) else {
             eprintln!("unsupported engine {engine}");
             return ExitCode::from(2);
         };
@@ -115,13 +117,18 @@ fn load(
     }
 }
 
-fn subject(engine: &str) -> Option<Box<dyn Stack>> {
+fn subject(engine: &str, turns: &Turns) -> Option<Box<dyn Stack>> {
+    // Only lwIP takes a turn.
+    #[cfg(not(feature = "lwip"))]
+    let _: &Turns = turns;
     let config = scenarios::subject_host(1);
     match engine {
         "fictionet" => Some(Box::new(ours::Host::new(&config, 0))),
         "smoltcp" => Some(Box::new(smol::Host::new(&config, 0))),
         #[cfg(feature = "lwip")]
-        "lwip" => Some(Box::new(fictionet_difftest::lwip::Host::new(&config, 0))),
+        "lwip" => Some(Box::new(fictionet_difftest::lwip::Host::new(
+            &config, 0, turns,
+        ))),
         _ => None,
     }
 }

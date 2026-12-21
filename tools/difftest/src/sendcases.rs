@@ -22,7 +22,7 @@ use crate::monitor::{Event, Monitor, Violation};
 use crate::probe::{HARNESS_IP, arp_reply, arp_request_for_harness, tcp_to};
 use crate::scenarios::{SUBJECT_MAC, peer_host};
 use crate::stack::{Received, Stack, TcpOptions, TcpState};
-use crate::suite::{Cell, Kind, Options, Pairing};
+use crate::suite::{Cell, Kind, Options, Pairing, Turns};
 use crate::vm::Vm;
 use crate::wire::{self, Segment, Tcp, flag};
 
@@ -251,9 +251,17 @@ pub struct SimWire {
 
 impl SimWire {
     /// A host of `kind` on seed `seed`, its application connecting from
-    /// `port` to the harness's `harness` port.
+    /// `port` to the harness's `harness` port; a C stack's host waits for
+    /// its turn in `turns`.
     #[must_use]
-    pub fn new(kind: Kind, seed: u64, port: u16, harness: u16, open: &Open, app: &Send) -> Self {
+    pub fn new(
+        kind: Kind,
+        seed: u64,
+        (port, harness): (u16, u16),
+        open: &Open,
+        app: &Send,
+        turns: &Turns,
+    ) -> Self {
         let options = TcpOptions {
             tx_bytes: app.tx_bytes,
             nagle: app.nagle,
@@ -262,7 +270,7 @@ impl SimWire {
         };
         let mut config = peer_host(seed);
         config.tcp_bytes = (options.rx_bytes, options.tx_bytes);
-        let mut stack = kind.make(&config);
+        let mut stack = kind.make(&config, turns);
         let mut out = Vec::new();
         stack.poll(0, &mut out);
         stack.receive(arp_reply());
@@ -3279,11 +3287,12 @@ fn wrap_seed(
     case: &Case,
     from: u64,
     tries: u64,
+    turns: &Turns,
 ) -> Option<u64> {
     let near = case.send.total;
     (from..from + tries).find(|seed| {
         let segments = {
-            let mut w = SimWire::new(kind, *seed, port, harness, &case.open, &case.send);
+            let mut w = SimWire::new(kind, *seed, (port, harness), &case.open, &case.send, turns);
             w.run(100, harness)
         };
         segments.iter().find(|t| t.has(flag::SYN)).is_some_and(|t| {
@@ -3488,12 +3497,12 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
                 } else {
                     0
                 };
-                match wrap_seed(kind, ports, &case, seed, tries) {
+                match wrap_seed(kind, ports, &case, seed, tries, &options.turns) {
                     Some(s) => seed = s,
                     None => continue,
                 }
             }
-            let mut w = SimWire::new(kind, seed, ports.0, ports.1, &case.open, &case.send);
+            let mut w = SimWire::new(kind, seed, ports, &case.open, &case.send, &options.turns);
             let (problems, notes, ..) = run_case(&mut w, &case, ports, draw);
             let events = w.take_events();
             let mut c = cell(

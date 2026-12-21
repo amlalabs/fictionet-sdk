@@ -17,7 +17,7 @@ import (
 
 // epoch is the wall time the clock starts at (the value is arbitrary;
 // a fixed one keeps runs alike).
-var epoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+func epoch() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 type simTimer struct {
 	clock *Clock
@@ -57,18 +57,23 @@ func (h *timerHeap) Pop() any {
 
 // Clock implements tcpip.Clock on time the harness moves.
 type Clock struct {
-	mu     sync.Mutex
-	now    int64
-	seq    uint64
-	timers timerHeap
+	// settler waits for the goroutines each timer sets off.
+	settler *Settler
+	mu      sync.Mutex
+	now     int64
+	seq     uint64
+	timers  timerHeap
 }
 
 var _ tcpip.Clock = (*Clock)(nil)
 
+// NewClock is a clock at its start that settles with `settler`.
+func NewClock(settler *Settler) *Clock { return &Clock{settler: settler} }
+
 func (c *Clock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return epoch.Add(time.Duration(c.now))
+	return epoch().Add(time.Duration(c.now))
 }
 
 func (c *Clock) NowMonotonic() tcpip.MonotonicTime {
@@ -156,9 +161,9 @@ func (c *Clock) Advance(to int64) {
 			break
 		}
 		go t.f()
-		Settle()
+		c.settler.Settle()
 	}
-	Settle()
+	c.settler.Settle()
 }
 
 // NowNanos is the clock's time, ns from the start.
@@ -168,15 +173,26 @@ func (c *Clock) NowNanos() int64 {
 	return c.now
 }
 
-var runnable = []metrics.Sample{{Name: "/sched/goroutines/runnable:goroutines"}}
+// Settler waits for the goroutines a call set off. Its program makes one
+// and passes it to whatever settles.
+type Settler struct {
+	// runnable is the runtime metric Settle reads, kept so that reading
+	// it allocates nothing.
+	runnable []metrics.Sample
+}
+
+// NewSettler is a settler for one program.
+func NewSettler() *Settler {
+	return &Settler{runnable: []metrics.Sample{{Name: "/sched/goroutines/runnable:goroutines"}}}
+}
 
 // Settle yields until no goroutine is ready to run: on one P (GOMAXPROCS
 // 1), the stack has then done everything the last call set off.
-func Settle() {
+func (s *Settler) Settle() {
 	for quiet := 0; quiet < 3; {
 		runtime.Gosched()
-		metrics.Read(runnable)
-		if runnable[0].Value.Uint64() == 0 {
+		metrics.Read(s.runnable)
+		if s.runnable[0].Value.Uint64() == 0 {
 			quiet++
 		} else {
 			quiet = 0

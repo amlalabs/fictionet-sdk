@@ -11,7 +11,7 @@
 use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
 
-use super::counting::{Host, Sizes, arenas, check, counted, host};
+use super::counting::{Host, Sizes, Tally, arenas, check, counted, host};
 use crate::common::{A, A_TO_B, B, B_TO_A, Opens, made, pull, row_send};
 use crate::{Bound, Ends, Syns, Tcp, layout};
 
@@ -89,8 +89,8 @@ fn open_active() -> TcpHostCall {
 /// A host of `sizes` whose owed ring is full (the scan for a reset owed to
 /// the ends walks every place) and whose every row the scan for a
 /// conflicting connection reads.
-fn scanning_host(sizes: Sizes) -> Host {
-    let mut h = host(sizes, 1);
+fn scanning_host(sizes: Sizes, tally: &Tally) -> Host {
+    let mut h = host(sizes, 1, tally);
     h.owed_len = n_o(sizes).1;
     h
 }
@@ -104,9 +104,9 @@ fn named(a: TcpHostAnswer) -> TcpName {
 }
 
 /// A counting host whose row 0 is ESTABLISHED with a heap host's row 0,
-/// and holds `ready` octets the peer sent.
-fn established(ready: usize) -> Host {
-    let mut a = host(Sizes::rows(1), 3);
+/// and holds `ready` octets the peer sent; its storage counts into `tally`.
+fn established(ready: usize, tally: &Tally) -> Host {
+    let mut a = host(Sizes::rows(1), 3, tally);
     let mut b = made(4096, 9);
     b.listen(0, 80, Bound::Any).expect("listen");
     a.connect(0, ends(), 1).expect("connect");
@@ -139,11 +139,12 @@ fn established(ready: usize) -> Host {
 
 #[test]
 fn new_checks_and_resets_every_row() {
+    let tally = Tally::default();
     let run = |sizes: Sizes| {
         let (n, _) = n_o(sizes);
-        let ar = arenas(sizes);
+        let ar = arenas(sizes, &tally);
         let config = sizes.config();
-        let (c, t) = counted(move || Tcp::new(&config, ar, [1; 32]));
+        let (c, t) = counted(&tally, move || Tcp::new(&config, ar, [1; 32]));
         assert!(t.is_some());
         (c, new_bound(n))
     };
@@ -152,11 +153,13 @@ fn new_checks_and_resets_every_row() {
 
 #[test]
 fn an_active_open_scans_the_rows_and_the_owed_ring() {
+    let tally = Tally::default();
     let run = |sizes: Sizes, mtu: u32| {
         let (n, o) = n_o(sizes);
-        let mut h = scanning_host(sizes);
-        let (c, a) =
-            counted(|| crate::common::on_device(&mut h, mtu, |h| h.host_call(1, open_active())));
+        let mut h = scanning_host(sizes, &tally);
+        let (c, a) = counted(&tally, || {
+            crate::common::on_device(&mut h, mtu, |h| h.host_call(1, open_active()))
+        });
         let _ = named(a);
         (c, host_call_bound(n, o))
     };
@@ -170,11 +173,12 @@ fn an_active_open_scans_the_rows_and_the_owed_ring() {
 
 #[test]
 fn seat_and_unseat_one_row() {
+    let tally = Tally::default();
     let run = |sizes: Sizes| {
-        let mut h = host(sizes, 1);
-        let (cu, row) = counted(|| h.unseat(1));
+        let mut h = host(sizes, 1, &tally);
+        let (cu, row) = counted(&tally, || h.unseat(1));
         let row = row.expect("a CLOSED row");
-        let (cs, r) = counted(|| h.seat(1, row));
+        let (cs, r) = counted(&tally, || h.seat(1, row));
         assert!(r.is_ok());
         ((cu, UNSEAT_BOUND), (cs, SEAT_BOUND))
     };
@@ -185,9 +189,12 @@ fn seat_and_unseat_one_row() {
 
 #[test]
 fn set_cookie_key_sets_the_codecs() {
+    let tally = Tally::default();
     let run = |sizes: Sizes| {
-        let mut h = host(sizes, 1);
-        let (c, ()) = counted(|| h.set_cookie_key(fictionet_core::CookieKey::new([11; 32])));
+        let mut h = host(sizes, 1, &tally);
+        let (c, ()) = counted(&tally, || {
+            h.set_cookie_key(fictionet_core::CookieKey::new([11; 32]))
+        });
         (c, SET_COOKIE_KEY_BOUND)
     };
     check("set_cookie_key", run(SMALL), run(LARGE));
@@ -195,22 +202,23 @@ fn set_cookie_key_sets_the_codecs() {
 
 #[test]
 fn the_stream_calls_read_one_row() {
+    let tally = Tally::default();
     type Counts = [(&'static str, usize, usize); 10];
     let run = |sizes: Sizes| -> Counts {
-        let mut h = host(sizes, 1);
+        let mut h = host(sizes, 1, &tally);
         let name = named(h.host_call(1, open_active()));
-        let (send_room, _) = counted(|| h.send_room(name).is_some());
-        let (readable, _) = counted(|| h.readable(name).0.len());
-        let (status, _) = counted(|| h.status(name));
-        let (ready, _) = counted(|| h.row_ready(0));
-        let (state, _) = counted(|| h.row_state(0));
-        let (may_send, _) = counted(|| h.row_may_send(0));
-        let (may_recv, _) = counted(|| h.row_may_recv(0));
-        let (can_send, _) = counted(|| h.row_can_send(0));
-        let (close, _) = counted(|| h.close_at(2, 0));
-        let mut g = host(sizes, 2);
+        let (send_room, _) = counted(&tally, || h.send_room(name).is_some());
+        let (readable, _) = counted(&tally, || h.readable(name).0.len());
+        let (status, _) = counted(&tally, || h.status(name));
+        let (ready, _) = counted(&tally, || h.row_ready(0));
+        let (state, _) = counted(&tally, || h.row_state(0));
+        let (may_send, _) = counted(&tally, || h.row_may_send(0));
+        let (may_recv, _) = counted(&tally, || h.row_may_recv(0));
+        let (can_send, _) = counted(&tally, || h.row_can_send(0));
+        let (close, _) = counted(&tally, || h.close_at(2, 0));
+        let mut g = host(sizes, 2, &tally);
         let _ = named(g.host_call(1, open_active()));
-        let (abort, _) = counted(|| g.abort_at(2, 0));
+        let (abort, _) = counted(&tally, || g.abort_at(2, 0));
         [
             ("send_room", send_room, SEND_ROOM_BOUND),
             ("readable", readable, READABLE_BOUND),
@@ -232,10 +240,11 @@ fn the_stream_calls_read_one_row() {
 
 #[test]
 fn write_send_at_writes_the_data() {
+    let tally = Tally::default();
     let run = |len: usize| {
-        let mut h = established(0);
+        let mut h = established(0, &tally);
         let data = vec![0x33; len];
-        let (c, r) = counted(|| h.write_send_at(0, &data));
+        let (c, r) = counted(&tally, || h.write_send_at(0, &data));
         assert_eq!(r, Ok(len));
         (c, write_send_at_bound(len))
     };
@@ -244,10 +253,11 @@ fn write_send_at_writes_the_data() {
 
 #[test]
 fn read_recv_at_copies_into_the_buffer() {
+    let tally = Tally::default();
     let run = |len: usize| {
-        let mut h = established(2000);
+        let mut h = established(2000, &tally);
         let mut out = vec![0; len];
-        let (c, r) = counted(|| h.read_recv_at(0, &mut out));
+        let (c, r) = counted(&tally, || h.read_recv_at(0, &mut out));
         assert_eq!(r.map(|(n, _)| n), Ok(len));
         (c, read_recv_at_bound(len))
     };

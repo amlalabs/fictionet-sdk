@@ -140,8 +140,7 @@ fn network(
         .iter()
         .map(|(ip, prefix)| IpCidr::new(to_net(*ip), *prefix).expect("the prefix"))
         .collect();
-    net.set_ip_addrs(&own)
-        .expect("the addresses");
+    net.set_ip_addrs(&own).expect("the addresses");
     if let Some(IpAddr::V4(router)) = config.router4 {
         net.set_routes(&[Route::new_ipv4_gateway(router)]).unwrap();
     }
@@ -281,8 +280,7 @@ impl Host {
             let Socket::Listening {
                 mut listener,
                 early,
-            } =
-                core::mem::replace(&mut self.handles[at], Socket::Gone)
+            } = core::mem::replace(&mut self.handles[at], Socket::Gone)
             else {
                 unreachable!()
             };
@@ -291,8 +289,7 @@ impl Host {
                 .accept(&mut listener)
                 .expect("the harness's listener is live")
                 .expect("the handshake is done");
-            net.close(listener)
-                .expect("the harness's listener is live");
+            net.close(listener).expect("the harness's listener is live");
             let mut tcp = net.tcp_mut(&stream);
             if !early.data.is_empty() {
                 // Refused when the peer reset the connection since.
@@ -366,7 +363,6 @@ impl Stack for Host {
     }
 
     fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
-        crate::stack::set_clock(now_us);
         let now = Instant::from_micros(now_us);
         self.now = now;
         self.polled = true;

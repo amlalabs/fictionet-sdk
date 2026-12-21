@@ -86,9 +86,17 @@ const (
 
 const nicID = 1
 
-// applyOnAccept: set the socket's options again on an accepted endpoint
-// (tests turn it off to tell the netstack's behavior from the program's).
-var applyOnAccept = true
+// peer is what the program keeps for its whole run and gives each host it
+// makes.
+type peer struct {
+	// settler waits for the stack's goroutines to finish what a call set
+	// off.
+	settler *simclock.Settler
+	// applyOnAccept: set the socket's options again on an accepted
+	// endpoint (tests turn it off to tell the netstack's behavior from the
+	// program's).
+	applyOnAccept bool
+}
 
 // tcpOptions is difftest's TcpOptions.
 type tcpOptions struct {
@@ -128,11 +136,14 @@ type udpSocket struct {
 
 type host struct {
 	clock *simclock.Clock
-	s     *stack.Stack
-	link  *channel.Endpoint
-	tcp   []*tcpSocket
-	udp   []*udpSocket
-	ports map[uint16]*listener
+	// settler and applyOnAccept are the peer's.
+	settler       *simclock.Settler
+	applyOnAccept bool
+	s             *stack.Stack
+	link          *channel.Endpoint
+	tcp           []*tcpSocket
+	udp           []*udpSocket
+	ports         map[uint16]*listener
 }
 
 // lockedSource is a rand.Source safe for the stack's goroutines.
@@ -170,7 +181,8 @@ func (s *seededReader) Read(p []byte) (int, error) {
 }
 
 // settle waits until the stack has finished what the last call set off.
-func settle() { simclock.Settle() }
+// settle waits until the stack has done everything the last call set off.
+func (h *host) settle() { h.settler.Settle() }
 
 func must(err tcpip.Error) {
 	if err != nil {
@@ -178,8 +190,8 @@ func must(err tcpip.Error) {
 	}
 }
 
-func newHost(mac []byte, seed uint64, mtu uint32, addrs []tcpip.ProtocolAddress, router4 *tcpip.Address) *host {
-	clock := &simclock.Clock{}
+func newHost(p *peer, mac []byte, seed uint64, mtu uint32, addrs []tcpip.ProtocolAddress, router4 *tcpip.Address) *host {
+	clock := simclock.NewClock(p.settler)
 	src := &lockedSource{src: rand.NewSource(int64(seed)).(rand.Source64)}
 	secure := &seededReader{r: rand.New(rand.NewSource(int64(seed ^ 0x5ec2e7)))}
 	s := stack.New(stack.Options{
@@ -211,7 +223,7 @@ func newHost(mac []byte, seed uint64, mtu uint32, addrs []tcpip.ProtocolAddress,
 		routes = append(routes, tcpip.Route{Destination: header.IPv4EmptySubnet, Gateway: *router4, NIC: nicID})
 	}
 	s.SetRouteTable(routes)
-	return &host{clock: clock, s: s, link: ch, ports: map[uint16]*listener{}}
+	return &host{clock: clock, settler: p.settler, applyOnAccept: p.applyOnAccept, s: s, link: ch, ports: map[uint16]*listener{}}
 }
 
 // advance runs every timer due by `to` (ns).
@@ -221,7 +233,7 @@ func (h *host) inject(frame []byte) {
 	pkt := stack.NewPacketBuffer(stack.PacketBufferOptions{Payload: buffer.MakeWithData(frame)})
 	h.link.InjectInbound(0, pkt)
 	pkt.DecRef()
-	settle()
+	h.settle()
 }
 
 func (h *host) drain() [][]byte {
@@ -314,15 +326,15 @@ func (h *host) accept() {
 			l.waiting = l.waiting[1:]
 			sock.ep = ep.(*tcp.Endpoint)
 			sock.listen = 0
-			if applyOnAccept {
+			if h.applyOnAccept {
 				apply(sock.ep, sock.opts)
 			}
-			settle()
+			h.settle()
 		}
 		if len(l.waiting) == 0 {
 			l.ep.Close()
 			delete(h.ports, uint16(p))
-			settle()
+			h.settle()
 		}
 	}
 }
@@ -354,7 +366,7 @@ func (h *host) listen(i int, port uint16) string {
 	l.waiting = append(l.waiting, i)
 	must(l.ep.Listen(len(l.waiting) + 1))
 	sock.listen = port
-	settle()
+	h.settle()
 	return ""
 }
 
@@ -371,7 +383,7 @@ func (h *host) connect(i int, v6 bool, addr tcpip.Address, port, local uint16) s
 	}
 	sock.ep = ep
 	err := ep.Connect(tcpip.FullAddress{Addr: addr, Port: port})
-	settle()
+	h.settle()
 	if err != nil {
 		if _, started := err.(*tcpip.ErrConnectStarted); !started {
 			return err.String()
@@ -432,7 +444,7 @@ func (h *host) unlisten(i int) {
 		l.ep.Close()
 		delete(h.ports, port)
 	}
-	settle()
+	h.settle()
 }
 
 func (h *host) close(i int, abort bool) {
@@ -460,7 +472,7 @@ func (h *host) close(i int, abort bool) {
 	} else {
 		sock.ep.Close()
 	}
-	settle()
+	h.settle()
 }
 
 // --- the wire format ---
@@ -583,7 +595,7 @@ func (h *host) handle(op uint8, r *reader, w *writer) {
 		if err != nil {
 			n = 0
 		}
-		settle()
+		h.settle()
 		w.u64(uint64(n))
 	case opTCPRecv:
 		sock := h.tcp[int(r.u32())]
@@ -595,7 +607,7 @@ func (h *host) handle(op uint8, r *reader, w *writer) {
 		var buf bytes.Buffer
 		lw := &tcpip.LimitedWriter{W: &buf, N: int64(max)}
 		res, err := sock.ep.Read(lw, tcpip.ReadOptions{})
-		settle()
+		h.settle()
 		switch err.(type) {
 		case nil:
 			if res.Count == 0 {
@@ -650,7 +662,7 @@ func (h *host) handle(op uint8, r *reader, w *writer) {
 		var rd bytes.Reader
 		rd.Reset(r.b)
 		_, err := sock.ep.Write(&rd, tcpip.WriteOptions{To: &tcpip.FullAddress{Addr: a, Port: port}})
-		settle()
+		h.settle()
 		if err != nil {
 			w.str(err.String())
 		} else {
@@ -660,7 +672,7 @@ func (h *host) handle(op uint8, r *reader, w *writer) {
 		sock := h.udp[int(r.u32())]
 		var buf bytes.Buffer
 		res, err := sock.ep.Read(&buf, tcpip.ReadOptions{NeedRemoteAddr: true})
-		settle()
+		h.settle()
 		if err != nil {
 			w.u8(0)
 			return
@@ -737,12 +749,12 @@ func (h *host) set(i int, kind uint8, v int64) uint8 {
 			}
 			_ = sock.ep.SetSockOpt(&cc)
 		}
-		settle()
+		h.settle()
 	}
 	return 1
 }
 
-func readHost(r *reader) *host {
+func readHost(p *peer, r *reader) *host {
 	mac := append([]byte(nil), r.bytes(6)...)
 	seed := r.u64()
 	mtu := r.u32()
@@ -761,7 +773,7 @@ func readHost(r *reader) *host {
 		_, a := r.addr()
 		router = &a
 	}
-	return newHost(mac, seed, mtu, addrs, router)
+	return newHost(p, mac, seed, mtu, addrs, router)
 }
 
 func main() {
@@ -771,6 +783,7 @@ func main() {
 	debug.SetGCPercent(400)
 	in := bufio.NewReaderSize(os.Stdin, 1<<20)
 	out := bufio.NewWriterSize(os.Stdout, 1<<20)
+	p := &peer{settler: simclock.NewSettler(), applyOnAccept: true}
 	var h *host
 	var head [5]byte
 	var resp writer
@@ -787,8 +800,8 @@ func main() {
 		r := &reader{b: body}
 		resp.Reset()
 		if op == opHost {
-			h = readHost(r)
-			settle()
+			h = readHost(p, r)
+			h.settle()
 		} else {
 			h.handle(op, r, &resp)
 		}

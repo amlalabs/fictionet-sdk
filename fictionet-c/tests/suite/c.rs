@@ -11,7 +11,6 @@ use std::fmt::Write as _;
 use std::mem::{offset_of, size_of};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
 use std::{env, fs};
 
 use fictionet_c::Code;
@@ -31,33 +30,32 @@ fn scratch() -> PathBuf {
     PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("fictionet-c")
 }
 
-/// The static library, built once for every test here.
-fn staticlib() -> &'static Path {
-    static BUILT: OnceLock<PathBuf> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        let target = scratch().join("staticlib");
-        let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-        let status = Command::new(cargo)
-            .args([
-                "rustc",
-                "--release",
-                "--locked",
-                "--crate-type",
-                "staticlib",
-            ])
-            .args(["--config", "profile.release.panic=\"abort\""])
-            .arg("--manifest-path")
-            .arg(root().join("Cargo.toml"))
-            .arg("--target-dir")
-            .arg(&target)
-            .args(["--", "--cfg", "fictionet_c_staticlib"])
-            .env_remove("RUSTFLAGS")
-            .env_remove("CARGO_ENCODED_RUSTFLAGS")
-            .status()
-            .expect("cargo runs");
-        assert!(status.success(), "the static library builds");
-        target.join("release").join("libfictionet_c.a")
-    })
+/// The static library. Each test that links it asks cargo for it; cargo's
+/// lock on the target folder makes the tests wait for the first build, and
+/// the later ones find it up to date.
+fn staticlib() -> PathBuf {
+    let target = scratch().join("staticlib");
+    let cargo = env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let status = Command::new(cargo)
+        .args([
+            "rustc",
+            "--release",
+            "--locked",
+            "--crate-type",
+            "staticlib",
+        ])
+        .args(["--config", "profile.release.panic=\"abort\""])
+        .arg("--manifest-path")
+        .arg(root().join("Cargo.toml"))
+        .arg("--target-dir")
+        .arg(&target)
+        .args(["--", "--cfg", "fictionet_c_staticlib"])
+        .env_remove("RUSTFLAGS")
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
+        .status()
+        .expect("cargo runs");
+    assert!(status.success(), "the static library builds");
+    target.join("release").join("libfictionet_c.a")
 }
 
 /// The C compiler: `$CC`, or `cc`.

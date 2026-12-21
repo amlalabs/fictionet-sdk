@@ -36,15 +36,15 @@ fn a_cookie_connection_with_timestamps_keeps_them() {
         return;
     }
     use fictionet_difftest::dst::judge::Who;
-    use fictionet_difftest::dst::{Pairing, PeerKind, plan, run_sim};
+    use fictionet_difftest::dst::{Pairing, PeerKind, Shared, plan, run_sim};
     use fictionet_difftest::suite::Kind;
     let seed = 11_106_899;
-    let s = plan::generate(seed, 300);
+    let s = plan::generate(seed, 300, &plan::DrawSettings::from_env());
     let pairing = Pairing {
         subject: Kind::Ours,
         peer: PeerKind::Sim(Kind::Ours),
     };
-    let (_, j) = run_sim(&s, pairing);
+    let (_, j) = run_sim(&s, pairing, &Shared::default());
     let missing: Vec<_> = j
         .findings
         .iter()

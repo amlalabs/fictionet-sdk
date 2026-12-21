@@ -59,3 +59,5 @@ hickory-proto = { version = "=0.26.3", default-features = false, features = ["st
 fictionet-engine-http1 = { path = "../engines/http1" }
 fictionet-proto-http1 = { path = "../protocols/http1" }
 smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "medium-ethernet", "proto-ipv4", "socket-tcp", "socket-udp"] }
+tikv-jemalloc-ctl = { version = "0.8", features = ["stats"] }
+tikv-jemallocator = "0.8"

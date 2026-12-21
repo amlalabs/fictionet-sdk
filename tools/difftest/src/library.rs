@@ -1,6 +1,6 @@
 //! A C stack as a shared library, loaded afresh for each host.
 //!
-//! The stack keeps its state in globals, so a fresh copy of the library
+//! The stack keeps its own state in globals, so a fresh copy of the library
 //! (`build.rs` makes it) is a fresh stack, whatever hosts ran before it in
 //! the process.
 
@@ -9,7 +9,9 @@
     reason = "loads a shared library and looks up its symbols"
 )]
 
+use std::alloc::{Layout, alloc_zeroed, dealloc, handle_alloc_error};
 use std::ffi::{CStr, CString, c_void};
+use std::ptr::NonNull;
 
 use libc::{RTLD_NOLOAD, RTLD_NOW, dlclose, dlerror, dlopen, dlsym};
 
@@ -87,5 +89,47 @@ impl Drop for Library {
         // SAFETY: the handle dlopen gave; nothing from the library is used
         // after this.
         unsafe { dlclose(self.handle) };
+    }
+}
+
+/// The memory of one C host's state, zeroed at the start.
+///
+/// It is `struct lwip_host` in `lwip/shim.c` or `struct ft_host` in
+/// `freertos/shim.c`, of the size and alignment the shim gives. The Rust
+/// host owns it and passes it to every shim call.
+pub struct Context {
+    memory: NonNull<u8>,
+    layout: Layout,
+}
+
+impl Context {
+    /// Zeroed memory of `size` octets aligned to `align`.
+    ///
+    /// # Panics
+    ///
+    /// If `size` is 0 or `align` is no power of two.
+    #[must_use]
+    pub fn new(size: usize, align: usize) -> Self {
+        let layout = Layout::from_size_align(size, align)
+            .expect("the shim's host size and alignment make a layout");
+        assert!(layout.size() > 0, "the shim's host has a size");
+        // SAFETY: the layout's size is not zero.
+        let memory = unsafe { alloc_zeroed(layout) };
+        let memory = NonNull::new(memory).unwrap_or_else(|| handle_alloc_error(layout));
+        Self { memory, layout }
+    }
+
+    /// The pointer to the host's state every shim call takes.
+    #[must_use]
+    pub const fn host(&self) -> *mut c_void {
+        self.memory.as_ptr().cast()
+    }
+}
+
+impl Drop for Context {
+    fn drop(&mut self) {
+        // SAFETY: allocated with this layout in `new`; nothing runs in the
+        // library once its host is dropped.
+        unsafe { dealloc(self.memory.as_ptr(), self.layout) };
     }
 }

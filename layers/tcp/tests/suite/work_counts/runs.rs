@@ -10,43 +10,39 @@
 #![allow(clippy::pedantic, clippy::nursery)]
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use crate::assemble::{Run, Runs};
 use crate::flight::Flight;
 
-thread_local! {
-    static CALLS: Cell<usize> = const { Cell::new(0) };
+/// One test's callback count, shared by every table the test makes.
+type Tally = Rc<Cell<usize>>;
+
+fn hit(c: &Cell<usize>) {
+    c.set(c.get() + 1);
 }
 
-fn calls() -> usize {
-    CALLS.with(Cell::get)
-}
-
-fn hit() {
-    CALLS.with(|c| c.set(c.get() + 1));
-}
-
-/// Rows that count the callbacks reading them.
-struct Rows(Vec<Run>);
+/// Rows that count the callbacks reading them into their tally.
+struct Rows(Vec<Run>, Tally);
 
 impl AsRef<[Run]> for Rows {
     fn as_ref(&self) -> &[Run] {
-        hit();
+        hit(&self.1);
         &self.0
     }
 }
 
 impl AsMut<[Run]> for Rows {
     fn as_mut(&mut self) -> &mut [Run] {
-        hit();
+        hit(&self.1);
         &mut self.0
     }
 }
 
 /// A table of `capacity` rows holding `n` runs `[10k + 10, 10k + 15)`,
-/// apart from each other, so no two merge.
-fn table(capacity: usize, n: usize) -> Runs<Rows> {
-    let mut runs = Runs::new(Rows(vec![Run::EMPTY; capacity]));
+/// apart from each other, so no two merge; its rows count into `tally`.
+fn table(capacity: usize, n: usize, tally: &Tally) -> Runs<Rows> {
+    let mut runs = Runs::new(Rows(vec![Run::EMPTY; capacity], tally.clone()));
     for k in 0..n as u64 {
         assert!(runs.add(10 * k + 10, 10 * k + 15));
     }
@@ -58,13 +54,14 @@ const SIZES: [usize; 2] = [4, 64];
 
 #[test]
 fn first_hole_walks_the_table_once() {
+    let tally = Tally::default();
     for n in SIZES {
-        let runs = table(n, n);
+        let runs = table(n, n, &tally);
         // Past every run: each is skipped, `len` rounds, then the end.
         let from = 10 * n as u64 + 20;
-        let before = calls();
+        let before = tally.get();
         assert_eq!(runs.first_hole(from, from + 100), (from, from + 100));
-        assert_eq!(calls() - before, 1);
+        assert_eq!(tally.get() - before, 1);
         // Inside the first run: the walk runs to the first gap.
         assert_eq!(runs.first_hole(10, 1000), (15, 20));
         println!("first_hole: {n} runs, past all: walked {n} runs");
@@ -73,23 +70,24 @@ fn first_hole_walks_the_table_once() {
 
 #[test]
 fn add_shifts_and_merges_at_most_the_table() {
+    let tally = Tally::default();
     for n in SIZES {
         // Before every run of a table with one place left: `len` shifts up.
-        let mut runs = table(n + 1, n);
-        let before = calls();
+        let mut runs = table(n + 1, n, &tally);
+        let before = tally.get();
         assert!(runs.add(0, 5));
-        assert_eq!(calls() - before, 1);
+        assert_eq!(tally.get() - before, 1);
         assert_eq!(runs.len, n + 1);
         assert_eq!(
             (runs.rows.0[0].start, runs.rows.0[n].start),
             (0, 10 * n as u64)
         );
         // Over every run: `len` merged, the rest shifted down.
-        let mut runs = table(n, n);
+        let mut runs = table(n, n, &tally);
         assert!(runs.add(9, 10 * n as u64 + 20));
         assert_eq!(runs.len, 1);
         // A full table: the new run past the last place is not kept.
-        let mut runs = table(n, n);
+        let mut runs = table(n, n, &tally);
         assert!(!runs.add(10 * n as u64 + 100, 10 * n as u64 + 105));
         assert_eq!(runs.len, n);
         println!("add: {n} runs: shifted {n} up, merged {n} into 1");
@@ -98,17 +96,18 @@ fn add_shifts_and_merges_at_most_the_table() {
 
 #[test]
 fn reached_and_prune_below_walk_the_table_once() {
+    let tally = Tally::default();
     for n in SIZES {
         let top = 10 * n as u64 + 5;
         // Every run starts at or below `top`: all reached, all removed.
-        let mut runs = table(n, n);
+        let mut runs = table(n, n, &tally);
         assert_eq!(runs.reached(top), top);
         assert_eq!(runs.len, 0);
         // From the first run's start: it stops at the first gap.
-        let mut runs = table(n, n);
+        let mut runs = table(n, n, &tally);
         assert_eq!(runs.reached(10), 15);
         assert_eq!(runs.len, n - 1);
-        let mut runs = table(n, n);
+        let mut runs = table(n, n, &tally);
         runs.prune_below(top);
         assert_eq!(runs.len, 0);
         assert_eq!(runs.dropped, 0);
@@ -118,12 +117,13 @@ fn reached_and_prune_below_walk_the_table_once() {
 
 #[test]
 fn lost_edge_and_pipe_walk_the_table_once() {
+    let tally = Tally::default();
     for n in SIZES {
-        let mut runs = table(n, n);
+        let mut runs = table(n, n, &tally);
         // No run counts (all below `dropped`) and no octet limit: all walked.
         runs.dropped = u64::MAX;
         assert_eq!(runs.lost_edge(0), 0);
-        let runs = table(n, n);
+        let runs = table(n, n, &tally);
         let max = 10 * n as u64 + 10;
         // Every gap below `max`, none of it past the edge or below `rxt`.
         assert_eq!(runs.pipe(0, max, u64::MAX, 0), 0);
@@ -182,6 +182,7 @@ fn retry_hole_rounds(
 
 #[test]
 fn retry_hole_walks_one_round_a_packet() {
+    let tally = Tally::default();
     // One flight group of `packets` packets of 1000 octets, each over the
     // MSS of 512, every one of them SACKed by one run: the loop takes one
     // round a packet, with one group and one SACKed run in the tables.
@@ -193,14 +194,14 @@ fn retry_hole_walks_one_round_a_packet() {
             flights.record(una + 1000 * k, una + 1000 * (k + 1), una);
         }
         flights.begin_retry(una, edge, 512, false);
-        let mut sacked = Runs::new(Rows(vec![Run::EMPTY; 4]));
+        let mut sacked = Runs::new(Rows(vec![Run::EMPTY; 4], tally.clone()));
         assert!(sacked.add(una, edge));
-        let before = calls();
+        let before = tally.get();
         let (found, rounds) = retry_hole_rounds(&flights, &sacked, una, edge, 512);
         assert_eq!(found, None);
         assert_eq!(rounds as u64, packets);
         // One `first_hole` a round, each reading the SACKed runs once.
-        assert_eq!(calls() - before, rounds);
+        assert_eq!(tally.get() - before, rounds);
         assert!(rounds as u64 <= edge - flights.retry_at() + 1);
         println!(
             "next_path_retry_hole: {packets} packets, 1 group, 1 SACKed run: {rounds} rounds \

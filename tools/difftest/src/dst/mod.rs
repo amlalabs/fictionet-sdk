@@ -22,6 +22,7 @@
 //! failing seed replays exactly with `--seed S --seeds 1`, and `--shrink`
 //! reduces it to a minimal scenario, printed.
 
+pub mod blame;
 pub mod edge;
 pub mod frames;
 pub mod gaps;
@@ -36,10 +37,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use judge::{Class, Finding, Judged, Level, Who, judge};
-use plan::{Net, Rng, Scenario, generate};
+use plan::{DrawSettings, Net, Rng, Scenario, generate};
 
 use crate::scenarios::{peer_host, subject_host};
-use crate::suite::Kind;
+use crate::suite::{Kind, Turns};
 use crate::vm::{Vm, VmConfig};
 
 /// How the part runs.
@@ -67,6 +68,10 @@ pub struct DstOptions {
     /// guest (sockets still retransmitting, reassembly queues, route
     /// MTUs) reaches the next one.
     pub linux_fresh: bool,
+    /// Which generator draws the seeds.
+    pub draw: DrawSettings,
+    /// The turns at the C stacks' libraries every host of the run takes.
+    pub turns: Turns,
     /// For a replay of one seed: the shrink steps to take first.
     pub path: Vec<usize>,
 }
@@ -211,52 +216,24 @@ pub fn sim_pairings(scenario: &Scenario) -> Vec<Pairing> {
         .collect()
 }
 
-std::thread_local! {
-    /// The last panic on this thread: its message and where.
-    static PANIC: std::cell::RefCell<Option<(String, String)>> =
-        const { std::cell::RefCell::new(None) };
+/// What the runs of a part share: the turns at the C stacks' libraries.
+#[derive(Debug, Clone, Default)]
+pub struct Shared {
+    /// The turns every host takes.
+    pub turns: Turns,
 }
 
-/// Notes each panic's message and place for [`guarded`], printing nothing.
-fn quiet_panics() {
-    std::panic::set_hook(Box::new(|info| {
-        let place = info
-            .location()
-            .map(|l| format!("{}:{}", l.file(), l.line()))
-            .unwrap_or_default();
-        let payload = info.payload();
-        let message = payload
-            .downcast_ref::<&str>()
-            .map(|m| (*m).to_owned())
-            .or_else(|| payload.downcast_ref::<String>().cloned())
-            .unwrap_or_default();
-        // DST_BACKTRACE=1: the place also names the frames that led to it
-        // (smoltcp's own panics name only the arithmetic that failed).
-        let place = if std::env::var_os("DST_BACKTRACE").is_some() {
-            format!("{place}\n{}", std::backtrace::Backtrace::force_capture())
-        } else {
-            place
-        };
-        PANIC.with(|p| *p.borrow_mut() = Some((message, place)));
-    }));
-}
-
-/// Runs `go`; a panic becomes a finding against the stack whose code
-/// panicked (by the panic's place), or the harness's.
+/// Runs `go`; a panic becomes a finding against the stack whose call
+/// panicked (each stack is [`blame::Named`]), or the harness's.
 fn guarded(p: Pairing, go: impl FnOnce() -> (world::Outcome, Judged)) -> (world::Outcome, Judged) {
     let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(go));
-    if let Ok(done) = caught {
-        return done;
-    }
-    let (message, place) = PANIC.with(|q| q.borrow_mut().take()).unwrap_or_default();
-    let stack = if place.contains("smoltcp") {
-        "smol"
-    } else if place.contains("tools/difftest/src/gvisor.rs") {
-        "gvisor"
-    } else if place.contains("tools/difftest/src") {
-        "harness"
-    } else {
-        "ours"
+    let payload = match caught {
+        Ok(done) => return done,
+        Err(payload) => payload,
+    };
+    let (stack, message) = match payload.downcast::<blame::StackPanic>() {
+        Ok(named) => (named.stack, named.message),
+        Err(payload) => ("harness", blame::message(payload.as_ref())),
     };
     let who = if stack == stack_name(p.subject) {
         Who::Subject
@@ -276,14 +253,14 @@ fn guarded(p: Pairing, go: impl FnOnce() -> (world::Outcome, Judged)) -> (world:
         level: Level::Must,
         who,
         item: "run".into(),
-        detail: format!("{stack} panicked: {message} at {place}"),
+        detail: format!("{stack} panicked: {message}"),
     });
     (world::Outcome::default(), judged)
 }
 
 /// Runs `scenario` on the in-process pairing `p`.
 #[must_use]
-pub fn run_sim(scenario: &Scenario, p: Pairing) -> (world::Outcome, Judged) {
+pub fn run_sim(scenario: &Scenario, p: Pairing, shared: &Shared) -> (world::Outcome, Judged) {
     let PeerKind::Sim(peer_kind) = p.peer else {
         return (world::Outcome::default(), Judged::default());
     };
@@ -292,20 +269,31 @@ pub fn run_sim(scenario: &Scenario, p: Pairing) -> (world::Outcome, Judged) {
         subject_config.mtu = usize::from(scenario.mtu);
         subject_config.tcp_sockets = scenario.tcp_sockets();
         subject_config.tcp_bytes = scenario.tcp_bytes(false);
-        let mut subject = p.subject.make(&subject_config);
+        let mut subject = blame::Named::new(
+            p.subject.make(&subject_config, &shared.turns),
+            stack_name(p.subject),
+        );
         let mut peer_config = peer_host(scenario.seed ^ 0x55);
         peer_config.mtu = usize::from(scenario.mtu);
         peer_config.tcp_sockets = scenario.tcp_sockets();
         peer_config.tcp_bytes = scenario.tcp_bytes(true);
-        let mut peer = world::SimPeer::new(peer_kind.make(&peer_config));
-        let out = world::run(scenario, subject.as_mut(), &mut peer);
+        let mut peer = world::SimPeer::new(Box::new(blame::Named::new(
+            peer_kind.make(&peer_config, &shared.turns),
+            stack_name(peer_kind),
+        )));
+        let out = world::run(scenario, &mut subject, &mut peer);
         let judged = judge(scenario, &out);
         (out, judged)
     })
 }
 
 /// Runs `scenario` with `subject` against Linux in `vm`.
-pub fn run_linux(scenario: &Scenario, subject: Kind, vm: &mut Vm) -> (world::Outcome, Judged) {
+pub fn run_linux(
+    scenario: &Scenario,
+    subject: Kind,
+    vm: &mut Vm,
+    shared: &Shared,
+) -> (world::Outcome, Judged) {
     let p = Pairing {
         subject,
         peer: PeerKind::Linux,
@@ -314,9 +302,10 @@ pub fn run_linux(scenario: &Scenario, subject: Kind, vm: &mut Vm) -> (world::Out
         let mut config = subject_host(scenario.seed);
         config.tcp_sockets = scenario.tcp_sockets();
         config.tcp_bytes = scenario.tcp_bytes(false);
-        let mut stack = subject.make(&config);
+        let mut stack =
+            blame::Named::new(subject.make(&config, &shared.turns), stack_name(subject));
         let mut peer = world::LinuxPeer::new(vm);
-        let out = world::run(scenario, stack.as_mut(), &mut peer);
+        let out = world::run(scenario, &mut stack, &mut peer);
         let judged = judge(scenario, &out);
         (out, judged)
     })
@@ -609,15 +598,15 @@ impl Summary {
     }
 }
 
-fn all_sim(scenario: &Scenario) -> Vec<(Pairing, Judged)> {
+fn all_sim(scenario: &Scenario, shared: &Shared) -> Vec<(Pairing, Judged)> {
     sim_pairings(scenario)
         .into_iter()
-        .map(|p| (p, run_sim(scenario, p).1))
+        .map(|p| (p, run_sim(scenario, p, shared).1))
         .collect()
 }
 
-fn reproduces(scenario: &Scenario, k: &Key) -> bool {
-    let runs = all_sim(scenario);
+fn reproduces(scenario: &Scenario, k: &Key, shared: &Shared) -> bool {
+    let runs = all_sim(scenario, shared);
     classify(scenario, &runs).iter().any(|c| key(c) == *k)
 }
 
@@ -747,7 +736,7 @@ fn smaller(s: &Scenario) -> Vec<Scenario> {
 /// Shrinks `scenario` while it still shows `k`; gives the smallest found
 /// and the path to it (the index in [`smaller`] taken at each step, which
 /// `--path` replays).
-fn shrink(scenario: &Scenario, k: &Key, budget: usize) -> (Scenario, Vec<usize>) {
+fn shrink(scenario: &Scenario, k: &Key, budget: usize, shared: &Shared) -> (Scenario, Vec<usize>) {
     let mut best = scenario.clone();
     let mut path = Vec::new();
     let mut tries = 0;
@@ -757,7 +746,7 @@ fn shrink(scenario: &Scenario, k: &Key, budget: usize) -> (Scenario, Vec<usize>)
                 break 'outer;
             }
             tries += 1;
-            if reproduces(&t, k) {
+            if reproduces(&t, k, shared) {
                 best = t;
                 path.push(i);
                 continue 'outer;
@@ -770,8 +759,8 @@ fn shrink(scenario: &Scenario, k: &Key, budget: usize) -> (Scenario, Vec<usize>)
 
 /// The scenario of `seed` after the shrink steps `path`.
 #[must_use]
-pub fn scenario_at(seed: u64, linux_every: u64, path: &[usize]) -> Scenario {
-    let mut s = generate(seed, linux_every);
+pub fn scenario_at(seed: u64, linux_every: u64, draw: &DrawSettings, path: &[usize]) -> Scenario {
+    let mut s = generate(seed, linux_every, draw);
     for i in path {
         let Some(t) = smaller(&s).into_iter().nth(*i) else {
             break;
@@ -885,15 +874,17 @@ fn print_frames(out: &world::Outcome) -> String {
 )]
 pub fn run_all(o: &DstOptions) -> (String, bool) {
     let started = Instant::now();
-    quiet_panics();
+    let shared = Shared {
+        turns: o.turns.clone(),
+    };
     let mut text = String::new();
     if o.seeds == 1 {
         // A replay: everything about the one seed.
-        let s = scenario_at(o.seed, o.linux_every, &o.path);
+        let s = scenario_at(o.seed, o.linux_every, &o.draw, &o.path);
         let _ = writeln!(text, "{s}");
         let mut runs = Vec::new();
         for p in sim_pairings(&s) {
-            let (out, j) = run_sim(&s, p);
+            let (out, j) = run_sim(&s, p, &shared);
             text.push_str(&print_run(&out, &j, p));
             if o.verbose {
                 text.push_str(&print_frames(&out));
@@ -908,7 +899,7 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                 c.dir = c.dir.join(format!("dst-{}", stack_name(subject)));
                 match Vm::boot(&c) {
                     Ok(mut vm) => {
-                        let (out, j) = run_linux(&s, subject, &mut vm);
+                        let (out, j) = run_linux(&s, subject, &mut vm, &shared);
                         let p = Pairing {
                             subject,
                             peer: PeerKind::Linux,
@@ -930,7 +921,7 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
         summary.add(o.seed, &runs, classified);
         summary.seeds = (1, u64::from(s.linux && o.linux.is_some()));
         if o.shrink {
-            shrink_all(&mut summary, o);
+            shrink_all(&mut summary, o, &shared);
         }
         let ok = !summary
             .distinct
@@ -950,8 +941,8 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                     if seed >= end {
                         break;
                     }
-                    let s = generate(seed, o.linux_every);
-                    let runs = all_sim(&s);
+                    let s = generate(seed, o.linux_every, &o.draw);
+                    let runs = all_sim(&s, &shared);
                     let classified = classify(&s, &runs);
                     if let Ok(mut sum) = summary.lock() {
                         sum.add(seed, &runs, classified);
@@ -967,10 +958,10 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
     });
     let mut summary = summary.into_inner().unwrap_or_default();
     if let Some(config) = &o.linux {
-        linux_runs(&mut summary, o, config);
+        linux_runs(&mut summary, o, config, &shared);
     }
     if o.shrink {
-        shrink_all(&mut summary, o);
+        shrink_all(&mut summary, o, &shared);
     }
     let ok = !summary
         .distinct
@@ -980,7 +971,7 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
     (text, ok)
 }
 
-fn linux_runs(summary: &mut Summary, o: &DstOptions, config: &VmConfig) {
+fn linux_runs(summary: &mut Summary, o: &DstOptions, config: &VmConfig, shared: &Shared) {
     if o.linux_every == 0 {
         return;
     }
@@ -1014,8 +1005,8 @@ fn linux_runs(summary: &mut Summary, o: &DstOptions, config: &VmConfig) {
                         let Some(guest) = vm.as_mut() else {
                             return;
                         };
-                        let s = generate(*seed, o.linux_every);
-                        let (_, j) = run_linux(&s, subject, guest);
+                        let s = generate(*seed, o.linux_every, &o.draw);
+                        let (_, j) = run_linux(&s, subject, guest, shared);
                         if let Ok(mut r) = results.lock() {
                             r.entry(*seed).or_default().push((
                                 Pairing {
@@ -1031,9 +1022,9 @@ fn linux_runs(summary: &mut Summary, o: &DstOptions, config: &VmConfig) {
         }
     });
     for (seed, mut runs) in results.into_inner().unwrap_or_default() {
-        let s = generate(seed, o.linux_every);
+        let s = generate(seed, o.linux_every, &o.draw);
         // Compared with the same seed in-process (the UDP reference counts).
-        let sim = all_sim(&s);
+        let sim = all_sim(&s, shared);
         runs.extend(sim);
         let classified: Vec<Classified> = classify(&s, &runs)
             .into_iter()
@@ -1048,7 +1039,7 @@ fn linux_runs(summary: &mut Summary, o: &DstOptions, config: &VmConfig) {
     }
 }
 
-fn shrink_all(summary: &mut Summary, o: &DstOptions) {
+fn shrink_all(summary: &mut Summary, o: &DstOptions, shared: &Shared) {
     let keys: Vec<Key> = summary
         .distinct
         .iter()
@@ -1059,8 +1050,8 @@ fn shrink_all(summary: &mut Summary, o: &DstOptions) {
         let Some(d) = summary.distinct.get(&k) else {
             continue;
         };
-        let s = generate(d.seed, o.linux_every);
-        let (small, path) = shrink(&s, &k, 400);
+        let s = generate(d.seed, o.linux_every, &o.draw);
+        let (small, path) = shrink(&s, &k, 400, shared);
         if let Some(d) = summary.distinct.get_mut(&k) {
             let path = path
                 .iter()

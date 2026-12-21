@@ -14,9 +14,14 @@ use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
 use fictionet_layer_tcp::{Bound, Stamps, State, Syns};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary, Timestamps};
 
-static SYN_SENT_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static STAMPS_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static STAMPS_SMALL_SEEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// What the sweep reached: SYN-SENT rows, rows with Timestamps, and rows
+/// with Timestamps on a device MSS below 40.
+#[derive(Default)]
+struct Seen {
+    syn_sent: usize,
+    stamps: usize,
+    stamps_small: usize,
+}
 
 const V4: Network = Network::V4 {
     source: 0x0a00_0001,
@@ -47,7 +52,7 @@ fn back(network: Network) -> Network {
 }
 
 /// The two clauses on row 0, for the device MTU `mtu`.
-fn check(host: &Host, mtu: u32, what: &str) {
+fn check(host: &Host, mtu: u32, what: &str, seen: &mut Seen) {
     let row = &host.rows[0];
     let inc = &row.incarnation;
     if matches!(inc.state, State::Closed | State::Listen) {
@@ -55,12 +60,12 @@ fn check(host: &Host, mtu: u32, what: &str) {
     }
     let dev = fictionet_layer_tcp::device_mss(&inc.ends.network, mtu);
     if matches!(inc.state, State::SynSent) {
-        SYN_SENT_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        seen.syn_sent += 1;
     }
     let options = if matches!(inc.agreed.stamps, Stamps::On) {
-        STAMPS_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        seen.stamps += 1;
         if dev < 40 {
-            STAMPS_SMALL_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            seen.stamps_small += 1;
         }
         12
     } else {
@@ -93,7 +98,7 @@ fn drain(host: &mut Host, now: u64) -> Option<segment::Decoded> {
 }
 
 /// A listener takes a SYN, then the ACK of its SYN,ACK.
-fn passive(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16) {
+fn passive(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16, seen: &mut Seen) {
     let what = format!("passive {network:?} {mtu} {offer} {stamps} {peer_mss}");
     let mut host: Host = made(1, 4096, 3);
     host.set_device_mtu(mtu);
@@ -111,11 +116,11 @@ fn passive(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16)
         options: options(peer_mss, stamps.then_some((7, 0))),
     };
     let _ = host.take_with_mtu(&peer, &segment_bytes(peer, syn), Syns::Taken, false, 0, mtu);
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, seen);
     let Some(d) = drain(&mut host, 0) else {
         return;
     };
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, seen);
     if d.fields.flags != F_SYN | F_ACK {
         return;
     }
@@ -134,7 +139,7 @@ fn passive(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16)
         .without_mss(),
     };
     let _ = host.take_with_mtu(&peer, &segment_bytes(peer, ack), Syns::Taken, false, 1, mtu);
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, seen);
 }
 
 trait WithoutMss {
@@ -149,7 +154,15 @@ impl WithoutMss for Summary {
 
 /// An active OPEN, then the peer's SYN,ACK (`crossing` false) or a crossing
 /// SYN (`crossing` true).
-fn active(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16, crossing: bool) {
+fn active(
+    network: Network,
+    mtu: u32,
+    offer: bool,
+    stamps: bool,
+    peer_mss: u16,
+    crossing: bool,
+    seen: &mut Seen,
+) {
     let what = format!("active {network:?} {mtu} {offer} {stamps} {peer_mss} {crossing}");
     let mut host: Host = made(1, 4096, 3);
     host.set_device_mtu(mtu);
@@ -168,12 +181,12 @@ fn active(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16, 
         return;
     }
     host.rows[0].set_timestamps(offer);
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, seen);
     let Some(syn) = drain(&mut host, 0) else {
-        check(&host, mtu, &what);
+        check(&host, mtu, &what, seen);
         return;
     };
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, seen);
     let peer = back(network);
     let answer = Outgoing {
         source_port: 80,
@@ -200,13 +213,14 @@ fn active(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16, 
         ),
     };
     let _ = host.take(&peer, &segment_bytes(peer, answer), Syns::Taken, 1);
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, seen);
     let _ = drain(&mut host, 1);
-    check(&host, mtu, &what);
+    check(&host, mtu, &what, seen);
 }
 
 #[test]
 fn send_mss_and_timestamps_room_hold_at_every_device_mtu() {
+    let mut seen = Seen::default();
     let mut mtus: Vec<u32> = (68..=160).collect();
     mtus.extend([0, 576, 1280, 1500, 9000, 65535]);
     for network in [V4, V6] {
@@ -214,17 +228,16 @@ fn send_mss_and_timestamps_room_hold_at_every_device_mtu() {
             for offer in [false, true] {
                 for stamps in [false, true] {
                     for peer_mss in [1, 48, 536, 1460, 8960, 65535] {
-                        passive(network, mtu, offer, stamps, peer_mss);
-                        active(network, mtu, offer, stamps, peer_mss, false);
-                        active(network, mtu, offer, stamps, peer_mss, true);
+                        passive(network, mtu, offer, stamps, peer_mss, &mut seen);
+                        active(network, mtu, offer, stamps, peer_mss, false, &mut seen);
+                        active(network, mtu, offer, stamps, peer_mss, true, &mut seen);
                     }
                 }
             }
         }
     }
-    use std::sync::atomic::Ordering::Relaxed;
     // The sweep reaches both clauses, Timestamps near the smallest device MSS included.
-    assert!(SYN_SENT_SEEN.load(Relaxed) > 0);
-    assert!(STAMPS_SEEN.load(Relaxed) > 0);
-    assert!(STAMPS_SMALL_SEEN.load(Relaxed) > 0);
+    assert!(seen.syn_sent > 0);
+    assert!(seen.stamps > 0);
+    assert!(seen.stamps_small > 0);
 }

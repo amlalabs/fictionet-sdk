@@ -6,76 +6,91 @@
 //! of the call's counted run (`cargo xtask counted`), so a call's callbacks
 //! are at most its bound in `stack/verification/work/StackWork/Tcp/Bounds.lean`.
 //! Only the callbacks made inside `counted` are counted, so a test sets up
-//! its host (OPENs, segments) without counting them.
+//! its host (OPENs, segments) without counting them. A test makes one
+//! `Tally` and hands it to every storage value it makes, so a counted call
+//! counts the callbacks on all of them.
 #![allow(clippy::pedantic, clippy::nursery)]
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use fictionet_core::layer::{Places, Rows};
 
 use crate::{Arenas, Config, Conn, EARLY_RUNS, Memory, NO_RESET, Owed, RESETS, Run, Tcp, layout};
 
-thread_local! {
-    static CALLS: Cell<usize> = const { Cell::new(0) };
-    static ON: Cell<bool> = const { Cell::new(false) };
+/// The callbacks counted so far, and whether callbacks count now (only
+/// inside `counted`).
+#[derive(Default)]
+pub struct Counts {
+    calls: Cell<usize>,
+    on: Cell<bool>,
 }
 
-fn hit() {
-    if ON.with(Cell::get) {
-        CALLS.with(|c| c.set(c.get() + 1));
+/// One test's counts, shared by every storage value the test makes.
+pub type Tally = Rc<Counts>;
+
+fn hit(tally: &Counts) {
+    if tally.on.get() {
+        tally.calls.set(tally.calls.get() + 1);
     }
 }
 
-/// The storage callbacks `f` makes, and what it returns.
-pub fn counted<T>(f: impl FnOnce() -> T) -> (usize, T) {
-    CALLS.with(|c| c.set(0));
-    ON.with(|c| c.set(true));
+/// The storage callbacks `f` makes on storage holding `tally`, and what it
+/// returns.
+pub fn counted<T>(tally: &Counts, f: impl FnOnce() -> T) -> (usize, T) {
+    tally.calls.set(0);
+    tally.on.set(true);
     let out = f();
-    ON.with(|c| c.set(false));
-    (CALLS.with(Cell::get), out)
+    tally.on.set(false);
+    (tally.calls.get(), out)
+}
+
+/// The tally a host's storage counts into.
+pub fn tally_of(h: &Host) -> Tally {
+    h.rows.1.clone()
 }
 
 /// A byte buffer whose callbacks are counted.
-pub struct Bytes(pub Vec<u8>);
+pub struct Bytes(pub Vec<u8>, pub Tally);
 impl AsRef<[u8]> for Bytes {
     fn as_ref(&self) -> &[u8] {
-        hit();
+        hit(&self.1);
         &self.0
     }
 }
 impl AsMut<[u8]> for Bytes {
     fn as_mut(&mut self) -> &mut [u8] {
-        hit();
+        hit(&self.1);
         &mut self.0
     }
 }
 
 /// A run table whose callbacks are counted.
-pub struct Runs(pub Vec<Run>);
+pub struct Runs(pub Vec<Run>, pub Tally);
 impl AsRef<[Run]> for Runs {
     fn as_ref(&self) -> &[Run] {
-        hit();
+        hit(&self.1);
         &self.0
     }
 }
 impl AsMut<[Run]> for Runs {
     fn as_mut(&mut self) -> &mut [Run] {
-        hit();
+        hit(&self.1);
         &mut self.0
     }
 }
 
 /// The owed ring, its callbacks counted.
-pub struct OwedRing(pub Vec<Owed>);
+pub struct OwedRing(pub Vec<Owed>, pub Tally);
 impl AsRef<[Owed]> for OwedRing {
     fn as_ref(&self) -> &[Owed] {
-        hit();
+        hit(&self.1);
         &self.0
     }
 }
 impl AsMut<[Owed]> for OwedRing {
     fn as_mut(&mut self) -> &mut [Owed] {
-        hit();
+        hit(&self.1);
         &mut self.0
     }
 }
@@ -83,24 +98,24 @@ impl AsMut<[Owed]> for OwedRing {
 pub type Row = Conn<Bytes, Runs>;
 
 /// The rows: places that may be empty, every callback counted.
-pub struct CountRows(pub Vec<Option<Row>>);
+pub struct CountRows(pub Vec<Option<Row>>, pub Tally);
 impl Rows<Row> for CountRows {
     fn count(&self) -> usize {
-        hit();
+        hit(&self.1);
         self.0.len()
     }
     fn row(&self, at: usize) -> Option<&Row> {
-        hit();
+        hit(&self.1);
         self.0.get(at).and_then(Option::as_ref)
     }
     fn row_mut(&mut self, at: usize) -> Option<&mut Row> {
-        hit();
+        hit(&self.1);
         self.0.get_mut(at).and_then(Option::as_mut)
     }
 }
 impl Places<Row> for CountRows {
     fn place(&mut self, at: usize, row: Row) -> Result<(), Row> {
-        hit();
+        hit(&self.1);
         match self.0.get_mut(at) {
             Some(place @ None) => {
                 *place = Some(row);
@@ -110,7 +125,7 @@ impl Places<Row> for CountRows {
         }
     }
     fn take(&mut self, at: usize) -> Option<Row> {
-        hit();
+        hit(&self.1);
         self.0.get_mut(at).and_then(Option::take)
     }
 }
@@ -163,30 +178,33 @@ impl Sizes {
 }
 
 /// A CLOSED row of the sizes.
-pub fn row(sizes: Sizes) -> Row {
+pub fn row(sizes: Sizes, tally: &Tally) -> Row {
     let need = layout(&sizes.config());
     Conn::closed(
-        Bytes(vec![0; need.receive_bytes]),
-        Bytes(vec![0; need.send_bytes]),
-        Runs(vec![Run::EMPTY; need.early]),
-        Runs(vec![Run::EMPTY; need.runs]),
+        Bytes(vec![0; need.receive_bytes], tally.clone()),
+        Bytes(vec![0; need.send_bytes], tally.clone()),
+        Runs(vec![Run::EMPTY; need.early], tally.clone()),
+        Runs(vec![Run::EMPTY; need.runs], tally.clone()),
     )
 }
 
 /// The arenas of the sizes, every place holding a CLOSED row.
-pub fn arenas(sizes: Sizes) -> Arenas<Counting> {
+pub fn arenas(sizes: Sizes, tally: &Tally) -> Arenas<Counting> {
     let need = layout(&sizes.config());
     Arenas {
-        rows: CountRows((0..need.rows).map(|_| Some(row(sizes))).collect()),
-        owed: OwedRing(vec![NO_RESET; need.owed]),
+        rows: CountRows(
+            (0..need.rows).map(|_| Some(row(sizes, tally))).collect(),
+            tally.clone(),
+        ),
+        owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
     }
 }
 
-/// A host of the sizes, its key from `seed`.
-pub fn host(sizes: Sizes, seed: u32) -> Host {
+/// A host of the sizes, its key from `seed`, its storage counting into `tally`.
+pub fn host(sizes: Sizes, seed: u32, tally: &Tally) -> Host {
     let mut key = [0; 32];
     key[..4].copy_from_slice(&seed.to_le_bytes());
-    Tcp::new(&sizes.config(), arenas(sizes), key).expect("the arenas fit the layout")
+    Tcp::new(&sizes.config(), arenas(sizes, tally), key).expect("the arenas fit the layout")
 }
 
 /// The callbacks of one call on two sizes, printed, each at most its bound,
@@ -213,7 +231,8 @@ pub fn check(name: &str, small: (usize, usize), large: (usize, usize)) {
 
 #[test]
 fn the_counting_host_counts_its_callbacks() {
-    let h = host(Sizes::rows(4), 1);
-    let (c, n) = counted(|| h.rows.count());
+    let tally = Tally::default();
+    let h = host(Sizes::rows(4), 1, &tally);
+    let (c, n) = counted(&tally, || h.rows.count());
     assert_eq!((c, n), (1, 4));
 }

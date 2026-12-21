@@ -170,7 +170,7 @@ pub fn patch(buf: &mut [u8], base: usize, check: usize, at: usize, new: &[u8]) {
 
 /// The TCP header of an IP packet in `frame`: its offset, the payload
 /// length, and whether it is a fragment that carries no TCP header.
-fn tcp_at(frame: &[u8]) -> Option<(usize, usize)> {
+pub(crate) fn tcp_at(frame: &[u8]) -> Option<(usize, usize)> {
     let p = frames::ip_of(frame);
     let v = frames::view(p)?;
     if v.protocol != 6 {
@@ -205,7 +205,7 @@ fn tcp_at(frame: &[u8]) -> Option<(usize, usize)> {
 }
 
 /// The options of the TCP header at `t`: (kind, offset of the option).
-fn options(frame: &[u8], t: usize) -> Vec<(u8, usize)> {
+pub(crate) fn options(frame: &[u8], t: usize) -> Vec<(u8, usize)> {
     let doff = usize::from(frame[t + 12] >> 4) * 4;
     let end = (t + doff).min(frame.len());
     let mut out = Vec::new();
@@ -1011,7 +1011,8 @@ mod tests {
                 ]
             };
             for carry in carries {
-                let mut s = crate::dst::plan::generate(1, 0);
+                let mut s =
+                    crate::dst::plan::generate(1, 0, &crate::dst::plan::DrawSettings::from_env());
                 s.conns.truncate(1);
                 s.conns[0].subject_port = 1;
                 s.conns[0].peer_port = 2;
@@ -1059,7 +1060,8 @@ mod tests {
             Carry::V4Options(10, true),
             Carry::RouterAlert,
         ] {
-            let mut s = crate::dst::plan::generate(1, 0);
+            let mut s =
+                crate::dst::plan::generate(1, 0, &crate::dst::plan::DrawSettings::from_env());
             s.conns.truncate(1);
             s.conns[0].subject_port = 1;
             s.conns[0].peer_port = 2;
@@ -1110,7 +1112,7 @@ mod tests {
     }
 
     fn r13_edge(set: impl FnOnce(&mut crate::dst::plan::Extra)) -> Edge {
-        let mut s = crate::dst::plan::generate(1, 0);
+        let mut s = crate::dst::plan::generate(1, 0, &crate::dst::plan::DrawSettings::from_env());
         s.conns.truncate(1);
         s.conns[0].subject_port = 1;
         s.conns[0].peer_port = 2;
@@ -1392,7 +1394,8 @@ mod tests {
                 let packet = frames::ip_packet(src, dst, 6, &tcp, frames::Ip4::default());
                 frames::ethernet([2; 6], [1; 6], &packet)
             };
-            let mut s = crate::dst::plan::generate(1, 0);
+            let mut s =
+                crate::dst::plan::generate(1, 0, &crate::dst::plan::DrawSettings::from_env());
             s.mtu = mtu;
             s.conns.truncate(1);
             s.conns[0].v6 = v6;

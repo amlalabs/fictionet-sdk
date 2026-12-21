@@ -2,19 +2,23 @@
 //!
 //! A benchmark is a [divan] benchmark. This crate adds four things to it:
 //!
-//! - divan's [`AllocProfiler`](divan::AllocProfiler) as the global
-//!   allocator, so divan reports allocations per call next to the time;
-//! - a check that a steady-state operation allocates nothing:
+//! - jemalloc as the global allocator, inside divan's
+//!   [`AllocProfiler`](divan::AllocProfiler), so divan reports allocations
+//!   per call next to the time;
+//! - a check that a steady-state operation allocates nothing, read from
+//!   jemalloc's own count of the octets each thread allocates:
 //!   [`Bench::steady_state`] makes the benchmark fail, as a test under
 //!   `cargo test --benches` too, when a call after the first allocates;
 //! - the instructions per call, counted in process around a loop of calls
-//!   and printed in a table after divan's. Instruction counts change little
+//!   and printed to stderr, one line per benchmark, as soon as they are
+//!   counted (`2>file` keeps them apart from divan's table, into which a
+//!   terminal mixes them). Instruction counts change little
 //!   from run to run and from machine load, so they are the number to
 //!   compare between two versions. On Linux the count is this thread's
 //!   user-space instructions, from `perf_event_open`. On Apple silicon it is
 //!   the whole process's instructions, user and kernel, from
 //!   `proc_pid_rusage`, which needs no rights; it reads a little higher.
-//!   Elsewhere, or where the kernel refuses the counter, the table says so
+//!   Elsewhere, or where the kernel refuses the counter, the output says so
 //!   and the benchmarks still run;
 //! - beside each instruction count, the cycles of the same calls, and on
 //!   AMD Zen 3 and later the loads that waited on a store they could not
@@ -28,8 +32,6 @@
 //!
 //! [`Counter`] is the counter itself, for a benchmark that counts parts of
 //! one call apart (each layer of a stack, say); it reads [`Counts`].
-//! [`Pooled`] is the buffer a benchmark's world hands its engines: it is
-//! recycled when its last handle goes, so a warm world allocates nothing.
 //!
 //! # Adding a benchmark
 //!
@@ -96,62 +98,28 @@
 
 use std::fmt::Display;
 use std::hint::black_box;
-use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use divan::Bencher;
 use divan::counter::{BytesCount, ItemsCount};
 
 #[global_allocator]
-static ALLOCATOR: divan::AllocProfiler<allocations::Counting> =
-    divan::AllocProfiler::new(allocations::Counting);
+static ALLOCATOR: divan::AllocProfiler<tikv_jemallocator::Jemalloc> =
+    divan::AllocProfiler::new(tikv_jemallocator::Jemalloc);
 
-/// Runs the benchmarks of this executable, then prints the instruction
-/// table.
+/// Runs the benchmarks of this executable. Each benchmark's instructions
+/// go to stderr as soon as they are counted.
 pub fn main() {
-    divan::main();
-    let rows = ROWS.lock().unwrap_or_else(PoisonError::into_inner);
-    if rows.is_empty() || testing() {
-        return;
-    }
-    println!();
-    match Counter::open() {
-        None => println!("Instructions per call: no counter here."),
-        Some(_) => println!(
-            "Instructions, cycles and store-forwarding failures per call ({}; - where not counted):",
-            Counter::WHAT
-        ),
-    }
-    let width = rows.iter().map(|row| row.name.len()).max().unwrap_or(0);
-    println!(
-        "  {:width$}  {:>14}  {:>14}  {:>10}  instructions per unit",
-        "", "instructions", "cycles", "stlf"
-    );
-    for row in rows.iter() {
-        let Some(per_call) = row.per_call else {
-            println!("  {:width$}  not counted", row.name);
-            continue;
-        };
-        let column = |count: Option<f64>, width: usize| {
-            count.map_or_else(|| format!("{:>width$}", "-"), |c| format!("{c:>width$.1}"))
-        };
-        print!(
-            "  {:width$}  {:>14.1}  {}  {}",
-            row.name,
-            per_call.instructions,
-            column(per_call.cycles, 14),
-            column(per_call.store_forward_failures, 10),
-        );
-        match row.unit {
-            Some((unit, count)) if count > 0 => {
-                println!(
-                    "  {:>10.3} per {unit}",
-                    per_call.instructions / as_float(count)
-                );
-            }
-            _ => println!(),
+    if !testing() {
+        match Counter::open() {
+            None => eprintln!("Instructions per call: no counter here."),
+            Some(_) => eprintln!(
+                "Instructions, cycles and store-forwarding failures per call ({}; - where not counted):",
+                Counter::WHAT
+            ),
         }
     }
+    divan::main();
 }
 
 /// A count as a float for a ratio. Counts here stay far below 2^52, where
@@ -163,15 +131,6 @@ pub fn main() {
 const fn as_float(count: u64) -> f64 {
     count as f64
 }
-
-/// One benchmark's line in the instruction table.
-struct Row {
-    name: String,
-    per_call: Option<counts::PerCall>,
-    unit: Option<(&'static str, u64)>,
-}
-
-static ROWS: Mutex<Vec<Row>> = Mutex::new(Vec::new());
 
 /// One benchmark: divan times it, and it counts its instructions.
 pub struct Bench<'a, 'b> {
@@ -196,7 +155,7 @@ impl<'a, 'b> Bench<'a, 'b> {
         }
     }
 
-    /// Names the case in the instruction table: the divan argument, or
+    /// Names the case in the instruction lines: the divan argument, or
     /// whatever tells this call of the function from the others.
     #[must_use]
     pub fn case(mut self, case: impl Display) -> Self {
@@ -332,20 +291,37 @@ impl<'a, 'b> Bench<'a, 'b> {
         calls
     }
 
+    /// Prints the benchmark's instructions, cycles and store-forwarding
+    /// failures per call to stderr, as soon as they are counted. A test
+    /// run counts nothing and prints nothing.
     fn record<F>(&self, per_call: Option<counts::PerCall>) {
+        if testing() {
+            return;
+        }
         let mut name = benchmark_name::<F>();
         if !self.case.is_empty() {
             name.push(' ');
             name.push_str(&self.case);
         }
-        let row = Row {
-            name,
-            per_call,
-            unit: self.unit,
+        let Some(per_call) = per_call else {
+            eprintln!("{name}: not counted");
+            return;
         };
-        ROWS.lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(row);
+        let column =
+            |count: Option<f64>| count.map_or_else(|| "-".to_owned(), |c| format!("{c:.1}"));
+        let per_unit = match self.unit {
+            Some((unit, count)) if count > 0 => format!(
+                ", {:.3} instructions per {unit}",
+                per_call.instructions / as_float(count)
+            ),
+            _ => String::new(),
+        };
+        eprintln!(
+            "{name}: {:.1} instructions, {} cycles, {} stlf{per_unit}",
+            per_call.instructions,
+            column(per_call.cycles),
+            column(per_call.store_forward_failures),
+        );
     }
 
     /// Fails a steady-state benchmark whose counted calls allocated.
@@ -353,7 +329,7 @@ impl<'a, 'b> Bench<'a, 'b> {
         assert_eq!(
             allocated,
             0,
-            "{} {}: allocations in {STEADY_STATE_CALLS} steady-state calls; \
+            "{} {}: octets allocated in {STEADY_STATE_CALLS} steady-state calls; \
              a steady-state call allocates nothing",
             benchmark_name::<F>(),
             self.case,
@@ -404,253 +380,45 @@ fn testing() -> bool {
     !bench
 }
 
-/// Buffers a benchmark's world hands its engines and its links, recycled
-/// as a world's allocator recycles them.
-///
-/// [`Pooled::take`] gives `len` zero octets: the storage of a buffer of
-/// that length whose last handle has gone, or new storage (one allocation)
-/// when none is free. When the last handle goes, its storage goes back to
-/// this thread's free list, so a world that keeps as many buffers live as
-/// it frees, of the lengths it takes, allocates nothing once warm.
-///
-/// A handle is the same shared slice as an `Rc<[u8]>`, so reading one
-/// costs what reading an `Rc<[u8]>` costs: the length is in the handle and
-/// the octets one pointer away.
-///
-/// The engines assume only the buffer laws: a taken buffer holds exactly
-/// `len` zero octets and is unshared, so its mutable view is all of it.
-pub mod pool {
-    use std::cell::RefCell;
-    use std::mem::ManuallyDrop;
-    use std::rc::Rc;
-
-    /// The most free buffers kept of one length. One more freed of that
-    /// length goes back to the system allocator.
-    const KEPT: usize = 256;
-
-    /// The most lengths kept. A new length past them takes the place of the
-    /// length used least lately, whose buffers go back to the system
-    /// allocator, so an earlier benchmark's lengths do not crowd out the
-    /// ones the running one takes.
-    const LENGTHS: usize = 64;
-
-    /// The free buffers of one length.
-    struct Length {
-        len: usize,
-        /// Storage whose last handle has gone. Its own storage is reserved
-        /// when the length is first freed, so a free allocates nothing.
-        free: Vec<Rc<[u8]>>,
-    }
-
-    thread_local! {
-        /// The free buffers by length, the lengths used most lately first.
-        static FREE: RefCell<Vec<Length>> = const { RefCell::new(Vec::new()) };
-    }
-
-    /// Finds `len`'s list and moves it one place toward the front, so the
-    /// lengths a world takes and frees most are found first. Gives where
-    /// the list is now.
-    fn find(lengths: &mut [Length], len: usize) -> Option<usize> {
-        let at = lengths.iter().position(|length| length.len == len)?;
-        if at == 0 {
-            return Some(0);
-        }
-        lengths.swap(at, at - 1);
-        Some(at - 1)
-    }
-
-    /// Owned octets behind a shared handle, cheap to clone.
-    #[derive(Clone)]
-    pub struct Pooled {
-        /// Dropped only by [`Pooled`]'s own drop, which recycles it when it
-        /// is the last handle. No `Weak` of it is ever made.
-        bytes: ManuallyDrop<Rc<[u8]>>,
-    }
-
-    impl Pooled {
-        /// `len` zero octets, unshared.
-        ///
-        /// # Panics
-        ///
-        /// Never: the free lists hold only storage no handle shares.
-        #[must_use]
-        pub fn take(len: usize) -> Self {
-            let free = FREE.with_borrow_mut(|lengths| {
-                let at = find(lengths, len)?;
-                lengths[at].free.pop()
-            });
-            let bytes = free.map_or_else(
-                || std::iter::repeat_n(0u8, len).collect(),
-                |mut bytes| {
-                    Rc::get_mut(&mut bytes)
-                        .expect("free storage is unshared")
-                        .fill(0);
-                    bytes
-                },
-            );
-            Self {
-                bytes: ManuallyDrop::new(bytes),
-            }
-        }
-
-        /// A buffer holding a copy of `octets`: a packet the benchmark
-        /// builds, or an application's write.
-        #[must_use]
-        pub fn copy_of(octets: &[u8]) -> Self {
-            let mut taken = Self::take(octets.len());
-            taken.as_mut().copy_from_slice(octets);
-            taken
-        }
-    }
-
-    impl AsRef<[u8]> for Pooled {
-        fn as_ref(&self) -> &[u8] {
-            &self.bytes
-        }
-    }
-
-    impl std::ops::Deref for Pooled {
-        type Target = [u8];
-
-        fn deref(&self) -> &[u8] {
-            &self.bytes
-        }
-    }
-
-    impl AsMut<[u8]> for Pooled {
-        /// All the octets of an unshared buffer.
-        ///
-        /// # Panics
-        ///
-        /// If another handle shares the buffer.
-        fn as_mut(&mut self) -> &mut [u8] {
-            Rc::get_mut(&mut self.bytes).expect("a buffer written is unshared")
-        }
-    }
-
-    impl Drop for Pooled {
-        #[allow(
-            unsafe_code,
-            reason = "ManuallyDrop::take moves the handle's Rc out in its own drop"
-        )]
-        // Inline, so that dropping a handle that is not the last costs only
-        // the count's test beside the `Rc`'s own drop.
-        #[inline]
-        fn drop(&mut self) {
-            // SAFETY: this is the handle's drop, so `bytes` is never used
-            // again after it is taken.
-            let bytes = unsafe { ManuallyDrop::take(&mut self.bytes) };
-            if Rc::strong_count(&bytes) == 1 {
-                recycle(bytes);
-            }
-        }
-    }
-
-    /// Puts the storage of a last handle on its length's free list.
-    #[inline(never)]
-    fn recycle(bytes: Rc<[u8]>) {
-        let _ = FREE.try_with(|lengths| {
-            let Ok(mut lengths) = lengths.try_borrow_mut() else {
-                return;
-            };
-            let len = bytes.len();
-            let at = find(&mut lengths, len).unwrap_or_else(|| {
-                let length = Length {
-                    len,
-                    free: Vec::with_capacity(KEPT),
-                };
-                if lengths.capacity() == 0 {
-                    lengths.reserve_exact(LENGTHS);
-                }
-                if lengths.len() == LENGTHS {
-                    lengths[LENGTHS - 1] = length;
-                } else {
-                    lengths.push(length);
-                }
-                lengths.len() - 1
-            });
-            let free = &mut lengths[at].free;
-            if free.len() < KEPT {
-                free.push(bytes);
-            }
-        });
-    }
-}
-
-pub use pool::Pooled;
-
 pub use counts::{Counter, Counts};
 
-/// The allocations this thread has made so far, reallocations included:
-/// subtract two readings to count the allocations of a part of one call.
+/// The octets this thread has allocated so far, reallocations included.
+///
+/// The count is jemalloc's own for the thread: subtract two readings to
+/// find what a part of one call allocated. Two readings are equal exactly
+/// when the thread allocated nothing between them.
 #[must_use]
-pub fn allocations_made() -> u64 {
-    allocations::made()
+pub fn allocated_bytes() -> u64 {
+    allocations::allocated()
 }
 
 mod allocations {
-    use std::alloc::{GlobalAlloc, Layout, System};
-    use std::cell::Cell;
+    use tikv_jemalloc_ctl::thread::allocatedp;
 
-    thread_local! {
-        /// The allocations this thread has made, reallocations
-        /// included. A const-initialized cell needs no allocation itself.
-        static MADE: Cell<u64> = const { Cell::new(0) };
+    /// The octets this thread has allocated so far.
+    pub fn allocated() -> u64 {
+        let counter = allocatedp::read().expect("jemalloc counts each thread's octets");
+        read(counter)
     }
 
-    /// The allocations this thread makes while `run` runs.
+    /// The octets this thread allocates while `run` runs. Every allocation
+    /// and every reallocation, growing or shrinking, adds its size, so it
+    /// is 0 exactly when `run` allocates nothing.
     pub fn during(run: impl FnOnce()) -> u64 {
-        let before = made();
+        let counter = allocatedp::read().expect("jemalloc counts each thread's octets");
+        let before = read(counter);
         run();
-        made() - before
+        read(counter) - before
     }
 
-    pub fn made() -> u64 {
-        MADE.with(Cell::get)
-    }
-
-    /// Counts one allocation on this thread. A thread being torn down has
-    /// no count left, and its allocations go uncounted.
-    fn tally() {
-        let _ = MADE.try_with(|made| made.set(made.get() + 1));
-    }
-
-    /// The system allocator, counting each allocation on the thread that
-    /// makes it. divan's profiler wraps it, so divan reports its own counts
-    /// as well.
-    pub struct Counting;
-
-    // SAFETY: every call goes to the system allocator with the same
-    // arguments; counting touches only a thread-local cell and never
-    // allocates.
     #[allow(
         unsafe_code,
-        reason = "a global allocator is an unsafe trait implementation"
+        reason = "jemalloc gives its count as a pointer to the thread's counter"
     )]
-    unsafe impl GlobalAlloc for Counting {
-        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            tally();
-            // SAFETY: the caller's contract for `alloc` is passed on.
-            unsafe { System.alloc(layout) }
-        }
-
-        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-            tally();
-            // SAFETY: the caller's contract for `alloc_zeroed` is passed on.
-            unsafe { System.alloc_zeroed(layout) }
-        }
-
-        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-            // SAFETY: the caller's contract for `dealloc` is passed on.
-            unsafe { System.dealloc(ptr, layout) }
-        }
-
-        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-            // Growing or shrinking, a reallocation may move the storage.
-            tally();
-            // SAFETY: the caller's contract for `realloc` is passed on.
-            unsafe { System.realloc(ptr, layout, new_size) }
-        }
+    fn read(counter: tikv_jemalloc_ctl::thread::ThreadLocal<u64>) -> u64 {
+        // SAFETY: called on a live thread, outside any thread-local
+        // destructor, so jemalloc's data for the thread is live.
+        unsafe { counter.get() }
     }
 }
 
@@ -658,7 +426,6 @@ mod allocations {
 mod tests {
     use std::hint::black_box;
 
-    use super::Pooled;
     use super::allocations::during;
 
     #[test]
@@ -668,7 +435,7 @@ mod tests {
             bytes.extend_from_slice(black_box(&[0; 64]));
             black_box(bytes);
         });
-        assert_eq!(made, 2, "one allocation, then one growing reallocation");
+        assert!(made >= 4 + 64, "4 octets, then a reallocation to 64");
     }
 
     #[test]
@@ -676,7 +443,7 @@ mod tests {
         let mut bytes = Vec::<u8>::with_capacity(64);
         bytes.push(1);
         let made = during(|| bytes.shrink_to_fit());
-        assert_eq!(made, 1, "one shrinking reallocation");
+        assert!(made >= 1, "a shrinking reallocation counts its new size");
         assert_eq!(bytes.capacity(), 1);
     }
 
@@ -686,49 +453,6 @@ mod tests {
         let made = during(|| bytes.extend_from_slice(black_box(&[0; 64])));
         assert_eq!(made, 0);
         assert_eq!(bytes.len(), 64, "the bytes went into the existing capacity");
-    }
-
-    #[test]
-    fn a_freed_buffer_comes_back_zeroed_without_allocating() {
-        let mut first = Pooled::take(64);
-        first.as_mut().fill(9);
-        let shared = first.clone();
-        drop(first);
-        assert_eq!(shared.as_ref(), [9; 64], "a shared buffer is not freed");
-        drop(shared);
-        let mut kept = None;
-        let again = during(|| kept = Some(Pooled::take(64)));
-        assert_eq!(again, 0, "the freed storage is reused");
-        assert_eq!(kept.expect("taken").as_ref(), [0; 64]);
-    }
-
-    #[test]
-    fn another_length_is_new_storage() {
-        drop(Pooled::copy_of(&[5; 16]));
-        let mut kept = None;
-        let made = during(|| kept = Some(Pooled::take(48)));
-        assert_eq!(made, 1, "one allocation, the handle's and the octets'");
-        assert_eq!(kept.expect("taken").as_ref(), [0; 48]);
-        let mut same = None;
-        let made = during(|| same = Some(Pooled::take(16)));
-        assert_eq!(made, 0, "the freed 16 octets are reused");
-        assert_eq!(same.expect("taken").as_ref(), [0; 16]);
-    }
-
-    #[test]
-    fn an_old_length_does_not_crowd_out_a_new_one() {
-        let old: Vec<Pooled> = (0..300).map(|_| Pooled::take(8)).collect();
-        drop(old);
-        drop(Pooled::take(40));
-        let mut kept = None;
-        let made = during(|| kept = Some(Pooled::take(40)));
-        assert_eq!(made, 0, "the new length has its own list");
-        assert_eq!(kept.expect("taken").as_ref(), [0; 40]);
-    }
-
-    #[test]
-    fn a_copy_holds_its_octets() {
-        assert_eq!(Pooled::copy_of(&[1, 2, 3]).as_ref(), [1, 2, 3]);
     }
 }
 

@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::Instant;
 
@@ -34,17 +35,79 @@ pub enum Kind {
     Gvisor,
 }
 
-impl Kind {
-    /// A host of this stack on `config`.
+/// Turns at the C stacks' libraries.
+///
+/// lwIP and `FreeRTOS` keep their state in the globals of a library each
+/// host loads afresh and unloads at its end, so one host of each runs at a
+/// time in the process: a host takes the turn at its library for its life.
+/// Made once by what runs the hosts and handed to every host it makes;
+/// clones share the turns.
+#[derive(Debug, Clone, Default)]
+pub struct Turns(Arc<Libraries>);
+
+/// The libraries a host holds now, and the signal that one was let go.
+#[derive(Debug, Default)]
+struct Libraries {
+    held: Mutex<Vec<&'static str>>,
+    let_go: Condvar,
+}
+
+impl Turns {
+    /// Waits until no host holds the library at `path`, then holds it
+    /// until the [`Turn`] is dropped.
     #[must_use]
-    pub fn make(self, config: &HostConfig) -> Box<dyn Stack> {
+    pub fn take(&self, path: &'static str) -> Turn {
+        let mut held = self.0.held.lock().unwrap_or_else(PoisonError::into_inner);
+        while held.contains(&path) {
+            held = self
+                .0
+                .let_go
+                .wait(held)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        held.push(path);
+        drop(held);
+        Turn {
+            turns: self.clone(),
+            path,
+        }
+    }
+}
+
+/// A host's hold on a library, from [`Turns::take`]; let go when dropped.
+#[derive(Debug)]
+pub struct Turn {
+    turns: Turns,
+    path: &'static str,
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let libraries = &self.turns.0;
+        libraries
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|p| *p != self.path);
+        libraries.let_go.notify_all();
+    }
+}
+
+impl Kind {
+    /// A host of this stack on `config`; a C stack's host waits for its
+    /// turn in `turns`.
+    #[must_use]
+    pub fn make(self, config: &HostConfig, turns: &Turns) -> Box<dyn Stack> {
+        // Only the C stacks take turns.
+        #[cfg(not(any(feature = "lwip", feature = "freertos")))]
+        let _: &Turns = turns;
         match self {
             Self::Ours => Box::new(ours::Host::new(config, 0)),
             Self::Smol => Box::new(smol::Host::new(config, 0)),
             #[cfg(feature = "lwip")]
-            Self::Lwip => Box::new(crate::lwip::Host::new(config, 0)),
+            Self::Lwip => Box::new(crate::lwip::Host::new(config, 0, turns)),
             #[cfg(feature = "freertos")]
-            Self::Freertos => Box::new(crate::freertos::Host::new(config)),
+            Self::Freertos => Box::new(crate::freertos::Host::new(config, turns)),
             #[cfg(feature = "gvisor")]
             Self::Gvisor => Box::new(crate::gvisor::Host::new(config, 0)),
         }
@@ -418,6 +481,8 @@ pub struct Options {
     pub one_frame_per_poll: bool,
     /// Which parts run: `tcp`, `probes`, `send`, `configs`, `net`.
     pub parts: Vec<String>,
+    /// The turns at the C stacks' libraries every host of the run takes.
+    pub turns: Turns,
 }
 
 /// One line per frame sent in `outcome`.
@@ -616,9 +681,11 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
         let mut failed = 0;
         let mut peer_failed = 0;
         for seed in options.seed..options.seed + options.seeds.max(1) {
-            let mut subject = subject_kind.make(&subject_host(seed + index as u64));
+            let mut subject = subject_kind.make(&subject_host(seed + index as u64), &options.turns);
             let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
-                let mut peer = SimPeer::new(peer_kind.make(&peer_host(seed + 1000 + index as u64)));
+                let mut peer = SimPeer::new(
+                    peer_kind.make(&peer_host(seed + 1000 + index as u64), &options.turns),
+                );
                 run::run(plan, subject, &mut peer)
             };
             let mut c = rounds(
@@ -699,7 +766,7 @@ pub fn run_linux(
     for (index, scenario) in wanted(options, all) {
         let mut subject = pairing
             .subject()
-            .make(&subject_host(options.seed + index as u64));
+            .make(&subject_host(options.seed + index as u64), &options.turns);
         let mut go = |plan: &run::Plan, subject: &mut dyn Stack| {
             let mut peer = LinuxPeer::new(&mut vm);
             run::run(plan, subject, &mut peer)

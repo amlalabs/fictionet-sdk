@@ -812,7 +812,6 @@ fn offload_continuation(first: &Tcp, first_frame: &[u8], next: &Tcp, next_frame:
 
 impl Runner<'_> {
     fn poll(&mut self, now_us: i64, line: usize) -> Result<(), Diagnostic> {
-        crate::stack::set_clock(now_us);
         let mut frames = Vec::new();
         self.subject.poll(now_us, &mut frames);
         for frame in frames {

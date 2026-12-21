@@ -7,6 +7,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Holds, Layer, Rows, Takes};
@@ -18,87 +19,92 @@ use fictionet_layer_udp::{
     SourceCheck, Udp, layout,
 };
 
-thread_local! {
-    static CALLS: Cell<usize> = const { Cell::new(0) };
-    static ROWS: Cell<usize> = const { Cell::new(0) };
+/// The callbacks of one layer's storage, and the row reads among them,
+/// shared by every part of its storage.
+#[derive(Default)]
+struct Counts {
+    calls: Cell<usize>,
+    rows: Cell<usize>,
 }
 
-fn hit() {
-    CALLS.with(|c| c.set(c.get() + 1));
+type Tally = Rc<Counts>;
+
+fn hit(t: &Tally) {
+    t.calls.set(t.calls.get() + 1);
 }
 
-fn hit_row() {
-    hit();
-    ROWS.with(|c| c.set(c.get() + 1));
+fn hit_row(t: &Tally) {
+    hit(t);
+    t.rows.set(t.rows.get() + 1);
 }
 
 /// The callbacks, and the row reads among them, that `f` makes.
-fn counted(f: impl FnOnce()) -> (usize, usize) {
-    CALLS.with(|c| c.set(0));
-    ROWS.with(|c| c.set(0));
+fn counted(t: &Tally, f: impl FnOnce()) -> (usize, usize) {
+    t.calls.set(0);
+    t.rows.set(0);
     f();
-    (CALLS.with(Cell::get), ROWS.with(Cell::get))
+    (t.calls.get(), t.rows.get())
 }
 
-struct CountMeta(Vec<Meta>);
+struct CountMeta(Vec<Meta>, Tally);
 impl AsRef<[Meta]> for CountMeta {
     fn as_ref(&self) -> &[Meta] {
-        hit();
+        hit(&self.1);
         &self.0
     }
 }
 impl AsMut<[Meta]> for CountMeta {
     fn as_mut(&mut self) -> &mut [Meta] {
-        hit();
+        hit(&self.1);
         &mut self.0
     }
 }
 
-struct CountPayload(Vec<u8>);
+struct CountPayload(Vec<u8>, Tally);
 impl AsRef<[u8]> for CountPayload {
     fn as_ref(&self) -> &[u8] {
-        hit();
+        hit(&self.1);
         &self.0
     }
 }
 impl AsMut<[u8]> for CountPayload {
     fn as_mut(&mut self) -> &mut [u8] {
-        hit();
+        hit(&self.1);
         &mut self.0
     }
 }
 
 type Row = Socket<CountMeta, CountPayload>;
 
-struct CountRows(Vec<Row>);
+struct CountRows(Vec<Row>, Tally);
 impl Rows<Row> for CountRows {
     fn count(&self) -> usize {
-        hit();
+        hit(&self.1);
         self.0.len()
     }
     fn row(&self, at: usize) -> Option<&Row> {
-        hit_row();
+        hit_row(&self.1);
         self.0.get(at)
     }
     fn row_mut(&mut self, at: usize) -> Option<&mut Row> {
-        hit_row();
+        hit_row(&self.1);
         self.0.get_mut(at)
     }
 }
 
 /// The host's address lists: `A` places a family, all empty.
-struct CountAddresses(Vec<u32>, Vec<u128>);
+struct CountAddresses(Vec<u32>, Vec<u128>, Tally);
 impl AddressList for CountAddresses {
     fn ipv4(&self) -> &[u32] {
-        hit();
+        hit(&self.2);
         &self.0
     }
     fn ipv6(&self) -> &[u128] {
-        hit();
+        hit(&self.2);
         &self.1
     }
     fn any_ip(&self) -> bool {
-        hit();
+        hit(&self.2);
         false
     }
 }
@@ -123,7 +129,7 @@ fn config(n: usize) -> Config {
     }
 }
 
-fn row(n: usize) -> Row {
+fn row(t: &Tally, n: usize) -> Row {
     let need = layout(&config(n));
     Socket {
         port: 0,
@@ -135,22 +141,22 @@ fn row(n: usize) -> Row {
         remote: None,
         bootstrap: Bootstrap::Off,
         rx: Queue::new(
-            CountMeta(vec![Meta::EMPTY; need.entries]),
-            CountPayload(vec![0; need.payload_bytes]),
+            CountMeta(vec![Meta::EMPTY; need.entries], Rc::clone(t)),
+            CountPayload(vec![0; need.payload_bytes], Rc::clone(t)),
         ),
         tx: Queue::new(
-            CountMeta(vec![Meta::EMPTY; need.entries]),
-            CountPayload(vec![0; need.payload_bytes]),
+            CountMeta(vec![Meta::EMPTY; need.entries], Rc::clone(t)),
+            CountPayload(vec![0; need.payload_bytes], Rc::clone(t)),
         ),
     }
 }
 
 const ME: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
 
-fn arenas(n: usize) -> Arenas<Counting> {
+fn arenas(t: &Tally, n: usize) -> Arenas<Counting> {
     Arenas {
-        rows: CountRows((0..n).map(|_| row(n)).collect()),
-        addresses: CountAddresses(vec![0; A], vec![0; A]),
+        rows: CountRows((0..n).map(|_| row(t, n)).collect(), Rc::clone(t)),
+        addresses: CountAddresses(vec![0; A], vec![0; A], Rc::clone(t)),
     }
 }
 
@@ -165,8 +171,8 @@ fn host() -> HostConfig {
 }
 
 /// `n` rows, ports 1000.. on all but the last, port 53 on the last.
-fn layer(n: usize) -> Udp<Counting> {
-    let mut u: Udp<Counting> = Udp::new(&config(n), &host(), arenas(n)).expect("the arenas fit");
+fn layer(t: &Tally, n: usize) -> Udp<Counting> {
+    let mut u: Udp<Counting> = Udp::new(&config(n), &host(), arenas(t, n)).expect("the arenas fit");
     for (i, r) in u.rows.0.iter_mut().enumerate() {
         r.port = if i + 1 == n { 53 } else { 1000 + i as u16 };
     }
@@ -231,19 +237,22 @@ fn check(
 #[test]
 fn wake_unblocked_prepare_pull_scan_the_rows_once() {
     check("wake", wake_bound, 1, |n| {
-        let u = layer(n);
-        counted(|| {
+        let t = Tally::default();
+        let u = layer(&t, n);
+        counted(&t, || {
             let _ = u.wake();
         })
     });
     check("unblocked", unblocked_bound, 1, |n| {
-        let mut u = layer(n);
+        let t = Tally::default();
+        let mut u = layer(&t, n);
         u.deferred_at = 7;
-        counted(|| u.unblocked())
+        counted(&t, || u.unblocked())
     });
     check("prepare", prepare_bound, 1, |n| {
-        let mut u = layer(n);
-        counted(|| {
+        let t = Tally::default();
+        let mut u = layer(&t, n);
+        counted(&t, || {
             let _ = u.prepare(0);
         })
     });
@@ -252,15 +261,17 @@ fn wake_unblocked_prepare_pull_scan_the_rows_once() {
         |n| pull_bound(n, A, 4),
         1,
         |n| {
-            let mut u = layer(n);
-            counted(|| {
+            let t = Tally::default();
+            let mut u = layer(&t, n);
+            counted(&t, || {
                 let _ = Takes::pull(&mut u, 0);
             })
         },
     );
     check("set_sizes", set_sizes_bound, 1, |n| {
-        let mut u = layer(n);
-        counted(|| u.set_sizes(1480, 1460))
+        let t = Tally::default();
+        let mut u = layer(&t, n);
+        counted(&t, || u.set_sizes(1480, 1460))
     });
 }
 
@@ -271,9 +282,10 @@ fn emit_and_the_answering_calls_are_fixed() {
         |n| emit_bound(n, 64),
         0,
         |n| {
-            let mut u = layer(n);
+            let t = Tally::default();
+            let mut u = layer(&t, n);
             let mut out = [0u8; 64];
-            counted(|| u.emit(0, &mut out))
+            counted(&t, || u.emit(0, &mut out))
         },
     );
     check(
@@ -281,10 +293,11 @@ fn emit_and_the_answering_calls_are_fixed() {
         |_| 7,
         0,
         |n| {
-            let mut u = layer(n);
+            let t = Tally::default();
+            let mut u = layer(&t, n);
             // `header`, `want` and `wrap` take a `NoUnit`, which has no value:
             // nothing calls them.
-            counted(|| {
+            counted(&t, || {
                 Holds::release(&mut u, 0, None);
                 let _ = Takes::held(&u);
             })
@@ -310,7 +323,8 @@ fn arrive_scans_the_rows_once() {
         |n| arrive_bound(n, A, p1.len()),
         1,
         |n| {
-            let mut u = layer(n);
+            let t = Tally::default();
+            let mut u = layer(&t, n);
             let d = Datagram {
                 endpoints: fictionet_interface_datagrams::DatagramEndpoints::V6 {
                     source: u128::from_be_bytes(p1[8..24].try_into().unwrap()),
@@ -331,7 +345,7 @@ fn arrive_scans_the_rows_once() {
                 source_anycast: false,
             };
             let below: FromIp<'_> = Up::Upward(Upward::Transport { protocol: 17, d });
-            counted(|| {
+            counted(&t, || {
                 let a = u.arrive(0, below);
                 assert!(matches!(a, Arrival::Done));
             })
@@ -346,8 +360,9 @@ fn check_sources_new_and_bind_scan_the_rows() {
         |n| check_sources_bound(n, A, 4),
         1,
         |n| {
-            let mut u = layer(n);
-            counted(|| u.check_sources())
+            let t = Tally::default();
+            let mut u = layer(&t, n);
+            counted(&t, || u.check_sources())
         },
     );
     check(
@@ -355,8 +370,9 @@ fn check_sources_new_and_bind_scan_the_rows() {
         |n| new_bound(n, A),
         2,
         |n| {
-            let a = arenas(n);
-            counted(|| {
+            let t = Tally::default();
+            let a = arenas(&t, n);
+            counted(&t, || {
                 let _ = Udp::<Counting>::new(&config(n), &host(), a);
             })
         },
@@ -366,14 +382,15 @@ fn check_sources_new_and_bind_scan_the_rows() {
         |n| call_bound(n, A, 4, 0, 8),
         1,
         |n| {
-            let mut u = layer(n);
+            let t = Tally::default();
+            let mut u = layer(&t, n);
             let mut out = [0u8; 8];
             let req = ToUdp::Bind(BindRequest {
                 address: None,
                 port: 9,
                 remote: None,
             });
-            counted(|| {
+            counted(&t, || {
                 let _ = u.call(0, req, &mut out);
             })
         },
@@ -383,13 +400,14 @@ fn check_sources_new_and_bind_scan_the_rows() {
         |n| call_bound(n, A, 4, 0, 8),
         0,
         |n| {
-            let mut u = layer(n);
+            let t = Tally::default();
+            let mut u = layer(&t, n);
             let mut out = [0u8; 8];
             let req = ToUdp::Query(fictionet_interface_datagrams::Query::SrcAddr {
                 remote: Address::V6([0; 16]),
                 tos: 0,
             });
-            counted(|| {
+            counted(&t, || {
                 let _ = u.call(0, req, &mut out);
             })
         },

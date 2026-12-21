@@ -11,7 +11,7 @@
 
 use fictionet_core::layer::Layer;
 
-use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted};
+use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, check, counted};
 use crate::common::Opens;
 use crate::{Arenas, Bound, Conn, DEFERRED_OWED, Ends, NO_RESET, Owed, Reset, Run, Tcp, layout};
 use fictionet_proto_tcp::segment::Network;
@@ -41,24 +41,25 @@ fn prepare_bound(n: usize, r: usize, e: usize, f: usize, s: usize) -> usize {
     9 + choose_len_bound(n, r, e, f, s)
 }
 
-/// A host of `sizes` whose rows each have a flight table of `flight` places.
-fn host_with_flight(sizes: Sizes, flight: usize) -> Host {
+/// A host of `sizes` whose rows each have a flight table of `flight` places,
+/// its storage counting into `tally`.
+fn host_with_flight(sizes: Sizes, flight: usize, tally: &Tally) -> Host {
     let config = sizes.config();
     let need = layout(&config);
     let rows = (0..need.rows)
         .map(|_| {
             Some(Conn::closed_with_flight(
-                Bytes(vec![0; need.receive_bytes]),
-                Bytes(vec![0; need.send_bytes]),
-                Runs(vec![Run::EMPTY; need.early]),
-                Runs(vec![Run::EMPTY; need.runs]),
-                Runs(vec![Run::EMPTY; flight]),
+                Bytes(vec![0; need.receive_bytes], tally.clone()),
+                Bytes(vec![0; need.send_bytes], tally.clone()),
+                Runs(vec![Run::EMPTY; need.early], tally.clone()),
+                Runs(vec![Run::EMPTY; need.runs], tally.clone()),
+                Runs(vec![Run::EMPTY; flight], tally.clone()),
             ))
         })
         .collect();
     let arenas = Arenas {
-        rows: CountRows(rows),
-        owed: OwedRing(vec![NO_RESET; need.owed]),
+        rows: CountRows(rows, tally.clone()),
+        owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
     };
     Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit the layout")
 }
@@ -184,10 +185,11 @@ fn one_then(
     sent: bool,
     after: impl Fn(&Host) -> bool,
 ) -> (usize, usize) {
-    let mut h = host_with_flight(sizes, flight);
+    let tally = Tally::default();
+    let mut h = host_with_flight(sizes, flight, &tally);
     h.clock = NOW;
     state(&mut h);
-    let (c, header) = counted(|| Layer::prepare(&mut h, NOW));
+    let (c, header) = counted(&tally, || Layer::prepare(&mut h, NOW));
     assert_eq!(header.is_some(), sent, "prepare ({name}): a segment chosen");
     assert!(after(&h), "prepare ({name}): the host it leaves");
     let (n, r, e, f, s) = named(sizes, flight);

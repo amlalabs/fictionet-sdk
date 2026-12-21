@@ -10,7 +10,9 @@
 //! listener.
 #![allow(clippy::pedantic, clippy::nursery)]
 
-use super::counting::{Bytes, CountRows, Counting, OwedRing, Row, Runs, check, counted};
+use super::counting::{
+    Bytes, CountRows, Counting, OwedRing, Row, Runs, Tally, check, counted, tally_of,
+};
 use crate::common::Opens;
 use crate::flight::{Flight, SMALLEST_MSS};
 use crate::{ACK, Arenas, Bound, Config, Conn, Ends, FIN, NO_RESET, RESETS, Run, SYN, State, Syns};
@@ -64,22 +66,23 @@ impl Sizes {
     }
 }
 
-/// A host of one row of the sizes, every callback counted (in `counted`).
-fn host(sizes: Sizes, seed: u32) -> Host {
+/// A host of one row of the sizes, every callback counted (in `counted`)
+/// into `tally`.
+fn host(sizes: Sizes, seed: u32, tally: &Tally) -> Host {
     let need = layout(&sizes.config());
     let rows = (0..need.rows)
         .map(|_| {
-            let rx = Bytes(vec![0; need.receive_bytes]);
-            let tx = Bytes(vec![0; need.send_bytes]);
-            let early = Runs(vec![Run::EMPTY; need.early]);
-            let sacked = Runs(vec![Run::EMPTY; need.runs]);
+            let rx = Bytes(vec![0; need.receive_bytes], tally.clone());
+            let tx = Bytes(vec![0; need.send_bytes], tally.clone());
+            let early = Runs(vec![Run::EMPTY; need.early], tally.clone());
+            let sacked = Runs(vec![Run::EMPTY; need.runs], tally.clone());
             Some(if sizes.flights > 0 {
                 Conn::closed_with_flight(
                     rx,
                     tx,
                     early,
                     sacked,
-                    Runs(vec![Run::EMPTY; sizes.flights]),
+                    Runs(vec![Run::EMPTY; sizes.flights], tally.clone()),
                 )
             } else {
                 Conn::closed(rx, tx, early, sacked)
@@ -91,8 +94,8 @@ fn host(sizes: Sizes, seed: u32) -> Host {
     Tcp::new(
         &sizes.config(),
         Arenas {
-            rows: CountRows(rows),
-            owed: OwedRing(vec![NO_RESET; need.owed]),
+            rows: CountRows(rows, tally.clone()),
+            owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
         },
         key,
     )
@@ -107,9 +110,10 @@ fn row_ref(h: &Host) -> &Row {
     h.rows.0[0].as_ref().expect("a row")
 }
 
-/// A (of the sizes `a`) connected to B; neither uses timestamps.
-fn established(a: Sizes, seed: u32) -> (Host, Host, u64) {
-    let mut ha = host(a, seed);
+/// A (of the sizes `a`) connected to B; neither uses timestamps. Both count
+/// into `tally`.
+fn established(a: Sizes, seed: u32, tally: &Tally) -> (Host, Host, u64) {
+    let mut ha = host(a, seed, tally);
     let mut hb = host(
         Sizes {
             bytes: 1 << 16,
@@ -118,6 +122,7 @@ fn established(a: Sizes, seed: u32) -> (Host, Host, u64) {
             flights: 0,
         },
         seed + 1,
+        tally,
     );
     hb.listen(0, 80, Bound::Any).expect("listen");
     row(&mut hb).set_timestamps(false);
@@ -169,8 +174,9 @@ fn row_step(h: &mut Host, network: &Network, bytes: &[u8], now: u64) -> usize {
     let decoded = segment::decode(network, bytes).expect("the segment decodes");
     let seg = crate::arrive::seg_of(&decoded, bytes.len());
     let key = h.key;
+    let tally = tally_of(h);
     let r = row(h);
-    let (calls, _) = counted(|| {
+    let (calls, _) = counted(&tally, || {
         crate::arrive_row_with(
             r,
             &key,
@@ -195,14 +201,14 @@ fn drain(h: &mut Host, now: u64) {
 
 /// A receiver of `early` places holding `early` one-octet runs ahead of
 /// RCV.NXT, a gap before each.
-fn holding(early: usize) -> (Host, u64, u64, Sizes) {
+fn holding(early: usize, tally: &Tally) -> (Host, u64, u64, Sizes) {
     let sizes = Sizes {
         bytes: 1 << 16,
         runs: 4,
         early,
         flights: 0,
     };
-    let (mut a, _, now) = established(sizes, 3);
+    let (mut a, _, now) = established(sizes, 3, tally);
     let next = row_ref(&a).incarnation.recv.next;
     let ack = row_ref(&a).incarnation.send.next;
     for k in 0..early as u64 {
@@ -221,9 +227,10 @@ fn bound(s: Sizes, l: usize) -> usize {
 
 #[test]
 fn text_over_held_runs() {
+    let tally = Tally::default();
     let mut seen = Vec::new();
     for n in [4usize, 32] {
-        let (mut a, next, ack, sizes) = holding(n);
+        let (mut a, next, ack, sizes) = holding(n, &tally);
         let text = vec![5u8; 2 * n + 1];
         let seg = from_b(next, ack, ACK, &text, Summary::absent());
         let calls = row_step(&mut a, &BA, &seg, 10);
@@ -240,6 +247,7 @@ fn text_over_held_runs() {
 
 #[test]
 fn text_in_order() {
+    let tally = Tally::default();
     let mut seen = Vec::new();
     for n in [100usize, 1400] {
         let sizes = Sizes {
@@ -248,7 +256,7 @@ fn text_in_order() {
             early: 4,
             flights: 0,
         };
-        let (mut a, _, _) = established(sizes, 5);
+        let (mut a, _, _) = established(sizes, 5, &tally);
         let next = row_ref(&a).incarnation.recv.next;
         let ack = row_ref(&a).incarnation.send.next;
         let text = vec![5u8; n];
@@ -271,9 +279,10 @@ fn text_in_order() {
 
 #[test]
 fn fin_past_held_runs() {
+    let tally = Tally::default();
     let mut seen = Vec::new();
     for n in [4usize, 32] {
-        let (mut a, next, ack, sizes) = holding(n);
+        let (mut a, next, ack, sizes) = holding(n, &tally);
         let seg = from_b(
             next + 2 * n as u64 + 10,
             ack,
@@ -293,14 +302,14 @@ fn fin_past_held_runs() {
 
 /// A sender with a scoreboard of `runs` places, data in flight, and the
 /// board full: `runs` SACKed runs of five octets, a gap before each.
-fn full_board(runs: usize) -> (Host, u64, Sizes) {
+fn full_board(runs: usize, tally: &Tally) -> (Host, u64, Sizes) {
     let sizes = Sizes {
         bytes: 1 << 16,
         runs,
         early: 4,
         flights: 0,
     };
-    let (mut a, _, now) = established(sizes, 7);
+    let (mut a, _, now) = established(sizes, 7, tally);
     let data = vec![0x5a; 12 * runs + 64];
     assert_eq!(
         crate::common::row_send(&mut a, 0, &data).unwrap(),
@@ -334,9 +343,10 @@ fn full_board(runs: usize) -> (Host, u64, Sizes) {
 
 #[test]
 fn sack_blocks_into_a_full_board() {
+    let tally = Tally::default();
     let mut seen = Vec::new();
     for n in [4usize, 32] {
-        let (mut a, una, sizes) = full_board(n);
+        let (mut a, una, sizes) = full_board(n, &tally);
         let peer = row_ref(&a).incarnation.recv.next;
         // Four new blocks past the board's runs: each is looked for and
         // added, walking the full board.
@@ -362,14 +372,14 @@ fn sack_blocks_into_a_full_board() {
 
 /// A sender with a flight table of `groups` places, every place holding a
 /// group of one packet under a path retry, and the data sent.
-fn flights(groups: usize) -> (Host, u64, Sizes) {
+fn flights(groups: usize, tally: &Tally) -> (Host, u64, Sizes) {
     let sizes = Sizes {
         bytes: 1 << 16,
         runs: 4,
         early: 4,
         flights: groups,
     };
-    let (mut a, _, now) = established(sizes, 11);
+    let (mut a, _, now) = established(sizes, 11, tally);
     let packet = SMALLEST_MSS + 1;
     let total = (groups as u64) * (packet + 1);
     let data = vec![0x5a; total as usize];
@@ -383,7 +393,7 @@ fn flights(groups: usize) -> (Host, u64, Sizes) {
     let max = r.incarnation.send.max;
     assert!(max >= una + total, "the data went out");
     // Groups of packets of alternating lengths, so no two join.
-    let mut f = Flight::new(Some(Runs(vec![Run::EMPTY; groups])));
+    let mut f = Flight::new(Some(Runs(vec![Run::EMPTY; groups], tally.clone())));
     let mut at = una;
     for k in 0..groups as u64 {
         let len = packet + (k % 2);
@@ -398,9 +408,10 @@ fn flights(groups: usize) -> (Host, u64, Sizes) {
 
 #[test]
 fn ack_of_many_flight_groups() {
+    let tally = Tally::default();
     let mut seen = Vec::new();
     for n in [8usize, 24] {
-        let (mut a, end, sizes) = flights(n);
+        let (mut a, end, sizes) = flights(n, &tally);
         let peer = row_ref(&a).incarnation.recv.next;
         let seg = from_b(peer, end, ACK, &[], Summary::absent());
         let calls = row_step(&mut a, &BA, &seg, 20);
@@ -415,6 +426,7 @@ fn ack_of_many_flight_groups() {
 
 #[test]
 fn syn_on_a_listener() {
+    let tally = Tally::default();
     let mut seen = Vec::new();
     for text in [0usize, 512] {
         let sizes = Sizes {
@@ -423,7 +435,7 @@ fn syn_on_a_listener() {
             early: 4,
             flights: 0,
         };
-        let mut a = host(sizes, 13);
+        let mut a = host(sizes, 13, &tally);
         a.listen(0, 10000, Bound::Any).expect("listen");
         let data = vec![1u8; text];
         let seg = from_b(77_000, 0, SYN, &data, Summary::absent());

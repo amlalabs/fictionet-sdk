@@ -6,6 +6,7 @@
 #![allow(missing_docs)]
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
@@ -13,32 +14,35 @@ use fictionet_layer_ip::{
     layout,
 };
 
-thread_local! {
-    static CALLS: Cell<usize> = const { Cell::new(0) };
+/// The storage callbacks of one layer's arenas, shared by its arenas.
+type Calls = Rc<Cell<usize>>;
+
+fn hit(calls: &Calls) {
+    calls.set(calls.get() + 1);
 }
 
-fn hit() {
-    CALLS.with(|calls| calls.set(calls.get() + 1));
-}
-
-fn counted<T>(f: impl FnOnce() -> T) -> (T, usize) {
-    CALLS.with(|calls| calls.set(0));
+fn counted<T>(calls: &Calls, f: impl FnOnce() -> T) -> (T, usize) {
+    calls.set(0);
     let result = f();
-    (result, CALLS.with(Cell::get))
+    (result, calls.get())
 }
 
-struct Counted<T>(Vec<T>);
+struct Counted<T>(Vec<T>, Calls);
+
+fn counted_arena<T>(calls: &Calls, values: Vec<T>) -> Counted<T> {
+    Counted(values, Rc::clone(calls))
+}
 
 impl<T> AsRef<[T]> for Counted<T> {
     fn as_ref(&self) -> &[T] {
-        hit();
+        hit(&self.1);
         &self.0
     }
 }
 
 impl<T> AsMut<[T]> for Counted<T> {
     fn as_mut(&mut self) -> &mut [T] {
-        hit();
+        hit(&self.1);
         &mut self.0
     }
 }
@@ -73,33 +77,34 @@ const fn limits(n: usize) -> Limits {
     }
 }
 
-fn arenas(limits: &Limits) -> Arenas<Counting> {
+fn arenas(calls: &Calls, limits: &Limits) -> Arenas<Counting> {
     let need = layout(limits);
     Arenas {
-        addresses4: Counted(vec![NO_CIDR4; need.addresses4]),
-        addresses6: Counted(vec![NO_CIDR6; need.addresses6]),
-        routes4: Counted(vec![NO_ROUTE4; need.routes4]),
-        routes6: Counted(vec![NO_ROUTE6; need.routes6]),
-        slots: Counted(vec![FREE; need.slots]),
-        reassembly: Counted(vec![0; need.reassembly_bytes]),
-        messages: Counted(vec![NO_MESSAGE; need.messages]),
-        message_bytes: Counted(vec![0; need.messages_bytes]),
-        path_mtu4: Counted(vec![NO_PMTU4; need.path_mtu_entries.0]),
-        path_mtu6: Counted(vec![NO_PMTU6; need.path_mtu_entries.1]),
+        addresses4: counted_arena(calls, vec![NO_CIDR4; need.addresses4]),
+        addresses6: counted_arena(calls, vec![NO_CIDR6; need.addresses6]),
+        routes4: counted_arena(calls, vec![NO_ROUTE4; need.routes4]),
+        routes6: counted_arena(calls, vec![NO_ROUTE6; need.routes6]),
+        slots: counted_arena(calls, vec![FREE; need.slots]),
+        reassembly: counted_arena(calls, vec![0; need.reassembly_bytes]),
+        messages: counted_arena(calls, vec![NO_MESSAGE; need.messages]),
+        message_bytes: counted_arena(calls, vec![0; need.messages_bytes]),
+        path_mtu4: counted_arena(calls, vec![NO_PMTU4; need.path_mtu_entries.0]),
+        path_mtu6: counted_arena(calls, vec![NO_PMTU6; need.path_mtu_entries.1]),
     }
 }
 
-fn layer(n: usize) -> Ip<Counting> {
+fn layer(calls: &Calls, n: usize) -> Ip<Counting> {
     let limits = limits(n);
-    Ip::new(Config::new(1500), &limits, arenas(&limits)).expect("the arenas fit")
+    Ip::new(Config::new(1500), &limits, arenas(calls, &limits)).expect("the arenas fit")
 }
 
 #[test]
 fn arena_fit_reads_each_arena_once() {
+    let tally = Calls::default();
     for n in SIZES {
         let limits = limits(n);
-        let arenas = arenas(&limits);
-        let (fits, calls) = counted(|| arenas.fit(&layout(&limits)));
+        let arenas = arenas(&tally, &limits);
+        let (fits, calls) = counted(&tally, || arenas.fit(&layout(&limits)));
         assert!(fits);
         assert_eq!(calls, 10, "one read per arena at size {n}");
     }
@@ -107,10 +112,11 @@ fn arena_fit_reads_each_arena_once() {
 
 #[test]
 fn initialization_callbacks_follow_slot_count() {
+    let tally = Calls::default();
     for n in SIZES {
         let limits = limits(n);
-        let arenas = arenas(&limits);
-        let (ip, calls) = counted(|| Ip::new(Config::new(1500), &limits, arenas));
+        let arenas = arenas(&tally, &limits);
+        let (ip, calls) = counted(&tally, || Ip::new(Config::new(1500), &limits, arenas));
         assert!(ip.is_some());
         // Ten arena checks, one message table write, eight host callbacks,
         // one slot table write, and one byte-arena callback per slot.
@@ -120,34 +126,38 @@ fn initialization_callbacks_follow_slot_count() {
 
 #[test]
 fn configuration_refresh_takes_no_storage_callback() {
+    let tally = Calls::default();
     for n in SIZES {
-        let mut ip = layer(n);
-        let ((), calls) = counted(|| ip.configured());
+        let mut ip = layer(&tally, n);
+        let ((), calls) = counted(&tally, || ip.configured());
         assert_eq!(calls, 0, "configuration refresh at size {n}");
     }
 }
 
 #[test]
 fn empty_slot_scan_reads_each_slot_once() {
+    let tally = Calls::default();
     for n in SIZES {
-        let mut ip = layer(n);
-        let ((), calls) = counted(|| ip.expire(0));
+        let mut ip = layer(&tally, n);
+        let ((), calls) = counted(&tally, || ip.expire(0));
         assert_eq!(calls, n, "one read per empty slot at size {n}");
     }
 }
 
 #[test]
 fn configured_payload_queries_use_cached_limits() {
+    let tally = Calls::default();
     for n in SIZES {
-        let ip = layer(n);
-        let ((receive, send), calls) = counted(|| ip.max_sizes4(0, (0, 0xc000_0201, 0)));
+        let ip = layer(&tally, n);
+        let ((receive, send), calls) = counted(&tally, || ip.max_sizes4(0, (0, 0xc000_0201, 0)));
         let expected_receive = u32::try_from(layout(&limits(n)).data_max)
             .expect("configured receive size fits u32")
             .max(1480);
         assert_eq!((receive, send), (expected_receive, 1480));
         assert_eq!(calls, 0);
-        let ((receive, send), calls) =
-            counted(|| ip.max_sizes6(0x2001_0db8_0000_0000_0000_0000_0000_0001));
+        let ((receive, send), calls) = counted(&tally, || {
+            ip.max_sizes6(0x2001_0db8_0000_0000_0000_0000_0000_0001)
+        });
         assert!(receive >= send);
         assert_eq!(send, 1460);
         assert_eq!(calls, 0);
@@ -156,23 +166,25 @@ fn configured_payload_queries_use_cached_limits() {
 
 #[test]
 fn configured_table_views_read_once() {
+    let tally = Calls::default();
     for n in SIZES {
-        let ip = layer(n);
-        assert_eq!(counted(|| ip.host.mtu6()), (1500, 0));
-        assert_eq!(counted(|| ip.host.addresses4().len()), (0, 1));
-        assert_eq!(counted(|| ip.host.addresses6().len()), (0, 1));
-        assert_eq!(counted(|| ip.host.routes4().len()), (0, 1));
-        assert_eq!(counted(|| ip.host.routes6().len()), (0, 1));
-        assert_eq!(counted(|| ip.host.pmtu6_entries().len()), (n, 1));
+        let ip = layer(&tally, n);
+        assert_eq!(counted(&tally, || ip.host.mtu6()), (1500, 0));
+        assert_eq!(counted(&tally, || ip.host.addresses4().len()), (0, 1));
+        assert_eq!(counted(&tally, || ip.host.addresses6().len()), (0, 1));
+        assert_eq!(counted(&tally, || ip.host.routes4().len()), (0, 1));
+        assert_eq!(counted(&tally, || ip.host.routes6().len()), (0, 1));
+        assert_eq!(counted(&tally, || ip.host.pmtu6_entries().len()), (n, 1));
     }
 }
 
 #[test]
 fn acquiring_configuration_does_not_access_storage() {
+    let tally = Calls::default();
     for n in SIZES {
-        let mut ip = layer(n);
-        assert_eq!(counted(|| ip.set_acquiring4(true)), ((), 0));
-        assert_eq!(counted(|| ip.set_acquiring4(false)), ((), 0));
+        let mut ip = layer(&tally, n);
+        assert_eq!(counted(&tally, || ip.set_acquiring4(true)), ((), 0));
+        assert_eq!(counted(&tally, || ip.set_acquiring4(false)), ((), 0));
     }
 }
 
@@ -180,22 +192,23 @@ fn acquiring_configuration_does_not_access_storage() {
 fn configured_route_and_clock_updates_do_not_access_storage() {
     use fictionet_interface_packets::LinkParameters;
 
+    let tally = Calls::default();
     for n in SIZES {
-        let mut ip = layer(n);
-        assert_eq!(counted(|| ip.host.clear_routes4()), ((), 0));
-        assert_eq!(counted(|| ip.host.clear_routes6()), ((), 0));
-        assert_eq!(counted(|| ip.host.set_now(10)), ((), 0));
-        assert_eq!(counted(|| ip.host.tick(20)), (20, 0));
-        assert_eq!(counted(|| ip.host.path_mtu_clock(30)), ((), 0));
+        let mut ip = layer(&tally, n);
+        assert_eq!(counted(&tally, || ip.host.clear_routes4()), ((), 0));
+        assert_eq!(counted(&tally, || ip.host.clear_routes6()), ((), 0));
+        assert_eq!(counted(&tally, || ip.host.set_now(10)), ((), 0));
+        assert_eq!(counted(&tally, || ip.host.tick(20)), (20, 0));
+        assert_eq!(counted(&tally, || ip.host.path_mtu_clock(30)), ((), 0));
         assert_eq!(
-            counted(|| ip.host.link_parameters(LinkParameters {
+            counted(&tally, || ip.host.link_parameters(LinkParameters {
                 link_mtu: 1400,
                 cur_hop_limit: 64,
                 router: 0,
             })),
             ((), 0)
         );
-        assert_eq!(counted(|| ip.host.mtu6()), (1400, 0));
+        assert_eq!(counted(&tally, || ip.host.mtu6()), (1400, 0));
     }
 }
 
@@ -221,18 +234,25 @@ fn configured_address_and_route_installation_at_two_sizes() {
         gateway: 0x2001_0db8_0000_0000_0000_0000_0000_0002,
         expires_at: u64::MAX,
     };
+    let tally = Calls::default();
     for n in SIZES {
-        let mut ip = layer(n);
-        assert_eq!(counted(|| ip.host.add4(addr4)), (true, 1));
-        assert_eq!(counted(|| ip.host.add6(addr6)), (true, 1));
-        assert_eq!(counted(|| ip.host.add_route4(route4)), (true, 1));
-        assert_eq!(counted(|| ip.host.add_route6(route6)), (true, 1));
-        assert_eq!(counted(|| ip.host.addresses4() == [addr4]), (true, 1));
-        assert_eq!(counted(|| ip.host.addresses6() == [addr6]), (true, 1));
-        assert_eq!(counted(|| ip.host.routes4() == [route4]), (true, 1));
-        assert_eq!(counted(|| ip.host.routes6() == [route6]), (true, 1));
-        assert_eq!(counted(|| ip.host.holds4(addr4.address)), (true, 1));
-        assert_eq!(counted(|| ip.host.holds6(addr6.address)), (true, 1));
+        let mut ip = layer(&tally, n);
+        assert_eq!(counted(&tally, || ip.host.add4(addr4)), (true, 1));
+        assert_eq!(counted(&tally, || ip.host.add6(addr6)), (true, 1));
+        assert_eq!(counted(&tally, || ip.host.add_route4(route4)), (true, 1));
+        assert_eq!(counted(&tally, || ip.host.add_route6(route6)), (true, 1));
+        assert_eq!(
+            counted(&tally, || ip.host.addresses4() == [addr4]),
+            (true, 1)
+        );
+        assert_eq!(
+            counted(&tally, || ip.host.addresses6() == [addr6]),
+            (true, 1)
+        );
+        assert_eq!(counted(&tally, || ip.host.routes4() == [route4]), (true, 1));
+        assert_eq!(counted(&tally, || ip.host.routes6() == [route6]), (true, 1));
+        assert_eq!(counted(&tally, || ip.host.holds4(addr4.address)), (true, 1));
+        assert_eq!(counted(&tally, || ip.host.holds6(addr6.address)), (true, 1));
     }
 }
 
@@ -240,15 +260,16 @@ fn configured_address_and_route_installation_at_two_sizes() {
 fn configured_group_membership_at_two_sizes() {
     let group4 = 0xef01_0203;
     let group6 = 0xff02_0000_0000_0000_0000_0000_0000_1234;
+    let tally = Calls::default();
     for n in SIZES {
-        let mut ip = layer(n);
-        assert_eq!(counted(|| ip.host.join_group4(group4)), (true, 0));
-        assert_eq!(counted(|| ip.host.join_group6(group6)), (true, 0));
-        assert_eq!(counted(|| ip.host.has_group4(group4)), (true, 0));
-        assert_eq!(counted(|| ip.host.has_group6(group6)), (true, 0));
-        assert_eq!(counted(|| ip.host.leave_group4(group4)), (true, 0));
-        assert_eq!(counted(|| ip.host.leave_group6(group6)), (true, 0));
-        assert_eq!(counted(|| ip.host.has_group4(group4)), (false, 0));
-        assert_eq!(counted(|| ip.host.has_group6(group6)), (false, 0));
+        let mut ip = layer(&tally, n);
+        assert_eq!(counted(&tally, || ip.host.join_group4(group4)), (true, 0));
+        assert_eq!(counted(&tally, || ip.host.join_group6(group6)), (true, 0));
+        assert_eq!(counted(&tally, || ip.host.has_group4(group4)), (true, 0));
+        assert_eq!(counted(&tally, || ip.host.has_group6(group6)), (true, 0));
+        assert_eq!(counted(&tally, || ip.host.leave_group4(group4)), (true, 0));
+        assert_eq!(counted(&tally, || ip.host.leave_group6(group6)), (true, 0));
+        assert_eq!(counted(&tally, || ip.host.has_group4(group4)), (false, 0));
+        assert_eq!(counted(&tally, || ip.host.has_group6(group6)), (false, 0));
     }
 }

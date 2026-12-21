@@ -1,61 +1,22 @@
 #![allow(missing_docs)]
 
-mod allocator {
-    use std::alloc::{GlobalAlloc, Layout, System};
-    use std::cell::Cell;
+#[global_allocator]
+static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-    thread_local! {
-        static MADE: Cell<u64> = const { Cell::new(0) };
-    }
-
-    pub fn made() -> u64 {
-        MADE.with(Cell::get)
-    }
-
-    fn tally() {
-        let _ = MADE.try_with(|made| made.set(made.get().saturating_add(1)));
-    }
-
-    struct Counting;
-
-    // SAFETY: every call forwards directly to the system allocator with the
-    // same arguments; counting only updates a thread-local integer cell and
-    // never allocates.
-    #[allow(
-        unsafe_code,
-        reason = "a global allocator is an unsafe trait implementation"
-    )]
-    unsafe impl GlobalAlloc for Counting {
-        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            tally();
-            // SAFETY: caller upholds the GlobalAlloc contract.
-            unsafe { System.alloc(layout) }
-        }
-
-        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-            tally();
-            // SAFETY: caller upholds the GlobalAlloc contract.
-            unsafe { System.alloc_zeroed(layout) }
-        }
-
-        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-            // SAFETY: caller upholds the GlobalAlloc contract.
-            unsafe { System.dealloc(ptr, layout) }
-        }
-
-        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-            tally();
-            // SAFETY: caller upholds the GlobalAlloc contract.
-            unsafe { System.realloc(ptr, layout, new_size) }
-        }
-    }
-
-    #[global_allocator]
-    static ALLOCATOR: Counting = Counting;
-}
-
-pub(crate) fn allocations_made() -> u64 {
-    allocator::made()
+/// The octets this thread has allocated so far, reallocations included.
+///
+/// The count is jemalloc's own for the thread. Two readings are equal
+/// exactly when the thread allocated nothing between them.
+#[allow(
+    unsafe_code,
+    reason = "jemalloc gives its count as a pointer to the thread's counter"
+)]
+pub(crate) fn allocated_bytes() -> u64 {
+    let counter = tikv_jemalloc_ctl::thread::allocatedp::read()
+        .expect("jemalloc counts each thread's octets");
+    // SAFETY: called on a live thread, outside any thread-local destructor,
+    // so jemalloc's data for the thread is live.
+    unsafe { counter.get() }
 }
 
 mod suite;

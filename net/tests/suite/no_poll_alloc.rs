@@ -12,9 +12,9 @@ use super::memory::{Memory, net_sized};
 use super::support::fixed_pipe::FixedPipe;
 
 fn count_allocations<R>(f: impl FnOnce() -> R) -> (R, u64) {
-    let before = crate::allocations_made();
+    let before = crate::allocated_bytes();
     let out = f();
-    let after = crate::allocations_made();
+    let after = crate::allocated_bytes();
     (out, after - before)
 }
 

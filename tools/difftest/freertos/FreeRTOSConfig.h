@@ -35,12 +35,11 @@
 #define configENABLE_BACKWARD_COMPATIBILITY 0
 #define configASSERT_DEFINED 1
 
-/* Memory: the kernel and FreeRTOS+TCP allocate from one static array
- * (heap_4.c, defined in shim.c) so a host's whole state is in the loaded
- * library's own data. */
+/* Memory: the kernel and FreeRTOS+TCP allocate from one array of
+ * configTOTAL_HEAP_SIZE octets in the host's struct (shim.c), which
+ * heap_5.c takes as its one region. */
 #define configSUPPORT_DYNAMIC_ALLOCATION 1
 #define configSUPPORT_STATIC_ALLOCATION 0
-#define configAPPLICATION_ALLOCATED_HEAP 1
 #define configTOTAL_HEAP_SIZE ((size_t)(24U * 1024U * 1024U))
 
 #define INCLUDE_vTaskDelete 0

@@ -178,13 +178,14 @@ mod freertos {
     use std::path::PathBuf;
 
     /// The kernel files `FreeRTOS-Plus-TCP` needs (no software timers, no
-    /// stream buffers), and the heap.
+    /// stream buffers), and the heap that takes its memory from the host
+    /// (`heap_5.c`, one region).
     const KERNEL: &[&str] = &[
         "tasks.c",
         "queue.c",
         "list.c",
         "event_groups.c",
-        "portable/MemMang/heap_4.c",
+        "portable/MemMang/heap_5.c",
     ];
 
     /// `FreeRTOS-Plus-TCP`'s sources, as its `source/CMakeLists.txt` lists

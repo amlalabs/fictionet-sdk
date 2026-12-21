@@ -3,3 +3,15 @@
 # struct.
 too-many-lines-threshold = 70
 too-many-arguments-threshold = 7
+
+# No globals and no thread locals, in library code, tests, tools and
+# benches: all state is passed explicitly, as a value or a parameter.
+disallowed-macros = [
+    { path = "std::thread_local", reason = "no thread locals: pass the state explicitly" },
+]
+disallowed-types = [
+    { path = "std::thread::LocalKey", reason = "no thread locals: pass the state explicitly" },
+    { path = "std::sync::OnceLock", reason = "no globals: pass the value explicitly" },
+    { path = "std::sync::LazyLock", reason = "no globals: pass the value explicitly" },
+    { path = "std::cell::OnceCell", reason = "no globals: pass the value explicitly" },
+]

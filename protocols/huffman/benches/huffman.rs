@@ -125,7 +125,7 @@ impl Valid {
 }
 
 /// Runs `call` and checks every answer is `expected`. A macro, so that the
-/// closure, which names the row in the instruction table, is the benchmark
+/// closure, which names the line in the instruction counts, is the benchmark
 /// function's own.
 macro_rules! checked {
     ($bench:expr, $expected:expr, $call:expr) => {{

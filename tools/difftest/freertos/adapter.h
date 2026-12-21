@@ -1,6 +1,6 @@
 /* The call boundary between `src/freertos.rs` and the shim: one entry point,
- * ft_entry, taking a struct ft_call. Pointers in a call are borrowed for the
- * call only. */
+ * ft_entry, taking the host and a struct ft_call. Pointers in a call are
+ * borrowed for the call only. */
 #ifndef FICTIONET_FREERTOS_ADAPTER_H
 #define FICTIONET_FREERTOS_ADAPTER_H
 #include <stddef.h>
@@ -68,9 +68,16 @@ struct ft_call {
     int64_t result;
 };
 
+/* One host's state (shim.c). The caller allocates ft_host_size() octets,
+ * aligned to ft_host_align() and zeroed, passes them to every call, and
+ * frees them once it is done with the library. */
+struct ft_host;
+size_t ft_host_size(void);
+size_t ft_host_align(void);
+
 /* 0, or -1 once the host has failed (ft_error says why); a failed host
  * does nothing more. */
-int ft_entry(struct ft_call *call);
-const char *ft_error(void);
+int ft_entry(struct ft_host *host, struct ft_call *call);
+const char *ft_error(const struct ft_host *host);
 
 #endif

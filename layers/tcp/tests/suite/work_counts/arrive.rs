@@ -22,7 +22,9 @@ use fictionet_core::layer::Takes;
 use fictionet_interface_datagrams::{Datagram, IcmpMessage, LinkCast, Specific, Up, Upward};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
-use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted};
+use super::counting::{
+    Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, check, counted, tally_of,
+};
 use crate::common::{F_ACK, F_SYN, Opens, pull, row_send, text_at};
 use crate::flight::{Flight, SMALLEST_MSS};
 use crate::{Arenas, Bound, Conn, NO_RESET, PROTOCOL, Run, State, Tcp, layout, wire};
@@ -78,17 +80,17 @@ impl Shape {
 }
 
 /// A host of the shape, every row CLOSED with its flight table, its key from
-/// `seed`.
-fn host(shape: Shape, seed: u32) -> Host {
+/// `seed`, its storage counting into `tally`.
+fn host(shape: Shape, seed: u32, tally: &Tally) -> Host {
     let need = layout(&shape.sizes.config());
     let rows = (0..need.rows)
         .map(|_| {
             Some(Conn::closed_with_flight(
-                Bytes(vec![0; need.receive_bytes]),
-                Bytes(vec![0; need.send_bytes]),
-                Runs(vec![Run::EMPTY; need.early]),
-                Runs(vec![Run::EMPTY; need.runs]),
-                Runs(vec![Run::EMPTY; shape.flights]),
+                Bytes(vec![0; need.receive_bytes], tally.clone()),
+                Bytes(vec![0; need.send_bytes], tally.clone()),
+                Runs(vec![Run::EMPTY; need.early], tally.clone()),
+                Runs(vec![Run::EMPTY; need.runs], tally.clone()),
+                Runs(vec![Run::EMPTY; shape.flights], tally.clone()),
             ))
         })
         .collect();
@@ -97,8 +99,8 @@ fn host(shape: Shape, seed: u32) -> Host {
     Tcp::new(
         &shape.sizes.config(),
         Arenas {
-            rows: CountRows(rows),
-            owed: OwedRing(vec![NO_RESET; need.owed]),
+            rows: CountRows(rows, tally.clone()),
+            owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
         },
         key,
     )
@@ -158,7 +160,8 @@ fn up(h: &mut Host, now: u64, p: &[u8], mtu: Option<u32>) -> usize {
         protocol: PROTOCOL,
         d,
     });
-    let (c, _) = counted(|| match mtu {
+    let tally = tally_of(h);
+    let (c, _) = counted(&tally, || match mtu {
         None => {
             let _ = Takes::arrive(h, now, below);
         }
@@ -195,7 +198,8 @@ fn icmp(h: &mut Host, now: u64, port: u16, seq: u32, mtu: Option<u32>) -> usize 
         protocol: PROTOCOL,
         e,
     });
-    let (c, _) = counted(|| match mtu {
+    let tally = tally_of(h);
+    let (c, _) = counted(&tally, || match mtu {
         None => {
             let _ = Takes::arrive(h, now, below);
         }
@@ -230,7 +234,8 @@ fn drain(h: &mut Host, now: u64) {
 /// each.
 fn run(shape: Shape, mtu: Option<u32>) -> Vec<(&'static str, usize, usize)> {
     let rows = shape.sizes.rows;
-    let mut h = host(shape, 1);
+    let tally = Tally::default();
+    let mut h = host(shape, 1, &tally);
     h.set_cookie_key(CookieKey::new([11; 32]));
     for at in 0..rows - 2 {
         h.listen(at, 2000 + at as u16, Bound::Any).unwrap();
@@ -308,7 +313,7 @@ fn run(shape: Shape, mtu: Option<u32>) -> Vec<(&'static str, usize, usize)> {
     let row = h.rows.0[rows - 1].as_mut().unwrap();
     let una = row.incarnation.send.una;
     assert!(row.incarnation.send.max >= una + total, "the data went out");
-    let mut f = Flight::new(Some(Runs(vec![Run::EMPTY; shape.flights])));
+    let mut f = Flight::new(Some(Runs(vec![Run::EMPTY; shape.flights], tally.clone())));
     let mut at = una;
     for k in 0..shape.flights as u64 {
         let len = packet_len + (k % 2);

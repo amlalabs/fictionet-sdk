@@ -7,6 +7,7 @@
 #![allow(clippy::pedantic, clippy::nursery)]
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use crate::Run;
 use crate::common::Opens;
@@ -15,62 +16,69 @@ use crate::{ACK, Arenas, Config, Conn, Ends, FIN, Memory, NO_RESET, Owed, RESETS
 use crate::{State, Tcp, layout, wire};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
-thread_local! {
-    static RUNS: Cell<usize> = const { Cell::new(0) };
-    static BYTES: Cell<usize> = const { Cell::new(0) };
+/// The run-table and the buffer callbacks counted so far.
+#[derive(Default)]
+struct Counts {
+    runs: Cell<usize>,
+    bytes: Cell<usize>,
 }
 
-fn hit(c: &'static std::thread::LocalKey<Cell<usize>>) {
-    c.with(|c| c.set(c.get() + 1));
+/// One test's counts, shared by every storage value whose callbacks count.
+type Tally = Rc<Counts>;
+
+fn hit(c: &Cell<usize>) {
+    c.set(c.get() + 1);
 }
 
-/// The run-table and buffer callbacks `f` makes.
-fn counted<T>(f: impl FnOnce() -> T) -> (T, usize, usize) {
-    RUNS.with(|c| c.set(0));
-    BYTES.with(|c| c.set(0));
+/// The run-table and buffer callbacks `f` makes on storage holding `tally`.
+fn counted<T>(tally: &Counts, f: impl FnOnce() -> T) -> (T, usize, usize) {
+    tally.runs.set(0);
+    tally.bytes.set(0);
     let out = f();
-    (out, RUNS.with(Cell::get), BYTES.with(Cell::get))
+    (out, tally.runs.get(), tally.bytes.get())
 }
 
-/// A run table; `counts` picks the one whose callbacks are counted.
+/// A run table; `counts` holds the tally of the one whose callbacks are
+/// counted.
 struct CountRuns {
     runs: Vec<Run>,
-    counts: bool,
+    counts: Option<Tally>,
 }
 impl AsRef<[Run]> for CountRuns {
     fn as_ref(&self) -> &[Run] {
-        if self.counts {
-            hit(&RUNS);
+        if let Some(tally) = &self.counts {
+            hit(&tally.runs);
         }
         &self.runs
     }
 }
 impl AsMut<[Run]> for CountRuns {
     fn as_mut(&mut self) -> &mut [Run] {
-        if self.counts {
-            hit(&RUNS);
+        if let Some(tally) = &self.counts {
+            hit(&tally.runs);
         }
         &mut self.runs
     }
 }
 
-/// A byte buffer; `counts` picks the one whose callbacks are counted.
+/// A byte buffer; `counts` holds the tally of the one whose callbacks are
+/// counted.
 struct CountBytes {
     bytes: Vec<u8>,
-    counts: bool,
+    counts: Option<Tally>,
 }
 impl AsRef<[u8]> for CountBytes {
     fn as_ref(&self) -> &[u8] {
-        if self.counts {
-            hit(&BYTES);
+        if let Some(tally) = &self.counts {
+            hit(&tally.bytes);
         }
         &self.bytes
     }
 }
 impl AsMut<[u8]> for CountBytes {
     fn as_mut(&mut self) -> &mut [u8] {
-        if self.counts {
-            hit(&BYTES);
+        if let Some(tally) = &self.counts {
+            hit(&tally.bytes);
         }
         &mut self.bytes
     }
@@ -79,11 +87,11 @@ impl AsMut<[u8]> for CountBytes {
 // ---- flight ----------------------------------------------------------
 
 /// `n` groups of one packet each, lengths alternating so no two join, in
-/// a table of `places`.
-fn flight(n: usize, places: usize, packet: u64) -> (Flight<CountRuns>, Vec<u64>) {
+/// a table of `places` counting into `tally`.
+fn flight(n: usize, places: usize, packet: u64, tally: &Tally) -> (Flight<CountRuns>, Vec<u64>) {
     let mut f = Flight::new(Some(CountRuns {
         runs: vec![Run::EMPTY; places],
-        counts: true,
+        counts: Some(tally.clone()),
     }));
     let mut starts = Vec::new();
     let mut at = 1_000;
@@ -105,12 +113,13 @@ fn log2(n: usize) -> usize {
 /// (at most `len` rounds): each round reads one group, at most one callback.
 #[test]
 fn flight_search_and_walk() {
+    let tally = Tally::default();
     for n in [8usize, 64] {
-        let (mut f, starts) = flight(n, n, SMALLEST_MSS + 1);
+        let (mut f, starts) = flight(n, n, SMALLEST_MSS + 1, &tally);
         let end = starts[n];
         f.begin_retry(1_000, end, u64::MAX / 2, true);
         // From the first group: the search, then a walk of every group.
-        let (found, runs, _) = counted(|| f.oversized(1_000, 1_000, u64::MAX / 2));
+        let (found, runs, _) = counted(&tally, || f.oversized(1_000, 1_000, u64::MAX / 2));
         assert_eq!(found, None);
         println!("flight n={n}: oversized from the first group: {runs} callbacks");
         assert!(
@@ -119,7 +128,7 @@ fn flight_search_and_walk() {
         );
         assert!(runs >= n - 1, "the walk reads every group but the tail");
         // From past the last group: the search alone.
-        let (found, runs, _) = counted(|| f.oversized(end, 1_000, u64::MAX / 2));
+        let (found, runs, _) = counted(&tally, || f.oversized(end, 1_000, u64::MAX / 2));
         assert_eq!(found, None);
         println!("flight n={n}: oversized past the last group: {runs} callbacks");
         assert!(runs <= log2(n) + 1, "search past log2 len + 1 rounds");
@@ -130,17 +139,18 @@ fn flight_search_and_walk() {
 /// is left: `len - 1` rounds at most, one callback for the call.
 #[test]
 fn flight_discard() {
+    let tally = Tally::default();
     for n in [8usize, 64] {
-        let (mut f, starts) = flight(n, n, SMALLEST_MSS + 1);
+        let (mut f, starts) = flight(n, n, SMALLEST_MSS + 1, &tally);
         let end = starts[n];
         f.begin_retry(1_000, end, u64::MAX / 2, true);
         let una = starts[n - 1];
-        let (kept, runs, _) = counted(|| f.acknowledge(una));
+        let (kept, runs, _) = counted(&tally, || f.acknowledge(una));
         assert!(kept);
         println!("flight n={n}: acknowledge to the last group: {runs} callbacks");
         assert_eq!(runs, 1, "the loop reads the table it was handed");
         // One group is left: a walk from it reads none but the tail.
-        let (_, runs, _) = counted(|| f.oversized(una, una, u64::MAX / 2));
+        let (_, runs, _) = counted(&tally, || f.oversized(una, una, u64::MAX / 2));
         println!("flight n={n}: walk after: {runs} callbacks");
         assert_eq!(runs, 0, "{} groups dropped in {} rounds", n - 1, n - 1);
     }
@@ -151,11 +161,14 @@ fn flight_discard() {
 /// of the first group's first part shifts every later group by one.
 #[test]
 fn flight_replace() {
+    let tally = Tally::default();
     let packet = 2 * (SMALLEST_MSS + 1);
     for n in [8usize, 64] {
-        let (mut f, starts) = flight(n, n + 1, packet);
+        let (mut f, starts) = flight(n, n + 1, packet, &tally);
         let end = starts[n];
-        let (_, runs, _) = counted(|| f.retransmitted(1_000, 1_000 + SMALLEST_MSS + 1, 1_000));
+        let (_, runs, _) = counted(&tally, || {
+            f.retransmitted(1_000, 1_000 + SMALLEST_MSS + 1, 1_000)
+        });
         println!("flight n={n}: resend of a part of the first group: {runs} callbacks");
         // The discard's read, two searches, two group reads and the write:
         // the parts and the shift make none.
@@ -165,7 +178,7 @@ fn flight_replace() {
         );
         // Every group is still there, one further on: the walk finds n + 1.
         f.begin_retry(1_000, end, u64::MAX / 2, true);
-        let (_, runs, _) = counted(|| f.oversized(1_000, 1_000, u64::MAX / 2));
+        let (_, runs, _) = counted(&tally, || f.oversized(1_000, 1_000, u64::MAX / 2));
         println!("flight n={n}: walk after the shift: {runs} callbacks");
         assert!(runs >= n && runs <= (log2(n + 1) + 1) + n + 1);
         // The first group is now two packets of its own: the part resent,
@@ -227,8 +240,8 @@ const BA: Network = Network::V4 {
 const PEER: u64 = 5_000_000;
 
 /// ESTABLISHED with room for `runs` early runs; only the early table and
-/// the receive buffer count.
-fn established(runs: usize) -> Tcp<Counting> {
+/// the receive buffer count, into `tally`.
+fn established(runs: usize, tally: &Tally) -> Tcp<Counting> {
     let bytes = 1 << 16;
     let config = Config {
         connections: 1,
@@ -244,19 +257,19 @@ fn established(runs: usize) -> Tcp<Counting> {
             Conn::closed(
                 CountBytes {
                     bytes: vec![0; need.receive_bytes],
-                    counts: true,
+                    counts: Some(tally.clone()),
                 },
                 CountBytes {
                     bytes: vec![0; need.send_bytes],
-                    counts: false,
+                    counts: None,
                 },
                 CountRuns {
                     runs: vec![Run::EMPTY; need.early],
-                    counts: true,
+                    counts: Some(tally.clone()),
                 },
                 CountRuns {
                     runs: vec![Run::EMPTY; need.runs],
-                    counts: false,
+                    counts: None,
                 },
             )
         })
@@ -309,8 +322,8 @@ fn drain(a: &mut Tcp<Counting>, now: u64) {
 }
 
 /// `n` one-octet runs held ahead of RCV.NXT, with a gap before each.
-fn holding(n: usize) -> Tcp<Counting> {
-    let mut a = established(n);
+fn holding(n: usize, tally: &Tally) -> Tcp<Counting> {
+    let mut a = established(n, tally);
     let iss = a.rows[0].incarnation.send.iss;
     for k in 0..n as u64 {
         from_b(&mut a, PEER + 2 + 2 * k, iss + 1, ACK, &[9], 3);
@@ -328,20 +341,21 @@ fn holding(n: usize) -> Tcp<Counting> {
 /// run walks the `len` runs, one callback a round.
 #[test]
 fn arrive_held_runs() {
+    let tally = Tally::default();
     let mut seen = Vec::new();
     for n in [4usize, 32] {
-        let mut a = holding(n);
+        let mut a = holding(n, &tally);
         let iss = a.rows[0].incarnation.send.iss;
         let text = vec![5u8; 2 * n + 1];
-        let (_, runs, bytes) = counted(|| from_b(&mut a, PEER + 2, iss + 1, ACK, &text, 4));
+        let (_, runs, bytes) = counted(&tally, || from_b(&mut a, PEER + 2, iss + 1, ACK, &text, 4));
         println!(
             "arrive n={n}: text over every held run: {runs} early-table, {bytes} buffer callbacks"
         );
         assert!(a.rows[0].incarnation.recv_cold.sack_recent_len <= 4);
-        let mut b = holding(n);
+        let mut b = holding(n, &tally);
         let fin_at = PEER + 2 + 2 * n as u64 + 10;
         let ack = iss_of(&b) + 1;
-        let (_, fin_runs, _) = counted(|| from_b(&mut b, fin_at, ack, ACK | FIN, &[], 4));
+        let (_, fin_runs, _) = counted(&tally, || from_b(&mut b, fin_at, ack, ACK | FIN, &[], 4));
         println!("arrive n={n}: FIN past every held run: {fin_runs} early-table callbacks");
         seen.push((n, runs, bytes, fin_runs));
     }

@@ -295,7 +295,6 @@ impl Stack for Host {
     }
 
     fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
-        crate::stack::set_clock(now_us);
         let mut body = Body::default().i64(now_us).u32(self.rx.len() as u32);
         for frame in self.rx.drain(..) {
             body = body.u32(frame.len() as u32).bytes(&frame);

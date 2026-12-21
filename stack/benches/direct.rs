@@ -922,7 +922,6 @@ mod smol {
     use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::rc::Rc;
-    use std::sync::atomic::{AtomicU32, Ordering};
 
     use smoltcp::iface::{Config, Interface, SocketHandle, SocketSet};
     use smoltcp::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
@@ -932,10 +931,13 @@ mod smol {
 
     use crate::{make_v4_udp_fragments, pattern, stamp_v4_id};
 
-    static SMOL_TS_NOW: AtomicU32 = AtomicU32::new(1);
-
-    fn smol_ts_now() -> u32 {
-        SMOL_TS_NOW.load(Ordering::Relaxed)
+    /// smoltcp's timestamp value. Its generator is a plain `fn() -> u32`,
+    /// which can carry no clock, and smoltcp reads the values only to echo
+    /// them (its round-trip estimate times segments by its own `Instant`),
+    /// so a fixed value sends the same segments as a moving one but for the
+    /// option's octets.
+    const fn smol_ts_now() -> u32 {
+        1
     }
 
     struct Link {
@@ -1222,7 +1224,6 @@ mod smol {
 
         pub fn segment(&mut self, len: usize) -> usize {
             self.now += 1;
-            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
             let now = Instant::from_millis(self.now);
             assert_eq!(
                 self.sa
@@ -1248,7 +1249,6 @@ mod smol {
 
         pub fn stream(&mut self, total: usize) {
             self.now += 1;
-            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
             let now = Instant::from_millis(self.now);
             let mut sent = 0;
             let mut recv = 0;
@@ -1410,7 +1410,6 @@ mod smol {
 
         pub fn stream_reordered(&mut self, total: usize) {
             self.now += 1;
-            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
             let now = Instant::from_millis(self.now);
             let mut sent = 0;
             let mut recv = 0;
@@ -1441,7 +1440,6 @@ mod smol {
 
         pub fn stream_loss_recovery(&mut self, total: usize) {
             self.now += 1;
-            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
             let mut sent = 0;
             let mut recv = 0;
             let mut dropped = false;
@@ -1473,7 +1471,6 @@ mod smol {
                     && self.db.rx.borrow().queue.is_empty()
                 {
                     self.now += 50;
-                    SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
                 }
             }
             assert!(dropped, "expected deterministic mid-burst drop");
@@ -1514,7 +1511,6 @@ mod smol {
         )]
         pub fn mixed_4flows(&mut self) {
             self.now += 1;
-            SMOL_TS_NOW.store(self.now as u32, Ordering::Relaxed);
             let now = Instant::from_millis(self.now);
             let to = (self.peer_ip(), 5001);
             {

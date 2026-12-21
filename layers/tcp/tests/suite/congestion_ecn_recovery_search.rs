@@ -23,7 +23,6 @@ use crate::common::FireTimers;
 use crate::common::Opens;
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
 
 use common::*;
 use fictionet_core::layer::Layer;
@@ -1464,27 +1463,25 @@ fn episodes() -> u64 {
         .unwrap_or(20_000)
 }
 
-/// The search, run once for all the tests that read it.
-fn search() -> &'static Report {
-    static REPORT: OnceLock<Report> = OnceLock::new();
-    REPORT.get_or_init(|| {
-        let mut rep = Report::default();
-        let base: u64 = std::env::var("FALSIFY_SEED")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(1);
-        for k in 0..episodes() {
-            let mut e = Episode::new(base + k);
-            e.run(700, &mut rep);
-            rep.episodes += 1;
-        }
-        rep
-    })
+/// The search. Each test that reads it runs it once and passes the report
+/// to its checks; the search is deterministic, so every test sees the same
+/// report.
+fn search() -> Report {
+    let mut rep = Report::default();
+    let base: u64 = std::env::var("FALSIFY_SEED")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1);
+    for k in 0..episodes() {
+        let mut e = Episode::new(base + k);
+        e.run(700, &mut rep);
+        rep.episodes += 1;
+    }
+    rep
 }
 
 /// Asserts no violation of `claim` and that the search reached it.
-fn holds(claim: &str) {
-    let rep = search();
+fn holds(rep: &Report, claim: &str) {
     let reached = rep.reached.get(claim).copied().unwrap_or(0);
     eprintln!(
         "{claim}: reached {reached} times in {} episodes / {} steps",
@@ -1517,35 +1514,40 @@ fn search_coverage() {
 /// recovery -> recover < reduced_until (every state with a four-tuple).
 #[test]
 fn rwg_fast_recover_lt_reduced_until() {
-    holds("rwg_fast_recover_lt_reduced_until");
+    let rep = search();
+    holds(&rep, "rwg_fast_recover_lt_reduced_until");
 }
 
 /// FastUnaLe (the clause rwg uses with it): fast recovery -> SND.UNA <=
 /// recover.
 #[test]
 fn fast_una_le() {
-    holds("fast_una_le");
+    let rep = search();
+    holds(&rep, "fast_una_le");
 }
 
 /// classB_adv_cut_out and every state: an ECN-Echo in fast recovery is no
 /// cut (handle_ece's guard holds).
 #[test]
 fn ece_in_fast_recovery_is_no_cut() {
-    holds("ece_in_fast_no_cut");
-    holds("classB_adv_cut_out");
+    let rep = search();
+    holds(&rep, "ece_in_fast_no_cut");
+    holds(&rep, "classB_adv_cut_out");
 }
 
 /// eceCut -> reducedThisWindow = false (classD_out / classS_cut_out / the
 /// data-quiet URG+cut): the cut with cwnd above one SMSS.
 #[test]
 fn ece_cut_finds_no_reduction_this_window() {
-    holds("eceCut_not_reduced");
+    let rep = search();
+    holds(&rep, "eceCut_not_reduced");
 }
 
 /// The same at cwnd <= one SMSS (the timer-hold arm of handle_ece).
 #[test]
 fn ece_cut_at_one_smss_finds_no_reduction_this_window() {
-    holds("eceCut_not_reduced_one_smss");
+    let rep = search();
+    holds(&rep, "eceCut_not_reduced_one_smss");
 }
 
 /// synRecvGoInputs, last conjunct: eceCut -> reducedThisWindow = false in
@@ -1567,14 +1569,16 @@ fn syn_received_ece_cut_search() {
 /// timer_hold -> ISS + 1 <= data end.
 #[test]
 fn ecn_hold_with_nothing_outstanding_covers_iss() {
-    holds("rmi_ecn_hold_clear_expired_markerCovers");
+    let rep = search();
+    holds(&rep, "rmi_ecn_hold_clear_expired_markerCovers");
 }
 
 /// Reduction marker Round 15 (A): timer_hold -> ISS < SND.UNA in every
 /// state with a four-tuple.
 #[test]
 fn ecn_hold_only_past_iss() {
-    holds("hold_iss_lt_una");
+    let rep = search();
+    holds(&rep, "hold_iss_lt_una");
     for st in [
         "hold_iss_lt_una/SynSent",
         "hold_iss_lt_una/SynReceived",
@@ -1582,7 +1586,7 @@ fn ecn_hold_only_past_iss() {
         "hold_iss_lt_una/Closing",
         "hold_iss_lt_una/other",
     ] {
-        eprintln!("{st}: {}", search().reached.get(st).copied().unwrap_or(0));
+        eprintln!("{st}: {}", rep.reached.get(st).copied().unwrap_or(0));
     }
 }
 
@@ -1590,8 +1594,9 @@ fn ecn_hold_only_past_iss() {
 /// -> data end <= reduced_until.
 #[test]
 fn iss_rows_hold_free_and_guarded() {
-    holds("iss_guard");
-    holds("iss_guard_small");
+    let rep = search();
+    holds(&rep, "iss_guard");
+    holds(&rep, "iss_guard_small");
     for st in [
         "iss_guard/SynSent",
         "iss_guard/SynReceived",
@@ -1599,7 +1604,7 @@ fn iss_rows_hold_free_and_guarded() {
         "iss_guard/Closing",
         "iss_guard/other",
     ] {
-        eprintln!("{st}: {}", search().reached.get(st).copied().unwrap_or(0));
+        eprintln!("{st}: {}", rep.reached.get(st).copied().unwrap_or(0));
     }
 }
 
@@ -1607,9 +1612,10 @@ fn iss_rows_hold_free_and_guarded() {
 /// be chosen, SYN-SENT and SYN-RECEIVED.
 #[test]
 fn unseated_rows_cwnd_above_smss() {
-    holds("seat_cwnd");
+    let rep = search();
+    holds(&rep, "seat_cwnd");
     for st in ["seat_cwnd/SynSent", "seat_cwnd/SynReceived"] {
-        let n = search().reached.get(st).copied().unwrap_or(0);
+        let n = rep.reached.get(st).copied().unwrap_or(0);
         eprintln!("{st}: {n}");
         assert!(n > 0, "{st} not reached");
     }
@@ -1618,13 +1624,15 @@ fn unseated_rows_cwnd_above_smss() {
 /// Round 15 (B): our FIN sent at at' -> at' < SND.MAX.
 #[test]
 fn fin_sent_below_snd_max() {
-    holds("fin_sent_lt_max");
+    let rep = search();
+    holds(&rep, "fin_sent_lt_max");
 }
 
 /// The close-go classes on CLOSE-WAIT, CLOSING and
 /// LAST-ACK rows the search reached.
 #[test]
 fn close_go_open_classes_search() {
+    let rep = search();
     for c in [
         "classB_nonadv_out",
         "classD_out",
@@ -1632,9 +1640,8 @@ fn close_go_open_classes_search() {
         "entry_out",
         "classS_nocut_out",
     ] {
-        holds(c);
+        holds(&rep, c);
     }
-    let rep = search();
     for st in [
         "closeGo_state_CW",
         "closeGo_state_CLOSING",
@@ -1648,40 +1655,45 @@ fn close_go_open_classes_search() {
 /// part of the open inputs' ProcRowOk).
 #[test]
 fn congestion_step_ok_search() {
-    holds("congestion_step_ok");
+    let rep = search();
+    holds(&rep, "congestion_step_ok");
 }
 
 /// The PlanFacts keep-alive clause: a bare
 /// segment below SND.NXT is the keep-alive plan.
 #[test]
 fn bare_segment_below_snd_nxt_is_the_keep_alive() {
-    holds("planfacts_keepalive");
+    let rep = search();
+    holds(&rep, "planfacts_keepalive");
 }
 
 /// retrans_timer_ge_lastSend: timer armed and data outstanding -> last send
 /// of SND.UNA plus its RTO <= the timer.
 #[test]
 fn retransmit_deadline_covers_the_last_send_of_snd_una() {
-    holds("retrans_timer_ge_lastSend");
+    let rep = search();
+    holds(&rep, "retrans_timer_ge_lastSend");
 }
 
 /// snd_sync's 7th conjunct: not TIME-WAIT, peer
 /// SYN processed, spec window none -> wl1 = IRS and wl2 = ISS.
 #[test]
 fn spec_window_none_keeps_wl1_irs_wl2_iss_search() {
-    holds("snd_sync_wnd_none_wl");
+    let rep = search();
+    holds(&rep, "snd_sync_wnd_none_wl");
 }
 
 /// dataQuietLeaf.established_same_quiet: the ECN-Echo cut on an ESTABLISHED
 /// quiet same ACK is EcnResponseOk's record.
 #[test]
 fn established_same_quiet_cut_search() {
-    holds("established_same_quiet_cut");
+    let rep = search();
+    holds(&rep, "established_same_quiet_cut");
     // Conjunct 2's only native candidates: a cut on a duplicate that is the
     // third while the RFC 6582 guard (SND.UNA - 1 > recover) refuses fast
     // retransmit. Whether the spec counts it as entering fast recovery is
     // its `newRenoRecoveryEnd`; printed, not asserted.
-    if let Some(vs) = search().violations.get("note_third_dup_refused") {
+    if let Some(vs) = rep.violations.get("note_third_dup_refused") {
         eprintln!("conjunct 2 candidates: {vs:#?}");
     }
 }
@@ -1690,26 +1702,30 @@ fn established_same_quiet_cut_search() {
 /// new (search part; kept_fin_joined_by_text.rs has the hand-made runs).
 #[test]
 fn kept_fin_same_ack_search() {
-    holds("kept_fin_same_ack");
+    let rep = search();
+    holds(&rep, "kept_fin_same_ack");
 }
 
 /// alive_sync's probe clause after every call.
 #[test]
 fn alive_sync_probes_answered_search() {
-    holds("alive_sync_probes_answered");
+    let rep = search();
+    holds(&rep, "alive_sync_probes_answered");
 }
 
 /// same_ack_quiet_drop_sack (search part; the LARGEST_WINDOW run is
 /// `reno_inflation_past_largest_then_cubic_drop`).
 #[test]
 fn same_ack_drop_in_sack_recovery_search() {
-    holds("same_ack_quiet_drop_sack");
+    let rep = search();
+    holds(&rep, "same_ack_quiet_drop_sack");
 }
 
 /// cwnd_le_largest (search part).
 #[test]
 fn cwnd_le_largest_search() {
-    holds("cwnd_le_largest");
+    let rep = search();
+    holds(&rep, "cwnd_le_largest");
 }
 
 // ---------------------------------------------------------------------------
@@ -2195,7 +2211,8 @@ fn ecn_hold_never_at_iss_after_syn_ack_timeouts() {
 /// syn_sent_timeout_cwnd (Round 19) in the search.
 #[test]
 fn syn_sent_timeout_cwnd_search() {
-    holds("syn_sent_timeout_cwnd");
+    let rep = search();
+    holds(&rep, "syn_sent_timeout_cwnd");
 }
 
 /// syn_sent_timeout_cwnd, targeted: a SYN-SENT row (Reno or CUBIC, ECN and
@@ -2374,7 +2391,8 @@ fn unseated_rows_cwnd_above_smss_targeted() {
 /// mss_pos in the search.
 #[test]
 fn mss_pos_search() {
-    holds("mss_pos");
+    let rep = search();
+    holds(&rep, "mss_pos");
 }
 
 /// mss_pos, the crossing case: a SYN-SENT row offering Timestamps takes a

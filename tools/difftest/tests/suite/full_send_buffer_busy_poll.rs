@@ -11,15 +11,15 @@
 /// against smoltcp.
 #[test]
 fn a_send_into_a_full_buffer_does_not_busy_poll() {
-    use fictionet_difftest::dst::{Pairing, PeerKind, plan, run_sim};
+    use fictionet_difftest::dst::{Pairing, PeerKind, Shared, plan, run_sim};
     use fictionet_difftest::suite::Kind;
     let seed = 200_000_000_091;
-    let s = plan::generate(seed, 300);
+    let s = plan::generate(seed, 300, &plan::DrawSettings::from_env());
     let pairing = Pairing {
         subject: Kind::Ours,
         peer: PeerKind::Sim(Kind::Smol),
     };
-    let (out, _) = run_sim(&s, pairing);
+    let (out, _) = run_sim(&s, pairing, &Shared::default());
     assert!(
         !out.busy_poll,
         "seed {seed}: busy-poll from {:?} us ({:?})",

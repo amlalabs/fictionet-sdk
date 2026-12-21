@@ -14,7 +14,7 @@
 // buffers 65535, on the simulated clock of ../simclock: each call moves it
 // 1 ms, as the Rust worlds do. The bytes delivered are checked on every
 // call. GOMAXPROCS is 1; the netstack runs segments on its own goroutines,
-// and the program waits for them (simclock.Settle) before it looks at the
+// and the program waits for them (a simclock.Settler) before it looks at the
 // result, so its count includes the scheduler's work and the waits.
 package main
 
@@ -52,10 +52,11 @@ func must(err tcpip.Error) {
 }
 
 type world struct {
-	clock  *simclock.Clock
-	a, b   *stack.Stack
-	ca, cb *channel.Endpoint
-	now    int64 // ms
+	clock   *simclock.Clock
+	settler *simclock.Settler
+	a, b    *stack.Stack
+	ca, cb  *channel.Endpoint
+	now     int64 // ms
 
 	listener *tcp.Endpoint
 	clients  []*tcp.Endpoint
@@ -126,8 +127,9 @@ func pattern(n int, seed byte) []byte {
 }
 
 func newWorld(eth bool, backlog int) *world {
-	clock := &simclock.Clock{}
-	w := &world{clock: clock, a: newStack(clock, eth), b: newStack(clock, eth), port: 10000,
+	settler := simclock.NewSettler()
+	clock := simclock.NewClock(settler)
+	w := &world{clock: clock, settler: settler, a: newStack(clock, eth), b: newStack(clock, eth), port: 10000,
 		tx: pattern(65536, 0x5a), reply: pattern(256, 0xa5), rx: make([]byte, 65536)}
 	w.ca = attach(w.a, eth, 1)
 	w.cb = attach(w.b, eth, 2)
@@ -138,7 +140,7 @@ func newWorld(eth bool, backlog int) *world {
 	// with a SYN cookie (no window scale, no SACK) once backlog less one
 	// are pending.
 	must(w.listener.Listen(backlog + 1))
-	simclock.Settle()
+	w.settler.Settle()
 	return w
 }
 
@@ -188,7 +190,7 @@ func (w *world) connect(p uint16) (*tcp.Endpoint, *tcp.Endpoint) {
 		}
 	}
 	for i := 0; ; i++ {
-		simclock.Settle()
+		w.settler.Settle()
 		w.carry()
 		ep, _, err := w.listener.Accept(nil)
 		if err == nil && c.EndpointState() == tcp.StateEstablished {
@@ -247,7 +249,7 @@ func (w *world) stream(total int) {
 		if sent < total {
 			sent += write(c, w.tx[sent:total])
 		}
-		simclock.Settle()
+		w.settler.Settle()
 		w.carry()
 		for {
 			n := read(s, w.rx[got:total])
@@ -266,7 +268,7 @@ func (w *world) stream(total int) {
 func (w *world) readAll(ep *tcp.Endpoint, want int) {
 	got := 0
 	for got < want {
-		simclock.Settle()
+		w.settler.Settle()
 		w.carry()
 		for {
 			n := read(ep, w.rx[got:want])

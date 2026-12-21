@@ -1196,7 +1196,7 @@ mod tests {
     /// One IPv4 connection, the stack under test connecting, MTU 1500,
     /// receive buffer 64,000, nothing else drawn.
     fn plain() -> Scenario {
-        let mut s = generate(8_000_001, 0);
+        let mut s = generate(8_000_001, 0, &crate::dst::plan::DrawSettings::from_env());
         s.conns.truncate(1);
         s.events.clear();
         s.udp.clear();

@@ -33,15 +33,15 @@ fn a_listener_flooded_while_arp_is_pending_does_not_busy_poll() {
         );
         return;
     }
-    use fictionet_difftest::dst::{Pairing, PeerKind, plan, run_sim};
+    use fictionet_difftest::dst::{Pairing, PeerKind, Shared, plan, run_sim};
     use fictionet_difftest::suite::Kind;
     let seed = 11_104_682;
-    let s = plan::generate(seed, 300);
+    let s = plan::generate(seed, 300, &plan::DrawSettings::from_env());
     let pairing = Pairing {
         subject: Kind::Ours,
         peer: PeerKind::Sim(Kind::Smol),
     };
-    let (out, _) = run_sim(&s, pairing);
+    let (out, _) = run_sim(&s, pairing, &Shared::default());
     assert!(
         !out.busy_poll,
         "seed {seed}: busy-poll from {:?} us ({:?})",

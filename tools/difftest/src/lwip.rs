@@ -4,13 +4,17 @@
 //! lwIP keeps its state in globals, many of them file statics `lwip_init`
 //! does not reset, so lwIP and the shim are a shared library `build.rs`
 //! makes, which each [`Host`] loads afresh and unloads at its end: one lwIP
-//! host exists at a time in the process (a [`Host`] holds [`LOCK`] for its
-//! life), and runs with lwIP on both ends cannot be made. Settings lwIP fixes at build time for every
+//! host exists at a time in the process (a [`Host`] holds its turn at the
+//! library, a [`Turn`], for its life), and runs with lwIP on both ends cannot be made. Settings lwIP fixes at build time for every
 //! connection (`lwip/lwipopts.h`) are not the socket's: the receive window
 //! (`TCP_WND`), timestamps (offered on every SYN), delayed ACKs (lwIP's
 //! 250 ms timer) and congestion control (lwIP has one). lwIP has no user
 //! timeout. The send buffer, Nagle, keep-alive and the hop limit are set per
 //! socket.
+//!
+//! The shim's own state (the clock, the random state, the frames sent, the
+//! interface, the sockets and the DNS queries) is one `struct lwip_host`,
+//! which lives in a [`Context`] the [`Host`] owns and passes to every call.
 
 #![allow(
     unsafe_code,
@@ -18,12 +22,12 @@
 )]
 
 use std::collections::VecDeque;
-use std::ffi::CString;
+use std::ffi::{CString, c_void};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::{Mutex, MutexGuard};
 
-use crate::library::Library;
+use crate::library::{Context, Library};
 use crate::stack::{Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpState};
+use crate::suite::{Turn, Turns};
 
 /// The shim's functions (`lwip/shim.c`), each `lwip_difftest_<name>`.
 macro_rules! shim {
@@ -53,37 +57,36 @@ macro_rules! shim {
 }
 
 shim! {
-    host_new: fn(mac: *const u8, seed: u64, mtu: u16, v4: *const u8, prefix4: u8, router4: *const u8, v6: *const u8);
-    set_time: fn(now_ms: u32);
-    input: fn(data: *const u8, len: usize);
-    timers: fn();
-    next_ms: fn() -> i64;
-    has_frame: fn() -> i32;
-    frame_len: fn() -> usize;
-    frame_pop: fn(out: *mut u8);
-    tcp_socket: fn(rx: u32, tx: u32, nagle: i32, keep_alive_ms: u32, ttl: u8) -> i32;
-    tcp_listen: fn(socket: i32, port: u16) -> i32;
-    tcp_connect: fn(socket: i32, v6: i32, addr: *const u8, port: u16, local_port: u16) -> i32;
-    tcp_send: fn(socket: i32, data: *const u8, len: usize) -> usize;
-    tcp_recv: fn(socket: i32, buffer: *mut u8, len: usize) -> i64;
-    tcp_close: fn(socket: i32);
-    tcp_abort: fn(socket: i32);
-    tcp_state: fn(socket: i32) -> i32;
-    tcp_send_queue: fn(socket: i32) -> usize;
-    udp_socket: fn(port: u16) -> i32;
-    udp_send: fn(socket: i32, data: *const u8, len: usize, v6: i32, addr: *const u8, port: u16) -> i32;
-    udp_peek: fn(socket: i32) -> i64;
-    udp_pop: fn(socket: i32, out: *mut u8, v6: *mut i32, addr: *mut u8, port: *mut u16);
-    dhcp_socket: fn() -> i32;
-    dhcp_lease: fn(addr: *mut u8, prefix: *mut u8, router: *mut u8, dns: *mut u8, max: i32) -> i32;
-    dns_socket: fn(servers: *const u8, v6: *const i32, n: i32) -> i32;
-    dns_query: fn(name: *const std::ffi::c_char, v6: i32) -> i32;
-    dns_answer: fn(query: i32, v6: *mut i32, addr: *mut u8) -> i32;
-    host_end: fn();
+    host_size: fn() -> usize;
+    host_align: fn() -> usize;
+    host_new: fn(host: *mut c_void, mac: *const u8, seed: u64, mtu: u16, v4: *const u8, prefix4: u8, router4: *const u8, v6: *const u8);
+    set_time: fn(host: *mut c_void, now_ms: u32);
+    input: fn(host: *mut c_void, data: *const u8, len: usize);
+    timers: fn(host: *mut c_void);
+    next_ms: fn(host: *mut c_void) -> i64;
+    has_frame: fn(host: *mut c_void) -> i32;
+    frame_len: fn(host: *mut c_void) -> usize;
+    frame_pop: fn(host: *mut c_void, out: *mut u8);
+    tcp_socket: fn(host: *mut c_void, rx: u32, tx: u32, nagle: i32, keep_alive_ms: u32, ttl: u8) -> i32;
+    tcp_listen: fn(host: *mut c_void, socket: i32, port: u16) -> i32;
+    tcp_connect: fn(host: *mut c_void, socket: i32, v6: i32, addr: *const u8, port: u16, local_port: u16) -> i32;
+    tcp_send: fn(host: *mut c_void, socket: i32, data: *const u8, len: usize) -> usize;
+    tcp_recv: fn(host: *mut c_void, socket: i32, buffer: *mut u8, len: usize) -> i64;
+    tcp_close: fn(host: *mut c_void, socket: i32);
+    tcp_abort: fn(host: *mut c_void, socket: i32);
+    tcp_state: fn(host: *mut c_void, socket: i32) -> i32;
+    tcp_send_queue: fn(host: *mut c_void, socket: i32) -> usize;
+    udp_socket: fn(host: *mut c_void, port: u16) -> i32;
+    udp_send: fn(host: *mut c_void, socket: i32, data: *const u8, len: usize, v6: i32, addr: *const u8, port: u16) -> i32;
+    udp_peek: fn(host: *mut c_void, socket: i32) -> i64;
+    udp_pop: fn(host: *mut c_void, socket: i32, out: *mut u8, v6: *mut i32, addr: *mut u8, port: *mut u16);
+    dhcp_socket: fn(host: *mut c_void) -> i32;
+    dhcp_lease: fn(host: *mut c_void, addr: *mut u8, prefix: *mut u8, router: *mut u8, dns: *mut u8, max: i32) -> i32;
+    dns_socket: fn(host: *mut c_void, servers: *const u8, v6: *const i32, n: i32) -> i32;
+    dns_query: fn(host: *mut c_void, name: *const std::ffi::c_char, v6: i32) -> i32;
+    dns_answer: fn(host: *mut c_void, query: i32, v6: *mut i32, addr: *mut u8) -> i32;
+    host_end: fn(host: *mut c_void);
 }
-
-/// Held by the one lwIP host alive.
-static LOCK: Mutex<()> = Mutex::new(());
 
 const NAME: &str = "lwip";
 
@@ -94,9 +97,11 @@ const LIBRARY: &str = env!("LWIP_DIFFTEST_LIBRARY");
 pub struct Host {
     shim: Shim,
     rx: VecDeque<Vec<u8>>,
-    /// Before the lock: unloaded before the next host can load it.
+    /// The shim's state for this host, which lwIP's lists point into.
+    context: Context,
+    /// Before the turn: unloaded before the next host can load it.
     _library: Library,
-    _one: MutexGuard<'static, ()>,
+    _turn: Turn,
 }
 
 fn octets(ip: IpAddr) -> (i32, [u8; 16]) {
@@ -131,17 +136,17 @@ const fn socket(index: usize) -> i32 {
 }
 
 impl Host {
-    /// lwIP on `config`, started at `now_us`; waits for any other lwIP host
-    /// in the process to end.
+    /// lwIP on `config`, started at `now_us`; waits in `turns` for any
+    /// other lwIP host made with them to end.
     #[must_use]
-    pub fn new(config: &HostConfig, now_us: i64) -> Self {
-        let one = LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    pub fn new(config: &HostConfig, now_us: i64, turns: &Turns) -> Self {
+        let turn = turns.take(LIBRARY);
         let library = Library::load(LIBRARY);
         // SAFETY: the shim's library; the host keeps it loaded for as long
         // as it has the functions.
         let shim = unsafe { Shim::find(&library) };
+        // SAFETY: no arguments.
+        let context = unsafe { Context::new((shim.host_size)(), (shim.host_align)()) };
         let v4 = config.addresses.iter().find_map(|(ip, prefix)| match ip {
             IpAddr::V4(a) => Some((a.octets(), *prefix)),
             IpAddr::V6(_) => None,
@@ -157,10 +162,12 @@ impl Host {
         let v4_ptr = v4.as_ref().map_or(std::ptr::null(), |(a, _)| a.as_ptr());
         let v6_ptr = v6.as_ref().map_or(std::ptr::null(), |a| a.as_ptr());
         let router_ptr = router.as_ref().map_or(std::ptr::null(), |a| a.as_ptr());
-        // SAFETY: the addresses are 6, 4, 4 and 16 octets, or null where the
-        // shim takes "none"; they live through the call.
+        // SAFETY: the context is a zeroed `struct lwip_host`; the addresses
+        // are 6, 4, 4 and 16 octets, or null where the shim takes "none";
+        // they live through the call.
         unsafe {
             (shim.host_new)(
+                context.host(),
                 config.mac.as_ptr(),
                 config.seed,
                 config.mtu as u16,
@@ -169,13 +176,14 @@ impl Host {
                 router_ptr,
                 v6_ptr,
             );
-            (shim.set_time)((now_us / 1000) as u32);
+            (shim.set_time)(context.host(), (now_us / 1000) as u32);
         }
         Self {
             shim,
             rx: VecDeque::new(),
+            context,
             _library: library,
-            _one: one,
+            _turn: turn,
         }
     }
 
@@ -183,9 +191,9 @@ impl Host {
         // SAFETY: each frame is copied into a buffer of the length the shim
         // gave for it.
         unsafe {
-            while (self.shim.has_frame)() != 0 {
-                let mut frame = vec![0u8; (self.shim.frame_len)()];
-                (self.shim.frame_pop)(frame.as_mut_ptr());
+            while (self.shim.has_frame)(self.context.host()) != 0 {
+                let mut frame = vec![0u8; (self.shim.frame_len)(self.context.host())];
+                (self.shim.frame_pop)(self.context.host(), frame.as_mut_ptr());
                 out.push(frame);
             }
         }
@@ -194,8 +202,8 @@ impl Host {
 
 impl Drop for Host {
     fn drop(&mut self) {
-        // SAFETY: no arguments; the library is still loaded.
-        unsafe { (self.shim.host_end)() };
+        // SAFETY: the host's context; the library is still loaded.
+        unsafe { (self.shim.host_end)(self.context.host()) };
     }
 }
 
@@ -209,28 +217,28 @@ impl Stack for Host {
     }
 
     fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
-        crate::stack::set_clock(now_us);
         // SAFETY: each frame lives through its call.
         unsafe {
-            (self.shim.set_time)((now_us / 1000) as u32);
+            (self.shim.set_time)(self.context.host(), (now_us / 1000) as u32);
             while let Some(frame) = self.rx.pop_front() {
-                (self.shim.input)(frame.as_ptr(), frame.len());
+                (self.shim.input)(self.context.host(), frame.as_ptr(), frame.len());
             }
-            (self.shim.timers)();
+            (self.shim.timers)(self.context.host());
         }
         self.drain(out);
     }
 
     fn poll_at(&mut self, _now_us: i64) -> Option<i64> {
-        // SAFETY: no arguments.
-        let next = unsafe { (self.shim.next_ms)() };
+        // SAFETY: the host's context.
+        let next = unsafe { (self.shim.next_ms)(self.context.host()) };
         (next >= 0).then_some(next * 1000)
     }
 
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
-        // SAFETY: plain values.
+        // SAFETY: the host's context and plain values.
         let index = unsafe {
             (self.shim.tcp_socket)(
+                self.context.host(),
                 options.rx_bytes as u32,
                 options.tx_bytes as u32,
                 i32::from(options.nagle),
@@ -243,8 +251,8 @@ impl Stack for Host {
     }
 
     fn tcp_listen(&mut self, index: usize, port: u16) -> Result<(), String> {
-        // SAFETY: plain values.
-        refusal(unsafe { (self.shim.tcp_listen)(socket(index), port) })
+        // SAFETY: the host's context and plain values.
+        refusal(unsafe { (self.shim.tcp_listen)(self.context.host(), socket(index), port) })
     }
 
     fn tcp_connect(
@@ -256,18 +264,39 @@ impl Stack for Host {
         let (v6, addr) = octets(remote.ip());
         // SAFETY: `addr` is 16 octets and lives through the call.
         refusal(unsafe {
-            (self.shim.tcp_connect)(socket(index), v6, addr.as_ptr(), remote.port(), local_port)
+            (self.shim.tcp_connect)(
+                self.context.host(),
+                socket(index),
+                v6,
+                addr.as_ptr(),
+                remote.port(),
+                local_port,
+            )
         })
     }
 
     fn tcp_send(&mut self, index: usize, data: &[u8]) -> usize {
         // SAFETY: `data` lives through the call; the shim reads `len` octets.
-        unsafe { (self.shim.tcp_send)(socket(index), data.as_ptr(), data.len()) }
+        unsafe {
+            (self.shim.tcp_send)(
+                self.context.host(),
+                socket(index),
+                data.as_ptr(),
+                data.len(),
+            )
+        }
     }
 
     fn tcp_recv(&mut self, index: usize, buffer: &mut [u8]) -> Received {
         // SAFETY: the shim writes at most `len` octets into `buffer`.
-        match unsafe { (self.shim.tcp_recv)(socket(index), buffer.as_mut_ptr(), buffer.len()) } {
+        match unsafe {
+            (self.shim.tcp_recv)(
+                self.context.host(),
+                socket(index),
+                buffer.as_mut_ptr(),
+                buffer.len(),
+            )
+        } {
             0 => Received::Nothing,
             -1 => Received::Finished,
             n if n > 0 => Received::Data(n as usize),
@@ -276,18 +305,18 @@ impl Stack for Host {
     }
 
     fn tcp_close(&mut self, index: usize) {
-        // SAFETY: plain values.
-        unsafe { (self.shim.tcp_close)(socket(index)) }
+        // SAFETY: the host's context and plain values.
+        unsafe { (self.shim.tcp_close)(self.context.host(), socket(index)) }
     }
 
     fn tcp_abort(&mut self, index: usize) {
-        // SAFETY: plain values.
-        unsafe { (self.shim.tcp_abort)(socket(index)) }
+        // SAFETY: the host's context and plain values.
+        unsafe { (self.shim.tcp_abort)(self.context.host(), socket(index)) }
     }
 
     fn tcp_state(&self, index: usize) -> TcpState {
-        // SAFETY: plain values.
-        match unsafe { (self.shim.tcp_state)(socket(index)) } {
+        // SAFETY: the host's context and plain values.
+        match unsafe { (self.shim.tcp_state)(self.context.host(), socket(index)) } {
             1 => TcpState::Listen,
             2 => TcpState::SynSent,
             3 => TcpState::SynReceived,
@@ -303,13 +332,13 @@ impl Stack for Host {
     }
 
     fn tcp_send_queue(&self, index: usize) -> usize {
-        // SAFETY: plain values.
-        unsafe { (self.shim.tcp_send_queue)(socket(index)) }
+        // SAFETY: the host's context and plain values.
+        unsafe { (self.shim.tcp_send_queue)(self.context.host(), socket(index)) }
     }
 
     fn udp_socket(&mut self, port: u16) -> usize {
-        // SAFETY: plain values.
-        let index = unsafe { (self.shim.udp_socket)(port) };
+        // SAFETY: the host's context and plain values.
+        let index = unsafe { (self.shim.udp_socket)(self.context.host(), port) };
         assert!(index >= 0, "lwIP: out of sockets");
         index as usize
     }
@@ -319,6 +348,7 @@ impl Stack for Host {
         // SAFETY: `data` and the 16-octet `addr` live through the call.
         refusal(unsafe {
             (self.shim.udp_send)(
+                self.context.host(),
                 socket(index),
                 data.as_ptr(),
                 data.len(),
@@ -333,13 +363,14 @@ impl Stack for Host {
         // SAFETY: the datagram is copied into a buffer of the length the
         // shim gave for it, the address into 16 octets.
         unsafe {
-            let len = (self.shim.udp_peek)(socket(index));
+            let len = (self.shim.udp_peek)(self.context.host(), socket(index));
             if len < 0 {
                 return None;
             }
             let mut data = vec![0u8; len as usize];
             let (mut v6, mut addr, mut port) = (0i32, [0u8; 16], 0u16);
             (self.shim.udp_pop)(
+                self.context.host(),
                 socket(index),
                 data.as_mut_ptr(),
                 &raw mut v6,
@@ -351,8 +382,8 @@ impl Stack for Host {
     }
 
     fn dhcp_socket(&mut self) -> usize {
-        // SAFETY: no arguments.
-        let index = unsafe { (self.shim.dhcp_socket)() };
+        // SAFETY: the host's context.
+        let index = unsafe { (self.shim.dhcp_socket)(self.context.host()) };
         assert!(index >= 0, "lwIP: out of sockets");
         index as usize
     }
@@ -362,6 +393,7 @@ impl Stack for Host {
         // SAFETY: 4, 1, 4 and 4 * 4 octets, as the shim writes for max = 4.
         let n = unsafe {
             (self.shim.dhcp_lease)(
+                self.context.host(),
                 addr.as_mut_ptr(),
                 &raw mut prefix,
                 router.as_mut_ptr(),
@@ -393,8 +425,14 @@ impl Stack for Host {
             v6.push(six);
         }
         // SAFETY: 16 octets and one flag per server, alive through the call.
-        let index =
-            unsafe { (self.shim.dns_socket)(bytes.as_ptr(), v6.as_ptr(), servers.len() as i32) };
+        let index = unsafe {
+            (self.shim.dns_socket)(
+                self.context.host(),
+                bytes.as_ptr(),
+                v6.as_ptr(),
+                servers.len() as i32,
+            )
+        };
         assert!(index >= 0, "lwIP: out of sockets");
         index as usize
     }
@@ -402,7 +440,8 @@ impl Stack for Host {
     fn dns_query(&mut self, _index: usize, name: &str, v6: bool) -> Result<usize, String> {
         let name = CString::new(name).map_err(|e| e.to_string())?;
         // SAFETY: a NUL-terminated name alive through the call (lwIP copies it).
-        let query = unsafe { (self.shim.dns_query)(name.as_ptr(), i32::from(v6)) };
+        let query =
+            unsafe { (self.shim.dns_query)(self.context.host(), name.as_ptr(), i32::from(v6)) };
         if query < 0 {
             return Err(format!("lwIP err_t {query}"));
         }
@@ -412,7 +451,14 @@ impl Stack for Host {
     fn dns_answer(&mut self, _index: usize, query: usize) -> Answer {
         let (mut v6, mut addr) = (0i32, [0u8; 16]);
         // SAFETY: 16 octets for the address.
-        match unsafe { (self.shim.dns_answer)(query as i32, &raw mut v6, addr.as_mut_ptr()) } {
+        match unsafe {
+            (self.shim.dns_answer)(
+                self.context.host(),
+                query as i32,
+                &raw mut v6,
+                addr.as_mut_ptr(),
+            )
+        } {
             0 => Answer::Pending,
             1 => Answer::Addresses(vec![address(v6, &addr)]),
             _ => Answer::Failed,

@@ -299,7 +299,10 @@ fn a_syn_in_syn_sent_before_arp_resolves_does_not_panic() {
 #[cfg(feature = "lwip")]
 fn lwip_connect(rx: usize, tx: usize) -> Rig {
     use fictionet_difftest::lwip;
-    let mut rig = Rig::on(Box::new(lwip::Host::new(&subject_host(1), 0)), rx, tx);
+    use fictionet_difftest::suite::Turns;
+    // The test runs alone in its process (`super::alone`): its own turns.
+    let host = lwip::Host::new(&subject_host(1), 0, &Turns::default());
+    let mut rig = Rig::on(Box::new(host), rx, tx);
     rig.host
         .tcp_connect(rig.socket, "10.0.0.2:2000".parse().expect("address"), PORT)
         .expect("connect");
@@ -322,11 +325,17 @@ fn lwip_connect(rx: usize, tx: usize) -> Rig {
 #[test]
 #[ignore = "lwIP bug LW-4: fails while present"]
 fn lwip_syn_sent_drops_an_acceptable_ack_without_syn() {
-    let mut rig = lwip_connect(4096, 4096);
-    let answer = rig.send(PEER_ISN + 1, rig.iss + 1, flag::FIN | flag::ACK, 4096, 0);
-    assert!(
-        answer.iter().all(|t| t.flags & flag::RST == 0),
-        "an acceptable ACK without SYN in SYN-SENT must be dropped, not reset: {answer:?}"
+    super::alone(
+        module_path!(),
+        "lwip_syn_sent_drops_an_acceptable_ack_without_syn",
+        || {
+            let mut rig = lwip_connect(4096, 4096);
+            let answer = rig.send(PEER_ISN + 1, rig.iss + 1, flag::FIN | flag::ACK, 4096, 0);
+            assert!(
+                answer.iter().all(|t| t.flags & flag::RST == 0),
+                "an acceptable ACK without SYN in SYN-SENT must be dropped, not reset: {answer:?}"
+            );
+        },
     );
 }
 
@@ -338,30 +347,36 @@ fn lwip_syn_sent_drops_an_acceptable_ack_without_syn() {
 /// segment already queued, and the next write trips `LWIP_ASSERT("mss_local
 /// is too small", ...)` (`tcp_out.c:489`; with an unsent segment that has
 /// oversize, "inconsistent oversize vs. space", `:507`): the process aborts
-/// (SIGABRT ends this test binary, so run it alone).
+/// (SIGABRT ends the process the test runs alone in).
 #[cfg(feature = "lwip")]
 #[test]
 #[ignore = "lwIP bug LW-1: aborts the process while present; run alone"]
 fn lwip_write_after_the_window_grows_from_one_octet_does_not_abort() {
-    let mut rig = lwip_connect(4096, 16384);
-    // SYN,ACK: window 1, MSS 1460.
-    rig.send_with(
-        PEER_ISN,
-        rig.iss + 1,
-        flag::SYN | flag::ACK,
-        1,
-        0,
-        vec![2, 4, 0x05, 0xb4],
+    super::alone(
+        module_path!(),
+        "lwip_write_after_the_window_grows_from_one_octet_does_not_abort",
+        || {
+            let mut rig = lwip_connect(4096, 16384);
+            // SYN,ACK: window 1, MSS 1460.
+            rig.send_with(
+                PEER_ISN,
+                rig.iss + 1,
+                flag::SYN | flag::ACK,
+                1,
+                0,
+                vec![2, 4, 0x05, 0xb4],
+            );
+            assert_eq!(rig.host.tcp_state(rig.socket), TcpState::Established);
+            let queued = rig.host.tcp_send(rig.socket, &[1; 1000]);
+            assert!(queued > 0, "lwIP took the first write");
+            rig.run(rig.now + 1000);
+            // The window opens to 100 octets, acknowledging nothing new.
+            rig.send(PEER_ISN + 1, rig.iss + 1, flag::ACK, 100, 0);
+            let more = rig.host.tcp_send(rig.socket, &[2; 10]);
+            rig.run(rig.now + 1000);
+            assert!(more > 0, "lwIP took the second write");
+        },
     );
-    assert_eq!(rig.host.tcp_state(rig.socket), TcpState::Established);
-    let queued = rig.host.tcp_send(rig.socket, &[1; 1000]);
-    assert!(queued > 0, "lwIP took the first write");
-    rig.run(rig.now + 1000);
-    // The window opens to 100 octets, acknowledging nothing new.
-    rig.send(PEER_ISN + 1, rig.iss + 1, flag::ACK, 100, 0);
-    let more = rig.host.tcp_send(rig.socket, &[2; 10]);
-    rig.run(rig.now + 1000);
-    assert!(more > 0, "lwIP took the second write");
 }
 
 /// LW-1 with lwIP's assertions compiled out (`--features lwip-noassert`):
@@ -557,8 +572,14 @@ fn lwip_noassert_lw1(second: usize, window: u16) -> Vec<String> {
 #[test]
 #[ignore = "lwIP LW-1 with LWIP_NOASSERT: what lwIP sends past the assertion"]
 fn lwip_noassert_lw1_ten_octets_then_window_4096() {
-    let problems = lwip_noassert_lw1(10, 4096);
-    assert!(problems.is_empty(), "lwIP: {problems:?}");
+    super::alone(
+        module_path!(),
+        "lwip_noassert_lw1_ten_octets_then_window_4096",
+        || {
+            let problems = lwip_noassert_lw1(10, 4096);
+            assert!(problems.is_empty(), "lwIP: {problems:?}");
+        },
+    );
 }
 
 /// LW-1, a second write of 8,000 octets, then a window of 65535.
@@ -566,8 +587,14 @@ fn lwip_noassert_lw1_ten_octets_then_window_4096() {
 #[test]
 #[ignore = "lwIP LW-1 with LWIP_NOASSERT: what lwIP sends past the assertion"]
 fn lwip_noassert_lw1_8000_octets_then_window_65535() {
-    let problems = lwip_noassert_lw1(8000, 65535);
-    assert!(problems.is_empty(), "lwIP: {problems:?}");
+    super::alone(
+        module_path!(),
+        "lwip_noassert_lw1_8000_octets_then_window_65535",
+        || {
+            let problems = lwip_noassert_lw1(8000, 65535);
+            assert!(problems.is_empty(), "lwIP: {problems:?}");
+        },
+    );
 }
 
 /// LW-1, a second write of 8,000 octets, then a window of 4096.
@@ -575,8 +602,14 @@ fn lwip_noassert_lw1_8000_octets_then_window_65535() {
 #[test]
 #[ignore = "lwIP LW-1 with LWIP_NOASSERT: what lwIP sends past the assertion"]
 fn lwip_noassert_lw1_8000_octets_then_window_4096() {
-    let problems = lwip_noassert_lw1(8000, 4096);
-    assert!(problems.is_empty(), "lwIP: {problems:?}");
+    super::alone(
+        module_path!(),
+        "lwip_noassert_lw1_8000_octets_then_window_4096",
+        || {
+            let problems = lwip_noassert_lw1(8000, 4096);
+            assert!(problems.is_empty(), "lwIP: {problems:?}");
+        },
+    );
 }
 
 /// lwIP connects; the SYN,ACK offers window 65535, MSS `mss` and a TSopt
@@ -629,7 +662,13 @@ fn lwip_one_write_with_peer_mss(mss: u16) -> usize {
 #[cfg(feature = "lwip")]
 #[test]
 fn lwip_one_write_with_peer_mss_100_is_sent() {
-    assert_eq!(lwip_one_write_with_peer_mss(100), 1000);
+    super::alone(
+        module_path!(),
+        "lwip_one_write_with_peer_mss_100_is_sent",
+        || {
+            assert_eq!(lwip_one_write_with_peer_mss(100), 1000);
+        },
+    );
 }
 
 /// A peer MSS of 4, below the 12 octets of TSopt every segment carries:
@@ -644,5 +683,11 @@ fn lwip_one_write_with_peer_mss_100_is_sent() {
 #[test]
 #[ignore = "lwIP: fails while a peer MSS below the option length stalls the sender"]
 fn lwip_one_write_with_peer_mss_4_is_sent() {
-    assert_eq!(lwip_one_write_with_peer_mss(4), 1000);
+    super::alone(
+        module_path!(),
+        "lwip_one_write_with_peer_mss_4_is_sent",
+        || {
+            assert_eq!(lwip_one_write_with_peer_mss(4), 1000);
+        },
+    );
 }

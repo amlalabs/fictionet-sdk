@@ -58,8 +58,9 @@ LWIP_SRC=/path/to/lwip-master-a33328d0ee cargo run --release -p fictionet-diffte
 
 lwIP keeps its state in globals, some of which `lwip_init` does not reset,
 so it is built into a shared library that each host loads afresh: one lwIP
-host exists at a time (runs on it take a lock), no run has lwIP on both
-ends, and no run sees the ones before it. The library is loaded with
+host exists at a time (each host waits its turn, and a test that makes one
+runs in a process of its own), no run has lwIP on both ends, and no run
+sees the ones before it. The library is loaded with
 `dlopen`, so the feature builds on Unix targets (Linux and the other ELF
 systems, and macOS) and not on Windows. What lwIP fixes at build time
 for every connection (`lwip/lwipopts.h`) is not set per socket: the receive
@@ -217,8 +218,9 @@ DNS clients are not built.
   there, so guests never share one), the seeds dealt among them;
   `--linux-fresh` boots a new guest for every seed, so what one seed
   leaves in the guest (sockets still retransmitting, reassembly queues,
-  route MTUs) does not reach the next. `DST_BACKTRACE=1` adds the
-  backtrace to a panic finding. `DST_PEER=ours|smol|lwip|gvisor` makes
+  route MTUs) does not reach the next. A panic is printed to stderr
+  as it happens (`RUST_BACKTRACE=1` adds the backtrace) and becomes a
+  finding against the stack whose call panicked. `DST_PEER=ours|smol|lwip|gvisor` makes
   every seed's in-process peer that stack instead of the drawn one (the
   draw depends on the features built in), so a seed's scenario can be
   replayed against each peer.

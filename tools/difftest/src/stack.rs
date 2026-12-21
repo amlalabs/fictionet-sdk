@@ -4,7 +4,6 @@
 //! (`fictionet-net`, [`crate::ours`]), smoltcp's ([`crate::smol`]) and the
 //! C and Go stacks the features add.
 
-use std::cell::Cell;
 use std::net::{IpAddr, SocketAddr};
 
 /// The connection states of RFC 9293 section 3.3.2.
@@ -256,20 +255,17 @@ pub trait Stack {
     fn dns_answer(&mut self, socket: usize, query: usize) -> Answer;
 }
 
-thread_local! {
-    /// The clock the TCP timestamp generators read, in milliseconds: one
-    /// per thread, as each run (and its scenario clock) has its own thread.
-    static CLOCK_MS: Cell<u32> = const { Cell::new(0) };
-}
-
-/// The `TSval`: the run's clock in milliseconds (RFC 7323 section 5.4 asks
-/// for a clock between 1 ms and 1 s per tick).
-#[must_use]
-pub fn tsval() -> u32 {
-    CLOCK_MS.with(Cell::get)
-}
-
-/// Sets the clock [`tsval`] reads.
-pub fn set_clock(now_us: i64) {
-    CLOCK_MS.with(|c| c.set((now_us / 1000) as u32));
+/// Writes `tsval` into the TCP timestamps option of `frame`, when it has
+/// one, and mends the TCP checksum.
+pub(crate) fn stamp_tsval(frame: &mut [u8], tsval: u32) {
+    use crate::dst::edge::{options, patch, tcp_at};
+    let Some((t, _)) = tcp_at(frame) else {
+        return;
+    };
+    if let Some((_, at)) = options(frame, t)
+        .into_iter()
+        .find(|(kind, at)| *kind == 8 && frame[at + 1] == 10)
+    {
+        patch(frame, t, t + 16, at + 2, &tsval.to_be_bytes());
+    }
 }

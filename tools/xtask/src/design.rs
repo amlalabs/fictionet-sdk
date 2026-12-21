@@ -8,12 +8,15 @@
 //! 4. `net/src` under its line budget (`rust`);
 //! 5. no review or lane IDs in identifiers or comments (`ids`);
 //! 6. new and growing hand-written Lean files stay under 1,000 lines (`lean`);
-//! 7. TCP has one receive path (`receive`).
+//! 7. TCP has one receive path (`receive`);
+//! 8. no global state in Rust: no `static mut`, and no `static` of an
+//!    atomic, a lock, a cell or a lazy value (`statics`).
 
 mod ids;
 mod lean;
 mod receive;
 mod rust;
+mod statics;
 mod text;
 mod twins;
 
@@ -46,14 +49,15 @@ pub const USAGE: &str = "cargo xtask design [<tree>]\n\
         net/src under its line budget; no review IDs in identifiers or\n\
         comments; no new or growing hand-written Lean file over 1,000 lines; and TCP's\n\
         receive updates (take_text, take_window, text_taken, after_ack) at their general and\n\
-        proved prediction call sites. Fails naming each violation.";
+        proved prediction call sites; and no static mut or static whose type names an Atomic type,\n\
+        Mutex, RwLock, Cell, RefCell, OnceLock, LazyLock or OnceCell. Fails naming each violation.";
 
 /// One check: its name and what runs it.
 type Check<W> = fn(&Path, &mut W) -> io::Result<bool>;
 
 /// Runs every check and writes what each found to `out`; whether all held.
 pub fn check<W: Write>(root: &Path, out: &mut W) -> io::Result<bool> {
-    let checks: [Check<W>; 7] = [
+    let checks: [Check<W>; 8] = [
         lean::check_reachable,
         rust::check_unused,
         twins::check,
@@ -61,6 +65,7 @@ pub fn check<W: Write>(root: &Path, out: &mut W) -> io::Result<bool> {
         ids::check,
         lean::check_sizes,
         receive::check,
+        statics::check,
     ];
     let mut held = true;
     for check in checks {

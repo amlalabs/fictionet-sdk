@@ -301,8 +301,8 @@ const LINUX_CASES: &[(&str, Case)] = &[
     ("ping-fragmented-v6", ping_fragmented_v6),
 ];
 
-fn make(pairing: Pairing, config: &HostConfig) -> Box<dyn Stack> {
-    pairing.subject().make(config)
+fn make(pairing: Pairing, config: &HostConfig, options: &Options) -> Box<dyn Stack> {
+    pairing.subject().make(config, &options.turns)
 }
 
 fn finish(
@@ -370,7 +370,11 @@ fn run_linux_cases(pairing: Pairing, options: &Options, config: &VmConfig) -> Ve
             continue;
         }
         vm.flush_frames();
-        let mut subject = make(pairing, &subject_host(options.seed + 500 + index as u64));
+        let mut subject = make(
+            pairing,
+            &subject_host(options.seed + 500 + index as u64),
+            options,
+        );
         let mut pump = Pump {
             subject: subject.as_mut(),
             vm: &mut vm,
@@ -477,7 +481,7 @@ fn dhcp_dns(pairing: Pairing, options: &Options, vm: &mut Vm) -> Vec<Cell> {
         tcp_sockets: crate::stack::DEFAULT_TCP_SOCKETS,
         tcp_bytes: crate::stack::DEFAULT_TCP_BYTES,
     };
-    let mut subject = make(pairing, &config);
+    let mut subject = make(pairing, &config, options);
     let mut pump = Pump {
         subject: subject.as_mut(),
         vm,
@@ -546,7 +550,7 @@ fn resolution_rate(pairing: Pairing, options: &Options) -> Vec<Cell> {
         {
             continue;
         }
-        let mut subject = make(pairing, &subject_host(options.seed + 700));
+        let mut subject = make(pairing, &subject_host(options.seed + 700), options);
         let socket = subject.udp_socket(5555);
         let mut events = Vec::new();
         let mut now = 0i64;

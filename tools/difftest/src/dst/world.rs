@@ -1597,7 +1597,6 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
         if real {
             now = clock.elapsed().as_micros() as i64;
         }
-        crate::stack::set_clock(now);
         // The network's events.
         for (k, e) in scenario.events.iter().enumerate() {
             if events_done[k] || e.at > now {
@@ -2717,7 +2716,8 @@ mod tests {
     #[test]
     fn a_connection_moving_an_octet_a_segment_is_no_flood_and_an_ack_loop_is() {
         // 300002338389: a 1-octet send buffer and 972,505 octets to send.
-        let mut s = super::super::plan::generate(8_000_001, 0);
+        let mut s =
+            super::super::plan::generate(8_000_001, 0, &crate::dst::plan::DrawSettings::from_env());
         s.conns.truncate(1);
         s.conns[0].v6 = false;
         let mut counts = vec![FrameCount::default()];

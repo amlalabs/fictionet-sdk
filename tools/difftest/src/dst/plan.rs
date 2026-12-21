@@ -932,7 +932,7 @@ fn udp(r: &mut Rng, until: i64, linux: bool) -> UdpItem {
 /// The scenario of `seed` as the round 9 generator drew it (the stress
 /// profile included); `linux_every` as for [`generate`].
 #[allow(clippy::too_many_lines, reason = "the whole draw in its fixed order")]
-fn draw_round9(seed: u64, linux_every: u64) -> Scenario {
+fn draw_round9(seed: u64, linux_every: u64, stress: bool) -> Scenario {
     let linux = linux_every > 0 && seed.is_multiple_of(linux_every);
     let mut r = Rng::new(seed);
     let until = if linux {
@@ -1041,35 +1041,84 @@ fn draw_round9(seed: u64, linux_every: u64) -> Scenario {
         };
         fit_inbound_udp(&mut r, &mut scenario);
     }
-    if stress() {
-        stressed(scenario)
-    } else {
-        scenario
+    if stress { stressed(scenario) } else { scenario }
+}
+
+/// Which generator draws the seeds, from the environment: the run reads it
+/// once and hands it to [`generate`]. Replays need the same settings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "one switch per environment variable"
+)]
+pub struct DrawSettings {
+    /// `DST_ROUND9_DRAW=1`: seeds draw as the round 9 generator did,
+    /// without [`aimed`] (reruns of round 5-9 seeds).
+    pub round9: bool,
+    /// `DST_ROUND10_DRAW=1`: seeds draw as the round 10 generator did,
+    /// without [`round11`] (reruns of round 10 seeds).
+    pub round10: bool,
+    /// `DST_ROUND11_DRAW=1`: seeds draw as the round 11 generator did,
+    /// without [`round12`] (reruns of round 11 seeds).
+    pub round11: bool,
+    /// `DST_ROUND12_DRAW=1`: seeds draw as the round 12 generator did,
+    /// without [`round13`] (reruns of round 12 seeds).
+    pub round12: bool,
+    /// `DST_ROUND13_DRAW=1`: seeds draw as the round 13 generator did,
+    /// without [`round14`] (reruns of round 13 seeds).
+    pub round13: bool,
+    /// `DST_NO_V6_SMALLER_PATH=1`: a scenario with a smaller path (an MTU
+    /// change or a Packet Too Big) is all IPv4, so lwIP, which sits out
+    /// IPv6 with a smaller path (`dst::v6_fragments`), takes part (round 9
+    /// lwIP top-ups).
+    pub no_v6_smaller_path: bool,
+    /// `DST_PROFILE=stress`: every seed's scenario is [`stressed`]
+    /// (in-process only).
+    pub stress: bool,
+}
+
+impl DrawSettings {
+    /// The settings the environment variables give.
+    #[must_use]
+    pub fn from_env() -> Self {
+        let is = |name: &str, value: &str| std::env::var(name).is_ok_and(|v| v == value);
+        Self {
+            round9: is("DST_ROUND9_DRAW", "1"),
+            round10: is("DST_ROUND10_DRAW", "1"),
+            round11: is("DST_ROUND11_DRAW", "1"),
+            round12: is("DST_ROUND12_DRAW", "1"),
+            round13: is("DST_ROUND13_DRAW", "1"),
+            no_v6_smaller_path: is("DST_NO_V6_SMALLER_PATH", "1"),
+            stress: is("DST_PROFILE", "stress"),
+        }
     }
 }
 
 /// The scenario of `seed`; `linux_every` is how often (one seed in so many)
-/// a seed is drawn to run against Linux too.
+/// a seed is drawn to run against Linux too, `draw` which generator draws it.
 #[must_use]
-pub fn generate(seed: u64, linux_every: u64) -> Scenario {
-    let drawn = draw_round9(seed, linux_every);
+pub fn generate(seed: u64, linux_every: u64, draw: &DrawSettings) -> Scenario {
+    let drawn = draw_round9(seed, linux_every, draw.stress);
     let scenario = drawn.clone();
-    let scenario = if round9_draw() {
+    let scenario = if draw.round9 {
         scenario
-    } else if round10_draw() {
-        aimed(scenario)
-    } else if round11_draw() {
-        round11(aimed(scenario))
-    } else if round12_draw() {
-        round12(round11(aimed(scenario)))
-    } else if round13_draw() {
-        round13(round12(round11(aimed(scenario))))
+    } else if draw.round10 {
+        aimed(scenario, draw.stress)
+    } else if draw.round11 {
+        round11(aimed(scenario, draw.stress))
+    } else if draw.round12 {
+        round12(round11(aimed(scenario, draw.stress)), draw.stress)
+    } else if draw.round13 {
+        round13(
+            round12(round11(aimed(scenario, draw.stress)), draw.stress),
+            draw.stress,
+        )
     } else {
-        let r12 = round12(round11(aimed(scenario)));
-        let r13 = round13(r12.clone());
+        let r12 = round12(round11(aimed(scenario, draw.stress)), draw.stress);
+        let r13 = round13(r12.clone(), draw.stress);
         round14(&r12, r13)
     };
-    let scenario = if no_v6_smaller_path() {
+    let scenario = if draw.no_v6_smaller_path {
         ipv4_when_the_path_shrinks(scenario)
     } else {
         scenario
@@ -1106,41 +1155,6 @@ fn one_buffer_size_per_host(drawn: &Scenario, mut s: Scenario) -> Scenario {
         }
     }
     s
-}
-
-/// Whether `DST_ROUND9_DRAW=1` is set: seeds then draw as the round 9
-/// generator did, without [`aimed`] (reruns of round 5-9 seeds).
-fn round9_draw() -> bool {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var("DST_ROUND9_DRAW").is_ok_and(|v| v == "1"))
-}
-
-/// Whether `DST_ROUND10_DRAW=1` is set: seeds then draw as the round 10
-/// generator did, without [`round11`] (reruns of round 10 seeds).
-fn round10_draw() -> bool {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var("DST_ROUND10_DRAW").is_ok_and(|v| v == "1"))
-}
-
-/// Whether `DST_ROUND11_DRAW=1` is set: seeds then draw as the round 11
-/// generator did, without [`round12`] (reruns of round 11 seeds).
-fn round11_draw() -> bool {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var("DST_ROUND11_DRAW").is_ok_and(|v| v == "1"))
-}
-
-/// Whether `DST_ROUND12_DRAW=1` is set: seeds then draw as the round 12
-/// generator did, without [`round13`] (reruns of round 12 seeds).
-fn round12_draw() -> bool {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var("DST_ROUND12_DRAW").is_ok_and(|v| v == "1"))
-}
-
-/// Whether `DST_ROUND13_DRAW=1` is set: seeds then draw as the round 13
-/// generator did, without [`round14`] (reruns of round 13 seeds).
-fn round13_draw() -> bool {
-    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var("DST_ROUND13_DRAW").is_ok_and(|v| v == "1"))
 }
 
 /// How long a round 14 held reassembly keeps the run going after its
@@ -1351,7 +1365,7 @@ fn round14(r12: &Scenario, mut s: Scenario) -> Scenario {
     clippy::too_many_lines,
     reason = "the round 13 draws in their fixed order"
 )]
-fn round13(mut s: Scenario) -> Scenario {
+fn round13(mut s: Scenario, stress: bool) -> Scenario {
     let mut r = Rng::new(s.seed ^ 0x0d13_2026_1130_0013);
     let linux = s.linux;
     let big = if linux { 150_000 } else { 2_000_000 };
@@ -1616,7 +1630,7 @@ fn round13(mut s: Scenario) -> Scenario {
         s.chaos.hold_us = r.log(10_000, 300_000) as i64;
         s.chaos.loss_ppm = s.chaos.loss_ppm.min(50_000);
     }
-    if !linux && !stress() && r.chance(1) {
+    if !linux && !stress && r.chance(1) {
         // Hundreds of connections, one short exchange each.
         let base = s
             .conns
@@ -1684,7 +1698,7 @@ fn opened_at(c: &Conn) -> i64 {
     clippy::many_single_char_names,
     reason = "the round 12 draws in their fixed order"
 )]
-fn round12(mut s: Scenario) -> Scenario {
+fn round12(mut s: Scenario, stress: bool) -> Scenario {
     let mut r = Rng::new(s.seed ^ 0x0c12_2026_1130_0012);
     let linux = s.linux;
     let delay = s.chaos.delay_us.max(1);
@@ -1856,7 +1870,7 @@ fn round12(mut s: Scenario) -> Scenario {
         }
     }
     // Many listeners, one short connection each.
-    if !linux && !stress() && r.chance(3) {
+    if !linux && !stress && r.chance(3) {
         let base = s
             .conns
             .iter()
@@ -2153,14 +2167,14 @@ fn round11(mut s: Scenario) -> Scenario {
     clippy::too_many_lines,
     reason = "the round 10 draws in their fixed order"
 )]
-fn aimed(mut s: Scenario) -> Scenario {
+fn aimed(mut s: Scenario, stress: bool) -> Scenario {
     let mut r = Rng::new(s.seed ^ 0x0a1e_d0a1_2026_1129);
     let linux = s.linux;
     let delay = s.chaos.delay_us.max(1) as u64;
     let mut big_rx = false;
     let mut finish_at = s.finish_at;
     // The burst first, so the per-connection draws below cover it too.
-    if !linux && !stress() && r.chance(6) {
+    if !linux && !stress && r.chance(6) {
         let base = s
             .conns
             .iter()
@@ -2282,15 +2296,6 @@ fn aimed(mut s: Scenario) -> Scenario {
     s
 }
 
-/// Whether `DST_NO_V6_SMALLER_PATH=1` is set: a scenario with a smaller
-/// path (an MTU change or a Packet Too Big) is then all IPv4, so lwIP, which
-/// sits out IPv6 with a smaller path (`dst::v6_fragments`), takes part
-/// (round 9 lwIP top-ups; replays need the same setting).
-fn no_v6_smaller_path() -> bool {
-    static NO_V6: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *NO_V6.get_or_init(|| std::env::var("DST_NO_V6_SMALLER_PATH").is_ok_and(|v| v == "1"))
-}
-
 /// `s` with every connection and datagram on IPv4 when it has a smaller
 /// path; otherwise unchanged.
 fn ipv4_when_the_path_shrinks(mut s: Scenario) -> Scenario {
@@ -2309,13 +2314,6 @@ fn ipv4_when_the_path_shrinks(mut s: Scenario) -> Scenario {
         }
     }
     s
-}
-
-/// Whether `DST_PROFILE=stress` is set: every seed's scenario is then
-/// [`stressed`] (in-process only; replays need the same setting).
-fn stress() -> bool {
-    static STRESS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *STRESS.get_or_init(|| std::env::var("DST_PROFILE").is_ok_and(|v| v == "stress"))
 }
 
 /// The scenario of a seed, pushed toward what the default draw makes
@@ -2590,7 +2588,7 @@ mod tests {
             .into_iter()
             .chain(6_100_001..6_101_001)
         {
-            let s = stressed(generate(seed, 300));
+            let s = stressed(generate(seed, 300, &DrawSettings::from_env()));
             for u in &s.udp {
                 if let Some(len) = largest_packet(&u.udp) {
                     assert!(
@@ -2612,7 +2610,7 @@ mod tests {
         // (`dst::v6_fragments`) take part once they are all IPv4.
         let mut kept_out = 0;
         for seed in 8_000_001..8_003_001 {
-            let s = generate(seed, 300);
+            let s = generate(seed, 300, &DrawSettings::from_env());
             if !crate::dst::v6_fragments(&s) {
                 continue;
             }
@@ -2636,8 +2634,8 @@ mod tests {
         // huge and few-octet reads, round 10's big receive buffers) and not.
         let mut aimed = 0;
         for seed in 11_000_001..11_002_001 {
-            let s = generate(seed, 300);
-            let drawn = draw_round9(seed, 300);
+            let s = generate(seed, 300, &DrawSettings::from_env());
+            let drawn = draw_round9(seed, 300, DrawSettings::from_env().stress);
             for peer in [false, true] {
                 let sizes = |c: &Conn| {
                     let t = if peer { &c.peer.tcp } else { &c.tcp };
@@ -2720,8 +2718,8 @@ mod tests {
         let mut r9_n = [0; 7];
         let mut r9_by_state = [[0; 10]; 2];
         for seed in seeds {
-            let r9 = draw_round9(seed, 300);
-            let s = aimed(r9.clone());
+            let r9 = draw_round9(seed, 300, DrawSettings::from_env().stress);
+            let s = aimed(r9.clone(), DrawSettings::from_env().stress);
             let (b, n) = aimed_counts(std::slice::from_ref(&s));
             let (b9, n9) = aimed_counts(std::slice::from_ref(&r9));
             for k in 0..2 {
@@ -2826,7 +2824,10 @@ mod tests {
         let mut renege = [0; 2];
         let mut flood = 0;
         for seed in 10_000_001..10_003_001 {
-            let r10 = aimed(draw_round9(seed, 300));
+            let r10 = aimed(
+                draw_round9(seed, 300, DrawSettings::from_env().stress),
+                DrawSettings::from_env().stress,
+            );
             let s = round11(r10.clone());
             assert_eq!(format!("{:?}", r10.events), format!("{:?}", s.events));
             assert_eq!(r10.conns.len(), s.conns.len());
@@ -2950,8 +2951,11 @@ mod tests {
         let (mut storm, mut mtu, mut idle, mut holes, mut many) = (0, 0, 0, 0, 0);
         let mut carry = [0; 7];
         for seed in 12_000_001..12_003_001 {
-            let r11 = round11(aimed(draw_round9(seed, 300)));
-            let s = round12(r11.clone());
+            let r11 = round11(aimed(
+                draw_round9(seed, 300, DrawSettings::from_env().stress),
+                DrawSettings::from_env().stress,
+            ));
+            let s = round12(r11.clone(), DrawSettings::from_env().stress);
             assert!(s.events.len() >= r11.events.len());
             assert_eq!(
                 format!("{:?}", r11.events),
@@ -3066,8 +3070,14 @@ mod tests {
         // hundreds of connections.
         let mut n = [0usize; 16];
         for seed in 13_500_001..13_503_001 {
-            let r12 = round12(round11(aimed(draw_round9(seed, 300))));
-            let s = round13(r12.clone());
+            let r12 = round12(
+                round11(aimed(
+                    draw_round9(seed, 300, DrawSettings::from_env().stress),
+                    DrawSettings::from_env().stress,
+                )),
+                DrawSettings::from_env().stress,
+            );
+            let s = round13(r12.clone(), DrawSettings::from_env().stress);
             assert_eq!(
                 format!("{:?}", r12.events),
                 format!("{:?}", &s.events[..r12.events.len()]),
@@ -3184,8 +3194,14 @@ mod tests {
         // duplicate address.
         let mut n = [0usize; 7];
         for seed in 14_500_001..14_503_001 {
-            let r12 = round12(round11(aimed(draw_round9(seed, 300))));
-            let r13 = round13(r12.clone());
+            let r12 = round12(
+                round11(aimed(
+                    draw_round9(seed, 300, DrawSettings::from_env().stress),
+                    DrawSettings::from_env().stress,
+                )),
+                DrawSettings::from_env().stress,
+            );
+            let r13 = round13(r12.clone(), DrawSettings::from_env().stress);
             let s = round14(&r12, r13.clone());
             assert_eq!(
                 format!("{:?}", r13.events),
@@ -3270,7 +3286,7 @@ mod tests {
         // connections, small receive buffers; none of it on Linux seeds.
         let (mut mtus, mut many, mut small) = (std::collections::BTreeSet::new(), 0, 0);
         for seed in 8_000_001..8_003_001 {
-            let s = generate(seed, 300);
+            let s = generate(seed, 300, &DrawSettings::from_env());
             if s.linux {
                 assert_eq!(s.mtu, 1500, "seed {seed}");
                 assert!(s.conns.len() <= 3, "seed {seed}");

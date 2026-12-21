@@ -75,13 +75,15 @@
 #define LWIP_STATS 0
 
 /* Deterministic randomness (DNS ids and ports, DHCP xid, ND and MLD delays,
- * the first ephemeral port), seeded per host by the harness. */
+ * the first ephemeral port), seeded per host by the harness. LWIP_RAND takes
+ * no argument, so the shim reads the host it runs (shim.c, `running`). */
 unsigned int lwip_difftest_rand(void);
 #define LWIP_RAND() ((u32_t)lwip_difftest_rand())
 
 /* The ISN hook (src/core/tcp.c tcp_next_iss): without it lwIP takes
  * a counter advanced by tcp_ticks; with it, the harness's RFC 6528
- * generator, seeded per host so runs repeat. */
+ * generator, seeded per host so runs repeat. Like LWIP_RAND, it gets no
+ * argument that could carry the host. */
 #define LWIP_HOOK_FILENAME "difftest_hooks.h"
 #define LWIP_HOOK_TCP_ISN lwip_difftest_isn
 

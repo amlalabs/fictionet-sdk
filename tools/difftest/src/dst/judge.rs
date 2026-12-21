@@ -2591,7 +2591,7 @@ mod tests {
     /// test stays in LISTEN and the peer's connect is over.
     fn listener_left_listening() -> (Scenario, Outcome) {
         for seed in 8_000_001..8_010_000 {
-            let s = generate(seed, 300);
+            let s = generate(seed, 300, &crate::dst::plan::DrawSettings::from_env());
             if s.linux || s.conns.is_empty() || s.conns[0].open != Open::SubjectListens {
                 continue;
             }
@@ -2810,7 +2810,7 @@ mod tests {
     /// A one-connection scenario, the stack under test connecting, the
     /// peer sinking, nothing else drawn.
     fn plain() -> Scenario {
-        let mut s = generate(8_000_001, 0);
+        let mut s = generate(8_000_001, 0, &crate::dst::plan::DrawSettings::from_env());
         s.conns.truncate(1);
         s.events.clear();
         s.udp.clear();

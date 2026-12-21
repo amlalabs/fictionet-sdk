@@ -279,9 +279,9 @@ fn a_warm_poll_allocates_nothing() {
         round(ms, &mut net);
     }
     assert!(established(&net, &client));
-    let before = crate::allocations_made();
+    let before = crate::allocated_bytes();
     for ms in 50..150 {
         round(ms, &mut net);
     }
-    assert_eq!(crate::allocations_made(), before);
+    assert_eq!(crate::allocated_bytes(), before);
 }

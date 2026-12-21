@@ -9,6 +9,11 @@ trait ServiceTiming {
     fn wake(&mut self) -> Option<i64>;
 }
 
+/// The `TSval` smoltcp writes; [`Stack::poll`] puts the clock in its place.
+const fn tsval_placeholder() -> u32 {
+    0
+}
+
 /// A stack, its device and its sockets.
 pub struct Host {
     iface: Interface,
@@ -71,13 +76,20 @@ impl Stack for Host {
     }
 
     fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
-        crate::stack::set_clock(now_us);
         let now = Instant::from_micros(now_us);
         let _ = self.iface.poll(now, &mut self.device, &mut self.sockets);
         if self.services.poll(&mut self.sockets, now) {
             let _ = self
                 .iface
                 .poll_egress(now, &mut self.device, &mut self.sockets);
+        }
+        // The `TSval` is the clock in milliseconds (RFC 7323 section 5.4 asks
+        // for a clock between 1 ms and 1 s per tick). smoltcp asks a plain
+        // function for it, which cannot see this host's clock, so it writes
+        // a placeholder and the TSval is put in here.
+        let tsval = (now_us / 1000) as u32;
+        for frame in &mut self.device.tx {
+            crate::stack::stamp_tsval(frame, tsval);
         }
         out.append(&mut self.device.tx);
     }
@@ -97,7 +109,7 @@ impl Stack for Host {
             tcp::SocketBuffer::new(vec![0; options.tx_bytes]),
         );
         if options.timestamps {
-            socket.set_tsval_generator(Some(crate::stack::tsval));
+            socket.set_tsval_generator(Some(tsval_placeholder));
         }
         socket.set_nagle_enabled(options.nagle);
         socket.set_keep_alive(duration(options.keep_alive_ms));
@@ -170,7 +182,7 @@ impl Stack for Host {
             TcpSetting::HopLimit(hop) => socket.set_hop_limit(hop),
             TcpSetting::Congestion(c) => set_congestion(socket, c),
             TcpSetting::Timestamps(on) => {
-                socket.set_tsval_generator(on.then_some(crate::stack::tsval as fn() -> u32));
+                socket.set_tsval_generator(on.then_some(tsval_placeholder as fn() -> u32));
             }
         }
         true

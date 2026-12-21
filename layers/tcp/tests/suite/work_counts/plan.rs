@@ -8,7 +8,7 @@
 
 use fictionet_core::layer::{Holds, Layer, Takes};
 
-use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted, host};
+use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, Tally, check, counted, host};
 use crate::common::Opens;
 use crate::{Arenas, Bound, Conn, DEFERRED_ROWS, FAR, NO_RESET, Run, Tcp, layout};
 
@@ -37,24 +37,25 @@ const DEFERRED_BOUND: usize = 15;
 const SINGLE_ROW_IDLE_WAKE_BOUND: usize = 3;
 const ANSWER_BOUND: usize = 1;
 
-/// A host of `sizes` whose rows each have a flight table of `flight` places.
-fn host_with_flight(sizes: Sizes, flight: usize) -> Host {
+/// A host of `sizes` whose rows each have a flight table of `flight` places,
+/// its storage counting into `tally`.
+fn host_with_flight(sizes: Sizes, flight: usize, tally: &Tally) -> Host {
     let config = sizes.config();
     let need = layout(&config);
     let rows = (0..need.rows)
         .map(|_| {
             Some(Conn::closed_with_flight(
-                Bytes(vec![0; need.receive_bytes]),
-                Bytes(vec![0; need.send_bytes]),
-                Runs(vec![Run::EMPTY; need.early]),
-                Runs(vec![Run::EMPTY; need.runs]),
-                Runs(vec![Run::EMPTY; flight]),
+                Bytes(vec![0; need.receive_bytes], tally.clone()),
+                Bytes(vec![0; need.send_bytes], tally.clone()),
+                Runs(vec![Run::EMPTY; need.early], tally.clone()),
+                Runs(vec![Run::EMPTY; need.runs], tally.clone()),
+                Runs(vec![Run::EMPTY; flight], tally.clone()),
             ))
         })
         .collect();
     let arenas = Arenas {
-        rows: CountRows(rows),
-        owed: OwedRing(vec![NO_RESET; need.owed]),
+        rows: CountRows(rows, tally.clone()),
+        owed: OwedRing(vec![NO_RESET; need.owed], tally.clone()),
     };
     Tcp::new(&config, arenas, [7; 32]).expect("the arenas fit the layout")
 }
@@ -90,10 +91,11 @@ fn large() -> (Sizes, usize) {
 
 #[test]
 fn unblocked_walks_the_rows_once() {
+    let tally = Tally::default();
     let one = |sizes: Sizes| {
-        let mut h = host(sizes, 1);
+        let mut h = host(sizes, 1, &tally);
         h.deferred_mask = DEFERRED_ROWS;
-        let (c, ()) = counted(|| Layer::unblocked(&mut h));
+        let (c, ()) = counted(&tally, || Layer::unblocked(&mut h));
         (c, unblocked_bound(layout(&sizes.config()).rows))
     };
     check("unblocked", one(small().0), one(large().0));
@@ -101,11 +103,12 @@ fn unblocked_walks_the_rows_once() {
 
 #[test]
 fn pull_walks_the_rows_once() {
+    let tally = Tally::default();
     let one = |sizes: Sizes| {
-        let mut h = host(sizes, 1);
+        let mut h = host(sizes, 1, &tally);
         h.reports_owed = true;
-        let (fc, ()) = counted(|| h.assert_flights());
-        let (c, _) = counted(|| Takes::pull(&mut h, 1));
+        let (fc, ()) = counted(&tally, || h.assert_flights());
+        let (c, _) = counted(&tally, || Takes::pull(&mut h, 1));
         let c = c - fc;
         (c, pull_bound(layout(&sizes.config()).rows))
     };
@@ -114,12 +117,13 @@ fn pull_walks_the_rows_once() {
 
 #[test]
 fn wake_plans_every_owing_row() {
+    let tally = Tally::default();
     let one = |(sizes, flight): (Sizes, usize)| {
-        let mut h = host_with_flight(sizes, flight);
+        let mut h = host_with_flight(sizes, flight, &tally);
         listening_owing(&mut h);
         h.clock = FAR / 2;
-        let (fc, ()) = counted(|| h.assert_flights());
-        let (c, _) = counted(|| Layer::wake(&h));
+        let (fc, ()) = counted(&tally, || h.assert_flights());
+        let (c, _) = counted(&tally, || Layer::wake(&h));
         let c = c - fc;
         let (n, r, f, s) = named(sizes, flight);
         (c, wake_bound(n, r, f, s))
@@ -129,16 +133,17 @@ fn wake_plans_every_owing_row() {
 
 #[test]
 fn fixed_calls_take_a_fixed_number_of_steps() {
+    let tally = Tally::default();
     let one = |sizes: Sizes| {
-        let mut h = host(sizes, 1);
-        let (fc, ()) = counted(|| h.assert_flights());
-        let (c, ()) = counted(|| Layer::deferred(&mut h, 1));
+        let mut h = host(sizes, 1, &tally);
+        let (fc, ()) = counted(&tally, || h.assert_flights());
+        let (c, ()) = counted(&tally, || Layer::deferred(&mut h, 1));
         std::println!("deferred: {c} callbacks, {fc} of them the flights' check");
         let c = c.saturating_sub(fc);
         assert!(c <= DEFERRED_BOUND);
-        let (c1, _) = counted(|| h.single_row_idle_wake());
+        let (c1, _) = counted(&tally, || h.single_row_idle_wake());
         assert!(c1 <= SINGLE_ROW_IDLE_WAKE_BOUND);
-        let (c2, _) = counted(|| {
+        let (c2, _) = counted(&tally, || {
             Holds::release(&mut h, 1, None);
             let _ = Takes::held(&h);
             Takes::held_refused(&h, crate::TcpError::ConnectionDoesNotExist);

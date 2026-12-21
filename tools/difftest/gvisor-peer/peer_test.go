@@ -15,6 +15,8 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/header"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	"gvisor.dev/gvisor/pkg/tcpip/transport/tcp"
+
+	"fictionet.dev/difftest/gvisor-peer/simclock"
 )
 
 // TestMain runs the tests on one P, as main does: settle relies on it.
@@ -23,11 +25,16 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func pair(t *testing.T) (*host, *host) {
+// testPeer is a peer as the program makes it.
+func testPeer() *peer {
+	return &peer{settler: simclock.NewSettler(), applyOnAccept: true}
+}
+
+func pair(t *testing.T, p *peer) (*host, *host) {
 	t.Helper()
 	mk := func(last byte, seed uint64) *host {
 		a := tcpip.AddrFrom4([4]byte{10, 0, 0, last})
-		return newHost([]byte{2, 0, 0, 0, 0, last}, seed, 1500,
+		return newHost(p, []byte{2, 0, 0, 0, 0, last}, seed, 1500,
 			[]tcpip.ProtocolAddress{{Protocol: ipv4.ProtocolNumber, AddressWithPrefix: tcpip.AddressWithPrefix{Address: a, PrefixLen: 24}}}, nil)
 	}
 	return mk(1, 1), mk(2, 2)
@@ -85,7 +92,7 @@ func opts(rx int) tcpOptions {
 // (as an application's SO_RCVBUF after accept would) and the application
 // reads all of it.
 func TestReceiveBufferShrunkWithDataQueued(t *testing.T) {
-	a, b := pair(t)
+	a, b := pair(t, testPeer())
 	srv := len(b.tcp)
 	b.tcp = append(b.tcp, &tcpSocket{opts: opts(65535)})
 	if e := b.listen(srv, 80); e != "" {
@@ -111,19 +118,19 @@ func TestReceiveBufferShrunkWithDataQueued(t *testing.T) {
 	if _, err := a.tcp[cli].ep.Write(&r, tcpip.WriteOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	settle()
+	a.settle()
 	run(a, b, 2)
 	s.SocketOptions().SetReceiveBufferSize(1774, true)
-	settle()
+	a.settle()
 	var buf bytes.Buffer
 	n, err := s.Read(&buf, tcpip.ReadOptions{})
-	settle()
+	a.settle()
 	t.Logf("read %d (%v), state %v", n.Count, err, s.EndpointState())
 	run(a, b, 3)
 	// A zero-window probe from the client is answered with the window.
 	r.Reset(data[:1])
 	a.tcp[cli].ep.Write(&r, tcpip.WriteOptions{})
-	settle()
+	a.settle()
 	run(a, b, 400)
 	run(a, b, 2000)
 	q := sendQueue(a.tcp[cli].ep)
@@ -137,7 +144,7 @@ func TestReceiveBufferShrunkWithDataQueued(t *testing.T) {
 // The same with the data in before the application accepts the connection
 // (seed 4000014: the client's first data rides on the handshake's ACK).
 func TestDataQueuedBeforeAccept(t *testing.T) {
-	a, b := pair(t)
+	a, b := pair(t, testPeer())
 	srv := len(b.tcp)
 	b.tcp = append(b.tcp, &tcpSocket{opts: opts(1774)})
 	if e := b.listen(srv, 80); e != "" {
@@ -153,7 +160,7 @@ func TestDataQueuedBeforeAccept(t *testing.T) {
 	var r bytes.Reader
 	r.Reset(data)
 	n, _ := a.tcp[cli].ep.Write(&r, tcpip.WriteOptions{})
-	settle()
+	a.settle()
 	runAcc(a, b, 2, false)
 	b.accept()
 	s := b.tcp[srv].ep
@@ -165,7 +172,7 @@ func TestDataQueuedBeforeAccept(t *testing.T) {
 	for i := 0; i < 50; i++ {
 		var buf bytes.Buffer
 		res, err := s.Read(&buf, tcpip.ReadOptions{})
-		settle()
+		a.settle()
 		if err == nil {
 			got += res.Count
 		}
@@ -233,7 +240,7 @@ func onesSum(initial uint16, b []byte) uint16 {
 
 func oneHost(t *testing.T) *host {
 	a := tcpip.AddrFrom4([4]byte{10, 0, 0, 2})
-	return newHost([]byte{2, 0, 0, 0, 0, 2}, 2, 1500,
+	return newHost(testPeer(), []byte{2, 0, 0, 0, 0, 2}, 2, 1500,
 		[]tcpip.ProtocolAddress{{Protocol: ipv4.ProtocolNumber, AddressWithPrefix: tcpip.AddressWithPrefix{Address: a, PrefixLen: 24}}}, nil)
 }
 
@@ -294,11 +301,12 @@ func segs(frames [][]byte) []string {
 // client's handshake ACK is given n octets of text on its way to the
 // listener, whose socket has a small receive buffer.
 func TestTextOnTheHandshakeAck(t *testing.T) {
+	p := testPeer()
 	if os.Getenv("NO_APPLY") != "" {
-		applyOnAccept = false
+		p.applyOnAccept = false
 	}
 	for _, rx := range []int{509, 1774, 65535} {
-		a, b := pair(t)
+		a, b := pair(t, p)
 		srv := len(b.tcp)
 		b.tcp = append(b.tcp, &tcpSocket{opts: opts(rx)})
 		if e := b.listen(srv, 80); e != "" {
@@ -341,7 +349,7 @@ func TestTextOnTheHandshakeAck(t *testing.T) {
 		if s := b.tcp[srv].ep; s != nil {
 			var buf bytes.Buffer
 			r, err := s.Read(&buf, tcpip.ReadOptions{})
-			settle()
+			a.settle()
 			if err == nil {
 				got = r.Count
 			}

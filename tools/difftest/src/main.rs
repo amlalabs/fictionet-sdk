@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use fictionet_difftest::suite::{self, Options};
+use fictionet_difftest::suite::{self, Options, Turns};
 use fictionet_difftest::vm::VmConfig;
 use fictionet_difftest::{configs, dst, netcases, probe, sendcases};
 
@@ -134,7 +134,7 @@ fn read_pcap(path: &str) -> ExitCode {
 }
 
 /// `--part dst`: prints its report; gives whether Fictionet passed.
-fn run_dst(args: &Args, linux: Option<VmConfig>) -> bool {
+fn run_dst(args: &Args, linux: Option<VmConfig>, turns: &Turns) -> bool {
     let (text, ok) = dst::run_all(&dst::DstOptions {
         seed: args.seed,
         seeds: args.seeds,
@@ -146,6 +146,8 @@ fn run_dst(args: &Args, linux: Option<VmConfig>) -> bool {
         linux_jobs: args.linux_jobs,
         linux_fresh: args.linux_fresh,
         path: args.path.clone(),
+        draw: dst::plan::DrawSettings::from_env(),
+        turns: turns.clone(),
     });
     print!("{text}");
     ok
@@ -179,6 +181,8 @@ fn main() -> ExitCode {
     if args.linux && args.guest.is_none() {
         eprintln!("difftest: no --guest given: running the in-process pairings only");
     }
+    // The one set of turns at the C stacks' libraries for every part.
+    let turns = Turns::default();
     let options = Options {
         linux: vm("vm", false),
         sim: args.sim,
@@ -189,6 +193,7 @@ fn main() -> ExitCode {
         tick_us: args.tick_us,
         one_frame_per_poll: args.one_frame_per_poll,
         parts: args.parts.clone(),
+        turns: turns.clone(),
     };
     let part = |name: &str| options.parts.iter().any(|p| p == name);
     let mut cells = Vec::new();
@@ -207,7 +212,7 @@ fn main() -> ExitCode {
     if part("net") {
         cells.extend(netcases::run_all(&options, vm("vm-net", true).as_ref()));
     }
-    let dst_ok = !part("dst") || run_dst(&args, vm("vm-dst", false));
+    let dst_ok = !part("dst") || run_dst(&args, vm("vm-dst", false), &turns);
     if options.parts.iter().any(|p| p != "dst") {
         print!("{}", suite::render(&cells, started, args.verbose));
     }

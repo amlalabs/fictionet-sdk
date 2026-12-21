@@ -5,7 +5,7 @@
 //! The kernel and the stack keep their state in the globals of a shared
 //! library `build.rs` makes, so each [`Host`] loads the library afresh and
 //! unloads it at its end: one `FreeRTOS` host exists at a time in the process
-//! (a [`Host`] holds [`LOCK`] for its life), and runs with `FreeRTOS` on both
+//! (a [`Host`] holds its turn at the library, a [`Turn`], for its life), and runs with `FreeRTOS` on both
 //! ends cannot be made.
 //!
 //! What `FreeRTOS-Plus-TCP` fixes at build time for every connection
@@ -24,12 +24,12 @@
 
 use std::cell::Cell;
 use std::collections::VecDeque;
-use std::ffi::{CStr, c_char, c_int};
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::{Mutex, MutexGuard};
 
-use crate::library::Library;
+use crate::library::{Context, Library};
 use crate::stack::{Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpState};
+use crate::suite::{Turn, Turns};
 
 /// The shared library `build.rs` made.
 const LIBRARY: &str = env!("FREERTOS_DIFFTEST_LIBRARY");
@@ -138,11 +138,9 @@ impl Call {
     }
 }
 
-type Entry = unsafe extern "C" fn(*mut Call) -> c_int;
-type Error = unsafe extern "C" fn() -> *const c_char;
-
-/// Held by the one `FreeRTOS` host alive.
-static LOCK: Mutex<()> = Mutex::new(());
+type Entry = unsafe extern "C" fn(*mut c_void, *mut Call) -> c_int;
+type Error = unsafe extern "C" fn(*const c_void) -> *const c_char;
+type Size = unsafe extern "C" fn() -> usize;
 
 const NAME: &str = "freertos";
 
@@ -150,26 +148,28 @@ const NAME: &str = "freertos";
 pub struct Host {
     entry: Entry,
     error: Error,
+    /// The host's state, which the kernel's and the stack's lists point
+    /// into.
+    context: Context,
     _library: Library,
     rx: VecDeque<Vec<u8>>,
     /// Once a `FreeRTOS` assertion fails, the host does nothing more.
     failed: Cell<bool>,
-    _one: MutexGuard<'static, ()>,
+    /// After the library: it is unloaded before the next host can load it.
+    _turn: Turn,
 }
 
 impl Host {
-    /// `FreeRTOS` on `config`, started at time 0; waits for any other
-    /// `FreeRTOS` host in the process to end.
+    /// `FreeRTOS` on `config`, started at time 0; waits in `turns` for any
+    /// other `FreeRTOS` host made with them to end.
     ///
     /// # Panics
     ///
     /// When the library cannot be loaded or the host cannot start on
     /// `config`.
     #[must_use]
-    pub fn new(config: &HostConfig) -> Self {
-        let one = LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    pub fn new(config: &HostConfig, turns: &Turns) -> Self {
+        let turn = turns.take(LIBRARY);
         let mut c = Config {
             mac: config.mac,
             ipv4: [0; 4],
@@ -203,21 +203,26 @@ impl Host {
             c.has_router4 = 1;
         }
         let library = Library::load(LIBRARY);
-        // SAFETY: the shim defines both with these signatures (adapter.h);
+        // SAFETY: the shim defines these with these signatures (adapter.h);
         // the host keeps the library loaded for as long as it has them.
-        let (entry, error) = unsafe {
+        let (entry, error, size, align) = unsafe {
             (
                 library.function::<Entry>(c"ft_entry"),
                 library.function::<Error>(c"ft_error"),
+                library.function::<Size>(c"ft_host_size"),
+                library.function::<Size>(c"ft_host_align"),
             )
         };
+        // SAFETY: no arguments.
+        let context = unsafe { Context::new(size(), align()) };
         let host = Self {
             entry,
             error,
+            context,
             _library: library,
             rx: VecDeque::new(),
             failed: Cell::new(false),
-            _one: one,
+            _turn: turn,
         };
         let mut call = Call::new(Operation::Init);
         call.data = (&raw mut c).cast();
@@ -231,8 +236,8 @@ impl Host {
 
     fn error(&self) -> String {
         // SAFETY: the shim's error text is NUL-terminated and lives in the
-        // loaded library.
-        unsafe { CStr::from_ptr((self.error)()) }
+        // host's context.
+        unsafe { CStr::from_ptr((self.error)(self.context.host())) }
             .to_string_lossy()
             .into_owned()
     }
@@ -242,9 +247,9 @@ impl Host {
         if self.failed.get() {
             return None;
         }
-        // SAFETY: `call` and every buffer it points to live through the
-        // call, with lengths that match them.
-        if unsafe { (self.entry)(call) } == 0 {
+        // SAFETY: the host's context; `call` and every buffer it points to
+        // live through the call, with lengths that match them.
+        if unsafe { (self.entry)(self.context.host(), call) } == 0 {
             return Some(call.result);
         }
         self.failed.set(true);
@@ -293,7 +298,6 @@ impl Stack for Host {
     }
 
     fn poll(&mut self, now_us: i64, out: &mut Vec<Vec<u8>>) {
-        crate::stack::set_clock(now_us);
         let mut call = Call::new(Operation::Poll);
         call.now_us = now_us;
         self.run(&mut call);
