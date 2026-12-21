@@ -68,7 +68,7 @@ theorem v6_arrive_carried_spec
           rcases herr_c with hlt | ⟨_, _, hlt⟩ <;> omega
         | BadVersion =>
           exfalso; unfold Ipv6HasError Ipv6Walk.spec6 at herr_c; exact herr_c.2 hv6w
-        | ExtOverrun _ | OptionOverrun _ | OptionUnrecognized _ _ | HopByHopMisplaced _
+        | ExtOverrun _ | FragmentCut _ | OptionOverrun _ | OptionUnrecognized _ _ | HopByHopMisplaced _
         | RoutingUnrecognized _ | FragmentMisaligned | FragmentTooLong _
         | FirstFragmentIncomplete | IpsecMalformed _ | JumboMalformed _ =>
           exact herr_c.2.2

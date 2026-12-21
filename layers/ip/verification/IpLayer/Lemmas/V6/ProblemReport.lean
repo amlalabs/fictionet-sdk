@@ -71,6 +71,12 @@ theorem problemOf_report (refusal : fictionet_proto_ip.ipv6.Error) :
     simp only [IpEffect.problemOf, IpEffect.problemAt, hng, ↓reduceIte]
     exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le 4#usize hng],
       by simp [Ipv6Walk.spec6]⟩
+  | FragmentCut pos =>
+    by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
+    · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
+    · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]
+      exact ⟨by decide, by simp [Ipv6Walk.spec6, Ipv6Error.report, cast_u32_of_le pos hgt],
+        by simp [Ipv6Walk.spec6]⟩
   | FragmentTooLong pos =>
     by_cases hgt : pos > UScalar.cast .Usize core.num.U32.MAX
     · simp only [IpEffect.problemOf, IpEffect.problemAt, hgt, ↓reduceIte]

@@ -3378,6 +3378,10 @@ inductive Ipv6Error where
   Hdr Ext Len (or, when not even that is present, at the Next Header field that
   named it). -/
   | extOverrun (ptr : Nat)
+  /-- A Fragment header with fewer than 8 octets before the payload's end. RFC
+  8200 says nothing of it; Linux's `ipv6_frag_rcv` answers it with a Parameter
+  Problem, code 0, at the header ("goto fail_hdr"). -/
+  | fragmentCut (ptr : Nat)
   /-- An option runs past its header. Code 0 at its Opt Data Len, or at its
   Option Type when the header ends before the length octet. -/
   | optionOverrun (ptr : Nat)
@@ -3443,6 +3447,7 @@ RFC 4443 3.4:
 -/
 def Ipv6Error.report : Ipv6Error → ErrorReport
   | .extOverrun p => .parameterProblem 0 p
+  | .fragmentCut p => .parameterProblem 0 p
   | .optionOverrun p => .parameterProblem 0 p
   | .optionUnrecognized p a => if a ≥ 2 then .parameterProblem 2 p else .silent
   | .padNonzero p => .parameterProblem 0 p
@@ -4515,7 +4520,7 @@ def walkChain (cfg : Ipv6Config) (pl : Nat) (nh nhPos : Nat) (fromIpv6Header : B
     else { exts := [], soft := [], result := .error [.extOverrun (pos + 1)] }
   else if nh = nhFragment then
     if pl > 65535 then { exts := [], soft := [], result := .error [.jumboMalformed pos] }
-    else if _h : l.length < 8 then { exts := [], soft := [], result := .error [.extOverrun nhPos] }
+    else if _h : l.length < 8 then { exts := [], soft := [], result := .error [.fragmentCut pos] }
     else
       let n := byteAt l 0
       let offset := be16 l 2 / 8

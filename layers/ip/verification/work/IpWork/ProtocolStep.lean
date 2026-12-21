@@ -19,8 +19,8 @@ theorem ipv6.extension.work
 
 theorem ipv6.fragment.work
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
-  (bounds : ipv6.Bounds) («at» : Std.Usize) (field : Std.Usize) :
-    Bounded (ipv6.fragment RecognizesInst p bounds «at» field) (200 + 40 * bounds.end.val) := by
+  (bounds : ipv6.Bounds) («at» : Std.Usize) :
+    Bounded (ipv6.fragment RecognizesInst p bounds «at») (200 + 40 * bounds.end.val) := by
   unfold ipv6.fragment
   bound_done_split
 

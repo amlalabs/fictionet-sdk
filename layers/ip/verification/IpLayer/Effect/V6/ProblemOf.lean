@@ -28,6 +28,7 @@ def problemOf : fictionet_proto_ip.ipv6.Error → Option v6.Problem
   | .Truncated => none
   | .BadVersion => none
   | .ExtOverrun _ => none
+  | .FragmentCut pos => problemAt pos 0#u8 false
   | .OptionOverrun _ => none
   | .OptionUnrecognized pos action =>
     if action < 2#u8 then none else problemAt pos 2#u8 (action = 2#u8)

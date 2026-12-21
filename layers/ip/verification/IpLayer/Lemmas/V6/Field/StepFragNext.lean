@@ -269,7 +269,7 @@ private theorem step_frag_end_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (
   · rename_i _ _ _ h44
     subst h44
     have hfe :=
-      frag_end_fragment_props p bd a f at_f hE h40 hle hend hg
+      frag_end_fragment_props p bd a at_f hE h40 hle hend hg
     have hat_eq := hfe.at_eq
     have hpl65 := hfe.payload_le
     have ha8 := hfe.header_fits
@@ -620,7 +620,7 @@ private theorem walk_match_frag_atom (p : Slice U8) (bd : ipv6.Bounds) (hbd_le :
     (hg_is : ipv6.step fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd nx a f fst = ok (.Next n' a' a)) :
     FragAtomProps p bd n' a a' := by
   have hx44 : nx = 44#u8 := UScalar.eq_of_val_eq h44'
-  have hg_frag : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a f = ok (.Next n' a' a) := by
+  have hg_frag : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.Next n' a' a) := by
     unfold ipv6.step at hg_is
     rw [hx44, Ipv6Walk.k_nonext, Ipv6Walk.k_hbh, Ipv6Walk.k_dest, Ipv6Walk.k_routing, Ipv6Walk.k_frag] at hg_is
     rw [v6_if_f (by decide : ¬ (44#u8 : U8) = 59#u8),

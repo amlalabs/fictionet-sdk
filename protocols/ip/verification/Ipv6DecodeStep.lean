@@ -203,15 +203,15 @@ theorem ext_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize) 
 
 include hrep in
 /-- A Fragment header. -/
-theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
+theorem frag_x (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.fragment inst p bd at' field ⦃ s =>
-      StepX cfg p bd (WC cfg p bd nhFragment field.val first at'.val) at'.val s ⦄ := by
+    ipv6.fragment inst p bd at' ⦃ s =>
+      StepX cfg p bd (WC cfg p bd nhFragment nhPos first at'.val) at'.val s ⦄ := by
   have hb : (wire p.val).length = p.length := by simp [Slice.length]
   have hE' : bd.end.val ≤ (wire p.val).length := by rw [hb]; exact hE
   have sl := seg_length (wire p.val) at'.val bd.end.val hE'
-  generalize hcw : WC cfg p bd nhFragment field.val first at'.val = cw
+  generalize hcw : WC cfg p bd nhFragment nhPos first at'.val = cw
   unfold WC at hcw
   rw [walkChain] at hcw
   simp (config := { decide := true }) only [nhHopByHop,
@@ -412,7 +412,7 @@ theorem step_x (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usize)
   · rename_i h
     have k : next.val = nhFragment := by rw [h]; rfl
     rw [k]
-    exact frag_x hrep p bd at' field first hE h40 hpos hend
+    exact frag_x hrep p bd at' field.val first hE h40 hpos hend
   rename_i n44
   have n44' : next.val ≠ 44 := fun e => n44 (UScalar.eq_of_val_eq (by rw [e]; rfl))
   split

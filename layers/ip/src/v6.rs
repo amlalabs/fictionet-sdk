@@ -54,6 +54,7 @@ const fn problem_of(refusal: Refusal) -> Option<Problem> {
         }
         Refusal::HopByHopMisplaced(at) => (1, at, false),
         Refusal::RoutingUnrecognized(at)
+        | Refusal::FragmentCut(at)
         | Refusal::FragmentTooLong(at)
         | Refusal::JumboMalformed(at) => (0, at, false),
         Refusal::FragmentMisaligned => (0, 4, false),

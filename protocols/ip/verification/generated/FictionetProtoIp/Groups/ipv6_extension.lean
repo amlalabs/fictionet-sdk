@@ -105,7 +105,7 @@ def ipv6.step
       then ipv6.extension RecognizesInst p bounds next «at» field
       else
         if next = ipv6.FRAGMENT
-        then ipv6.fragment RecognizesInst p bounds «at» field
+        then ipv6.fragment RecognizesInst p bounds «at»
         else
           if next = ipv6.AH
           then ipv6.ah p bounds.end «at»

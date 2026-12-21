@@ -549,10 +549,10 @@ structure FragEndProps (p : Slice U8) (bd : ipv6.Bounds) (a at_f : Usize) : Prop
       byteAt (wire p.val) a.val ≠ nhHopByHop ∧
       chainComplete Ipv6Walk.C (byteAt (wire p.val) a.val) (Ipv6Walk.seg (wire p.val) (a.val + 8) bd.end.val) = true)
 
-theorem frag_end_fragment_props (p : Slice U8) (bd : ipv6.Bounds) (a f at_f : Usize)
+theorem frag_end_fragment_props (p : Slice U8) (bd : ipv6.Bounds) (a at_f : Usize)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hle : a.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val)
-    (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a f = ok (.End (.Fragment at_f))) :
+    (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.End (.Fragment at_f))) :
     FragEndProps p bd a at_f := by
   unfold ipv6.fragment at hg
   rw [Ipv6Walk.k_pmax] at hg
@@ -702,7 +702,7 @@ theorem step_frag_next_atom_spec (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ a.val) (hle : a.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) (n' : U8) (a' f' : Usize)
     (hlt : a.val < a'.val) (hle' : a'.val ≤ bd.end.val)
-    (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a f = ok (.Next n' a' f')) :
+    (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.Next n' a' f')) :
     f' = a ∧ a.val < a'.val ∧ a'.val ≤ bd.end.val ∧
     ((44#u8 : U8).val = nhHopByHop ∨ (44#u8 : U8).val = nhDestination ∨ (44#u8 : U8).val = nhRouting ∨ (44#u8 : U8).val = nhFragment) ∧
     (∃ e_hd, (walkChain Ipv6Walk.C bd.payload.val (44#u8 : U8).val f.val fst a.val

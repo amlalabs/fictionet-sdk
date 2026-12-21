@@ -98,6 +98,7 @@ def spec6 : ipv6.Error → Ipv6Error
   | .Truncated => .truncated
   | .BadVersion => .badVersion
   | .ExtOverrun q => .extOverrun q.val
+  | .FragmentCut q => .fragmentCut q.val
   | .OptionOverrun q => .optionOverrun q.val
   | .OptionUnrecognized q a => .optionUnrecognized q.val a.val
   | .HopByHopMisplaced q => .hopByHopMisplaced q.val

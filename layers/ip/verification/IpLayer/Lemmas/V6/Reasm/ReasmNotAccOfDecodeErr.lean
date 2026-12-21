@@ -556,7 +556,7 @@ theorem reasm_not_acc_of_decode_err (c : Config) (e4 : List Cidr4) (e6 : List Ci
       rcases herr_c with hlt | ⟨_, _, hlt⟩ <;> omega
     | BadVersion =>
       exfalso; unfold Ipv6HasError Ipv6Walk.spec6 at herr_c; exact herr_c.2 hv6w
-    | ExtOverrun _ | OptionOverrun _ | OptionUnrecognized _ _ | HopByHopMisplaced _
+    | ExtOverrun _ | FragmentCut _ | OptionOverrun _ | OptionUnrecognized _ _ | HopByHopMisplaced _
     | RoutingUnrecognized _ | FragmentMisaligned | FragmentTooLong _
     | FirstFragmentIncomplete | IpsecMalformed _ | JumboMalformed _ =>
       exact herr_c.2.2

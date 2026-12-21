@@ -22,6 +22,13 @@ def v6.problem_of
   | fictionet_proto_ip.ipv6.Error.Truncated => _root_.Counted.C.pure none
   | fictionet_proto_ip.ipv6.Error.BadVersion => _root_.Counted.C.pure none
   | fictionet_proto_ip.ipv6.Error.ExtOverrun _ => _root_.Counted.C.pure none
+  | fictionet_proto_ip.ipv6.Error.FragmentCut «at» =>
+    let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
+    if «at» > i
+    then _root_.Counted.C.pure none
+    else
+      let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
+      _root_.Counted.C.pure (some { code := 0#u8, pointer := i1, group := false })
   | fictionet_proto_ip.ipv6.Error.OptionOverrun _ => _root_.Counted.C.pure none
   | fictionet_proto_ip.ipv6.Error.OptionUnrecognized «at» action =>
     if action < 2#u8

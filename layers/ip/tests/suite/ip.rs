@@ -1415,6 +1415,33 @@ fn ipv6_walks_its_extension_headers() {
     assert!(matches!(arrive6(&mut l, &elsewhere), Arrival::Done));
 }
 
+/// A Fragment header cut short, by the packet's end or by its Payload
+/// Length, earns a Parameter Problem, code 0, pointing at the header: RFC
+/// 8200 4.5 says nothing of a cut header, and Linux's ipv6_frag_rcv sends
+/// one ("if (!pskb_may_pull(skb, (skb_transport_offset(skb) +
+/// sizeof(struct frag_hdr)))) goto fail_hdr;", then
+/// `icmpv6_param_prob(skb, ICMPV6_HDR_FIELD, skb_network_header_len(skb))`).
+#[test]
+fn a_fragment_header_cut_short_is_answered() {
+    let mut payload_cut = v6(44, YOU6, ME6, &[17, 0, 0, 1, 0, 0, 0, 9]);
+    payload_cut[4..6].copy_from_slice(&4u16.to_be_bytes());
+    let mut after_options = v6(60, YOU6, ME6, &[44, 0, 1, 4, 0, 0, 0, 0, 17, 0]);
+    after_options[4..6].copy_from_slice(&10u16.to_be_bytes());
+    for (p, pointer) in [
+        (v6(44, YOU6, ME6, &[17, 0, 0, 1]), 40u32),
+        (payload_cut, 40),
+        (after_options, 48),
+    ] {
+        let mut l = ip();
+        assert!(matches!(arrive6(&mut l, &p), Arrival::Done));
+        let h = l.prepare(0).expect("a Parameter Problem");
+        let mut out = vec![0u8; h.len];
+        l.emit(0, &mut out);
+        assert_eq!((out[40], out[41]), (4, 0), "{p:?}");
+        assert_eq!(&out[44..48], &pointer.to_be_bytes(), "{p:?}");
+    }
+}
+
 /// The layer takes its arenas once and refuses any smaller than the
 /// layout of its limits; the reassembly arena is `slot_bytes` of the data
 /// a slot holds, a whole number of eight-octet blocks, for each slot.

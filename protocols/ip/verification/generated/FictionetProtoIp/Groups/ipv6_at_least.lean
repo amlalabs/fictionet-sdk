@@ -133,7 +133,7 @@ def ipv6.chain_complete
     Source: 'protocols/ip/src/ipv6.rs' -/
 def ipv6.fragment
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
-  (bounds : ipv6.Bounds) («at» : Std.Usize) (field : Std.Usize) :
+  (bounds : ipv6.Bounds) («at» : Std.Usize) :
   Result ipv6.Step
   := do
   if bounds.payload > ipv6.PAYLOAD_MAX
@@ -141,7 +141,7 @@ def ipv6.fragment
   else
     let i ← bounds.end - «at»
     if i < 8#usize
-    then ok (ipv6.Step.Refused (ipv6.Error.ExtOverrun field))
+    then ok (ipv6.Step.Refused (ipv6.Error.FragmentCut «at»))
     else
       let next ← Slice.index_usize p «at»
       let i1 ← «at» + 2#usize

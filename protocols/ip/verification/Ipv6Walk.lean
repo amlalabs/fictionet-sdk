@@ -22,6 +22,7 @@ def spec6 : ipv6.Error → Ipv6Error
   | .Truncated => .truncated
   | .BadVersion => .badVersion
   | .ExtOverrun q => .extOverrun q.val
+  | .FragmentCut q => .fragmentCut q.val
   | .OptionOverrun q => .optionOverrun q.val
   | .OptionUnrecognized q a => .optionUnrecognized q.val a.val
   | .HopByHopMisplaced q => .hopByHopMisplaced q.val
@@ -88,13 +89,13 @@ theorem ext_spec (p : Slice U8) (bd : ipv6.Bounds) (next : U8) (at' field : Usiz
   exact Ipv6WalkInternal.ext_spec hrep p bd next at' field first hE hpos hx hf
 
 include hrep in
-theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' field : Usize) (first : Bool)
+theorem frag_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (h40 : 40 ≤ at'.val) (hpos : at'.val ≤ bd.end.val)
     (hend : bd.end.val = 40 + bd.payload.val) :
-    ipv6.fragment inst p bd at' field ⦃ s =>
-      StepRel cfg p bd (WC cfg p bd nhFragment field.val first at'.val) at'.val s ⦄ := by
+    ipv6.fragment inst p bd at' ⦃ s =>
+      StepRel cfg p bd (WC cfg p bd nhFragment nhPos first at'.val) at'.val s ⦄ := by
   rw [StepRel_eq]
-  exact Ipv6WalkInternal.frag_spec hrep p bd at' field first hE h40 hpos hend
+  exact Ipv6WalkInternal.frag_spec hrep p bd at' nhPos first hE h40 hpos hend
 
 theorem ah_spec (p : Slice U8) (bd : ipv6.Bounds) (at' : Usize) (nhPos : Nat) (first : Bool)
     (hE : bd.end.val ≤ p.length) (hpos : at'.val ≤ bd.end.val) :
@@ -389,6 +390,7 @@ theorem ipv6_packet_decode (p : Slice U8) :
             | .Truncated => .truncated
             | .BadVersion => .badVersion
             | .ExtOverrun q => .extOverrun q.val
+            | .FragmentCut q => .fragmentCut q.val
             | .OptionOverrun q => .optionOverrun q.val
             | .OptionUnrecognized q a => .optionUnrecognized q.val a.val
             | .HopByHopMisplaced q => .hopByHopMisplaced q.val

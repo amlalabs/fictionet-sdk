@@ -56,6 +56,9 @@ pub enum Error {
     BadVersion,
     /// An extension header runs past the payload.
     ExtOverrun(usize),
+    /// A Fragment header runs past the payload: at the header, as Linux's
+    /// `ipv6_frag_rcv` names it in its Parameter Problem.
+    FragmentCut(usize),
     /// An option runs past its header, or Router Alert or Jumbo Payload
     /// has a length other than its own.
     OptionOverrun(usize),
@@ -521,7 +524,7 @@ fn step<R: Recognizes>(
         return extension::<R>(p, bounds, next, at, field);
     }
     if next == FRAGMENT {
-        return fragment::<R>(p, bounds, at, field);
+        return fragment::<R>(p, bounds, at);
     }
     if next == AH {
         return ah(p, bounds.end, at);
@@ -566,14 +569,17 @@ fn extension<R: Recognizes>(p: &[u8], bounds: Bounds, next: u8, at: usize, field
 }
 
 /// A Fragment header at `at` (RFC 8200 section 4.5): an atomic fragment
-/// goes on to the header after it (RFC 6946); another ends the walk.
-fn fragment<R: Recognizes>(p: &[u8], bounds: Bounds, at: usize, field: usize) -> Step {
+/// goes on to the header after it (RFC 6946); another ends the walk. One
+/// cut short by the payload's end is refused at the header: RFC 8200 says
+/// nothing of it, and Linux's `ipv6_frag_rcv` answers it with a Parameter
+/// Problem, code 0, there ("goto fail_hdr").
+fn fragment<R: Recognizes>(p: &[u8], bounds: Bounds, at: usize) -> Step {
     let end = bounds.end;
     if bounds.payload > PAYLOAD_MAX {
         return Step::Refused(Error::JumboMalformed(at));
     }
     if end - at < 8 {
-        return Step::Refused(Error::ExtOverrun(field));
+        return Step::Refused(Error::FragmentCut(at));
     }
     let next = p[at];
     let word = be16(p, at + 2);

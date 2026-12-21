@@ -114,7 +114,7 @@ def ipv6.chain_complete
 
 def ipv6.fragment
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
-  (bounds : ipv6.Bounds) («at» : Std.Usize) (field : Std.Usize) :
+  (bounds : ipv6.Bounds) («at» : Std.Usize) :
   C ipv6.Step
   := counted_do
   _root_.Counted.tick.{0}
@@ -123,7 +123,7 @@ def ipv6.fragment
   else
     let i ← _root_.Counted.lift (bounds.end - «at»)
     if i < 8#usize
-    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.ExtOverrun field))
+    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.FragmentCut «at»))
     else
       let next ← _root_.Counted.lift (Slice.index_usize p «at»)
       let i1 ← _root_.Counted.lift («at» + 2#usize)
@@ -269,8 +269,8 @@ theorem ipv6.chain_complete.erase
 
 theorem ipv6.fragment.up
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
-  (bounds : ipv6.Bounds) («at» : Std.Usize) (field : Std.Usize)  :
-    Up (fictionet_proto_ip.ipv6.fragment RecognizesInst p bounds «at» field) (ipv6.fragment RecognizesInst p bounds «at» field) := by
+  (bounds : ipv6.Bounds) («at» : Std.Usize)  :
+    Up (fictionet_proto_ip.ipv6.fragment RecognizesInst p bounds «at») (ipv6.fragment RecognizesInst p bounds «at») := by
   have := @fictionet_proto_ip.Counted.ipv6.be16.up
   have := @fictionet_proto_ip.Counted.ipv6.chain_complete.up
   unfold fictionet_proto_ip.ipv6.fragment ipv6.fragment
@@ -278,8 +278,8 @@ theorem ipv6.fragment.up
 
 theorem ipv6.fragment.down
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
-  (bounds : ipv6.Bounds) («at» : Std.Usize) (field : Std.Usize)  :
-    Down (fictionet_proto_ip.ipv6.fragment RecognizesInst p bounds «at» field) (ipv6.fragment RecognizesInst p bounds «at» field) := by
+  (bounds : ipv6.Bounds) («at» : Std.Usize)  :
+    Down (fictionet_proto_ip.ipv6.fragment RecognizesInst p bounds «at») (ipv6.fragment RecognizesInst p bounds «at») := by
   have := @fictionet_proto_ip.Counted.ipv6.be16.down
   have := @fictionet_proto_ip.Counted.ipv6.chain_complete.down
   unfold fictionet_proto_ip.ipv6.fragment ipv6.fragment
@@ -287,9 +287,9 @@ theorem ipv6.fragment.down
 
 theorem ipv6.fragment.erase
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
-  (bounds : ipv6.Bounds) («at» : Std.Usize) (field : Std.Usize)  :
-    Erases (fictionet_proto_ip.ipv6.fragment RecognizesInst p bounds «at» field) (ipv6.fragment RecognizesInst p bounds «at» field) :=
-  Erases.of (ipv6.fragment.up RecognizesInst p bounds «at» field) (ipv6.fragment.down RecognizesInst p bounds «at» field)
+  (bounds : ipv6.Bounds) («at» : Std.Usize)  :
+    Erases (fictionet_proto_ip.ipv6.fragment RecognizesInst p bounds «at») (ipv6.fragment RecognizesInst p bounds «at») :=
+  Erases.of (ipv6.fragment.up RecognizesInst p bounds «at») (ipv6.fragment.down RecognizesInst p bounds «at»)
 
 end fictionet_proto_ip.Counted
 

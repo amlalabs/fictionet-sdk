@@ -427,7 +427,7 @@ theorem ext_next_field (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize)
 
 theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : Bool)
     (hE : bd.end.val ≤ p.length) (hle : a.val ≤ bd.end.val) (cfg' : Ipv6Config)
-    (n' : U8) (a' f' : Usize) (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a f = ok (.Next n' a' f')) :
+    (n' : U8) (a' f' : Usize) (hg : ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a = ok (.Next n' a' f')) :
     f'.val = a.val ∧
       (walkChain cfg' bd.payload.val nhFragment f.val fst a.val
         (Ipv6Walk.seg (wire p.val) a.val bd.end.val) bd.base.val).result =
@@ -540,8 +540,8 @@ theorem frag_next_field (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (fst : B
                     | vis _ _ => rw [hcc] at hg; simp at hg
                     | ret b1 => rw [hcc, bind_ok] at hg; split at hg <;> simp at hg
 
-private theorem frag_never_end_upper (p : Slice U8) (bd : ipv6.Bounds) (a f : Usize) (pr : U8) (at_ : Usize) :
-    ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a f ≠ ok (.End (.Upper pr at_)) := by
+private theorem frag_never_end_upper (p : Slice U8) (bd : ipv6.Bounds) (a : Usize) (pr : U8) (at_ : Usize) :
+    ipv6.fragment fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p bd a ≠ ok (.End (.Upper pr at_)) := by
   intro hg
   unfold ipv6.fragment at hg
   split at hg
@@ -736,7 +736,7 @@ theorem step_field_spec (p : Slice U8) (bd : ipv6.Bounds) (nx : U8) (a f : Usize
     split at hg; · simp at hg
     split at hg; · simp at hg
     split at hg; · exact absurd hg (ext_never_end p bd nx a f _)
-    split at hg; · exact absurd hg (frag_never_end_upper p bd a f pr at_)
+    split at hg; · exact absurd hg (frag_never_end_upper p bd a pr at_)
     split at hg
     · exfalso
       have hah := Ipv6Walk.ah_spec (cfg := Ipv6Walk.C) p bd a f.val fst hE hle

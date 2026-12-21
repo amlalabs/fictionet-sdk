@@ -1373,7 +1373,8 @@ RFC 4443 3.4:
   problem", Code 0. The pointer is the protocol spec's
   (`FictionetSpec.Ip.Ipv6Error.extOverrun`): the header's Hdr Ext Len, or the
   Next Header field that named the header when not even two of its octets
-  arrived, as for a Fragment header cut short.
+  arrived. For a Fragment header cut short it is the header's first octet, as
+  Linux points (`FictionetSpec.Ip.Ipv6Error.fragmentCut`).
 Every extension header is at least 8 octets, so `limit + 1` steps reach a
 result. -/
 /- RFC text (verbatim):
@@ -1404,7 +1405,7 @@ def walk (cfg : HostConfig) (p : List UInt8) (limit : Nat) (multicastDestination
       else if nh = 0 ∧ first = false then .problem 1 field false
       else if nh = 44 then
         if payloadLength6 p > 65535 then .problem 0 position false
-        else if limit < position + 8 then .problem 0 field false
+        else if limit < position + 8 then .problem 0 position false
         else if be16 p (position + 2) / 8 = 0 ∧ byteAt p position = 0 then
           .problem 1 position false
         else if be16 p (position + 2) / 8 = 0 ∧ be16 p (position + 2) % 2 = 0 then
